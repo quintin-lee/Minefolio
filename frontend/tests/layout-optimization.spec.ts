@@ -20,7 +20,7 @@ describe('frontend layout optimization', () => {
 
     expect(css).toMatch(/\.el-dialog__body\s*\{[^}]*max-height:\s*calc\(100dvh - 180px\);[^}]*overflow-y:\s*auto;/s)
     expect(css).toMatch(/\.el-drawer\s*\{[^}]*max-width:\s*100vw\s*!important;/s)
-    expect(css).toMatch(/\.el-message-box\s*\{[^}]*max-width:\s*calc\(100vw - 24px\)\s*!important;/s)
+    expect(css).toMatch(/\.el-message-box\s*\{[^}]*max-width:\s*min\(var\(--el-messagebox-width,\s*420px\),\s*calc\(100vw - 24px\)\)\s*!important;/s)
     expect(css).toMatch(/@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.page-header\s*\{[^}]*flex-wrap:\s*wrap;/s)
   })
 
