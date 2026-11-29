@@ -12,6 +12,7 @@
 #include "services/ai/tools/skill_tool.h"
 #include "services/ai/tools/metadata_tool.h"
 #include "services/ai/tools/budget_tool.h"
+#include "services/ai/tools/memory_tool.h"
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -84,6 +85,7 @@ registry_init_impl(void)
     ai_tool_skill_register_all();
     ai_tool_metadata_register_all();
     ai_tool_budget_register_all();
+    ai_tool_memory_register_all();
 
     pthread_mutex_lock(&s_registry_mutex);
     rebuild_caches_locked();

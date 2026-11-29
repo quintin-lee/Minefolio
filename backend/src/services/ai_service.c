@@ -3,6 +3,7 @@
 #include "services/ai/runtime/runtime.h"
 #include "services/ai/runtime/page_context.h"
 #include "services/ai/memory/summary.h"
+#include "services/ai/memory/user_memory.h"
 #include "domain/ledger/repository.h"
 #include "application/ai/config_provider.h"
 #include "infrastructure/repositories/ai_session_repo_impl.h"
@@ -645,8 +646,11 @@ ai_chat_handler(csilk_ctx_t* c)
     rctx.has_enable_thinking = has_enable_thinking;
     rctx.enable_thinking = enable_thinking;
 
-    /* 解析可选结构化 page_context（仅作为非持久化 system 上下文注入） */
-    char          runtime_ctx_buf[1536] = {0};
+    /* 解析长期财务记忆与可选结构化 page_context（仅作为非持久化 system 上下文注入） */
+    char user_mem_buf[2600] = {0};
+    ai_user_memory_format_prompt(pool, user_id, ledger_id, user_mem_buf, sizeof(user_mem_buf));
+
+    char          page_ctx_buf[1536] = {0};
     csilk_json_t* raw_page_ctx = csilk_json_get(body, "page_context");
     if (raw_page_ctx) {
         mf_ledger_t ledger_info;
@@ -661,8 +665,17 @@ ai_chat_handler(csilk_ctx_t* c)
                                          ledger_id,
                                          ledger_name,
                                          ledger_currency,
-                                         runtime_ctx_buf,
-                                         sizeof(runtime_ctx_buf));
+                                         page_ctx_buf,
+                                         sizeof(page_ctx_buf));
+    }
+
+    char runtime_ctx_buf[4608] = {0};
+    if (user_mem_buf[0] && page_ctx_buf[0]) {
+        snprintf(runtime_ctx_buf, sizeof(runtime_ctx_buf), "%s\n\n%s", user_mem_buf, page_ctx_buf);
+    } else if (user_mem_buf[0]) {
+        snprintf(runtime_ctx_buf, sizeof(runtime_ctx_buf), "%s", user_mem_buf);
+    } else if (page_ctx_buf[0]) {
+        snprintf(runtime_ctx_buf, sizeof(runtime_ctx_buf), "%s", page_ctx_buf);
     }
 
     /* 构建受控记忆窗口 messages */

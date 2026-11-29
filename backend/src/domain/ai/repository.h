@@ -121,6 +121,21 @@ mf_ai_repo_daily_expense_monthly_totals(void* pool, int64_t user_id, const char*
 csilk_json_t* mf_ai_repo_transaction_monthly(void* pool, int64_t user_id, const char* pattern);
 
 /**
+ * @brief 按 ID 查询单个储蓄/预算目标（校验 user_id 归属）
+ */
+csilk_json_t* mf_ai_repo_savings_goal_get(void* pool, int64_t user_id, int64_t id);
+
+/**
+ * @brief 按 ID 删除储蓄/预算目标（校验 user_id 归属）
+ */
+int mf_ai_repo_savings_goal_delete(void* pool, int64_t user_id, int64_t id);
+
+/**
+ * @brief 按 ID 查询单笔日常收支完整详情（含分类名、账户名，供更新/删除 Diff 预览）
+ */
+csilk_json_t* mf_ai_repo_daily_expense_get(void* pool, int64_t user_id, int64_t id);
+
+/**
  * @brief 标记指定用户消息中的草稿操作为已执行 (executed)
  */
 int mf_ai_repo_mark_draft_executed(void* pool, int64_t user_id, const char* draft_token);

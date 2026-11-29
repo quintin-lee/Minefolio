@@ -30,6 +30,7 @@ ai_permission_get_level(const char* tool_name)
     }
     if (strncmp(tool_name, "create_", 7) == 0 || strncmp(tool_name, "update_", 7) == 0 ||
         strncmp(tool_name, "add_", 4) == 0 || strncmp(tool_name, "set_", 4) == 0 ||
+        strncmp(tool_name, "save_", 5) == 0 || strcmp(tool_name, "delete_user_memory") == 0 ||
         strncmp(tool_name, "propose_", 8) == 0 || strncmp(tool_name, "confirm_", 8) == 0) {
         return AI_PERM_WRITE;
     }

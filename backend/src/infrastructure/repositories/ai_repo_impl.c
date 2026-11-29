@@ -582,3 +582,82 @@ mf_ai_repo_mark_draft_executed(void* pool, int64_t user_id, const char* draft_to
     csilk_json_free(rows);
     return 0;
 }
+
+csilk_json_t*
+mf_ai_repo_savings_goal_get(void* pool, int64_t user_id, int64_t id)
+{
+    if (!pool || user_id <= 0 || id <= 0) {
+        return NULL;
+    }
+    char uid_str[32], gid_str[32];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    snprintf(gid_str, sizeof(gid_str), "%lld", (long long)id);
+
+    csilk_json_t* rows = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "SELECT id, user_id, name, target_amount, current_amount, deadline, note, created_at "
+        "FROM savings_goals WHERE id = ? AND user_id = ?",
+        (const char*[]){gid_str, uid_str, NULL});
+    if (!rows || !csilk_json_is_array(rows) || csilk_json_array_size(rows) == 0) {
+        if (rows) {
+            csilk_json_free(rows);
+        }
+        return NULL;
+    }
+    csilk_json_t* copy = csilk_json_copy(csilk_json_array_get(rows, 0));
+    csilk_json_free(rows);
+    return copy;
+}
+
+int
+mf_ai_repo_savings_goal_delete(void* pool, int64_t user_id, int64_t id)
+{
+    if (!pool || user_id <= 0 || id <= 0) {
+        return -1;
+    }
+    char uid_str[32], gid_str[32];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    snprintf(gid_str, sizeof(gid_str), "%lld", (long long)id);
+
+    csilk_json_t* res = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "DELETE FROM savings_goals WHERE id = ? AND user_id = ? RETURNING id",
+        (const char*[]){gid_str, uid_str, NULL});
+    if (!res) {
+        return -1;
+    }
+    int rc = csilk_json_array_size(res) > 0 ? 0 : -1;
+    csilk_json_free(res);
+    return rc;
+}
+
+csilk_json_t*
+mf_ai_repo_daily_expense_get(void* pool, int64_t user_id, int64_t id)
+{
+    if (!pool || user_id <= 0 || id <= 0) {
+        return NULL;
+    }
+    char uid_str[32], id_str[32];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    snprintf(id_str, sizeof(id_str), "%lld", (long long)id);
+
+    csilk_json_t* rows = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "SELECT d.id, d.user_id, d.ledger_id, d.category_id, d.asset_id, d.expense_type, "
+        "d.amount, d.currency, d.expense_date, d.note, "
+        "COALESCE(c.name, '') AS category_name, COALESCE(a.name, '') AS asset_name "
+        "FROM daily_expenses d "
+        "LEFT JOIN categories c ON c.id = d.category_id "
+        "LEFT JOIN assets a ON a.id = d.asset_id "
+        "WHERE d.id = ? AND d.user_id = ?",
+        (const char*[]){id_str, uid_str, NULL});
+    if (!rows || !csilk_json_is_array(rows) || csilk_json_array_size(rows) == 0) {
+        if (rows) {
+            csilk_json_free(rows);
+        }
+        return NULL;
+    }
+    csilk_json_t* copy = csilk_json_copy(csilk_json_array_get(rows, 0));
+    csilk_json_free(rows);
+    return copy;
+}

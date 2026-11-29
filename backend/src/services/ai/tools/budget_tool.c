@@ -4,6 +4,7 @@
 #include "application/cashflow/usecases.h"
 #include "application/dca/usecases.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
+#include "infrastructure/repositories/budget_repo_impl.h"
 #include "common/db.h"
 #include <math.h>
 #include <stdio.h>
@@ -89,6 +90,20 @@ exec_get_budget_status(const ai_tool_t*         tool,
         }
     }
 
+    int64_t       ledger_id = ai_tool_resolve_ledger_id(ctx, args, true);
+    csilk_json_t* cfg_budgets = mf_budget_repo_list(ctx->pool, ctx->user_id, ledger_id);
+    double        cfg_total_limit = 0.0;
+    if (cfg_budgets && csilk_json_is_array(cfg_budgets)) {
+        size_t bn = csilk_json_array_size(cfg_budgets);
+        for (size_t i = 0; i < bn; i++) {
+            const csilk_json_t* b = csilk_json_array_get(cfg_budgets, i);
+            if (db_get_int(b, "category_id") == 0) {
+                cfg_total_limit = db_get_num(b, "monthly_limit");
+                break;
+            }
+        }
+    }
+
     csilk_json_t* cur_cats = mf_ai_repo_daily_expense_monthly_by_category(ctx->pool, ctx->user_id, pat);
     csilk_json_t* hist_avg = mf_ai_repo_daily_expense_hist_avg_by_category(ctx->pool, ctx->user_id, pat);
 
@@ -125,8 +140,28 @@ exec_get_budget_status(const ai_tool_t*         tool,
                 }
             }
 
+            double      cfg_cat_amt = 0.0;
+            const char* budget_source = "historical_avg";
+            if (cfg_budgets && csilk_json_is_array(cfg_budgets)) {
+                size_t bn = csilk_json_array_size(cfg_budgets);
+                for (size_t j = 0; j < bn; j++) {
+                    const csilk_json_t* b = csilk_json_array_get(cfg_budgets, j);
+                    if (db_get_int(b, "category_id") <= 0) {
+                        continue;
+                    }
+                    const char* bname = csilk_json_get_string(b, "category_name");
+                    if (bname && strcmp(bname, cname) == 0) {
+                        cfg_cat_amt = db_get_num(b, "monthly_limit");
+                        break;
+                    }
+                }
+            }
+
             double budget_amt = 0.0;
-            if (avg_amt > 0.0) {
+            if (cfg_cat_amt > 0.0) {
+                budget_amt = cfg_cat_amt;
+                budget_source = "configured";
+            } else if (avg_amt > 0.0) {
                 budget_amt = avg_amt * multiplier;
             } else {
                 budget_amt = cur_amt > 0.0 ? (cur_amt / progress) : 0.0;
@@ -138,16 +173,17 @@ exec_get_budget_status(const ai_tool_t*         tool,
             double      usage_pct = (budget_amt > 0.0) ? (cur_amt / budget_amt) * 100.0 : 0.0;
             double      proj_pct = (budget_amt > 0.0) ? (projected_amt / budget_amt) * 100.0 : 0.0;
             const char* risk = "safe";
-            if (proj_pct >= 100.0) {
+            if (proj_pct >= 100.0 || usage_pct >= 100.0) {
                 risk = "danger";
                 danger_count++;
-            } else if (proj_pct >= 80.0) {
+            } else if (proj_pct >= 80.0 || usage_pct >= 80.0) {
                 risk = "warning";
                 warning_count++;
             }
 
             csilk_json_t* item = csilk_json_object();
             csilk_json_add_string(item, "category_name", cname);
+            csilk_json_add_string(item, "budget_source", budget_source);
             csilk_json_add_number(item, "spent_amount", cur_amt);
             csilk_json_add_number(item, "hist_avg_amount", avg_amt);
             csilk_json_add_number(item, "budget_amount", budget_amt);
@@ -162,6 +198,49 @@ exec_get_budget_status(const ai_tool_t*         tool,
             total_projected_amount += projected_amt;
         }
     }
+
+    /* 补充已配置预算但本月尚未发生支出的分类 */
+    if (cfg_budgets && csilk_json_is_array(cfg_budgets)) {
+        size_t bn = csilk_json_array_size(cfg_budgets);
+        size_t existing_n = csilk_json_array_size(cat_arr);
+        for (size_t i = 0; i < bn; i++) {
+            const csilk_json_t* b = csilk_json_array_get(cfg_budgets, i);
+            int64_t             cid = db_get_int(b, "category_id");
+            if (cid <= 0) {
+                continue;
+            }
+            const char* cname = csilk_json_get_string(b, "category_name");
+            if (!cname || !cname[0]) {
+                continue;
+            }
+            bool seen = false;
+            for (size_t j = 0; j < existing_n; j++) {
+                const csilk_json_t* ex = csilk_json_array_get(cat_arr, j);
+                const char*         ex_name = csilk_json_get_string(ex, "category_name");
+                if (ex_name && strcmp(ex_name, cname) == 0) {
+                    seen = true;
+                    break;
+                }
+            }
+            if (!seen) {
+                double        blim = db_get_num(b, "monthly_limit");
+                csilk_json_t* item = csilk_json_object();
+                csilk_json_add_string(item, "category_name", cname);
+                csilk_json_add_string(item, "budget_source", "configured");
+                csilk_json_add_number(item, "spent_amount", 0.0);
+                csilk_json_add_number(item, "hist_avg_amount", 0.0);
+                csilk_json_add_number(item, "budget_amount", blim);
+                csilk_json_add_number(item, "projected_amount", 0.0);
+                csilk_json_add_number(item, "usage_pct", 0.0);
+                csilk_json_add_number(item, "projected_pct", 0.0);
+                csilk_json_add_string(item, "risk", "safe");
+                csilk_json_array_append(cat_arr, item);
+                total_budget_amount += blim;
+            }
+        }
+        csilk_json_free(cfg_budgets);
+    }
+
     if (cur_cats) {
         csilk_json_free(cur_cats);
     }
@@ -169,8 +248,13 @@ exec_get_budget_status(const ai_tool_t*         tool,
         csilk_json_free(hist_avg);
     }
 
+    const char* total_budget_source = "historical_avg";
     if (monthly_limit > 0.0) {
         total_budget_amount = monthly_limit;
+        total_budget_source = "override";
+    } else if (cfg_total_limit > 0.0) {
+        total_budget_amount = cfg_total_limit;
+        total_budget_source = "configured";
     }
 
     double remaining_amount = total_budget_amount - spent_amount;
@@ -192,6 +276,7 @@ exec_get_budget_status(const ai_tool_t*         tool,
 
     csilk_json_t* res = csilk_json_object();
     csilk_json_add_string(res, "month", month_str);
+    csilk_json_add_string(res, "total_budget_source", total_budget_source);
     csilk_json_add_number(res, "elapsed_days", (double)elapsed_days);
     csilk_json_add_number(res, "days_in_month", (double)dim);
     csilk_json_add_number(res, "month_progress_pct", progress * 100.0);

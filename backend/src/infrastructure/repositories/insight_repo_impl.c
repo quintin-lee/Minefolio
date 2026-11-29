@@ -375,7 +375,7 @@ mf_insight_repo_budget_stats(void*                         pool,
     }
 
     /* 3. Per-category current vs historical average */
-    if (out_cats && out_cat_count && hist_months > 0) {
+    if (out_cats && out_cat_count) {
         csilk_json_t* rows = csilk_db_query_param_json(
             db,
             "SELECT de.category_id, COALESCE(c.name, '未分类') AS category_name, "
@@ -406,7 +406,8 @@ mf_insight_repo_budget_stats(void*                         pool,
                          sizeof(arr[i].category_name),
                          csilk_json_get_string(r, "category_name"));
                 arr[i].current_amount = db_get_num(r, "cur_amt");
-                arr[i].hist_avg_amount = db_get_num(r, "hist_amt") / (double)hist_months;
+                arr[i].hist_avg_amount =
+                    hist_months > 0 ? (db_get_num(r, "hist_amt") / (double)hist_months) : 0.0;
                 arr[i].hist_months = hist_months;
             }
             *out_cats = arr;

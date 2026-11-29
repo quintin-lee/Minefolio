@@ -1,7 +1,9 @@
 #include "application/insight/usecases.h"
 #include "application/ai/im_push_usecases.h"
+#include "common/db.h"
 #include "common/ledger_utils.h"
 #include "domain/insight/rules.h"
+#include "infrastructure/repositories/budget_repo_impl.h"
 #include "infrastructure/repositories/insight_repo_impl.h"
 #include <math.h>
 #include <stdio.h>
@@ -237,9 +239,23 @@ collect_candidates(void*              pool,
                                          &hist_months,
                                          &cats,
                                          &cat_n) == 0) {
-            double baseline = hist_avg_tot * 1.2;
+            csilk_json_t* cfg_budgets = mf_budget_repo_list(pool, user_id, ledger_id);
+            double        cfg_tot_limit = 0.0;
+            if (cfg_budgets && csilk_json_is_array(cfg_budgets)) {
+                size_t bn = csilk_json_array_size(cfg_budgets);
+                for (size_t i = 0; i < bn; i++) {
+                    const csilk_json_t* b = csilk_json_array_get(cfg_budgets, i);
+                    if (db_get_int(b, "category_id") == 0) {
+                        cfg_tot_limit = db_get_num(b, "monthly_limit");
+                        break;
+                    }
+                }
+            }
+
+            double                baseline = (cfg_tot_limit > 0.0) ? cfg_tot_limit : (hist_avg_tot * 1.2);
+            int                   eff_hist_months = (cfg_tot_limit > 0.0 && hist_months < 1) ? 1 : hist_months;
             mf_insight_severity_t sev =
-                mf_insight_eval_budget_severity(cur_tot, baseline, month_progress, hist_months);
+                mf_insight_eval_budget_severity(cur_tot, baseline, month_progress, eff_hist_months);
             if (sev != MF_INSIGHT_SEV_NONE && cnt < cap) {
                 double             pct = (cur_tot / baseline) * 100.0;
                 mf_insight_item_t* it = &out_items[cnt++];
@@ -253,15 +269,26 @@ collect_candidates(void*              pool,
                 snprintf(it->category, sizeof(it->category), "budget");
                 snprintf(it->title,
                          sizeof(it->title),
-                         sev == MF_INSIGHT_SEV_CRITICAL ? "本月总支出已超参考基线"
-                                                        : "本月消费流速偏快");
-                snprintf(it->summary,
-                         sizeof(it->summary),
-                         "%s 月已支出达参考基线（近 %d 个月均值的 1.2 倍）的 %.1f%%。",
-                         cur_month,
-                         hist_months,
-                         pct);
-                snprintf(it->metric_label, sizeof(it->metric_label), "基线消耗");
+                         sev == MF_INSIGHT_SEV_CRITICAL
+                             ? (cfg_tot_limit > 0.0 ? "本月总支出已超月度预算上限" : "本月总支出已超参考基线")
+                             : "本月消费流速偏快");
+                if (cfg_tot_limit > 0.0) {
+                    snprintf(it->summary,
+                             sizeof(it->summary),
+                             "%s 月已支出达已设月度总预算（%.2f）的 %.1f%%。",
+                             cur_month,
+                             cfg_tot_limit,
+                             pct);
+                    snprintf(it->metric_label, sizeof(it->metric_label), "预算消耗");
+                } else {
+                    snprintf(it->summary,
+                             sizeof(it->summary),
+                             "%s 月已支出达参考基线（近 %d 个月均值的 1.2 倍）的 %.1f%%。",
+                             cur_month,
+                             hist_months,
+                             pct);
+                    snprintf(it->metric_label, sizeof(it->metric_label), "基线消耗");
+                }
                 snprintf(it->metric_value, sizeof(it->metric_value), "%.1f%%", pct);
                 it->is_amount_sensitive = false;
                 snprintf(it->action_link,
@@ -277,16 +304,31 @@ collect_candidates(void*              pool,
             /* Worst category */
             int                   best_idx = -1;
             double                best_ratio = 0.0;
+            bool                  best_from_cfg = false;
             mf_insight_severity_t best_sev = MF_INSIGHT_SEV_NONE;
             for (size_t i = 0; i < cat_n; i++) {
-                double                cat_base = cats[i].hist_avg_amount * 1.2;
+                double cfg_cat_limit = 0.0;
+                if (cfg_budgets && csilk_json_is_array(cfg_budgets)) {
+                    size_t bn = csilk_json_array_size(cfg_budgets);
+                    for (size_t j = 0; j < bn; j++) {
+                        const csilk_json_t* b = csilk_json_array_get(cfg_budgets, j);
+                        if (db_get_int(b, "category_id") == cats[i].category_id) {
+                            cfg_cat_limit = db_get_num(b, "monthly_limit");
+                            break;
+                        }
+                    }
+                }
+                double cat_base =
+                    (cfg_cat_limit > 0.0) ? cfg_cat_limit : (cats[i].hist_avg_amount * 1.2);
+                int cat_hm = (cfg_cat_limit > 0.0 && cats[i].hist_months < 1) ? 1 : cats[i].hist_months;
                 mf_insight_severity_t csev = mf_insight_eval_budget_severity(
-                    cats[i].current_amount, cat_base, month_progress, cats[i].hist_months);
+                    cats[i].current_amount, cat_base, month_progress, cat_hm);
                 if (csev != MF_INSIGHT_SEV_NONE && cat_base > 0.0) {
                     double r = cats[i].current_amount / cat_base;
                     if (best_idx < 0 || csev > best_sev || (csev == best_sev && r > best_ratio)) {
                         best_idx = (int)i;
                         best_ratio = r;
+                        best_from_cfg = (cfg_cat_limit > 0.0);
                         best_sev = csev;
                     }
                 }
@@ -308,11 +350,13 @@ collect_candidates(void*              pool,
                 snprintf(it->title, sizeof(it->title), "「%s」支出增速偏高", c->category_name);
                 snprintf(it->summary,
                          sizeof(it->summary),
-                         "%s 月「%s」已消耗参考基线的 %.1f%%，建议复盘近期该类消费。",
+                         best_from_cfg
+                             ? "%s 月「%s」已消耗分类月度预算的 %.1f%%，建议及时控制支出。"
+                             : "%s 月「%s」已消耗参考基线的 %.1f%%，建议复盘近期该类消费。",
                          cur_month,
                          c->category_name,
                          best_ratio * 100.0);
-                snprintf(it->metric_label, sizeof(it->metric_label), "类别占比");
+                snprintf(it->metric_label, sizeof(it->metric_label), best_from_cfg ? "预算占比" : "类别占比");
                 snprintf(it->metric_value, sizeof(it->metric_value), "%.1f%%", best_ratio * 100.0);
                 it->is_amount_sensitive = false;
                 snprintf(it->action_link,
@@ -323,6 +367,9 @@ collect_candidates(void*              pool,
                 snprintf(it->copilot_label, sizeof(it->copilot_label), "查看预算守卫报告");
                 snprintf(it->copilot_workflow_id, sizeof(it->copilot_workflow_id), "wf_budget_guard");
                 snprintf(it->copilot_month, sizeof(it->copilot_month), "%s", cur_month);
+            }
+            if (cfg_budgets) {
+                csilk_json_free(cfg_budgets);
             }
             free(cats);
         }
