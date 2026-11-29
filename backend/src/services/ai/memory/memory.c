@@ -2,11 +2,12 @@
 #include <string.h>
 
 csilk_json_t*
-ai_memory_build_messages(const char*         system_prompt,
-                         const csilk_json_t* history_messages,
-                         const char*         user_prompt,
-                         int                 max_history,
-                         const char*         summary_text)
+ai_memory_build_messages_with_context(const char*         system_prompt,
+                                      const csilk_json_t* history_messages,
+                                      const char*         user_prompt,
+                                      int                 max_history,
+                                      const char*         summary_text,
+                                      const char*         runtime_context)
 {
     csilk_json_t* messages = csilk_json_array();
 
@@ -19,7 +20,15 @@ ai_memory_build_messages(const char*         system_prompt,
     csilk_json_add_string(sys_msg, "content", sys);
     csilk_json_array_append(messages, sys_msg);
 
-    /* 2. 历史摘要 system 消息（滑动窗口之前注入） */
+    /* 2. 非持久化运行时上下文（如当前前端界面定位），仅作用于本轮推理 */
+    if (runtime_context && runtime_context[0]) {
+        csilk_json_t* ctx_msg = csilk_json_object();
+        csilk_json_add_string(ctx_msg, "role", "system");
+        csilk_json_add_string(ctx_msg, "content", runtime_context);
+        csilk_json_array_append(messages, ctx_msg);
+    }
+
+    /* 3. 历史摘要 system 消息（滑动窗口之前注入） */
     if (summary_text && summary_text[0]) {
         char          combined[4096];
         csilk_json_t* sum_msg = csilk_json_object();
@@ -32,7 +41,7 @@ ai_memory_build_messages(const char*         system_prompt,
         csilk_json_array_append(messages, sum_msg);
     }
 
-    /* 3. Sliding window of history messages */
+    /* 4. Sliding window of history messages */
     int win_size = max_history > 0 ? max_history : 20;
     if (history_messages && csilk_json_is_array(history_messages)) {
         size_t total = csilk_json_array_size(history_messages);
@@ -50,7 +59,7 @@ ai_memory_build_messages(const char*         system_prompt,
         }
     }
 
-    /* 4. Latest User Prompt */
+    /* 5. Latest User Prompt */
     if (user_prompt && user_prompt[0]) {
         csilk_json_t* u_msg = csilk_json_object();
         csilk_json_add_string(u_msg, "role", "user");
@@ -59,4 +68,15 @@ ai_memory_build_messages(const char*         system_prompt,
     }
 
     return messages;
+}
+
+csilk_json_t*
+ai_memory_build_messages(const char*         system_prompt,
+                         const csilk_json_t* history_messages,
+                         const char*         user_prompt,
+                         int                 max_history,
+                         const char*         summary_text)
+{
+    return ai_memory_build_messages_with_context(
+        system_prompt, history_messages, user_prompt, max_history, summary_text, NULL);
 }

@@ -189,6 +189,26 @@ else
   FAIL=$((FAIL + 1)); echo "  ❌ multi: backend crashed (use-after-free regression)"
 fi
 
+echo "=== Scenario 3: chat with structured page_context ==="
+start_mock 1 "get_summary"
+CTX_BODY="$TMP_DIR/sse_ctx.txt"
+: > "$CTX_BODY"
+curl -sN --max-time 60 -c "$JAR" -b "$JAR" -X POST "$BASE/ai/chat" \
+  -H "Content-Type: application/json" \
+  -H "Origin: https://localhost" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "X-CSRF-Token: $CSRF" \
+  -d '{"content":"分析当前资产","provider":"mockai","model":"mock-model","page_context":{"page_key":"asset_detail","entity_type":"asset","entity_id":42,"month":"2026-11"}}' \
+  > "$CTX_BODY"
+check "page_context: user_message_id received" "1" "$(grep -c 'event: user_message_id' "$CTX_BODY")"
+check "page_context: done event received" "1" "$(grep -c 'event: done' "$CTX_BODY")"
+SESSIONS_JSON=$(curl -sf -c "$JAR" -b "$JAR" -H "Authorization: Bearer $TOKEN" "$BASE/ai/sessions?page=1&page_size=10")
+LATEST_SID=$(printf '%s' "$SESSIONS_JSON" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); const list=d.data?.list||d.data?.items||d.data||[]; const s=list.find(x=>x.title==='分析当前资产')||list[0]; console.log(s?.id||0)")
+check "page_context: session created" "1" "$([ "${LATEST_SID:-0}" -gt 0 ] && echo 1 || echo 0)"
+SESS_MSGS=$(curl -sf -c "$JAR" -b "$JAR" -H "Authorization: Bearer $TOKEN" "$BASE/ai/sessions/$LATEST_SID/messages?page=1&page_size=20")
+IS_CLEAN=$(printf '%s' "$SESS_MSGS" | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); const msgs=d.data?.list||d.data?.items||d.data||[]; const u=msgs.find(m=>m.role==='user'); console.log(u && u.content==='分析当前资产' && !u.content.includes('当前界面上下文') ? 1 : 0)")
+check "page_context: persisted user message stays clean" "1" "$IS_CLEAN"
+
 if [ "$FAIL" -gt 0 ]; then
   mkdir -p /tmp/ai_tool_fail
   cp "$TMP_DIR"/sse_*.txt /tmp/ai_tool_fail/ 2>/dev/null || true

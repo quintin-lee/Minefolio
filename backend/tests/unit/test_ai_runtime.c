@@ -108,6 +108,19 @@ static void test_runtime_memory_window(void) {
     assert(strstr(csilk_json_get_string(summary_msg, "content"), "这是历史摘要") != NULL);
     csilk_json_free(msgs2);
 
+    /* 3. 同时注入 runtime_context 与 summary：顺序必须为 system -> runtime_context -> summary -> history -> user */
+    csilk_json_t* msgs3 = ai_memory_build_messages_with_context(
+        "System Prompt", hist, "Latest Input", 4, "这是历史摘要", "[当前界面上下文]\n- 页面: holdings");
+    assert(msgs3 != NULL);
+    assert(csilk_json_array_size(msgs3) == 8);
+    csilk_json_t* ctx_msg = csilk_json_array_get(msgs3, 1);
+    csilk_json_t* sum3_msg = csilk_json_array_get(msgs3, 2);
+    assert(strcmp(csilk_json_get_string(ctx_msg, "role"), "system") == 0);
+    assert(strstr(csilk_json_get_string(ctx_msg, "content"), "页面: holdings") != NULL);
+    assert(strcmp(csilk_json_get_string(sum3_msg, "role"), "system") == 0);
+    assert(strstr(csilk_json_get_string(sum3_msg, "content"), "这是历史摘要") != NULL);
+    csilk_json_free(msgs3);
+
     csilk_json_free(msgs);
     csilk_json_free(hist);
 

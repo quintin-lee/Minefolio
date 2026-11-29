@@ -1,7 +1,9 @@
 #include "services/ai_service.h"
 #include "services/ai_tools.h"
 #include "services/ai/runtime/runtime.h"
+#include "services/ai/runtime/page_context.h"
 #include "services/ai/memory/summary.h"
+#include "domain/ledger/repository.h"
 #include "application/ai/config_provider.h"
 #include "infrastructure/repositories/ai_session_repo_impl.h"
 #include "infrastructure/repositories/ai_settings_repo_impl.h"
@@ -643,13 +645,38 @@ ai_chat_handler(csilk_ctx_t* c)
     rctx.has_enable_thinking = has_enable_thinking;
     rctx.enable_thinking = enable_thinking;
 
+    /* 解析可选结构化 page_context（仅作为非持久化 system 上下文注入） */
+    char          runtime_ctx_buf[1536] = {0};
+    csilk_json_t* raw_page_ctx = csilk_json_get(body, "page_context");
+    if (raw_page_ctx) {
+        mf_ledger_t ledger_info;
+        memset(&ledger_info, 0, sizeof(ledger_info));
+        const char* ledger_name = NULL;
+        const char* ledger_currency = NULL;
+        if (ledger_id > 0 && mf_ledger_repo_get(pool, ledger_id, &ledger_info) == 0) {
+            ledger_name = ledger_info.name;
+            ledger_currency = ledger_info.currency;
+        }
+        ai_page_context_parse_and_format(raw_page_ctx,
+                                         ledger_id,
+                                         ledger_name,
+                                         ledger_currency,
+                                         runtime_ctx_buf,
+                                         sizeof(runtime_ctx_buf));
+    }
+
     /* 构建受控记忆窗口 messages */
     csilk_json_free(rctx.messages);
     /* 异步摘要的落库统一在主线程：先持久化上一轮 worker 暂存的结果，再读取注入 */
     ai_summary_flush_pending(pool, sid);
     char* summary = mf_ai_summary_get(pool, sid);
-    rctx.messages = ai_memory_build_messages(
-        cfg->system_prompt, history, regenerate ? NULL : content, ctx_size, summary);
+    rctx.messages = ai_memory_build_messages_with_context(
+        cfg->system_prompt,
+        history,
+        regenerate ? NULL : content,
+        ctx_size,
+        summary,
+        runtime_ctx_buf[0] ? runtime_ctx_buf : NULL);
     free(summary);
 
     /* 初始化 Trace */
@@ -664,6 +691,12 @@ ai_chat_handler(csilk_ctx_t* c)
     csilk_json_add_string(sys_msg, "role", "system");
     csilk_json_add_string(sys_msg, "content", cfg->system_prompt);
     csilk_json_array_append(input_arr, sys_msg);
+    if (runtime_ctx_buf[0]) {
+        csilk_json_t* ctx_trace_msg = csilk_json_object();
+        csilk_json_add_string(ctx_trace_msg, "role", "system");
+        csilk_json_add_string(ctx_trace_msg, "content", runtime_ctx_buf);
+        csilk_json_array_append(input_arr, ctx_trace_msg);
+    }
     int hsz = history ? (int)csilk_json_array_size(history) : 0;
     for (int i = 0; i < hsz; i++) {
         csilk_json_t* m = csilk_json_array_get(history, i);
