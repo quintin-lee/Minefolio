@@ -131,6 +131,7 @@ import { useLedgerStore } from '@/stores/ledger'
 import { useCategoryStore } from '@/stores/category'
 import { query, rowsFrom } from '@/db/local'
 import { formatCurrency, localThisMonth } from '@/utils/format'
+import { fetchAllPages } from '@/utils/pagination'
 import { t } from '@/utils/locale'
 import type { DailyExpense, ExpenseMonthly, Tag, Category } from '@/types'
 import ExpenseQuickSheet from './ExpenseQuickSheet.vue'
@@ -220,10 +221,14 @@ function loadFilterOptions() {
   if (!categoryStore.allNodes?.length && typeof categoryStore.loadCategories === 'function') {
     categoryStore.loadCategories().catch(() => {})
   }
-  if (tagOptions.value.length === 0 && typeof tagsApi.list === 'function') {
-    tagsApi.list({ page_size: 100 }).then((res) => {
-      if (res?.list) tagOptions.value = res.list
-    }).catch(() => {})
+  if (typeof tagsApi.list === 'function') {
+    fetchAllPages((page, page_size) => tagsApi.list({ page, page_size }))
+      .then((list) => {
+        if (list.length > 0 || tagOptions.value.length === 0) {
+          tagOptions.value = list
+        }
+      })
+      .catch(() => {})
   }
 }
 
@@ -416,7 +421,7 @@ function loadMore() {
 }
 function create() { editing.value = null; sheetOpen.value = true }
 function edit(e: DailyExpense) { editing.value = e; sheetOpen.value = true }
-function onSaved() { sheetOpen.value = false; scannerOpen.value = false; loadData(true) }
+function onSaved() { sheetOpen.value = false; scannerOpen.value = false; loadFilterOptions(); loadData(true) }
 
 onMounted(() => {
   loadFilterOptions()

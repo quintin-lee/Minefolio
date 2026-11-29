@@ -50,9 +50,7 @@
           <el-input v-model="form.note" placeholder="可选" />
         </el-form-item>
         <el-form-item label="标签">
-          <el-select v-model="form.tags" multiple filterable placeholder="可选" style="width:100%">
-            <el-option v-for="tag in localTags" :key="tag.id" :label="tag.name" :value="Number(tag.id)" />
-          </el-select>
+          <TagPicker ref="tagPickerRef" v-model="form.tags" size="default" />
         </el-form-item>
       </el-form>
 
@@ -73,7 +71,8 @@ import { receiptsApi } from '@/api/receipts'
 import { query, rowsFrom } from '@/db/local'
 import { localToday, assetLabel } from '@/utils/format'
 import { prepareCategoryTree, isIdInTree, findCategoryByName } from '@/utils/category-tree'
-import type { DailyExpense, Category, Asset, Tag } from '@/types'
+import TagPicker, { type PickedTag } from '@/components/TagPicker.vue'
+import type { DailyExpense, Category, Asset } from '@/types'
 
 const props = defineProps<{ modelValue?: boolean; record?: DailyExpense | null }>()
 const emit = defineEmits<{ (e: 'saved'): void; (e: 'update:modelValue', v: boolean): void }>()
@@ -84,6 +83,7 @@ const visible = computed({
 })
 const amountRef = ref<HTMLInputElement | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
+const tagPickerRef = ref<InstanceType<typeof TagPicker> | null>(null)
 const saving = ref(false)
 const scanning = ref(false)
 const offlineCategories = ref<Category[]>([])
@@ -98,9 +98,8 @@ const form = reactive({
   amount: '' as string | number,
   expense_date: localToday(),
   note: '',
-  tags: [] as number[],
+  tags: [] as PickedTag[],
 })
-const localTags = ref<Tag[]>([])
 
 const rawCategories = computed<Category[]>(() => {
   if (categoryStore.incomeExpenseCategories.length > 0) {
@@ -203,6 +202,26 @@ async function onFileSelected(e: Event) {
   reader.readAsDataURL(file)
 }
 
+function normalizeTags(raw: unknown): PickedTag[] {
+  if (!raw) return []
+  let list: unknown = raw
+  if (typeof raw === 'string') {
+    try {
+      list = JSON.parse(raw)
+    } catch {
+      return []
+    }
+  }
+  if (!Array.isArray(list)) return []
+  return list
+    .filter((t): t is Record<string, any> => Boolean(t && typeof t === 'object' && typeof (t as any).name === 'string' && (t as any).name.trim()))
+    .map((t) => ({
+      id: Number(t.id || 0),
+      name: String(t.name).trim(),
+      color: t.color ? String(t.color) : undefined,
+    }))
+}
+
 function populateForm() {
   if (props.record) {
     form.expense_type = props.record.expense_type
@@ -211,7 +230,7 @@ function populateForm() {
     form.amount = props.record.amount
     form.expense_date = props.record.expense_date
     form.note = props.record.note ?? ''
-    form.tags = (props.record.tags ?? []).map((tag) => Number(tag.id))
+    form.tags = normalizeTags(props.record.tags)
   } else {
     form.expense_type = 'expense'
     form.category_id = null
@@ -228,6 +247,7 @@ watch(
   (val) => {
     if (val) {
       populateForm()
+      tagPickerRef.value?.reload()
       nextTick(() => {
         amountRef.value?.focus()
       })
@@ -256,13 +276,6 @@ onMounted(async () => {
     } catch (e) {
       console.error('[ExpenseQuickSheet] load local categories failed:', e)
     }
-  }
-
-  try {
-    const res = query('SELECT * FROM tags WHERE __deleted = 0 ORDER BY id')
-    localTags.value = rowsFrom(res) as unknown as Tag[]
-  } catch (e) {
-    console.error('[ExpenseQuickSheet] load local tags failed:', e)
   }
 
   try {
@@ -301,8 +314,12 @@ async function save() {
     expense_date: form.expense_date,
     note: form.note,
     ledger_id: ledgerStore.currentLedgerId || 0,
+    tags: form.tags.map((t) => ({
+      ...(t.id > 0 ? { id: t.id } : {}),
+      name: t.name,
+      ...(t.color ? { color: t.color } : {}),
+    })),
   }
-  if (form.tags.length > 0) payload.tags = form.tags
   try {
     if (props.record) await offlineApi.put(`/daily-expenses/${props.record.id}`, payload)
     else await offlineApi.post('/daily-expenses', payload)

@@ -222,9 +222,23 @@ export class SyncEngine {
     for (const q of queued) {
       const payload = parsePayload(q.payload)
       const tags = payload.tags
-      if (Array.isArray(tags) && tags.some((t) => t === oldId)) {
-        payload.tags = tags.map((t) => (t === oldId ? newId : t))
-        run('UPDATE sync_queue SET payload = ? WHERE id = ?', [JSON.stringify(payload), Number(q.id)])
+      if (Array.isArray(tags)) {
+        let changed = false
+        const remapped = tags.map((t) => {
+          if (t === oldId) {
+            changed = true
+            return newId
+          }
+          if (t && typeof t === 'object' && Number((t as any).id) === oldId) {
+            changed = true
+            return { ...(t as Record<string, unknown>), id: newId }
+          }
+          return t
+        })
+        if (changed) {
+          payload.tags = remapped
+          run('UPDATE sync_queue SET payload = ? WHERE id = ?', [JSON.stringify(payload), Number(q.id)])
+        }
       }
     }
     persist()
