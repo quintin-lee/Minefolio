@@ -104,6 +104,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'update:modelValue', val: boolean): void
   (e: 'quick-record'): void
+  (e: 'open-copilot'): void
 }>()
 
 const router = useRouter()
@@ -125,6 +126,16 @@ const commands = computed<CommandItem[]>(() => [
     group: 'actions',
     action: () => emit('quick-record'),
     shortcut: 'N',
+  },
+  {
+    id: 'toggle-copilot',
+    label: '打开 / 询问 AI 助手 (Copilot)',
+    description: '在当前页面右侧打开嵌入式 AI Copilot',
+    keywords: ['ai', 'copilot', '助手', '询问', '当前页'],
+    icon: 'ph:sparkle-duotone',
+    group: 'actions',
+    action: () => emit('open-copilot'),
+    shortcut: '⌘J',
   },
   {
     id: 'sync-market',

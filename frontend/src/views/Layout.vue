@@ -113,6 +113,17 @@
               <span>{{ t('nav.quickAdd') }}</span>
             </el-button>
           </el-tooltip>
+          <el-tooltip content="AI 助手 (⌘J / Ctrl+J)" placement="bottom" :show-after="300">
+            <el-button
+              size="small"
+              class="copilot-toggle-btn"
+              :class="{ 'is-active': copilotStore.isOpen, 'is-streaming': chatStore.isStreaming && !copilotStore.isOpen }"
+              @click="copilotStore.toggle()"
+            >
+              <Icon icon="ph:sparkle-duotone" class="btn-icon" />
+              <span>AI 助手</span>
+            </el-button>
+          </el-tooltip>
           <LedgerSelector />
           <AmountMaskToggle />
           <ThemeToggle />
@@ -151,6 +162,9 @@
       </el-main>
     </el-container>
 
+    <!-- 全局嵌入式 AI Copilot 侧栏 -->
+    <CopilotSidebar />
+
     <!-- 全局快捷记账弹窗 -->
     <QuickRecordDialog v-model="quickRecordVisible" />
 
@@ -158,6 +172,8 @@
     <CommandPalette
       v-model="commandPaletteVisible"
       @quick-record="quickRecordVisible = true"
+      @open-copilot="copilotStore.open()"
+    />
     />
 
     <!-- 响应式移动端抽屉遮罩 -->
@@ -170,7 +186,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { Grid } from '@element-plus/icons-vue'
 import { Icon } from '@iconify/vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -178,6 +194,8 @@ import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { useCategoryStore } from '@/stores/category'
 import { useMarketStore } from '@/stores/market'
+import { useChatStore } from '@/stores/chat'
+import { useCopilotStore, type CopilotPageKey } from '@/stores/copilot'
 import { resetFinancialEntities } from '@/composables/useFinancialEntities'
 import { t } from '@/utils/locale'
 import LedgerSelector from '@/components/LedgerSelector.vue'
@@ -185,6 +203,7 @@ import ThemeToggle from '@/components/ThemeToggle.vue'
 import AmountMaskToggle from '@/components/AmountMaskToggle.vue'
 import QuickRecordDialog from '@/components/QuickRecordDialog.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
+import CopilotSidebar from '@/components/copilot/CopilotSidebar.vue'
 import AppLogo from '@/components/AppLogo.vue'
 
 const router = useRouter()
@@ -192,6 +211,8 @@ const route = useRoute()
 const auth = useAuthStore()
 const categoryStore = useCategoryStore()
 const marketStore = useMarketStore()
+const chatStore = useChatStore()
+const copilotStore = useCopilotStore()
 
 const activeMenu = computed(() => {
   if (route.path.startsWith('/assets/')) return '/assets'
@@ -227,6 +248,16 @@ function handleKeydown(e: KeyboardEvent) {
     commandPaletteVisible.value = !commandPaletteVisible.value
     return
   }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
+    const target = e.target as HTMLElement | null
+    if (e.isComposing) return
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+      if (!copilotStore.isOpen) return
+    }
+    e.preventDefault()
+    copilotStore.toggle()
+    return
+  }
   if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'n' || e.key === 'N')) {
     const target = e.target as HTMLElement
     if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
@@ -248,6 +279,37 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleKeydown)
   window.removeEventListener('minefolio:ledger-changed', handleLedgerChanged)
 })
+
+const ROUTE_FALLBACK_MAP: Record<string, { page_key: CopilotPageKey; label: string; prompts: string[] }> = {
+  Assets: { page_key: 'assets', label: '资产账户', prompts: ['总结当前各账户资产分布与流动性', '排查是否有闲置或低效资金'] },
+  Transactions: { page_key: 'transactions', label: '交易明细', prompts: ['梳理近期主要买卖交易记录', '统计近期手续费与交易频次'] },
+  Plans: { page_key: 'plans', label: '定投计划与现金流', prompts: ['检查本月待执行定投与固定账单', '评估当前储蓄目标达成进度'] },
+  Market: { page_key: 'market', label: '市场行情', prompts: ['结合当前市场行情分析主要指数走势', '总结主要外币近期汇率变化'] },
+  Categories: { page_key: 'categories', label: '分类与标签', prompts: ['分析现有收支分类体系是否合理'] },
+  News: { page_key: 'news', label: '财经早报', prompts: ['结合最新财经早报分析对我持仓的潜在影响'] },
+}
+
+watch(
+  () => route.name,
+  (name) => {
+    const meta = name ? ROUTE_FALLBACK_MAP[String(name)] : undefined
+    if (!meta) {
+      copilotStore.setFallbackRegistration(null)
+      return
+    }
+    copilotStore.setFallbackRegistration({
+      context: { page_key: meta.page_key },
+      label: meta.label,
+      suggestions: meta.prompts.map((p, idx) => ({
+        id: `fallback-${meta.page_key}-${idx}`,
+        label: p,
+        mode: 'send',
+        prompt: p,
+      })),
+    })
+  },
+  { immediate: true },
+)
 
 function goTo(path: string) {
   mobileMenuOpen.value = false
@@ -449,6 +511,8 @@ async function handleCommand(cmd: string) {
 .main-container {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-width: 0;
   height: 100%;
   min-height: 0;
   overflow: hidden;
@@ -779,5 +843,20 @@ async function handleCommand(cmd: string) {
   -webkit-backdrop-filter: blur(4px);
   z-index: var(--mf-z-backdrop, 90);
   animation: fadeIn 0.2s ease;
+}
+
+.copilot-toggle-btn.is-active {
+  color: var(--el-color-primary);
+  border-color: var(--el-color-primary-light-5);
+  background: var(--el-color-primary-light-9);
+}
+
+.copilot-toggle-btn.is-streaming {
+  animation: copilotPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes copilotPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.25); }
+  50% { box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.12); }
 }
 </style>
