@@ -972,7 +972,7 @@ function applyRouteAssetQuery(val: unknown): boolean {
 }
 
 watch(
-  () => route.query.asset_id,
+  () => route?.query?.asset_id,
   (val) => {
     if (applyRouteAssetQuery(val)) {
       page.value = 1
@@ -992,7 +992,7 @@ onMounted(async () => {
     window.addEventListener('resize', handleNarrowViewportResize)
   }
   try {
-    applyRouteAssetQuery(route.query.asset_id)
+    applyRouteAssetQuery(route?.query?.asset_id)
     await Promise.all([loadAssets(), loadCategories()])
     loadData()
   } catch (err) {

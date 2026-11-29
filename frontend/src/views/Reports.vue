@@ -367,14 +367,14 @@ const MONTH_QUERY_RE = /^(19|20)\d{2}-(0[1-9]|1[0-2])$/
 
 const loading = ref(true)
 const reportMonth = ref(
-  typeof route.query.month === 'string' && MONTH_QUERY_RE.test(route.query.month)
+  typeof route?.query?.month === 'string' && MONTH_QUERY_RE.test(route.query.month)
     ? route.query.month
     : localThisMonth(),
 )
 const trendPeriod = ref('30d')
 
 watch(
-  () => route.query.month,
+  () => route?.query?.month,
   (val) => {
     if (typeof val === 'string' && MONTH_QUERY_RE.test(val) && val !== reportMonth.value) {
       reportMonth.value = val

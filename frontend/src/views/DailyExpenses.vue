@@ -343,7 +343,7 @@ usePageCopilotContext(() => ({
 useDataRefresh(['expenses', 'categories', 'tags', 'assets'], loadData)
 
 watch(
-  () => route.query.month,
+  () => route?.query?.month,
   (val) => {
     if (typeof val === 'string' && MONTH_QUERY_RE.test(val) && val !== filters.month) {
       filters.month = val
@@ -563,7 +563,7 @@ onMounted(async () => {
     if (assetRes.status === 'fulfilled') {
       allAssets.value = assetRes.value.list
     }
-    const qMonth = typeof route.query.month === 'string' ? route.query.month : ''
+    const qMonth = typeof route?.query?.month === 'string' ? route.query.month : ''
     filters.month = MONTH_QUERY_RE.test(qMonth) ? qMonth : localThisMonth()
     await loadData()
   } catch (err) {
