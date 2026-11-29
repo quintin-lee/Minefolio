@@ -789,6 +789,8 @@ mf_auth_repo_delete_user_cascade(void* pool, int64_t user_id)
     csilk_db_exec_param(db_pool, "DELETE FROM ai_news_reports WHERE user_id = ?", p1);
     csilk_db_exec_param(db_pool, "DELETE FROM ai_insight_dismissals WHERE user_id = ?", p1);
     csilk_db_exec_param(db_pool, "DELETE FROM ai_insight_push_prefs WHERE user_id = ?", p1);
+    csilk_db_exec_param(db_pool, "DELETE FROM ai_user_memories WHERE user_id = ?", p1);
+    csilk_db_exec_param(db_pool, "DELETE FROM budgets WHERE user_id = ?", p1);
     csilk_db_exec_param(db_pool, "DELETE FROM im_bot_bindings WHERE mf_user_id = ?", p1);
     csilk_db_exec_param(db_pool, "DELETE FROM job_run_logs WHERE user_id = ?", p1);
     csilk_db_exec_param(db_pool, "DELETE FROM scheduled_jobs WHERE user_id = ?", p1);
