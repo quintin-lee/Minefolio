@@ -380,6 +380,12 @@ target_compile_options(test_domain_dca PRIVATE -UNDEBUG)
 target_link_libraries(test_domain_dca PRIVATE m)
 add_test(NAME test_domain_dca COMMAND test_domain_dca)
 
+add_executable(test_domain_insight tests/unit/test_domain_insight.c src/domain/insight/rules.c)
+target_include_directories(test_domain_insight PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_options(test_domain_insight PRIVATE -UNDEBUG)
+target_link_libraries(test_domain_insight PRIVATE m)
+add_test(NAME test_domain_insight COMMAND test_domain_insight)
+
 add_minefolio_unit_test(test_account_usecases tests/unit/test_account_usecases.c)
 add_dependencies(test_account_usecases copy_assets)
 
