@@ -17,7 +17,7 @@ function createGatewayApi({
 } = {}) {
   const base = String(apiBase).replace(/\/+$/, '');
 
-  async function request(method, path, body) {
+  async function request(method, path, body, opts = {}) {
     if (!gatewayToken) {
       throw new GatewayHttpError('MINEFOLIO_GATEWAY_TOKEN is not configured', {
         code: 1001,
@@ -27,10 +27,20 @@ function createGatewayApi({
     const headers = {
       'X-Gateway-Token': gatewayToken,
     };
+    const effTimeout =
+      Number.isFinite(Number(opts.timeoutMs)) && Number(opts.timeoutMs) > 0
+        ? Number(opts.timeoutMs)
+        : timeoutMs;
+    const signals = [AbortSignal.timeout(effTimeout)];
+    if (opts.signal) {
+      signals.push(opts.signal);
+    }
+    const combinedSignal =
+      typeof AbortSignal.any === 'function' ? AbortSignal.any(signals) : signals[0];
     const init = {
       method,
       headers,
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: combinedSignal,
     };
     if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
@@ -133,8 +143,8 @@ function createGatewayApi({
     throw new Error('AI 查询超时，请稍后再试');
   }
 
-  async function claimPushes(id, payload = {}) {
-    return request('POST', `/api/gateway/im/instances/${id}/pushes/claim`, payload);
+  async function claimPushes(id, payload = {}, opts = {}) {
+    return request('POST', `/api/gateway/im/instances/${id}/pushes/claim`, payload, opts);
   }
 
   async function ackPush(id, pushId, payload = {}) {

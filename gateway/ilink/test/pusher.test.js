@@ -13,6 +13,7 @@ const { createPusher, hasValidContext } = require('../pusher');
 const { parseArgs, runManagedSession } = require('../runner');
 
 const silentLog = { warn: () => {}, error: () => {} };
+const TEST_NOW_MS = Date.parse('2026-11-25T10:30:00Z');
 
 function makeTmpDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'mf-ilink-push-'));
@@ -40,6 +41,7 @@ describe('ilink/pusher', () => {
         instanceId: 1,
         replyChunk: 12,
         sendGapMs: 0,
+        nowFn: () => TEST_NOW_MS,
         client: {
           sendText: async (args) => {
             sent.push(args);
@@ -82,6 +84,7 @@ describe('ilink/pusher', () => {
         instanceId: 1,
         sendGapMs: 0,
         log: silentLog,
+        nowFn: () => TEST_NOW_MS,
         client: {
           sendText: async () => {
             throw new IlinkContextInvalidError('expired ctx');
@@ -137,8 +140,10 @@ describe('ilink/pusher', () => {
         account: { bot_token: 'tok', ilink_user_id: 'owner_wx' },
         instanceId: 1,
         pollMs: 0, // non-positive clamps to 3000ms instead of tight-spinning
+        longPollMs: 0,
         sendGapMs: 0,
         signal: ac.signal,
+        nowFn: () => TEST_NOW_MS,
         client: { sendText: async () => {} },
         api: {
           claimPushes: async () => {
@@ -188,6 +193,7 @@ describe('ilink/pusher', () => {
         instanceId: 1,
         replyChunk: 15,
         sendGapMs: 45,
+        nowFn: () => TEST_NOW_MS,
         client: {
           sendText: async () => {
             sendTimes.push(Date.now());
@@ -239,6 +245,7 @@ describe('ilink/pusher', () => {
         instanceId: 1,
         sendGapMs: 0,
         log: silentLog,
+        nowFn: () => TEST_NOW_MS,
         client: {
           sendText: async () => {
             throw new IlinkSessionExpiredError('expired');
@@ -286,6 +293,7 @@ describe('ilink/pusher', () => {
         replyChunk: 15,
         sendGapMs: 0,
         log: silentLog,
+        nowFn: () => TEST_NOW_MS,
         client: {
           sendText: async ({ text }) => {
             sentTexts.push(text);
@@ -340,6 +348,7 @@ describe('ilink/pusher', () => {
         instanceId: 1,
         sendGapMs: 0,
         log: silentLog,
+        nowFn: () => TEST_NOW_MS,
         client: { sendText: async () => {} },
         api: {
           claimPushes: async () => ({
@@ -380,6 +389,7 @@ describe('ilink/pusher', () => {
         instanceId: 1,
         sendGapMs: 0,
         log: silentLog,
+        nowFn: () => TEST_NOW_MS,
         client: {
           sendText: async ({ contextToken }) => {
             if (contextToken === 'ctx_old') {
@@ -439,6 +449,7 @@ describe('ilink/pusher', () => {
         sendGapMs: 0,
         signal: ac.signal,
         log: silentLog,
+        nowFn: () => TEST_NOW_MS,
         client: {
           sendText: async () => {
             ac.abort();
@@ -497,6 +508,7 @@ describe('ilink/pusher', () => {
         instanceId: 1,
         sendGapMs: 0,
         log: silentLog,
+        nowFn: () => TEST_NOW_MS,
         client: {
           sendText: async () => {
             throw new IlinkSessionExpiredError('expired');
@@ -540,6 +552,176 @@ describe('ilink/pusher', () => {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  test('rejects context older than 23h and acks waiting_context with 23h expiry error', async () => {
+    const tmpRoot = makeTmpDir();
+    try {
+      const staleCtx = {
+        from_user_id: 'owner_wx',
+        context_token: 'ctx_old_23h',
+        updated_at: '2026-11-25T10:00:00Z',
+        invalidated: false,
+      };
+      const over23hNow = Date.parse('2026-11-25T10:00:00Z') + 23 * 60 * 60 * 1000 + 1000;
+      assert.strictEqual(
+        hasValidContext(staleCtx, { ilink_user_id: 'owner_wx' }, { nowMs: over23hNow }),
+        false
+      );
+
+      const state = createStateStore({ rootDir: tmpRoot, instanceId: 1 });
+      state.writeContext(staleCtx);
+      let sendCalls = 0;
+      const claims = [];
+      const acks = [];
+
+      const pusher = createPusher({
+        state,
+        account: { bot_token: 'tok', ilink_user_id: 'owner_wx' },
+        instanceId: 1,
+        sendGapMs: 0,
+        log: silentLog,
+        nowFn: () => over23hNow,
+        client: {
+          sendText: async () => {
+            sendCalls += 1;
+          },
+        },
+        api: {
+          claimPushes: async (_id, payload) => {
+            claims.push(payload);
+            return { items: [{ id: 91, kind: 'test', title: 'Test', content: 'Body' }] };
+          },
+          ackPush: async (_id, pushId, payload) => {
+            acks.push({ pushId, payload });
+          },
+          updateStatus: async () => {},
+        },
+      });
+
+      await pusher.pumpOnce();
+      assert.strictEqual(claims[0].has_context, false);
+      assert.strictEqual(sendCalls, 0);
+      assert.strictEqual(acks[0].pushId, 91);
+      assert.strictEqual(acks[0].payload.result, 'waiting_context');
+      assert.ok(acks[0].payload.error.includes('23 小时'));
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('appends renewal hint once when context age reaches 18h', async () => {
+    const tmpRoot = makeTmpDir();
+    try {
+      const state = createStateStore({ rootDir: tmpRoot, instanceId: 1 });
+      state.writeContext({
+        from_user_id: 'owner_wx',
+        context_token: 'ctx_19h',
+        updated_at: '2026-11-25T10:00:00Z',
+        invalidated: false,
+      });
+      const at19hNow = Date.parse('2026-11-25T10:00:00Z') + 19 * 60 * 60 * 1000;
+      const sentTexts = [];
+
+      const pusher = createPusher({
+        state,
+        account: { bot_token: 'tok', ilink_user_id: 'owner_wx' },
+        instanceId: 1,
+        sendGapMs: 0,
+        log: silentLog,
+        nowFn: () => at19hNow,
+        client: {
+          sendText: async ({ text }) => {
+            sentTexts.push(text);
+          },
+        },
+        api: {
+          claimPushes: async () => ({
+            items: [{ id: 92, kind: 'scheduler', title: '日报', content: '内容' }],
+          }),
+          ackPush: async () => {},
+          updateStatus: async () => {},
+        },
+      });
+
+      await pusher.pumpOnce();
+      await pusher.pumpOnce();
+      assert.strictEqual(sentTexts.length, 2);
+      assert.ok(sentTexts[0].includes('续期 24 小时'));
+      assert.ok(!sentTexts[1].includes('续期 24 小时'));
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('longPollMs sends wait_ms and wake() aborts in-flight has_context=false claim immediately', async () => {
+    const tmpRoot = makeTmpDir();
+    try {
+      const state = createStateStore({ rootDir: tmpRoot, instanceId: 1 });
+      const ac = new AbortController();
+      const claimPayloads = [];
+      const sentTexts = [];
+      const atNow = Date.parse('2026-11-25T10:30:00Z');
+
+      const pusher = createPusher({
+        state,
+        account: { bot_token: 'tok', ilink_user_id: 'owner_wx' },
+        instanceId: 1,
+        longPollMs: 25000,
+        sendGapMs: 0,
+        signal: ac.signal,
+        log: silentLog,
+        nowFn: () => atNow,
+        client: {
+          sendText: async ({ text }) => {
+            sentTexts.push(text);
+          },
+        },
+        api: {
+          claimPushes: async (_id, payload, opts) => {
+            claimPayloads.push(payload);
+            if (claimPayloads.length === 1) {
+              return await new Promise((_resolve, reject) => {
+                opts.signal.addEventListener(
+                  'abort',
+                  () => {
+                    const err = new Error('aborted');
+                    err.name = 'AbortError';
+                    reject(err);
+                  },
+                  { once: true }
+                );
+              });
+            }
+            return { items: [{ id: 93, kind: 'scheduler', title: '即时提醒', content: '命中' }] };
+          },
+          ackPush: async () => {
+            ac.abort();
+          },
+          updateStatus: async () => {},
+        },
+      });
+
+      const running = pusher.run();
+      await new Promise((r) => setTimeout(r, 20));
+      assert.strictEqual(claimPayloads.length, 1);
+      assert.strictEqual(claimPayloads[0].wait_ms, 25000);
+      assert.strictEqual(claimPayloads[0].has_context, false);
+
+      state.writeContext({
+        from_user_id: 'owner_wx',
+        context_token: 'ctx_live',
+        updated_at: '2026-11-25T10:30:00Z',
+        invalidated: false,
+      });
+      pusher.wake();
+      await running;
+      assert.strictEqual(claimPayloads.length, 2);
+      assert.strictEqual(claimPayloads[1].has_context, true);
+      assert.strictEqual(sentTexts.length, 1);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('ilink/runner coordinator', () => {
@@ -555,7 +737,7 @@ describe('ilink/runner coordinator', () => {
       state.writeContext({
         from_user_id: 'owner_wx',
         context_token: 'ctx_1',
-        updated_at: '2026-11-25T10:00:00Z',
+        updated_at: new Date().toISOString(),
         invalidated: false,
       });
 
