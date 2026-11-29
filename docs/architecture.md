@@ -436,7 +436,7 @@ erDiagram
 | `market_indices` | 全球主要大盘指数日内与历史走势快照 (`V013`) |
 | `asset_balance_logs` | 余额变更审计,只增不删,无外键到 assets(删资产后日志保留) |
 | `category_seed_state` | 标记新用户默认分类已种入,幂等 |
-| `tag_seed_state` (V041) | 标记默认标签已种入,按用户追踪,幂等懒种子(注册/登录/标签查询) |
+| `tag_seed_state` (V041/V042) | 按用户追踪默认标签已种入的 `seed_version`,支持幂等懒种子(注册/登录/标签查询)与版本增量补种(不重建用户已删除的旧标签) |
 | `ledgers` + `ledger_members` | 账本空间,支持 owner/editor/viewer 三角色 + 邀请码 |
 | `dca_plans` + `dca_executions` | 定投计划与待执行/已执行记录 |
 | `cashflow_schedules` | 周期性被动现金流(分红/利息/房租/到期) |
