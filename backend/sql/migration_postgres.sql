@@ -200,10 +200,11 @@ CREATE TABLE IF NOT EXISTS category_seed_state (
     PRIMARY KEY (user_id, ledger_id)
 );
 
--- 默认标签种子状态（按用户追踪；V041，幂等懒种子）
+-- 默认标签种子状态（按用户追踪；V041 建表 / V042 版本化，幂等懒种子）
 CREATE TABLE IF NOT EXISTS tag_seed_state (
-    user_id    BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    seeded_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    user_id       BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    seeded_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    seed_version  INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS ai_sessions (
