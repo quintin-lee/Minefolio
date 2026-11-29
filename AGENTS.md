@@ -123,10 +123,21 @@ Assets group under **account** containers (bank card, Alipay, broker…). Accoun
 - **Frontend**: all 14 asset-picker entry points label options `{account_name} · {asset name}`; offline sql.js schema mirrors `accounts` + `assets.account_id`, and `sync.ts` pulls accounts first (before assets) with `remapAccountRefs()` for offline-created account IDs.
 - **Account-Level & Field-Level RBAC (V031)**: `account_permissions` enforces per-account visibility (`permission_level = 'none'` hidden via `MF_RBAC_ASSET_VISIBLE_SQL`), field masking (`mask_balance`, `mask_account_no`), write guards (`MF_ACCOUNT_ACTION_WRITE_TX` → `1004`), and exclusion of masked/hidden accounts from aggregated report, portfolio, and AI summaries via `MF_RBAC_ASSET_UNMASKED_SQL`. Legacy/unlinked assets (`account_id IS NULL`) remain unaffected.
 
+### Tags — Default Tag Seeding (V041/V042)
+
+Daily-expense tags are a per-user, many-to-many label dimension (`tags` + `expense_tags`), orthogonal to the category tree. `GET/POST/PUT/DELETE /api/tags` and `GET /api/tags/suggestions` live in `tag_controller.c`; daily-expense create/update accept a `tags` array (`application/daily_expense/usecases.c` `process_tags()` → `mf_daily_expense_repo_get_or_create_tag()`), and list/monthly/report/CSV/AI paths all carry tags.
+
+- **Default tags (20)**: `tag_usecase_seed_defaults()` (`application/tag/usecases.c`) seeds 20 built-in tags with preset colors. The first 8 are the v1 batch, the remaining 12 the v2 delta. Names are de-duplicated by `UNIQUE(user_id, name)` — an existing user tag with the same name is reused, never overwritten.
+- **Seed state (V041/V042)**: `tag_seed_state(user_id, seeded_at, seed_version)` tracks seeding per user (not per ledger). `mf_tag_repo_seed_version()` returns 0 (never seeded), 1 (v1 only), 2 (current); `mf_tag_repo_mark_seeded(pool, user_id, version)` writes it. `V042` adds `seed_version INTEGER NOT NULL DEFAULT 1`, so pre-existing rows are recognised as v1.
+- **Incremental seeding**: version 0 → seed all 20; version 1 → seed **only** the 12 v2 tags; version >= 2 → no-op. A user who deleted or renamed a v1 default tag will **not** have it recreated. Never reorder `s_default_tags[]` or change `TAG_SEED_V1_COUNT` — append new batches at the end and bump `TAG_SEED_CURRENT`.
+- **Lazy hooks**: `seed_new_user_defaults()` (registration / setup / admin user creation), the OAuth new-user block, `auth_usecase_login()`, `api_tags_list()` and `api_tags_suggestions()`. All are idempotent, so long-lived sessions and mobile sync pulls also receive the delta. `mf_auth_repo_delete_user_cascade()` deletes `tag_seed_state` rows.
+- **SQL ownership**: seed SQL lives only in `infrastructure/repositories/tag_repo_impl.c` (`mf_tag_repo_find_or_create()` uses `INSERT OR IGNORE` / `ON CONFLICT DO NOTHING`, `mf_tag_repo_seed_version()` / `mf_tag_repo_mark_seeded()`); the application layer must not execute naked SQL.
+- **Frontend**: desktop `views/Categories.vue` has a top-level 分类/标签 section switch with full CRUD + `el-color-picker`; mobile `views-mobile/CategoryManageMobile.vue` + `components/mobile/TagSheet.vue` offer the same; `components/TagPicker.vue` is used in the daily-expense form. Offline sql.js mirrors `tags` + `expense_tags`, and `SyncEngine` remaps offline-created tag IDs.
+
 ### Database Migration System
 
 Database schema changes are managed strictly via csilk's native C migration engine (`<csilk/drivers/db/migration.h>`):
-- **Versioned scripts**: `backend/sql/migrations/{sqlite,postgres}/` following Flyway naming `V<num>__<name>.sql` (`V001`~`V038`).
+- **Versioned scripts**: `backend/sql/migrations/{sqlite,postgres}/` following Flyway naming `V<num>__<name>.sql` (`V001`~`V042`).
 - **Tracking table**: `schema_migrations` records `version`, `name`, `checksum` (SHA-256 CRLF-normalized), `applied_at`, `execution_time_ms`, `execution_time`.
 - **Concurrency lock**: `schema_migration_lock` table acts as a distributed mutex with lease timeout to prevent multi-instance migration races. Under PostgreSQL, csilk provides full native prepared statement support (`?` rewritten to `$N`, `PQprepare`/`PQexecPrepared`), ensuring lock acquisition and statement execution run reliably.
 - **Engine lifecycle**: Automatic discovery, version sorting, checksum validation (tamper detection), transactional application, and status reporting.
@@ -172,13 +183,14 @@ AI Runtime (services/ai/runtime/)
 | `backend/src/infrastructure/database/` | Database abstraction layer and SQLite/PostgreSQL native adapters (migration engine downstreamed to csilk) |
 | `backend/src/common/` | Cross-cutting: `db.h`, `balance.h`, `jwt.h`, `response.h`, `ctx.h`, `tx_types.h`, `ledger_utils.h` (CSV, TOTP 2FA & REST response envelopes downstreamed to csilk) |
 | `backend/src/config/` | `db_config.h/.c` (DSN), `key_manager.h/.c` (RSA-OAEP keys), `secret.h/.c` (Secret Provider) |
-| `backend/sql/migrations/` | Versioned migration scripts (`sqlite/` & `postgres/`, `V001`~`V038`) |
+| `backend/sql/migrations/` | Versioned migration scripts (`sqlite/` & `postgres/`, `V001`~`V042`) |
 | `backend/sql/` | `migration.sql` (SQLite full schema, 45 tables), `migration_postgres.sql` |
 | `backend/tests/unit/` | 88 CTest unit test targets (financial core, ledger engine + checkpoint rebuild, domain rules, DB repository, migration engine, AI runtime/policy/nonces/batch confirmation, MCP client/pool/risk, FX semantics, portfolio PnL alignment, scheduler, RBAC, async tasks, backup) |
 | `gateway/` | IM bot gateway (QQ OneBot / WeChat adapters bridging to `/api/im/*`, `npm test` runs adapters + iLink — 51 tests) |
 | `backend/tests/test_link.sh` | Core integration test suite (~256 assertions: auth, accounts, CRUD, balance联动, PnL, CSV, pagination, ledger rebuild, backup, AI trace/workflow/skills) |
 | `backend/src/domain/account/` | Account domain: `mf_account_t` entity, validation/delete rules, repository contract |
 | `backend/src/application/account/usecases.c` | Account use cases: create/update/delete/archive/query, lazy `默认账户` seed, duplicate-name 1004, delete-protection 1004 |
+| `backend/src/application/tag/usecases.c` | Tag use cases: CRUD + prefix suggestions, idempotent 20-tag default seed with `seed_version` incremental upgrade (V041/V042) |
 | `backend/src/infrastructure/repositories/account_repo_impl.c` | Accounts SQL repo (with `asset_count`/`total_value` aggregates, archived filter) |
 | `frontend/src/api/accounts.ts` | Account API: list (full-set array), create, update, delete |
 | `frontend/src/components/AccountDialog.vue` | Account create/edit dialog shared by desktop and mobile |

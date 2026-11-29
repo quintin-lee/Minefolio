@@ -20,9 +20,10 @@ Minefolio 是一款极度轻量、安全、专业的**开源全资产管理与�
 * 🏛️ **统一账本状态引擎 (Ledger Engine)**：确立「Transaction 是唯一金融事实」准则，资产持仓、现金余额、成本基础、已实现/浮动盈亏全由账本引擎统一计算与更新，并提供基于时间序列事实全量重建 (`rebuild`) 的自愈能力；V020 引入账本检查点快照 (`ledger_snapshots`)，重建从最近有效检查点增量推进而非全量回放，回溯改账自动级联失效下游快照；交易落库时同步固化 Point-in-Time 历史汇率 (`transactions.fx_rate_to_cny`)，历史估值不再随其后汇率变动漂移。
 * 🤖 **统一 AI Runtime 与企业级五级风控引擎 (Unified AI Runtime & Risk Engine)**：建立原生 C 统一 AI 运行时架构，将 Controller 与 Workflow 彻底与 LLM 调用解耦，纳管会话 (Session)、统一上下文容器 (Context)、模型适配 (Model)、工具执行 (Tool)、工作流编排 (Workflow)、安全策略 (Policy)、全链路追踪 (Trace) 与滑动窗口记忆 (Memory)；全面支持硬预算与约束（迭代上限、超时、Token/Tool/Cost 预算与主动取消）及结构化错误分类，实行五级风险评估与带 Nonce 防重放的双重确认令牌机制（V019 将已消费 Nonce 持久化至 `ai_consumed_nonces` 表，重放防护跨进程重启生效）。
 * 🔑 **统一 Secret Provider 与零硬编码安全门禁**：建立统一敏感配置检索机制，原生兼容环境变量、Docker/K8s Secret 文件挂载与外部密钥管理器 (Vault/AWS/K8s)；在生产启动期实施硬编码/弱口令主动熔断。
-* 🗄️ **企业级数据库迁移系统 (Database Migration System)**：下沉至 csilk 框架的原生 C 版本化迁移引擎（`<csilk/drivers/db/migration.h>`），支持 SQLite / PostgreSQL 双方言（`V001`~`V038`，覆盖 **45 张核心业务与运维表**）；具备版本严格发现排序、SHA-256 CRLF 规范化哈希防篡改、基于行锁的分布式迁移互斥锁，并在 PostgreSQL 驱动层支持原生 Prepared Statement（`?` 自动转 `$N` 与参数绑定），实现生产环境存量数据库平滑升级（Auto-Baseline），绝不要求删除已有数据库重新初始化。
+* 🗄️ **企业级数据库迁移系统 (Database Migration System)**：下沉至 csilk 框架的原生 C 版本化迁移引擎（`<csilk/drivers/db/migration.h>`），支持 SQLite / PostgreSQL 双方言（`V001`~`V042`，覆盖 **45 张核心业务与运维表**）；具备版本严格发现排序、SHA-256 CRLF 规范化哈希防篡改、基于行锁的分布式迁移互斥锁，并在 PostgreSQL 驱动层支持原生 Prepared Statement（`?` 自动转 `$N` 与参数绑定），实现生产环境存量数据库平滑升级（Auto-Baseline），绝不要求删除已有数据库重新初始化。
 * 💼 **全资产全场景覆盖**：支持现金、银行储蓄、股票、基金、债券、加密货币、房产、贷款、信用卡等资产与负债统一建档，支持负债方向自动正负号翻转。
 * 🗂️ **账户维度资产管理与细粒度 RBAC**：以独立「账户」实体（银行卡/平台/券商/基金平台/现金钱包）归集各类资产，账户卡片分组呈现小计与资产数；支持账户归档（软删除）、手动排序与 `V031` 账户级/字段级 RBAC 权限（隐藏账户、余额/卡号掩码、禁止写入、汇总/报表/AI 摘除隔离）；全链路资产选择入口均以「账户 · 资产」前缀区分同名资产。
+* 🏷️ **收支标签与 20 个内置默认标签**：日常收支支持按用户自定义标签多对多打标（`tags` + `expense_tags`），列表 `tag_ids` 筛选、月度/报表标签占比分析、CSV 导入导出与 AI 上下文全链路贯通；新用户自动获得 **20 个内置默认标签**（固定支出、可报销、订阅、必需品、冲动消费…），`V041`/`V042` 通过 `tag_seed_state.seed_version` 幂等播种并支持版本增量补种（老用户只补新增标签，不重建已删除或改名的旧标签）；桌面端「分类」页与移动端「分类与标签」页均提供完整增删改与颜色管理，记账表单内置输入联想。
 * 📈 **专业资管级投资模型与持仓分析**：加权均价 / FIFO 持仓批次（`transaction_lots`，V021）与高精度量价存储（V032）、分红摊薄计价、卖出部分成本按比例核减、手续费联动与基于 `parent_tx_id` 的级联回滚；支持持仓总览（`position-overview`）、HHI 集中度评估、当日盈亏与单标详情页。
 * 🌐 **多币种实时外汇引擎 (FX Engine)**：支持全币种资产管理，内置 Yahoo Finance 实时汇率同步与手动汇率锁定标记（V026），支持基准折算净资产实时呈现。
 * 📊 **外汇损益双因子归因分析**：在报表中心将境外资产收益严格拆解为「**资产标的自身价格涨跌**」与「**纯外汇汇率波动汇兑损益 (FX PnL)**」。
@@ -131,7 +132,7 @@ docker compose ps
   MINEFOLIO_DB_DRIVER=postgres
   MINEFOLIO_DB_DSN=host=your-pg-host port=5432 user=minefolio password=your-db-pass dbname=minefolio sslmode=disable
   ```
-  同样需要镜像带 libpq（`Dockerfile` 默认已包含）。原生 C 数据库迁移引擎会在启动时自动完成版本化迁移（`V001`~`V038`）。
+  同样需要镜像带 libpq（`Dockerfile` 默认已包含）。原生 C 数据库迁移引擎会在启动时自动完成版本化迁移（`V001`~`V042`）。
 
 ### 方式 2：本地源码编译与开发
 
@@ -169,13 +170,13 @@ npm run build:mobile  # 移动端
 ```
 Minefolio/
 ├── backend/                      # C23 后端服务
-│   ├── CMakeLists.txt            # 构建配置（C23、csilk v1.2.0、yyjson、~87 CTest targets）
+│   ├── CMakeLists.txt            # 构建配置（C23、csilk v1.2.0、yyjson、88 CTest targets）
 │   ├── tools/                    # 独立运维 CLI 工具（reset-password）
 │   ├── sql/                      # 数据库迁移与初始化脚本
-│   │   ├── migrations/           # 版本化迁移脚本（V001~V038）
-│   │   │   ├── sqlite/           # SQLite 方言版本脚本 (33 个迁移)
-│   │   │   └── postgres/         # PostgreSQL 方言版本脚本 (33 个迁移)
-│   │   ├── migration.sql         # 37 张核心数据表全量基准（测试与初始化）
+│   │   ├── migrations/           # 版本化迁移脚本（V001~V042）
+│   │   │   ├── sqlite/           # SQLite 方言版本脚本 (42 个迁移)
+│   │   │   └── postgres/         # PostgreSQL 方言版本脚本 (42 个迁移)
+│   │   ├── migration.sql         # 45 张核心数据表全量基准（测试与初始化）
 │   │   └── migration_postgres.sql
 │   ├── src/
 │   │   ├── main.c                # 服务主入口、中间件装配、27 组路由注册与静态托管
@@ -186,7 +187,7 @@ Minefolio/
 │   │   ├── domain/               # 领域层：纯业务实体、规则与仓储契约（21 个业务域）
 │   │   ├── infrastructure/       # 基础设施层
 │   │   │   ├── database/         # 数据库抽象、连接、SQLite 热备份 (db_backup.c) 与原生 SQLite/Postgres 适配器
-│   │   │   └── repositories/     # 27 个仓储实现（含 account_permission_repo_impl, async_task_repo_impl, ledger_snapshot_repo_impl 等，零 legacy 残留）
+│   │   │   └── repositories/     # 28 个仓储实现（含 account_permission_repo_impl, async_task_repo_impl, ledger_snapshot_repo_impl 等，零 legacy 残留）
 │   │   ├── core/                 # 金融核心与基础引擎
 │   │   │   ├── financial/        # 128位定点数（money, decimal, quantity, price, rate, currency, percentage）
 │   │   │   └── ledger/           # 事件溯源账本引擎（ledger_apply_tx/reverse/rebuild + checkpoint）
@@ -199,11 +200,11 @@ Minefolio/
 │   │   ├── config/               # 密钥对管理、数据库配置、统一 Secret Provider (secret.h/.c)
 │   │   └── middlewares/          # JWT 鉴权、CORS、CSRF、限流与安全头中间件
 │   └── tests/                    # 单元测试与集成测试矩阵
-│       ├── unit/                 # 81 项 CTest 单元测试（19 项纯金融/领域独立套件 + 62 项联动核心套件）
+│       ├── unit/                 # 88 项 CTest 单元测试
 │       ├── run_isolated.sh       # cgroups v2 内存隔离构建与测试脚本
 │       ├── db_helper.sh          # 跨引擎统一数据库测试桩（端口冲突自愈、环境检测、双引擎重置）
-│       └── test_*.sh             # 21 个集成与辅助脚本（其中 13 个支持 SQLite / PostgreSQL 双引擎）
-│                                 # 含 test_link.sh (244 断言), test_ledgers.sh, test_2fa.sh, test_dca_cashflow.sh,
+│       └── test_*.sh             # 28 个集成与辅助脚本（其中 13 个支持 SQLite / PostgreSQL 双引擎）
+│                                 # 含 test_link.sh (~257 断言), test_ledgers.sh, test_2fa.sh, test_dca_cashflow.sh,
 │                                 # test_ai_trace.sh, test_ai_tool_call.sh, test_ai_truncate.sh, test_ai_loop_hardening.sh,
 │                                 # test_ai_news_isolation.sh, test_market_sync.sh, test_fx_oauth.sh, test_mcp.sh,
 │                                 # test_mcp_server.sh, test_report_isolation.sh, test_scheduler.sh,
@@ -214,17 +215,17 @@ Minefolio/
 │   └── adapters/                 # OneBot v11 (QQ/NapCat) 与 WeChaty 适配器（11 个适配器单元测试）
 ├── frontend/                     # Vue 3 + TypeScript 现代化前端
 │   ├── src/
-│   │   ├── api/                  # 26 个强类型 API 模块（桌面端与移动端共享）
+│   │   ├── api/                  # 27 个强类型 API 模块（桌面端与移动端共享）
 │   │   ├── stores/               # 8 个 Pinia 状态管理（auth, category, chat, display-settings, ledger, market, sync, theme）
 │   │   ├── views/                # 24 个桌面端页面（Dashboard, Assets, AssetDetail, Holdings, Plans, Reports, Chat, Scheduler, Skills, Mcp, NewsPulse, Settings...）
-│   │   ├── views-mobile/         # 11 个移动端页面（含内嵌 AI 对话与服务端动态配置）
-│   │   ├── components/           # 45 个组件（ECharts 图表、DAG 可视化、扫描弹窗、全局掩码开关、移动端组件）
+│   │   ├── views-mobile/         # 13 个移动端页面（含内嵌 AI 对话与服务端动态配置）
+│   │   ├── components/           # 46 个组件（ECharts 图表、DAG 可视化、扫描弹窗、全局掩码开关、移动端组件）
 │   │   ├── composables/          # 组合式函数（useServerUrl, useAsyncTaskProgress, useFinancialEntities, useI18n [zh-CN], chat/*）
 │   │   ├── utils/                # 通用工具库（http, server-url, crypto, format, offline-http, idb-key, amount-mask）
-│   │   ├── db/                   # sql.js WASM 离线 SQLite 驱动（10 张本地镜像与同步表）
+│   │   ├── db/                   # sql.js WASM 离线 SQLite 驱动（12 张本地镜像与同步表）
 │   │   ├── router/               # 桌面与移动端独立双路由
 │   │   └── types/                # 全局 TypeScript 接口模型定义
-│   ├── tests/                    # 53 个 Vitest 前端单元测试套件
+│   ├── tests/                    # 91 个 Vitest 前端单元测试套件
 │   └── vite.config.ts            # Vite 桌面与移动端多模式打包配置
 ├── scripts/                      # 快捷开发与构建脚本
 │   ├── dev.sh                    # 一键启动前后端双开发服务
@@ -378,7 +379,7 @@ ctest --output-on-failure
 ### 2. 端到端集成测试矩阵（21 个测试脚本，13 个支持 SQLite / PostgreSQL 双引擎）
 Minefolio 端到端集成测试通过 `backend/tests/db_helper.sh` 统一封装 **SQLite (默认)** 与 **PostgreSQL** 双数据库引擎生命周期与 Schema 重置：
 ```bash
-# 运行核心闭环测试（SQLite 默认，244 断言）：
+# 运行核心闭环测试（SQLite 默认，~257 断言）：
 ./backend/tests/test_link.sh
 
 # 专题回归测试（SQLite / PostgreSQL 双引擎均支持）：
@@ -403,11 +404,11 @@ export PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres_password
 # frontend (build + Vitest) 与 gateway (11 个 IM 适配器测试) 任务。
 ```
 
-### 3. 前端与 IM 网关单元测试矩阵（53 个前端套件 + 11 个网关适配器用例）
+### 3. 前端与 IM 网关单元测试矩阵（91 个前端套件 + 11 个网关适配器用例）
 ```bash
 cd frontend
 npm test
-# 覆盖 53 个 Vitest 测试套件（状态管理 auth/category/chat/market/sync、离线加密 SQLite 与同步、
+# 覆盖 91 个 Vitest 测试套件（状态管理 auth/category/chat/market/sync、离线加密 SQLite 与同步、
 # AI 深度思考/分析面板/实体微卡片/@账户提及/全量流式、Scheduler/Skills/MCP/RBAC、网络层与移动端）
 
 cd ../gateway
