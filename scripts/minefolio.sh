@@ -33,6 +33,7 @@ Minefolio 运维工具集
   rotate-secret   JWT secret 轮换（需显式确认）
   release         版本与 changelog 管理
   changelog       生成变更日志
+  ci              CI 运行状态监控（--once / --daemon / --run）
 
 全局选项:
   --host USER@HOST  在远程部署机执行（需配 SSH_PASS 或 SSH_KEY）
@@ -77,9 +78,16 @@ case "$CMD" in
   rotate-secret) SCRIPT="rotate-secret.sh";;
   release)       SCRIPT="release.sh";;
   changelog)     SCRIPT="release.sh"; set -- changelog "$@";;
+  ci)            SCRIPT="ci.sh";;
   check)         SCRIPT="";;
   *)             die "未知命令: $CMD（用 --help 查看）";;
 esac
+
+# ci 依赖本地 gh 凭据，且 minefolio.sh 会把 --dry-run 透传给子脚本
+if [ "$CMD" = "ci" ]; then
+  if [ -n "$HOST" ]; then die "ci 需要本地 gh 登录，不支持 --host 远程执行"; fi
+  if [ "$DRY_RUN" -eq 1 ]; then die "ci 不支持 --dry-run"; fi
+fi
 
 # 子命令选项转义，供远程 shell 安全重建
 quoted_args() {
