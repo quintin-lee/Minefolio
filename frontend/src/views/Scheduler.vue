@@ -149,13 +149,13 @@
 
     <!-- Tasks Table -->
     <div v-loading="loading" class="table-container">
-      <el-table
-        v-if="filteredJobs.length > 0"
-        :data="filteredJobs"
-        class="premium-table jobs-table"
-        row-class-name="premium-row"
-        header-cell-class-name="premium-header"
-      >
+      <div v-if="filteredJobs.length > 0" class="table-scroll-x">
+        <el-table
+          :data="filteredJobs"
+          class="premium-table jobs-table"
+          row-class-name="premium-row"
+          header-cell-class-name="premium-header"
+        >
         <el-table-column label="任务名称" :min-width="isNarrowTable ? 200 : 230">
           <template #default="{ row }">
             <div class="job-name-cell">
@@ -332,7 +332,8 @@
             </div>
           </template>
         </el-table-column>
-      </el-table>
+        </el-table>
+      </div>
 
       <el-empty
         v-else-if="!loading"
@@ -894,11 +895,16 @@ onBeforeUnmount(() => {
   flex-direction: column;
   min-width: 0;
   max-width: 100%;
-  overflow: hidden;
+  overflow: visible;
   background: var(--mf-surface-card, var(--el-bg-color));
   border: 1px solid var(--mf-border, var(--el-border-color-lighter));
   border-radius: 8px;
   padding: 14px;
+}
+
+.table-scroll-x {
+  overflow-x: auto;
+  width: 100%;
 }
 
 .table-container .empty-state {
@@ -1127,7 +1133,13 @@ onBeforeUnmount(() => {
 }
 
 .table-pagination {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  background: var(--mf-table-sticky-bg);
   margin-top: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--mf-border, var(--el-border-color-lighter));
   flex-shrink: 0;
   display: flex;
   justify-content: flex-end;
@@ -1184,6 +1196,9 @@ onBeforeUnmount(() => {
   .table-container {
     flex: none;
     overflow: visible;
+  }
+  .table-pagination {
+    position: static;
   }
 }
 

@@ -53,7 +53,8 @@
 
     <!-- 持仓表格 -->
     <div class="table-card">
-      <el-table :data="pagedHoldings" class="premium-table" row-class-name="premium-row" header-cell-class-name="premium-header" empty-text="">
+      <div class="table-scroll-x">
+        <el-table :data="pagedHoldings" class="premium-table" row-class-name="premium-row" header-cell-class-name="premium-header" empty-text="">
         <el-table-column label="标的名称" min-width="160">
           <template #default="{ row }">
             <div class="symbol-cell">
@@ -134,6 +135,7 @@
           <el-empty description="暂无持仓数据" :image-size="80" />
         </template>
       </el-table>
+      </div>
       <div v-if="(report?.holdings.length ?? 0) > 0" class="pagination-bar">
         <el-pagination
           v-model:current-page="page"
@@ -338,7 +340,11 @@ onBeforeUnmount(() => {
 .table-card {
   display: flex;
   flex-direction: column;
+  overflow: visible;
+}
+.table-scroll-x {
   overflow-x: auto;
+  width: 100%;
 }
 .table-card :deep(.el-table__empty-block),
 .table-card :deep(.el-table__body-wrapper) {
@@ -349,9 +355,16 @@ onBeforeUnmount(() => {
   --el-table-header-bg-color: var(--mf-surface-muted);
 }
 .pagination-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  background: var(--mf-table-sticky-bg);
   display: flex;
   justify-content: flex-end;
-  margin-top: 16px;
+  padding: 12px 0;
+  margin-top: 12px;
+  border-top: 1px solid var(--mf-border);
+  flex-shrink: 0;
 }
 .profit-card {
   background: var(--mf-gain-light);
@@ -442,6 +455,10 @@ onBeforeUnmount(() => {
   .table-card {
     flex: none;
     overflow: visible;
+  }
+
+  .pagination-bar {
+    position: static;
   }
 }
 </style>

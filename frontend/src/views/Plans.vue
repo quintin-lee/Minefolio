@@ -75,7 +75,8 @@
             </el-radio-group>
           </div>
 
-          <el-table v-loading="loading" :data="dcaPlans" class="premium-table" row-class-name="premium-row" header-cell-class-name="premium-header">
+          <div class="table-scroll-x">
+            <el-table v-loading="loading" :data="dcaPlans" class="premium-table" row-class-name="premium-row" header-cell-class-name="premium-header">
             <el-table-column label="计划名称" min-width="160">
               <template #default="{ row }">
                 <div class="plan-name-cell">
@@ -164,6 +165,7 @@
               </el-empty>
             </template>
           </el-table>
+          </div>
 
           <div v-if="dcaTotal > 0" class="pagination-bar">
             <el-pagination
@@ -198,52 +200,56 @@
 
     <!-- 现金流计划管理抽屉 -->
     <el-drawer v-model="scheduleDrawerVisible" title="被动现金流计划规则" size="min(620px, 92vw)">
-      <div class="drawer-header-actions">
-        <el-button type="primary" size="small" @click="openScheduleDialog()">
-          <el-icon><Plus /></el-icon> 新增计划规则
-        </el-button>
-      </div>
-      <el-table :data="schedules" style="width: 100%; margin-top: 12px;">
-        <el-table-column prop="name" label="项目名称" min-width="120" show-overflow-tooltip />
-        <el-table-column label="标的/收款" min-width="140">
-          <template #default="{ row }">
-            <div>{{ row.source_asset_name }} → {{ row.target_asset_name }}</div>
-          </template>
-        </el-table-column>
-        <el-table-column prop="frequency" label="频次" width="90">
-          <template #default="{ row }">
-            <el-tag size="small">{{ formatFlowFreq(row.frequency) }}</el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="预计金额" width="110" align="right">
-          <template #default="{ row }">
-            <strong class="mf-amount-mask" style="color: var(--mf-gain);">¥{{ formatNumber(row.expected_amount) }}</strong>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="110" align="center">
-          <template #default="{ row }">
-            <el-button link type="primary" size="small" :icon="Edit" @click="openScheduleDialog(row as any)" />
-            <el-button link type="danger" size="small" :icon="Delete" @click="handleDeleteSchedule(row as any)" />
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="暂无计划规则">
-            <el-button type="primary" :icon="Plus" @click="openScheduleDialog()">新增计划规则</el-button>
-          </el-empty>
-        </template>
-      </el-table>
-      <div v-if="scheduleTotal > 0" style="display: flex; justify-content: flex-end; margin-top: 12px;">
-        <el-pagination
-          v-model:current-page="schedulePage"
-          v-model:page-size="schedulePageSize"
-          :total="scheduleTotal"
-          :page-sizes="[10, 20, 50]"
-          layout="total, sizes, prev, pager, next"
-          background
-          size="small"
-          @current-change="loadSchedules"
-          @size-change="handleScheduleSizeChange"
-        />
+      <div class="schedule-drawer-body">
+        <div class="drawer-header-actions">
+          <el-button type="primary" size="small" @click="openScheduleDialog()">
+            <el-icon><Plus /></el-icon> 新增计划规则
+          </el-button>
+        </div>
+        <div class="drawer-table-wrap">
+          <el-table :data="schedules" height="100%" style="width: 100%;">
+            <el-table-column prop="name" label="项目名称" min-width="120" show-overflow-tooltip />
+            <el-table-column label="标的/收款" min-width="140">
+              <template #default="{ row }">
+                <div>{{ row.source_asset_name }} → {{ row.target_asset_name }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column prop="frequency" label="频次" width="90">
+              <template #default="{ row }">
+                <el-tag size="small">{{ formatFlowFreq(row.frequency) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column label="预计金额" width="110" align="right">
+              <template #default="{ row }">
+                <strong class="mf-amount-mask" style="color: var(--mf-gain);">¥{{ formatNumber(row.expected_amount) }}</strong>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="110" align="center">
+              <template #default="{ row }">
+                <el-button link type="primary" size="small" :icon="Edit" @click="openScheduleDialog(row as any)" />
+                <el-button link type="danger" size="small" :icon="Delete" @click="handleDeleteSchedule(row as any)" />
+              </template>
+            </el-table-column>
+            <template #empty>
+              <el-empty description="暂无计划规则">
+                <el-button type="primary" :icon="Plus" @click="openScheduleDialog()">新增计划规则</el-button>
+              </el-empty>
+            </template>
+          </el-table>
+        </div>
+        <div v-if="scheduleTotal > 0" class="drawer-pagination">
+          <el-pagination
+            v-model:current-page="schedulePage"
+            v-model:page-size="schedulePageSize"
+            :total="scheduleTotal"
+            :page-sizes="[10, 20, 50]"
+            layout="total, sizes, prev, pager, next"
+            background
+            size="small"
+            @current-change="loadSchedules"
+            @size-change="handleScheduleSizeChange"
+          />
+        </div>
       </div>
     </el-drawer>
 
@@ -633,6 +639,7 @@ onBeforeUnmount(() => {
 .custom-tabs :deep(.el-tabs__content) {
   display: flex;
   flex-direction: column;
+  overflow: visible;
 }
 
 .custom-tabs :deep(.dca-tab-pane),
@@ -720,7 +727,7 @@ onBeforeUnmount(() => {
 }
 
 .table-container {
-  overflow-x: auto;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   background: var(--mf-surface);
@@ -728,6 +735,11 @@ onBeforeUnmount(() => {
   padding: 16px;
   border: 1px solid var(--mf-border);
   box-shadow: var(--mf-shadow-sm);
+}
+
+.table-scroll-x {
+  overflow-x: auto;
+  width: 100%;
 }
 
 .plan-name-cell {
@@ -802,9 +814,34 @@ onBeforeUnmount(() => {
   gap: 4px;
 }
 
+.schedule-drawer-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .drawer-header-actions {
   display: flex;
   justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+.drawer-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  margin-top: 12px;
+}
+
+.drawer-pagination {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 12px;
+  margin-top: 8px;
+  border-top: 1px solid var(--mf-border);
 }
 
 .table-toolbar {
@@ -816,9 +853,15 @@ onBeforeUnmount(() => {
 }
 
 .pagination-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  background: var(--mf-table-sticky-bg);
   display: flex;
   justify-content: flex-end;
-  margin-top: 16px;
+  padding: 12px 0;
+  margin-top: 12px;
+  border-top: 1px solid var(--mf-border);
   flex-shrink: 0;
 }
 
@@ -840,6 +883,10 @@ onBeforeUnmount(() => {
 
   .table-container :deep(.el-table) {
     height: auto;
+  }
+
+  .pagination-bar {
+    position: static;
   }
 }
 </style>

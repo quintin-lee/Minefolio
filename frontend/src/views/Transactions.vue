@@ -81,15 +81,16 @@
 
       <!-- 表格记录视图 -->
       <div class="table-container">
-        <el-table
-          ref="tableRef"
-          v-loading="loading"
-          :data="transactions"
-          class="premium-table stream-table"
-          row-class-name="premium-row"
-          header-cell-class-name="premium-header"
-          @selection-change="handleSelectionChange"
-        >
+        <div class="table-scroll-x">
+          <el-table
+            ref="tableRef"
+            v-loading="loading"
+            :data="transactions"
+            class="premium-table stream-table"
+            row-class-name="premium-row"
+            header-cell-class-name="premium-header"
+            @selection-change="handleSelectionChange"
+          >
           <el-table-column type="selection" width="42" align="center" />
           <el-table-column prop="transaction_date" label="日期" width="104" />
           <el-table-column prop="asset_name" label="账户资产" min-width="124" show-overflow-tooltip>
@@ -178,7 +179,8 @@
               <el-button type="primary" :icon="Plus" @click="openDialog()">记一笔交易</el-button>
             </el-empty>
           </template>
-        </el-table>
+          </el-table>
+        </div>
         <div v-if="total > 0" class="pagination-bar">
           <el-pagination
             v-model:current-page="page"
@@ -1158,9 +1160,14 @@ async function handleImport() {
 }
 
 .table-container {
-  overflow-x: auto;
+  overflow: visible;
   display: flex;
   flex-direction: column;
+}
+
+.table-scroll-x {
+  overflow-x: auto;
+  width: 100%;
 }
 
 .asset-cell-stack {
@@ -1215,9 +1222,16 @@ async function handleImport() {
 }
 
 .pagination-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  background: var(--mf-table-sticky-bg);
   display: flex;
   justify-content: flex-end;
-  margin-top: 16px;
+  padding: 12px 0;
+  margin-top: 12px;
+  border-top: 1px solid var(--mf-border);
+  flex-shrink: 0;
 }
 
 .category-pill {
@@ -1433,6 +1447,9 @@ async function handleImport() {
   }
   .stream-table :deep(.el-table__body-wrapper) {
     overflow-x: auto !important;
+  }
+  .pagination-bar {
+    position: static;
   }
 }
 

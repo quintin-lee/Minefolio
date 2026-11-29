@@ -52,7 +52,8 @@
           </el-row>
 
           <div class="table-container">
-            <el-table ref="tableRef" v-loading="loading" :data="expenses" class="premium-table stream-table" row-class-name="premium-row" header-cell-class-name="premium-header" @selection-change="handleSelectionChange">
+            <div class="table-scroll-x">
+              <el-table ref="tableRef" v-loading="loading" :data="expenses" class="premium-table stream-table" row-class-name="premium-row" header-cell-class-name="premium-header" @selection-change="handleSelectionChange">
               <el-table-column type="selection" width="42" align="center" />
               <el-table-column prop="expense_date" label="日期" width="98" />
               <el-table-column v-if="!isNarrowTable" prop="asset_name" label="关联资产" min-width="104" show-overflow-tooltip />
@@ -104,6 +105,7 @@
                 </el-empty>
               </template>
             </el-table>
+            </div>
             <div v-if="total > 0" class="pagination-bar">
               <el-pagination v-model:current-page="page" v-model:page-size="pageSize" :total="total" :page-sizes="[10, 20, 50, 100]" layout="total, sizes, prev, pager, next, jumper" background @current-change="loadData" @size-change="handleSizeChange" />
             </div>
@@ -705,9 +707,14 @@ async function handleImport() {
   padding: 12px;
   box-shadow: var(--mf-shadow-sm);
   border: 1px solid var(--mf-border);
-  overflow-x: auto;
+  overflow: visible;
   display: flex;
   flex-direction: column;
+}
+
+.table-scroll-x {
+  overflow-x: auto;
+  width: 100%;
 }
 
 .premium-table {
@@ -716,9 +723,16 @@ async function handleImport() {
 }
 
 .pagination-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  background: var(--mf-table-sticky-bg);
   display: flex;
   justify-content: flex-end;
-  margin-top: 16px;
+  padding: 12px 0;
+  margin-top: 12px;
+  border-top: 1px solid var(--mf-border);
+  flex-shrink: 0;
 }
 
 :deep(.premium-header th) {
@@ -1003,6 +1017,9 @@ async function handleImport() {
     padding: 10px 14px;
     border-radius: var(--mf-radius-lg);
     gap: 8px 12px;
+  }
+  .pagination-bar {
+    position: static;
   }
 }
 
