@@ -3,7 +3,7 @@
     <!-- 1. Top Bento Grid Skeletons -->
     <el-row :gutter="16" class="bento-top-row">
       <!-- Left: Hero Net Worth Card Skeleton -->
-      <el-col :xs="24" :sm="24" :md="14" class="bento-col">
+      <el-col :xs="24" :sm="24" :md="12" class="bento-col">
         <div class="hero-skeleton-card mf-skeleton-card">
           <div class="hero-top">
             <div class="hero-label-wrap">
@@ -14,56 +14,88 @@
           </div>
 
           <div class="hero-amount-row">
-            <span class="mf-skeleton-block" style="width: 220px; height: 42px; border-radius: 6px;" />
-            <span class="mf-skeleton-block hero-sparkline-placeholder" />
+            <span class="mf-skeleton-block" style="width: 220px; height: 40px; border-radius: 6px;" />
+            <div class="hero-actions-placeholder">
+              <span class="mf-skeleton-block" style="width: 72px; height: 28px; border-radius: 6px;" />
+              <span class="mf-skeleton-block" style="width: 60px; height: 28px; border-radius: 6px;" />
+            </div>
           </div>
 
           <div class="hero-bottom-stats">
-            <span class="mf-skeleton-block" style="width: 140px; height: 16px;" />
-            <span class="mf-skeleton-block" style="width: 110px; height: 16px;" />
+            <span class="mf-skeleton-block" style="width: 100%; height: 4px; border-radius: 2px;" />
+            <div class="hero-bottom-chips">
+              <span class="mf-skeleton-block" style="width: 70px; height: 16px;" />
+              <span class="mf-skeleton-block" style="width: 70px; height: 16px;" />
+            </div>
           </div>
         </div>
       </el-col>
 
-      <!-- Right: 3 Secondary Cards Skeletons -->
-      <el-col :xs="24" :sm="24" :md="10" class="bento-col">
+      <!-- Right: 4 Secondary Cards Skeletons (2x2 Grid) -->
+      <el-col :xs="24" :sm="24" :md="12" class="bento-col">
         <div class="secondary-grid">
-          <div v-for="i in 3" :key="i" class="secondary-skeleton-card mf-skeleton-card">
+          <div v-for="i in 4" :key="i" class="secondary-skeleton-card mf-skeleton-card">
             <div class="sec-top">
-              <span class="mf-skeleton-block" style="width: 60px; height: 14px;" />
-              <span class="mf-skeleton-block" style="width: 24px; height: 24px; border-radius: 6px;" />
+              <span class="mf-skeleton-block" style="width: 64px; height: 14px;" />
+              <span class="mf-skeleton-block" style="width: 26px; height: 26px; border-radius: 6px;" />
             </div>
-            <span class="mf-skeleton-block" style="width: 130px; height: 26px; margin: 8px 0 6px 0;" />
-            <span class="mf-skeleton-block" style="width: 80px; height: 12px;" />
+            <span class="mf-skeleton-block" style="width: 120px; height: 24px; margin-top: 12px;" />
           </div>
         </div>
       </el-col>
     </el-row>
 
-    <!-- 2. Bottom Charts Row Skeletons -->
+    <!-- 2. Middle Charts Row Skeletons -->
     <el-row :gutter="16" class="charts-row">
       <!-- Net Worth Chart Card Skeleton -->
-      <el-col :xs="24" :sm="24" :md="14" class="chart-col">
+      <el-col :xs="24" :md="14" :lg="15">
         <div class="chart-skeleton-card mf-skeleton-card">
           <div class="card-header-placeholder">
-            <span class="mf-skeleton-block" style="width: 120px; height: 18px;" />
-            <span class="mf-skeleton-block" style="width: 160px; height: 24px; border-radius: 6px;" />
+            <span class="mf-skeleton-block" style="width: 110px; height: 18px;" />
+            <span class="mf-skeleton-block" style="width: 130px; height: 18px; border-radius: 6px;" />
           </div>
           <div class="chart-canvas-placeholder">
-            <span class="mf-skeleton-block" style="width: 100%; height: 280px; border-radius: 8px;" />
+            <span class="mf-skeleton-block" style="width: 100%; height: 290px; border-radius: 8px;" />
           </div>
         </div>
       </el-col>
 
       <!-- Asset Allocation Pie Skeleton -->
-      <el-col :xs="24" :sm="24" :md="10" class="chart-col">
+      <el-col :xs="24" :md="10" :lg="9">
         <div class="chart-skeleton-card mf-skeleton-card">
           <div class="card-header-placeholder">
             <span class="mf-skeleton-block" style="width: 100px; height: 18px;" />
-            <span class="mf-skeleton-block" style="width: 32px; height: 16px;" />
+            <span class="mf-skeleton-block" style="width: 90px; height: 22px; border-radius: 999px;" />
           </div>
           <div class="pie-placeholder-wrap">
             <span class="mf-skeleton-block pie-circle-placeholder" />
+          </div>
+        </div>
+      </el-col>
+    </el-row>
+
+    <!-- 3. Bottom Charts Row Skeletons -->
+    <el-row :gutter="16" class="charts-row">
+      <el-col :xs="24" :md="12">
+        <div class="chart-skeleton-card mf-skeleton-card">
+          <div class="card-header-placeholder">
+            <span class="mf-skeleton-block" style="width: 110px; height: 18px;" />
+            <span class="mf-skeleton-block" style="width: 110px; height: 24px; border-radius: 6px;" />
+          </div>
+          <div class="chart-canvas-placeholder">
+            <span class="mf-skeleton-block" style="width: 100%; height: 270px; border-radius: 8px;" />
+          </div>
+        </div>
+      </el-col>
+
+      <el-col :xs="24" :md="12">
+        <div class="chart-skeleton-card mf-skeleton-card">
+          <div class="card-header-placeholder">
+            <span class="mf-skeleton-block" style="width: 110px; height: 18px;" />
+            <span class="mf-skeleton-block" style="width: 96px; height: 18px;" />
+          </div>
+          <div class="table-rows-placeholder">
+            <span v-for="r in 6" :key="r" class="mf-skeleton-block" style="width: 100%; height: 34px; border-radius: 6px;" />
           </div>
         </div>
       </el-col>
@@ -82,17 +114,21 @@
   gap: 16px;
 }
 
-.bento-top-row {
-  margin-bottom: 4px;
+.bento-top-row,
+.charts-row {
+  row-gap: 16px;
 }
 
-.bento-col {
-  margin-bottom: 12px;
+.bento-top-row > .el-col,
+.charts-row > .el-col {
+  display: flex;
 }
 
 .hero-skeleton-card {
-  padding: 24px 28px;
-  min-height: 200px;
+  width: 100%;
+  height: 100%;
+  padding: 22px 24px;
+  min-height: 212px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -102,7 +138,6 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 16px;
 }
 
 .hero-label-wrap {
@@ -115,28 +150,38 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 20px;
+  gap: 12px;
 }
 
-.hero-sparkline-placeholder {
-  width: 130px;
-  height: 38px;
-  border-radius: 6px;
+.hero-actions-placeholder {
+  display: flex;
+  gap: 8px;
 }
 
 .hero-bottom-stats {
   display: flex;
-  gap: 24px;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hero-bottom-chips {
+  display: flex;
+  gap: 16px;
 }
 
 .secondary-grid {
+  width: 100%;
+  height: 100%;
   display: grid;
-  grid-template-columns: 1fr;
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }
 
 .secondary-skeleton-card {
-  padding: 14px 18px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
 
 .sec-top {
@@ -145,17 +190,13 @@
   align-items: center;
 }
 
-.charts-row {
-  margin-top: 4px;
-}
-
-.chart-col {
-  margin-bottom: 16px;
-}
-
 .chart-skeleton-card {
+  width: 100%;
+  height: 100%;
   padding: 16px 20px;
   min-height: 340px;
+  display: flex;
+  flex-direction: column;
 }
 
 .card-header-placeholder {
@@ -166,15 +207,28 @@
 }
 
 .pie-placeholder-wrap {
+  flex: 1;
   display: flex;
   justify-content: center;
   align-items: center;
-  height: 270px;
+  min-height: 270px;
 }
 
 .pie-circle-placeholder {
   width: 200px;
   height: 200px;
   border-radius: 50%;
+}
+
+.table-rows-placeholder {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (max-width: 480px) {
+  .secondary-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

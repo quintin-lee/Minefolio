@@ -18,247 +18,274 @@
     <DashboardSkeleton v-if="loading && isFirstLoad" />
 
     <!-- 正常已加载内容 -->
-    <div v-else :class="{ 'dashboard-content-loading': loading }">
+    <div v-else class="dashboard-content" :class="{ 'dashboard-content-loading': loading }">
       <!-- 待办定投灵动胶囊 -->
       <div v-if="pendingDcaTasks.length > 0" class="floating-alert-capsule">
-      <div class="capsule-left">
-        <span class="pulse-dot-amber"></span>
-        <span>您有 <strong>{{ pendingDcaTasks.length }}</strong> 项定投计划待执行</span>
+        <div class="capsule-left">
+          <span class="pulse-dot-amber"></span>
+          <span>您有 <strong>{{ pendingDcaTasks.length }}</strong> 项定投计划待执行</span>
+        </div>
+        <el-button type="primary" link size="small" class="capsule-btn" @click="router.push('/plans')">
+          立即处理 <el-icon><ArrowRight /></el-icon>
+        </el-button>
       </div>
-      <el-button type="primary" link size="small" class="capsule-btn" @click="$router.push('/plans')">
-        立即处理 <el-icon><ArrowRight /></el-icon>
-      </el-button>
-    </div>
 
-    <!-- 顶部 Bento Grid 资产概览 -->
-    <el-row :gutter="16" class="bento-top-row">
-      <!-- 左侧 Hero 主卡：净资产核心 (约 58% 宽) -->
-      <el-col :xs="24" :sm="24" :md="14" class="bento-col mf-stagger-1">
-        <div class="bento-hero-card hero-networth-card">
-          <div class="hero-top">
-            <div class="hero-label-wrap">
-              <span class="hero-badge">NET WORTH</span>
-              <span class="hero-label">核心净资产</span>
-            </div>
-            <div v-if="netWorthChange" :class="['trend-capsule', netWorthChange.isPositive ? 'trend-up' : 'trend-down']">
-              <Icon :icon="netWorthChange.isPositive ? 'ph:trend-up' : 'ph:trend-down'" class="capsule-icon" />
-              <span>{{ netWorthChange.isPositive ? '+' : '' }}{{ netWorthChange.pct }}%</span>
-            </div>
-          </div>
-
-          <div class="hero-amount-row">
-            <div class="hero-val-wrap">
-              <span class="currency-symbol" :class="{ 'zero-text': displayNetWorth === 0 }">{{ splitCurrency(displayNetWorth).symbol }}</span>
-              <span class="hero-main-val tabular-nums" :class="displayNetWorth < 0 ? 'expense-text' : displayNetWorth === 0 ? 'zero-text' : ''">{{ splitCurrency(displayNetWorth).value }}</span>
-            </div>
-            <!-- 平滑发光 Sparkline 迷你走势 -->
-            <div v-if="sparklinePoints && sparklineData.length > 1" class="hero-sparkline-wrap">
-              <svg class="hero-sparkline" viewBox="0 0 100 28" preserveAspectRatio="none">
-                <defs>
-                  <linearGradient id="heroSparklineGrad" x1="0" y1="0" x2="1" y2="0">
-                    <stop offset="0%" stop-color="#3b82f6" />
-                    <stop offset="100%" stop-color="#6366f1" />
-                  </linearGradient>
-                </defs>
-                <polyline :points="sparklinePoints" fill="none" stroke="url(#heroSparklineGrad)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-              <div class="sparkline-pulse-dot"></div>
-            </div>
-          </div>
-
-          <!-- 一体化多币种微型分段条 -->
-          <div v-if="multiCurrency && multiCurrency.currencies && multiCurrency.currencies.length > 0" class="mini-fx-section">
-            <div class="mini-fx-bar">
-              <div
-                v-for="(c, idx) in multiCurrency.currencies"
-                :key="c.currency"
-                class="mini-fx-segment"
-                :style="{ width: `${c.percentage}%`, backgroundColor: fxColors[idx % fxColors.length] }"
-                :title="`${c.currency}: ${c.percentage.toFixed(1)}%`"
-              ></div>
-            </div>
-            <div class="mini-fx-chips">
-              <div
-                v-for="(c, idx) in multiCurrency.currencies"
-                :key="c.currency"
-                class="mini-fx-chip"
-                :class="{ active: selectedCurrency === c.currency }"
-                @click="selectCurrency(c.currency)"
-              >
-                <span class="fx-dot" :style="{ backgroundColor: fxColors[idx % fxColors.length] }"></span>
-                <span class="fx-name">{{ c.currency }}</span>
-                <span class="fx-pct tabular-nums">{{ c.percentage.toFixed(0) }}%</span>
+      <!-- 顶部 Bento Grid 资产概览 -->
+      <el-row :gutter="16" class="bento-top-row">
+        <!-- 左侧 Hero 主卡：净资产核心 -->
+        <el-col :xs="24" :sm="24" :md="12" class="bento-col mf-stagger-1">
+          <div class="bento-hero-card hero-networth-card">
+            <div class="hero-top">
+              <div class="hero-label-wrap">
+                <span class="hero-badge">NET WORTH</span>
+                <span class="hero-label">核心净资产</span>
+              </div>
+              <div v-if="netWorthChange" :class="['trend-capsule', netWorthChange.isPositive ? 'trend-up' : 'trend-down']">
+                <Icon :icon="netWorthChange.isPositive ? 'ph:trend-up' : 'ph:trend-down'" class="capsule-icon" />
+                <span>{{ netWorthChange.isPositive ? '+' : '' }}{{ netWorthChange.pct }}%</span>
               </div>
             </div>
-          </div>
-        </div>
-      </el-col>
 
-      <!-- 右侧次级 Bento 指标组 (约 42% 宽) -->
-      <el-col :xs="24" :sm="24" :md="10" class="bento-col mf-stagger-2">
-        <div class="bento-secondary-group">
-          <!-- 总资产 -->
-          <div class="bento-sub-card assets-card">
-            <div class="sub-header">
-              <span class="sub-title">总资产规模</span>
-              <div class="sub-icon-wrap assets">
-                <Icon icon="ph:wallet" />
+            <div class="hero-amount-group">
+              <div class="hero-amount-row">
+                <div class="hero-val-wrap">
+                  <span class="currency-symbol" :class="{ 'zero-text': displayNetWorth === 0 }">{{ splitCurrency(displayNetWorth).symbol }}</span>
+                  <span class="hero-main-val mf-amount-mask tabular-nums" :class="displayNetWorth < 0 ? 'expense-text' : displayNetWorth === 0 ? 'zero-text' : ''">{{ splitCurrency(displayNetWorth).value }}</span>
+                </div>
+                <div class="hero-quick-actions">
+                  <el-button type="primary" size="small" class="hero-action-btn" @click="quickRecordVisible = true">
+                    <Icon icon="ph:plus-bold" /> 记一笔
+                  </el-button>
+                  <el-button plain size="small" class="hero-action-btn" @click="router.push('/holdings')">
+                    <Icon icon="ph:chart-line-up" /> 持仓
+                  </el-button>
+                </div>
               </div>
-            </div>
-            <div class="sub-val tabular-nums" :class="positiveAmountClass(displayTotalAssets, 'asset-text')">{{ formatCurrency(displayTotalAssets) }}</div>
-          </div>
-
-          <!-- 总负债 -->
-          <div class="bento-sub-card liabilities-card">
-            <div class="sub-header">
-              <div class="sub-title-row">
-                <span class="sub-title">负债总额</span>
-                <span class="debt-ratio-badge tabular-nums" :class="{ 'is-zero': Math.abs(displayTotalLiabilities) === 0 }">负债率 {{ debtRatio }}</span>
-              </div>
-              <div class="sub-icon-wrap liabilities">
-                <Icon icon="ph:credit-card" />
-              </div>
-            </div>
-            <div class="sub-val tabular-nums" :class="positiveAmountClass(Math.abs(displayTotalLiabilities), 'liability-text')">{{ formatCurrency(Math.abs(displayTotalLiabilities)) }}</div>
-          </div>
-
-          <!-- 本月结余 -->
-          <div class="bento-sub-card monthly-card">
-            <div class="sub-header">
-              <span class="sub-title">本月净现金流</span>
-              <div class="sub-icon-wrap monthly">
-                <Icon icon="ph:scales" />
-              </div>
-            </div>
-            <div
-              class="sub-val tabular-nums"
-              :class="amountClass(currentMonthBalance?.balance ?? 0)"
-            >
-              {{ formatCurrencyValue(currentMonthBalance?.balance ?? 0, 'CNY') }}
-            </div>
-          </div>
-
-          <!-- 当日收益 -->
-          <div v-if="positionOverview" class="bento-sub-card daily-card">
-            <div class="sub-header">
-              <span class="sub-title">当日收益</span>
-              <div class="sub-icon-wrap daily">
-                <Icon :icon="positionOverview.daily_pnl >= 0 ? 'ph:trend-up' : 'ph:trend-down'" />
-              </div>
-            </div>
-            <div
-              class="sub-val tabular-nums"
-              :class="amountClass(positionOverview.daily_pnl, 'gain-text', 'loss-text')"
-            >
-              {{ positionOverview.daily_pnl > 0 ? '+' : '' }}{{ formatCurrencyValue(positionOverview.daily_pnl, 'CNY') }}
-            </div>
-          </div>
-        </div>
-      </el-col>
-    </el-row>
-
-    <!-- 中部图表：净资产走势 (15列) + 资产配置分布 (9列) -->
-    <el-row :gutter="16" class="charts-row">
-      <el-col :xs="24" :md="15">
-        <el-card shadow="hover" class="chart-card">
-          <template #header>
-            <div class="card-header">
-              <span class="header-title">净资产走势</span>
-            </div>
-          </template>
-          <div class="nw-chart-wrap">
-            <NetWorthChart :data="summary.trend" />
-          </div>
-          <div v-if="positionOverview" class="hhi-row">
-            <ConcentrationBadge
-              :hhi="positionOverview.hhi"
-              :max-holding-weight="positionOverview.max_holding_weight"
-            />
-            <span v-if="positionOverview.total_pnl !== 0" class="total-pnl-inline">
-              累计收益
-              <span :class="['mf-amount-mask', amountClass(positionOverview.total_pnl, 'gain-text', 'loss-text')]">
-                {{ positionOverview.total_pnl > 0 ? '+' : '' }}{{ formatCurrencyValue(positionOverview.total_pnl, 'CNY') }}
-              </span>
-            </span>
-          </div>
-        </el-card>
-      </el-col>
-      <el-col :xs="24" :md="9">
-        <el-card shadow="hover" class="chart-card">
-          <template #header>
-            <div class="card-header">
-              <span class="header-title">资产配置分布</span>
-            </div>
-          </template>
-          <AssetBreakdownPie :data="assetBreakdownData" />
-        </el-card>
-      </el-col>
-    </el-row>
-
-    <!-- 下部图表：年度收支 (12列) + 最近收支流水 (12列) -->
-    <el-row :gutter="16" class="charts-row">
-      <el-col :xs="24" :md="12">
-        <el-card shadow="hover" class="chart-card">
-          <template #header>
-            <div class="card-header">
-              <span class="header-title">年度收支概况</span>
-              <el-date-picker
-                v-model="currentYear"
-                type="year"
-                placeholder="选择年份"
-                size="small"
-                :clearable="false"
-                class="header-date-picker"
-                @change="loadYearly"
-              />
-            </div>
-          </template>
-          <YearlyChart :data="yearlyExpenses" />
-        </el-card>
-      </el-col>
-
-      <el-col :xs="24" :md="12">
-        <el-card shadow="hover" class="chart-card">
-          <template #header>
-            <div class="card-header">
-              <span class="header-title">最近收支流水</span>
-              <el-button link type="primary" size="small" @click="$router.push('/daily-expenses')">
-                查看全部
-              </el-button>
-            </div>
-          </template>
-          <el-table :data="recentExpenses" size="small" height="285" class="stream-table">
-            <el-table-column prop="expense_date" label="日期" width="100" />
-            <el-table-column prop="category_name" label="分类" width="110">
-              <template #default="{ row }">
-                <span class="stream-category-pill">{{ row.category_name || '未分类' }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="note" label="备注" min-width="120" show-overflow-tooltip>
-              <template #default="{ row }">
-                <span class="stream-note">{{ row.note || '—' }}</span>
-              </template>
-            </el-table-column>
-            <el-table-column prop="amount" label="金额" width="130" align="right">
-              <template #default="{ row }">
-                <span :class="['mono-amount', row.expense_type === 'income' ? 'income-text' : 'expense-text']">
-                  {{ row.expense_type === 'income' ? '+' : '-' }}{{ formatCurrencyValue(row.amount, (row as any).currency || 'CNY') }}
+              <div v-if="netWorthChange" class="hero-delta-row">
+                <span class="delta-label">较上期</span>
+                <span
+                  class="delta-val mf-amount-mask tabular-nums"
+                  :class="amountClass(netWorthChange.diff, 'gain-text', 'loss-text')"
+                >
+                  {{ netWorthChange.diff > 0 ? '+' : '' }}{{ formatCurrencyValue(netWorthChange.diff, 'CNY') }}
                 </span>
-              </template>
-            </el-table-column>
-            <template #empty>
-              <el-empty description="暂无最近收支记录" :image-size="64" />
+              </div>
+            </div>
+
+            <!-- 一体化多币种微型分段条 -->
+            <div v-if="multiCurrency && multiCurrency.currencies && multiCurrency.currencies.length > 0" class="mini-fx-section">
+              <div class="mini-fx-bar">
+                <div
+                  v-for="(c, idx) in multiCurrency.currencies"
+                  :key="c.currency"
+                  class="mini-fx-segment"
+                  :style="{ width: `${c.percentage}%`, backgroundColor: fxColors[idx % fxColors.length] }"
+                  :title="`${c.currency}: ${c.percentage.toFixed(1)}%`"
+                ></div>
+              </div>
+              <div class="mini-fx-chips">
+                <div
+                  v-for="(c, idx) in multiCurrency.currencies"
+                  :key="c.currency"
+                  class="mini-fx-chip"
+                  :class="{ active: selectedCurrency === c.currency }"
+                  @click="selectCurrency(c.currency)"
+                >
+                  <span class="fx-dot" :style="{ backgroundColor: fxColors[idx % fxColors.length] }"></span>
+                  <span class="fx-name">{{ c.currency }}</span>
+                  <span class="fx-pct tabular-nums">{{ c.percentage.toFixed(0) }}%</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </el-col>
+
+        <!-- 右侧次级 Bento 2×2 指标组 -->
+        <el-col :xs="24" :sm="24" :md="12" class="bento-col mf-stagger-2">
+          <div class="bento-secondary-group">
+            <!-- 总资产 -->
+            <div class="bento-sub-card assets-card">
+              <div class="sub-header">
+                <span class="sub-title">总资产规模</span>
+                <div class="sub-icon-wrap assets">
+                  <Icon icon="ph:wallet" />
+                </div>
+              </div>
+              <div class="sub-val mf-amount-mask tabular-nums" :class="positiveAmountClass(displayTotalAssets, 'asset-text')">{{ formatCurrency(displayTotalAssets) }}</div>
+            </div>
+
+            <!-- 总负债 -->
+            <div class="bento-sub-card liabilities-card">
+              <div class="sub-header">
+                <div class="sub-title-row">
+                  <span class="sub-title">负债总额</span>
+                  <span class="debt-ratio-badge tabular-nums" :class="{ 'is-zero': Math.abs(displayTotalLiabilities) === 0 }">负债率 {{ debtRatio }}</span>
+                </div>
+                <div class="sub-icon-wrap liabilities">
+                  <Icon icon="ph:credit-card" />
+                </div>
+              </div>
+              <div class="sub-val mf-amount-mask tabular-nums" :class="positiveAmountClass(Math.abs(displayTotalLiabilities), 'liability-text')">{{ formatCurrency(Math.abs(displayTotalLiabilities)) }}</div>
+            </div>
+
+            <!-- 本月结余 -->
+            <div class="bento-sub-card monthly-card">
+              <div class="sub-header">
+                <div class="sub-title-row">
+                  <span class="sub-title">本月净现金流</span>
+                  <span v-if="selectedCurrency !== 'CNY'" class="cny-badge">CNY</span>
+                </div>
+                <div class="sub-icon-wrap monthly">
+                  <Icon icon="ph:scales" />
+                </div>
+              </div>
+              <div
+                class="sub-val mf-amount-mask tabular-nums"
+                :class="amountClass(currentMonthBalance?.balance ?? 0)"
+              >
+                {{ formatCurrencyValue(currentMonthBalance?.balance ?? 0, 'CNY') }}
+              </div>
+            </div>
+
+            <!-- 当日收益 -->
+            <div class="bento-sub-card daily-card">
+              <div class="sub-header">
+                <div class="sub-title-row">
+                  <span class="sub-title">当日收益</span>
+                  <span v-if="selectedCurrency !== 'CNY'" class="cny-badge">CNY</span>
+                </div>
+                <div class="sub-icon-wrap daily">
+                  <Icon :icon="dailyPnl >= 0 ? 'ph:trend-up' : 'ph:trend-down'" />
+                </div>
+              </div>
+              <div
+                class="sub-val mf-amount-mask tabular-nums"
+                :class="amountClass(dailyPnl, 'gain-text', 'loss-text')"
+              >
+                {{ dailyPnl > 0 ? '+' : '' }}{{ formatCurrencyValue(dailyPnl, 'CNY') }}
+              </div>
+            </div>
+          </div>
+        </el-col>
+      </el-row>
+
+      <!-- 中部图表：净资产走势 + 资产配置分布 -->
+      <el-row :gutter="16" class="charts-row">
+        <el-col :xs="24" :md="14" :lg="15">
+          <el-card shadow="hover" class="chart-card">
+            <template #header>
+              <div class="card-header">
+                <span class="header-title">净资产走势</span>
+                <span v-if="positionOverview && positionOverview.total_pnl !== 0" class="total-pnl-inline">
+                  累计收益
+                  <span :class="['mf-amount-mask tabular-nums', amountClass(positionOverview.total_pnl, 'gain-text', 'loss-text')]">
+                    {{ positionOverview.total_pnl > 0 ? '+' : '' }}{{ formatCurrencyValue(positionOverview.total_pnl, 'CNY') }}
+                  </span>
+                </span>
+              </div>
             </template>
-          </el-table>
-        </el-card>
-      </el-col>
-    </el-row>
+            <div class="nw-chart-wrap">
+              <NetWorthChart :data="summary.trend" min-height="290px" />
+            </div>
+          </el-card>
+        </el-col>
+        <el-col :xs="24" :md="10" :lg="9">
+          <el-card shadow="hover" class="chart-card">
+            <template #header>
+              <div class="card-header">
+                <span class="header-title">资产配置分布</span>
+                <ConcentrationBadge
+                  v-if="positionOverview"
+                  :hhi="positionOverview.hhi"
+                  :max-holding-weight="positionOverview.max_holding_weight"
+                />
+              </div>
+            </template>
+            <div class="pie-chart-wrap">
+              <AssetBreakdownPie :data="assetBreakdownData" @select="handleCategorySelect" />
+            </div>
+          </el-card>
+        </el-col>
+      </el-row>
+
+      <!-- 下部图表：年度收支 + 最近收支流水 -->
+      <el-row :gutter="16" class="charts-row">
+        <el-col :xs="24" :md="12">
+          <el-card shadow="hover" class="chart-card">
+            <template #header>
+              <div class="card-header">
+                <span class="header-title">年度收支概况</span>
+                <el-date-picker
+                  v-model="currentYear"
+                  type="year"
+                  placeholder="选择年份"
+                  size="small"
+                  :clearable="false"
+                  class="header-date-picker"
+                  @change="loadYearly"
+                />
+              </div>
+            </template>
+            <div class="bottom-panel-body">
+              <YearlyChart :data="yearlyExpenses" min-height="290px" />
+            </div>
+          </el-card>
+        </el-col>
+
+        <el-col :xs="24" :md="12">
+          <el-card shadow="hover" class="chart-card">
+            <template #header>
+              <div class="card-header">
+                <span class="header-title">最近收支流水</span>
+                <div class="card-header-actions">
+                  <el-button link type="primary" size="small" @click="quickRecordVisible = true">
+                    + 记一笔
+                  </el-button>
+                  <el-button link type="primary" size="small" @click="router.push('/daily-expenses')">
+                    查看全部
+                  </el-button>
+                </div>
+              </div>
+            </template>
+            <div class="stream-table-wrap">
+              <el-table :data="recentExpenses" size="small" height="100%" class="stream-table">
+                <el-table-column prop="expense_date" label="日期" width="100" />
+                <el-table-column prop="category_name" label="分类" width="110">
+                  <template #default="{ row }">
+                    <span class="stream-category-pill">{{ row.category_name || '未分类' }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="note" label="备注" min-width="120" show-overflow-tooltip>
+                  <template #default="{ row }">
+                    <span class="stream-note">{{ row.note || '—' }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="amount" label="金额" width="130" align="right">
+                  <template #default="{ row }">
+                    <span :class="['mono-amount', row.expense_type === 'income' ? 'income-text' : 'expense-text']">
+                      {{ row.expense_type === 'income' ? '+' : '-' }}{{ formatCurrencyValue(row.amount, (row as any).currency || 'CNY') }}
+                    </span>
+                  </template>
+                </el-table-column>
+                <template #empty>
+                  <el-empty description="暂无最近收支记录" :image-size="64">
+                    <el-button type="primary" size="small" @click="quickRecordVisible = true">记一笔</el-button>
+                  </el-empty>
+                </template>
+              </el-table>
+            </div>
+          </el-card>
+        </el-col>
+      </el-row>
     </div>
+
+    <QuickRecordDialog v-model="quickRecordVisible" @saved="loadDashboard" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowRight } from '@element-plus/icons-vue'
 import { Icon } from '@iconify/vue'
@@ -277,6 +304,9 @@ import NetWorthChart from '@/components/NetWorthChart.vue'
 import AssetBreakdownPie from '@/components/AssetBreakdownPie.vue'
 import YearlyChart from '@/components/YearlyChart.vue'
 import ConcentrationBadge from '@/components/ConcentrationBadge.vue'
+import QuickRecordDialog from '@/components/QuickRecordDialog.vue'
+
+const router = useRouter()
 
 const activeLedgerId = typeof localStorage !== 'undefined' ? (localStorage.getItem('minefolio_active_ledger_id') || 'default') : 'default'
 const DASHBOARD_CACHE_KEY = `minefolio_cache_dashboard_summary_${activeLedgerId}`
@@ -297,10 +327,12 @@ const hasCachedData = Boolean(
 
 const loading = ref(!hasCachedData)
 const isFirstLoad = ref(!hasCachedData)
+const quickRecordVisible = ref(false)
 const selectedCurrency = ref('CNY')
 const multiCurrency = ref<MultiCurrencySummary | null>(null)
 const convertedSummary = ref<{ net_worth: number; total_assets: number; total_liabilities: number } | null>(null)
 const positionOverview = ref<PositionOverview | null>(null)
+const dailyPnl = computed(() => Number(positionOverview.value?.daily_pnl ?? 0))
 const fxColors = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899', '#06b6d4']
 
 const summary = ref<Summary>(cachedSummary || defaultSummary)
@@ -353,20 +385,9 @@ const netWorthChange = computed(() => {
   }
 })
 
-const sparklineData = computed(() => {
-  const t = summary.value.trend ?? []
-  return t.slice(-7).map(d => d.net_worth)
-})
-
-const sparklinePoints = computed(() => {
-  const data = sparklineData.value
-  if (data.length < 2) return ''
-  const max = Math.max(...data)
-  const min = Math.min(...data)
-  const range = max - min || 1
-  const w = 100, h = 26
-  return data.map((v, i) => `${(i / (data.length - 1)) * w},${h - ((v - min) / range) * (h - 6) - 3}`).join(' ')
-})
+function handleCategorySelect() {
+  router.push('/assets')
+}
 
 function formatCurrency(val: number) {
   return formatCurrencyValue(val, selectedCurrency.value)
@@ -516,6 +537,12 @@ onMounted(loadDashboard)
   padding-bottom: 12px;
 }
 
+.dashboard-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mf-spacing-md);
+}
+
 .dashboard-content-loading {
   opacity: 0.65;
   pointer-events: none;
@@ -558,20 +585,23 @@ onMounted(loadDashboard)
 
 /* 顶部 Bento 布局 */
 .bento-top-row {
-  margin-bottom: 4px;
+  row-gap: 16px;
 }
 
-.bento-col {
-  margin-bottom: 12px;
+.bento-top-row > .el-col {
+  display: flex;
 }
 
 /* Hero 净资产大卡 */
 .hero-networth-card {
-  padding: 24px;
+  width: 100%;
+  height: 100%;
+  min-height: 212px;
+  padding: 22px 24px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 232px;
+  gap: 12px;
 }
 
 .hero-top {
@@ -626,17 +656,25 @@ onMounted(loadDashboard)
   border: 1px solid var(--mf-loss-border);
 }
 
+.hero-amount-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0;
+}
+
 .hero-amount-row {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
-  margin: 16px 0;
+  gap: 12px;
 }
 
 .hero-val-wrap {
   display: flex;
   align-items: baseline;
   gap: 4px;
+  min-width: 0;
 }
 
 .currency-symbol {
@@ -647,35 +685,45 @@ onMounted(loadDashboard)
 }
 
 .hero-main-val {
-  font-size: 34px;
+  font-size: clamp(26px, 2.4vw, 34px);
   font-weight: 800;
   letter-spacing: -0.8px;
   line-height: 1.1;
   color: var(--mf-text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.hero-sparkline-wrap {
-  position: relative;
-  width: 120px;
-  height: 32px;
-  margin-bottom: 4px;
+.hero-quick-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
-.hero-sparkline {
-  width: 100%;
-  height: 100%;
+.hero-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--mf-radius-md);
+  font-weight: 500;
 }
 
-.sparkline-pulse-dot {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #6366f1;
-  box-shadow: 0 0 8px #6366f1;
-  animation: pulse-glow 2s infinite ease-in-out;
+.hero-delta-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.delta-label {
+  color: var(--mf-text-muted);
+}
+
+.delta-val {
+  font-family: var(--mf-font-mono);
+  font-weight: 600;
 }
 
 /* 一体化微型多币种配比条 */
@@ -742,17 +790,18 @@ onMounted(loadDashboard)
   color: var(--mf-text-muted);
 }
 
-/* 右侧次级 Bento 指标组 */
+/* 右侧次级 Bento 2×2 指标组 */
 .bento-secondary-group {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
   height: 100%;
 }
 
 .bento-sub-card {
-  flex: 1;
-  padding: 14px 18px;
+  min-width: 0;
+  padding: 16px 18px;
   border-radius: var(--mf-radius-lg);
   border: 1px solid var(--mf-border);
   background: var(--mf-surface-card);
@@ -835,11 +884,24 @@ onMounted(loadDashboard)
   color: var(--mf-primary);
 }
 
+.cny-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--mf-surface-muted);
+  color: var(--mf-text-muted);
+  border: 1px solid var(--mf-border);
+}
+
 .sub-val {
-  font-size: 20px;
+  font-size: clamp(17px, 1.4vw, 20px);
   font-weight: 700;
   letter-spacing: -0.3px;
-  line-height: 1.2;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 灵动微胶囊待办 */
@@ -881,7 +943,19 @@ onMounted(loadDashboard)
 }
 
 /* 图表与通用卡片 */
+.charts-row {
+  row-gap: 16px;
+}
+
+.charts-row > .el-col {
+  display: flex;
+}
+
 .chart-card {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
   border-radius: var(--mf-radius-lg);
   border: 1px solid var(--mf-border);
   background: var(--mf-surface-card);
@@ -896,16 +970,32 @@ onMounted(loadDashboard)
   box-shadow: var(--mf-shadow-glow);
 }
 
+.chart-card :deep(.el-card__body) {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
 :deep(.el-card__header) {
   padding: 12px 18px;
   border-bottom: 1px solid var(--mf-border-subtle);
   background: var(--mf-surface);
+  flex-shrink: 0;
 }
 
 .card-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.card-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .header-title {
@@ -914,12 +1004,45 @@ onMounted(loadDashboard)
   color: var(--mf-text-main);
 }
 
+.total-pnl-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--mf-text-muted);
+  font-weight: 500;
+}
+
 .header-date-picker {
   width: 120px;
 }
 
 .nw-chart-wrap {
-  height: 310px;
+  flex: 1;
+  min-height: 310px;
+  display: flex;
+  flex-direction: column;
+}
+
+.pie-chart-wrap {
+  flex: 1;
+  min-height: 310px;
+  display: flex;
+}
+
+.bottom-panel-body {
+  flex: 1;
+  min-height: 290px;
+  display: flex;
+  flex-direction: column;
+}
+
+.stream-table-wrap {
+  flex: 1;
+  height: 290px;
+  min-height: 290px;
+  display: flex;
+  flex-direction: column;
 }
 
 .stream-category-pill {
@@ -939,26 +1062,17 @@ onMounted(loadDashboard)
 
 @media (max-width: 992px) {
   .hero-networth-card {
-    min-height: 184px;
+    min-height: 196px;
     padding: 20px;
   }
   .bento-secondary-group {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
     height: auto;
   }
 }
 
 @media (max-width: 768px) {
-  .page-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-  }
-  .header-title h2 {
-    white-space: nowrap;
-    word-break: keep-all;
+  .curr-label {
+    display: none;
   }
   .header-currency-selector {
     width: 100%;
@@ -968,6 +1082,10 @@ onMounted(loadDashboard)
 }
 
 @media (max-width: 480px) {
+  .hero-amount-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
   .bento-secondary-group {
     grid-template-columns: 1fr;
   }
