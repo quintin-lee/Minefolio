@@ -54,4 +54,72 @@ describe('layout and scrolling audit fixes', () => {
     const dashboard = read('src/views/Dashboard.vue')
     expect(dashboard).not.toMatch(/\.dashboard\s*\{[\s\S]*?overflow:\s*auto;/)
   })
+
+  it('pins pagination outside scroll containers on Assets, AiTraces, AuditLogs, and NewsPulse', () => {
+    const assets = read('src/views/Assets.vue')
+    expect(assets).toContain('class="account-list-scroll"')
+    expect(assets).toMatch(/\.table-container\s*\{[\s\S]*?overflow:\s*hidden;/)
+    expect(assets).toMatch(/\.account-list-scroll\s*\{[\s\S]*?overflow-y:\s*auto;/)
+    expect(assets).toMatch(/\.pagination-bar\s*\{[\s\S]*?flex-shrink:\s*0;/)
+
+    for (const file of ['src/views/AiTraces.vue', 'src/views/AuditLogs.vue']) {
+      const src = read(file)
+      expect(src).toContain('class="table-scroll-area"')
+      expect(src).toContain('height="100%"')
+      expect(src).toMatch(/\.table-container\s*\{[\s\S]*?overflow:\s*hidden;/)
+      expect(src).toMatch(/\.table-scroll-area\s*\{[\s\S]*?flex:\s*1;[\s\S]*?min-height:\s*0;[\s\S]*?overflow:\s*hidden;/)
+      expect(src).toMatch(/\.pagination-bar\s*\{[\s\S]*?flex-shrink:\s*0;/)
+    }
+
+    const news = read('src/views/NewsPulse.vue')
+    expect(news).toContain('class="reports-scroll-area"')
+    expect(news).toMatch(/\.news-page\s*\{[\s\S]*?height:\s*100%;[\s\S]*?overflow:\s*hidden;/)
+    expect(news).toMatch(/\.reports-timeline\s*\{[\s\S]*?overflow:\s*hidden;/)
+    expect(news).toMatch(/\.reports-scroll-area\s*\{[\s\S]*?overflow-y:\s*auto;/)
+    expect(news).toMatch(/\.pagination-bar\s*\{[\s\S]*?flex-shrink:\s*0;/)
+  })
+
+  it('pins pagination sticky to viewport bottom outside horizontal table scrollers on natural-flow views', () => {
+    const stickyViews: Array<[string, string]> = [
+      ['src/views/Transactions.vue', 'pagination-bar'],
+      ['src/views/DailyExpenses.vue', 'pagination-bar'],
+      ['src/views/Holdings.vue', 'pagination-bar'],
+      ['src/views/Plans.vue', 'pagination-bar'],
+      ['src/views/Scheduler.vue', 'table-pagination'],
+    ]
+    for (const [file, pagerCls] of stickyViews) {
+      const src = read(file)
+      expect(src).toContain('class="table-scroll-x"')
+      expect(src).toMatch(/\.table-scroll-x\s*\{[\s\S]*?overflow-x:\s*auto;/)
+      expect(src).toMatch(
+        new RegExp(`\\.${pagerCls}\\s*\\{[\\s\\S]*?position:\\s*sticky;[\\s\\S]*?bottom:\\s*0;[\\s\\S]*?var\\(--mf-table-sticky-bg\\)`),
+      )
+    }
+
+    const plans = read('src/views/Plans.vue')
+    expect(plans).toMatch(/\.custom-tabs\s*:deep\(\.el-tabs__content\)\s*\{[\s\S]*?overflow:\s*visible;/)
+  })
+
+  it('pins pagination inside JobLogDrawer, Plans schedule drawer, and settings tables', () => {
+    const logDrawer = read('src/components/scheduler/JobLogDrawer.vue')
+    expect(logDrawer).toContain('class="logs-table-wrap"')
+    expect(logDrawer).toContain('height="100%"')
+    expect(logDrawer).toMatch(/\.logs-table-wrap\s*\{[\s\S]*?flex:\s*1;[\s\S]*?min-height:\s*0;[\s\S]*?overflow:\s*hidden;/)
+    expect(logDrawer).toMatch(/\.pagination-footer\s*\{[\s\S]*?flex-shrink:\s*0;/)
+
+    const plans = read('src/views/Plans.vue')
+    expect(plans).toContain('class="schedule-drawer-body"')
+    expect(plans).toContain('class="drawer-table-wrap"')
+    expect(plans).toContain('class="drawer-pagination"')
+    expect(plans).toMatch(/\.drawer-pagination\s*\{[\s\S]*?flex-shrink:\s*0;/)
+
+    const rules = read('src/components/settings/ImportRulesManager.vue')
+    expect(rules).toContain('class="rules-table-scroll"')
+    expect(rules).toMatch(/\.rules-table-scroll\s*\{[\s\S]*?overflow-y:\s*auto;/)
+    expect(rules).toMatch(/\.pagination-bar\s*\{[\s\S]*?flex-shrink:\s*0;/)
+
+    const imBot = read('src/components/settings/ImBotSettings.vue')
+    expect(imBot).toContain('class="bindings-table-scroll"')
+    expect(imBot).toMatch(/\.pagination-bar\s*\{[\s\S]*?position:\s*sticky;[\s\S]*?bottom:\s*0;[\s\S]*?var\(--mf-table-sticky-bg\)/)
+  })
 })
