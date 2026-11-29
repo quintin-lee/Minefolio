@@ -540,6 +540,12 @@ check_nz "另一用户资产 id" "$A_OTHER_ID"
 SEE_OTHER=$(extract_code "$(req_auth GET /assets/$A_OTHER_ID "" "$TOKEN")")
 check "看不到另一用户的资产 code=1003" "1003" "$SEE_OTHER"
 
+# 数据灾备仅实例管理员可配：普通用户即使直接调用后端接口也必须被拒
+NO_ADMIN_BACKUP=$(extract_code "$(req_auth GET /system/backup/status "" "$TOKEN2")")
+check "普通用户访问备份状态 code=2001" "2001" "$NO_ADMIN_BACKUP"
+NO_ADMIN_BACKUP_CREATE=$(extract_code "$(req_auth POST /system/backup/create "" "$TOKEN2")")
+check "普通用户创建备份 code=2001" "2001" "$NO_ADMIN_BACKUP_CREATE"
+
 # ============================================================
 echo "== O. 边界与错误处理 =="
 MISS=$(extract_code "$(req_auth POST /transactions "{\"category_id\":$CASH_CAT,\"transaction_type\":\"deposit\",\"amount\":100,\"currency\":\"CNY\",\"transaction_date\":\"2026-08-10\"}" "$TOKEN")")
