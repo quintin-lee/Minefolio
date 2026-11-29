@@ -185,7 +185,7 @@
               </div>
             </template>
             <div class="nw-chart-wrap">
-              <NetWorthChart :data="summary.trend" min-height="290px" />
+              <NetWorthChart :data="summary.trend" min-height="0" />
             </div>
           </el-card>
         </el-col>
@@ -202,7 +202,7 @@
               </div>
             </template>
             <div class="pie-chart-wrap">
-              <AssetBreakdownPie :data="assetBreakdownData" @select="handleCategorySelect" />
+              <AssetBreakdownPie :data="assetBreakdownData" height="320px" @select="handleCategorySelect" />
             </div>
           </el-card>
         </el-col>
@@ -227,7 +227,7 @@
               </div>
             </template>
             <div class="bottom-panel-body">
-              <YearlyChart :data="yearlyExpenses" min-height="290px" />
+              <YearlyChart :data="yearlyExpenses" min-height="0" />
             </div>
           </el-card>
         </el-col>
@@ -1018,31 +1018,27 @@ onMounted(loadDashboard)
 }
 
 .nw-chart-wrap {
-  flex: 1;
-  min-height: 310px;
-  display: flex;
-  flex-direction: column;
+  height: 320px;
+  width: 100%;
+  overflow: hidden;
 }
 
 .pie-chart-wrap {
-  flex: 1;
-  min-height: 310px;
-  display: flex;
+  height: 320px;
+  width: 100%;
+  overflow: hidden;
 }
 
 .bottom-panel-body {
-  flex: 1;
-  min-height: 290px;
-  display: flex;
-  flex-direction: column;
+  height: 290px;
+  width: 100%;
+  overflow: hidden;
 }
 
 .stream-table-wrap {
-  flex: 1;
   height: 290px;
-  min-height: 290px;
-  display: flex;
-  flex-direction: column;
+  width: 100%;
+  overflow: hidden;
 }
 
 .stream-category-pill {
