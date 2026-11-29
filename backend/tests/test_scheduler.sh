@@ -75,12 +75,12 @@ process.stdout.write(header + '.' + payload + '.' + sig);
 ")
 echo "Bob setup OK (ID: $USER_B_ID)"
 
-# 3. Test GET /api/scheduler/dashboard (Active jobs count includes 7 built-in tasks)
+# 3. Test GET /api/scheduler/dashboard (Active jobs count includes 8 built-in tasks)
 echo "Testing GET /api/scheduler/dashboard..."
 DASH=$(curl -s -X GET "$BASE/scheduler/dashboard" -H "Authorization: Bearer $TOKEN_A")
 echo "$DASH" | jq .
 test "$(echo "$DASH" | jq -r '.code')" = "0"
-test "$(echo "$DASH" | jq -r '.data.active_jobs|tonumber|floor')" = "7"
+test "$(echo "$DASH" | jq -r '.data.active_jobs|tonumber|floor')" = "8"
 test "$(echo "$DASH" | jq -r '.data.push_channel.channel_type')" = "none"
 
 # 4. Test POST /api/scheduler/jobs (Create AI Task)
@@ -103,22 +103,22 @@ JOB_ID=$(echo "$CREATE_RES" | jq -r 'if (.data.id|type) == "string" then .data.i
 test -n "$JOB_ID" && test "$JOB_ID" != "0" && test "$JOB_ID" != "null"
 echo "Created Job ID: $JOB_ID"
 
-# 5. Test GET /api/scheduler/jobs (List: 7 built-in + 1 custom = 8 total)
+# 5. Test GET /api/scheduler/jobs (List: 8 built-in + 1 custom = 9 total)
 echo "Testing GET /api/scheduler/jobs..."
 LIST_RES=$(curl -s -X GET "$BASE/scheduler/jobs" -H "Authorization: Bearer $TOKEN_A")
 test "$(echo "$LIST_RES" | jq -r '.code')" = "0"
-test "$(echo "$LIST_RES" | jq -r '.data.total|tonumber|floor')" = "8"
+test "$(echo "$LIST_RES" | jq -r '.data.total|tonumber|floor')" = "9"
 # Built-in tasks appear first
 test "$(echo "$LIST_RES" | jq -r '.data.items[0].is_builtin|tonumber|floor')" = "1"
 test "$(echo "$LIST_RES" | jq -r '.data.items[0].name')" = "全市场行情与基金净值同步"
 BUILTIN_JOB_ID=$(echo "$LIST_RES" | jq -r '.data.items[0].id|tonumber|floor')
 echo "Built-in Job ID: $BUILTIN_JOB_ID"
 
-# 5.1 Verify standard user Bob can also view built-in tasks (total 7 for Bob)
+# 5.1 Verify standard user Bob can also view built-in tasks (total 8 for Bob)
 echo "Testing GET /api/scheduler/jobs as standard user Bob..."
 BOB_LIST=$(curl -s -X GET "$BASE/scheduler/jobs" -H "Authorization: Bearer $TOKEN_B")
 test "$(echo "$BOB_LIST" | jq -r '.code')" = "0"
-test "$(echo "$BOB_LIST" | jq -r '.data.total|tonumber|floor')" = "7"
+test "$(echo "$BOB_LIST" | jq -r '.data.total|tonumber|floor')" = "8"
 test "$(echo "$BOB_LIST" | jq -r '.data.items[0].is_builtin|tonumber|floor')" = "1"
 
 # 5.2 Test non-admin Bob cannot toggle built-in global task; admin Alice can
