@@ -1,9 +1,11 @@
 <template>
   <div
     class="chat-message-content"
+    :class="{ 'is-compact': compact }"
     @mouseover="handleMouseOver"
     @mouseout="handleMouseOut"
     @click="handleClick"
+    @keydown.enter="handleKeydown"
   >
     <!-- Inline Workflow Config Card (if staged) -->
     <template v-if="workflowConfig">
@@ -265,7 +267,9 @@ import { sharedMdCache, linkedMdCache } from '@/utils/chat-md-cache'
 
 <script setup lang="ts">
 import { computed, ref, watch, defineAsyncComponent, onUnmounted, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
 import { renderSafeMarkdown } from '@/utils/markdown'
+import { resolveInternalLink } from '@/utils/copilot-links'
 import { copyTextToClipboard } from '@/utils/clipboard'
 import { Icon } from '@iconify/vue'
 import { useFinancialEntities } from '@/composables/useFinancialEntities'
@@ -286,6 +290,8 @@ const CodeBlock = defineAsyncComponent(() => import('@/components/CodeBlock.vue'
 
 const { linkFinancialEntities, entitiesVersion } = useFinancialEntities()
 
+const router = useRouter()
+
 const props = defineProps<{
   messageId?: number
   content: string
@@ -296,6 +302,7 @@ const props = defineProps<{
   workflowConfig?: WorkflowConfigState
   enableBuffer?: boolean
   extractedItemIds?: string[]
+  compact?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -307,7 +314,7 @@ const emit = defineEmits<{
 }>()
 
 function isExtracted(segId: string): boolean {
-  if (props.isStreaming || !props.extractedItemIds || props.extractedItemIds.length === 0) {
+  if (props.compact || props.isStreaming || !props.extractedItemIds || props.extractedItemIds.length === 0) {
     return false
   }
   return (
@@ -851,7 +858,29 @@ function handleMouseOut(e: MouseEvent) {
   }
 }
 
+function navigateInternalChip(el: HTMLElement | null) {
+  const linkEl = el?.closest('.mf-copilot-link') as HTMLElement | null
+  if (!linkEl) return false
+  const href = linkEl.getAttribute('data-copilot-href') || ''
+  const target = resolveInternalLink(href)
+  if (target && router) {
+    void router.push(target)
+    return true
+  }
+  return false
+}
+
+function handleKeydown(e: KeyboardEvent) {
+  if (e.key === 'Enter' && navigateInternalChip(e.target as HTMLElement | null)) {
+    e.preventDefault()
+  }
+}
+
 function handleClick(e: MouseEvent) {
+  if (navigateInternalChip(e.target as HTMLElement | null)) {
+    e.preventDefault()
+    return
+  }
   const target = (e.target as HTMLElement)?.closest('.mf-entity-badge') as HTMLElement | null
   if (target) {
     const type = target.getAttribute('data-entity-type') as 'asset' | 'account'
@@ -1881,5 +1910,31 @@ const segments = computed<Segment[]>(() => {
   font-family: var(--mf-font-mono, monospace);
   font-weight: 600;
   letter-spacing: -0.2px;
+}
+
+:deep(.mf-copilot-link) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid var(--el-color-primary-light-7);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+:deep(.mf-copilot-link:hover),
+:deep(.mf-copilot-link:focus-visible) {
+  background: var(--el-color-primary-light-8);
+  border-color: var(--el-color-primary-light-5);
+  outline: none;
+}
+
+.chat-message-content.is-compact {
+  font-size: 13.5px;
+  line-height: 1.55;
 }
 </style>

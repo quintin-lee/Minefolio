@@ -1,5 +1,14 @@
-import { marked } from 'marked'
+import { Marked, type Tokens } from 'marked'
 import DOMPurify from 'dompurify'
+import { resolveInternalLink } from '@/utils/copilot-links'
+
+function escapeAttr(val: string): string {
+  return val
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}
 
 function safeLinkHook(node: Element): void {
   if (node.tagName === 'A') {
@@ -14,15 +23,36 @@ function safeLinkHook(node: Element): void {
   }
 }
 
+const copilotMarked = new Marked({
+  async: false,
+  breaks: true,
+  renderer: {
+    link({ href, tokens }: Tokens.Link) {
+      const trimmed = typeof href === 'string' ? href.trim() : ''
+      if (trimmed.startsWith('minefolio://')) {
+        const labelHtml = this.parser.parseInline(tokens)
+        if (resolveInternalLink(trimmed)) {
+          return `<span class="mf-copilot-link" role="link" tabindex="0" data-copilot-href="${escapeAttr(trimmed)}">${labelHtml}</span>`
+        }
+        return `<span class="mf-copilot-link-invalid">${labelHtml}</span>`
+      }
+      return false
+    },
+  },
+})
+
 /**
- * Render Markdown text into sanitized HTML with safe external link attributes.
+ * Render Markdown text into sanitized HTML with safe external link attributes
+ * and allowlisted minefolio:// internal navigation chips.
  */
 export function renderSafeMarkdown(text?: string): string {
   if (!text) return ''
   DOMPurify.addHook('afterSanitizeAttributes', safeLinkHook)
   try {
-    const rawHtml = marked.parse(text, { async: false, breaks: true }) as string
-    return DOMPurify.sanitize(rawHtml)
+    const rawHtml = copilotMarked.parse(text) as string
+    return DOMPurify.sanitize(rawHtml, {
+      ADD_ATTR: ['data-copilot-href', 'role', 'tabindex'],
+    })
   } catch {
     const escaped = text
       .replace(/&/g, '&amp;')
