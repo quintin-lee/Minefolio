@@ -1,26 +1,29 @@
 <template>
   <div class="donut-chart-container">
-    <div ref="chartRef" class="chart-canvas"></div>
-    <div class="donut-center-metric">
+    <div v-show="hasData" ref="chartRef" class="chart-canvas"></div>
+    <div v-show="hasData" class="donut-center-metric" :class="{ 'is-compact': isCompactLayout }">
       <div class="center-title">{{ activeItem ? activeItem.name : '配置总计' }}</div>
       <div class="center-val mf-amount-mask tabular-nums">{{ formatCurrency(activeItem ? activeItem.value : totalValue) }}</div>
       <div v-if="activeItem" class="center-pct tabular-nums">{{ activeItem.pct.toFixed(1) }}%</div>
       <div v-else class="center-sub muted-text">100%</div>
     </div>
+    <el-empty v-if="!hasData" description="暂无资产配置数据" :image-size="64" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch, computed } from 'vue'
+import { ref, onMounted, onUnmounted, watch, computed, nextTick } from 'vue'
 import echarts, { type ECharts } from '@/utils/echarts'
 import { resolveChartPalette, useChartThemeSync, modernTooltipConfig } from '@/utils/echarts-theme'
 import { useDisplaySettingsStore } from '@/stores/display-settings'
 import { formatCurrency } from '@/utils/format'
 
 const props = defineProps<{ data: { category_name: string; value: number; pct: number }[] }>()
+const emit = defineEmits<{ (e: 'select', categoryName: string): void }>()
 const displaySettings = useDisplaySettingsStore()
 const chartRef = ref<HTMLElement>()
 const activeItem = ref<{ name: string; value: number; pct: number } | null>(null)
+const isCompactLayout = ref(false)
 let chart: ECharts | null = null
 let resizeObserver: ResizeObserver | null = null
 
@@ -30,10 +33,21 @@ const totalValue = computed(() => {
   return (props.data || []).reduce((acc, cur) => acc + (cur.value || 0), 0)
 })
 
+const hasData = computed(() => (props.data?.length ?? 0) > 0 && totalValue.value > 0)
+
+function syncCompactLayout(): boolean {
+  if (!chartRef.value) return false
+  const next = chartRef.value.clientWidth > 0 && chartRef.value.clientWidth < 380
+  const changed = next !== isCompactLayout.value
+  isCompactLayout.value = next
+  return changed
+}
+
 function ensureChart() {
-  if (chart || !chartRef.value) return
+  if (chart || !chartRef.value || !hasData.value) return
   const el = chartRef.value
   if (!el.clientWidth || !el.clientHeight) return
+  syncCompactLayout()
   chart = echarts.init(el)
   chart.on('mouseover', 'series.pie', (params: any) => {
     if (params.data) {
@@ -46,6 +60,9 @@ function ensureChart() {
   })
   chart.on('mouseout', 'series.pie', () => {
     activeItem.value = null
+  })
+  chart.on('click', 'series.pie', (params: any) => {
+    if (params?.data?.name) emit('select', params.data.name)
   })
   updateChart()
 }
@@ -68,17 +85,35 @@ onUnmounted(() => {
 })
 
 function handleResize() {
-  if (chart) chart.resize()
+  const changed = syncCompactLayout()
+  if (chart) {
+    chart.resize()
+    if (changed) updateChart()
+  }
 }
 
-watch(() => props.data, updateChart, { deep: true })
+watch(() => props.data, async () => {
+  if (!hasData.value) {
+    activeItem.value = null
+    if (chart) {
+      chart.dispose()
+      chart = null
+    }
+    return
+  }
+  await nextTick()
+  ensureChart()
+  chart?.resize()
+  updateChart()
+}, { deep: true })
 watch(() => displaySettings.showAmount, updateChart)
 useChartThemeSync(updateChart)
 
 function updateChart() {
-  if (!chart || !props.data || props.data.length === 0) return
+  if (!chart || !hasData.value) return
   const P = resolveChartPalette()
   const masked = !displaySettings.showAmount
+  const compact = isCompactLayout.value
   chart.setOption({
     animationDuration: 800,
     tooltip: {
@@ -91,20 +126,35 @@ function updateChart() {
                 <div style="color:${P.textMuted};font-family:var(--mf-font-mono)">占比: ${p.data.pct.toFixed(1)}%</div>`
       }
     },
-    legend: {
-      orient: 'vertical',
-      right: '2%',
-      top: 'middle',
-      textStyle: { color: P.textMuted, fontSize: 11, fontFamily: 'var(--mf-font-mono)' },
-      icon: 'circle',
-      itemWidth: 8,
-      itemHeight: 8,
-      itemGap: 12
-    },
+    legend: compact
+      ? {
+          type: 'scroll',
+          orient: 'horizontal',
+          bottom: 0,
+          left: 'center',
+          textStyle: { color: P.textMuted, fontSize: 11, fontFamily: 'var(--mf-font-mono)' },
+          pageTextStyle: { color: P.textMuted, fontSize: 11 },
+          icon: 'circle',
+          itemWidth: 8,
+          itemHeight: 8,
+          itemGap: 10
+        }
+      : {
+          type: 'scroll',
+          orient: 'vertical',
+          right: '2%',
+          top: 'middle',
+          textStyle: { color: P.textMuted, fontSize: 11, fontFamily: 'var(--mf-font-mono)' },
+          pageTextStyle: { color: P.textMuted, fontSize: 11 },
+          icon: 'circle',
+          itemWidth: 8,
+          itemHeight: 8,
+          itemGap: 12
+        },
     series: [{
       type: 'pie',
-      radius: ['58%', '76%'],
-      center: ['35%', '50%'],
+      radius: compact ? ['50%', '68%'] : ['58%', '76%'],
+      center: compact ? ['50%', '42%'] : ['35%', '50%'],
       avoidLabelOverlap: true,
       itemStyle: {
         borderRadius: 6,
@@ -136,7 +186,11 @@ function updateChart() {
 .donut-chart-container {
   position: relative;
   width: 100%;
-  height: 290px;
+  height: 100%;
+  min-height: 290px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 .chart-canvas {
   width: 100%;
@@ -150,6 +204,10 @@ function updateChart() {
   text-align: center;
   pointer-events: none;
   width: 110px;
+}
+.donut-center-metric.is-compact {
+  left: 50%;
+  top: 42%;
 }
 .center-title {
   font-size: 11px;
