@@ -153,7 +153,12 @@ describe('layout and scrolling audit fixes', () => {
     }
 
     const skeleton = read('src/components/dashboard/DashboardSkeleton.vue')
+    expect(dashboard).toMatch(/\.hero-networth-card\s*\{[\s\S]*?box-sizing:\s*border-box;[\s\S]*?height:\s*100%;/)
+    expect(dashboard).toMatch(/\.bento-sub-card\s*\{[\s\S]*?box-sizing:\s*border-box;/)
+    expect(dashboard).toMatch(/\.chart-card\s*\{[\s\S]*?box-sizing:\s*border-box;/)
     expect(skeleton).toContain('v-for="i in 4"')
+    expect(skeleton).toMatch(/\.hero-skeleton-card\s*\{[\s\S]*?box-sizing:\s*border-box;/)
+    expect(skeleton).toMatch(/\.chart-skeleton-card\s*\{[\s\S]*?box-sizing:\s*border-box;/)
     expect(skeleton).toMatch(/\.secondary-grid\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/)
     expect(skeleton).toContain('table-rows-placeholder')
   })
