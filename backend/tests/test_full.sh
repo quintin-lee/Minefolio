@@ -200,16 +200,29 @@ check_reject "删除有子的分类被拒" "$DEL_PARENT"
 
 # ============================================================
 echo "== C. 标签管理 =="
-# 注册/初始化时已幂等种入 8 个默认标签（V041），自定义标签需避开同名
-DEFAULT_TAG_CNT=$(sqlite3 "$DB" "SELECT COUNT(*) FROM tags WHERE user_id=$UID1 AND name IN ('固定支出','可报销','订阅','家庭','个人','人情','大额','一次性')")
-check "默认标签已种入 (8 个)" "8" "$DEFAULT_TAG_CNT"
-SEED_FLAG=$(sqlite3 "$DB" "SELECT COUNT(*) FROM tag_seed_state WHERE user_id=$UID1")
-check "默认标签播种状态已记录" "1" "$SEED_FLAG"
-DEFAULT_TAG_CNT2=$(sqlite3 "$DB" "SELECT COUNT(*) FROM tags WHERE user_id=$UID2 AND name IN ('固定支出','可报销','订阅','家庭','个人','人情','大额','一次性')")
-check "第二个用户独立获得默认标签" "8" "$DEFAULT_TAG_CNT2"
-# 懒种子：老用户访问标签接口后也能补种（此处验证接口返回并可重复调用）
+V1_TAGS="'固定支出','可报销','订阅','家庭','个人','人情','大额','一次性'"
+V2_TAGS="'必需品','改善型','冲动消费','待核对','分摊AA','工作相关','旅行度假','医疗健康','学习成长','宠物','礼物','退款'"
+ALL_DEFAULT_TAGS="$V1_TAGS,$V2_TAGS"
+# 注册/初始化时已幂等种入 20 个默认标签（V041 建表 / V042 版本化），自定义标签需避开同名
+DEFAULT_TAG_CNT=$(sqlite3 "$DB" "SELECT COUNT(*) FROM tags WHERE user_id=$UID1 AND name IN ($ALL_DEFAULT_TAGS)")
+check "默认标签已种入 (20 个)" "20" "$DEFAULT_TAG_CNT"
+SEED_VER=$(sqlite3 "$DB" "SELECT seed_version FROM tag_seed_state WHERE user_id=$UID1")
+check "默认标签种子版本为 2" "2" "$SEED_VER"
+DEFAULT_TAG_CNT2=$(sqlite3 "$DB" "SELECT COUNT(*) FROM tags WHERE user_id=$UID2 AND name IN ($ALL_DEFAULT_TAGS)")
+check "第二个用户独立获得默认标签" "20" "$DEFAULT_TAG_CNT2"
+# 懒种子：访问标签接口可重复调用且幂等
 TAG_LIST_CODE=$(extract_code "$(req_auth GET /tags "" "$TOKEN")")
 check "标签列表查询 code=0" "0" "$TAG_LIST_CODE"
+# v1 老用户增量补种：降级版本并删掉一个 v2 与一个 v1 标签，触发 GET /tags
+sqlite3 "$DB" "UPDATE tag_seed_state SET seed_version=1 WHERE user_id=$UID2; DELETE FROM tags WHERE user_id=$UID2 AND name IN ('退款','家庭');"
+V1_LIST_CODE=$(extract_code "$(req_auth GET /tags "" "$TOKEN2")")
+check "v1 老用户触发标签列表 code=0" "0" "$V1_LIST_CODE"
+V2_DELTA=$(sqlite3 "$DB" "SELECT COUNT(*) FROM tags WHERE user_id=$UID2 AND name IN ($V2_TAGS)")
+check "v2 增量标签已补种 (12 个)" "12" "$V2_DELTA"
+V1_DELETED=$(sqlite3 "$DB" "SELECT COUNT(*) FROM tags WHERE user_id=$UID2 AND name='家庭'")
+check "已删除的 v1 标签不被重建" "0" "$V1_DELETED"
+SEED_VER2=$(sqlite3 "$DB" "SELECT seed_version FROM tag_seed_state WHERE user_id=$UID2")
+check "老用户种子版本已升级到 2" "2" "$SEED_VER2"
 T1=$(extract_data "$(req_auth POST /tags '{"name":"出差","color":"#3b82f6"}' "$TOKEN")" .id)
 check_nz "创建标签 出差" "$T1"
 T2=$(extract_data "$(req_auth POST /tags '{"name":"旅行","color":"#10b981"}' "$TOKEN")" .id)

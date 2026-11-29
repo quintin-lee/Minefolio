@@ -168,11 +168,12 @@ int main(void) {
     assert(res.code == 1003);
     printf("  [OK] tag_usecase_delete verified\n");
 
-    // 8. 默认标签种子：一次性幂等播种
+    // 8. 默认标签种子：v1 (8) + v2 增量 (12) = 20 个
     static const struct {
         const char* name;
         const char* color;
     } default_tags[] = {
+        /* v1 */
         {"固定支出", "#ef4444"},
         {"可报销",   "#3b82f6"},
         {"订阅",     "#8b5cf6"},
@@ -181,12 +182,27 @@ int main(void) {
         {"人情",     "#ec4899"},
         {"大额",     "#f97316"},
         {"一次性",   "#64748b"},
+        /* v2 增量 */
+        {"必需品",   "#0ea5e9"},
+        {"改善型",   "#14b8a6"},
+        {"冲动消费", "#f43f5e"},
+        {"待核对",   "#eab308"},
+        {"分摊AA",   "#a855f7"},
+        {"工作相关", "#6366f1"},
+        {"旅行度假", "#06b6d4"},
+        {"医疗健康", "#84cc16"},
+        {"学习成长", "#22c55e"},
+        {"宠物",     "#d946ef"},
+        {"礼物",     "#fb7185"},
+        {"退款",     "#94a3b8"},
     };
     const size_t default_count = sizeof(default_tags) / sizeof(default_tags[0]);
+    const size_t v1_count = 8;
+    assert(default_count == 20);
 
-    assert(mf_tag_repo_is_seeded(pool, user_id) == 0);
+    assert(mf_tag_repo_seed_version(pool, user_id) == 0);
     tag_usecase_seed_defaults(pool, user_id);
-    assert(mf_tag_repo_is_seeded(pool, user_id) == 1);
+    assert(mf_tag_repo_seed_version(pool, user_id) == 2);
 
     for (size_t i = 0; i < default_count; i++) {
         mf_tag_t t = {0};
@@ -206,7 +222,7 @@ int main(void) {
         mf_tag_repo_free_list(all, n);
     }
     assert(seeded_count == 2 + default_count);
-    printf("  [OK] tag_usecase_seed_defaults seeded %zu default tags\n", default_count);
+    printf("  [OK] tag_usecase_seed_defaults seeded %zu default tags (v2)\n", default_count);
 
     /* 二次调用幂等：不产生重复行 */
     tag_usecase_seed_defaults(pool, user_id);
@@ -219,7 +235,7 @@ int main(void) {
     }
     printf("  [OK] tag_usecase_seed_defaults is idempotent\n");
 
-    /* 用户删除默认标签后不会被重新种入（tag_seed_state 仍标记已种） */
+    /* 用户删除默认标签后不会被重新种入（版本已是当前版本） */
     mf_tag_t sub_tag = {0};
     assert(find_tag_by_name(pool, user_id, "订阅", &sub_tag) == 1);
     delete_tag_cmd_t del_default = {.user_id = user_id, .tag_id = sub_tag.id};
@@ -228,13 +244,13 @@ int main(void) {
     assert(find_tag_by_name(pool, user_id, "订阅", &(mf_tag_t){0}) == 0);
     printf("  [OK] deleted default tag is not re-seeded\n");
 
-    /* 9. 用户隔离：第二个用户独立获得 8 个默认标签 */
+    /* 9. 用户隔离：第二个用户独立获得 20 个默认标签 */
     int64_t user2_id = 0;
     assert(mf_auth_repo_create(pool, "tag_tester_2", "hash_tag_654321", &user2_id) == 0);
     assert(user2_id > 0 && user2_id != user_id);
-    assert(mf_tag_repo_is_seeded(pool, user2_id) == 0);
+    assert(mf_tag_repo_seed_version(pool, user2_id) == 0);
     tag_usecase_seed_defaults(pool, user2_id);
-    assert(mf_tag_repo_is_seeded(pool, user2_id) == 1);
+    assert(mf_tag_repo_seed_version(pool, user2_id) == 2);
     {
         mf_tag_t* all = NULL;
         size_t    n = 0;
@@ -248,6 +264,49 @@ int main(void) {
     /* 第一个用户的自定义标签不会串到第二个用户 */
     assert(find_tag_by_name(pool, user2_id, "美食餐饮", &(mf_tag_t){0}) == 0);
     printf("  [OK] default tag seed is isolated per user\n");
+
+    /* 10. v1 老用户增量补种：只补 12 个新增标签，不重建已删除的 v1 标签 */
+    int64_t user3_id = 0;
+    assert(mf_auth_repo_create(pool, "tag_tester_3", "hash_tag_111222", &user3_id) == 0);
+    assert(user3_id > 0);
+    for (size_t i = 0; i < v1_count; i++) {
+        assert(mf_tag_repo_find_or_create(
+                   pool, user3_id, default_tags[i].name, default_tags[i].color) > 0);
+    }
+    mf_tag_repo_mark_seeded(pool, user3_id, 1);
+    assert(mf_tag_repo_seed_version(pool, user3_id) == 1);
+
+    /* 删掉一个 v1 标签，模拟用户主动清理 */
+    mf_tag_t family_tag = {0};
+    assert(find_tag_by_name(pool, user3_id, "家庭", &family_tag) == 1);
+    delete_tag_cmd_t del_v1 = {.user_id = user3_id, .tag_id = family_tag.id};
+    assert(tag_usecase_delete(pool, &del_v1, &res) == 0);
+
+    tag_usecase_seed_defaults(pool, user3_id);
+    assert(mf_tag_repo_seed_version(pool, user3_id) == 2);
+    assert(find_tag_by_name(pool, user3_id, "家庭", &(mf_tag_t){0}) == 0);
+    for (size_t i = v1_count; i < default_count; i++) {
+        mf_tag_t t = {0};
+        assert(find_tag_by_name(pool, user3_id, default_tags[i].name, &t) == 1);
+        assert(strcmp(t.color, default_tags[i].color) == 0);
+    }
+    {
+        mf_tag_t* all = NULL;
+        size_t    n = 0;
+        assert(mf_tag_repo_list(pool, user3_id, &all, &n) == 0);
+        assert(n == v1_count - 1 + (default_count - v1_count));
+        mf_tag_repo_free_list(all, n);
+    }
+    /* 再次调用不再产生变化 */
+    tag_usecase_seed_defaults(pool, user3_id);
+    {
+        mf_tag_t* all = NULL;
+        size_t    n = 0;
+        assert(mf_tag_repo_list(pool, user3_id, &all, &n) == 0);
+        assert(n == v1_count - 1 + (default_count - v1_count));
+        mf_tag_repo_free_list(all, n);
+    }
+    printf("  [OK] v1 user receives only v2 delta without rebuilding deleted v1 tags\n");
 
     printf("=== Tag Usecases & Repository Tests Passed ===\n");
     return 0;
