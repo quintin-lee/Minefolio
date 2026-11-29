@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Default Income/Expense Tags (`V041`, `backend/sql/migrations/{sqlite,postgres}/V041__default_tag_seed_state.sql`)**: New users now receive 20 built-in tags with preset colors (v1: 固定支出/可报销/订阅/家庭/个人/人情/大额/一次性; v2: 必需品/改善型/冲动消费/待核对/分摊AA/工作相关/旅行度假/医疗健康/学习成长/宠物/礼物/退款). Added `tag_seed_state` and `tag_usecase_seed_defaults()` with idempotent lazy hooks on registration/setup/admin user creation, OAuth new-user creation, `auth_usecase_login()`, `GET /api/tags` and `GET /api/tags/suggestions`. Existing user tags with the same name are reused via `UNIQUE(user_id, name)` and never overwritten.
+- **Desktop Tag Management (`frontend/src/views/Categories.vue`)**: Added a top-level 分类/标签 section switch with a paginated tag table, color preview, and full CRUD dialog backed by `el-color-picker`, matching the existing mobile `CategoryManageMobile.vue` + `TagSheet.vue` parity.
+
+### Changed
+- **Versioned Tag Seed (`V042__tag_seed_version.sql`)**: `tag_seed_state` gained `seed_version INTEGER NOT NULL DEFAULT 1`. `mf_tag_repo_is_seeded()` was replaced by `mf_tag_repo_seed_version()` and `mf_tag_repo_mark_seeded(pool, user_id, version)`. Seeding is now incremental: version 0 seeds all 20 tags, version 1 seeds only the 12 v2 delta and upgrades to 2, version >= 2 is a no-op — so a deleted or renamed v1 default tag is never rebuilt.
+- **Migration Range**: Schema is now `V001`~`V042` (42 versioned scripts per dialect, 45 tables in the full schema).
+
+### Docs
+- **Documentation Currency Refresh (2026-11-29)**: Synced `README.md`, `AGENTS.md`, `docs/architecture.md`, and `docs/ai-runtime-architecture.md` with the current codebase: `V001`~`V042` migrations (42 scripts, 45 tables), 28 controllers / 28 repositories / 21 DDD domains, 88 CTest targets, 91 frontend Vitest specs, 13 mobile views, 12 offline tables, and the new default-tag/seed-version architecture. Corrected the stale `/api/daily-expenses/:id/tags` route reference (tag associations are written through the `tags` field of daily-expense create/update). Historical `docs/superpowers/{specs,plans}` archives and dated analysis/audit snapshots remain untouched.
+
 ---
 
 ## [1.5.0] - 2026-11-28
