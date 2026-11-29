@@ -100,6 +100,7 @@ import { dailyExpensesApi } from '@/api/daily_expenses'
 import { transactionsApi } from '@/api/transactions'
 import { useCategoryStore } from '@/stores/category'
 import { formatCurrency, localToday, assetLabel } from '@/utils/format'
+import { emitDataUpdated } from '@/utils/data-events'
 import { maskAmountText } from '@/stores/display-settings'
 import type { Asset } from '@/types'
 
@@ -215,7 +216,12 @@ async function handleSubmit() {
       emit('saved')
       handleClose()
       // 发送全局刷新事件
-      window.dispatchEvent(new CustomEvent('minefolio:data-updated'))
+      emitDataUpdated(
+        form.recordType === 'transfer'
+          ? ['transactions', 'assets', 'reports']
+          : ['expenses', 'assets', 'reports'],
+        'quick-record',
+      )
     } catch (err: any) {
       ElMessage.error(err.message || '记账失败，请检查输入')
     } finally {

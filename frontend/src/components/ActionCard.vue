@@ -318,6 +318,7 @@ import { confirmAction as confirmAiAction } from '@/api/ai'
 import { useCategoryStore } from '@/stores/category'
 import { useChatStore } from '@/stores/chat'
 import { localToday, assetLabel } from '@/utils/format'
+import { emitDataUpdated, mapActionTypeToDomains } from '@/utils/data-events'
 import { maskAmountText } from '@/stores/display-settings'
 import type { ActionType } from '@/utils/normalize-action'
 import type { Asset, Category } from '@/types'
@@ -369,6 +370,11 @@ const emit = defineEmits<{
   (e: 'executed', action: ProposedAction): void
   (e: 'cancelled'): void
 }>()
+
+function notifyExecuted() {
+  emitDataUpdated(mapActionTypeToDomains(props.actionData.action_type), 'copilot')
+  emit('executed', { ...props.actionData, status: 'executed' })
+}
 
 const categoryStore = useCategoryStore()
 const chatStore = useChatStore()
@@ -582,7 +588,7 @@ async function handleConfirm() {
         if (res.error.includes('已被使用') || res.error.toLowerCase().includes('replay') || res.error.includes('consumed')) {
           cardStatus.value = 'executed'
           ElMessage.info('该操作此前已记账入库')
-          emit('executed', { ...props.actionData, status: 'executed' })
+          notifyExecuted()
           return
         }
         throw new Error(res.message || res.error)
@@ -615,7 +621,7 @@ async function handleConfirm() {
         if (res.error.includes('已被使用') || res.error.toLowerCase().includes('replay') || res.error.includes('consumed')) {
           cardStatus.value = 'executed'
           ElMessage.info('该操作此前已转账入库')
-          emit('executed', { ...props.actionData, status: 'executed' })
+          notifyExecuted()
           return
         }
         throw new Error(res.message || res.error)
@@ -682,7 +688,7 @@ async function handleConfirm() {
         if (res.error.includes('已被使用') || res.error.toLowerCase().includes('replay') || res.error.includes('consumed')) {
           cardStatus.value = 'executed'
           ElMessage.info('该操作此前已执行入库')
-          emit('executed', { ...props.actionData, status: 'executed' })
+          notifyExecuted()
           return
         }
         throw new Error(res.message || res.error)
@@ -692,13 +698,13 @@ async function handleConfirm() {
     categoryStore.invalidate()
     cardStatus.value = 'executed'
     ElMessage.success(successBannerText.value)
-    emit('executed', { ...props.actionData, status: 'executed' })
+    notifyExecuted()
   } catch (err: any) {
     const errMsg = err?.message || err?.response?.data?.message || '操作失败，请重试'
     if (errMsg.includes('已被使用') || errMsg.toLowerCase().includes('replay')) {
       cardStatus.value = 'executed'
       ElMessage.info('该操作此前已记账入库')
-      emit('executed', { ...props.actionData, status: 'executed' })
+      notifyExecuted()
     } else {
       cardStatus.value = 'pending'
       ElMessage.error(errMsg)

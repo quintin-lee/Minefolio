@@ -96,6 +96,7 @@ import { Icon } from '@iconify/vue'
 import { confirmBatchActions } from '@/api/ai'
 import { useChatStore } from '@/stores/chat'
 import { useCategoryStore } from '@/stores/category'
+import { emitDataUpdated, mergeActionDomains } from '@/utils/data-events'
 
 export interface BatchProposedAction {
   action_type: 'daily_expense' | 'transfer'
@@ -131,6 +132,12 @@ const emit = defineEmits<{
   (e: 'executed'): void
   (e: 'cancelled'): void
 }>()
+
+function notifyBatchExecuted() {
+  const domains = mergeActionDomains(props.actions.map((a) => a.action_type))
+  emitDataUpdated(domains, 'copilot')
+  emit('executed')
+}
 
 const loading = ref(false)
 const cardStatus = ref<'pending' | 'executing' | 'executed' | 'cancelled'>(props.status || 'pending')
@@ -210,7 +217,7 @@ async function handleConfirm() {
       ) {
         cardStatus.value = 'executed'
         ElMessage.info('该批量操作此前已记账入库')
-        emit('executed')
+        notifyBatchExecuted()
         return
       }
       throw new Error(res.message || res.error)
@@ -219,14 +226,14 @@ async function handleConfirm() {
     categoryStore.invalidate()
     cardStatus.value = 'executed'
     ElMessage.success(`批量记账成功！共入库 ${props.actions.length} 条`)
-    emit('executed')
+    notifyBatchExecuted()
   } catch (err: unknown) {
     const e = err as { message?: string; response?: { data?: { message?: string } } }
     const errMsg = e?.message || e?.response?.data?.message || '批量操作失败，请重试'
     if (errMsg.includes('已被使用') || errMsg.toLowerCase().includes('replay')) {
       cardStatus.value = 'executed'
       ElMessage.info('该批量操作此前已记账入库')
-      emit('executed')
+      notifyBatchExecuted()
     } else {
       cardStatus.value = 'pending'
       ElMessage.error(errMsg)

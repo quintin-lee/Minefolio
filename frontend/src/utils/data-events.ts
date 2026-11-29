@@ -1,0 +1,54 @@
+export type DataDomain =
+  | 'expenses'
+  | 'transactions'
+  | 'assets'
+  | 'accounts'
+  | 'plans'
+  | 'categories'
+  | 'tags'
+  | 'reports'
+
+export type DataUpdateSource = 'copilot' | 'quick-record' | 'system'
+
+export interface DataUpdatedDetail {
+  domains: DataDomain[]
+  source: DataUpdateSource
+}
+
+export const DATA_UPDATED_EVENT = 'minefolio:data-updated'
+
+const ACTION_DOMAIN_MAP: Record<string, DataDomain[]> = {
+  daily_expense: ['expenses', 'assets', 'reports'],
+  transfer: ['transactions', 'assets', 'reports'],
+  transaction: ['transactions', 'assets', 'reports'],
+  savings_goal: ['plans'],
+  create_category: ['categories'],
+  create_tag: ['tags'],
+}
+
+export function mapActionTypeToDomains(actionType: string): DataDomain[] {
+  return [...(ACTION_DOMAIN_MAP[actionType] ?? ['assets', 'reports'])]
+}
+
+export function mergeActionDomains(actionTypes: string[]): DataDomain[] {
+  const set = new Set<DataDomain>()
+  for (const t of actionTypes) {
+    for (const d of mapActionTypeToDomains(t)) {
+      set.add(d)
+    }
+  }
+  return Array.from(set)
+}
+
+export function emitDataUpdated(
+  domains: DataDomain[],
+  source: DataUpdateSource = 'system',
+): void {
+  if (typeof window === 'undefined' || domains.length === 0) return
+  const unique = Array.from(new Set(domains))
+  window.dispatchEvent(
+    new CustomEvent<DataUpdatedDetail>(DATA_UPDATED_EVENT, {
+      detail: { domains: unique, source },
+    }),
+  )
+}
