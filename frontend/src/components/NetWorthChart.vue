@@ -21,7 +21,9 @@
         </template>
       </el-dropdown>
     </div>
-    <div ref="chartRef" class="chart-canvas" :style="{ minHeight: props.minHeight }"></div>
+    <div class="chart-canvas-host" :style="{ minHeight: props.minHeight }">
+      <div ref="chartRef" class="chart-canvas"></div>
+    </div>
   </div>
 </template>
 
@@ -45,6 +47,8 @@ const chartRef = ref<HTMLElement>()
 const timeRange = ref<'30D' | '90D' | '1Y' | 'ALL'>('ALL')
 let chart: ECharts | null = null
 let resizeObserver: ResizeObserver | null = null
+let lastW = 0
+let lastH = 0
 
 const activeData = computed(() => {
   const d = props.data || []
@@ -57,6 +61,8 @@ function ensureChart() {
   if (chart || !chartRef.value) return
   const el = chartRef.value
   if (!el.clientWidth || !el.clientHeight) return
+  lastW = el.clientWidth
+  lastH = el.clientHeight
   chart = echarts.init(el)
   updateChart()
 }
@@ -76,9 +82,18 @@ onUnmounted(() => {
     chart.dispose()
     chart = null
   }
+  lastW = 0
+  lastH = 0
 })
 
 function handleResize() {
+  const el = chartRef.value
+  if (!el) return
+  const w = el.clientWidth
+  const h = el.clientHeight
+  if (!w || !h || (w === lastW && h === lastH)) return
+  lastW = w
+  lastH = h
   if (chart) chart.resize()
 }
 
@@ -191,14 +206,26 @@ function handleExport(cmd: string) {
   position: relative;
   width: 100%;
   height: 100%;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
 }
-.chart-canvas {
+.chart-canvas-host {
+  position: relative;
   flex: 1;
+  min-height: 0;
   width: 100%;
+  overflow: hidden;
+}
+.chart-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 .chart-header-actions {
+  flex-shrink: 0;
   display: flex;
   justify-content: flex-end;
   align-items: center;

@@ -1,5 +1,5 @@
 <template>
-  <div class="donut-chart-container">
+  <div class="donut-chart-container" :style="{ height: props.height }">
     <div v-show="hasData" ref="chartRef" class="chart-canvas"></div>
     <div v-show="hasData" class="donut-center-metric" :class="{ 'is-compact': isCompactLayout }">
       <div class="center-title">{{ activeItem ? activeItem.name : '配置总计' }}</div>
@@ -18,7 +18,12 @@ import { resolveChartPalette, useChartThemeSync, modernTooltipConfig } from '@/u
 import { useDisplaySettingsStore } from '@/stores/display-settings'
 import { formatCurrency } from '@/utils/format'
 
-const props = defineProps<{ data: { category_name: string; value: number; pct: number }[] }>()
+const props = withDefaults(defineProps<{
+  data: { category_name: string; value: number; pct: number }[]
+  height?: string
+}>(), {
+  height: '290px',
+})
 const emit = defineEmits<{ (e: 'select', categoryName: string): void }>()
 const displaySettings = useDisplaySettingsStore()
 const chartRef = ref<HTMLElement>()
@@ -26,6 +31,8 @@ const activeItem = ref<{ name: string; value: number; pct: number } | null>(null
 const isCompactLayout = ref(false)
 let chart: ECharts | null = null
 let resizeObserver: ResizeObserver | null = null
+let lastW = 0
+let lastH = 0
 
 const colors = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899', '#06b6d4', '#6366f1', '#14b8a6']
 
@@ -47,6 +54,8 @@ function ensureChart() {
   if (chart || !chartRef.value || !hasData.value) return
   const el = chartRef.value
   if (!el.clientWidth || !el.clientHeight) return
+  lastW = el.clientWidth
+  lastH = el.clientHeight
   syncCompactLayout()
   chart = echarts.init(el)
   chart.on('mouseover', 'series.pie', (params: any) => {
@@ -82,9 +91,18 @@ onUnmounted(() => {
     chart.dispose()
     chart = null
   }
+  lastW = 0
+  lastH = 0
 })
 
 function handleResize() {
+  const el = chartRef.value
+  if (!el) return
+  const w = el.clientWidth
+  const h = el.clientHeight
+  if (!w || !h || (w === lastW && h === lastH)) return
+  lastW = w
+  lastH = h
   const changed = syncCompactLayout()
   if (chart) {
     chart.resize()
@@ -99,6 +117,8 @@ watch(() => props.data, async () => {
       chart.dispose()
       chart = null
     }
+    lastW = 0
+    lastH = 0
     return
   }
   await nextTick()
@@ -186,13 +206,14 @@ function updateChart() {
 .donut-chart-container {
   position: relative;
   width: 100%;
-  height: 100%;
-  min-height: 290px;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .chart-canvas {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
 }
