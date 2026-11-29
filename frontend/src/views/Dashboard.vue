@@ -594,6 +594,7 @@ onMounted(loadDashboard)
 
 /* Hero 净资产大卡 */
 .hero-networth-card {
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
   min-height: 212px;
@@ -792,6 +793,7 @@ onMounted(loadDashboard)
 
 /* 右侧次级 Bento 2×2 指标组 */
 .bento-secondary-group {
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
@@ -800,6 +802,7 @@ onMounted(loadDashboard)
 }
 
 .bento-sub-card {
+  box-sizing: border-box;
   min-width: 0;
   padding: 16px 18px;
   border-radius: var(--mf-radius-lg);
@@ -952,6 +955,7 @@ onMounted(loadDashboard)
 }
 
 .chart-card {
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
   display: flex;

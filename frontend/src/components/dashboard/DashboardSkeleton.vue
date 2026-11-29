@@ -125,6 +125,7 @@
 }
 
 .hero-skeleton-card {
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
   padding: 22px 24px;
@@ -170,6 +171,7 @@
 }
 
 .secondary-grid {
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
   display: grid;
@@ -178,6 +180,7 @@
 }
 
 .secondary-skeleton-card {
+  box-sizing: border-box;
   padding: 16px 18px;
   display: flex;
   flex-direction: column;
@@ -191,6 +194,7 @@
 }
 
 .chart-skeleton-card {
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
   padding: 16px 20px;
