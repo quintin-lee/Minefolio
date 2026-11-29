@@ -141,6 +141,16 @@ describe('layout and scrolling audit fixes', () => {
     const pie = read('src/components/AssetBreakdownPie.vue')
     expect(pie).toContain("type: 'scroll'")
     expect(pie).toContain('isCompactLayout')
+    expect(pie).toMatch(/\.chart-canvas\s*\{[\s\S]*?position:\s*absolute;[\s\S]*?inset:\s*0;/)
+
+    for (const file of ['src/components/NetWorthChart.vue', 'src/components/YearlyChart.vue']) {
+      expect(read(file)).toMatch(/\.chart-canvas\s*\{[\s\S]*?position:\s*absolute;[\s\S]*?inset:\s*0;/)
+    }
+
+    for (const cls of ['nw-chart-wrap', 'pie-chart-wrap', 'bottom-panel-body', 'stream-table-wrap']) {
+      expect(dashboard).toMatch(new RegExp(`\\.${cls}\\s*\\{[^}]*height:\\s*\\d+px;[^}]*overflow:\\s*hidden;`, 's'))
+      expect(dashboard).not.toMatch(new RegExp(`\\.${cls}\\s*\\{[^}]*flex:\\s*1;`, 's'))
+    }
 
     const skeleton = read('src/components/dashboard/DashboardSkeleton.vue')
     expect(skeleton).toContain('v-for="i in 4"')
