@@ -241,3 +241,101 @@ mf_tag_repo_free_list(mf_tag_t* list, size_t count)
     (void)count;
     free(list);
 }
+
+int
+mf_tag_repo_is_seeded(void* db_pool, int64_t user_id)
+{
+    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
+    char             uid_str[32];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+
+    csilk_json_t* res = csilk_db_query_param_json(
+        pool,
+        "SELECT 1 FROM tag_seed_state WHERE user_id=?",
+        (const char*[]){uid_str, NULL});
+    if (!res) {
+        return -1;
+    }
+    int seeded = csilk_json_array_size(res) > 0 ? 1 : 0;
+    csilk_json_free(res);
+    return seeded;
+}
+
+void
+mf_tag_repo_mark_seeded(void* db_pool, int64_t user_id)
+{
+    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
+    char             uid_str[32];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+
+    csilk_json_t* res = csilk_db_query_param_json(
+        pool,
+        db_is_postgres() ? "INSERT INTO tag_seed_state (user_id) VALUES (?) "
+                           "ON CONFLICT (user_id) DO NOTHING"
+                         : "INSERT OR IGNORE INTO tag_seed_state (user_id) VALUES (?)",
+        (const char*[]){uid_str, NULL});
+    if (res) {
+        csilk_json_free(res);
+    }
+}
+
+int64_t
+mf_tag_repo_find_or_create(void* db_pool, int64_t user_id, const char* name, const char* color)
+{
+    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
+    if (!name || !name[0] || user_id <= 0) {
+        return 0;
+    }
+
+    char uid_str[32];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+
+    /* 先按唯一约束 (user_id, name) 查找，命中即复用 */
+    csilk_json_t* found = csilk_db_query_param_json(
+        pool,
+        "SELECT id FROM tags WHERE user_id=? AND name=?",
+        (const char*[]){uid_str, name, NULL});
+    if (!found) {
+        return 0;
+    }
+    if (csilk_json_array_size(found) > 0) {
+        int64_t id = db_get_int(csilk_json_array_get(found, 0), "id");
+        csilk_json_free(found);
+        return id;
+    }
+    csilk_json_free(found);
+
+    /* 幂等插入：并发或重名时不会产生重复行 */
+    const char* col = (color && color[0]) ? color : "#666666";
+    csilk_json_t* inserted = csilk_db_query_param_json(
+        pool,
+        db_is_postgres()
+            ? "INSERT INTO tags (user_id, name, color) VALUES (?, ?, ?) "
+              "ON CONFLICT (user_id, name) DO NOTHING RETURNING id"
+            : "INSERT OR IGNORE INTO tags (user_id, name, color) VALUES (?, ?, ?) RETURNING id",
+        (const char*[]){uid_str, name, col, NULL});
+    int64_t id = (inserted && csilk_json_array_size(inserted) > 0)
+                     ? db_get_int(csilk_json_array_get(inserted, 0), "id")
+                     : 0;
+    if (inserted) {
+        csilk_json_free(inserted);
+    }
+    if (id > 0) {
+        return id;
+    }
+
+    /* 冲突（或驱动未返回 id）时回查现有行 */
+    csilk_json_t* again = csilk_db_query_param_json(
+        pool,
+        "SELECT id FROM tags WHERE user_id=? AND name=?",
+        (const char*[]){uid_str, name, NULL});
+    if (!again || csilk_json_array_size(again) == 0) {
+        if (again) {
+            csilk_json_free(again);
+        }
+        return 0;
+    }
+    id = db_get_int(csilk_json_array_get(again, 0), "id");
+    csilk_json_free(again);
+    return id;
+}

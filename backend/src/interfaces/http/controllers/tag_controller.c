@@ -14,6 +14,9 @@ api_tags_list(csilk_ctx_t* c)
         return;
     }
 
+    /* 懒种子：长期会话/同步拉取场景下也能补种默认标签 */
+    tag_usecase_seed_defaults(db_get_pool(), user_id);
+
     /* Single tag by ID */
     const char* id_str = csilk_get_param(c, "id");
     if (id_str) {
@@ -169,6 +172,9 @@ api_tags_suggestions(csilk_ctx_t* c)
     if (user_id < 0) {
         return;
     }
+
+    /* 懒种子：记账输入联想里也能看到默认标签 */
+    tag_usecase_seed_defaults(db_get_pool(), user_id);
 
     const char*   q = csilk_get_query(c, "q");
     csilk_json_t* list = NULL;

@@ -776,6 +776,7 @@ mf_auth_repo_delete_user_cascade(void* pool, int64_t user_id)
     csilk_db_exec_param(db_pool, "DELETE FROM import_rules WHERE user_id = ?", p1);
     csilk_db_exec_param(db_pool, "DELETE FROM categories WHERE user_id = ?", p1);
     csilk_db_exec_param(db_pool, "DELETE FROM category_seed_state WHERE user_id = ?", p1);
+    csilk_db_exec_param(db_pool, "DELETE FROM tag_seed_state WHERE user_id = ?", p1);
     csilk_db_exec_param(db_pool, "DELETE FROM ai_session_summaries WHERE user_id = ?", p1);
     csilk_db_exec_param(db_pool, "DELETE FROM ai_traces WHERE user_id = ?", p1);
     csilk_db_exec_param(db_pool,

@@ -8,6 +8,7 @@
 #include "application/category/usecases.h"
 #include "application/account/usecases.h"
 #include "application/skill/usecases.h"
+#include "application/tag/usecases.h"
 #include "config/key_manager.h"
 #include "common/config.h"
 #include "common/jwt.h"
@@ -392,6 +393,7 @@ seed_new_user_defaults(csilk_db_pool_t* db_pool, int64_t user_id)
     account_usecase_seed_default(db_pool, user_id, ledger_id);
     mf_import_rule_seed_defaults(db_pool, user_id);
     skill_usecase_seed_defaults(db_pool, user_id);
+    tag_usecase_seed_defaults(db_pool, user_id);
 }
 
 int
@@ -580,6 +582,9 @@ auth_usecase_login(void*                   pool,
         snprintf(out_res->message, sizeof(out_res->message), "账号已被禁用，请联系管理员");
         goto cleanup;
     }
+
+    /* 懒种子：已有用户在下次登录时幂等补种默认标签（覆盖 2FA 与非 2FA 两条路径） */
+    tag_usecase_seed_defaults(pool, user.id);
 
     int is_2fa_active = (user.totp_secret[0] != '\0') &&
                         (user.totp_enabled || (user.totp_backup_codes[0] != '\0' &&
@@ -2306,6 +2311,7 @@ auth_usecase_oauth_callback(void*                       pool,
         account_usecase_seed_default(db_pool, user_id, ledger_id);
         mf_import_rule_seed_defaults(db_pool, user_id);
         skill_usecase_seed_defaults(db_pool, user_id);
+        tag_usecase_seed_defaults(db_pool, user_id);
     }
 
     char*         token = jwt_generate_token(NULL, user_id, token_version);

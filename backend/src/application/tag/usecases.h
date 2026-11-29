@@ -50,3 +50,11 @@ int tag_usecase_get(void* pool, int64_t user_id, int64_t tag_id, mf_tag_t* out_t
  * @brief 删除标签
  */
 int tag_usecase_delete(void* pool, const delete_tag_cmd_t* cmd, tag_usecase_result_t* out_res);
+
+/**
+ * @brief 幂等播种默认标签（懒种子钩子）
+ *
+ * 按 tag_seed_state 追踪每个用户，仅播种一次；已存在的同名标签保留原样，
+ * 用户删除/改名默认标签后不会被重新种入。供注册、登录与标签查询入口调用。
+ */
+void tag_usecase_seed_defaults(void* pool, int64_t user_id);

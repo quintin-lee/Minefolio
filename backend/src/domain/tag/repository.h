@@ -63,3 +63,21 @@ int mf_tag_repo_delete(void* db_pool, int64_t user_id, int64_t id);
  * @brief 释放由仓储分配的实体数组内存
  */
 void mf_tag_repo_free_list(mf_tag_t* list, size_t count);
+
+/**
+ * @brief 查询默认标签是否已播种（幂等状态）
+ * @return 1: 已播种, 0: 未播种, -1: 数据库错误
+ */
+int mf_tag_repo_is_seeded(void* db_pool, int64_t user_id);
+
+/**
+ * @brief 标记默认标签已播种（幂等写入）
+ */
+void mf_tag_repo_mark_seeded(void* db_pool, int64_t user_id);
+
+/**
+ * @brief 按 (user_id, name) 查找标签，不存在则幂等创建
+ * @return 标签 ID (>0)，失败返回 <=0
+ */
+int64_t
+mf_tag_repo_find_or_create(void* db_pool, int64_t user_id, const char* name, const char* color);
