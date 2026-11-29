@@ -128,9 +128,17 @@ typedef struct {
     const char* color;
 } tag_seed_item_t;
 
+#define TAG_SEED_V1 1
+#define TAG_SEED_V2 2
+#define TAG_SEED_CURRENT TAG_SEED_V2
+/* s_default_tags 的前 8 项是 v1 已种入集合；v2 只增量补种其后的 12 项，
+ * 避免重建用户已删除/改名的 v1 默认标签。新增批次请追加到数组末尾并提升版本。 */
+#define TAG_SEED_V1_COUNT 8
+
 /* 默认标签种子数据：与 category_usecase_seed_defaults 一致放在应用层编排。
  * 名称会被 tags 表的 UNIQUE(user_id, name) 约束去重，颜色仅在新建时生效。 */
 static const tag_seed_item_t s_default_tags[] = {
+    /* v1 (8) */
     {"固定支出", "#ef4444"},
     {"可报销",   "#3b82f6"},
     {"订阅",     "#8b5cf6"},
@@ -139,6 +147,19 @@ static const tag_seed_item_t s_default_tags[] = {
     {"人情",     "#ec4899"},
     {"大额",     "#f97316"},
     {"一次性",   "#64748b"},
+    /* v2 增量 (12) */
+    {"必需品",   "#0ea5e9"},
+    {"改善型",   "#14b8a6"},
+    {"冲动消费", "#f43f5e"},
+    {"待核对",   "#eab308"},
+    {"分摊AA",   "#a855f7"},
+    {"工作相关", "#6366f1"},
+    {"旅行度假", "#06b6d4"},
+    {"医疗健康", "#84cc16"},
+    {"学习成长", "#22c55e"},
+    {"宠物",     "#d946ef"},
+    {"礼物",     "#fb7185"},
+    {"退款",     "#94a3b8"},
 };
 
 void
@@ -147,17 +168,19 @@ tag_usecase_seed_defaults(void* pool, int64_t user_id)
     if (!pool || user_id <= 0) {
         return;
     }
-    /* 1 表示已播种，-1 表示数据库错误（保守跳过，避免异常状态下反复写入） */
-    if (mf_tag_repo_is_seeded(pool, user_id) != 0) {
-        return;
+    int version = mf_tag_repo_seed_version(pool, user_id);
+    if (version < 0 || version >= TAG_SEED_CURRENT) {
+        return; /* 数据库错误时保守跳过；已是当前版本则无需再种 */
     }
 
-    /* 每条语句本身幂等（INSERT OR IGNORE / ON CONFLICT DO NOTHING），
+    /* 全新用户种入全部；v1 老用户只补种增量，用户删掉的旧标签不会被重建。
+     * 每条语句本身幂等（INSERT OR IGNORE / ON CONFLICT DO NOTHING），
      * 并发或中途失败时下次调用可自愈，无需额外 savepoint 嵌套。 */
+    size_t start = (version >= TAG_SEED_V1) ? TAG_SEED_V1_COUNT : 0;
     size_t count = sizeof(s_default_tags) / sizeof(s_default_tags[0]);
-    for (size_t i = 0; i < count; i++) {
+    for (size_t i = start; i < count; i++) {
         mf_tag_repo_find_or_create(
             pool, user_id, s_default_tags[i].name, s_default_tags[i].color);
     }
-    mf_tag_repo_mark_seeded(pool, user_id);
+    mf_tag_repo_mark_seeded(pool, user_id, TAG_SEED_CURRENT);
 }

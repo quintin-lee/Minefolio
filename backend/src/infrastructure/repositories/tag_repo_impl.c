@@ -243,7 +243,7 @@ mf_tag_repo_free_list(mf_tag_t* list, size_t count)
 }
 
 int
-mf_tag_repo_is_seeded(void* db_pool, int64_t user_id)
+mf_tag_repo_seed_version(void* db_pool, int64_t user_id)
 {
     csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
     char             uid_str[32];
@@ -251,29 +251,41 @@ mf_tag_repo_is_seeded(void* db_pool, int64_t user_id)
 
     csilk_json_t* res = csilk_db_query_param_json(
         pool,
-        "SELECT 1 FROM tag_seed_state WHERE user_id=?",
+        "SELECT seed_version FROM tag_seed_state WHERE user_id=?",
         (const char*[]){uid_str, NULL});
     if (!res) {
         return -1;
     }
-    int seeded = csilk_json_array_size(res) > 0 ? 1 : 0;
+    int version = csilk_json_array_size(res) > 0
+                      ? db_get_int(csilk_json_array_get(res, 0), "seed_version")
+                      : 0;
     csilk_json_free(res);
-    return seeded;
+    return version;
 }
 
 void
-mf_tag_repo_mark_seeded(void* db_pool, int64_t user_id)
+mf_tag_repo_mark_seeded(void* db_pool, int64_t user_id, int version)
 {
     csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid_str[32];
+    char             uid_str[32], ver_str[16];
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    snprintf(ver_str, sizeof(ver_str), "%d", version);
 
+    /* 先确保状态行存在（默认版本 1），再统一写入目标版本，兼容两方言且无需 upsert */
     csilk_json_t* res = csilk_db_query_param_json(
         pool,
         db_is_postgres() ? "INSERT INTO tag_seed_state (user_id) VALUES (?) "
                            "ON CONFLICT (user_id) DO NOTHING"
                          : "INSERT OR IGNORE INTO tag_seed_state (user_id) VALUES (?)",
         (const char*[]){uid_str, NULL});
+    if (res) {
+        csilk_json_free(res);
+    }
+
+    res = csilk_db_query_param_json(
+        pool,
+        "UPDATE tag_seed_state SET seed_version=? WHERE user_id=?",
+        (const char*[]){ver_str, uid_str, NULL});
     if (res) {
         csilk_json_free(res);
     }
