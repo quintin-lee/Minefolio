@@ -100,7 +100,7 @@ graph TB
 | **Unified AI Runtime** | **统一 AI 运行时架构**: 彻底解耦 Controller/Workflow 与 LLM 直接调用;session(会话持久化与标题)、context(统一容器与状态机)、model(模型提供者适配与估算)、tools(25 个内置工具注册项与 MCP)、policy(五级风控与防重放)、trace(端到端Span与成本统计)、memory(滑动窗口截断与系统提示词保护)、workflow(DAG 编排与 13 个内置工作流) | `backend/src/services/ai/{runtime,memory,model,policy,tools,trace,workflow,workflows}/*.c/.h` |
 | **Scheduler & Market** | 后台调度中心（5 段式 Cron + 动态休眠）+ 多源行情与汇率定时拉取 (`quote_driver` 东方财富/腾讯/Yahoo/Crypto) + 微信/Webhook 推送 | `backend/src/services/{scheduler,market,notification}/` |
 | **IM Gateway (`gateway/`)** | 独立零依赖 Node.js 网关，桥接 QQ (OneBot v11) / WeChat 至 `/api/im/*` 只读查账接口（支持 `im_bind` 与 `/bind-auth` 自助绑定） | `gateway/{index.js,cli.js,adapters/}` |
-| **Migration Engine** | **原生 C 语言版本化迁移引擎**: 下沉至 csilk 框架驱动层（`<csilk/drivers/db/migration.h>`），提供 Flyway 规范发现与严格版本排序（`V001`~`V038`）、SHA-256 CRLF 规范化防篡改校验和、分布式互斥锁 (`schema_migration_lock`)、PostgreSQL 原生 Prepared Statement 支持，以及自动基线 (Auto-Baseline) 平滑升级 | `backend/sql/migrations/` (38 组脚本), `<csilk/drivers/db/migration.h>` |
+| **Migration Engine** | **原生 C 语言版本化迁移引擎**: 下沉至 csilk 框架驱动层（`<csilk/drivers/db/migration.h>`），提供 Flyway 规范发现与严格版本排序（`V001`~`V042`）、SHA-256 CRLF 规范化防篡改校验和、分布式互斥锁 (`schema_migration_lock`)、PostgreSQL 原生 Prepared Statement 支持，以及自动基线 (Auto-Baseline) 平滑升级 | `backend/sql/migrations/` (42 组脚本), `<csilk/drivers/db/migration.h>` |
 | **SQLite / PostgreSQL** | 数据持久化;通过 `csilk_db_pool_t` 连接池，支持 PostgreSQL 原生 Prepared Statement (`?` -> `$N`) | `backend/sql/migration.sql`、`migration_postgres.sql` (45 张表) |
 
 **DDD 21 域覆盖状态:**
@@ -123,7 +123,7 @@ graph TB
 | AI Workflows (13 个注册工作流) | ✅ | DAG 图编排（含条件分支与 Saga 补偿）委托 Runtime 执行 |
 | AI Runtime + Skills + News | ✅ | 独立运行时 + Skills (`V022`) + Market Pulse (`V024`/`V028`) |
 
-> **说明**: 全部 **21 个业务域** 已完成 DDD 四层架构演进。Legacy `repositories/` 目录已完全删除，所有 SQL 统一在 `infrastructure/repositories/*_repo_impl.c`（27 个仓储文件）。
+> **说明**: 全部 **21 个业务域** 已完成 DDD 四层架构演进。Legacy `repositories/` 目录已完全删除，所有 SQL 统一在 `infrastructure/repositories/*_repo_impl.c`（28 个仓储文件）。
 
 **通信协议清单:**
 
@@ -364,7 +364,7 @@ Model (请求/响应) → Policy (五级风控) → Runtime (会话/循环)
 
 ### 3.1 总
 
-Minefolio 数据模型围绕**"资产 (Asset) — 交易 (Transaction) — 余额联动"**三核心组织,辅以**账户 (Account) 分组容器与账户/字段 RBAC (`V017`/`V031`)**、分类树、标签、多账本与成员、**持仓批次 (`V021`)**、行情与外汇历史、**账本检查点快照 (`V020`)**、AI 会话/消息/追踪/技能/财经早报、IM 绑定、调度中心与异步后台任务 (`V033`) 共 **45 张表**（迁移 `V001`~`V038`）。SQLite 与 PostgreSQL 两套 schema 语义对齐,迁移在启动时由 csilk 迁移引擎应用。**Ledger Engine** 作为账本事件溯源引擎,所有交易通过 `ledger_tx_t` 事件对象驱动,支持原子 apply/reverse 及 `ledger_rebuild_*` 重算——V020 起重建从最近有效检查点快照增量推进,回溯改账自动级联失效下游快照。**余额方向**在 `common/balance.c` 集中处理:对 `loan / credit_card / other_liability` 类资产符号翻转,使 net worth 计算永远 `assets - liabilities` 正确。
+Minefolio 数据模型围绕**"资产 (Asset) — 交易 (Transaction) — 余额联动"**三核心组织,辅以**账户 (Account) 分组容器与账户/字段 RBAC (`V017`/`V031`)**、分类树、标签、多账本与成员、**持仓批次 (`V021`)**、行情与外汇历史、**账本检查点快照 (`V020`)**、AI 会话/消息/追踪/技能/财经早报、IM 绑定、调度中心与异步后台任务 (`V033`) 共 **45 张表**（迁移 `V001`~`V042`）。SQLite 与 PostgreSQL 两套 schema 语义对齐,迁移在启动时由 csilk 迁移引擎应用。**Ledger Engine** 作为账本事件溯源引擎,所有交易通过 `ledger_tx_t` 事件对象驱动,支持原子 apply/reverse 及 `ledger_rebuild_*` 重算——V020 起重建从最近有效检查点快照增量推进,回溯改账自动级联失效下游快照。**余额方向**在 `common/balance.c` 集中处理:对 `loan / credit_card / other_liability` 类资产符号翻转,使 net worth 计算永远 `assets - liabilities` 正确。
 
 ### 3.2 图
 
@@ -426,7 +426,7 @@ erDiagram
 | `transactions` | `user_id`, `asset_id`, `linked_asset_id`, `source_type`, `transaction_type`, `direction`, `amount`, `quantity`, `price_per_unit`, `fee`, `parent_tx_id`, `fx_rate_to_cny` (V020, DEFAULT 1.0), `transaction_date` | 统一交易表,`parent_tx_id` 链接手续费子行(级联删除);`fx_rate_to_cny` 落库时固化 Point-in-Time 历史汇率 |
 | `transfers` | `from_asset_id`, `to_asset_id`, `amount`, `transfer_date`, `from_tx_id`, `to_tx_id` | 跨资产转账, V014 显式外键关联 transactions 表以实现确定性双向删除 |
 | `daily_expenses` | `category_id`, `asset_id`, `expense_type ∈ {expense,income}`, `amount`, `expense_date` | 日常收支快速记录 |
-| `tags` + `expense_tags` | 多对多关联 | 给 daily_expense 打标签 |
+| `tags` + `expense_tags` | 多对多关联,`tags` 按 `UNIQUE(user_id, name)` 去重 | 给 daily_expense 打标签;注册/登录/标签查询时按 `tag_seed_state.seed_version` 幂等种入 20 个内置默认标签 (V041/V042),老用户仅增量补种 v2 新增标签,不重建已删除/改名的旧标签 |
 
 **辅助域 (Auxiliary Domain):**
 
@@ -786,9 +786,9 @@ graph LR
 }}%%
 graph TB
     subgraph shared["fa:fa-cubes 共享层"]
-        api["fa:fa-plug api/*.ts<br/>26 个域文件"]
+        api["fa:fa-plug api/*.ts<br/>27 个域文件"]
         types["fa:fa-tags types/index.ts"]
-        components["fa:fa-th-large components/*.vue<br/>45 个组件"]
+        components["fa:fa-th-large components/*.vue<br/>46 个组件"]
         stores["fa:fa-boxes stores/<br/>auth, category, chat, display-settings,<br/>ledger, market, sync, theme (8 个)"]
         http["fa:fa-globe utils/http.ts<br/>axios + JWT + CSRF"]
     end
@@ -802,8 +802,8 @@ graph TB
     subgraph mobile["fa:fa-mobile-alt 移动端"]
         m_main["fa:fa-play main-mobile.ts"]
         m_router["fa:fa-route router/mobile.ts"]
-        m_views["fa:fa-mobile views-mobile/<br/>11 个页面"]
-        m_db["fa:fa-database db/<br/>sql.js WASM + schema (10 表)"]
+        m_views["fa:fa-mobile views-mobile/<br/>13 个页面"]
+        m_db["fa:fa-database db/<br/>sql.js WASM + schema (12 表)"]
     end
 
     d_main --> d_router --> d_views
@@ -840,13 +840,14 @@ graph TB
 - 路由懒加载 `() => import('@/views/...')` 保证首屏 bundle 不爆
 - 移动端 `views-mobile/` 独立页面集,共享 `Layout.vue` 风格但布局简化为单列
 - 图表统一 ECharts(`AssetTrendLine.vue` 等)
+- **标签管理**: 桌面 `views/Categories.vue` 顶层「分类 / 标签」分段切换提供分页标签表格、颜色预览与 CRUD 对话框(`el-color-picker`);移动端 `views-mobile/CategoryManageMobile.vue` + `components/mobile/TagSheet.vue` 对等;记账表单复用 `components/TagPicker.vue` 做输入联想,标签经 `SyncEngine` 同步至离线 sql.js(`tags` + `expense_tags`,并对离线新建标签做 ID 重映射)
 
 **移动端网络与离线通信 (Mobile Networking & Offline):**
 - **服务端地址动态配置**: 支持用户在登录页 (`LoginMobile.vue`) 与设置页 (`SettingsMobile.vue`) 自由配置自建后端服务地址（局域网 IP 如 `http://192.168.1.100:8080` 或域名反向代理）；由 `src/utils/server-url.ts` 规范化协议并在 `localStorage` (`minefolio_server_url`) 持久化，自动回退至 `VITE_API_URL` 或内置相对路径
 - **一键连通性探测**: 内置 `testServerConnection()` 针对 `/api/system/status` 执行心跳自检，并测量实时网络往返延迟（ms）与验证服务端版本
 - **动态网络绑定与密钥重置**: 全局 Axios 实例自动监听地址更新并即时热切换默认 `baseURL` 与请求拦截器；同时通知 `crypto.ts` 自动清空并重新获取目标服务端的 RSA-OAEP 公钥
 - sql.js WASM 嵌入为 base64 字符串(`src/db/generated/sql-wasm-base64.ts`),Capacitor WebView 不可依赖网络 fetch
-- 本地 SQLite schema 镜像服务端 10 张本地与同步表（含 `ledger_id` 隔离、`account_permissions`、`sync_queue` 与 `sync_meta`），支持 WebCrypto 非导出密钥加密（`idb-key.ts`）
+- 本地 SQLite schema 镜像服务端 12 张本地与同步表（含 `ledger_id` 隔离、`account_permissions`、`sync_queue` 与 `sync_meta`），支持 WebCrypto 非导出密钥加密（`idb-key.ts`）
 - `stores/sync.ts` 维护待同步队列,联网后按 `ledger_id` 作用域批量同步
 - AI SSE 流式接口（`frontend/src/api/ai.ts`）统一使用 `fetch(..., { credentials: 'same-origin' })` 兼容移动端跨域 WebView CORS 预检
 
@@ -1071,7 +1072,7 @@ cmake --build backend/build --parallel && npm --prefix frontend run build
 |------|---------|------|
 | `db_helper.sh` | 跨引擎测试脚手架 (端口冲突自愈、子进程托管、双引擎重置) | 桩模块 |
 | `test_db_helper.sh` | 测试辅助桩自测 | `db_helper` 自测 |
-| `test_link.sh` | auth + 账户维度 + CRUD + 余额联动 + PnL + CSV + 分页 + 备份 + Skills + AI 工作流 | 244 assertions (双引擎) |
+| `test_link.sh` | auth + 账户维度 + CRUD + 余额联动 + PnL + CSV + 分页 + 备份 + Skills + AI 工作流 | ~257 assertions (双引擎) |
 | `test_full.sh` | 早期全量功能综合测试 (auth / CRUD / transfer / DCA / CSV) | SQLite |
 | `test_ledgers.sh` | 多账本空间 + 成员与账户/字段 RBAC | 双引擎 |
 | `test_2fa.sh` | TOTP 2FA 密钥生成、二维码、启用/禁用、登录验证 | 双引擎 |
@@ -1151,7 +1152,7 @@ cmake --build backend/build --parallel && npm --prefix frontend run build
 | **适合场景** | 单用户/家庭自托管 | 多租户/集群 |
 
 Minefolio 采用下沉至 csilk 框架的原生**正式版本化迁移系统 (Database Migration System)**（`<csilk/drivers/db/migration.h>`），彻底替换历史上的动态字段检测与硬编码 ALTER TABLE：
-- **规范化版本脚本**：按 Flyway 规范统一组织于 `backend/sql/migrations/{sqlite,postgres}/`，文件命名格式 `V<num>__<name>.sql`（`V001`~`V038`）。
+- **规范化版本脚本**：按 Flyway 规范统一组织于 `backend/sql/migrations/{sqlite,postgres}/`，文件命名格式 `V<num>__<name>.sql`（`V001`~`V042`）。
 - **版本记录与审计 (`schema_migrations`)**：记录每个已应用的迁移版本、名称、SHA-256 校验和、应用时间及执行毫秒耗时。
 - **分布式并发互斥锁 (`schema_migration_lock`)**：通过数据库行锁与租约超时防死锁机制，有效防止多实例并行迁移竞争。
 - **PostgreSQL 原生 Prepared Statement 支持**：csilk PostgreSQL 驱动原生实现 `?` 转 `$1, $2, ...` 重写、`PQprepare`/`PQexecPrepared` 编译与执行、类型绑定与 `DEALLOCATE` 释放，确保并发锁及迁移语句在 SQLite / PostgreSQL 下均稳定执行。
@@ -1223,7 +1224,7 @@ Minefolio 采用下沉至 csilk 框架的原生**正式版本化迁移系统 (Da
 | 资产 | `/api/assets`, `/api/assets/:id/logs` | `interfaces/http/controllers/asset_controller.c` → `application/asset/` | |
 | 交易 | `/api/transactions`, `/api/transactions/batch` | `interfaces/http/controllers/transaction_controller.c` → `application/transaction/` | |
 | 日常收支 | `/api/daily-expenses` | `interfaces/http/controllers/daily_expense_controller.c` → `application/` | |
-| 标签 | `/api/tags`, `/api/daily-expenses/:id/tags` | `interfaces/http/controllers/tag_controller.c` → `application/` | |
+| 标签 | `/api/tags`, `/api/tags/:id`, `/api/tags/suggestions`（与收支的关联通过 `/api/daily-expenses` 的 `tags` 字段写入） | `interfaces/http/controllers/tag_controller.c` → `application/tag/` | |
 | 转账 | `/api/transfers` | `interfaces/http/controllers/transfer_controller.c` → `application/` | |
 | 报表 | `/api/reports/*` (asset/expense/holdings/cashflow) | `interfaces/http/controllers/report_controller.c` → `application/report/` | |
 | 导入导出 & 智能规则 | `/api/import/*`, `/api/export/*`, `/api/import-rules*`, `/api/receipts/scan` | `import_export_controller.c` / `import_rule_controller.c` / `receipt_controller.c` | |
@@ -1267,18 +1268,18 @@ Minefolio 采用下沉至 csilk 框架的原生**正式版本化迁移系统 (Da
 | `backend/src/common/balance.h` | 余额符号翻转 + 持仓核算 |
 | `backend/tools/reset-password.c` | 独立运维 CLI 工具 (`reset` / `verify` / `list` / `disable-2fa`) |
 | `csilk (csilk/drivers/db/migration.h)` | 数据库迁移引擎 (下沉至 csilk `v1.2.0`，提供 checksum、分布式锁、auto-baseline) |
-| `backend/sql/migrations/{sqlite,postgres}/` | 版本化迁移文件 (V001~V038) |
-| `backend/sql/migration.sql` | SQLite 37 表全量基准 |
-| `backend/sql/migration_postgres.sql` | PostgreSQL 37 表全量基准 |
-| `backend/tests/test_link.sh` | 核心闭环集成测试 (244 assertions) |
-| `backend/tests/test_*.sh` | 21 个集成与辅助脚本（其中 13 个通过 `db_helper.sh` 支持双引擎） |
-| `backend/tests/unit/test_*.c` | 81 个 CTest 单元测试 |
+| `backend/sql/migrations/{sqlite,postgres}/` | 版本化迁移文件 (V001~V042) |
+| `backend/sql/migration.sql` | SQLite 45 表全量基准 |
+| `backend/sql/migration_postgres.sql` | PostgreSQL 45 表全量基准 |
+| `backend/tests/test_link.sh` | 核心闭环集成测试 (~257 assertions) |
+| `backend/tests/test_*.sh` | 28 个集成与辅助脚本（其中 13 个通过 `db_helper.sh` 支持双引擎） |
+| `backend/tests/unit/test_*.c` | 88 个 CTest 单元测试 |
 | `gateway/` | IM 机器人网关 (Node >= 18，OneBot / WeChaty + 11 适配器单测) |
 | `frontend/src/utils/http.ts` | axios + JWT + CSRF |
 | `frontend/src/stores/chat.ts` | SmoothStreamWriter |
 | `frontend/src/components/ChatMessageContent.vue` | 流式渲染分层 |
-| `frontend/src/router/index.ts` / `mobile.ts` | 桌面 (24 视图) / 移动 (11 视图) 独立路由 |
-| `frontend/src/db/schema.ts` | 移动端离线 schema (10 张表，支持 WebCrypto IDB 加密) |
+| `frontend/src/router/index.ts` / `mobile.ts` | 桌面 (24 视图) / 移动 (13 视图) 独立路由 |
+| `frontend/src/db/schema.ts` | 移动端离线 schema (12 张表，支持 WebCrypto IDB 加密) |
 | `Dockerfile` | 多阶段构建（含 `minefolio` 与 `reset-password`） |
 | `docker-compose.yml` | 生产编排（支持 `postgres` 与 `im` profiles） |
 | `docs/csilk-v0.5.2-crash-report.md` | 历史崩溃分析归档 |
@@ -1291,9 +1292,9 @@ Minefolio 采用下沉至 csilk 框架的原生**正式版本化迁移系统 (Da
 - **构建产物**: 后端 4-5MB 二进制,前端主包 + 按路由懒加载分块
 - **CI 验证命令**:
   ```bash
-  ./backend/tests/run_isolated.sh -m 4G -j 4 unit build   # 81 个 CTest 单测（内存隔离）
+  ./backend/tests/run_isolated.sh -m 4G -j 4 unit build   # 88 个 CTest 单测（内存隔离）
   npm --prefix frontend run build
-  npm --prefix frontend test                             # 53 个前端 Vitest 套件
+  npm --prefix frontend test                             # 91 个前端 Vitest 套件
   npm --prefix gateway run test:adapters                 # 11 个 IM 网关适配器用例
   ./backend/tests/test_link.sh                           # 核心集成回归 (SQLite)
   # PostgreSQL 集成测试验证 (CI 自动执行)：
