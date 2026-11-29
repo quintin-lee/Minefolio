@@ -16,3 +16,22 @@ describe('Settings layout', () => {
     expect(settingsSource).toMatch(/@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.settings-page\s*\{[^}]*height:\s*auto;[^}]*overflow:\s*visible;/s)
   })
 })
+
+describe('Admin-only settings tabs', () => {
+  it('hides the database backup tab from non-admin users', () => {
+    expect(settingsSource).toContain('<el-tab-pane v-if="auth.isAdmin" name="backup" lazy>')
+  })
+
+  it('keeps the user management tab admin-only', () => {
+    expect(settingsSource).toContain('<el-tab-pane v-if="auth.isAdmin" name="users" lazy>')
+  })
+
+  it('guards admin tabs on deep links and on role revocation', () => {
+    // 非管理员通过 ?tab=backup / ?tab=users 深链接进入时回退到 profile
+    expect(settingsSource).toContain("new Set(['users', 'backup'])")
+    expect(settingsSource).toContain('!ADMIN_TABS.has(rawTab) || auth.isAdmin')
+    // 会话中角色被撤销时离开已隐藏的 tab，避免空白内容
+    expect(settingsSource).toContain('watch(() => auth.isAdmin')
+    expect(settingsSource).toContain("if (!isAdmin && ADMIN_TABS.has(activeTab.value))")
+  })
+})
