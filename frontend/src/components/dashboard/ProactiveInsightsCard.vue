@@ -62,7 +62,7 @@
             </template>
             <div class="push-pref-popover">
               <div class="pref-row">
-                <span>每日高优预警 IM 推送</span>
+                <span>高优预警微信实时推送</span>
                 <el-switch v-model="pushPref.enabled" size="small" @change="savePushPref" />
               </div>
               <div class="pref-row">
@@ -73,7 +73,7 @@
                 </el-radio-group>
               </div>
               <div class="pref-hint">
-                每晚 20:00 汇总，每日每账本至多 1 条。
+                高优异常实时推送，每晚 20:00 兜底汇总。
                 <el-button link type="primary" size="small" @click="router?.push('/scheduler')">
                   通道配置
                 </el-button>
