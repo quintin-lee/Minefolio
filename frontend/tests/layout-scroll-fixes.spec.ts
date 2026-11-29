@@ -122,4 +122,29 @@ describe('layout and scrolling audit fixes', () => {
     expect(imBot).toContain('class="bindings-table-scroll"')
     expect(imBot).toMatch(/\.pagination-bar\s*\{[\s\S]*?position:\s*sticky;[\s\S]*?bottom:\s*0;[\s\S]*?var\(--mf-table-sticky-bg\)/)
   })
+
+  it('uses a balanced 2x2 Bento grid, equal-height chart rows, and responsive pie legend on Dashboard', () => {
+    const dashboard = read('src/views/Dashboard.vue')
+    expect(dashboard).toContain('class="dashboard-content"')
+    expect(dashboard).toMatch(/\.dashboard-content\s*\{[\s\S]*?display:\s*flex;[\s\S]*?flex-direction:\s*column;[\s\S]*?gap:\s*var\(--mf-spacing-md\);/)
+    expect(dashboard).toMatch(/\.hero-networth-card\s*\{[\s\S]*?height:\s*100%;/)
+    expect(dashboard).toMatch(/\.bento-secondary-group\s*\{[\s\S]*?display:\s*grid;[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/)
+    expect(dashboard).toMatch(/\.charts-row\s*>\s*\.el-col\s*\{[\s\S]*?display:\s*flex;/)
+    expect(dashboard).toMatch(/\.chart-card\s*\{[\s\S]*?height:\s*100%;/)
+    expect(dashboard).toContain('<QuickRecordDialog v-model="quickRecordVisible"')
+    // ConcentrationBadge lives in the Asset Allocation card header rather than under NetWorthChart
+    const allocHeaderIdx = dashboard.indexOf('资产配置分布')
+    const badgeIdx = dashboard.indexOf('<ConcentrationBadge')
+    expect(allocHeaderIdx).toBeGreaterThan(-1)
+    expect(badgeIdx).toBeGreaterThan(allocHeaderIdx)
+
+    const pie = read('src/components/AssetBreakdownPie.vue')
+    expect(pie).toContain("type: 'scroll'")
+    expect(pie).toContain('isCompactLayout')
+
+    const skeleton = read('src/components/dashboard/DashboardSkeleton.vue')
+    expect(skeleton).toContain('v-for="i in 4"')
+    expect(skeleton).toMatch(/\.secondary-grid\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/)
+    expect(skeleton).toContain('table-rows-placeholder')
+  })
 })
