@@ -9,6 +9,7 @@
 #include "infrastructure/repositories/daily_expense_repo_impl.h"
 #include "infrastructure/repositories/asset_repo_impl.h"
 #include "application/account/usecases.h"
+#include "application/insight/usecases.h"
 #include "common/balance.h"
 #include "core/financial/money.h"
 #include "core/financial/currency.h"
@@ -483,6 +484,9 @@ daily_expense_usecase_create(void*                             pool,
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "提交事务失败");
         return -1;
+    }
+    if (cmd->expense_type && strcmp(cmd->expense_type, "expense") == 0) {
+        (void)insight_usecase_notify_realtime(pool, cmd->user_id, cmd->ledger_id, NULL, NULL);
     }
     out_res->code = 0;
     return 0;

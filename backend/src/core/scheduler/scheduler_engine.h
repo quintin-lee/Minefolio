@@ -29,6 +29,8 @@ typedef struct {
     int (*seed_builtin_jobs)(void* pool);
     /* Run daily proactive financial insights IM digest push. */
     int (*run_insight_digest)(void* pool);
+    /* Notify long-polling gateway waiters after committed outbox writes. */
+    void (*notify_pushed)(void);
 } scheduler_push_hooks_t;
 
 /**

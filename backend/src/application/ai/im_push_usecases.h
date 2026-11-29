@@ -9,6 +9,11 @@
 extern "C" {
 #endif
 
+/** 注册推送入队实时唤醒回调（instance_id == 0 表示唤醒全部等待实例）。 */
+typedef void (*im_push_wakeup_fn)(int64_t instance_id);
+void im_push_usecase_register_wakeup_hook(im_push_wakeup_fn fn);
+void im_push_usecase_notify_wakeup(int64_t instance_id);
+
 /** 校验用户 iLink 实例在线后入队推送；非 active/disabled 时返回明确中文错误并 return -1。 */
 int im_push_usecase_enqueue(void*       pool,
                             int64_t     user_id,

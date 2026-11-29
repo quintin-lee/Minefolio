@@ -716,6 +716,9 @@ run_job_task(void* arg)
                                                    notif_status) == 0 &&
                     db_tx_scope_commit((csilk_db_pool_t*)ctx->pool, &scope) == 0) {
                     tx_ok = true;
+                    if (ilink_enqueued > 0 && s_push_hooks.notify_pushed) {
+                        s_push_hooks.notify_pushed();
+                    }
                 } else {
                     if (in_scope) {
                         db_tx_scope_rollback((csilk_db_pool_t*)ctx->pool, &scope);
@@ -781,6 +784,9 @@ run_job_task(void* arg)
                         0 &&
                     db_tx_scope_commit((csilk_db_pool_t*)ctx->pool, &scope) == 0) {
                     tx_ok = true;
+                    if (strcmp(st, "queued") == 0 && s_push_hooks.notify_pushed) {
+                        s_push_hooks.notify_pushed();
+                    }
                 } else {
                     if (in_scope) {
                         db_tx_scope_rollback((csilk_db_pool_t*)ctx->pool, &scope);

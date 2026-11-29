@@ -1561,6 +1561,60 @@ test_scheduler_controller_channel_test_paths(csilk_db_pool_t* pool)
     printf("  [OK] test_scheduler_controller_channel_test_paths\n");
 }
 
+static void
+test_waiting_context_refresh_unlocks_immediately(csilk_db_pool_t* pool)
+{
+    int64_t u_id = seed_user_and_active_instance(pool, "ctx_wake_u", "bot_wake", "wx_wake");
+    csilk_json_t* inst = mf_im_bot_instance_get_by_user(pool, u_id, "wechat", "ilink");
+    assert(inst != NULL);
+    int64_t inst_id = db_get_int(inst, "id");
+    csilk_json_free(inst);
+
+    int64_t p_wc = 0, p_retry = 0;
+    char    err[128] = {0};
+    assert(im_push_usecase_enqueue(
+               pool, u_id, 0, "scheduler", "WaitingCtx", "Body1", 1800, &p_wc, err, sizeof(err)) ==
+           0);
+    assert(im_push_usecase_enqueue(
+               pool, u_id, 0, "scheduler", "RetryBackoff", "Body2", 1800, &p_retry, err, sizeof(err)) ==
+           0);
+
+    csilk_json_t* items = NULL;
+    int           code = 0;
+    assert(im_push_usecase_gateway_claim(
+               pool, inst_id, true, "2026-11-29T10:00:00Z", 5, &items, &code, err, sizeof(err)) ==
+           0);
+    assert(items && csilk_json_array_size(items) == 2);
+    csilk_json_free(items);
+    items = NULL;
+
+    /* p_wc gets waiting_context (+30s delay, attempts stays 0); p_retry gets retry (+10s, attempts=1) */
+    assert(im_push_usecase_gateway_ack(
+               pool, inst_id, p_wc, "waiting_context", "需刷新", 0, &code, err, sizeof(err)) == 0);
+    assert(im_push_usecase_gateway_ack(
+               pool, inst_id, p_retry, "retry", "network", 0, &code, err, sizeof(err)) == 0);
+
+    /* Same timestamp: neither should be unlocked early */
+    assert(im_push_usecase_gateway_claim(
+               pool, inst_id, true, "2026-11-29T10:00:00Z", 5, &items, &code, err, sizeof(err)) ==
+           0);
+    assert(items && csilk_json_array_size(items) == 0);
+    csilk_json_free(items);
+    items = NULL;
+
+    /* Newer context_updated_at wakes waiting_context row immediately without waking retry row */
+    assert(im_push_usecase_gateway_claim(
+               pool, inst_id, true, "2026-11-29T10:01:00Z", 5, &items, &code, err, sizeof(err)) ==
+           0);
+    assert(items && csilk_json_array_size(items) == 1);
+    assert(db_get_int(csilk_json_array_get(items, 0), "id") == p_wc);
+    csilk_json_free(items);
+
+    assert(im_push_usecase_gateway_ack(
+               pool, inst_id, p_wc, "sent", "", 0, &code, err, sizeof(err)) == 0);
+    printf("  [OK] test_waiting_context_refresh_unlocks_immediately\n");
+}
+
 int
 main(void)
 {
@@ -1576,6 +1630,7 @@ main(void)
     test_scheduler_ilink_channel(pool);
     test_scheduler_ilink_channel_cancellable(pool);
     test_scheduler_controller_channel_test_paths(pool);
+    test_waiting_context_refresh_unlocks_immediately(pool);
     csilk_db_pool_free(pool);
     cleanup_db_files();
     printf("=== im_push_outbox Unit Tests Passed! ===\n");

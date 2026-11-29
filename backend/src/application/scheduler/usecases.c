@@ -68,6 +68,12 @@ scheduler_engine_insight_digest_hook(void* pool)
     return insight_usecase_run_daily_digest(pool, insight_digest_push_adapter, NULL);
 }
 
+static void
+scheduler_engine_notify_pushed_hook(void)
+{
+    im_push_usecase_notify_wakeup(0);
+}
+
 void
 scheduler_application_register_push_hooks(void)
 {
@@ -76,6 +82,7 @@ scheduler_application_register_push_hooks(void)
         .expire_stale = scheduler_engine_expire_stale_hook,
         .seed_builtin_jobs = scheduler_engine_seed_builtin_hook,
         .run_insight_digest = scheduler_engine_insight_digest_hook,
+        .notify_pushed = scheduler_engine_notify_pushed_hook,
     };
     scheduler_engine_register_push_hooks(&hooks);
 }

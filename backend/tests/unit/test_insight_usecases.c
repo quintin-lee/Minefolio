@@ -242,6 +242,24 @@ main(void)
     assert(insight_usecase_run_daily_digest(pool, mock_enqueue_fn, &cap) == 0);
     assert(cap.calls == 2); /* >= 3 days -> pushes again */
 
+    /* Realtime insight notification: skips disabled, pushes new hash once, dedups repeat */
+    assert(csilk_db_exec(pool,
+                         "UPDATE ai_insight_push_prefs SET last_fingerprints_hash = 'oldhash', last_push_date = '' WHERE user_id = 2") ==
+           0);
+    assert(insight_usecase_notify_realtime(pool, 2, 1, mock_enqueue_fn, &cap) == 0);
+    assert(cap.calls == 3);
+    assert(strstr(cap.last_title, "实时") != NULL);
+
+    assert(insight_usecase_notify_realtime(pool, 2, 1, mock_enqueue_fn, &cap) == 0);
+    assert(cap.calls == 3); /* unchanged fingerprints -> deduplicated */
+
+    assert(insight_usecase_set_push_pref(pool, 2, 1, false, MF_INSIGHT_SEV_WARNING, &res) == 0);
+    assert(csilk_db_exec(pool,
+                         "UPDATE ai_insight_push_prefs SET last_fingerprints_hash = 'reset' WHERE user_id = 2") ==
+           0);
+    assert(insight_usecase_notify_realtime(pool, 2, 1, mock_enqueue_fn, &cap) == 0);
+    assert(cap.calls == 3); /* disabled -> skipped */
+
     unlink(TEST_DB_PATH);
     printf("PASS: test_insight_usecases\n");
     return 0;

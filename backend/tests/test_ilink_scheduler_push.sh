@@ -400,6 +400,29 @@ check "超时推送转为 expired" "$EXP_ST" "expired"
 LOGS_EXP_RAW=$(req GET "/scheduler/jobs/${JOB_ID}/logs?page=1&page_size=5" "" "$TOKEN_A")
 check "过期回滚日志为 failed" "$(resp_body "$LOGS_EXP_RAW" | jq -r '.data.items[0].notification_status')" "failed"
 
+# --- 8. Long-poll real-time wakeup (returns immediately well under 8000ms wait_ms) ---
+LP_OUT=$(mktemp)
+LP_START_MS=$(node -e "console.log(Date.now())")
+(
+  gw_req POST "/gateway/im/instances/$INST_A/pushes/claim" '{"has_context":true,"wait_ms":8000,"limit":5}' "$GW_TOK" > "$LP_OUT"
+) &
+LP_PID=$!
+sleep 0.3
+RUN_LP_RAW=$(req POST "/scheduler/jobs/${JOB_ID}/run" '{}' "$TOKEN_A")
+check_api "长轮询唤醒前触发任务" "$RUN_LP_RAW" "0"
+wait "$LP_PID"
+LP_END_MS=$(node -e "console.log(Date.now())")
+LP_ELAPSED=$((LP_END_MS - LP_START_MS))
+LP_RAW=$(cat "$LP_OUT")
+rm -f "$LP_OUT"
+check_api "长轮询 claim 返回 0" "$LP_RAW" "0"
+LP_COUNT=$(resp_body "$LP_RAW" | jq -r '.data.items | length')
+check "长轮询实时唤醒收到 1 条推送" "$LP_COUNT" "1"
+check "长轮询唤醒耗时 < 3000ms (实际=${LP_ELAPSED}ms)" "1" "$([ "$LP_ELAPSED" -lt 3000 ] && echo 1 || echo 0)"
+LP_PID_ITEM=$(resp_body "$LP_RAW" | jq -r '.data.items[0].id')
+ACK_LP_RAW=$(gw_req POST "/gateway/im/instances/$INST_A/pushes/$LP_PID_ITEM/ack" '{"result":"sent"}' "$GW_TOK")
+check_api "长轮询推送信道 ack sent 返回 0" "$ACK_LP_RAW" "0"
+
 echo "----------------------"
 echo "PASS: $PASS  FAIL: $FAIL"
 [ "$FAIL" -eq 0 ]

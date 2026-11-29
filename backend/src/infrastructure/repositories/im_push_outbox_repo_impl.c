@@ -516,6 +516,23 @@ mf_im_push_outbox_ack(csilk_db_pool_t* pool,
 }
 
 int
+mf_im_push_outbox_wake_waiting_context(csilk_db_pool_t* pool, int64_t instance_id, int64_t now_ts)
+{
+    if (!pool || instance_id <= 0) {
+        return -1;
+    }
+    int64_t now = now_ts > 0 ? now_ts : (int64_t)time(NULL);
+    char    inst_s[32], now_s[32];
+    push_i64_str(instance_id, inst_s, sizeof(inst_s));
+    push_i64_str(now, now_s, sizeof(now_s));
+    return csilk_db_exec_param(
+        pool,
+        "UPDATE im_push_outbox SET next_attempt_at_ts = ?, updated_at = CURRENT_TIMESTAMP "
+        "WHERE instance_id = ? AND status = 'pending' AND attempts = 0 AND next_attempt_at_ts > ?",
+        (const char*[]){now_s, inst_s, now_s, NULL});
+}
+
+int
 mf_im_push_outbox_rollup_job_log(csilk_db_pool_t* pool, int64_t job_run_log_id)
 {
     if (!pool || job_run_log_id <= 0) {

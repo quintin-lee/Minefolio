@@ -1,4 +1,5 @@
 #include "application/insight/usecases.h"
+#include "application/ai/im_push_usecases.h"
 #include "common/ledger_utils.h"
 #include "domain/insight/rules.h"
 #include "infrastructure/repositories/insight_repo_impl.h"
@@ -804,6 +805,69 @@ insight_usecase_set_push_pref(void*                     pool,
     return 0;
 }
 
+static size_t
+build_digest_message(const csilk_json_t*   eval_resp,
+                     mf_insight_severity_t min_severity,
+                     const char*           header,
+                     char*                 out_body,
+                     size_t                body_cap,
+                     char*                 out_fp_hash,
+                     size_t                hash_cap)
+{
+    csilk_json_t* items = csilk_json_get(eval_resp, "items");
+    size_t        item_n = items ? csilk_json_array_size(items) : 0;
+    const char*   matched_fps[MF_INSIGHT_MAX_RETURNED];
+    size_t        matched_n = 0;
+    size_t        off = 0;
+    int           n_written = snprintf(out_body, body_cap, "%s\n", header);
+    if (n_written > 0) {
+        off = (size_t)n_written < body_cap ? (size_t)n_written : body_cap - 1;
+    }
+
+    for (size_t j = 0; j < item_n && matched_n < MF_INSIGHT_MAX_RETURNED; j++) {
+        csilk_json_t*         it = csilk_json_array_get(items, j);
+        const char*           sev_s = csilk_json_get_string(it, "severity");
+        mf_insight_severity_t sev = mf_insight_parse_severity(sev_s);
+        if (sev < min_severity) {
+            continue;
+        }
+        const char* fp = csilk_json_get_string(it, "fingerprint");
+        const char* title = csilk_json_get_string(it, "title");
+        const char* sum = csilk_json_get_string(it, "summary");
+        matched_fps[matched_n++] = fp;
+        if (off < body_cap - 1) {
+            int add = snprintf(out_body + off,
+                               body_cap - off,
+                               "• [%s] %s：%s\n",
+                               sev == MF_INSIGHT_SEV_CRITICAL ? "严重" : "预警",
+                               title ? title : "",
+                               sum ? sum : "");
+            if (add > 0) {
+                off += (size_t)add;
+                if (off >= body_cap) {
+                    off = body_cap - 1;
+                }
+            }
+        }
+    }
+
+    if (matched_n > 0) {
+        mf_insight_hash_fingerprints(matched_fps, matched_n, out_fp_hash, hash_cap);
+    }
+    return matched_n;
+}
+
+static int
+default_realtime_enqueue_fn(
+    void* pool, int64_t user_id, const char* title, const char* content, void* udata)
+{
+    (void)udata;
+    int64_t push_id = 0;
+    char    err[256] = {0};
+    return im_push_usecase_enqueue(
+        pool, user_id, 0, "scheduler", title, content, 1800, &push_id, err, sizeof(err));
+}
+
 int
 insight_usecase_run_daily_digest(void* pool, insight_push_enqueue_fn enqueue_fn, void* udata)
 {
@@ -838,47 +902,17 @@ insight_usecase_run_daily_digest(void* pool, insight_push_enqueue_fn enqueue_fn,
             continue;
         }
 
-        csilk_json_t* items = csilk_json_get(eval_resp, "items");
-        size_t        item_n = items ? csilk_json_array_size(items) : 0;
-        const char*   matched_fps[MF_INSIGHT_MAX_RETURNED];
-        size_t        matched_n = 0;
-        char          body[1800];
-        size_t        off = 0;
-        int           n_written = snprintf(body, sizeof(body), "今日检测到以下高优财务提醒：\n");
-        if (n_written > 0) {
-            off = (size_t)n_written;
-        }
-
-        for (size_t j = 0; j < item_n && matched_n < MF_INSIGHT_MAX_RETURNED; j++) {
-            csilk_json_t*         it = csilk_json_array_get(items, j);
-            const char*           sev_s = csilk_json_get_string(it, "severity");
-            mf_insight_severity_t sev = mf_insight_parse_severity(sev_s);
-            if (sev < p->min_severity) {
-                continue;
-            }
-            const char* fp = csilk_json_get_string(it, "fingerprint");
-            const char* title = csilk_json_get_string(it, "title");
-            const char* sum = csilk_json_get_string(it, "summary");
-            matched_fps[matched_n++] = fp;
-            if (off < sizeof(body) - 1) {
-                int add = snprintf(body + off,
-                                   sizeof(body) - off,
-                                   "• [%s] %s：%s\n",
-                                   sev == MF_INSIGHT_SEV_CRITICAL ? "严重" : "预警",
-                                   title ? title : "",
-                                   sum ? sum : "");
-                if (add > 0) {
-                    off += (size_t)add;
-                    if (off >= sizeof(body)) {
-                        off = sizeof(body) - 1;
-                    }
-                }
-            }
-        }
+        char   body[1800];
+        char   fp_hash[32] = {0};
+        size_t matched_n = build_digest_message(eval_resp,
+                                                p->min_severity,
+                                                "今日检测到以下高优财务提醒：",
+                                                body,
+                                                sizeof(body),
+                                                fp_hash,
+                                                sizeof(fp_hash));
 
         if (matched_n > 0) {
-            char fp_hash[32];
-            mf_insight_hash_fingerprints(matched_fps, matched_n, fp_hash, sizeof(fp_hash));
             bool same_fp = (strcmp(fp_hash, p->last_fingerprints_hash) == 0);
             int  age_days =
                 p->last_push_date[0] ? days_between_dates(p->last_push_date, today_ymd) : 9999;
@@ -892,5 +926,50 @@ insight_usecase_run_daily_digest(void* pool, insight_push_enqueue_fn enqueue_fn,
     }
 
     free(prefs);
+    return 0;
+}
+
+int
+insight_usecase_notify_realtime(void*                   pool,
+                                int64_t                 user_id,
+                                int64_t                 ledger_id,
+                                insight_push_enqueue_fn enqueue_fn,
+                                void*                   udata)
+{
+    if (!pool || user_id <= 0 || ledger_id <= 0) {
+        return -1;
+    }
+
+    mf_insight_push_pref_t pref;
+    if (mf_insight_repo_get_push_pref(pool, user_id, ledger_id, &pref) != 0 || !pref.enabled) {
+        return 0;
+    }
+
+    csilk_json_t*            eval_resp = NULL;
+    insight_usecase_result_t res = {0};
+    if (insight_usecase_evaluate(pool, user_id, ledger_id, &eval_resp, &res) != 0 || !eval_resp) {
+        return -1;
+    }
+
+    char   body[1800];
+    char   fp_hash[32] = {0};
+    size_t matched_n = build_digest_message(eval_resp,
+                                            pref.min_severity,
+                                            "检测到新的高优财务异动：",
+                                            body,
+                                            sizeof(body),
+                                            fp_hash,
+                                            sizeof(fp_hash));
+    if (matched_n > 0 && strcmp(fp_hash, pref.last_fingerprints_hash) != 0) {
+        insight_push_enqueue_fn eff_enqueue =
+            enqueue_fn ? enqueue_fn : default_realtime_enqueue_fn;
+        if (eff_enqueue(pool, user_id, "【Minefolio 实时财务预警】", body, udata) == 0) {
+            char today_ymd[16];
+            format_date_offset(time(NULL), 0, today_ymd, sizeof(today_ymd));
+            mf_insight_repo_mark_pushed(pool, user_id, ledger_id, today_ymd, fp_hash);
+        }
+    }
+
+    csilk_json_free(eval_resp);
     return 0;
 }

@@ -45,6 +45,12 @@ int insight_usecase_run_daily_digest(void*                   pool,
                                      insight_push_enqueue_fn enqueue_fn,
                                      void*                   udata);
 
+int insight_usecase_notify_realtime(void*                   pool,
+                                    int64_t                 user_id,
+                                    int64_t                 ledger_id,
+                                    insight_push_enqueue_fn enqueue_fn,
+                                    void*                   udata);
+
 #ifdef __cplusplus
 }
 #endif

@@ -4,10 +4,33 @@
 #include "infrastructure/repositories/im_bot_repo_impl.h"
 #include "infrastructure/repositories/im_push_outbox_repo_impl.h"
 
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+static pthread_mutex_t  s_wakeup_lock = PTHREAD_MUTEX_INITIALIZER;
+static im_push_wakeup_fn s_wakeup_hook = NULL;
+
+void
+im_push_usecase_register_wakeup_hook(im_push_wakeup_fn fn)
+{
+    pthread_mutex_lock(&s_wakeup_lock);
+    s_wakeup_hook = fn;
+    pthread_mutex_unlock(&s_wakeup_lock);
+}
+
+void
+im_push_usecase_notify_wakeup(int64_t instance_id)
+{
+    pthread_mutex_lock(&s_wakeup_lock);
+    im_push_wakeup_fn fn = s_wakeup_hook;
+    pthread_mutex_unlock(&s_wakeup_lock);
+    if (fn) {
+        fn(instance_id);
+    }
+}
 
 static void
 push_set_err(char* err, size_t cap, const char* msg)
@@ -102,6 +125,9 @@ im_push_usecase_enqueue(void*       pool,
     if (out_push_id) {
         *out_push_id = pid;
     }
+    if (!db_in_transaction(db_pool)) {
+        im_push_usecase_notify_wakeup(inst_id);
+    }
     return 0;
 }
 
@@ -142,7 +168,13 @@ im_push_usecase_gateway_claim(void*          pool,
     }
     int         enabled = db_get_bool(inst, "enabled");
     const char* status = csilk_json_get_string(inst, "status");
-    bool        active = enabled && status && strcmp(status, "active") == 0;
+    const char* prev_inb_src = csilk_json_get_string(inst, "last_inbound_at");
+    char        prev_inb[64];
+    prev_inb[0] = '\0';
+    if (prev_inb_src && prev_inb_src[0]) {
+        snprintf(prev_inb, sizeof(prev_inb), "%s", prev_inb_src);
+    }
+    bool active = enabled && status && strcmp(status, "active") == 0;
     csilk_json_free(inst);
     if (!active) {
         if (code) {
@@ -168,7 +200,12 @@ im_push_usecase_gateway_claim(void*          pool,
         }
     }
 
-    int64_t  now = (int64_t)time(NULL);
+    int64_t now = (int64_t)time(NULL);
+    if (has_context && context_updated_at && context_updated_at[0] &&
+        (!prev_inb[0] || strcmp(context_updated_at, prev_inb) > 0)) {
+        (void)mf_im_push_outbox_wake_waiting_context(db_pool, instance_id, now);
+    }
+
     int64_t* exp_logs = NULL;
     size_t   exp_cnt = 0;
     if (mf_im_push_outbox_expire_stale(db_pool, instance_id, now, NULL, &exp_logs, &exp_cnt) != 0) {
