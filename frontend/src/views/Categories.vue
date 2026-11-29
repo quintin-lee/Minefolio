@@ -2,12 +2,21 @@
   <div class="categories-page">
     <PageHeader :title="t('nav.categories')">
       <template #actions>
-        <el-button type="primary" class="action-btn" @click="openDialog(null)">
-          <el-icon><Plus /></el-icon> 新增分类
+        <el-button type="primary" class="action-btn" @click="section === 'tags' ? openTagDialog(null) : openDialog(null)">
+          <el-icon><Plus /></el-icon> {{ section === 'tags' ? '新增标签' : '新增分类' }}
         </el-button>
       </template>
     </PageHeader>
 
+    <!-- 分类 / 标签 顶层分段（与移动端「分类与标签」页对等） -->
+    <div class="section-switch">
+      <el-radio-group v-model="section" @change="onSectionChange">
+        <el-radio-button value="categories">分类</el-radio-button>
+        <el-radio-button value="tags">标签</el-radio-button>
+      </el-radio-group>
+    </div>
+
+    <template v-if="section === 'categories'">
     <!-- Category Type Tabs -->
     <div class="tab-filter-container">
       <el-radio-group v-model="activeTab" class="category-tabs" @change="onTabChange">
@@ -143,6 +152,68 @@
         </el-col>
       </el-row>
     </div>
+    </template>
+
+    <template v-else>
+      <div class="panels-scroll-wrapper">
+        <el-row :gutter="20">
+          <el-col :xs="24">
+            <div class="panel-container">
+              <div class="panel-header">
+                <h3>标签列表</h3>
+                <span class="panel-header-meta">共 {{ tagTotal }} 个标签</span>
+              </div>
+              <div class="panel-body-scroll is-table-body">
+                <el-table :data="tags" row-key="id" height="100%" class="premium-table" header-cell-class-name="premium-header">
+                  <el-table-column label="标签" min-width="160">
+                    <template #default="{ row }">
+                      <span class="tag-name-cell">
+                        <i class="tag-color-dot" :style="{ background: row.color || '#cbd5e1' }" />
+                        <el-tag :color="row.color || '#64748b'" effect="dark" size="small" class="tag-preview">{{ row.name }}</el-tag>
+                      </span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="color" label="颜色值" width="120">
+                    <template #default="{ row }">
+                      <span class="text-muted">{{ row.color || '-' }}</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column prop="created_at" label="创建时间" min-width="180" show-overflow-tooltip>
+                    <template #default="{ row }">
+                      <span class="text-muted">{{ row.created_at || '-' }}</span>
+                    </template>
+                  </el-table-column>
+                  <el-table-column label="操作" width="120" align="center" fixed="right">
+                    <template #default="{ row }">
+                      <div class="action-buttons">
+                        <el-button link type="primary" @click="openTagDialog(row as Tag)">编辑</el-button>
+                        <el-button link type="danger" @click="deleteTag(row as Tag)">删除</el-button>
+                      </div>
+                    </template>
+                  </el-table-column>
+                  <template #empty>
+                    <el-empty description="暂无标签数据" :image-size="72" />
+                  </template>
+                </el-table>
+              </div>
+              <div v-if="tagTotal > 0" class="table-pagination">
+                <el-pagination
+                  v-model:current-page="tagPage"
+                  v-model:page-size="tagPageSize"
+                  :total="tagTotal"
+                  :page-sizes="[20, 50, 100]"
+                  layout="total, sizes, prev, pager, next"
+                  background
+                  small
+                  @current-change="loadTags"
+                  @size-change="handleTagPageSizeChange"
+                />
+              </div>
+            </div>
+          </el-col>
+        </el-row>
+      </div>
+    </template>
 
     <el-dialog v-model="dialogVisible" :title="editingId ? '编辑分类' : '新增分类'" width="480px" class="premium-dialog" :show-close="false" destroy-on-close>
       <el-form ref="formRef" :model="form" :rules="rules" label-width="90px" class="premium-form">
@@ -191,6 +262,26 @@
         </div>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="tagDialogVisible" :title="tagEditingId ? '编辑标签' : '新增标签'" width="440px" class="premium-dialog" :show-close="false" destroy-on-close>
+      <el-form ref="tagFormRef" :model="tagForm" :rules="tagRules" label-width="80px" class="premium-form">
+        <el-form-item label="标签名称" prop="name">
+          <el-input v-model="tagForm.name" placeholder="输入标签名称" maxlength="128" />
+        </el-form-item>
+        <el-form-item label="标签颜色">
+          <div class="tag-color-field">
+            <el-color-picker v-model="tagForm.color" />
+            <span class="tag-color-value text-muted">{{ tagForm.color || '默认灰色' }}</span>
+          </div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button class="cancel-btn" @click="tagDialogVisible = false">取消</el-button>
+          <el-button type="primary" class="save-btn" :loading="tagSaving" @click="submitTag">保存标签</el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -198,15 +289,19 @@
 import { ref, reactive, computed, watch, nextTick, onMounted, onActivated, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { categoriesApi } from '@/api/categories'
+import { tagsApi } from '@/api/tags'
 import { useCategoryStore } from '@/stores/category'
 import { findCategoryPath } from '@/utils/category-tree'
 import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
-import type { Category, CategoryType } from '@/types'
+import type { Category, CategoryType, Tag } from '@/types'
 
 defineOptions({ name: 'Categories' })
 
 const categoryStore = useCategoryStore()
+
+/* 顶层分段：分类 / 标签（与移动端分类与标签页对等） */
+const section = ref<'categories' | 'tags'>('categories')
 
 const activeTab = ref<'all' | 'asset' | 'expense' | 'income' | 'transaction'>('all')
 const categories = computed(() => categoryStore.allNodes)
@@ -591,12 +686,100 @@ async function handleDelete(cat: any) {
   }
 }
 
+/* ---------------- 标签管理（分段「标签」） ---------------- */
+const tags = ref<Tag[]>([])
+const tagTotal = ref(0)
+const tagPage = ref(1)
+const tagPageSize = ref(20)
+const tagDialogVisible = ref(false)
+const tagEditingId = ref<number | null>(null)
+const tagSaving = ref(false)
+const tagFormRef = ref()
+const tagForm = reactive({ name: '', color: '#3b82f6' })
+const tagRules = {
+  name: [{ required: true, message: '请填写标签名称', trigger: 'blur' }],
+}
+
+async function loadTags() {
+  try {
+    const res: any = await tagsApi.list({ page: tagPage.value, page_size: tagPageSize.value })
+    const list: Tag[] = Array.isArray(res) ? res : (Array.isArray(res?.list) ? res.list : [])
+    const total = Array.isArray(res) ? res.length : (typeof res?.total === 'number' ? res.total : list.length)
+    tags.value = list
+    tagTotal.value = total
+    const maxPage = Math.max(1, Math.ceil(total / tagPageSize.value))
+    if (tagPage.value > maxPage) {
+      tagPage.value = maxPage
+      await loadTags()
+    }
+  } catch (err) {
+    console.error('[Categories] loadTags failed:', err)
+    ElMessage.error('加载标签失败')
+  }
+}
+
+function onSectionChange() {
+  if (section.value === 'tags') loadTags()
+}
+
+function handleTagPageSizeChange() {
+  tagPage.value = 1
+  loadTags()
+}
+
+function openTagDialog(tag?: Tag | null) {
+  tagEditingId.value = tag?.id ?? null
+  tagForm.name = tag?.name ?? ''
+  // 后端要求 #RRGGBB；历史数据可能为空或任意字符串，统一兜底
+  tagForm.color = /^#[0-9a-fA-F]{6}$/.test(tag?.color || '') ? (tag!.color as string) : '#3b82f6'
+  tagDialogVisible.value = true
+}
+
+async function submitTag() {
+  if (tagSaving.value) return
+  await tagFormRef.value.validate(async (valid: boolean) => {
+    if (!valid || tagSaving.value) return
+    tagSaving.value = true
+    try {
+      const name = tagForm.name.trim()
+      const color = /^#[0-9a-fA-F]{6}$/.test(tagForm.color || '') ? tagForm.color : '#666666'
+      const data = { name, color }
+      if (tagEditingId.value) await tagsApi.update(tagEditingId.value, data)
+      else await tagsApi.create(data)
+      ElMessage.success('保存成功')
+      tagDialogVisible.value = false
+      await loadTags()
+    } catch (err: any) {
+      ElMessage.error(String(err?.response?.data?.message || err?.message || '保存标签失败'))
+    } finally {
+      tagSaving.value = false
+    }
+  })
+}
+
+async function deleteTag(tag: Tag) {
+  try {
+    await ElMessageBox.confirm(`删除标签「${tag.name}」？关联收支记录会同时解除该标签。`, '提示', { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
+    await tagsApi.delete(tag.id)
+    ElMessage.success('删除成功')
+    await loadTags()
+  } catch (err: any) {
+    ElMessage.error(String(err?.response?.data?.message || err?.message || '删除标签失败'))
+  }
+}
+
 onMounted(() => {
   loadData()
 })
 
 onActivated(() => {
-  if (!categoryStore.loaded) {
+  if (section.value === 'tags') {
+    loadTags()
+  } else if (!categoryStore.loaded) {
     loadData()
   }
 })
@@ -620,6 +803,41 @@ onActivated(() => {
 
 .categories-page > .tab-filter-container {
   flex-shrink: 0;
+}
+
+.section-switch {
+  flex-shrink: 0;
+  margin-bottom: 12px;
+}
+
+.tag-name-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tag-color-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.tag-preview {
+  border: none;
+  border-radius: 6px;
+  font-weight: 500;
+}
+
+.tag-color-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tag-color-value {
+  font-size: 13px;
 }
 
 .panels-scroll-wrapper {
