@@ -7,6 +7,7 @@
 import http, { getCookie, buildApiUrl, handleAuthError } from '@/utils/http'
 import { useAuthStore } from '@/stores/auth'
 import type { WorkflowDef, WorkflowRunState, WorkflowConfigState } from '@/types'
+import type { AiPageContext } from '@/stores/copilot'
 
 /**
  * AI 模型配置选项 (按模型提供商分组)
@@ -333,6 +334,8 @@ export async function* chatStream(
     regenerate?: boolean
     enable_thinking?: boolean
     truncate_from_id?: number
+    ledger_id?: number
+    page_context?: AiPageContext
   },
   signal?: AbortSignal
 ): AsyncIterable<ChatStreamChunk> {

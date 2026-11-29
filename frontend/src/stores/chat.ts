@@ -15,6 +15,8 @@ import type {
 } from '@/api/ai'
 import type { WorkflowDef, WorkflowRunState, WorkflowStepState } from '@/types'
 import { SmoothStreamWriter } from '@/utils/typewriter'
+import { useLedgerStore } from '@/stores/ledger'
+import type { AiPageContext } from '@/stores/copilot'
 
 /**
  * 将历史消息行中的 tool_calls 字段 (JSON 数组字符串或已解析数组) 规范化为
@@ -718,20 +720,24 @@ export const useChatStore = defineStore('chat', () => {
   /**
    * 发送新的用户消息并开启流式打字机接收 AI 回答
    * @param content 用户提问内容文本
+   * @param options 可选扩展参数（如当前页面结构化上下文 pageContext）
    */
-  async function sendMessage(content: string) {
+  async function sendMessage(
+    content: string,
+    options?: { pageContext?: AiPageContext | null },
+  ) {
     if (!content.trim() || isStreaming.value) return
     // 守卫前移：同步置位，防止 createNewSession 的 await 窗口内被双击 Enter 二次进入
     isStreaming.value = true
     try {
-      await doSendMessage(content)
+      await doSendMessage(content, options?.pageContext ?? null)
     } finally {
       // doSendMessage 正常完成时已自行收尾；仅在早期 return（未开启流）时复位
       if (!activeAbortController) isStreaming.value = false
     }
   }
 
-  async function doSendMessage(content: string) {
+  async function doSendMessage(content: string, pageContext: AiPageContext | null = null) {
     if (!currentSessionId.value && !(await ensureNewSession())) return
 
     const userMsg: AiMessage = {
@@ -766,12 +772,20 @@ export const useChatStore = defineStore('chat', () => {
     activeWriter = writer
 
     try {
+      let activeLedgerId: number | null = null
+      try {
+        activeLedgerId = useLedgerStore().currentLedgerId
+      } catch {
+        activeLedgerId = null
+      }
       for await (const chunk of chatStream({
         session_id: originSessionId ?? undefined,
         content,
         model: currentModel.value,
         provider: currentProvider.value,
         enable_thinking: enableThinking.value,
+        ...(activeLedgerId ? { ledger_id: activeLedgerId } : {}),
+        ...(pageContext ? { page_context: pageContext } : {}),
       }, signal)) {
         if (chunk.type === 'user_message_id' || chunk.type === 'assistant_message_id') {
           adoptServerMessageId(chunk)
