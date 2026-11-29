@@ -72,6 +72,36 @@ char* ai_tool_confirm_verify(const ai_tool_context_t* ctx,
                              const char*              confirm_tool_name,
                              const csilk_json_t*      args);
 
+/**
+ * @brief 向 diff 数组追加一条字符串字段变更对比（前后一致则跳过）
+ */
+void ai_tool_diff_add(csilk_json_t* diff_arr,
+                      const char*   field,
+                      const char*   label,
+                      const char*   before_str,
+                      const char*   after_str,
+                      bool          is_amount);
+
+/**
+ * @brief 向 diff 数组追加一条数值字段变更对比（差值 <= 1e-6 则跳过）
+ */
+void ai_tool_diff_add_num(csilk_json_t* diff_arr,
+                          const char*   field,
+                          const char*   label,
+                          double        before_val,
+                          double        after_val,
+                          const char*   prefix,
+                          int           precision,
+                          bool          is_amount);
+
+/**
+ * @brief 向 target_details 数组追加一条摘要展示项
+ */
+void ai_tool_detail_add(csilk_json_t* details_arr,
+                        const char*   label,
+                        const char*   value,
+                        bool          is_amount);
+
 #ifdef __cplusplus
 }
 #endif

@@ -3,6 +3,7 @@
 #include "common/db.h"
 #include "common/ledger_utils.h"
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -147,6 +148,8 @@ copy_object_fields(csilk_json_t* dst, const csilk_json_t* src)
             csilk_json_add_bool(dst, k, csilk_json_bool_value(v));
         } else if (csilk_json_is_null(v)) {
             csilk_json_add_null(dst, k);
+        } else if (csilk_json_is_array(v)) {
+            csilk_json_add_array(dst, k, csilk_json_copy((csilk_json_t*)v));
         } else {
             csilk_json_add_object(dst, k, csilk_json_copy((csilk_json_t*)v));
         }
@@ -201,4 +204,66 @@ ai_tool_confirm_verify(const ai_tool_context_t* ctx,
         return ai_tool_json_error(ai_confirmation_strerror(st), 0);
     }
     return NULL;
+}
+
+void
+ai_tool_diff_add(csilk_json_t* diff_arr,
+                 const char*   field,
+                 const char*   label,
+                 const char*   before_str,
+                 const char*   after_str,
+                 bool          is_amount)
+{
+    if (!diff_arr || !field || !label) {
+        return;
+    }
+    const char* b = before_str ? before_str : "";
+    const char* a = after_str ? after_str : "";
+    if (strcmp(b, a) == 0) {
+        return;
+    }
+    csilk_json_t* item = csilk_json_object();
+    csilk_json_add_string(item, "field", field);
+    csilk_json_add_string(item, "label", label);
+    csilk_json_add_string(item, "before", b);
+    csilk_json_add_string(item, "after", a);
+    csilk_json_add_bool(item, "is_amount", is_amount);
+    csilk_json_array_append(diff_arr, item);
+}
+
+void
+ai_tool_diff_add_num(csilk_json_t* diff_arr,
+                     const char*   field,
+                     const char*   label,
+                     double        before_val,
+                     double        after_val,
+                     const char*   prefix,
+                     int           precision,
+                     bool          is_amount)
+{
+    if (fabs(before_val - after_val) <= 1e-6) {
+        return;
+    }
+    int         prec = (precision >= 0 && precision <= 6) ? precision : 2;
+    const char* pfx = prefix ? prefix : "";
+    char        b_buf[64], a_buf[64];
+    snprintf(b_buf, sizeof(b_buf), "%s%.*f", pfx, prec, before_val);
+    snprintf(a_buf, sizeof(a_buf), "%s%.*f", pfx, prec, after_val);
+    ai_tool_diff_add(diff_arr, field, label, b_buf, a_buf, is_amount);
+}
+
+void
+ai_tool_detail_add(csilk_json_t* details_arr,
+                   const char*   label,
+                   const char*   value,
+                   bool          is_amount)
+{
+    if (!details_arr || !label) {
+        return;
+    }
+    csilk_json_t* item = csilk_json_object();
+    csilk_json_add_string(item, "label", label);
+    csilk_json_add_string(item, "value", value ? value : "—");
+    csilk_json_add_bool(item, "is_amount", is_amount);
+    csilk_json_array_append(details_arr, item);
 }

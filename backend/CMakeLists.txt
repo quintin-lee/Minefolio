@@ -401,6 +401,9 @@ add_dependencies(test_insight_usecases copy_assets)
 add_minefolio_unit_test(test_ai_memory tests/unit/test_ai_memory.c)
 add_dependencies(test_ai_memory copy_assets)
 
+add_minefolio_unit_test(test_ai_write_tools tests/unit/test_ai_write_tools.c)
+add_dependencies(test_ai_write_tools copy_assets)
+
 add_minefolio_unit_test(test_category_usecases tests/unit/test_category_usecases.c)
 add_dependencies(test_category_usecases copy_assets)
 

@@ -6,6 +6,7 @@
 #include "infrastructure/repositories/ai_repo_impl.h"
 #include "infrastructure/repositories/asset_repo_impl.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
+#include "infrastructure/repositories/transaction_repo_impl.h"
 #include "common/db.h"
 #include "common/ledger_utils.h"
 #include <stdio.h>
@@ -308,6 +309,289 @@ exec_confirm_proposed_transaction(const ai_tool_t*         tool,
     return ai_tool_json_serialize_free(res);
 }
 
+static char*
+exec_propose_update_transaction(const ai_tool_t*         tool,
+                                const ai_tool_context_t* ctx,
+                                const csilk_json_t*      args)
+{
+    (void)tool;
+    if (!ai_tool_ctx_valid(ctx)) {
+        return ai_tool_json_error("invalid context", 0);
+    }
+
+    int64_t tx_id = args ? db_get_int(args, "tx_id") : 0;
+    if (tx_id <= 0 && args) {
+        tx_id = db_get_int(args, "id");
+    }
+    if (tx_id <= 0) {
+        return ai_tool_json_error("missing tx_id", 1002);
+    }
+
+    csilk_json_t* old_rows = tx_get_old((csilk_db_pool_t*)ctx->pool, ctx->user_id, tx_id);
+    if (!old_rows || csilk_json_array_size(old_rows) == 0) {
+        if (old_rows) csilk_json_free(old_rows);
+        return ai_tool_json_error("交易记录不存在或无权限", 1003);
+    }
+    const csilk_json_t* cur = csilk_json_array_get(old_rows, 0);
+
+    int64_t     cur_lid = db_get_int(cur, "ledger_id");
+    const char* cur_type = csilk_json_get_string(cur, "transaction_type");
+    if (!cur_type || !cur_type[0]) {
+        cur_type = csilk_json_get_string(cur, "type");
+    }
+    if (!cur_type) {
+        cur_type = "";
+    }
+    if (strcmp(cur_type, "transfer_in") == 0 || strcmp(cur_type, "transfer_out") == 0) {
+        csilk_json_free(old_rows);
+        return ai_tool_json_error("转账记录不支持局部编辑，请删除后重新创建", 1002);
+    }
+
+    int64_t     cur_asset_id = db_get_int(cur, "asset_id");
+    int64_t     cur_linked_id = db_get_int(cur, "linked_asset_id");
+    double      cur_amt = db_get_num(cur, "amount");
+    double      cur_qty = db_get_num(cur, "quantity");
+    double      cur_price = db_get_num(cur, "price_per_unit");
+    double      cur_fee = db_get_num(cur, "fee");
+    const char* cur_cur = csilk_json_get_string(cur, "currency") ? csilk_json_get_string(cur, "currency") : "CNY";
+    const char* cur_date =
+        csilk_json_get_string(cur, "transaction_date") ? csilk_json_get_string(cur, "transaction_date") : "";
+    const char* cur_note = csilk_json_get_string(cur, "note") ? csilk_json_get_string(cur, "note") : "";
+
+    const char* in_type = args ? csilk_json_get_string(args, "transaction_type") : NULL;
+    const char* new_type = (in_type && in_type[0]) ? in_type : cur_type;
+    double      new_amt = (args && csilk_json_get(args, "amount") && db_get_num(args, "amount") > 0.0)
+                              ? db_get_num(args, "amount")
+                              : cur_amt;
+    double      new_qty = (args && csilk_json_get(args, "quantity")) ? db_get_num(args, "quantity") : cur_qty;
+    double      new_price =
+        (args && csilk_json_get(args, "price")) ? db_get_num(args, "price") : cur_price;
+    double new_fee = (args && csilk_json_get(args, "fee")) ? db_get_num(args, "fee") : cur_fee;
+    const char* in_date = args ? csilk_json_get_string(args, "date") : NULL;
+    const char* new_date = (in_date && in_date[0]) ? in_date : cur_date;
+    const char* in_note = args ? csilk_json_get_string(args, "note") : NULL;
+    const char* new_note = (args && csilk_json_get(args, "note")) ? (in_note ? in_note : "") : cur_note;
+
+    int64_t tot_a = 0;
+    csilk_json_t* assets = mf_ai_repo_asset_list(ctx->pool, ctx->user_id, 1, 200, NULL, &tot_a);
+    int64_t new_asset_id = cur_asset_id;
+    char    cur_asset_name[128] = {0}, new_asset_name[128] = {0};
+    match_asset_strict(assets, cur_asset_id, NULL, &new_asset_id, cur_asset_name, sizeof(cur_asset_name));
+    snprintf(new_asset_name, sizeof(new_asset_name), "%s", cur_asset_name);
+
+    int64_t     in_aid = args ? db_get_int(args, "asset_id") : 0;
+    const char* in_aname = args ? csilk_json_get_string(args, "asset_name") : NULL;
+    if (in_aid > 0 || (in_aname && in_aname[0])) {
+        if (!match_asset_strict(
+                assets, in_aid, in_aname, &new_asset_id, new_asset_name, sizeof(new_asset_name))) {
+            if (assets) csilk_json_free(assets);
+            csilk_json_free(old_rows);
+            return ai_tool_json_error("未匹配到目标资产", 1003);
+        }
+    }
+    if (assets) csilk_json_free(assets);
+
+    csilk_json_t* diff = csilk_json_array();
+    ai_tool_diff_add(diff, "transaction_type", "交易类型", cur_type, new_type, false);
+    ai_tool_diff_add_num(diff, "amount", "交易金额", cur_amt, new_amt, "¥", 2, true);
+    ai_tool_diff_add(diff, "asset_name", "目标资产", cur_asset_name, new_asset_name, false);
+    ai_tool_diff_add_num(diff, "quantity", "份额", cur_qty, new_qty, "", 4, false);
+    ai_tool_diff_add_num(diff, "price", "单价", cur_price, new_price, "¥", 4, true);
+    ai_tool_diff_add_num(diff, "fee", "手续费", cur_fee, new_fee, "¥", 2, true);
+    ai_tool_diff_add(diff, "date", "交易日期", cur_date, new_date, false);
+    ai_tool_diff_add(diff, "note", "备注", cur_note, new_note, false);
+
+    if (csilk_json_array_size(diff) == 0) {
+        csilk_json_free(diff);
+        csilk_json_free(old_rows);
+        return ai_tool_json_error("未检测到交易字段变更", 1002);
+    }
+
+    csilk_json_t* proposed_args = csilk_json_object();
+    csilk_json_add_number(proposed_args, "tx_id", (double)tx_id);
+    csilk_json_add_number(proposed_args, "ledger_id", (double)cur_lid);
+    csilk_json_add_string(proposed_args, "transaction_type", new_type);
+    csilk_json_add_number(proposed_args, "amount", new_amt);
+    csilk_json_add_number(proposed_args, "asset_id", (double)new_asset_id);
+    csilk_json_add_number(proposed_args, "linked_asset_id", (double)cur_linked_id);
+    csilk_json_add_number(proposed_args, "quantity", new_qty);
+    csilk_json_add_number(proposed_args, "price", new_price);
+    csilk_json_add_number(proposed_args, "fee", new_fee);
+    csilk_json_add_string(proposed_args, "currency", cur_cur);
+    csilk_json_add_string(proposed_args, "date", new_date);
+    csilk_json_add_string(proposed_args, "note", new_note);
+
+    char summary[192];
+    snprintf(summary,
+             sizeof(summary),
+             "交易 #%lld · %s %s ¥%.2f",
+             (long long)tx_id,
+             cur_asset_name[0] ? cur_asset_name : "资产",
+             cur_type,
+             cur_amt);
+    csilk_json_t* extra = csilk_json_object();
+    csilk_json_add_string(extra, "operation", "update");
+    csilk_json_add_string(extra, "target_summary", summary);
+    csilk_json_add_array(extra, "diff", diff);
+
+    csilk_json_free(old_rows);
+
+    ai_risk_level_t risk = (new_amt >= 50000.0) ? AI_RISK_CRITICAL : AI_RISK_HIGH;
+    char*           out = ai_tool_propose_finalize(
+        ctx, "update_transaction", "confirm_proposed_update_transaction", risk, proposed_args, extra);
+    csilk_json_free(proposed_args);
+    csilk_json_free(extra);
+    return out;
+}
+
+static char*
+exec_confirm_proposed_update_transaction(const ai_tool_t*         tool,
+                                         const ai_tool_context_t* ctx,
+                                         const csilk_json_t*      args)
+{
+    (void)tool;
+    char* verr = ai_tool_confirm_verify(ctx, "confirm_proposed_update_transaction", args);
+    if (verr) {
+        return verr;
+    }
+
+    int64_t aid = db_get_int(args, "asset_id");
+    int64_t lid = db_get_int(args, "ledger_id");
+    update_tx_cmd_t cmd = {
+        .user_id = ctx->user_id,
+        .ledger_id = lid,
+        .tx_id = db_get_int(args, "tx_id"),
+        .asset_id = aid,
+        .has_asset_id = (aid > 0),
+        .linked_asset_id = db_get_int(args, "linked_asset_id"),
+        .has_linked_asset_id = true,
+        .category_id = 0,
+        .type = csilk_json_get_string(args, "transaction_type"),
+        .amount = db_get_num(args, "amount"),
+        .price = db_get_num(args, "price"),
+        .quantity = db_get_num(args, "quantity"),
+        .fee = db_get_num(args, "fee"),
+        .currency = csilk_json_get_string(args, "currency"),
+        .note = csilk_json_get_string(args, "note"),
+        .date = csilk_json_get_string(args, "date"),
+    };
+    tx_usecase_result_t tres = {0};
+    if (tx_usecase_update(ctx->pool, &cmd, &tres) != 0 || tres.code != 0) {
+        return ai_tool_json_error(tres.message[0] ? tres.message : "更新交易失败",
+                                  tres.code ? tres.code : 1002);
+    }
+
+    csilk_json_t* res = csilk_json_object();
+    csilk_json_add_bool(res, "success", true);
+    csilk_json_add_number(res, "id", (double)cmd.tx_id);
+    csilk_json_add_string(res, "message", "交易已更新，持仓与关联资金余额已重新回放");
+    return ai_tool_json_serialize_free(res);
+}
+
+static char*
+exec_propose_delete_transaction(const ai_tool_t*         tool,
+                                const ai_tool_context_t* ctx,
+                                const csilk_json_t*      args)
+{
+    (void)tool;
+    if (!ai_tool_ctx_valid(ctx)) {
+        return ai_tool_json_error("invalid context", 0);
+    }
+
+    int64_t tx_id = args ? db_get_int(args, "tx_id") : 0;
+    if (tx_id <= 0 && args) {
+        tx_id = db_get_int(args, "id");
+    }
+    if (tx_id <= 0) {
+        return ai_tool_json_error("missing tx_id", 1002);
+    }
+
+    csilk_json_t* old_rows = tx_get_old((csilk_db_pool_t*)ctx->pool, ctx->user_id, tx_id);
+    if (!old_rows || csilk_json_array_size(old_rows) == 0) {
+        if (old_rows) csilk_json_free(old_rows);
+        return ai_tool_json_error("交易记录不存在或无权限", 1003);
+    }
+    const csilk_json_t* cur = csilk_json_array_get(old_rows, 0);
+    int64_t             cur_aid = db_get_int(cur, "asset_id");
+    const char*         cur_type = csilk_json_get_string(cur, "transaction_type");
+    if (!cur_type || !cur_type[0]) cur_type = csilk_json_get_string(cur, "type");
+    if (!cur_type) cur_type = "—";
+    double      cur_amt = db_get_num(cur, "amount");
+    const char* cur_date =
+        csilk_json_get_string(cur, "transaction_date") ? csilk_json_get_string(cur, "transaction_date") : "—";
+    const char* cur_note = csilk_json_get_string(cur, "note") ? csilk_json_get_string(cur, "note") : "";
+
+    char          aname[128] = {0};
+    int64_t       tot_a = 0;
+    csilk_json_t* assets = mf_ai_repo_asset_list(ctx->pool, ctx->user_id, 1, 200, NULL, &tot_a);
+    match_asset_strict(assets, cur_aid, NULL, NULL, aname, sizeof(aname));
+    if (assets) csilk_json_free(assets);
+
+    csilk_json_t* proposed_args = csilk_json_object();
+    csilk_json_add_number(proposed_args, "tx_id", (double)tx_id);
+
+    char amt_buf[64], summary[256];
+    snprintf(amt_buf, sizeof(amt_buf), "¥%.2f", cur_amt);
+    snprintf(summary,
+             sizeof(summary),
+             "删除交易 #%lld · %s %s %s",
+             (long long)tx_id,
+             aname[0] ? aname : "资产",
+             cur_type,
+             amt_buf);
+
+    csilk_json_t* details = csilk_json_array();
+    ai_tool_detail_add(details, "交易类型", cur_type, false);
+    ai_tool_detail_add(details, "金额", amt_buf, true);
+    ai_tool_detail_add(details, "资产", aname[0] ? aname : "—", false);
+    ai_tool_detail_add(details, "日期", cur_date, false);
+    if (cur_note[0]) ai_tool_detail_add(details, "备注", cur_note, false);
+
+    csilk_json_t* extra = csilk_json_object();
+    csilk_json_add_string(extra, "operation", "delete");
+    csilk_json_add_string(extra, "risk_level", "high");
+    csilk_json_add_string(
+        extra, "danger_warning", "删除将同步回滚资产持仓/余额、关联手续费及历史快照，且不可撤销");
+    csilk_json_add_string(extra, "target_summary", summary);
+    csilk_json_add_array(extra, "target_details", details);
+
+    csilk_json_free(old_rows);
+
+    char* out = ai_tool_propose_finalize(
+        ctx, "delete_transaction", "confirm_proposed_delete_transaction", AI_RISK_HIGH, proposed_args, extra);
+    csilk_json_free(proposed_args);
+    csilk_json_free(extra);
+    return out;
+}
+
+static char*
+exec_confirm_proposed_delete_transaction(const ai_tool_t*         tool,
+                                         const ai_tool_context_t* ctx,
+                                         const csilk_json_t*      args)
+{
+    (void)tool;
+    char* verr = ai_tool_confirm_verify(ctx, "confirm_proposed_delete_transaction", args);
+    if (verr) {
+        return verr;
+    }
+
+    delete_tx_cmd_t cmd = {
+        .user_id = ctx->user_id,
+        .tx_id = db_get_int(args, "tx_id"),
+    };
+    tx_usecase_result_t tres = {0};
+    if (tx_usecase_delete(ctx->pool, &cmd, &tres) != 0 || tres.code != 0) {
+        return ai_tool_json_error(tres.message[0] ? tres.message : "删除交易失败",
+                                  tres.code ? tres.code : 1002);
+    }
+
+    csilk_json_t* res = csilk_json_object();
+    csilk_json_add_bool(res, "success", true);
+    csilk_json_add_number(res, "id", (double)cmd.tx_id);
+    csilk_json_add_string(res, "message", "交易已删除，持仓、关联转账/手续费与余额已同步回滚");
+    return ai_tool_json_serialize_free(res);
+}
+
 static const ai_tool_spec_t s_transaction_tool_specs[] = {
     {
         .name = "get_transactions",
@@ -384,6 +668,84 @@ static const ai_tool_spec_t s_transaction_tool_specs[] = {
             AI_TOOL_PARAM("fee", "number", "手续费"),
             AI_TOOL_PARAM("date", "string", "交易日期"),
             AI_TOOL_PARAM("note", "string", "备注"),
+            AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
+        },
+    },
+    {
+        .name = "propose_update_transaction",
+        .description = "拟修改指定投资或资产交易（非转账），生成字段 Diff 确认卡片（action_type: update_transaction）",
+        .permission = AI_PERM_WRITE,
+        .risk = AI_RISK_MEDIUM,
+        .is_mutation = true,
+        .requires_id = true,
+        .execute = exec_propose_update_transaction,
+        .param_count = 10,
+        .params = {
+            AI_TOOL_PARAM_REQ("tx_id", "integer", "待修改交易 ID"),
+            AI_TOOL_PARAM("transaction_type", "string", "新交易类型"),
+            AI_TOOL_PARAM("amount", "number", "新金额"),
+            AI_TOOL_PARAM("asset_id", "integer", "新目标资产 ID"),
+            AI_TOOL_PARAM("asset_name", "string", "新目标资产名称"),
+            AI_TOOL_PARAM("quantity", "number", "新成交份额"),
+            AI_TOOL_PARAM("price", "number", "新单价"),
+            AI_TOOL_PARAM("fee", "number", "新手续费"),
+            AI_TOOL_PARAM("date", "string", "新日期 YYYY-MM-DD"),
+            AI_TOOL_PARAM("note", "string", "新备注"),
+        },
+    },
+    {
+        .name = "confirm_proposed_update_transaction",
+        .description = "用户确认更新交易并重算持仓与余额",
+        .action_type = "update_transaction",
+        .permission = AI_PERM_WRITE,
+        .risk = AI_RISK_HIGH,
+        .is_mutation = true,
+        .requires_id = true,
+        .internal_only = true,
+        .execute = exec_confirm_proposed_update_transaction,
+        .param_count = 13,
+        .params = {
+            AI_TOOL_PARAM_REQ("tx_id", "integer", "交易 ID"),
+            AI_TOOL_PARAM("ledger_id", "integer", "账本 ID"),
+            AI_TOOL_PARAM_REQ("transaction_type", "string", "交易类型"),
+            AI_TOOL_PARAM_REQ("amount", "number", "交易金额"),
+            AI_TOOL_PARAM_REQ("asset_id", "integer", "资产 ID"),
+            AI_TOOL_PARAM("linked_asset_id", "integer", "关联账户 ID"),
+            AI_TOOL_PARAM("quantity", "number", "份额"),
+            AI_TOOL_PARAM("price", "number", "单价"),
+            AI_TOOL_PARAM("fee", "number", "手续费"),
+            AI_TOOL_PARAM("currency", "string", "币种"),
+            AI_TOOL_PARAM("date", "string", "日期"),
+            AI_TOOL_PARAM("note", "string", "备注"),
+            AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
+        },
+    },
+    {
+        .name = "propose_delete_transaction",
+        .description = "拟删除指定交易（含关联转账/手续费联动回滚），生成高危确认卡片（action_type: delete_transaction）",
+        .permission = AI_PERM_WRITE,
+        .risk = AI_RISK_HIGH,
+        .is_mutation = true,
+        .requires_id = true,
+        .execute = exec_propose_delete_transaction,
+        .param_count = 1,
+        .params = {
+            AI_TOOL_PARAM_REQ("tx_id", "integer", "待删除交易 ID"),
+        },
+    },
+    {
+        .name = "confirm_proposed_delete_transaction",
+        .description = "用户确认删除交易并回滚持仓与余额",
+        .action_type = "delete_transaction",
+        .permission = AI_PERM_WRITE,
+        .risk = AI_RISK_HIGH,
+        .is_mutation = true,
+        .requires_id = true,
+        .internal_only = true,
+        .execute = exec_confirm_proposed_delete_transaction,
+        .param_count = 2,
+        .params = {
+            AI_TOOL_PARAM_REQ("tx_id", "integer", "交易 ID"),
             AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
         },
     },

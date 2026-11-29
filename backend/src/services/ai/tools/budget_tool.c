@@ -557,6 +557,313 @@ exec_confirm_proposed_savings_goal(const ai_tool_t*         tool,
     return ai_tool_json_serialize_free(res);
 }
 
+static bool
+resolve_budget_category(const ai_tool_context_t* ctx,
+                        int64_t                  cid_in,
+                        const char*              cname_in,
+                        int64_t*                 out_cid,
+                        char*                    out_cname,
+                        size_t                   out_sz)
+{
+    *out_cid = 0;
+    snprintf(out_cname, out_sz, "月度总预算");
+    if (cid_in == 0 && (!cname_in || !cname_in[0] || strcmp(cname_in, "月度总预算") == 0 ||
+                        strcmp(cname_in, "总预算") == 0 || strcasecmp(cname_in, "total") == 0)) {
+        return true;
+    }
+
+    csilk_json_t* cats = mf_ai_repo_category_list(ctx->pool, ctx->user_id, "expense");
+    bool          matched = false;
+    if (cats && csilk_json_is_array(cats)) {
+        for (size_t i = 0; i < csilk_json_array_size(cats); i++) {
+            const csilk_json_t* c = csilk_json_array_get(cats, i);
+            int64_t             cid = db_get_int(c, "id");
+            const char*         cn = csilk_json_get_string(c, "name");
+            if ((cid_in > 0 && cid == cid_in) ||
+                (cid_in <= 0 && cname_in && cname_in[0] && cn && ai_tool_str_icontains(cn, cname_in))) {
+                *out_cid = cid;
+                snprintf(out_cname, out_sz, "%s", cn ? cn : "");
+                matched = true;
+                break;
+            }
+        }
+        csilk_json_free(cats);
+    }
+    return matched;
+}
+
+static char*
+exec_propose_set_budget(const ai_tool_t*         tool,
+                        const ai_tool_context_t* ctx,
+                        const csilk_json_t*      args)
+{
+    (void)tool;
+    if (!ai_tool_ctx_valid(ctx)) {
+        return ai_tool_json_error("invalid context", 0);
+    }
+
+    double      limit = args ? db_get_num(args, "monthly_limit") : 0.0;
+    int64_t     cid_in = args ? db_get_int(args, "category_id") : 0;
+    const char* cname_in = args ? csilk_json_get_string(args, "category_name") : NULL;
+    double      threshold = (args && csilk_json_get(args, "alert_threshold_pct"))
+                                ? db_get_num(args, "alert_threshold_pct")
+                                : 80.0;
+    const char* note = args ? csilk_json_get_string(args, "note") : "";
+
+    if (!isfinite(limit) || limit <= 0.0) {
+        return ai_tool_json_error("monthly_limit 必须大于 0", 1002);
+    }
+    if (!isfinite(threshold) || threshold <= 0.0 || threshold > 200.0) {
+        threshold = 80.0;
+    }
+
+    int64_t ledger_id = ai_tool_resolve_ledger_id(ctx, args, true);
+    int64_t cid = 0;
+    char    cname[128] = {0};
+    if (!resolve_budget_category(ctx, cid_in, cname_in, &cid, cname, sizeof(cname))) {
+        return ai_tool_json_error("未匹配到支出分类", 1003);
+    }
+
+    csilk_json_t* existing = mf_budget_repo_get(ctx->pool, ctx->user_id, ledger_id, cid);
+
+    csilk_json_t* proposed_args = csilk_json_object();
+    csilk_json_add_number(proposed_args, "ledger_id", (double)ledger_id);
+    csilk_json_add_number(proposed_args, "category_id", (double)cid);
+    csilk_json_add_number(proposed_args, "monthly_limit", limit);
+    csilk_json_add_number(proposed_args, "alert_threshold_pct", threshold);
+    csilk_json_add_string(proposed_args, "note", note ? note : "");
+
+    csilk_json_t* extra = csilk_json_object();
+    csilk_json_add_string(extra, "category_name", cname);
+    if (existing) {
+        double        old_lim = db_get_num(existing, "monthly_limit");
+        double        old_thr = db_get_num(existing, "alert_threshold_pct");
+        const char*   old_note = csilk_json_get_string(existing, "note") ? csilk_json_get_string(existing, "note") : "";
+        csilk_json_t* diff = csilk_json_array();
+        ai_tool_diff_add_num(diff, "monthly_limit", "月度预算上限", old_lim, limit, "¥", 2, true);
+        ai_tool_diff_add_num(diff, "alert_threshold_pct", "预警阈值(%)", old_thr, threshold, "", 0, false);
+        ai_tool_diff_add(diff, "note", "备注", old_note, note ? note : "", false);
+
+        csilk_json_add_string(extra, "operation", "update");
+        csilk_json_add_string(extra, "target_summary", cname);
+        csilk_json_add_array(extra, "diff", diff);
+        csilk_json_free(existing);
+    } else {
+        char lim_buf[64], thr_buf[32];
+        snprintf(lim_buf, sizeof(lim_buf), "¥%.2f", limit);
+        snprintf(thr_buf, sizeof(thr_buf), "%.0f%%", threshold);
+        csilk_json_t* details = csilk_json_array();
+        ai_tool_detail_add(details, "预算范围", cname, false);
+        ai_tool_detail_add(details, "月度上限", lim_buf, true);
+        ai_tool_detail_add(details, "预警阈值", thr_buf, false);
+
+        csilk_json_add_string(extra, "operation", "create");
+        csilk_json_add_string(extra, "target_summary", cname);
+        csilk_json_add_array(extra, "target_details", details);
+    }
+
+    char* out = ai_tool_propose_finalize(
+        ctx, "set_budget", "confirm_proposed_set_budget", AI_RISK_MEDIUM, proposed_args, extra);
+    csilk_json_free(proposed_args);
+    csilk_json_free(extra);
+    return out;
+}
+
+static char*
+exec_confirm_proposed_set_budget(const ai_tool_t*         tool,
+                                 const ai_tool_context_t* ctx,
+                                 const csilk_json_t*      args)
+{
+    (void)tool;
+    char* verr = ai_tool_confirm_verify(ctx, "confirm_proposed_set_budget", args);
+    if (verr) {
+        return verr;
+    }
+
+    int64_t     ledger_id = db_get_int(args, "ledger_id");
+    int64_t     cid = db_get_int(args, "category_id");
+    double      limit = db_get_num(args, "monthly_limit");
+    double      thr = db_get_num(args, "alert_threshold_pct");
+    const char* note = csilk_json_get_string(args, "note");
+    if (ledger_id <= 0) {
+        ledger_id = ai_tool_resolve_ledger_id(ctx, args, true);
+    }
+
+    int64_t out_id = 0;
+    if (mf_budget_repo_upsert(ctx->pool, ctx->user_id, ledger_id, cid, limit, thr, note, &out_id) !=
+            0 ||
+        out_id <= 0) {
+        return ai_tool_json_error("保存预算失败", 1002);
+    }
+
+    csilk_json_t* res = csilk_json_object();
+    csilk_json_add_bool(res, "success", true);
+    csilk_json_add_number(res, "id", (double)out_id);
+    csilk_json_add_string(res, "message", "月度预算上限已保存，预算预警将立即生效");
+    return ai_tool_json_serialize_free(res);
+}
+
+static char*
+exec_propose_delete_budget(const ai_tool_t*         tool,
+                           const ai_tool_context_t* ctx,
+                           const csilk_json_t*      args)
+{
+    (void)tool;
+    if (!ai_tool_ctx_valid(ctx)) {
+        return ai_tool_json_error("invalid context", 0);
+    }
+
+    int64_t       budget_id = args ? db_get_int(args, "budget_id") : 0;
+    int64_t       ledger_id = ai_tool_resolve_ledger_id(ctx, args, true);
+    csilk_json_t* cur = NULL;
+    if (budget_id > 0) {
+        cur = mf_budget_repo_get_by_id(ctx->pool, ctx->user_id, budget_id);
+    } else {
+        int64_t     cid = 0;
+        char        cname[128] = {0};
+        int64_t     cid_in = args ? db_get_int(args, "category_id") : 0;
+        const char* cname_in = args ? csilk_json_get_string(args, "category_name") : NULL;
+        if (!resolve_budget_category(ctx, cid_in, cname_in, &cid, cname, sizeof(cname))) {
+            return ai_tool_json_error("未匹配到支出分类", 1003);
+        }
+        cur = mf_budget_repo_get(ctx->pool, ctx->user_id, ledger_id, cid);
+    }
+    if (!cur) {
+        return ai_tool_json_error("预算配置不存在", 1003);
+    }
+
+    int64_t     bid = db_get_int(cur, "id");
+    const char* cname =
+        csilk_json_get_string(cur, "category_name") ? csilk_json_get_string(cur, "category_name") : "月度预算";
+    double limit = db_get_num(cur, "monthly_limit");
+
+    csilk_json_t* proposed_args = csilk_json_object();
+    csilk_json_add_number(proposed_args, "id", (double)bid);
+
+    char lim_buf[64], summary[160];
+    snprintf(lim_buf, sizeof(lim_buf), "¥%.2f", limit);
+    snprintf(summary, sizeof(summary), "删除预算 #%lld · %s", (long long)bid, cname);
+
+    csilk_json_t* details = csilk_json_array();
+    ai_tool_detail_add(details, "预算范围", cname, false);
+    ai_tool_detail_add(details, "原月度上限", lim_buf, true);
+
+    csilk_json_t* extra = csilk_json_object();
+    csilk_json_add_string(extra, "operation", "delete");
+    csilk_json_add_string(extra, "risk_level", "high");
+    csilk_json_add_string(
+        extra, "danger_warning", "删除后该分类/账本将退回历史均值基线，不再按固定上限预警");
+    csilk_json_add_string(extra, "target_summary", summary);
+    csilk_json_add_array(extra, "target_details", details);
+
+    csilk_json_free(cur);
+
+    char* out = ai_tool_propose_finalize(
+        ctx, "delete_budget", "confirm_proposed_delete_budget", AI_RISK_HIGH, proposed_args, extra);
+    csilk_json_free(proposed_args);
+    csilk_json_free(extra);
+    return out;
+}
+
+static char*
+exec_confirm_proposed_delete_budget(const ai_tool_t*         tool,
+                                    const ai_tool_context_t* ctx,
+                                    const csilk_json_t*      args)
+{
+    (void)tool;
+    char* verr = ai_tool_confirm_verify(ctx, "confirm_proposed_delete_budget", args);
+    if (verr) {
+        return verr;
+    }
+
+    int64_t id = db_get_int(args, "id");
+    if (mf_budget_repo_delete_by_id(ctx->pool, ctx->user_id, id) != 0) {
+        return ai_tool_json_error("预算条目不存在或无权限", 1003);
+    }
+
+    csilk_json_t* res = csilk_json_object();
+    csilk_json_add_bool(res, "success", true);
+    csilk_json_add_number(res, "id", (double)id);
+    csilk_json_add_string(res, "message", "预算配置已删除");
+    return ai_tool_json_serialize_free(res);
+}
+
+static char*
+exec_propose_delete_savings_goal(const ai_tool_t*         tool,
+                                 const ai_tool_context_t* ctx,
+                                 const csilk_json_t*      args)
+{
+    (void)tool;
+    if (!ai_tool_ctx_valid(ctx)) {
+        return ai_tool_json_error("invalid context", 0);
+    }
+
+    int64_t goal_id = args ? db_get_int(args, "goal_id") : 0;
+    if (goal_id <= 0 && args) {
+        goal_id = db_get_int(args, "id");
+    }
+    if (goal_id <= 0) {
+        return ai_tool_json_error("missing goal_id", 1002);
+    }
+
+    csilk_json_t* cur = mf_ai_repo_savings_goal_get(ctx->pool, ctx->user_id, goal_id);
+    if (!cur) {
+        return ai_tool_json_error("储蓄目标不存在或无权限", 1003);
+    }
+    const char* name = csilk_json_get_string(cur, "name") ? csilk_json_get_string(cur, "name") : "";
+    double      tgt = db_get_num(cur, "target_amount");
+    double      cur_amt = db_get_num(cur, "current_amount");
+
+    csilk_json_t* proposed_args = csilk_json_object();
+    csilk_json_add_number(proposed_args, "goal_id", (double)goal_id);
+
+    char amt_buf[96], summary[160];
+    snprintf(amt_buf, sizeof(amt_buf), "¥%.2f / ¥%.2f", cur_amt, tgt);
+    snprintf(summary, sizeof(summary), "删除储蓄目标 #%lld · %s", (long long)goal_id, name);
+
+    csilk_json_t* details = csilk_json_array();
+    ai_tool_detail_add(details, "目标名称", name, false);
+    ai_tool_detail_add(details, "已攒 / 目标", amt_buf, true);
+
+    csilk_json_t* extra = csilk_json_object();
+    csilk_json_add_string(extra, "operation", "delete");
+    csilk_json_add_string(extra, "risk_level", "high");
+    csilk_json_add_string(extra, "danger_warning", "删除后该储蓄目标将被永久移除，不可撤销");
+    csilk_json_add_string(extra, "target_summary", summary);
+    csilk_json_add_array(extra, "target_details", details);
+
+    csilk_json_free(cur);
+
+    char* out = ai_tool_propose_finalize(
+        ctx, "delete_savings_goal", "confirm_proposed_delete_savings_goal", AI_RISK_HIGH, proposed_args, extra);
+    csilk_json_free(proposed_args);
+    csilk_json_free(extra);
+    return out;
+}
+
+static char*
+exec_confirm_proposed_delete_savings_goal(const ai_tool_t*         tool,
+                                          const ai_tool_context_t* ctx,
+                                          const csilk_json_t*      args)
+{
+    (void)tool;
+    char* verr = ai_tool_confirm_verify(ctx, "confirm_proposed_delete_savings_goal", args);
+    if (verr) {
+        return verr;
+    }
+
+    int64_t goal_id = db_get_int(args, "goal_id");
+    if (mf_ai_repo_savings_goal_delete(ctx->pool, ctx->user_id, goal_id) != 0) {
+        return ai_tool_json_error("储蓄目标不存在或删除失败", 1003);
+    }
+
+    csilk_json_t* res = csilk_json_object();
+    csilk_json_add_bool(res, "success", true);
+    csilk_json_add_number(res, "id", (double)goal_id);
+    csilk_json_add_string(res, "message", "储蓄目标已删除");
+    return ai_tool_json_serialize_free(res);
+}
+
 static const ai_tool_spec_t s_budget_tool_specs[] = {
     {
         .name = "get_budget_status",
@@ -647,6 +954,103 @@ static const ai_tool_spec_t s_budget_tool_specs[] = {
             AI_TOOL_PARAM("current_amount", "number", "当前已攒金额"),
             AI_TOOL_PARAM("deadline", "string", "截止日期 YYYY-MM-DD"),
             AI_TOOL_PARAM("note", "string", "备注"),
+            AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
+        },
+    },
+    {
+        .name = "propose_set_budget",
+        .description = "拟设置或调整月度总预算或指定支出分类的月度预算上限，生成确认草案（action_type: set_budget）",
+        .permission = AI_PERM_WRITE,
+        .risk = AI_RISK_MEDIUM,
+        .is_mutation = true,
+        .requires_id = true,
+        .execute = exec_propose_set_budget,
+        .param_count = 5,
+        .params = {
+            AI_TOOL_PARAM_REQ("monthly_limit", "number", "月度预算上限金额（必须大于 0）"),
+            AI_TOOL_PARAM("category_id", "integer", "支出分类 ID（0 或不填表示月度总预算）"),
+            AI_TOOL_PARAM("category_name", "string", "支出分类名称（如 餐饮、交通；不填或填'月度总预算'表示总预算）"),
+            AI_TOOL_PARAM("alert_threshold_pct", "number", "预警阈值百分比（默认 80）"),
+            AI_TOOL_PARAM("note", "string", "可选备注"),
+        },
+    },
+    {
+        .name = "confirm_proposed_set_budget",
+        .description = "用户确认保存月度预算上限",
+        .action_type = "set_budget",
+        .permission = AI_PERM_WRITE,
+        .risk = AI_RISK_HIGH,
+        .is_mutation = true,
+        .requires_id = true,
+        .internal_only = true,
+        .execute = exec_confirm_proposed_set_budget,
+        .param_count = 6,
+        .params = {
+            AI_TOOL_PARAM("ledger_id", "integer", "账本 ID"),
+            AI_TOOL_PARAM("category_id", "integer", "分类 ID"),
+            AI_TOOL_PARAM_REQ("monthly_limit", "number", "月度上限"),
+            AI_TOOL_PARAM("alert_threshold_pct", "number", "预警阈值"),
+            AI_TOOL_PARAM("note", "string", "备注"),
+            AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
+        },
+    },
+    {
+        .name = "propose_delete_budget",
+        .description = "拟删除指定的月度预算上限配置，生成高危确认卡片（action_type: delete_budget）",
+        .permission = AI_PERM_WRITE,
+        .risk = AI_RISK_HIGH,
+        .is_mutation = true,
+        .requires_id = true,
+        .execute = exec_propose_delete_budget,
+        .param_count = 3,
+        .params = {
+            AI_TOOL_PARAM("budget_id", "integer", "预算配置 ID"),
+            AI_TOOL_PARAM("category_id", "integer", "支出分类 ID（0 表示总预算）"),
+            AI_TOOL_PARAM("category_name", "string", "支出分类名称"),
+        },
+    },
+    {
+        .name = "confirm_proposed_delete_budget",
+        .description = "用户确认删除月度预算配置",
+        .action_type = "delete_budget",
+        .permission = AI_PERM_WRITE,
+        .risk = AI_RISK_HIGH,
+        .is_mutation = true,
+        .requires_id = true,
+        .internal_only = true,
+        .execute = exec_confirm_proposed_delete_budget,
+        .param_count = 2,
+        .params = {
+            AI_TOOL_PARAM_REQ("id", "integer", "预算 ID"),
+            AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
+        },
+    },
+    {
+        .name = "propose_delete_savings_goal",
+        .description = "拟删除指定储蓄目标，生成高危确认卡片（action_type: delete_savings_goal）",
+        .permission = AI_PERM_WRITE,
+        .risk = AI_RISK_HIGH,
+        .is_mutation = true,
+        .requires_id = true,
+        .execute = exec_propose_delete_savings_goal,
+        .param_count = 1,
+        .params = {
+            AI_TOOL_PARAM_REQ("goal_id", "integer", "待删除储蓄目标 ID"),
+        },
+    },
+    {
+        .name = "confirm_proposed_delete_savings_goal",
+        .description = "用户确认删除储蓄目标",
+        .action_type = "delete_savings_goal",
+        .permission = AI_PERM_WRITE,
+        .risk = AI_RISK_HIGH,
+        .is_mutation = true,
+        .requires_id = true,
+        .internal_only = true,
+        .execute = exec_confirm_proposed_delete_savings_goal,
+        .param_count = 2,
+        .params = {
+            AI_TOOL_PARAM_REQ("goal_id", "integer", "目标 ID"),
             AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
         },
     },

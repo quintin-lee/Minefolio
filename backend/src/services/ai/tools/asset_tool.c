@@ -1,9 +1,12 @@
 #include "services/ai/tools/asset_tool.h"
 #include "services/ai/tools/tool_spec.h"
 #include "services/ai/tools/tool_helpers.h"
+#include "application/account/usecases.h"
+#include "application/asset/usecases.h"
 #include "infrastructure/repositories/asset_repo_impl.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
 #include "common/db.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -162,6 +165,404 @@ exec_get_asset_breakdown(const ai_tool_t*         tool,
     return s;
 }
 
+static char*
+exec_propose_create_asset(const ai_tool_t*         tool,
+                          const ai_tool_context_t* ctx,
+                          const csilk_json_t*      args)
+{
+    (void)tool;
+    if (!ai_tool_ctx_valid(ctx)) {
+        return ai_tool_json_error("invalid context", 0);
+    }
+
+    const char* name = args ? csilk_json_get_string(args, "name") : NULL;
+    int64_t     cat_id_in = args ? db_get_int(args, "category_id") : 0;
+    const char* cat_name_in = args ? csilk_json_get_string(args, "category_name") : NULL;
+    int64_t     acct_id_in = args ? db_get_int(args, "account_id") : 0;
+    const char* acct_name_in = args ? csilk_json_get_string(args, "account_name") : NULL;
+    double      current_value = args ? db_get_num(args, "current_value") : 0.0;
+    double      quantity = args ? db_get_num(args, "quantity") : 0.0;
+    double      cost_basis = args ? db_get_num(args, "cost_basis") : 0.0;
+    double      net_value = args ? db_get_num(args, "net_value") : 0.0;
+    const char* currency = args ? csilk_json_get_string(args, "currency") : NULL;
+    const char* symbol = args ? csilk_json_get_string(args, "symbol") : "";
+    const char* note = args ? csilk_json_get_string(args, "note") : "";
+
+    if (!name || !name[0]) {
+        return ai_tool_json_error("资产名称不能为空", 1002);
+    }
+    if (current_value < 0.0 || quantity < 0.0 || cost_basis < 0.0 || net_value < 0.0) {
+        return ai_tool_json_error("资产金额、份额、成本与净值不能为负数", 1002);
+    }
+    if (!currency || !currency[0]) {
+        currency = "CNY";
+    }
+
+    int64_t ledger_id = ai_tool_resolve_ledger_id(ctx, args, true);
+
+    /* 匹配资产分类 */
+    int64_t       matched_cat_id = 0;
+    char          matched_cat_name[128] = {0};
+    csilk_json_t* cats = mf_ai_repo_category_list(ctx->pool, ctx->user_id, "asset");
+    if (cats && csilk_json_is_array(cats)) {
+        size_t n = csilk_json_array_size(cats);
+        for (size_t i = 0; i < n; i++) {
+            const csilk_json_t* c = csilk_json_array_get(cats, i);
+            int64_t             cid = db_get_int(c, "id");
+            const char*         cn = csilk_json_get_string(c, "name");
+            if (cat_id_in > 0 && cid == cat_id_in) {
+                matched_cat_id = cid;
+                snprintf(matched_cat_name, sizeof(matched_cat_name), "%s", cn ? cn : "");
+                break;
+            }
+            if (cat_id_in <= 0 && cat_name_in && cat_name_in[0] && cn &&
+                ai_tool_str_icontains(cn, cat_name_in)) {
+                matched_cat_id = cid;
+                snprintf(matched_cat_name, sizeof(matched_cat_name), "%s", cn);
+                break;
+            }
+            if (cat_id_in <= 0 && (!cat_name_in || !cat_name_in[0]) && i == 0) {
+                matched_cat_id = cid;
+                snprintf(matched_cat_name, sizeof(matched_cat_name), "%s", cn ? cn : "");
+            }
+        }
+        csilk_json_free(cats);
+    }
+    if (matched_cat_id <= 0) {
+        return ai_tool_json_error("未匹配到资产分类（type=asset），请先通过 get_categories(type='asset') 确认",
+                                  1003);
+    }
+
+    /* 匹配可选所属账户容器 */
+    int64_t matched_acct_id = acct_id_in > 0 ? acct_id_in : 0;
+    char    matched_acct_name[128] = {0};
+    if (acct_id_in > 0 || (acct_name_in && acct_name_in[0])) {
+        csilk_json_t* accts = NULL;
+        int64_t       atot = 0;
+        if (account_usecase_query(ctx->pool, ctx->user_id, ledger_id, 0, &accts, &atot) == 0 &&
+            accts && csilk_json_is_array(accts)) {
+            for (size_t i = 0; i < csilk_json_array_size(accts); i++) {
+                const csilk_json_t* a = csilk_json_array_get(accts, i);
+                int64_t             aid = db_get_int(a, "id");
+                const char*         an = csilk_json_get_string(a, "name");
+                if ((acct_id_in > 0 && aid == acct_id_in) ||
+                    (acct_name_in && acct_name_in[0] && an &&
+                     ai_tool_str_icontains(an, acct_name_in))) {
+                    matched_acct_id = aid;
+                    snprintf(matched_acct_name, sizeof(matched_acct_name), "%s", an ? an : "");
+                    break;
+                }
+            }
+            csilk_json_free(accts);
+        }
+        if (!matched_acct_name[0]) {
+            return ai_tool_json_error("未匹配到目标归属账户", 1003);
+        }
+    }
+
+    csilk_json_t* proposed_args = csilk_json_object();
+    csilk_json_add_number(proposed_args, "ledger_id", (double)ledger_id);
+    csilk_json_add_number(proposed_args, "category_id", (double)matched_cat_id);
+    csilk_json_add_number(proposed_args, "account_id", (double)matched_acct_id);
+    csilk_json_add_string(proposed_args, "name", name);
+    csilk_json_add_number(proposed_args, "current_value", current_value);
+    csilk_json_add_string(proposed_args, "currency", currency);
+    csilk_json_add_number(proposed_args, "quantity", quantity);
+    csilk_json_add_number(proposed_args, "cost_basis", cost_basis);
+    csilk_json_add_number(proposed_args, "net_value", net_value);
+    csilk_json_add_string(proposed_args, "symbol", symbol ? symbol : "");
+    csilk_json_add_string(proposed_args, "note", note ? note : "");
+
+    char val_buf[64];
+    snprintf(val_buf, sizeof(val_buf), "%.2f %s", current_value, currency);
+    csilk_json_t* details = csilk_json_array();
+    ai_tool_detail_add(details, "资产名称", name, false);
+    ai_tool_detail_add(details, "资产分类", matched_cat_name, false);
+    ai_tool_detail_add(details, "初始估值", val_buf, true);
+    if (matched_acct_name[0]) {
+        ai_tool_detail_add(details, "归属账户", matched_acct_name, false);
+    }
+    if (symbol && symbol[0]) {
+        ai_tool_detail_add(details, "标的代码", symbol, false);
+    }
+
+    csilk_json_t* extra = csilk_json_object();
+    csilk_json_add_string(extra, "operation", "create");
+    csilk_json_add_string(extra, "target_summary", name);
+    csilk_json_add_string(extra, "category_name", matched_cat_name);
+    csilk_json_add_string(extra, "account_name", matched_acct_name);
+    csilk_json_add_array(extra, "target_details", details);
+
+    ai_risk_level_t risk = (current_value >= 50000.0) ? AI_RISK_HIGH : AI_RISK_MEDIUM;
+    char*           out = ai_tool_propose_finalize(
+        ctx, "create_asset", "confirm_proposed_create_asset", risk, proposed_args, extra);
+    csilk_json_free(proposed_args);
+    csilk_json_free(extra);
+    return out;
+}
+
+static char*
+exec_confirm_proposed_create_asset(const ai_tool_t*         tool,
+                                   const ai_tool_context_t* ctx,
+                                   const csilk_json_t*      args)
+{
+    (void)tool;
+    char* verr = ai_tool_confirm_verify(ctx, "confirm_proposed_create_asset", args);
+    if (verr) {
+        return verr;
+    }
+
+    create_asset_cmd_t cmd = {
+        .user_id = ctx->user_id,
+        .ledger_id = db_get_int(args, "ledger_id"),
+        .category_id = db_get_int(args, "category_id"),
+        .account_id = db_get_int(args, "account_id"),
+        .name = csilk_json_get_string(args, "name"),
+        .current_value = db_get_num(args, "current_value"),
+        .currency = csilk_json_get_string(args, "currency"),
+        .note = csilk_json_get_string(args, "note"),
+        .quantity = db_get_num(args, "quantity"),
+        .cost_basis = db_get_num(args, "cost_basis"),
+        .net_value = db_get_num(args, "net_value"),
+        .symbol = csilk_json_get_string(args, "symbol"),
+    };
+    asset_usecase_result_t ares = {0};
+    if (asset_usecase_create(ctx->pool, &cmd, &ares) != 0 || ares.code != 0) {
+        return ai_tool_json_error(ares.message[0] ? ares.message : "创建资产失败",
+                                  ares.code ? ares.code : 1002);
+    }
+
+    csilk_json_t* res = csilk_json_object();
+    csilk_json_add_bool(res, "success", true);
+    csilk_json_add_number(res, "id", (double)ares.id);
+    csilk_json_add_string(res, "message", "资产已创建");
+    return ai_tool_json_serialize_free(res);
+}
+
+static char*
+exec_propose_update_asset(const ai_tool_t*         tool,
+                          const ai_tool_context_t* ctx,
+                          const csilk_json_t*      args)
+{
+    (void)tool;
+    if (!ai_tool_ctx_valid(ctx)) {
+        return ai_tool_json_error("invalid context", 0);
+    }
+
+    int64_t asset_id = args ? db_get_int(args, "asset_id") : 0;
+    if (asset_id <= 0 && args) {
+        asset_id = db_get_int(args, "id");
+    }
+    if (asset_id <= 0) {
+        return ai_tool_json_error("missing asset_id", 1002);
+    }
+
+    csilk_json_t* raw_arr = asset_get_raw((csilk_db_pool_t*)ctx->pool, ctx->user_id, asset_id);
+    if (!raw_arr || csilk_json_array_size(raw_arr) == 0) {
+        if (raw_arr) csilk_json_free(raw_arr);
+        return ai_tool_json_error("资产不存在或无权限", 1003);
+    }
+    const csilk_json_t* cur = csilk_json_array_get(raw_arr, 0);
+
+    const char* cur_name = csilk_json_get_string(cur, "name") ? csilk_json_get_string(cur, "name") : "";
+    double      cur_val = db_get_num(cur, "current_value");
+    double      cur_qty = db_get_num(cur, "quantity");
+    double      cur_cost = db_get_num(cur, "cost_basis");
+    double      cur_net = db_get_num(cur, "net_value");
+    const char* cur_sym = csilk_json_get_string(cur, "symbol") ? csilk_json_get_string(cur, "symbol") : "";
+    const char* cur_cur =
+        csilk_json_get_string(cur, "currency") ? csilk_json_get_string(cur, "currency") : "CNY";
+    const char* cur_note = csilk_json_get_string(cur, "note") ? csilk_json_get_string(cur, "note") : "";
+
+    const char* in_name = args ? csilk_json_get_string(args, "name") : NULL;
+    const char* new_name = (in_name && in_name[0]) ? in_name : cur_name;
+    const char* in_sym = args ? csilk_json_get_string(args, "symbol") : NULL;
+    const char* new_sym = (args && csilk_json_get(args, "symbol")) ? (in_sym ? in_sym : "") : cur_sym;
+    const char* in_cur = args ? csilk_json_get_string(args, "currency") : NULL;
+    const char* new_cur = (in_cur && in_cur[0]) ? in_cur : cur_cur;
+    const char* in_note = args ? csilk_json_get_string(args, "note") : NULL;
+    const char* new_note = (args && csilk_json_get(args, "note")) ? (in_note ? in_note : "") : cur_note;
+
+    bool   has_qty = (args && csilk_json_get(args, "quantity") != NULL);
+    bool   has_cost = (args && csilk_json_get(args, "cost_basis") != NULL);
+    bool   has_net = (args && csilk_json_get(args, "net_value") != NULL);
+    bool   has_val = (args && csilk_json_get(args, "current_value") != NULL);
+    double new_qty = has_qty ? db_get_num(args, "quantity") : cur_qty;
+    double new_cost = has_cost ? db_get_num(args, "cost_basis") : cur_cost;
+    double new_net = has_net ? db_get_num(args, "net_value") : cur_net;
+    double new_val = has_val ? db_get_num(args, "current_value") : cur_val;
+
+    csilk_json_t* diff = csilk_json_array();
+    ai_tool_diff_add(diff, "name", "资产名称", cur_name, new_name, false);
+    ai_tool_diff_add_num(diff, "current_value", "当前估值", cur_val, new_val, "", 2, true);
+    if (has_qty) ai_tool_diff_add_num(diff, "quantity", "持有份额", cur_qty, new_qty, "", 4, false);
+    if (has_cost) ai_tool_diff_add_num(diff, "cost_basis", "总成本", cur_cost, new_cost, "", 2, true);
+    if (has_net) ai_tool_diff_add_num(diff, "net_value", "单位净值", cur_net, new_net, "", 4, true);
+    ai_tool_diff_add(diff, "symbol", "代码", cur_sym, new_sym, false);
+    ai_tool_diff_add(diff, "currency", "币种", cur_cur, new_cur, false);
+    ai_tool_diff_add(diff, "note", "备注", cur_note, new_note, false);
+
+    if (csilk_json_array_size(diff) == 0) {
+        csilk_json_free(diff);
+        csilk_json_free(raw_arr);
+        return ai_tool_json_error("未检测到资产字段变更", 1002);
+    }
+
+    csilk_json_t* proposed_args = csilk_json_object();
+    csilk_json_add_number(proposed_args, "id", (double)asset_id);
+    csilk_json_add_string(proposed_args, "name", new_name);
+    csilk_json_add_number(proposed_args, "current_value", has_val ? new_val : 0.0);
+    csilk_json_add_string(proposed_args, "currency", new_cur);
+    csilk_json_add_string(proposed_args, "symbol", new_sym);
+    csilk_json_add_string(proposed_args, "note", new_note);
+    csilk_json_add_bool(proposed_args, "has_quantity", has_qty);
+    csilk_json_add_number(proposed_args, "quantity", new_qty);
+    csilk_json_add_bool(proposed_args, "has_cost_basis", has_cost);
+    csilk_json_add_number(proposed_args, "cost_basis", new_cost);
+    csilk_json_add_bool(proposed_args, "has_net_value", has_net);
+    csilk_json_add_number(proposed_args, "net_value", new_net);
+
+    char summary[160];
+    snprintf(summary, sizeof(summary), "资产 #%lld · %s", (long long)asset_id, cur_name);
+    csilk_json_t* extra = csilk_json_object();
+    csilk_json_add_string(extra, "operation", "update");
+    csilk_json_add_string(extra, "target_summary", summary);
+    csilk_json_add_array(extra, "diff", diff);
+
+    csilk_json_free(raw_arr);
+
+    ai_risk_level_t risk = (new_val >= 50000.0) ? AI_RISK_HIGH : AI_RISK_MEDIUM;
+    char*           out = ai_tool_propose_finalize(
+        ctx, "update_asset", "confirm_proposed_update_asset", risk, proposed_args, extra);
+    csilk_json_free(proposed_args);
+    csilk_json_free(extra);
+    return out;
+}
+
+static char*
+exec_confirm_proposed_update_asset(const ai_tool_t*         tool,
+                                   const ai_tool_context_t* ctx,
+                                   const csilk_json_t*      args)
+{
+    (void)tool;
+    char* verr = ai_tool_confirm_verify(ctx, "confirm_proposed_update_asset", args);
+    if (verr) {
+        return verr;
+    }
+
+    update_asset_cmd_t cmd = {
+        .user_id = ctx->user_id,
+        .id = db_get_int(args, "id"),
+        .name = csilk_json_get_string(args, "name"),
+        .current_value = db_get_num(args, "current_value"),
+        .currency = csilk_json_get_string(args, "currency"),
+        .symbol = csilk_json_get_string(args, "symbol"),
+        .note = csilk_json_get_string(args, "note"),
+        .has_quantity = csilk_json_get_bool(args, "has_quantity"),
+        .quantity = db_get_num(args, "quantity"),
+        .has_cost_basis = csilk_json_get_bool(args, "has_cost_basis"),
+        .cost_basis = db_get_num(args, "cost_basis"),
+        .has_net_value = csilk_json_get_bool(args, "has_net_value"),
+        .net_value = db_get_num(args, "net_value"),
+    };
+    asset_usecase_result_t ares = {0};
+    if (asset_usecase_update(ctx->pool, &cmd, &ares) != 0 || ares.code != 0) {
+        return ai_tool_json_error(ares.message[0] ? ares.message : "更新资产失败",
+                                  ares.code ? ares.code : 1002);
+    }
+
+    csilk_json_t* res = csilk_json_object();
+    csilk_json_add_bool(res, "success", true);
+    csilk_json_add_number(res, "id", (double)cmd.id);
+    csilk_json_add_string(res, "message", "资产属性与持仓估值已更新");
+    return ai_tool_json_serialize_free(res);
+}
+
+static char*
+exec_propose_delete_asset(const ai_tool_t*         tool,
+                          const ai_tool_context_t* ctx,
+                          const csilk_json_t*      args)
+{
+    (void)tool;
+    if (!ai_tool_ctx_valid(ctx)) {
+        return ai_tool_json_error("invalid context", 0);
+    }
+
+    int64_t asset_id = args ? db_get_int(args, "asset_id") : 0;
+    if (asset_id <= 0 && args) {
+        asset_id = db_get_int(args, "id");
+    }
+    if (asset_id <= 0) {
+        return ai_tool_json_error("missing asset_id", 1002);
+    }
+
+    csilk_json_t* raw_arr = asset_get_raw((csilk_db_pool_t*)ctx->pool, ctx->user_id, asset_id);
+    if (!raw_arr || csilk_json_array_size(raw_arr) == 0) {
+        if (raw_arr) csilk_json_free(raw_arr);
+        return ai_tool_json_error("资产不存在或无权限", 1003);
+    }
+    const csilk_json_t* cur = csilk_json_array_get(raw_arr, 0);
+    const char* cur_name = csilk_json_get_string(cur, "name") ? csilk_json_get_string(cur, "name") : "";
+    const char* cur_cur =
+        csilk_json_get_string(cur, "currency") ? csilk_json_get_string(cur, "currency") : "CNY";
+    double cur_val = db_get_num(cur, "current_value");
+
+    csilk_json_t* proposed_args = csilk_json_object();
+    csilk_json_add_number(proposed_args, "id", (double)asset_id);
+
+    char val_buf[64], summary[160];
+    snprintf(val_buf, sizeof(val_buf), "%.2f %s", cur_val, cur_cur);
+    snprintf(summary, sizeof(summary), "删除资产 #%lld · %s", (long long)asset_id, cur_name);
+
+    csilk_json_t* details = csilk_json_array();
+    ai_tool_detail_add(details, "资产名称", cur_name, false);
+    ai_tool_detail_add(details, "当前估值", val_buf, true);
+
+    csilk_json_t* extra = csilk_json_object();
+    csilk_json_add_string(extra, "operation", "delete");
+    csilk_json_add_string(extra, "risk_level", "high");
+    csilk_json_add_string(
+        extra, "danger_warning", "删除资产将移除该标的及其关联记录，且不可撤销");
+    csilk_json_add_string(extra, "target_summary", summary);
+    csilk_json_add_array(extra, "target_details", details);
+
+    csilk_json_free(raw_arr);
+
+    char* out = ai_tool_propose_finalize(
+        ctx, "delete_asset", "confirm_proposed_delete_asset", AI_RISK_HIGH, proposed_args, extra);
+    csilk_json_free(proposed_args);
+    csilk_json_free(extra);
+    return out;
+}
+
+static char*
+exec_confirm_proposed_delete_asset(const ai_tool_t*         tool,
+                                   const ai_tool_context_t* ctx,
+                                   const csilk_json_t*      args)
+{
+    (void)tool;
+    char* verr = ai_tool_confirm_verify(ctx, "confirm_proposed_delete_asset", args);
+    if (verr) {
+        return verr;
+    }
+
+    delete_asset_cmd_t cmd = {
+        .user_id = ctx->user_id,
+        .id = db_get_int(args, "id"),
+    };
+    asset_usecase_result_t ares = {0};
+    if (asset_usecase_delete(ctx->pool, &cmd, &ares) != 0 || ares.code != 0) {
+        return ai_tool_json_error(ares.message[0] ? ares.message : "删除资产失败",
+                                  ares.code ? ares.code : 1004);
+    }
+
+    csilk_json_t* res = csilk_json_object();
+    csilk_json_add_bool(res, "success", true);
+    csilk_json_add_number(res, "id", (double)cmd.id);
+    csilk_json_add_string(res, "message", "资产已删除");
+    return ai_tool_json_serialize_free(res);
+}
+
 static const ai_tool_spec_t s_asset_tool_specs[] = {
     {
         .name = "get_assets",
@@ -196,6 +597,132 @@ static const ai_tool_spec_t s_asset_tool_specs[] = {
         .permission = AI_PERM_READ,
         .risk = AI_RISK_LOW,
         .execute = exec_get_asset_breakdown,
+    },
+    {
+        .name = "propose_create_asset",
+        .description = "拟新增资产或负债账户，生成确认草案；须输出 ```action 卡片（action_type: create_asset）由用户确认后创建",
+        .permission = AI_PERM_WRITE,
+        .risk = AI_RISK_MEDIUM,
+        .is_mutation = true,
+        .requires_id = true,
+        .execute = exec_propose_create_asset,
+        .param_count = 11,
+        .params = {
+            AI_TOOL_PARAM_REQ("name", "string", "资产名称（如 招商银行储蓄卡、沪深300ETF）"),
+            AI_TOOL_PARAM("category_id", "integer", "资产分类 ID"),
+            AI_TOOL_PARAM("category_name", "string", "资产分类名称（如 现金、银行卡、股票、基金、信用卡）"),
+            AI_TOOL_PARAM("account_id", "integer", "可选归属账户容器 ID"),
+            AI_TOOL_PARAM("account_name", "string", "可选归属账户名称"),
+            AI_TOOL_PARAM("current_value", "number", "当前余额或估值，默认 0"),
+            AI_TOOL_PARAM("currency", "string", "币种，默认 CNY"),
+            AI_TOOL_PARAM("quantity", "number", "可选初始持仓份额"),
+            AI_TOOL_PARAM("cost_basis", "number", "可选持仓成本"),
+            AI_TOOL_PARAM("net_value", "number", "可选单位净值"),
+            AI_TOOL_PARAM("symbol", "string", "可选行情代码"),
+        },
+    },
+    {
+        .name = "confirm_proposed_create_asset",
+        .description = "用户确认创建资产",
+        .action_type = "create_asset",
+        .permission = AI_PERM_WRITE,
+        .risk = AI_RISK_HIGH,
+        .is_mutation = true,
+        .requires_id = true,
+        .internal_only = true,
+        .execute = exec_confirm_proposed_create_asset,
+        .param_count = 12,
+        .params = {
+            AI_TOOL_PARAM("ledger_id", "integer", "账本 ID"),
+            AI_TOOL_PARAM_REQ("category_id", "integer", "资产分类 ID"),
+            AI_TOOL_PARAM("account_id", "integer", "归属账户 ID"),
+            AI_TOOL_PARAM_REQ("name", "string", "资产名称"),
+            AI_TOOL_PARAM("current_value", "number", "当前估值"),
+            AI_TOOL_PARAM("currency", "string", "币种"),
+            AI_TOOL_PARAM("quantity", "number", "份额"),
+            AI_TOOL_PARAM("cost_basis", "number", "成本"),
+            AI_TOOL_PARAM("net_value", "number", "净值"),
+            AI_TOOL_PARAM("symbol", "string", "代码"),
+            AI_TOOL_PARAM("note", "string", "备注"),
+            AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
+        },
+    },
+    {
+        .name = "propose_update_asset",
+        .description = "拟修改指定资产名称、估值、持仓份额/净值或备注，生成字段 Diff 确认卡片（action_type: update_asset）",
+        .permission = AI_PERM_WRITE,
+        .risk = AI_RISK_MEDIUM,
+        .is_mutation = true,
+        .requires_id = true,
+        .execute = exec_propose_update_asset,
+        .param_count = 9,
+        .params = {
+            AI_TOOL_PARAM_REQ("asset_id", "integer", "待修改资产 ID"),
+            AI_TOOL_PARAM("name", "string", "新资产名称"),
+            AI_TOOL_PARAM("current_value", "number", "新当前余额/估值"),
+            AI_TOOL_PARAM("quantity", "number", "新持仓份额"),
+            AI_TOOL_PARAM("cost_basis", "number", "新成本基础"),
+            AI_TOOL_PARAM("net_value", "number", "新单位净值"),
+            AI_TOOL_PARAM("symbol", "string", "新标的代码"),
+            AI_TOOL_PARAM("currency", "string", "新币种"),
+            AI_TOOL_PARAM("note", "string", "新备注"),
+        },
+    },
+    {
+        .name = "confirm_proposed_update_asset",
+        .description = "用户确认更新资产属性或持仓估值",
+        .action_type = "update_asset",
+        .permission = AI_PERM_WRITE,
+        .risk = AI_RISK_HIGH,
+        .is_mutation = true,
+        .requires_id = true,
+        .internal_only = true,
+        .execute = exec_confirm_proposed_update_asset,
+        .param_count = 13,
+        .params = {
+            AI_TOOL_PARAM_REQ("id", "integer", "资产 ID"),
+            AI_TOOL_PARAM("name", "string", "名称"),
+            AI_TOOL_PARAM("current_value", "number", "估值"),
+            AI_TOOL_PARAM("currency", "string", "币种"),
+            AI_TOOL_PARAM("symbol", "string", "代码"),
+            AI_TOOL_PARAM("note", "string", "备注"),
+            AI_TOOL_PARAM("has_quantity", "boolean", "更新份额标记"),
+            AI_TOOL_PARAM("quantity", "number", "份额"),
+            AI_TOOL_PARAM("has_cost_basis", "boolean", "更新成本标记"),
+            AI_TOOL_PARAM("cost_basis", "number", "成本"),
+            AI_TOOL_PARAM("has_net_value", "boolean", "更新净值标记"),
+            AI_TOOL_PARAM("net_value", "number", "净值"),
+            AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
+        },
+    },
+    {
+        .name = "propose_delete_asset",
+        .description = "拟删除指定资产账户，生成高危确认卡片（action_type: delete_asset）",
+        .permission = AI_PERM_WRITE,
+        .risk = AI_RISK_HIGH,
+        .is_mutation = true,
+        .requires_id = true,
+        .execute = exec_propose_delete_asset,
+        .param_count = 1,
+        .params = {
+            AI_TOOL_PARAM_REQ("asset_id", "integer", "待删除资产 ID"),
+        },
+    },
+    {
+        .name = "confirm_proposed_delete_asset",
+        .description = "用户确认删除资产",
+        .action_type = "delete_asset",
+        .permission = AI_PERM_WRITE,
+        .risk = AI_RISK_HIGH,
+        .is_mutation = true,
+        .requires_id = true,
+        .internal_only = true,
+        .execute = exec_confirm_proposed_delete_asset,
+        .param_count = 2,
+        .params = {
+            AI_TOOL_PARAM_REQ("id", "integer", "资产 ID"),
+            AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
+        },
     },
 };
 

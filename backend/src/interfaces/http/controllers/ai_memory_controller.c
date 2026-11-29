@@ -82,7 +82,7 @@ api_ai_memories_create_handler(csilk_ctx_t* c)
         return;
     }
 
-    const char* kind = csilk_json_get_string(body, "kind");
+    const char* raw_kind = csilk_json_get_string(body, "kind");
     const char* raw_content = csilk_json_get_string(body, "content");
     const char* raw_title = csilk_json_get_string(body, "title");
     const char* raw_key = csilk_json_get_string(body, "memory_key");
@@ -92,11 +92,13 @@ api_ai_memories_create_handler(csilk_ctx_t* c)
                               ? (csilk_json_get_bool(body, "enabled") || db_get_int(body, "enabled") ? 1 : 0)
                               : 1;
 
-    if (!kind || !ai_user_memory_validate_kind(kind)) {
+    if (!raw_kind || !ai_user_memory_validate_kind(raw_kind)) {
         csilk_json_free(body);
         respond_bad_request(c, "kind 必须为 profile / preference / rule / fact");
         return;
     }
+    char kind[32] = {0};
+    snprintf(kind, sizeof(kind), "%s", raw_kind);
     if (ledger_id > 0) {
         char role[32] = {0};
         if (!ledger_get_user_role(db_get_pool(), ledger_id, user_id, role, sizeof(role)) ||
