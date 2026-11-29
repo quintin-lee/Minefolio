@@ -197,6 +197,12 @@ CREATE TABLE IF NOT EXISTS category_seed_state (
     PRIMARY KEY (user_id, ledger_id)
 );
 
+-- 默认标签种子状态（按用户追踪；V041，幂等懒种子）
+CREATE TABLE IF NOT EXISTS tag_seed_state (
+    user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    seeded_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- AI chat: sessions and messages
 CREATE TABLE IF NOT EXISTS ai_sessions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
