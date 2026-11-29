@@ -59,7 +59,7 @@
         <MarketSyncSettings />
       </el-tab-pane>
 
-      <el-tab-pane name="backup" lazy>
+      <el-tab-pane v-if="auth.isAdmin" name="backup" lazy>
         <template #label>
           <Icon icon="ph:database" width="16" />
           <span class="tab-label">{{ t('settings.tabBackup') }}</span>
@@ -95,7 +95,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onErrorCaptured, onMounted, onBeforeUnmount } from 'vue'
+import { ref, watch, onErrorCaptured, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Icon } from '@iconify/vue'
@@ -129,9 +129,18 @@ const ALLOWED_TABS = new Set([
   'users',
   'appearance',
 ])
+// 仅实例管理员可用的设置项（后端 /api/system/backup/* 与 /api/admin/* 均已做 admin 校验）
+const ADMIN_TABS = new Set(['users', 'backup'])
 const rawTab = typeof route?.query?.tab === 'string' ? route.query.tab : ''
-const initialTab = ALLOWED_TABS.has(rawTab) && (rawTab !== 'users' || auth.isAdmin) ? rawTab : 'profile'
+const initialTab = ALLOWED_TABS.has(rawTab) && (!ADMIN_TABS.has(rawTab) || auth.isAdmin) ? rawTab : 'profile'
 const activeTab = ref(initialTab)
+
+// 会话期间角色被撤销/登出时，避免停留在已隐藏的受保护 tab 造成空白页
+watch(() => auth.isAdmin, (isAdmin) => {
+  if (!isAdmin && ADMIN_TABS.has(activeTab.value)) {
+    activeTab.value = 'profile'
+  }
+})
 const tabPosition = ref<'left' | 'top'>(
   typeof window !== 'undefined' && window.innerWidth < 900 ? 'top' : 'left'
 )
