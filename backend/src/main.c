@@ -35,6 +35,7 @@
 #include "interfaces/http/controllers/skill_controller.h"
 #include "interfaces/http/controllers/scheduler_controller.h"
 #include "interfaces/http/controllers/task_controller.h"
+#include "interfaces/http/controllers/insight_controller.h"
 #include "services/market/market_scheduler.h"
 #include "core/ledger/ledger_engine.h"
 #include "core/scheduler/scheduler_engine.h"
@@ -300,6 +301,7 @@ main(int argc, char** argv)
     register_im_bot_instance_routes(app);
     register_scheduler_routes(app);
     register_task_routes(app);
+    register_insight_routes(app);
     csilk_admin_serve_secure(app, "/csilk-admin", jwt_admin_middleware_wrapper);
 
     const char* dist = "./frontend/dist";

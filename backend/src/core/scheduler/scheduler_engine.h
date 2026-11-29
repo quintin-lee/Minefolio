@@ -27,6 +27,8 @@ typedef struct {
     int (*expire_stale)(void* pool);
     /* Seed built-in scheduled jobs (replaces scheduler_usecase_seed_builtin_jobs). */
     int (*seed_builtin_jobs)(void* pool);
+    /* Run daily proactive financial insights IM digest push. */
+    int (*run_insight_digest)(void* pool);
 } scheduler_push_hooks_t;
 
 /**

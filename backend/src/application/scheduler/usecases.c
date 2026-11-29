@@ -7,6 +7,7 @@
 #include <time.h>
 
 #include "application/ai/im_push_usecases.h"
+#include "application/insight/usecases.h"
 #include "common/db.h"
 #include "core/scheduler/cron_parser.h"
 #include "core/scheduler/scheduler_engine.h"
@@ -50,6 +51,23 @@ scheduler_engine_seed_builtin_hook(void* pool)
     return scheduler_usecase_seed_builtin_jobs(pool);
 }
 
+static int
+insight_digest_push_adapter(
+    void* pool, int64_t user_id, const char* title, const char* content, void* udata)
+{
+    (void)udata;
+    int64_t push_id = 0;
+    char    err[256] = {0};
+    return im_push_usecase_enqueue(
+        pool, user_id, 0, "scheduler", title, content, 86400, &push_id, err, sizeof(err));
+}
+
+int
+scheduler_engine_insight_digest_hook(void* pool)
+{
+    return insight_usecase_run_daily_digest(pool, insight_digest_push_adapter, NULL);
+}
+
 void
 scheduler_application_register_push_hooks(void)
 {
@@ -57,6 +75,7 @@ scheduler_application_register_push_hooks(void)
         .enqueue = scheduler_engine_enqueue_hook,
         .expire_stale = scheduler_engine_expire_stale_hook,
         .seed_builtin_jobs = scheduler_engine_seed_builtin_hook,
+        .run_insight_digest = scheduler_engine_insight_digest_hook,
     };
     scheduler_engine_register_push_hooks(&hooks);
 }
@@ -701,6 +720,9 @@ scheduler_usecase_seed_builtin_jobs(void* pool)
         {"系统数据库每日自动备份",
          "每日凌晨3点执行 SQLite 在线热备份并自动轮转保留最近7天备份副本",              "0 3 * * *",
          "db_auto_backup",      "silent_db"   },
+        {"AI 主动财务预警每日汇总",
+         "每日晚间巡检已开启预警推送用户的财务高优异常并汇总发送至 IM 通道",           "0 20 * * *",
+         "proactive_insights_digest", "silent_db"},
     };
 
     size_t count = sizeof(seeds) / sizeof(seeds[0]);

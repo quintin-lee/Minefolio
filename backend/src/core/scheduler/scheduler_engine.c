@@ -557,6 +557,20 @@ run_job_task(void* arg)
                          ctx->reason,
                          now_str);
             }
+        } else if (handler && strcmp(handler, "proactive_insights_digest") == 0) {
+            if (s_push_hooks.run_insight_digest) {
+                s_push_hooks.run_insight_digest(ctx->pool);
+            }
+            snprintf(output_summary, sizeof(output_summary), "AI 主动财务预警每日汇总巡检完成");
+            snprintf(output_markdown,
+                     md_cap,
+                     "### 🔔 AI 主动财务预警每日汇总\n\n"
+                     "> **触发源**: %s | **执行时间**: %s\n\n"
+                     "- **巡检范围**: 已开启高优预警推送的用户账本\n"
+                     "- **执行结论**: 已按防打扰去重策略完成汇总检查与投递。\n\n"
+                     "---\n*Minefolio 系统内置任务调度*",
+                     ctx->reason,
+                     now_str);
         } else {
             snprintf(output_summary,
                      sizeof(output_summary),
