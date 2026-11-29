@@ -184,4 +184,29 @@ describe('SyncEngine', () => {
 
     expect(rowsFrom(query('SELECT tag_id FROM expense_tags WHERE expense_id = 9201'))[0].tag_id).toBe(789)
   })
+
+  it('remaps object-shaped tag items in queued daily_expenses payload.tags', async () => {
+    const localTagId = 1_752_160_000_000
+    engine().enqueue('tags', localTagId, 'create', { name: '离线对象标签', color: '#22c55e' })
+    engine().enqueue('daily_expenses', 9301, 'create', {
+      ...COMPLETE_EXPENSE,
+      tags: [
+        { id: localTagId, name: '离线对象标签', color: '#22c55e' },
+        { id: 7, name: '已有标签', color: '#3b82f6' },
+      ],
+    })
+    ;(tagsApi.create as any).mockResolvedValueOnce({ id: 654 })
+    ;(dailyExpensesApi.create as any).mockResolvedValueOnce({ id: 9302 })
+
+    await engine().syncNow()
+
+    expect(dailyExpensesApi.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tags: [
+          { id: 654, name: '离线对象标签', color: '#22c55e' },
+          { id: 7, name: '已有标签', color: '#3b82f6' },
+        ],
+      }),
+    )
+  })
 })
