@@ -1,4 +1,4 @@
-import { Marked, type Tokens } from 'marked'
+import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { resolveInternalLink } from '@/utils/copilot-links'
 
@@ -23,23 +23,18 @@ function safeLinkHook(node: Element): void {
   }
 }
 
-const copilotMarked = new Marked({
-  async: false,
-  breaks: true,
-  renderer: {
-    link({ href, tokens }: Tokens.Link) {
-      const trimmed = typeof href === 'string' ? href.trim() : ''
-      if (trimmed.startsWith('minefolio://')) {
-        const labelHtml = this.parser.parseInline(tokens)
-        if (resolveInternalLink(trimmed)) {
-          return `<span class="mf-copilot-link" role="link" tabindex="0" data-copilot-href="${escapeAttr(trimmed)}">${labelHtml}</span>`
-        }
-        return `<span class="mf-copilot-link-invalid">${labelHtml}</span>`
+function transformCopilotLinks(rawHtml: string): string {
+  return rawHtml.replace(
+    /<a\b[^>]*\bhref=(?:"(minefolio:\/\/[^"]*)"|'(minefolio:\/\/[^']*)')[^>]*>([\s\S]*?)<\/a>/gi,
+    (_full, dqHref: string | undefined, sqHref: string | undefined, innerHtml: string) => {
+      const decodedHref = (dqHref ?? sqHref ?? '').replace(/&amp;/g, '&').trim()
+      if (resolveInternalLink(decodedHref)) {
+        return `<span class="mf-copilot-link" role="link" tabindex="0" data-copilot-href="${escapeAttr(decodedHref)}">${innerHtml}</span>`
       }
-      return false
+      return `<span class="mf-copilot-link-invalid">${innerHtml}</span>`
     },
-  },
-})
+  )
+}
 
 /**
  * Render Markdown text into sanitized HTML with safe external link attributes
@@ -49,8 +44,9 @@ export function renderSafeMarkdown(text?: string): string {
   if (!text) return ''
   DOMPurify.addHook('afterSanitizeAttributes', safeLinkHook)
   try {
-    const rawHtml = copilotMarked.parse(text) as string
-    return DOMPurify.sanitize(rawHtml, {
+    const rawHtml = marked.parse(text, { async: false, breaks: true }) as string
+    const transformed = transformCopilotLinks(rawHtml)
+    return DOMPurify.sanitize(transformed, {
       ADD_ATTR: ['data-copilot-href', 'role', 'tabindex'],
     })
   } catch {
