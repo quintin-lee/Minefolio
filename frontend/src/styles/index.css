@@ -981,7 +981,7 @@ html.dark .el-loading-mask {
   color: var(--mf-primary) !important;
 }
 .el-message-box {
-  max-width: calc(100vw - 24px) !important;
+  max-width: min(var(--el-messagebox-width, 420px), calc(100vw - 24px)) !important;
   background: var(--el-bg-color-overlay) !important;
   border: 1px solid var(--mf-border) !important;
   border-radius: var(--mf-radius-lg) !important;
