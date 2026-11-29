@@ -5,12 +5,33 @@
 #include "config/secret.h"
 #include "csilk/csilk.h"
 #include <assert.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
 static const char* TEST_DB_PATH = "/tmp/test_mf_tag_usecases.db";
+
+static int
+find_tag_by_name(void* pool, int64_t user_id, const char* name, mf_tag_t* out)
+{
+    mf_tag_t* list = NULL;
+    size_t    count = 0;
+    if (mf_tag_repo_list(pool, user_id, &list, &count) != 0) {
+        return -1;
+    }
+    int found = 0;
+    for (size_t i = 0; i < count; i++) {
+        if (strcmp(list[i].name, name) == 0) {
+            *out = list[i];
+            found = 1;
+            break;
+        }
+    }
+    mf_tag_repo_free_list(list, count);
+    return found;
+}
 
 static csilk_db_pool_t* setup_test_db(void) {
     unlink(TEST_DB_PATH);
@@ -146,6 +167,87 @@ int main(void) {
     tag_usecase_delete(pool, &del_cmd, &res);
     assert(res.code == 1003);
     printf("  [OK] tag_usecase_delete verified\n");
+
+    // 8. 默认标签种子：一次性幂等播种
+    static const struct {
+        const char* name;
+        const char* color;
+    } default_tags[] = {
+        {"固定支出", "#ef4444"},
+        {"可报销",   "#3b82f6"},
+        {"订阅",     "#8b5cf6"},
+        {"家庭",     "#10b981"},
+        {"个人",     "#f59e0b"},
+        {"人情",     "#ec4899"},
+        {"大额",     "#f97316"},
+        {"一次性",   "#64748b"},
+    };
+    const size_t default_count = sizeof(default_tags) / sizeof(default_tags[0]);
+
+    assert(mf_tag_repo_is_seeded(pool, user_id) == 0);
+    tag_usecase_seed_defaults(pool, user_id);
+    assert(mf_tag_repo_is_seeded(pool, user_id) == 1);
+
+    for (size_t i = 0; i < default_count; i++) {
+        mf_tag_t t = {0};
+        assert(find_tag_by_name(pool, user_id, default_tags[i].name, &t) == 1);
+        assert(strcmp(t.color, default_tags[i].color) == 0);
+    }
+    /* 用户已有的自定义标签不被覆盖/删除 */
+    assert(find_tag_by_name(pool, user_id, "美食餐饮", &(mf_tag_t){0}) == 1);
+    assert(find_tag_by_name(pool, user_id, "餐馆打卡", &(mf_tag_t){0}) == 1);
+
+    size_t seeded_count = 0;
+    {
+        mf_tag_t* all = NULL;
+        size_t    n = 0;
+        assert(mf_tag_repo_list(pool, user_id, &all, &n) == 0);
+        seeded_count = n;
+        mf_tag_repo_free_list(all, n);
+    }
+    assert(seeded_count == 2 + default_count);
+    printf("  [OK] tag_usecase_seed_defaults seeded %zu default tags\n", default_count);
+
+    /* 二次调用幂等：不产生重复行 */
+    tag_usecase_seed_defaults(pool, user_id);
+    {
+        mf_tag_t* all = NULL;
+        size_t    n = 0;
+        assert(mf_tag_repo_list(pool, user_id, &all, &n) == 0);
+        assert(n == seeded_count);
+        mf_tag_repo_free_list(all, n);
+    }
+    printf("  [OK] tag_usecase_seed_defaults is idempotent\n");
+
+    /* 用户删除默认标签后不会被重新种入（tag_seed_state 仍标记已种） */
+    mf_tag_t sub_tag = {0};
+    assert(find_tag_by_name(pool, user_id, "订阅", &sub_tag) == 1);
+    delete_tag_cmd_t del_default = {.user_id = user_id, .tag_id = sub_tag.id};
+    assert(tag_usecase_delete(pool, &del_default, &res) == 0);
+    tag_usecase_seed_defaults(pool, user_id);
+    assert(find_tag_by_name(pool, user_id, "订阅", &(mf_tag_t){0}) == 0);
+    printf("  [OK] deleted default tag is not re-seeded\n");
+
+    /* 9. 用户隔离：第二个用户独立获得 8 个默认标签 */
+    int64_t user2_id = 0;
+    assert(mf_auth_repo_create(pool, "tag_tester_2", "hash_tag_654321", &user2_id) == 0);
+    assert(user2_id > 0 && user2_id != user_id);
+    assert(mf_tag_repo_is_seeded(pool, user2_id) == 0);
+    tag_usecase_seed_defaults(pool, user2_id);
+    assert(mf_tag_repo_is_seeded(pool, user2_id) == 1);
+    {
+        mf_tag_t* all = NULL;
+        size_t    n = 0;
+        assert(mf_tag_repo_list(pool, user2_id, &all, &n) == 0);
+        assert(n == default_count);
+        mf_tag_repo_free_list(all, n);
+    }
+    for (size_t i = 0; i < default_count; i++) {
+        assert(find_tag_by_name(pool, user2_id, default_tags[i].name, &(mf_tag_t){0}) == 1);
+    }
+    /* 第一个用户的自定义标签不会串到第二个用户 */
+    assert(find_tag_by_name(pool, user2_id, "美食餐饮", &(mf_tag_t){0}) == 0);
+    printf("  [OK] default tag seed is isolated per user\n");
 
     printf("=== Tag Usecases & Repository Tests Passed ===\n");
     return 0;

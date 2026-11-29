@@ -200,10 +200,20 @@ check_reject "删除有子的分类被拒" "$DEL_PARENT"
 
 # ============================================================
 echo "== C. 标签管理 =="
+# 注册/初始化时已幂等种入 8 个默认标签（V041），自定义标签需避开同名
+DEFAULT_TAG_CNT=$(sqlite3 "$DB" "SELECT COUNT(*) FROM tags WHERE user_id=$UID1 AND name IN ('固定支出','可报销','订阅','家庭','个人','人情','大额','一次性')")
+check "默认标签已种入 (8 个)" "8" "$DEFAULT_TAG_CNT"
+SEED_FLAG=$(sqlite3 "$DB" "SELECT COUNT(*) FROM tag_seed_state WHERE user_id=$UID1")
+check "默认标签播种状态已记录" "1" "$SEED_FLAG"
+DEFAULT_TAG_CNT2=$(sqlite3 "$DB" "SELECT COUNT(*) FROM tags WHERE user_id=$UID2 AND name IN ('固定支出','可报销','订阅','家庭','个人','人情','大额','一次性')")
+check "第二个用户独立获得默认标签" "8" "$DEFAULT_TAG_CNT2"
+# 懒种子：老用户访问标签接口后也能补种（此处验证接口返回并可重复调用）
+TAG_LIST_CODE=$(extract_code "$(req_auth GET /tags "" "$TOKEN")")
+check "标签列表查询 code=0" "0" "$TAG_LIST_CODE"
 T1=$(extract_data "$(req_auth POST /tags '{"name":"出差","color":"#3b82f6"}' "$TOKEN")" .id)
 check_nz "创建标签 出差" "$T1"
-T2=$(extract_data "$(req_auth POST /tags '{"name":"家庭","color":"#10b981"}' "$TOKEN")" .id)
-check_nz "创建标签 家庭" "$T2"
+T2=$(extract_data "$(req_auth POST /tags '{"name":"旅行","color":"#10b981"}' "$TOKEN")" .id)
+check_nz "创建标签 旅行" "$T2"
 TAG_DUP=$(extract_code "$(req_auth POST /tags '{"name":"出差","color":"#3b82f6"}' "$TOKEN")")
 check_reject "重复标签名被拒" "$TAG_DUP"
 UPD_TAG=$(extract_code "$(req_auth PUT /tags/$T1 '{"name":"商务出差","color":"#ef4444"}' "$TOKEN")")
