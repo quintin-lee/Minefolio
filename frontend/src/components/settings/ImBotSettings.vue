@@ -239,13 +239,14 @@
         <el-tag size="small" type="info" round>{{ bindingsTotal }}</el-tag>
       </div>
 
-      <el-table
-        :data="bindings"
-        v-loading="loading"
-        style="width: 100%; margin-top: 12px;"
-        :empty-text="t('settings.noBindings')"
-        class="bindings-table"
-      >
+      <div class="bindings-table-scroll">
+        <el-table
+          :data="bindings"
+          v-loading="loading"
+          style="width: 100%;"
+          :empty-text="t('settings.noBindings')"
+          class="bindings-table"
+        >
         <el-table-column prop="platform" :label="t('settings.imPlatform')" width="140">
           <template #default="{ row }">
             <div class="platform-badge">
@@ -296,8 +297,9 @@
             </el-popconfirm>
           </template>
         </el-table-column>
-      </el-table>
-      <div v-if="bindingsTotal > 0" style="display: flex; justify-content: flex-end; margin-top: 12px;">
+        </el-table>
+      </div>
+      <div v-if="bindingsTotal > 0" class="pagination-bar">
         <el-pagination
           v-model:current-page="bindingsPage"
           v-model:page-size="bindingsPageSize"
@@ -971,6 +973,31 @@ onUnmounted(() => {
   border: 1px solid var(--mf-border, #e5e7eb);
   border-radius: 12px;
   padding: 18px 20px;
+}
+
+.bindings-table-scroll {
+  overflow-x: auto;
+  width: 100%;
+  margin-top: 12px;
+}
+
+.pagination-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  background: var(--mf-table-sticky-bg);
+  display: flex;
+  justify-content: flex-end;
+  padding: 12px 0;
+  margin-top: 12px;
+  border-top: 1px solid var(--mf-border);
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .pagination-bar {
+    position: static;
+  }
 }
 
 .section-title-row {

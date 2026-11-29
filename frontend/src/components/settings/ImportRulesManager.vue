@@ -11,7 +11,8 @@
       {{ t('settings.importRulesHint') }}
     </p>
 
-    <el-table :data="importRules" v-loading="rulesLoading" size="small" style="margin-top: 12px;">
+    <div class="rules-table-scroll">
+      <el-table :data="importRules" v-loading="rulesLoading" size="small">
       <el-table-column prop="keyword" :label="t('settings.ruleKeywordCol')" min-width="120" show-overflow-tooltip />
       <el-table-column prop="match_field" :label="t('settings.ruleMatchField')" width="100">
         <template #default="{ row }">
@@ -48,9 +49,10 @@
           <el-button link type="danger" size="small" @click="handleDeleteRule(row.id)">{{ t('common.delete') }}</el-button>
         </template>
       </el-table-column>
-    </el-table>
+      </el-table>
+    </div>
 
-    <div v-if="total > 0" style="display: flex; justify-content: flex-end; margin-top: 12px;">
+    <div v-if="total > 0" class="pagination-bar">
       <el-pagination
         v-model:current-page="page"
         v-model:page-size="pageSize"
@@ -279,3 +281,29 @@ onMounted(() => {
   categoryStore.loadCategories()
 })
 </script>
+
+<style scoped>
+.rules-table-scroll {
+  margin-top: 12px;
+  overflow-y: auto;
+  max-height: calc(100vh - 300px);
+  max-height: calc(100dvh - 300px);
+  min-height: 120px;
+}
+
+.pagination-bar {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 12px;
+  margin-top: 8px;
+  border-top: 1px solid var(--mf-border);
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .rules-table-scroll {
+    max-height: none;
+    overflow: visible;
+  }
+}
+</style>

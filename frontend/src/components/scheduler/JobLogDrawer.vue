@@ -23,14 +23,16 @@
       </div>
 
       <!-- Logs Table -->
-      <el-table
-        v-loading="loading"
-        :data="logs"
-        class="premium-table logs-table"
-        row-class-name="premium-row"
-        header-cell-class-name="premium-header"
-        empty-text="暂无历史执行记录"
-      >
+      <div class="logs-table-wrap">
+        <el-table
+          v-loading="loading"
+          :data="logs"
+          height="100%"
+          class="premium-table logs-table"
+          row-class-name="premium-row"
+          header-cell-class-name="premium-header"
+          empty-text="暂无历史执行记录"
+        >
         <el-table-column type="expand">
           <template #default="{ row }">
             <div class="expanded-detail">
@@ -115,7 +117,8 @@
             </el-button>
           </template>
         </el-table-column>
-      </el-table>
+        </el-table>
+      </div>
 
       <!-- Pagination -->
       <div class="pagination-footer">
@@ -343,9 +346,12 @@ defineExpose({
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .log-toolbar {
+  flex-shrink: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -377,8 +383,17 @@ defineExpose({
   padding: 12px 0;
 }
 
+.logs-table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
 .logs-table {
   flex: 1;
+  min-height: 0;
 }
 
 .time-cell {
@@ -397,7 +412,10 @@ defineExpose({
 }
 
 .pagination-footer {
-  margin-top: 16px;
+  flex-shrink: 0;
+  padding-top: 12px;
+  margin-top: 8px;
+  border-top: 1px solid var(--mf-border, var(--el-border-color-lighter));
   display: flex;
   justify-content: flex-end;
 }
