@@ -2,6 +2,14 @@
   <div class="asset-detail-page" v-loading="loading">
     <PageHeader :title="assetDetail?.name || '资产详情'">
       <template #actions>
+        <el-button
+          v-if="assetDetail"
+          type="primary"
+          plain
+          @click="copilotStore.askWithContext(`深度诊断「${assetDetail.name}」的仓位占比、持仓成本与风险收益`)"
+        >
+          <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" /> 问 AI 分析此资产
+        </el-button>
         <el-button @click="$router.back()">返回</el-button>
       </template>
     </PageHeader>
@@ -121,6 +129,10 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
+import { Icon } from '@iconify/vue'
+import { useCopilotStore } from '@/stores/copilot'
+import { usePageCopilotContext } from '@/composables/usePageCopilotContext'
+import { useDataRefresh } from '@/composables/useDataRefresh'
 import { assetsApi } from '@/api/assets'
 import { marketApi } from '@/api/market'
 import PageHeader from '@/components/PageHeader.vue'
@@ -131,6 +143,7 @@ import { isNetworkError } from '@/utils/http'
 import type { AssetDetailResponse, PriceHistoryItem } from '@/types'
 
 const route = useRoute()
+const copilotStore = useCopilotStore()
 const loading = ref(true)
 const loadError = ref(false)
 const assetDetail = ref<AssetDetailResponse | null>(null)
@@ -176,6 +189,28 @@ async function loadPriceHistory() {
     /* ignore */
   }
 }
+
+usePageCopilotContext(() => {
+  if (!Number.isFinite(assetId.value) || assetId.value <= 0) return null
+  const name = assetDetail.value?.name || `#${assetId.value}`
+  return {
+    context: {
+      page_key: 'asset_detail',
+      entity_type: 'asset',
+      entity_id: assetId.value,
+    },
+    label: `资产详情 · ${name}`,
+    suggestions: [
+      { id: 'ad-diag', label: '诊断仓位、成本与收益', mode: 'send', prompt: `深度诊断「${name}」的仓位占比、持仓成本与风险收益` },
+      { id: 'ad-tx', label: '复盘近期交易买卖记录', mode: 'send', prompt: `复盘「${name}」近期的交易买卖与分红记录` },
+      { id: 'ad-news', label: '结合最新资讯评估动态', mode: 'send', prompt: `结合近期市场资讯评估「${name}」的近期动态` },
+    ],
+  }
+})
+
+useDataRefresh(['transactions', 'assets'], async () => {
+  await Promise.allSettled([loadAsset(), loadPriceHistory()])
+})
 
 onMounted(async () => {
   if (!Number.isFinite(assetId.value) || assetId.value <= 0) {

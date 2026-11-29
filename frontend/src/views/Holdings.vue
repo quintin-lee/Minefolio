@@ -2,6 +2,9 @@
   <div class="holdings-page">
     <PageHeader :title="t('nav.holdings')">
       <template #actions>
+        <el-button size="small" plain @click="copilotStore.askWithContext('诊断当前持仓集中度与风险')">
+          <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" /> AI 诊断组合
+        </el-button>
         <el-button :icon="Refresh" circle @click="load" />
       </template>
     </PageHeader>
@@ -131,6 +134,15 @@
             <span :class="['mf-amount-mask', pnlClass(row.realized_pnl)]">{{ formatSigned(row.realized_pnl, row.currency) }}</span>
           </template>
         </el-table-column>
+        <el-table-column label="AI" width="76" align="center" fixed="right">
+          <template #default="{ row }">
+            <el-tooltip :content="`AI 诊断 ${row.name}`" placement="top">
+              <el-button link type="primary" @click="diagnoseHolding(row)">
+                <Icon icon="ph:sparkle-duotone" />
+              </el-button>
+            </el-tooltip>
+          </template>
+        </el-table-column>
         <template #empty>
           <el-empty description="暂无持仓数据" :image-size="80" />
         </template>
@@ -163,6 +175,9 @@ import SummaryCard from '@/components/SummaryCard.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { formatCurrency, formatSigned } from '@/utils/format'
 import { t } from '@/utils/locale'
+import { useCopilotStore } from '@/stores/copilot'
+import { usePageCopilotContext } from '@/composables/usePageCopilotContext'
+import { useDataRefresh } from '@/composables/useDataRefresh'
 
 const COMPACT_TABLE_QUERY = '(max-width: 1320px)'
 const isCompactTable = ref(
@@ -265,6 +280,30 @@ async function load() {
     console.error('加载持仓数据失败', e)
   }
 }
+
+const copilotStore = useCopilotStore()
+
+function diagnoseHolding(row: { asset_id?: number; id?: number; name?: string }) {
+  const id = Number(row.asset_id ?? row.id)
+  const displayName = row.name || '该持仓'
+  void copilotStore.askWithContext(`深度诊断持仓「${displayName}」的仓位占比、成本收益与潜在风险`, {
+    overrideContext: Number.isFinite(id) && id > 0
+      ? { page_key: 'holdings', entity_type: 'asset', entity_id: id }
+      : { page_key: 'holdings' },
+  })
+}
+
+usePageCopilotContext(() => ({
+  context: { page_key: 'holdings' },
+  label: '持仓分析',
+  suggestions: [
+    { id: 'hold-conc', label: '诊断持仓集中度与风险', mode: 'send', prompt: '诊断当前持仓集中度与行业/资产类别风险' },
+    { id: 'hold-pnl', label: '分析浮盈浮亏主要来源', mode: 'send', prompt: '分析当前浮盈与已实现盈亏的主要来源' },
+    { id: 'hold-rebalance', label: '组合再平衡建议', mode: 'workflow', workflowId: 'wf_portfolio_rebalance' },
+  ],
+}))
+
+useDataRefresh(['transactions', 'assets', 'reports'], load)
 
 onMounted(() => {
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {

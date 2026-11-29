@@ -2,6 +2,9 @@
   <div class="dashboard">
     <PageHeader :title="t('nav.dashboard')">
       <template #actions>
+        <el-button size="small" plain @click="copilotStore.askWithContext('解读本月净资产变化与收支盈余情况')">
+          <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" /> AI 解读本月
+        </el-button>
         <div class="header-currency-selector">
           <span class="curr-label">基准折算:</span>
           <el-radio-group v-model="selectedCurrency" size="small" @change="onCurrencyChange">
@@ -295,9 +298,12 @@ import { reportsApi } from '@/api/reports'
 import { dcaApi } from '@/api/dca'
 import { marketApi } from '@/api/market'
 import type { Summary, DailyExpense, MultiCurrencySummary, PositionOverview } from '@/types'
-import { amountClass, positiveAmountClass } from '@/utils/format'
+import { amountClass, positiveAmountClass, localThisMonth } from '@/utils/format'
 import { getSwrCache, setSwrCache } from '@/utils/swr-cache'
 import { t } from '@/utils/locale'
+import { useCopilotStore } from '@/stores/copilot'
+import { usePageCopilotContext } from '@/composables/usePageCopilotContext'
+import { useDataRefresh } from '@/composables/useDataRefresh'
 import PageHeader from '@/components/PageHeader.vue'
 import DashboardSkeleton from '@/components/dashboard/DashboardSkeleton.vue'
 import NetWorthChart from '@/components/NetWorthChart.vue'
@@ -307,6 +313,20 @@ import ConcentrationBadge from '@/components/ConcentrationBadge.vue'
 import QuickRecordDialog from '@/components/QuickRecordDialog.vue'
 
 const router = useRouter()
+const copilotStore = useCopilotStore()
+const currentMonthStr = localThisMonth()
+
+usePageCopilotContext(() => ({
+  context: { page_key: 'dashboard', month: currentMonthStr },
+  label: `财务总览 · ${currentMonthStr}`,
+  suggestions: [
+    { id: 'dash-networth', label: '解读本月净资产与收支变化', mode: 'send', prompt: '解读本月净资产变化与收支盈余情况' },
+    { id: 'dash-budget', label: '检查本月预算与异常消费', mode: 'send', prompt: '检查本月预算执行与异常消费风险' },
+    { id: 'dash-health', label: '财务健康分体检', mode: 'workflow', workflowId: 'wf_health_score' },
+  ],
+}))
+
+useDataRefresh(['expenses', 'transactions', 'assets', 'accounts', 'plans', 'reports'], loadDashboard)
 
 const activeLedgerId = typeof localStorage !== 'undefined' ? (localStorage.getItem('minefolio_active_ledger_id') || 'default') : 'default'
 const DASHBOARD_CACHE_KEY = `minefolio_cache_dashboard_summary_${activeLedgerId}`
