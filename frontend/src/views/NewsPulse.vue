@@ -35,7 +35,8 @@
 
     <!-- Reports Timeline -->
     <div v-loading="loading" class="reports-timeline">
-      <div v-if="reports.length > 0">
+      <div class="reports-scroll-area">
+        <div v-if="reports.length > 0" class="reports-list">
         <div
           v-for="report in reports"
           :key="report.id"
@@ -92,20 +93,6 @@
           <div v-else class="report-expand-hint">点击展开分析报告</div>
         </div>
 
-        <!-- 服务端分页 -->
-        <div v-if="total > 0" class="load-more-row">
-          <el-pagination
-            v-model:current-page="currentPage"
-            v-model:page-size="pageSize"
-            :total="total"
-            :page-sizes="[7, 10, 20]"
-            layout="total, sizes, prev, pager, next"
-            background
-            small
-            @current-change="loadReports"
-            @size-change="handlePageSizeChange"
-          />
-        </div>
       </div>
 
       <el-empty v-else-if="!loading" description="暂无 AI 分析报告，点击上方「立即生成」获取今日市场脉搏">
@@ -113,6 +100,22 @@
           <el-button type="primary" plain @click="handleTrigger">生成今日报告</el-button>
         </template>
       </el-empty>
+      </div>
+
+      <!-- 服务端分页 -->
+      <div v-if="total > 0" class="pagination-bar">
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :total="total"
+          :page-sizes="[7, 10, 20]"
+          layout="total, sizes, prev, pager, next"
+          background
+          small
+          @current-change="loadReports"
+          @size-change="handlePageSizeChange"
+        />
+      </div>
     </div>
   </div>
 </template>
@@ -335,10 +338,13 @@ onUnmounted(() => {
 
 <style scoped>
 .news-page {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 4px 0 24px 0;
+  gap: 16px;
+  padding: 0;
 }
 
 .btn-icon {
@@ -347,7 +353,22 @@ onUnmounted(() => {
 }
 
 .reports-timeline {
-  min-height: 320px;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.reports-scroll-area {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-right: 4px;
+}
+
+.reports-list {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -467,10 +488,13 @@ onUnmounted(() => {
   margin-top: 10px;
 }
 
-.load-more-row {
+.pagination-bar {
+  flex-shrink: 0;
   display: flex;
-  justify-content: center;
-  padding: 6px 0;
+  justify-content: flex-end;
+  padding-top: 12px;
+  margin-top: 8px;
+  border-top: 1px solid var(--mf-border);
 }
 
 .report-error {
@@ -485,6 +509,21 @@ onUnmounted(() => {
 }
 
 @media (max-width: 768px) {
+  .news-page {
+    height: auto;
+    min-height: 100%;
+    overflow: visible;
+    padding: 0 0 16px 0;
+  }
+  .reports-timeline {
+    flex: none;
+    overflow: visible;
+  }
+  .reports-scroll-area {
+    flex: none;
+    overflow: visible;
+    padding-right: 0;
+  }
   .report-card {
     padding: 14px;
   }

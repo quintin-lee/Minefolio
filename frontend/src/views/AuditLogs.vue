@@ -19,7 +19,8 @@
 
     <!-- 表格 -->
     <div class="table-container">
-      <el-table v-loading="loading" :data="logs" class="premium-table" row-class-name="premium-row" header-cell-class-name="premium-header">
+      <div class="table-scroll-area">
+        <el-table v-loading="loading" :data="logs" height="100%" class="premium-table" row-class-name="premium-row" header-cell-class-name="premium-header">
         <el-table-column prop="created_at" label="时间" width="170">
           <template #default="{ row }">
             <span class="mono-text">{{ formatDateTime(row.created_at) }}</span>
@@ -63,6 +64,7 @@
           <el-empty description="暂无资产变动日志" :image-size="72" />
         </template>
       </el-table>
+      </div>
       <div v-if="total > 0" class="pagination-bar">
         <el-pagination v-model:current-page="page" v-model:page-size="pageSize" :total="total" :page-sizes="[10, 20, 50, 100]" layout="total, sizes, prev, pager, next, jumper" background @current-change="loadData" @size-change="handleSizeChange" />
       </div>
@@ -161,10 +163,11 @@ onMounted(async () => {
 }
 
 .filter-panel {
+  flex-shrink: 0;
   background: var(--mf-surface);
   border-radius: var(--mf-radius-lg);
   padding: 20px 24px;
-  margin-bottom: 24px;
+  margin-bottom: 0;
   box-shadow: var(--mf-shadow-sm);
   border: 1px solid var(--mf-border);
 }
@@ -198,11 +201,19 @@ onMounted(async () => {
   padding: 16px;
   box-shadow: var(--mf-shadow-sm);
   border: 1px solid var(--mf-border);
-  overflow: auto;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
+}
+
+.table-scroll-area {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 .table-container :deep(.el-table) {
@@ -222,9 +233,12 @@ onMounted(async () => {
 }
 
 .pagination-bar {
+  flex-shrink: 0;
   display: flex;
   justify-content: flex-end;
-  margin-top: 16px;
+  padding-top: 12px;
+  margin-top: 8px;
+  border-top: 1px solid var(--mf-border);
 }
 
 :deep(.premium-header th) {
@@ -292,8 +306,14 @@ onMounted(async () => {
     overflow: visible;
   }
 
-  .table-container :deep(.el-table) {
-    height: auto;
+  .table-scroll-area {
+    flex: none;
+    overflow: visible;
+  }
+
+  .table-container :deep(.el-table),
+  .table-container :deep(.el-table__inner-wrapper) {
+    height: auto !important;
   }
 }
 </style>

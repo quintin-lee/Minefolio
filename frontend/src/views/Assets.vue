@@ -24,11 +24,12 @@
 
     <!-- 资产列表（按账户分组） -->
     <div class="table-container">
-      <div v-if="groupedAccounts.length === 0 && !loading" class="empty-state">
-        <el-empty description="暂无资产数据">
-          <el-button type="primary" :icon="Plus" @click="openDialog()">新增资产</el-button>
-        </el-empty>
-      </div>
+      <div class="account-list-scroll">
+        <div v-if="groupedAccounts.length === 0 && !loading" class="empty-state">
+          <el-empty description="暂无资产数据">
+            <el-button type="primary" :icon="Plus" @click="openDialog()">新增资产</el-button>
+          </el-empty>
+        </div>
       <div
         v-for="group in groupedAccounts"
         :key="group.key"
@@ -106,6 +107,7 @@
       <el-button v-if="groupedAccounts.length > 0" class="add-account-cta" plain @click="openAccountDialog()">
         <el-icon><Wallet /></el-icon> 新建账户
       </el-button>
+      </div>
       <div v-if="accountTotal > 0" class="pagination-bar">
         <el-pagination
           v-model:current-page="accountPage"
@@ -913,8 +915,7 @@ onUnmounted(() => {
 }
 
 .table-container {
-  overflow-y: auto;
-  scrollbar-gutter: stable;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -926,20 +927,21 @@ onUnmounted(() => {
   padding: 16px;
 }
 
-.table-container :deep(.el-table) {
+.account-list-scroll {
   flex: 1;
   min-height: 0;
-  height: 100%;
-}
-
-.table-container :deep(.el-table__body-wrapper) {
   overflow-y: auto;
+  scrollbar-gutter: stable;
+  display: flex;
+  flex-direction: column;
 }
 
 .pagination-bar {
   display: flex;
   justify-content: flex-end;
-  margin-top: 16px;
+  padding-top: 12px;
+  margin-top: 8px;
+  border-top: 1px solid var(--mf-border);
   flex-shrink: 0;
 }
 .account-group {
@@ -1112,6 +1114,10 @@ onUnmounted(() => {
     overflow: visible;
   }
   .table-container {
+    flex: none;
+    overflow: visible;
+  }
+  .account-list-scroll {
     flex: none;
     overflow: visible;
   }
