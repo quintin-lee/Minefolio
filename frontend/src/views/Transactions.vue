@@ -412,6 +412,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Download, Upload, UploadFilled, SuccessFilled, Edit, Delete } from '@element-plus/icons-vue'
 import { transactionsApi } from '@/api/transactions'
@@ -427,6 +428,7 @@ import { exportChartCsv } from '@/utils/chart-export'
 import SummaryCard from '@/components/SummaryCard.vue'
 import type { Transaction, Asset, Category, TransactionMonthly, Direction, TransactionInput } from '@/types'
 
+const route = useRoute()
 const loading = ref(false)
 const saving = ref(false)
 const dialogVisible = ref(false)
@@ -961,6 +963,24 @@ function handleBatchExport() {
   ElMessage.success(`已导出 ${selectedTransactions.value.length} 条记录`)
 }
 
+function applyRouteAssetQuery(val: unknown): boolean {
+  if (typeof val === 'string' && /^[1-9]\d{0,15}$/.test(val)) {
+    filters.asset_id = Number(val) as unknown as string
+    return true
+  }
+  return false
+}
+
+watch(
+  () => route.query.asset_id,
+  (val) => {
+    if (applyRouteAssetQuery(val)) {
+      page.value = 1
+      loadData()
+    }
+  },
+)
+
 onMounted(async () => {
   if (typeof window !== 'undefined') {
     if (typeof window.matchMedia === 'function') {
@@ -972,6 +992,7 @@ onMounted(async () => {
     window.addEventListener('resize', handleNarrowViewportResize)
   }
   try {
+    applyRouteAssetQuery(route.query.asset_id)
     await Promise.all([loadAssets(), loadCategories()])
     loadData()
   } catch (err) {

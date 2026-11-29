@@ -34,6 +34,9 @@
               </el-form-item>
               <el-form-item class="filter-actions">
                 <el-button type="primary" class="search-btn" @click="handleSearch">查询</el-button>
+                <el-button plain @click="copilotStore.askWithContext('分析当前筛选月份的开销结构、大额支出与可优化项')">
+                  <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" /> AI 分析收支
+                </el-button>
               </el-form-item>
             </el-form>
           </div>
@@ -236,7 +239,9 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Icon } from '@iconify/vue'
 import { Plus, Download, Upload, UploadFilled, SuccessFilled, Camera, Delete } from '@element-plus/icons-vue'
 import { dailyExpensesApi } from '@/api/daily_expenses'
 import { assetsApi } from '@/api/assets'
@@ -251,6 +256,9 @@ import { formatCurrency, localToday, localThisMonth, assetLabel } from '@/utils/
 import { maskAmountText } from '@/stores/display-settings'
 import { findCategoryPath, prepareCategoryTree, isIdInTree } from '@/utils/category-tree'
 import { useAsyncTaskProgress } from '@/composables/useAsyncTaskProgress'
+import { usePageCopilotContext } from '@/composables/usePageCopilotContext'
+import { useDataRefresh } from '@/composables/useDataRefresh'
+import { useCopilotStore } from '@/stores/copilot'
 import { exportChartCsv } from '@/utils/chart-export'
 import SummaryCard from '@/components/SummaryCard.vue'
 import type { DailyExpense, Tag, Asset } from '@/types'
@@ -312,6 +320,37 @@ watch(() => form.expense_type, () => {
 
 const monthSummary = ref<any>(null)
 const filters = reactive({ type: '', month: '' })
+const route = useRoute()
+const copilotStore = useCopilotStore()
+const MONTH_QUERY_RE = /^(19|20)\d{2}-(0[1-9]|1[0-2])$/
+
+usePageCopilotContext(() => ({
+  context: {
+    page_key: 'daily_expenses',
+    month: filters.month || undefined,
+    filters: {
+      tx_type: (filters.type as 'income' | 'expense' | '') || undefined,
+    },
+  },
+  label: filters.month ? `日常收支 · ${filters.month}` : '日常收支',
+  suggestions: [
+    { id: 'de-struct', label: '分析本月开销构成与大额项', mode: 'send', prompt: '分析当前筛选月份的开销结构、大额支出与可优化项' },
+    { id: 'de-anomaly', label: '异常/重复扣款检测', mode: 'workflow', workflowId: 'wf_anomaly_detect' },
+    { id: 'de-record', label: '快捷自然语言记账', mode: 'prefill', prompt: '帮我记一笔：' },
+  ],
+}))
+
+useDataRefresh(['expenses', 'categories', 'tags', 'assets'], loadData)
+
+watch(
+  () => route.query.month,
+  (val) => {
+    if (typeof val === 'string' && MONTH_QUERY_RE.test(val) && val !== filters.month) {
+      filters.month = val
+      void loadData()
+    }
+  },
+)
 const dialogVisible = ref(false)
 const editingId = ref<number | null>(null)
 const loading = ref(false)
@@ -524,7 +563,8 @@ onMounted(async () => {
     if (assetRes.status === 'fulfilled') {
       allAssets.value = assetRes.value.list
     }
-    filters.month = localThisMonth()
+    const qMonth = typeof route.query.month === 'string' ? route.query.month : ''
+    filters.month = MONTH_QUERY_RE.test(qMonth) ? qMonth : localThisMonth()
     await loadData()
   } catch (err) {
     console.error('[DailyExpenses] onMounted failed:', err)

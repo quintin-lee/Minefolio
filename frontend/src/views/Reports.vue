@@ -34,7 +34,12 @@
                 <div class="report-card">
                   <div class="card-header">
                     <h3>月度收支</h3>
-                    <el-date-picker v-model="reportMonth" type="month" value-format="YYYY-MM" size="small" class="date-picker-subtle" @change="loadMonthlyReport" :clearable="false" />
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                      <el-date-picker v-model="reportMonth" type="month" value-format="YYYY-MM" size="small" class="date-picker-subtle" @change="loadMonthlyReport" :clearable="false" />
+                      <el-button size="small" link type="primary" @click="copilotStore.askWithContext(`结合 ${reportMonth} 月度收支与类别占比解读财务变化原因`)">
+                        <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" /> AI 解读
+                      </el-button>
+                    </div>
                   </div>
                 
                   <div class="metric-cards">
@@ -188,12 +193,17 @@
                 <div class="report-card">
                   <div class="card-header">
                     <h3>净资产趋势</h3>
-                    <div class="radio-group-subtle">
-                      <el-radio-group v-model="trendPeriod" size="small">
-                        <el-radio-button value="30d">近30天</el-radio-button>
-                        <el-radio-button value="90d">近90天</el-radio-button>
-                        <el-radio-button value="365d">近1年</el-radio-button>
-                      </el-radio-group>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                      <div class="radio-group-subtle">
+                        <el-radio-group v-model="trendPeriod" size="small">
+                          <el-radio-button value="30d">近30天</el-radio-button>
+                          <el-radio-button value="90d">近90天</el-radio-button>
+                          <el-radio-button value="365d">近1年</el-radio-button>
+                        </el-radio-group>
+                      </div>
+                      <el-button size="small" link type="primary" @click="copilotStore.askWithContext(`基于近 ${trendPeriod} 净值趋势给出下月资产配置与储蓄建议`)">
+                        <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" /> AI 解读
+                      </el-button>
                     </div>
                   </div>
                   <div class="chart-container">
@@ -334,7 +344,9 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { Icon } from '@iconify/vue'
 import { Printer } from '@element-plus/icons-vue'
 import { reportsApi } from '@/api/reports'
 import { t } from '@/utils/locale'
@@ -344,11 +356,48 @@ import ExpenseTrendBar from '@/components/ExpenseTrendBar.vue'
 import AssetTrendLine from '@/components/AssetTrendLine.vue'
 import AssetBreakdownPie from '@/components/AssetBreakdownPie.vue'
 import { formatCurrency, localThisMonth, amountClass, positiveAmountClass } from '@/utils/format'
+import { useCopilotStore } from '@/stores/copilot'
+import { usePageCopilotContext } from '@/composables/usePageCopilotContext'
+import { useDataRefresh } from '@/composables/useDataRefresh'
 import type { FxPnlReport } from '@/types'
 
+const route = useRoute()
+const copilotStore = useCopilotStore()
+const MONTH_QUERY_RE = /^(19|20)\d{2}-(0[1-9]|1[0-2])$/
+
 const loading = ref(true)
-const reportMonth = ref(localThisMonth())
+const reportMonth = ref(
+  typeof route.query.month === 'string' && MONTH_QUERY_RE.test(route.query.month)
+    ? route.query.month
+    : localThisMonth(),
+)
 const trendPeriod = ref('30d')
+
+watch(
+  () => route.query.month,
+  (val) => {
+    if (typeof val === 'string' && MONTH_QUERY_RE.test(val) && val !== reportMonth.value) {
+      reportMonth.value = val
+      void loadMonthlyReport()
+    }
+  },
+)
+
+usePageCopilotContext(() => ({
+  context: {
+    page_key: 'reports',
+    month: reportMonth.value,
+    filters: { period: trendPeriod.value },
+  },
+  label: `财务报表 · ${reportMonth.value}`,
+  suggestions: [
+    { id: 'rep-month', label: '解读本月收支与净资产变动', mode: 'send', prompt: `结合 ${reportMonth.value} 月度收支与类别占比解读本月财务变化原因` },
+    { id: 'rep-review', label: '月末财务深度复盘', mode: 'workflow', workflowId: 'wf_monthly_review', workflowParams: { month: reportMonth.value } },
+    { id: 'rep-trend', label: '基于走势给出下月配置建议', mode: 'send', prompt: `基于近 ${trendPeriod.value} 净值曲线给出下月配置与储蓄建议` },
+  ],
+}))
+
+useDataRefresh(['expenses', 'transactions', 'assets', 'reports'], loadAll)
 const monthly = ref<any>(null)
 const trend = ref<any>(null)
 const assetTrend = ref<any>(null)
