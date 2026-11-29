@@ -33,6 +33,9 @@
         </el-button>
       </div>
 
+      <!-- AI 主动财务洞察卡片区 -->
+      <ProactiveInsightsCard />
+
       <!-- 顶部 Bento Grid 资产概览 -->
       <el-row :gutter="16" class="bento-top-row">
         <!-- 左侧 Hero 主卡：净资产核心 -->
@@ -306,6 +309,7 @@ import { usePageCopilotContext } from '@/composables/usePageCopilotContext'
 import { useDataRefresh } from '@/composables/useDataRefresh'
 import PageHeader from '@/components/PageHeader.vue'
 import DashboardSkeleton from '@/components/dashboard/DashboardSkeleton.vue'
+import ProactiveInsightsCard from '@/components/dashboard/ProactiveInsightsCard.vue'
 import NetWorthChart from '@/components/NetWorthChart.vue'
 import AssetBreakdownPie from '@/components/AssetBreakdownPie.vue'
 import YearlyChart from '@/components/YearlyChart.vue'
