@@ -220,6 +220,15 @@
               <span class="panel-badge">{{ panelItems.length }}</span>
             </button>
 
+            <button
+              class="toolbar-panel-btn"
+              @click="memoryDrawerVisible = true"
+              title="长期财务记忆与预算"
+            >
+              <Icon icon="ph:brain-bold" />
+              <span>记忆</span>
+            </button>
+
             <!-- New Chat Action -->
             <el-button
               type="primary"
@@ -610,6 +619,14 @@
         @mouseleave="handleEntityLeave"
         @navigate="handlePopoverNavigate"
       />
+      <el-drawer
+        v-model="memoryDrawerVisible"
+        title="长期财务记忆与预算"
+        size="460px"
+        append-to-body
+      >
+        <AiMemoryManager />
+      </el-drawer>
     </div>
   </div>
 </template>
@@ -629,6 +646,7 @@ import WorkflowSlashMenu from '@/components/WorkflowSlashMenu.vue'
 import AssetMentionMenu, { type MentionItem } from '@/components/AssetMentionMenu.vue'
 import FinancialEntityPopover from '@/components/FinancialEntityPopover.vue'
 import AnalysisPanel from '@/components/AnalysisPanel.vue'
+import AiMemoryManager from '@/components/settings/AiMemoryManager.vue'
 import { useChatEntityPopover } from '@/composables/chat/useChatEntityPopover'
 import { useChatAttachments } from '@/composables/chat/useChatAttachments'
 import { useChatAnalysisPanel } from '@/composables/chat/useChatAnalysisPanel'
@@ -640,6 +658,7 @@ import type { WorkflowDef } from '@/types'
 
 const router = useRouter()
 const chat = useChatStore()
+const memoryDrawerVisible = ref(false)
 
 function goToTraces() {
   if (isMobileMode()) {

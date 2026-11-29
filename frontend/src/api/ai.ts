@@ -496,7 +496,7 @@ export async function fetchAiModels(data: {
  * @returns 工具执行结果（{success:true,id,message} 或 {error}）
  */
 export async function confirmAction(payload: {
-  action_type: 'daily_expense' | 'transfer' | 'create_category' | 'create_tag' | 'savings_goal' | 'transaction'
+  action_type: import('@/utils/normalize-action').ActionType
   draft_token: string
   session_id?: number
   amount?: number

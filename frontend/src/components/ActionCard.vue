@@ -1,5 +1,5 @@
 <template>
-  <div class="action-card" :class="[cardStatus, actionData.action_type]">
+  <div class="action-card" :class="[cardStatus, actionData.action_type, { 'is-danger': isDangerAction }]">
     <!-- Header -->
     <div class="card-header">
       <div class="header-badge">
@@ -274,6 +274,58 @@
           </div>
         </div>
       </template>
+
+      <!-- Generic Create / Update Diff / Danger Delete Summary -->
+      <template v-else>
+        <div v-if="actionData.data.danger_warning" class="danger-warning-box">
+          <Icon icon="ph:warning-bold" class="danger-warning-icon" />
+          <div class="danger-warning-content">
+            <div class="danger-warning-title">{{ actionData.data.danger_warning }}</div>
+            <div v-if="actionData.data.target_summary" class="danger-warning-target">
+              目标对象：{{ actionData.data.target_summary }}
+            </div>
+          </div>
+        </div>
+        <div v-else-if="actionData.data.target_summary" class="target-summary-line">
+          <Icon icon="ph:target-bold" class="summary-icon" />
+          <span>{{ actionData.data.target_summary }}</span>
+        </div>
+
+        <div v-if="diffItems.length > 0" class="diff-table">
+          <div class="diff-header">
+            <span>修改字段</span>
+            <span>修改前</span>
+            <span>修改后</span>
+          </div>
+          <div v-for="(item, idx) in diffItems" :key="item.field || idx" class="diff-row">
+            <span class="diff-label">{{ item.label || item.field }}</span>
+            <span class="diff-before" :class="{ 'mf-amount-mask': item.is_amount }">{{ item.before ?? '—' }}</span>
+            <span class="diff-after" :class="{ 'mf-amount-mask': item.is_amount }">{{ item.after ?? '—' }}</span>
+          </div>
+        </div>
+
+        <div v-else-if="detailItems.length > 0" class="form-grid">
+          <div
+            v-for="(item, idx) in detailItems"
+            :key="`${item.label}-${idx}`"
+            class="form-item"
+          >
+            <label>{{ item.label }}</label>
+            <div class="readonly-field" :class="{ 'mf-amount-mask': item.is_amount }">{{ item.value }}</div>
+          </div>
+        </div>
+
+        <div v-else-if="fallbackDetails.length > 0" class="form-grid">
+          <div
+            v-for="(item, idx) in fallbackDetails"
+            :key="`${item.label}-${idx}`"
+            class="form-item"
+          >
+            <label>{{ item.label }}</label>
+            <div class="readonly-field" :class="{ 'mf-amount-mask': item.is_amount }">{{ item.value }}</div>
+          </div>
+        </div>
+      </template>
     </div>
 
     <!-- Footer Actions -->
@@ -290,13 +342,13 @@
       </el-tooltip>
       <el-button
         v-else
-        type="primary"
+        :type="isDangerAction ? 'danger' : 'primary'"
         size="small"
         :loading="loading"
         @click="handleConfirm"
         class="confirm-btn"
       >
-        <Icon icon="ph:lightning-fill" class="btn-icon" />
+        <Icon :icon="isDangerAction ? 'ph:trash-bold' : 'ph:lightning-fill'" class="btn-icon" />
         <span>{{ confirmBtnLabel }}</span>
       </el-button>
     </div>
@@ -320,14 +372,28 @@ import { useChatStore } from '@/stores/chat'
 import { localToday, assetLabel } from '@/utils/format'
 import { emitDataUpdated, mapActionTypeToDomains } from '@/utils/data-events'
 import { maskAmountText } from '@/stores/display-settings'
-import type { ActionType } from '@/utils/normalize-action'
+import { ACTION_UI_META, type ActionType } from '@/utils/normalize-action'
 import type { Asset, Category } from '@/types'
+
+export interface ActionDiffItem {
+  field?: string
+  label: string
+  before?: string | number
+  after?: string | number
+  is_amount?: boolean
+}
+
+export interface ActionDetailItem {
+  label: string
+  value: string | number
+  is_amount?: boolean
+}
 
 export interface ProposedAction {
   action_type: ActionType
   status?: 'proposed' | 'pending' | 'executed' | 'cancelled'
   data: {
-    type?: 'expense' | 'income' | 'asset' | 'transaction'
+    type?: 'expense' | 'income' | 'asset' | 'transaction' | string
     amount?: number
     category_id?: number
     category_name?: string
@@ -356,9 +422,26 @@ export interface ProposedAction {
     linked_asset_name?: string
     quantity?: number
     price?: number
+    expense_id?: number
+    tx_id?: number
+    plan_id?: number
+    budget_id?: number
+    monthly_limit?: number
+    alert_threshold_pct?: number
+    frequency?: string
+    day_of_period?: number
+    target_asset_name?: string
+    funding_asset_name?: string
+    operation?: 'create' | 'update' | 'delete' | string
+    risk_level?: string
+    danger_warning?: string
+    target_summary?: string
+    diff?: ActionDiffItem[]
+    target_details?: ActionDetailItem[]
     draft_args_json?: string
     /** 服务端 propose 工具签发的 HMAC 令牌（300s TTL）。缺失 = 模型凭空捏造的卡片，不可落账 */
     draft_token?: string
+    [key: string]: unknown
   }
 }
 
@@ -414,42 +497,53 @@ const draftToken = computed(() => props.actionData.data.draft_token || '')
 
 const isReadonly = computed(() => cardStatus.value !== 'pending')
 
+const isDangerAction = computed(() => {
+  return props.actionData.action_type.startsWith('delete_') || props.actionData.data.operation === 'delete'
+})
+
+const diffItems = computed<ActionDiffItem[]>(() => {
+  return Array.isArray(props.actionData.data.diff) ? props.actionData.data.diff : []
+})
+
+const detailItems = computed<ActionDetailItem[]>(() => {
+  return Array.isArray(props.actionData.data.target_details) ? props.actionData.data.target_details : []
+})
+
+const fallbackDetails = computed<ActionDetailItem[]>(() => {
+  const d = props.actionData.data
+  const items: ActionDetailItem[] = []
+  if (d.name) items.push({ label: '名称', value: String(d.name) })
+  if (d.asset_type) items.push({ label: '类型', value: String(d.asset_type) })
+  if (d.currency) items.push({ label: '币种', value: String(d.currency) })
+  if (d.monthly_limit !== undefined) items.push({ label: '月度预算', value: `¥${Number(d.monthly_limit).toFixed(2)}`, is_amount: true })
+  if (d.alert_threshold_pct !== undefined) items.push({ label: '预警阈值', value: `${Number(d.alert_threshold_pct)}%` })
+  if (d.amount !== undefined && d.monthly_limit === undefined) items.push({ label: '金额', value: `¥${Number(d.amount).toFixed(2)}`, is_amount: true })
+  if (d.frequency) items.push({ label: '定投频率', value: String(d.frequency) })
+  if (d.target_asset_name) items.push({ label: '目标资产', value: String(d.target_asset_name) })
+  if (d.funding_asset_name) items.push({ label: '扣款账户', value: String(d.funding_asset_name) })
+  if (d.category_name) items.push({ label: '分类', value: String(d.category_name) })
+  if (d.date) items.push({ label: '日期', value: String(d.date) })
+  if (d.note) items.push({ label: '备注', value: String(d.note) })
+  return items
+})
+
 const headerTitle = computed(() => {
-  switch (props.actionData.action_type) {
-    case 'daily_expense':
-      return form.type === 'income' ? '拟记日常收入' : '拟记日常支出'
-    case 'transfer':
-      return '拟记账户转账'
-    case 'create_category':
-      return '拟新建分类'
-    case 'create_tag':
-      return '拟新建标签'
-    case 'savings_goal':
-      return Number(props.actionData.data.goal_id || 0) > 0 ? '拟更新储蓄目标' : '拟新建储蓄目标'
-    case 'transaction':
-      return '拟录入资产交易'
-    default:
-      return '待确认操作'
+  const type = props.actionData.action_type
+  if (type === 'daily_expense') {
+    return form.type === 'income' ? '拟记日常收入' : '拟记日常支出'
   }
+  if (type === 'savings_goal') {
+    return Number(props.actionData.data.goal_id || 0) > 0 ? '拟更新储蓄目标' : '拟新建储蓄目标'
+  }
+  return ACTION_UI_META[type]?.title || '待确认操作'
 })
 
 const headerIcon = computed(() => {
-  switch (props.actionData.action_type) {
-    case 'daily_expense':
-      return form.type === 'income' ? 'ph:arrow-fat-down-bold' : 'ph:shopping-bag-bold'
-    case 'transfer':
-      return 'ph:arrows-left-right-bold'
-    case 'create_category':
-      return 'ph:folder-plus-bold'
-    case 'create_tag':
-      return 'ph:tag-bold'
-    case 'savings_goal':
-      return 'ph:target-bold'
-    case 'transaction':
-      return 'ph:chart-line-up-bold'
-    default:
-      return 'ph:check-circle-bold'
+  const type = props.actionData.action_type
+  if (type === 'daily_expense') {
+    return form.type === 'income' ? 'ph:arrow-fat-down-bold' : 'ph:shopping-bag-bold'
   }
+  return ACTION_UI_META[type]?.icon || 'ph:check-circle-bold'
 })
 
 const categoryTypeLabel = computed(() => {
@@ -462,36 +556,19 @@ const categoryTypeLabel = computed(() => {
 })
 
 const confirmBtnLabel = computed(() => {
-  switch (props.actionData.action_type) {
-    case 'daily_expense':
-    case 'transfer':
-      return '确认记账入库'
-    case 'create_category':
-      return '确认创建分类'
-    case 'create_tag':
-      return '确认创建标签'
-    case 'savings_goal':
-      return '确认保存目标'
-    case 'transaction':
-      return '确认提交交易'
-    default:
-      return '确认执行'
+  const type = props.actionData.action_type
+  if (type === 'daily_expense' || type === 'transfer') {
+    return '确认记账入库'
   }
+  if (type === 'savings_goal') {
+    return '确认保存目标'
+  }
+  return ACTION_UI_META[type]?.confirmLabel || '确认执行'
 })
 
 const successBannerText = computed(() => {
-  switch (props.actionData.action_type) {
-    case 'create_category':
-      return '分类已创建并生效！'
-    case 'create_tag':
-      return '标签已创建并生效！'
-    case 'savings_goal':
-      return '储蓄目标已保存！'
-    case 'transaction':
-      return '交易已入库，资产持仓与余额已同步更新！'
-    default:
-      return '已成功写入账单，关联资产账户余额已实时联动更新！'
-  }
+  const type = props.actionData.action_type
+  return ACTION_UI_META[type]?.successBanner || '操作已执行并生效！'
 })
 
 const availableCategories = computed<Category[]>(() => {
@@ -675,6 +752,28 @@ async function handleConfirm() {
             date: d.date || '',
             note: d.note || '',
           }
+        } else {
+          const excluded = new Set([
+            'draft_token',
+            'draft_args_json',
+            'propose_success',
+            'action_type',
+            'status',
+            'diff',
+            'target_details',
+            'danger_warning',
+            'target_summary',
+            'operation',
+            'risk_level',
+            'message',
+          ])
+          const fallback: Record<string, unknown> = {}
+          for (const [k, v] of Object.entries(d)) {
+            if (!excluded.has(k) && v !== undefined && v !== null) {
+              fallback[k] = v
+            }
+          }
+          canonicalArgs = fallback
         }
       }
 
@@ -901,6 +1000,121 @@ function handleCancel() {
   height: 12px;
   border-radius: 50%;
   flex-shrink: 0;
+}
+
+.action-card.is-danger {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.03);
+}
+
+.action-card.is-danger .card-header {
+  background: rgba(239, 68, 68, 0.08);
+  border-bottom-color: rgba(239, 68, 68, 0.2);
+}
+
+.action-card.is-danger .badge-icon,
+.action-card.is-danger .badge-text {
+  color: #dc2626;
+}
+
+.danger-warning-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  color: #b91c1c;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.danger-warning-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #dc2626;
+}
+
+.danger-warning-title {
+  font-weight: 600;
+}
+
+.danger-warning-target {
+  margin-top: 2px;
+  font-size: 12px;
+  opacity: 0.9;
+}
+
+.target-summary-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: var(--mf-surface-muted);
+  border: 1px solid var(--mf-border);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--mf-text-main);
+}
+
+.summary-icon {
+  font-size: 14px;
+  color: var(--el-color-primary);
+  flex-shrink: 0;
+}
+
+.diff-table {
+  border: 1px solid var(--mf-border);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 12.5px;
+}
+
+.diff-header,
+.diff-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+  padding: 7px 10px;
+  align-items: center;
+}
+
+.diff-header {
+  background: var(--mf-surface-muted);
+  font-weight: 600;
+  color: var(--mf-text-secondary);
+  font-size: 11.5px;
+  border-bottom: 1px solid var(--mf-border);
+}
+
+.diff-row {
+  border-bottom: 1px solid var(--mf-border);
+}
+
+.diff-row:last-child {
+  border-bottom: none;
+}
+
+.diff-label {
+  color: var(--mf-text-main);
+  font-weight: 500;
+}
+
+.diff-before {
+  color: #9ca3af;
+  text-decoration: line-through;
+  word-break: break-word;
+}
+
+.diff-after {
+  color: #10b981;
+  font-weight: 600;
+  word-break: break-word;
 }
 
 @media (max-width: 640px) {

@@ -1,7 +1,12 @@
 import type { PanelItem, ExtractResult } from '@/types/chat-panel'
 import type { WorkflowRunState, WorkflowConfigState } from '@/types'
 import type { ProposedAction } from '@/components/ActionCard.vue'
-import { normalizeActionCard } from '@/utils/normalize-action'
+import {
+  ACTION_UI_META,
+  PROPOSE_TOOL_ACTION_MAP,
+  isSupportedActionType,
+  normalizeActionCard,
+} from '@/utils/normalize-action'
 
 /**
  * 扫描消息文本及工作流元数据，抽取可放入右侧分析面板的结构化卡片项
@@ -78,14 +83,14 @@ export function extractPanelItems(
     if (lang === 'action') {
       try {
         actionObj = normalizeActionCard(JSON.parse(code))
-        if (actionObj && (actionObj.action_type === 'daily_expense' || actionObj.action_type === 'transfer')) {
+        if (actionObj && isSupportedActionType(actionObj.action_type)) {
           isAction = true
         }
       } catch { /* ignore */ }
-    } else if (lang === 'json' && (code.includes('"action_type"') || code.includes('"daily_expense"') || code.includes('"transfer"'))) {
+    } else if (lang === 'json' && code.includes('"action_type"')) {
       try {
         const parsed = normalizeActionCard(JSON.parse(code))
-        if (parsed && (parsed.action_type === 'daily_expense' || parsed.action_type === 'transfer')) {
+        if (parsed && isSupportedActionType(parsed.action_type)) {
           actionObj = parsed
           isAction = true
         }
@@ -94,12 +99,18 @@ export function extractPanelItems(
 
     if (isAction && actionObj) {
       const segId = `act-${segIdx++}`
-      const isExpense = actionObj.action_type === 'daily_expense'
+      const meta = ACTION_UI_META[actionObj.action_type]
+      const label =
+        actionObj.action_type === 'daily_expense'
+          ? '日常记账确认'
+          : actionObj.action_type === 'transfer'
+            ? '账户转账操作'
+            : meta?.title || '待确认操作'
       panelItems.push({
         id: `msg-${messageId}-${segId}`,
         segmentId: segId,
-        label: isExpense ? '日常记账确认' : '账户转账操作',
-        icon: isExpense ? 'ph:receipt-bold' : 'ph:arrows-left-right-bold',
+        label,
+        icon: meta?.icon || 'ph:lightning-bold',
         type: 'action',
         content: code.trim(),
         actionData: actionObj,
@@ -147,32 +158,38 @@ export function extractPanelItems(
     checkAndExtractTable(trailingText, `md-${segIdx++}`)
   }
 
-  // 兜底回退：如果正文中未包含 ```action 代码块，但 toolCalls 中调用了 propose_daily_expense 或 propose_transfer
+  // 兜底回退：如果正文中未包含 ```action 代码块，但 toolCalls 中调用了 propose_* 工具
   // 并且成功生成了草案（带 draft_token），自动抽取为分析面板中的操作卡片
   const hasActionInPanel = panelItems.some(i => i.type === 'action')
   if (!hasActionInPanel && toolCalls && toolCalls.length > 0) {
     for (let i = 0; i < toolCalls.length; i++) {
       const tc = toolCalls[i]!
-      if ((tc.name === 'propose_daily_expense' || tc.name === 'propose_transfer') && tc.result) {
+      const defaultActionType = tc.name ? PROPOSE_TOOL_ACTION_MAP[tc.name] : undefined
+      if (defaultActionType && tc.result) {
         try {
           const resObj = typeof tc.result === 'string' ? JSON.parse(tc.result) : tc.result
           if (resObj && typeof resObj === 'object') {
             const hasDraft = !!(resObj as Record<string, unknown>).draft_token
             const isSuccess = !!(resObj as Record<string, unknown>).propose_success
             if (hasDraft || isSuccess) {
-              const defaultActionType = tc.name === 'propose_daily_expense' ? 'daily_expense' : 'transfer'
               const rawObj = {
                 action_type: (resObj as Record<string, unknown>).action_type || defaultActionType,
                 ...(resObj as Record<string, unknown>),
               }
               const normalized = normalizeActionCard(rawObj)
               const segId = `act-tool-${i}`
-              const isExpense = normalized.action_type === 'daily_expense'
+              const meta = ACTION_UI_META[normalized.action_type]
+              const label =
+                normalized.action_type === 'daily_expense'
+                  ? '日常记账确认'
+                  : normalized.action_type === 'transfer'
+                    ? '账户转账操作'
+                    : meta?.title || '待确认操作'
               panelItems.push({
                 id: `msg-${messageId}-${segId}`,
                 segmentId: segId,
-                label: isExpense ? '日常记账确认' : '账户转账操作',
-                icon: isExpense ? 'ph:receipt-bold' : 'ph:arrows-left-right-bold',
+                label,
+                icon: meta?.icon || 'ph:lightning-bold',
                 type: 'action',
                 content: typeof tc.result === 'string' ? tc.result : JSON.stringify(tc.result),
                 actionData: normalized,

@@ -183,6 +183,31 @@
       </div>
     </div>
 
+    <!-- 长期财务记忆保存反馈胶囊 -->
+    <div v-if="savedMemoryItems.length > 0" class="memory-saved-list">
+      <div
+        v-for="mem in savedMemoryItems"
+        :key="mem.id"
+        class="memory-saved-pill"
+        :class="{ 'is-undone': undoneMemoryIds.has(mem.id) }"
+      >
+        <Icon icon="ph:brain-bold" class="memory-pill-icon" />
+        <span class="memory-pill-text">
+          {{ undoneMemoryIds.has(mem.id) ? `已撤销记忆：${mem.summary}` : `已记住：${mem.summary}` }}
+        </span>
+        <el-button
+          v-if="!undoneMemoryIds.has(mem.id)"
+          link
+          type="primary"
+          size="small"
+          :loading="undoingMemoryId === mem.id"
+          @click="handleUndoMemory(mem.id)"
+        >
+          撤销
+        </el-button>
+      </div>
+    </div>
+
     <template v-for="seg in segments" :key="seg.id">
       <!-- 若该段已被抽到面板中且非流式状态，呈现紧凑胶囊入口 -->
       <div
@@ -274,9 +299,10 @@ import { copyTextToClipboard } from '@/utils/clipboard'
 import { Icon } from '@iconify/vue'
 import { useFinancialEntities } from '@/composables/useFinancialEntities'
 import { maskAmountText } from '@/stores/display-settings'
+import { ElMessage } from 'element-plus'
 import ActionCard from '@/components/ActionCard.vue'
-import { isSupportedActionType, normalizeActionCard } from '@/utils/normalize-action'
-import type { ActionType } from '@/utils/normalize-action'
+import { isSupportedActionType, normalizeActionCard, PROPOSE_TOOL_ACTION_MAP } from '@/utils/normalize-action'
+import { aiMemoryApi } from '@/api/ai-memory'
 import WorkflowProgressCard from '@/components/WorkflowProgressCard.vue'
 import WorkflowConfigCard from '@/components/WorkflowConfigCard.vue'
 import type { ProposedAction } from '@/components/ActionCard.vue'
@@ -312,6 +338,54 @@ const emit = defineEmits<{
   (e: 'entity-click', payload: { el: HTMLElement; type: 'asset' | 'account'; id: string; name: string; rect: DOMRect }): void
   (e: 'action-executed', payload: { draftToken: string }): void
 }>()
+
+interface SavedMemoryFeedback {
+  id: number
+  summary: string
+}
+
+const undoneMemoryIds = ref<Set<number>>(new Set())
+const undoingMemoryId = ref<number | null>(null)
+
+const savedMemoryItems = computed<SavedMemoryFeedback[]>(() => {
+  if (!props.toolCalls || props.toolCalls.length === 0) return []
+  const items: SavedMemoryFeedback[] = []
+  const seenIds = new Set<number>()
+  for (const tc of props.toolCalls) {
+    if (tc.name !== 'save_user_memory' || !tc.result) continue
+    try {
+      const parsed = typeof tc.result === 'string' ? JSON.parse(tc.result) : tc.result
+      if (parsed && parsed.memory_saved === true && Number(parsed.id) > 0) {
+        const id = Number(parsed.id)
+        if (seenIds.has(id)) continue
+        seenIds.add(id)
+        const rawSummary = String(parsed.title || parsed.content || parsed.memory_key || `记忆 #${id}`).trim()
+        const summary = rawSummary.length > 48 ? `${rawSummary.slice(0, 48)}…` : rawSummary
+        items.push({ id, summary })
+      }
+    } catch {
+      // ignore non-JSON tool result
+    }
+  }
+  return items
+})
+
+async function handleUndoMemory(id: number) {
+  if (undoingMemoryId.value === id || undoneMemoryIds.value.has(id)) return
+  undoingMemoryId.value = id
+  try {
+    await aiMemoryApi.deleteMemory(id)
+    const next = new Set(undoneMemoryIds.value)
+    next.add(id)
+    undoneMemoryIds.value = next
+    ElMessage.success('已撤销该条长期记忆')
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : '撤销记忆失败'
+    ElMessage.error(msg)
+  } finally {
+    undoingMemoryId.value = null
+  }
+}
 
 function isExtracted(segId: string): boolean {
   if (props.compact || props.isStreaming || !props.extractedItemIds || props.extractedItemIds.length === 0) {
@@ -491,8 +565,39 @@ const TOOL_META_MAP: Record<string, { label: string; icon: string }> = {
   confirm_proposed_tag: { label: '确认创建标签', icon: 'ph:check-circle-bold' },
   propose_savings_goal: { label: '拟保存储蓄目标', icon: 'ph:target-bold' },
   confirm_proposed_savings_goal: { label: '确认保存目标', icon: 'ph:check-circle-bold' },
+  propose_delete_savings_goal: { label: '拟删除储蓄目标', icon: 'ph:trash-bold' },
+  confirm_proposed_delete_savings_goal: { label: '确认删除目标', icon: 'ph:trash-bold' },
   propose_transaction: { label: '拟录入资产交易', icon: 'ph:chart-line-up-bold' },
   confirm_proposed_transaction: { label: '确认交易入库', icon: 'ph:check-circle-bold' },
+  propose_update_daily_expense: { label: '拟修改收支记录', icon: 'ph:pencil-simple-line-bold' },
+  confirm_proposed_update_daily_expense: { label: '确认修改收支', icon: 'ph:check-circle-bold' },
+  propose_delete_daily_expense: { label: '拟删除收支记录', icon: 'ph:trash-bold' },
+  confirm_proposed_delete_daily_expense: { label: '确认删除收支', icon: 'ph:trash-bold' },
+  propose_update_transaction: { label: '拟修改资产交易', icon: 'ph:pencil-simple-line-bold' },
+  confirm_proposed_update_transaction: { label: '确认修改交易', icon: 'ph:check-circle-bold' },
+  propose_delete_transaction: { label: '拟删除资产交易', icon: 'ph:trash-bold' },
+  confirm_proposed_delete_transaction: { label: '确认删除交易', icon: 'ph:trash-bold' },
+  propose_create_asset: { label: '拟新建资产账户', icon: 'ph:wallet-bold' },
+  confirm_proposed_create_asset: { label: '确认创建账户', icon: 'ph:check-circle-bold' },
+  propose_update_asset: { label: '拟修改资产账户', icon: 'ph:pencil-simple-line-bold' },
+  confirm_proposed_update_asset: { label: '确认更新账户', icon: 'ph:check-circle-bold' },
+  propose_delete_asset: { label: '拟删除资产账户', icon: 'ph:trash-bold' },
+  confirm_proposed_delete_asset: { label: '确认删除账户', icon: 'ph:trash-bold' },
+  propose_set_budget: { label: '拟设置月度预算', icon: 'ph:gauge-bold' },
+  confirm_proposed_set_budget: { label: '确认设置预算', icon: 'ph:check-circle-bold' },
+  propose_delete_budget: { label: '拟删除月度预算', icon: 'ph:trash-bold' },
+  confirm_proposed_delete_budget: { label: '确认删除预算', icon: 'ph:trash-bold' },
+  propose_create_dca_plan: { label: '拟创建定投计划', icon: 'ph:calendar-plus-bold' },
+  confirm_proposed_create_dca_plan: { label: '确认创建定投', icon: 'ph:check-circle-bold' },
+  propose_update_dca_plan: { label: '拟修改定投计划', icon: 'ph:pencil-simple-line-bold' },
+  confirm_proposed_update_dca_plan: { label: '确认更新定投', icon: 'ph:check-circle-bold' },
+  propose_toggle_dca_plan: { label: '拟切换定投状态', icon: 'ph:toggle-right-bold' },
+  confirm_proposed_toggle_dca_plan: { label: '确认切换定投', icon: 'ph:check-circle-bold' },
+  propose_delete_dca_plan: { label: '拟删除定投计划', icon: 'ph:trash-bold' },
+  confirm_proposed_delete_dca_plan: { label: '确认删除定投', icon: 'ph:trash-bold' },
+  list_user_memories: { label: '读取长期财务记忆', icon: 'ph:brain-bold' },
+  save_user_memory: { label: '记住个人财务偏好', icon: 'ph:brain-bold' },
+  delete_user_memory: { label: '遗忘指定财务记忆', icon: 'ph:eraser-bold' },
   get_exchange_rate: { label: '查询外汇汇率', icon: 'ph:currency-circle-dollar-bold' },
   get_market_pulse: { label: '读取市场脉搏', icon: 'ph:newspaper-bold' },
   list_skills: { label: '列出可用技能', icon: 'ph:sparkle-bold' },
@@ -509,15 +614,6 @@ const TOOL_META_MAP: Record<string, { label: string; icon: string }> = {
   list_assets: { label: '获取资产列表', icon: 'ph:vault-bold' },
   sync_quotes: { label: '同步市场行情', icon: 'ph:trend-up-bold' },
   fetch_market_index: { label: '查询大盘指数', icon: 'ph:chart-line-bold' },
-}
-
-const PROPOSE_TOOL_ACTION_MAP: Record<string, ActionType> = {
-  propose_daily_expense: 'daily_expense',
-  propose_transfer: 'transfer',
-  propose_create_category: 'create_category',
-  propose_create_tag: 'create_tag',
-  propose_savings_goal: 'savings_goal',
-  propose_transaction: 'transaction',
 }
 
 function formatFallbackToolName(name: string): string {
@@ -1936,5 +2032,43 @@ const segments = computed<Segment[]>(() => {
 .chat-message-content.is-compact {
   font-size: 13.5px;
   line-height: 1.55;
+}
+
+.memory-saved-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.memory-saved-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--el-color-primary-light-9);
+  border: 1px solid var(--el-color-primary-light-7);
+  color: var(--el-color-primary);
+  font-size: 12px;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.memory-saved-pill.is-undone {
+  background: var(--mf-surface-muted);
+  border-color: var(--mf-border);
+  color: var(--mf-text-secondary);
+}
+
+.memory-pill-icon {
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.memory-pill-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

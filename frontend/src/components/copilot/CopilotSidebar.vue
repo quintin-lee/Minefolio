@@ -35,6 +35,11 @@
         </div>
 
         <div class="header-actions">
+          <el-tooltip content="长期财务记忆与预算" placement="bottom">
+            <el-button text size="small" aria-label="长期财务记忆与预算" @click="memoryDrawerVisible = true">
+              <Icon icon="ph:brain-bold" />
+            </el-button>
+          </el-tooltip>
           <el-tooltip content="新建对话" placement="bottom">
             <el-button text size="small" aria-label="新建对话" @click="chat.createNewSession()">
               <Icon icon="ph:plus-bold" />
@@ -94,6 +99,15 @@
 
       <CopilotComposer :models-loaded="hasBootstrapped" />
     </aside>
+
+    <el-drawer
+      v-model="memoryDrawerVisible"
+      title="长期财务记忆与预算"
+      size="420px"
+      append-to-body
+    >
+      <AiMemoryManager />
+    </el-drawer>
   </template>
 </template>
 
@@ -106,12 +120,14 @@ import { useChatStore } from '@/stores/chat'
 import ChatMessageContent from '@/components/ChatMessageContent.vue'
 import CopilotContextBar from '@/components/copilot/CopilotContextBar.vue'
 import CopilotComposer from '@/components/copilot/CopilotComposer.vue'
+import AiMemoryManager from '@/components/settings/AiMemoryManager.vue'
 
 const route = useRoute()
 const router = useRouter()
 const copilot = useCopilotStore()
 const chat = useChatStore()
 
+const memoryDrawerVisible = ref(false)
 const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1440)
 const hasBootstrapped = ref(false)
 const messagesRef = ref<HTMLElement | null>(null)

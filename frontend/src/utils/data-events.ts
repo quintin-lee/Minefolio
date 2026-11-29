@@ -19,9 +19,23 @@ export const DATA_UPDATED_EVENT = 'minefolio:data-updated'
 
 const ACTION_DOMAIN_MAP: Record<string, DataDomain[]> = {
   daily_expense: ['expenses', 'assets', 'reports'],
+  update_daily_expense: ['expenses', 'assets', 'reports'],
+  delete_daily_expense: ['expenses', 'assets', 'reports'],
   transfer: ['transactions', 'assets', 'reports'],
   transaction: ['transactions', 'assets', 'reports'],
+  update_transaction: ['transactions', 'assets', 'reports'],
+  delete_transaction: ['transactions', 'assets', 'reports'],
+  create_asset: ['assets', 'accounts', 'reports'],
+  update_asset: ['assets', 'accounts', 'reports'],
+  delete_asset: ['assets', 'accounts', 'reports'],
+  set_budget: ['expenses', 'reports'],
+  delete_budget: ['expenses', 'reports'],
   savings_goal: ['plans'],
+  delete_savings_goal: ['plans'],
+  create_dca_plan: ['plans'],
+  update_dca_plan: ['plans'],
+  toggle_dca_plan: ['plans'],
+  delete_dca_plan: ['plans'],
   create_category: ['categories'],
   create_tag: ['tags'],
 }

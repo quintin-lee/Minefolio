@@ -51,6 +51,14 @@
         <AiProviderManager />
       </el-tab-pane>
 
+      <el-tab-pane name="ai-memory" lazy>
+        <template #label>
+          <Icon icon="ph:notepad" width="16" />
+          <span class="tab-label">AI 记忆与预算</span>
+        </template>
+        <AiMemoryManager />
+      </el-tab-pane>
+
       <el-tab-pane name="market" lazy>
         <template #label>
           <Icon icon="ph:chart-line" width="16" />
@@ -108,6 +116,7 @@ import TwoFactorSettings from '@/components/settings/TwoFactorSettings.vue'
 import DataExport from '@/components/settings/DataExport.vue'
 import ImportRulesManager from '@/components/settings/ImportRulesManager.vue'
 import AiProviderManager from '@/components/settings/AiProviderManager.vue'
+import AiMemoryManager from '@/components/settings/AiMemoryManager.vue'
 import MarketSyncSettings from '@/components/settings/MarketSyncSettings.vue'
 import DatabaseBackup from '@/components/settings/DatabaseBackup.vue'
 import ImBotSettings from '@/components/settings/ImBotSettings.vue'
@@ -123,6 +132,7 @@ const ALLOWED_TABS = new Set([
   'export',
   'import-rules',
   'ai',
+  'ai-memory',
   'market',
   'backup',
   'im-bot',
