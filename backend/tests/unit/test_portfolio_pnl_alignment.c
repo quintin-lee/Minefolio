@@ -158,6 +158,7 @@ test_market_sync_currency_alignment(void)
     csilk_json_free(check2);
 
     assert(exchange_rate_set("USD", 7.20) == 0);
+    csilk_db_pool_free(pool);
     unlink(test_db);
     unlink(shm);
     unlink(wal);
@@ -335,6 +336,7 @@ int main(void) {
         unsetenv("MINEFOLIO_MARKET_MOCK_PREV_CLOSE");
         unsetenv("MINEFOLIO_MARKET_MOCK_NAV_DATE");
         unsetenv("MINEFOLIO_MARKET_MOCK_ESTIMATED");
+        csilk_db_pool_free(pool);
         unlink(db2);
         unlink(shm2);
         unlink(wal2);
