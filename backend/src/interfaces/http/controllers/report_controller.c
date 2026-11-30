@@ -263,6 +263,46 @@ report_holdings_handler(csilk_ctx_t* c)
 }
 
 void
+report_holdings_daily_pnl_handler(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id < 0) {
+        return;
+    }
+    int64_t ledger_id = ctx_ledger_id(c, user_id, "viewer");
+    if (ledger_id < 0) {
+        return;
+    }
+
+    const char* days_s = csilk_get_query(c, "days");
+    const char* month_s = csilk_get_query(c, "month");
+    const char* asset_s = csilk_get_query(c, "asset_id");
+    const char* cur_s = csilk_get_query(c, "currency");
+
+    query_daily_pnl_cmd_t cmd = {
+        .user_id = user_id,
+        .ledger_id = ledger_id,
+        .asset_id = (asset_s && asset_s[0]) ? strtoll(asset_s, NULL, 10) : 0,
+        .days = (days_s && days_s[0]) ? atoi(days_s) : 30,
+        .month = (month_s && month_s[0]) ? month_s : NULL,
+        .base_currency = (cur_s && cur_s[0]) ? cur_s : "CNY",
+    };
+
+    csilk_json_t*              resp = NULL;
+    portfolio_usecase_result_t res = {0};
+    int rc = portfolio_usecase_get_daily_pnl_history(db_get_pool(), &cmd, &resp, &res);
+
+    if (rc == 0 && res.code == 0) {
+        respond_ok(c, resp);
+    } else {
+        if (resp) {
+            csilk_json_free(resp);
+        }
+        respond_error(c, res.code ? res.code : 500, res.message[0] ? res.message : "查询失败");
+    }
+}
+
+void
 report_transaction_performance_handler(csilk_ctx_t* c)
 {
     int64_t user_id = ctx_user_id(c);
@@ -408,6 +448,13 @@ register_report_routes(csilk_app_t* app)
                       nullptr,
                       "Portfolio holdings",
                       "Returns current portfolio holdings for investment assets");
+    csilk_app_get_ext(app,
+                      "/api/reports/holdings/daily-pnl",
+                      report_holdings_daily_pnl_handler,
+                      nullptr,
+                      nullptr,
+                      "Holdings daily PnL history",
+                      "Returns daily NAV-based PnL history calendar and per-holding breakdown");
     csilk_app_get_ext(app,
                       "/api/reports/asset/summary",
                       report_asset_summary_handler,

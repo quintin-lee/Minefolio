@@ -1,5 +1,9 @@
 #include "domain/portfolio/rules.h"
 #include "application/market/usecases.h"
+#include "application/portfolio/usecases.h"
+#include "application/asset/usecases.h"
+#include "application/report/commands.h"
+#include "services/report_asset_service.h"
 #include "domain/auth/repository.h"
 #include "infrastructure/repositories/ledger_snapshot_repo_impl.h"
 #include "infrastructure/repositories/market_repo_impl.h"
@@ -207,5 +211,135 @@ int main(void) {
 
     printf("PASS: test_portfolio_pnl_alignment\n");
     test_market_sync_currency_alignment();
+
+    /* E2E test: NAV-based daily PnL, estimation -> confirmation upgrade, daily history & position overview */
+    {
+        const char* db2 = "/tmp/test_mf_holding_daily_pnl.db";
+        unlink(db2);
+        char shm2[256], wal2[256];
+        snprintf(shm2, sizeof(shm2), "%s-shm", db2);
+        snprintf(wal2, sizeof(wal2), "%s-wal", db2);
+        unlink(shm2);
+        unlink(wal2);
+
+        config_secret_set_test_override("DB_DSN", db2);
+        csilk_db_pool_t* pool = NULL;
+        assert(db_init(&pool) == 0 && pool != NULL);
+        assert(db_run_migrations(pool) == 0);
+
+        int64_t uid = 0;
+        assert(mf_auth_repo_create(pool, "daily_pnl_u", "hash_dp_123", &uid) == 0 && uid > 0);
+        char ustr[32];
+        snprintf(ustr, sizeof(ustr), "%lld", (long long)uid);
+
+        csilk_json_t* lr = csilk_db_query_param_json(
+            pool,
+            "INSERT INTO ledgers (owner_id, name, currency, is_default) VALUES (?, 'DP', 'CNY', 1) RETURNING id",
+            (const char*[]){ustr, NULL});
+        int64_t lid = db_get_int(csilk_json_array_get(lr, 0), "id");
+        csilk_json_free(lr);
+        char lstr[32];
+        snprintf(lstr, sizeof(lstr), "%lld", (long long)lid);
+
+        csilk_json_t* cr = csilk_db_query_param_json(
+            pool,
+            "INSERT INTO categories (user_id, name, type, asset_type, currency, ledger_id) "
+            "VALUES (?, 'Funds', 'asset', 'fund', 'CNY', ?) RETURNING id",
+            (const char*[]){ustr, lstr, NULL});
+        int64_t cid = db_get_int(csilk_json_array_get(cr, 0), "id");
+        csilk_json_free(cr);
+        char cstr[32];
+        snprintf(cstr, sizeof(cstr), "%lld", (long long)cid);
+
+        /* Fund holding: 1000 shares, old net_value = 1.00, symbol 110011 -> mock returns 100.0 */
+        csilk_json_t* ar = csilk_db_query_param_json(
+            pool,
+            "INSERT INTO assets (user_id, ledger_id, category_id, name, currency, symbol, quote_source, "
+            "quantity, net_value, current_value, cost_basis) "
+            "VALUES (?, ?, ?, '测试基金', 'CNY', '110011', 'eastmoney', 10.0, 90.0, 900.0, 900.0) RETURNING id",
+            (const char*[]){ustr, lstr, cstr, NULL});
+        int64_t aid = db_get_int(csilk_json_array_get(ar, 0), "id");
+        csilk_json_free(ar);
+
+        time_t    now_t = time(NULL);
+        struct tm tm_now;
+        localtime_r(&now_t, &tm_now);
+        char today_str[16];
+        strftime(today_str, sizeof(today_str), "%Y-%m-%d", &tm_now);
+
+        /* 1. Sync with intraday estimated NAV (prev_close=80.0, curr=100.0, qty=10 -> +200.0, +25%) */
+        setenv("MINEFOLIO_MARKET_MOCK_PREV_CLOSE", "80.0", 1);
+        setenv("MINEFOLIO_MARKET_MOCK_NAV_DATE", today_str, 1);
+        setenv("MINEFOLIO_MARKET_MOCK_ESTIMATED", "1", 1);
+
+        csilk_json_t*           sdata = NULL;
+        market_usecase_result_t mres = {0};
+        assert(market_usecase_sync_single(pool, uid, aid, &sdata, &mres) == 0);
+        assert(csilk_json_get_bool(sdata, "is_estimated") == true);
+        csilk_json_free(sdata);
+
+        /* 2. Upgrade to confirmed NAV (is_estimated=0) */
+        setenv("MINEFOLIO_MARKET_MOCK_ESTIMATED", "0", 1);
+        assert(market_usecase_sync_single(pool, uid, aid, &sdata, &mres) == 0);
+        assert(csilk_json_get_bool(sdata, "is_estimated") == false);
+        csilk_json_free(sdata);
+
+        /* 3. Subsequent stale estimated sync must NOT downgrade confirmed row */
+        setenv("MINEFOLIO_MARKET_MOCK_PREV_CLOSE", "50.0", 1);
+        setenv("MINEFOLIO_MARKET_MOCK_ESTIMATED", "1", 1);
+        assert(market_usecase_sync_single(pool, uid, aid, &sdata, &mres) == 0);
+        csilk_json_free(sdata);
+
+        /* 4. Check holdings report */
+        query_portfolio_cmd_t pcmd = {.user_id = uid, .ledger_id = lid, .base_currency = "CNY"};
+        csilk_json_t*         h_resp = NULL;
+        portfolio_usecase_result_t pres = {0};
+        assert(portfolio_usecase_get_holdings(pool, &pcmd, &h_resp, &pres) == 0);
+        const csilk_json_t* sum = csilk_json_get(h_resp, "summary");
+        assert(fabs(db_get_num(sum, "total_daily_pnl") - 200.0) < 1e-2);
+        assert(fabs(db_get_num(sum, "daily_pnl_pct") - 25.0) < 1e-2);
+        assert(db_get_int(sum, "updated_today_count") == 1);
+        const csilk_json_t* h0 = csilk_json_array_get(csilk_json_get(h_resp, "holdings"), 0);
+        assert(csilk_json_get_bool(h0, "is_estimated") == false);
+        assert(fabs(db_get_num(h0, "daily_pnl") - 200.0) < 1e-2);
+        csilk_json_free(h_resp);
+
+        /* 5. Check position_overview matches holdings.summary.total_daily_pnl */
+        report_query_t  rq = {.user_id = uid, .ledger_id = lid, .base_currency = "CNY"};
+        report_result_t rres = {0};
+        report_position_overview(pool, &rq, &rres);
+        assert(rres.code == 0 && rres.data_payload != NULL);
+        assert(fabs(db_get_num(rres.data_payload, "daily_pnl") - 200.0) < 1e-2);
+        assert(fabs(db_get_num(rres.data_payload, "daily_pnl_pct") - 25.0) < 1e-2);
+        csilk_json_free(rres.data_payload);
+
+        /* 6. Check daily PnL history API */
+        query_daily_pnl_cmd_t dcmd = {
+            .user_id = uid, .ledger_id = lid, .asset_id = 0, .days = 30, .base_currency = "CNY"};
+        csilk_json_t* d_resp = NULL;
+        assert(portfolio_usecase_get_daily_pnl_history(pool, &dcmd, &d_resp, &pres) == 0);
+        assert(fabs(db_get_num(d_resp, "period_pnl") - 200.0) < 1e-2);
+        assert(db_get_int(d_resp, "win_days") == 1);
+        assert(csilk_json_array_size(csilk_json_get(d_resp, "days")) == 1);
+        csilk_json_free(d_resp);
+
+        /* 7. Manual net_value update (100 -> 110 -> daily_pnl = (110 - 80) * 10 = +300) */
+        update_asset_cmd_t ucmd = {
+            .user_id = uid, .id = aid, .has_net_value = true, .net_value = 110.0};
+        asset_usecase_result_t ares = {0};
+        assert(asset_usecase_update(pool, &ucmd, &ares) == 0);
+        assert(portfolio_usecase_get_daily_pnl_history(pool, &dcmd, &d_resp, &pres) == 0);
+        assert(fabs(db_get_num(d_resp, "period_pnl") - 300.0) < 1e-2);
+        csilk_json_free(d_resp);
+
+        unsetenv("MINEFOLIO_MARKET_MOCK_PREV_CLOSE");
+        unsetenv("MINEFOLIO_MARKET_MOCK_NAV_DATE");
+        unsetenv("MINEFOLIO_MARKET_MOCK_ESTIMATED");
+        unlink(db2);
+        unlink(shm2);
+        unlink(wal2);
+        printf("PASS: test_holding_daily_pnl_e2e\n");
+    }
+
     return 0;
 }

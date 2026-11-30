@@ -174,8 +174,23 @@ int main(void) {
     csilk_json_free(res.data_payload);
     printf("  [OK] report_fx_pnl\n");
 
-    // 7. report_position_overview (with multi-currency daily_pnl verification)
+    // 7. report_position_overview (with multi-currency NAV-based daily_pnl verification)
     assert(exchange_rate_set("USD", 7.20) == 0);
+
+    assert(csilk_db_exec_param(
+               pool,
+               "INSERT INTO categories (user_id, ledger_id, name, type, asset_type, currency) "
+               "VALUES (?, ?, '股票测试', 'asset', 'stock', 'CNY');",
+               (const char*[]){uid_str, lid_str, NULL}) == 0);
+    csilk_json_t* stock_cat_rows = csilk_db_query_param_json(
+        pool,
+        "SELECT id FROM categories WHERE user_id=? AND asset_type='stock' LIMIT 1;",
+        (const char*[]){uid_str, NULL});
+    assert(stock_cat_rows && csilk_json_array_size(stock_cat_rows) == 1);
+    int64_t stock_cat_id = db_get_int(csilk_json_array_get(stock_cat_rows, 0), "id");
+    csilk_json_free(stock_cat_rows);
+    char stock_cat_str[32];
+    snprintf(stock_cat_str, sizeof(stock_cat_str), "%lld", (long long)stock_cat_id);
 
     csilk_json_t* cny_row = csilk_db_query_param_json(
         pool,
@@ -185,6 +200,14 @@ int main(void) {
     int64_t cny_asset_id = db_get_int(csilk_json_array_get(cny_row, 0), "id");
     csilk_json_free(cny_row);
 
+    csilk_json_t* maotai_row = csilk_db_query_param_json(
+        pool,
+        "SELECT id FROM assets WHERE user_id=? AND name='贵州茅台' LIMIT 1;",
+        (const char*[]){uid_str, NULL});
+    assert(maotai_row && csilk_json_array_size(maotai_row) == 1);
+    int64_t maotai_id = db_get_int(csilk_json_array_get(maotai_row, 0), "id");
+    csilk_json_free(maotai_row);
+
     csilk_json_t* usd_row = csilk_db_query_param_json(
         pool,
         "SELECT id FROM assets WHERE user_id=? AND name='Apple Inc' LIMIT 1;",
@@ -193,23 +216,43 @@ int main(void) {
     int64_t usd_asset_id = db_get_int(csilk_json_array_get(usd_row, 0), "id");
     csilk_json_free(usd_row);
 
-    char cny_aid_str[32], usd_aid_str[32], log_ts[32];
+    char cny_aid_str[32], maotai_aid_str[32], usd_aid_str[32], log_ts[32];
     snprintf(cny_aid_str, sizeof(cny_aid_str), "%lld", (long long)cny_asset_id);
+    snprintf(maotai_aid_str, sizeof(maotai_aid_str), "%lld", (long long)maotai_id);
     snprintf(usd_aid_str, sizeof(usd_aid_str), "%lld", (long long)usd_asset_id);
     snprintf(log_ts, sizeof(log_ts), "%s 12:00:00", today_str);
 
+    /* 将两只投资标的挂到 stock 分类，设置份额与净值：(5000-4995)*10 = +50 CNY, (200-190)*10 = +100 USD */
     assert(csilk_db_exec_param(
                pool,
-               "INSERT INTO asset_balance_logs "
-               "(asset_id, user_id, delta, balance_after, source_type, source_id, note, created_at) "
-               "VALUES (?, ?, 100.0, 2100.0, 'test_fx', 1, 'USD delta', ?);",
-               (const char*[]){usd_aid_str, uid_str, log_ts, NULL}) == 0);
+               "UPDATE assets SET category_id=?, quantity=10.0, net_value=5000.0, current_value=50000.0 "
+               "WHERE id=?;",
+               (const char*[]){stock_cat_str, maotai_aid_str, NULL}) == 0);
+    assert(csilk_db_exec_param(
+               pool,
+               "UPDATE assets SET category_id=?, quantity=10.0, net_value=200.0, current_value=2000.0 "
+               "WHERE id=?;",
+               (const char*[]){stock_cat_str, usd_aid_str, NULL}) == 0);
 
     assert(csilk_db_exec_param(
                pool,
+               "INSERT INTO asset_price_history "
+               "(asset_id, price_date, price, prev_price, currency, is_estimated, price_source) "
+               "VALUES (?, ?, 5000.0, 4995.0, 'CNY', 0, 'test');",
+               (const char*[]){maotai_aid_str, today_str, NULL}) == 0);
+    assert(csilk_db_exec_param(
+               pool,
+               "INSERT INTO asset_price_history "
+               "(asset_id, price_date, price, prev_price, currency, is_estimated, price_source) "
+               "VALUES (?, ?, 200.0, 190.0, 'USD', 0, 'test');",
+               (const char*[]){usd_aid_str, today_str, NULL}) == 0);
+
+    /* 现金账户的流水变动（如日常收支）不得污染持仓当日盈亏 */
+    assert(csilk_db_exec_param(
+               pool,
                "INSERT INTO asset_balance_logs "
                "(asset_id, user_id, delta, balance_after, source_type, source_id, note, created_at) "
-               "VALUES (?, ?, 50.0, 10050.0, 'test_fx', 2, 'CNY delta', ?);",
+               "VALUES (?, ?, 999.0, 10999.0, 'test_cash', 2, 'cash delta', ?);",
                (const char*[]){cny_aid_str, uid_str, log_ts, NULL}) == 0);
 
     report_position_overview(pool, &q, &res);

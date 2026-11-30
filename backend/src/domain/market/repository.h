@@ -21,6 +21,46 @@ int mf_market_repo_record_price_history(
     void* pool, int64_t asset_id, const char* date, price_t price, currency_t cur);
 
 /**
+ * @brief 记录资产价格历史快照（含前收盘价、估算标记与来源，不降级已确认净值）
+ */
+int mf_market_repo_record_price_history_ex(void*       pool,
+                                           int64_t     asset_id,
+                                           const char* date,
+                                           price_t     price,
+                                           price_t     prev_price,
+                                           currency_t  cur,
+                                           bool        is_estimated,
+                                           const char* price_source);
+
+/**
+ * @brief 仅当指定日期尚无记录时补全价格历史（用于补齐基金 jzrq 上一确认净值）
+ */
+int mf_market_repo_record_price_history_if_missing(void*       pool,
+                                                   int64_t     asset_id,
+                                                   const char* date,
+                                                   price_t     price,
+                                                   currency_t  cur,
+                                                   const char* price_source);
+
+/**
+ * @brief 获取严格早于 before_date 的最近一条有效净值记录
+ */
+int mf_market_repo_get_prev_price(void*       pool,
+                                  int64_t     asset_id,
+                                  const char* before_date,
+                                  price_t*    out_price,
+                                  char*       out_date,
+                                  size_t      date_cap);
+
+/**
+ * @brief 获取指定日期记录中已保存的 prev_price（供同日手工修订净值时保留前收基准）
+ */
+int mf_market_repo_get_day_prev_price(void*       pool,
+                                      int64_t     asset_id,
+                                      const char* price_date,
+                                      price_t*    out_price);
+
+/**
  * @brief 更新资产的最新市场行情净值/价格
  */
 int mf_market_repo_update_asset_quote(void* pool, int64_t user_id, int64_t asset_id, price_t price);

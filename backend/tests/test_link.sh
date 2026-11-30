@@ -1132,9 +1132,16 @@ echo "== 36. 持仓总览（position-overview）与资产详情扩展字段 =="
 # 36.1 position-overview 返回 code=0 且含关键键
 PO_RES=$(curl -s -H "$AUTH" "$BASE/reports/position-overview")
 check "position-overview code=0" "0" "$(echo "$PO_RES" | jq -r '.code | floor')"
-PO_KEYS=$(echo "$PO_RES" | jq -r '[.data | has("total_assets"),has("net_worth"),has("hhi"),has("daily_pnl"),has("by_category")] | map(if . then 1 else 0 end) | add')
-check "position-overview data 含 5 个关键键" "5" "$PO_KEYS"
-# 36.2 资产详情含 portfolio_weight 与 transactions
+PO_KEYS=$(echo "$PO_RES" | jq -r '[.data | has("total_assets"),has("net_worth"),has("hhi"),has("daily_pnl"),has("daily_pnl_pct"),has("by_category")] | map(if . then 1 else 0 end) | add')
+check "position-overview data 含 6 个关键键" "6" "$PO_KEYS"
+# 36.2 持仓接口与每日盈亏历史接口校验
+HOLDINGS_DAILY_RES=$(curl -s -H "$AUTH" "$BASE/reports/holdings")
+check "holdings summary 含 total_daily_pnl 键" "true" "$(echo "$HOLDINGS_DAILY_RES" | jq '.data.summary | has("total_daily_pnl")')"
+check "holdings summary 含 latest_nav_date 键" "true" "$(echo "$HOLDINGS_DAILY_RES" | jq '.data.summary | has("latest_nav_date")')"
+DAILY_PNL_HIST=$(curl -s -H "$AUTH" "$BASE/reports/holdings/daily-pnl?days=30")
+check "holdings daily-pnl code=0" "0" "$(echo "$DAILY_PNL_HIST" | jq -r '.code | floor')"
+check "holdings daily-pnl 含 days 数组" "true" "$(echo "$DAILY_PNL_HIST" | jq '.data.days | type == "array"')"
+# 36.3 资产详情含 portfolio_weight 与 transactions
 ASSET_DETAIL=$(curl -s -H "$AUTH" "$BASE/assets/$WALLET_ID")
 check "asset detail data 含 portfolio_weight 键" "true" "$(echo "$ASSET_DETAIL" | jq '.data | has("portfolio_weight")')"
 check "asset detail data 含 transactions 键" "true" "$(echo "$ASSET_DETAIL" | jq '.data | has("transactions")')"

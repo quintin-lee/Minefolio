@@ -1,9 +1,12 @@
 #include "application/asset/usecases.h"
+#include "application/portfolio/usecases.h"
 #include "domain/asset/entity.h"
 #include "domain/asset/rules.h"
 #include "domain/asset/performance.h"
+#include "domain/portfolio/rules.h"
 #include "infrastructure/repositories/asset_repo_impl.h"
 #include "infrastructure/repositories/market_repo_impl.h"
+#include "infrastructure/repositories/portfolio_repo_impl.h"
 #include "common/balance.h"
 #include "common/db.h"
 #include "core/financial/price.h"
@@ -15,6 +18,7 @@
 #include "infrastructure/repositories/ledger_snapshot_repo_impl.h"
 #include "services/market/exchange_rate_service.h"
 #include "common/ledger_utils.h"
+#include <math.h>
 #include <time.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -163,6 +167,17 @@ asset_usecase_create(void* pool, const create_asset_cmd_t* cmd, asset_usecase_re
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "创建失败");
         return -1;
+    }
+
+    if (mf_asset_is_investment_type_str(asset.asset_type) &&
+        decimal_is_positive(asset.net_value.unit_price)) {
+        char      today_str[16];
+        time_t    now_t = time(NULL);
+        struct tm tm_now;
+        localtime_r(&now_t, &tm_now);
+        strftime(today_str, sizeof(today_str), "%Y-%m-%d", &tm_now);
+        mf_market_repo_record_price_history_ex(
+            pool, id, today_str, asset.net_value, price_zero(cur), cur, false, "initial");
     }
 
     out_res->code = 0;
@@ -406,6 +421,35 @@ asset_usecase_update(void* pool, const update_asset_cmd_t* cmd, asset_usecase_re
             return -1;
         }
 
+        if (cmd->has_net_value && new_net > 0.0) {
+            char      today_str[16];
+            time_t    now_t = time(NULL);
+            struct tm tm_now;
+            localtime_r(&now_t, &tm_now);
+            strftime(today_str, sizeof(today_str), "%Y-%m-%d", &tm_now);
+
+            price_t p_prev = price_zero(asset_currency);
+            if (mf_market_repo_get_day_prev_price(db_pool, cmd->id, today_str, &p_prev) != 0 &&
+                mf_market_repo_get_prev_price(db_pool, cmd->id, today_str, &p_prev, NULL, 0) != 0 &&
+                old_net > 0.0 && fabs(new_net - old_net) > 1e-9) {
+                price_from_double(old_net, 4, asset_currency, &p_prev);
+            }
+            mf_market_repo_record_price_history_ex(
+                db_pool, cmd->id, today_str, net_obj, p_prev, asset_currency, false, "manual");
+            if (new_qty > 0.0 && decimal_is_positive(p_prev.unit_price)) {
+                portfolio_usecase_record_asset_daily_pnl(db_pool,
+                                                         cmd->user_id,
+                                                         cur_ledger_id,
+                                                         cmd->id,
+                                                         today_str,
+                                                         qty_obj,
+                                                         p_prev,
+                                                         net_obj,
+                                                         asset_currency,
+                                                         false);
+            }
+        }
+
         if (db_tx_scope_commit(db_pool, &scope) != 0) {
             db_tx_scope_rollback(db_pool, &scope);
             csilk_json_free(cur);
@@ -624,7 +668,7 @@ asset_usecase_get(
     }
     csilk_json_t* price_rows =
         mf_market_repo_price_history_range(db_pool, user_id, aid64, year_ago_str, today_str);
-    if (price_rows && csilk_json_array_size(price_rows) >= 2) {
+    if (price_rows && csilk_json_array_size(price_rows) >= 1) {
         size_t            pn = csilk_json_array_size(price_rows);
         mf_price_point_t* series = (mf_price_point_t*)calloc(pn, sizeof(mf_price_point_t));
         if (series) {
@@ -639,36 +683,128 @@ asset_usecase_get(
                 double pv = db_get_num(pr, "price");
                 price_from_double(pv, 4, c, &series[i].price);
             }
-            mf_interval_returns_t rets;
-            memset(&rets, 0, sizeof(rets));
-            if (mf_interval_returns_from_series(series, pn, today_str, &rets) == 0) {
-                csilk_json_t* ret_obj = csilk_json_object();
-                csilk_json_add_number(ret_obj, "ret_1m", rets.ret_1m);
-                csilk_json_add_bool(ret_obj, "valid_1m", rets.valid_1m ? 1 : 0);
-                csilk_json_add_number(ret_obj, "ret_3m", rets.ret_3m);
-                csilk_json_add_bool(ret_obj, "valid_3m", rets.valid_3m ? 1 : 0);
-                csilk_json_add_number(ret_obj, "ret_6m", rets.ret_6m);
-                csilk_json_add_bool(ret_obj, "valid_6m", rets.valid_6m ? 1 : 0);
-                csilk_json_add_number(ret_obj, "ret_1y", rets.ret_1y);
-                csilk_json_add_bool(ret_obj, "valid_1y", rets.valid_1y ? 1 : 0);
-                csilk_json_add_number(ret_obj, "ret_all", rets.ret_all);
-                csilk_json_add_bool(ret_obj, "valid_all", rets.valid_all ? 1 : 0);
-                csilk_json_add_object(resp, "interval_returns", ret_obj);
-            } else {
-                csilk_json_add_object(resp, "interval_returns", NULL);
+            if (pn >= 2) {
+                mf_interval_returns_t rets;
+                memset(&rets, 0, sizeof(rets));
+                if (mf_interval_returns_from_series(series, pn, today_str, &rets) == 0) {
+                    csilk_json_t* ret_obj = csilk_json_object();
+                    csilk_json_add_number(ret_obj, "ret_1m", rets.ret_1m);
+                    csilk_json_add_bool(ret_obj, "valid_1m", rets.valid_1m ? 1 : 0);
+                    csilk_json_add_number(ret_obj, "ret_3m", rets.ret_3m);
+                    csilk_json_add_bool(ret_obj, "valid_3m", rets.valid_3m ? 1 : 0);
+                    csilk_json_add_number(ret_obj, "ret_6m", rets.ret_6m);
+                    csilk_json_add_bool(ret_obj, "valid_6m", rets.valid_6m ? 1 : 0);
+                    csilk_json_add_number(ret_obj, "ret_1y", rets.ret_1y);
+                    csilk_json_add_bool(ret_obj, "valid_1y", rets.valid_1y ? 1 : 0);
+                    csilk_json_add_number(ret_obj, "ret_all", rets.ret_all);
+                    csilk_json_add_bool(ret_obj, "valid_all", rets.valid_all ? 1 : 0);
+                    csilk_json_add_object(resp, "interval_returns", ret_obj);
+                } else {
+                    csilk_json_add_object(resp, "interval_returns", NULL);
+                }
             }
 
-            /* 2. 当日涨跌（最新价 vs 前一日价） */
+            /* 2. 当日涨跌与当日盈亏（基于最新净值与上一净值日净值） */
             if (!mask_bal) {
-                money_t daily_change;
-                double  daily_pct = 0.0;
-                if (mf_daily_change_from_series(series, pn, &daily_change, &daily_pct) == 0) {
-                    csilk_json_t* daily_obj = csilk_json_object();
-                    char          chg_str[64];
-                    money_to_string(daily_change, chg_str, sizeof(chg_str));
-                    csilk_json_add_string(daily_obj, "change", chg_str);
-                    csilk_json_add_number(daily_obj, "pct", daily_pct);
-                    csilk_json_add_object(resp, "daily_change", daily_obj);
+                const csilk_json_t* last_pr = csilk_json_array_get(price_rows, pn - 1);
+                const char*         last_cur_s = csilk_json_get_string(last_pr, "currency");
+                currency_t last_cur = currency_from_str(last_cur_s ? last_cur_s : "CNY");
+                double     last_prev_p = db_get_num(last_pr, "prev_price");
+                bool       last_est = db_get_int(last_pr, "is_estimated") != 0;
+                const char* last_date = csilk_json_get_string(last_pr, "price_date");
+
+                price_t prev_nv = price_zero(last_cur);
+                if (last_prev_p > 0.0) {
+                    price_from_double(last_prev_p, 4, last_cur, &prev_nv);
+                } else if (pn >= 2) {
+                    prev_nv = series[pn - 2].price;
+                }
+
+                if (last_date && last_date[0]) {
+                    csilk_json_add_string(resp, "nav_date", last_date);
+                }
+                csilk_json_add_bool(resp, "is_estimated", last_est);
+
+                if (decimal_is_positive(prev_nv.unit_price)) {
+                    csilk_json_add_number(resp, "prev_net_value", price_to_double(prev_nv));
+
+                    mf_price_point_t pair_pts[2];
+                    memset(pair_pts, 0, sizeof(pair_pts));
+                    pair_pts[0].price = prev_nv;
+                    pair_pts[1] = series[pn - 1];
+
+                    money_t daily_change;
+                    double  daily_pct = 0.0;
+                    if (mf_daily_change_from_series(pair_pts, 2, &daily_change, &daily_pct) == 0) {
+                        csilk_json_t* daily_obj = csilk_json_object();
+                        char          chg_str[64];
+                        money_to_string(daily_change, chg_str, sizeof(chg_str));
+                        csilk_json_add_string(daily_obj, "change", chg_str);
+                        csilk_json_add_number(daily_obj, "pct", daily_pct);
+                        csilk_json_add_object(resp, "daily_change", daily_obj);
+                    }
+
+                    double cur_qty_d = db_get_num(row, "quantity");
+                    double cur_nv_d = db_get_num(row, "net_value");
+                    if (cur_qty_d > 0.0 && last_date && last_date[0]) {
+                        mf_holding_item_t hit = {0};
+                        hit.asset_id = aid64;
+                        hit.currency = last_cur;
+                        quantity_from_double(cur_qty_d, 4, &hit.quantity);
+                        price_from_double(
+                            cur_nv_d > 0.0 ? cur_nv_d : price_to_double(series[pn - 1].price),
+                            4,
+                            last_cur,
+                            &hit.net_value);
+                        hit.prev_net_value = prev_nv;
+                        snprintf(hit.nav_date, sizeof(hit.nav_date), "%.*s", 10, last_date);
+                        hit.is_estimated = last_est;
+
+                        csilk_json_t* day_rows = portfolio_repo_get_asset_day_trades(
+                            db_pool, user_id, aid64, hit.nav_date);
+                        size_t                      day_cnt = day_rows ? csilk_json_array_size(day_rows) : 0;
+                        mf_portfolio_trade_event_t* day_events =
+                            day_cnt > 0 ? (mf_portfolio_trade_event_t*)calloc(
+                                              day_cnt, sizeof(mf_portfolio_trade_event_t))
+                                        : NULL;
+                        if (day_rows && day_cnt > 0 && day_events) {
+                            for (size_t di = 0; di < day_cnt; di++) {
+                                const csilk_json_t* dr = csilk_json_array_get(day_rows, di);
+                                day_events[di].asset_id = aid64;
+                                const char* dtp = csilk_json_get_string(dr, "transaction_type");
+                                if (dtp) {
+                                    snprintf(
+                                        day_events[di].type, sizeof(day_events[di].type), "%s", dtp);
+                                }
+                                const char* dtd = csilk_json_get_string(dr, "transaction_date");
+                                if (dtd && dtd[0]) {
+                                    snprintf(day_events[di].tx_date,
+                                             sizeof(day_events[di].tx_date),
+                                             "%.*s",
+                                             10,
+                                             dtd);
+                                }
+                                const char* dcur_s = csilk_json_get_string(dr, "currency");
+                                currency_t  dcur =
+                                    (dcur_s && dcur_s[0]) ? currency_from_str(dcur_s) : last_cur;
+                                day_events[di].quantity = db_get_quantity(dr, "quantity");
+                                day_events[di].amount = db_get_money(dr, "amount", dcur);
+                                day_events[di].price = db_get_price(dr, "price_per_unit", dcur);
+                                day_events[di].fee = db_get_money(dr, "fee", dcur);
+                            }
+                        }
+                        if (day_rows) {
+                            csilk_json_free(day_rows);
+                        }
+                        mf_portfolio_rule_calc_daily_pnl(&hit, 1, day_events, day_cnt, today_str);
+                        free(day_events);
+                        if (hit.has_daily_pnl) {
+                            csilk_json_add_number(
+                                resp,
+                                "daily_pnl",
+                                mf_round_to_decimals(money_to_double(hit.daily_pnl), 2));
+                        }
+                    }
                 }
             }
 

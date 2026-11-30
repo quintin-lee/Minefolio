@@ -1,4 +1,5 @@
 #include "application/market/usecases.h"
+#include "application/portfolio/usecases.h"
 #include "domain/market/entity.h"
 #include "domain/market/repository.h"
 #include "domain/market/rules.h"
@@ -131,12 +132,16 @@ market_apply_quote_tx(void*                    pool,
     }
 
     const csilk_json_t* fresh = csilk_json_array_get(fresh_rows, 0);
+    int64_t             ledger_id = db_get_int(fresh, "ledger_id");
     const char*         asset_cur_str = csilk_json_get_string(fresh, "currency");
     double              old_nv = db_get_num(fresh, "net_value");
     double              qty_val = db_get_num(fresh, "quantity");
     currency_t          asset_cur =
         currency_from_str((asset_cur_str && asset_cur_str[0]) ? asset_cur_str : "CNY");
     csilk_json_free(fresh_rows);
+
+    const char* nav_date =
+        (q->nav_date[0] != '\0' && strlen(q->nav_date) == 10) ? q->nav_date : today;
 
     currency_t quote_cur =
         currency_from_str(q->currency[0] ? q->currency : currency_code(&asset_cur));
@@ -168,6 +173,32 @@ market_apply_quote_tx(void*                    pool,
         }
     }
 
+    price_t p_prev = price_zero(asset_cur);
+    if (q->prev_close > 0.0) {
+        price_t p_prev_q;
+        if (price_from_double(q->prev_close, 4, quote_cur, &p_prev_q) == DECIMAL_OK &&
+            decimal_is_positive(p_prev_q.unit_price)) {
+            if (currency_equals(quote_cur, asset_cur)) {
+                p_prev = p_prev_q;
+            } else {
+                p_prev = balance_convert_price_fx(p_prev_q, asset_cur, 0.0);
+                decimal_t rp;
+                if (decimal_round(p_prev.unit_price, 4, ROUND_HALF_UP, &rp) == DECIMAL_OK &&
+                    decimal_is_positive(rp)) {
+                    p_prev.unit_price = rp;
+                }
+            }
+        }
+        if (q->prev_nav_date[0] != '\0' && strcmp(q->prev_nav_date, nav_date) < 0 &&
+            decimal_is_positive(p_prev.unit_price)) {
+            mf_market_repo_record_price_history_if_missing(
+                pool, asset_id, q->prev_nav_date, p_prev, asset_cur, "quote_prev");
+        }
+    }
+    if (!decimal_is_positive(p_prev.unit_price)) {
+        mf_market_repo_get_prev_price(pool, asset_id, nav_date, &p_prev, NULL, 0);
+    }
+
     if (mf_market_repo_update_asset_quote(pool, user_id, asset_id, p_new) != 0) {
         db_tx_scope_rollback(db_pool, &scope);
         if (out_res) {
@@ -177,7 +208,14 @@ market_apply_quote_tx(void*                    pool,
         return -1;
     }
 
-    if (mf_market_repo_record_price_history(pool, asset_id, today, p_new, asset_cur) != 0) {
+    if (mf_market_repo_record_price_history_ex(pool,
+                                               asset_id,
+                                               nav_date,
+                                               p_new,
+                                               p_prev,
+                                               asset_cur,
+                                               q->is_estimated,
+                                               q->is_estimated ? "quote_est" : "quote") != 0) {
         db_tx_scope_rollback(db_pool, &scope);
         if (out_res) {
             out_res->code = 1004;
@@ -210,9 +248,22 @@ market_apply_quote_tx(void*                    pool,
                 return -1;
             }
         }
+        if (decimal_is_positive(p_prev.unit_price)) {
+            portfolio_usecase_record_asset_daily_pnl(db_pool,
+                                                     user_id,
+                                                     ledger_id,
+                                                     asset_id,
+                                                     nav_date,
+                                                     qty,
+                                                     p_prev,
+                                                     p_new,
+                                                     asset_cur,
+                                                     q->is_estimated);
+        }
     }
 
-    if (ledger_snapshot_invalidate_from(db_pool, user_id, asset_id, today) != 0) {
+    const char* inv_date = strcmp(nav_date, today) < 0 ? nav_date : today;
+    if (ledger_snapshot_invalidate_from(db_pool, user_id, asset_id, inv_date) != 0) {
         db_tx_scope_rollback(db_pool, &scope);
         if (out_res) {
             out_res->code = 1004;
@@ -425,6 +476,9 @@ market_usecase_sync_single(void*                    pool,
     csilk_json_add_string(res, "symbol", q.symbol);
     csilk_json_add_string(res, "name", q.name);
     csilk_json_add_number(res, "net_value", new_nv);
+    csilk_json_add_number(res, "prev_close", q.prev_close);
+    csilk_json_add_string(res, "nav_date", q.nav_date[0] ? q.nav_date : today);
+    csilk_json_add_bool(res, "is_estimated", q.is_estimated);
     csilk_json_add_number(res, "change_percent", q.change_percent);
     csilk_json_add_string(res, "quote_time", q.quote_time);
 

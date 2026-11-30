@@ -230,6 +230,59 @@ portfolio_usecase_get_holdings(void*                        db_pool,
     /* 纯领域规则：重放交易计算持仓盈亏 */
     mf_portfolio_rule_apply_trade_events(items, item_count, events, event_count);
 
+    /* 补充最新净值日期、上一净值日净值与估值标记 */
+    csilk_json_t* nav_pairs =
+        portfolio_repo_get_latest_nav_pairs(db_pool, cmd->user_id, cmd->ledger_id);
+    if (nav_pairs) {
+        size_t np_cnt = csilk_json_array_size(nav_pairs);
+        for (size_t i = 0; i < np_cnt; i++) {
+            const csilk_json_t* row = csilk_json_array_get(nav_pairs, i);
+            int64_t             aid = db_get_int(row, "asset_id");
+            int64_t             rn = db_get_int(row, "rn");
+            const char*         pd = csilk_json_get_string(row, "price_date");
+            double              p = db_get_num(row, "price");
+            double              pp = db_get_num(row, "prev_price");
+            int                 est = (int)db_get_int(row, "is_estimated");
+
+            for (size_t j = 0; j < item_count; j++) {
+                if (items[j].asset_id != aid) {
+                    continue;
+                }
+                if (rn == 1) {
+                    if (pd && pd[0]) {
+                        snprintf(items[j].nav_date, sizeof(items[j].nav_date), "%.*s", 10, pd);
+                    }
+                    items[j].is_estimated = (est != 0);
+                    if (pp > 0.0) {
+                        price_from_double(pp, 4, items[j].currency, &items[j].prev_net_value);
+                    }
+                } else if (rn == 2) {
+                    if (pd && pd[0]) {
+                        snprintf(items[j].prev_nav_date,
+                                 sizeof(items[j].prev_nav_date),
+                                 "%.*s",
+                                 10,
+                                 pd);
+                    }
+                    if (!decimal_is_positive(items[j].prev_net_value.unit_price) && p > 0.0) {
+                        price_from_double(p, 4, items[j].currency, &items[j].prev_net_value);
+                    }
+                }
+                break;
+            }
+        }
+        csilk_json_free(nav_pairs);
+    }
+
+    char today_str[16];
+    {
+        time_t    now_t = time(NULL);
+        struct tm tm_now;
+        localtime_r(&now_t, &tm_now);
+        strftime(today_str, sizeof(today_str), "%Y-%m-%d", &tm_now);
+    }
+    mf_portfolio_rule_calc_daily_pnl(items, item_count, events, event_count, today_str);
+
     /* 纯领域规则：聚合组合整体汇总（构建汇率表支持跨币种无损折算） */
     currency_t base_cur = currency_from_str(cmd->base_currency ? cmd->base_currency : "CNY");
     mf_fx_rate_table_t fx_table;
@@ -251,12 +304,23 @@ portfolio_usecase_get_holdings(void*                        db_pool,
         csilk_json_t*            h = csilk_json_object();
         csilk_json_add_number(h, "asset_id", (double)it->asset_id);
         csilk_json_add_string(h, "name", it->name);
+        csilk_json_add_string(h, "symbol", it->symbol);
         csilk_json_add_string(h, "asset_type", it->asset_type);
         csilk_json_add_string(h, "currency", currency_code(&it->currency));
         csilk_json_add_number(
             h, "quantity", mf_round_to_decimals(quantity_to_double(it->quantity), 4));
         csilk_json_add_number(
             h, "net_value", mf_round_to_decimals(price_to_double(it->net_value), 4));
+        csilk_json_add_number(
+            h, "prev_net_value", mf_round_to_decimals(price_to_double(it->prev_net_value), 4));
+        csilk_json_add_string(h, "nav_date", it->nav_date);
+        csilk_json_add_string(h, "prev_nav_date", it->prev_nav_date);
+        csilk_json_add_bool(h, "is_estimated", it->is_estimated);
+        csilk_json_add_bool(h, "nav_updated_today", it->nav_updated_today);
+        csilk_json_add_bool(h, "has_daily_pnl", it->has_daily_pnl);
+        csilk_json_add_number(
+            h, "daily_pnl", mf_round_to_decimals(money_to_double(it->daily_pnl), 2));
+        csilk_json_add_number(h, "daily_pnl_pct", mf_round_to_decimals(it->daily_pnl_pct, 2));
         csilk_json_add_number(
             h, "cost_basis", mf_round_to_decimals(money_to_double(it->cost_basis), 2));
         csilk_json_add_number(
@@ -284,6 +348,17 @@ portfolio_usecase_get_holdings(void*                        db_pool,
                           mf_round_to_decimals(money_to_double(summary.total_realized_pnl), 2));
     csilk_json_add_number(
         summary_obj, "floating_pct", mf_round_to_decimals(summary.floating_pct, 2));
+    csilk_json_add_number(summary_obj,
+                          "total_daily_pnl",
+                          mf_round_to_decimals(money_to_double(summary.total_daily_pnl), 2));
+    csilk_json_add_number(
+        summary_obj, "daily_pnl_pct", mf_round_to_decimals(summary.daily_pnl_pct, 2));
+    csilk_json_add_number(summary_obj, "updated_today_count", (double)summary.updated_today_count);
+    csilk_json_add_number(
+        summary_obj, "estimated_today_count", (double)summary.estimated_today_count);
+    csilk_json_add_number(
+        summary_obj, "active_holding_count", (double)summary.active_holding_count);
+    csilk_json_add_string(summary_obj, "latest_nav_date", summary.latest_nav_date);
 
     csilk_json_t* resp = csilk_json_object();
     csilk_json_add_object(resp, "summary", summary_obj);
@@ -670,6 +745,372 @@ portfolio_usecase_get_dashboard_summary(void*                        db_pool,
         portfolio_usecase_build_trend_30d(db_pool, cmd->user_id, cmd->ledger_id);
     csilk_json_add_array(resp, "trend", trend_arr ? trend_arr : csilk_json_array());
 
+    *out_resp = resp;
+    out_res->code = 0;
+    snprintf(out_res->message, sizeof(out_res->message), "ok");
+    return 0;
+}
+
+int
+portfolio_usecase_record_asset_daily_pnl(void*       pool,
+                                         int64_t     user_id,
+                                         int64_t     ledger_id,
+                                         int64_t     asset_id,
+                                         const char* nav_date,
+                                         quantity_t  qty,
+                                         price_t     prev_nav,
+                                         price_t     curr_nav,
+                                         currency_t  asset_cur,
+                                         bool        is_estimated)
+{
+    if (!pool || user_id <= 0 || asset_id <= 0 || !nav_date || !nav_date[0]) {
+        return -1;
+    }
+    if (!quantity_is_positive(qty) || !decimal_is_positive(prev_nav.unit_price) ||
+        !decimal_is_positive(curr_nav.unit_price)) {
+        return 0;
+    }
+
+    csilk_json_t* day_rows =
+        portfolio_repo_get_asset_day_trades(pool, user_id, asset_id, nav_date);
+    size_t                      day_cnt = day_rows ? csilk_json_array_size(day_rows) : 0;
+    mf_portfolio_trade_event_t* day_events =
+        day_cnt > 0
+            ? (mf_portfolio_trade_event_t*)calloc(day_cnt, sizeof(mf_portfolio_trade_event_t))
+            : NULL;
+    if (day_rows && day_cnt > 0 && day_events) {
+        for (size_t i = 0; i < day_cnt; i++) {
+            const csilk_json_t* r = csilk_json_array_get(day_rows, i);
+            day_events[i].asset_id = asset_id;
+            const char* tp = csilk_json_get_string(r, "transaction_type");
+            if (tp) {
+                snprintf(day_events[i].type, sizeof(day_events[i].type), "%s", tp);
+            }
+            const char* td = csilk_json_get_string(r, "transaction_date");
+            if (td && td[0]) {
+                snprintf(day_events[i].tx_date, sizeof(day_events[i].tx_date), "%.*s", 10, td);
+            }
+            const char* cur_s = csilk_json_get_string(r, "currency");
+            currency_t  ev_cur = (cur_s && cur_s[0]) ? currency_from_str(cur_s) : asset_cur;
+            day_events[i].quantity = db_get_quantity(r, "quantity");
+            day_events[i].amount = db_get_money(r, "amount", ev_cur);
+            day_events[i].price = db_get_price(r, "price_per_unit", ev_cur);
+            day_events[i].fee = db_get_money(r, "fee", ev_cur);
+        }
+    }
+    if (day_rows) {
+        csilk_json_free(day_rows);
+    }
+
+    mf_holding_item_t item = {0};
+    item.asset_id = asset_id;
+    item.currency = asset_cur;
+    item.quantity = qty;
+    item.net_value = curr_nav;
+    item.prev_net_value = prev_nav;
+    item.is_estimated = is_estimated;
+    snprintf(item.nav_date, sizeof(item.nav_date), "%.*s", 10, nav_date);
+
+    mf_portfolio_rule_calc_daily_pnl(&item, 1, day_events, day_cnt, nav_date);
+    free(day_events);
+
+    if (!item.has_daily_pnl) {
+        return 0;
+    }
+
+    double fx_rate = 1.0;
+    double daily_pnl_cny = money_to_double(item.daily_pnl);
+    if (!currency_equals(asset_cur, CURRENCY_CNY)) {
+        rate_t  r = exchange_rate_get_rate(asset_cur, CURRENCY_CNY);
+        money_t cny_m;
+        if (rate_convert_money(item.daily_pnl, r, &cny_m) == DECIMAL_OK) {
+            fx_rate = rate_to_double(r);
+            daily_pnl_cny = money_to_double(cny_m);
+        }
+    }
+
+    return portfolio_repo_upsert_daily_pnl(
+        pool,
+        user_id,
+        ledger_id,
+        asset_id,
+        item.nav_date,
+        quantity_to_double(qty),
+        price_to_double(prev_nav),
+        price_to_double(curr_nav),
+        mf_round_to_decimals(money_to_double(item.prev_market_value), 2),
+        mf_round_to_decimals(money_to_double(item.market_value), 2),
+        mf_round_to_decimals(money_to_double(item.daily_pnl), 2),
+        mf_round_to_decimals(item.daily_pnl_pct, 4),
+        currency_code(&asset_cur),
+        fx_rate,
+        mf_round_to_decimals(daily_pnl_cny, 2),
+        is_estimated);
+}
+
+static bool
+parse_month_range(const char* month, char out_start[16], char out_end[16])
+{
+    if (!month || strlen(month) < 7 || month[4] != '-') {
+        return false;
+    }
+    int y = atoi(month);
+    int m = atoi(month + 5);
+    if (y < 1970 || y > 2100 || m < 1 || m > 12) {
+        return false;
+    }
+    struct tm tm_next = {0};
+    tm_next.tm_year = (m == 12 ? y + 1 : y) - 1900;
+    tm_next.tm_mon = (m == 12 ? 0 : m);
+    tm_next.tm_mday = 0; /* 上月最后一天 */
+    tm_next.tm_isdst = -1;
+    mktime(&tm_next);
+    int last_day = tm_next.tm_mday;
+    snprintf(out_start, 16, "%04d-%02d-01", y, m);
+    snprintf(out_end, 16, "%04d-%02d-%02d", y, m, last_day);
+    return true;
+}
+
+static money_t
+convert_daily_amount_to_base(money_t    amt,
+                             currency_t row_cur,
+                             currency_t base_cur,
+                             double     row_fx_to_cny,
+                             bool       has_cny_override,
+                             double     cny_override)
+{
+    if (currency_equals(row_cur, base_cur)) {
+        return amt;
+    }
+    if (currency_equals(base_cur, CURRENCY_CNY)) {
+        if (has_cny_override) {
+            money_t m;
+            if (money_from_double(cny_override, CURRENCY_CNY, &m) == DECIMAL_OK) {
+                return m;
+            }
+        }
+        if (row_fx_to_cny > 0.0) {
+            rate_t  r;
+            money_t conv;
+            if (rate_from_double(row_fx_to_cny, 6, row_cur, CURRENCY_CNY, &r) == DECIMAL_OK &&
+                rate_convert_money(amt, r, &conv) == DECIMAL_OK) {
+                return conv;
+            }
+        }
+    }
+    rate_t  r = exchange_rate_get_rate(row_cur, base_cur);
+    money_t conv = money_zero(base_cur);
+    rate_convert_money(amt, r, &conv);
+    return conv;
+}
+
+int
+portfolio_usecase_get_daily_pnl_history(void*                        db_pool,
+                                        const query_daily_pnl_cmd_t* cmd,
+                                        csilk_json_t**               out_resp,
+                                        portfolio_usecase_result_t*  out_res)
+{
+    if (!out_res) {
+        return -1;
+    }
+    memset(out_res, 0, sizeof(*out_res));
+    if (!cmd || !db_pool || !out_resp) {
+        out_res->code = 1002;
+        snprintf(out_res->message, sizeof(out_res->message), "参数错误");
+        return -1;
+    }
+
+    char start_date[16] = {0};
+    char end_date[16] = {0};
+    if (!parse_month_range(cmd->month, start_date, end_date)) {
+        int days = cmd->days > 0 ? cmd->days : 30;
+        if (days > 365) {
+            days = 365;
+        }
+        time_t    now_t = time(NULL);
+        struct tm tm_end, tm_start;
+        localtime_r(&now_t, &tm_end);
+        strftime(end_date, sizeof(end_date), "%Y-%m-%d", &tm_end);
+        tm_start = tm_end;
+        tm_start.tm_mday -= (days - 1);
+        mktime(&tm_start);
+        strftime(start_date, sizeof(start_date), "%Y-%m-%d", &tm_start);
+    }
+
+    const char* base_s = (cmd->base_currency && cmd->base_currency[0]) ? cmd->base_currency : "CNY";
+    currency_t  base_cur = currency_from_str(base_s);
+
+    csilk_json_t* rows = portfolio_repo_get_daily_pnl_history(
+        db_pool, cmd->user_id, cmd->ledger_id, cmd->asset_id, start_date, end_date);
+    if (!rows) {
+        out_res->code = 500;
+        snprintf(out_res->message, sizeof(out_res->message), "查询每日盈亏历史失败");
+        return -1;
+    }
+
+    money_t       period_pnl = money_zero(base_cur);
+    int           win_days = 0;
+    int           loss_days = 0;
+    int           flat_days = 0;
+    bool          has_max_gain = false;
+    bool          has_max_loss = false;
+    char          max_gain_date[16] = {0};
+    char          max_loss_date[16] = {0};
+    money_t       max_gain_val = money_zero(base_cur);
+    money_t       max_loss_val = money_zero(base_cur);
+    csilk_json_t* days_arr = csilk_json_array();
+
+    size_t n = csilk_json_array_size(rows);
+    size_t idx = 0;
+    while (idx < n) {
+        const csilk_json_t* first = csilk_json_array_get(rows, idx);
+        const char*         cur_date = csilk_json_get_string(first, "pnl_date");
+        if (!cur_date || !cur_date[0]) {
+            idx++;
+            continue;
+        }
+
+        money_t       day_pnl = money_zero(base_cur);
+        money_t       day_prev_mv = money_zero(base_cur);
+        money_t       day_mv = money_zero(base_cur);
+        bool          day_estimated = false;
+        csilk_json_t* items_arr = csilk_json_array();
+
+        while (idx < n) {
+            const csilk_json_t* r = csilk_json_array_get(rows, idx);
+            const char*         pd = csilk_json_get_string(r, "pnl_date");
+            if (!pd || strcmp(pd, cur_date) != 0) {
+                break;
+            }
+
+            const char* cur_str = csilk_json_get_string(r, "currency");
+            currency_t  rcur = currency_from_str((cur_str && cur_str[0]) ? cur_str : "CNY");
+            double      fx_to_cny = db_get_num(r, "fx_rate_to_cny");
+            double      raw_pnl = db_get_num(r, "daily_pnl");
+            double      raw_pnl_cny = db_get_num(r, "daily_pnl_cny");
+            double      raw_prev_mv = db_get_num(r, "prev_market_value");
+            double      raw_mv = db_get_num(r, "market_value");
+            bool        est = db_get_int(r, "is_estimated") != 0;
+            if (est) {
+                day_estimated = true;
+            }
+
+            money_t m_pnl, m_prev_mv, m_mv;
+            money_from_double(raw_pnl, rcur, &m_pnl);
+            money_from_double(raw_prev_mv, rcur, &m_prev_mv);
+            money_from_double(raw_mv, rcur, &m_mv);
+
+            money_t conv_pnl =
+                convert_daily_amount_to_base(m_pnl, rcur, base_cur, fx_to_cny, true, raw_pnl_cny);
+            money_t conv_prev_mv =
+                convert_daily_amount_to_base(m_prev_mv, rcur, base_cur, fx_to_cny, false, 0.0);
+            money_t conv_mv =
+                convert_daily_amount_to_base(m_mv, rcur, base_cur, fx_to_cny, false, 0.0);
+
+            money_add(day_pnl, conv_pnl, &day_pnl);
+            money_add(day_prev_mv, conv_prev_mv, &day_prev_mv);
+            money_add(day_mv, conv_mv, &day_mv);
+
+            csilk_json_t* it = csilk_json_object();
+            csilk_json_add_number(it, "asset_id", (double)db_get_int(r, "asset_id"));
+            const char* aname = csilk_json_get_string(r, "name");
+            const char* asym = csilk_json_get_string(r, "symbol");
+            const char* atype = csilk_json_get_string(r, "asset_type");
+            csilk_json_add_string(it, "name", aname ? aname : "");
+            csilk_json_add_string(it, "symbol", asym ? asym : "");
+            csilk_json_add_string(it, "asset_type", atype ? atype : "");
+            csilk_json_add_string(it, "currency", currency_code(&rcur));
+            csilk_json_add_number(
+                it, "quantity", mf_round_to_decimals(db_get_num(r, "quantity"), 4));
+            csilk_json_add_number(
+                it, "prev_net_value", mf_round_to_decimals(db_get_num(r, "prev_net_value"), 4));
+            csilk_json_add_number(
+                it, "net_value", mf_round_to_decimals(db_get_num(r, "net_value"), 4));
+            csilk_json_add_number(it, "daily_pnl", mf_round_to_decimals(raw_pnl, 2));
+            csilk_json_add_number(
+                it, "daily_pnl_pct", mf_round_to_decimals(db_get_num(r, "daily_pnl_pct"), 2));
+            csilk_json_add_number(
+                it, "daily_pnl_base", mf_round_to_decimals(money_to_double(conv_pnl), 2));
+            csilk_json_add_bool(it, "is_estimated", est);
+            csilk_json_array_append(items_arr, it);
+
+            idx++;
+        }
+
+        double       day_pct = 0.0;
+        percentage_t dpct;
+        if (money_is_positive(day_prev_mv) &&
+            percentage_calc(day_pnl, day_prev_mv, 4, ROUND_HALF_UP, &dpct) == DECIMAL_OK) {
+            day_pct = percentage_to_double(dpct);
+        }
+
+        money_add(period_pnl, day_pnl, &period_pnl);
+        if (money_is_positive(day_pnl)) {
+            win_days++;
+        } else if (money_is_negative(day_pnl)) {
+            loss_days++;
+        } else {
+            flat_days++;
+        }
+
+        if (!has_max_gain || money_cmp(day_pnl, max_gain_val) > 0) {
+            has_max_gain = true;
+            max_gain_val = day_pnl;
+            snprintf(max_gain_date, sizeof(max_gain_date), "%.*s", 10, cur_date);
+        }
+        if (!has_max_loss || money_cmp(day_pnl, max_loss_val) < 0) {
+            has_max_loss = true;
+            max_loss_val = day_pnl;
+            snprintf(max_loss_date, sizeof(max_loss_date), "%.*s", 10, cur_date);
+        }
+
+        csilk_json_t* day_obj = csilk_json_object();
+        csilk_json_add_string(day_obj, "date", cur_date);
+        csilk_json_add_number(
+            day_obj, "daily_pnl", mf_round_to_decimals(money_to_double(day_pnl), 2));
+        csilk_json_add_number(day_obj, "daily_pnl_pct", mf_round_to_decimals(day_pct, 2));
+        csilk_json_add_number(
+            day_obj, "market_value", mf_round_to_decimals(money_to_double(day_mv), 2));
+        csilk_json_add_number(
+            day_obj, "prev_market_value", mf_round_to_decimals(money_to_double(day_prev_mv), 2));
+        csilk_json_add_bool(day_obj, "is_estimated", day_estimated);
+        csilk_json_add_array(day_obj, "items", items_arr);
+        csilk_json_array_append(days_arr, day_obj);
+    }
+
+    csilk_json_free(rows);
+
+    csilk_json_t* resp = csilk_json_object();
+    csilk_json_add_string(resp, "start_date", start_date);
+    csilk_json_add_string(resp, "end_date", end_date);
+    csilk_json_add_string(resp, "base_currency", currency_code(&base_cur));
+    csilk_json_add_number(
+        resp, "period_pnl", mf_round_to_decimals(money_to_double(period_pnl), 2));
+    csilk_json_add_number(resp, "win_days", (double)win_days);
+    csilk_json_add_number(resp, "loss_days", (double)loss_days);
+    csilk_json_add_number(resp, "flat_days", (double)flat_days);
+
+    if (has_max_gain) {
+        csilk_json_t* mg = csilk_json_object();
+        csilk_json_add_string(mg, "date", max_gain_date);
+        csilk_json_add_number(
+            mg, "daily_pnl", mf_round_to_decimals(money_to_double(max_gain_val), 2));
+        csilk_json_add_object(resp, "max_gain_day", mg);
+    } else {
+        csilk_json_add_null(resp, "max_gain_day");
+    }
+
+    if (has_max_loss) {
+        csilk_json_t* ml = csilk_json_object();
+        csilk_json_add_string(ml, "date", max_loss_date);
+        csilk_json_add_number(
+            ml, "daily_pnl", mf_round_to_decimals(money_to_double(max_loss_val), 2));
+        csilk_json_add_object(resp, "max_loss_day", ml);
+    } else {
+        csilk_json_add_null(resp, "max_loss_day");
+    }
+
+    csilk_json_add_array(resp, "days", days_arr);
     *out_resp = resp;
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "ok");

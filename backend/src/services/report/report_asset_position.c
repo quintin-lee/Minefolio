@@ -5,6 +5,7 @@
 
 #include "services/report_asset_service.h"
 #include "application/report/commands.h"
+#include "application/portfolio/usecases.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "common/db.h"
 #include "services/market/exchange_rate_service.h"
@@ -354,77 +355,34 @@ report_position_overview(void* pool, const report_query_t* q, report_result_t* o
     double total_pnl = total_assets - total_cost;
     double total_return_pct = total_cost > 0.0 ? (total_pnl / total_cost * 100.0) : 0.0;
 
-    char today_str[16];
-    {
-        time_t    now_t = time(NULL);
-        struct tm tm_now;
-        localtime_r(&now_t, &tm_now);
-        strftime(today_str, sizeof(today_str), "%Y-%m-%d", &tm_now);
-    }
     double daily_pnl = 0.0;
+    double daily_pnl_pct = 0.0;
+    char   daily_pnl_date[16] = "";
+    int    updated_today_count = 0;
+    int    estimated_today_count = 0;
+    int    active_holding_count = 0;
     {
-        char today_sql[1536];
-        snprintf(
-            today_sql,
-            sizeof(today_sql),
-            db_is_postgres()
-                ? "SELECT c.asset_type, a.currency, COALESCE(SUM(abl.delta), 0.0) as total_delta "
-                  "FROM asset_balance_logs abl "
-                  "JOIN assets a ON abl.asset_id = a.id "
-                  "JOIN categories c ON a.category_id = c.id "
-                  "WHERE %s AND abl.created_at::date = ?::date AND " MF_RBAC_ASSET_UNMASKED_SQL(
-                      "a") " GROUP BY c.asset_type, a.currency"
-                : "SELECT c.asset_type, a.currency, COALESCE(SUM(abl.delta), 0.0) as total_delta "
-                  "FROM asset_balance_logs abl "
-                  "JOIN assets a ON abl.asset_id = a.id "
-                  "JOIN categories c ON a.category_id = c.id "
-                  "WHERE %s AND date(abl.created_at) = ? AND " MF_RBAC_ASSET_UNMASKED_SQL(
-                      "a") " GROUP BY c.asset_type, a.currency",
-            (q->ledger_id > 0) ? MF_LEDGER_SHARED_BALANCE_LOG_SQL("abl", "a") : "abl.user_id = ?");
-        const char* dparams[10];
-        int         dp = 0;
-        if (q->ledger_id > 0) {
-            dparams[dp++] = lid_str;
-            dparams[dp++] = uid_str;
-            dparams[dp++] = uid_str;
-            dparams[dp++] = uid_str;
-        } else {
-            dparams[dp++] = uid_str;
-        }
-        dparams[dp++] = today_str;
-        dparams[dp++] = uid_str;
-        dparams[dp++] = uid_str;
-        dparams[dp] = NULL;
-        csilk_json_t* dlog = csilk_db_query_param_json((csilk_db_pool_t*)pool, today_sql, dparams);
-        if (dlog) {
-            decimal_t daily_pnl_dec = decimal_zero();
-            size_t    dn = csilk_json_array_size(dlog);
-            for (size_t i = 0; i < dn; i++) {
-                const csilk_json_t* r = csilk_json_array_get(dlog, i);
-                decimal_t           delta_d = db_get_decimal(r, "total_delta");
-                const char*         cur = csilk_json_get_string(r, "currency");
-                double    fx_rate = exchange_rate_get_to_cny((cur && cur[0]) ? cur : "CNY");
-                decimal_t rate_d, converted_d;
-                if (decimal_from_double(fx_rate, 6, &rate_d) != DECIMAL_OK ||
-                    decimal_mul(delta_d, rate_d, &converted_d) != DECIMAL_OK) {
-                    continue;
+        query_portfolio_cmd_t pcmd = {
+            .user_id = q->user_id,
+            .ledger_id = q->ledger_id,
+            .base_currency = "CNY",
+        };
+        csilk_json_t*              h_resp = NULL;
+        portfolio_usecase_result_t h_res = {0};
+        if (portfolio_usecase_get_holdings(pool, &pcmd, &h_resp, &h_res) == 0 && h_resp) {
+            const csilk_json_t* sum_obj = csilk_json_get(h_resp, "summary");
+            if (sum_obj) {
+                daily_pnl = db_get_num(sum_obj, "total_daily_pnl");
+                daily_pnl_pct = db_get_num(sum_obj, "daily_pnl_pct");
+                updated_today_count = (int)db_get_int(sum_obj, "updated_today_count");
+                estimated_today_count = (int)db_get_int(sum_obj, "estimated_today_count");
+                active_holding_count = (int)db_get_int(sum_obj, "active_holding_count");
+                const char* lnd = csilk_json_get_string(sum_obj, "latest_nav_date");
+                if (lnd && lnd[0]) {
+                    snprintf(daily_pnl_date, sizeof(daily_pnl_date), "%.*s", 10, lnd);
                 }
-                const char* atype = csilk_json_get_string(r, "asset_type");
-                int         is_liab =
-                    (atype && (strcmp(atype, "loan") == 0 || strcmp(atype, "credit_card") == 0 ||
-                               strcmp(atype, "other_liability") == 0));
-                if (is_liab) {
-                    converted_d = decimal_neg(converted_d);
-                }
-                decimal_add(daily_pnl_dec, converted_d, &daily_pnl_dec);
             }
-            decimal_t rounded_pnl = decimal_zero();
-            if (decimal_round(daily_pnl_dec, 2, ROUND_HALF_UP, &rounded_pnl) == DECIMAL_OK) {
-                daily_pnl = decimal_to_double(rounded_pnl);
-            } else {
-                daily_pnl = decimal_to_double(daily_pnl_dec);
-            }
-            csilk_json_free(dlog);
+            csilk_json_free(h_resp);
         }
     }
 
@@ -436,6 +394,11 @@ report_position_overview(void* pool, const report_query_t* q, report_result_t* o
     csilk_json_add_number(resp, "total_pnl", total_pnl);
     csilk_json_add_number(resp, "total_return_pct", total_return_pct);
     csilk_json_add_number(resp, "daily_pnl", daily_pnl);
+    csilk_json_add_number(resp, "daily_pnl_pct", daily_pnl_pct);
+    csilk_json_add_string(resp, "daily_pnl_date", daily_pnl_date);
+    csilk_json_add_number(resp, "updated_today_count", (double)updated_today_count);
+    csilk_json_add_number(resp, "estimated_today_count", (double)estimated_today_count);
+    csilk_json_add_number(resp, "active_holding_count", (double)active_holding_count);
     csilk_json_add_number(resp, "hhi", hhi);
     csilk_json_add_number(resp, "max_holding_weight", max_weight);
     csilk_json_add_number(resp, "max_holding_asset_id", (double)max_asset_id);

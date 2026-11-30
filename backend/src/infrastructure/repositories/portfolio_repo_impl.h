@@ -42,3 +42,46 @@ portfolio_repo_get_performance_transactions(void* pool, int64_t user_id, int64_t
  * @brief 查询投资类资产持仓原始成本与市值
  */
 csilk_json_t* portfolio_repo_get_holdings_raw(void* pool, int64_t user_id, int64_t ledger_id);
+
+/**
+ * @brief 查询持仓资产最近两条价格历史（rn=1 最新净值日，rn=2 前一净值日）
+ */
+csilk_json_t* portfolio_repo_get_latest_nav_pairs(void* pool, int64_t user_id, int64_t ledger_id);
+
+/**
+ * @brief 查询指定资产在某日的交易事件数组（写入持仓每日盈亏用）
+ */
+csilk_json_t* portfolio_repo_get_asset_day_trades(void*       pool,
+                                                  int64_t     user_id,
+                                                  int64_t     asset_id,
+                                                  const char* tx_date);
+
+/**
+ * @brief 写入或更新某持仓标的在指定日期的每日盈亏记录（不降级已确认记录）
+ */
+int portfolio_repo_upsert_daily_pnl(void*       pool,
+                                    int64_t     user_id,
+                                    int64_t     ledger_id,
+                                    int64_t     asset_id,
+                                    const char* pnl_date,
+                                    double      quantity,
+                                    double      prev_net_value,
+                                    double      net_value,
+                                    double      prev_market_value,
+                                    double      market_value,
+                                    double      daily_pnl,
+                                    double      daily_pnl_pct,
+                                    const char* currency,
+                                    double      fx_rate_to_cny,
+                                    double      daily_pnl_cny,
+                                    bool        is_estimated);
+
+/**
+ * @brief 查询 [start_date, end_date] 区间内持仓每日盈亏记录（按日期、资产升序）
+ */
+csilk_json_t* portfolio_repo_get_daily_pnl_history(void*       pool,
+                                                   int64_t     user_id,
+                                                   int64_t     ledger_id,
+                                                   int64_t     asset_id,
+                                                   const char* start_date,
+                                                   const char* end_date);

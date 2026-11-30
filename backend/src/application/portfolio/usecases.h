@@ -5,6 +5,9 @@
 #include "application/portfolio/dtos.h"
 #include "core/financial/money.h"
 #include "core/financial/currency.h"
+#include "core/financial/price.h"
+#include "core/financial/quantity.h"
+#include <stdbool.h>
 
 /**
  * @brief 查询当前投资类资产持仓总市值与总成本（折算到基准币种后以高精度 money_t 累加）
@@ -37,5 +40,27 @@ int portfolio_usecase_get_performance(void*                        db_pool,
  */
 int portfolio_usecase_get_dashboard_summary(void*                        db_pool,
                                             const query_portfolio_cmd_t* cmd,
+                                            csilk_json_t**               out_resp,
+                                            portfolio_usecase_result_t*  out_res);
+
+/**
+ * @brief 计算并持久化单只资产在指定净值日的当日盈亏记录
+ */
+int portfolio_usecase_record_asset_daily_pnl(void*       pool,
+                                             int64_t     user_id,
+                                             int64_t     ledger_id,
+                                             int64_t     asset_id,
+                                             const char* nav_date,
+                                             quantity_t  qty,
+                                             price_t     prev_nav,
+                                             price_t     curr_nav,
+                                             currency_t  asset_cur,
+                                             bool        is_estimated);
+
+/**
+ * @brief 查询持仓每日盈亏历史记录（收益日历与每日柱状图）
+ */
+int portfolio_usecase_get_daily_pnl_history(void*                        db_pool,
+                                            const query_daily_pnl_cmd_t* cmd,
                                             csilk_json_t**               out_resp,
                                             portfolio_usecase_result_t*  out_res);
