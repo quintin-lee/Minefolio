@@ -9,17 +9,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [1.5.1] - 2026-11-30
+
 ### Added
 - **Default Income/Expense Tags (`V041`, `backend/sql/migrations/{sqlite,postgres}/V041__default_tag_seed_state.sql`)**: New users now receive 20 built-in tags with preset colors (v1: 固定支出/可报销/订阅/家庭/个人/人情/大额/一次性; v2: 必需品/改善型/冲动消费/待核对/分摊AA/工作相关/旅行度假/医疗健康/学习成长/宠物/礼物/退款). Added `tag_seed_state` and `tag_usecase_seed_defaults()` with idempotent lazy hooks on registration/setup/admin user creation, OAuth new-user creation, `auth_usecase_login()`, `GET /api/tags` and `GET /api/tags/suggestions`. Existing user tags with the same name are reused via `UNIQUE(user_id, name)` and never overwritten.
 - **Desktop Tag Management (`frontend/src/views/Categories.vue`)**: Added a top-level 分类/标签 section switch with a paginated tag table, color preview, and full CRUD dialog backed by `el-color-picker`, matching the existing mobile `CategoryManageMobile.vue` + `TagSheet.vue` parity.
+- **Embedded Context Copilot**: Added a global CopilotSidebar shell with keyboard shortcuts, page-context injection into the chat loop and traces, allowlisted `minefolio://` deep-links, a typed `minefolio:data-updated` refresh bus, and compact chat message mode across Dashboard, Holdings, AssetDetail, DailyExpenses, Reports, and Transactions.
+- **Proactive Financial Insights (`V043`)**: Added five insight detectors with RBAC filtering, HTTP routes, a scheduler daily digest hook, a `ProactiveInsightsCard` dashboard mount, and dismiss/push-preference state tables.
+- **Persistent AI Memory & Budgets (`V044`)**: Added long-term personal financial memory with prompt-injection defenses plus a budgets backend, an AI memory manager UI, undo pill, and Diff/danger ActionCards.
+- **Standalone User Deletion CLI**: Added a `delete-user` binary with dry-run, backup, and ledger transfer backed by a unified `mf_user_purge` inspect/transfer/cascade engine, then routed admin cascade delete through it.
+- **Expanded AI Tool Loop**: Completed update/delete, asset, budget, and DCA write tools, plus a `ratio_only` privacy mode that strips real amounts and shares only quantities.
 
 ### Changed
 - **Versioned Tag Seed (`V042__tag_seed_version.sql`)**: `tag_seed_state` gained `seed_version INTEGER NOT NULL DEFAULT 1`. `mf_tag_repo_is_seeded()` was replaced by `mf_tag_repo_seed_version()` and `mf_tag_repo_mark_seeded(pool, user_id, version)`. Seeding is now incremental: version 0 seeds all 20 tags, version 1 seeds only the 12 v2 delta and upgrades to 2, version >= 2 is a no-op — so a deleted or renamed v1 default tag is never rebuilt.
-- **Migration Range**: Schema is now `V001`~`V042` (42 versioned scripts per dialect, 45 tables in the full schema).
+- **Migration Range**: Schema is now `V001`~`V044` (44 versioned scripts per dialect, 51 tables in the full schema).
 - **Admin-Only Database Backup Settings (`frontend/src/views/Settings.vue`)**: The 数据灾备 tab is now gated behind `auth.isAdmin` alongside 用户管理. `ADMIN_TABS` also guards deep links (`?tab=backup` / `?tab=users` fall back to `profile` for non-admins), and an `auth.isAdmin` watcher resets the active tab when the admin role is revoked so no hidden tab can render a blank pane. All four `/api/system/backup/*` endpoints were already admin-only via `require_admin_actor()` (code `2001` for non-admins); added integration assertions to lock that contract.
+- **Unified Parameterized SQL Builder**: Migrated 31 repositories to `mf_sql_builder_t` for dynamic `WHERE`/`IN`/`UPDATE SET` clauses and added a static DB contract gate that rejects legacy dynamic SQL macros across repository, service, and ledger-core code.
+- **Modularity & Frontend Tooling**: Split large views, stores, AI tools, and C modules to keep every handwritten file under 800 lines; added ESLint 9 flat config and a Prettier baseline wired into CI.
+- **Version Bump**: Synchronized version to `1.5.1` across backend, frontend, Android (`versionCode` 9 → 10), Compose manifests, tests, and documentation.
+
+### Fixed
+- **iLink Push Reliability**: Added non-blocking long-poll wakeup, context-refresh unlock, 23h context TTL, and realtime insight alerts; fixed the iLink heartbeat race and retried outbox pushes.
+- **Dashboard Layout**: Balanced the bento grid, pinned chart heights and canvases against resize feedback loops, added a responsive pie legend, and pinned pagination outside scroll containers in list views.
+- **Chat Tool Meta & Privacy**: Aligned `confirm_proposed_*_expense` tool names and switched the `ratio_only` write list to tool attributes instead of a hardcoded allowlist.
+- **Tag Sync & Mobile**: Fixed expense tag loading/creation/object payload and offline sync remapping on mobile.
 
 ### Docs
 - **Documentation Currency Refresh (2026-11-29)**: Synced `README.md`, `AGENTS.md`, `docs/architecture.md`, and `docs/ai-runtime-architecture.md` with the current codebase: `V001`~`V042` migrations (42 scripts, 45 tables), 28 controllers / 28 repositories / 21 DDD domains, 88 CTest targets, 91 frontend Vitest specs, 13 mobile views, 12 offline tables, and the new default-tag/seed-version architecture. Corrected the stale `/api/daily-expenses/:id/tags` route reference (tag associations are written through the `tags` field of daily-expense create/update). Historical `docs/superpowers/{specs,plans}` archives and dated analysis/audit snapshots remain untouched.
+- **Financial/Ledger/Scheduler Core Comments**: Added detailed Chinese Doxygen comments across `backend/src/core/` covering 128-bit fixed-point arithmetic, the ledger state machine and rebuild flows, and cron/scheduler internals.
+- **New Design Specs**: Added design specs and implementation plans for the safe user-delete CLI, codebase hardening, embedded context copilot, AI long-term memory, and proactive financial insights.
 
 ---
 

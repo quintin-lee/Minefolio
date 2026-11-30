@@ -89,7 +89,7 @@ describe('mobile router offline cold start', () => {
     ;(systemApi.status as ReturnType<typeof vi.fn>).mockResolvedValue({
       initialized: true,
       user_count: 1,
-      version: '1.5.0',
+      version: '1.5.1',
     })
 
     const auth = useAuthStore()
