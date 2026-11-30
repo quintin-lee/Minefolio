@@ -12,7 +12,30 @@
 #include <time.h>
 
 /**
- * @brief Apply or reverse a single daily expense balance delta inside a savepoint scope.
+ * @file ledger_engine_ops.c
+ * @brief 账本写操作集：交易回滚、日常收支、账户间调拨
+ *
+ * 与 ledger_engine.c 的分工：本文件处理非交易类账本事件（收支、转账）以及
+ * 交易逆向回滚（ledger_reverse_tx）。所有多步更新都在独立保存点内完成，
+ * 且都会使相关资产自业务日期起的快照失效，保证下次读取能重建出正确状态。
+ */
+
+/**
+ * @brief 在保存点内应用/回滚单笔日常收支的余额变动，并使快照失效
+ *
+ * delta 的正负由调用方决定：apply 时收入为正、支出为负；reverse 时相反。
+ * source_type 用于审计区分 "daily_expense" 与其 "daily_expense_reversal"。
+ *
+ * @param pool        数据库连接池
+ * @param user_id     用户 ID
+ * @param asset_id    资产 ID
+ * @param delta       余额增量（带符号）
+ * @param source_type 审计来源标识
+ * @param expense_id  收支记录 ID
+ * @param note        备注
+ * @param event_date  业务日期（可 NULL，回退当天）
+ * @param scope_name  保存点名称
+ * @return 0 成功；<0 参数非法、余额变动/快照失效失败（已回滚）
  */
 static int
 apply_expense_delta(csilk_db_pool_t* pool,
@@ -48,7 +71,25 @@ apply_expense_delta(csilk_db_pool_t* pool,
 }
 
 /**
- * @brief Apply or reverse paired transfer deltas inside a savepoint scope.
+ * @brief 在保存点内原子应用成对转账余额变动，并使双方快照失效
+ *
+ * from_delta 与 to_delta 由调用方按方向传入（如 apply 时为 -amount / +amount，
+ * reverse 时相反）。两侧余额变动与双方快照失效作为一个整体提交；
+ * 任一步失败即回滚，杜绝「单边账」。
+ *
+ * @param pool          数据库连接池
+ * @param user_id       用户 ID
+ * @param from_asset_id 转出资产 ID
+ * @param to_asset_id   转入资产 ID
+ * @param from_delta    转出方余额增量
+ * @param to_delta      转入方余额增量
+ * @param from_source   转出方审计来源
+ * @param to_source     转入方审计来源
+ * @param transfer_id   转账记录 ID
+ * @param note          备注
+ * @param event_date    业务日期（可 NULL）
+ * @param scope_name    保存点名称
+ * @return 0 成功；<0 任一步失败（已回滚）
  */
 static int
 apply_transfer_deltas(csilk_db_pool_t* pool,
@@ -104,8 +145,34 @@ apply_transfer_deltas(csilk_db_pool_t* pool,
 }
 
 /**
- * @brief Legacy manual position rollback used only when checkpoint replay is
- *        inconsistent (e.g. removing a buy that supported a later sell).
+ * @brief 遗留的手工持仓回滚（仅在检查点重放不一致时使用）
+ *
+ * 触发场景：被回滚的交易是后续事件的依据（例如删除支撑某次卖出的买入），
+ * 此时 ledger_rebuild_position_ex 的增量重放可能不一致，退回到本函数的
+ * 有界手工回滚以维持既有回归行为。
+ *
+ * 处理步骤：
+ * 1. 校验资产所有者权限与资产类型（仅 stock/fund/bond/crypto）；
+ * 2. 将金额与手续费按业务时点汇率统一换算到资产币种（优先使用传入汇率，
+ *    否则查历史汇率，失败再退到 exchange_rate_convert_m）；
+ * 3. 买入回滚：份额与成本按「扣除买入总额(含费)」回退，卖空则归零；
+ *    卖出回滚：份额加回，成本按卖出比例恢复（old_qty=0 时按 price*qty 估算）；
+ * 4. 重算市值与差额，写回 assets.quantity/cost_basis/net_value，
+ *    并通过 out_position_delta 输出需施加到余额的变动。
+ *
+ * @param pool               数据库连接池
+ * @param user_id            调用方用户 ID
+ * @param asset_id           资产 ID
+ * @param type               "buy" 或 "sell"
+ * @param amount             原交易金额
+ * @param fee                原交易手续费
+ * @param price              原成交单价
+ * @param qty                原成交份额
+ * @param cur                资产币种
+ * @param fx_rate_to_cny     已 stamp 的汇率（<=0 时重新查询）
+ * @param tx_date            业务日期
+ * @param out_position_delta 输出持仓市值差额（可选）
+ * @return 0 成功或无需处理；-1 权限/数据问题；-2 数据库更新失败
  */
 static int
 ledger_reverse_position_fallback(csilk_db_pool_t* pool,
@@ -265,6 +332,27 @@ ledger_reverse_position_fallback(csilk_db_pool_t* pool,
     return 0;
 }
 
+/**
+ * @brief 逆向回滚已生效的交易（删除交易时调用）
+ *
+ * 在单个保存点内完成：
+ * 1. 读取父交易原始字段（金额/费用/单价/份额/币种/汇率/日期）；
+ * 2. 回滚所有手续费子记录并删除它们；
+ * 3. 投资类交易：FIFO 买入删除对应 lot，随后调用 ledger_rebuild_position_ex
+ *    重算持仓；若重放不一致则退到 ledger_reverse_position_fallback；
+ * 4. 普通交易：按 tx_delta_m 的反向值回滚标的资产余额；
+ * 5. 关联资金账户：按 compute_linked_delta 的反向值回滚；
+ * 6. 使标的与关联资产自业务日期起的快照失效；
+ * 7. 提交保存点；任一步失败整体回滚。
+ *
+ * 特殊处理：修复前的历史跨币种行可能把 fx_rate_to_cny 错误地写为 1.0，
+ * 此处识别并清零，以便按业务日期重新解析历史汇率。
+ *
+ * @param pool    数据库连接池
+ * @param user_id 用户 ID
+ * @param tx_id   待回滚的交易主键 ID
+ * @return 0 成功；<0 参数非法、交易不存在或任一步失败（已回滚）
+ */
 int
 ledger_reverse_tx(csilk_db_pool_t* pool, int64_t user_id, int64_t tx_id)
 {
@@ -303,8 +391,8 @@ ledger_reverse_tx(csilk_db_pool_t* pool, int64_t user_id, int64_t tx_id)
         fx_rate = 0.0;
     } else if (cur_str && cur_str[0] && strcasecmp(cur_str, "CNY") != 0 &&
                strcasecmp(cur_str, "RMB") != 0 && fabs(fx_rate - 1.0) < 1e-9) {
-        /* Legacy pre-fix rows (e.g. cross-currency transfers) defaulted fx_rate_to_cny to 1.0;
-         * clear to 0.0 so reversal resolves the historical rate for transaction_date. */
+        /* 修复前的历史行（如跨币种转账）曾把 fx_rate_to_cny 误存为 1.0；
+         * 这里清零，以便回滚时按交易日期重新解析真实历史汇率。 */
         fx_rate = 0.0;
     }
     const char* rev_date = csilk_json_get_string(old_tx, "transaction_date");
@@ -328,10 +416,8 @@ ledger_reverse_tx(csilk_db_pool_t* pool, int64_t user_id, int64_t tx_id)
             tx_lots_delete_by_buy_tx(pool, pos_owner_id, tx_id);
         }
         if (ledger_rebuild_position_ex(pool, user_id, asset_id, NULL, tx_id) != 0) {
-            /* Checkpoint replay can be inconsistent when the reversed
-             * transaction supported later events (e.g. removing a buy that
-             * covered a sell). Fall back to the legacy bounded rollback to
-             * preserve the pinned regression behavior. */
+            /* 当被回滚的交易是后续事件的依据时（如删除支撑某次卖出的买入），
+             * 检查点重放可能不一致；退回遗留的有界手工回滚以保持回归行为。 */
             money_t fallback_delta;
             if (ledger_reverse_position_fallback(pool,
                                                  user_id,
@@ -361,7 +447,7 @@ ledger_reverse_tx(csilk_db_pool_t* pool, int64_t user_id, int64_t tx_id)
             }
         }
     } else if (type && strcmp(type, "fee") == 0 && linked_asset_id > 0) {
-        // Standalone fee was debited from linked funding asset only
+        // 独立手续费仅从关联资金账户扣减，此处无需重复处理标的资产
     } else {
         money_t tdelta = tx_delta_m(type, amount, price, qty);
         if (!money_is_zero(tdelta)) {
@@ -416,6 +502,21 @@ fail_rollback:
     return -1;
 }
 
+/**
+ * @brief 按指定业务日期记录日常收支并更新资产余额
+ *
+ * 收入时余额增加 amount，支出时减少 amount；同时使该日起的快照失效。
+ *
+ * @param pool        数据库连接池
+ * @param user_id     用户 ID
+ * @param asset_id    资产 ID
+ * @param amount      收支金额（非负）
+ * @param is_income   1=收入，0=支出
+ * @param expense_id  收支记录 ID
+ * @param note        备注
+ * @param expense_date 业务日期（YYYY-MM-DD）
+ * @return 0 成功；<0 失败
+ */
 int
 ledger_apply_expense_dated(csilk_db_pool_t* pool,
                            int64_t          user_id,
@@ -438,6 +539,20 @@ ledger_apply_expense_dated(csilk_db_pool_t* pool,
                                "mf_ledger_apply_exp");
 }
 
+/**
+ * @brief 记录日常收支（业务日期取当天）
+ *
+ * 是 ledger_apply_expense_dated 的便利封装，expense_date 传 NULL。
+ *
+ * @param pool       数据库连接池
+ * @param user_id    用户 ID
+ * @param asset_id   资产 ID
+ * @param amount     收支金额
+ * @param is_income  1=收入，0=支出
+ * @param expense_id 收支记录 ID
+ * @param note       备注
+ * @return 0 成功；<0 失败
+ */
 int
 ledger_apply_expense(csilk_db_pool_t* pool,
                      int64_t          user_id,
@@ -451,6 +566,21 @@ ledger_apply_expense(csilk_db_pool_t* pool,
         pool, user_id, asset_id, amount, is_income, expense_id, note, NULL);
 }
 
+/**
+ * @brief 按指定业务日期回滚日常收支并更新资产余额
+ *
+ * 与 apply 方向相反：原收入则扣减、原支出则加回；同样使快照失效。
+ *
+ * @param pool         数据库连接池
+ * @param user_id      用户 ID
+ * @param asset_id     资产 ID
+ * @param amount       原收支金额
+ * @param is_income    原记录是否收入
+ * @param expense_id   收支记录 ID
+ * @param note         备注
+ * @param expense_date 业务日期
+ * @return 0 成功；<0 失败
+ */
 int
 ledger_reverse_expense_dated(csilk_db_pool_t* pool,
                              int64_t          user_id,
@@ -473,6 +603,20 @@ ledger_reverse_expense_dated(csilk_db_pool_t* pool,
                                "mf_ledger_reverse_exp");
 }
 
+/**
+ * @brief 回滚日常收支（业务日期取当天）
+ *
+ * 是 ledger_reverse_expense_dated 的便利封装，expense_date 传 NULL。
+ *
+ * @param pool       数据库连接池
+ * @param user_id    用户 ID
+ * @param asset_id   资产 ID
+ * @param amount     原收支金额
+ * @param is_income  原记录是否收入
+ * @param expense_id 收支记录 ID
+ * @param note       备注
+ * @return 0 成功；<0 失败
+ */
 int
 ledger_reverse_expense(csilk_db_pool_t* pool,
                        int64_t          user_id,
@@ -486,6 +630,21 @@ ledger_reverse_expense(csilk_db_pool_t* pool,
         pool, user_id, asset_id, amount, is_income, expense_id, note, NULL);
 }
 
+/**
+ * @brief 按指定业务日期记录资产间调拨，原子更新双方余额
+ *
+ * 转出资产 -amount，转入资产 +amount；双方快照均从该日起失效。
+ *
+ * @param pool          数据库连接池
+ * @param user_id       用户 ID
+ * @param from_asset_id 转出资产 ID
+ * @param to_asset_id   转入资产 ID
+ * @param amount        调拨金额
+ * @param transfer_id   转账记录 ID
+ * @param note          备注
+ * @param transfer_date 业务日期
+ * @return 0 成功；<0 失败（已回滚）
+ */
 int
 ledger_apply_transfer_dated(csilk_db_pool_t* pool,
                             int64_t          user_id,
@@ -510,6 +669,20 @@ ledger_apply_transfer_dated(csilk_db_pool_t* pool,
                                  "mf_ledger_apply_transfer");
 }
 
+/**
+ * @brief 记录资产间调拨（业务日期取当天）
+ *
+ * 是 ledger_apply_transfer_dated 的便利封装，transfer_date 传 NULL。
+ *
+ * @param pool          数据库连接池
+ * @param user_id       用户 ID
+ * @param from_asset_id 转出资产 ID
+ * @param to_asset_id   转入资产 ID
+ * @param amount        调拨金额
+ * @param transfer_id   转账记录 ID
+ * @param note          备注
+ * @return 0 成功；<0 失败
+ */
 int
 ledger_apply_transfer(csilk_db_pool_t* pool,
                       int64_t          user_id,
@@ -523,6 +696,21 @@ ledger_apply_transfer(csilk_db_pool_t* pool,
         pool, user_id, from_asset_id, to_asset_id, amount, transfer_id, note, NULL);
 }
 
+/**
+ * @brief 回滚资产间调拨，原子恢复双方余额
+ *
+ * 方向与原调拨相反：转出方 +amount，转入方 -amount。
+ * 注意本函数没有业务日期参数，快照失效使用当天日期。
+ *
+ * @param pool          数据库连接池
+ * @param user_id       用户 ID
+ * @param from_asset_id 原转出资产 ID
+ * @param to_asset_id   原转入资产 ID
+ * @param amount        原调拨金额
+ * @param transfer_id   转账记录 ID
+ * @param note          备注
+ * @return 0 成功；<0 失败（已回滚）
+ */
 int
 ledger_reverse_transfer(csilk_db_pool_t* pool,
                         int64_t          user_id,

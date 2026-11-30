@@ -11,10 +11,36 @@
 #include <strings.h>
 #include <time.h>
 
+/**
+ * @file ledger_engine.c
+ * @brief 统一账本核心状态机：交易落库、持仓/余额联动、批次与快照维护
+ *
+ * 本文件是账本写入路径的核心编排者。ledger_apply_tx() 在一个数据库事务内
+ * 依次完成：父交易记录 upsert → 持仓变更 → FIFO lot 建仓 → 手续费子记录 →
+ * 目标资产余额 → 关联资金账户余额 → 快照失效。任一步失败即整体回滚，
+ * 保证「交易事实」与「账户状态」始终一致。
+ */
+
 /* =========================================================================
  * 内部共享与局部辅助函数 (Internal Helpers)
  * ========================================================================= */
 
+/**
+ * @brief 解析资产的规范所有者与成本法，并校验调用方访问权限
+ *
+ * 查询 assets 表取得 user_id/ledger_id/cost_method：
+ * - 若调用方不是所有者，需通过共享账本角色（ledger_get_user_role）授权；
+ * - require_write=true 时仅 owner/editor 角色可写；
+ * - 同时输出该资产是否采用 FIFO 成本法（cost_method == "fifo"）。
+ *
+ * @param pool            数据库连接池
+ * @param asset_id        资产 ID（须为正）
+ * @param caller_user_id  调用方用户 ID
+ * @param require_write   是否需要写权限
+ * @param out_owner_id    输出资产真实所有者 ID（可选）
+ * @param out_is_fifo     输出是否为 FIFO 成本法（可选）
+ * @return 0 成功；<0 资产不存在、无权限或参数非法
+ */
 int
 ledger_internal_resolve_asset_owner(csilk_db_pool_t* pool,
                                     int64_t          asset_id,
@@ -69,6 +95,17 @@ ledger_internal_resolve_asset_owner(csilk_db_pool_t* pool,
     return 0;
 }
 
+/**
+ * @brief 判断指定资产是否启用 FIFO 成本法（只读权限即可查询）
+ *
+ * 复用 ledger_internal_resolve_asset_owner 的解析逻辑；任何失败都保守返回 false，
+ * 使调用方退回到默认的加权平均成本法。
+ *
+ * @param pool     数据库连接池
+ * @param user_id  调用方用户 ID
+ * @param asset_id 资产 ID
+ * @return true 表示 FIFO 成本法；false 表示加权平均或解析失败
+ */
 bool
 ledger_internal_asset_is_fifo(csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id)
 {
@@ -79,6 +116,24 @@ ledger_internal_asset_is_fifo(csilk_db_pool_t* pool, int64_t user_id, int64_t as
     return is_fifo;
 }
 
+/**
+ * @brief 为买入交易创建未平仓 FIFO 批次（lot）
+ *
+ * 单位成本 = (买入总额 + 手续费) / 买入份额，保留 8 位小数、ROUND_HALF_UP。
+ * 若 amount 为零但 price/qty 有效，则先按 price*qty 推导买入总额。
+ * 份额必须为正，否则返回 -1。lot 归属于资产所有者（可能不同于调用方）。
+ *
+ * @param pool     数据库连接池
+ * @param user_id  资产所有者用户 ID
+ * @param asset_id 资产 ID
+ * @param tx_id    买入交易 ID
+ * @param tx_date  交易业务日期
+ * @param amount   买入金额
+ * @param price    买入成交单价
+ * @param qty      买入份额
+ * @param fee      买入手续费
+ * @return 新建 lot 的 ID（>0）；<0 表示参数非法或计算失败
+ */
 int64_t
 ledger_internal_create_buy_lot(csilk_db_pool_t* pool,
                                int64_t          user_id,
@@ -113,7 +168,12 @@ ledger_internal_create_buy_lot(csilk_db_pool_t* pool,
 }
 
 /**
- * @brief Format current local timestamp in portable SQL datetime format.
+ * @brief 以可移植的 SQL datetime 格式（YYYY-MM-DD HH:MM:SS）写入当前本地时间
+ *
+ * 避免直接依赖 SQLite/PG 的 NOW() 方言差异，也避免把带引号的函数名当字符串存储。
+ *
+ * @param buf 输出缓冲区
+ * @param cap 缓冲区容量
  */
 void
 ledger_internal_format_now_timestamp(char* buf, size_t cap)
@@ -125,7 +185,17 @@ ledger_internal_format_now_timestamp(char* buf, size_t cap)
 }
 
 /**
- * @brief Derive direction, linked direction, and source_type from transaction metadata.
+ * @brief 从交易元数据推导写库所需的 direction / linked_direction / source_type
+ *
+ * - direction：统计方向，取自 tx_type 元数据表（默认 "in"）；
+ * - linked_direction：仅在存在关联资金账户时写入（否则空串）；
+ * - source_type：存入/转入/利息/分红记为 "income"，其余记为 "expense"。
+ *
+ * @param tx           交易描述符
+ * @param tx_type_str  交易类型字符串
+ * @param out_dir      输出统计方向
+ * @param out_ldir     输出关联方向
+ * @param out_src_type 输出收支来源类型
  */
 static void
 derive_tx_directions(const ledger_tx_t* tx,
@@ -144,7 +214,17 @@ derive_tx_directions(const ledger_tx_t* tx,
 }
 
 /**
- * @brief Compute forward balance delta applied to linked funding asset.
+ * @brief 计算应施加到关联资金账户的余额变动（forward delta）
+ *
+ * 买入时资金账户被扣减（-amount），卖出时入账（+amount）；
+ * 其他类型沿用 tx_delta_m / tx_effective_ldelta_m 的通用规则。
+ *
+ * @param tx_type  交易类型枚举
+ * @param type_str 交易类型字符串
+ * @param amount   交易金额
+ * @param price    成交单价
+ * @param qty      成交份额
+ * @return 关联资金账户的余额增量
  */
 money_t
 ledger_internal_compute_linked_delta(
@@ -161,7 +241,20 @@ ledger_internal_compute_linked_delta(
 }
 
 /**
- * @brief Insert or update the parent transactions row inside an active savepoint scope.
+ * @brief 在活跃事务中插入或更新父交易记录，并在新建时回写 tx->id
+ *
+ * - tx->id <= 0：执行 INSERT ... RETURNING id；ledger_id 缺省时依次回退到
+ *   资产的 ledger_id 与用户默认账本；
+ * - tx->id > 0：执行 UPDATE ... WHERE id=? AND user_id=?。
+ * 空字符串参数会被 NULLIF 转为 NULL，避免把 "" 写进数值列。
+ * 调用方需保证外汇牌价（fx_buf）已按业务日期获取。
+ *
+ * @param pool            数据库连接池
+ * @param tx              交易描述符（新建时会被回填 id）
+ * @param tx_type_str     规范化交易类型
+ * @param effective_date  业务日期
+ * @param uid_str/ast_str/... 各字段的字符串化参数
+ * @return 0 成功；<0 数据库错误
  */
 static int
 upsert_parent_tx_row(csilk_db_pool_t* pool,
@@ -286,7 +379,18 @@ upsert_parent_tx_row(csilk_db_pool_t* pool,
 }
 
 /**
- * @brief Insert child fee transaction row and debit fee from funding/target asset.
+ * @brief 插入手续费子交易记录，并从资金/标的资产扣减对应余额
+ *
+ * 子记录以 parent_tx_id 关联父交易，direction 固定为 "out"、type 为 "fee"；
+ * 扣减目标优先取关联资金账户 linked_asset_id，否则取标的资产 asset_id。
+ * 这样删除父交易时可通过 tx_child_fee_rows 找到并回滚所有手续费。
+ *
+ * @param pool            数据库连接池
+ * @param tx              父交易（须已分配 id）
+ * @param effective_date  业务日期
+ * @param uid_str/ast_str/... 字符串化参数
+ * @param fx_rate_to_cny  业务日期对应的历史汇率
+ * @return 0 成功；<0 插入或余额变动失败
  */
 static int
 insert_and_apply_fee_child(csilk_db_pool_t*   pool,
@@ -357,7 +461,19 @@ insert_and_apply_fee_child(csilk_db_pool_t*   pool,
 }
 
 /**
- * @brief Reverse balance deltas for all child fee rows and delete them.
+ * @brief 回滚给定父交易下所有手续费子记录的余额变动，并删除子记录
+ *
+ * 遍历 tx_child_fee_rows 返回的子行，对每行按原金额施加反向余额变动
+ * （reason="transaction_fee_reversal"），最后调用 tx_delete_fee_children 清理。
+ * 与 AGENTS.md 中「交易删除必须先回滚手续费子行」的约束一致。
+ *
+ * @param pool          数据库连接池
+ * @param user_id       用户 ID
+ * @param tx_id         父交易 ID
+ * @param cur           手续费币种（用于解析子行金额）
+ * @param fx_rate_to_cny 业务日期汇率
+ * @param tx_date       业务日期
+ * @return 0 成功；<0 余额回滚或删除失败
  */
 int
 ledger_internal_reverse_fee_children(csilk_db_pool_t* pool,
@@ -398,6 +514,19 @@ ledger_internal_reverse_fee_children(csilk_db_pool_t* pool,
     return (tx_delete_fee_children(pool, user_id, tx_id) < 0) ? -1 : 0;
 }
 
+/**
+ * @brief 使某资产自业务日期起的快照失效（安全封装）
+ *
+ * asset_id <= 0 时直接返回 0（如无关联资金账户），避免无意义查询。
+ * event_date 不足 10 字符时回退为当前本地日期的前 10 位。
+ * 实际删除由 ledger_snapshot_invalidate_from 完成。
+ *
+ * @param pool       数据库连接池
+ * @param user_id    用户 ID
+ * @param asset_id   资产 ID（<=0 时跳过）
+ * @param event_date 业务日期字符串（YYYY-MM-DD）
+ * @return 0 成功；<0 数据库错误
+ */
 int
 ledger_internal_invalidate_asset_snapshot_safe(csilk_db_pool_t* pool,
                                                int64_t          user_id,
@@ -421,6 +550,32 @@ ledger_internal_invalidate_asset_snapshot_safe(csilk_db_pool_t* pool,
  * 数据库事务操作算子 (Database Transaction Operators)
  * ========================================================================= */
 
+/**
+ * @brief 将交易事实原子地应用到账本（核心写入入口）
+ *
+ * 调用前无需显式开启事务：本函数自行开启 db_tx_scope（保存点），
+ * 全部步骤成功后提交，任一步失败统一回滚。
+ *
+ * 执行步骤：
+ * 1. 校验参数并规范化交易类型；拒绝负手续费；
+ * 2. 取业务日期（tx_date 或当前时间）与当日历史汇率（stamp 到交易行，
+ *    并保证所有余额/持仓换算使用同一时点汇率，避免跨币种漂移）；
+ * 3. upsert 父交易记录（新建时回填 tx->id）；
+ * 4. 投资类交易（买入/卖出）调用 apply_position_fc_dated 更新持仓；
+ *    若为买入且资产为 FIFO 成本法，额外创建未平仓 lot；
+ * 5. 手续费 > 0 时插入子记录并扣减资金账户；
+ * 6. 更新标的资产余额（投资类用 pos_delta，普通类用 tx_delta_m）；
+ * 7. 更新关联资金账户余额（买入扣减、卖出入账等）；
+ * 8. 使标的与关联资产自业务日期起的快照失效；
+ * 9. 提交保存点。
+ *
+ * 失败回滚时，如果本次新建了交易（orig_tx_id <= 0），会把 tx->id 重置为 0，
+ * 防止调用方误用已被回滚的 ID。
+ *
+ * @param pool 数据库连接池
+ * @param tx   交易描述符（输入输出，id 可能被回填或重置）
+ * @return 0 成功；<0 任一步失败（已整体回滚）
+ */
 int
 ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
 {
@@ -453,15 +608,14 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
     snprintf(cat_str, sizeof(cat_str), "%lld", (long long)tx->category_id);
     snprintf(lid_str, sizeof(lid_str), "%lld", (long long)tx->ledger_id);
 
-    /* Portable "now" fallback for transaction_date (SQLite has no PG NOW(), and a
-     * quoted 'datetime('now')' param would be stored as a literal string). */
+    /* 可移植的「当前时间」回退：SQLite 没有 PG 的 NOW()，且以参数形式传入
+     * 带引号的 'datetime('now')' 会被当成普通字符串存储，故在 C 侧格式化。 */
     char now_fallback[32];
     ledger_internal_format_now_timestamp(now_fallback, sizeof(now_fallback));
     const char* effective_date = tx->tx_date ? tx->tx_date : now_fallback;
 
-    /* Historical FX: stamp the point-in-time CNY rate on the row and use that same
-     * rate for every balance/position conversion so cross-currency transactions
-     * never drift with today's rate. */
+    /* 历史汇率：把业务时点的 CNY 汇率 stamp 到交易行，并在后续所有余额/持仓
+     * 换算中复用同一汇率，确保跨币种交易不会随今日牌价漂移。 */
     double fx_rate =
         exchange_rate_get_historical_or_latest(pool, tx->amount.currency, effective_date);
     if (!isfinite(fx_rate) || fx_rate <= 0.0) {
@@ -479,7 +633,7 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
     const char* cur_str = currency_code(&tx->amount.currency);
     const char* tx_type_str = tx->type_str ? tx->type_str : ledger_tx_type_to_str(tx->type);
 
-    // 1. Insert or update parent transaction record
+    // 1. 插入或更新父交易记录
     if (upsert_parent_tx_row(pool,
                              tx,
                              tx_type_str,
@@ -498,7 +652,7 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
         goto fail_rollback;
     }
 
-    // 2. Position & Balance Updates
+    // 2. 持仓变更（投资类交易）
     bool    is_investment_tx = (tx->type == LEDGER_TX_BUY || tx->type == LEDGER_TX_SELL);
     money_t pos_delta = money_zero(tx->amount.currency);
 
@@ -519,7 +673,7 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
             goto fail_rollback;
         }
 
-        // On BUY for FIFO asset, record the new transaction lot under asset owner_id
+        // 买入且资产启用 FIFO 时，以资产真实所有者身份新建 unclosed lot
         int64_t pos_owner_id = tx->user_id;
         bool    is_fifo = false;
         if (tx->type == LEDGER_TX_BUY &&
@@ -541,7 +695,7 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
         }
     }
 
-    // 3. Fee record generation if fee > 0 on any non-fee transaction
+    // 3. 非手续费交易且手续费 > 0 时，生成手续费子记录并扣减余额
     if (money_is_positive(tx->fee) && tx->type != LEDGER_TX_FEE) {
         if (insert_and_apply_fee_child(pool,
                                        tx,
@@ -558,7 +712,7 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
         }
     }
 
-    // 4. Target Asset Balance Delta
+    // 4. 标的资产余额变动
     if (is_investment_tx) {
         if (!money_is_zero(pos_delta) && balance_apply_delta_m_fx_at(pool,
                                                                      tx->asset_id,
@@ -572,7 +726,7 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
             goto fail_rollback;
         }
     } else if (tx->type == LEDGER_TX_FEE && tx->linked_asset_id > 0) {
-        // Standalone fee with linked account: debited from linked funding asset only
+        // 独立手续费且已绑定资金账户：仅从关联账户扣减，此处不重复处理标的
     } else {
         money_t tdelta = tx_delta_m(tx_type_str, tx->amount, tx->price, tx->quantity);
         if (!money_is_zero(tdelta) && balance_apply_delta_m_fx_at(pool,
@@ -588,7 +742,7 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
         }
     }
 
-    // 5. Linked Funding Asset Balance Delta
+    // 5. 关联资金账户余额变动（买入支出 / 卖出回款）
     if (tx->linked_asset_id > 0) {
         money_t ldelta = ledger_internal_compute_linked_delta(
             tx->type, tx_type_str, tx->amount, tx->price, tx->quantity);
@@ -625,6 +779,19 @@ fail_rollback:
     return -1;
 }
 
+/**
+ * @brief 适配 common/balance 回调签名的持仓重算包装
+ *
+ * 调用 ledger_rebuild_position_ex 后，仅把结果中的币种回传给 balance 层；
+ * 持仓状态本身由引擎写回数据库。
+ *
+ * @param pool           数据库连接池
+ * @param user_id        用户 ID
+ * @param asset_id       资产 ID
+ * @param exclude_tx_id  重算时排除的交易 ID（<=0 表示全部重放）
+ * @param out_currency   输出重算后持仓的币种（可选）
+ * @return 0 成功；<0 重算失败
+ */
 static int
 balance_rebuild_position_ex_hook(csilk_db_pool_t* pool,
                                  int64_t          user_id,
@@ -643,6 +810,17 @@ balance_rebuild_position_ex_hook(csilk_db_pool_t* pool,
     return 0;
 }
 
+/**
+ * @brief 向 common/balance 注册账本核算回调钩子
+ *
+ * 必须在服务启动阶段、任何跨币种/卖出/回滚路径调用之前执行，否则 balance 层
+ * 会使用默认逻辑而非账本精确的持仓/成本计算。注册的钩子包括：
+ * - 汇率查询（实时/历史）；
+ * - 加权平均与 FIFO 两种卖出盈亏计算；
+ * - 排除指定交易的持仓重算。
+ *
+ * 使用 static const 钩子表，确保注册后不会被意外修改。
+ */
 void
 ledger_register_balance_hooks(void)
 {

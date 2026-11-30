@@ -2,6 +2,27 @@
 #include <string.h>
 #include <strings.h>
 
+/**
+ * @file ledger_math.c
+ * @brief 账本纯数学算子实现（无数据库副作用）
+ *
+ * 本文件实现两类能力：
+ * 1. 交易类型字符串与枚举的双向映射；
+ * 2. 加仓/减仓/盈亏的定点数计算（加权平均成本法与 FIFO 法）。
+ * 所有函数都是「纯计算」或只在 FIFO 路径读写 lot 表，不修改持仓/余额主状态，
+ * 因此可被引擎在事务内安全调用。
+ */
+
+/**
+ * @brief 交易类型字符串转枚举（大小写不敏感）
+ *
+ * 支持的别名：deposit/income → 存入，withdraw/withdrawal/expense → 取出，
+ * 其余类型名与枚举一一对应；未知字符串返回 LEDGER_TX_UNKNOWN。
+ * 别名映射兼容历史数据与不同导入来源的命名差异。
+ *
+ * @param str 交易类型字符串（可为 NULL/空串）
+ * @return 对应的 ledger_tx_type_t；无法识别返回 LEDGER_TX_UNKNOWN
+ */
 ledger_tx_type_t
 ledger_tx_type_from_str(const char* str)
 {
@@ -48,6 +69,16 @@ ledger_tx_type_from_str(const char* str)
     return LEDGER_TX_UNKNOWN;
 }
 
+/**
+ * @brief 交易类型枚举转规范化字符串
+ *
+ * 是 ledger_tx_type_from_str() 的逆操作：输出统一为小写规范名
+ * （如 LEDGER_TX_DEPOSIT → "deposit"），未知值返回 "unknown"。
+ * 规范化结果用于写库与 JSON 输出，避免同一类型出现多种别名。
+ *
+ * @param type 交易类型枚举
+ * @return 规范化的类型字符串（静态存储期）
+ */
 const char*
 ledger_tx_type_to_str(ledger_tx_type_t type)
 {
@@ -85,6 +116,26 @@ ledger_tx_type_to_str(ledger_tx_type_t type)
  * 纯数学计算算子 (Pure Mathematical Operators)
  * ========================================================================= */
 
+/**
+ * @brief 计算加仓后的新持仓份额与加权平均成本基础
+ *
+ * 公式（加权平均成本法）：
+ * - buy_amount = buy_price * buy_qty；
+ * - buy_total  = buy_amount + buy_fee（手续费计入成本基础）；
+ * - new_qty    = prev_qty + buy_qty；
+ * - new_cost   = prev_cost + buy_total。
+ *
+ * 输出参数在校验失败时不会写入，调用方需检查返回值。
+ *
+ * @param prev_qty  加仓前持仓份额
+ * @param prev_cost 加仓前总成本
+ * @param buy_qty   本次买入份额（非负）
+ * @param buy_price 本次买入成交单价
+ * @param buy_fee   本次买入手续费
+ * @param out_qty   输出加仓后总份额
+ * @param out_cost  输出加仓后总成本
+ * @return 0 成功；<0 参数非法、份额为负或定点运算溢出
+ */
 int
 ledger_calc_buy_position(quantity_t  prev_qty,
                          money_t     prev_cost,
@@ -125,6 +176,29 @@ ledger_calc_buy_position(quantity_t  prev_qty,
     return 0;
 }
 
+/**
+ * @brief 计算减仓后的持仓份额、成本扣减额与已实现盈亏（加权平均成本法）
+ *
+ * 两条路径：
+ * 1. 全部卖出（sell_qty == prev_qty）：直接清空持仓，成本扣减额等于全部历史成本；
+ * 2. 部分卖出：ratio = sell_qty / prev_qty（12 位精度），
+ *    cost_reduction = round(prev_cost * ratio, 币种精度)，
+ *    new_cost = prev_cost - cost_reduction。
+ *
+ * 两者共同的盈亏公式：realized_pnl = (sell_price*sell_qty - sell_fee) - cost_reduction。
+ * 函数会校验卖出份额非负且不超出持仓，否则返回 -1。
+ *
+ * @param prev_qty          减仓前总份额
+ * @param prev_cost         减仓前总成本
+ * @param sell_qty          本次卖出份额
+ * @param sell_price        本次卖出成交单价
+ * @param sell_fee          本次卖出手续费
+ * @param out_qty           输出减仓后剩余份额
+ * @param out_cost          输出减仓后剩余成本
+ * @param out_cost_reduction 输出扣减的持仓成本
+ * @param out_realized_pnl  输出本次卖出实现的净盈亏额
+ * @return 0 成功；<0 参数非法、持仓不足或定点运算溢出
+ */
 int
 ledger_calc_sell_position(quantity_t  prev_qty,
                           money_t     prev_cost,
@@ -143,7 +217,7 @@ ledger_calc_sell_position(quantity_t  prev_qty,
         return -1; // Insufficient quantity
     }
 
-    // Full sell check
+    // 全部卖出：份额清零，扣减全部历史成本
     if (quantity_cmp(sell_qty, prev_qty) == 0) {
         *out_qty = quantity_zero();
         *out_cost_reduction = prev_cost;
@@ -163,7 +237,7 @@ ledger_calc_sell_position(quantity_t  prev_qty,
         return 0;
     }
 
-    // Partial sell
+    // 部分卖出：按卖出比例同比例扣减成本基础
     // ratio = sell_qty / prev_qty
     decimal_t ratio;
     if (decimal_div(sell_qty.units, prev_qty.units, 12, ROUND_HALF_UP, &ratio) != DECIMAL_OK) {
@@ -208,6 +282,31 @@ ledger_calc_sell_position(quantity_t  prev_qty,
     return 0;
 }
 
+/**
+ * @brief 按 FIFO（先进先出）法计算减仓结果，并逐批次核销持仓（Lot Deduct）
+ *
+ * 与加权平均法不同，FIFO 按买入时间顺序从最早的批次开始扣减：
+ * 1. 先遍历所有未平仓 lot，汇总可用总份额与总成本；
+ * 2. 校验卖出份额不超过可用总量；
+ * 3. 从最早的 lot 开始，每批取 min(lot_remaining, sell_remaining) 扣减，
+ *    通过 tx_lot_deduct() 持久化批次的剩余份额与平仓状态；
+ * 4. 汇总扣减成本，计算剩余持仓、成本及已实现盈亏。
+ *
+ * 注意：本函数会写数据库（lot 扣减），必须在事务中调用；
+ * 若后续步骤失败，调用方需回滚事务以保证批次状态一致。
+ *
+ * @param pool               数据库连接池
+ * @param user_id            用户 ID（须为正）
+ * @param asset_id           资产 ID（须为正）
+ * @param sell_qty           本次卖出份额（须为正）
+ * @param sell_price         本次卖出成交单价
+ * @param sell_fee           本次卖出手续费
+ * @param out_qty            输出减仓后剩余总份额
+ * @param out_cost           输出减仓后剩余总成本
+ * @param out_cost_reduction 输出扣减的持仓成本
+ * @param out_realized_pnl   输出本次卖出实现的净盈亏额
+ * @return 0 成功；<0 参数非法、无可用批次、持仓不足或运算/数据库错误
+ */
 int
 ledger_calc_sell_position_fifo(csilk_db_pool_t* pool,
                                int64_t          user_id,
@@ -239,7 +338,7 @@ ledger_calc_sell_position_fifo(csilk_db_pool_t* pool,
     currency_t cur = sell_price.currency;
     size_t     lot_count = csilk_json_array_size(lots);
 
-    // 1. Check total available quantity across all open lots and initial total cost
+    // 1. 汇总所有未平仓 lot 的可用份额与总成本
     quantity_t total_avail_qty = quantity_zero();
     money_t    total_avail_cost = money_zero(cur);
 
@@ -265,7 +364,7 @@ ledger_calc_sell_position_fifo(csilk_db_pool_t* pool,
         return -1; // Insufficient shares
     }
 
-    // 2. Multi-lot deduction loop
+    // 2. 按买入顺序逐批次扣减，直到卖够份额
     quantity_t sell_remaining = sell_qty;
     money_t    total_cost_reduction = money_zero(cur);
 
@@ -313,7 +412,7 @@ ledger_calc_sell_position_fifo(csilk_db_pool_t* pool,
 
     csilk_json_free(lots);
 
-    // 3. Compute final position state & realized PnL
+    // 3. 汇总最终持仓状态与已实现盈亏
     if (quantity_sub(total_avail_qty, sell_qty, out_qty) != DECIMAL_OK) {
         return -1;
     }
@@ -329,19 +428,19 @@ ledger_calc_sell_position_fifo(csilk_db_pool_t* pool,
     }
     *out_cost_reduction = total_cost_reduction;
 
-    // Gross proceeds = sell_price * sell_qty
+    // 卖出总额 = 成交价 × 卖出份额
     money_t sell_gross;
     if (price_times_quantity(sell_price, sell_qty, &sell_gross) != DECIMAL_OK) {
         return -1;
     }
 
-    // Net proceeds = sell_gross - sell_fee
+    // 净收入 = 卖出总额 - 手续费
     money_t sell_net;
     if (money_sub(sell_gross, sell_fee, &sell_net) != DECIMAL_OK) {
         return -1;
     }
 
-    // Realized PnL = sell_net - total_cost_reduction
+    // 已实现盈亏 = 净收入 - 累计成本扣减
     if (money_sub(sell_net, total_cost_reduction, out_realized_pnl) != DECIMAL_OK) {
         return -1;
     }
@@ -349,6 +448,18 @@ ledger_calc_sell_position_fifo(csilk_db_pool_t* pool,
     return 0;
 }
 
+/**
+ * @brief 计算浮动盈亏（未实现盈亏）
+ *
+ * 公式：unrealized_pnl = net_val * qty - cost_basis。
+ * 其中 net_val 是扣除卖出费用后的单位净值，因此结果为净口径的浮盈/浮亏。
+ *
+ * @param qty               当前持仓份额
+ * @param net_val           单位净值（单价）
+ * @param cost_basis        当前持仓成本基础
+ * @param out_unrealized_pnl 输出浮动盈亏，不可为 NULL
+ * @return 0 成功；<0 输出指针为空或定点运算失败
+ */
 int
 ledger_calc_unrealized_pnl(quantity_t qty,
                            price_t    net_val,

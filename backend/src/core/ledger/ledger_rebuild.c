@@ -4,13 +4,44 @@
 #include <stdio.h>
 #include <string.h>
 
+/**
+ * @file ledger_rebuild.c
+ * @brief 事件溯源状态重建：从交易/审计日志重算持仓与账户余额
+ *
+ * 设计目标：保证「原始状态 == 重建状态」（original state == rebuild state）。
+ * 持仓重建支持两阶段增量：若存在检查点快照，则从快照状态出发，只重放快照
+ * 之后的交易；否则从零重放全部买卖。FIFO 资产因批次剩余量无法从快照完整恢复，
+ * 强制全量重放。账户余额重建则重放 asset_balance_logs 审计日志。
+ */
+
 /* =========================================================================
  * 状态重算与事件溯源重建 (State Rebuild / Event Sourcing Engine)
  * ========================================================================= */
 
 /**
- * @brief Replay chronological buy/sell transaction rows onto position state.
- * @return 0 on success, -1 on arithmetic/lot failure.
+ * @brief 按时间顺序把买卖交易重放到持仓状态上
+ *
+ * 对每笔交易：
+ * - 跳过 exclude_tx_id（用于删除交易前的「排除该笔」重算）；
+ * - 买入：调用 ledger_calc_buy_position 累加份额与成本；FIFO 资产额外重建 lot；
+ *   若单价非零则更新 latest_price；
+ * - 卖出：FIFO 资产优先用 ledger_calc_sell_position_fifo；若因历史数据缺 lot
+ *   而失败，退回到加权平均法；累加已实现盈亏。
+ *
+ * 注意：FIFO 路径会写 transaction_lots，调用方必须处于事务中。
+ *
+ * @param pool           数据库连接池
+ * @param user_id        资产所有者用户 ID
+ * @param asset_id       资产 ID
+ * @param cur            资产币种
+ * @param is_fifo        是否 FIFO 成本法
+ * @param exclude_tx_id  重放时跳过的交易 ID（<=0 表示不跳过）
+ * @param tx_rows        按日期/id 升序排列的交易行数组
+ * @param curr_qty       输入输出：当前持仓份额
+ * @param curr_cost      输入输出：当前成本基础
+ * @param latest_price   输入输出：最近有效成交单价
+ * @param cum_realized   输入输出：累计已实现盈亏
+ * @return 0 成功；-1 算术错误或 lot 创建失败
  */
 static int
 replay_position_transactions(csilk_db_pool_t* pool,
@@ -64,7 +95,7 @@ replay_position_transactions(csilk_db_pool_t* pool,
                 rc = ledger_calc_sell_position_fifo(
                     pool, user_id, asset_id, q, p, f, curr_qty, curr_cost, &cost_red, &real_pnl);
                 if (rc != 0) {
-                    // Legacy FIFO rows may lack lot records: fall back to weighted average.
+                    // 历史 FIFO 数据可能缺 lot 记录：退回加权平均成本法
                     rc = ledger_calc_sell_position(
                         *curr_qty, *curr_cost, q, p, f, curr_qty, curr_cost, &cost_red, &real_pnl);
                 }
@@ -83,6 +114,28 @@ replay_position_transactions(csilk_db_pool_t* pool,
     return 0;
 }
 
+/**
+ * @brief 重算并物化投资资产的持仓状态（支持排除指定交易 / 增量快照）
+ *
+ * 完整流程：
+ * 1. 校验参数、开启保存点、解析资产所有者；
+ * 2. 读取资产元数据（币种、原始份额/成本/净值、成本法、类别），
+ *    仅 stock/fund/bond/crypto 四类参与持仓重算；
+ * 3. 两阶段增量决策：exclude_tx_id<=0 且非 FIFO 时尝试取最新快照作为起点；
+ *    FIFO 资产强制删除全部 lot 并从零重放；
+ * 4. 按「快照检查点之后」或「全部历史」查询买卖交易，调用
+ *    replay_position_transactions 重放；无交易且无快照时保留原始基线；
+ * 5. 用最新单价计算市值与浮动盈亏；
+ * 6. UPDATE assets 的 quantity/cost_basis/net_value/current_value；
+ * 7. 可选填充 out_state，提交保存点。
+ *
+ * @param pool           数据库连接池
+ * @param user_id        调用方用户 ID（权限通过所有者解析校验）
+ * @param asset_id       目标投资资产 ID
+ * @param out_state      输出重算后的持仓状态（可选，可传 NULL）
+ * @param exclude_tx_id  重放时排除的交易 ID（<=0 表示全部重放）
+ * @return 0 成功；<0 参数非法、权限不足、重放/数据库失败（已回滚）
+ */
 int
 ledger_rebuild_position_ex(csilk_db_pool_t*         pool,
                            int64_t                  user_id,
@@ -286,6 +339,17 @@ ledger_rebuild_position_ex(csilk_db_pool_t*         pool,
     return 0;
 }
 
+/**
+ * @brief 重算投资资产持仓（全量，不排除任何交易）
+ *
+ * 是 ledger_rebuild_position_ex 的便利封装，exclude_tx_id 传 0。
+ *
+ * @param pool      数据库连接池
+ * @param user_id   用户 ID
+ * @param asset_id  资产 ID
+ * @param out_state 输出状态（可选）
+ * @return 0 成功；<0 失败
+ */
 int
 ledger_rebuild_position(csilk_db_pool_t*         pool,
                         int64_t                  user_id,
@@ -295,6 +359,23 @@ ledger_rebuild_position(csilk_db_pool_t*         pool,
     return ledger_rebuild_position_ex(pool, user_id, asset_id, out_state, 0);
 }
 
+/**
+ * @brief 从余额审计日志重建资金/负债账户的当前余额
+ *
+ * 流程：
+ * 1. 读取资产币种与原始 current_value 作为基线；
+ * 2. 按 created_at、id 升序重放 asset_balance_logs 的 delta；
+ * 3. 兼容历史数据：若首条日志 source_type 不是 "init"，则用
+ *    base = first.balance_after - first.delta 反推期初余额，再从首条开始累加；
+ * 4. 无任何日志时保留原始 current_value；
+ * 5. UPDATE assets.current_value，可选填充 out_state。
+ *
+ * @param pool      数据库连接池
+ * @param user_id   用户 ID
+ * @param asset_id  目标资金资产 ID
+ * @param out_state 输出账户状态（包含余额与日志条数，可选）
+ * @return 0 成功；<0 参数非法、权限不足或数据库错误
+ */
 int
 ledger_rebuild_account(csilk_db_pool_t*        pool,
                        int64_t                 user_id,
@@ -415,6 +496,17 @@ ledger_rebuild_account(csilk_db_pool_t*        pool,
     return 0;
 }
 
+/**
+ * @brief 全局重算用户所有资产（投资类走持仓重建，其余走账户重建）
+ *
+ * 在同一保存点内遍历用户全部资产。单个资产若有不一致的历史流
+ * （如支撑买入已被回滚的卖出）导致重建失败，记录警告并跳过，
+ * 保留其最后已知状态，以保证整个组合重建有界、不会因单个脏数据中断。
+ *
+ * @param pool    数据库连接池
+ * @param user_id 用户 ID
+ * @return 0 成功（含跳过项）；<0 参数非法或提交失败
+ */
 int
 ledger_rebuild_portfolio(csilk_db_pool_t* pool, int64_t user_id)
 {
