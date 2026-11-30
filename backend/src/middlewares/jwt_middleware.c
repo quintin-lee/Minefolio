@@ -9,36 +9,13 @@
 #include "middlewares/jwt_middleware.h"
 #include "common/db.h"
 #include "common/jwt.h"
+#include "common/token_version_cache.h"
 #include "config/secret.h"
 #include "csilk/crypto/crypto.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <time.h>
-#include <pthread.h>
-
-/* Per-process short-lived cache of token_version lookups. Each authenticated
- * request otherwise runs a single-row DB query; under load this is the hottest
- * read on the users table. A 5 s TTL bounds staleness after a password change
- * or full-session invalidation while cutting most of the queries.
- *
- * Ring eviction: when the table is full, new entries overwrite the slot
- * selected by monotonic-time hash. An evicted user will miss and re-query the
- * DB on their next request, so the worst case is one extra query, never a
- * wrong answer. */
-#define TOKEN_VERSION_CACHE_TTL_SEC 5
-#define TOKEN_VERSION_CACHE_MAX_USERS 128
-
-struct tv_cache_entry {
-    int64_t user_id;
-    int     db_version;
-    int     found; /* 0 = user row absent (treat as invalid), 1 = present */
-    int64_t expire_mono_ms;
-};
-
-static struct tv_cache_entry g_tv_cache[TOKEN_VERSION_CACHE_MAX_USERS];
-static size_t                g_tv_cache_count = 0;
-static pthread_mutex_t       g_tv_cache_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 /**
  * @brief 校验 JWT 载荷中的版本号与数据库中用户的最新 token_version 是否一致
@@ -52,7 +29,8 @@ static pthread_mutex_t       g_tv_cache_mutex = PTHREAD_MUTEX_INITIALIZER;
  * @retval 0 版本号一致，Token 有效
  * @retval -1 版本号不匹配、用户不存在或载荷解析失败，Token 已失效
  *
- * @note 内部函数，优先命中 5 s 进程内缓存，未命中时回退到数据库单行查询。
+ * @note 内部函数，优先命中 2 s 进程内缓存，未命中时回退到数据库单行查询。
+ *       缓存实现位于 common/token_version_cache.{h,c}；失效为该模块的进程内广播。
  */
 static int
 jwt_validate_version_num(int64_t user_id, int jwt_version)
@@ -64,16 +42,9 @@ jwt_validate_version_num(int64_t user_id, int jwt_version)
         now_ms = (int64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
     }
 
-    pthread_mutex_lock(&g_tv_cache_mutex);
-    for (size_t i = 0; i < g_tv_cache_count; i++) {
-        struct tv_cache_entry* e = &g_tv_cache[i];
-        if (e->user_id == user_id && e->expire_mono_ms > now_ms && e->found &&
-            jwt_version == e->db_version) {
-            pthread_mutex_unlock(&g_tv_cache_mutex);
-            return 0;
-        }
+    if (tv_cache_try_get(user_id, jwt_version, now_ms)) {
+        return 0;
     }
-    pthread_mutex_unlock(&g_tv_cache_mutex);
 
     char uid_str[32];
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
@@ -98,34 +69,7 @@ jwt_validate_version_num(int64_t user_id, int jwt_version)
         csilk_json_free(row);
     }
 
-    pthread_mutex_lock(&g_tv_cache_mutex);
-    size_t slot = g_tv_cache_count;
-    size_t expired_slot = SIZE_MAX;
-    for (size_t i = 0; i < g_tv_cache_count; i++) {
-        if (g_tv_cache[i].user_id == user_id) {
-            slot = i;
-            break;
-        }
-        if (expired_slot == SIZE_MAX &&
-            (g_tv_cache[i].user_id <= 0 || g_tv_cache[i].expire_mono_ms <= now_ms)) {
-            expired_slot = i;
-        }
-    }
-    if (slot == g_tv_cache_count) {
-        if (g_tv_cache_count < TOKEN_VERSION_CACHE_MAX_USERS) {
-            g_tv_cache_count++;
-        } else if (expired_slot != SIZE_MAX) {
-            slot = expired_slot;
-        } else {
-            slot = (size_t)(now_ms % TOKEN_VERSION_CACHE_MAX_USERS);
-        }
-    }
-    struct tv_cache_entry* e = &g_tv_cache[slot];
-    e->user_id = user_id;
-    e->db_version = db_version;
-    e->found = found;
-    e->expire_mono_ms = now_ms + TOKEN_VERSION_CACHE_TTL_SEC * 1000;
-    pthread_mutex_unlock(&g_tv_cache_mutex);
+    tv_cache_put(user_id, db_version, found != 0, now_ms);
 
     return (found && jwt_version == db_version) ? 0 : -1;
 }
@@ -133,19 +77,7 @@ jwt_validate_version_num(int64_t user_id, int jwt_version)
 void
 jwt_middleware_invalidate_user(int64_t user_id)
 {
-    if (user_id <= 0) {
-        return;
-    }
-    pthread_mutex_lock(&g_tv_cache_mutex);
-    for (size_t i = 0; i < g_tv_cache_count; i++) {
-        if (g_tv_cache[i].user_id == user_id) {
-            g_tv_cache[i].user_id = 0;
-            g_tv_cache[i].db_version = 0;
-            g_tv_cache[i].found = 0;
-            g_tv_cache[i].expire_mono_ms = 0;
-        }
-    }
-    pthread_mutex_unlock(&g_tv_cache_mutex);
+    tv_cache_invalidate(user_id);
 }
 
 static bool
