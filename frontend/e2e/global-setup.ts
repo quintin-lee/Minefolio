@@ -1,0 +1,52 @@
+/**
+ * 桌面 E2E 共用鉴权态：对已部署的 nginx 服务用 admin 真实登录。
+ * 登录失败则写 mock token（桌面用例会 page.route mock /api 兜底）。
+ */
+import { chromium, type FullConfig } from '@playwright/test'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const AUTH_PATH = path.resolve(__dirname, '.auth.json')
+const DESKTOP_URL = process.env.E2E_DESKTOP_URL ?? 'http://127.0.0.1'
+const MOBILE_URL = 'http://localhost:5173'
+
+function mockState() {
+  return {
+    cookies: [],
+    origins: [
+      { origin: DESKTOP_URL, localStorage: [{ name: 'token', value: 'e2e-mock-token' }] },
+      { origin: MOBILE_URL, localStorage: [{ name: 'token', value: 'e2e-mock-token' }] },
+    ],
+  }
+}
+
+export default async function globalSetup(_config: FullConfig) {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await page.goto(DESKTOP_URL, { waitUntil: 'networkidle', timeout: 20_000 })
+    // 等 Vue 渲染出登录表单
+    await page.locator('input[placeholder*="用户名"]').waitFor({ timeout: 10_000 })
+    if (page.url().includes('/login')) {
+      await page.fill('input[placeholder*="用户名"]', 'admin')
+      await page.fill('input[placeholder*="密码"]', '12345678')
+      await page.getByRole('button', { name: /登录系统/ }).click()
+      await page.waitForURL('**/dashboard', { timeout: 15_000 })
+    }
+    await page.waitForFunction(() => Boolean(localStorage.getItem('token')), null, {
+      timeout: 10_000,
+    })
+    await page.context().storageState({ path: AUTH_PATH })
+    console.log('[globalSetup] desktop storageState saved via', DESKTOP_URL)
+  } catch (err) {
+    fs.writeFileSync(AUTH_PATH, JSON.stringify(mockState()))
+    console.log(
+      '[globalSetup] desktop login failed; using mock storageState:',
+      String(err).slice(0, 200),
+    )
+  } finally {
+    await browser.close()
+  }
+}
