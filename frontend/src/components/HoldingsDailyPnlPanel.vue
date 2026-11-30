@@ -122,9 +122,15 @@
             {{ selectedDay.date }} 当日盈亏明细
             <span v-if="selectedDay.is_estimated" class="est-badge">含估算</span>
           </span>
-          <span class="detail-total mf-amount-mask tabular-nums" :class="pnlClass(selectedDay.daily_pnl)">
+          <span
+            class="detail-total mf-amount-mask tabular-nums"
+            :class="pnlClass(selectedDay.daily_pnl)"
+          >
             {{ formatSigned(selectedDay.daily_pnl) }}
-            <small>({{ selectedDay.daily_pnl_pct > 0 ? '+' : '' }}{{ selectedDay.daily_pnl_pct.toFixed(2) }}%)</small>
+            <small
+              >({{ selectedDay.daily_pnl_pct > 0 ? '+' : ''
+              }}{{ selectedDay.daily_pnl_pct.toFixed(2) }}%)</small
+            >
           </span>
         </div>
         <div class="day-items">
@@ -153,11 +159,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import {
-  reportsApi,
-  type HoldingDailyPnlDay,
-  type HoldingDailyPnlReport,
-} from '@/api/reports'
+import { reportsApi, type HoldingDailyPnlDay, type HoldingDailyPnlReport } from '@/api/reports'
 import echarts, { type ECharts } from '@/utils/echarts'
 import { resolveChartPalette, useChartThemeSync } from '@/utils/echarts-theme'
 import { useDisplaySettingsStore } from '@/stores/display-settings'
