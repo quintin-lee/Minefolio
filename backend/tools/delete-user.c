@@ -196,6 +196,10 @@ create_sqlite_pre_delete_backup(const char* dsn,
 
     char final_path[640], tmp_path[660];
     snprintf(final_path, sizeof(final_path), "%s/pre-delete-%s-%s.db", dir_buf, safe_uname, ts);
+    for (int seq = 1; seq < 1000 && access(final_path, F_OK) == 0; seq++) {
+        snprintf(
+            final_path, sizeof(final_path), "%s/pre-delete-%s-%s-%d.db", dir_buf, safe_uname, ts, seq);
+    }
     snprintf(tmp_path, sizeof(tmp_path), "%s.tmp.%ld", final_path, (long)getpid());
 
     sqlite3* src = NULL;

@@ -93,10 +93,12 @@ validate_preconditions(csilk_db_pool_t*               pool,
     for (size_t i = 0; i < report->shared_ledger_count; i++) {
         const mf_user_purge_ledger_conflict_t* c = &report->shared_ledgers[i];
         if (c->is_owner) {
-            if (eff->transfer_ledgers_to_uid > 0 && c->other_members > 0) {
+            bool has_other_data =
+                (c->other_accounts > 0 || c->other_assets > 0 || c->other_txs > 0);
+            if (eff->transfer_ledgers_to_uid > 0 && (c->other_members > 0 || has_other_data)) {
                 continue;
             }
-            if (c->other_accounts > 0 || c->other_assets > 0 || c->other_txs > 0) {
+            if (has_other_data) {
                 snprintf(err_buf,
                          err_sz,
                          "用户拥有的共享账本「%s」(id=%lld) "
@@ -208,6 +210,198 @@ transfer_owned_shared_ledger(csilk_db_pool_t* pool,
     return 0;
 }
 
+typedef struct {
+    csilk_db_pool_t*               pool;
+    int64_t                        target_uid;
+    const mf_user_purge_options_t* eff;
+    mf_user_purge_report_t*        out_before_opt;
+    char*                          err_buf;
+    size_t                         err_sz;
+    int                            rc;
+} mf_purge_exec_ctx_t;
+
+static int
+delete_categories_bottom_up(csilk_db_pool_t* pool, int64_t target_uid, char* err_buf, size_t err_sz)
+{
+    char uid[32];
+    snprintf(uid, sizeof(uid), "%lld", (long long)target_uid);
+
+    /* 先将其他成员引用待删分类的 import_rules 置空（保持 schema ON DELETE SET NULL 语义） */
+    if (mf_user_purge_exec_checked(
+            pool,
+            "clear foreign import_rules category ref",
+            "UPDATE import_rules SET category_id = NULL WHERE user_id != ? "
+            "AND category_id IN (SELECT id FROM categories WHERE user_id = ?)",
+            (const char*[]){uid, uid, NULL},
+            err_buf,
+            err_sz) != 0) {
+        return -1;
+    }
+
+    int64_t prev_rem = -1;
+    for (int iter = 0; iter < 64; iter++) {
+        int64_t rem = 0;
+        if (mf_user_purge_query_i64(pool,
+                                    "SELECT COUNT(*) AS v FROM categories WHERE user_id = ?",
+                                    (const char*[]){uid, NULL},
+                                    &rem) != 0) {
+            snprintf(err_buf, err_sz, "统计待删分类剩余行数失败");
+            return -1;
+        }
+        if (rem == 0) {
+            return 0;
+        }
+        if (prev_rem >= 0 && rem >= prev_rem) {
+            snprintf(err_buf, err_sz, "分类树存在循环 parent_id 引用，无法完成删除");
+            return -1;
+        }
+        prev_rem = rem;
+
+        /* 自底向上仅删除当前无同属子节点的叶分类，避免触发 V036 parent_id=NULL 唯一索引冲突 */
+        if (mf_user_purge_exec_checked(pool,
+                                       "delete leaf categories",
+                                       "DELETE FROM categories WHERE user_id = ? AND NOT EXISTS ("
+                                       "SELECT 1 FROM categories ch WHERE ch.user_id = ? AND "
+                                       "ch.parent_id = categories.id)",
+                                       (const char*[]){uid, uid, NULL},
+                                       err_buf,
+                                       err_sz) != 0) {
+            return -1;
+        }
+    }
+    snprintf(err_buf, err_sz, "分类层级过深，无法完成删除");
+    return -1;
+}
+
+static int
+purge_execute_conn_cb(void* conn, void* user_ctx)
+{
+    (void)conn;
+    mf_purge_exec_ctx_t*           ctx = (mf_purge_exec_ctx_t*)user_ctx;
+    csilk_db_pool_t*               pool = ctx->pool;
+    int64_t                        target_uid = ctx->target_uid;
+    const mf_user_purge_options_t* eff = ctx->eff;
+    char*                          err_buf = ctx->err_buf;
+    size_t                         err_sz = ctx->err_sz;
+
+    mf_user_purge_report_t report = {0};
+    int                    irc = mf_user_purge_inspect(pool, target_uid, &report, err_buf, err_sz);
+    if (irc != 0) {
+        ctx->rc = irc;
+        return irc;
+    }
+
+    int vrc = validate_preconditions(pool, target_uid, eff, &report, err_buf, err_sz);
+    if (vrc != 0) {
+        mf_user_purge_report_free(&report);
+        ctx->rc = vrc;
+        return vrc;
+    }
+
+    csilk_db_tx_scope_t scope = {0};
+    if (csilk_db_tx_scope_begin(pool, "mf_user_purge", &scope) != 0) {
+        snprintf(err_buf, err_sz, "开启用户清理事务失败");
+        mf_user_purge_report_free(&report);
+        ctx->rc = -1;
+        return -1;
+    }
+
+    for (size_t i = 0; i < report.shared_ledger_count; i++) {
+        const mf_user_purge_ledger_conflict_t* c = &report.shared_ledgers[i];
+        int                                    trc = 0;
+        bool has_other_data = (c->other_members > 0 || c->other_accounts > 0 ||
+                               c->other_assets > 0 || c->other_txs > 0);
+        if (c->is_owner && eff->transfer_ledgers_to_uid > 0 && has_other_data) {
+            trc = transfer_owned_shared_ledger(pool,
+                                               c->ledger_id,
+                                               target_uid,
+                                               report.username,
+                                               eff->transfer_ledgers_to_uid,
+                                               err_buf,
+                                               err_sz);
+        } else if (!c->is_owner && eff->reassign_member_refs) {
+            trc = mf_user_purge_transfer_ledger_data(pool,
+                                                     c->ledger_id,
+                                                     target_uid,
+                                                     report.username,
+                                                     c->owner_id,
+                                                     true,
+                                                     err_buf,
+                                                     err_sz);
+        }
+        if (trc != 0) {
+            csilk_db_tx_scope_rollback(pool, &scope);
+            mf_user_purge_report_free(&report);
+            ctx->rc = -1;
+            return -1;
+        }
+    }
+
+    char uid[32];
+    snprintf(uid, sizeof(uid), "%lld", (long long)target_uid);
+    if (mf_user_purge_exec_checked(pool,
+                                   "clear self-ref transaction parent",
+                                   "UPDATE transactions SET parent_tx_id = NULL WHERE user_id = ?",
+                                   (const char*[]){uid, NULL},
+                                   err_buf,
+                                   err_sz) != 0) {
+        csilk_db_tx_scope_rollback(pool, &scope);
+        mf_user_purge_report_free(&report);
+        ctx->rc = -1;
+        return -1;
+    }
+
+    size_t                       n_tables = 0;
+    const mf_purge_table_spec_t* specs = mf_user_purge_table_specs(&n_tables);
+    for (size_t i = 0; i < n_tables; i++) {
+        int step_rc = 0;
+        if (strcmp(specs[i].table, "categories") == 0) {
+            step_rc = delete_categories_bottom_up(pool, target_uid, err_buf, err_sz);
+        } else {
+            const char* params[8];
+            fill_uid_params(params, uid, specs[i].param_count);
+            step_rc = mf_user_purge_exec_checked(
+                pool, specs[i].table, specs[i].delete_sql, params, err_buf, err_sz);
+        }
+        if (step_rc != 0) {
+            csilk_db_tx_scope_rollback(pool, &scope);
+            mf_user_purge_report_free(&report);
+            ctx->rc = -1;
+            return -1;
+        }
+    }
+
+    csilk_json_t* del_res = csilk_db_query_param_json(
+        pool, "DELETE FROM users WHERE id = ? RETURNING id", (const char*[]){uid, NULL});
+    int ok = (del_res && csilk_json_array_size(del_res) > 0);
+    if (del_res) {
+        csilk_json_free(del_res);
+    }
+    if (!ok) {
+        csilk_db_tx_scope_rollback(pool, &scope);
+        snprintf(err_buf, err_sz, "删除 users 主记录失败");
+        mf_user_purge_report_free(&report);
+        ctx->rc = -1;
+        return -1;
+    }
+
+    if (csilk_db_tx_scope_commit(pool, &scope) != 0) {
+        csilk_db_tx_scope_rollback(pool, &scope);
+        snprintf(err_buf, err_sz, "提交用户清理事务失败（已完整回滚）");
+        mf_user_purge_report_free(&report);
+        ctx->rc = -1;
+        return -1;
+    }
+
+    if (ctx->out_before_opt) {
+        *ctx->out_before_opt = report;
+    } else {
+        mf_user_purge_report_free(&report);
+    }
+    ctx->rc = 0;
+    return 0;
+}
+
 int
 mf_user_purge_execute(csilk_db_pool_t*               pool,
                       int64_t                        target_uid,
@@ -228,109 +422,16 @@ mf_user_purge_execute(csilk_db_pool_t*               pool,
         eff = *opts;
     }
 
-    mf_user_purge_report_t report = {0};
-    int                    irc = mf_user_purge_inspect(pool, target_uid, &report, err_buf, err_sz);
-    if (irc != 0) {
-        return irc;
+    mf_purge_exec_ctx_t ctx = {.pool = pool,
+                               .target_uid = target_uid,
+                               .eff = &eff,
+                               .out_before_opt = out_before_opt,
+                               .err_buf = err_buf,
+                               .err_sz = err_sz,
+                               .rc = 0};
+    int                 with_rc = csilk_db_with_conn(pool, purge_execute_conn_cb, &ctx);
+    if (ctx.rc != 0) {
+        return ctx.rc;
     }
-
-    int vrc = validate_preconditions(pool, target_uid, &eff, &report, err_buf, err_sz);
-    if (vrc != 0) {
-        mf_user_purge_report_free(&report);
-        return vrc;
-    }
-
-    csilk_db_tx_scope_t scope = {0};
-    if (csilk_db_tx_scope_begin(pool, "mf_user_purge", &scope) != 0) {
-        snprintf(err_buf, err_sz, "开启用户清理事务失败");
-        mf_user_purge_report_free(&report);
-        return -1;
-    }
-
-    for (size_t i = 0; i < report.shared_ledger_count; i++) {
-        const mf_user_purge_ledger_conflict_t* c = &report.shared_ledgers[i];
-        int                                    trc = 0;
-        if (c->is_owner && eff.transfer_ledgers_to_uid > 0 && c->other_members > 0) {
-            trc = transfer_owned_shared_ledger(pool,
-                                               c->ledger_id,
-                                               target_uid,
-                                               report.username,
-                                               eff.transfer_ledgers_to_uid,
-                                               err_buf,
-                                               err_sz);
-        } else if (!c->is_owner && eff.reassign_member_refs) {
-            trc = mf_user_purge_transfer_ledger_data(pool,
-                                                     c->ledger_id,
-                                                     target_uid,
-                                                     report.username,
-                                                     c->owner_id,
-                                                     true,
-                                                     err_buf,
-                                                     err_sz);
-        }
-        if (trc != 0) {
-            csilk_db_tx_scope_rollback(pool, &scope);
-            mf_user_purge_report_free(&report);
-            return -1;
-        }
-    }
-
-    char uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)target_uid);
-    if (mf_user_purge_exec_checked(pool,
-                                   "clear self-ref category parent",
-                                   "UPDATE categories SET parent_id = NULL WHERE user_id = ?",
-                                   (const char*[]){uid, NULL},
-                                   err_buf,
-                                   err_sz) != 0 ||
-        mf_user_purge_exec_checked(pool,
-                                   "clear self-ref transaction parent",
-                                   "UPDATE transactions SET parent_tx_id = NULL WHERE user_id = ?",
-                                   (const char*[]){uid, NULL},
-                                   err_buf,
-                                   err_sz) != 0) {
-        csilk_db_tx_scope_rollback(pool, &scope);
-        mf_user_purge_report_free(&report);
-        return -1;
-    }
-
-    size_t                       n_tables = 0;
-    const mf_purge_table_spec_t* specs = mf_user_purge_table_specs(&n_tables);
-    for (size_t i = 0; i < n_tables; i++) {
-        const char* params[8];
-        fill_uid_params(params, uid, specs[i].param_count);
-        if (mf_user_purge_exec_checked(
-                pool, specs[i].table, specs[i].delete_sql, params, err_buf, err_sz) != 0) {
-            csilk_db_tx_scope_rollback(pool, &scope);
-            mf_user_purge_report_free(&report);
-            return -1;
-        }
-    }
-
-    csilk_json_t* del_res = csilk_db_query_param_json(
-        pool, "DELETE FROM users WHERE id = ? RETURNING id", (const char*[]){uid, NULL});
-    int ok = (del_res && csilk_json_array_size(del_res) > 0);
-    if (del_res) {
-        csilk_json_free(del_res);
-    }
-    if (!ok) {
-        csilk_db_tx_scope_rollback(pool, &scope);
-        snprintf(err_buf, err_sz, "删除 users 主记录失败");
-        mf_user_purge_report_free(&report);
-        return -1;
-    }
-
-    if (csilk_db_tx_scope_commit(pool, &scope) != 0) {
-        csilk_db_tx_scope_rollback(pool, &scope);
-        snprintf(err_buf, err_sz, "提交用户清理事务失败（已完整回滚）");
-        mf_user_purge_report_free(&report);
-        return -1;
-    }
-
-    if (out_before_opt) {
-        *out_before_opt = report;
-    } else {
-        mf_user_purge_report_free(&report);
-    }
-    return 0;
+    return with_rc;
 }

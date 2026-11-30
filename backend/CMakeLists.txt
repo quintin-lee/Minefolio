@@ -495,6 +495,23 @@ target_link_libraries(test_user_purge PRIVATE csilk crypto pthread sqlite3 ${PQ_
 add_dependencies(test_user_purge copy_assets)
 add_test(NAME test_user_purge COMMAND test_user_purge)
 
+add_executable(test_user_purge_edge
+    tests/unit/test_user_purge_edge.c
+    src/common/user_purge.c
+    src/common/user_purge_inspect.c
+    src/common/user_purge_transfer.c
+    src/common/user_purge_transfer_cats.c
+)
+target_include_directories(test_user_purge_edge PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+if(PQ_INCLUDE_DIRS)
+    target_include_directories(test_user_purge_edge PRIVATE ${PQ_INCLUDE_DIRS})
+endif()
+target_compile_definitions(test_user_purge_edge PRIVATE _GNU_SOURCE)
+target_compile_options(test_user_purge_edge PRIVATE -Wall -Wextra -Wpedantic -Wno-unused-parameter -UNDEBUG)
+target_link_libraries(test_user_purge_edge PRIVATE csilk crypto pthread sqlite3 ${PQ_LIBRARIES} m)
+add_dependencies(test_user_purge_edge copy_assets)
+add_test(NAME test_user_purge_edge COMMAND test_user_purge_edge)
+
 add_test(
     NAME test_delete_user_cli
     COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_delete_user_cli.sh"

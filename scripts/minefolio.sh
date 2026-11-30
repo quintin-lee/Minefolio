@@ -125,7 +125,7 @@ if [ -n "$HOST" ]; then
   else
     [ -f "$SCRIPT_DIR/$SCRIPT" ] || die "本地缺少 $SCRIPT，无法确认远程版本"
     ARGS="$(quoted_args "$@")"
-    if [ "$DRY_RUN" -eq 1 ]; then ARGS="--dry-run $ARGS"; fi
+    if [ "$DRY_RUN" -eq 1 ]; then ARGS=" --dry-run$ARGS"; fi
     REMOTE_CMD="cd '$REMOTE_DIR' && bash 'scripts/$SCRIPT'$ARGS"
   fi
 

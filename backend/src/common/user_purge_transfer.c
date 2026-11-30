@@ -79,8 +79,9 @@ transfer_accounts_in_ledger(csilk_db_pool_t* pool,
 
         char candidate[256];
         snprintf(candidate, sizeof(candidate), "%s", aname);
-        int suffix = 0;
-        while (1) {
+        const char* tag = (from_username && from_username[0]) ? from_username : "transferred";
+        int         suffix = 0;
+        while (suffix < 10000) {
             int64_t clash = 0;
             if (mf_user_purge_query_i64(
                     pool,
@@ -97,19 +98,15 @@ transfer_accounts_in_ledger(csilk_db_pool_t* pool,
             }
             suffix++;
             if (suffix == 1) {
-                snprintf(candidate,
-                         sizeof(candidate),
-                         "%s (%s)",
-                         aname,
-                         (from_username && from_username[0]) ? from_username : "transferred");
+                snprintf(candidate, sizeof(candidate), "%.180s (%.32s)", aname, tag);
             } else {
-                snprintf(candidate,
-                         sizeof(candidate),
-                         "%s (%s #%d)",
-                         aname,
-                         (from_username && from_username[0]) ? from_username : "transferred",
-                         suffix);
+                snprintf(candidate, sizeof(candidate), "%.180s (%.32s #%d)", aname, tag, suffix);
             }
+        }
+        if (suffix >= 10000) {
+            csilk_json_free(rows);
+            snprintf(err_buf, err_sz, "过户账户名称重名次数过多");
+            return -1;
         }
 
         if (mf_user_purge_exec_checked(pool,
@@ -265,33 +262,13 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
         return -1;
     }
 
-    if (mf_user_purge_transfer_categories(pool,
-                                          ledger_id,
-                                          from_uid,
-                                          to_uid,
-                                          only_cross_referenced_root_entities,
-                                          err_buf,
-                                          err_sz) != 0) {
-        return -1;
-    }
-    if (transfer_accounts_in_ledger(pool,
-                                    ledger_id,
-                                    from_uid,
-                                    from_username,
-                                    to_uid,
-                                    only_cross_referenced_root_entities,
-                                    err_buf,
-                                    err_sz) != 0) {
-        return -1;
-    }
-
     char ls[32], fus[32], tus[32];
     snprintf(ls, sizeof(ls), "%lld", (long long)ledger_id);
     snprintf(fus, sizeof(fus), "%lld", (long long)from_uid);
     snprintf(tus, sizeof(tus), "%lld", (long long)to_uid);
 
     if (only_cross_referenced_root_entities) {
-        /* 仅转移被他人交易/支出/定投/现金流引用的资产归属，避免破坏他人引用 */
+        /* 必须先过户被他人引用的成员资产，再过户其依赖的 accounts 与 categories */
         if (mf_user_purge_exec_checked(
                 pool,
                 "transfer cross-referenced member assets",
@@ -304,14 +281,27 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
                 "  OR EXISTS (SELECT 1 FROM dca_plans d WHERE d.user_id != ? AND "
                 "(d.target_asset_id = assets.id OR d.funding_asset_id = assets.id)) "
                 "  OR EXISTS (SELECT 1 FROM cashflow_schedules c WHERE c.user_id != ? AND "
-                "(c.source_asset_id = assets.id OR c.target_asset_id = assets.id))"
+                "(c.source_asset_id = assets.id OR c.target_asset_id = assets.id)) "
+                "  OR EXISTS (SELECT 1 FROM transfers tr WHERE tr.user_id != ? AND "
+                "(tr.from_asset_id = assets.id OR tr.to_asset_id = assets.id))"
                 ")",
-                (const char*[]){tus, ls, fus, fus, fus, fus, fus, NULL},
+                (const char*[]){tus, ls, fus, fus, fus, fus, fus, fus, NULL},
                 err_buf,
-                err_sz) != 0) {
+                err_sz) != 0 ||
+            transfer_accounts_in_ledger(
+                pool, ledger_id, from_uid, from_username, to_uid, true, err_buf, err_sz) != 0 ||
+            mf_user_purge_transfer_categories(
+                pool, ledger_id, from_uid, to_uid, true, err_buf, err_sz) != 0) {
             return -1;
         }
         return 0;
+    }
+
+    if (mf_user_purge_transfer_categories(
+            pool, ledger_id, from_uid, to_uid, false, err_buf, err_sz) != 0 ||
+        transfer_accounts_in_ledger(
+            pool, ledger_id, from_uid, from_username, to_uid, false, err_buf, err_sz) != 0) {
+        return -1;
     }
 
     /* 完整共享账本过户：保留账本内全部目标用户资产、交易、消费、标签、预算与状态 */
@@ -320,12 +310,12 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
         return -1;
     }
 
-    /* 先搜集待过户资产 ID 以同步过户无 ledger_id 列的子表 */
+    /* 先搜集账本内全部资产 ID，覆盖目标用户在其他成员资产上的余额日志/持仓/快照 */
     int64_t* asset_ids = NULL;
     size_t   asset_cnt = 0;
     if (query_id_str_list(pool,
-                          "SELECT id FROM assets WHERE ledger_id = ? AND user_id = ?",
-                          (const char*[]){ls, fus, NULL},
+                          "SELECT id FROM assets WHERE ledger_id = ?",
+                          (const char*[]){ls, NULL},
                           &asset_ids,
                           &asset_cnt) != 0) {
         snprintf(err_buf, err_sz, "查询待过户资产列表失败");
@@ -373,13 +363,22 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
     }
     free(asset_ids);
 
-    /* dca_executions 无 ledger_id，通过 plan_id 过户 */
+    /* 兜底转移因 buy_tx_id 绑定在当前账本内交易上的持仓批与 dca_executions */
     if (mf_user_purge_exec_checked(
             pool,
-            "transfer dca_executions owner",
-            "UPDATE dca_executions SET user_id = ? WHERE user_id = ? AND plan_id IN ("
-            "SELECT id FROM dca_plans WHERE ledger_id = ?)",
+            "transfer ledger tx transaction_lots owner",
+            "UPDATE transaction_lots SET user_id = ? WHERE user_id = ? AND buy_tx_id IN ("
+            "SELECT id FROM transactions WHERE ledger_id = ?)",
             (const char*[]){tus, fus, ls, NULL},
+            err_buf,
+            err_sz) != 0 ||
+        mf_user_purge_exec_checked(
+            pool,
+            "transfer dca_executions owner",
+            "UPDATE dca_executions SET user_id = ? WHERE user_id = ? AND ("
+            "plan_id IN (SELECT id FROM dca_plans WHERE ledger_id = ?) OR "
+            "transaction_id IN (SELECT id FROM transactions WHERE ledger_id = ?))",
+            (const char*[]){tus, fus, ls, ls, NULL},
             err_buf,
             err_sz) != 0) {
         return -1;

@@ -39,7 +39,7 @@ usage() {
 EOF
 }
 
-log() { printf '[delete-user] %s\n' "$*"; }
+log() { printf '[delete-user] %s\n' "$*" >&2; }
 die() { printf '[delete-user] ERROR: %s\n' "$*" >&2; exit 1; }
 
 [ "$#" -ge 1 ] || { usage; exit 1; }
@@ -47,10 +47,17 @@ die() { printf '[delete-user] ERROR: %s\n' "$*" >&2; exit 1; }
 # 提取可能位于最前面的全局标志（兼容 minefolio.sh --dry-run delete-user ...）
 DRY_RUN=0
 NO_BACKUP=0
+BACKUP_DIR_GIVEN=0
+EXPECT_BACKUP_DIR_VAL=0
 SUBCMD=""
 FORWARD_ARGS=()
 
 for arg in "$@"; do
+  if [ "$EXPECT_BACKUP_DIR_VAL" -eq 1 ]; then
+    EXPECT_BACKUP_DIR_VAL=0
+    FORWARD_ARGS+=("$arg")
+    continue
+  fi
   case "$arg" in
     -h|--help)
       if [ -z "$SUBCMD" ]; then
@@ -65,6 +72,15 @@ for arg in "$@"; do
       ;;
     --no-backup)
       NO_BACKUP=1
+      FORWARD_ARGS+=("$arg")
+      ;;
+    --backup-dir)
+      BACKUP_DIR_GIVEN=1
+      EXPECT_BACKUP_DIR_VAL=1
+      FORWARD_ARGS+=("$arg")
+      ;;
+    --backup-dir=*)
+      BACKUP_DIR_GIVEN=1
       FORWARD_ARGS+=("$arg")
       ;;
     list|inspect|delete|help)
@@ -94,9 +110,9 @@ EXEC_ARGS=("$SUBCMD")
 if [ "${#FORWARD_ARGS[@]}" -gt 0 ]; then
   EXEC_ARGS+=("${FORWARD_ARGS[@]}")
 fi
-if [ "$SUBCMD" = "delete" ] && [ "$DRY_RUN" -eq 0 ] && [ "$NO_BACKUP" -eq 0 ]; then
+if [ "$SUBCMD" = "delete" ] && [ "$DRY_RUN" -eq 0 ] && [ "$NO_BACKUP" -eq 0 ] && [ "$BACKUP_DIR_GIVEN" -eq 0 ]; then
   log "执行删除前全量备份 (scripts/backup.sh)..."
-  bash "$SCRIPT_DIR/backup.sh" || die "前置备份失败，已中止删除操作"
+  bash "$SCRIPT_DIR/backup.sh" >&2 || die "前置备份失败，已中止删除操作"
   EXEC_ARGS+=("--no-backup")
 fi
 
