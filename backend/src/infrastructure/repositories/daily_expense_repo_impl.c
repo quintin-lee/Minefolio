@@ -5,6 +5,7 @@
 #include "infrastructure/repositories/daily_expense_repo_impl.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "common/db.h"
+#include "common/sql_builder.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -23,88 +24,41 @@ mf_daily_expense_repo_list(void*          db_pool,
                            int64_t*       out_total)
 {
     csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid[32], lid[32], limit_s[32], offset_s[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(limit_s, sizeof(limit_s), "%lld", (long long)page_size);
-    snprintf(offset_s, sizeof(offset_s), "%lld", (long long)((page - 1) * page_size));
+    int              has_ledger = (ledger_id > 0);
 
-    char        sql[2560], count_sql[1536];
-    const char* params[48];
-    const char* cnt_params[44];
-    char        parsed_tags[16][24];
-    int         parsed_tag_cnt = 0;
-    int         pidx = 0, cnt_pidx = 0;
-    int         has_ledger = (ledger_id > 0);
-    /* SELECT 中脱敏列 MF_RBAC_MASK_BALANCE_COL("a") 绑定 2 个 uid */
-    params[pidx++] = uid;
-    params[pidx++] = uid;
+    mf_sql_clause_t where;
+    mf_sql_clause_init(&where);
+    mf_sql_clause_append(&where, " WHERE ");
     if (has_ledger) {
-        params[pidx++] = lid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-        cnt_params[cnt_pidx++] = lid;
-        cnt_params[cnt_pidx++] = uid;
-        cnt_params[cnt_pidx++] = uid;
-        cnt_params[cnt_pidx++] = uid;
+        mf_sql_clause_append(
+            &where,
+            "de.ledger_id=? AND (de.user_id=? OR EXISTS (SELECT 1 FROM ledgers _l "
+            "WHERE _l.id=de.ledger_id AND _l.owner_id=?) OR EXISTS (SELECT 1 FROM "
+            "ledger_members lm WHERE lm.ledger_id=de.ledger_id AND lm.user_id=?))");
+        mf_sql_clause_bind_i64(&where, ledger_id);
+        mf_sql_clause_bind_i64(&where, user_id);
+        mf_sql_clause_bind_i64(&where, user_id);
+        mf_sql_clause_bind_i64(&where, user_id);
     } else {
-        params[pidx++] = uid;
-        cnt_params[cnt_pidx++] = uid;
+        mf_sql_clause_append(&where, "de.user_id=?");
+        mf_sql_clause_bind_i64(&where, user_id);
     }
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-
-    cnt_params[cnt_pidx++] = uid;
-    cnt_params[cnt_pidx++] = uid;
-
-    snprintf(
-        sql,
-        sizeof(sql),
-        "SELECT de.id,de.user_id,u.username as "
-        "operator_username,de.category_id,de.asset_id,de.expense_type,de.amount,"
-        "de.currency,de.expense_date,de.note,de.created_at,de.updated_at,"
-        "c.name as category_name,a.name as asset_name,"
-        "(SELECT %s "
-        "FROM expense_tags et JOIN tags t ON et.tag_id=t.id WHERE et.expense_id=de.id) as "
-        "tags," MF_RBAC_MASK_BALANCE_COL("a") " AS mask_balance "
-                                              "FROM daily_expenses de "
-                                              "LEFT JOIN users u ON de.user_id=u.id "
-                                              "LEFT JOIN categories c ON de.category_id=c.id "
-                                              "LEFT JOIN assets a ON de.asset_id=a.id "
-                                              "%s AND " MF_RBAC_ASSET_VISIBLE_SQL("a"),
-        db_is_postgres()
-            ? "COALESCE(json_agg(json_build_object('id',t.id,'name',t.name,'color',t.color)),'[]')"
-            : "json_group_array(json_object('id',t.id,'name',t.name,'color',t.color))",
-        has_ledger ? "WHERE de.ledger_id=? AND (de.user_id=? OR EXISTS (SELECT 1 FROM ledgers _l "
-                     "WHERE _l.id=de.ledger_id AND _l.owner_id=?) OR EXISTS (SELECT 1 FROM "
-                     "ledger_members lm WHERE "
-                     "lm.ledger_id=de.ledger_id AND lm.user_id=?))"
-                   : "WHERE de.user_id=?");
-    snprintf(count_sql,
-             sizeof(count_sql),
-             "SELECT COUNT(*) AS cnt FROM daily_expenses de "
-             "LEFT JOIN assets a ON de.asset_id=a.id "
-             "%s AND " MF_RBAC_ASSET_VISIBLE_SQL("a"),
-             has_ledger ? "WHERE de.ledger_id=? AND (de.user_id=? OR EXISTS (SELECT 1 FROM ledgers "
-                          "_l WHERE _l.id=de.ledger_id AND _l.owner_id=?) OR EXISTS (SELECT 1 FROM "
-                          "ledger_members lm WHERE "
-                          "lm.ledger_id=de.ledger_id AND lm.user_id=?))"
-                        : "WHERE de.user_id=?");
+    mf_sql_clause_append(&where, " AND " MF_RBAC_ASSET_VISIBLE_SQL("a"));
+    mf_sql_clause_bind_i64(&where, user_id);
+    mf_sql_clause_bind_i64(&where, user_id);
 
     if (expense_type && expense_type[0]) {
-        strncat(sql, " AND de.expense_type=?", sizeof(sql) - strlen(sql) - 1);
-        strncat(count_sql, " AND de.expense_type=?", sizeof(count_sql) - strlen(count_sql) - 1);
-        params[pidx++] = expense_type;
-        cnt_params[cnt_pidx++] = expense_type;
+        mf_sql_clause_append(&where, " AND de.expense_type=?");
+        mf_sql_clause_bind_str(&where, expense_type);
     }
     if (category_id && category_id[0]) {
-        strncat(sql, " AND de.category_id=?", sizeof(sql) - strlen(sql) - 1);
-        strncat(count_sql, " AND de.category_id=?", sizeof(count_sql) - strlen(count_sql) - 1);
-        params[pidx++] = category_id;
-        cnt_params[cnt_pidx++] = category_id;
+        mf_sql_clause_append(&where, " AND de.category_id=?");
+        mf_sql_clause_bind_str(&where, category_id);
     }
     if (tag_ids && tag_ids[0]) {
+        char        parsed_tags[16][24];
+        const char* tag_ptrs[16];
+        int         parsed_tag_cnt = 0;
         const char* p = tag_ids;
         while (*p && parsed_tag_cnt < 16) {
             while (*p == ',' || *p == ' ' || *p == '\t') {
@@ -125,51 +79,83 @@ mf_daily_expense_repo_list(void*          db_pool,
             if (all_digits && len > 0 && len < sizeof(parsed_tags[0])) {
                 memcpy(parsed_tags[parsed_tag_cnt], start, len);
                 parsed_tags[parsed_tag_cnt][len] = '\0';
+                tag_ptrs[parsed_tag_cnt] = parsed_tags[parsed_tag_cnt];
                 parsed_tag_cnt++;
             }
         }
         if (parsed_tag_cnt > 0) {
-            char in_clause[512] =
+            mf_sql_clause_append(
+                &where,
                 " AND EXISTS (SELECT 1 FROM expense_tags et2 WHERE et2.expense_id=de.id AND "
-                "et2.tag_id IN (";
-            for (int ti = 0; ti < parsed_tag_cnt; ti++) {
-                strncat(in_clause, ti == 0 ? "?" : ",?", sizeof(in_clause) - strlen(in_clause) - 1);
-                params[pidx++] = parsed_tags[ti];
-                cnt_params[cnt_pidx++] = parsed_tags[ti];
-            }
-            strncat(in_clause, "))", sizeof(in_clause) - strlen(in_clause) - 1);
-            strncat(sql, in_clause, sizeof(sql) - strlen(sql) - 1);
-            strncat(count_sql, in_clause, sizeof(count_sql) - strlen(count_sql) - 1);
+                "et2.tag_id IN ");
+            mf_sql_clause_append_in_str(&where, tag_ptrs, parsed_tag_cnt);
+            mf_sql_clause_append(&where, ")");
         }
     }
     if (start_date && start_date[0]) {
-        strncat(sql, " AND de.expense_date >= ?", sizeof(sql) - strlen(sql) - 1);
-        strncat(count_sql, " AND de.expense_date >= ?", sizeof(count_sql) - strlen(count_sql) - 1);
-        params[pidx++] = start_date;
-        cnt_params[cnt_pidx++] = start_date;
+        mf_sql_clause_append(&where, " AND de.expense_date >= ?");
+        mf_sql_clause_bind_str(&where, start_date);
     }
     if (end_date && end_date[0]) {
-        strncat(sql, " AND de.expense_date <= ?", sizeof(sql) - strlen(sql) - 1);
-        strncat(count_sql, " AND de.expense_date <= ?", sizeof(count_sql) - strlen(count_sql) - 1);
-        params[pidx++] = end_date;
-        cnt_params[cnt_pidx++] = end_date;
+        mf_sql_clause_append(&where, " AND de.expense_date <= ?");
+        mf_sql_clause_bind_str(&where, end_date);
     }
-    strncat(sql, " ORDER BY de.expense_date DESC LIMIT ? OFFSET ?", sizeof(sql) - strlen(sql) - 1);
-    params[pidx++] = limit_s;
-    params[pidx++] = offset_s;
-    params[pidx] = NULL;
-    cnt_params[cnt_pidx] = NULL;
+    if (!mf_sql_clause_ok(&where)) {
+        return -1;
+    }
 
-    csilk_json_t* cnt_res = csilk_db_query_param_json(pool, count_sql, cnt_params);
-    *out_total = 0;
-    if (cnt_res && csilk_json_array_size(cnt_res) > 0) {
-        *out_total = db_get_int(csilk_json_array_get(cnt_res, 0), "cnt");
+    char             cnt_buf[1536], list_buf[2560];
+    mf_sql_builder_t cnt_qb, list_qb;
+    mf_sql_init(&cnt_qb, cnt_buf, sizeof(cnt_buf));
+    mf_sql_init(&list_qb, list_buf, sizeof(list_buf));
+
+    mf_sql_append(&cnt_qb,
+                  "SELECT COUNT(*) AS cnt FROM daily_expenses de "
+                  "LEFT JOIN assets a ON de.asset_id=a.id");
+    mf_sql_append_clause(&cnt_qb, &where);
+
+    mf_sql_appendf(
+        &list_qb,
+        "SELECT de.id,de.user_id,u.username as "
+        "operator_username,de.category_id,de.asset_id,de.expense_type,de.amount,"
+        "de.currency,de.expense_date,de.note,de.created_at,de.updated_at,"
+        "c.name as category_name,a.name as asset_name,"
+        "(SELECT %s "
+        "FROM expense_tags et JOIN tags t ON et.tag_id=t.id WHERE et.expense_id=de.id) as "
+        "tags," MF_RBAC_MASK_BALANCE_COL("a") " AS mask_balance "
+                                              "FROM daily_expenses de "
+                                              "LEFT JOIN users u ON de.user_id=u.id "
+                                              "LEFT JOIN categories c ON de.category_id=c.id "
+                                              "LEFT JOIN assets a ON de.asset_id=a.id",
+        db_is_postgres()
+            ? "COALESCE(json_agg(json_build_object('id',t.id,'name',t.name,'color',t.color)),'[]')"
+            : "json_group_array(json_object('id',t.id,'name',t.name,'color',t.color))");
+    /* SELECT 中脱敏列 MF_RBAC_MASK_BALANCE_COL("a") 绑定 2 个 user_id */
+    mf_sql_bind_i64(&list_qb, user_id);
+    mf_sql_bind_i64(&list_qb, user_id);
+    mf_sql_append_clause(&list_qb, &where);
+    mf_sql_append(&list_qb, " ORDER BY de.expense_date DESC LIMIT ? OFFSET ?");
+    mf_sql_bind_i64(&list_qb, page_size);
+    mf_sql_bind_i64(&list_qb, (page - 1) * page_size);
+
+    if (!mf_sql_ok(&cnt_qb) || !mf_sql_ok(&list_qb)) {
+        return -1;
+    }
+
+    csilk_json_t* cnt_res =
+        csilk_db_query_param_json(pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
+    if (out_total) {
+        *out_total = 0;
+        if (cnt_res && csilk_json_array_size(cnt_res) > 0) {
+            *out_total = db_get_int(csilk_json_array_get(cnt_res, 0), "cnt");
+        }
     }
     if (cnt_res) {
         csilk_json_free(cnt_res);
     }
 
-    csilk_json_t* raw_res = csilk_db_query_param_json(pool, sql, params);
+    csilk_json_t* raw_res =
+        csilk_db_query_param_json(pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb));
     *out_json = raw_res ? mf_format_expense_rows_with_tags(raw_res) : NULL;
     return *out_json ? 0 : -1;
 }

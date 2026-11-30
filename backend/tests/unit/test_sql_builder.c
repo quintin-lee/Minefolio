@@ -30,6 +30,32 @@ test_basic_build_and_types(void)
 }
 
 static void
+test_clause_append_in_str_block_scope_safety(void)
+{
+    mf_sql_clause_t where;
+    mf_sql_clause_init(&where);
+    mf_sql_clause_append(&where, "id IN ");
+    {
+        char        buf[2][16] = {"tag-10", "tag-20"};
+        const char* ptrs[2] = {buf[0], buf[1]};
+        mf_sql_clause_append_in_str(&where, ptrs, 2);
+        memset(buf, 'Z', sizeof(buf));
+    }
+
+    char             sql[128];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb, "SELECT * FROM t WHERE ");
+    mf_sql_append_clause(&qb, &where);
+
+    assert(mf_sql_ok(&qb));
+    const char** params = mf_sql_params(&qb);
+    assert(strcmp(params[0], "tag-10") == 0);
+    assert(strcmp(params[1], "tag-20") == 0);
+    assert(params[2] == NULL);
+}
+
+static void
 test_clause_reuse_with_leading_select_params(void)
 {
     mf_sql_clause_t where;
@@ -179,6 +205,8 @@ test_sticky_overflow_sql_params_arena(void)
         memset(big, 'a', sizeof(big) - 1);
         big[sizeof(big) - 1] = '\0';
         mf_sql_bind_str_copy(&qb, big);
+        mf_sql_bind_str_copy(&qb, big);
+        mf_sql_bind_str_copy(&qb, big);
         assert(mf_sql_ok(&qb));
         mf_sql_bind_str_copy(&qb, big);
         assert(!mf_sql_ok(&qb));
@@ -192,6 +220,7 @@ main(void)
     test_basic_build_and_types();
     test_clause_reuse_with_leading_select_params();
     test_bind_str_copy_loop_isolation();
+    test_clause_append_in_str_block_scope_safety();
     test_update_set_helpers();
     test_sticky_overflow_sql_params_arena();
     printf("test_sql_builder PASSED.\n");

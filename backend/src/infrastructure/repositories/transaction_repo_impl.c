@@ -1,6 +1,7 @@
 #include "infrastructure/repositories/transaction_repo_impl.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "common/db.h"
+#include "common/sql_builder.h"
 #include "core/financial/currency.h"
 #include "core/financial/quantity.h"
 #include "core/financial/price.h"
@@ -453,193 +454,159 @@ tx_list(csilk_db_pool_t* pool,
         const char*      end_date,
         int64_t*         total)
 {
-    char uid[32], limit[32], offset[32], lid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(limit, sizeof(limit), "%lld", (long long)page_size);
-    snprintf(offset, sizeof(offset), "%lld", (long long)((page - 1) * page_size));
-
-    /* 动态条件片段与参数一一对应，避免 strncat 拼接导致参数数组越界或
-       条件片段与参数错位（AGENTS.md: 动态 SQL 必须用匹配 %s 指定符）。 */
-    char cond_sql[512] = {0};
-    int  cond_len = 0;
-
-    const char *params[32], *cnt_params[24];
-    int         pidx = 0, cnt_pidx = 0;
-    /* SELECT 中 2 个脱敏列共 4 个 uid 参数 */
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-
-    char where_scope[384];
+    mf_sql_clause_t where;
+    mf_sql_clause_init(&where);
+    mf_sql_clause_append(&where, " WHERE ");
     if (ledger_id > 0) {
-        snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-        snprintf(where_scope,
-                 sizeof(where_scope),
-                 "t.ledger_id=? AND (t.user_id=? OR EXISTS (SELECT 1 FROM ledgers _l WHERE "
-                 "_l.id=t.ledger_id AND _l.owner_id=?) OR EXISTS (SELECT 1 FROM ledger_members lm "
-                 "WHERE lm.ledger_id=t.ledger_id AND lm.user_id=?))");
-        params[pidx++] = lid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-        cnt_params[cnt_pidx++] = lid;
-        cnt_params[cnt_pidx++] = uid;
-        cnt_params[cnt_pidx++] = uid;
-        cnt_params[cnt_pidx++] = uid;
+        mf_sql_clause_append(
+            &where,
+            "t.ledger_id=? AND (t.user_id=? OR EXISTS (SELECT 1 FROM ledgers _l WHERE "
+            "_l.id=t.ledger_id AND _l.owner_id=?) OR EXISTS (SELECT 1 FROM ledger_members lm "
+            "WHERE lm.ledger_id=t.ledger_id AND lm.user_id=?))");
+        mf_sql_clause_bind_i64(&where, ledger_id);
+        mf_sql_clause_bind_i64(&where, user_id);
+        mf_sql_clause_bind_i64(&where, user_id);
+        mf_sql_clause_bind_i64(&where, user_id);
     } else {
-        snprintf(where_scope, sizeof(where_scope), "t.user_id=?");
-        params[pidx++] = uid;
-        cnt_params[cnt_pidx++] = uid;
+        mf_sql_clause_append(&where, "t.user_id=?");
+        mf_sql_clause_bind_i64(&where, user_id);
     }
 
-    /* 可见性 (a + la) 共 4 个 uid 参数 */
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-
-    cnt_params[cnt_pidx++] = uid;
-    cnt_params[cnt_pidx++] = uid;
-    cnt_params[cnt_pidx++] = uid;
-    cnt_params[cnt_pidx++] = uid;
+    /* 可见性 (a + la) 共 4 个 user_id 参数 */
+    mf_sql_clause_append(
+        &where, " AND " MF_RBAC_ASSET_VISIBLE_SQL("a") " AND " MF_RBAC_ASSET_VISIBLE_SQL("la"));
+    mf_sql_clause_bind_i64(&where, user_id);
+    mf_sql_clause_bind_i64(&where, user_id);
+    mf_sql_clause_bind_i64(&where, user_id);
+    mf_sql_clause_bind_i64(&where, user_id);
 
     if (asset_id && asset_id[0]) {
-        cond_len +=
-            snprintf(cond_sql + cond_len, sizeof(cond_sql) - cond_len, " AND t.asset_id = ?");
-        params[pidx++] = asset_id;
-        cnt_params[cnt_pidx++] = asset_id;
+        mf_sql_clause_append(&where, " AND t.asset_id = ?");
+        mf_sql_clause_bind_str(&where, asset_id);
     }
     if (category_id && category_id[0]) {
-        cond_len +=
-            snprintf(cond_sql + cond_len, sizeof(cond_sql) - cond_len, " AND t.category_id = ?");
-        params[pidx++] = category_id;
-        cnt_params[cnt_pidx++] = category_id;
+        mf_sql_clause_append(&where, " AND t.category_id = ?");
+        mf_sql_clause_bind_str(&where, category_id);
     }
     if (type && type[0]) {
-        cond_len += snprintf(
-            cond_sql + cond_len, sizeof(cond_sql) - cond_len, " AND t.transaction_type = ?");
-        params[pidx++] = type;
-        cnt_params[cnt_pidx++] = type;
+        mf_sql_clause_append(&where, " AND t.transaction_type = ?");
+        mf_sql_clause_bind_str(&where, type);
     }
     if (source_type && source_type[0]) {
-        cond_len +=
-            snprintf(cond_sql + cond_len, sizeof(cond_sql) - cond_len, " AND t.source_type = ?");
-        params[pidx++] = source_type;
-        cnt_params[cnt_pidx++] = source_type;
+        mf_sql_clause_append(&where, " AND t.source_type = ?");
+        mf_sql_clause_bind_str(&where, source_type);
     }
     if (start_date && start_date[0]) {
-        cond_len += snprintf(
-            cond_sql + cond_len, sizeof(cond_sql) - cond_len, " AND t.transaction_date >= ?");
-        params[pidx++] = start_date;
-        cnt_params[cnt_pidx++] = start_date;
+        mf_sql_clause_append(&where, " AND t.transaction_date >= ?");
+        mf_sql_clause_bind_str(&where, start_date);
     }
     if (end_date && end_date[0]) {
-        cond_len += snprintf(
-            cond_sql + cond_len, sizeof(cond_sql) - cond_len, " AND t.transaction_date <= ?");
-        params[pidx++] = end_date;
-        cnt_params[cnt_pidx++] = end_date;
+        mf_sql_clause_append(&where, " AND t.transaction_date <= ?");
+        mf_sql_clause_bind_str(&where, end_date);
     }
-
-    /* 守恒断言：条件片段长度不得溢出缓冲，参数个数不得超过数组容量 */
-    if (cond_len < 0 || cond_len >= (int)sizeof(cond_sql)) {
-        *total = 0;
-        return NULL;
-    }
-    if (pidx + 3 > 32 || cnt_pidx + 1 > 24) { /* +2: LIMIT/OFFSET, +1: NULL */
-        *total = 0;
+    if (!mf_sql_clause_ok(&where)) {
+        if (total) {
+            *total = 0;
+        }
         return NULL;
     }
 
-    char sql[2560];
-    char count_sql[1536];
-    snprintf(
-        sql,
-        sizeof(sql),
+    char             cnt_buf[1536];
+    mf_sql_builder_t cnt_qb;
+    mf_sql_init(&cnt_qb, cnt_buf, sizeof(cnt_buf));
+    mf_sql_append(&cnt_qb,
+                  "SELECT COUNT(*) AS cnt FROM transactions t "
+                  "LEFT JOIN assets a ON t.asset_id=a.id "
+                  "LEFT JOIN assets la ON t.linked_asset_id=la.id");
+    mf_sql_append_clause(&cnt_qb, &where);
+
+    char             sql_buf[2560];
+    mf_sql_builder_t list_qb;
+    mf_sql_init(&list_qb, sql_buf, sizeof(sql_buf));
+    mf_sql_append(
+        &list_qb,
         "SELECT "
         "t.id,t.user_id,t.asset_id,t.linked_asset_id,t.category_id,t.transaction_type,t.source_"
-        "type,t."
-        "direction,t.linked_direction,t.amount,t.price_per_unit,t.quantity,t.currency,t."
+        "type,t.direction,t.linked_direction,t.amount,t.price_per_unit,t.quantity,t.currency,t."
         "transaction_date,t.note,a.name as asset_name,la.name as linked_asset_name,c.name as "
         "category_name,u.username as operator_username," MF_RBAC_MASK_BALANCE_COL(
             "a") " AS mask_bal_a," MF_RBAC_MASK_BALANCE_COL("la") " AS mask_bal_la "
                                                                   "FROM transactions t LEFT JOIN "
                                                                   "assets a ON t.asset_id=a.id "
-                                                                  "LEFT JOIN "
-                                                                  "assets la ON "
+                                                                  "LEFT JOIN assets la ON "
                                                                   "t.linked_asset_id=la.id LEFT "
                                                                   "JOIN categories c ON "
                                                                   "t.category_id=c.id "
                                                                   "LEFT JOIN users u ON "
-                                                                  "t.user_id=u.id "
-                                                                  "WHERE %s "
-                                                                  "AND " MF_RBAC_ASSET_VISIBLE_SQL("a") " AND " MF_RBAC_ASSET_VISIBLE_SQL(
-                                                                      "la") "%s "
-                                                                            "ORDER BY "
-                                                                            "t.transaction_date "
-                                                                            "DESC, t.id DESC "
-                                                                            "LIMIT ? OFFSET ?",
-        where_scope,
-        cond_sql);
-    params[pidx++] = limit;
-    params[pidx++] = offset;
-    params[pidx] = NULL;
+                                                                  "t.user_id=u.id");
+    /* SELECT 中 2 个脱敏列共 4 个 user_id 参数 */
+    mf_sql_bind_i64(&list_qb, user_id);
+    mf_sql_bind_i64(&list_qb, user_id);
+    mf_sql_bind_i64(&list_qb, user_id);
+    mf_sql_bind_i64(&list_qb, user_id);
+    mf_sql_append_clause(&list_qb, &where);
+    mf_sql_append(&list_qb, " ORDER BY t.transaction_date DESC, t.id DESC LIMIT ? OFFSET ?");
+    mf_sql_bind_i64(&list_qb, page_size);
+    mf_sql_bind_i64(&list_qb, (page - 1) * page_size);
 
-    snprintf(
-        count_sql,
-        sizeof(count_sql),
-        "SELECT COUNT(*) AS cnt FROM transactions t "
-        "LEFT JOIN assets a ON t.asset_id=a.id "
-        "LEFT JOIN assets la ON t.linked_asset_id=la.id "
-        "WHERE %s AND " MF_RBAC_ASSET_VISIBLE_SQL("a") " AND " MF_RBAC_ASSET_VISIBLE_SQL("la") "%s",
-        where_scope,
-        cond_sql);
-    cnt_params[cnt_pidx] = NULL;
+    if (!mf_sql_ok(&cnt_qb) || !mf_sql_ok(&list_qb)) {
+        if (total) {
+            *total = 0;
+        }
+        return NULL;
+    }
 
-    csilk_json_t* cnt_res = csilk_db_query_param_json(pool, count_sql, cnt_params);
-    *total = 0;
-    if (cnt_res && csilk_json_array_size(cnt_res) > 0) {
-        *total = db_get_int(csilk_json_array_get(cnt_res, 0), "cnt");
+    csilk_json_t* cnt_res =
+        csilk_db_query_param_json(pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
+    if (total) {
+        *total = 0;
+        if (cnt_res && csilk_json_array_size(cnt_res) > 0) {
+            *total = db_get_int(csilk_json_array_get(cnt_res, 0), "cnt");
+        }
     }
     if (cnt_res) {
         csilk_json_free(cnt_res);
     }
-    csilk_json_t* raw_rows = csilk_db_query_param_json(pool, sql, params);
+    csilk_json_t* raw_rows =
+        csilk_db_query_param_json(pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb));
     return raw_rows ? format_tx_rows(raw_rows) : NULL;
 }
 
 csilk_json_t*
 tx_monthly(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, const char* pattern)
 {
-    char uid[32], lid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    if (ledger_id > 0) {
-        snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-        return csilk_db_query_param_json(
-            pool,
-            "SELECT COALESCE(SUM(t.amount),0) AS total_volume, "
-            "COALESCE(SUM(CASE WHEN t.direction='in' THEN t.amount ELSE 0 END),0) AS inflows, "
-            "COALESCE(SUM(CASE WHEN t.direction='out' THEN t.amount ELSE 0 END),0) AS outflows, "
-            "COUNT(*) AS count FROM transactions t "
-            "LEFT JOIN assets a ON t.asset_id=a.id "
-            "WHERE t.ledger_id=? AND (t.user_id=? OR EXISTS (SELECT 1 FROM ledgers _l WHERE "
-            "_l.id=t.ledger_id AND _l.owner_id=?) OR EXISTS (SELECT 1 FROM ledger_members lm WHERE "
-            "lm.ledger_id=t.ledger_id AND lm.user_id=?)) "
-            "AND CAST(t.transaction_date AS TEXT) LIKE ? "
-            "AND " MF_RBAC_ASSET_UNMASKED_SQL("a"),
-            (const char*[]){lid, uid, uid, uid, pattern, uid, uid, NULL});
-    }
-    return csilk_db_query_param_json(
-        pool,
+    char             sql[1024];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(
+        &qb,
         "SELECT COALESCE(SUM(t.amount),0) AS total_volume, "
         "COALESCE(SUM(CASE WHEN t.direction='in' THEN t.amount ELSE 0 END),0) AS inflows, "
-        "COALESCE(SUM(CASE WHEN t.direction='out' THEN t.amount ELSE 0 END),0) AS outflows, "
-        "COUNT(*) AS count FROM transactions t "
-        "LEFT JOIN assets a ON t.asset_id=a.id "
-        "WHERE t.user_id=? "
-        "AND CAST(t.transaction_date AS TEXT) LIKE ? "
-        "AND " MF_RBAC_ASSET_UNMASKED_SQL("a"),
-        (const char*[]){uid, pattern, uid, uid, NULL});
+        "COALESCE(SUM(CASE WHEN t.direction='out' THEN t.amount ELSE 0 END),0) AS "
+        "outflows, COUNT(*) AS count FROM transactions t "
+        "LEFT JOIN assets a ON t.asset_id=a.id WHERE ");
+    if (ledger_id > 0) {
+        mf_sql_append(&qb,
+                      "t.ledger_id=? AND (t.user_id=? OR EXISTS (SELECT 1 FROM ledgers _l WHERE "
+                      "_l.id=t.ledger_id AND _l.owner_id=?) OR EXISTS (SELECT 1 FROM "
+                      "ledger_members lm WHERE lm.ledger_id=t.ledger_id AND lm.user_id=?))");
+        mf_sql_bind_i64(&qb, ledger_id);
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, user_id);
+    } else {
+        mf_sql_append(&qb, "t.user_id=?");
+        mf_sql_bind_i64(&qb, user_id);
+    }
+    mf_sql_append(
+        &qb, " AND CAST(t.transaction_date AS TEXT) LIKE ? AND " MF_RBAC_ASSET_UNMASKED_SQL("a"));
+    mf_sql_bind_str(&qb, pattern);
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
+    if (!mf_sql_ok(&qb)) {
+        return NULL;
+    }
+    return csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 int64_t

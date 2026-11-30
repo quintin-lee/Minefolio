@@ -14,7 +14,7 @@
 #include <stdint.h>
 
 #define MF_SQL_MAX_PARAMS 64
-#define MF_SQL_ARENA_CAP 1024
+#define MF_SQL_ARENA_CAP 2048
 #define MF_SQL_CLAUSE_CAP 2048
 
 typedef struct {
@@ -38,11 +38,11 @@ typedef struct {
     bool        overflow;
 } mf_sql_clause_t;
 
-void               mf_sql_init(mf_sql_builder_t* b, char* buf, size_t cap);
-bool               mf_sql_ok(const mf_sql_builder_t* b);
-const char*        mf_sql_str(const mf_sql_builder_t* b);
-const char* const* mf_sql_params(mf_sql_builder_t* b);
-int                mf_sql_param_count(const mf_sql_builder_t* b);
+void         mf_sql_init(mf_sql_builder_t* b, char* buf, size_t cap);
+bool         mf_sql_ok(const mf_sql_builder_t* b);
+const char*  mf_sql_str(const mf_sql_builder_t* b);
+const char** mf_sql_params(mf_sql_builder_t* b);
+int          mf_sql_param_count(const mf_sql_builder_t* b);
 
 void mf_sql_append(mf_sql_builder_t* b, const char* literal);
 void mf_sql_appendf(mf_sql_builder_t* b, const char* fmt, ...)

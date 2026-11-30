@@ -2,6 +2,7 @@
 #include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "domain/account/rules.h"
 #include "common/db.h"
+#include "common/sql_builder.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -140,124 +141,89 @@ asset_list(csilk_db_pool_t* pool,
            int64_t          account_id,
            int64_t*         total)
 {
-    char uid[32], caller_uid[32], limit[32], offset[32], lid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(caller_uid, sizeof(caller_uid), "%lld", (long long)caller_user_id);
-    snprintf(limit, sizeof(limit), "%lld", (long long)page_size);
-    snprintf(offset, sizeof(offset), "%lld", (long long)((page - 1) * page_size));
-    char        sql[2048], count_sql[1536];
-    const char *params[24], *cnt_params[16];
-    int         pidx = 0, cnt_pidx = 0;
-    char        acct_str[32];
-    int         has_cat = category_id && category_id[0];
-    int         has_acct = account_id > 0;
-    if (has_acct) {
-        snprintf(acct_str, sizeof(acct_str), "%lld", (long long)account_id);
-    }
+    int64_t ruid = (caller_user_id > 0) ? caller_user_id : user_id;
+    int     has_cat = category_id && category_id[0];
+    int     has_acct = account_id > 0;
 
-    const char* ruid = (caller_user_id > 0) ? caller_uid : uid;
-    /* SELECT 中 2 个脱敏列共 4 个参数，均对调用方(caller)求值 */
-    params[pidx++] = ruid;
-    params[pidx++] = ruid;
-    params[pidx++] = ruid;
-    params[pidx++] = ruid;
-
-    char where_scope[256];
+    mf_sql_clause_t where;
+    mf_sql_clause_init(&where);
+    mf_sql_clause_append(&where, " WHERE ");
     if (ledger_id > 0) {
-        snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-        snprintf(where_scope,
-                 sizeof(where_scope),
-                 "a.ledger_id=? AND (EXISTS (SELECT 1 FROM ledger_members lm WHERE "
-                 "lm.ledger_id=a.ledger_id AND lm.user_id=?))");
-        params[pidx++] = lid;
-        params[pidx++] = ruid;
-        cnt_params[cnt_pidx++] = lid;
-        cnt_params[cnt_pidx++] = ruid;
+        mf_sql_clause_append(&where,
+                             "a.ledger_id=? AND (EXISTS (SELECT 1 FROM ledger_members lm WHERE "
+                             "lm.ledger_id=a.ledger_id AND lm.user_id=?))");
+        mf_sql_clause_bind_i64(&where, ledger_id);
+        mf_sql_clause_bind_i64(&where, ruid);
     } else {
-        snprintf(where_scope, sizeof(where_scope), "a.user_id=?");
-        params[pidx++] = uid;
-        cnt_params[cnt_pidx++] = uid;
+        mf_sql_clause_append(&where, "a.user_id=?");
+        mf_sql_clause_bind_i64(&where, user_id);
     }
-
-    /* MF_RBAC_ASSET_VISIBLE_SQL("a")：2 个 caller 参数 */
-    params[pidx++] = ruid;
-    params[pidx++] = ruid;
-    cnt_params[cnt_pidx++] = ruid;
-    cnt_params[cnt_pidx++] = ruid;
+    mf_sql_clause_append(&where, " AND " MF_RBAC_ASSET_VISIBLE_SQL("a"));
+    mf_sql_clause_bind_i64(&where, ruid);
+    mf_sql_clause_bind_i64(&where, ruid);
 
     if (has_cat) {
-        params[pidx++] = category_id;
-        cnt_params[cnt_pidx++] = category_id;
+        mf_sql_clause_append(&where, " AND a.category_id=?");
+        mf_sql_clause_bind_str(&where, category_id);
     }
     if (has_acct) {
-        params[pidx++] = acct_str;
-        cnt_params[cnt_pidx++] = acct_str;
+        mf_sql_clause_append(&where, " AND a.account_id=?");
+        mf_sql_clause_bind_i64(&where, account_id);
     }
-    params[pidx++] = limit;
-    params[pidx++] = offset;
-    params[pidx] = NULL;
-    cnt_params[cnt_pidx] = NULL;
-
-    {
-        char buf[2048];
-        int  off = 0;
-        off += snprintf(
-            buf + off,
-            sizeof(buf) - off,
-            "SELECT a.id,a.ledger_id,a.category_id,a.name,a.account_no,a.symbol,a.quote_source,"
-            "CAST(a.last_sync_at AS TEXT) as last_sync_at,"
-            "a.current_value,a.currency,a.note,a.created_at,a.updated_at,"
-            "a.account_id,ac.name as account_name,ac.institution,"
-            "c.name as category_name,c.asset_type,"
-            "a.quantity,a.cost_basis,a.net_value,a.cost_"
-            "method," MF_RBAC_MASK_BALANCE_COL(
-                "a") " AS "
-                     "mask_"
-                     "balance"
-                     "," MF_RBAC_MASK_ACCOUNT_NO_COL("a") " AS mask_account_no "
-                                                          "FROM assets a "
-                                                          "LEFT JOIN categories c "
-                                                          "ON a.category_id=c.id "
-                                                          "LEFT JOIN accounts ac ON "
-                                                          "a.account_id=ac.id "
-                                                          "WHERE %s AND " MF_RBAC_ASSET_VISIBLE_SQL(
-                                                              "a"),
-            where_scope);
-        if (has_cat) {
-            off += snprintf(buf + off, sizeof(buf) - off, " AND a.category_id=?");
-        }
-        if (has_acct) {
-            off += snprintf(buf + off, sizeof(buf) - off, " AND a.account_id=?");
-        }
-        off += snprintf(buf + off, sizeof(buf) - off, " ORDER BY c.name,a.name LIMIT ? OFFSET ?");
-        snprintf(sql, sizeof(sql), "%s", buf);
-    }
-    {
-        char cbuf[1536];
-        int  coff = 0;
-        coff += snprintf(cbuf + coff,
-                         sizeof(cbuf) - coff,
-                         "SELECT COUNT(*) AS cnt FROM assets a "
-                         "WHERE %s AND " MF_RBAC_ASSET_VISIBLE_SQL("a"),
-                         where_scope);
-        if (has_cat) {
-            coff += snprintf(cbuf + coff, sizeof(cbuf) - coff, " AND a.category_id=?");
-        }
-        if (has_acct) {
-            coff += snprintf(cbuf + coff, sizeof(cbuf) - coff, " AND a.account_id=?");
-        }
-        snprintf(count_sql, sizeof(count_sql), "%s", cbuf);
+    if (!mf_sql_clause_ok(&where)) {
+        return NULL;
     }
 
-    csilk_json_t* cnt_res = csilk_db_query_param_json(pool, count_sql, cnt_params);
-    *total = 0;
-    if (cnt_res && csilk_json_array_size(cnt_res) > 0) {
-        *total = db_get_int(csilk_json_array_get(cnt_res, 0), "cnt");
+    char             cnt_buf[1536];
+    mf_sql_builder_t cnt_qb;
+    mf_sql_init(&cnt_qb, cnt_buf, sizeof(cnt_buf));
+    mf_sql_append(&cnt_qb, "SELECT COUNT(*) AS cnt FROM assets a");
+    mf_sql_append_clause(&cnt_qb, &where);
+
+    char             sql_buf[2048];
+    mf_sql_builder_t list_qb;
+    mf_sql_init(&list_qb, sql_buf, sizeof(sql_buf));
+    mf_sql_append(
+        &list_qb,
+        "SELECT a.id,a.ledger_id,a.category_id,a.name,a.account_no,a.symbol,a.quote_source,"
+        "CAST(a.last_sync_at AS TEXT) as last_sync_at,"
+        "a.current_value,a.currency,a.note,a.created_at,a.updated_at,"
+        "a.account_id,ac.name as account_name,ac.institution,"
+        "c.name as category_name,c.asset_type,"
+        "a.quantity,a.cost_basis,a.net_value,a.cost_method," MF_RBAC_MASK_BALANCE_COL(
+            "a") " AS mask_balance," MF_RBAC_MASK_ACCOUNT_NO_COL("a") " AS mask_account_no "
+                                                                      "FROM assets a "
+                                                                      "LEFT JOIN categories c "
+                                                                      "ON a.category_id=c.id "
+                                                                      "LEFT JOIN accounts ac ON "
+                                                                      "a.account_id=ac.id");
+    /* SELECT 中 2 个脱敏列共 4 个参数，均对调用方(caller)求值 */
+    mf_sql_bind_i64(&list_qb, ruid);
+    mf_sql_bind_i64(&list_qb, ruid);
+    mf_sql_bind_i64(&list_qb, ruid);
+    mf_sql_bind_i64(&list_qb, ruid);
+    mf_sql_append_clause(&list_qb, &where);
+    mf_sql_append(&list_qb, " ORDER BY c.name,a.name LIMIT ? OFFSET ?");
+    mf_sql_bind_i64(&list_qb, page_size);
+    mf_sql_bind_i64(&list_qb, (page - 1) * page_size);
+
+    if (!mf_sql_ok(&cnt_qb) || !mf_sql_ok(&list_qb)) {
+        return NULL;
+    }
+
+    csilk_json_t* cnt_res =
+        csilk_db_query_param_json(pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
+    if (total) {
+        *total = 0;
+        if (cnt_res && csilk_json_array_size(cnt_res) > 0) {
+            *total = db_get_int(csilk_json_array_get(cnt_res, 0), "cnt");
+        }
     }
     if (cnt_res) {
         csilk_json_free(cnt_res);
     }
-    csilk_json_t* raw_rows = csilk_db_query_param_json(pool, sql, params);
+    csilk_json_t* raw_rows =
+        csilk_db_query_param_json(pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb));
     return raw_rows ? format_asset_rows(raw_rows, false) : NULL;
 }
 
@@ -342,44 +308,48 @@ asset_insert(csilk_db_pool_t* pool,
     const char* method = (cost_method && cost_method[0]) ? cost_method : "weighted_average";
 
     /* account_id > 0：真实账户；account_id <= 0 时写 NULL（避免 FK RESTRICT 违规） */
-    char        ins_sql[512];
-    const char* ins_params[20];
-    int         nparams = 0;
-    ins_params[nparams++] = uid;
-    ins_params[nparams++] = cat;
-    ins_params[nparams++] = name;
-    ins_params[nparams++] = account_no ? account_no : "";
-    ins_params[nparams++] = val;
-    ins_params[nparams++] = currency ? currency : "CNY";
-    ins_params[nparams++] = note ? note : "";
-    ins_params[nparams++] = qty;
-    ins_params[nparams++] = cb;
-    ins_params[nparams++] = nv;
-    ins_params[nparams++] = symbol ? symbol : "";
-    ins_params[nparams++] = quote_source ? quote_source : "";
-    ins_params[nparams++] = method;
+    char             ins_sql[1024];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, ins_sql, sizeof(ins_sql));
+    mf_sql_append(&qb,
+                  "INSERT INTO assets "
+                  "(user_id,category_id,name,account_no,current_value,currency,note,quantity,cost_"
+                  "basis,net_value,symbol,quote_source,cost_method,ledger_id,account_id) VALUES "
+                  "(?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(");
+    mf_sql_bind_str(&qb, uid);
+    mf_sql_bind_str(&qb, cat);
+    mf_sql_bind_str(&qb, name);
+    mf_sql_bind_str(&qb, account_no ? account_no : "");
+    mf_sql_bind_str(&qb, val);
+    mf_sql_bind_str(&qb, currency ? currency : "CNY");
+    mf_sql_bind_str(&qb, note ? note : "");
+    mf_sql_bind_str(&qb, qty);
+    mf_sql_bind_str(&qb, cb);
+    mf_sql_bind_str(&qb, nv);
+    mf_sql_bind_str(&qb, symbol ? symbol : "");
+    mf_sql_bind_str(&qb, quote_source ? quote_source : "");
+    mf_sql_bind_str(&qb, method);
     if (account_id > 0) {
-        ins_params[nparams++] = acct;
+        mf_sql_append(&qb, "(SELECT ledger_id FROM accounts WHERE id=?), ");
+        mf_sql_bind_i64(&qb, account_id);
     }
-    ins_params[nparams++] = cat;
-    ins_params[nparams++] = uid;
+    mf_sql_append(&qb,
+                  "(SELECT ledger_id FROM categories WHERE id=?), (SELECT id FROM ledgers "
+                  "WHERE owner_id=? AND is_default=1)),");
+    mf_sql_bind_str(&qb, cat);
+    mf_sql_bind_str(&qb, uid);
     if (account_id > 0) {
-        ins_params[nparams++] = acct;
+        mf_sql_append(&qb, "?");
+        mf_sql_bind_i64(&qb, account_id);
+    } else {
+        mf_sql_append(&qb, "NULL");
     }
-    ins_params[nparams] = NULL;
+    mf_sql_append(&qb, ") RETURNING id");
+    if (!mf_sql_ok(&qb)) {
+        return 0;
+    }
 
-    snprintf(ins_sql,
-             sizeof(ins_sql),
-             "INSERT INTO assets "
-             "(user_id,category_id,name,account_no,current_value,currency,note,quantity,cost_"
-             "basis,net_value,symbol,quote_source,cost_method,ledger_id,account_id) VALUES "
-             "(?,?,?,?,?,?,?,?,?,?,?,?,?,"
-             "COALESCE(%s(SELECT ledger_id FROM categories WHERE id=?), (SELECT id FROM ledgers "
-             "WHERE owner_id=? AND is_default=1)),%s) RETURNING id",
-             account_id > 0 ? "(SELECT ledger_id FROM accounts WHERE id=?), " : "",
-             account_id > 0 ? "?" : "NULL");
-
-    csilk_json_t* res = csilk_db_query_param_json(pool, ins_sql, ins_params);
+    csilk_json_t* res = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     int64_t       id = 0;
     if (res && csilk_json_array_size(res) > 0) {
         id = db_get_int(csilk_json_array_get(res, 0), "id");
@@ -480,33 +450,28 @@ asset_update_basic(csilk_db_pool_t* pool,
 int
 asset_update_account(csilk_db_pool_t* pool, int64_t user_id, int64_t id, int64_t account_id)
 {
-    char uid[32], idstr[32], acct[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(idstr, sizeof(idstr), "%lld", (long long)id);
-
-    char        sql[512];
-    const char* params[5] = {NULL, NULL, NULL, NULL, NULL};
+    char             sql[512];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
     if (account_id > 0) {
-        snprintf(acct, sizeof(acct), "%lld", (long long)account_id);
-        snprintf(sql,
-                 sizeof(sql),
-                 "UPDATE assets SET account_id=?, ledger_id=COALESCE((SELECT ledger_id FROM "
-                 "accounts WHERE id=?), ledger_id), updated_at=CURRENT_TIMESTAMP WHERE id=? AND "
-                 "user_id=? RETURNING id");
-        params[0] = acct;
-        params[1] = acct;
-        params[2] = idstr;
-        params[3] = uid;
+        mf_sql_append(&qb,
+                      "UPDATE assets SET account_id=?, ledger_id=COALESCE((SELECT ledger_id FROM "
+                      "accounts WHERE id=?), ledger_id), updated_at=CURRENT_TIMESTAMP WHERE id=? "
+                      "AND user_id=? RETURNING id");
+        mf_sql_bind_i64(&qb, account_id);
+        mf_sql_bind_i64(&qb, account_id);
     } else {
-        snprintf(sql,
-                 sizeof(sql),
-                 "UPDATE assets SET account_id=NULL, updated_at=CURRENT_TIMESTAMP WHERE id=? AND "
-                 "user_id=? RETURNING id");
-        params[0] = idstr;
-        params[1] = uid;
+        mf_sql_append(&qb,
+                      "UPDATE assets SET account_id=NULL, updated_at=CURRENT_TIMESTAMP WHERE id=? "
+                      "AND user_id=? RETURNING id");
+    }
+    mf_sql_bind_i64(&qb, id);
+    mf_sql_bind_i64(&qb, user_id);
+    if (!mf_sql_ok(&qb)) {
+        return -1;
     }
 
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, params);
+    csilk_json_t* res = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     int           ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
@@ -809,11 +774,8 @@ asset_get_ledger_and_account(csilk_db_pool_t* pool,
 }
 
 int
-asset_get_currency_for_user(csilk_db_pool_t* pool,
-                            int64_t          user_id,
-                            int64_t          asset_id,
-                            char*            out_currency,
-                            size_t           out_cap)
+asset_get_currency_for_user(
+    csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id, char* out_currency, size_t out_cap)
 {
     if (!pool || user_id <= 0 || asset_id <= 0 || !out_currency || out_cap == 0) {
         return -1;
@@ -907,88 +869,66 @@ asset_balance_logs_list(csilk_db_pool_t* pool,
                         const char*      asset_id_str,
                         int64_t*         total)
 {
-    char uid_str[32], caller_str[32], limit_buf[32], offset_buf[32], aid_buf[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(caller_str, sizeof(caller_str), "%lld", (long long)caller_user_id);
-    snprintf(limit_buf, sizeof(limit_buf), "%lld", (long long)page_size);
-    snprintf(offset_buf, sizeof(offset_buf), "%lld", (long long)((page - 1) * page_size));
+    int     member_view = (caller_user_id > 0 && caller_user_id != user_id);
+    int64_t ruid = member_view ? caller_user_id : user_id;
+    int     has_asset = asset_id_str && asset_id_str[0] != '\0';
 
-    int         member_view = (caller_user_id > 0 && caller_user_id != user_id);
-    const char* ruid = member_view ? caller_str : uid_str;
-    /* SELECT 中 1 个脱敏列共 2 个参数 + WHERE abl.user_id(?) + visible(2) 共 5 个 */
-    int has_asset = asset_id_str && strlen(asset_id_str) > 0;
-    if (has_asset) {
-        snprintf(aid_buf, sizeof(aid_buf), "%lld", atoll(asset_id_str));
-    }
-
-    char        data_sql[1536], count_sql[1024];
-    const char *params[16], *cnt_params[12];
-    int         pidx = 0, cnt_pidx = 0;
-
-    /* data SQL: mask(2 ruid) + abl.user_id/ledger member(2) + visible(2 ruid) + asset? + limit/offset */
-    params[pidx++] = ruid;
-    params[pidx++] = ruid;
-    params[pidx++] = uid_str;
-    params[pidx++] = ruid;
-    params[pidx++] = ruid;
-    params[pidx++] = ruid;
-    if (has_asset) {
-        params[pidx++] = aid_buf;
-    }
-    params[pidx++] = limit_buf;
-    params[pidx++] = offset_buf;
-    params[pidx] = NULL;
-
-    /* count SQL: abl.user_id/ledger member(2) + visible(2 ruid) + asset? */
-    cnt_params[cnt_pidx++] = uid_str;
-    cnt_params[cnt_pidx++] = ruid;
-    cnt_params[cnt_pidx++] = ruid;
-    cnt_params[cnt_pidx++] = ruid;
-    if (has_asset) {
-        cnt_params[cnt_pidx++] = aid_buf;
-    }
-    cnt_params[cnt_pidx] = NULL;
-
-    int off = 0;
-    off += snprintf(data_sql + off,
-                    sizeof(data_sql) - off,
-                    "SELECT abl.id, abl.asset_id, a.name AS asset_name, abl.user_id, "
-                    "abl.delta, abl.balance_after, abl.source_type, abl.source_id, "
-                    "abl.note, abl.created_at, " MF_RBAC_MASK_BALANCE_COL(
-                        "a") " AS mask_balance "
-                             "FROM asset_balance_logs abl "
-                             "LEFT JOIN assets a ON abl.asset_id = a.id "
-                             "WHERE (abl.user_id=? OR (a.ledger_id > 0 AND EXISTS "
-                             "(SELECT 1 FROM ledger_members lm WHERE lm.ledger_id = a.ledger_id "
-                             "AND lm.user_id = ?))) "
-                             "AND " MF_RBAC_ASSET_VISIBLE_SQL("a"));
-    if (has_asset) {
-        off += snprintf(data_sql + off, sizeof(data_sql) - off, " AND abl.asset_id=?");
-    }
-    off += snprintf(
-        data_sql + off, sizeof(data_sql) - off, " ORDER BY abl.created_at DESC LIMIT ? OFFSET ?");
-
-    int coff = 0;
-    coff += snprintf(
-        count_sql + coff,
-        sizeof(count_sql) - coff,
-        "SELECT COUNT(*) AS cnt FROM asset_balance_logs abl "
+    mf_sql_clause_t where;
+    mf_sql_clause_init(&where);
+    mf_sql_clause_append(
+        &where,
+        " FROM asset_balance_logs abl "
         "LEFT JOIN assets a ON abl.asset_id = a.id "
         "WHERE (abl.user_id=? OR (a.ledger_id > 0 AND EXISTS "
         "(SELECT 1 FROM ledger_members lm WHERE lm.ledger_id = a.ledger_id AND lm.user_id = ?))) "
         "AND " MF_RBAC_ASSET_VISIBLE_SQL("a"));
+    mf_sql_clause_bind_i64(&where, user_id);
+    mf_sql_clause_bind_i64(&where, ruid);
+    mf_sql_clause_bind_i64(&where, ruid);
+    mf_sql_clause_bind_i64(&where, ruid);
     if (has_asset) {
-        coff += snprintf(count_sql + coff, sizeof(count_sql) - coff, " AND abl.asset_id=?");
+        mf_sql_clause_append(&where, " AND abl.asset_id=?");
+        mf_sql_clause_bind_i64(&where, (int64_t)strtoll(asset_id_str, NULL, 10));
+    }
+    if (!mf_sql_clause_ok(&where)) {
+        return NULL;
     }
 
-    csilk_json_t* result = csilk_db_query_param_json(pool, data_sql, params);
-    *total = 0;
+    char             data_buf[1536], cnt_buf[1024];
+    mf_sql_builder_t data_qb, cnt_qb;
+    mf_sql_init(&data_qb, data_buf, sizeof(data_buf));
+    mf_sql_init(&cnt_qb, cnt_buf, sizeof(cnt_buf));
+
+    mf_sql_append(&data_qb,
+                  "SELECT abl.id, abl.asset_id, a.name AS asset_name, abl.user_id, "
+                  "abl.delta, abl.balance_after, abl.source_type, abl.source_id, "
+                  "abl.note, abl.created_at, " MF_RBAC_MASK_BALANCE_COL("a") " AS mask_balance");
+    mf_sql_bind_i64(&data_qb, ruid);
+    mf_sql_bind_i64(&data_qb, ruid);
+    mf_sql_append_clause(&data_qb, &where);
+    mf_sql_append(&data_qb, " ORDER BY abl.created_at DESC LIMIT ? OFFSET ?");
+    mf_sql_bind_i64(&data_qb, page_size);
+    mf_sql_bind_i64(&data_qb, (page - 1) * page_size);
+
+    mf_sql_append(&cnt_qb, "SELECT COUNT(*) AS cnt");
+    mf_sql_append_clause(&cnt_qb, &where);
+
+    if (!mf_sql_ok(&data_qb) || !mf_sql_ok(&cnt_qb)) {
+        return NULL;
+    }
+
+    csilk_json_t* result =
+        csilk_db_query_param_json(pool, mf_sql_str(&data_qb), mf_sql_params(&data_qb));
+    if (total) {
+        *total = 0;
+    }
     if (result == NULL) {
         return NULL;
     }
 
-    csilk_json_t* cnt_res = csilk_db_query_param_json(pool, count_sql, cnt_params);
-    if (cnt_res && csilk_json_array_size(cnt_res) > 0) {
+    csilk_json_t* cnt_res =
+        csilk_db_query_param_json(pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
+    if (total && cnt_res && csilk_json_array_size(cnt_res) > 0) {
         *total = db_get_int(csilk_json_array_get(cnt_res, 0), "cnt");
     }
     if (cnt_res) {

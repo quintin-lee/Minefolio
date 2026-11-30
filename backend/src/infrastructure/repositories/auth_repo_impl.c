@@ -1,5 +1,6 @@
 #include "infrastructure/repositories/auth_repo_impl.h"
 #include "common/db.h"
+#include "common/sql_builder.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -307,7 +308,7 @@ mf_auth_repo_get_instance_admin_id(void* pool)
     csilk_json_t*    res = csilk_db_query_param_json(
         db_pool,
         "SELECT id as admin_id FROM users WHERE COALESCE(role, 'user') = 'admin' "
-        "AND COALESCE(disabled, 0) = 0 ORDER BY id ASC LIMIT 1",
+           "AND COALESCE(disabled, 0) = 0 ORDER BY id ASC LIMIT 1",
         (const char*[]){NULL});
     int64_t admin_id = 0;
     if (res && csilk_json_array_size(res) > 0) {
@@ -518,46 +519,42 @@ mf_auth_repo_list_users(void*               pool,
     }
     int64_t offset = (page - 1) * page_size;
 
-    char        where_clause[512] = "WHERE 1=1";
-    const char* count_params[8] = {NULL};
-    const char* list_params[10] = {NULL};
-    int         p_idx = 0;
-    char        kw_buf[256] = {0};
+    mf_sql_clause_t where;
+    mf_sql_clause_init(&where);
+    mf_sql_clause_append(&where, "WHERE 1=1");
 
+    char kw_buf[256] = {0};
     if (keyword && keyword[0]) {
         escape_like_pattern(keyword, kw_buf, sizeof(kw_buf));
-        strncat(where_clause,
-                " AND LOWER(username) LIKE LOWER(?) ESCAPE '!'",
-                sizeof(where_clause) - strlen(where_clause) - 1);
-        count_params[p_idx] = kw_buf;
-        list_params[p_idx] = kw_buf;
-        p_idx++;
+        mf_sql_clause_append(&where, " AND LOWER(username) LIKE LOWER(?) ESCAPE '!'");
+        mf_sql_clause_bind_str(&where, kw_buf);
     }
     if (role_filter && (strcmp(role_filter, "admin") == 0 || strcmp(role_filter, "user") == 0)) {
-        strncat(where_clause,
-                " AND COALESCE(role, 'user') = ?",
-                sizeof(where_clause) - strlen(where_clause) - 1);
-        count_params[p_idx] = role_filter;
-        list_params[p_idx] = role_filter;
-        p_idx++;
+        mf_sql_clause_append(&where, " AND COALESCE(role, 'user') = ?");
+        mf_sql_clause_bind_str(&where, role_filter);
     }
     if (disabled_filter == 0) {
-        strncat(where_clause,
-                " AND COALESCE(disabled, 0) = 0",
-                sizeof(where_clause) - strlen(where_clause) - 1);
+        mf_sql_clause_append(&where, " AND COALESCE(disabled, 0) = 0");
     } else if (disabled_filter == 1) {
-        strncat(where_clause,
-                " AND COALESCE(disabled, 0) != 0",
-                sizeof(where_clause) - strlen(where_clause) - 1);
+        mf_sql_clause_append(&where, " AND COALESCE(disabled, 0) != 0");
+    }
+    if (!mf_sql_clause_ok(&where)) {
+        return -1;
     }
 
     csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
 
     if (out_total) {
-        char count_sql[768];
-        snprintf(
-            count_sql, sizeof(count_sql), "SELECT COUNT(*) AS total FROM users %s", where_clause);
-        csilk_json_t* cres = csilk_db_query_param_json(db_pool, count_sql, count_params);
+        char             cnt_buf[768];
+        mf_sql_builder_t cnt_qb;
+        mf_sql_init(&cnt_qb, cnt_buf, sizeof(cnt_buf));
+        mf_sql_append(&cnt_qb, "SELECT COUNT(*) AS total FROM users ");
+        mf_sql_append_clause(&cnt_qb, &where);
+        if (!mf_sql_ok(&cnt_qb)) {
+            return -1;
+        }
+        csilk_json_t* cres =
+            csilk_db_query_param_json(db_pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
         if (cres) {
             if (csilk_json_array_size(cres) > 0) {
                 *out_total = db_get_int(csilk_json_array_get(cres, 0), "total");
@@ -566,24 +563,25 @@ mf_auth_repo_list_users(void*               pool,
         }
     }
 
-    char limit_str[32], offset_str[32];
-    snprintf(limit_str, sizeof(limit_str), "%lld", (long long)page_size);
-    snprintf(offset_str, sizeof(offset_str), "%lld", (long long)offset);
-    list_params[p_idx++] = limit_str;
-    list_params[p_idx++] = offset_str;
-    list_params[p_idx] = NULL;
+    char             list_buf[1024];
+    mf_sql_builder_t list_qb;
+    mf_sql_init(&list_qb, list_buf, sizeof(list_buf));
+    mf_sql_append(&list_qb,
+                  "SELECT id, username, COALESCE(role, 'user') AS role, "
+                  "COALESCE(disabled, 0) AS disabled, totp_enabled, "
+                  "COALESCE(oauth_provider, '') AS oauth_provider, "
+                  "COALESCE(CAST(created_at AS TEXT), '') AS created_at "
+                  "FROM users ");
+    mf_sql_append_clause(&list_qb, &where);
+    mf_sql_append(&list_qb, " ORDER BY id ASC LIMIT ? OFFSET ?");
+    mf_sql_bind_i64(&list_qb, page_size);
+    mf_sql_bind_i64(&list_qb, offset);
+    if (!mf_sql_ok(&list_qb)) {
+        return -1;
+    }
 
-    char list_sql[1024];
-    snprintf(list_sql,
-             sizeof(list_sql),
-             "SELECT id, username, COALESCE(role, 'user') AS role, "
-             "COALESCE(disabled, 0) AS disabled, totp_enabled, "
-             "COALESCE(oauth_provider, '') AS oauth_provider, "
-             "COALESCE(CAST(created_at AS TEXT), '') AS created_at "
-             "FROM users %s ORDER BY id ASC LIMIT ? OFFSET ?",
-             where_clause);
-
-    csilk_json_t* res = csilk_db_query_param_json(db_pool, list_sql, list_params);
+    csilk_json_t* res =
+        csilk_db_query_param_json(db_pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb));
     if (!res) {
         return -1;
     }

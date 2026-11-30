@@ -165,7 +165,7 @@ core_append_in_str(sql_core_t* c, const char* const* vals, int count)
     core_append_n(c, "(", 1);
     for (int i = 0; i < count; i++) {
         core_append_n(c, i == 0 ? "?" : ",?", i == 0 ? 1 : 2);
-        core_bind_str(c, vals[i]);
+        core_bind_str_copy(c, vals[i]);
     }
     core_append_n(c, ")", 1);
 }
@@ -198,7 +198,7 @@ mf_sql_str(const mf_sql_builder_t* b)
     return b->buf;
 }
 
-const char* const*
+const char**
 mf_sql_params(mf_sql_builder_t* b)
 {
     static const char* empty[1] = {NULL};

@@ -1,5 +1,6 @@
 #include "infrastructure/repositories/account_repo_impl.h"
 #include "common/db.h"
+#include "common/sql_builder.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,58 +33,10 @@ account_list_paged(void*    pool,
     }
     int64_t offset = (page - 1) * page_size;
 
-    char uid[32], lid[32], lim_s[32], off_s[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(lim_s, sizeof(lim_s), "%lld", (long long)page_size);
-    snprintf(off_s, sizeof(off_s), "%lld", (long long)offset);
-
-    const char* arch_cond = include_archived ? "" : "AND NOT ac.archived ";
-
-    if (total) {
-        char count_sql[1024];
-        snprintf(
-            count_sql,
-            sizeof(count_sql),
-            "SELECT COUNT(*) AS cnt "
-            "FROM accounts ac "
-            "JOIN ledgers l ON ac.ledger_id = l.id "
-            "LEFT JOIN account_permissions ap ON ap.account_id = ac.id AND ap.user_id = ? "
-            "WHERE ac.ledger_id = ? "
-            "  AND ( "
-            "      ac.user_id = ? "
-            "      OR l.owner_id = ? "
-            "      OR ( "
-            "          EXISTS (SELECT 1 FROM ledger_members lm WHERE lm.ledger_id = ac.ledger_id AND "
-            "lm.user_id = ?) "
-            "          AND (ap.permission_level IS NULL OR ap.permission_level != 'none') "
-            "      ) "
-            "  ) "
-            "%s",
-            arch_cond);
-        const char*   c_params[6] = {uid, lid, uid, uid, uid, NULL};
-        csilk_json_t* c_rows = csilk_db_query_param_json(db_pool, count_sql, c_params);
-        *total = (c_rows && csilk_json_array_size(c_rows) > 0)
-                     ? db_get_int(csilk_json_array_get(c_rows, 0), "cnt")
-                     : 0;
-        if (c_rows) {
-            csilk_json_free(c_rows);
-        }
-    }
-
-    char sql[1536];
-    snprintf(
-        sql,
-        sizeof(sql),
-        "SELECT ac.id, ac.user_id, ac.ledger_id, ac.name, ac.institution, ac.account_no, "
-        "ac.currency, ac.icon, ac.note, "
-        "ac.sort_order, CAST(ac.archived AS INTEGER) AS archived, ac.created_at, ac.updated_at, "
-        "(SELECT COUNT(*) FROM assets a WHERE a.account_id = ac.id) AS asset_count, "
-        "(SELECT COALESCE(SUM(a.current_value), 0) FROM assets a WHERE a.account_id = ac.id) AS "
-        "total_value, "
-        "ap.permission_level, "
-        "CAST(COALESCE(ap.mask_balance, 0) AS INTEGER) AS mask_balance, "
-        "CAST(COALESCE(ap.mask_account_no, 0) AS INTEGER) AS mask_account_no "
+    mf_sql_clause_t from_where;
+    mf_sql_clause_init(&from_where);
+    mf_sql_clause_append(
+        &from_where,
         "FROM accounts ac "
         "JOIN ledgers l ON ac.ledger_id = l.id "
         "LEFT JOIN account_permissions ap ON ap.account_id = ac.id AND ap.user_id = ? "
@@ -96,12 +49,61 @@ account_list_paged(void*    pool,
         "lm.user_id = ?) "
         "          AND (ap.permission_level IS NULL OR ap.permission_level != 'none') "
         "      ) "
-        "  ) "
-        "%s ORDER BY ac.sort_order, ac.id LIMIT ? OFFSET ?",
-        arch_cond);
+        "  )");
+    mf_sql_clause_bind_i64(&from_where, user_id);
+    mf_sql_clause_bind_i64(&from_where, ledger_id);
+    mf_sql_clause_bind_i64(&from_where, user_id);
+    mf_sql_clause_bind_i64(&from_where, user_id);
+    mf_sql_clause_bind_i64(&from_where, user_id);
+    if (!include_archived) {
+        mf_sql_clause_append(&from_where, " AND NOT ac.archived");
+    }
+    if (!mf_sql_clause_ok(&from_where)) {
+        return NULL;
+    }
 
-    const char* params[8] = {uid, lid, uid, uid, uid, lim_s, off_s, NULL};
-    return csilk_db_query_param_json(db_pool, sql, params);
+    if (total) {
+        char             cnt_buf[1280];
+        mf_sql_builder_t cnt_qb;
+        mf_sql_init(&cnt_qb, cnt_buf, sizeof(cnt_buf));
+        mf_sql_append(&cnt_qb, "SELECT COUNT(*) AS cnt ");
+        mf_sql_append_clause(&cnt_qb, &from_where);
+        if (!mf_sql_ok(&cnt_qb)) {
+            return NULL;
+        }
+        csilk_json_t* c_rows =
+            csilk_db_query_param_json(db_pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
+        *total = (c_rows && csilk_json_array_size(c_rows) > 0)
+                     ? db_get_int(csilk_json_array_get(c_rows, 0), "cnt")
+                     : 0;
+        if (c_rows) {
+            csilk_json_free(c_rows);
+        }
+    }
+
+    char             sql_buf[2048];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql_buf, sizeof(sql_buf));
+    mf_sql_append(
+        &qb,
+        "SELECT ac.id, ac.user_id, ac.ledger_id, ac.name, ac.institution, ac.account_no, "
+        "ac.currency, ac.icon, ac.note, "
+        "ac.sort_order, CAST(ac.archived AS INTEGER) AS archived, ac.created_at, ac.updated_at, "
+        "(SELECT COUNT(*) FROM assets a WHERE a.account_id = ac.id) AS asset_count, "
+        "(SELECT COALESCE(SUM(a.current_value), 0) FROM assets a WHERE a.account_id = ac.id) AS "
+        "total_value, "
+        "ap.permission_level, "
+        "CAST(COALESCE(ap.mask_balance, 0) AS INTEGER) AS mask_balance, "
+        "CAST(COALESCE(ap.mask_account_no, 0) AS INTEGER) AS mask_account_no ");
+    mf_sql_append_clause(&qb, &from_where);
+    mf_sql_append(&qb, " ORDER BY ac.sort_order, ac.id LIMIT ? OFFSET ?");
+    mf_sql_bind_i64(&qb, page_size);
+    mf_sql_bind_i64(&qb, offset);
+    if (!mf_sql_ok(&qb)) {
+        return NULL;
+    }
+
+    return csilk_db_query_param_json(db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
@@ -198,38 +200,32 @@ account_update(void*       pool,
                int         has_archived,
                int         archived)
 {
-    char uid[32], idstr[32], sort[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(idstr, sizeof(idstr), "%lld", (long long)id);
-    snprintf(sort, sizeof(sort), "%lld", (long long)sort_order);
-
-    char sql[1024];
-    snprintf(sql,
-             sizeof(sql),
-             "UPDATE accounts SET name=?, institution=?, account_no=?, currency=?, icon=?, note=?, "
-             "updated_at=CURRENT_TIMESTAMP%s%s WHERE id=? AND user_id=? RETURNING id",
-             has_sort_order ? ", sort_order=?" : "",
-             has_archived ? ", archived=?" : "");
-
-    const char* params[12];
-    int         pidx = 0;
-    params[pidx++] = name ? name : "";
-    params[pidx++] = institution ? institution : "other";
-    params[pidx++] = account_no ? account_no : "";
-    params[pidx++] = currency ? currency : "CNY";
-    params[pidx++] = icon ? icon : "";
-    params[pidx++] = note ? note : "";
+    char             sql[1024];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    bool has_set = false;
+    mf_sql_append(&qb, "UPDATE accounts SET ");
+    mf_sql_set_str(&qb, &has_set, "name", name ? name : "");
+    mf_sql_set_str(&qb, &has_set, "institution", institution ? institution : "other");
+    mf_sql_set_str(&qb, &has_set, "account_no", account_no ? account_no : "");
+    mf_sql_set_str(&qb, &has_set, "currency", currency ? currency : "CNY");
+    mf_sql_set_str(&qb, &has_set, "icon", icon ? icon : "");
+    mf_sql_set_str(&qb, &has_set, "note", note ? note : "");
+    mf_sql_set_raw(&qb, &has_set, "updated_at=CURRENT_TIMESTAMP");
     if (has_sort_order) {
-        params[pidx++] = sort;
+        mf_sql_set_i64(&qb, &has_set, "sort_order", sort_order);
     }
     if (has_archived) {
-        params[pidx++] = account_archived_literal(archived);
+        mf_sql_set_str(&qb, &has_set, "archived", account_archived_literal(archived));
     }
-    params[pidx++] = idstr;
-    params[pidx++] = uid;
-    params[pidx] = NULL;
+    mf_sql_append(&qb, " WHERE id=? AND user_id=? RETURNING id");
+    mf_sql_bind_i64(&qb, id);
+    mf_sql_bind_i64(&qb, user_id);
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
 
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, params);
+    csilk_json_t* res = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     int           ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
