@@ -40,7 +40,8 @@ mf_user_purge_exec_checked(csilk_db_pool_t* pool,
     int rc = csilk_db_exec_param(pool, sql, params);
     if (rc != 0) {
         if (err_buf && err_sz > 0) {
-            snprintf(err_buf, err_sz, "数据库清理步骤 [%s] 执行失败 (rc=%d)", label ? label : "sql", rc);
+            snprintf(
+                err_buf, err_sz, "数据库清理步骤 [%s] 执行失败 (rc=%d)", label ? label : "sql", rc);
         }
         return -1;
     }
@@ -81,7 +82,10 @@ validate_preconditions(csilk_db_pool_t*               pool,
         int     rr = mf_user_purge_find_user(
             pool, NULL, eff->transfer_ledgers_to_uid, &rec_id, NULL, 0, NULL, 0, NULL);
         if (rr != 0 || rec_id <= 0) {
-            snprintf(err_buf, err_sz, "过户接收用户 ID=%lld 不存在", (long long)eff->transfer_ledgers_to_uid);
+            snprintf(err_buf,
+                     err_sz,
+                     "过户接收用户 ID=%lld 不存在",
+                     (long long)eff->transfer_ledgers_to_uid);
             return -3;
         }
     }
@@ -95,7 +99,8 @@ validate_preconditions(csilk_db_pool_t*               pool,
             if (c->other_accounts > 0 || c->other_assets > 0 || c->other_txs > 0) {
                 snprintf(err_buf,
                          err_sz,
-                         "用户拥有的共享账本「%s」(id=%lld) 中包含其他成员资产/交易（accounts=%lld, assets=%lld, txs=%lld），"
+                         "用户拥有的共享账本「%s」(id=%lld) "
+                         "中包含其他成员资产/交易（accounts=%lld, assets=%lld, txs=%lld），"
                          "请使用 --transfer-ledgers-to <username> 过户后再删除",
                          c->name,
                          (long long)c->ledger_id,
@@ -107,21 +112,23 @@ validate_preconditions(csilk_db_pool_t*               pool,
             if (!eff->force_shared_ledgers) {
                 snprintf(err_buf,
                          err_sz,
-                         "用户拥有的账本「%s」(id=%lld) 尚有 %lld 位其他成员，请先移交或传 --force-shared-ledgers / --transfer-ledgers-to",
+                         "用户拥有的账本「%s」(id=%lld) 尚有 %lld 位其他成员，请先移交或传 "
+                         "--force-shared-ledgers / --transfer-ledgers-to",
                          c->name,
                          (long long)c->ledger_id,
                          (long long)c->other_members);
                 return -2;
             }
         } else if (!eff->reassign_member_refs) {
-            snprintf(err_buf,
-                     err_sz,
-                     "用户在他人共享账本「%s」(id=%lld) 中被其他成员引用（assets=%lld, refs=%lld），"
-                     "请传 --reassign-member-refs 将被引用实体过户给账本拥有者后再删除",
-                     c->name,
-                     (long long)c->ledger_id,
-                     (long long)c->other_assets,
-                     (long long)c->other_txs);
+            snprintf(
+                err_buf,
+                err_sz,
+                "用户在他人共享账本「%s」(id=%lld) 中被其他成员引用（assets=%lld, refs=%lld），"
+                "请传 --reassign-member-refs 将被引用实体过户给账本拥有者后再删除",
+                c->name,
+                (long long)c->ledger_id,
+                (long long)c->other_assets,
+                (long long)c->other_txs);
             return -2;
         }
     }
@@ -143,14 +150,15 @@ transfer_owned_shared_ledger(csilk_db_pool_t* pool,
     snprintf(tus, sizeof(tus), "%lld", (long long)recipient_uid);
 
     if (mf_user_purge_transfer_ledger_data(
-            pool, ledger_id, target_uid, target_username, recipient_uid, false, err_buf, err_sz) != 0 ||
-        mf_user_purge_exec_checked(
-            pool,
-            "transfer ledger owner",
-            "UPDATE ledgers SET owner_id = ?, is_default = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-            (const char*[]){tus, ls, NULL},
-            err_buf,
-            err_sz) != 0) {
+            pool, ledger_id, target_uid, target_username, recipient_uid, false, err_buf, err_sz) !=
+            0 ||
+        mf_user_purge_exec_checked(pool,
+                                   "transfer ledger owner",
+                                   "UPDATE ledgers SET owner_id = ?, is_default = 0, updated_at = "
+                                   "CURRENT_TIMESTAMP WHERE id = ?",
+                                   (const char*[]){tus, ls, NULL},
+                                   err_buf,
+                                   err_sz) != 0) {
         return -1;
     }
 
@@ -182,13 +190,12 @@ transfer_owned_shared_ledger(csilk_db_pool_t* pool,
         return -1;
     }
 
-    if (mf_user_purge_exec_checked(
-            pool,
-            "remove old owner from transferred ledger",
-            "DELETE FROM ledger_members WHERE ledger_id = ? AND user_id = ?",
-            (const char*[]){ls, uid, NULL},
-            err_buf,
-            err_sz) != 0 ||
+    if (mf_user_purge_exec_checked(pool,
+                                   "remove old owner from transferred ledger",
+                                   "DELETE FROM ledger_members WHERE ledger_id = ? AND user_id = ?",
+                                   (const char*[]){ls, uid, NULL},
+                                   err_buf,
+                                   err_sz) != 0 ||
         mf_user_purge_exec_checked(
             pool,
             "remove old owner account_permissions",
@@ -244,11 +251,22 @@ mf_user_purge_execute(csilk_db_pool_t*               pool,
         const mf_user_purge_ledger_conflict_t* c = &report.shared_ledgers[i];
         int                                    trc = 0;
         if (c->is_owner && eff.transfer_ledgers_to_uid > 0 && c->other_members > 0) {
-            trc = transfer_owned_shared_ledger(
-                pool, c->ledger_id, target_uid, report.username, eff.transfer_ledgers_to_uid, err_buf, err_sz);
+            trc = transfer_owned_shared_ledger(pool,
+                                               c->ledger_id,
+                                               target_uid,
+                                               report.username,
+                                               eff.transfer_ledgers_to_uid,
+                                               err_buf,
+                                               err_sz);
         } else if (!c->is_owner && eff.reassign_member_refs) {
-            trc = mf_user_purge_transfer_ledger_data(
-                pool, c->ledger_id, target_uid, report.username, c->owner_id, true, err_buf, err_sz);
+            trc = mf_user_purge_transfer_ledger_data(pool,
+                                                     c->ledger_id,
+                                                     target_uid,
+                                                     report.username,
+                                                     c->owner_id,
+                                                     true,
+                                                     err_buf,
+                                                     err_sz);
         }
         if (trc != 0) {
             csilk_db_tx_scope_rollback(pool, &scope);
@@ -291,7 +309,7 @@ mf_user_purge_execute(csilk_db_pool_t*               pool,
 
     csilk_json_t* del_res = csilk_db_query_param_json(
         pool, "DELETE FROM users WHERE id = ? RETURNING id", (const char*[]){uid, NULL});
-    int           ok = (del_res && csilk_json_array_size(del_res) > 0);
+    int ok = (del_res && csilk_json_array_size(del_res) > 0);
     if (del_res) {
         csilk_json_free(del_res);
     }

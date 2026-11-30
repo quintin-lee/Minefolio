@@ -28,7 +28,7 @@ typedef struct {
 typedef struct {
     int64_t ledger_id;
     char    name[128];
-    bool    is_owner;       /**< true: 目标用户是 owner；false: 目标用户作为成员加入他人账本 */
+    bool is_owner; /**< true: 目标用户是 owner；false: 目标用户作为成员加入他人账本 */
     int64_t owner_id;
     int64_t other_members;  /**< 非目标用户的账本成员数 */
     int64_t other_assets;   /**< 他人在本账本下的资产或引用目标实体的资产数 */
@@ -53,11 +53,11 @@ typedef struct {
 
 /** 执行用户清理的可选安全开关 */
 typedef struct {
-    bool    force_last_admin;        /**< 允许删除唯一活跃管理员（默认拦截） */
-    bool    force_shared_ledgers;    /**< 允许删除仅含空成员且无他人数据的 owned 共享账本 */
-    bool    reassign_member_refs;    /**< 将他人账本中被他方引用的分类/账户/资产移交账本 owner */
+    bool force_last_admin; /**< 允许删除唯一活跃管理员（默认拦截） */
+    bool force_shared_ledgers; /**< 允许删除仅含空成员且无他人数据的 owned 共享账本 */
+    bool reassign_member_refs; /**< 将他人账本中被他方引用的分类/账户/资产移交账本 owner */
     int64_t transfer_ledgers_to_uid; /**< >0 时将目标名下共享账本连同账本内业务数据过户给该用户 */
-    bool    skip_admin_guard;        /**< 调用方（如 Web usecase）已做管理员检查时跳过重复拦截 */
+    bool skip_admin_guard; /**< 调用方（如 Web usecase）已做管理员检查时跳过重复拦截 */
 } mf_user_purge_options_t;
 
 /**

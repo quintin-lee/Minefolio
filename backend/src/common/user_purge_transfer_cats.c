@@ -174,11 +174,16 @@ mf_user_purge_transfer_categories(csilk_db_pool_t* pool,
                   "  SELECT p.id FROM categories p WHERE p.ledger_id = ? AND p.user_id = ?)) "
                   "AND ("
                   "  EXISTS (SELECT 1 FROM assets a WHERE a.category_id = c.id AND a.user_id != ?) "
-                  "  OR EXISTS (SELECT 1 FROM transactions t WHERE t.category_id = c.id AND t.user_id != ?) "
-                  "  OR EXISTS (SELECT 1 FROM daily_expenses e WHERE e.category_id = c.id AND e.user_id != ?) "
-                  "  OR EXISTS (SELECT 1 FROM budgets b WHERE b.category_id = c.id AND b.user_id != ?) "
-                  "  OR EXISTS (SELECT 1 FROM import_rules r WHERE r.category_id = c.id AND r.user_id != ?) "
-                  "  OR EXISTS (SELECT 1 FROM categories ch WHERE ch.parent_id = c.id AND ch.user_id != ?)) "
+                  "  OR EXISTS (SELECT 1 FROM transactions t WHERE t.category_id = c.id AND "
+                  "t.user_id != ?) "
+                  "  OR EXISTS (SELECT 1 FROM daily_expenses e WHERE e.category_id = c.id AND "
+                  "e.user_id != ?) "
+                  "  OR EXISTS (SELECT 1 FROM budgets b WHERE b.category_id = c.id AND b.user_id "
+                  "!= ?) "
+                  "  OR EXISTS (SELECT 1 FROM import_rules r WHERE r.category_id = c.id AND "
+                  "r.user_id != ?) "
+                  "  OR EXISTS (SELECT 1 FROM categories ch WHERE ch.parent_id = c.id AND "
+                  "ch.user_id != ?)) "
                   "ORDER BY c.id"
                 : "SELECT c.id, c.name, c.type, COALESCE(c.parent_id, 0) AS pid "
                   "FROM categories c "
@@ -283,12 +288,12 @@ mf_user_purge_transfer_categories(csilk_db_pool_t* pool,
                 csilk_json_free(dup);
                 if (pid > 0) {
                     int64_t clash = 0;
-                    if (mf_user_purge_query_i64(
-                            pool,
-                            "SELECT COUNT(*) AS v FROM categories WHERE user_id = ? AND name = ? AND "
-                            "parent_id = ? AND id != ?",
-                            (const char*[]){tus, cname, ps, cs, NULL},
-                            &clash) != 0) {
+                    if (mf_user_purge_query_i64(pool,
+                                                "SELECT COUNT(*) AS v FROM categories WHERE "
+                                                "user_id = ? AND name = ? AND "
+                                                "parent_id = ? AND id != ?",
+                                                (const char*[]){tus, cname, ps, cs, NULL},
+                                                &clash) != 0) {
                         csilk_json_free(rows);
                         snprintf(err_buf, err_sz, "检查分类唯一约束失败");
                         return -1;

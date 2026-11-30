@@ -102,3 +102,11 @@ int mf_auth_repo_count_active_admins(void* pool);
  * @brief 级联删除用户及其全部业务数据（在事务中执行）
  */
 int mf_auth_repo_delete_user_cascade(void* pool, int64_t user_id);
+
+/**
+ * @brief 级联删除用户及其全部业务数据，并返回冲突或失败详情
+ *
+ * @return 0 成功，-2 共享账本/跨用户业务冲突拦截，-3 用户不存在，-1 数据库错误
+ */
+int
+mf_auth_repo_delete_user_cascade_ex(void* pool, int64_t user_id, char* out_err, size_t out_err_sz);

@@ -10,211 +10,149 @@
 
 static const mf_purge_table_spec_t k_purge_tables[] = {
     {"dca_executions",
-     "SELECT COUNT(*) AS v FROM dca_executions WHERE user_id = ?",
-     "DELETE FROM dca_executions WHERE user_id = ? OR plan_id IN ("
+     "SELECT COUNT(*) AS v FROM dca_executions WHERE user_id = ?",             "DELETE FROM dca_executions WHERE user_id = ? OR plan_id IN ("
      "SELECT id FROM dca_plans WHERE user_id = ? OR target_asset_id IN ("
      "SELECT id FROM assets WHERE user_id = ?) OR funding_asset_id IN ("
      "SELECT id FROM assets WHERE user_id = ?)) OR transaction_id IN ("
-     "SELECT id FROM transactions WHERE user_id = ?)",
-     5},
+     "SELECT id FROM transactions WHERE user_id = ?)",                   5},
     {"dca_plans",
-     "SELECT COUNT(*) AS v FROM dca_plans WHERE user_id = ?",
-     "DELETE FROM dca_plans WHERE user_id = ? OR target_asset_id IN ("
+     "SELECT COUNT(*) AS v FROM dca_plans WHERE user_id = ?",                  "DELETE FROM dca_plans WHERE user_id = ? OR target_asset_id IN ("
      "SELECT id FROM assets WHERE user_id = ?) OR funding_asset_id IN ("
-     "SELECT id FROM assets WHERE user_id = ?)",
-     3},
+     "SELECT id FROM assets WHERE user_id = ?)",                              3},
     {"cashflow_schedules",
-     "SELECT COUNT(*) AS v FROM cashflow_schedules WHERE user_id = ?",
-     "DELETE FROM cashflow_schedules WHERE user_id = ? OR source_asset_id IN ("
+     "SELECT COUNT(*) AS v FROM cashflow_schedules WHERE user_id = ?",         "DELETE FROM cashflow_schedules WHERE user_id = ? OR source_asset_id IN ("
      "SELECT id FROM assets WHERE user_id = ?) OR target_asset_id IN ("
-     "SELECT id FROM assets WHERE user_id = ?)",
-     3},
+     "SELECT id FROM assets WHERE user_id = ?)",                     3},
     {"asset_balance_logs",
-     "SELECT COUNT(*) AS v FROM asset_balance_logs WHERE user_id = ?",
-     "DELETE FROM asset_balance_logs WHERE user_id = ? OR asset_id IN ("
-     "SELECT id FROM assets WHERE user_id = ?)",
-     2},
+     "SELECT COUNT(*) AS v FROM asset_balance_logs WHERE user_id = ?",         "DELETE FROM asset_balance_logs WHERE user_id = ? OR asset_id IN ("
+     "SELECT id FROM assets WHERE user_id = ?)",                     2},
     {"transaction_lots",
-     "SELECT COUNT(*) AS v FROM transaction_lots WHERE user_id = ?",
-     "DELETE FROM transaction_lots WHERE user_id = ? OR asset_id IN ("
+     "SELECT COUNT(*) AS v FROM transaction_lots WHERE user_id = ?",           "DELETE FROM transaction_lots WHERE user_id = ? OR asset_id IN ("
      "SELECT id FROM assets WHERE user_id = ?) OR buy_tx_id IN ("
-     "SELECT id FROM transactions WHERE user_id = ?)",
-     3},
+     "SELECT id FROM transactions WHERE user_id = ?)",                 3},
     {"ledger_snapshots",
-     "SELECT COUNT(*) AS v FROM ledger_snapshots WHERE user_id = ?",
-     "DELETE FROM ledger_snapshots WHERE user_id = ? OR asset_id IN ("
-     "SELECT id FROM assets WHERE user_id = ?)",
-     2},
+     "SELECT COUNT(*) AS v FROM ledger_snapshots WHERE user_id = ?",           "DELETE FROM ledger_snapshots WHERE user_id = ? OR asset_id IN ("
+     "SELECT id FROM assets WHERE user_id = ?)",                       2},
     {"transfers",
-     "SELECT COUNT(*) AS v FROM transfers WHERE user_id = ?",
-     "DELETE FROM transfers WHERE user_id = ? OR from_asset_id IN ("
+     "SELECT COUNT(*) AS v FROM transfers WHERE user_id = ?",                  "DELETE FROM transfers WHERE user_id = ? OR from_asset_id IN ("
      "SELECT id FROM assets WHERE user_id = ?) OR to_asset_id IN ("
      "SELECT id FROM assets WHERE user_id = ?) OR from_tx_id IN ("
      "SELECT id FROM transactions WHERE user_id = ?) OR to_tx_id IN ("
-     "SELECT id FROM transactions WHERE user_id = ?)",
-     5},
+     "SELECT id FROM transactions WHERE user_id = ?)",                        5},
     {"transactions",
-     "SELECT COUNT(*) AS v FROM transactions WHERE user_id = ?",
-     "DELETE FROM transactions WHERE user_id = ? OR asset_id IN ("
-     "SELECT id FROM assets WHERE user_id = ?)",
-     2},
+     "SELECT COUNT(*) AS v FROM transactions WHERE user_id = ?",               "DELETE FROM transactions WHERE user_id = ? OR asset_id IN ("
+     "SELECT id FROM assets WHERE user_id = ?)",                           2},
     {"expense_tags",
      "SELECT COUNT(*) AS v FROM expense_tags WHERE expense_id IN ("
      "SELECT id FROM daily_expenses WHERE user_id = ?) OR tag_id IN ("
-     "SELECT id FROM tags WHERE user_id = ?)",
-     "DELETE FROM expense_tags WHERE expense_id IN ("
+     "SELECT id FROM tags WHERE user_id = ?)",                                 "DELETE FROM expense_tags WHERE expense_id IN ("
      "SELECT id FROM daily_expenses WHERE user_id = ?) OR tag_id IN ("
-     "SELECT id FROM tags WHERE user_id = ?)",
-     2},
+     "SELECT id FROM tags WHERE user_id = ?)",                                               2},
     {"daily_expenses",
-     "SELECT COUNT(*) AS v FROM daily_expenses WHERE user_id = ?",
-     "DELETE FROM daily_expenses WHERE user_id = ? OR asset_id IN ("
-     "SELECT id FROM assets WHERE user_id = ?)",
-     2},
-    {"tags", "SELECT COUNT(*) AS v FROM tags WHERE user_id = ?", "DELETE FROM tags WHERE user_id = ?", 1},
+     "SELECT COUNT(*) AS v FROM daily_expenses WHERE user_id = ?",             "DELETE FROM daily_expenses WHERE user_id = ? OR asset_id IN ("
+     "SELECT id FROM assets WHERE user_id = ?)",                         2},
+    {"tags",
+     "SELECT COUNT(*) AS v FROM tags WHERE user_id = ?",                       "DELETE FROM tags WHERE user_id = ?",
+     1                                                                                                                                      },
     {"budgets",
-     "SELECT COUNT(*) AS v FROM budgets WHERE user_id = ?",
-     "DELETE FROM budgets WHERE user_id = ? OR category_id IN ("
-     "SELECT id FROM categories WHERE user_id = ?)",
-     2},
+     "SELECT COUNT(*) AS v FROM budgets WHERE user_id = ?",                    "DELETE FROM budgets WHERE user_id = ? OR category_id IN ("
+     "SELECT id FROM categories WHERE user_id = ?)",                            2},
     {"asset_price_history",
      "SELECT COUNT(*) AS v FROM asset_price_history WHERE asset_id IN ("
-     "SELECT id FROM assets WHERE user_id = ?)",
-     "DELETE FROM asset_price_history WHERE asset_id IN ("
-     "SELECT id FROM assets WHERE user_id = ?)",
-     1},
+     "SELECT id FROM assets WHERE user_id = ?)",                               "DELETE FROM asset_price_history WHERE asset_id IN ("
+     "SELECT id FROM assets WHERE user_id = ?)",                                           1},
     {"assets",
-     "SELECT COUNT(*) AS v FROM assets WHERE user_id = ?",
-     "DELETE FROM assets WHERE user_id = ? OR account_id IN ("
-     "SELECT id FROM accounts WHERE user_id = ?)",
-     2},
+     "SELECT COUNT(*) AS v FROM assets WHERE user_id = ?",                     "DELETE FROM assets WHERE user_id = ? OR account_id IN ("
+     "SELECT id FROM accounts WHERE user_id = ?)",                               2},
     {"account_permissions",
-     "SELECT COUNT(*) AS v FROM account_permissions WHERE user_id = ?",
-     "DELETE FROM account_permissions WHERE user_id = ? OR account_id IN ("
+     "SELECT COUNT(*) AS v FROM account_permissions WHERE user_id = ?",        "DELETE FROM account_permissions WHERE user_id = ? OR account_id IN ("
      "SELECT id FROM accounts WHERE user_id = ?) OR ledger_id IN ("
-     "SELECT id FROM ledgers WHERE owner_id = ?)",
-     3},
+     "SELECT id FROM ledgers WHERE owner_id = ?)",                  3},
     {"accounts",
-     "SELECT COUNT(*) AS v FROM accounts WHERE user_id = ?",
-     "DELETE FROM accounts WHERE user_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM accounts WHERE user_id = ?",                   "DELETE FROM accounts WHERE user_id = ?",
+     1                                                                                                                                      },
     {"import_rules",
-     "SELECT COUNT(*) AS v FROM import_rules WHERE user_id = ?",
-     "DELETE FROM import_rules WHERE user_id = ? OR category_id IN ("
-     "SELECT id FROM categories WHERE user_id = ?)",
-     2},
+     "SELECT COUNT(*) AS v FROM import_rules WHERE user_id = ?",               "DELETE FROM import_rules WHERE user_id = ? OR category_id IN ("
+     "SELECT id FROM categories WHERE user_id = ?)",                       2},
     {"categories",
-     "SELECT COUNT(*) AS v FROM categories WHERE user_id = ?",
-     "DELETE FROM categories WHERE user_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM categories WHERE user_id = ?",                 "DELETE FROM categories WHERE user_id = ?",
+     1                                                                                                                                      },
     {"category_seed_state",
-     "SELECT COUNT(*) AS v FROM category_seed_state WHERE user_id = ?",
-     "DELETE FROM category_seed_state WHERE user_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM category_seed_state WHERE user_id = ?",        "DELETE FROM category_seed_state WHERE user_id = ?",
+     1                                                                                                                                      },
     {"tag_seed_state",
-     "SELECT COUNT(*) AS v FROM tag_seed_state WHERE user_id = ?",
-     "DELETE FROM tag_seed_state WHERE user_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM tag_seed_state WHERE user_id = ?",             "DELETE FROM tag_seed_state WHERE user_id = ?",
+     1                                                                                                                                      },
     {"savings_goals",
-     "SELECT COUNT(*) AS v FROM savings_goals WHERE user_id = ?",
-     "DELETE FROM savings_goals WHERE user_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM savings_goals WHERE user_id = ?",              "DELETE FROM savings_goals WHERE user_id = ?",
+     1                                                                                                                                      },
     {"mcp_server_tool",
-     "SELECT COUNT(*) AS v FROM mcp_server_tool WHERE user_id = ?",
-     "DELETE FROM mcp_server_tool WHERE user_id = ? OR server_id IN ("
-     "SELECT id FROM mcp_server WHERE user_id = ?)",
-     2},
+     "SELECT COUNT(*) AS v FROM mcp_server_tool WHERE user_id = ?",            "DELETE FROM mcp_server_tool WHERE user_id = ? OR server_id IN ("
+     "SELECT id FROM mcp_server WHERE user_id = ?)",                    2},
     {"mcp_server",
-     "SELECT COUNT(*) AS v FROM mcp_server WHERE user_id = ?",
-     "DELETE FROM mcp_server WHERE user_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM mcp_server WHERE user_id = ?",                 "DELETE FROM mcp_server WHERE user_id = ?",
+     1                                                                                                                                      },
     {"ai_session_summaries",
-     "SELECT COUNT(*) AS v FROM ai_session_summaries WHERE user_id = ?",
-     "DELETE FROM ai_session_summaries WHERE user_id = ? OR session_id IN ("
-     "SELECT id FROM ai_sessions WHERE user_id = ?)",
-     2},
+     "SELECT COUNT(*) AS v FROM ai_session_summaries WHERE user_id = ?",       "DELETE FROM ai_session_summaries WHERE user_id = ? OR session_id IN ("
+     "SELECT id FROM ai_sessions WHERE user_id = ?)",              2},
     {"ai_traces",
-     "SELECT COUNT(*) AS v FROM ai_traces WHERE user_id = ?",
-     "DELETE FROM ai_traces WHERE user_id = ? OR session_id IN ("
-     "SELECT id FROM ai_sessions WHERE user_id = ?)",
-     2},
+     "SELECT COUNT(*) AS v FROM ai_traces WHERE user_id = ?",                  "DELETE FROM ai_traces WHERE user_id = ? OR session_id IN ("
+     "SELECT id FROM ai_sessions WHERE user_id = ?)",                         2},
     {"ai_messages",
      "SELECT COUNT(*) AS v FROM ai_messages WHERE session_id IN ("
-     "SELECT id FROM ai_sessions WHERE user_id = ?)",
-     "DELETE FROM ai_messages WHERE session_id IN ("
-     "SELECT id FROM ai_sessions WHERE user_id = ?)",
-     1},
+     "SELECT id FROM ai_sessions WHERE user_id = ?)",                          "DELETE FROM ai_messages WHERE session_id IN ("
+     "SELECT id FROM ai_sessions WHERE user_id = ?)",                                 1},
     {"ai_sessions",
-     "SELECT COUNT(*) AS v FROM ai_sessions WHERE user_id = ?",
-     "DELETE FROM ai_sessions WHERE user_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM ai_sessions WHERE user_id = ?",                "DELETE FROM ai_sessions WHERE user_id = ?",
+     1                                                                                                                                      },
     {"ai_consumed_nonces",
-     "SELECT COUNT(*) AS v FROM ai_consumed_nonces WHERE user_id = ?",
-     "DELETE FROM ai_consumed_nonces WHERE user_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM ai_consumed_nonces WHERE user_id = ?",         "DELETE FROM ai_consumed_nonces WHERE user_id = ?",
+     1                                                                                                                                      },
     {"ai_skills",
-     "SELECT COUNT(*) AS v FROM ai_skills WHERE user_id = ?",
-     "DELETE FROM ai_skills WHERE user_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM ai_skills WHERE user_id = ?",                  "DELETE FROM ai_skills WHERE user_id = ?",
+     1                                                                                                                                      },
     {"ai_news_reports",
-     "SELECT COUNT(*) AS v FROM ai_news_reports WHERE user_id = ?",
-     "DELETE FROM ai_news_reports WHERE user_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM ai_news_reports WHERE user_id = ?",            "DELETE FROM ai_news_reports WHERE user_id = ?",
+     1                                                                                                                                      },
     {"ai_insight_dismissals",
-     "SELECT COUNT(*) AS v FROM ai_insight_dismissals WHERE user_id = ?",
-     "DELETE FROM ai_insight_dismissals WHERE user_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM ai_insight_dismissals WHERE user_id = ?",      "DELETE FROM ai_insight_dismissals WHERE user_id = ?",
+     1                                                                                                                                      },
     {"ai_insight_push_prefs",
-     "SELECT COUNT(*) AS v FROM ai_insight_push_prefs WHERE user_id = ?",
-     "DELETE FROM ai_insight_push_prefs WHERE user_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM ai_insight_push_prefs WHERE user_id = ?",      "DELETE FROM ai_insight_push_prefs WHERE user_id = ?",
+     1                                                                                                                                      },
     {"ai_user_memories",
-     "SELECT COUNT(*) AS v FROM ai_user_memories WHERE user_id = ?",
-     "DELETE FROM ai_user_memories WHERE user_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM ai_user_memories WHERE user_id = ?",           "DELETE FROM ai_user_memories WHERE user_id = ?",
+     1                                                                                                                                      },
     {"im_push_outbox",
-     "SELECT COUNT(*) AS v FROM im_push_outbox WHERE mf_user_id = ?",
-     "DELETE FROM im_push_outbox WHERE mf_user_id = ? OR instance_id IN ("
-     "SELECT id FROM im_bot_instances WHERE mf_user_id = ?)",
-     2},
+     "SELECT COUNT(*) AS v FROM im_push_outbox WHERE mf_user_id = ?",          "DELETE FROM im_push_outbox WHERE mf_user_id = ? OR instance_id IN ("
+     "SELECT id FROM im_bot_instances WHERE mf_user_id = ?)",         2},
     {"im_pending_actions",
-     "SELECT COUNT(*) AS v FROM im_pending_actions WHERE user_id = ?",
-     "DELETE FROM im_pending_actions WHERE user_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM im_pending_actions WHERE user_id = ?",         "DELETE FROM im_pending_actions WHERE user_id = ?",
+     1                                                                                                                                      },
     {"im_bot_instances",
-     "SELECT COUNT(*) AS v FROM im_bot_instances WHERE mf_user_id = ?",
-     "DELETE FROM im_bot_instances WHERE mf_user_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM im_bot_instances WHERE mf_user_id = ?",        "DELETE FROM im_bot_instances WHERE mf_user_id = ?",
+     1                                                                                                                                      },
     {"im_bot_bindings",
-     "SELECT COUNT(*) AS v FROM im_bot_bindings WHERE mf_user_id = ?",
-     "DELETE FROM im_bot_bindings WHERE mf_user_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM im_bot_bindings WHERE mf_user_id = ?",         "DELETE FROM im_bot_bindings WHERE mf_user_id = ?",
+     1                                                                                                                                      },
     {"job_run_logs",
-     "SELECT COUNT(*) AS v FROM job_run_logs WHERE user_id = ?",
-     "DELETE FROM job_run_logs WHERE user_id = ? OR job_id IN ("
-     "SELECT id FROM scheduled_jobs WHERE user_id = ?)",
-     2},
+     "SELECT COUNT(*) AS v FROM job_run_logs WHERE user_id = ?",               "DELETE FROM job_run_logs WHERE user_id = ? OR job_id IN ("
+     "SELECT id FROM scheduled_jobs WHERE user_id = ?)",                   2},
     {"scheduled_jobs",
-     "SELECT COUNT(*) AS v FROM scheduled_jobs WHERE user_id = ?",
-     "DELETE FROM scheduled_jobs WHERE user_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM scheduled_jobs WHERE user_id = ?",             "DELETE FROM scheduled_jobs WHERE user_id = ?",
+     1                                                                                                                                      },
     {"user_notification_channels",
-     "SELECT COUNT(*) AS v FROM user_notification_channels WHERE user_id = ?",
-     "DELETE FROM user_notification_channels WHERE user_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM user_notification_channels WHERE user_id = ?", "DELETE FROM user_notification_channels WHERE user_id = ?",
+     1                                                                                                                                      },
     {"async_tasks",
-     "SELECT COUNT(*) AS v FROM async_tasks WHERE user_id = ?",
-     "DELETE FROM async_tasks WHERE user_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM async_tasks WHERE user_id = ?",                "DELETE FROM async_tasks WHERE user_id = ?",
+     1                                                                                                                                      },
     {"ledger_members",
-     "SELECT COUNT(*) AS v FROM ledger_members WHERE user_id = ?",
-     "DELETE FROM ledger_members WHERE user_id = ? OR ledger_id IN ("
-     "SELECT id FROM ledgers WHERE owner_id = ?)",
-     2},
+     "SELECT COUNT(*) AS v FROM ledger_members WHERE user_id = ?",             "DELETE FROM ledger_members WHERE user_id = ? OR ledger_id IN ("
+     "SELECT id FROM ledgers WHERE owner_id = ?)",                       2},
     {"ledgers",
-     "SELECT COUNT(*) AS v FROM ledgers WHERE owner_id = ?",
-     "DELETE FROM ledgers WHERE owner_id = ?",
-     1},
+     "SELECT COUNT(*) AS v FROM ledgers WHERE owner_id = ?",                   "DELETE FROM ledgers WHERE owner_id = ?",
+     1                                                                                                                                      },
 };
 
 const mf_purge_table_spec_t*
@@ -244,17 +182,17 @@ mf_user_purge_find_user(csilk_db_pool_t* pool,
     if (user_id > 0) {
         char id_str[32];
         snprintf(id_str, sizeof(id_str), "%lld", (long long)user_id);
-        rows = csilk_db_query_param_json(
-            pool,
-            "SELECT id, username, COALESCE(role, 'user') AS role, COALESCE(disabled, 0) AS disabled "
-            "FROM users WHERE id = ?",
-            (const char*[]){id_str, NULL});
+        rows = csilk_db_query_param_json(pool,
+                                         "SELECT id, username, COALESCE(role, 'user') AS role, "
+                                         "COALESCE(disabled, 0) AS disabled "
+                                         "FROM users WHERE id = ?",
+                                         (const char*[]){id_str, NULL});
     } else if (username_or_null && username_or_null[0]) {
-        rows = csilk_db_query_param_json(
-            pool,
-            "SELECT id, username, COALESCE(role, 'user') AS role, COALESCE(disabled, 0) AS disabled "
-            "FROM users WHERE upper(username) = upper(?)",
-            (const char*[]){username_or_null, NULL});
+        rows = csilk_db_query_param_json(pool,
+                                         "SELECT id, username, COALESCE(role, 'user') AS role, "
+                                         "COALESCE(disabled, 0) AS disabled "
+                                         "FROM users WHERE upper(username) = upper(?)",
+                                         (const char*[]){username_or_null, NULL});
     } else {
         return -1;
     }
@@ -287,8 +225,7 @@ mf_user_purge_find_user(csilk_db_pool_t* pool,
 }
 
 static int
-append_ledger_conflict(mf_user_purge_report_t*               report,
-                       const mf_user_purge_ledger_conflict_t* c)
+append_ledger_conflict(mf_user_purge_report_t* report, const mf_user_purge_ledger_conflict_t* c)
 {
     mf_user_purge_ledger_conflict_t* next = (mf_user_purge_ledger_conflict_t*)realloc(
         report->shared_ledgers,
@@ -312,7 +249,9 @@ inspect_ledger_conflicts(csilk_db_pool_t*        pool,
     snprintf(uid, sizeof(uid), "%lld", (long long)target_uid);
 
     csilk_json_t* owned = csilk_db_query_param_json(
-        pool, "SELECT id, name, owner_id FROM ledgers WHERE owner_id = ? ORDER BY id", (const char*[]){uid, NULL});
+        pool,
+        "SELECT id, name, owner_id FROM ledgers WHERE owner_id = ? ORDER BY id",
+        (const char*[]){uid, NULL});
     if (!owned) {
         snprintf(err_buf, err_sz, "查询用户拥有的账本失败");
         return -1;
@@ -331,18 +270,21 @@ inspect_ledger_conflicts(csilk_db_pool_t*        pool,
         c.owner_id = target_uid;
         snprintf(c.name, sizeof(c.name), "%s", lname ? lname : "");
 
-        if (mf_user_purge_query_i64(pool,
-                                    "SELECT COUNT(*) AS v FROM ledger_members WHERE ledger_id = ? AND user_id != ?",
-                                    (const char*[]){ls, uid, NULL},
-                                    &c.other_members) != 0 ||
-            mf_user_purge_query_i64(pool,
-                                    "SELECT COUNT(*) AS v FROM accounts WHERE ledger_id = ? AND user_id != ?",
-                                    (const char*[]){ls, uid, NULL},
-                                    &c.other_accounts) != 0 ||
-            mf_user_purge_query_i64(pool,
-                                    "SELECT COUNT(*) AS v FROM assets WHERE ledger_id = ? AND user_id != ?",
-                                    (const char*[]){ls, uid, NULL},
-                                    &c.other_assets) != 0 ||
+        if (mf_user_purge_query_i64(
+                pool,
+                "SELECT COUNT(*) AS v FROM ledger_members WHERE ledger_id = ? AND user_id != ?",
+                (const char*[]){ls, uid, NULL},
+                &c.other_members) != 0 ||
+            mf_user_purge_query_i64(
+                pool,
+                "SELECT COUNT(*) AS v FROM accounts WHERE ledger_id = ? AND user_id != ?",
+                (const char*[]){ls, uid, NULL},
+                &c.other_accounts) != 0 ||
+            mf_user_purge_query_i64(
+                pool,
+                "SELECT COUNT(*) AS v FROM assets WHERE ledger_id = ? AND user_id != ?",
+                (const char*[]){ls, uid, NULL},
+                &c.other_assets) != 0 ||
             mf_user_purge_query_i64(
                 pool,
                 "SELECT (SELECT COUNT(*) FROM transactions WHERE ledger_id = ? AND user_id != ?) + "
@@ -412,7 +354,8 @@ inspect_ledger_conflicts(csilk_db_pool_t*        pool,
                 "(SELECT COUNT(*) FROM categories ch WHERE ch.ledger_id = ? AND ch.user_id != ? "
                 " AND ch.parent_id IN (SELECT id FROM categories WHERE user_id = ?))"
                 ") AS v",
-                (const char*[]){ls, uid, uid, uid, uid, ls, uid, uid, uid, ls, uid, uid, ls, uid, uid, NULL},
+                (const char*[]){
+                    ls, uid, uid, uid, uid, ls, uid, uid, uid, ls, uid, uid, ls, uid, uid, NULL},
                 &c.other_txs) != 0) {
             csilk_json_free(others);
             snprintf(err_buf, err_sz, "检查非拥有账本跨用户引用失败");
@@ -477,13 +420,14 @@ mf_user_purge_inspect(csilk_db_pool_t*        pool,
         }
         return -1;
     }
-    out_report->is_last_active_admin = (strcmp(out_report->role, "admin") == 0 &&
-                                        !out_report->disabled &&
-                                        out_report->active_admin_count <= 1);
+    out_report->is_last_active_admin =
+        (strcmp(out_report->role, "admin") == 0 && !out_report->disabled &&
+         out_report->active_admin_count <= 1);
 
     size_t                       n_tables = 0;
     const mf_purge_table_spec_t* specs = mf_user_purge_table_specs(&n_tables);
-    out_report->tables = (mf_user_purge_table_stat_t*)calloc(n_tables, sizeof(mf_user_purge_table_stat_t));
+    out_report->tables =
+        (mf_user_purge_table_stat_t*)calloc(n_tables, sizeof(mf_user_purge_table_stat_t));
     if (!out_report->tables) {
         return -1;
     }

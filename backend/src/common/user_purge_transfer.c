@@ -9,11 +9,8 @@
 #include <string.h>
 
 static int
-query_id_str_list(csilk_db_pool_t* pool,
-                  const char*      sql,
-                  const char**     params,
-                  int64_t**        out_ids,
-                  size_t*          out_cnt)
+query_id_str_list(
+    csilk_db_pool_t* pool, const char* sql, const char** params, int64_t** out_ids, size_t* out_cnt)
 {
     *out_ids = NULL;
     *out_cnt = 0;
@@ -53,13 +50,13 @@ transfer_accounts_in_ledger(csilk_db_pool_t* pool,
     snprintf(fus, sizeof(fus), "%lld", (long long)from_uid);
     snprintf(tus, sizeof(tus), "%lld", (long long)to_uid);
 
-    const char* sql =
-        only_cross_refs
-            ? "SELECT a.id, a.name FROM accounts a "
-              "WHERE a.ledger_id = ? AND a.user_id = ? "
-              "AND EXISTS (SELECT 1 FROM assets ast WHERE ast.account_id = a.id AND ast.user_id != ?) "
-              "ORDER BY a.id"
-            : "SELECT a.id, a.name FROM accounts a WHERE a.ledger_id = ? AND a.user_id = ? ORDER BY a.id";
+    const char* sql = only_cross_refs ? "SELECT a.id, a.name FROM accounts a "
+                                        "WHERE a.ledger_id = ? AND a.user_id = ? "
+                                        "AND EXISTS (SELECT 1 FROM assets ast WHERE ast.account_id "
+                                        "= a.id AND ast.user_id != ?) "
+                                        "ORDER BY a.id"
+                                      : "SELECT a.id, a.name FROM accounts a WHERE a.ledger_id = ? "
+                                        "AND a.user_id = ? ORDER BY a.id";
 
     const char*   p2[] = {ls, fus, NULL};
     const char*   p3[] = {ls, fus, fus, NULL};
@@ -142,14 +139,14 @@ transfer_tags_for_ledger_expenses(csilk_db_pool_t* pool,
     snprintf(fus, sizeof(fus), "%lld", (long long)from_uid);
     snprintf(tus, sizeof(tus), "%lld", (long long)to_uid);
 
-    csilk_json_t* rows = csilk_db_query_param_json(
-        pool,
-        "SELECT DISTINCT t.id, t.name, COALESCE(t.color, '') AS color "
-        "FROM tags t "
-        "JOIN expense_tags et ON et.tag_id = t.id "
-        "JOIN daily_expenses e ON e.id = et.expense_id "
-        "WHERE t.user_id = ? AND e.user_id = ? AND e.ledger_id = ?",
-        (const char*[]){fus, fus, ls, NULL});
+    csilk_json_t* rows =
+        csilk_db_query_param_json(pool,
+                                  "SELECT DISTINCT t.id, t.name, COALESCE(t.color, '') AS color "
+                                  "FROM tags t "
+                                  "JOIN expense_tags et ON et.tag_id = t.id "
+                                  "JOIN daily_expenses e ON e.id = et.expense_id "
+                                  "WHERE t.user_id = ? AND e.user_id = ? AND e.ledger_id = ?",
+                                  (const char*[]){fus, fus, ls, NULL});
     if (!rows) {
         snprintf(err_buf, err_sz, "查询过户消费标签失败");
         return -1;
@@ -167,10 +164,10 @@ transfer_tags_for_ledger_expenses(csilk_db_pool_t* pool,
         char sts[32];
         snprintf(sts, sizeof(sts), "%lld", (long long)src_tid);
 
-        csilk_json_t* dst = csilk_db_query_param_json(
-            pool,
-            "SELECT id FROM tags WHERE user_id = ? AND name = ? LIMIT 1",
-            (const char*[]){tus, tname, NULL});
+        csilk_json_t* dst =
+            csilk_db_query_param_json(pool,
+                                      "SELECT id FROM tags WHERE user_id = ? AND name = ? LIMIT 1",
+                                      (const char*[]){tus, tname, NULL});
         if (!dst) {
             csilk_json_free(rows);
             snprintf(err_buf, err_sz, "查询接收人同名标签失败");
@@ -225,18 +222,18 @@ transfer_tags_for_ledger_expenses(csilk_db_pool_t* pool,
 
         char dts[32];
         snprintf(dts, sizeof(dts), "%lld", (long long)dst_tid);
-        if (mf_user_purge_exec_checked(
-                pool,
-                "copy expense_tags to target tag",
-                "INSERT INTO expense_tags (expense_id, tag_id) "
-                "SELECT et.expense_id, ? FROM expense_tags et "
-                "JOIN daily_expenses e ON e.id = et.expense_id "
-                "WHERE et.tag_id = ? AND e.user_id = ? AND e.ledger_id = ? "
-                "AND NOT EXISTS (SELECT 1 FROM expense_tags et2 WHERE et2.expense_id = et.expense_id "
-                "AND et2.tag_id = ?)",
-                (const char*[]){dts, sts, fus, ls, dts, NULL},
-                err_buf,
-                err_sz) != 0 ||
+        if (mf_user_purge_exec_checked(pool,
+                                       "copy expense_tags to target tag",
+                                       "INSERT INTO expense_tags (expense_id, tag_id) "
+                                       "SELECT et.expense_id, ? FROM expense_tags et "
+                                       "JOIN daily_expenses e ON e.id = et.expense_id "
+                                       "WHERE et.tag_id = ? AND e.user_id = ? AND e.ledger_id = ? "
+                                       "AND NOT EXISTS (SELECT 1 FROM expense_tags et2 WHERE "
+                                       "et2.expense_id = et.expense_id "
+                                       "AND et2.tag_id = ?)",
+                                       (const char*[]){dts, sts, fus, ls, dts, NULL},
+                                       err_buf,
+                                       err_sz) != 0 ||
             mf_user_purge_exec_checked(
                 pool,
                 "delete old expense_tags link",
@@ -268,9 +265,13 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
         return -1;
     }
 
-    if (mf_user_purge_transfer_categories(
-            pool, ledger_id, from_uid, to_uid, only_cross_referenced_root_entities, err_buf, err_sz) !=
-        0) {
+    if (mf_user_purge_transfer_categories(pool,
+                                          ledger_id,
+                                          from_uid,
+                                          to_uid,
+                                          only_cross_referenced_root_entities,
+                                          err_buf,
+                                          err_sz) != 0) {
         return -1;
     }
     if (transfer_accounts_in_ledger(pool,
@@ -296,10 +297,14 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
                 "transfer cross-referenced member assets",
                 "UPDATE assets SET user_id = ? "
                 "WHERE ledger_id = ? AND user_id = ? AND ("
-                "  EXISTS (SELECT 1 FROM transactions t WHERE t.user_id != ? AND (t.asset_id = assets.id OR t.linked_asset_id = assets.id)) "
-                "  OR EXISTS (SELECT 1 FROM daily_expenses e WHERE e.user_id != ? AND e.asset_id = assets.id) "
-                "  OR EXISTS (SELECT 1 FROM dca_plans d WHERE d.user_id != ? AND (d.target_asset_id = assets.id OR d.funding_asset_id = assets.id)) "
-                "  OR EXISTS (SELECT 1 FROM cashflow_schedules c WHERE c.user_id != ? AND (c.source_asset_id = assets.id OR c.target_asset_id = assets.id))"
+                "  EXISTS (SELECT 1 FROM transactions t WHERE t.user_id != ? AND (t.asset_id = "
+                "assets.id OR t.linked_asset_id = assets.id)) "
+                "  OR EXISTS (SELECT 1 FROM daily_expenses e WHERE e.user_id != ? AND e.asset_id = "
+                "assets.id) "
+                "  OR EXISTS (SELECT 1 FROM dca_plans d WHERE d.user_id != ? AND "
+                "(d.target_asset_id = assets.id OR d.funding_asset_id = assets.id)) "
+                "  OR EXISTS (SELECT 1 FROM cashflow_schedules c WHERE c.user_id != ? AND "
+                "(c.source_asset_id = assets.id OR c.target_asset_id = assets.id))"
                 ")",
                 (const char*[]){tus, ls, fus, fus, fus, fus, fus, NULL},
                 err_buf,
@@ -310,7 +315,8 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
     }
 
     /* 完整共享账本过户：保留账本内全部目标用户资产、交易、消费、标签、预算与状态 */
-    if (transfer_tags_for_ledger_expenses(pool, ledger_id, from_uid, to_uid, err_buf, err_sz) != 0) {
+    if (transfer_tags_for_ledger_expenses(pool, ledger_id, from_uid, to_uid, err_buf, err_sz) !=
+        0) {
         return -1;
     }
 
@@ -403,29 +409,26 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
     const char* dedup_and_transfer[][2] = {
         {"DELETE FROM budgets WHERE ledger_id = ? AND user_id = ? AND EXISTS ("
          "SELECT 1 FROM budgets b2 WHERE b2.ledger_id = budgets.ledger_id AND "
-         "b2.category_id = budgets.category_id AND b2.user_id = ?)",
-         "UPDATE budgets SET user_id = ? WHERE ledger_id = ? AND user_id = ?"},
+         "b2.category_id = budgets.category_id AND b2.user_id = ?)",                   "UPDATE budgets SET user_id = ? WHERE ledger_id = ? AND user_id = ?"              },
         {"DELETE FROM category_seed_state WHERE ledger_id = ? AND user_id = ? AND EXISTS ("
          "SELECT 1 FROM category_seed_state c2 WHERE c2.ledger_id = category_seed_state.ledger_id "
-         "AND c2.user_id = ?)",
-         "UPDATE category_seed_state SET user_id = ? WHERE ledger_id = ? AND user_id = ?"},
+         "AND c2.user_id = ?)",                                                        "UPDATE category_seed_state SET user_id = ? WHERE ledger_id = ? AND user_id = ?"  },
         {"DELETE FROM ai_news_reports WHERE ledger_id = ? AND user_id = ? AND EXISTS ("
          "SELECT 1 FROM ai_news_reports r2 WHERE r2.ledger_id = ai_news_reports.ledger_id AND "
-         "r2.report_date = ai_news_reports.report_date AND r2.user_id = ?)",
-         "UPDATE ai_news_reports SET user_id = ? WHERE ledger_id = ? AND user_id = ?"},
+         "r2.report_date = ai_news_reports.report_date AND r2.user_id = ?)",           "UPDATE ai_news_reports SET user_id = ? WHERE ledger_id = ? AND user_id = ?"      },
         {"DELETE FROM ai_insight_dismissals WHERE ledger_id = ? AND user_id = ? AND EXISTS ("
-         "SELECT 1 FROM ai_insight_dismissals d2 WHERE d2.ledger_id = ai_insight_dismissals.ledger_id "
-         "AND d2.fingerprint = ai_insight_dismissals.fingerprint AND d2.user_id = ?)",
-         "UPDATE ai_insight_dismissals SET user_id = ? WHERE ledger_id = ? AND user_id = ?"},
+         "SELECT 1 FROM ai_insight_dismissals d2 WHERE d2.ledger_id = "
+         "ai_insight_dismissals.ledger_id "
+         "AND d2.fingerprint = ai_insight_dismissals.fingerprint AND d2.user_id = ?)", "UPDATE ai_insight_dismissals SET user_id = ? WHERE ledger_id = ? AND user_id = ?"},
         {"DELETE FROM ai_insight_push_prefs WHERE ledger_id = ? AND user_id = ? AND EXISTS ("
-         "SELECT 1 FROM ai_insight_push_prefs p2 WHERE p2.ledger_id = ai_insight_push_prefs.ledger_id "
-         "AND p2.user_id = ?)",
-         "UPDATE ai_insight_push_prefs SET user_id = ? WHERE ledger_id = ? AND user_id = ?"},
+         "SELECT 1 FROM ai_insight_push_prefs p2 WHERE p2.ledger_id = "
+         "ai_insight_push_prefs.ledger_id "
+         "AND p2.user_id = ?)",                                                        "UPDATE ai_insight_push_prefs SET user_id = ? WHERE ledger_id = ? AND user_id = ?"},
         {"DELETE FROM ai_user_memories WHERE ledger_id = ? AND user_id = ? AND EXISTS ("
          "SELECT 1 FROM ai_user_memories m2 WHERE m2.ledger_id = ai_user_memories.ledger_id AND "
-         "m2.memory_key = ai_user_memories.memory_key AND m2.user_id = ?)",
-         "UPDATE ai_user_memories SET user_id = ? WHERE ledger_id = ? AND user_id = ?"},
-        {NULL, NULL}};
+         "m2.memory_key = ai_user_memories.memory_key AND m2.user_id = ?)",            "UPDATE ai_user_memories SET user_id = ? WHERE ledger_id = ? AND user_id = ?"     },
+        {NULL,                                                                                  NULL                                                                              }
+    };
     for (int i = 0; dedup_and_transfer[i][0]; i++) {
         if (mf_user_purge_exec_checked(pool,
                                        "dedup ledger unique state",

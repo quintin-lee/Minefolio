@@ -1,6 +1,7 @@
 #include "infrastructure/repositories/auth_repo_impl.h"
 #include "common/db.h"
 #include "common/sql_builder.h"
+#include "common/user_purge.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -719,98 +720,23 @@ mf_auth_repo_count_active_admins(void* pool)
 }
 
 int
-mf_auth_repo_delete_user_cascade(void* pool, int64_t user_id)
+mf_auth_repo_delete_user_cascade_ex(void* pool, int64_t user_id, char* out_err, size_t out_err_sz)
 {
     if (!pool || user_id <= 0) {
+        if (out_err && out_err_sz > 0) {
+            snprintf(out_err, out_err_sz, "无效的用户 ID");
+        }
         return -1;
     }
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
-    char             uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
+    mf_user_purge_options_t opts = {
+        .skip_admin_guard = true,
+    };
+    return mf_user_purge_execute((csilk_db_pool_t*)pool, user_id, &opts, NULL, out_err, out_err_sz);
+}
 
-    db_tx_scope_t scope;
-    if (db_tx_scope_begin(db_pool, "mf_delete_user", &scope) != 0) {
-        return -1;
-    }
-
-    const char* p1[] = {uid, NULL};
-    const char* p3[] = {uid, uid, uid, NULL};
-
-    /* 按外键依赖逆序清理用户关联业务数据（含无 ON DELETE CASCADE 或 ON DELETE RESTRICT 表） */
-    csilk_db_exec_param(db_pool,
-                        "DELETE FROM dca_executions WHERE user_id = ? OR plan_id IN ("
-                        "SELECT id FROM dca_plans WHERE user_id = ? OR target_asset_id IN "
-                        "(SELECT id FROM assets WHERE user_id = ?) OR funding_asset_id IN "
-                        "(SELECT id FROM assets WHERE user_id = ?))",
-                        (const char*[]){uid, uid, uid, uid, NULL});
-    csilk_db_exec_param(db_pool,
-                        "DELETE FROM dca_plans WHERE user_id = ? OR target_asset_id IN "
-                        "(SELECT id FROM assets WHERE user_id = ?) OR funding_asset_id IN "
-                        "(SELECT id FROM assets WHERE user_id = ?)",
-                        p3);
-    csilk_db_exec_param(db_pool,
-                        "DELETE FROM cashflow_schedules WHERE user_id = ? OR source_asset_id IN "
-                        "(SELECT id FROM assets WHERE user_id = ?) OR target_asset_id IN "
-                        "(SELECT id FROM assets WHERE user_id = ?)",
-                        p3);
-    csilk_db_exec_param(db_pool, "DELETE FROM asset_balance_logs WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM transaction_lots WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM ledger_snapshots WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM transfers WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM transactions WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool,
-                        "DELETE FROM expense_tags WHERE expense_id IN "
-                        "(SELECT id FROM daily_expenses WHERE user_id = ?)",
-                        p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM daily_expenses WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM tags WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool,
-                        "DELETE FROM asset_price_history WHERE asset_id IN "
-                        "(SELECT id FROM assets WHERE user_id = ?)",
-                        p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM assets WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM account_permissions WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM accounts WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM import_rules WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM categories WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM category_seed_state WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM tag_seed_state WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM ai_session_summaries WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM ai_traces WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool,
-                        "DELETE FROM ai_messages WHERE session_id IN "
-                        "(SELECT id FROM ai_sessions WHERE user_id = ?)",
-                        p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM ai_sessions WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM ai_consumed_nonces WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM ai_skills WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM ai_news_reports WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM ai_insight_dismissals WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM ai_insight_push_prefs WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM ai_user_memories WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM budgets WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM im_bot_bindings WHERE mf_user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM job_run_logs WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM scheduled_jobs WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM user_notification_channels WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM async_tasks WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM ledger_members WHERE user_id = ?", p1);
-    csilk_db_exec_param(db_pool, "DELETE FROM ledgers WHERE owner_id = ?", p1);
-
-    csilk_json_t* res =
-        csilk_db_query_param_json(db_pool, "DELETE FROM users WHERE id = ? RETURNING id", p1);
-    int ok = (res && csilk_json_array_size(res) > 0);
-    if (res) {
-        csilk_json_free(res);
-    }
-    if (!ok) {
-        db_tx_scope_rollback(db_pool, &scope);
-        return -1;
-    }
-
-    if (db_tx_scope_commit(db_pool, &scope) != 0) {
-        db_tx_scope_rollback(db_pool, &scope);
-        return -1;
-    }
-    return 0;
+int
+mf_auth_repo_delete_user_cascade(void* pool, int64_t user_id)
+{
+    char err[256] = {0};
+    return mf_auth_repo_delete_user_cascade_ex(pool, user_id, err, sizeof(err)) == 0 ? 0 : -1;
 }

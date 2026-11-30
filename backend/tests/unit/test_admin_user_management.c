@@ -175,6 +175,39 @@ main(void)
     assert(auth_usecase_user_count(pool) == 2);
     printf("PASS: cascade delete user with seeded ledger/accounts/categories\n");
 
+    /* 9. 共享账本冲突保护：当 alice 拥有的共享账本中含其他成员资产时，Web 管理删除应返回 code=1004 */
+    char al_s[32], adm_s[32];
+    snprintf(al_s, sizeof(al_s), "%lld", (long long)alice_id);
+    snprintf(adm_s, sizeof(adm_s), "%lld", (long long)admin_user.id);
+    csilk_json_t* l_res = csilk_db_query_param_json(
+        pool,
+        "INSERT INTO ledgers (owner_id, name, is_default) VALUES (?, 'AdminConflictLedger', 0) RETURNING id",
+        (const char*[]){al_s, NULL});
+    assert(l_res != NULL && csilk_json_array_size(l_res) > 0);
+    int64_t conflict_lid = csilk_json_as_int64(csilk_json_get(csilk_json_array_get(l_res, 0), "id"), 0);
+    csilk_json_free(l_res);
+    char clid_s[32];
+    snprintf(clid_s, sizeof(clid_s), "%lld", (long long)conflict_lid);
+    assert(csilk_db_exec_param(
+               pool,
+               "INSERT INTO ledger_members (ledger_id, user_id, role) VALUES (?, ?, 'owner')",
+               (const char*[]){clid_s, al_s, NULL}) == 0);
+    assert(csilk_db_exec_param(
+               pool,
+               "INSERT INTO ledger_members (ledger_id, user_id, role) VALUES (?, ?, 'editor')",
+               (const char*[]){clid_s, adm_s, NULL}) == 0);
+    assert(csilk_db_exec_param(
+               pool,
+               "INSERT INTO accounts (user_id, ledger_id, name) VALUES (?, ?, 'RootMemberAcc')",
+               (const char*[]){adm_s, clid_s, NULL}) == 0);
+
+    assert(auth_usecase_admin_delete_user(pool, admin_user.id, alice_id, &res) != 0);
+    assert(res.code == 1004);
+    assert(strstr(res.message, "AdminConflictLedger") != NULL);
+    mf_user_t alice_check = {0};
+    assert(mf_auth_repo_get_by_id(pool, alice_id, &alice_check) == 0);
+    printf("PASS: admin delete rejects shared ledger owner with code=1004\n");
+
     unlink("/tmp/test_admin_user_management.db");
     printf("=== All test_admin_user_management tests passed ===\n");
     return 0;

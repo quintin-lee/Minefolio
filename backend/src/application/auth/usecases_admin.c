@@ -619,11 +619,27 @@ auth_usecase_admin_delete_user(void*                  pool,
         return -1;
     }
 
-    if (mf_auth_repo_delete_user_cascade(pool, target_user_id) != 0 ||
-        db_tx_scope_commit((csilk_db_pool_t*)pool, &scope) != 0) {
+    char del_err[256] = {0};
+    int  del_rc =
+        mf_auth_repo_delete_user_cascade_ex(pool, target_user_id, del_err, sizeof(del_err));
+    if (del_rc != 0 || db_tx_scope_commit((csilk_db_pool_t*)pool, &scope) != 0) {
         db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
-        out_res->code = 500;
-        snprintf(out_res->message, sizeof(out_res->message), "删除用户失败");
+        if (del_rc == -2) {
+            out_res->code = 1004;
+            snprintf(out_res->message,
+                     sizeof(out_res->message),
+                     "%s",
+                     del_err[0] ? del_err : "存在共享账本或跨用户引用冲突，无法删除");
+        } else if (del_rc == -3) {
+            out_res->code = 1003;
+            snprintf(out_res->message, sizeof(out_res->message), "用户不存在");
+        } else {
+            out_res->code = 500;
+            snprintf(out_res->message,
+                     sizeof(out_res->message),
+                     "%s",
+                     del_err[0] ? del_err : "删除用户失败");
+        }
         return -1;
     }
 
