@@ -1,0 +1,101 @@
+@media print {
+  /* Hide application shell elements when printing */
+  .aside,
+  .sidebar,
+  .el-aside,
+  .header,
+  .el-header,
+  .command-palette-btn,
+  .search-command-btn,
+  .floating-batch-bar,
+  .el-dialog__wrapper,
+  .el-overlay,
+  .page-header .header-actions,
+  .el-tabs__header,
+  .date-picker-subtle,
+  .radio-group-subtle {
+    display: none !important;
+  }
+
+  html,
+  body,
+  #app,
+  .layout-container,
+  .main-container,
+  .main,
+  .reports-page,
+  .tab-layout {
+    height: auto !important;
+    min-height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+
+  .reports-page {
+    display: block !important;
+  }
+
+  .print-header-banner {
+    display: block !important;
+    margin-bottom: 24px;
+    padding-bottom: 14px;
+    border-bottom: 2px solid #0f172a;
+  }
+
+  .print-logo-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 20px;
+    font-weight: 700;
+    color: #0f172a;
+  }
+
+  .print-title {
+    font-size: 20px;
+    font-weight: 700;
+  }
+
+  .print-date {
+    font-size: 12px;
+    color: #64748b;
+    font-weight: normal;
+  }
+
+  .print-sub-row {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font-size: 13px;
+    color: #475569;
+  }
+
+  .report-card {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    margin-bottom: 20px !important;
+    background: #ffffff !important;
+  }
+
+  .metric-card {
+    border: 1px solid #e2e8f0 !important;
+    background: #f8fafc !important;
+    box-shadow: none !important;
+  }
+
+  .chart-container {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Force exact colors for prints and PDF generation */
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}

@@ -25,117 +25,23 @@
     </PageHeader>
 
     <!-- Dashboard Metric Cards -->
-    <div class="metrics-grid">
-      <div class="metric-card">
-        <div class="metric-icon-wrap primary">
-          <Icon icon="ph:play-circle-duotone" class="metric-icon" />
-        </div>
-        <div class="metric-body">
-          <div class="metric-label">运行中任务数</div>
-          <div class="metric-value tabular-nums">{{ dashboard?.active_jobs ?? 0 }}</div>
-        </div>
-      </div>
-
-      <div class="metric-card">
-        <div class="metric-icon-wrap success">
-          <Icon icon="ph:lightning-duotone" class="metric-icon" />
-        </div>
-        <div class="metric-body">
-          <div class="metric-label">今日调度触发</div>
-          <div class="metric-value tabular-nums">
-            {{ dashboard?.today_runs ?? 0 }} <span class="unit-text">次</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="metric-card">
-        <div class="metric-icon-wrap warning">
-          <Icon icon="ph:hourglass-duotone" class="metric-icon" />
-        </div>
-        <div class="metric-body">
-          <div class="metric-label">下次计划触发</div>
-          <div class="metric-value small" :title="dashboard?.next_run_job?.name || '暂无计划任务'">
-            {{ dashboard?.next_run_job?.name ? `${dashboard.next_run_job.name}` : '暂无计划' }}
-          </div>
-          <div v-if="dashboard?.next_run_job?.next_run_at" class="metric-sub tabular-nums">
-            {{ dashboard.next_run_job.next_run_at }}
-          </div>
-        </div>
-      </div>
-
-      <div class="metric-card clickable" @click="openChannelDialog">
-        <div class="metric-icon-wrap info">
-          <Icon icon="ph:bell-ringing-duotone" class="metric-icon" />
-        </div>
-        <div class="metric-body">
-          <div class="metric-label">个人微信通道</div>
-          <div class="metric-value small">
-            <template
-              v-if="dashboard?.push_channel && dashboard.push_channel.channel_type !== 'none'"
-            >
-              <span class="channel-name">{{
-                dashboard.push_channel.channel_name || '已配置'
-              }}</span>
-              <el-tag size="small" :type="pushChannelTagType" class="channel-tag">
-                {{ pushChannelTagLabel }}
-              </el-tag>
-            </template>
-            <template v-else>
-              <span class="channel-empty">未绑定 (点击配置)</span>
-            </template>
-          </div>
-          <div class="metric-sub channel-type-sub">
-            {{ formatChannelType(dashboard?.push_channel?.channel_type) }}
-          </div>
-        </div>
-      </div>
-    </div>
+    <SchedulerStatusCards
+      :dashboard="dashboard"
+      :push-channel-tag-type="pushChannelTagType"
+      :push-channel-tag-label="pushChannelTagLabel"
+      @open-channel="openChannelDialog"
+    />
 
     <!-- Filter Toolbar -->
-    <div class="toolbar-card">
-      <div class="search-filter-wrap">
-        <el-input
-          v-model="searchQuery"
-          placeholder="搜索任务名称、描述或 Cron 规则..."
-          clearable
-          class="search-input"
-        >
-          <template #prefix>
-            <Icon icon="ph:magnifying-glass" class="search-icon" />
-          </template>
-        </el-input>
-
-        <el-radio-group v-model="selectedType" size="default" class="type-filter">
-          <el-radio-button value="all">全部任务</el-radio-button>
-          <el-radio-button value="system_builtin">系统内置</el-radio-button>
-          <el-radio-button value="custom">自定义任务</el-radio-button>
-          <el-radio-button value="ai_prompt">AI 研报</el-radio-button>
-          <el-radio-button value="structured_report">结构报表</el-radio-button>
-        </el-radio-group>
-      </div>
-
-      <div class="toggle-stats-wrap">
-        <el-checkbox v-model="enabledOnly"> 仅显示已启用任务 </el-checkbox>
-
-        <div class="stats-pills">
-          <span class="pill-item">
-            共 <b>{{ jobsTotal }}</b> 个任务
-          </span>
-          <span class="pill-divider">·</span>
-          <span class="pill-item builtin">
-            内置 <b>{{ builtinJobsCount }}</b>
-          </span>
-          <span class="pill-divider">·</span>
-          <span class="pill-item custom">
-            自定义 <b>{{ customJobsCount }}</b>
-          </span>
-          <span class="pill-divider">·</span>
-          <span class="pill-item success">
-            已启用 <b>{{ enabledJobsCount }}</b>
-          </span>
-        </div>
-      </div>
-    </div>
+    <SchedulerFilterToolbar
+      v-model:search-query="searchQuery"
+      v-model:selected-type="selectedType"
+      v-model:enabled-only="enabledOnly"
+      :jobs-total="jobsTotal"
+      :builtin-jobs-count="builtinJobsCount"
+      :custom-jobs-count="customJobsCount"
+      :enabled-jobs-count="enabledJobsCount"
+    />
 
     <!-- Tasks Table -->
     <div v-loading="loading" class="table-container">
@@ -349,17 +255,22 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { Icon } from '@iconify/vue'
-import { schedulerApi } from '@/api/scheduler'
-import { classifyIlinkChannelStatus, getIlinkStatusLabel } from '@/utils/ilink-channel'
 import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
-import type { ScheduledJob, SchedulerDashboard, ChannelType, DeliveryChannel } from '@/types'
+import SchedulerStatusCards from '@/components/scheduler/SchedulerStatusCards.vue'
+import SchedulerFilterToolbar from '@/components/scheduler/SchedulerFilterToolbar.vue'
 import ChannelConfigDialog from '@/components/scheduler/ChannelConfigDialog.vue'
 import JobDialog from '@/components/scheduler/JobDialog.vue'
 import JobLogDrawer from '@/components/scheduler/JobLogDrawer.vue'
+import {
+  useSchedulerPage,
+  formatTriggerConfig,
+  parseCronExpr,
+  formatDeliveryChannel,
+  getDeliveryTagType,
+} from '@/composables/useSchedulerPage'
 
 const COMPACT_TABLE_QUERY = '(max-width: 1360px)'
 const NARROW_TABLE_QUERY = '(max-width: 900px)'
@@ -382,294 +293,7 @@ const handleNarrowTableChange = (e: MediaQueryListEvent) => {
   isNarrowTable.value = e.matches
 }
 
-const loading = ref(false)
-const refreshing = ref(false)
-const dashboard = ref<SchedulerDashboard | null>(null)
-const jobs = ref<ScheduledJob[]>([])
-
-const searchQuery = ref('')
-const selectedType = ref('all')
-const enabledOnly = ref(false)
-const currentPage = ref(1)
-const pageSize = ref(20)
-const jobsTotal = ref(0)
-
-const togglingIds = reactive(new Set<number>())
-const runningIds = reactive(new Set<number>())
-const deletingIds = reactive(new Set<number>())
-let jobsReqSeq = 0
-let runRefreshTimer: ReturnType<typeof setTimeout> | null = null
-let isUnmounted = false
-
-const channelDialogRef = ref<InstanceType<typeof ChannelConfigDialog>>()
-const jobDialogRef = ref<InstanceType<typeof JobDialog>>()
-const logDrawerRef = ref<InstanceType<typeof JobLogDrawer>>()
-
-const ilinkChannelReadiness = computed(() => {
-  const ch = dashboard.value?.push_channel
-  if (!ch || ch.channel_type !== 'wechat_ilink') return null
-  return classifyIlinkChannelStatus(ch.ilink_status)
-})
-
-const pushChannelTagType = computed<'success' | 'warning' | 'danger'>(() => {
-  const ch = dashboard.value?.push_channel
-  if (!ch || !ch.is_active) return 'danger'
-  if (ch.channel_type === 'wechat_ilink' && ilinkChannelReadiness.value) {
-    return ilinkChannelReadiness.value.level
-  }
-  return 'success'
-})
-
-const pushChannelTagLabel = computed(() => {
-  const ch = dashboard.value?.push_channel
-  if (!ch || !ch.is_active) return '已停用'
-  if (ch.channel_type === 'wechat_ilink' && ilinkChannelReadiness.value) {
-    return ilinkChannelReadiness.value.reason === 'not_bound'
-      ? '未绑定'
-      : getIlinkStatusLabel(ilinkChannelReadiness.value.reason)
-  }
-  return '已激活'
-})
-
-const filteredJobs = computed(() => {
-  return jobs.value.filter((job) => {
-    if (enabledOnly.value && !job.enabled) return false
-    if (selectedType.value === 'system_builtin') {
-      if (!job.is_builtin) return false
-    } else if (selectedType.value === 'custom') {
-      if (job.is_builtin) return false
-    } else if (selectedType.value === 'ai_prompt') {
-      if (job.job_type !== 'ai_prompt' || job.is_builtin) return false
-    } else if (selectedType.value === 'structured_report') {
-      if (job.job_type !== 'structured_report' || job.is_builtin) return false
-    }
-    if (searchQuery.value.trim()) {
-      const q = searchQuery.value.trim().toLowerCase()
-      const matchName = job.name.toLowerCase().includes(q)
-      const matchDesc = (job.description || '').toLowerCase().includes(q)
-      const matchTrig = (job.trigger_config || '').toLowerCase().includes(q)
-      if (!matchName && !matchDesc && !matchTrig) return false
-    }
-    return true
-  })
-})
-
-const enabledJobsCount = computed(() => {
-  return jobs.value.filter((j) => Boolean(j.enabled)).length
-})
-
-const builtinJobsCount = computed(() => {
-  return jobs.value.filter((j) => Boolean(j.is_builtin)).length
-})
-
-const customJobsCount = computed(() => {
-  return jobs.value.filter((j) => !j.is_builtin).length
-})
-
-const fetchDashboard = async () => {
-  try {
-    const res = await schedulerApi.getDashboard()
-    dashboard.value = res
-  } catch (err: any) {
-    console.error('Failed to fetch scheduler dashboard:', err)
-  }
-}
-
-const fetchJobs = async () => {
-  const reqId = ++jobsReqSeq
-  loading.value = true
-  try {
-    const res = await schedulerApi.listJobs(currentPage.value, pageSize.value)
-    if (isUnmounted || reqId !== jobsReqSeq) return
-    jobs.value = res.items || []
-    jobsTotal.value = typeof res.total === 'number' ? res.total : jobs.value.length
-  } catch (err: any) {
-    if (isUnmounted || reqId !== jobsReqSeq) return
-    ElMessage.error(err.message || '获取定时任务列表失败')
-  } finally {
-    if (!isUnmounted && reqId === jobsReqSeq) {
-      loading.value = false
-    }
-  }
-}
-
-const handlePageSizeChange = () => {
-  currentPage.value = 1
-  fetchJobs()
-}
-
-const refreshAll = async () => {
-  if (isUnmounted) return
-  refreshing.value = true
-  try {
-    await Promise.all([fetchDashboard(), fetchJobs()])
-  } finally {
-    if (!isUnmounted) {
-      refreshing.value = false
-    }
-  }
-}
-
-const openChannelDialog = () => {
-  channelDialogRef.value?.open()
-}
-
-const openCreateJob = () => {
-  jobDialogRef.value?.open()
-}
-
-const openEditJob = (job: ScheduledJob) => {
-  jobDialogRef.value?.open(job)
-}
-
-const openLogs = (job: ScheduledJob) => {
-  logDrawerRef.value?.open(job)
-}
-
-const handleToggle = async (job: ScheduledJob, newEnabled: boolean) => {
-  if (togglingIds.has(job.id)) return
-  togglingIds.add(job.id)
-  try {
-    await schedulerApi.toggleJob(job.id, newEnabled)
-    job.enabled = newEnabled
-    ElMessage.success(newEnabled ? `任务「${job.name}」已启用` : `任务「${job.name}」已停用`)
-    await fetchDashboard()
-  } catch (err: any) {
-    ElMessage.error(err.message || '修改任务状态失败')
-  } finally {
-    togglingIds.delete(job.id)
-  }
-}
-
-const handleRunNow = async (job: ScheduledJob) => {
-  if (runningIds.has(job.id)) return
-  runningIds.add(job.id)
-  try {
-    const res = await schedulerApi.runJob(job.id)
-    ElMessage.success(res?.message || `任务「${job.name}」已触发后台执行，稍后可在日志中查收结果`)
-    if (runRefreshTimer) clearTimeout(runRefreshTimer)
-    runRefreshTimer = setTimeout(() => {
-      if (!isUnmounted) refreshAll()
-    }, 1500)
-  } catch (err: any) {
-    ElMessage.error(err.message || '触发任务失败')
-  } finally {
-    runningIds.delete(job.id)
-  }
-}
-
-const handleDelete = async (job: ScheduledJob) => {
-  if (deletingIds.has(job.id)) return
-  if (job.is_builtin) {
-    ElMessage.warning('系统内置任务不可删除，如不需要可将其停用')
-    return
-  }
-  try {
-    await ElMessageBox.confirm(
-      `确定删除定时任务「${job.name}」吗？历史运行日志将一并清理。`,
-      '删除确认',
-      {
-        type: 'warning',
-        confirmButtonText: '确定删除',
-        cancelButtonText: '取消',
-        confirmButtonClass: 'el-button--danger',
-      },
-    )
-  } catch {
-    return
-  }
-  deletingIds.add(job.id)
-  try {
-    await schedulerApi.deleteJob(job.id)
-    ElMessage.success(`任务「${job.name}」已删除`)
-    await refreshAll()
-  } catch (err: any) {
-    ElMessage.error(err.message || '删除失败')
-  } finally {
-    deletingIds.delete(job.id)
-  }
-}
-
-const formatChannelType = (type?: ChannelType) => {
-  switch (type) {
-    case 'serverchan':
-      return 'Server酱 (Turbo版)'
-    case 'pushdeer':
-      return 'PushDeer 微信/APP'
-    case 'wechat_work':
-      return '企业微信群机器人'
-    case 'webhook':
-      return '通用 HTTP Webhook'
-    case 'wechat_ilink':
-      return '微信 iLink 机器人'
-    default:
-      return '尚未配置通知通道'
-  }
-}
-
-const formatTriggerConfig = (job: ScheduledJob) => {
-  if (job.trigger_type === 'market_event') {
-    try {
-      const cfg = JSON.parse(job.trigger_config || '{}')
-      if (cfg.event_name === 'daily_summary_event') return '每日收盘盘后事件'
-      if (cfg.event_name === 'price_spike_alert') return '标的异动波动预警'
-      if (cfg.event_name === 'dca_execution_event') return '定投划转事件'
-      return `事件: ${cfg.event_name}`
-    } catch {
-      return '市场事件触发'
-    }
-  }
-
-  try {
-    const cfg = JSON.parse(job.trigger_config || '{}')
-    const expr = cfg.cron_expr || ''
-    if (expr === '0 8 * * *') return '每天早晨 08:00'
-    if (expr === '0 18 * * 1-5') return '工作日收盘 18:00'
-    if (expr === '0 21 * * *') return '每天晚间 21:00'
-    if (expr === '0 9 * * 1') return '每周一早晨 09:00'
-    return `Cron 定时调度`
-  } catch {
-    return '定时调度'
-  }
-}
-
-const parseCronExpr = (cfgStr?: string) => {
-  try {
-    const cfg = JSON.parse(cfgStr || '{}')
-    return cfg.cron_expr || ''
-  } catch {
-    return ''
-  }
-}
-
-const formatDeliveryChannel = (ch: DeliveryChannel) => {
-  switch (ch) {
-    case 'user_default':
-      return '个人微信'
-    case 'silent_db':
-      return '仅静默记录'
-    case 'custom_webhook':
-      return '专属 Webhook'
-    default:
-      return ch
-  }
-}
-
-const getDeliveryTagType = (ch: DeliveryChannel) => {
-  switch (ch) {
-    case 'user_default':
-      return 'success'
-    case 'silent_db':
-      return 'info'
-    case 'custom_webhook':
-      return 'warning'
-    default:
-      return 'info'
-  }
-}
-
 onMounted(() => {
-  isUnmounted = false
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
     compactMediaQuery = window.matchMedia(COMPACT_TABLE_QUERY)
     isCompactTable.value = compactMediaQuery.matches
@@ -679,20 +303,50 @@ onMounted(() => {
     isNarrowTable.value = narrowMediaQuery.matches
     narrowMediaQuery.addEventListener?.('change', handleNarrowTableChange)
   }
-  refreshAll()
 })
 
 onBeforeUnmount(() => {
-  isUnmounted = true
   compactMediaQuery?.removeEventListener?.('change', handleCompactTableChange)
   compactMediaQuery = null
   narrowMediaQuery?.removeEventListener?.('change', handleNarrowTableChange)
   narrowMediaQuery = null
-  if (runRefreshTimer) {
-    clearTimeout(runRefreshTimer)
-    runRefreshTimer = null
-  }
 })
+
+const {
+  loading,
+  refreshing,
+  dashboard,
+  searchQuery,
+  selectedType,
+  enabledOnly,
+  currentPage,
+  pageSize,
+  jobsTotal,
+  togglingIds,
+  runningIds,
+  channelDialogRef,
+  jobDialogRef,
+  logDrawerRef,
+  pushChannelTagType,
+  pushChannelTagLabel,
+  filteredJobs,
+  enabledJobsCount,
+  builtinJobsCount,
+  customJobsCount,
+  fetchDashboard,
+  fetchJobs,
+  handlePageSizeChange,
+  refreshAll,
+  openChannelDialog,
+  openCreateJob,
+  openEditJob,
+  openLogs,
+  handleToggle,
+  handleRunNow,
+  handleDelete,
+} = useSchedulerPage()
+
+defineExpose({ fetchDashboard })
 </script>
 
 <style scoped>
@@ -712,168 +366,6 @@ onBeforeUnmount(() => {
 
 .wechat-btn-icon {
   color: #10b981;
-}
-
-/* Metric Cards */
-.metrics-grid {
-  flex-shrink: 0;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 16px;
-}
-
-.metric-card {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 14px 18px;
-  background: var(--mf-surface-card, var(--el-bg-color));
-  border: 1px solid var(--mf-border, var(--el-border-color-lighter));
-  border-radius: var(--mf-radius-md, 10px);
-  box-shadow: var(--mf-shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.04));
-  transition:
-    transform 0.2s cubic-bezier(0.4, 0, 0.2, 1),
-    box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1),
-    border-color 0.2s ease;
-}
-
-.metric-card.clickable {
-  cursor: pointer;
-}
-
-.metric-card.clickable:hover {
-  transform: translateY(-2px);
-  border-color: var(--mf-border-hover, var(--el-color-primary));
-  box-shadow: var(--mf-shadow-glow, 0 4px 16px rgba(59, 130, 246, 0.2));
-}
-
-.metric-icon-wrap {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  flex-shrink: 0;
-}
-
-.metric-icon-wrap.primary {
-  background: var(--mf-primary-light, rgba(59, 130, 246, 0.12));
-  color: var(--mf-primary, #3b82f6);
-}
-
-.metric-icon-wrap.success {
-  background: var(--mf-success-light, rgba(16, 185, 129, 0.14));
-  color: var(--mf-success, #10b981);
-}
-
-.metric-icon-wrap.warning {
-  background: var(--mf-warning-light, rgba(245, 158, 11, 0.14));
-  color: var(--mf-warning, #f59e0b);
-}
-
-.metric-icon-wrap.info {
-  background: rgba(16, 185, 129, 0.14);
-  color: #10b981;
-}
-
-.metric-icon {
-  font-size: 26px;
-}
-
-.metric-body {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.metric-label {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-  margin-bottom: 4px;
-}
-
-.metric-value {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--el-text-color-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.unit-text {
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--el-text-color-secondary);
-}
-
-.metric-value.small {
-  font-size: 14px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.metric-sub {
-  font-size: 11px;
-  color: var(--el-text-color-placeholder);
-  margin-top: 2px;
-}
-
-.channel-name {
-  font-weight: 600;
-}
-
-.channel-empty {
-  color: var(--el-text-color-placeholder);
-  font-size: 13px;
-}
-
-/* Toolbar */
-.toolbar-card {
-  flex-shrink: 0;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 14px 18px;
-  background: var(--mf-surface-card, var(--el-bg-color));
-  border: 1px solid var(--mf-border, var(--el-border-color-lighter));
-  border-radius: 8px;
-  gap: 16px;
-}
-
-.search-filter-wrap {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: 1;
-}
-
-.search-input {
-  max-width: 320px;
-}
-
-.toggle-stats-wrap {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.stats-pills {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--el-text-color-secondary);
-}
-
-.stats-pills .pill-item.success b {
-  color: var(--el-color-success);
-}
-
-.pill-divider {
-  color: var(--el-border-color);
 }
 
 /* Table */
@@ -977,14 +469,6 @@ onBeforeUnmount(() => {
 
 .badge-icon {
   font-size: 12px;
-}
-
-.stats-pills .pill-item.builtin b {
-  color: #0284c7;
-}
-
-.stats-pills .pill-item.custom b {
-  color: #8b5cf6;
 }
 
 .job-type-icon {
@@ -1136,47 +620,6 @@ onBeforeUnmount(() => {
   justify-content: flex-end;
 }
 
-/* Responsive Media Queries */
-@media (max-width: 1360px) {
-  .toolbar-card {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
-  }
-  .type-filter {
-    display: flex;
-    flex-wrap: wrap;
-    row-gap: 6px;
-  }
-  .type-filter :deep(.el-radio-button__inner) {
-    padding: 7px 11px;
-  }
-}
-
-@media (max-width: 1200px) {
-  .metrics-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (max-width: 900px) {
-  .toolbar-card {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 14px;
-  }
-  .search-filter-wrap {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .search-input {
-    max-width: 100%;
-  }
-  .toggle-stats-wrap {
-    justify-content: space-between;
-  }
-}
-
 @media (max-width: 768px) {
   .scheduler-page {
     height: auto;
@@ -1190,12 +633,6 @@ onBeforeUnmount(() => {
   }
   .table-pagination {
     position: static;
-  }
-}
-
-@media (max-width: 640px) {
-  .metrics-grid {
-    grid-template-columns: 1fr;
   }
 }
 </style>

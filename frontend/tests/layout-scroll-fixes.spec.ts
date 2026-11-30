@@ -140,7 +140,10 @@ describe('layout and scrolling audit fixes', () => {
   })
 
   it('uses a balanced 2x2 Bento grid, equal-height chart rows, and responsive pie legend on Dashboard', () => {
-    const dashboard = read('src/views/Dashboard.vue')
+    const dashboard =
+      read('src/views/Dashboard.vue') +
+      '\n' +
+      read('src/components/dashboard/DashboardBentoSummary.vue')
     expect(dashboard).toContain('class="dashboard-content"')
     expect(dashboard).toMatch(
       /\.dashboard-content\s*\{[\s\S]*?display:\s*flex;[\s\S]*?flex-direction:\s*column;[\s\S]*?gap:\s*var\(--mf-spacing-md\);/,
