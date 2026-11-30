@@ -2,7 +2,9 @@
 #include "application/market/usecases.h"
 #include "application/portfolio/usecases.h"
 #include "application/asset/usecases.h"
+#include "application/transaction/usecases.h"
 #include "application/report/commands.h"
+#include "services/market/quote_driver.h"
 #include "services/report_asset_service.h"
 #include "domain/auth/repository.h"
 #include "infrastructure/repositories/ledger_snapshot_repo_impl.h"
@@ -341,6 +343,295 @@ int main(void) {
         unlink(shm2);
         unlink(wal2);
         printf("PASS: test_holding_daily_pnl_e2e\n");
+    }
+
+    /* Unit tests: historical quote/NAV parsers across mutual fund, SGE gold, Tencent CN/HK/US, Yahoo */
+    {
+        struct tm tm1 = {.tm_year = 2026 - 1900, .tm_mon = 2, .tm_mday = 1, .tm_hour = 7};
+        struct tm tm2 = {.tm_year = 2026 - 1900, .tm_mon = 2, .tm_mday = 2, .tm_hour = 7};
+        struct tm tm3 = {.tm_year = 2026 - 1900, .tm_mon = 2, .tm_mday = 3, .tm_hour = 7};
+        long long ts1 = (long long)timegm(&tm1) * 1000LL;
+        long long ts2 = (long long)timegm(&tm2) * 1000LL;
+        long long ts3 = (long long)timegm(&tm3) * 1000LL;
+
+        char em_js[512];
+        snprintf(em_js,
+                 sizeof(em_js),
+                 "var ishb=false;var Data_netWorthTrend = ["
+                 "{\"x\":%lld,\"y\":1.2000,\"equityReturn\":0},"
+                 "{\"x\":%lld,\"y\":1.2600,\"equityReturn\":5},"
+                 "{\"x\":%lld,\"y\":1.2400,\"equityReturn\":-1.59}"
+                 "];var Data_ACWorthTrend=[];",
+                 ts1,
+                 ts2,
+                 ts3);
+        market_history_bar_t em_bars[8];
+        int                  em_cnt = 0;
+        assert(driver_eastmoney_parse_pingzhongdata(
+                   em_js, "2026-03-02", "2026-03-03", em_bars, 8, &em_cnt) == 0);
+        assert(em_cnt == 2);
+        assert(strcmp(em_bars[0].date, "2026-03-02") == 0);
+        assert(fabs(em_bars[0].close_price - 1.26) < 1e-6);
+        assert(fabs(em_bars[0].prev_close - 1.20) < 1e-6);
+        assert(strcmp(em_bars[1].date, "2026-03-03") == 0);
+        assert(fabs(em_bars[1].close_price - 1.24) < 1e-6);
+        assert(strcmp(em_bars[1].currency, "CNY") == 0);
+
+        const char* sge_json =
+            "{\"rc\":0,\"data\":{\"code\":\"AU9999\",\"preKPrice\":675.00,"
+            "\"klines\":[\"2026-03-02,676.00,680.50,682.00,674.00,1000\","
+            "\"2026-03-03,680.50,678.00,681.00,676.00,900\"]}}";
+        market_history_bar_t sge_bars[8];
+        int                  sge_cnt = 0;
+        assert(driver_eastmoney_parse_sge_kline(
+                   sge_json, "2026-03-02", "2026-03-03", sge_bars, 8, &sge_cnt) == 0);
+        assert(sge_cnt == 2);
+        assert(fabs(sge_bars[0].prev_close - 675.0) < 1e-6);
+        assert(fabs(sge_bars[0].close_price - 680.5) < 1e-6);
+        assert(fabs(sge_bars[1].prev_close - 680.5) < 1e-6);
+        assert(fabs(sge_bars[1].close_price - 678.0) < 1e-6);
+
+        const char* tc_json =
+            "{\"code\":0,\"data\":{\"sh518880\":{\"day\":["
+            "[\"2026-03-02\",\"11.368\",\"11.417\",\"11.419\",\"11.214\",\"100\"],"
+            "[\"2026-03-03\",\"11.418\",\"11.259\",\"11.418\",\"11.202\",\"100\"]]}}}";
+        market_history_bar_t tc_bars[8];
+        int                  tc_cnt = 0;
+        assert(driver_tencent_parse_kline_json(
+                   tc_json, "sh518880", "CNY", "2026-03-02", "2026-03-03", tc_bars, 8, &tc_cnt) ==
+               0);
+        assert(tc_cnt == 2);
+        assert(fabs(tc_bars[0].close_price - 11.417) < 1e-6);
+        assert(fabs(tc_bars[1].prev_close - 11.417) < 1e-6);
+        assert(fabs(tc_bars[1].close_price - 11.259) < 1e-6);
+
+        /* US market close at 16:00 EST (21:00 UTC) -> +8h would be next day without gmtoffset */
+        struct tm us_tm = {.tm_year = 2026 - 1900, .tm_mon = 2, .tm_mday = 2, .tm_hour = 21};
+        long long us_ts = (long long)timegm(&us_tm);
+        char      yh_json[512];
+        snprintf(yh_json,
+                 sizeof(yh_json),
+                 "{\"chart\":{\"result\":[{\"meta\":{\"currency\":\"USD\",\"gmtoffset\":-18000,"
+                 "\"chartPreviousClose\":260.0},\"timestamp\":[%lld],"
+                 "\"indicators\":{\"quote\":[{\"close\":[264.72]}]}}]}}",
+                 us_ts);
+        market_history_bar_t yh_bars[4];
+        int                  yh_cnt = 0;
+        assert(driver_yahoo_parse_history_json(
+                   yh_json, "2026-03-02", "2026-03-02", yh_bars, 4, &yh_cnt) == 0);
+        assert(yh_cnt == 1);
+        assert(strcmp(yh_bars[0].date, "2026-03-02") == 0);
+        assert(strcmp(yh_bars[0].currency, "USD") == 0);
+        assert(fabs(yh_bars[0].prev_close - 260.0) < 1e-6);
+        assert(fabs(yh_bars[0].close_price - 264.72) < 1e-6);
+
+        printf("PASS: test_historical_quote_parsers\n");
+    }
+
+    /* Unit test: pure domain historical daily PnL replay + clearance day + additive telescoping */
+    {
+        currency_t cur = CURRENCY_CNY;
+        const char* p_dates[4] = {"2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05"};
+        double      p_vals[4] = {10.0, 10.5, 10.2, 10.4};
+        mf_portfolio_price_point_t prices[4] = {0};
+        for (int i = 0; i < 4; i++) {
+            snprintf(prices[i].price_date, sizeof(prices[i].price_date), "%s", p_dates[i]);
+            price_from_double(p_vals[i], 4, cur, &prices[i].price);
+        }
+
+        mf_portfolio_trade_event_t events[4] = {0};
+        events[0].asset_id = 1;
+        snprintf(events[0].type, sizeof(events[0].type), "buy");
+        snprintf(events[0].tx_date, sizeof(events[0].tx_date), "2026-03-02");
+        quantity_from_double(100.0, 4, &events[0].quantity);
+        money_from_double(1000.0, cur, &events[0].amount);
+        price_from_double(10.0, 4, cur, &events[0].price);
+        money_from_double(2.0, cur, &events[0].fee);
+
+        events[1].asset_id = 1;
+        snprintf(events[1].type, sizeof(events[1].type), "buy");
+        snprintf(events[1].tx_date, sizeof(events[1].tx_date), "2026-03-04");
+        quantity_from_double(50.0, 4, &events[1].quantity);
+        money_from_double(510.0, cur, &events[1].amount);
+        price_from_double(10.2, 4, cur, &events[1].price);
+        money_from_double(1.0, cur, &events[1].fee);
+
+        events[2].asset_id = 1;
+        snprintf(events[2].type, sizeof(events[2].type), "dividend");
+        snprintf(events[2].tx_date, sizeof(events[2].tx_date), "2026-03-05");
+        money_from_double(15.0, cur, &events[2].amount);
+
+        /* Clearance on 2026-03-06 with NO price bar that day */
+        events[3].asset_id = 1;
+        snprintf(events[3].type, sizeof(events[3].type), "sell");
+        snprintf(events[3].tx_date, sizeof(events[3].tx_date), "2026-03-05");
+        quantity_from_double(50.0, 4, &events[3].quantity);
+        money_from_double(520.0, cur, &events[3].amount);
+        price_from_double(10.4, 4, cur, &events[3].price);
+        money_from_double(1.0, cur, &events[3].fee);
+
+        /* Add a full clearance event on 2026-03-06 separately via an expanded 5-event array */
+        mf_portfolio_trade_event_t events5[5] = {0};
+        memcpy(events5, events, sizeof(events));
+        events5[4].asset_id = 1;
+        snprintf(events5[4].type, sizeof(events5[4].type), "sell");
+        snprintf(events5[4].tx_date, sizeof(events5[4].tx_date), "2026-03-06");
+        quantity_from_double(100.0, 4, &events5[4].quantity);
+        money_from_double(1060.0, cur, &events5[4].amount);
+        price_from_double(10.6, 4, cur, &events5[4].price);
+        money_from_double(2.0, cur, &events5[4].fee);
+
+        mf_portfolio_daily_pnl_row_t* rows = NULL;
+        size_t                        row_cnt = 0;
+        assert(mf_portfolio_rule_replay_daily_pnl(1,
+                                                  cur,
+                                                  quantity_zero(),
+                                                  events5,
+                                                  5,
+                                                  prices,
+                                                  4,
+                                                  NULL,
+                                                  NULL,
+                                                  &rows,
+                                                  &row_cnt) == 0);
+        assert(row_cnt == 5);
+        double sum_pnl = 0.0;
+        for (size_t i = 0; i < row_cnt; i++) {
+            sum_pnl += money_to_double(rows[i].daily_pnl);
+        }
+        assert(fabs(money_to_double(rows[0].daily_pnl) - (-2.0)) < 1e-2);
+        assert(fabs(money_to_double(rows[1].daily_pnl) - 50.0) < 1e-2);
+        assert(fabs(money_to_double(rows[2].daily_pnl) - (-31.0)) < 1e-2);
+        assert(fabs(money_to_double(rows[3].daily_pnl) - 44.0) < 1e-2);
+        assert(fabs(money_to_double(rows[4].daily_pnl) - 18.0) < 1e-2);
+        /* Telescoping check: SUM(daily_pnl) == sell(519+1058) + div(15) - buy(1002+511) = 79.0 */
+        assert(fabs(sum_pnl - 79.0) < 1e-2);
+        free(rows);
+
+        printf("PASS: test_historical_daily_pnl_replay_identity\n");
+    }
+
+    /* E2E test: historical backfill + tx_usecase_update / tx_usecase_delete cascade rebuild */
+    {
+        const char* db3 = "/tmp/test_mf_hist_backfill_e2e.db";
+        unlink(db3);
+        char shm3[256], wal3[256];
+        snprintf(shm3, sizeof(shm3), "%s-shm", db3);
+        snprintf(wal3, sizeof(wal3), "%s-wal", db3);
+        unlink(shm3);
+        unlink(wal3);
+
+        config_secret_set_test_override("DB_DSN", db3);
+        csilk_db_pool_t* pool = NULL;
+        assert(db_init(&pool) == 0 && pool != NULL);
+        assert(db_run_migrations(pool) == 0);
+
+        int64_t uid = 0;
+        assert(mf_auth_repo_create(pool, "hist_bf_u", "hash_bf_123", &uid) == 0 && uid > 0);
+        char ustr[32];
+        snprintf(ustr, sizeof(ustr), "%lld", (long long)uid);
+
+        csilk_json_t* lr = csilk_db_query_param_json(
+            pool,
+            "INSERT INTO ledgers (owner_id, name, currency, is_default) VALUES (?, 'BF', 'CNY', 1) RETURNING id",
+            (const char*[]){ustr, NULL});
+        int64_t lid = db_get_int(csilk_json_array_get(lr, 0), "id");
+        csilk_json_free(lr);
+        char lstr[32];
+        snprintf(lstr, sizeof(lstr), "%lld", (long long)lid);
+
+        csilk_json_t* cr = csilk_db_query_param_json(
+            pool,
+            "INSERT INTO categories (user_id, name, type, asset_type, currency, ledger_id) "
+            "VALUES (?, 'Funds', 'asset', 'fund', 'CNY', ?) RETURNING id",
+            (const char*[]){ustr, lstr, NULL});
+        int64_t cid = db_get_int(csilk_json_array_get(cr, 0), "id");
+        csilk_json_free(cr);
+        char cstr[32];
+        snprintf(cstr, sizeof(cstr), "%lld", (long long)cid);
+
+        csilk_json_t* ar = csilk_db_query_param_json(
+            pool,
+            "INSERT INTO assets (user_id, ledger_id, category_id, name, currency, symbol, quote_source, "
+            "quantity, net_value, current_value, cost_basis) "
+            "VALUES (?, ?, ?, '历史回测基金', 'CNY', '110011', 'fund_cn', 0.0, 10.0, 0.0, 0.0) RETURNING id",
+            (const char*[]){ustr, lstr, cstr, NULL});
+        int64_t aid = db_get_int(csilk_json_array_get(ar, 0), "id");
+        csilk_json_free(ar);
+
+        create_tx_cmd_t buy_cmd = {.user_id = uid,
+                                   .ledger_id = lid,
+                                   .asset_id = aid,
+                                   .type = "buy",
+                                   .amount = 1000.0,
+                                   .price = 10.0,
+                                   .quantity = 100.0,
+                                   .fee = 5.0,
+                                   .currency = "CNY",
+                                   .date = "2026-03-02"};
+        tx_usecase_result_t tres = {0};
+        assert(tx_usecase_create(pool, &buy_cmd, &tres) == 0 && tres.created_id > 0);
+
+        create_tx_cmd_t sell_cmd = {.user_id = uid,
+                                    .ledger_id = lid,
+                                    .asset_id = aid,
+                                    .type = "sell",
+                                    .amount = 420.0,
+                                    .price = 10.5,
+                                    .quantity = 40.0,
+                                    .fee = 2.0,
+                                    .currency = "CNY",
+                                    .date = "2026-03-04"};
+        assert(tx_usecase_create(pool, &sell_cmd, &tres) == 0 && tres.created_id > 0);
+        int64_t sell_tx_id = tres.created_id;
+
+        setenv("MINEFOLIO_MARKET_MOCK_HISTORY",
+               "2026-03-01:9.90,2026-03-02:10.00,2026-03-03:10.50,2026-03-04:10.20,2026-03-05:10.80",
+               1);
+        setenv("MINEFOLIO_MARKET_MOCK_CURRENCY", "CNY", 1);
+
+        csilk_json_t*           bf_res = NULL;
+        market_usecase_result_t mres = {0};
+        assert(market_usecase_backfill_asset_history(
+                   pool, uid, aid, "2026-03-02", "2026-03-05", 0, &bf_res, &mres) == 0);
+        assert(db_get_int(bf_res, "bars_fetched") >= 4);
+        assert(db_get_int(bf_res, "days_rebuilt") == 4);
+        csilk_json_free(bf_res);
+
+        query_daily_pnl_cmd_t dcmd = {.user_id = uid,
+                                      .ledger_id = lid,
+                                      .asset_id = aid,
+                                      .month = "2026-03",
+                                      .base_currency = "CNY"};
+        csilk_json_t*              d_resp = NULL;
+        portfolio_usecase_result_t pres = {0};
+        assert(portfolio_usecase_get_daily_pnl_history(pool, &dcmd, &d_resp, &pres) == 0);
+        /* 03-02:-5, 03-03:+50, 03-04:-20, 03-05:+36 => +61.00 */
+        assert(fabs(db_get_num(d_resp, "period_pnl") - 61.0) < 1e-2);
+        assert(csilk_json_array_size(csilk_json_get(d_resp, "days")) == 4);
+        csilk_json_free(d_resp);
+
+        /* Edit sell fee from 2 -> 12 -> triggers auto-rebuild -> period_pnl = +51.00 */
+        update_tx_cmd_t ucmd = {.user_id = uid, .tx_id = sell_tx_id, .fee = 12.0};
+        assert(tx_usecase_update(pool, &ucmd, &tres) == 0);
+        assert(portfolio_usecase_get_daily_pnl_history(pool, &dcmd, &d_resp, &pres) == 0);
+        assert(fabs(db_get_num(d_resp, "period_pnl") - 51.0) < 1e-2);
+        csilk_json_free(d_resp);
+
+        /* Delete sell tx -> 100 shares on 03-04 & 03-05 -> -5 +50 -30 +60 = +75.00 */
+        delete_tx_cmd_t dtx_cmd = {.user_id = uid, .tx_id = sell_tx_id};
+        assert(tx_usecase_delete(pool, &dtx_cmd, &tres) == 0);
+        assert(portfolio_usecase_get_daily_pnl_history(pool, &dcmd, &d_resp, &pres) == 0);
+        assert(fabs(db_get_num(d_resp, "period_pnl") - 75.0) < 1e-2);
+        csilk_json_free(d_resp);
+
+        unsetenv("MINEFOLIO_MARKET_MOCK_HISTORY");
+        unsetenv("MINEFOLIO_MARKET_MOCK_CURRENCY");
+        csilk_db_pool_free(pool);
+        unlink(db3);
+        unlink(shm3);
+        unlink(wal3);
+        printf("PASS: test_historical_backfill_and_tx_rebuild_e2e\n");
     }
 
     return 0;
