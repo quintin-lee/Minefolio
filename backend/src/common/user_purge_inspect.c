@@ -58,6 +58,11 @@ static const mf_purge_table_spec_t k_purge_tables[] = {
     {"budgets",
      "SELECT COUNT(*) AS v FROM budgets WHERE user_id = ?",                    "DELETE FROM budgets WHERE user_id = ? OR category_id IN ("
      "SELECT id FROM categories WHERE user_id = ?)",                            2},
+    {"holding_daily_pnl",
+     "SELECT COUNT(*) AS v FROM holding_daily_pnl WHERE user_id = ?",
+     "DELETE FROM holding_daily_pnl WHERE user_id = ? OR asset_id IN ("
+     "SELECT id FROM assets WHERE user_id = ?)",
+     2},
     {"asset_price_history",
      "SELECT COUNT(*) AS v FROM asset_price_history WHERE asset_id IN ("
      "SELECT id FROM assets WHERE user_id = ?)",                               "DELETE FROM asset_price_history WHERE asset_id IN ("

@@ -241,6 +241,7 @@ test_auto_baseline_existing_database(void)
                "name TEXT, parent_id INTEGER, type TEXT NOT NULL DEFAULT 'asset', sort_order INTEGER DEFAULT 0);"
                "INSERT INTO categories (id, user_id, ledger_id, name) VALUES (20, 1, NULL, 'legacy');"
                "CREATE TABLE assets (id INTEGER PRIMARY KEY, user_id INTEGER, ledger_id INTEGER, category_id INTEGER, currency TEXT DEFAULT 'CNY');"
+               "CREATE TABLE asset_price_history (id INTEGER PRIMARY KEY, asset_id INTEGER, price_date DATE, price DECIMAL(18,4), currency TEXT DEFAULT 'CNY', created_at TIMESTAMP);"
                "CREATE TABLE transactions (id INTEGER PRIMARY KEY, user_id INTEGER, ledger_id INTEGER, "
                "asset_id INTEGER, linked_asset_id INTEGER, category_id INTEGER, transaction_type TEXT, amount DECIMAL(18,2), transaction_date TEXT);"
                "CREATE TABLE daily_expenses (id INTEGER PRIMARY KEY, user_id INTEGER, ledger_id INTEGER, category_id INTEGER, expense_date TEXT);"

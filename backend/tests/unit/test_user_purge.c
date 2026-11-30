@@ -174,6 +174,11 @@ seed_user_all_42_tables(csilk_db_pool_t* pool,
     exec_ok(pool,
             "INSERT INTO asset_price_history (asset_id, price_date, price) VALUES (?, '2026-11-01', 1.2)",
             (const char*[]){a1s, NULL});
+    exec_ok(pool,
+            "INSERT INTO holding_daily_pnl (user_id, ledger_id, asset_id, pnl_date, quantity, "
+            "prev_net_value, net_value, prev_market_value, market_value, daily_pnl, daily_pnl_pct) "
+            "VALUES (?, ?, ?, '2026-11-01', 10, 1.0, 1.2, 10, 12, 2, 20)",
+            (const char*[]){u, ls, a1s, NULL});
 
     int64_t tx1 = insert_get_id(
         pool,
