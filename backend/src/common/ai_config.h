@@ -39,6 +39,7 @@ typedef struct {
     char           default_model[128];   /**< 默认选用的模型标识 */
     int            context_size;         /**< 上下文对话历史携带的最大消息条数（默认 20） */
     char           system_prompt[2048];  /**< 全局系统提示词预设 */
+    char           privacy_mode[32];     /**< 数据隐私脱敏模式：full / quantized / ratio_only */
 } ai_config_t;
 
 /**

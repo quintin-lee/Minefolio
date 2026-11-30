@@ -248,6 +248,16 @@ exec_get_budget_status(const ai_tool_t*         tool,
         csilk_json_free(hist_avg);
     }
 
+    size_t cat_sz = csilk_json_array_size(cat_arr);
+    for (size_t i = 0; i < cat_sz; i++) {
+        csilk_json_t* item = csilk_json_array_get(cat_arr, i);
+        double        c_spent = db_get_num(item, "spent_amount");
+        double        share_pct =
+            (spent_amount > 0.0 && c_spent > 0.0) ? round((c_spent / spent_amount) * 10000.0) / 100.0
+                                                  : 0.0;
+        csilk_json_add_number(item, "spent_share_pct", share_pct);
+    }
+
     const char* total_budget_source = "historical_avg";
     if (monthly_limit > 0.0) {
         total_budget_amount = monthly_limit;
@@ -275,6 +285,9 @@ exec_get_budget_status(const ai_tool_t*         tool,
     }
 
     csilk_json_t* res = csilk_json_object();
+    if (ai_tool_effective_privacy_mode(ctx) == AI_PRIVACY_RATIO_ONLY) {
+        csilk_json_add_string(res, "privacy_mode", "ratio_only");
+    }
     csilk_json_add_string(res, "month", month_str);
     csilk_json_add_string(res, "total_budget_source", total_budget_source);
     csilk_json_add_number(res, "elapsed_days", (double)elapsed_days);
@@ -430,6 +443,36 @@ exec_get_dca_plans(const ai_tool_t* tool, const ai_tool_context_t* ctx, const cs
     csilk_json_t* plans =
         dca_usecase_list_plans(ctx->pool, ctx->user_id, ledger_id, page, page_size, status, &total);
     csilk_json_t* summary = dca_usecase_plan_summary(ctx->pool, ctx->user_id, ledger_id);
+
+    if (ai_tool_effective_privacy_mode(ctx) == AI_PRIVACY_RATIO_ONLY) {
+        double sum_amt = 0.0;
+        if (plans && csilk_json_is_array(plans)) {
+            size_t pn = csilk_json_array_size(plans);
+            for (size_t i = 0; i < pn; i++) {
+                double a = db_get_num(csilk_json_array_get(plans, i), "amount");
+                if (a > 0.0) {
+                    sum_amt += a;
+                }
+            }
+            for (size_t i = 0; i < pn; i++) {
+                csilk_json_t* it = csilk_json_array_get(plans, i);
+                double        a = db_get_num(it, "amount");
+                double wp = (sum_amt > 0.0 && a > 0.0) ? round((a / sum_amt) * 10000.0) / 100.0 : 0.0;
+                csilk_json_add_number(it, "weight_pct", wp);
+            }
+        }
+        csilk_json_t* res = csilk_json_object();
+        csilk_json_add_string(res, "privacy_mode", "ratio_only");
+        csilk_json_add_number(res, "ledger_id", (double)ledger_id);
+        csilk_json_add_number(res, "total", (double)total);
+        csilk_json_add_number(res, "page", (double)page);
+        csilk_json_add_number(res, "page_size", (double)page_size);
+        if (summary) {
+            csilk_json_add_object(res, "summary", summary);
+        }
+        csilk_json_add_array(res, "plans", plans ? plans : csilk_json_array());
+        return ai_tool_json_serialize_free(res);
+    }
 
     csilk_json_t* res = csilk_json_object();
     csilk_json_add_number(res, "ledger_id", (double)ledger_id);

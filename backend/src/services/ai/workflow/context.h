@@ -15,6 +15,7 @@ typedef struct {
     csilk_json_t*    shared_state;
     volatile bool*   cancel_token;      /* SSE 断开/客户端取消 → 置位；NULL = 不检查 */
     char             user_prompt[2048]; /* 用户发起工作流的展示提示（落库到会话历史） */
+    char             privacy_mode[32];  /* 请求级隐私脱敏模式覆盖：full / quantized / ratio_only */
 } ai_wf_context_t;
 
 /**

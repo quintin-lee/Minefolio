@@ -7,6 +7,22 @@ extern "C" {
 #endif
 
 /**
+ * AI 数据隐私脱敏模式（单调严格递增：full < quantized < ratio_only）。
+ */
+typedef enum {
+    AI_PRIVACY_FULL = 0,       /**< 完整数据（仍强制 PII 脱敏与 user_id 丢弃） */
+    AI_PRIVACY_QUANTIZED = 1,  /**< 金额数量级量化（1 位有效数字） */
+    AI_PRIVACY_RATIO_ONLY = 2, /**< 纯比例模式（剔除所有绝对金额与持仓份额，仅保留占比与无量纲指标） */
+} ai_privacy_mode_t;
+
+ai_privacy_mode_t ai_privacy_mode_parse(const char* s);
+const char*       ai_privacy_mode_to_string(ai_privacy_mode_t mode);
+ai_privacy_mode_t ai_privacy_mode_from_env(void);
+ai_privacy_mode_t ai_privacy_mode_effective(ai_privacy_mode_t env_mode,
+                                            ai_privacy_mode_t cfg_mode,
+                                            ai_privacy_mode_t req_mode);
+
+/**
  * 是否启用「金额分级脱敏」模式。
  *
  * 分级策略：
@@ -50,11 +66,14 @@ void ai_mask_pii_text(const char* in, char* out, size_t out_len);
  * @return 调用方负责 free 的字符串
  */
 char* ai_mask_tool_result(const char* tool_name, const char* raw_json);
+char* ai_mask_tool_result_ex(const char*       tool_name,
+                             const char*       raw_json,
+                             ai_privacy_mode_t mode);
 
 /**
  * 对工作流注入 LLM 的结构化财务上下文 JSON 脱敏。
  *
- * 与 ai_mask_tool_result 同一套规则（强制 PII + 可选金额量化），
+ * 与 ai_mask_tool_result 同一套规则（强制 PII + 可选金额量化 / 纯比例脱敏），
  * 额外：未通过 JSON 解析时退化为整体 PII 文本脱敏。
  *
  * @param workflow_id 工作流标识（仅用于日志，当前不参与策略分派）
@@ -62,6 +81,9 @@ char* ai_mask_tool_result(const char* tool_name, const char* raw_json);
  * @return 调用方负责 free 的字符串
  */
 char* ai_mask_workflow_context(const char* workflow_id, const char* json);
+char* ai_mask_workflow_context_ex(const char*       workflow_id,
+                                  const char*       json,
+                                  ai_privacy_mode_t mode);
 
 #ifdef __cplusplus
 }

@@ -56,3 +56,11 @@ int ai_service_stream_report(csilk_ctx_t* c,
                              const char*  workflow_title,
                              const char*  structured_data_json,
                              const char*  user_prompt);
+
+int ai_service_stream_report_ex(csilk_ctx_t* c,
+                                int64_t      user_id,
+                                int64_t      session_id,
+                                const char*  workflow_title,
+                                const char*  structured_data_json,
+                                const char*  user_prompt,
+                                const char*  req_privacy_mode);

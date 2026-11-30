@@ -9,6 +9,7 @@
 #include "infrastructure/repositories/ai_repo_impl.h"
 #include "common/db.h"
 #include "common/ledger_utils.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -184,6 +185,25 @@ exec_get_expense_by_tag(const ai_tool_t*         tool,
     snprintf(month_buf, sizeof(month_buf), "%04d-%02d", year, month);
 
     csilk_json_t* res = csilk_json_object();
+    if (ai_tool_effective_privacy_mode(ctx) == AI_PRIVACY_RATIO_ONLY) {
+        double tag_sum = 0.0;
+        if (by_tag && csilk_json_is_array(by_tag)) {
+            size_t tn = csilk_json_array_size(by_tag);
+            for (size_t i = 0; i < tn; i++) {
+                double a = db_get_num(csilk_json_array_get(by_tag, i), "amount");
+                if (a > 0.0) {
+                    tag_sum += a;
+                }
+            }
+            for (size_t i = 0; i < tn; i++) {
+                csilk_json_t* it = csilk_json_array_get(by_tag, i);
+                double        a = db_get_num(it, "amount");
+                double sp = (tag_sum > 0.0 && a > 0.0) ? round((a / tag_sum) * 10000.0) / 100.0 : 0.0;
+                csilk_json_add_number(it, "share_pct", sp);
+            }
+        }
+        csilk_json_add_string(res, "privacy_mode", "ratio_only");
+    }
     csilk_json_add_string(res, "month", month_buf);
     csilk_json_add_number(res, "ledger_id", (double)ledger_id);
     csilk_json_add_number(res, "total_income", money_to_double(mres.total_income));
@@ -326,6 +346,25 @@ exec_get_accounts(const ai_tool_t* tool, const ai_tool_context_t* ctx, const csi
     }
 
     csilk_json_t* res = csilk_json_object();
+    if (ai_tool_effective_privacy_mode(ctx) == AI_PRIVACY_RATIO_ONLY) {
+        double acct_sum = 0.0;
+        if (list && csilk_json_is_array(list)) {
+            size_t an = csilk_json_array_size(list);
+            for (size_t i = 0; i < an; i++) {
+                double tv = db_get_num(csilk_json_array_get(list, i), "total_value");
+                if (tv > 0.0) {
+                    acct_sum += tv;
+                }
+            }
+            for (size_t i = 0; i < an; i++) {
+                csilk_json_t* it = csilk_json_array_get(list, i);
+                double        tv = db_get_num(it, "total_value");
+                double wp = (acct_sum > 0.0 && tv > 0.0) ? round((tv / acct_sum) * 10000.0) / 100.0 : 0.0;
+                csilk_json_add_number(it, "weight_pct", wp);
+            }
+        }
+        csilk_json_add_string(res, "privacy_mode", "ratio_only");
+    }
     csilk_json_add_number(res, "ledger_id", (double)ledger_id);
     csilk_json_add_number(res, "total", (double)total);
     csilk_json_add_number(res, "page", (double)page);

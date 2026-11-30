@@ -37,22 +37,33 @@ copy_json_field(csilk_json_t*       dst,
 static void
 copy_pagination_metadata(csilk_json_t* dst, const csilk_json_t* src)
 {
+    copy_json_field(dst, src, "privacy_mode", "privacy_mode");
+    copy_json_field(dst, src, "notice", "notice");
     copy_json_field(dst, src, "total", "total");
     copy_json_field(dst, src, "page", "page");
     copy_json_field(dst, src, "page_size", "page_size");
 }
 
 static csilk_json_t*
-project_asset_item(const csilk_json_t* item)
+project_asset_item(const csilk_json_t* item, bool is_ratio)
 {
     csilk_json_t* out = csilk_json_object();
     copy_json_field(out, item, "id", "id");
     copy_json_field(out, item, "name", "name");
     copy_json_field(out, item, "asset_type", "asset_type");
     copy_json_field(out, item, "currency", "currency");
-    copy_json_field(out, item, "balance", "balance");
-    copy_json_field(out, item, "current_value", "current_value");
-    copy_json_field(out, item, "cost_basis", "cost_basis");
+    if (is_ratio) {
+        copy_json_field(out, item, "symbol", "symbol");
+        copy_json_field(out, item, "account_id", "account_id");
+        copy_json_field(out, item, "account_name", "account_name");
+        copy_json_field(out, item, "is_liability", "is_liability");
+        copy_json_field(out, item, "weight_pct", "weight_pct");
+        copy_json_field(out, item, "return_pct", "return_pct");
+    } else {
+        copy_json_field(out, item, "balance", "balance");
+        copy_json_field(out, item, "current_value", "current_value");
+        copy_json_field(out, item, "cost_basis", "cost_basis");
+    }
     return out;
 }
 
@@ -139,7 +150,7 @@ ai_project_tool_result(const char* tool_name, const char* raw_json)
             }
             csilk_json_t* proj_item = NULL;
             if (is_assets) {
-                proj_item = project_asset_item(elem);
+                proj_item = project_asset_item(elem, false);
             } else if (is_expenses) {
                 proj_item = project_expense_item(elem);
             } else {
@@ -192,7 +203,8 @@ ai_project_tool_result(const char* tool_name, const char* raw_json)
                 }
                 csilk_json_t* proj_item = NULL;
                 if (is_assets) {
-                    proj_item = project_asset_item(elem);
+                    const char* pm = csilk_json_get_string(parsed, "privacy_mode");
+                    proj_item = project_asset_item(elem, pm && strcmp(pm, "ratio_only") == 0);
                 } else if (is_expenses) {
                     proj_item = project_expense_item(elem);
                 } else {

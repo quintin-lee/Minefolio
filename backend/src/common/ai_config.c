@@ -125,6 +125,8 @@ ai_config_parse_root(const csilk_json_t* root, ai_config_t* out)
     if (sp) {
         snprintf(out->system_prompt, sizeof(out->system_prompt), "%s", sp);
     }
+    const char* pm = csilk_json_get_string(root, "privacy_mode");
+    snprintf(out->privacy_mode, sizeof(out->privacy_mode), "%s", (pm && pm[0]) ? pm : "full");
     return 0;
 }
 
@@ -211,6 +213,8 @@ ai_config_save(const char* path, const ai_config_t* cfg)
     csilk_json_add_string(root, "default_model", cfg->default_model);
     csilk_json_add_int(root, "context_size", cfg->context_size);
     csilk_json_add_string(root, "system_prompt", cfg->system_prompt);
+    csilk_json_add_string(
+        root, "privacy_mode", cfg->privacy_mode[0] ? cfg->privacy_mode : "full");
 
     size_t slen = 0;
     char*  json = csilk_json_serialize(root, &slen);

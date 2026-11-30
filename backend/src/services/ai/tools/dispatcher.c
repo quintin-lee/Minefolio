@@ -1,6 +1,7 @@
 #include "services/ai/tools/dispatcher.h"
 #include "services/ai/tools/projection.h"
 #include "services/ai/tools/mask.h"
+#include "services/ai/tools/tool_helpers.h"
 #include "services/ai/tools/validation.h"
 #include "services/ai/tools/mcp/mcp_bridge.h"
 #include "services/ai/policy/policy.h"
@@ -9,6 +10,61 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+static bool
+is_ratio_only_blocked_write_tool(const char* tool_name)
+{
+    if (!tool_name || !tool_name[0]) {
+        return false;
+    }
+    static const char* blocked[] = {
+        "propose_daily_expense",
+        "confirm_proposed_daily_expense",
+        "propose_update_daily_expense",
+        "confirm_proposed_update_daily_expense",
+        "propose_delete_daily_expense",
+        "confirm_proposed_delete_daily_expense",
+        "propose_transfer",
+        "confirm_proposed_transfer",
+        "propose_transaction",
+        "confirm_proposed_transaction",
+        "propose_update_transaction",
+        "confirm_proposed_update_transaction",
+        "propose_delete_transaction",
+        "confirm_proposed_delete_transaction",
+        "propose_batch_actions",
+        "confirm_proposed_batch",
+        "confirm_proposed_batch_actions",
+        "propose_create_asset",
+        "confirm_proposed_create_asset",
+        "propose_update_asset",
+        "confirm_proposed_update_asset",
+        "propose_delete_asset",
+        "confirm_proposed_delete_asset",
+        "propose_set_budget",
+        "confirm_proposed_set_budget",
+        "propose_delete_budget",
+        "confirm_proposed_delete_budget",
+        "propose_savings_goal",
+        "confirm_proposed_savings_goal",
+        "propose_delete_savings_goal",
+        "confirm_proposed_delete_savings_goal",
+        "propose_create_dca_plan",
+        "confirm_proposed_create_dca_plan",
+        "propose_update_dca_plan",
+        "confirm_proposed_update_dca_plan",
+        "propose_toggle_dca_plan",
+        "confirm_proposed_toggle_dca_plan",
+        "propose_delete_dca_plan",
+        "confirm_proposed_delete_dca_plan",
+    };
+    for (size_t i = 0; i < sizeof(blocked) / sizeof(blocked[0]); i++) {
+        if (strcmp(tool_name, blocked[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
 
 static bool
 is_error_meta_key(const char* k)
@@ -111,12 +167,14 @@ ai_tool_dispatch_parsed(const ai_tool_context_t* ctx,
         return strdup("{\"error\":\"missing tool name\"}");
     }
 
+    ai_privacy_mode_t privacy_mode = ai_tool_effective_privacy_mode(ctx);
+
     /* 1.5 MCP 前缀路由 (MCP Tool Resolver) — 远端工具直接经 mcp_bridge 分发，
        不进入内置 ai_tool_find / schema / 业务校验；R-MCP 策略与审计在 bridge 内完成。
        远端结果同样必须 PII 脱敏后再回灌 LLM。 */
     if (strncmp(tool_name, "mcp:", 4) == 0) {
         char* mcp_result = mcp_bridge_dispatch(ctx, tool_name, args);
-        char* masked = ai_mask_tool_result(tool_name, mcp_result);
+        char* masked = ai_mask_tool_result_ex(tool_name, mcp_result, privacy_mode);
         free(mcp_result);
         return masked ? masked : strdup("{\"error\":\"empty tool execution result\"}");
     }
@@ -166,6 +224,33 @@ ai_tool_dispatch_parsed(const ai_tool_context_t* ctx,
         ai_audit_log(&audit);
 
         return strdup("{\"error\":\"internal_only_tool: blocked from model dispatch\"}");
+    }
+
+    if (privacy_mode == AI_PRIVACY_RATIO_ONLY && is_ratio_only_blocked_write_tool(tool_name)) {
+        ai_audit_record_t audit = {
+            .stage = AI_AUDIT_STAGE_REJECTION,
+            .actor_id = ctx->user_id,
+            .session_id = ctx->session_id,
+            .risk = tool->risk,
+            .timestamp = (int64_t)time(NULL),
+            .success = false,
+        };
+        snprintf(audit.tool, sizeof(audit.tool), "%s", tool_name ? tool_name : "");
+        snprintf(audit.arguments_hash, sizeof(audit.arguments_hash), "%s", args_hash);
+        snprintf(audit.error_message,
+                 sizeof(audit.error_message),
+                 "%s",
+                 "Write proposal blocked in AI ratio_only privacy mode");
+        snprintf(audit.result_summary,
+                 sizeof(audit.result_summary),
+                 "%s",
+                 "Blocked financial write proposal under ratio_only privacy mode");
+        ai_audit_log(&audit);
+
+        return strdup(
+            "{\"error\":\"当前已开启 AI "
+            "纯比例隐私模式（ratio_only），已禁止读取历史金额或执行资金写入提案；"
+            "如需记账/修改记录，请关闭纯比例模式或切换本地模型。\"}");
     }
 
     /* 3. 参数模式校验 (Schema Validator) */
@@ -298,7 +383,7 @@ ai_tool_dispatch_parsed(const ai_tool_context_t* ctx,
     /* 数据脱敏层：仅纯错误元信息跳过脱敏；携带业务字段或非 JSON 载荷强制经脱敏层，
        防止外部/工具返回伪造 `"error":` 字段绕过 PII/金额脱敏。 */
     if (result && !pure_err) {
-        char* masked = ai_mask_tool_result(tool_name, result);
+        char* masked = ai_mask_tool_result_ex(tool_name, result, privacy_mode);
         if (masked) {
             free(result);
             result = masked;

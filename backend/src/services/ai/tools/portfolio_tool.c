@@ -99,16 +99,29 @@ exec_analyze_financial_health(const ai_tool_t*         tool,
         score += 10.0;
     }
 
+    double cash_ratio = (total_assets > 0.0) ? (liquid_cash / total_assets) * 100.0 : 0.0;
+    double final_score = score > 100.0 ? 100.0 : score;
+
     csilk_json_t* res = csilk_json_object();
-    csilk_json_add_number(res, "health_score", score > 100.0 ? 100.0 : score);
-    csilk_json_add_number(res, "liquid_cash", liquid_cash);
-    csilk_json_add_number(res, "avg_monthly_burn", avg_monthly_burn);
-    csilk_json_add_number(res, "runway_months", runway_months);
-    csilk_json_add_number(res, "invested_assets", invested_assets);
-    csilk_json_add_number(res, "total_assets", total_assets);
-    csilk_json_add_number(res, "total_liabilities", total_liabilities);
-    csilk_json_add_number(res, "debt_ratio_pct", debt_ratio);
-    csilk_json_add_number(res, "invest_ratio_pct", invest_ratio);
+    if (ai_tool_effective_privacy_mode(ctx) == AI_PRIVACY_RATIO_ONLY) {
+        csilk_json_add_string(res, "privacy_mode", "ratio_only");
+        csilk_json_add_number(res, "health_score", final_score);
+        csilk_json_add_number(res, "runway_months", round(runway_months * 100.0) / 100.0);
+        csilk_json_add_number(res, "cash_ratio_pct", round(cash_ratio * 100.0) / 100.0);
+        csilk_json_add_number(res, "debt_ratio_pct", round(debt_ratio * 100.0) / 100.0);
+        csilk_json_add_number(res, "invest_ratio_pct", round(invest_ratio * 100.0) / 100.0);
+    } else {
+        csilk_json_add_number(res, "health_score", final_score);
+        csilk_json_add_number(res, "liquid_cash", liquid_cash);
+        csilk_json_add_number(res, "avg_monthly_burn", avg_monthly_burn);
+        csilk_json_add_number(res, "runway_months", runway_months);
+        csilk_json_add_number(res, "invested_assets", invested_assets);
+        csilk_json_add_number(res, "total_assets", total_assets);
+        csilk_json_add_number(res, "total_liabilities", total_liabilities);
+        csilk_json_add_number(res, "cash_ratio_pct", round(cash_ratio * 100.0) / 100.0);
+        csilk_json_add_number(res, "debt_ratio_pct", debt_ratio);
+        csilk_json_add_number(res, "invest_ratio_pct", invest_ratio);
+    }
 
     size_t len = 0;
     char*  s = csilk_json_serialize(res, &len);

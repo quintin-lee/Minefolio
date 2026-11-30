@@ -124,9 +124,24 @@ key_is_amount(const char* k)
                                   "net_worth",
                                   "liquid_cash",
                                   "avg_burn",
+                                  "avg_monthly_burn",
                                   "avg_income",
                                   "monthly_income",
                                   "monthly_expense",
+                                  "monthly_limit",
+                                  "monthly_budget_limit",
+                                  "fee",
+                                  "current_amount",
+                                  "remaining_amount",
+                                  "spent_amount",
+                                  "budget_amount",
+                                  "projected_amount",
+                                  "hist_avg_amount",
+                                  "suggested_daily_limit_amount",
+                                  "total_value",
+                                  "unit_cost",
+                                  "avg_cost",
+                                  "cost",
                                   "net_savings",
                                   "invested_assets",
                                   "final_balance",
@@ -189,6 +204,102 @@ key_is_amount(const char* k)
         }
     }
     return false;
+}
+
+/* 纯比例模式下需彻底移除的字段：全部金额字段 + 可反推持仓规模的份额/均价侧信道字段 */
+static bool
+key_is_ratio_only_dropped(const char* k)
+{
+    if (!k || !k[0]) {
+        return false;
+    }
+    if (key_is_amount(k)) {
+        return true;
+    }
+    static const char* side_channels[] = {
+        "quantity",
+        "qty",
+        "shares",
+        "holding_quantity",
+        "avg_buy_price",
+        "buy_price",
+        "cost_price",
+        "price_per_unit",
+        "net_value",
+        "monthly_limit",
+        "budget_limit",
+        "suggested_daily_limit",
+    };
+    for (size_t i = 0; i < sizeof(side_channels) / sizeof(side_channels[0]); ++i) {
+        if (strcasecmp(k, side_channels[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool
+extract_array_elem_primary_value(const csilk_json_t* elem, double* out_val)
+{
+    if (!elem || !csilk_json_is_object(elem)) {
+        return false;
+    }
+    static const char* value_keys[] = {
+        "current_value",
+        "market_value",
+        "balance",
+        "amount",
+        "spent_amount",
+        "total_value",
+        "value",
+    };
+    for (size_t i = 0; i < sizeof(value_keys) / sizeof(value_keys[0]); ++i) {
+        const csilk_json_t* fv = csilk_json_get(elem, value_keys[i]);
+        if (fv && csilk_json_is_number(fv)) {
+            double v = csilk_json_number_value(fv);
+            if (isfinite(v)) {
+                *out_val = v;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static double
+scan_array_ratio_total(const csilk_json_t* arr, bool* out_should_inject)
+{
+    *out_should_inject = false;
+    if (!arr || !csilk_json_is_array(arr)) {
+        return 0.0;
+    }
+    size_t n = csilk_json_array_size(arr);
+    if (n == 0) {
+        return 0.0;
+    }
+    size_t obj_count = 0;
+    size_t with_weight = 0;
+    double pos_sum = 0.0;
+    for (size_t i = 0; i < n; ++i) {
+        const csilk_json_t* elem = csilk_json_array_get(arr, i);
+        if (!elem || !csilk_json_is_object(elem)) {
+            continue;
+        }
+        obj_count++;
+        if (csilk_json_get(elem, "weight_pct") || csilk_json_get(elem, "share_pct")) {
+            with_weight++;
+            continue;
+        }
+        double val = 0.0;
+        if (extract_array_elem_primary_value(elem, &val) && val > 0.0) {
+            pos_sum += val;
+        }
+    }
+    if (obj_count > 0 && with_weight == 0 && pos_sum > 0.0) {
+        *out_should_inject = true;
+        return pos_sum;
+    }
+    return 0.0;
 }
 
 /* --------------------------------------------------------------------------
@@ -441,8 +552,9 @@ mask_number_node(const csilk_json_t* v, const char* key, bool amounts, bool* cha
 }
 
 static csilk_json_t*
-mask_node(const csilk_json_t* v, const char* key, bool amounts, bool* changed)
+mask_node(const csilk_json_t* v, const char* key, ai_privacy_mode_t mode, bool* changed)
 {
+    bool amounts = (mode == AI_PRIVACY_QUANTIZED);
     if (!v) {
         return csilk_json_null();
     }
@@ -455,14 +567,15 @@ mask_node(const csilk_json_t* v, const char* key, bool amounts, bool* changed)
             if (!k) {
                 continue;
             }
-            if (key_is_dropped(k)) {
+            if (key_is_dropped(k) ||
+                (mode == AI_PRIVACY_RATIO_ONLY && key_is_ratio_only_dropped(k))) {
                 *changed = true;
                 continue;
             }
             /* k 是源文档 v 的借用指针（csilk add_* 不深拷键，序列化前依赖其存活）。
              * 直接借用、不 strdup/不 free；mask_json_or_text 保证在 free(parsed) 前
              * 完成 serialize，键名在此期间始终有效。 */
-            csilk_json_t* masked_child = mask_node(child, k, amounts, changed);
+            csilk_json_t* masked_child = mask_node(child, k, mode, changed);
             attach_node(out, k, masked_child, changed);
         }
         return out;
@@ -470,10 +583,24 @@ mask_node(const csilk_json_t* v, const char* key, bool amounts, bool* changed)
     if (csilk_json_is_array(v)) {
         csilk_json_t* out = csilk_json_array();
         size_t        size = csilk_json_array_size(v);
+        bool          inject_weight = false;
+        double        pos_sum =
+            (mode == AI_PRIVACY_RATIO_ONLY) ? scan_array_ratio_total(v, &inject_weight) : 0.0;
         for (size_t i = 0; i < size; ++i) {
             csilk_json_t* elem = csilk_json_array_get(v, i);
-            csilk_json_t* masked_elem = mask_node(elem, key, amounts, changed);
+            csilk_json_t* masked_elem = mask_node(elem, key, mode, changed);
             if (masked_elem) {
+                if (inject_weight && csilk_json_is_object(elem) &&
+                    csilk_json_is_object(masked_elem) && !csilk_json_get(elem, "weight_pct") &&
+                    !csilk_json_get(elem, "share_pct")) {
+                    double val = 0.0;
+                    double wp = 0.0;
+                    if (extract_array_elem_primary_value(elem, &val) && val > 0.0 && pos_sum > 0.0) {
+                        wp = round((val / pos_sum) * 10000.0) / 100.0;
+                    }
+                    csilk_json_add_number(masked_elem, "weight_pct", wp);
+                    *changed = true;
+                }
                 csilk_json_array_append(out, masked_elem);
             }
         }
@@ -496,8 +623,65 @@ mask_node(const csilk_json_t* v, const char* key, bool amounts, bool* changed)
  * 对外接口
  * -------------------------------------------------------------------------- */
 
+ai_privacy_mode_t
+ai_privacy_mode_parse(const char* s)
+{
+    if (!s || !s[0]) {
+        return AI_PRIVACY_FULL;
+    }
+    if (strcasecmp(s, "ratio_only") == 0 || strcasecmp(s, "ratio") == 0) {
+        return AI_PRIVACY_RATIO_ONLY;
+    }
+    if (strcasecmp(s, "quantized") == 0 || strcmp(s, "1") == 0) {
+        return AI_PRIVACY_QUANTIZED;
+    }
+    return AI_PRIVACY_FULL;
+}
+
+const char*
+ai_privacy_mode_to_string(ai_privacy_mode_t mode)
+{
+    switch (mode) {
+        case AI_PRIVACY_RATIO_ONLY:
+            return "ratio_only";
+        case AI_PRIVACY_QUANTIZED:
+            return "quantized";
+        default:
+            return "full";
+    }
+}
+
+ai_privacy_mode_t
+ai_privacy_mode_from_env(void)
+{
+    const char* pmode = getenv("MINEFOLIO_AI_PRIVACY_MODE");
+    if (pmode && pmode[0]) {
+        return ai_privacy_mode_parse(pmode);
+    }
+    const char* v = getenv("MINEFOLIO_AI_MASK_AMOUNTS");
+    if (v && strcmp(v, "1") == 0) {
+        return AI_PRIVACY_QUANTIZED;
+    }
+    return AI_PRIVACY_FULL;
+}
+
+ai_privacy_mode_t
+ai_privacy_mode_effective(ai_privacy_mode_t env_mode,
+                          ai_privacy_mode_t cfg_mode,
+                          ai_privacy_mode_t req_mode)
+{
+    ai_privacy_mode_t m = env_mode;
+    if ((int)cfg_mode > (int)m) {
+        m = cfg_mode;
+    }
+    if ((int)req_mode > (int)m) {
+        m = req_mode;
+    }
+    return m;
+}
+
 static bool
-is_skip_tool(const char* tool_name)
+is_skip_tool(const char* tool_name, ai_privacy_mode_t mode)
 {
     if (!tool_name || tool_name[0] == '\0') {
         return false;
@@ -516,18 +700,23 @@ is_skip_tool(const char* tool_name)
             return true;
         }
     }
+    if (mode == AI_PRIVACY_RATIO_ONLY) {
+        if (strcmp(tool_name, "calculate_compound_interest") == 0 ||
+            strcmp(tool_name, "calculate_loan_repayment") == 0) {
+            return true;
+        }
+    }
     return false;
 }
 
 bool
 ai_mask_amounts_enabled(void)
 {
-    const char* v = getenv("MINEFOLIO_AI_MASK_AMOUNTS");
-    return v && strcmp(v, "1") == 0;
+    return ai_privacy_mode_from_env() >= AI_PRIVACY_QUANTIZED;
 }
 
 static char*
-mask_json_or_text(const char* raw, bool amounts)
+mask_json_or_text(const char* raw, ai_privacy_mode_t mode)
 {
     if (!raw) {
         return NULL;
@@ -535,7 +724,7 @@ mask_json_or_text(const char* raw, bool amounts)
     csilk_json_t* parsed = csilk_json_parse(raw);
     if (parsed) {
         bool          changed = false;
-        csilk_json_t* masked = mask_node(parsed, NULL, amounts, &changed);
+        csilk_json_t* masked = mask_node(parsed, NULL, mode, &changed);
         /* 序列化必须在 free(parsed) 之前完成：out 的键借用 parsed 的内存，
          * 提前释放会让键名悬空、serialize 返回 NULL。 */
         size_t len = 0;
@@ -563,23 +752,35 @@ mask_json_or_text(const char* raw, bool amounts)
 }
 
 char*
-ai_mask_tool_result(const char* tool_name, const char* raw_json)
+ai_mask_tool_result_ex(const char* tool_name, const char* raw_json, ai_privacy_mode_t mode)
 {
     if (!raw_json) {
         return NULL;
     }
-    if (is_skip_tool(tool_name)) {
+    if (is_skip_tool(tool_name, mode)) {
         return strdup(raw_json);
     }
-    return mask_json_or_text(raw_json, ai_mask_amounts_enabled());
+    return mask_json_or_text(raw_json, mode);
 }
 
 char*
-ai_mask_workflow_context(const char* workflow_id, const char* json)
+ai_mask_tool_result(const char* tool_name, const char* raw_json)
+{
+    return ai_mask_tool_result_ex(tool_name, raw_json, ai_privacy_mode_from_env());
+}
+
+char*
+ai_mask_workflow_context_ex(const char* workflow_id, const char* json, ai_privacy_mode_t mode)
 {
     (void)workflow_id;
     if (!json) {
         return NULL;
     }
-    return mask_json_or_text(json, ai_mask_amounts_enabled());
+    return mask_json_or_text(json, mode);
+}
+
+char*
+ai_mask_workflow_context(const char* workflow_id, const char* json)
+{
+    return ai_mask_workflow_context_ex(workflow_id, json, ai_privacy_mode_from_env());
 }

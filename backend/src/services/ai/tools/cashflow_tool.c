@@ -4,6 +4,7 @@
 #include "infrastructure/repositories/ai_repo_impl.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "common/db.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -89,6 +90,21 @@ exec_get_summary(const ai_tool_t* tool, const ai_tool_context_t* ctx, const csil
     double savings_rate = cur_income > 0.0 ? (net_savings / cur_income) * 100.0 : 0.0;
 
     csilk_json_t* res = csilk_json_object();
+    if (ai_tool_effective_privacy_mode(ctx) == AI_PRIVACY_RATIO_ONLY) {
+        double debt_ratio_pct =
+            total_assets > 0.0 ? round((total_liabilities / total_assets) * 10000.0) / 100.0 : 0.0;
+        double nw_ratio_pct =
+            total_assets > 0.0 ? round((net_worth / total_assets) * 10000.0) / 100.0 : 0.0;
+        double exp_to_inc_pct =
+            cur_income > 0.0 ? round((cur_expense / cur_income) * 10000.0) / 100.0 : 0.0;
+        csilk_json_add_string(res, "privacy_mode", "ratio_only");
+        csilk_json_add_number(res, "debt_ratio_pct", debt_ratio_pct);
+        csilk_json_add_number(res, "net_worth_ratio_pct", nw_ratio_pct);
+        csilk_json_add_number(res, "savings_rate_pct", round(savings_rate * 100.0) / 100.0);
+        csilk_json_add_number(res, "expense_to_income_pct", exp_to_inc_pct);
+        return ai_tool_json_serialize_free(res);
+    }
+
     csilk_json_add_number(res, "total_assets", total_assets);
     csilk_json_add_number(res, "total_liabilities", total_liabilities);
     csilk_json_add_number(res, "net_worth", net_worth);

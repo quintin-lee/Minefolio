@@ -5,13 +5,13 @@
 
 // frontend/src/stores/chat.ts
 import { defineStore } from 'pinia'
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import {
   listSessions, createSession, deleteSession, getSession, updateSession,
   getMessages, chatStream, getModels, getSettings, getWorkflows, runWorkflowStream,
 } from '@/api/ai'
 import type {
-  AiMessage, AiSession, AiModelOption, AiSettings, ToolCallInfo, ChatStreamChunk, WorkflowStreamChunk,
+  AiMessage, AiSession, AiModelOption, AiSettings, AiPrivacyMode, ToolCallInfo, ChatStreamChunk, WorkflowStreamChunk,
 } from '@/api/ai'
 import type { WorkflowDef, WorkflowRunState, WorkflowStepState } from '@/types'
 import { SmoothStreamWriter } from '@/utils/typewriter'
@@ -195,6 +195,61 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
+  /** LocalStorage 存储 AI 纯比例隐私模式偏好键名 */
+  const PRIVACY_STORAGE_KEY = 'minefolio_ai_privacy_mode'
+  const PRIVACY_RANK: Record<AiPrivacyMode, number> = {
+    full: 0,
+    quantized: 1,
+    ratio_only: 2,
+  }
+
+  function parsePrivacyMode(val: unknown): AiPrivacyMode {
+    if (val === 'ratio_only' || val === 'quantized' || val === 'full') {
+      return val
+    }
+    return 'full'
+  }
+
+  const privacyMode = ref<AiPrivacyMode>(
+    (() => {
+      try {
+        return parsePrivacyMode(localStorage.getItem(PRIVACY_STORAGE_KEY))
+      } catch {
+        return 'full'
+      }
+    })(),
+  )
+
+  const serverPrivacyMode = ref<AiPrivacyMode>('full')
+
+  const effectivePrivacyMode = computed<AiPrivacyMode>(() => {
+    return PRIVACY_RANK[serverPrivacyMode.value] >= PRIVACY_RANK[privacyMode.value]
+      ? serverPrivacyMode.value
+      : privacyMode.value
+  })
+
+  const isRatioOnlyLockedByServer = computed(() => serverPrivacyMode.value === 'ratio_only')
+
+  function setPrivacyMode(mode: AiPrivacyMode) {
+    privacyMode.value = parsePrivacyMode(mode)
+    try {
+      localStorage.setItem(PRIVACY_STORAGE_KEY, privacyMode.value)
+    } catch {
+      // ignore
+    }
+  }
+
+  function setServerPrivacyMode(mode: AiPrivacyMode) {
+    serverPrivacyMode.value = parsePrivacyMode(mode)
+  }
+
+  function toggleRatioOnlyMode() {
+    if (isRatioOnlyLockedByServer.value) {
+      return
+    }
+    setPrivacyMode(privacyMode.value === 'ratio_only' ? 'full' : 'ratio_only')
+  }
+
   /** 会话列表请求序号：防止登出 resetState() 或并发刷新后过期列表响应覆盖当前账号状态 */
   let sessionListSeq = 0
 
@@ -234,6 +289,9 @@ export const useChatStore = defineStore('chat', () => {
       const s = (r && typeof r === 'object' && 'data' in r ? (r as { data: AiSettings }).data : r) as AiSettings
       if (s) {
         settings.value = s
+        if (s.effective_privacy_mode || s.privacy_mode) {
+          setServerPrivacyMode(parsePrivacyMode(s.effective_privacy_mode || s.privacy_mode))
+        }
         if (!currentProvider.value && s.default_provider) {
           currentProvider.value = s.default_provider
         }
@@ -529,6 +587,7 @@ export const useChatStore = defineStore('chat', () => {
         model: currentModel.value,
         provider: currentProvider.value,
         enable_thinking: enableThinking.value,
+        privacy_mode: effectivePrivacyMode.value,
         // 服务端截断被编辑消息（含）之后的历史，避免重复用户消息与幽灵旧回答
         // server_id 缺失时回退本地占位 id（Date.now 量级），服务端匹配不到任何行 → 不删除
         truncate_from_id: target.server_id ?? target.id,
@@ -623,6 +682,7 @@ export const useChatStore = defineStore('chat', () => {
         provider: currentProvider.value,
         regenerate: true,
         enable_thinking: enableThinking.value,
+        privacy_mode: effectivePrivacyMode.value,
       }, signal)) {
         if (chunk.type === 'user_message_id' || chunk.type === 'assistant_message_id') {
           adoptServerMessageId(chunk)
@@ -784,6 +844,7 @@ export const useChatStore = defineStore('chat', () => {
         model: currentModel.value,
         provider: currentProvider.value,
         enable_thinking: enableThinking.value,
+        privacy_mode: effectivePrivacyMode.value,
         ...(activeLedgerId ? { ledger_id: activeLedgerId } : {}),
         ...(pageContext ? { page_context: pageContext } : {}),
       }, signal)) {
@@ -933,6 +994,7 @@ export const useChatStore = defineStore('chat', () => {
           workflow_id: workflowId,
           session_id: originSessionId ?? undefined,
           params,
+          privacy_mode: effectivePrivacyMode.value,
         },
         signal
       )) {
@@ -1254,5 +1316,12 @@ export const useChatStore = defineStore('chat', () => {
     enableTypewriterBuffer,
     enableThinking,
     toggleThinking,
+    privacyMode,
+    serverPrivacyMode,
+    effectivePrivacyMode,
+    isRatioOnlyLockedByServer,
+    setPrivacyMode,
+    setServerPrivacyMode,
+    toggleRatioOnlyMode,
   }
 })

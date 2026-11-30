@@ -1,5 +1,6 @@
 #include "services/ai/tools/tool_helpers.h"
 #include "services/ai/policy/confirmation.h"
+#include "application/ai/config_provider.h"
 #include "common/db.h"
 #include "common/ledger_utils.h"
 #include <ctype.h>
@@ -84,6 +85,24 @@ ai_tool_resolve_ledger_id(const ai_tool_context_t* ctx,
         lid = ledger_get_default((csilk_db_pool_t*)ctx->pool, ctx->user_id);
     }
     return lid;
+}
+
+ai_privacy_mode_t
+ai_tool_effective_privacy_mode(const ai_tool_context_t* ctx)
+{
+    ai_privacy_mode_t env_m = ai_privacy_mode_from_env();
+    ai_privacy_mode_t cfg_m = AI_PRIVACY_FULL;
+    ai_config_t*      cfg = ai_config_acquire();
+    if (cfg) {
+        cfg_m = ai_privacy_mode_parse(cfg->privacy_mode);
+        ai_config_release(cfg);
+    }
+    ai_privacy_mode_t req_m = AI_PRIVACY_FULL;
+    if (ctx && ctx->metadata) {
+        const char* pm = csilk_json_get_string(ctx->metadata, "privacy_mode");
+        req_m = ai_privacy_mode_parse(pm);
+    }
+    return ai_privacy_mode_effective(env_m, cfg_m, req_m);
 }
 
 void

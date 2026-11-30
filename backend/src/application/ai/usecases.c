@@ -6,6 +6,7 @@
 #include "infrastructure/repositories/ai_trace_repo_impl.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
 #include "services/ai_workflow_service.h"
+#include "services/ai/tools/mask.h"
 #include "application/ai/config_provider.h"
 #include "common/ai_config.h"
 #include "config/key_manager.h"
@@ -350,6 +351,12 @@ ai_usecase_settings_get(csilk_json_t** out_data, ai_usecase_result_t* out_res)
     csilk_json_add_string(out, "default_model", cfg->default_model);
     csilk_json_add_number(out, "context_size", (double)cfg->context_size);
     csilk_json_add_string(out, "system_prompt", cfg->system_prompt);
+    const char* cfg_pm =
+        ai_privacy_mode_to_string(ai_privacy_mode_parse(cfg->privacy_mode));
+    const char* eff_pm = ai_privacy_mode_to_string(ai_privacy_mode_effective(
+        ai_privacy_mode_from_env(), ai_privacy_mode_parse(cfg->privacy_mode), AI_PRIVACY_FULL));
+    csilk_json_add_string(out, "privacy_mode", cfg_pm);
+    csilk_json_add_string(out, "effective_privacy_mode", eff_pm);
 
     *out_data = out;
     out_res->code = 0;
@@ -522,6 +529,21 @@ ai_usecase_settings_update(void* pool, const csilk_json_t* body, ai_usecase_resu
     if (sp) {
         strncpy(cfg.system_prompt, sp, sizeof(cfg.system_prompt) - 1);
     }
+    const char* pm = csilk_json_get_string(body, "privacy_mode");
+    if (pm && pm[0]) {
+        if (strcmp(pm, "full") != 0 && strcmp(pm, "quantized") != 0 &&
+            strcmp(pm, "ratio_only") != 0) {
+            ai_config_free(&cfg);
+            out_res->code = 1002;
+            snprintf(out_res->message,
+                     sizeof(out_res->message),
+                     "无效的 privacy_mode，允许值为 full / quantized / ratio_only");
+            return -1;
+        }
+        snprintf(cfg.privacy_mode, sizeof(cfg.privacy_mode), "%s", pm);
+    } else if (!cfg.privacy_mode[0]) {
+        snprintf(cfg.privacy_mode, sizeof(cfg.privacy_mode), "%s", "full");
+    }
 
     csilk_json_t* root = csilk_json_object();
     csilk_json_t* prov_arr_out = csilk_json_array();
@@ -547,6 +569,7 @@ ai_usecase_settings_update(void* pool, const csilk_json_t* body, ai_usecase_resu
     csilk_json_add_string(root, "default_model", cfg.default_model);
     csilk_json_add_number(root, "context_size", (double)cfg.context_size);
     csilk_json_add_string(root, "system_prompt", cfg.system_prompt);
+    csilk_json_add_string(root, "privacy_mode", cfg.privacy_mode);
     size_t slen = 0;
     char*  json = csilk_json_serialize(root, &slen);
     csilk_json_free(root);

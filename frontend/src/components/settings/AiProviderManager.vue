@@ -128,6 +128,19 @@
       <el-form-item :label="t('settings.aiSystemPrompt')">
         <el-input v-model="aiForm.system_prompt" type="textarea" :rows="8" :maxlength="2000" show-word-limit />
       </el-form-item>
+      <el-form-item label="AI 数据隐私模式">
+        <el-select v-model="aiForm.privacy_mode" style="width: 100%">
+          <el-option label="完整数据 (full) — 仅隐藏银行卡/手机号等 PII" value="full" />
+          <el-option label="金额数量级脱敏 (quantized) — 保留 1 位有效数字" value="quantized" />
+          <el-option
+            label="纯比例模式 (ratio_only) — 完全屏蔽真实金额与份额，仅传占比与结构指标"
+            value="ratio_only"
+          />
+        </el-select>
+        <div class="privacy-mode-hint">
+          开启「纯比例模式」后，真实金额与持仓份额不会离开服务器，同时锁定为只读比例分析（当前生效：{{ effectivePrivacyMode }}）。
+        </div>
+      </el-form-item>
       <el-form-item>
         <el-button type="primary" @click="saveAiSettings" :loading="aiSaving">
           {{ aiSaving ? t('settings.aiSaving') : t('settings.aiSave') }}
@@ -143,7 +156,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import { Edit, Delete, Plus } from '@element-plus/icons-vue'
 import { getSettings, updateSettings, testAiConnection, fetchAiModels } from '@/api/ai'
-import type { AiSettings, AiTestConnectionResult } from '@/api/ai'
+import type { AiPrivacyMode, AiSettings, AiTestConnectionResult } from '@/api/ai'
+import { useChatStore } from '@/stores/chat'
 import { encryptText } from '@/utils/crypto'
 import { t } from '@/utils/locale'
 import { useResponsiveFormLabel } from '@/composables/useResponsiveFormLabel'
@@ -168,11 +182,15 @@ const fetchingModelsIndex = ref<number | null>(null)
 const aiSaving = ref(false)
 const editIndex = ref(-1)
 
+const chatStore = useChatStore()
+const effectivePrivacyMode = ref<AiPrivacyMode>('full')
+
 const aiForm = reactive({
   default_provider: '',
   default_model: '',
   context_size: 20,
   system_prompt: '',
+  privacy_mode: 'full' as AiPrivacyMode,
 })
 
 const allModels = computed(() => {
@@ -192,6 +210,9 @@ async function loadAiSettings() {
       aiForm.default_model = settings.default_model || ''
       aiForm.context_size = settings.context_size || 20
       aiForm.system_prompt = settings.system_prompt || ''
+      aiForm.privacy_mode = settings.privacy_mode || 'full'
+      effectivePrivacyMode.value = settings.effective_privacy_mode || aiForm.privacy_mode
+      chatStore.setServerPrivacyMode(effectivePrivacyMode.value)
 
       providerList.value = (settings.providers ?? []).map((p) => ({
         _uid: nextProviderUid++,
@@ -360,6 +381,8 @@ async function saveAiSettings() {
       ...aiForm,
       providers,
     })
+    chatStore.setServerPrivacyMode(aiForm.privacy_mode)
+    effectivePrivacyMode.value = aiForm.privacy_mode
     ElMessage.success(t('settings.aiSaved'))
     await loadAiSettings()
   } catch {
@@ -459,5 +482,11 @@ loadAiSettings()
 
 :deep(.el-divider) {
   margin: 24px 0;
+}
+.privacy-mode-hint {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--mf-text-secondary);
+  line-height: 1.45;
 }
 </style>

@@ -9,6 +9,7 @@
 #include "infrastructure/repositories/transaction_repo_impl.h"
 #include "common/db.h"
 #include "common/ledger_utils.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,6 +29,40 @@ exec_get_transactions(const ai_tool_t* tool, const ai_tool_context_t* ctx, const
     int64_t       total = 0;
     csilk_json_t* list =
         mf_ai_repo_transaction_list(ctx->pool, ctx->user_id, page, page_size, type, &total);
+
+    if (ai_tool_effective_privacy_mode(ctx) == AI_PRIVACY_RATIO_ONLY) {
+        csilk_json_t* safe_rows = csilk_json_array();
+        if (list && csilk_json_is_array(list)) {
+            size_t n = csilk_json_array_size(list);
+            for (size_t i = 0; i < n; i++) {
+                const csilk_json_t* r = csilk_json_array_get(list, i);
+                csilk_json_t*       o = csilk_json_object();
+                const char*         dt = csilk_json_get_string(r, "transaction_date");
+                if (!dt || !dt[0]) {
+                    dt = csilk_json_get_string(r, "date");
+                }
+                const char* tt = csilk_json_get_string(r, "transaction_type");
+                const char* an = csilk_json_get_string(r, "asset_name");
+                const char* nt = csilk_json_get_string(r, "note");
+                csilk_json_add_number(o, "id", (double)db_get_int(r, "id"));
+                csilk_json_add_string(o, "transaction_date", dt ? dt : "");
+                csilk_json_add_string(o, "transaction_type", tt ? tt : "");
+                csilk_json_add_string(o, "asset_name", an ? an : "");
+                if (nt && nt[0]) {
+                    csilk_json_add_string(o, "note", nt);
+                }
+                csilk_json_array_append(safe_rows, o);
+            }
+            csilk_json_free(list);
+        }
+        csilk_json_t* res = csilk_json_object();
+        csilk_json_add_string(res, "privacy_mode", "ratio_only");
+        csilk_json_add_number(res, "total", (double)total);
+        csilk_json_add_number(res, "page", (double)page);
+        csilk_json_add_number(res, "page_size", (double)page_size);
+        csilk_json_add_array(res, "transactions", safe_rows);
+        return ai_tool_json_serialize_free(res);
+    }
 
     csilk_json_t* res = csilk_json_object();
     csilk_json_add_number(res, "total", (double)total);
@@ -70,6 +105,53 @@ exec_get_expense_trend(const ai_tool_t*         tool,
                    "GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 7) "
                    "ORDER BY month DESC LIMIT 24",
         p);
+
+    if (ai_tool_effective_privacy_mode(ctx) == AI_PRIVACY_RATIO_ONLY) {
+        csilk_json_t* ratio_trend = csilk_json_array();
+        if (trend && csilk_json_is_array(trend)) {
+            size_t n = csilk_json_array_size(trend);
+            size_t lim = n > (size_t)months ? (size_t)months : n;
+            for (size_t i = 0; i < lim; i++) {
+                const csilk_json_t* cur = csilk_json_array_get(trend, i);
+                const char*         mo = csilk_json_get_string(cur, "month");
+                double              inc = db_get_num(cur, "income");
+                double              exp = db_get_num(cur, "expense");
+                double savings_rate_pct =
+                    inc > 0.0 ? round(((inc - exp) / inc) * 10000.0) / 100.0 : 0.0;
+                double exp_to_inc_pct = inc > 0.0 ? round((exp / inc) * 10000.0) / 100.0 : 0.0;
+
+                csilk_json_t* item = csilk_json_object();
+                csilk_json_add_string(item, "month", mo ? mo : "");
+                csilk_json_add_number(item, "savings_rate_pct", savings_rate_pct);
+                csilk_json_add_number(item, "expense_to_income_pct", exp_to_inc_pct);
+
+                if (i + 1 < n) {
+                    const csilk_json_t* prev = csilk_json_array_get(trend, i + 1);
+                    double              p_exp = db_get_num(prev, "expense");
+                    double              p_inc = db_get_num(prev, "income");
+                    if (p_exp > 0.0) {
+                        csilk_json_add_number(
+                            item,
+                            "expense_mom_pct",
+                            round(((exp - p_exp) / p_exp) * 10000.0) / 100.0);
+                    }
+                    if (p_inc > 0.0) {
+                        csilk_json_add_number(
+                            item,
+                            "income_mom_pct",
+                            round(((inc - p_inc) / p_inc) * 10000.0) / 100.0);
+                    }
+                }
+                csilk_json_array_append(ratio_trend, item);
+            }
+            csilk_json_free(trend);
+        }
+        csilk_json_t* res = csilk_json_object();
+        csilk_json_add_string(res, "privacy_mode", "ratio_only");
+        csilk_json_add_number(res, "months", (double)months);
+        csilk_json_add_array(res, "trend", ratio_trend);
+        return ai_tool_json_serialize_free(res);
+    }
 
     csilk_json_t* res = csilk_json_object();
     csilk_json_add_number(res, "months", (double)months);

@@ -535,6 +535,12 @@ ai_chat_handler(csilk_ctx_t* c)
         ledger_id = body_lid;
     }
 
+    const char*       req_privacy = csilk_json_get_string(body, "privacy_mode");
+    ai_privacy_mode_t effective_mode = ai_privacy_mode_effective(
+        ai_privacy_mode_from_env(),
+        ai_privacy_mode_parse(cfg->privacy_mode),
+        ai_privacy_mode_parse(req_privacy));
+
     ai_provider_t* prov = NULL;
     char           provider_buf[64] = {0};
     char           model_buf[128] = {0};
@@ -630,6 +636,8 @@ ai_chat_handler(csilk_ctx_t* c)
     if (ledger_id > 0) {
         csilk_json_add_int(rctx.metadata, "ledger_id", ledger_id);
     }
+    csilk_json_add_string(
+        rctx.metadata, "privacy_mode", ai_privacy_mode_to_string(effective_mode));
     snprintf(rctx.provider_id, sizeof(rctx.provider_id), "%s", prov->id);
     snprintf(rctx.model_name, sizeof(rctx.model_name), "%s", model_buf);
     rctx.temperature = (req_temperature > 0.0) ? req_temperature : 0.7;
@@ -649,6 +657,9 @@ ai_chat_handler(csilk_ctx_t* c)
     /* 解析长期财务记忆与可选结构化 page_context（仅作为非持久化 system 上下文注入） */
     char user_mem_buf[2600] = {0};
     ai_user_memory_format_prompt(pool, user_id, ledger_id, user_mem_buf, sizeof(user_mem_buf));
+    if (effective_mode == AI_PRIVACY_RATIO_ONLY && user_mem_buf[0]) {
+        ai_mask_pii_text(user_mem_buf, user_mem_buf, sizeof(user_mem_buf));
+    }
 
     char          page_ctx_buf[1536] = {0};
     csilk_json_t* raw_page_ctx = csilk_json_get(body, "page_context");
@@ -669,13 +680,46 @@ ai_chat_handler(csilk_ctx_t* c)
                                          sizeof(page_ctx_buf));
     }
 
-    char runtime_ctx_buf[4608] = {0};
-    if (user_mem_buf[0] && page_ctx_buf[0]) {
-        snprintf(runtime_ctx_buf, sizeof(runtime_ctx_buf), "%s\n\n%s", user_mem_buf, page_ctx_buf);
-    } else if (user_mem_buf[0]) {
-        snprintf(runtime_ctx_buf, sizeof(runtime_ctx_buf), "%s", user_mem_buf);
-    } else if (page_ctx_buf[0]) {
-        snprintf(runtime_ctx_buf, sizeof(runtime_ctx_buf), "%s", page_ctx_buf);
+    static const char kRatioOnlyPromptBlock[] =
+        "[PRIVACY_MODE: RATIO_ONLY]\n"
+        "当前已开启「纯比例隐私模式」：所有账户、资产、收支、预算与定投工具仅返回相对占比（"
+        "weight_pct / share_pct / debt_ratio_pct / savings_rate_pct / usage_pct "
+        "等百分比与结构指标），已屏蔽绝对金额与持仓份额。\n"
+        "严格遵守：\n"
+        "1. 严禁猜测、估算、反推或编造任何绝对金额或持仓份额。\n"
+        "2. 所有配置诊断、调仓再平衡、预算控制与储蓄建议，一律使用百分比（%）或比例表述。\n"
+        "3. "
+        "若用户要求查看某笔历史金额或发起记账/修改/删除资金操作，请如实说明纯比例模式下已锁定"
+        "只读分析，建议临时关闭「仅传比例」开关或使用本地模型。\n"
+        "[/PRIVACY_MODE]";
+
+    char   runtime_ctx_buf[5632] = {0};
+    size_t rctx_off = 0;
+    if (user_mem_buf[0]) {
+        int w = snprintf(runtime_ctx_buf + rctx_off,
+                         sizeof(runtime_ctx_buf) - rctx_off,
+                         "%s",
+                         user_mem_buf);
+        if (w > 0) {
+            rctx_off += (size_t)w;
+        }
+    }
+    if (page_ctx_buf[0] && rctx_off + 2 < sizeof(runtime_ctx_buf)) {
+        int w = snprintf(runtime_ctx_buf + rctx_off,
+                         sizeof(runtime_ctx_buf) - rctx_off,
+                         "%s%s",
+                         rctx_off > 0 ? "\n\n" : "",
+                         page_ctx_buf);
+        if (w > 0) {
+            rctx_off += (size_t)w;
+        }
+    }
+    if (effective_mode == AI_PRIVACY_RATIO_ONLY && rctx_off + 2 < sizeof(runtime_ctx_buf)) {
+        snprintf(runtime_ctx_buf + rctx_off,
+                 sizeof(runtime_ctx_buf) - rctx_off,
+                 "%s%s",
+                 rctx_off > 0 ? "\n\n" : "",
+                 kRatioOnlyPromptBlock);
     }
 
     /* 构建受控记忆窗口 messages */
@@ -793,6 +837,19 @@ ai_service_stream_report(csilk_ctx_t* c,
                          const char*  structured_data_json,
                          const char*  user_prompt)
 {
+    return ai_service_stream_report_ex(
+        c, user_id, session_id, workflow_title, structured_data_json, user_prompt, NULL);
+}
+
+int
+ai_service_stream_report_ex(csilk_ctx_t* c,
+                            int64_t      user_id,
+                            int64_t      session_id,
+                            const char*  workflow_title,
+                            const char*  structured_data_json,
+                            const char*  user_prompt,
+                            const char*  req_privacy_mode)
+{
     ai_config_t* cfg = ai_config_acquire();
     if (!cfg || !cfg->default_provider[0] || !cfg->default_model[0]) {
         ai_config_release(cfg);
@@ -804,20 +861,38 @@ ai_service_stream_report(csilk_ctx_t* c,
         return 0;
     }
 
+    ai_privacy_mode_t effective_mode = ai_privacy_mode_effective(
+        ai_privacy_mode_from_env(),
+        ai_privacy_mode_parse(cfg->privacy_mode),
+        ai_privacy_mode_parse(req_privacy_mode));
+
     const char* sys_prompt =
-        "你是一名资深全栈私人财务顾问与资产配置专家。你正在执行自动化财务工作流。\n"
-        "【真实性与防编造铁律（最高优先级）】\n"
-        "1. "
-        "严格基于真实数据：报告中的所有数字、金额、资产名称、分类名称、日期、比例、负债与交易明细，"
-        "必须 100% 严格来源于系统提供的真实 JSON 上下文。\n"
-        "2. 绝对严禁编造或假设：严禁凭空捏造、杜撰或虚构任何未在数据中出现的项目、数字或假数据。\n"
-        "3. 数据缺失/为0处理：若某项数据在 JSON 中为 0、空数组 [] "
-        "或暂无记录，必须如实向用户陈述「当前暂无相关数据」或显示为 "
-        "0，并给出如何开始记账/完善资产的实操建议，严禁自行编造示例数据！\n"
-        "4. Mermaid 图表规范：Mermaid 图表（如饼图、柱状图）中的标签与数值必须与真实 JSON "
-        "完全对应。若分类为空或数据为 0，严禁生成假数据图表，应直接以文字提示说明。\n"
-        "5. 输出要求：使用规范优雅的 Markdown 格式，结构清晰、重点突出；在报告末尾提供 3 "
-        "条切实可行的优化建议，如需记账或调仓可输出合法 ```action { ... } ``` 操作卡片。";
+        (effective_mode == AI_PRIVACY_RATIO_ONLY)
+            ? "你是一名资深全栈私人财务顾问与资产配置专家。你正在执行自动化财务工作流（纯比例隐私模式："
+              "RATIO_ONLY）。\n"
+              "【纯比例脱敏与防编造铁律（最高优先级）】\n"
+              "1. 当前系统已剥离全部真实绝对金额与持仓份额，JSON 上下文中仅包含占比（weight_pct "
+              "/ share_pct）、比率与进度百分比。\n"
+              "2. 严禁猜测、反推或编造任何绝对金额或份额；所有分析、表格与 Mermaid "
+              "图表必须仅使用百分比（%）。\n"
+              "3. 若某项数据为空数组或暂无记录，如实说明「当前暂无相关数据」，严禁杜撰示例数据。\n"
+              "4. 使用规范清晰的 Markdown 输出诊断复盘与 3 条按比例表述的优化建议（本模式下勿输出"
+              "写账单 action 卡片）。"
+            : "你是一名资深全栈私人财务顾问与资产配置专家。你正在执行自动化财务工作流。\n"
+              "【真实性与防编造铁律（最高优先级）】\n"
+              "1. "
+              "严格基于真实数据：报告中的所有数字、金额、资产名称、分类名称、日期、比例、负债与"
+              "交易明细，必须 100% 严格来源于系统提供的真实 JSON 上下文。\n"
+              "2. 绝对严禁编造或假设：严禁凭空捏造、杜撰或虚构任何未在数据中出现的项目、数字或"
+              "假数据。\n"
+              "3. 数据缺失/为0处理：若某项数据在 JSON 中为 0、空数组 [] "
+              "或暂无记录，必须如实向用户陈述「当前暂无相关数据」或显示为 "
+              "0，并给出如何开始记账/完善资产的实操建议，严禁自行编造示例数据！\n"
+              "4. Mermaid 图表规范：Mermaid 图表（如饼图、柱状图）中的标签与数值必须与真实 "
+              "JSON 完全对应。若分类为空或数据为 "
+              "0，严禁生成假数据图表，应直接以文字提示说明。\n"
+              "5. 输出要求：使用规范优雅的 Markdown 格式，结构清晰、重点突出；在报告末尾提供 3 "
+              "条切实可行的优化建议，如需记账或调仓可输出合法 ```action { ... } ``` 操作卡片。";
 
     char now_str[64];
     {
@@ -834,22 +909,25 @@ ai_service_stream_report(csilk_ctx_t* c,
                  tm_buf.tm_min,
                  tm_buf.tm_sec);
     }
-    char        llm_prompt[16384];
-    char*       masked_ctx = ai_mask_workflow_context(workflow_title, structured_data_json);
+    char  llm_prompt[16384];
+    char* masked_ctx =
+        ai_mask_workflow_context_ex(workflow_title, structured_data_json, effective_mode);
     const char* ctx_json =
         masked_ctx ? masked_ctx : (structured_data_json ? structured_data_json : "{}");
     snprintf(llm_prompt,
              sizeof(llm_prompt),
              "【当前工作流】：%s\n"
+             "【隐私脱敏模式】：%s\n"
              "【当前真实时间】：%s（服务器本地真实时间）\n\n"
-             "【系统从数据库提取的用户真实财务上下文 JSON】：\n"
+             "【系统从数据库提取的用户财务上下文 JSON】：\n"
              "%s\n\n"
              "【指令与防幻觉要求】：\n"
-             "请基于上述 100%% "
-             "真实的财务数据与当前时间，直接生成专业结构化的财务诊断复盘报告与优化建议。"
-             "再次强调：所有引用的金额、指标与分类必须完全忠实于上下文数据，严禁编造任何假数据或模"
-             "拟数字；如数据为空请如实说明。",
+             "请基于上述经服务端脱敏策略过滤的真实财务结构数据与当前时间，直接生成专业结构化的"
+             "财务诊断复盘报告与优化建议。"
+             "所有引用的指标、比例与分类必须完全忠实于上下文数据，严禁编造任何未提供的绝对金额"
+             "或模拟数字；如数据为空请如实说明。",
              workflow_title ? workflow_title : "智能财务工作流",
+             ai_privacy_mode_to_string(effective_mode),
              now_str,
              ctx_json);
     free(masked_ctx);
@@ -918,6 +996,8 @@ ai_service_stream_report(csilk_ctx_t* c,
     if (ledger_id > 0) {
         csilk_json_add_int(rctx.metadata, "ledger_id", ledger_id);
     }
+    csilk_json_add_string(
+        rctx.metadata, "privacy_mode", ai_privacy_mode_to_string(effective_mode));
     snprintf(rctx.provider_id, sizeof(rctx.provider_id), "%s", prov->id);
     snprintf(rctx.model_name, sizeof(rctx.model_name), "%s", cfg->default_model);
     if (rctx.model_name[0] && (strstr(rctx.model_name, "agnes") || strstr(rctx.model_name, "r1") ||

@@ -1,5 +1,6 @@
 #pragma once
 #include "services/ai/tools/context.h"
+#include "services/ai/tools/mask.h"
 #include "services/ai/policy/risk.h"
 #include "csilk/csilk.h"
 #include <stdbool.h>
@@ -40,6 +41,11 @@ void ai_tool_parse_pagination(const csilk_json_t* args,
 int64_t ai_tool_resolve_ledger_id(const ai_tool_context_t* ctx,
                                   const csilk_json_t*      args,
                                   bool                     fallback_default);
+
+/**
+ * @brief 解析当前工具上下文的最终生效隐私模式（env / 全局配置 / 请求 三者严格取最大）
+ */
+ai_privacy_mode_t ai_tool_effective_privacy_mode(const ai_tool_context_t* ctx);
 
 /**
  * @brief 获取服务器本地当天日期字符串 YYYY-MM-DD

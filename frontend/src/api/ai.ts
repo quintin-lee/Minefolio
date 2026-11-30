@@ -116,6 +116,8 @@ export interface AiProviderConfig {
   models: string[]
 }
 
+export type AiPrivacyMode = 'full' | 'quantized' | 'ratio_only'
+
 /**
  * AI 系统全局设置
  */
@@ -130,6 +132,10 @@ export interface AiSettings {
   context_size: number
   /** 全局系统提示词 (System Prompt) */
   system_prompt: string
+  /** 配置的数据隐私脱敏模式 */
+  privacy_mode?: AiPrivacyMode
+  /** 服务端实际生效的隐私模式（受环境变量与配置单调取严） */
+  effective_privacy_mode?: AiPrivacyMode
 }
 
 /**
@@ -336,6 +342,7 @@ export async function* chatStream(
     truncate_from_id?: number
     ledger_id?: number
     page_context?: AiPageContext
+    privacy_mode?: AiPrivacyMode
   },
   signal?: AbortSignal
 ): AsyncIterable<ChatStreamChunk> {
@@ -593,6 +600,7 @@ export async function* runWorkflowStream(
     workflow_id: string
     session_id?: number
     params?: Record<string, unknown>
+    privacy_mode?: AiPrivacyMode
   },
   signal?: AbortSignal
 ): AsyncIterable<WorkflowStreamChunk> {

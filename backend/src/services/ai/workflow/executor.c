@@ -169,8 +169,13 @@ ai_workflow_execute_stream(csilk_ctx_t* c, const ai_workflow_graph_t* graph, ai_
 
         if (i == graph->node_count - 1) {
             char* cur_ctx_str = csilk_json_serialize(ctx_obj, &slen);
-            int   streamed_by_model = ai_service_stream_report(
-                c, user_id, session_id, graph->title, cur_ctx_str, ctx->user_prompt);
+            int   streamed_by_model = ai_service_stream_report_ex(c,
+                                                                user_id,
+                                                                session_id,
+                                                                graph->title,
+                                                                cur_ctx_str,
+                                                                ctx->user_prompt,
+                                                                ctx->privacy_mode);
 
             if (!streamed_by_model) {
                 int   max_attempts = (node->max_retries > 0) ? (node->max_retries + 1) : 1;

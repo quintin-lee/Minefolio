@@ -229,6 +229,27 @@
               <span>记忆</span>
             </button>
 
+            <el-tooltip
+              :content="
+                chat.isRatioOnlyLockedByServer
+                  ? '服务端已全局锁定纯比例模式（ratio_only），无法发送真实金额'
+                  : chat.effectivePrivacyMode === 'ratio_only'
+                    ? '已开启纯比例隐私模式：AI 仅接收占比与结构指标，不接收真实金额与份额'
+                    : '点击开启纯比例隐私模式：完全不向 AI 发送真实金额与持仓份额'
+              "
+              placement="bottom"
+            >
+              <button
+                class="toolbar-panel-btn privacy-toggle-btn"
+                :class="{ active: chat.effectivePrivacyMode === 'ratio_only' }"
+                :aria-pressed="chat.effectivePrivacyMode === 'ratio_only'"
+                @click="handleTogglePrivacyMode"
+              >
+                <Icon :icon="chat.effectivePrivacyMode === 'ratio_only' ? 'ph:shield-check-fill' : 'ph:shield'" />
+                <span>仅传比例</span>
+              </button>
+            </el-tooltip>
+
             <!-- New Chat Action -->
             <el-button
               type="primary"
@@ -659,6 +680,14 @@ import type { WorkflowDef } from '@/types'
 const router = useRouter()
 const chat = useChatStore()
 const memoryDrawerVisible = ref(false)
+
+function handleTogglePrivacyMode() {
+  if (chat.isRatioOnlyLockedByServer) {
+    ElMessage.info('服务端已全局启用纯比例隐私模式，如需调整请前往设置页')
+    return
+  }
+  chat.toggleRatioOnlyMode()
+}
 
 function goToTraces() {
   if (isMobileMode()) {

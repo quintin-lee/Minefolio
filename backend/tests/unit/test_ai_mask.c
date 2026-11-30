@@ -92,6 +92,57 @@ main(void)
         free(m);
     }
 
+    /* 隐私模式解析、序列化与单调递增校验 */
+    assert(ai_privacy_mode_parse(NULL) == AI_PRIVACY_FULL);
+    assert(ai_privacy_mode_parse("full") == AI_PRIVACY_FULL);
+    assert(ai_privacy_mode_parse("quantized") == AI_PRIVACY_QUANTIZED);
+    assert(ai_privacy_mode_parse("ratio_only") == AI_PRIVACY_RATIO_ONLY);
+    assert(strcmp(ai_privacy_mode_to_string(AI_PRIVACY_RATIO_ONLY), "ratio_only") == 0);
+    assert(ai_privacy_mode_effective(AI_PRIVACY_RATIO_ONLY, AI_PRIVACY_FULL, AI_PRIVACY_FULL) ==
+           AI_PRIVACY_RATIO_ONLY);
+    assert(ai_privacy_mode_effective(AI_PRIVACY_FULL, AI_PRIVACY_QUANTIZED, AI_PRIVACY_FULL) ==
+           AI_PRIVACY_QUANTIZED);
+    assert(ai_privacy_mode_effective(AI_PRIVACY_FULL, AI_PRIVACY_QUANTIZED, AI_PRIVACY_RATIO_ONLY) ==
+           AI_PRIVACY_RATIO_ONLY);
+
+    /* AI_PRIVACY_RATIO_ONLY：彻底删除金额与数量侧信道，同时自动注入数组 weight_pct */
+    {
+        const char* raw =
+            "{\"total_assets\":100000,\"monthly_limit\":5000,"
+            "\"assets\":["
+            "{\"id\":1,\"name\":\"现金账户\",\"current_value\":25000,\"quantity\":1,\"fee\":5},"
+            "{\"id\":2,\"name\":\"沪深300ETF\",\"current_value\":75000,\"quantity\":1500,\"avg_buy_price\":45.2,\"cost_basis\":67800}"
+            "]}";
+        char* masked = ai_mask_tool_result_ex("get_assets", raw, AI_PRIVACY_RATIO_ONLY);
+        assert(masked);
+        csilk_json_t* j = csilk_json_parse(masked);
+        assert(j);
+        assert(csilk_json_get(j, "total_assets") == NULL);
+        assert(csilk_json_get(j, "monthly_limit") == NULL);
+        const csilk_json_t* arr = csilk_json_get(j, "assets");
+        assert(arr && csilk_json_array_size(arr) == 2);
+        const csilk_json_t* a0 = csilk_json_array_get(arr, 0);
+        const csilk_json_t* a1 = csilk_json_array_get(arr, 1);
+        assert(csilk_json_get(a0, "current_value") == NULL);
+        assert(csilk_json_get(a0, "quantity") == NULL);
+        assert(csilk_json_get(a0, "fee") == NULL);
+        assert(csilk_json_get(a1, "cost_basis") == NULL);
+        assert(csilk_json_get(a1, "avg_buy_price") == NULL);
+        assert(fabs(csilk_json_get_number(a0, "weight_pct") - 25.0) < 0.01);
+        assert(fabs(csilk_json_get_number(a1, "weight_pct") - 75.0) < 0.01);
+        csilk_json_free(j);
+        free(masked);
+    }
+
+    /* 纯无状态计算器工具在 ratio_only 下不破坏返回结果 */
+    {
+        const char* calc = "{\"final_balance\":12000,\"total_interest\":2000}";
+        char*       out =
+            ai_mask_tool_result_ex("calculate_compound_interest", calc, AI_PRIVACY_RATIO_ONLY);
+        assert(out && strcmp(out, calc) == 0);
+        free(out);
+    }
+
     printf("test_ai_mask passed\n");
     return 0;
 }

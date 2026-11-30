@@ -35,6 +35,26 @@
         </div>
 
         <div class="header-actions">
+          <el-tooltip
+            :content="
+              chat.isRatioOnlyLockedByServer
+                ? '服务端已全局锁定纯比例模式（仅传比例）'
+                : chat.effectivePrivacyMode === 'ratio_only'
+                  ? '纯比例模式已开启（不发送真实金额）'
+                  : '切换纯比例隐私模式（仅向 AI 发送占比）'
+            "
+            placement="bottom"
+          >
+            <el-button
+              text
+              size="small"
+              :type="chat.effectivePrivacyMode === 'ratio_only' ? 'success' : 'default'"
+              aria-label="切换纯比例隐私模式"
+              @click="handleTogglePrivacyMode"
+            >
+              <Icon :icon="chat.effectivePrivacyMode === 'ratio_only' ? 'ph:shield-check-fill' : 'ph:shield'" />
+            </el-button>
+          </el-tooltip>
           <el-tooltip content="长期财务记忆与预算" placement="bottom">
             <el-button text size="small" aria-label="长期财务记忆与预算" @click="memoryDrawerVisible = true">
               <Icon icon="ph:brain-bold" />
@@ -114,6 +134,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import { useCopilotStore } from '@/stores/copilot'
 import { useChatStore } from '@/stores/chat'
@@ -126,6 +147,14 @@ const route = useRoute()
 const router = useRouter()
 const copilot = useCopilotStore()
 const chat = useChatStore()
+
+function handleTogglePrivacyMode() {
+  if (chat.isRatioOnlyLockedByServer) {
+    ElMessage.info('服务端已全局启用纯比例隐私模式，如需调整请前往设置页')
+    return
+  }
+  chat.toggleRatioOnlyMode()
+}
 
 const memoryDrawerVisible = ref(false)
 const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1440)
