@@ -11,13 +11,18 @@
 #include <time.h>
 
 static void
-normalize_yahoo_symbol(const char* in, char* out, size_t out_cap)
+normalize_yahoo_symbol(const char* raw_in, char* out, size_t out_cap)
 {
     if (!out || out_cap == 0) {
         return;
     }
     out[0] = '\0';
-    if (!in || !in[0]) {
+    if (!raw_in || !raw_in[0]) {
+        return;
+    }
+    char in[64];
+    driver_trim_symbol(raw_in, in, sizeof(in));
+    if (!in[0]) {
         return;
     }
     if (strncasecmp(in, "us", 2) == 0 && isalpha((unsigned char)in[2])) {

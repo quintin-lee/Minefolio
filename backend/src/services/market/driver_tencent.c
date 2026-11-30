@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <ctype.h>
 #include <iconv.h>
 
@@ -28,18 +29,37 @@ gbk_to_utf8(const char* in, char* out, size_t out_cap)
     iconv_close(cd);
 }
 
-/* Helper to normalize Tencent symbol: 600519 -> sh600519, 600519.SH -> sh600519, 00700.HK -> hk00700 */
-static void
-normalize_tencent_symbol(const char* in, char* out, size_t out_cap)
+/* Helper to normalize Tencent symbol: 600519/SH600519 -> sh600519, 00700.HK/00700/HK00700 -> hk00700 */
+void
+driver_tencent_normalize_symbol(const char* raw_in, char* out, size_t out_cap)
 {
-    if (!in || !out || out_cap == 0) {
+    if (!raw_in || !out || out_cap == 0) {
+        if (out && out_cap > 0) {
+            out[0] = '\0';
+        }
         return;
     }
-    if (strncmp(in, "sh", 2) == 0 || strncmp(in, "sz", 2) == 0 || strncmp(in, "bj", 2) == 0 ||
-        strncmp(in, "hk", 2) == 0 || strncmp(in, "us", 2) == 0 || strncmp(in, "jj", 2) == 0 ||
-        strncmp(in, "s_", 2) == 0 || strncmp(in, "hf_", 3) == 0) {
-        strncpy(out, in, out_cap - 1);
-        out[out_cap - 1] = '\0';
+
+    char in[64];
+    driver_trim_symbol(raw_in, in, sizeof(in));
+    if (!in[0]) {
+        out[0] = '\0';
+        return;
+    }
+
+    if (strncasecmp(in, "sh", 2) == 0 || strncasecmp(in, "sz", 2) == 0 ||
+        strncasecmp(in, "bj", 2) == 0 || strncasecmp(in, "hk", 2) == 0 ||
+        strncasecmp(in, "us", 2) == 0 || strncasecmp(in, "jj", 2) == 0) {
+        snprintf(out, out_cap, "%c%c%s", (char)tolower((unsigned char)in[0]),
+                 (char)tolower((unsigned char)in[1]), in + 2);
+        return;
+    }
+    if (strncasecmp(in, "s_", 2) == 0 || strncasecmp(in, "hf_", 3) == 0) {
+        size_t plen = (strncasecmp(in, "s_", 2) == 0) ? 2 : 3;
+        snprintf(out, out_cap, "%s", in);
+        for (size_t i = 0; i < plen && out[i]; i++) {
+            out[i] = (char)tolower((unsigned char)out[i]);
+        }
         return;
     }
 
@@ -67,8 +87,21 @@ normalize_tencent_symbol(const char* in, char* out, size_t out_cap)
         }
     }
 
+    /* Check if 5 digits -> Hong Kong stock (e.g. 00700, 09988) */
+    bool all_digits = true;
+    for (size_t i = 0; in[i]; i++) {
+        if (!isdigit((unsigned char)in[i])) {
+            all_digits = false;
+            break;
+        }
+    }
+    if (all_digits && strlen(in) == 5) {
+        snprintf(out, out_cap, "hk%s", in);
+        return;
+    }
+
     /* Check if 6 digits starting with 6/9/5 -> sh, 0/3/1/2 -> sz, 4/8 -> bj */
-    if (strlen(in) == 6 && isdigit((unsigned char)in[0])) {
+    if (all_digits && strlen(in) == 6) {
         if (in[0] == '6' || in[0] == '9' || in[0] == '5') {
             snprintf(out, out_cap, "sh%s", in);
         } else if (in[0] == '8' || in[0] == '4') {
@@ -95,6 +128,12 @@ normalize_tencent_symbol(const char* in, char* out, size_t out_cap)
     /* Fallback */
     strncpy(out, in, out_cap - 1);
     out[out_cap - 1] = '\0';
+}
+
+static inline void
+normalize_tencent_symbol(const char* in, char* out, size_t out_cap)
+{
+    driver_tencent_normalize_symbol(in, out, out_cap);
 }
 
 static int

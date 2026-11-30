@@ -303,6 +303,66 @@ driver_eastmoney_parse_pingzhongdata(const char*           body,
     return *out_count > 0 ? 0 : -1;
 }
 
+int
+driver_eastmoney_parse_sina_gold_kline(const char*           body,
+                                       const char*           start_date,
+                                       const char*           end_date,
+                                       market_history_bar_t* out_bars,
+                                       int                   max_bars,
+                                       int*                  out_count)
+{
+    if (!body || !out_bars || max_bars <= 0 || !out_count) {
+        return -1;
+    }
+    *out_count = 0;
+
+    const char* arr_start = strchr(body, '[');
+    const char* arr_end = strrchr(body, ']');
+    if (!arr_start || !arr_end || arr_end <= arr_start) {
+        return -1;
+    }
+
+    size_t arr_len = (size_t)(arr_end - arr_start + 1);
+    char*  arr_buf = malloc(arr_len + 1);
+    if (!arr_buf) {
+        return -1;
+    }
+    memcpy(arr_buf, arr_start, arr_len);
+    arr_buf[arr_len] = '\0';
+
+    csilk_json_t* arr = csilk_json_parse(arr_buf);
+    free(arr_buf);
+    if (!arr || !csilk_json_is_array(arr)) {
+        if (arr) {
+            csilk_json_free(arr);
+        }
+        return -1;
+    }
+
+    double last_close = 0.0;
+    size_t n = csilk_json_array_size(arr);
+    for (size_t i = 0; i < n; i++) {
+        csilk_json_t* pt = csilk_json_array_get(arr, i);
+        const char*   raw_d = csilk_json_get_string(pt, "d");
+        char          ymd[16];
+        if (!mf_extract_ymd(raw_d, ymd)) {
+            continue;
+        }
+        double close_val = db_get_num(pt, "c");
+        if (close_val <= 0.0) {
+            continue;
+        }
+        if (mf_ymd_in_range(ymd, start_date, end_date)) {
+            driver_history_append_bar(
+                out_bars, max_bars, out_count, ymd, close_val, last_close, "CNY");
+        }
+        last_close = close_val;
+    }
+
+    csilk_json_free(arr);
+    return *out_count > 0 ? 0 : -1;
+}
+
 static int
 eastmoney_fetch_sge_range(const char*           sge_code,
                           const char*           start_date,
@@ -332,18 +392,42 @@ eastmoney_fetch_sge_range(const char*           sge_code,
 
     size_t len = 0;
     char*  body = quote_engine_http_get(url, NULL, 8, &len);
-    if (!body || len == 0) {
+    int    rc = -1;
+    if (body && len > 0) {
+        rc = driver_eastmoney_parse_sge_kline(
+            body, start_date, end_date, out_bars, max_bars, out_count);
+        free(body);
+    }
+    if (rc == 0 && *out_count > 0) {
+        return 0;
+    }
+
+    /* 东财 push2his 对部分 OpenSSL 客户端 TLS 重置时，降级新浪国内黄金主力合约日线（人民币/克） */
+    size_t slen = 0;
+    char*  sbody = quote_engine_http_get(
+        "https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var/"
+        "InnerFuturesNewService.getDailyKLine?symbol=AU0",
+        NULL,
+        8,
+        &slen);
+    if (!sbody || slen == 0) {
         return -1;
     }
-    int rc = driver_eastmoney_parse_sge_kline(body, start_date, end_date, out_bars, max_bars, out_count);
-    free(body);
+    rc = driver_eastmoney_parse_sina_gold_kline(
+        sbody, start_date, end_date, out_bars, max_bars, out_count);
+    free(sbody);
     return rc;
 }
 
 static int
-eastmoney_fetch_single(const char* symbol, market_quote_t* out_quote)
+eastmoney_fetch_single(const char* raw_symbol, market_quote_t* out_quote)
 {
-    if (!symbol || !symbol[0] || !out_quote) {
+    if (!raw_symbol || !raw_symbol[0] || !out_quote) {
+        return -1;
+    }
+    char symbol[64];
+    driver_trim_symbol(raw_symbol, symbol, sizeof(symbol));
+    if (!symbol[0]) {
         return -1;
     }
 
@@ -537,17 +621,23 @@ eastmoney_fetch_single(const char* symbol, market_quote_t* out_quote)
 }
 
 static int
-eastmoney_fetch_history(const char*           symbol,
+eastmoney_fetch_history(const char*           raw_symbol,
                         const char*           start_date,
                         const char*           end_date,
                         market_history_bar_t* out_bars,
                         int                   max_bars,
                         int*                  out_count)
 {
-    if (!symbol || !symbol[0] || !out_bars || max_bars <= 0 || !out_count) {
+    if (!raw_symbol || !raw_symbol[0] || !out_bars || max_bars <= 0 || !out_count) {
         return -1;
     }
     *out_count = 0;
+
+    char symbol[64];
+    driver_trim_symbol(raw_symbol, symbol, sizeof(symbol));
+    if (!symbol[0]) {
+        return -1;
+    }
 
     char sge_code[32] = {0};
     if (is_sge_gold_symbol(symbol, sge_code)) {

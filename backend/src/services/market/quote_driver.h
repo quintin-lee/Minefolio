@@ -1,5 +1,6 @@
 #pragma once
 #include "common/market_types.h"
+#include <ctype.h>
 #include <stddef.h>
 #include <stdio.h>
 
@@ -24,6 +25,7 @@ quote_driver_t* get_tencent_driver(void);
 quote_driver_t* get_crypto_driver(void);
 quote_driver_t* get_yahoo_driver(void);
 
+void driver_tencent_normalize_symbol(const char* in, char* out, size_t out_cap);
 int  driver_tencent_parse_line(const char* line, market_quote_t* out_quote);
 void driver_crypto_normalize_pair(const char* symbol, char* out_pair, size_t out_cap);
 void driver_yahoo_encode_symbol(const char* symbol, char* out_buf, size_t out_cap);
@@ -42,6 +44,12 @@ int  driver_eastmoney_parse_sge_kline(const char*           body,
                                       market_history_bar_t* out_bars,
                                       int                   max_bars,
                                       int*                  out_count);
+int  driver_eastmoney_parse_sina_gold_kline(const char*           body,
+                                            const char*           start_date,
+                                            const char*           end_date,
+                                            market_history_bar_t* out_bars,
+                                            int                   max_bars,
+                                            int*                  out_count);
 int  driver_tencent_parse_kline_json(const char*           body,
                                      const char*           norm_sym,
                                      const char*           currency,
@@ -56,6 +64,32 @@ int  driver_yahoo_parse_history_json(const char*           body,
                                      market_history_bar_t* out_bars,
                                      int                   max_bars,
                                      int*                  out_count);
+
+static inline void
+driver_trim_symbol(const char* in, char* out, size_t out_cap)
+{
+    if (!out || out_cap == 0) {
+        return;
+    }
+    out[0] = '\0';
+    if (!in) {
+        return;
+    }
+    while (*in && isspace((unsigned char)*in)) {
+        in++;
+    }
+    size_t len = strlen(in);
+    while (len > 0 && isspace((unsigned char)in[len - 1])) {
+        len--;
+    }
+    if (len >= out_cap) {
+        len = out_cap - 1;
+    }
+    if (len > 0) {
+        memcpy(out, in, len);
+    }
+    out[len] = '\0';
+}
 
 static inline void
 driver_history_append_bar(market_history_bar_t* out_bars,
