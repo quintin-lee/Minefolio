@@ -522,3 +522,25 @@ add_test(
         "${CMAKE_CURRENT_SOURCE_DIR}/sql"
 )
 
+# ==========================================
+# Micro-benchmarks (opt-in; see scripts/benchmark.sh)
+# ==========================================
+option(MINEFOLIO_BUILD_BENCHMARKS "Build micro-benchmark executables (decimal, ledger math)" OFF)
+if(MINEFOLIO_BUILD_BENCHMARKS)
+    add_executable(bench_decimal
+        benchmarks/bench_util.c
+        benchmarks/bench_decimal.c
+    )
+    target_include_directories(bench_decimal PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src benchmarks)
+    target_compile_options(bench_decimal PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
+    target_link_libraries(bench_decimal PRIVATE minefolio_core m)
+
+    add_executable(bench_ledger_math
+        benchmarks/bench_util.c
+        benchmarks/bench_ledger_math.c
+    )
+    target_include_directories(bench_ledger_math PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src benchmarks)
+    target_compile_options(bench_ledger_math PRIVATE -O2 -Wall -Wextra -Wno-unused-parameter)
+    target_link_libraries(bench_ledger_math PRIVATE minefolio_core m)
+endif()
+

@@ -1,0 +1,39 @@
+name: Micro Benchmarks
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 每周一 03:17 UTC，生成可复现的微基准报告（非阻塞）。
+    - cron: '17 3 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: Run decimal / ledger micro-benchmarks
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends \
+            build-essential gcc-14 cmake pkg-config \
+            libuv1-dev libyaml-dev libsqlite3-dev libssl-dev \
+            libcurl4-openssl-dev zlib1g-dev
+
+      - name: Run benchmark script
+        env:
+          CC: gcc-14
+          MINEFOLIO_BENCH_ITERS: "200000"
+        run: ./scripts/benchmark.sh
+
+      - name: Upload benchmark report
+        uses: actions/upload-artifact@v4
+        with:
+          name: minefolio-micro-benchmark-report
+          path: docs/benchmarks/BENCHMARK_REPORT.md
+          if-no-files-found: error
