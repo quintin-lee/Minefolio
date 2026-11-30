@@ -361,6 +361,7 @@ add_minefolio_unit_test(test_workflow_branching tests/unit/test_workflow_branchi
 add_minefolio_unit_test(test_summary_worker_pool tests/unit/test_summary_worker_pool.c)
 add_minefolio_unit_test(test_tx_scope_nesting tests/unit/test_tx_scope_nesting.c)
 add_minefolio_unit_test(test_financial_precision_edge tests/unit/test_financial_precision_edge.c)
+add_minefolio_unit_test(test_core_edges tests/unit/test_core_edges.c)
 add_minefolio_unit_test(test_mcp_unauth_protocol tests/unit/test_mcp_unauth_protocol.c)
 add_minefolio_unit_test(test_nonce_persistence tests/unit/test_nonce_persistence.c)
 add_minefolio_unit_test(test_file_parser_mkstemps tests/unit/test_file_parser_mkstemps.c)

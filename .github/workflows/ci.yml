@@ -254,6 +254,16 @@ jobs:
             --txt --txt-summary --xml coverage.xml --html-details coverage/index.html \
             --fail-under-line 40 --fail-under-function 50 --fail-under-branch 29
 
+          # Stricter gate for the financial/ledger core. Thresholds are derived from
+          # local measurements after adding tests/unit/test_core_edges.c
+          # (lines 75.1%, functions 90.6%, branches 60.3%) and rounded down to 75/90/60.
+          # Raise them together with new core tests; keep the overall gate above unchanged.
+          gcovr -r . -f 'src/core/financial/.*' -f 'src/core/ledger/.*' -e 'tests/.*' \
+            --gcov-executable gcov-14 \
+            --gcov-ignore-parse-errors negative_hits.warn_once_per_file \
+            --txt --txt-summary \
+            --fail-under-line 75 --fail-under-function 90 --fail-under-branch 60
+
       - name: Upload backend coverage
         if: always()
         uses: actions/upload-artifact@v4
