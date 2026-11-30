@@ -463,3 +463,14 @@ add_dependencies(test_security_audit_regressions copy_assets)
 
 add_minefolio_unit_test(test_sql_builder tests/unit/test_sql_builder.c)
 
+add_executable(test_user_purge tests/unit/test_user_purge.c src/common/user_purge.c src/common/user_purge_transfer.c)
+target_include_directories(test_user_purge PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+if(PQ_INCLUDE_DIRS)
+    target_include_directories(test_user_purge PRIVATE ${PQ_INCLUDE_DIRS})
+endif()
+target_compile_definitions(test_user_purge PRIVATE _GNU_SOURCE)
+target_compile_options(test_user_purge PRIVATE -Wall -Wextra -Wpedantic -Wno-unused-parameter -UNDEBUG)
+target_link_libraries(test_user_purge PRIVATE csilk crypto pthread sqlite3 ${PQ_LIBRARIES} m)
+add_dependencies(test_user_purge copy_assets)
+add_test(NAME test_user_purge COMMAND test_user_purge)
+
