@@ -1570,14 +1570,21 @@ test_waiting_context_refresh_unlocks_immediately(csilk_db_pool_t* pool)
     int64_t inst_id = db_get_int(inst, "id");
     csilk_json_free(inst);
 
-    int64_t p_wc = 0, p_retry = 0;
+    int64_t p_wc = 0, p_retried_wc = 0;
     char    err[128] = {0};
     assert(im_push_usecase_enqueue(
                pool, u_id, 0, "scheduler", "WaitingCtx", "Body1", 1800, &p_wc, err, sizeof(err)) ==
            0);
-    assert(im_push_usecase_enqueue(
-               pool, u_id, 0, "scheduler", "RetryBackoff", "Body2", 1800, &p_retry, err, sizeof(err)) ==
-           0);
+    assert(im_push_usecase_enqueue(pool,
+                                   u_id,
+                                   0,
+                                   "scheduler",
+                                   "RetriedWaitingCtx",
+                                   "Body2",
+                                   1800,
+                                   &p_retried_wc,
+                                   err,
+                                   sizeof(err)) == 0);
 
     csilk_json_t* items = NULL;
     int           code = 0;
@@ -1588,11 +1595,34 @@ test_waiting_context_refresh_unlocks_immediately(csilk_db_pool_t* pool)
     csilk_json_free(items);
     items = NULL;
 
-    /* p_wc gets waiting_context (+30s delay, attempts stays 0); p_retry gets retry (+10s, attempts=1) */
+    /* p_wc gets waiting_context (+30s delay, attempts stays 0);
+     * p_retried_wc goes through retry (attempts=1), then waiting_context (attempts stays 1, +30s) */
     assert(im_push_usecase_gateway_ack(
                pool, inst_id, p_wc, "waiting_context", "需刷新", 0, &code, err, sizeof(err)) == 0);
     assert(im_push_usecase_gateway_ack(
-               pool, inst_id, p_retry, "retry", "network", 0, &code, err, sizeof(err)) == 0);
+               pool, inst_id, p_retried_wc, "retry", "network", 0, &code, err, sizeof(err)) == 0);
+
+    char retried_id_s[32];
+    snprintf(retried_id_s, sizeof(retried_id_s), "%lld", (long long)p_retried_wc);
+    assert(csilk_db_exec_param(pool,
+                               "UPDATE im_push_outbox SET next_attempt_at_ts = 0 WHERE id = ?",
+                               (const char*[]){retried_id_s, NULL}) == 0);
+    assert(im_push_usecase_gateway_claim(
+               pool, inst_id, true, "2026-11-29T10:00:00Z", 5, &items, &code, err, sizeof(err)) ==
+           0);
+    assert(items && csilk_json_array_size(items) == 1);
+    assert(db_get_int(csilk_json_array_get(items, 0), "id") == p_retried_wc);
+    csilk_json_free(items);
+    items = NULL;
+    assert(im_push_usecase_gateway_ack(pool,
+                                       inst_id,
+                                       p_retried_wc,
+                                       "waiting_context",
+                                       "需刷新",
+                                       0,
+                                       &code,
+                                       err,
+                                       sizeof(err)) == 0);
 
     /* Same timestamp: neither should be unlocked early */
     assert(im_push_usecase_gateway_claim(
@@ -1602,16 +1632,19 @@ test_waiting_context_refresh_unlocks_immediately(csilk_db_pool_t* pool)
     csilk_json_free(items);
     items = NULL;
 
-    /* Newer context_updated_at wakes waiting_context row immediately without waking retry row */
+    /* Newer context_updated_at wakes both attempts=0 and attempts>0 pending rows immediately */
     assert(im_push_usecase_gateway_claim(
                pool, inst_id, true, "2026-11-29T10:01:00Z", 5, &items, &code, err, sizeof(err)) ==
            0);
-    assert(items && csilk_json_array_size(items) == 1);
+    assert(items && csilk_json_array_size(items) == 2);
     assert(db_get_int(csilk_json_array_get(items, 0), "id") == p_wc);
+    assert(db_get_int(csilk_json_array_get(items, 1), "id") == p_retried_wc);
     csilk_json_free(items);
 
     assert(im_push_usecase_gateway_ack(
                pool, inst_id, p_wc, "sent", "", 0, &code, err, sizeof(err)) == 0);
+    assert(im_push_usecase_gateway_ack(
+               pool, inst_id, p_retried_wc, "sent", "", 0, &code, err, sizeof(err)) == 0);
     printf("  [OK] test_waiting_context_refresh_unlocks_immediately\n");
 }
 

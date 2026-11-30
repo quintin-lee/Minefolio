@@ -13,6 +13,12 @@ function isInstanceEnabled(inst) {
   return Boolean(inst && parseBoolFlag(inst.enabled));
 }
 
+function buildHeartbeatPayload(instance) {
+  return {
+    status: instance ? instance.status : undefined,
+  };
+}
+
 function parseArgs(argv) {
   let instanceId = null;
   let forceLogin = false;
@@ -213,14 +219,9 @@ async function main() {
   process.on('SIGTERM', requestStop);
   process.on('SIGINT', requestStop);
 
-  let latestInboundAt = (state.readContext() && state.readContext().updated_at) || '';
-
   const hbTimer = setInterval(async () => {
     try {
-      const hb = await api.heartbeat(instanceId, {
-        status: instance.status,
-        last_inbound_at: latestInboundAt || undefined,
-      });
+      const hb = await api.heartbeat(instanceId, buildHeartbeatPayload(instance));
       if (
         !isInstanceEnabled(hb) ||
         hb.status === 'disabled' ||
@@ -243,7 +244,6 @@ async function main() {
     if (!account || !account.bot_token) {
       if (forceLogin) {
         state.clearContext();
-        latestInboundAt = '';
       }
       const loginRes = await runLogin({
         client,
@@ -271,7 +271,6 @@ async function main() {
         existingCtx.from_user_id !== account.ilink_user_id
       ) {
         state.clearContext();
-        latestInboundAt = '';
       }
 
       const res = await runManagedSession({
@@ -281,9 +280,6 @@ async function main() {
         instanceId,
         api,
         stopSignal: controller.signal,
-        onContextUpdated: ({ updatedAt }) => {
-          latestInboundAt = updatedAt;
-        },
       });
       exitCode = res.exitCode;
     }
@@ -312,6 +308,7 @@ module.exports = {
   parseArgs,
   parseBoolFlag,
   isInstanceEnabled,
+  buildHeartbeatPayload,
   pickSessionError,
   runManagedSession,
 };

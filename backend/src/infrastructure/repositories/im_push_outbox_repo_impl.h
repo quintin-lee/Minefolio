@@ -63,10 +63,9 @@ int mf_im_push_outbox_ack(csilk_db_pool_t* pool,
                           int64_t          now_ts,
                           int64_t*         out_job_run_log_id);
 
-/** 将同一实例因 waiting_context 延迟的 pending 记录（attempts=0）立即提前到期以便实时补推。 */
-int mf_im_push_outbox_wake_waiting_context(csilk_db_pool_t* pool,
-                                           int64_t          instance_id,
-                                           int64_t          now_ts);
+/** 将同一实例处于延迟等待中的 pending 记录立即提前到期以便实时补推（含 attempts > 0）。 */
+int
+mf_im_push_outbox_wake_waiting_context(csilk_db_pool_t* pool, int64_t instance_id, int64_t now_ts);
 
 /** 根据 sync 计数与关联 Outbox 状态聚合更新 job_run_logs.notification_status。 */
 int mf_im_push_outbox_rollup_job_log(csilk_db_pool_t* pool, int64_t job_run_log_id);

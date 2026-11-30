@@ -3,7 +3,7 @@
 const { test, describe } = require('node:test');
 const assert = require('node:assert');
 
-const { parseArgs, pickSessionError } = require('../runner');
+const { parseArgs, pickSessionError, buildHeartbeatPayload } = require('../runner');
 const { IlinkSessionExpiredError } = require('../client');
 
 describe('ilink/runner argument parsing', () => {
@@ -45,5 +45,16 @@ describe('ilink/runner session error selection', () => {
     const err = new Error('shared failure');
     const selected = pickSessionError([{ status: 'rejected', reason: err }], [err]);
     assert.strictEqual(selected, err);
+  });
+});
+
+describe('ilink/runner heartbeat payload', () => {
+  test('never attaches last_inbound_at so only claim owns context refresh wake tracking', () => {
+    const payload = buildHeartbeatPayload({
+      status: 'active',
+      last_inbound_at: '2026-11-30T14:00:00Z',
+    });
+    assert.deepStrictEqual(payload, { status: 'active' });
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(payload, 'last_inbound_at'), false);
   });
 });

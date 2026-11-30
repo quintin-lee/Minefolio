@@ -543,7 +543,7 @@ mf_im_push_outbox_wake_waiting_context(csilk_db_pool_t* pool, int64_t instance_i
     return csilk_db_exec_param(
         pool,
         "UPDATE im_push_outbox SET next_attempt_at_ts = ?, updated_at = CURRENT_TIMESTAMP "
-        "WHERE instance_id = ? AND status = 'pending' AND attempts = 0 AND next_attempt_at_ts > ?",
+        "WHERE instance_id = ? AND status = 'pending' AND next_attempt_at_ts > ?",
         (const char*[]){now_s, inst_s, now_s, NULL});
 }
 
