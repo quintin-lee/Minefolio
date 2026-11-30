@@ -102,6 +102,21 @@ add_executable(reset-password tools/reset-password.c)
 target_compile_options(reset-password PRIVATE -Wall -Wextra -Wpedantic -Wno-unused-parameter)
 target_link_libraries(reset-password PRIVATE csilk crypto pthread ${PQ_LIBRARIES})
 
+add_executable(delete-user
+    tools/delete-user.c
+    src/common/user_purge.c
+    src/common/user_purge_inspect.c
+    src/common/user_purge_transfer.c
+    src/common/user_purge_transfer_cats.c
+)
+target_include_directories(delete-user PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+if(PQ_INCLUDE_DIRS)
+    target_include_directories(delete-user PRIVATE ${PQ_INCLUDE_DIRS})
+endif()
+target_compile_definitions(delete-user PRIVATE _GNU_SOURCE)
+target_compile_options(delete-user PRIVATE -Wall -Wextra -Wpedantic -Wno-unused-parameter)
+target_link_libraries(delete-user PRIVATE csilk crypto pthread sqlite3 ${PQ_LIBRARIES})
+
 # ---------------------------------------------------------------------------
 # Pre-build auto-format: keep src/**/*.{c,h} conformant to .clang-format
 # Requires clang-format >= 14 (.clang-format uses AlignTrailingComments Kind:)
@@ -479,4 +494,11 @@ target_compile_options(test_user_purge PRIVATE -Wall -Wextra -Wpedantic -Wno-unu
 target_link_libraries(test_user_purge PRIVATE csilk crypto pthread sqlite3 ${PQ_LIBRARIES} m)
 add_dependencies(test_user_purge copy_assets)
 add_test(NAME test_user_purge COMMAND test_user_purge)
+
+add_test(
+    NAME test_delete_user_cli
+    COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_delete_user_cli.sh"
+        "$<TARGET_FILE:delete-user>"
+        "${CMAKE_CURRENT_SOURCE_DIR}/sql"
+)
 
