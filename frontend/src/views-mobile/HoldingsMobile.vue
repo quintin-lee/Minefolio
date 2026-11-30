@@ -92,7 +92,7 @@
         <HoldingsTypePie v-if="chartTab === 'pie'" :data="typeShare" />
         <HoldingsCostBar v-else :data="barData" />
       </div>
-      <HoldingsDailyPnlPanel v-else compact :refresh-key="pnlRefreshKey" />
+      <HoldingsDailyPnlPanel v-else compact :refresh-key="pnlRefreshKey" @backfilled="load" />
     </div>
 
     <!-- 持仓列表 -->

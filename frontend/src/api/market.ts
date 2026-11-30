@@ -13,6 +13,28 @@ import type {
   TestProxyResult,
 } from '@/types'
 
+export interface MarketBackfillParams {
+  days?: number
+  start_date?: string
+  end_date?: string
+}
+
+export interface MarketBackfillSingleResult {
+  asset_id: number
+  symbol: string
+  start_date: string
+  end_date: string
+  bars_fetched: number
+  days_rebuilt: number
+}
+
+export interface MarketBackfillAllResult {
+  assets_processed: number
+  assets_failed: number
+  total_bars_fetched: number
+  total_days_rebuilt: number
+}
+
 /**
  * 金融行情与汇率 API 服务对象
  */
@@ -166,4 +188,32 @@ export const marketApi = {
     http.get<import('@/types').PriceHistoryItem[]>(`/market/history/${assetId}`, {
       params: { limit },
     }),
+
+  /**
+   * 批量回补全部持仓历史净值/收盘价，并从交易流水重算历史每日盈亏
+   * @route POST /api/market/history/backfill
+   */
+  backfillHistoryAll: async (params?: MarketBackfillParams, options?: PollTaskOptions) => {
+    const res = await http.post<MarketBackfillAllResult | AsyncTaskSubmission>(
+      '/market/history/backfill',
+      params ?? { days: 365 },
+    )
+    return resolveMaybeAsync<MarketBackfillAllResult>(res, { timeoutMs: 180000, ...options })
+  },
+
+  /**
+   * 回补指定资产历史净值/收盘价，并从交易流水重算历史每日盈亏
+   * @route POST /api/market/history/:assetId/backfill
+   */
+  backfillHistorySingle: async (
+    assetId: number,
+    params?: MarketBackfillParams,
+    options?: PollTaskOptions,
+  ) => {
+    const res = await http.post<MarketBackfillSingleResult | AsyncTaskSubmission>(
+      `/market/history/${assetId}/backfill`,
+      params ?? { days: 365 },
+    )
+    return resolveMaybeAsync<MarketBackfillSingleResult>(res, { timeoutMs: 120000, ...options })
+  },
 }

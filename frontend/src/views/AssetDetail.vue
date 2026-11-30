@@ -91,7 +91,7 @@
       </div>
 
       <!-- 每日盈亏记录 -->
-      <HoldingsDailyPnlPanel :asset-id="assetId" />
+      <HoldingsDailyPnlPanel :asset-id="assetId" @backfilled="reloadAll" />
 
       <!-- 区间收益 tab -->
       <div v-if="assetDetail.interval_returns" class="interval-card">
@@ -260,9 +260,11 @@ usePageCopilotContext(() => {
   }
 })
 
-useDataRefresh(['transactions', 'assets'], async () => {
+async function reloadAll() {
   await Promise.allSettled([loadAsset(), loadPriceHistory()])
-})
+}
+
+useDataRefresh(['transactions', 'assets'], reloadAll)
 
 onMounted(async () => {
   if (!Number.isFinite(assetId.value) || assetId.value <= 0) {
@@ -271,7 +273,7 @@ onMounted(async () => {
   }
   loading.value = true
   try {
-    await Promise.allSettled([loadAsset(), loadPriceHistory()])
+    await reloadAll()
   } finally {
     loading.value = false
   }

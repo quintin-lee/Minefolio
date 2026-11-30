@@ -69,6 +69,9 @@
             90天
           </button>
         </div>
+        <el-button size="small" plain :loading="backfilling" @click="triggerBackfill">
+          {{ backfilling ? '回补中' : '回补历史' }}
+        </el-button>
       </div>
     </div>
 
@@ -106,7 +109,16 @@
           </div>
         </div>
         <div v-if="!loading && (!report || report.days.length === 0)" class="empty-hint">
-          暂无本月每日净值盈亏记录，点击「同步净值」后将自动记录当日盈亏
+          <span>暂无本月每日净值盈亏记录</span>
+          <el-button
+            type="primary"
+            link
+            size="small"
+            :loading="backfilling"
+            @click="triggerBackfill"
+          >
+            回补历史净值并重算
+          </el-button>
         </div>
       </template>
 
@@ -159,11 +171,15 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import { reportsApi, type HoldingDailyPnlDay, type HoldingDailyPnlReport } from '@/api/reports'
+import { marketApi } from '@/api/market'
 import echarts, { type ECharts } from '@/utils/echarts'
 import { resolveChartPalette, useChartThemeSync } from '@/utils/echarts-theme'
 import { useDisplaySettingsStore } from '@/stores/display-settings'
 import { formatSigned, localThisMonth } from '@/utils/format'
+
+const emit = defineEmits<{ (e: 'backfilled'): void }>()
 
 const props = withDefaults(
   defineProps<{
@@ -185,6 +201,7 @@ const mode = ref<'calendar' | 'bar'>('calendar')
 const selectedMonth = ref(localThisMonth())
 const daysWindow = ref<30 | 90>(30)
 const loading = ref(false)
+const backfilling = ref(false)
 const report = ref<HoldingDailyPnlReport | null>(null)
 const selectedDate = ref<string>('')
 
@@ -296,6 +313,28 @@ function setDaysWindow(d: 30 | 90) {
   if (daysWindow.value === d) return
   daysWindow.value = d
   void load()
+}
+
+async function triggerBackfill() {
+  if (backfilling.value) return
+  backfilling.value = true
+  try {
+    if (props.assetId && props.assetId > 0) {
+      const res = await marketApi.backfillHistorySingle(props.assetId, { days: 365 })
+      ElMessage.success(`已回补 ${res.bars_fetched} 条历史净值，重算 ${res.days_rebuilt} 天盈亏`)
+    } else {
+      const res = await marketApi.backfillHistoryAll({ days: 365 })
+      ElMessage.success(
+        `已回补 ${res.total_bars_fetched} 条历史净值，重算 ${res.total_days_rebuilt} 天盈亏`,
+      )
+    }
+    await load()
+    emit('backfilled')
+  } catch (err: any) {
+    ElMessage.error(err?.message || '历史净值回补失败')
+  } finally {
+    backfilling.value = false
+  }
 }
 
 async function load() {

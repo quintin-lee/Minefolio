@@ -111,7 +111,7 @@
     </el-row>
 
     <!-- 每日盈亏日历与柱状图 -->
-    <HoldingsDailyPnlPanel :refresh-key="pnlRefreshKey" />
+    <HoldingsDailyPnlPanel :refresh-key="pnlRefreshKey" @backfilled="load" />
 
     <!-- 持仓表格 -->
     <div class="table-card">
