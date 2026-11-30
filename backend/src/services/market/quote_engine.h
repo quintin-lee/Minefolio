@@ -17,6 +17,15 @@ int quote_engine_search(const char* keyword, market_search_item_t* out_items, in
 int
 quote_engine_fetch_quote(const char* symbol, const char* source_type, market_quote_t* out_quote);
 
+/* Fetch historical daily NAV / unadjusted close bars for a single symbol */
+int quote_engine_fetch_history(const char*           symbol,
+                               const char*           source_type,
+                               const char*           start_date,
+                               const char*           end_date,
+                               market_history_bar_t* out_bars,
+                               int                   max_bars,
+                               int*                  out_count);
+
 /* Test connectivity for all drivers */
 int
 quote_engine_test_connection(const char* proxy, char* out_msg, size_t msg_cap, int* out_latency_ms);

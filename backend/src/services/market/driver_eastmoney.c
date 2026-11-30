@@ -5,14 +5,84 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <ctype.h>
 #include <time.h>
+
+static bool
+is_sge_gold_symbol(const char* symbol, char out_code[32])
+{
+    if (!symbol || !symbol[0]) {
+        return false;
+    }
+    const char* s = symbol;
+    if (strncasecmp(s, "118.", 4) == 0 || strncasecmp(s, "SGE.", 4) == 0) {
+        s += 4;
+    }
+    char norm[32] = {0};
+    size_t j = 0;
+    for (size_t i = 0; s[i] && j + 1 < sizeof(norm); i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (isalnum(c)) {
+            norm[j++] = (char)toupper(c);
+        }
+    }
+    norm[j] = '\0';
+    if (strcmp(norm, "AU9999") == 0 || strcmp(norm, "AU999") == 0) {
+        if (out_code) {
+            snprintf(out_code, 32, "AU9999");
+        }
+        return true;
+    }
+    if (strcmp(norm, "AUTD") == 0) {
+        if (out_code) {
+            snprintf(out_code, 32, "AUTD");
+        }
+        return true;
+    }
+    return false;
+}
+
+static void
+date_to_compact(const char* ymd, char out[16])
+{
+    if (!out) {
+        return;
+    }
+    out[0] = '\0';
+    if (!ymd || strlen(ymd) < 10) {
+        return;
+    }
+    snprintf(out, 16, "%.4s%.2s%.2s", ymd, ymd + 5, ymd + 8);
+}
 
 static int
 eastmoney_search(const char* keyword, market_search_item_t* out_items, int max_items)
 {
     if (!keyword || !keyword[0] || !out_items || max_items <= 0) {
         return 0;
+    }
+
+    int found = 0;
+    if (strstr(keyword, "黄金") != NULL || strstr(keyword, "金") != NULL ||
+        strcasestr(keyword, "gold") != NULL || strcasestr(keyword, "AU99") != NULL ||
+        strcasestr(keyword, "AUTD") != NULL) {
+        static const struct {
+            const char* code;
+            const char* name;
+        } sge_presets[] = {
+            {"AU9999", "黄金9999 (上金所人民币/克)"},
+            {"AUTD",   "黄金T+D (上金所人民币/克)"},
+        };
+        for (int i = 0; i < 2 && found < max_items; i++) {
+            market_search_item_t* res = &out_items[found++];
+            memset(res, 0, sizeof(*res));
+            snprintf(res->symbol, sizeof(res->symbol), "%s", sge_presets[i].code);
+            snprintf(res->name, sizeof(res->name), "%s", sge_presets[i].name);
+            snprintf(res->source, sizeof(res->source), "commodity_cn");
+            snprintf(res->market_desc, sizeof(res->market_desc), "国内现货黄金");
+            snprintf(res->currency, sizeof(res->currency), "CNY");
+        }
     }
 
     char url[512];
@@ -24,14 +94,13 @@ eastmoney_search(const char* keyword, market_search_item_t* out_items, int max_i
     size_t len = 0;
     char*  body = quote_engine_http_get(url, NULL, 4, &len);
     if (!body || len == 0) {
-        return 0;
+        return found;
     }
 
-    int           found = 0;
     csilk_json_t* root = csilk_json_parse(body);
     free(body);
     if (!root) {
-        return 0;
+        return found;
     }
 
     csilk_json_t* datas = csilk_json_get(root, "Datas");
@@ -61,11 +130,261 @@ eastmoney_search(const char* keyword, market_search_item_t* out_items, int max_i
     return found;
 }
 
+int
+driver_eastmoney_parse_sge_kline(const char*           body,
+                                 const char*           start_date,
+                                 const char*           end_date,
+                                 market_history_bar_t* out_bars,
+                                 int                   max_bars,
+                                 int*                  out_count)
+{
+    if (!body || !out_bars || max_bars <= 0 || !out_count) {
+        return -1;
+    }
+    *out_count = 0;
+
+    csilk_json_t* root = csilk_json_parse(body);
+    if (!root) {
+        return -1;
+    }
+    csilk_json_t* data = csilk_json_get(root, "data");
+    csilk_json_t* klines = data ? csilk_json_get_array(data, "klines") : NULL;
+    if (!klines || !csilk_json_is_array(klines)) {
+        csilk_json_free(root);
+        return -1;
+    }
+
+    double last_close = data ? db_get_num(data, "preKPrice") : 0.0;
+    if (last_close < 0.0) {
+        last_close = 0.0;
+    }
+
+    size_t n = csilk_json_array_size(klines);
+    for (size_t i = 0; i < n; i++) {
+        const char* row_s = csilk_json_string_value(csilk_json_array_get(klines, i));
+        if (!row_s || strlen(row_s) < 12) {
+            continue;
+        }
+        char buf[128];
+        snprintf(buf, sizeof(buf), "%s", row_s);
+        char* p_date = buf;
+        char* c1 = strchr(p_date, ',');
+        if (!c1) {
+            continue;
+        }
+        *c1 = '\0';
+        char* c2 = strchr(c1 + 1, ',');
+        if (!c2) {
+            continue;
+        }
+        char* p_close = c2 + 1;
+        char* c3 = strchr(p_close, ',');
+        if (c3) {
+            *c3 = '\0';
+        }
+
+        char ymd[16];
+        if (!mf_extract_ymd(p_date, ymd)) {
+            continue;
+        }
+        double close_val = atof(p_close);
+        if (close_val <= 0.0) {
+            continue;
+        }
+
+        if (mf_ymd_in_range(ymd, start_date, end_date)) {
+            driver_history_append_bar(
+                out_bars, max_bars, out_count, ymd, close_val, last_close, "CNY");
+        }
+        last_close = close_val;
+    }
+
+    csilk_json_free(root);
+    return *out_count > 0 ? 0 : -1;
+}
+
+int
+driver_eastmoney_parse_pingzhongdata(const char*           body,
+                                     const char*           start_date,
+                                     const char*           end_date,
+                                     market_history_bar_t* out_bars,
+                                     int                   max_bars,
+                                     int*                  out_count)
+{
+    if (!body || !out_bars || max_bars <= 0 || !out_count) {
+        return -1;
+    }
+    *out_count = 0;
+
+    const char* key = strstr(body, "Data_netWorthTrend");
+    if (!key) {
+        return -1;
+    }
+    const char* arr_start = strchr(key, '[');
+    if (!arr_start) {
+        return -1;
+    }
+
+    int         depth = 0;
+    bool        in_str = false;
+    bool        escaped = false;
+    const char* arr_end = NULL;
+    for (const char* p = arr_start; *p; p++) {
+        char ch = *p;
+        if (escaped) {
+            escaped = false;
+            continue;
+        }
+        if (ch == '\\' && in_str) {
+            escaped = true;
+            continue;
+        }
+        if (ch == '"') {
+            in_str = !in_str;
+            continue;
+        }
+        if (in_str) {
+            continue;
+        }
+        if (ch == '[') {
+            depth++;
+        } else if (ch == ']') {
+            depth--;
+            if (depth == 0) {
+                arr_end = p;
+                break;
+            }
+        }
+    }
+    if (!arr_end || arr_end <= arr_start) {
+        return -1;
+    }
+
+    size_t arr_len = (size_t)(arr_end - arr_start + 1);
+    char*  arr_buf = malloc(arr_len + 1);
+    if (!arr_buf) {
+        return -1;
+    }
+    memcpy(arr_buf, arr_start, arr_len);
+    arr_buf[arr_len] = '\0';
+
+    csilk_json_t* arr = csilk_json_parse(arr_buf);
+    free(arr_buf);
+    if (!arr || !csilk_json_is_array(arr)) {
+        if (arr) {
+            csilk_json_free(arr);
+        }
+        return -1;
+    }
+
+    double last_nav = 0.0;
+    size_t n = csilk_json_array_size(arr);
+    for (size_t i = 0; i < n; i++) {
+        csilk_json_t* pt = csilk_json_array_get(arr, i);
+        double        x_ms = db_get_num(pt, "x");
+        double        y_nav = db_get_num(pt, "y");
+        if (x_ms <= 0.0 || y_nav <= 0.0) {
+            continue;
+        }
+
+        time_t    ts = (time_t)(x_ms / 1000.0) + 8 * 3600;
+        struct tm tm_cst;
+        gmtime_r(&ts, &tm_cst);
+        char ymd[16];
+        strftime(ymd, sizeof(ymd), "%Y-%m-%d", &tm_cst);
+
+        if (mf_ymd_in_range(ymd, start_date, end_date)) {
+            driver_history_append_bar(out_bars, max_bars, out_count, ymd, y_nav, last_nav, "CNY");
+        }
+        last_nav = y_nav;
+    }
+
+    csilk_json_free(arr);
+    return *out_count > 0 ? 0 : -1;
+}
+
+static int
+eastmoney_fetch_sge_range(const char*           sge_code,
+                          const char*           start_date,
+                          const char*           end_date,
+                          market_history_bar_t* out_bars,
+                          int                   max_bars,
+                          int*                  out_count)
+{
+    char beg[16] = "19900101";
+    char end[16] = "20991231";
+    if (start_date && strlen(start_date) >= 10) {
+        date_to_compact(start_date, beg);
+    }
+    if (end_date && strlen(end_date) >= 10) {
+        date_to_compact(end_date, end);
+    }
+
+    char url[512];
+    snprintf(url,
+             sizeof(url),
+             "https://push2his.eastmoney.com/api/qt/stock/kline/get?"
+             "secid=118.%s&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56"
+             "&klt=101&fqt=0&beg=%s&end=%s",
+             sge_code,
+             beg,
+             end);
+
+    size_t len = 0;
+    char*  body = quote_engine_http_get(url, NULL, 8, &len);
+    if (!body || len == 0) {
+        return -1;
+    }
+    int rc = driver_eastmoney_parse_sge_kline(body, start_date, end_date, out_bars, max_bars, out_count);
+    free(body);
+    return rc;
+}
+
 static int
 eastmoney_fetch_single(const char* symbol, market_quote_t* out_quote)
 {
     if (!symbol || !symbol[0] || !out_quote) {
         return -1;
+    }
+
+    char sge_code[32] = {0};
+    if (is_sge_gold_symbol(symbol, sge_code)) {
+        time_t    now_t = time(NULL);
+        time_t    beg_t = now_t - (time_t)21 * 86400;
+        struct tm tm_now, tm_beg;
+        localtime_r(&now_t, &tm_now);
+        localtime_r(&beg_t, &tm_beg);
+        char start_s[16], end_s[16];
+        strftime(start_s, sizeof(start_s), "%Y-%m-%d", &tm_beg);
+        strftime(end_s, sizeof(end_s), "%Y-%m-%d", &tm_now);
+
+        market_history_bar_t bars[32];
+        int                  cnt = 0;
+        if (eastmoney_fetch_sge_range(sge_code, start_s, end_s, bars, 32, &cnt) != 0 || cnt <= 0) {
+            return -1;
+        }
+        const market_history_bar_t* last = &bars[cnt - 1];
+        memset(out_quote, 0, sizeof(*out_quote));
+        snprintf(out_quote->symbol, sizeof(out_quote->symbol), "%s", sge_code);
+        snprintf(out_quote->name,
+                 sizeof(out_quote->name),
+                 "%s",
+                 strcmp(sge_code, "AUTD") == 0 ? "黄金T+D" : "黄金9999");
+        snprintf(out_quote->source, sizeof(out_quote->source), "commodity_cn");
+        snprintf(out_quote->currency, sizeof(out_quote->currency), "CNY");
+        out_quote->current_price = last->close_price;
+        out_quote->prev_close = last->prev_close;
+        if (last->prev_close > 0.0) {
+            out_quote->change_amount = last->close_price - last->prev_close;
+            out_quote->change_percent = (out_quote->change_amount / last->prev_close) * 100.0;
+        }
+        snprintf(out_quote->nav_date, sizeof(out_quote->nav_date), "%s", last->date);
+        snprintf(out_quote->quote_time, sizeof(out_quote->quote_time), "%s", last->date);
+        if (cnt >= 2) {
+            snprintf(out_quote->prev_nav_date, sizeof(out_quote->prev_nav_date), "%s", bars[cnt - 2].date);
+        }
+        out_quote->is_estimated = false;
+        return 0;
     }
 
     /* Extract pure 6-digit numeric code if prefixed */
@@ -217,12 +536,55 @@ eastmoney_fetch_single(const char* symbol, market_quote_t* out_quote)
     return price > 0 ? 0 : -1;
 }
 
+static int
+eastmoney_fetch_history(const char*           symbol,
+                        const char*           start_date,
+                        const char*           end_date,
+                        market_history_bar_t* out_bars,
+                        int                   max_bars,
+                        int*                  out_count)
+{
+    if (!symbol || !symbol[0] || !out_bars || max_bars <= 0 || !out_count) {
+        return -1;
+    }
+    *out_count = 0;
+
+    char sge_code[32] = {0};
+    if (is_sge_gold_symbol(symbol, sge_code)) {
+        return eastmoney_fetch_sge_range(sge_code, start_date, end_date, out_bars, max_bars, out_count);
+    }
+
+    const char* code = symbol;
+    while (*code && !isdigit((unsigned char)*code)) {
+        code++;
+    }
+    if (!*code || strlen(code) < 6) {
+        return -1;
+    }
+    char fund_code[16];
+    snprintf(fund_code, sizeof(fund_code), "%.6s", code);
+
+    char url[256];
+    snprintf(url, sizeof(url), "https://fund.eastmoney.com/pingzhongdata/%s.js", fund_code);
+
+    size_t len = 0;
+    char*  body = quote_engine_http_get(url, NULL, 10, &len);
+    if (!body || len == 0) {
+        return -1;
+    }
+    int rc =
+        driver_eastmoney_parse_pingzhongdata(body, start_date, end_date, out_bars, max_bars, out_count);
+    free(body);
+    return rc;
+}
+
 static quote_driver_t g_eastmoney_driver = {
     .name = "eastmoney",
     .source_type = "fund_cn",
     .search = eastmoney_search,
     .fetch_single = eastmoney_fetch_single,
     .fetch_batch = NULL,
+    .fetch_history = eastmoney_fetch_history,
 };
 
 quote_driver_t*

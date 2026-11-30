@@ -58,6 +58,32 @@ mf_extract_ymd(const char* src, char out[16])
     return false;
 }
 
+static inline bool
+mf_ymd_in_range(const char* d, const char* start_date, const char* end_date)
+{
+    if (!d || strlen(d) < 10) {
+        return false;
+    }
+    if (start_date && start_date[0] && strncmp(d, start_date, 10) < 0) {
+        return false;
+    }
+    if (end_date && end_date[0] && strncmp(d, end_date, 10) > 0) {
+        return false;
+    }
+    return true;
+}
+
+/**
+ * @struct market_history_bar_t
+ * @brief 证券/基金/黄金历史日净值或未复权日收盘价记录
+ */
+typedef struct {
+    char   date[16];     /**< 交易/净值日期 YYYY-MM-DD */
+    double close_price;  /**< 收盘价/单位净值（不复权真实价） */
+    double prev_close;   /**< 上一交易日收盘价/净值（0 表示由前一条推导） */
+    char   currency[16]; /**< 行情币种（CNY/HKD/USD/...） */
+} market_history_bar_t;
+
 /**
  * @struct market_search_item_t
  * @brief 证券代码搜索候选项模型

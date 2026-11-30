@@ -33,3 +33,14 @@ int market_mock_fetch_single(const char* symbol, market_quote_t* out_quote);
  * @return 0 成功。
  */
 int market_mock_test_connection(char* out_msg, size_t msg_cap, int* out_latency_ms);
+
+/**
+ * 固定的历史净值/收盘价序列（支持 MINEFOLIO_MARKET_MOCK_HISTORY 环境变量）。
+ * @return 0 成功；-1 失败。
+ */
+int market_mock_fetch_history(const char*           symbol,
+                              const char*           start_date,
+                              const char*           end_date,
+                              market_history_bar_t* out_bars,
+                              int                   max_bars,
+                              int*                  out_count);

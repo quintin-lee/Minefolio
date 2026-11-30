@@ -180,6 +180,7 @@ static quote_driver_t g_crypto_driver = {
     .search = crypto_search,
     .fetch_single = crypto_fetch_single,
     .fetch_batch = NULL,
+    .fetch_history = NULL,
 };
 
 quote_driver_t*

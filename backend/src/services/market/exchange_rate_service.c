@@ -636,3 +636,74 @@ exchange_rate_get_historical_or_latest(csilk_db_pool_t* pool,
     }
     return fallback;
 }
+
+int
+exchange_rate_backfill_history(csilk_db_pool_t* pool,
+                                 currency_t       cur,
+                                 const char*      start_date,
+                                 const char*      end_date)
+{
+    if (!pool || !start_date || !start_date[0] || !end_date || !end_date[0]) {
+        return -1;
+    }
+    const char* code = currency_code(&cur);
+    if (!code || !code[0]) {
+        return 0;
+    }
+    char code_upper[16] = {0};
+    for (size_t i = 0; i < strlen(code) && i < sizeof(code_upper) - 1; i++) {
+        code_upper[i] = (char)toupper((unsigned char)code[i]);
+    }
+    if (strcmp(code_upper, "CNY") == 0 || strcmp(code_upper, "RMB") == 0) {
+        return 0;
+    }
+
+    const char* yahoo_sym = NULL;
+    for (int i = 0; g_rates[i].currency[0] != '\0'; i++) {
+        if (strcmp(g_rates[i].currency, code_upper) == 0 && g_rates[i].yahoo_symbol[0]) {
+            yahoo_sym = g_rates[i].yahoo_symbol;
+            break;
+        }
+    }
+    if (!yahoo_sym) {
+        return 0;
+    }
+
+    market_history_bar_t* bars = calloc(1100, sizeof(market_history_bar_t));
+    if (!bars) {
+        return -1;
+    }
+    int count = 0;
+    int rc = quote_engine_fetch_history(yahoo_sym, "forex", start_date, end_date, bars, 1100, &count);
+    if (rc != 0 || count <= 0) {
+        free(bars);
+        return -1;
+    }
+
+    db_tx_scope_t scope;
+    if (db_tx_scope_begin(pool, "mf_fx_backfill", &scope) != 0) {
+        free(bars);
+        return -1;
+    }
+
+    const char* sql =
+        "INSERT INTO exchange_rate_history (rate_date, base_currency, target_currency, rate) "
+        "VALUES (?, 'CNY', ?, ?) "
+        "ON CONFLICT(rate_date, base_currency, target_currency) DO UPDATE SET rate = excluded.rate";
+    for (int i = 0; i < count; i++) {
+        if (bars[i].close_price <= 0.0 || strlen(bars[i].date) < 10) {
+            continue;
+        }
+        char rate_str[32];
+        snprintf(rate_str, sizeof(rate_str), "%.6f", bars[i].close_price);
+        csilk_db_exec_param(pool, sql, (const char*[]){bars[i].date, code_upper, rate_str, NULL});
+    }
+
+    if (db_tx_scope_commit(pool, &scope) != 0) {
+        db_tx_scope_rollback(pool, &scope);
+        free(bars);
+        return -1;
+    }
+    free(bars);
+    return 0;
+}

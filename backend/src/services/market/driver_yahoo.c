@@ -5,9 +5,66 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <ctype.h>
 #include <math.h>
 #include <time.h>
+
+static void
+normalize_yahoo_symbol(const char* in, char* out, size_t out_cap)
+{
+    if (!out || out_cap == 0) {
+        return;
+    }
+    out[0] = '\0';
+    if (!in || !in[0]) {
+        return;
+    }
+    if (strncasecmp(in, "us", 2) == 0 && isalpha((unsigned char)in[2])) {
+        const char* dot = strchr(in + 2, '.');
+        if (dot) {
+            snprintf(out, out_cap, "%.*s", (int)(dot - (in + 2)), in + 2);
+        } else {
+            snprintf(out, out_cap, "%s", in + 2);
+        }
+        return;
+    }
+    if (strncasecmp(in, "hk", 2) == 0 && isdigit((unsigned char)in[2])) {
+        const char* p = in + 2;
+        if (strlen(p) == 5 && p[0] == '0') {
+            p++;
+        }
+        snprintf(out, out_cap, "%s.HK", p);
+        return;
+    }
+    if (strncasecmp(in, "sh", 2) == 0 && strlen(in + 2) == 6 && isdigit((unsigned char)in[2])) {
+        snprintf(out, out_cap, "%s.SS", in + 2);
+        return;
+    }
+    if ((strncasecmp(in, "sz", 2) == 0 || strncasecmp(in, "bj", 2) == 0) && strlen(in + 2) == 6 &&
+        isdigit((unsigned char)in[2])) {
+        snprintf(out, out_cap, "%s.%s", in + 2, strncasecmp(in, "sz", 2) == 0 ? "SZ" : "BJ");
+        return;
+    }
+    const char* dot = strchr(in, '.');
+    if (dot) {
+        int         clen = (int)(dot - in);
+        const char* suf = dot + 1;
+        if (strcasecmp(suf, "SH") == 0) {
+            snprintf(out, out_cap, "%.*s.SS", clen, in);
+            return;
+        }
+        if (strcasecmp(suf, "US") == 0) {
+            snprintf(out, out_cap, "%.*s", clen, in);
+            return;
+        }
+        if (strcasecmp(suf, "HK") == 0 && clen == 5 && in[0] == '0') {
+            snprintf(out, out_cap, "%.*s.HK", clen - 1, in + 1);
+            return;
+        }
+    }
+    snprintf(out, out_cap, "%s", in);
+}
 
 static struct {
     const char* symbol;
@@ -314,6 +371,101 @@ driver_yahoo_parse_chart_json(const char*     body,
     return 0;
 }
 
+int
+driver_yahoo_parse_history_json(const char*           body,
+                                const char*           start_date,
+                                const char*           end_date,
+                                market_history_bar_t* out_bars,
+                                int                   max_bars,
+                                int*                  out_count)
+{
+    if (!body || !out_bars || max_bars <= 0 || !out_count) {
+        return -1;
+    }
+    *out_count = 0;
+
+    csilk_json_t* root = csilk_json_parse(body);
+    if (!root) {
+        return -1;
+    }
+    csilk_json_t* chart = csilk_json_get(root, "chart");
+    csilk_json_t* result = chart ? csilk_json_get(chart, "result") : NULL;
+    if (!result || !csilk_json_is_array(result) || csilk_json_array_size(result) == 0) {
+        csilk_json_free(root);
+        return -1;
+    }
+
+    csilk_json_t* item0 = csilk_json_array_get(result, 0);
+    csilk_json_t* meta = csilk_json_get(item0, "meta");
+    const char*   cur_s = meta ? csilk_json_get_string(meta, "currency") : NULL;
+    const char*   currency = (cur_s && cur_s[0]) ? cur_s : "USD";
+    int64_t       gmtoffset = meta ? db_get_int(meta, "gmtoffset") : 0;
+    double        last_close = meta ? db_get_num(meta, "chartPreviousClose") : 0.0;
+    if (last_close <= 0.0 && meta) {
+        last_close = db_get_num(meta, "previousClose");
+    }
+
+    csilk_json_t* timestamps = csilk_json_get_array(item0, "timestamp");
+    csilk_json_t* indicators = csilk_json_get(item0, "indicators");
+    csilk_json_t* quotes = indicators ? csilk_json_get_array(indicators, "quote") : NULL;
+    csilk_json_t* q0 =
+        (quotes && csilk_json_is_array(quotes) && csilk_json_array_size(quotes) > 0)
+            ? csilk_json_array_get(quotes, 0)
+            : NULL;
+    csilk_json_t* closes = q0 ? csilk_json_get_array(q0, "close") : NULL;
+
+    if (!timestamps || !closes || !csilk_json_is_array(timestamps) || !csilk_json_is_array(closes)) {
+        csilk_json_free(root);
+        return -1;
+    }
+
+    size_t tn = csilk_json_array_size(timestamps);
+    size_t cn = csilk_json_array_size(closes);
+    size_t n = tn < cn ? tn : cn;
+
+    for (size_t i = 0; i < n; i++) {
+        csilk_json_t* ts_node = csilk_json_array_get(timestamps, i);
+        csilk_json_t* cl_node = csilk_json_array_get(closes, i);
+        if (!ts_node || !cl_node || csilk_json_is_null(ts_node) || csilk_json_is_null(cl_node)) {
+            continue;
+        }
+        double  close_val = csilk_json_as_double(cl_node, 0.0);
+        int64_t ts_val = csilk_json_as_int64(ts_node, 0);
+        if (close_val <= 0.0 || ts_val <= 0) {
+            continue;
+        }
+
+        time_t    local_t = (time_t)(ts_val + gmtoffset);
+        struct tm tm_loc;
+        gmtime_r(&local_t, &tm_loc);
+        char ymd[16];
+        strftime(ymd, sizeof(ymd), "%Y-%m-%d", &tm_loc);
+
+        if (mf_ymd_in_range(ymd, start_date, end_date)) {
+            driver_history_append_bar(
+                out_bars, max_bars, out_count, ymd, close_val, last_close, currency);
+        }
+        last_close = close_val;
+    }
+
+    csilk_json_free(root);
+    return *out_count > 0 ? 0 : -1;
+}
+
+static time_t
+ymd_to_epoch_utc(const char* ymd, int delta_days)
+{
+    if (!ymd || strlen(ymd) < 10) {
+        return 0;
+    }
+    struct tm t = {0};
+    t.tm_year = atoi(ymd) - 1900;
+    t.tm_mon = atoi(ymd + 5) - 1;
+    t.tm_mday = atoi(ymd + 8) + delta_days;
+    t.tm_isdst = 0;
+    return timegm(&t);
+}
+
 static int
 yahoo_fetch_single(const char* symbol, market_quote_t* out_quote)
 {
@@ -321,8 +473,10 @@ yahoo_fetch_single(const char* symbol, market_quote_t* out_quote)
         return -1;
     }
 
+    char norm[64];
+    normalize_yahoo_symbol(symbol, norm, sizeof(norm));
     char encoded[192];
-    driver_yahoo_encode_symbol(symbol, encoded, sizeof(encoded));
+    driver_yahoo_encode_symbol(norm, encoded, sizeof(encoded));
     if (!encoded[0]) {
         return -1;
     }
@@ -344,11 +498,61 @@ yahoo_fetch_single(const char* symbol, market_quote_t* out_quote)
     return rc;
 }
 
+static int
+yahoo_fetch_history(const char*           symbol,
+                    const char*           start_date,
+                    const char*           end_date,
+                    market_history_bar_t* out_bars,
+                    int                   max_bars,
+                    int*                  out_count)
+{
+    if (!symbol || !symbol[0] || !out_bars || max_bars <= 0 || !out_count) {
+        return -1;
+    }
+    *out_count = 0;
+
+    char norm[64];
+    normalize_yahoo_symbol(symbol, norm, sizeof(norm));
+    char encoded[192];
+    driver_yahoo_encode_symbol(norm, encoded, sizeof(encoded));
+    if (!encoded[0]) {
+        return -1;
+    }
+
+    time_t p1 = ymd_to_epoch_utc(start_date, -5);
+    time_t p2 = ymd_to_epoch_utc(end_date, 2);
+    char   url[512];
+    if (p1 > 0 && p2 > p1) {
+        snprintf(url,
+                 sizeof(url),
+                 "https://query1.finance.yahoo.com/v8/finance/chart/%s?interval=1d&period1=%lld&period2=%lld",
+                 encoded,
+                 (long long)p1,
+                 (long long)p2);
+    } else {
+        snprintf(url,
+                 sizeof(url),
+                 "https://query1.finance.yahoo.com/v8/finance/chart/%s?interval=1d&range=1y",
+                 encoded);
+    }
+
+    size_t len = 0;
+    char*  body = quote_engine_http_get(url, NULL, 8, &len);
+    if (!body || len == 0) {
+        return -1;
+    }
+    int rc =
+        driver_yahoo_parse_history_json(body, start_date, end_date, out_bars, max_bars, out_count);
+    free(body);
+    return rc;
+}
+
 static quote_driver_t g_yahoo_driver = {.name = "Yahoo Finance",
                                         .source_type = "yahoo",
                                         .search = yahoo_search,
                                         .fetch_single = yahoo_fetch_single,
-                                        .fetch_batch = NULL};
+                                        .fetch_batch = NULL,
+                                        .fetch_history = yahoo_fetch_history};
 
 quote_driver_t*
 get_yahoo_driver(void)

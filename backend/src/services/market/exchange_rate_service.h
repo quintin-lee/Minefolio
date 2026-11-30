@@ -103,3 +103,11 @@ double exchange_rate_get_historical_or_latest(csilk_db_pool_t* pool,
  * @return int 0 成功预热；<0 失败或连接不可用
  */
 int exchange_rate_preload_from_db(csilk_db_pool_t* pool);
+
+/**
+ * @brief 从外汇历史行情通道回补指定币种在 [start_date, end_date] 区间内对 CNY 的历史汇率
+ */
+int exchange_rate_backfill_history(csilk_db_pool_t* pool,
+                                     currency_t       cur,
+                                     const char*      start_date,
+                                     const char*      end_date);

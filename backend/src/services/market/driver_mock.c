@@ -1,4 +1,5 @@
 #include "services/market/driver_mock.h"
+#include "services/market/quote_driver.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -152,4 +153,80 @@ market_mock_test_connection(char* out_msg, size_t msg_cap, int* out_latency_ms)
         snprintf(out_msg, msg_cap, "离线 mock 行情源已启用（MINEFOLIO_MARKET_MOCK）");
     }
     return 0;
+}
+
+int
+market_mock_fetch_history(const char*           symbol,
+                          const char*           start_date,
+                          const char*           end_date,
+                          market_history_bar_t* out_bars,
+                          int                   max_bars,
+                          int*                  out_count)
+{
+    if (!symbol || !symbol[0] || !out_bars || max_bars <= 0 || !out_count) {
+        return -1;
+    }
+    *out_count = 0;
+
+    const char* cur_env = getenv("MINEFOLIO_MARKET_MOCK_CURRENCY");
+    const char* currency = (cur_env && cur_env[0]) ? cur_env : "CNY";
+
+    const char* hist_env = getenv("MINEFOLIO_MARKET_MOCK_HISTORY");
+    if (hist_env && hist_env[0]) {
+        char* copy = strdup(hist_env);
+        if (!copy) {
+            return -1;
+        }
+        double last_close = 0.0;
+        char*  saveptr = NULL;
+        for (char* tok = strtok_r(copy, ",;", &saveptr); tok != NULL;
+             tok = strtok_r(NULL, ",;", &saveptr)) {
+            while (*tok == ' ') {
+                tok++;
+            }
+            char* colon = strchr(tok, ':');
+            if (!colon) {
+                continue;
+            }
+            *colon = '\0';
+            char ymd[16];
+            if (!mf_extract_ymd(tok, ymd)) {
+                continue;
+            }
+            double px = atof(colon + 1);
+            if (px <= 0.0) {
+                continue;
+            }
+            if (mf_ymd_in_range(ymd, start_date, end_date)) {
+                driver_history_append_bar(
+                    out_bars, max_bars, out_count, ymd, px, last_close, currency);
+            }
+            last_close = px;
+        }
+        free(copy);
+        return *out_count > 0 ? 0 : -1;
+    }
+
+    static const struct {
+        const char* date;
+        double      price;
+    } defaults[3] = {
+        {"2026-03-02", 10.00},
+        {"2026-03-03", 10.50},
+        {"2026-03-04", 10.20},
+    };
+    double last_close = 0.0;
+    for (int i = 0; i < 3; i++) {
+        if (mf_ymd_in_range(defaults[i].date, start_date, end_date)) {
+            driver_history_append_bar(out_bars,
+                                      max_bars,
+                                      out_count,
+                                      defaults[i].date,
+                                      defaults[i].price,
+                                      last_close,
+                                      currency);
+        }
+        last_close = defaults[i].price;
+    }
+    return *out_count > 0 ? 0 : -1;
 }

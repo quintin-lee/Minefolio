@@ -413,12 +413,141 @@ tencent_fetch_batch(const char** symbols, int count, market_quote_t* out_quotes,
     return parsed_count > 0 ? 0 : -1;
 }
 
+int
+driver_tencent_parse_kline_json(const char*           body,
+                                const char*           norm_sym,
+                                const char*           currency,
+                                const char*           start_date,
+                                const char*           end_date,
+                                market_history_bar_t* out_bars,
+                                int                   max_bars,
+                                int*                  out_count)
+{
+    if (!body || !norm_sym || !norm_sym[0] || !out_bars || max_bars <= 0 || !out_count) {
+        return -1;
+    }
+    *out_count = 0;
+
+    csilk_json_t* root = csilk_json_parse(body);
+    if (!root) {
+        return -1;
+    }
+    csilk_json_t* data = csilk_json_get(root, "data");
+    csilk_json_t* sym_obj = data ? csilk_json_get(data, norm_sym) : NULL;
+    csilk_json_t* days = sym_obj ? csilk_json_get_array(sym_obj, "day") : NULL;
+    if (!days || !csilk_json_is_array(days)) {
+        csilk_json_free(root);
+        return -1;
+    }
+
+    const char* cur = (currency && currency[0]) ? currency : "CNY";
+    double      last_close = 0.0;
+    size_t      n = csilk_json_array_size(days);
+    for (size_t i = 0; i < n; i++) {
+        csilk_json_t* row = csilk_json_array_get(days, i);
+        if (!row || !csilk_json_is_array(row) || csilk_json_array_size(row) < 3) {
+            continue;
+        }
+        const char* raw_d = csilk_json_string_value(csilk_json_array_get(row, 0));
+        char        ymd[16];
+        if (!mf_extract_ymd(raw_d, ymd)) {
+            continue;
+        }
+        double close_val = csilk_json_as_double(csilk_json_array_get(row, 2), 0.0);
+        if (close_val <= 0.0) {
+            continue;
+        }
+        if (mf_ymd_in_range(ymd, start_date, end_date)) {
+            driver_history_append_bar(out_bars, max_bars, out_count, ymd, close_val, last_close, cur);
+        }
+        last_close = close_val;
+    }
+
+    csilk_json_free(root);
+    return *out_count > 0 ? 0 : -1;
+}
+
+static int
+tencent_fetch_history_key(const char*           key,
+                          const char*           currency,
+                          const char*           start_date,
+                          const char*           end_date,
+                          market_history_bar_t* out_bars,
+                          int                   max_bars,
+                          int*                  out_count)
+{
+    int limit = max_bars > 0 && max_bars < 1100 ? max_bars : 1100;
+    char url[512];
+    snprintf(url,
+             sizeof(url),
+             "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=%s,day,%s,%s,%d,",
+             key,
+             (start_date && start_date[0]) ? start_date : "",
+             (end_date && end_date[0]) ? end_date : "",
+             limit);
+
+    size_t len = 0;
+    char*  body = quote_engine_http_get(url, NULL, 8, &len);
+    if (!body || len == 0) {
+        return -1;
+    }
+    int rc = driver_tencent_parse_kline_json(
+        body, key, currency, start_date, end_date, out_bars, max_bars, out_count);
+    free(body);
+    return rc;
+}
+
+static int
+tencent_fetch_history(const char*           symbol,
+                      const char*           start_date,
+                      const char*           end_date,
+                      market_history_bar_t* out_bars,
+                      int                   max_bars,
+                      int*                  out_count)
+{
+    if (!symbol || !symbol[0] || !out_bars || max_bars <= 0 || !out_count) {
+        return -1;
+    }
+    *out_count = 0;
+
+    char norm_sym[64];
+    normalize_tencent_symbol(symbol, norm_sym, sizeof(norm_sym));
+    if (!norm_sym[0] || strncmp(norm_sym, "jj", 2) == 0) {
+        return -1;
+    }
+
+    const char* cur = "CNY";
+    if (strncmp(norm_sym, "hk", 2) == 0) {
+        cur = "HKD";
+    } else if (strncmp(norm_sym, "us", 2) == 0) {
+        cur = "USD";
+    }
+
+    if (strncmp(norm_sym, "us", 2) == 0 && strchr(norm_sym, '.') == NULL) {
+        static const char* const us_suffixes[] = {".OQ", ".N", ".AM", ""};
+        for (int i = 0; i < 4; i++) {
+            char cand[80];
+            snprintf(cand, sizeof(cand), "%s%s", norm_sym, us_suffixes[i]);
+            if (tencent_fetch_history_key(
+                    cand, cur, start_date, end_date, out_bars, max_bars, out_count) == 0 &&
+                *out_count > 0) {
+                return 0;
+            }
+        }
+        return -1;
+    }
+
+    return tencent_fetch_history_key(
+        norm_sym, cur, start_date, end_date, out_bars, max_bars, out_count);
+}
+
 static quote_driver_t g_tencent_driver = {
     .name = "tencent",
     .source_type = "stock_cn",
     .search = tencent_search,
     .fetch_single = tencent_fetch_single,
     .fetch_batch = tencent_fetch_batch,
+    .fetch_history = tencent_fetch_history,
 };
 
 quote_driver_t*

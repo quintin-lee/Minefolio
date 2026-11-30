@@ -9,6 +9,7 @@
 
 #include <pthread.h>
 #include <stdatomic.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -348,7 +349,9 @@ driver_matches_source(const quote_driver_t* drv, const char* source_type)
         return true;
     }
     if (strcmp(drv->source_type, "fund_cn") == 0 &&
-        (strcasecmp(source_type, "fund") == 0 || strcasecmp(source_type, "eastmoney") == 0)) {
+        (strcasecmp(source_type, "fund") == 0 || strcasecmp(source_type, "eastmoney") == 0 ||
+         strcasecmp(source_type, "commodity_cn") == 0 ||
+         strcasecmp(source_type, "gold_cn") == 0)) {
         return true;
     }
     if (strcmp(drv->source_type, "yahoo") == 0 &&
@@ -400,6 +403,103 @@ quote_engine_fetch_quote(const char* symbol, const char* source_type, market_quo
             if (out_quote->change_percent >= 5.0 || out_quote->change_percent <= -5.0) {
                 scheduler_event_publish_price_spike(0, symbol, out_quote->change_percent);
             }
+            return 0;
+        }
+    }
+
+    return -1;
+}
+
+static bool
+symbol_looks_sge_gold(const char* sym)
+{
+    if (!sym || !sym[0]) {
+        return false;
+    }
+    return strcasestr(sym, "AU99") != NULL || strcasestr(sym, "AUTD") != NULL ||
+           strcasestr(sym, "Au(T+D)") != NULL;
+}
+
+static bool
+symbol_looks_pure_6digits(const char* sym)
+{
+    if (!sym || strlen(sym) != 6) {
+        return false;
+    }
+    for (int i = 0; i < 6; i++) {
+        if (!isdigit((unsigned char)sym[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+int
+quote_engine_fetch_history(const char*           symbol,
+                           const char*           source_type,
+                           const char*           start_date,
+                           const char*           end_date,
+                           market_history_bar_t* out_bars,
+                           int                   max_bars,
+                           int*                  out_count)
+{
+    if (!symbol || !symbol[0] || !out_bars || max_bars <= 0 || !out_count) {
+        return -1;
+    }
+    *out_count = 0;
+
+    if (atomic_load(&g_quote_stop)) {
+        return -1;
+    }
+
+    if (market_mock_enabled()) {
+        return market_mock_fetch_history(
+            symbol, start_date, end_date, out_bars, max_bars, out_count);
+    }
+
+    quote_driver_t* em = get_eastmoney_driver();
+    quote_driver_t* tc = get_tencent_driver();
+    quote_driver_t* yh = get_yahoo_driver();
+
+    quote_driver_t* order[4] = {NULL};
+    int             n_order = 0;
+
+    if (symbol_looks_sge_gold(symbol) ||
+        (source_type && source_type[0] && driver_matches_source(em, source_type))) {
+        order[n_order++] = em;
+        order[n_order++] = tc;
+        order[n_order++] = yh;
+    } else if (source_type && source_type[0] && driver_matches_source(tc, source_type)) {
+        order[n_order++] = tc;
+        order[n_order++] = yh;
+    } else if (source_type && source_type[0] && driver_matches_source(yh, source_type)) {
+        order[n_order++] = yh;
+        order[n_order++] = tc;
+    } else if (symbol_looks_pure_6digits(symbol)) {
+        order[n_order++] = em;
+        order[n_order++] = tc;
+        order[n_order++] = yh;
+    } else if (strncasecmp(symbol, "sh", 2) == 0 || strncasecmp(symbol, "sz", 2) == 0 ||
+               strncasecmp(symbol, "bj", 2) == 0 || strncasecmp(symbol, "hk", 2) == 0 ||
+               strcasestr(symbol, ".HK") != NULL || strcasestr(symbol, ".SH") != NULL ||
+               strcasestr(symbol, ".SZ") != NULL) {
+        order[n_order++] = tc;
+        order[n_order++] = yh;
+    } else {
+        order[n_order++] = yh;
+        order[n_order++] = tc;
+        order[n_order++] = em;
+    }
+
+    for (int i = 0; i < n_order; i++) {
+        quote_driver_t* drv = order[i];
+        if (!drv || !drv->fetch_history) {
+            continue;
+        }
+        int cnt = 0;
+        if (drv->fetch_history(symbol, start_date, end_date, out_bars, max_bars, &cnt) == 0 &&
+            cnt > 0) {
+            *out_count = cnt;
             return 0;
         }
     }
