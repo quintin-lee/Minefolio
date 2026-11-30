@@ -278,6 +278,7 @@ export interface HoldingDailyPnlReport {
   flat_days: number
   max_gain_day: { date: string; daily_pnl: number } | null
   max_loss_day: { date: string; daily_pnl: number } | null
+  latest_pnl_date?: string | null
   days: HoldingDailyPnlDay[]
 }
 

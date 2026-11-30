@@ -109,7 +109,22 @@
           </div>
         </div>
         <div v-if="!loading && (!report || report.days.length === 0)" class="empty-hint">
-          <span>暂无本月每日净值盈亏记录</span>
+          <span>
+            {{
+              report?.latest_pnl_date
+                ? `本月暂无每日净值盈亏记录（最近记录：${report.latest_pnl_date}）`
+                : '暂无本月每日净值盈亏记录'
+            }}
+          </span>
+          <el-button
+            v-if="report?.latest_pnl_date"
+            type="primary"
+            link
+            size="small"
+            @click="jumpToLatestMonth"
+          >
+            查看最近月份
+          </el-button>
           <el-button
             type="primary"
             link
@@ -202,6 +217,7 @@ const selectedMonth = ref(localThisMonth())
 const daysWindow = ref<30 | 90>(30)
 const loading = ref(false)
 const backfilling = ref(false)
+const hasManualMonthNav = ref(false)
 const report = ref<HoldingDailyPnlReport | null>(null)
 const selectedDate = ref<string>('')
 
@@ -296,7 +312,16 @@ function shiftMonth(delta: number) {
   const dt = new Date(Number(yStr), Number(mStr) - 1 + delta, 1)
   const next = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`
   if (next > localThisMonth()) return
+  hasManualMonthNav.value = true
   selectedMonth.value = next
+  void load()
+}
+
+function jumpToLatestMonth() {
+  const latest = report.value?.latest_pnl_date
+  if (!latest || latest.length < 7) return
+  hasManualMonthNav.value = true
+  selectedMonth.value = latest.slice(0, 7)
   void load()
 }
 
@@ -328,7 +353,7 @@ async function triggerBackfill() {
         `已回补 ${res.total_bars_fetched} 条历史净值，重算 ${res.total_days_rebuilt} 天盈亏`,
       )
     }
-    await load()
+    await load(true)
     emit('backfilled')
   } catch (err: any) {
     ElMessage.error(err?.message || '历史净值回补失败')
@@ -337,7 +362,7 @@ async function triggerBackfill() {
   }
 }
 
-async function load() {
+async function load(allowAutoJump = false) {
   if (typeof reportsApi.holdingsDailyPnl !== 'function') return
   loading.value = true
   try {
@@ -346,7 +371,24 @@ async function load() {
     if (props.assetId && props.assetId > 0) {
       params.asset_id = props.assetId
     }
-    const res = await reportsApi.holdingsDailyPnl(params)
+    let res = await reportsApi.holdingsDailyPnl(params)
+    if (
+      mode.value === 'calendar' &&
+      (res?.days?.length ?? 0) === 0 &&
+      res?.latest_pnl_date &&
+      res.latest_pnl_date.length >= 7 &&
+      (allowAutoJump || !hasManualMonthNav.value)
+    ) {
+      const targetMonth = res.latest_pnl_date.slice(0, 7)
+      if (targetMonth && targetMonth !== selectedMonth.value) {
+        hasManualMonthNav.value = true
+        selectedMonth.value = targetMonth
+        res = await reportsApi.holdingsDailyPnl({
+          month: targetMonth,
+          ...(props.assetId && props.assetId > 0 ? { asset_id: props.assetId } : {}),
+        })
+      }
+    }
     report.value = res
     const days = res?.days ?? []
     if (days.length > 0) {
@@ -461,15 +503,19 @@ function attachResizeObserver() {
 
 watch(
   () => [props.assetId, props.refreshKey],
-  () => {
-    void load()
+  ([newId], [oldId]) => {
+    if (newId !== oldId) {
+      hasManualMonthNav.value = false
+      selectedMonth.value = localThisMonth()
+    }
+    void load(true)
   },
 )
 watch(() => displaySettings.showAmount, updateChart)
 useChartThemeSync(updateChart)
 
 onMounted(() => {
-  void load()
+  void load(true)
   window.addEventListener('resize', handleResize)
 })
 
