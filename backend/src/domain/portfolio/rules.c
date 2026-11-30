@@ -341,6 +341,9 @@ mf_portfolio_rule_calc_daily_pnl(mf_holding_item_t*                items,
                 }
 
                 if (strcmp(ev->type, "buy") == 0) {
+                    if (!quantity_is_positive(ev->quantity)) {
+                        continue;
+                    }
                     money_t amt = ev->amount;
                     if (money_is_zero(amt) && decimal_is_positive(ev->price.unit_price) &&
                         quantity_is_positive(ev->quantity)) {
@@ -353,6 +356,9 @@ mf_portfolio_rule_calc_daily_pnl(mf_holding_item_t*                items,
                     quantity_add(day_buy_qty, ev->quantity, &day_buy_qty);
                     money_add(day_buy_cost, total_cost, &day_buy_cost);
                 } else if (strcmp(ev->type, "sell") == 0) {
+                    if (!quantity_is_positive(ev->quantity)) {
+                        continue;
+                    }
                     money_t amt = ev->amount;
                     if (money_is_zero(amt) && decimal_is_positive(ev->price.unit_price) &&
                         quantity_is_positive(ev->quantity)) {

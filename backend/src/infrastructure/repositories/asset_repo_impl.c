@@ -525,3 +525,26 @@ asset_list_for_sync(csilk_db_pool_t* pool, int64_t user_id)
                                    "FROM assets WHERE symbol IS NOT NULL AND symbol != ''");
     }
 }
+
+csilk_json_t*
+asset_list_for_backfill(csilk_db_pool_t* pool, int64_t user_id)
+{
+    if (!pool || user_id <= 0) {
+        return NULL;
+    }
+    char uid[32];
+    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
+    return csilk_db_query_param_json(
+        pool,
+        "SELECT a.id, a.user_id, a.category_id, a.name, a.symbol, a.quote_source, "
+        "COALESCE(CAST(a.net_value AS REAL), 0.0) as net_value, "
+        "COALESCE(CAST(a.quantity AS REAL), 0.0) as quantity, "
+        "a.currency, a.cost_method "
+        "FROM assets a "
+        "LEFT JOIN categories c ON a.category_id = c.id "
+        "WHERE a.user_id = ? "
+        "AND ((a.symbol IS NOT NULL AND a.symbol != '') "
+        "OR c.asset_type IN ('stock', 'fund', 'bond', 'crypto')) "
+        "ORDER BY a.id ASC",
+        (const char*[]){uid, NULL});
+}

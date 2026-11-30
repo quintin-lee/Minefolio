@@ -702,3 +702,103 @@ portfolio_repo_delete_daily_pnl_from(void*       pool,
     }
     return csilk_db_exec_param((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
+
+int
+portfolio_repo_get_latest_daily_pnl_date(
+    void* pool, int64_t user_id, int64_t ledger_id, int64_t asset_id, char out_date[16])
+{
+    if (out_date) {
+        out_date[0] = '\0';
+    }
+    if (!pool || user_id <= 0 || !out_date) {
+        return -1;
+    }
+    char             sql[2048];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb,
+                  "SELECT MAX(d.pnl_date) AS latest_date "
+                  "FROM holding_daily_pnl d "
+                  "JOIN assets a ON d.asset_id = a.id "
+                  "WHERE ");
+    append_asset_scope(&qb, user_id, ledger_id);
+    mf_sql_append(&qb, " AND " MF_RBAC_ASSET_UNMASKED_SQL("a"));
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
+    if (asset_id > 0) {
+        mf_sql_append(&qb, " AND d.asset_id = ?");
+        mf_sql_bind_i64(&qb, asset_id);
+    }
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
+    csilk_json_t* rows =
+        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    if (!rows || csilk_json_array_size(rows) == 0) {
+        if (rows) {
+            csilk_json_free(rows);
+        }
+        return -1;
+    }
+    const char* ld = csilk_json_get_string(csilk_json_array_get(rows, 0), "latest_date");
+    int         rc = -1;
+    if (ld && strlen(ld) >= 10) {
+        snprintf(out_date, 16, "%.10s", ld);
+        rc = 0;
+    }
+    csilk_json_free(rows);
+    return rc;
+}
+
+int64_t
+portfolio_repo_count_asset_daily_pnl(void* pool, int64_t user_id, int64_t asset_id)
+{
+    if (!pool || user_id <= 0 || asset_id <= 0) {
+        return 0;
+    }
+    char ustr[32], astr[32];
+    snprintf(ustr, sizeof(ustr), "%lld", (long long)user_id);
+    snprintf(astr, sizeof(astr), "%lld", (long long)asset_id);
+    csilk_json_t* rows = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "SELECT COUNT(*) AS cnt FROM holding_daily_pnl WHERE user_id = ? AND asset_id = ?",
+        (const char*[]){ustr, astr, NULL});
+    int64_t cnt = 0;
+    if (rows && csilk_json_array_size(rows) > 0) {
+        cnt = db_get_int(csilk_json_array_get(rows, 0), "cnt");
+    }
+    if (rows) {
+        csilk_json_free(rows);
+    }
+    return cnt;
+}
+
+int
+portfolio_repo_get_asset_latest_price_date(void* pool, int64_t asset_id, char out_date[16])
+{
+    if (out_date) {
+        out_date[0] = '\0';
+    }
+    if (!pool || asset_id <= 0 || !out_date) {
+        return -1;
+    }
+    char astr[32];
+    snprintf(astr, sizeof(astr), "%lld", (long long)asset_id);
+    csilk_json_t* rows = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "SELECT MAX(CAST(price_date AS TEXT)) AS latest_date "
+        "FROM asset_price_history WHERE asset_id = ?",
+        (const char*[]){astr, NULL});
+    int rc = -1;
+    if (rows && csilk_json_array_size(rows) > 0) {
+        const char* ld = csilk_json_get_string(csilk_json_array_get(rows, 0), "latest_date");
+        if (ld && strlen(ld) >= 10) {
+            snprintf(out_date, 16, "%.10s", ld);
+            rc = 0;
+        }
+    }
+    if (rows) {
+        csilk_json_free(rows);
+    }
+    return rc;
+}

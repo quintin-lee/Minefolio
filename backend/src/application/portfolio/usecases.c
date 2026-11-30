@@ -1292,6 +1292,14 @@ portfolio_usecase_get_daily_pnl_history(void*                        db_pool,
     }
 
     csilk_json_add_array(resp, "days", days_arr);
+    char latest_pnl_date[16] = {0};
+    if (portfolio_repo_get_latest_daily_pnl_date(
+            db_pool, cmd->user_id, cmd->ledger_id, cmd->asset_id, latest_pnl_date) == 0 &&
+        latest_pnl_date[0] != '\0') {
+        csilk_json_add_string(resp, "latest_pnl_date", latest_pnl_date);
+    } else {
+        csilk_json_add_null(resp, "latest_pnl_date");
+    }
     *out_resp = resp;
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "ok");

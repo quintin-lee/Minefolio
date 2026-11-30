@@ -5,6 +5,7 @@
 #include "domain/market/repository.h"
 #include "domain/market/rules.h"
 #include "services/market/quote_engine.h"
+#include "services/market/driver_mock.h"
 #include "services/market/market_scheduler.h"
 #include "services/market/exchange_rate_service.h"
 #include "infrastructure/repositories/asset_repo_impl.h"
@@ -289,6 +290,20 @@ market_apply_quote_tx(void*                    pool,
     return 0;
 }
 
+static int backfill_single_asset_internal(void*                    pool,
+                                          int64_t                  user_id,
+                                          int64_t                  asset_id,
+                                          const char*              start_date,
+                                          const char*              end_date,
+                                          int                      days,
+                                          bool                     sync_fx,
+                                          int*                     out_bars_fetched,
+                                          int*                     out_days_rebuilt,
+                                          char                     out_symbol[64],
+                                          char                     out_start[16],
+                                          char                     out_end[16],
+                                          market_usecase_result_t* out_res);
+
 int
 market_usecase_do_sync_user(void* pool, int64_t user_id, int* out_synced, int* out_failed)
 {
@@ -324,6 +339,11 @@ market_usecase_do_sync_user(void* pool, int64_t user_id, int* out_synced, int* o
         if (quote_engine_fetch_quote(symbol, source, &q) == 0 && q.current_price > 0) {
             if (market_apply_quote_tx(pool, uid, aid, &q, today, NULL, NULL) == 0) {
                 synced++;
+                if ((!market_mock_enabled() || getenv("MINEFOLIO_MARKET_MOCK_HISTORY") != NULL) &&
+                    portfolio_repo_count_asset_daily_pnl(pool, uid, aid) < 2) {
+                    backfill_single_asset_internal(
+                        pool, uid, aid, NULL, NULL, 365, false, NULL, NULL, NULL, NULL, NULL, NULL);
+                }
             } else {
                 failed++;
             }
@@ -909,6 +929,8 @@ backfill_single_asset_internal(void*                    pool,
     const char*         src_p = csilk_json_get_string(arow, "quote_source");
     const char*         cur_p = csilk_json_get_string(arow, "currency");
     const char*         cre_p = csilk_json_get_string(arow, "created_at");
+    double              old_nv = db_get_num(arow, "net_value");
+    double              qty_val = db_get_num(arow, "quantity");
 
     char sym[64] = {0};
     char qsrc[32] = {0};
@@ -984,7 +1006,11 @@ backfill_single_asset_internal(void*                    pool,
         snprintf(out_end, 16, "%s", eff_end);
     }
 
-    int bars_fetched = 0;
+    int  bars_fetched = 0;
+    char prev_latest_date[16] = {0};
+    portfolio_repo_get_asset_latest_price_date(pool, asset_id, prev_latest_date);
+    char    latest_bar_date[16] = {0};
+    price_t latest_bar_price = price_zero(asset_cur);
     if (sym[0] != '\0') {
         market_history_bar_t* bars = calloc(1200, sizeof(market_history_bar_t));
         if (!bars) {
@@ -1048,6 +1074,10 @@ backfill_single_asset_internal(void*                    pool,
                                                            false,
                                                            "history_backfill") == 0) {
                     bars_fetched++;
+                    if (!latest_bar_date[0] || strncmp(bars[i].date, latest_bar_date, 10) >= 0) {
+                        snprintf(latest_bar_date, sizeof(latest_bar_date), "%.10s", bars[i].date);
+                        latest_bar_price = p_new;
+                    }
                 }
             }
 
@@ -1062,6 +1092,35 @@ backfill_single_asset_internal(void*                    pool,
             }
         }
         free(bars);
+    }
+
+    if (latest_bar_date[0] && decimal_is_positive(latest_bar_price.unit_price) &&
+        (prev_latest_date[0] == '\0' || strcmp(latest_bar_date, prev_latest_date) > 0 ||
+         old_nv <= 0.0)) {
+        db_tx_scope_t nv_scope;
+        if (db_tx_scope_begin((csilk_db_pool_t*)pool, "mf_backfill_align_nv", &nv_scope) == 0) {
+            if (mf_market_repo_update_asset_quote(pool, user_id, asset_id, latest_bar_price) == 0 &&
+                qty_val > 0.0) {
+                price_t    p_old;
+                quantity_t qty;
+                money_t    delta;
+                price_from_double(old_nv, 4, asset_cur, &p_old);
+                quantity_from_double(qty_val, 4, &qty);
+                mf_market_rule_calc_sync_delta(p_old, latest_bar_price, qty, asset_cur, &delta);
+                if (!money_is_zero(delta)) {
+                    balance_apply_delta_m((csilk_db_pool_t*)pool,
+                                          asset_id,
+                                          user_id,
+                                          delta,
+                                          "asset_market_sync",
+                                          asset_id,
+                                          "Historical backfill NAV sync");
+                }
+            }
+            if (db_tx_scope_commit((csilk_db_pool_t*)pool, &nv_scope) != 0) {
+                db_tx_scope_rollback((csilk_db_pool_t*)pool, &nv_scope);
+            }
+        }
     }
 
     int days_rebuilt = 0;
@@ -1157,7 +1216,7 @@ market_usecase_backfill_all_history(void*                    pool,
         return -1;
     }
 
-    csilk_json_t* assets = asset_list_for_sync((csilk_db_pool_t*)pool, user_id);
+    csilk_json_t* assets = asset_list_for_backfill((csilk_db_pool_t*)pool, user_id);
     size_t        n = assets ? csilk_json_array_size(assets) : 0;
 
     /* 先对涉及的各外币批量回补一次历史汇率，避免对每个资产重复拉取 */

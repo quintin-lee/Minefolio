@@ -103,3 +103,19 @@ int portfolio_repo_delete_daily_pnl_from(void*       pool,
                                          int64_t     user_id,
                                          int64_t     asset_id,
                                          const char* from_date);
+
+/**
+ * @brief 查询用户（可选账本/单资产过滤）最新一条每日盈亏记录日期 YYYY-MM-DD
+ */
+int portfolio_repo_get_latest_daily_pnl_date(
+    void* pool, int64_t user_id, int64_t ledger_id, int64_t asset_id, char out_date[16]);
+
+/**
+ * @brief 统计指定资产已落库的每日盈亏天数
+ */
+int64_t portfolio_repo_count_asset_daily_pnl(void* pool, int64_t user_id, int64_t asset_id);
+
+/**
+ * @brief 查询指定资产在 asset_price_history 中的最新净值日期 YYYY-MM-DD
+ */
+int portfolio_repo_get_asset_latest_price_date(void* pool, int64_t asset_id, char out_date[16]);
