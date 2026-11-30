@@ -879,8 +879,18 @@ export interface PositionOverview {
   total_pnl: number
   /** 总回报率 (%) */
   total_return_pct: number
-  /** 当日盈亏 (资金流入/流出 + 行情市值变动) */
+  /** 当日盈亏 (按最新净值计算的持仓当日盈亏) */
   daily_pnl: number
+  /** 当日盈亏率 (%) */
+  daily_pnl_pct?: number
+  /** 当日盈亏对应净值日期 */
+  daily_pnl_date?: string
+  /** 今日已确认更新标的数 */
+  updated_today_count?: number
+  /** 今日盘中估算标的数 */
+  estimated_today_count?: number
+  /** 活跃持仓总数 */
+  active_holding_count?: number
   /** 赫芬达尔集中度指数 HHI (0~1，越接近 1 越集中) */
   hhi: number
   /** 最大单一持仓占比 (0~1) */
@@ -933,6 +943,14 @@ export interface AssetDetailResponse {
   interval_returns?: IntervalReturns
   /** 当日涨跌 */
   daily_change?: DailyChange
+  /** 上一净值日净值 */
+  prev_net_value?: number
+  /** 最新净值日期 */
+  nav_date?: string
+  /** 是否盘中估算净值 */
+  is_estimated?: boolean
+  /** 当日盈亏金额 */
+  daily_pnl?: number
   /** 交易流水 */
   transactions: {
     id: number

@@ -168,6 +168,8 @@ export interface HoldingsItem {
   asset_id: number
   /** 资产名称 (如 '贵州茅台', '纳指ETF') */
   name: string
+  /** 标的代码 */
+  symbol?: string
   /** 资产类型 ('stock', 'fund', 'crypto', 'bond' 等) */
   asset_type: string
   /** 币种代码 */
@@ -176,6 +178,22 @@ export interface HoldingsItem {
   quantity: number
   /** 最新单位净值/市价 */
   net_value: number
+  /** 上一净值日单位净值 */
+  prev_net_value?: number
+  /** 最新净值日期 (YYYY-MM-DD) */
+  nav_date?: string
+  /** 上一净值日期 (YYYY-MM-DD) */
+  prev_nav_date?: string
+  /** 是否为盘中估算净值 */
+  is_estimated?: boolean
+  /** 最新净值是否已更新至今日 */
+  nav_updated_today?: boolean
+  /** 是否具备有效当日盈亏基线 */
+  has_daily_pnl?: boolean
+  /** 当日盈亏金额 (原币种) */
+  daily_pnl?: number
+  /** 当日盈亏率 (%) */
+  daily_pnl_pct?: number
   /** 持仓总成本 (Cost Basis) */
   cost_basis: number
   /** 当前最新总市值 (quantity * net_value) */
@@ -202,6 +220,65 @@ export interface HoldingsSummary {
   total_realized_pnl: number
   /** 综合浮动收益率 (%) */
   floating_pct: number
+  /** 当日盈亏合计 */
+  total_daily_pnl?: number
+  /** 当日盈亏率 (%) */
+  daily_pnl_pct?: number
+  /** 今日已确认更新标的数 */
+  updated_today_count?: number
+  /** 今日盘中估算标的数 */
+  estimated_today_count?: number
+  /** 活跃持仓总数 */
+  active_holding_count?: number
+  /** 最新净值日期 */
+  latest_nav_date?: string
+}
+
+/**
+ * 单日持仓盈亏明细项
+ */
+export interface HoldingDailyPnlDayItem {
+  asset_id: number
+  name: string
+  symbol: string
+  asset_type: string
+  currency: string
+  quantity: number
+  prev_net_value: number
+  net_value: number
+  daily_pnl: number
+  daily_pnl_pct: number
+  daily_pnl_base: number
+  is_estimated: boolean
+}
+
+/**
+ * 单日组合盈亏汇总
+ */
+export interface HoldingDailyPnlDay {
+  date: string
+  daily_pnl: number
+  daily_pnl_pct: number
+  market_value: number
+  prev_market_value: number
+  is_estimated: boolean
+  items: HoldingDailyPnlDayItem[]
+}
+
+/**
+ * 持仓每日盈亏历史报告
+ */
+export interface HoldingDailyPnlReport {
+  start_date: string
+  end_date: string
+  base_currency: string
+  period_pnl: number
+  win_days: number
+  loss_days: number
+  flat_days: number
+  max_gain_day: { date: string; daily_pnl: number } | null
+  max_loss_day: { date: string; daily_pnl: number } | null
+  days: HoldingDailyPnlDay[]
 }
 
 /**
@@ -334,4 +411,15 @@ export const reportsApi = {
    */
   positionOverview: () =>
     http.get<import('@/types').PositionOverview>('/reports/position-overview'),
+
+  /**
+   * 获取持仓每日盈亏历史（收益日历与每日盈亏柱状图）
+   * @route GET /api/reports/holdings/daily-pnl
+   */
+  holdingsDailyPnl: (params?: {
+    days?: number
+    month?: string
+    asset_id?: number
+    currency?: string
+  }) => http.get<HoldingDailyPnlReport>('/reports/holdings/daily-pnl', { params }),
 }

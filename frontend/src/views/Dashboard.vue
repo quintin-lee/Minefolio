@@ -42,6 +42,8 @@
         :debt-ratio="debtRatio"
         :current-month-balance="currentMonthBalance?.balance ?? 0"
         :daily-pnl="dailyPnl"
+        :daily-pnl-pct="dailyPnlPct"
+        :daily-pnl-date="dailyPnlDate"
         :net-worth-change="netWorthChange"
         @quick-record="quickRecordVisible = true"
         @go-holdings="router.push('/holdings')"
@@ -214,6 +216,8 @@ const {
   multiCurrency,
   positionOverview,
   dailyPnl,
+  dailyPnlPct,
+  dailyPnlDate,
   summary,
   displayNetWorth,
   displayTotalAssets,

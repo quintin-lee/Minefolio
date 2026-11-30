@@ -106,6 +106,8 @@ export function useDashboardData() {
   } | null>(null)
   const positionOverview = ref<PositionOverview | null>(null)
   const dailyPnl = computed(() => Number(positionOverview.value?.daily_pnl ?? 0))
+  const dailyPnlPct = computed(() => Number(positionOverview.value?.daily_pnl_pct ?? 0))
+  const dailyPnlDate = computed(() => positionOverview.value?.daily_pnl_date ?? '')
 
   const summary = ref<Summary>(cachedSummary || defaultSummary)
 
@@ -283,6 +285,8 @@ export function useDashboardData() {
     multiCurrency,
     positionOverview,
     dailyPnl,
+    dailyPnlPct,
+    dailyPnlDate,
     summary,
     displayNetWorth,
     displayTotalAssets,

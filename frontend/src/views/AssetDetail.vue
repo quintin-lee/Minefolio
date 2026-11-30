@@ -66,15 +66,32 @@
           </div>
         </div>
         <div class="metric-card">
-          <div class="metric-label">当日涨跌</div>
-          <div :class="['metric-value', pnlClass(dailyChange?.pct ?? 0)]">
-            <template v-if="dailyChange">
+          <div class="metric-label">
+            当日盈亏 / 涨跌
+            <span v-if="assetDetail.nav_date" class="nav-date-hint">
+              ({{ assetDetail.nav_date.slice(5) }})
+            </span>
+            <span v-if="assetDetail.is_estimated" class="est-badge">估</span>
+          </div>
+          <div :class="['metric-value', pnlClass(assetDetail.daily_pnl ?? dailyChange?.pct ?? 0)]">
+            <template v-if="assetDetail.daily_pnl !== undefined">
+              <span class="mf-amount-mask">{{
+                formatSigned(assetDetail.daily_pnl, assetDetail.currency)
+              }}</span>
+              <span v-if="dailyChange" class="daily-pct-sub">
+                ({{ dailyChange.pct >= 0 ? '+' : '' }}{{ dailyChange.pct?.toFixed(2) }}%)
+              </span>
+            </template>
+            <template v-else-if="dailyChange">
               {{ dailyChange.pct >= 0 ? '+' : '' }}{{ dailyChange.pct?.toFixed(2) }}%
             </template>
             <template v-else>—</template>
           </div>
         </div>
       </div>
+
+      <!-- 每日盈亏记录 -->
+      <HoldingsDailyPnlPanel :asset-id="assetId" />
 
       <!-- 区间收益 tab -->
       <div v-if="assetDetail.interval_returns" class="interval-card">
@@ -157,7 +174,8 @@ import { marketApi } from '@/api/market'
 import PageHeader from '@/components/PageHeader.vue'
 import AssetPriceLine from '@/components/AssetPriceLine.vue'
 import IntervalReturnTabs from '@/components/IntervalReturnTabs.vue'
-import { formatCurrency } from '@/utils/format'
+import HoldingsDailyPnlPanel from '@/components/HoldingsDailyPnlPanel.vue'
+import { formatCurrency, formatSigned } from '@/utils/format'
 import { isNetworkError } from '@/utils/http'
 import type { AssetDetailResponse, PriceHistoryItem } from '@/types'
 
@@ -320,6 +338,24 @@ onMounted(async () => {
 }
 .loss-text {
   color: var(--mf-loss);
+}
+.nav-date-hint {
+  color: var(--mf-text-muted);
+  margin-left: 2px;
+}
+.est-badge {
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+  font-weight: 600;
+  margin-left: 4px;
+}
+.daily-pct-sub {
+  font-size: 12px;
+  font-weight: 500;
+  margin-left: 4px;
 }
 
 .interval-card,

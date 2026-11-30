@@ -2,6 +2,9 @@
   <div class="holdings-page">
     <PageHeader :title="t('nav.holdings')">
       <template #actions>
+        <el-button size="small" type="primary" plain :loading="syncing" @click="syncQuotes">
+          <Icon v-if="!syncing" icon="ph:arrows-clockwise" style="margin-right: 4px" /> 同步净值
+        </el-button>
         <el-button
           size="small"
           plain
@@ -14,11 +17,32 @@
     </PageHeader>
 
     <!-- 汇总卡片 -->
-    <div class="summary-grid-3">
+    <div class="summary-grid-4">
       <SummaryCard
         label="总市值"
         :value="formatCurrency(report?.summary.total_market_value ?? 0)"
         :type="(report?.summary.total_market_value ?? 0) > 0 ? 'asset' : 'neutral'"
+      />
+      <SummaryCard
+        label="当日盈亏"
+        :value="formatSigned(report?.summary.total_daily_pnl ?? 0)"
+        :type="
+          (report?.summary.total_daily_pnl ?? 0) > 0
+            ? 'gain'
+            : (report?.summary.total_daily_pnl ?? 0) < 0
+              ? 'loss'
+              : 'neutral'
+        "
+        :badge="`${(report?.summary.daily_pnl_pct ?? 0) > 0 ? '+' : ''}${(report?.summary.daily_pnl_pct ?? 0).toFixed(2)}%`"
+        :badge-type="
+          (report?.summary.total_daily_pnl ?? 0) > 0
+            ? 'gain'
+            : (report?.summary.total_daily_pnl ?? 0) < 0
+              ? 'loss'
+              : 'neutral'
+        "
+        :subtext="dailyStatusText"
+        :extra-class="dailyCardClass"
       />
       <div>
         <SummaryCard
@@ -86,6 +110,9 @@
       </el-col>
     </el-row>
 
+    <!-- 每日盈亏日历与柱状图 -->
+    <HoldingsDailyPnlPanel :refresh-key="pnlRefreshKey" />
+
     <!-- 持仓表格 -->
     <div class="table-card">
       <div class="table-scroll-x">
@@ -98,7 +125,7 @@
         >
           <el-table-column label="标的名称" min-width="160">
             <template #default="{ row }">
-              <div class="symbol-cell">
+              <div class="symbol-cell clickable" @click="$router.push(`/assets/${row.asset_id}`)">
                 <span class="asset-name">
                   <Icon
                     :icon="ASSET_ICONS[row.asset_type] ?? 'ph:briefcase'"
@@ -146,10 +173,16 @@
               ><span class="mf-mono">{{ row.quantity.toFixed(2) }}</span></template
             >
           </el-table-column>
-          <el-table-column v-if="!isCompactTable" label="净值" width="110" align="right">
-            <template #default="{ row }"
-              ><span class="mf-mono">{{ row.net_value.toFixed(4) }}</span></template
-            >
+          <el-table-column v-if="!isCompactTable" label="净值" width="120" align="right">
+            <template #default="{ row }">
+              <div class="stacked-cell">
+                <span class="mf-mono">{{ row.net_value.toFixed(4) }}</span>
+                <span v-if="row.nav_date" class="cny-converted-hint">
+                  {{ row.nav_date.slice(5) }}
+                  <span v-if="row.is_estimated" class="est-mini-tag">估</span>
+                </span>
+              </div>
+            </template>
           </el-table-column>
           <el-table-column label="总成本" width="130" align="right">
             <template #default="{ row }">
@@ -191,6 +224,24 @@
                   }}
                 </span>
               </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="当日盈亏" width="135" align="right">
+            <template #default="{ row }">
+              <div v-if="row.has_daily_pnl" class="stacked-cell">
+                <span :class="['mf-mono', 'mf-amount-mask', pnlClass(row.daily_pnl ?? 0)]">
+                  {{ formatSigned(row.daily_pnl ?? 0, row.currency) }}
+                </span>
+                <span :class="['cny-converted-hint', pnlClass(row.daily_pnl ?? 0)]">
+                  {{ (row.daily_pnl_pct ?? 0) > 0 ? '+' : ''
+                  }}{{ (row.daily_pnl_pct ?? 0).toFixed(2) }}%
+                  <span v-if="row.is_estimated" class="est-mini-tag">估</span>
+                  <span v-else-if="!row.nav_updated_today && row.nav_date" class="date-mini-tag">
+                    {{ row.nav_date.slice(5) }}
+                  </span>
+                </span>
+              </div>
+              <span v-else class="cny-converted-hint">—</span>
             </template>
           </el-table-column>
           <el-table-column label="浮动盈亏" width="120" align="right">
@@ -246,12 +297,14 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import { Icon } from '@iconify/vue'
 import { reportsApi, type HoldingsReport } from '@/api/reports'
 import { marketApi } from '@/api/market'
 import HoldingsTypePie from '@/components/HoldingsTypePie.vue'
 import HoldingsCostBar from '@/components/HoldingsCostBar.vue'
+import HoldingsDailyPnlPanel from '@/components/HoldingsDailyPnlPanel.vue'
 import SummaryCard from '@/components/SummaryCard.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { formatCurrency, formatSigned } from '@/utils/format'
@@ -273,6 +326,8 @@ const handleCompactTableChange = (e: MediaQueryListEvent) => {
 
 const report = ref<HoldingsReport | null>(null)
 const exchangeRates = ref<Record<string, number>>({})
+const syncing = ref(false)
+const pnlRefreshKey = ref(0)
 
 const page = ref(1)
 const pageSize = ref(20)
@@ -317,6 +372,29 @@ const floatCardClass = computed(() => {
   return ''
 })
 
+const dailyCardClass = computed(() => {
+  const pnl = report.value?.summary.total_daily_pnl ?? 0
+  if (pnl > 0) return 'profit-card'
+  if (pnl < 0) return 'loss-card'
+  return ''
+})
+
+const dailyStatusText = computed(() => {
+  const s = report.value?.summary
+  if (!s) return ''
+  const active = s.active_holding_count ?? 0
+  if (active === 0) return ''
+  const upd = s.updated_today_count ?? 0
+  const est = s.estimated_today_count ?? 0
+  if (upd + est > 0) {
+    return `今日已更新 ${upd + est}/${active}` + (est > 0 ? `（含 ${est} 估）` : '')
+  }
+  if (s.latest_nav_date) {
+    return `最新净值 ${s.latest_nav_date.slice(5)} · 今日待更新`
+  }
+  return '待同步净值'
+})
+
 const floatPnlColor = computed(() => {
   const pnl = report.value?.summary.total_floating_pnl ?? 0
   return pnl >= 0 ? '#ef4444' : '#10b981'
@@ -358,6 +436,21 @@ async function load() {
     }
   } catch (e) {
     console.error('加载持仓数据失败', e)
+  }
+}
+
+async function syncQuotes() {
+  syncing.value = true
+  try {
+    await marketApi.syncAll()
+    await load()
+    pnlRefreshKey.value++
+    ElMessage.success('净值已同步，当日盈亏已更新')
+  } catch (e) {
+    console.error('同步净值失败', e)
+    ElMessage.error('同步净值失败')
+  } finally {
+    syncing.value = false
   }
 }
 
@@ -423,17 +516,48 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 16px;
 }
-.summary-grid-3 {
+.summary-grid-4 {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   flex-shrink: 0;
 }
+@media (max-width: 1024px) {
+  .summary-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (max-width: 640px) {
-  .summary-grid-3 {
+  .summary-grid-4 {
     grid-template-columns: 1fr;
     gap: 10px;
   }
+}
+.stacked-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+}
+.est-mini-tag {
+  font-size: 10px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+  font-weight: 600;
+  margin-left: 2px;
+}
+.date-mini-tag {
+  font-size: 10px;
+  color: var(--mf-text-muted);
+  margin-left: 3px;
+}
+.symbol-cell.clickable {
+  cursor: pointer;
+}
+.symbol-cell.clickable:hover .asset-name-text {
+  color: var(--mf-primary);
 }
 .cny-converted-hint {
   font-size: 11px;

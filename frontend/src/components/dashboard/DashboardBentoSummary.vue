@@ -165,6 +165,13 @@
             <div class="sub-title-row">
               <span class="sub-title">当日收益</span>
               <span v-if="selectedCurrency !== 'CNY'" class="cny-badge">CNY</span>
+              <span
+                v-if="dailyPnlPct !== undefined && dailyPnlPct !== 0"
+                class="daily-pct-badge"
+                :class="amountClass(dailyPnl, 'gain-text', 'loss-text')"
+              >
+                {{ dailyPnlPct > 0 ? '+' : '' }}{{ dailyPnlPct.toFixed(2) }}%
+              </span>
             </div>
             <div class="sub-icon-wrap daily">
               <Icon :icon="dailyPnl >= 0 ? 'ph:trend-up' : 'ph:trend-down'" />
@@ -176,6 +183,7 @@
           >
             {{ dailyPnl > 0 ? '+' : '' }}{{ formatCurrencyValue(dailyPnl, 'CNY') }}
           </div>
+          <div v-if="dailyDateLabel" class="daily-date-sub">净值日期 {{ dailyDateLabel }}</div>
         </div>
       </div>
     </el-col>
@@ -183,14 +191,15 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { MultiCurrencySummary } from '@/types'
-import { amountClass, positiveAmountClass } from '@/utils/format'
+import { amountClass, localToday, positiveAmountClass } from '@/utils/format'
 import { formatCurrencyValue, splitCurrency } from '@/composables/useDashboardData'
 
 const fxColors = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899', '#06b6d4']
 
-defineProps<{
+const props = defineProps<{
   selectedCurrency: string
   multiCurrency: MultiCurrencySummary | null
   displayNetWorth: number
@@ -199,8 +208,16 @@ defineProps<{
   debtRatio: string
   currentMonthBalance: number
   dailyPnl: number
+  dailyPnlPct?: number
+  dailyPnlDate?: string
   netWorthChange: { diff: number; pct: string; isPositive: boolean } | null
 }>()
+
+const dailyDateLabel = computed(() => {
+  if (!props.dailyPnlDate) return ''
+  if (props.dailyPnlDate === localToday()) return ''
+  return props.dailyPnlDate.slice(5)
+})
 
 const emit = defineEmits<{
   quickRecord: []
@@ -532,6 +549,18 @@ const emit = defineEmits<{
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.daily-pct-badge {
+  font-size: 11px;
+  font-weight: 600;
+  font-family: var(--mf-font-mono);
+}
+
+.daily-date-sub {
+  font-size: 10px;
+  color: var(--mf-text-muted);
+  margin-top: 2px;
 }
 
 @media (max-width: 992px) {
