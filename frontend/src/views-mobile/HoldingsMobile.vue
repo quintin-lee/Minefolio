@@ -10,7 +10,19 @@
           {{ t('nav.market') }}
         </button>
       </div>
-      <el-button :icon="Refresh" circle aria-label="刷新持仓" @click="load" />
+      <div class="header-actions">
+        <el-button
+          size="small"
+          type="primary"
+          plain
+          :loading="syncing"
+          :disabled="!isOnline"
+          @click="syncQuotes"
+        >
+          同步
+        </el-button>
+        <el-button :icon="Refresh" circle aria-label="刷新持仓" @click="load" />
+      </div>
     </div>
     <div v-if="approximate || ratesCachedAt" class="cache-row">
       <span v-if="approximate" class="cache-pill">离线近似 · 已实现盈亏未更新</span>
@@ -22,6 +34,15 @@
       <div class="kpi-card">
         <span class="label">总市值</span>
         <b class="value mf-amount-mask">{{ formatCurrency(summary.total_market_value) }}</b>
+      </div>
+      <div class="kpi-card" :class="pnlCardClass(summary.total_daily_pnl ?? 0)">
+        <span class="label">当日盈亏</span>
+        <b class="value mf-amount-mask">{{ formatSigned(summary.total_daily_pnl ?? 0) }}</b>
+        <span class="sub-meta">
+          {{ (summary.daily_pnl_pct ?? 0) > 0 ? '+' : ''
+          }}{{ (summary.daily_pnl_pct ?? 0).toFixed(2) }}%
+          <template v-if="mobileDailyHint"> · {{ mobileDailyHint }}</template>
+        </span>
       </div>
       <div class="kpi-card" :class="pnlCardClass(summary.total_floating_pnl)">
         <span class="label">浮动盈亏</span>
@@ -57,12 +78,21 @@
           >
             成本对比
           </button>
+          <button
+            type="button"
+            class="toggle-pill"
+            :class="{ active: chartTab === 'calendar' }"
+            @click="chartTab = 'calendar'"
+          >
+            收益日历
+          </button>
         </div>
       </div>
-      <div class="chart-wrap">
+      <div v-if="chartTab !== 'calendar'" class="chart-wrap">
         <HoldingsTypePie v-if="chartTab === 'pie'" :data="typeShare" />
         <HoldingsCostBar v-else :data="barData" />
       </div>
+      <HoldingsDailyPnlPanel v-else compact :refresh-key="pnlRefreshKey" />
     </div>
 
     <!-- 持仓列表 -->
@@ -128,14 +158,30 @@
           {{ h.floating_pct >= 0 ? '↑' : '↓' }}{{ Math.abs(h.floating_pct).toFixed(2) }}%</span
         >
       </div>
+      <div v-if="h.has_daily_pnl" class="card-row daily-row">
+        <span class="meta">
+          {{ h.nav_updated_today ? '当日盈亏' : `最新 ${h.nav_date?.slice(5) ?? ''}` }}
+          <span v-if="h.is_estimated" class="est-mini-tag">估</span>
+        </span>
+        <span :class="['pnl', pnlClass(h.daily_pnl ?? 0)]">
+          <span class="mf-amount-mask">{{ formatSigned(h.daily_pnl ?? 0, h.currency) }}</span>
+          {{ (h.daily_pnl_pct ?? 0) > 0 ? '+' : '' }}{{ (h.daily_pnl_pct ?? 0).toFixed(2) }}%
+        </span>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
-import { reportsApi, type HoldingsReport } from '@/api/reports'
+import {
+  reportsApi,
+  type HoldingsItem,
+  type HoldingsReport,
+  type HoldingsSummary,
+} from '@/api/reports'
 import { marketApi } from '@/api/market'
 import { formatCurrency, formatSigned } from '@/utils/format'
 import { notifyMobileReadError } from '@/utils/http'
@@ -145,36 +191,38 @@ import { t } from '@/utils/locale'
 import ConcentrationBadge from '@/components/ConcentrationBadge.vue'
 import HoldingsTypePie from '@/components/HoldingsTypePie.vue'
 import HoldingsCostBar from '@/components/HoldingsCostBar.vue'
+import HoldingsDailyPnlPanel from '@/components/HoldingsDailyPnlPanel.vue'
 
 const report = ref<HoldingsReport | null>(null)
 const loading = ref(false)
+const syncing = ref(false)
+const pnlRefreshKey = ref(0)
+const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true)
 const loadError = ref(false)
 const approximate = ref(false)
 const ratesCachedAt = ref<string | null>(null)
 const exchangeRates = ref<Record<string, number>>({})
-const chartTab = ref<'pie' | 'bar'>('pie')
-const summary = ref({
+const chartTab = ref<'pie' | 'bar' | 'calendar'>('pie')
+const summary = ref<HoldingsSummary>({
   total_market_value: 0,
   total_cost_basis: 0,
   total_floating_pnl: 0,
   total_realized_pnl: 0,
   floating_pct: 0,
+  total_daily_pnl: 0,
+  daily_pnl_pct: 0,
 })
-const holdings = ref<
-  {
-    asset_id: number
-    name: string
-    asset_type: string
-    currency: string
-    quantity: number
-    net_value: number
-    cost_basis: number
-    current_value: number
-    floating_pnl: number
-    floating_pct: number
-    realized_pnl: number
-  }[]
->([])
+const holdings = ref<HoldingsItem[]>([])
+
+const mobileDailyHint = computed(() => {
+  const s = summary.value
+  const active = s.active_holding_count ?? 0
+  if (active <= 0) return ''
+  const upd = (s.updated_today_count ?? 0) + (s.estimated_today_count ?? 0)
+  if (upd > 0) return `更新 ${upd}/${active}`
+  if (s.latest_nav_date) return s.latest_nav_date.slice(5)
+  return ''
+})
 
 function toCnyValue(val: number, cur?: string): number {
   if (!cur || cur === 'CNY') return Number(val) || 0
@@ -287,6 +335,22 @@ async function load() {
   }
 }
 
+async function syncQuotes() {
+  if (!isOnline.value) return
+  syncing.value = true
+  try {
+    await marketApi.syncAll()
+    await load()
+    pnlRefreshKey.value++
+    ElMessage.success('净值已同步')
+  } catch (e) {
+    console.error('[HoldingsMobile] syncQuotes failed:', e)
+    ElMessage.error('同步净值失败')
+  } finally {
+    syncing.value = false
+  }
+}
+
 onMounted(load)
 </script>
 
@@ -314,9 +378,36 @@ onMounted(load)
 }
 .summary-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 14px;
+}
+.header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.kpi-card .sub-meta {
+  font-size: 10px;
+  color: var(--mf-text-muted);
+  font-family: 'JetBrains Mono', monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.daily-row {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--mf-border);
+}
+.est-mini-tag {
+  font-size: 10px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(245, 158, 11, 0.16);
+  color: #d97706;
+  font-weight: 600;
+  margin-left: 2px;
 }
 .kpi-card {
   min-width: 0;
