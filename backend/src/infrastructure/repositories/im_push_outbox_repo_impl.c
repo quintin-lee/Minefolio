@@ -2,6 +2,7 @@
 
 #include "infrastructure/repositories/im_push_outbox_repo_impl.h"
 #include "common/db.h"
+#include "common/sql_builder.h"
 #include "infrastructure/repositories/scheduler_repo_impl.h"
 
 #include <stdio.h>
@@ -281,10 +282,9 @@ mf_im_push_outbox_claim(csilk_db_pool_t* pool,
     int64_t lsec = lease_sec > 0 ? lease_sec : 60;
     int64_t lease_until = now + lsec;
 
-    char inst_s[32], now_s[32], lim_s[16], lease_s[32];
+    char inst_s[32], now_s[32], lease_s[32];
     push_i64_str(instance_id, inst_s, sizeof(inst_s));
     push_i64_str(now, now_s, sizeof(now_s));
-    snprintf(lim_s, sizeof(lim_s), "%d", eff_limit);
     push_i64_str(lease_until, lease_s, sizeof(lease_s));
 
     db_tx_scope_t scope;
@@ -301,18 +301,26 @@ mf_im_push_outbox_claim(csilk_db_pool_t* pool,
         return NULL;
     }
 
-    char sql[768];
-    SQL_FMT(sql,
-            sizeof(sql),
-            "SELECT id, kind, title, content, attempts, max_attempts FROM im_push_outbox "
-            "WHERE instance_id=? AND status='pending' AND next_attempt_at_ts <= ? "
-            "AND expires_at_ts > ?%s "
-            "ORDER BY CASE WHEN kind='test' THEN 0 ELSE 1 END, id ASC LIMIT ?%s",
-            has_context ? "" : " AND kind='test'",
-            push_is_postgres(pool) ? " FOR UPDATE SKIP LOCKED" : "");
+    char             sql[768];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_appendf(&qb,
+                   "SELECT id, kind, title, content, attempts, max_attempts FROM im_push_outbox "
+                   "WHERE instance_id=? AND status='pending' AND next_attempt_at_ts <= ? "
+                   "AND expires_at_ts > ?%s "
+                   "ORDER BY CASE WHEN kind='test' THEN 0 ELSE 1 END, id ASC LIMIT ?%s",
+                   has_context ? "" : " AND kind='test'",
+                   push_is_postgres(pool) ? " FOR UPDATE SKIP LOCKED" : "");
+    mf_sql_bind_i64(&qb, instance_id);
+    mf_sql_bind_i64(&qb, now);
+    mf_sql_bind_i64(&qb, now);
+    mf_sql_bind_int(&qb, eff_limit);
+    if (!mf_sql_ok(&qb)) {
+        db_tx_scope_rollback(pool, &scope);
+        return NULL;
+    }
 
-    csilk_json_t* cand =
-        csilk_db_query_param_json(pool, sql, (const char*[]){inst_s, now_s, now_s, lim_s, NULL});
+    csilk_json_t* cand = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!cand || !csilk_json_is_array(cand)) {
         if (cand) {
             csilk_json_free(cand);
@@ -414,14 +422,21 @@ mf_im_push_outbox_ack(csilk_db_pool_t* pool,
         return -1;
     }
 
-    char sql[512];
-    SQL_FMT(sql,
-            sizeof(sql),
-            "SELECT kind, status, attempts, max_attempts, expires_at_ts, "
-            "COALESCE(job_run_log_id, 0) AS job_run_log_id "
-            "FROM im_push_outbox WHERE id=? AND instance_id=? LIMIT 1%s",
-            push_is_postgres(pool) ? " FOR UPDATE" : "");
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, (const char*[]){pid_s, inst_s, NULL});
+    char             sql[512];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_appendf(&qb,
+                   "SELECT kind, status, attempts, max_attempts, expires_at_ts, "
+                   "COALESCE(job_run_log_id, 0) AS job_run_log_id "
+                   "FROM im_push_outbox WHERE id=? AND instance_id=? LIMIT 1%s",
+                   push_is_postgres(pool) ? " FOR UPDATE" : "");
+    mf_sql_bind_i64(&qb, push_id);
+    mf_sql_bind_i64(&qb, instance_id);
+    if (!mf_sql_ok(&qb)) {
+        db_tx_scope_rollback(pool, &scope);
+        return -1;
+    }
+    csilk_json_t* res = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!res) {
         db_tx_scope_rollback(pool, &scope);
         return -1;
@@ -546,13 +561,19 @@ mf_im_push_outbox_rollup_job_log(csilk_db_pool_t* pool, int64_t job_run_log_id)
         return -1;
     }
 
-    char lsql[256];
-    SQL_FMT(lsql,
-            sizeof(lsql),
-            "SELECT notif_sync_sent, notif_sync_failed, error_message "
-            "FROM job_run_logs WHERE id=? LIMIT 1%s",
-            push_is_postgres(pool) ? " FOR UPDATE" : "");
-    csilk_json_t* lres = csilk_db_query_param_json(pool, lsql, (const char*[]){lid_s, NULL});
+    char             lsql[256];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, lsql, sizeof(lsql));
+    mf_sql_appendf(&qb,
+                   "SELECT notif_sync_sent, notif_sync_failed, error_message "
+                   "FROM job_run_logs WHERE id=? LIMIT 1%s",
+                   push_is_postgres(pool) ? " FOR UPDATE" : "");
+    mf_sql_bind_i64(&qb, job_run_log_id);
+    if (!mf_sql_ok(&qb)) {
+        db_tx_scope_rollback(pool, &scope);
+        return -1;
+    }
+    csilk_json_t* lres = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!lres) {
         db_tx_scope_rollback(pool, &scope);
         return -1;

@@ -1,5 +1,6 @@
 #include "infrastructure/repositories/tag_repo_impl.h"
 #include "common/db.h"
+#include "common/sql_builder.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -31,8 +32,10 @@ mf_tag_repo_list_paged(void*      db_pool,
     snprintf(off_s, sizeof(off_s), "%lld", (long long)offset);
 
     if (out_total) {
-        csilk_json_t* c_rows = csilk_db_query_param_json(
-            pool, "SELECT COUNT(*) AS cnt FROM tags WHERE user_id=?", (const char*[]){uid_str, NULL});
+        csilk_json_t* c_rows =
+            csilk_db_query_param_json(pool,
+                                      "SELECT COUNT(*) AS cnt FROM tags WHERE user_id=?",
+                                      (const char*[]){uid_str, NULL});
         *out_total = (c_rows && csilk_json_array_size(c_rows) > 0)
                          ? db_get_int(csilk_json_array_get(c_rows, 0), "cnt")
                          : 0;
@@ -41,11 +44,11 @@ mf_tag_repo_list_paged(void*      db_pool,
         }
     }
 
-    csilk_json_t* rows = csilk_db_query_param_json(
-        pool,
-        "SELECT id, user_id, name, color, created_at "
-        "FROM tags WHERE user_id=? ORDER BY name LIMIT ? OFFSET ?",
-        (const char*[]){uid_str, lim_s, off_s, NULL});
+    csilk_json_t* rows =
+        csilk_db_query_param_json(pool,
+                                  "SELECT id, user_id, name, color, created_at "
+                                  "FROM tags WHERE user_id=? ORDER BY name LIMIT ? OFFSET ?",
+                                  (const char*[]){uid_str, lim_s, off_s, NULL});
 
     if (!rows) {
         *out_list = NULL;
@@ -125,23 +128,27 @@ mf_tag_repo_suggestions(
     void* db_pool, int64_t user_id, const char* prefix, mf_tag_t** out_list, size_t* out_count)
 {
     csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    char             sql[256];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb, "SELECT id, name, color FROM tags WHERE user_id=?");
+    mf_sql_bind_i64(&qb, user_id);
 
-    csilk_json_t* rows;
-    if (!prefix || prefix[0] == '\0') {
-        rows =
-            csilk_db_query_param_json(pool,
-                                      "SELECT id, name, color FROM tags WHERE user_id=? LIMIT 20",
-                                      (const char*[]){uid_str, NULL});
-    } else {
+    if (prefix && prefix[0] != '\0') {
         char pattern[256];
         snprintf(pattern, sizeof(pattern), "%%%s%%", prefix);
-        rows = csilk_db_query_param_json(
-            pool,
-            "SELECT id, name, color FROM tags WHERE user_id=? AND name LIKE ? LIMIT 10",
-            (const char*[]){uid_str, pattern, NULL});
+        mf_sql_append(&qb, " AND name LIKE ? LIMIT 10");
+        mf_sql_bind_str_copy(&qb, pattern);
+    } else {
+        mf_sql_append(&qb, " LIMIT 20");
     }
+    if (!mf_sql_ok(&qb)) {
+        *out_list = NULL;
+        *out_count = 0;
+        return -1;
+    }
+
+    csilk_json_t* rows = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 
     if (!rows) {
         *out_list = NULL;
@@ -249,10 +256,10 @@ mf_tag_repo_seed_version(void* db_pool, int64_t user_id)
     char             uid_str[32];
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
 
-    csilk_json_t* res = csilk_db_query_param_json(
-        pool,
-        "SELECT seed_version FROM tag_seed_state WHERE user_id=?",
-        (const char*[]){uid_str, NULL});
+    csilk_json_t* res =
+        csilk_db_query_param_json(pool,
+                                  "SELECT seed_version FROM tag_seed_state WHERE user_id=?",
+                                  (const char*[]){uid_str, NULL});
     if (!res) {
         return -1;
     }
@@ -282,10 +289,9 @@ mf_tag_repo_mark_seeded(void* db_pool, int64_t user_id, int version)
         csilk_json_free(res);
     }
 
-    res = csilk_db_query_param_json(
-        pool,
-        "UPDATE tag_seed_state SET seed_version=? WHERE user_id=?",
-        (const char*[]){ver_str, uid_str, NULL});
+    res = csilk_db_query_param_json(pool,
+                                    "UPDATE tag_seed_state SET seed_version=? WHERE user_id=?",
+                                    (const char*[]){ver_str, uid_str, NULL});
     if (res) {
         csilk_json_free(res);
     }
@@ -303,10 +309,10 @@ mf_tag_repo_find_or_create(void* db_pool, int64_t user_id, const char* name, con
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
 
     /* 先按唯一约束 (user_id, name) 查找，命中即复用 */
-    csilk_json_t* found = csilk_db_query_param_json(
-        pool,
-        "SELECT id FROM tags WHERE user_id=? AND name=?",
-        (const char*[]){uid_str, name, NULL});
+    csilk_json_t* found =
+        csilk_db_query_param_json(pool,
+                                  "SELECT id FROM tags WHERE user_id=? AND name=?",
+                                  (const char*[]){uid_str, name, NULL});
     if (!found) {
         return 0;
     }
@@ -318,7 +324,7 @@ mf_tag_repo_find_or_create(void* db_pool, int64_t user_id, const char* name, con
     csilk_json_free(found);
 
     /* 幂等插入：并发或重名时不会产生重复行 */
-    const char* col = (color && color[0]) ? color : "#666666";
+    const char*   col = (color && color[0]) ? color : "#666666";
     csilk_json_t* inserted = csilk_db_query_param_json(
         pool,
         db_is_postgres()
@@ -337,10 +343,10 @@ mf_tag_repo_find_or_create(void* db_pool, int64_t user_id, const char* name, con
     }
 
     /* 冲突（或驱动未返回 id）时回查现有行 */
-    csilk_json_t* again = csilk_db_query_param_json(
-        pool,
-        "SELECT id FROM tags WHERE user_id=? AND name=?",
-        (const char*[]){uid_str, name, NULL});
+    csilk_json_t* again =
+        csilk_db_query_param_json(pool,
+                                  "SELECT id FROM tags WHERE user_id=? AND name=?",
+                                  (const char*[]){uid_str, name, NULL});
     if (!again || csilk_json_array_size(again) == 0) {
         if (again) {
             csilk_json_free(again);

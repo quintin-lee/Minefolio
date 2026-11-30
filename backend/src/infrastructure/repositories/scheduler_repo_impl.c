@@ -1,5 +1,6 @@
 #include "infrastructure/repositories/scheduler_repo_impl.h"
 #include "common/db.h"
+#include "common/sql_builder.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -614,86 +615,35 @@ mf_scheduler_repo_log_list(void*    pool,
     }
     int64_t offset = (page - 1) * page_size;
 
-    char uid_str[32], jid_str[32], limit_str[32], offset_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(jid_str, sizeof(jid_str), "%lld", (long long)job_id);
-    snprintf(limit_str, sizeof(limit_str), "%lld", (long long)page_size);
-    snprintf(offset_str, sizeof(offset_str), "%lld", (long long)offset);
-
-    char        count_sql[256];
-    char        list_sql[256];
-    const char* count_params[4];
-    const char* list_params[5];
-
-    if (job_id > 0) {
-        if (is_admin) {
-            snprintf(count_sql,
-                     sizeof(count_sql),
-                     "SELECT COUNT(*) as total FROM job_run_logs WHERE job_id = ?");
-            count_params[0] = jid_str;
-            count_params[1] = NULL;
-
-            snprintf(list_sql,
-                     sizeof(list_sql),
-                     "SELECT * FROM job_run_logs WHERE job_id = ? ORDER BY started_at DESC, id "
-                     "DESC LIMIT ? OFFSET ?");
-            list_params[0] = jid_str;
-            list_params[1] = limit_str;
-            list_params[2] = offset_str;
-            list_params[3] = NULL;
-        } else {
-            snprintf(count_sql,
-                     sizeof(count_sql),
-                     "SELECT COUNT(*) as total FROM job_run_logs WHERE job_id = ? AND user_id = ?");
-            count_params[0] = jid_str;
-            count_params[1] = uid_str;
-            count_params[2] = NULL;
-
-            snprintf(list_sql,
-                     sizeof(list_sql),
-                     "SELECT * FROM job_run_logs WHERE job_id = ? AND user_id = ? ORDER BY "
-                     "started_at DESC, id DESC LIMIT ? OFFSET ?");
-            list_params[0] = jid_str;
-            list_params[1] = uid_str;
-            list_params[2] = limit_str;
-            list_params[3] = offset_str;
-            list_params[4] = NULL;
-        }
-    } else {
-        if (is_admin) {
-            snprintf(count_sql, sizeof(count_sql), "SELECT COUNT(*) as total FROM job_run_logs");
-            count_params[0] = NULL;
-
-            snprintf(
-                list_sql,
-                sizeof(list_sql),
-                "SELECT * FROM job_run_logs ORDER BY started_at DESC, id DESC LIMIT ? OFFSET ?");
-            list_params[0] = limit_str;
-            list_params[1] = offset_str;
-            list_params[2] = NULL;
-        } else {
-            snprintf(count_sql,
-                     sizeof(count_sql),
-                     "SELECT COUNT(*) as total FROM job_run_logs WHERE user_id = ?");
-            count_params[0] = uid_str;
-            count_params[1] = NULL;
-
-            snprintf(list_sql,
-                     sizeof(list_sql),
-                     "SELECT * FROM job_run_logs WHERE user_id = ? ORDER BY started_at DESC, id "
-                     "DESC LIMIT ? OFFSET ?");
-            list_params[0] = uid_str;
-            list_params[1] = limit_str;
-            list_params[2] = offset_str;
-            list_params[3] = NULL;
-        }
+    mf_sql_clause_t where;
+    mf_sql_clause_init(&where);
+    if (job_id > 0 && !is_admin) {
+        mf_sql_clause_append(&where, " WHERE job_id = ? AND user_id = ?");
+        mf_sql_clause_bind_i64(&where, job_id);
+        mf_sql_clause_bind_i64(&where, user_id);
+    } else if (job_id > 0) {
+        mf_sql_clause_append(&where, " WHERE job_id = ?");
+        mf_sql_clause_bind_i64(&where, job_id);
+    } else if (!is_admin) {
+        mf_sql_clause_append(&where, " WHERE user_id = ?");
+        mf_sql_clause_bind_i64(&where, user_id);
+    }
+    if (!mf_sql_clause_ok(&where)) {
+        return NULL;
     }
 
     if (out_total) {
         *out_total = 0;
-        csilk_json_t* cres = count_params[0] != NULL
-                                 ? csilk_db_query_param_json(db_pool, count_sql, count_params)
-                                 : csilk_db_query_json(db_pool, count_sql);
+        char             cnt_buf[256];
+        mf_sql_builder_t cnt_qb;
+        mf_sql_init(&cnt_qb, cnt_buf, sizeof(cnt_buf));
+        mf_sql_append(&cnt_qb, "SELECT COUNT(*) as total FROM job_run_logs");
+        mf_sql_append_clause(&cnt_qb, &where);
+        if (!mf_sql_ok(&cnt_qb)) {
+            return NULL;
+        }
+        csilk_json_t* cres =
+            csilk_db_query_param_json(db_pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
         if (cres) {
             if (csilk_json_array_size(cres) > 0) {
                 csilk_json_t* crow = csilk_json_array_get(cres, 0);
@@ -703,7 +653,19 @@ mf_scheduler_repo_log_list(void*    pool,
         }
     }
 
-    return csilk_db_query_param_json(db_pool, list_sql, list_params);
+    char             list_buf[256];
+    mf_sql_builder_t list_qb;
+    mf_sql_init(&list_qb, list_buf, sizeof(list_buf));
+    mf_sql_append(&list_qb, "SELECT * FROM job_run_logs");
+    mf_sql_append_clause(&list_qb, &where);
+    mf_sql_append(&list_qb, " ORDER BY started_at DESC, id DESC LIMIT ? OFFSET ?");
+    mf_sql_bind_i64(&list_qb, page_size);
+    mf_sql_bind_i64(&list_qb, offset);
+    if (!mf_sql_ok(&list_qb)) {
+        return NULL;
+    }
+
+    return csilk_db_query_param_json(db_pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb));
 }
 
 int64_t

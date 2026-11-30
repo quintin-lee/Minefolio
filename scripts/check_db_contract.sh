@@ -35,5 +35,16 @@ if [ "$VIOLATIONS" -gt 0 ]; then
   exit 1
 fi
 
-echo "✅ DB JSON stringification contract check passed: zero raw csilk_json_get_number() calls in repositories & reporting services."
+REPO_DIR="$ROOT_DIR/backend/src/infrastructure/repositories"
+if [ -d "$REPO_DIR" ]; then
+  FORBIDDEN_SQL_PATTERNS='strncat\(|strcat\(|SQL_APPEND|SQL_FMT'
+  SQL_MATCHES=$(grep -rnE "$FORBIDDEN_SQL_PATTERNS" "$REPO_DIR" 2>/dev/null || true)
+  if [ -n "$SQL_MATCHES" ]; then
+    echo "❌ Forbidden legacy dynamic SQL assembly detected in repositories (use common/sql_builder.h):"
+    echo "$SQL_MATCHES"
+    exit 1
+  fi
+fi
+
+echo "✅ DB JSON stringification and unified SQL builder contract checks passed."
 exit 0
