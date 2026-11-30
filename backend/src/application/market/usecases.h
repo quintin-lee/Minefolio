@@ -66,3 +66,26 @@ int market_usecase_get_indices(void*                    pool,
 int market_usecase_sync_exchange_rates(csilk_json_t** out_rates, market_usecase_result_t* out_res);
 
 int market_usecase_do_sync_user(void* pool, int64_t user_id, int* out_synced, int* out_failed);
+
+int market_usecase_validate_backfill_asset(void*                    pool,
+                                           int64_t                  user_id,
+                                           int64_t                  asset_id,
+                                           market_usecase_result_t* out_res);
+
+int market_usecase_backfill_asset_history(void*                    pool,
+                                          int64_t                  user_id,
+                                          int64_t                  asset_id,
+                                          const char*              start_date,
+                                          const char*              end_date,
+                                          int                      days,
+                                          csilk_json_t**           out_data,
+                                          market_usecase_result_t* out_res);
+
+int market_usecase_backfill_all_history(void*                    pool,
+                                        int64_t                  user_id,
+                                        const char*              start_date,
+                                        const char*              end_date,
+                                        int                      days,
+                                        int64_t                  task_id,
+                                        csilk_json_t**           out_data,
+                                        market_usecase_result_t* out_res);

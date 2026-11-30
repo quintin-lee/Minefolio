@@ -1,5 +1,6 @@
 #include "application/market/usecases.h"
 #include "application/portfolio/usecases.h"
+#include "application/task/async_task_manager.h"
 #include "domain/market/entity.h"
 #include "domain/market/repository.h"
 #include "domain/market/rules.h"
@@ -9,6 +10,7 @@
 #include "infrastructure/repositories/asset_repo_impl.h"
 #include "infrastructure/repositories/ledger_snapshot_repo_impl.h"
 #include "infrastructure/repositories/market_repo_impl.h"
+#include "infrastructure/repositories/portfolio_repo_impl.h"
 #include "common/balance.h"
 #include "common/db.h"
 #include <stdio.h>
@@ -809,6 +811,448 @@ market_usecase_get_indices(void*                    pool,
     }
 
     *out_data = root;
+    out_res->code = 0;
+    snprintf(out_res->message, sizeof(out_res->message), "ok");
+    return 0;
+}
+
+static void
+shift_ymd(const char* ymd, int delta_days, char out[16])
+{
+    if (!out) {
+        return;
+    }
+    out[0] = '\0';
+    if (!ymd || strlen(ymd) < 10) {
+        return;
+    }
+    struct tm t = {0};
+    t.tm_year = atoi(ymd) - 1900;
+    t.tm_mon = atoi(ymd + 5) - 1;
+    t.tm_mday = atoi(ymd + 8) + delta_days;
+    t.tm_isdst = -1;
+    mktime(&t);
+    strftime(out, 16, "%Y-%m-%d", &t);
+}
+
+int
+market_usecase_validate_backfill_asset(void*                    pool,
+                                       int64_t                  user_id,
+                                       int64_t                  asset_id,
+                                       market_usecase_result_t* out_res)
+{
+    if (!out_res) {
+        return -1;
+    }
+    memset(out_res, 0, sizeof(*out_res));
+    if (!pool || user_id <= 0 || asset_id <= 0) {
+        out_res->code = 1002;
+        snprintf(out_res->message, sizeof(out_res->message), "参数错误");
+        return -1;
+    }
+    csilk_json_t* asset_rows = asset_get_raw((csilk_db_pool_t*)pool, user_id, asset_id);
+    if (!asset_rows || csilk_json_array_size(asset_rows) == 0) {
+        if (asset_rows) {
+            csilk_json_free(asset_rows);
+        }
+        out_res->code = 1003;
+        snprintf(out_res->message, sizeof(out_res->message), "资产不存在");
+        return -1;
+    }
+    csilk_json_free(asset_rows);
+    return 0;
+}
+
+static int
+backfill_single_asset_internal(void*                    pool,
+                               int64_t                  user_id,
+                               int64_t                  asset_id,
+                               const char*              start_date,
+                               const char*              end_date,
+                               int                      days,
+                               bool                     sync_fx,
+                               int*                     out_bars_fetched,
+                               int*                     out_days_rebuilt,
+                               char                     out_symbol[64],
+                               char                     out_start[16],
+                               char                     out_end[16],
+                               market_usecase_result_t* out_res)
+{
+    if (out_bars_fetched) {
+        *out_bars_fetched = 0;
+    }
+    if (out_days_rebuilt) {
+        *out_days_rebuilt = 0;
+    }
+    if (!pool || user_id <= 0 || asset_id <= 0) {
+        if (out_res) {
+            out_res->code = 1002;
+            snprintf(out_res->message, sizeof(out_res->message), "参数错误");
+        }
+        return -1;
+    }
+
+    csilk_json_t* asset_rows = asset_get_raw((csilk_db_pool_t*)pool, user_id, asset_id);
+    if (!asset_rows || csilk_json_array_size(asset_rows) == 0) {
+        if (asset_rows) {
+            csilk_json_free(asset_rows);
+        }
+        if (out_res) {
+            out_res->code = 1003;
+            snprintf(out_res->message, sizeof(out_res->message), "资产不存在");
+        }
+        return -1;
+    }
+
+    const csilk_json_t* arow = csilk_json_array_get(asset_rows, 0);
+    const char*         sym_p = csilk_json_get_string(arow, "symbol");
+    const char*         src_p = csilk_json_get_string(arow, "quote_source");
+    const char*         cur_p = csilk_json_get_string(arow, "currency");
+    const char*         cre_p = csilk_json_get_string(arow, "created_at");
+
+    char sym[64] = {0};
+    char qsrc[32] = {0};
+    char created_ymd[16] = {0};
+    if (sym_p) {
+        snprintf(sym, sizeof(sym), "%s", sym_p);
+    }
+    if (src_p) {
+        snprintf(qsrc, sizeof(qsrc), "%s", src_p);
+    }
+    currency_t asset_cur = currency_from_str((cur_p && cur_p[0]) ? cur_p : "CNY");
+    mf_extract_ymd(cre_p, created_ymd);
+    csilk_json_free(asset_rows);
+
+    char eff_end[16] = {0};
+    if (end_date && mf_extract_ymd(end_date, eff_end)) {
+        /* use explicit end_date */
+    } else {
+        char today[32];
+        get_today_str(today, sizeof(today));
+        snprintf(eff_end, sizeof(eff_end), "%.10s", today);
+    }
+
+    char eff_start[16] = {0};
+    if (start_date && mf_extract_ymd(start_date, eff_start)) {
+        /* use explicit start_date */
+    } else if (days > 0) {
+        int clamped = days < 7 ? 7 : (days > 1095 ? 1095 : days);
+        shift_ymd(eff_end, -(clamped - 1), eff_start);
+    } else {
+        char          earliest_tx[16] = {0};
+        csilk_json_t* trades = portfolio_repo_get_asset_all_trades(pool, user_id, asset_id);
+        if (trades && csilk_json_array_size(trades) > 0) {
+            const char* td =
+                csilk_json_get_string(csilk_json_array_get(trades, 0), "transaction_date");
+            mf_extract_ymd(td, earliest_tx);
+        }
+        if (trades) {
+            csilk_json_free(trades);
+        }
+
+        char min_bound[16];
+        shift_ymd(eff_end, -1094, min_bound);
+        if (earliest_tx[0]) {
+            snprintf(eff_start,
+                     sizeof(eff_start),
+                     "%s",
+                     strcmp(earliest_tx, min_bound) < 0 ? min_bound : earliest_tx);
+        } else if (created_ymd[0]) {
+            snprintf(eff_start,
+                     sizeof(eff_start),
+                     "%s",
+                     strcmp(created_ymd, min_bound) < 0 ? min_bound : created_ymd);
+        } else {
+            shift_ymd(eff_end, -364, eff_start);
+        }
+    }
+
+    if (strcmp(eff_start, eff_end) > 0) {
+        snprintf(eff_start, sizeof(eff_start), "%s", eff_end);
+    }
+
+    char fetch_start[16];
+    shift_ymd(eff_start, -14, fetch_start);
+
+    if (out_symbol) {
+        snprintf(out_symbol, 64, "%s", sym);
+    }
+    if (out_start) {
+        snprintf(out_start, 16, "%s", eff_start);
+    }
+    if (out_end) {
+        snprintf(out_end, 16, "%s", eff_end);
+    }
+
+    int bars_fetched = 0;
+    if (sym[0] != '\0') {
+        market_history_bar_t* bars = calloc(1200, sizeof(market_history_bar_t));
+        if (!bars) {
+            if (out_res) {
+                out_res->code = 500;
+                snprintf(out_res->message, sizeof(out_res->message), "内存不足");
+            }
+            return -1;
+        }
+        int cnt = 0;
+        quote_engine_fetch_history(sym, qsrc, fetch_start, eff_end, bars, 1200, &cnt);
+
+        if (sync_fx && !currency_equals(asset_cur, CURRENCY_CNY)) {
+            exchange_rate_backfill_history((csilk_db_pool_t*)pool, asset_cur, fetch_start, eff_end);
+        }
+
+        if (cnt > 0) {
+            db_tx_scope_t scope;
+            if (db_tx_scope_begin((csilk_db_pool_t*)pool, "mf_market_backfill", &scope) != 0) {
+                free(bars);
+                if (out_res) {
+                    out_res->code = 1004;
+                    snprintf(out_res->message, sizeof(out_res->message), "数据库错误");
+                }
+                return -1;
+            }
+
+            for (int i = 0; i < cnt; i++) {
+                if (bars[i].close_price <= 0.0 || strlen(bars[i].date) < 10) {
+                    continue;
+                }
+                currency_t bcur =
+                    currency_from_str(bars[i].currency[0] ? bars[i].currency : currency_code(&asset_cur));
+                double c_px = bars[i].close_price;
+                double p_px = bars[i].prev_close;
+                if (!currency_equals(bcur, asset_cur)) {
+                    double r_bar = exchange_rate_get_historical_or_latest(
+                        (csilk_db_pool_t*)pool, bcur, bars[i].date);
+                    double r_asset = exchange_rate_get_historical_or_latest(
+                        (csilk_db_pool_t*)pool, asset_cur, bars[i].date);
+                    if (r_bar > 0.0 && r_asset > 0.0) {
+                        double factor = r_bar / r_asset;
+                        c_px *= factor;
+                        if (p_px > 0.0) {
+                            p_px *= factor;
+                        }
+                    }
+                }
+                price_t p_new = price_zero(asset_cur);
+                price_t p_prev = price_zero(asset_cur);
+                price_from_double(c_px, 4, asset_cur, &p_new);
+                if (p_px > 0.0) {
+                    price_from_double(p_px, 4, asset_cur, &p_prev);
+                }
+                if (mf_market_repo_record_price_history_ex(pool,
+                                                           asset_id,
+                                                           bars[i].date,
+                                                           p_new,
+                                                           p_prev,
+                                                           asset_cur,
+                                                           false,
+                                                           "history_backfill") == 0) {
+                    bars_fetched++;
+                }
+            }
+
+            if (db_tx_scope_commit((csilk_db_pool_t*)pool, &scope) != 0) {
+                db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+                free(bars);
+                if (out_res) {
+                    out_res->code = 1004;
+                    snprintf(out_res->message, sizeof(out_res->message), "提交事务失败");
+                }
+                return -1;
+            }
+        }
+        free(bars);
+    }
+
+    int days_rebuilt = 0;
+    if (portfolio_usecase_rebuild_asset_daily_pnl(
+            pool, user_id, asset_id, eff_start, &days_rebuilt) != 0) {
+        if (out_res) {
+            out_res->code = 500;
+            snprintf(out_res->message, sizeof(out_res->message), "重算历史每日盈亏失败");
+        }
+        return -1;
+    }
+
+    if (out_bars_fetched) {
+        *out_bars_fetched = bars_fetched;
+    }
+    if (out_days_rebuilt) {
+        *out_days_rebuilt = days_rebuilt;
+    }
+    return 0;
+}
+
+int
+market_usecase_backfill_asset_history(void*                    pool,
+                                      int64_t                  user_id,
+                                      int64_t                  asset_id,
+                                      const char*              start_date,
+                                      const char*              end_date,
+                                      int                      days,
+                                      csilk_json_t**           out_data,
+                                      market_usecase_result_t* out_res)
+{
+    if (!out_res) {
+        return -1;
+    }
+    memset(out_res, 0, sizeof(*out_res));
+    if (!out_data) {
+        out_res->code = 1002;
+        snprintf(out_res->message, sizeof(out_res->message), "参数错误");
+        return -1;
+    }
+
+    int  bars_fetched = 0;
+    int  days_rebuilt = 0;
+    char sym[64] = {0};
+    char eff_start[16] = {0};
+    char eff_end[16] = {0};
+    if (backfill_single_asset_internal(pool,
+                                       user_id,
+                                       asset_id,
+                                       start_date,
+                                       end_date,
+                                       days,
+                                       true,
+                                       &bars_fetched,
+                                       &days_rebuilt,
+                                       sym,
+                                       eff_start,
+                                       eff_end,
+                                       out_res) != 0) {
+        return -1;
+    }
+
+    csilk_json_t* obj = csilk_json_object();
+    csilk_json_add_number(obj, "asset_id", (double)asset_id);
+    csilk_json_add_string(obj, "symbol", sym);
+    csilk_json_add_string(obj, "start_date", eff_start);
+    csilk_json_add_string(obj, "end_date", eff_end);
+    csilk_json_add_number(obj, "bars_fetched", bars_fetched);
+    csilk_json_add_number(obj, "days_rebuilt", days_rebuilt);
+    *out_data = obj;
+    out_res->code = 0;
+    snprintf(out_res->message, sizeof(out_res->message), "ok");
+    return 0;
+}
+
+int
+market_usecase_backfill_all_history(void*                    pool,
+                                    int64_t                  user_id,
+                                    const char*              start_date,
+                                    const char*              end_date,
+                                    int                      days,
+                                    int64_t                  task_id,
+                                    csilk_json_t**           out_data,
+                                    market_usecase_result_t* out_res)
+{
+    if (!out_res) {
+        return -1;
+    }
+    memset(out_res, 0, sizeof(*out_res));
+    if (!pool || user_id <= 0 || !out_data) {
+        out_res->code = 1002;
+        snprintf(out_res->message, sizeof(out_res->message), "参数错误");
+        return -1;
+    }
+
+    csilk_json_t* assets = asset_list_for_sync((csilk_db_pool_t*)pool, user_id);
+    size_t        n = assets ? csilk_json_array_size(assets) : 0;
+
+    /* 先对涉及的各外币批量回补一次历史汇率，避免对每个资产重复拉取 */
+    char fx_seen[16][16];
+    int  fx_seen_cnt = 0;
+    char today[32];
+    get_today_str(today, sizeof(today));
+    char fx_end[16], fx_start[16];
+    if (!end_date || !mf_extract_ymd(end_date, fx_end)) {
+        snprintf(fx_end, sizeof(fx_end), "%.10s", today);
+    }
+    if (!start_date || !mf_extract_ymd(start_date, fx_start)) {
+        shift_ymd(fx_end, days > 0 ? -(days < 1095 ? days : 1095) - 14 : -1100, fx_start);
+    } else {
+        char orig_start[16];
+        snprintf(orig_start, sizeof(orig_start), "%s", fx_start);
+        shift_ymd(orig_start, -14, fx_start);
+    }
+
+    for (size_t i = 0; i < n; i++) {
+        const char* cur_s = csilk_json_get_string(csilk_json_array_get(assets, i), "currency");
+        if (!cur_s || !cur_s[0] || strcasecmp(cur_s, "CNY") == 0 || strcasecmp(cur_s, "RMB") == 0) {
+            continue;
+        }
+        bool seen = false;
+        for (int j = 0; j < fx_seen_cnt; j++) {
+            if (strcasecmp(fx_seen[j], cur_s) == 0) {
+                seen = true;
+                break;
+            }
+        }
+        if (!seen && fx_seen_cnt < 16) {
+            snprintf(fx_seen[fx_seen_cnt++], 16, "%s", cur_s);
+            exchange_rate_backfill_history(
+                (csilk_db_pool_t*)pool, currency_from_str(cur_s), fx_start, fx_end);
+        }
+    }
+
+    int processed = 0;
+    int failed = 0;
+    int total_bars = 0;
+    int total_days = 0;
+
+    for (size_t i = 0; i < n; i++) {
+        const csilk_json_t* item = csilk_json_array_get(assets, i);
+        int64_t             aid = db_get_int(item, "id");
+        const char*         aname = csilk_json_get_string(item, "name");
+        if (task_id > 0 && n > 0) {
+            int pct = 15 + (int)(((i + 1) * 80) / n);
+            if (pct > 95) {
+                pct = 95;
+            }
+            char msg[160];
+            snprintf(msg,
+                     sizeof(msg),
+                     "正在回补历史净值 (%zu/%zu): %s",
+                     i + 1,
+                     n,
+                     aname ? aname : "");
+            mf_async_task_update_progress(pool, task_id, pct, msg);
+        }
+
+        int                     bf = 0, dr = 0;
+        market_usecase_result_t sub_res = {0};
+        if (backfill_single_asset_internal(pool,
+                                           user_id,
+                                           aid,
+                                           start_date,
+                                           end_date,
+                                           days,
+                                           false,
+                                           &bf,
+                                           &dr,
+                                           NULL,
+                                           NULL,
+                                           NULL,
+                                           &sub_res) == 0) {
+            processed++;
+            total_bars += bf;
+            total_days += dr;
+        } else {
+            failed++;
+        }
+    }
+
+    if (assets) {
+        csilk_json_free(assets);
+    }
+
+    csilk_json_t* obj = csilk_json_object();
+    csilk_json_add_number(obj, "assets_processed", processed);
+    csilk_json_add_number(obj, "assets_failed", failed);
+    csilk_json_add_number(obj, "total_bars_fetched", total_bars);
+    csilk_json_add_number(obj, "total_days_rebuilt", total_days);
+    *out_data = obj;
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "ok");
     return 0;
