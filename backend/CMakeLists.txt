@@ -13,6 +13,9 @@ set(CSILK_BUILD_SHARED OFF CACHE BOOL "Build shared library (in addition to stat
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(FETCHCONTENT_UPDATES_DISCONNECTED ON CACHE BOOL "Don't update already-populated dependencies" FORCE)
 
+# csilk 版本可通过 -DMINEFOLIO_CSILK_GIT_TAG=... 覆盖，便于升级演练与兼容性验证；
+# 本地 deps/csilk checkout 优先，逻辑保持不变（见 docs/design/csilk-dependency-contingency.md）。
+set(MINEFOLIO_CSILK_GIT_TAG "v1.2.0" CACHE STRING "csilk framework git tag/branch to fetch when no local checkout exists")
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../deps/csilk/CMakeLists.txt")
     # Local deps/csilk checkout exists: use it directly without triggering an
     # offline FetchContent git-update check against GIT_TAG.
@@ -24,7 +27,7 @@ else()
     FetchContent_Declare(
         csilk
         GIT_REPOSITORY https://github.com/quintin-lee/csilk.git
-        GIT_TAG        v1.2.0
+        GIT_TAG        ${MINEFOLIO_CSILK_GIT_TAG}
     )
 endif()
 

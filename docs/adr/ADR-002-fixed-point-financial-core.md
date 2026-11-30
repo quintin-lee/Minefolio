@@ -1,0 +1,47 @@
+# ADR-002：金融核心采用 128 位定点数而非浮点
+
+- **状态**：已接受
+- **日期**：2026-11-30
+- **适用范围**：`backend/src/core/financial/`、`backend/src/core/ledger/`、`backend/src/application/{asset,market}/usecases.c`
+
+## 上下文
+
+财务软件中 `0.1 + 0.2 != 0.3` 这类 IEEE 754 误差会直接体现为账目对不上。系统需要：
+
+- 金额、份额、单价、汇率、百分比、盈亏各自有量纲且不可混算；
+- 四舍五入模式可审计（会计 HALF_UP、银行家 HALF_EVEN、截断等）；
+- 大规模聚合时不累积误差，且溢出必须显式报错而不是静默回绕。
+
+## 决策
+
+1. 以 `decimal_t { __int128_t mantissa; int32_t scale; }` 表示任意定点数，真实值 = `mantissa × 10^-scale`，scale 限制 0~18。
+2. 乘除先用自实现的 256 位无符号中间量保留完整精度，再一次性舍入回 128 位；所有可能溢出路径返回 `DECIMAL_ERR_*`，不允许 UB。
+3. 在 `decimal_t` 之上构造强类型 `money_t` / `quantity_t` / `price_t` / `rate_t` / `percentage_t`，跨币种加减必须显式走汇率，不允许隐式换算。
+4. 128 位运算只到 JSON DTO 边界才回落 `double`；用例层聚合（资产、行情）全程定点数。
+5. 账本引擎以「Transaction 是唯一金融事实」为准，持仓/成本/盈亏由事件重放推导，并提供检查点快照加速重建。
+
+## 后果
+
+**正面**
+
+- 消除二进制浮点误差与跨币种混算漏洞；
+- 舍入模式显式、可测试；溢出与非法参数是显式返回值；
+- 账本可重建、可自愈，回溯改账能级联失效下游快照。
+
+**负面**
+
+- `__int128` 是 GCC/Clang 扩展，MSVC 不可用；
+- 除法与格式化比原生 double 慢（微基准见 `docs/benchmarks/BENCHMARK_REPORT.md`），但绝对开销在微秒以下，不构成瓶颈；
+- 业务层必须遵守「只在 DTO 边界转 double」的纪律，否则回归测试会捕获。
+
+## 替代方案
+
+- **全程 double + epsilon 比较**：实现简单，但财务对账不可接受。
+- **第三方 decimal 库（如 decNumber、GMP）**：精度更强但引入外部依赖、ABI 与许可证复杂度，且与强类型量纲模型重复。
+- **整数分（最小货币单位）**：对单一法币足够，但无法覆盖 8 位小数加密货币与份额精度。
+
+## 参考
+
+- `backend/src/core/financial/decimal.c:25-249`（幂表、UB 规避、256 位中间量）
+- `backend/src/core/ledger/ledger_engine.h:10-269`
+- `backend/tests/unit/test_core_edges.c`、`test_financial_precision_edge.c`
