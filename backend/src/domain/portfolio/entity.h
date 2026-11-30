@@ -68,3 +68,28 @@ typedef struct mf_portfolio_trade_event {
     price_t    price;
     money_t    fee;
 } mf_portfolio_trade_event_t;
+
+/**
+ * @brief 用于历史每日盈亏重放的时序净值点 (Historical Price Point)
+ */
+typedef struct mf_portfolio_price_point {
+    char    price_date[16]; /**< 净值/交易日期 YYYY-MM-DD */
+    price_t price;          /**< 当日单位净值/不复权收盘价 */
+    price_t prev_price;     /**< 上一净值日净值（可为 0，重放引擎会按前序点补全） */
+    bool    is_estimated;   /**< 是否盘中估值 */
+} mf_portfolio_price_point_t;
+
+/**
+ * @brief 历史每日盈亏重放引擎输出的单日明细行
+ */
+typedef struct mf_portfolio_daily_pnl_row {
+    char       pnl_date[16];
+    quantity_t quantity;
+    price_t    prev_net_value;
+    price_t    net_value;
+    money_t    prev_market_value;
+    money_t    market_value;
+    money_t    daily_pnl;
+    double     daily_pnl_pct;
+    bool       is_estimated;
+} mf_portfolio_daily_pnl_row_t;

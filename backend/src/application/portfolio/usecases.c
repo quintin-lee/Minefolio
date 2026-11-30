@@ -2,6 +2,7 @@
 #include "domain/portfolio/repository.h"
 #include "domain/portfolio/rules.h"
 #include "infrastructure/repositories/portfolio_repo_impl.h"
+#include "infrastructure/repositories/asset_repo_impl.h"
 #include "services/market/exchange_rate_service.h"
 #include "common/db.h"
 #include <stdio.h>
@@ -751,6 +752,48 @@ portfolio_usecase_get_dashboard_summary(void*                        db_pool,
     return 0;
 }
 
+static int
+persist_daily_pnl_row(void*                               pool,
+                      int64_t                             user_id,
+                      int64_t                             ledger_id,
+                      int64_t                             asset_id,
+                      currency_t                          asset_cur,
+                      const mf_portfolio_daily_pnl_row_t* row)
+{
+    double fx_rate = 1.0;
+    double daily_pnl_cny = money_to_double(row->daily_pnl);
+    if (!currency_equals(asset_cur, CURRENCY_CNY)) {
+        fx_rate = exchange_rate_get_historical_or_latest(
+            (csilk_db_pool_t*)pool, asset_cur, row->pnl_date);
+        rate_t r;
+        if (fx_rate > 0.0 &&
+            rate_from_double(fx_rate, 6, asset_cur, CURRENCY_CNY, &r) == DECIMAL_OK) {
+            money_t cny_m;
+            if (rate_convert_money(row->daily_pnl, r, &cny_m) == DECIMAL_OK) {
+                daily_pnl_cny = money_to_double(cny_m);
+            }
+        }
+    }
+
+    return portfolio_repo_upsert_daily_pnl(
+        pool,
+        user_id,
+        ledger_id,
+        asset_id,
+        row->pnl_date,
+        quantity_to_double(row->quantity),
+        price_to_double(row->prev_net_value),
+        price_to_double(row->net_value),
+        mf_round_to_decimals(money_to_double(row->prev_market_value), 2),
+        mf_round_to_decimals(money_to_double(row->market_value), 2),
+        mf_round_to_decimals(money_to_double(row->daily_pnl), 2),
+        mf_round_to_decimals(row->daily_pnl_pct, 4),
+        currency_code(&asset_cur),
+        fx_rate,
+        mf_round_to_decimals(daily_pnl_cny, 2),
+        row->is_estimated);
+}
+
 int
 portfolio_usecase_record_asset_daily_pnl(void*       pool,
                                          int64_t     user_id,
@@ -818,34 +861,172 @@ portfolio_usecase_record_asset_daily_pnl(void*       pool,
         return 0;
     }
 
-    double fx_rate = 1.0;
-    double daily_pnl_cny = money_to_double(item.daily_pnl);
-    if (!currency_equals(asset_cur, CURRENCY_CNY)) {
-        rate_t  r = exchange_rate_get_rate(asset_cur, CURRENCY_CNY);
-        money_t cny_m;
-        if (rate_convert_money(item.daily_pnl, r, &cny_m) == DECIMAL_OK) {
-            fx_rate = rate_to_double(r);
-            daily_pnl_cny = money_to_double(cny_m);
+    mf_portfolio_daily_pnl_row_t row = {0};
+    snprintf(row.pnl_date, sizeof(row.pnl_date), "%.*s", 10, item.nav_date);
+    row.quantity = qty;
+    row.prev_net_value = prev_nav;
+    row.net_value = curr_nav;
+    row.prev_market_value = item.prev_market_value;
+    row.market_value = item.market_value;
+    row.daily_pnl = item.daily_pnl;
+    row.daily_pnl_pct = item.daily_pnl_pct;
+    row.is_estimated = is_estimated;
+
+    return persist_daily_pnl_row(pool, user_id, ledger_id, asset_id, asset_cur, &row);
+}
+
+int
+portfolio_usecase_rebuild_asset_daily_pnl(void*       pool,
+                                          int64_t     user_id,
+                                          int64_t     asset_id,
+                                          const char* from_date,
+                                          int*        out_days_written)
+{
+    if (out_days_written) {
+        *out_days_written = 0;
+    }
+    if (!pool || user_id <= 0 || asset_id <= 0) {
+        return -1;
+    }
+
+    csilk_json_t* asset_rows = asset_get_raw((csilk_db_pool_t*)pool, user_id, asset_id);
+    if (!asset_rows || csilk_json_array_size(asset_rows) == 0) {
+        if (asset_rows) {
+            csilk_json_free(asset_rows);
+        }
+        return -1;
+    }
+    const csilk_json_t* asset_row = csilk_json_array_get(asset_rows, 0);
+    int64_t             ledger_id = db_get_int(asset_row, "ledger_id");
+    const char*         cur_s = csilk_json_get_string(asset_row, "currency");
+    currency_t          asset_cur = currency_from_str((cur_s && cur_s[0]) ? cur_s : "CNY");
+    quantity_t          curr_asset_qty = db_get_quantity(asset_row, "quantity");
+    csilk_json_free(asset_rows);
+
+    csilk_json_t* trade_rows = portfolio_repo_get_asset_all_trades(pool, user_id, asset_id);
+    csilk_json_t* price_rows = portfolio_repo_get_asset_price_series(pool, asset_id);
+
+    size_t                      ev_cnt = trade_rows ? csilk_json_array_size(trade_rows) : 0;
+    mf_portfolio_trade_event_t* events =
+        ev_cnt > 0 ? (mf_portfolio_trade_event_t*)calloc(ev_cnt, sizeof(mf_portfolio_trade_event_t))
+                   : NULL;
+
+    quantity_t net_traded_qty = quantity_zero();
+    if (trade_rows && ev_cnt > 0 && events) {
+        for (size_t i = 0; i < ev_cnt; i++) {
+            const csilk_json_t* r = csilk_json_array_get(trade_rows, i);
+            events[i].asset_id = asset_id;
+            const char* tp = csilk_json_get_string(r, "transaction_type");
+            if (tp) {
+                snprintf(events[i].type, sizeof(events[i].type), "%s", tp);
+            }
+            const char* td = csilk_json_get_string(r, "transaction_date");
+            if (td && td[0]) {
+                snprintf(events[i].tx_date, sizeof(events[i].tx_date), "%.*s", 10, td);
+            }
+            const char* ev_cur_s = csilk_json_get_string(r, "currency");
+            currency_t  ev_cur =
+                (ev_cur_s && ev_cur_s[0]) ? currency_from_str(ev_cur_s) : asset_cur;
+            events[i].quantity = db_get_quantity(r, "quantity");
+            events[i].amount = db_get_money(r, "amount", ev_cur);
+            events[i].price = db_get_price(r, "price_per_unit", ev_cur);
+            events[i].fee = db_get_money(r, "fee", ev_cur);
+
+            if (tp && strcmp(tp, "buy") == 0) {
+                quantity_add(net_traded_qty, events[i].quantity, &net_traded_qty);
+            } else if (tp && strcmp(tp, "sell") == 0) {
+                quantity_sub(net_traded_qty, events[i].quantity, &net_traded_qty);
+            }
+        }
+    }
+    if (trade_rows) {
+        csilk_json_free(trade_rows);
+    }
+
+    quantity_t opening_qty = quantity_zero();
+    if (quantity_sub(curr_asset_qty, net_traded_qty, &opening_qty) != DECIMAL_OK ||
+        quantity_is_negative(opening_qty)) {
+        opening_qty = quantity_zero();
+    }
+
+    size_t                      px_cnt = price_rows ? csilk_json_array_size(price_rows) : 0;
+    mf_portfolio_price_point_t* prices =
+        px_cnt > 0 ? (mf_portfolio_price_point_t*)calloc(px_cnt, sizeof(mf_portfolio_price_point_t))
+                   : NULL;
+    size_t valid_px = 0;
+    if (price_rows && px_cnt > 0 && prices) {
+        for (size_t i = 0; i < px_cnt; i++) {
+            const csilk_json_t* r = csilk_json_array_get(price_rows, i);
+            const char*         pd = csilk_json_get_string(r, "price_date");
+            double              pv = db_get_num(r, "price");
+            double              ppv = db_get_num(r, "prev_price");
+            if (!pd || strlen(pd) < 10 || pv <= 0.0) {
+                continue;
+            }
+            mf_portfolio_price_point_t* dst = &prices[valid_px++];
+            snprintf(dst->price_date, sizeof(dst->price_date), "%.*s", 10, pd);
+            price_from_double(pv, 4, asset_cur, &dst->price);
+            if (ppv > 0.0) {
+                price_from_double(ppv, 4, asset_cur, &dst->prev_price);
+            }
+            dst->is_estimated = (db_get_int(r, "is_estimated") != 0);
+        }
+    }
+    if (price_rows) {
+        csilk_json_free(price_rows);
+    }
+
+    mf_portfolio_daily_pnl_row_t* rows = NULL;
+    size_t                        row_count = 0;
+    int                           replay_rc = mf_portfolio_rule_replay_daily_pnl(asset_id,
+                                                       asset_cur,
+                                                       opening_qty,
+                                                       events,
+                                                       ev_cnt,
+                                                       prices,
+                                                       valid_px,
+                                                       from_date,
+                                                       NULL,
+                                                       &rows,
+                                                       &row_count);
+    free(events);
+    free(prices);
+    if (replay_rc != 0) {
+        free(rows);
+        return -1;
+    }
+
+    db_tx_scope_t scope;
+    if (db_tx_scope_begin((csilk_db_pool_t*)pool, "mf_rebuild_daily_pnl", &scope) != 0) {
+        free(rows);
+        return -1;
+    }
+
+    if (portfolio_repo_delete_daily_pnl_from(pool, user_id, asset_id, from_date) != 0) {
+        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        free(rows);
+        return -1;
+    }
+
+    for (size_t i = 0; i < row_count; i++) {
+        if (persist_daily_pnl_row(pool, user_id, ledger_id, asset_id, asset_cur, &rows[i]) != 0) {
+            db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+            free(rows);
+            return -1;
         }
     }
 
-    return portfolio_repo_upsert_daily_pnl(
-        pool,
-        user_id,
-        ledger_id,
-        asset_id,
-        item.nav_date,
-        quantity_to_double(qty),
-        price_to_double(prev_nav),
-        price_to_double(curr_nav),
-        mf_round_to_decimals(money_to_double(item.prev_market_value), 2),
-        mf_round_to_decimals(money_to_double(item.market_value), 2),
-        mf_round_to_decimals(money_to_double(item.daily_pnl), 2),
-        mf_round_to_decimals(item.daily_pnl_pct, 4),
-        currency_code(&asset_cur),
-        fx_rate,
-        mf_round_to_decimals(daily_pnl_cny, 2),
-        is_estimated);
+    if (db_tx_scope_commit((csilk_db_pool_t*)pool, &scope) != 0) {
+        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        free(rows);
+        return -1;
+    }
+
+    if (out_days_written) {
+        *out_days_written = (int)row_count;
+    }
+    free(rows);
+    return 0;
 }
 
 static bool

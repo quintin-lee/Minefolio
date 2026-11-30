@@ -326,19 +326,6 @@ mf_portfolio_rule_calc_daily_pnl(mf_holding_item_t*                items,
         it->daily_pnl = money_zero(it->currency);
         it->daily_pnl_pct = 0.0;
 
-        if (!quantity_is_positive(it->quantity) || !decimal_is_positive(it->net_value.unit_price) ||
-            !decimal_is_positive(it->prev_net_value.unit_price)) {
-            continue;
-        }
-
-        money_t curr_mv;
-        if (price_times_quantity(it->net_value, it->quantity, &curr_mv) != DECIMAL_OK) {
-            continue;
-        }
-        if (money_is_zero(it->market_value)) {
-            it->market_value = curr_mv;
-        }
-
         quantity_t day_buy_qty = quantity_zero();
         money_t    day_buy_cost = money_zero(it->currency);
         quantity_t day_sell_qty = quantity_zero();
@@ -392,6 +379,27 @@ mf_portfolio_rule_calc_daily_pnl(mf_holding_item_t*                items,
             prev_qty = quantity_zero();
         }
 
+        /* 若昨日与今日份额均为 0 且今日无成交现金流，不计算当日盈亏 */
+        if (!quantity_is_positive(it->quantity) && !quantity_is_positive(prev_qty)) {
+            continue;
+        }
+        /* 今日有仓位时需具备有效净值；昨日有仓位时需具备昨日净值基线 */
+        if (quantity_is_positive(it->quantity) && !decimal_is_positive(it->net_value.unit_price)) {
+            continue;
+        }
+        if (quantity_is_positive(prev_qty) && !decimal_is_positive(it->prev_net_value.unit_price)) {
+            continue;
+        }
+
+        money_t curr_mv = money_zero(it->currency);
+        if (quantity_is_positive(it->quantity) &&
+            price_times_quantity(it->net_value, it->quantity, &curr_mv) != DECIMAL_OK) {
+            continue;
+        }
+        if (money_is_zero(it->market_value) && quantity_is_positive(it->quantity)) {
+            it->market_value = curr_mv;
+        }
+
         money_t prev_mv_base = money_zero(it->currency);
         if (quantity_is_positive(prev_qty) &&
             price_times_quantity(it->prev_net_value, prev_qty, &prev_mv_base) != DECIMAL_OK) {
@@ -423,6 +431,163 @@ mf_portfolio_rule_calc_daily_pnl(mf_holding_item_t*                items,
         it->has_daily_pnl = true;
     }
 
+    return 0;
+}
+
+int
+mf_portfolio_rule_replay_daily_pnl(int64_t                           asset_id,
+                                   currency_t                        asset_cur,
+                                   quantity_t                        opening_qty,
+                                   const mf_portfolio_trade_event_t* events,
+                                   size_t                            event_count,
+                                   const mf_portfolio_price_point_t* prices,
+                                   size_t                            price_count,
+                                   const char*                       from_date,
+                                   const char*                       to_date,
+                                   mf_portfolio_daily_pnl_row_t**    out_rows,
+                                   size_t*                           out_count)
+{
+    if (!out_rows || !out_count) {
+        return -1;
+    }
+    *out_rows = NULL;
+    *out_count = 0;
+
+    if (price_count == 0 && event_count == 0) {
+        return 0;
+    }
+
+    size_t                        cap = price_count + 16;
+    mf_portfolio_daily_pnl_row_t* rows = calloc(cap, sizeof(mf_portfolio_daily_pnl_row_t));
+    if (!rows) {
+        return -1;
+    }
+
+    quantity_t running_qty = quantity_is_negative(opening_qty) ? quantity_zero() : opening_qty;
+    price_t    last_price = price_zero(asset_cur);
+
+    size_t pi = 0;
+    size_t ei = 0;
+    while (pi < price_count || ei < event_count) {
+        const char* p_date = (pi < price_count) ? prices[pi].price_date : NULL;
+        const char* e_date = (ei < event_count) ? events[ei].tx_date : NULL;
+
+        const char* cur_date = NULL;
+        if (p_date && e_date) {
+            cur_date = (strcmp(p_date, e_date) <= 0) ? p_date : e_date;
+        } else {
+            cur_date = p_date ? p_date : e_date;
+        }
+        if (!cur_date || !cur_date[0]) {
+            if (p_date == cur_date) {
+                pi++;
+            }
+            if (e_date == cur_date) {
+                ei++;
+            }
+            continue;
+        }
+
+        if (to_date && to_date[0] && strcmp(cur_date, to_date) > 0) {
+            break;
+        }
+
+        quantity_t qty_before = running_qty;
+        size_t     ev_start = ei;
+        size_t     ev_cnt = 0;
+        price_t    last_trade_price = price_zero(asset_cur);
+
+        while (ei < event_count && events[ei].tx_date[0] &&
+               strcmp(events[ei].tx_date, cur_date) == 0) {
+            const mf_portfolio_trade_event_t* ev = &events[ei];
+            if (strcmp(ev->type, "buy") == 0) {
+                if (quantity_add(running_qty, ev->quantity, &running_qty) != DECIMAL_OK) {
+                    running_qty = qty_before;
+                }
+            } else if (strcmp(ev->type, "sell") == 0) {
+                if (quantity_sub(running_qty, ev->quantity, &running_qty) != DECIMAL_OK ||
+                    quantity_is_negative(running_qty)) {
+                    running_qty = quantity_zero();
+                }
+            }
+            if (decimal_is_positive(ev->price.unit_price)) {
+                last_trade_price = ev->price;
+            }
+            ev_cnt++;
+            ei++;
+        }
+
+        bool    has_bar = false;
+        price_t curr_nav = price_zero(asset_cur);
+        price_t bar_prev = price_zero(asset_cur);
+        bool    is_est = false;
+        while (pi < price_count && prices[pi].price_date[0] &&
+               strcmp(prices[pi].price_date, cur_date) == 0) {
+            if (decimal_is_positive(prices[pi].price.unit_price)) {
+                has_bar = true;
+                curr_nav = prices[pi].price;
+                bar_prev = prices[pi].prev_price;
+                is_est = prices[pi].is_estimated;
+            }
+            pi++;
+        }
+
+        bool cleared_today = !has_bar && quantity_is_positive(qty_before) &&
+                             !quantity_is_positive(running_qty) &&
+                             decimal_is_positive(last_price.unit_price);
+
+        if (has_bar || cleared_today) {
+            price_t eff_prev = decimal_is_positive(last_price.unit_price) ? last_price : bar_prev;
+            price_t eff_curr = has_bar ? curr_nav : last_trade_price;
+
+            if (!from_date || !from_date[0] || strcmp(cur_date, from_date) >= 0) {
+                mf_holding_item_t item = {0};
+                item.asset_id = asset_id;
+                item.currency = asset_cur;
+                item.quantity = running_qty;
+                item.net_value = eff_curr;
+                item.prev_net_value = eff_prev;
+                item.is_estimated = is_est;
+                snprintf(item.nav_date, sizeof(item.nav_date), "%.*s", 10, cur_date);
+
+                mf_portfolio_rule_calc_daily_pnl(
+                    &item, 1, ev_cnt > 0 ? events + ev_start : NULL, ev_cnt, cur_date);
+
+                if (item.has_daily_pnl) {
+                    if (*out_count >= cap) {
+                        size_t new_cap = cap * 2;
+                        mf_portfolio_daily_pnl_row_t* grown =
+                            realloc(rows, new_cap * sizeof(mf_portfolio_daily_pnl_row_t));
+                        if (!grown) {
+                            free(rows);
+                            *out_rows = NULL;
+                            *out_count = 0;
+                            return -1;
+                        }
+                        rows = grown;
+                        cap = new_cap;
+                    }
+                    mf_portfolio_daily_pnl_row_t* dst = &rows[(*out_count)++];
+                    memset(dst, 0, sizeof(*dst));
+                    snprintf(dst->pnl_date, sizeof(dst->pnl_date), "%.*s", 10, cur_date);
+                    dst->quantity = running_qty;
+                    dst->prev_net_value = eff_prev;
+                    dst->net_value = eff_curr;
+                    dst->prev_market_value = item.prev_market_value;
+                    dst->market_value = item.market_value;
+                    dst->daily_pnl = item.daily_pnl;
+                    dst->daily_pnl_pct = item.daily_pnl_pct;
+                    dst->is_estimated = is_est;
+                }
+            }
+        }
+
+        if (has_bar && decimal_is_positive(curr_nav.unit_price)) {
+            last_price = curr_nav;
+        }
+    }
+
+    *out_rows = rows;
     return 0;
 }
 

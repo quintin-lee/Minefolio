@@ -7,6 +7,7 @@
 #include "infrastructure/repositories/transfer_repo_impl.h"
 #include "infrastructure/repositories/asset_repo_impl.h"
 #include "application/account/usecases.h"
+#include "application/portfolio/usecases.h"
 #include "services/market/exchange_rate_service.h"
 #include "common/tx_types.h"
 #include "common/db.h"
@@ -19,6 +20,13 @@ is_investment_asset_type(const char* asset_type)
 {
     return asset_type && (strcmp(asset_type, "stock") == 0 || strcmp(asset_type, "fund") == 0 ||
                           strcmp(asset_type, "bond") == 0 || strcmp(asset_type, "crypto") == 0);
+}
+
+static bool
+is_daily_pnl_tx_type(const char* tp)
+{
+    return tp && (strcmp(tp, "buy") == 0 || strcmp(tp, "sell") == 0 || strcmp(tp, "income") == 0 ||
+                  strcmp(tp, "dividend") == 0 || strcmp(tp, "interest") == 0);
 }
 
 static int
@@ -282,6 +290,12 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
         snprintf(out_res->message, sizeof(out_res->message), "提交事务失败");
         return -1;
     }
+    if (cmd->asset_id > 0 && is_daily_pnl_tx_type(cmd->type) && cmd->date &&
+        strlen(cmd->date) >= 10) {
+        char ymd[16];
+        snprintf(ymd, sizeof(ymd), "%.10s", cmd->date);
+        portfolio_usecase_rebuild_asset_daily_pnl(pool, cmd->user_id, cmd->asset_id, ymd, NULL);
+    }
     out_res->code = 0;
     out_res->created_id = ltx.id;
     snprintf(out_res->message, sizeof(out_res->message), "OK");
@@ -330,6 +344,15 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
     const char* old_type = csilk_json_get_string(old_row, "transaction_type");
     if (!old_type || strlen(old_type) == 0) {
         old_type = csilk_json_get_string(old_row, "type");
+    }
+    const char* old_date = csilk_json_get_string(old_row, "transaction_date");
+    char        old_type_buf[32] = {0};
+    char        old_ymd[16] = {0};
+    if (old_type) {
+        snprintf(old_type_buf, sizeof(old_type_buf), "%s", old_type);
+    }
+    if (old_date && strlen(old_date) >= 10) {
+        snprintf(old_ymd, sizeof(old_ymd), "%.10s", old_date);
     }
     const char* type = (cmd->type && cmd->type[0]) ? cmd->type : old_type;
 
@@ -615,7 +638,37 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
         snprintf(out_res->message, sizeof(out_res->message), "提交事务失败");
         return -1;
     }
+    char new_type_buf[32] = {0};
+    char new_ymd[16] = {0};
+    if (type) {
+        snprintf(new_type_buf, sizeof(new_type_buf), "%s", type);
+    }
+    if (date && strlen(date) >= 10) {
+        snprintf(new_ymd, sizeof(new_ymd), "%.10s", date);
+    }
     csilk_json_free(old_rows);
+
+    bool old_affects = (old_asset_id > 0 && is_daily_pnl_tx_type(old_type_buf) && old_ymd[0]);
+    bool new_affects = (target_asset_id > 0 && is_daily_pnl_tx_type(new_type_buf) && new_ymd[0]);
+    if (old_asset_id == target_asset_id) {
+        if (old_affects || new_affects) {
+            const char* from_d =
+                (old_ymd[0] && new_ymd[0])
+                    ? (strcmp(old_ymd, new_ymd) <= 0 ? old_ymd : new_ymd)
+                    : (old_ymd[0] ? old_ymd : new_ymd);
+            portfolio_usecase_rebuild_asset_daily_pnl(
+                pool, cmd->user_id, target_asset_id, from_d, NULL);
+        }
+    } else {
+        if (old_affects) {
+            portfolio_usecase_rebuild_asset_daily_pnl(
+                pool, cmd->user_id, old_asset_id, old_ymd, NULL);
+        }
+        if (new_affects) {
+            portfolio_usecase_rebuild_asset_daily_pnl(
+                pool, cmd->user_id, target_asset_id, new_ymd, NULL);
+        }
+    }
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "OK");
     return 0;
@@ -660,6 +713,15 @@ tx_usecase_delete(void* pool, const delete_tx_cmd_t* cmd, tx_usecase_result_t* o
     int64_t       asset_id = (int64_t)db_get_int(tx_row, "asset_id");
     int64_t       linked_asset_id = (int64_t)db_get_int(tx_row, "linked_asset_id");
     double        amount = db_get_num(tx_row, "amount");
+    const char*   tx_date_s = csilk_json_get_string(tx_row, "transaction_date");
+    char          del_type_buf[32] = {0};
+    char          del_ymd[16] = {0};
+    if (type) {
+        snprintf(del_type_buf, sizeof(del_type_buf), "%s", type);
+    }
+    if (tx_date_s && strlen(tx_date_s) >= 10) {
+        snprintf(del_ymd, sizeof(del_ymd), "%.10s", tx_date_s);
+    }
 
     /* 校验关联账户记账权限 */
     {
@@ -824,6 +886,9 @@ tx_usecase_delete(void* pool, const delete_tx_cmd_t* cmd, tx_usecase_result_t* o
         out_res->code = 1004;
         snprintf(out_res->message, sizeof(out_res->message), "提交事务失败");
         return -1;
+    }
+    if (asset_id > 0 && is_daily_pnl_tx_type(del_type_buf) && del_ymd[0]) {
+        portfolio_usecase_rebuild_asset_daily_pnl(pool, cmd->user_id, asset_id, del_ymd, NULL);
     }
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "OK");

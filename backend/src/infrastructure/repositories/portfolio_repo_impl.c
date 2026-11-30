@@ -628,3 +628,77 @@ portfolio_repo_get_daily_pnl_history(void*       pool,
     }
     return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
+
+csilk_json_t*
+portfolio_repo_get_asset_all_trades(void* pool, int64_t user_id, int64_t asset_id)
+{
+    if (!pool || user_id <= 0 || asset_id <= 0) {
+        return NULL;
+    }
+    char             sql[1024];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb,
+                  "SELECT t.asset_id, t.transaction_type, "
+                  "substr(CAST(t.transaction_date AS TEXT), 1, 10) AS transaction_date, "
+                  "t.quantity, t.amount, t.price_per_unit, t.fee, t.currency "
+                  "FROM transactions t "
+                  "WHERE t.user_id = ? AND t.asset_id = ? "
+                  "AND (t.parent_tx_id IS NULL OR t.parent_tx_id = 0) "
+                  "AND t.transaction_type IN ('buy','sell','income','dividend','interest') "
+                  "ORDER BY substr(CAST(t.transaction_date AS TEXT), 1, 10) ASC, t.id ASC");
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, asset_id);
+    if (!mf_sql_ok(&qb)) {
+        return NULL;
+    }
+    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+}
+
+csilk_json_t*
+portfolio_repo_get_asset_price_series(void* pool, int64_t asset_id)
+{
+    if (!pool || asset_id <= 0) {
+        return NULL;
+    }
+    char             sql[512];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb,
+                  "SELECT CAST(price_date AS TEXT) AS price_date, "
+                  "COALESCE(CAST(price AS REAL), 0.0) AS price, "
+                  "COALESCE(CAST(prev_price AS REAL), 0.0) AS prev_price, "
+                  "COALESCE(is_estimated, 0) AS is_estimated, currency "
+                  "FROM asset_price_history "
+                  "WHERE asset_id = ? ORDER BY price_date ASC");
+    mf_sql_bind_i64(&qb, asset_id);
+    if (!mf_sql_ok(&qb)) {
+        return NULL;
+    }
+    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+}
+
+int
+portfolio_repo_delete_daily_pnl_from(void*       pool,
+                                     int64_t     user_id,
+                                     int64_t     asset_id,
+                                     const char* from_date)
+{
+    if (!pool || user_id <= 0 || asset_id <= 0) {
+        return -1;
+    }
+    char             sql[512];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb, "DELETE FROM holding_daily_pnl WHERE user_id = ? AND asset_id = ?");
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, asset_id);
+    if (from_date && strlen(from_date) >= 10) {
+        mf_sql_append(&qb, " AND pnl_date >= ?");
+        mf_sql_bind_str(&qb, from_date);
+    }
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
+    return csilk_db_exec_param((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+}

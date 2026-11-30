@@ -64,3 +64,19 @@ int portfolio_usecase_get_daily_pnl_history(void*                        db_pool
                                             const query_daily_pnl_cmd_t* cmd,
                                             csilk_json_t**               out_resp,
                                             portfolio_usecase_result_t*  out_res);
+
+/**
+ * @brief 从历史净值与交易流水事件溯源重算指定资产（自 from_date 起）的每日盈亏明细
+ *
+ * @param pool             数据库连接池
+ * @param user_id          用户 ID
+ * @param asset_id         资产 ID
+ * @param from_date        起始重算日期 YYYY-MM-DD（NULL/空串表示全量重算）
+ * @param out_days_written 输出写入天数（可为 NULL）
+ * @return 0 成功；-1 失败
+ */
+int portfolio_usecase_rebuild_asset_daily_pnl(void*       pool,
+                                              int64_t     user_id,
+                                              int64_t     asset_id,
+                                              const char* from_date,
+                                              int*        out_days_written);
