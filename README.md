@@ -14,6 +14,14 @@ Minefolio 是一款极度轻量、安全、专业的**开源全资产管理与�
 
 ---
 
+## 🏗️ 产品架构
+
+![Minefolio 完整产品架构图](docs/architecture/minefolio-product-architecture.png)
+
+> 下载与二改源文件：[高清 PNG](docs/architecture/minefolio-product-architecture.png) · [SVG 矢量图](docs/architecture/minefolio-product-architecture.svg) · [可编辑 draw.io PNG](docs/architecture/minefolio-product-architecture.drawio.png) · [draw.io 工程文件](docs/architecture/minefolio-product-architecture.drawio) · [架构详细文档](docs/architecture.md)
+
+---
+
 ## 🌟 核心特性与亮点
 
 * 🧮 **高精度金融核心与定点数引擎 (Financial Core)**：基于 64 位有符号整型定点数与 128 位 `decimal_t` 扩展精度（资产/行情用例层聚合全程 128 位，仅在 JSON DTO 边界回落 double）与标准舍入算法，彻底消除浮点数计算误差，支持高精度货币 (Money)、持仓数量 (Quantity)、成交价 (Price)、汇率 (Rate)、百分比 (Percentage) 与盈亏 (PnL) 严谨核算。
