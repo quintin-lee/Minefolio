@@ -142,7 +142,8 @@ describe('global amount masking', () => {
       'src/components/market/FxHoldingsSummary.vue',
       'src/components/FinancialEntityPopover.vue',
       'src/components/BatchActionCard.vue',
-      'src/components/ActionCard.vue',
+      'src/components/chat/ActionCardParamsEditor.vue',
+      'src/components/chat/ActionCardDiffSection.vue',
     ]
     for (const file of cssMaskedFiles) {
       expect(readSrc(file), `${file} should use mf-amount-mask`).toContain('mf-amount-mask')
@@ -150,8 +151,8 @@ describe('global amount masking', () => {
 
     const textMaskedFiles = [
       'src/components/PromptStarters.vue',
-      'src/components/ActionCard.vue',
-      'src/components/ChatMessageContent.vue',
+      'src/components/chat/ActionCardParamsEditor.vue',
+      'src/utils/chat-tool-meta.ts',
       'src/components/AssetMentionMenu.vue',
       'src/components/QuickRecordDialog.vue',
       'src/components/DcaPlanDialog.vue',

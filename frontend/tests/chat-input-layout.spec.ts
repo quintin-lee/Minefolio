@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const chatSource = readFileSync(resolve(process.cwd(), 'src/views/Chat.vue'), 'utf8')
+const chatSource = [
+  readFileSync(resolve(process.cwd(), 'src/views/Chat.vue'), 'utf8'),
+  readFileSync(resolve(process.cwd(), 'src/components/chat/ChatComposer.vue'), 'utf8'),
+  readFileSync(resolve(process.cwd(), 'src/composables/chat/useChatInputController.ts'), 'utf8'),
+].join('\n')
 
 describe('Chat input area progressive disclosure and multimodal layout', () => {
   it('wraps messages in .messages-container separate from .chat-input-area', () => {

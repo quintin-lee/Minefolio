@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const chatSource = readFileSync(resolve(process.cwd(), 'src/views/Chat.vue'), 'utf8')
+const chatSource = [
+  readFileSync(resolve(process.cwd(), 'src/views/Chat.vue'), 'utf8'),
+  readFileSync(resolve(process.cwd(), 'src/composables/chat/useChatScrollController.ts'), 'utf8'),
+].join('\n')
 
 describe('Chat auto-scroll streaming & user intent tracking', () => {
   it('binds scroll, wheel, and touch events on the messages container', () => {

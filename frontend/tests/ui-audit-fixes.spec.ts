@@ -76,7 +76,8 @@ describe('UI audit & responsive layout fixes', () => {
   })
 
   it('adapts tablet viewports: Chat drawer, AssetDetail no-overflow grid, and pinned fixed-right table columns at 768px', () => {
-    const chat = read('src/views/Chat.vue')
+    const chat =
+      read('src/views/Chat.vue') + '\n' + read('src/composables/chat/useChatScrollController.ts')
     expect(chat).toContain('window.innerWidth > 1024')
     expect(chat).toContain('isSidebarDrawer')
 
@@ -135,7 +136,8 @@ describe('UI audit & responsive layout fixes', () => {
 
     expect(computeFxYAxisBounds([])).toBeNull()
 
-    const chat = read('src/views/Chat.vue')
+    const chat =
+      read('src/views/Chat.vue') + '\n' + read('src/composables/chat/useChatScrollController.ts')
     expect(chat).toMatch(/if\s*\(chat\.messages\.length === 0\)\s*\{\s*el\.scrollTop = 0/s)
 
     const chatMobile = read('src/views-mobile/ChatMobile.vue')

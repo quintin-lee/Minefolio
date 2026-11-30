@@ -1,0 +1,565 @@
+import { reactive } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
+import { getSession, chatStream, getWorkflows, runWorkflowStream } from '@/api/ai'
+import type {
+  AiMessage,
+  AiSession,
+  AiPrivacyMode,
+  ChatStreamChunk,
+  WorkflowStreamChunk,
+} from '@/api/ai'
+import type { WorkflowDef, WorkflowRunState, WorkflowStepState } from '@/types'
+import { SmoothStreamWriter } from '@/utils/typewriter'
+import { useLedgerStore } from '@/stores/ledger'
+import type { AiPageContext } from '@/stores/copilot'
+
+/**
+ * 将流式请求异常转换为可诊断的用户提示文本，避免吞掉网络/HTTP/CORS 根因信息
+ */
+export function formatStreamError(err: unknown, fallback: string): string {
+  if (err && typeof err === 'object') {
+    const msg =
+      typeof (err as { message?: unknown }).message === 'string'
+        ? (err as { message: string }).message.trim()
+        : ''
+    if (msg === 'Failed to fetch' || err instanceof TypeError) {
+      return '无法连接服务端（请检查网络、服务端地址或跨域配置）'
+    }
+    if (msg) return msg
+  }
+  return fallback
+}
+
+export interface ChatStreamContext {
+  sessions: Ref<AiSession[]>
+  currentSessionId: Ref<number | null>
+  messages: Ref<AiMessage[]>
+  isStreaming: Ref<boolean>
+  currentModel: Ref<string>
+  currentProvider: Ref<string>
+  workflows: Ref<WorkflowDef[]>
+  activeWorkflow: Ref<WorkflowRunState | null>
+  enableTypewriterBuffer: Ref<boolean>
+  enableThinking: Ref<boolean>
+  effectivePrivacyMode: ComputedRef<AiPrivacyMode>
+  ensureNewSession: () => Promise<boolean>
+}
+
+/**
+ * 构建 AI 流式对话、重生成、编辑重发及智能工作流 SSE 消费 Actions
+ */
+export function createChatStreamActions(ctx: ChatStreamContext) {
+  /** 当前活动的流式请求中断控制器 */
+  let activeAbortController: AbortController | null = null
+  /** 当前活动的打字机写入器 */
+  let activeWriter: SmoothStreamWriter | null = null
+
+  function abortCurrentStream(resetStreaming = true) {
+    if (activeAbortController) {
+      activeAbortController.abort()
+      activeAbortController = null
+    }
+    if (activeWriter) {
+      activeWriter.abort()
+      activeWriter = null
+    }
+    if (resetStreaming) {
+      ctx.isStreaming.value = false
+    }
+  }
+
+  async function refreshSessionTitle(sessionId: number | null) {
+    if (!sessionId) return
+    try {
+      const r = (await getSession(sessionId)) as unknown
+      const raw = (
+        r && typeof r === 'object' && 'data' in r
+          ? (r as { data: Record<string, unknown> }).data
+          : r
+      ) as Record<string, unknown>
+      if (raw && raw.id) {
+        const numId = Number(raw.id)
+        const idx = ctx.sessions.value.findIndex((s) => Number(s.id) === numId)
+        const existing = idx >= 0 ? ctx.sessions.value[idx] : undefined
+        if (existing) {
+          ctx.sessions.value[idx] = {
+            ...existing,
+            title: String(raw.title || existing.title),
+            updated_at: String(raw.updated_at || new Date().toISOString()),
+          }
+        }
+      }
+    } catch {
+      // 非致命操作：流式回答已完成后，标题刷新失败不应将回答标记为异常
+    }
+  }
+
+  function adoptServerMessageId(chunk: ChatStreamChunk | WorkflowStreamChunk) {
+    if (chunk.type !== 'user_message_id' && chunk.type !== 'assistant_message_id') return
+    const targetRole = chunk.type === 'user_message_id' ? 'user' : 'assistant'
+    const serverId = Number(chunk.id)
+    if (!serverId) return
+    for (let i = ctx.messages.value.length - 1; i >= 0; i--) {
+      const m = ctx.messages.value[i]!
+      if (m.role === targetRole) {
+        m.server_id = serverId
+        return
+      }
+    }
+  }
+
+  /**
+   * 共享 chatStream SSE 消费循环：统一驱动打字机缓冲、thinking/tool_call/usage 状态及中止清理
+   */
+  async function consumeChatStream(
+    assistantMsg: AiMessage,
+    streamFactory: (signal: AbortSignal) => AsyncIterable<ChatStreamChunk>,
+    onComplete?: () => Promise<void>,
+  ) {
+    abortCurrentStream(false)
+    activeAbortController = new AbortController()
+    const signal = activeAbortController.signal
+    const myCtrl = activeAbortController /* 捕获控制器身份，finally 据此判断是否仍为当前流 */
+    ctx.isStreaming.value = true
+    ctx.enableTypewriterBuffer.value = true
+    const writer = new SmoothStreamWriter(assistantMsg)
+    activeWriter = writer
+
+    try {
+      for await (const chunk of streamFactory(signal)) {
+        if (chunk.type === 'user_message_id' || chunk.type === 'assistant_message_id') {
+          adoptServerMessageId(chunk)
+        } else if (chunk.type === 'thinking' && chunk.content) {
+          if (!assistantMsg.thinking_content) {
+            assistantMsg.thinking_content = ''
+          }
+          assistantMsg.thinking_content += chunk.content
+        } else if (chunk.type === 'tool_call') {
+          if (!assistantMsg.tool_calls) assistantMsg.tool_calls = []
+          assistantMsg.tool_calls.push({
+            id: chunk.id || '',
+            name: chunk.name || '',
+            args: chunk.args,
+          })
+        } else if (chunk.type === 'tool_result') {
+          if (!assistantMsg.tool_calls) assistantMsg.tool_calls = []
+          const tc =
+            assistantMsg.tool_calls.find((t) => t.id === chunk.id) ||
+            assistantMsg.tool_calls[assistantMsg.tool_calls.length - 1]
+          if (tc) tc.result = chunk.result
+        } else if (chunk.type === 'delta' && chunk.content) {
+          writer.push(chunk.content)
+        } else if (chunk.type === 'done') {
+          assistantMsg.usage = {
+            prompt_tokens: chunk.prompt_tokens ?? 0,
+            completion_tokens: chunk.completion_tokens ?? 0,
+            total_tokens: chunk.total_tokens ?? 0,
+            cost_usd: chunk.cost_usd ?? 0,
+            elapsed_ms: chunk.elapsed_ms ?? 0,
+            finish_reason: chunk.finish_reason ?? 'stop',
+          }
+        } else if (chunk.type === 'error') {
+          writer.flushNow()
+          assistantMsg.error = chunk.message || '请求失败'
+        }
+      }
+      await writer.finish()
+      if (onComplete) {
+        await onComplete()
+      }
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        writer.flushNow()
+        assistantMsg.error = formatStreamError(err, '请求发生异常')
+      }
+    } finally {
+      if (activeWriter === writer) activeWriter = null
+      writer.flushNow()
+      ctx.enableTypewriterBuffer.value = false
+      if (activeAbortController === myCtrl) {
+        ctx.isStreaming.value = false
+        activeAbortController = null
+      }
+    }
+  }
+
+  function pushAssistantPlaceholder(): AiMessage {
+    const assistantMsg: AiMessage = {
+      id: Date.now() + 1,
+      session_id: ctx.currentSessionId.value!,
+      role: 'assistant',
+      content: '',
+      created_at: new Date().toISOString(),
+    }
+    ctx.messages.value.push(assistantMsg)
+    return ctx.messages.value[ctx.messages.value.length - 1]!
+  }
+
+  async function editAndResend(targetIdx: number, newContent: string) {
+    const trimmed = newContent.trim()
+    if (!trimmed || ctx.isStreaming.value) return
+    ctx.isStreaming.value = true
+    if (targetIdx < 0 || targetIdx >= ctx.messages.value.length) {
+      ctx.isStreaming.value = false
+      return
+    }
+    const target = ctx.messages.value[targetIdx]
+    if (!target || target.role !== 'user') {
+      ctx.isStreaming.value = false
+      return
+    }
+    ctx.messages.value = ctx.messages.value.slice(0, targetIdx + 1)
+    ctx.messages.value[targetIdx]!.content = trimmed
+
+    const assistantMsg = pushAssistantPlaceholder()
+    await consumeChatStream(assistantMsg, (signal) =>
+      chatStream(
+        {
+          session_id: ctx.currentSessionId.value ?? undefined,
+          content: trimmed,
+          model: ctx.currentModel.value,
+          provider: ctx.currentProvider.value,
+          enable_thinking: ctx.enableThinking.value,
+          privacy_mode: ctx.effectivePrivacyMode.value,
+          truncate_from_id: target.server_id ?? target.id,
+        },
+        signal,
+      ),
+    )
+  }
+
+  async function regenerateLastMessage() {
+    if (ctx.isStreaming.value || ctx.messages.value.length === 0) return
+    ctx.isStreaming.value = true
+    let lastUserIdx = -1
+    for (let i = ctx.messages.value.length - 1; i >= 0; i--) {
+      if (ctx.messages.value[i]?.role === 'user') {
+        lastUserIdx = i
+        break
+      }
+    }
+    if (lastUserIdx < 0) {
+      ctx.isStreaming.value = false
+      return
+    }
+    const userMsg = ctx.messages.value[lastUserIdx]!
+    ctx.messages.value = ctx.messages.value.slice(0, lastUserIdx + 1)
+
+    const assistantMsg = pushAssistantPlaceholder()
+    await consumeChatStream(assistantMsg, (signal) =>
+      chatStream(
+        {
+          session_id: ctx.currentSessionId.value ?? undefined,
+          content: userMsg.content,
+          model: ctx.currentModel.value,
+          provider: ctx.currentProvider.value,
+          regenerate: true,
+          enable_thinking: ctx.enableThinking.value,
+          privacy_mode: ctx.effectivePrivacyMode.value,
+        },
+        signal,
+      ),
+    )
+  }
+
+  async function sendMessage(content: string, options?: { pageContext?: AiPageContext | null }) {
+    if (!content.trim() || ctx.isStreaming.value) return
+    ctx.isStreaming.value = true
+    try {
+      await doSendMessage(content, options?.pageContext ?? null)
+    } finally {
+      if (!activeAbortController) ctx.isStreaming.value = false
+    }
+  }
+
+  async function doSendMessage(content: string, pageContext: AiPageContext | null = null) {
+    if (!ctx.currentSessionId.value && !(await ctx.ensureNewSession())) return
+
+    const userMsg: AiMessage = {
+      id: Date.now(),
+      session_id: ctx.currentSessionId.value!,
+      role: 'user',
+      content,
+      created_at: new Date().toISOString(),
+    }
+    ctx.messages.value.push(userMsg)
+    const assistantMsg = pushAssistantPlaceholder()
+    const originSessionId = ctx.currentSessionId.value
+
+    let activeLedgerId: number | null = null
+    try {
+      activeLedgerId = useLedgerStore().currentLedgerId
+    } catch {
+      activeLedgerId = null
+    }
+
+    await consumeChatStream(
+      assistantMsg,
+      (signal) =>
+        chatStream(
+          {
+            session_id: originSessionId ?? undefined,
+            content,
+            model: ctx.currentModel.value,
+            provider: ctx.currentProvider.value,
+            enable_thinking: ctx.enableThinking.value,
+            privacy_mode: ctx.effectivePrivacyMode.value,
+            ...(activeLedgerId ? { ledger_id: activeLedgerId } : {}),
+            ...(pageContext ? { page_context: pageContext } : {}),
+          },
+          signal,
+        ),
+      () => refreshSessionTitle(originSessionId),
+    )
+  }
+
+  async function fetchWorkflowsList() {
+    try {
+      const list = await getWorkflows()
+      ctx.workflows.value = list
+    } catch {
+      // ignore
+    }
+  }
+
+  function createWorkflowState(workflowId: string, wfTitle: string, targetWf?: WorkflowDef) {
+    const initialSteps: WorkflowStepState[] = targetWf
+      ? targetWf.steps.map((st, idx) => ({
+          step_index: idx,
+          step_id: st.step_id,
+          title: st.title,
+          status: 'pending' as const,
+        }))
+      : []
+
+    return reactive<WorkflowRunState>({
+      workflow_id: workflowId,
+      title: wfTitle,
+      total_steps: targetWf ? targetWf.step_count : 4,
+      status: 'running',
+      steps: initialSteps,
+    })
+  }
+
+  /**
+   * 共享工作流流消费循环
+   */
+  async function consumeWorkflowStream(
+    activeMsg: AiMessage,
+    wfState: WorkflowRunState,
+    originSessionId: number | null,
+    streamFactory: (signal: AbortSignal) => AsyncIterable<WorkflowStreamChunk>,
+  ) {
+    abortCurrentStream(false)
+    activeAbortController = new AbortController()
+    const signal = activeAbortController.signal
+    const myCtrl = activeAbortController
+    ctx.isStreaming.value = true
+    ctx.enableTypewriterBuffer.value = true
+    const writer = new SmoothStreamWriter(activeMsg)
+    activeWriter = writer
+
+    try {
+      for await (const chunk of streamFactory(signal)) {
+        if (chunk.type === 'user_message_id' || chunk.type === 'assistant_message_id') {
+          adoptServerMessageId(chunk)
+        } else if (chunk.type === 'workflow_start') {
+          if (chunk.title) wfState.title = chunk.title
+          if (chunk.total_steps) wfState.total_steps = chunk.total_steps
+        } else if (chunk.type === 'step_start' && typeof chunk.step_index === 'number') {
+          const idx = chunk.step_index
+          while (wfState.steps.length <= idx) {
+            wfState.steps.push({
+              step_index: wfState.steps.length,
+              step_id: chunk.step_id || `step_${wfState.steps.length}`,
+              title: chunk.title || `步骤 ${wfState.steps.length + 1}`,
+              status: 'pending',
+            })
+          }
+          const curStep = wfState.steps[idx]
+          if (curStep) {
+            curStep.status = 'running'
+            if (chunk.title) curStep.title = chunk.title
+          }
+        } else if (chunk.type === 'step_progress' && typeof chunk.progress === 'number') {
+          wfState.progress = chunk.progress
+          const pidx = typeof chunk.step_index === 'number' ? chunk.step_index : -1
+          if (pidx >= 0 && wfState.steps[pidx]) {
+            wfState.steps[pidx].status = 'running'
+          }
+        } else if (chunk.type === 'step_complete' && typeof chunk.step_index === 'number') {
+          const curStep = wfState.steps[chunk.step_index]
+          if (curStep) {
+            curStep.status = 'completed'
+            if (chunk.summary) curStep.summary = chunk.summary
+          }
+        } else if (chunk.type === 'delta' && chunk.content) {
+          writer.push(chunk.content)
+        } else if (chunk.type === 'workflow_complete') {
+          wfState.status = 'completed'
+          wfState.progress = 1
+          wfState.steps.forEach((st) => {
+            if (st.status !== 'completed' && st.status !== 'error') {
+              st.status = 'completed'
+            }
+          })
+        } else if (chunk.type === 'error') {
+          wfState.status = 'error'
+          writer.flushNow()
+          activeMsg.error = chunk.message || '工作流执行失败'
+        }
+      }
+      await writer.finish()
+      if (wfState.status !== 'error') {
+        wfState.status = 'completed'
+      }
+      wfState.steps.forEach((st) => {
+        if (st.status !== 'completed' && st.status !== 'error') {
+          st.status = 'completed'
+        }
+      })
+      await refreshSessionTitle(originSessionId)
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        wfState.status = 'error'
+        writer.flushNow()
+        activeMsg.error = formatStreamError(err, '工作流执行发生异常')
+      }
+    } finally {
+      if (activeWriter === writer) activeWriter = null
+      writer.flushNow()
+      if (wfState.status === 'running') {
+        wfState.status = 'completed'
+        wfState.steps.forEach((st) => {
+          if (st.status !== 'completed' && st.status !== 'error') {
+            st.status = 'completed'
+          }
+        })
+      }
+      ctx.enableTypewriterBuffer.value = false
+      if (activeAbortController === myCtrl) {
+        ctx.isStreaming.value = false
+        activeAbortController = null
+      }
+    }
+  }
+
+  async function runWorkflow(workflowId: string, params?: Record<string, unknown>) {
+    if (ctx.isStreaming.value) return
+    ctx.isStreaming.value = true
+    try {
+      await doRunWorkflow(workflowId, params)
+    } finally {
+      if (!activeAbortController) ctx.isStreaming.value = false
+    }
+  }
+
+  async function doRunWorkflow(workflowId: string, params?: Record<string, unknown>) {
+    const targetWf = ctx.workflows.value.find((w) => w.id === workflowId)
+    const wfTitle = targetWf ? targetWf.title : '智能财务工作流'
+    if (!ctx.currentSessionId.value && !(await ctx.ensureNewSession())) return
+
+    const userMsg: AiMessage = {
+      id: Date.now(),
+      session_id: ctx.currentSessionId.value!,
+      role: 'user',
+      content: `🪄 启动工作流：【${wfTitle}】`,
+      created_at: new Date().toISOString(),
+    }
+    ctx.messages.value.push(userMsg)
+
+    const wfState = createWorkflowState(workflowId, wfTitle, targetWf)
+    ctx.activeWorkflow.value = wfState
+
+    const assistantMsg: AiMessage = reactive({
+      id: Date.now() + 1,
+      session_id: ctx.currentSessionId.value!,
+      role: 'assistant',
+      content: '',
+      workflowData: wfState,
+      created_at: new Date().toISOString(),
+    })
+    ctx.messages.value.push(assistantMsg)
+    const activeMsg = ctx.messages.value[ctx.messages.value.length - 1]!
+    const originSessionId = ctx.currentSessionId.value
+
+    await consumeWorkflowStream(activeMsg, wfState, originSessionId, (signal) =>
+      runWorkflowStream(
+        {
+          workflow_id: workflowId,
+          session_id: originSessionId ?? undefined,
+          params,
+          privacy_mode: ctx.effectivePrivacyMode.value,
+        },
+        signal,
+      ),
+    )
+  }
+
+  async function stageWorkflow(workflowId: string, initialParams?: Record<string, unknown>) {
+    if (ctx.isStreaming.value) return
+    const targetWf = ctx.workflows.value.find((w) => w.id === workflowId)
+    if (!targetWf) return
+    if (!ctx.currentSessionId.value && !(await ctx.ensureNewSession())) return
+
+    const configMsg: AiMessage = reactive({
+      id: Date.now(),
+      session_id: ctx.currentSessionId.value!,
+      role: 'assistant',
+      content: '',
+      workflowConfig: {
+        workflow_id: targetWf.id,
+        title: targetWf.title,
+        icon: targetWf.icon || 'ph:sparkle',
+        description: targetWf.description,
+        initialParams,
+      },
+      created_at: new Date().toISOString(),
+    })
+    ctx.messages.value.push(configMsg)
+  }
+
+  function cancelStagedWorkflow(messageId: number) {
+    const idx = ctx.messages.value.findIndex((m) => m.id === messageId)
+    if (idx !== -1) {
+      ctx.messages.value.splice(idx, 1)
+    }
+  }
+
+  async function startStagedWorkflow(messageId: number, params?: Record<string, unknown>) {
+    const msg = ctx.messages.value.find((m) => m.id === messageId)
+    if (!msg || !msg.workflowConfig || ctx.isStreaming.value) return
+    const workflowId = msg.workflowConfig.workflow_id
+    const targetWf = ctx.workflows.value.find((w) => w.id === workflowId)
+    const wfTitle = targetWf ? targetWf.title : msg.workflowConfig.title
+
+    const wfState = createWorkflowState(workflowId, wfTitle, targetWf)
+    delete msg.workflowConfig
+    msg.workflowData = wfState
+    ctx.activeWorkflow.value = wfState
+    const originSessionId = ctx.currentSessionId.value
+
+    await consumeWorkflowStream(msg, wfState, originSessionId, (signal) =>
+      runWorkflowStream(
+        {
+          workflow_id: workflowId,
+          session_id: originSessionId ?? undefined,
+          params,
+        },
+        signal,
+      ),
+    )
+  }
+
+  return {
+    abortCurrentStream,
+    sendMessage,
+    editAndResend,
+    regenerateLastMessage,
+    fetchWorkflowsList,
+    runWorkflow,
+    stageWorkflow,
+    cancelStagedWorkflow,
+    startStagedWorkflow,
+  }
+}

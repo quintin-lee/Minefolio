@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const chatSource = readFileSync(resolve(process.cwd(), 'src/views/Chat.vue'), 'utf8')
+const chatSource = [
+  readFileSync(resolve(process.cwd(), 'src/views/Chat.vue'), 'utf8'),
+  readFileSync(resolve(process.cwd(), 'src/components/chat/ChatSidebar.vue'), 'utf8'),
+].join('\n')
 
 describe('Chat sidebar session pinning, scenario tags and single session actions', () => {
   it('integrates chat.isSessionPinned and chat.togglePinSession into groupedSessions', () => {

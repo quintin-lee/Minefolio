@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const chatSource = readFileSync(resolve(process.cwd(), 'src/views/Chat.vue'), 'utf8')
+const chatSource = [
+  readFileSync(resolve(process.cwd(), 'src/views/Chat.vue'), 'utf8'),
+  readFileSync(resolve(process.cwd(), 'src/components/chat/ChatSidebar.vue'), 'utf8'),
+  readFileSync(resolve(process.cwd(), 'src/components/chat/ChatHeaderBar.vue'), 'utf8'),
+  readFileSync(resolve(process.cwd(), 'src/components/chat/ChatComposer.vue'), 'utf8'),
+].join('\n')
 
 describe('Chat unified toolbar layout and context hub', () => {
   it('eliminates the standalone full-width .page-header from Chat.vue', () => {

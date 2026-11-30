@@ -21,333 +21,17 @@
 
     <!-- Form Content -->
     <div class="card-body">
-      <!-- Daily Expense Form -->
-      <template v-if="actionData.action_type === 'daily_expense'">
-        <div class="form-grid">
-          <div class="form-item amount-item">
-            <label>金额</label>
-            <el-input-number
-              v-model="form.amount"
-              :min="0.01"
-              :step="10"
-              :precision="2"
-              :disabled="isReadonly"
-              class="full-width"
-              placeholder="金额"
-            />
-          </div>
-
-          <div class="form-item">
-            <label>类型</label>
-            <el-select v-model="form.type" :disabled="isReadonly" class="full-width">
-              <el-option label="支出" value="expense" />
-              <el-option label="收入" value="income" />
-            </el-select>
-          </div>
-
-          <div class="form-item">
-            <label>分类</label>
-            <el-select
-              v-model="form.category_id"
-              :disabled="isReadonly"
-              filterable
-              placeholder="选择分类"
-              class="full-width"
-            >
-              <el-option
-                v-for="cat in availableCategories"
-                :key="cat.id"
-                :label="cat.name"
-                :value="cat.id"
-              />
-            </el-select>
-          </div>
-
-          <div class="form-item">
-            <label>账户</label>
-            <el-select
-              v-model="form.asset_id"
-              :disabled="isReadonly"
-              filterable
-              placeholder="选择账户"
-              class="full-width"
-            >
-              <el-option
-                v-for="asset in availableAssets"
-                :key="asset.id"
-                :label="`${assetLabel(asset)} (${maskAmountText('¥' + Number(asset.current_value).toFixed(2))})`"
-                :value="asset.id"
-              />
-            </el-select>
-          </div>
-
-          <div class="form-item">
-            <label>日期</label>
-            <el-date-picker
-              v-model="form.date"
-              type="date"
-              value-format="YYYY-MM-DD"
-              :disabled="isReadonly"
-              class="full-width"
-              placeholder="日期"
-            />
-          </div>
-
-          <div class="form-item full-row">
-            <label>备注</label>
-            <el-input
-              v-model="form.note"
-              :disabled="isReadonly"
-              placeholder="备注信息 (可选)"
-              maxlength="100"
-            />
-          </div>
-        </div>
-      </template>
-
-      <!-- Transfer Form -->
-      <template v-else-if="actionData.action_type === 'transfer'">
-        <div class="form-grid">
-          <div class="form-item amount-item full-row">
-            <label>转账金额</label>
-            <el-input-number
-              v-model="form.amount"
-              :min="0.01"
-              :step="100"
-              :precision="2"
-              :disabled="isReadonly"
-              class="full-width"
-            />
-          </div>
-
-          <div class="form-item">
-            <label>转出账户</label>
-            <el-select
-              v-model="form.from_asset_id"
-              :disabled="isReadonly"
-              filterable
-              placeholder="转出账户"
-              class="full-width"
-            >
-              <el-option
-                v-for="asset in availableAssets"
-                :key="asset.id"
-                :label="`${assetLabel(asset)} (${maskAmountText('¥' + Number(asset.current_value).toFixed(2))})`"
-                :value="asset.id"
-              />
-            </el-select>
-          </div>
-
-          <div class="form-item">
-            <label>转入账户</label>
-            <el-select
-              v-model="form.to_asset_id"
-              :disabled="isReadonly"
-              filterable
-              placeholder="转入账户"
-              class="full-width"
-            >
-              <el-option
-                v-for="asset in availableAssets"
-                :key="asset.id"
-                :label="`${assetLabel(asset)} (${maskAmountText('¥' + Number(asset.current_value).toFixed(2))})`"
-                :value="asset.id"
-              />
-            </el-select>
-          </div>
-
-          <div class="form-item">
-            <label>转账日期</label>
-            <el-date-picker
-              v-model="form.date"
-              type="date"
-              value-format="YYYY-MM-DD"
-              :disabled="isReadonly"
-              class="full-width"
-            />
-          </div>
-
-          <div class="form-item full-row">
-            <label>转账备注</label>
-            <el-input
-              v-model="form.note"
-              :disabled="isReadonly"
-              placeholder="转账备注 (如还信用卡、理财等)"
-              maxlength="100"
-            />
-          </div>
-        </div>
-      </template>
-
-      <!-- Create Category Summary -->
-      <template v-else-if="actionData.action_type === 'create_category'">
-        <div class="form-grid">
-          <div class="form-item">
-            <label>分类名称</label>
-            <div class="readonly-field">{{ actionData.data.name || '—' }}</div>
-          </div>
-          <div class="form-item">
-            <label>分类类型</label>
-            <div class="readonly-field">{{ categoryTypeLabel }}</div>
-          </div>
-          <div v-if="actionData.data.currency" class="form-item">
-            <label>默认币种</label>
-            <div class="readonly-field">{{ actionData.data.currency }}</div>
-          </div>
-          <div v-if="actionData.data.parent_id" class="form-item">
-            <label>父分类 ID</label>
-            <div class="readonly-field">#{{ actionData.data.parent_id }}</div>
-          </div>
-        </div>
-      </template>
-
-      <!-- Create Tag Summary -->
-      <template v-else-if="actionData.action_type === 'create_tag'">
-        <div class="form-grid">
-          <div class="form-item">
-            <label>标签名称</label>
-            <div class="readonly-field">{{ actionData.data.name || '—' }}</div>
-          </div>
-          <div class="form-item">
-            <label>标签颜色</label>
-            <div class="readonly-field tag-color-row">
-              <span
-                class="color-dot"
-                :style="{ backgroundColor: actionData.data.color || '#3b82f6' }"
-              />
-              <span>{{ actionData.data.color || '#3b82f6' }}</span>
-            </div>
-          </div>
-        </div>
-      </template>
-
-      <!-- Savings Goal Summary -->
-      <template v-else-if="actionData.action_type === 'savings_goal'">
-        <div class="form-grid">
-          <div class="form-item">
-            <label>目标名称</label>
-            <div class="readonly-field">{{ actionData.data.name || '—' }}</div>
-          </div>
-          <div class="form-item">
-            <label>目标金额</label>
-            <div class="readonly-field mf-amount-mask">
-              ¥{{ Number(actionData.data.target_amount || 0).toFixed(2) }}
-            </div>
-          </div>
-          <div class="form-item">
-            <label>当前已攒</label>
-            <div class="readonly-field mf-amount-mask">
-              ¥{{ Number(actionData.data.current_amount || 0).toFixed(2) }}
-            </div>
-          </div>
-          <div class="form-item">
-            <label>截止日期</label>
-            <div class="readonly-field">{{ actionData.data.deadline || '未指定' }}</div>
-          </div>
-          <div v-if="actionData.data.note" class="form-item full-row">
-            <label>备注</label>
-            <div class="readonly-field">{{ actionData.data.note }}</div>
-          </div>
-        </div>
-      </template>
-
-      <!-- Investment Transaction Summary -->
-      <template v-else-if="actionData.action_type === 'transaction'">
-        <div class="form-grid">
-          <div class="form-item">
-            <label>交易类型</label>
-            <div class="readonly-field">{{ actionData.data.transaction_type || '—' }}</div>
-          </div>
-          <div class="form-item">
-            <label>交易金额</label>
-            <div class="readonly-field mf-amount-mask">
-              ¥{{ Number(actionData.data.amount || 0).toFixed(2) }}
-            </div>
-          </div>
-          <div class="form-item">
-            <label>标的资产</label>
-            <div class="readonly-field">
-              {{ actionData.data.asset_name || `#${actionData.data.asset_id || 0}` }}
-            </div>
-          </div>
-          <div v-if="actionData.data.linked_asset_id" class="form-item">
-            <label>关联资金账户</label>
-            <div class="readonly-field">
-              {{ actionData.data.linked_asset_name || `#${actionData.data.linked_asset_id}` }}
-            </div>
-          </div>
-          <div v-if="Number(actionData.data.quantity || 0) > 0" class="form-item">
-            <label>成交份额 / 单价</label>
-            <div class="readonly-field mf-amount-mask">
-              {{ actionData.data.quantity }} × ¥{{ Number(actionData.data.price || 0).toFixed(4) }}
-            </div>
-          </div>
-          <div class="form-item">
-            <label>交易日期</label>
-            <div class="readonly-field">{{ actionData.data.date || '—' }}</div>
-          </div>
-          <div v-if="actionData.data.note" class="form-item full-row">
-            <label>备注</label>
-            <div class="readonly-field">{{ actionData.data.note }}</div>
-          </div>
-        </div>
-      </template>
-
-      <!-- Generic Create / Update Diff / Danger Delete Summary -->
-      <template v-else>
-        <div v-if="actionData.data.danger_warning" class="danger-warning-box">
-          <Icon icon="ph:warning-bold" class="danger-warning-icon" />
-          <div class="danger-warning-content">
-            <div class="danger-warning-title">{{ actionData.data.danger_warning }}</div>
-            <div v-if="actionData.data.target_summary" class="danger-warning-target">
-              目标对象：{{ actionData.data.target_summary }}
-            </div>
-          </div>
-        </div>
-        <div v-else-if="actionData.data.target_summary" class="target-summary-line">
-          <Icon icon="ph:target-bold" class="summary-icon" />
-          <span>{{ actionData.data.target_summary }}</span>
-        </div>
-
-        <div v-if="diffItems.length > 0" class="diff-table">
-          <div class="diff-header">
-            <span>修改字段</span>
-            <span>修改前</span>
-            <span>修改后</span>
-          </div>
-          <div v-for="(item, idx) in diffItems" :key="item.field || idx" class="diff-row">
-            <span class="diff-label">{{ item.label || item.field }}</span>
-            <span class="diff-before" :class="{ 'mf-amount-mask': item.is_amount }">{{
-              item.before ?? '—'
-            }}</span>
-            <span class="diff-after" :class="{ 'mf-amount-mask': item.is_amount }">{{
-              item.after ?? '—'
-            }}</span>
-          </div>
-        </div>
-
-        <div v-else-if="detailItems.length > 0" class="form-grid">
-          <div v-for="(item, idx) in detailItems" :key="`${item.label}-${idx}`" class="form-item">
-            <label>{{ item.label }}</label>
-            <div class="readonly-field" :class="{ 'mf-amount-mask': item.is_amount }">
-              {{ item.value }}
-            </div>
-          </div>
-        </div>
-
-        <div v-else-if="fallbackDetails.length > 0" class="form-grid">
-          <div
-            v-for="(item, idx) in fallbackDetails"
-            :key="`${item.label}-${idx}`"
-            class="form-item"
-          >
-            <label>{{ item.label }}</label>
-            <div class="readonly-field" :class="{ 'mf-amount-mask': item.is_amount }">
-              {{ item.value }}
-            </div>
-          </div>
-        </div>
-      </template>
+      <ActionCardParamsEditor
+        v-if="hasCustomParamsEditor"
+        :action-data="actionData"
+        :form="form"
+        :available-assets="availableAssets"
+        :available-categories="availableCategories"
+        :is-readonly="isReadonly"
+        :category-type-label="categoryTypeLabel"
+        @update-field="handleUpdateField"
+      />
+      <ActionCardDiffSection v-else :action-data="actionData" />
     </div>
 
     <!-- Footer Actions -->
@@ -391,10 +75,11 @@ import { assetsApi } from '@/api/assets'
 import { confirmAction as confirmAiAction } from '@/api/ai'
 import { useCategoryStore } from '@/stores/category'
 import { useChatStore } from '@/stores/chat'
-import { localToday, assetLabel } from '@/utils/format'
+import { localToday } from '@/utils/format'
 import { emitDataUpdated, mapActionTypeToDomains } from '@/utils/data-events'
-import { maskAmountText } from '@/stores/display-settings'
 import { ACTION_UI_META, type ActionType } from '@/utils/normalize-action'
+import ActionCardDiffSection from '@/components/chat/ActionCardDiffSection.vue'
+import ActionCardParamsEditor from '@/components/chat/ActionCardParamsEditor.vue'
 import type { Asset, Category } from '@/types'
 
 export interface ActionDiffItem {
@@ -461,7 +146,6 @@ export interface ProposedAction {
     diff?: ActionDiffItem[]
     target_details?: ActionDetailItem[]
     draft_args_json?: string
-    /** 服务端 propose 工具签发的 HMAC 令牌（300s TTL）。缺失 = 模型凭空捏造的卡片，不可落账 */
     draft_token?: string
     [key: string]: unknown
   }
@@ -518,52 +202,27 @@ const form = reactive({
   note: props.actionData.data.note || '',
 })
 
-/** 服务端签发的确认令牌：缺失 = 卡片并非由 propose 工具产生，落账按钮禁用 */
+function handleUpdateField(field: keyof typeof form, value: unknown) {
+  ;(form as Record<string, unknown>)[field] = value
+}
+
+const CUSTOM_EDITOR_TYPES = new Set([
+  'daily_expense',
+  'transfer',
+  'create_category',
+  'create_tag',
+  'savings_goal',
+  'transaction',
+])
+
+const hasCustomParamsEditor = computed(() => CUSTOM_EDITOR_TYPES.has(props.actionData.action_type))
 const draftToken = computed(() => props.actionData.data.draft_token || '')
-
 const isReadonly = computed(() => cardStatus.value !== 'pending')
-
-const isDangerAction = computed(() => {
-  return (
+const isDangerAction = computed(
+  () =>
     props.actionData.action_type.startsWith('delete_') ||
-    props.actionData.data.operation === 'delete'
-  )
-})
-
-const diffItems = computed<ActionDiffItem[]>(() => {
-  return Array.isArray(props.actionData.data.diff) ? props.actionData.data.diff : []
-})
-
-const detailItems = computed<ActionDetailItem[]>(() => {
-  return Array.isArray(props.actionData.data.target_details)
-    ? props.actionData.data.target_details
-    : []
-})
-
-const fallbackDetails = computed<ActionDetailItem[]>(() => {
-  const d = props.actionData.data
-  const items: ActionDetailItem[] = []
-  if (d.name) items.push({ label: '名称', value: String(d.name) })
-  if (d.asset_type) items.push({ label: '类型', value: String(d.asset_type) })
-  if (d.currency) items.push({ label: '币种', value: String(d.currency) })
-  if (d.monthly_limit !== undefined)
-    items.push({
-      label: '月度预算',
-      value: `¥${Number(d.monthly_limit).toFixed(2)}`,
-      is_amount: true,
-    })
-  if (d.alert_threshold_pct !== undefined)
-    items.push({ label: '预警阈值', value: `${Number(d.alert_threshold_pct)}%` })
-  if (d.amount !== undefined && d.monthly_limit === undefined)
-    items.push({ label: '金额', value: `¥${Number(d.amount).toFixed(2)}`, is_amount: true })
-  if (d.frequency) items.push({ label: '定投频率', value: String(d.frequency) })
-  if (d.target_asset_name) items.push({ label: '目标资产', value: String(d.target_asset_name) })
-  if (d.funding_asset_name) items.push({ label: '扣款账户', value: String(d.funding_asset_name) })
-  if (d.category_name) items.push({ label: '分类', value: String(d.category_name) })
-  if (d.date) items.push({ label: '日期', value: String(d.date) })
-  if (d.note) items.push({ label: '备注', value: String(d.note) })
-  return items
-})
+    props.actionData.data.operation === 'delete',
+)
 
 const headerTitle = computed(() => {
   const type = props.actionData.action_type
@@ -595,12 +254,8 @@ const categoryTypeLabel = computed(() => {
 
 const confirmBtnLabel = computed(() => {
   const type = props.actionData.action_type
-  if (type === 'daily_expense' || type === 'transfer') {
-    return '确认记账入库'
-  }
-  if (type === 'savings_goal') {
-    return '确认保存目标'
-  }
+  if (type === 'daily_expense' || type === 'transfer') return '确认记账入库'
+  if (type === 'savings_goal') return '确认保存目标'
   return ACTION_UI_META[type]?.confirmLabel || '确认执行'
 })
 
@@ -632,8 +287,6 @@ onMounted(async () => {
     if (res && res.list) {
       availableAssets.value = res.list
     }
-
-    // Auto-match default asset if none selected
     if (
       props.actionData.action_type === 'daily_expense' &&
       !form.asset_id &&
@@ -649,8 +302,6 @@ onMounted(async () => {
         form.to_asset_id = availableAssets.value[1]!.id
       }
     }
-
-    // Auto-match default category if none selected
     if (
       props.actionData.action_type === 'daily_expense' &&
       !form.category_id &&
@@ -662,6 +313,82 @@ onMounted(async () => {
     // ignore
   }
 })
+
+function buildCanonicalArgs(): Record<string, unknown> {
+  if (props.actionData.data.draft_args_json) {
+    try {
+      const parsed = JSON.parse(props.actionData.data.draft_args_json)
+      if (parsed && Object.keys(parsed).length > 0) return parsed
+    } catch {
+      /* fallback below */
+    }
+  }
+  const d = props.actionData.data
+  if (props.actionData.action_type === 'create_category') {
+    return {
+      name: d.name || '',
+      type: d.type || 'expense',
+      parent_id: Number(d.parent_id || 0),
+      asset_type: d.asset_type || 'cash',
+      currency: d.currency || 'CNY',
+      icon: d.icon || '',
+      ledger_id: Number(d.ledger_id || 0),
+    }
+  }
+  if (props.actionData.action_type === 'create_tag') {
+    return { name: d.name || '', color: d.color || '#3b82f6' }
+  }
+  if (props.actionData.action_type === 'savings_goal') {
+    return {
+      goal_id: Number(d.goal_id || 0),
+      name: d.name || '',
+      target_amount: Number(d.target_amount || 0),
+      current_amount: Number(d.current_amount || 0),
+      deadline: d.deadline || '',
+      note: d.note || '',
+    }
+  }
+  if (props.actionData.action_type === 'transaction') {
+    return {
+      transaction_type: d.transaction_type || '',
+      amount: Number(d.amount || 0),
+      asset_id: Number(d.asset_id || 0),
+      linked_asset_id: Number(d.linked_asset_id || 0),
+      quantity: Number(d.quantity || 0),
+      price: Number(d.price || 0),
+      fee: Number(d.fee || 0),
+      date: d.date || '',
+      note: d.note || '',
+    }
+  }
+  const excluded = new Set([
+    'draft_token',
+    'draft_args_json',
+    'propose_success',
+    'action_type',
+    'status',
+    'diff',
+    'target_details',
+    'danger_warning',
+    'target_summary',
+    'operation',
+    'risk_level',
+    'message',
+  ])
+  const fallback: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(d)) {
+    if (!excluded.has(k) && v !== undefined && v !== null) {
+      fallback[k] = v
+    }
+  }
+  return fallback
+}
+
+function isReplayMessage(msg: string): boolean {
+  return (
+    msg.includes('已被使用') || msg.toLowerCase().includes('replay') || msg.includes('consumed')
+  )
+}
 
 async function handleConfirm() {
   if (loading.value) return
@@ -680,12 +407,14 @@ async function handleConfirm() {
 
   try {
     if (!draftToken.value) {
-      // 无 HMAC 令牌 = 卡片并非由 propose 工具产生（模型凭空捏造），拒绝落账
       cardStatus.value = 'pending'
       loading.value = false
       ElMessage.error('该卡片缺少服务端签发的确认令牌，已阻止写入。请让 AI 重新发起 propose')
       return
     }
+
+    let payload: Record<string, unknown>
+    let replayHint = '该操作此前已执行入库'
     if (props.actionData.action_type === 'daily_expense') {
       if (!form.asset_id) {
         ElMessage.warning('请选择扣款或收款账户')
@@ -699,30 +428,15 @@ async function handleConfirm() {
         loading.value = false
         return
       }
-
-      const res = (await confirmAiAction({
+      replayHint = '该操作此前已记账入库'
+      payload = {
         action_type: 'daily_expense',
-        draft_token: draftToken.value,
-        session_id: chatStore.currentSessionId ?? undefined,
         amount: form.amount,
         type: form.type,
         date: form.date,
         category_id: form.category_id,
         asset_id: form.asset_id,
         note: form.note || '',
-      })) as unknown as { success?: boolean; error?: string; message?: string }
-      if (res?.error) {
-        if (
-          res.error.includes('已被使用') ||
-          res.error.toLowerCase().includes('replay') ||
-          res.error.includes('consumed')
-        ) {
-          cardStatus.value = 'executed'
-          ElMessage.info('该操作此前已记账入库')
-          notifyExecuted()
-          return
-        }
-        throw new Error(res.message || res.error)
       }
     } else if (props.actionData.action_type === 'transfer') {
       if (!form.from_asset_id || !form.to_asset_id) {
@@ -737,123 +451,37 @@ async function handleConfirm() {
         loading.value = false
         return
       }
-
-      const res = (await confirmAiAction({
+      replayHint = '该操作此前已转账入库'
+      payload = {
         action_type: 'transfer',
-        draft_token: draftToken.value,
-        session_id: chatStore.currentSessionId ?? undefined,
         amount: form.amount,
         from_asset_id: form.from_asset_id,
         to_asset_id: form.to_asset_id,
         date: form.date,
         note: form.note || '转账',
-      })) as unknown as { success?: boolean; error?: string; message?: string }
-      if (res?.error) {
-        if (
-          res.error.includes('已被使用') ||
-          res.error.toLowerCase().includes('replay') ||
-          res.error.includes('consumed')
-        ) {
-          cardStatus.value = 'executed'
-          ElMessage.info('该操作此前已转账入库')
-          notifyExecuted()
-          return
-        }
-        throw new Error(res.message || res.error)
       }
     } else {
-      // 通用提案确认（create_category / create_tag / savings_goal / transaction）：
-      // 优先从 draft_args_json 还原规范化参数以保证 HMAC 哈希严格一致
-      let canonicalArgs: Record<string, unknown> = {}
-      if (props.actionData.data.draft_args_json) {
-        try {
-          canonicalArgs = JSON.parse(props.actionData.data.draft_args_json)
-        } catch {
-          canonicalArgs = {}
-        }
-      }
-      if (Object.keys(canonicalArgs).length === 0) {
-        const d = props.actionData.data
-        if (props.actionData.action_type === 'create_category') {
-          canonicalArgs = {
-            name: d.name || '',
-            type: d.type || 'expense',
-            parent_id: Number(d.parent_id || 0),
-            asset_type: d.asset_type || 'cash',
-            currency: d.currency || 'CNY',
-            icon: d.icon || '',
-            ledger_id: Number(d.ledger_id || 0),
-          }
-        } else if (props.actionData.action_type === 'create_tag') {
-          canonicalArgs = {
-            name: d.name || '',
-            color: d.color || '#3b82f6',
-          }
-        } else if (props.actionData.action_type === 'savings_goal') {
-          canonicalArgs = {
-            goal_id: Number(d.goal_id || 0),
-            name: d.name || '',
-            target_amount: Number(d.target_amount || 0),
-            current_amount: Number(d.current_amount || 0),
-            deadline: d.deadline || '',
-            note: d.note || '',
-          }
-        } else if (props.actionData.action_type === 'transaction') {
-          canonicalArgs = {
-            transaction_type: d.transaction_type || '',
-            amount: Number(d.amount || 0),
-            asset_id: Number(d.asset_id || 0),
-            linked_asset_id: Number(d.linked_asset_id || 0),
-            quantity: Number(d.quantity || 0),
-            price: Number(d.price || 0),
-            fee: Number(d.fee || 0),
-            date: d.date || '',
-            note: d.note || '',
-          }
-        } else {
-          const excluded = new Set([
-            'draft_token',
-            'draft_args_json',
-            'propose_success',
-            'action_type',
-            'status',
-            'diff',
-            'target_details',
-            'danger_warning',
-            'target_summary',
-            'operation',
-            'risk_level',
-            'message',
-          ])
-          const fallback: Record<string, unknown> = {}
-          for (const [k, v] of Object.entries(d)) {
-            if (!excluded.has(k) && v !== undefined && v !== null) {
-              fallback[k] = v
-            }
-          }
-          canonicalArgs = fallback
-        }
-      }
-
-      const res = (await confirmAiAction({
-        ...canonicalArgs,
+      payload = {
+        ...buildCanonicalArgs(),
         action_type: props.actionData.action_type,
-        draft_token: draftToken.value,
-        session_id: chatStore.currentSessionId ?? undefined,
-      })) as unknown as { success?: boolean; error?: string; message?: string }
-      if (res?.error) {
-        if (
-          res.error.includes('已被使用') ||
-          res.error.toLowerCase().includes('replay') ||
-          res.error.includes('consumed')
-        ) {
-          cardStatus.value = 'executed'
-          ElMessage.info('该操作此前已执行入库')
-          notifyExecuted()
-          return
-        }
-        throw new Error(res.message || res.error)
       }
+    }
+
+    const res = (await confirmAiAction({
+      ...payload,
+      action_type: props.actionData.action_type,
+      draft_token: draftToken.value,
+      session_id: chatStore.currentSessionId ?? undefined,
+    })) as unknown as { success?: boolean; error?: string; message?: string }
+
+    if (res?.error) {
+      if (isReplayMessage(res.error)) {
+        cardStatus.value = 'executed'
+        ElMessage.info(replayHint)
+        notifyExecuted()
+        return
+      }
+      throw new Error(res.message || res.error)
     }
 
     categoryStore.invalidate()
@@ -971,32 +599,6 @@ function handleCancel() {
   padding: 14px 16px;
 }
 
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 12px;
-}
-
-.form-item {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.form-item label {
-  font-size: 11.5px;
-  color: var(--mf-text-muted);
-  font-weight: 500;
-}
-
-.form-item.full-row {
-  grid-column: span 2;
-}
-
-.full-width {
-  width: 100% !important;
-}
-
 .card-footer {
   display: flex;
   justify-content: flex-end;
@@ -1043,29 +645,6 @@ function handleCancel() {
   color: #10b981;
 }
 
-.readonly-field {
-  min-height: 32px;
-  display: flex;
-  align-items: center;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: var(--mf-surface-muted);
-  border: 1px solid var(--mf-border);
-  font-size: 13px;
-  color: var(--mf-text-main);
-}
-
-.tag-color-row {
-  gap: 8px;
-}
-
-.color-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
 .action-card.is-danger {
   border-color: rgba(239, 68, 68, 0.45);
   background: rgba(239, 68, 68, 0.03);
@@ -1079,114 +658,5 @@ function handleCancel() {
 .action-card.is-danger .badge-icon,
 .action-card.is-danger .badge-text {
   color: #dc2626;
-}
-
-.danger-warning-box {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 10px 12px;
-  margin-bottom: 10px;
-  border-radius: 8px;
-  background: rgba(239, 68, 68, 0.1);
-  border: 1px solid rgba(239, 68, 68, 0.28);
-  color: #b91c1c;
-  font-size: 12.5px;
-  line-height: 1.45;
-}
-
-.danger-warning-icon {
-  font-size: 16px;
-  flex-shrink: 0;
-  margin-top: 2px;
-  color: #dc2626;
-}
-
-.danger-warning-title {
-  font-weight: 600;
-}
-
-.danger-warning-target {
-  margin-top: 2px;
-  font-size: 12px;
-  opacity: 0.9;
-}
-
-.target-summary-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  margin-bottom: 10px;
-  border-radius: 8px;
-  background: var(--mf-surface-muted);
-  border: 1px solid var(--mf-border);
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--mf-text-main);
-}
-
-.summary-icon {
-  font-size: 14px;
-  color: var(--el-color-primary);
-  flex-shrink: 0;
-}
-
-.diff-table {
-  border: 1px solid var(--mf-border);
-  border-radius: 8px;
-  overflow: hidden;
-  font-size: 12.5px;
-}
-
-.diff-header,
-.diff-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: 8px;
-  padding: 7px 10px;
-  align-items: center;
-}
-
-.diff-header {
-  background: var(--mf-surface-muted);
-  font-weight: 600;
-  color: var(--mf-text-secondary);
-  font-size: 11.5px;
-  border-bottom: 1px solid var(--mf-border);
-}
-
-.diff-row {
-  border-bottom: 1px solid var(--mf-border);
-}
-
-.diff-row:last-child {
-  border-bottom: none;
-}
-
-.diff-label {
-  color: var(--mf-text-main);
-  font-weight: 500;
-}
-
-.diff-before {
-  color: #9ca3af;
-  text-decoration: line-through;
-  word-break: break-word;
-}
-
-.diff-after {
-  color: #10b981;
-  font-weight: 600;
-  word-break: break-word;
-}
-
-@media (max-width: 640px) {
-  .form-grid {
-    grid-template-columns: 1fr;
-  }
-  .form-item.full-row {
-    grid-column: span 1;
-  }
 }
 </style>
