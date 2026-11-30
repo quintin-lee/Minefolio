@@ -34,16 +34,36 @@
 #include <time.h>
 #include <unistd.h>
 
+/**
+ * @file scheduler_engine_internal.h
+ * @brief 调度引擎内部共享声明（engine / job_runner 之间互用）
+ *
+ * 该文件汇总了定时任务执行链路所需的全局依赖：数据库连接池类型、
+ * 推送钩子、市场数据服务、AI 运行时及各类仓储接口。对外仅暴露少量
+ * 供 job_runner 使用的辅助函数与执行上下文结构。
+ */
+
+/** AI 任务并发上限（串行执行，避免因并发运行导致上下文/账单错乱） */
 #define SCHEDULER_MAX_CONCURRENT_AI_JOBS 1
 
+/**
+ * @brief 投递到工作线程的 AI 任务执行上下文
+ *
+ * 注意：arg 指针由提交方保证生命周期；reason 记录触发原因（如 "cron" / "manual"），
+ * 用于审计与日志。
+ */
 typedef struct {
-    void*   pool;
-    int64_t job_id;
-    int64_t user_id;
-    char    reason[64];
+    void*   pool;       /**< 数据库连接池 */
+    int64_t job_id;     /**< 定时任务 ID */
+    int64_t user_id;    /**< 关联用户 ID */
+    char    reason[64]; /**< 触发原因 */
 } job_exec_context_t;
 
-void                          mf_sched_get_now_str(char* buf, size_t len);
+/** 以可移植的 SQL datetime 格式写入当前时间字符串 */
+void mf_sched_get_now_str(char* buf, size_t len);
+/** 获取推送钩子表（微信推送等），未配置时返回 NULL */
 const scheduler_push_hooks_t* mf_sched_get_push_hooks(void);
-atomic_int*                   mf_sched_ai_jobs_running_ptr(void);
-void                          mf_sched_run_job_task(void* arg);
+/** 返回当前正在运行的 AI 任务计数器（原子量），用于并发控制 */
+atomic_int* mf_sched_ai_jobs_running_ptr(void);
+/** AI 任务入口：由线程池工作线程调用，完整执行一次定时任务 */
+void mf_sched_run_job_task(void* arg);

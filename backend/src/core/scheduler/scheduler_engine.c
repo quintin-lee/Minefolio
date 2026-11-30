@@ -1,5 +1,17 @@
 #include "core/scheduler/scheduler_engine_internal.h"
 
+/**
+ * @file scheduler_engine.c
+ * @brief 定时任务调度引擎（进程内单例）
+ *
+ * 引擎由一个调度主循环线程加一个工作线程池组成：
+ * - 主循环周期性轮询数据库中启用的 cron 任务，到达触发时间时通过
+ *   job_claim_cron_run 的原子抢占投递到线程池执行（多实例部署下只有一个节点抢到）；
+ * - 市场事件（异动/闭市）由事件总线回调触发同类投递；
+ * - 所有共享状态受 s_engine_lock 保护，AI 任务并发数由原子计数器限制。
+ */
+
+/* 引擎全局状态（受 s_engine_lock 保护，除原子计数器外） */
 static void*                    s_db_pool = NULL;
 static scheduler_worker_pool_t* s_worker_pool = NULL;
 static pthread_t                s_engine_thread;
@@ -12,18 +24,39 @@ static int                      s_last_sleep_sec = 60;
 static atomic_int               s_ai_jobs_running = 0;
 static scheduler_push_hooks_t   s_push_hooks = {0};
 
+/**
+ * @brief 获取已注册的推送/内置任务钩子表
+ *
+ * @return 指向静态钩子表的指针（表内全零表示未注册任何钩子）
+ */
 const scheduler_push_hooks_t*
 mf_sched_get_push_hooks(void)
 {
     return &s_push_hooks;
 }
 
+/**
+ * @brief 返回当前运行中的 AI 任务计数器（原子量）
+ *
+ * job_runner 在任务开始前 +1、结束后 -1，用于全局并发上限控制。
+ *
+ * @return 指向原子计数器的指针
+ */
 atomic_int*
 mf_sched_ai_jobs_running_ptr(void)
 {
     return &s_ai_jobs_running;
 }
 
+/**
+ * @brief 解析 SQL datetime 字符串（YYYY-MM-DD HH:MM:SS）为 time_t
+ *
+ * 用 sscanf 拆出 6 个整数并回填 struct tm，tm_isdst=-1 让 mktime 自动判定夏令时。
+ * 格式错误或空串返回 0。
+ *
+ * @param s 时间字符串
+ * @return 对应的 time_t；解析失败返回 0
+ */
 static time_t
 parse_time_str(const char* s)
 {
@@ -46,6 +79,11 @@ parse_time_str(const char* s)
     return 0;
 }
 
+/**
+ * @brief 获取调度主循环上次计算出的休眠秒数（用于监控/测试）
+ *
+ * @return 最近一次休眠时长（秒）
+ */
 int
 scheduler_engine_get_last_sleep_sec(void)
 {
@@ -55,12 +93,23 @@ scheduler_engine_get_last_sleep_sec(void)
     return sec;
 }
 
+/**
+ * @brief 读取当前运行中的 AI 任务数量
+ *
+ * @return 正在运行的 AI 任务数
+ */
 int
 scheduler_engine_get_ai_jobs_running(void)
 {
     return atomic_load(&s_ai_jobs_running);
 }
 
+/**
+ * @brief 以 SQL datetime 格式写入当前本地时间字符串
+ *
+ * @param buf 输出缓冲区
+ * @param len 缓冲区容量
+ */
 void
 mf_sched_get_now_str(char* buf, size_t len)
 {
@@ -70,6 +119,18 @@ mf_sched_get_now_str(char* buf, size_t len)
     strftime(buf, len, "%Y-%m-%d %H:%M:%S", &tm_now);
 }
 
+/**
+ * @brief 立即把指定任务投递到工作线程池执行
+ *
+ * 构造 job_exec_context_t 上下文（数据库连接池、job_id、user_id、触发原因），
+ * 在锁内校验引擎仍在运行且池/数据库连接有效，然后 submit 到线程池。
+ * 提交失败时释放上下文，避免内存泄漏。
+ *
+ * @param job_id  任务 ID（须为正）
+ * @param user_id 关联用户 ID
+ * @param reason  触发原因（NULL 时记为 "manual_invoke"）
+ * @return 0 成功提交；<0 引擎未运行、参数非法或提交失败
+ */
 int
 scheduler_engine_trigger_job_now(int64_t job_id, int64_t user_id, const char* reason)
 {
@@ -103,6 +164,19 @@ scheduler_engine_trigger_job_now(int64_t job_id, int64_t user_id, const char* re
     return 0;
 }
 
+/**
+ * @brief 市场事件回调：筛选 trigger_config 匹配的任务并触发执行
+ *
+ * 查询所有 "market_event" 触发类型的启用任务，解析各自的 trigger_config：
+ * - price_spike：事件为价格异动且涨跌幅 |val| >= threshold（默认 5%）时触发；
+ * - market_closed：事件为市场关闭时触发。
+ * 触发原因写入审计字符串（含 symbol 与涨跌幅），供任务执行日志使用。
+ *
+ * @param event_type 事件类型（SCHEDULER_EVENT_*）
+ * @param key        事件键（symbol / market_code）
+ * @param val        事件数值（涨跌幅）
+ * @param user_data  未使用
+ */
 static void
 on_market_event_received(int event_type, const char* key, double val, void* user_data)
 {
@@ -117,7 +191,7 @@ on_market_event_received(int event_type, const char* key, double val, void* user
         return;
     }
 
-    /* Query active market event jobs */
+    /* 查询所有启用的市场事件触发任务 */
     csilk_json_t* rows = scheduler_repo_list_enabled_by_trigger(db_pool, "market_event");
     if (!rows) {
         return;
@@ -172,6 +246,23 @@ on_market_event_received(int event_type, const char* key, double val, void* user
     csilk_json_free(rows);
 }
 
+/**
+ * @brief 调度主循环线程
+ *
+ * 每轮流程：
+ * 1. 轮询数据库中 trigger_type="cron" 的启用任务：
+ *    - next_run_at 为空：按 cron 表达式计算并写回首次运行时间；
+ *    - 已到期：计算下次运行时间，并通过 job_claim_cron_run 原子抢占，
+ *      只有抢占成功的实例才投递执行（多实例部署去重）；
+ *    - 未到期：记录其时间用于计算休眠间隔。
+ * 2. 调用 expire_stale 钩子清理过期推送记录。
+ * 3. 动态计算休眠：取最近未来任务与当前的差值，但上限 60 秒
+ *    （兼顾时钟偏差与安全）；若无任务休眠 60 秒，有待办但无精确时间休眠 1 秒。
+ * 4. 在条件变量上带超时等待，可被 notify_reload / stop 立即唤醒。
+ *
+ * @param arg 未使用
+ * @return NULL
+ */
 static void*
 scheduler_engine_thread(void* arg)
 {
@@ -183,7 +274,7 @@ scheduler_engine_thread(void* arg)
         }
         pthread_mutex_unlock(&s_engine_lock);
 
-        /* 1. Poll database for scheduled cron jobs */
+        /* 1. 轮询数据库中的 cron 定时任务 */
         time_t now_sec = time(NULL);
         time_t min_future_sec = 0;
         size_t count = 0;
@@ -202,9 +293,9 @@ scheduler_engine_thread(void* arg)
                     const char*   tcfg_s = csilk_json_get_string(row, "trigger_config");
                     const char*   next_run = csilk_json_get_string(row, "next_run_at");
 
-                    /* If next_run_at is empty or already in the past, handle it */
+                    /* next_run_at 为空或已过期时分别处理 */
                     if (!next_run || !*next_run) {
-                        /* Compute next_run_at */
+                        /* 首次运行：按 cron 表达式计算 next_run_at */
                         if (tcfg_s && *tcfg_s) {
                             csilk_json_t* tjson = csilk_json_parse(tcfg_s);
                             if (tjson) {
@@ -226,7 +317,7 @@ scheduler_engine_thread(void* arg)
                             }
                         }
                     } else if (strcmp(next_run, now_str) <= 0) {
-                        /* Calculate next run time */
+                        /* 已到期：计算下一次运行时间 */
                         char next_buf[64] = "";
                         if (tcfg_s && *tcfg_s) {
                             csilk_json_t* tjson = csilk_json_parse(tcfg_s);
@@ -246,7 +337,7 @@ scheduler_engine_thread(void* arg)
                                 (min_future_sec == 0 || nb_sec < min_future_sec)) {
                                 min_future_sec = nb_sec;
                             }
-                            /* Atomic CAS: only the node that wins the transition dispatches the run */
+                            /* 原子抢占：只有抢占成功的实例才投递执行（多实例去重） */
                             int claimed = mf_scheduler_repo_job_claim_cron_run(
                                 s_db_pool, job_id, next_run, next_buf);
                             if (claimed) {
@@ -254,7 +345,7 @@ scheduler_engine_thread(void* arg)
                             }
                         }
                     } else {
-                        /* Future job */
+                        /* 未来任务：仅记录时间用于计算休眠 */
                         time_t nr_sec = parse_time_str(next_run);
                         if (nr_sec > now_sec && (min_future_sec == 0 || nr_sec < min_future_sec)) {
                             min_future_sec = nr_sec;
@@ -268,7 +359,7 @@ scheduler_engine_thread(void* arg)
             }
         }
 
-        /* 2. Compute dynamic sleep interval (capped at 60s for clock skew / safety) */
+        /* 2. 动态计算休眠间隔（上限 60 秒，兼顾时钟偏差与安全） */
         time_t sleep_sec = 60;
         if (min_future_sec > now_sec) {
             time_t diff = min_future_sec - now_sec;
@@ -301,6 +392,17 @@ scheduler_engine_thread(void* arg)
     return NULL;
 }
 
+/**
+ * @brief 启动调度引擎（幂等）
+ *
+ * 流程：重置 AI 任务计数 → 保存数据库连接池 → 通过钩子幂等播种内置任务 →
+ * 创建 3 线程工作池 → 把引擎条件变量改用 CLOCK_MONOTONIC（避免系统时钟调整影响）→
+ * 置运行标志 → 订阅市场事件 → 启动调度主循环线程。
+ * 任一步失败都会回滚已创建的资源并返回 -1。
+ *
+ * @param pool 数据库连接池（void*，生命周期由调用方管理）
+ * @return 0 成功（已在运行时也返回 0）；<0 启动失败
+ */
 int
 scheduler_engine_start(void* pool)
 {
@@ -313,7 +415,7 @@ scheduler_engine_start(void* pool)
     atomic_store(&s_ai_jobs_running, 0);
     s_db_pool = pool;
 
-    /* Seed built-in scheduled tasks idempotently */
+    /* 幂等播种内置定时任务 */
     if (s_push_hooks.seed_builtin_jobs) {
         s_push_hooks.seed_builtin_jobs(pool);
     }
@@ -354,6 +456,14 @@ scheduler_engine_start(void* pool)
     return 0;
 }
 
+/**
+ * @brief 停止调度引擎并释放所有资源
+ *
+ * 顺序很关键：先置 s_running=false 并广播唤醒主循环，
+ * 然后**先取消市场事件订阅**（防止回调访问正在销毁的工作池/数据库连接池），
+ * 再 join 主循环线程、关闭工作线程池、清空数据库连接池、重置 AI 任务计数。
+ * 已提交到工作池的任务会在池销毁前执行完毕。
+ */
 void
 scheduler_engine_stop(void)
 {
@@ -368,7 +478,7 @@ scheduler_engine_stop(void)
     pthread_cond_broadcast(&s_engine_cond);
     pthread_mutex_unlock(&s_engine_lock);
 
-    /* Unsubscribe market event listeners BEFORE tearing down worker pool or DB pool */
+    /* 必须先取消事件订阅，再销毁工作池与数据库连接池，避免回调访问已释放资源 */
     scheduler_event_reset();
 
     if (join_engine) {
@@ -391,6 +501,11 @@ scheduler_engine_stop(void)
     atomic_store(&s_ai_jobs_running, 0);
 }
 
+/**
+ * @brief 查询引擎是否处于运行状态
+ *
+ * @return true 表示引擎已启动且未停止
+ */
 bool
 scheduler_engine_is_running(void)
 {
@@ -400,6 +515,12 @@ scheduler_engine_is_running(void)
     return r;
 }
 
+/**
+ * @brief 通知调度主循环立即重新轮询（打断当前休眠）
+ *
+ * 设置 reload 标志并广播条件变量；主循环醒来后会清除该标志。
+ * 用于任务列表变更后即时生效。
+ */
 void
 scheduler_engine_notify_reload(void)
 {
@@ -409,6 +530,14 @@ scheduler_engine_notify_reload(void)
     pthread_mutex_unlock(&s_engine_lock);
 }
 
+/**
+ * @brief 注册推送/内置任务钩子表
+ *
+ * 整体拷贝钩子结构体到静态存储区。需要在 scheduler_engine_start() 之前调用，
+ * 以便启动时执行 seed_builtin_jobs 等钩子。传入 NULL 时忽略。
+ *
+ * @param hooks 钩子表指针
+ */
 void
 scheduler_engine_register_push_hooks(const scheduler_push_hooks_t* hooks)
 {

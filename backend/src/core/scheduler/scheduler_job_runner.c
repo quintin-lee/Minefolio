@@ -1,5 +1,34 @@
 #include "core/scheduler/scheduler_engine_internal.h"
 
+/**
+ * @file scheduler_job_runner.c
+ * @brief 定时任务执行体（在工作线程池中运行）
+ *
+ * 任务类型包括：AI 提示词任务（ai_prompt）、结构化报表（structured_report）、
+ * 系统内置任务（system_builtin，如行情/汇率/备份/定投触发）及通用提醒。
+ * 执行后统一生成 Markdown 简报，按用户推送渠道投递，并写回运行日志与下次运行时间。
+ * 对 iLink 渠道，推送入队与日志完成在同一数据库事务内，防止网关提前 ACK。
+ */
+
+/**
+ * @brief 按用户推送渠道配置投递通知，并回填投递状态
+ *
+ * 渠道未激活或类型为 "none" 时不投递，状态置 "none"。
+ * - wechat_ilink：走 enqueue 钩子异步入队，状态为 "queued"/"failed"；
+ * - 其他（webhook）：同步调用 wechat_push_service_send，状态为 "sent"/"failed"。
+ * 错误信息写入 err_buf 供运行日志记录。
+ *
+ * @param pool            数据库连接池
+ * @param user_id         用户 ID
+ * @param log_id          运行日志 ID（用于异步推送关联）
+ * @param ch              渠道配置 JSON 对象
+ * @param title           通知标题
+ * @param markdown_body   Markdown 正文
+ * @param out_status      输出状态字符串（none/queued/sent/failed）
+ * @param out_status_cap  状态缓冲区容量
+ * @param err_buf         错误缓冲区
+ * @param err_cap         错误缓冲区容量
+ */
 static void
 deliver_to_user_channel(void*         pool,
                         int64_t       user_id,
@@ -65,6 +94,30 @@ deliver_to_user_channel(void*         pool,
     snprintf(out_status, out_status_cap, "%s", prc == 0 ? "sent" : "failed");
 }
 
+/**
+ * @brief 执行一次定时任务的完整流程（线程池任务入口）
+ *
+ * 步骤：
+ * 1. 读取任务定义；若任务已禁用且非手动触发则直接跳过；
+ * 2. 创建 job_run_logs 记录，并以 CLOCK_MONOTONIC 计时；
+ * 3. 根据 job_type 执行相应逻辑，生成 Markdown 简报与摘要：
+ *    - ai_prompt：竞争 AI 并发槽（CAS 循环最多 5 次×100ms），注入持仓上下文，
+ *      调用 AI Runtime 生成报告；无 API Key/调用失败时有降级模板兜底；
+ *      无法获取并发槽则标记 skipped，不阻塞其他任务；
+ *    - structured_report：生成周期报表模板；
+ *    - system_builtin：按 handler 分派内置任务（行情同步、指数同步、汇率同步、
+ *      定投触发、AI 快讯、MCP 进程池回收、数据库备份、主动预警汇总）；
+ *    - 其他：通用提醒模板；
+ * 4. 投递通知：系统级任务（user_id=0）遍历所有激活渠道，同步 webhook 在事务外
+ *    发送（避免慢 HTTP 占用数据库连接），iLink 入队与日志完成在同一事务内；
+ *    用户级任务只处理该用户的渠道，iLink 同样走事务保护；
+ * 5. 完成运行日志（状态/耗时/摘要/错误信息/投递状态）；
+ * 6. cron 任务且非 cron_tick 触发时重算下次运行时间并更新 scheduled_jobs。
+ *
+ * 无论哪个阶段，ctx 与动态分配的 Markdown 缓冲区都会被释放。
+ *
+ * @param arg job_exec_context_t* 上下文（本函数接管其所有权）
+ */
 void
 mf_sched_run_job_task(void* arg)
 {
@@ -78,7 +131,7 @@ mf_sched_run_job_task(void* arg)
         return;
     }
 
-    /* 1. Retrieve job details */
+    /* 1. 读取任务定义；禁用任务仅允许手动触发 */
     csilk_json_t* job = mf_scheduler_repo_job_get(ctx->pool, ctx->user_id, true, ctx->job_id);
     if (!job) {
         free(ctx);
@@ -92,7 +145,7 @@ mf_sched_run_job_task(void* arg)
         return;
     }
 
-    /* 2. Create job run log in database */
+    /* 2. 创建运行日志并开始计时 */
     int64_t log_id =
         mf_scheduler_repo_log_create(ctx->pool, ctx->job_id, ctx->user_id, ctx->reason);
 
@@ -162,7 +215,7 @@ mf_sched_run_job_task(void* arg)
                 }
             }
 
-            /* 注入持仓上下文 (若开启且用户有效) */
+            /* 按需注入用户持仓上下文（最多 50 项，带缓冲区边界检查） */
             char holdings_ctx[4096];
             holdings_ctx[0] = '\0';
             if (with_holdings && ctx->user_id > 0) {
@@ -200,7 +253,8 @@ mf_sched_run_job_task(void* arg)
                 }
             }
 
-            /* 真实尝试接入 AI Runtime */
+            /* 调用真实 AI Runtime：构造上下文（温度 0.5、最多 4 轮迭代）、
+             * 仅开放只读工具白名单，并保存 AI 追踪记录 */
             bool           ai_ran_ok = false;
             ai_config_t*   cfg = ai_config_acquire();
             ai_provider_t* prov = cfg ? ai_config_default_provider(cfg) : NULL;
@@ -217,13 +271,13 @@ mf_sched_run_job_task(void* arg)
                 rctx.limits.max_iterations = 4;
                 rctx.limits.token_budget = 8192;
 
-                /* 只读工具白名单 */
+                /* 只读工具白名单：定时任务不允许执行写操作 */
                 size_t                 ro_count = 0;
                 const csilk_ai_tool_t* ro_tools = ai_tool_get_readonly_csilk_definitions(&ro_count);
                 rctx.tools = (csilk_ai_tool_t*)ro_tools;
                 rctx.tool_count = ro_count;
 
-                /* 构建 System Prompt 与 User Prompt */
+                /* 构建 System Prompt 与 User Prompt（含任务名、触发源、时间与持仓） */
                 csilk_json_t* sys = csilk_json_object();
                 csilk_json_add_string(sys, "role", "system");
                 csilk_json_add_string(
@@ -292,7 +346,7 @@ mf_sched_run_job_task(void* arg)
                 ai_config_release(cfg);
             }
 
-            /* 降级兜底方案：在无 API Key 或大模型调用异常时保证调度稳定可靠 */
+            /* 降级兜底：无 API Key 或模型调用异常时生成模板简报，保证调度稳定 */
             if (!ai_ran_ok) {
                 snprintf(output_markdown,
                          md_cap,
@@ -323,6 +377,7 @@ mf_sched_run_job_task(void* arg)
 
             atomic_fetch_sub(mf_sched_ai_jobs_running_ptr(), 1);
         }
+        /* 结构化周期报表：输出看板模板（完整报表在 Web 控制台） */
     } else if (job_type && strcmp(job_type, "structured_report") == 0) {
         snprintf(output_markdown,
                  md_cap,
@@ -337,6 +392,7 @@ mf_sched_run_job_task(void* arg)
                  now_str);
 
         snprintf(output_summary, sizeof(output_summary), "结构化报表生成完毕");
+        /* 系统内置任务：按 payload_config.handler 分派到各业务域 */
     } else if (job_type && strcmp(job_type, "system_builtin") == 0) {
         const char*   handler = "";
         csilk_json_t* pjson = payload_cfg ? csilk_json_parse(payload_cfg) : NULL;
@@ -344,6 +400,7 @@ mf_sched_run_job_task(void* arg)
             handler = csilk_json_get_string(pjson, "handler");
         }
 
+        /* 全市场行情与基金净值同步 */
         if (handler && strcmp(handler, "market_quote_sync") == 0) {
             int synced = 0, failed = 0;
             market_usecase_do_sync_user(ctx->pool, 0, &synced, &failed);
@@ -364,6 +421,7 @@ mf_sched_run_job_task(void* arg)
                      now_str,
                      synced,
                      failed);
+            /* 全球大盘指数点位持久化 */
         } else if (handler && strcmp(handler, "global_indices_sync") == 0) {
             quote_engine_sync_indices_to_db((csilk_db_pool_t*)ctx->pool);
             snprintf(output_summary, sizeof(output_summary), "全球核心大盘指数同步完成");
@@ -376,6 +434,7 @@ mf_sched_run_job_task(void* arg)
                      "---\n*Minefolio 系统内置任务调度*",
                      ctx->reason,
                      now_str);
+            /* 外汇基准汇率刷新并预热缓存 */
         } else if (handler && strcmp(handler, "forex_rates_sync") == 0) {
             exchange_rate_refresh_all();
             snprintf(output_summary, sizeof(output_summary), "实时外汇基准汇率同步完成");
@@ -389,6 +448,7 @@ mf_sched_run_job_task(void* arg)
                      "---\n*Minefolio 系统内置任务调度*",
                      ctx->reason,
                      now_str);
+            /* 定投计划每日巡检与触发 */
         } else if (handler && strcmp(handler, "dca_plan_trigger") == 0) {
             time_t    now_sec = time(NULL);
             struct tm tm_now;
@@ -404,6 +464,7 @@ mf_sched_run_job_task(void* arg)
                      "---\n*Minefolio 系统内置任务调度*",
                      ctx->reason,
                      now_str);
+            /* AI 金融快讯与研报提炼 */
         } else if (handler && strcmp(handler, "ai_news_digest") == 0) {
             ai_news_scheduler_tick((csilk_db_pool_t*)ctx->pool);
             snprintf(output_summary, sizeof(output_summary), "AI 金融快讯与研报提炼完成");
@@ -416,6 +477,7 @@ mf_sched_run_job_task(void* arg)
                      "---\n*Minefolio 系统内置任务调度*",
                      ctx->reason,
                      now_str);
+            /* MCP 外部进程池空闲回收 */
         } else if (handler && strcmp(handler, "mcp_pool_cleanup") == 0) {
             mf_mcp_stdio_pool_evict_idle();
             snprintf(output_summary, sizeof(output_summary), "MCP 外部进程池空闲回收完成");
@@ -428,6 +490,7 @@ mf_sched_run_job_task(void* arg)
                      "---\n*Minefolio 系统内置任务调度*",
                      ctx->reason,
                      now_str);
+            /* 数据库在线热备份（保留最近 7 份） */
         } else if (handler && strcmp(handler, "db_auto_backup") == 0) {
             char backup_fn[128] = {0};
             int  brc = db_backup_create(
@@ -458,6 +521,7 @@ mf_sched_run_job_task(void* arg)
                          ctx->reason,
                          now_str);
             }
+            /* AI 主动财务预警汇总巡检 */
         } else if (handler && strcmp(handler, "proactive_insights_digest") == 0) {
             if (mf_sched_get_push_hooks()->run_insight_digest) {
                 mf_sched_get_push_hooks()->run_insight_digest(ctx->pool);
@@ -501,7 +565,7 @@ mf_sched_run_job_task(void* arg)
         snprintf(output_summary, sizeof(output_summary), "任务执行完成");
     }
 
-    /* 4 & 5. Deliver notification & finalize job_run_logs (queued written BEFORE enqueue) */
+    /* 4 & 5. 投递通知并完成运行日志（注意：queued 状态在入队前写入日志） */
     clock_gettime(CLOCK_MONOTONIC, &ts_end);
     int duration_ms = (int)((ts_end.tv_sec - ts_start.tv_sec) * 1000 +
                             (ts_end.tv_nsec - ts_start.tv_nsec) / 1000000);
@@ -520,7 +584,7 @@ mf_sched_run_job_task(void* arg)
         int           sync_sent = 0, sync_failed = 0, ilink_count = 0;
         size_t        nch = channels ? csilk_json_array_size(channels) : 0;
 
-        /* Pass 1: synchronous webhooks outside DB transaction so slow HTTP I/O never pins DB */
+        /* 第一轮：同步 webhook 在数据库事务外发送，避免慢 HTTP I/O 占用数据库连接 */
         for (size_t i = 0; i < nch; ++i) {
             csilk_json_t* ch = csilk_json_array_get(channels, i);
             const char*   ct = csilk_json_get_string(ch, "channel_type");
@@ -554,7 +618,8 @@ mf_sched_run_job_task(void* arg)
         }
 
         if (ilink_count > 0) {
-            /* Pass 2 + log completion inside one atomic DB tx so gateway cannot ack early */
+            /* 第二轮：iLink 入队与日志完成放在同一原子事务内，
+             * 防止网关在日志落库前提前 ACK */
             db_tx_scope_t scope = {0};
             bool          in_scope =
                 (db_tx_scope_begin((csilk_db_pool_t*)ctx->pool, "sched_ilink_bc", &scope) == 0);
@@ -730,7 +795,8 @@ mf_sched_run_job_task(void* arg)
         }
     }
 
-    /* 6. Calculate next run and update scheduled_jobs table */
+    /* 6. 计算下次运行时间并更新 scheduled_jobs 表
+     * （cron_tick 触发时引擎已在抢占时算好 next_run，此处不重复计算） */
     char next_run_buf[64];
     next_run_buf[0] = '\0';
     if (trigger_type && strcmp(trigger_type, "cron") == 0 && trigger_cfg) {

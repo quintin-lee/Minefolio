@@ -3,23 +3,43 @@
 #include <pthread.h>
 #include <stdlib.h>
 
+/**
+ * @file scheduler_worker_pool.c
+ * @brief 基于 pthread 的固定大小工作线程池实现
+ *
+ * 队列用单向链表 + 互斥锁 + 条件变量实现：生产者 submit 时加锁入队并 signal，
+ * 工作线程在队列为空且未关闭时 cond_wait 休眠；取出的任务在锁外执行，
+ * 避免执行期间阻塞其他线程取任务。destroy 时广播唤醒并 join 所有线程。
+ */
+
+/** 队列节点：保存任务函数与不透明参数 */
 typedef struct scheduler_task_node {
-    scheduler_task_func_t       func;
-    void*                       arg;
-    struct scheduler_task_node* next;
+    scheduler_task_func_t       func; /**< 任务函数 */
+    void*                       arg;  /**< 任务参数 */
+    struct scheduler_task_node* next; /**< 下一个节点 */
 } scheduler_task_node_t;
 
+/** 线程池内部结构（对外不透明） */
 struct scheduler_worker_pool {
-    pthread_t*             threads;
-    bool*                  started;
-    int                    num_threads;
-    scheduler_task_node_t* head;
-    scheduler_task_node_t* tail;
-    pthread_mutex_t        lock;
-    pthread_cond_t         cond;
-    bool                   shutdown;
+    pthread_t*             threads;     /**< 工作线程 ID 数组 */
+    bool*                  started;     /**< 各线程是否成功启动 */
+    int                    num_threads; /**< 线程数量 */
+    scheduler_task_node_t* head;        /**< 队列头 */
+    scheduler_task_node_t* tail;        /**< 队列尾 */
+    pthread_mutex_t        lock;        /**< 保护队列与 shutdown 标志 */
+    pthread_cond_t         cond;        /**< 队列非空/关闭通知 */
+    bool                   shutdown;    /**< 是否已请求关闭 */
 };
 
+/**
+ * @brief 工作线程主循环
+ *
+ * 加锁等待任务；若队列空且未关闭则 cond_wait；若已关闭且队列空则退出。
+ * 取出节点后立刻解锁，在锁外执行任务函数并释放节点，提高并发度。
+ *
+ * @param arg 指向所属线程池的指针
+ * @return NULL
+ */
 static void*
 worker_thread(void* arg)
 {
@@ -31,11 +51,13 @@ worker_thread(void* arg)
             pthread_cond_wait(&pool->cond, &pool->lock);
         }
 
+        /* 已关闭且没有待处理任务：退出线程 */
         if (pool->shutdown && !pool->head) {
             pthread_mutex_unlock(&pool->lock);
             break;
         }
 
+        /* 从队头摘取节点 */
         scheduler_task_node_t* node = pool->head;
         if (node) {
             pool->head = node->next;
@@ -45,6 +67,7 @@ worker_thread(void* arg)
         }
         pthread_mutex_unlock(&pool->lock);
 
+        /* 在锁外执行任务，避免阻塞其他线程取任务 */
         if (node) {
             if (node->func) {
                 node->func(node->arg);
@@ -56,6 +79,15 @@ worker_thread(void* arg)
     return NULL;
 }
 
+/**
+ * @brief 创建线程池并启动工作线程
+ *
+ * num_threads <= 0 时回退为 3。用 calloc 零初始化，逐个 pthread_create；
+ * 若一个线程都没启动成功，则清理资源并返回 NULL。
+ *
+ * @param num_threads 工作线程数量
+ * @return 线程池句柄；失败返回 NULL
+ */
 scheduler_worker_pool_t*
 scheduler_worker_pool_create(int num_threads)
 {
@@ -97,6 +129,17 @@ scheduler_worker_pool_create(int num_threads)
     return pool;
 }
 
+/**
+ * @brief 提交任务入队（FIFO），唤醒一个工作线程
+ *
+ * 在锁内检查 shutdown 并追加节点；构造节点时分配失败或线程池已关闭则直接返回 -1。
+ * arg 的生命周期由调用方保证——线程池只保存指针，不负责释放。
+ *
+ * @param pool 线程池句柄
+ * @param func 任务函数
+ * @param arg  任务参数
+ * @return 0 成功；<0 参数非法/已关闭/内存不足
+ */
 int
 scheduler_worker_pool_submit(scheduler_worker_pool_t* pool, scheduler_task_func_t func, void* arg)
 {
@@ -132,6 +175,15 @@ scheduler_worker_pool_submit(scheduler_worker_pool_t* pool, scheduler_task_func_
     return 0;
 }
 
+/**
+ * @brief 关闭线程池并释放全部资源
+ *
+ * 设置 shutdown=true 并广播唤醒所有等待线程，使它们在队列耗尽后退出；
+ * join 所有成功启动的线程，再释放队列中尚未执行的任务节点、
+ * 互斥量/条件变量及线程池本身。工作线程已取出的任务会在退出前执行完毕。
+ *
+ * @param pool 线程池句柄（NULL 时无操作）
+ */
 void
 scheduler_worker_pool_destroy(scheduler_worker_pool_t* pool)
 {
@@ -150,7 +202,7 @@ scheduler_worker_pool_destroy(scheduler_worker_pool_t* pool)
         }
     }
 
-    /* Free remaining queue */
+    /* 释放队列中残留的未执行任务节点 */
     scheduler_task_node_t* cur = pool->head;
     while (cur) {
         scheduler_task_node_t* next = cur->next;

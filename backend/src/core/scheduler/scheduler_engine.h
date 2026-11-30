@@ -4,74 +4,107 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/**
+ * @file scheduler_engine.h
+ * @brief 后台定时任务引擎的公共接口与推送钩子定义
+ *
+ * 引擎负责周期性轮询 cron 任务、响应市场事件，并把任务投递到工作线程池执行。
+ * 它本身不直接依赖具体推送实现，而是通过 scheduler_push_hooks_t 注入，
+ * 以解耦 core/scheduler 与上层服务。
+ */
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+/**
+ * @brief iLink 推送入队参数
+ */
 typedef struct {
-    int64_t     user_id;
-    int64_t     log_id;
-    const char* kind; /* "scheduler" or "test" */
-    const char* title;
-    const char* content;
-    int64_t     ttl_sec;
-    int64_t*    out_push_id; /* may be NULL */
-    char*       err_buf;
-    size_t      err_cap;
+    int64_t     user_id;     /**< 目标用户 ID */
+    int64_t     log_id;      /**< 关联的运行日志 ID（用于幂等/追踪） */
+    const char* kind;        /**< 推送种类："scheduler" 或 "test" */
+    const char* title;       /**< 通知标题 */
+    const char* content;     /**< Markdown 正文 */
+    int64_t     ttl_sec;     /**< 消息有效期（秒） */
+    int64_t*    out_push_id; /**< 输出推送记录 ID（可选，可传 NULL） */
+    char*       err_buf;     /**< 错误缓冲区 */
+    size_t      err_cap;     /**< 错误缓冲区容量 */
 } scheduler_push_enqueue_args_t;
 
+/**
+ * @brief 引擎可注入的推送/内置任务钩子表
+ *
+ * 全部由上层服务注册；未注册的钩子（NULL）在引擎中会跳过对应能力。
+ */
 typedef struct {
-    /* Enqueue a push into the iLink outbox (replaces im_push_usecase_enqueue). */
+    /** 把推送消息写入 iLink outbox（替代 im_push_usecase_enqueue） */
     int (*enqueue)(void* pool, const scheduler_push_enqueue_args_t* args);
-    /* Expire stale outbox rows (replaces im_push_usecase_expire_stale). */
+    /** 清理过期 outbox 记录（替代 im_push_usecase_expire_stale） */
     int (*expire_stale)(void* pool);
-    /* Seed built-in scheduled jobs (replaces scheduler_usecase_seed_builtin_jobs). */
+    /** 幂等播种系统内置定时任务（替代 scheduler_usecase_seed_builtin_jobs） */
     int (*seed_builtin_jobs)(void* pool);
-    /* Run daily proactive financial insights IM digest push. */
+    /** 执行每日 AI 主动财务预警 IM 汇总推送 */
     int (*run_insight_digest)(void* pool);
-    /* Notify long-polling gateway waiters after committed outbox writes. */
+    /** outbox 提交后通知长轮询网关等待者 */
     void (*notify_pushed)(void);
 } scheduler_push_hooks_t;
 
 /**
- * Register push delivery hooks. Must be called before scheduler_engine_start().
- * When NULL, the engine operates without iLink push support (webhook-only).
+ * @brief 注册推送投递钩子（必须在 scheduler_engine_start() 之前调用）
+ *
+ * 传 NULL 时引擎以「仅 webhook」模式运行，不支持 iLink 推送。
+ *
+ * @param hooks 钩子表指针
  */
 void scheduler_engine_register_push_hooks(const scheduler_push_hooks_t* hooks);
 
 /**
- * Start the background scheduler engine.
- * Spawns worker pool and timer thread.
+ * @brief 启动后台调度引擎（创建工作线程池与定时循环线程，幂等）
+ *
+ * @param pool 数据库连接池
+ * @return 0 成功；<0 启动失败
  */
 int scheduler_engine_start(void* pool);
 
 /**
- * Gracefully stop the scheduler engine and wait for running tasks.
+ * @brief 优雅停止调度引擎，等待正在执行的任务结束并释放资源
  */
 void scheduler_engine_stop(void);
 
 /**
- * Returns true if the scheduler engine is currently running.
+ * @brief 查询引擎当前是否处于运行状态
+ *
+ * @return true 表示引擎已启动且未停止
  */
 bool scheduler_engine_is_running(void);
 
 /**
- * Trigger a specific job immediately in the worker pool (manual invoke or event-driven).
+ * @brief 立即把指定任务投递到工作线程池执行（手动触发或事件驱动）
+ *
+ * @param job_id  任务 ID
+ * @param user_id 关联用户 ID（系统级任务传 0）
+ * @param reason  触发原因（如 "manual_invoke"/"cron_tick"/"price_spike: ..."）
+ * @return 0 成功提交；<0 引擎未运行或参数/提交失败
  */
 int scheduler_engine_trigger_job_now(int64_t job_id, int64_t user_id, const char* reason);
 
 /**
- * Notify the engine that jobs have been added/modified, triggering next run recalculations.
+ * @brief 通知引擎任务列表已变更，需立即重新计算调度（唤醒主循环）
  */
 void scheduler_engine_notify_reload(void);
 
 /**
- * Returns the sleep duration (in seconds) computed in the last scheduler loop iteration.
+ * @brief 获取上一轮调度循环计算出的休眠秒数
+ *
+ * @return 休眠时长（秒）
  */
 int scheduler_engine_get_last_sleep_sec(void);
 
 /**
- * Returns the current count of concurrently running AI scheduled jobs.
+ * @brief 获取当前并发运行的 AI 定时任务数
+ *
+ * @return 正在运行的 AI 任务数
  */
 int scheduler_engine_get_ai_jobs_running(void);
 
