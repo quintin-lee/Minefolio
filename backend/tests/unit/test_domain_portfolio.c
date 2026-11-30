@@ -515,6 +515,146 @@ static void test_portfolio_trade_replay_heals_stale_cost_basis(void) {
     printf("PASS: test_portfolio_trade_replay_heals_stale_cost_basis\n");
 }
 
+/* 7. 当日盈亏纯领域计算：纯净值变动、盘中买入/卖出/分红修正、新开仓与多币种/部分更新聚合 */
+static void test_portfolio_daily_pnl_rules(void) {
+    currency_t cny = currency_from_str("CNY");
+    currency_t usd = currency_from_str("USD");
+
+    /* 7a. 纯净值变动：(1.55 - 1.50) * 1000 = +50.00 (+3.3333%) */
+    {
+        mf_holding_item_t item = {0};
+        item.asset_id = 1;
+        item.currency = cny;
+        quantity_from_double(1000.0, 4, &item.quantity);
+        price_from_double(1.55, 4, cny, &item.net_value);
+        price_from_double(1.50, 4, cny, &item.prev_net_value);
+        snprintf(item.nav_date, sizeof(item.nav_date), "2026-11-30");
+
+        assert(mf_portfolio_rule_calc_daily_pnl(&item, 1, NULL, 0, "2026-11-30") == 0);
+        assert(item.has_daily_pnl);
+        assert(item.nav_updated_today);
+        assert(fabs(money_to_double(item.daily_pnl) - 50.0) < 1e-4);
+        assert(fabs(item.daily_pnl_pct - 3.3333) < 0.01);
+    }
+
+    /* 7b. 当日加仓（按今日净值买入 500 份 @ 1.55 = 775）：仅昨日 1000 份享受涨跌，当日盈亏仍为 +50.00 */
+    {
+        mf_holding_item_t item = {0};
+        item.asset_id = 2;
+        item.currency = cny;
+        quantity_from_double(1500.0, 4, &item.quantity);
+        price_from_double(1.55, 4, cny, &item.net_value);
+        price_from_double(1.50, 4, cny, &item.prev_net_value);
+        snprintf(item.nav_date, sizeof(item.nav_date), "2026-11-30");
+
+        mf_portfolio_trade_event_t ev = {0};
+        ev.asset_id = 2;
+        snprintf(ev.type, sizeof(ev.type), "buy");
+        snprintf(ev.tx_date, sizeof(ev.tx_date), "2026-11-30");
+        quantity_from_double(500.0, 4, &ev.quantity);
+        price_from_double(1.55, 4, cny, &ev.price);
+        money_from_double(775.0, cny, &ev.amount);
+
+        assert(mf_portfolio_rule_calc_daily_pnl(&item, 1, &ev, 1, "2026-11-30") == 0);
+        assert(item.has_daily_pnl);
+        assert(fabs(money_to_double(item.daily_pnl) - 50.0) < 1e-4);
+    }
+
+    /* 7c. 当日新开仓股票（prev_qty=0，盘中买入 100 @ 10.0，收盘 10.5 -> +50.00, +5.00%） */
+    {
+        mf_holding_item_t item = {0};
+        item.asset_id = 3;
+        item.currency = cny;
+        quantity_from_double(100.0, 4, &item.quantity);
+        price_from_double(10.5, 4, cny, &item.net_value);
+        price_from_double(10.0, 4, cny, &item.prev_net_value);
+        snprintf(item.nav_date, sizeof(item.nav_date), "2026-11-30");
+
+        mf_portfolio_trade_event_t ev = {0};
+        ev.asset_id = 3;
+        snprintf(ev.type, sizeof(ev.type), "buy");
+        snprintf(ev.tx_date, sizeof(ev.tx_date), "2026-11-30");
+        quantity_from_double(100.0, 4, &ev.quantity);
+        price_from_double(10.0, 4, cny, &ev.price);
+        money_from_double(1000.0, cny, &ev.amount);
+
+        assert(mf_portfolio_rule_calc_daily_pnl(&item, 1, &ev, 1, "2026-11-30") == 0);
+        assert(item.has_daily_pnl);
+        assert(fabs(money_to_double(item.daily_pnl) - 50.0) < 1e-4);
+        assert(fabs(item.daily_pnl_pct - 5.0) < 0.01);
+    }
+
+    /* 7d. 当日部分卖出 + 分红 */
+    {
+        mf_holding_item_t item = {0};
+        item.asset_id = 4;
+        item.currency = cny;
+        quantity_from_double(600.0, 4, &item.quantity);
+        price_from_double(2.2, 4, cny, &item.net_value);
+        price_from_double(2.0, 4, cny, &item.prev_net_value);
+        snprintf(item.nav_date, sizeof(item.nav_date), "2026-11-30");
+
+        mf_portfolio_trade_event_t evs[2] = {0};
+        evs[0].asset_id = 4;
+        snprintf(evs[0].type, sizeof(evs[0].type), "sell");
+        snprintf(evs[0].tx_date, sizeof(evs[0].tx_date), "2026-11-30");
+        quantity_from_double(400.0, 4, &evs[0].quantity);
+        money_from_double(840.0, cny, &evs[0].amount); /* 卖出 400 @ 2.1 */
+        evs[1].asset_id = 4;
+        snprintf(evs[1].type, sizeof(evs[1].type), "dividend");
+        snprintf(evs[1].tx_date, sizeof(evs[1].tx_date), "2026-11-30");
+        money_from_double(30.0, cny, &evs[1].amount);
+
+        /* prev_qty=1000, prev_mv=2000, curr_mv=1320, +840 +30 = +190 */
+        assert(mf_portfolio_rule_calc_daily_pnl(&item, 1, evs, 2, "2026-11-30") == 0);
+        assert(fabs(money_to_double(item.daily_pnl) - 190.0) < 1e-4);
+    }
+
+    /* 7e. 组合汇总：多币种折算 + 今日仅部分更新时不混算旧日 + 周末回退最近净值日 */
+    {
+        mf_holding_item_t items[2] = {0};
+        items[0].asset_id = 10;
+        items[0].currency = cny;
+        quantity_from_double(100.0, 4, &items[0].quantity);
+        price_from_double(2.1, 4, cny, &items[0].net_value);
+        price_from_double(2.0, 4, cny, &items[0].prev_net_value);
+        snprintf(items[0].nav_date, sizeof(items[0].nav_date), "2026-11-30");
+        items[0].is_estimated = true;
+
+        items[1].asset_id = 11;
+        items[1].currency = usd;
+        quantity_from_double(10.0, 4, &items[1].quantity);
+        price_from_double(11.0, 4, usd, &items[1].net_value);
+        price_from_double(10.0, 4, usd, &items[1].prev_net_value);
+        snprintf(items[1].nav_date, sizeof(items[1].nav_date), "2026-11-27"); /* 未更新到今日 */
+
+        assert(mf_portfolio_rule_calc_daily_pnl(items, 2, NULL, 0, "2026-11-30") == 0);
+        mf_fx_rate_table_t fx;
+        mf_fx_rate_table_init(&fx);
+        mf_fx_rate_table_add(&fx, usd, cny, r_make(7.0, usd, cny));
+
+        mf_portfolio_summary_t sum = {0};
+        assert(mf_portfolio_rule_aggregate_summary(items, 2, cny, &fx, &sum) == 0);
+        /* items[0] 今日估算(+10), items[1] 未更新到今日 -> 只聚items[0]=10 */
+        assert(sum.active_holding_count == 2);
+        assert(sum.updated_today_count == 0);
+        assert(sum.estimated_today_count == 1);
+        assert(fabs(money_to_double(sum.total_daily_pnl) - 10.0) < 1e-4);
+
+        /* 周末情景（today=2026-11-29 无人更新）：回退聚最新净值日 2026-11-27? 此处 max=2026-11-30 */
+        snprintf(items[0].nav_date, sizeof(items[0].nav_date), "2026-11-27");
+        assert(mf_portfolio_rule_calc_daily_pnl(items, 2, NULL, 0, "2026-11-29") == 0);
+        assert(mf_portfolio_rule_aggregate_summary(items, 2, cny, &fx, &sum) == 0);
+        /* 两者均为 2026-11-27: +10 CNY + 10 USD * 7 = +80 CNY */
+        assert(sum.updated_today_count == 0 && sum.estimated_today_count == 0);
+        assert(strcmp(sum.latest_nav_date, "2026-11-27") == 0);
+        assert(fabs(money_to_double(sum.total_daily_pnl) - 80.0) < 1e-4);
+        mf_fx_rate_table_free(&fx);
+    }
+
+    printf("PASS: test_portfolio_daily_pnl_rules\n");
+}
+
 int main() {
     test_portfolio_trade_events_and_pnl();
     test_portfolio_trade_events_partial_sells_cost_pool_decrement();
@@ -528,6 +668,7 @@ int main() {
     test_portfolio_missing_fx_rate_fails();
     test_portfolio_summary_no_per_item_fx_drift();
     test_portfolio_trade_replay_heals_stale_cost_basis();
+    test_portfolio_daily_pnl_rules();
     printf("All domain portfolio tests passed successfully!\n");
     return 0;
 }

@@ -299,7 +299,132 @@ typedef struct {
     money_t    cost;
     money_t    floating;
     money_t    realized;
+    money_t    daily_pnl;
+    money_t    prev_market_value;
 } summary_currency_bucket_t;
+
+int
+mf_portfolio_rule_calc_daily_pnl(mf_holding_item_t*                items,
+                                 size_t                            item_count,
+                                 const mf_portfolio_trade_event_t* events,
+                                 size_t                            event_count,
+                                 const char*                       today_date)
+{
+    if (!items && item_count > 0) {
+        return -1;
+    }
+    if (item_count == 0) {
+        return 0;
+    }
+
+    for (size_t i = 0; i < item_count; i++) {
+        mf_holding_item_t* it = &items[i];
+        it->nav_updated_today =
+            (today_date && today_date[0] && it->nav_date[0] && strcmp(it->nav_date, today_date) == 0);
+        it->has_daily_pnl = false;
+        it->prev_market_value = money_zero(it->currency);
+        it->daily_pnl = money_zero(it->currency);
+        it->daily_pnl_pct = 0.0;
+
+        if (!quantity_is_positive(it->quantity) || !decimal_is_positive(it->net_value.unit_price) ||
+            !decimal_is_positive(it->prev_net_value.unit_price)) {
+            continue;
+        }
+
+        money_t curr_mv;
+        if (price_times_quantity(it->net_value, it->quantity, &curr_mv) != DECIMAL_OK) {
+            continue;
+        }
+        if (money_is_zero(it->market_value)) {
+            it->market_value = curr_mv;
+        }
+
+        quantity_t day_buy_qty = quantity_zero();
+        money_t    day_buy_cost = money_zero(it->currency);
+        quantity_t day_sell_qty = quantity_zero();
+        money_t    day_sell_proceeds = money_zero(it->currency);
+        money_t    day_dividend = money_zero(it->currency);
+
+        if (events && event_count > 0 && it->nav_date[0] != '\0') {
+            for (size_t j = 0; j < event_count; j++) {
+                const mf_portfolio_trade_event_t* ev = &events[j];
+                if (ev->asset_id != it->asset_id || !ev->tx_date[0] ||
+                    strcmp(ev->tx_date, it->nav_date) != 0) {
+                    continue;
+                }
+
+                if (strcmp(ev->type, "buy") == 0) {
+                    money_t amt = ev->amount;
+                    if (money_is_zero(amt) && decimal_is_positive(ev->price.unit_price) &&
+                        quantity_is_positive(ev->quantity)) {
+                        price_times_quantity(ev->price, ev->quantity, &amt);
+                    }
+                    money_t total_cost = amt;
+                    if (money_add(amt, ev->fee, &total_cost) != DECIMAL_OK) {
+                        continue;
+                    }
+                    quantity_add(day_buy_qty, ev->quantity, &day_buy_qty);
+                    money_add(day_buy_cost, total_cost, &day_buy_cost);
+                } else if (strcmp(ev->type, "sell") == 0) {
+                    money_t amt = ev->amount;
+                    if (money_is_zero(amt) && decimal_is_positive(ev->price.unit_price) &&
+                        quantity_is_positive(ev->quantity)) {
+                        price_times_quantity(ev->price, ev->quantity, &amt);
+                    }
+                    money_t net_proceeds = amt;
+                    if (money_sub(amt, ev->fee, &net_proceeds) != DECIMAL_OK) {
+                        continue;
+                    }
+                    quantity_add(day_sell_qty, ev->quantity, &day_sell_qty);
+                    money_add(day_sell_proceeds, net_proceeds, &day_sell_proceeds);
+                } else if (strcmp(ev->type, "income") == 0 || strcmp(ev->type, "dividend") == 0 ||
+                           strcmp(ev->type, "interest") == 0) {
+                    money_add(day_dividend, ev->amount, &day_dividend);
+                }
+            }
+        }
+
+        /* 昨日持仓份额 = 当前份额 - 当日买入份额 + 当日卖出份额 */
+        quantity_t prev_qty = it->quantity;
+        if (quantity_sub(prev_qty, day_buy_qty, &prev_qty) != DECIMAL_OK ||
+            quantity_add(prev_qty, day_sell_qty, &prev_qty) != DECIMAL_OK ||
+            quantity_is_negative(prev_qty)) {
+            prev_qty = quantity_zero();
+        }
+
+        money_t prev_mv_base = money_zero(it->currency);
+        if (quantity_is_positive(prev_qty) &&
+            price_times_quantity(it->prev_net_value, prev_qty, &prev_mv_base) != DECIMAL_OK) {
+            continue;
+        }
+
+        /* 当日盈亏 = 今日市值 - 昨日市值 - 当日买入成本 + 当日卖出净得 + 当日分红 */
+        money_t pnl = curr_mv;
+        if (money_sub(pnl, prev_mv_base, &pnl) != DECIMAL_OK ||
+            money_sub(pnl, day_buy_cost, &pnl) != DECIMAL_OK ||
+            money_add(pnl, day_sell_proceeds, &pnl) != DECIMAL_OK ||
+            money_add(pnl, day_dividend, &pnl) != DECIMAL_OK) {
+            continue;
+        }
+
+        money_t denom = prev_mv_base;
+        if (money_add(denom, day_buy_cost, &denom) != DECIMAL_OK) {
+            denom = prev_mv_base;
+        }
+
+        it->prev_market_value = denom;
+        it->daily_pnl = pnl;
+        if (money_is_positive(denom)) {
+            percentage_t pct;
+            if (percentage_calc(pnl, denom, 4, ROUND_HALF_UP, &pct) == DECIMAL_OK) {
+                it->daily_pnl_pct = percentage_to_double(pct);
+            }
+        }
+        it->has_daily_pnl = true;
+    }
+
+    return 0;
+}
 
 int
 mf_portfolio_rule_aggregate_summary(const mf_holding_item_t*  items,
@@ -318,10 +443,38 @@ mf_portfolio_rule_aggregate_summary(const mf_holding_item_t*  items,
     out_summary->total_floating_pnl = money_zero(base_currency);
     out_summary->total_realized_pnl = money_zero(base_currency);
     out_summary->floating_pct = 0.0;
+    out_summary->total_daily_pnl = money_zero(base_currency);
+    out_summary->total_prev_market_value = money_zero(base_currency);
+    out_summary->daily_pnl_pct = 0.0;
 
     if (!items || item_count == 0) {
         return 0;
     }
+
+    /* 统计活跃持仓、今日更新进度及最新净值日 */
+    for (size_t i = 0; i < item_count; i++) {
+        if (!quantity_is_positive(items[i].quantity)) {
+            continue;
+        }
+        out_summary->active_holding_count++;
+        if (items[i].nav_updated_today) {
+            if (items[i].is_estimated) {
+                out_summary->estimated_today_count++;
+            } else {
+                out_summary->updated_today_count++;
+            }
+        }
+        if (items[i].nav_date[0] != '\0' &&
+            (out_summary->latest_nav_date[0] == '\0' ||
+             strcmp(items[i].nav_date, out_summary->latest_nav_date) > 0)) {
+            snprintf(out_summary->latest_nav_date,
+                     sizeof(out_summary->latest_nav_date),
+                     "%s",
+                     items[i].nav_date);
+        }
+    }
+
+    bool any_today = (out_summary->updated_today_count + out_summary->estimated_today_count) > 0;
 
     /* 先按原币种累加后再做一次性汇率折算，避免逐笔独立折算四舍五入产生累加尾差。 */
     summary_currency_bucket_t* buckets =
@@ -333,6 +486,20 @@ mf_portfolio_rule_aggregate_summary(const mf_holding_item_t*  items,
     int    rc = 0;
 
     for (size_t i = 0; i < item_count; i++) {
+        bool include_daily = false;
+        if (items[i].has_daily_pnl) {
+            if (any_today) {
+                include_daily = items[i].nav_updated_today;
+            } else if (out_summary->latest_nav_date[0] != '\0') {
+                include_daily = (strcmp(items[i].nav_date, out_summary->latest_nav_date) == 0);
+            } else {
+                include_daily = true;
+            }
+        }
+        money_t item_daily = include_daily ? items[i].daily_pnl : money_zero(items[i].currency);
+        money_t item_prev_mv =
+            include_daily ? items[i].prev_market_value : money_zero(items[i].currency);
+
         size_t found = bucket_count;
         for (size_t b = 0; b < bucket_count; b++) {
             if (currency_equals(buckets[b].cur, items[i].currency)) {
@@ -346,6 +513,8 @@ mf_portfolio_rule_aggregate_summary(const mf_holding_item_t*  items,
             buckets[found].cost = items[i].cost_basis;
             buckets[found].floating = items[i].floating_pnl;
             buckets[found].realized = items[i].realized_pnl;
+            buckets[found].daily_pnl = item_daily;
+            buckets[found].prev_market_value = item_prev_mv;
             bucket_count++;
         } else {
             if (money_add(buckets[found].market, items[i].market_value, &buckets[found].market) !=
@@ -357,7 +526,12 @@ mf_portfolio_rule_aggregate_summary(const mf_holding_item_t*  items,
                           &buckets[found].floating) != DECIMAL_OK ||
                 money_add(buckets[found].realized,
                           items[i].realized_pnl,
-                          &buckets[found].realized) != DECIMAL_OK) {
+                          &buckets[found].realized) != DECIMAL_OK ||
+                money_add(buckets[found].daily_pnl, item_daily, &buckets[found].daily_pnl) !=
+                    DECIMAL_OK ||
+                money_add(buckets[found].prev_market_value,
+                          item_prev_mv,
+                          &buckets[found].prev_market_value) != DECIMAL_OK) {
                 rc = -1;
                 goto cleanup;
             }
@@ -369,6 +543,8 @@ mf_portfolio_rule_aggregate_summary(const mf_holding_item_t*  items,
         money_t conv_cost = buckets[b].cost;
         money_t conv_floating = buckets[b].floating;
         money_t conv_realized = buckets[b].realized;
+        money_t conv_daily = buckets[b].daily_pnl;
+        money_t conv_prev_mv = buckets[b].prev_market_value;
 
         if (!currency_equals(buckets[b].cur, base_currency)) {
             if (!fx_table) {
@@ -382,7 +558,11 @@ mf_portfolio_rule_aggregate_summary(const mf_holding_item_t*  items,
                 mf_fx_convert_money(buckets[b].floating, base_currency, fx_table, &conv_floating) !=
                     0 ||
                 mf_fx_convert_money(buckets[b].realized, base_currency, fx_table, &conv_realized) !=
-                    0) {
+                    0 ||
+                mf_fx_convert_money(buckets[b].daily_pnl, base_currency, fx_table, &conv_daily) !=
+                    0 ||
+                mf_fx_convert_money(
+                    buckets[b].prev_market_value, base_currency, fx_table, &conv_prev_mv) != 0) {
                 rc = -1;
                 goto cleanup;
             }
@@ -398,7 +578,12 @@ mf_portfolio_rule_aggregate_summary(const mf_holding_item_t*  items,
                       &out_summary->total_floating_pnl) != DECIMAL_OK ||
             money_add(out_summary->total_realized_pnl,
                       conv_realized,
-                      &out_summary->total_realized_pnl) != DECIMAL_OK) {
+                      &out_summary->total_realized_pnl) != DECIMAL_OK ||
+            money_add(out_summary->total_daily_pnl, conv_daily, &out_summary->total_daily_pnl) !=
+                DECIMAL_OK ||
+            money_add(out_summary->total_prev_market_value,
+                      conv_prev_mv,
+                      &out_summary->total_prev_market_value) != DECIMAL_OK) {
             rc = -1;
             goto cleanup;
         }
@@ -415,6 +600,18 @@ mf_portfolio_rule_aggregate_summary(const mf_holding_item_t*  items,
         out_summary->floating_pct = 0.0;
     }
 
+    percentage_t dpct;
+    if (money_is_positive(out_summary->total_prev_market_value) &&
+        percentage_calc(out_summary->total_daily_pnl,
+                        out_summary->total_prev_market_value,
+                        4,
+                        ROUND_HALF_UP,
+                        &dpct) == DECIMAL_OK) {
+        out_summary->daily_pnl_pct = percentage_to_double(dpct);
+    } else {
+        out_summary->daily_pnl_pct = 0.0;
+    }
+
 cleanup:
     free(buckets);
     if (rc != 0) {
@@ -423,6 +620,8 @@ cleanup:
         out_summary->total_cost_basis = money_zero(base_currency);
         out_summary->total_floating_pnl = money_zero(base_currency);
         out_summary->total_realized_pnl = money_zero(base_currency);
+        out_summary->total_daily_pnl = money_zero(base_currency);
+        out_summary->total_prev_market_value = money_zero(base_currency);
     }
     return rc;
 }
