@@ -1,0 +1,12 @@
+dist/
+dist-mobile/
+coverage/
+android/
+node_modules/
+src/db/generated/
+src/auto-imports.d.ts
+src/auto-imports.mobile.d.ts
+src/components.d.ts
+src/components.mobile.d.ts
+test-results/
+playwright-report/
