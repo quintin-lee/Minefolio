@@ -137,7 +137,7 @@ Daily-expense tags are a per-user, many-to-many label dimension (`tags` + `expen
 ### Database Migration System
 
 Database schema changes are managed strictly via csilk's native C migration engine (`<csilk/drivers/db/migration.h>`):
-- **Versioned scripts**: `backend/sql/migrations/{sqlite,postgres}/` following Flyway naming `V<num>__<name>.sql` (`V001`~`V042`).
+- **Versioned scripts**: `backend/sql/migrations/{sqlite,postgres}/` following Flyway naming `V<num>__<name>.sql` (`V001`~`V044`). Run `./scripts/check_migration_versions.sh` to enforce unique aligned versions and matching DDL object sets across both dialects.
 - **Tracking table**: `schema_migrations` records `version`, `name`, `checksum` (SHA-256 CRLF-normalized), `applied_at`, `execution_time_ms`, `execution_time`.
 - **Concurrency lock**: `schema_migration_lock` table acts as a distributed mutex with lease timeout to prevent multi-instance migration races. Under PostgreSQL, csilk provides full native prepared statement support (`?` rewritten to `$N`, `PQprepare`/`PQexecPrepared`), ensuring lock acquisition and statement execution run reliably.
 - **Engine lifecycle**: Automatic discovery, version sorting, checksum validation (tamper detection), transactional application, and status reporting.
@@ -181,11 +181,12 @@ AI Runtime (services/ai/runtime/)
 | `backend/src/core/financial/` | Fixed-point core arithmetic: money, decimal, quantity, price, rate, pnl |
 | `backend/src/core/ledger/` | Ledger engine: single source of truth, position calculation, history replay/rebuild |
 | `backend/src/infrastructure/database/` | Database abstraction layer and SQLite/PostgreSQL native adapters (migration engine downstreamed to csilk) |
-| `backend/src/common/` | Cross-cutting: `db.h`, `balance.h`, `jwt.h`, `response.h`, `ctx.h`, `tx_types.h`, `ledger_utils.h` (CSV, TOTP 2FA & REST response envelopes downstreamed to csilk) |
+| `backend/src/common/` | Cross-cutting: `db.h`, `sql_builder.h`, `user_purge.h`, `balance.h`, `jwt.h`, `response.h`, `ctx.h`, `tx_types.h`, `ledger_utils.h` (CSV, TOTP 2FA & REST response envelopes downstreamed to csilk) |
+| `backend/tools/` | Standalone ops binaries decoupled from `minefolio_core`: `reset-password.c`, `delete-user.c` |
 | `backend/src/config/` | `db_config.h/.c` (DSN), `key_manager.h/.c` (RSA-OAEP keys), `secret.h/.c` (Secret Provider) |
-| `backend/sql/migrations/` | Versioned migration scripts (`sqlite/` & `postgres/`, `V001`~`V042`) |
+| `backend/sql/migrations/` | Versioned migration scripts (`sqlite/` & `postgres/`, `V001`~`V044`) |
 | `backend/sql/` | `migration.sql` (SQLite full schema, 45 tables), `migration_postgres.sql` |
-| `backend/tests/unit/` | 88 CTest unit test targets (financial core, ledger engine + checkpoint rebuild, domain rules, DB repository, migration engine, AI runtime/policy/nonces/batch confirmation, MCP client/pool/risk, FX semantics, portfolio PnL alignment, scheduler, RBAC, async tasks, backup) |
+| `backend/tests/unit/` | CTest targets (98 total CTests incl. financial core, ledger engine + checkpoint rebuild, domain rules, SQL builder, user purge, CLI, migration engine, AI runtime/policy/nonces/batch confirmation, MCP client/pool/risk, FX semantics, portfolio PnL alignment, scheduler, RBAC, async tasks, backup) |
 | `gateway/` | IM bot gateway (QQ OneBot / WeChat adapters bridging to `/api/im/*`, `npm test` runs adapters + iLink — 51 tests) |
 | `backend/tests/test_link.sh` | Core integration test suite (~256 assertions: auth, accounts, CRUD, balance联动, PnL, CSV, pagination, ledger rebuild, backup, AI trace/workflow/skills) |
 | `backend/src/domain/account/` | Account domain: `mf_account_t` entity, validation/delete rules, repository contract |
@@ -241,6 +242,8 @@ CI runs dual-engine verification automatically: `.github/workflows/ci.yml` execu
 cd frontend
 npm install
 npm run dev                # :5173, proxies /api → localhost:8080
+npm run lint               # eslint . --max-warnings 0 (CI gate)
+npm run format:check       # prettier --check . (CI gate; use `npm run format` to fix)
 npm run build              # vue-tsc -b && vite build — must compile with 0 errors
 npm test                   # vitest (mobile config, jsdom environment)
 ```
@@ -273,7 +276,12 @@ cmake --build backend/build --parallel && npm --prefix frontend run build
 
 ## Code Conventions & Common Patterns
 
-### C — Repository Pattern (STRICT)
+### Modularity & Single-File Line Cap (< 800 Lines) (STRICT)
+
+- **Every handwritten code file MUST stay strictly under 800 lines** (`backend/src/**/*.{c,h}`, `backend/tools/*.c`, `frontend/src/**/*.{ts,vue}`). When a module approaches or exceeds 800 lines, split cohesive sub-responsibilities into dedicated modules (e.g., `usecases_*.c`, `user_purge_*.c`, view composables/dialogs) instead of appending to monoliths.
+- Exempt only auto-generated declarations (`frontend/src/components*.d.ts`, `frontend/src/auto-imports*.d.ts`, `frontend/src/db/generated/**`) and SQL schemas/migrations.
+
+### C — Repository Pattern & Unified SQL Builder (STRICT)
 
 ```c
 // infrastructure/repositories/<entity>_repo_impl.h
@@ -294,8 +302,11 @@ int           tx_delete_fee_children(csilk_db_pool_t* pool, int64_t user_id, int
 - Return `csilk_json_t*` directly; no model-struct conversion layer
 - ALL SQL uses `?` placeholders with `csilk_db_query_param_json(pool, sql, params)`
 - Raw SQL via `csilk_db_exec` is only acceptable for self-contained literals (e.g. fee-row insertion)
+- **Unified parameterized dynamic SQL (`common/sql_builder.h`)**: Repositories building dynamic `WHERE`, `IN (...)`, or `UPDATE ... SET` clauses MUST use `mf_sql_builder_t` / `mf_sql_clause_t` (`mf_sql_init`, `mf_sql_append*`, `mf_sql_bind_*`, `mf_sql_set_*`, `mf_sql_ok`) so SQL fragments, parameter counts, and overflow checks stay coupled and fail closed.
+- **Static DB contract gate (`scripts/check_db_contract.sh`)**: CI rejects legacy dynamic SQL macros/patterns (`strncat(`, `strcat(`, `SQL_APPEND`, `SQL_FMT`) inside `infrastructure/repositories/`, as well as any `csilk_json_get_number(` call across `infrastructure/repositories/`, `services/`, and `core/ledger/`.
 - **No legacy `repositories/` directory** — all domain entity persistence SQL lives in `infrastructure/repositories/*_repo_impl.c`. Application use cases must never execute naked SQL; specialized low-level engines (`core/ledger/`, migration) manage internal operations directly.
 - **Dynamic SQL fragments MUST use a matching `%s` specifier**: `snprintf(sql, ..., "...%s...", cond)` — a conditional SQL piece passed as an extra argument **without** a corresponding `%s` in the format string is silently dropped by `snprintf` (regression: `account_list` lost its `archived=0` filter and `ORDER BY` this way; guarded by test_link.sh Case 40 assertions).
+- **Pre-build `clang-format` hook**: `backend/CMakeLists.txt` runs `clang-format >= 14` (`.clang-format`) over `src/**/*.{c,h}` during builds. Stage intentional formatting on touched files and revert unrelated formatting diffs on untouched files (`git checkout -- ...`) before committing.
 
 ### C — 用例层 `void* pool` 参数是刻意设计
 
@@ -351,6 +362,7 @@ void register_<domain>_routes(csilk_app_t* app) {
 - **NEVER** call `csilk_json_get_number()` directly — it returns `0.0` for string nodes
 - **ALWAYS** use `parse_query_int_strict()` from `common/response.h` to parse HTTP query/path integer parameters; **NEVER** use `atoll()` which silently coerces invalid input to `0`. On failure, return HTTP 1002 (`respond_bad_request`).
 - **ALWAYS** wrap multi-step balance/asset mutations in `db_tx_scope_begin()` / `db_tx_scope_commit()`, check `balance_apply_delta()` return codes, and rollback on failure.
+- **Standalone CLI / shared DB modules** (`backend/tools/*.c`, `common/user_purge*.c`): keep standalone binaries decoupled from `minefolio_core`; set `PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;` on SQLite CLI pools; wrap multi-statement DB work calling `csilk_db_tx_scope_*` directly in `csilk_db_with_conn()` so multi-connection PostgreSQL pools pin a single connection slot cleanly (reentrant with outer `db_tx_scope_begin()`); never use `csilk_json_get_number()` on DB results (use `csilk_json_as_int64()` / `db_get_*`); clean up self-referencing trees (e.g., `categories`) leaf-first bottom-up rather than collapsing `parent_id = NULL` (which violates `V036` unique indexes).
 
 ### C — Response Envelope
 
@@ -391,6 +403,15 @@ Every `onMounted` hook **MUST** wrap async initialization in `try/catch`. Use `v
 ### Frontend — Category Cache
 
 `useCategoryStore` caches category trees. Call `invalidate()` after any category mutation (create, update, delete).
+
+### Frontend — ESLint 9 & Prettier Formatting Gates (STRICT)
+
+CI enforces both `npm run lint` (`eslint . --max-warnings 0`) and `npm run format:check` (`prettier --check .`) before tests and builds:
+
+- **Zero ESLint errors & warnings**: Configured via flat config (`frontend/eslint.config.js`). Unused variables/args/caught errors must be removed or prefixed with `_`.
+- **UTC date drift lint ban**: `no-restricted-syntax` blocks `.toISOString().slice(...)` at lint time — use `localToday()` / `localThisMonth()` from `@/utils/format`.
+- **`any` policy**: `@typescript-eslint/no-explicit-any` is currently suppressed only for legacy occurrences; do not introduce unnecessary new `any` types.
+- **Prettier baseline (`frontend/.prettierrc.json`)**: `semi: false`, `singleQuote: true`, `trailingComma: "all"`, `printWidth: 100`, `tabWidth: 2`, `endOfLine: "lf"`. Always run `npm run format` / `npm run format:check` across `frontend/` before committing.
 
 ### Frontend — Local Date Helpers (STRICT)
 
@@ -448,7 +469,7 @@ Mobile users can customize the backend server address (e.g. LAN IP `http://192.1
 | File | Role |
 |------|------|
 | `backend/src/main.c` | Entry point; middleware stack; route registration |
-| `backend/CMakeLists.txt` | C23 build with shared `minefolio_core` static library and 88 CTest targets; `-DMINEFOLIO_COVERAGE=ON` enables gcov instrumentation for the coverage job |
+| `backend/CMakeLists.txt` | C23 build with shared `minefolio_core` static library and 98 CTest targets (incl. standalone CLI tests); `-DMINEFOLIO_COVERAGE=ON` enables gcov instrumentation for the coverage job |
 | `backend/src/common/balance.h` | `balance_apply_delta()` (incl. liability sign flip); `apply_position()` |
 | `backend/src/common/tx_types.h` | Transaction type registry — use `tx_type_lookup()`, don't hard-code |
 | `backend/src/common/response.h` | `respond_ok`, `respond_error`, etc. |
@@ -503,12 +524,12 @@ Mobile users can customize the backend server address (e.g. LAN IP `http://192.1
 
 ## Testing & QA
 
-### Backend Unit & Integration Tests (88 CTest Targets + 23 Integration Scripts)
+### Backend Unit & Integration Tests (98 CTest Targets + Integration Scripts)
 
 ```bash
 cd backend
-# 1. Run all 88 CTest unit test targets (isolated)
-../backend/tests/run_isolated.sh -m 4G -j 4 unit build
+# 1. Run all 98 CTest unit/CLI test targets (isolated)
+../backend/tests/run_isolated.sh -m 4G -j 1 unit build
 
 # 2. Run integration test suites (e.g. via run_isolated.sh -m 2G)
 ./tests/test_link.sh             # ~256 assertions: auth, accounts dimension, CRUD, balance联动, PnL, CSV, pagination, ledger rebuild, backup, AI trace/workflow/skills
@@ -620,6 +641,34 @@ docker exec minefolio /app/reset-password reset admin --password-file /tmp/pw --
 **构建**：`cmake --build build --target reset-password`（与 `minefolio` 同源构建；CMake 已注册为默认目标，`cmake --build build` 自动构建）。
 
 **容器打包**：Dockerfile Stage 3 将 `backend/build/reset-password` 拷入 `/app/reset-password`，运行时镜像无需额外依赖（与 `minefolio` 共享 libsqlite3/libcrypto/libpq5 等）。
+
+### Safe User Deletion Tool (`delete-user`)
+
+运维 CLI 工具与共享级联引擎（`backend/tools/delete-user.c` + `backend/src/common/user_purge*.{h,c}`），用于先备份后在单事务中安全删除用户及其 42 张用户关联表数据，同时保护共享账本成员数据与跨用户外键引用。Web 管理端删除（`mf_auth_repo_delete_user_cascade_ex` -> `usecases_admin.c`）复用同一核心引擎并将策略冲突统一映射为 `code=1004`。
+
+**核心策略与备份门禁**：
+- **共享账本（Option 1）**：默认拦截含其他成员/残余成员数据的 owned 账本及被他人引用的成员实体（CLI exit `2`，Web `code=1004`）；传 `--transfer-ledgers-to <username>` 仅过户目标拥有的共享账本（`is_default = 0`）及账本内业务数据，自动处理名称/V036 唯一键冲突；传 `--reassign-member-refs` 按 `assets -> accounts -> categories` 顺序转移跨用户引用的成员实体（含 `WITH RECURSIVE` 祖先分类链传播）。
+- **管理员与空共享账本保护**：最后一个活跃管理员（`role='admin' AND disabled=0`）需 `--force-last-admin`；仅含空成员且无数据的 owned 共享账本需 `--force-shared-ledgers`。
+- **预删备份**：SQLite 在非 `--dry-run` 下通过 Online Backup API 自动写入 `<db_dir>/.backups/pre-delete-<user>-<utc>.db`（或 `--backup-dir`，不可写时中止 exit `1`）；PostgreSQL 非 `--dry-run` 硬拦截，需先外置备份并传 `--no-backup`。容器封装脚本 `scripts/delete-user.sh`（已集成至 `scripts/minefolio.sh delete-user`）会自动先执行 `scripts/backup.sh` 再以 `--no-backup` 调用 `/app/delete-user`。
+
+**用法**：
+```bash
+# 列出用户 / 只读影响扫描
+./build/delete-user list [--json]
+./build/delete-user inspect alice [--json]
+
+# 影响预览（不备份不修改）
+./build/delete-user delete alice --dry-run [--json]
+
+# 实际删除（过户共享账本 + 非交互双确认）
+./build/delete-user delete alice --transfer-ledgers-to bob --yes --confirm alice
+
+# 容器与主机运维入口
+./scripts/minefolio.sh delete-user inspect alice --json
+./scripts/minefolio.sh delete-user delete alice --transfer-ledgers-to bob --yes --confirm alice
+```
+
+**构建与打包**：`cmake --build build --target delete-user`（不链接 `minefolio_core`）；Dockerfile Stage 3 strip 并拷入 `/app/delete-user`。
 
 ### Known Gotchas
 
@@ -738,13 +787,13 @@ When implementing a multi-task plan (e.g. `docs/superpowers/plans/*.md`):
 Run the checks matching the files you touched, then confirm the staged set. A task is not finished until its checks pass; never commit unverified or partially working changes.
 
 1. **Pick the checks for the touched area:**
-   - Backend C (`backend/src/**`, `backend/tests/**`): rebuild and run CTest through `backend/tests/run_isolated.sh` (e.g. `-m 4G -j 4 build <build-dir>`, then `unit <build-dir>`); run affected integration scripts through the same wrapper (e.g. `-- bash tests/test_link.sh`). Never run bare `ctest` or uncapped `cmake --build` locally — see Memory-Isolated Build & Testing above.
-   - Frontend (`frontend/**`): `cd frontend && npm test`, `npm run typecheck`, and `npm run build` / `npm run build:mobile` when bundling or generated declarations may change. Use `npm run test:coverage` when changing tests to exercise the coverage gate.
+   - Backend C (`backend/src/**`, `backend/tools/**`, `backend/tests/**`): run `./scripts/check_db_contract.sh` and `./scripts/check_migration_versions.sh`; check `wc -l` on new/modified C/H files (`< 800` lines); rebuild and run CTest through `backend/tests/run_isolated.sh` (e.g. `-m 4G -j 4 build <build-dir>`, then `-m 4G -j 1 unit <build-dir>`); run affected integration scripts (e.g. `cd backend && ./tests/test_link.sh`). Never run bare `ctest` or uncapped `cmake --build` locally — see Memory-Isolated Build & Testing above.
+   - Frontend (`frontend/**`): `cd frontend && npm run lint && npm run format:check && npm run typecheck && npm test`, plus `npm run build` / `npm run build:mobile` when bundling or generated declarations may change. Check `wc -l` on new/modified TS/Vue files (`< 800` lines). Use `npm run test:coverage` when changing tests to exercise the coverage gate.
    - Mobile offline sync / E2E (`frontend/src/sync/**`, `frontend/e2e/**`): targeted `npx vitest run --config vite.config.mobile.ts tests/<spec>.ts` plus `npm run test:e2e`.
    - Gateway (`gateway/**`): `npm --prefix gateway test`.
    - CI / build config (`.github/**`, `.gitea/**`, `*.gradle`, `*.yml`): parse YAML (`python3 -c "import yaml; yaml.safe_load(open('<file>'))"`) and syntax-check changed shell scripts (`bash -n <file>`).
    - Every change: `git diff --check` to catch whitespace errors.
-2. **Review the working tree:** `git status --short` and `git diff --stat`. Revert incidental generated churn (`components.d.ts`, `components.mobile.d.ts`, build outputs) unless regenerating it is part of the task.
+2. **Review the working tree:** `git status --short` and `git diff --stat`. Revert incidental generated churn (`components.d.ts`, `components.mobile.d.ts`, build outputs) and unrelated `clang-format` diffs on untouched `backend/src/` files unless regenerating them is part of the task.
 3. **Stage explicit paths:** `git add <path> ...` — never `git add -A` or `git add .`. Confirm scope with `git diff --cached --stat` before committing.
 4. **Check the message:** type / scope / gitmoji must match the tables above; subject lowercase imperative, English only.
 5. **Commit locally only.** Do not push unless the user explicitly asks. If any check fails, fix and re-run it before committing.
