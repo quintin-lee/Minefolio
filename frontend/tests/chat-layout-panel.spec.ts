@@ -27,9 +27,9 @@ describe('Chat.vue with AnalysisPanel integration', () => {
           Icon: true,
           ElSelect: true,
           ElOption: true,
-          ElButton: true
-        }
-      }
+          ElButton: true,
+        },
+      },
     })
     const panel = wrapper.findComponent(AnalysisPanel)
     expect(panel.exists()).toBe(true)
@@ -48,9 +48,9 @@ describe('Chat.vue with AnalysisPanel integration', () => {
           Icon: true,
           ElSelect: true,
           ElOption: true,
-          ElButton: true
-        }
-      }
+          ElButton: true,
+        },
+      },
     })
 
     // 模拟会话切换
@@ -77,9 +77,9 @@ describe('Chat.vue with AnalysisPanel integration', () => {
           Icon: true,
           ElSelect: true,
           ElOption: true,
-          ElButton: true
-        }
-      }
+          ElButton: true,
+        },
+      },
     })
 
     expect(wrapper.findComponent(AnalysisPanel).exists()).toBe(false)

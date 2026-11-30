@@ -9,7 +9,7 @@
         <el-input v-model="form.name" placeholder="分类名称" />
       </el-form-item>
       <el-form-item label="类型">
-        <el-select v-model="form.type" style="width:100%">
+        <el-select v-model="form.type" style="width: 100%">
           <el-option v-for="t in types" :key="t.value" :label="t.label" :value="t.value" />
         </el-select>
       </el-form-item>
@@ -17,7 +17,13 @@
         <el-input v-model="form.asset_type" placeholder="如 cash / stock / fund" />
       </el-form-item>
       <el-form-item label="父分类">
-        <el-select v-model="form.parent_id" filterable clearable placeholder="顶级分类" style="width:100%">
+        <el-select
+          v-model="form.parent_id"
+          filterable
+          clearable
+          placeholder="顶级分类"
+          style="width: 100%"
+        >
           <el-option v-for="c in candidates" :key="c.id" :label="c.name" :value="Number(c.id)" />
         </el-select>
       </el-form-item>
@@ -28,10 +34,12 @@
         <el-input v-model="form.icon" placeholder="可选" />
       </el-form-item>
       <el-form-item label="排序">
-        <el-input-number v-model="form.sort_order" :step="1" style="width:100%" />
+        <el-input-number v-model="form.sort_order" :step="1" style="width: 100%" />
       </el-form-item>
     </el-form>
-    <el-button type="primary" size="large" :loading="saving" class="save-btn" @click="save">保存</el-button>
+    <el-button type="primary" size="large" :loading="saving" class="save-btn" @click="save"
+      >保存</el-button
+    >
   </el-drawer>
 </template>
 
@@ -61,21 +69,29 @@ const types = [
 ]
 const candidates = computed(() => props.categories.filter((c) => c.id !== props.record?.id))
 const form = reactive({
-  name: '', type: 'expense', asset_type: '', parent_id: null as number | null,
-  currency: 'CNY', icon: '', sort_order: 0,
+  name: '',
+  type: 'expense',
+  asset_type: '',
+  parent_id: null as number | null,
+  currency: 'CNY',
+  icon: '',
+  sort_order: 0,
 })
 
-watch(() => props.modelValue, (open) => {
-  if (!open) return
-  const r = props.record
-  form.name = r?.name ?? ''
-  form.type = r?.type ?? 'expense'
-  form.asset_type = r?.asset_type ?? ''
-  form.parent_id = r?.parent_id == null ? null : Number(r.parent_id)
-  form.currency = r?.currency ?? 'CNY'
-  form.icon = r?.icon ?? ''
-  form.sort_order = Number(r?.sort_order ?? 0)
-})
+watch(
+  () => props.modelValue,
+  (open) => {
+    if (!open) return
+    const r = props.record
+    form.name = r?.name ?? ''
+    form.type = r?.type ?? 'expense'
+    form.asset_type = r?.asset_type ?? ''
+    form.parent_id = r?.parent_id == null ? null : Number(r.parent_id)
+    form.currency = r?.currency ?? 'CNY'
+    form.icon = r?.icon ?? ''
+    form.sort_order = Number(r?.sort_order ?? 0)
+  },
+)
 
 async function save() {
   if (!form.name.trim()) {
@@ -83,7 +99,9 @@ async function save() {
     return
   }
   const payload: Record<string, unknown> = {
-    name: form.name.trim(), type: form.type, currency: form.currency || 'CNY',
+    name: form.name.trim(),
+    type: form.type,
+    currency: form.currency || 'CNY',
     sort_order: form.sort_order,
   }
   if (form.type === 'asset' && form.asset_type) payload.asset_type = form.asset_type
@@ -104,7 +122,17 @@ async function save() {
 </script>
 
 <style scoped>
-.sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 0 8px; }
-.sheet-form { padding-top: 8px; }
-.save-btn { width: 100%; margin-top: 8px; }
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0 8px;
+}
+.sheet-form {
+  padding-top: 8px;
+}
+.save-btn {
+  width: 100%;
+  margin-top: 8px;
+}
 </style>

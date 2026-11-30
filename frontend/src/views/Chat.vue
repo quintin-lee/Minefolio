@@ -2,7 +2,11 @@
   <div class="chat-page">
     <div class="chat-layout">
       <!-- Sidebar overlay backdrop (mobile & tablet drawer) -->
-      <div class="sidebar-overlay" v-if="showSidebar && isSidebarDrawer" @click="showSidebar = false"></div>
+      <div
+        v-if="showSidebar && isSidebarDrawer"
+        class="sidebar-overlay"
+        @click="showSidebar = false"
+      ></div>
 
       <!-- Sidebar: session list -->
       <aside class="chat-sidebar" :class="{ 'is-collapsed': !showSidebar }">
@@ -10,44 +14,69 @@
           <div class="sidebar-title">
             <Icon icon="ph:chat-circle-text-bold" />
             <span>历史会话</span>
-            <span class="session-count" v-if="chat.sessions.length > 0">({{ chat.sessions.length }})</span>
+            <span v-if="chat.sessions.length > 0" class="session-count"
+              >({{ chat.sessions.length }})</span
+            >
           </div>
           <div class="sidebar-header-actions">
             <el-tooltip content="新建会话" placement="bottom" :show-after="300">
-              <button class="icon-header-btn" @click="handleNewChat" aria-label="新建会话">
+              <button class="icon-header-btn" aria-label="新建会话" @click="handleNewChat">
                 <Icon icon="ph:plus-bold" />
               </button>
             </el-tooltip>
             <el-tooltip content="收起会话列表" placement="bottom" :show-after="300">
-              <button class="icon-close-btn" @click="showSidebar = false" title="收起会话列表" aria-label="收起会话列表">
+              <button
+                class="icon-close-btn"
+                title="收起会话列表"
+                aria-label="收起会话列表"
+                @click="showSidebar = false"
+              >
                 <Icon icon="ph:sidebar-simple" />
               </button>
             </el-tooltip>
           </div>
         </div>
-        <div class="session-search-wrap" v-if="chat.sessions.length > 3">
+        <div v-if="chat.sessions.length > 3" class="session-search-wrap">
           <Icon icon="ph:magnifying-glass" class="session-search-icon" />
-          <input v-model="sessionSearch" class="session-search-input" placeholder="搜索会话..." aria-label="搜索会话" />
-          <button v-if="sessionSearch" class="session-search-clear" @click="sessionSearch = ''" title="清空">
+          <input
+            v-model="sessionSearch"
+            class="session-search-input"
+            placeholder="搜索会话..."
+            aria-label="搜索会话"
+          />
+          <button
+            v-if="sessionSearch"
+            class="session-search-clear"
+            title="清空"
+            @click="sessionSearch = ''"
+          >
             <Icon icon="ph:x" />
           </button>
         </div>
-        <div class="session-list" v-loading="loadingSessions">
+        <div v-loading="loadingSessions" class="session-list">
           <template v-if="groupedSessions.length > 0">
             <template v-for="group in groupedSessions" :key="group.label">
-              <div class="session-group-label" :class="{ 'pinned-group-label': group.isPinnedGroup }">{{ group.label }}</div>
+              <div
+                class="session-group-label"
+                :class="{ 'pinned-group-label': group.isPinnedGroup }"
+              >
+                {{ group.label }}
+              </div>
               <div
                 v-for="s in group.items"
                 :key="s.id"
                 class="session-item"
-                :class="{ active: chat.currentSessionId === s.id, pinned: chat.isSessionPinned(s.id) }"
-                @click="selectSession(s.id)"
+                :class="{
+                  active: chat.currentSessionId === s.id,
+                  pinned: chat.isSessionPinned(s.id),
+                }"
                 role="listitem"
+                @click="selectSession(s.id)"
               >
                 <div v-if="editingSessionId === s.id" class="session-rename-box" @click.stop>
                   <input
-                    v-focus
                     v-model="renameTitle"
+                    v-focus
                     class="session-rename-input"
                     @keydown.enter="saveRename(s.id)"
                     @keydown.esc="cancelRename"
@@ -57,7 +86,11 @@
                 <template v-else>
                   <div class="session-item-content">
                     <div class="session-title" :title="s.title" @dblclick.stop="startRename(s)">
-                      <span v-if="getSessionTag(s.title)" class="session-scenario-tag" :title="s.title">
+                      <span
+                        v-if="getSessionTag(s.title)"
+                        class="session-scenario-tag"
+                        :title="s.title"
+                      >
                         {{ getSessionTag(s.title) }}
                       </span>
                       <span class="session-title-text">{{ s.title }}</span>
@@ -71,14 +104,20 @@
                     <div class="session-meta">{{ formatTime(s.updated_at) }}</div>
                   </div>
                   <div class="session-item-actions" @click.stop>
-                    <el-tooltip :content="chat.isSessionPinned(s.id) ? '取消置顶' : '置顶会话'" placement="top" :show-after="300">
+                    <el-tooltip
+                      :content="chat.isSessionPinned(s.id) ? '取消置顶' : '置顶会话'"
+                      placement="top"
+                      :show-after="300"
+                    >
                       <button
                         class="item-action-btn pin-btn"
                         :class="{ 'is-pinned': chat.isSessionPinned(s.id) }"
                         :title="chat.isSessionPinned(s.id) ? '取消置顶' : '置顶会话'"
                         @click.stop="chat.togglePinSession(s.id)"
                       >
-                        <Icon :icon="chat.isSessionPinned(s.id) ? 'ph:push-pin-slash' : 'ph:push-pin'" />
+                        <Icon
+                          :icon="chat.isSessionPinned(s.id) ? 'ph:push-pin-slash' : 'ph:push-pin'"
+                        />
                       </button>
                     </el-tooltip>
                     <el-dropdown trigger="click" placement="bottom-end">
@@ -88,7 +127,12 @@
                       <template #dropdown>
                         <el-dropdown-menu class="session-action-dropdown">
                           <el-dropdown-item @click="chat.togglePinSession(s.id)">
-                            <Icon :icon="chat.isSessionPinned(s.id) ? 'ph:push-pin-slash' : 'ph:push-pin'" class="dropdown-item-icon" />
+                            <Icon
+                              :icon="
+                                chat.isSessionPinned(s.id) ? 'ph:push-pin-slash' : 'ph:push-pin'
+                              "
+                              class="dropdown-item-icon"
+                            />
                             <span>{{ chat.isSessionPinned(s.id) ? '取消置顶' : '置顶会话' }}</span>
                           </el-dropdown-item>
                           <el-dropdown-item @click="handleExportSingleSession(s)">
@@ -99,7 +143,11 @@
                             <Icon icon="ph:pencil-simple" class="dropdown-item-icon" />
                             <span>重命名</span>
                           </el-dropdown-item>
-                          <el-dropdown-item divided @click="handleDeleteSession(s.id)" class="danger-item">
+                          <el-dropdown-item
+                            divided
+                            class="danger-item"
+                            @click="handleDeleteSession(s.id)"
+                          >
                             <Icon icon="ph:trash" class="dropdown-item-icon" />
                             <span>删除会话</span>
                           </el-dropdown-item>
@@ -124,8 +172,17 @@
         <div class="chat-toolbar" :class="{ 'with-toggle': !showSidebar }">
           <div class="toolbar-left">
             <!-- Toggle sidebar button (when sidebar is collapsed) -->
-            <el-tooltip v-if="!showSidebar" content="展开会话列表" placement="bottom" :show-after="300">
-              <button class="toggle-sidebar-btn" @click="showSidebar = true" aria-label="展开会话列表">
+            <el-tooltip
+              v-if="!showSidebar"
+              content="展开会话列表"
+              placement="bottom"
+              :show-after="300"
+            >
+              <button
+                class="toggle-sidebar-btn"
+                aria-label="展开会话列表"
+                @click="showSidebar = true"
+              >
                 <Icon icon="ph:sidebar-simple" />
               </button>
             </el-tooltip>
@@ -136,8 +193,8 @@
             <div class="session-title-wrap" :title="currentSessionTitle" @dblclick="startTopRename">
               <div v-if="editingTopTitle" class="top-rename-box" @click.stop>
                 <input
-                  v-focus
                   v-model="topRenameText"
+                  v-focus
                   class="top-rename-input"
                   placeholder="输入会话标题..."
                   @keydown.enter="saveTopRename"
@@ -159,10 +216,10 @@
               </template>
             </div>
 
-            <div class="chat-status" v-if="chat.isStreaming">
+            <div v-if="chat.isStreaming" class="chat-status">
               <span class="status-dot"></span>
               <span class="status-text">生成中</span>
-              <button class="stop-gen-btn" @click="handleStop" title="停止生成 (Esc)">
+              <button class="stop-gen-btn" title="停止生成 (Esc)" @click="handleStop">
                 <Icon icon="ph:stop-bold" />
                 <span>停止</span>
               </button>
@@ -171,8 +228,15 @@
 
           <div class="toolbar-right">
             <!-- Compact Model Selector Pill -->
-            <el-dropdown trigger="click" placement="bottom-end" @command="(val: string) => selectedModelKey = val">
-              <button class="model-pill-btn" :title="`当前模型: ${currentModelProvider ? currentModelProvider + ' · ' : ''}${currentModelDisplay}`">
+            <el-dropdown
+              trigger="click"
+              placement="bottom-end"
+              @command="(val: string) => (selectedModelKey = val)"
+            >
+              <button
+                class="model-pill-btn"
+                :title="`当前模型: ${currentModelProvider ? currentModelProvider + ' · ' : ''}${currentModelDisplay}`"
+              >
                 <Icon icon="ph:cpu-bold" class="model-pill-icon" />
                 <span class="model-pill-text">{{ currentModelDisplay }}</span>
                 <Icon icon="ph:caret-down-bold" class="model-pill-caret" />
@@ -190,7 +254,11 @@
                         <span class="opt-provider-tag">{{ opt.provider_name }}</span>
                         <span class="opt-name-main">{{ opt.model }}</span>
                       </div>
-                      <Icon v-if="selectedModelKey === opt.value" icon="ph:check-bold" class="model-check-icon" />
+                      <Icon
+                        v-if="selectedModelKey === opt.value"
+                        icon="ph:check-bold"
+                        class="model-check-icon"
+                      />
                     </div>
                   </el-dropdown-item>
                 </el-dropdown-menu>
@@ -222,8 +290,8 @@
 
             <button
               class="toolbar-panel-btn"
-              @click="memoryDrawerVisible = true"
               title="长期财务记忆与预算"
+              @click="memoryDrawerVisible = true"
             >
               <Icon icon="ph:brain-bold" />
               <span>记忆</span>
@@ -245,7 +313,13 @@
                 :aria-pressed="chat.effectivePrivacyMode === 'ratio_only'"
                 @click="handleTogglePrivacyMode"
               >
-                <Icon :icon="chat.effectivePrivacyMode === 'ratio_only' ? 'ph:shield-check-fill' : 'ph:shield'" />
+                <Icon
+                  :icon="
+                    chat.effectivePrivacyMode === 'ratio_only'
+                      ? 'ph:shield-check-fill'
+                      : 'ph:shield'
+                  "
+                />
                 <span>仅传比例</span>
               </button>
             </el-tooltip>
@@ -256,8 +330,8 @@
               size="small"
               plain
               class="toolbar-action-btn new-chat-btn"
-              @click="handleNewChat"
               title="新建会话 (Ctrl+N)"
+              @click="handleNewChat"
             >
               <Icon icon="ph:plus-bold" class="btn-icon" />
               <span class="btn-text">新对话</span>
@@ -271,16 +345,13 @@
               <template #dropdown>
                 <el-dropdown-menu class="chat-more-dropdown">
                   <el-dropdown-item
-                    @click="exportToMarkdown"
                     :disabled="chat.messages.length === 0"
+                    @click="exportToMarkdown"
                   >
                     <Icon icon="ph:download-simple" class="dropdown-item-icon" />
                     <span>导出 Markdown</span>
                   </el-dropdown-item>
-                  <el-dropdown-item
-                    @click="copyAllChat"
-                    :disabled="chat.messages.length === 0"
-                  >
+                  <el-dropdown-item :disabled="chat.messages.length === 0" @click="copyAllChat">
                     <Icon icon="ph:copy" class="dropdown-item-icon" />
                     <span>复制全文</span>
                   </el-dropdown-item>
@@ -290,9 +361,9 @@
                   </el-dropdown-item>
                   <el-dropdown-item
                     divided
-                    @click="handleClearChat"
                     :disabled="chat.messages.length === 0"
                     class="danger-item"
+                    @click="handleClearChat"
                   >
                     <Icon icon="ph:trash" class="dropdown-item-icon" />
                     <span>清空本场记录</span>
@@ -306,21 +377,22 @@
         <!-- Messages stream container -->
         <div class="messages-container">
           <div
-            class="messages"
             ref="messagesRef"
             v-loading="loadingMessages"
+            class="messages"
+            role="log"
+            aria-live="polite"
+            aria-label="对话消息"
             @scroll.passive="handleScroll"
             @wheel.passive="handleWheel"
             @touchstart.passive="handleTouchStart"
             @touchmove.passive="handleTouchMove"
-            role="log"
-            aria-live="polite"
-            aria-label="对话消息"
           >
             <!-- Load more trigger (invisible sentinel at top) -->
             <div ref="loadMoreTrigger" class="load-more-sentinel"></div>
             <div v-if="chat.loadingMoreMessages" class="load-more-spinner">
-              <span class="spinner-dot"></span><span class="spinner-dot"></span><span class="spinner-dot"></span>
+              <span class="spinner-dot"></span><span class="spinner-dot"></span
+              ><span class="spinner-dot"></span>
             </div>
             <!-- Empty state: Quick prompts -->
             <PromptStarters v-if="chat.messages.length === 0" @select="handleQuickPrompt" />
@@ -330,7 +402,11 @@
               <div
                 v-for="(msg, idx) in chat.messages"
                 :key="msg.id"
-                :ref="el => { if (idx === chat.messages.length - 1) onLastMessageRef(el as HTMLElement | null) }"
+                :ref="
+                  (el) => {
+                    if (idx === chat.messages.length - 1) onLastMessageRef(el as HTMLElement | null)
+                  }
+                "
                 v-memo="[
                   msg.content,
                   msg.thinking_content || '',
@@ -340,7 +416,7 @@
                   editingUserIdx === idx ? editDraft : null,
                   msg.workflowData?.status || '',
                   msg.workflowData?.progress ?? -1,
-                  msg.workflowData?.steps?.map(s => s.status).join(',') || '',
+                  msg.workflowData?.steps?.map((s) => s.status).join(',') || '',
                   msg.tool_calls?.length || 0,
                   msg.tool_calls?.[msg.tool_calls.length - 1]?.result?.length || 0,
                   msg.workflowConfig ? 1 : 0,
@@ -350,7 +426,10 @@
                   idx === chat.messages.length - 1 ? followUpSuggestions.length : 0,
                 ]"
                 class="message-row"
-                :class="[msg.role, { 'streaming-active-row': chat.isStreaming && idx === chat.messages.length - 1 }]"
+                :class="[
+                  msg.role,
+                  { 'streaming-active-row': chat.isStreaming && idx === chat.messages.length - 1 },
+                ]"
               >
                 <div class="message-avatar">
                   <Icon :icon="msg.role === 'user' ? 'ph:user-bold' : 'ph:robot-bold'" />
@@ -358,34 +437,76 @@
                 <div class="message-bubble-wrap">
                   <template v-if="msg.role === 'user'">
                     <div v-if="editingUserIdx === idx" class="user-edit-box">
-                      <textarea v-model="editDraft" class="user-edit-input" rows="2" @keydown.enter.exact.prevent="confirmEdit(idx)" @keydown.esc="cancelEdit" placeholder="编辑后按 Enter 发送，Esc 取消"></textarea>
+                      <textarea
+                        v-model="editDraft"
+                        class="user-edit-input"
+                        rows="2"
+                        placeholder="编辑后按 Enter 发送，Esc 取消"
+                        @keydown.enter.exact.prevent="confirmEdit(idx)"
+                        @keydown.esc="cancelEdit"
+                      ></textarea>
                       <div class="user-edit-actions">
                         <el-button size="small" @click="cancelEdit">取消</el-button>
-                        <el-button size="small" type="primary" :disabled="!editDraft.trim()" @click="confirmEdit(idx)">发送</el-button>
+                        <el-button
+                          size="small"
+                          type="primary"
+                          :disabled="!editDraft.trim()"
+                          @click="confirmEdit(idx)"
+                          >发送</el-button
+                        >
                       </div>
                     </div>
                     <template v-else>
                       <div class="message-content">{{ msg.content }}</div>
                       <div v-if="!chat.isStreaming" class="message-actions user-actions">
-                      <button class="msg-action-btn" title="复制" @click="copyText(msg.content)" aria-label="复制消息">
-                        <Icon icon="ph:copy" />
-                        <span>复制</span>
-                      </button>
-                      <button class="msg-action-btn" title="编辑并重发" @click="startEdit(idx, msg.content)" aria-label="编辑并重发">
-                        <Icon icon="ph:pencil-simple" />
-                        <span>编辑</span>
-                      </button>
+                        <button
+                          class="msg-action-btn"
+                          title="复制"
+                          aria-label="复制消息"
+                          @click="copyText(msg.content)"
+                        >
+                          <Icon icon="ph:copy" />
+                          <span>复制</span>
+                        </button>
+                        <button
+                          class="msg-action-btn"
+                          title="编辑并重发"
+                          aria-label="编辑并重发"
+                          @click="startEdit(idx, msg.content)"
+                        >
+                          <Icon icon="ph:pencil-simple" />
+                          <span>编辑</span>
+                        </button>
                       </div>
                     </template>
                   </template>
                   <template v-else>
-                    <div v-if="!msg.content && chat.isStreaming && !msg.workflowData && !msg.workflowConfig && !msg.thinking_content && !msg.tool_calls?.length" class="message-content thinking">
+                    <div
+                      v-if="
+                        !msg.content &&
+                        chat.isStreaming &&
+                        !msg.workflowData &&
+                        !msg.workflowConfig &&
+                        !msg.thinking_content &&
+                        !msg.tool_calls?.length
+                      "
+                      class="message-content thinking"
+                    >
                       <span class="pulse-dot"></span>
                       <span class="pulse-dot"></span>
                       <span class="pulse-dot"></span>
                       <span class="thinking-text">思考中...</span>
                     </div>
-                    <div v-else class="message-content" :class="{ 'streaming-active': chat.isStreaming && idx === chat.messages.length - 1 && msg.role === 'assistant' }">
+                    <div
+                      v-else
+                      class="message-content"
+                      :class="{
+                        'streaming-active':
+                          chat.isStreaming &&
+                          idx === chat.messages.length - 1 &&
+                          msg.role === 'assistant',
+                      }"
+                    >
                       <ChatMessageContent
                         :message-id="msg.id"
                         :content="msg.content"
@@ -393,7 +514,11 @@
                         :tool-calls="msg.tool_calls"
                         :workflow-data="msg.workflowData"
                         :workflow-config="msg.workflowConfig"
-                        :is-streaming="chat.isStreaming && idx === chat.messages.length - 1 && msg.role === 'assistant'"
+                        :is-streaming="
+                          chat.isStreaming &&
+                          idx === chat.messages.length - 1 &&
+                          msg.role === 'assistant'
+                        "
                         :enable-buffer="chat.enableTypewriterBuffer"
                         :extracted-item-ids="extractedSegmentIdMap[msg.id] || []"
                         @open-panel-item="handleOpenPanelItem"
@@ -404,24 +529,56 @@
                       />
                     </div>
                     <div v-if="msg.usage" class="message-usage">
-                      <span v-if="msg.usage.total_tokens">⚡ {{ msg.usage.total_tokens.toLocaleString() }} tokens · ${{ msg.usage.cost_usd.toFixed(4) }}</span>
-                      <span v-if="msg.usage.elapsed_ms"> · {{ (msg.usage.elapsed_ms / 1000).toFixed(1) }}s</span>
-                      <span v-if="msg.usage.finish_reason && msg.usage.finish_reason !== 'stop'" class="budget-tag" :title="'结束原因: ' + msg.usage.finish_reason">{{ msg.usage.finish_reason }}</span>
+                      <span v-if="msg.usage.total_tokens"
+                        >⚡ {{ msg.usage.total_tokens.toLocaleString() }} tokens · ${{
+                          msg.usage.cost_usd.toFixed(4)
+                        }}</span
+                      >
+                      <span v-if="msg.usage.elapsed_ms">
+                        · {{ (msg.usage.elapsed_ms / 1000).toFixed(1) }}s</span
+                      >
+                      <span
+                        v-if="msg.usage.finish_reason && msg.usage.finish_reason !== 'stop'"
+                        class="budget-tag"
+                        :title="'结束原因: ' + msg.usage.finish_reason"
+                        >{{ msg.usage.finish_reason }}</span
+                      >
                     </div>
                     <div v-if="msg.error" class="message-error">
                       <Icon icon="ph:warning-circle-fill" />
                       <span>{{ msg.error }}</span>
                     </div>
-                    <div v-if="(msg.content || msg.thinking_content || msg.error) && !chat.isStreaming" class="message-actions">
-                      <button v-if="msg.content || msg.thinking_content" class="msg-action-btn" title="复制回答" @click="copyText(msg.content || msg.thinking_content || '')" aria-label="复制回答">
+                    <div
+                      v-if="(msg.content || msg.thinking_content || msg.error) && !chat.isStreaming"
+                      class="message-actions"
+                    >
+                      <button
+                        v-if="msg.content || msg.thinking_content"
+                        class="msg-action-btn"
+                        title="复制回答"
+                        aria-label="复制回答"
+                        @click="copyText(msg.content || msg.thinking_content || '')"
+                      >
                         <Icon icon="ph:copy" />
                         <span>复制</span>
                       </button>
-                      <button v-if="idx === chat.messages.length - 1" class="msg-action-btn" title="重新生成" @click="handleRegenerate" aria-label="重新生成">
+                      <button
+                        v-if="idx === chat.messages.length - 1"
+                        class="msg-action-btn"
+                        title="重新生成"
+                        aria-label="重新生成"
+                        @click="handleRegenerate"
+                      >
                         <Icon icon="ph:arrows-counter-clockwise" />
                         <span>重新生成</span>
                       </button>
-                      <button v-if="(msg.content && msg.content.startsWith('⚠️')) || msg.error" class="msg-action-btn" title="重试" @click="handleRetryMessage(msg.id)" aria-label="重试">
+                      <button
+                        v-if="(msg.content && msg.content.startsWith('⚠️')) || msg.error"
+                        class="msg-action-btn"
+                        title="重试"
+                        aria-label="重试"
+                        @click="handleRetryMessage(msg.id)"
+                      >
                         <Icon icon="ph:arrow-clockwise" />
                         <span>重试</span>
                       </button>
@@ -429,7 +586,11 @@
 
                     <!-- Smart Follow-up Suggestion Chips -->
                     <div
-                      v-if="idx === chat.messages.length - 1 && !chat.isStreaming && followUpSuggestions.length > 0"
+                      v-if="
+                        idx === chat.messages.length - 1 &&
+                        !chat.isStreaming &&
+                        followUpSuggestions.length > 0
+                      "
                       class="followup-chips-wrap"
                     >
                       <div class="followup-title">
@@ -444,7 +605,10 @@
                           class="followup-chip-btn"
                           @click="handleSelectFollowup(chip)"
                         >
-                          <Icon :icon="chip.icon || 'ph:arrow-elbow-down-right-bold'" class="chip-icon" />
+                          <Icon
+                            :icon="chip.icon || 'ph:arrow-elbow-down-right-bold'"
+                            class="chip-icon"
+                          />
                           <span>{{ chip.text }}</span>
                         </button>
                       </div>
@@ -457,9 +621,9 @@
 
           <button
             v-show="chat.messages.length > 0 && showScrollBottomBtn"
+            ref="scrollBtnRef"
             class="scroll-bottom-btn"
             :class="{ 'has-new-stream': chat.isStreaming }"
-            ref="scrollBtnRef"
             title="回到底部"
             @click="forceScrollToBottom"
           >
@@ -470,7 +634,7 @@
         </div>
 
         <!-- Input Area -->
-        <div class="chat-input-area" ref="inputAreaRef">
+        <div ref="inputAreaRef" class="chat-input-area">
           <!-- Financial AI Workflows Trigger Bar in Progressive Wrapper -->
           <div class="workflow-bar-wrapper" :class="{ 'is-collapsed': isWorkflowCollapsed }">
             <WorkflowBar />
@@ -479,7 +643,7 @@
           <div
             class="chat-input-box"
             :class="{ 'is-dragover': isDragOver }"
-            style="position: relative;"
+            style="position: relative"
             @paste="handlePaste"
             @dragover.prevent="isDragOver = true"
             @dragleave.prevent="isDragOver = false"
@@ -491,7 +655,9 @@
                 <img :src="attachedImage.dataUrl" class="attachment-thumb" alt="票据截图" />
               </div>
               <div class="attachment-meta">
-                <span class="attachment-name" :title="attachedImage.name">{{ attachedImage.name }}</span>
+                <span class="attachment-name" :title="attachedImage.name">{{
+                  attachedImage.name
+                }}</span>
                 <span class="attachment-size">{{ attachedImage.sizeText }} · 待 AI 多模态识别</span>
               </div>
               <button
@@ -531,34 +697,58 @@
             ></textarea>
             <div class="input-bottom-bar">
               <div class="input-bottom-left">
-                <label class="input-attach-btn" :class="{ 'has-file': !!attachedImage }" title="上传或粘贴发票/账单截图 (Ctrl+V)">
+                <label
+                  class="input-attach-btn"
+                  :class="{ 'has-file': !!attachedImage }"
+                  title="上传或粘贴发票/账单截图 (Ctrl+V)"
+                >
                   <Icon icon="ph:image-square-bold" class="btn-icon" />
                   <span>{{ attachedImage ? '更换票据' : '上传票据' }}</span>
                   <input
                     type="file"
                     accept="image/*"
+                    style="display: none"
                     @change="handleFileSelect"
-                    style="display: none;"
                   />
                 </label>
                 <button
                   type="button"
                   class="input-thinking-btn"
                   :class="{ active: chat.enableThinking }"
-                  @click="chat.toggleThinking()"
-                  :title="chat.enableThinking ? '深度思考模式已开启 (点击关闭)' : '深度思考模式已关闭 (点击开启)'"
+                  :title="
+                    chat.enableThinking
+                      ? '深度思考模式已开启 (点击关闭)'
+                      : '深度思考模式已关闭 (点击开启)'
+                  "
                   aria-label="切换深度思考模式"
+                  @click="chat.toggleThinking()"
                 >
-                  <Icon :icon="chat.enableThinking ? 'ph:brain-fill' : 'ph:brain'" class="btn-icon" />
+                  <Icon
+                    :icon="chat.enableThinking ? 'ph:brain-fill' : 'ph:brain'"
+                    class="btn-icon"
+                  />
                   <span>深度思考</span>
-                  <span class="thinking-dot" v-if="chat.enableThinking"></span>
+                  <span v-if="chat.enableThinking" class="thinking-dot"></span>
                 </button>
               </div>
               <div class="input-bottom-right">
-                <span class="char-count" :class="{ near: inputText.length > 1800, over: inputText.length > 2000 }">{{ inputText.length }} / 2000</span>
-                <span class="input-hint" v-if="!chat.isStreaming && !isScanningReceipt">↵ 发送 · ⇧↵ 换行 · Esc 停止</span>
-                <span class="input-hint scanning-hint" v-else-if="isScanningReceipt">正在多模态智能识别票据中...</span>
-                <el-button v-if="chat.isStreaming" type="danger" class="send-btn stop-btn" @click="handleStop">
+                <span
+                  class="char-count"
+                  :class="{ near: inputText.length > 1800, over: inputText.length > 2000 }"
+                  >{{ inputText.length }} / 2000</span
+                >
+                <span v-if="!chat.isStreaming && !isScanningReceipt" class="input-hint"
+                  >↵ 发送 · ⇧↵ 换行 · Esc 停止</span
+                >
+                <span v-else-if="isScanningReceipt" class="input-hint scanning-hint"
+                  >正在多模态智能识别票据中...</span
+                >
+                <el-button
+                  v-if="chat.isStreaming"
+                  type="danger"
+                  class="send-btn stop-btn"
+                  @click="handleStop"
+                >
                   <Icon icon="ph:stop-circle-bold" class="send-icon" />
                   <span>停止生成</span>
                 </el-button>
@@ -570,7 +760,11 @@
                   :disabled="(!inputText.trim() && !attachedImage) || isScanningReceipt"
                   @click="handleSend"
                 >
-                  <Icon v-if="!isScanningReceipt" icon="ph:paper-plane-tilt-fill" class="send-icon" />
+                  <Icon
+                    v-if="!isScanningReceipt"
+                    icon="ph:paper-plane-tilt-fill"
+                    class="send-icon"
+                  />
                   <span>{{ isScanningReceipt ? '识别中' : '发送' }}</span>
                 </el-button>
               </div>
@@ -595,7 +789,7 @@
         :overlay="panelOverlay"
         :width="panelWidth"
         @close="panelVisible = false"
-        @update:active-tab-id="id => activeTabId = id"
+        @update:active-tab-id="(id) => (activeTabId = id)"
         @remove-tab="handleRemovePanelTab"
         @resize-start="startPanelResize"
         @action-executed="handlePanelActionExecuted"
@@ -622,7 +816,7 @@
             :overlay="false"
             width="100%"
             @close="panelVisible = false"
-            @update:active-tab-id="id => activeTabId = id"
+            @update:active-tab-id="(id) => (activeTabId = id)"
             @remove-tab="handleRemovePanelTab"
             @action-executed="handlePanelActionExecuted"
           />
@@ -671,7 +865,11 @@ import AiMemoryManager from '@/components/settings/AiMemoryManager.vue'
 import { useChatEntityPopover } from '@/composables/chat/useChatEntityPopover'
 import { useChatAttachments } from '@/composables/chat/useChatAttachments'
 import { useChatAnalysisPanel } from '@/composables/chat/useChatAnalysisPanel'
-import { buildSessionMarkdown, buildTranscriptMarkdown, downloadMarkdownFile } from '@/composables/chat/useChatExport'
+import {
+  buildSessionMarkdown,
+  buildTranscriptMarkdown,
+  downloadMarkdownFile,
+} from '@/composables/chat/useChatExport'
 import { localToday } from '@/utils/format'
 import { isMobileMode } from '@/utils/http'
 import { isDirectRunWorkflow } from '@/utils/workflow-meta'
@@ -767,7 +965,7 @@ const {
   removeAttachment,
   scanReceiptAttachment,
 } = useChatAttachments({
-  scanReceipt: payload => receiptsApi.scan(payload),
+  scanReceipt: (payload) => receiptsApi.scan(payload),
 })
 
 const isWorkflowCollapsed = computed(() => {
@@ -777,7 +975,7 @@ const isWorkflowCollapsed = computed(() => {
 // --- 顶部会话标题展示与原地重命名 ---
 const currentSessionTitle = computed(() => {
   if (!chat.currentSessionId) return '新对话'
-  const s = chat.sessions.find(item => item.id === chat.currentSessionId)
+  const s = chat.sessions.find((item) => item.id === chat.currentSessionId)
   return s?.title?.trim() || '未命名对话'
 })
 
@@ -883,7 +1081,7 @@ const vFocus = {
 const filteredSessions = computed(() => {
   const q = sessionSearch.value.trim().toLowerCase()
   if (!q) return chat.sessions
-  return chat.sessions.filter(s => s.title.toLowerCase().includes(q))
+  return chat.sessions.filter((s) => s.title.toLowerCase().includes(q))
 })
 
 /** 智能场景识别微徽章 */
@@ -896,7 +1094,11 @@ function getSessionTag(title: string): string | null {
 }
 
 // Group sessions by pinned state and time period
-interface SessionGroup { label: string; isPinnedGroup?: boolean; items: typeof chat.sessions }
+interface SessionGroup {
+  label: string
+  isPinnedGroup?: boolean
+  items: typeof chat.sessions
+}
 const groupedSessions = computed<SessionGroup[]>(() => {
   const allFiltered = filteredSessions.value
   const pinnedItems: typeof chat.sessions = []
@@ -932,7 +1134,10 @@ const groupedSessions = computed<SessionGroup[]>(() => {
     else if (diff < 7 * DAY) label = '近 7 天'
     else if (diff < 30 * DAY) label = '近 30 天'
     else label = '更早'
-    if (!groups[label]) { groups[label] = []; order.push(label) }
+    if (!groups[label]) {
+      groups[label] = []
+      order.push(label)
+    }
     groups[label]!.push(s)
   }
 
@@ -977,15 +1182,21 @@ function loadDraft() {
     const v = localStorage.getItem(draftKey())
     if (v !== null) inputText.value = v
     else inputText.value = ''
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
   nextTick(() => adjustTextareaHeight())
 }
 function persistDraft() {
-  try { localStorage.setItem(draftKey(), inputText.value) } catch { /* ignore */ }
+  try {
+    localStorage.setItem(draftKey(), inputText.value)
+  } catch {
+    /* ignore */
+  }
 }
 
 function formatChatMarkdown(): string {
-  const session = chat.sessions.find(s => s.id === chat.currentSessionId)
+  const session = chat.sessions.find((s) => s.id === chat.currentSessionId)
   return buildTranscriptMarkdown({
     title: session?.title,
     sessionId: chat.currentSessionId,
@@ -1029,7 +1240,9 @@ function formatTime(dateStr?: string): string {
     if (diff < 3600000) return `${Math.floor(diff / 60000)}分钟前`
     if (diff < 86400000) return `${Math.floor(diff / 3600000)}小时前`
     return d.toLocaleDateString()
-  } catch { return '' }
+  } catch {
+    return ''
+  }
 }
 
 interface FlatModelOption {
@@ -1056,7 +1269,7 @@ const modelOptions = computed<FlatModelOption[]>(() => {
   })
   if (chat.settings?.default_provider && chat.settings?.default_model) {
     const defKey = `${chat.settings.default_provider}/${chat.settings.default_model}`
-    if (!list.some(item => item.value === defKey)) {
+    if (!list.some((item) => item.value === defKey)) {
       list.unshift({
         provider_id: chat.settings.default_provider,
         provider_name: chat.settings.default_provider,
@@ -1094,14 +1307,14 @@ const selectedModelKey = computed({
 
 const currentModelDisplay = computed(() => {
   const currentKey = selectedModelKey.value
-  const opt = modelOptions.value.find(o => o.value === currentKey)
+  const opt = modelOptions.value.find((o) => o.value === currentKey)
   if (!opt) return '选择模型'
   return opt.model || opt.label
 })
 
 const currentModelProvider = computed(() => {
   const currentKey = selectedModelKey.value
-  const opt = modelOptions.value.find(o => o.value === currentKey)
+  const opt = modelOptions.value.find((o) => o.value === currentKey)
   return opt?.provider_name || ''
 })
 
@@ -1321,11 +1534,15 @@ watch(lastMsgStreamTrack, () => {
 
 onUnmounted(() => {
   if (scrollRafId !== null) cancelAnimationFrame(scrollRafId)
-  if (lastMsgResizeObserver) { lastMsgResizeObserver.disconnect(); lastMsgResizeObserver = null }
-  if (containerResizeObserver) { containerResizeObserver.disconnect(); containerResizeObserver = null }
+  if (lastMsgResizeObserver) {
+    lastMsgResizeObserver.disconnect()
+    lastMsgResizeObserver = null
+  }
+  if (containerResizeObserver) {
+    containerResizeObserver.disconnect()
+    containerResizeObserver = null
+  }
 })
-
-
 
 function handleInput() {
   adjustTextareaHeight()
@@ -1403,28 +1620,50 @@ interface FollowupChip {
 const followUpSuggestions = computed<FollowupChip[]>(() => {
   if (chat.isStreaming || chat.messages.length === 0) return []
   const lastMsg = chat.messages[chat.messages.length - 1]
-  if (!lastMsg || lastMsg.role !== 'assistant' || (!lastMsg.content && !lastMsg.tool_calls?.length)) {
+  if (
+    !lastMsg ||
+    lastMsg.role !== 'assistant' ||
+    (!lastMsg.content && !lastMsg.tool_calls?.length)
+  ) {
     return []
   }
 
   const content = (lastMsg.content || '').toLowerCase()
-  const tools = (lastMsg.tool_calls || []).map(t => t.name)
+  const tools = (lastMsg.tool_calls || []).map((t) => t.name)
   const chips: FollowupChip[] = []
 
   // Case 1: Expense / spending analysis
-  if (content.includes('支出') || content.includes('消费') || content.includes('超支') || tools.includes('get_daily_expenses') || tools.includes('get_expense_by_category')) {
+  if (
+    content.includes('支出') ||
+    content.includes('消费') ||
+    content.includes('超支') ||
+    tools.includes('get_daily_expenses') ||
+    tools.includes('get_expense_by_category')
+  ) {
     chips.push({ text: '查看超支商户与大额支出排行', icon: 'ph:ranking-bold' })
     chips.push({ text: '生成近30天收支环比对比图', icon: 'ph:chart-bar-bold' })
     chips.push({ text: '针对超支项目给出预算削减建议', icon: 'ph:lightbulb-bold' })
   }
   // Case 2: Asset / portfolio / investment
-  else if (content.includes('资产') || content.includes('持仓') || content.includes('投资') || content.includes('收益') || tools.includes('get_assets') || tools.includes('analyze_financial_health')) {
+  else if (
+    content.includes('资产') ||
+    content.includes('持仓') ||
+    content.includes('投资') ||
+    content.includes('收益') ||
+    tools.includes('get_assets') ||
+    tools.includes('analyze_financial_health')
+  ) {
     chips.push({ text: '评估当前资产配置风险与回撤', icon: 'ph:shield-check-bold' })
     chips.push({ text: '分析不同资产大类的收益贡献', icon: 'ph:chart-pie-bold' })
     chips.push({ text: '如何进行下一阶段的组合再平衡？', icon: 'ph:git-merge-bold' })
   }
   // Case 3: Transfer / bookkeeping proposal
-  else if (tools.includes('propose_daily_expense') || tools.includes('propose_transfer') || content.includes('记账') || content.includes('转账')) {
+  else if (
+    tools.includes('propose_daily_expense') ||
+    tools.includes('propose_transfer') ||
+    content.includes('记账') ||
+    content.includes('转账')
+  ) {
     chips.push({ text: '查看今日已入账的所有交易明细', icon: 'ph:receipt-bold' })
     chips.push({ text: '核对本月预算剩余额度', icon: 'ph:wallet-bold' })
   }
@@ -1481,19 +1720,29 @@ async function copyText(text: string) {
 
 async function fetchSessions() {
   loadingSessions.value = true
-  try { await chat.fetchSessions() }
-  catch { ElMessage.error('加载对话列表失败') }
-  finally { loadingSessions.value = false }
+  try {
+    await chat.fetchSessions()
+  } catch {
+    ElMessage.error('加载对话列表失败')
+  } finally {
+    loadingSessions.value = false
+  }
 }
 
 async function fetchModels() {
   try {
     await chat.fetchModels()
-  } catch { /* optional */ }
+  } catch {
+    /* optional */
+  }
 }
 
 async function fetchSettings() {
-  try { await chat.fetchSettings() } catch { /* optional */ }
+  try {
+    await chat.fetchSettings()
+  } catch {
+    /* optional */
+  }
 }
 
 async function selectSession(id: number) {
@@ -1518,7 +1767,9 @@ async function handleClearChat() {
   try {
     await ElMessageBox.confirm('确定清空当前对话中的消息？', '提示', { type: 'warning' })
     chat.clearMessages()
-  } catch { /* cancelled */ }
+  } catch {
+    /* cancelled */
+  }
 }
 
 function startRename(s: { id: number; title: string }) {
@@ -1544,7 +1795,9 @@ async function handleDeleteSession(id: number) {
     await ElMessageBox.confirm('确定删除此会话记录？', '提示', { type: 'warning' })
     await chat.deleteSessionById(id)
     ElMessage.success('会话已删除')
-  } catch { /* cancelled */ }
+  } catch {
+    /* cancelled */
+  }
 }
 
 function handleQuickPrompt(promptText: string) {
@@ -1620,15 +1873,19 @@ async function confirmEdit(idx: number) {
 }
 
 async function handleRetryMessage(msgId: number) {
-  const idx = chat.messages.findIndex(m => m.id === msgId)
+  const idx = chat.messages.findIndex((m) => m.id === msgId)
   if (idx < 0) return
   // 取该失败消息之前最近的一条用户消息（而非会话首条），避免重发陈旧 prompt 并误截断整段
   let userIdx = -1
   for (let i = idx - 1; i >= 0; i--) {
-    if (chat.messages[i]?.role === 'user') { userIdx = i; break }
+    if (chat.messages[i]?.role === 'user') {
+      userIdx = i
+      break
+    }
   }
-  if (userIdx < 0) { ElMessage.error('无法找到对应用户消息') }
-  else {
+  if (userIdx < 0) {
+    ElMessage.error('无法找到对应用户消息')
+  } else {
     const userMsg = chat.messages[userIdx]!
     await chat.editAndResend(userIdx, userMsg.content)
     nextTick(() => scrollToBottom(false))
@@ -1636,13 +1893,22 @@ async function handleRetryMessage(msgId: number) {
 }
 
 function setupInfiniteScroll() {
-  if (scrollObserver) { scrollObserver.disconnect() }
+  if (scrollObserver) {
+    scrollObserver.disconnect()
+  }
   if (!loadMoreTrigger.value || typeof IntersectionObserver === 'undefined') return
-  scrollObserver = new IntersectionObserver((entries) => {
-    if (entries[0]?.isIntersecting && !chat.loadingMoreMessages && chat.loadedMessagePage * 50 < (chat.messageTotal ?? 0)) {
-      chat.loadMoreMessages()
-    }
-  }, { root: messagesRef.value, threshold: 0.1 })
+  scrollObserver = new IntersectionObserver(
+    (entries) => {
+      if (
+        entries[0]?.isIntersecting &&
+        !chat.loadingMoreMessages &&
+        chat.loadedMessagePage * 50 < (chat.messageTotal ?? 0)
+      ) {
+        chat.loadMoreMessages()
+      }
+    },
+    { root: messagesRef.value, threshold: 0.1 },
+  )
   scrollObserver.observe(loadMoreTrigger.value)
 }
 
@@ -1659,30 +1925,38 @@ watch(lastMessageId, (id, prevId) => {
   nextTick(() => scrollToBottom(false))
 })
 
-watch(inputText, () => { persistDraft() })
-watch(() => chat.currentSessionId, () => {
-  resetPanel()
-  loadDraft()
-  nextTick(() => setupInfiniteScroll())
+watch(inputText, () => {
+  persistDraft()
 })
+watch(
+  () => chat.currentSessionId,
+  () => {
+    resetPanel()
+    loadDraft()
+    nextTick(() => setupInfiniteScroll())
+  },
+)
 
 // 流式生成结束时，自动扫描助理最新输出并弹出展示，同时稳固吸底
-watch(() => chat.isStreaming, (streaming, prevStreaming) => {
-  if (!streaming && prevStreaming) {
-    if (autoStickToBottom.value) {
-      nextTick(() => {
-        scrollToBottom(false)
-        setTimeout(() => {
-          if (autoStickToBottom.value) scrollToBottom(false)
-        }, 80)
-      })
+watch(
+  () => chat.isStreaming,
+  (streaming, prevStreaming) => {
+    if (!streaming && prevStreaming) {
+      if (autoStickToBottom.value) {
+        nextTick(() => {
+          scrollToBottom(false)
+          setTimeout(() => {
+            if (autoStickToBottom.value) scrollToBottom(false)
+          }, 80)
+        })
+      }
+      const msgs = chat.messages
+      if (msgs.length > 0) {
+        syncLatestAssistantMessage(msgs[msgs.length - 1])
+      }
     }
-    const msgs = chat.messages
-    if (msgs.length > 0) {
-      syncLatestAssistantMessage(msgs[msgs.length - 1])
-    }
-  }
-})
+  },
+)
 
 function onGlobalKeydown(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -1732,8 +2006,14 @@ onUnmounted(() => {
   isUnmounted = true
   window.removeEventListener('keydown', onGlobalKeydown)
   window.removeEventListener('resize', checkMobile)
-  if (scrollObserver) { scrollObserver.disconnect(); scrollObserver = null }
-  if (inputAreaObserver) { inputAreaObserver.disconnect(); inputAreaObserver = null }
+  if (scrollObserver) {
+    scrollObserver.disconnect()
+    scrollObserver = null
+  }
+  if (inputAreaObserver) {
+    inputAreaObserver.disconnect()
+    inputAreaObserver = null
+  }
   chat.abortCurrentStream()
 })
 </script>

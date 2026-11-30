@@ -3,7 +3,8 @@
     v-if="!isOnline"
     class="net-status-pill is-offline"
     title="当前处于离线模式，核心账目将暂存本地待联网同步"
-  >离线模式</span>
+    >离线模式</span
+  >
   <span
     v-else-if="pendingCount > 0 || conflictCount > 0"
     class="net-status-pill is-pending"

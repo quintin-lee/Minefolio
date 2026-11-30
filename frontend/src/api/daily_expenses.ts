@@ -53,7 +53,8 @@ export const dailyExpensesApi = {
    * @param data.tags 关联标签列表 (可选)
    * @returns 空响应
    */
-  create: (data: DailyExpenseInput, config?: AxiosRequestConfig) => http.post<void>('/daily-expenses', data, config),
+  create: (data: DailyExpenseInput, config?: AxiosRequestConfig) =>
+    http.post<void>('/daily-expenses', data, config),
 
   /**
    * 修改日常收支记录
@@ -62,7 +63,8 @@ export const dailyExpensesApi = {
    * @param data 更新的数据载荷
    * @returns 空响应
    */
-  update: (id: number, data: DailyExpenseInput, config?: AxiosRequestConfig) => http.put<void>(`/daily-expenses/${id}`, data, config),
+  update: (id: number, data: DailyExpenseInput, config?: AxiosRequestConfig) =>
+    http.put<void>(`/daily-expenses/${id}`, data, config),
 
   /**
    * 删除指定的日常收支记录 (同步回滚关联资产账户余额)
@@ -70,7 +72,8 @@ export const dailyExpensesApi = {
    * @param id 记录 ID
    * @returns 空响应
    */
-  delete: (id: number, config?: AxiosRequestConfig) => http.delete<void>(`/daily-expenses/${id}`, config),
+  delete: (id: number, config?: AxiosRequestConfig) =>
+    http.delete<void>(`/daily-expenses/${id}`, config),
 
   /**
    * 获取指定年月的收支月度聚合统计 (包含总收支、日均支出、分类与标签占比)
@@ -99,14 +102,16 @@ export const dailyExpensesApi = {
    */
   importCsv: async (text: string, options?: PollTaskOptions) => {
     const res = await http.post<
-      { imported: number; errors: number; matched_rules?: number; errors_detail?: string } | AsyncTaskSubmission
+      | { imported: number; errors: number; matched_rules?: number; errors_detail?: string }
+      | AsyncTaskSubmission
     >('/import/daily-expenses', text, {
       headers: { 'Content-Type': 'text/csv; charset=utf-8' },
     })
-    return resolveMaybeAsync<{ imported: number; errors: number; matched_rules?: number; errors_detail?: string }>(
-      res,
-      { timeoutMs: 120000, ...options },
-    )
+    return resolveMaybeAsync<{
+      imported: number
+      errors: number
+      matched_rules?: number
+      errors_detail?: string
+    }>(res, { timeoutMs: 120000, ...options })
   },
 }
-

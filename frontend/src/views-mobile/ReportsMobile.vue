@@ -42,11 +42,15 @@
       <div v-if="monthly" class="summary-strip">
         <div class="strip-col">
           <span class="strip-lbl">收入</span>
-          <span class="strip-val income mf-amount-mask">{{ formatCurrency(monthly.total_income) }}</span>
+          <span class="strip-val income mf-amount-mask">{{
+            formatCurrency(monthly.total_income)
+          }}</span>
         </div>
         <div class="strip-col">
           <span class="strip-lbl">支出</span>
-          <span class="strip-val expense mf-amount-mask">{{ formatCurrency(monthly.total_expense) }}</span>
+          <span class="strip-val expense mf-amount-mask">{{
+            formatCurrency(monthly.total_expense)
+          }}</span>
         </div>
         <div class="strip-col">
           <span class="strip-lbl">结余</span>
@@ -54,8 +58,14 @@
         </div>
       </div>
 
-      <div class="chart-block"><h4>分类占比</h4><div class="pie-wrap"><ExpenseCategoryPie :data="monthly?.by_category ?? []" /></div></div>
-      <div class="chart-block"><h4>月度收支</h4><div class="monthly-wrap"><MonthlyChart :data="monthly" min-height="240px" /></div></div>
+      <div class="chart-block">
+        <h4>分类占比</h4>
+        <div class="pie-wrap"><ExpenseCategoryPie :data="monthly?.by_category ?? []" /></div>
+      </div>
+      <div class="chart-block">
+        <h4>月度收支</h4>
+        <div class="monthly-wrap"><MonthlyChart :data="monthly" min-height="240px" /></div>
+      </div>
 
       <div v-if="monthly?.by_tag?.length" class="chart-block">
         <h4>标签统计</h4>
@@ -70,7 +80,7 @@
 
     <!-- Tab 2: 收支趋势 -->
     <template v-else-if="activeTab === 'trend'">
-      <div class="chart-block" v-loading="tabLoading">
+      <div v-loading="tabLoading" class="chart-block">
         <h4>收支趋势（近6月）</h4>
         <div v-if="trend?.labels?.length" class="trend-wrap">
           <ExpenseTrendBar :data="trend" />
@@ -90,7 +100,7 @@
         style="width: 100%"
         @change="loadYearly"
       />
-      <div class="chart-block" v-loading="tabLoading">
+      <div v-loading="tabLoading" class="chart-block">
         <h4>{{ reportYear }} 年度月收支对比</h4>
         <div v-if="yearly?.labels?.length" class="yearly-wrap">
           <YearlyChart :data="yearly" min-height="250px" />
@@ -117,19 +127,25 @@
       <div v-if="assetBreakdown" class="summary-strip">
         <div class="strip-col">
           <span class="strip-lbl">总资产</span>
-          <span class="strip-val mf-amount-mask">{{ formatCurrency(assetBreakdown.total_assets) }}</span>
+          <span class="strip-val mf-amount-mask">{{
+            formatCurrency(assetBreakdown.total_assets)
+          }}</span>
         </div>
         <div class="strip-col">
           <span class="strip-lbl">总负债</span>
-          <span class="strip-val expense mf-amount-mask">{{ formatCurrency(Math.abs(assetBreakdown.total_liabilities)) }}</span>
+          <span class="strip-val expense mf-amount-mask">{{
+            formatCurrency(Math.abs(assetBreakdown.total_liabilities))
+          }}</span>
         </div>
         <div class="strip-col">
           <span class="strip-lbl">净资产</span>
-          <span class="strip-val income mf-amount-mask">{{ formatCurrency(assetBreakdown.net_worth) }}</span>
+          <span class="strip-val income mf-amount-mask">{{
+            formatCurrency(assetBreakdown.net_worth)
+          }}</span>
         </div>
       </div>
 
-      <div class="chart-block" v-loading="tabLoading">
+      <div v-loading="tabLoading" class="chart-block">
         <h4>净资产趋势</h4>
         <div v-if="assetTrend?.labels?.length" class="asset-chart-wrap">
           <AssetTrendLine :data="assetTrend" />
@@ -137,7 +153,7 @@
         <el-empty v-else-if="!tabLoading" description="暂无净资产趋势数据" :image-size="64" />
       </div>
 
-      <div class="chart-block" v-loading="tabLoading">
+      <div v-loading="tabLoading" class="chart-block">
         <h4>资产分布</h4>
         <div v-if="assetPieData.length > 0" class="asset-chart-wrap">
           <AssetBreakdownPie :data="assetPieData" />
@@ -151,7 +167,13 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
 import { dailyExpensesApi } from '@/api/daily_expenses'
-import { reportsApi, type ExpenseTrend, type ExpenseYearlyReport, type AssetTrend, type AssetBreakdown } from '@/api/reports'
+import {
+  reportsApi,
+  type ExpenseTrend,
+  type ExpenseYearlyReport,
+  type AssetTrend,
+  type AssetBreakdown,
+} from '@/api/reports'
 import { useLedgerStore } from '@/stores/ledger'
 import ExpenseCategoryPie from '@/components/ExpenseCategoryPie.vue'
 import MonthlyChart from '@/components/MonthlyChart.vue'
@@ -208,7 +230,9 @@ const assetPieData = computed(() => {
 })
 
 function activeLedgerId(): number {
-  return ledgerStore.currentLedgerId || Number(localStorage.getItem('minefolio_active_ledger_id') || 0)
+  return (
+    ledgerStore.currentLedgerId || Number(localStorage.getItem('minefolio_active_ledger_id') || 0)
+  )
 }
 
 async function load() {
@@ -293,8 +317,12 @@ async function loadAssetAnalysis() {
   tabLoading.value = true
   try {
     const [atRes, abRes] = await Promise.allSettled([
-      typeof reportsApi.assetTrend === 'function' ? reportsApi.assetTrend(trendPeriod.value) : Promise.resolve(null),
-      typeof reportsApi.assetBreakdown === 'function' ? reportsApi.assetBreakdown() : Promise.resolve(null),
+      typeof reportsApi.assetTrend === 'function'
+        ? reportsApi.assetTrend(trendPeriod.value)
+        : Promise.resolve(null),
+      typeof reportsApi.assetBreakdown === 'function'
+        ? reportsApi.assetBreakdown()
+        : Promise.resolve(null),
     ])
     if (atRes.status === 'fulfilled' && atRes.value) {
       assetTrend.value = atRes.value
@@ -332,8 +360,20 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.page-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.cache-pill { font-size: 11px; color: var(--mf-warning); border: 1px solid var(--mf-warning); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cache-pill {
+  font-size: 11px;
+  color: var(--mf-warning);
+  border: 1px solid var(--mf-warning);
+  border-radius: 999px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
 .report-tabs {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -371,19 +411,63 @@ onMounted(() => {
   border: 1px solid var(--mf-border);
   border-radius: 12px;
 }
-.strip-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.strip-lbl { font-size: 11px; color: var(--mf-text-muted); }
-.strip-val { font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 600; color: var(--mf-text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.income { color: var(--mf-income); }
-.expense { color: var(--mf-expense); }
-.chart-block { background: var(--mf-surface); border: 1px solid var(--mf-border); border-radius: 12px; padding: 14px; margin: 12px 0; }
-.chart-block h4 { margin: 0 0 12px; color: var(--mf-text-muted); font-size: 13px; }
-.pie-wrap { height: 280px; }
-.monthly-wrap { height: 250px; }
-.trend-wrap { height: 250px; }
-.yearly-wrap { height: 255px; }
-.asset-chart-wrap { height: 240px; }
-.tag-chips { display: flex; flex-direction: column; gap: 8px; }
+.strip-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.strip-lbl {
+  font-size: 11px;
+  color: var(--mf-text-muted);
+}
+.strip-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mf-text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.income {
+  color: var(--mf-income);
+}
+.expense {
+  color: var(--mf-expense);
+}
+.chart-block {
+  background: var(--mf-surface);
+  border: 1px solid var(--mf-border);
+  border-radius: 12px;
+  padding: 14px;
+  margin: 12px 0;
+}
+.chart-block h4 {
+  margin: 0 0 12px;
+  color: var(--mf-text-muted);
+  font-size: 13px;
+}
+.pie-wrap {
+  height: 280px;
+}
+.monthly-wrap {
+  height: 250px;
+}
+.trend-wrap {
+  height: 250px;
+}
+.yearly-wrap {
+  height: 255px;
+}
+.asset-chart-wrap {
+  height: 240px;
+}
+.tag-chips {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .tag-stat-item {
   display: flex;
   justify-content: space-between;
@@ -393,8 +477,15 @@ onMounted(() => {
   background: var(--mf-surface-muted);
   font-size: 13px;
 }
-.tag-amt { font-family: 'JetBrains Mono', monospace; font-weight: 600; }
-.period-row { display: flex; gap: 8px; margin-bottom: 10px; }
+.tag-amt {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 600;
+}
+.period-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
 .period-btn {
   flex: 1;
   padding: 6px 8px;

@@ -5,7 +5,13 @@
 
 import http from '@/utils/http'
 import { resolveMaybeAsync, type AsyncTaskSubmission, type PollTaskOptions } from './tasks'
-import type { MarketSearchItem, MarketQuote, PriceHistoryItem, MarketSettings, TestProxyResult } from '@/types'
+import type {
+  MarketSearchItem,
+  MarketQuote,
+  PriceHistoryItem,
+  MarketSettings,
+  TestProxyResult,
+} from '@/types'
 
 /**
  * 金融行情与汇率 API 服务对象
@@ -36,9 +42,9 @@ export const marketApi = {
    * @returns 同步统计结果 (成功数量与失败数量)
    */
   syncAll: async (options?: PollTaskOptions) => {
-    const res = await http.post<{ synced_count: number; failed_count: number } | AsyncTaskSubmission>(
-      '/market/sync',
-    )
+    const res = await http.post<
+      { synced_count: number; failed_count: number } | AsyncTaskSubmission
+    >('/market/sync')
     return resolveMaybeAsync<{ synced_count: number; failed_count: number }>(res, {
       timeoutMs: 120000,
       ...options,
@@ -71,8 +77,7 @@ export const marketApi = {
    * @route GET /api/market/settings
    * @returns 行情设置对象
    */
-  getSettings: () =>
-    http.get<MarketSettings>('/market/settings'),
+  getSettings: () => http.get<MarketSettings>('/market/settings'),
 
   /**
    * 更新行情与数据源配置
@@ -80,8 +85,7 @@ export const marketApi = {
    * @param data 更新的数据载荷
    * @returns 空响应
    */
-  updateSettings: (data: Partial<MarketSettings>) =>
-    http.put<void>('/market/settings', data),
+  updateSettings: (data: Partial<MarketSettings>) => http.put<void>('/market/settings', data),
 
   /**
    * 测试行情 HTTP 代理服务器的连通性与响应速度
@@ -97,8 +101,7 @@ export const marketApi = {
    * @route GET /api/market/exchange-rates
    * @returns 币种代码与汇率的键值映射字典 (如 { 'USD': 7.23, 'EUR': 7.85, 'HKD': 0.92 })
    */
-  getExchangeRates: () =>
-    http.get<Record<string, number>>('/market/exchange-rates'),
+  getExchangeRates: () => http.get<Record<string, number>>('/market/exchange-rates'),
 
   /**
    * 触发后台立即刷新多币种最新实时法币汇率
@@ -164,5 +167,3 @@ export const marketApi = {
       params: { limit },
     }),
 }
-
-

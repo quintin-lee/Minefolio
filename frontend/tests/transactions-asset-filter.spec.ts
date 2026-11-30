@@ -17,8 +17,22 @@ vi.mock('@/api/assets', () => ({
   assetsApi: {
     list: vi.fn().mockResolvedValue({
       list: [
-        { id: 29, name: '工资卡', asset_type: 'cash', current_value: 50000, currency: 'CNY', quantity: 0 },
-        { id: 32, name: '测试A股', asset_type: 'stock', current_value: 10000, currency: 'CNY', quantity: 1000 },
+        {
+          id: 29,
+          name: '工资卡',
+          asset_type: 'cash',
+          current_value: 50000,
+          currency: 'CNY',
+          quantity: 0,
+        },
+        {
+          id: 32,
+          name: '测试A股',
+          asset_type: 'stock',
+          current_value: 10000,
+          currency: 'CNY',
+          quantity: 1000,
+        },
       ],
       total: 2,
     }),

@@ -1,6 +1,11 @@
 <template>
   <div class="table-container">
-    <el-table :data="transactions" class="premium-table" row-class-name="premium-row" header-cell-class-name="premium-header">
+    <el-table
+      :data="transactions"
+      class="premium-table"
+      row-class-name="premium-row"
+      header-cell-class-name="premium-header"
+    >
       <el-table-column prop="transaction_date" label="日期" width="120" />
       <el-table-column prop="asset_name" label="资产" min-width="120" show-overflow-tooltip />
       <el-table-column prop="category_name" label="分类" min-width="120" show-overflow-tooltip />

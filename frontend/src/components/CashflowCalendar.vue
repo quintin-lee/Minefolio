@@ -17,7 +17,9 @@
       <el-col :xs="24" :sm="8">
         <div class="metric-card annual">
           <div class="metric-label">全年年化预期被动收益</div>
-          <div class="metric-value">¥{{ formatNumber(summaryData?.annual_projected_total || 0) }}</div>
+          <div class="metric-value">
+            ¥{{ formatNumber(summaryData?.annual_projected_total || 0) }}
+          </div>
         </div>
       </el-col>
     </el-row>
@@ -43,7 +45,9 @@
     <!-- 月度网格视图 -->
     <div v-loading="loading" class="calendar-grid">
       <div class="grid-header">
-        <span v-for="d in ['一', '二', '三', '四', '五', '六', '日']" :key="d" class="header-cell">周{{ d }}</span>
+        <span v-for="d in ['一', '二', '三', '四', '五', '六', '日']" :key="d" class="header-cell"
+          >周{{ d }}</span
+        >
       </div>
 
       <div class="grid-body">
@@ -54,7 +58,7 @@
           :class="{
             'is-empty': !day.date,
             'is-today': day.isToday,
-            'has-events': day.events.length > 0
+            'has-events': day.events.length > 0,
           }"
         >
           <div v-if="day.date" class="day-number">{{ day.dayNum }}</div>
@@ -111,17 +115,32 @@
           <el-descriptions-item label="收益项目">{{ selectedEvent.name }}</el-descriptions-item>
           <el-descriptions-item label="预期到账日期">{{ selectedEvent.date }}</el-descriptions-item>
           <el-descriptions-item label="预计金额">
-            <strong class="mf-amount-mask" :style="{ color: 'var(--mf-success)' }">¥{{ Number(selectedEvent.amount).toFixed(2) }} {{ selectedEvent.currency }}</strong>
+            <strong class="mf-amount-mask" :style="{ color: 'var(--mf-success)' }"
+              >¥{{ Number(selectedEvent.amount).toFixed(2) }} {{ selectedEvent.currency }}</strong
+            >
           </el-descriptions-item>
-          <el-descriptions-item label="收款账户">{{ selectedEvent.target_asset_name || '资金账户' }}</el-descriptions-item>
+          <el-descriptions-item label="收款账户">{{
+            selectedEvent.target_asset_name || '资金账户'
+          }}</el-descriptions-item>
         </el-descriptions>
 
-        <el-form label-width="90px" style="margin-top: 16px;">
+        <el-form label-width="90px" style="margin-top: 16px">
           <el-form-item label="实收金额">
-            <el-input-number v-model="confirmAmount" :precision="2" :min="0.01" style="width: 100%" :controls="false" />
+            <el-input-number
+              v-model="confirmAmount"
+              :precision="2"
+              :min="0.01"
+              style="width: 100%"
+              :controls="false"
+            />
           </el-form-item>
           <el-form-item label="实际日期">
-            <el-date-picker v-model="confirmDate" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
+            <el-date-picker
+              v-model="confirmDate"
+              type="date"
+              value-format="YYYY-MM-DD"
+              style="width: 100%"
+            />
           </el-form-item>
         </el-form>
       </div>
@@ -163,7 +182,10 @@ const confirmDate = ref('')
 const confirming = ref(false)
 
 function formatNumber(num: number) {
-  return Number(num || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return Number(num || 0).toLocaleString('zh-CN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
 }
 
 async function loadCalendar() {
@@ -242,7 +264,7 @@ const calendarDays = computed<CalendarDay[]>(() => {
       date: dateStr,
       dayNum: d,
       isToday: dateStr === todayStr,
-      events: eventsMap.get(dateStr) || []
+      events: eventsMap.get(dateStr) || [],
     })
   }
 
@@ -250,7 +272,7 @@ const calendarDays = computed<CalendarDay[]>(() => {
 })
 
 const agendaDays = computed<CalendarDay[]>(() =>
-  calendarDays.value.filter(d => Boolean(d.date) && d.events.length > 0)
+  calendarDays.value.filter((d) => Boolean(d.date) && d.events.length > 0),
 )
 
 function handleEventClick(ev: CashflowCalendarEvent) {
@@ -273,7 +295,7 @@ async function submitConfirmIncome() {
       source_asset_id: selectedEvent.value.source_asset_id,
       amount: confirmAmount.value,
       date: confirmDate.value,
-      name: selectedEvent.value.name
+      name: selectedEvent.value.name,
     })
     ElMessage.success('被动收入确认入账成功')
     confirmDialogVisible.value = false

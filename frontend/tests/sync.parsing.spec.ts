@@ -2,12 +2,54 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { initLocalDb, query, run, resetLocalDb, rowsFrom } from '@/db/local'
 import { parseSyncTimestamp, SyncEngine } from '@/sync/SyncEngine'
 
-vi.mock('@/api/daily_expenses', () => ({ dailyExpensesApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn().mockResolvedValue({ list: [] }) } }))
-vi.mock('@/api/transactions', () => ({ transactionsApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn().mockResolvedValue({ list: [] }) } }))
-vi.mock('@/api/assets', () => ({ assetsApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn().mockResolvedValue({ list: [] }) } }))
-vi.mock('@/api/accounts', () => ({ accountsApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn().mockResolvedValue([]) } }))
-vi.mock('@/api/categories', () => ({ categoriesApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn().mockResolvedValue([]) } }))
-vi.mock('@/api/tags', () => ({ tagsApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn().mockResolvedValue([]) } }))
+vi.mock('@/api/daily_expenses', () => ({
+  dailyExpensesApi: {
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+    list: vi.fn().mockResolvedValue({ list: [] }),
+  },
+}))
+vi.mock('@/api/transactions', () => ({
+  transactionsApi: {
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+    list: vi.fn().mockResolvedValue({ list: [] }),
+  },
+}))
+vi.mock('@/api/assets', () => ({
+  assetsApi: {
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+    list: vi.fn().mockResolvedValue({ list: [] }),
+  },
+}))
+vi.mock('@/api/accounts', () => ({
+  accountsApi: {
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+    list: vi.fn().mockResolvedValue([]),
+  },
+}))
+vi.mock('@/api/categories', () => ({
+  categoriesApi: {
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+    list: vi.fn().mockResolvedValue([]),
+  },
+}))
+vi.mock('@/api/tags', () => ({
+  tagsApi: {
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+    list: vi.fn().mockResolvedValue([]),
+  },
+}))
 
 import { dailyExpensesApi } from '@/api/daily_expenses'
 
@@ -32,8 +74,12 @@ describe('sync timestamp parsing', () => {
   })
 
   it('keeps fractional seconds and explicit timezone offsets', () => {
-    expect(parseSyncTimestamp('2026-11-26 10:00:00.123')).toBe(Date.parse('2026-11-26T10:00:00.123Z'))
-    expect(parseSyncTimestamp('2026-11-26T10:00:00+08:00')).toBe(Date.parse('2026-11-26T10:00:00+08:00'))
+    expect(parseSyncTimestamp('2026-11-26 10:00:00.123')).toBe(
+      Date.parse('2026-11-26T10:00:00.123Z'),
+    )
+    expect(parseSyncTimestamp('2026-11-26T10:00:00+08:00')).toBe(
+      Date.parse('2026-11-26T10:00:00+08:00'),
+    )
   })
 
   it('maps missing or invalid values to zero', () => {
@@ -50,7 +96,7 @@ describe('sync payload parsing', () => {
     ;(dailyExpensesApi.create as any).mockResolvedValueOnce({ id: 1 })
     run(
       "INSERT INTO sync_queue (table_name, record_id, operation, payload, local_version) VALUES ('daily_expenses', 1, 'create', ?, ?)",
-      ['{broken', '2026-11-26T00:00:00Z']
+      ['{broken', '2026-11-26T00:00:00Z'],
     )
     engine().init()
 
@@ -63,7 +109,7 @@ describe('sync payload parsing', () => {
     const ids = ['{broken', '', null].map((payload, i) => {
       run(
         'INSERT INTO sync_queue (table_name, record_id, operation, payload, local_version, synced, conflict, remote_payload) VALUES (?, ?, ?, ?, ?, 0, 1, ?)',
-        ['daily_expenses', 10 + i, 'create', '{}', '2026-11-26T00:00:00Z', payload]
+        ['daily_expenses', 10 + i, 'create', '{}', '2026-11-26T00:00:00Z', payload],
       )
       return i
     })

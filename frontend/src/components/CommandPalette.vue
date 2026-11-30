@@ -26,11 +26,7 @@
         </div>
 
         <template v-else>
-          <div
-            v-for="group in groupedCommands"
-            :key="group.title"
-            class="command-group"
-          >
+          <div v-for="group in groupedCommands" :key="group.title" class="command-group">
             <div class="group-title">{{ group.title }}</div>
             <div
               v-for="item in group.items"
@@ -325,7 +321,7 @@ watch(
         inputRef.value?.focus()
       })
     }
-  }
+  },
 )
 
 watch(filteredCommands, () => {
@@ -378,7 +374,9 @@ function executeSelected() {
   max-width: 90vw;
   background: var(--mf-surface-card);
   border: 1px solid var(--mf-border);
-  box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  box-shadow:
+    0 20px 40px -10px rgba(0, 0, 0, 0.35),
+    0 0 0 1px rgba(255, 255, 255, 0.05);
   border-radius: var(--mf-radius-lg);
   overflow: hidden;
   display: flex;
@@ -570,8 +568,12 @@ function executeSelected() {
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @keyframes slideDown {

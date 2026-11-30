@@ -1,5 +1,14 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { initLocalDb, getDb, query, run, rowsFrom, resetLocalDb, persist, flushPersist } from '@/db/local'
+import {
+  initLocalDb,
+  getDb,
+  query,
+  run,
+  rowsFrom,
+  resetLocalDb,
+  persist,
+  flushPersist,
+} from '@/db/local'
 import { SyncEngine } from '@/sync/SyncEngine'
 
 const httpMock = vi.hoisted(() => ({
@@ -66,11 +75,11 @@ describe('SyncEngine conflict discard, validation cleanup, and ledger scoping', 
   it('persists categories.ledger_id and preserves other ledgers during pullRemote reconciliation', async () => {
     run(
       'INSERT INTO categories (id, ledger_id, name, type, currency, updated_at, __deleted) VALUES (?, ?, ?, ?, ?, ?, 0)',
-      [10, 1, '账本1分类', 'expense', 'CNY', '2026-11-26T10:00:00Z']
+      [10, 1, '账本1分类', 'expense', 'CNY', '2026-11-26T10:00:00Z'],
     )
     run(
       'INSERT INTO categories (id, ledger_id, name, type, currency, updated_at, __deleted) VALUES (?, ?, ?, ?, ?, ?, 0)',
-      [11, 2, '账本2分类', 'expense', 'CNY', '2026-11-26T10:00:00Z']
+      [11, 2, '账本2分类', 'expense', 'CNY', '2026-11-26T10:00:00Z'],
     )
     localStorage.setItem('minefolio_active_ledger_id', '1')
     httpMock.get.mockImplementation(async (url: string) => {
@@ -108,7 +117,9 @@ describe('SyncEngine conflict discard, validation cleanup, and ledger scoping', 
     vi.resetModules()
     const fresh = await import('@/db/local')
     await fresh.initLocalDb()
-    const rows = fresh.rowsFrom(fresh.query('SELECT id, name, ledger_id FROM categories WHERE id = 1'))
+    const rows = fresh.rowsFrom(
+      fresh.query('SELECT id, name, ledger_id FROM categories WHERE id = 1'),
+    )
     expect(rows.length).toBe(1)
     expect(rows[0].name).toBe('旧分类')
     expect(rows[0].ledger_id).toBe(0)
@@ -117,7 +128,7 @@ describe('SyncEngine conflict discard, validation cleanup, and ledger scoping', 
   it('restores remote_payload and resets __deleted = 0 when discarding an update conflict', async () => {
     run(
       'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, note, updated_at, __deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
-      [501, 1, 1, 'expense', 25, 'CNY', '2026-11-26', '远端备注', '2026-11-26T10:00:00Z']
+      [501, 1, 1, 'expense', 25, 'CNY', '2026-11-26', '远端备注', '2026-11-26T10:00:00Z'],
     )
     const engine = SyncEngine.getInstance()
     engine.enqueue('daily_expenses', 501, 'update', {
@@ -143,7 +154,9 @@ describe('SyncEngine conflict discard, validation cleanup, and ledger scoping', 
 
     expect(engine.getConflicts().length).toBe(0)
     expect(engine.getState().queue.length).toBe(0)
-    const row = rowsFrom(query('SELECT amount, note, __deleted FROM daily_expenses WHERE id = 501'))[0]
+    const row = rowsFrom(
+      query('SELECT amount, note, __deleted FROM daily_expenses WHERE id = 501'),
+    )[0]
     expect(row.amount).toBe(25)
     expect(row.note).toBe('远端备注')
     expect(row.__deleted).toBe(0)
@@ -152,11 +165,13 @@ describe('SyncEngine conflict discard, validation cleanup, and ledger scoping', 
   it('restores remote_payload and resets __deleted = 0 when discarding a delete conflict', async () => {
     run(
       'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, note, updated_at, __deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
-      [502, 1, 1, 'expense', 30, 'CNY', '2026-11-26', '远端存在', '2026-11-26T10:00:00Z']
+      [502, 1, 1, 'expense', 30, 'CNY', '2026-11-26', '远端存在', '2026-11-26T10:00:00Z'],
     )
     const engine = SyncEngine.getInstance()
     engine.enqueue('daily_expenses', 502, 'delete', {})
-    expect(rowsFrom(query('SELECT __deleted FROM daily_expenses WHERE id = 502'))[0].__deleted).toBe(1)
+    expect(
+      rowsFrom(query('SELECT __deleted FROM daily_expenses WHERE id = 502'))[0].__deleted,
+    ).toBe(1)
 
     const queueId = engine.getState().queue[0].id
     const remotePayload = {
@@ -175,7 +190,9 @@ describe('SyncEngine conflict discard, validation cleanup, and ledger scoping', 
     await engine.resolveConflict(queueId, 'discard')
 
     expect(engine.getConflicts().length).toBe(0)
-    const row = rowsFrom(query('SELECT amount, note, __deleted FROM daily_expenses WHERE id = 502'))[0]
+    const row = rowsFrom(
+      query('SELECT amount, note, __deleted FROM daily_expenses WHERE id = 502'),
+    )[0]
     expect(row.amount).toBe(45)
     expect(row.note).toBe('远端更新')
     expect(row.__deleted).toBe(0)
@@ -184,7 +201,7 @@ describe('SyncEngine conflict discard, validation cleanup, and ledger scoping', 
   it('resets __deleted = 0 when discarding a delete conflict without remote_payload', async () => {
     run(
       'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, updated_at, __deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)',
-      [504, 1, 1, 'expense', 12, 'CNY', '2026-11-26', '2026-11-26T10:00:00Z']
+      [504, 1, 1, 'expense', 12, 'CNY', '2026-11-26', '2026-11-26T10:00:00Z'],
     )
     const engine = SyncEngine.getInstance()
     engine.enqueue('daily_expenses', 504, 'delete', {})

@@ -46,11 +46,7 @@ function isPrivateOrLocalHost(hostname: string): boolean {
   if (lower === 'localhost' || lower === '127.0.0.1' || lower === '::1' || lower === '[::1]') {
     return true
   }
-  if (
-    lower.endsWith('.local') ||
-    lower.endsWith('.lan') ||
-    lower.endsWith('.internal')
-  ) {
+  if (lower.endsWith('.local') || lower.endsWith('.lan') || lower.endsWith('.internal')) {
     return true
   }
   // 检查 IPv4 私有网段
@@ -208,11 +204,16 @@ export function buildApiUrl(path: string): string {
   }
 
   if (base.endsWith('/api')) {
-    const subPath = cleanPath.startsWith('/api/') ? cleanPath.slice(4) : (cleanPath === '/api' ? '' : cleanPath)
+    const subPath = cleanPath.startsWith('/api/')
+      ? cleanPath.slice(4)
+      : cleanPath === '/api'
+        ? ''
+        : cleanPath
     return `${base}${subPath}`
   }
 
-  const fullPath = cleanPath.startsWith('/api/') || cleanPath === '/api' ? cleanPath : `/api${cleanPath}`
+  const fullPath =
+    cleanPath.startsWith('/api/') || cleanPath === '/api' ? cleanPath : `/api${cleanPath}`
   return `${base}${fullPath}`
 }
 
@@ -248,16 +249,15 @@ export interface ServerConnectionTestResult {
  * @param targetUrl 待测试的服务端地址 (不传则测试当前配置的地址)
  * @returns 测试结果对象
  */
-export async function testServerConnection(targetUrl?: string): Promise<ServerConnectionTestResult> {
+export async function testServerConnection(
+  targetUrl?: string,
+): Promise<ServerConnectionTestResult> {
   const norm = targetUrl !== undefined ? normalizeServerUrl(targetUrl) : getServerUrl()
-  let url = ''
-  if (!norm) {
-    url = '/api/system/status'
-  } else if (norm.endsWith('/api')) {
-    url = `${norm}/system/status`
-  } else {
-    url = `${norm}/api/system/status`
-  }
+  const url = !norm
+    ? '/api/system/status'
+    : norm.endsWith('/api')
+      ? `${norm}/system/status`
+      : `${norm}/api/system/status`
 
   const startTime = Date.now()
   try {

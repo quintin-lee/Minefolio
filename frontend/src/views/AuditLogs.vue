@@ -20,53 +20,79 @@
     <!-- 表格 -->
     <div class="table-container">
       <div class="table-scroll-area">
-        <el-table v-loading="loading" :data="logs" height="100%" class="premium-table" row-class-name="premium-row" header-cell-class-name="premium-header">
-        <el-table-column prop="created_at" label="时间" width="170">
-          <template #default="{ row }">
-            <span class="mono-text">{{ formatDateTime(row.created_at) }}</span>
+        <el-table
+          v-loading="loading"
+          :data="logs"
+          height="100%"
+          class="premium-table"
+          row-class-name="premium-row"
+          header-cell-class-name="premium-header"
+        >
+          <el-table-column prop="created_at" label="时间" width="170">
+            <template #default="{ row }">
+              <span class="mono-text">{{ formatDateTime(row.created_at) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="asset_name" label="资产" min-width="120" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span>{{ row.asset_name || '—' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="delta" label="变动" width="140" align="right">
+            <template #default="{ row }">
+              <span
+                :class="[
+                  'mono-amount',
+                  row.delta > 0 ? 'income-text' : row.delta < 0 ? 'expense-text' : 'zero-text',
+                ]"
+              >
+                {{ row.delta > 0 ? '+' : '' }}{{ formatCurrency(row.delta) }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="balance_after" label="变动后余额" width="140" align="right">
+            <template #default="{ row }">
+              <span class="mono-text mf-amount-mask">{{ formatCurrency(row.balance_after) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="source_type" label="来源" width="120">
+            <template #default="{ row }">
+              <el-tag
+                :type="sourceTypeTag(row.source_type)"
+                effect="light"
+                class="type-badge"
+                round
+              >
+                {{ sourceTypeLabel(row.source_type) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="source_id" label="关联ID" width="100" align="center">
+            <template #default="{ row }">
+              <span class="mono-text">{{ row.source_id }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="note" label="备注" min-width="150" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span class="muted-text">{{ row.note || '—' }}</span>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <el-empty description="暂无资产变动日志" :image-size="72" />
           </template>
-        </el-table-column>
-        <el-table-column prop="asset_name" label="资产" min-width="120" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span>{{ row.asset_name || '—' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="delta" label="变动" width="140" align="right">
-          <template #default="{ row }">
-            <span :class="['mono-amount', row.delta > 0 ? 'income-text' : row.delta < 0 ? 'expense-text' : 'zero-text']">
-              {{ row.delta > 0 ? '+' : '' }}{{ formatCurrency(row.delta) }}
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="balance_after" label="变动后余额" width="140" align="right">
-          <template #default="{ row }">
-            <span class="mono-text mf-amount-mask">{{ formatCurrency(row.balance_after) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="source_type" label="来源" width="120">
-          <template #default="{ row }">
-            <el-tag :type="sourceTypeTag(row.source_type)" effect="light" class="type-badge" round>
-              {{ sourceTypeLabel(row.source_type) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="source_id" label="关联ID" width="100" align="center">
-          <template #default="{ row }">
-            <span class="mono-text">{{ row.source_id }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="note" label="备注" min-width="150" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span class="muted-text">{{ row.note || '—' }}</span>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="暂无资产变动日志" :image-size="72" />
-        </template>
-      </el-table>
+        </el-table>
       </div>
       <div v-if="total > 0" class="pagination-bar">
-        <el-pagination v-model:current-page="page" v-model:page-size="pageSize" :total="total" :page-sizes="[10, 20, 50, 100]" layout="total, sizes, prev, pager, next, jumper" background @current-change="loadData" @size-change="handleSizeChange" />
+        <el-pagination
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :total="total"
+          :page-sizes="[10, 20, 50, 100]"
+          layout="total, sizes, prev, pager, next, jumper"
+          background
+          @current-change="loadData"
+          @size-change="handleSizeChange"
+        />
       </div>
     </div>
   </div>
@@ -90,16 +116,25 @@ const page = ref(1)
 const pageSize = ref(20)
 const total = ref(0)
 
-const sourceTypeMap: Record<string, { label: string; tag: 'success' | 'warning' | 'info' | 'danger' }> = {
+const sourceTypeMap: Record<
+  string,
+  { label: string; tag: 'success' | 'warning' | 'info' | 'danger' }
+> = {
   daily_expense: { label: '日常收支', tag: 'danger' },
   transaction: { label: '交易', tag: 'info' },
   manual_adjust: { label: '手动调整', tag: 'warning' },
   transfer: { label: '转账', tag: 'success' },
 }
 
-function sourceTypeLabel(t: string) { return sourceTypeMap[t]?.label || t }
-function sourceTypeTag(t: string): 'success' | 'warning' | 'info' | 'danger' { return sourceTypeMap[t]?.tag || 'info' }
-function formatDateTime(s: string) { return s ? s.replace('T', ' ').slice(0, 16) : '—' }
+function sourceTypeLabel(t: string) {
+  return sourceTypeMap[t]?.label || t
+}
+function sourceTypeTag(t: string): 'success' | 'warning' | 'info' | 'danger' {
+  return sourceTypeMap[t]?.tag || 'info'
+}
+function formatDateTime(s: string) {
+  return s ? s.replace('T', ' ').slice(0, 16) : '—'
+}
 
 let loadReqSeq = 0
 
@@ -138,10 +173,7 @@ function resetFilters() {
 
 onMounted(async () => {
   try {
-    const [assetRes] = await Promise.allSettled([
-      assetsApi.list({ page_size: 500 }),
-      loadData(),
-    ])
+    const [assetRes] = await Promise.allSettled([assetsApi.list({ page_size: 500 }), loadData()])
     if (assetRes.status === 'fulfilled') {
       assets.value = assetRes.value.list
     }
@@ -153,7 +185,6 @@ onMounted(async () => {
 
 <style scoped>
 .audit-logs-page {
-
   background-color: var(--mf-background);
   height: 100%;
   overflow: hidden;
@@ -191,7 +222,8 @@ onMounted(async () => {
   margin-left: auto;
 }
 
-.search-btn, .reset-btn {
+.search-btn,
+.reset-btn {
   border-radius: var(--mf-radius-md);
 }
 

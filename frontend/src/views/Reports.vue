@@ -1,5 +1,5 @@
 <template>
-  <div class="reports-page" v-loading="loading">
+  <div v-loading="loading" class="reports-page">
     <!-- 打印专属抬头横幅（仅在打印/导出 PDF 时呈现） -->
     <div class="print-header-banner">
       <div class="print-logo-row">
@@ -34,22 +34,49 @@
                 <div class="report-card">
                   <div class="card-header">
                     <h3>月度收支</h3>
-                    <div style="display: flex; align-items: center; gap: 8px;">
-                      <el-date-picker v-model="reportMonth" type="month" value-format="YYYY-MM" size="small" class="date-picker-subtle" @change="loadMonthlyReport" :clearable="false" />
-                      <el-button size="small" link type="primary" @click="copilotStore.askWithContext(`结合 ${reportMonth} 月度收支与类别占比解读财务变化原因`)">
+                    <div style="display: flex; align-items: center; gap: 8px">
+                      <el-date-picker
+                        v-model="reportMonth"
+                        type="month"
+                        value-format="YYYY-MM"
+                        size="small"
+                        class="date-picker-subtle"
+                        :clearable="false"
+                        @change="loadMonthlyReport"
+                      />
+                      <el-button
+                        size="small"
+                        link
+                        type="primary"
+                        @click="
+                          copilotStore.askWithContext(
+                            `结合 ${reportMonth} 月度收支与类别占比解读财务变化原因`,
+                          )
+                        "
+                      >
                         <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" /> AI 解读
                       </el-button>
                     </div>
                   </div>
-                
+
                   <div class="metric-cards">
                     <div class="metric-card">
                       <div class="metric-label">总收入</div>
-                      <div class="metric-value" :class="positiveAmountClass(monthly?.total_income, 'income-text')">{{ formatCurrency(monthly?.total_income ?? 0) }}</div>
+                      <div
+                        class="metric-value"
+                        :class="positiveAmountClass(monthly?.total_income, 'income-text')"
+                      >
+                        {{ formatCurrency(monthly?.total_income ?? 0) }}
+                      </div>
                     </div>
                     <div class="metric-card">
                       <div class="metric-label">总支出</div>
-                      <div class="metric-value" :class="positiveAmountClass(monthly?.total_expense, 'expense-text')">{{ formatCurrency(monthly?.total_expense ?? 0) }}</div>
+                      <div
+                        class="metric-value"
+                        :class="positiveAmountClass(monthly?.total_expense, 'expense-text')"
+                      >
+                        {{ formatCurrency(monthly?.total_expense ?? 0) }}
+                      </div>
                     </div>
                     <div class="metric-card highlight">
                       <div class="metric-label">结余</div>
@@ -58,9 +85,12 @@
                       </div>
                     </div>
                   </div>
-                
+
                   <div class="chart-container">
-                    <ExpenseCategoryPie v-if="hasMonthlyExpenseCategories" :data="monthly?.by_category ?? []" />
+                    <ExpenseCategoryPie
+                      v-if="hasMonthlyExpenseCategories"
+                      :data="monthly?.by_category ?? []"
+                    />
                     <div v-else class="mf-empty-state mf-empty-sm">
                       <div class="mf-empty-circle"></div>
                       <p>本月暂无支出分类数据</p>
@@ -99,21 +129,34 @@
                       class="premium-table-small"
                       :header-cell-style="{ background: 'var(--mf-primary-light)' }"
                     >
-                      <el-table-column prop="tag_name" label="标签" min-width="120" show-overflow-tooltip>
+                      <el-table-column
+                        prop="tag_name"
+                        label="标签"
+                        min-width="120"
+                        show-overflow-tooltip
+                      >
                         <template #default="{ row }">
-                          <el-tag size="small" effect="plain" class="tag-plain">{{ row.tag_name }}</el-tag>
+                          <el-tag size="small" effect="plain" class="tag-plain">{{
+                            row.tag_name
+                          }}</el-tag>
                         </template>
                       </el-table-column>
                       <el-table-column prop="amount" label="金额" width="120" align="right">
                         <template #default="{ row }">
-                          <span class="mono-text mf-amount-mask">{{ formatCurrency(row.amount) }}</span>
+                          <span class="mono-text mf-amount-mask">{{
+                            formatCurrency(row.amount)
+                          }}</span>
                         </template>
                       </el-table-column>
                       <el-table-column prop="pct" label="占比" width="100" align="right">
                         <template #default="{ row }">
                           <div class="pct-cell">
                             <span>{{ (row.pct ?? 0).toFixed(1) }}%</span>
-                            <el-progress :percentage="row.pct ?? 0" :show-text="false" :stroke-width="4" />
+                            <el-progress
+                              :percentage="row.pct ?? 0"
+                              :show-text="false"
+                              :stroke-width="4"
+                            />
                           </div>
                         </template>
                       </el-table-column>
@@ -136,41 +179,75 @@
                   <div class="perf-grid">
                     <div class="perf-item">
                       <div class="perf-label">总交易笔数</div>
-                      <div class="perf-value" :class="(perf?.total_trades ?? 0) > 0 ? '' : 'zero-text'">{{ perf?.total_trades ?? 0 }}</div>
+                      <div
+                        class="perf-value"
+                        :class="(perf?.total_trades ?? 0) > 0 ? '' : 'zero-text'"
+                      >
+                        {{ perf?.total_trades ?? 0 }}
+                      </div>
                     </div>
                     <div class="perf-item">
                       <div class="perf-label">总收益</div>
-                      <div class="perf-value mf-amount-mask" :class="positiveAmountClass(perf?.total_gain, 'gain-text')">{{ formatCurrency(perf?.total_gain ?? 0) }}</div>
+                      <div
+                        class="perf-value mf-amount-mask"
+                        :class="positiveAmountClass(perf?.total_gain, 'gain-text')"
+                      >
+                        {{ formatCurrency(perf?.total_gain ?? 0) }}
+                      </div>
                     </div>
                     <div class="perf-item">
                       <div class="perf-label">总亏损</div>
-                      <div class="perf-value mf-amount-mask" :class="positiveAmountClass(perf?.total_loss, 'loss-text')">{{ formatCurrency(perf?.total_loss ?? 0) }}</div>
+                      <div
+                        class="perf-value mf-amount-mask"
+                        :class="positiveAmountClass(perf?.total_loss, 'loss-text')"
+                      >
+                        {{ formatCurrency(perf?.total_loss ?? 0) }}
+                      </div>
                     </div>
                     <div class="perf-item highlight">
                       <div class="perf-label">净收益</div>
-                      <div class="perf-value mf-amount-mask" :class="amountClass(perf?.net_gain, 'gain-text', 'loss-text')">
+                      <div
+                        class="perf-value mf-amount-mask"
+                        :class="amountClass(perf?.net_gain, 'gain-text', 'loss-text')"
+                      >
                         {{ formatCurrency(perf?.net_gain ?? 0) }}
                       </div>
                     </div>
                     <div class="perf-item">
                       <div class="perf-label">已实现盈亏</div>
-                      <div class="perf-value mf-amount-mask" :class="amountClass(perf?.realized_pnl, 'gain-text', 'loss-text')">
+                      <div
+                        class="perf-value mf-amount-mask"
+                        :class="amountClass(perf?.realized_pnl, 'gain-text', 'loss-text')"
+                      >
                         {{ formatCurrency(perf?.realized_pnl ?? 0) }}
                       </div>
                     </div>
                     <div class="perf-item">
                       <div class="perf-label">浮动盈亏</div>
-                      <div class="perf-value mf-amount-mask" :class="amountClass(perf?.floating_pnl, 'gain-text', 'loss-text')">
+                      <div
+                        class="perf-value mf-amount-mask"
+                        :class="amountClass(perf?.floating_pnl, 'gain-text', 'loss-text')"
+                      >
                         {{ formatCurrency(perf?.floating_pnl ?? 0) }}
                       </div>
                     </div>
                     <div class="perf-item">
                       <div class="perf-label">持仓市值</div>
-                      <div class="perf-value mf-amount-mask" :class="positiveAmountClass(perf?.total_market_value, 'asset-text')">{{ formatCurrency(perf?.total_market_value ?? 0) }}</div>
+                      <div
+                        class="perf-value mf-amount-mask"
+                        :class="positiveAmountClass(perf?.total_market_value, 'asset-text')"
+                      >
+                        {{ formatCurrency(perf?.total_market_value ?? 0) }}
+                      </div>
                     </div>
                     <div class="perf-item">
                       <div class="perf-label">持仓成本</div>
-                      <div class="perf-value mf-amount-mask" :class="(perf?.total_cost_basis_remaining ?? 0) > 0 ? '' : 'zero-text'">{{ formatCurrency(perf?.total_cost_basis_remaining ?? 0) }}</div>
+                      <div
+                        class="perf-value mf-amount-mask"
+                        :class="(perf?.total_cost_basis_remaining ?? 0) > 0 ? '' : 'zero-text'"
+                      >
+                        {{ formatCurrency(perf?.total_cost_basis_remaining ?? 0) }}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -193,7 +270,7 @@
                 <div class="report-card">
                   <div class="card-header">
                     <h3>净资产趋势</h3>
-                    <div style="display: flex; align-items: center; gap: 8px;">
+                    <div style="display: flex; align-items: center; gap: 8px">
                       <div class="radio-group-subtle">
                         <el-radio-group v-model="trendPeriod" size="small">
                           <el-radio-button value="30d">近30天</el-radio-button>
@@ -201,7 +278,16 @@
                           <el-radio-button value="365d">近1年</el-radio-button>
                         </el-radio-group>
                       </div>
-                      <el-button size="small" link type="primary" @click="copilotStore.askWithContext(`基于近 ${trendPeriod} 净值趋势给出下月资产配置与储蓄建议`)">
+                      <el-button
+                        size="small"
+                        link
+                        type="primary"
+                        @click="
+                          copilotStore.askWithContext(
+                            `基于近 ${trendPeriod} 净值趋势给出下月资产配置与储蓄建议`,
+                          )
+                        "
+                      >
                         <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" /> AI 解读
                       </el-button>
                     </div>
@@ -222,24 +308,43 @@
                   <div class="card-header">
                     <h3>资产分布</h3>
                   </div>
-                
+
                   <div class="asset-summary-list">
                     <div class="summary-item">
                       <span class="label">总资产</span>
-                      <span class="value mf-amount-mask" :class="positiveAmountClass(assetBreakdown?.total_assets, 'asset-text')">{{ formatCurrency(assetBreakdown?.total_assets ?? 0) }}</span>
+                      <span
+                        class="value mf-amount-mask"
+                        :class="positiveAmountClass(assetBreakdown?.total_assets, 'asset-text')"
+                        >{{ formatCurrency(assetBreakdown?.total_assets ?? 0) }}</span
+                      >
                     </div>
                     <div class="summary-item">
                       <span class="label">总负债</span>
-                      <span class="value mf-amount-mask" :class="positiveAmountClass(Math.abs(assetBreakdown?.total_liabilities ?? 0), 'liability-text')">{{ formatCurrency(assetBreakdown?.total_liabilities ?? 0) }}</span>
+                      <span
+                        class="value mf-amount-mask"
+                        :class="
+                          positiveAmountClass(
+                            Math.abs(assetBreakdown?.total_liabilities ?? 0),
+                            'liability-text',
+                          )
+                        "
+                        >{{ formatCurrency(assetBreakdown?.total_liabilities ?? 0) }}</span
+                      >
                     </div>
                     <div class="summary-item total">
                       <span class="label">净资产</span>
-                      <span class="value mf-amount-mask" :class="amountClass(assetBreakdown?.net_worth, 'asset-text', 'expense-text')">{{ formatCurrency(assetBreakdown?.net_worth ?? 0) }}</span>
+                      <span
+                        class="value mf-amount-mask"
+                        :class="
+                          amountClass(assetBreakdown?.net_worth, 'asset-text', 'expense-text')
+                        "
+                        >{{ formatCurrency(assetBreakdown?.net_worth ?? 0) }}</span
+                      >
                     </div>
                   </div>
-                
+
                   <el-divider border-style="dashed" style="margin: 12px 0" />
-                
+
                   <div class="chart-container">
                     <AssetBreakdownPie v-if="assetPieData.length > 0" :data="assetPieData" />
                     <div v-else class="mf-empty-state mf-empty-sm">
@@ -266,28 +371,44 @@
             <div class="metric-cards fx-metrics">
               <div class="metric-card">
                 <div class="metric-label">境外资产现值 (折算 CNY)</div>
-                <div class="metric-value">{{ formatCurrency(fxPnlData.total_foreign_market_base) }}</div>
+                <div class="metric-value">
+                  {{ formatCurrency(fxPnlData.total_foreign_market_base) }}
+                </div>
               </div>
               <div class="metric-card">
                 <div class="metric-label">境外资产原成本 (折算 CNY)</div>
-                <div class="metric-value">{{ formatCurrency(fxPnlData.total_foreign_cost_base) }}</div>
+                <div class="metric-value">
+                  {{ formatCurrency(fxPnlData.total_foreign_cost_base) }}
+                </div>
               </div>
               <div class="metric-card">
                 <div class="metric-label">资产自身价格盈亏</div>
-                <div class="metric-value" :class="amountClass(fxPnlData.total_asset_pnl_base, 'gain-text', 'loss-text')">
-                  {{ fxPnlData.total_asset_pnl_base > 0 ? '+' : '' }}{{ formatCurrency(fxPnlData.total_asset_pnl_base) }}
+                <div
+                  class="metric-value"
+                  :class="amountClass(fxPnlData.total_asset_pnl_base, 'gain-text', 'loss-text')"
+                >
+                  {{ fxPnlData.total_asset_pnl_base > 0 ? '+' : ''
+                  }}{{ formatCurrency(fxPnlData.total_asset_pnl_base) }}
                 </div>
               </div>
               <div class="metric-card highlight">
                 <div class="metric-label">纯汇率波动损益 (FX PnL)</div>
-                <div class="metric-value" :class="amountClass(fxPnlData.total_fx_pnl_base, 'gain-text', 'loss-text')">
-                  {{ fxPnlData.total_fx_pnl_base > 0 ? '+' : '' }}{{ formatCurrency(fxPnlData.total_fx_pnl_base) }}
+                <div
+                  class="metric-value"
+                  :class="amountClass(fxPnlData.total_fx_pnl_base, 'gain-text', 'loss-text')"
+                >
+                  {{ fxPnlData.total_fx_pnl_base > 0 ? '+' : ''
+                  }}{{ formatCurrency(fxPnlData.total_fx_pnl_base) }}
                 </div>
               </div>
               <div class="metric-card">
                 <div class="metric-label">综合总盈亏 (CNY)</div>
-                <div class="metric-value" :class="amountClass(fxPnlData.total_combined_pnl_base, 'gain-text', 'loss-text')">
-                  {{ fxPnlData.total_combined_pnl_base > 0 ? '+' : '' }}{{ formatCurrency(fxPnlData.total_combined_pnl_base) }}
+                <div
+                  class="metric-value"
+                  :class="amountClass(fxPnlData.total_combined_pnl_base, 'gain-text', 'loss-text')"
+                >
+                  {{ fxPnlData.total_combined_pnl_base > 0 ? '+' : ''
+                  }}{{ formatCurrency(fxPnlData.total_combined_pnl_base) }}
                 </div>
               </div>
             </div>
@@ -298,38 +419,90 @@
                 <h3>外币资产汇兑收益与价格回报拆解</h3>
               </div>
               <el-table :data="fxPnlData.assets" stripe size="small" class="premium-table">
-                <el-table-column prop="asset_name" label="资产名称" min-width="140" show-overflow-tooltip />
+                <el-table-column
+                  prop="asset_name"
+                  label="资产名称"
+                  min-width="140"
+                  show-overflow-tooltip
+                />
                 <el-table-column prop="currency" label="币种" width="80" align="center" />
                 <el-table-column prop="cost_basis_orig" label="原币成本" width="110" align="right">
-                  <template #default="{ row }"><span class="mf-amount-mask">{{ Number(row.cost_basis_orig).toLocaleString() }}</span></template>
+                  <template #default="{ row }"
+                    ><span class="mf-amount-mask">{{
+                      Number(row.cost_basis_orig).toLocaleString()
+                    }}</span></template
+                  >
                 </el-table-column>
-                <el-table-column prop="current_value_orig" label="原币现值" width="110" align="right">
-                  <template #default="{ row }"><span class="mf-amount-mask">{{ Number(row.current_value_orig).toLocaleString() }}</span></template>
+                <el-table-column
+                  prop="current_value_orig"
+                  label="原币现值"
+                  width="110"
+                  align="right"
+                >
+                  <template #default="{ row }"
+                    ><span class="mf-amount-mask">{{
+                      Number(row.current_value_orig).toLocaleString()
+                    }}</span></template
+                  >
                 </el-table-column>
                 <el-table-column prop="cost_fx_rate" label="买入汇率" width="100" align="right">
                   <template #default="{ row }">{{ Number(row.cost_fx_rate).toFixed(4) }}</template>
                 </el-table-column>
                 <el-table-column prop="current_fx_rate" label="当前汇率" width="100" align="right">
-                  <template #default="{ row }">{{ Number(row.current_fx_rate).toFixed(4) }}</template>
+                  <template #default="{ row }">{{
+                    Number(row.current_fx_rate).toFixed(4)
+                  }}</template>
                 </el-table-column>
-                <el-table-column prop="asset_pnl_base" label="资产标的盈亏 (¥)" width="130" align="right">
+                <el-table-column
+                  prop="asset_pnl_base"
+                  label="资产标的盈亏 (¥)"
+                  width="130"
+                  align="right"
+                >
                   <template #default="{ row }">
-                    <span :class="['mf-amount-mask', amountClass(row.asset_pnl_base, 'gain-text', 'loss-text')]">
-                      {{ row.asset_pnl_base > 0 ? '+' : '' }}{{ Number(row.asset_pnl_base).toFixed(2) }}
+                    <span
+                      :class="[
+                        'mf-amount-mask',
+                        amountClass(row.asset_pnl_base, 'gain-text', 'loss-text'),
+                      ]"
+                    >
+                      {{ row.asset_pnl_base > 0 ? '+' : ''
+                      }}{{ Number(row.asset_pnl_base).toFixed(2) }}
                     </span>
                   </template>
                 </el-table-column>
-                <el-table-column prop="fx_pnl_base" label="汇率波动损益 (¥)" width="130" align="right">
+                <el-table-column
+                  prop="fx_pnl_base"
+                  label="汇率波动损益 (¥)"
+                  width="130"
+                  align="right"
+                >
                   <template #default="{ row }">
-                    <span :class="['mf-amount-mask', amountClass(row.fx_pnl_base, 'gain-text', 'loss-text')]">
+                    <span
+                      :class="[
+                        'mf-amount-mask',
+                        amountClass(row.fx_pnl_base, 'gain-text', 'loss-text'),
+                      ]"
+                    >
                       {{ row.fx_pnl_base > 0 ? '+' : '' }}{{ Number(row.fx_pnl_base).toFixed(2) }}
                     </span>
                   </template>
                 </el-table-column>
-                <el-table-column prop="combined_pnl_base" label="综合总回报 (¥)" width="130" align="right">
+                <el-table-column
+                  prop="combined_pnl_base"
+                  label="综合总回报 (¥)"
+                  width="130"
+                  align="right"
+                >
                   <template #default="{ row }">
-                    <span :class="['mf-amount-mask', amountClass(row.combined_pnl_base, 'gain-text', 'loss-text')]">
-                      {{ row.combined_pnl_base > 0 ? '+' : '' }}{{ Number(row.combined_pnl_base).toFixed(2) }}
+                    <span
+                      :class="[
+                        'mf-amount-mask',
+                        amountClass(row.combined_pnl_base, 'gain-text', 'loss-text'),
+                      ]"
+                    >
+                      {{ row.combined_pnl_base > 0 ? '+' : ''
+                      }}{{ Number(row.combined_pnl_base).toFixed(2) }}
                     </span>
                   </template>
                 </el-table-column>
@@ -391,9 +564,25 @@ usePageCopilotContext(() => ({
   },
   label: `财务报表 · ${reportMonth.value}`,
   suggestions: [
-    { id: 'rep-month', label: '解读本月收支与净资产变动', mode: 'send', prompt: `结合 ${reportMonth.value} 月度收支与类别占比解读本月财务变化原因` },
-    { id: 'rep-review', label: '月末财务深度复盘', mode: 'workflow', workflowId: 'wf_monthly_review', workflowParams: { month: reportMonth.value } },
-    { id: 'rep-trend', label: '基于走势给出下月配置建议', mode: 'send', prompt: `基于近 ${trendPeriod.value} 净值曲线给出下月配置与储蓄建议` },
+    {
+      id: 'rep-month',
+      label: '解读本月收支与净资产变动',
+      mode: 'send',
+      prompt: `结合 ${reportMonth.value} 月度收支与类别占比解读本月财务变化原因`,
+    },
+    {
+      id: 'rep-review',
+      label: '月末财务深度复盘',
+      mode: 'workflow',
+      workflowId: 'wf_monthly_review',
+      workflowParams: { month: reportMonth.value },
+    },
+    {
+      id: 'rep-trend',
+      label: '基于走势给出下月配置建议',
+      mode: 'send',
+      prompt: `基于近 ${trendPeriod.value} 净值曲线给出下月配置与储蓄建议`,
+    },
   ],
 }))
 
@@ -418,12 +607,11 @@ const hasMonthlyExpenseCategories = computed(() => {
 const hasExpenseData = computed(() => {
   const m = monthly.value
   const hasMonthly = Boolean(
-    m && (
-      Number(m.total_income || 0) !== 0 ||
+    m &&
+    (Number(m.total_income || 0) !== 0 ||
       Number(m.total_expense || 0) !== 0 ||
       (m.by_category?.length ?? 0) > 0 ||
-      (m.daily_breakdown?.length ?? 0) > 0
-    )
+      (m.daily_breakdown?.length ?? 0) > 0),
   )
   const hasTrend = Boolean(trend.value?.labels?.length)
   const hasTags = Boolean(tagBreakdown.value?.items?.length)
@@ -434,13 +622,12 @@ const hasExpenseData = computed(() => {
 const hasAssetData = computed(() => {
   const ab = assetBreakdown.value
   return Boolean(
-    ab && (
-      Number(ab.total_assets || 0) !== 0 ||
+    ab &&
+    (Number(ab.total_assets || 0) !== 0 ||
       Number(ab.total_liabilities || 0) !== 0 ||
       Number(ab.net_worth || 0) !== 0 ||
       (ab.assets?.length ?? 0) > 0 ||
-      (ab.liabilities?.length ?? 0) > 0
-    )
+      (ab.liabilities?.length ?? 0) > 0),
   )
 })
 
@@ -485,7 +672,7 @@ async function loadAll() {
     if (fx.status === 'fulfilled') fxPnlData.value = fx.value
 
     const results = [m, t, at, ab, tb, p, fx]
-    const failures = results.filter(r => r.status === 'rejected')
+    const failures = results.filter((r) => r.status === 'rejected')
     if (failures.length > 0) {
       ElMessage.warning(`部分报表数据加载失败（${failures.length}/${results.length}）`)
     }
@@ -549,7 +736,6 @@ onMounted(loadAll)
 
 <style scoped>
 .reports-page {
-
   background-color: var(--mf-background);
   height: 100%;
   overflow: hidden;

@@ -1,9 +1,7 @@
 // frontend/tests/market-indices.spec.ts
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import ElementPlus from 'element-plus'
 import IndexCard from '@/components/market/IndexCard.vue'
 import MarketClocksRibbon from '@/components/market/MarketClocksRibbon.vue'
 import IndicesFilterBar from '@/components/market/IndicesFilterBar.vue'
@@ -64,8 +62,22 @@ describe('Market Components', () => {
   it('renders sleep tag in MarketClocksRibbon when all markets are closed', () => {
     const store = useMarketStore()
     store.marketClocks = [
-      { market: 'SSE_SZSE', name: 'A股', timezone: 'Asia/Shanghai', status: 'closed', open_time: '09:30', close_time: '15:00' },
-      { market: 'HKEX', name: '港股', timezone: 'Asia/Hong_Kong', status: 'closed', open_time: '09:30', close_time: '16:00' },
+      {
+        market: 'SSE_SZSE',
+        name: 'A股',
+        timezone: 'Asia/Shanghai',
+        status: 'closed',
+        open_time: '09:30',
+        close_time: '15:00',
+      },
+      {
+        market: 'HKEX',
+        name: '港股',
+        timezone: 'Asia/Hong_Kong',
+        status: 'closed',
+        open_time: '09:30',
+        close_time: '16:00',
+      },
     ]
     const wrapper = mount(MarketClocksRibbon)
     expect(wrapper.find('.sleep-tag').exists()).toBe(true)
@@ -108,7 +120,8 @@ describe('Market Components', () => {
         stubs: {
           'el-drawer': {
             props: ['modelValue', 'title'],
-            template: '<div class="el-drawer" v-if="modelValue"><div class="drawer-title">{{ title }}</div><slot /></div>',
+            template:
+              '<div class="el-drawer" v-if="modelValue"><div class="drawer-title">{{ title }}</div><slot /></div>',
           },
         },
       },

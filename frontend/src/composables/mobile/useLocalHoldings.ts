@@ -13,16 +13,18 @@ export interface LocalHoldingsResult {
 /** 仅投资类资产、当前价值按 quantity*net_value 近似、已实现盈亏置 0 */
 export function deriveLocalHoldings(): LocalHoldingsResult {
   const activeLedgerId = Number(localStorage.getItem('minefolio_active_ledger_id') || 0)
-  const rows = rowsFrom(query(
-    `SELECT a.id, a.name, a.currency, a.quantity, a.net_value, a.cost_basis, c.asset_type
+  const rows = rowsFrom(
+    query(
+      `SELECT a.id, a.name, a.currency, a.quantity, a.net_value, a.cost_basis, c.asset_type
      FROM assets a
      JOIN categories c ON c.id = a.category_id
      WHERE a.__deleted = 0 AND c.__deleted = 0
        AND c.asset_type IN ('stock', 'fund', 'bond', 'crypto')
        AND (a.ledger_id = ? OR a.ledger_id = 0)
      ORDER BY a.id ASC`,
-    [activeLedgerId]
-  ))
+      [activeLedgerId],
+    ),
+  )
 
   const holdings: HoldingsItem[] = rows.map((r) => {
     const quantity = Number(r.quantity ?? 0)
@@ -53,7 +55,8 @@ export function deriveLocalHoldings(): LocalHoldingsResult {
     total_cost_basis: totalCostBasis,
     total_floating_pnl: totalFloatingPnl,
     total_realized_pnl: 0,
-    floating_pct: totalCostBasis > 0 ? Math.round((totalFloatingPnl / totalCostBasis) * 1000) / 10 : 0,
+    floating_pct:
+      totalCostBasis > 0 ? Math.round((totalFloatingPnl / totalCostBasis) * 1000) / 10 : 0,
   }
 
   return { report: { summary, holdings }, approximate: true }

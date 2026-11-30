@@ -7,35 +7,22 @@
       subtitle="基于 Agent Skills 规范的领域专属技能，对话分析时通过 use_skill 自动激活并遵循专业准则。"
     >
       <template #actions>
-        <el-button
-          plain
-          @click="$router.push('/mcp')"
-        >
+        <el-button plain @click="$router.push('/mcp')">
           <Icon icon="ph:plugs-connected-duotone" class="btn-icon" />
           MCP 工具箱
         </el-button>
 
-        <el-button
-          plain
-          :loading="resetting"
-          @click="handleResetDefaults"
-        >
+        <el-button plain :loading="resetting" @click="handleResetDefaults">
           <Icon icon="ph:arrow-counter-clockwise-duotone" class="btn-icon" />
           重置预置技能
         </el-button>
 
-        <el-button
-          plain
-          @click="openImport"
-        >
+        <el-button plain @click="openImport">
           <Icon icon="ph:file-arrow-up-duotone" class="btn-icon" />
           导入 SKILL.md
         </el-button>
 
-        <el-button
-          type="primary"
-          @click="openCreate"
-        >
+        <el-button type="primary" @click="openCreate">
           <Icon icon="ph:plus-bold" class="btn-icon" />
           新建技能
         </el-button>
@@ -67,9 +54,7 @@
       </div>
 
       <div class="toggle-stats-wrap">
-        <el-checkbox v-model="enabledOnly">
-          仅显示已启用
-        </el-checkbox>
+        <el-checkbox v-model="enabledOnly"> 仅显示已启用 </el-checkbox>
 
         <div class="stats-pills">
           <span class="pill-item">
@@ -103,11 +88,7 @@
           />
         </div>
 
-        <el-empty
-          v-else-if="!loading"
-          description="未检索到匹配的 AI 专属技能"
-          class="empty-state"
-        >
+        <el-empty v-else-if="!loading" description="未检索到匹配的 AI 专属技能" class="empty-state">
           <template #extra>
             <el-button type="primary" plain @click="openCreate">新建第一个技能</el-button>
             <el-button plain @click="handleResetDefaults">恢复预置金融技能</el-button>
@@ -165,15 +146,15 @@ const dialogRef = ref<InstanceType<typeof SkillDialog>>()
 const importDialogRef = ref<InstanceType<typeof SkillImportDialog>>()
 
 const enabledCount = computed(() => {
-  return skills.value.filter(s => Number(s.enabled) === 1).length
+  return skills.value.filter((s) => Number(s.enabled) === 1).length
 })
 
 const l3Count = computed(() => {
-  return skills.value.filter(s => !!(s.exec_path && s.exec_path.trim().length > 0)).length
+  return skills.value.filter((s) => !!(s.exec_path && s.exec_path.trim().length > 0)).length
 })
 
 const filteredSkills = computed(() => {
-  return skills.value.filter(s => {
+  return skills.value.filter((s) => {
     if (enabledOnly.value && Number(s.enabled) !== 1) {
       return false
     }
@@ -204,7 +185,7 @@ async function loadSkills() {
       page_size: pageSize.value,
     })
     if (reqId !== loadSkillsReqSeq) return
-    skills.value = (res.list || []).map(s => ({
+    skills.value = (res.list || []).map((s) => ({
       ...s,
       id: Number(s.id),
       enabled: Number(s.enabled) === 1 ? 1 : 0,
@@ -248,7 +229,7 @@ function handleTest(skill: AiSkill) {
 }
 
 function handleToggle(skill: AiSkill, enabled: boolean) {
-  const target = skills.value.find(s => s.id === skill.id)
+  const target = skills.value.find((s) => s.id === skill.id)
   if (target) {
     target.enabled = enabled ? 1 : 0
   }
@@ -264,7 +245,7 @@ async function handleDelete(skill: AiSkill) {
         confirmButtonText: '删除',
         cancelButtonText: '取消',
         type: 'warning',
-      }
+      },
     )
   } catch {
     return
@@ -315,7 +296,7 @@ async function handleResetDefaults() {
         confirmButtonText: '确认重置',
         cancelButtonText: '取消',
         type: 'info',
-      }
+      },
     )
     resetting.value = true
     await resetDefaultSkills()

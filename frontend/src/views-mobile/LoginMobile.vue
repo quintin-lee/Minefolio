@@ -29,7 +29,9 @@
     />
 
     <div v-if="isTwoFactorStep" class="two-factor-mobile-box">
-      <p class="two-factor-hint">当前账号已开启两步验证，请输入身份验证器动态码或 8 位应急备用码：</p>
+      <p class="two-factor-hint">
+        当前账号已开启两步验证，请输入身份验证器动态码或 8 位应急备用码：
+      </p>
       <el-form label-position="top" @submit.prevent>
         <el-form-item label="动态验证码 / 备用码">
           <div class="two-factor-input-row">
@@ -53,9 +55,7 @@
           验证并登录
         </el-button>
         <div class="switch-mode-mobile">
-          <el-button link type="info" @click="handleBackToPassword">
-            返回密码登录
-          </el-button>
+          <el-button link type="info" @click="handleBackToPassword"> 返回密码登录 </el-button>
         </div>
       </el-form>
     </div>
@@ -183,7 +183,9 @@ async function handlePasteCode() {
         return
       }
     }
-  } catch {}
+  } catch {
+    /* clipboard unavailable */
+  }
   ElMessage.info('未能自动读取剪贴板，请长按输入框选择粘贴')
 }
 
@@ -211,7 +213,6 @@ async function submit() {
   }
 
   loading.value = true
-  let isNetworkErr = false
   try {
     if (isRegister.value) {
       await auth.register(form.username, form.password)
@@ -233,11 +234,13 @@ async function submit() {
       router.replace('/m/dashboard')
     }
   } catch (e: any) {
-    isNetworkErr = isNetworkError(e)
+    const isNetworkErr = isNetworkError(e)
     if (isNetworkErr) {
       ElMessage.error('无法连接到服务端，请点击上方“服务端”检查地址与网络')
     } else if (e?.crypto_failed) {
-      ElMessage.error('密码加密失败：当前环境不支持 WebCrypto，请确认服务端使用 HTTPS 或 localhost 访问')
+      ElMessage.error(
+        '密码加密失败：当前环境不支持 WebCrypto，请确认服务端使用 HTTPS 或 localhost 访问',
+      )
     } else {
       ElMessage.error(e?.response?.data?.message || (isRegister.value ? '注册失败' : '登录失败'))
     }
@@ -264,14 +267,13 @@ async function handle2FaSubmit() {
   }
   twoFactorCode.value = cleanCode
   loading.value = true
-  let isNetworkErr = false
   try {
     await auth.verify2FaLogin(tempToken.value, cleanCode)
     clear2FaTempSession()
     ElMessage.success('登录成功')
     router.replace('/m/dashboard')
   } catch (e: any) {
-    isNetworkErr = isNetworkError(e)
+    const isNetworkErr = isNetworkError(e)
     if (isNetworkErr) {
       ElMessage.error('无法连接到服务端，请点击上方“服务端”检查地址与网络')
     } else {
@@ -296,7 +298,8 @@ async function handle2FaSubmit() {
 
 <style scoped>
 .login-mobile {
-  padding: calc(40px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
+  padding: calc(40px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right))
+    calc(24px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
   gap: 20px;

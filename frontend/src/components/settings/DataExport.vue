@@ -4,12 +4,7 @@
       <h3>{{ t('settings.exportData') }}</h3>
     </div>
     <p class="export-hint">{{ t('settings.exportHint') }}</p>
-    <el-button
-      type="primary"
-      class="action-btn"
-      @click="handleExport"
-      :loading="exporting"
-    >
+    <el-button type="primary" class="action-btn" :loading="exporting" @click="handleExport">
       {{ t('settings.exportButton') }}
     </el-button>
   </div>

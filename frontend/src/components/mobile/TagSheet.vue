@@ -12,7 +12,9 @@
         <el-input v-model="form.color" placeholder="#ff5722" />
       </el-form-item>
     </el-form>
-    <el-button type="primary" size="large" :loading="saving" class="save-btn" @click="save">保存</el-button>
+    <el-button type="primary" size="large" :loading="saving" class="save-btn" @click="save"
+      >保存</el-button
+    >
   </el-drawer>
 </template>
 
@@ -32,11 +34,14 @@ const visible = computed({
 const saving = ref(false)
 const form = reactive({ name: '', color: '' })
 
-watch(() => props.modelValue, (open) => {
-  if (!open) return
-  form.name = props.record?.name ?? ''
-  form.color = props.record?.color ?? ''
-})
+watch(
+  () => props.modelValue,
+  (open) => {
+    if (!open) return
+    form.name = props.record?.name ?? ''
+    form.color = props.record?.color ?? ''
+  },
+)
 
 async function save() {
   if (!form.name.trim()) {
@@ -60,7 +65,17 @@ async function save() {
 </script>
 
 <style scoped>
-.sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 0 8px; }
-.sheet-form { padding-top: 8px; }
-.save-btn { width: 100%; margin-top: 8px; }
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0 8px;
+}
+.sheet-form {
+  padding-top: 8px;
+}
+.save-btn {
+  width: 100%;
+  margin-top: 8px;
+}
 </style>

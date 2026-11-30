@@ -39,13 +39,7 @@
       </el-tab-pane>
     </el-tabs>
 
-    <el-form
-      ref="formRef"
-      :model="form"
-      :rules="rules"
-      label-position="top"
-      class="job-form"
-    >
+    <el-form ref="formRef" :model="form" :rules="rules" label-position="top" class="job-form">
       <!-- Base Info -->
       <div class="form-section-title">基本信息</div>
       <el-row :gutter="16">
@@ -82,7 +76,12 @@
       <div class="form-section-title">触发与调度配置</div>
       <template v-if="form.trigger_type === 'cron'">
         <el-form-item label="常用周期快捷选择">
-          <el-radio-group v-model="cronPreset" size="small" class="cron-presets-group" @change="applyCronPreset">
+          <el-radio-group
+            v-model="cronPreset"
+            size="small"
+            class="cron-presets-group"
+            @change="applyCronPreset"
+          >
             <el-radio-button value="0 8 * * *">每天早晨 08:00</el-radio-button>
             <el-radio-button value="0 18 * * 1-5">工作日收盘 18:00</el-radio-button>
             <el-radio-button value="0 21 * * *">每天晚间 21:00</el-radio-button>
@@ -103,7 +102,10 @@
             </template>
           </el-input>
           <div class="field-tip">
-            支持标准五段式 Cron。常用格式：<code>0 8 * * *</code> 每天 08:00；<code>0 18 * * 1-5</code> 周一至周五 18:00。
+            支持标准五段式 Cron。常用格式：<code>0 8 * * *</code> 每天 08:00；<code
+              >0 18 * * 1-5</code
+            >
+            周一至周五 18:00。
           </div>
         </el-form-item>
       </template>
@@ -189,9 +191,18 @@
         <template v-else>
           <el-form-item label="报表模板类型" prop="report_type">
             <el-select v-model="form.report_type" style="width: 100%">
-              <el-option label="每日资产盘后速报 (Daily Closing Report)" value="daily_closing_report" />
-              <el-option label="周度收益与归因分析 (Weekly PnL Summary)" value="weekly_pnl_summary" />
-              <el-option label="月度资产负债表 (Monthly Balance Sheet)" value="monthly_asset_audit" />
+              <el-option
+                label="每日资产盘后速报 (Daily Closing Report)"
+                value="daily_closing_report"
+              />
+              <el-option
+                label="周度收益与归因分析 (Weekly PnL Summary)"
+                value="weekly_pnl_summary"
+              />
+              <el-option
+                label="月度资产负债表 (Monthly Balance Sheet)"
+                value="monthly_asset_audit"
+              />
             </el-select>
           </el-form-item>
 
@@ -257,11 +268,7 @@
     <template #footer>
       <div class="dialog-footer">
         <el-button @click="visible = false">取消</el-button>
-        <el-button
-          type="primary"
-          :loading="saving"
-          @click="handleSave"
-        >
+        <el-button type="primary" :loading="saving" @click="handleSave">
           {{ isEdit ? '保存修改' : '立即创建' }}
         </el-button>
       </div>
@@ -320,7 +327,7 @@ const form = reactive({
   include_positions: true,
   include_cashflow: true,
   delivery_channel: 'user_default' as DeliveryChannel,
-  custom_webhook_url: ''
+  custom_webhook_url: '',
 })
 
 const rules: FormRules = {
@@ -339,8 +346,8 @@ const rules: FormRules = {
         }
         callback()
       },
-      trigger: 'blur'
-    }
+      trigger: 'blur',
+    },
   ],
   ai_prompt: [
     {
@@ -352,8 +359,8 @@ const rules: FormRules = {
         }
         callback()
       },
-      trigger: 'blur'
-    }
+      trigger: 'blur',
+    },
   ],
   custom_webhook_url: [
     {
@@ -368,9 +375,9 @@ const rules: FormRules = {
         }
         callback()
       },
-      trigger: 'blur'
-    }
-  ]
+      trigger: 'blur',
+    },
+  ],
 }
 
 const applyCronPreset = (val: string | number | boolean | undefined) => {
@@ -490,7 +497,8 @@ const open = (job?: ScheduledJob) => {
     form.cron_expr = '0 8 * * *'
     cronPreset.value = '0 8 * * *'
     form.event_name = 'daily_summary_event'
-    form.ai_prompt = '分析当前投资组合的集中度与风险暴露，结合近期市场大盘走势，生成一份精炼的投资早报。'
+    form.ai_prompt =
+      '分析当前投资组合的集中度与风险暴露，结合近期市场大盘走势，生成一份精炼的投资早报。'
     form.with_holdings = true
     form.with_web_search = false
     form.report_type = 'daily_closing_report'
@@ -518,17 +526,17 @@ const handleSave = async () => {
           return {}
         }
       })()
-    : (activeTab.value === 'ai_prompt'
-        ? {
-            prompt: form.ai_prompt.trim(),
-            with_holdings: form.with_holdings,
-            with_web_search: form.with_web_search
-          }
-        : {
-            report_type: form.report_type,
-            include_positions: form.include_positions,
-            include_cashflow: form.include_cashflow
-          })
+    : activeTab.value === 'ai_prompt'
+      ? {
+          prompt: form.ai_prompt.trim(),
+          with_holdings: form.with_holdings,
+          with_web_search: form.with_web_search,
+        }
+      : {
+          report_type: form.report_type,
+          include_positions: form.include_positions,
+          include_cashflow: form.include_cashflow,
+        }
 
   const deliveryConfigObj =
     form.delivery_channel === 'custom_webhook'
@@ -545,7 +553,7 @@ const handleSave = async () => {
         trigger_config: JSON.stringify(triggerConfigObj),
         payload_config: JSON.stringify(payloadConfigObj),
         delivery_channel: form.delivery_channel,
-        delivery_config: JSON.stringify(deliveryConfigObj)
+        delivery_config: JSON.stringify(deliveryConfigObj),
       })
       ElMessage.success('定时任务更新成功')
     } else {
@@ -557,7 +565,7 @@ const handleSave = async () => {
         trigger_config: JSON.stringify(triggerConfigObj),
         payload_config: JSON.stringify(payloadConfigObj),
         delivery_channel: form.delivery_channel,
-        delivery_config: JSON.stringify(deliveryConfigObj)
+        delivery_config: JSON.stringify(deliveryConfigObj),
       })
       ElMessage.success('定时任务创建成功')
     }
@@ -571,7 +579,7 @@ const handleSave = async () => {
 }
 
 defineExpose({
-  open
+  open,
 })
 </script>
 

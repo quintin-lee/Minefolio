@@ -31,7 +31,7 @@ export function isAsyncTaskSubmission(val: unknown): val is AsyncTaskSubmission 
     val &&
     typeof val === 'object' &&
     typeof (val as AsyncTaskSubmission).task_id === 'number' &&
-    (val as AsyncTaskSubmission).task_id > 0
+    (val as AsyncTaskSubmission).task_id > 0,
   )
 }
 
@@ -51,9 +51,16 @@ export class TaskCancelledError extends Error {
 
 export const tasksApi = {
   get: <T = unknown>(id: number, signal?: AbortSignal) =>
-    signal ? http.get<AsyncTask<T>>(`/tasks/${id}`, { signal }) : http.get<AsyncTask<T>>(`/tasks/${id}`),
-  list: (params?: { status?: string; task_type?: string; page?: number; page_size?: number; limit?: number }) =>
-    http.get<PageResult<AsyncTask>>('/tasks', { params }),
+    signal
+      ? http.get<AsyncTask<T>>(`/tasks/${id}`, { signal })
+      : http.get<AsyncTask<T>>(`/tasks/${id}`),
+  list: (params?: {
+    status?: string
+    task_type?: string
+    page?: number
+    page_size?: number
+    limit?: number
+  }) => http.get<PageResult<AsyncTask>>('/tasks', { params }),
 }
 
 function waitWithSignal(ms: number, signal?: AbortSignal): Promise<void> {

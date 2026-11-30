@@ -2,7 +2,7 @@
   <div class="ai-traces-page">
     <PageHeader :title="t('nav.aiTraces')" />
 
-    <div class="stats-bar" v-if="stats && (stats.total_traces ?? 0) > 0">
+    <div v-if="stats && (stats.total_traces ?? 0) > 0" class="stats-bar">
       <div class="stat-card">
         <div class="stat-value">{{ stats.total_traces ?? 0 }}</div>
         <div class="stat-label">总调用次数</div>
@@ -28,10 +28,20 @@
     <div class="filter-panel">
       <el-form :inline="true" :model="filters" class="premium-filters">
         <el-form-item label="供应商">
-          <el-input v-model="filters.provider" placeholder="如 deepseek" clearable class="filter-select" />
+          <el-input
+            v-model="filters.provider"
+            placeholder="如 deepseek"
+            clearable
+            class="filter-select"
+          />
         </el-form-item>
         <el-form-item label="模型">
-          <el-input v-model="filters.model" placeholder="如 deepseek-chat" clearable class="filter-select" />
+          <el-input
+            v-model="filters.model"
+            placeholder="如 deepseek-chat"
+            clearable
+            class="filter-select"
+          />
         </el-form-item>
         <el-form-item class="filter-actions">
           <el-button type="primary" class="search-btn" @click="loadData">查询</el-button>
@@ -40,63 +50,83 @@
       </el-form>
     </div>
 
-    <div class="table-container" v-loading="loading">
+    <div v-loading="loading" class="table-container">
       <div class="table-scroll-area">
-        <el-table :data="traces" height="100%" class="premium-table" row-class-name="premium-row" header-cell-class-name="premium-header">
-        <el-table-column prop="created_at" label="时间" width="170">
-          <template #default="{ row }">
-            <span class="mono-text">{{ formatDateTime(row.created_at) }}</span>
+        <el-table
+          :data="traces"
+          height="100%"
+          class="premium-table"
+          row-class-name="premium-row"
+          header-cell-class-name="premium-header"
+        >
+          <el-table-column prop="created_at" label="时间" width="170">
+            <template #default="{ row }">
+              <span class="mono-text">{{ formatDateTime(row.created_at) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="provider" label="供应商" width="100">
+            <template #default="{ row }">
+              <span>{{ row.provider || '—' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="model" label="模型" min-width="140" show-overflow-tooltip>
+            <template #default="{ row }">
+              <span class="mono-text">{{ row.model || '—' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="total_tokens" label="Token" width="80" align="right">
+            <template #default="{ row }">
+              <span class="mono-text">{{ row.total_tokens ?? 0 }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="latency_ms" label="延迟" width="90" align="right">
+            <template #default="{ row }">
+              <span class="mono-text">{{ formatMs(row.latency_ms) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="first_token_ms" label="首 Token" width="90" align="right">
+            <template #default="{ row }">
+              <span class="mono-text">{{ formatMs(row.first_token_ms) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="tokens_per_sec" label="tok/s" width="80" align="right">
+            <template #default="{ row }">
+              <span class="mono-text">{{ formatTps(row.tokens_per_sec) }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="status" label="状态" width="80" align="center">
+            <template #default="{ row }">
+              <el-tag
+                :type="row.status === 'ok' ? 'success' : 'danger'"
+                effect="light"
+                round
+                size="small"
+              >
+                {{ row.status === 'ok' ? '成功' : '失败' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="80" align="center">
+            <template #default="{ row }">
+              <el-button type="primary" link @click="openDetail(row.id)">详情</el-button>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <el-empty description="暂无 AI 对话追踪记录" :image-size="72" />
           </template>
-        </el-table-column>
-        <el-table-column prop="provider" label="供应商" width="100">
-          <template #default="{ row }">
-            <span>{{ row.provider || '—' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="model" label="模型" min-width="140" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span class="mono-text">{{ row.model || '—' }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="total_tokens" label="Token" width="80" align="right">
-          <template #default="{ row }">
-            <span class="mono-text">{{ row.total_tokens ?? 0 }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="latency_ms" label="延迟" width="90" align="right">
-          <template #default="{ row }">
-            <span class="mono-text">{{ formatMs(row.latency_ms) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="first_token_ms" label="首 Token" width="90" align="right">
-          <template #default="{ row }">
-            <span class="mono-text">{{ formatMs(row.first_token_ms) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="tokens_per_sec" label="tok/s" width="80" align="right">
-          <template #default="{ row }">
-            <span class="mono-text">{{ formatTps(row.tokens_per_sec) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column prop="status" label="状态" width="80" align="center">
-          <template #default="{ row }">
-            <el-tag :type="row.status === 'ok' ? 'success' : 'danger'" effect="light" round size="small">
-              {{ row.status === 'ok' ? '成功' : '失败' }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="80" align="center">
-          <template #default="{ row }">
-            <el-button type="primary" link @click="openDetail(row.id)">详情</el-button>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="暂无 AI 对话追踪记录" :image-size="72" />
-        </template>
-      </el-table>
+        </el-table>
       </div>
       <div v-if="total > 0" class="pagination-bar">
-        <el-pagination v-model:current-page="page" v-model:page-size="pageSize" :total="total" :page-sizes="[10, 20, 50, 100]" layout="total, sizes, prev, pager, next, jumper" background @current-change="loadData" @size-change="handleSizeChange" />
+        <el-pagination
+          v-model:current-page="page"
+          v-model:page-size="pageSize"
+          :total="total"
+          :page-sizes="[10, 20, 50, 100]"
+          layout="total, sizes, prev, pager, next, jumper"
+          background
+          @current-change="loadData"
+          @size-change="handleSizeChange"
+        />
       </div>
     </div>
 
@@ -123,7 +153,9 @@ const loading = ref(false)
 const detailVisible = ref(false)
 const detailTraceId = ref(0)
 
-function formatDateTime(s: string) { return s ? s.replace('T', ' ').slice(0, 16) : '—' }
+function formatDateTime(s: string) {
+  return s ? s.replace('T', ' ').slice(0, 16) : '—'
+}
 function formatMs(ms: number | string | undefined | null) {
   const n = Number(ms)
   return !isNaN(n) && n > 0 ? `${Math.round(n)}ms` : '—'
@@ -149,9 +181,14 @@ async function loadData() {
     if (filters.value.model) params.model = filters.value.model
     const raw = (await listTraces(params)) as unknown
     if (reqId !== loadReqSeq) return
-    const res = (raw && typeof raw === 'object' && 'data' in raw && !Array.isArray((raw as { data: unknown }).data)
-      ? (raw as { data: unknown }).data
-      : raw) as { list?: AiTrace[]; total?: number } | AiTrace[]
+    const res = (
+      raw &&
+      typeof raw === 'object' &&
+      'data' in raw &&
+      !Array.isArray((raw as { data: unknown }).data)
+        ? (raw as { data: unknown }).data
+        : raw
+    ) as { list?: AiTrace[]; total?: number } | AiTrace[]
 
     if (Array.isArray(res)) {
       traces.value = res
@@ -194,9 +231,11 @@ function openDetail(id: number) {
 onMounted(async () => {
   try {
     const rawStats = (await getTraceStats()) as unknown
-    const s = (rawStats && typeof rawStats === 'object' && 'data' in rawStats
-      ? (rawStats as { data: unknown }).data
-      : rawStats) as AiTraceStats
+    const s = (
+      rawStats && typeof rawStats === 'object' && 'data' in rawStats
+        ? (rawStats as { data: unknown }).data
+        : rawStats
+    ) as AiTraceStats
     stats.value = s || null
   } catch {
     // stats optional
@@ -273,7 +312,8 @@ onMounted(async () => {
   margin-left: auto;
 }
 
-.search-btn, .reset-btn {
+.search-btn,
+.reset-btn {
   border-radius: var(--mf-radius-md);
 }
 

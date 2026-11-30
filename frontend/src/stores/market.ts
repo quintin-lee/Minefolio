@@ -2,7 +2,12 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { marketApi } from '@/api/market'
-import type { FxHistoryPoint, MultiCurrencySummary, GlobalIndexItem, MarketClockItem } from '@/types'
+import type {
+  FxHistoryPoint,
+  MultiCurrencySummary,
+  GlobalIndexItem,
+  MarketClockItem,
+} from '@/types'
 import { getSwrCache, setSwrCache } from '@/utils/swr-cache'
 
 const BASE_CURRENCY_STORAGE_KEY = 'minefolio_base_currency'
@@ -10,7 +15,14 @@ const RATES_CACHE_KEY = 'minefolio_cached_rates'
 const INDICES_CACHE_KEY = 'minefolio_cached_indices'
 const CLOCKS_CACHE_KEY = 'minefolio_cached_clocks'
 
-const DEFAULT_RATES: Record<string, number> = { CNY: 1.0, USD: 7.2345, EUR: 7.852, HKD: 0.9248, JPY: 0.04781, GBP: 9.382 }
+const DEFAULT_RATES: Record<string, number> = {
+  CNY: 1.0,
+  USD: 7.2345,
+  EUR: 7.852,
+  HKD: 0.9248,
+  JPY: 0.04781,
+  GBP: 9.382,
+}
 
 function getInitialRates(): Record<string, number> {
   try {
@@ -22,9 +34,7 @@ function getInitialRates(): Record<string, number> {
 }
 
 export const useMarketStore = defineStore('market', () => {
-  const baseCurrency = ref<string>(
-    localStorage.getItem(BASE_CURRENCY_STORAGE_KEY) || 'CNY'
-  )
+  const baseCurrency = ref<string>(localStorage.getItem(BASE_CURRENCY_STORAGE_KEY) || 'CNY')
   const rates = ref<Record<string, number>>(getInitialRates())
   const prevRates = ref<Record<string, number>>({})
   const fxDirections = ref<Record<string, 'up' | 'down' | 'same'>>({})
@@ -219,9 +229,7 @@ export const useMarketStore = defineStore('market', () => {
     if (!marketClocks.value || marketClocks.value.length === 0) {
       return true
     }
-    return marketClocks.value.some(
-      (c) => c.status === 'open' || c.status === 'pre'
-    )
+    return marketClocks.value.some((c) => c.status === 'open' || c.status === 'pre')
   })
 
   let indicesReqSeq = 0

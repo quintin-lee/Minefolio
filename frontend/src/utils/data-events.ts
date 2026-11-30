@@ -1,12 +1,5 @@
 export type DataDomain =
-  | 'expenses'
-  | 'transactions'
-  | 'assets'
-  | 'accounts'
-  | 'plans'
-  | 'categories'
-  | 'tags'
-  | 'reports'
+  'expenses' | 'transactions' | 'assets' | 'accounts' | 'plans' | 'categories' | 'tags' | 'reports'
 
 export type DataUpdateSource = 'copilot' | 'quick-record' | 'system'
 
@@ -54,10 +47,7 @@ export function mergeActionDomains(actionTypes: string[]): DataDomain[] {
   return Array.from(set)
 }
 
-export function emitDataUpdated(
-  domains: DataDomain[],
-  source: DataUpdateSource = 'system',
-): void {
+export function emitDataUpdated(domains: DataDomain[], source: DataUpdateSource = 'system'): void {
   if (typeof window === 'undefined' || domains.length === 0) return
   const unique = Array.from(new Set(domains))
   window.dispatchEvent(

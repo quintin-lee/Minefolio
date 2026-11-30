@@ -18,7 +18,9 @@
         @keydown="handleKeydown"
       />
       <div class="composer-footer">
-        <span class="model-hint" :title="chat.currentModel">{{ chat.currentModel || '默认模型' }}</span>
+        <span class="model-hint" :title="chat.currentModel">{{
+          chat.currentModel || '默认模型'
+        }}</span>
         <div class="composer-actions">
           <el-button
             v-if="chat.isStreaming"

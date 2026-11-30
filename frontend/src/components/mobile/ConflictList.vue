@@ -53,7 +53,9 @@ function changedKeys(item: SyncQueueItem): string[] {
   const remote = item.remote_payload
   if (!remote) return Object.keys(local).filter((k) => k !== 'id')
   const keys = new Set([...Object.keys(local), ...Object.keys(remote)])
-  return [...keys].filter((k) => k !== 'id' && JSON.stringify(local[k]) !== JSON.stringify(remote[k]))
+  return [...keys].filter(
+    (k) => k !== 'id' && JSON.stringify(local[k]) !== JSON.stringify(remote[k]),
+  )
 }
 
 function formatValue(v: unknown): string {

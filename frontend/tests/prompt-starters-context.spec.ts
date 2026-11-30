@@ -83,7 +83,7 @@ describe('PromptStarters financial context capsule and dynamic recommendations',
     expect(cards.length).toBeGreaterThanOrEqual(4)
 
     // 点击包含动态负债诊断的卡片
-    const debtCard = cards.find(c => c.text().includes('负债') || c.text().includes('抗风险'))
+    const debtCard = cards.find((c) => c.text().includes('负债') || c.text().includes('抗风险'))
     expect(debtCard).toBeDefined()
     await debtCard!.trigger('click')
 

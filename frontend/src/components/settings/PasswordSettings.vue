@@ -4,9 +4,9 @@
       <h3>{{ t('settings.changePassword') }}</h3>
     </div>
     <el-form
+      ref="formRef"
       :model="form"
       :rules="rules"
-      ref="formRef"
       label-width="120px"
       :label-position="labelPosition"
       class="premium-form"
@@ -37,12 +37,7 @@
         />
       </el-form-item>
       <el-form-item>
-        <el-button
-          type="primary"
-          class="action-btn"
-          @click="submit"
-          :loading="loading"
-        >
+        <el-button type="primary" class="action-btn" :loading="loading" @click="submit">
           {{ t('settings.savePassword') }}
         </el-button>
       </el-form-item>
@@ -79,9 +74,7 @@ const validateConfirm = (rule: any, value: string, callback: any) => {
 }
 
 const rules: FormRules = {
-  old_password: [
-    { required: true, message: t('settings.oldPassword'), trigger: 'blur' },
-  ],
+  old_password: [{ required: true, message: t('settings.oldPassword'), trigger: 'blur' }],
   new_password: [
     { required: true, message: t('settings.newPassword'), trigger: 'blur' },
     { min: 6, message: t('settings.passwordMin'), trigger: 'blur' },
@@ -106,7 +99,9 @@ async function submit() {
     } catch (err: any) {
       if (!err?.response) {
         const msgKey = t('settings.passwordFailed')
-        ElMessage.error(err?.message || (msgKey !== 'settings.passwordFailed' ? msgKey : '密码修改失败'))
+        ElMessage.error(
+          err?.message || (msgKey !== 'settings.passwordFailed' ? msgKey : '密码修改失败'),
+        )
       }
     } finally {
       loading.value = false

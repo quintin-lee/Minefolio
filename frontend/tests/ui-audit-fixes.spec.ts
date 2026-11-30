@@ -17,19 +17,25 @@ describe('UI audit & responsive layout fixes', () => {
     for (const [file, cls] of targets) {
       const src = read(file)
       expect(src).toContain('min-height: 100%;')
-      expect(src).not.toMatch(new RegExp(`\\.${cls}\\s*\\{[^}]*height:\\s*100%;[^}]*overflow:\\s*hidden;`, 's'))
+      expect(src).not.toMatch(
+        new RegExp(`\\.${cls}\\s*\\{[^}]*height:\\s*100%;[^}]*overflow:\\s*hidden;`, 's'),
+      )
     }
   })
 
   it('protects action columns from clipping/overlap on Categories and Transactions', () => {
     const categories = read('src/views/Categories.vue')
-    expect(categories).toContain('<el-table-column label="操作" width="106" align="center" fixed="right">')
+    expect(categories).toContain(
+      '<el-table-column label="操作" width="106" align="center" fixed="right">',
+    )
     expect(categories).toContain(':xs="24" :md="16" :lg="17"')
 
     const transactions = read('src/views/Transactions.vue')
     expect(transactions).toContain("const COMPACT_TABLE_QUERY = '(max-width: 1440px)'")
     expect(transactions).toContain('isCompactTable && row.linked_asset_name')
-    expect(transactions).toContain('<el-table-column label="操作" width="88" align="center" fixed="right">')
+    expect(transactions).toContain(
+      '<el-table-column label="操作" width="88" align="center" fixed="right">',
+    )
   })
 
   it('uses unified PageHeader with canonical Chinese titles and breadcrumb top-bar in Layout', () => {
@@ -82,7 +88,9 @@ describe('UI audit & responsive layout fixes', () => {
     expect(detail).toContain('.metric-grid')
 
     const indexCss = read('src/styles/index.css')
-    expect(indexCss).toMatch(/@media\s*\(max-width:\s*640px\)\s*\{[\s\S]*?el-table-fixed-column--right/s)
+    expect(indexCss).toMatch(
+      /@media\s*\(max-width:\s*640px\)\s*\{[\s\S]*?el-table-fixed-column--right/s,
+    )
 
     const scheduler = read('src/views/Scheduler.vue')
     expect(scheduler).toContain("const COMPACT_TABLE_QUERY = '(max-width: 1360px)'")
@@ -109,7 +117,9 @@ describe('UI audit & responsive layout fixes', () => {
     }
 
     const starters = read('src/components/PromptStarters.vue')
-    expect(starters).toMatch(/@media\s*\(max-width:\s*640px\)\s*\{[\s\S]*?\.card-footer\s*\{\s*display:\s*none;\s*\}/s)
+    expect(starters).toMatch(
+      /@media\s*\(max-width:\s*640px\)\s*\{[\s\S]*?\.card-footer\s*\{\s*display:\s*none;\s*\}/s,
+    )
   })
 
   it('computes tight FX y-axis bounds, prevents empty Chat auto-scroll, styles dark el-empty, and hides empty pagination', () => {
@@ -152,7 +162,7 @@ describe('UI audit & responsive layout fixes', () => {
     }
 
     const indexCss = read('src/styles/index.css')
-    expect(indexCss).toContain('[data-theme="dark"] .el-empty {')
+    expect(indexCss).toMatch(/\[data-theme=['"]dark['"]\] \.el-empty \{/)
     expect(indexCss).toContain('.mobile-layout .mobile-top-bar .amount-toggle-btn')
     expect(indexCss).toContain('.mobile-layout .mobile-segmented .segmented-item')
 
@@ -162,11 +172,13 @@ describe('UI audit & responsive layout fixes', () => {
 
     const transactions = read('src/views/Transactions.vue')
     expect(transactions).toContain('isNarrowTable')
-    expect(transactions).toContain('v-if="!isNarrowTable" label="单价 × 数量"')
+    expect(transactions).toMatch(/v-if="!isNarrowTable"\s+label="单价 × 数量"/)
 
     const starters = read('src/components/PromptStarters.vue')
     expect(starters).toContain('@media (max-height: 780px)')
-    expect(starters).toMatch(/@media\s*\(max-width:\s*640px\)\s*\{[\s\S]*?repeat\(2,\s*minmax\(0,\s*1fr\)\)/s)
+    expect(starters).toMatch(
+      /@media\s*\(max-width:\s*640px\)\s*\{[\s\S]*?repeat\(2,\s*minmax\(0,\s*1fr\)\)/s,
+    )
 
     for (const chartFile of [
       'src/components/HoldingsTypePie.vue',
@@ -180,7 +192,9 @@ describe('UI audit & responsive layout fixes', () => {
     }
 
     const plans = read('src/views/Plans.vue')
-    expect(plans).toContain(':badge="`${totalDcaPnlPct > 0 ? \'+\' : \'\'}${totalDcaPnlPct.toFixed(2)}%`"')
+    expect(plans).toContain(
+      ":badge=\"`${totalDcaPnlPct > 0 ? '+' : ''}${totalDcaPnlPct.toFixed(2)}%`\"",
+    )
     expect(plans).toContain('v-if="!isNarrowTable" label="定投周期"')
 
     const settings = read('src/views/Settings.vue')

@@ -31,7 +31,9 @@ export const useThemeStore = defineStore('theme', () => {
   function applyTheme() {
     if (typeof window === 'undefined') return
     if (mode.value === 'auto') {
-      const prefersDark = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches
+      const prefersDark =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches
       resolvedTheme.value = prefersDark ? 'dark' : 'light'
     } else {
       resolvedTheme.value = mode.value
@@ -89,4 +91,3 @@ export const useThemeStore = defineStore('theme', () => {
     applyTheme,
   }
 })
-

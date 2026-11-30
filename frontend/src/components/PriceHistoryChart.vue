@@ -12,7 +12,7 @@
           <el-radio-button :value="365">近 1 年</el-radio-button>
         </el-radio-group>
 
-        <el-dropdown trigger="click" @command="handleExport" class="chart-export-dropdown ml-2">
+        <el-dropdown trigger="click" class="chart-export-dropdown ml-2" @command="handleExport">
           <el-button size="small" class="chart-action-btn" title="导出图表">
             <Icon icon="ph:download-simple-bold" class="action-icon" />
           </el-button>
@@ -25,7 +25,12 @@
         </el-dropdown>
       </div>
     </div>
-    <div v-loading="loading" ref="chartRef" class="chart-body" :style="{ minHeight: props.minHeight }" />
+    <div
+      ref="chartRef"
+      v-loading="loading"
+      class="chart-body"
+      :style="{ minHeight: props.minHeight }"
+    />
   </div>
 </template>
 
@@ -40,14 +45,17 @@ import { useDisplaySettingsStore } from '@/stores/display-settings'
 import { localToday } from '@/utils/format'
 import { exportChartPng, exportChartCsv } from '@/utils/chart-export'
 
-const props = withDefaults(defineProps<{
-  assetId: number
-  assetName: string
-  currency?: string
-  minHeight?: string
-}>(), {
-  minHeight: '320px',
-})
+const props = withDefaults(
+  defineProps<{
+    assetId: number
+    assetName: string
+    currency?: string
+    minHeight?: string
+  }>(),
+  {
+    minHeight: '320px',
+  },
+)
 
 const chartRef = ref<HTMLElement | null>(null)
 const displaySettings = useDisplaySettingsStore()
@@ -85,8 +93,8 @@ function renderChart() {
     chart = echarts.init(chartRef.value)
   }
 
-  const dates = historyData.value.map(item => item.price_date)
-  const prices = historyData.value.map(item => Number(item.price))
+  const dates = historyData.value.map((item) => item.price_date)
+  const prices = historyData.value.map((item) => Number(item.price))
 
   const minPrice = prices.length > 0 ? Math.min(...prices) * 0.98 : 0
   const maxPrice = prices.length > 0 ? Math.max(...prices) * 1.02 : 100
@@ -103,20 +111,20 @@ function renderChart() {
         const p = params[0]
         const valText = masked ? '****' : `${Number(p.value).toFixed(4)} ${props.currency || 'CNY'}`
         return `${p.name}<br/><strong>净值/价格: ${valText}</strong>`
-      }
+      },
     },
     grid: {
       left: '3%',
       right: '4%',
       bottom: '3%',
       top: '12%',
-      containLabel: true
+      containLabel: true,
     },
     xAxis: {
       type: 'category',
       boundaryGap: false,
       data: dates,
-      axisLine: { lineStyle: { color: P.border } }
+      axisLine: { lineStyle: { color: P.border } },
     },
     yAxis: {
       type: 'value',
@@ -125,8 +133,8 @@ function renderChart() {
       splitLine: { lineStyle: { color: P.borderSubtle } },
       axisLabel: {
         color: P.textMuted,
-        formatter: (val: number) => (masked ? '****' : val.toFixed(2))
-      }
+        formatter: (val: number) => (masked ? '****' : val.toFixed(2)),
+      },
     },
     dataZoom: [
       {
@@ -147,16 +155,16 @@ function renderChart() {
         symbolSize: 6,
         data: prices,
         itemStyle: {
-          color: P.primary
+          color: P.primary,
         },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: withAlpha(P.primary, 0.35) },
-            { offset: 1, color: withAlpha(P.primary, 0.02) }
-          ])
-        }
-      }
-    ]
+            { offset: 1, color: withAlpha(P.primary, 0.02) },
+          ]),
+        },
+      },
+    ],
   }
 
   chart.setOption(option)
@@ -180,9 +188,12 @@ function handleResize() {
   chart?.resize()
 }
 
-watch(() => props.assetId, () => {
-  loadHistory()
-})
+watch(
+  () => props.assetId,
+  () => {
+    loadHistory()
+  },
+)
 
 onMounted(() => {
   loadHistory()
@@ -205,9 +216,12 @@ onBeforeUnmount(() => {
   chart = null
 })
 
-watch(() => displaySettings.showAmount, () => {
-  if (chart) renderChart()
-})
+watch(
+  () => displaySettings.showAmount,
+  () => {
+    if (chart) renderChart()
+  },
+)
 
 useChartThemeSync(() => {
   if (chart) renderChart()

@@ -7,18 +7,18 @@
       </div>
       <div class="header-actions">
         <el-button type="primary" class="action-btn" @click="openCreateDialog">
-          <Icon icon="ph:user-plus-bold" width="16" style="margin-right: 6px;" />
+          <Icon icon="ph:user-plus-bold" width="16" style="margin-right: 6px" />
           {{ t('settings.userMgmtCreate') }}
         </el-button>
         <el-button :loading="loading" @click="loadUsers">
-          <Icon icon="ph:arrows-clockwise" width="16" style="margin-right: 6px;" />
+          <Icon icon="ph:arrows-clockwise" width="16" style="margin-right: 6px" />
           {{ t('common.refresh') }}
         </el-button>
       </div>
     </div>
 
     <!-- 用户统计卡片 -->
-    <div class="metric-grid" v-loading="loading && users.length === 0">
+    <div v-loading="loading && users.length === 0" class="metric-grid">
       <div class="metric-card">
         <div class="metric-icon-box cyan">
           <Icon icon="ph:users-three-bold" width="20" />
@@ -66,7 +66,7 @@
         v-model="filters.keyword"
         :placeholder="t('settings.userMgmtSearchPlaceholder')"
         clearable
-        style="width: 220px; max-width: 100%;"
+        style="width: 220px; max-width: 100%"
         @keyup.enter="handleSearch"
         @clear="handleSearch"
       >
@@ -75,13 +75,13 @@
         </template>
       </el-input>
 
-      <el-select v-model="filters.role" style="width: 140px;" @change="handleSearch">
+      <el-select v-model="filters.role" style="width: 140px" @change="handleSearch">
         <el-option value="all" :label="t('settings.userMgmtAllRoles')" />
         <el-option value="admin" :label="t('settings.userMgmtRoleAdmin')" />
         <el-option value="user" :label="t('settings.userMgmtRoleUser')" />
       </el-select>
 
-      <el-select v-model="filters.status" style="width: 140px;" @change="handleSearch">
+      <el-select v-model="filters.status" style="width: 140px" @change="handleSearch">
         <el-option value="all" :label="t('settings.userMgmtAllStatus')" />
         <el-option value="active" :label="t('settings.userMgmtStatusActive')" />
         <el-option value="disabled" :label="t('settings.userMgmtStatusDisabled')" />
@@ -95,135 +95,161 @@
     <!-- 用户表格 -->
     <div class="users-table-wrap">
       <div class="users-table-scroll">
-      <el-table
-        :data="users"
-        v-loading="loading"
-        style="width: 100%;"
-        :empty-text="t('settings.userMgmtEmpty')"
-        class="users-table"
-      >
-        <el-table-column prop="id" label="ID" width="76" align="center">
-          <template #default="{ row }">
-            <span class="mono text-muted">#{{ row.id }}</span>
-          </template>
-        </el-table-column>
+        <el-table
+          v-loading="loading"
+          :data="users"
+          style="width: 100%"
+          :empty-text="t('settings.userMgmtEmpty')"
+          class="users-table"
+        >
+          <el-table-column prop="id" label="ID" width="76" align="center">
+            <template #default="{ row }">
+              <span class="mono text-muted">#{{ row.id }}</span>
+            </template>
+          </el-table-column>
 
-        <el-table-column prop="username" :label="t('settings.username')" min-width="200" show-overflow-tooltip>
-          <template #default="{ row }">
-            <div class="user-cell">
-              <div class="user-avatar-sm" :class="{ 'is-admin': row.role === 'admin', 'is-disabled': row.disabled }">
-                {{ (row.username || 'U').charAt(0).toUpperCase() }}
-              </div>
-              <div class="user-cell-info">
-                <div class="user-name-line">
-                  <span class="user-name-text">{{ row.username }}</span>
-                  <el-tag v-if="row.id === auth.user?.id" size="small" type="info" effect="plain">
-                    {{ t('settings.userMgmtCurrentTag') }}
-                  </el-tag>
-                  <el-tag v-if="row.oauth_provider" size="small" effect="plain">
-                    {{ row.oauth_provider }}
-                  </el-tag>
+          <el-table-column
+            prop="username"
+            :label="t('settings.username')"
+            min-width="200"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              <div class="user-cell">
+                <div
+                  class="user-avatar-sm"
+                  :class="{ 'is-admin': row.role === 'admin', 'is-disabled': row.disabled }"
+                >
+                  {{ (row.username || 'U').charAt(0).toUpperCase() }}
+                </div>
+                <div class="user-cell-info">
+                  <div class="user-name-line">
+                    <span class="user-name-text">{{ row.username }}</span>
+                    <el-tag v-if="row.id === auth.user?.id" size="small" type="info" effect="plain">
+                      {{ t('settings.userMgmtCurrentTag') }}
+                    </el-tag>
+                    <el-tag v-if="row.oauth_provider" size="small" effect="plain">
+                      {{ row.oauth_provider }}
+                    </el-tag>
+                  </div>
                 </div>
               </div>
-            </div>
-          </template>
-        </el-table-column>
+            </template>
+          </el-table-column>
 
-        <el-table-column prop="role" :label="t('settings.userMgmtRole')" width="120">
-          <template #default="{ row }">
-            <el-tag :type="row.role === 'admin' ? 'warning' : 'info'" size="small" effect="light">
-              <Icon
-                :icon="row.role === 'admin' ? 'ph:crown-bold' : 'ph:user-bold'"
-                width="13"
-                style="margin-right: 4px; vertical-align: -2px;"
-              />
-              {{ row.role === 'admin' ? t('settings.userMgmtRoleAdmin') : t('settings.userMgmtRoleUser') }}
-            </el-tag>
-          </template>
-        </el-table-column>
+          <el-table-column prop="role" :label="t('settings.userMgmtRole')" width="120">
+            <template #default="{ row }">
+              <el-tag :type="row.role === 'admin' ? 'warning' : 'info'" size="small" effect="light">
+                <Icon
+                  :icon="row.role === 'admin' ? 'ph:crown-bold' : 'ph:user-bold'"
+                  width="13"
+                  style="margin-right: 4px; vertical-align: -2px"
+                />
+                {{
+                  row.role === 'admin'
+                    ? t('settings.userMgmtRoleAdmin')
+                    : t('settings.userMgmtRoleUser')
+                }}
+              </el-tag>
+            </template>
+          </el-table-column>
 
-        <el-table-column prop="disabled" :label="t('settings.userMgmtStatus')" width="110">
-          <template #default="{ row }">
-            <el-tag :type="row.disabled ? 'danger' : 'success'" size="small" effect="light">
-              {{ row.disabled ? t('settings.userMgmtStatusDisabled') : t('settings.userMgmtStatusActive') }}
-            </el-tag>
-          </template>
-        </el-table-column>
+          <el-table-column prop="disabled" :label="t('settings.userMgmtStatus')" width="110">
+            <template #default="{ row }">
+              <el-tag :type="row.disabled ? 'danger' : 'success'" size="small" effect="light">
+                {{
+                  row.disabled
+                    ? t('settings.userMgmtStatusDisabled')
+                    : t('settings.userMgmtStatusActive')
+                }}
+              </el-tag>
+            </template>
+          </el-table-column>
 
-        <el-table-column prop="totp_enabled" :label="t('settings.tabTwoFactor')" width="120">
-          <template #default="{ row }">
-            <el-tag :type="row.totp_enabled ? 'success' : 'info'" size="small" effect="plain">
-              {{ row.totp_enabled ? t('settings.userMgmt2faOn') : t('settings.userMgmt2faOff') }}
-            </el-tag>
-          </template>
-        </el-table-column>
+          <el-table-column prop="totp_enabled" :label="t('settings.tabTwoFactor')" width="120">
+            <template #default="{ row }">
+              <el-tag :type="row.totp_enabled ? 'success' : 'info'" size="small" effect="plain">
+                {{ row.totp_enabled ? t('settings.userMgmt2faOn') : t('settings.userMgmt2faOff') }}
+              </el-tag>
+            </template>
+          </el-table-column>
 
-        <el-table-column prop="created_at" :label="t('settings.registeredAt')" width="175">
-          <template #default="{ row }">
-            <span class="mono text-muted">{{ formatDateTime(row.created_at) }}</span>
-          </template>
-        </el-table-column>
+          <el-table-column prop="created_at" :label="t('settings.registeredAt')" width="175">
+            <template #default="{ row }">
+              <span class="mono text-muted">{{ formatDateTime(row.created_at) }}</span>
+            </template>
+          </el-table-column>
 
-        <el-table-column :label="t('common.actions')" min-width="320" align="right">
-          <template #default="{ row }">
-            <div class="row-actions">
-              <el-button
-                size="small"
-                link
-                type="primary"
-                :disabled="isSelf(row as AdminUserItem) || isLastActiveAdmin(row as AdminUserItem)"
-                @click="handleToggleRole(row as AdminUserItem)"
-              >
-                {{ row.role === 'admin' ? t('settings.userMgmtSetUser') : t('settings.userMgmtSetAdmin') }}
-              </el-button>
+          <el-table-column :label="t('common.actions')" min-width="320" align="right">
+            <template #default="{ row }">
+              <div class="row-actions">
+                <el-button
+                  size="small"
+                  link
+                  type="primary"
+                  :disabled="
+                    isSelf(row as AdminUserItem) || isLastActiveAdmin(row as AdminUserItem)
+                  "
+                  @click="handleToggleRole(row as AdminUserItem)"
+                >
+                  {{
+                    row.role === 'admin'
+                      ? t('settings.userMgmtSetUser')
+                      : t('settings.userMgmtSetAdmin')
+                  }}
+                </el-button>
 
-              <el-button
-                size="small"
-                link
-                :type="row.disabled ? 'success' : 'warning'"
-                :disabled="isSelf(row as AdminUserItem) || isLastActiveAdmin(row as AdminUserItem)"
-                @click="handleToggleDisabled(row as AdminUserItem)"
-              >
-                {{ row.disabled ? t('settings.userMgmtEnable') : t('settings.userMgmtDisable') }}
-              </el-button>
+                <el-button
+                  size="small"
+                  link
+                  :type="row.disabled ? 'success' : 'warning'"
+                  :disabled="
+                    isSelf(row as AdminUserItem) || isLastActiveAdmin(row as AdminUserItem)
+                  "
+                  @click="handleToggleDisabled(row as AdminUserItem)"
+                >
+                  {{ row.disabled ? t('settings.userMgmtEnable') : t('settings.userMgmtDisable') }}
+                </el-button>
 
-              <el-button
-                size="small"
-                link
-                type="primary"
-                @click="openResetPwdDialog(row as AdminUserItem)"
-              >
-                <Icon icon="ph:key-bold" width="13" style="margin-right: 3px;" />
-                {{ t('settings.userMgmtResetPwd') }}
-              </el-button>
+                <el-button
+                  size="small"
+                  link
+                  type="primary"
+                  @click="openResetPwdDialog(row as AdminUserItem)"
+                >
+                  <Icon icon="ph:key-bold" width="13" style="margin-right: 3px" />
+                  {{ t('settings.userMgmtResetPwd') }}
+                </el-button>
 
-              <el-button
-                v-if="row.totp_enabled"
-                size="small"
-                link
-                type="warning"
-                @click="handleDisable2Fa(row as AdminUserItem)"
-              >
-                {{ t('settings.userMgmtDisable2fa') }}
-              </el-button>
+                <el-button
+                  v-if="row.totp_enabled"
+                  size="small"
+                  link
+                  type="warning"
+                  @click="handleDisable2Fa(row as AdminUserItem)"
+                >
+                  {{ t('settings.userMgmtDisable2fa') }}
+                </el-button>
 
-              <el-button
-                size="small"
-                link
-                type="danger"
-                :disabled="isSelf(row as AdminUserItem) || isLastActiveAdmin(row as AdminUserItem)"
-                @click="handleDeleteUser(row as AdminUserItem)"
-              >
-                <Icon icon="ph:trash-bold" width="13" style="margin-right: 3px;" />
-                {{ t('common.delete') }}
-              </el-button>
-            </div>
-          </template>
-        </el-table-column>
-      </el-table>
+                <el-button
+                  size="small"
+                  link
+                  type="danger"
+                  :disabled="
+                    isSelf(row as AdminUserItem) || isLastActiveAdmin(row as AdminUserItem)
+                  "
+                  @click="handleDeleteUser(row as AdminUserItem)"
+                >
+                  <Icon icon="ph:trash-bold" width="13" style="margin-right: 3px" />
+                  {{ t('common.delete') }}
+                </el-button>
+              </div>
+            </template>
+          </el-table-column>
+        </el-table>
       </div>
 
-      <div class="pagination-bar" v-if="total > 0">
+      <div v-if="total > 0" class="pagination-bar">
         <el-pagination
           v-model:current-page="page"
           v-model:page-size="pageSize"
@@ -244,12 +270,7 @@
       width="440px"
       destroy-on-close
     >
-      <el-form
-        ref="createFormRef"
-        :model="createForm"
-        :rules="createRules"
-        label-position="top"
-      >
+      <el-form ref="createFormRef" :model="createForm" :rules="createRules" label-position="top">
         <el-form-item :label="t('settings.username')" prop="username">
           <el-input
             v-model="createForm.username"
@@ -300,12 +321,7 @@
       width="420px"
       destroy-on-close
     >
-      <el-form
-        ref="resetFormRef"
-        :model="resetForm"
-        :rules="resetRules"
-        label-position="top"
-      >
+      <el-form ref="resetFormRef" :model="resetForm" :rules="resetRules" label-position="top">
         <el-form-item :label="t('settings.newPassword')" prop="password">
           <el-input
             v-model="resetForm.password"
@@ -587,7 +603,7 @@ async function handleDisable2Fa(row: AdminUserItem) {
     await ElMessageBox.confirm(
       t('settings.userMgmtConfirmDisable2fa', { name: row.username }),
       t('common.confirm'),
-      { type: 'warning' }
+      { type: 'warning' },
     )
     await adminUsersApi.disable2Fa(row.id)
     ElMessage.success(t('settings.userMgmtDisable2faSuccess'))
@@ -603,7 +619,7 @@ async function handleDeleteUser(row: AdminUserItem) {
     await ElMessageBox.confirm(
       t('settings.userMgmtConfirmDelete', { name: row.username }),
       t('common.delete'),
-      { type: 'error', confirmButtonText: t('common.delete') }
+      { type: 'error', confirmButtonText: t('common.delete') },
     )
     await adminUsersApi.remove(row.id)
     ElMessage.success(t('settings.userMgmtDeleteSuccess'))

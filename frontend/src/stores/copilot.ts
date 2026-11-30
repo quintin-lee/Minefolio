@@ -15,13 +15,7 @@ export type CopilotPageKey =
   | 'categories'
   | 'news'
 
-export type CopilotEntityType =
-  | 'asset'
-  | 'account'
-  | 'category'
-  | 'tag'
-  | 'ledger'
-  | 'plan'
+export type CopilotEntityType = 'asset' | 'account' | 'category' | 'tag' | 'ledger' | 'plan'
 
 export interface AiPageContext {
   page_key: CopilotPageKey
@@ -80,9 +74,7 @@ export const useCopilotStore = defineStore('copilot', () => {
   const fallbackRegistration = ref<PageCopilotRegistration | null>(null)
   let activeToken = 0
 
-  const activeRegistration = computed(
-    () => pageRegistration.value ?? fallbackRegistration.value,
-  )
+  const activeRegistration = computed(() => pageRegistration.value ?? fallbackRegistration.value)
   const pageContext = computed(() => activeRegistration.value?.context ?? null)
   const contextLabel = computed(() => activeRegistration.value?.label ?? '')
   const suggestions = computed(() => activeRegistration.value?.suggestions ?? [])
@@ -174,10 +166,7 @@ export const useCopilotStore = defineStore('copilot', () => {
     })
   }
 
-  async function runContextualWorkflow(
-    workflowId: string,
-    params?: Record<string, unknown>,
-  ) {
+  async function runContextualWorkflow(workflowId: string, params?: Record<string, unknown>) {
     const chat = useChatStore()
     open({ focus: false })
     if (chat.isStreaming) return

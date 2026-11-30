@@ -2,7 +2,11 @@
   <div class="holdings-page">
     <PageHeader :title="t('nav.holdings')">
       <template #actions>
-        <el-button size="small" plain @click="copilotStore.askWithContext('诊断当前持仓集中度与风险')">
+        <el-button
+          size="small"
+          plain
+          @click="copilotStore.askWithContext('诊断当前持仓集中度与风险')"
+        >
           <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" /> AI 诊断组合
         </el-button>
         <el-button :icon="Refresh" circle @click="load" />
@@ -11,15 +15,31 @@
 
     <!-- 汇总卡片 -->
     <div class="summary-grid-3">
-      <SummaryCard label="总市值" :value="formatCurrency(report?.summary.total_market_value ?? 0)" :type="(report?.summary.total_market_value ?? 0) > 0 ? 'asset' : 'neutral'" />
+      <SummaryCard
+        label="总市值"
+        :value="formatCurrency(report?.summary.total_market_value ?? 0)"
+        :type="(report?.summary.total_market_value ?? 0) > 0 ? 'asset' : 'neutral'"
+      />
       <div>
         <SummaryCard
           label="总浮动盈亏"
           :value="formatSigned(report?.summary.total_floating_pnl ?? 0)"
-          :type="(report?.summary.total_floating_pnl ?? 0) > 0 ? 'gain' : (report?.summary.total_floating_pnl ?? 0) < 0 ? 'loss' : 'neutral'"
+          :type="
+            (report?.summary.total_floating_pnl ?? 0) > 0
+              ? 'gain'
+              : (report?.summary.total_floating_pnl ?? 0) < 0
+                ? 'loss'
+                : 'neutral'
+          "
           :badge="`${(report?.summary.floating_pct ?? 0) > 0 ? '+' : ''}${(report?.summary.floating_pct ?? 0).toFixed(2)}%`"
-          :badgeType="(report?.summary.total_floating_pnl ?? 0) > 0 ? 'gain' : (report?.summary.total_floating_pnl ?? 0) < 0 ? 'loss' : 'neutral'"
-          :extraClass="floatCardClass"
+          :badge-type="
+            (report?.summary.total_floating_pnl ?? 0) > 0
+              ? 'gain'
+              : (report?.summary.total_floating_pnl ?? 0) < 0
+                ? 'loss'
+                : 'neutral'
+          "
+          :extra-class="floatCardClass"
         />
         <el-progress
           v-if="Math.abs(report?.summary.floating_pct ?? 0) > 0"
@@ -33,8 +53,20 @@
       <SummaryCard
         label="总已实现盈亏"
         :value="formatSigned(report?.summary.total_realized_pnl ?? 0)"
-        :type="(report?.summary.total_realized_pnl ?? 0) > 0 ? 'gain' : (report?.summary.total_realized_pnl ?? 0) < 0 ? 'loss' : 'neutral'"
-        :badgeType="(report?.summary.total_realized_pnl ?? 0) > 0 ? 'gain' : (report?.summary.total_realized_pnl ?? 0) < 0 ? 'loss' : 'neutral'"
+        :type="
+          (report?.summary.total_realized_pnl ?? 0) > 0
+            ? 'gain'
+            : (report?.summary.total_realized_pnl ?? 0) < 0
+              ? 'loss'
+              : 'neutral'
+        "
+        :badge-type="
+          (report?.summary.total_realized_pnl ?? 0) > 0
+            ? 'gain'
+            : (report?.summary.total_realized_pnl ?? 0) < 0
+              ? 'loss'
+              : 'neutral'
+        "
       />
     </div>
 
@@ -57,96 +89,145 @@
     <!-- 持仓表格 -->
     <div class="table-card">
       <div class="table-scroll-x">
-        <el-table :data="pagedHoldings" class="premium-table" row-class-name="premium-row" header-cell-class-name="premium-header" empty-text="">
-        <el-table-column label="标的名称" min-width="160">
-          <template #default="{ row }">
-            <div class="symbol-cell">
-              <span class="asset-name">
-                <Icon :icon="ASSET_ICONS[row.asset_type] ?? 'ph:briefcase'" class="asset-type-icon" />
-                <span class="asset-name-text">{{ row.name }}</span>
-              </span>
-              <span class="symbol-code">{{ row.symbol || '—' }}</span>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="类型" width="90">
-          <template #default="{ row }">
-            <span :class="['type-pill', typePillClass(row.asset_type)]">{{ typeLabel(row.asset_type) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="!isCompactTable" label="占比" width="95">
-          <template #default="{ row }">
-            <div class="weight-cell">
-              <span class="weight-pct">
-                {{ (((toCnyValue(Number(row.current_value), row.currency)) / (report?.summary.total_market_value || 1)) * 100).toFixed(1) }}%
-              </span>
-              <div class="weight-bar-track">
-                <div
-                  class="weight-bar-fill"
-                  :style="{ width: `${Math.min(100, Math.max(0, (toCnyValue(Number(row.current_value), row.currency) / (report?.summary.total_market_value || 1)) * 100))}%` }"
-                />
+        <el-table
+          :data="pagedHoldings"
+          class="premium-table"
+          row-class-name="premium-row"
+          header-cell-class-name="premium-header"
+          empty-text=""
+        >
+          <el-table-column label="标的名称" min-width="160">
+            <template #default="{ row }">
+              <div class="symbol-cell">
+                <span class="asset-name">
+                  <Icon
+                    :icon="ASSET_ICONS[row.asset_type] ?? 'ph:briefcase'"
+                    class="asset-type-icon"
+                  />
+                  <span class="asset-name-text">{{ row.name }}</span>
+                </span>
+                <span class="symbol-code">{{ row.symbol || '—' }}</span>
               </div>
-            </div>
-          </template>
-        </el-table-column>
+            </template>
+          </el-table-column>
+          <el-table-column label="类型" width="90">
+            <template #default="{ row }">
+              <span :class="['type-pill', typePillClass(row.asset_type)]">{{
+                typeLabel(row.asset_type)
+              }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="!isCompactTable" label="占比" width="95">
+            <template #default="{ row }">
+              <div class="weight-cell">
+                <span class="weight-pct">
+                  {{
+                    (
+                      (toCnyValue(Number(row.current_value), row.currency) /
+                        (report?.summary.total_market_value || 1)) *
+                      100
+                    ).toFixed(1)
+                  }}%
+                </span>
+                <div class="weight-bar-track">
+                  <div
+                    class="weight-bar-fill"
+                    :style="{
+                      width: `${Math.min(100, Math.max(0, (toCnyValue(Number(row.current_value), row.currency) / (report?.summary.total_market_value || 1)) * 100))}%`,
+                    }"
+                  />
+                </div>
+              </div>
+            </template>
+          </el-table-column>
 
-        <el-table-column label="份额" width="110" align="right">
-          <template #default="{ row }"><span class="mf-mono">{{ row.quantity.toFixed(2) }}</span></template>
-        </el-table-column>
-        <el-table-column v-if="!isCompactTable" label="净值" width="110" align="right">
-          <template #default="{ row }"><span class="mf-mono">{{ row.net_value.toFixed(4) }}</span></template>
-        </el-table-column>
-        <el-table-column label="总成本" width="130" align="right">
-          <template #default="{ row }">
-            <div style="display: flex; flex-direction: column; align-items: flex-end; justify-content: center;">
-              <span class="mf-mono">{{ formatCurrency(row.cost_basis, row.currency) }}</span>
-              <span v-if="row.quantity > 0" class="cny-converted-hint mf-amount-mask">
-                单价 {{ (row.cost_basis / row.quantity).toFixed(4) }}
+          <el-table-column label="份额" width="110" align="right">
+            <template #default="{ row }"
+              ><span class="mf-mono">{{ row.quantity.toFixed(2) }}</span></template
+            >
+          </el-table-column>
+          <el-table-column v-if="!isCompactTable" label="净值" width="110" align="right">
+            <template #default="{ row }"
+              ><span class="mf-mono">{{ row.net_value.toFixed(4) }}</span></template
+            >
+          </el-table-column>
+          <el-table-column label="总成本" width="130" align="right">
+            <template #default="{ row }">
+              <div
+                style="
+                  display: flex;
+                  flex-direction: column;
+                  align-items: flex-end;
+                  justify-content: center;
+                "
+              >
+                <span class="mf-mono">{{ formatCurrency(row.cost_basis, row.currency) }}</span>
+                <span v-if="row.quantity > 0" class="cny-converted-hint mf-amount-mask">
+                  单价 {{ (row.cost_basis / row.quantity).toFixed(4) }}
+                </span>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="市值" width="130" align="right">
+            <template #default="{ row }">
+              <div
+                style="
+                  display: flex;
+                  flex-direction: column;
+                  align-items: flex-end;
+                  justify-content: center;
+                "
+              >
+                <span class="mf-mono">{{ formatCurrency(row.current_value, row.currency) }}</span>
+                <span
+                  v-if="row.currency && row.currency !== 'CNY' && exchangeRates[row.currency]"
+                  class="cny-converted-hint mf-amount-mask"
+                >
+                  ≈ ¥{{
+                    (Number(row.current_value) * (exchangeRates[row.currency] || 1)).toLocaleString(
+                      'zh-CN',
+                      { minimumFractionDigits: 2, maximumFractionDigits: 2 },
+                    )
+                  }}
+                </span>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column label="浮动盈亏" width="120" align="right">
+            <template #default="{ row }">
+              <span :class="['mf-amount-mask', pnlClass(row.floating_pnl)]">{{
+                formatSigned(row.floating_pnl, row.currency)
+              }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="盈亏率" width="100" align="right">
+            <template #default="{ row }">
+              <span :class="pnlClass(row.floating_pnl)">
+                {{ row.floating_pnl > 0 ? '↑' : row.floating_pnl < 0 ? '↓' : '—' }}
+                {{ row.floating_pct.toFixed(2) }}%
               </span>
-            </div>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="!isCompactTable" label="已实现盈亏" width="120" align="right">
+            <template #default="{ row }">
+              <span :class="['mf-amount-mask', pnlClass(row.realized_pnl)]">{{
+                formatSigned(row.realized_pnl, row.currency)
+              }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column label="AI" width="76" align="center" fixed="right">
+            <template #default="{ row }">
+              <el-tooltip :content="`AI 诊断 ${row.name}`" placement="top">
+                <el-button link type="primary" @click="diagnoseHolding(row)">
+                  <Icon icon="ph:sparkle-duotone" />
+                </el-button>
+              </el-tooltip>
+            </template>
+          </el-table-column>
+          <template #empty>
+            <el-empty description="暂无持仓数据" :image-size="80" />
           </template>
-        </el-table-column>
-        <el-table-column label="市值" width="130" align="right">
-          <template #default="{ row }">
-            <div style="display: flex; flex-direction: column; align-items: flex-end; justify-content: center;">
-              <span class="mf-mono">{{ formatCurrency(row.current_value, row.currency) }}</span>
-              <span v-if="row.currency && row.currency !== 'CNY' && exchangeRates[row.currency]" class="cny-converted-hint mf-amount-mask">
-                ≈ ¥{{ (Number(row.current_value) * (exchangeRates[row.currency] || 1)).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}
-              </span>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="浮动盈亏" width="120" align="right">
-          <template #default="{ row }">
-            <span :class="['mf-amount-mask', pnlClass(row.floating_pnl)]">{{ formatSigned(row.floating_pnl, row.currency) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="盈亏率" width="100" align="right">
-          <template #default="{ row }">
-            <span :class="pnlClass(row.floating_pnl)">
-              {{ row.floating_pnl > 0 ? '↑' : row.floating_pnl < 0 ? '↓' : '—' }}
-              {{ row.floating_pct.toFixed(2) }}%
-            </span>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="!isCompactTable" label="已实现盈亏" width="120" align="right">
-          <template #default="{ row }">
-            <span :class="['mf-amount-mask', pnlClass(row.realized_pnl)]">{{ formatSigned(row.realized_pnl, row.currency) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="AI" width="76" align="center" fixed="right">
-          <template #default="{ row }">
-            <el-tooltip :content="`AI 诊断 ${row.name}`" placement="top">
-              <el-button link type="primary" @click="diagnoseHolding(row)">
-                <Icon icon="ph:sparkle-duotone" />
-              </el-button>
-            </el-tooltip>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="暂无持仓数据" :image-size="80" />
-        </template>
-      </el-table>
+        </el-table>
       </div>
       <div v-if="(report?.holdings.length ?? 0) > 0" class="pagination-bar">
         <el-pagination
@@ -263,12 +344,11 @@ const barData = computed(() =>
   })),
 )
 
-
 async function load() {
   try {
     const [hRes, rRes] = await Promise.allSettled([
       reportsApi.holdings(),
-      marketApi.getExchangeRates()
+      marketApi.getExchangeRates(),
     ])
     if (hRes.status === 'fulfilled' && hRes.value) {
       report.value = hRes.value
@@ -287,9 +367,10 @@ function diagnoseHolding(row: { asset_id?: number; id?: number; name?: string })
   const id = Number(row.asset_id ?? row.id)
   const displayName = row.name || '该持仓'
   void copilotStore.askWithContext(`深度诊断持仓「${displayName}」的仓位占比、成本收益与潜在风险`, {
-    overrideContext: Number.isFinite(id) && id > 0
-      ? { page_key: 'holdings', entity_type: 'asset', entity_id: id }
-      : { page_key: 'holdings' },
+    overrideContext:
+      Number.isFinite(id) && id > 0
+        ? { page_key: 'holdings', entity_type: 'asset', entity_id: id }
+        : { page_key: 'holdings' },
   })
 }
 
@@ -297,9 +378,24 @@ usePageCopilotContext(() => ({
   context: { page_key: 'holdings' },
   label: '持仓分析',
   suggestions: [
-    { id: 'hold-conc', label: '诊断持仓集中度与风险', mode: 'send', prompt: '诊断当前持仓集中度与行业/资产类别风险' },
-    { id: 'hold-pnl', label: '分析浮盈浮亏主要来源', mode: 'send', prompt: '分析当前浮盈与已实现盈亏的主要来源' },
-    { id: 'hold-rebalance', label: '组合再平衡建议', mode: 'workflow', workflowId: 'wf_portfolio_rebalance' },
+    {
+      id: 'hold-conc',
+      label: '诊断持仓集中度与风险',
+      mode: 'send',
+      prompt: '诊断当前持仓集中度与行业/资产类别风险',
+    },
+    {
+      id: 'hold-pnl',
+      label: '分析浮盈浮亏主要来源',
+      mode: 'send',
+      prompt: '分析当前浮盈与已实现盈亏的主要来源',
+    },
+    {
+      id: 'hold-rebalance',
+      label: '组合再平衡建议',
+      mode: 'workflow',
+      workflowId: 'wf_portfolio_rebalance',
+    },
   ],
 }))
 

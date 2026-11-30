@@ -31,7 +31,7 @@ export async function listSkills(params?: {
   }
   return {
     list: Array.isArray(r?.list) ? r.list : [],
-    total: typeof r?.total === 'number' ? r.total : (Array.isArray(r?.list) ? r.list.length : 0),
+    total: typeof r?.total === 'number' ? r.total : Array.isArray(r?.list) ? r.list.length : 0,
     page: typeof r?.page === 'number' ? r.page : page,
     page_size: typeof r?.page_size === 'number' ? r.page_size : page_size,
   }
@@ -84,7 +84,9 @@ export async function toggleSkill(id: number, enabled: boolean): Promise<void> {
  * @route POST /api/ai/skills/:id/test
  */
 export async function testSkill(id: number, args?: string): Promise<SkillTestResult> {
-  const payload = await http.post<SkillTestResult | AsyncTaskSubmission>(`/ai/skills/${id}/test`, { arguments: args || '' })
+  const payload = await http.post<SkillTestResult | AsyncTaskSubmission>(`/ai/skills/${id}/test`, {
+    arguments: args || '',
+  })
   return resolveMaybeAsync<SkillTestResult>(payload, { timeoutMs: 90000 })
 }
 

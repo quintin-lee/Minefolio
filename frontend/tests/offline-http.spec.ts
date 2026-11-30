@@ -27,7 +27,14 @@ beforeEach(async () => {
 describe('offline-http', () => {
   it('writes to local db and queues when http fails', async () => {
     ;(http.request as any).mockRejectedValue(new Error('Network Error'))
-    const res = await offlineApi.post('/daily-expenses', { amount: 50, expense_type: 'expense', category_id: 1, asset_id: 1, currency: 'CNY', expense_date: '2026-08-13' })
+    const res = await offlineApi.post('/daily-expenses', {
+      amount: 50,
+      expense_type: 'expense',
+      category_id: 1,
+      asset_id: 1,
+      currency: 'CNY',
+      expense_date: '2026-08-13',
+    })
     expect(res.offline).toBe(true)
     const rows = rowsFrom(query('SELECT * FROM daily_expenses WHERE amount = 50'))
     expect(rows.length).toBe(1)
@@ -38,7 +45,14 @@ describe('offline-http', () => {
 
   it('keeps local row id identical to the queued record id on offline create', async () => {
     ;(http.request as any).mockRejectedValue(new Error('Network Error'))
-    const res = await offlineApi.post('/daily-expenses', { amount: 50, expense_type: 'expense', category_id: 1, asset_id: 1, currency: 'CNY', expense_date: '2026-08-13' })
+    const res = await offlineApi.post('/daily-expenses', {
+      amount: 50,
+      expense_type: 'expense',
+      category_id: 1,
+      asset_id: 1,
+      currency: 'CNY',
+      expense_date: '2026-08-13',
+    })
     expect(res.offline).toBe(true)
     expect(typeof res.id).toBe('number')
     // 本地行必须带上与同步队列一致的显式 id，否则同步重映射会失配
@@ -53,8 +67,22 @@ describe('offline-http', () => {
 
   it('updates the existing row on offline edit without duplicating it', async () => {
     ;(http.request as any).mockRejectedValue(new Error('Network Error'))
-    const res = await offlineApi.post('/daily-expenses', { amount: 50, expense_type: 'expense', category_id: 1, asset_id: 1, currency: 'CNY', expense_date: '2026-08-13' })
-    await offlineApi.put(`/daily-expenses/${res.id}`, { amount: 99, expense_type: 'expense', category_id: 1, asset_id: 1, currency: 'CNY', expense_date: '2026-08-13' })
+    const res = await offlineApi.post('/daily-expenses', {
+      amount: 50,
+      expense_type: 'expense',
+      category_id: 1,
+      asset_id: 1,
+      currency: 'CNY',
+      expense_date: '2026-08-13',
+    })
+    await offlineApi.put(`/daily-expenses/${res.id}`, {
+      amount: 99,
+      expense_type: 'expense',
+      category_id: 1,
+      asset_id: 1,
+      currency: 'CNY',
+      expense_date: '2026-08-13',
+    })
     const rows = rowsFrom(query('SELECT * FROM daily_expenses'))
     expect(rows.length).toBe(1) // 编辑不能产生重复行
     expect(rows[0].amount).toBe(99)
@@ -67,8 +95,10 @@ describe('offline-http', () => {
 
   it('soft-deletes locally on delete failure', async () => {
     ;(http.request as any).mockRejectedValue(new Error('Network Error'))
-    run('INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date) VALUES (?,?,?,?,?,?,?)',
-      [7, 1, 1, 'expense', 5, 'CNY', '2026-08-13'])
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date) VALUES (?,?,?,?,?,?,?)',
+      [7, 1, 1, 'expense', 5, 'CNY', '2026-08-13'],
+    )
     await offlineApi.delete('/daily-expenses/7')
     const rows = rowsFrom(query('SELECT * FROM daily_expenses WHERE id = 7'))
     expect(rows[0].__deleted).toBe(1)
@@ -96,13 +126,19 @@ describe('offline-http', () => {
 
   it('offline-writes categories and tags through registered paths', async () => {
     ;(http.request as any).mockRejectedValue(new Error('Network Error'))
-    const categoryRes = await offlineApi.post('/categories', { name: '离线分类', type: 'expense', currency: 'CNY' })
+    const categoryRes = await offlineApi.post('/categories', {
+      name: '离线分类',
+      type: 'expense',
+      currency: 'CNY',
+    })
     const tagRes = await offlineApi.post('/tags', { name: '离线标签' })
     expect(categoryRes.offline).toBe(true)
     expect(tagRes.offline).toBe(true)
     expect(rowsFrom(query('SELECT * FROM categories WHERE name = ?', ['离线分类'])).length).toBe(1)
     expect(rowsFrom(query('SELECT * FROM tags WHERE name = ?', ['离线标签'])).length).toBe(1)
-    const queued = rowsFrom(query('SELECT table_name FROM sync_queue WHERE synced = 0 ORDER BY id ASC'))
+    const queued = rowsFrom(
+      query('SELECT table_name FROM sync_queue WHERE synced = 0 ORDER BY id ASC'),
+    )
     expect(queued.map((q) => q.table_name)).toEqual(['categories', 'tags'])
   })
 
@@ -118,7 +154,7 @@ describe('offline-http', () => {
         asset_id: 1,
         currency: 'CNY',
         expense_date: '2026-08-13',
-      })
+      }),
     ).rejects.toMatchObject({ response: { status: 403 } })
 
     expect(rowsFrom(query('SELECT * FROM daily_expenses')).length).toBe(0)

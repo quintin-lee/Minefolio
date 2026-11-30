@@ -51,7 +51,7 @@ export function clearCryptoKeyCache(): void {
 function getWebCrypto(): Crypto {
   if (typeof globalThis.crypto === 'undefined') {
     throw new Error(
-      '当前浏览环境不支持 WebCrypto（缺少加密 API，请切换 HTTPS 或使用现代浏览器访问）'
+      '当前浏览环境不支持 WebCrypto（缺少加密 API，请切换 HTTPS 或使用现代浏览器访问）',
     )
   }
   return globalThis.crypto
@@ -82,7 +82,7 @@ async function getCryptoKey(subtle: SubtleCrypto): Promise<CryptoKey> {
         },
         { name: 'RSA-OAEP', hash: 'SHA-256' },
         false,
-        ['encrypt']
+        ['encrypt'],
       )
 
       cachedCryptoKey = key
@@ -128,17 +128,13 @@ export async function encryptPassword(password: string): Promise<string> {
 
   if (cryptoObj.subtle) {
     const cryptoKey = await getCryptoKey(cryptoObj.subtle)
-    const encrypted = await cryptoObj.subtle.encrypt(
-      { name: 'RSA-OAEP' },
-      cryptoKey,
-      encoded
-    )
+    const encrypted = await cryptoObj.subtle.encrypt({ name: 'RSA-OAEP' }, cryptoKey, encoded)
     return bytesToBase64url(new Uint8Array(encrypted))
   }
 
   if (typeof cryptoObj.getRandomValues !== 'function') {
     throw new Error(
-      '当前浏览环境不支持 WebCrypto（RSA 加密仅在 HTTPS、localhost 或支持安全随机数的环境下可用）'
+      '当前浏览环境不支持 WebCrypto（RSA 加密仅在 HTTPS、localhost 或支持安全随机数的环境下可用）',
     )
   }
 
@@ -146,7 +142,7 @@ export async function encryptPassword(password: string): Promise<string> {
   const encryptedBytes = encryptRsaOaepSha256(
     params,
     encoded,
-    cryptoObj.getRandomValues.bind(cryptoObj)
+    cryptoObj.getRandomValues.bind(cryptoObj),
   )
   return bytesToBase64url(encryptedBytes)
 }

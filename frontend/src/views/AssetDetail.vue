@@ -1,12 +1,16 @@
 <template>
-  <div class="asset-detail-page" v-loading="loading">
+  <div v-loading="loading" class="asset-detail-page">
     <PageHeader :title="assetDetail?.name || '资产详情'">
       <template #actions>
         <el-button
           v-if="assetDetail"
           type="primary"
           plain
-          @click="copilotStore.askWithContext(`深度诊断「${assetDetail.name}」的仓位占比、持仓成本与风险收益`)"
+          @click="
+            copilotStore.askWithContext(
+              `深度诊断「${assetDetail.name}」的仓位占比、持仓成本与风险收益`,
+            )
+          "
         >
           <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" /> 问 AI 分析此资产
         </el-button>
@@ -19,7 +23,9 @@
       <div class="metric-grid">
         <div class="metric-card">
           <div class="metric-label">市值</div>
-          <div class="metric-value">{{ formatCurrency(assetDetail.current_value, assetDetail.currency) }}</div>
+          <div class="metric-value">
+            {{ formatCurrency(assetDetail.current_value, assetDetail.currency) }}
+          </div>
         </div>
         <div class="metric-card">
           <div class="metric-label">持有份额</div>
@@ -28,7 +34,11 @@
         <div class="metric-card">
           <div class="metric-label">摊薄成本</div>
           <div class="metric-value">
-            {{ assetDetail.quantity > 0 ? (assetDetail.cost_basis / assetDetail.quantity).toFixed(4) : '—' }}
+            {{
+              assetDetail.quantity > 0
+                ? (assetDetail.cost_basis / assetDetail.quantity).toFixed(4)
+                : '—'
+            }}
           </div>
         </div>
         <div class="metric-card">
@@ -41,17 +51,19 @@
       <div class="metric-grid">
         <div class="metric-card">
           <div class="metric-label">浮动盈亏</div>
-          <div :class="['metric-value', pnlClass(unrealized)]">{{ formatCurrency(unrealized, assetDetail.currency) }}</div>
-        </div>
-        <div class="metric-card">
-          <div class="metric-label">浮动收益率</div>
           <div :class="['metric-value', pnlClass(unrealized)]">
-            {{ unrealizedPct }}%
+            {{ formatCurrency(unrealized, assetDetail.currency) }}
           </div>
         </div>
         <div class="metric-card">
+          <div class="metric-label">浮动收益率</div>
+          <div :class="['metric-value', pnlClass(unrealized)]">{{ unrealizedPct }}%</div>
+        </div>
+        <div class="metric-card">
           <div class="metric-label">组合占比</div>
-          <div class="metric-value">{{ ((assetDetail.portfolio_weight ?? 0) * 100).toFixed(1) }}%</div>
+          <div class="metric-value">
+            {{ ((assetDetail.portfolio_weight ?? 0) * 100).toFixed(1) }}%
+          </div>
         </div>
         <div class="metric-card">
           <div class="metric-label">当日涨跌</div>
@@ -84,7 +96,12 @@
       <div class="txn-card">
         <h3>交易流水</h3>
         <div class="txn-table-wrap">
-          <el-table :data="assetDetail.transactions" size="small" max-height="400" style="width: 100%; min-width: 540px">
+          <el-table
+            :data="assetDetail.transactions"
+            size="small"
+            max-height="400"
+            style="width: 100%; min-width: 540px"
+          >
             <el-table-column prop="transaction_date" label="日期" width="104" />
             <el-table-column prop="transaction_type" label="类型" width="80" />
             <el-table-column prop="quantity" label="数量" width="84" align="right">
@@ -99,7 +116,9 @@
             </el-table-column>
             <el-table-column prop="amount" label="金额" min-width="100" align="right">
               <template #default="{ row }">
-                <span class="mf-amount-mask">{{ formatCurrency(row.amount, row.currency || assetDetail?.currency) }}</span>
+                <span class="mf-amount-mask">{{
+                  formatCurrency(row.amount, row.currency || assetDetail?.currency)
+                }}</span>
               </template>
             </el-table-column>
             <el-table-column prop="note" label="备注" min-width="120" show-overflow-tooltip />
@@ -201,9 +220,24 @@ usePageCopilotContext(() => {
     },
     label: `资产详情 · ${name}`,
     suggestions: [
-      { id: 'ad-diag', label: '诊断仓位、成本与收益', mode: 'send', prompt: `深度诊断「${name}」的仓位占比、持仓成本与风险收益` },
-      { id: 'ad-tx', label: '复盘近期交易买卖记录', mode: 'send', prompt: `复盘「${name}」近期的交易买卖与分红记录` },
-      { id: 'ad-news', label: '结合最新资讯评估动态', mode: 'send', prompt: `结合近期市场资讯评估「${name}」的近期动态` },
+      {
+        id: 'ad-diag',
+        label: '诊断仓位、成本与收益',
+        mode: 'send',
+        prompt: `深度诊断「${name}」的仓位占比、持仓成本与风险收益`,
+      },
+      {
+        id: 'ad-tx',
+        label: '复盘近期交易买卖记录',
+        mode: 'send',
+        prompt: `复盘「${name}」近期的交易买卖与分红记录`,
+      },
+      {
+        id: 'ad-news',
+        label: '结合最新资讯评估动态',
+        mode: 'send',
+        prompt: `结合近期市场资讯评估「${name}」的近期动态`,
+      },
     ],
   }
 })
@@ -281,8 +315,12 @@ onMounted(async () => {
   white-space: nowrap;
 }
 
-.gain-text { color: var(--mf-gain); }
-.loss-text { color: var(--mf-loss); }
+.gain-text {
+  color: var(--mf-gain);
+}
+.loss-text {
+  color: var(--mf-loss);
+}
 
 .interval-card,
 .chart-card,

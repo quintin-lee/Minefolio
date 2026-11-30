@@ -10,8 +10,12 @@
       <el-radio-button value="cn">{{ t('market.indicesData.categories.cn') }}</el-radio-button>
       <el-radio-button value="us">{{ t('market.indicesData.categories.us') }}</el-radio-button>
       <el-radio-button value="hk">{{ t('market.indicesData.categories.hk') }}</el-radio-button>
-      <el-radio-button value="global">{{ t('market.indicesData.categories.global') }}</el-radio-button>
-      <el-radio-button value="crypto">{{ t('market.indicesData.categories.crypto') }}</el-radio-button>
+      <el-radio-button value="global">{{
+        t('market.indicesData.categories.global')
+      }}</el-radio-button>
+      <el-radio-button value="crypto">{{
+        t('market.indicesData.categories.crypto')
+      }}</el-radio-button>
     </el-radio-group>
 
     <div class="search-input-wrap">

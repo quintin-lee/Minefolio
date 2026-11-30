@@ -11,7 +11,7 @@ export function exportChartPng(
   chart: ECharts | { getDataURL: (opts: any) => string },
   fileName: string,
   pixelRatio = 2,
-  backgroundColor = '#ffffff'
+  backgroundColor = '#ffffff',
 ) {
   if (!chart || typeof chart.getDataURL !== 'function') return
 
@@ -41,7 +41,7 @@ export function exportChartPng(
 export function exportChartCsv(
   fileName: string,
   headers: string[],
-  rows: (string | number | boolean | null | undefined)[][]
+  rows: (string | number | boolean | null | undefined)[][],
 ) {
   const escapeCell = (val: unknown) => {
     if (val === null || val === undefined) return '""'

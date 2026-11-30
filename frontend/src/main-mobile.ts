@@ -47,7 +47,7 @@ async function bootstrap() {
   sync.init()
   sync.subscribeSyncEngine()
   registerNetworkListeners(() => {
-    if (!Boolean(useAuthStore().token)) return
+    if (!useAuthStore().token) return
     return sync.syncNow()
   })
 

@@ -4,7 +4,7 @@
       <Icon icon="ph:at-bold" class="header-icon" />
       <span>引用财务账户/资产 (按 ↑↓ 导航，Enter 确认，Esc 退出)</span>
     </div>
-    <div class="menu-list" ref="listRef">
+    <div ref="listRef" class="menu-list">
       <div
         v-for="(item, idx) in filteredItems"
         :key="`${item.type}-${item.id}`"
@@ -22,9 +22,7 @@
         </div>
         <span class="item-tag" :class="item.type">{{ item.tag }}</span>
       </div>
-      <div v-if="filteredItems.length === 0" class="menu-empty">
-        未找到匹配的账户或资产
-      </div>
+      <div v-if="filteredItems.length === 0" class="menu-empty">未找到匹配的账户或资产</div>
     </div>
   </div>
 </template>
@@ -128,16 +126,20 @@ function formatItemSubText(item: MentionItem): string | undefined {
 const filteredItems = computed(() => {
   const q = props.query.trim().toLowerCase()
   if (!q) return items.value
-  return items.value.filter(item =>
-    item.name.toLowerCase().includes(q) ||
-    (item.subText && item.subText.toLowerCase().includes(q)) ||
-    item.tag.toLowerCase().includes(q)
+  return items.value.filter(
+    (item) =>
+      item.name.toLowerCase().includes(q) ||
+      (item.subText && item.subText.toLowerCase().includes(q)) ||
+      item.tag.toLowerCase().includes(q),
   )
 })
 
-watch(() => props.query, () => {
-  selectedIndex.value = 0
-})
+watch(
+  () => props.query,
+  () => {
+    selectedIndex.value = 0
+  },
+)
 
 function selectItem(item: MentionItem) {
   emit('select', item)
@@ -161,7 +163,9 @@ function handleKeyDown(e: KeyboardEvent): boolean {
     return true
   } else if (e.key === 'ArrowUp') {
     e.preventDefault()
-    selectedIndex.value = (selectedIndex.value - 1 + filteredItems.value.length) % Math.max(1, filteredItems.value.length)
+    selectedIndex.value =
+      (selectedIndex.value - 1 + filteredItems.value.length) %
+      Math.max(1, filteredItems.value.length)
     scrollToActive()
     return true
   } else if (e.key === 'Enter') {
@@ -199,8 +203,14 @@ defineExpose({ handleKeyDown })
 }
 
 @keyframes slideUp {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .menu-header {
@@ -235,7 +245,8 @@ defineExpose({ handleKeyDown })
   transition: background 0.15s ease;
 }
 
-.menu-item:hover, .menu-item.active {
+.menu-item:hover,
+.menu-item.active {
   background: var(--mf-primary-light);
 }
 

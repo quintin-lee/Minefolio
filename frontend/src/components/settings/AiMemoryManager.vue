@@ -31,7 +31,8 @@
 
       <div v-loading="loadingMemories" class="list-wrap">
         <div v-if="filteredMemories.length === 0" class="empty-tip">
-          暂无长期财务记忆。可在下方点击「新增记忆」，或在对话中告诉 AI 你的偏好（如“餐饮支出默认记在招商卡”）。
+          暂无长期财务记忆。可在下方点击「新增记忆」，或在对话中告诉 AI
+          你的偏好（如“餐饮支出默认记在招商卡”）。
         </div>
         <div
           v-for="m in filteredMemories"
@@ -44,7 +45,9 @@
               <el-tag size="small" effect="plain">{{ kindLabel(m.kind) }}</el-tag>
               <span v-if="m.title" class="memory-title">{{ m.title }}</span>
               <span class="memory-key">{{ m.memory_key }}</span>
-              <el-tag v-if="m.ledger_id > 0" size="small" type="info">账本 #{{ m.ledger_id }}</el-tag>
+              <el-tag v-if="m.ledger_id > 0" size="small" type="info"
+                >账本 #{{ m.ledger_id }}</el-tag
+              >
               <el-tag v-else size="small" type="success" effect="light">全局</el-tag>
               <span class="memory-source">{{ m.source === 'ai' ? 'AI 记忆' : '手动维护' }}</span>
             </div>
@@ -97,9 +100,15 @@
               <el-tag size="small" :type="b.category_id === 0 ? 'primary' : 'info'">
                 {{ b.category_id === 0 ? '总预算' : '分类预算' }}
               </el-tag>
-              <span class="memory-title">{{ b.category_name || (b.category_id === 0 ? '月度总预算' : `分类 #${b.category_id}`) }}</span>
-              <span class="budget-limit mf-amount-mask">¥{{ Number(b.monthly_limit).toFixed(2) }}/月</span>
-              <span class="memory-source">预警阈值 {{ Number(b.alert_threshold_pct || 80).toFixed(0) }}%</span>
+              <span class="memory-title">{{
+                b.category_name || (b.category_id === 0 ? '月度总预算' : `分类 #${b.category_id}`)
+              }}</span>
+              <span class="budget-limit mf-amount-mask"
+                >¥{{ Number(b.monthly_limit).toFixed(2) }}/月</span
+              >
+              <span class="memory-source"
+                >预警阈值 {{ Number(b.alert_threshold_pct || 80).toFixed(0) }}%</span
+              >
             </div>
             <div v-if="b.note" class="memory-content">{{ b.note }}</div>
           </div>
@@ -156,17 +165,14 @@
       </el-form>
       <template #footer>
         <el-button size="small" @click="memDialogVisible = false">取消</el-button>
-        <el-button type="primary" size="small" :loading="savingMem" @click="submitMemory">保存</el-button>
+        <el-button type="primary" size="small" :loading="savingMem" @click="submitMemory"
+          >保存</el-button
+        >
       </template>
     </el-dialog>
 
     <!-- Budget Upsert Dialog -->
-    <el-dialog
-      v-model="budgetDialogVisible"
-      title="设置月度预算上限"
-      width="420px"
-      append-to-body
-    >
+    <el-dialog v-model="budgetDialogVisible" title="设置月度预算上限" width="420px" append-to-body>
       <el-form label-position="top" size="small">
         <el-form-item label="预算范围">
           <el-select v-model="budgetForm.category_id" filterable style="width: 100%">
@@ -180,10 +186,22 @@
           </el-select>
         </el-form-item>
         <el-form-item label="月度上限金额 (CNY)">
-          <el-input-number v-model="budgetForm.monthly_limit" :min="1" :step="100" :precision="2" style="width: 100%" />
+          <el-input-number
+            v-model="budgetForm.monthly_limit"
+            :min="1"
+            :step="100"
+            :precision="2"
+            style="width: 100%"
+          />
         </el-form-item>
         <el-form-item label="预警阈值 (%)">
-          <el-input-number v-model="budgetForm.alert_threshold_pct" :min="10" :max="150" :step="5" style="width: 100%" />
+          <el-input-number
+            v-model="budgetForm.alert_threshold_pct"
+            :min="10"
+            :max="150"
+            :step="5"
+            style="width: 100%"
+          />
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="budgetForm.note" placeholder="可选说明" maxlength="100" />
@@ -191,7 +209,9 @@
       </el-form>
       <template #footer>
         <el-button size="small" @click="budgetDialogVisible = false">取消</el-button>
-        <el-button type="primary" size="small" :loading="savingBudget" @click="submitBudget">保存</el-button>
+        <el-button type="primary" size="small" :loading="savingBudget" @click="submitBudget"
+          >保存</el-button
+        >
       </template>
     </el-dialog>
   </div>

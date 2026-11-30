@@ -12,7 +12,11 @@
         <!-- 顶部 Header: 状态与操作 -->
         <header class="drawer-header">
           <div class="header-left">
-            <span class="trace-id-badge" @click="copyText(String(detail.id), 'Trace ID')" title="点击复制 ID">
+            <span
+              class="trace-id-badge"
+              title="点击复制 ID"
+              @click="copyText(String(detail.id), 'Trace ID')"
+            >
               <Icon icon="ph:hash-bold" class="hash-icon" />
               <span>{{ detail.id }}</span>
               <Icon icon="ph:copy" class="mini-copy-icon" />
@@ -20,7 +24,7 @@
             <span class="model-pill">
               <Icon icon="ph:cpu-bold" class="pill-icon" />
               <span>{{ detail.model || 'Unknown' }}</span>
-              <span class="provider-tag" v-if="detail.provider">({{ detail.provider }})</span>
+              <span v-if="detail.provider" class="provider-tag">({{ detail.provider }})</span>
             </span>
             <el-tag
               :type="detail.status === 'ok' ? 'success' : 'danger'"
@@ -37,27 +41,27 @@
           <div class="header-right">
             <button
               class="header-btn"
-              @click="isMaximized = !isMaximized"
               :title="isMaximized ? '还原窗口' : '全屏展开'"
               aria-label="切换全屏"
+              @click="isMaximized = !isMaximized"
             >
               <Icon :icon="isMaximized ? 'ph:corners-in-bold' : 'ph:corners-out-bold'" />
               <span>{{ isMaximized ? '还原' : '全屏' }}</span>
             </button>
             <button
               class="header-btn"
-              @click="copyText(formattedJson, '原始报文')"
               title="复制完整 JSON 报文"
               aria-label="复制原始 JSON"
+              @click="copyText(formattedJson, '原始报文')"
             >
               <Icon icon="ph:brackets-curly-bold" />
               <span>复制 JSON</span>
             </button>
             <button
               class="header-btn close-btn"
-              @click="visible = false"
               title="关闭详情"
               aria-label="关闭"
+              @click="visible = false"
             >
               <Icon icon="ph:x-bold" />
             </button>
@@ -73,7 +77,9 @@
             </div>
             <div class="metric-value-row">
               <span class="metric-value">{{ detail.latency_ms ?? 0 }}<small>ms</small></span>
-              <span class="metric-sub" v-if="detail.first_token_ms">TTFT {{ detail.first_token_ms }}ms</span>
+              <span v-if="detail.first_token_ms" class="metric-sub"
+                >TTFT {{ detail.first_token_ms }}ms</span
+              >
             </div>
           </div>
 
@@ -84,7 +90,9 @@
             </div>
             <div class="metric-value-row">
               <span class="metric-value">{{ detail.total_tokens?.toLocaleString() ?? 0 }}</span>
-              <span class="metric-sub">P:{{ detail.prompt_tokens ?? 0 }} / C:{{ detail.completion_tokens ?? 0 }}</span>
+              <span class="metric-sub"
+                >P:{{ detail.prompt_tokens ?? 0 }} / C:{{ detail.completion_tokens ?? 0 }}</span
+              >
             </div>
           </div>
 
@@ -94,7 +102,9 @@
               <span class="metric-label">生成速率</span>
             </div>
             <div class="metric-value-row">
-              <span class="metric-value">{{ Number(detail.tokens_per_sec || 0).toFixed(1) }}<small>tok/s</small></span>
+              <span class="metric-value"
+                >{{ Number(detail.tokens_per_sec || 0).toFixed(1) }}<small>tok/s</small></span
+              >
               <span class="metric-sub">比率 {{ tokenRatio }}</span>
             </div>
           </div>
@@ -154,13 +164,11 @@
                 <div class="pane-title">
                   <Icon icon="ph:arrow-elbow-down-right-bold" class="pane-icon prompt" />
                   <span>输入上下文</span>
-                  <span class="count-badge" v-if="parsedMessages.length > 0">({{ parsedMessages.length }})</span>
+                  <span v-if="parsedMessages.length > 0" class="count-badge"
+                    >({{ parsedMessages.length }})</span
+                  >
                 </div>
-                <button
-                  class="pane-action-btn"
-                  @click="copyAllPrompts"
-                  title="复制所有输入提示词"
-                >
+                <button class="pane-action-btn" title="复制所有输入提示词" @click="copyAllPrompts">
                   <Icon icon="ph:copy" />
                   <span>复制输入</span>
                 </button>
@@ -181,8 +189,8 @@
                       <span class="seq-tag">#{{ i + 1 }}</span>
                       <button
                         class="card-copy-btn"
-                        @click="copyText(msg.content, `${msg.role} 消息`)"
                         title="复制此条消息"
+                        @click="copyText(msg.content, `${msg.role} 消息`)"
                       >
                         <Icon icon="ph:copy" />
                       </button>
@@ -225,8 +233,8 @@
                   </div>
                   <button
                     class="pane-action-btn primary"
-                    @click="copyText(detail.output_content, '模型回复')"
                     title="复制回复正文"
+                    @click="copyText(detail.output_content, '模型回复')"
                   >
                     <Icon icon="ph:copy" />
                     <span>复制回复</span>
@@ -235,15 +243,16 @@
               </div>
 
               <div class="pane-body output-scroll">
+                <!-- eslint-disable vue/no-v-html -- rendered via renderSafeMarkdown (DOMPurify) -->
                 <div
                   v-if="viewMode === 'markdown'"
                   class="rendered-markdown markdown-body"
                   v-html="renderedOutput"
                 ></div>
-                <pre
-                  v-else
-                  class="raw-output mono-text"
-                >{{ detail.output_content || '(空输出)' }}</pre>
+                <!-- eslint-enable vue/no-v-html -->
+                <pre v-else class="raw-output mono-text">{{
+                  detail.output_content || '(空输出)'
+                }}</pre>
               </div>
             </section>
           </div>
@@ -276,24 +285,80 @@
             <div class="pane-body params-scroll">
               <table class="params-table">
                 <tbody>
-                  <tr><td class="param-key">Trace ID</td><td class="param-val mono-text">{{ detail.id }}</td></tr>
-                  <tr><td class="param-key">用户 ID (User ID)</td><td class="param-val mono-text">{{ detail.user_id }}</td></tr>
-                  <tr><td class="param-key">会话 ID (Session ID)</td><td class="param-val mono-text">{{ detail.session_id || '0 (临时调用)' }}</td></tr>
-                  <tr><td class="param-key">供应商 (Provider)</td><td class="param-val">{{ detail.provider || '—' }}</td></tr>
-                  <tr><td class="param-key">模型名称 (Model)</td><td class="param-val mono-text">{{ detail.model || '—' }}</td></tr>
-                  <tr><td class="param-key">状态 (Status)</td><td class="param-val">{{ detail.status }}</td></tr>
-                  <tr><td class="param-key">调用时间 (Created At)</td><td class="param-val mono-text">{{ formatDateTime(detail.created_at) }}</td></tr>
-                  <tr><td class="param-key">总耗时 (Latency)</td><td class="param-val mono-text">{{ detail.latency_ms }} ms</td></tr>
-                  <tr><td class="param-key">首字耗时 (First Token TTFT)</td><td class="param-val mono-text">{{ detail.first_token_ms }} ms</td></tr>
-                  <tr><td class="param-key">生成速率 (Tokens/sec)</td><td class="param-val mono-text">{{ Number(detail.tokens_per_sec || 0).toFixed(2) }} tok/s</td></tr>
-                  <tr><td class="param-key">Prompt Tokens</td><td class="param-val mono-text">{{ detail.prompt_tokens }}</td></tr>
-                  <tr><td class="param-key">Completion Tokens</td><td class="param-val mono-text">{{ detail.completion_tokens }}</td></tr>
-                  <tr><td class="param-key">Total Tokens</td><td class="param-val mono-text">{{ detail.total_tokens }}</td></tr>
-                  <tr><td class="param-key">预估成本 (Estimated Cost)</td><td class="param-val mono-text">{{ formattedCost(detail.cost_usd) }} USD</td></tr>
-                  <tr><td class="param-key">采样温度 (Temperature)</td><td class="param-val mono-text">{{ detail.temperature ?? '—' }}</td></tr>
-                  <tr><td class="param-key">Top P</td><td class="param-val mono-text">{{ detail.top_p ?? '—' }}</td></tr>
-                  <tr><td class="param-key">Max Tokens</td><td class="param-val mono-text">{{ detail.max_tokens ?? '—' }}</td></tr>
-                  <tr v-if="detail.metadata"><td class="param-key">扩展元数据 (Metadata)</td><td class="param-val mono-text">{{ detail.metadata }}</td></tr>
+                  <tr>
+                    <td class="param-key">Trace ID</td>
+                    <td class="param-val mono-text">{{ detail.id }}</td>
+                  </tr>
+                  <tr>
+                    <td class="param-key">用户 ID (User ID)</td>
+                    <td class="param-val mono-text">{{ detail.user_id }}</td>
+                  </tr>
+                  <tr>
+                    <td class="param-key">会话 ID (Session ID)</td>
+                    <td class="param-val mono-text">{{ detail.session_id || '0 (临时调用)' }}</td>
+                  </tr>
+                  <tr>
+                    <td class="param-key">供应商 (Provider)</td>
+                    <td class="param-val">{{ detail.provider || '—' }}</td>
+                  </tr>
+                  <tr>
+                    <td class="param-key">模型名称 (Model)</td>
+                    <td class="param-val mono-text">{{ detail.model || '—' }}</td>
+                  </tr>
+                  <tr>
+                    <td class="param-key">状态 (Status)</td>
+                    <td class="param-val">{{ detail.status }}</td>
+                  </tr>
+                  <tr>
+                    <td class="param-key">调用时间 (Created At)</td>
+                    <td class="param-val mono-text">{{ formatDateTime(detail.created_at) }}</td>
+                  </tr>
+                  <tr>
+                    <td class="param-key">总耗时 (Latency)</td>
+                    <td class="param-val mono-text">{{ detail.latency_ms }} ms</td>
+                  </tr>
+                  <tr>
+                    <td class="param-key">首字耗时 (First Token TTFT)</td>
+                    <td class="param-val mono-text">{{ detail.first_token_ms }} ms</td>
+                  </tr>
+                  <tr>
+                    <td class="param-key">生成速率 (Tokens/sec)</td>
+                    <td class="param-val mono-text">
+                      {{ Number(detail.tokens_per_sec || 0).toFixed(2) }} tok/s
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="param-key">Prompt Tokens</td>
+                    <td class="param-val mono-text">{{ detail.prompt_tokens }}</td>
+                  </tr>
+                  <tr>
+                    <td class="param-key">Completion Tokens</td>
+                    <td class="param-val mono-text">{{ detail.completion_tokens }}</td>
+                  </tr>
+                  <tr>
+                    <td class="param-key">Total Tokens</td>
+                    <td class="param-val mono-text">{{ detail.total_tokens }}</td>
+                  </tr>
+                  <tr>
+                    <td class="param-key">预估成本 (Estimated Cost)</td>
+                    <td class="param-val mono-text">{{ formattedCost(detail.cost_usd) }} USD</td>
+                  </tr>
+                  <tr>
+                    <td class="param-key">采样温度 (Temperature)</td>
+                    <td class="param-val mono-text">{{ detail.temperature ?? '—' }}</td>
+                  </tr>
+                  <tr>
+                    <td class="param-key">Top P</td>
+                    <td class="param-val mono-text">{{ detail.top_p ?? '—' }}</td>
+                  </tr>
+                  <tr>
+                    <td class="param-key">Max Tokens</td>
+                    <td class="param-val mono-text">{{ detail.max_tokens ?? '—' }}</td>
+                  </tr>
+                  <tr v-if="detail.metadata">
+                    <td class="param-key">扩展元数据 (Metadata)</td>
+                    <td class="param-val mono-text">{{ detail.metadata }}</td>
+                  </tr>
                 </tbody>
               </table>
             </div>
@@ -360,7 +425,10 @@ const parsedMessages = computed(() => {
         for (const item of parsed) {
           if (item && typeof item === 'object') {
             const role = String(item.role || 'user').toLowerCase()
-            const content = typeof item.content === 'string' ? item.content : JSON.stringify(item.content, null, 2)
+            const content =
+              typeof item.content === 'string'
+                ? item.content
+                : JSON.stringify(item.content, null, 2)
             if (role === 'system') hasSystemInMessages = true
             list.push({ role, content })
           }
@@ -441,9 +509,11 @@ watch(
     try {
       const raw = (await getTrace(id)) as unknown
       if (reqId !== traceReqSeq) return
-      const res = (raw && typeof raw === 'object' && 'data' in raw
-        ? (raw as { data: AiTraceDetail }).data
-        : raw) as AiTraceDetail
+      const res = (
+        raw && typeof raw === 'object' && 'data' in raw
+          ? (raw as { data: AiTraceDetail }).data
+          : raw
+      ) as AiTraceDetail
       detail.value = res || null
     } catch (e) {
       if (reqId === traceReqSeq) {
@@ -455,7 +525,7 @@ watch(
       }
     }
   },
-  { immediate: true }
+  { immediate: true },
 )
 </script>
 
@@ -621,11 +691,21 @@ watch(
 .metric-icon {
   font-size: 14px;
 }
-.metric-icon.latency { color: #f59e0b; }
-.metric-icon.tokens { color: #3b82f6; }
-.metric-icon.speed { color: #10b981; }
-.metric-icon.cost { color: #ec4899; }
-.metric-icon.params { color: #8b5cf6; }
+.metric-icon.latency {
+  color: #f59e0b;
+}
+.metric-icon.tokens {
+  color: #3b82f6;
+}
+.metric-icon.speed {
+  color: #10b981;
+}
+.metric-icon.cost {
+  color: #ec4899;
+}
+.metric-icon.params {
+  color: #8b5cf6;
+}
 
 .metric-label {
   font-size: 11px;
@@ -788,8 +868,12 @@ watch(
 .pane-icon {
   font-size: 15px;
 }
-.pane-icon.prompt { color: #8b5cf6; }
-.pane-icon.output { color: #10b981; }
+.pane-icon.prompt {
+  color: #8b5cf6;
+}
+.pane-icon.output {
+  color: #10b981;
+}
 
 .count-badge {
   font-size: 11px;
@@ -909,10 +993,22 @@ watch(
   border-radius: 4px;
   letter-spacing: 0.05em;
 }
-.role-badge.system { background: rgba(139, 92, 246, 0.15); color: #8b5cf6; }
-.role-badge.user { background: rgba(59, 130, 246, 0.15); color: #3b82f6; }
-.role-badge.assistant { background: rgba(16, 185, 129, 0.15); color: #10b981; }
-.role-badge.tool { background: rgba(245, 158, 11, 0.15); color: #f59e0b; }
+.role-badge.system {
+  background: rgba(139, 92, 246, 0.15);
+  color: #8b5cf6;
+}
+.role-badge.user {
+  background: rgba(59, 130, 246, 0.15);
+  color: #3b82f6;
+}
+.role-badge.assistant {
+  background: rgba(16, 185, 129, 0.15);
+  color: #10b981;
+}
+.role-badge.tool {
+  background: rgba(245, 158, 11, 0.15);
+  color: #f59e0b;
+}
 
 .seq-tag {
   font-size: 11px;

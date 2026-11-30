@@ -94,13 +94,17 @@ const elTagStub = {
 const modelStub = {
   props: ['modelValue'],
   emits: ['update:modelValue'],
-  template: '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+  template:
+    '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
 }
 
 const stubs = {
   'el-drawer': { template: '<div><slot /></div>' },
   'el-form': { template: '<div><slot /></div>' },
-  'el-form-item': { props: ['label'], template: '<div class="form-item"><label>{{ label }}</label><slot /></div>' },
+  'el-form-item': {
+    props: ['label'],
+    template: '<div class="form-item"><label>{{ label }}</label><slot /></div>',
+  },
   'el-button': { template: '<button type="button" @click="$emit(\'click\')"><slot /></button>' },
   'el-input': elInputStub,
   'el-tag': elTagStub,
@@ -248,10 +252,7 @@ describe('ExpenseQuickSheet tags flow', () => {
     expect(offlineApi.post).toHaveBeenCalledTimes(1)
     const [url, payload] = (offlineApi.post as any).mock.calls[0]
     expect(url).toBe('/daily-expenses')
-    expect(payload.tags).toEqual([
-      { id: 5, name: '外卖', color: '#f97316' },
-      { name: '周末聚餐' },
-    ])
+    expect(payload.tags).toEqual([{ id: 5, name: '外卖', color: '#f97316' }, { name: '周末聚餐' }])
   })
 
   it('normalizes JSON-string tags on edit, sends empty tags array when cleared, and reloads tags on reopen', async () => {
@@ -305,6 +306,9 @@ describe('ExpenseQuickSheet tags flow', () => {
     await wrapper.setProps({ modelValue: true, record: null })
     await flushPromises()
 
-    expect(wrapper.findAll('.suggestion-item').map((i) => i.text().trim())).toEqual(['外卖', '咖啡'])
+    expect(wrapper.findAll('.suggestion-item').map((i) => i.text().trim())).toEqual([
+      '外卖',
+      '咖啡',
+    ])
   })
 })

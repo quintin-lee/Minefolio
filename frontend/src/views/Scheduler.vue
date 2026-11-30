@@ -7,27 +7,17 @@
       subtitle="配置自动化定时或市场事件驱动任务，支持 AI 自然语言研报提炼与格式化报表生成，直连个人微信即时推送。"
     >
       <template #actions>
-        <el-button
-          plain
-          @click="openChannelDialog"
-        >
+        <el-button plain @click="openChannelDialog">
           <Icon icon="ph:wechat-logo-duotone" class="btn-icon wechat-btn-icon" />
           微信推送通道
         </el-button>
 
-        <el-button
-          plain
-          :loading="refreshing"
-          @click="refreshAll"
-        >
+        <el-button plain :loading="refreshing" @click="refreshAll">
           <Icon icon="ph:arrows-clockwise" class="btn-icon" />
           刷新
         </el-button>
 
-        <el-button
-          type="primary"
-          @click="openCreateJob"
-        >
+        <el-button type="primary" @click="openCreateJob">
           <Icon icon="ph:plus-bold" class="btn-icon" />
           新建定时任务
         </el-button>
@@ -52,7 +42,9 @@
         </div>
         <div class="metric-body">
           <div class="metric-label">今日调度触发</div>
-          <div class="metric-value tabular-nums">{{ dashboard?.today_runs ?? 0 }} <span class="unit-text">次</span></div>
+          <div class="metric-value tabular-nums">
+            {{ dashboard?.today_runs ?? 0 }} <span class="unit-text">次</span>
+          </div>
         </div>
       </div>
 
@@ -78,13 +70,13 @@
         <div class="metric-body">
           <div class="metric-label">个人微信通道</div>
           <div class="metric-value small">
-            <template v-if="dashboard?.push_channel && dashboard.push_channel.channel_type !== 'none'">
-              <span class="channel-name">{{ dashboard.push_channel.channel_name || '已配置' }}</span>
-              <el-tag
-                size="small"
-                :type="pushChannelTagType"
-                class="channel-tag"
-              >
+            <template
+              v-if="dashboard?.push_channel && dashboard.push_channel.channel_type !== 'none'"
+            >
+              <span class="channel-name">{{
+                dashboard.push_channel.channel_name || '已配置'
+              }}</span>
+              <el-tag size="small" :type="pushChannelTagType" class="channel-tag">
                 {{ pushChannelTagLabel }}
               </el-tag>
             </template>
@@ -123,9 +115,7 @@
       </div>
 
       <div class="toggle-stats-wrap">
-        <el-checkbox v-model="enabledOnly">
-          仅显示已启用任务
-        </el-checkbox>
+        <el-checkbox v-model="enabledOnly"> 仅显示已启用任务 </el-checkbox>
 
         <div class="stats-pills">
           <span class="pill-item">
@@ -156,182 +146,172 @@
           row-class-name="premium-row"
           header-cell-class-name="premium-header"
         >
-        <el-table-column label="任务名称" :min-width="isNarrowTable ? 200 : 230">
-          <template #default="{ row }">
-            <div class="job-name-cell">
-              <div class="job-icon-wrap" :class="row.is_builtin ? 'system_builtin' : row.job_type">
-                <Icon
-                  :icon="row.is_builtin ? 'ph:gear-duotone' : (row.job_type === 'ai_prompt' ? 'ph:sparkle-bold' : 'ph:chart-line-up-bold')"
-                  class="job-type-icon"
-                />
+          <el-table-column label="任务名称" :min-width="isNarrowTable ? 200 : 230">
+            <template #default="{ row }">
+              <div class="job-name-cell">
+                <div
+                  class="job-icon-wrap"
+                  :class="row.is_builtin ? 'system_builtin' : row.job_type"
+                >
+                  <Icon
+                    :icon="
+                      row.is_builtin
+                        ? 'ph:gear-duotone'
+                        : row.job_type === 'ai_prompt'
+                          ? 'ph:sparkle-bold'
+                          : 'ph:chart-line-up-bold'
+                    "
+                    class="job-type-icon"
+                  />
+                </div>
+                <div class="job-name-info">
+                  <div class="job-title-row">
+                    <span class="job-name" :title="row.name">{{ row.name }}</span>
+                    <el-tag
+                      v-if="row.is_builtin"
+                      size="small"
+                      type="info"
+                      effect="plain"
+                      class="job-type-tag builtin-badge"
+                    >
+                      <Icon icon="ph:shield-check-bold" class="badge-icon" /> 系统内置
+                    </el-tag>
+                    <el-tag
+                      v-else
+                      size="small"
+                      :type="row.job_type === 'ai_prompt' ? 'primary' : 'warning'"
+                      effect="plain"
+                      class="job-type-tag"
+                    >
+                      {{ row.job_type === 'ai_prompt' ? 'AI 研报' : '结构报表' }}
+                    </el-tag>
+                  </div>
+                  <div v-if="row.description" class="job-desc" :title="row.description">
+                    {{ row.description }}
+                  </div>
+                </div>
               </div>
-              <div class="job-name-info">
-                <div class="job-title-row">
-                  <span class="job-name" :title="row.name">{{ row.name }}</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column label="调度频次 / 触发机制" min-width="135">
+            <template #default="{ row }">
+              <div class="trigger-cell">
+                <div class="trigger-main">
+                  <Icon
+                    :icon="row.trigger_type === 'cron' ? 'ph:clock-bold' : 'ph:lightning-bold'"
+                    class="trigger-icon"
+                  />
+                  <span class="trigger-text">{{ formatTriggerConfig(row as any) }}</span>
+                </div>
+                <div v-if="row.trigger_type === 'cron'" class="cron-sub tabular-nums">
+                  {{ parseCronExpr(row.trigger_config) }}
+                </div>
+              </div>
+            </template>
+          </el-table-column>
+
+          <el-table-column v-if="!isCompactTable" label="推送渠道" width="110">
+            <template #default="{ row }">
+              <el-tag size="small" :type="getDeliveryTagType(row.delivery_channel)" effect="light">
+                {{ formatDeliveryChannel(row.delivery_channel) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+
+          <el-table-column v-if="!isNarrowTable" label="最近执行" width="136">
+            <template #default="{ row }">
+              <div v-if="row.last_run_at" class="last-run-cell">
+                <div class="last-run-status-row">
                   <el-tag
-                    v-if="row.is_builtin"
+                    v-if="row.last_run_status === 'running'"
                     size="small"
-                    type="info"
-                    effect="plain"
-                    class="job-type-tag builtin-badge"
+                    type="primary"
+                    effect="light"
+                    class="running-tag"
                   >
-                    <Icon icon="ph:shield-check-bold" class="badge-icon" /> 系统内置
+                    <Icon icon="ph:spinner-gap-bold" class="spin-icon" />
+                    执行中
                   </el-tag>
                   <el-tag
-                    v-else
+                    v-else-if="row.last_run_status === 'success'"
                     size="small"
-                    :type="row.job_type === 'ai_prompt' ? 'primary' : 'warning'"
+                    type="success"
                     effect="plain"
-                    class="job-type-tag"
                   >
-                    {{ row.job_type === 'ai_prompt' ? 'AI 研报' : '结构报表' }}
+                    成功
                   </el-tag>
+                  <el-tag
+                    v-else-if="row.last_run_status === 'failed'"
+                    size="small"
+                    type="danger"
+                    effect="plain"
+                  >
+                    失败
+                  </el-tag>
+                  <el-tag v-else size="small" type="info" effect="plain">
+                    {{ row.last_run_status }}
+                  </el-tag>
+                  <span v-if="row.last_run_duration_ms" class="duration-hint tabular-nums">
+                    {{ row.last_run_duration_ms }}ms
+                  </span>
                 </div>
-                <div v-if="row.description" class="job-desc" :title="row.description">
-                  {{ row.description }}
-                </div>
+                <div class="last-run-time tabular-nums">{{ row.last_run_at }}</div>
               </div>
-            </div>
-          </template>
-        </el-table-column>
+              <span v-else class="text-placeholder">未执行</span>
+            </template>
+          </el-table-column>
 
-        <el-table-column label="调度频次 / 触发机制" min-width="135">
-          <template #default="{ row }">
-            <div class="trigger-cell">
-              <div class="trigger-main">
-                <Icon
-                  :icon="row.trigger_type === 'cron' ? 'ph:clock-bold' : 'ph:lightning-bold'"
-                  class="trigger-icon"
-                />
-                <span class="trigger-text">{{ formatTriggerConfig(row as any) }}</span>
-              </div>
-              <div v-if="row.trigger_type === 'cron'" class="cron-sub tabular-nums">
-                {{ parseCronExpr(row.trigger_config) }}
-              </div>
-            </div>
-          </template>
-        </el-table-column>
+          <el-table-column v-if="!isCompactTable" label="下次触发" min-width="145">
+            <template #default="{ row }">
+              <span v-if="row.enabled && row.next_run_at" class="next-run-time tabular-nums">
+                {{ row.next_run_at }}
+              </span>
+              <span v-else-if="!row.enabled" class="text-placeholder">已暂停</span>
+              <span v-else class="text-placeholder">待调度</span>
+            </template>
+          </el-table-column>
 
-        <el-table-column v-if="!isCompactTable" label="推送渠道" width="110">
-          <template #default="{ row }">
-            <el-tag
-              size="small"
-              :type="getDeliveryTagType(row.delivery_channel)"
-              effect="light"
-            >
-              {{ formatDeliveryChannel(row.delivery_channel) }}
-            </el-tag>
-          </template>
-        </el-table-column>
+          <el-table-column label="状态" width="68" align="center">
+            <template #default="{ row }">
+              <el-switch
+                :model-value="Boolean(row.enabled)"
+                :loading="togglingIds.has(row.id)"
+                @change="(val: string | number | boolean) => handleToggle(row as any, Boolean(val))"
+              />
+            </template>
+          </el-table-column>
 
-        <el-table-column v-if="!isNarrowTable" label="最近执行" width="136">
-          <template #default="{ row }">
-            <div v-if="row.last_run_at" class="last-run-cell">
-              <div class="last-run-status-row">
-                <el-tag
-                  v-if="row.last_run_status === 'running'"
-                  size="small"
+          <el-table-column label="操作" width="144" fixed="right">
+            <template #default="{ row }">
+              <div class="row-actions">
+                <el-button
                   type="primary"
-                  effect="light"
-                  class="running-tag"
-                >
-                  <Icon icon="ph:spinner-gap-bold" class="spin-icon" />
-                  执行中
-                </el-tag>
-                <el-tag
-                  v-else-if="row.last_run_status === 'success'"
+                  link
                   size="small"
-                  type="success"
-                  effect="plain"
+                  :loading="runningIds.has(row.id)"
+                  @click="handleRunNow(row as any)"
                 >
-                  成功
-                </el-tag>
-                <el-tag
-                  v-else-if="row.last_run_status === 'failed'"
-                  size="small"
+                  立即执行
+                </el-button>
+                <el-button type="info" link size="small" @click="openLogs(row as any)">
+                  日志
+                </el-button>
+                <el-button type="primary" link size="small" @click="openEditJob(row as any)">
+                  编辑
+                </el-button>
+                <el-button
+                  v-if="!row.is_builtin"
                   type="danger"
-                  effect="plain"
-                >
-                  失败
-                </el-tag>
-                <el-tag
-                  v-else
+                  link
                   size="small"
-                  type="info"
-                  effect="plain"
+                  @click="handleDelete(row as any)"
                 >
-                  {{ row.last_run_status }}
-                </el-tag>
-                <span v-if="row.last_run_duration_ms" class="duration-hint tabular-nums">
-                  {{ row.last_run_duration_ms }}ms
-                </span>
+                  删除
+                </el-button>
               </div>
-              <div class="last-run-time tabular-nums">{{ row.last_run_at }}</div>
-            </div>
-            <span v-else class="text-placeholder">未执行</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column v-if="!isCompactTable" label="下次触发" min-width="145">
-          <template #default="{ row }">
-            <span v-if="row.enabled && row.next_run_at" class="next-run-time tabular-nums">
-              {{ row.next_run_at }}
-            </span>
-            <span v-else-if="!row.enabled" class="text-placeholder">已暂停</span>
-            <span v-else class="text-placeholder">待调度</span>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="状态" width="68" align="center">
-          <template #default="{ row }">
-            <el-switch
-              :model-value="Boolean(row.enabled)"
-              :loading="togglingIds.has(row.id)"
-              @change="(val: string | number | boolean) => handleToggle(row as any, Boolean(val))"
-            />
-          </template>
-        </el-table-column>
-
-        <el-table-column label="操作" width="144" fixed="right">
-          <template #default="{ row }">
-            <div class="row-actions">
-              <el-button
-                type="primary"
-                link
-                size="small"
-                :loading="runningIds.has(row.id)"
-                @click="handleRunNow(row as any)"
-              >
-                立即执行
-              </el-button>
-              <el-button
-                type="info"
-                link
-                size="small"
-                @click="openLogs(row as any)"
-              >
-                日志
-              </el-button>
-              <el-button
-                type="primary"
-                link
-                size="small"
-                @click="openEditJob(row as any)"
-              >
-                编辑
-              </el-button>
-              <el-button
-                v-if="!row.is_builtin"
-                type="danger"
-                link
-                size="small"
-                @click="handleDelete(row as any)"
-              >
-                删除
-              </el-button>
-            </div>
-          </template>
-        </el-table-column>
+            </template>
+          </el-table-column>
         </el-table>
       </div>
 
@@ -452,7 +432,7 @@ const pushChannelTagLabel = computed(() => {
 })
 
 const filteredJobs = computed(() => {
-  return jobs.value.filter(job => {
+  return jobs.value.filter((job) => {
     if (enabledOnly.value && !job.enabled) return false
     if (selectedType.value === 'system_builtin') {
       if (!job.is_builtin) return false
@@ -475,15 +455,15 @@ const filteredJobs = computed(() => {
 })
 
 const enabledJobsCount = computed(() => {
-  return jobs.value.filter(j => Boolean(j.enabled)).length
+  return jobs.value.filter((j) => Boolean(j.enabled)).length
 })
 
 const builtinJobsCount = computed(() => {
-  return jobs.value.filter(j => Boolean(j.is_builtin)).length
+  return jobs.value.filter((j) => Boolean(j.is_builtin)).length
 })
 
 const customJobsCount = computed(() => {
-  return jobs.value.filter(j => !j.is_builtin).length
+  return jobs.value.filter((j) => !j.is_builtin).length
 })
 
 const fetchDashboard = async () => {
@@ -585,12 +565,16 @@ const handleDelete = async (job: ScheduledJob) => {
     return
   }
   try {
-    await ElMessageBox.confirm(`确定删除定时任务「${job.name}」吗？历史运行日志将一并清理。`, '删除确认', {
-      type: 'warning',
-      confirmButtonText: '确定删除',
-      cancelButtonText: '取消',
-      confirmButtonClass: 'el-button--danger'
-    })
+    await ElMessageBox.confirm(
+      `确定删除定时任务「${job.name}」吗？历史运行日志将一并清理。`,
+      '删除确认',
+      {
+        type: 'warning',
+        confirmButtonText: '确定删除',
+        cancelButtonText: '取消',
+        confirmButtonClass: 'el-button--danger',
+      },
+    )
   } catch {
     return
   }
@@ -747,7 +731,10 @@ onBeforeUnmount(() => {
   border: 1px solid var(--mf-border, var(--el-border-color-lighter));
   border-radius: var(--mf-radius-md, 10px);
   box-shadow: var(--mf-shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.04));
-  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.2s ease;
+  transition:
+    transform 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 0.2s ease;
 }
 
 .metric-card.clickable {
@@ -960,7 +947,7 @@ onBeforeUnmount(() => {
   color: #a78bfa;
 }
 
-[data-theme="light"] .job-icon-wrap.ai_prompt {
+[data-theme='light'] .job-icon-wrap.ai_prompt {
   color: #7c3aed;
 }
 
@@ -969,7 +956,7 @@ onBeforeUnmount(() => {
   color: #60a5fa;
 }
 
-[data-theme="light"] .job-icon-wrap.structured_report {
+[data-theme='light'] .job-icon-wrap.structured_report {
   color: #2563eb;
 }
 
@@ -1085,8 +1072,12 @@ onBeforeUnmount(() => {
 }
 
 @keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .duration-hint {

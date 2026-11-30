@@ -15,7 +15,12 @@
     <template v-if="tab === 'categories'">
       <el-button type="primary" plain class="add-btn" @click="openCategory()">新增分类</el-button>
       <el-empty v-if="categories.length === 0" description="暂无分类数据" :image-size="64" />
-      <div v-for="c in categories" :key="c.id" class="manage-row" :style="{ paddingLeft: `${c.parent_id ? 24 : 12}px` }">
+      <div
+        v-for="c in categories"
+        :key="c.id"
+        class="manage-row"
+        :style="{ paddingLeft: `${c.parent_id ? 24 : 12}px` }"
+      >
         <span class="row-main">{{ c.name }}<small v-if="c.parent_id"> · 子分类</small></span>
         <span class="row-actions">
           <el-button text type="primary" @click="openCategory(c)">编辑</el-button>
@@ -24,8 +29,13 @@
       </div>
       <div v-if="catTotal > catPageSize" class="mobile-pager">
         <el-button :disabled="catPage <= 1" @click="changeCatPage(catPage - 1)">上一页</el-button>
-        <span class="pager-info">{{ catPage }} / {{ Math.max(1, Math.ceil(catTotal / catPageSize)) }}（共 {{ catTotal }}）</span>
-        <el-button :disabled="catPage * catPageSize >= catTotal" @click="changeCatPage(catPage + 1)">下一页</el-button>
+        <span class="pager-info"
+          >{{ catPage }} / {{ Math.max(1, Math.ceil(catTotal / catPageSize)) }}（共
+          {{ catTotal }}）</span
+        >
+        <el-button :disabled="catPage * catPageSize >= catTotal" @click="changeCatPage(catPage + 1)"
+          >下一页</el-button
+        >
       </div>
     </template>
 
@@ -33,7 +43,9 @@
       <el-button type="primary" plain class="add-btn" @click="openTag()">新增标签</el-button>
       <el-empty v-if="tags.length === 0" description="暂无标签数据" :image-size="64" />
       <div v-for="tag in tags" :key="tag.id" class="manage-row">
-        <span class="row-main"><i class="dot" :style="{ background: tag.color || '#888' }" />{{ tag.name }}</span>
+        <span class="row-main"
+          ><i class="dot" :style="{ background: tag.color || '#888' }" />{{ tag.name }}</span
+        >
         <span class="row-actions">
           <el-button text type="primary" @click="openTag(tag)">编辑</el-button>
           <el-button text type="danger" @click="removeTag(tag)">删除</el-button>
@@ -41,12 +53,22 @@
       </div>
       <div v-if="tagTotal > tagPageSize" class="mobile-pager">
         <el-button :disabled="tagPage <= 1" @click="changeTagPage(tagPage - 1)">上一页</el-button>
-        <span class="pager-info">{{ tagPage }} / {{ Math.max(1, Math.ceil(tagTotal / tagPageSize)) }}（共 {{ tagTotal }}）</span>
-        <el-button :disabled="tagPage * tagPageSize >= tagTotal" @click="changeTagPage(tagPage + 1)">下一页</el-button>
+        <span class="pager-info"
+          >{{ tagPage }} / {{ Math.max(1, Math.ceil(tagTotal / tagPageSize)) }}（共
+          {{ tagTotal }}）</span
+        >
+        <el-button :disabled="tagPage * tagPageSize >= tagTotal" @click="changeTagPage(tagPage + 1)"
+          >下一页</el-button
+        >
       </div>
     </template>
 
-    <CategorySheet v-model="categorySheet" :record="editingCategory" :categories="allCategories.length ? allCategories : categories" @saved="onCategorySaved" />
+    <CategorySheet
+      v-model="categorySheet"
+      :record="editingCategory"
+      :categories="allCategories.length ? allCategories : categories"
+      @saved="onCategorySaved"
+    />
     <TagSheet v-model="tagSheet" :record="editingTag" @saved="load" />
   </div>
 </template>
@@ -105,20 +127,28 @@ function flattenCategories(list: Category[]): Category[] {
 async function loadCategories() {
   try {
     const res: any = await categoriesApi.list({ page: catPage.value, page_size: catPageSize })
-    const rawList: Category[] = Array.isArray(res) ? res : (Array.isArray(res?.list) ? res.list : [])
-    const total = Array.isArray(res) ? res.length : (typeof res?.total === 'number' ? res.total : rawList.length)
+    const rawList: Category[] = Array.isArray(res) ? res : Array.isArray(res?.list) ? res.list : []
+    const total = Array.isArray(res)
+      ? res.length
+      : typeof res?.total === 'number'
+        ? res.total
+        : rawList.length
     categories.value = flattenCategories(rawList)
     catTotal.value = total
     if (total <= rawList.length && catPage.value === 1) {
       allCategories.value = categories.value
     } else if (allCategories.value.length === 0) {
       fetchAllPages((p, ps) => categoriesApi.list({ page: p, page_size: ps }))
-        .then(all => { allCategories.value = flattenCategories(all) })
+        .then((all) => {
+          allCategories.value = flattenCategories(all)
+        })
         .catch(() => {})
     }
   } catch {
     try {
-      const localCats = rowsFrom(query('SELECT * FROM categories WHERE __deleted = 0 ORDER BY sort_order ASC, id ASC')) as unknown as Category[]
+      const localCats = rowsFrom(
+        query('SELECT * FROM categories WHERE __deleted = 0 ORDER BY sort_order ASC, id ASC'),
+      ) as unknown as Category[]
       allCategories.value = localCats
       catTotal.value = localCats.length
       const start = (catPage.value - 1) * catPageSize
@@ -132,13 +162,19 @@ async function loadCategories() {
 async function loadTags() {
   try {
     const res: any = await tagsApi.list({ page: tagPage.value, page_size: tagPageSize })
-    const list: Tag[] = Array.isArray(res) ? res : (Array.isArray(res?.list) ? res.list : [])
-    const total = Array.isArray(res) ? res.length : (typeof res?.total === 'number' ? res.total : list.length)
+    const list: Tag[] = Array.isArray(res) ? res : Array.isArray(res?.list) ? res.list : []
+    const total = Array.isArray(res)
+      ? res.length
+      : typeof res?.total === 'number'
+        ? res.total
+        : list.length
     tags.value = list
     tagTotal.value = total
   } catch {
     try {
-      const localTags = rowsFrom(query('SELECT * FROM tags WHERE __deleted = 0 ORDER BY id ASC')) as unknown as Tag[]
+      const localTags = rowsFrom(
+        query('SELECT * FROM tags WHERE __deleted = 0 ORDER BY id ASC'),
+      ) as unknown as Tag[]
       tagTotal.value = localTags.length
       const start = (tagPage.value - 1) * tagPageSize
       tags.value = localTags.slice(start, start + tagPageSize)
@@ -183,7 +219,8 @@ async function removeCategory(c: Category) {
     categoryStore.invalidate()
     await load()
   } catch (err: any) {
-    if (err !== 'cancel' && err !== 'close') ElMessage.error(String(err?.response?.data?.message || err?.message || '删除失败'))
+    if (err !== 'cancel' && err !== 'close')
+      ElMessage.error(String(err?.response?.data?.message || err?.message || '删除失败'))
   }
 }
 
@@ -199,7 +236,8 @@ async function removeTag(tag: Tag) {
     }
     await load()
   } catch (err: any) {
-    if (err !== 'cancel' && err !== 'close') ElMessage.error(String(err?.response?.data?.message || err?.message || '删除失败'))
+    if (err !== 'cancel' && err !== 'close')
+      ElMessage.error(String(err?.response?.data?.message || err?.message || '删除失败'))
   }
 }
 
@@ -207,9 +245,20 @@ onMounted(load)
 </script>
 
 <style scoped>
-.category-manage-mobile { padding: 12px; }
-.category-manage-mobile .page-header { display: flex; align-items: center; justify-content: flex-start; gap: 10px; margin-bottom: 12px; }
-.page-header h2 { font-size: 18px; margin: 0; }
+.category-manage-mobile {
+  padding: 12px;
+}
+.category-manage-mobile .page-header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.page-header h2 {
+  font-size: 18px;
+  margin: 0;
+}
 .back-btn {
   display: inline-flex;
   align-items: center;
@@ -223,15 +272,64 @@ onMounted(load)
   cursor: pointer;
   flex-shrink: 0;
 }
-.segmented { display: flex; gap: 8px; margin-bottom: 12px; }
-.segmented button { flex: 1; padding: 8px; border: 1px solid var(--mf-border); border-radius: 8px; background: transparent; color: var(--mf-text-regular); }
-.segmented button.active { color: var(--mf-primary); border-color: var(--mf-primary); }
-.add-btn { width: 100%; margin-bottom: 12px; }
-.manage-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--mf-border); }
-.row-main { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; }
-.row-main small { color: var(--mf-text-secondary); }
-.row-actions { display: flex; flex-shrink: 0; }
-.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.mobile-pager { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px 0; }
-.pager-info { font-size: 12px; color: var(--mf-text-muted); }
+.segmented {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.segmented button {
+  flex: 1;
+  padding: 8px;
+  border: 1px solid var(--mf-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mf-text-regular);
+}
+.segmented button.active {
+  color: var(--mf-primary);
+  border-color: var(--mf-primary);
+}
+.add-btn {
+  width: 100%;
+  margin-bottom: 12px;
+}
+.manage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--mf-border);
+}
+.row-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+.row-main small {
+  color: var(--mf-text-secondary);
+}
+.row-actions {
+  display: flex;
+  flex-shrink: 0;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+.mobile-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 12px 0;
+}
+.pager-info {
+  font-size: 12px;
+  color: var(--mf-text-muted);
+}
 </style>

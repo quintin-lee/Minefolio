@@ -34,7 +34,11 @@
     <!-- Header -->
     <div class="popover-header">
       <div class="header-icon" :class="activeDetail.type">
-        <Icon :icon="activeDetail.icon || (activeDetail.type === 'asset' ? 'ph:coins-bold' : 'ph:bank-bold')" />
+        <Icon
+          :icon="
+            activeDetail.icon || (activeDetail.type === 'asset' ? 'ph:coins-bold' : 'ph:bank-bold')
+          "
+        />
       </div>
       <div class="header-info">
         <div class="entity-title" :title="activeDetail.name">
@@ -42,10 +46,12 @@
         </div>
         <div class="entity-subtitle">
           <span v-if="activeDetail.type === 'asset'">
-            {{ activeDetail.assetType || '资产' }} · 所属 {{ activeDetail.accountName || '默认账户' }}
+            {{ activeDetail.assetType || '资产' }} · 所属
+            {{ activeDetail.accountName || '默认账户' }}
           </span>
           <span v-else>
-            {{ activeDetail.institution || '账户' }} · 包含 {{ activeDetail.assetCount || 0 }} 项资产
+            {{ activeDetail.institution || '账户' }} · 包含
+            {{ activeDetail.assetCount || 0 }} 项资产
           </span>
         </div>
       </div>
@@ -67,7 +73,9 @@
     <div class="popover-body">
       <!-- Valuation / Balance Metric -->
       <div class="metric-row main-metric">
-        <span class="metric-label">{{ activeDetail.type === 'asset' ? '当前估值' : '账户总值' }}</span>
+        <span class="metric-label">{{
+          activeDetail.type === 'asset' ? '当前估值' : '账户总值'
+        }}</span>
         <span class="metric-value mono-val">
           {{ formatCurrency(activeDetail.currentValue ?? 0) }}
         </span>
@@ -75,22 +83,33 @@
 
       <!-- Asset Holding & PnL (for assets) -->
       <template v-if="activeDetail.type === 'asset'">
-        <div v-if="activeDetail.floatingPnl !== undefined && activeDetail.costBasis !== undefined" class="metric-row pnl-metric">
+        <div
+          v-if="activeDetail.floatingPnl !== undefined && activeDetail.costBasis !== undefined"
+          class="metric-row pnl-metric"
+        >
           <span class="metric-label">浮动盈亏</span>
           <span
             class="metric-value mono-val"
-            :class="(activeDetail.floatingPnl ?? 0) > 0 ? 'gain' : (activeDetail.floatingPnl ?? 0) < 0 ? 'loss' : 'neutral'"
+            :class="
+              (activeDetail.floatingPnl ?? 0) > 0
+                ? 'gain'
+                : (activeDetail.floatingPnl ?? 0) < 0
+                  ? 'loss'
+                  : 'neutral'
+            "
           >
             {{ formatSigned(activeDetail.floatingPnl ?? 0) }}
             <span v-if="activeDetail.floatingPct !== undefined" class="pnl-pct">
-              ({{ (activeDetail.floatingPct ?? 0) >= 0 ? '+' : '' }}{{ Number(activeDetail.floatingPct ?? 0).toFixed(2) }}%)
+              ({{ (activeDetail.floatingPct ?? 0) >= 0 ? '+' : ''
+              }}{{ Number(activeDetail.floatingPct ?? 0).toFixed(2) }}%)
             </span>
           </span>
         </div>
 
         <div v-if="activeDetail.quantity || activeDetail.costBasis" class="meta-chips-row">
           <span v-if="activeDetail.quantity" class="meta-chip">
-            份额: <span class="mf-amount-mask">{{ Number(activeDetail.quantity).toLocaleString() }}</span>
+            份额:
+            <span class="mf-amount-mask">{{ Number(activeDetail.quantity).toLocaleString() }}</span>
           </span>
           <span v-if="activeDetail.costBasis" class="meta-chip">
             成本: <span class="mf-amount-mask">{{ formatCurrency(activeDetail.costBasis) }}</span>
@@ -101,11 +120,7 @@
 
     <!-- Footer Action -->
     <div class="popover-footer">
-      <button
-        type="button"
-        class="popover-action-btn"
-        @click="handleNavigate"
-      >
+      <button type="button" class="popover-action-btn" @click="handleNavigate">
         <span>{{ activeDetail.type === 'asset' ? '前往资产详情' : '查看账户下资产' }}</span>
         <Icon icon="ph:arrow-right-bold" />
       </button>
@@ -149,12 +164,14 @@ watch(
       activeType.value = props.detail.type
     }
   },
-  { immediate: true }
+  { immediate: true },
 )
 
 const activeDetail = computed<EntityDetail | null>(() => {
   if (hasCollision.value) {
-    return activeType.value === 'account' ? (props.collision?.account || null) : (props.collision?.asset || null)
+    return activeType.value === 'account'
+      ? props.collision?.account || null
+      : props.collision?.asset || null
   }
   return props.detail
 })

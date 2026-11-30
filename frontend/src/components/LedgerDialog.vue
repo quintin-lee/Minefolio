@@ -28,7 +28,7 @@ const iconOptions = [
   'ph:currency-circle-dollar',
   'ph:baby',
   'ph:airplane-tilt',
-  'ph:shopping-bag'
+  'ph:shopping-bag',
 ]
 
 const colorOptions = [
@@ -39,7 +39,7 @@ const colorOptions = [
   '#ef4444',
   '#06b6d4',
   '#ec4899',
-  '#64748b'
+  '#64748b',
 ]
 
 const form = reactive({
@@ -47,11 +47,11 @@ const form = reactive({
   description: '',
   currency: 'CNY',
   icon: 'ph:wallet',
-  color: '#3b82f6'
+  color: '#3b82f6',
 })
 
 const rules: FormRules = {
-  name: [{ required: true, message: '请输入账本名称', trigger: 'blur' }]
+  name: [{ required: true, message: '请输入账本名称', trigger: 'blur' }],
 }
 
 watch(
@@ -72,7 +72,7 @@ watch(
         form.color = '#3b82f6'
       }
     }
-  }
+  },
 )
 
 async function handleSubmit() {
@@ -112,7 +112,7 @@ async function handleSubmit() {
           :style="{
             backgroundColor: form.color ? form.color + '20' : 'var(--mf-primary-light)',
             borderColor: form.color ? form.color + '60' : 'var(--mf-primary-border)',
-            color: form.color || 'var(--mf-primary)'
+            color: form.color || 'var(--mf-primary)',
           }"
         >
           <Icon :icon="form.icon || 'ph:wallet-bold'" width="22" />
@@ -184,12 +184,7 @@ async function handleSubmit() {
     <template #footer>
       <div class="dialog-footer">
         <el-button @click="emit('update:visible', false)">取消</el-button>
-        <el-button
-          type="primary"
-          class="submit-btn"
-          :loading="submitting"
-          @click="handleSubmit"
-        >
+        <el-button type="primary" class="submit-btn" :loading="submitting" @click="handleSubmit">
           <template #icon>
             <Icon icon="ph:check-bold" width="15" />
           </template>
@@ -283,7 +278,9 @@ async function handleSubmit() {
 }
 .color-item.active {
   border-color: #fff;
-  box-shadow: 0 0 0 2px var(--mf-primary), var(--mf-shadow-glow);
+  box-shadow:
+    0 0 0 2px var(--mf-primary),
+    var(--mf-shadow-glow);
   transform: scale(1.15);
 }
 .dialog-footer {

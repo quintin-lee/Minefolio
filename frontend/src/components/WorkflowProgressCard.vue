@@ -1,7 +1,13 @@
 <template>
   <div class="workflow-card-wrapper" :class="`status-${workflowData.status}`">
     <!-- Header -->
-    <div class="workflow-header" @click="expanded = !expanded" role="button" :aria-expanded="expanded" aria-label="工作流详情">
+    <div
+      class="workflow-header"
+      role="button"
+      :aria-expanded="expanded"
+      aria-label="工作流详情"
+      @click="expanded = !expanded"
+    >
       <div class="header-left">
         <div class="wf-icon-badge" aria-hidden="true">
           <Icon icon="ph:git-merge" class="wf-icon" />
@@ -12,14 +18,20 @@
             <span v-if="workflowData.status === 'running'" class="status-tag running">
               <span class="pulse-dot"></span>
               执行中 ({{ completedCount }}/{{ workflowData.total_steps }})
-              <span v-if="workflowData.progress !== undefined" class="progress-text">· {{ Math.round(workflowData.progress * 100) }}%</span>
-              <span v-if="formattedElapsed" class="elapsed-text">· 已耗时 {{ formattedElapsed }}</span>
+              <span v-if="workflowData.progress !== undefined" class="progress-text"
+                >· {{ Math.round(workflowData.progress * 100) }}%</span
+              >
+              <span v-if="formattedElapsed" class="elapsed-text"
+                >· 已耗时 {{ formattedElapsed }}</span
+              >
               <span v-if="etaText" class="eta-text">· 预计剩余 {{ etaText }}</span>
             </span>
             <span v-else-if="workflowData.status === 'completed'" class="status-tag completed">
               <Icon icon="ph:check-bold" />
               已完成全部 {{ workflowData.total_steps }} 个流水线步骤
-              <span v-if="formattedElapsed" class="elapsed-text">· 总耗时 {{ formattedElapsed }}</span>
+              <span v-if="formattedElapsed" class="elapsed-text"
+                >· 总耗时 {{ formattedElapsed }}</span
+              >
             </span>
             <span v-else class="status-tag error">
               <Icon icon="ph:warning-circle" />
@@ -72,9 +84,15 @@
       >
         <div class="step-indicator">
           <div class="step-icon-box">
-            <Icon v-if="step.status === 'completed'" icon="ph:check-circle-fill" class="icon-completed" />
+            <Icon
+              v-if="step.status === 'completed'"
+              icon="ph:check-circle-fill"
+              class="icon-completed"
+            />
             <span v-else-if="step.status === 'running'" class="step-spinner"></span>
-            <span v-else-if="step.status === 'error'" class="icon-error" aria-label="步骤失败">✕</span>
+            <span v-else-if="step.status === 'error'" class="icon-error" aria-label="步骤失败"
+              >✕</span
+            >
             <span v-else class="step-num">{{ idx + 1 }}</span>
           </div>
           <div v-if="idx < workflowData.steps.length - 1" class="step-line"></div>
@@ -84,7 +102,9 @@
           <div class="step-header">
             <span class="step-title">{{ step.title }}</span>
             <span v-if="step.status === 'completed'" class="step-badge-done">已完成</span>
-            <span v-else-if="step.status === 'running'" class="step-badge-running">分析处理中...</span>
+            <span v-else-if="step.status === 'running'" class="step-badge-running"
+              >分析处理中...</span
+            >
             <span v-else-if="step.status === 'error'" class="step-badge-error">失败</span>
           </div>
           <div v-if="step.summary" class="step-summary">
@@ -95,17 +115,16 @@
     </div>
 
     <!-- Result Summary (when completed) -->
-    <div v-if="workflowData.status === 'completed' && workflowResultSummary" class="workflow-result-summary">
+    <div
+      v-if="workflowData.status === 'completed' && workflowResultSummary"
+      class="workflow-result-summary"
+    >
       <div class="result-header">
         <Icon icon="ph:check-circle" class="result-icon" />
         <span class="result-title">执行结果摘要</span>
       </div>
       <div class="result-content">
-        <div
-          v-for="(item, i) in workflowResultSummary"
-          :key="i"
-          class="result-item"
-        >
+        <div v-for="(item, i) in workflowResultSummary" :key="i" class="result-item">
           <span class="result-item-label">{{ item.label }}:</span>
           <span class="result-item-value">{{ item.value }}</span>
         </div>
@@ -126,7 +145,10 @@
         </button>
 
         <button
-          v-else-if="workflowData.workflow_id === 'wf_budget_guard' || workflowData.workflow_id === 'wf_expense_decision'"
+          v-else-if="
+            workflowData.workflow_id === 'wf_budget_guard' ||
+            workflowData.workflow_id === 'wf_expense_decision'
+          "
           class="action-pill-btn primary"
           @click="navigateToCategories"
         >
@@ -202,7 +224,7 @@ let collapseTimer: ReturnType<typeof setTimeout> | null = null
 
 function findWorkflowMessage() {
   const msgs = chatStore.messages
-  const exact = msgs.find(m => m.workflowData === props.workflowData)
+  const exact = msgs.find((m) => m.workflowData === props.workflowData)
   if (exact) return exact
   for (let i = msgs.length - 1; i >= 0; i--) {
     if (msgs[i]?.workflowData?.workflow_id === props.workflowData.workflow_id) {
@@ -213,7 +235,7 @@ function findWorkflowMessage() {
 }
 
 const completedCount = computed(() => {
-  return props.workflowData.steps.filter(s => s.status === 'completed').length
+  return props.workflowData.steps.filter((s) => s.status === 'completed').length
 })
 
 const formattedElapsed = computed(() => {
@@ -243,7 +265,7 @@ const workflowResultSummary = computed(() => {
   const wfMsg = findWorkflowMessage()
   if (!wfMsg || !wfMsg.content) return null
   const summary: { label: string; value: string }[] = []
-  const lines = wfMsg.content.split('\n').filter(l => l.trim())
+  const lines = wfMsg.content.split('\n').filter((l) => l.trim())
   for (const line of lines) {
     const match = line.match(/^[-*]\s*\*\*([^*]+)\*\*[:：]?\s*(.+)$/i)
     if (match) {
@@ -257,20 +279,11 @@ const workflowResultSummary = computed(() => {
 const followUpPrompts = computed(() => {
   const id = props.workflowData.workflow_id
   if (id === 'wf_monthly_review') {
-    return [
-      '分析本月支出占比最高的三个品类及异常交易',
-      '对比上月收支并给出下月刚性开支削减建议',
-    ]
+    return ['分析本月支出占比最高的三个品类及异常交易', '对比上月收支并给出下月刚性开支削减建议']
   } else if (id === 'wf_portfolio_rebalance') {
-    return [
-      '测算分批调仓执行对当前资金流的影响',
-      '查看各类资产的历史年化收益与波动率',
-    ]
+    return ['测算分批调仓执行对当前资金流的影响', '查看各类资产的历史年化收益与波动率']
   } else if (id === 'wf_budget_guard' || id === 'wf_expense_decision') {
-    return [
-      '如果进行这笔支出，未来3个月现金流安全吗？',
-      '帮我测算若采用分期方式还款的总利息成本',
-    ]
+    return ['如果进行这笔支出，未来3个月现金流安全吗？', '帮我测算若采用分期方式还款的总利息成本']
   } else if (id === 'wf_payday_split') {
     return [
       '按激进型（生活40/定投30/还贷20/应急10）重新测算',
@@ -282,10 +295,7 @@ const followUpPrompts = computed(() => {
       '推荐合理的流动资金收益增强理财配比',
     ]
   }
-  return [
-    '结合我的历史资产给出针对性的优化行动项',
-    '将上述分析结论生成一份执行备忘录',
-  ]
+  return ['结合我的历史资产给出针对性的优化行动项', '将上述分析结论生成一份执行备忘录']
 })
 
 function retryWorkflow() {
@@ -316,7 +326,7 @@ function navigateToDailyExpenses() {
 
 async function copySummary() {
   if (workflowResultSummary.value && workflowResultSummary.value.length > 0) {
-    const text = workflowResultSummary.value.map(i => `${i.label}: ${i.value}`).join('\n')
+    const text = workflowResultSummary.value.map((i) => `${i.label}: ${i.value}`).join('\n')
     const ok = await copyTextToClipboard(text)
     if (ok) ElMessage.success('已复制执行结果摘要到剪贴板')
     else ElMessage.error('复制失败，请手动复制')
@@ -364,27 +374,30 @@ function stopTimer() {
   }
 }
 
-watch(() => props.workflowData.status, (newStatus) => {
-  if (collapseTimer !== null) {
-    clearTimeout(collapseTimer)
-    collapseTimer = null
-  }
-  if (newStatus === 'running') {
-    startTimer()
-    expanded.value = true
-  } else if (newStatus === 'completed') {
-    stopTimer()
-    collapseTimer = setTimeout(() => {
+watch(
+  () => props.workflowData.status,
+  (newStatus) => {
+    if (collapseTimer !== null) {
+      clearTimeout(collapseTimer)
       collapseTimer = null
-      if (props.workflowData.status === 'completed') {
-        expanded.value = false
-      }
-    }, 2000)
-  } else if (newStatus === 'error') {
-    stopTimer()
-    expanded.value = true
-  }
-})
+    }
+    if (newStatus === 'running') {
+      startTimer()
+      expanded.value = true
+    } else if (newStatus === 'completed') {
+      stopTimer()
+      collapseTimer = setTimeout(() => {
+        collapseTimer = null
+        if (props.workflowData.status === 'completed') {
+          expanded.value = false
+        }
+      }, 2000)
+    } else if (newStatus === 'error') {
+      stopTimer()
+      expanded.value = true
+    }
+  },
+)
 
 onMounted(() => {
   if (props.workflowData.status === 'running') {
@@ -496,7 +509,9 @@ onUnmounted(() => {
   color: var(--mf-danger);
 }
 
-.eta-text, .elapsed-text, .progress-text {
+.eta-text,
+.elapsed-text,
+.progress-text {
   color: var(--mf-text-muted);
   font-size: 10.5px;
   margin-left: 2px;
@@ -512,8 +527,15 @@ onUnmounted(() => {
 }
 
 @keyframes pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.3; transform: scale(0.8); }
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
 }
 
 .header-right {
@@ -634,7 +656,9 @@ onUnmounted(() => {
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .step-line {
@@ -671,7 +695,6 @@ onUnmounted(() => {
 .step-error .step-title {
   color: var(--mf-danger);
 }
-
 
 .step-badge-done {
   font-size: 10px;

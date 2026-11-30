@@ -20,5 +20,4 @@ export const t = ((key: string, params?: Record<string, unknown>): string => {
   } catch {
     return key
   }
-}) satisfies ((key: string, params?: Record<string, unknown>) => string)
-
+}) satisfies (key: string, params?: Record<string, unknown>) => string

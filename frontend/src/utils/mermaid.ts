@@ -43,7 +43,6 @@ export interface RenderOptions {
   theme?: MermaidThemeName
 }
 
-
 /**
  * Standard Chinese & CJK font family stack with dark tech primary fallbacks.
  */
@@ -648,7 +647,8 @@ export async function ensureMermaid(): Promise<MermaidApi | null> {
         (mermaidMod as unknown as { default?: MermaidApi }).default ||
         (mermaidMod as unknown as MermaidApi)
       const theme: MermaidThemeName =
-        typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light'
+        typeof document !== 'undefined' &&
+        document.documentElement.getAttribute('data-theme') === 'light'
           ? 'light'
           : 'dark'
       api.initialize({
@@ -739,7 +739,11 @@ export function detectDiagramType(code: string): DiagramTypeInfo {
   if (firstLine.startsWith('gitgraph')) {
     return { type: 'git', label: 'Git分支图', icon: 'ph:git-branch' }
   }
-  if (firstLine.startsWith('c4context') || firstLine.startsWith('c4container') || firstLine.startsWith('c4component')) {
+  if (
+    firstLine.startsWith('c4context') ||
+    firstLine.startsWith('c4container') ||
+    firstLine.startsWith('c4component')
+  ) {
     return { type: 'c4', label: 'C4架构图', icon: 'ph:squares-four' }
   }
   if (firstLine.startsWith('mindmap')) {
@@ -786,7 +790,11 @@ export function sanitizeMermaid(raw: string): string {
   const repairedLines = lines.map((line) => {
     return line.replace(/([\w\u4e00-\u9fa5]+)\s*\[([^"\]]+)\]/gu, (match, id, label) => {
       const trimmedLabel = label.trim()
-      if (/[()/:,，、%]/.test(trimmedLabel) && !trimmedLabel.startsWith('"') && !trimmedLabel.endsWith('"')) {
+      if (
+        /[()/:,，、%]/.test(trimmedLabel) &&
+        !trimmedLabel.startsWith('"') &&
+        !trimmedLabel.endsWith('"')
+      ) {
         const escaped = trimmedLabel.replace(/"/g, "'")
         return `${id}["${escaped}"]`
       }
@@ -827,7 +835,11 @@ export function sanitizeMermaidSvg(rawSvg: string): string {
  * @param options 自定义渲染参数
  * @returns 包含净化后 SVG 字符串的对象
  */
-async function executeRender(id: string, code: string, options?: RenderOptions): Promise<{ svg: string }> {
+async function executeRender(
+  id: string,
+  code: string,
+  options?: RenderOptions,
+): Promise<{ svg: string }> {
   const mermaid = await ensureMermaid()
   if (!mermaid) {
     throw new Error('Mermaid renderer is not available')
@@ -835,7 +847,8 @@ async function executeRender(id: string, code: string, options?: RenderOptions):
 
   const themeMode: MermaidThemeName =
     options?.theme ??
-    (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light'
+    (typeof document !== 'undefined' &&
+    document.documentElement.getAttribute('data-theme') === 'light'
       ? 'light'
       : 'dark')
 
@@ -912,7 +925,11 @@ async function executeRender(id: string, code: string, options?: RenderOptions):
  * @param options 可选的布局与线条连线形态配置
  * @returns 包含生成 SVG 字符串的 Promise
  */
-export function renderMermaidSvg(id: string, code: string, options?: RenderOptions): Promise<{ svg: string }> {
+export function renderMermaidSvg(
+  id: string,
+  code: string,
+  options?: RenderOptions,
+): Promise<{ svg: string }> {
   const nextTask = renderQueue.catch(() => {}).then(() => executeRender(id, code, options))
   renderQueue = nextTask
   return nextTask
@@ -947,7 +964,7 @@ export function downloadPng(
   svgContent: string,
   filename = 'minefolio-diagram.png',
   scale = 2,
-  theme?: MermaidThemeName
+  theme?: MermaidThemeName,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     try {
@@ -989,7 +1006,9 @@ export function downloadPng(
       // 绘制背景以契合当前主题模式
       const isLight =
         theme === 'light' ||
-        (!theme && typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light')
+        (!theme &&
+          typeof document !== 'undefined' &&
+          document.documentElement.getAttribute('data-theme') === 'light')
       ctx.fillStyle = isLight ? '#ffffff' : '#0b172a'
       ctx.fillRect(0, 0, canvas.width, canvas.height)
       ctx.scale(scale, scale)
@@ -1030,4 +1049,3 @@ export function downloadPng(
     }
   })
 }
-

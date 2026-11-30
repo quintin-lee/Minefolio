@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import LoginMobile from '@/views-mobile/LoginMobile.vue'
-import { setServerUrl, resetServerUrl, STORAGE_KEY_SERVER_URL } from '@/utils/http'
-import { save2FaTempSession, STORAGE_KEY_2FA_SESSION } from '@/utils/two-factor'
+import { setServerUrl, resetServerUrl } from '@/utils/http'
+import { save2FaTempSession } from '@/utils/two-factor'
 
 // Mock router
 vi.mock('vue-router', () => ({
@@ -95,7 +95,8 @@ describe('LoginMobile.vue', () => {
           'el-input': {
             props: ['modelValue', 'size'],
             emits: ['update:modelValue'],
-            template: '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+            template:
+              '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
           },
           'el-button': {
             emits: ['click'],
@@ -122,7 +123,9 @@ describe('LoginMobile.vue', () => {
   it('cleans whitespace and converts backup code case when submitting 2FA', async () => {
     const { useAuthStore } = await import('@/stores/auth')
     const auth = useAuthStore()
-    const verifySpy = vi.spyOn(auth, 'verify2FaLogin').mockResolvedValueOnce({ token: 'jwt_ok' } as any)
+    const verifySpy = vi
+      .spyOn(auth, 'verify2FaLogin')
+      .mockResolvedValueOnce({ token: 'jwt_ok' } as any)
 
     sessionStorage.setItem('minefolio_2fa_temp_token', 'temp_token_456')
 
@@ -136,7 +139,8 @@ describe('LoginMobile.vue', () => {
           'el-input': {
             props: ['modelValue', 'size'],
             emits: ['update:modelValue'],
-            template: '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+            template:
+              '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
           },
           'el-button': {
             emits: ['click'],
@@ -176,7 +180,8 @@ describe('LoginMobile.vue', () => {
           'el-input': {
             props: ['modelValue', 'size'],
             emits: ['update:modelValue'],
-            template: '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+            template:
+              '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
           },
           'el-button': {
             emits: ['click'],
@@ -202,7 +207,9 @@ describe('LoginMobile.vue', () => {
   it('normalizes full-width digits and zero-width spaces when submitting 2FA', async () => {
     const { useAuthStore } = await import('@/stores/auth')
     const auth = useAuthStore()
-    const verifySpy = vi.spyOn(auth, 'verify2FaLogin').mockResolvedValueOnce({ token: 'jwt_fullwidth_ok' } as any)
+    const verifySpy = vi
+      .spyOn(auth, 'verify2FaLogin')
+      .mockResolvedValueOnce({ token: 'jwt_fullwidth_ok' } as any)
 
     sessionStorage.setItem('minefolio_2fa_temp_token', 'temp_token_fullwidth')
 
@@ -216,7 +223,8 @@ describe('LoginMobile.vue', () => {
           'el-input': {
             props: ['modelValue', 'size'],
             emits: ['update:modelValue'],
-            template: '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+            template:
+              '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
           },
           'el-button': {
             emits: ['click'],
@@ -256,7 +264,8 @@ describe('LoginMobile.vue', () => {
           'el-input': {
             props: ['modelValue', 'size'],
             emits: ['update:modelValue'],
-            template: '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+            template:
+              '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
           },
           'el-button': {
             emits: ['click'],
@@ -293,7 +302,8 @@ describe('LoginMobile.vue', () => {
           'el-input': {
             props: ['modelValue', 'size'],
             emits: ['update:modelValue'],
-            template: '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+            template:
+              '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
           },
           'el-button': {
             emits: ['click'],

@@ -64,7 +64,10 @@ export const useAuthStore = defineStore('auth', () => {
       }
       throw e
     }
-    const res = await systemApi.setup({ username, password_enc }) as { token: string; expires_in: number }
+    const res = (await systemApi.setup({ username, password_enc })) as {
+      token: string
+      expires_in: number
+    }
     authSessionEpoch++
     token.value = res.token
     localStorage.setItem('token', res.token)
@@ -88,7 +91,11 @@ export const useAuthStore = defineStore('auth', () => {
       throw e
     }
     const raw = (await authApi.register(username, password_enc)) as unknown
-    const res = (raw && typeof raw === 'object' && 'data' in raw ? (raw as { data: { token: string } }).data : raw) as { token: string }
+    const res = (
+      raw && typeof raw === 'object' && 'data' in raw
+        ? (raw as { data: { token: string } }).data
+        : raw
+    ) as { token: string }
     if (res && res.token) {
       authSessionEpoch++
       token.value = res.token
@@ -132,7 +139,9 @@ export const useAuthStore = defineStore('auth', () => {
       throw e
     }
     const raw = (await authApi.login(username, password_enc)) as unknown
-    const res = (raw && typeof raw === 'object' && 'data' in raw ? (raw as { data: any }).data : raw) as any
+    const res = (
+      raw && typeof raw === 'object' && 'data' in raw ? (raw as { data: any }).data : raw
+    ) as any
     if (res?.require_2fa) {
       token.value = ''
       localStorage.removeItem('token')
@@ -158,7 +167,9 @@ export const useAuthStore = defineStore('auth', () => {
    */
   async function verify2FaLogin(temp_token: string, code: string) {
     const raw = (await authApi.verify2FaLogin(temp_token, code)) as unknown
-    const res = (raw && typeof raw === 'object' && 'data' in raw ? (raw as { data: any }).data : raw) as any
+    const res = (
+      raw && typeof raw === 'object' && 'data' in raw ? (raw as { data: any }).data : raw
+    ) as any
     if (res && res.token) {
       authSessionEpoch++
       token.value = res.token
@@ -232,7 +243,7 @@ export const useAuthStore = defineStore('auth', () => {
       localStorage.removeItem('minefolio_pinned_sessions')
       localStorage.removeItem('minefolio_pinned_workflows')
       localStorage.removeItem('minefolio_2fa_temp_session')
-      // 清理按用户保存的聊天草稿 (minefolio:chat:draft:*) 
+      // 清理按用户保存的聊天草稿 (minefolio:chat:draft:*)
       const draftKeys: string[] = []
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i)
@@ -244,7 +255,9 @@ export const useAuthStore = defineStore('auth', () => {
     if (typeof sessionStorage !== 'undefined') {
       try {
         sessionStorage.removeItem('minefolio_2fa_temp_token')
-      } catch {}
+      } catch {
+        /* storage unavailable */
+      }
     }
     clearCryptoKeyCache()
     clearChatMarkdownCaches()
@@ -257,7 +270,14 @@ export const useAuthStore = defineStore('auth', () => {
     }
     try {
       // 动态 import 各 store：避免把聊天/账本/分类/同步模块静态打入首屏包
-      const [{ useChatStore }, { useLedgerStore }, { useCategoryStore }, { useMarketStore }, { resetFinancialEntities }, syncMod] = await Promise.all([
+      const [
+        { useChatStore },
+        { useLedgerStore },
+        { useCategoryStore },
+        { useMarketStore },
+        { resetFinancialEntities },
+        syncMod,
+      ] = await Promise.all([
         import('./chat'),
         import('./ledger'),
         import('./category'),

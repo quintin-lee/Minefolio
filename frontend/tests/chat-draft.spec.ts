@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { initLocalDb, query, resetLocalDb, flushPersist } from '@/db/local'
+import { initLocalDb, resetLocalDb, flushPersist } from '@/db/local'
 import { loadDraft, saveDraft, clearDraft } from '@/utils/chat-draft'
 
 async function reloadDb() {
@@ -34,7 +34,9 @@ describe('chat drafts', () => {
 
     const fresh = await reloadDb()
     await fresh.initLocalDb()
-    const draft = fresh.rowsFrom(fresh.query('SELECT content FROM chat_drafts WHERE scope_key = ?', ['session:9']))
+    const draft = fresh.rowsFrom(
+      fresh.query('SELECT content FROM chat_drafts WHERE scope_key = ?', ['session:9']),
+    )
     expect(draft[0].content).toBe('重载后保留的内容')
     expect(fresh.rowsFrom(fresh.query('SELECT * FROM sync_queue')).length).toBe(0)
   })
@@ -48,7 +50,9 @@ describe('ChatMobile draft lifecycle', () => {
   const source = readFileSync(resolve(process.cwd(), 'src/views-mobile/ChatMobile.vue'), 'utf8')
 
   it('loads, debounces and flushes drafts', () => {
-    expect(source).toContain("import { loadDraft, saveDraft, clearDraft } from '@/utils/chat-draft'")
+    expect(source).toContain(
+      "import { loadDraft, saveDraft, clearDraft } from '@/utils/chat-draft'",
+    )
     expect(source).toContain('setTimeout(')
     expect(source).toContain('300')
     expect(source).toContain('function flushDraft()')
@@ -56,7 +60,9 @@ describe('ChatMobile draft lifecycle', () => {
   })
 
   it('saves the old scope before switching sessions', () => {
-    expect(source.indexOf('flushDraft()')).toBeLessThan(source.indexOf('await chat.selectSession(id)'))
+    expect(source.indexOf('flushDraft()')).toBeLessThan(
+      source.indexOf('await chat.selectSession(id)'),
+    )
   })
 
   it('detects success from assistant.error and clears both scopes', () => {

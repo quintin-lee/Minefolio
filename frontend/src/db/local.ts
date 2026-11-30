@@ -25,9 +25,8 @@ const localDbStatus: LocalDbStatus = {
 }
 
 declare global {
-  // eslint-disable-next-line no-var
   var __minefolio_persist_queue__: Promise<void> | undefined
-  // eslint-disable-next-line no-var
+
   var __minefolio_persist_epoch__: number | undefined
 }
 
@@ -83,7 +82,10 @@ export async function initLocalDb(): Promise<Database> {
       localDbStatus.lastError = null
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
-      console.error('[localDb] Failed to restore database from localStorage, backing up locked payload before initializing fresh:', err)
+      console.error(
+        '[localDb] Failed to restore database from localStorage, backing up locked payload before initializing fresh:',
+        err,
+      )
       localDbStatus.decryptFailed = true
       localDbStatus.lastError = msg
       if (typeof localStorage !== 'undefined') {
@@ -145,8 +147,9 @@ export function run(sql: string, params: SqlValue[] = []): void {
 function isQuotaExceededError(err: unknown): boolean {
   return Boolean(
     err &&
-      typeof err === 'object' &&
-      ('name' in err && (err as { name: string }).name === 'QuotaExceededError')
+    typeof err === 'object' &&
+    'name' in err &&
+    (err as { name: string }).name === 'QuotaExceededError',
   )
 }
 
@@ -166,7 +169,9 @@ async function writeEncryptedSnapshot(data: Uint8Array, epoch: number): Promise<
       localDbStatus.quotaExceeded = true
       console.error('[localDb] localStorage quota exceeded while persisting offline database:', err)
       if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('minefolio:localdb-quota-exceeded', { detail: { message: msg } }))
+        window.dispatchEvent(
+          new CustomEvent('minefolio:localdb-quota-exceeded', { detail: { message: msg } }),
+        )
       }
     } else {
       console.error('[localDb] Failed to persist SQLite state to localStorage:', err)

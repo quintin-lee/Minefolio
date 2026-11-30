@@ -42,7 +42,8 @@ describe('Login.vue', () => {
           'el-input': {
             props: ['modelValue', 'type', 'placeholder', 'size', 'prefixIcon', 'showPassword'],
             emits: ['update:modelValue'],
-            template: '<input :value="modelValue" :type="type" :placeholder="placeholder" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+            template:
+              '<input :value="modelValue" :type="type" :placeholder="placeholder" @input="$emit(\'update:modelValue\', $event.target.value)" />',
           },
           'el-button': { template: '<button><slot /></button>' },
           'el-icon': { template: '<i><slot /></i>' },
@@ -78,10 +79,13 @@ describe('Login.vue', () => {
 
     let resolveVerify!: (v: any) => void
     const verifySpy = vi.spyOn(auth, 'verify2FaLogin').mockImplementation(
-      () => new Promise((resolve) => { resolveVerify = resolve })
+      () =>
+        new Promise((resolve) => {
+          resolveVerify = resolve
+        }),
     )
-    const errSpy = vi.spyOn(ElMessage, 'error').mockImplementation(() => ({} as any))
-    const okSpy = vi.spyOn(ElMessage, 'success').mockImplementation(() => ({} as any))
+    const errSpy = vi.spyOn(ElMessage, 'error').mockImplementation(() => ({}) as any)
+    const okSpy = vi.spyOn(ElMessage, 'success').mockImplementation(() => ({}) as any)
 
     pushMock.mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'))
 
@@ -100,7 +104,8 @@ describe('Login.vue', () => {
           'el-input': {
             props: ['modelValue', 'type', 'placeholder', 'size', 'prefixIcon', 'showPassword'],
             emits: ['update:modelValue', 'keyup'],
-            template: '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" @keyup.enter="$emit(\'keyup\', $event)" />',
+            template:
+              '<input :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" @keyup.enter="$emit(\'keyup\', $event)" />',
           },
           'el-button': {
             emits: ['click'],

@@ -76,7 +76,7 @@ watch(
       form.note = ''
       form.sort_order = 0
     }
-  }
+  },
 )
 
 async function handleSubmit() {
@@ -126,7 +126,7 @@ async function handleDelete() {
         confirmButtonText: '确定删除',
         cancelButtonText: '取消',
         type: 'warning',
-      }
+      },
     )
   } catch {
     return
@@ -143,7 +143,7 @@ async function handleDelete() {
 }
 
 function institutionLabel(value: string) {
-  return institutionOptions.find(o => o.value === value)?.label || value
+  return institutionOptions.find((o) => o.value === value)?.label || value
 }
 </script>
 
@@ -164,7 +164,12 @@ function institutionLabel(value: string) {
 
       <el-form-item label="机构类型" prop="institution">
         <el-select v-model="form.institution" style="width: 100%">
-          <el-option v-for="o in institutionOptions" :key="o.value" :label="o.label" :value="o.value" />
+          <el-option
+            v-for="o in institutionOptions"
+            :key="o.value"
+            :label="o.label"
+            :value="o.value"
+          />
         </el-select>
       </el-form-item>
 
@@ -207,7 +212,9 @@ function institutionLabel(value: string) {
     <template #footer>
       <div class="dialog-footer">
         <template v-if="account?.id">
-          <el-button v-if="!account.asset_count" type="danger" plain @click="handleDelete">删除</el-button>
+          <el-button v-if="!account.asset_count" type="danger" plain @click="handleDelete"
+            >删除</el-button
+          >
           <el-tooltip v-else content="该账户下仍有资产，请先移除资产" placement="top">
             <el-button type="danger" plain disabled>删除</el-button>
           </el-tooltip>

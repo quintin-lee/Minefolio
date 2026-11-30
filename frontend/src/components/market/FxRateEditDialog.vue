@@ -7,13 +7,8 @@
   >
     <el-form label-position="top">
       <el-form-item :label="t('market.editRate.currencyLabel')">
-        <el-select v-model="formCurrency" style="width: 100%;">
-          <el-option
-            v-for="c in currencies"
-            :key="c"
-            :label="c"
-            :value="c"
-          />
+        <el-select v-model="formCurrency" style="width: 100%">
+          <el-option v-for="c in currencies" :key="c" :label="c" :value="c" />
         </el-select>
       </el-form-item>
 
@@ -23,7 +18,7 @@
           :precision="4"
           :step="0.01"
           :min="0.0001"
-          style="width: 100%;"
+          style="width: 100%"
           :placeholder="t('market.editRate.ratePlaceholder')"
         />
       </el-form-item>
@@ -73,7 +68,7 @@ async function handleSave() {
     await marketStore.updateRate(formCurrency.value, formRate.value)
     ElMessage.success(t('market.editRate.saveSuccess'))
     visible.value = false
-  } catch (err) {
+  } catch {
     ElMessage.error(t('common.error'))
   } finally {
     isSaving.value = false

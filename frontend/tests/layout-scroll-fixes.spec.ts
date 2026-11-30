@@ -11,12 +11,16 @@ describe('layout and scrolling audit fixes', () => {
     expect(layout).toMatch(/\.sidebar-menu\s*\{[\s\S]*?padding:\s*8px 8px;/)
     expect(layout).toMatch(/\.nav-group-label\s*\{[\s\S]*?padding:\s*10px 12px 4px;/)
     expect(layout).toContain('.nav-group-label:first-child')
-    expect(layout).toMatch(/\.sidebar-menu :deep\(\.el-menu-item\)\s*\{[\s\S]*?height:\s*36px;[\s\S]*?line-height:\s*36px;/)
+    expect(layout).toMatch(
+      /\.sidebar-menu :deep\(\.el-menu-item\)\s*\{[\s\S]*?height:\s*36px;[\s\S]*?line-height:\s*36px;/,
+    )
   })
 
   it('makes main container scrollbars explicitly visible across Layout.vue and index.css', () => {
     const layout = read('src/views/Layout.vue')
-    expect(layout).toMatch(/\.main\s*\{[\s\S]*?overflow-y:\s*auto;[\s\S]*?scrollbar-gutter:\s*stable;[\s\S]*?scrollbar-width:\s*thin;/)
+    expect(layout).toMatch(
+      /\.main\s*\{[\s\S]*?overflow-y:\s*auto;[\s\S]*?scrollbar-gutter:\s*stable;[\s\S]*?scrollbar-width:\s*thin;/,
+    )
 
     const css = read('src/styles/index.css')
     expect(css).toMatch(/::-webkit-scrollbar\s*\{[\s\S]*?width:\s*8px;/)
@@ -37,7 +41,9 @@ describe('layout and scrolling audit fixes', () => {
   it('unlocks natural table flow on Scheduler.vue while pinning pagination on Skills.vue and Mcp.vue', () => {
     const scheduler = read('src/views/Scheduler.vue')
     expect(scheduler).toMatch(/\.scheduler-page\s*\{[\s\S]*?min-height:\s*100%;/)
-    expect(scheduler).not.toMatch(/\.scheduler-page\s*\{[^}]*height:\s*100%;[^}]*overflow:\s*hidden;/s)
+    expect(scheduler).not.toMatch(
+      /\.scheduler-page\s*\{[^}]*height:\s*100%;[^}]*overflow:\s*hidden;/s,
+    )
     expect(scheduler).toMatch(/\.table-pagination\s*\{[\s\S]*?flex-shrink:\s*0;/)
 
     for (const file of ['src/views/Skills.vue', 'src/views/Mcp.vue']) {
@@ -67,7 +73,9 @@ describe('layout and scrolling audit fixes', () => {
       expect(src).toContain('class="table-scroll-area"')
       expect(src).toContain('height="100%"')
       expect(src).toMatch(/\.table-container\s*\{[\s\S]*?overflow:\s*hidden;/)
-      expect(src).toMatch(/\.table-scroll-area\s*\{[\s\S]*?flex:\s*1;[\s\S]*?min-height:\s*0;[\s\S]*?overflow:\s*hidden;/)
+      expect(src).toMatch(
+        /\.table-scroll-area\s*\{[\s\S]*?flex:\s*1;[\s\S]*?min-height:\s*0;[\s\S]*?overflow:\s*hidden;/,
+      )
       expect(src).toMatch(/\.pagination-bar\s*\{[\s\S]*?flex-shrink:\s*0;/)
     }
 
@@ -92,19 +100,25 @@ describe('layout and scrolling audit fixes', () => {
       expect(src).toContain('class="table-scroll-x"')
       expect(src).toMatch(/\.table-scroll-x\s*\{[\s\S]*?overflow-x:\s*auto;/)
       expect(src).toMatch(
-        new RegExp(`\\.${pagerCls}\\s*\\{[\\s\\S]*?position:\\s*sticky;[\\s\\S]*?bottom:\\s*0;[\\s\\S]*?var\\(--mf-table-sticky-bg\\)`),
+        new RegExp(
+          `\\.${pagerCls}\\s*\\{[\\s\\S]*?position:\\s*sticky;[\\s\\S]*?bottom:\\s*0;[\\s\\S]*?var\\(--mf-table-sticky-bg\\)`,
+        ),
       )
     }
 
     const plans = read('src/views/Plans.vue')
-    expect(plans).toMatch(/\.custom-tabs\s*:deep\(\.el-tabs__content\)\s*\{[\s\S]*?overflow:\s*visible;/)
+    expect(plans).toMatch(
+      /\.custom-tabs\s*:deep\(\.el-tabs__content\)\s*\{[\s\S]*?overflow:\s*visible;/,
+    )
   })
 
   it('pins pagination inside JobLogDrawer, Plans schedule drawer, and settings tables', () => {
     const logDrawer = read('src/components/scheduler/JobLogDrawer.vue')
     expect(logDrawer).toContain('class="logs-table-wrap"')
     expect(logDrawer).toContain('height="100%"')
-    expect(logDrawer).toMatch(/\.logs-table-wrap\s*\{[\s\S]*?flex:\s*1;[\s\S]*?min-height:\s*0;[\s\S]*?overflow:\s*hidden;/)
+    expect(logDrawer).toMatch(
+      /\.logs-table-wrap\s*\{[\s\S]*?flex:\s*1;[\s\S]*?min-height:\s*0;[\s\S]*?overflow:\s*hidden;/,
+    )
     expect(logDrawer).toMatch(/\.pagination-footer\s*\{[\s\S]*?flex-shrink:\s*0;/)
 
     const plans = read('src/views/Plans.vue')
@@ -120,15 +134,21 @@ describe('layout and scrolling audit fixes', () => {
 
     const imBot = read('src/components/settings/ImBotSettings.vue')
     expect(imBot).toContain('class="bindings-table-scroll"')
-    expect(imBot).toMatch(/\.pagination-bar\s*\{[\s\S]*?position:\s*sticky;[\s\S]*?bottom:\s*0;[\s\S]*?var\(--mf-table-sticky-bg\)/)
+    expect(imBot).toMatch(
+      /\.pagination-bar\s*\{[\s\S]*?position:\s*sticky;[\s\S]*?bottom:\s*0;[\s\S]*?var\(--mf-table-sticky-bg\)/,
+    )
   })
 
   it('uses a balanced 2x2 Bento grid, equal-height chart rows, and responsive pie legend on Dashboard', () => {
     const dashboard = read('src/views/Dashboard.vue')
     expect(dashboard).toContain('class="dashboard-content"')
-    expect(dashboard).toMatch(/\.dashboard-content\s*\{[\s\S]*?display:\s*flex;[\s\S]*?flex-direction:\s*column;[\s\S]*?gap:\s*var\(--mf-spacing-md\);/)
+    expect(dashboard).toMatch(
+      /\.dashboard-content\s*\{[\s\S]*?display:\s*flex;[\s\S]*?flex-direction:\s*column;[\s\S]*?gap:\s*var\(--mf-spacing-md\);/,
+    )
     expect(dashboard).toMatch(/\.hero-networth-card\s*\{[\s\S]*?height:\s*100%;/)
-    expect(dashboard).toMatch(/\.bento-secondary-group\s*\{[\s\S]*?display:\s*grid;[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/)
+    expect(dashboard).toMatch(
+      /\.bento-secondary-group\s*\{[\s\S]*?display:\s*grid;[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,
+    )
     expect(dashboard).toMatch(/\.charts-row\s*>\s*\.el-col\s*\{[\s\S]*?display:\s*flex;/)
     expect(dashboard).toMatch(/\.chart-card\s*\{[\s\S]*?height:\s*100%;/)
     expect(dashboard).toContain('<QuickRecordDialog v-model="quickRecordVisible"')
@@ -144,22 +164,35 @@ describe('layout and scrolling audit fixes', () => {
     expect(pie).toMatch(/\.chart-canvas\s*\{[\s\S]*?position:\s*absolute;[\s\S]*?inset:\s*0;/)
 
     for (const file of ['src/components/NetWorthChart.vue', 'src/components/YearlyChart.vue']) {
-      expect(read(file)).toMatch(/\.chart-canvas\s*\{[\s\S]*?position:\s*absolute;[\s\S]*?inset:\s*0;/)
+      expect(read(file)).toMatch(
+        /\.chart-canvas\s*\{[\s\S]*?position:\s*absolute;[\s\S]*?inset:\s*0;/,
+      )
     }
 
-    for (const cls of ['nw-chart-wrap', 'pie-chart-wrap', 'bottom-panel-body', 'stream-table-wrap']) {
-      expect(dashboard).toMatch(new RegExp(`\\.${cls}\\s*\\{[^}]*height:\\s*\\d+px;[^}]*overflow:\\s*hidden;`, 's'))
+    for (const cls of [
+      'nw-chart-wrap',
+      'pie-chart-wrap',
+      'bottom-panel-body',
+      'stream-table-wrap',
+    ]) {
+      expect(dashboard).toMatch(
+        new RegExp(`\\.${cls}\\s*\\{[^}]*height:\\s*\\d+px;[^}]*overflow:\\s*hidden;`, 's'),
+      )
       expect(dashboard).not.toMatch(new RegExp(`\\.${cls}\\s*\\{[^}]*flex:\\s*1;`, 's'))
     }
 
     const skeleton = read('src/components/dashboard/DashboardSkeleton.vue')
-    expect(dashboard).toMatch(/\.hero-networth-card\s*\{[\s\S]*?box-sizing:\s*border-box;[\s\S]*?height:\s*100%;/)
+    expect(dashboard).toMatch(
+      /\.hero-networth-card\s*\{[\s\S]*?box-sizing:\s*border-box;[\s\S]*?height:\s*100%;/,
+    )
     expect(dashboard).toMatch(/\.bento-sub-card\s*\{[\s\S]*?box-sizing:\s*border-box;/)
     expect(dashboard).toMatch(/\.chart-card\s*\{[\s\S]*?box-sizing:\s*border-box;/)
     expect(skeleton).toContain('v-for="i in 4"')
     expect(skeleton).toMatch(/\.hero-skeleton-card\s*\{[\s\S]*?box-sizing:\s*border-box;/)
     expect(skeleton).toMatch(/\.chart-skeleton-card\s*\{[\s\S]*?box-sizing:\s*border-box;/)
-    expect(skeleton).toMatch(/\.secondary-grid\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/)
+    expect(skeleton).toMatch(
+      /\.secondary-grid\s*\{[\s\S]*?grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,
+    )
     expect(skeleton).toContain('table-rows-placeholder')
   })
 })

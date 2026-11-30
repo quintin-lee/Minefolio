@@ -53,9 +53,7 @@ describe('mobile router offline cold start', () => {
     auth.token = 'existing-mobile-token'
     auth.isInitialized = null
 
-    ;(systemApi.status as ReturnType<typeof vi.fn>).mockImplementation(
-      () => new Promise(() => {})
-    )
+    ;(systemApi.status as ReturnType<typeof vi.fn>).mockImplementation(() => new Promise(() => {}))
 
     await router.push('/m/dashboard')
     await router.isReady()

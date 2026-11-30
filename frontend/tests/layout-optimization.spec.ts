@@ -18,10 +18,16 @@ describe('frontend layout optimization', () => {
     expect(css).toContain('--mf-z-command: 3000;')
     expect(css).toContain('--mf-z-fullscreen: 3500;')
 
-    expect(css).toMatch(/\.el-dialog__body\s*\{[^}]*max-height:\s*calc\(100dvh - 180px\);[^}]*overflow-y:\s*auto;/s)
+    expect(css).toMatch(
+      /\.el-dialog__body\s*\{[^}]*max-height:\s*calc\(100dvh - 180px\);[^}]*overflow-y:\s*auto;/s,
+    )
     expect(css).toMatch(/\.el-drawer\s*\{[^}]*max-width:\s*100vw\s*!important;/s)
-    expect(css).toMatch(/\.el-message-box\s*\{[^}]*max-width:\s*min\(var\(--el-messagebox-width,\s*420px\),\s*calc\(100vw - 24px\)\)\s*!important;/s)
-    expect(css).toMatch(/@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.page-header\s*\{[^}]*flex-wrap:\s*wrap;/s)
+    expect(css).toMatch(
+      /\.el-message-box\s*\{[^}]*max-width:\s*min\(var\(--el-messagebox-width,\s*420px\),\s*calc\(100vw - 24px\)\)\s*!important;/s,
+    )
+    expect(css).toMatch(
+      /@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.page-header\s*\{[^}]*flex-wrap:\s*wrap;/s,
+    )
   })
 
   it('uses centralized z-index tokens across overlay components without hardcoded 9999', () => {
@@ -52,18 +58,24 @@ describe('frontend layout optimization', () => {
 
     const mcpDrawer = readSrc('src/components/mcp/McpToolsDrawer.vue')
     expect(mcpDrawer).not.toContain('calc(100vh - 240px)')
-    expect(mcpDrawer).toMatch(/\.tools-list\s*\{[^}]*flex:\s*1;[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/s)
+    expect(mcpDrawer).toMatch(
+      /\.tools-list\s*\{[^}]*flex:\s*1;[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/s,
+    )
   })
 
   it('unlocks natural scrolling on Holdings/Plans and narrow-screen scrolling on AiTraces/AuditLogs', () => {
     for (const file of ['src/views/AiTraces.vue', 'src/views/AuditLogs.vue']) {
       const src = readSrc(file)
-      expect(src).toMatch(/@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*height:\s*auto;[\s\S]*overflow:\s*visible;/s)
+      expect(src).toMatch(
+        /@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*height:\s*auto;[\s\S]*overflow:\s*visible;/s,
+      )
     }
     for (const file of ['src/views/Holdings.vue', 'src/views/Plans.vue']) {
       const src = readSrc(file)
       expect(src).toContain('min-height: 100%;')
-      expect(src).not.toMatch(/\.(holdings-page|plans-page)\s*\{[^}]*height:\s*100%;[^}]*overflow:\s*hidden;/s)
+      expect(src).not.toMatch(
+        /\.(holdings-page|plans-page)\s*\{[^}]*height:\s*100%;[^}]*overflow:\s*hidden;/s,
+      )
     }
   })
 
@@ -71,7 +83,9 @@ describe('frontend layout optimization', () => {
     const layout = readSrc('src/views/Layout.vue')
     expect(layout).not.toContain('is-active)::after')
     expect(layout).toMatch(/\.aside\.is-collapsed\s+\.nav-group-label\s*\{/)
-    expect(layout).toMatch(/\.main:not\(\.is-full-bleed\)\s*>\s*:deep\(\*\)\s*\{[^}]*max-width:\s*var\(--mf-content-max-width/s)
+    expect(layout).toMatch(
+      /\.main:not\(\.is-full-bleed\)\s*>\s*:deep\(\*\)\s*\{[^}]*max-width:\s*var\(--mf-content-max-width/s,
+    )
     expect(layout).toContain('@media (max-width: 1024px)')
     expect(layout).toContain('var(--mf-z-sidebar, 100)')
     expect(layout).toContain('var(--mf-z-backdrop, 90)')
@@ -79,7 +93,8 @@ describe('frontend layout optimization', () => {
 
   it('deduplicates MobileLayout topbar styles and enforces comfortable touch targets', () => {
     const mobileLayout = readSrc('src/views-mobile/MobileLayout.vue')
-    const btnBlocks = mobileLayout.match(/\.mobile-ledger\s*:deep\(\.current-ledger-btn\)\s*\{/g) || []
+    const btnBlocks =
+      mobileLayout.match(/\.mobile-ledger\s*:deep\(\.current-ledger-btn\)\s*\{/g) || []
     expect(btnBlocks).toHaveLength(1)
     expect(mobileLayout).toMatch(/\.mobile-ledger\s*\{[^}]*min-width:\s*0;[^}]*flex:\s*1;/s)
     expect(mobileLayout).toMatch(/\.top-bar-actions\s*\{[^}]*flex-shrink:\s*0;/s)
@@ -92,7 +107,9 @@ describe('frontend layout optimization', () => {
   it('unlocks Categories narrow stacking, wraps category tabs, and deduplicates .node-icon', () => {
     const categories = readSrc('src/views/Categories.vue')
     expect(categories).toMatch(/\.category-tabs\s*\{[^}]*flex-wrap:\s*wrap;/s)
-    expect(categories).toMatch(/@media\s*\(max-width:\s*992px\)\s*\{[\s\S]*?\.categories-page\s*\{[^}]*height:\s*auto;/s)
+    expect(categories).toMatch(
+      /@media\s*\(max-width:\s*992px\)\s*\{[\s\S]*?\.categories-page\s*\{[^}]*height:\s*auto;/s,
+    )
     expect(categories.match(/^\.node-icon\s*\{/gm) || []).toHaveLength(1)
   })
 
@@ -106,17 +123,27 @@ describe('frontend layout optimization', () => {
     ]) {
       expect(readSrc(file)).toContain('minmax(min(280px, 100%), 1fr)')
     }
-    expect(readSrc('src/components/WorkflowConfigCard.vue')).toMatch(/@media\s*\(max-width:\s*640px\)/)
-    expect(readSrc('src/components/market/FxHoldingsSummary.vue')).toMatch(/@media\s*\(max-width:\s*768px\)/)
-    expect(readSrc('src/components/market/FxTrendChart.vue')).toMatch(/@media\s*\(max-width:\s*768px\)/)
-    expect(readSrc('src/components/market/GlobalIndicesPlaceholder.vue')).toMatch(/@media\s*\(max-width:\s*768px\)/)
+    expect(readSrc('src/components/WorkflowConfigCard.vue')).toMatch(
+      /@media\s*\(max-width:\s*640px\)/,
+    )
+    expect(readSrc('src/components/market/FxHoldingsSummary.vue')).toMatch(
+      /@media\s*\(max-width:\s*768px\)/,
+    )
+    expect(readSrc('src/components/market/FxTrendChart.vue')).toMatch(
+      /@media\s*\(max-width:\s*768px\)/,
+    )
+    expect(readSrc('src/components/market/GlobalIndicesPlaceholder.vue')).toMatch(
+      /@media\s*\(max-width:\s*768px\)/,
+    )
     expect(readSrc('src/components/CashflowCalendar.vue')).toContain('repeat(7, minmax(0, 1fr))')
   })
 
   it('reflows Assets rows on narrow screens and uses design tokens for .institution-tag', () => {
     const assets = readSrc('src/views/Assets.vue')
     expect(assets).toMatch(/\.institution-tag\s*\{[^}]*var\(--mf-primary-light\)/s)
-    expect(assets).toMatch(/@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.asset-row\s*\{[^}]*grid-template-areas:/s)
+    expect(assets).toMatch(
+      /@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.asset-row\s*\{[^}]*grid-template-areas:/s,
+    )
     expect(assets).not.toContain('rgba(0, 212, 255, 0.08)')
   })
 
@@ -136,7 +163,9 @@ describe('frontend layout optimization', () => {
   it('wraps Reports metric cards, sizes charts on narrow viewports, expands spacing scale, and tokenizes remaining z-index overlays', () => {
     const reports = readSrc('src/views/Reports.vue')
     expect(reports).toMatch(/\.metric-cards\s*\{[^}]*flex-wrap:\s*wrap;/s)
-    expect(reports).toMatch(/@media\s*\(max-width:\s*1200px\)\s*\{[\s\S]*?\.chart-container\s*\{[^}]*min-height:\s*300px;/s)
+    expect(reports).toMatch(
+      /@media\s*\(max-width:\s*1200px\)\s*\{[\s\S]*?\.chart-container\s*\{[^}]*min-height:\s*300px;/s,
+    )
 
     const css = readSrc('src/styles/index.css')
     expect(css).toContain('--mf-spacing-xs: 4px;')
@@ -165,7 +194,9 @@ describe('frontend layout optimization', () => {
     const calendar = readSrc('src/components/CashflowCalendar.vue')
     expect(calendar).toContain(':xs="24" :sm="8"')
     expect(calendar).toContain('class="calendar-agenda-list"')
-    expect(calendar).toMatch(/@media\s*\(max-width:\s*640px\)\s*\{[\s\S]*?\.calendar-agenda-list\s*\{/s)
+    expect(calendar).toMatch(
+      /@media\s*\(max-width:\s*640px\)\s*\{[\s\S]*?\.calendar-agenda-list\s*\{/s,
+    )
   })
 
   it('clamps fixed drawer sizes, removes Scheduler duplicate padding, and standardizes breakpoints & narrow headers', () => {
@@ -183,7 +214,9 @@ describe('frontend layout optimization', () => {
     expect(scheduler).not.toMatch(/\.scheduler-page\s*\{[^}]*padding:\s*24px;/s)
 
     const pageHeader = readSrc('src/components/PageHeader.vue')
-    expect(pageHeader).toMatch(/@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.page-subtitle\s*\{\s*display:\s*none;\s*\}/s)
+    expect(pageHeader).toMatch(
+      /@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.page-subtitle\s*\{\s*display:\s*none;\s*\}/s,
+    )
 
     for (const file of [
       'src/views/Mcp.vue',
@@ -230,7 +263,9 @@ describe('frontend layout optimization', () => {
       'src/views/DailyExpenses.vue',
       'src/views/AuditLogs.vue',
     ]) {
-      expect(readSrc(file)).toMatch(/@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.filter-panel\s*\{[^}]*position:\s*sticky;/s)
+      expect(readSrc(file)).toMatch(
+        /@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.filter-panel\s*\{[^}]*position:\s*sticky;/s,
+      )
     }
   })
 })

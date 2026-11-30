@@ -9,7 +9,8 @@ export function resolveTotalCostBasis(params: {
   const qty = Number(params.quantity) || 0
   const nv = Number(params.netValue) || 0
   const raw = params.inputValue
-  const hasVal = raw !== null && raw !== undefined && Number.isFinite(Number(raw)) && Number(raw) > 0
+  const hasVal =
+    raw !== null && raw !== undefined && Number.isFinite(Number(raw)) && Number(raw) > 0
 
   if (params.mode === 'unit') {
     const unitCost = hasVal ? Number(raw) : nv

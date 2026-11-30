@@ -40,7 +40,8 @@ export const accountsApi = {
    * @param data 账户创建载荷
    * @returns 新建账户 ID
    */
-  create: (data: AccountInput, config?: AxiosRequestConfig) => http.post<{ id: number }>('/accounts', data, config),
+  create: (data: AccountInput, config?: AxiosRequestConfig) =>
+    http.post<{ id: number }>('/accounts', data, config),
 
   /**
    * 更新账户字段（省略的字段保持不变）；archived 归档/恢复
@@ -48,7 +49,8 @@ export const accountsApi = {
    * @param id 账户 ID
    * @param data 更新载荷
    */
-  update: (id: number, data: AccountUpdate, config?: AxiosRequestConfig) => http.put<void>(`/accounts/${id}`, data, config),
+  update: (id: number, data: AccountUpdate, config?: AxiosRequestConfig) =>
+    http.put<void>(`/accounts/${id}`, data, config),
 
   /**
    * 删除账户（仍挂有资产时返回 1004 冲突）
@@ -72,12 +74,12 @@ export const accountsApi = {
     ledgerId: number,
     accountId: number,
     permissions: AccountPermissionBatchItem[],
-    config?: AxiosRequestConfig
+    config?: AxiosRequestConfig,
   ) =>
     http.put<void>(
       `/ledgers/${ledgerId}/accounts/${accountId}/permissions`,
       { permissions },
-      config
+      config,
     ),
 
   /**
@@ -95,12 +97,12 @@ export const accountsApi = {
     ledgerId: number,
     userId: number,
     permissions: AccountPermissionBatchItem[],
-    config?: AxiosRequestConfig
+    config?: AxiosRequestConfig,
   ) =>
     http.put<void>(
       `/ledgers/${ledgerId}/members/${userId}/account-permissions`,
       { permissions },
-      config
+      config,
     ),
 
   /**
@@ -111,10 +113,7 @@ export const accountsApi = {
     ledgerId: number,
     accountId: number,
     userId: number,
-    config?: AxiosRequestConfig
+    config?: AxiosRequestConfig,
   ) =>
-    http.delete<void>(
-      `/ledgers/${ledgerId}/accounts/${accountId}/permissions/${userId}`,
-      config
-    ),
+    http.delete<void>(`/ledgers/${ledgerId}/accounts/${accountId}/permissions/${userId}`, config),
 }

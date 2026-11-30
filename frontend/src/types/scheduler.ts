@@ -2,12 +2,7 @@ export type JobType = 'ai_prompt' | 'structured_report' | 'system_builtin'
 export type TriggerType = 'cron' | 'market_event'
 export type DeliveryChannel = 'user_default' | 'custom_webhook' | 'silent_db'
 export type ChannelType =
-  | 'serverchan'
-  | 'pushdeer'
-  | 'wechat_work'
-  | 'webhook'
-  | 'wechat_ilink'
-  | 'none'
+  'serverchan' | 'pushdeer' | 'wechat_work' | 'webhook' | 'wechat_ilink' | 'none'
 
 export interface IlinkChannelStatus {
   has_instance: boolean

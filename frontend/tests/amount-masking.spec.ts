@@ -83,8 +83,8 @@ describe('global amount masking', () => {
     await flushPromises()
 
     const cards = wrapper.findAll('.starter-card')
-    const debtCard = cards.find(c => c.text().includes('负债健康度'))
-    const healthCard = cards.find(c => c.text().includes('全景资产配置'))
+    const debtCard = cards.find((c) => c.text().includes('负债健康度'))
+    const healthCard = cards.find((c) => c.text().includes('全景资产配置'))
     expect(debtCard?.text()).toContain('****')
     expect(debtCard?.text()).not.toContain('50,000')
     expect(healthCard?.text()).toContain('****')
@@ -102,9 +102,9 @@ describe('global amount masking', () => {
     expect(appSrc).toContain('useDisplaySettingsStore()')
 
     const css = readSrc('src/styles/index.css')
-    expect(css).toContain('[data-amount-masked="true"] .mf-amount-mask')
-    expect(css).toContain('[data-amount-masked="true"] .mf-amount-pill')
-    expect(css).toContain('[data-amount-masked="true"] .mf-amount-unmasked')
+    expect(css).toMatch(/\[data-amount-masked=['"]true['"]\] \.mf-amount-mask/)
+    expect(css).toMatch(/\[data-amount-masked=['"]true['"]\] \.mf-amount-pill/)
+    expect(css).toMatch(/\[data-amount-masked=['"]true['"]\] \.mf-amount-unmasked/)
   })
 
   it('avoids double masking in AssetBreakdownPie and keeps count cards unmasked', () => {
@@ -114,10 +114,12 @@ describe('global amount masking', () => {
 
     const txSrc = readSrc('src/views/Transactions.vue')
     expect(txSrc).toContain('label="本月交易笔数"')
-    expect(txSrc).toMatch(/label="本月交易笔数"[^\n]*:maskable="false"/)
+    expect(txSrc).toMatch(/<SummaryCard[\s\S]*?label="本月交易笔数"[\s\S]*?:maskable="false"/)
 
     const plansSrc = readSrc('src/views/Plans.vue')
-    expect(plansSrc).toMatch(/label="活跃定投计划"[^\n]*:maskable="false"/)
+    expect(plansSrc).toMatch(
+      /<SummaryCard(?:(?!<\/?SummaryCard)[\s\S])*label="活跃定投计划"(?:(?!<\/?SummaryCard)[\s\S])*:maskable="false"/,
+    )
   })
 
   it('covers all audited desktop views, mobile views, and shared components with masking classes or maskAmountText', () => {

@@ -8,10 +8,23 @@
             <el-radio-button value="income">收入</el-radio-button>
           </el-radio-group>
         </div>
-        <el-button type="primary" plain :loading="scanning" class="ocr-btn" @click="triggerFilePick">
+        <el-button
+          type="primary"
+          plain
+          :loading="scanning"
+          class="ocr-btn"
+          @click="triggerFilePick"
+        >
           <Icon icon="ph:camera-bold" class="ocr-icon" /> 识单
         </el-button>
-        <input ref="fileInputRef" type="file" accept="image/*" capture="environment" style="display: none" @change="onFileSelected" />
+        <input
+          ref="fileInputRef"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          style="display: none"
+          @change="onFileSelected"
+        />
       </div>
 
       <div class="amount-input">
@@ -31,7 +44,13 @@
           <el-cascader
             v-model="form.category_id"
             :options="categoryTree as any"
-            :props="{ checkStrictly: true, emitPath: false, value: 'id', label: 'name', children: 'children' }"
+            :props="{
+              checkStrictly: true,
+              emitPath: false,
+              value: 'id',
+              label: 'name',
+              children: 'children',
+            }"
             placeholder="选择分类"
             style="width: 100%"
             clearable
@@ -39,12 +58,23 @@
           />
         </el-form-item>
         <el-form-item label="资产">
-          <el-select v-model="form.asset_id" filterable placeholder="选择资产" style="width:100%">
-            <el-option v-for="a in assets" :key="a.id" :label="assetLabel(a)" :value="Number(a.id)" />
+          <el-select v-model="form.asset_id" filterable placeholder="选择资产" style="width: 100%">
+            <el-option
+              v-for="a in assets"
+              :key="a.id"
+              :label="assetLabel(a)"
+              :value="Number(a.id)"
+            />
           </el-select>
         </el-form-item>
         <el-form-item label="日期">
-          <el-date-picker v-model="form.expense_date" type="date" value-format="YYYY-MM-DD" :editable="false" style="width:100%" />
+          <el-date-picker
+            v-model="form.expense_date"
+            type="date"
+            value-format="YYYY-MM-DD"
+            :editable="false"
+            style="width: 100%"
+          />
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="form.note" placeholder="可选" />
@@ -54,7 +84,9 @@
         </el-form-item>
       </el-form>
 
-      <el-button type="primary" size="large" :loading="saving" class="save-btn" @click="save">保存</el-button>
+      <el-button type="primary" size="large" :loading="saving" class="save-btn" @click="save"
+        >保存</el-button
+      >
     </div>
   </el-drawer>
 </template>
@@ -122,7 +154,7 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
 }
 
 const selectedCurrencySymbol = computed(() => {
-  const cur = assets.value.find(a => Number(a.id) === Number(form.asset_id))?.currency || 'CNY'
+  const cur = assets.value.find((a) => Number(a.id) === Number(form.asset_id))?.currency || 'CNY'
   return CURRENCY_SYMBOLS[cur] || `${cur} `
 })
 
@@ -134,7 +166,7 @@ watch(
         form.category_id = null
       }
     }
-  }
+  },
 )
 
 function triggerFilePick() {
@@ -214,7 +246,11 @@ function normalizeTags(raw: unknown): PickedTag[] {
   }
   if (!Array.isArray(list)) return []
   return list
-    .filter((t): t is Record<string, any> => Boolean(t && typeof t === 'object' && typeof (t as any).name === 'string' && (t as any).name.trim()))
+    .filter((t): t is Record<string, any> =>
+      Boolean(
+        t && typeof t === 'object' && typeof (t as any).name === 'string' && (t as any).name.trim(),
+      ),
+    )
     .map((t) => ({
       id: Number(t.id || 0),
       name: String(t.name).trim(),
@@ -253,7 +289,7 @@ watch(
       })
     }
   },
-  { immediate: true }
+  { immediate: true },
 )
 
 watch(
@@ -262,7 +298,7 @@ watch(
     if (props.modelValue) {
       populateForm()
     }
-  }
+  },
 )
 
 onMounted(async () => {
@@ -284,7 +320,10 @@ onMounted(async () => {
   } catch {
     try {
       const currentLedgerId = ledgerStore.currentLedgerId || 0
-      const res = query('SELECT * FROM assets WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0)', [currentLedgerId])
+      const res = query(
+        'SELECT * FROM assets WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0)',
+        [currentLedgerId],
+      )
       assets.value = rowsFrom(res) as unknown as Asset[]
     } catch (e) {
       console.error('[ExpenseQuickSheet] load local assets failed:', e)
@@ -304,7 +343,7 @@ async function save() {
   if (!Number.isFinite(amt) || amt <= 0) return ElMessage.warning('请输入有效金额')
   if (!form.category_id || !form.asset_id) return ElMessage.warning('请选择分类和资产')
   saving.value = true
-  const selectedAsset = assets.value.find(a => Number(a.id) === Number(form.asset_id))
+  const selectedAsset = assets.value.find((a) => Number(a.id) === Number(form.asset_id))
   const payload: Record<string, unknown> = {
     expense_type: form.expense_type,
     category_id: form.category_id,

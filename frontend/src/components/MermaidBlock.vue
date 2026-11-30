@@ -29,7 +29,11 @@
         <button
           v-if="diagramInfo.type === 'flowchart' && viewMode === 'chart'"
           class="tool-btn"
-          :title="curveMode === 'linear' ? '当前：折线圆角 (点击切换为平滑曲线)' : '当前：平滑曲线 (点击切换为折线圆角)'"
+          :title="
+            curveMode === 'linear'
+              ? '当前：折线圆角 (点击切换为平滑曲线)'
+              : '当前：平滑曲线 (点击切换为折线圆角)'
+          "
           @click="toggleCurveMode"
         >
           <Icon :icon="curveMode === 'linear' ? 'ph:arrows-split' : 'ph:bezier-curve'" />
@@ -37,12 +41,11 @@
         </button>
 
         <!-- Copy Code -->
-        <button
-          class="tool-btn"
-          title="复制 Mermaid 源码"
-          @click="handleCopyCode"
-        >
-          <Icon :icon="copiedCode ? 'ph:check-bold' : 'ph:copy'" :class="{ 'text-success': copiedCode }" />
+        <button class="tool-btn" title="复制 Mermaid 源码" @click="handleCopyCode">
+          <Icon
+            :icon="copiedCode ? 'ph:check-bold' : 'ph:copy'"
+            :class="{ 'text-success': copiedCode }"
+          />
           <span class="btn-text">{{ copiedCode ? '已复制' : '复制' }}</span>
         </button>
 
@@ -71,11 +74,7 @@
         </el-dropdown>
 
         <!-- Fullscreen Preview -->
-        <button
-          class="tool-btn expand-btn"
-          title="全屏放大与交互查看"
-          @click="openModal"
-        >
+        <button class="tool-btn expand-btn" title="全屏放大与交互查看" @click="openModal">
           <Icon icon="ph:arrows-out-simple" />
         </button>
       </div>
@@ -118,12 +117,8 @@
       </div>
 
       <!-- Rendered Chart View Mode -->
-      <div
-        v-else
-        class="mermaid-chart-view"
-        @dblclick="openModal"
-        title="双击全屏放大查看"
-      >
+      <div v-else class="mermaid-chart-view" title="双击全屏放大查看" @dblclick="openModal">
+        <!-- eslint-disable-next-line vue/no-v-html -- sanitized via sanitizeMermaidSvg + securityLevel strict -->
         <div class="svg-container" v-html="svgContent"></div>
         <div class="chart-hover-hint">
           <Icon icon="ph:magnifying-glass-plus" />
@@ -137,11 +132,11 @@
       <transition name="mf-modal-fade">
         <div
           v-if="isModalOpen"
+          ref="modalOverlayRef"
           class="mermaid-modal-overlay"
+          tabindex="-1"
           @click.self="closeModal"
           @keydown.esc="closeModal"
-          tabindex="-1"
-          ref="modalOverlayRef"
         >
           <div class="mermaid-modal-content">
             <!-- Modal Header -->
@@ -167,8 +162,8 @@
 
             <!-- Modal Interactive Canvas -->
             <div
-              class="modal-canvas"
               ref="canvasRef"
+              class="modal-canvas"
               :class="{ 'is-dragging': isDragging }"
               @wheel.prevent="handleWheel"
               @mousedown="startPan"
@@ -176,6 +171,7 @@
               @mouseup="endPan"
               @mouseleave="endPan"
             >
+              <!-- eslint-disable vue/no-v-html -- sanitized via sanitizeMermaidSvg + securityLevel strict -->
               <div
                 class="modal-svg-wrapper"
                 :style="{
@@ -184,6 +180,7 @@
                 }"
                 v-html="svgContent"
               ></div>
+              <!-- eslint-enable vue/no-v-html -->
             </div>
 
             <!-- Floating Bottom Controls Pill -->
@@ -224,12 +221,7 @@ import { ElMessage } from 'element-plus'
 import { useThemeStore } from '@/stores/theme'
 import { copyTextToClipboard } from '@/utils/clipboard'
 import { mermaidSvgCache, MERMAID_SVG_CACHE_LIMIT } from '@/utils/chat-md-cache'
-import {
-  detectDiagramType,
-  renderMermaidSvg,
-  downloadSvg,
-  downloadPng,
-} from '@/utils/mermaid'
+import { detectDiagramType, renderMermaidSvg, downloadSvg, downloadPng } from '@/utils/mermaid'
 
 const props = defineProps<{
   code: string
@@ -452,7 +444,7 @@ watch(
       renderDiagram(false)
     }
   },
-  { immediate: true }
+  { immediate: true },
 )
 
 onUnmounted(() => {
@@ -476,7 +468,9 @@ onUnmounted(() => {
   overflow: hidden;
   box-shadow: var(--mf-shadow-md);
   backdrop-filter: blur(12px);
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
 
 .mermaid-block-wrapper:hover {
@@ -539,8 +533,15 @@ onUnmounted(() => {
 }
 
 @keyframes mf-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.3; transform: scale(0.8); }
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.3;
+    transform: scale(0.8);
+  }
 }
 
 .header-actions {
@@ -610,7 +611,9 @@ onUnmounted(() => {
 }
 
 @keyframes mf-spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* Chart View */
@@ -643,10 +646,19 @@ onUnmounted(() => {
 .svg-container :deep(foreignObject span),
 .svg-container :deep(.nodeLabel),
 .svg-container :deep(.label) {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  font-family:
+    'Inter',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    'PingFang SC',
+    'Hiragino Sans GB',
+    'Microsoft YaHei',
+    sans-serif;
 }
 
-[data-theme="light"] .mermaid-chart-view,
+[data-theme='light'] .mermaid-chart-view,
 html.light .mermaid-chart-view {
   position: relative;
   display: flex;
@@ -915,7 +927,16 @@ html.light .mermaid-chart-view {
 .modal-svg-wrapper :deep(foreignObject span),
 .modal-svg-wrapper :deep(.nodeLabel),
 .modal-svg-wrapper :deep(.label) {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  font-family:
+    'Inter',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    'PingFang SC',
+    'Hiragino Sans GB',
+    'Microsoft YaHei',
+    sans-serif;
   color: var(--mf-text-main);
 }
 

@@ -3,15 +3,13 @@ import { exportChartPng, exportChartCsv } from '@/utils/chart-export'
 
 describe('chart-export utilities', () => {
   let clickSpy: any
-  let appendChildSpy: any
-  let removeChildSpy: any
   let createObjectURLSpy: any
   let revokeObjectURLSpy: any
 
   beforeEach(() => {
     clickSpy = vi.fn()
-    appendChildSpy = vi.spyOn(document.body, 'appendChild').mockImplementation((node) => node)
-    removeChildSpy = vi.spyOn(document.body, 'removeChild').mockImplementation((node) => node)
+    vi.spyOn(document.body, 'appendChild').mockImplementation((node) => node)
+    vi.spyOn(document.body, 'removeChild').mockImplementation((node) => node)
     createObjectURLSpy = vi.fn().mockReturnValue('blob:mock-url')
     revokeObjectURLSpy = vi.fn()
     global.URL.createObjectURL = createObjectURLSpy
@@ -20,10 +18,18 @@ describe('chart-export utilities', () => {
     vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
       if (tag === 'a') {
         return {
-          set href(val: string) { (this as any)._href = val },
-          get href() { return (this as any)._href },
-          set download(val: string) { (this as any)._download = val },
-          get download() { return (this as any)._download },
+          set href(val: string) {
+            ;(this as any)._href = val
+          },
+          get href() {
+            return (this as any)._href
+          },
+          set download(val: string) {
+            ;(this as any)._download = val
+          },
+          get download() {
+            return (this as any)._download
+          },
           click: clickSpy,
         } as unknown as HTMLAnchorElement
       }
@@ -46,7 +52,7 @@ describe('chart-export utilities', () => {
       expect.objectContaining({
         type: 'png',
         pixelRatio: 2,
-      })
+      }),
     )
     expect(clickSpy).toHaveBeenCalledTimes(1)
   })

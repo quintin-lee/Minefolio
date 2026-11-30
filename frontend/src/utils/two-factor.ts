@@ -26,20 +26,22 @@ export const STORAGE_KEY_2FA_LEGACY = 'minefolio_2fa_temp_token'
  */
 export function normalize2FaCode(input: string): string {
   if (!input) return ''
-  return input
-    // 1. 全角数字转半角 ０-９ -> 0-9
-    .replace(/[\uFF10-\uFF19]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
-    // 2. 全角字母转半角 ａ-ｚ, Ａ-Ｚ
-    .replace(/[\uFF21-\uFF3A]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
-    .replace(/[\uFF41-\uFF5A]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
-    // 3. 各类破折号、连接符、减号统一规整为 ASCII 减号 '-'
-    .replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, '-')
-    // 4. 清除所有零宽字符、不可见控制字符及 BOM
-    .replace(/[\u200B-\u200F\u2028-\u202F\u2060-\u206F\uFEFF]/g, '')
-    // 5. 清除所有空白字符（含全角空格 \u3000、不换行空格 \u00A0）
-    .replace(/\s+/g, '')
-    .trim()
-    .toLowerCase()
+  return (
+    input
+      // 1. 全角数字转半角 ０-９ -> 0-9
+      .replace(/[\uFF10-\uFF19]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+      // 2. 全角字母转半角 ａ-ｚ, Ａ-Ｚ
+      .replace(/[\uFF21-\uFF3A]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+      .replace(/[\uFF41-\uFF5A]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+      // 3. 各类破折号、连接符、减号统一规整为 ASCII 减号 '-'
+      .replace(/[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g, '-')
+      // 4. 清除所有零宽字符、不可见控制字符及 BOM
+      .replace(/[\u200B-\u200F\u2028-\u202F\u2060-\u206F\uFEFF]/g, '')
+      // 5. 清除所有空白字符（含全角空格 \u3000、不换行空格 \u00A0）
+      .replace(/\s+/g, '')
+      .trim()
+      .toLowerCase()
+  )
 }
 
 /**
@@ -68,9 +70,13 @@ export function save2FaTempSession(tempToken: string, ttlMs = 300000): void {
     if (typeof sessionStorage !== 'undefined') {
       try {
         sessionStorage.setItem(STORAGE_KEY_2FA_LEGACY, tempToken)
-      } catch {}
+      } catch {
+        /* storage unavailable */
+      }
     }
-  } catch {}
+  } catch {
+    /* storage unavailable */
+  }
 }
 
 /**
@@ -90,13 +96,17 @@ export function load2FaTempSession(): string | null {
           localStorage.removeItem(STORAGE_KEY_2FA_SESSION)
         }
       }
-    } catch {}
+    } catch {
+      /* storage unavailable */
+    }
   }
   if (typeof sessionStorage !== 'undefined') {
     try {
       const legacy = sessionStorage.getItem(STORAGE_KEY_2FA_LEGACY)
       if (legacy) return legacy
-    } catch {}
+    } catch {
+      /* storage unavailable */
+    }
   }
   return null
 }
@@ -108,11 +118,15 @@ export function clear2FaTempSession(): void {
   if (typeof localStorage !== 'undefined') {
     try {
       localStorage.removeItem(STORAGE_KEY_2FA_SESSION)
-    } catch {}
+    } catch {
+      /* storage unavailable */
+    }
   }
   if (typeof sessionStorage !== 'undefined') {
     try {
       sessionStorage.removeItem(STORAGE_KEY_2FA_LEGACY)
-    } catch {}
+    } catch {
+      /* storage unavailable */
+    }
   }
 }

@@ -58,4 +58,3 @@ export const receiptsApi = {
     return resolveMaybeAsync<ReceiptScanResult>(res, { timeoutMs: 90000 })
   },
 }
-

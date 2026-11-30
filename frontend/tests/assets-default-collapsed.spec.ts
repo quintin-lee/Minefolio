@@ -121,8 +121,24 @@ const sampleAccounts = [
 ]
 
 const sampleAssets = [
-  { id: 101, name: '现金资产', asset_type: 'cash', account_id: 1, current_value: 5000, currency: 'CNY', category_name: '现金' },
-  { id: 102, name: '沪深300ETF', asset_type: 'fund', account_id: 2, current_value: 12000, currency: 'CNY', category_name: '基金' },
+  {
+    id: 101,
+    name: '现金资产',
+    asset_type: 'cash',
+    account_id: 1,
+    current_value: 5000,
+    currency: 'CNY',
+    category_name: '现金',
+  },
+  {
+    id: 102,
+    name: '沪深300ETF',
+    asset_type: 'fund',
+    account_id: 2,
+    current_value: 12000,
+    currency: 'CNY',
+    category_name: '基金',
+  },
 ]
 
 describe('Assets pages default collapsed accounts', () => {

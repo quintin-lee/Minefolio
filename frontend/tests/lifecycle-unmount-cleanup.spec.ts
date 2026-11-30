@@ -337,7 +337,9 @@ describe('lifecycle unmount cleanup & async sequence guards', () => {
       },
     })
 
-    const remoteMethod = wrapper.findComponent(ElSelectStub).props('remoteMethod') as (q: string) => void
+    const remoteMethod = wrapper.findComponent(ElSelectStub).props('remoteMethod') as (
+      q: string,
+    ) => void
 
     remoteMethod('SLOW')
     vi.advanceTimersByTime(300)
@@ -350,12 +352,16 @@ describe('lifecycle unmount cleanup & async sequence guards', () => {
     fastDeferred.resolve([{ symbol: 'FAST', name: 'Fast Asset', source: 'us' }])
     await flushPromises()
 
-    expect(wrapper.findAll('.el-option-stub').map(n => n.attributes('data-value'))).toEqual(['FAST'])
+    expect(wrapper.findAll('.el-option-stub').map((n) => n.attributes('data-value'))).toEqual([
+      'FAST',
+    ])
 
     slowDeferred.resolve([{ symbol: 'SLOW', name: 'Slow Asset', source: 'us' }])
     await flushPromises()
 
-    expect(wrapper.findAll('.el-option-stub').map(n => n.attributes('data-value'))).toEqual(['FAST'])
+    expect(wrapper.findAll('.el-option-stub').map((n) => n.attributes('data-value'))).toEqual([
+      'FAST',
+    ])
   })
 
   it('SymbolSelect.vue clears pending debounce timer on unmount', async () => {
@@ -380,7 +386,9 @@ describe('lifecycle unmount cleanup & async sequence guards', () => {
       },
     })
 
-    const remoteMethod = wrapper.findComponent(ElSelectStub).props('remoteMethod') as (q: string) => void
+    const remoteMethod = wrapper.findComponent(ElSelectStub).props('remoteMethod') as (
+      q: string,
+    ) => void
     remoteMethod('AAPL')
 
     clearTimeoutSpy.mockClear()

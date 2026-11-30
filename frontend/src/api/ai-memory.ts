@@ -31,7 +31,11 @@ export interface MonthlyBudget {
 }
 
 export const aiMemoryApi = {
-  listMemories: (params?: { ledger_id?: number; kind?: AiMemoryKind; include_disabled?: boolean }) =>
+  listMemories: (params?: {
+    ledger_id?: number
+    kind?: AiMemoryKind
+    include_disabled?: boolean
+  }) =>
     http.get<{ total: number; memories: AiUserMemory[] }>('/ai/memories', {
       params: params
         ? {

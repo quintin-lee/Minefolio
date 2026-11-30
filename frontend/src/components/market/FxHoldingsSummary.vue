@@ -1,5 +1,5 @@
 <template>
-  <el-card shadow="never" class="holdings-summary-card" v-loading="marketStore.isLoadingHoldings">
+  <el-card v-loading="marketStore.isLoadingHoldings" shadow="never" class="holdings-summary-card">
     <template #header>
       <div class="card-header">
         <div class="header-titles">
@@ -26,26 +26,38 @@
         </div>
         <div class="metric-card">
           <span class="metric-label">{{ t('market.holdings.fxPnl') }}</span>
-          <span class="metric-value" :class="fxPnl === null ? '' : (fxPnl >= 0 ? 'text-success' : 'text-danger')">
+          <span
+            class="metric-value"
+            :class="fxPnl === null ? '' : fxPnl >= 0 ? 'text-success' : 'text-danger'"
+          >
             <template v-if="fxPnl === null">—</template>
-            <template v-else>{{ fxPnl >= 0 ? '+' : '' }}{{ formatCurrency(fxPnl, marketStore.baseCurrency) }}</template>
+            <template v-else
+              >{{ fxPnl >= 0 ? '+' : ''
+              }}{{ formatCurrency(fxPnl, marketStore.baseCurrency) }}</template
+            >
           </span>
         </div>
       </div>
 
       <!-- Currency Distribution Badges / Table -->
       <div class="distribution-list">
-        <div
-          v-for="bucket in foreignBuckets"
-          :key="bucket.currency"
-          class="bucket-chip"
-        >
+        <div v-for="bucket in foreignBuckets" :key="bucket.currency" class="bucket-chip">
           <span class="chip-flag">{{ getFlag(bucket.currency) }}</span>
           <span class="chip-code">{{ bucket.currency }}</span>
-          <span class="chip-orig mf-amount-mask">{{ bucket.original_assets.toLocaleString() }}</span>
+          <span class="chip-orig mf-amount-mask">{{
+            bucket.original_assets.toLocaleString()
+          }}</span>
           <span class="chip-arrow">→</span>
-          <span class="chip-converted mf-amount-mask">{{ formatCurrency(bucket.converted_net_worth, marketStore.baseCurrency) }}</span>
-          <span class="chip-ratio">({{ foreignAssetsTotal > 0 ? ((bucket.converted_net_worth / foreignAssetsTotal) * 100).toFixed(1) : '0.0' }}%)</span>
+          <span class="chip-converted mf-amount-mask">{{
+            formatCurrency(bucket.converted_net_worth, marketStore.baseCurrency)
+          }}</span>
+          <span class="chip-ratio"
+            >({{
+              foreignAssetsTotal > 0
+                ? ((bucket.converted_net_worth / foreignAssetsTotal) * 100).toFixed(1)
+                : '0.0'
+            }}%)</span
+          >
         </div>
       </div>
     </div>

@@ -1,6 +1,6 @@
 <template>
   <el-tooltip :content="themeTooltip" placement="bottom" :show-after="300">
-    <button class="theme-toggle-btn" @click="toggleTheme" :aria-label="themeTooltip">
+    <button class="theme-toggle-btn" :aria-label="themeTooltip" @click="toggleTheme">
       <Icon :icon="currentIcon" class="theme-icon" />
     </button>
   </el-tooltip>

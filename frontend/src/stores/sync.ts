@@ -28,7 +28,9 @@ export const useSyncStore = defineStore('sync', () => {
   const pushErrors = ref<PushError[]>([])
   const pendingCount = computed(() => queue.value.filter((q) => q.synced === 0).length)
   const conflicts = computed(() => queue.value.filter((q) => q.synced === 0 && q.conflict === 1))
-  const activePendingCount = computed(() => queue.value.filter((q) => q.synced === 0 && q.conflict === 0).length)
+  const activePendingCount = computed(
+    () => queue.value.filter((q) => q.synced === 0 && q.conflict === 0).length,
+  )
 
   /** 从 SyncEngine 快照对齐 UI 缓存 */
   function syncFromEngine(): void {
@@ -60,7 +62,7 @@ export const useSyncStore = defineStore('sync', () => {
     recordId: number,
     operation: SyncQueueItem['operation'],
     payload: Record<string, unknown>,
-    ledgerId?: number
+    ledgerId?: number,
   ): void {
     engine.enqueue(tableName, recordId, operation, payload, ledgerId)
     syncFromEngine()

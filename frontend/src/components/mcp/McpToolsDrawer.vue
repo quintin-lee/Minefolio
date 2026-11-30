@@ -11,9 +11,7 @@
           <el-tag :type="server.transport === 'http' ? 'primary' : 'warning'" size="small">
             {{ server.transport.toUpperCase() }}
           </el-tag>
-          <el-tag size="small" type="success">
-            共发现 {{ tools.length }} 个可用工具
-          </el-tag>
+          <el-tag size="small" type="success"> 共发现 {{ tools.length }} 个可用工具 </el-tag>
           <el-tag size="small" :type="Number(server.enabled) === 1 ? 'success' : 'info'">
             {{ Number(server.enabled) === 1 ? '已启用 (LLM可调度)' : '已停用' }}
           </el-tag>
@@ -36,22 +34,14 @@
           </template>
         </el-input>
 
-        <el-button
-          size="small"
-          :loading="refreshing"
-          @click="handleRefresh"
-        >
+        <el-button size="small" :loading="refreshing" @click="handleRefresh">
           <Icon icon="ph:arrows-clockwise" class="btn-icon" />
           刷新工具
         </el-button>
       </div>
 
       <div v-if="filteredTools.length > 0" class="tools-list">
-        <div
-          v-for="tool in filteredTools"
-          :key="tool.tool_name"
-          class="tool-card"
-        >
+        <div v-for="tool in filteredTools" :key="tool.tool_name" class="tool-card">
           <div class="tool-card-header">
             <span class="tool-name">
               <Icon icon="ph:wrench-duotone" class="wrench-icon" />
@@ -120,7 +110,7 @@ const filteredTools = computed(() => {
   if (!filterQuery.value.trim()) return tools.value
   const q = filterQuery.value.trim().toLowerCase()
   return tools.value.filter(
-    t => t.tool_name.toLowerCase().includes(q) || (t.description || '').toLowerCase().includes(q)
+    (t) => t.tool_name.toLowerCase().includes(q) || (t.description || '').toLowerCase().includes(q),
   )
 })
 

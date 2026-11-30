@@ -3,19 +3,32 @@
     <div class="card-header">
       <div class="header-left">
         <div class="transport-icon-box" :class="`transport-${server.transport}`">
-          <Icon :icon="server.transport === 'http' ? 'ph:globe-duotone' : 'ph:terminal-window-duotone'" class="server-icon" />
+          <Icon
+            :icon="server.transport === 'http' ? 'ph:globe-duotone' : 'ph:terminal-window-duotone'"
+            class="server-icon"
+          />
         </div>
         <div class="title-meta">
           <div class="server-name" :title="server.name">{{ server.name }}</div>
           <div class="badge-row">
-            <el-tag size="small" :type="server.transport === 'http' ? 'primary' : 'warning'" effect="light">
+            <el-tag
+              size="small"
+              :type="server.transport === 'http' ? 'primary' : 'warning'"
+              effect="light"
+            >
               {{ server.transport === 'http' ? 'HTTP/SSE 远端' : 'Stdio 本地进程' }}
             </el-tag>
             <el-tag v-if="server.tool_count != null" size="small" type="success" effect="plain">
               <Icon icon="ph:wrench-duotone" class="mini-tag-icon" />
               {{ server.tool_count }} 个工具
             </el-tag>
-            <el-tag v-if="server.discovered_at" size="small" type="info" effect="plain" class="time-tag">
+            <el-tag
+              v-if="server.discovered_at"
+              size="small"
+              type="info"
+              effect="plain"
+              class="time-tag"
+            >
               已探活
             </el-tag>
             <el-tag v-else size="small" type="danger" effect="plain" class="time-tag">
@@ -38,8 +51,13 @@
     <div class="card-body">
       <!-- Target command or URL box -->
       <div class="target-box" :title="server.transport === 'http' ? server.url : server.command">
-        <Icon :icon="server.transport === 'http' ? 'ph:link-bold' : 'ph:terminal-bold'" class="box-icon" />
-        <span class="box-text">{{ (server.transport === 'http' ? server.url : server.command) || '未配置端点' }}</span>
+        <Icon
+          :icon="server.transport === 'http' ? 'ph:link-bold' : 'ph:terminal-bold'"
+          class="box-icon"
+        />
+        <span class="box-text">{{
+          (server.transport === 'http' ? server.url : server.command) || '未配置端点'
+        }}</span>
       </div>
 
       <!-- Discovered Tools tags preview -->
@@ -72,7 +90,11 @@
           <Icon icon="ph:timer" />
           {{ server.timeout_ms || 30000 }}ms
         </span>
-        <span v-if="server.secret_ref" class="secret-hint" :title="`凭证引用: ${server.secret_ref}`">
+        <span
+          v-if="server.secret_ref"
+          class="secret-hint"
+          :title="`凭证引用: ${server.secret_ref}`"
+        >
           <Icon icon="ph:key-duotone" />
           {{ server.secret_ref }}
         </span>
@@ -86,7 +108,13 @@
         </el-tooltip>
 
         <el-tooltip content="强制刷新工具列表" placement="top" :show-after="400">
-          <el-button text circle size="small" :loading="refreshing" @click="$emit('refresh', server)">
+          <el-button
+            text
+            circle
+            size="small"
+            :loading="refreshing"
+            @click="$emit('refresh', server)"
+          >
             <Icon icon="ph:arrows-clockwise-duotone" class="action-icon refresh-icon" />
           </el-button>
         </el-tooltip>
@@ -155,7 +183,9 @@ async function handleBeforeChange(): Promise<boolean> {
       timeout_ms: props.server.timeout_ms,
       enabled: targetVal ? 1 : 0,
     })
-    ElMessage.success(targetVal ? `MCP服务「${props.server.name}」已启用` : `MCP服务「${props.server.name}」已停用`)
+    ElMessage.success(
+      targetVal ? `MCP服务「${props.server.name}」已启用` : `MCP服务「${props.server.name}」已停用`,
+    )
     emit('toggle', props.server, targetVal)
     return true
   } catch (err: unknown) {

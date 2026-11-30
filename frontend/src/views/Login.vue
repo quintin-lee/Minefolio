@@ -39,7 +39,13 @@
               />
             </el-form-item>
             <el-form-item class="submit-item">
-              <el-button type="primary" size="large" :loading="loading" class="submit-btn" @click="handle2FaSubmit">
+              <el-button
+                type="primary"
+                size="large"
+                :loading="loading"
+                class="submit-btn"
+                @click="handle2FaSubmit"
+              >
                 {{ t('login.verifyAndLogin') }}
               </el-button>
             </el-form-item>
@@ -51,16 +57,32 @@
           </el-form>
         </div>
 
-        <el-form v-else ref="formRef" :model="form" :rules="rules" label-position="top" class="login-form">
+        <el-form
+          v-else
+          ref="formRef"
+          :model="form"
+          :rules="rules"
+          label-position="top"
+          class="login-form"
+        >
           <el-form-item :label="t('login.username')" prop="username">
-            <el-input v-model="form.username" :placeholder="t('login.usernamePlaceholder')" prefix-icon="User" size="large" />
+            <el-input
+              v-model="form.username"
+              :placeholder="t('login.usernamePlaceholder')"
+              prefix-icon="User"
+              size="large"
+            />
           </el-form-item>
 
           <el-form-item :label="t('login.password')" prop="password">
             <el-input
               v-model="form.password"
               type="password"
-              :placeholder="isRegister ? t('login.registerPasswordPlaceholder') : t('login.passwordLoginPlaceholder')"
+              :placeholder="
+                isRegister
+                  ? t('login.registerPasswordPlaceholder')
+                  : t('login.passwordLoginPlaceholder')
+              "
               prefix-icon="Lock"
               show-password
               size="large"
@@ -68,7 +90,11 @@
             />
           </el-form-item>
 
-          <el-form-item v-if="isRegister" :label="t('login.confirmPasswordLabel')" prop="confirmPassword">
+          <el-form-item
+            v-if="isRegister"
+            :label="t('login.confirmPasswordLabel')"
+            prop="confirmPassword"
+          >
             <el-input
               v-model="form.confirmPassword"
               type="password"
@@ -81,7 +107,13 @@
           </el-form-item>
 
           <el-form-item class="submit-item">
-            <el-button type="primary" size="large" :loading="loading" class="submit-btn" @click="handleSubmit">
+            <el-button
+              type="primary"
+              size="large"
+              :loading="loading"
+              class="submit-btn"
+              @click="handleSubmit"
+            >
               {{ isRegister ? t('login.submitRegister') : t('login.submitLogin') }}
             </el-button>
           </el-form-item>
@@ -172,9 +204,9 @@ const rules = {
           callback()
         }
       },
-      trigger: 'blur'
-    }
-  ]
+      trigger: 'blur',
+    },
+  ],
 }
 
 function toggleMode() {
@@ -240,7 +272,7 @@ async function handleSubmit() {
       ElMessage.error(
         e?.response?.data?.message ||
           (e?.crypto_failed && e?.message ? e.message : null) ||
-          (isRegister.value ? t('login.registerFailed') : t('login.loginFailed'))
+          (isRegister.value ? t('login.registerFailed') : t('login.loginFailed')),
       )
     } finally {
       loading.value = false
@@ -314,7 +346,10 @@ let dpr = 1
 const mouse = { x: -9999, y: -9999 }
 
 function seedParticles(canvas: HTMLCanvasElement) {
-  const count = Math.min(MAX_PARTICLES, Math.floor((canvas.width * canvas.height) / (16000 * dpr * dpr)))
+  const count = Math.min(
+    MAX_PARTICLES,
+    Math.floor((canvas.width * canvas.height) / (16000 * dpr * dpr)),
+  )
   particles = Array.from({ length: count }, () => ({
     x: Math.random() * canvas.width,
     y: Math.random() * canvas.height,
@@ -442,7 +477,9 @@ onMounted(async () => {
     if (res && res.providers) {
       oauthProviders.value = res.providers
     }
-  } catch {}
+  } catch {
+    /* ignore optional oauth providers fetch failure */
+  }
 
   if (isUnmounted) return
 
@@ -497,7 +534,12 @@ onBeforeUnmount(() => {
   --login-btn-hover-border: var(--mf-primary);
   --login-glow: var(--mf-primary);
 
-  background: linear-gradient(135deg, var(--login-bg-start) 0%, var(--login-bg-mid) 50%, var(--login-bg-end) 100%);
+  background: linear-gradient(
+    135deg,
+    var(--login-bg-start) 0%,
+    var(--login-bg-mid) 50%,
+    var(--login-bg-end) 100%
+  );
   background-size: 400% 400%;
   animation: mf-gradient-shift 15s ease infinite;
   position: relative;
@@ -517,8 +559,9 @@ onBeforeUnmount(() => {
   width: 100%;
   height: 100%;
   z-index: 1;
-  background: radial-gradient(circle at top right, var(--login-overlay-start), var(--login-overlay-end) 40%),
-              radial-gradient(circle at bottom left, var(--login-overlay-start), var(--login-overlay-end) 40%);
+  background:
+    radial-gradient(circle at top right, var(--login-overlay-start), var(--login-overlay-end) 40%),
+    radial-gradient(circle at bottom left, var(--login-overlay-start), var(--login-overlay-end) 40%);
   pointer-events: none;
 }
 
@@ -583,8 +626,13 @@ onBeforeUnmount(() => {
   animation-delay: 1.5s;
 }
 @keyframes hudPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.45; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
 }
 
 /* 扫描线扫过卡片 */
@@ -597,15 +645,25 @@ onBeforeUnmount(() => {
   height: 100%;
   border-radius: 12px;
   pointer-events: none;
-  background: linear-gradient(180deg, transparent 0%, var(--mf-primary-light) 48%, transparent 100%);
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    var(--mf-primary-light) 48%,
+    transparent 100%
+  );
   background-size: 100% 220px;
   background-repeat: no-repeat;
   background-position: 0 -220px;
   animation: scanSweep 7s ease-in-out infinite;
 }
 @keyframes scanSweep {
-  0% { background-position: 0 -220px; }
-  60%, 100% { background-position: 0 110%; }
+  0% {
+    background-position: 0 -220px;
+  }
+  60%,
+  100% {
+    background-position: 0 110%;
+  }
 }
 
 .login-card {
@@ -650,8 +708,13 @@ onBeforeUnmount(() => {
   animation: titleGlow 3.2s ease-in-out infinite;
 }
 @keyframes titleGlow {
-  0%, 100% { filter: drop-shadow(0 0 5px rgba(0, 212, 255, 0.25)); }
-  50% { filter: drop-shadow(0 0 16px rgba(0, 212, 255, 0.55)); }
+  0%,
+  100% {
+    filter: drop-shadow(0 0 5px rgba(0, 212, 255, 0.25));
+  }
+  50% {
+    filter: drop-shadow(0 0 16px rgba(0, 212, 255, 0.55));
+  }
 }
 
 .subtitle {
@@ -682,8 +745,13 @@ onBeforeUnmount(() => {
   animation: dotPulse 2s ease-in-out infinite;
 }
 @keyframes dotPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
 }
 
 .status-cursor {
@@ -693,7 +761,9 @@ onBeforeUnmount(() => {
   animation: cursorBlink 1.1s steps(1) infinite;
 }
 @keyframes cursorBlink {
-  50% { opacity: 0; }
+  50% {
+    opacity: 0;
+  }
 }
 
 .login-form {
@@ -711,7 +781,9 @@ onBeforeUnmount(() => {
 }
 
 :deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px var(--login-glow) inset, 0 0 10px var(--mf-primary-light) !important;
+  box-shadow:
+    0 0 0 1px var(--login-glow) inset,
+    0 0 10px var(--mf-primary-light) !important;
 }
 
 :deep(.el-input__inner) {
@@ -828,11 +900,15 @@ onBeforeUnmount(() => {
 
 /* 减少动态效果偏好 */
 @media (prefers-reduced-motion: reduce) {
-  .particle-canvas { display: none; }
+  .particle-canvas {
+    display: none;
+  }
   .hud-corner,
   .app-title,
   .status-dot,
   .status-cursor,
-  .hud-frame::after { animation: none; }
+  .hud-frame::after {
+    animation: none;
+  }
 }
 </style>

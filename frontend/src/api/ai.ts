@@ -167,7 +167,10 @@ export async function listSessions(params?: { page?: number; page_size?: number 
  * @param provider 初始指定的提供商标识 (可选)
  * @returns 创建成功后的会话信息
  */
-export async function createSession(model?: string, provider?: string): Promise<{ id: number } | AiSession> {
+export async function createSession(
+  model?: string,
+  provider?: string,
+): Promise<{ id: number } | AiSession> {
   return http.post<{ id: number } | AiSession>('/ai/sessions', { model, provider })
 }
 
@@ -190,7 +193,10 @@ export async function getSession(id: number) {
  * @param data.model 新的模型名称
  * @returns 更新结果
  */
-export async function updateSession(id: number, data: { title?: string; model?: string }): Promise<void> {
+export async function updateSession(
+  id: number,
+  data: { title?: string; model?: string },
+): Promise<void> {
   return http.put<void>(`/ai/sessions/${id}`, data)
 }
 
@@ -213,7 +219,9 @@ export async function deleteSession(id: number) {
  * @returns 分页消息列表
  */
 export async function getMessages(sessionId: number, page = 1, page_size = 50) {
-  return http.get<{ list: AiMessage[]; total: number }>(`/ai/sessions/${sessionId}/messages`, { params: { page, page_size } })
+  return http.get<{ list: AiMessage[]; total: number }>(`/ai/sessions/${sessionId}/messages`, {
+    params: { page, page_size },
+  })
 }
 
 /**
@@ -221,7 +229,15 @@ export async function getMessages(sessionId: number, page = 1, page_size = 50) {
  */
 export interface ChatStreamChunk {
   /** 消息分块类型: 'delta' (增量文本), 'thinking' (思考过程文本), 'tool_call' (工具调用), 'tool_result' (工具结果), 'done' (生成结束), 'error' (发生错误), 'user_message_id' / 'assistant_message_id' (服务端落库 ID 回传) */
-  type: 'delta' | 'thinking' | 'tool_call' | 'tool_result' | 'done' | 'error' | 'user_message_id' | 'assistant_message_id'
+  type:
+    | 'delta'
+    | 'thinking'
+    | 'tool_call'
+    | 'tool_result'
+    | 'done'
+    | 'error'
+    | 'user_message_id'
+    | 'assistant_message_id'
   /** 增量文本内容 (当 type 为 'delta' 或 'thinking' 时) */
   content?: string
   /** 工具调用 ID (当 type 为 'tool_call' / 'tool_result' 时) */
@@ -265,10 +281,11 @@ function getStreamHeaders(): Record<string, string> {
     token = localStorage.getItem('token') || ''
   }
   const csrf = getCookie('csrf_token')
-  const activeLedgerId = typeof localStorage !== 'undefined' ? localStorage.getItem('minefolio_active_ledger_id') : null
+  const activeLedgerId =
+    typeof localStorage !== 'undefined' ? localStorage.getItem('minefolio_active_ledger_id') : null
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    'Authorization': `Bearer ${token}`,
+    Authorization: `Bearer ${token}`,
   }
   if (csrf) {
     headers['X-CSRF-Token'] = csrf
@@ -289,7 +306,7 @@ export async function assertStreamResponseOk(resp: Response): Promise<ReadableSt
   }
   const contentType = resp.headers?.get('content-type') || ''
   if (contentType.includes('application/json') || (!resp.ok && typeof resp.json === 'function')) {
-    let body: { code?: number; message?: string; error?: string } | null = null
+    let body: { code?: number; message?: string; error?: string } | null
     try {
       body = (await resp.json()) as { code?: number; message?: string; error?: string }
     } catch {
@@ -344,7 +361,7 @@ export async function* chatStream(
     page_context?: AiPageContext
     privacy_mode?: AiPrivacyMode
   },
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): AsyncIterable<ChatStreamChunk> {
   const headers = getStreamHeaders()
   const url = buildApiUrl('/ai/chat')
@@ -382,13 +399,31 @@ export async function* chatStream(
         return {
           type: (currentEvent || 'delta') as ChatStreamChunk['type'],
           content: typeof parsed.content === 'string' ? parsed.content : undefined,
-          id: typeof parsed.id === 'string' ? parsed.id : (typeof parsed.tool_call_id === 'string' ? parsed.tool_call_id : undefined),
+          id:
+            typeof parsed.id === 'string'
+              ? parsed.id
+              : typeof parsed.tool_call_id === 'string'
+                ? parsed.tool_call_id
+                : undefined,
           name: typeof parsed.name === 'string' ? parsed.name : undefined,
-          args: typeof parsed.arguments === 'string' ? parsed.arguments : (typeof parsed.args === 'string' ? parsed.args : undefined),
-          result: parsed.result !== undefined ? (typeof parsed.result === 'string' ? parsed.result : JSON.stringify(parsed.result)) : undefined,
-          finish_reason: typeof parsed.finish_reason === 'string' ? parsed.finish_reason : undefined,
-          prompt_tokens: typeof parsed.prompt_tokens === 'number' ? parsed.prompt_tokens : undefined,
-          completion_tokens: typeof parsed.completion_tokens === 'number' ? parsed.completion_tokens : undefined,
+          args:
+            typeof parsed.arguments === 'string'
+              ? parsed.arguments
+              : typeof parsed.args === 'string'
+                ? parsed.args
+                : undefined,
+          result:
+            parsed.result !== undefined
+              ? typeof parsed.result === 'string'
+                ? parsed.result
+                : JSON.stringify(parsed.result)
+              : undefined,
+          finish_reason:
+            typeof parsed.finish_reason === 'string' ? parsed.finish_reason : undefined,
+          prompt_tokens:
+            typeof parsed.prompt_tokens === 'number' ? parsed.prompt_tokens : undefined,
+          completion_tokens:
+            typeof parsed.completion_tokens === 'number' ? parsed.completion_tokens : undefined,
           total_tokens: typeof parsed.total_tokens === 'number' ? parsed.total_tokens : undefined,
           cost_usd: typeof parsed.cost_usd === 'number' ? parsed.cost_usd : undefined,
           elapsed_ms: typeof parsed.elapsed_ms === 'number' ? parsed.elapsed_ms : undefined,
@@ -516,7 +551,10 @@ export async function confirmAction(payload: {
   note?: string
   [key: string]: unknown
 }) {
-  return http.post<{ success?: boolean; id?: number; message?: string; error?: string }>('/ai/actions/confirm', payload)
+  return http.post<{ success?: boolean; id?: number; message?: string; error?: string }>(
+    '/ai/actions/confirm',
+    payload,
+  )
 }
 
 /**
@@ -540,7 +578,10 @@ export async function confirmBatchActions(payload: {
     note?: string
   }>
 }) {
-  return http.post<{ success?: boolean; error?: string; message?: string }>('/ai/actions/confirm-batch', payload)
+  return http.post<{ success?: boolean; error?: string; message?: string }>(
+    '/ai/actions/confirm-batch',
+    payload,
+  )
 }
 
 /**
@@ -558,7 +599,16 @@ export async function getWorkflows(): Promise<WorkflowDef[]> {
  */
 export interface WorkflowStreamChunk {
   /** 分块事件类型 (工作流开始/步骤开始/进度更新/步骤完成/增量输出/执行完毕/错误/服务端消息 ID 回传) */
-  type: 'workflow_start' | 'step_start' | 'step_progress' | 'step_complete' | 'delta' | 'workflow_complete' | 'error' | 'user_message_id' | 'assistant_message_id'
+  type:
+    | 'workflow_start'
+    | 'step_start'
+    | 'step_progress'
+    | 'step_complete'
+    | 'delta'
+    | 'workflow_complete'
+    | 'error'
+    | 'user_message_id'
+    | 'assistant_message_id'
   /** 服务端消息 ID (当 type 为 'user_message_id' 或 'assistant_message_id' 时) */
   id?: number | string
   /** 工作流唯一标识 ID */
@@ -602,7 +652,7 @@ export async function* runWorkflowStream(
     params?: Record<string, unknown>
     privacy_mode?: AiPrivacyMode
   },
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): AsyncIterable<WorkflowStreamChunk> {
   const headers = getStreamHeaders()
   const url = buildApiUrl('/ai/workflows/run')
@@ -639,7 +689,8 @@ export async function* runWorkflowStream(
         const parsed = JSON.parse(dataStr) as Record<string, unknown>
         return {
           type: (currentEvent || 'delta') as WorkflowStreamChunk['type'],
-          id: typeof parsed.id === 'number' || typeof parsed.id === 'string' ? parsed.id : undefined,
+          id:
+            typeof parsed.id === 'number' || typeof parsed.id === 'string' ? parsed.id : undefined,
           workflow_id: typeof parsed.workflow_id === 'string' ? parsed.workflow_id : undefined,
           title: typeof parsed.title === 'string' ? parsed.title : undefined,
           total_steps: typeof parsed.total_steps === 'number' ? parsed.total_steps : undefined,

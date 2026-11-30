@@ -121,7 +121,10 @@ export function withAlpha(color: string, alpha: number): string {
   if (hex) {
     let hexStr: string = hex[1] ?? ''
     if (hexStr.length === 3) {
-      hexStr = hexStr.split('').map((c) => c + c).join('')
+      hexStr = hexStr
+        .split('')
+        .map((c) => c + c)
+        .join('')
     }
     const r = parseInt(hexStr.slice(0, 2), 16)
     const g = parseInt(hexStr.slice(2, 4), 16)
@@ -132,7 +135,10 @@ export function withAlpha(color: string, alpha: number): string {
   if (rgb) {
     const body = rgb[1]
     if (!body) return color
-    const parts = body.split(/[,\s]+/).filter(Boolean).map((p) => parseFloat(p))
+    const parts = body
+      .split(/[,\s]+/)
+      .filter(Boolean)
+      .map((p) => parseFloat(p))
     const r = parts[0]
     const g = parts[1]
     const b = parts[2]
@@ -154,7 +160,10 @@ export function shade(color: string, factor: number): string {
   if (hex) {
     let hexStr: string = hex[1] ?? ''
     if (hexStr.length === 3) {
-      hexStr = hexStr.split('').map((c) => c + c).join('')
+      hexStr = hexStr
+        .split('')
+        .map((c) => c + c)
+        .join('')
     }
     const r = Math.round(parseInt(hexStr.slice(0, 2), 16) * factor)
     const g = Math.round(parseInt(hexStr.slice(2, 4), 16) * factor)
@@ -165,7 +174,10 @@ export function shade(color: string, factor: number): string {
   if (rgb) {
     const body = rgb[1]
     if (!body) return color
-    const parts = body.split(/[,\s]+/).filter(Boolean).map((p) => parseFloat(p))
+    const parts = body
+      .split(/[,\s]+/)
+      .filter(Boolean)
+      .map((p) => parseFloat(p))
     const r = parts[0]
     const g = parts[1]
     const b = parts[2]
@@ -221,4 +233,3 @@ export function modernTooltipConfig(palette: MfChartPalette) {
       : 'box-shadow: 0 8px 32px rgba(0, 0, 0, 0.36); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: 8px;',
   }
 }
-

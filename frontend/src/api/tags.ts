@@ -57,7 +57,5 @@ export const tagsApi = {
    * @param q 搜索输入前缀
    * @returns 匹配的标签建议列表
    */
-  suggestions: (q?: string) =>
-    http.get<Tag[]>('/tags/suggestions', { params: { q } }),
+  suggestions: (q?: string) => http.get<Tag[]>('/tags/suggestions', { params: { q } }),
 }
-

@@ -37,7 +37,9 @@ export function useChatAnalysisPanel(options: UseChatAnalysisPanelOptions) {
           panelWidth.value = w
         }
       }
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }
 
   function onPanelMouseMove(e: MouseEvent) {
@@ -59,7 +61,9 @@ export function useChatAnalysisPanel(options: UseChatAnalysisPanelOptions) {
     }
     try {
       localStorage.setItem(PANEL_WIDTH_KEY, String(panelWidth.value))
-    } catch { /* ignore */ }
+    } catch {
+      /* ignore */
+    }
   }
 
   function startPanelResize(e: MouseEvent) {
@@ -109,7 +113,7 @@ export function useChatAnalysisPanel(options: UseChatAnalysisPanelOptions) {
   }
 
   function scanAllMessagesToPanel() {
-    const idSet = new Set(panelItems.value.map(i => i.id))
+    const idSet = new Set(panelItems.value.map((i) => i.id))
     for (const msg of options.messages()) {
       if (msg.role !== 'assistant') continue
       const res = extractPanelItems(
@@ -117,7 +121,7 @@ export function useChatAnalysisPanel(options: UseChatAnalysisPanelOptions) {
         msg.content,
         msg.workflowData,
         msg.workflowConfig,
-        msg.tool_calls
+        msg.tool_calls,
       )
       appendUniquePanelItems(res.panelItems, idSet)
     }
@@ -130,11 +134,11 @@ export function useChatAnalysisPanel(options: UseChatAnalysisPanelOptions) {
       lastMsg.content,
       lastMsg.workflowData,
       lastMsg.workflowConfig,
-      lastMsg.tool_calls
+      lastMsg.tool_calls,
     )
     if (res.panelItems.length === 0) return
 
-    const idSet = new Set(panelItems.value.map(i => i.id))
+    const idSet = new Set(panelItems.value.map((i) => i.id))
     appendUniquePanelItems(res.panelItems, idSet)
 
     if (!options.isMobile.value) {
@@ -151,7 +155,7 @@ export function useChatAnalysisPanel(options: UseChatAnalysisPanelOptions) {
   }
 
   function handleOpenPanelItem(itemId: string) {
-    const existing = panelItems.value.find(i => i.id === itemId)
+    const existing = panelItems.value.find((i) => i.id === itemId)
     if (existing) {
       activeTabId.value = existing.id
       panelVisible.value = true
@@ -163,7 +167,7 @@ export function useChatAnalysisPanel(options: UseChatAnalysisPanelOptions) {
   }
 
   function handleRemovePanelTab(tabId: string) {
-    const idx = panelItems.value.findIndex(i => i.id === tabId)
+    const idx = panelItems.value.findIndex((i) => i.id === tabId)
     if (idx >= 0) {
       panelItems.value.splice(idx, 1)
     }

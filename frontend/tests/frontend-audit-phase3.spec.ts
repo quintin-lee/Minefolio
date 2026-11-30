@@ -112,7 +112,16 @@ describe('frontend audit phase 3 fixes', () => {
       .mockResolvedValueOnce({
         base_currency: 'USD',
         total_in_base: 500,
-        currencies: [{ currency: 'USD', original_total: 500, fx_rate: 1, converted_total: 500, asset_count: 1, weight_pct: 100 }],
+        currencies: [
+          {
+            currency: 'USD',
+            original_total: 500,
+            fx_rate: 1,
+            converted_total: 500,
+            asset_count: 1,
+            weight_pct: 100,
+          },
+        ],
       })
 
     const store = useMarketStore()

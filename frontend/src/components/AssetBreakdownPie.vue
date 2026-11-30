@@ -3,7 +3,9 @@
     <div v-show="hasData" ref="chartRef" class="chart-canvas"></div>
     <div v-show="hasData" class="donut-center-metric" :class="{ 'is-compact': isCompactLayout }">
       <div class="center-title">{{ activeItem ? activeItem.name : '配置总计' }}</div>
-      <div class="center-val mf-amount-mask tabular-nums">{{ formatCurrency(activeItem ? activeItem.value : totalValue) }}</div>
+      <div class="center-val mf-amount-mask tabular-nums">
+        {{ formatCurrency(activeItem ? activeItem.value : totalValue) }}
+      </div>
       <div v-if="activeItem" class="center-pct tabular-nums">{{ activeItem.pct.toFixed(1) }}%</div>
       <div v-else class="center-sub muted-text">100%</div>
     </div>
@@ -18,12 +20,15 @@ import { resolveChartPalette, useChartThemeSync, modernTooltipConfig } from '@/u
 import { useDisplaySettingsStore } from '@/stores/display-settings'
 import { formatCurrency } from '@/utils/format'
 
-const props = withDefaults(defineProps<{
-  data: { category_name: string; value: number; pct: number }[]
-  height?: string
-}>(), {
-  height: '290px',
-})
+const props = withDefaults(
+  defineProps<{
+    data: { category_name: string; value: number; pct: number }[]
+    height?: string
+  }>(),
+  {
+    height: '290px',
+  },
+)
 const emit = defineEmits<{ (e: 'select', categoryName: string): void }>()
 const displaySettings = useDisplaySettingsStore()
 const chartRef = ref<HTMLElement>()
@@ -34,7 +39,16 @@ let resizeObserver: ResizeObserver | null = null
 let lastW = 0
 let lastH = 0
 
-const colors = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899', '#06b6d4', '#6366f1', '#14b8a6']
+const colors = [
+  '#3b82f6',
+  '#8b5cf6',
+  '#10b981',
+  '#f59e0b',
+  '#ec4899',
+  '#06b6d4',
+  '#6366f1',
+  '#14b8a6',
+]
 
 const totalValue = computed(() => {
   return (props.data || []).reduce((acc, cur) => acc + (cur.value || 0), 0)
@@ -63,7 +77,7 @@ function ensureChart() {
       activeItem.value = {
         name: params.data.name,
         value: params.data.value,
-        pct: params.data.pct
+        pct: params.data.pct,
       }
     }
   })
@@ -79,7 +93,10 @@ onMounted(() => {
   ensureChart()
   window.addEventListener('resize', handleResize)
   if (chartRef.value) {
-    resizeObserver = new ResizeObserver(() => { ensureChart(); handleResize() })
+    resizeObserver = new ResizeObserver(() => {
+      ensureChart()
+      handleResize()
+    })
     resizeObserver.observe(chartRef.value)
   }
 })
@@ -110,22 +127,26 @@ function handleResize() {
   }
 }
 
-watch(() => props.data, async () => {
-  if (!hasData.value) {
-    activeItem.value = null
-    if (chart) {
-      chart.dispose()
-      chart = null
+watch(
+  () => props.data,
+  async () => {
+    if (!hasData.value) {
+      activeItem.value = null
+      if (chart) {
+        chart.dispose()
+        chart = null
+      }
+      lastW = 0
+      lastH = 0
+      return
     }
-    lastW = 0
-    lastH = 0
-    return
-  }
-  await nextTick()
-  ensureChart()
-  chart?.resize()
-  updateChart()
-}, { deep: true })
+    await nextTick()
+    ensureChart()
+    chart?.resize()
+    updateChart()
+  },
+  { deep: true },
+)
 watch(() => displaySettings.showAmount, updateChart)
 useChartThemeSync(updateChart)
 
@@ -144,7 +165,7 @@ function updateChart() {
         return `<div style="font-weight:700;color:${p.color};margin-bottom:4px;font-family:var(--mf-font-mono)">${p.data.name}</div>
                 <div style="color:${P.textRegular};font-family:var(--mf-font-mono)">金额: ${val}</div>
                 <div style="color:${P.textMuted};font-family:var(--mf-font-mono)">占比: ${p.data.pct.toFixed(1)}%</div>`
-      }
+      },
     },
     legend: compact
       ? {
@@ -157,7 +178,7 @@ function updateChart() {
           icon: 'circle',
           itemWidth: 8,
           itemHeight: 8,
-          itemGap: 10
+          itemGap: 10,
         }
       : {
           type: 'scroll',
@@ -169,35 +190,37 @@ function updateChart() {
           icon: 'circle',
           itemWidth: 8,
           itemHeight: 8,
-          itemGap: 12
+          itemGap: 12,
         },
-    series: [{
-      type: 'pie',
-      radius: compact ? ['50%', '68%'] : ['58%', '76%'],
-      center: compact ? ['50%', '42%'] : ['35%', '50%'],
-      avoidLabelOverlap: true,
-      itemStyle: {
-        borderRadius: 6,
-        borderColor: P.surfaceCard,
-        borderWidth: 3
-      },
-      label: { show: false },
-      labelLine: { show: false },
-      emphasis: {
-        scale: true,
-        scaleSize: 6,
+    series: [
+      {
+        type: 'pie',
+        radius: compact ? ['50%', '68%'] : ['58%', '76%'],
+        center: compact ? ['50%', '42%'] : ['35%', '50%'],
+        avoidLabelOverlap: true,
         itemStyle: {
-          shadowBlur: 14,
-          shadowColor: 'rgba(0, 0, 0, 0.4)'
-        }
+          borderRadius: 6,
+          borderColor: P.surfaceCard,
+          borderWidth: 3,
+        },
+        label: { show: false },
+        labelLine: { show: false },
+        emphasis: {
+          scale: true,
+          scaleSize: 6,
+          itemStyle: {
+            shadowBlur: 14,
+            shadowColor: 'rgba(0, 0, 0, 0.4)',
+          },
+        },
+        data: props.data.map((d, i) => ({
+          name: d.category_name,
+          value: d.value,
+          pct: d.pct,
+          itemStyle: { color: colors[i % colors.length] },
+        })),
       },
-      data: props.data.map((d, i) => ({
-        name: d.category_name,
-        value: d.value,
-        pct: d.pct,
-        itemStyle: { color: colors[i % colors.length] }
-      }))
-    }]
+    ],
   })
 }
 </script>

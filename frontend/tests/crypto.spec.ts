@@ -44,10 +44,7 @@ describe('crypto RSA utility', () => {
   })
 
   it('handles concurrent encryption calls by sharing the same in-flight promise', async () => {
-    const [res1, res2] = await Promise.all([
-      encryptPassword('pwd1'),
-      encryptPassword('pwd2'),
-    ])
+    const [res1, res2] = await Promise.all([encryptPassword('pwd1'), encryptPassword('pwd2')])
 
     expect(res1).toBeTruthy()
     expect(res2).toBeTruthy()
@@ -103,7 +100,7 @@ describe('crypto RSA utility', () => {
           padding: nodeCrypto.constants.RSA_PKCS1_OAEP_PADDING,
           oaepHash: 'sha256',
         },
-        cipherBuf
+        cipherBuf,
       )
       expect(decrypted.toString('utf8')).toBe(secret)
       expect(global.fetch).toHaveBeenCalledTimes(1)
@@ -150,7 +147,7 @@ describe('crypto RSA utility', () => {
       { kty: 'RSA', n: unpaddedN, e: 'AQAB' },
       { name: 'RSA-OAEP', hash: 'SHA-256' },
       false,
-      ['encrypt']
+      ['encrypt'],
     )
   })
 })

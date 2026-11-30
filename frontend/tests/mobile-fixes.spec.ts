@@ -23,7 +23,9 @@ describe('Task 6 Mobile Fixes', () => {
   })
 
   it('notifyMobileReadError displays warning on network failure and suppresses HTTP response errors', () => {
-    const errSpy = vi.spyOn(ElMessage, 'error').mockImplementation((() => ({ close: () => {} })) as any)
+    const errSpy = vi
+      .spyOn(ElMessage, 'error')
+      .mockImplementation((() => ({ close: () => {} })) as any)
 
     expect(isNetworkError(new Error('Network Error'))).toBe(true)
     expect(isNetworkError({ response: { status: 500 } })).toBe(false)

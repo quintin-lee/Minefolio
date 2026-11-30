@@ -29,7 +29,7 @@ export function saveViewCache<T>(key: string, data: T): void {
     run(
       `INSERT INTO view_cache (key, payload, updated_at) VALUES (?, ?, ?)
        ON CONFLICT(key) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at`,
-      [key, JSON.stringify(data), nowIso()]
+      [key, JSON.stringify(data), nowIso()],
     )
     persist()
   } catch {

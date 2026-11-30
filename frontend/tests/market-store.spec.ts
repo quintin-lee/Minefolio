@@ -33,8 +33,34 @@ describe('market store', () => {
   it('calls marketApi.getIndices with category param', async () => {
     const mockData = {
       updated_at: '2026-10-16 12:00:00',
-      market_clocks: [{ market: 'SSE_SZSE', name: 'A股', timezone: 'Asia/Shanghai', status: 'open', open_time: '09:30', close_time: '15:00' }],
-      indices: [{ symbol: 'sh000001', name: '上证指数', category: 'cn', region_flag: '🇨🇳', current_price: 3285.4, change_amount: 25.3, change_percent: 0.78, open_price: 3260, high_price: 3290, low_price: 3250, prev_close: 3260.1, currency: 'CNY', quote_time: '2026-10-16 11:30', sparkline: [3260, 3285] }]
+      market_clocks: [
+        {
+          market: 'SSE_SZSE',
+          name: 'A股',
+          timezone: 'Asia/Shanghai',
+          status: 'open',
+          open_time: '09:30',
+          close_time: '15:00',
+        },
+      ],
+      indices: [
+        {
+          symbol: 'sh000001',
+          name: '上证指数',
+          category: 'cn',
+          region_flag: '🇨🇳',
+          current_price: 3285.4,
+          change_amount: 25.3,
+          change_percent: 0.78,
+          open_price: 3260,
+          high_price: 3290,
+          low_price: 3250,
+          prev_close: 3260.1,
+          currency: 'CNY',
+          quote_time: '2026-10-16 11:30',
+          sparkline: [3260, 3285],
+        },
+      ],
     }
     vi.mocked(marketApi.getIndices).mockResolvedValueOnce(mockData as any)
 
@@ -100,7 +126,24 @@ describe('market store', () => {
     const initialData = {
       updated_at: '2026-10-16 12:00:00',
       market_clocks: [],
-      indices: [{ symbol: 'sh000001', name: '上证指数', category: 'cn', region_flag: '🇨🇳', current_price: 3280.0, change_amount: 20, change_percent: 0.6, open_price: 3260, high_price: 3290, low_price: 3250, prev_close: 3260, currency: 'CNY', quote_time: '12:00', sparkline: [] }]
+      indices: [
+        {
+          symbol: 'sh000001',
+          name: '上证指数',
+          category: 'cn',
+          region_flag: '🇨🇳',
+          current_price: 3280.0,
+          change_amount: 20,
+          change_percent: 0.6,
+          open_price: 3260,
+          high_price: 3290,
+          low_price: 3250,
+          prev_close: 3260,
+          currency: 'CNY',
+          quote_time: '12:00',
+          sparkline: [],
+        },
+      ],
     }
     vi.mocked(marketApi.getIndices).mockResolvedValueOnce(initialData as any)
 
@@ -111,7 +154,24 @@ describe('market store', () => {
     const updatedData = {
       updated_at: '2026-10-16 12:00:30',
       market_clocks: [],
-      indices: [{ symbol: 'sh000001', name: '上证指数', category: 'cn', region_flag: '🇨🇳', current_price: 3285.4, change_amount: 25.4, change_percent: 0.78, open_price: 3260, high_price: 3290, low_price: 3250, prev_close: 3260, currency: 'CNY', quote_time: '12:00:30', sparkline: [] }]
+      indices: [
+        {
+          symbol: 'sh000001',
+          name: '上证指数',
+          category: 'cn',
+          region_flag: '🇨🇳',
+          current_price: 3285.4,
+          change_amount: 25.4,
+          change_percent: 0.78,
+          open_price: 3260,
+          high_price: 3290,
+          low_price: 3250,
+          prev_close: 3260,
+          currency: 'CNY',
+          quote_time: '12:00:30',
+          sparkline: [],
+        },
+      ],
     }
     vi.mocked(marketApi.getIndices).mockResolvedValueOnce(updatedData as any)
 
@@ -123,14 +183,33 @@ describe('market store', () => {
   it('guards against asynchronous out-of-order race responses in fetchIndices', async () => {
     const store = useMarketStore()
     let resolveFirst: any
-    const firstPromise = new Promise((resolve) => { resolveFirst = resolve })
+    const firstPromise = new Promise((resolve) => {
+      resolveFirst = resolve
+    })
 
     vi.mocked(marketApi.getIndices)
       .mockReturnValueOnce(firstPromise as any)
       .mockResolvedValueOnce({
         updated_at: '2026-10-16 12:01:00',
         market_clocks: [],
-        indices: [{ symbol: '^GSPC', name: '标普500', category: 'us', region_flag: '🇺🇸', current_price: 5864.0, change_amount: 24, change_percent: 0.4, open_price: 5840, high_price: 5870, low_price: 5830, prev_close: 5840, currency: 'USD', quote_time: '12:01', sparkline: [] }]
+        indices: [
+          {
+            symbol: '^GSPC',
+            name: '标普500',
+            category: 'us',
+            region_flag: '🇺🇸',
+            current_price: 5864.0,
+            change_amount: 24,
+            change_percent: 0.4,
+            open_price: 5840,
+            high_price: 5870,
+            low_price: 5830,
+            prev_close: 5840,
+            currency: 'USD',
+            quote_time: '12:01',
+            sparkline: [],
+          },
+        ],
       } as any)
 
     const p1 = store.fetchIndices('cn')
@@ -143,7 +222,24 @@ describe('market store', () => {
     resolveFirst({
       updated_at: '2026-10-16 12:00:00',
       market_clocks: [],
-      indices: [{ symbol: 'sh000001', name: '上证指数', category: 'cn', region_flag: '🇨🇳', current_price: 3280.0, change_amount: 20, change_percent: 0.6, open_price: 3260, high_price: 3290, low_price: 3250, prev_close: 3260, currency: 'CNY', quote_time: '12:00', sparkline: [] }]
+      indices: [
+        {
+          symbol: 'sh000001',
+          name: '上证指数',
+          category: 'cn',
+          region_flag: '🇨🇳',
+          current_price: 3280.0,
+          change_amount: 20,
+          change_percent: 0.6,
+          open_price: 3260,
+          high_price: 3290,
+          low_price: 3250,
+          prev_close: 3260,
+          currency: 'CNY',
+          quote_time: '12:00',
+          sparkline: [],
+        },
+      ],
     })
     await p1
 
@@ -157,7 +253,11 @@ describe('market store', () => {
     vi.mocked(marketApi.getExchangeRates).mockResolvedValueOnce({ USD: 7.25, EUR: 7.88 })
     vi.mocked(marketApi.getMultiCurrencySummary).mockResolvedValueOnce({} as any)
     vi.mocked(marketApi.getFxHistory).mockResolvedValueOnce([])
-    vi.mocked(marketApi.getIndices).mockResolvedValueOnce({ updated_at: '', market_clocks: [], indices: [] } as any)
+    vi.mocked(marketApi.getIndices).mockResolvedValueOnce({
+      updated_at: '',
+      market_clocks: [],
+      indices: [],
+    } as any)
 
     const success = await store.syncAllQuotes()
     expect(success).toBe(true)
@@ -201,15 +301,43 @@ describe('market store', () => {
 
     // Clocks with an open market
     store.marketClocks = [
-      { market: 'SSE_SZSE', name: 'A股', timezone: 'Asia/Shanghai', status: 'closed', open_time: '09:30', close_time: '15:00' },
-      { market: 'HKEX', name: '港股', timezone: 'Asia/Hong_Kong', status: 'open', open_time: '09:30', close_time: '16:00' },
+      {
+        market: 'SSE_SZSE',
+        name: 'A股',
+        timezone: 'Asia/Shanghai',
+        status: 'closed',
+        open_time: '09:30',
+        close_time: '15:00',
+      },
+      {
+        market: 'HKEX',
+        name: '港股',
+        timezone: 'Asia/Hong_Kong',
+        status: 'open',
+        open_time: '09:30',
+        close_time: '16:00',
+      },
     ]
     expect(store.isAnyMarketActive).toBe(true)
 
     // All clocks closed
     store.marketClocks = [
-      { market: 'SSE_SZSE', name: 'A股', timezone: 'Asia/Shanghai', status: 'closed', open_time: '09:30', close_time: '15:00' },
-      { market: 'HKEX', name: '港股', timezone: 'Asia/Hong_Kong', status: 'closed', open_time: '09:30', close_time: '16:00' },
+      {
+        market: 'SSE_SZSE',
+        name: 'A股',
+        timezone: 'Asia/Shanghai',
+        status: 'closed',
+        open_time: '09:30',
+        close_time: '15:00',
+      },
+      {
+        market: 'HKEX',
+        name: '港股',
+        timezone: 'Asia/Hong_Kong',
+        status: 'closed',
+        open_time: '09:30',
+        close_time: '16:00',
+      },
     ]
     expect(store.isAnyMarketActive).toBe(false)
   })

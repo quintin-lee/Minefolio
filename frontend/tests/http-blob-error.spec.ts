@@ -32,7 +32,7 @@ describe('http Blob error envelope interception', () => {
           headers: { 'content-type': 'application/json' },
           config,
         }),
-      })
+      }),
     ).rejects.toMatchObject({
       response: {
         data: {
@@ -46,7 +46,9 @@ describe('http Blob error envelope interception', () => {
   })
 
   it('rejects Blob with type application/json and non-zero business code and shows error toast', async () => {
-    const errorSpy = vi.spyOn(ElMessage, 'error').mockImplementation(() => ({ close: vi.fn() }) as any)
+    const errorSpy = vi
+      .spyOn(ElMessage, 'error')
+      .mockImplementation(() => ({ close: vi.fn() }) as any)
     const blob = new Blob([JSON.stringify({ code: 1004, message: 'Export forbidden' })], {
       type: 'application/json; charset=utf-8',
     })
@@ -61,7 +63,7 @@ describe('http Blob error envelope interception', () => {
           headers: { 'content-type': 'application/json; charset=utf-8' },
           config,
         }),
-      })
+      }),
     ).rejects.toMatchObject({
       response: {
         data: {

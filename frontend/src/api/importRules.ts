@@ -79,8 +79,7 @@ export const importRulesApi = {
    * @param data 规则创建载荷
    * @returns 创建成功后的规则 ID
    */
-  create: (data: ImportRuleCreatePayload) =>
-    http.post<{ id: number }>('/import-rules', data),
+  create: (data: ImportRuleCreatePayload) => http.post<{ id: number }>('/import-rules', data),
 
   /**
    * 更新指定导入分类规则
@@ -107,4 +106,3 @@ export const importRulesApi = {
    */
   resetDefaults: () => http.post<ImportRule[]>('/import-rules/reset-defaults'),
 }
-

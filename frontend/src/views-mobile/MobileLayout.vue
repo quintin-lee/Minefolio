@@ -81,20 +81,45 @@ onBeforeUnmount(() => {
 })
 
 const tabs = computed(() => [
-  { name: 'dashboard', label: t('nav.dashboard'), icon: 'ph:squares-four-duotone', prefix: '/m/dashboard' },
-  { name: 'expenses', label: t('nav.dailyExpenses'), icon: 'ph:receipt-duotone', prefix: '/m/expenses' },
+  {
+    name: 'dashboard',
+    label: t('nav.dashboard'),
+    icon: 'ph:squares-four-duotone',
+    prefix: '/m/dashboard',
+  },
+  {
+    name: 'expenses',
+    label: t('nav.dailyExpenses'),
+    icon: 'ph:receipt-duotone',
+    prefix: '/m/expenses',
+  },
   { name: 'ai', label: t('nav.aiChat'), icon: 'ph:sparkle-duotone', prefix: '/m/chat' },
   { name: 'assets', label: t('nav.assets'), icon: 'ph:vault-duotone', prefix: '/m/assets' },
-  { name: 'reports', label: t('nav.reports'), icon: 'ph:presentation-chart-duotone', prefix: '/m/reports' },
-  { name: 'settings', label: t('nav.settings'), icon: 'ph:sliders-horizontal-duotone', prefix: '/m/settings' },
+  {
+    name: 'reports',
+    label: t('nav.reports'),
+    icon: 'ph:presentation-chart-duotone',
+    prefix: '/m/reports',
+  },
+  {
+    name: 'settings',
+    label: t('nav.settings'),
+    icon: 'ph:sliders-horizontal-duotone',
+    prefix: '/m/settings',
+  },
 ])
 
 function isTabActive(prefix: string): boolean {
   const path = route.path
   if (path.startsWith(prefix)) return true
   if (prefix === '/m/expenses' && path.startsWith('/m/transactions')) return true
-  if (prefix === '/m/assets' && (path.startsWith('/m/holdings') || path.startsWith('/m/market'))) return true
-  if (prefix === '/m/settings' && (path.startsWith('/m/plans') || path.startsWith('/m/categories') || path.startsWith('/m/news'))) return true
+  if (prefix === '/m/assets' && (path.startsWith('/m/holdings') || path.startsWith('/m/market')))
+    return true
+  if (
+    prefix === '/m/settings' &&
+    (path.startsWith('/m/plans') || path.startsWith('/m/categories') || path.startsWith('/m/news'))
+  )
+    return true
   return false
 }
 
@@ -210,7 +235,9 @@ function go(tab: { prefix: string }) {
 }
 .tab-icon {
   font-size: 22px;
-  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.2s ease;
+  transition:
+    transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
+    filter 0.2s ease;
 }
 .tab-item.active {
   color: var(--mf-primary);

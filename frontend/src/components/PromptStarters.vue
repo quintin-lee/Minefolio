@@ -13,18 +13,28 @@
       <div v-if="summaryData" class="context-summary-capsule">
         <div class="capsule-item">
           <span class="capsule-label">净资产</span>
-          <span class="capsule-value net-worth mf-amount-mask">{{ formatCurrency(summaryData.net_worth) }}</span>
+          <span class="capsule-value net-worth mf-amount-mask">{{
+            formatCurrency(summaryData.net_worth)
+          }}</span>
         </div>
         <div class="capsule-divider"></div>
         <div class="capsule-item">
           <span class="capsule-label">总资产</span>
-          <span class="capsule-value mf-amount-mask">{{ formatCurrency(summaryData.total_assets) }}</span>
+          <span class="capsule-value mf-amount-mask">{{
+            formatCurrency(summaryData.total_assets)
+          }}</span>
         </div>
         <div class="capsule-divider"></div>
         <div class="capsule-item">
           <span class="capsule-label">资产负债率</span>
           <span class="capsule-value" :class="{ 'warning-debt': debtRatio > 40 }">
-            {{ summaryData.total_liabilities === 0 ? '零负债' : (summaryData.total_assets > 0 ? `${debtRatio.toFixed(1)}%` : '0.0%') }}
+            {{
+              summaryData.total_liabilities === 0
+                ? '零负债'
+                : summaryData.total_assets > 0
+                  ? `${debtRatio.toFixed(1)}%`
+                  : '0.0%'
+            }}
           </span>
         </div>
         <div class="capsule-status-tag">
@@ -113,7 +123,8 @@ const classicStarters: StarterItem[] = [
     tagLabel: '诊断体检',
     bg: 'rgba(99, 102, 241, 0.12)',
     color: '#6366f1',
-    prompt: '请对我的财务状况做一次全面的健康体检，计算流动性备用金月数、净储蓄率、资产负债率与生息资产占比，并附上专业优化建议与 Mermaid 结构图。',
+    prompt:
+      '请对我的财务状况做一次全面的健康体检，计算流动性备用金月数、净储蓄率、资产负债率与生息资产占比，并附上专业优化建议与 Mermaid 结构图。',
   },
   {
     icon: 'ph:shopping-cart-bold',
@@ -143,7 +154,8 @@ const classicStarters: StarterItem[] = [
     tagLabel: '理财计算',
     bg: 'rgba(14, 165, 233, 0.12)',
     color: '#0ea5e9',
-    prompt: '如果我每月定投 2500 元，年化预期收益率 8%，定投 10 年后的本金与总收益分别是多少？请列出详细年份对照。',
+    prompt:
+      '如果我每月定投 2500 元，年化预期收益率 8%，定投 10 年后的本金与总收益分别是多少？请列出详细年份对照。',
   },
   {
     icon: 'ph:currency-circle-dollar-bold',
@@ -199,7 +211,8 @@ const dynamicStarters = computed<StarterItem[]>(() => {
       tagLabel: '快速建档',
       bg: 'rgba(16, 185, 129, 0.12)',
       color: '#10b981',
-      prompt: '我是刚开始使用 Minefolio 记录个人财务的新用户，请指导我如何科学搭建第一张个人资产负债表，并梳理合理的储蓄与预算结构。',
+      prompt:
+        '我是刚开始使用 Minefolio 记录个人财务的新用户，请指导我如何科学搭建第一张个人资产负债表，并梳理合理的储蓄与预算结构。',
     })
   }
 
@@ -224,7 +237,8 @@ const dynamicStarters = computed<StarterItem[]>(() => {
     tagLabel: '理财计算',
     bg: 'rgba(14, 165, 233, 0.12)',
     color: '#0ea5e9',
-    prompt: '如果我每月定投 2500 元，年化预期收益率 8%，定投 10 年后的本金与总收益分别是多少？请列出详细年份对照。',
+    prompt:
+      '如果我每月定投 2500 元，年化预期收益率 8%，定投 10 年后的本金与总收益分别是多少？请列出详细年份对照。',
   })
 
   // 6. 外汇行情
@@ -269,7 +283,9 @@ const dynamicStarters = computed<StarterItem[]>(() => {
   align-items: center;
   justify-content: center;
   margin: 0 auto 10px;
-  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.25), var(--mf-shadow-glow);
+  box-shadow:
+    0 4px 16px rgba(99, 102, 241, 0.25),
+    var(--mf-shadow-glow);
 }
 
 .sparkle-icon {
@@ -378,7 +394,10 @@ const dynamicStarters = computed<StarterItem[]>(() => {
   border: 1px solid var(--mf-border);
   backdrop-filter: blur(16px);
   cursor: pointer;
-  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.22s, box-shadow 0.22s;
+  transition:
+    transform 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 0.22s,
+    box-shadow 0.22s;
   box-shadow: var(--mf-shadow-sm);
   position: relative;
   overflow: hidden;
@@ -398,7 +417,9 @@ const dynamicStarters = computed<StarterItem[]>(() => {
 .starter-card:hover {
   transform: translateY(-3px);
   border-color: var(--mf-primary);
-  box-shadow: var(--mf-shadow-md), 0 0 20px rgba(0, 212, 255, 0.08);
+  box-shadow:
+    var(--mf-shadow-md),
+    0 0 20px rgba(0, 212, 255, 0.08);
 }
 
 .starter-card:hover::before {

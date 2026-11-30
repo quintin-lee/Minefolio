@@ -1,12 +1,7 @@
 <template>
   <div class="app-logo" :class="{ 'is-animated': animated }">
     <div class="app-logo-icon" :style="{ width: `${parsedSize}px`, height: `${parsedSize}px` }">
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 512 512"
-        class="logo-svg"
-        fill="none"
-      >
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" class="logo-svg" fill="none">
         <defs>
           <!-- Background shield gradient -->
           <radialGradient id="mfLogoBg" cx="50%" cy="25%" r="80%">
@@ -66,10 +61,7 @@
 
         <!-- 3D Geometric Faceted "M" -->
         <!-- Left Pillar Face -->
-        <path
-          d="M100 376 V176 L164 136 V376 H100 Z"
-          fill="url(#mfLeftPillar)"
-        />
+        <path d="M100 376 V176 L164 136 V376 H100 Z" fill="url(#mfLeftPillar)" />
 
         <!-- Left Inward Slope (Depth shadow) -->
         <path
@@ -79,29 +71,16 @@
         />
 
         <!-- Center V-Peak reflection -->
-        <path
-          d="M164 136 L248 296 L276 244 L196 116 Z"
-          fill="#818cf8"
-          opacity="0.8"
-        />
+        <path d="M164 136 L248 296 L276 244 L196 116 Z" fill="#818cf8" opacity="0.8" />
 
         <!-- Right Rising Momentum Diagonal (Center valley to peak) -->
-        <path
-          d="M248 296 L364 120 L404 146 L276 348 Z"
-          fill="url(#mfRightSurge)"
-        />
+        <path d="M248 296 L364 120 L404 146 L276 348 Z" fill="url(#mfRightSurge)" />
 
         <!-- Right Inward Slope (Depth) -->
-        <path
-          d="M276 348 L404 146 L380 376 H330 L310 270 Z"
-          fill="url(#mfRightInner)"
-        />
+        <path d="M276 348 L404 146 L380 376 H330 L310 270 Z" fill="url(#mfRightInner)" />
 
         <!-- Right Pillar Wing -->
-        <path
-          d="M344 376 V224 L408 140 V376 H344 Z"
-          fill="url(#mfRightSurge)"
-        />
+        <path d="M344 376 V224 L408 140 V376 H344 Z" fill="url(#mfRightSurge)" />
 
         <!-- Upward Momentum Trend Arrow at top-right -->
         <g filter="url(#mfGlow)">
@@ -153,7 +132,9 @@ const parsedSize = computed(() => {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.25s ease;
+  transition:
+    transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1),
+    filter 0.25s ease;
 }
 
 .logo-svg {

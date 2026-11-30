@@ -63,9 +63,12 @@ onUnmounted(() => {
   }
 })
 
-watch(() => props.modelValue, (v) => {
-  innerValue.value = v || ''
-})
+watch(
+  () => props.modelValue,
+  (v) => {
+    innerValue.value = v || ''
+  },
+)
 
 function getSourceTagType(source: string): 'primary' | 'success' | 'warning' | 'info' | 'danger' {
   if (source.includes('fund')) return 'warning'
@@ -109,7 +112,7 @@ function searchSymbols(query: string) {
 
 function handleChange(val: string) {
   emit('update:modelValue', val)
-  const item = options.value.find(o => o.symbol === val)
+  const item = options.value.find((o) => o.symbol === val)
   if (item) {
     emit('select', item)
   }

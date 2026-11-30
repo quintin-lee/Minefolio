@@ -1,10 +1,5 @@
 import http from '@/utils/http'
-import type {
-  ScheduledJob,
-  JobRunLog,
-  SchedulerDashboard,
-  UserPushChannel
-} from '@/types'
+import type { ScheduledJob, JobRunLog, SchedulerDashboard, UserPushChannel } from '@/types'
 
 export interface JobPaginationResult {
   items: ScheduledJob[]
@@ -25,7 +20,7 @@ export const schedulerApi = {
 
   listJobs: (page = 1, pageSize = 20) =>
     http.get<JobPaginationResult>('/scheduler/jobs', {
-      params: { page, page_size: pageSize }
+      params: { page, page_size: pageSize },
     }),
 
   getJob: (id: number) => http.get<ScheduledJob>(`/scheduler/jobs/${id}`),
@@ -51,22 +46,21 @@ export const schedulerApi = {
       payload_config?: string
       delivery_channel?: string
       delivery_config?: string
-    }
+    },
   ) => http.put<{ id: number }>(`/scheduler/jobs/${id}`, data),
 
   deleteJob: (id: number) => http.delete<{ id: number }>(`/scheduler/jobs/${id}`),
 
   toggleJob: (id: number, enabled: boolean) =>
     http.post<{ id: number; enabled: boolean }>(`/scheduler/jobs/${id}/toggle`, {
-      enabled
+      enabled,
     }),
 
-  runJob: (id: number) =>
-    http.post<{ message: string }>(`/scheduler/jobs/${id}/run`),
+  runJob: (id: number) => http.post<{ message: string }>(`/scheduler/jobs/${id}/run`),
 
   listLogs: (jobId = 0, page = 1, pageSize = 20) =>
     http.get<LogPaginationResult>(`/scheduler/jobs/${jobId}/logs`, {
-      params: { page, page_size: pageSize }
+      params: { page, page_size: pageSize },
     }),
 
   getChannel: () => http.get<UserPushChannel>('/scheduler/channel'),
@@ -81,6 +75,6 @@ export const schedulerApi = {
   testChannel: (options?: { signal?: AbortSignal }) =>
     http.post<{ message: string }>('/scheduler/channel/test', undefined, {
       timeout: 20000,
-      signal: options?.signal
-    })
+      signal: options?.signal,
+    }),
 }

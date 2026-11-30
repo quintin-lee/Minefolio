@@ -38,7 +38,9 @@ describe('crypto-storage', () => {
     const origCrypto = globalThis.crypto
     vi.stubGlobal('crypto', { ...origCrypto, subtle: undefined })
     try {
-      await expect(encryptPayload(new Uint8Array([1, 2, 3]))).rejects.toBeInstanceOf(CryptoStorageEncryptError)
+      await expect(encryptPayload(new Uint8Array([1, 2, 3]))).rejects.toBeInstanceOf(
+        CryptoStorageEncryptError,
+      )
     } finally {
       vi.unstubAllGlobals()
     }
@@ -59,7 +61,9 @@ describe('crypto-storage', () => {
   })
 
   it('throws CryptoStorageDecryptError instead of falling back when enc:v1 payload is corrupted', async () => {
-    await expect(decryptPayload('enc:v1:AAAA:invalidCiphertext')).rejects.toBeInstanceOf(CryptoStorageDecryptError)
+    await expect(decryptPayload('enc:v1:AAAA:invalidCiphertext')).rejects.toBeInstanceOf(
+      CryptoStorageDecryptError,
+    )
     await expect(decryptPayload('enc:v1:broken')).rejects.toBeInstanceOf(CryptoStorageDecryptError)
   })
 

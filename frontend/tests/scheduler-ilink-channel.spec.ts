@@ -7,7 +7,7 @@ const { postMock, putMock, getMock, pushMock } = vi.hoisted(() => ({
   postMock: vi.fn(),
   putMock: vi.fn(),
   getMock: vi.fn(),
-  pushMock: vi.fn()
+  pushMock: vi.fn(),
 }))
 
 vi.mock('@/utils/http', () => ({
@@ -15,14 +15,14 @@ vi.mock('@/utils/http', () => ({
     get: getMock,
     post: postMock,
     put: putMock,
-    delete: vi.fn()
-  }
+    delete: vi.fn(),
+  },
 }))
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({
-    push: pushMock
-  })
+    push: pushMock,
+  }),
 }))
 
 import { schedulerApi } from '@/api/scheduler'
@@ -30,7 +30,7 @@ import {
   classifyIlinkChannelStatus,
   formatIlinkInboundTime,
   getIlinkStatusLabel,
-  parseIlinkTimestampMs
+  parseIlinkTimestampMs,
 } from '@/utils/ilink-channel'
 import ChannelConfigDialog from '@/components/scheduler/ChannelConfigDialog.vue'
 import JobLogDrawer from '@/components/scheduler/JobLogDrawer.vue'
@@ -51,25 +51,25 @@ describe('scheduler wechat_ilink channel', () => {
     await schedulerApi.saveChannel({
       channel_type: 'wechat_ilink',
       channel_name: '微信 iLink 机器人',
-      webhook_url: ''
+      webhook_url: '',
     })
     expect(putMock).toHaveBeenCalledWith('/scheduler/channel', {
       channel_type: 'wechat_ilink',
       channel_name: '微信 iLink 机器人',
-      webhook_url: ''
+      webhook_url: '',
     })
 
     await schedulerApi.testChannel()
     expect(postMock).toHaveBeenCalledWith('/scheduler/channel/test', undefined, {
       timeout: 20000,
-      signal: undefined
+      signal: undefined,
     })
 
     const controller = new AbortController()
     await schedulerApi.testChannel({ signal: controller.signal })
     expect(postMock).toHaveBeenLastCalledWith('/scheduler/channel/test', undefined, {
       timeout: 20000,
-      signal: controller.signal
+      signal: controller.signal,
     })
   })
 
@@ -92,41 +92,35 @@ describe('scheduler wechat_ilink channel', () => {
 
     expect(classifyIlinkChannelStatus(undefined, now)).toEqual({
       level: 'danger',
-      reason: 'not_bound'
+      reason: 'not_bound',
     })
     expect(classifyIlinkChannelStatus({ has_instance: false }, now)).toEqual({
       level: 'danger',
-      reason: 'not_bound'
+      reason: 'not_bound',
     })
     expect(
-      classifyIlinkChannelStatus(
-        { has_instance: true, enabled: false, status: 'disabled' },
-        now
-      )
+      classifyIlinkChannelStatus({ has_instance: true, enabled: false, status: 'disabled' }, now),
     ).toEqual({ level: 'warning', reason: 'disabled' })
     expect(
-      classifyIlinkChannelStatus(
-        { has_instance: true, enabled: false, status: 'active' },
-        now
-      )
+      classifyIlinkChannelStatus({ has_instance: true, enabled: false, status: 'active' }, now),
     ).toEqual({ level: 'warning', reason: 'disabled' })
     expect(
       classifyIlinkChannelStatus(
         { has_instance: true, enabled: true, status: 'session_expired' },
-        now
-      )
+        now,
+      ),
     ).toEqual({ level: 'warning', reason: 'session_expired' })
     expect(
       classifyIlinkChannelStatus(
         { has_instance: true, enabled: true, status: 'active', last_inbound_at: null },
-        now
-      )
+        now,
+      ),
     ).toEqual({ level: 'warning', reason: 'needs_inbound' })
     expect(
       classifyIlinkChannelStatus(
         { has_instance: true, enabled: true, status: 'active', last_inbound_at: 'invalid-date' },
-        now
-      )
+        now,
+      ),
     ).toEqual({ level: 'warning', reason: 'needs_inbound' })
 
     // Exact 20h boundary: <= 20h is ready, > 20h is needs_inbound
@@ -136,10 +130,10 @@ describe('scheduler wechat_ilink channel', () => {
           has_instance: true,
           enabled: true,
           status: 'active',
-          last_inbound_at: '2026-11-25 00:00:00+00' // exactly 20h ago
+          last_inbound_at: '2026-11-25 00:00:00+00', // exactly 20h ago
         },
-        now
-      )
+        now,
+      ),
     ).toEqual({ level: 'success', reason: 'ready' })
     expect(
       classifyIlinkChannelStatus(
@@ -147,10 +141,10 @@ describe('scheduler wechat_ilink channel', () => {
           has_instance: true,
           enabled: true,
           status: 'active',
-          last_inbound_at: '2026-11-24T23:59:59.999Z' // 20h + 1ms ago
+          last_inbound_at: '2026-11-24T23:59:59.999Z', // 20h + 1ms ago
         },
-        now
-      )
+        now,
+      ),
     ).toEqual({ level: 'warning', reason: 'needs_inbound' })
     expect(
       classifyIlinkChannelStatus(
@@ -158,10 +152,10 @@ describe('scheduler wechat_ilink channel', () => {
           has_instance: true,
           enabled: true,
           status: 'active',
-          last_inbound_at: '2026-11-25 18:00:00+0800' // 10h ago UTC (10:00Z)
+          last_inbound_at: '2026-11-25 18:00:00+0800', // 10h ago UTC (10:00Z)
         },
-        now
-      )
+        now,
+      ),
     ).toEqual({ level: 'success', reason: 'ready' })
     expect(
       classifyIlinkChannelStatus(
@@ -169,10 +163,10 @@ describe('scheduler wechat_ilink channel', () => {
           has_instance: true,
           enabled: true,
           status: 'active',
-          last_inbound_at: '2026-11-25 18:00:00' // timezone-less UTC, 2h ago
+          last_inbound_at: '2026-11-25 18:00:00', // timezone-less UTC, 2h ago
         },
-        now
-      )
+        now,
+      ),
     ).toEqual({ level: 'success', reason: 'ready' })
   })
 
@@ -193,7 +187,7 @@ describe('scheduler wechat_ilink channel', () => {
     expect(formatIlinkInboundTime(null)).toBe('-')
     expect(formatIlinkInboundTime('bad-ts')).toBe('bad-ts')
     expect(formatIlinkInboundTime('2026-11-25T15:00:00Z')).toBe(
-      new Date('2026-11-25T15:00:00Z').toLocaleString()
+      new Date('2026-11-25T15:00:00Z').toLocaleString(),
     )
   })
 
@@ -212,15 +206,15 @@ describe('scheduler wechat_ilink channel', () => {
           status: 'active',
           enabled: true,
           ilink_bot_id: 'bot_ready@im.bot',
-          last_inbound_at: recentIso
-        }
+          last_inbound_at: recentIso,
+        },
       })
 
       const wrapper = mount(ChannelConfigDialog, {
         global: {
           plugins: [ElementPlus],
-          stubs: { Icon: true }
-        }
+          stubs: { Icon: true },
+        },
       })
 
       await (wrapper.vm as any).open()
@@ -245,15 +239,15 @@ describe('scheduler wechat_ilink channel', () => {
           has_instance: true,
           enabled: true,
           status: 'active',
-          last_inbound_at: null
-        }
+          last_inbound_at: null,
+        },
       })
 
       const wrapper = mount(ChannelConfigDialog, {
         global: {
           plugins: [ElementPlus],
-          stubs: { Icon: true }
-        }
+          stubs: { Icon: true },
+        },
       })
 
       await (wrapper.vm as any).open()
@@ -269,8 +263,8 @@ describe('scheduler wechat_ilink channel', () => {
           has_instance: true,
           enabled: true,
           status: 'session_expired',
-          last_inbound_at: null
-        }
+          last_inbound_at: null,
+        },
       })
 
       await (wrapper.vm as any).open()
@@ -297,7 +291,7 @@ describe('scheduler wechat_ilink channel', () => {
         channel_name: 'Server酱',
         webhook_url: '',
         secret_key_masked: '',
-        is_active: 0
+        is_active: 0,
       })
 
       let rejectNextValidate = true
@@ -312,12 +306,12 @@ describe('scheduler wechat_ilink channel', () => {
                   rejectNextValidate
                     ? Promise.reject({ channel_name: [{ message: '请输入通道备注名称' }] })
                     : Promise.resolve(true),
-                clearValidate: () => {}
+                clearValidate: () => {},
               },
-              template: '<form><slot /></form>'
-            }
-          }
-        }
+              template: '<form><slot /></form>',
+            },
+          },
+        },
       })
 
       await (wrapper.vm as any).open()
@@ -357,8 +351,8 @@ describe('scheduler wechat_ilink channel', () => {
           enabled: true,
           status: 'active',
           ilink_bot_id: 'bot_1',
-          last_inbound_at: new Date().toISOString()
-        }
+          last_inbound_at: new Date().toISOString(),
+        },
       })
       putMock.mockResolvedValue({ message: 'ok' })
 
@@ -369,7 +363,7 @@ describe('scheduler wechat_ilink channel', () => {
           cfg?.signal?.addEventListener('abort', () => {
             const abortErr = Object.assign(new Error('canceled'), {
               code: 'ERR_CANCELED',
-              name: 'CanceledError'
+              name: 'CanceledError',
             })
             reject(abortErr)
           })
@@ -379,8 +373,8 @@ describe('scheduler wechat_ilink channel', () => {
       const wrapper = mount(ChannelConfigDialog, {
         global: {
           plugins: [ElementPlus],
-          stubs: { Icon: true }
-        }
+          stubs: { Icon: true },
+        },
       })
 
       await (wrapper.vm as any).open()
@@ -395,12 +389,12 @@ describe('scheduler wechat_ilink channel', () => {
         channel_type: 'wechat_ilink',
         channel_name: '我的 iLink',
         webhook_url: '',
-        secret_key: undefined
+        secret_key: undefined,
       })
       expect(wrapper.emitted('saved')).toBeTruthy()
       expect(postMock).toHaveBeenCalledWith('/scheduler/channel/test', undefined, {
         timeout: 20000,
-        signal: expect.any(AbortSignal)
+        signal: expect.any(AbortSignal),
       })
       expect(capturedSignal?.aborted).toBe(false)
 
@@ -430,7 +424,7 @@ describe('scheduler wechat_ilink channel', () => {
             status: 'success',
             duration_ms: 120,
             trigger_reason: 'manual_invoke',
-            notification_status: 'queued'
+            notification_status: 'queued',
           },
           {
             id: 2,
@@ -440,19 +434,19 @@ describe('scheduler wechat_ilink channel', () => {
             status: 'success',
             duration_ms: 220,
             trigger_reason: 'cron_tick',
-            notification_status: 'partial'
-          }
+            notification_status: 'partial',
+          },
         ],
         total: 2,
         page: 1,
-        page_size: 20
+        page_size: 20,
       })
 
       const wrapper = mount(JobLogDrawer, {
         global: {
           plugins: [ElementPlus],
-          stubs: { Icon: true }
-        }
+          stubs: { Icon: true },
+        },
       })
 
       ;(wrapper.vm as any).open({ id: 8, name: '测试任务' })
@@ -481,9 +475,9 @@ describe('scheduler wechat_ilink channel', () => {
               has_instance: true,
               enabled: true,
               status: 'active',
-              last_inbound_at: null
-            }
-          }
+              last_inbound_at: null,
+            },
+          },
         })
         .mockResolvedValueOnce({ items: [], total: 0, page: 1, page_size: 20 })
 
@@ -494,9 +488,9 @@ describe('scheduler wechat_ilink channel', () => {
             Icon: true,
             ChannelConfigDialog: true,
             JobDialog: true,
-            JobLogDrawer: true
-          }
-        }
+            JobLogDrawer: true,
+          },
+        },
       })
 
       await flushPromises()
@@ -516,8 +510,8 @@ describe('scheduler wechat_ilink channel', () => {
             channel_type: 'wechat_ilink',
             channel_name: '我的 iLink',
             is_active: 1,
-            ilink_status: { has_instance: false }
-          }
+            ilink_status: { has_instance: false },
+          },
         })
         .mockResolvedValueOnce({ items: [], total: 0, page: 1, page_size: 20 })
 

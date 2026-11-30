@@ -19,8 +19,7 @@ const SHA256_K = new Uint32Array([
 ])
 
 const SHA256_INIT = new Uint32Array([
-  0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-  0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+  0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
 ])
 
 function rotr(x: number, n: number): number {
@@ -213,7 +212,7 @@ export function parseRsaJwk(jwk: { kty: string; n: string; e: string }): RsaPubl
 export function encryptRsaOaepSha256(
   params: RsaPublicParams,
   message: Uint8Array,
-  getRandomValues: <T extends ArrayBufferView>(array: T) => T
+  getRandomValues: <T extends ArrayBufferView>(array: T) => T,
 ): Uint8Array {
   const k = params.modulusByteLen
   const maxMsgLen = k - 2 * SHA256_LEN - 2

@@ -23,11 +23,7 @@
           <Icon icon="ph:arrow-right-bold" class="ref-pill-arrow" />
         </div>
       </div>
-      <WorkflowConfigCard
-        v-else
-        :message-id="messageId"
-        :config="workflowConfig"
-      />
+      <WorkflowConfigCard v-else :message-id="messageId" :config="workflowConfig" />
     </template>
 
     <!-- Workflow Pipeline Progress Card (if present) -->
@@ -46,10 +42,7 @@
           <Icon icon="ph:arrow-right-bold" class="ref-pill-arrow" />
         </div>
       </div>
-      <WorkflowProgressCard
-        v-else
-        :workflow-data="workflowData"
-      />
+      <WorkflowProgressCard v-else :workflow-data="workflowData" />
     </template>
 
     <!-- Thinking Mode Collapsible Card -->
@@ -77,8 +70,8 @@
             type="button"
             class="thinking-action-btn"
             :title="thinkingCopied ? '已复制' : '复制思考过程'"
-            @click.stop="copyThinkingText"
             aria-label="复制思考过程"
+            @click.stop="copyThinkingText"
           >
             <Icon :icon="thinkingCopied ? 'ph:check-bold' : 'ph:copy-bold'" />
           </button>
@@ -146,7 +139,11 @@
                 <Icon icon="ph:spinner-gap" class="spinning-sparkle" />
                 执行中...
               </span>
-              <span v-else-if="tc.result" class="tool-item-done" :title="getResultSummary(tc.result)">
+              <span
+                v-else-if="tc.result"
+                class="tool-item-done"
+                :title="getResultSummary(tc.result)"
+              >
                 <Icon icon="ph:check-circle-bold" />
                 <span>{{ getResultSummary(tc.result) }}</span>
               </span>
@@ -193,7 +190,9 @@
       >
         <Icon icon="ph:brain-bold" class="memory-pill-icon" />
         <span class="memory-pill-text">
-          {{ undoneMemoryIds.has(mem.id) ? `已撤销记忆：${mem.summary}` : `已记住：${mem.summary}` }}
+          {{
+            undoneMemoryIds.has(mem.id) ? `已撤销记忆：${mem.summary}` : `已记住：${mem.summary}`
+          }}
         </span>
         <el-button
           v-if="!undoneMemoryIds.has(mem.id)"
@@ -227,17 +226,15 @@
 
       <template v-else>
         <!-- Markdown Segment -->
-        <div
-          v-if="seg.type === 'markdown'"
-          class="markdown-part"
-          v-html="seg.renderedHtml"
-        ></div>
+        <!-- eslint-disable vue/no-v-html -- rendered via renderSafeMarkdown (DOMPurify) -->
+        <div v-if="seg.type === 'markdown'" class="markdown-part" v-html="seg.renderedHtml"></div>
+        <!-- eslint-enable vue/no-v-html -->
 
         <!-- Streaming plain-text segment: append-only, no markdown re-parse per frame -->
-        <div
-          v-else-if="seg.type === 'streaming-text'"
-          class="markdown-part streaming-text"
-        ><span v-html="renderInlineMarkdown(seg.content)"></span></div>
+        <div v-else-if="seg.type === 'streaming-text'" class="markdown-part streaming-text">
+          <!-- eslint-disable-next-line vue/no-v-html -- renderInlineMarkdown HTML-escapes text before formatting -->
+          <span v-html="renderInlineMarkdown(seg.content)"></span>
+        </div>
 
         <!-- Action Card Block -->
         <ActionCard
@@ -275,11 +272,7 @@
         </div>
 
         <!-- Generic Code Block with Syntax Highlighting & Copy -->
-        <CodeBlock
-          v-else-if="seg.type === 'code'"
-          :code="seg.content"
-          :lang="seg.lang"
-        />
+        <CodeBlock v-else-if="seg.type === 'code'" :code="seg.content" :lang="seg.lang" />
       </template>
     </template>
     <span v-if="showTrailingCursor" class="typing-cursor-inline"></span>
@@ -301,7 +294,11 @@ import { useFinancialEntities } from '@/composables/useFinancialEntities'
 import { maskAmountText } from '@/stores/display-settings'
 import { ElMessage } from 'element-plus'
 import ActionCard from '@/components/ActionCard.vue'
-import { isSupportedActionType, normalizeActionCard, PROPOSE_TOOL_ACTION_MAP } from '@/utils/normalize-action'
+import {
+  isSupportedActionType,
+  normalizeActionCard,
+  PROPOSE_TOOL_ACTION_MAP,
+} from '@/utils/normalize-action'
 import { aiMemoryApi } from '@/api/ai-memory'
 import WorkflowProgressCard from '@/components/WorkflowProgressCard.vue'
 import WorkflowConfigCard from '@/components/WorkflowConfigCard.vue'
@@ -333,9 +330,27 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'open-panel-item', itemId: string): void
-  (e: 'entity-hover', payload: { el: HTMLElement; type: 'asset' | 'account'; id: string; name: string; rect: DOMRect }): void
+  (
+    e: 'entity-hover',
+    payload: {
+      el: HTMLElement
+      type: 'asset' | 'account'
+      id: string
+      name: string
+      rect: DOMRect
+    },
+  ): void
   (e: 'entity-leave'): void
-  (e: 'entity-click', payload: { el: HTMLElement; type: 'asset' | 'account'; id: string; name: string; rect: DOMRect }): void
+  (
+    e: 'entity-click',
+    payload: {
+      el: HTMLElement
+      type: 'asset' | 'account'
+      id: string
+      name: string
+      rect: DOMRect
+    },
+  ): void
   (e: 'action-executed', payload: { draftToken: string }): void
 }>()
 
@@ -359,7 +374,9 @@ const savedMemoryItems = computed<SavedMemoryFeedback[]>(() => {
         const id = Number(parsed.id)
         if (seenIds.has(id)) continue
         seenIds.add(id)
-        const rawSummary = String(parsed.title || parsed.content || parsed.memory_key || `记忆 #${id}`).trim()
+        const rawSummary = String(
+          parsed.title || parsed.content || parsed.memory_key || `记忆 #${id}`,
+        ).trim()
         const summary = rawSummary.length > 48 ? `${rawSummary.slice(0, 48)}…` : rawSummary
         items.push({ id, summary })
       }
@@ -388,12 +405,18 @@ async function handleUndoMemory(id: number) {
 }
 
 function isExtracted(segId: string): boolean {
-  if (props.compact || props.isStreaming || !props.extractedItemIds || props.extractedItemIds.length === 0) {
+  if (
+    props.compact ||
+    props.isStreaming ||
+    !props.extractedItemIds ||
+    props.extractedItemIds.length === 0
+  ) {
     return false
   }
   return (
     props.extractedItemIds.includes(segId) ||
-    (props.messageId !== undefined && props.extractedItemIds.includes(`msg-${props.messageId}-${segId}`))
+    (props.messageId !== undefined &&
+      props.extractedItemIds.includes(`msg-${props.messageId}-${segId}`))
   )
 }
 
@@ -621,7 +644,7 @@ function formatFallbackToolName(name: string): string {
   return name
     .replace(/[_-]+/g, ' ')
     .trim()
-    .replace(/\b\w/g, c => c.toUpperCase())
+    .replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
 function getToolLabel(name: string): string {
@@ -640,7 +663,9 @@ function getToolSemanticSummary(name: string, argsStr?: string): string {
       return `搜索: "${parsed.query}"`
     }
     if (name === 'fetch_webpage' && parsed.url) {
-      const shortUrl = String(parsed.url).replace(/^https?:\/\//, '').split('/')[0]
+      const shortUrl = String(parsed.url)
+        .replace(/^https?:\/\//, '')
+        .split('/')[0]
       return `读取网页: ${shortUrl}`
     }
     if (name === 'get_daily_expenses') {
@@ -742,7 +767,7 @@ function toggleStep(idx: number) {
 }
 
 const isToolsStreaming = computed(() => {
-  return !!props.isStreaming && !!props.toolCalls?.some(tc => !tc.result)
+  return !!props.isStreaming && !!props.toolCalls?.some((tc) => !tc.result)
 })
 const isToolsExpanded = computed({
   get() {
@@ -855,7 +880,14 @@ function onBatchActionExecuted(seg: Segment) {
 
 interface Segment {
   id: string
-  type: 'markdown' | 'streaming-text' | 'mermaid' | 'streaming-mermaid' | 'action' | 'batch-action' | 'code'
+  type:
+    | 'markdown'
+    | 'streaming-text'
+    | 'mermaid'
+    | 'streaming-mermaid'
+    | 'action'
+    | 'batch-action'
+    | 'code'
   content: string
   lang?: string
   renderedHtml?: string
@@ -879,10 +911,7 @@ const MD_CACHE_LIMIT = 120
  */
 function renderInlineMarkdown(text: string): string {
   const formatPlain = (plain: string): string => {
-    const esc = plain
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
+    const esc = plain.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     return esc
       .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
       .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
@@ -1022,7 +1051,9 @@ const segments = computed<Segment[]>(() => {
           if (actionObj && isSupportedActionType(actionObj.action_type)) {
             isAction = true
           }
-        } catch { /* ignore */ }
+        } catch {
+          /* ignore */
+        }
       } else if (lang === 'json' && code.includes('"action_type"')) {
         try {
           const parsed = normalizeActionCard(JSON.parse(code))
@@ -1030,7 +1061,9 @@ const segments = computed<Segment[]>(() => {
             actionObj = parsed
             isAction = true
           }
-        } catch { /* ignore */ }
+        } catch {
+          /* ignore */
+        }
       }
 
       const isMermaid = lang === 'mermaid'
@@ -1213,7 +1246,7 @@ const segments = computed<Segment[]>(() => {
   // 兜底回退：如果模型调用了 propose_daily_expense 或 propose_transfer 或 propose_batch_actions 并成功生成了草案（带 draft_token），
   // 但回复正文中未输出 ```action 代码块，则从 toolCalls 中自动回退挂载 ActionCard / BatchActionCard，
   // 确保用户 100% 能在界面上看到确认入库卡片，彻底避免因 LLM 输出格式不规范导致的流程断裂。
-  const hasActionInResult = result.some(s => s.type === 'action' || s.type === 'batch-action')
+  const hasActionInResult = result.some((s) => s.type === 'action' || s.type === 'batch-action')
   if (!hasActionInResult && props.toolCalls && props.toolCalls.length > 0) {
     for (const tc of props.toolCalls) {
       const defaultActionType = PROPOSE_TOOL_ACTION_MAP[tc.name]
@@ -1229,7 +1262,10 @@ const segments = computed<Segment[]>(() => {
                 ...(resObj as Record<string, unknown>),
               }
               const normalized = normalizeActionCard(rawObj)
-              if (normalized.data?.draft_token && executedTokens.value.has(normalized.data.draft_token)) {
+              if (
+                normalized.data?.draft_token &&
+                executedTokens.value.has(normalized.data.draft_token)
+              ) {
                 normalized.status = 'executed'
               }
               result.push({
@@ -1292,14 +1328,16 @@ const segments = computed<Segment[]>(() => {
     }
   }
 
-  return result.length > 0 ? result : [
-    {
-      id: 'md-0',
-      type: 'markdown',
-      content: text,
-      renderedHtml: renderMarkdown(text),
-    }
-  ]
+  return result.length > 0
+    ? result
+    : [
+        {
+          id: 'md-0',
+          type: 'markdown',
+          content: text,
+          renderedHtml: renderMarkdown(text),
+        },
+      ]
 })
 </script>
 
@@ -1310,29 +1348,29 @@ const segments = computed<Segment[]>(() => {
   gap: 8px;
 }
 
-[data-theme="light"] .chat-message-content .workflow-config-card,
-[data-theme="light"] .chat-message-content .workflow-card-wrapper {
+[data-theme='light'] .chat-message-content .workflow-config-card,
+[data-theme='light'] .chat-message-content .workflow-card-wrapper {
   color: var(--mf-text-main);
   border: 1px solid #e5e7eb;
   background: #ffffff;
 }
-[data-theme="light"] .chat-message-content .wf-title,
-[data-theme="light"] .chat-message-content .wf-subtitle,
-[data-theme="light"] .chat-message-content .result-title,
-[data-theme="light"] .chat-message-content .result-item,
-[data-theme="light"] .chat-message-content .step-content,
-[data-theme="light"] .chat-message-content .step-title,
-[data-theme="light"] .chat-message-content .step-desc,
-[data-theme="light"] .chat-message-content .param-label {
+[data-theme='light'] .chat-message-content .wf-title,
+[data-theme='light'] .chat-message-content .wf-subtitle,
+[data-theme='light'] .chat-message-content .result-title,
+[data-theme='light'] .chat-message-content .result-item,
+[data-theme='light'] .chat-message-content .step-content,
+[data-theme='light'] .chat-message-content .step-title,
+[data-theme='light'] .chat-message-content .step-desc,
+[data-theme='light'] .chat-message-content .param-label {
   color: var(--mf-text-main);
 }
-[data-theme="light"] .chat-message-content .status-tag.running,
-[data-theme="light"] .chat-message-content .status-tag.completed,
-[data-theme="light"] .chat-message-content .status-tag.error {
+[data-theme='light'] .chat-message-content .status-tag.running,
+[data-theme='light'] .chat-message-content .status-tag.completed,
+[data-theme='light'] .chat-message-content .status-tag.error {
   color: var(--mf-text-main);
 }
-[data-theme="light"] .chat-message-content .el-slider__runway,
-[data-theme="light"] .chat-message-content .el-input-number {
+[data-theme='light'] .chat-message-content .el-slider__runway,
+[data-theme='light'] .chat-message-content .el-input-number {
   color: var(--mf-text-main);
 }
 .markdown-part {
@@ -1357,8 +1395,14 @@ const segments = computed<Segment[]>(() => {
 }
 
 @keyframes cursor-blink {
-  0%, 49% { opacity: 1; }
-  50%, 100% { opacity: 0; }
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
 }
 
 .markdown-part :deep(p) {
@@ -1496,8 +1540,15 @@ const segments = computed<Segment[]>(() => {
 }
 
 @keyframes pulse-dot {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.4; transform: scale(0.8); }
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.8);
+  }
 }
 
 .streaming-code {
@@ -1587,8 +1638,13 @@ const segments = computed<Segment[]>(() => {
 }
 
 @keyframes thinking-card-glow {
-  0%, 100% { border-color: var(--mf-border-subtle, #e2e8f0); }
-  50% { border-color: rgba(99, 102, 241, 0.5); }
+  0%,
+  100% {
+    border-color: var(--mf-border-subtle, #e2e8f0);
+  }
+  50% {
+    border-color: rgba(99, 102, 241, 0.5);
+  }
 }
 
 .thinking-header {
@@ -1626,9 +1682,15 @@ const segments = computed<Segment[]>(() => {
 }
 
 @keyframes sparkle-rotate {
-  0% { transform: rotate(0deg) scale(0.9); }
-  50% { transform: rotate(180deg) scale(1.1); }
-  100% { transform: rotate(360deg) scale(0.9); }
+  0% {
+    transform: rotate(0deg) scale(0.9);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.1);
+  }
+  100% {
+    transform: rotate(360deg) scale(0.9);
+  }
 }
 
 .thinking-status {
@@ -2019,7 +2081,9 @@ const segments = computed<Segment[]>(() => {
   font-weight: 500;
   cursor: pointer;
   border: 1px solid var(--el-color-primary-light-7);
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
 }
 
 :deep(.mf-copilot-link:hover),

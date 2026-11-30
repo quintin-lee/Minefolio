@@ -6,14 +6,20 @@ const settingsSource = readFileSync(resolve(process.cwd(), 'src/views/Settings.v
 
 describe('Settings layout', () => {
   it('allows AI settings content to scroll when the MCP panel exceeds the viewport', () => {
-    expect(settingsSource).toMatch(/\.settings-tabs :deep\(\.el-tab-pane\)\s*{[^}]*overflow-y:\s*auto;/s)
-    expect(settingsSource).toMatch(/\.settings-tabs :deep\(\.el-tabs__content\)\s*{[^}]*min-height:\s*0;[^}]*height:\s*100%;[^}]*overflow:\s*hidden;/s)
+    expect(settingsSource).toMatch(
+      /\.settings-tabs :deep\(\.el-tab-pane\)\s*{[^}]*overflow-y:\s*auto;/s,
+    )
+    expect(settingsSource).toMatch(
+      /\.settings-tabs :deep\(\.el-tabs__content\)\s*{[^}]*min-height:\s*0;[^}]*height:\s*100%;[^}]*overflow:\s*hidden;/s,
+    )
   })
 
   it('switches tab position responsively and unlocks scrolling below 768px', () => {
     expect(settingsSource).toContain(':tab-position="tabPosition"')
     expect(settingsSource).toContain("window.innerWidth < 900 ? 'top' : 'left'")
-    expect(settingsSource).toMatch(/@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.settings-page\s*\{[^}]*height:\s*auto;[^}]*overflow:\s*visible;/s)
+    expect(settingsSource).toMatch(
+      /@media\s*\(max-width:\s*768px\)\s*\{[\s\S]*?\.settings-page\s*\{[^}]*height:\s*auto;[^}]*overflow:\s*visible;/s,
+    )
   })
 })
 
@@ -31,7 +37,7 @@ describe('Admin-only settings tabs', () => {
     expect(settingsSource).toContain("new Set(['users', 'backup'])")
     expect(settingsSource).toContain('!ADMIN_TABS.has(rawTab) || auth.isAdmin')
     // 会话中角色被撤销时离开已隐藏的 tab，避免空白内容
-    expect(settingsSource).toContain('watch(() => auth.isAdmin')
-    expect(settingsSource).toContain("if (!isAdmin && ADMIN_TABS.has(activeTab.value))")
+    expect(settingsSource).toMatch(/watch\(\s*\(\) => auth\.isAdmin/)
+    expect(settingsSource).toContain('if (!isAdmin && ADMIN_TABS.has(activeTab.value))')
   })
 })

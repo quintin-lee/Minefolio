@@ -5,11 +5,13 @@
     <div class="card-header">
       <div class="summary-label">{{ label }}</div>
       <div v-if="badge" class="trend-badge" :class="badgeClass">
-        <span class="badge-arrow" v-if="badgeArrow">{{ badgeArrow }}</span>
+        <span v-if="badgeArrow" class="badge-arrow">{{ badgeArrow }}</span>
         <span>{{ badge }}</span>
       </div>
     </div>
-    <div class="summary-value tabular-nums" :class="[valueClass, { 'mf-amount-mask': maskable }]">{{ value }}</div>
+    <div class="summary-value tabular-nums" :class="[valueClass, { 'mf-amount-mask': maskable }]">
+      {{ value }}
+    </div>
     <div v-if="subtext" class="summary-subtext">{{ subtext }}</div>
   </div>
 </template>
@@ -17,18 +19,21 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-const props = withDefaults(defineProps<{
-  label: string
-  value: string | number
-  type?: 'neutral' | 'income' | 'expense' | 'asset' | 'liability' | 'highlight' | 'gain' | 'loss'
-  badge?: string
-  badgeType?: 'success' | 'danger' | 'warning' | 'primary' | 'neutral' | 'gain' | 'loss'
-  subtext?: string
-  extraClass?: string
-  maskable?: boolean
-}>(), {
-  maskable: true,
-})
+const props = withDefaults(
+  defineProps<{
+    label: string
+    value: string | number
+    type?: 'neutral' | 'income' | 'expense' | 'asset' | 'liability' | 'highlight' | 'gain' | 'loss'
+    badge?: string
+    badgeType?: 'success' | 'danger' | 'warning' | 'primary' | 'neutral' | 'gain' | 'loss'
+    subtext?: string
+    extraClass?: string
+    maskable?: boolean
+  }>(),
+  {
+    maskable: true,
+  },
+)
 
 const typeClass = computed(() => {
   const map: Record<string, string> = {
@@ -69,7 +74,9 @@ const valueClass = computed(() => {
 })
 
 const badgeClass = computed(() => {
-  const t = props.badgeType ?? (props.badge?.startsWith('+') ? 'gain' : props.badge?.startsWith('-') ? 'loss' : 'neutral')
+  const t =
+    props.badgeType ??
+    (props.badge?.startsWith('+') ? 'gain' : props.badge?.startsWith('-') ? 'loss' : 'neutral')
   return `badge-${t}`
 })
 
@@ -92,9 +99,10 @@ const badgeArrow = computed(() => {
   padding: 20px 24px;
   box-shadow: var(--mf-shadow-sm);
   border: 1px solid var(--mf-border);
-  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1),
-              box-shadow 0.22s cubic-bezier(0.4, 0, 0.2, 1),
-              border-color 0.22s ease;
+  transition:
+    transform 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 0.22s ease;
 }
 
 .summary-card:hover {
@@ -120,14 +128,31 @@ const badgeArrow = computed(() => {
   opacity: 0.6;
 }
 
-.glow-neutral { background: var(--mf-text-muted); opacity: 0.15; }
-.glow-income { background: var(--mf-income); }
-.glow-expense { background: var(--mf-expense); }
-.glow-asset { background: var(--mf-asset); }
-.glow-liability { background: var(--mf-liability); }
-.glow-highlight { background: var(--mf-accent); }
-.glow-gain { background: var(--mf-gain); }
-.glow-loss { background: var(--mf-loss); }
+.glow-neutral {
+  background: var(--mf-text-muted);
+  opacity: 0.15;
+}
+.glow-income {
+  background: var(--mf-income);
+}
+.glow-expense {
+  background: var(--mf-expense);
+}
+.glow-asset {
+  background: var(--mf-asset);
+}
+.glow-liability {
+  background: var(--mf-liability);
+}
+.glow-highlight {
+  background: var(--mf-accent);
+}
+.glow-gain {
+  background: var(--mf-gain);
+}
+.glow-loss {
+  background: var(--mf-loss);
+}
 
 .card-header {
   display: flex;
@@ -244,31 +269,31 @@ const badgeArrow = computed(() => {
   color: var(--mf-primary);
 }
 
-[data-theme="dark"] .income-text {
+[data-theme='dark'] .income-text {
   text-shadow: 0 0 12px var(--mf-income-light);
 }
 
-[data-theme="dark"] .expense-text {
+[data-theme='dark'] .expense-text {
   text-shadow: 0 0 12px var(--mf-expense-light);
 }
 
-[data-theme="dark"] .asset-text {
+[data-theme='dark'] .asset-text {
   text-shadow: 0 0 12px var(--mf-asset-light);
 }
 
-[data-theme="dark"] .liability-text {
+[data-theme='dark'] .liability-text {
   text-shadow: 0 0 12px var(--mf-liability-light);
 }
 
-[data-theme="dark"] .gain-text {
+[data-theme='dark'] .gain-text {
   text-shadow: 0 0 12px var(--mf-gain-light);
 }
 
-[data-theme="dark"] .loss-text {
+[data-theme='dark'] .loss-text {
   text-shadow: 0 0 12px var(--mf-loss-light);
 }
 
-[data-theme="dark"] .highlight-text {
+[data-theme='dark'] .highlight-text {
   text-shadow: 0 0 12px var(--mf-primary-light);
 }
 

@@ -42,6 +42,8 @@ describe('Chat auto-scroll streaming & user intent tracking', () => {
 
   it('ensures active streaming row has content-visibility visible for precise scroll calculation', () => {
     // 验证流式活跃行不被 content-visibility 截断高度计算
-    expect(chatSource).toMatch(/\.message-row\.streaming-active-row[\s\S]*?content-visibility:\s*visible/s)
+    expect(chatSource).toMatch(
+      /\.message-row\.streaming-active-row[\s\S]*?content-visibility:\s*visible/s,
+    )
   })
 })

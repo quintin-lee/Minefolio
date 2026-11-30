@@ -65,7 +65,7 @@ let chartInstance: ECharts | null = null
 const item = computed(() => marketStore.selectedDrawerIndex)
 const isPositive = computed(() => (Number(item.value?.change_percent) || 0) >= 0)
 const drawerTitle = computed(() =>
-  item.value ? `${item.value.region_flag} ${item.value.name} (${item.value.symbol})` : ''
+  item.value ? `${item.value.region_flag} ${item.value.name} (${item.value.symbol})` : '',
 )
 
 function formatNumber(val: number | string | undefined | null) {
@@ -108,7 +108,12 @@ function renderChart() {
     yAxis: {
       type: 'value',
       scale: true,
-      splitLine: { lineStyle: { type: 'dashed', color: palette.isLight ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.06)' } },
+      splitLine: {
+        lineStyle: {
+          type: 'dashed',
+          color: palette.isLight ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.06)',
+        },
+      },
       axisLabel: { color: palette.textMuted },
     },
     series: [
@@ -121,7 +126,12 @@ function renderChart() {
         lineStyle: { width: 2.5, color },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: isPositive.value ? withAlpha(palette.success, 0.35) : withAlpha(palette.danger, 0.35) },
+            {
+              offset: 0,
+              color: isPositive.value
+                ? withAlpha(palette.success, 0.35)
+                : withAlpha(palette.danger, 0.35),
+            },
             { offset: 1, color: 'rgba(0,0,0,0)' },
           ]),
         },
@@ -157,7 +167,7 @@ watch(
         chartInstance = null
       }
     }
-  }
+  },
 )
 
 onBeforeUnmount(() => {
@@ -193,8 +203,12 @@ onBeforeUnmount(() => {
   font-weight: 600;
   margin-top: 4px;
 }
-.trend-up .price-delta { color: var(--el-color-success); }
-.trend-down .price-delta { color: var(--el-color-danger); }
+.trend-up .price-delta {
+  color: var(--el-color-success);
+}
+.trend-down .price-delta {
+  color: var(--el-color-danger);
+}
 .quote-time-tag {
   font-size: 11px;
   color: var(--el-text-color-secondary);

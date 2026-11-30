@@ -82,7 +82,9 @@ describe('normalize-action, data-events & chat-panel-extractor extensions', () =
       action_type: 'update_daily_expense',
       expense_id: 18,
       amount: 150,
-      diff: [{ field: 'amount', label: '金额', before: '120.00', after: '150.00', is_amount: true }],
+      diff: [
+        { field: 'amount', label: '金额', before: '120.00', after: '150.00', is_amount: true },
+      ],
       draft_token: 'tok_upd_exp',
     })
     expect(normalized.action_type).toBe('update_daily_expense')
@@ -91,7 +93,11 @@ describe('normalize-action, data-events & chat-panel-extractor extensions', () =
   })
 
   it('maps new action types to refreshed UI domains', () => {
-    expect(mapActionTypeToDomains('delete_daily_expense')).toEqual(['expenses', 'assets', 'reports'])
+    expect(mapActionTypeToDomains('delete_daily_expense')).toEqual([
+      'expenses',
+      'assets',
+      'reports',
+    ])
     expect(mapActionTypeToDomains('set_budget')).toEqual(['expenses', 'reports'])
     expect(mapActionTypeToDomains('create_dca_plan')).toEqual(['plans'])
     expect(mapActionTypeToDomains('delete_asset')).toEqual(['assets', 'accounts', 'reports'])
@@ -146,7 +152,13 @@ describe('ActionCard.vue Diff & Danger rendering + canonical submit', () => {
             expense_id: 12,
             target_summary: '2026-11-28 · 餐饮美食 · ¥120.00',
             diff: [
-              { field: 'amount', label: '金额', before: '¥120.00', after: '¥150.00', is_amount: true },
+              {
+                field: 'amount',
+                label: '金额',
+                before: '¥120.00',
+                after: '¥150.00',
+                is_amount: true,
+              },
               { field: 'note', label: '备注', before: '午饭', after: '团队聚餐' },
             ],
             draft_token: 'tok_diff_1',
@@ -187,7 +199,9 @@ describe('ActionCard.vue Diff & Danger rendering + canonical submit', () => {
     await flushPromises()
 
     expect(wrapper.find('.action-card').classes()).toContain('is-danger')
-    expect(wrapper.find('.danger-warning-box').text()).toContain('删除后将永久移除该流水并回滚账户余额')
+    expect(wrapper.find('.danger-warning-box').text()).toContain(
+      '删除后将永久移除该流水并回滚账户余额',
+    )
     expect(wrapper.find('.danger-warning-box').text()).toContain('日常购物')
 
     const confirmBtn = wrapper.find('.confirm-btn')
@@ -329,7 +343,8 @@ describe('AiMemoryManager.vue memory & budget management', () => {
           Icon: true,
           ElDialog: {
             props: ['modelValue'],
-            template: '<div v-if="modelValue" class="el-dialog-stub"><slot /><slot name="footer" /></div>',
+            template:
+              '<div v-if="modelValue" class="el-dialog-stub"><slot /><slot name="footer" /></div>',
           },
         },
       },
@@ -352,7 +367,9 @@ describe('AiMemoryManager.vue memory & budget management', () => {
     await flushPromises()
     const textarea = wrapper.find('.el-dialog-stub textarea')
     await textarea.setValue('股票定投每月不超过 3000 元')
-    const saveBtn = wrapper.findAll('.el-dialog-stub button').find((b) => b.text().includes('保存'))!
+    const saveBtn = wrapper
+      .findAll('.el-dialog-stub button')
+      .find((b) => b.text().includes('保存'))!
     await saveBtn.trigger('click')
     await flushPromises()
     expect(createMemoryMock).toHaveBeenCalledWith(

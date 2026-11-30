@@ -60,7 +60,13 @@ const intervals = computed(() => [
   font-family: 'JetBrains Mono', monospace;
 }
 
-.gain .interval-value { color: var(--mf-gain); }
-.loss .interval-value { color: var(--mf-loss); }
-.muted .interval-value { color: var(--mf-text-muted); }
+.gain .interval-value {
+  color: var(--mf-gain);
+}
+.loss .interval-value {
+  color: var(--mf-loss);
+}
+.muted .interval-value {
+  color: var(--mf-text-muted);
+}
 </style>

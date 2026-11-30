@@ -24,34 +24,36 @@ const sampleServer: McpServer = {
 const mockAiSettings = {
   providers: [
     {
-      id: "Agnes",
-      name: "agnes",
-      base_url: "https://apihub.agnes-ai.com/v1",
+      id: 'Agnes',
+      name: 'agnes',
+      base_url: 'https://apihub.agnes-ai.com/v1',
       has_api_key: true,
       models: [
-        "agnes-2.5-pro-alpha",
-        "agnes-video-2.5-flash",
-        "agnes-3.0-flash",
-        "agnes-image-2.1-flash",
-        "agnes-video-2.5",
-        "agnes-2.0-flash",
-        "agnes-image-2.0-flash",
-        "agnes-2.5-flash",
-        "agnes-2.5-pro",
-        "agnes-2.5-pro-beta",
-        "agnes-video-v2.0",
-        "agnes-image-2.5-flash"
-      ]
-    }
+        'agnes-2.5-pro-alpha',
+        'agnes-video-2.5-flash',
+        'agnes-3.0-flash',
+        'agnes-image-2.1-flash',
+        'agnes-video-2.5',
+        'agnes-2.0-flash',
+        'agnes-image-2.0-flash',
+        'agnes-2.5-flash',
+        'agnes-2.5-pro',
+        'agnes-2.5-pro-beta',
+        'agnes-video-v2.0',
+        'agnes-image-2.5-flash',
+      ],
+    },
   ],
-  default_provider: "Agnes",
-  default_model: "agnes-3.0-flash",
+  default_provider: 'Agnes',
+  default_model: 'agnes-3.0-flash',
   context_size: 20,
-  system_prompt: ""
+  system_prompt: '',
 }
 
 vi.mock('@/api/ai-mcp', () => ({
-  listMcpServers: vi.fn().mockImplementation(() => Promise.resolve({ list: [], total: 0, page: 1, page_size: 20 })),
+  listMcpServers: vi
+    .fn()
+    .mockImplementation(() => Promise.resolve({ list: [], total: 0, page: 1, page_size: 20 })),
   listMcpScripts: vi.fn().mockImplementation(() => Promise.resolve([])),
   createMcpServer: vi.fn(),
   updateMcpServer: vi.fn(),
@@ -86,7 +88,10 @@ describe('Settings.vue AI Tab & MCP Gallery Components', () => {
   beforeEach(() => {
     localStorage.clear()
     localStorage.setItem('minefolio_token', 'test-token')
-    localStorage.setItem('minefolio_user', JSON.stringify({ id: 1, username: 'admin', created_at: '2026-01-01' }))
+    localStorage.setItem(
+      'minefolio_user',
+      JSON.stringify({ id: 1, username: 'admin', created_at: '2026-01-01' }),
+    )
   })
 
   it('mounts McpCard directly with sample server', async () => {
@@ -94,7 +99,17 @@ describe('Settings.vue AI Tab & MCP Gallery Components', () => {
     const wrapper = mount(McpCard, {
       props: {
         server: sampleServer,
-        tools: [{ id: 1, server_id: 1, tool_name: 'read_file', qualified_name: 'mcp:1:read_file', input_schema: '{}', is_mutation: 0, risk_level: 'low' }],
+        tools: [
+          {
+            id: 1,
+            server_id: 1,
+            tool_name: 'read_file',
+            qualified_name: 'mcp:1:read_file',
+            input_schema: '{}',
+            is_mutation: 0,
+            risk_level: 'low',
+          },
+        ],
       },
       global: {
         plugins: [ElementPlus],
@@ -142,8 +157,8 @@ describe('Settings.vue AI Tab & MCP Gallery Components', () => {
         config: {
           errorHandler: (err) => {
             capturedErrors.push(err)
-          }
-        }
+          },
+        },
       },
     })
 

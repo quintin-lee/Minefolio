@@ -1,6 +1,11 @@
 <template>
   <div class="chart-canvas-wrap" :style="{ minHeight: props.minHeight }">
-    <div v-if="hasData" ref="chartRef" class="chart-canvas" :style="{ minHeight: props.minHeight }"></div>
+    <div
+      v-if="hasData"
+      ref="chartRef"
+      class="chart-canvas"
+      :style="{ minHeight: props.minHeight }"
+    ></div>
     <el-empty v-else description="本月暂无收支数据" :image-size="64" />
   </div>
 </template>
@@ -11,15 +16,20 @@ import echarts, { type ECharts } from '@/utils/echarts'
 import { resolveChartPalette, shade, useChartThemeSync } from '@/utils/echarts-theme'
 import { useDisplaySettingsStore } from '@/stores/display-settings'
 
-const props = withDefaults(defineProps<{
-  data: { total_income: number; total_expense: number } | null
-  minHeight?: string
-}>(), {
-  minHeight: '280px',
-})
+const props = withDefaults(
+  defineProps<{
+    data: { total_income: number; total_expense: number } | null
+    minHeight?: string
+  }>(),
+  {
+    minHeight: '280px',
+  },
+)
 const displaySettings = useDisplaySettingsStore()
 const hasData = computed(() =>
-  Boolean(props.data && ((props.data.total_income ?? 0) > 0 || (props.data.total_expense ?? 0) > 0)),
+  Boolean(
+    props.data && ((props.data.total_income ?? 0) > 0 || (props.data.total_expense ?? 0) > 0),
+  ),
 )
 const chartRef = ref<HTMLElement>()
 let chart: ECharts | null = null
@@ -64,22 +74,19 @@ function handleResize() {
   if (chart) chart.resize()
 }
 
-watch(
-  hasData,
-  async (active) => {
-    if (!active) {
-      resizeObserver?.disconnect()
-      resizeObserver = null
-      chart?.dispose()
-      chart = null
-      return
-    }
-    await nextTick()
-    ensureChart()
-    attachResizeObserver()
-    updateChart()
-  },
-)
+watch(hasData, async (active) => {
+  if (!active) {
+    resizeObserver?.disconnect()
+    resizeObserver = null
+    chart?.dispose()
+    chart = null
+    return
+  }
+  await nextTick()
+  ensureChart()
+  attachResizeObserver()
+  updateChart()
+})
 watch(() => props.data, updateChart, { deep: true })
 watch(() => displaySettings.showAmount, updateChart)
 useChartThemeSync(updateChart)
@@ -109,7 +116,7 @@ function updateChart() {
       icon: 'roundRect',
       itemWidth: 16,
       itemHeight: 8,
-      textStyle: { color: P.textMuted }
+      textStyle: { color: P.textMuted },
     },
     grid: { left: 60, right: 20, top: 40, bottom: 20, containLabel: true },
     xAxis: {
@@ -117,15 +124,16 @@ function updateChart() {
       data: ['本月'],
       axisLine: { lineStyle: { color: P.primaryBorder } },
       axisLabel: { color: P.textMuted },
-      axisTick: { show: false }
+      axisTick: { show: false },
     },
     yAxis: {
       type: 'value',
       splitLine: { lineStyle: { type: 'dashed', color: P.primaryLight } },
       axisLabel: {
         color: P.textMuted,
-        formatter: (v: number) => (masked ? '****' : (v >= 10000 ? `${(v / 10000).toFixed(1)}w` : v.toString()))
-      }
+        formatter: (v: number) =>
+          masked ? '****' : v >= 10000 ? `${(v / 10000).toFixed(1)}w` : v.toString(),
+      },
     },
     series: [
       {
@@ -137,9 +145,9 @@ function updateChart() {
           borderRadius: [6, 6, 0, 0],
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: P.income },
-            { offset: 1, color: shade(P.income, 0.72) }
-          ])
-        }
+            { offset: 1, color: shade(P.income, 0.72) },
+          ]),
+        },
       },
       {
         name: '支出',
@@ -150,9 +158,9 @@ function updateChart() {
           borderRadius: [6, 6, 0, 0],
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: P.expense },
-            { offset: 1, color: shade(P.expense, 0.72) }
-          ])
-        }
+            { offset: 1, color: shade(P.expense, 0.72) },
+          ]),
+        },
       },
     ],
   })

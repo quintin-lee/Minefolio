@@ -175,7 +175,7 @@ export const useCategoryStore = defineStore('category', () => {
     if (expanded.value.has(pid)) {
       return parent?.children?.length
         ? parent.children
-        : allNodes.value.filter(c => Number(c.parent_id) === pid)
+        : allNodes.value.filter((c) => Number(c.parent_id) === pid)
     }
     const epoch = loadEpoch
     const rawChildren = await categoriesApi.children(pid)
@@ -183,13 +183,13 @@ export const useCategoryStore = defineStore('category', () => {
     const children = Array.isArray(rawChildren) ? rawChildren : []
     expanded.value.add(pid)
     if (parent) {
-      const seen = new Set((parent.children || []).map(c => Number(c.id)))
-      const fresh = children.filter(c => !seen.has(Number(c.id)))
+      const seen = new Set((parent.children || []).map((c) => Number(c.id)))
+      const fresh = children.filter((c) => !seen.has(Number(c.id)))
       parent.children = [...(parent.children || []), ...fresh]
       allNodes.value = [...allNodes.value]
-    } else if (!allNodes.value.some(n => Array.isArray(n.children) && n.children.length > 0)) {
+    } else if (!allNodes.value.some((n) => Array.isArray(n.children) && n.children.length > 0)) {
       const seen = collectIds(allNodes.value)
-      const fresh = children.filter(c => !seen.has(Number(c.id)))
+      const fresh = children.filter((c) => !seen.has(Number(c.id)))
       if (fresh.length > 0) {
         allNodes.value = [...allNodes.value, ...fresh]
       }
@@ -258,15 +258,21 @@ export const useCategoryStore = defineStore('category', () => {
   }
 
   /** 资产类分类列表计算属性 */
-  const assetCategories = computed(() => allNodes.value.filter(c => c.type === 'asset' || (!c.type && c.asset_type)))
+  const assetCategories = computed(() =>
+    allNodes.value.filter((c) => c.type === 'asset' || (!c.type && c.asset_type)),
+  )
   /** 收入类分类列表计算属性 */
-  const incomeCategories = computed(() => allNodes.value.filter(c => c.type === 'income'))
+  const incomeCategories = computed(() => allNodes.value.filter((c) => c.type === 'income'))
   /** 支出类分类列表计算属性 */
-  const expenseCategories = computed(() => allNodes.value.filter(c => c.type === 'expense'))
+  const expenseCategories = computed(() => allNodes.value.filter((c) => c.type === 'expense'))
   /** 包含收入与支出的分类列表计算属性 */
-  const incomeExpenseCategories = computed(() => allNodes.value.filter(c => c.type === 'income' || c.type === 'expense'))
+  const incomeExpenseCategories = computed(() =>
+    allNodes.value.filter((c) => c.type === 'income' || c.type === 'expense'),
+  )
   /** 交易流水类分类列表计算属性 */
-  const transactionCategories = computed(() => allNodes.value.filter(c => c.type === 'transaction'))
+  const transactionCategories = computed(() =>
+    allNodes.value.filter((c) => c.type === 'transaction'),
+  )
 
   /**
    * 清除本地分类缓存标记 (在分类新增、修改或删除后调用)
@@ -312,4 +318,3 @@ export const useCategoryStore = defineStore('category', () => {
     transactionCategories,
   }
 })
-

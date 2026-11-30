@@ -32,7 +32,9 @@ describe('frontend audit phase 4 fixes', () => {
 
   it('does not route sub-action endpoints like /daily-expenses/import into offline SQLite writes', async () => {
     vi.mocked(http.request).mockRejectedValueOnce(new Error('Network Error'))
-    await expect(offlineApi.post('/daily-expenses/import', { csv: 'a,b' })).rejects.toThrow('Network Error')
+    await expect(offlineApi.post('/daily-expenses/import', { csv: 'a,b' })).rejects.toThrow(
+      'Network Error',
+    )
     expect(rowsFrom(query('SELECT * FROM daily_expenses'))).toHaveLength(0)
     expect(rowsFrom(query('SELECT * FROM sync_queue'))).toHaveLength(0)
   })
@@ -41,7 +43,9 @@ describe('frontend audit phase 4 fixes', () => {
     localStorage.setItem('minefolio_pinned_sessions', JSON.stringify(['sess-1']))
     const market = useMarketStore()
     market.holdingsSummary = { base_currency: 'USD', total_in_base: 100, currencies: [] }
-    market.historyPoints = [{ rate_date: '2026-01-01', rate: 7.2, base_currency: 'CNY', target_currency: 'USD' }]
+    market.historyPoints = [
+      { rate_date: '2026-01-01', rate: 7.2, base_currency: 'CNY', target_currency: 'USD' },
+    ]
 
     const auth = useAuthStore()
     await auth.logout()

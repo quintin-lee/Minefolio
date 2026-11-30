@@ -78,7 +78,8 @@ export const enUS = {
     backToLogin: 'Back to Login',
     registerNow: 'Sign Up Now',
     oauthDividerText: 'or continue with a third-party account',
-    twoFactorHint: 'This account has two-step verification (TOTP) enabled. Enter the 6-digit code from your authenticator app or an emergency backup code:',
+    twoFactorHint:
+      'This account has two-step verification (TOTP) enabled. Enter the 6-digit code from your authenticator app or an emergency backup code:',
     twoFactorCodeLabel: 'Verification Code / Backup Code',
     twoFactorCodePlaceholder: 'e.g. 123456 or a1b2-c3d4',
     verifyAndLogin: 'Verify & Sign In',
@@ -220,10 +221,12 @@ export const enUS = {
     passwordMismatch: 'The two passwords do not match',
     passwordSuccess: 'Password changed successfully',
     exportData: 'Data Export',
-    exportHint: 'Export all transactions as a CSV file, openable in Excel or other spreadsheet software.',
+    exportHint:
+      'Export all transactions as a CSV file, openable in Excel or other spreadsheet software.',
     exportButton: 'Export Transactions CSV',
     aiTitle: 'AI Assistant Configuration',
-    aiDesc: 'Configure AI model providers and defaults. The API key is encrypted before being uploaded.',
+    aiDesc:
+      'Configure AI model providers and defaults. The API key is encrypted before being uploaded.',
     aiSave: 'Save Configuration',
     aiSaving: 'Saving...',
     aiSaved: 'AI configuration saved',
@@ -245,7 +248,8 @@ export const enUS = {
     aiSystemPrompt: 'System Prompt',
     aiSaveFailed: 'Failed to save',
     mcpTitle: 'MCP Servers',
-    mcpDesc: 'Configure external MCP (Model Context Protocol) servers. Their tools are merged into the AI tool list and routed by the mcp:[serverId] prefix.',
+    mcpDesc:
+      'Configure external MCP (Model Context Protocol) servers. Their tools are merged into the AI tool list and routed by the mcp:[serverId] prefix.',
     mcpAddServer: 'Add MCP Server',
     mcpConfirmDelete: 'Delete MCP server "{name}"? Its cached tools will also be removed.',
     mcpServerAdded: 'MCP server added',
@@ -303,9 +307,11 @@ export const enUS = {
     mcpUploadingScript: 'Uploading...',
     mcpUploadSuccess: 'Script uploaded successfully, command autofilled',
     mcpUploadFailed: 'Failed to upload script',
-    mcpUploadTypeTip: 'Supports .py / .js / .mjs / .sh files (≤ 5MB), saved to server with executable command auto-configured',
+    mcpUploadTypeTip:
+      'Supports .py / .js / .mjs / .sh files (≤ 5MB), saved to server with executable command auto-configured',
     mcpGuideTitle: 'How Stdio Commands Work',
-    mcpGuideDesc: 'Stdio mode spawns child processes directly on the server host via standard I/O pipes. Standard MCP packages (e.g. npx or uvx) run directly if Node.js or Python/uv are installed on the server/Docker container without file uploads. For custom local scripts, use "Upload Custom Script" to upload them directly to the server.',
+    mcpGuideDesc:
+      'Stdio mode spawns child processes directly on the server host via standard I/O pipes. Standard MCP packages (e.g. npx or uvx) run directly if Node.js or Python/uv are installed on the server/Docker container without file uploads. For custom local scripts, use "Upload Custom Script" to upload them directly to the server.',
     mcpUploadedScripts: 'Uploaded Scripts',
     mcpNoUploadedScripts: 'No uploaded scripts',
     mcpUseScript: 'Use Script',
@@ -335,7 +341,8 @@ export const enUS = {
     tabUserManagement: 'User Management',
     roleAdminBadge: 'System Admin',
     userMgmtTitle: 'System User Management',
-    userMgmtHint: 'Administrators can manage system accounts, assign admin roles, enable or disable users, reset passwords, and disable 2FA.',
+    userMgmtHint:
+      'Administrators can manage system accounts, assign admin roles, enable or disable users, reset passwords, and disable 2FA.',
     userMgmtCreate: 'New User',
     userMgmtCreateTitle: 'Create System User',
     userMgmtTotal: 'Total Users',
@@ -370,14 +377,18 @@ export const enUS = {
     userMgmtResetPwdSuccess: 'Password reset; existing sessions invalidated',
     userMgmtDisable2faSuccess: 'Two-step verification disabled for user',
     userMgmtDeleteSuccess: 'User deleted',
-    userMgmtConfirmPromote: 'Promote "{name}" to system administrator? Admins can manage global AI settings and all users.',
+    userMgmtConfirmPromote:
+      'Promote "{name}" to system administrator? Admins can manage global AI settings and all users.',
     userMgmtConfirmDemote: 'Remove administrator privileges from "{name}"?',
-    userMgmtConfirmDisable: 'Disable "{name}"? The user will be signed out immediately and unable to log in.',
+    userMgmtConfirmDisable:
+      'Disable "{name}"? The user will be signed out immediately and unable to log in.',
     userMgmtConfirmEnable: 'Re-enable "{name}"?',
     userMgmtConfirmDisable2fa: 'Force disable two-step verification for "{name}"?',
-    userMgmtConfirmDelete: 'Permanently delete user "{name}"? All owned ledgers, assets, and transactions will be permanently removed!',
+    userMgmtConfirmDelete:
+      'Permanently delete user "{name}"? All owned ledgers, assets, and transactions will be permanently removed!',
     imBotTitle: 'QQ & WeChat Chatbots',
-    imBotDesc: 'Query holdings and cashflow via QQ (OneBot/NapCat) or WeChat personal chatbots. Read-only by default; writes require explicit opt-in and short-code confirmation.',
+    imBotDesc:
+      'Query holdings and cashflow via QQ (OneBot/NapCat) or WeChat personal chatbots. Read-only by default; writes require explicit opt-in and short-code confirmation.',
     generateBindToken: 'Generate 5-min Bind Token',
     generatingToken: 'Generating...',
     bindTokenTitle: 'One-time Bind Code',
@@ -398,11 +409,15 @@ export const enUS = {
     noBindings: 'No linked QQ or WeChat accounts yet',
     tokenExpired: 'Bind token has expired, please regenerate',
     ilinkSectionTitle: 'WeChat Bot (iLink Isolated Instance)',
-    ilinkSectionDesc: 'Each Minefolio user can run 1 isolated iLink WeChat bot instance. Scan with a dedicated WeChat bot account; credentials stay on the gateway and only respond to your own WeChat DMs. Query-only by default; bookkeeping can be enabled on demand.',
+    ilinkSectionDesc:
+      'Each Minefolio user can run 1 isolated iLink WeChat bot instance. Scan with a dedicated WeChat bot account; credentials stay on the gateway and only respond to your own WeChat DMs. Query-only by default; bookkeeping can be enabled on demand.',
     ilinkCreateBtn: 'Create WeChat Bot',
-    ilinkDedicatedNotice: 'You must use a dedicated WeChat bot account; each Minefolio account supports 1 WeChat iLink instance.',
-    ilinkGatewayNotConfigured: 'iLink gateway is not configured: set MINEFOLIO_GATEWAY_TOKEN on the backend and start the ilink-gateway service.',
-    ilinkGatewayOfflineDeleteHint: 'Instance removed from backend; if the gateway is offline, local credentials will be purged once it reconnects.',
+    ilinkDedicatedNotice:
+      'You must use a dedicated WeChat bot account; each Minefolio account supports 1 WeChat iLink instance.',
+    ilinkGatewayNotConfigured:
+      'iLink gateway is not configured: set MINEFOLIO_GATEWAY_TOKEN on the backend and start the ilink-gateway service.',
+    ilinkGatewayOfflineDeleteHint:
+      'Instance removed from backend; if the gateway is offline, local credentials will be purged once it reconnects.',
     ilinkStatusPending: 'Starting gateway',
     ilinkStatusQrReady: 'Scan QR code with WeChat',
     ilinkStatusScanned: 'Scanned — confirm on phone',
@@ -423,20 +438,24 @@ export const enUS = {
     ilinkEnable: 'Enable',
     ilinkDisable: 'Disable',
     ilinkDelete: 'Delete Instance',
-    ilinkDeleteConfirm: 'Delete this WeChat bot instance and unlink its WeChat binding? Gateway state will be wiped on next reconcile.',
+    ilinkDeleteConfirm:
+      'Delete this WeChat bot instance and unlink its WeChat binding? Gateway state will be wiped on next reconcile.',
     ilinkQrWaiting: 'Waiting for gateway to generate QR code...',
     ilinkCapability: 'WeChat bookkeeping',
     ilinkCapabilityReadonly: 'Read-only (query only)',
     ilinkCapabilityConfirm: 'Query + short-code bookkeeping',
-    ilinkCapabilityHint: 'When enabled, say "log lunch 30 CNY" in WeChat; the bot replies with a short code, and only replying "confirm XXXXXXXX" writes the entry. Confirmation never goes through the AI.',
+    ilinkCapabilityHint:
+      'When enabled, say "log lunch 30 CNY" in WeChat; the bot replies with a short code, and only replying "confirm XXXXXXXX" writes the entry. Confirmation never goes through the AI.',
     ilinkCapabilityEnableTitle: 'Enable WeChat bookkeeping?',
-    ilinkCapabilityEnableConfirm: 'Your own WeChat DMs will be able to book entries into the default ledger via short-code confirmation. Only proceed if this is your dedicated bot account.',
+    ilinkCapabilityEnableConfirm:
+      'Your own WeChat DMs will be able to book entries into the default ledger via short-code confirmation. Only proceed if this is your dedicated bot account.',
     ilinkCapabilityEnableBtn: 'Enable',
     ilinkCapabilityDisableBtn: 'Disable',
     ilinkCapabilityUpdated: 'Capability updated',
     ilinkCapabilityFailed: 'Failed to update capability',
     backupTitle: 'Database & Disaster Recovery',
-    backupHint: 'Leverages SQLite online chunked hot backup (100 pages per step with 1ms lock yield, zero blocking on reads/writes) and automatic retention rotation to ensure NAS data reliability.',
+    backupHint:
+      'Leverages SQLite online chunked hot backup (100 pages per step with 1ms lock yield, zero blocking on reads/writes) and automatic retention rotation to ensure NAS data reliability.',
     dbDriver: 'Database Engine',
     dbSize: 'Main DB Size',
     walSize: 'WAL Log Size',
@@ -451,7 +470,8 @@ export const enUS = {
     backupTime: 'Created At',
     download: 'Download',
     downloadFailed: 'Failed to download backup',
-    deleteBackupConfirm: 'Are you sure you want to permanently delete backup "{name}"? This action cannot be undone.',
+    deleteBackupConfirm:
+      'Are you sure you want to permanently delete backup "{name}"? This action cannot be undone.',
     deleteBackupSuccess: 'Backup deleted successfully',
     deleteBackupFailed: 'Failed to delete backup',
     noBackups: 'No backup snapshots found',
@@ -477,7 +497,8 @@ export const enUS = {
     importRulesTitle: 'Smart Rules for Bill Import',
     resetDefaultRules: 'Restore Default Rules',
     newRule: 'New Rule',
-    importRulesHint: 'When importing CSV statements, the system matches keywords by priority and categorizes transactions automatically to reduce manual work.',
+    importRulesHint:
+      'When importing CSV statements, the system matches keywords by priority and categorizes transactions automatically to reduce manual work.',
     ruleKeywordCol: 'Keyword',
     ruleKeywordField: 'Keyword',
     ruleMatchField: 'Match Field',
@@ -505,11 +526,14 @@ export const enUS = {
     rulesRestored: 'Default rules restored',
     saveFailed: 'Save failed',
     marketSyncTitle: 'Market Sync & Network Proxy',
-    marketSyncHint: 'Configure a network proxy for external market data sources (optional for overseas US stocks or crypto sources), and view market sync scheduling status.',
+    marketSyncHint:
+      'Configure a network proxy for external market data sources (optional for overseas US stocks or crypto sources), and view market sync scheduling status.',
     httpProxyLabel: 'HTTP Proxy',
-    httpProxyPlaceholder: 'e.g. http://127.0.0.1:7890 or socks5://127.0.0.1:1080 (leave empty for direct connection)',
+    httpProxyPlaceholder:
+      'e.g. http://127.0.0.1:7890 or socks5://127.0.0.1:1080 (leave empty for direct connection)',
     autoSyncMode: 'Auto Sync Mode',
-    syncTradingHours: 'Smart market hours (refresh during market hours + nightly fund settlement, recommended)',
+    syncTradingHours:
+      'Smart market hours (refresh during market hours + nightly fund settlement, recommended)',
     syncFixedInterval: 'Fixed interval all day',
     syncManualOnly: 'Manual sync only',
     syncCycle: 'Sync Interval',
@@ -527,9 +551,11 @@ export const enUS = {
     twoFactorStatusOff: 'Disabled',
     enableTwoFactor: 'Enable Two-Step Verification',
     disableTwoFactor: 'Disable Two-Step Verification',
-    twoFactorDesc: 'Two-step verification protects your self-hosted finance ledger with time-based one-time passwords (TOTP). Once enabled, signing in requires a 6-digit code from apps such as Google Authenticator, 1Password, or Microsoft Authenticator.',
+    twoFactorDesc:
+      'Two-step verification protects your self-hosted finance ledger with time-based one-time passwords (TOTP). Once enabled, signing in requires a 6-digit code from apps such as Google Authenticator, 1Password, or Microsoft Authenticator.',
     setupTwoFactorTitle: 'Set Up Two-Step Verification (TOTP)',
-    stepScanHint: 'Scan the QR code with an authenticator app (e.g. Google Authenticator / 1Password):',
+    stepScanHint:
+      'Scan the QR code with an authenticator app (e.g. Google Authenticator / 1Password):',
     stepManualHint: 'Or enter the key manually in your authenticator:',
     copy: 'Copy',
     stepVerifyHint: 'Enter the 6-digit code shown in your authenticator app to activate:',
@@ -537,7 +563,8 @@ export const enUS = {
     confirmActivate: 'Confirm & Activate',
     backupCodesTitle: 'Two-Step Verification Backup Codes',
     backupCodesAlertTitle: 'Save these backup codes now!',
-    backupCodesAlertDesc: 'If you lose your phone or cannot get a verification code, you can sign in with a backup code. Each backup code can only be used once.',
+    backupCodesAlertDesc:
+      'If you lose your phone or cannot get a verification code, you can sign in with a backup code. Each backup code can only be used once.',
     downloadBackupCodes: 'Download Backup Codes (.txt)',
     copyAll: 'Copy All',
     backupCodesSaved: 'I Have Saved Them',
@@ -545,9 +572,11 @@ export const enUS = {
     secretCopied: 'Secret copied to clipboard',
     twoFactorEnabledMsg: 'Two-step verification enabled! Please keep your backup codes safe',
     activationFailed: 'Wrong verification code; activation failed',
-    disableConfirmMsg: 'Disable two-step verification? Your account will drop to password-only protection.',
+    disableConfirmMsg:
+      'Disable two-step verification? Your account will drop to password-only protection.',
     disableConfirmTitle: 'Disable Two-Step Verification',
-    disablePasswordPromptMsg: 'Enter your account password to confirm disabling two-step verification:',
+    disablePasswordPromptMsg:
+      'Enter your account password to confirm disabling two-step verification:',
     passwordRequired: 'Password is required',
     confirmDisable: 'Confirm Disable',
     twoFactorDisabled: 'Two-step verification disabled',
@@ -566,7 +595,8 @@ export const enUS = {
     aiApiKeyConfigured: 'API key configured (encrypted in transit)',
     aiApiKeyNotSet: 'No API key set',
     aiProviderIdRequired: 'Provider ID cannot be empty',
-    aiStagedHint: 'Provider config staged. Click the "Save Configuration" button below to commit it.',
+    aiStagedHint:
+      'Provider config staged. Click the "Save Configuration" button below to commit it.',
     aiProviderIdFillFirst: 'Please fill in the provider ID first',
     aiTestSuccess: 'Connection test successful ({ms}ms)',
     aiTestFailedDetail: 'Connection test failed: {message}',

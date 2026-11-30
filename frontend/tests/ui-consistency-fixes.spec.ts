@@ -83,13 +83,19 @@ describe('financial semantic tokens and zero-value handling', () => {
   })
 
   it('renders SummaryCard with neutral-value for neutral type and semantic classes for asset/liability', () => {
-    const neutralCard = mount(SummaryCard, { props: { label: '总资产', value: '¥0.00', type: 'neutral' } })
+    const neutralCard = mount(SummaryCard, {
+      props: { label: '总资产', value: '¥0.00', type: 'neutral' },
+    })
     expect(neutralCard.find('.summary-value').classes()).toContain('neutral-value')
 
-    const assetCard = mount(SummaryCard, { props: { label: '总资产', value: '¥100.00', type: 'asset' } })
+    const assetCard = mount(SummaryCard, {
+      props: { label: '总资产', value: '¥100.00', type: 'asset' },
+    })
     expect(assetCard.find('.summary-value').classes()).toContain('asset-text')
 
-    const liabilityCard = mount(SummaryCard, { props: { label: '总负债', value: '¥50.00', type: 'liability' } })
+    const liabilityCard = mount(SummaryCard, {
+      props: { label: '总负债', value: '¥50.00', type: 'liability' },
+    })
     expect(liabilityCard.find('.summary-value').classes()).toContain('liability-text')
   })
 })
@@ -189,7 +195,11 @@ describe('Reports.vue empty state detection for zero-filled backend payloads', (
       by_tag: [],
       daily_breakdown: [],
     })
-    reportMocks.expenseTrend.mockResolvedValue({ labels: ['2026-11'], income: [10000], expense: [2500] })
+    reportMocks.expenseTrend.mockResolvedValue({
+      labels: ['2026-11'],
+      income: [10000],
+      expense: [2500],
+    })
     reportMocks.assetTrend.mockResolvedValue({
       period: '30d',
       labels: ['2026-10-28', '2026-11-27'],
@@ -279,7 +289,8 @@ describe('Transactions.vue compact narrow-screen columns and neutral zero cards'
           stubs: {
             SummaryCard: {
               props: ['label', 'value', 'type'],
-              template: '<div class="stub-summary" :data-label="label" :data-type="type">{{ value }}</div>',
+              template:
+                '<div class="stub-summary" :data-label="label" :data-type="type">{{ value }}</div>',
             },
             'el-row': { template: '<div><slot /></div>' },
             'el-col': { template: '<div><slot /></div>' },
@@ -293,7 +304,10 @@ describe('Transactions.vue compact narrow-screen columns and neutral zero cards'
             'el-cascader': { template: '<input />' },
             'el-button': { template: '<button><slot /></button>' },
             'el-table': { template: '<div><slot /></div>' },
-            'el-table-column': { props: ['label'], template: '<div class="stub-col" :data-col="label" />' },
+            'el-table-column': {
+              props: ['label'],
+              template: '<div class="stub-col" :data-col="label" />',
+            },
             'el-pagination': { template: '<div />' },
             'el-dialog': { template: '<div><slot /><slot name="footer" /></div>' },
             'el-steps': { template: '<div />' },

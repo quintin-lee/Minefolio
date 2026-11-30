@@ -5,9 +5,7 @@
       <h2 class="error-title">页面未找到 / Page Not Found</h2>
       <p class="error-desc">抱歉，您访问的页面不存在或已被移除。</p>
       <div class="actions">
-        <el-button type="primary" size="large" @click="goHome">
-          返回主页 / Back Home
-        </el-button>
+        <el-button type="primary" size="large" @click="goHome"> 返回主页 / Back Home </el-button>
       </div>
     </div>
   </div>
@@ -48,7 +46,11 @@ function goHome() {
   font-weight: 800;
   line-height: 1;
   margin: 0 0 16px;
-  background: linear-gradient(135deg, var(--mf-primary, #3b82f6) 0%, var(--mf-accent, #6366f1) 100%);
+  background: linear-gradient(
+    135deg,
+    var(--mf-primary, #3b82f6) 0%,
+    var(--mf-accent, #6366f1) 100%
+  );
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }

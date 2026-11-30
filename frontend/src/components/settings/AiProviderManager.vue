@@ -10,40 +10,79 @@
         <div class="provider-header">
           <div class="provider-title-wrap">
             <span class="provider-name">{{ provider.name || provider.id }}</span>
-            <el-tag size="small" :type="provider.testResult?.success ? 'success' : 'danger'" v-if="provider.testResult">
-              {{ provider.testResult.success ? `${provider.testResult.latency_ms}ms` : provider.testResult.message }}
+            <el-tag
+              v-if="provider.testResult"
+              size="small"
+              :type="provider.testResult?.success ? 'success' : 'danger'"
+            >
+              {{
+                provider.testResult.success
+                  ? `${provider.testResult.latency_ms}ms`
+                  : provider.testResult.message
+              }}
             </el-tag>
           </div>
           <div class="provider-actions">
-              <el-button text size="small" @click="toggleEdit(index)" :aria-label="t('common.edit')">
-                <el-icon><Edit /></el-icon>
-              </el-button>
-              <el-button text size="small" class="delete-btn" @click="removeProvider(index)" :aria-label="t('common.delete')">
-                <el-icon><Delete /></el-icon>
-              </el-button>
+            <el-button text size="small" :aria-label="t('common.edit')" @click="toggleEdit(index)">
+              <el-icon><Edit /></el-icon>
+            </el-button>
+            <el-button
+              text
+              size="small"
+              class="delete-btn"
+              :aria-label="t('common.delete')"
+              @click="removeProvider(index)"
+            >
+              <el-icon><Delete /></el-icon>
+            </el-button>
           </div>
         </div>
-        <el-form v-if="editIndex === index" :model="provider" label-width="100px" :label-position="labelPosition" class="provider-form">
+        <el-form
+          v-if="editIndex === index"
+          :model="provider"
+          label-width="100px"
+          :label-position="labelPosition"
+          class="provider-form"
+        >
           <el-form-item :label="t('settings.aiProviderId')">
-            <el-input v-model="provider.id" :disabled="provider.id.length > 0 && provider.has_api_key" :placeholder="t('settings.aiProviderIdPlaceholder')" />
+            <el-input
+              v-model="provider.id"
+              :disabled="provider.id.length > 0 && provider.has_api_key"
+              :placeholder="t('settings.aiProviderIdPlaceholder')"
+            />
           </el-form-item>
           <el-form-item :label="t('settings.aiProviderName')">
-            <el-input v-model="provider.name" :placeholder="t('settings.aiProviderNamePlaceholder')" />
+            <el-input
+              v-model="provider.name"
+              :placeholder="t('settings.aiProviderNamePlaceholder')"
+            />
           </el-form-item>
           <el-form-item :label="t('settings.aiBaseUrl')">
-            <el-input v-model="provider.base_url" :placeholder="t('settings.aiBaseUrlPlaceholder')" />
+            <el-input
+              v-model="provider.base_url"
+              :placeholder="t('settings.aiBaseUrlPlaceholder')"
+            />
           </el-form-item>
           <el-form-item :label="t('settings.aiApiKey')">
             <el-input
               v-model="provider.api_key"
               type="password"
               show-password
-              :placeholder="provider.has_api_key ? t('settings.aiApiKeyMaskedPlaceholder') : t('settings.aiApiKeyEmptyPlaceholder')"
+              :placeholder="
+                provider.has_api_key
+                  ? t('settings.aiApiKeyMaskedPlaceholder')
+                  : t('settings.aiApiKeyEmptyPlaceholder')
+              "
             />
           </el-form-item>
           <el-form-item :label="t('settings.aiModels')">
             <div class="models-input-wrap">
-              <el-input v-model="provider.modelsStr" type="textarea" :rows="2" :placeholder="t('settings.aiModelPlaceholder')" />
+              <el-input
+                v-model="provider.modelsStr"
+                type="textarea"
+                :rows="2"
+                :placeholder="t('settings.aiModelPlaceholder')"
+              />
               <div class="models-actions">
                 <el-button
                   size="small"
@@ -69,7 +108,9 @@
                 </el-button>
               </div>
               <div class="right-actions">
-                <el-button type="primary" size="small" @click="saveProvider(index)">{{ t('settings.aiOk') }}</el-button>
+                <el-button type="primary" size="small" @click="saveProvider(index)">{{
+                  t('settings.aiOk')
+                }}</el-button>
                 <el-button size="small" @click="cancelEdit">{{ t('common.cancel') }}</el-button>
               </div>
             </div>
@@ -77,9 +118,23 @@
         </el-form>
         <div v-else class="provider-details">
           <el-tag size="small" class="meta-tag">ID: {{ provider.id }}</el-tag>
-          <el-tag size="small" class="meta-tag" v-if="provider.modelsStr">{{ t('settings.aiModelTag', { models: provider.modelsStr }) }}</el-tag>
-          <el-tag size="small" :type="(provider.has_api_key || (provider.api_key && provider.api_key.trim())) ? 'success' : 'info'" class="meta-tag">
-            {{ (provider.has_api_key || (provider.api_key && provider.api_key.trim())) ? t('settings.aiApiKeyConfigured') : t('settings.aiApiKeyNotSet') }}
+          <el-tag v-if="provider.modelsStr" size="small" class="meta-tag">{{
+            t('settings.aiModelTag', { models: provider.modelsStr })
+          }}</el-tag>
+          <el-tag
+            size="small"
+            :type="
+              provider.has_api_key || (provider.api_key && provider.api_key.trim())
+                ? 'success'
+                : 'info'
+            "
+            class="meta-tag"
+          >
+            {{
+              provider.has_api_key || (provider.api_key && provider.api_key.trim())
+                ? t('settings.aiApiKeyConfigured')
+                : t('settings.aiApiKeyNotSet')
+            }}
           </el-tag>
           <el-button
             size="small"
@@ -93,7 +148,13 @@
           </el-button>
         </div>
       </div>
-      <el-button type="primary" plain @click="addProvider" class="add-provider-btn" :aria-label="t('settings.aiAddProvider')">
+      <el-button
+        type="primary"
+        plain
+        class="add-provider-btn"
+        :aria-label="t('settings.aiAddProvider')"
+        @click="addProvider"
+      >
         <el-icon><Plus /></el-icon>
         {{ t('settings.aiAddProvider') }}
       </el-button>
@@ -101,11 +162,16 @@
 
     <el-divider />
 
-    <el-form :model="aiForm" label-width="120px" :label-position="labelPosition" class="premium-form">
+    <el-form
+      :model="aiForm"
+      label-width="120px"
+      :label-position="labelPosition"
+      class="premium-form"
+    >
       <el-form-item :label="t('settings.aiDefaultProvider')">
         <el-select v-model="aiForm.default_provider" style="width: 100%">
           <el-option
-            v-for="p in providerList.filter(item => item.id?.trim())"
+            v-for="p in providerList.filter((item) => item.id?.trim())"
             :key="p._uid"
             :label="p.name || p.id"
             :value="p.id"
@@ -114,19 +180,20 @@
       </el-form-item>
       <el-form-item :label="t('settings.aiDefaultModel')">
         <el-select v-model="aiForm.default_model" style="width: 100%">
-          <el-option
-            v-for="m in allModels"
-            :key="m"
-            :label="m"
-            :value="m"
-          />
+          <el-option v-for="m in allModels" :key="m" :label="m" :value="m" />
         </el-select>
       </el-form-item>
       <el-form-item :label="t('settings.aiContextSize')">
         <el-input-number v-model="aiForm.context_size" :min="5" :max="100" :step="5" />
       </el-form-item>
       <el-form-item :label="t('settings.aiSystemPrompt')">
-        <el-input v-model="aiForm.system_prompt" type="textarea" :rows="8" :maxlength="2000" show-word-limit />
+        <el-input
+          v-model="aiForm.system_prompt"
+          type="textarea"
+          :rows="8"
+          :maxlength="2000"
+          show-word-limit
+        />
       </el-form-item>
       <el-form-item label="AI 数据隐私模式">
         <el-select v-model="aiForm.privacy_mode" style="width: 100%">
@@ -138,11 +205,13 @@
           />
         </el-select>
         <div class="privacy-mode-hint">
-          开启「纯比例模式」后，真实金额与持仓份额不会离开服务器，同时锁定为只读比例分析（当前生效：{{ effectivePrivacyMode }}）。
+          开启「纯比例模式」后，真实金额与持仓份额不会离开服务器，同时锁定为只读比例分析（当前生效：{{
+            effectivePrivacyMode
+          }}）。
         </div>
       </el-form-item>
       <el-form-item>
-        <el-button type="primary" @click="saveAiSettings" :loading="aiSaving">
+        <el-button type="primary" :loading="aiSaving" @click="saveAiSettings">
           {{ aiSaving ? t('settings.aiSaving') : t('settings.aiSave') }}
         </el-button>
       </el-form-item>
@@ -195,8 +264,12 @@ const aiForm = reactive({
 
 const allModels = computed(() => {
   const models = new Set<string>()
-  providerList.value.forEach(p => {
-    p.modelsStr.split(',').map(s => s.trim()).filter(Boolean).forEach(m => models.add(m))
+  providerList.value.forEach((p) => {
+    p.modelsStr
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .forEach((m) => models.add(m))
   })
   return Array.from(models)
 })
@@ -204,7 +277,9 @@ const allModels = computed(() => {
 async function loadAiSettings() {
   try {
     const raw = await getSettings()
-    const settings = (raw && typeof raw === 'object' && 'data' in raw ? (raw as { data: AiSettings }).data : raw) as AiSettings
+    const settings = (
+      raw && typeof raw === 'object' && 'data' in raw ? (raw as { data: AiSettings }).data : raw
+    ) as AiSettings
     if (settings) {
       aiForm.default_provider = settings.default_provider || ''
       aiForm.default_model = settings.default_model || ''
@@ -236,7 +311,13 @@ function toggleEdit(index: number) {
 function cancelEdit() {
   const idx = editIndex.value
   const current = idx >= 0 ? providerList.value[idx] : undefined
-  if (current && !current.id?.trim() && !current.name?.trim() && !current.base_url?.trim() && !current.api_key?.trim()) {
+  if (
+    current &&
+    !current.id?.trim() &&
+    !current.name?.trim() &&
+    !current.base_url?.trim() &&
+    !current.api_key?.trim()
+  ) {
     providerList.value.splice(idx, 1)
   }
   editIndex.value = -1
@@ -372,9 +453,12 @@ async function saveAiSettings() {
           base_url: p.base_url,
           api_key_enc,
           api_key: api_key_enc,
-          models: p.modelsStr.split(',').map(s => s.trim()).filter(Boolean),
+          models: p.modelsStr
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
         }
-      })
+      }),
     )
 
     await updateSettings({

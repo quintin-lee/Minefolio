@@ -5,7 +5,7 @@
     </div>
     <p class="export-hint">{{ $t('settings.themeHint') }}</p>
 
-    <el-radio-group v-model="theme.mode" size="large" style="margin-bottom: 16px;">
+    <el-radio-group v-model="theme.mode" size="large" style="margin-bottom: 16px">
       <el-radio value="dark">
         <div class="theme-option">
           <Icon icon="ph:moon-stars" width="20" />
@@ -28,7 +28,9 @@
 
     <el-form label-width="120px" :label-position="labelPosition" class="premium-form">
       <el-form-item :label="$t('settings.currentTheme')">
-        <el-text type="primary">{{ theme.resolvedTheme === 'dark' ? $t('settings.dark') : $t('settings.light') }}</el-text>
+        <el-text type="primary">{{
+          theme.resolvedTheme === 'dark' ? $t('settings.dark') : $t('settings.light')
+        }}</el-text>
       </el-form-item>
 
       <el-form-item :label="$t('settings.showAmount')">
@@ -54,9 +56,12 @@ const { labelPosition } = useResponsiveFormLabel()
 const theme = useThemeStore()
 const displaySettings = useDisplaySettingsStore()
 
-watch(() => theme.mode, (newMode) => {
-  theme.setMode(newMode)
-})
+watch(
+  () => theme.mode,
+  (newMode) => {
+    theme.setMode(newMode)
+  },
+)
 </script>
 
 <style scoped>

@@ -11,12 +11,7 @@
         <div class="toolbar-left">
           <span class="total-badge">共 {{ total }} 次历史执行记录</span>
         </div>
-        <el-button
-          plain
-          size="small"
-          :loading="loading"
-          @click="fetchLogs"
-        >
+        <el-button plain size="small" :loading="loading" @click="fetchLogs">
           <Icon icon="ph:arrows-clockwise" class="btn-icon" />
           刷新
         </el-button>
@@ -33,90 +28,87 @@
           header-cell-class-name="premium-header"
           empty-text="暂无历史执行记录"
         >
-        <el-table-column type="expand">
-          <template #default="{ row }">
-            <div class="expanded-detail">
-              <div v-if="row.error_message" class="error-box">
-                <div class="box-title">
-                  <Icon icon="ph:warning-circle-bold" class="error-icon" />
-                  异常报错堆栈
+          <el-table-column type="expand">
+            <template #default="{ row }">
+              <div class="expanded-detail">
+                <div v-if="row.error_message" class="error-box">
+                  <div class="box-title">
+                    <Icon icon="ph:warning-circle-bold" class="error-icon" />
+                    异常报错堆栈
+                  </div>
+                  <pre class="error-pre">{{ row.error_message }}</pre>
                 </div>
-                <pre class="error-pre">{{ row.error_message }}</pre>
-              </div>
 
-              <div v-if="row.output_summary" class="summary-box">
-                <div class="box-title">
-                  <Icon icon="ph:file-text-bold" class="summary-icon" />
-                  生成简报 Markdown 内容 (已推送微信)
+                <div v-if="row.output_summary" class="summary-box">
+                  <div class="box-title">
+                    <Icon icon="ph:file-text-bold" class="summary-icon" />
+                    生成简报 Markdown 内容 (已推送微信)
+                  </div>
+                  <!-- eslint-disable-next-line vue/no-v-html -- rendered via renderSafeMarkdown (DOMPurify) -->
+                  <div class="markdown-preview" v-html="renderedLogOutputs.get(row.id) || ''" />
                 </div>
-                <div class="markdown-preview" v-html="renderedLogOutputs.get(row.id) || ''" />
+
+                <div v-if="!row.error_message && !row.output_summary" class="empty-detail">
+                  暂无额外输出信息
+                </div>
               </div>
+            </template>
+          </el-table-column>
 
-              <div v-if="!row.error_message && !row.output_summary" class="empty-detail">
-                暂无额外输出信息
+          <el-table-column label="执行时间" min-width="155">
+            <template #default="{ row }">
+              <div class="time-cell">
+                <span class="time-text tabular-nums">{{ row.started_at }}</span>
               </div>
-            </div>
-          </template>
-        </el-table-column>
+            </template>
+          </el-table-column>
 
-        <el-table-column label="执行时间" min-width="155">
-          <template #default="{ row }">
-            <div class="time-cell">
-              <span class="time-text tabular-nums">{{ row.started_at }}</span>
-            </div>
-          </template>
-        </el-table-column>
+          <el-table-column
+            label="触发原因"
+            prop="trigger_reason"
+            min-width="120"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              <el-tag size="small" type="info" effect="plain">
+                {{ formatTriggerReason(row.trigger_reason) }}
+              </el-tag>
+            </template>
+          </el-table-column>
 
-        <el-table-column label="触发原因" prop="trigger_reason" min-width="120" show-overflow-tooltip>
-          <template #default="{ row }">
-            <el-tag size="small" type="info" effect="plain">
-              {{ formatTriggerReason(row.trigger_reason) }}
-            </el-tag>
-          </template>
-        </el-table-column>
+          <el-table-column label="耗时" width="90">
+            <template #default="{ row }">
+              <span class="duration-text tabular-nums">{{ formatDuration(row.duration_ms) }}</span>
+            </template>
+          </el-table-column>
 
-        <el-table-column label="耗时" width="90">
-          <template #default="{ row }">
-            <span class="duration-text tabular-nums">{{ formatDuration(row.duration_ms) }}</span>
-          </template>
-        </el-table-column>
+          <el-table-column label="执行状态" width="95">
+            <template #default="{ row }">
+              <el-tag size="small" :type="getStatusType(row.status)" effect="light">
+                {{ getStatusLabel(row.status) }}
+              </el-tag>
+            </template>
+          </el-table-column>
 
-        <el-table-column label="执行状态" width="95">
-          <template #default="{ row }">
-            <el-tag
-              size="small"
-              :type="getStatusType(row.status)"
-              effect="light"
-            >
-              {{ getStatusLabel(row.status) }}
-            </el-tag>
-          </template>
-        </el-table-column>
+          <el-table-column label="推送状态" width="95">
+            <template #default="{ row }">
+              <el-tag
+                size="small"
+                :type="getNotifyStatusType(row.notification_status)"
+                effect="light"
+              >
+                {{ getNotifyStatusLabel(row.notification_status) }}
+              </el-tag>
+            </template>
+          </el-table-column>
 
-        <el-table-column label="推送状态" width="95">
-          <template #default="{ row }">
-            <el-tag
-              size="small"
-              :type="getNotifyStatusType(row.notification_status)"
-              effect="light"
-            >
-              {{ getNotifyStatusLabel(row.notification_status) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-
-        <el-table-column label="操作" width="70" fixed="right">
-          <template #default="{ row }">
-            <el-button
-              type="primary"
-              link
-              size="small"
-              @click="previewLog(row as any)"
-            >
-              详情
-            </el-button>
-          </template>
-        </el-table-column>
+          <el-table-column label="操作" width="70" fixed="right">
+            <template #default="{ row }">
+              <el-button type="primary" link size="small" @click="previewLog(row as any)">
+                详情
+              </el-button>
+            </template>
+          </el-table-column>
         </el-table>
       </div>
 
@@ -147,7 +139,9 @@
       <div v-if="selectedLog" class="preview-dialog-content">
         <div class="meta-banner">
           <span class="tabular-nums"><b>触发时间:</b> {{ selectedLog.started_at }}</span>
-          <span class="tabular-nums"><b>耗时:</b> {{ formatDuration(selectedLog.duration_ms) }}</span>
+          <span class="tabular-nums"
+            ><b>耗时:</b> {{ formatDuration(selectedLog.duration_ms) }}</span
+          >
           <span><b>执行状态:</b> {{ getStatusLabel(selectedLog.status) }}</span>
           <span><b>推送状态:</b> {{ getNotifyStatusLabel(selectedLog.notification_status) }}</span>
         </div>
@@ -165,6 +159,7 @@
             <Icon icon="ph:file-text-bold" class="summary-icon" />
             生成的研报内容
           </div>
+          <!-- eslint-disable-next-line vue/no-v-html -- rendered via renderSafeMarkdown (DOMPurify) -->
           <div class="markdown-preview" v-html="selectedLogHtml" />
         </div>
       </div>
@@ -337,7 +332,7 @@ const selectedLogHtml = computed(() => {
 })
 
 defineExpose({
-  open
+  open,
 })
 </script>
 

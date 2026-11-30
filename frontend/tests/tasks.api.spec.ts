@@ -32,10 +32,26 @@ describe('tasks API & pollTask', () => {
   it('polls until task status becomes completed and forwards progress', async () => {
     const onProgress = vi.fn()
     vi.mocked(http.get)
-      .mockResolvedValueOnce({ id: 9, status: 'running', progress: 40, message: '执行中', result: null })
-      .mockResolvedValueOnce({ id: 9, status: 'completed', progress: 100, message: '已完成', result: { synced_count: 2 } })
+      .mockResolvedValueOnce({
+        id: 9,
+        status: 'running',
+        progress: 40,
+        message: '执行中',
+        result: null,
+      })
+      .mockResolvedValueOnce({
+        id: 9,
+        status: 'completed',
+        progress: 100,
+        message: '已完成',
+        result: { synced_count: 2 },
+      })
 
-    const res = await pollTask<{ synced_count: number }>(9, { intervalMs: 1, timeoutMs: 2000, onProgress })
+    const res = await pollTask<{ synced_count: number }>(9, {
+      intervalMs: 1,
+      timeoutMs: 2000,
+      onProgress,
+    })
     expect(res).toEqual({ synced_count: 2 })
     expect(onProgress).toHaveBeenCalledTimes(2)
   })
@@ -85,7 +101,9 @@ describe('tasks API & pollTask', () => {
     })
 
     const res = await receiptsApi.scan({ image: 'data:image/png;base64,AAA=' })
-    expect(http.post).toHaveBeenCalledWith('/receipts/scan', { image: 'data:image/png;base64,AAA=' })
+    expect(http.post).toHaveBeenCalledWith('/receipts/scan', {
+      image: 'data:image/png;base64,AAA=',
+    })
     expect(http.get).toHaveBeenCalledWith('/tasks/31')
     expect(res.amount).toBe(68.0)
   })
@@ -140,7 +158,11 @@ describe('tasks API & pollTask', () => {
       status: 'completed',
       progress: 100,
       message: '已完成',
-      result: { filename: 'minefolio_backup_20261121_120000.db', size: 65536, created_at: 1700000000 },
+      result: {
+        filename: 'minefolio_backup_20261121_120000.db',
+        size: 65536,
+        created_at: 1700000000,
+      },
     })
 
     const res = await backupApi.createBackup()
@@ -259,10 +281,24 @@ describe('tasks API & pollTask', () => {
     expect(tracker.running.value).toBe(false)
 
     vi.mocked(http.get)
-      .mockResolvedValueOnce({ id: 90, status: 'running', progress: 45, message: '解析行 100/220', result: null })
-      .mockResolvedValueOnce({ id: 90, status: 'completed', progress: 100, message: '导入完成', result: { imported: 220 } })
+      .mockResolvedValueOnce({
+        id: 90,
+        status: 'running',
+        progress: 45,
+        message: '解析行 100/220',
+        result: null,
+      })
+      .mockResolvedValueOnce({
+        id: 90,
+        status: 'completed',
+        progress: 100,
+        message: '导入完成',
+        result: { imported: 220 },
+      })
 
-    const out = await tracker.run((opts) => pollTask<{ imported: number }>(90, { intervalMs: 1, ...opts }))
+    const out = await tracker.run((opts) =>
+      pollTask<{ imported: number }>(90, { intervalMs: 1, ...opts }),
+    )
     expect(out.imported).toBe(220)
     expect(tracker.progress.value).toBe(100)
     expect(tracker.message.value).toBe('导入完成')

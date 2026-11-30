@@ -1,5 +1,8 @@
 <template>
-  <div class="action-card" :class="[cardStatus, actionData.action_type, { 'is-danger': isDangerAction }]">
+  <div
+    class="action-card"
+    :class="[cardStatus, actionData.action_type, { 'is-danger': isDangerAction }]"
+  >
     <!-- Header -->
     <div class="card-header">
       <div class="header-badge">
@@ -187,11 +190,11 @@
             <label>分类类型</label>
             <div class="readonly-field">{{ categoryTypeLabel }}</div>
           </div>
-          <div class="form-item" v-if="actionData.data.currency">
+          <div v-if="actionData.data.currency" class="form-item">
             <label>默认币种</label>
             <div class="readonly-field">{{ actionData.data.currency }}</div>
           </div>
-          <div class="form-item" v-if="actionData.data.parent_id">
+          <div v-if="actionData.data.parent_id" class="form-item">
             <label>父分类 ID</label>
             <div class="readonly-field">#{{ actionData.data.parent_id }}</div>
           </div>
@@ -208,7 +211,10 @@
           <div class="form-item">
             <label>标签颜色</label>
             <div class="readonly-field tag-color-row">
-              <span class="color-dot" :style="{ backgroundColor: actionData.data.color || '#3b82f6' }" />
+              <span
+                class="color-dot"
+                :style="{ backgroundColor: actionData.data.color || '#3b82f6' }"
+              />
               <span>{{ actionData.data.color || '#3b82f6' }}</span>
             </div>
           </div>
@@ -224,17 +230,21 @@
           </div>
           <div class="form-item">
             <label>目标金额</label>
-            <div class="readonly-field mf-amount-mask">¥{{ Number(actionData.data.target_amount || 0).toFixed(2) }}</div>
+            <div class="readonly-field mf-amount-mask">
+              ¥{{ Number(actionData.data.target_amount || 0).toFixed(2) }}
+            </div>
           </div>
           <div class="form-item">
             <label>当前已攒</label>
-            <div class="readonly-field mf-amount-mask">¥{{ Number(actionData.data.current_amount || 0).toFixed(2) }}</div>
+            <div class="readonly-field mf-amount-mask">
+              ¥{{ Number(actionData.data.current_amount || 0).toFixed(2) }}
+            </div>
           </div>
           <div class="form-item">
             <label>截止日期</label>
             <div class="readonly-field">{{ actionData.data.deadline || '未指定' }}</div>
           </div>
-          <div class="form-item full-row" v-if="actionData.data.note">
+          <div v-if="actionData.data.note" class="form-item full-row">
             <label>备注</label>
             <div class="readonly-field">{{ actionData.data.note }}</div>
           </div>
@@ -250,25 +260,33 @@
           </div>
           <div class="form-item">
             <label>交易金额</label>
-            <div class="readonly-field mf-amount-mask">¥{{ Number(actionData.data.amount || 0).toFixed(2) }}</div>
+            <div class="readonly-field mf-amount-mask">
+              ¥{{ Number(actionData.data.amount || 0).toFixed(2) }}
+            </div>
           </div>
           <div class="form-item">
             <label>标的资产</label>
-            <div class="readonly-field">{{ actionData.data.asset_name || `#${actionData.data.asset_id || 0}` }}</div>
+            <div class="readonly-field">
+              {{ actionData.data.asset_name || `#${actionData.data.asset_id || 0}` }}
+            </div>
           </div>
-          <div class="form-item" v-if="actionData.data.linked_asset_id">
+          <div v-if="actionData.data.linked_asset_id" class="form-item">
             <label>关联资金账户</label>
-            <div class="readonly-field">{{ actionData.data.linked_asset_name || `#${actionData.data.linked_asset_id}` }}</div>
+            <div class="readonly-field">
+              {{ actionData.data.linked_asset_name || `#${actionData.data.linked_asset_id}` }}
+            </div>
           </div>
-          <div class="form-item" v-if="Number(actionData.data.quantity || 0) > 0">
+          <div v-if="Number(actionData.data.quantity || 0) > 0" class="form-item">
             <label>成交份额 / 单价</label>
-            <div class="readonly-field mf-amount-mask">{{ actionData.data.quantity }} × ¥{{ Number(actionData.data.price || 0).toFixed(4) }}</div>
+            <div class="readonly-field mf-amount-mask">
+              {{ actionData.data.quantity }} × ¥{{ Number(actionData.data.price || 0).toFixed(4) }}
+            </div>
           </div>
           <div class="form-item">
             <label>交易日期</label>
             <div class="readonly-field">{{ actionData.data.date || '—' }}</div>
           </div>
-          <div class="form-item full-row" v-if="actionData.data.note">
+          <div v-if="actionData.data.note" class="form-item full-row">
             <label>备注</label>
             <div class="readonly-field">{{ actionData.data.note }}</div>
           </div>
@@ -299,19 +317,21 @@
           </div>
           <div v-for="(item, idx) in diffItems" :key="item.field || idx" class="diff-row">
             <span class="diff-label">{{ item.label || item.field }}</span>
-            <span class="diff-before" :class="{ 'mf-amount-mask': item.is_amount }">{{ item.before ?? '—' }}</span>
-            <span class="diff-after" :class="{ 'mf-amount-mask': item.is_amount }">{{ item.after ?? '—' }}</span>
+            <span class="diff-before" :class="{ 'mf-amount-mask': item.is_amount }">{{
+              item.before ?? '—'
+            }}</span>
+            <span class="diff-after" :class="{ 'mf-amount-mask': item.is_amount }">{{
+              item.after ?? '—'
+            }}</span>
           </div>
         </div>
 
         <div v-else-if="detailItems.length > 0" class="form-grid">
-          <div
-            v-for="(item, idx) in detailItems"
-            :key="`${item.label}-${idx}`"
-            class="form-item"
-          >
+          <div v-for="(item, idx) in detailItems" :key="`${item.label}-${idx}`" class="form-item">
             <label>{{ item.label }}</label>
-            <div class="readonly-field" :class="{ 'mf-amount-mask': item.is_amount }">{{ item.value }}</div>
+            <div class="readonly-field" :class="{ 'mf-amount-mask': item.is_amount }">
+              {{ item.value }}
+            </div>
           </div>
         </div>
 
@@ -322,14 +342,16 @@
             class="form-item"
           >
             <label>{{ item.label }}</label>
-            <div class="readonly-field" :class="{ 'mf-amount-mask': item.is_amount }">{{ item.value }}</div>
+            <div class="readonly-field" :class="{ 'mf-amount-mask': item.is_amount }">
+              {{ item.value }}
+            </div>
           </div>
         </div>
       </template>
     </div>
 
     <!-- Footer Actions -->
-    <div class="card-footer" v-if="cardStatus === 'pending'">
+    <div v-if="cardStatus === 'pending'" class="card-footer">
       <el-button size="small" @click="handleCancel">取消</el-button>
       <el-tooltip
         v-if="!draftToken"
@@ -345,8 +367,8 @@
         :type="isDangerAction ? 'danger' : 'primary'"
         size="small"
         :loading="loading"
-        @click="handleConfirm"
         class="confirm-btn"
+        @click="handleConfirm"
       >
         <Icon :icon="isDangerAction ? 'ph:trash-bold' : 'ph:lightning-fill'" class="btn-icon" />
         <span>{{ confirmBtnLabel }}</span>
@@ -354,7 +376,7 @@
     </div>
 
     <!-- Success Message -->
-    <div class="card-success-banner" v-if="cardStatus === 'executed'">
+    <div v-if="cardStatus === 'executed'" class="card-success-banner">
       <Icon icon="ph:check-circle" class="success-icon" />
       <span>{{ successBannerText }}</span>
     </div>
@@ -464,7 +486,11 @@ const chatStore = useChatStore()
 const availableAssets = ref<Asset[]>([])
 const loading = ref(false)
 const cardStatus = ref<'pending' | 'executing' | 'executed' | 'cancelled'>(
-  props.actionData.status === 'executed' ? 'executed' : (props.actionData.status === 'cancelled' ? 'cancelled' : 'pending')
+  props.actionData.status === 'executed'
+    ? 'executed'
+    : props.actionData.status === 'cancelled'
+      ? 'cancelled'
+      : 'pending',
 )
 
 watch(
@@ -477,7 +503,7 @@ watch(
     } else if (newStatus === 'pending') {
       cardStatus.value = 'pending'
     }
-  }
+  },
 )
 
 const form = reactive({
@@ -498,7 +524,10 @@ const draftToken = computed(() => props.actionData.data.draft_token || '')
 const isReadonly = computed(() => cardStatus.value !== 'pending')
 
 const isDangerAction = computed(() => {
-  return props.actionData.action_type.startsWith('delete_') || props.actionData.data.operation === 'delete'
+  return (
+    props.actionData.action_type.startsWith('delete_') ||
+    props.actionData.data.operation === 'delete'
+  )
 })
 
 const diffItems = computed<ActionDiffItem[]>(() => {
@@ -506,7 +535,9 @@ const diffItems = computed<ActionDiffItem[]>(() => {
 })
 
 const detailItems = computed<ActionDetailItem[]>(() => {
-  return Array.isArray(props.actionData.data.target_details) ? props.actionData.data.target_details : []
+  return Array.isArray(props.actionData.data.target_details)
+    ? props.actionData.data.target_details
+    : []
 })
 
 const fallbackDetails = computed<ActionDetailItem[]>(() => {
@@ -515,9 +546,16 @@ const fallbackDetails = computed<ActionDetailItem[]>(() => {
   if (d.name) items.push({ label: '名称', value: String(d.name) })
   if (d.asset_type) items.push({ label: '类型', value: String(d.asset_type) })
   if (d.currency) items.push({ label: '币种', value: String(d.currency) })
-  if (d.monthly_limit !== undefined) items.push({ label: '月度预算', value: `¥${Number(d.monthly_limit).toFixed(2)}`, is_amount: true })
-  if (d.alert_threshold_pct !== undefined) items.push({ label: '预警阈值', value: `${Number(d.alert_threshold_pct)}%` })
-  if (d.amount !== undefined && d.monthly_limit === undefined) items.push({ label: '金额', value: `¥${Number(d.amount).toFixed(2)}`, is_amount: true })
+  if (d.monthly_limit !== undefined)
+    items.push({
+      label: '月度预算',
+      value: `¥${Number(d.monthly_limit).toFixed(2)}`,
+      is_amount: true,
+    })
+  if (d.alert_threshold_pct !== undefined)
+    items.push({ label: '预警阈值', value: `${Number(d.alert_threshold_pct)}%` })
+  if (d.amount !== undefined && d.monthly_limit === undefined)
+    items.push({ label: '金额', value: `¥${Number(d.amount).toFixed(2)}`, is_amount: true })
   if (d.frequency) items.push({ label: '定投频率', value: String(d.frequency) })
   if (d.target_asset_name) items.push({ label: '目标资产', value: String(d.target_asset_name) })
   if (d.funding_asset_name) items.push({ label: '扣款账户', value: String(d.funding_asset_name) })
@@ -573,10 +611,14 @@ const successBannerText = computed(() => {
 
 const availableCategories = computed<Category[]>(() => {
   if (form.type === 'expense') {
-    return categoryStore.expenseCategories.length > 0 ? categoryStore.expenseCategories : categoryStore.allNodes
+    return categoryStore.expenseCategories.length > 0
+      ? categoryStore.expenseCategories
+      : categoryStore.allNodes
   }
   if (form.type === 'income') {
-    return categoryStore.incomeCategories.length > 0 ? categoryStore.incomeCategories : categoryStore.allNodes
+    return categoryStore.incomeCategories.length > 0
+      ? categoryStore.incomeCategories
+      : categoryStore.allNodes
   }
   return categoryStore.allNodes
 })
@@ -592,7 +634,11 @@ onMounted(async () => {
     }
 
     // Auto-match default asset if none selected
-    if (props.actionData.action_type === 'daily_expense' && !form.asset_id && availableAssets.value.length > 0) {
+    if (
+      props.actionData.action_type === 'daily_expense' &&
+      !form.asset_id &&
+      availableAssets.value.length > 0
+    ) {
       form.asset_id = availableAssets.value[0]!.id
     }
     if (props.actionData.action_type === 'transfer') {
@@ -605,7 +651,11 @@ onMounted(async () => {
     }
 
     // Auto-match default category if none selected
-    if (props.actionData.action_type === 'daily_expense' && !form.category_id && availableCategories.value.length > 0) {
+    if (
+      props.actionData.action_type === 'daily_expense' &&
+      !form.category_id &&
+      availableCategories.value.length > 0
+    ) {
       form.category_id = availableCategories.value[0]!.id
     }
   } catch {
@@ -662,7 +712,11 @@ async function handleConfirm() {
         note: form.note || '',
       })) as unknown as { success?: boolean; error?: string; message?: string }
       if (res?.error) {
-        if (res.error.includes('已被使用') || res.error.toLowerCase().includes('replay') || res.error.includes('consumed')) {
+        if (
+          res.error.includes('已被使用') ||
+          res.error.toLowerCase().includes('replay') ||
+          res.error.includes('consumed')
+        ) {
           cardStatus.value = 'executed'
           ElMessage.info('该操作此前已记账入库')
           notifyExecuted()
@@ -695,7 +749,11 @@ async function handleConfirm() {
         note: form.note || '转账',
       })) as unknown as { success?: boolean; error?: string; message?: string }
       if (res?.error) {
-        if (res.error.includes('已被使用') || res.error.toLowerCase().includes('replay') || res.error.includes('consumed')) {
+        if (
+          res.error.includes('已被使用') ||
+          res.error.toLowerCase().includes('replay') ||
+          res.error.includes('consumed')
+        ) {
           cardStatus.value = 'executed'
           ElMessage.info('该操作此前已转账入库')
           notifyExecuted()
@@ -784,7 +842,11 @@ async function handleConfirm() {
         session_id: chatStore.currentSessionId ?? undefined,
       })) as unknown as { success?: boolean; error?: string; message?: string }
       if (res?.error) {
-        if (res.error.includes('已被使用') || res.error.toLowerCase().includes('replay') || res.error.includes('consumed')) {
+        if (
+          res.error.includes('已被使用') ||
+          res.error.toLowerCase().includes('replay') ||
+          res.error.includes('consumed')
+        ) {
           cardStatus.value = 'executed'
           ElMessage.info('该操作此前已执行入库')
           notifyExecuted()
@@ -833,7 +895,9 @@ function handleCancel() {
 
 .action-card.pending {
   border-color: var(--mf-border-hover);
-  box-shadow: var(--mf-shadow-md), 0 0 16px rgba(0, 212, 255, 0.06);
+  box-shadow:
+    var(--mf-shadow-md),
+    0 0 16px rgba(0, 212, 255, 0.06);
 }
 
 .action-card.executed {

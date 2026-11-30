@@ -140,8 +140,10 @@ export class SyncEngine {
     // 默认重映射实现；registerRemapHandlers() 可覆盖（如由 sync.ts 注入自定义回调）
     this.remapHandlers = {
       onAssetRemap: (oldId, newId, afterQueueId) => this.remapAssetRefs(oldId, newId, afterQueueId),
-      onAccountRemap: (oldId, newId, afterQueueId) => this.remapAccountRefs(oldId, newId, afterQueueId),
-      onCategoryRemap: (oldId, newId, afterQueueId) => this.remapCategoryRefs(oldId, newId, afterQueueId),
+      onAccountRemap: (oldId, newId, afterQueueId) =>
+        this.remapAccountRefs(oldId, newId, afterQueueId),
+      onCategoryRemap: (oldId, newId, afterQueueId) =>
+        this.remapCategoryRefs(oldId, newId, afterQueueId),
       onTagRemap: (oldId, newId, afterQueueId) => this.remapTagRefs(oldId, newId, afterQueueId),
     }
   }
@@ -151,10 +153,12 @@ export class SyncEngine {
     run('UPDATE daily_expenses SET asset_id = ? WHERE asset_id = ?', [newId, oldId])
     run('UPDATE transactions SET asset_id = ? WHERE asset_id = ?', [newId, oldId])
     run('UPDATE transactions SET linked_asset_id = ? WHERE linked_asset_id = ?', [newId, oldId])
-    const queued = rowsFrom(query(
-      "SELECT id, table_name, payload FROM sync_queue WHERE synced = 0 AND id > ? AND table_name IN ('daily_expenses', 'transactions')",
-      [afterQueueId]
-    ))
+    const queued = rowsFrom(
+      query(
+        "SELECT id, table_name, payload FROM sync_queue WHERE synced = 0 AND id > ? AND table_name IN ('daily_expenses', 'transactions')",
+        [afterQueueId],
+      ),
+    )
     for (const q of queued) {
       const payload = parsePayload(q.payload)
       const isTx = q.table_name === 'transactions'
@@ -167,7 +171,11 @@ export class SyncEngine {
         payload.linked_asset_id = newId
         changed = true
       }
-      if (changed) run('UPDATE sync_queue SET payload = ? WHERE id = ?', [JSON.stringify(payload), Number(q.id)])
+      if (changed)
+        run('UPDATE sync_queue SET payload = ? WHERE id = ?', [
+          JSON.stringify(payload),
+          Number(q.id),
+        ])
     }
     persist()
   }
@@ -175,15 +183,20 @@ export class SyncEngine {
   /** 账户离线创建获得服务端 ID 后，重映射本地 assets.account_id 与后续队列 payload */
   private remapAccountRefs(oldId: number, newId: number, afterQueueId: number): void {
     run('UPDATE assets SET account_id = ? WHERE account_id = ?', [newId, oldId])
-    const queued = rowsFrom(query(
-      "SELECT id, payload FROM sync_queue WHERE synced = 0 AND id > ? AND table_name = 'assets'",
-      [afterQueueId]
-    ))
+    const queued = rowsFrom(
+      query(
+        "SELECT id, payload FROM sync_queue WHERE synced = 0 AND id > ? AND table_name = 'assets'",
+        [afterQueueId],
+      ),
+    )
     for (const q of queued) {
       const payload = parsePayload(q.payload)
       if (payload.account_id === oldId) {
         payload.account_id = newId
-        run('UPDATE sync_queue SET payload = ? WHERE id = ?', [JSON.stringify(payload), Number(q.id)])
+        run('UPDATE sync_queue SET payload = ? WHERE id = ?', [
+          JSON.stringify(payload),
+          Number(q.id),
+        ])
       }
     }
     persist()
@@ -195,16 +208,21 @@ export class SyncEngine {
     run('UPDATE assets SET category_id = ? WHERE category_id = ?', [newId, oldId])
     run('UPDATE transactions SET category_id = ? WHERE category_id = ?', [newId, oldId])
     run('UPDATE daily_expenses SET category_id = ? WHERE category_id = ?', [newId, oldId])
-    const queued = rowsFrom(query(
-      "SELECT id, table_name, payload FROM sync_queue WHERE synced = 0 AND id > ? AND table_name IN ('categories', 'assets', 'transactions', 'daily_expenses')",
-      [afterQueueId]
-    ))
+    const queued = rowsFrom(
+      query(
+        "SELECT id, table_name, payload FROM sync_queue WHERE synced = 0 AND id > ? AND table_name IN ('categories', 'assets', 'transactions', 'daily_expenses')",
+        [afterQueueId],
+      ),
+    )
     for (const q of queued) {
       const payload = parsePayload(q.payload)
       const key = q.table_name === 'categories' ? 'parent_id' : 'category_id'
       if (payload[key] === oldId) {
         payload[key] = newId
-        run('UPDATE sync_queue SET payload = ? WHERE id = ?', [JSON.stringify(payload), Number(q.id)])
+        run('UPDATE sync_queue SET payload = ? WHERE id = ?', [
+          JSON.stringify(payload),
+          Number(q.id),
+        ])
       }
     }
     persist()
@@ -215,10 +233,12 @@ export class SyncEngine {
     // 复合主键冲突时忽略（同一支出已用真实 ID 关联该标签）
     run('UPDATE OR IGNORE expense_tags SET tag_id = ? WHERE tag_id = ?', [newId, oldId])
     run('DELETE FROM expense_tags WHERE tag_id = ?', [oldId])
-    const queued = rowsFrom(query(
-      "SELECT id, payload FROM sync_queue WHERE synced = 0 AND id > ? AND table_name = 'daily_expenses'",
-      [afterQueueId]
-    ))
+    const queued = rowsFrom(
+      query(
+        "SELECT id, payload FROM sync_queue WHERE synced = 0 AND id > ? AND table_name = 'daily_expenses'",
+        [afterQueueId],
+      ),
+    )
     for (const q of queued) {
       const payload = parsePayload(q.payload)
       const tags = payload.tags
@@ -237,7 +257,10 @@ export class SyncEngine {
         })
         if (changed) {
           payload.tags = remapped
-          run('UPDATE sync_queue SET payload = ? WHERE id = ?', [JSON.stringify(payload), Number(q.id)])
+          run('UPDATE sync_queue SET payload = ? WHERE id = ?', [
+            JSON.stringify(payload),
+            Number(q.id),
+          ])
         }
       }
     }
@@ -316,7 +339,7 @@ export class SyncEngine {
 
   private loadQueue(): void {
     const res = query(
-      'SELECT id, table_name, record_id, operation, payload, local_version, synced, conflict, ledger_id, remote_payload FROM sync_queue WHERE synced = 0 ORDER BY id ASC'
+      'SELECT id, table_name, record_id, operation, payload, local_version, synced, conflict, ledger_id, remote_payload FROM sync_queue WHERE synced = 0 ORDER BY id ASC',
     )
     this.queue = rowsFrom(res).map((r) => ({
       id: Number(r.id),
@@ -365,7 +388,7 @@ export class SyncEngine {
     recordId: number,
     operation: SyncOperation,
     payload: Record<string, unknown>,
-    ledgerId?: number
+    ledgerId?: number,
   ): void {
     if (!this.registeredTables.has(tableName)) {
       throw new Error(`[SyncEngine] 未注册的离线同步表: ${tableName}`)
@@ -373,9 +396,9 @@ export class SyncEngine {
     const queuePayload: Record<string, unknown> = { ...payload }
     const activeLedger = Number(
       ledgerId ??
-      (payload as any)?.ledger_id ??
-      localStorage.getItem('minefolio_active_ledger_id') ??
-      0
+        (payload as any)?.ledger_id ??
+        localStorage.getItem('minefolio_active_ledger_id') ??
+        0,
     )
     if (queuePayload.ledger_id === undefined && activeLedger > 0) {
       queuePayload.ledger_id = activeLedger
@@ -390,14 +413,26 @@ export class SyncEngine {
 
     run(
       'INSERT INTO sync_queue (table_name, record_id, operation, payload, local_version, ledger_id, remote_payload) VALUES (?, ?, ?, ?, ?, ?, NULL)',
-      [tableName, recordId, operation, JSON.stringify(queuePayload), new Date().toISOString(), activeLedger]
+      [
+        tableName,
+        recordId,
+        operation,
+        JSON.stringify(queuePayload),
+        new Date().toISOString(),
+        activeLedger,
+      ],
     )
     persist()
     this.loadQueue()
   }
 
   /** 本地 sqlite upsert（与既有 offline-http.writeLocal 行为一致） */
-  private writeLocalRow(table: string, operation: SyncOperation, recordId: number, payload: Record<string, unknown>): void {
+  private writeLocalRow(
+    table: string,
+    operation: SyncOperation,
+    recordId: number,
+    payload: Record<string, unknown>,
+  ): void {
     if (operation === 'delete') {
       run(`UPDATE ${table} SET __deleted = 1 WHERE id = ?`, [recordId])
       persist()
@@ -405,24 +440,37 @@ export class SyncEngine {
     }
     const allowed = TABLE_COLUMNS[table]
     const cols = Object.keys(payload).filter(
-      (k) => k !== '__deleted' && k !== 'id' && (!allowed || allowed.includes(k)) && payload[k] !== undefined
+      (k) =>
+        k !== '__deleted' &&
+        k !== 'id' &&
+        (!allowed || allowed.includes(k)) &&
+        payload[k] !== undefined,
     )
     if (cols.length === 0) {
       persist()
       return
     }
-    const toSqlVal = (v: unknown): SqlValue => (typeof v === 'boolean' ? (v ? 1 : 0) : (v as SqlValue))
+    const toSqlVal = (v: unknown): SqlValue =>
+      typeof v === 'boolean' ? (v ? 1 : 0) : (v as SqlValue)
     const placeholders = cols.map(() => '?').join(', ')
     const updates = cols.map((c) => `${c} = ?`).join(', ')
     run(
       `INSERT INTO ${table} (${cols.join(', ')}, id, __deleted) VALUES (${placeholders}, ?, 0)
        ON CONFLICT(id) DO UPDATE SET ${updates}, __deleted = 0`,
-      [...cols.map((c) => toSqlVal(payload[c])), recordId, ...cols.map((c) => toSqlVal(payload[c]))]
+      [
+        ...cols.map((c) => toSqlVal(payload[c])),
+        recordId,
+        ...cols.map((c) => toSqlVal(payload[c])),
+      ],
     )
     persist()
   }
 
-  private markDependentQueueConflicts(failedTable: string, failedTempId: number, afterQueueId: number): void {
+  private markDependentQueueConflicts(
+    failedTable: string,
+    failedTempId: number,
+    afterQueueId: number,
+  ): void {
     const fkCols = [
       'account_id',
       'asset_id',
@@ -434,13 +482,15 @@ export class SyncEngine {
       'linked_asset_id',
     ]
     const candidates = rowsFrom(
-      query('SELECT id, table_name, record_id, payload, conflict FROM sync_queue WHERE id > ? AND conflict = 0', [
-        afterQueueId,
-      ])
+      query(
+        'SELECT id, table_name, record_id, payload, conflict FROM sync_queue WHERE id > ? AND conflict = 0',
+        [afterQueueId],
+      ),
     )
     for (const cand of candidates) {
       const candId = Number(cand.id)
-      const sameRecord = String(cand.table_name) === failedTable && Number(cand.record_id) === failedTempId
+      const sameRecord =
+        String(cand.table_name) === failedTable && Number(cand.record_id) === failedTempId
       let fkMatch = false
       if (!sameRecord) {
         const p = parsePayload(String(cand.payload || '{}'))
@@ -451,7 +501,9 @@ export class SyncEngine {
           }
         }
         if (!fkMatch && Array.isArray(p.tags)) {
-          fkMatch = p.tags.some((t: any) => Number(t) === failedTempId || Number(t?.id) === failedTempId)
+          fkMatch = p.tags.some(
+            (t: any) => Number(t) === failedTempId || Number(t?.id) === failedTempId,
+          )
         }
       }
       if (sameRecord || fkMatch) {
@@ -470,21 +522,26 @@ export class SyncEngine {
       const def = this.registeredTables.get(item.table_name)
       if (!def) continue
       // 逐条重读 DB：record_id / payload 可能被本轮更早的 create remap 改写
-      const fresh = rowsFrom(query(
-        'SELECT record_id, operation, payload, ledger_id, conflict FROM sync_queue WHERE id = ?',
-        [item.id]
-      ))[0]
+      const fresh = rowsFrom(
+        query(
+          'SELECT record_id, operation, payload, ledger_id, conflict FROM sync_queue WHERE id = ?',
+          [item.id],
+        ),
+      )[0]
       if (!fresh || Number(fresh.conflict) === 1) continue
       const recordId = Number(fresh.record_id)
       const operation = fresh.operation as SyncOperation
       const itemLedgerId = Number(fresh.ledger_id || item.ledger_id || 0)
       const payload = parsePayload(fresh.payload)
       // 账本为入队时快照，不读取当前活跃账本
-      const config = itemLedgerId > 0 ? { headers: { 'X-Ledger-Id': String(itemLedgerId) } } : undefined
+      const config =
+        itemLedgerId > 0 ? { headers: { 'X-Ledger-Id': String(itemLedgerId) } } : undefined
       try {
         let effectiveId = recordId
         if (operation === 'create') {
-          const res: any = config ? await def.api.create(payload, config) : await def.api.create(payload)
+          const res: any = config
+            ? await def.api.create(payload, config)
+            : await def.api.create(payload)
           if (epoch !== this.syncEpoch) return pushedInCycle
           const newId = res?.id ?? (typeof res === 'number' ? res : null)
           if (newId) effectiveId = Number(newId)
@@ -492,7 +549,7 @@ export class SyncEngine {
             run(`UPDATE ${item.table_name} SET id = ? WHERE id = ?`, [newId, recordId])
             run(
               'UPDATE sync_queue SET record_id = ? WHERE table_name = ? AND record_id = ? AND id > ?',
-              [newId, item.table_name, recordId, item.id]
+              [newId, item.table_name, recordId, item.id],
             )
             if (item.table_name === 'assets') {
               this.remapHandlers?.onAssetRemap(recordId, newId, item.id)
@@ -533,7 +590,13 @@ export class SyncEngine {
         }
         if (
           code === CONFLICT_CODE ||
-          (status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 400 && status !== 422 && status !== 429)
+          (status >= 400 &&
+            status < 500 &&
+            status !== 401 &&
+            status !== 408 &&
+            status !== 400 &&
+            status !== 422 &&
+            status !== 429)
         ) {
           // 业务冲突：1004 响应不含记录数据，remote_payload 留空
           this.markConflict(item.id)
@@ -589,10 +652,12 @@ export class SyncEngine {
             const localRow = rowsFrom(query(`SELECT * FROM ${table} WHERE id = ?`, [remote.id]))[0]
             const localUpdated = parseSyncTimestamp(localRow?.updated_at)
             const remoteUpdated = parseSyncTimestamp(remote.updated_at)
-            const pending = rowsFrom(query(
-              'SELECT id FROM sync_queue WHERE table_name = ? AND record_id = ? AND synced = 0',
-              [table, remote.id]
-            ))
+            const pending = rowsFrom(
+              query(
+                'SELECT id FROM sync_queue WHERE table_name = ? AND record_id = ? AND synced = 0',
+                [table, remote.id],
+              ),
+            )
             const pendingItem = pending[0]
             if (pendingItem) {
               // 本地有未推送变更 → 冲突，保留本地行与 payload，填充远端版本
@@ -615,26 +680,42 @@ export class SyncEngine {
           page++
         }
         if (completedAllPages) {
-          const pendingIds = new Set(rowsFrom(
-            query('SELECT DISTINCT record_id FROM sync_queue WHERE table_name = ? AND synced = 0', [table])
-          ).map((r) => Number(r.record_id)))
+          const pendingIds = new Set(
+            rowsFrom(
+              query(
+                'SELECT DISTINCT record_id FROM sync_queue WHERE table_name = ? AND synced = 0',
+                [table],
+              ),
+            ).map((r) => Number(r.record_id)),
+          )
           const pushedIds = pushedInCycle?.get(table) ?? new Set<number>()
-          const hasLedgerId = ['categories', 'assets', 'accounts', 'account_permissions', 'transactions', 'daily_expenses'].includes(table)
+          const hasLedgerId = [
+            'categories',
+            'assets',
+            'accounts',
+            'account_permissions',
+            'transactions',
+            'daily_expenses',
+          ].includes(table)
           const activeLedgerId = Number(localStorage.getItem('minefolio_active_ledger_id') || 0)
           let localRows: any[] = []
           if (hasLedgerId) {
             if (activeLedgerId > 0) {
-              localRows = rowsFrom(query(
-                `SELECT id FROM ${table} WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id IS NULL)`,
-                [activeLedgerId]
-              ))
+              localRows = rowsFrom(
+                query(
+                  `SELECT id FROM ${table} WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id IS NULL)`,
+                  [activeLedgerId],
+                ),
+              )
             } else {
               const lids = Array.from(seenLedgerIds)
               const placeholders = lids.map(() => '?').join(', ')
-              localRows = rowsFrom(query(
-                `SELECT id FROM ${table} WHERE __deleted = 0 AND (ledger_id IN (${placeholders}) OR ledger_id IS NULL)`,
-                lids
-              ))
+              localRows = rowsFrom(
+                query(
+                  `SELECT id FROM ${table} WHERE __deleted = 0 AND (ledger_id IN (${placeholders}) OR ledger_id IS NULL)`,
+                  lids,
+                ),
+              )
             }
           } else {
             localRows = rowsFrom(query(`SELECT id FROM ${table} WHERE __deleted = 0`))
@@ -665,16 +746,17 @@ export class SyncEngine {
   private upsertLocal(table: string, record: Record<string, unknown>): void {
     const allowed = TABLE_COLUMNS[table]
     const cols = Object.keys(record).filter(
-      (k) => k !== '__deleted' && (!allowed || allowed.includes(k)) && record[k] !== undefined
+      (k) => k !== '__deleted' && (!allowed || allowed.includes(k)) && record[k] !== undefined,
     )
     if (cols.length === 0) return
-    const toSqlVal = (v: unknown): SqlValue => (typeof v === 'boolean' ? (v ? 1 : 0) : (v as SqlValue))
+    const toSqlVal = (v: unknown): SqlValue =>
+      typeof v === 'boolean' ? (v ? 1 : 0) : (v as SqlValue)
     const placeholders = cols.map(() => '?').join(', ')
     const updates = cols.map((c) => `${c} = ?`).join(', ')
     run(
       `INSERT INTO ${table} (${cols.join(', ')}, __deleted) VALUES (${placeholders}, 0)
        ON CONFLICT(id) DO UPDATE SET ${updates}, __deleted = 0`,
-      [...cols.map((c) => toSqlVal(record[c])), ...cols.map((c) => toSqlVal(record[c]))]
+      [...cols.map((c) => toSqlVal(record[c])), ...cols.map((c) => toSqlVal(record[c]))],
     )
   }
 
@@ -711,10 +793,12 @@ export class SyncEngine {
       this.loadQueue()
       await this.syncNow()
     } else {
-      const row = rowsFrom(query(
-        'SELECT table_name, record_id, operation, remote_payload FROM sync_queue WHERE id = ?',
-        [queueId]
-      ))[0]
+      const row = rowsFrom(
+        query(
+          'SELECT table_name, record_id, operation, remote_payload FROM sync_queue WHERE id = ?',
+          [queueId],
+        ),
+      )[0]
       if (row) {
         const tableName = String(row.table_name)
         const recordId = Number(row.record_id)

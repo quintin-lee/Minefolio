@@ -1,9 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import {
-  prepareCategoryTree,
-  isIdInTree,
-  findCategoryByName,
-} from '@/utils/category-tree'
+import { prepareCategoryTree, isIdInTree, findCategoryByName } from '@/utils/category-tree'
 import type { Category } from '@/types'
 
 describe('category-tree utility', () => {
@@ -38,9 +34,7 @@ describe('category-tree utility', () => {
           name: '职业收入',
           type: 'income',
           parent_id: null,
-          children: [
-            { id: 301, name: '工资薪酬', type: 'income', parent_id: 3 },
-          ],
+          children: [{ id: 301, name: '工资薪酬', type: 'income', parent_id: 3 }],
         },
       ]
 
@@ -69,10 +63,24 @@ describe('category-tree utility', () => {
 
     it('assembles flat offline SQLite rows into a hierarchical cascader tree', () => {
       const flatRows: Category[] = [
-        { id: 10, name: '居家生活', type: 'expense', parent_id: null, sort_order: 1, created_at: '' },
+        {
+          id: 10,
+          name: '居家生活',
+          type: 'expense',
+          parent_id: null,
+          sort_order: 1,
+          created_at: '',
+        },
         { id: 11, name: '水电燃气', type: 'expense', parent_id: 10, sort_order: 1, created_at: '' },
         { id: 12, name: '物业维修', type: 'expense', parent_id: 10, sort_order: 2, created_at: '' },
-        { id: 20, name: '经营收入', type: 'income', parent_id: null, sort_order: 1, created_at: '' },
+        {
+          id: 20,
+          name: '经营收入',
+          type: 'income',
+          parent_id: null,
+          sort_order: 1,
+          created_at: '',
+        },
         { id: 21, name: '副业收益', type: 'income', parent_id: 20, sort_order: 1, created_at: '' },
       ]
 
@@ -95,7 +103,14 @@ describe('category-tree utility', () => {
 
     it('handles orphaned flat rows safely without crashing', () => {
       const flatRows: Category[] = [
-        { id: 99, name: '子分类无父级', type: 'expense', parent_id: 9999, sort_order: 1, created_at: '' },
+        {
+          id: 99,
+          name: '子分类无父级',
+          type: 'expense',
+          parent_id: 9999,
+          sort_order: 1,
+          created_at: '',
+        },
       ]
       const tree = prepareCategoryTree(flatRows, 'expense')
       expect(tree).toHaveLength(1)
@@ -110,9 +125,7 @@ describe('category-tree utility', () => {
           name: '餐饮美食',
           type: 'expense',
           parent_id: null,
-          children: [
-            { id: 101, name: '咖啡奶茶', type: 'expense', parent_id: 1 },
-          ],
+          children: [{ id: 101, name: '咖啡奶茶', type: 'expense', parent_id: 1 }],
         },
         { id: 101, name: '咖啡奶茶', type: 'expense', parent_id: 1 },
         { id: 1, name: '餐饮美食', type: 'expense', parent_id: null },

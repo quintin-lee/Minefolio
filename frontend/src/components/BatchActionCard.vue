@@ -19,27 +19,43 @@
     <!-- Action List -->
     <div class="card-body">
       <div class="action-list">
-        <div
-          v-for="(action, index) in actions"
-          :key="index"
-          class="action-row"
-        >
+        <div v-for="(action, index) in actions" :key="index" class="action-row">
           <div class="action-index">{{ index + 1 }}</div>
           <div class="action-info">
             <el-tag
-              :type="action.action_type === 'transfer' ? 'warning' : (action.data.type === 'income' ? 'success' : 'danger')"
+              :type="
+                action.action_type === 'transfer'
+                  ? 'warning'
+                  : action.data.type === 'income'
+                    ? 'success'
+                    : 'danger'
+              "
               size="small"
               class="action-type-tag"
             >
-              {{ action.action_type === 'transfer' ? '转账' : (action.data.type === 'income' ? '收入' : '支出') }}
+              {{
+                action.action_type === 'transfer'
+                  ? '转账'
+                  : action.data.type === 'income'
+                    ? '收入'
+                    : '支出'
+              }}
             </el-tag>
             <span class="action-desc">{{ getActionDesc(action) }}</span>
           </div>
           <div
             class="action-amount mf-amount-mask"
-            :class="action.action_type === 'transfer' ? 'amount-transfer' : (action.data.type === 'income' ? 'amount-income' : 'amount-expense')"
+            :class="
+              action.action_type === 'transfer'
+                ? 'amount-transfer'
+                : action.data.type === 'income'
+                  ? 'amount-income'
+                  : 'amount-expense'
+            "
           >
-            {{ action.action_type === 'transfer' ? '' : (action.data.type === 'income' ? '+' : '-') }}¥{{ Number(action.data.amount).toFixed(2) }}
+            {{
+              action.action_type === 'transfer' ? '' : action.data.type === 'income' ? '+' : '-'
+            }}¥{{ Number(action.data.amount).toFixed(2) }}
           </div>
         </div>
       </div>
@@ -57,7 +73,7 @@
     </div>
 
     <!-- Footer Actions -->
-    <div class="card-footer" v-if="cardStatus === 'pending'">
+    <div v-if="cardStatus === 'pending'" class="card-footer">
       <el-button size="small" @click="handleCancel">取消</el-button>
       <el-tooltip
         v-if="!draft_token"
@@ -73,8 +89,8 @@
         type="primary"
         size="small"
         :loading="loading"
-        @click="handleConfirm"
         class="confirm-btn"
+        @click="handleConfirm"
       >
         <Icon icon="ph:lightning-fill" class="btn-icon" />
         <span>确认批量入账</span>
@@ -82,7 +98,7 @@
     </div>
 
     <!-- Success Banner -->
-    <div class="card-success-banner" v-if="cardStatus === 'executed'">
+    <div v-if="cardStatus === 'executed'" class="card-success-banner">
       <Icon icon="ph:check-circle" class="success-icon" />
       <span>已成功批量写入账单，关联资产账户余额已实时联动更新！</span>
     </div>
@@ -119,13 +135,14 @@ export interface BatchProposedAction {
 
 const props = withDefaults(
   defineProps<{
+    // eslint-disable-next-line vue/prop-name-casing -- matches backend draft_token contract
     draft_token: string
     actions: BatchProposedAction[]
     status?: 'pending' | 'executing' | 'executed' | 'cancelled'
   }>(),
   {
     status: 'pending',
-  }
+  },
 )
 
 const emit = defineEmits<{
@@ -140,7 +157,9 @@ function notifyBatchExecuted() {
 }
 
 const loading = ref(false)
-const cardStatus = ref<'pending' | 'executing' | 'executed' | 'cancelled'>(props.status || 'pending')
+const cardStatus = ref<'pending' | 'executing' | 'executed' | 'cancelled'>(
+  props.status || 'pending',
+)
 const chatStore = useChatStore()
 const categoryStore = useCategoryStore()
 
@@ -150,7 +169,7 @@ watch(
     if (newStatus) {
       cardStatus.value = newStatus
     }
-  }
+  },
 )
 
 function getActionDesc(action: BatchProposedAction): string {
@@ -190,7 +209,7 @@ async function handleConfirm() {
     const payload = {
       draft_token: props.draft_token,
       session_id: chatStore.currentSessionId ?? undefined,
-      actions: props.actions.map(action => ({
+      actions: props.actions.map((action) => ({
         action_type: action.action_type,
         amount: Number(action.data.amount),
         type: action.data.type,
@@ -263,7 +282,9 @@ function handleCancel() {
 
 .batch-action-card.pending {
   border-color: var(--mf-border-hover);
-  box-shadow: var(--mf-shadow-md), 0 0 16px rgba(0, 212, 255, 0.06);
+  box-shadow:
+    var(--mf-shadow-md),
+    0 0 16px rgba(0, 212, 255, 0.06);
 }
 
 .batch-action-card.executed {

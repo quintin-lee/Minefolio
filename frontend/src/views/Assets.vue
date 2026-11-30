@@ -5,7 +5,13 @@
         <el-button plain class="action-btn" @click="openAccountDialog()">
           <el-icon><Wallet /></el-icon> 账户
         </el-button>
-        <el-button type="success" plain class="action-btn" :loading="syncingAll" @click="handleSyncAll">
+        <el-button
+          type="success"
+          plain
+          class="action-btn"
+          :loading="syncingAll"
+          @click="handleSyncAll"
+        >
           <el-icon><Refresh /></el-icon>
           {{ syncAllTask.running.value ? `同步行情 ${syncAllTask.progress.value}%` : '同步行情' }}
         </el-button>
@@ -17,9 +23,21 @@
 
     <!-- 总资产概览 -->
     <div class="summary-grid-3 asset-summary">
-      <SummaryCard label="总资产" :value="formatCurrency(totalAssets)" :type="totalAssets > 0 ? 'asset' : 'neutral'" />
-      <SummaryCard label="总负债" :value="formatCurrency(totalLiabilities)" :type="Math.abs(totalLiabilities) > 0 ? 'liability' : 'neutral'" />
-      <SummaryCard label="净资产" :value="formatCurrency(netWorth)" :type="netWorth > 0 ? 'asset' : netWorth < 0 ? 'expense' : 'neutral'" />
+      <SummaryCard
+        label="总资产"
+        :value="formatCurrency(totalAssets)"
+        :type="totalAssets > 0 ? 'asset' : 'neutral'"
+      />
+      <SummaryCard
+        label="总负债"
+        :value="formatCurrency(totalLiabilities)"
+        :type="Math.abs(totalLiabilities) > 0 ? 'liability' : 'neutral'"
+      />
+      <SummaryCard
+        label="净资产"
+        :value="formatCurrency(netWorth)"
+        :type="netWorth > 0 ? 'asset' : netWorth < 0 ? 'expense' : 'neutral'"
+      />
     </div>
 
     <!-- 资产列表（按账户分组） -->
@@ -30,83 +48,147 @@
             <el-button type="primary" :icon="Plus" @click="openDialog()">新增资产</el-button>
           </el-empty>
         </div>
-      <div
-        v-for="group in groupedAccounts"
-        :key="group.key"
-        :id="'account-group-' + group.key"
-        class="account-group"
-        :class="{ 'highlight-pulse': highlightedTarget === group.key }"
-      >
-        <div class="account-group-header" @click="toggleGroup(group.key)">
-          <div class="group-title">
-            <span class="account-avatar"><Icon :icon="group.icon || 'ph:wallet'" /></span>
-            <div class="group-name-wrap">
-              <span class="group-name">{{ group.label }}</span>
-              <span v-if="group.institution" class="institution-tag">{{ group.institution }}</span>
-              <el-tag v-if="group.archived" size="small" type="info">已归档</el-tag>
-            </div>
-          </div>
-          <div class="group-meta">
-            <span class="group-count">{{ group.assets.length }} 项资产</span>
-            <span v-if="group.subtotalCny !== 0" class="group-subtotal mono-amount">≈ ¥{{ group.subtotalCny.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}</span>
-            <el-tooltip v-if="group.editable" content="编辑账户" placement="top">
-              <el-button class="group-edit" type="primary" link :icon="Edit" @click.stop="openAccountDialog(group.account)" />
-            </el-tooltip>
-            <el-icon class="group-chevron">
-              <ArrowDown v-if="!expandedGroups.has(group.key)" />
-              <ArrowUp v-else />
-            </el-icon>
-          </div>
-        </div>
-        <div v-if="expandedGroups.has(group.key)" class="account-group-body">
-          <div
-            v-for="a in group.assets"
-            :key="a.id"
-            :id="'asset-row-' + a.id"
-            class="asset-row"
-            :class="{ 'highlight-pulse': highlightedTarget === 'asset-' + a.id }"
-          >
-            <div class="asset-name-cell">
-              <span class="asset-icon"><Icon :icon="ASSET_TYPE_ICONS[a.asset_type ?? ''] ?? 'ph:briefcase'" /></span>
-              <div class="asset-name-group">
-                <span class="asset-name">{{ a.name }}</span>
-                <span v-if="a.symbol" class="asset-symbol-sub">
-                  <el-tag size="small" effect="plain" class="symbol-tag">{{ a.symbol }}</el-tag>
-                  <span v-if="a.last_sync_at" class="last-sync-time">同步于 {{ a.last_sync_at.slice(5, 16) }}</span>
-                </span>
-                <span v-if="hasInvestmentAssets && isInvestmentType(a.asset_type)" class="asset-sub-meta mf-amount-mask">
-                  {{ Number(a.quantity ?? 0).toFixed(2) }} 份 · 总成本 {{ formatCurrency(Number(a.cost_basis ?? 0), a.currency) }}<template v-if="Number(a.quantity ?? 0) > 0">（单价 {{ (Number(a.cost_basis ?? 0) / Number(a.quantity)).toFixed(4) }}）</template> · 净值 {{ Number(a.net_value ?? 0).toFixed(4) }}
-                </span>
+        <div
+          v-for="group in groupedAccounts"
+          :id="'account-group-' + group.key"
+          :key="group.key"
+          class="account-group"
+          :class="{ 'highlight-pulse': highlightedTarget === group.key }"
+        >
+          <div class="account-group-header" @click="toggleGroup(group.key)">
+            <div class="group-title">
+              <span class="account-avatar"><Icon :icon="group.icon || 'ph:wallet'" /></span>
+              <div class="group-name-wrap">
+                <span class="group-name">{{ group.label }}</span>
+                <span v-if="group.institution" class="institution-tag">{{
+                  group.institution
+                }}</span>
+                <el-tag v-if="group.archived" size="small" type="info">已归档</el-tag>
               </div>
             </div>
-            <span class="asset-cat">{{ a.category_name }}</span>
-            <div class="value-col">
-              <span class="mono-amount">{{ formatCurrency(a.current_value, a.currency) }}</span>
-              <span v-if="a.currency && a.currency !== 'CNY' && exchangeRates[a.currency]" class="cny-converted-hint mf-amount-mask">
-                ≈ ¥{{ (Number(a.current_value) * (exchangeRates[a.currency] || 1)).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}
-              </span>
-            </div>
-            <div class="row-actions">
-              <el-tooltip v-if="a.symbol" content="同步最新行情" placement="top">
-                <el-button link type="success" size="small" :loading="syncingId === a.id" :icon="Refresh" @click="handleSyncSingle(a)" />
+            <div class="group-meta">
+              <span class="group-count">{{ group.assets.length }} 项资产</span>
+              <span v-if="group.subtotalCny !== 0" class="group-subtotal mono-amount"
+                >≈ ¥{{
+                  group.subtotalCny.toLocaleString('zh-CN', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })
+                }}</span
+              >
+              <el-tooltip v-if="group.editable" content="编辑账户" placement="top">
+                <el-button
+                  class="group-edit"
+                  type="primary"
+                  link
+                  :icon="Edit"
+                  @click.stop="openAccountDialog(group.account)"
+                />
               </el-tooltip>
-              <el-tooltip v-if="a.symbol || isInvestmentType(a.asset_type)" content="查看净值走势" placement="top">
-                <el-button link type="warning" size="small" :icon="TrendCharts" @click="openHistoryChart(a)" />
-              </el-tooltip>
-              <el-tooltip content="编辑" placement="top">
-                <el-button link type="primary" size="small" :icon="Edit" @click="openDialog(a)" />
-              </el-tooltip>
-              <el-tooltip content="删除" placement="top">
-                <el-button link type="danger" size="small" :icon="Delete" @click="handleDelete(a)" />
-              </el-tooltip>
+              <el-icon class="group-chevron">
+                <ArrowDown v-if="!expandedGroups.has(group.key)" />
+                <ArrowUp v-else />
+              </el-icon>
             </div>
           </div>
-          <div v-if="group.assets.length === 0" class="group-empty">暂无资产</div>
+          <div v-if="expandedGroups.has(group.key)" class="account-group-body">
+            <div
+              v-for="a in group.assets"
+              :id="'asset-row-' + a.id"
+              :key="a.id"
+              class="asset-row"
+              :class="{ 'highlight-pulse': highlightedTarget === 'asset-' + a.id }"
+            >
+              <div class="asset-name-cell">
+                <span class="asset-icon"
+                  ><Icon :icon="ASSET_TYPE_ICONS[a.asset_type ?? ''] ?? 'ph:briefcase'"
+                /></span>
+                <div class="asset-name-group">
+                  <span class="asset-name">{{ a.name }}</span>
+                  <span v-if="a.symbol" class="asset-symbol-sub">
+                    <el-tag size="small" effect="plain" class="symbol-tag">{{ a.symbol }}</el-tag>
+                    <span v-if="a.last_sync_at" class="last-sync-time"
+                      >同步于 {{ a.last_sync_at.slice(5, 16) }}</span
+                    >
+                  </span>
+                  <span
+                    v-if="hasInvestmentAssets && isInvestmentType(a.asset_type)"
+                    class="asset-sub-meta mf-amount-mask"
+                  >
+                    {{ Number(a.quantity ?? 0).toFixed(2) }} 份 · 总成本
+                    {{ formatCurrency(Number(a.cost_basis ?? 0), a.currency)
+                    }}<template v-if="Number(a.quantity ?? 0) > 0"
+                      >（单价
+                      {{ (Number(a.cost_basis ?? 0) / Number(a.quantity)).toFixed(4) }}）</template
+                    >
+                    · 净值 {{ Number(a.net_value ?? 0).toFixed(4) }}
+                  </span>
+                </div>
+              </div>
+              <span class="asset-cat">{{ a.category_name }}</span>
+              <div class="value-col">
+                <span class="mono-amount">{{ formatCurrency(a.current_value, a.currency) }}</span>
+                <span
+                  v-if="a.currency && a.currency !== 'CNY' && exchangeRates[a.currency]"
+                  class="cny-converted-hint mf-amount-mask"
+                >
+                  ≈ ¥{{
+                    (Number(a.current_value) * (exchangeRates[a.currency] || 1)).toLocaleString(
+                      'zh-CN',
+                      { minimumFractionDigits: 2, maximumFractionDigits: 2 },
+                    )
+                  }}
+                </span>
+              </div>
+              <div class="row-actions">
+                <el-tooltip v-if="a.symbol" content="同步最新行情" placement="top">
+                  <el-button
+                    link
+                    type="success"
+                    size="small"
+                    :loading="syncingId === a.id"
+                    :icon="Refresh"
+                    @click="handleSyncSingle(a)"
+                  />
+                </el-tooltip>
+                <el-tooltip
+                  v-if="a.symbol || isInvestmentType(a.asset_type)"
+                  content="查看净值走势"
+                  placement="top"
+                >
+                  <el-button
+                    link
+                    type="warning"
+                    size="small"
+                    :icon="TrendCharts"
+                    @click="openHistoryChart(a)"
+                  />
+                </el-tooltip>
+                <el-tooltip content="编辑" placement="top">
+                  <el-button link type="primary" size="small" :icon="Edit" @click="openDialog(a)" />
+                </el-tooltip>
+                <el-tooltip content="删除" placement="top">
+                  <el-button
+                    link
+                    type="danger"
+                    size="small"
+                    :icon="Delete"
+                    @click="handleDelete(a)"
+                  />
+                </el-tooltip>
+              </div>
+            </div>
+            <div v-if="group.assets.length === 0" class="group-empty">暂无资产</div>
+          </div>
         </div>
-      </div>
-      <el-button v-if="groupedAccounts.length > 0" class="add-account-cta" plain @click="openAccountDialog()">
-        <el-icon><Wallet /></el-icon> 新建账户
-      </el-button>
+        <el-button
+          v-if="groupedAccounts.length > 0"
+          class="add-account-cta"
+          plain
+          @click="openAccountDialog()"
+        >
+          <el-icon><Wallet /></el-icon> 新建账户
+        </el-button>
       </div>
       <div v-if="accountTotal > 0" class="pagination-bar">
         <el-pagination
@@ -124,7 +206,13 @@
     </div>
 
     <!-- 新增/编辑对话框 -->
-    <el-dialog v-model="dialogVisible" :title="editingId ? '编辑资产' : '新增资产'" width="520px" class="premium-dialog" :show-close="false">
+    <el-dialog
+      v-model="dialogVisible"
+      :title="editingId ? '编辑资产' : '新增资产'"
+      width="520px"
+      class="premium-dialog"
+      :show-close="false"
+    >
       <el-form ref="formRef" :model="form" :rules="rules" label-width="95px" class="premium-form">
         <el-form-item label="分类" prop="category_id">
           <el-cascader
@@ -139,7 +227,12 @@
 
         <el-form-item label="归属账户">
           <el-select v-model="form.account_id" style="width: 100%" clearable placeholder="默认账户">
-            <el-option v-for="acc in (allActiveAccounts.length ? allActiveAccounts : accounts)" :key="acc.id" :label="`${acc.name}${acc.account_no ? '（' + acc.account_no + '）' : ''}`" :value="acc.id" />
+            <el-option
+              v-for="acc in allActiveAccounts.length ? allActiveAccounts : accounts"
+              :key="acc.id"
+              :label="`${acc.name}${acc.account_no ? '（' + acc.account_no + '）' : ''}`"
+              :value="acc.id"
+            />
           </el-select>
         </el-form-item>
 
@@ -157,19 +250,42 @@
           <el-input v-model="form.account_no" placeholder="可选" />
         </el-form-item>
 
-        <el-form-item label="当前价值" prop="current_value" v-if="!isInvestment">
-          <el-input-number v-model="form.current_value" :precision="2" :min="0" style="width: 100%" :controls="false" />
+        <el-form-item v-if="!isInvestment" label="当前价值" prop="current_value">
+          <el-input-number
+            v-model="form.current_value"
+            :precision="2"
+            :min="0"
+            style="width: 100%"
+            :controls="false"
+          />
         </el-form-item>
 
         <template v-if="isInvestment">
           <el-form-item label="持有份额">
-            <el-input-number v-model="form.quantity" :precision="4" :min="0" style="width: 100%" :controls="false" :disabled="editingId !== null" />
+            <el-input-number
+              v-model="form.quantity"
+              :precision="4"
+              :min="0"
+              style="width: 100%"
+              :controls="false"
+              :disabled="editingId !== null"
+            />
           </el-form-item>
           <el-form-item label="单位净值">
-            <el-input-number v-model="form.net_value" :precision="4" :min="0" style="width: 100%" :controls="false" />
+            <el-input-number
+              v-model="form.net_value"
+              :precision="4"
+              :min="0"
+              style="width: 100%"
+              :controls="false"
+            />
           </el-form-item>
           <el-form-item label="成本录入方式">
-            <el-radio-group v-model="form._costInputMode" size="small" @change="onCostInputModeChange">
+            <el-radio-group
+              v-model="form._costInputMode"
+              size="small"
+              @change="onCostInputModeChange"
+            >
               <el-radio-button value="total">按持仓总成本</el-radio-button>
               <el-radio-button value="unit">按成本单价（自动 × 份额）</el-radio-button>
             </el-radio-group>
@@ -181,13 +297,24 @@
               :min="0"
               style="width: 100%"
               :controls="false"
-              :placeholder="form._costInputMode === 'unit' ? '留空默认 = 当前单位净值' : '留空默认 = 份额 × 净值（总成本）'"
+              :placeholder="
+                form._costInputMode === 'unit'
+                  ? '留空默认 = 当前单位净值'
+                  : '留空默认 = 份额 × 净值（总成本）'
+              "
             />
           </el-form-item>
           <div class="investment-hint">
-            <span>预计市值 {{ formatCurrency(previewMarketValue, form.currency) }} · 总成本 {{ formatCurrency(previewTotalCost, form.currency) }}</span>
+            <span
+              >预计市值 {{ formatCurrency(previewMarketValue, form.currency) }} · 总成本
+              {{ formatCurrency(previewTotalCost, form.currency) }}</span
+            >
             <template v-if="form.quantity > 0">
-              <span> · 成本单价 {{ previewUnitCost.toFixed(4) }} · 预计浮盈 {{ previewFloatingPnl >= 0 ? '+' : '' }}{{ formatCurrency(previewFloatingPnl, form.currency) }}</span>
+              <span>
+                · 成本单价 {{ previewUnitCost.toFixed(4) }} · 预计浮盈
+                {{ previewFloatingPnl >= 0 ? '+' : ''
+                }}{{ formatCurrency(previewFloatingPnl, form.currency) }}</span
+              >
             </template>
           </div>
           <el-alert
@@ -198,10 +325,24 @@
             class="cost-warning-alert"
           >
             <template #title>
-              当前填写的「持仓总成本」{{ formatCurrency(Number(form.cost_basis || 0), form.currency) }} 远低于市值 {{ formatCurrency(suspiciousUnitCost.marketValue, form.currency) }}，疑似误填了成本单价。
+              当前填写的「持仓总成本」{{
+                formatCurrency(Number(form.cost_basis || 0), form.currency)
+              }}
+              远低于市值
+              {{
+                formatCurrency(suspiciousUnitCost.marketValue, form.currency)
+              }}，疑似误填了成本单价。
             </template>
-            <el-button type="warning" size="small" plain style="margin-top: 6px" @click="convertUnitCostToTotal">
-              按单价 {{ Number(form.cost_basis || 0).toFixed(4) }} × {{ form.quantity }} 份换算为总成本 {{ formatCurrency(suspiciousUnitCost.suggestedTotalCost, form.currency) }}
+            <el-button
+              type="warning"
+              size="small"
+              plain
+              style="margin-top: 6px"
+              @click="convertUnitCostToTotal"
+            >
+              按单价 {{ Number(form.cost_basis || 0).toFixed(4) }} ×
+              {{ form.quantity }} 份换算为总成本
+              {{ formatCurrency(suspiciousUnitCost.suggestedTotalCost, form.currency) }}
             </el-button>
           </el-alert>
         </template>
@@ -221,13 +362,21 @@
       <template #footer>
         <div class="dialog-footer">
           <el-button class="cancel-btn" @click="dialogVisible = false">取消</el-button>
-          <el-button class="save-btn" type="primary" :loading="saving" @click="handleSubmit">保存资产</el-button>
+          <el-button class="save-btn" type="primary" :loading="saving" @click="handleSubmit"
+            >保存资产</el-button
+          >
         </div>
       </template>
     </el-dialog>
 
     <!-- 净值走势图对话框 -->
-    <el-dialog v-model="historyDialogVisible" title="净值/价格历史走势" width="680px" class="premium-dialog" destroy-on-close>
+    <el-dialog
+      v-model="historyDialogVisible"
+      title="净值/价格历史走势"
+      width="680px"
+      class="premium-dialog"
+      destroy-on-close
+    >
       <PriceHistoryChart
         v-if="selectedHistoryAsset"
         :asset-id="selectedHistoryAsset.id"
@@ -237,7 +386,11 @@
     </el-dialog>
 
     <!-- 账户管理对话框 -->
-    <AccountDialog v-model:visible="accountDialogVisible" :account="editingAccount" @saved="handleAccountSaved" />
+    <AccountDialog
+      v-model:visible="accountDialogVisible"
+      :account="editingAccount"
+      @saved="handleAccountSaved"
+    />
   </div>
 </template>
 
@@ -246,7 +399,16 @@ import { ref, reactive, onMounted, onUnmounted, computed, watch, nextTick } from
 import { useRoute } from 'vue-router'
 import { useAsyncTaskProgress } from '@/composables/useAsyncTaskProgress'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Edit, Delete, Plus, Refresh, TrendCharts, Wallet, ArrowDown, ArrowUp } from '@element-plus/icons-vue'
+import {
+  Edit,
+  Delete,
+  Plus,
+  Refresh,
+  TrendCharts,
+  Wallet,
+  ArrowDown,
+  ArrowUp,
+} from '@element-plus/icons-vue'
 import { assetsApi } from '@/api/assets'
 import { accountsApi } from '@/api/accounts'
 import { summaryApi } from '@/api/summary'
@@ -261,7 +423,11 @@ import PriceHistoryChart from '@/components/PriceHistoryChart.vue'
 import AccountDialog from '@/components/AccountDialog.vue'
 import { formatCurrency } from '@/utils/format'
 import { findCategoryPath, prepareCategoryTree } from '@/utils/category-tree'
-import { detectSuspiciousUnitCostInput, resolveTotalCostBasis, type CostInputMode } from '@/utils/investment-cost'
+import {
+  detectSuspiciousUnitCostInput,
+  resolveTotalCostBasis,
+  type CostInputMode,
+} from '@/utils/investment-cost'
 import { Icon } from '@iconify/vue'
 import { fetchAllPages } from '@/utils/pagination'
 
@@ -292,7 +458,13 @@ const saving = ref(false)
 const syncingAll = ref(false)
 const syncingId = ref<number | null>(null)
 const formRef = ref()
-const summary = ref<Summary>({ total_assets: 0, total_liabilities: 0, net_worth: 0, category_breakdown: [], trend: [] })
+const summary = ref<Summary>({
+  total_assets: 0,
+  total_liabilities: 0,
+  net_worth: 0,
+  category_breakdown: [],
+  trend: [],
+})
 
 /* 账户维度 */
 const accounts = ref<Account[]>([])
@@ -309,9 +481,7 @@ const totalAssets = computed(() => summary.value.total_assets)
 const totalLiabilities = computed(() => Math.abs(summary.value.total_liabilities))
 const netWorth = computed(() => summary.value.net_worth)
 
-const hasInvestmentAssets = computed(() =>
-  assets.value.some(a => isInvestmentType(a.asset_type))
-)
+const hasInvestmentAssets = computed(() => assets.value.some((a) => isInvestmentType(a.asset_type)))
 
 function isInvestmentType(type?: string) {
   return ['stock', 'fund', 'bond', 'crypto'].includes(type ?? '')
@@ -362,15 +532,19 @@ async function loadAccounts() {
       page: accountPage.value,
       page_size: accountPageSize.value,
     })
-    const list: Account[] = Array.isArray(res) ? res : (Array.isArray(res?.list) ? res.list : [])
-    const total = Array.isArray(res) ? res.length : (typeof res?.total === 'number' ? res.total : list.length)
+    const list: Account[] = Array.isArray(res) ? res : Array.isArray(res?.list) ? res.list : []
+    const total = Array.isArray(res)
+      ? res.length
+      : typeof res?.total === 'number'
+        ? res.total
+        : list.length
     accounts.value = list
     accountTotal.value = total
     if (total <= list.length && accountPage.value === 1) {
       allActiveAccounts.value = list
     } else if (allActiveAccounts.value.length === 0) {
       fetchAllPages((p, ps) => accountsApi.list({ include_archived: 1, page: p, page_size: ps }))
-        .then(all => {
+        .then((all) => {
           if (!isUnmounted) allActiveAccounts.value = all
         })
         .catch(() => {})
@@ -394,7 +568,17 @@ const groupedAccounts = computed(() => {
     cash_wallet: '现金钱包',
     other: '其他',
   }
-  type Group = { key: string; label: string; icon: string; institution: string; archived: boolean; account: Account | null; assets: Asset[]; subtotalCny: number; editable: boolean }
+  type Group = {
+    key: string
+    label: string
+    icon: string
+    institution: string
+    archived: boolean
+    account: Account | null
+    assets: Asset[]
+    subtotalCny: number
+    editable: boolean
+  }
   const byKey = new Map<string, Group>()
   for (const acc of accounts.value) {
     byKey.set(`acct-${acc.id}`, {
@@ -447,7 +631,7 @@ const groupedAccounts = computed(() => {
     if (!xa && !ya) return 0
     if (!xa) return 1
     if (!ya) return -1
-    return (xa.sort_order - ya.sort_order) || (xa.id - ya.id)
+    return xa.sort_order - ya.sort_order || xa.id - ya.id
   })
   return groups
 })
@@ -491,10 +675,7 @@ const syncAllTask = useAsyncTaskProgress()
 async function handleSyncAll() {
   syncingAll.value = true
   try {
-    const res = await syncAllTask.run(
-      (opts) => marketApi.syncAll(opts),
-      '正在提交行情同步任务...',
-    )
+    const res = await syncAllTask.run((opts) => marketApi.syncAll(opts), '正在提交行情同步任务...')
     ElMessage.success(`行情同步完成：成功 ${res.synced_count} 个，失败 ${res.failed_count} 个`)
     await Promise.all([loadAssets(), loadSummary()])
   } catch (err: any) {
@@ -509,7 +690,9 @@ async function handleSyncSingle(asset: any) {
   syncingId.value = asset.id
   try {
     const res = await marketApi.syncSingle(asset.id)
-    ElMessage.success(`标的 ${res.name || asset.name} 最新净值：${(res.current_price || (res as any).net_value || 0).toFixed(4)}`)
+    ElMessage.success(
+      `标的 ${res.name || asset.name} 最新净值：${(res.current_price || (res as any).net_value || 0).toFixed(4)}`,
+    )
     await Promise.all([loadAssets(), loadSummary()])
   } catch (err: any) {
     ElMessage.error(err?.message || '同步行情失败')
@@ -531,29 +714,61 @@ function handleSymbolSelect(item: MarketSearchItem) {
     form.currency = item.currency
   }
   /* Fetch latest price */
-  marketApi.getQuote(item.symbol, item.source).then(q => {
-    if (reqId !== symbolReqSeq) return
-    if (q && q.current_price > 0) {
-      form.net_value = q.current_price
-    }
-  }).catch(() => {})
+  marketApi
+    .getQuote(item.symbol, item.source)
+    .then((q) => {
+      if (reqId !== symbolReqSeq) return
+      if (q && q.current_price > 0) {
+        form.net_value = q.current_price
+      }
+    })
+    .catch(() => {})
 }
 
 function openDialog(asset?: any) {
   editingId.value = asset?.id ?? null
   const isInv = isInvestmentType(asset?.asset_type)
-  const catPath = asset?.category_id ? findCategoryPath(categoryTree.value, Number(asset.category_id)) : []
-  Object.assign(form, asset ? {
-    name: asset.name, category_id: asset.category_id, account_no: asset.account_no,
-    symbol: asset.symbol ?? '', quote_source: asset.quote_source ?? '',
-    current_value: asset.current_value, currency: asset.currency, note: asset.note,
-    quantity: asset.quantity ?? 0, net_value: asset.net_value ?? 0,
-    cost_basis: asset.cost_basis ?? undefined,
-    account_id: asset.account_id ?? null,
-    _catPath: catPath.length ? catPath : (asset.category_id ? [Number(asset.category_id)] : []),
-    _isInvestment: isInv,
-    _costInputMode: 'total' as CostInputMode,
-  } : { name: '', category_id: null, account_no: '', symbol: '', quote_source: '', current_value: 0, currency: 'CNY', note: '', quantity: 0, net_value: 0, cost_basis: undefined, account_id: null, _catPath: [], _isInvestment: false, _costInputMode: 'total' as CostInputMode })
+  const catPath = asset?.category_id
+    ? findCategoryPath(categoryTree.value, Number(asset.category_id))
+    : []
+  Object.assign(
+    form,
+    asset
+      ? {
+          name: asset.name,
+          category_id: asset.category_id,
+          account_no: asset.account_no,
+          symbol: asset.symbol ?? '',
+          quote_source: asset.quote_source ?? '',
+          current_value: asset.current_value,
+          currency: asset.currency,
+          note: asset.note,
+          quantity: asset.quantity ?? 0,
+          net_value: asset.net_value ?? 0,
+          cost_basis: asset.cost_basis ?? undefined,
+          account_id: asset.account_id ?? null,
+          _catPath: catPath.length ? catPath : asset.category_id ? [Number(asset.category_id)] : [],
+          _isInvestment: isInv,
+          _costInputMode: 'total' as CostInputMode,
+        }
+      : {
+          name: '',
+          category_id: null,
+          account_no: '',
+          symbol: '',
+          quote_source: '',
+          current_value: 0,
+          currency: 'CNY',
+          note: '',
+          quantity: 0,
+          net_value: 0,
+          cost_basis: undefined,
+          account_id: null,
+          _catPath: [],
+          _isInvestment: false,
+          _costInputMode: 'total' as CostInputMode,
+        },
+  )
   dialogVisible.value = true
 }
 
@@ -576,7 +791,9 @@ const form = reactive({
 })
 
 const isInvestment = computed(() => form._isInvestment)
-const previewMarketValue = computed(() => Number(((Number(form.quantity) || 0) * (Number(form.net_value) || 0)).toFixed(2)))
+const previewMarketValue = computed(() =>
+  Number(((Number(form.quantity) || 0) * (Number(form.net_value) || 0)).toFixed(2)),
+)
 const previewTotalCost = computed(() =>
   resolveTotalCostBasis({
     mode: form._costInputMode,
@@ -585,8 +802,12 @@ const previewTotalCost = computed(() =>
     inputValue: form.cost_basis,
   }),
 )
-const previewUnitCost = computed(() => (form.quantity > 0 ? previewTotalCost.value / form.quantity : 0))
-const previewFloatingPnl = computed(() => Number((previewMarketValue.value - previewTotalCost.value).toFixed(2)))
+const previewUnitCost = computed(() =>
+  form.quantity > 0 ? previewTotalCost.value / form.quantity : 0,
+)
+const previewFloatingPnl = computed(() =>
+  Number((previewMarketValue.value - previewTotalCost.value).toFixed(2)),
+)
 const suspiciousUnitCost = computed(() =>
   detectSuspiciousUnitCostInput({
     mode: form._costInputMode,
@@ -613,7 +834,7 @@ function convertUnitCostToTotal() {
 }
 const rules = {
   name: [{ required: true, message: '请输入资产名称' }],
-  category_id: [{ required: true, message: '请选择分类' }]
+  category_id: [{ required: true, message: '请选择分类' }],
 }
 
 function findCategory(nodes: Category[], id: number): Category | null {
@@ -673,7 +894,9 @@ async function handleSubmit() {
       dialogVisible.value = false
       loadAssets()
       loadSummary()
-    } finally { saving.value = false }
+    } finally {
+      saving.value = false
+    }
   })
 }
 
@@ -712,16 +935,23 @@ async function handleDeepLinkTarget() {
   if (!assetId && !accountId) return
   clearDeepLinkTimers()
 
-  const targetAccountId = accountId ?? assets.value.find(a => a.id === assetId)?.account_id ?? null
-  if (targetAccountId && !accounts.value.some(acc => acc.id === targetAccountId) && accountTotal.value > accounts.value.length) {
+  const targetAccountId =
+    accountId ?? assets.value.find((a) => a.id === assetId)?.account_id ?? null
+  if (
+    targetAccountId &&
+    !accounts.value.some((acc) => acc.id === targetAccountId) &&
+    accountTotal.value > accounts.value.length
+  ) {
     if (allActiveAccounts.value.length === 0) {
       try {
-        allActiveAccounts.value = await fetchAllPages((p, ps) => accountsApi.list({ include_archived: 1, page: p, page_size: ps }))
+        allActiveAccounts.value = await fetchAllPages((p, ps) =>
+          accountsApi.list({ include_archived: 1, page: p, page_size: ps }),
+        )
       } catch {
         // ignore
       }
     }
-    const idx = allActiveAccounts.value.findIndex(acc => acc.id === targetAccountId)
+    const idx = allActiveAccounts.value.findIndex((acc) => acc.id === targetAccountId)
     if (idx >= 0) {
       accountPage.value = Math.floor(idx / accountPageSize.value) + 1
       await loadAccounts()
@@ -731,7 +961,7 @@ async function handleDeepLinkTarget() {
 
   if (assetId) {
     for (const g of groupedAccounts.value) {
-      if (g.assets.some(a => a.id === assetId)) {
+      if (g.assets.some((a) => a.id === assetId)) {
         expandedGroups.value.add(g.key)
         break
       }
@@ -739,19 +969,23 @@ async function handleDeepLinkTarget() {
     highlightedTarget.value = `asset-${assetId}`
     await nextTick()
     if (isUnmounted) return
-    deepLinkTimers.push(setTimeout(() => {
-      if (isUnmounted) return
-      const el = document.getElementById(`asset-row-${assetId}`)
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      }
-    }, 100))
-    deepLinkTimers.push(setTimeout(() => {
-      if (isUnmounted) return
-      if (highlightedTarget.value === `asset-${assetId}`) {
-        highlightedTarget.value = null
-      }
-    }, 2400))
+    deepLinkTimers.push(
+      setTimeout(() => {
+        if (isUnmounted) return
+        const el = document.getElementById(`asset-row-${assetId}`)
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        }
+      }, 100),
+    )
+    deepLinkTimers.push(
+      setTimeout(() => {
+        if (isUnmounted) return
+        if (highlightedTarget.value === `asset-${assetId}`) {
+          highlightedTarget.value = null
+        }
+      }, 2400),
+    )
     return
   }
 
@@ -761,19 +995,23 @@ async function handleDeepLinkTarget() {
     highlightedTarget.value = key
     await nextTick()
     if (isUnmounted) return
-    deepLinkTimers.push(setTimeout(() => {
-      if (isUnmounted) return
-      const el = document.getElementById(`account-group-${key}`)
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      }
-    }, 100))
-    deepLinkTimers.push(setTimeout(() => {
-      if (isUnmounted) return
-      if (highlightedTarget.value === key) {
-        highlightedTarget.value = null
-      }
-    }, 2400))
+    deepLinkTimers.push(
+      setTimeout(() => {
+        if (isUnmounted) return
+        const el = document.getElementById(`account-group-${key}`)
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        }
+      }, 100),
+    )
+    deepLinkTimers.push(
+      setTimeout(() => {
+        if (isUnmounted) return
+        if (highlightedTarget.value === key) {
+          highlightedTarget.value = null
+        }
+      }, 2400),
+    )
   }
 }
 
@@ -781,7 +1019,7 @@ watch(
   () => [route.query.asset_id, route.query.account_id],
   () => {
     handleDeepLinkTarget()
-  }
+  },
 )
 
 onMounted(async () => {

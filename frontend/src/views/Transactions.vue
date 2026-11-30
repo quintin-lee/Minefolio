@@ -9,7 +9,12 @@
           <el-button :icon="Download" circle class="action-icon-btn" @click="exportCsv" />
         </el-tooltip>
         <el-tooltip content="导入 CSV" placement="bottom">
-          <el-button :icon="Upload" circle class="action-icon-btn" @click="importDialogVisible = true" />
+          <el-button
+            :icon="Upload"
+            circle
+            class="action-icon-btn"
+            @click="importDialogVisible = true"
+          />
         </el-tooltip>
       </template>
     </PageHeader>
@@ -17,23 +22,53 @@
     <!-- 顶部汇总统计卡片 -->
     <el-row :gutter="16" class="summary-cards">
       <el-col :xs="24" :sm="12" :lg="6">
-        <div class="summary-card-with-bar" :class="monthlyTotalVolume > 0 ? 'bar-cyan' : 'bar-neutral'">
-          <SummaryCard label="本月交易总额" :value="formatCurrency(monthlyTotalVolume)" :type="monthlyTotalVolume > 0 ? 'highlight' : 'neutral'" extraClass="font-mono" />
+        <div
+          class="summary-card-with-bar"
+          :class="monthlyTotalVolume > 0 ? 'bar-cyan' : 'bar-neutral'"
+        >
+          <SummaryCard
+            label="本月交易总额"
+            :value="formatCurrency(monthlyTotalVolume)"
+            :type="monthlyTotalVolume > 0 ? 'highlight' : 'neutral'"
+            extra-class="font-mono"
+          />
         </div>
       </el-col>
       <el-col :xs="24" :sm="12" :lg="6">
-        <div class="summary-card-with-bar" :class="monthlyInflows > 0 ? 'bar-income' : 'bar-neutral'">
-          <SummaryCard label="卖出/存入/收益" :value="monthlyInflows > 0 ? '+' + formatCurrency(monthlyInflows) : formatCurrency(0)" :type="monthlyInflows > 0 ? 'income' : 'neutral'" extraClass="font-mono" />
+        <div
+          class="summary-card-with-bar"
+          :class="monthlyInflows > 0 ? 'bar-income' : 'bar-neutral'"
+        >
+          <SummaryCard
+            label="卖出/存入/收益"
+            :value="monthlyInflows > 0 ? '+' + formatCurrency(monthlyInflows) : formatCurrency(0)"
+            :type="monthlyInflows > 0 ? 'income' : 'neutral'"
+            extra-class="font-mono"
+          />
         </div>
       </el-col>
       <el-col :xs="24" :sm="12" :lg="6">
-        <div class="summary-card-with-bar" :class="monthlyOutflows > 0 ? 'bar-expense' : 'bar-neutral'">
-          <SummaryCard label="买入/取出/支出" :value="monthlyOutflows > 0 ? '-' + formatCurrency(monthlyOutflows) : formatCurrency(0)" :type="monthlyOutflows > 0 ? 'expense' : 'neutral'" extraClass="font-mono" />
+        <div
+          class="summary-card-with-bar"
+          :class="monthlyOutflows > 0 ? 'bar-expense' : 'bar-neutral'"
+        >
+          <SummaryCard
+            label="买入/取出/支出"
+            :value="monthlyOutflows > 0 ? '-' + formatCurrency(monthlyOutflows) : formatCurrency(0)"
+            :type="monthlyOutflows > 0 ? 'expense' : 'neutral'"
+            extra-class="font-mono"
+          />
         </div>
       </el-col>
       <el-col :xs="24" :sm="12" :lg="6">
         <div class="summary-card-with-bar" :class="monthlyCount > 0 ? 'bar-amber' : 'bar-neutral'">
-          <SummaryCard label="本月交易笔数" :value="monthlyCount + ' 笔'" :type="monthlyCount > 0 ? 'highlight' : 'neutral'" extraClass="font-mono" :maskable="false" />
+          <SummaryCard
+            label="本月交易笔数"
+            :value="monthlyCount + ' 笔'"
+            :type="monthlyCount > 0 ? 'highlight' : 'neutral'"
+            extra-class="font-mono"
+            :maskable="false"
+          />
         </div>
       </el-col>
     </el-row>
@@ -43,23 +78,49 @@
       <div class="filter-panel">
         <el-form :inline="true" :model="filters" class="premium-filters">
           <el-form-item label="资产账户">
-            <el-select v-model="filters.asset_id" placeholder="全部资产" clearable class="filter-select">
-              <el-option v-for="a in assets" :key="a.id" :label="assetLabel(a)" :value="String(a.id)" />
+            <el-select
+              v-model="filters.asset_id"
+              placeholder="全部资产"
+              clearable
+              class="filter-select"
+            >
+              <el-option
+                v-for="a in assets"
+                :key="a.id"
+                :label="assetLabel(a)"
+                :value="String(a.id)"
+              />
             </el-select>
           </el-form-item>
-            <el-form-item label="交易分类">
-              <el-cascader
-                v-model="filters.category_id"
-                :options="categoryTree as any"
-                :props="{ checkStrictly: true, value: 'id', label: 'name', emitPath: false, children: 'children' }"
-                placeholder="全部分类"
-                clearable
-                class="filter-select"
-              />
-            </el-form-item>
+          <el-form-item label="交易分类">
+            <el-cascader
+              v-model="filters.category_id"
+              :options="categoryTree as any"
+              :props="{
+                checkStrictly: true,
+                value: 'id',
+                label: 'name',
+                emitPath: false,
+                children: 'children',
+              }"
+              placeholder="全部分类"
+              clearable
+              class="filter-select"
+            />
+          </el-form-item>
           <el-form-item label="交易类型">
-            <el-select v-model="filters.type" placeholder="全部类型" clearable class="filter-select">
-              <el-option v-for="t in transactionTypes" :key="t.value" :label="t.label" :value="t.value" />
+            <el-select
+              v-model="filters.type"
+              placeholder="全部类型"
+              clearable
+              class="filter-select"
+            >
+              <el-option
+                v-for="tt in transactionTypes"
+                :key="tt.value"
+                :label="tt.label"
+                :value="tt.value"
+              />
             </el-select>
           </el-form-item>
           <el-form-item label="日期范围">
@@ -91,94 +152,173 @@
             header-cell-class-name="premium-header"
             @selection-change="handleSelectionChange"
           >
-          <el-table-column type="selection" width="42" align="center" />
-          <el-table-column prop="transaction_date" label="日期" width="104" />
-          <el-table-column prop="asset_name" label="账户资产" min-width="124" show-overflow-tooltip>
-            <template #default="{ row }">
-              <div class="asset-cell-stack">
-                <span class="asset-main-name">{{ row.asset_name }}</span>
-                <span v-if="isCompactTable && row.linked_asset_name" class="linked-sub-hint">
-                  关联: {{ row.linked_asset_name }}
-                </span>
-              </div>
+            <el-table-column type="selection" width="42" align="center" />
+            <el-table-column prop="transaction_date" label="日期" width="104" />
+            <el-table-column
+              prop="asset_name"
+              label="账户资产"
+              min-width="124"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }">
+                <div class="asset-cell-stack">
+                  <span class="asset-main-name">{{ row.asset_name }}</span>
+                  <span v-if="isCompactTable && row.linked_asset_name" class="linked-sub-hint">
+                    关联: {{ row.linked_asset_name }}
+                  </span>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-if="!isCompactTable"
+              prop="linked_asset_name"
+              label="扣款/回流账户"
+              min-width="116"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }">
+                <el-tag
+                  v-if="row.linked_asset_name"
+                  size="small"
+                  type="warning"
+                  effect="light"
+                  class="type-badge"
+                  round
+                >
+                  {{ row.linked_asset_name }}
+                </el-tag>
+                <span v-else class="muted-text">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="transaction_type" label="交易类型" width="88">
+              <template #default="{ row }">
+                <el-tag
+                  :type="typeTag(row.transaction_type)"
+                  effect="light"
+                  class="type-badge"
+                  round
+                >
+                  {{ typeLabel(row.transaction_type) }}
+                </el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column
+              prop="category_name"
+              label="交易分类"
+              min-width="96"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }">
+                <span v-if="row.category_name" class="category-pill">{{ row.category_name }}</span>
+                <span v-else class="muted-text">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column prop="amount" label="交易金额" width="134" align="right">
+              <template #default="{ row }">
+                <div class="amount-cell-stack">
+                  <span
+                    :class="[
+                      'mono-amount',
+                      isIncomeType(row.transaction_type) ? 'income-text' : 'expense-text',
+                    ]"
+                  >
+                    {{ isIncomeType(row.transaction_type) ? '+' : '-'
+                    }}{{ formatCurrency(row.amount, row.currency) }}
+                  </span>
+                  <span
+                    v-if="isNarrowTable && (row.quantity > 0 || row.price_per_unit > 0)"
+                    class="trade-sub-hint mf-amount-mask font-mono"
+                  >
+                    {{ formatCurrency(row.price_per_unit || 0, row.currency) }} ×
+                    {{ row.quantity || 0 }}
+                  </span>
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-if="!isNarrowTable"
+              label="单价 × 数量"
+              min-width="132"
+              align="center"
+            >
+              <template #default="{ row }">
+                <div
+                  v-if="row.quantity > 0 || row.price_per_unit > 0"
+                  class="trade-detail mf-amount-mask font-mono"
+                >
+                  <span class="price-tag">{{
+                    formatCurrency(row.price_per_unit || 0, row.currency)
+                  }}</span>
+                  <span class="times">×</span>
+                  <span class="qty-tag">{{ row.quantity || 0 }}</span>
+                </div>
+                <span v-else class="muted-text">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-if="showFeeCol && !isCompactTable"
+              label="手续费"
+              width="88"
+              align="right"
+            >
+              <template #default="{ row }">
+                <span v-if="row.fee && row.fee > 0" class="mono-amount expense-text">{{
+                  formatCurrency(row.fee, row.currency)
+                }}</span>
+                <span v-else class="muted-text">—</span>
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-if="!isCompactTable"
+              prop="currency"
+              label="币种"
+              width="72"
+              align="center"
+            >
+              <template #default="{ row }">
+                <el-tag size="small" type="info" effect="plain">{{ row.currency || 'CNY' }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column
+              v-if="!isCompactTable"
+              prop="note"
+              label="备注"
+              min-width="130"
+              show-overflow-tooltip
+            >
+              <template #default="{ row }">
+                <span>{{ row.note || '-' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="88" align="center" fixed="right">
+              <template #default="{ row }">
+                <div class="action-buttons">
+                  <el-tooltip content="编辑" placement="top">
+                    <el-button
+                      link
+                      type="primary"
+                      size="small"
+                      :icon="Edit"
+                      @click="openDialog(row)"
+                    />
+                  </el-tooltip>
+                  <el-tooltip content="删除" placement="top">
+                    <el-button
+                      link
+                      type="danger"
+                      size="small"
+                      :icon="Delete"
+                      @click="handleDelete(row)"
+                    />
+                  </el-tooltip>
+                </div>
+              </template>
+            </el-table-column>
+            <template #empty>
+              <el-empty description="暂无交易记录">
+                <el-button type="primary" :icon="Plus" @click="openDialog()">记一笔交易</el-button>
+              </el-empty>
             </template>
-          </el-table-column>
-          <el-table-column v-if="!isCompactTable" prop="linked_asset_name" label="扣款/回流账户" min-width="116" show-overflow-tooltip>
-            <template #default="{ row }">
-              <el-tag v-if="row.linked_asset_name" size="small" type="warning" effect="light" class="type-badge" round>
-                {{ row.linked_asset_name }}
-              </el-tag>
-              <span v-else class="muted-text">—</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="transaction_type" label="交易类型" width="88">
-            <template #default="{ row }">
-              <el-tag :type="typeTag(row.transaction_type)" effect="light" class="type-badge" round>
-                {{ typeLabel(row.transaction_type) }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column prop="category_name" label="交易分类" min-width="96" show-overflow-tooltip>
-            <template #default="{ row }">
-              <span v-if="row.category_name" class="category-pill">{{ row.category_name }}</span>
-              <span v-else class="muted-text">—</span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="amount" label="交易金额" width="134" align="right">
-            <template #default="{ row }">
-              <div class="amount-cell-stack">
-                <span :class="['mono-amount', isIncomeType(row.transaction_type) ? 'income-text' : 'expense-text']">
-                  {{ isIncomeType(row.transaction_type) ? '+' : '-' }}{{ formatCurrency(row.amount, row.currency) }}
-                </span>
-                <span v-if="isNarrowTable && (row.quantity > 0 || row.price_per_unit > 0)" class="trade-sub-hint mf-amount-mask font-mono">
-                  {{ formatCurrency(row.price_per_unit || 0, row.currency) }} × {{ row.quantity || 0 }}
-                </span>
-              </div>
-            </template>
-          </el-table-column>
-          <el-table-column v-if="!isNarrowTable" label="单价 × 数量" min-width="132" align="center">
-            <template #default="{ row }">
-              <div v-if="row.quantity > 0 || row.price_per_unit > 0" class="trade-detail mf-amount-mask font-mono">
-                <span class="price-tag">{{ formatCurrency(row.price_per_unit || 0, row.currency) }}</span>
-                <span class="times">×</span>
-                <span class="qty-tag">{{ row.quantity || 0 }}</span>
-              </div>
-              <span v-else class="muted-text">—</span>
-            </template>
-          </el-table-column>
-          <el-table-column v-if="showFeeCol && !isCompactTable" label="手续费" width="88" align="right">
-            <template #default="{ row }">
-              <span v-if="row.fee && row.fee > 0" class="mono-amount expense-text">{{ formatCurrency(row.fee, row.currency) }}</span>
-              <span v-else class="muted-text">—</span>
-            </template>
-          </el-table-column>
-          <el-table-column v-if="!isCompactTable" prop="currency" label="币种" width="72" align="center">
-            <template #default="{ row }">
-              <el-tag size="small" type="info" effect="plain">{{ row.currency || 'CNY' }}</el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column v-if="!isCompactTable" prop="note" label="备注" min-width="130" show-overflow-tooltip>
-            <template #default="{ row }">
-              <span>{{ row.note || '-' }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="88" align="center" fixed="right">
-            <template #default="{ row }">
-              <div class="action-buttons">
-                <el-tooltip content="编辑" placement="top">
-                  <el-button link type="primary" size="small" :icon="Edit" @click="openDialog(row)" />
-                </el-tooltip>
-                <el-tooltip content="删除" placement="top">
-                  <el-button link type="danger" size="small" :icon="Delete" @click="handleDelete(row)" />
-                </el-tooltip>
-              </div>
-            </template>
-          </el-table-column>
-          <template #empty>
-            <el-empty description="暂无交易记录">
-              <el-button type="primary" :icon="Plus" @click="openDialog()">记一笔交易</el-button>
-            </el-empty>
-          </template>
           </el-table>
         </div>
         <div v-if="total > 0" class="pagination-bar">
@@ -204,7 +344,12 @@
           <span>项已选中</span>
         </div>
         <div class="batch-bar-actions">
-          <el-button size="small" type="danger" :loading="isBatchDeleting" @click="handleBatchDelete">
+          <el-button
+            size="small"
+            type="danger"
+            :loading="isBatchDeleting"
+            @click="handleBatchDelete"
+          >
             <el-icon><Delete /></el-icon> 批量删除
           </el-button>
           <el-button size="small" @click="handleBatchExport">
@@ -223,9 +368,22 @@
       class="premium-dialog"
       destroy-on-close
     >
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="90px" class="premium-form" label-position="top">
+      <el-form
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-width="90px"
+        class="premium-form"
+        label-position="top"
+      >
         <!-- 步骤指示器（仅新增模式） -->
-        <el-steps :active="step" finish-status="success" align-center v-if="!editingId" style="margin-bottom: 24px">
+        <el-steps
+          v-if="!editingId"
+          :active="step"
+          finish-status="success"
+          align-center
+          style="margin-bottom: 24px"
+        >
           <el-step title="基础信息" description="选择类型并填写核心字段" />
           <el-step title="完整信息" description="选择账户、分类和日期" />
         </el-steps>
@@ -235,8 +393,17 @@
           <el-row :gutter="16">
             <el-col :span="24">
               <el-form-item label="交易类型" prop="transaction_type">
-                <el-select v-model="form.transaction_type" style="width: 100%" @change="onTransactionTypeChange">
-                  <el-option v-for="t in transactionTypes" :key="t.value" :label="t.label" :value="t.value" />
+                <el-select
+                  v-model="form.transaction_type"
+                  style="width: 100%"
+                  @change="onTransactionTypeChange"
+                >
+                  <el-option
+                    v-for="tt in transactionTypes"
+                    :key="tt.value"
+                    :label="tt.label"
+                    :value="tt.value"
+                  />
                 </el-select>
               </el-form-item>
             </el-col>
@@ -246,21 +413,53 @@
           <el-row v-if="isTradingType(form.transaction_type)" :gutter="16" class="trading-fields">
             <el-col :xs="24" :sm="8">
               <el-form-item :label="`交易单价 (${quantityUnit ? '元/' + quantityUnit : '单价'})`">
-                <el-input-number v-model="form.price_per_unit" :precision="4" :min="0" style="width: 100%" :controls="false" placeholder="0.0000" @input="calculateAmount" @change="calculateAmount" />
+                <el-input-number
+                  v-model="form.price_per_unit"
+                  :precision="4"
+                  :min="0"
+                  style="width: 100%"
+                  :controls="false"
+                  placeholder="0.0000"
+                  @input="calculateAmount"
+                  @change="calculateAmount"
+                />
               </el-form-item>
             </el-col>
             <el-col :xs="24" :sm="8">
               <el-form-item label="交易数量">
-                <el-input-number v-model="form.quantity" :precision="4" :min="0" style="width: 100%" :controls="false" placeholder="0.0000" @input="calculateAmount" @change="calculateAmount" />
+                <el-input-number
+                  v-model="form.quantity"
+                  :precision="4"
+                  :min="0"
+                  style="width: 100%"
+                  :controls="false"
+                  placeholder="0.0000"
+                  @input="calculateAmount"
+                  @change="calculateAmount"
+                />
               </el-form-item>
             </el-col>
             <el-col :xs="24" :sm="8">
               <el-form-item label="手续费">
-                <el-input-number v-model="form.fee" :precision="2" :min="0" style="width: 100%" :controls="false" placeholder="0.00" />
+                <el-input-number
+                  v-model="form.fee"
+                  :precision="2"
+                  :min="0"
+                  style="width: 100%"
+                  :controls="false"
+                  placeholder="0.00"
+                />
               </el-form-item>
             </el-col>
-            <el-col :span="24" v-if="form.amount > 0">
-              <div style="font-size: 12px; color: var(--el-text-color-secondary); margin-top: -6px; margin-bottom: 10px;">
+            <el-col v-if="form.amount > 0" :span="24">
+              <div
+                style="
+                  font-size: 12px;
+                  color: var(--el-text-color-secondary);
+                  margin-top: -6px;
+                  margin-bottom: 10px;
+                "
+              >
                 预计成交总额：{{ formatCurrency(form.amount, form.currency) }}
               </div>
             </el-col>
@@ -270,7 +469,14 @@
           <el-row v-else :gutter="16">
             <el-col :span="24">
               <el-form-item label="交易金额" prop="amount">
-                <el-input-number v-model="form.amount" :precision="2" :min="0.01" style="width: 100%" :controls="false" placeholder="0.00" />
+                <el-input-number
+                  v-model="form.amount"
+                  :precision="2"
+                  :min="0.01"
+                  style="width: 100%"
+                  :controls="false"
+                  placeholder="0.00"
+                />
               </el-form-item>
             </el-col>
           </el-row>
@@ -281,14 +487,28 @@
           <template v-if="editingId">
             <el-divider style="margin: 8px 0 16px" />
           </template>
-          <el-alert v-if="editingId" type="info" :closable="false" show-icon title="修改金额/类型将自动联动计算并更新关联资产的账户余额" style="margin-bottom: 16px" />
+          <el-alert
+            v-if="editingId"
+            type="info"
+            :closable="false"
+            show-icon
+            title="修改金额/类型将自动联动计算并更新关联资产的账户余额"
+            style="margin-bottom: 16px"
+          />
 
           <el-row :gutter="16">
             <el-col :xs="24" :sm="14">
-              <el-form-item :label="isTradingType(form.transaction_type) ? '投资标的资产' : '资产账户'" prop="asset_id">
+              <el-form-item
+                :label="isTradingType(form.transaction_type) ? '投资标的资产' : '资产账户'"
+                prop="asset_id"
+              >
                 <el-select
                   v-model="form.asset_id"
-                  :placeholder="isTradingType(form.transaction_type) ? '选择投资标的（股票/基金/债券/加密货币）' : '选择资产账户'"
+                  :placeholder="
+                    isTradingType(form.transaction_type)
+                      ? '选择投资标的（股票/基金/债券/加密货币）'
+                      : '选择资产账户'
+                  "
                   style="width: 100%"
                   filterable
                   @change="onAssetChange"
@@ -296,7 +516,9 @@
                   <el-option
                     v-for="a in selectableTargetAssets"
                     :key="a.id"
-                    :disabled="form.transaction_type === 'sell' && !editingId && Number(a.quantity || 0) <= 0"
+                    :disabled="
+                      form.transaction_type === 'sell' && !editingId && Number(a.quantity || 0) <= 0
+                    "
                     :label="targetAssetOptionLabel(a)"
                     :value="a.id"
                   />
@@ -315,7 +537,13 @@
           <el-row :gutter="16">
             <el-col :span="24">
               <el-form-item :label="linkedAccountLabel" prop="linked_asset_id">
-                <el-select v-model="form.linked_asset_id" placeholder="选择资金账户（可选）" clearable style="width: 100%" filterable>
+                <el-select
+                  v-model="form.linked_asset_id"
+                  placeholder="选择资金账户（可选）"
+                  clearable
+                  style="width: 100%"
+                  filterable
+                >
                   <el-option
                     v-for="a in selectableLinkedAssets"
                     :key="a.id"
@@ -344,13 +572,24 @@
             </el-col>
             <el-col :xs="24" :sm="12">
               <el-form-item label="交易日期" prop="transaction_date">
-                <el-date-picker v-model="form.transaction_date" type="date" value-format="YYYY-MM-DD" style="width: 100%" placeholder="选择日期" />
+                <el-date-picker
+                  v-model="form.transaction_date"
+                  type="date"
+                  value-format="YYYY-MM-DD"
+                  style="width: 100%"
+                  placeholder="选择日期"
+                />
               </el-form-item>
             </el-col>
           </el-row>
 
           <el-form-item label="备注说明">
-            <el-input v-model="form.note" type="textarea" :rows="2" placeholder="添加交易备注说明..." />
+            <el-input
+              v-model="form.note"
+              type="textarea"
+              :rows="2"
+              placeholder="添加交易备注说明..."
+            />
           </el-form-item>
         </template>
       </el-form>
@@ -359,7 +598,9 @@
         <div class="dialog-footer">
           <el-button class="cancel-btn" @click="dialogVisible = false">取消</el-button>
           <el-button v-if="!editingId && step > 0" @click="step--">上一步</el-button>
-          <el-button v-if="!editingId && step === 0" type="primary" @click="nextStep">下一步</el-button>
+          <el-button v-if="!editingId && step === 0" type="primary" @click="nextStep"
+            >下一步</el-button
+          >
           <el-button v-else type="primary" class="save-btn" :loading="saving" @click="handleSubmit">
             保存记录
           </el-button>
@@ -368,11 +609,21 @@
     </el-dialog>
 
     <!-- 导入 CSV 对话框 -->
-    <el-dialog v-model="importDialogVisible" title="导入交易记录 (CSV)" width="520px" class="premium-dialog" :show-close="false">
+    <el-dialog
+      v-model="importDialogVisible"
+      title="导入交易记录 (CSV)"
+      width="520px"
+      class="premium-dialog"
+      :show-close="false"
+    >
       <div class="import-dialog-content">
         <p class="import-hint">
-          CSV 格式：日期, 资产名称, 分类名称, 交易类型, 来源类型, 金额, 单价(可选), 数量(可选), 币种, 关联资产(可选), 备注(可选)<br>
-          <span class="muted-text">示例：2024-01-15, 现金账户, 餐饮美食, buy, expense, 1000, 10.50, 95.24, CNY, —, 股票买入</span>
+          CSV 格式：日期, 资产名称, 分类名称, 交易类型, 来源类型, 金额, 单价(可选), 数量(可选),
+          币种, 关联资产(可选), 备注(可选)<br />
+          <span class="muted-text"
+            >示例：2024-01-15, 现金账户, 餐饮美食, buy, expense, 1000, 10.50, 95.24, CNY, —,
+            股票买入</span
+          >
         </p>
         <el-upload
           ref="uploadRef"
@@ -392,18 +643,33 @@
         </el-upload>
         <div v-if="importTask.running.value" class="import-progress-box">
           <el-progress :percentage="importTask.progress.value" :stroke-width="6" />
-          <div class="muted-text" style="margin-top: 6px; font-size: 12px">{{ importTask.message.value || '正在导入交易记录...' }}</div>
+          <div class="muted-text" style="margin-top: 6px; font-size: 12px">
+            {{ importTask.message.value || '正在导入交易记录...' }}
+          </div>
         </div>
-        <div v-if="importResult" class="import-result" :class="importResult.ok ? 'success' : 'error'">
+        <div
+          v-if="importResult"
+          class="import-result"
+          :class="importResult.ok ? 'success' : 'error'"
+        >
           <el-icon><SuccessFilled /></el-icon>
           <span>成功导入 {{ importResult.imported }} 条，失败 {{ importResult.errors }} 条</span>
-          <span v-if="importResult.errors_detail" class="import-errors">{{ importResult.errors_detail }}</span>
+          <span v-if="importResult.errors_detail" class="import-errors">{{
+            importResult.errors_detail
+          }}</span>
         </div>
       </div>
       <template #footer>
         <div class="dialog-footer">
-          <el-button class="cancel-btn" @click="importTask.cancel(); importDialogVisible = false; importResult = null; importFile = null; importText = null; uploadRef?.clearFiles()">关闭</el-button>
-          <el-button type="primary" class="save-btn" :loading="importing" @click="handleImport" :disabled="!importText">开始导入</el-button>
+          <el-button class="cancel-btn" @click="closeImportDialog">关闭</el-button>
+          <el-button
+            type="primary"
+            class="save-btn"
+            :loading="importing"
+            :disabled="!importText"
+            @click="handleImport"
+            >开始导入</el-button
+          >
         </div>
       </template>
     </el-dialog>
@@ -414,7 +680,15 @@
 import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Plus, Download, Upload, UploadFilled, SuccessFilled, Edit, Delete } from '@element-plus/icons-vue'
+import {
+  Plus,
+  Download,
+  Upload,
+  UploadFilled,
+  SuccessFilled,
+  Edit,
+  Delete,
+} from '@element-plus/icons-vue'
 import { transactionsApi } from '@/api/transactions'
 import { assetsApi } from '@/api/assets'
 import { useCategoryStore } from '@/stores/category'
@@ -426,7 +700,14 @@ import { findCategoryPath, prepareCategoryTree } from '@/utils/category-tree'
 import { useAsyncTaskProgress } from '@/composables/useAsyncTaskProgress'
 import { exportChartCsv } from '@/utils/chart-export'
 import SummaryCard from '@/components/SummaryCard.vue'
-import type { Transaction, Asset, Category, TransactionMonthly, Direction, TransactionInput } from '@/types'
+import type {
+  Transaction,
+  Asset,
+  Category,
+  TransactionMonthly,
+  Direction,
+  TransactionInput,
+} from '@/types'
 
 const route = useRoute()
 const loading = ref(false)
@@ -455,7 +736,19 @@ const total = ref(0)
 // 本月统计（独立端点，与分页解耦）
 const monthlyStats = ref<TransactionMonthly>({ total_volume: 0, inflows: 0, outflows: 0, count: 0 })
 
-const CURRENCIES = ['CNY', 'USD', 'EUR', 'GBP', 'JPY', 'HKD', 'KRW', 'TWD', 'SGD', 'AUD', 'CAD'] as const
+const CURRENCIES = [
+  'CNY',
+  'USD',
+  'EUR',
+  'GBP',
+  'JPY',
+  'HKD',
+  'KRW',
+  'TWD',
+  'SGD',
+  'AUD',
+  'CAD',
+] as const
 const currencyOptions = [...CURRENCIES]
 
 interface TransactionTypeOption {
@@ -523,7 +816,7 @@ const monthlyInflows = computed(() => monthlyStats.value.inflows)
 const monthlyOutflows = computed(() => monthlyStats.value.outflows)
 const monthlyCount = computed(() => monthlyStats.value.count)
 
-const typeOption = (t: string) => TRANSACTION_TYPES.find(x => x.value === t)
+const typeOption = (t: string) => TRANSACTION_TYPES.find((x) => x.value === t)
 
 function isIncomeType(t: string) {
   return typeOption(t)?.direction === 'in'
@@ -553,16 +846,13 @@ function calculateAmount() {
   }
 }
 
-watch(
-  [() => form.quantity, () => form.price_per_unit, () => form.transaction_type],
-  () => {
-    if (isHydratingForm) return
-    calculateAmount()
-  },
-)
+watch([() => form.quantity, () => form.price_per_unit, () => form.transaction_type], () => {
+  if (isHydratingForm) return
+  calculateAmount()
+})
 
 const quantityUnit = computed(() => {
-  const asset = assets.value.find(a => a.id === form.asset_id)
+  const asset = assets.value.find((a) => a.id === form.asset_id)
   if (!asset) return ''
   const map: Record<string, string> = { stock: '股', fund: '份', bond: '张', crypto: '币' }
   return map[asset.asset_type ?? ''] || ''
@@ -573,7 +863,9 @@ const showFeeCol = computed(() => {
     return ['buy', 'sell', 'fee'].includes(filters.type)
   }
   return transactions.value.some(
-    (t) => (t.fee !== undefined && t.fee !== null && t.fee > 0) || ['buy', 'sell', 'fee'].includes(t.transaction_type)
+    (t) =>
+      (t.fee !== undefined && t.fee !== null && t.fee > 0) ||
+      ['buy', 'sell', 'fee'].includes(t.transaction_type),
   )
 })
 
@@ -627,16 +919,17 @@ function targetAssetOptionLabel(a: Asset): string {
   const valText = maskAmountText(formatCurrency(a.current_value, a.currency))
   if (isTradingType(form.transaction_type)) {
     const qty = Number(a.quantity || 0)
-    const suffix = form.transaction_type === 'sell' && !editingId.value && qty <= 0
-      ? '无持仓'
-      : `持仓 ${maskAmountText(String(qty))}`
+    const suffix =
+      form.transaction_type === 'sell' && !editingId.value && qty <= 0
+        ? '无持仓'
+        : `持仓 ${maskAmountText(String(qty))}`
     return `${assetLabel(a)} (${suffix}, ${valText})`
   }
   return `${assetLabel(a)} (${valText})`
 }
 
 function onAssetChange(assetId: number | null) {
-  const asset = assets.value.find(a => a.id === assetId)
+  const asset = assets.value.find((a) => a.id === assetId)
   if (asset && asset.currency) {
     form.currency = asset.currency
   }
@@ -715,7 +1008,7 @@ async function loadAssets() {
   try {
     const res = await assetsApi.list({ page_size: 500 })
     assets.value = res.list
-  } catch (err) {
+  } catch {
     ElMessage.error('加载资产列表失败')
   }
 }
@@ -724,7 +1017,7 @@ async function loadCategories() {
   try {
     await categoryStore.loadCategories()
     allCategories.value = categoryStore.transactionCategories
-  } catch (err) {
+  } catch {
     ElMessage.error('加载交易分类失败')
   }
 }
@@ -746,7 +1039,7 @@ async function loadData() {
     transactions.value = res.list
     total.value = res.total
     await loadMonthly()
-  } catch (err) {
+  } catch {
     if (reqId === loadReqSeq) {
       ElMessage.error('加载交易记录失败')
     }
@@ -774,33 +1067,38 @@ function openDialog(txn?: any) {
   const parsedLinkedId = txn?.linked_asset_id ? Number(txn.linked_asset_id) : null
   const parsedCatId = txn?.category_id && txn.category_id !== '0' ? Number(txn.category_id) : null
   const catPath = parsedCatId ? findCategoryPath(allCategories.value, parsedCatId) : []
-  Object.assign(form, txn ? {
-    asset_id: parsedAssetId,
-    linked_asset_id: parsedLinkedId,
-    transaction_type: txn.transaction_type,
-    amount: Number(txn.amount),
-    quantity: Number(txn.quantity) || 0,
-    price_per_unit: Number(txn.price_per_unit) || 0,
-    fee: Number(txn.fee) || 0,
-    transaction_date: txn.transaction_date || localToday(),
-    note: txn.note || '',
-    category_id: parsedCatId,
-    currency: cur,
-    _catPath: catPath.length ? catPath : (parsedCatId ? [parsedCatId] : []),
-  } : {
-    asset_id: null,
-    linked_asset_id: null,
-    transaction_type: 'buy',
-    amount: 0,
-    quantity: 0,
-    price_per_unit: 0,
-    fee: 0,
-    transaction_date: localToday(),
-    note: '',
-    category_id: null,
-    currency: 'CNY',
-    _catPath: [],
-  })
+  Object.assign(
+    form,
+    txn
+      ? {
+          asset_id: parsedAssetId,
+          linked_asset_id: parsedLinkedId,
+          transaction_type: txn.transaction_type,
+          amount: Number(txn.amount),
+          quantity: Number(txn.quantity) || 0,
+          price_per_unit: Number(txn.price_per_unit) || 0,
+          fee: Number(txn.fee) || 0,
+          transaction_date: txn.transaction_date || localToday(),
+          note: txn.note || '',
+          category_id: parsedCatId,
+          currency: cur,
+          _catPath: catPath.length ? catPath : parsedCatId ? [parsedCatId] : [],
+        }
+      : {
+          asset_id: null,
+          linked_asset_id: null,
+          transaction_type: 'buy',
+          amount: 0,
+          quantity: 0,
+          price_per_unit: 0,
+          fee: 0,
+          transaction_date: localToday(),
+          note: '',
+          category_id: null,
+          currency: 'CNY',
+          _catPath: [],
+        },
+  )
   nextTick(() => {
     isHydratingForm = false
   })
@@ -833,7 +1131,13 @@ function buildTransactionPayload(): TransactionInput {
 
 async function handleSubmit() {
   if (!formRef.value || saving.value) return
-  if (!form.asset_id || !form.transaction_type || !form.amount || form.amount <= 0 || !form.transaction_date) {
+  if (
+    !form.asset_id ||
+    !form.transaction_type ||
+    !form.amount ||
+    form.amount <= 0 ||
+    !form.transaction_date
+  ) {
     ElMessage.error('请填写完整的交易信息')
     return
   }
@@ -889,7 +1193,7 @@ async function handleDelete(txn: any) {
     }
     loadData()
     loadAssets()
-  } catch (err) {
+  } catch {
     ElMessage.error('删除失败')
   }
 }
@@ -912,7 +1216,7 @@ async function handleBatchDelete() {
         confirmButtonText: '确定删除',
         cancelButtonText: '取消',
         type: 'warning',
-      }
+      },
     )
     isBatchDeleting.value = true
     let successCount = 0
@@ -944,8 +1248,20 @@ async function handleBatchDelete() {
 
 function handleBatchExport() {
   if (selectedTransactions.value.length === 0) return
-  const headers = ['日期', '账户资产', '扣款/回流账户', '交易类型', '分类', '金额', '单价', '数量', '手续费', '币种', '备注']
-  const rows = selectedTransactions.value.map(item => [
+  const headers = [
+    '日期',
+    '账户资产',
+    '扣款/回流账户',
+    '交易类型',
+    '分类',
+    '金额',
+    '单价',
+    '数量',
+    '手续费',
+    '币种',
+    '备注',
+  ]
+  const rows = selectedTransactions.value.map((item) => [
     item.transaction_date,
     item.asset_name || '',
     item.linked_asset_name || '',
@@ -1014,22 +1330,39 @@ onUnmounted(() => {
 const importDialogVisible = ref(false)
 const importFile = ref<File | null>(null)
 const importText = ref<string | null>(null)
-const importResult = ref<{ imported: number; errors: number; errors_detail?: string; ok: boolean } | null>(null)
+const importResult = ref<{
+  imported: number
+  errors: number
+  errors_detail?: string
+  ok: boolean
+} | null>(null)
 const importing = ref(false)
 let activeImportReader: FileReader | null = null
 
+function closeImportDialog() {
+  importTask.cancel()
+  importDialogVisible.value = false
+  importResult.value = null
+  importFile.value = null
+  importText.value = null
+  uploadRef.value?.clearFiles()
+}
+
 function exportCsv() {
-  transactionsApi.exportCsv().then((blob) => {
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    const now = localToday()
-    a.download = `transactions_${now}.csv`
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-    URL.revokeObjectURL(url)
-  }).catch(() => ElMessage.error('导出失败'))
+  transactionsApi
+    .exportCsv()
+    .then((blob) => {
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      const now = localToday()
+      a.download = `transactions_${now}.csv`
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      URL.revokeObjectURL(url)
+    })
+    .catch(() => ElMessage.error('导出失败'))
 }
 
 function handleFileChange(raw: any) {
@@ -1086,7 +1419,12 @@ async function handleImport() {
     }
   } catch (err: any) {
     if (importTask.isCancelledError(err)) return
-    importResult.value = { imported: 0, errors: 1, errors_detail: err?.message || '导入失败', ok: false }
+    importResult.value = {
+      imported: 0,
+      errors: 1,
+      errors_detail: err?.message || '导入失败',
+      ok: false,
+    }
   } finally {
     importing.value = false
   }
@@ -1120,15 +1458,31 @@ async function handleImport() {
 .summary-card-with-bar::before {
   content: '';
   position: absolute;
-  left: 0; top: 0; bottom: 0;
+  left: 0;
+  top: 0;
+  bottom: 0;
   width: 3px;
   border-radius: 2px 0 0 2px;
 }
-.bar-cyan::before { background: var(--mf-primary); box-shadow: 0 0 8px var(--mf-primary-light); }
-.bar-income::before { background: var(--mf-income); box-shadow: 0 0 8px var(--mf-income-light); }
-.bar-expense::before { background: var(--mf-expense); box-shadow: 0 0 8px var(--mf-expense-light); }
-.bar-amber::before { background: var(--mf-warning); box-shadow: 0 0 8px var(--mf-warning-light); }
-.bar-neutral::before { background: var(--mf-border); }
+.bar-cyan::before {
+  background: var(--mf-primary);
+  box-shadow: 0 0 8px var(--mf-primary-light);
+}
+.bar-income::before {
+  background: var(--mf-income);
+  box-shadow: 0 0 8px var(--mf-income-light);
+}
+.bar-expense::before {
+  background: var(--mf-expense);
+  box-shadow: 0 0 8px var(--mf-expense-light);
+}
+.bar-amber::before {
+  background: var(--mf-warning);
+  box-shadow: 0 0 8px var(--mf-warning-light);
+}
+.bar-neutral::before {
+  background: var(--mf-border);
+}
 
 .action-icon-btn {
   background: var(--mf-surface) !important;
@@ -1150,7 +1504,9 @@ async function handleImport() {
   font-family: 'JetBrains Mono', 'Fira Code', monospace;
 }
 
-.text-primary { color: var(--mf-primary); }
+.text-primary {
+  color: var(--mf-primary);
+}
 
 .main-panel {
   background: var(--mf-surface);
@@ -1235,7 +1591,9 @@ async function handleImport() {
 .premium-table .el-table__row:hover td:first-child::before {
   content: '';
   position: absolute;
-  left: 0; top: 0; bottom: 0;
+  left: 0;
+  top: 0;
+  bottom: 0;
   width: 2px;
   background: var(--mf-primary);
   box-shadow: 0 0 8px var(--mf-primary-light);
@@ -1307,10 +1665,19 @@ async function handleImport() {
   border-left: 1px solid var(--mf-border-subtle);
 }
 
-.price-tag { color: var(--mf-primary); }
-.times { margin: 0 4px; color: var(--mf-text-placeholder); }
-.qty-tag { color: var(--mf-success); }
-.muted-text { color: var(--mf-text-muted); }
+.price-tag {
+  color: var(--mf-primary);
+}
+.times {
+  margin: 0 4px;
+  color: var(--mf-text-placeholder);
+}
+.qty-tag {
+  color: var(--mf-success);
+}
+.muted-text {
+  color: var(--mf-text-muted);
+}
 
 .trading-fields {
   background: var(--mf-surface-muted);
@@ -1366,10 +1733,26 @@ async function handleImport() {
   display: flex;
   flex-direction: column;
   gap: 4px;
-}.import-result.success { background: var(--mf-success-light); border: 1px solid var(--mf-success-border); color: var(--mf-success); }
-.import-result.error { background: var(--mf-danger-light); border: 1px solid var(--mf-danger-border); color: var(--mf-danger); }
-.import-result .el-icon { font-size: 16px; }
-.import-errors { font-size: 12px; color: var(--mf-danger); white-space: pre-wrap; word-break: break-all; }
+}
+.import-result.success {
+  background: var(--mf-success-light);
+  border: 1px solid var(--mf-success-border);
+  color: var(--mf-success);
+}
+.import-result.error {
+  background: var(--mf-danger-light);
+  border: 1px solid var(--mf-danger-border);
+  color: var(--mf-danger);
+}
+.import-result .el-icon {
+  font-size: 16px;
+}
+.import-errors {
+  font-size: 12px;
+  color: var(--mf-danger);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
 
 .floating-batch-bar {
   position: fixed;

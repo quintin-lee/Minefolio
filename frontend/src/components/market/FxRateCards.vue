@@ -3,11 +3,11 @@
     <div class="section-header">
       <div class="header-title">
         <span class="title-text">{{ t('market.cards.title') }}</span>
-        <span class="sub-badge">{{ t('market.cards.against', { currency: marketStore.baseCurrency }) }}</span>
+        <span class="sub-badge">{{
+          t('market.cards.against', { currency: marketStore.baseCurrency })
+        }}</span>
       </div>
-      <div class="header-hint">
-        点击卡片聚焦分析走势与换算
-      </div>
+      <div class="header-hint">点击卡片聚焦分析走势与换算</div>
     </div>
 
     <div class="cards-grid">
@@ -17,7 +17,11 @@
         class="rate-card"
         :class="[
           { 'is-active': marketStore.selectedCurrency === item.code },
-          marketStore.fxDirections[item.code] === 'up' ? 'flash-up' : marketStore.fxDirections[item.code] === 'down' ? 'flash-down' : ''
+          marketStore.fxDirections[item.code] === 'up'
+            ? 'flash-up'
+            : marketStore.fxDirections[item.code] === 'down'
+              ? 'flash-down'
+              : '',
         ]"
         @click="handleSelect(item.code)"
       >
@@ -42,7 +46,10 @@
         </div>
 
         <div class="card-footer">
-          <span class="day-stat">{{ item.isHundred ? `100 ${item.code}` : `1 ${item.code}` }} = {{ formatRate(item.currentRate) }} {{ marketStore.baseCurrency }}</span>
+          <span class="day-stat"
+            >{{ item.isHundred ? `100 ${item.code}` : `1 ${item.code}` }} =
+            {{ formatRate(item.currentRate) }} {{ marketStore.baseCurrency }}</span
+          >
         </div>
       </div>
     </div>
@@ -176,13 +183,21 @@ function handleSelect(code: string) {
 }
 
 @keyframes flash-green {
-  0% { background: var(--el-color-success-light-8); }
-  100% { background: var(--mf-surface-card); }
+  0% {
+    background: var(--el-color-success-light-8);
+  }
+  100% {
+    background: var(--mf-surface-card);
+  }
 }
 
 @keyframes flash-red {
-  0% { background: var(--el-color-danger-light-8); }
-  100% { background: var(--mf-surface-card); }
+  0% {
+    background: var(--el-color-danger-light-8);
+  }
+  100% {
+    background: var(--mf-surface-card);
+  }
 }
 
 .card-top {

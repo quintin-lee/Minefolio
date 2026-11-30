@@ -2,12 +2,7 @@ import type { ProposedAction } from '@/components/ActionCard.vue'
 import type { WorkflowRunState, WorkflowConfigState } from '@/types'
 
 export type PanelItemType =
-  | 'mermaid'
-  | 'markdown'
-  | 'action'
-  | 'code'
-  | 'workflow-progress'
-  | 'workflow-config'
+  'mermaid' | 'markdown' | 'action' | 'code' | 'workflow-progress' | 'workflow-config'
 
 export interface PanelItem {
   id: string

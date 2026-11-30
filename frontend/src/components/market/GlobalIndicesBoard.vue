@@ -12,7 +12,10 @@
       <IndicesFilterBar @update:filter="keywordFilter = $event" />
 
       <!-- 3. Indices Responsive Grid -->
-      <div v-loading="marketStore.isLoadingIndices && marketStore.indices.length > 0" class="indices-grid">
+      <div
+        v-loading="marketStore.isLoadingIndices && marketStore.indices.length > 0"
+        class="indices-grid"
+      >
         <IndexCard
           v-for="item in filteredIndices"
           :key="item.symbol"
@@ -50,7 +53,7 @@ const filteredIndices = computed(() => {
   const kw = keywordFilter.value.trim().toLowerCase()
   if (!kw) return marketStore.indices
   return marketStore.indices.filter(
-    (item) => item.name.toLowerCase().includes(kw) || item.symbol.toLowerCase().includes(kw)
+    (item) => item.name.toLowerCase().includes(kw) || item.symbol.toLowerCase().includes(kw),
   )
 })
 

@@ -48,7 +48,7 @@
             class="amount-input converted-result"
           >
             <template #append>
-              <el-button @click="handleCopy" title="复制" aria-label="复制">
+              <el-button title="复制" aria-label="复制" @click="handleCopy">
                 <Icon icon="ph:copy" />
               </el-button>
             </template>
@@ -112,7 +112,12 @@ const fromCurrency = ref<string>('USD')
 const toCurrency = ref<string>('CNY')
 
 const convertedAmount = computed(() => {
-  return convertCurrency(sourceAmount.value, fromCurrency.value, toCurrency.value, marketStore.rates)
+  return convertCurrency(
+    sourceAmount.value,
+    fromCurrency.value,
+    toCurrency.value,
+    marketStore.rates,
+  )
 })
 
 const convertedAmountFormatted = computed(() => {

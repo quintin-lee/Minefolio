@@ -5,7 +5,9 @@ import { ElMessageBox } from 'element-plus'
 import { initLocalDb, resetLocalDb, run } from '@/db/local'
 
 vi.mock('@/views-mobile/MobileLayout.vue', () => ({ default: { template: '<router-view />' } }))
-vi.mock('@/views-mobile/DashboardMobile.vue', () => ({ default: { template: '<div>dashboard</div>' } }))
+vi.mock('@/views-mobile/DashboardMobile.vue', () => ({
+  default: { template: '<div>dashboard</div>' },
+}))
 vi.mock('@/views-mobile/LoginMobile.vue', () => ({ default: { template: '<div>login</div>' } }))
 vi.mock('@/views/AssetDetail.vue', () => ({ default: { template: '<div>asset-detail</div>' } }))
 vi.mock('@/views/Market.vue', () => ({ default: { template: '<div>market</div>' } }))
@@ -100,8 +102,15 @@ import ChatMobile from '@/views-mobile/ChatMobile.vue'
 
 const stubs = {
   Icon: true,
-  'el-button': { emits: ['click'], template: '<button @click="$emit(\'click\')"><slot /></button>' },
-  'el-date-picker': { props: ['modelValue'], emits: ['update:modelValue', 'change'], template: '<div class="date-picker-stub" />' },
+  'el-button': {
+    emits: ['click'],
+    template: '<button @click="$emit(\'click\')"><slot /></button>',
+  },
+  'el-date-picker': {
+    props: ['modelValue'],
+    emits: ['update:modelValue', 'change'],
+    template: '<div class="date-picker-stub" />',
+  },
   'el-select': { props: ['modelValue'], template: '<div><slot /></div>' },
   'el-option': { template: '<div />' },
   'el-input': { template: '<input />' },
@@ -120,13 +129,17 @@ const stubs = {
   AssetBreakdownPie: { template: '<div class="asset-pie-stub" />' },
   HoldingsTypePie: { template: '<div class="holdings-pie-stub" />' },
   HoldingsCostBar: { template: '<div class="holdings-bar-stub" />' },
-  ConcentrationBadge: { props: ['hhi', 'maxHoldingWeight'], template: '<div class="hhi-stub">{{ hhi.toFixed(2) }}</div>' },
+  ConcentrationBadge: {
+    props: ['hhi', 'maxHoldingWeight'],
+    template: '<div class="hhi-stub">{{ hhi.toFixed(2) }}</div>',
+  },
   PromptStarters: { template: '<div />' },
   WorkflowBar: { template: '<div class="workflow-bar-stub" />' },
   ChatMessageContent: {
     props: ['messageId', 'content', 'workflowData', 'workflowConfig', 'enableBuffer'],
     emits: ['action-executed'],
-    template: '<div class="chat-msg-stub" @click="$emit(\'action-executed\', { draftToken: \'tok-1\' })" />',
+    template:
+      '<div class="chat-msg-stub" @click="$emit(\'action-executed\', { draftToken: \'tok-1\' })" />',
   },
 }
 
@@ -165,7 +178,10 @@ describe('Mobile P0+P1 Parity', () => {
   })
 
   it('ChatMobile renders WorkflowBar, handles action-executed, thinking toggle, and session rename/delete', async () => {
-    vi.spyOn(ElMessageBox, 'prompt').mockResolvedValue({ value: '新标题', action: 'confirm' } as any)
+    vi.spyOn(ElMessageBox, 'prompt').mockResolvedValue({
+      value: '新标题',
+      action: 'confirm',
+    } as any)
     vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as any)
 
     const wrapper = mount(ChatMobile, {
@@ -192,8 +208,20 @@ describe('Mobile P0+P1 Parity', () => {
   })
 
   it('DailyExpensesMobile filters both online list and offline local SQLite', async () => {
-    ;(dailyExpensesApi.list as any).mockResolvedValue({ list: [], total: 0, page: 1, page_size: 20 })
-    ;(dailyExpensesApi.monthly as any).mockResolvedValue({ total_income: 100, total_expense: 40, balance: 60, by_category: [], by_tag: [], daily_breakdown: [] })
+    ;(dailyExpensesApi.list as any).mockResolvedValue({
+      list: [],
+      total: 0,
+      page: 1,
+      page_size: 20,
+    })
+    ;(dailyExpensesApi.monthly as any).mockResolvedValue({
+      total_income: 100,
+      total_expense: 40,
+      balance: 60,
+      by_category: [],
+      by_tag: [],
+      daily_breakdown: [],
+    })
 
     const wrapper = mount(DailyExpensesMobile, {
       global: { stubs, mocks: { $router: { push: vi.fn() } } },
@@ -204,13 +232,23 @@ describe('Mobile P0+P1 Parity', () => {
     await expenseChip.trigger('click')
     await flushPromises()
 
-    expect(dailyExpensesApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ expense_type: 'expense' }))
+    expect(dailyExpensesApi.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ expense_type: 'expense' }),
+    )
 
     // Offline fallback SQLite filtering
-    run('INSERT INTO categories (id, name, type, currency, ledger_id) VALUES (1, "餐饮", "expense", "CNY", 1)')
-    run('INSERT INTO categories (id, name, type, currency, ledger_id) VALUES (2, "工资", "income", "CNY", 1)')
-    run('INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, note, ledger_id) VALUES (10, 1, 1, "expense", 35, "CNY", "2026-11-10", "午饭", 1)')
-    run('INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, note, ledger_id) VALUES (11, 2, 1, "income", 5000, "CNY", "2026-11-11", "月薪", 1)')
+    run(
+      'INSERT INTO categories (id, name, type, currency, ledger_id) VALUES (1, "餐饮", "expense", "CNY", 1)',
+    )
+    run(
+      'INSERT INTO categories (id, name, type, currency, ledger_id) VALUES (2, "工资", "income", "CNY", 1)',
+    )
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, note, ledger_id) VALUES (10, 1, 1, "expense", 35, "CNY", "2026-11-10", "午饭", 1)',
+    )
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, note, ledger_id) VALUES (11, 2, 1, "income", 5000, "CNY", "2026-11-11", "月薪", 1)',
+    )
 
     ;(dailyExpensesApi.list as any).mockRejectedValueOnce(new Error('offline'))
     ;(dailyExpensesApi.monthly as any).mockRejectedValueOnce(new Error('offline'))
@@ -223,7 +261,12 @@ describe('Mobile P0+P1 Parity', () => {
 
   it('TransactionsMobile filters online API and offline SQLite', async () => {
     ;(transactionsApi.list as any).mockResolvedValue({ list: [], total: 0, page: 1, page_size: 30 })
-    ;(transactionsApi.monthly as any).mockResolvedValue({ total_volume: 1000, inflows: 200, outflows: 800, count: 2 })
+    ;(transactionsApi.monthly as any).mockResolvedValue({
+      total_volume: 1000,
+      inflows: 200,
+      outflows: 800,
+      count: 2,
+    })
 
     const wrapper = mount(TransactionsMobile, {
       global: { stubs, mocks: { $router: { push: vi.fn() } } },
@@ -235,10 +278,18 @@ describe('Mobile P0+P1 Parity', () => {
     await flushPromises()
     expect(transactionsApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'buy' }))
 
-    run('INSERT INTO categories (id, name, type, currency, ledger_id) VALUES (10, "股票", "asset", "CNY", 1)')
-    run('INSERT INTO assets (id, category_id, name, currency, current_value, ledger_id) VALUES (5, 10, "沪深300", "CNY", 1000, 1)')
-    run('INSERT INTO transactions (id, asset_id, category_id, transaction_type, direction, amount, currency, transaction_date, ledger_id) VALUES (100, 5, 10, "buy", "out", 800, "CNY", "2026-11-15", 1)')
-    run('INSERT INTO transactions (id, asset_id, category_id, transaction_type, direction, amount, currency, transaction_date, ledger_id) VALUES (101, 5, 10, "sell", "in", 300, "CNY", "2026-11-16", 1)')
+    run(
+      'INSERT INTO categories (id, name, type, currency, ledger_id) VALUES (10, "股票", "asset", "CNY", 1)',
+    )
+    run(
+      'INSERT INTO assets (id, category_id, name, currency, current_value, ledger_id) VALUES (5, 10, "沪深300", "CNY", 1000, 1)',
+    )
+    run(
+      'INSERT INTO transactions (id, asset_id, category_id, transaction_type, direction, amount, currency, transaction_date, ledger_id) VALUES (100, 5, 10, "buy", "out", 800, "CNY", "2026-11-15", 1)',
+    )
+    run(
+      'INSERT INTO transactions (id, asset_id, category_id, transaction_type, direction, amount, currency, transaction_date, ledger_id) VALUES (101, 5, 10, "sell", "in", 300, "CNY", "2026-11-16", 1)',
+    )
 
     ;(transactionsApi.list as any).mockRejectedValueOnce(new Error('offline'))
     await buyChip.trigger('click')
@@ -249,9 +300,27 @@ describe('Mobile P0+P1 Parity', () => {
 
   it('HoldingsMobile computes local HHI concentration, toggles charts, and navigates to asset detail', async () => {
     ;(reportsApi.holdings as any).mockResolvedValue({
-      summary: { total_market_value: 2000, total_cost_basis: 1500, total_floating_pnl: 500, total_realized_pnl: 0, floating_pct: 33.3 },
+      summary: {
+        total_market_value: 2000,
+        total_cost_basis: 1500,
+        total_floating_pnl: 500,
+        total_realized_pnl: 0,
+        floating_pct: 33.3,
+      },
       holdings: [
-        { asset_id: 7, name: '标普500', asset_type: 'fund', currency: 'CNY', quantity: 10, net_value: 200, cost_basis: 1500, current_value: 2000, floating_pnl: 500, floating_pct: 33.3, realized_pnl: 0 },
+        {
+          asset_id: 7,
+          name: '标普500',
+          asset_type: 'fund',
+          currency: 'CNY',
+          quantity: 10,
+          net_value: 200,
+          cost_basis: 1500,
+          current_value: 2000,
+          floating_pnl: 500,
+          floating_pct: 33.3,
+          realized_pnl: 0,
+        },
       ],
     })
     const push = vi.fn()
@@ -273,13 +342,40 @@ describe('Mobile P0+P1 Parity', () => {
 
   it('ReportsMobile lazy-loads trend, yearly, and asset tabs when switched', async () => {
     ;(dailyExpensesApi.monthly as any).mockResolvedValue({
-      year: 2026, month: 11, total_income: 5000, total_expense: 1000, balance: 4000,
-      by_category: [], by_tag: [], daily_breakdown: [],
+      year: 2026,
+      month: 11,
+      total_income: 5000,
+      total_expense: 1000,
+      balance: 4000,
+      by_category: [],
+      by_tag: [],
+      daily_breakdown: [],
     })
-    ;(reportsApi.expenseTrend as any).mockResolvedValue({ labels: ['2026-10', '2026-11'], income: [4000, 5000], expense: [900, 1000] })
-    ;(reportsApi.expenseYearly as any).mockResolvedValue({ year: 2026, labels: ['1月'], income: [5000], expense: [1000] })
-    ;(reportsApi.assetTrend as any).mockResolvedValue({ period: '30d', labels: ['11-01', '11-15'], net_worth: [10000, 12000], assets: [10000, 12000], liabilities: [0, 0] })
-    ;(reportsApi.assetBreakdown as any).mockResolvedValue({ total_assets: 12000, total_liabilities: 0, net_worth: 12000, assets: [{ name: '现金', value: 12000, pct: 100 }], liabilities: [] })
+    ;(reportsApi.expenseTrend as any).mockResolvedValue({
+      labels: ['2026-10', '2026-11'],
+      income: [4000, 5000],
+      expense: [900, 1000],
+    })
+    ;(reportsApi.expenseYearly as any).mockResolvedValue({
+      year: 2026,
+      labels: ['1月'],
+      income: [5000],
+      expense: [1000],
+    })
+    ;(reportsApi.assetTrend as any).mockResolvedValue({
+      period: '30d',
+      labels: ['11-01', '11-15'],
+      net_worth: [10000, 12000],
+      assets: [10000, 12000],
+      liabilities: [0, 0],
+    })
+    ;(reportsApi.assetBreakdown as any).mockResolvedValue({
+      total_assets: 12000,
+      total_liabilities: 0,
+      net_worth: 12000,
+      assets: [{ name: '现金', value: 12000, pct: 100 }],
+      liabilities: [],
+    })
 
     const wrapper = mount(ReportsMobile, { global: { stubs } })
     await flushPromises()

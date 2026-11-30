@@ -77,8 +77,12 @@ export const useLedgerStore = defineStore('ledger', () => {
     try {
       const res: any = await ledgerApi.list({ page: targetPage, page_size: targetPageSize })
       if (seq !== fetchSeq) return
-      const list = Array.isArray(res) ? res : (Array.isArray(res?.list) ? res.list : [])
-      const serverTotal = Array.isArray(res) ? res.length : (typeof res?.total === 'number' ? res.total : list.length)
+      const list = Array.isArray(res) ? res : Array.isArray(res?.list) ? res.list : []
+      const serverTotal = Array.isArray(res)
+        ? res.length
+        : typeof res?.total === 'number'
+          ? res.total
+          : list.length
       ledgers.value = list
       total.value = serverTotal
       page.value = targetPage
@@ -102,8 +106,12 @@ export const useLedgerStore = defineStore('ledger', () => {
     try {
       const res: any = await ledgerApi.list({ page: nextPage, page_size: pageSize.value })
       if (seq !== fetchSeq) return
-      const nextList: Ledger[] = Array.isArray(res) ? res : (Array.isArray(res?.list) ? res.list : [])
-      const serverTotal = Array.isArray(res) ? nextList.length : (typeof res?.total === 'number' ? res.total : total.value)
+      const nextList: Ledger[] = Array.isArray(res) ? res : Array.isArray(res?.list) ? res.list : []
+      const serverTotal = Array.isArray(res)
+        ? nextList.length
+        : typeof res?.total === 'number'
+          ? res.total
+          : total.value
       const seen = new Set(ledgers.value.map((l) => l.id))
       for (const item of nextList) {
         if (!seen.has(item.id)) {
@@ -172,4 +180,3 @@ export const useLedgerStore = defineStore('ledger', () => {
     reset,
   }
 })
-

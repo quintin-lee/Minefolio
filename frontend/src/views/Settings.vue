@@ -2,7 +2,12 @@
   <div class="settings-page">
     <PageHeader :title="t('nav.settings')" class="settings-page-header" />
 
-    <el-tabs v-model="activeTab" class="settings-tabs" :tab-position="tabPosition" style="--el-tabs-ink-height: 3px;">
+    <el-tabs
+      v-model="activeTab"
+      class="settings-tabs"
+      :tab-position="tabPosition"
+      style="--el-tabs-ink-height: 3px"
+    >
       <el-tab-pane name="profile" lazy>
         <template #label>
           <Icon icon="ph:user-circle" width="16" />
@@ -142,17 +147,21 @@ const ALLOWED_TABS = new Set([
 // 仅实例管理员可用的设置项（后端 /api/system/backup/* 与 /api/admin/* 均已做 admin 校验）
 const ADMIN_TABS = new Set(['users', 'backup'])
 const rawTab = typeof route?.query?.tab === 'string' ? route.query.tab : ''
-const initialTab = ALLOWED_TABS.has(rawTab) && (!ADMIN_TABS.has(rawTab) || auth.isAdmin) ? rawTab : 'profile'
+const initialTab =
+  ALLOWED_TABS.has(rawTab) && (!ADMIN_TABS.has(rawTab) || auth.isAdmin) ? rawTab : 'profile'
 const activeTab = ref(initialTab)
 
 // 会话期间角色被撤销/登出时，避免停留在已隐藏的受保护 tab 造成空白页
-watch(() => auth.isAdmin, (isAdmin) => {
-  if (!isAdmin && ADMIN_TABS.has(activeTab.value)) {
-    activeTab.value = 'profile'
-  }
-})
+watch(
+  () => auth.isAdmin,
+  (isAdmin) => {
+    if (!isAdmin && ADMIN_TABS.has(activeTab.value)) {
+      activeTab.value = 'profile'
+    }
+  },
+)
 const tabPosition = ref<'left' | 'top'>(
-  typeof window !== 'undefined' && window.innerWidth < 900 ? 'top' : 'left'
+  typeof window !== 'undefined' && window.innerWidth < 900 ? 'top' : 'left',
 )
 
 function handleResize() {

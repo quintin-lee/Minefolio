@@ -116,9 +116,16 @@ export interface AccountUpdate {
 export type Direction = 'in' | 'out' | 'neutral'
 
 export type TransactionType =
-  | 'deposit' | 'withdrawal' | 'buy' | 'sell'
-  | 'transfer_in' | 'transfer_out' | 'fee'
-  | 'income' | 'loss' | 'interest'
+  | 'deposit'
+  | 'withdrawal'
+  | 'buy'
+  | 'sell'
+  | 'transfer_in'
+  | 'transfer_out'
+  | 'fee'
+  | 'income'
+  | 'loss'
+  | 'interest'
 
 export interface Transaction {
   id: number
@@ -974,4 +981,3 @@ export interface ImBotInstance {
 export * from './chat-panel'
 export * from './skill'
 export * from './scheduler'
-

@@ -1,10 +1,17 @@
 <template>
-  <div class="panel-container" style="margin-top: 24px;">
-    <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center;">
+  <div class="panel-container" style="margin-top: 24px">
+    <div
+      class="panel-header"
+      style="display: flex; justify-content: space-between; align-items: center"
+    >
       <h3>{{ t('settings.importRulesTitle') }}</h3>
       <div class="header-actions">
-        <el-button size="small" @click="handleResetRules" :loading="rulesLoading">{{ t('settings.resetDefaultRules') }}</el-button>
-        <el-button type="primary" size="small" @click="openRuleDialog(null)">{{ t('settings.newRule') }}</el-button>
+        <el-button size="small" :loading="rulesLoading" @click="handleResetRules">{{
+          t('settings.resetDefaultRules')
+        }}</el-button>
+        <el-button type="primary" size="small" @click="openRuleDialog(null)">{{
+          t('settings.newRule')
+        }}</el-button>
       </div>
     </div>
     <p class="export-hint">
@@ -12,43 +19,79 @@
     </p>
 
     <div class="rules-table-scroll">
-      <el-table :data="importRules" v-loading="rulesLoading" size="small">
-      <el-table-column prop="keyword" :label="t('settings.ruleKeywordCol')" min-width="120" show-overflow-tooltip />
-      <el-table-column prop="match_field" :label="t('settings.ruleMatchField')" width="100">
-        <template #default="{ row }">
-          {{ matchFieldLabel(row.match_field) }}
-        </template>
-      </el-table-column>
-      <el-table-column prop="category_name" :label="t('settings.ruleCategory')" min-width="100" show-overflow-tooltip>
-        <template #default="{ row }">
-          <span>{{ row.category_name || '-' }}</span>
-        </template>
-      </el-table-column>
-      <el-table-column prop="target_type" :label="t('settings.ruleType')" width="80">
-        <template #default="{ row }">
-          <el-tag :type="row.target_type === 'income' ? 'success' : 'warning'" size="small" effect="plain">
-            {{ row.target_type === 'income' ? t('dailyExpenses.income') : t('dailyExpenses.expense') }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column prop="priority" :label="t('settings.rulePriority')" width="70" align="center" />
-      <el-table-column prop="is_active" :label="t('settings.ruleEnabled')" width="80" align="center">
-        <template #default="{ row }">
-          <el-switch
-            :model-value="!!row.is_active"
-            :active-value="true"
-            :inactive-value="false"
-            size="small"
-            @change="toggleRuleActive(row as ImportRule, $event as boolean)"
-          />
-        </template>
-      </el-table-column>
-      <el-table-column :label="t('common.action')" width="100" align="center">
-        <template #default="{ row }">
-          <el-button link type="primary" size="small" @click="openRuleDialog(row as ImportRule)">{{ t('common.edit') }}</el-button>
-          <el-button link type="danger" size="small" @click="handleDeleteRule(row.id)">{{ t('common.delete') }}</el-button>
-        </template>
-      </el-table-column>
+      <el-table v-loading="rulesLoading" :data="importRules" size="small">
+        <el-table-column
+          prop="keyword"
+          :label="t('settings.ruleKeywordCol')"
+          min-width="120"
+          show-overflow-tooltip
+        />
+        <el-table-column prop="match_field" :label="t('settings.ruleMatchField')" width="100">
+          <template #default="{ row }">
+            {{ matchFieldLabel(row.match_field) }}
+          </template>
+        </el-table-column>
+        <el-table-column
+          prop="category_name"
+          :label="t('settings.ruleCategory')"
+          min-width="100"
+          show-overflow-tooltip
+        >
+          <template #default="{ row }">
+            <span>{{ row.category_name || '-' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="target_type" :label="t('settings.ruleType')" width="80">
+          <template #default="{ row }">
+            <el-tag
+              :type="row.target_type === 'income' ? 'success' : 'warning'"
+              size="small"
+              effect="plain"
+            >
+              {{
+                row.target_type === 'income'
+                  ? t('dailyExpenses.income')
+                  : t('dailyExpenses.expense')
+              }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column
+          prop="priority"
+          :label="t('settings.rulePriority')"
+          width="70"
+          align="center"
+        />
+        <el-table-column
+          prop="is_active"
+          :label="t('settings.ruleEnabled')"
+          width="80"
+          align="center"
+        >
+          <template #default="{ row }">
+            <el-switch
+              :model-value="!!row.is_active"
+              :active-value="true"
+              :inactive-value="false"
+              size="small"
+              @change="toggleRuleActive(row as ImportRule, $event as boolean)"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('common.action')" width="100" align="center">
+          <template #default="{ row }">
+            <el-button
+              link
+              type="primary"
+              size="small"
+              @click="openRuleDialog(row as ImportRule)"
+              >{{ t('common.edit') }}</el-button
+            >
+            <el-button link type="danger" size="small" @click="handleDeleteRule(row.id)">{{
+              t('common.delete')
+            }}</el-button>
+          </template>
+        </el-table-column>
       </el-table>
     </div>
 
@@ -74,10 +117,13 @@
     >
       <el-form :model="ruleForm" label-width="90px" size="default">
         <el-form-item :label="t('settings.ruleKeywordField')" required>
-          <el-input v-model="ruleForm.keyword" :placeholder="t('settings.ruleKeywordPlaceholder')" />
+          <el-input
+            v-model="ruleForm.keyword"
+            :placeholder="t('settings.ruleKeywordPlaceholder')"
+          />
         </el-form-item>
         <el-form-item :label="t('settings.ruleMatchField')">
-          <el-select v-model="ruleForm.match_field" style="width: 100%;">
+          <el-select v-model="ruleForm.match_field" style="width: 100%">
             <el-option :label="t('settings.matchFieldAll')" value="all" />
             <el-option :label="t('settings.matchFieldDesc')" value="description" />
             <el-option :label="t('settings.matchFieldCounterparty')" value="counterparty" />
@@ -85,19 +131,32 @@
           </el-select>
         </el-form-item>
         <el-form-item :label="t('settings.ruleCategory')">
-          <el-select v-model="ruleForm.category_id" style="width: 100%;" clearable filterable :placeholder="t('categories.selectCategory')">
-            <el-option v-for="cat in flatCategories" :key="cat.id" :label="cat.label" :value="cat.id" />
+          <el-select
+            v-model="ruleForm.category_id"
+            style="width: 100%"
+            clearable
+            filterable
+            :placeholder="t('categories.selectCategory')"
+          >
+            <el-option
+              v-for="cat in flatCategories"
+              :key="cat.id"
+              :label="cat.label"
+              :value="cat.id"
+            />
           </el-select>
         </el-form-item>
         <el-form-item :label="t('transactions.transactionType')">
-          <el-select v-model="ruleForm.target_type" style="width: 100%;">
+          <el-select v-model="ruleForm.target_type" style="width: 100%">
             <el-option :label="t('dailyExpenses.expense')" value="expense" />
             <el-option :label="t('dailyExpenses.income')" value="income" />
           </el-select>
         </el-form-item>
         <el-form-item :label="t('settings.rulePriority')">
           <el-input-number v-model="ruleForm.priority" :min="1" :max="999" />
-          <span style="margin-left: 8px; color: var(--mf-text-muted); font-size: 12px;">{{ t('settings.priorityHint') }}</span>
+          <span style="margin-left: 8px; color: var(--mf-text-muted); font-size: 12px">{{
+            t('settings.priorityHint')
+          }}</span>
         </el-form-item>
         <el-form-item :label="t('settings.ruleEnabled')">
           <el-switch v-model="ruleForm.is_active" />
@@ -105,7 +164,9 @@
       </el-form>
       <template #footer>
         <el-button @click="ruleDialogVisible = false">{{ t('common.cancel') }}</el-button>
-        <el-button type="primary" :loading="ruleSaving" @click="saveRule">{{ t('common.save') }}</el-button>
+        <el-button type="primary" :loading="ruleSaving" @click="saveRule">{{
+          t('common.save')
+        }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -167,15 +228,21 @@ async function loadImportRules() {
   rulesLoading.value = true
   try {
     const res: any = await importRulesApi.list({ page: page.value, page_size: pageSize.value })
-    const list: ImportRule[] = Array.isArray(res) ? res : (Array.isArray(res?.list) ? res.list : [])
-    const srvTotal = Array.isArray(res) ? res.length : (typeof res?.total === 'number' ? res.total : list.length)
+    const list: ImportRule[] = Array.isArray(res) ? res : Array.isArray(res?.list) ? res.list : []
+    const srvTotal = Array.isArray(res)
+      ? res.length
+      : typeof res?.total === 'number'
+        ? res.total
+        : list.length
     importRules.value = list
     total.value = srvTotal
     if (list.length === 0 && page.value > 1 && srvTotal > 0) {
       page.value = Math.max(1, Math.ceil(srvTotal / pageSize.value))
       await loadImportRules()
     }
-  } catch { /* ignore */ } finally {
+  } catch {
+    /* ignore */
+  } finally {
     rulesLoading.value = false
   }
 }
@@ -250,28 +317,38 @@ async function saveRule() {
     }
     ruleDialogVisible.value = false
     await loadImportRules()
-  } catch { ElMessage.error(t('settings.saveFailed')) } finally {
+  } catch {
+    ElMessage.error(t('settings.saveFailed'))
+  } finally {
     ruleSaving.value = false
   }
 }
 
 async function handleDeleteRule(id: number) {
   try {
-    await ElMessageBox.confirm(t('settings.ruleDeleteConfirm'), t('common.confirm'), { type: 'warning' })
+    await ElMessageBox.confirm(t('settings.ruleDeleteConfirm'), t('common.confirm'), {
+      type: 'warning',
+    })
     await importRulesApi.delete(id)
     ElMessage.success(t('settings.ruleDeleted'))
     await loadImportRules()
-  } catch { /* cancelled */ }
+  } catch {
+    /* cancelled */
+  }
 }
 
 async function handleResetRules() {
   try {
-    await ElMessageBox.confirm(t('settings.resetConfirm'), t('settings.resetConfirmTitle'), { type: 'warning' })
+    await ElMessageBox.confirm(t('settings.resetConfirm'), t('settings.resetConfirmTitle'), {
+      type: 'warning',
+    })
     rulesLoading.value = true
     await importRulesApi.resetDefaults()
     ElMessage.success(t('settings.rulesRestored'))
     await loadImportRules()
-  } catch { /* cancelled */ } finally {
+  } catch {
+    /* cancelled */
+  } finally {
     rulesLoading.value = false
   }
 }

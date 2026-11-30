@@ -2,7 +2,11 @@
   <div class="dashboard">
     <PageHeader :title="t('nav.dashboard')">
       <template #actions>
-        <el-button size="small" plain @click="copilotStore.askWithContext('解读本月净资产变化与收支盈余情况')">
+        <el-button
+          size="small"
+          plain
+          @click="copilotStore.askWithContext('解读本月净资产变化与收支盈余情况')"
+        >
           <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" /> AI 解读本月
         </el-button>
         <div class="header-currency-selector">
@@ -26,9 +30,17 @@
       <div v-if="pendingDcaTasks.length > 0" class="floating-alert-capsule">
         <div class="capsule-left">
           <span class="pulse-dot-amber"></span>
-          <span>您有 <strong>{{ pendingDcaTasks.length }}</strong> 项定投计划待执行</span>
+          <span
+            >您有 <strong>{{ pendingDcaTasks.length }}</strong> 项定投计划待执行</span
+          >
         </div>
-        <el-button type="primary" link size="small" class="capsule-btn" @click="router.push('/plans')">
+        <el-button
+          type="primary"
+          link
+          size="small"
+          class="capsule-btn"
+          @click="router.push('/plans')"
+        >
           立即处理 <el-icon><ArrowRight /></el-icon>
         </el-button>
       </div>
@@ -46,8 +58,14 @@
                 <span class="hero-badge">NET WORTH</span>
                 <span class="hero-label">核心净资产</span>
               </div>
-              <div v-if="netWorthChange" :class="['trend-capsule', netWorthChange.isPositive ? 'trend-up' : 'trend-down']">
-                <Icon :icon="netWorthChange.isPositive ? 'ph:trend-up' : 'ph:trend-down'" class="capsule-icon" />
+              <div
+                v-if="netWorthChange"
+                :class="['trend-capsule', netWorthChange.isPositive ? 'trend-up' : 'trend-down']"
+              >
+                <Icon
+                  :icon="netWorthChange.isPositive ? 'ph:trend-up' : 'ph:trend-down'"
+                  class="capsule-icon"
+                />
                 <span>{{ netWorthChange.isPositive ? '+' : '' }}{{ netWorthChange.pct }}%</span>
               </div>
             </div>
@@ -55,14 +73,36 @@
             <div class="hero-amount-group">
               <div class="hero-amount-row">
                 <div class="hero-val-wrap">
-                  <span class="currency-symbol" :class="{ 'zero-text': displayNetWorth === 0 }">{{ splitCurrency(displayNetWorth).symbol }}</span>
-                  <span class="hero-main-val mf-amount-mask tabular-nums" :class="displayNetWorth < 0 ? 'expense-text' : displayNetWorth === 0 ? 'zero-text' : ''">{{ splitCurrency(displayNetWorth).value }}</span>
+                  <span class="currency-symbol" :class="{ 'zero-text': displayNetWorth === 0 }">{{
+                    splitCurrency(displayNetWorth).symbol
+                  }}</span>
+                  <span
+                    class="hero-main-val mf-amount-mask tabular-nums"
+                    :class="
+                      displayNetWorth < 0
+                        ? 'expense-text'
+                        : displayNetWorth === 0
+                          ? 'zero-text'
+                          : ''
+                    "
+                    >{{ splitCurrency(displayNetWorth).value }}</span
+                  >
                 </div>
                 <div class="hero-quick-actions">
-                  <el-button type="primary" size="small" class="hero-action-btn" @click="quickRecordVisible = true">
+                  <el-button
+                    type="primary"
+                    size="small"
+                    class="hero-action-btn"
+                    @click="quickRecordVisible = true"
+                  >
                     <Icon icon="ph:plus-bold" /> 记一笔
                   </el-button>
-                  <el-button plain size="small" class="hero-action-btn" @click="router.push('/holdings')">
+                  <el-button
+                    plain
+                    size="small"
+                    class="hero-action-btn"
+                    @click="router.push('/holdings')"
+                  >
                     <Icon icon="ph:chart-line-up" /> 持仓
                   </el-button>
                 </div>
@@ -73,19 +113,28 @@
                   class="delta-val mf-amount-mask tabular-nums"
                   :class="amountClass(netWorthChange.diff, 'gain-text', 'loss-text')"
                 >
-                  {{ netWorthChange.diff > 0 ? '+' : '' }}{{ formatCurrencyValue(netWorthChange.diff, 'CNY') }}
+                  {{ netWorthChange.diff > 0 ? '+' : ''
+                  }}{{ formatCurrencyValue(netWorthChange.diff, 'CNY') }}
                 </span>
               </div>
             </div>
 
             <!-- 一体化多币种微型分段条 -->
-            <div v-if="multiCurrency && multiCurrency.currencies && multiCurrency.currencies.length > 0" class="mini-fx-section">
+            <div
+              v-if="
+                multiCurrency && multiCurrency.currencies && multiCurrency.currencies.length > 0
+              "
+              class="mini-fx-section"
+            >
               <div class="mini-fx-bar">
                 <div
                   v-for="(c, idx) in multiCurrency.currencies"
                   :key="c.currency"
                   class="mini-fx-segment"
-                  :style="{ width: `${c.percentage}%`, backgroundColor: fxColors[idx % fxColors.length] }"
+                  :style="{
+                    width: `${c.percentage}%`,
+                    backgroundColor: fxColors[idx % fxColors.length],
+                  }"
                   :title="`${c.currency}: ${c.percentage.toFixed(1)}%`"
                 ></div>
               </div>
@@ -97,7 +146,10 @@
                   :class="{ active: selectedCurrency === c.currency }"
                   @click="selectCurrency(c.currency)"
                 >
-                  <span class="fx-dot" :style="{ backgroundColor: fxColors[idx % fxColors.length] }"></span>
+                  <span
+                    class="fx-dot"
+                    :style="{ backgroundColor: fxColors[idx % fxColors.length] }"
+                  ></span>
                   <span class="fx-name">{{ c.currency }}</span>
                   <span class="fx-pct tabular-nums">{{ c.percentage.toFixed(0) }}%</span>
                 </div>
@@ -117,7 +169,12 @@
                   <Icon icon="ph:wallet" />
                 </div>
               </div>
-              <div class="sub-val mf-amount-mask tabular-nums" :class="positiveAmountClass(displayTotalAssets, 'asset-text')">{{ formatCurrency(displayTotalAssets) }}</div>
+              <div
+                class="sub-val mf-amount-mask tabular-nums"
+                :class="positiveAmountClass(displayTotalAssets, 'asset-text')"
+              >
+                {{ formatCurrency(displayTotalAssets) }}
+              </div>
             </div>
 
             <!-- 总负债 -->
@@ -125,13 +182,22 @@
               <div class="sub-header">
                 <div class="sub-title-row">
                   <span class="sub-title">负债总额</span>
-                  <span class="debt-ratio-badge tabular-nums" :class="{ 'is-zero': Math.abs(displayTotalLiabilities) === 0 }">负债率 {{ debtRatio }}</span>
+                  <span
+                    class="debt-ratio-badge tabular-nums"
+                    :class="{ 'is-zero': Math.abs(displayTotalLiabilities) === 0 }"
+                    >负债率 {{ debtRatio }}</span
+                  >
                 </div>
                 <div class="sub-icon-wrap liabilities">
                   <Icon icon="ph:credit-card" />
                 </div>
               </div>
-              <div class="sub-val mf-amount-mask tabular-nums" :class="positiveAmountClass(Math.abs(displayTotalLiabilities), 'liability-text')">{{ formatCurrency(Math.abs(displayTotalLiabilities)) }}</div>
+              <div
+                class="sub-val mf-amount-mask tabular-nums"
+                :class="positiveAmountClass(Math.abs(displayTotalLiabilities), 'liability-text')"
+              >
+                {{ formatCurrency(Math.abs(displayTotalLiabilities)) }}
+              </div>
             </div>
 
             <!-- 本月结余 -->
@@ -182,10 +248,19 @@
             <template #header>
               <div class="card-header">
                 <span class="header-title">净资产走势</span>
-                <span v-if="positionOverview && positionOverview.total_pnl !== 0" class="total-pnl-inline">
+                <span
+                  v-if="positionOverview && positionOverview.total_pnl !== 0"
+                  class="total-pnl-inline"
+                >
                   累计收益
-                  <span :class="['mf-amount-mask tabular-nums', amountClass(positionOverview.total_pnl, 'gain-text', 'loss-text')]">
-                    {{ positionOverview.total_pnl > 0 ? '+' : '' }}{{ formatCurrencyValue(positionOverview.total_pnl, 'CNY') }}
+                  <span
+                    :class="[
+                      'mf-amount-mask tabular-nums',
+                      amountClass(positionOverview.total_pnl, 'gain-text', 'loss-text'),
+                    ]"
+                  >
+                    {{ positionOverview.total_pnl > 0 ? '+' : ''
+                    }}{{ formatCurrencyValue(positionOverview.total_pnl, 'CNY') }}
                   </span>
                 </span>
               </div>
@@ -208,7 +283,11 @@
               </div>
             </template>
             <div class="pie-chart-wrap">
-              <AssetBreakdownPie :data="assetBreakdownData" height="320px" @select="handleCategorySelect" />
+              <AssetBreakdownPie
+                :data="assetBreakdownData"
+                height="320px"
+                @select="handleCategorySelect"
+              />
             </div>
           </el-card>
         </el-col>
@@ -247,7 +326,12 @@
                   <el-button link type="primary" size="small" @click="quickRecordVisible = true">
                     + 记一笔
                   </el-button>
-                  <el-button link type="primary" size="small" @click="router.push('/daily-expenses')">
+                  <el-button
+                    link
+                    type="primary"
+                    size="small"
+                    @click="router.push('/daily-expenses')"
+                  >
                     查看全部
                   </el-button>
                 </div>
@@ -268,14 +352,22 @@
                 </el-table-column>
                 <el-table-column prop="amount" label="金额" width="130" align="right">
                   <template #default="{ row }">
-                    <span :class="['mono-amount', row.expense_type === 'income' ? 'income-text' : 'expense-text']">
-                      {{ row.expense_type === 'income' ? '+' : '-' }}{{ formatCurrencyValue(row.amount, (row as any).currency || 'CNY') }}
+                    <span
+                      :class="[
+                        'mono-amount',
+                        row.expense_type === 'income' ? 'income-text' : 'expense-text',
+                      ]"
+                    >
+                      {{ row.expense_type === 'income' ? '+' : '-'
+                      }}{{ formatCurrencyValue(row.amount, (row as any).currency || 'CNY') }}
                     </span>
                   </template>
                 </el-table-column>
                 <template #empty>
                   <el-empty description="暂无最近收支记录" :image-size="64">
-                    <el-button type="primary" size="small" @click="quickRecordVisible = true">记一笔</el-button>
+                    <el-button type="primary" size="small" @click="quickRecordVisible = true"
+                      >记一笔</el-button
+                    >
                   </el-empty>
                 </template>
               </el-table>
@@ -324,15 +416,31 @@ usePageCopilotContext(() => ({
   context: { page_key: 'dashboard', month: currentMonthStr },
   label: `财务总览 · ${currentMonthStr}`,
   suggestions: [
-    { id: 'dash-networth', label: '解读本月净资产与收支变化', mode: 'send', prompt: '解读本月净资产变化与收支盈余情况' },
-    { id: 'dash-budget', label: '检查本月预算与异常消费', mode: 'send', prompt: '检查本月预算执行与异常消费风险' },
+    {
+      id: 'dash-networth',
+      label: '解读本月净资产与收支变化',
+      mode: 'send',
+      prompt: '解读本月净资产变化与收支盈余情况',
+    },
+    {
+      id: 'dash-budget',
+      label: '检查本月预算与异常消费',
+      mode: 'send',
+      prompt: '检查本月预算执行与异常消费风险',
+    },
     { id: 'dash-health', label: '财务健康分体检', mode: 'workflow', workflowId: 'wf_health_score' },
   ],
 }))
 
-useDataRefresh(['expenses', 'transactions', 'assets', 'accounts', 'plans', 'reports'], loadDashboard)
+useDataRefresh(
+  ['expenses', 'transactions', 'assets', 'accounts', 'plans', 'reports'],
+  loadDashboard,
+)
 
-const activeLedgerId = typeof localStorage !== 'undefined' ? (localStorage.getItem('minefolio_active_ledger_id') || 'default') : 'default'
+const activeLedgerId =
+  typeof localStorage !== 'undefined'
+    ? localStorage.getItem('minefolio_active_ledger_id') || 'default'
+    : 'default'
 const DASHBOARD_CACHE_KEY = `minefolio_cache_dashboard_summary_${activeLedgerId}`
 
 const defaultSummary: Summary = {
@@ -346,7 +454,7 @@ const defaultSummary: Summary = {
 const cachedSummary = getSwrCache<Summary | null>(DASHBOARD_CACHE_KEY, null)
 const hasCachedData = Boolean(
   cachedSummary &&
-  (cachedSummary.net_worth !== undefined || cachedSummary.total_assets !== undefined)
+  (cachedSummary.net_worth !== undefined || cachedSummary.total_assets !== undefined),
 )
 
 const loading = ref(!hasCachedData)
@@ -354,7 +462,11 @@ const isFirstLoad = ref(!hasCachedData)
 const quickRecordVisible = ref(false)
 const selectedCurrency = ref('CNY')
 const multiCurrency = ref<MultiCurrencySummary | null>(null)
-const convertedSummary = ref<{ net_worth: number; total_assets: number; total_liabilities: number } | null>(null)
+const convertedSummary = ref<{
+  net_worth: number
+  total_assets: number
+  total_liabilities: number
+} | null>(null)
 const positionOverview = ref<PositionOverview | null>(null)
 const dailyPnl = computed(() => Number(positionOverview.value?.daily_pnl ?? 0))
 const fxColors = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899', '#06b6d4']
@@ -362,13 +474,19 @@ const fxColors = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899', '#06b6d
 const summary = ref<Summary>(cachedSummary || defaultSummary)
 
 const displayNetWorth = computed(() =>
-  selectedCurrency.value !== 'CNY' && convertedSummary.value ? convertedSummary.value.net_worth : summary.value.net_worth
+  selectedCurrency.value !== 'CNY' && convertedSummary.value
+    ? convertedSummary.value.net_worth
+    : summary.value.net_worth,
 )
 const displayTotalAssets = computed(() =>
-  selectedCurrency.value !== 'CNY' && convertedSummary.value ? convertedSummary.value.total_assets : summary.value.total_assets
+  selectedCurrency.value !== 'CNY' && convertedSummary.value
+    ? convertedSummary.value.total_assets
+    : summary.value.total_assets,
 )
 const displayTotalLiabilities = computed(() =>
-  selectedCurrency.value !== 'CNY' && convertedSummary.value ? convertedSummary.value.total_liabilities : summary.value.total_liabilities
+  selectedCurrency.value !== 'CNY' && convertedSummary.value
+    ? convertedSummary.value.total_liabilities
+    : summary.value.total_liabilities,
 )
 
 const assetBreakdownData = computed(() => {
@@ -405,7 +523,7 @@ const netWorthChange = computed(() => {
   return {
     diff,
     pct: pct.toFixed(2),
-    isPositive: diff >= 0
+    isPositive: diff >= 0,
   }
 })
 
@@ -505,7 +623,14 @@ async function loadDashboard() {
     const res = await summaryApi.get()
     summary.value = res
     setSwrCache(DASHBOARD_CACHE_KEY, res)
-    await Promise.allSettled([loadYearly(), loadCurrentMonth(), loadRecent(), loadPendingDca(), loadMultiCurrency(), loadPositionOverview()])
+    await Promise.allSettled([
+      loadYearly(),
+      loadCurrentMonth(),
+      loadRecent(),
+      loadPendingDca(),
+      loadMultiCurrency(),
+      loadPositionOverview(),
+    ])
   } catch (e: any) {
     if (!hasCachedData) {
       ElMessage.error(e?.response?.data?.message || '仪表盘数据加载失败')
@@ -526,9 +651,10 @@ async function loadPendingDca() {
 }
 
 async function loadYearly() {
-  const year = currentYear.value instanceof Date && !isNaN(currentYear.value.getTime())
-    ? currentYear.value.getFullYear()
-    : new Date().getFullYear()
+  const year =
+    currentYear.value instanceof Date && !isNaN(currentYear.value.getTime())
+      ? currentYear.value.getFullYear()
+      : new Date().getFullYear()
   yearlyExpenses.value = await reportsApi.expenseYearly(year)
 }
 
@@ -600,7 +726,8 @@ onMounted(loadDashboard)
 }
 
 .header-currency-selector :deep(.el-radio-button.is-active .el-radio-button__inner),
-.header-currency-selector :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
+.header-currency-selector
+  :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
   background: var(--mf-primary) !important;
   border-color: var(--mf-primary) !important;
   color: #ffffff !important;

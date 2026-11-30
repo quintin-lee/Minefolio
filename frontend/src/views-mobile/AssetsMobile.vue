@@ -1,10 +1,14 @@
 <template>
-  <div class="assets-mobile" v-loading="loading">
+  <div v-loading="loading" class="assets-mobile">
     <div class="page-header">
       <div class="mobile-segmented">
         <button class="segmented-item active">{{ t('nav.assets') }}</button>
-        <button class="segmented-item" @click="$router.push('/m/holdings')">{{ t('nav.holdings') }}</button>
-        <button class="segmented-item" @click="$router.push('/m/market')">{{ t('nav.market') }}</button>
+        <button class="segmented-item" @click="$router.push('/m/holdings')">
+          {{ t('nav.holdings') }}
+        </button>
+        <button class="segmented-item" @click="$router.push('/m/market')">
+          {{ t('nav.market') }}
+        </button>
       </div>
     </div>
     <div class="fab-row">
@@ -22,39 +26,77 @@
           <div class="account-header-sub">{{ group.assets.length }} 项资产</div>
         </div>
         <span class="group-actions" @click.stop>
-          <el-button v-if="group.account" text type="primary" @click="openAccount(group.account)">编辑</el-button>
-          <el-button v-if="group.account" text type="danger" @click="removeAccount(group.account)">删除</el-button>
+          <el-button v-if="group.account" text type="primary" @click="openAccount(group.account)"
+            >编辑</el-button
+          >
+          <el-button v-if="group.account" text type="danger" @click="removeAccount(group.account)"
+            >删除</el-button
+          >
         </span>
         <el-icon class="chevron" :class="{ collapsed: isCollapsed(group.key) }">
           <ArrowUp />
         </el-icon>
       </div>
       <div v-if="!isCollapsed(group.key)" class="account-body">
-        <div v-for="a in group.assets" :key="a.id" class="asset-card" @click="$router.push(`/m/assets/${a.id}`)">
+        <div
+          v-for="a in group.assets"
+          :key="a.id"
+          class="asset-card"
+          @click="$router.push(`/m/assets/${a.id}`)"
+        >
           <div class="asset-info">
             <span class="name">{{ a.name }}</span>
-            <span v-if="a.currency && a.currency !== 'CNY'" class="currency-tag">{{ a.currency }}</span>
+            <span v-if="a.currency && a.currency !== 'CNY'" class="currency-tag">{{
+              a.currency
+            }}</span>
           </div>
           <div class="asset-actions" @click.stop>
             <el-button text type="primary" @click="openAsset(a)">编辑</el-button>
             <el-button text type="danger" @click="removeAsset(a)">删除</el-button>
           </div>
           <div class="value-col">
-            <span class="value mf-amount-mask">{{ formatCurrency(a.current_value, a.currency) }}</span>
-            <span v-if="a.currency && a.currency !== 'CNY' && exchangeRates[a.currency]" class="cny-hint mf-amount-mask">
-              ≈ ¥{{ (Number(a.current_value) * (exchangeRates[a.currency] || 1)).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}
+            <span class="value mf-amount-mask">{{
+              formatCurrency(a.current_value, a.currency)
+            }}</span>
+            <span
+              v-if="a.currency && a.currency !== 'CNY' && exchangeRates[a.currency]"
+              class="cny-hint mf-amount-mask"
+            >
+              ≈ ¥{{
+                (Number(a.current_value) * (exchangeRates[a.currency] || 1)).toLocaleString(
+                  'zh-CN',
+                  { minimumFractionDigits: 2, maximumFractionDigits: 2 },
+                )
+              }}
             </span>
           </div>
           <el-icon class="card-chevron"><ArrowRight /></el-icon>
         </div>
-        <el-empty v-if="group.assets.length === 0" description="暂无资产，点击上方“新增资产”添加" :image-size="56" />
+        <el-empty
+          v-if="group.assets.length === 0"
+          description="暂无资产，点击上方“新增资产”添加"
+          :image-size="56"
+        />
       </div>
     </div>
-    <el-empty v-if="groups.length === 0 && !loading" description="暂无账户与资产数据" :image-size="72" />
+    <el-empty
+      v-if="groups.length === 0 && !loading"
+      description="暂无账户与资产数据"
+      :image-size="72"
+    />
     <div v-if="accountTotal > accountPageSize" class="mobile-pager">
-      <el-button :disabled="accountPage <= 1" @click="changeAccountPage(accountPage - 1)">上一页</el-button>
-      <span class="pager-info">{{ accountPage }} / {{ Math.max(1, Math.ceil(accountTotal / accountPageSize)) }}（共 {{ accountTotal }} 户）</span>
-      <el-button :disabled="accountPage * accountPageSize >= accountTotal" @click="changeAccountPage(accountPage + 1)">下一页</el-button>
+      <el-button :disabled="accountPage <= 1" @click="changeAccountPage(accountPage - 1)"
+        >上一页</el-button
+      >
+      <span class="pager-info"
+        >{{ accountPage }} / {{ Math.max(1, Math.ceil(accountTotal / accountPageSize)) }}（共
+        {{ accountTotal }} 户）</span
+      >
+      <el-button
+        :disabled="accountPage * accountPageSize >= accountTotal"
+        @click="changeAccountPage(accountPage + 1)"
+        >下一页</el-button
+      >
     </div>
     <AssetSheet
       v-model="assetSheetVisible"
@@ -116,7 +158,8 @@ async function removeAsset(asset: Asset) {
     await offlineApi.delete(`/assets/${asset.id}`)
     await load()
   } catch (err: any) {
-    if (err !== 'cancel' && err !== 'close') ElMessage.error(String(err?.response?.data?.message || err?.message || '删除失败'))
+    if (err !== 'cancel' && err !== 'close')
+      ElMessage.error(String(err?.response?.data?.message || err?.message || '删除失败'))
   }
 }
 
@@ -126,7 +169,8 @@ async function removeAccount(account: Account) {
     await offlineApi.delete(`/accounts/${account.id}`)
     await load()
   } catch (err: any) {
-    if (err !== 'cancel' && err !== 'close') ElMessage.error(String(err?.response?.data?.message || err?.message || '删除失败'))
+    if (err !== 'cancel' && err !== 'close')
+      ElMessage.error(String(err?.response?.data?.message || err?.message || '删除失败'))
   }
 }
 
@@ -140,7 +184,14 @@ const institutionLabels: Record<string, string> = {
 }
 
 const groups = computed(() => {
-  type Group = { key: string; label: string; icon: string; institution: string; account?: Account; assets: Asset[] }
+  type Group = {
+    key: string
+    label: string
+    icon: string
+    institution: string
+    account?: Account
+    assets: Asset[]
+  }
   const byKey = new Map<string, Group>()
   for (const acc of accounts.value) {
     byKey.set(`acct-${acc.id}`, {
@@ -177,7 +228,7 @@ const groups = computed(() => {
     if (!xa && !ya) return 0
     if (!xa) return 1
     if (!ya) return -1
-    return (xa.sort_order - ya.sort_order) || (xa.id - ya.id)
+    return xa.sort_order - ya.sort_order || xa.id - ya.id
   })
   return out
 })
@@ -199,34 +250,44 @@ async function load() {
   try {
     const currentLedgerId = ledgerStore.currentLedgerId || 0
     try {
-      categories.value = rowsFrom(query('SELECT * FROM categories WHERE __deleted = 0 ORDER BY sort_order, id')) as unknown as Category[]
+      categories.value = rowsFrom(
+        query('SELECT * FROM categories WHERE __deleted = 0 ORDER BY sort_order, id'),
+      ) as unknown as Category[]
     } catch {
       categories.value = []
     }
     const [accountsRes, assetsRes, ratesRes] = await Promise.allSettled([
       accountsApi.list({ page: accountPage.value, page_size: accountPageSize.value }),
       assetsApi.list({ page_size: 500 }),
-      marketApi.getExchangeRates()
+      marketApi.getExchangeRates(),
     ])
     if (accountsRes.status === 'fulfilled') {
       const val: any = accountsRes.value
-      const accList: Account[] = Array.isArray(val) ? val : (Array.isArray(val?.list) ? val.list : [])
-      const accTotal = Array.isArray(val) ? val.length : (typeof val?.total === 'number' ? val.total : accList.length)
+      const accList: Account[] = Array.isArray(val) ? val : Array.isArray(val?.list) ? val.list : []
+      const accTotal = Array.isArray(val)
+        ? val.length
+        : typeof val?.total === 'number'
+          ? val.total
+          : accList.length
       accounts.value = accList
       accountTotal.value = accTotal
       if (accTotal <= accList.length && accountPage.value === 1) {
         allAccounts.value = accList
       } else if (allAccounts.value.length === 0) {
         fetchAllPages((p, ps) => accountsApi.list({ page: p, page_size: ps }))
-          .then(all => { allAccounts.value = all })
+          .then((all) => {
+            allAccounts.value = all
+          })
           .catch(() => {})
       }
     } else {
       try {
-        const localAccounts = rowsFrom(query(
-          'SELECT * FROM accounts WHERE __deleted = 0 AND archived = 0 AND (ledger_id = ? OR ledger_id = 0) ORDER BY sort_order, id',
-          [currentLedgerId]
-        )) as unknown as Account[]
+        const localAccounts = rowsFrom(
+          query(
+            'SELECT * FROM accounts WHERE __deleted = 0 AND archived = 0 AND (ledger_id = ? OR ledger_id = 0) ORDER BY sort_order, id',
+            [currentLedgerId],
+          ),
+        ) as unknown as Account[]
         allAccounts.value = localAccounts
         accountTotal.value = localAccounts.length
         const start = (accountPage.value - 1) * accountPageSize.value
@@ -239,10 +300,12 @@ async function load() {
       list.value = assetsRes.value.list
     } else {
       try {
-        list.value = rowsFrom(query(
-          'SELECT * FROM assets WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0) ORDER BY id',
-          [currentLedgerId]
-        )) as unknown as Asset[]
+        list.value = rowsFrom(
+          query(
+            'SELECT * FROM assets WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0) ORDER BY id',
+            [currentLedgerId],
+          ),
+        ) as unknown as Asset[]
       } catch {
         /* localDb unavailable */
       }
@@ -269,10 +332,26 @@ onMounted(load)
 .assets-mobile {
   padding-bottom: 8px;
 }
-.fab-row { display: flex; gap: 8px; margin-bottom: 12px; }
-.fab-row .el-button { flex: 1; }
-.asset-actions { display: flex; gap: 4px; flex-shrink: 0; margin-right: 4px; }
-.group-actions { display: flex; gap: 4px; flex-shrink: 0; margin-left: auto; }
+.fab-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.fab-row .el-button {
+  flex: 1;
+}
+.asset-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-right: 4px;
+}
+.group-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
 .account-group {
   margin-bottom: 12px;
   border: 1px solid var(--mf-border);

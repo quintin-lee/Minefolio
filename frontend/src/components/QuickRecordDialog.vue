@@ -27,8 +27,22 @@
         />
       </el-form-item>
 
-      <el-form-item :label="form.recordType === 'transfer' ? '转出账户' : (form.recordType === 'income' ? '收款账户' : '扣款账户')" prop="asset_id">
-        <el-select v-model="form.asset_id" placeholder="选择资产账户" style="width: 100%" filterable>
+      <el-form-item
+        :label="
+          form.recordType === 'transfer'
+            ? '转出账户'
+            : form.recordType === 'income'
+              ? '收款账户'
+              : '扣款账户'
+        "
+        prop="asset_id"
+      >
+        <el-select
+          v-model="form.asset_id"
+          placeholder="选择资产账户"
+          style="width: 100%"
+          filterable
+        >
           <el-option
             v-for="a in assets"
             :key="a.id"
@@ -39,7 +53,12 @@
       </el-form-item>
 
       <el-form-item v-if="form.recordType === 'transfer'" label="转入账户" prop="target_asset_id">
-        <el-select v-model="form.target_asset_id" placeholder="选择转入账户" style="width: 100%" filterable>
+        <el-select
+          v-model="form.target_asset_id"
+          placeholder="选择转入账户"
+          style="width: 100%"
+          filterable
+        >
           <el-option
             v-for="a in assets"
             :key="a.id"
@@ -54,7 +73,13 @@
         <el-cascader
           v-model="form.category_id"
           :options="categoryOptions as any"
-          :props="{ checkStrictly: true, emitPath: false, value: 'id', label: 'name', children: 'children' }"
+          :props="{
+            checkStrictly: true,
+            emitPath: false,
+            value: 'id',
+            label: 'name',
+            children: 'children',
+          }"
           placeholder="选择分类"
           style="width: 100%"
           clearable
@@ -84,9 +109,7 @@
     <template #footer>
       <div class="dialog-footer">
         <el-button @click="handleClose">取消</el-button>
-        <el-button type="primary" :loading="submitting" @click="handleSubmit">
-          保存记录
-        </el-button>
+        <el-button type="primary" :loading="submitting" @click="handleSubmit"> 保存记录 </el-button>
       </div>
     </template>
   </el-dialog>
@@ -115,7 +138,7 @@ const emit = defineEmits<{
 
 const visible = computed({
   get: () => props.modelValue,
-  set: (val) => emit('update:modelValue', val)
+  set: (val) => emit('update:modelValue', val),
 })
 
 const categoryStore = useCategoryStore()
@@ -130,7 +153,7 @@ const form = reactive({
   target_asset_id: undefined as number | undefined,
   category_id: undefined as number | undefined,
   date: localToday(),
-  note: ''
+  note: '',
 })
 
 // 该对话框常驻在 Layout 中（非 v-if），打开时刷新日期和资产列表，避免余额与日期过期。
@@ -141,9 +164,12 @@ watch(visible, (val) => {
   }
 })
 
-watch(() => form.recordType, () => {
-  form.category_id = undefined
-})
+watch(
+  () => form.recordType,
+  () => {
+    form.category_id = undefined
+  },
+)
 
 const rules: FormRules = {
   recordType: [{ required: true, message: '请选择类型', trigger: 'change' }],
@@ -151,7 +177,7 @@ const rules: FormRules = {
   asset_id: [{ required: true, message: '请选择关联资产账户', trigger: 'change' }],
   target_asset_id: [{ required: true, message: '请选择转入资产账户', trigger: 'change' }],
   category_id: [{ required: true, message: '请选择分类', trigger: 'change' }],
-  date: [{ required: true, message: '请选择日期', trigger: 'change' }]
+  date: [{ required: true, message: '请选择日期', trigger: 'change' }],
 }
 
 const categoryOptions = computed(() => {
@@ -189,7 +215,7 @@ async function handleSubmit() {
     submitting.value = true
     try {
       if (form.recordType === 'transfer') {
-        const selectedAsset = assets.value.find(a => a.id === form.asset_id)
+        const selectedAsset = assets.value.find((a) => a.id === form.asset_id)
         // 转账：通过 transactions API
         await transactionsApi.create({
           asset_id: form.asset_id!,
@@ -199,7 +225,7 @@ async function handleSubmit() {
           transaction_date: `${form.date} 12:00:00`,
           currency: selectedAsset?.currency || 'CNY',
           category_id: 0,
-          note: form.note || '账户间转账'
+          note: form.note || '账户间转账',
         })
       } else {
         // 收支：通过 dailyExpenses API
@@ -209,7 +235,7 @@ async function handleSubmit() {
           expense_type: form.recordType,
           amount: form.amount!,
           expense_date: form.date,
-          note: form.note
+          note: form.note,
         })
       }
       ElMessage.success('记账成功！')

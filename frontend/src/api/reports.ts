@@ -335,4 +335,3 @@ export const reportsApi = {
   positionOverview: () =>
     http.get<import('@/types').PositionOverview>('/reports/position-overview'),
 }
-

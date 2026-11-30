@@ -1,10 +1,15 @@
 <template>
   <div class="panel-container">
-    <div class="panel-header" style="display: flex; justify-content: space-between; align-items: center;">
-      <div style="display: flex; align-items: center; gap: 10px;">
+    <div
+      class="panel-header"
+      style="display: flex; justify-content: space-between; align-items: center"
+    >
+      <div style="display: flex; align-items: center; gap: 10px">
         <h3>{{ t('settings.twoFactorTitle') }}</h3>
         <el-tag :type="twoFactorEnabled ? 'success' : 'info'" size="small" effect="dark">
-          {{ twoFactorEnabled ? t('settings.twoFactorStatusOn') : t('settings.twoFactorStatusOff') }}
+          {{
+            twoFactorEnabled ? t('settings.twoFactorStatusOn') : t('settings.twoFactorStatusOff')
+          }}
         </el-tag>
       </div>
       <div class="header-actions">
@@ -13,8 +18,8 @@
           type="primary"
           size="small"
           class="action-btn"
-          @click="openTwoFactorSetup"
           :loading="twoFactorLoading"
+          @click="openTwoFactorSetup"
         >
           {{ t('settings.enableTwoFactor') }}
         </el-button>
@@ -23,8 +28,8 @@
           type="danger"
           plain
           size="small"
-          @click="handleDisableTwoFactor"
           :loading="twoFactorLoading"
+          @click="handleDisableTwoFactor"
         >
           {{ t('settings.disableTwoFactor') }}
         </el-button>
@@ -58,10 +63,12 @@
 
         <div class="secret-copy-box">
           <span class="secret-text">{{ twoFactorSecret }}</span>
-          <el-button link type="primary" size="small" @click="copySecret">{{ t('settings.copy') }}</el-button>
+          <el-button link type="primary" size="small" @click="copySecret">{{
+            t('settings.copy')
+          }}</el-button>
         </div>
 
-        <div class="setup-step" style="margin-top: 16px;">
+        <div class="setup-step" style="margin-top: 16px">
           <span class="step-num">3</span>
           <span class="step-desc">{{ t('settings.stepVerifyHint') }}</span>
         </div>
@@ -71,7 +78,7 @@
           :placeholder="t('settings.twoFactorCodePlaceholder')"
           maxlength="6"
           size="large"
-          style="margin-top: 10px; font-family: monospace; font-size: 16px; text-align: center;"
+          style="margin-top: 10px; font-family: monospace; font-size: 16px; text-align: center"
           @keyup.enter="confirmEnableTwoFactor"
         />
       </div>
@@ -100,7 +107,7 @@
           :closable="false"
           :description="t('settings.backupCodesAlertDesc')"
           show-icon
-          style="margin-bottom: 16px;"
+          style="margin-bottom: 16px"
         />
 
         <div class="backup-codes-grid">
@@ -112,11 +119,17 @@
       </div>
 
       <template #footer>
-        <div class="dialog-footer" style="display: flex; justify-content: space-between;">
-          <el-button type="info" plain @click="downloadBackupCodes">{{ t('settings.downloadBackupCodes') }}</el-button>
-          <div style="display: flex; gap: 8px;">
-            <el-button type="primary" plain @click="copyBackupCodes">{{ t('settings.copyAll') }}</el-button>
-            <el-button type="primary" @click="backupCodesVisible = false">{{ t('settings.backupCodesSaved') }}</el-button>
+        <div class="dialog-footer" style="display: flex; justify-content: space-between">
+          <el-button type="info" plain @click="downloadBackupCodes">{{
+            t('settings.downloadBackupCodes')
+          }}</el-button>
+          <div style="display: flex; gap: 8px">
+            <el-button type="primary" plain @click="copyBackupCodes">{{
+              t('settings.copyAll')
+            }}</el-button>
+            <el-button type="primary" @click="backupCodesVisible = false">{{
+              t('settings.backupCodesSaved')
+            }}</el-button>
           </div>
         </div>
       </template>
@@ -161,7 +174,11 @@ onUnmounted(() => {
 async function loadTwoFactorStatus() {
   try {
     const raw = await authApi.get2FaStatus()
-    const res = (raw && typeof raw === 'object' && 'data' in raw ? (raw as { data: { enabled: boolean } }).data : raw) as { enabled: boolean }
+    const res = (
+      raw && typeof raw === 'object' && 'data' in raw
+        ? (raw as { data: { enabled: boolean } }).data
+        : raw
+    ) as { enabled: boolean }
     twoFactorEnabled.value = !!res?.enabled
   } catch {
     // ignore
@@ -173,7 +190,11 @@ async function openTwoFactorSetup() {
   try {
     const raw = await authApi.setup2Fa()
     if (isUnmounted) return
-    const res = (raw && typeof raw === 'object' && 'data' in raw ? (raw as { data: { secret: string; otpauth_url: string } }).data : raw) as { secret: string; otpauth_url: string }
+    const res = (
+      raw && typeof raw === 'object' && 'data' in raw
+        ? (raw as { data: { secret: string; otpauth_url: string } }).data
+        : raw
+    ) as { secret: string; otpauth_url: string }
     twoFactorSecret.value = res.secret
     twoFactorOtpauthUrl.value = res.otpauth_url
     twoFactorVerifyCode.value = ''
@@ -193,8 +214,8 @@ async function openTwoFactorSetup() {
           margin: 2,
           color: {
             dark: '#000000',
-            light: '#ffffff'
-          }
+            light: '#ffffff',
+          },
         })
       } catch (err) {
         console.error('Failed to render 2FA QR code:', err)
@@ -225,7 +246,11 @@ async function confirmEnableTwoFactor() {
   twoFactorLoading.value = true
   try {
     const raw = await authApi.enable2Fa(twoFactorVerifyCode.value.trim())
-    const res = (raw && typeof raw === 'object' && 'data' in raw ? (raw as { data: { backup_codes: string[] } }).data : raw) as { backup_codes: string[] }
+    const res = (
+      raw && typeof raw === 'object' && 'data' in raw
+        ? (raw as { data: { backup_codes: string[] } }).data
+        : raw
+    ) as { backup_codes: string[] }
     twoFactorEnabled.value = true
     twoFactorSetupVisible.value = false
     backupCodes.value = res.backup_codes || []
@@ -247,8 +272,8 @@ async function handleDisableTwoFactor() {
         confirmButtonText: t('settings.confirmDisable'),
         cancelButtonText: t('common.cancel'),
         inputType: 'password',
-        inputValidator: (val) => (!val ? t('settings.passwordRequired') : true)
-      }
+        inputValidator: (val) => (!val ? t('settings.passwordRequired') : true),
+      },
     )
     twoFactorLoading.value = true
     const password_enc = await encryptPassword(password)
@@ -266,14 +291,18 @@ async function handleDisableTwoFactor() {
 
 async function copyBackupCodes() {
   if (!backupCodes.value.length) return
-  const text = `${t('settings.backupFileHeader')}\n\n` + backupCodes.value.map((c, i) => `${i + 1}. ${c}`).join('\n')
+  const text =
+    `${t('settings.backupFileHeader')}\n\n` +
+    backupCodes.value.map((c, i) => `${i + 1}. ${c}`).join('\n')
   const copied = await copyTextToClipboard(text)
   if (copied) ElMessage.success(t('settings.backupCodesCopied'))
 }
 
 function downloadBackupCodes() {
   if (!backupCodes.value.length) return
-  const text = `${t('settings.backupFileHeader')}\n\n` + backupCodes.value.map((c, i) => `${i + 1}. ${c}`).join('\n')
+  const text =
+    `${t('settings.backupFileHeader')}\n\n` +
+    backupCodes.value.map((c, i) => `${i + 1}. ${c}`).join('\n')
   const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')

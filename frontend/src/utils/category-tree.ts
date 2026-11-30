@@ -15,7 +15,7 @@ export interface CategoryCascaderNode {
  */
 export function prepareCategoryTree(
   list: Category[],
-  type: 'expense' | 'income' | 'all' = 'all'
+  type: 'expense' | 'income' | 'all' = 'all',
 ): CategoryCascaderNode[] {
   if (!list || list.length === 0) return []
 
@@ -99,7 +99,7 @@ export function isIdInTree(nodes: CategoryCascaderNode[], id: number): boolean {
  */
 export function findCategoryByName(
   nodes: CategoryCascaderNode[],
-  name: string
+  name: string,
 ): CategoryCascaderNode | null {
   if (!name || !name.trim()) return null
   const trimmed = name.trim()

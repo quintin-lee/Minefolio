@@ -60,9 +60,7 @@ function escapeRegExp(str: string): string {
 }
 
 export function buildEntityRegex(names: string[]): RegExp | null {
-  const valid = names
-    .filter(n => !isStopword(n))
-    .sort((a, b) => b.length - a.length)
+  const valid = names.filter((n) => !isStopword(n)).sort((a, b) => b.length - a.length)
   if (valid.length === 0) return null
   const pattern = valid.map(escapeRegExp).join('|')
   return new RegExp(pattern, 'g')
@@ -72,7 +70,7 @@ const AMOUNT_REGEX = /(?:¥|\$|€|£)\s*\d+(?:,\d{3})*(?:\.\d+)?/g
 
 export function replaceTextNodesWithEntities(
   html: string,
-  lookup: Map<string, EntityMatch>
+  lookup: Map<string, EntityMatch>,
 ): string {
   if (!html) return html
   const names = Array.from(lookup.keys())
@@ -91,7 +89,8 @@ export function replaceTextNodesWithEntities(
       const combinedRegex = new RegExp(combinedPattern, 'g')
 
       function walk(node: Node) {
-        if (node.nodeType === 3) { // Text node
+        if (node.nodeType === 3) {
+          // Text node
           const parent = node.parentElement
           if (parent && ignoreTags.has(parent.tagName.toUpperCase())) {
             return
@@ -141,7 +140,8 @@ export function replaceTextNodesWithEntities(
           }
 
           node.parentNode?.replaceChild(fragment, node)
-        } else if (node.nodeType === 1) { // Element node
+        } else if (node.nodeType === 1) {
+          // Element node
           const el = node as HTMLElement
           if (!ignoreTags.has(el.tagName.toUpperCase())) {
             Array.from(node.childNodes).forEach(walk)
@@ -252,7 +252,8 @@ export function useFinancialEntities() {
       // 3. Process assets (paginate when total exceeds first page)
       if (assetRes.status === 'fulfilled' && Array.isArray(assetRes.value?.list)) {
         const allAssets = [...assetRes.value.list]
-        const totalAssets = typeof assetRes.value.total === 'number' ? assetRes.value.total : allAssets.length
+        const totalAssets =
+          typeof assetRes.value.total === 'number' ? assetRes.value.total : allAssets.length
         let page = 2
         const maxPages = 10
         while (allAssets.length < totalAssets && page <= maxPages) {
@@ -280,7 +281,11 @@ export function useFinancialEntities() {
             currentValue: Number(a.current_value || 0),
             costBasis: Number(a.cost_basis || 0),
             quantity: Number(a.quantity || 0),
-            floatingPnl: holding ? holding.floating_pnl : (a.current_value && a.cost_basis ? a.current_value - a.cost_basis : 0),
+            floatingPnl: holding
+              ? holding.floating_pnl
+              : a.current_value && a.cost_basis
+                ? a.current_value - a.cost_basis
+                : 0,
             floatingPct: holding ? holding.floating_pct : 0,
             currency: a.currency || 'CNY',
           }
@@ -331,7 +336,9 @@ export function useFinancialEntities() {
     return assetMap.value.get(id) || assetMap.value.get(Number(id)) || null
   }
 
-  function getCollisionEntities(name: string): { asset?: EntityDetail; account?: EntityDetail } | null {
+  function getCollisionEntities(
+    name: string,
+  ): { asset?: EntityDetail; account?: EntityDetail } | null {
     return collisionMap.value.get(name) || null
   }
 

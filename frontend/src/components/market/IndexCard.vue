@@ -3,7 +3,7 @@
     class="index-card"
     :class="[
       direction === 'up' ? 'flash-up' : direction === 'down' ? 'flash-down' : '',
-      isPositive ? 'trend-positive' : 'trend-negative'
+      isPositive ? 'trend-positive' : 'trend-negative',
     ]"
     @click="handleClick"
   >
@@ -31,7 +31,11 @@
         <defs>
           <linearGradient :id="`grad-${item.symbol}`" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" :stop-color="isPositive ? '#67c23a' : '#f56c6c'" stop-opacity="0.3" />
-            <stop offset="100%" :stop-color="isPositive ? '#67c23a' : '#f56c6c'" stop-opacity="0.0" />
+            <stop
+              offset="100%"
+              :stop-color="isPositive ? '#67c23a' : '#f56c6c'"
+              stop-opacity="0.0"
+            />
           </linearGradient>
         </defs>
         <polygon :points="areaPoints" :fill="`url(#grad-${item.symbol})`" />
@@ -212,11 +216,19 @@ const areaPoints = computed(() => {
   animation: flash-red 1.2s ease;
 }
 @keyframes flash-green {
-  0% { background: var(--el-color-success-light-8); }
-  100% { background: var(--mf-surface-card); }
+  0% {
+    background: var(--el-color-success-light-8);
+  }
+  100% {
+    background: var(--mf-surface-card);
+  }
 }
 @keyframes flash-red {
-  0% { background: var(--el-color-danger-light-8); }
-  100% { background: var(--mf-surface-card); }
+  0% {
+    background: var(--el-color-danger-light-8);
+  }
+  100% {
+    background: var(--mf-surface-card);
+  }
 }
 </style>

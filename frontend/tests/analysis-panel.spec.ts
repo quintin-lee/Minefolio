@@ -11,7 +11,7 @@ describe('AnalysisPanel.vue', () => {
       icon: 'ph:chart-pie',
       type: 'mermaid',
       content: 'pie title 测试\n "A": 10',
-      createdAt: Date.now()
+      createdAt: Date.now(),
     },
     {
       id: 'item-2',
@@ -20,8 +20,8 @@ describe('AnalysisPanel.vue', () => {
       type: 'action',
       content: '{"action_type":"daily_expense"}',
       actionData: { action_type: 'daily_expense', amount: 20 } as any,
-      createdAt: Date.now()
-    }
+      createdAt: Date.now(),
+    },
   ]
 
   it('renders panel header and tabs when items exist', () => {
@@ -31,7 +31,7 @@ describe('AnalysisPanel.vue', () => {
         items: dummyItems,
         activeTabId: 'item-1',
         overlay: false,
-        width: 420
+        width: 420,
       },
       global: {
         stubs: {
@@ -42,9 +42,9 @@ describe('AnalysisPanel.vue', () => {
           WorkflowConfigCard: true,
           Icon: true,
           'el-tabs': false,
-          'el-tab-pane': false
-        }
-      }
+          'el-tab-pane': false,
+        },
+      },
     })
     expect(wrapper.find('.panel-title').text()).toContain('分析结果')
     expect(wrapper.text()).toContain('财务图表 #1')
@@ -56,7 +56,7 @@ describe('AnalysisPanel.vue', () => {
         visible: true,
         items: dummyItems,
         activeTabId: 'item-1',
-        overlay: false
+        overlay: false,
       },
       global: {
         stubs: {
@@ -65,9 +65,9 @@ describe('AnalysisPanel.vue', () => {
           CodeBlock: true,
           WorkflowProgressCard: true,
           WorkflowConfigCard: true,
-          Icon: true
-        }
-      }
+          Icon: true,
+        },
+      },
     })
     const closeBtn = wrapper.find('.panel-close-btn')
     expect(closeBtn.exists()).toBe(true)
@@ -81,11 +81,11 @@ describe('AnalysisPanel.vue', () => {
         visible: true,
         items: [],
         activeTabId: '',
-        overlay: false
+        overlay: false,
       },
       global: {
-        stubs: { Icon: true }
-      }
+        stubs: { Icon: true },
+      },
     })
     expect(wrapper.find('.panel-empty-state').exists()).toBe(true)
   })
@@ -96,11 +96,11 @@ describe('AnalysisPanel.vue', () => {
         visible: true,
         items: dummyItems,
         activeTabId: 'item-1',
-        overlay: true
+        overlay: true,
       },
       global: {
-        stubs: { Icon: true, MermaidBlock: true, ActionCard: true }
-      }
+        stubs: { Icon: true, MermaidBlock: true, ActionCard: true },
+      },
     })
     expect(wrapper.classes()).toContain('overlay')
   })

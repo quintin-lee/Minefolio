@@ -1,5 +1,5 @@
 <template>
-  <el-card shadow="never" class="trend-card" v-loading="marketStore.isLoadingHistory">
+  <el-card v-loading="marketStore.isLoadingHistory" shadow="never" class="trend-card">
     <template #header>
       <div class="card-header">
         <div class="header-left">
@@ -30,7 +30,7 @@
             <el-radio-button :value="365">{{ t('market.chart.periods.y1') }}</el-radio-button>
           </el-radio-group>
 
-          <el-dropdown trigger="click" @command="handleExport" class="chart-export-dropdown">
+          <el-dropdown trigger="click" class="chart-export-dropdown" @command="handleExport">
             <el-button size="small" class="chart-action-btn" title="导出图表" aria-label="导出图表">
               <Icon icon="ph:download-simple-bold" class="action-icon" />
               <span class="action-btn-text">导出</span>
@@ -76,7 +76,11 @@
         <!-- Chart Container -->
         <div ref="chartRef" class="chart-canvas" />
       </template>
-      <el-empty v-else-if="!marketStore.isLoadingHistory" description="暂无汇率历史走势数据" :image-size="64" />
+      <el-empty
+        v-else-if="!marketStore.isLoadingHistory"
+        description="暂无汇率历史走势数据"
+        :image-size="64"
+      />
     </div>
   </el-card>
 </template>
@@ -158,7 +162,9 @@ function updateChart() {
       min: bounds?.min,
       max: bounds?.max,
       splitNumber: 4,
-      splitLine: { lineStyle: { color: palette.isLight ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.05)' } },
+      splitLine: {
+        lineStyle: { color: palette.isLight ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.05)' },
+      },
       axisLabel: {
         color: palette.textMuted,
         fontSize: 11,
@@ -228,7 +234,7 @@ watch(
       resizeObserver.observe(chartRef.value)
     }
   },
-  { deep: true, flush: 'post' }
+  { deep: true, flush: 'post' },
 )
 
 useChartThemeSync(() => {

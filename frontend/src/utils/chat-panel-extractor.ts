@@ -16,7 +16,7 @@ export function extractPanelItems(
   content: string,
   workflowData?: WorkflowRunState,
   workflowConfig?: WorkflowConfigState,
-  toolCalls?: { id?: string; name?: string; args?: string; result?: string }[]
+  toolCalls?: { id?: string; name?: string; args?: string; result?: string }[],
 ): ExtractResult {
   const panelItems: PanelItem[] = []
   const extractedSegmentIds = new Set<string>()
@@ -32,7 +32,7 @@ export function extractPanelItems(
       content: '',
       workflowConfig,
       messageId,
-      createdAt: Date.now()
+      createdAt: Date.now(),
     })
     extractedSegmentIds.add(id)
   }
@@ -48,7 +48,7 @@ export function extractPanelItems(
       content: '',
       workflowData,
       messageId,
-      createdAt: Date.now()
+      createdAt: Date.now(),
     })
     extractedSegmentIds.add(id)
   }
@@ -86,7 +86,9 @@ export function extractPanelItems(
         if (actionObj && isSupportedActionType(actionObj.action_type)) {
           isAction = true
         }
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     } else if (lang === 'json' && code.includes('"action_type"')) {
       try {
         const parsed = normalizeActionCard(JSON.parse(code))
@@ -94,7 +96,9 @@ export function extractPanelItems(
           actionObj = parsed
           isAction = true
         }
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     }
 
     if (isAction && actionObj) {
@@ -115,7 +119,7 @@ export function extractPanelItems(
         content: code.trim(),
         actionData: actionObj,
         messageId,
-        createdAt: Date.now()
+        createdAt: Date.now(),
       })
       extractedSegmentIds.add(segId)
     } else if (lang === 'mermaid') {
@@ -129,7 +133,7 @@ export function extractPanelItems(
         type: 'mermaid',
         content: code.trim(),
         messageId,
-        createdAt: Date.now()
+        createdAt: Date.now(),
       })
       extractedSegmentIds.add(segId)
     } else {
@@ -144,7 +148,7 @@ export function extractPanelItems(
         content: code.trim(),
         lang: lang || undefined,
         messageId,
-        createdAt: Date.now()
+        createdAt: Date.now(),
       })
       extractedSegmentIds.add(segId)
     }
@@ -155,12 +159,12 @@ export function extractPanelItems(
   // 检查尾部 Markdown 文本中是否包含表格
   if (lastIndex < text.length) {
     const trailingText = text.slice(lastIndex).trim()
-    checkAndExtractTable(trailingText, `md-${segIdx++}`)
+    checkAndExtractTable(trailingText, `md-${segIdx}`)
   }
 
   // 兜底回退：如果正文中未包含 ```action 代码块，但 toolCalls 中调用了 propose_* 工具
   // 并且成功生成了草案（带 draft_token），自动抽取为分析面板中的操作卡片
-  const hasActionInPanel = panelItems.some(i => i.type === 'action')
+  const hasActionInPanel = panelItems.some((i) => i.type === 'action')
   if (!hasActionInPanel && toolCalls && toolCalls.length > 0) {
     for (let i = 0; i < toolCalls.length; i++) {
       const tc = toolCalls[i]!
@@ -220,7 +224,7 @@ export function extractPanelItems(
         type: 'markdown',
         content: markdownPart,
         messageId,
-        createdAt: Date.now()
+        createdAt: Date.now(),
       })
       extractedSegmentIds.add(segId)
     }

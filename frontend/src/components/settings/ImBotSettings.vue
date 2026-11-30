@@ -12,11 +12,11 @@
           :loading="generating"
           @click="handleGenerateToken"
         >
-          <Icon icon="ph:key-bold" width="16" style="margin-right: 6px;" />
+          <Icon icon="ph:key-bold" width="16" style="margin-right: 6px" />
           {{ t('settings.generateBindToken') }}
         </el-button>
         <el-button :loading="loading" @click="refreshAll">
-          <Icon icon="ph:arrows-clockwise" width="16" style="margin-right: 6px;" />
+          <Icon icon="ph:arrows-clockwise" width="16" style="margin-right: 6px" />
           {{ t('common.refresh') || '刷新' }}
         </el-button>
       </div>
@@ -28,7 +28,13 @@
         <div class="ilink-title-row">
           <Icon icon="ri:wechat-fill" width="20" class="ilink-wechat-icon" />
           <h4>{{ t('settings.ilinkSectionTitle') }}</h4>
-          <el-tag v-if="instance" size="small" :type="statusTagType(instance.status)" effect="light" round>
+          <el-tag
+            v-if="instance"
+            size="small"
+            :type="statusTagType(instance.status)"
+            effect="light"
+            round
+          >
             {{ statusLabel(instance.status) }}
           </el-tag>
         </div>
@@ -40,7 +46,7 @@
         type="warning"
         :closable="false"
         show-icon
-        style="margin-bottom: 14px;"
+        style="margin-bottom: 14px"
         :title="t('settings.ilinkGatewayNotConfigured')"
       />
 
@@ -50,7 +56,7 @@
           <span>{{ t('settings.ilinkDedicatedNotice') }}</span>
         </div>
         <el-button type="success" :loading="instanceBusy" @click="handleCreateInstance">
-          <Icon icon="ph:plus-bold" width="16" style="margin-right: 6px;" />
+          <Icon icon="ph:plus-bold" width="16" style="margin-right: 6px" />
           {{ t('settings.ilinkCreateBtn') }}
         </el-button>
       </div>
@@ -74,7 +80,7 @@
                 v-model="verifyCodeInput"
                 maxlength="8"
                 :placeholder="t('settings.ilinkVerifyPlaceholder')"
-                style="max-width: 220px;"
+                style="max-width: 220px"
                 @keyup.enter="handleSubmitVerifyCode"
               />
               <el-button type="primary" :loading="instanceBusy" @click="handleSubmitVerifyCode">
@@ -90,12 +96,15 @@
           type="error"
           :closable="false"
           show-icon
-          style="margin-bottom: 12px;"
+          style="margin-bottom: 12px"
           :title="instance.last_error"
         />
 
         <!-- 运行信息 -->
-        <div v-if="instance.ilink_bot_id || instance.im_user_id || instance.last_seen_at" class="ilink-meta-grid">
+        <div
+          v-if="instance.ilink_bot_id || instance.im_user_id || instance.last_seen_at"
+          class="ilink-meta-grid"
+        >
           <div v-if="instance.ilink_bot_id" class="ilink-meta-item">
             <span class="meta-label">{{ t('settings.ilinkBotId') }}</span>
             <span class="mono">{{ instance.ilink_bot_id }}</span>
@@ -115,7 +124,11 @@
           <div class="ilink-capability-info">
             <span class="meta-label">{{ t('settings.ilinkCapability') }}</span>
             <span class="ilink-capability-value">
-              {{ bookkeepingEnabled ? t('settings.ilinkCapabilityConfirm') : t('settings.ilinkCapabilityReadonly') }}
+              {{
+                bookkeepingEnabled
+                  ? t('settings.ilinkCapabilityConfirm')
+                  : t('settings.ilinkCapabilityReadonly')
+              }}
             </span>
             <div class="ilink-capability-hint">{{ t('settings.ilinkCapabilityHint') }}</div>
           </div>
@@ -150,7 +163,7 @@
             :loading="instanceBusy"
             @click="handleReloginInstance"
           >
-            <Icon icon="ph:qr-code-bold" width="14" style="margin-right: 4px;" />
+            <Icon icon="ph:qr-code-bold" width="14" style="margin-right: 4px" />
             {{ t('settings.ilinkRelogin') }}
           </el-button>
 
@@ -187,7 +200,10 @@
           </el-popconfirm>
         </div>
       </div>
-      <div v-if="instanceTotal > instancePageSize" style="display: flex; justify-content: flex-end; margin-top: 8px;">
+      <div
+        v-if="instanceTotal > instancePageSize"
+        style="display: flex; justify-content: flex-end; margin-top: 8px"
+      >
         <el-pagination
           v-model:current-page="instancePage"
           v-model:page-size="instancePageSize"
@@ -210,7 +226,7 @@
             <span>{{ t('settings.bindTokenTitle') }}</span>
           </div>
           <el-tag :type="remainingSeconds > 60 ? 'warning' : 'danger'" effect="light" round>
-            <Icon icon="ph:timer-bold" width="14" style="margin-right: 4px; vertical-align: -2px;" />
+            <Icon icon="ph:timer-bold" width="14" style="margin-right: 4px; vertical-align: -2px" />
             {{ formattedRemainingTime }}
           </el-tag>
         </div>
@@ -220,14 +236,17 @@
         <div class="token-code-row">
           <code class="bind-command mono">/bind {{ bindToken }}</code>
           <el-button type="primary" size="small" @click="copyBindCommand">
-            <Icon icon="ph:copy" width="14" style="margin-right: 4px;" />
+            <Icon icon="ph:copy" width="14" style="margin-right: 4px" />
             {{ t('settings.copyCommand') }}
           </el-button>
         </div>
 
         <div class="token-extra-tip">
           <Icon icon="ph:info" width="14" />
-          <span>{{ t('settings.bindDirectHint') }} <code class="inline-code mono">/bind &lt;用户名&gt; &lt;密码&gt;</code></span>
+          <span
+            >{{ t('settings.bindDirectHint') }}
+            <code class="inline-code mono">/bind &lt;用户名&gt; &lt;密码&gt;</code></span
+          >
         </div>
       </div>
     </transition>
@@ -241,62 +260,79 @@
 
       <div class="bindings-table-scroll">
         <el-table
-          :data="bindings"
           v-loading="loading"
-          style="width: 100%;"
+          :data="bindings"
+          style="width: 100%"
           :empty-text="t('settings.noBindings')"
           class="bindings-table"
         >
-        <el-table-column prop="platform" :label="t('settings.imPlatform')" width="140">
-          <template #default="{ row }">
-            <div class="platform-badge">
-              <Icon
-                :icon="row.platform === 'qq' ? 'ri:qq-fill' : 'ri:wechat-fill'"
-                width="18"
-                :class="row.platform"
-              />
-              <span class="platform-name">{{ row.platform === 'qq' ? 'QQ' : row.platform === 'wechat' ? '微信' : row.platform }}</span>
-            </div>
-          </template>
-        </el-table-column>
+          <el-table-column prop="platform" :label="t('settings.imPlatform')" width="140">
+            <template #default="{ row }">
+              <div class="platform-badge">
+                <Icon
+                  :icon="row.platform === 'qq' ? 'ri:qq-fill' : 'ri:wechat-fill'"
+                  width="18"
+                  :class="row.platform"
+                />
+                <span class="platform-name">{{
+                  row.platform === 'qq' ? 'QQ' : row.platform === 'wechat' ? '微信' : row.platform
+                }}</span>
+              </div>
+            </template>
+          </el-table-column>
 
-        <el-table-column prop="im_user_id" :label="t('settings.imUserId')" min-width="200" show-overflow-tooltip>
-          <template #default="{ row }">
-            <span class="mono user-id-text">{{ row.im_user_id }}</span>
-          </template>
-        </el-table-column>
+          <el-table-column
+            prop="im_user_id"
+            :label="t('settings.imUserId')"
+            min-width="200"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              <span class="mono user-id-text">{{ row.im_user_id }}</span>
+            </template>
+          </el-table-column>
 
-        <el-table-column prop="scope" :label="t('settings.imScope')" width="160">
-          <template #default="{ row }">
-            <el-tag size="small" type="success" effect="plain">
-              <Icon icon="ph:lock-key-bold" width="12" style="margin-right: 4px;" />
-              {{ row.scope === 'readonly' ? t('settings.imScopeReadonly') : row.scope }}
-            </el-tag>
-          </template>
-        </el-table-column>
+          <el-table-column prop="scope" :label="t('settings.imScope')" width="160">
+            <template #default="{ row }">
+              <el-tag size="small" type="success" effect="plain">
+                <Icon icon="ph:lock-key-bold" width="12" style="margin-right: 4px" />
+                {{ row.scope === 'readonly' ? t('settings.imScopeReadonly') : row.scope }}
+              </el-tag>
+            </template>
+          </el-table-column>
 
-        <el-table-column prop="created_at" :label="t('settings.imCreatedAt')" width="180">
-          <template #default="{ row }">
-            <span class="text-muted">{{ formatTime(row.created_at) }}</span>
-          </template>
-        </el-table-column>
+          <el-table-column prop="created_at" :label="t('settings.imCreatedAt')" width="180">
+            <template #default="{ row }">
+              <span class="text-muted">{{ formatTime(row.created_at) }}</span>
+            </template>
+          </el-table-column>
 
-        <el-table-column :label="t('common.actions') || '操作'" width="120" align="right">
-          <template #default="{ row }">
-            <el-popconfirm
-              :title="t('settings.unbindConfirm', { platform: row.platform.toUpperCase(), id: row.im_user_id })"
-              confirm-button-type="danger"
-              @confirm="handleUnbind(row.platform, row.im_user_id)"
-            >
-              <template #reference>
-                <el-button type="danger" link size="small" :loading="unbindingKey === `${row.platform}:${row.im_user_id}`">
-                  <Icon icon="ph:link-break-bold" width="14" style="margin-right: 4px;" />
-                  {{ t('settings.unbind') }}
-                </el-button>
-              </template>
-            </el-popconfirm>
-          </template>
-        </el-table-column>
+          <el-table-column :label="t('common.actions') || '操作'" width="120" align="right">
+            <template #default="{ row }">
+              <el-popconfirm
+                :title="
+                  t('settings.unbindConfirm', {
+                    platform: row.platform.toUpperCase(),
+                    id: row.im_user_id,
+                  })
+                "
+                confirm-button-type="danger"
+                @confirm="handleUnbind(row.platform, row.im_user_id)"
+              >
+                <template #reference>
+                  <el-button
+                    type="danger"
+                    link
+                    size="small"
+                    :loading="unbindingKey === `${row.platform}:${row.im_user_id}`"
+                  >
+                    <Icon icon="ph:link-break-bold" width="14" style="margin-right: 4px" />
+                    {{ t('settings.unbind') }}
+                  </el-button>
+                </template>
+              </el-popconfirm>
+            </template>
+          </el-table-column>
         </el-table>
       </div>
       <div v-if="bindingsTotal > 0" class="pagination-bar">
@@ -472,7 +508,7 @@ watch(
       }
     }
   },
-  { immediate: true }
+  { immediate: true },
 )
 
 async function pollCurrentInstance() {
@@ -498,8 +534,16 @@ async function fetchInstances() {
       page_size: instancePageSize.value,
     })
     if (isUnmounted) return
-    const list: ImBotInstance[] = Array.isArray(res) ? res : (Array.isArray(res?.list) ? res.list : [])
-    const srvTotal = Array.isArray(res) ? res.length : (typeof res?.total === 'number' ? res.total : list.length)
+    const list: ImBotInstance[] = Array.isArray(res)
+      ? res
+      : Array.isArray(res?.list)
+        ? res.list
+        : []
+    const srvTotal = Array.isArray(res)
+      ? res.length
+      : typeof res?.total === 'number'
+        ? res.total
+        : list.length
     instanceTotal.value = srvTotal
     instance.value = list.length > 0 ? (list[0] ?? null) : null
     syncInstancePolling()
@@ -516,8 +560,16 @@ async function fetchBindings() {
       page_size: bindingsPageSize.value,
     })
     if (isUnmounted) return
-    const list: ImBindingItem[] = Array.isArray(res) ? res : (Array.isArray(res?.list) ? res.list : [])
-    const srvTotal = Array.isArray(res) ? res.length : (typeof res?.total === 'number' ? res.total : list.length)
+    const list: ImBindingItem[] = Array.isArray(res)
+      ? res
+      : Array.isArray(res?.list)
+        ? res.list
+        : []
+    const srvTotal = Array.isArray(res)
+      ? res.length
+      : typeof res?.total === 'number'
+        ? res.total
+        : list.length
     bindings.value = list
     bindingsTotal.value = srvTotal
   } catch (err) {
@@ -652,7 +704,7 @@ async function handleGenerateToken() {
         timerId = null
       }
     }, 1000)
-  } catch (err) {
+  } catch {
     if (isUnmounted) return
     ElMessage.error(t('settings.generateTokenFailed') || '生成绑定码失败')
   } finally {
@@ -688,7 +740,7 @@ async function handleUnbind(platform: string, imUserId: string) {
     await imApi.unbind(platform, imUserId)
     ElMessage.success(t('settings.unbindSuccess'))
     await fetchBindings()
-  } catch (err) {
+  } catch {
     ElMessage.error(t('settings.unbindFailed'))
   } finally {
     unbindingKey.value = null

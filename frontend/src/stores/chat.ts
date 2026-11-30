@@ -7,11 +7,27 @@
 import { defineStore } from 'pinia'
 import { ref, reactive, computed } from 'vue'
 import {
-  listSessions, createSession, deleteSession, getSession, updateSession,
-  getMessages, chatStream, getModels, getSettings, getWorkflows, runWorkflowStream,
+  listSessions,
+  createSession,
+  deleteSession,
+  getSession,
+  updateSession,
+  getMessages,
+  chatStream,
+  getModels,
+  getSettings,
+  getWorkflows,
+  runWorkflowStream,
 } from '@/api/ai'
 import type {
-  AiMessage, AiSession, AiModelOption, AiSettings, AiPrivacyMode, ToolCallInfo, ChatStreamChunk, WorkflowStreamChunk,
+  AiMessage,
+  AiSession,
+  AiModelOption,
+  AiSettings,
+  AiPrivacyMode,
+  ToolCallInfo,
+  ChatStreamChunk,
+  WorkflowStreamChunk,
 } from '@/api/ai'
 import type { WorkflowDef, WorkflowRunState, WorkflowStepState } from '@/types'
 import { SmoothStreamWriter } from '@/utils/typewriter'
@@ -27,7 +43,11 @@ function parseToolCalls(raw: unknown): ToolCallInfo[] | undefined {
   let arr: unknown = raw
   if (typeof raw === 'string') {
     if (!raw.trim()) return undefined
-    try { arr = JSON.parse(raw) } catch { return undefined }
+    try {
+      arr = JSON.parse(raw)
+    } catch {
+      return undefined
+    }
   }
   if (!Array.isArray(arr)) return undefined
   const out = (arr as Record<string, unknown>[]).map((r) => ({
@@ -44,9 +64,10 @@ function parseToolCalls(raw: unknown): ToolCallInfo[] | undefined {
  */
 function formatStreamError(err: unknown, fallback: string): string {
   if (err && typeof err === 'object') {
-    const msg = typeof (err as { message?: unknown }).message === 'string'
-      ? (err as { message: string }).message.trim()
-      : ''
+    const msg =
+      typeof (err as { message?: unknown }).message === 'string'
+        ? (err as { message: string }).message.trim()
+        : ''
     if (msg === 'Failed to fetch' || err instanceof TypeError) {
       return '无法连接服务端（请检查网络、服务端地址或跨域配置）'
     }
@@ -83,7 +104,12 @@ export const useChatStore = defineStore('chat', () => {
   /** LocalStorage 存储置顶固定的工作流 ID 键名 */
   const PINNED_STORAGE_KEY = 'minefolio_pinned_workflows'
   /** 默认置顶的工作流 ID 列表 */
-  const DEFAULT_PINNED_IDS = ['wf_monthly_review', 'wf_portfolio_rebalance', 'wf_payday_split', 'wf_budget_guard']
+  const DEFAULT_PINNED_IDS = [
+    'wf_monthly_review',
+    'wf_portfolio_rebalance',
+    'wf_payday_split',
+    'wf_budget_guard',
+  ]
   /** 用户置顶固定的工作流 ID 响应式列表 */
   const pinnedWorkflowIds = ref<string[]>(
     (() => {
@@ -93,7 +119,7 @@ export const useChatStore = defineStore('chat', () => {
       } catch {
         return DEFAULT_PINNED_IDS
       }
-    })()
+    })(),
   )
 
   /**
@@ -125,7 +151,7 @@ export const useChatStore = defineStore('chat', () => {
       } catch {
         return []
       }
-    })()
+    })(),
   )
 
   /**
@@ -180,7 +206,7 @@ export const useChatStore = defineStore('chat', () => {
       } catch {
         return true
       }
-    })()
+    })(),
   )
 
   /**
@@ -260,7 +286,10 @@ export const useChatStore = defineStore('chat', () => {
     const seq = ++sessionListSeq
     const r = (await listSessions({ page_size: 50 })) as unknown
     if (seq !== sessionListSeq) return
-    const rawList = r && typeof r === 'object' && 'list' in r && Array.isArray((r as { list: unknown }).list) ? (r as { list: Record<string, unknown>[] }).list : []
+    const rawList =
+      r && typeof r === 'object' && 'list' in r && Array.isArray((r as { list: unknown }).list)
+        ? (r as { list: Record<string, unknown>[] }).list
+        : []
     sessions.value = rawList.map((s) => ({
       id: Number(s.id),
       user_id: Number(s.user_id),
@@ -286,7 +315,9 @@ export const useChatStore = defineStore('chat', () => {
   async function fetchSettings() {
     try {
       const r = (await getSettings()) as unknown
-      const s = (r && typeof r === 'object' && 'data' in r ? (r as { data: AiSettings }).data : r) as AiSettings
+      const s = (
+        r && typeof r === 'object' && 'data' in r ? (r as { data: AiSettings }).data : r
+      ) as AiSettings
       if (s) {
         settings.value = s
         if (s.effective_privacy_mode || s.privacy_mode) {
@@ -313,7 +344,9 @@ export const useChatStore = defineStore('chat', () => {
     // 防止 createNewSession 的 await 窗口内旧 selectSession 结果污染新会话（P1-9）
     const seq = ++sessionSwitchSeq
     const r = (await createSession(currentModel.value, currentProvider.value)) as unknown
-    const raw = (r && typeof r === 'object' && 'data' in r ? (r as { data: Record<string, unknown> }).data : r) as Record<string, unknown>
+    const raw = (
+      r && typeof r === 'object' && 'data' in r ? (r as { data: Record<string, unknown> }).data : r
+    ) as Record<string, unknown>
     const session: AiSession = {
       id: Number(raw?.id || Date.now()),
       user_id: Number(raw?.user_id || 1),
@@ -363,8 +396,14 @@ export const useChatStore = defineStore('chat', () => {
     const r = (await getMessages(numId, 1, 50)) as unknown
     // 请求在途期间用户又切换了会话 → 丢弃这份过期结果
     if (seq !== sessionSwitchSeq || currentSessionId.value !== numId) return
-    const rawList = r && typeof r === 'object' && 'list' in r && Array.isArray((r as { list: unknown }).list) ? (r as { list: Record<string, unknown>[] }).list : []
-    const total = (r && typeof r === 'object' && 'total' in r) ? Number((r as { total: unknown }).total) : (rawList.length ?? 0)
+    const rawList =
+      r && typeof r === 'object' && 'list' in r && Array.isArray((r as { list: unknown }).list)
+        ? (r as { list: Record<string, unknown>[] }).list
+        : []
+    const total =
+      r && typeof r === 'object' && 'total' in r
+        ? Number((r as { total: unknown }).total)
+        : (rawList.length ?? 0)
     messageTotal.value = total
     messages.value = rawList.map((m) => ({
       id: Number(m.id),
@@ -392,8 +431,14 @@ export const useChatStore = defineStore('chat', () => {
       const r = (await getMessages(sid, nextPage, 50)) as unknown
       // 请求在途期间切走了会话（或又加载了其他会话）→ 丢弃过期分页结果
       if (seq !== sessionSwitchSeq || currentSessionId.value !== sid) return
-      const rawList = r && typeof r === 'object' && 'list' in r && Array.isArray((r as { list: unknown }).list) ? (r as { list: Record<string, unknown>[] }).list : []
-      const total = (r && typeof r === 'object' && 'total' in r) ? Number((r as { total: unknown }).total) : (rawList.length ?? 0)
+      const rawList =
+        r && typeof r === 'object' && 'list' in r && Array.isArray((r as { list: unknown }).list)
+          ? (r as { list: Record<string, unknown>[] }).list
+          : []
+      const total =
+        r && typeof r === 'object' && 'total' in r
+          ? Number((r as { total: unknown }).total)
+          : (rawList.length ?? 0)
       messageTotal.value = total
       loadedMessagePage.value = nextPage
       const newMsgs = rawList.map((m) => ({
@@ -426,7 +471,7 @@ export const useChatStore = defineStore('chat', () => {
       abortCurrentStream()
     }
     await deleteSession(numId)
-    sessions.value = sessions.value.filter(s => Number(s.id) !== numId)
+    sessions.value = sessions.value.filter((s) => Number(s.id) !== numId)
     if (Number(currentSessionId.value) === numId) {
       currentSessionId.value = null
       messages.value = []
@@ -437,7 +482,9 @@ export const useChatStore = defineStore('chat', () => {
       pinnedSessionIds.value.splice(pinIdx, 1)
       try {
         localStorage.setItem(PINNED_SESSIONS_STORAGE_KEY, JSON.stringify(pinnedSessionIds.value))
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     }
   }
 
@@ -451,7 +498,7 @@ export const useChatStore = defineStore('chat', () => {
     const trimmed = newTitle.trim()
     if (!trimmed) return
     await updateSession(numId, { title: trimmed })
-    const idx = sessions.value.findIndex(s => Number(s.id) === numId)
+    const idx = sessions.value.findIndex((s) => Number(s.id) === numId)
     if (idx >= 0) {
       const existing = sessions.value[idx]!
       sessions.value[idx] = {
@@ -460,8 +507,6 @@ export const useChatStore = defineStore('chat', () => {
       }
     }
   }
-
-
 
   /** 当前活动的流式请求中断控制器 */
   let activeAbortController: AbortController | null = null
@@ -581,17 +626,20 @@ export const useChatStore = defineStore('chat', () => {
     const writer = new SmoothStreamWriter(assistantMsg)
     activeWriter = writer
     try {
-      for await (const chunk of chatStream({
-        session_id: currentSessionId.value ?? undefined,
-        content: trimmed,
-        model: currentModel.value,
-        provider: currentProvider.value,
-        enable_thinking: enableThinking.value,
-        privacy_mode: effectivePrivacyMode.value,
-        // 服务端截断被编辑消息（含）之后的历史，避免重复用户消息与幽灵旧回答
-        // server_id 缺失时回退本地占位 id（Date.now 量级），服务端匹配不到任何行 → 不删除
-        truncate_from_id: target.server_id ?? target.id,
-      }, signal)) {
+      for await (const chunk of chatStream(
+        {
+          session_id: currentSessionId.value ?? undefined,
+          content: trimmed,
+          model: currentModel.value,
+          provider: currentProvider.value,
+          enable_thinking: enableThinking.value,
+          privacy_mode: effectivePrivacyMode.value,
+          // 服务端截断被编辑消息（含）之后的历史，避免重复用户消息与幽灵旧回答
+          // server_id 缺失时回退本地占位 id（Date.now 量级），服务端匹配不到任何行 → 不删除
+          truncate_from_id: target.server_id ?? target.id,
+        },
+        signal,
+      )) {
         if (chunk.type === 'user_message_id' || chunk.type === 'assistant_message_id') {
           adoptServerMessageId(chunk)
         } else if (chunk.type === 'thinking' && chunk.content) {
@@ -601,10 +649,16 @@ export const useChatStore = defineStore('chat', () => {
           assistantMsg.thinking_content += chunk.content
         } else if (chunk.type === 'tool_call') {
           if (!assistantMsg.tool_calls) assistantMsg.tool_calls = []
-          assistantMsg.tool_calls.push({ id: chunk.id || '', name: chunk.name || '', args: chunk.args })
+          assistantMsg.tool_calls.push({
+            id: chunk.id || '',
+            name: chunk.name || '',
+            args: chunk.args,
+          })
         } else if (chunk.type === 'tool_result') {
           if (!assistantMsg.tool_calls) assistantMsg.tool_calls = []
-          const tc = assistantMsg.tool_calls.find(t => t.id === chunk.id) || assistantMsg.tool_calls[assistantMsg.tool_calls.length - 1]
+          const tc =
+            assistantMsg.tool_calls.find((t) => t.id === chunk.id) ||
+            assistantMsg.tool_calls[assistantMsg.tool_calls.length - 1]
           if (tc) tc.result = chunk.result
         } else if (chunk.type === 'delta' && chunk.content) {
           // 经打字机平滑输出：writer 按帧吐字写回 assistantMsg.content（target 即该响应式消息）
@@ -627,8 +681,19 @@ export const useChatStore = defineStore('chat', () => {
       }
       await writer.finish()
     } catch (err: any) {
-      if (err?.name !== 'AbortError') { writer.flushNow(); assistantMsg.error = formatStreamError(err, '请求发生异常') }
-    } finally { if (activeWriter === writer) activeWriter = null; writer.flushNow(); enableTypewriterBuffer.value = false; if (activeAbortController === myCtrl) { isStreaming.value = false; activeAbortController = null } }
+      if (err?.name !== 'AbortError') {
+        writer.flushNow()
+        assistantMsg.error = formatStreamError(err, '请求发生异常')
+      }
+    } finally {
+      if (activeWriter === writer) activeWriter = null
+      writer.flushNow()
+      enableTypewriterBuffer.value = false
+      if (activeAbortController === myCtrl) {
+        isStreaming.value = false
+        activeAbortController = null
+      }
+    }
   }
 
   /**
@@ -675,15 +740,18 @@ export const useChatStore = defineStore('chat', () => {
     activeWriter = writer
 
     try {
-      for await (const chunk of chatStream({
-        session_id: currentSessionId.value ?? undefined,
-        content: userMsg.content,
-        model: currentModel.value,
-        provider: currentProvider.value,
-        regenerate: true,
-        enable_thinking: enableThinking.value,
-        privacy_mode: effectivePrivacyMode.value,
-      }, signal)) {
+      for await (const chunk of chatStream(
+        {
+          session_id: currentSessionId.value ?? undefined,
+          content: userMsg.content,
+          model: currentModel.value,
+          provider: currentProvider.value,
+          regenerate: true,
+          enable_thinking: enableThinking.value,
+          privacy_mode: effectivePrivacyMode.value,
+        },
+        signal,
+      )) {
         if (chunk.type === 'user_message_id' || chunk.type === 'assistant_message_id') {
           adoptServerMessageId(chunk)
         } else if (chunk.type === 'thinking' && chunk.content) {
@@ -693,10 +761,16 @@ export const useChatStore = defineStore('chat', () => {
           assistantMsg.thinking_content += chunk.content
         } else if (chunk.type === 'tool_call') {
           if (!assistantMsg.tool_calls) assistantMsg.tool_calls = []
-          assistantMsg.tool_calls.push({ id: chunk.id || '', name: chunk.name || '', args: chunk.args })
+          assistantMsg.tool_calls.push({
+            id: chunk.id || '',
+            name: chunk.name || '',
+            args: chunk.args,
+          })
         } else if (chunk.type === 'tool_result') {
           if (!assistantMsg.tool_calls) assistantMsg.tool_calls = []
-          const tc = assistantMsg.tool_calls.find(t => t.id === chunk.id) || assistantMsg.tool_calls[assistantMsg.tool_calls.length - 1]
+          const tc =
+            assistantMsg.tool_calls.find((t) => t.id === chunk.id) ||
+            assistantMsg.tool_calls[assistantMsg.tool_calls.length - 1]
           if (tc) tc.result = chunk.result
         } else if (chunk.type === 'delta' && chunk.content) {
           // 经打字机平滑输出：writer 按帧吐字写回 assistantMsg.content（target 即该响应式消息）
@@ -738,10 +812,14 @@ export const useChatStore = defineStore('chat', () => {
     if (!sessionId) return
     try {
       const r = (await getSession(sessionId)) as unknown
-      const raw = (r && typeof r === 'object' && 'data' in r ? (r as { data: Record<string, unknown> }).data : r) as Record<string, unknown>
+      const raw = (
+        r && typeof r === 'object' && 'data' in r
+          ? (r as { data: Record<string, unknown> }).data
+          : r
+      ) as Record<string, unknown>
       if (raw && raw.id) {
         const numId = Number(raw.id)
-        const idx = sessions.value.findIndex(s => Number(s.id) === numId)
+        const idx = sessions.value.findIndex((s) => Number(s.id) === numId)
         const existing = idx >= 0 ? sessions.value[idx] : undefined
         if (existing) {
           sessions.value[idx] = {
@@ -782,10 +860,7 @@ export const useChatStore = defineStore('chat', () => {
    * @param content 用户提问内容文本
    * @param options 可选扩展参数（如当前页面结构化上下文 pageContext）
    */
-  async function sendMessage(
-    content: string,
-    options?: { pageContext?: AiPageContext | null },
-  ) {
+  async function sendMessage(content: string, options?: { pageContext?: AiPageContext | null }) {
     if (!content.trim() || isStreaming.value) return
     // 守卫前移：同步置位，防止 createNewSession 的 await 窗口内被双击 Enter 二次进入
     isStreaming.value = true
@@ -838,16 +913,19 @@ export const useChatStore = defineStore('chat', () => {
       } catch {
         activeLedgerId = null
       }
-      for await (const chunk of chatStream({
-        session_id: originSessionId ?? undefined,
-        content,
-        model: currentModel.value,
-        provider: currentProvider.value,
-        enable_thinking: enableThinking.value,
-        privacy_mode: effectivePrivacyMode.value,
-        ...(activeLedgerId ? { ledger_id: activeLedgerId } : {}),
-        ...(pageContext ? { page_context: pageContext } : {}),
-      }, signal)) {
+      for await (const chunk of chatStream(
+        {
+          session_id: originSessionId ?? undefined,
+          content,
+          model: currentModel.value,
+          provider: currentProvider.value,
+          enable_thinking: enableThinking.value,
+          privacy_mode: effectivePrivacyMode.value,
+          ...(activeLedgerId ? { ledger_id: activeLedgerId } : {}),
+          ...(pageContext ? { page_context: pageContext } : {}),
+        },
+        signal,
+      )) {
         if (chunk.type === 'user_message_id' || chunk.type === 'assistant_message_id') {
           adoptServerMessageId(chunk)
         } else if (chunk.type === 'thinking' && chunk.content) {
@@ -857,10 +935,16 @@ export const useChatStore = defineStore('chat', () => {
           assistantMsg.thinking_content += chunk.content
         } else if (chunk.type === 'tool_call') {
           if (!assistantMsg.tool_calls) assistantMsg.tool_calls = []
-          assistantMsg.tool_calls.push({ id: chunk.id || '', name: chunk.name || '', args: chunk.args })
+          assistantMsg.tool_calls.push({
+            id: chunk.id || '',
+            name: chunk.name || '',
+            args: chunk.args,
+          })
         } else if (chunk.type === 'tool_result') {
           if (!assistantMsg.tool_calls) assistantMsg.tool_calls = []
-          const tc = assistantMsg.tool_calls.find(t => t.id === chunk.id) || assistantMsg.tool_calls[assistantMsg.tool_calls.length - 1]
+          const tc =
+            assistantMsg.tool_calls.find((t) => t.id === chunk.id) ||
+            assistantMsg.tool_calls[assistantMsg.tool_calls.length - 1]
           if (tc) tc.result = chunk.result
         } else if (chunk.type === 'delta' && chunk.content) {
           // 经打字机平滑输出：writer 按帧吐字写回 assistantMsg.content（target 即该响应式消息）
@@ -930,7 +1014,7 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   async function doRunWorkflow(workflowId: string, params?: Record<string, unknown>) {
-    const targetWf = workflows.value.find(w => w.id === workflowId)
+    const targetWf = workflows.value.find((w) => w.id === workflowId)
     const wfTitle = targetWf ? targetWf.title : '智能财务工作流'
 
     if (!currentSessionId.value && !(await ensureNewSession())) return
@@ -996,7 +1080,7 @@ export const useChatStore = defineStore('chat', () => {
           params,
           privacy_mode: effectivePrivacyMode.value,
         },
-        signal
+        signal,
       )) {
         if (chunk.type === 'user_message_id' || chunk.type === 'assistant_message_id') {
           adoptServerMessageId(chunk)
@@ -1036,7 +1120,7 @@ export const useChatStore = defineStore('chat', () => {
         } else if (chunk.type === 'workflow_complete') {
           wfState.status = 'completed'
           wfState.progress = 1
-          wfState.steps.forEach(st => {
+          wfState.steps.forEach((st) => {
             if (st.status !== 'completed' && st.status !== 'error') {
               st.status = 'completed'
             }
@@ -1051,7 +1135,7 @@ export const useChatStore = defineStore('chat', () => {
       if (wfState.status !== 'error') {
         wfState.status = 'completed'
       }
-      wfState.steps.forEach(st => {
+      wfState.steps.forEach((st) => {
         if (st.status !== 'completed' && st.status !== 'error') {
           st.status = 'completed'
         }
@@ -1070,7 +1154,7 @@ export const useChatStore = defineStore('chat', () => {
       writer.flushNow()
       if (wfState.status === 'running') {
         wfState.status = 'completed'
-        wfState.steps.forEach(st => {
+        wfState.steps.forEach((st) => {
           if (st.status !== 'completed' && st.status !== 'error') {
             st.status = 'completed'
           }
@@ -1091,7 +1175,7 @@ export const useChatStore = defineStore('chat', () => {
    */
   async function stageWorkflow(workflowId: string, initialParams?: Record<string, unknown>) {
     if (isStreaming.value) return
-    const targetWf = workflows.value.find(w => w.id === workflowId)
+    const targetWf = workflows.value.find((w) => w.id === workflowId)
     if (!targetWf) return
     if (!currentSessionId.value && !(await ensureNewSession())) return
 
@@ -1117,7 +1201,7 @@ export const useChatStore = defineStore('chat', () => {
    * @param messageId 消息 ID
    */
   function cancelStagedWorkflow(messageId: number) {
-    const idx = messages.value.findIndex(m => m.id === messageId)
+    const idx = messages.value.findIndex((m) => m.id === messageId)
     if (idx !== -1) {
       messages.value.splice(idx, 1)
     }
@@ -1129,10 +1213,10 @@ export const useChatStore = defineStore('chat', () => {
    * @param params 用户在卡片中填写的表单参数
    */
   async function startStagedWorkflow(messageId: number, params?: Record<string, unknown>) {
-    const msg = messages.value.find(m => m.id === messageId)
+    const msg = messages.value.find((m) => m.id === messageId)
     if (!msg || !msg.workflowConfig || isStreaming.value) return
     const workflowId = msg.workflowConfig.workflow_id
-    const targetWf = workflows.value.find(w => w.id === workflowId)
+    const targetWf = workflows.value.find((w) => w.id === workflowId)
     const wfTitle = targetWf ? targetWf.title : msg.workflowConfig.title
 
     // 1. 初始化步骤并就地替换卡片消息
@@ -1175,7 +1259,7 @@ export const useChatStore = defineStore('chat', () => {
           session_id: originSessionId ?? undefined,
           params,
         },
-        signal
+        signal,
       )) {
         if (chunk.type === 'user_message_id' || chunk.type === 'assistant_message_id') {
           adoptServerMessageId(chunk)
@@ -1215,7 +1299,7 @@ export const useChatStore = defineStore('chat', () => {
         } else if (chunk.type === 'workflow_complete') {
           wfState.status = 'completed'
           wfState.progress = 1
-          wfState.steps.forEach(st => {
+          wfState.steps.forEach((st) => {
             if (st.status !== 'completed' && st.status !== 'error') {
               st.status = 'completed'
             }
@@ -1230,7 +1314,7 @@ export const useChatStore = defineStore('chat', () => {
       if (wfState.status !== 'error') {
         wfState.status = 'completed'
       }
-      wfState.steps.forEach(st => {
+      wfState.steps.forEach((st) => {
         if (st.status !== 'completed' && st.status !== 'error') {
           st.status = 'completed'
         }
@@ -1248,7 +1332,7 @@ export const useChatStore = defineStore('chat', () => {
       writer.flushNow()
       if (wfState.status === 'running') {
         wfState.status = 'completed'
-        wfState.steps.forEach(st => {
+        wfState.steps.forEach((st) => {
           if (st.status !== 'completed' && st.status !== 'error') {
             st.status = 'completed'
           }

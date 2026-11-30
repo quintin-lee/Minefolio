@@ -8,7 +8,7 @@ import type { FxHistoryPoint } from '@/types'
 export function calcCrossRate(
   targetCurrency: string,
   baseCurrency: string,
-  rates: Record<string, number>
+  rates: Record<string, number>,
 ): number {
   if (targetCurrency === baseCurrency) {
     return 1.0
@@ -31,7 +31,7 @@ export function convertCurrency(
   amount: number,
   fromCurrency: string,
   toCurrency: string,
-  rates: Record<string, number>
+  rates: Record<string, number>,
 ): number {
   if (!amount || amount <= 0 || isNaN(amount)) {
     return 0

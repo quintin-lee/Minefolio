@@ -24,7 +24,7 @@
           </el-tag>
         </div>
         <div class="user-meta-sub">
-          <span class="uid-tag" @click="copyUserId" :title="t('settings.copyAccountId')">
+          <span class="uid-tag" :title="t('settings.copyAccountId')" @click="copyUserId">
             <Icon icon="ph:identification-badge" width="14" />
             <span>{{ t('settings.uidLabel', { id: auth.user?.id ?? '-' }) }}</span>
             <Icon icon="ph:copy" width="12" class="copy-icon" />
@@ -32,7 +32,9 @@
           <span class="divider-dot">•</span>
           <span class="meta-item">
             <Icon icon="ph:calendar-blank" width="14" />
-            <span>{{ t('settings.registeredSince', { date: formatDate(auth.user?.created_at || '') }) }}</span>
+            <span>{{
+              t('settings.registeredSince', { date: formatDate(auth.user?.created_at || '') })
+            }}</span>
           </span>
         </div>
       </div>
@@ -46,7 +48,9 @@
         <div class="stat-content">
           <div class="stat-label">{{ t('settings.activeLedger') }}</div>
           <div class="stat-val">
-            <span class="ledger-name-text">{{ ledgerStore.currentLedger?.name || t('settings.defaultLedger') }}</span>
+            <span class="ledger-name-text">{{
+              ledgerStore.currentLedger?.name || t('settings.defaultLedger')
+            }}</span>
             <span v-if="ledgerStore.currentLedger?.my_role" class="ledger-role-pill">
               {{ ledgerRoleLabel(ledgerStore.currentLedger.my_role) }}
             </span>
@@ -60,7 +64,11 @@
         </div>
         <div class="stat-content">
           <div class="stat-label">{{ t('settings.participatingLedgers') }}</div>
-          <div class="stat-val mono">{{ t('settings.ledgerCount', { n: ledgerStore.total || ledgerStore.ledgers.length || 1 }) }}</div>
+          <div class="stat-val mono">
+            {{
+              t('settings.ledgerCount', { n: ledgerStore.total || ledgerStore.ledgers.length || 1 })
+            }}
+          </div>
         </div>
       </div>
 
@@ -80,7 +88,9 @@
         </div>
         <div class="stat-content">
           <div class="stat-label">{{ t('settings.appVersion') }}</div>
-          <div class="stat-val mono">v{{ appVersion }}<span v-if="backendVersion"> / v{{ backendVersion }}</span></div>
+          <div class="stat-val mono">
+            v{{ appVersion }}<span v-if="backendVersion"> / v{{ backendVersion }}</span>
+          </div>
         </div>
       </div>
     </div>
@@ -146,7 +156,12 @@ async function copyUserId() {
   left: 0;
   right: 0;
   height: 3px;
-  background: linear-gradient(90deg, var(--mf-primary) 0%, var(--mf-accent) 50%, var(--mf-success) 100%);
+  background: linear-gradient(
+    90deg,
+    var(--mf-primary) 0%,
+    var(--mf-accent) 50%,
+    var(--mf-success) 100%
+  );
 }
 .user-hero-main {
   display: flex;
@@ -364,67 +379,67 @@ async function copyUserId() {
   font-weight: 600;
 }
 
-[data-theme="light"] .user-hero-card::before {
+[data-theme='light'] .user-hero-card::before {
   background: linear-gradient(90deg, #3b82f6 0%, #6366f1 50%, #10b981 100%);
 }
 
-[data-theme="light"] .user-avatar-large {
+[data-theme='light'] .user-avatar-large {
   background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%);
   color: #fff;
   box-shadow: 0 0 20px rgba(59, 130, 246, 0.35);
   border-color: rgba(255, 255, 255, 0.35);
 }
 
-[data-theme="light"] .role-badge {
+[data-theme='light'] .role-badge {
   background: rgba(16, 185, 129, 0.1) !important;
   border-color: rgba(16, 185, 129, 0.35) !important;
   color: #059669 !important;
 }
 
-[data-theme="light"] .self-host-badge {
+[data-theme='light'] .self-host-badge {
   background: rgba(59, 130, 246, 0.08) !important;
   border-color: rgba(59, 130, 246, 0.25) !important;
   color: var(--mf-primary) !important;
 }
 
-[data-theme="light"] .uid-tag {
+[data-theme='light'] .uid-tag {
   background: var(--mf-surface-hover);
   border-color: var(--mf-border);
 }
 
-[data-theme="light"] .uid-tag:hover {
+[data-theme='light'] .uid-tag:hover {
   background: rgba(59, 130, 246, 0.08);
   border-color: rgba(59, 130, 246, 0.3);
 }
 
-[data-theme="light"] .stat-pill {
+[data-theme='light'] .stat-pill {
   background: rgba(255, 255, 255, 0.75);
 }
 
-[data-theme="light"] .stat-pill:hover {
+[data-theme='light'] .stat-pill:hover {
   border-color: rgba(59, 130, 246, 0.3);
   background: rgba(59, 130, 246, 0.05);
 }
 
-[data-theme="light"] .stat-icon-box.cyan {
+[data-theme='light'] .stat-icon-box.cyan {
   background: rgba(59, 130, 246, 0.1);
   color: #2563eb;
   border-color: rgba(59, 130, 246, 0.25);
 }
 
-[data-theme="light"] .stat-icon-box.purple {
+[data-theme='light'] .stat-icon-box.purple {
   background: rgba(124, 58, 237, 0.1);
   color: #6d28d9;
   border-color: rgba(124, 58, 237, 0.25);
 }
 
-[data-theme="light"] .stat-icon-box.green {
+[data-theme='light'] .stat-icon-box.green {
   background: rgba(16, 185, 129, 0.1);
   color: #059669;
   border-color: rgba(16, 185, 129, 0.25);
 }
 
-[data-theme="light"] .ledger-role-pill {
+[data-theme='light'] .ledger-role-pill {
   background: rgba(59, 130, 246, 0.12);
   color: #2563eb;
 }

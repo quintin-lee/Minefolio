@@ -18,7 +18,12 @@
     <!-- Parameter Controls -->
     <div class="card-body">
       <!-- 1. 月份选择 (wf_monthly_review, wf_budget_guard) -->
-      <div v-if="config.workflow_id === 'wf_monthly_review' || config.workflow_id === 'wf_budget_guard'" class="param-row">
+      <div
+        v-if="
+          config.workflow_id === 'wf_monthly_review' || config.workflow_id === 'wf_budget_guard'
+        "
+        class="param-row"
+      >
         <label class="param-label">复盘/诊断月份</label>
         <div class="date-row">
           <el-date-picker
@@ -27,7 +32,7 @@
             value-format="YYYY-MM"
             placeholder="选择月份 (默认当月)"
             size="small"
-            style="flex: 1;"
+            style="flex: 1"
           />
           <el-button size="small" @click="paramMonth = currentMonthStr">当月</el-button>
           <el-button size="small" @click="paramMonth = prevMonthStr">上月</el-button>
@@ -37,7 +42,13 @@
       <!-- 2. 大额支出金额 (wf_expense_decision) -->
       <div v-else-if="config.workflow_id === 'wf_expense_decision'" class="param-row">
         <label class="param-label">拟支出金额 (￥)</label>
-        <el-input-number v-model="paramAmount" :min="1" :step="1000" size="small" style="width: 100%;" />
+        <el-input-number
+          v-model="paramAmount"
+          :min="1"
+          :step="1000"
+          size="small"
+          style="width: 100%"
+        />
         <div class="quick-chips">
           <span class="chip-btn" @click="paramAmount = 2000">￥2,000</span>
           <span class="chip-btn" @click="paramAmount = 5000">￥5,000</span>
@@ -64,15 +75,61 @@
           </button>
         </div>
         <div class="ratio-inputs">
-          <div class="ratio-col"><span class="r-label">生活</span><el-input-number v-model="rLiving" :min="0" :max="100" :step="5" size="small" style="width:100%" /></div>
-          <div class="ratio-col"><span class="r-label">定投</span><el-input-number v-model="rInvest" :min="0" :max="100" :step="5" size="small" style="width:100%" /></div>
-          <div class="ratio-col"><span class="r-label">还贷</span><el-input-number v-model="rDebt" :min="0" :max="100" :step="5" size="small" style="width:100%" /></div>
-          <div class="ratio-col"><span class="r-label">应急</span><el-input-number v-model="rEmergency" :min="0" :max="100" :step="5" size="small" style="width:100%" /></div>
+          <div class="ratio-col">
+            <span class="r-label">生活</span
+            ><el-input-number
+              v-model="rLiving"
+              :min="0"
+              :max="100"
+              :step="5"
+              size="small"
+              style="width: 100%"
+            />
+          </div>
+          <div class="ratio-col">
+            <span class="r-label">定投</span
+            ><el-input-number
+              v-model="rInvest"
+              :min="0"
+              :max="100"
+              :step="5"
+              size="small"
+              style="width: 100%"
+            />
+          </div>
+          <div class="ratio-col">
+            <span class="r-label">还贷</span
+            ><el-input-number
+              v-model="rDebt"
+              :min="0"
+              :max="100"
+              :step="5"
+              size="small"
+              style="width: 100%"
+            />
+          </div>
+          <div class="ratio-col">
+            <span class="r-label">应急</span
+            ><el-input-number
+              v-model="rEmergency"
+              :min="0"
+              :max="100"
+              :step="5"
+              size="small"
+              style="width: 100%"
+            />
+          </div>
         </div>
       </div>
 
       <!-- 4. 回溯天数 (wf_anomaly_detect, wf_subscription_audit) -->
-      <div v-else-if="config.workflow_id === 'wf_anomaly_detect' || config.workflow_id === 'wf_subscription_audit'" class="param-row">
+      <div
+        v-else-if="
+          config.workflow_id === 'wf_anomaly_detect' ||
+          config.workflow_id === 'wf_subscription_audit'
+        "
+        class="param-row"
+      >
         <label class="param-label">分析回溯天数</label>
         <el-slider v-model="paramLookback" :min="14" :max="365" :step="7" show-input size="small" />
       </div>
@@ -80,13 +137,25 @@
       <!-- 5. 目标覆盖月数 (wf_emergency_fund) -->
       <div v-else-if="config.workflow_id === 'wf_emergency_fund'" class="param-row">
         <label class="param-label">目标储备覆盖月数</label>
-        <el-input-number v-model="paramTargetMonths" :min="1" :max="36" size="small" style="width: 100%" />
+        <el-input-number
+          v-model="paramTargetMonths"
+          :min="1"
+          :max="36"
+          size="small"
+          style="width: 100%"
+        />
       </div>
 
       <!-- 6. 现金流预测周期 (wf_cashflow_forecast) -->
       <div v-else-if="config.workflow_id === 'wf_cashflow_forecast'" class="param-row">
         <label class="param-label">预测未来月数</label>
-        <el-input-number v-model="paramHorizon" :min="3" :max="12" size="small" style="width: 100%" />
+        <el-input-number
+          v-model="paramHorizon"
+          :min="3"
+          :max="12"
+          size="small"
+          style="width: 100%"
+        />
       </div>
     </div>
 
@@ -94,7 +163,7 @@
     <div class="card-footer">
       <el-button size="small" @click="cancel">取消</el-button>
       <el-button size="small" type="primary" :loading="chatStore.isStreaming" @click="submit">
-        <Icon icon="ph:lightning-bold" style="margin-right: 4px;" />
+        <Icon icon="ph:lightning-bold" style="margin-right: 4px" />
         <span>立即启动流水线</span>
       </el-button>
     </div>
@@ -138,11 +207,16 @@ const presets = [
   { label: '均衡型', living: 35, invest: 25, debt: 25, emergency: 15 },
 ]
 
-function isPreset(p: typeof presets[0]) {
-  return rLiving.value === p.living && rInvest.value === p.invest && rDebt.value === p.debt && rEmergency.value === p.emergency
+function isPreset(p: (typeof presets)[0]) {
+  return (
+    rLiving.value === p.living &&
+    rInvest.value === p.invest &&
+    rDebt.value === p.debt &&
+    rEmergency.value === p.emergency
+  )
 }
 
-function applyPreset(p: typeof presets[0]) {
+function applyPreset(p: (typeof presets)[0]) {
   rLiving.value = p.living
   rInvest.value = p.invest
   rDebt.value = p.debt
@@ -195,8 +269,14 @@ function submit() {
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .card-header {
@@ -269,14 +349,16 @@ function submit() {
   gap: 6px;
 }
 
-.quick-chips, .preset-chips {
+.quick-chips,
+.preset-chips {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
   margin-top: 6px;
 }
 
-.chip-btn, .preset-chip {
+.chip-btn,
+.preset-chip {
   padding: 2px 8px;
   background: var(--mf-surface-hover);
   border: 1px solid var(--mf-border);
@@ -287,7 +369,8 @@ function submit() {
   transition: all 0.15s ease;
 }
 
-.chip-btn:hover, .preset-chip:hover {
+.chip-btn:hover,
+.preset-chip:hover {
   border-color: var(--mf-primary-border);
   color: var(--mf-text-main);
 }

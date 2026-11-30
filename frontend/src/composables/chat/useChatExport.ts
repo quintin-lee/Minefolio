@@ -12,15 +12,12 @@ export function buildTranscriptMarkdown(opts: {
 }): string {
   const title = opts.title || 'Minefolio AI 财务对话记录'
   const dateStr = new Date().toLocaleString()
-  const modelStr = opts.model
-    ? `\n- **AI 模型**: ${opts.model} (${opts.provider || '默认'})`
-    : ''
+  const modelStr = opts.model ? `\n- **AI 模型**: ${opts.model} (${opts.provider || '默认'})` : ''
 
   let md = `# ${title}\n\n- **导出时间**: ${dateStr}${modelStr}\n- **会话 ID**: ${opts.sessionId || '未命名'}\n\n---\n\n`
 
   for (const m of opts.messages) {
-    const roleName =
-      m.role === 'user' ? '👤 **用户 (User)**' : '🤖 **AI 财务助手 (Minefolio AI)**'
+    const roleName = m.role === 'user' ? '👤 **用户 (User)**' : '🤖 **AI 财务助手 (Minefolio AI)**'
     md += `### ${roleName}\n\n${m.content}\n\n---\n\n`
   }
   return md

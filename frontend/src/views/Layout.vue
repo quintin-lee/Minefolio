@@ -1,84 +1,127 @@
 <template>
   <el-container class="layout-container" :class="{ 'is-sidebar-collapsed': isCollapsed }">
-    <el-aside :width="isCollapsed ? '64px' : '260px'" class="aside" :class="{ 'is-open': mobileMenuOpen, 'is-collapsed': isCollapsed }">
+    <el-aside
+      :width="isCollapsed ? '64px' : '260px'"
+      class="aside"
+      :class="{ 'is-open': mobileMenuOpen, 'is-collapsed': isCollapsed }"
+    >
       <div class="logo" @click="goTo('/dashboard')">
         <AppLogo :size="32" :with-text="!isCollapsed" />
       </div>
-      <el-menu :default-active="activeMenu" class="sidebar-menu" :collapse="isCollapsed" :collapse-transition="false">
+      <el-menu
+        :default-active="activeMenu"
+        class="sidebar-menu"
+        :collapse="isCollapsed"
+        :collapse-transition="false"
+      >
         <div class="nav-group-label">{{ t('navGroups.assetsOverview') }}</div>
         <el-menu-item index="/dashboard" @click="goTo('/dashboard')">
           <Icon icon="ph:squares-four-duotone" class="nav-icon" />
-          <template #title><span>{{ t('nav.dashboard') }}</span></template>
+          <template #title
+            ><span>{{ t('nav.dashboard') }}</span></template
+          >
         </el-menu-item>
         <el-menu-item index="/assets" @click="goTo('/assets')">
           <Icon icon="ph:vault-duotone" class="nav-icon" />
-          <template #title><span>{{ t('nav.assets') }}</span></template>
+          <template #title
+            ><span>{{ t('nav.assets') }}</span></template
+          >
         </el-menu-item>
         <el-menu-item index="/holdings" @click="goTo('/holdings')">
           <Icon icon="ph:trend-up-duotone" class="nav-icon" />
-          <template #title><span>{{ t('nav.holdings') }}</span></template>
+          <template #title
+            ><span>{{ t('nav.holdings') }}</span></template
+          >
         </el-menu-item>
         <el-menu-item index="/reports" @click="goTo('/reports')">
           <Icon icon="ph:presentation-chart-duotone" class="nav-icon" />
-          <template #title><span>{{ t('nav.reports') }}</span></template>
+          <template #title
+            ><span>{{ t('nav.reports') }}</span></template
+          >
         </el-menu-item>
         <el-menu-item index="/market" @click="goTo('/market')">
           <Icon icon="ph:chart-line-up-duotone" class="nav-icon" />
-          <template #title><span>{{ t('nav.market') }}</span></template>
+          <template #title
+            ><span>{{ t('nav.market') }}</span></template
+          >
         </el-menu-item>
 
         <div class="nav-group-label">{{ t('navGroups.incomeExpense') }}</div>
         <el-menu-item index="/transactions" @click="goTo('/transactions')">
           <Icon icon="ph:arrows-left-right-duotone" class="nav-icon" />
-          <template #title><span>{{ t('nav.transactions') }}</span></template>
+          <template #title
+            ><span>{{ t('nav.transactions') }}</span></template
+          >
         </el-menu-item>
         <el-menu-item index="/daily-expenses" @click="goTo('/daily-expenses')">
           <Icon icon="ph:receipt-duotone" class="nav-icon" />
-          <template #title><span>{{ t('nav.dailyExpenses') }}</span></template>
+          <template #title
+            ><span>{{ t('nav.dailyExpenses') }}</span></template
+          >
         </el-menu-item>
         <el-menu-item index="/plans" @click="goTo('/plans')">
           <Icon icon="ph:target-duotone" class="nav-icon" />
-          <template #title><span>{{ t('nav.plans') }}</span></template>
+          <template #title
+            ><span>{{ t('nav.plans') }}</span></template
+          >
         </el-menu-item>
         <el-menu-item index="/categories" @click="goTo('/categories')">
           <Icon icon="ph:tree-structure-duotone" class="nav-icon" />
-          <template #title><span>{{ t('nav.categories') }}</span></template>
+          <template #title
+            ><span>{{ t('nav.categories') }}</span></template
+          >
         </el-menu-item>
 
         <div class="nav-group-label">{{ t('navGroups.aiSpace') }}</div>
         <el-menu-item index="/chat" @click="goTo('/chat')">
           <Icon icon="ph:sparkle-duotone" class="nav-icon" />
-          <template #title><span>{{ t('nav.aiChat') }}</span></template>
+          <template #title
+            ><span>{{ t('nav.aiChat') }}</span></template
+          >
         </el-menu-item>
         <el-menu-item index="/skills" @click="goTo('/skills')">
           <Icon icon="ph:magic-wand-duotone" class="nav-icon" />
-          <template #title><span>{{ t('nav.skills') }}</span></template>
+          <template #title
+            ><span>{{ t('nav.skills') }}</span></template
+          >
         </el-menu-item>
         <el-menu-item index="/mcp" @click="goTo('/mcp')">
           <Icon icon="ph:plugs-connected-duotone" class="nav-icon" />
-          <template #title><span>{{ t('nav.mcp') }}</span></template>
+          <template #title
+            ><span>{{ t('nav.mcp') }}</span></template
+          >
         </el-menu-item>
         <el-menu-item index="/news" @click="goTo('/news')">
           <Icon icon="ph:newspaper-duotone" class="nav-icon" />
-          <template #title><span>{{ t('nav.news') }}</span></template>
+          <template #title
+            ><span>{{ t('nav.news') }}</span></template
+          >
         </el-menu-item>
         <el-menu-item index="/ai-traces" @click="goTo('/ai-traces')">
           <Icon icon="ph:activity-duotone" class="nav-icon" />
-          <template #title><span>{{ t('nav.aiTraces') }}</span></template>
+          <template #title
+            ><span>{{ t('nav.aiTraces') }}</span></template
+          >
         </el-menu-item>
 
         <div class="nav-group-label">{{ t('navGroups.system') }}</div>
         <el-menu-item index="/scheduler" @click="goTo('/scheduler')">
           <Icon icon="ph:clock-countdown-duotone" class="nav-icon" />
-          <template #title><span>{{ t('nav.scheduler') }}</span></template>
+          <template #title
+            ><span>{{ t('nav.scheduler') }}</span></template
+          >
         </el-menu-item>
         <el-menu-item index="/audit-logs" @click="goTo('/audit-logs')">
           <Icon icon="ph:shield-check-duotone" class="nav-icon" />
-          <template #title><span>{{ t('nav.auditLogs') }}</span></template>
+          <template #title
+            ><span>{{ t('nav.auditLogs') }}</span></template
+          >
         </el-menu-item>
         <el-menu-item index="/settings" @click="goTo('/settings')">
           <Icon icon="ph:sliders-horizontal-duotone" class="nav-icon" />
-          <template #title><span>{{ t('nav.settings') }}</span></template>
+          <template #title
+            ><span>{{ t('nav.settings') }}</span></template
+          >
         </el-menu-item>
       </el-menu>
     </el-aside>
@@ -86,11 +129,19 @@
     <el-container class="main-container">
       <el-header class="header">
         <div class="header-left">
-          <el-icon class="hamburger" :class="{ 'is-active': mobileMenuOpen }" @click="mobileMenuOpen = !mobileMenuOpen">
+          <el-icon
+            class="hamburger"
+            :class="{ 'is-active': mobileMenuOpen }"
+            @click="mobileMenuOpen = !mobileMenuOpen"
+          >
             <Grid />
           </el-icon>
           <AppLogo :size="22" :with-text="false" class="header-mobile-logo" />
-          <el-tooltip :content="isCollapsed ? t('common.expandMenu') : t('common.collapseMenu')" placement="bottom" :show-after="300">
+          <el-tooltip
+            :content="isCollapsed ? t('common.expandMenu') : t('common.collapseMenu')"
+            placement="bottom"
+            :show-after="300"
+          >
             <div class="collapse-btn" @click="toggleCollapse">
               <Icon icon="ph:sidebar-simple" class="collapse-icon" />
             </div>
@@ -108,7 +159,12 @@
         </div>
         <div class="header-right">
           <el-tooltip :content="t('nav.quickAddHint')" placement="bottom" :show-after="300">
-            <el-button type="primary" size="small" class="quick-add-btn" @click="quickRecordVisible = true">
+            <el-button
+              type="primary"
+              size="small"
+              class="quick-add-btn"
+              @click="quickRecordVisible = true"
+            >
               <Icon icon="ph:plus-bold" class="btn-icon" />
               <span>{{ t('nav.quickAdd') }}</span>
             </el-button>
@@ -117,7 +173,10 @@
             <el-button
               size="small"
               class="copilot-toggle-btn"
-              :class="{ 'is-active': copilotStore.isOpen, 'is-streaming': chatStore.isStreaming && !copilotStore.isOpen }"
+              :class="{
+                'is-active': copilotStore.isOpen,
+                'is-streaming': chatStore.isStreaming && !copilotStore.isOpen,
+              }"
               @click="copilotStore.toggle()"
             >
               <Icon icon="ph:sparkle-duotone" class="btn-icon" />
@@ -127,7 +186,7 @@
           <LedgerSelector />
           <AmountMaskToggle />
           <ThemeToggle />
-          <el-dropdown @command="handleCommand" trigger="click">
+          <el-dropdown trigger="click" @command="handleCommand">
             <div class="user-profile">
               <div class="avatar-circle">
                 {{ auth.user?.username?.charAt(0).toUpperCase() || 'U' }}
@@ -152,10 +211,10 @@
       </el-header>
 
       <el-main class="main" :class="{ 'is-full-bleed': route.meta.fullBleed }">
-        <router-view v-slot="{ Component, route }">
+        <router-view v-slot="{ Component, route: viewRoute }">
           <transition name="fade-transform" mode="out-in">
-            <KeepAlive :include="['Categories']" :key="routerViewKey">
-              <component :is="Component" :key="route.fullPath" />
+            <KeepAlive :key="routerViewKey" :include="['Categories']">
+              <component :is="Component" :key="viewRoute.fullPath" />
             </KeepAlive>
           </transition>
         </router-view>
@@ -177,11 +236,7 @@
     />
 
     <!-- 响应式移动端抽屉遮罩 -->
-    <div
-      v-if="mobileMenuOpen"
-      class="mobile-backdrop"
-      @click="mobileMenuOpen = false"
-    />
+    <div v-if="mobileMenuOpen" class="mobile-backdrop" @click="mobileMenuOpen = false" />
   </el-container>
 </template>
 
@@ -251,7 +306,10 @@ function handleKeydown(e: KeyboardEvent) {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
     const target = e.target as HTMLElement | null
     if (e.isComposing) return
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+    if (
+      target &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+    ) {
       if (!copilotStore.isOpen) return
     }
     e.preventDefault()
@@ -260,7 +318,10 @@ function handleKeydown(e: KeyboardEvent) {
   }
   if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'n' || e.key === 'N')) {
     const target = e.target as HTMLElement
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+    if (
+      target &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+    ) {
       return
     }
     e.preventDefault()
@@ -280,13 +341,40 @@ onBeforeUnmount(() => {
   window.removeEventListener('minefolio:ledger-changed', handleLedgerChanged)
 })
 
-const ROUTE_FALLBACK_MAP: Record<string, { page_key: CopilotPageKey; label: string; prompts: string[] }> = {
-  Assets: { page_key: 'assets', label: '资产账户', prompts: ['总结当前各账户资产分布与流动性', '排查是否有闲置或低效资金'] },
-  Transactions: { page_key: 'transactions', label: '交易明细', prompts: ['梳理近期主要买卖交易记录', '统计近期手续费与交易频次'] },
-  Plans: { page_key: 'plans', label: '定投计划与现金流', prompts: ['检查本月待执行定投与固定账单', '评估当前储蓄目标达成进度'] },
-  Market: { page_key: 'market', label: '市场行情', prompts: ['结合当前市场行情分析主要指数走势', '总结主要外币近期汇率变化'] },
-  Categories: { page_key: 'categories', label: '分类与标签', prompts: ['分析现有收支分类体系是否合理'] },
-  News: { page_key: 'news', label: '财经早报', prompts: ['结合最新财经早报分析对我持仓的潜在影响'] },
+const ROUTE_FALLBACK_MAP: Record<
+  string,
+  { page_key: CopilotPageKey; label: string; prompts: string[] }
+> = {
+  Assets: {
+    page_key: 'assets',
+    label: '资产账户',
+    prompts: ['总结当前各账户资产分布与流动性', '排查是否有闲置或低效资金'],
+  },
+  Transactions: {
+    page_key: 'transactions',
+    label: '交易明细',
+    prompts: ['梳理近期主要买卖交易记录', '统计近期手续费与交易频次'],
+  },
+  Plans: {
+    page_key: 'plans',
+    label: '定投计划与现金流',
+    prompts: ['检查本月待执行定投与固定账单', '评估当前储蓄目标达成进度'],
+  },
+  Market: {
+    page_key: 'market',
+    label: '市场行情',
+    prompts: ['结合当前市场行情分析主要指数走势', '总结主要外币近期汇率变化'],
+  },
+  Categories: {
+    page_key: 'categories',
+    label: '分类与标签',
+    prompts: ['分析现有收支分类体系是否合理'],
+  },
+  News: {
+    page_key: 'news',
+    label: '财经早报',
+    prompts: ['结合最新财经早报分析对我持仓的潜在影响'],
+  },
 }
 
 watch(
@@ -370,7 +458,11 @@ async function handleCommand(cmd: string) {
   --mf-sidebar-width: 64px;
 }
 .aside {
-  background: linear-gradient(180deg, var(--mf-background) 0%, color-mix(in srgb, var(--mf-background) 70%, var(--mf-primary)) 100%);
+  background: linear-gradient(
+    180deg,
+    var(--mf-background) 0%,
+    color-mix(in srgb, var(--mf-background) 70%, var(--mf-primary)) 100%
+  );
   height: 100%;
   min-height: 0;
   overflow-y: auto;
@@ -444,7 +536,11 @@ async function handleCommand(cmd: string) {
   margin-right: 12px;
   color: currentColor;
   opacity: 0.85;
-  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.2s ease, opacity 0.2s ease, color 0.2s ease;
+  transition:
+    transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
+    filter 0.2s ease,
+    opacity 0.2s ease,
+    color 0.2s ease;
 }
 .sidebar-menu :deep(.el-menu-item:hover .nav-icon) {
   opacity: 1;
@@ -547,7 +643,11 @@ async function handleCommand(cmd: string) {
   border-radius: var(--mf-radius-md);
   padding: 0 14px;
   height: 34px;
-  background: linear-gradient(135deg, var(--mf-primary) 0%, var(--mf-primary-hover) 100%) !important;
+  background: linear-gradient(
+    135deg,
+    var(--mf-primary) 0%,
+    var(--mf-primary-hover) 100%
+  ) !important;
   border: none !important;
   box-shadow: 0 2px 10px rgba(59, 130, 246, 0.35) !important;
   transition: var(--mf-transition) !important;
@@ -712,12 +812,14 @@ async function handleCommand(cmd: string) {
   overflow: hidden;
 }
 .fade-transform-enter-active {
-  transition: opacity 0.12s cubic-bezier(0.4, 0, 0.2, 1),
-              transform 0.12s cubic-bezier(0.4, 0, 0.2, 1);
+  transition:
+    opacity 0.12s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.12s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .fade-transform-leave-active {
-  transition: opacity 0.08s cubic-bezier(0.4, 0, 0.2, 1),
-              transform 0.08s cubic-bezier(0.4, 0, 0.2, 1);
+  transition:
+    opacity 0.08s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.08s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .fade-transform-enter-from {
   opacity: 0;
@@ -856,7 +958,12 @@ async function handleCommand(cmd: string) {
 }
 
 @keyframes copilotPulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.25); }
-  50% { box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.12); }
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.25);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.12);
+  }
 }
 </style>

@@ -1,6 +1,8 @@
 <template>
   <div class="settings-mobile">
-    <div class="page-header"><h2>{{ t('nav.settings') }}</h2></div>
+    <div class="page-header">
+      <h2>{{ t('nav.settings') }}</h2>
+    </div>
 
     <div class="theme-card">
       <div class="card-title">外观主题</div>
@@ -65,9 +67,7 @@
       </div>
 
       <div class="server-actions">
-        <el-button :loading="testing" @click="handleTest">
-          测试连接
-        </el-button>
+        <el-button :loading="testing" @click="handleTest"> 测试连接 </el-button>
         <el-button
           v-if="isCustom || inputUrl !== serverUrl"
           type="info"
@@ -77,12 +77,7 @@
         >
           恢复默认
         </el-button>
-        <el-button
-          type="primary"
-          :loading="saving"
-          :disabled="testing"
-          @click="handleSave"
-        >
+        <el-button type="primary" :loading="saving" :disabled="testing" @click="handleSave">
           保存设置
         </el-button>
       </div>
@@ -101,7 +96,12 @@
     </div>
 
     <div class="sync-status">
-      <span>待同步：{{ pending }}<template v-if="syncConflicts.length">（含 {{ syncConflicts.length }} 条冲突）</template></span>
+      <span
+        >待同步：{{ pending
+        }}<template v-if="syncConflicts.length"
+          >（含 {{ syncConflicts.length }} 条冲突）</template
+        ></span
+      >
       <span>上次同步：{{ lastSync || '从未' }}</span>
       <el-button :loading="syncing" @click="syncNow">立即同步</el-button>
     </div>
@@ -109,7 +109,9 @@
     <div v-if="dbStatus.decryptFailed || dbStatus.quotaExceeded" class="sync-warning-banner">
       <div class="card-title">本地离线库提醒</div>
       <p class="card-hint">
-        <template v-if="dbStatus.decryptFailed">检测到无法解密的本地离线库备份，已保留密文备份并重建空库。</template>
+        <template v-if="dbStatus.decryptFailed"
+          >检测到无法解密的本地离线库备份，已保留密文备份并重建空库。</template
+        >
         <template v-else>浏览器本地存储空间不足，离线变更可能未能持久化。</template>
       </p>
     </div>
@@ -133,7 +135,15 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
-import { Monitor, Moon, Select, Sunny, Connection, SuccessFilled, CircleCloseFilled } from '@element-plus/icons-vue'
+import {
+  Monitor,
+  Moon,
+  Select,
+  Sunny,
+  Connection,
+  SuccessFilled,
+  CircleCloseFilled,
+} from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useThemeStore, type ThemeMode } from '@/stores/theme'
 import { useDisplaySettingsStore } from '@/stores/display-settings'
@@ -150,7 +160,15 @@ const sync = useSyncStore()
 const auth = useAuthStore()
 const theme = useThemeStore()
 const displaySettings = useDisplaySettingsStore()
-const { serverUrl, isCustom, setUrl, resetUrl, testConnection, isValidServerUrl, normalizeServerUrl } = useServerUrl()
+const {
+  serverUrl,
+  isCustom,
+  setUrl,
+  resetUrl,
+  testConnection,
+  isValidServerUrl,
+  normalizeServerUrl,
+} = useServerUrl()
 
 const inputUrl = ref(serverUrl.value)
 const testing = ref(false)
@@ -248,7 +266,7 @@ async function handleSave() {
       await ElMessageBox.confirm(
         `当前有 ${sync.pendingCount} 条离线数据待同步，更换服务端地址可能会将离线数据同步到不同实例。是否继续保存？`,
         '提示',
-        { confirmButtonText: '继续保存', cancelButtonText: '取消', type: 'warning' }
+        { confirmButtonText: '继续保存', cancelButtonText: '取消', type: 'warning' },
       )
     } catch {
       return
@@ -321,8 +339,19 @@ async function logout() {
   color: var(--mf-text-regular);
 }
 
-.sync-status { display: flex; flex-direction: column; gap: 8px; background: var(--mf-surface); border: 1px solid var(--mf-border); border-radius: 12px; padding: 16px; margin-bottom: 12px; }
-.settings-mobile > * { margin-bottom: 12px; }
+.sync-status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--mf-surface);
+  border: 1px solid var(--mf-border);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.settings-mobile > * {
+  margin-bottom: 12px;
+}
 
 .server-card {
   background: var(--mf-surface);
@@ -380,8 +409,16 @@ async function logout() {
   border-radius: 12px;
   padding: 16px;
 }
-.card-title { font-size: 15px; font-weight: 600; color: var(--mf-text-main); }
-.card-hint { font-size: 12px; color: var(--mf-text-muted); margin: 4px 0 12px; }
+.card-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mf-text-main);
+}
+.card-hint {
+  font-size: 12px;
+  color: var(--mf-text-muted);
+  margin: 4px 0 12px;
+}
 .theme-options {
   display: flex;
   flex-direction: column;
@@ -407,8 +444,12 @@ async function logout() {
   background: var(--mf-primary-light);
   color: var(--mf-primary);
 }
-.opt-label { flex: 1; }
-.opt-check { color: var(--mf-primary); }
+.opt-label {
+  flex: 1;
+}
+.opt-check {
+  color: var(--mf-primary);
+}
 .theme-current {
   margin-top: 12px;
   font-size: 12px;

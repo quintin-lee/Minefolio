@@ -28,7 +28,9 @@ vi.mock('@/db/local', () => {
       return db
     }),
     getDb: vi.fn(() => db),
-    __resetDb: () => { db = null },
+    __resetDb: () => {
+      db = null
+    },
   }
 })
 
@@ -150,10 +152,10 @@ describe('auth store', () => {
       json: async () => ({ code: 0, data: { public_key: { kty: 'RSA', n: 'u1lq', e: 'AQAB' } } }),
     })
     vi.spyOn(crypto.subtle, 'importKey').mockRejectedValueOnce(
-      new Error('当前浏览环境不支持 WebCrypto（RSA 加密仅在 HTTPS 或 localhost 下可用）')
+      new Error('当前浏览环境不支持 WebCrypto（RSA 加密仅在 HTTPS 或 localhost 下可用）'),
     )
     const store1 = useAuthStore()
-    const err1 = await store1.login('admin', 'password123').catch((e: unknown) => e) as any
+    const err1 = (await store1.login('admin', 'password123').catch((e: unknown) => e)) as any
     expect(err1?.crypto_failed).toBe(true)
     expect(err1?.message).toMatch(/WebCrypto/)
 
@@ -161,7 +163,7 @@ describe('auth store', () => {
     clearCryptoKeyCache()
     ;(global as any).fetch = vi.fn().mockRejectedValue(new Error('Failed to fetch'))
     const store2 = useAuthStore()
-    const err2 = await store2.login('admin', 'password123').catch((e: unknown) => e) as any
+    const err2 = (await store2.login('admin', 'password123').catch((e: unknown) => e)) as any
     expect(err2?.crypto_failed).toBeUndefined()
     expect(err2?.message).toBe('Failed to fetch')
     expect('response' in err2).toBe(false)
@@ -181,12 +183,30 @@ describe('auth store', () => {
     const chat = useChatStore()
     chat.currentSessionId = 123
     chat.sessions.push({ id: 123, title: '旧会话' } as any)
-    chat.messages.push({ id: 1, session_id: 123, role: 'user', content: '机密内容', created_at: '2026-01-01' } as any)
+    chat.messages.push({
+      id: 1,
+      session_id: 123,
+      role: 'user',
+      content: '机密内容',
+      created_at: '2026-01-01',
+    } as any)
     const ledger = useLedgerStore()
-    ledger.ledgers.push({ id: 1, name: '旧账本', currency: 'CNY', is_default: true, my_role: 'owner' } as any)
+    ledger.ledgers.push({
+      id: 1,
+      name: '旧账本',
+      currency: 'CNY',
+      is_default: true,
+      my_role: 'owner',
+    } as any)
     ledger.currentLedgerId = 1
     const category = useCategoryStore()
-    category.allNodes.push({ id: 1, name: '旧分类', type: 'asset', currency: 'CNY', sort_order: 0 } as any)
+    category.allNodes.push({
+      id: 1,
+      name: '旧分类',
+      type: 'asset',
+      currency: 'CNY',
+      sort_order: 0,
+    } as any)
     category.loaded = true
 
     await store.logout()
@@ -223,7 +243,13 @@ describe('auth store', () => {
     const pendingLogout = store.logout()
     // Simulate immediate login of a new user before logout's dynamic imports resolve
     store.setToken('new-user-token')
-    ledger.ledgers.push({ id: 99, name: '新用户账本', currency: 'CNY', is_default: true, my_role: 'owner' } as any)
+    ledger.ledgers.push({
+      id: 99,
+      name: '新用户账本',
+      currency: 'CNY',
+      is_default: true,
+      my_role: 'owner',
+    } as any)
     ledger.currentLedgerId = 99
 
     await pendingLogout

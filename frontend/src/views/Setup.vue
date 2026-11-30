@@ -22,21 +22,39 @@
           :closable="false"
           show-icon
           title="系统将为您自动注入预置的收支与交易分类模版"
-          style="margin-bottom: 20px;"
+          style="margin-bottom: 20px"
         />
 
         <el-form-item label="管理员用户名" prop="username">
-          <el-input v-model="form.username" placeholder="请输入管理员用户名 (例如: admin)" prefix-icon="User" size="large" />
+          <el-input
+            v-model="form.username"
+            placeholder="请输入管理员用户名 (例如: admin)"
+            prefix-icon="User"
+            size="large"
+          />
         </el-form-item>
 
         <el-form-item label="设置密码" prop="password">
-          <el-input v-model="form.password" type="password" placeholder="请输入密码 (至少 6 位)"
-            prefix-icon="Lock" show-password size="large" />
+          <el-input
+            v-model="form.password"
+            type="password"
+            placeholder="请输入密码 (至少 6 位)"
+            prefix-icon="Lock"
+            show-password
+            size="large"
+          />
         </el-form-item>
 
         <el-form-item label="确认密码" prop="confirmPassword">
-          <el-input v-model="form.confirmPassword" type="password" placeholder="请再次输入密码"
-            prefix-icon="Lock" show-password size="large" @keyup.enter="handleSubmit" />
+          <el-input
+            v-model="form.confirmPassword"
+            type="password"
+            placeholder="请再次输入密码"
+            prefix-icon="Lock"
+            show-password
+            size="large"
+            @keyup.enter="handleSubmit"
+          />
         </el-form-item>
 
         <el-alert
@@ -44,11 +62,17 @@
           :closable="false"
           show-icon
           title="数据库连接由部署侧环境变量 MINEFOLIO_DB_DRIVER / MINEFOLIO_DB_DSN 提供，首次初始化无需在此配置"
-          style="margin-bottom: 20px;"
+          style="margin-bottom: 20px"
         />
 
         <el-form-item class="submit-item">
-          <el-button type="primary" size="large" :loading="loading" class="submit-btn" @click="handleSubmit">
+          <el-button
+            type="primary"
+            size="large"
+            :loading="loading"
+            class="submit-btn"
+            @click="handleSubmit"
+          >
             完成初始化并登录
           </el-button>
         </el-form-item>
@@ -110,7 +134,11 @@ async function handleSubmit() {
       ElMessage.success('初始化成功！已自动为您登录系统')
       router.push('/dashboard')
     } catch (e: any) {
-      ElMessage.error(e?.response?.data?.message || (e?.crypto_failed && e?.message ? e.message : null) || '初始化失败')
+      ElMessage.error(
+        e?.response?.data?.message ||
+          (e?.crypto_failed && e?.message ? e.message : null) ||
+          '初始化失败',
+      )
     } finally {
       loading.value = false
     }
@@ -137,8 +165,9 @@ async function handleSubmit() {
   left: 0;
   width: 100%;
   height: 100%;
-  background: radial-gradient(circle at top right, rgba(0, 212, 255, 0.1), transparent 40%),
-              radial-gradient(circle at bottom left, rgba(124, 58, 237, 0.1), transparent 40%);
+  background:
+    radial-gradient(circle at top right, rgba(0, 212, 255, 0.1), transparent 40%),
+    radial-gradient(circle at bottom left, rgba(124, 58, 237, 0.1), transparent 40%);
   pointer-events: none;
 }
 .setup-card {
@@ -214,7 +243,9 @@ async function handleSubmit() {
   box-shadow: 0 0 0 1px var(--mf-primary-light) inset !important;
 }
 :deep(.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px var(--mf-primary) inset, var(--mf-shadow-glow) !important;
+  box-shadow:
+    0 0 0 1px var(--mf-primary) inset,
+    var(--mf-shadow-glow) !important;
 }
 :deep(.el-input__inner) {
   color: var(--mf-text-main);

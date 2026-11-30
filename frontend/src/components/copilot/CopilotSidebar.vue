@@ -52,11 +52,20 @@
               aria-label="切换纯比例隐私模式"
               @click="handleTogglePrivacyMode"
             >
-              <Icon :icon="chat.effectivePrivacyMode === 'ratio_only' ? 'ph:shield-check-fill' : 'ph:shield'" />
+              <Icon
+                :icon="
+                  chat.effectivePrivacyMode === 'ratio_only' ? 'ph:shield-check-fill' : 'ph:shield'
+                "
+              />
             </el-button>
           </el-tooltip>
           <el-tooltip content="长期财务记忆与预算" placement="bottom">
-            <el-button text size="small" aria-label="长期财务记忆与预算" @click="memoryDrawerVisible = true">
+            <el-button
+              text
+              size="small"
+              aria-label="长期财务记忆与预算"
+              @click="memoryDrawerVisible = true"
+            >
               <Icon icon="ph:brain-bold" />
             </el-button>
           </el-tooltip>
@@ -120,12 +129,7 @@
       <CopilotComposer :models-loaded="hasBootstrapped" />
     </aside>
 
-    <el-drawer
-      v-model="memoryDrawerVisible"
-      title="长期财务记忆与预算"
-      size="420px"
-      append-to-body
-    >
+    <el-drawer v-model="memoryDrawerVisible" title="长期财务记忆与预算" size="420px" append-to-body>
       <AiMemoryManager />
     </el-drawer>
   </template>
@@ -163,9 +167,7 @@ const messagesRef = ref<HTMLElement | null>(null)
 
 const isOverlay = computed(() => viewportWidth.value < 1280)
 const shouldRender = computed(() => copilot.isOpen && route.path !== '/chat')
-const sidebarStyle = computed(() =>
-  isOverlay.value ? {} : { width: `${copilot.panelWidth}px` },
-)
+const sidebarStyle = computed(() => (isOverlay.value ? {} : { width: `${copilot.panelWidth}px` }))
 const lastAssistantId = computed(() => {
   for (let i = chat.messages.length - 1; i >= 0; i--) {
     if (chat.messages[i]?.role === 'assistant') return chat.messages[i]!.id
@@ -189,10 +191,7 @@ watch(
 )
 
 watch(
-  () => [
-    chat.messages.length,
-    chat.messages[chat.messages.length - 1]?.content?.length ?? 0,
-  ],
+  () => [chat.messages.length, chat.messages[chat.messages.length - 1]?.content?.length ?? 0],
   async () => {
     await nextTick()
     if (messagesRef.value) {

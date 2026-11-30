@@ -12,23 +12,29 @@
           :loading="creating"
           @click="handleCreateBackup"
         >
-          <Icon icon="ph:plus-bold" width="16" style="margin-right: 6px;" />
-          {{ backupTask.running.value ? `${t('settings.createBackup')} (${backupTask.progress.value}%)` : t('settings.createBackup') }}
+          <Icon icon="ph:plus-bold" width="16" style="margin-right: 6px" />
+          {{
+            backupTask.running.value
+              ? `${t('settings.createBackup')} (${backupTask.progress.value}%)`
+              : t('settings.createBackup')
+          }}
         </el-button>
         <el-button :loading="loading" @click="fetchStatus">
-          <Icon icon="ph:arrows-clockwise" width="16" style="margin-right: 6px;" />
+          <Icon icon="ph:arrows-clockwise" width="16" style="margin-right: 6px" />
           {{ t('common.refresh') || '刷新' }}
         </el-button>
       </div>
     </div>
 
-    <div v-if="backupTask.running.value" style="margin-bottom: 16px;">
+    <div v-if="backupTask.running.value" style="margin-bottom: 16px">
       <el-progress :percentage="backupTask.progress.value" :stroke-width="6" />
-      <div style="margin-top: 6px; font-size: 12px; color: var(--mf-text-muted)">{{ backupTask.message.value || t('settings.createBackup') }}</div>
+      <div style="margin-top: 6px; font-size: 12px; color: var(--mf-text-muted)">
+        {{ backupTask.message.value || t('settings.createBackup') }}
+      </div>
     </div>
 
     <!-- 存储指标卡片 -->
-    <div class="metric-grid" v-loading="loading">
+    <div v-loading="loading" class="metric-grid">
       <div class="metric-card">
         <div class="metric-icon-box cyan">
           <Icon icon="ph:database-bold" width="20" />
@@ -78,13 +84,18 @@
       </div>
 
       <el-table
-        :data="backups"
         v-loading="loading"
-        style="width: 100%; margin-top: 12px;"
+        :data="backups"
+        style="width: 100%; margin-top: 12px"
         empty-text="暂无历史备份快照"
         class="backup-table"
       >
-        <el-table-column prop="filename" :label="t('settings.backupFilename')" min-width="240" show-overflow-tooltip>
+        <el-table-column
+          prop="filename"
+          :label="t('settings.backupFilename')"
+          min-width="240"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">
             <div class="file-cell">
               <Icon icon="ph:file-archive-bold" width="18" class="file-icon" />
@@ -114,7 +125,7 @@
               :loading="downloadingFile === row.filename"
               @click="handleDownload(row.filename)"
             >
-              <Icon icon="ph:download-simple-bold" width="14" style="margin-right: 4px;" />
+              <Icon icon="ph:download-simple-bold" width="14" style="margin-right: 4px" />
               {{ t('settings.download') }}
             </el-button>
 
@@ -125,7 +136,7 @@
             >
               <template #reference>
                 <el-button type="danger" link size="small">
-                  <Icon icon="ph:trash-bold" width="14" style="margin-right: 4px;" />
+                  <Icon icon="ph:trash-bold" width="14" style="margin-right: 4px" />
                   {{ t('common.delete') || '删除' }}
                 </el-button>
               </template>
@@ -207,7 +218,7 @@ async function handleDownload(filename: string) {
     a.click()
     document.body.removeChild(a)
     URL.revokeObjectURL(url)
-  } catch (err) {
+  } catch {
     ElMessage.error(t('settings.downloadFailed'))
   } finally {
     downloadingFile.value = null
@@ -219,7 +230,7 @@ async function handleDelete(filename: string) {
     await backupApi.deleteBackup(filename)
     ElMessage.success(t('settings.deleteBackupSuccess'))
     await fetchStatus()
-  } catch (err) {
+  } catch {
     ElMessage.error(t('settings.deleteBackupFailed'))
   }
 }

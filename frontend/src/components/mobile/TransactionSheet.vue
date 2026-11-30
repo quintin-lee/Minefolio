@@ -6,42 +6,71 @@
     </div>
     <el-form label-position="top" class="sheet-form">
       <el-form-item label="资产">
-        <el-select v-model="form.asset_id" filterable placeholder="选择资产" style="width:100%">
+        <el-select v-model="form.asset_id" filterable placeholder="选择资产" style="width: 100%">
           <el-option v-for="a in assets" :key="a.id" :label="a.name" :value="Number(a.id)" />
         </el-select>
       </el-form-item>
       <el-form-item label="关联资产">
-        <el-select v-model="form.linked_asset_id" filterable clearable placeholder="转账/买入出资时可选" style="width:100%">
+        <el-select
+          v-model="form.linked_asset_id"
+          filterable
+          clearable
+          placeholder="转账/买入出资时可选"
+          style="width: 100%"
+        >
           <el-option v-for="a in assets" :key="a.id" :label="a.name" :value="Number(a.id)" />
         </el-select>
       </el-form-item>
       <el-form-item label="交易类型">
-        <el-select v-model="form.transaction_type" style="width:100%">
+        <el-select v-model="form.transaction_type" style="width: 100%">
           <el-option v-for="t in typeOptions" :key="t.value" :label="t.label" :value="t.value" />
         </el-select>
       </el-form-item>
       <el-form-item label="金额">
-        <el-input-number v-model="form.amount" :precision="2" :step="1" :min="0" style="width:100%" />
+        <el-input-number
+          v-model="form.amount"
+          :precision="2"
+          :step="1"
+          :min="0"
+          style="width: 100%"
+        />
       </el-form-item>
       <el-form-item label="分类">
-        <el-select v-model="form.category_id" filterable clearable placeholder="可选" style="width:100%">
+        <el-select
+          v-model="form.category_id"
+          filterable
+          clearable
+          placeholder="可选"
+          style="width: 100%"
+        >
           <el-option v-for="c in categories" :key="c.id" :label="c.name" :value="Number(c.id)" />
         </el-select>
       </el-form-item>
       <el-form-item label="单价">
-        <el-input-number v-model="form.price_per_unit" :precision="4" :step="0.01" style="width:100%" />
+        <el-input-number
+          v-model="form.price_per_unit"
+          :precision="4"
+          :step="0.01"
+          style="width: 100%"
+        />
       </el-form-item>
       <el-form-item label="数量">
-        <el-input-number v-model="form.quantity" :precision="4" :step="1" style="width:100%" />
+        <el-input-number v-model="form.quantity" :precision="4" :step="1" style="width: 100%" />
       </el-form-item>
       <el-form-item label="手续费">
-        <el-input-number v-model="form.fee" :precision="2" :step="1" :min="0" style="width:100%" />
+        <el-input-number v-model="form.fee" :precision="2" :step="1" :min="0" style="width: 100%" />
       </el-form-item>
       <el-form-item label="币种">
         <el-input v-model="form.currency" placeholder="可选" />
       </el-form-item>
       <el-form-item label="日期">
-        <el-date-picker v-model="form.transaction_date" type="date" value-format="YYYY-MM-DD" :editable="false" style="width:100%" />
+        <el-date-picker
+          v-model="form.transaction_date"
+          type="date"
+          value-format="YYYY-MM-DD"
+          :editable="false"
+          style="width: 100%"
+        />
       </el-form-item>
       <el-form-item label="收支方向">
         <el-radio-group v-model="form.source_type">
@@ -54,7 +83,9 @@
         <el-input v-model="form.note" placeholder="可选" />
       </el-form-item>
     </el-form>
-    <el-button type="primary" size="large" :loading="saving" class="save-btn" @click="save">保存</el-button>
+    <el-button type="primary" size="large" :loading="saving" class="save-btn" @click="save"
+      >保存</el-button
+    >
   </el-drawer>
 </template>
 
@@ -109,23 +140,26 @@ function makeForm() {
 }
 const form = reactive(makeForm())
 
-watch(() => props.modelValue, (open) => {
-  if (!open) return
-  Object.assign(form, makeForm())
-  const r = props.record
-  if (!r) return
-  form.asset_id = Number(r.asset_id)
-  form.linked_asset_id = r.linked_asset_id == null ? null : Number(r.linked_asset_id)
-  form.category_id = r.category_id == null ? null : Number(r.category_id)
-  form.transaction_type = r.transaction_type
-  form.amount = Number(r.amount)
-  form.price_per_unit = Number(r.price_per_unit ?? 0)
-  form.quantity = Number(r.quantity ?? 0)
-  form.fee = Number(r.fee ?? 0)
-  form.currency = r.currency ?? ''
-  form.transaction_date = r.transaction_date
-  form.note = r.note ?? ''
-})
+watch(
+  () => props.modelValue,
+  (open) => {
+    if (!open) return
+    Object.assign(form, makeForm())
+    const r = props.record
+    if (!r) return
+    form.asset_id = Number(r.asset_id)
+    form.linked_asset_id = r.linked_asset_id == null ? null : Number(r.linked_asset_id)
+    form.category_id = r.category_id == null ? null : Number(r.category_id)
+    form.transaction_type = r.transaction_type
+    form.amount = Number(r.amount)
+    form.price_per_unit = Number(r.price_per_unit ?? 0)
+    form.quantity = Number(r.quantity ?? 0)
+    form.fee = Number(r.fee ?? 0)
+    form.currency = r.currency ?? ''
+    form.transaction_date = r.transaction_date
+    form.note = r.note ?? ''
+  },
+)
 
 async function save() {
   if (!form.asset_id) {
@@ -170,7 +204,17 @@ async function save() {
 </script>
 
 <style scoped>
-.sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 0 8px; }
-.sheet-form { padding-top: 8px; }
-.save-btn { width: 100%; margin-top: 8px; }
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0 8px;
+}
+.sheet-form {
+  padding-top: 8px;
+}
+.save-btn {
+  width: 100%;
+  margin-top: 8px;
+}
 </style>

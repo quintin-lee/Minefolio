@@ -36,7 +36,7 @@ describe('chat store stream failure handling', () => {
     store.currentSessionId = 1
     await store.sendMessage('测试失败路径')
 
-    const assistantMsg = store.messages.find(m => m.role === 'assistant')
+    const assistantMsg = store.messages.find((m) => m.role === 'assistant')
     // 失败不得覆盖已流式输出的正文，错误单独落在 error 字段供错误条渲染
     expect(assistantMsg?.content).toBe('已生成的部分正文')
     expect(assistantMsg?.error).toBe('请求过于频繁或额度不足 (HTTP 429)')
@@ -47,7 +47,7 @@ describe('chat store stream failure handling', () => {
     let aborted = false
     async function* slowStream() {
       yield { type: 'delta' as const, content: '开头' }
-      await new Promise<void>(resolve => setTimeout(resolve, 50))
+      await new Promise<void>((resolve) => setTimeout(resolve, 50))
       yield { type: 'delta' as const, content: '结尾' }
     }
     ;(chatStream as any).mockImplementation((_body: unknown, signal?: AbortSignal) => {
@@ -60,7 +60,7 @@ describe('chat store stream failure handling', () => {
     const store = useChatStore()
     store.currentSessionId = 1
     const sending = store.sendMessage('会被删除中断的消息')
-    await new Promise<void>(resolve => setTimeout(resolve, 0))
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
     await store.deleteSessionById(1)
     await sending
 
@@ -71,7 +71,8 @@ describe('chat store stream failure handling', () => {
 
   it('surfaces actionable error message when stream throws TypeError / Failed to fetch', async () => {
     async function* throwingStream() {
-      if (false) yield { type: 'delta' as const, content: '' }
+      const empty: Array<{ type: 'delta'; content: string }> = []
+      for (const chunk of empty) yield chunk
       throw new TypeError('Failed to fetch')
     }
     ;(chatStream as any).mockReturnValue(throwingStream())
@@ -80,7 +81,7 @@ describe('chat store stream failure handling', () => {
     store.currentSessionId = 1
     await store.sendMessage('触发网络/CORS异常')
 
-    const assistantMsg = store.messages.find(m => m.role === 'assistant')
+    const assistantMsg = store.messages.find((m) => m.role === 'assistant')
     expect(assistantMsg?.error).toContain('无法连接服务端')
     expect(store.isStreaming).toBe(false)
   })
@@ -102,8 +103,13 @@ describe('chat store streaming pacing', () => {
 
     // fake RAF：手动推进帧，观察每帧吐字量
     let frameCb: (() => void) | null = null
-    const raf = (cb: () => void) => { frameCb = cb; return 1 }
-    const caf = () => { frameCb = null }
+    const raf = (cb: () => void) => {
+      frameCb = cb
+      return 1
+    }
+    const caf = () => {
+      frameCb = null
+    }
     vi.stubGlobal('requestAnimationFrame', raf)
     vi.stubGlobal('cancelAnimationFrame', caf)
 
@@ -114,7 +120,7 @@ describe('chat store streaming pacing', () => {
     // delta 已到达：writer 持有积压，正文尚未整块蹦出
     await Promise.resolve()
     await Promise.resolve()
-    const assistantMsg = store.messages.find(m => m.role === 'assistant')!
+    const assistantMsg = store.messages.find((m) => m.role === 'assistant')!
     const afterFirstFrames = assistantMsg.content.length
     expect(afterFirstFrames).toBeLessThan(60) // 不是整块直写
 
@@ -130,7 +136,10 @@ describe('chat store streaming pacing', () => {
     expect(maxStep).toBeLessThanOrEqual(20)
 
     // 推进到清空缓冲
-    for (let i = 0; i < 200 && frameCb; i++) { frameCb?.(); await Promise.resolve() }
+    for (let i = 0; i < 200 && frameCb; i++) {
+      frameCb?.()
+      await Promise.resolve()
+    }
     expect(assistantMsg.content.length).toBe(60)
 
     await sending

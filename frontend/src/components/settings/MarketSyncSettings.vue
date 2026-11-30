@@ -4,9 +4,17 @@
       <h3>{{ t('settings.marketSyncTitle') }}</h3>
     </div>
     <p class="export-hint">{{ t('settings.marketSyncHint') }}</p>
-    <el-form label-width="120px" :label-position="labelPosition" class="premium-form" style="margin-top: 16px;">
+    <el-form
+      label-width="120px"
+      :label-position="labelPosition"
+      class="premium-form"
+      style="margin-top: 16px"
+    >
       <el-form-item :label="t('settings.httpProxyLabel')">
-        <el-input v-model="marketForm.market_proxy" :placeholder="t('settings.httpProxyPlaceholder')" />
+        <el-input
+          v-model="marketForm.market_proxy"
+          :placeholder="t('settings.httpProxyPlaceholder')"
+        />
       </el-form-item>
       <el-form-item :label="t('settings.autoSyncMode')">
         <el-radio-group v-model="marketForm.market_sync_mode">
@@ -15,8 +23,14 @@
           <el-radio value="manual">{{ t('settings.syncManualOnly') }}</el-radio>
         </el-radio-group>
       </el-form-item>
-      <el-form-item v-if="marketForm.market_sync_mode !== 'manual'" :label="t('settings.syncCycle')">
-        <el-select v-model="marketForm.market_sync_interval_min" style="width: 200px; max-width: 100%;">
+      <el-form-item
+        v-if="marketForm.market_sync_mode !== 'manual'"
+        :label="t('settings.syncCycle')"
+      >
+        <el-select
+          v-model="marketForm.market_sync_interval_min"
+          style="width: 200px; max-width: 100%"
+        >
           <el-option :value="15" :label="t('settings.interval15')" />
           <el-option :value="30" :label="t('settings.interval30')" />
           <el-option :value="60" :label="t('settings.interval60')" />
@@ -25,8 +39,13 @@
         </el-select>
       </el-form-item>
       <el-form-item>
-        <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center;">
-          <el-button type="primary" class="action-btn" :loading="savingMarket" @click="saveMarketSettings">
+        <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
+          <el-button
+            type="primary"
+            class="action-btn"
+            :loading="savingMarket"
+            @click="saveMarketSettings"
+          >
             {{ t('settings.saveMarketConfig') }}
           </el-button>
           <el-button :loading="testingMarketProxy" @click="testMarketProxy">
@@ -55,7 +74,7 @@ const marketForm = reactive<MarketSettings>({
   market_proxy: '',
   market_auto_sync: true,
   market_sync_interval_min: 30,
-  market_sync_mode: 'trading_hours'
+  market_sync_mode: 'trading_hours',
 })
 const savingMarket = ref(false)
 const testingMarketProxy = ref(false)
@@ -82,7 +101,7 @@ async function saveMarketSettings() {
       market_proxy: marketForm.market_proxy,
       market_auto_sync: marketForm.market_sync_mode !== 'manual',
       market_sync_interval_min: marketForm.market_sync_interval_min,
-      market_sync_mode: marketForm.market_sync_mode
+      market_sync_mode: marketForm.market_sync_mode,
     })
     ElMessage.success(t('settings.marketSaved'))
   } catch (err: any) {
@@ -102,7 +121,7 @@ async function testMarketProxy() {
     marketTestResult.value = {
       success: false,
       message: err?.message || t('settings.marketTestFailed'),
-      latency_ms: 0
+      latency_ms: 0,
     }
   } finally {
     testingMarketProxy.value = false

@@ -1,11 +1,6 @@
 // frontend/tests/fx.spec.ts
 import { describe, it, expect } from 'vitest'
-import {
-  calcCrossRate,
-  convertCurrency,
-  formatRate,
-  calculatePeriodStats,
-} from '@/utils/fx'
+import { calcCrossRate, convertCurrency, formatRate, calculatePeriodStats } from '@/utils/fx'
 
 describe('fx utils', () => {
   const mockRates: Record<string, number> = {
@@ -74,13 +69,13 @@ describe('fx utils', () => {
       const points = [
         { rate_date: '2026-10-01', rate: 7.15, base_currency: 'CNY', target_currency: 'USD' },
         { rate_date: '2026-10-02', rate: 7.25, base_currency: 'CNY', target_currency: 'USD' },
-        { rate_date: '2026-10-03', rate: 7.20, base_currency: 'CNY', target_currency: 'USD' },
+        { rate_date: '2026-10-03', rate: 7.2, base_currency: 'CNY', target_currency: 'USD' },
       ]
       const stats = calculatePeriodStats(points)
       expect(stats.min).toBe(7.15)
       expect(stats.max).toBe(7.25)
-      expect(stats.avg).toBeCloseTo(7.20, 2)
-      expect(stats.changeRate).toBeCloseTo(((7.20 - 7.15) / 7.15) * 100, 2)
+      expect(stats.avg).toBeCloseTo(7.2, 2)
+      expect(stats.changeRate).toBeCloseTo(((7.2 - 7.15) / 7.15) * 100, 2)
     })
 
     it('returns zero stats for empty points list', () => {

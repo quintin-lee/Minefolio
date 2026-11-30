@@ -3,15 +3,15 @@
     <!-- 1. Clocks Ribbon Skeleton -->
     <div class="skeleton-ribbon mf-skeleton-card">
       <div class="ribbon-left">
-        <span class="mf-skeleton-block" style="width: 120px; height: 16px;" />
+        <span class="mf-skeleton-block" style="width: 120px; height: 16px" />
         <div class="pills-row">
           <span v-for="i in 5" :key="i" class="mf-skeleton-block skeleton-pill" />
         </div>
       </div>
       <div class="ribbon-right">
-        <span class="mf-skeleton-block" style="width: 60px; height: 14px;" />
-        <span class="mf-skeleton-block" style="width: 80px; height: 24px; border-radius: 6px;" />
-        <span class="mf-skeleton-block" style="width: 65px; height: 24px; border-radius: 6px;" />
+        <span class="mf-skeleton-block" style="width: 60px; height: 14px" />
+        <span class="mf-skeleton-block" style="width: 80px; height: 24px; border-radius: 6px" />
+        <span class="mf-skeleton-block" style="width: 65px; height: 24px; border-radius: 6px" />
       </div>
     </div>
 
@@ -20,7 +20,10 @@
       <div class="category-pills">
         <span v-for="i in 6" :key="i" class="mf-skeleton-block skeleton-filter-pill" />
       </div>
-      <span class="mf-skeleton-block" style="width: 240px; height: 32px; border-radius: var(--mf-radius-md);" />
+      <span
+        class="mf-skeleton-block"
+        style="width: 240px; height: 32px; border-radius: var(--mf-radius-md)"
+      />
     </div>
 
     <!-- 3. Cards Grid Skeleton (8 Cards) -->
@@ -29,23 +32,23 @@
         <div class="card-top">
           <div class="name-box">
             <span class="mf-skeleton-block flag-placeholder" />
-            <span class="mf-skeleton-block" style="width: 80px; height: 16px;" />
+            <span class="mf-skeleton-block" style="width: 80px; height: 16px" />
           </div>
-          <span class="mf-skeleton-block" style="width: 50px; height: 12px;" />
+          <span class="mf-skeleton-block" style="width: 50px; height: 12px" />
         </div>
 
         <div class="card-price-row">
-          <span class="mf-skeleton-block" style="width: 100px; height: 26px;" />
-          <span class="mf-skeleton-block" style="width: 75px; height: 20px; border-radius: 4px;" />
+          <span class="mf-skeleton-block" style="width: 100px; height: 26px" />
+          <span class="mf-skeleton-block" style="width: 75px; height: 20px; border-radius: 4px" />
         </div>
 
         <div class="sparkline-placeholder">
-          <span class="mf-skeleton-block" style="width: 100%; height: 38px; border-radius: 6px;" />
+          <span class="mf-skeleton-block" style="width: 100%; height: 38px; border-radius: 6px" />
         </div>
 
         <div class="card-footer-stats">
-          <span class="mf-skeleton-block" style="width: 70px; height: 12px;" />
-          <span class="mf-skeleton-block" style="width: 70px; height: 12px;" />
+          <span class="mf-skeleton-block" style="width: 70px; height: 12px" />
+          <span class="mf-skeleton-block" style="width: 70px; height: 12px" />
         </div>
       </div>
     </div>

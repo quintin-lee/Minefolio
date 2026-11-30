@@ -8,7 +8,7 @@ describe('Chat input area progressive disclosure and multimodal layout', () => {
   it('wraps messages in .messages-container separate from .chat-input-area', () => {
     // 验证 .chat-main 内有独立的 .messages-container
     expect(chatSource).toMatch(/<div class="messages-container"/)
-    expect(chatSource).toMatch(/<div class="chat-input-area"/)
+    expect(chatSource).toMatch(/<div\s[^>]*class="chat-input-area"/)
   })
 
   it('decouples .chat-input-area from absolute positioning in CSS', () => {
@@ -23,12 +23,16 @@ describe('Chat input area progressive disclosure and multimodal layout', () => {
 
   it('places .scroll-bottom-btn inside .messages-container above the input area', () => {
     // 验证回到底部按钮被放置在 .messages-container 内部，浮动在输入框上方
-    expect(chatSource).toMatch(/<div class="messages-container"[\s\S]*?<button[\s\S]*?class="scroll-bottom-btn"[\s\S]*?<\/div>\s*<!-- Input Area -->/s)
+    expect(chatSource).toMatch(
+      /<div class="messages-container"[\s\S]*?<button[\s\S]*?class="scroll-bottom-btn"[\s\S]*?<\/div>\s*<!-- Input Area -->/s,
+    )
   })
 
   it('wraps WorkflowBar in progressive disclosure container with isWorkflowCollapsed', () => {
     // 验证工作流条包裹在具有 isWorkflowCollapsed 折叠状态的容器中
-    expect(chatSource).toMatch(/class="workflow-bar-wrapper"[\s\S]*?isWorkflowCollapsed[\s\S]*?<WorkflowBar/)
+    expect(chatSource).toMatch(
+      /class="workflow-bar-wrapper"[\s\S]*?isWorkflowCollapsed[\s\S]*?<WorkflowBar/,
+    )
   })
 
   it('supports clipboard paste and drag-and-drop on .chat-input-box', () => {

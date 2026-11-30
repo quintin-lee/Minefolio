@@ -2,22 +2,39 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { initLocalDb, query, run, rowsFrom, resetLocalDb } from '@/db/local'
 import { SyncEngine } from '@/sync/SyncEngine'
 
-vi.mock('@/api/daily_expenses', () => ({ dailyExpensesApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn() } }))
-vi.mock('@/api/transactions', () => ({ transactionsApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn() } }))
-vi.mock('@/api/assets', () => ({ assetsApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn() } }))
-vi.mock('@/api/accounts', () => ({ accountsApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn() } }))
-vi.mock('@/api/categories', () => ({ categoriesApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn() } }))
-vi.mock('@/api/tags', () => ({ tagsApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn() } }))
+vi.mock('@/api/daily_expenses', () => ({
+  dailyExpensesApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn() },
+}))
+vi.mock('@/api/transactions', () => ({
+  transactionsApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn() },
+}))
+vi.mock('@/api/assets', () => ({
+  assetsApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn() },
+}))
+vi.mock('@/api/accounts', () => ({
+  accountsApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn() },
+}))
+vi.mock('@/api/categories', () => ({
+  categoriesApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn() },
+}))
+vi.mock('@/api/tags', () => ({
+  tagsApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn() },
+}))
 
 import { dailyExpensesApi } from '@/api/daily_expenses'
 import { assetsApi } from '@/api/assets'
 import { accountsApi } from '@/api/accounts'
 import { categoriesApi } from '@/api/categories'
 
-const EXPENSE_COLS = 'id, category_id, asset_id, expense_type, amount, currency, expense_date, updated_at'
+const EXPENSE_COLS =
+  'id, category_id, asset_id, expense_type, amount, currency, expense_date, updated_at'
 const COMPLETE_EXPENSE = {
-  category_id: 1, asset_id: 1, expense_type: 'expense',
-  amount: 10, currency: 'CNY', expense_date: '2026-11-26',
+  category_id: 1,
+  asset_id: 1,
+  expense_type: 'expense',
+  amount: 10,
+  currency: 'CNY',
+  expense_date: '2026-11-26',
 }
 
 function remoteRow(id: number, amount: number, updatedAt: string) {
@@ -25,10 +42,16 @@ function remoteRow(id: number, amount: number, updatedAt: string) {
 }
 
 function insertExpense(id: number, amount: number, updatedAt: string) {
-  run(
-    `INSERT INTO daily_expenses (${EXPENSE_COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [id, 1, 1, 'expense', amount, 'CNY', '2026-11-26', updatedAt]
-  )
+  run(`INSERT INTO daily_expenses (${EXPENSE_COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [
+    id,
+    1,
+    1,
+    'expense',
+    amount,
+    'CNY',
+    '2026-11-26',
+    updatedAt,
+  ])
 }
 
 beforeEach(async () => {
@@ -44,7 +67,7 @@ beforeEach(async () => {
 describe('SyncEngine.pullRemote', () => {
   it('stops paginating once the reported total is reached', async () => {
     const rows = Array.from({ length: 500 }, (_, i) =>
-      remoteRow(i + 1, i + 1, '2026-11-26T10:00:00Z')
+      remoteRow(i + 1, i + 1, '2026-11-26T10:00:00Z'),
     )
     ;(dailyExpensesApi.list as any).mockResolvedValueOnce({ list: rows, total: 500 })
 
@@ -56,9 +79,7 @@ describe('SyncEngine.pullRemote', () => {
   })
 
   it('fetches the next page while the server reports more rows', async () => {
-    const first = Array.from({ length: 500 }, (_, i) =>
-      remoteRow(i + 1, 1, '2026-11-26T10:00:00Z')
-    )
+    const first = Array.from({ length: 500 }, (_, i) => remoteRow(i + 1, 1, '2026-11-26T10:00:00Z'))
     ;(dailyExpensesApi.list as any)
       .mockResolvedValueOnce({ list: first, total: 501 })
       .mockResolvedValueOnce({ list: [remoteRow(501, 2, '2026-11-26T10:00:00Z')], total: 501 })
@@ -142,11 +163,11 @@ describe('SyncEngine.pullRemote', () => {
   it('preserves rows belonging to other ledgers when activeLedgerId is 0 during reconciliation', async () => {
     run(
       `INSERT INTO daily_expenses (${EXPENSE_COLS}, ledger_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [10, 1, 1, 'expense', 10, 'CNY', '2026-11-26', '2026-11-26T10:00:00Z', 0]
+      [10, 1, 1, 'expense', 10, 'CNY', '2026-11-26', '2026-11-26T10:00:00Z', 0],
     )
     run(
       `INSERT INTO daily_expenses (${EXPENSE_COLS}, ledger_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [11, 1, 1, 'expense', 20, 'CNY', '2026-11-26', '2026-11-26T10:00:00Z', 5]
+      [11, 1, 1, 'expense', 20, 'CNY', '2026-11-26', '2026-11-26T10:00:00Z', 5],
     )
     ;(dailyExpensesApi.list as any).mockResolvedValueOnce({ list: [], total: 0 })
 
@@ -159,11 +180,11 @@ describe('SyncEngine.pullRemote', () => {
   it('prunes deleted rows across fetched ledgers even when activeLedgerId is 0', async () => {
     run(
       `INSERT INTO daily_expenses (${EXPENSE_COLS}, ledger_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [20, 1, 1, 'expense', 10, 'CNY', '2026-11-26', '2026-11-26T10:00:00Z', 1]
+      [20, 1, 1, 'expense', 10, 'CNY', '2026-11-26', '2026-11-26T10:00:00Z', 1],
     )
     run(
       `INSERT INTO daily_expenses (${EXPENSE_COLS}, ledger_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [21, 1, 1, 'expense', 20, 'CNY', '2026-11-26', '2026-11-26T10:00:00Z', 1]
+      [21, 1, 1, 'expense', 20, 'CNY', '2026-11-26', '2026-11-26T10:00:00Z', 1],
     )
     ;(dailyExpensesApi.list as any).mockResolvedValueOnce({
       list: [{ ...remoteRow(20, 10, '2026-11-26T10:00:00Z'), ledger_id: 1 }],

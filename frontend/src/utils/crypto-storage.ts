@@ -51,12 +51,7 @@ function bytesToBase64(bytes: Uint8Array): string {
 function isCryptoKeyLike(val: unknown): val is CryptoKey {
   if (!val || typeof val !== 'object') return false
   if (typeof CryptoKey !== 'undefined' && val instanceof CryptoKey) return true
-  return (
-    !ArrayBuffer.isView(val) &&
-    'type' in val &&
-    'algorithm' in val &&
-    'usages' in val
-  )
+  return !ArrayBuffer.isView(val) && 'type' in val && 'algorithm' in val && 'usages' in val
 }
 
 function openKeystoreDb(): Promise<IDBDatabase | null> {
@@ -172,7 +167,7 @@ async function getCryptoKey(): Promise<CryptoKey | null> {
         stored,
         { name: 'AES-GCM', length: 256 },
         false,
-        ['encrypt', 'decrypt']
+        ['encrypt', 'decrypt'],
       )
       stored.fill(0)
       await saveCryptoKey(migrated)
@@ -180,11 +175,10 @@ async function getCryptoKey(): Promise<CryptoKey | null> {
       return inMemoryKey
     }
 
-    const newKey = await window.crypto.subtle.generateKey(
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['encrypt', 'decrypt']
-    )
+    const newKey = await window.crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, [
+      'encrypt',
+      'decrypt',
+    ])
     await saveCryptoKey(newKey)
     inMemoryKey = newKey
     return inMemoryKey
@@ -205,23 +199,23 @@ export async function encryptPayload(data: Uint8Array): Promise<string> {
   }
   const key = await getCryptoKey()
   if (!key) {
-    throw new CryptoStorageEncryptError('AES-GCM CryptoKey unavailable for local storage encryption')
+    throw new CryptoStorageEncryptError(
+      'AES-GCM CryptoKey unavailable for local storage encryption',
+    )
   }
 
   try {
     const iv = window.crypto.getRandomValues(new Uint8Array(12))
-    const cipherBuffer = await window.crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv },
-      key,
-      data
-    )
+    const cipherBuffer = await window.crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data)
     const ivB64 = bytesToBase64(iv)
     const cipherB64 = bytesToBase64(new Uint8Array(cipherBuffer))
     return `enc:v1:${ivB64}:${cipherB64}`
   } catch (err) {
     console.error('[crypto-storage] Encryption failed:', err)
     throw new CryptoStorageEncryptError(
-      err instanceof Error ? `Failed to encrypt local storage payload: ${err.message}` : 'Failed to encrypt local storage payload'
+      err instanceof Error
+        ? `Failed to encrypt local storage payload: ${err.message}`
+        : 'Failed to encrypt local storage payload',
     )
   }
 }
@@ -243,11 +237,15 @@ export async function decryptPayload(saved: string): Promise<Uint8Array> {
       throw new CryptoStorageDecryptError('Invalid encrypted local storage payload format')
     }
     if (typeof window === 'undefined' || !window.crypto || !window.crypto.subtle) {
-      throw new CryptoStorageDecryptError('WebCrypto API unavailable to decrypt local storage payload')
+      throw new CryptoStorageDecryptError(
+        'WebCrypto API unavailable to decrypt local storage payload',
+      )
     }
     const key = await getCryptoKey()
     if (!key) {
-      throw new CryptoStorageDecryptError('Missing AES-GCM decryption key for local storage payload')
+      throw new CryptoStorageDecryptError(
+        'Missing AES-GCM decryption key for local storage payload',
+      )
     }
     try {
       const iv = base64ToBytes(parts[2])
@@ -255,13 +253,15 @@ export async function decryptPayload(saved: string): Promise<Uint8Array> {
       const decryptedBuffer = await window.crypto.subtle.decrypt(
         { name: 'AES-GCM', iv },
         key,
-        cipherBytes
+        cipherBytes,
       )
       return new Uint8Array(decryptedBuffer)
     } catch (err) {
       console.error('[crypto-storage] Decryption failed:', err)
       throw new CryptoStorageDecryptError(
-        err instanceof Error ? `Failed to decrypt local storage payload: ${err.message}` : 'Failed to decrypt local storage payload'
+        err instanceof Error
+          ? `Failed to decrypt local storage payload: ${err.message}`
+          : 'Failed to decrypt local storage payload',
       )
     }
   }

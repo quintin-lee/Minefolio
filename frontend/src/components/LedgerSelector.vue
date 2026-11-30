@@ -21,7 +21,7 @@ const deletingLedgerId = ref<number | null>(null)
 onMounted(async () => {
   try {
     await ledgerStore.fetchLedgers()
-  } catch (e) {
+  } catch {
     // silent catch
   }
 })
@@ -73,8 +73,8 @@ async function handleDeleteLedger(ledger: Ledger) {
       {
         confirmButtonText: '确定删除',
         cancelButtonText: '取消',
-        type: 'error'
-      }
+        type: 'error',
+      },
     )
   } catch {
     return
@@ -85,7 +85,7 @@ async function handleDeleteLedger(ledger: Ledger) {
     await ledgerApi.delete(ledger.id)
     ElMessage.success('账本已解散')
     await ledgerStore.fetchLedgers()
-  } catch (err) {
+  } catch {
     // handled
   } finally {
     deletingLedgerId.value = null
@@ -146,7 +146,9 @@ async function handleDeleteLedger(ledger: Ledger) {
                   <div class="item-name">
                     <span>{{ l.name }}</span>
                     <el-tag size="small" effect="plain" class="item-role">
-                      {{ l.my_role === 'owner' ? '所有者' : l.my_role === 'editor' ? '记账' : '只读' }}
+                      {{
+                        l.my_role === 'owner' ? '所有者' : l.my_role === 'editor' ? '记账' : '只读'
+                      }}
                     </el-tag>
                   </div>
                   <div class="item-sub">
@@ -160,22 +162,12 @@ async function handleDeleteLedger(ledger: Ledger) {
 
               <div class="item-actions" @click.stop>
                 <el-tooltip content="成员与权限" placement="top">
-                  <el-button
-                    type="primary"
-                    link
-                    size="small"
-                    @click="openMembersDialog(l)"
-                  >
+                  <el-button type="primary" link size="small" @click="openMembersDialog(l)">
                     <Icon icon="ph:users" width="16" />
                   </el-button>
                 </el-tooltip>
                 <el-tooltip v-if="l.my_role === 'owner'" content="编辑账本" placement="top">
-                  <el-button
-                    type="primary"
-                    link
-                    size="small"
-                    @click="openEditLedger(l)"
-                  >
+                  <el-button type="primary" link size="small" @click="openEditLedger(l)">
                     <Icon icon="ph:pencil-simple" width="16" />
                   </el-button>
                 </el-tooltip>
@@ -184,12 +176,7 @@ async function handleDeleteLedger(ledger: Ledger) {
                   content="解散账本"
                   placement="top"
                 >
-                  <el-button
-                    type="danger"
-                    link
-                    size="small"
-                    @click="handleDeleteLedger(l)"
-                  >
+                  <el-button type="danger" link size="small" @click="handleDeleteLedger(l)">
                     <Icon icon="ph:trash" width="16" />
                   </el-button>
                 </el-tooltip>
@@ -235,10 +222,7 @@ async function handleDeleteLedger(ledger: Ledger) {
       :ledger="selectedLedger"
       @refresh="ledgerStore.fetchLedgers"
     />
-    <JoinLedgerDialog
-      v-model:visible="joinDialogVisible"
-      @joined="handleJoined"
-    />
+    <JoinLedgerDialog v-model:visible="joinDialogVisible" @joined="handleJoined" />
   </div>
 </template>
 

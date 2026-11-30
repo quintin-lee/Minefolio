@@ -33,7 +33,7 @@ export async function listMcpServers(params?: {
   }
   return {
     list: Array.isArray(r?.list) ? r.list : [],
-    total: typeof r?.total === 'number' ? r.total : (Array.isArray(r?.list) ? r.list.length : 0),
+    total: typeof r?.total === 'number' ? r.total : Array.isArray(r?.list) ? r.list.length : 0,
     page: typeof r?.page === 'number' ? r.page : page,
     page_size: typeof r?.page_size === 'number' ? r.page_size : page_size,
   }
@@ -113,7 +113,9 @@ export async function testMcpServer(id: number): Promise<McpTestResult> {
  * @note M1 阶段后端返回 1002 占位，M2 实装
  */
 export async function refreshMcpServer(id: number): Promise<{ tool_count: number }> {
-  const payload = await http.post<{ tool_count?: number } | AsyncTaskSubmission>(`/ai/mcp/servers/${id}/refresh`)
+  const payload = await http.post<{ tool_count?: number } | AsyncTaskSubmission>(
+    `/ai/mcp/servers/${id}/refresh`,
+  )
   const res = await resolveMaybeAsync<{ tool_count?: number }>(payload, { timeoutMs: 90000 })
   return { tool_count: res?.tool_count ?? 0 }
 }
@@ -153,4 +155,3 @@ export async function listMcpScripts(): Promise<McpScriptItem[]> {
 export async function deleteMcpScript(filename: string): Promise<void> {
   await http.delete<void>(`/ai/mcp/scripts/${encodeURIComponent(filename)}`)
 }
-

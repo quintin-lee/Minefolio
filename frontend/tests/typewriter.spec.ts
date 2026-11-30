@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import { SmoothStreamWriter, type TypewriterTarget } from '@/utils/typewriter'
 
 describe('SmoothStreamWriter', () => {
@@ -163,7 +163,9 @@ describe('SmoothStreamWriter', () => {
     // RAF tick path flushes the buffer. Verify that after finish() resolves the
     // target actually has all 500 chars, not fewer.
     let finished = false
-    const finishPromise = writer.finish().then(() => { finished = true })
+    const finishPromise = writer.finish().then(() => {
+      finished = true
+    })
 
     // Run all pending RAF frames (the fake RAF loop will drain the buffer)
     fake.runAll()

@@ -14,8 +14,8 @@ function assertKeysEqual(a: Node, b: Node, path = ''): void {
     const bv = b[k]
     if (typeof av === 'string') {
       expect(typeof bv, `en-US value not a string at: ${p}`).toBe('string')
-      const paramsA = [...av.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort()
-      const paramsB = [...(bv as string).matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort()
+      const paramsA = [...av.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
+      const paramsB = [...(bv as string).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
       expect(paramsB, `interpolation params differ at: ${p}`).toEqual(paramsA)
     } else {
       expect(typeof bv, `zh value is object but en-US is not at: ${p}`).toBe('object')
@@ -46,9 +46,11 @@ describe('i18n dictionaries', () => {
         const v = node[k]
         if (typeof v === 'string') {
           // Extract params if any
-          const paramMatches = [...v.matchAll(/\{(\w+)\}/g)].map(m => m[1])
+          const paramMatches = [...v.matchAll(/\{(\w+)\}/g)].map((m) => m[1])
           const params: Record<string, string> = {}
-          paramMatches.forEach(name => { params[name] = '1' })
+          paramMatches.forEach((name) => {
+            params[name] = '1'
+          })
           expect(() => i18n.global.t(p, params), `Failed to compile key: ${p}`).not.toThrow()
         } else {
           checkNode(v as Node, p)

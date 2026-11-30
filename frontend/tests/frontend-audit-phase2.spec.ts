@@ -44,7 +44,9 @@ describe('Frontend Audit Phase 2 fixes', () => {
 
     let streamingDuringChunk: boolean | null = null
     let releaseSecondChunk!: () => void
-    const gate = new Promise<void>((resolve) => { releaseSecondChunk = resolve })
+    const gate = new Promise<void>((resolve) => {
+      releaseSecondChunk = resolve
+    })
 
     ;(aiMod.chatStream as any).mockImplementation(async function* () {
       yield { type: 'delta', content: 'Hello ' }
@@ -70,7 +72,11 @@ describe('Frontend Audit Phase 2 fixes', () => {
     const encoder = new TextEncoder()
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
-        controller.enqueue(encoder.encode('event: thinking\ndata: {"content":"hmm"}\n\ndata: {"content":"answer"}\nevent: done\ndata: {"finish_reason":"stop"}'))
+        controller.enqueue(
+          encoder.encode(
+            'event: thinking\ndata: {"content":"hmm"}\n\ndata: {"content":"answer"}\nevent: done\ndata: {"finish_reason":"stop"}',
+          ),
+        )
         controller.close()
       },
     })

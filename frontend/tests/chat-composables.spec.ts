@@ -44,7 +44,13 @@ describe('useChatEntityPopover', () => {
 
     const { result, wrapper } = mountComposable(() => useChatEntityPopover({ onNavigate }))
     const rect = new DOMRect(10, 20, 100, 30)
-    const payload = { el: document.createElement('span'), type: 'asset' as const, id: '42', name: '沪深300', rect }
+    const payload = {
+      el: document.createElement('span'),
+      type: 'asset' as const,
+      id: '42',
+      name: '沪深300',
+      rect,
+    }
 
     result.handleEntityClick(payload)
     expect(result.popoverVisible.value).toBe(true)
@@ -145,7 +151,7 @@ describe('useChatAnalysisPanel', () => {
     ])
 
     const { result, wrapper } = mountComposable(() =>
-      useChatAnalysisPanel({ messages: () => messages.value, isMobile })
+      useChatAnalysisPanel({ messages: () => messages.value, isMobile }),
     )
 
     result.syncLatestAssistantMessage(messages.value[0])
@@ -171,7 +177,7 @@ describe('useChatAnalysisPanel', () => {
     localStorage.setItem('minefolio:analysis-panel-width', '520')
     const isMobile = ref(false)
     const { result, wrapper } = mountComposable(() =>
-      useChatAnalysisPanel({ messages: () => [], isMobile })
+      useChatAnalysisPanel({ messages: () => [], isMobile }),
     )
 
     result.loadPanelWidth()

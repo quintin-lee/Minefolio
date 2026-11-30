@@ -2,8 +2,12 @@
   <div class="market-view-container">
     <div v-if="mobileMode" class="mobile-market-nav">
       <div class="mobile-segmented">
-        <button class="segmented-item" @click="$router.push('/m/assets')">{{ t('nav.assets') }}</button>
-        <button class="segmented-item" @click="$router.push('/m/holdings')">{{ t('nav.holdings') }}</button>
+        <button class="segmented-item" @click="$router.push('/m/assets')">
+          {{ t('nav.assets') }}
+        </button>
+        <button class="segmented-item" @click="$router.push('/m/holdings')">
+          {{ t('nav.holdings') }}
+        </button>
         <button class="segmented-item active">{{ t('nav.market') }}</button>
       </div>
     </div>
@@ -46,11 +50,7 @@
           {{ t('market.lastSyncAt', { time: marketStore.lastSyncAt }) }}
         </span>
 
-        <el-button
-          type="primary"
-          :loading="marketStore.isSyncing"
-          @click="handleSyncAll"
-        >
+        <el-button type="primary" :loading="marketStore.isSyncing" @click="handleSyncAll">
           {{ t('market.syncNow') }}
         </el-button>
 
@@ -118,8 +118,12 @@ const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true)
 const activeTab = ref<string>((route.query.tab as string) || 'rates')
 const editDialogRef = ref<InstanceType<typeof FxRateEditDialog> | null>(null)
 
-function handleOnline() { isOnline.value = true }
-function handleOffline() { isOnline.value = false }
+function handleOnline() {
+  isOnline.value = true
+}
+function handleOffline() {
+  isOnline.value = false
+}
 
 function handleTabChange(tabName: any) {
   router.replace({ query: { ...route.query, tab: tabName } })

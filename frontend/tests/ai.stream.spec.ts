@@ -64,7 +64,7 @@ describe('AI SSE auth envelope alignment', () => {
 
     const chunks = []
     for await (const c of chatStream({ content: 'ping' })) chunks.push(c)
-    expect(chunks.some(c => c.type === 'done')).toBe(true)
+    expect(chunks.some((c) => c.type === 'done')).toBe(true)
     expect(fetchMock.mock.calls[0]?.[1]?.credentials).toBe('same-origin')
 
     const wfStream = new ReadableStream<Uint8Array>({

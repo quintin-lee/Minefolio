@@ -3,7 +3,9 @@
     <div class="page-header">
       <div class="mobile-segmented">
         <button class="segmented-item active">{{ t('nav.dailyExpenses') }}</button>
-        <button class="segmented-item" @click="$router.push('/m/transactions')">{{ t('nav.transactions') }}</button>
+        <button class="segmented-item" @click="$router.push('/m/transactions')">
+          {{ t('nav.transactions') }}
+        </button>
       </div>
       <el-button type="primary" plain @click="openScanner">
         <Icon icon="ph:camera-bold" style="margin-right: 4px" />
@@ -14,15 +16,21 @@
     <div class="summary-strip-card">
       <div class="strip-col">
         <span class="strip-lbl">收入</span>
-        <span class="strip-val income mf-amount-mask">{{ formatCurrency(month?.total_income ?? 0) }}</span>
+        <span class="strip-val income mf-amount-mask">{{
+          formatCurrency(month?.total_income ?? 0)
+        }}</span>
       </div>
       <div class="strip-col">
         <span class="strip-lbl">支出</span>
-        <span class="strip-val expense mf-amount-mask">{{ formatCurrency(month?.total_expense ?? 0) }}</span>
+        <span class="strip-val expense mf-amount-mask">{{
+          formatCurrency(month?.total_expense ?? 0)
+        }}</span>
       </div>
       <div class="strip-col">
         <span class="strip-lbl">结余</span>
-        <span class="strip-val mf-amount-mask">{{ formatCurrency(month?.balance ?? ((month?.total_income ?? 0) - (month?.total_expense ?? 0))) }}</span>
+        <span class="strip-val mf-amount-mask">{{
+          formatCurrency(month?.balance ?? (month?.total_income ?? 0) - (month?.total_expense ?? 0))
+        }}</span>
       </div>
     </div>
 
@@ -67,11 +75,20 @@
         </span>
       </div>
       <div class="bottom">
-        <span>{{ e.expense_date }}<template v-if="e.note"> · {{ e.note }}</template></span>
+        <span
+          >{{ e.expense_date }}<template v-if="e.note"> · {{ e.note }}</template></span
+        >
         <span class="asset-name">{{ e.asset_name }}</span>
       </div>
       <div v-if="normalizeTags(e.tags).length" class="card-tags">
-        <el-tag v-for="tg in normalizeTags(e.tags)" :key="tg.id || tg.name" :color="tg.color" size="small" effect="dark" class="mobile-tag">
+        <el-tag
+          v-for="tg in normalizeTags(e.tags)"
+          :key="tg.id || tg.name"
+          :color="tg.color"
+          size="small"
+          effect="dark"
+          class="mobile-tag"
+        >
           {{ tg.name }}
         </el-tag>
       </div>
@@ -97,13 +114,30 @@
       <div class="drawer-form">
         <div class="drawer-field">
           <label>分类</label>
-          <el-select v-model="filters.category_id" placeholder="全部分类" clearable style="width: 100%">
-            <el-option v-for="c in filterCategories" :key="c.id" :label="c.label" :value="String(c.id)" />
+          <el-select
+            v-model="filters.category_id"
+            placeholder="全部分类"
+            clearable
+            style="width: 100%"
+          >
+            <el-option
+              v-for="c in filterCategories"
+              :key="c.id"
+              :label="c.label"
+              :value="String(c.id)"
+            />
           </el-select>
         </div>
         <div class="drawer-field">
           <label>标签</label>
-          <el-select v-model="filters.tag_ids" multiple collapse-tags placeholder="全部标签" clearable style="width: 100%">
+          <el-select
+            v-model="filters.tag_ids"
+            multiple
+            collapse-tags
+            placeholder="全部标签"
+            clearable
+            style="width: 100%"
+          >
             <el-option v-for="tg in tagOptions" :key="tg.id" :label="tg.name" :value="tg.id" />
           </el-select>
         </div>
@@ -212,9 +246,13 @@ function monthRange(ym: string): { start?: string; end?: string; year: number; m
 function loadFilterOptions() {
   try {
     localCategoryRows.value = rowsFrom(
-      query("SELECT * FROM categories WHERE __deleted = 0 AND type IN ('expense','income') ORDER BY sort_order, id"),
+      query(
+        "SELECT * FROM categories WHERE __deleted = 0 AND type IN ('expense','income') ORDER BY sort_order, id",
+      ),
     ) as unknown as Category[]
-    tagOptions.value = rowsFrom(query('SELECT * FROM tags WHERE __deleted = 0 ORDER BY id')) as unknown as Tag[]
+    tagOptions.value = rowsFrom(
+      query('SELECT * FROM tags WHERE __deleted = 0 ORDER BY id'),
+    ) as unknown as Tag[]
   } catch {
     /* localDb unavailable */
   }
@@ -256,12 +294,14 @@ function loadLocalList(reset: boolean): void {
     params.push(start, end)
   }
   if (filters.keyword.trim()) {
-    where.push('LOWER(COALESCE(e.note, \'\')) LIKE ?')
+    where.push("LOWER(COALESCE(e.note, '')) LIKE ?")
     params.push(`%${filters.keyword.trim().toLowerCase()}%`)
   }
   if (filters.tag_ids.length > 0) {
     const placeholders = filters.tag_ids.map(() => '?').join(',')
-    where.push(`EXISTS (SELECT 1 FROM expense_tags et WHERE et.expense_id = e.id AND et.__deleted = 0 AND et.tag_id IN (${placeholders}))`)
+    where.push(
+      `EXISTS (SELECT 1 FROM expense_tags et WHERE et.expense_id = e.id AND et.__deleted = 0 AND et.tag_id IN (${placeholders}))`,
+    )
     params.push(...filters.tag_ids)
   }
 
@@ -287,13 +327,15 @@ function loadLocalList(reset: boolean): void {
 function loadLocalMonth(year: number, monthNum: number): void {
   const currentLedgerId = ledgerStore.currentLedgerId || 0
   const prefix = `${String(year).padStart(4, '0')}-${String(monthNum).padStart(2, '0')}`
-  const rows = rowsFrom(query(
-    `SELECT expense_type, SUM(amount) AS total
+  const rows = rowsFrom(
+    query(
+      `SELECT expense_type, SUM(amount) AS total
        FROM daily_expenses
       WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0) AND substr(expense_date, 1, 7) = ?
       GROUP BY expense_type`,
-    [currentLedgerId, prefix],
-  ))
+      [currentLedgerId, prefix],
+    ),
+  )
   let totalIncome = 0
   let totalExpense = 0
   for (const r of rows) {
@@ -331,12 +373,19 @@ async function loadData(reset = false) {
     if (res.status === 'fulfilled') {
       const kw = filters.keyword.trim().toLowerCase()
       const pageItems = kw
-        ? res.value.list.filter((item) => (item.note || '').toLowerCase().includes(kw) || (item.category_name || '').toLowerCase().includes(kw))
+        ? res.value.list.filter(
+            (item) =>
+              (item.note || '').toLowerCase().includes(kw) ||
+              (item.category_name || '').toLowerCase().includes(kw),
+          )
         : res.value.list
       list.value = reset ? pageItems : [...list.value, ...pageItems]
       const total = Number(res.value.total || 0)
       const fetchedCount = reset ? res.value.list.length : list.value.length
-      hasMore.value = total > 0 ? fetchedCount < total && res.value.list.length >= PAGE_SIZE : res.value.list.length >= PAGE_SIZE
+      hasMore.value =
+        total > 0
+          ? fetchedCount < total && res.value.list.length >= PAGE_SIZE
+          : res.value.list.length >= PAGE_SIZE
     } else {
       try {
         loadLocalList(reset)
@@ -419,9 +468,20 @@ function loadMore() {
   page.value++
   loadData()
 }
-function create() { editing.value = null; sheetOpen.value = true }
-function edit(e: DailyExpense) { editing.value = e; sheetOpen.value = true }
-function onSaved() { sheetOpen.value = false; scannerOpen.value = false; loadFilterOptions(); loadData(true) }
+function create() {
+  editing.value = null
+  sheetOpen.value = true
+}
+function edit(e: DailyExpense) {
+  editing.value = e
+  sheetOpen.value = true
+}
+function onSaved() {
+  sheetOpen.value = false
+  scannerOpen.value = false
+  loadFilterOptions()
+  loadData(true)
+}
 
 onMounted(() => {
   loadFilterOptions()
@@ -430,8 +490,16 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.expenses-mobile { padding-bottom: 72px; }
-.page-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+.expenses-mobile {
+  padding-bottom: 72px;
+}
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
 .summary-strip-card {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -442,9 +510,25 @@ onMounted(() => {
   border: 1px solid var(--mf-border);
   border-radius: 12px;
 }
-.strip-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.strip-lbl { font-size: 11px; color: var(--mf-text-muted); }
-.strip-val { font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 600; color: var(--mf-text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.strip-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.strip-lbl {
+  font-size: 11px;
+  color: var(--mf-text-muted);
+}
+.strip-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mf-text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .filter-bar {
   display: flex;
   align-items: center;
@@ -452,7 +536,10 @@ onMounted(() => {
   margin-bottom: 12px;
   flex-wrap: wrap;
 }
-.month-picker { width: 124px !important; flex-shrink: 0; }
+.month-picker {
+  width: 124px !important;
+  flex-shrink: 0;
+}
 .chip-scroll {
   display: flex;
   align-items: center;
@@ -477,7 +564,9 @@ onMounted(() => {
   background: var(--mf-primary-light);
   font-weight: 600;
 }
-.filter-trigger-btn { flex-shrink: 0; }
+.filter-trigger-btn {
+  flex-shrink: 0;
+}
 .filter-count {
   display: inline-flex;
   align-items: center;
@@ -491,21 +580,108 @@ onMounted(() => {
   color: #fff;
   font-size: 10px;
 }
-.expense-card { background: var(--mf-surface); border: 1px solid var(--mf-border); border-radius: 12px; padding: 14px; margin-bottom: 10px; cursor: pointer; }
-.expense-card .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 16px; }
-.expense-card .top .cat { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.expense-card .bottom { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--mf-text-muted); font-size: 12px; margin-top: 6px; }
-.expense-card .bottom > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.expense-card .bottom .asset-name { flex-shrink: 0; }
-.income { color: var(--mf-income); flex-shrink: 0; white-space: nowrap; } .expense { color: var(--mf-expense); flex-shrink: 0; white-space: nowrap; }
-.card-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-.mobile-tag { border: none; font-size: 11px; padding: 0 6px; height: 20px; line-height: 20px; }
-.load-more-wrap { display: flex; justify-content: center; margin: 16px 0 24px; }
-.load-more-btn { width: 100%; border-radius: var(--mf-radius-md); color: var(--mf-text-muted); }
-.fab { position: fixed; z-index: var(--mf-z-floating, 120); right: calc(20px + env(safe-area-inset-right)); bottom: calc(76px + env(safe-area-inset-bottom)); width: 56px; height: 56px; box-shadow: var(--mf-shadow-glow); }
-.drawer-form { display: flex; flex-direction: column; gap: 12px; padding-bottom: 12px; }
-.drawer-field { display: flex; flex-direction: column; gap: 6px; }
-.drawer-field label { font-size: 12px; color: var(--mf-text-muted); }
-.drawer-actions { display: flex; gap: 10px; margin-top: 6px; }
-.drawer-actions .el-button { flex: 1; }
+.expense-card {
+  background: var(--mf-surface);
+  border: 1px solid var(--mf-border);
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+.expense-card .top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+.expense-card .top .cat {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.expense-card .bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: var(--mf-text-muted);
+  font-size: 12px;
+  margin-top: 6px;
+}
+.expense-card .bottom > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.expense-card .bottom .asset-name {
+  flex-shrink: 0;
+}
+.income {
+  color: var(--mf-income);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.expense {
+  color: var(--mf-expense);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+.mobile-tag {
+  border: none;
+  font-size: 11px;
+  padding: 0 6px;
+  height: 20px;
+  line-height: 20px;
+}
+.load-more-wrap {
+  display: flex;
+  justify-content: center;
+  margin: 16px 0 24px;
+}
+.load-more-btn {
+  width: 100%;
+  border-radius: var(--mf-radius-md);
+  color: var(--mf-text-muted);
+}
+.fab {
+  position: fixed;
+  z-index: var(--mf-z-floating, 120);
+  right: calc(20px + env(safe-area-inset-right));
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  width: 56px;
+  height: 56px;
+  box-shadow: var(--mf-shadow-glow);
+}
+.drawer-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 12px;
+}
+.drawer-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.drawer-field label {
+  font-size: 12px;
+  color: var(--mf-text-muted);
+}
+.drawer-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+.drawer-actions .el-button {
+  flex: 1;
+}
 </style>

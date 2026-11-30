@@ -19,7 +19,13 @@ vi.mock('@/api/ai', () => ({
 import { getMessages, createSession, chatStream } from '@/api/ai'
 
 function msg(id: number, sessionId: number, role: 'user' | 'assistant' = 'user') {
-  return { id, session_id: sessionId, role, content: `消息-${id}`, created_at: '2026-01-01T00:00:00Z' }
+  return {
+    id,
+    session_id: sessionId,
+    role,
+    content: `消息-${id}`,
+    created_at: '2026-01-01T00:00:00Z',
+  }
 }
 
 interface Deferred {
@@ -29,7 +35,9 @@ interface Deferred {
 
 function deferred(): Deferred {
   let resolve!: (v: Record<string, unknown>) => void
-  const promise = new Promise<Record<string, unknown>>((r) => { resolve = r })
+  const promise = new Promise<Record<string, unknown>>((r) => {
+    resolve = r
+  })
   return { promise, resolve }
 }
 
@@ -118,7 +126,9 @@ describe('chat store stream finally identity guard', () => {
     // 模拟无会话：sendMessage 会先 createNewSession（await 窗口）
     ;(createSession as any).mockResolvedValue({ data: { id: 1, user_id: 1, title: 'S1' } })
     ;(getMessages as any).mockResolvedValue({ list: [], total: 0 })
-    ;(chatStream as any).mockImplementation(async function* () { yield { type: 'delta', content: 'done' } as any })
+    ;(chatStream as any).mockImplementation(async function* () {
+      yield { type: 'delta', content: 'done' } as any
+    })
     const p = store.sendMessage('hi')
     await p
     // 此时流1 已结束，isStreaming 应为 false；activeController 已清理
@@ -144,13 +154,15 @@ describe('chat store createNewSession seq guard', () => {
     const store = useChatStore()
     store.currentSessionId = null
     // 两次并发 createNewSession（通过暴露的内部行为验证：sessions 长度 + currentSessionId 一致）
-    ;(createSession as any).mockImplementation((model: string, provider: string) => {
+    ;(createSession as any).mockImplementation((_model: string, _provider: string) => {
       // 模拟延迟返回，制造窗口
-      return new Promise((resolve) => setTimeout(() => resolve({ data: { id: Date.now(), user_id: 1, title: 'C' } }), 20))
+      return new Promise((resolve) =>
+        setTimeout(() => resolve({ data: { id: Date.now(), user_id: 1, title: 'C' } }), 20),
+      )
     })
     // 直接调用内部 createNewSession 不可行（未暴露）；
     // 通过 sendMessage 触发（会先 createNewSession），两次并发
-    ;(chatStream as any).mockImplementation(async function* () { } as any)
+    ;(chatStream as any).mockImplementation(async function* () {} as any)
     const p1 = store.sendMessage('a')
     const p2 = store.sendMessage('b')
     await Promise.allSettled([p1, p2])
@@ -220,8 +232,24 @@ describe('chat store session pinning', () => {
     const store = useChatStore()
     store.pinnedSessionIds = [10, 20]
     store.sessions = [
-      { id: 10, title: '会话10', model: 'm', provider: 'p', created_at: '', updated_at: '', user_id: 1 },
-      { id: 20, title: '会话20', model: 'm', provider: 'p', created_at: '', updated_at: '', user_id: 1 },
+      {
+        id: 10,
+        title: '会话10',
+        model: 'm',
+        provider: 'p',
+        created_at: '',
+        updated_at: '',
+        user_id: 1,
+      },
+      {
+        id: 20,
+        title: '会话20',
+        model: 'm',
+        provider: 'p',
+        created_at: '',
+        updated_at: '',
+        user_id: 1,
+      },
     ]
     await store.deleteSessionById(10)
     expect(store.pinnedSessionIds).toEqual([20])

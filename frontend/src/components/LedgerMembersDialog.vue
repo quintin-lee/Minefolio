@@ -35,7 +35,7 @@ watch(
       newUsername.value = ''
       newRole.value = 'editor'
     }
-  }
+  },
 )
 
 async function loadMembers() {
@@ -91,7 +91,7 @@ async function handleUpdateRole(member: LedgerMember, role: 'editor' | 'viewer')
     await ledgerApi.updateMember(props.ledger.id, member.user_id, role)
     ElMessage.success('成员权限已更新')
     loadMembers()
-  } catch (err) {
+  } catch {
     // revert or handle
   }
 }
@@ -102,15 +102,11 @@ async function handleRemoveMember(member: LedgerMember) {
   if (isSelf) return
 
   try {
-    await ElMessageBox.confirm(
-      `确定要将成员「${member.username}」移出当前账本吗？`,
-      '移出成员',
-      {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      }
-    )
+    await ElMessageBox.confirm(`确定要将成员「${member.username}」移出当前账本吗？`, '移出成员', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
   } catch {
     return
   }
@@ -120,7 +116,7 @@ async function handleRemoveMember(member: LedgerMember) {
     ElMessage.success('已移出成员')
     loadMembers()
     emit('refresh')
-  } catch (err) {
+  } catch {
     // handled
   }
 }
@@ -143,7 +139,7 @@ async function handleRemoveMember(member: LedgerMember) {
           :style="{
             backgroundColor: ledger?.color ? ledger.color + '20' : 'var(--mf-primary-light)',
             borderColor: ledger?.color ? ledger.color + '50' : 'var(--mf-primary-border)',
-            color: ledger?.color || 'var(--mf-primary)'
+            color: ledger?.color || 'var(--mf-primary)',
           }"
         >
           <Icon :icon="ledger?.icon || 'ph:users-three-bold'" width="22" />
@@ -156,19 +152,20 @@ async function handleRemoveMember(member: LedgerMember) {
               size="small"
               effect="plain"
               class="ledger-badge"
-              :style="{ borderColor: ledger?.color || 'var(--mf-primary)', color: ledger?.color || 'var(--mf-primary)' }"
+              :style="{
+                borderColor: ledger?.color || 'var(--mf-primary)',
+                color: ledger?.color || 'var(--mf-primary)',
+              }"
             >
               {{ ledger.name }}
             </el-tag>
           </div>
-          <div class="modal-subtitle">
-            协同管理家庭与空间账本成员，分配记账者或只读查账权限
-          </div>
+          <div class="modal-subtitle">协同管理家庭与空间账本成员，分配记账者或只读查账权限</div>
         </div>
       </div>
     </template>
 
-    <div class="members-container" v-loading="loading">
+    <div v-loading="loading" class="members-container">
       <!-- 1. Invite Code Section -->
       <div class="invite-banner">
         <div class="invite-left">
@@ -177,7 +174,9 @@ async function handleRemoveMember(member: LedgerMember) {
           </div>
           <div class="invite-info">
             <div class="invite-title">邀请码快速加入</div>
-            <div class="invite-desc">生成 6 位专属邀请码（7天有效），家庭成员输入即可一键加入协同</div>
+            <div class="invite-desc">
+              生成 6 位专属邀请码（7天有效），家庭成员输入即可一键加入协同
+            </div>
           </div>
         </div>
         <div class="invite-right">
@@ -267,7 +266,11 @@ async function handleRemoveMember(member: LedgerMember) {
         <el-table
           :data="members"
           class="custom-members-table"
-          :header-cell-style="{ background: 'var(--mf-surface)', color: 'var(--mf-text-regular)', fontWeight: '600' }"
+          :header-cell-style="{
+            background: 'var(--mf-surface)',
+            color: 'var(--mf-text-regular)',
+            fontWeight: '600',
+          }"
         >
           <el-table-column label="成员" min-width="150">
             <template #default="{ row }">
@@ -312,11 +315,7 @@ async function handleRemoveMember(member: LedgerMember) {
 
           <el-table-column label="操作" width="80" align="center">
             <template #default="{ row }">
-              <el-tooltip
-                v-if="row.role !== 'owner'"
-                content="移出此账本"
-                placement="top"
-              >
+              <el-tooltip v-if="row.role !== 'owner'" content="移出此账本" placement="top">
                 <el-button
                   type="danger"
                   link
@@ -338,9 +337,7 @@ async function handleRemoveMember(member: LedgerMember) {
 
     <template #footer>
       <div class="dialog-footer">
-        <el-button @click="emit('update:visible', false)">
-          关闭
-        </el-button>
+        <el-button @click="emit('update:visible', false)"> 关闭 </el-button>
       </div>
     </template>
   </el-dialog>

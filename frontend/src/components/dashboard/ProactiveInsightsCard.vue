@@ -14,12 +14,7 @@
       <div class="strip-left">
         <Icon icon="ph:check-circle-duotone" class="strip-icon is-ok" />
         <span>当前账本未发现预算、消费或持仓异常</span>
-        <el-button
-          v-if="dismissedCount > 0"
-          link
-          size="small"
-          @click="handleRestoreAll"
-        >
+        <el-button v-if="dismissedCount > 0" link size="small" @click="handleRestoreAll">
           恢复已忽略 ({{ dismissedCount }})
         </el-button>
       </div>
@@ -40,17 +35,14 @@
         <div class="header-left">
           <Icon icon="ph:sparkle-duotone" class="panel-icon" />
           <span class="panel-title">AI 主动财务洞察</span>
-          <span v-if="criticalCount > 0" class="sev-pill is-critical">严重 {{ criticalCount }}</span>
+          <span v-if="criticalCount > 0" class="sev-pill is-critical"
+            >严重 {{ criticalCount }}</span
+          >
           <span v-if="warningCount > 0" class="sev-pill is-warning">预警 {{ warningCount }}</span>
         </div>
 
         <div class="header-right">
-          <el-button
-            v-if="dismissedCount > 0"
-            link
-            size="small"
-            @click="handleRestoreAll"
-          >
+          <el-button v-if="dismissedCount > 0" link size="small" @click="handleRestoreAll">
             恢复已忽略 ({{ dismissedCount }})
           </el-button>
 
@@ -81,7 +73,13 @@
             </div>
           </el-popover>
 
-          <el-button link size="small" :loading="loading" aria-label="刷新洞察" @click="loadInsights">
+          <el-button
+            link
+            size="small"
+            :loading="loading"
+            aria-label="刷新洞察"
+            @click="loadInsights"
+          >
             <Icon icon="ph:arrows-clockwise-bold" />
           </el-button>
         </div>
@@ -99,7 +97,10 @@
               <span class="sev-dot" :class="`sev-${item.severity}`" />
               <h4 class="card-title">{{ item.title }}</h4>
             </div>
-            <el-dropdown trigger="click" @command="(days: number) => handleDismiss(item.fingerprint, days)">
+            <el-dropdown
+              trigger="click"
+              @command="(days: number) => handleDismiss(item.fingerprint, days)"
+            >
               <button type="button" class="card-more-btn" aria-label="忽略操作">
                 <Icon icon="ph:dots-three-bold" />
               </button>
@@ -116,7 +117,10 @@
 
           <div class="card-metric-row">
             <span class="metric-lbl">{{ item.metric_label }}</span>
-            <span class="metric-val tabular-nums" :class="{ 'mf-amount-mask': item.is_amount_sensitive }">
+            <span
+              class="metric-val tabular-nums"
+              :class="{ 'mf-amount-mask': item.is_amount_sensitive }"
+            >
               {{ item.metric_value }}
             </span>
           </div>
@@ -402,9 +406,15 @@ onMounted(() => {
   flex-shrink: 0;
 }
 
-.sev-dot.sev-critical { background: var(--el-color-danger); }
-.sev-dot.sev-warning { background: var(--el-color-warning); }
-.sev-dot.sev-info { background: var(--el-color-primary); }
+.sev-dot.sev-critical {
+  background: var(--el-color-danger);
+}
+.sev-dot.sev-warning {
+  background: var(--el-color-warning);
+}
+.sev-dot.sev-info {
+  background: var(--el-color-primary);
+}
 
 .card-title {
   margin: 0;

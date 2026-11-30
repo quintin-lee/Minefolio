@@ -64,8 +64,8 @@ describe('Session grouping with pinning logic', () => {
       { id: 1, title: '常规会话', updated_at: new Date().toISOString() },
       { id: 2, title: '置顶会话', updated_at: new Date().toISOString() },
     ]
-    const pinnedItems = sessions.filter(s => pinnedIds.includes(s.id))
-    const regularItems = sessions.filter(s => !pinnedIds.includes(s.id))
+    const pinnedItems = sessions.filter((s) => pinnedIds.includes(s.id))
+    const regularItems = sessions.filter((s) => !pinnedIds.includes(s.id))
 
     const groups: { label: string; isPinnedGroup?: boolean; items: typeof sessions }[] = []
     if (pinnedItems.length > 0) {

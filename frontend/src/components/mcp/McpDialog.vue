@@ -31,11 +31,7 @@
         <el-form ref="formRef" :model="form" :rules="rules" label-position="top" class="mcp-form">
           <div class="form-row-2">
             <el-form-item label="服务唯一标识 (Name)" prop="name">
-              <el-input
-                v-model="form.name"
-                placeholder="例如: sqlite-tools"
-                :disabled="isEdit"
-              />
+              <el-input v-model="form.name" placeholder="例如: sqlite-tools" :disabled="isEdit" />
               <div class="field-hint">小写字母、数字及横杠下划线 (^[a-z0-9_-]{1,64}$)</div>
             </el-form-item>
 
@@ -55,7 +51,9 @@
                 placeholder="例如: npx -y @modelcontextprotocol/server-filesystem /tmp 或 python3 script.py"
                 clearable
               />
-              <div class="field-hint">可执行程序或带参数的命令，系统将拉起独立进程进行 JSON-RPC 交互。</div>
+              <div class="field-hint">
+                可执行程序或带参数的命令，系统将拉起独立进程进行 JSON-RPC 交互。
+              </div>
             </el-form-item>
 
             <el-form-item label="启动参数 (JSON Array, 可选)">
@@ -82,11 +80,7 @@
           <!-- HTTP/SSE 模式字段 -->
           <template v-else>
             <el-form-item label="服务端点 URL" prop="url">
-              <el-input
-                v-model="form.url"
-                placeholder="https://mcp.example.com/sse"
-                clearable
-              />
+              <el-input v-model="form.url" placeholder="https://mcp.example.com/sse" clearable />
               <div class="field-hint">完整的 HTTP 或 SSE 服务端点，末尾不带斜杠。</div>
             </el-form-item>
 
@@ -119,11 +113,7 @@
             </el-form-item>
 
             <el-form-item label="启用状态">
-              <el-switch
-                v-model="formEnabled"
-                active-text="启用 (AI可调度)"
-                inactive-text="禁用"
-              />
+              <el-switch v-model="formEnabled" active-text="启用 (AI可调度)" inactive-text="禁用" />
             </el-form-item>
           </div>
         </el-form>
@@ -132,12 +122,7 @@
       <!-- Tab 2: 连通性测试 -->
       <el-tab-pane label="连通性与探活测试" name="test">
         <div class="test-pane-wrap">
-          <el-alert
-            type="info"
-            :closable="false"
-            show-icon
-            class="test-alert"
-          >
+          <el-alert type="info" :closable="false" show-icon class="test-alert">
             <template #title>
               <span>测试 MCP 握手协议 (initialize + tools/list)</span>
             </template>
@@ -145,11 +130,7 @@
           </el-alert>
 
           <div class="test-action-bar">
-            <el-button
-              type="primary"
-              :loading="testing"
-              @click="handleRunTest"
-            >
+            <el-button type="primary" :loading="testing" @click="handleRunTest">
               <Icon icon="ph:play-fill" class="btn-icon" />
               立即探活此配置
             </el-button>
@@ -157,7 +138,9 @@
 
           <div v-if="testResult" class="test-result-box">
             <div class="result-header">
-              <el-tag :type="testResult.success || testResult.status === 'ok' ? 'success' : 'danger'">
+              <el-tag
+                :type="testResult.success || testResult.status === 'ok' ? 'success' : 'danger'"
+              >
                 {{ testResult.success || testResult.status === 'ok' ? '探活成功' : '探活失败' }}
               </el-tag>
               <span v-if="testResult.tools" class="result-metric">
@@ -165,16 +148,18 @@
               </span>
             </div>
 
-            <div v-if="testResult.message && (!testResult.success && testResult.status !== 'ok')" class="error-msg">
+            <div
+              v-if="testResult.message && !testResult.success && testResult.status !== 'ok'"
+              class="error-msg"
+            >
               {{ testResult.message }}
             </div>
 
-            <div v-if="testResult.tools && testResult.tools.length > 0" class="discovered-tools-list">
-              <div
-                v-for="t in testResult.tools"
-                :key="t.tool_name"
-                class="tool-item-preview"
-              >
+            <div
+              v-if="testResult.tools && testResult.tools.length > 0"
+              class="discovered-tools-list"
+            >
+              <div v-for="t in testResult.tools" :key="t.tool_name" class="tool-item-preview">
                 <div class="tool-title-row">
                   <span class="tool-name">#{{ t.tool_name }}</span>
                 </div>
@@ -288,7 +273,7 @@ const presetTemplates = [
 
 function handleApplyPreset(val: string) {
   if (!val) return
-  const tmpl = presetTemplates.find(p => p.value === val)
+  const tmpl = presetTemplates.find((p) => p.value === val)
   if (!tmpl) return
   form.transport = tmpl.transport
   form.name = tmpl.name

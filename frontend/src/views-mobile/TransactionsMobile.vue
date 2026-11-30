@@ -1,8 +1,10 @@
 <template>
-  <div class="tx-mobile" v-loading="loading">
+  <div v-loading="loading" class="tx-mobile">
     <div class="page-header">
       <div class="mobile-segmented">
-        <button class="segmented-item" @click="$router.push('/m/expenses')">{{ t('nav.dailyExpenses') }}</button>
+        <button class="segmented-item" @click="$router.push('/m/expenses')">
+          {{ t('nav.dailyExpenses') }}
+        </button>
         <button class="segmented-item active">{{ t('nav.transactions') }}</button>
       </div>
     </div>
@@ -15,11 +17,15 @@
       </div>
       <div class="strip-col">
         <span class="strip-lbl">资金流入</span>
-        <span class="strip-val income mf-amount-mask">{{ formatCurrency(monthSummary.inflows) }}</span>
+        <span class="strip-val income mf-amount-mask">{{
+          formatCurrency(monthSummary.inflows)
+        }}</span>
       </div>
       <div class="strip-col">
         <span class="strip-lbl">资金流出</span>
-        <span class="strip-val expense mf-amount-mask">{{ formatCurrency(monthSummary.outflows) }}</span>
+        <span class="strip-val expense mf-amount-mask">{{
+          formatCurrency(monthSummary.outflows)
+        }}</span>
       </div>
     </div>
 
@@ -90,13 +96,28 @@
         <div class="drawer-field">
           <label>交易类型</label>
           <el-select v-model="filters.type" placeholder="全部类型" clearable style="width: 100%">
-            <el-option v-for="opt in allTransactionTypes" :key="opt.value" :label="opt.label" :value="opt.value" />
+            <el-option
+              v-for="opt in allTransactionTypes"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            />
           </el-select>
         </div>
         <div class="drawer-field">
           <label>资产账户</label>
-          <el-select v-model="filters.asset_id" placeholder="全部资产" clearable style="width: 100%">
-            <el-option v-for="a in assets" :key="a.id" :label="assetLabel(a)" :value="String(a.id)" />
+          <el-select
+            v-model="filters.asset_id"
+            placeholder="全部资产"
+            clearable
+            style="width: 100%"
+          >
+            <el-option
+              v-for="a in assets"
+              :key="a.id"
+              :label="assetLabel(a)"
+              :value="String(a.id)"
+            />
           </el-select>
         </div>
         <div class="drawer-date-row">
@@ -189,7 +210,9 @@ const allTransactionTypes = [
   { value: 'interest', label: '利息' },
 ]
 
-const TYPE_LABEL_MAP: Record<string, string> = Object.fromEntries(allTransactionTypes.map((x) => [x.value, x.label]))
+const TYPE_LABEL_MAP: Record<string, string> = Object.fromEntries(
+  allTransactionTypes.map((x) => [x.value, x.label]),
+)
 
 function typeLabel(tp: string): string {
   return TYPE_LABEL_MAP[tp] ?? tp
@@ -203,23 +226,32 @@ const activeFilterCount = computed(() => {
   return count
 })
 
-function isIncome(item: Transaction) { return isIncomeTransaction(item) }
+function isIncome(item: Transaction) {
+  return isIncomeTransaction(item)
+}
 
 function loadOptions() {
   try {
-    assets.value = rowsFrom(query(
-      'SELECT * FROM assets WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0) ORDER BY id',
-      [ledgerStore.currentLedgerId || 0],
-    )) as unknown as Asset[]
-    categories.value = rowsFrom(query('SELECT * FROM categories WHERE __deleted = 0 ORDER BY sort_order, id')) as unknown as Category[]
+    assets.value = rowsFrom(
+      query(
+        'SELECT * FROM assets WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0) ORDER BY id',
+        [ledgerStore.currentLedgerId || 0],
+      ),
+    ) as unknown as Asset[]
+    categories.value = rowsFrom(
+      query('SELECT * FROM categories WHERE __deleted = 0 ORDER BY sort_order, id'),
+    ) as unknown as Category[]
   } catch {
     assets.value = []
     categories.value = []
   }
   if (assets.value.length === 0 && typeof assetsApi.list === 'function') {
-    assetsApi.list({ page_size: 200 }).then((res) => {
-      if (res?.list?.length) assets.value = res.list
-    }).catch(() => {})
+    assetsApi
+      .list({ page_size: 200 })
+      .then((res) => {
+        if (res?.list?.length) assets.value = res.list
+      })
+      .catch(() => {})
   }
 }
 
@@ -259,7 +291,8 @@ async function removeTransaction(record: Transaction) {
     await offlineApi.delete(`/transactions/${record.id}`)
     await refresh()
   } catch (err: any) {
-    if (err !== 'cancel' && err !== 'close') ElMessage.error(String(err?.response?.data?.message || err?.message || '删除失败'))
+    if (err !== 'cancel' && err !== 'close')
+      ElMessage.error(String(err?.response?.data?.message || err?.message || '删除失败'))
   }
 }
 
@@ -292,7 +325,8 @@ function loadLocalList(reset: boolean) {
   }
   params.push(PAGE_SIZE, offset)
 
-  const res = query(`
+  const res = query(
+    `
     SELECT t.*, c.name AS category_name, a.name AS asset_name
     FROM transactions t
     LEFT JOIN categories c ON c.id = t.category_id
@@ -300,7 +334,9 @@ function loadLocalList(reset: boolean) {
     WHERE ${where.join(' AND ')}
     ORDER BY t.transaction_date DESC, t.id DESC
     LIMIT ? OFFSET ?
-  `, params)
+  `,
+    params,
+  )
   const rows = rowsFrom(res) as unknown as Transaction[]
   list.value = reset ? rows : [...list.value, ...rows]
   hasMore.value = rows.length >= PAGE_SIZE
@@ -317,9 +353,10 @@ async function loadData(reset = false) {
     if (filters.end_date) params.end_date = filters.end_date
 
     const listPromise = transactionsApi.list(params)
-    const monthlyPromise = reset && typeof transactionsApi.monthly === 'function'
-      ? transactionsApi.monthly(localThisMonth())
-      : Promise.resolve(null)
+    const monthlyPromise =
+      reset && typeof transactionsApi.monthly === 'function'
+        ? transactionsApi.monthly(localThisMonth())
+        : Promise.resolve(null)
 
     const [listRes, monthlyRes] = await Promise.allSettled([listPromise, monthlyPromise])
     if (listRes.status === 'fulfilled') {
@@ -362,7 +399,9 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.tx-mobile { padding-bottom: 8px; }
+.tx-mobile {
+  padding-bottom: 8px;
+}
 .summary-strip-card {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -373,13 +412,46 @@ onMounted(() => {
   border: 1px solid var(--mf-border);
   border-radius: 12px;
 }
-.strip-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.strip-lbl { font-size: 11px; color: var(--mf-text-muted); }
-.strip-val { font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 600; color: var(--mf-text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fab-row { display: flex; margin-bottom: 10px; }
-.fab-row .el-button { width: 100%; }
-.filter-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
-.chip-scroll { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; overflow-x: auto; }
+.strip-col {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.strip-lbl {
+  font-size: 11px;
+  color: var(--mf-text-muted);
+}
+.strip-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mf-text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fab-row {
+  display: flex;
+  margin-bottom: 10px;
+}
+.fab-row .el-button {
+  width: 100%;
+}
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.chip-scroll {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+}
 .filter-chip {
   flex-shrink: 0;
   padding: 5px 10px;
@@ -396,7 +468,9 @@ onMounted(() => {
   background: var(--mf-primary-light);
   font-weight: 600;
 }
-.filter-trigger-btn { flex-shrink: 0; }
+.filter-trigger-btn {
+  flex-shrink: 0;
+}
 .filter-count {
   display: inline-flex;
   align-items: center;
@@ -410,19 +484,89 @@ onMounted(() => {
   color: #fff;
   font-size: 10px;
 }
-.row-actions { display: flex; flex-shrink: 0; margin-left: auto; }
-.page-header { margin-bottom: 12px; }
-.tx-card { background: var(--mf-surface); border: 1px solid var(--mf-border); border-radius: 12px; padding: 14px; margin-bottom: 10px; }
-.tx-card .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 16px; }
-.tx-card .top span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tx-card .bottom { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--mf-text-muted); font-size: 12px; margin-top: 6px; }
-.income { color: var(--mf-income); flex-shrink: 0; white-space: nowrap; } .expense { color: var(--mf-expense); flex-shrink: 0; white-space: nowrap; }
-.load-more-wrap { display: flex; justify-content: center; margin: 16px 0 24px; }
-.load-more-btn { width: 100%; border-radius: var(--mf-radius-md); color: var(--mf-text-muted); }
-.drawer-form { display: flex; flex-direction: column; gap: 12px; padding-bottom: 12px; }
-.drawer-date-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.drawer-field { display: flex; flex-direction: column; gap: 6px; }
-.drawer-field label { font-size: 12px; color: var(--mf-text-muted); }
-.drawer-actions { display: flex; gap: 10px; margin-top: 6px; }
-.drawer-actions .el-button { flex: 1; }
+.row-actions {
+  display: flex;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.page-header {
+  margin-bottom: 12px;
+}
+.tx-card {
+  background: var(--mf-surface);
+  border: 1px solid var(--mf-border);
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 10px;
+}
+.tx-card .top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+.tx-card .top span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tx-card .bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: var(--mf-text-muted);
+  font-size: 12px;
+  margin-top: 6px;
+}
+.income {
+  color: var(--mf-income);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.expense {
+  color: var(--mf-expense);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.load-more-wrap {
+  display: flex;
+  justify-content: center;
+  margin: 16px 0 24px;
+}
+.load-more-btn {
+  width: 100%;
+  border-radius: var(--mf-radius-md);
+  color: var(--mf-text-muted);
+}
+.drawer-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 12px;
+}
+.drawer-date-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.drawer-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.drawer-field label {
+  font-size: 12px;
+  color: var(--mf-text-muted);
+}
+.drawer-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+.drawer-actions .el-button {
+  flex: 1;
+}
 </style>

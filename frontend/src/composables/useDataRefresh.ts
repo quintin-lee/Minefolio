@@ -1,9 +1,5 @@
 import { onBeforeUnmount, onMounted } from 'vue'
-import {
-  DATA_UPDATED_EVENT,
-  type DataDomain,
-  type DataUpdatedDetail,
-} from '@/utils/data-events'
+import { DATA_UPDATED_EVENT, type DataDomain, type DataUpdatedDetail } from '@/utils/data-events'
 
 /**
  * Subscribe the current view to typed post-write data update events with debouncing.

@@ -14,8 +14,8 @@ describe('chat-panel-extractor', () => {
   it('extracts markdown table into panel item', () => {
     const tableContent = '这是收支表：\n| 项目 | 金额 |\n| --- | --- |\n| 餐饮 | 100 |\n总结完毕。'
     const result = extractPanelItems(102, tableContent)
-    expect(result.panelItems.some(i => i.type === 'markdown')).toBe(true)
-    const tableItem = result.panelItems.find(i => i.type === 'markdown')
+    expect(result.panelItems.some((i) => i.type === 'markdown')).toBe(true)
+    const tableItem = result.panelItems.find((i) => i.type === 'markdown')
     expect(tableItem?.label).toContain('表格')
   })
 
@@ -26,7 +26,8 @@ describe('chat-panel-extractor', () => {
   })
 
   it('extracts action card JSON blocks', () => {
-    const actionContent = '请确认以下记账：\n```action\n{"action_type":"daily_expense","amount":35,"category_name":"餐饮"}\n```'
+    const actionContent =
+      '请确认以下记账：\n```action\n{"action_type":"daily_expense","amount":35,"category_name":"餐饮"}\n```'
     const result = extractPanelItems(104, actionContent)
     expect(result.panelItems.length).toBe(1)
     expect(result.panelItems[0].type).toBe('action')

@@ -153,8 +153,6 @@ export {
 } from './server-url'
 import { getAxiosBaseUrl, onServerUrlChange } from './server-url'
 
-
-
 /**
  * 从 document.cookie 中安全提取指定 Cookie 值
  * @description 使用正则匹配完整 Cookie 名称与值，避免因 HttpOnly / SameSite 等顺序变化导致的分隔符解析失败
@@ -224,7 +222,8 @@ function createHttp(): AxiosInstance {
       config.headers.Authorization = `Bearer ${auth.token}`
     }
     const activeLedgerId = localStorage.getItem('minefolio_active_ledger_id')
-    const hasLedgerHeader = (config.headers as any)?.['X-Ledger-Id'] || (config.headers as any)?.['x-ledger-id']
+    const hasLedgerHeader =
+      (config.headers as any)?.['X-Ledger-Id'] || (config.headers as any)?.['x-ledger-id']
     if (activeLedgerId && !hasLedgerHeader) {
       config.headers['X-Ledger-Id'] = activeLedgerId
     }
@@ -275,7 +274,7 @@ function createHttp(): AxiosInstance {
         showDebouncedError('网络错误')
       }
       return Promise.reject(err)
-    }
+    },
   )
 
   return instance
@@ -306,4 +305,3 @@ const http = {
 }
 
 export default http
-

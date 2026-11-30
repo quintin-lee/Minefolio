@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { initLocalDb, query, resetLocalDb, rowsFrom, flushPersist, run } from '@/db/local'
+import { initLocalDb, resetLocalDb, flushPersist, run } from '@/db/local'
 import { aggregateMonthlyReport } from '@/composables/mobile/useLocalMonthlyReport'
 import { deriveLocalHoldings } from '@/composables/mobile/useLocalHoldings'
-import { loadViewCache, saveViewCache } from '@/composables/mobile/useViewCache'
+import { saveViewCache } from '@/composables/mobile/useViewCache'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -21,20 +21,59 @@ beforeEach(async () => {
 })
 
 function seedCategories() {
-  run('INSERT INTO categories (id, name, type, asset_type, currency) VALUES (?,?,?,?,?)', [10, '餐饮', 'expense', 'cash', 'CNY'])
-  run('INSERT INTO categories (id, name, type, asset_type, currency) VALUES (?,?,?,?,?)', [11, '工资', 'income', 'cash', 'CNY'])
-  run('INSERT INTO categories (id, name, type, asset_type, currency) VALUES (?,?,?,?,?)', [12, '股票', 'asset', 'stock', 'CNY'])
-  run('INSERT INTO categories (id, name, type, asset_type, currency) VALUES (?,?,?,?,?)', [13, '现金', 'asset', 'cash', 'CNY'])
+  run('INSERT INTO categories (id, name, type, asset_type, currency) VALUES (?,?,?,?,?)', [
+    10,
+    '餐饮',
+    'expense',
+    'cash',
+    'CNY',
+  ])
+  run('INSERT INTO categories (id, name, type, asset_type, currency) VALUES (?,?,?,?,?)', [
+    11,
+    '工资',
+    'income',
+    'cash',
+    'CNY',
+  ])
+  run('INSERT INTO categories (id, name, type, asset_type, currency) VALUES (?,?,?,?,?)', [
+    12,
+    '股票',
+    'asset',
+    'stock',
+    'CNY',
+  ])
+  run('INSERT INTO categories (id, name, type, asset_type, currency) VALUES (?,?,?,?,?)', [
+    13,
+    '现金',
+    'asset',
+    'cash',
+    'CNY',
+  ])
 }
 
 describe('local-first views', () => {
   it('aggregates monthly report with categories, tags, soft-delete and ledger filters', () => {
     seedCategories()
-    run('INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, ledger_id) VALUES (?,?,?,?,?,?,?,?)', [1, 10, 1, 'expense', 30, 'CNY', '2026-11-01', 1])
-    run('INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, ledger_id) VALUES (?,?,?,?,?,?,?,?)', [2, 10, 1, 'expense', 20, 'CNY', '2026-11-02', 1])
-    run('INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, ledger_id) VALUES (?,?,?,?,?,?,?,?)', [3, 11, 1, 'income', 100, 'CNY', '2026-11-03', 1])
-    run('INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, ledger_id) VALUES (?,?,?,?,?,?,?,?)', [4, 10, 1, 'expense', 999, 'CNY', '2026-11-04', 2])
-    run('INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, __deleted) VALUES (?,?,?,?,?,?,?,?)', [5, 10, 1, 'expense', 888, 'CNY', '2026-11-05', 1])
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, ledger_id) VALUES (?,?,?,?,?,?,?,?)',
+      [1, 10, 1, 'expense', 30, 'CNY', '2026-11-01', 1],
+    )
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, ledger_id) VALUES (?,?,?,?,?,?,?,?)',
+      [2, 10, 1, 'expense', 20, 'CNY', '2026-11-02', 1],
+    )
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, ledger_id) VALUES (?,?,?,?,?,?,?,?)',
+      [3, 11, 1, 'income', 100, 'CNY', '2026-11-03', 1],
+    )
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, ledger_id) VALUES (?,?,?,?,?,?,?,?)',
+      [4, 10, 1, 'expense', 999, 'CNY', '2026-11-04', 2],
+    )
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, __deleted) VALUES (?,?,?,?,?,?,?,?)',
+      [5, 10, 1, 'expense', 888, 'CNY', '2026-11-05', 1],
+    )
     run('INSERT INTO tags (id, name, color) VALUES (?,?,?)', [20, '午餐', '#fff'])
     run('INSERT INTO expense_tags (expense_id, tag_id, __deleted) VALUES (?,?,0)', [1, 20])
     run('INSERT INTO expense_tags (expense_id, tag_id, __deleted) VALUES (?,?,1)', [2, 20])
@@ -43,8 +82,12 @@ describe('local-first views', () => {
     expect(report.total_income).toBe(100)
     expect(report.total_expense).toBe(50)
     expect(report.balance).toBe(50)
-    expect(report.by_category).toEqual([expect.objectContaining({ name: '餐饮', amount: 50, pct: 100 })])
-    expect(report.by_tag).toEqual([expect.objectContaining({ tag_name: '午餐', amount: 30, count: 1 })])
+    expect(report.by_category).toEqual([
+      expect.objectContaining({ name: '餐饮', amount: 50, pct: 100 }),
+    ])
+    expect(report.by_tag).toEqual([
+      expect.objectContaining({ tag_name: '午餐', amount: 30, count: 1 }),
+    ])
     expect(report.daily_breakdown).toEqual([
       { date: '2026-11-01', income: 0, expense: 30 },
       { date: '2026-11-02', income: 0, expense: 20 },
@@ -54,23 +97,41 @@ describe('local-first views', () => {
 
   it('derives only investment holdings with approximate current value', () => {
     seedCategories()
-    run('INSERT INTO assets (id, category_id, name, currency, quantity, net_value, cost_basis, ledger_id) VALUES (?,?,?,?,?,?,?,?)', [1, 12, '股票', 'CNY', 10, 12, 100, 1])
-    run('INSERT INTO assets (id, category_id, name, currency, quantity, net_value, cost_basis, ledger_id) VALUES (?,?,?,?,?,?,?,?)', [2, 13, '现金', 'CNY', 100, 1, 100, 1])
+    run(
+      'INSERT INTO assets (id, category_id, name, currency, quantity, net_value, cost_basis, ledger_id) VALUES (?,?,?,?,?,?,?,?)',
+      [1, 12, '股票', 'CNY', 10, 12, 100, 1],
+    )
+    run(
+      'INSERT INTO assets (id, category_id, name, currency, quantity, net_value, cost_basis, ledger_id) VALUES (?,?,?,?,?,?,?,?)',
+      [2, 13, '现金', 'CNY', 100, 1, 100, 1],
+    )
 
     const { report, approximate } = deriveLocalHoldings()
     expect(approximate).toBe(true)
     expect(report.holdings.length).toBe(1)
-    expect(report.holdings[0]).toEqual(expect.objectContaining({
-      asset_id: 1, current_value: 120, floating_pnl: 20, floating_pct: 20, realized_pnl: 0,
-    }))
+    expect(report.holdings[0]).toEqual(
+      expect.objectContaining({
+        asset_id: 1,
+        current_value: 120,
+        floating_pnl: 20,
+        floating_pct: 20,
+        realized_pnl: 0,
+      }),
+    )
     expect(report.summary.total_market_value).toBe(120)
     expect(report.summary.total_realized_pnl).toBe(0)
   })
 
   it('clears offline badges when remote data succeeds', () => {
-    const reports = readFileSync(resolve(process.cwd(), 'src/views-mobile/ReportsMobile.vue'), 'utf8')
+    const reports = readFileSync(
+      resolve(process.cwd(), 'src/views-mobile/ReportsMobile.vue'),
+      'utf8',
+    )
     expect(reports).toContain('localOnly.value = false')
-    const holdings = readFileSync(resolve(process.cwd(), 'src/views-mobile/HoldingsMobile.vue'), 'utf8')
+    const holdings = readFileSync(
+      resolve(process.cwd(), 'src/views-mobile/HoldingsMobile.vue'),
+      'utf8',
+    )
     expect(holdings).toContain('approximate.value = false')
     expect(holdings).toContain("saveViewCache('exchange_rates'")
   })
@@ -80,8 +141,13 @@ describe('local-first views', () => {
     expect(source).toContain('function requireOnline()')
     expect(source.match(/:disabled="!isOnline"/g)?.length).toBeGreaterThanOrEqual(6)
     for (const handler of [
-      'handleConfirmDca', 'handleSkipDca', 'toggleDcaStatus',
-      'handleDeleteDca', 'handleConfirmCashflow', 'submitDca', 'openDcaModal',
+      'handleConfirmDca',
+      'handleSkipDca',
+      'toggleDcaStatus',
+      'handleDeleteDca',
+      'handleConfirmCashflow',
+      'submitDca',
+      'openDcaModal',
     ]) {
       const start = source.indexOf(`function ${handler}`)
       const next = source.indexOf('\nfunction ', start + 1)

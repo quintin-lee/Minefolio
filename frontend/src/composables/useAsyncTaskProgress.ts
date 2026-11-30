@@ -20,7 +20,7 @@ export function useAsyncTaskProgress() {
 
   async function run<T>(
     executor: (opts: Pick<PollTaskOptions, 'onProgress' | 'signal'>) => Promise<T>,
-    initialMessage = '正在提交任务...'
+    initialMessage = '正在提交任务...',
   ): Promise<T> {
     cancel()
     const controller = new AbortController()

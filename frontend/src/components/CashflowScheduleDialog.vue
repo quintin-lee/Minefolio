@@ -7,9 +7,19 @@
     destroy-on-close
     :show-close="false"
   >
-    <el-form ref="formRef" :model="form" :rules="rules" label-width="100px" :label-position="labelPosition" class="premium-form">
+    <el-form
+      ref="formRef"
+      :model="form"
+      :rules="rules"
+      label-width="100px"
+      :label-position="labelPosition"
+      class="premium-form"
+    >
       <el-form-item label="项目名称" prop="name">
-        <el-input v-model="form.name" placeholder="如：某某债半年度付息、XX高股息ETF季度分红、房屋收租" />
+        <el-input
+          v-model="form.name"
+          placeholder="如：某某债半年度付息、XX高股息ETF季度分红、房屋收租"
+        />
       </el-form-item>
 
       <el-form-item label="收益类型" prop="flow_type">
@@ -151,7 +161,7 @@ const form = reactive({
   start_date: '',
   end_date: '',
   expected_amount: 1000,
-  note: ''
+  note: '',
 })
 
 const rules: FormRules = {
@@ -160,11 +170,11 @@ const rules: FormRules = {
   source_asset_id: [{ required: true, message: '请选择产生收益的资产', trigger: 'change' }],
   target_asset_id: [{ required: true, message: '请选择收款账户', trigger: 'change' }],
   start_date: [{ required: true, message: '请指定首次/到期日期', trigger: 'change' }],
-  expected_amount: [{ required: true, message: '请输入预计金额', trigger: 'blur' }]
+  expected_amount: [{ required: true, message: '请输入预计金额', trigger: 'blur' }],
 }
 
 const fundingAssets = computed(() =>
-  props.assets.filter(a => ['cash', 'bank', 'alipay', 'wechat'].includes(a.asset_type || ''))
+  props.assets.filter((a) => ['cash', 'bank', 'alipay', 'wechat'].includes(a.asset_type || '')),
 )
 
 function open(sch?: CashflowSchedule) {
@@ -196,7 +206,7 @@ function open(sch?: CashflowSchedule) {
 
 async function handleSubmit() {
   if (!formRef.value) return
-  await formRef.value.validate(async valid => {
+  await formRef.value.validate(async (valid) => {
     if (!valid) return
     submitting.value = true
     try {

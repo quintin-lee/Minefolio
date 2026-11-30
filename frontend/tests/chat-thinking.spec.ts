@@ -40,7 +40,7 @@ describe('chat store thinking mode support', () => {
 
     await store.sendMessage('帮我分析资产')
 
-    const assistantMsg = store.messages.find(m => m.role === 'assistant')
+    const assistantMsg = store.messages.find((m) => m.role === 'assistant')
     expect(assistantMsg).toBeDefined()
     expect(assistantMsg?.thinking_content).toBe('正在分析资产状况...计算负债比例...')
     expect(assistantMsg?.content).toContain('您的资产健康度良好。')
@@ -100,7 +100,7 @@ describe('chat store thinking mode support', () => {
         content: '测试问题',
         enable_thinking: true,
       }),
-      expect.anything()
+      expect.anything(),
     )
 
     store.enableThinking = false
@@ -111,7 +111,7 @@ describe('chat store thinking mode support', () => {
         content: '再次测试',
         enable_thinking: false,
       }),
-      expect.anything()
+      expect.anything(),
     )
   })
 })

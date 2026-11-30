@@ -29,9 +29,9 @@
       </div>
       <button
         class="panel-close-btn"
-        @click="$emit('close')"
         title="收起分析面板"
         aria-label="收起分析面板"
+        @click="$emit('close')"
       >
         <Icon icon="ph:x-bold" />
       </button>
@@ -45,9 +45,7 @@
           <Icon icon="ph:chart-polar" class="empty-icon" />
         </div>
         <p class="empty-title">暂无分析结果</p>
-        <p class="empty-desc">
-          AI 对话中生成的图表、财务报表、操作卡片与工作流将在此实时呈现。
-        </p>
+        <p class="empty-desc">AI 对话中生成的图表、财务报表、操作卡片与工作流将在此实时呈现。</p>
       </div>
 
       <!-- 标签页及内容 -->
@@ -59,11 +57,7 @@
           class="analysis-tabs"
           @tab-remove="handleTabRemove"
         >
-          <el-tab-pane
-            v-for="item in items"
-            :key="item.id"
-            :name="item.id"
-          >
+          <el-tab-pane v-for="item in items" :key="item.id" :name="item.id">
             <template #label>
               <span class="tab-label-custom" :title="item.label">
                 <Icon :icon="item.icon || 'ph:file-text'" class="tab-icon" />
@@ -73,16 +67,18 @@
 
             <div class="tab-content-scroller">
               <!-- Mermaid 图表 -->
-              <MermaidBlock
-                v-if="item.type === 'mermaid'"
-                :code="item.content"
-              />
+              <MermaidBlock v-if="item.type === 'mermaid'" :code="item.content" />
 
               <!-- Action 操作卡片 -->
               <div v-else-if="item.type === 'action' && item.actionData" class="panel-action-wrap">
                 <ActionCard
                   :action-data="item.actionData"
-                  @executed="emit('action-executed', { messageId: item.messageId, draftToken: item.actionData.data?.draft_token || '' })"
+                  @executed="
+                    emit('action-executed', {
+                      messageId: item.messageId,
+                      draftToken: item.actionData.data?.draft_token || '',
+                    })
+                  "
                 />
               </div>
 
@@ -100,18 +96,16 @@
               />
 
               <!-- 代码块 -->
-              <CodeBlock
-                v-else-if="item.type === 'code'"
-                :code="item.content"
-                :lang="item.lang"
-              />
+              <CodeBlock v-else-if="item.type === 'code'" :code="item.content" :lang="item.lang" />
 
               <!-- Markdown 表格或富文本段落 -->
+              <!-- eslint-disable vue/no-v-html -- rendered via renderSafeMarkdown (DOMPurify) -->
               <div
                 v-else-if="item.type === 'markdown'"
                 class="markdown-part panel-markdown"
                 v-html="renderedMarkdownMap.get(item.id) || ''"
               ></div>
+              <!-- eslint-enable vue/no-v-html -->
             </div>
           </el-tab-pane>
         </el-tabs>
@@ -142,8 +136,8 @@ const props = withDefaults(
   }>(),
   {
     overlay: false,
-    width: 420
-  }
+    width: 420,
+  },
 )
 
 const emit = defineEmits<{
@@ -156,7 +150,7 @@ const emit = defineEmits<{
 
 const currentTab = computed({
   get: () => props.activeTabId,
-  set: (val: string) => emit('update:activeTabId', val)
+  set: (val: string) => emit('update:activeTabId', val),
 })
 
 const panelStyle = computed(() => {
@@ -165,11 +159,11 @@ const panelStyle = computed(() => {
   if (props.overlay) {
     const numericW = typeof w === 'number' ? Math.min(w, 520) : w
     return {
-      width: typeof numericW === 'number' ? `${numericW}px` : numericW
+      width: typeof numericW === 'number' ? `${numericW}px` : numericW,
     }
   }
   return {
-    width: props.visible ? widthVal : '0px'
+    width: props.visible ? widthVal : '0px',
   }
 })
 
@@ -203,7 +197,9 @@ const renderedMarkdownMap = computed(() => {
   background: var(--mf-surface);
   backdrop-filter: blur(20px);
   border-left: 1px solid var(--mf-border);
-  transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  transition:
+    width 0.25s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   overflow: hidden;
   z-index: 8;
   box-sizing: border-box;
@@ -325,7 +321,9 @@ const renderedMarkdownMap = computed(() => {
   justify-content: center;
   font-size: 15px;
   cursor: pointer;
-  transition: color 0.15s, background 0.15s;
+  transition:
+    color 0.15s,
+    background 0.15s;
 }
 
 .panel-close-btn:hover {

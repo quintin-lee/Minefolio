@@ -7,7 +7,14 @@
     destroy-on-close
     :show-close="false"
   >
-    <el-form ref="formRef" :model="form" :rules="rules" label-width="100px" :label-position="labelPosition" class="premium-form">
+    <el-form
+      ref="formRef"
+      :model="form"
+      :rules="rules"
+      label-width="100px"
+      :label-position="labelPosition"
+      class="premium-form"
+    >
       <el-form-item label="计划名称" prop="name">
         <el-input v-model="form.name" placeholder="如：沪深300指数定投、茅台按周定投" />
       </el-form-item>
@@ -56,8 +63,17 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12">
-          <el-form-item :label="form.frequency === 'weekly' || form.frequency === 'biweekly' ? '执行日' : '定投日期'" prop="day_of_period">
-            <el-select v-if="form.frequency === 'weekly' || form.frequency === 'biweekly'" v-model="form.day_of_period" style="width: 100%">
+          <el-form-item
+            :label="
+              form.frequency === 'weekly' || form.frequency === 'biweekly' ? '执行日' : '定投日期'
+            "
+            prop="day_of_period"
+          >
+            <el-select
+              v-if="form.frequency === 'weekly' || form.frequency === 'biweekly'"
+              v-model="form.day_of_period"
+              style="width: 100%"
+            >
               <el-option label="周一" :value="1" />
               <el-option label="周二" :value="2" />
               <el-option label="周三" :value="3" />
@@ -103,7 +119,7 @@
       </el-form-item>
 
       <el-form-item label="计划上限">
-        <div style="display: flex; gap: 12px; width: 100%;">
+        <div style="display: flex; gap: 12px; width: 100%">
           <el-input-number
             v-model="form.target_total_amount"
             :precision="2"
@@ -175,7 +191,7 @@ const form = reactive({
   target_profit_rate: 0,
   target_total_amount: 0,
   target_total_periods: 0,
-  note: ''
+  note: '',
 })
 
 const rules: FormRules = {
@@ -184,19 +200,19 @@ const rules: FormRules = {
   funding_asset_id: [{ required: true, message: '请选择扣款账户', trigger: 'change' }],
   frequency: [{ required: true, message: '请选择周期', trigger: 'change' }],
   day_of_period: [{ required: true, message: '请指定执行日', trigger: 'change' }],
-  amount: [{ required: true, message: '请输入每期金额', trigger: 'blur' }]
+  amount: [{ required: true, message: '请输入每期金额', trigger: 'blur' }],
 }
 
 const investmentAssets = computed(() =>
-  props.assets.filter(a => ['stock', 'fund', 'bond', 'crypto'].includes(a.asset_type || ''))
+  props.assets.filter((a) => ['stock', 'fund', 'bond', 'crypto'].includes(a.asset_type || '')),
 )
 
 const fundingAssets = computed(() =>
-  props.assets.filter(a => ['cash', 'bank', 'alipay', 'wechat'].includes(a.asset_type || ''))
+  props.assets.filter((a) => ['cash', 'bank', 'alipay', 'wechat'].includes(a.asset_type || '')),
 )
 
 function onTargetAssetChange(assetId: number) {
-  const asset = props.assets.find(a => a.id === assetId)
+  const asset = props.assets.find((a) => a.id === assetId)
   if (asset && (!form.name || form.name.trim() === '')) {
     form.name = `${asset.name} 定投计划`
   }
@@ -212,7 +228,9 @@ function open(plan?: DcaPlan) {
     form.day_of_period = plan.day_of_period
     form.amount = plan.amount
     form.target_profit_rate = plan.target_profit_rate
-    targetProfitPercent.value = plan.target_profit_rate ? Number((plan.target_profit_rate * 100).toFixed(1)) : 0
+    targetProfitPercent.value = plan.target_profit_rate
+      ? Number((plan.target_profit_rate * 100).toFixed(1))
+      : 0
     form.target_total_amount = plan.target_total_amount || 0
     form.target_total_periods = plan.target_total_periods || 0
     form.note = plan.note || ''
@@ -234,13 +252,13 @@ function open(plan?: DcaPlan) {
 
 async function handleSubmit() {
   if (!formRef.value) return
-  await formRef.value.validate(async valid => {
+  await formRef.value.validate(async (valid) => {
     if (!valid) return
     submitting.value = true
     try {
       const payload = {
         ...form,
-        target_profit_rate: targetProfitPercent.value ? targetProfitPercent.value / 100 : 0
+        target_profit_rate: targetProfitPercent.value ? targetProfitPercent.value / 100 : 0,
       }
       if (editingId.value) {
         await dcaApi.updatePlan(editingId.value, payload)

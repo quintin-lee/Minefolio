@@ -101,7 +101,10 @@ vi.mock('element-plus', async (importOriginal) => {
 })
 
 const commonStubs = {
-  'el-button': { emits: ['click'], template: '<button @click="$emit(\'click\')"><slot /></button>' },
+  'el-button': {
+    emits: ['click'],
+    template: '<button @click="$emit(\'click\')"><slot /></button>',
+  },
   'el-alert': { props: ['title'], template: '<div class="el-alert-stub">{{ title }}</div>' },
   'el-date-picker': { template: '<div class="date-picker-stub" />' },
   'el-drawer': { template: '<div><slot /></div>' },
@@ -221,7 +224,12 @@ describe('mobile degraded localDb & online mutations', () => {
   it('CategoryManageMobile handles online tag delete without throwing when localDb is uninitialized', async () => {
     ;(categoriesApi.list as any).mockResolvedValue({ list: [], total: 0, page: 1, page_size: 20 })
     ;(tagsApi.list as any)
-      .mockResolvedValueOnce({ list: [{ id: 10, name: '刚需', color: '#ff0000' }], total: 1, page: 1, page_size: 20 })
+      .mockResolvedValueOnce({
+        list: [{ id: 10, name: '刚需', color: '#ff0000' }],
+        total: 1,
+        page: 1,
+        page_size: 20,
+      })
       .mockResolvedValueOnce({ list: [], total: 0, page: 1, page_size: 20 })
     ;(offlineApi.delete as any).mockResolvedValue({})
 
@@ -316,7 +324,9 @@ describe('mobile degraded localDb & online mutations', () => {
 
     // 账本 1 写入缓存并模拟切到账本 2 离线/失败场景
     localStorage.setItem('minefolio_active_ledger_id', '1')
-    ;(dcaApi.listPlans as any).mockResolvedValueOnce([{ id: 1, name: '账本1定投', amount: 500, frequency: 'monthly', status: 'active' }])
+    ;(dcaApi.listPlans as any).mockResolvedValueOnce([
+      { id: 1, name: '账本1定投', amount: 500, frequency: 'monthly', status: 'active' },
+    ])
     ;(dcaApi.listPendingExecutions as any).mockResolvedValueOnce([])
     ;(cashflowApi.getCalendar as any).mockResolvedValueOnce({
       year: 2026,

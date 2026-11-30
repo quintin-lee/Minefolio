@@ -57,7 +57,12 @@ import { useChatStore } from '@/stores/chat'
 import { useLedgerStore } from '@/stores/ledger'
 import { useMarketStore } from '@/stores/market'
 import { useAuthStore } from '@/stores/auth'
-import { sharedMdCache, linkedMdCache, mermaidSvgCache, codeHighlightCache } from '@/utils/chat-md-cache'
+import {
+  sharedMdCache,
+  linkedMdCache,
+  mermaidSvgCache,
+  codeHighlightCache,
+} from '@/utils/chat-md-cache'
 import { useFinancialEntities, resetFinancialEntities } from '@/composables/useFinancialEntities'
 
 function deferred<T>() {
@@ -92,7 +97,14 @@ describe('store logout race isolation (async epoch guards)', () => {
     expect(localStorage.getItem('minefolio_cache_categories')).toBeNull()
 
     d1.resolve([
-      { id: 1, name: '旧账号分类', type: 'expense', parent_id: null, sort_order: 0, created_at: '' },
+      {
+        id: 1,
+        name: '旧账号分类',
+        type: 'expense',
+        parent_id: null,
+        sort_order: 0,
+        created_at: '',
+      },
     ])
     await loadPromise
 
@@ -103,9 +115,7 @@ describe('store logout race isolation (async epoch guards)', () => {
     // invalidate() mid-flight also discards stale inflightLoad and lets a fresh load proceed
     const d2 = deferred<any[]>()
     const d3 = deferred<any[]>()
-    ;(categoriesApi.list as any)
-      .mockReturnValueOnce(d2.promise)
-      .mockReturnValueOnce(d3.promise)
+    ;(categoriesApi.list as any).mockReturnValueOnce(d2.promise).mockReturnValueOnce(d3.promise)
 
     const p2 = store.loadCategories()
     store.invalidate()
@@ -137,7 +147,15 @@ describe('store logout race isolation (async epoch guards)', () => {
 
     d.resolve({
       list: [
-        { id: 101, user_id: 1, title: '旧账号秘密会话', model: 'gpt-4o', provider: 'openai', created_at: '', updated_at: '' },
+        {
+          id: 101,
+          user_id: 1,
+          title: '旧账号秘密会话',
+          model: 'gpt-4o',
+          provider: 'openai',
+          created_at: '',
+          updated_at: '',
+        },
       ],
     })
     await p
@@ -165,7 +183,9 @@ describe('store logout race isolation (async epoch guards)', () => {
     // 2. runWorkflow / doRunWorkflow
     const dWf = deferred<any>()
     ;(createSession as any).mockReturnValueOnce(dWf.promise)
-    store.workflows = [{ id: 'wf_test', title: '测试工作流', description: '', icon: '', step_count: 1, steps: [] }] as any
+    store.workflows = [
+      { id: 'wf_test', title: '测试工作流', description: '', icon: '', step_count: 1, steps: [] },
+    ] as any
     const wfPromise = store.runWorkflow('wf_test')
     store.resetState()
     dWf.resolve({ data: { id: 202, user_id: 1, title: '旧工作流会话' } })
@@ -181,7 +201,9 @@ describe('store logout race isolation (async epoch guards)', () => {
     // 3. stageWorkflow
     const dStage = deferred<any>()
     ;(createSession as any).mockReturnValueOnce(dStage.promise)
-    store.workflows = [{ id: 'wf_test', title: '测试工作流', description: '', icon: '', step_count: 1, steps: [] }] as any
+    store.workflows = [
+      { id: 'wf_test', title: '测试工作流', description: '', icon: '', step_count: 1, steps: [] },
+    ] as any
     const stagePromise = store.stageWorkflow('wf_test')
     store.resetState()
     dStage.resolve({ data: { id: 203, user_id: 1, title: '旧暂存会话' } })
@@ -207,9 +229,7 @@ describe('store logout race isolation (async epoch guards)', () => {
     expect(localStorage.getItem('minefolio_active_ledger_id')).toBeNull()
 
     d.resolve({
-      list: [
-        { id: 99, name: '旧账号账本', currency: 'CNY', is_default: true, my_role: 'owner' },
-      ],
+      list: [{ id: 99, name: '旧账号账本', currency: 'CNY', is_default: true, my_role: 'owner' }],
       total: 1,
       page: 1,
       page_size: 20,
@@ -348,14 +368,34 @@ describe('store logout race isolation (async epoch guards)', () => {
     const p2 = loadEntities()
 
     // New user's request resolves first
-    dAcc2.resolve({ list: [{ id: 2, name: '新用户招行卡', institution: 'bank_card' }], total: 1, page: 1, page_size: 500 })
-    dAsset2.resolve({ list: [{ id: 20, name: '新用户腾讯', asset_type: 'stock', currency: 'HKD', current_value: 5000 }], total: 1 })
+    dAcc2.resolve({
+      list: [{ id: 2, name: '新用户招行卡', institution: 'bank_card' }],
+      total: 1,
+      page: 1,
+      page_size: 500,
+    })
+    dAsset2.resolve({
+      list: [
+        { id: 20, name: '新用户腾讯', asset_type: 'stock', currency: 'HKD', current_value: 5000 },
+      ],
+      total: 1,
+    })
     dHold2.resolve({ holdings: [] })
     await p2
 
     // Old user's stale request resolves late -> must be discarded
-    dAcc1.resolve({ list: [{ id: 1, name: '旧用户私密卡', institution: 'bank_card' }], total: 1, page: 1, page_size: 500 })
-    dAsset1.resolve({ list: [{ id: 10, name: '旧用户茅台', asset_type: 'stock', currency: 'CNY', current_value: 9999 }], total: 1 })
+    dAcc1.resolve({
+      list: [{ id: 1, name: '旧用户私密卡', institution: 'bank_card' }],
+      total: 1,
+      page: 1,
+      page_size: 500,
+    })
+    dAsset1.resolve({
+      list: [
+        { id: 10, name: '旧用户茅台', asset_type: 'stock', currency: 'CNY', current_value: 9999 },
+      ],
+      total: 1,
+    })
     dHold1.resolve({ holdings: [] })
     await p1
 

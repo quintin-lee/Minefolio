@@ -3,7 +3,15 @@ import { useServerUrl } from '@/composables/useServerUrl'
 import { STORAGE_KEY_SERVER_URL } from '@/utils/http'
 
 describe('useServerUrl composable', () => {
-  const { serverUrl, isCustom, displayUrl, setUrl, resetUrl, isValidServerUrl, normalizeServerUrl } = useServerUrl()
+  const {
+    serverUrl,
+    isCustom,
+    displayUrl,
+    setUrl,
+    resetUrl,
+    isValidServerUrl,
+    normalizeServerUrl,
+  } = useServerUrl()
 
   beforeEach(() => {
     localStorage.removeItem(STORAGE_KEY_SERVER_URL)

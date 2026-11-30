@@ -67,8 +67,9 @@ export const imApi = {
   /**
    * 创建当前用户的 iLink 微信机器人实例
    */
-  createInstance: (payload: { platform?: string; adapter?: string } = { platform: 'wechat', adapter: 'ilink' }) =>
-    http.post<ImBotInstance>('/im/instances', payload),
+  createInstance: (
+    payload: { platform?: string; adapter?: string } = { platform: 'wechat', adapter: 'ilink' },
+  ) => http.post<ImBotInstance>('/im/instances', payload),
 
   /**
    * 请求重新扫码登录

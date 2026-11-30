@@ -107,22 +107,19 @@ onUnmounted(() => {
   chart = null
 })
 
-watch(
-  hasData,
-  async (active) => {
-    if (!active) {
-      resizeObserver?.disconnect()
-      resizeObserver = null
-      chart?.dispose()
-      chart = null
-      return
-    }
-    await nextTick()
-    ensureChart()
-    attachResizeObserver()
-    updateChart()
-  },
-)
+watch(hasData, async (active) => {
+  if (!active) {
+    resizeObserver?.disconnect()
+    resizeObserver = null
+    chart?.dispose()
+    chart = null
+    return
+  }
+  await nextTick()
+  ensureChart()
+  attachResizeObserver()
+  updateChart()
+})
 watch(() => props.data, updateChart, { deep: true })
 watch(() => displaySettings.showAmount, updateChart)
 useChartThemeSync(updateChart)

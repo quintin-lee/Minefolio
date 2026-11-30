@@ -1,5 +1,5 @@
 <template>
-  <div ref="chartRef" style="height: 100%; width: 100%;"></div>
+  <div ref="chartRef" style="height: 100%; width: 100%"></div>
 </template>
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch } from 'vue'
@@ -23,7 +23,10 @@ onMounted(() => {
   ensureChart()
   window.addEventListener('resize', handleResize)
   if (chartRef.value) {
-    resizeObserver = new ResizeObserver(() => { ensureChart(); handleResize() })
+    resizeObserver = new ResizeObserver(() => {
+      ensureChart()
+      handleResize()
+    })
     resizeObserver.observe(chartRef.value)
   }
 })
@@ -41,11 +44,11 @@ function handleResize() {
 watch(() => props.data, update, { deep: true })
 watch(() => displaySettings.showAmount, update)
 useChartThemeSync(update)
-function update() { 
+function update() {
   if (!chart || !props.data?.labels?.length) return
   const P = resolveChartPalette()
   const masked = !displaySettings.showAmount
-  chart.setOption({ 
+  chart.setOption({
     animationDuration: 1000,
     tooltip: {
       trigger: 'axis',
@@ -65,7 +68,7 @@ function update() {
       icon: 'roundRect',
       itemWidth: 16,
       itemHeight: 8,
-      textStyle: { color: P.textMuted }
+      textStyle: { color: P.textMuted },
     },
     grid: { left: 50, right: 20, top: 40, bottom: 20, containLabel: true },
     xAxis: {
@@ -73,15 +76,16 @@ function update() {
       data: props.data.labels,
       axisLine: { lineStyle: { color: P.primaryBorder } },
       axisLabel: { color: P.textMuted, margin: 12 },
-      axisTick: { show: false }
+      axisTick: { show: false },
     },
     yAxis: {
       type: 'value',
       splitLine: { lineStyle: { type: 'dashed', color: P.primaryLight } },
       axisLabel: {
         color: P.textMuted,
-        formatter: (v: number) => (masked ? '****' : (v >= 10000 ? `${(v/10000).toFixed(1)}w` : String(v)))
-      }
+        formatter: (v: number) =>
+          masked ? '****' : v >= 10000 ? `${(v / 10000).toFixed(1)}w` : String(v),
+      },
     },
     series: [
       {
@@ -93,9 +97,9 @@ function update() {
           borderRadius: [4, 4, 0, 0],
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: P.income },
-            { offset: 1, color: shade(P.income, 0.72) }
-          ])
-        }
+            { offset: 1, color: shade(P.income, 0.72) },
+          ]),
+        },
       },
       {
         name: '支出',
@@ -106,11 +110,11 @@ function update() {
           borderRadius: [4, 4, 0, 0],
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: P.expense },
-            { offset: 1, color: shade(P.expense, 0.72) }
-          ])
-        }
-      }
-    ] 
+            { offset: 1, color: shade(P.expense, 0.72) },
+          ]),
+        },
+      },
+    ],
   })
 }
 </script>

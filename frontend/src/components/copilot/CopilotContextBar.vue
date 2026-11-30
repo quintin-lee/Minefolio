@@ -7,7 +7,11 @@
         <span v-if="ledgerName" class="pill-ledger">· {{ ledgerName }}</span>
       </div>
       <el-tooltip
-        :content="copilot.attachPageContext ? '已附带当前页面上下文（点击关闭）' : '未附带当前页面上下文（点击开启）'"
+        :content="
+          copilot.attachPageContext
+            ? '已附带当前页面上下文（点击关闭）'
+            : '未附带当前页面上下文（点击开启）'
+        "
         placement="top"
       >
         <el-switch
@@ -31,7 +35,13 @@
         @click="copilot.triggerSuggestion(s)"
       >
         <Icon
-          :icon="s.mode === 'workflow' ? 'ph:magic-wand-bold' : s.mode === 'prefill' ? 'ph:pencil-simple-line-bold' : 'ph:sparkle-bold'"
+          :icon="
+            s.mode === 'workflow'
+              ? 'ph:magic-wand-bold'
+              : s.mode === 'prefill'
+                ? 'ph:pencil-simple-line-bold'
+                : 'ph:sparkle-bold'
+          "
           class="chip-icon"
         />
         <span>{{ s.label }}</span>
@@ -122,7 +132,9 @@ const ledgerName = computed(() => ledgerStore.currentLedger?.name ?? '')
   background: var(--mf-surface-card, var(--el-bg-color));
   color: var(--mf-text-main);
   cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
 }
 
 .suggestion-chip:hover:not(:disabled) {

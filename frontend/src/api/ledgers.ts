@@ -27,8 +27,7 @@ export const ledgerApi = {
    * @param data.icon 账本图标 (可选)
    * @returns 创建成功后的新账本 ID
    */
-  create: (data: Partial<Ledger>) =>
-    http.post<{ id: number }>('/ledgers', data),
+  create: (data: Partial<Ledger>) => http.post<{ id: number }>('/ledgers', data),
 
   /**
    * 获取指定账本空间的详细信息
@@ -36,8 +35,7 @@ export const ledgerApi = {
    * @param id 账本 ID
    * @returns 账本详情数组
    */
-  get: (id: number) =>
-    http.get<Ledger[]>(`/ledgers/${id}`),
+  get: (id: number) => http.get<Ledger[]>(`/ledgers/${id}`),
 
   /**
    * 更新账本基本信息 (名称、描述、图标等)
@@ -46,8 +44,7 @@ export const ledgerApi = {
    * @param data 更新的数据载荷
    * @returns 空响应
    */
-  update: (id: number, data: Partial<Ledger>) =>
-    http.put<void>(`/ledgers/${id}`, data),
+  update: (id: number, data: Partial<Ledger>) => http.put<void>(`/ledgers/${id}`, data),
 
   /**
    * 解散或删除指定账本空间 (仅 Owner 拥有此权限)
@@ -55,8 +52,7 @@ export const ledgerApi = {
    * @param id 账本 ID
    * @returns 空响应
    */
-  delete: (id: number) =>
-    http.delete<void>(`/ledgers/${id}`),
+  delete: (id: number) => http.delete<void>(`/ledgers/${id}`),
 
   /**
    * 获取账本成员列表与各自角色
@@ -64,8 +60,7 @@ export const ledgerApi = {
    * @param id 账本 ID
    * @returns 账本成员对象数组
    */
-  listMembers: (id: number) =>
-    http.get<LedgerMember[]>(`/ledgers/${id}/members`),
+  listMembers: (id: number) => http.get<LedgerMember[]>(`/ledgers/${id}/members`),
 
   /**
    * 向账本添加/邀请协作成员
@@ -105,8 +100,7 @@ export const ledgerApi = {
    * @param id 账本 ID
    * @returns 邀请码生成结果 (含 invite_code 与过期时间)
    */
-  createInviteCode: (id: number) =>
-    http.post<LedgerInviteResult>(`/ledgers/${id}/invite-code`),
+  createInviteCode: (id: number) => http.post<LedgerInviteResult>(`/ledgers/${id}/invite-code`),
 
   /**
    * 通过他人分享的邀请码加入指定账本
@@ -116,7 +110,6 @@ export const ledgerApi = {
    */
   joinByInvite: (inviteCode: string) =>
     http.post<{ id: number; name: string }>('/ledgers/join', {
-      invite_code: inviteCode
-    })
+      invite_code: inviteCode,
+    }),
 }
-

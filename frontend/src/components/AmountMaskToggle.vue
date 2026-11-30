@@ -1,6 +1,6 @@
 <template>
   <el-tooltip :content="tooltip" placement="bottom" :show-after="300">
-    <button class="amount-toggle-btn" @click="toggle" :aria-label="tooltip">
+    <button class="amount-toggle-btn" :aria-label="tooltip" @click="toggle">
       <Icon :icon="currentIcon" class="amount-icon" />
     </button>
   </el-tooltip>
@@ -19,9 +19,7 @@ const currentIcon = computed(() => {
 })
 
 const tooltip = computed(() => {
-  return store.showAmount
-    ? t('settings.amountMaskHintOff')
-    : t('settings.amountMaskHintOn')
+  return store.showAmount ? t('settings.amountMaskHintOff') : t('settings.amountMaskHintOn')
 })
 
 function toggle() {

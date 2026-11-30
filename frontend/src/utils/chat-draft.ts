@@ -21,7 +21,7 @@ export function saveDraft(scopeKey: string, content: string): void {
     run(
       `INSERT INTO chat_drafts (scope_key, content, updated_at) VALUES (?, ?, ?)
        ON CONFLICT(scope_key) DO UPDATE SET content = excluded.content, updated_at = excluded.updated_at`,
-      [scopeKey, content, nowIso()]
+      [scopeKey, content, nowIso()],
     )
     persist()
   } catch {

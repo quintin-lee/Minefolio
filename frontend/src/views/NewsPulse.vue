@@ -7,18 +7,11 @@
       subtitle="每日定时抓取金融要闻，AI 自动分析对您持仓的影响并给出操作建议。"
     >
       <template #actions>
-        <el-button
-          plain
-          :loading="triggering"
-          @click="handleTrigger"
-        >
+        <el-button plain :loading="triggering" @click="handleTrigger">
           <Icon icon="ph:play-bold" class="btn-icon" />
           立即生成
         </el-button>
-        <el-button
-          plain
-          @click="loadReports"
-        >
+        <el-button plain @click="loadReports">
           <Icon icon="ph:arrows-clockwise" class="btn-icon" />
           刷新
         </el-button>
@@ -37,69 +30,94 @@
     <div v-loading="loading" class="reports-timeline">
       <div class="reports-scroll-area">
         <div v-if="reports.length > 0" class="reports-list">
-        <div
-          v-for="report in reports"
-          :key="report.id"
-          class="report-card"
-          :class="{ 'is-pending': report.status === 'pending', 'is-error': report.status === 'error' }"
-          @click="expandReport(report)"
-        >
-          <div class="report-date-row">
-            <span class="date-badge">{{ formatReportDate(report.report_date) }}</span>
-            <el-tag
-              :type="report.status === 'done' ? 'success' : report.status === 'pending' ? 'warning' : 'danger'"
-              size="small"
-              effect="light"
-            >
-              {{ report.status === 'done' ? '已完成' : report.status === 'pending' ? '生成中…' : '失败' }}
-            </el-tag>
-            <span v-if="report.status === 'done'" class="model-hint">
-              {{ report.model_used || 'AI' }} · {{ report.token_cost > 0 ? `$${report.token_cost.toFixed(4)}` : '免费' }}
-            </span>
-          </div>
-
-          <div class="report-title">{{ report.title || '每日市场脉搏' }}</div>
-
-          <div v-if="report.summary" class="report-summary">{{ report.summary }}</div>
-
-          <!-- 脱敏持仓概览 -->
-          <div v-if="(holdingsMap.get(report.id)?.length ?? 0) > 0" class="report-holdings-row">
-            <span class="holdings-label">分析基准组合 (脱敏权重)：</span>
-            <div class="holdings-pills">
-              <span
-                v-for="(h, idx) in holdingsMap.get(report.id)"
-                :key="idx"
-                class="holding-pill"
+          <div
+            v-for="report in reports"
+            :key="report.id"
+            class="report-card"
+            :class="{
+              'is-pending': report.status === 'pending',
+              'is-error': report.status === 'error',
+            }"
+            @click="expandReport(report)"
+          >
+            <div class="report-date-row">
+              <span class="date-badge">{{ formatReportDate(report.report_date) }}</span>
+              <el-tag
+                :type="
+                  report.status === 'done'
+                    ? 'success'
+                    : report.status === 'pending'
+                      ? 'warning'
+                      : 'danger'
+                "
+                size="small"
+                effect="light"
               >
-                {{ h.name }} <small>{{ h.weight }}</small>
+                {{
+                  report.status === 'done'
+                    ? '已完成'
+                    : report.status === 'pending'
+                      ? '生成中…'
+                      : '失败'
+                }}
+              </el-tag>
+              <span v-if="report.status === 'done'" class="model-hint">
+                {{ report.model_used || 'AI' }} ·
+                {{ report.token_cost > 0 ? `$${report.token_cost.toFixed(4)}` : '免费' }}
               </span>
             </div>
-          </div>
 
-          <div
-            v-if="expandedId === report.id && report.status === 'done' && report.analysis"
-            class="report-body"
-            v-html="expandedAnalysisHtml"
-          ></div>
-          <div v-else-if="expandedId === report.id && report.status === 'done' && fetchingId === report.id" class="report-pending">
-            <el-skeleton :rows="3" animated />
+            <div class="report-title">{{ report.title || '每日市场脉搏' }}</div>
+
+            <div v-if="report.summary" class="report-summary">{{ report.summary }}</div>
+
+            <!-- 脱敏持仓概览 -->
+            <div v-if="(holdingsMap.get(report.id)?.length ?? 0) > 0" class="report-holdings-row">
+              <span class="holdings-label">分析基准组合 (脱敏权重)：</span>
+              <div class="holdings-pills">
+                <span
+                  v-for="(h, idx) in holdingsMap.get(report.id)"
+                  :key="idx"
+                  class="holding-pill"
+                >
+                  {{ h.name }} <small>{{ h.weight }}</small>
+                </span>
+              </div>
+            </div>
+
+            <!-- eslint-disable vue/no-v-html -- rendered via renderSafeMarkdown (DOMPurify) -->
+            <div
+              v-if="expandedId === report.id && report.status === 'done' && report.analysis"
+              class="report-body"
+              v-html="expandedAnalysisHtml"
+            ></div>
+            <!-- eslint-enable vue/no-v-html -->
+            <div
+              v-else-if="
+                expandedId === report.id && report.status === 'done' && fetchingId === report.id
+              "
+              class="report-pending"
+            >
+              <el-skeleton :rows="3" animated />
+            </div>
+            <div v-else-if="report.status === 'pending'" class="report-pending">
+              <el-skeleton :rows="3" animated />
+            </div>
+            <div v-else-if="report.status === 'error'" class="report-error">
+              {{ report.error_msg || '生成失败，请重试' }}
+            </div>
+            <div v-else class="report-expand-hint">点击展开分析报告</div>
           </div>
-          <div v-else-if="report.status === 'pending'" class="report-pending">
-            <el-skeleton :rows="3" animated />
-          </div>
-          <div v-else-if="report.status === 'error'" class="report-error">
-            {{ report.error_msg || '生成失败，请重试' }}
-          </div>
-          <div v-else class="report-expand-hint">点击展开分析报告</div>
         </div>
 
-      </div>
-
-      <el-empty v-else-if="!loading" description="暂无 AI 分析报告，点击上方「立即生成」获取今日市场脉搏">
-        <template #extra>
-          <el-button type="primary" plain @click="handleTrigger">生成今日报告</el-button>
-        </template>
-      </el-empty>
+        <el-empty
+          v-else-if="!loading"
+          description="暂无 AI 分析报告，点击上方「立即生成」获取今日市场脉搏"
+        >
+          <template #extra>
+            <el-button type="primary" plain @click="handleTrigger">生成今日报告</el-button>
+          </template>
+        </el-empty>
       </div>
 
       <!-- 服务端分页 -->
@@ -224,7 +242,7 @@ const holdingsMap = computed(() => {
 const renderedMdCache = new Map<number, { raw: string; html: string }>()
 const expandedAnalysisHtml = computed(() => {
   if (expandedId.value === -1) return ''
-  const report = reports.value.find(r => r.id === expandedId.value)
+  const report = reports.value.find((r) => r.id === expandedId.value)
   if (!report || report.status !== 'done' || !report.analysis) return ''
   const cached = renderedMdCache.get(report.id)
   if (cached && cached.raw === report.analysis) {
@@ -318,8 +336,12 @@ function stopPolling() {
   }
 }
 
-function handleOnline() { isOnline.value = true }
-function handleOffline() { isOnline.value = false }
+function handleOnline() {
+  isOnline.value = true
+}
+function handleOffline() {
+  isOnline.value = false
+}
 
 onMounted(() => {
   isUnmounted = false
@@ -541,5 +563,4 @@ onUnmounted(() => {
     max-height: none;
   }
 }
-
 </style>

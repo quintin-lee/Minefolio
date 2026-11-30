@@ -34,14 +34,24 @@ describe('mobile write sheets', () => {
     const code = src('TransactionSheet.vue')
     expect(code).not.toMatch(/payload\.direction\s*=/)
     expect(code).not.toMatch(/direction:\s*form\./)
-    expect(code).toContain("不写入 direction")
+    expect(code).toContain('不写入 direction')
   })
 
   it('TransactionSheet covers the full TransactionInput writable fields', () => {
     const code = src('TransactionSheet.vue')
     for (const field of [
-      'asset_id', 'linked_asset_id', 'category_id', 'transaction_type', 'amount',
-      'price_per_unit', 'quantity', 'fee', 'currency', 'transaction_date', 'note', 'source_type',
+      'asset_id',
+      'linked_asset_id',
+      'category_id',
+      'transaction_type',
+      'amount',
+      'price_per_unit',
+      'quantity',
+      'fee',
+      'currency',
+      'transaction_date',
+      'note',
+      'source_type',
     ]) {
       expect(code).toContain(field)
     }

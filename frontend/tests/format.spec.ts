@@ -1,5 +1,11 @@
 import { vi } from 'vitest'
-import { formatCurrency, formatSigned, formatDate, localToday, localThisMonth } from '@/utils/format'
+import {
+  formatCurrency,
+  formatSigned,
+  formatDate,
+  localToday,
+  localThisMonth,
+} from '@/utils/format'
 import i18n from '@/composables/useI18n'
 
 describe('format currency helpers', () => {

@@ -22,7 +22,9 @@
             :tool-calls="msg.tool_calls"
             :workflow-data="msg.workflowData"
             :workflow-config="msg.workflowConfig"
-            :is-streaming="chat.isStreaming && idx === chat.messages.length - 1 && msg.role === 'assistant'"
+            :is-streaming="
+              chat.isStreaming && idx === chat.messages.length - 1 && msg.role === 'assistant'
+            "
             :enable-buffer="Boolean(chat.enableTypewriterBuffer)"
             @action-executed="handleActionExecuted(msg, $event)"
           />
@@ -42,7 +44,11 @@
               <span>复制</span>
             </button>
             <button
-              v-if="msg.role === 'assistant' && idx === chat.messages.length - 1 && typeof chat.regenerateLastMessage === 'function'"
+              v-if="
+                msg.role === 'assistant' &&
+                idx === chat.messages.length - 1 &&
+                typeof chat.regenerateLastMessage === 'function'
+              "
               type="button"
               class="msg-action-btn"
               aria-label="重新生成"
@@ -56,7 +62,10 @@
       </template>
     </div>
 
-    <div v-if="isOnline && !isWorkflowCollapsed && Array.isArray(chat.workflows)" class="mobile-workflow-wrap">
+    <div
+      v-if="isOnline && !isWorkflowCollapsed && Array.isArray(chat.workflows)"
+      class="mobile-workflow-wrap"
+    >
       <WorkflowBar />
     </div>
 
@@ -94,12 +103,7 @@
           <label class="tool-pill-btn" :class="{ active: !!attachedImage }" title="上传票据截图">
             <Icon icon="ph:image-square-bold" />
             <span>{{ attachedImage ? '更换票据' : '票据' }}</span>
-            <input
-              type="file"
-              accept="image/*"
-              style="display: none;"
-              @change="handleFileSelect"
-            />
+            <input type="file" accept="image/*" style="display: none" @change="handleFileSelect" />
           </label>
           <button
             v-if="typeof chat.toggleThinking === 'function'"
@@ -114,13 +118,7 @@
           </button>
         </div>
 
-        <el-button
-          v-if="chat.isStreaming"
-          type="danger"
-          @click="handleStop"
-        >
-          停止
-        </el-button>
+        <el-button v-if="chat.isStreaming" type="danger" @click="handleStop"> 停止 </el-button>
         <el-button
           v-else
           type="primary"
@@ -185,14 +183,18 @@ import PromptStarters from '@/components/PromptStarters.vue'
 import WorkflowBar from '@/components/WorkflowBar.vue'
 
 const chat = useChatStore()
-const currentScopeKey = computed(() => (chat.currentSessionId ? `session:${chat.currentSessionId}` : 'new'))
+const currentScopeKey = computed(() =>
+  chat.currentSessionId ? `session:${chat.currentSessionId}` : 'new',
+)
 const inputText = ref(loadDraft('new'))
 let draftTimer: ReturnType<typeof setTimeout> | null = null
 const sessionDrawer = ref(false)
 const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true)
 const listRef = ref<HTMLElement | null>(null)
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
-const currentSession = computed(() => chat.sessions.find((s) => s.id === chat.currentSessionId) ?? null)
+const currentSession = computed(
+  () => chat.sessions.find((s) => s.id === chat.currentSessionId) ?? null,
+)
 
 const {
   attachedImage,
@@ -209,8 +211,12 @@ const isWorkflowCollapsed = computed(() => {
   return inputText.value.trim().length > 0 || attachedImage.value !== null
 })
 
-function handleOnline() { isOnline.value = true }
-function handleOffline() { isOnline.value = false }
+function handleOnline() {
+  isOnline.value = true
+}
+function handleOffline() {
+  isOnline.value = false
+}
 
 function flushDraft() {
   if (draftTimer) {
@@ -244,7 +250,7 @@ function scrollToBottom() {
 // 只监听最后一条消息 ID，避免历史分页前置加载触发误滚动（AGENTS.md 第 12 条）
 watch(
   () => chat.messages[chat.messages.length - 1]?.id,
-  () => scrollToBottom()
+  () => scrollToBottom(),
 )
 
 function handleActionExecuted(msg: any, payload: { draftToken: string }) {
@@ -423,15 +429,55 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.chat-mobile { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.chat-header { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; padding: 8px 12px; border-bottom: 1px solid var(--mf-border); gap: 8px; }
-.chat-title { font-size: 14px; font-weight: 600; color: var(--mf-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.message-list { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; overscroll-behavior: contain; }
-.message-row { margin-bottom: 14px; }
-.message-row.user { padding-left: 14%; }
-.message-row.assistant { padding-right: 4%; }
-.message-error { margin-top: 4px; font-size: 12px; color: var(--mf-danger); }
-.message-actions { display: flex; gap: 8px; margin-top: 6px; }
+.chat-mobile {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--mf-border);
+  gap: 8px;
+}
+.chat-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--mf-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.message-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  overscroll-behavior: contain;
+}
+.message-row {
+  margin-bottom: 14px;
+}
+.message-row.user {
+  padding-left: 14%;
+}
+.message-row.assistant {
+  padding-right: 4%;
+}
+.message-error {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--mf-danger);
+}
+.message-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
 .msg-action-btn {
   display: inline-flex;
   align-items: center;
@@ -444,9 +490,23 @@ onBeforeUnmount(() => {
   font-size: 11px;
   cursor: pointer;
 }
-.mobile-workflow-wrap { padding: 4px 10px 0; flex-shrink: 0; }
-.input-bar { flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--mf-border); background: var(--mf-surface); }
-.offline-hint { font-size: 11px; color: var(--mf-warning); }
+.mobile-workflow-wrap {
+  padding: 4px 10px 0;
+  flex-shrink: 0;
+}
+.input-bar {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--mf-border);
+  background: var(--mf-surface);
+}
+.offline-hint {
+  font-size: 11px;
+  color: var(--mf-warning);
+}
 .attachment-pill {
   display: flex;
   align-items: center;
@@ -456,10 +516,30 @@ onBeforeUnmount(() => {
   background: var(--mf-surface-muted);
   border: 1px solid var(--mf-border);
 }
-.attachment-thumb { width: 34px; height: 34px; border-radius: 6px; object-fit: cover; flex-shrink: 0; }
-.attachment-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.attachment-name { font-size: 12px; color: var(--mf-text-main); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.attachment-size { font-size: 11px; color: var(--mf-text-muted); }
+.attachment-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+.attachment-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.attachment-name {
+  font-size: 12px;
+  color: var(--mf-text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attachment-size {
+  font-size: 11px;
+  color: var(--mf-text-muted);
+}
 .attachment-remove-btn {
   border: none;
   background: transparent;
@@ -467,9 +547,28 @@ onBeforeUnmount(() => {
   cursor: pointer;
   padding: 4px;
 }
-.input-field { width: 100%; box-sizing: border-box; resize: none; border-radius: 8px; padding: 8px 10px; background: var(--mf-surface-muted); color: var(--mf-text-primary); border: 1px solid var(--mf-border); font-size: 14px; }
-.input-actions-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.input-tools-left { display: flex; align-items: center; gap: 6px; }
+.input-field {
+  width: 100%;
+  box-sizing: border-box;
+  resize: none;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--mf-surface-muted);
+  color: var(--mf-text-primary);
+  border: 1px solid var(--mf-border);
+  font-size: 14px;
+}
+.input-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.input-tools-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
 .tool-pill-btn {
   display: inline-flex;
   align-items: center;
@@ -487,12 +586,54 @@ onBeforeUnmount(() => {
   border-color: var(--mf-primary-border);
   background: var(--mf-primary-light);
 }
-.session-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 0 12px; }
-.session-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 8px; border-bottom: 1px solid var(--mf-border); font-size: 13px; cursor: pointer; }
-.session-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.session-item.active { color: var(--mf-primary); font-weight: 600; }
-.session-item-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
-.session-act-btn { border: none; background: transparent; color: var(--mf-text-muted); padding: 4px 6px; cursor: pointer; font-size: 14px; }
-.session-act-btn.danger { color: var(--mf-danger); }
-.session-empty { padding: 24px 0; text-align: center; color: var(--mf-text-secondary); font-size: 13px; }
+.session-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0 12px;
+}
+.session-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 8px;
+  border-bottom: 1px solid var(--mf-border);
+  font-size: 13px;
+  cursor: pointer;
+}
+.session-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-item.active {
+  color: var(--mf-primary);
+  font-weight: 600;
+}
+.session-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.session-act-btn {
+  border: none;
+  background: transparent;
+  color: var(--mf-text-muted);
+  padding: 4px 6px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.session-act-btn.danger {
+  color: var(--mf-danger);
+}
+.session-empty {
+  padding: 24px 0;
+  text-align: center;
+  color: var(--mf-text-secondary);
+  font-size: 13px;
+}
 </style>

@@ -12,7 +12,6 @@ test('草稿跨重载保留且不进入同步队列', async ({ page }) => {
     localStorage.setItem('minefolio_active_ledger_id', '1')
   })
 
-
   await page.goto(`${BASE}/m/chat`)
   const draftText = '这是一段需要保留的离线草稿'
   await page.evaluate(async (text) => {

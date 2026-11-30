@@ -37,4 +37,3 @@ export const systemApi = {
   setup: (data: { username: string; password_enc: string }) =>
     http.post<{ token: string; expires_in: number }>('/system/setup', data),
 }
-

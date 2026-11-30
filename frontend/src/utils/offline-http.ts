@@ -14,11 +14,11 @@ import { ElMessage } from 'element-plus'
 /** URL 路径片段到本地 SQLite 数据库表名的映射 */
 const TABLE_BY_PATH: Record<string, string> = {
   'daily-expenses': 'daily_expenses',
-  'transactions': 'transactions',
-  'assets': 'assets',
-  'accounts': 'accounts',
-  'categories': 'categories',
-  'tags': 'tags',
+  transactions: 'transactions',
+  assets: 'assets',
+  accounts: 'accounts',
+  categories: 'categories',
+  tags: 'tags',
 }
 
 /**
@@ -29,7 +29,9 @@ const TABLE_BY_PATH: Record<string, string> = {
  * @returns 数据库表名，若不匹配返回 null
  */
 function tableNameFromUrl(url: string): string | null {
-  const m = url.match(/^(?:\/api)?\/(daily-expenses|transactions|assets|accounts|categories|tags)(?:\/\d+)?(?:\?|$)/)
+  const m = url.match(
+    /^(?:\/api)?\/(daily-expenses|transactions|assets|accounts|categories|tags)(?:\/\d+)?(?:\?|$)/,
+  )
   if (!m || !m[1]) return null
   return TABLE_BY_PATH[m[1]] ?? null
 }
@@ -81,7 +83,11 @@ function isAuthError(err: any): boolean {
  * @param data 请求体参数 (可选)
  * @returns 请求响应数据或离线写入占位结果
  */
-export async function offlineRequest(method: 'get' | 'post' | 'put' | 'delete', url: string, data?: Record<string, unknown>): Promise<any> {
+export async function offlineRequest(
+  method: 'get' | 'post' | 'put' | 'delete',
+  url: string,
+  data?: Record<string, unknown>,
+): Promise<any> {
   const table = tableNameFromUrl(url)
   if (table) {
     const id = extractId(url)
@@ -120,4 +126,3 @@ export const offlineApi = {
   /** 发送 DELETE 请求 (离线自动落库) */
   delete: (url: string) => offlineRequest('delete', url),
 }
-

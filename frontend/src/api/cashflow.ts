@@ -41,8 +41,7 @@ export const cashflowApi = {
    * @param id 排期计划 ID
    * @returns 现金流排期计划实体
    */
-  getSchedule: (id: number) =>
-    http.get<CashflowSchedule>(`/cashflow/schedules/${id}`),
+  getSchedule: (id: number) => http.get<CashflowSchedule>(`/cashflow/schedules/${id}`),
 
   /**
    * 更新现金流排期计划
@@ -60,8 +59,7 @@ export const cashflowApi = {
    * @param id 排期计划 ID
    * @returns 空响应
    */
-  deleteSchedule: (id: number) =>
-    http.delete<void>(`/cashflow/schedules/${id}`),
+  deleteSchedule: (id: number) => http.delete<void>(`/cashflow/schedules/${id}`),
 
   /**
    * 获取指定年月的现金流日历预测及汇总 (包含每日收支预测明细与结余推演)
@@ -72,7 +70,7 @@ export const cashflowApi = {
    */
   getCalendar: (year?: number, month?: number) =>
     http.get<MonthlyCashflowSummary>('/cashflow/calendar', {
-      params: { year, month }
+      params: { year, month },
     }),
 
   /**
@@ -94,10 +92,5 @@ export const cashflowApi = {
     date: string
     name?: string
     note?: string
-  }) =>
-    http.post<{ transaction_id: number; amount: number }>(
-      '/cashflow/confirm',
-      data
-    )
+  }) => http.post<{ transaction_id: number; amount: number }>('/cashflow/confirm', data),
 }
-

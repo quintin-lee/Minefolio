@@ -36,7 +36,8 @@ describe('Mermaid utilities & theming', () => {
 
   describe('sanitizeMermaidSvg', () => {
     it('preserves foreignObject and style tags while stripping dangerous scripts', () => {
-      const svg = '<svg><style>.node{fill:#fff;}</style><foreignObject><div>Label</div></foreignObject><script>alert(1)</script></svg>'
+      const svg =
+        '<svg><style>.node{fill:#fff;}</style><foreignObject><div>Label</div></foreignObject><script>alert(1)</script></svg>'
       const sanitized = sanitizeMermaidSvg(svg)
       expect(sanitized).toContain('<style>')
       expect(sanitized.toLowerCase()).toContain('<foreignobject')

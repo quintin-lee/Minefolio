@@ -46,6 +46,12 @@ export async function getNewsReportByDate(date: string, ledgerId?: number): Prom
 }
 
 /** 手动触发一次 AI 分析 */
-export async function triggerNewsAnalysis(ledgerId?: number): Promise<{ report_id: number; message: string }> {
-  return http.post<{ report_id: number; message: string }>('/ai/news/trigger', null, buildNewsRequestConfig(ledgerId))
+export async function triggerNewsAnalysis(
+  ledgerId?: number,
+): Promise<{ report_id: number; message: string }> {
+  return http.post<{ report_id: number; message: string }>(
+    '/ai/news/trigger',
+    null,
+    buildNewsRequestConfig(ledgerId),
+  )
 }

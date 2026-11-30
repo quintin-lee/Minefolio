@@ -77,5 +77,12 @@ export default [
       },
     },
   },
+  {
+    files: ['tests/**/*.ts'],
+    rules: {
+      'vue/one-component-per-file': 'off',
+      'vue/require-prop-types': 'off',
+    },
+  },
   eslintConfigPrettier,
 ]

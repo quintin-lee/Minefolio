@@ -7,27 +7,17 @@
       subtitle="连接与管理外部数据与计算工具服务，模型在对话时将自动合并各启用的 MCP 工具并按需调用。"
     >
       <template #actions>
-        <el-button
-          plain
-          @click="$router.push('/skills')"
-        >
+        <el-button plain @click="$router.push('/skills')">
           <Icon icon="ph:magic-wand-duotone" class="btn-icon" />
           技能库
         </el-button>
 
-        <el-button
-          plain
-          :loading="pingingAll"
-          @click="handlePingAll"
-        >
+        <el-button plain :loading="pingingAll" @click="handlePingAll">
           <Icon icon="ph:broadcast-duotone" class="btn-icon" />
           全部探活
         </el-button>
 
-        <el-button
-          type="primary"
-          @click="openCreate"
-        >
+        <el-button type="primary" @click="openCreate">
           <Icon icon="ph:plus-bold" class="btn-icon" />
           新建 MCP 服务
         </el-button>
@@ -56,9 +46,7 @@
       </div>
 
       <div class="toggle-stats-wrap">
-        <el-checkbox v-model="enabledOnly">
-          仅显示已启用
-        </el-checkbox>
+        <el-checkbox v-model="enabledOnly"> 仅显示已启用 </el-checkbox>
 
         <div class="stats-pills">
           <span class="pill-item">
@@ -96,11 +84,7 @@
           />
         </div>
 
-        <el-empty
-          v-else-if="!loading"
-          description="未检索到匹配的 MCP 服务"
-          class="empty-state"
-        >
+        <el-empty v-else-if="!loading" description="未检索到匹配的 MCP 服务" class="empty-state">
           <template #extra>
             <el-button type="primary" plain @click="openCreate">新建第一个 MCP 服务</el-button>
           </template>
@@ -133,7 +117,13 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import type { McpServer, McpServerTool } from '@/types'
-import { listMcpServers, getMcpServerTools, deleteMcpServer, testMcpServer, refreshMcpServer } from '@/api/ai-mcp'
+import {
+  listMcpServers,
+  getMcpServerTools,
+  deleteMcpServer,
+  testMcpServer,
+  refreshMcpServer,
+} from '@/api/ai-mcp'
 import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
 import McpCard from '@/components/mcp/McpCard.vue'
@@ -160,7 +150,7 @@ const dialogRef = ref<InstanceType<typeof McpDialog>>()
 const toolsDrawerRef = ref<InstanceType<typeof McpToolsDrawer>>()
 
 const enabledCount = computed(() => {
-  return servers.value.filter(s => Number(s.enabled) === 1).length
+  return servers.value.filter((s) => Number(s.enabled) === 1).length
 })
 
 const totalToolsCount = computed(() => {
@@ -168,7 +158,7 @@ const totalToolsCount = computed(() => {
 })
 
 const filteredServers = computed(() => {
-  return servers.value.filter(s => {
+  return servers.value.filter((s) => {
     if (enabledOnly.value && Number(s.enabled) !== 1) {
       return false
     }
@@ -180,7 +170,10 @@ const filteredServers = computed(() => {
       const matchName = s.name.toLowerCase().includes(q)
       const matchTarget = (s.command || s.url || '').toLowerCase().includes(q)
       const tools = serverToolsMap[s.id] || []
-      const matchTools = tools.some(t => t.tool_name.toLowerCase().includes(q) || (t.description || '').toLowerCase().includes(q))
+      const matchTools = tools.some(
+        (t) =>
+          t.tool_name.toLowerCase().includes(q) || (t.description || '').toLowerCase().includes(q),
+      )
       if (!matchName && !matchTarget && !matchTools) {
         return false
       }
@@ -195,7 +188,7 @@ async function loadServers() {
     loading.value = true
     const res = await listMcpServers({ page: page.value, page_size: pageSize.value })
     if (reqId !== loadServersReqSeq) return
-    servers.value = (res.list || []).map(s => ({
+    servers.value = (res.list || []).map((s) => ({
       ...s,
       id: Number(s.id),
       enabled: Number(s.enabled) === 1 ? 1 : 0,
@@ -203,13 +196,15 @@ async function loadServers() {
     total.value = res.total ?? servers.value.length
     // Load tools previews in background
     for (const s of servers.value) {
-      getMcpServerTools(s.id).then(tools => {
-        if (reqId === loadServersReqSeq) {
-          serverToolsMap[s.id] = tools
-        }
-      }).catch(() => {
-        // Silent catch for background tools pre-fetch
-      })
+      getMcpServerTools(s.id)
+        .then((tools) => {
+          if (reqId === loadServersReqSeq) {
+            serverToolsMap[s.id] = tools
+          }
+        })
+        .catch(() => {
+          // Silent catch for background tools pre-fetch
+        })
     }
   } catch (err: unknown) {
     if (reqId !== loadServersReqSeq) return
@@ -240,7 +235,7 @@ function handleViewTools(server: McpServer) {
 }
 
 function handleToggle(server: McpServer, enabled: boolean) {
-  const target = servers.value.find(s => s.id === server.id)
+  const target = servers.value.find((s) => s.id === server.id)
   if (target) {
     target.enabled = enabled ? 1 : 0
   }
@@ -314,7 +309,7 @@ async function handleDelete(server: McpServer) {
         confirmButtonText: '删除',
         cancelButtonText: '取消',
         type: 'warning',
-      }
+      },
     )
   } catch {
     return

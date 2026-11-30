@@ -18,4 +18,3 @@ export const summaryApi = {
    */
   get: () => http.get<Summary>('/summary'),
 }
-

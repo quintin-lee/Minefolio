@@ -40,7 +40,8 @@ export const categoriesApi = {
    * @param config Axios 请求配置 (可选，用于转发如 X-Ledger-Id 等请求头)
    * @returns 空响应
    */
-   create: (data: CategoryInput, config?: AxiosRequestConfig) => http.post<void>('/categories', data, config),
+  create: (data: CategoryInput, config?: AxiosRequestConfig) =>
+    http.post<void>('/categories', data, config),
 
   /**
    * 更新指定分类信息
@@ -50,7 +51,8 @@ export const categoriesApi = {
    * @param config Axios 请求配置 (可选，用于转发如 X-Ledger-Id 等请求头)
    * @returns 空响应
    */
-   update: (id: number, data: CategoryInput, config?: AxiosRequestConfig) => http.put<void>(`/categories/${id}`, data, config),
+  update: (id: number, data: CategoryInput, config?: AxiosRequestConfig) =>
+    http.put<void>(`/categories/${id}`, data, config),
 
   /**
    * 删除指定分类节点 (注意：若有子节点或已被资产/交易关联则可能受限)
@@ -59,6 +61,6 @@ export const categoriesApi = {
    * @param config Axios 请求配置 (可选，用于转发如 X-Ledger-Id 等请求头)
    * @returns 空响应
    */
-  delete: (id: number, config?: AxiosRequestConfig) => http.delete<void>(`/categories/${id}`, config),
+  delete: (id: number, config?: AxiosRequestConfig) =>
+    http.delete<void>(`/categories/${id}`, config),
 }
-

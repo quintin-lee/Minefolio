@@ -8,21 +8,30 @@
     class="receipt-scanner-dialog"
   >
     <!-- AI Model Info / Selector Bar -->
-    <div class="model-info-bar" v-if="aiProviders.length > 0">
+    <div v-if="aiProviders.length > 0" class="model-info-bar">
       <div class="model-info-left">
         <span class="label">AI 视觉模型:</span>
-        <el-select v-model="selectedModel" size="small" style="width: 200px; max-width: 100%;" placeholder="选择模型">
+        <el-select
+          v-model="selectedModel"
+          size="small"
+          style="width: 200px; max-width: 100%"
+          placeholder="选择模型"
+        >
           <el-option-group v-for="prov in aiProviders" :key="prov.id" :label="prov.name || prov.id">
-            <el-option v-for="m in (prov.models || [])" :key="m" :label="m" :value="m" />
+            <el-option v-for="m in prov.models || []" :key="m" :label="m" :value="m" />
           </el-option-group>
         </el-select>
       </div>
-      <router-link :to="isMobileMode() ? '/m/settings' : '/settings'" class="settings-link" @click="visible = false">
+      <router-link
+        :to="isMobileMode() ? '/m/settings' : '/settings'"
+        class="settings-link"
+        @click="visible = false"
+      >
         配置 AI 模型
       </router-link>
     </div>
 
-    <div v-if="!imagePreview && !scanning" class="upload-zone" @paste="handlePaste" tabindex="0">
+    <div v-if="!imagePreview && !scanning" class="upload-zone" tabindex="0" @paste="handlePaste">
       <el-upload
         drag
         action="#"
@@ -33,9 +42,7 @@
         class="receipt-uploader"
       >
         <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
-        <div class="el-upload__text">
-          拖拽票据/发票图片到此处，或 <em>点击上传</em>
-        </div>
+        <div class="el-upload__text">拖拽票据/发票图片到此处，或 <em>点击上传</em></div>
         <template #tip>
           <div class="el-upload__tip">
             支持 JPG、PNG、WebP、发票截图等，也可直接在此窗口按 Ctrl+V 粘贴截图
@@ -51,8 +58,8 @@
             type="file"
             accept="image/*"
             capture="environment"
+            style="display: none"
             @change="handleCameraCapture"
-            style="display: none;"
           />
         </label>
       </div>
@@ -97,7 +104,7 @@
               :precision="2"
               :step="1"
               :min="0.01"
-              style="width: 100%;"
+              style="width: 100%"
               placeholder="0.00"
             />
           </el-form-item>
@@ -108,7 +115,7 @@
               type="date"
               value-format="YYYY-MM-DD"
               placeholder="选择记账日期"
-              style="width: 100%;"
+              style="width: 100%"
             />
           </el-form-item>
 
@@ -118,13 +125,13 @@
               :options="categoryTree"
               :props="{ value: 'id', label: 'name', children: 'children', checkStrictly: true }"
               placeholder="选择或匹配分类"
-              style="width: 100%;"
+              style="width: 100%"
               @change="handleCatChange"
             />
           </el-form-item>
 
           <el-form-item label="资金账户" prop="asset_id">
-            <el-select v-model="form.asset_id" placeholder="选择支付或入账账户" style="width: 100%;">
+            <el-select v-model="form.asset_id" placeholder="选择支付或入账账户" style="width: 100%">
               <el-option
                 v-for="asset in assets"
                 :key="asset.id"
@@ -139,12 +146,7 @@
           </el-form-item>
 
           <el-form-item label="备注说明">
-            <el-input
-              v-model="form.note"
-              type="textarea"
-              :rows="2"
-              placeholder="商品详情或备注"
-            />
+            <el-input v-model="form.note" type="textarea" :rows="2" placeholder="商品详情或备注" />
           </el-form-item>
         </el-form>
       </div>
@@ -240,14 +242,16 @@ const formRules: FormRules = {
 
 watch(selectedModel, (modelName) => {
   if (!modelName) return
-  const owner = aiProviders.value.find((p: any) => Array.isArray(p.models) && p.models.includes(modelName))
+  const owner = aiProviders.value.find(
+    (p: any) => Array.isArray(p.models) && p.models.includes(modelName),
+  )
   if (owner?.id) {
     selectedProvider.value = owner.id
   }
 })
 
 const categoryTree = computed(() => {
-  return allCategories.value.filter(c => c.type === form.expense_type)
+  return allCategories.value.filter((c) => c.type === form.expense_type)
 })
 
 function findPathInTree(node: Category, targetId: number, currentPath: number[]): number[] | null {
@@ -289,7 +293,11 @@ function resetUpload() {
 }
 
 // Client-side image compression to avoid large payload timeouts
-function compressImageFile(file: File | Blob, maxDimension = 1600, quality = 0.85): Promise<string> {
+function compressImageFile(
+  file: File | Blob,
+  maxDimension = 1600,
+  quality = 0.85,
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = (e) => {
@@ -348,7 +356,7 @@ async function processImageBase64(base64: string) {
         updateCatPathFromId(form.category_id)
       } else if (res.category_name) {
         // Find category by name
-        const matched = allCategories.value.find(c => c.name === res.category_name)
+        const matched = allCategories.value.find((c) => c.name === res.category_name)
         if (matched) {
           form.category_id = matched.id
           updateCatPathFromId(matched.id)
@@ -432,9 +440,8 @@ async function handleSave() {
     try {
       const cp = form.counterparty.trim()
       const baseNote = form.note.trim()
-      const finalNote = cp && !baseNote.includes(cp)
-        ? (baseNote ? `${cp} - ${baseNote}` : cp)
-        : form.note
+      const finalNote =
+        cp && !baseNote.includes(cp) ? (baseNote ? `${cp} - ${baseNote}` : cp) : form.note
       const payload = {
         expense_type: form.expense_type,
         amount: Number(form.amount),
@@ -483,7 +490,9 @@ async function loadData() {
         selectedProvider.value = settings.default_provider || ''
       }
     }
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
 function resetFormState() {

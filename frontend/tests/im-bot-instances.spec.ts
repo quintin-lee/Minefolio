@@ -35,7 +35,9 @@ describe('imApi & iLink QR rendering', () => {
     expect(httpMock.get).toHaveBeenCalledWith('/im/instances', { params: undefined })
 
     await imApi.listInstances({ page: 2, page_size: 10 })
-    expect(httpMock.get).toHaveBeenCalledWith('/im/instances', { params: { page: 2, page_size: 10 } })
+    expect(httpMock.get).toHaveBeenCalledWith('/im/instances', {
+      params: { page: 2, page_size: 10 },
+    })
 
     await imApi.getInstance(7)
     expect(httpMock.get).toHaveBeenCalledWith('/im/instances/7')
@@ -72,7 +74,7 @@ describe('imApi & iLink QR rendering', () => {
   it('passes through data image URIs and encodes URL/raw QR payloads via qrcode', async () => {
     expect(await renderQrContentToImage('   ')).toBe('')
     expect(await renderQrContentToImage('data:image/png;base64,AAA')).toBe(
-      'data:image/png;base64,AAA'
+      'data:image/png;base64,AAA',
     )
     expect(toDataURLMock).not.toHaveBeenCalled()
 

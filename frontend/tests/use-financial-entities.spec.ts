@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import {
   buildEntityRegex,
   replaceTextNodesWithEntities,
@@ -32,10 +32,13 @@ describe('useFinancialEntities', () => {
   })
 
   it('replaces only plain text and ignores tags/code blocks', () => {
-    const html = '<p>请查看腾讯控股行情，参考 <code>腾讯控股代码</code> 和 <a href="#">腾讯控股官网</a></p>'
+    const html =
+      '<p>请查看腾讯控股行情，参考 <code>腾讯控股代码</code> 和 <a href="#">腾讯控股官网</a></p>'
     const lookup = new Map([['腾讯控股', { type: 'asset' as const, id: 101, name: '腾讯控股' }]])
     const result = replaceTextNodesWithEntities(html, lookup)
-    expect(result).toContain('<span class="mf-entity-badge" data-entity-type="asset" data-entity-id="101">腾讯控股</span>')
+    expect(result).toContain(
+      '<span class="mf-entity-badge" data-entity-type="asset" data-entity-id="101">腾讯控股</span>',
+    )
     expect(result).toContain('<code>腾讯控股代码</code>')
     expect(result).toContain('<a href="#">腾讯控股官网</a>')
   })
@@ -44,7 +47,9 @@ describe('useFinancialEntities', () => {
     const html = '<p>关注腾讯控股 <img src=x onerror=alert(1)> 测试</p>'
     const lookup = new Map([['腾讯控股', { type: 'asset' as const, id: 101, name: '腾讯控股' }]])
     const result = replaceTextNodesWithEntities(html, lookup)
-    expect(result).toContain('<span class="mf-entity-badge" data-entity-type="asset" data-entity-id="101">腾讯控股</span>')
+    expect(result).toContain(
+      '<span class="mf-entity-badge" data-entity-type="asset" data-entity-id="101">腾讯控股</span>',
+    )
     // Must NOT have unescaped active onerror handlers instantiated as live elements
     expect(result).not.toContain('onerror=alert(1)')
   })
@@ -60,8 +65,15 @@ describe('useFinancialEntities', () => {
   it('clears cached entities on resetFinancialEntities so next load refetches', async () => {
     resetFinancialEntities()
     vi.clearAllMocks()
-    ;(accountsApi.list as any).mockResolvedValueOnce({ list: [{ id: 1, name: '招商银行', institution: 'bank_card' }], total: 1, page: 1, page_size: 500 })
-    ;(assetsApi.list as any).mockResolvedValueOnce({ list: [{ id: 10, name: '茅台', type: 'stock', currency: 'CNY', current_value: 1000 }] })
+    ;(accountsApi.list as any).mockResolvedValueOnce({
+      list: [{ id: 1, name: '招商银行', institution: 'bank_card' }],
+      total: 1,
+      page: 1,
+      page_size: 500,
+    })
+    ;(assetsApi.list as any).mockResolvedValueOnce({
+      list: [{ id: 10, name: '茅台', type: 'stock', currency: 'CNY', current_value: 1000 }],
+    })
     ;(reportsApi.holdings as any).mockResolvedValueOnce({ list: [] })
 
     const { loadEntities, getEntityDetail, linkFinancialEntities } = useFinancialEntities()
@@ -73,7 +85,12 @@ describe('useFinancialEntities', () => {
     expect(getEntityDetail('account', 1)).toBeNull()
     expect(linkFinancialEntities('<p>茅台</p>')).not.toContain('mf-entity-badge')
 
-    ;(accountsApi.list as any).mockResolvedValueOnce({ list: [{ id: 2, name: '工商银行', institution: 'bank_card' }], total: 1, page: 1, page_size: 500 })
+    ;(accountsApi.list as any).mockResolvedValueOnce({
+      list: [{ id: 2, name: '工商银行', institution: 'bank_card' }],
+      total: 1,
+      page: 1,
+      page_size: 500,
+    })
     ;(assetsApi.list as any).mockResolvedValueOnce({ list: [] })
     ;(reportsApi.holdings as any).mockResolvedValueOnce({ list: [] })
     await loadEntities()
@@ -98,7 +115,12 @@ describe('useFinancialEntities', () => {
     const page2 = [
       { id: 101, name: '茅台定投基金', type: 'fund', currency: 'CNY', current_value: 2000 },
     ]
-    ;(accountsApi.list as any).mockResolvedValueOnce({ list: [], total: 0, page: 1, page_size: 500 })
+    ;(accountsApi.list as any).mockResolvedValueOnce({
+      list: [],
+      total: 0,
+      page: 1,
+      page_size: 500,
+    })
     ;(assetsApi.list as any)
       .mockResolvedValueOnce({ list: page1, total: 101 })
       .mockResolvedValueOnce({ list: page2, total: 101 })

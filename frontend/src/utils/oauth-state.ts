@@ -1,7 +1,10 @@
 const OAUTH_STATE_STORAGE_KEY = 'minefolio_oauth_state'
 
 function generateOAuthState(): string {
-  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.getRandomValues === 'function') {
+  if (
+    typeof globalThis.crypto !== 'undefined' &&
+    typeof globalThis.crypto.getRandomValues === 'function'
+  ) {
     const bytes = new Uint8Array(16)
     globalThis.crypto.getRandomValues(bytes)
     return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
@@ -24,7 +27,9 @@ export function buildOAuthAuthUrl(rawUrl: string): string {
     const base = typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
     const parsed = new URL(rawUrl, base)
     parsed.searchParams.set('state', state)
-    return /^https?:\/\//i.test(rawUrl) ? parsed.toString() : `${parsed.pathname}${parsed.search}${parsed.hash}`
+    return /^https?:\/\//i.test(rawUrl)
+      ? parsed.toString()
+      : `${parsed.pathname}${parsed.search}${parsed.hash}`
   } catch {
     const sep = rawUrl.includes('?') ? '&' : '?'
     return `${rawUrl}${sep}state=${encodeURIComponent(state)}`
@@ -35,7 +40,7 @@ export function buildOAuthAuthUrl(rawUrl: string): string {
  * 消费并校验 OAuth 回调携带的 `state` 参数，防止登录 CSRF 攻击
  */
 export function consumeAndVerifyOAuthState(receivedState: string): boolean {
-  let expectedState: string | null = null
+  let expectedState: string | null
   try {
     expectedState = sessionStorage.getItem(OAUTH_STATE_STORAGE_KEY)
     sessionStorage.removeItem(OAUTH_STATE_STORAGE_KEY)

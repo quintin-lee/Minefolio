@@ -245,7 +245,8 @@ export const zhCN = {
     aiSystemPrompt: '系统提示词',
     aiSaveFailed: '保存失败',
     mcpTitle: 'MCP 服务器',
-    mcpDesc: '配置外部 MCP（Model Context Protocol）服务器，其工具会并入 AI 工具列表，并按 mcp:[serverId] 前缀路由到远端执行。',
+    mcpDesc:
+      '配置外部 MCP（Model Context Protocol）服务器，其工具会并入 AI 工具列表，并按 mcp:[serverId] 前缀路由到远端执行。',
     mcpAddServer: '新增 MCP 服务器',
     mcpConfirmDelete: '确定删除 MCP 服务器「{name}」？其工具缓存也将被移除。',
     mcpServerAdded: 'MCP 服务器已添加',
@@ -303,9 +304,11 @@ export const zhCN = {
     mcpUploadingScript: '上传中...',
     mcpUploadSuccess: '脚本上传成功，已自动填入执行命令',
     mcpUploadFailed: '脚本上传失败',
-    mcpUploadTypeTip: '支持上传 .py / .js / .mjs / .sh 脚本文件 (≤ 5MB)，保存至服务端并自动配置执行命令',
+    mcpUploadTypeTip:
+      '支持上传 .py / .js / .mjs / .sh 脚本文件 (≤ 5MB)，保存至服务端并自动配置执行命令',
     mcpGuideTitle: 'Stdio 模式命令运行机制',
-    mcpGuideDesc: 'Stdio 模式由服务端以子进程直接拉起（通过 stdin/stdout 交互）。常用 MCP 包（如 npx / uvx）只要服务端或 Docker 容器中安装了 Node.js 或 Python/uv 即可直接运行，无需上传文件；若您编写了本地自定义脚本，可点击「上传自定义脚本」直接上传到服务端。',
+    mcpGuideDesc:
+      'Stdio 模式由服务端以子进程直接拉起（通过 stdin/stdout 交互）。常用 MCP 包（如 npx / uvx）只要服务端或 Docker 容器中安装了 Node.js 或 Python/uv 即可直接运行，无需上传文件；若您编写了本地自定义脚本，可点击「上传自定义脚本」直接上传到服务端。',
     mcpUploadedScripts: '已上传脚本',
     mcpNoUploadedScripts: '暂无已上传脚本',
     mcpUseScript: '使用此脚本',
@@ -335,7 +338,8 @@ export const zhCN = {
     tabUserManagement: '用户管理',
     roleAdminBadge: '系统管理员',
     userMgmtTitle: '系统用户管理',
-    userMgmtHint: '仅管理员可查看和管理系统账号、分配管理员权限、启用/禁用账号、重置密码及强制关闭 2FA。',
+    userMgmtHint:
+      '仅管理员可查看和管理系统账号、分配管理员权限、启用/禁用账号、重置密码及强制关闭 2FA。',
     userMgmtCreate: '新建用户',
     userMgmtCreateTitle: '新建系统用户',
     userMgmtTotal: '总用户数',
@@ -370,14 +374,17 @@ export const zhCN = {
     userMgmtResetPwdSuccess: '用户密码已重置，原登录态已失效',
     userMgmtDisable2faSuccess: '已关闭该用户的两步验证',
     userMgmtDeleteSuccess: '用户已删除',
-    userMgmtConfirmPromote: '确定将用户「{name}」设为系统管理员吗？管理员可管理 AI 配置与全部系统用户。',
+    userMgmtConfirmPromote:
+      '确定将用户「{name}」设为系统管理员吗？管理员可管理 AI 配置与全部系统用户。',
     userMgmtConfirmDemote: '确定取消用户「{name}」的管理员权限吗？',
     userMgmtConfirmDisable: '确定禁用账号「{name}」吗？禁用后该用户将立即被强制下线且无法登录。',
     userMgmtConfirmEnable: '确定重新启用账号「{name}」吗？',
     userMgmtConfirmDisable2fa: '确定强制关闭用户「{name}」的两步验证吗？',
-    userMgmtConfirmDelete: '确定永久删除用户「{name}」吗？该用户自有的账本、资产与交易记录将被级联清除且无法恢复！',
+    userMgmtConfirmDelete:
+      '确定永久删除用户「{name}」吗？该用户自有的账本、资产与交易记录将被级联清除且无法恢复！',
     imBotTitle: 'QQ / 微信 聊天查账机器人',
-    imBotDesc: '通过 QQ (NapCat/OneBot) 或微信个人号直接与 AI 助手对话查账。默认只读收敛，写操作需显式开启并通过短码确认，保障家庭财务隐私与安全。',
+    imBotDesc:
+      '通过 QQ (NapCat/OneBot) 或微信个人号直接与 AI 助手对话查账。默认只读收敛，写操作需显式开启并通过短码确认，保障家庭财务隐私与安全。',
     generateBindToken: '生成 5 分钟绑定码',
     generatingToken: '正在生成...',
     bindTokenTitle: '一次性绑定口令',
@@ -398,11 +405,15 @@ export const zhCN = {
     noBindings: '尚未绑定任何 QQ 或微信账号',
     tokenExpired: '绑定码已过期，请重新生成',
     ilinkSectionTitle: '微信机器人（iLink 独立实例）',
-    ilinkSectionDesc: '每个 Minefolio 用户可创建 1 个独立的 iLink 微信机器人实例。请使用专用微信小号扫码登录，凭证仅保存在网关本地目录，且仅响应你本人的微信私聊。默认仅查账，可按需开启微信记账。',
+    ilinkSectionDesc:
+      '每个 Minefolio 用户可创建 1 个独立的 iLink 微信机器人实例。请使用专用微信小号扫码登录，凭证仅保存在网关本地目录，且仅响应你本人的微信私聊。默认仅查账，可按需开启微信记账。',
     ilinkCreateBtn: '创建微信机器人',
-    ilinkDedicatedNotice: '请务必使用独立的微信机器人账号；每个 Minefolio 账号仅支持 1 个微信 iLink 实例。',
-    ilinkGatewayNotConfigured: 'iLink 网关未配置：请在服务端环境变量中设置 MINEFOLIO_GATEWAY_TOKEN 并启动 ilink-gateway 服务。',
-    ilinkGatewayOfflineDeleteHint: '实例已从后端移除；若网关当前离线，本地残留凭证将在网关恢复后自动清除。',
+    ilinkDedicatedNotice:
+      '请务必使用独立的微信机器人账号；每个 Minefolio 账号仅支持 1 个微信 iLink 实例。',
+    ilinkGatewayNotConfigured:
+      'iLink 网关未配置：请在服务端环境变量中设置 MINEFOLIO_GATEWAY_TOKEN 并启动 ilink-gateway 服务。',
+    ilinkGatewayOfflineDeleteHint:
+      '实例已从后端移除；若网关当前离线，本地残留凭证将在网关恢复后自动清除。',
     ilinkStatusPending: '等待网关启动',
     ilinkStatusQrReady: '请使用微信扫码',
     ilinkStatusScanned: '已扫码，请在手机确认登录',
@@ -423,20 +434,24 @@ export const zhCN = {
     ilinkEnable: '启用',
     ilinkDisable: '停用',
     ilinkDelete: '删除实例',
-    ilinkDeleteConfirm: '确定删除该微信机器人实例并解除微信绑定吗？网关将在下一次对账时清除本地凭证。',
+    ilinkDeleteConfirm:
+      '确定删除该微信机器人实例并解除微信绑定吗？网关将在下一次对账时清除本地凭证。',
     ilinkQrWaiting: '正在向网关申请登录二维码...',
     ilinkCapability: '微信记账能力',
     ilinkCapabilityReadonly: '只读（仅查账）',
     ilinkCapabilityConfirm: '查询 + 短码确认记账',
-    ilinkCapabilityHint: '开启后可在微信对话中说「记一笔午餐 30 元」，机器人返回短码，回复「确认 XXXXXXXX」才会真正落账。确认链路不经过 AI。',
+    ilinkCapabilityHint:
+      '开启后可在微信对话中说「记一笔午餐 30 元」，机器人返回短码，回复「确认 XXXXXXXX」才会真正落账。确认链路不经过 AI。',
     ilinkCapabilityEnableTitle: '开启微信记账能力？',
-    ilinkCapabilityEnableConfirm: '开启后，你本人的微信私聊可以通过短码确认记账（写入默认账本）。请确认这是你的本人专用微信机器人。',
+    ilinkCapabilityEnableConfirm:
+      '开启后，你本人的微信私聊可以通过短码确认记账（写入默认账本）。请确认这是你的本人专用微信机器人。',
     ilinkCapabilityEnableBtn: '开启',
     ilinkCapabilityDisableBtn: '关闭',
     ilinkCapabilityUpdated: '能力设置已更新',
     ilinkCapabilityFailed: '能力设置更新失败',
     backupTitle: '数据库与灾备中心',
-    backupHint: '采用 SQLite 官方在线分片热备份（每 100 页让渡锁 1ms，零阻塞前台读写）与定时自动轮转，保障个人 NAS 长期 7x24h 运行数据安全。',
+    backupHint:
+      '采用 SQLite 官方在线分片热备份（每 100 页让渡锁 1ms，零阻塞前台读写）与定时自动轮转，保障个人 NAS 长期 7x24h 运行数据安全。',
     dbDriver: '数据库引擎',
     dbSize: '主库文件体积',
     walSize: 'WAL 预写日志体积',
@@ -477,7 +492,8 @@ export const zhCN = {
     importRulesTitle: '账单导入智能规则',
     resetDefaultRules: '恢复默认规则',
     newRule: '新建规则',
-    importRulesHint: '导入 CSV 账单时，系统将按优先级自动匹配关键词，智能归类到对应分类，减少手工调整。',
+    importRulesHint:
+      '导入 CSV 账单时，系统将按优先级自动匹配关键词，智能归类到对应分类，减少手工调整。',
     ruleKeywordCol: '匹配关键词',
     ruleKeywordField: '关键词',
     ruleMatchField: '匹配范围',
@@ -505,7 +521,8 @@ export const zhCN = {
     rulesRestored: '已恢复默认规则',
     saveFailed: '保存失败',
     marketSyncTitle: '行情同步与网络代理',
-    marketSyncHint: '配置外部行情源的网络代理（如访问海外美股、加密货币源时可选配置），以及查看行情调度状态。',
+    marketSyncHint:
+      '配置外部行情源的网络代理（如访问海外美股、加密货币源时可选配置），以及查看行情调度状态。',
     httpProxyLabel: 'HTTP 代理',
     httpProxyPlaceholder: '如: http://127.0.0.1:7890 或 socks5://127.0.0.1:1080 (留空为直连)',
     autoSyncMode: '自动同步模式',
@@ -527,7 +544,8 @@ export const zhCN = {
     twoFactorStatusOff: '未开启',
     enableTwoFactor: '开启两步验证',
     disableTwoFactor: '关闭两步验证',
-    twoFactorDesc: '两步验证通过基于时间的一次性密码 (TOTP) 保护您的自建金融账本安全。开启后，登录系统时需输入 Google Authenticator、1Password、微软验证器等应用生成的 6 位动态验证码。',
+    twoFactorDesc:
+      '两步验证通过基于时间的一次性密码 (TOTP) 保护您的自建金融账本安全。开启后，登录系统时需输入 Google Authenticator、1Password、微软验证器等应用生成的 6 位动态验证码。',
     setupTwoFactorTitle: '设置两步验证 (TOTP)',
     stepScanHint: '使用验证器 App（如 Google Authenticator / 1Password）扫描二维码：',
     stepManualHint: '或手动在验证器中输入密钥：',
@@ -537,7 +555,8 @@ export const zhCN = {
     confirmActivate: '确认并激活',
     backupCodesTitle: '两步验证应急备用码',
     backupCodesAlertTitle: '请立即保存这些备用码！',
-    backupCodesAlertDesc: '当您遗失手机或无法获取动态验证码时，可以使用应急备用码登录。每个备用码仅限单次使用。',
+    backupCodesAlertDesc:
+      '当您遗失手机或无法获取动态验证码时，可以使用应急备用码登录。每个备用码仅限单次使用。',
     downloadBackupCodes: '下载备用码 (.txt)',
     copyAll: '复制全部',
     backupCodesSaved: '我已妥善保存',

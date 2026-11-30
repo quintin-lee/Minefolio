@@ -1,14 +1,19 @@
 <template>
   <div class="net-worth-chart-container">
     <div class="chart-header-actions">
-      <el-radio-group v-model="timeRange" size="small" class="pill-radio-group" @change="updateChart">
+      <el-radio-group
+        v-model="timeRange"
+        size="small"
+        class="pill-radio-group"
+        @change="updateChart"
+      >
         <el-radio-button value="30D">30D</el-radio-button>
         <el-radio-button value="90D">90D</el-radio-button>
         <el-radio-button value="1Y">1Y</el-radio-button>
         <el-radio-button value="ALL">全部</el-radio-button>
       </el-radio-group>
 
-      <el-dropdown trigger="click" @command="handleExport" class="chart-export-dropdown">
+      <el-dropdown trigger="click" class="chart-export-dropdown" @command="handleExport">
         <el-button size="small" class="chart-action-btn" title="导出图表" aria-label="导出图表">
           <Icon icon="ph:download-simple-bold" class="action-icon" />
           <span class="action-btn-text">导出</span>
@@ -31,17 +36,26 @@
 import { ref, onMounted, onUnmounted, watch, computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import echarts, { type ECharts } from '@/utils/echarts'
-import { resolveChartPalette, useChartThemeSync, makeAreaGradient, modernTooltipConfig, withAlpha } from '@/utils/echarts-theme'
+import {
+  resolveChartPalette,
+  useChartThemeSync,
+  makeAreaGradient,
+  modernTooltipConfig,
+  withAlpha,
+} from '@/utils/echarts-theme'
 import { useDisplaySettingsStore } from '@/stores/display-settings'
 import { formatCurrency, localToday } from '@/utils/format'
 import { exportChartPng, exportChartCsv } from '@/utils/chart-export'
 
-const props = withDefaults(defineProps<{
-  data: { date: string; net_worth: number }[]
-  minHeight?: string
-}>(), {
-  minHeight: '285px',
-})
+const props = withDefaults(
+  defineProps<{
+    data: { date: string; net_worth: number }[]
+    minHeight?: string
+  }>(),
+  {
+    minHeight: '285px',
+  },
+)
 const displaySettings = useDisplaySettingsStore()
 const chartRef = ref<HTMLElement>()
 const timeRange = ref<'30D' | '90D' | '1Y' | 'ALL'>('ALL')
@@ -70,7 +84,10 @@ onMounted(() => {
   ensureChart()
   window.addEventListener('resize', handleResize)
   if (chartRef.value) {
-    resizeObserver = new ResizeObserver(() => { ensureChart(); handleResize() })
+    resizeObserver = new ResizeObserver(() => {
+      ensureChart()
+      handleResize()
+    })
     resizeObserver.observe(chartRef.value)
   }
 })
@@ -119,8 +136,8 @@ function updateChart() {
         lineStyle: {
           color: withAlpha(P.primary, 0.45),
           width: 1.5,
-          type: 'dashed'
-        }
+          type: 'dashed',
+        },
       },
       formatter: (p: any) => {
         const item = p[0]
@@ -134,7 +151,7 @@ function updateChart() {
                   <span style="font-weight:700;font-family:var(--mf-font-mono);font-size:15px;color:${P.textMain}">${val}</span>
                   <span style="font-size:12px;font-weight:600;font-family:var(--mf-font-mono);color:${diffColor}">${sign}${diffPct}%</span>
                 </div>`
-      }
+      },
     },
     grid: { left: 60, right: 20, top: 15, bottom: 30, containLabel: true },
     xAxis: {
@@ -142,16 +159,22 @@ function updateChart() {
       data: data.map((d) => d.date.slice(5)),
       axisLine: { lineStyle: { color: P.borderSubtle } },
       axisLabel: { color: P.textMuted, margin: 12, fontFamily: 'var(--mf-font-mono)' },
-      axisTick: { show: false }
+      axisTick: { show: false },
     },
     yAxis: {
       type: 'value',
-      splitLine: { lineStyle: { type: 'dashed', color: P.isLight ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.04)' } },
+      splitLine: {
+        lineStyle: {
+          type: 'dashed',
+          color: P.isLight ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.04)',
+        },
+      },
       axisLabel: {
         color: P.textMuted,
         fontFamily: 'var(--mf-font-mono)',
-        formatter: (v: number) => (masked ? '****' : (v >= 10000 ? `${(v / 10000).toFixed(1)}w` : v.toString()))
-      }
+        formatter: (v: number) =>
+          masked ? '****' : v >= 10000 ? `${(v / 10000).toFixed(1)}w` : v.toString(),
+      },
     },
     dataZoom: [
       {
@@ -163,28 +186,30 @@ function updateChart() {
         moveOnMouseWheel: true,
       },
     ],
-    series: [{
-      name: '净资产',
-      type: 'line',
-      data: data.map((d) => d.net_worth),
-      smooth: 0.35,
-      symbol: 'circle',
-      symbolSize: 6,
-      showSymbol: false,
-      areaStyle: {
-        color: makeAreaGradient(P.primary, 0.25, 0.0)
+    series: [
+      {
+        name: '净资产',
+        type: 'line',
+        data: data.map((d) => d.net_worth),
+        smooth: 0.35,
+        symbol: 'circle',
+        symbolSize: 6,
+        showSymbol: false,
+        areaStyle: {
+          color: makeAreaGradient(P.primary, 0.25, 0.0),
+        },
+        itemStyle: { color: P.accent, borderWidth: 2 },
+        lineStyle: {
+          width: 3,
+          color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
+            { offset: 0, color: P.primary },
+            { offset: 1, color: P.accent },
+          ]),
+          shadowColor: withAlpha(P.accent, 0.45),
+          shadowBlur: 14,
+        },
       },
-      itemStyle: { color: P.accent, borderWidth: 2 },
-      lineStyle: {
-        width: 3,
-        color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-          { offset: 0, color: P.primary },
-          { offset: 1, color: P.accent }
-        ]),
-        shadowColor: withAlpha(P.accent, 0.45),
-        shadowBlur: 14
-      }
-    }],
+    ],
   })
 }
 

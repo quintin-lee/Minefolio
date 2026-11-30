@@ -44,8 +44,7 @@ export interface AdminUsersQuery {
 
 export const adminUsersApi = {
   /** 分页查询系统用户列表与统计数据 */
-  list: (params?: AdminUsersQuery) =>
-    http.get<AdminUsersListResponse>('/admin/users', { params }),
+  list: (params?: AdminUsersQuery) => http.get<AdminUsersListResponse>('/admin/users', { params }),
 
   /** 管理员新建用户 */
   create: (data: { username: string; password_enc: string; role: SystemUserRole }) =>
@@ -60,10 +59,8 @@ export const adminUsersApi = {
     http.post<void>(`/admin/users/${id}/reset-password`, { new_password_enc }),
 
   /** 管理员关闭指定用户的两步验证 */
-  disable2Fa: (id: number) =>
-    http.post<void>(`/admin/users/${id}/disable-2fa`),
+  disable2Fa: (id: number) => http.post<void>(`/admin/users/${id}/disable-2fa`),
 
   /** 管理员删除用户（级联清理业务数据） */
-  remove: (id: number) =>
-    http.delete<void>(`/admin/users/${id}`),
+  remove: (id: number) => http.delete<void>(`/admin/users/${id}`),
 }

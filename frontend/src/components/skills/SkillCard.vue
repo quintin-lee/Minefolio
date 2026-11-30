@@ -1,5 +1,9 @@
 <template>
-  <el-card class="skill-card" :class="{ 'is-disabled': Number(skill.enabled) === 0 }" shadow="hover">
+  <el-card
+    class="skill-card"
+    :class="{ 'is-disabled': Number(skill.enabled) === 0 }"
+    shadow="hover"
+  >
     <div class="card-header">
       <div class="header-left">
         <div class="category-icon-box" :class="`cat-${skill.category}`">
@@ -42,13 +46,7 @@
       </p>
 
       <div v-if="tagList.length > 0" class="skill-tags">
-        <el-tag
-          v-for="tag in tagList"
-          :key="tag"
-          size="small"
-          class="tag-chip"
-          effect="plain"
-        >
+        <el-tag v-for="tag in tagList" :key="tag" size="small" class="tag-chip" effect="plain">
           #{{ tag }}
         </el-tag>
       </div>
@@ -56,7 +54,11 @@
 
     <div class="card-footer">
       <div class="meta-info">
-        <span v-if="skill.instructions_l2" class="token-hint" :title="`指令长度: ${skill.instructions_l2.length} 字符`">
+        <span
+          v-if="skill.instructions_l2"
+          class="token-hint"
+          :title="`指令长度: ${skill.instructions_l2.length} 字符`"
+        >
           <Icon icon="ph:text-t" />
           {{ skill.instructions_l2.length }} 字符
         </span>
@@ -124,7 +126,7 @@ const tagList = computed(() => {
   if (!props.skill.tags) return []
   return props.skill.tags
     .split(',')
-    .map(t => t.trim())
+    .map((t) => t.trim())
     .filter(Boolean)
 })
 
@@ -134,7 +136,9 @@ async function handleBeforeChange(): Promise<boolean> {
   toggling.value = true
   try {
     await toggleSkill(props.skill.id, targetVal)
-    ElMessage.success(targetVal ? `技能「${props.skill.name}」已启用` : `技能「${props.skill.name}」已禁用`)
+    ElMessage.success(
+      targetVal ? `技能「${props.skill.name}」已启用` : `技能「${props.skill.name}」已禁用`,
+    )
     emit('toggle', props.skill, targetVal)
     return true
   } catch (err: unknown) {

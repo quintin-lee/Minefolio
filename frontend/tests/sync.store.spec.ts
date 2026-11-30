@@ -5,13 +5,53 @@ import { useSyncStore, parseSyncTimestamp } from '@/stores/sync'
 import { registerNetworkListeners } from '@/utils/sync-network'
 
 vi.mock('@/api/daily_expenses', () => ({
-  dailyExpensesApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn().mockResolvedValue({ list: [] }) },
+  dailyExpensesApi: {
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+    list: vi.fn().mockResolvedValue({ list: [] }),
+  },
 }))
-vi.mock('@/api/transactions', () => ({ transactionsApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn().mockResolvedValue({ list: [] }) } }))
-vi.mock('@/api/assets', () => ({ assetsApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn().mockResolvedValue({ list: [] }) } }))
-vi.mock('@/api/accounts', () => ({ accountsApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn().mockResolvedValue([]) } }))
-vi.mock('@/api/categories', () => ({ categoriesApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn().mockResolvedValue([]) } }))
-vi.mock('@/api/tags', () => ({ tagsApi: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), list: vi.fn().mockResolvedValue([]) } }))
+vi.mock('@/api/transactions', () => ({
+  transactionsApi: {
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+    list: vi.fn().mockResolvedValue({ list: [] }),
+  },
+}))
+vi.mock('@/api/assets', () => ({
+  assetsApi: {
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+    list: vi.fn().mockResolvedValue({ list: [] }),
+  },
+}))
+vi.mock('@/api/accounts', () => ({
+  accountsApi: {
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+    list: vi.fn().mockResolvedValue([]),
+  },
+}))
+vi.mock('@/api/categories', () => ({
+  categoriesApi: {
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+    list: vi.fn().mockResolvedValue([]),
+  },
+}))
+vi.mock('@/api/tags', () => ({
+  tagsApi: {
+    create: vi.fn(),
+    update: vi.fn(),
+    delete: vi.fn(),
+    list: vi.fn().mockResolvedValue([]),
+  },
+}))
 
 import { dailyExpensesApi } from '@/api/daily_expenses'
 import { assetsApi } from '@/api/assets'
@@ -51,11 +91,31 @@ describe('sync store', () => {
     store.init()
     const localAssetId = 1752000000000 // 模拟 writeLocal 生成的客户端占位 id
     // 模拟离线期间产生的本地状态：资产行 + 引用该资产的支出行 + 两条待推送队列项
-    run('INSERT INTO assets (id, user_id, category_id, name, currency) VALUES (?,?,?,?,?)', [localAssetId, 1, 1, '测试账户', 'CNY'])
-    run('INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date) VALUES (?,?,?,?,?,?,?)',
-      [9001, 1, localAssetId, 'expense', 10, 'CNY', '2026-08-13'])
-    store.enqueue('assets', localAssetId, 'create', { user_id: 1, category_id: 1, name: '测试账户', currency: 'CNY' })
-    store.enqueue('daily_expenses', 9001, 'create', { category_id: 1, asset_id: localAssetId, expense_type: 'expense', amount: 10, currency: 'CNY', expense_date: '2026-08-13' })
+    run('INSERT INTO assets (id, user_id, category_id, name, currency) VALUES (?,?,?,?,?)', [
+      localAssetId,
+      1,
+      1,
+      '测试账户',
+      'CNY',
+    ])
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date) VALUES (?,?,?,?,?,?,?)',
+      [9001, 1, localAssetId, 'expense', 10, 'CNY', '2026-08-13'],
+    )
+    store.enqueue('assets', localAssetId, 'create', {
+      user_id: 1,
+      category_id: 1,
+      name: '测试账户',
+      currency: 'CNY',
+    })
+    store.enqueue('daily_expenses', 9001, 'create', {
+      category_id: 1,
+      asset_id: localAssetId,
+      expense_type: 'expense',
+      amount: 10,
+      currency: 'CNY',
+      expense_date: '2026-08-13',
+    })
 
     ;(assetsApi.create as any).mockResolvedValue({ id: 88 })
     ;(dailyExpensesApi.create as any).mockResolvedValue({ id: 9002 })
@@ -75,10 +135,26 @@ describe('sync store', () => {
     const store = useSyncStore()
     store.init()
     const localId = 1752111111111
-    run('INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date) VALUES (?,?,?,?,?,?,?)',
-      [localId, 1, 1, 'expense', 10, 'CNY', '2026-08-13'])
-    store.enqueue('daily_expenses', localId, 'create', { category_id: 1, asset_id: 1, expense_type: 'expense', amount: 10, currency: 'CNY', expense_date: '2026-08-13' })
-    store.enqueue('daily_expenses', localId, 'update', { category_id: 1, asset_id: 1, expense_type: 'expense', amount: 20, currency: 'CNY', expense_date: '2026-08-13' })
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date) VALUES (?,?,?,?,?,?,?)',
+      [localId, 1, 1, 'expense', 10, 'CNY', '2026-08-13'],
+    )
+    store.enqueue('daily_expenses', localId, 'create', {
+      category_id: 1,
+      asset_id: 1,
+      expense_type: 'expense',
+      amount: 10,
+      currency: 'CNY',
+      expense_date: '2026-08-13',
+    })
+    store.enqueue('daily_expenses', localId, 'update', {
+      category_id: 1,
+      asset_id: 1,
+      expense_type: 'expense',
+      amount: 20,
+      currency: 'CNY',
+      expense_date: '2026-08-13',
+    })
 
     ;(dailyExpensesApi.create as any).mockResolvedValue({ id: 301 })
     ;(dailyExpensesApi.update as any).mockResolvedValue(undefined)
@@ -86,7 +162,10 @@ describe('sync store', () => {
 
     // create 先推：本地行与后续 update 队列项的 record_id 一起重映射到 301
     expect(rowsFrom(query('SELECT * FROM daily_expenses WHERE id = 301')).length).toBe(1)
-    expect(dailyExpensesApi.update).toHaveBeenCalledWith(301, expect.objectContaining({ amount: 20 }))
+    expect(dailyExpensesApi.update).toHaveBeenCalledWith(
+      301,
+      expect.objectContaining({ amount: 20 }),
+    )
     expect(store.pendingCount).toBe(0)
   })
 
@@ -122,18 +201,17 @@ describe('sync store', () => {
     store.enqueue('daily_expenses', 102, 'create', { amount: 100 }, 2)
     ;(dailyExpensesApi.create as any).mockResolvedValue({ id: 102 })
     await store.syncNow()
-    expect(dailyExpensesApi.create).toHaveBeenCalledWith(
-      expect.objectContaining({ amount: 100 }),
-      { headers: { 'X-Ledger-Id': '2' } }
-    )
+    expect(dailyExpensesApi.create).toHaveBeenCalledWith(expect.objectContaining({ amount: 100 }), {
+      headers: { 'X-Ledger-Id': '2' },
+    })
   })
 
   it('pullRemote fetches categories and tags along with other entities', async () => {
     ;(categoriesApi.list as any).mockResolvedValue([
-      { id: 10, name: '餐饮', type: 'expense', updated_at: '2026-08-01T00:00:00Z' }
+      { id: 10, name: '餐饮', type: 'expense', updated_at: '2026-08-01T00:00:00Z' },
     ])
     ;(tagsApi.list as any).mockResolvedValue([
-      { id: 20, name: '工作餐', updated_at: '2026-08-01T00:00:00Z' }
+      { id: 20, name: '工作餐', updated_at: '2026-08-01T00:00:00Z' },
     ])
     const store = useSyncStore()
     store.init()
@@ -148,17 +226,34 @@ describe('sync store', () => {
     const store = useSyncStore()
     store.init()
     // 1. 本地已有远端同步过的支出(id=11,12)及一条尚未推送成功的本地待推记录(id=13)
-    run('INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, __deleted) VALUES (?,?,?,?,?,?,?,0)',
-      [11, 1, 1, 'expense', 10, 'CNY', '2026-08-10'])
-    run('INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, __deleted) VALUES (?,?,?,?,?,?,?,0)',
-      [12, 1, 1, 'expense', 20, 'CNY', '2026-08-11'])
-    run('INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, __deleted) VALUES (?,?,?,?,?,?,?,0)',
-      [13, 1, 1, 'expense', 30, 'CNY', '2026-08-12'])
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, __deleted) VALUES (?,?,?,?,?,?,?,0)',
+      [11, 1, 1, 'expense', 10, 'CNY', '2026-08-10'],
+    )
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, __deleted) VALUES (?,?,?,?,?,?,?,0)',
+      [12, 1, 1, 'expense', 20, 'CNY', '2026-08-11'],
+    )
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, __deleted) VALUES (?,?,?,?,?,?,?,0)',
+      [13, 1, 1, 'expense', 30, 'CNY', '2026-08-12'],
+    )
     store.enqueue('daily_expenses', 13, 'create', { amount: 30 })
 
     // 远端列表只剩 id=11（说明 id=12 已在服务端被删）；pending id=13 尚未入库
     ;(dailyExpensesApi.list as any).mockResolvedValue({
-      list: [{ id: 11, category_id: 1, asset_id: 1, expense_type: 'expense', amount: 10, currency: 'CNY', expense_date: '2026-08-10', updated_at: '2026-08-10T00:00:00Z' }],
+      list: [
+        {
+          id: 11,
+          category_id: 1,
+          asset_id: 1,
+          expense_type: 'expense',
+          amount: 10,
+          currency: 'CNY',
+          expense_date: '2026-08-10',
+          updated_at: '2026-08-10T00:00:00Z',
+        },
+      ],
       total: 1,
     })
 

@@ -7,16 +7,13 @@
     :close-on-click-modal="false"
   >
     <div class="import-container">
-      <el-alert
-        type="info"
-        :closable="false"
-        show-icon
-        class="import-hint"
-      >
+      <el-alert type="info" :closable="false" show-icon class="import-hint">
         <template #title>
           <span>Anthropic Agent Skills 格式规范</span>
         </template>
-        文件必须以 <code>---</code> 开头的 YAML Frontmatter 起始，包含 <code>name</code> (kebab-case) 与 <code>description</code> 必填字段，后接正文 Markdown 指令。
+        文件必须以 <code>---</code> 开头的 YAML Frontmatter 起始，包含
+        <code>name</code> (kebab-case) 与 <code>description</code> 必填字段，后接正文 Markdown
+        指令。
       </el-alert>
 
       <div class="upload-dropzone">
@@ -72,12 +69,7 @@
     <template #footer>
       <div class="dialog-footer">
         <el-button @click="visible = false">取消</el-button>
-        <el-button
-          type="primary"
-          :disabled="!isValid"
-          :loading="importing"
-          @click="handleSubmit"
-        >
+        <el-button type="primary" :disabled="!isValid" :loading="importing" @click="handleSubmit">
           确认导入
         </el-button>
       </div>
@@ -118,7 +110,10 @@ const previewMeta = computed(() => {
     if (colon > 0) {
       const key = line.substring(0, colon).trim()
       let val = line.substring(colon + 1).trim()
-      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      if (
+        (val.startsWith('"') && val.endsWith('"')) ||
+        (val.startsWith("'") && val.endsWith("'"))
+      ) {
         val = val.substring(1, val.length - 1)
       }
       meta[key] = val

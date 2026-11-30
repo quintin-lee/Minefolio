@@ -28,7 +28,10 @@ class MemoryStorage implements Storage {
   }
 }
 
-if (typeof localStorage === 'undefined' || (Object.getOwnPropertyDescriptor(globalThis, 'localStorage')?.get)) {
+if (
+  typeof localStorage === 'undefined' ||
+  Object.getOwnPropertyDescriptor(globalThis, 'localStorage')?.get
+) {
   const storage = new MemoryStorage()
   Object.defineProperty(globalThis, 'localStorage', {
     value: storage,
@@ -79,7 +82,11 @@ if (typeof globalThis.indexedDB === 'undefined') {
           transaction(sName: string) {
             if (!stores!.has(sName)) stores!.set(sName, new Map())
             const storeMap = stores!.get(sName)!
-            const tx: { oncomplete: (() => void) | null; onerror: (() => void) | null; objectStore: (n: string) => unknown } = {
+            const tx: {
+              oncomplete: (() => void) | null
+              onerror: (() => void) | null
+              objectStore: (n: string) => unknown
+            } = {
               oncomplete: null,
               onerror: null,
               objectStore() {

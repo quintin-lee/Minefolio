@@ -89,7 +89,7 @@ export const authApi = {
     http.post<void>(
       '/auth/logout',
       undefined,
-      token ? { headers: { Authorization: `Bearer ${token}` } } : undefined
+      token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
     ),
 
   /**
@@ -142,8 +142,7 @@ export const authApi = {
    * @param code 认证器 App 生成的 6 位动态验证码
    * @returns 启用结果 (返回备用应急码列表)
    */
-  enable2Fa: (code: string) =>
-    http.post<TwoFactorEnableResponse>('/auth/2fa/enable', { code }),
+  enable2Fa: (code: string) => http.post<TwoFactorEnableResponse>('/auth/2fa/enable', { code }),
 
   /**
    * 关闭两步验证
@@ -178,7 +177,10 @@ export const authApi = {
    * @param data 回调参数 (含授权码 code 或第三方用户凭证)
    * @returns 登录结果响应 (包含 JWT Token)
    */
-  oauthCallback: (data: { provider: string; code?: string; oauth_id?: string; username?: string }) =>
-    http.post<LoginResponse>('/auth/oauth/callback', data),
+  oauthCallback: (data: {
+    provider: string
+    code?: string
+    oauth_id?: string
+    username?: string
+  }) => http.post<LoginResponse>('/auth/oauth/callback', data),
 }
-

@@ -4,7 +4,7 @@
       <Icon icon="ph:lightning-bold" class="header-icon" />
       <span>快捷工作流指令 (按 ↑↓ 导航，Enter 确认，Esc 退出)</span>
     </div>
-    <div class="menu-list" ref="listRef">
+    <div ref="listRef" class="menu-list">
       <div
         v-for="(wf, idx) in filteredWorkflows"
         :key="wf.id"
@@ -22,9 +22,7 @@
         </div>
         <span class="item-tag">{{ isDirect(wf.id) ? '快捷启动' : '参数配置' }}</span>
       </div>
-      <div v-if="filteredWorkflows.length === 0" class="menu-empty">
-        未找到匹配的工作流
-      </div>
+      <div v-if="filteredWorkflows.length === 0" class="menu-empty">未找到匹配的工作流</div>
     </div>
   </div>
 </template>
@@ -57,16 +55,20 @@ function isDirect(id: string) {
 const filteredWorkflows = computed(() => {
   const q = props.query.trim().toLowerCase()
   if (!q) return chatStore.workflows
-  return chatStore.workflows.filter(w =>
-    w.title.toLowerCase().includes(q) ||
-    w.description.toLowerCase().includes(q) ||
-    w.id.toLowerCase().includes(q)
+  return chatStore.workflows.filter(
+    (w) =>
+      w.title.toLowerCase().includes(q) ||
+      w.description.toLowerCase().includes(q) ||
+      w.id.toLowerCase().includes(q),
   )
 })
 
-watch(() => props.query, () => {
-  selectedIndex.value = 0
-})
+watch(
+  () => props.query,
+  () => {
+    selectedIndex.value = 0
+  },
+)
 
 function selectItem(wf: WorkflowDef) {
   emit('select', wf)
@@ -81,7 +83,9 @@ function handleKeyDown(e: KeyboardEvent): boolean {
     return true
   } else if (e.key === 'ArrowUp') {
     e.preventDefault()
-    selectedIndex.value = (selectedIndex.value - 1 + filteredWorkflows.value.length) % Math.max(1, filteredWorkflows.value.length)
+    selectedIndex.value =
+      (selectedIndex.value - 1 + filteredWorkflows.value.length) %
+      Math.max(1, filteredWorkflows.value.length)
     scrollToActive()
     return true
   } else if (e.key === 'Enter') {
@@ -128,8 +132,14 @@ defineExpose({ handleKeyDown })
 }
 
 @keyframes slideUp {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .menu-header {
@@ -154,7 +164,8 @@ defineExpose({ handleKeyDown })
   padding: 4px;
 }
 
-.menu-item:hover, .menu-item.active {
+.menu-item:hover,
+.menu-item.active {
   background: var(--mf-primary-light);
 }
 

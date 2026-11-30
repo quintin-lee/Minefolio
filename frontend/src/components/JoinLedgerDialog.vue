@@ -80,12 +80,7 @@ async function handleJoin() {
     <template #footer>
       <div class="dialog-footer">
         <el-button @click="emit('update:visible', false)">取消</el-button>
-        <el-button
-          type="primary"
-          class="submit-btn"
-          :loading="submitting"
-          @click="handleJoin"
-        >
+        <el-button type="primary" class="submit-btn" :loading="submitting" @click="handleJoin">
           <template #icon>
             <Icon icon="ph:check-bold" width="15" />
           </template>

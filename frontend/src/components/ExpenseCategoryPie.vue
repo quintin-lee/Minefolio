@@ -1,6 +1,6 @@
 <template>
   <div class="expense-pie-wrap">
-    <div v-if="hasData" ref="chartRef" style="height: 100%; min-height: 280px; width: 100%;"></div>
+    <div v-if="hasData" ref="chartRef" style="height: 100%; min-height: 280px; width: 100%"></div>
     <el-empty v-else description="暂无分类支出数据" :image-size="64" />
   </div>
 </template>
@@ -10,7 +10,9 @@ import echarts, { type ECharts } from '@/utils/echarts'
 import { resolveChartPalette, useChartThemeSync } from '@/utils/echarts-theme'
 import { useDisplaySettingsStore } from '@/stores/display-settings'
 import { formatCurrency } from '@/utils/format'
-const props = defineProps<{ data: { name: string; amount: number; pct?: number; expense_type?: string; type?: string }[] }>()
+const props = defineProps<{
+  data: { name: string; amount: number; pct?: number; expense_type?: string; type?: string }[]
+}>()
 const displaySettings = useDisplaySettingsStore()
 const chartRef = ref<HTMLElement>()
 let chart: ECharts | null = null
@@ -38,7 +40,16 @@ const mergedCategories = computed(() => {
 
 const hasData = computed(() => mergedCategories.value.length > 0)
 
-const colors = ['#3b82f6', '#10b981', '#f59e0b', '#f43f5e', '#6366f1', '#fb923c', '#0ea5e9', '#94a3b8']
+const colors = [
+  '#3b82f6',
+  '#10b981',
+  '#f59e0b',
+  '#f43f5e',
+  '#6366f1',
+  '#fb923c',
+  '#0ea5e9',
+  '#94a3b8',
+]
 function ensureChart() {
   if (!hasData.value || chart || !chartRef.value) return
   const el = chartRef.value
@@ -76,32 +87,30 @@ let lastIsNarrow = false
 function handleResize() {
   if (chart) {
     chart.resize()
-    const nowNarrow = (chartRef.value?.clientWidth || 0) > 0 && (chartRef.value?.clientWidth || 0) < 360
+    const nowNarrow =
+      (chartRef.value?.clientWidth || 0) > 0 && (chartRef.value?.clientWidth || 0) < 360
     if (nowNarrow !== lastIsNarrow) {
       update()
     }
   }
 }
-watch(
-  hasData,
-  async (active) => {
-    if (!active) {
-      resizeObserver?.disconnect()
-      resizeObserver = null
-      chart?.dispose()
-      chart = null
-      return
-    }
-    await nextTick()
-    ensureChart()
-    attachResizeObserver()
-    update()
-  },
-)
+watch(hasData, async (active) => {
+  if (!active) {
+    resizeObserver?.disconnect()
+    resizeObserver = null
+    chart?.dispose()
+    chart = null
+    return
+  }
+  await nextTick()
+  ensureChart()
+  attachResizeObserver()
+  update()
+})
 watch(() => props.data, update, { deep: true })
 watch(() => displaySettings.showAmount, update)
 useChartThemeSync(update)
-function update() { 
+function update() {
   if (!chart) return
   const merged = mergedCategories.value
   if (!merged.length) {
@@ -114,7 +123,7 @@ function update() {
   const width = chartRef.value?.clientWidth || 0
   const isNarrow = width > 0 && width < 360
   lastIsNarrow = isNarrow
-  chart.setOption({ 
+  chart.setOption({
     animationDuration: 1000,
     tooltip: {
       trigger: 'item',
@@ -130,7 +139,7 @@ function update() {
         return `<div style="font-weight:bold;color:${p.color};margin-bottom:4px">${p.data.name}</div>
                 <div style="color:${P.textMuted}">金额: ${val}</div>
                 <div style="color:${P.textMuted}">占比: ${Number(p.data.pct ?? 0).toFixed(2)}%</div>`
-      }
+      },
     },
     legend: isNarrow
       ? {
@@ -154,35 +163,42 @@ function update() {
           itemHeight: 8,
           itemGap: 12,
         },
-    series: [{
-      type: 'pie',
-      radius: isNarrow ? ['38%', '60%'] : ['40%', '64%'],
-      center: isNarrow ? ['50%', '38%'] : ['35%', '48%'],
-      data: merged.map(d => ({
-        name: d.name,
-        value: d.amount,
-        pct: typeof d.pct === 'number' && Number.isFinite(d.pct) ? d.pct : (total > 0 ? (d.amount / total) * 100 : 0),
-      })),
-      avoidLabelOverlap: false,
-      itemStyle: { borderRadius: 4, borderColor: P.border, borderWidth: 2 },
-      label: { show: false, position: 'center' },
-      emphasis: {
-        label: {
-          show: true,
-          fontSize: 14,
-          fontWeight: 'bold',
-          color: P.textMain,
-          formatter: '{b}\n{d}%'
+    series: [
+      {
+        type: 'pie',
+        radius: isNarrow ? ['38%', '60%'] : ['40%', '64%'],
+        center: isNarrow ? ['50%', '38%'] : ['35%', '48%'],
+        data: merged.map((d) => ({
+          name: d.name,
+          value: d.amount,
+          pct:
+            typeof d.pct === 'number' && Number.isFinite(d.pct)
+              ? d.pct
+              : total > 0
+                ? (d.amount / total) * 100
+                : 0,
+        })),
+        avoidLabelOverlap: false,
+        itemStyle: { borderRadius: 4, borderColor: P.border, borderWidth: 2 },
+        label: { show: false, position: 'center' },
+        emphasis: {
+          label: {
+            show: true,
+            fontSize: 14,
+            fontWeight: 'bold',
+            color: P.textMain,
+            formatter: '{b}\n{d}%',
+          },
+          itemStyle: {
+            shadowBlur: 16,
+            shadowOffsetX: 0,
+            shadowColor: P.primaryLight,
+          },
         },
-        itemStyle: {
-          shadowBlur: 16,
-          shadowOffsetX: 0,
-          shadowColor: P.primaryLight
-        }
+        labelLine: { show: false },
+        color: colors,
       },
-      labelLine: { show: false },
-      color: colors
-    }] 
+    ],
   })
 }
 </script>

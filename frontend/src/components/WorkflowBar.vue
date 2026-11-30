@@ -40,12 +40,7 @@
       <div class="drawer-inner">
         <!-- Search & Filter -->
         <div class="drawer-search-row">
-          <el-input
-            v-model="searchQuery"
-            placeholder="搜索工作流..."
-            clearable
-            size="small"
-          >
+          <el-input v-model="searchQuery" placeholder="搜索工作流..." clearable size="small">
             <template #prefix>
               <Icon icon="ph:magnifying-glass" />
             </template>
@@ -109,15 +104,14 @@ function isPinned(id: string) {
 }
 
 const pinnedWorkflows = computed(() => {
-  return chatStore.workflows.filter(w => chatStore.pinnedWorkflowIds.includes(w.id))
+  return chatStore.workflows.filter((w) => chatStore.pinnedWorkflowIds.includes(w.id))
 })
 
 const drawerFilteredWorkflows = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
   if (!q) return chatStore.workflows
-  return chatStore.workflows.filter(w =>
-    w.title.toLowerCase().includes(q) ||
-    w.description.toLowerCase().includes(q)
+  return chatStore.workflows.filter(
+    (w) => w.title.toLowerCase().includes(q) || w.description.toLowerCase().includes(q),
   )
 })
 
@@ -303,7 +297,8 @@ onMounted(async () => {
   transition: color 0.15s ease;
 }
 
-.pin-action-btn:hover, .pin-action-btn.pinned {
+.pin-action-btn:hover,
+.pin-action-btn.pinned {
   color: #f59e0b;
 }
 

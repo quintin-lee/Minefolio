@@ -301,6 +301,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Lint frontend
+        run: npm run lint
+
+      - name: Check frontend formatting
+        run: npm run format:check
+
       - name: Run unit tests with coverage gate
         run: npm run test:coverage
 

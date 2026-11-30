@@ -35,8 +35,8 @@ describe('Workflow SSE message IDs and assertStreamResponseOk', () => {
               'event: delta\ndata: {"content":"报告正文"}\n\n',
               'event: assistant_message_id\ndata: {"id":202}\n\n',
               'event: workflow_complete\ndata: {}\n\n',
-            ].join('')
-          )
+            ].join(''),
+          ),
         )
         controller.close()
       },
@@ -50,12 +50,15 @@ describe('Workflow SSE message IDs and assertStreamResponseOk', () => {
     }) as any
 
     const chunks = []
-    for await (const chunk of runWorkflowStream({ workflow_id: 'wf_monthly_review', session_id: 1 })) {
+    for await (const chunk of runWorkflowStream({
+      workflow_id: 'wf_monthly_review',
+      session_id: 1,
+    })) {
       chunks.push(chunk)
     }
 
-    const userIdChunk = chunks.find(c => c.type === 'user_message_id')
-    const assistantIdChunk = chunks.find(c => c.type === 'assistant_message_id')
+    const userIdChunk = chunks.find((c) => c.type === 'user_message_id')
+    const assistantIdChunk = chunks.find((c) => c.type === 'assistant_message_id')
     expect(userIdChunk?.id).toBe('101')
     expect(assistantIdChunk?.id).toBe(202)
   })
@@ -68,7 +71,9 @@ describe('Workflow SSE message IDs and assertStreamResponseOk', () => {
       json: vi.fn().mockResolvedValue({ error: 'Forbidden: read-only ledger access' }),
     } as unknown as Response
 
-    await expect(assertStreamResponseOk(resp403)).rejects.toThrow('Forbidden: read-only ledger access')
+    await expect(assertStreamResponseOk(resp403)).rejects.toThrow(
+      'Forbidden: read-only ledger access',
+    )
 
     const encoder = new TextEncoder()
     const sseBody = new ReadableStream<Uint8Array>({
@@ -105,8 +110,8 @@ describe('Workflow SSE message IDs and assertStreamResponseOk', () => {
               'event: delta\ndata: {"content":"分析完成"}\n\n',
               'event: assistant_message_id\ndata: {"id":"302"}\n\n',
               'event: workflow_complete\ndata: {}\n\n',
-            ].join('')
-          )
+            ].join(''),
+          ),
         )
         controller.close()
       },
@@ -123,8 +128,8 @@ describe('Workflow SSE message IDs and assertStreamResponseOk', () => {
     store.currentSessionId = 1
     await store.runWorkflow('wf_monthly_review')
 
-    const userMsg = store.messages.find(m => m.role === 'user')
-    const assistantMsg = store.messages.find(m => m.role === 'assistant')
+    const userMsg = store.messages.find((m) => m.role === 'user')
+    const assistantMsg = store.messages.find((m) => m.role === 'assistant')
     expect(userMsg?.server_id).toBe(301)
     expect(assistantMsg?.server_id).toBe(302)
   })

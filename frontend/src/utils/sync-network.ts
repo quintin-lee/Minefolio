@@ -56,7 +56,7 @@ export function registerNetworkListeners(onSync: SyncTrigger): () => void {
   Promise.resolve(
     Network.addListener('networkStatusChange', (status) => {
       if (!disposed && status.connected) void onSync()
-    })
+    }),
   )
     .then((handle) => {
       if (disposed) {
@@ -72,7 +72,7 @@ export function registerNetworkListeners(onSync: SyncTrigger): () => void {
     .then(({ App }) =>
       App.addListener('appStateChange', (state: { isActive: boolean }) => {
         if (!disposed && state.isActive) void onSync()
-      })
+      }),
     )
     .then((handle) => {
       if (disposed) {

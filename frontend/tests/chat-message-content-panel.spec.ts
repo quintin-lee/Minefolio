@@ -10,7 +10,7 @@ describe('ChatMessageContent panel extraction', () => {
         messageId: 10,
         content,
         isStreaming: false,
-        extractedItemIds: ['mmd-0']
+        extractedItemIds: ['mmd-0'],
       },
       global: {
         stubs: {
@@ -19,9 +19,9 @@ describe('ChatMessageContent panel extraction', () => {
           ActionCard: true,
           WorkflowConfigCard: true,
           WorkflowProgressCard: true,
-          Icon: true
-        }
-      }
+          Icon: true,
+        },
+      },
     })
     const refBtn = wrapper.find('.panel-ref-pill')
     expect(refBtn.exists()).toBe(true)
@@ -36,7 +36,7 @@ describe('ChatMessageContent panel extraction', () => {
         messageId: 10,
         content,
         isStreaming: true,
-        extractedItemIds: ['mmd-0']
+        extractedItemIds: ['mmd-0'],
       },
       global: {
         stubs: {
@@ -45,9 +45,9 @@ describe('ChatMessageContent panel extraction', () => {
           ActionCard: true,
           WorkflowConfigCard: true,
           WorkflowProgressCard: true,
-          Icon: true
-        }
-      }
+          Icon: true,
+        },
+      },
     })
     expect(wrapper.find('.panel-ref-pill').exists()).toBe(false)
   })

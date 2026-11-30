@@ -33,7 +33,8 @@ describe('Frontend Audit Phase 1 fixes', () => {
     expect(src).toMatch(/securityLevel:\s*['"]strict['"]/)
     expect(src).not.toMatch(/HTML_INTEGRATION_POINTS/)
 
-    const dirty = '<svg><style>.n{fill:red}</style><foreignObject><div><img src="x" onerror="alert(1)">Hello</div></foreignObject><script>alert(2)</script></svg>'
+    const dirty =
+      '<svg><style>.n{fill:red}</style><foreignObject><div><img src="x" onerror="alert(1)">Hello</div></foreignObject><script>alert(2)</script></svg>'
     const clean = sanitizeMermaidSvg(dirty)
     expect(clean).not.toContain('onerror')
     expect(clean).not.toContain('<script')
@@ -51,7 +52,10 @@ describe('Frontend Audit Phase 1 fixes', () => {
   })
 
   it('PasswordSettings passes plaintext passwords to auth.changePassword (no double encryption)', async () => {
-    const src = readFileSync(resolve(process.cwd(), 'src/components/settings/PasswordSettings.vue'), 'utf8')
+    const src = readFileSync(
+      resolve(process.cwd(), 'src/components/settings/PasswordSettings.vue'),
+      'utf8',
+    )
     expect(src).not.toMatch(/encryptText/)
     expect(src).toMatch(/auth\.changePassword\(form\.old_password,\s*form\.new_password\)/)
   })
@@ -85,7 +89,10 @@ describe('Frontend Audit Phase 1 fixes', () => {
     await checkbox.trigger('change')
     expect(store.showAmount).toBe(true)
 
-    const mobileSrc = readFileSync(resolve(process.cwd(), 'src/views-mobile/SettingsMobile.vue'), 'utf8')
+    const mobileSrc = readFileSync(
+      resolve(process.cwd(), 'src/views-mobile/SettingsMobile.vue'),
+      'utf8',
+    )
     expect(mobileSrc).toMatch(/:model-value="displaySettings\.showAmount"/)
     expect(mobileSrc).not.toMatch(/handleShowAmountToggle/)
   })

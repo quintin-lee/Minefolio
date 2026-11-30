@@ -48,13 +48,7 @@
 
     <template #footer>
       <div class="dialog-footer-actions">
-        <el-button
-          :loading="testing"
-          :disabled="saving"
-          @click="handleTest"
-        >
-          测试连接
-        </el-button>
+        <el-button :loading="testing" :disabled="saving" @click="handleTest"> 测试连接 </el-button>
         <el-button
           v-if="isCustom"
           type="info"
@@ -64,12 +58,7 @@
         >
           恢复默认
         </el-button>
-        <el-button
-          type="primary"
-          :loading="saving"
-          :disabled="testing"
-          @click="handleSave"
-        >
+        <el-button type="primary" :loading="saving" :disabled="testing" @click="handleSave">
           保存并应用
         </el-button>
       </div>
@@ -97,7 +86,15 @@ const visible = computed({
   set: (val: boolean) => emit('update:modelValue', val),
 })
 
-const { serverUrl, isCustom, setUrl, resetUrl, testConnection, isValidServerUrl, normalizeServerUrl } = useServerUrl()
+const {
+  serverUrl,
+  isCustom,
+  setUrl,
+  resetUrl,
+  testConnection,
+  isValidServerUrl,
+  normalizeServerUrl,
+} = useServerUrl()
 
 const inputUrl = ref('')
 const testing = ref(false)
@@ -109,11 +106,14 @@ function handleOpen() {
   testResult.value = null
 }
 
-watch(() => props.modelValue, (open) => {
-  if (open) {
-    handleOpen()
-  }
-})
+watch(
+  () => props.modelValue,
+  (open) => {
+    if (open) {
+      handleOpen()
+    }
+  },
+)
 
 async function handleTest() {
   const target = inputUrl.value.trim()

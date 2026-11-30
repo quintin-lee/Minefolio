@@ -10,13 +10,7 @@
     <el-tabs v-model="activeTab" class="skill-tabs">
       <!-- Tab 1: L1 Metadata -->
       <el-tab-pane label="基础元数据" name="l1">
-        <el-form
-          ref="formRef"
-          :model="form"
-          :rules="rules"
-          label-position="top"
-          class="meta-form"
-        >
+        <el-form ref="formRef" :model="form" :rules="rules" label-position="top" class="meta-form">
           <el-form-item label="技能唯一标识 (name)" prop="name">
             <el-input
               v-model="form.name"
@@ -29,7 +23,8 @@
               </template>
             </el-input>
             <div class="field-hint">
-              由小写字母、数字与连字符构成（如 <code>financial-health-auditor</code>），保存后不可修改。
+              由小写字母、数字与连字符构成（如
+              <code>financial-health-auditor</code>），保存后不可修改。
             </div>
           </el-form-item>
 
@@ -72,11 +67,7 @@
           </div>
 
           <el-form-item label="启用状态">
-            <el-switch
-              v-model="formEnabled"
-              active-text="启用"
-              inactive-text="禁用"
-            />
+            <el-switch v-model="formEnabled" active-text="启用" inactive-text="禁用" />
           </el-form-item>
         </el-form>
       </el-tab-pane>
@@ -104,16 +95,12 @@
             class="markdown-editor"
           />
 
-          <el-alert
-            type="info"
-            :closable="false"
-            show-icon
-            class="l2-tip"
-          >
+          <el-alert type="info" :closable="false" show-icon class="l2-tip">
             <template #title>
               <span>编写专业 Skill 的提示</span>
             </template>
-            明确列出该领域分析的核对指标、公式步骤（如现金流倍数、最大回撤测算）以及返回格式，模型将在使用 <code>use_skill</code> 时自动阅读本段指令。
+            明确列出该领域分析的核对指标、公式步骤（如现金流倍数、最大回撤测算）以及返回格式，模型将在使用
+            <code>use_skill</code> 时自动阅读本段指令。
           </el-alert>
         </div>
       </el-tab-pane>
@@ -121,16 +108,12 @@
       <!-- Tab 3: L3 Execution Config -->
       <el-tab-pane label="执行配置" name="l3">
         <div class="l3-container">
-          <el-alert
-            type="warning"
-            :closable="false"
-            show-icon
-            class="l3-security-alert"
-          >
+          <el-alert type="warning" :closable="false" show-icon class="l3-security-alert">
             <template #title>
               <span>安全规范：本地沙箱进程执行 (L3 Process)</span>
             </template>
-            仅实例管理员有权配置本地脚本进程执行路径。纯提示词型技能无需填写此页，留空即可按标准 L2 指令执行。
+            仅实例管理员有权配置本地脚本进程执行路径。纯提示词型技能无需填写此页，留空即可按标准 L2
+            指令执行。
           </el-alert>
 
           <el-form label-position="top" class="l3-form">
@@ -140,7 +123,9 @@
                 placeholder="例如: scripts/tax_calc.py 或 bin/tax_tool (相对路径)"
                 clearable
               />
-              <div class="field-hint">相对于工作根目录的相对路径（禁止以 / 开头或包含 .. 穿越）。</div>
+              <div class="field-hint">
+                相对于工作根目录的相对路径（禁止以 / 开头或包含 .. 穿越）。
+              </div>
             </el-form-item>
 
             <el-form-item label="工作根目录 (exec_root)">
@@ -153,17 +138,11 @@
 
             <div class="form-row-2">
               <el-form-item label="默认附加参数 (exec_args)">
-                <el-input
-                  v-model="form.exec_args"
-                  placeholder="--format=json --strict"
-                />
+                <el-input v-model="form.exec_args" placeholder="--format=json --strict" />
               </el-form-item>
 
               <el-form-item label="环境变量 (exec_env, KEY=VAL 换行)">
-                <el-input
-                  v-model="form.exec_env"
-                  placeholder="ENV=production"
-                />
+                <el-input v-model="form.exec_env" placeholder="ENV=production" />
               </el-form-item>
             </div>
 
@@ -197,11 +176,7 @@
         <div class="test-container">
           <div class="test-header">
             <span class="test-title">调试运行技能 (Test Runner)</span>
-            <el-button
-              type="primary"
-              :loading="testing"
-              @click="handleRunTest"
-            >
+            <el-button type="primary" :loading="testing" @click="handleRunTest">
               <Icon icon="ph:play-fill" class="btn-icon" />
               运行测试
             </el-button>
@@ -247,9 +222,7 @@
     <template #footer>
       <div class="drawer-footer">
         <el-button @click="visible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="handleSave">
-          保存技能
-        </el-button>
+        <el-button type="primary" :loading="saving" @click="handleSave"> 保存技能 </el-button>
       </div>
     </template>
   </el-drawer>
@@ -331,12 +304,8 @@ const rules: FormRules = {
       trigger: 'blur',
     },
   ],
-  description: [
-    { required: true, message: '技能描述为必填项', trigger: 'blur' },
-  ],
-  category: [
-    { required: true, message: '请选择技能分类', trigger: 'change' },
-  ],
+  description: [{ required: true, message: '技能描述为必填项', trigger: 'blur' }],
+  category: [{ required: true, message: '请选择技能分类', trigger: 'change' }],
 }
 
 function openCreate() {

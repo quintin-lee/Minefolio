@@ -29,11 +29,17 @@ describe('mobile layout responsiveness & accessibility', () => {
   })
 
   it('AssetsMobile preserves scroll-chain ergonomics and prevents long asset names from squeezing amounts', () => {
-    const assetsSrc = readFileSync(resolve(process.cwd(), 'src/views-mobile/AssetsMobile.vue'), 'utf8')
+    const assetsSrc = readFileSync(
+      resolve(process.cwd(), 'src/views-mobile/AssetsMobile.vue'),
+      'utf8',
+    )
     expect(assetsSrc).toContain('overscroll-behavior-y: auto;')
     expect(assetsSrc).toMatch(/\.asset-info\s*\{[^}]*min-width:\s*0/s)
 
-    const pieSrc = readFileSync(resolve(process.cwd(), 'src/components/ExpenseCategoryPie.vue'), 'utf8')
+    const pieSrc = readFileSync(
+      resolve(process.cwd(), 'src/components/ExpenseCategoryPie.vue'),
+      'utf8',
+    )
     expect(pieSrc).toContain('isNarrow')
     expect(pieSrc).toContain('< 360')
   })

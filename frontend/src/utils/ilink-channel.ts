@@ -18,7 +18,7 @@ const ILINK_STATUS_LABELS: Record<string, string> = {
   disabled: '已停用',
   session_expired: '登录态过期',
   expired: '登录态过期',
-  error: '异常'
+  error: '异常',
 }
 
 export function parseIlinkTimestampMs(ts?: string | null): number {
@@ -30,7 +30,7 @@ export function parseIlinkTimestampMs(ts?: string | null): number {
     return NaN
   }
 
-  let normalized = trimmed
+  let normalized: string
   if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(trimmed)) {
     normalized = trimmed.replace(' ', 'T') + 'Z'
   } else {
@@ -61,7 +61,7 @@ export function formatIlinkInboundTime(ts?: string | null): string {
 
 export function classifyIlinkChannelStatus(
   st?: IlinkChannelStatus | null,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
 ): IlinkReadiness {
   if (!st || !st.has_instance) {
     return { level: 'danger', reason: 'not_bound' }
@@ -70,9 +70,7 @@ export function classifyIlinkChannelStatus(
     return {
       level: 'warning',
       reason:
-        !st.status || st.status === 'disabled' || st.status === 'active'
-          ? 'disabled'
-          : st.status
+        !st.status || st.status === 'disabled' || st.status === 'active' ? 'disabled' : st.status,
     }
   }
   if (st.status !== 'active') {
