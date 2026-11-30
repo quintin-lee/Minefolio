@@ -1,0 +1,199 @@
+#include "common/sql_builder.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+static void
+test_basic_build_and_types(void)
+{
+    char             buf[256];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, buf, sizeof(buf));
+
+    mf_sql_append(&qb, "SELECT * FROM items WHERE user_id=? AND price=? AND tag=?");
+    mf_sql_bind_i64(&qb, 42);
+    mf_sql_bind_f64(&qb, "%.2f", 12.34);
+    mf_sql_bind_str(&qb, "stock");
+    mf_sql_appendf(&qb, " AND active=%d", 1);
+
+    assert(mf_sql_ok(&qb));
+    assert(strcmp(mf_sql_str(&qb),
+                  "SELECT * FROM items WHERE user_id=? AND price=? AND tag=? AND active=1") == 0);
+    assert(mf_sql_param_count(&qb) == 3);
+
+    const char* const* params = mf_sql_params(&qb);
+    assert(strcmp(params[0], "42") == 0);
+    assert(strcmp(params[1], "12.34") == 0);
+    assert(strcmp(params[2], "stock") == 0);
+    assert(params[3] == NULL);
+}
+
+static void
+test_clause_reuse_with_leading_select_params(void)
+{
+    mf_sql_clause_t where;
+    mf_sql_clause_init(&where);
+    mf_sql_clause_append(&where, "a.user_id=?");
+    mf_sql_clause_bind_i64(&where, 7);
+    mf_sql_clause_append(&where, " AND a.category_id=?");
+    mf_sql_clause_bind_str(&where, "cat-1");
+
+    const int64_t ids[2] = {101, 202};
+    mf_sql_clause_append(&where, " AND a.id IN ");
+    mf_sql_clause_append_in_i64(&where, ids, 2);
+    assert(mf_sql_clause_ok(&where));
+
+    char             list_buf[512];
+    mf_sql_builder_t list_qb;
+    mf_sql_init(&list_qb, list_buf, sizeof(list_buf));
+    mf_sql_append(&list_qb, "SELECT mask(?, ?) AS m, a.* FROM assets a WHERE ");
+    mf_sql_bind_i64(&list_qb, 9);
+    mf_sql_bind_i64(&list_qb, 9);
+    mf_sql_append_clause(&list_qb, &where);
+    mf_sql_append(&list_qb, " LIMIT ? OFFSET ?");
+    mf_sql_bind_i64(&list_qb, 20);
+    mf_sql_bind_i64(&list_qb, 0);
+
+    char             cnt_buf[512];
+    mf_sql_builder_t cnt_qb;
+    mf_sql_init(&cnt_qb, cnt_buf, sizeof(cnt_buf));
+    mf_sql_append(&cnt_qb, "SELECT COUNT(*) AS cnt FROM assets a WHERE ");
+    mf_sql_append_clause(&cnt_qb, &where);
+
+    assert(mf_sql_ok(&list_qb));
+    assert(mf_sql_ok(&cnt_qb));
+    assert(strcmp(mf_sql_str(&list_qb),
+                  "SELECT mask(?, ?) AS m, a.* FROM assets a WHERE "
+                  "a.user_id=? AND a.category_id=? AND a.id IN (?,?) LIMIT ? OFFSET ?") == 0);
+    assert(strcmp(mf_sql_str(&cnt_qb),
+                  "SELECT COUNT(*) AS cnt FROM assets a WHERE "
+                  "a.user_id=? AND a.category_id=? AND a.id IN (?,?)") == 0);
+
+    assert(mf_sql_param_count(&list_qb) == 8);
+    const char* const* lp = mf_sql_params(&list_qb);
+    assert(strcmp(lp[0], "9") == 0);
+    assert(strcmp(lp[1], "9") == 0);
+    assert(strcmp(lp[2], "7") == 0);
+    assert(strcmp(lp[3], "cat-1") == 0);
+    assert(strcmp(lp[4], "101") == 0);
+    assert(strcmp(lp[5], "202") == 0);
+    assert(strcmp(lp[6], "20") == 0);
+    assert(strcmp(lp[7], "0") == 0);
+    assert(lp[8] == NULL);
+
+    assert(mf_sql_param_count(&cnt_qb) == 4);
+    const char* const* cp = mf_sql_params(&cnt_qb);
+    assert(strcmp(cp[0], "7") == 0);
+    assert(strcmp(cp[1], "cat-1") == 0);
+    assert(strcmp(cp[2], "101") == 0);
+    assert(strcmp(cp[3], "202") == 0);
+    assert(cp[4] == NULL);
+}
+
+static void
+test_bind_str_copy_loop_isolation(void)
+{
+    char             buf[256];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, buf, sizeof(buf));
+    mf_sql_append(&qb, "SELECT * FROM t WHERE a IN (?,?,?)");
+
+    for (int i = 0; i < 3; i++) {
+        char tmp[16];
+        snprintf(tmp, sizeof(tmp), "item-%d", i);
+        mf_sql_bind_str_copy(&qb, tmp);
+        memset(tmp, 'X', sizeof(tmp) - 1);
+    }
+
+    assert(mf_sql_ok(&qb));
+    const char* const* params = mf_sql_params(&qb);
+    assert(strcmp(params[0], "item-0") == 0);
+    assert(strcmp(params[1], "item-1") == 0);
+    assert(strcmp(params[2], "item-2") == 0);
+    assert(params[3] == NULL);
+}
+
+static void
+test_update_set_helpers(void)
+{
+    char             buf[256];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, buf, sizeof(buf));
+    bool has_set = false;
+
+    mf_sql_append(&qb, "UPDATE jobs SET ");
+    mf_sql_set_str(&qb, &has_set, "name", "daily");
+    mf_sql_set_i64(&qb, &has_set, "enabled", 1);
+    mf_sql_set_raw(&qb, &has_set, "updated_at=CURRENT_TIMESTAMP");
+    mf_sql_append(&qb, " WHERE id=?");
+    mf_sql_bind_i64(&qb, 55);
+
+    assert(mf_sql_ok(&qb));
+    assert(has_set);
+    assert(strcmp(mf_sql_str(&qb),
+                  "UPDATE jobs SET name=?, enabled=?, updated_at=CURRENT_TIMESTAMP WHERE id=?") ==
+           0);
+    const char* const* params = mf_sql_params(&qb);
+    assert(strcmp(params[0], "daily") == 0);
+    assert(strcmp(params[1], "1") == 0);
+    assert(strcmp(params[2], "55") == 0);
+    assert(params[3] == NULL);
+}
+
+static void
+test_sticky_overflow_sql_params_arena(void)
+{
+    /* 1. SQL buffer overflow */
+    {
+        char             small_buf[16];
+        mf_sql_builder_t qb;
+        mf_sql_init(&qb, small_buf, sizeof(small_buf));
+        mf_sql_append(&qb, "SELECT * FROM a_very_long_table_name");
+        assert(!mf_sql_ok(&qb));
+        /* Subsequent small append must not clear overflow */
+        mf_sql_append(&qb, "x");
+        assert(!mf_sql_ok(&qb));
+    }
+
+    /* 2. Param array overflow (> MF_SQL_MAX_PARAMS) */
+    {
+        char             buf[256];
+        mf_sql_builder_t qb;
+        mf_sql_init(&qb, buf, sizeof(buf));
+        for (int i = 0; i < MF_SQL_MAX_PARAMS; i++) {
+            mf_sql_bind_str(&qb, "x");
+        }
+        assert(mf_sql_ok(&qb));
+        mf_sql_bind_str(&qb, "overflow");
+        assert(!mf_sql_ok(&qb));
+        assert(mf_sql_param_count(&qb) == MF_SQL_MAX_PARAMS);
+    }
+
+    /* 3. Arena exhaustion */
+    {
+        char             buf[256];
+        mf_sql_builder_t qb;
+        mf_sql_init(&qb, buf, sizeof(buf));
+        char big[600];
+        memset(big, 'a', sizeof(big) - 1);
+        big[sizeof(big) - 1] = '\0';
+        mf_sql_bind_str_copy(&qb, big);
+        assert(mf_sql_ok(&qb));
+        mf_sql_bind_str_copy(&qb, big);
+        assert(!mf_sql_ok(&qb));
+    }
+}
+
+int
+main(void)
+{
+    printf("Running test_sql_builder...\n");
+    test_basic_build_and_types();
+    test_clause_reuse_with_leading_select_params();
+    test_bind_str_copy_loop_isolation();
+    test_update_set_helpers();
+    test_sticky_overflow_sql_params_arena();
+    printf("test_sql_builder PASSED.\n");
+    return 0;
+}
