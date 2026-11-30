@@ -7,6 +7,7 @@
 #include "services/market/quote_driver.h"
 #include "services/report_asset_service.h"
 #include "domain/auth/repository.h"
+#include "infrastructure/repositories/asset_repo_impl.h"
 #include "infrastructure/repositories/ledger_snapshot_repo_impl.h"
 #include "infrastructure/repositories/market_repo_impl.h"
 #include "services/market/exchange_rate_service.h"
@@ -425,6 +426,35 @@ int main(void) {
         assert(fabs(yh_bars[0].prev_close - 260.0) < 1e-6);
         assert(fabs(yh_bars[0].close_price - 264.72) < 1e-6);
 
+        /* Tencent symbol normalization (uppercase prefix, 5-digit HK, whitespace trim) */
+        char norm_sym[64];
+        driver_tencent_normalize_symbol("SH600519", norm_sym, sizeof(norm_sym));
+        assert(strcmp(norm_sym, "sh600519") == 0);
+        driver_tencent_normalize_symbol("HK00700", norm_sym, sizeof(norm_sym));
+        assert(strcmp(norm_sym, "hk00700") == 0);
+        driver_tencent_normalize_symbol("00700", norm_sym, sizeof(norm_sym));
+        assert(strcmp(norm_sym, "hk00700") == 0);
+        driver_tencent_normalize_symbol(" USAAPL ", norm_sym, sizeof(norm_sym));
+        assert(strcmp(norm_sym, "usAAPL") == 0);
+
+        /* Sina domestic gold AU0 JSONP kline parser */
+        const char* sina_au_jsonp =
+            "/* comment */var=(["
+            "{\"d\":\"2026-11-26\",\"o\":\"760.0\",\"c\":\"770.0\"},"
+            "{\"d\":\"2026-11-27\",\"o\":\"766.9\",\"c\":\"785.84\"},"
+            "{\"d\":\"2026-11-30\",\"o\":\"788.0\",\"c\":\"785.70\"}"
+            "]);";
+        market_history_bar_t sina_bars[4];
+        int                  sina_cnt = 0;
+        assert(driver_eastmoney_parse_sina_gold_kline(
+                   sina_au_jsonp, "2026-11-27", "2026-11-30", sina_bars, 4, &sina_cnt) == 0);
+        assert(sina_cnt == 2);
+        assert(strcmp(sina_bars[0].date, "2026-11-27") == 0);
+        assert(fabs(sina_bars[0].prev_close - 770.0) < 1e-6);
+        assert(fabs(sina_bars[0].close_price - 785.84) < 1e-6);
+        assert(strcmp(sina_bars[1].date, "2026-11-30") == 0);
+        assert(fabs(sina_bars[1].close_price - 785.70) < 1e-6);
+
         printf("PASS: test_historical_quote_parsers\n");
     }
 
@@ -598,6 +628,12 @@ int main(void) {
         assert(db_get_int(bf_res, "days_rebuilt") == 4);
         csilk_json_free(bf_res);
 
+        /* Verify asset.net_value updated from stale 10.0 to latest backfilled bar 10.80 */
+        csilk_json_t* fresh_asset = asset_get_raw(pool, uid, aid);
+        assert(fresh_asset && csilk_json_array_size(fresh_asset) == 1);
+        assert(fabs(db_get_num(csilk_json_array_get(fresh_asset, 0), "net_value") - 10.80) < 1e-4);
+        csilk_json_free(fresh_asset);
+
         query_daily_pnl_cmd_t dcmd = {.user_id = uid,
                                       .ledger_id = lid,
                                       .asset_id = aid,
@@ -623,6 +659,18 @@ int main(void) {
         assert(tx_usecase_delete(pool, &dtx_cmd, &tres) == 0);
         assert(portfolio_usecase_get_daily_pnl_history(pool, &dcmd, &d_resp, &pres) == 0);
         assert(fabs(db_get_num(d_resp, "period_pnl") - 75.0) < 1e-2);
+        csilk_json_free(d_resp);
+
+        /* Verify latest_pnl_date returned even when querying empty next month 2026-04 */
+        query_daily_pnl_cmd_t empty_m = {.user_id = uid,
+                                         .ledger_id = lid,
+                                         .asset_id = aid,
+                                         .month = "2026-04",
+                                         .base_currency = "CNY"};
+        assert(portfolio_usecase_get_daily_pnl_history(pool, &empty_m, &d_resp, &pres) == 0);
+        assert(csilk_json_array_size(csilk_json_get(d_resp, "days")) == 0);
+        const char* latest_d = csilk_json_get_string(d_resp, "latest_pnl_date");
+        assert(latest_d && strcmp(latest_d, "2026-03-05") == 0);
         csilk_json_free(d_resp);
 
         unsetenv("MINEFOLIO_MARKET_MOCK_HISTORY");
