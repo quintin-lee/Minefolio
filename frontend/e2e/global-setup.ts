@@ -23,6 +23,14 @@ function mockState() {
 }
 
 export default async function globalSetup(_config: FullConfig) {
+  // 在 CI 中只跑 chromium-mobile（见 ci.yml），桌面用例依赖本地已部署服务，
+  // 无需尝试远程登录；直接写 mock state 避免无谓的 127.0.0.1 连接与日志噪音。
+  if (process.env.CI) {
+    fs.writeFileSync(AUTH_PATH, JSON.stringify(mockState()))
+    console.log('[globalSetup] CI detected; using mock storageState (desktop project skipped)')
+    return
+  }
+
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage()

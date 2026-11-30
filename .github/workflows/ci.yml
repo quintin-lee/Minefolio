@@ -327,7 +327,9 @@ jobs:
           npx playwright install --with-deps chromium
 
       - name: Run E2E tests
-        run: npm run test:e2e
+        # Desktop E2E targets a locally deployed service (127.0.0.1) that CI
+        # does not provision; run only the offline mobile project here.
+        run: npm run test:e2e -- --project=chromium-mobile
 
       - name: Upload Playwright traces
         if: failure()
