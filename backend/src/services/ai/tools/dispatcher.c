@@ -5,65 +5,28 @@
 #include "services/ai/tools/validation.h"
 #include "services/ai/tools/mcp/mcp_bridge.h"
 #include "services/ai/policy/policy.h"
+#include "services/ai/policy/permission.h"
 #include "services/ai/policy/audit.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
+/**
+ * @brief 判断工具在纯比例隐私模式下是否应被禁止写拦截。
+ *
+ * 直接基于工具元属性（is_mutation / permission）及统一权限等级判定，
+ * 避免手工名称白/黑名单随工具演进产生拼写或漏配漂移；仅显式声明
+ * ratio_only_allowed 的非资金结构类工具（分类/标签/记忆）允许放行。
+ */
 static bool
-is_ratio_only_blocked_write_tool(const char* tool_name)
+is_ratio_only_blocked_write_tool(const ai_tool_t* tool, const char* tool_name)
 {
-    if (!tool_name || !tool_name[0]) {
+    if (!tool || tool->ratio_only_allowed) {
         return false;
     }
-    static const char* blocked[] = {
-        "propose_daily_expense",
-        "confirm_proposed_daily_expense",
-        "propose_update_daily_expense",
-        "confirm_proposed_update_daily_expense",
-        "propose_delete_daily_expense",
-        "confirm_proposed_delete_daily_expense",
-        "propose_transfer",
-        "confirm_proposed_transfer",
-        "propose_transaction",
-        "confirm_proposed_transaction",
-        "propose_update_transaction",
-        "confirm_proposed_update_transaction",
-        "propose_delete_transaction",
-        "confirm_proposed_delete_transaction",
-        "propose_batch_actions",
-        "confirm_proposed_batch",
-        "confirm_proposed_batch_actions",
-        "propose_create_asset",
-        "confirm_proposed_create_asset",
-        "propose_update_asset",
-        "confirm_proposed_update_asset",
-        "propose_delete_asset",
-        "confirm_proposed_delete_asset",
-        "propose_set_budget",
-        "confirm_proposed_set_budget",
-        "propose_delete_budget",
-        "confirm_proposed_delete_budget",
-        "propose_savings_goal",
-        "confirm_proposed_savings_goal",
-        "propose_delete_savings_goal",
-        "confirm_proposed_delete_savings_goal",
-        "propose_create_dca_plan",
-        "confirm_proposed_create_dca_plan",
-        "propose_update_dca_plan",
-        "confirm_proposed_update_dca_plan",
-        "propose_toggle_dca_plan",
-        "confirm_proposed_toggle_dca_plan",
-        "propose_delete_dca_plan",
-        "confirm_proposed_delete_dca_plan",
-    };
-    for (size_t i = 0; i < sizeof(blocked) / sizeof(blocked[0]); i++) {
-        if (strcmp(tool_name, blocked[i]) == 0) {
-            return true;
-        }
-    }
-    return false;
+    return tool->is_mutation || tool->permission >= AI_PERM_WRITE ||
+           ai_permission_get_level(tool_name) >= AI_PERM_WRITE;
 }
 
 static bool
@@ -226,7 +189,8 @@ ai_tool_dispatch_parsed(const ai_tool_context_t* ctx,
         return strdup("{\"error\":\"internal_only_tool: blocked from model dispatch\"}");
     }
 
-    if (privacy_mode == AI_PRIVACY_RATIO_ONLY && is_ratio_only_blocked_write_tool(tool_name)) {
+    if (privacy_mode == AI_PRIVACY_RATIO_ONLY &&
+        is_ratio_only_blocked_write_tool(tool, tool_name)) {
         ai_audit_record_t audit = {
             .stage = AI_AUDIT_STAGE_REJECTION,
             .actor_id = ctx->user_id,
@@ -247,10 +211,9 @@ ai_tool_dispatch_parsed(const ai_tool_context_t* ctx,
                  "Blocked financial write proposal under ratio_only privacy mode");
         ai_audit_log(&audit);
 
-        return strdup(
-            "{\"error\":\"当前已开启 AI "
-            "纯比例隐私模式（ratio_only），已禁止读取历史金额或执行资金写入提案；"
-            "如需记账/修改记录，请关闭纯比例模式或切换本地模型。\"}");
+        return strdup("{\"error\":\"当前已开启 AI "
+                      "纯比例隐私模式（ratio_only），已禁止读取历史金额或执行资金写入提案；"
+                      "如需记账/修改记录，请关闭纯比例模式或切换本地模型。\"}");
     }
 
     /* 3. 参数模式校验 (Schema Validator) */

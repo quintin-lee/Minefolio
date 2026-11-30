@@ -37,9 +37,7 @@ exec_list_user_memories(const ai_tool_t*         tool,
 }
 
 static char*
-exec_save_user_memory(const ai_tool_t*         tool,
-                      const ai_tool_context_t* ctx,
-                      const csilk_json_t*      args)
+exec_save_user_memory(const ai_tool_t* tool, const ai_tool_context_t* ctx, const csilk_json_t* args)
 {
     (void)tool;
     if (!ai_tool_ctx_valid(ctx)) {
@@ -58,7 +56,8 @@ exec_save_user_memory(const ai_tool_t*         tool,
     }
 
     char clean_content[512];
-    ai_user_memory_sanitize_text(raw_content ? raw_content : "", clean_content, sizeof(clean_content));
+    ai_user_memory_sanitize_text(
+        raw_content ? raw_content : "", clean_content, sizeof(clean_content));
     if (!clean_content[0]) {
         return ai_tool_json_error("content cannot be empty", 1002);
     }
@@ -176,55 +175,74 @@ exec_delete_user_memory(const ai_tool_t*         tool,
 
 static const ai_tool_spec_t s_memory_tool_specs[] = {
     {
-        .name = "list_user_memories",
-        .description = "查看当前用户已保存的跨会话长期财务记忆（画像、记账偏好、风控规则、事实）",
-        .permission = AI_PERM_READ,
-        .risk = AI_RISK_LOW,
-        .execute = exec_list_user_memories,
-        .param_count = 2,
-        .params = {
-            AI_TOOL_PARAM_ENUM("kind", "可选分类筛选：profile, preference, rule, fact", false,
-                               "profile", "preference", "rule", "fact"),
-            AI_TOOL_PARAM("ledger_id", "integer", "可选账本 ID"),
-        },
-    },
+     .name = "list_user_memories",
+     .description = "查看当前用户已保存的跨会话长期财务记忆（画像、记账偏好、风控规则、事实）",
+     .permission = AI_PERM_READ,
+     .risk = AI_RISK_LOW,
+     .execute = exec_list_user_memories,
+     .param_count = 2,
+     .params =
+            {
+                AI_TOOL_PARAM_ENUM("kind",
+                                   "可选分类筛选：profile, preference, rule, fact",
+                                   false,
+                                   "profile",
+                                   "preference",
+                                   "rule",
+                                   "fact"),
+                AI_TOOL_PARAM("ledger_id", "integer", "可选账本 ID"),
+            }, },
     {
-        .name = "save_user_memory",
-        .description =
-            "将用户在对话中表达的长期财务画像、默认账户/分类偏好、风控阈值或个人财务规则持久化保存；"
+     .name = "save_user_memory",
+     .description =
+            "将用户在对话中表达的长期财务画像、默认账户/"
+            "分类偏好、风控阈值或个人财务规则持久化保存；"
             "同 memory_key 会自动覆盖更新，无需用户点卡片确认，前端会自动显示可撤销轻提示",
-        .permission = AI_PERM_WRITE,
-        .risk = AI_RISK_LOW,
-        .is_mutation = true,
-        .requires_id = false,
-        .execute = exec_save_user_memory,
-        .param_count = 6,
-        .params = {
-            AI_TOOL_PARAM_ENUM("kind", "记忆类型：profile(画像), preference(偏好), rule(规则), fact(事实)", true,
-                               "profile", "preference", "rule", "fact"),
-            AI_TOOL_PARAM_REQ("content", "string", "具体规则或偏好内容（简洁明确，不超过 200 字）"),
-            AI_TOOL_PARAM("title", "string", "简短标题（如 默认餐饮账户、保守风控偏好）"),
-            AI_TOOL_PARAM("memory_key", "string", "可选幂等键（英文 slug，如 default_food_account）"),
-            AI_TOOL_PARAM_ENUM("scope", "作用域：global(全局, 默认) 或 ledger(当前账本)", false,
-                               "global", "ledger"),
-            AI_TOOL_PARAM("pinned", "boolean", "是否置顶优先注入，默认 false"),
-        },
-    },
+     .permission = AI_PERM_WRITE,
+     .risk = AI_RISK_LOW,
+     .is_mutation = true,
+     .ratio_only_allowed = true,
+     .requires_id = false,
+     .execute = exec_save_user_memory,
+     .param_count = 6,
+     .params =
+            {
+                AI_TOOL_PARAM_ENUM(
+                    "kind",
+                    "记忆类型：profile(画像), preference(偏好), rule(规则), fact(事实)",
+                    true,
+                    "profile",
+                    "preference",
+                    "rule",
+                    "fact"),
+                AI_TOOL_PARAM_REQ(
+                    "content", "string", "具体规则或偏好内容（简洁明确，不超过 200 字）"),
+                AI_TOOL_PARAM("title", "string", "简短标题（如 默认餐饮账户、保守风控偏好）"),
+                AI_TOOL_PARAM(
+                    "memory_key", "string", "可选幂等键（英文 slug，如 default_food_account）"),
+                AI_TOOL_PARAM_ENUM("scope",
+                                   "作用域：global(全局, 默认) 或 ledger(当前账本)",
+                                   false,
+                                   "global",
+                                   "ledger"),
+                AI_TOOL_PARAM("pinned", "boolean", "是否置顶优先注入，默认 false"),
+            }, },
     {
-        .name = "delete_user_memory",
-        .description = "删除用户明确要求遗忘或作废的长期财务记忆条目",
-        .permission = AI_PERM_WRITE,
-        .risk = AI_RISK_LOW,
-        .is_mutation = true,
-        .requires_id = false,
-        .execute = exec_delete_user_memory,
-        .param_count = 3,
-        .params = {
-            AI_TOOL_PARAM("memory_id", "integer", "记忆条目 ID"),
-            AI_TOOL_PARAM("memory_key", "string", "记忆幂等键"),
-            AI_TOOL_PARAM("ledger_id", "integer", "可选账本 ID"),
-        },
-    },
+     .name = "delete_user_memory",
+     .description = "删除用户明确要求遗忘或作废的长期财务记忆条目",
+     .permission = AI_PERM_WRITE,
+     .risk = AI_RISK_LOW,
+     .is_mutation = true,
+     .ratio_only_allowed = true,
+     .requires_id = false,
+     .execute = exec_delete_user_memory,
+     .param_count = 3,
+     .params =
+            {
+                AI_TOOL_PARAM("memory_id", "integer", "记忆条目 ID"),
+                AI_TOOL_PARAM("memory_key", "string", "记忆幂等键"),
+                AI_TOOL_PARAM("ledger_id", "integer", "可选账本 ID"),
+            }, },
 };
 
 void

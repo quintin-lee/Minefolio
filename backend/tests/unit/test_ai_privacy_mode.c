@@ -402,6 +402,26 @@ test_ratio_only_write_gate_and_allowed_tools(csilk_db_pool_t* pool)
         csilk_json_free(a3);
         assert(csilk_json_get_string(r3, "error") != NULL);
         csilk_json_free(r3);
+
+        static const char* const k_blocked_confirm_tools[] = {
+            "confirm_proposed_expense",
+            "confirm_proposed_update_expense",
+            "confirm_proposed_delete_expense",
+            "confirm_proposed_transfer",
+            "propose_batch_actions",
+        };
+        for (size_t i = 0;
+             i < sizeof(k_blocked_confirm_tools) / sizeof(k_blocked_confirm_tools[0]);
+             i++) {
+            csilk_json_t* ac = csilk_json_object();
+            csilk_json_add_number(ac, "amount", 50.0);
+            csilk_json_add_string(ac, "draft_token", "dummy");
+            csilk_json_t* rc = dispatch_json(ctx, k_blocked_confirm_tools[i], ac);
+            csilk_json_free(ac);
+            assert(csilk_json_get_string(rc, "error") != NULL);
+            assert(strstr(csilk_json_get_string(rc, "error"), "ratio_only") != NULL);
+            csilk_json_free(rc);
+        }
     }
 
     /* Allowed tools: memory + create_category */

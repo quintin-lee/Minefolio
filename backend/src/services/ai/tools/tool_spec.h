@@ -32,6 +32,7 @@ typedef struct {
     ai_permission_level_t permission;
     ai_risk_level_t       risk;
     bool                  is_mutation;
+    bool                  ratio_only_allowed;
     bool                  requires_id;
     bool                  internal_only;
     ai_tool_validate_fn   validate;
@@ -41,20 +42,16 @@ typedef struct {
     ai_tool_param_spec_t  params[AI_TOOL_MAX_PARAMS];
 } ai_tool_spec_t;
 
-#define AI_TOOL_PARAM(n, t, d)                                                                     \
-    {                                                                                              \
-        .name = (n), .type = (t), .description = (d), .required = false                            \
-    }
+#define AI_TOOL_PARAM(n, t, d) {.name = (n), .type = (t), .description = (d), .required = false}
 
-#define AI_TOOL_PARAM_REQ(n, t, d)                                                                 \
-    {                                                                                              \
-        .name = (n), .type = (t), .description = (d), .required = true                             \
-    }
+#define AI_TOOL_PARAM_REQ(n, t, d) {.name = (n), .type = (t), .description = (d), .required = true}
 
 #define AI_TOOL_PARAM_ENUM(n, d, req, ...)                                                         \
     {                                                                                              \
-        .name = (n), .type = "string", .description = (d), .required = (req),                      \
-        .enum_values = {__VA_ARGS__, NULL}                                                         \
+        .name = (n), .type = "string", .description = (d), .required = (req), .enum_values = {     \
+            __VA_ARGS__,                                                                           \
+            NULL                                                                                   \
+        }                                                                                          \
     }
 
 /**

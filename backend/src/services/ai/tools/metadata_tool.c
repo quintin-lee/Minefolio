@@ -65,7 +65,8 @@ exec_get_categories(const ai_tool_t* tool, const ai_tool_context_t* ctx, const c
     }
     int64_t parent_id = args ? db_get_int(args, "parent_id") : 0;
     int64_t explicit_lid = ai_tool_resolve_ledger_id(ctx, args, false);
-    int64_t ledger_id = explicit_lid > 0 ? explicit_lid : ai_tool_resolve_ledger_id(ctx, args, true);
+    int64_t ledger_id =
+        explicit_lid > 0 ? explicit_lid : ai_tool_resolve_ledger_id(ctx, args, true);
 
     csilk_json_t* list = NULL;
     int           rc = 0;
@@ -145,7 +146,7 @@ exec_get_expense_by_tag(const ai_tool_t*         tool,
         return ai_tool_json_error("invalid context", 0);
     }
 
-    int year = 0, month = 0;
+    int         year = 0, month = 0;
     const char* m_in = args ? csilk_json_get_string(args, "month") : NULL;
     if (m_in && m_in[0]) {
         if (sscanf(m_in, "%d-%d", &year, &month) != 2 || year < 1900 || month < 1 || month > 12) {
@@ -198,7 +199,8 @@ exec_get_expense_by_tag(const ai_tool_t*         tool,
             for (size_t i = 0; i < tn; i++) {
                 csilk_json_t* it = csilk_json_array_get(by_tag, i);
                 double        a = db_get_num(it, "amount");
-                double sp = (tag_sum > 0.0 && a > 0.0) ? round((a / tag_sum) * 10000.0) / 100.0 : 0.0;
+                double        sp =
+                    (tag_sum > 0.0 && a > 0.0) ? round((a / tag_sum) * 10000.0) / 100.0 : 0.0;
                 csilk_json_add_number(it, "share_pct", sp);
             }
         }
@@ -225,8 +227,7 @@ exec_get_ledgers(const ai_tool_t* tool, const ai_tool_context_t* ctx, const csil
     ai_tool_parse_pagination(args, 20, 100, &page, &page_size);
 
     int64_t       total = 0;
-    csilk_json_t* raw =
-        ledger_usecase_list_paged(ctx->pool, ctx->user_id, page, page_size, &total);
+    csilk_json_t* raw = ledger_usecase_list_paged(ctx->pool, ctx->user_id, page, page_size, &total);
     csilk_json_t* safe_list = csilk_json_array();
     if (raw && csilk_json_is_array(raw)) {
         size_t n = csilk_json_array_size(raw);
@@ -281,8 +282,8 @@ exec_get_ledger_detail(const ai_tool_t*         tool,
     csilk_json_free(raw);
 
     char my_role[32] = {0};
-    if (ledger_get_user_role((csilk_db_pool_t*)ctx->pool, ledger_id, ctx->user_id, my_role,
-                             sizeof(my_role)) &&
+    if (ledger_get_user_role(
+            (csilk_db_pool_t*)ctx->pool, ledger_id, ctx->user_id, my_role, sizeof(my_role)) &&
         pub_ledger && !csilk_json_get(pub_ledger, "my_role")) {
         csilk_json_add_string(pub_ledger, "my_role", my_role);
     }
@@ -331,14 +332,9 @@ exec_get_accounts(const ai_tool_t* tool, const ai_tool_context_t* ctx, const csi
 
     csilk_json_t* list = NULL;
     int64_t       total = 0;
-    if (account_usecase_query_paged(ctx->pool,
-                                    ctx->user_id,
-                                    ledger_id,
-                                    include_archived,
-                                    page,
-                                    page_size,
-                                    &list,
-                                    &total) != 0) {
+    if (account_usecase_query_paged(
+            ctx->pool, ctx->user_id, ledger_id, include_archived, page, page_size, &list, &total) !=
+        0) {
         if (list) {
             csilk_json_free(list);
         }
@@ -359,7 +355,8 @@ exec_get_accounts(const ai_tool_t* tool, const ai_tool_context_t* ctx, const csi
             for (size_t i = 0; i < an; i++) {
                 csilk_json_t* it = csilk_json_array_get(list, i);
                 double        tv = db_get_num(it, "total_value");
-                double wp = (acct_sum > 0.0 && tv > 0.0) ? round((tv / acct_sum) * 10000.0) / 100.0 : 0.0;
+                double        wp =
+                    (acct_sum > 0.0 && tv > 0.0) ? round((tv / acct_sum) * 10000.0) / 100.0 : 0.0;
                 csilk_json_add_number(it, "weight_pct", wp);
             }
         }
@@ -405,8 +402,8 @@ exec_propose_create_category(const ai_tool_t*         tool,
     int64_t     ledger_id = ai_tool_resolve_ledger_id(ctx, args, true);
     if (ledger_id > 0) {
         char role[32] = {0};
-        if (!ledger_get_user_role((csilk_db_pool_t*)ctx->pool, ledger_id, ctx->user_id, role,
-                                  sizeof(role)) ||
+        if (!ledger_get_user_role(
+                (csilk_db_pool_t*)ctx->pool, ledger_id, ctx->user_id, role, sizeof(role)) ||
             (strcmp(role, "owner") != 0 && strcmp(role, "editor") != 0)) {
             return ai_tool_json_error("Forbidden: editor permission required", 1004);
         }
@@ -421,12 +418,8 @@ exec_propose_create_category(const ai_tool_t*         tool,
     csilk_json_add_string(proposed_args, "icon", icon ? icon : "");
     csilk_json_add_number(proposed_args, "ledger_id", (double)ledger_id);
 
-    char* out = ai_tool_propose_finalize(ctx,
-                                         "create_category",
-                                         "confirm_proposed_category",
-                                         AI_RISK_MEDIUM,
-                                         proposed_args,
-                                         NULL);
+    char* out = ai_tool_propose_finalize(
+        ctx, "create_category", "confirm_proposed_category", AI_RISK_MEDIUM, proposed_args, NULL);
     csilk_json_free(proposed_args);
     return out;
 }
@@ -452,8 +445,8 @@ exec_confirm_proposed_category(const ai_tool_t*         tool,
 
     if (ledger_id > 0) {
         char role[32] = {0};
-        if (!ledger_get_user_role((csilk_db_pool_t*)ctx->pool, ledger_id, ctx->user_id, role,
-                                  sizeof(role)) ||
+        if (!ledger_get_user_role(
+                (csilk_db_pool_t*)ctx->pool, ledger_id, ctx->user_id, role, sizeof(role)) ||
             (strcmp(role, "owner") != 0 && strcmp(role, "editor") != 0)) {
             return ai_tool_json_error("Forbidden: editor permission required", 1004);
         }
@@ -538,7 +531,8 @@ exec_confirm_proposed_tag(const ai_tool_t*         tool,
     tag_usecase_result_t tres = {0};
     int                  rc = tag_usecase_create(ctx->pool, &cmd, &new_id, &tres);
     if (rc != 0 || tres.code != 0 || new_id <= 0) {
-        return ai_tool_json_error(tres.message[0] ? tres.message : "创建标签失败（可能已存在同名标签）",
+        return ai_tool_json_error(tres.message[0] ? tres.message
+                                                  : "创建标签失败（可能已存在同名标签）",
                                   tres.code ? tres.code : 1002);
     }
 
@@ -553,157 +547,170 @@ exec_confirm_proposed_tag(const ai_tool_t*         tool,
 
 static const ai_tool_spec_t s_metadata_tool_specs[] = {
     {
-        .name = "get_categories",
-        .description = "获取当前账本的资产与日常收支分类树，支持按分类类型与父分类筛选",
-        .permission = AI_PERM_READ,
-        .risk = AI_RISK_LOW,
-        .execute = exec_get_categories,
-        .param_count = 3,
-        .params = {
-            AI_TOOL_PARAM_ENUM("type", "分类类型：asset, income, expense, transaction", false,
-                               "asset", "income", "expense", "transaction"),
-            AI_TOOL_PARAM("ledger_id", "integer", "可选账本 ID，默认使用当前激活账本"),
-            AI_TOOL_PARAM("parent_id", "integer", "可选父分类 ID，传值则返回该分类的直接子分类"),
-        },
-    },
+     .name = "get_categories",
+     .description = "获取当前账本的资产与日常收支分类树，支持按分类类型与父分类筛选",
+     .permission = AI_PERM_READ,
+     .risk = AI_RISK_LOW,
+     .execute = exec_get_categories,
+     .param_count = 3,
+     .params =
+            {
+                AI_TOOL_PARAM_ENUM("type",
+                                   "分类类型：asset, income, expense, transaction",
+                                   false,
+                                   "asset",
+                                   "income",
+                                   "expense",
+                                   "transaction"),
+                AI_TOOL_PARAM("ledger_id", "integer", "可选账本 ID，默认使用当前激活账本"),
+                AI_TOOL_PARAM(
+                    "parent_id", "integer", "可选父分类 ID，传值则返回该分类的直接子分类"),
+            }, },
     {
-        .name = "get_tags",
-        .description = "查询用户的消费标签字典，支持按前缀检索自动补全或分页列出全部标签",
-        .permission = AI_PERM_READ,
-        .risk = AI_RISK_LOW,
-        .execute = exec_get_tags,
-        .param_count = 3,
-        .params = {
-            AI_TOOL_PARAM("prefix", "string", "可选标签名称前缀或关键字筛选"),
-            AI_TOOL_PARAM("page", "integer", "当前页码，默认 1"),
-            AI_TOOL_PARAM("page_size", "integer", "每页条数，默认 50，最大 200"),
-        },
-    },
+     .name = "get_tags",
+     .description = "查询用户的消费标签字典，支持按前缀检索自动补全或分页列出全部标签",
+     .permission = AI_PERM_READ,
+     .risk = AI_RISK_LOW,
+     .execute = exec_get_tags,
+     .param_count = 3,
+     .params =
+            {
+                AI_TOOL_PARAM("prefix", "string", "可选标签名称前缀或关键字筛选"),
+                AI_TOOL_PARAM("page", "integer", "当前页码，默认 1"),
+                AI_TOOL_PARAM("page_size", "integer", "每页条数，默认 50，最大 200"),
+            }, },
     {
-        .name = "get_expense_by_tag",
-        .description = "按消费标签汇总统计指定月份的日常支出分布与笔数",
-        .permission = AI_PERM_READ,
-        .risk = AI_RISK_LOW,
-        .execute = exec_get_expense_by_tag,
-        .param_count = 2,
-        .params = {
-            AI_TOOL_PARAM("month", "string", "月份 YYYY-MM，默认当月"),
-            AI_TOOL_PARAM("ledger_id", "integer", "可选账本 ID"),
-        },
-    },
+     .name = "get_expense_by_tag",
+     .description = "按消费标签汇总统计指定月份的日常支出分布与笔数",
+     .permission = AI_PERM_READ,
+     .risk = AI_RISK_LOW,
+     .execute = exec_get_expense_by_tag,
+     .param_count = 2,
+     .params =
+            {
+                AI_TOOL_PARAM("month", "string", "月份 YYYY-MM，默认当月"),
+                AI_TOOL_PARAM("ledger_id", "integer", "可选账本 ID"),
+            }, },
     {
-        .name = "get_ledgers",
-        .description = "列出当前用户拥有或参与的多账本空间（名称、币种、角色、成员数与资产总额）",
-        .permission = AI_PERM_READ,
-        .risk = AI_RISK_LOW,
-        .execute = exec_get_ledgers,
-        .param_count = 2,
-        .params = {
-            AI_TOOL_PARAM("page", "integer", "当前页码，默认 1"),
-            AI_TOOL_PARAM("page_size", "integer", "每页条数，默认 20"),
-        },
-    },
+     .name = "get_ledgers",
+     .description = "列出当前用户拥有或参与的多账本空间（名称、币种、角色、成员数与资产总额）",
+     .permission = AI_PERM_READ,
+     .risk = AI_RISK_LOW,
+     .execute = exec_get_ledgers,
+     .param_count = 2,
+     .params =
+            {
+                AI_TOOL_PARAM("page", "integer", "当前页码，默认 1"),
+                AI_TOOL_PARAM("page_size", "integer", "每页条数，默认 20"),
+            }, },
     {
-        .name = "get_ledger_detail",
-        .description = "查询指定账本的元信息与成员角色列表（默认当前或默认账本）",
-        .permission = AI_PERM_READ,
-        .risk = AI_RISK_LOW,
-        .execute = exec_get_ledger_detail,
-        .param_count = 2,
-        .params = {
-            AI_TOOL_PARAM("ledger_id", "integer", "可选账本 ID，不传则查询默认账本"),
-            AI_TOOL_PARAM("include_members", "boolean", "是否包含账本成员列表，默认 true"),
-        },
-    },
+     .name = "get_ledger_detail",
+     .description = "查询指定账本的元信息与成员角色列表（默认当前或默认账本）",
+     .permission = AI_PERM_READ,
+     .risk = AI_RISK_LOW,
+     .execute = exec_get_ledger_detail,
+     .param_count = 2,
+     .params =
+            {
+                AI_TOOL_PARAM("ledger_id", "integer", "可选账本 ID，不传则查询默认账本"),
+                AI_TOOL_PARAM("include_members", "boolean", "是否包含账本成员列表，默认 true"),
+            }, },
     {
-        .name = "get_accounts",
-        .description = "查询当前账本下的资金账户容器（银行卡/微信/券商等）及其汇总金额与权限",
-        .permission = AI_PERM_READ,
-        .risk = AI_RISK_LOW,
-        .execute = exec_get_accounts,
-        .param_count = 4,
-        .params = {
-            AI_TOOL_PARAM("ledger_id", "integer", "可选账本 ID"),
-            AI_TOOL_PARAM("include_archived", "boolean", "是否包含已归档账户，默认 false"),
-            AI_TOOL_PARAM("page", "integer", "当前页码，默认 1"),
-            AI_TOOL_PARAM("page_size", "integer", "每页条数，默认 50"),
-        },
-    },
+     .name = "get_accounts",
+     .description = "查询当前账本下的资金账户容器（银行卡/微信/券商等）及其汇总金额与权限",
+     .permission = AI_PERM_READ,
+     .risk = AI_RISK_LOW,
+     .execute = exec_get_accounts,
+     .param_count = 4,
+     .params =
+            {
+                AI_TOOL_PARAM("ledger_id", "integer", "可选账本 ID"),
+                AI_TOOL_PARAM("include_archived", "boolean", "是否包含已归档账户，默认 false"),
+                AI_TOOL_PARAM("page", "integer", "当前页码，默认 1"),
+                AI_TOOL_PARAM("page_size", "integer", "每页条数，默认 50"),
+            }, },
     {
-        .name = "propose_create_category",
-        .description = "拟创建新的收支或资产分类，生成防篡改确认草案；成功后须输出 ```action 卡片"
-                       "（action_type: create_category）由用户确认后入库",
-        .permission = AI_PERM_WRITE,
-        .risk = AI_RISK_MEDIUM,
-        .is_mutation = true,
-        .requires_id = true,
-        .execute = exec_propose_create_category,
-        .param_count = 7,
-        .params = {
-            AI_TOOL_PARAM_REQ("name", "string", "分类名称"),
-            AI_TOOL_PARAM_ENUM("type", "分类类型，默认 expense", false,
-                               "expense", "income", "asset", "transaction"),
-            AI_TOOL_PARAM("parent_id", "integer", "可选父分类 ID"),
-            AI_TOOL_PARAM("asset_type", "string", "资产子类型（type=asset 时有效），默认 cash"),
-            AI_TOOL_PARAM("currency", "string", "默认币种，默认 CNY"),
-            AI_TOOL_PARAM("icon", "string", "可选图标名称"),
-            AI_TOOL_PARAM("ledger_id", "integer", "可选账本 ID"),
-        },
-    },
+     .name = "propose_create_category",
+     .description = "拟创建新的收支或资产分类，生成防篡改确认草案；成功后须输出 ```action 卡片"
+                       "（action_type: create_category）由用户确认后入库", .permission = AI_PERM_WRITE,
+     .risk = AI_RISK_MEDIUM,
+     .is_mutation = true,
+     .ratio_only_allowed = true,
+     .requires_id = true,
+     .execute = exec_propose_create_category,
+     .param_count = 7,
+     .params =
+            {
+                AI_TOOL_PARAM_REQ("name", "string", "分类名称"),
+                AI_TOOL_PARAM_ENUM("type",
+                                   "分类类型，默认 expense",
+                                   false,
+                                   "expense",
+                                   "income",
+                                   "asset",
+                                   "transaction"),
+                AI_TOOL_PARAM("parent_id", "integer", "可选父分类 ID"),
+                AI_TOOL_PARAM("asset_type", "string", "资产子类型（type=asset 时有效），默认 cash"),
+                AI_TOOL_PARAM("currency", "string", "默认币种，默认 CNY"),
+                AI_TOOL_PARAM("icon", "string", "可选图标名称"),
+                AI_TOOL_PARAM("ledger_id", "integer", "可选账本 ID"),
+            }, },
     {
-        .name = "confirm_proposed_category",
-        .description = "用户确认创建分类，校验确认令牌后入库",
-        .action_type = "create_category",
-        .permission = AI_PERM_WRITE,
-        .risk = AI_RISK_HIGH,
-        .is_mutation = true,
-        .requires_id = true,
-        .internal_only = true,
-        .execute = exec_confirm_proposed_category,
-        .param_count = 8,
-        .params = {
-            AI_TOOL_PARAM_REQ("name", "string", "分类名称"),
-            AI_TOOL_PARAM("type", "string", "分类类型"),
-            AI_TOOL_PARAM("parent_id", "integer", "父分类 ID"),
-            AI_TOOL_PARAM("asset_type", "string", "资产子类型"),
-            AI_TOOL_PARAM("currency", "string", "币种"),
-            AI_TOOL_PARAM("icon", "string", "图标"),
-            AI_TOOL_PARAM("ledger_id", "integer", "账本 ID"),
-            AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
-        },
-    },
+     .name = "confirm_proposed_category",
+     .description = "用户确认创建分类，校验确认令牌后入库",
+     .action_type = "create_category",
+     .permission = AI_PERM_WRITE,
+     .risk = AI_RISK_HIGH,
+     .is_mutation = true,
+     .ratio_only_allowed = true,
+     .requires_id = true,
+     .internal_only = true,
+     .execute = exec_confirm_proposed_category,
+     .param_count = 8,
+     .params =
+            {
+                AI_TOOL_PARAM_REQ("name", "string", "分类名称"),
+                AI_TOOL_PARAM("type", "string", "分类类型"),
+                AI_TOOL_PARAM("parent_id", "integer", "父分类 ID"),
+                AI_TOOL_PARAM("asset_type", "string", "资产子类型"),
+                AI_TOOL_PARAM("currency", "string", "币种"),
+                AI_TOOL_PARAM("icon", "string", "图标"),
+                AI_TOOL_PARAM("ledger_id", "integer", "账本 ID"),
+                AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
+            }, },
     {
-        .name = "propose_create_tag",
-        .description = "拟创建新的消费标签，生成防篡改确认草案；成功后须输出 ```action 卡片"
-                       "（action_type: create_tag）由用户确认后入库",
-        .permission = AI_PERM_WRITE,
-        .risk = AI_RISK_MEDIUM,
-        .is_mutation = true,
-        .requires_id = true,
-        .execute = exec_propose_create_tag,
-        .param_count = 2,
-        .params = {
-            AI_TOOL_PARAM_REQ("name", "string", "标签名称"),
-            AI_TOOL_PARAM("color", "string", "标签十六进制颜色，如 #3b82f6"),
-        },
-    },
+     .name = "propose_create_tag",
+     .description = "拟创建新的消费标签，生成防篡改确认草案；成功后须输出 ```action 卡片"
+                       "（action_type: create_tag）由用户确认后入库", .permission = AI_PERM_WRITE,
+     .risk = AI_RISK_MEDIUM,
+     .is_mutation = true,
+     .ratio_only_allowed = true,
+     .requires_id = true,
+     .execute = exec_propose_create_tag,
+     .param_count = 2,
+     .params =
+            {
+                AI_TOOL_PARAM_REQ("name", "string", "标签名称"),
+                AI_TOOL_PARAM("color", "string", "标签十六进制颜色，如 #3b82f6"),
+            }, },
     {
-        .name = "confirm_proposed_tag",
-        .description = "用户确认创建标签，校验确认令牌后入库",
-        .action_type = "create_tag",
-        .permission = AI_PERM_WRITE,
-        .risk = AI_RISK_HIGH,
-        .is_mutation = true,
-        .requires_id = true,
-        .internal_only = true,
-        .execute = exec_confirm_proposed_tag,
-        .param_count = 3,
-        .params = {
-            AI_TOOL_PARAM_REQ("name", "string", "标签名称"),
-            AI_TOOL_PARAM("color", "string", "标签颜色"),
-            AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
-        },
-    },
+     .name = "confirm_proposed_tag",
+     .description = "用户确认创建标签，校验确认令牌后入库",
+     .action_type = "create_tag",
+     .permission = AI_PERM_WRITE,
+     .risk = AI_RISK_HIGH,
+     .is_mutation = true,
+     .ratio_only_allowed = true,
+     .requires_id = true,
+     .internal_only = true,
+     .execute = exec_confirm_proposed_tag,
+     .param_count = 3,
+     .params =
+            {
+                AI_TOOL_PARAM_REQ("name", "string", "标签名称"),
+                AI_TOOL_PARAM("color", "string", "标签颜色"),
+                AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
+            }, },
 };
 
 void

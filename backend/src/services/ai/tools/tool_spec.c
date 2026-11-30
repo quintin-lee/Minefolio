@@ -56,6 +56,7 @@ ai_tool_register_spec(const ai_tool_spec_t* spec)
             .permission = spec->permission,
             .risk = spec->risk,
             .is_mutation = spec->is_mutation,
+            .ratio_only_allowed = spec->ratio_only_allowed,
             .requires_id = spec->requires_id,
             .internal_only = spec->internal_only,
             .validate = spec->validate,
