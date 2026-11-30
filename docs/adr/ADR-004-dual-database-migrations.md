@@ -6,7 +6,7 @@
 
 ## 上下文
 
-Minefolio 的默认部署是零依赖的 SQLite（Docker 卷持久化），生产环境可切换到 PostgreSQL。两者在 `RETURNING`、占位符、类型、DDL 上存在差异；同时数据库结构随版本演进（当前 V001~V044），必须支持存量库平滑升级。
+Minefolio 的默认部署是零依赖的 SQLite（Docker 卷持久化），生产环境可切换到 PostgreSQL。两者在 `RETURNING`、占位符、类型、DDL 上存在差异；同时数据库结构随版本演进（当前 V001~V045），必须支持存量库平滑升级。
 
 ## 决策
 
@@ -14,7 +14,7 @@ Minefolio 的默认部署是零依赖的 SQLite（Docker 卷持久化），生�
 2. 使用 csilk 原生 C 迁移引擎：严格版本发现排序、SHA-256 CRLF 规范化哈希防篡改、行锁分布式互斥、自动 Baseline。
 3. PostgreSQL 驱动层自动把 `?` 占位符转 `$N` 并绑定参数；业务代码统一写参数化 SQL。
 4. 应用层 SQL 必须通过统一参数化 SQL Builder（`mf_sql_builder_t`），CI 静态门禁拒绝遗留动态 SQL 宏。
-5. 全量基准脚本 `migration.sql` / `migration_postgres.sql` 用于测试与初始化；PostgreSQL 基准 + 迁移共 49 张常驻表，SQLite 方言另有 2 张重命名中间表（`ai_news_reports_v2`、`transfers_new`）。
+5. 全量基准脚本 `migration.sql` / `migration_postgres.sql` 用于测试与初始化；PostgreSQL 基准 + 迁移共 50 张常驻表，SQLite 方言另有 2 张重命名中间表（`ai_news_reports_v2`、`transfers_new`）。
 
 ## 后果
 

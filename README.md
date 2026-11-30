@@ -28,7 +28,7 @@ Minefolio 是一款极度轻量、安全、专业的**开源全资产管理与�
 * 🏛️ **统一账本状态引擎 (Ledger Engine)**：确立「Transaction 是唯一金融事实」准则，资产持仓、现金余额、成本基础、已实现/浮动盈亏全由账本引擎统一计算与更新，并提供基于时间序列事实全量重建 (`rebuild`) 的自愈能力；V020 引入账本检查点快照 (`ledger_snapshots`)，重建从最近有效检查点增量推进而非全量回放，回溯改账自动级联失效下游快照；交易落库时同步固化 Point-in-Time 历史汇率 (`transactions.fx_rate_to_cny`)，历史估值不再随其后汇率变动漂移。
 * 🤖 **统一 AI Runtime 与企业级五级风控引擎 (Unified AI Runtime & Risk Engine)**：建立原生 C 统一 AI 运行时架构，将 Controller 与 Workflow 彻底与 LLM 调用解耦，纳管会话 (Session)、统一上下文容器 (Context)、模型适配 (Model)、工具执行 (Tool)、工作流编排 (Workflow)、安全策略 (Policy)、全链路追踪 (Trace) 与滑动窗口记忆 (Memory)；全面支持硬预算与约束（迭代上限、超时、Token/Tool/Cost 预算与主动取消）及结构化错误分类，实行五级风险评估与带 Nonce 防重放的双重确认令牌机制（V019 将已消费 Nonce 持久化至 `ai_consumed_nonces` 表，重放防护跨进程重启生效）。
 * 🔑 **统一 Secret Provider 与零硬编码安全门禁**：建立统一敏感配置检索机制，原生兼容环境变量、Docker/K8s Secret 文件挂载与外部密钥管理器 (Vault/AWS/K8s)；在生产启动期实施硬编码/弱口令主动熔断。
-* 🗄️ **企业级数据库迁移系统 (Database Migration System)**：下沉至 csilk 框架的原生 C 版本化迁移引擎（`<csilk/drivers/db/migration.h>`），支持 SQLite / PostgreSQL 双方言（`V001`~`V044`，覆盖 **49 张常驻核心业务与运维表**；SQLite 方言脚本另含 2 张迁移重命名中间表）；具备版本严格发现排序、SHA-256 CRLF 规范化哈希防篡改、基于行锁的分布式迁移互斥锁，并在 PostgreSQL 驱动层支持原生 Prepared Statement（`?` 自动转 `$N` 与参数绑定），实现生产环境存量数据库平滑升级（Auto-Baseline），绝不要求删除已有数据库重新初始化。
+* 🗄️ **企业级数据库迁移系统 (Database Migration System)**：下沉至 csilk 框架的原生 C 版本化迁移引擎（`<csilk/drivers/db/migration.h>`），支持 SQLite / PostgreSQL 双方言（`V001`~`V045`，覆盖 **50 张常驻核心业务与运维表**；SQLite 方言脚本另含 2 张迁移重命名中间表）；具备版本严格发现排序、SHA-256 CRLF 规范化哈希防篡改、基于行锁的分布式迁移互斥锁，并在 PostgreSQL 驱动层支持原生 Prepared Statement（`?` 自动转 `$N` 与参数绑定），实现生产环境存量数据库平滑升级（Auto-Baseline），绝不要求删除已有数据库重新初始化。
 * 💼 **全资产全场景覆盖**：支持现金、银行储蓄、股票、基金、债券、加密货币、房产、贷款、信用卡等资产与负债统一建档，支持负债方向自动正负号翻转。
 * 🗂️ **账户维度资产管理与细粒度 RBAC**：以独立「账户」实体（银行卡/平台/券商/基金平台/现金钱包）归集各类资产，账户卡片分组呈现小计与资产数；支持账户归档（软删除）、手动排序与 `V031` 账户级/字段级 RBAC 权限（隐藏账户、余额/卡号掩码、禁止写入、汇总/报表/AI 摘除隔离）；全链路资产选择入口均以「账户 · 资产」前缀区分同名资产。
 * 🏷️ **收支标签与 20 个内置默认标签**：日常收支支持按用户自定义标签多对多打标（`tags` + `expense_tags`），列表 `tag_ids` 筛选、月度/报表标签占比分析、CSV 导入导出与 AI 上下文全链路贯通；新用户自动获得 **20 个内置默认标签**（固定支出、可报销、订阅、必需品、冲动消费…），`V041`/`V042` 通过 `tag_seed_state.seed_version` 幂等播种并支持版本增量补种（老用户只补新增标签，不重建已删除或改名的旧标签）；桌面端「分类」页与移动端「分类与标签」页均提供完整增删改与颜色管理，记账表单内置输入联想。
@@ -140,7 +140,7 @@ docker compose ps
   MINEFOLIO_DB_DRIVER=postgres
   MINEFOLIO_DB_DSN=host=your-pg-host port=5432 user=minefolio password=your-db-pass dbname=minefolio sslmode=disable
   ```
-  同样需要镜像带 libpq（`Dockerfile` 默认已包含）。原生 C 数据库迁移引擎会在启动时自动完成版本化迁移（`V001`~`V044`）。
+  同样需要镜像带 libpq（`Dockerfile` 默认已包含）。原生 C 数据库迁移引擎会在启动时自动完成版本化迁移（`V001`~`V045`）。
 
 ### 方式 2：本地源码编译与开发
 
@@ -181,10 +181,10 @@ Minefolio/
 │   ├── CMakeLists.txt            # 构建配置（C23、csilk v1.2.0、yyjson、100 CTest targets；可选微基准）
 │   ├── tools/                    # 独立运维 CLI 工具（reset-password）
 │   ├── sql/                      # 数据库迁移与初始化脚本
-│   │   ├── migrations/           # 版本化迁移脚本（V001~V044）
-│   │   │   ├── sqlite/           # SQLite 方言版本脚本 (44 个迁移)
-│   │   │   └── postgres/         # PostgreSQL 方言版本脚本 (44 个迁移)
-│   │   ├── migration.sql         # 49 张常驻核心表全量基准（测试与初始化）
+│   │   ├── migrations/           # 版本化迁移脚本（V001~V045）
+│   │   │   ├── sqlite/           # SQLite 方言版本脚本 (45 个迁移)
+│   │   │   └── postgres/         # PostgreSQL 方言版本脚本 (45 个迁移)
+│   │   ├── migration.sql         # 50 张常驻核心表全量基准（测试与初始化）
 │   │   └── migration_postgres.sql
 │   ├── src/
 │   │   ├── main.c                # 服务主入口、中间件装配、30 组路由注册与静态托管
