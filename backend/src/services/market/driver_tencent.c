@@ -251,9 +251,15 @@ driver_tencent_parse_line(const char* line, market_quote_t* out_quote)
         gbk_to_utf8(raw_name, out_quote->name, sizeof(out_quote->name));
         out_quote->current_price = price;
         out_quote->change_percent = change_pct;
+        if (price > 0.0 && (1.0 + change_pct / 100.0) > 1e-6) {
+            out_quote->prev_close = price / (1.0 + change_pct / 100.0);
+            out_quote->change_amount = price - out_quote->prev_close;
+        }
+        out_quote->is_estimated = false;
         strncpy(out_quote->source, "fund_cn", sizeof(out_quote->source) - 1);
         strncpy(out_quote->currency, "CNY", sizeof(out_quote->currency) - 1);
         strncpy(out_quote->quote_time, date_time, sizeof(out_quote->quote_time) - 1);
+        mf_extract_ymd(date_time, out_quote->nav_date);
         return price > 0 ? 0 : -1;
     }
 
@@ -324,6 +330,8 @@ driver_tencent_parse_line(const char* line, market_quote_t* out_quote)
             strncpy(out_quote->quote_time, date_time, sizeof(out_quote->quote_time) - 1);
         }
     }
+    out_quote->is_estimated = false;
+    mf_extract_ymd(out_quote->quote_time, out_quote->nav_date);
 
     return price > 0 ? 0 : -1;
 }

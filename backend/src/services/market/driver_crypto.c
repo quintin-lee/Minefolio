@@ -167,6 +167,8 @@ crypto_fetch_single(const char* symbol, market_quote_t* out_quote)
     struct tm tm_now;
     localtime_r(&qt_ts, &tm_now);
     strftime(out_quote->quote_time, sizeof(out_quote->quote_time), "%Y-%m-%d %H:%M:%S", &tm_now);
+    mf_extract_ymd(out_quote->quote_time, out_quote->nav_date);
+    out_quote->is_estimated = false;
 
     csilk_json_free(root);
     return price > 0 ? 0 : -1;

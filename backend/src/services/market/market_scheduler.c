@@ -170,9 +170,10 @@ is_us_trading_hour(struct tm* tm_now)
 static bool
 is_nightly_settlement(struct tm* tm_now)
 {
-    /* Monday to Friday 21:30 - 21:35 for mutual fund NAVs */
+    /* Monday to Friday 20:30-20:35, 21:30-21:35, 22:30-22:35 for staggered mutual fund NAVs */
     if (tm_now->tm_wday >= 1 && tm_now->tm_wday <= 5) {
-        if (tm_now->tm_hour == 21 && tm_now->tm_min >= 30 && tm_now->tm_min < 35) {
+        if ((tm_now->tm_hour == 20 || tm_now->tm_hour == 21 || tm_now->tm_hour == 22) &&
+            tm_now->tm_min >= 30 && tm_now->tm_min < 35) {
             return true;
         }
     }
@@ -355,7 +356,7 @@ scheduler_loop(void* arg)
                         }
 
                         /* Nightly mutual fund settlement */
-                        if (is_nightly_settlement(&tm_now) && (now - last_nightly_time >= 3600)) {
+                        if (is_nightly_settlement(&tm_now) && (now - last_nightly_time >= 3000)) {
                             should_sync = true;
                             last_nightly_time = now;
                             CSILK_LOG_I("Market scheduler triggering nightly fund settlement sync");

@@ -117,6 +117,28 @@ market_mock_fetch_single(const char* symbol, market_quote_t* out_quote)
     mk_strcpy(out_quote->quote_time, sizeof(out_quote->quote_time), "mock");
     out_quote->current_price = price;
     out_quote->change_percent = 0.0;
+
+    const char* env_prev = getenv("MINEFOLIO_MARKET_MOCK_PREV_CLOSE");
+    if (env_prev && env_prev[0]) {
+        double pc = atof(env_prev);
+        if (pc > 0.0) {
+            out_quote->prev_close = pc;
+            out_quote->change_amount = price - pc;
+            out_quote->change_percent = ((price - pc) / pc) * 100.0;
+        }
+    }
+    const char* env_nav_date = getenv("MINEFOLIO_MARKET_MOCK_NAV_DATE");
+    if (env_nav_date && env_nav_date[0]) {
+        mf_extract_ymd(env_nav_date, out_quote->nav_date);
+    }
+    const char* env_prev_nav_date = getenv("MINEFOLIO_MARKET_MOCK_PREV_NAV_DATE");
+    if (env_prev_nav_date && env_prev_nav_date[0]) {
+        mf_extract_ymd(env_prev_nav_date, out_quote->prev_nav_date);
+    }
+    const char* env_est = getenv("MINEFOLIO_MARKET_MOCK_ESTIMATED");
+    out_quote->is_estimated =
+        (env_est && env_est[0] && strcmp(env_est, "0") != 0 && strcmp(env_est, "false") != 0);
+
     return 0;
 }
 

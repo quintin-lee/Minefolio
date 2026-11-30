@@ -10,6 +10,8 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <ctype.h>
+#include <string.h>
 
 /**
  * @struct market_quote_t
@@ -30,7 +32,31 @@ typedef struct {
     char   quote_time[32]; /**< 行情报价产生或更新时间戳 */
     double sparkline[12];  /**< 真实分时/近期点位序列 */
     int    sparkline_count;/**< sparkline 有效点数 */
+    char   nav_date[16];      /**< 净值/交易日期 YYYY-MM-DD */
+    char   prev_nav_date[16]; /**< 上一确认净值日期 YYYY-MM-DD（基金 jzrq） */
+    bool   is_estimated;      /**< true=盘中估算净值（基金 gsz），false=正式确认净值/行情价 */
 } market_quote_t;
+
+static inline bool
+mf_extract_ymd(const char* src, char out[16])
+{
+    if (!out) {
+        return false;
+    }
+    out[0] = '\0';
+    if (!src || strlen(src) < 10) {
+        return false;
+    }
+    if (isdigit((unsigned char)src[0]) && isdigit((unsigned char)src[1]) &&
+        isdigit((unsigned char)src[2]) && isdigit((unsigned char)src[3]) && src[4] == '-' &&
+        isdigit((unsigned char)src[5]) && isdigit((unsigned char)src[6]) && src[7] == '-' &&
+        isdigit((unsigned char)src[8]) && isdigit((unsigned char)src[9])) {
+        memcpy(out, src, 10);
+        out[10] = '\0';
+        return true;
+    }
+    return false;
+}
 
 /**
  * @struct market_search_item_t
