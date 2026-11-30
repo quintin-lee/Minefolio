@@ -34,3 +34,17 @@ int64_t ledger_internal_create_buy_lot(csilk_db_pool_t* pool,
                                        price_t          price,
                                        quantity_t       qty,
                                        money_t          fee);
+
+void    ledger_internal_format_now_timestamp(char* buf, size_t cap);
+money_t ledger_internal_compute_linked_delta(
+    ledger_tx_type_t tx_type, const char* type_str, money_t amount, price_t price, quantity_t qty);
+int ledger_internal_reverse_fee_children(csilk_db_pool_t* pool,
+                                         int64_t          user_id,
+                                         int64_t          tx_id,
+                                         currency_t       cur,
+                                         double           fx_rate_to_cny,
+                                         const char*      tx_date);
+int ledger_internal_invalidate_asset_snapshot_safe(csilk_db_pool_t* pool,
+                                                   int64_t          user_id,
+                                                   int64_t          asset_id,
+                                                   const char*      event_date);
