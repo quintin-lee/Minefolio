@@ -1,0 +1,342 @@
+<template>
+  <el-dialog
+    :model-value="visible"
+    :title="editingId ? '编辑交易记录' : '新增交易记录'"
+    width="540px"
+    class="premium-dialog"
+    destroy-on-close
+    @update:model-value="emit('update:visible', $event)"
+  >
+    <el-form
+      ref="formRef"
+      :model="form"
+      :rules="rules"
+      label-width="90px"
+      class="premium-form"
+      label-position="top"
+    >
+      <el-steps
+        v-if="!editingId"
+        :active="step"
+        finish-status="success"
+        align-center
+        style="margin-bottom: 24px"
+      >
+        <el-step title="基础信息" description="选择类型并填写核心字段" />
+        <el-step title="完整信息" description="选择账户、分类和日期" />
+      </el-steps>
+
+      <template v-if="step === 0 || editingId">
+        <el-row :gutter="16">
+          <el-col :span="24">
+            <el-form-item label="交易类型" prop="transaction_type">
+              <el-select
+                :model-value="form.transaction_type"
+                style="width: 100%"
+                @update:model-value="onTypeSelect"
+              >
+                <el-option
+                  v-for="tt in transactionTypes"
+                  :key="tt.value"
+                  :label="tt.label"
+                  :value="tt.value"
+                />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-row v-if="isTradingType(form.transaction_type)" :gutter="16" class="trading-fields">
+          <el-col :xs="24" :sm="8">
+            <el-form-item :label="`交易单价 (${quantityUnit ? '元/' + quantityUnit : '单价'})`">
+              <el-input-number
+                :model-value="form.price_per_unit"
+                :precision="4"
+                :min="0"
+                style="width: 100%"
+                :controls="false"
+                placeholder="0.0000"
+                @update:model-value="onPriceUpdate"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="8">
+            <el-form-item label="交易数量">
+              <el-input-number
+                :model-value="form.quantity"
+                :precision="4"
+                :min="0"
+                style="width: 100%"
+                :controls="false"
+                placeholder="0.0000"
+                @update:model-value="onQtyUpdate"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="8">
+            <el-form-item label="手续费">
+              <el-input-number
+                :model-value="form.fee"
+                :precision="2"
+                :min="0"
+                style="width: 100%"
+                :controls="false"
+                placeholder="0.00"
+                @update:model-value="emit('update-field', 'fee', $event ?? 0)"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col v-if="form.amount > 0" :span="24">
+            <div
+              style="
+                font-size: 12px;
+                color: var(--el-text-color-secondary);
+                margin-top: -6px;
+                margin-bottom: 10px;
+              "
+            >
+              预计成交总额：{{ formatCurrency(form.amount, form.currency) }}
+            </div>
+          </el-col>
+        </el-row>
+
+        <el-row v-else :gutter="16">
+          <el-col :span="24">
+            <el-form-item label="交易金额" prop="amount">
+              <el-input-number
+                :model-value="form.amount"
+                :precision="2"
+                :min="0.01"
+                style="width: 100%"
+                :controls="false"
+                placeholder="0.00"
+                @update:model-value="emit('update-field', 'amount', $event ?? 0)"
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </template>
+
+      <template v-if="step === 1 || editingId">
+        <template v-if="editingId">
+          <el-divider style="margin: 8px 0 16px" />
+        </template>
+        <el-alert
+          v-if="editingId"
+          type="info"
+          :closable="false"
+          show-icon
+          title="修改金额/类型将自动联动计算并更新关联资产的账户余额"
+          style="margin-bottom: 16px"
+        />
+
+        <el-row :gutter="16">
+          <el-col :xs="24" :sm="14">
+            <el-form-item
+              :label="isTradingType(form.transaction_type) ? '投资标的资产' : '资产账户'"
+              prop="asset_id"
+            >
+              <el-select
+                :model-value="form.asset_id"
+                :placeholder="
+                  isTradingType(form.transaction_type)
+                    ? '选择投资标的（股票/基金/债券/加密货币）'
+                    : '选择资产账户'
+                "
+                style="width: 100%"
+                filterable
+                @update:model-value="onAssetSelect"
+              >
+                <el-option
+                  v-for="a in selectableTargetAssets"
+                  :key="a.id"
+                  :disabled="
+                    form.transaction_type === 'sell' && !editingId && Number(a.quantity || 0) <= 0
+                  "
+                  :label="targetAssetOptionLabel(a)"
+                  :value="a.id"
+                />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="10">
+            <el-form-item label="结算币种" prop="currency">
+              <el-select
+                :model-value="form.currency"
+                placeholder="默认 CNY"
+                style="width: 100%"
+                @update:model-value="emit('update-field', 'currency', $event)"
+              >
+                <el-option v-for="cur in currencyOptions" :key="cur" :label="cur" :value="cur" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-row :gutter="16">
+          <el-col :span="24">
+            <el-form-item :label="linkedAccountLabel" prop="linked_asset_id">
+              <el-select
+                :model-value="form.linked_asset_id"
+                placeholder="选择资金账户（可选）"
+                clearable
+                style="width: 100%"
+                filterable
+                @update:model-value="emit('update-field', 'linked_asset_id', $event ?? null)"
+              >
+                <el-option
+                  v-for="a in selectableLinkedAssets"
+                  :key="a.id"
+                  :disabled="a.id === form.asset_id"
+                  :label="`${assetLabel(a)} (${maskAmountText(formatCurrency(a.current_value, a.currency))})`"
+                  :value="a.id"
+                />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-row :gutter="16">
+          <el-col :xs="24" :sm="12">
+            <el-form-item label="交易分类" prop="category_id">
+              <el-cascader
+                :model-value="form._catPath"
+                :options="categoryTree as any"
+                :props="{ checkStrictly: true, value: 'id', label: 'name', children: 'children' }"
+                placeholder="选择交易分类"
+                style="width: 100%"
+                clearable
+                @update:model-value="onCatSelect"
+              />
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="12">
+            <el-form-item label="交易日期" prop="transaction_date">
+              <el-date-picker
+                :model-value="form.transaction_date"
+                type="date"
+                value-format="YYYY-MM-DD"
+                style="width: 100%"
+                placeholder="选择日期"
+                @update:model-value="emit('update-field', 'transaction_date', $event || '')"
+              />
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <el-form-item label="备注说明">
+          <el-input
+            :model-value="form.note"
+            type="textarea"
+            :rows="2"
+            placeholder="添加交易备注说明..."
+            @update:model-value="emit('update-field', 'note', $event)"
+          />
+        </el-form-item>
+      </template>
+    </el-form>
+
+    <template #footer>
+      <div class="dialog-footer">
+        <el-button class="cancel-btn" @click="emit('update:visible', false)">取消</el-button>
+        <el-button v-if="!editingId && step > 0" @click="emit('update:step', step - 1)"
+          >上一步</el-button
+        >
+        <el-button v-if="!editingId && step === 0" type="primary" @click="emit('next-step')"
+          >下一步</el-button
+        >
+        <el-button
+          v-else
+          type="primary"
+          class="save-btn"
+          :loading="saving"
+          @click="emit('submit', formRef)"
+        >
+          保存记录
+        </el-button>
+      </div>
+    </template>
+  </el-dialog>
+</template>
+
+<script setup lang="ts">
+import { ref } from 'vue'
+import { assetLabel, formatCurrency } from '@/utils/format'
+import { maskAmountText } from '@/stores/display-settings'
+import type { TransactionFormState } from '@/composables/useTransactionsPage'
+import type { CategoryCascaderNode } from '@/utils/category-tree'
+import type { Asset, Transaction } from '@/types'
+
+defineProps<{
+  visible: boolean
+  editingId: number | null
+  step: number
+  saving: boolean
+  form: TransactionFormState
+  rules: Record<string, any>
+  transactionTypes: { value: Transaction['transaction_type']; label: string }[]
+  currencyOptions: string[]
+  categoryTree: CategoryCascaderNode[]
+  quantityUnit: string
+  selectableTargetAssets: Asset[]
+  selectableLinkedAssets: Asset[]
+  linkedAccountLabel: string
+  isTradingType: (t: string) => boolean
+  targetAssetOptionLabel: (a: Asset) => string
+}>()
+
+const emit = defineEmits<{
+  'update:visible': [v: boolean]
+  'update:step': [v: number]
+  'update-field': [field: keyof TransactionFormState, value: unknown]
+  'type-change': [type: string]
+  'asset-change': [assetId: number | null]
+  'cat-change': [val: any]
+  'calculate-amount': []
+  'next-step': []
+  submit: [formEl: any]
+}>()
+
+const formRef = ref()
+
+function onTypeSelect(val: Transaction['transaction_type']) {
+  emit('update-field', 'transaction_type', val)
+  emit('type-change', val)
+}
+
+function onPriceUpdate(val: number | undefined) {
+  emit('update-field', 'price_per_unit', val ?? 0)
+  emit('calculate-amount')
+}
+
+function onQtyUpdate(val: number | undefined) {
+  emit('update-field', 'quantity', val ?? 0)
+  emit('calculate-amount')
+}
+
+function onAssetSelect(val: number | null) {
+  emit('update-field', 'asset_id', val)
+  emit('asset-change', val)
+}
+
+function onCatSelect(val: any) {
+  emit('update-field', '_catPath', Array.isArray(val) ? val : [])
+  emit('cat-change', val)
+}
+</script>
+
+<style scoped>
+.trading-fields {
+  background: var(--mf-surface-muted);
+  padding: 12px 12px 0 12px;
+  border-radius: var(--mf-radius-md);
+  border: 1px solid var(--mf-border);
+  margin-bottom: 16px;
+}
+
+.dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+</style>

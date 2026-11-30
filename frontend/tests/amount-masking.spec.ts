@@ -128,7 +128,7 @@ describe('global amount masking', () => {
       'src/views/Assets.vue',
       'src/views/Holdings.vue',
       'src/views/Transactions.vue',
-      'src/views/DailyExpenses.vue',
+      'src/components/expenses/DailyExpenseFormDialog.vue',
       'src/views/Reports.vue',
       'src/views/Plans.vue',
       'src/views/AssetDetail.vue',
@@ -157,8 +157,9 @@ describe('global amount masking', () => {
       'src/components/QuickRecordDialog.vue',
       'src/components/DcaPlanDialog.vue',
       'src/components/CashflowScheduleDialog.vue',
-      'src/views/Transactions.vue',
-      'src/views/DailyExpenses.vue',
+      'src/components/transactions/TransactionFormDialog.vue',
+      'src/composables/useTransactionsPage.ts',
+      'src/components/expenses/DailyExpenseFormDialog.vue',
     ]
     for (const file of textMaskedFiles) {
       expect(readSrc(file), `${file} should use maskAmountText`).toContain('maskAmountText')

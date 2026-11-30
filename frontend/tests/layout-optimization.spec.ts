@@ -190,7 +190,10 @@ describe('frontend layout optimization', () => {
     expect(readSrc('src/views/Login.vue')).toContain('width: min(420px, calc(100vw - 32px));')
     expect(readSrc('src/views/Setup.vue')).toContain('width: min(440px, calc(100vw - 32px));')
 
-    expect(readSrc('src/views/Transactions.vue')).toContain(':xs="24" :sm="8"')
+    expect(
+      readSrc('src/views/Transactions.vue') +
+        readSrc('src/components/transactions/TransactionFormDialog.vue'),
+    ).toContain(':xs="24" :sm="8"')
     expect(readSrc('src/components/DcaPlanDialog.vue')).toContain(':xs="24" :sm="12"')
     expect(readSrc('src/components/CashflowScheduleDialog.vue')).toContain(':xs="24" :sm="12"')
 

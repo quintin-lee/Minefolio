@@ -249,157 +249,20 @@
     </transition>
 
     <!-- 新增/编辑对话框 -->
-    <el-dialog
-      v-model="dialogVisible"
-      :title="editingId ? '编辑收支' : '新增收支'"
-      width="500px"
-      class="premium-dialog"
-      :show-close="false"
-    >
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="90px" class="premium-form">
-        <el-form-item label="类型" prop="expense_type">
-          <el-radio-group v-model="form.expense_type" class="type-radio-group">
-            <el-radio-button value="income">收入</el-radio-button>
-            <el-radio-button value="expense">支出</el-radio-button>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="分类" prop="category_id">
-          <el-cascader
-            :key="form.expense_type"
-            v-model="form._catPath"
-            :options="categoryTree as any"
-            :props="{ checkStrictly: true, value: 'id', label: 'name', children: 'children' }"
-            placeholder="选择分类"
-            style="width: 100%"
-            clearable
-            @change="onCatChange"
-          />
-        </el-form-item>
-        <el-form-item label="关联资产" prop="asset_id">
-          <el-select v-model="form.asset_id" placeholder="选择资产" style="width: 100%" filterable>
-            <el-option
-              v-for="a in allAssets"
-              :key="a.id"
-              :label="`${assetLabel(a)}（${maskAmountText(`${a.currency} ${Number(a.current_value).toFixed(2)}`)}）`"
-              :value="Number(a.id)"
-            >
-              <span>{{ assetLabel(a) }}</span>
-              <el-tag
-                v-if="
-                  a.asset_type === 'loan' ||
-                  a.asset_type === 'credit_card' ||
-                  a.asset_type === 'other_liability'
-                "
-                size="small"
-                type="warning"
-                effect="light"
-                style="margin-left: 8px"
-                >负债</el-tag
-              >
-              <span
-                class="mf-amount-mask"
-                style="float: right; color: var(--mf-text-muted); font-size: 13px"
-                >{{ a.currency }} {{ Number(a.current_value).toFixed(2) }}</span
-              >
-            </el-option>
-          </el-select>
-        </el-form-item>
-        <el-form-item label="金额" prop="amount">
-          <el-input-number
-            v-model="form.amount"
-            :precision="2"
-            :min="0.01"
-            style="width: 100%"
-            :controls="false"
-            class="hero-amount-input"
-          />
-        </el-form-item>
-        <el-form-item label="日期" prop="expense_date">
-          <el-date-picker
-            v-model="form.expense_date"
-            type="date"
-            value-format="YYYY-MM-DD"
-            style="width: 100%"
-          />
-        </el-form-item>
-        <el-form-item label="标签">
-          <TagPicker v-model="form.tags" />
-        </el-form-item>
-        <el-form-item label="备注">
-          <el-input v-model="form.note" type="textarea" :rows="3" placeholder="添加备注..." />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <div class="dialog-footer">
-          <el-button class="cancel-btn" @click="dialogVisible = false">取消</el-button>
-          <el-button type="primary" class="save-btn" :loading="saving" @click="handleSubmit"
-            >保存记录</el-button
-          >
-        </div>
-      </template>
-    </el-dialog>
+    <DailyExpenseFormDialog
+      v-model:visible="dialogVisible"
+      :editing-id="editingId"
+      :saving="saving"
+      :form="form"
+      :rules="rules"
+      :category-tree="categoryTree"
+      :all-assets="allAssets"
+      @update-field="updateFormField"
+      @cat-change="onCatChange"
+      @submit="submitExpenseForm"
+    />
 
-    <!-- 导入 CSV 对话框 -->
-    <el-dialog
-      v-model="importDialogVisible"
-      title="导入收支记录 (CSV)"
-      width="520px"
-      class="premium-dialog"
-      :show-close="false"
-    >
-      <div class="import-dialog-content">
-        <p class="import-hint">
-          CSV 格式：日期, 资产名称, 分类名称, 类型(expense/income), 金额, 币种(可选), 备注(可选)<br />
-          <span class="muted-text"
-            >示例：2024-01-15, 现金账户, 餐饮美食, expense, 50, CNY, 午餐</span
-          >
-        </p>
-        <el-upload
-          ref="uploadRef"
-          action=""
-          :auto-upload="false"
-          :limit="1"
-          accept=".csv"
-          drag
-          class="import-upload"
-          @change="handleFileChange"
-        >
-          <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
-          <div class="el-upload__text">拖拽文件到此处，或 <em>点击选择</em></div>
-          <template #tip><div class="el-upload__tip">仅支持 .csv 文件，UTF-8 编码</div></template>
-        </el-upload>
-        <div v-if="importTask.running.value" class="import-progress-box">
-          <el-progress :percentage="importTask.progress.value" :stroke-width="6" />
-          <div class="muted-text" style="margin-top: 6px; font-size: 12px">
-            {{ importTask.message.value || '正在导入日常收支...' }}
-          </div>
-        </div>
-        <div
-          v-if="importResult"
-          class="import-result"
-          :class="importResult.ok ? 'success' : 'error'"
-        >
-          <el-icon><SuccessFilled /></el-icon>
-          <span>成功导入 {{ importResult.imported }} 条，失败 {{ importResult.errors }} 条</span>
-          <span v-if="importResult.errors_detail" class="import-errors">{{
-            importResult.errors_detail
-          }}</span>
-        </div>
-      </div>
-      <template #footer>
-        <div class="dialog-footer">
-          <el-button class="cancel-btn" @click="closeImportDialog">关闭</el-button>
-          <el-button
-            type="primary"
-            class="save-btn"
-            :loading="importing"
-            :disabled="!importText"
-            @click="handleImport"
-            >开始导入</el-button
-          >
-        </div>
-      </template>
-    </el-dialog>
+    <DailyExpenseImportDialog v-model:visible="importDialogVisible" @imported="loadData" />
 
     <!-- AI 票据拍照识别记账对话框 -->
     <ReceiptScannerModal v-model="receiptScanVisible" @created="loadData" />
@@ -407,518 +270,59 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from 'vue'
-import { useRoute } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ref } from 'vue'
 import { Icon } from '@iconify/vue'
-import {
-  Plus,
-  Download,
-  Upload,
-  UploadFilled,
-  SuccessFilled,
-  Camera,
-  Delete,
-} from '@element-plus/icons-vue'
-import { dailyExpensesApi } from '@/api/daily_expenses'
-import { assetsApi } from '@/api/assets'
-import { useCategoryStore } from '@/stores/category'
+import { Camera, Delete, Download, Plus, Upload } from '@element-plus/icons-vue'
 import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
-import TagPicker from '@/components/TagPicker.vue'
 import MonthlyChart from '@/components/MonthlyChart.vue'
 import ExpenseCategoryPie from '@/components/ExpenseCategoryPie.vue'
 import ReceiptScannerModal from '@/components/ReceiptScannerModal.vue'
-import { formatCurrency, localToday, localThisMonth, assetLabel } from '@/utils/format'
-import { maskAmountText } from '@/stores/display-settings'
-import { findCategoryPath, prepareCategoryTree, isIdInTree } from '@/utils/category-tree'
-import { useAsyncTaskProgress } from '@/composables/useAsyncTaskProgress'
-import { usePageCopilotContext } from '@/composables/usePageCopilotContext'
-import { useDataRefresh } from '@/composables/useDataRefresh'
-import { useCopilotStore } from '@/stores/copilot'
-import { exportChartCsv } from '@/utils/chart-export'
 import SummaryCard from '@/components/SummaryCard.vue'
-import type { DailyExpense, Tag, Asset } from '@/types'
-
-const expenses = ref<DailyExpense[]>([])
-const allAssets = ref<Asset[]>([])
-const categoryStore = useCategoryStore()
-const allCategories = computed(() => categoryStore.incomeExpenseCategories)
-const page = ref(1)
-const pageSize = ref(20)
-const total = ref(0)
-const receiptScanVisible = ref(false)
+import DailyExpenseFormDialog from '@/components/expenses/DailyExpenseFormDialog.vue'
+import DailyExpenseImportDialog from '@/components/expenses/DailyExpenseImportDialog.vue'
+import { formatCurrency } from '@/utils/format'
+import { useDailyExpensesPage } from '@/composables/useDailyExpensesPage'
 
 const tableRef = ref()
-const selectedExpenses = ref<DailyExpense[]>([])
-const isBatchDeleting = ref(false)
 
-const COMPACT_TABLE_QUERY = '(max-width: 1500px)'
-const NARROW_TABLE_QUERY = '(max-width: 900px)'
-const isCompactTable = ref(
-  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia(COMPACT_TABLE_QUERY).matches
-    : false,
-)
-const isNarrowTable = ref(
-  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia(NARROW_TABLE_QUERY).matches
-    : false,
-)
-let compactMediaQuery: MediaQueryList | null = null
-let narrowMediaQuery: MediaQueryList | null = null
-const handleCompactTableChange = (e: MediaQueryListEvent) => {
-  isCompactTable.value = e.matches
-}
-const handleNarrowTableChange = (e: MediaQueryListEvent) => {
-  isNarrowTable.value = e.matches
-}
-
-const form = reactive({
-  expense_type: 'expense' as 'income' | 'expense',
-  category_id: null as number | null,
-  asset_id: null as number | null,
-  amount: 0,
-  expense_date: '',
-  note: '',
-  tags: [] as Tag[],
-  _catPath: [] as number[],
-})
-const rules = {
-  expense_type: [{ required: true }],
-  category_id: [{ required: true }],
-  asset_id: [{ required: true, message: '请选择关联资产', trigger: 'change' }],
-  amount: [
-    {
-      required: true,
-      type: 'number' as const,
-      min: 0.01,
-      message: '金额必须大于 0',
-      trigger: 'change',
-    },
-  ],
-  expense_date: [{ required: true }],
-}
-
-const categoryTree = computed(() => {
-  return prepareCategoryTree(allCategories.value, form.expense_type)
-})
-
-watch(
-  () => form.expense_type,
-  () => {
-    // Clear category selection if selected category is not of the new type
-    if (form.category_id && !isIdInTree(categoryTree.value, form.category_id)) {
-      form.category_id = null
-      form._catPath = []
-    }
-  },
-)
-
-const monthSummary = ref<any>(null)
-const filters = reactive({ type: '', month: '' })
-const route = useRoute()
-const copilotStore = useCopilotStore()
-const MONTH_QUERY_RE = /^(19|20)\d{2}-(0[1-9]|1[0-2])$/
-
-usePageCopilotContext(() => ({
-  context: {
-    page_key: 'daily_expenses',
-    month: filters.month || undefined,
-    filters: {
-      tx_type: (filters.type as 'income' | 'expense' | '') || undefined,
-    },
-  },
-  label: filters.month ? `日常收支 · ${filters.month}` : '日常收支',
-  suggestions: [
-    {
-      id: 'de-struct',
-      label: '分析本月开销构成与大额项',
-      mode: 'send',
-      prompt: '分析当前筛选月份的开销结构、大额支出与可优化项',
-    },
-    {
-      id: 'de-anomaly',
-      label: '异常/重复扣款检测',
-      mode: 'workflow',
-      workflowId: 'wf_anomaly_detect',
-    },
-    { id: 'de-record', label: '快捷自然语言记账', mode: 'prefill', prompt: '帮我记一笔：' },
-  ],
-}))
-
-useDataRefresh(['expenses', 'categories', 'tags', 'assets'], loadData)
-
-watch(
-  () => route?.query?.month,
-  (val) => {
-    if (typeof val === 'string' && MONTH_QUERY_RE.test(val) && val !== filters.month) {
-      filters.month = val
-      void loadData()
-    }
-  },
-)
-const dialogVisible = ref(false)
-const editingId = ref<number | null>(null)
-const loading = ref(false)
-const saving = ref(false)
-const formRef = ref()
-
-const uploadRef = ref()
-let loadReqSeq = 0
-
-async function loadData() {
-  const reqId = ++loadReqSeq
-  loading.value = true
-  try {
-    const params: any = { page: page.value, page_size: pageSize.value }
-    if (filters.type) params.expense_type = filters.type
-    const now = new Date()
-    let y = now.getFullYear()
-    let m = now.getMonth() + 1
-    if (filters.month) {
-      const [pYear, pMonth] = filters.month.split('-')
-      if (pYear && pMonth) {
-        y = parseInt(pYear)
-        m = parseInt(pMonth)
-        params.start_date = `${pYear}-${pMonth}-01`
-        const lastDay = new Date(y, m, 0).getDate()
-        params.end_date = `${pYear}-${pMonth}-${String(lastDay).padStart(2, '0')}`
-      }
-    }
-    const [res, mr] = await Promise.allSettled([
-      dailyExpensesApi.list(params),
-      dailyExpensesApi.monthly(y, m),
-    ])
-    if (reqId !== loadReqSeq) return
-    if (res.status === 'fulfilled') {
-      expenses.value = res.value.list
-      total.value = res.value.total
-    }
-    if (mr.status === 'fulfilled') {
-      monthSummary.value = mr.value
-    }
-  } catch (err) {
-    console.error('[DailyExpenses] loadData failed:', err)
-  } finally {
-    if (reqId === loadReqSeq) loading.value = false
-  }
-}
-
-function handleSearch() {
-  page.value = 1
-  loadData()
-}
-
-function handleSizeChange() {
-  page.value = 1
-  loadData()
-}
-
-function normalizeTags(raw: any): Tag[] {
-  if (!raw) return []
-  let list = raw
-  if (typeof raw === 'string') {
-    try {
-      list = JSON.parse(raw)
-    } catch {
-      return []
-    }
-  }
-  if (!Array.isArray(list)) return []
-  return list.filter((t: any) => t && typeof t === 'object' && t.name)
-}
-
-function onCatChange(val: any) {
-  const last = (val as any[])?.[(val as any[]).length - 1]
-  form.category_id = last != null ? Number(last) : null
-}
-
-function openDialog(expense?: any) {
-  editingId.value = expense?.id ?? null
-  const expenseType = expense?.expense_type || 'expense'
-  const scopedCategories = allCategories.value.filter((c) => c.type === expenseType)
-  const catId = expense?.category_id ? Number(expense.category_id) : null
-  const catPath = catId ? findCategoryPath(scopedCategories, catId) : []
-  Object.assign(
-    form,
-    expense
-      ? {
-          expense_type: expense.expense_type,
-          category_id: catId,
-          asset_id: Number(expense.asset_id),
-          amount: Number(expense.amount),
-          expense_date: expense.expense_date,
-          note: expense.note,
-          tags: normalizeTags(expense.tags),
-          _catPath: catPath.length ? catPath : catId ? [catId] : [],
-        }
-      : {
-          expense_type: 'expense',
-          category_id: null,
-          asset_id: null,
-          amount: 0,
-          expense_date: localToday(),
-          note: '',
-          tags: [],
-          _catPath: [],
-        },
-  )
-  dialogVisible.value = true
-}
-
-async function handleSubmit() {
-  if (saving.value) return
-  await formRef.value.validate(async (valid: boolean) => {
-    if (!valid || saving.value) return
-    saving.value = true
-    try {
-      const data = {
-        expense_type: form.expense_type,
-        category_id: form.category_id,
-        asset_id: form.asset_id,
-        amount: form.amount,
-        expense_date: form.expense_date,
-        note: form.note,
-        tags: form.tags.map((t) => ({
-          id: t.id > 0 ? t.id : undefined,
-          name: t.name,
-          color: t.color,
-        })),
-      }
-      if (editingId.value) await dailyExpensesApi.update(editingId.value, data)
-      else await dailyExpensesApi.create(data)
-      ElMessage.success('保存成功')
-      dialogVisible.value = false
-      loadData()
-    } finally {
-      saving.value = false
-    }
-  })
-}
-
-async function handleDelete(expense: any) {
-  try {
-    await ElMessageBox.confirm('确定删除该记录吗？', '提示', { type: 'warning' })
-  } catch {
-    return
-  }
-  try {
-    await dailyExpensesApi.delete(expense.id)
-    ElMessage.success('删除成功')
-    if (expenses.value.length === 1 && page.value > 1) {
-      page.value -= 1
-    }
-    loadData()
-  } catch (err: any) {
-    ElMessage.error(err?.message || '删除失败')
-  }
-}
-
-function handleSelectionChange(rows: DailyExpense[]) {
-  selectedExpenses.value = rows
-}
-
-function clearSelection() {
-  tableRef.value?.clearSelection()
-}
-
-async function handleBatchDelete() {
-  if (selectedExpenses.value.length === 0) return
-  try {
-    await ElMessageBox.confirm(
-      `确定要删除选中的 ${selectedExpenses.value.length} 条收支记录吗？此操作无法撤销。`,
-      '批量删除确认',
-      {
-        confirmButtonText: '确定删除',
-        cancelButtonText: '取消',
-        type: 'warning',
-      },
-    )
-    isBatchDeleting.value = true
-    let successCount = 0
-    let failCount = 0
-    for (const item of selectedExpenses.value) {
-      try {
-        await dailyExpensesApi.delete(item.id)
-        successCount++
-      } catch {
-        failCount++
-      }
-    }
-    if (failCount === 0) {
-      ElMessage.success(`成功删除 ${successCount} 条记录`)
-    } else {
-      ElMessage.warning(`删除完成：成功 ${successCount} 条，失败 ${failCount} 条`)
-    }
-    clearSelection()
-    loadData()
-  } catch (err: any) {
-    if (err !== 'cancel') {
-      ElMessage.error(err?.message || '批量删除失败')
-    }
-  } finally {
-    isBatchDeleting.value = false
-  }
-}
-
-function handleBatchExport() {
-  if (selectedExpenses.value.length === 0) return
-  const headers = ['日期', '关联资产', '分类', '类型', '金额', '备注', '标签']
-  const rows = selectedExpenses.value.map((item) => [
-    item.expense_date,
-    item.asset_name || '',
-    item.category_name || '',
-    item.expense_type === 'income' ? '收入' : '支出',
-    item.amount,
-    item.note || '',
-    normalizeTags((item as any).tags)
-      .map((t: any) => t.name)
-      .join('; ') || '',
-  ])
-  const now = localToday()
-  exportChartCsv(`daily_expenses_selected_${now}.csv`, headers, rows)
-  ElMessage.success(`已导出 ${selectedExpenses.value.length} 条记录`)
-}
-
-onMounted(async () => {
-  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-    compactMediaQuery = window.matchMedia(COMPACT_TABLE_QUERY)
-    isCompactTable.value = compactMediaQuery.matches
-    compactMediaQuery.addEventListener?.('change', handleCompactTableChange)
-
-    narrowMediaQuery = window.matchMedia(NARROW_TABLE_QUERY)
-    isNarrowTable.value = narrowMediaQuery.matches
-    narrowMediaQuery.addEventListener?.('change', handleNarrowTableChange)
-  }
-  try {
-    const [, assetRes] = await Promise.allSettled([
-      categoryStore.loadCategories(),
-      assetsApi.list({ page_size: 500 }),
-    ])
-    if (assetRes.status === 'fulfilled') {
-      allAssets.value = assetRes.value.list
-    }
-    const qMonth = typeof route?.query?.month === 'string' ? route.query.month : ''
-    filters.month = MONTH_QUERY_RE.test(qMonth) ? qMonth : localThisMonth()
-    await loadData()
-  } catch (err) {
-    console.error('[DailyExpenses] onMounted failed:', err)
-  }
-})
-
-// ── Import / Export ───────────────────────────────────────────────────────────
-const importDialogVisible = ref(false)
-const importFile = ref<File | null>(null)
-const importText = ref<string | null>(null)
-const importResult = ref<{
-  imported: number
-  errors: number
-  errors_detail?: string
-  ok: boolean
-} | null>(null)
-const importing = ref(false)
-
-function closeImportDialog() {
-  importTask.cancel()
-  importDialogVisible.value = false
-  importResult.value = null
-  importFile.value = null
-  importText.value = null
-  uploadRef.value?.clearFiles()
-}
-
-function exportCsv() {
-  dailyExpensesApi
-    .exportCsv()
-    .then((blob) => {
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      const now = localToday()
-      a.download = `daily_expenses_${now}.csv`
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-      URL.revokeObjectURL(url)
-    })
-    .catch(() => ElMessage.error('导出失败'))
-}
-
-let activeImportReader: FileReader | null = null
-
-onBeforeUnmount(() => {
-  activeImportReader?.abort()
-  activeImportReader = null
-  compactMediaQuery?.removeEventListener?.('change', handleCompactTableChange)
-  compactMediaQuery = null
-  narrowMediaQuery?.removeEventListener?.('change', handleNarrowTableChange)
-  narrowMediaQuery = null
-})
-
-function handleFileChange(raw: any) {
-  activeImportReader?.abort()
-  activeImportReader = null
-  const file = raw.raw ?? null
-  importFile.value = file
-  importText.value = null
-  importResult.value = null
-  if (file) {
-    const reader = new FileReader()
-    activeImportReader = reader
-    reader.onload = (e) => {
-      if (activeImportReader !== reader) return
-      activeImportReader = null
-      importText.value = e.target?.result as string
-    }
-    reader.onerror = () => {
-      if (activeImportReader !== reader) return
-      activeImportReader = null
-      ElMessage.error('读取 CSV 文件失败')
-    }
-    reader.readAsText(file, 'UTF-8')
-  }
-}
-
-const importTask = useAsyncTaskProgress()
-
-async function handleImport() {
-  if (!importText.value) return
-  importing.value = true
-  importResult.value = null
-  try {
-    const text = importText.value
-    const res = await importTask.run(
-      (opts) => dailyExpensesApi.importCsv(text, opts),
-      '正在上传并解析收支 CSV...',
-    )
-    importResult.value = {
-      imported: res.imported,
-      errors: res.errors,
-      errors_detail: res.errors_detail,
-      ok: true,
-    }
-    if (res.errors === 0) {
-      ElMessage.success(`成功导入 ${res.imported} 条记录`)
-      importDialogVisible.value = false
-      importFile.value = null
-      importText.value = null
-      importResult.value = null
-      uploadRef.value?.clearFiles()
-      loadData()
-    }
-  } catch (err: any) {
-    if (importTask.isCancelledError(err)) return
-    importResult.value = {
-      imported: 0,
-      errors: 1,
-      errors_detail: err?.message || '导入失败',
-      ok: false,
-    }
-  } finally {
-    importing.value = false
-  }
-}
+const {
+  copilotStore,
+  expenses,
+  allAssets,
+  page,
+  pageSize,
+  total,
+  receiptScanVisible,
+  dialogVisible,
+  importDialogVisible,
+  editingId,
+  loading,
+  saving,
+  selectedExpenses,
+  isBatchDeleting,
+  monthSummary,
+  filters,
+  isCompactTable,
+  isNarrowTable,
+  form,
+  rules,
+  categoryTree,
+  normalizeTags,
+  loadData,
+  handleSearch,
+  handleSizeChange,
+  updateFormField,
+  onCatChange,
+  openDialog,
+  submitExpenseForm,
+  handleDelete,
+  handleSelectionChange,
+  clearSelection,
+  handleBatchDelete,
+  handleBatchExport,
+  exportCsv,
+} = useDailyExpensesPage({ tableRef })
 </script>
 
 <style scoped>
@@ -1179,48 +583,6 @@ async function handleImport() {
   border-top: 1px solid var(--mf-border);
   background: var(--mf-surface);
   margin: 0;
-}
-
-.premium-form .el-form-item {
-  margin-bottom: 24px;
-}
-
-.type-radio-group :deep(.el-radio-button__inner) {
-  border-radius: var(--mf-radius-md) !important;
-  margin-right: 12px;
-  border: 1px solid var(--mf-border);
-  box-shadow: none !important;
-  padding: 10px 24px;
-  font-weight: 500;
-}
-
-.type-radio-group :deep(.el-radio-button.is-active .el-radio-button__inner) {
-  background: linear-gradient(135deg, var(--mf-primary), var(--mf-accent)) !important;
-  border-color: var(--mf-primary) !important;
-  color: #ffffff !important;
-}
-
-.premium-form :deep(.el-input__wrapper) {
-  background-color: var(--mf-surface-muted) !important;
-  box-shadow: 0 0 0 1px var(--mf-border) inset !important;
-  border-radius: var(--mf-radius-md);
-  padding: 6px 12px;
-}
-
-.dialog-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-}
-
-.cancel-btn,
-.save-btn {
-  border-radius: var(--mf-radius-md);
-  font-weight: 500;
-}
-
-.save-btn {
-  padding: 8px 24px;
 }
 
 /* Natural vertical page flow inside Layout .main */

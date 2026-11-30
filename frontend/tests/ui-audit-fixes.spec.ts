@@ -30,7 +30,8 @@ describe('UI audit & responsive layout fixes', () => {
     )
     expect(categories).toContain(':xs="24" :md="16" :lg="17"')
 
-    const transactions = read('src/views/Transactions.vue')
+    const transactions =
+      read('src/views/Transactions.vue') + '\n' + read('src/composables/useTransactionsPage.ts')
     expect(transactions).toContain("const COMPACT_TABLE_QUERY = '(max-width: 1440px)'")
     expect(transactions).toContain('isCompactTable && row.linked_asset_name')
     expect(transactions).toContain(
@@ -168,11 +169,13 @@ describe('UI audit & responsive layout fixes', () => {
     expect(indexCss).toContain('.mobile-layout .mobile-top-bar .amount-toggle-btn')
     expect(indexCss).toContain('.mobile-layout .mobile-segmented .segmented-item')
 
-    const dailyExpenses = read('src/views/DailyExpenses.vue')
+    const dailyExpenses =
+      read('src/views/DailyExpenses.vue') + '\n' + read('src/composables/useDailyExpensesPage.ts')
     expect(dailyExpenses).toContain("const COMPACT_TABLE_QUERY = '(max-width: 1500px)'")
     expect(dailyExpenses).toContain('<el-table-column prop="expense_type" label="类型" width="84">')
 
-    const transactions = read('src/views/Transactions.vue')
+    const transactions =
+      read('src/views/Transactions.vue') + '\n' + read('src/composables/useTransactionsPage.ts')
     expect(transactions).toContain('isNarrowTable')
     expect(transactions).toMatch(/v-if="!isNarrowTable"\s+label="单价 × 数量"/)
 

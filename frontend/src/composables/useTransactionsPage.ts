@@ -1,0 +1,715 @@
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch, type Ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { transactionsApi } from '@/api/transactions'
+import { assetsApi } from '@/api/assets'
+import { useCategoryStore } from '@/stores/category'
+import { assetLabel, formatCurrency, localThisMonth, localToday } from '@/utils/format'
+import { maskAmountText } from '@/stores/display-settings'
+import { findCategoryPath, prepareCategoryTree } from '@/utils/category-tree'
+import { exportChartCsv } from '@/utils/chart-export'
+import type {
+  Asset,
+  Category,
+  Direction,
+  Transaction,
+  TransactionInput,
+  TransactionMonthly,
+} from '@/types'
+
+export const CURRENCY_OPTIONS = [
+  'CNY',
+  'USD',
+  'EUR',
+  'GBP',
+  'JPY',
+  'HKD',
+  'KRW',
+  'TWD',
+  'SGD',
+  'AUD',
+  'CAD',
+] as const
+
+export interface TransactionTypeOption {
+  value: Transaction['transaction_type']
+  label: string
+  direction: Direction
+  isTrading: boolean
+  tagType: 'success' | 'warning' | 'danger' | 'info' | 'primary'
+}
+
+// 单源类型注册表：与后端 TX_TYPES 保持同序同步
+export const TRANSACTION_TYPES: TransactionTypeOption[] = [
+  { value: 'deposit', label: '存入', direction: 'in', isTrading: false, tagType: 'success' },
+  { value: 'withdrawal', label: '取出', direction: 'out', isTrading: false, tagType: 'danger' },
+  { value: 'buy', label: '买入', direction: 'out', isTrading: true, tagType: 'primary' },
+  { value: 'sell', label: '卖出', direction: 'in', isTrading: true, tagType: 'warning' },
+  { value: 'transfer_in', label: '转入', direction: 'in', isTrading: false, tagType: 'success' },
+  { value: 'transfer_out', label: '转出', direction: 'out', isTrading: false, tagType: 'danger' },
+  { value: 'fee', label: '手续费', direction: 'out', isTrading: false, tagType: 'info' },
+  { value: 'income', label: '收益', direction: 'in', isTrading: false, tagType: 'success' },
+  { value: 'loss', label: '亏损', direction: 'out', isTrading: false, tagType: 'danger' },
+  { value: 'interest', label: '利息', direction: 'in', isTrading: false, tagType: 'success' },
+]
+
+export interface TransactionFormState {
+  asset_id: number | null
+  linked_asset_id: number | null
+  transaction_type: Transaction['transaction_type']
+  amount: number
+  quantity: number
+  price_per_unit: number
+  fee: number
+  transaction_date: string
+  note: string
+  category_id: number | null
+  currency: string
+  _catPath: number[]
+}
+
+const INVESTMENT_ASSET_TYPES = new Set(['stock', 'fund', 'bond', 'crypto'])
+const COMPACT_TABLE_QUERY = '(max-width: 1440px)'
+const NARROW_TABLE_BREAKPOINT = 900
+
+export function useTransactionsPage(options: { tableRef: Ref<any> }) {
+  const { tableRef } = options
+  const route = useRoute()
+  const categoryStore = useCategoryStore()
+
+  const loading = ref(false)
+  const saving = ref(false)
+  const dialogVisible = ref(false)
+  const importDialogVisible = ref(false)
+  const editingId = ref<number | null>(null)
+  const step = ref(0)
+  const selectedTransactions = ref<Transaction[]>([])
+  const isBatchDeleting = ref(false)
+  let isHydratingForm = false
+
+  const transactions = ref<Transaction[]>([])
+  const assets = ref<Asset[]>([])
+  const allCategories = ref<Category[]>([])
+
+  const page = ref(1)
+  const pageSize = ref(20)
+  const total = ref(0)
+  const monthlyStats = ref<TransactionMonthly>({
+    total_volume: 0,
+    inflows: 0,
+    outflows: 0,
+    count: 0,
+  })
+
+  const transactionTypes = TRANSACTION_TYPES.map(({ value, label }) => ({ value, label }))
+  const currencyOptions = [...CURRENCY_OPTIONS]
+
+  const filters = reactive({
+    asset_id: '',
+    category_id: '' as string | number,
+    type: '',
+    dateRange: null as string[] | null,
+  })
+
+  const form = reactive<TransactionFormState>({
+    asset_id: null,
+    linked_asset_id: null,
+    transaction_type: 'buy',
+    amount: 0,
+    quantity: 0,
+    price_per_unit: 0,
+    fee: 0,
+    transaction_date: localToday(),
+    note: '',
+    category_id: null,
+    currency: 'CNY',
+    _catPath: [],
+  })
+
+  const rules = {
+    asset_id: [{ required: true, message: '请选择资产账户' }],
+    transaction_type: [{ required: true, message: '请选择交易类型' }],
+    amount: [
+      { required: true, message: '请输入交易金额' },
+      { type: 'number', min: 0.01, message: '交易金额必须大于零' },
+    ],
+    transaction_date: [{ required: true, message: '请选择交易日期' }],
+  }
+
+  const categoryTree = computed(() => prepareCategoryTree(allCategories.value, 'all'))
+  const currentMonthPrefix = computed(() => localThisMonth())
+  const monthlyTotalVolume = computed(() => monthlyStats.value.total_volume)
+  const monthlyInflows = computed(() => monthlyStats.value.inflows)
+  const monthlyOutflows = computed(() => monthlyStats.value.outflows)
+  const monthlyCount = computed(() => monthlyStats.value.count)
+
+  const typeOption = (t: string) => TRANSACTION_TYPES.find((x) => x.value === t)
+  const isIncomeType = (t: string) => typeOption(t)?.direction === 'in'
+  const isTradingType = (t: string) => typeOption(t)?.isTrading ?? false
+  const typeLabel = (t: string) => typeOption(t)?.label || t
+  const typeTag = (t: string): 'success' | 'warning' | 'danger' | 'info' | 'primary' =>
+    typeOption(t)?.tagType || 'info'
+
+  function calculateAmount() {
+    if (isTradingType(form.transaction_type)) {
+      const q = Number(form.quantity) || 0
+      const p = Number(form.price_per_unit) || 0
+      form.amount = q > 0 && p > 0 ? Number((q * p).toFixed(2)) : 0
+    }
+  }
+
+  watch([() => form.quantity, () => form.price_per_unit, () => form.transaction_type], () => {
+    if (isHydratingForm) return
+    calculateAmount()
+  })
+
+  const quantityUnit = computed(() => {
+    const asset = assets.value.find((a) => a.id === form.asset_id)
+    if (!asset) return ''
+    const map: Record<string, string> = { stock: '股', fund: '份', bond: '张', crypto: '币' }
+    return map[asset.asset_type ?? ''] || ''
+  })
+
+  const showFeeCol = computed(() => {
+    if (filters.type) {
+      return ['buy', 'sell', 'fee'].includes(filters.type)
+    }
+    return transactions.value.some(
+      (t) =>
+        (t.fee !== undefined && t.fee !== null && t.fee > 0) ||
+        ['buy', 'sell', 'fee'].includes(t.transaction_type),
+    )
+  })
+
+  const isCompactTable = ref(
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia(COMPACT_TABLE_QUERY).matches
+      : false,
+  )
+  const isNarrowTable = ref(
+    typeof window !== 'undefined' ? window.innerWidth <= NARROW_TABLE_BREAKPOINT : false,
+  )
+  let compactMediaQuery: MediaQueryList | null = null
+  const handleCompactTableChange = (e: MediaQueryListEvent) => {
+    isCompactTable.value = e.matches
+  }
+  const handleNarrowViewportResize = () => {
+    if (typeof window !== 'undefined') {
+      isNarrowTable.value = window.innerWidth <= NARROW_TABLE_BREAKPOINT
+    }
+  }
+
+  function isInvestmentAsset(a?: Asset | null): boolean {
+    return Boolean(a?.asset_type && INVESTMENT_ASSET_TYPES.has(a.asset_type))
+  }
+
+  const selectableTargetAssets = computed(() => {
+    if (isTradingType(form.transaction_type)) {
+      return assets.value.filter(isInvestmentAsset)
+    }
+    return assets.value
+  })
+
+  const selectableLinkedAssets = computed(() => {
+    if (isTradingType(form.transaction_type)) {
+      return assets.value.filter((a) => !isInvestmentAsset(a))
+    }
+    return assets.value
+  })
+
+  const linkedAccountLabel = computed(() => {
+    if (form.transaction_type === 'buy') return '资金扣款账户 (可选)'
+    if (form.transaction_type === 'sell') return '资金回流账户 (可选)'
+    return '资金账户 (扣款/回流账户)'
+  })
+
+  function targetAssetOptionLabel(a: Asset): string {
+    const valText = maskAmountText(formatCurrency(a.current_value, a.currency))
+    if (isTradingType(form.transaction_type)) {
+      const qty = Number(a.quantity || 0)
+      const suffix =
+        form.transaction_type === 'sell' && !editingId.value && qty <= 0
+          ? '无持仓'
+          : `持仓 ${maskAmountText(String(qty))}`
+      return `${assetLabel(a)} (${suffix}, ${valText})`
+    }
+    return `${assetLabel(a)} (${valText})`
+  }
+
+  function updateFormField(field: keyof TransactionFormState, value: unknown) {
+    ;(form as Record<string, unknown>)[field] = value
+  }
+
+  function onAssetChange(assetId: number | null) {
+    const asset = assets.value.find((a) => a.id === assetId)
+    if (asset && asset.currency) {
+      form.currency = asset.currency
+    }
+  }
+
+  function onTransactionTypeChange(type: string) {
+    if (!isTradingType(type)) {
+      form.quantity = 0
+      form.price_per_unit = 0
+      form.fee = 0
+      return
+    }
+    if (form.asset_id !== null) {
+      const selectedTarget = assets.value.find((a) => a.id === form.asset_id)
+      if (selectedTarget && !isInvestmentAsset(selectedTarget)) {
+        form.asset_id = null
+      }
+    }
+    if (form.linked_asset_id !== null) {
+      const selectedLinked = assets.value.find((a) => a.id === form.linked_asset_id)
+      if (selectedLinked && isInvestmentAsset(selectedLinked)) {
+        form.linked_asset_id = null
+      }
+    }
+  }
+
+  function onCatChange(val: any) {
+    if (Array.isArray(val) && val.length > 0) {
+      form.category_id = val[val.length - 1]
+    } else if (typeof val === 'number') {
+      form.category_id = val
+    } else {
+      form.category_id = null
+    }
+  }
+
+  function nextStep() {
+    if (!form.transaction_type) {
+      ElMessage.warning('请选择交易类型')
+      return
+    }
+    if (isTradingType(form.transaction_type)) {
+      if (
+        !form.quantity ||
+        form.quantity <= 0 ||
+        !form.price_per_unit ||
+        form.price_per_unit <= 0
+      ) {
+        ElMessage.warning('请填写完整的单价和数量')
+        return
+      }
+    } else if (!form.amount || form.amount <= 0) {
+      ElMessage.warning('请填写交易金额')
+      return
+    }
+    step.value = 1
+  }
+
+  function resetFilters() {
+    filters.asset_id = ''
+    filters.category_id = ''
+    filters.type = ''
+    filters.dateRange = null
+    page.value = 1
+    loadData()
+  }
+
+  function handleSearch() {
+    page.value = 1
+    loadData()
+  }
+
+  function handleSizeChange() {
+    page.value = 1
+    loadData()
+  }
+
+  async function loadAssets() {
+    try {
+      const res = await assetsApi.list({ page_size: 500 })
+      assets.value = res.list
+    } catch {
+      ElMessage.error('加载资产列表失败')
+    }
+  }
+
+  async function loadCategories() {
+    try {
+      await categoryStore.loadCategories()
+      allCategories.value = categoryStore.transactionCategories
+    } catch {
+      ElMessage.error('加载交易分类失败')
+    }
+  }
+
+  let loadReqSeq = 0
+
+  async function loadData() {
+    const reqId = ++loadReqSeq
+    loading.value = true
+    try {
+      const params: any = { page: page.value, page_size: pageSize.value }
+      if (filters.asset_id) params.asset_id = filters.asset_id
+      if (filters.category_id) params.category_id = String(filters.category_id)
+      if (filters.type) params.type = filters.type
+      if (filters.dateRange?.[0]) params.start_date = filters.dateRange[0]
+      if (filters.dateRange?.[1]) params.end_date = filters.dateRange[1]
+      const res = await transactionsApi.list(params)
+      if (reqId !== loadReqSeq) return
+      transactions.value = res.list
+      total.value = res.total
+      await loadMonthly()
+    } catch {
+      if (reqId === loadReqSeq) {
+        ElMessage.error('加载交易记录失败')
+      }
+    } finally {
+      if (reqId === loadReqSeq) {
+        loading.value = false
+      }
+    }
+  }
+
+  async function loadMonthly() {
+    try {
+      monthlyStats.value = await transactionsApi.monthly(currentMonthPrefix.value)
+    } catch {
+      monthlyStats.value = { total_volume: 0, inflows: 0, outflows: 0, count: 0 }
+    }
+  }
+
+  function openDialog(txn?: any) {
+    isHydratingForm = true
+    editingId.value = txn?.id ?? null
+    step.value = txn?.id ? 1 : 0
+    const cur = txn?.currency ? String(txn.currency) : 'CNY'
+    const parsedAssetId = txn?.asset_id ? Number(txn.asset_id) : null
+    const parsedLinkedId = txn?.linked_asset_id ? Number(txn.linked_asset_id) : null
+    const parsedCatId = txn?.category_id && txn.category_id !== '0' ? Number(txn.category_id) : null
+    const catPath = parsedCatId ? findCategoryPath(allCategories.value, parsedCatId) : []
+    Object.assign(
+      form,
+      txn
+        ? {
+            asset_id: parsedAssetId,
+            linked_asset_id: parsedLinkedId,
+            transaction_type: txn.transaction_type,
+            amount: Number(txn.amount),
+            quantity: Number(txn.quantity) || 0,
+            price_per_unit: Number(txn.price_per_unit) || 0,
+            fee: Number(txn.fee) || 0,
+            transaction_date: txn.transaction_date || localToday(),
+            note: txn.note || '',
+            category_id: parsedCatId,
+            currency: cur,
+            _catPath: catPath.length ? catPath : parsedCatId ? [parsedCatId] : [],
+          }
+        : {
+            asset_id: null,
+            linked_asset_id: null,
+            transaction_type: 'buy',
+            amount: 0,
+            quantity: 0,
+            price_per_unit: 0,
+            fee: 0,
+            transaction_date: localToday(),
+            note: '',
+            category_id: null,
+            currency: 'CNY',
+            _catPath: [],
+          },
+    )
+    nextTick(() => {
+      isHydratingForm = false
+    })
+    if (txn && isTradingType(form.transaction_type) && form.asset_id !== null) {
+      const selectedTarget = assets.value.find((a) => a.id === form.asset_id)
+      if (selectedTarget && !isInvestmentAsset(selectedTarget)) {
+        form.asset_id = null
+        ElMessage.warning('该交易原关联资产非投资标的，请重新选择正确的投资资产')
+      }
+    }
+    dialogVisible.value = true
+  }
+
+  function buildTransactionPayload(): TransactionInput {
+    const payload: TransactionInput = {
+      asset_id: Number(form.asset_id),
+      transaction_type: form.transaction_type,
+      amount: Number(form.amount),
+      transaction_date: form.transaction_date,
+    }
+    if (form.currency) payload.currency = form.currency
+    if (form.category_id) payload.category_id = Number(form.category_id)
+    if (form.linked_asset_id) payload.linked_asset_id = Number(form.linked_asset_id)
+    if (form.quantity) payload.quantity = Number(form.quantity)
+    if (form.price_per_unit) payload.price_per_unit = Number(form.price_per_unit)
+    if (form.fee) payload.fee = Number(form.fee)
+    if (form.note) payload.note = form.note
+    return payload
+  }
+
+  async function submitTransactionForm(formEl: any) {
+    if (!formEl || saving.value) return
+    if (
+      !form.asset_id ||
+      !form.transaction_type ||
+      !form.amount ||
+      form.amount <= 0 ||
+      !form.transaction_date
+    ) {
+      ElMessage.error('请填写完整的交易信息')
+      return
+    }
+    if (isTradingType(form.transaction_type)) {
+      const targetAsset = assets.value.find((a) => a.id === Number(form.asset_id))
+      if (targetAsset && !isInvestmentAsset(targetAsset)) {
+        ElMessage.warning(
+          '买入/卖出交易的标的资产必须为股票、基金、债券或加密货币，不可选择资金账户',
+        )
+        return
+      }
+      if (form.linked_asset_id) {
+        const linkedAsset = assets.value.find((a) => a.id === Number(form.linked_asset_id))
+        if (linkedAsset && isInvestmentAsset(linkedAsset)) {
+          ElMessage.warning('资金扣款/回流账户不能选择投资标的资产')
+          return
+        }
+      }
+    }
+    try {
+      await formEl.validate()
+    } catch {
+      return
+    }
+    saving.value = true
+    try {
+      const payload = buildTransactionPayload()
+      if (editingId.value) {
+        await transactionsApi.update(editingId.value, payload)
+      } else {
+        await transactionsApi.create(payload)
+      }
+      ElMessage.success('保存成功')
+      dialogVisible.value = false
+      loadData()
+      loadAssets()
+    } catch (err: any) {
+      ElMessage.error(err?.message || '保存交易失败')
+    } finally {
+      saving.value = false
+    }
+  }
+
+  async function handleDelete(txn: any) {
+    try {
+      await ElMessageBox.confirm(`确定删除该交易记录吗？`, '提示', { type: 'warning' })
+    } catch {
+      return
+    }
+    try {
+      await transactionsApi.delete(txn.id)
+      ElMessage.success('删除成功')
+      if (transactions.value.length === 1 && page.value > 1) {
+        page.value -= 1
+      }
+      loadData()
+      loadAssets()
+    } catch {
+      ElMessage.error('删除失败')
+    }
+  }
+
+  function handleSelectionChange(rows: Transaction[]) {
+    selectedTransactions.value = rows
+  }
+
+  function clearSelection() {
+    tableRef.value?.clearSelection()
+  }
+
+  async function handleBatchDelete() {
+    if (selectedTransactions.value.length === 0) return
+    try {
+      await ElMessageBox.confirm(
+        `确定要删除选中的 ${selectedTransactions.value.length} 条交易记录吗？关联的资金账户余额将同步联动调整，此操作无法撤销。`,
+        '批量删除确认',
+        {
+          confirmButtonText: '确定删除',
+          cancelButtonText: '取消',
+          type: 'warning',
+        },
+      )
+      isBatchDeleting.value = true
+      let successCount = 0
+      let failCount = 0
+      for (const item of selectedTransactions.value) {
+        try {
+          await transactionsApi.delete(item.id)
+          successCount++
+        } catch {
+          failCount++
+        }
+      }
+      if (failCount === 0) {
+        ElMessage.success(`成功删除 ${successCount} 条交易记录`)
+      } else {
+        ElMessage.warning(`删除完成：成功 ${successCount} 条，失败 ${failCount} 条`)
+      }
+      clearSelection()
+      loadData()
+      loadAssets()
+    } catch (err: any) {
+      if (err !== 'cancel') {
+        ElMessage.error(err?.message || '批量删除失败')
+      }
+    } finally {
+      isBatchDeleting.value = false
+    }
+  }
+
+  function handleBatchExport() {
+    if (selectedTransactions.value.length === 0) return
+    const headers = [
+      '日期',
+      '账户资产',
+      '扣款/回流账户',
+      '交易类型',
+      '分类',
+      '金额',
+      '单价',
+      '数量',
+      '手续费',
+      '币种',
+      '备注',
+    ]
+    const rows = selectedTransactions.value.map((item) => [
+      item.transaction_date,
+      item.asset_name || '',
+      item.linked_asset_name || '',
+      typeLabel(item.transaction_type),
+      item.category_name || '',
+      item.amount,
+      item.price_per_unit || '',
+      item.quantity || '',
+      item.fee || '',
+      item.currency || 'CNY',
+      item.note || '',
+    ])
+    exportChartCsv(`transactions_selected_${localToday()}.csv`, headers, rows)
+    ElMessage.success(`已导出 ${selectedTransactions.value.length} 条记录`)
+  }
+
+  function exportCsv() {
+    transactionsApi
+      .exportCsv()
+      .then((blob) => {
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `transactions_${localToday()}.csv`
+        document.body.appendChild(a)
+        a.click()
+        document.body.removeChild(a)
+        URL.revokeObjectURL(url)
+      })
+      .catch(() => ElMessage.error('导出失败'))
+  }
+
+  function applyRouteAssetQuery(val: unknown): boolean {
+    if (typeof val === 'string' && /^[1-9]\d{0,15}$/.test(val)) {
+      filters.asset_id = Number(val) as unknown as string
+      return true
+    }
+    return false
+  }
+
+  watch(
+    () => route?.query?.asset_id,
+    (val) => {
+      if (applyRouteAssetQuery(val)) {
+        page.value = 1
+        loadData()
+      }
+    },
+  )
+
+  onMounted(async () => {
+    if (typeof window !== 'undefined') {
+      if (typeof window.matchMedia === 'function') {
+        compactMediaQuery = window.matchMedia(COMPACT_TABLE_QUERY)
+        isCompactTable.value = compactMediaQuery.matches
+        compactMediaQuery.addEventListener?.('change', handleCompactTableChange)
+      }
+      handleNarrowViewportResize()
+      window.addEventListener('resize', handleNarrowViewportResize)
+    }
+    try {
+      applyRouteAssetQuery(route?.query?.asset_id)
+      await Promise.all([loadAssets(), loadCategories()])
+      loadData()
+    } catch (err) {
+      console.error('[Transactions] onMounted failed:', err)
+    }
+  })
+
+  onUnmounted(() => {
+    compactMediaQuery?.removeEventListener?.('change', handleCompactTableChange)
+    compactMediaQuery = null
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('resize', handleNarrowViewportResize)
+    }
+  })
+
+  return {
+    loading,
+    saving,
+    dialogVisible,
+    importDialogVisible,
+    editingId,
+    step,
+    selectedTransactions,
+    isBatchDeleting,
+    transactions,
+    assets,
+    page,
+    pageSize,
+    total,
+    filters,
+    form,
+    rules,
+    categoryTree,
+    monthlyTotalVolume,
+    monthlyInflows,
+    monthlyOutflows,
+    monthlyCount,
+    transactionTypes,
+    currencyOptions,
+    quantityUnit,
+    showFeeCol,
+    isCompactTable,
+    isNarrowTable,
+    selectableTargetAssets,
+    selectableLinkedAssets,
+    linkedAccountLabel,
+    isIncomeType,
+    isTradingType,
+    typeLabel,
+    typeTag,
+    calculateAmount,
+    targetAssetOptionLabel,
+    updateFormField,
+    onAssetChange,
+    onTransactionTypeChange,
+    onCatChange,
+    nextStep,
+    resetFilters,
+    handleSearch,
+    handleSizeChange,
+    loadAssets,
+    loadData,
+    openDialog,
+    submitTransactionForm,
+    handleDelete,
+    handleSelectionChange,
+    clearSelection,
+    handleBatchDelete,
+    handleBatchExport,
+    exportCsv,
+  }
+}
