@@ -1,9 +1,34 @@
 #include "infrastructure/repositories/cashflow_repo_impl.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "common/db.h"
+#include "common/sql_builder.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static void
+append_cashflow_scope_visible(mf_sql_clause_t* cl,
+                              const char*      alias,
+                              int64_t          user_id,
+                              int64_t          ledger_id)
+{
+    if (ledger_id > 0) {
+        mf_sql_clause_appendf(cl, "%s", MF_LEDGER_SHARED_ACCESS_FALLBACK_SQL("s", "ta"));
+        mf_sql_clause_bind_i64(cl, ledger_id);
+        mf_sql_clause_bind_i64(cl, user_id);
+        mf_sql_clause_bind_i64(cl, user_id);
+        mf_sql_clause_bind_i64(cl, user_id);
+    } else {
+        mf_sql_clause_appendf(cl, "%s.user_id = ?", alias);
+        mf_sql_clause_bind_i64(cl, user_id);
+    }
+    mf_sql_clause_append(
+        cl, " AND " MF_RBAC_ASSET_VISIBLE_SQL("sa") " AND " MF_RBAC_ASSET_VISIBLE_SQL("ta"));
+    mf_sql_clause_bind_i64(cl, user_id);
+    mf_sql_clause_bind_i64(cl, user_id);
+    mf_sql_clause_bind_i64(cl, user_id);
+    mf_sql_clause_bind_i64(cl, user_id);
+}
 
 static csilk_json_t*
 query_cashflow_schedules_ext(void*    pool,
@@ -28,53 +53,38 @@ query_cashflow_schedules_ext(void*    pool,
         }
     }
 
-    char uid[32], lid[32], sid[32], lim_s[32], off_s[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(sid, sizeof(sid), "%lld", (long long)id);
     int64_t row_offset = paged ? (page - 1) * page_size : 0;
-    snprintf(lim_s, sizeof(lim_s), "%lld", (long long)page_size);
-    snprintf(off_s, sizeof(off_s), "%lld", (long long)row_offset);
 
-    const char* scope_where =
-        (ledger_id > 0) ? MF_LEDGER_SHARED_ACCESS_FALLBACK_SQL("s", "ta") : "s.user_id = ?";
-    const char* active_cond = only_active ? " AND s.status = 'active'" : "";
-    const char* id_cond = (id > 0) ? " AND s.id = ?" : "";
-    const char* order_by = (id > 0) ? "" : (paged ? " ORDER BY s.id DESC LIMIT ? OFFSET ?" : " ORDER BY s.id DESC");
-
-    const char* params[16];
-    int         pidx = 0;
-    if (ledger_id > 0) {
-        params[pidx++] = lid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-    } else {
-        params[pidx++] = uid;
+    mf_sql_clause_t from_where;
+    mf_sql_clause_init(&from_where);
+    mf_sql_clause_append(&from_where,
+                         " FROM cashflow_schedules s "
+                         "JOIN assets sa ON sa.id = s.source_asset_id "
+                         "JOIN assets ta ON ta.id = s.target_asset_id "
+                         "WHERE ");
+    append_cashflow_scope_visible(&from_where, "s", user_id, ledger_id);
+    if (only_active) {
+        mf_sql_clause_append(&from_where, " AND s.status = 'active'");
     }
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
     if (id > 0) {
-        params[pidx++] = sid;
+        mf_sql_clause_append(&from_where, " AND s.id = ?");
+        mf_sql_clause_bind_i64(&from_where, id);
     }
-    params[pidx] = NULL;
+    if (!mf_sql_clause_ok(&from_where)) {
+        return NULL;
+    }
 
     if (paged && out_total) {
-        char count_sql[2048];
-        snprintf(count_sql,
-                 sizeof(count_sql),
-                 "SELECT COUNT(*) AS cnt "
-                 "FROM cashflow_schedules s "
-                 "JOIN assets sa ON sa.id = s.source_asset_id "
-                 "JOIN assets ta ON ta.id = s.target_asset_id "
-                 "WHERE %s AND " MF_RBAC_ASSET_VISIBLE_SQL("sa") " AND " MF_RBAC_ASSET_VISIBLE_SQL(
-                     "ta") "%s%s",
-                 scope_where,
-                 active_cond,
-                 id_cond);
-        csilk_json_t* c_rows = csilk_db_query_param_json((csilk_db_pool_t*)pool, count_sql, params);
+        char             cnt_buf[2048];
+        mf_sql_builder_t cnt_qb;
+        mf_sql_init(&cnt_qb, cnt_buf, sizeof(cnt_buf));
+        mf_sql_append(&cnt_qb, "SELECT COUNT(*) AS cnt");
+        mf_sql_append_clause(&cnt_qb, &from_where);
+        if (!mf_sql_ok(&cnt_qb)) {
+            return NULL;
+        }
+        csilk_json_t* c_rows = csilk_db_query_param_json(
+            (csilk_db_pool_t*)pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
         *out_total = (c_rows && csilk_json_array_size(c_rows) > 0)
                          ? db_get_int(csilk_json_array_get(c_rows, 0), "cnt")
                          : 0;
@@ -83,33 +93,33 @@ query_cashflow_schedules_ext(void*    pool,
         }
     }
 
-    if (paged && id <= 0) {
-        params[pidx++] = lim_s;
-        params[pidx++] = off_s;
-        params[pidx] = NULL;
+    char             sql[2560];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(
+        &qb,
+        "SELECT s.id, s.user_id, COALESCE(NULLIF(s.ledger_id, 0), ta.ledger_id) AS ledger_id, "
+        "       s.source_asset_id, s.target_asset_id, s.name, "
+        "       s.flow_type, s.frequency, s.start_date, s.end_date, s.expected_amount, "
+        "       s.status, s.note, CAST(s.created_at AS TEXT) AS created_at, "
+        "       CAST(s.updated_at AS TEXT) AS updated_at, "
+        "       sa.name AS source_asset_name, sa.symbol AS source_symbol, "
+        "       ta.name AS target_asset_name, ta.currency AS target_currency");
+    mf_sql_append_clause(&qb, &from_where);
+    if (id <= 0) {
+        if (paged) {
+            mf_sql_append(&qb, " ORDER BY s.id DESC LIMIT ? OFFSET ?");
+            mf_sql_bind_i64(&qb, page_size);
+            mf_sql_bind_i64(&qb, row_offset);
+        } else {
+            mf_sql_append(&qb, " ORDER BY s.id DESC");
+        }
+    }
+    if (!mf_sql_ok(&qb)) {
+        return NULL;
     }
 
-    char sql[2560];
-    snprintf(sql,
-             sizeof(sql),
-             "SELECT s.id, s.user_id, COALESCE(NULLIF(s.ledger_id, 0), ta.ledger_id) AS ledger_id, "
-             "       s.source_asset_id, s.target_asset_id, s.name, "
-             "       s.flow_type, s.frequency, s.start_date, s.end_date, s.expected_amount, "
-             "       s.status, s.note, CAST(s.created_at AS TEXT) AS created_at, "
-             "       CAST(s.updated_at AS TEXT) AS updated_at, "
-             "       sa.name AS source_asset_name, sa.symbol AS source_symbol, "
-             "       ta.name AS target_asset_name, ta.currency AS target_currency "
-             "FROM cashflow_schedules s "
-             "JOIN assets sa ON sa.id = s.source_asset_id "
-             "JOIN assets ta ON ta.id = s.target_asset_id "
-             "WHERE %s AND " MF_RBAC_ASSET_VISIBLE_SQL("sa") " AND " MF_RBAC_ASSET_VISIBLE_SQL(
-                 "ta") "%s%s%s",
-             scope_where,
-             active_cond,
-             id_cond,
-             order_by);
-
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, sql, params);
+    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 static csilk_json_t*
@@ -271,13 +281,13 @@ mf_cashflow_repo_create(void* pool, const mf_cashflow_schedule_t* s, int64_t* ou
                               taid,
                               said,
                               taid,
-                              s->name[0] ? s->name : "",
-                              s->flow_type[0] ? s->flow_type : "dividend",
-                              s->frequency[0] ? s->frequency : "monthly",
-                              s->start_date[0] ? s->start_date : "",
-                              s->end_date[0] ? s->end_date : "",
+                            s->name[0] ? s->name : "",
+                            s->flow_type[0] ? s->flow_type : "dividend",
+                            s->frequency[0] ? s->frequency : "monthly",
+                            s->start_date[0] ? s->start_date : "",
+                            s->end_date[0] ? s->end_date : "",
                               eamt,
-                              s->note[0] ? s->note : "",
+                            s->note[0] ? s->note : "",
                               NULL};
     csilk_json_t* res =
         csilk_db_query_param_json((csilk_db_pool_t*)pool, SQL_SCHEDULE_CREATE, params);
@@ -303,70 +313,59 @@ mf_cashflow_repo_update(void* pool, const mf_cashflow_schedule_t* s)
     if (!pool || !s || s->id <= 0) {
         return -1;
     }
-    char uid[32], lid[32], sid[32], said[32], taid[32], eamt[64];
-    snprintf(uid, sizeof(uid), "%lld", (long long)s->user_id);
+    char lid[32];
     if (s->ledger_id > 0) {
         snprintf(lid, sizeof(lid), "%lld", (long long)s->ledger_id);
     } else {
         lid[0] = '\0';
     }
-    snprintf(sid, sizeof(sid), "%lld", (long long)s->id);
-    snprintf(said, sizeof(said), "%lld", (long long)s->source_asset_id);
-    snprintf(taid, sizeof(taid), "%lld", (long long)s->target_asset_id);
-    snprintf(eamt, sizeof(eamt), "%.4f", money_to_double(s->expected_amount));
 
-    char        sql[2048];
-    const char* params[24];
-    int         pidx = 0;
-    params[pidx++] = said;
-    params[pidx++] = taid;
-    params[pidx++] = s->name[0] ? s->name : "";
-    params[pidx++] = s->flow_type[0] ? s->flow_type : "dividend";
-    params[pidx++] = s->frequency[0] ? s->frequency : "monthly";
-    params[pidx++] = s->start_date[0] ? s->start_date : "";
-    params[pidx++] = s->end_date[0] ? s->end_date : "";
-    params[pidx++] = eamt;
-    params[pidx++] = s->note[0] ? s->note : "";
-    params[pidx++] = lid;
-    params[pidx++] = taid;
+    char             sql[2048];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb,
+                  "UPDATE cashflow_schedules "
+                  "SET source_asset_id = ?, target_asset_id = ?, name = ?, flow_type = ?, "
+                  "    frequency = ?, start_date = ?, end_date = ?, expected_amount = ?, "
+                  "    note = ?, ledger_id = COALESCE(NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), "
+                  "    (SELECT ledger_id FROM assets WHERE id = ?)), "
+                  "    updated_at = CURRENT_TIMESTAMP WHERE ");
+    mf_sql_bind_i64(&qb, s->source_asset_id);
+    mf_sql_bind_i64(&qb, s->target_asset_id);
+    mf_sql_bind_str(&qb, s->name[0] ? s->name : "");
+    mf_sql_bind_str(&qb, s->flow_type[0] ? s->flow_type : "dividend");
+    mf_sql_bind_str(&qb, s->frequency[0] ? s->frequency : "monthly");
+    mf_sql_bind_str(&qb, s->start_date[0] ? s->start_date : "");
+    mf_sql_bind_str(&qb, s->end_date[0] ? s->end_date : "");
+    mf_sql_bind_f64(&qb, "%.4f", money_to_double(s->expected_amount));
+    mf_sql_bind_str(&qb, s->note[0] ? s->note : "");
+    mf_sql_bind_str(&qb, lid);
+    mf_sql_bind_i64(&qb, s->target_asset_id);
 
     if (s->ledger_id > 0) {
-        snprintf(
-            sql,
-            sizeof(sql),
-            "UPDATE cashflow_schedules "
-            "SET source_asset_id = ?, target_asset_id = ?, name = ?, flow_type = ?, "
-            "    frequency = ?, start_date = ?, end_date = ?, expected_amount = ?, "
-            "    note = ?, ledger_id = COALESCE(NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), "
-            "    (SELECT ledger_id FROM assets WHERE id = ?)), "
-            "    updated_at = CURRENT_TIMESTAMP "
-            "WHERE id = ? AND COALESCE(NULLIF(cashflow_schedules.ledger_id, 0), "
-            "    (SELECT ledger_id FROM assets WHERE id = cashflow_schedules.target_asset_id)) "
-            "    = ? AND " MF_LEDGER_SHARED_WRITE_FALLBACK_SQL("cashflow_schedules",
-                                                               "target_asset_id") " "
-                                                                                  "RETURNING id");
-        params[pidx++] = sid;
-        params[pidx++] = lid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
+        mf_sql_append(
+            &qb,
+            "id = ? AND COALESCE(NULLIF(cashflow_schedules.ledger_id, 0), "
+            "(SELECT ledger_id FROM assets WHERE id = cashflow_schedules.target_asset_id)) = ? "
+            "AND " MF_LEDGER_SHARED_WRITE_FALLBACK_SQL("cashflow_schedules",
+                                                       "target_asset_id") " RETURNING id");
+        mf_sql_bind_i64(&qb, s->id);
+        mf_sql_bind_i64(&qb, s->ledger_id);
+        mf_sql_bind_i64(&qb, s->user_id);
+        mf_sql_bind_i64(&qb, s->user_id);
+        mf_sql_bind_i64(&qb, s->user_id);
     } else {
-        snprintf(sql,
-                 sizeof(sql),
-                 "UPDATE cashflow_schedules "
-                 "SET source_asset_id = ?, target_asset_id = ?, name = ?, flow_type = ?, "
-                 "    frequency = ?, start_date = ?, end_date = ?, expected_amount = ?, "
-                 "    note = ?, ledger_id = COALESCE(NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), "
-                 "    (SELECT ledger_id FROM assets WHERE id = ?)), "
-                 "    updated_at = CURRENT_TIMESTAMP "
-                 "WHERE user_id = ? AND id = ? RETURNING id");
-        params[pidx++] = uid;
-        params[pidx++] = sid;
+        mf_sql_append(&qb, "user_id = ? AND id = ? RETURNING id");
+        mf_sql_bind_i64(&qb, s->user_id);
+        mf_sql_bind_i64(&qb, s->id);
     }
-    params[pidx] = NULL;
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
 
-    csilk_json_t* res = csilk_db_query_param_json((csilk_db_pool_t*)pool, sql, params);
-    int           ok = res && csilk_json_array_size(res) > 0;
+    csilk_json_t* res =
+        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    int ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
     }
@@ -379,40 +378,34 @@ mf_cashflow_repo_delete(void* pool, int64_t user_id, int64_t ledger_id, int64_t 
     if (!pool || id <= 0) {
         return -1;
     }
-    char uid[32], lid[32], sid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(sid, sizeof(sid), "%lld", (long long)id);
-
-    char        sql[1536];
-    const char* params[10];
-    int         pidx = 0;
+    char             sql[1536];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb, "DELETE FROM cashflow_schedules WHERE ");
     if (ledger_id > 0) {
-        snprintf(
-            sql,
-            sizeof(sql),
-            "DELETE FROM cashflow_schedules WHERE id = ? "
-            "AND COALESCE(NULLIF(cashflow_schedules.ledger_id, 0), "
+        mf_sql_append(
+            &qb,
+            "id = ? AND COALESCE(NULLIF(cashflow_schedules.ledger_id, 0), "
             "(SELECT ledger_id FROM assets WHERE id = cashflow_schedules.target_asset_id)) = ? "
             "AND " MF_LEDGER_SHARED_WRITE_FALLBACK_SQL("cashflow_schedules",
-                                                       "target_asset_id") " "
-                                                                          "RETURNING id");
-        params[pidx++] = sid;
-        params[pidx++] = lid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
+                                                       "target_asset_id") " RETURNING id");
+        mf_sql_bind_i64(&qb, id);
+        mf_sql_bind_i64(&qb, ledger_id);
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, user_id);
     } else {
-        snprintf(sql,
-                 sizeof(sql),
-                 "DELETE FROM cashflow_schedules WHERE user_id = ? AND id = ? RETURNING id");
-        params[pidx++] = uid;
-        params[pidx++] = sid;
+        mf_sql_append(&qb, "user_id = ? AND id = ? RETURNING id");
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, id);
     }
-    params[pidx] = NULL;
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
 
-    csilk_json_t* res = csilk_db_query_param_json((csilk_db_pool_t*)pool, sql, params);
-    int           ok = res && csilk_json_array_size(res) > 0;
+    csilk_json_t* res =
+        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    int ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
     }
@@ -451,44 +444,42 @@ mf_cashflow_repo_get_actual_events(void*                 pool,
     }
     *out_events = NULL;
     *out_count = 0;
-    char uid[32], lid[32], ym_prefix[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
+    char ym_prefix[32];
     snprintf(ym_prefix, sizeof(ym_prefix), "%s%%", year_month ? year_month : "");
 
-    const char* scope_where =
-        (ledger_id > 0) ? MF_LEDGER_SHARED_ACCESS_FALLBACK_SQL("t", "a") : "t.user_id = ?";
-    char sql[2048];
-    snprintf(sql,
-             sizeof(sql),
-             "SELECT t.id, t.user_id, t.asset_id, t.amount, t.transaction_type, "
-             "CAST(t.transaction_date AS TEXT) AS transaction_date, t.note, "
-             "       a.name AS asset_name, a.currency AS asset_currency "
-             "FROM transactions t "
-             "JOIN assets a ON a.id = t.asset_id "
-             "WHERE %s "
-             "  AND t.transaction_type IN ('income', 'deposit', 'dividend', 'interest') "
-             "  AND CAST(t.transaction_date AS TEXT) LIKE ? "
-             "  AND " MF_RBAC_ASSET_UNMASKED_SQL("a") " "
-                                                      "ORDER BY t.transaction_date ASC, t.id ASC",
-             scope_where);
-
-    const char* params[12];
-    int         pidx = 0;
+    char             sql[2048];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb,
+                  "SELECT t.id, t.user_id, t.asset_id, t.amount, t.transaction_type, "
+                  "CAST(t.transaction_date AS TEXT) AS transaction_date, t.note, "
+                  "       a.name AS asset_name, a.currency AS asset_currency "
+                  "FROM transactions t "
+                  "JOIN assets a ON a.id = t.asset_id WHERE ");
     if (ledger_id > 0) {
-        params[pidx++] = lid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
+        mf_sql_append(&qb, MF_LEDGER_SHARED_ACCESS_FALLBACK_SQL("t", "a"));
+        mf_sql_bind_i64(&qb, ledger_id);
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, user_id);
     } else {
-        params[pidx++] = uid;
+        mf_sql_append(&qb, "t.user_id = ?");
+        mf_sql_bind_i64(&qb, user_id);
     }
-    params[pidx++] = ym_prefix;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx] = NULL;
+    mf_sql_append(
+        &qb,
+        " AND t.transaction_type IN ('income', 'deposit', 'dividend', 'interest') "
+        "AND CAST(t.transaction_date AS TEXT) LIKE ? "
+        "AND " MF_RBAC_ASSET_UNMASKED_SQL("a") " ORDER BY t.transaction_date ASC, t.id ASC");
+    mf_sql_bind_str(&qb, ym_prefix);
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
 
-    csilk_json_t* actual_txs = csilk_db_query_param_json((csilk_db_pool_t*)pool, sql, params);
+    csilk_json_t* actual_txs =
+        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!actual_txs) {
         return 0;
     }
@@ -538,8 +529,12 @@ mf_cashflow_repo_free_events(mf_cashflow_event_t* events, size_t count)
 }
 
 csilk_json_t*
-cashflow_repo_list_detailed_paged(
-    void* pool, int64_t user_id, int64_t ledger_id, int64_t page, int64_t page_size, int64_t* out_total)
+cashflow_repo_list_detailed_paged(void*    pool,
+                                  int64_t  user_id,
+                                  int64_t  ledger_id,
+                                  int64_t  page,
+                                  int64_t  page_size,
+                                  int64_t* out_total)
 {
     if (!pool || user_id <= 0) {
         if (out_total) {

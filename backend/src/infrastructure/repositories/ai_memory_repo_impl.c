@@ -1,5 +1,6 @@
 #include "infrastructure/repositories/ai_memory_repo_impl.h"
 #include "common/db.h"
+#include "common/sql_builder.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,50 +19,39 @@ is_valid_kind(const char* kind)
 }
 
 csilk_json_t*
-mf_ai_memory_repo_list(void*       pool,
-                       int64_t     user_id,
-                       int64_t     ledger_id,
-                       bool        include_disabled,
-                       const char* kind_filter)
+mf_ai_memory_repo_list(
+    void* pool, int64_t user_id, int64_t ledger_id, bool include_disabled, const char* kind_filter)
 {
     if (!pool || user_id <= 0) {
         return csilk_json_array();
     }
     csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
-    char             uid_s[32], lid_s[32];
-    fmt_i64(user_id, uid_s);
-    fmt_i64(ledger_id, lid_s);
-
-    const char* params[5] = {NULL};
-    int         pi = 0;
-    char        sql[768];
-    size_t      off = 0;
-
-    off += (size_t)snprintf(
-        sql + off,
-        sizeof(sql) - off,
-        "SELECT id, user_id, ledger_id, kind, memory_key, title, content, source, "
-        "pinned, enabled, created_at, updated_at "
-        "FROM ai_user_memories WHERE user_id = ? ");
-    params[pi++] = uid_s;
+    char             sql[768];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb,
+                  "SELECT id, user_id, ledger_id, kind, memory_key, title, content, source, "
+                  "pinned, enabled, created_at, updated_at "
+                  "FROM ai_user_memories WHERE user_id = ? ");
+    mf_sql_bind_i64(&qb, user_id);
 
     if (ledger_id > 0) {
-        off += (size_t)snprintf(sql + off, sizeof(sql) - off, "AND ledger_id IN (0, ?) ");
-        params[pi++] = lid_s;
+        mf_sql_append(&qb, "AND ledger_id IN (0, ?) ");
+        mf_sql_bind_i64(&qb, ledger_id);
     }
     if (!include_disabled) {
-        off += (size_t)snprintf(sql + off, sizeof(sql) - off, "AND enabled = 1 ");
+        mf_sql_append(&qb, "AND enabled = 1 ");
     }
     if (kind_filter && kind_filter[0] && is_valid_kind(kind_filter)) {
-        off += (size_t)snprintf(sql + off, sizeof(sql) - off, "AND kind = ? ");
-        params[pi++] = kind_filter;
+        mf_sql_append(&qb, "AND kind = ? ");
+        mf_sql_bind_str(&qb, kind_filter);
     }
-    snprintf(sql + off,
-             sizeof(sql) - off,
-             "ORDER BY pinned DESC, updated_at DESC, id DESC");
-    params[pi] = NULL;
+    mf_sql_append(&qb, "ORDER BY pinned DESC, updated_at DESC, id DESC");
+    if (!mf_sql_ok(&qb)) {
+        return csilk_json_array();
+    }
 
-    csilk_json_t* rows = csilk_db_query_param_json(db, sql, params);
+    csilk_json_t* rows = csilk_db_query_param_json(db, mf_sql_str(&qb), mf_sql_params(&qb));
     return rows ? rows : csilk_json_array();
 }
 
@@ -258,11 +248,8 @@ mf_ai_memory_repo_delete(void* pool, int64_t user_id, int64_t id)
 }
 
 int
-mf_ai_memory_repo_delete_by_key(void*       pool,
-                                int64_t     user_id,
-                                int64_t     ledger_id,
-                                const char* memory_key,
-                                int64_t*    out_deleted_id)
+mf_ai_memory_repo_delete_by_key(
+    void* pool, int64_t user_id, int64_t ledger_id, const char* memory_key, int64_t* out_deleted_id)
 {
     if (!pool || user_id <= 0 || !memory_key || !memory_key[0]) {
         return -1;
@@ -298,10 +285,10 @@ mf_ai_memory_repo_count(void* pool, int64_t user_id)
     }
     char uid_s[32];
     fmt_i64(user_id, uid_s);
-    csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
-        "SELECT COUNT(*) AS cnt FROM ai_user_memories WHERE user_id = ?",
-        (const char*[]){uid_s, NULL});
+    csilk_json_t* rows =
+        csilk_db_query_param_json((csilk_db_pool_t*)pool,
+                                  "SELECT COUNT(*) AS cnt FROM ai_user_memories WHERE user_id = ?",
+                                  (const char*[]){uid_s, NULL});
     int64_t cnt = 0;
     if (rows) {
         if (csilk_json_array_size(rows) > 0) {

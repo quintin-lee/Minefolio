@@ -2,6 +2,7 @@
 
 #include "infrastructure/repositories/im_bot_repo_impl.h"
 #include "common/db.h"
+#include "common/sql_builder.h"
 #include "csilk/csilk.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -28,9 +29,14 @@ im_id_str(int64_t id, char* out, size_t cap)
 static csilk_json_t*
 im_instance_query(csilk_db_pool_t* pool, const char* where, const char* const* params)
 {
-    char sql[1024];
-    SQL_FMT(sql, sizeof(sql), "SELECT " IM_INSTANCE_COLS " FROM im_bot_instances WHERE %s", where);
-    return csilk_db_query_param_json(pool, sql, (const char**)params);
+    char             sql[1024];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_appendf(&qb, "SELECT " IM_INSTANCE_COLS " FROM im_bot_instances WHERE %s", where);
+    if (!mf_sql_ok(&qb)) {
+        return NULL;
+    }
+    return csilk_db_query_param_json(pool, mf_sql_str(&qb), (const char**)params);
 }
 
 static csilk_json_t*
@@ -234,8 +240,9 @@ mf_im_bot_instance_list_paged(
         }
     }
 
-    csilk_json_t* res = im_instance_query(
-        pool, "mf_user_id=? ORDER BY id DESC LIMIT ? OFFSET ?", (const char*[]){uid, lim_s, off_s, NULL});
+    csilk_json_t* res = im_instance_query(pool,
+                                          "mf_user_id=? ORDER BY id DESC LIMIT ? OFFSET ?",
+                                          (const char*[]){uid, lim_s, off_s, NULL});
     return res ? res : csilk_json_array();
 }
 
@@ -465,18 +472,26 @@ mf_im_bot_instance_submit_verify_code(csilk_db_pool_t* pool,
     char uid[32], sid[32];
     im_id_str(user_id, uid, sizeof(uid));
     im_id_str(id, sid, sizeof(sid));
-    const char* exp = db_is_postgres() ? "(CURRENT_TIMESTAMP + INTERVAL '120 seconds')"
-                                       : "datetime('now','+120 seconds')";
-    char        sql[1024];
-    SQL_FMT(sql,
-            sizeof(sql),
-            "UPDATE im_bot_instances SET pending_verify_code=?, pending_verify_expires_at=%s, "
-            "verify_attempts=verify_attempts+1, updated_at=CURRENT_TIMESTAMP "
-            "WHERE id=? AND mf_user_id=? AND enabled=1 "
-            "AND status IN ('pending_login','qr_ready','scanned','need_verifycode') "
-            "AND verify_attempts<10 RETURNING id",
-            exp);
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, (const char*[]){code, sid, uid, NULL});
+    const char*      exp = db_is_postgres() ? "(CURRENT_TIMESTAMP + INTERVAL '120 seconds')"
+                                            : "datetime('now','+120 seconds')";
+    char             sql[1024];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_appendf(
+        &qb,
+        "UPDATE im_bot_instances SET pending_verify_code=?, pending_verify_expires_at=%s, "
+        "verify_attempts=verify_attempts+1, updated_at=CURRENT_TIMESTAMP "
+        "WHERE id=? AND mf_user_id=? AND enabled=1 "
+        "AND status IN ('pending_login','qr_ready','scanned','need_verifycode') "
+        "AND verify_attempts<10 RETURNING id",
+        exp);
+    mf_sql_bind_str(&qb, code);
+    mf_sql_bind_i64(&qb, id);
+    mf_sql_bind_i64(&qb, user_id);
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
+    csilk_json_t* res = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!res || !csilk_json_is_array(res) || csilk_json_array_size(res) == 0) {
         if (res) {
             csilk_json_free(res);
@@ -497,8 +512,8 @@ mf_im_bot_instance_submit_verify_code(csilk_db_pool_t* pool,
         int           en = db_get_bool(row, "enabled");
         int64_t       attempts = db_get_int(row, "verify_attempts");
         int           waiting = en && st &&
-                                (strcmp(st, "pending_login") == 0 || strcmp(st, "qr_ready") == 0 ||
-                                 strcmp(st, "scanned") == 0 || strcmp(st, "need_verifycode") == 0);
+                      (strcmp(st, "pending_login") == 0 || strcmp(st, "qr_ready") == 0 ||
+                       strcmp(st, "scanned") == 0 || strcmp(st, "need_verifycode") == 0);
         csilk_json_free(chk);
         if (waiting && attempts >= 10) {
             return -4;
@@ -522,14 +537,20 @@ mf_im_bot_instance_consume_verify_code(csilk_db_pool_t* pool, int64_t id, char* 
     if (db_tx_scope_begin(pool, "im_instance_consume_pin", &scope) != 0) {
         return -1;
     }
-    char sql[512];
-    SQL_FMT(sql,
-            sizeof(sql),
-            "SELECT pending_verify_code FROM im_bot_instances "
-            "WHERE id=? AND enabled=1 AND pending_verify_code IS NOT NULL "
-            "AND pending_verify_expires_at > CURRENT_TIMESTAMP LIMIT 1%s",
-            db_is_postgres() ? " FOR UPDATE" : "");
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, (const char*[]){sid, NULL});
+    char             sql[512];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_appendf(&qb,
+                   "SELECT pending_verify_code FROM im_bot_instances "
+                   "WHERE id=? AND enabled=1 AND pending_verify_code IS NOT NULL "
+                   "AND pending_verify_expires_at > CURRENT_TIMESTAMP LIMIT 1%s",
+                   db_is_postgres() ? " FOR UPDATE" : "");
+    mf_sql_bind_i64(&qb, id);
+    if (!mf_sql_ok(&qb)) {
+        db_tx_scope_rollback(pool, &scope);
+        return -1;
+    }
+    csilk_json_t* res = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!res || !csilk_json_is_array(res) || csilk_json_array_size(res) == 0) {
         if (res) {
             csilk_json_free(res);
@@ -595,41 +616,41 @@ mf_im_bot_instance_update_status(csilk_db_pool_t* pool,
             "updated_at=CURRENT_TIMESTAMP WHERE id=? RETURNING id",
             (const char*[]){status, last_error ? last_error : "", sid, NULL});
     } else if (strcmp(status, "scanned") == 0 || strcmp(status, "need_verifycode") == 0) {
-        char sql[512];
-        snprintf(sql,
-                 sizeof(sql),
-                 "UPDATE im_bot_instances SET status=?, "
-                 "qr_content=COALESCE(NULLIF(?,''), qr_content), "
-                 "qr_expires_at=COALESCE(%s, qr_expires_at), "
-                 "last_error=NULLIF(?,''), last_seen_at=CURRENT_TIMESTAMP, "
-                 "updated_at=CURRENT_TIMESTAMP WHERE id=? RETURNING id",
-                 qr_exp_cast);
-        res = csilk_db_query_param_json(pool,
-                                        sql,
-                                        (const char*[]){status,
-                                                        qr_content ? qr_content : "",
-                                                        qr_expires_at ? qr_expires_at : "",
-                                                        last_error ? last_error : "",
-                                                        sid,
-                                                        NULL});
+        char             sql[512];
+        mf_sql_builder_t qb;
+        mf_sql_init(&qb, sql, sizeof(sql));
+        mf_sql_appendf(&qb,
+                       "UPDATE im_bot_instances SET status=?, "
+                       "qr_content=COALESCE(NULLIF(?,''), qr_content), "
+                       "qr_expires_at=COALESCE(%s, qr_expires_at), "
+                       "last_error=NULLIF(?,''), last_seen_at=CURRENT_TIMESTAMP, "
+                       "updated_at=CURRENT_TIMESTAMP WHERE id=? RETURNING id",
+                       qr_exp_cast);
+        mf_sql_bind_str(&qb, status);
+        mf_sql_bind_str(&qb, qr_content ? qr_content : "");
+        mf_sql_bind_str(&qb, qr_expires_at ? qr_expires_at : "");
+        mf_sql_bind_str(&qb, last_error ? last_error : "");
+        mf_sql_bind_i64(&qb, id);
+        res = mf_sql_ok(&qb) ? csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb))
+                             : NULL;
     } else {
         /* PostgreSQL 的 qr_expires_at 为 TIMESTAMPTZ，文本参数必须显式 ::timestamptz 转型 */
-        char sql[512];
-        snprintf(sql,
-                 sizeof(sql),
-                 "UPDATE im_bot_instances SET status=?, qr_content=NULLIF(?,''), "
-                 "qr_expires_at=%s, last_error=NULLIF(?,''), "
-                 "last_seen_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP "
-                 "WHERE id=? RETURNING id",
-                 qr_exp_cast);
-        res = csilk_db_query_param_json(pool,
-                                        sql,
-                                        (const char*[]){status,
-                                                        qr_content ? qr_content : "",
-                                                        qr_expires_at ? qr_expires_at : "",
-                                                        last_error ? last_error : "",
-                                                        sid,
-                                                        NULL});
+        char             sql[512];
+        mf_sql_builder_t qb;
+        mf_sql_init(&qb, sql, sizeof(sql));
+        mf_sql_appendf(&qb,
+                       "UPDATE im_bot_instances SET status=?, qr_content=NULLIF(?,''), "
+                       "qr_expires_at=%s, last_error=NULLIF(?,''), "
+                       "last_seen_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP "
+                       "WHERE id=? RETURNING id",
+                       qr_exp_cast);
+        mf_sql_bind_str(&qb, status);
+        mf_sql_bind_str(&qb, qr_content ? qr_content : "");
+        mf_sql_bind_str(&qb, qr_expires_at ? qr_expires_at : "");
+        mf_sql_bind_str(&qb, last_error ? last_error : "");
+        mf_sql_bind_i64(&qb, id);
+        res = mf_sql_ok(&qb) ? csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb))
+                             : NULL;
     }
     if (!res || !csilk_json_is_array(res) || csilk_json_array_size(res) == 0) {
         if (res) {
@@ -668,13 +689,19 @@ mf_im_bot_instance_activate(csilk_db_pool_t* pool,
     if (db_tx_scope_begin(pool, "im_instance_activate", &scope) != 0) {
         return -1;
     }
-    char sql[700];
-    SQL_FMT(sql,
-            sizeof(sql),
-            "SELECT platform, mf_user_id, im_user_id, capability FROM im_bot_instances "
-            "WHERE id=? LIMIT 1%s",
-            db_is_postgres() ? " FOR UPDATE" : "");
-    csilk_json_t* row = csilk_db_query_param_json(pool, sql, (const char*[]){sid, NULL});
+    char             sql[700];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_appendf(&qb,
+                   "SELECT platform, mf_user_id, im_user_id, capability FROM im_bot_instances "
+                   "WHERE id=? LIMIT 1%s",
+                   db_is_postgres() ? " FOR UPDATE" : "");
+    mf_sql_bind_i64(&qb, id);
+    if (!mf_sql_ok(&qb)) {
+        db_tx_scope_rollback(pool, &scope);
+        return -1;
+    }
+    csilk_json_t* row = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!row || !csilk_json_is_array(row) || csilk_json_array_size(row) == 0) {
         if (row) {
             csilk_json_free(row);
@@ -899,13 +926,19 @@ mf_im_bot_instance_touch_inbound(csilk_db_pool_t* pool, int64_t id, const char* 
                                    "updated_at=CURRENT_TIMESTAMP WHERE id=?",
                                    (const char*[]){sid, NULL});
     }
-    char sql[512];
-    SQL_FMT(sql,
-            sizeof(sql),
-            "UPDATE im_bot_instances SET last_inbound_at=%s, "
-            "last_seen_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?",
-            im_inbound_expr(pool));
-    return csilk_db_exec_param(pool, sql, (const char*[]){last_inbound_at, sid, NULL});
+    char             sql[512];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_appendf(&qb,
+                   "UPDATE im_bot_instances SET last_inbound_at=%s, "
+                   "last_seen_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                   im_inbound_expr(pool));
+    mf_sql_bind_str(&qb, last_inbound_at);
+    mf_sql_bind_i64(&qb, id);
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
+    return csilk_db_exec_param(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 int
@@ -920,17 +953,21 @@ mf_im_bot_instance_heartbeat_with_inbound(csilk_db_pool_t* pool,
     if (!pool || id <= 0) {
         return -1;
     }
-    char sid[32];
-    im_id_str(id, sid, sizeof(sid));
-    const char* inb = im_valid_iso_prefix(last_inbound_at) ? last_inbound_at : "";
-    char        sql[512];
-    SQL_FMT(sql,
-            sizeof(sql),
-            "UPDATE im_bot_instances SET last_inbound_at=%s, "
-            "last_seen_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP "
-            "WHERE id=? RETURNING status, login_epoch, enabled",
-            im_inbound_expr(pool));
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, (const char*[]){inb, sid, NULL});
+    const char*      inb = im_valid_iso_prefix(last_inbound_at) ? last_inbound_at : "";
+    char             sql[512];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_appendf(&qb,
+                   "UPDATE im_bot_instances SET last_inbound_at=%s, "
+                   "last_seen_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP "
+                   "WHERE id=? RETURNING status, login_epoch, enabled",
+                   im_inbound_expr(pool));
+    mf_sql_bind_str(&qb, inb);
+    mf_sql_bind_i64(&qb, id);
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
+    csilk_json_t* res = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!res) {
         return -1;
     }
@@ -982,14 +1019,20 @@ mf_im_bot_instance_set_capability(csilk_db_pool_t* pool,
     if (db_tx_scope_begin(pool, "im_instance_set_capability", &scope) != 0) {
         return -1;
     }
-    char sql[512];
-    SQL_FMT(sql,
-            sizeof(sql),
-            "SELECT platform, im_user_id FROM im_bot_instances "
-            "WHERE id=? AND mf_user_id=? LIMIT 1%s",
-            db_is_postgres() ? " FOR UPDATE" : "");
-    csilk_json_t* row =
-        csilk_db_query_param_json(pool, sql, (const char*[]){id_str, uid_str, NULL});
+    char             sql[512];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_appendf(&qb,
+                   "SELECT platform, im_user_id FROM im_bot_instances "
+                   "WHERE id=? AND mf_user_id=? LIMIT 1%s",
+                   db_is_postgres() ? " FOR UPDATE" : "");
+    mf_sql_bind_i64(&qb, id);
+    mf_sql_bind_i64(&qb, user_id);
+    if (!mf_sql_ok(&qb)) {
+        db_tx_scope_rollback(pool, &scope);
+        return -1;
+    }
+    csilk_json_t* row = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!row || !csilk_json_is_array(row) || csilk_json_array_size(row) == 0) {
         if (row) {
             csilk_json_free(row);

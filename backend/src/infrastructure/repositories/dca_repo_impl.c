@@ -3,9 +3,37 @@
 #include "infrastructure/repositories/dca_repo_impl.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "common/db.h"
+#include "common/sql_builder.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static void
+append_dca_read_scope(
+    mf_sql_clause_t* cl, const char* alias, int64_t user_id, int64_t ledger_id, bool unmasked_only)
+{
+    if (ledger_id > 0) {
+        mf_sql_clause_append(cl, MF_LEDGER_SHARED_ACCESS_FALLBACK_SQL("p", "ta"));
+        mf_sql_clause_bind_i64(cl, ledger_id);
+        mf_sql_clause_bind_i64(cl, user_id);
+        mf_sql_clause_bind_i64(cl, user_id);
+        mf_sql_clause_bind_i64(cl, user_id);
+    } else {
+        mf_sql_clause_appendf(cl, "%s.user_id = ?", alias);
+        mf_sql_clause_bind_i64(cl, user_id);
+    }
+    if (unmasked_only) {
+        mf_sql_clause_append(
+            cl, " AND " MF_RBAC_ASSET_UNMASKED_SQL("ta") " AND " MF_RBAC_ASSET_UNMASKED_SQL("fa"));
+    } else {
+        mf_sql_clause_append(
+            cl, " AND " MF_RBAC_ASSET_VISIBLE_SQL("ta") " AND " MF_RBAC_ASSET_VISIBLE_SQL("fa"));
+    }
+    mf_sql_clause_bind_i64(cl, user_id);
+    mf_sql_clause_bind_i64(cl, user_id);
+    mf_sql_clause_bind_i64(cl, user_id);
+    mf_sql_clause_bind_i64(cl, user_id);
+}
 
 static csilk_json_t*
 format_dca_plan_rows(csilk_json_t* raw_rows)
@@ -87,55 +115,32 @@ mf_dca_repo_plan_list(void*       db_pool,
         page_size = 20;
     }
 
-    char uid[32], lid[32], limit_str[32], offset_str[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(limit_str, sizeof(limit_str), "%lld", (long long)page_size);
-    snprintf(offset_str, sizeof(offset_str), "%lld", (long long)((page - 1) * page_size));
-
-    char        count_sql[2048];
-    const char* cnt_params[16];
-    int         cnt_pidx = 0;
-
-    const char* scope_where =
-        (ledger_id > 0) ? MF_LEDGER_SHARED_ACCESS_FALLBACK_SQL("p", "ta") : "p.user_id = ?";
-    if (ledger_id > 0) {
-        cnt_params[cnt_pidx++] = lid;
-        cnt_params[cnt_pidx++] = uid;
-        cnt_params[cnt_pidx++] = uid;
-        cnt_params[cnt_pidx++] = uid;
-    } else {
-        cnt_params[cnt_pidx++] = uid;
-    }
-    cnt_params[cnt_pidx++] = uid;
-    cnt_params[cnt_pidx++] = uid;
-    cnt_params[cnt_pidx++] = uid;
-    cnt_params[cnt_pidx++] = uid;
-
+    mf_sql_clause_t where;
+    mf_sql_clause_init(&where);
+    mf_sql_clause_append(&where, " WHERE ");
+    append_dca_read_scope(&where, "p", user_id, ledger_id, false);
     if (status && status[0]) {
-        snprintf(count_sql,
-                 sizeof(count_sql),
-                 "SELECT COUNT(*) AS cnt FROM dca_plans p "
-                 "JOIN assets ta ON ta.id = p.target_asset_id "
-                 "JOIN assets fa ON fa.id = p.funding_asset_id "
-                 "WHERE %s AND " MF_RBAC_ASSET_VISIBLE_SQL("ta") " AND " MF_RBAC_ASSET_VISIBLE_SQL(
-                     "fa") " AND p.status = ?",
-                 scope_where);
-        cnt_params[cnt_pidx++] = status;
-    } else {
-        snprintf(
-            count_sql,
-            sizeof(count_sql),
-            "SELECT COUNT(*) AS cnt FROM dca_plans p "
-            "JOIN assets ta ON ta.id = p.target_asset_id "
-            "JOIN assets fa ON fa.id = p.funding_asset_id "
-            "WHERE %s AND " MF_RBAC_ASSET_VISIBLE_SQL("ta") " AND " MF_RBAC_ASSET_VISIBLE_SQL("fa"),
-            scope_where);
+        mf_sql_clause_append(&where, " AND p.status = ?");
+        mf_sql_clause_bind_str(&where, status);
     }
-    cnt_params[cnt_pidx] = NULL;
+    if (!mf_sql_clause_ok(&where)) {
+        return csilk_json_array();
+    }
 
-    csilk_json_t* cnt_res =
-        csilk_db_query_param_json((csilk_db_pool_t*)db_pool, count_sql, cnt_params);
+    char             cnt_buf[2048];
+    mf_sql_builder_t cnt_qb;
+    mf_sql_init(&cnt_qb, cnt_buf, sizeof(cnt_buf));
+    mf_sql_append(&cnt_qb,
+                  "SELECT COUNT(*) AS cnt FROM dca_plans p "
+                  "JOIN assets ta ON ta.id = p.target_asset_id "
+                  "JOIN assets fa ON fa.id = p.funding_asset_id");
+    mf_sql_append_clause(&cnt_qb, &where);
+    if (!mf_sql_ok(&cnt_qb)) {
+        return csilk_json_array();
+    }
+
+    csilk_json_t* cnt_res = csilk_db_query_param_json(
+        (csilk_db_pool_t*)db_pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
     int64_t total = 0;
     if (cnt_res && csilk_json_array_size(cnt_res) > 0) {
         total = db_get_int(csilk_json_array_get(cnt_res, 0), "cnt");
@@ -150,26 +155,11 @@ mf_dca_repo_plan_list(void*       db_pool,
         return csilk_json_array();
     }
 
-    char        sql[4096];
-    const char* params[20];
-    int         pidx = 0;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-
-    if (ledger_id > 0) {
-        params[pidx++] = lid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-    } else {
-        params[pidx++] = uid;
-    }
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-
-    const char* base_select =
+    char             sql[4096];
+    mf_sql_builder_t list_qb;
+    mf_sql_init(&list_qb, sql, sizeof(sql));
+    mf_sql_append(
+        &list_qb,
         "SELECT p.id, p.user_id, COALESCE(NULLIF(p.ledger_id, 0), ta.ledger_id) AS ledger_id, "
         "       p.target_asset_id, p.funding_asset_id, p.name, "
         "       p.frequency, p.day_of_period, p.amount, p.target_profit_rate, "
@@ -184,92 +174,59 @@ mf_dca_repo_plan_list(void*       db_pool,
         "funding_currency, " MF_RBAC_MASK_BALANCE_COL(
             "ta") " AS mask_bal_ta, "
                   "       (SELECT COUNT(*) FROM dca_executions e WHERE e.plan_id = p.id AND "
-                  "e.status = "
-                  "'confirmed') AS executed_periods, "
+                  "e.status = 'confirmed') AS executed_periods, "
                   "       (SELECT COALESCE(SUM(actual_amount), 0) FROM dca_executions e WHERE "
-                  "e.plan_id = "
-                  "p.id AND e.status = 'confirmed') AS total_invested_amount "
+                  "e.plan_id = p.id AND e.status = 'confirmed') AS total_invested_amount "
                   "FROM dca_plans p "
                   "JOIN assets ta ON ta.id = p.target_asset_id "
-                  "JOIN assets fa ON fa.id = p.funding_asset_id ";
-
-    if (status && status[0]) {
-        snprintf(sql,
-                 sizeof(sql),
-                 "%s WHERE %s AND " MF_RBAC_ASSET_VISIBLE_SQL(
-                     "ta") " "
-                           "AND " MF_RBAC_ASSET_VISIBLE_SQL(
-                               "fa") " "
-                                     "AND p.status = ? ORDER BY p.id DESC LIMIT ? OFFSET ?",
-                 base_select,
-                 scope_where);
-        params[pidx++] = status;
-    } else {
-        snprintf(
-            sql,
-            sizeof(sql),
-            "%s WHERE %s AND " MF_RBAC_ASSET_VISIBLE_SQL(
-                "ta") " "
-                      "AND " MF_RBAC_ASSET_VISIBLE_SQL("fa") " "
-                                                             "ORDER BY p.id DESC LIMIT ? OFFSET ?",
-            base_select,
-            scope_where);
+                  "JOIN assets fa ON fa.id = p.funding_asset_id");
+    mf_sql_bind_i64(&list_qb, user_id);
+    mf_sql_bind_i64(&list_qb, user_id);
+    mf_sql_append_clause(&list_qb, &where);
+    mf_sql_append(&list_qb, " ORDER BY p.id DESC LIMIT ? OFFSET ?");
+    mf_sql_bind_i64(&list_qb, page_size);
+    mf_sql_bind_i64(&list_qb, (page - 1) * page_size);
+    if (!mf_sql_ok(&list_qb)) {
+        return csilk_json_array();
     }
-    params[pidx++] = limit_str;
-    params[pidx++] = offset_str;
-    params[pidx] = NULL;
 
-    csilk_json_t* list = csilk_db_query_param_json((csilk_db_pool_t*)db_pool, sql, params);
+    csilk_json_t* list = csilk_db_query_param_json(
+        (csilk_db_pool_t*)db_pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb));
     return list ? format_dca_plan_rows(list) : csilk_json_array();
 }
 
 csilk_json_t*
 mf_dca_repo_plan_summary(void* db_pool, int64_t user_id, int64_t ledger_id)
 {
-    char uid[32], lid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
+    mf_sql_clause_t where;
+    mf_sql_clause_init(&where);
+    mf_sql_clause_append(&where, " WHERE ");
+    append_dca_read_scope(&where, "p", user_id, ledger_id, true);
 
-    const char* scope_where =
-        (ledger_id > 0) ? MF_LEDGER_SHARED_ACCESS_FALLBACK_SQL("p", "ta") : "p.user_id = ?";
-    char sql[2560];
-    snprintf(
-        sql,
-        sizeof(sql),
-        "SELECT "
-        "  COUNT(*) AS total_plans, "
-        "  COUNT(CASE WHEN p.status = 'active' THEN 1 END) AS active_count, "
-        "  COALESCE(SUM(exec_sub.invested), 0) AS total_invested, "
-        "  COALESCE(SUM(ta.current_value), 0) AS total_current_value "
-        "FROM dca_plans p "
-        "JOIN assets ta ON ta.id = p.target_asset_id "
-        "JOIN assets fa ON fa.id = p.funding_asset_id "
-        "LEFT JOIN ( "
-        "  SELECT plan_id, SUM(actual_amount) AS invested "
-        "  FROM dca_executions "
-        "  WHERE status = 'confirmed' "
-        "  GROUP BY plan_id "
-        ") exec_sub ON exec_sub.plan_id = p.id "
-        "WHERE %s AND " MF_RBAC_ASSET_UNMASKED_SQL("ta") " AND " MF_RBAC_ASSET_UNMASKED_SQL("fa"),
-        scope_where);
+    char             sql[2560];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb,
+                  "SELECT "
+                  "  COUNT(*) AS total_plans, "
+                  "  COUNT(CASE WHEN p.status = 'active' THEN 1 END) AS active_count, "
+                  "  COALESCE(SUM(exec_sub.invested), 0) AS total_invested, "
+                  "  COALESCE(SUM(ta.current_value), 0) AS total_current_value "
+                  "FROM dca_plans p "
+                  "JOIN assets ta ON ta.id = p.target_asset_id "
+                  "JOIN assets fa ON fa.id = p.funding_asset_id "
+                  "LEFT JOIN ( "
+                  "  SELECT plan_id, SUM(actual_amount) AS invested "
+                  "  FROM dca_executions "
+                  "  WHERE status = 'confirmed' "
+                  "  GROUP BY plan_id "
+                  ") exec_sub ON exec_sub.plan_id = p.id");
+    mf_sql_append_clause(&qb, &where);
 
-    const char* params[12];
-    int         pidx = 0;
-    if (ledger_id > 0) {
-        params[pidx++] = lid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-    } else {
-        params[pidx++] = uid;
-    }
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx] = NULL;
-
-    csilk_json_t* arr = csilk_db_query_param_json((csilk_db_pool_t*)db_pool, sql, params);
+    csilk_json_t* arr = mf_sql_ok(&qb) ? csilk_db_query_param_json((csilk_db_pool_t*)db_pool,
+                                                                   mf_sql_str(&qb),
+                                                                   mf_sql_params(&qb))
+                                       : NULL;
     if (!arr || csilk_json_array_size(arr) == 0) {
         if (arr) {
             csilk_json_free(arr);
@@ -303,63 +260,46 @@ mf_dca_repo_plan_summary(void* db_pool, int64_t user_id, int64_t ledger_id)
 csilk_json_t*
 mf_dca_repo_plan_get(void* db_pool, int64_t user_id, int64_t ledger_id, int64_t id)
 {
-    char uid[32], lid[32], idstr[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(idstr, sizeof(idstr), "%lld", (long long)id);
+    mf_sql_clause_t where;
+    mf_sql_clause_init(&where);
+    mf_sql_clause_append(&where, " WHERE ");
+    append_dca_read_scope(&where, "p", user_id, ledger_id, false);
+    mf_sql_clause_append(&where, " AND p.id = ?");
+    mf_sql_clause_bind_i64(&where, id);
 
-    const char* scope_where =
-        (ledger_id > 0) ? MF_LEDGER_SHARED_ACCESS_FALLBACK_SQL("p", "ta") : "p.user_id = ?";
-    char sql[4096];
-    snprintf(sql,
-             sizeof(sql),
-             "SELECT p.id, p.user_id, COALESCE(NULLIF(p.ledger_id, 0), ta.ledger_id) AS ledger_id, "
-             "       p.target_asset_id, p.funding_asset_id, p.name, "
-             "       p.frequency, p.day_of_period, p.amount, p.target_profit_rate, "
-             "       p.target_total_amount, p.target_total_periods, p.status, p.note, "
-             "       CAST(p.created_at AS TEXT) AS created_at, CAST(p.updated_at AS TEXT) AS "
-             "updated_at, "
-             "       ta.name AS target_asset_name, ta.symbol AS target_symbol, "
-             "       ta.net_value AS target_net_value, ta.quantity AS target_quantity, "
-             "       ta.cost_basis AS target_cost_basis, ta.current_value AS target_current_value, "
-             "       ta.quote_source AS target_quote_source, ta.currency AS target_currency, "
-             "       fa.name AS funding_asset_name, fa.currency AS "
-             "funding_currency, " MF_RBAC_MASK_BALANCE_COL(
-                 "ta") " AS mask_bal_ta, "
-                       "       (SELECT COUNT(*) FROM dca_executions e WHERE e.plan_id = p.id AND "
-                       "e.status = "
-                       "'confirmed') AS executed_periods, "
-                       "       (SELECT COALESCE(SUM(actual_amount), 0) FROM dca_executions e WHERE "
-                       "e.plan_id = "
-                       "p.id AND e.status = 'confirmed') AS total_invested_amount "
-                       "FROM dca_plans p "
-                       "JOIN assets ta ON ta.id = p.target_asset_id "
-                       "JOIN assets fa ON fa.id = p.funding_asset_id "
-                       "WHERE %s AND " MF_RBAC_ASSET_VISIBLE_SQL(
-                           "ta") " AND " MF_RBAC_ASSET_VISIBLE_SQL("fa") " "
-                                                                         "AND p.id = ?",
-             scope_where);
+    char             sql[4096];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(
+        &qb,
+        "SELECT p.id, p.user_id, COALESCE(NULLIF(p.ledger_id, 0), ta.ledger_id) AS ledger_id, "
+        "       p.target_asset_id, p.funding_asset_id, p.name, "
+        "       p.frequency, p.day_of_period, p.amount, p.target_profit_rate, "
+        "       p.target_total_amount, p.target_total_periods, p.status, p.note, "
+        "       CAST(p.created_at AS TEXT) AS created_at, CAST(p.updated_at AS TEXT) AS "
+        "updated_at, "
+        "       ta.name AS target_asset_name, ta.symbol AS target_symbol, "
+        "       ta.net_value AS target_net_value, ta.quantity AS target_quantity, "
+        "       ta.cost_basis AS target_cost_basis, ta.current_value AS target_current_value, "
+        "       ta.quote_source AS target_quote_source, ta.currency AS target_currency, "
+        "       fa.name AS funding_asset_name, fa.currency AS "
+        "funding_currency, " MF_RBAC_MASK_BALANCE_COL(
+            "ta") " AS mask_bal_ta, "
+                  "       (SELECT COUNT(*) FROM dca_executions e WHERE e.plan_id = p.id AND "
+                  "e.status = 'confirmed') AS executed_periods, "
+                  "       (SELECT COALESCE(SUM(actual_amount), 0) FROM dca_executions e WHERE "
+                  "e.plan_id = p.id AND e.status = 'confirmed') AS total_invested_amount "
+                  "FROM dca_plans p "
+                  "JOIN assets ta ON ta.id = p.target_asset_id "
+                  "JOIN assets fa ON fa.id = p.funding_asset_id");
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_append_clause(&qb, &where);
 
-    const char* params[16];
-    int         pidx = 0;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    if (ledger_id > 0) {
-        params[pidx++] = lid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-    } else {
-        params[pidx++] = uid;
-    }
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = idstr;
-    params[pidx] = NULL;
-
-    csilk_json_t* arr = csilk_db_query_param_json((csilk_db_pool_t*)db_pool, sql, params);
+    csilk_json_t* arr = mf_sql_ok(&qb) ? csilk_db_query_param_json((csilk_db_pool_t*)db_pool,
+                                                                   mf_sql_str(&qb),
+                                                                   mf_sql_params(&qb))
+                                       : NULL;
     if (!arr || csilk_json_array_size(arr) == 0) {
         if (arr) {
             csilk_json_free(arr);
@@ -397,14 +337,14 @@ mf_dca_repo_plan_create(void* db_pool, int64_t user_id, const mf_dca_plan_t* pla
                               tid,
                               tid,
                               fid,
-                              plan->name[0] ? plan->name : "",
-                              plan->frequency[0] ? plan->frequency : "monthly",
+                            plan->name[0] ? plan->name : "",
+                            plan->frequency[0] ? plan->frequency : "monthly",
                               dop,
                               amt,
                               pr,
                               tta,
                               ttp,
-                              plan->note[0] ? plan->note : "",
+                            plan->note[0] ? plan->note : "",
                               NULL};
     csilk_json_t* res = csilk_db_query_param_json((csilk_db_pool_t*)db_pool, sql, params);
     int64_t       new_id = 0;
@@ -421,10 +361,7 @@ int
 mf_dca_repo_plan_update(
     void* db_pool, int64_t user_id, int64_t ledger_id, int64_t id, const mf_dca_plan_t* plan)
 {
-    char uid[32], lid[32], set_lid[32], pid[32], tid[32], fid[32], amt[64], pr[64], tta[64],
-        ttp[32], dop[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
+    char set_lid[32];
     if (plan->ledger_id > 0) {
         snprintf(set_lid, sizeof(set_lid), "%lld", (long long)plan->ledger_id);
     } else if (ledger_id > 0) {
@@ -432,67 +369,53 @@ mf_dca_repo_plan_update(
     } else {
         set_lid[0] = '\0';
     }
-    snprintf(pid, sizeof(pid), "%lld", (long long)id);
-    snprintf(tid, sizeof(tid), "%lld", (long long)plan->target_asset_id);
-    snprintf(fid, sizeof(fid), "%lld", (long long)plan->funding_asset_id);
-    snprintf(amt, sizeof(amt), "%.4f", plan->amount);
-    snprintf(pr, sizeof(pr), "%.4f", plan->target_profit_rate);
-    snprintf(tta, sizeof(tta), "%.4f", plan->target_total_amount);
-    snprintf(ttp, sizeof(ttp), "%lld", (long long)plan->target_total_periods);
-    snprintf(dop, sizeof(dop), "%lld", (long long)plan->day_of_period);
 
-    char        sql[2048];
-    const char* params[24];
-    int         pidx = 0;
-    params[pidx++] = tid;
-    params[pidx++] = fid;
-    params[pidx++] = plan->name[0] ? plan->name : "";
-    params[pidx++] = plan->frequency[0] ? plan->frequency : "monthly";
-    params[pidx++] = dop;
-    params[pidx++] = amt;
-    params[pidx++] = pr;
-    params[pidx++] = tta;
-    params[pidx++] = ttp;
-    params[pidx++] = plan->note[0] ? plan->note : "";
-    params[pidx++] = set_lid;
-    params[pidx++] = tid;
+    char             sql[2048];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb,
+                  "UPDATE dca_plans SET target_asset_id=?, funding_asset_id=?, name=?, "
+                  "frequency=?, day_of_period=?, amount=?, target_profit_rate=?, "
+                  "target_total_amount=?, target_total_periods=?, note=?, "
+                  "ledger_id=COALESCE(NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), "
+                  "(SELECT ledger_id FROM assets WHERE id = ?)), "
+                  "updated_at=CURRENT_TIMESTAMP WHERE ");
+    mf_sql_bind_i64(&qb, plan->target_asset_id);
+    mf_sql_bind_i64(&qb, plan->funding_asset_id);
+    mf_sql_bind_str(&qb, plan->name[0] ? plan->name : "");
+    mf_sql_bind_str(&qb, plan->frequency[0] ? plan->frequency : "monthly");
+    mf_sql_bind_i64(&qb, plan->day_of_period);
+    mf_sql_bind_f64(&qb, "%.4f", plan->amount);
+    mf_sql_bind_f64(&qb, "%.4f", plan->target_profit_rate);
+    mf_sql_bind_f64(&qb, "%.4f", plan->target_total_amount);
+    mf_sql_bind_i64(&qb, plan->target_total_periods);
+    mf_sql_bind_str(&qb, plan->note[0] ? plan->note : "");
+    mf_sql_bind_str(&qb, set_lid);
+    mf_sql_bind_i64(&qb, plan->target_asset_id);
 
     if (ledger_id > 0) {
-        snprintf(sql,
-                 sizeof(sql),
-                 "UPDATE dca_plans SET target_asset_id=?, funding_asset_id=?, name=?, "
-                 "frequency=?, day_of_period=?, amount=?, target_profit_rate=?, "
-                 "target_total_amount=?, target_total_periods=?, note=?, "
-                 "ledger_id=COALESCE(NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), "
-                 "(SELECT ledger_id FROM assets WHERE id = ?)), "
-                 "updated_at=CURRENT_TIMESTAMP "
-                 "WHERE id=? AND COALESCE(NULLIF(dca_plans.ledger_id, 0), "
-                 "(SELECT ledger_id FROM assets WHERE id = dca_plans.target_asset_id)) = ? "
-                 "AND " MF_LEDGER_SHARED_WRITE_FALLBACK_SQL("dca_plans",
-                                                            "target_asset_id") " "
-                                                                               "RETURNING id");
-        params[pidx++] = pid;
-        params[pidx++] = lid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
+        mf_sql_append(&qb,
+                      "id=? AND COALESCE(NULLIF(dca_plans.ledger_id, 0), "
+                      "(SELECT ledger_id FROM assets WHERE id = dca_plans.target_asset_id)) = ? "
+                      "AND " MF_LEDGER_SHARED_WRITE_FALLBACK_SQL(
+                          "dca_plans", "target_asset_id") " RETURNING id");
+        mf_sql_bind_i64(&qb, id);
+        mf_sql_bind_i64(&qb, ledger_id);
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, user_id);
     } else {
-        snprintf(sql,
-                 sizeof(sql),
-                 "UPDATE dca_plans SET target_asset_id=?, funding_asset_id=?, name=?, "
-                 "frequency=?, day_of_period=?, amount=?, target_profit_rate=?, "
-                 "target_total_amount=?, target_total_periods=?, note=?, "
-                 "ledger_id=COALESCE(NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), "
-                 "(SELECT ledger_id FROM assets WHERE id = ?)), "
-                 "updated_at=CURRENT_TIMESTAMP "
-                 "WHERE user_id=? AND id=? RETURNING id");
-        params[pidx++] = uid;
-        params[pidx++] = pid;
+        mf_sql_append(&qb, "user_id=? AND id=? RETURNING id");
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, id);
     }
-    params[pidx] = NULL;
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
 
-    csilk_json_t* res = csilk_db_query_param_json((csilk_db_pool_t*)db_pool, sql, params);
-    int           ok = res && csilk_json_array_size(res) > 0;
+    csilk_json_t* res =
+        csilk_db_query_param_json((csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    int ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
     }
@@ -503,41 +426,34 @@ int
 mf_dca_repo_plan_set_status(
     void* db_pool, int64_t user_id, int64_t ledger_id, int64_t id, const char* status)
 {
-    char uid[32], lid[32], pid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(pid, sizeof(pid), "%lld", (long long)id);
-
-    char        sql[1536];
-    const char* params[8];
-    int         pidx = 0;
-    params[pidx++] = status ? status : "active";
+    char             sql[1536];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb, "UPDATE dca_plans SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE ");
+    mf_sql_bind_str(&qb, status ? status : "active");
     if (ledger_id > 0) {
-        snprintf(sql,
-                 sizeof(sql),
-                 "UPDATE dca_plans SET status = ?, updated_at = CURRENT_TIMESTAMP "
-                 "WHERE id = ? AND COALESCE(NULLIF(dca_plans.ledger_id, 0), "
-                 "(SELECT ledger_id FROM assets WHERE id = dca_plans.target_asset_id)) = ? "
-                 "AND " MF_LEDGER_SHARED_WRITE_FALLBACK_SQL("dca_plans",
-                                                            "target_asset_id") " "
-                                                                               "RETURNING id");
-        params[pidx++] = pid;
-        params[pidx++] = lid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
+        mf_sql_append(&qb,
+                      "id = ? AND COALESCE(NULLIF(dca_plans.ledger_id, 0), "
+                      "(SELECT ledger_id FROM assets WHERE id = dca_plans.target_asset_id)) = ? "
+                      "AND " MF_LEDGER_SHARED_WRITE_FALLBACK_SQL(
+                          "dca_plans", "target_asset_id") " RETURNING id");
+        mf_sql_bind_i64(&qb, id);
+        mf_sql_bind_i64(&qb, ledger_id);
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, user_id);
     } else {
-        snprintf(sql,
-                 sizeof(sql),
-                 "UPDATE dca_plans SET status = ?, updated_at = CURRENT_TIMESTAMP "
-                 "WHERE user_id = ? AND id = ? RETURNING id");
-        params[pidx++] = uid;
-        params[pidx++] = pid;
+        mf_sql_append(&qb, "user_id = ? AND id = ? RETURNING id");
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, id);
     }
-    params[pidx] = NULL;
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
 
-    csilk_json_t* res = csilk_db_query_param_json((csilk_db_pool_t*)db_pool, sql, params);
-    int           ok = res && csilk_json_array_size(res) > 0;
+    csilk_json_t* res =
+        csilk_db_query_param_json((csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    int ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
     }
@@ -547,38 +463,33 @@ mf_dca_repo_plan_set_status(
 int
 mf_dca_repo_plan_delete(void* db_pool, int64_t user_id, int64_t ledger_id, int64_t id)
 {
-    char uid[32], lid[32], pid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(pid, sizeof(pid), "%lld", (long long)id);
-
-    char        sql[1536];
-    const char* params[8];
-    int         pidx = 0;
+    char             sql[1536];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb, "DELETE FROM dca_plans WHERE ");
     if (ledger_id > 0) {
-        snprintf(sql,
-                 sizeof(sql),
-                 "DELETE FROM dca_plans WHERE id = ? "
-                 "AND COALESCE(NULLIF(dca_plans.ledger_id, 0), "
-                 "(SELECT ledger_id FROM assets WHERE id = dca_plans.target_asset_id)) = ? "
-                 "AND " MF_LEDGER_SHARED_WRITE_FALLBACK_SQL("dca_plans",
-                                                            "target_asset_id") " "
-                                                                               "RETURNING id");
-        params[pidx++] = pid;
-        params[pidx++] = lid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
+        mf_sql_append(&qb,
+                      "id = ? AND COALESCE(NULLIF(dca_plans.ledger_id, 0), "
+                      "(SELECT ledger_id FROM assets WHERE id = dca_plans.target_asset_id)) = ? "
+                      "AND " MF_LEDGER_SHARED_WRITE_FALLBACK_SQL(
+                          "dca_plans", "target_asset_id") " RETURNING id");
+        mf_sql_bind_i64(&qb, id);
+        mf_sql_bind_i64(&qb, ledger_id);
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, user_id);
     } else {
-        snprintf(
-            sql, sizeof(sql), "DELETE FROM dca_plans WHERE user_id = ? AND id = ? RETURNING id");
-        params[pidx++] = uid;
-        params[pidx++] = pid;
+        mf_sql_append(&qb, "user_id = ? AND id = ? RETURNING id");
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, id);
     }
-    params[pidx] = NULL;
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
 
-    csilk_json_t* res = csilk_db_query_param_json((csilk_db_pool_t*)db_pool, sql, params);
-    int           ok = res && csilk_json_array_size(res) > 0;
+    csilk_json_t* res =
+        csilk_db_query_param_json((csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    int ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
     }
@@ -639,140 +550,95 @@ mf_dca_repo_execution_list_by_plan(void*   db_pool,
                                    int64_t ledger_id,
                                    int64_t plan_id)
 {
-    char uid[32], lid[32], pid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(pid, sizeof(pid), "%lld", (long long)plan_id);
+    mf_sql_clause_t where;
+    mf_sql_clause_init(&where);
+    mf_sql_clause_append(&where, " WHERE ");
+    append_dca_read_scope(&where, "e", user_id, ledger_id, false);
+    mf_sql_clause_append(&where, " AND e.plan_id = ? ORDER BY e.period_date DESC, e.id DESC");
+    mf_sql_clause_bind_i64(&where, plan_id);
 
-    const char* scope_where =
-        (ledger_id > 0) ? MF_LEDGER_SHARED_ACCESS_FALLBACK_SQL("p", "ta") : "e.user_id = ?";
-    char sql[2048];
-    snprintf(sql,
-             sizeof(sql),
-             "SELECT e.id, e.plan_id, e.user_id, e.period_date, e.planned_amount, "
-             "       e.actual_amount, e.executed_price, e.executed_quantity, "
-             "       e.transaction_id, e.status, "
-             "       CAST(e.created_at AS TEXT) AS created_at "
-             "FROM dca_executions e "
-             "JOIN dca_plans p ON p.id = e.plan_id "
-             "JOIN assets ta ON ta.id = p.target_asset_id "
-             "JOIN assets fa ON fa.id = p.funding_asset_id "
-             "WHERE %s AND " MF_RBAC_ASSET_VISIBLE_SQL("ta") " AND " MF_RBAC_ASSET_VISIBLE_SQL(
-                 "fa") " AND e.plan_id = ? "
-                       "ORDER BY e.period_date DESC, e.id DESC",
-             scope_where);
-
-    const char* params[12];
-    int         pidx = 0;
-    if (ledger_id > 0) {
-        params[pidx++] = lid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-    } else {
-        params[pidx++] = uid;
+    char             sql[2048];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb,
+                  "SELECT e.id, e.plan_id, e.user_id, e.period_date, e.planned_amount, "
+                  "       e.actual_amount, e.executed_price, e.executed_quantity, "
+                  "       e.transaction_id, e.status, "
+                  "       CAST(e.created_at AS TEXT) AS created_at "
+                  "FROM dca_executions e "
+                  "JOIN dca_plans p ON p.id = e.plan_id "
+                  "JOIN assets ta ON ta.id = p.target_asset_id "
+                  "JOIN assets fa ON fa.id = p.funding_asset_id");
+    mf_sql_append_clause(&qb, &where);
+    if (!mf_sql_ok(&qb)) {
+        return NULL;
     }
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = pid;
-    params[pidx] = NULL;
-    return csilk_db_query_param_json((csilk_db_pool_t*)db_pool, sql, params);
+    return csilk_db_query_param_json(
+        (csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
 mf_dca_repo_execution_list_pending(void* db_pool, int64_t user_id, int64_t ledger_id)
 {
-    char uid[32], lid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
+    mf_sql_clause_t where;
+    mf_sql_clause_init(&where);
+    mf_sql_clause_append(&where, " WHERE ");
+    append_dca_read_scope(&where, "e", user_id, ledger_id, false);
+    mf_sql_clause_append(&where, " AND e.status = 'pending' ORDER BY e.period_date ASC");
 
-    const char* scope_where =
-        (ledger_id > 0) ? MF_LEDGER_SHARED_ACCESS_FALLBACK_SQL("p", "ta") : "e.user_id = ?";
-    char sql[2048];
-    snprintf(sql,
-             sizeof(sql),
-             "SELECT e.id, e.plan_id, e.user_id, e.period_date, e.planned_amount, "
-             "       e.actual_amount, e.executed_price, e.executed_quantity, "
-             "       e.transaction_id, e.status, "
-             "       CAST(e.created_at AS TEXT) AS created_at "
-             "FROM dca_executions e "
-             "JOIN dca_plans p ON p.id = e.plan_id "
-             "JOIN assets ta ON ta.id = p.target_asset_id "
-             "JOIN assets fa ON fa.id = p.funding_asset_id "
-             "WHERE %s AND " MF_RBAC_ASSET_VISIBLE_SQL("ta") " AND " MF_RBAC_ASSET_VISIBLE_SQL(
-                 "fa") " AND e.status = 'pending' "
-                       "ORDER BY e.period_date ASC",
-             scope_where);
-
-    const char* params[12];
-    int         pidx = 0;
-    if (ledger_id > 0) {
-        params[pidx++] = lid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-    } else {
-        params[pidx++] = uid;
+    char             sql[2048];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb,
+                  "SELECT e.id, e.plan_id, e.user_id, e.period_date, e.planned_amount, "
+                  "       e.actual_amount, e.executed_price, e.executed_quantity, "
+                  "       e.transaction_id, e.status, "
+                  "       CAST(e.created_at AS TEXT) AS created_at "
+                  "FROM dca_executions e "
+                  "JOIN dca_plans p ON p.id = e.plan_id "
+                  "JOIN assets ta ON ta.id = p.target_asset_id "
+                  "JOIN assets fa ON fa.id = p.funding_asset_id");
+    mf_sql_append_clause(&qb, &where);
+    if (!mf_sql_ok(&qb)) {
+        return NULL;
     }
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx] = NULL;
-    return csilk_db_query_param_json((csilk_db_pool_t*)db_pool, sql, params);
+    return csilk_db_query_param_json(
+        (csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
 mf_dca_repo_execution_get(void* db_pool, int64_t user_id, int64_t ledger_id, int64_t id)
 {
-    char uid[32], lid[32], eid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(eid, sizeof(eid), "%lld", (long long)id);
+    mf_sql_clause_t where;
+    mf_sql_clause_init(&where);
+    mf_sql_clause_append(&where, " WHERE ");
+    append_dca_read_scope(&where, "e", user_id, ledger_id, false);
+    mf_sql_clause_append(&where, " AND e.id = ?");
+    mf_sql_clause_bind_i64(&where, id);
 
-    const char* scope_where =
-        (ledger_id > 0) ? MF_LEDGER_SHARED_ACCESS_FALLBACK_SQL("p", "ta") : "e.user_id = ?";
-    char sql[2560];
-    snprintf(sql,
-             sizeof(sql),
-             "SELECT e.id, e.plan_id, e.user_id, COALESCE(NULLIF(p.ledger_id, 0), ta.ledger_id) AS "
-             "ledger_id, "
-             "       e.period_date, e.planned_amount, "
-             "       e.actual_amount, e.executed_price, e.executed_quantity, "
-             "       e.transaction_id, e.status, CAST(e.created_at AS TEXT) AS created_at, "
-             "       p.target_asset_id, p.funding_asset_id, p.name AS plan_name, "
-             "       ta.name AS target_asset_name, ta.symbol AS target_symbol, "
-             "       ta.net_value AS target_net_value, "
-             "       fa.name AS funding_asset_name "
-             "FROM dca_executions e "
-             "JOIN dca_plans p ON p.id = e.plan_id "
-             "JOIN assets ta ON ta.id = p.target_asset_id "
-             "JOIN assets fa ON fa.id = p.funding_asset_id "
-             "WHERE %s AND " MF_RBAC_ASSET_VISIBLE_SQL("ta") " AND " MF_RBAC_ASSET_VISIBLE_SQL(
-                 "fa") " "
-                       "AND e.id = ?",
-             scope_where);
+    char             sql[2560];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(
+        &qb,
+        "SELECT e.id, e.plan_id, e.user_id, COALESCE(NULLIF(p.ledger_id, 0), ta.ledger_id) AS "
+        "ledger_id, e.period_date, e.planned_amount, "
+        "       e.actual_amount, e.executed_price, e.executed_quantity, "
+        "       e.transaction_id, e.status, CAST(e.created_at AS TEXT) AS created_at, "
+        "       p.target_asset_id, p.funding_asset_id, p.name AS plan_name, "
+        "       ta.name AS target_asset_name, ta.symbol AS target_symbol, "
+        "       ta.net_value AS target_net_value, "
+        "       fa.name AS funding_asset_name "
+        "FROM dca_executions e "
+        "JOIN dca_plans p ON p.id = e.plan_id "
+        "JOIN assets ta ON ta.id = p.target_asset_id "
+        "JOIN assets fa ON fa.id = p.funding_asset_id");
+    mf_sql_append_clause(&qb, &where);
 
-    const char* params[12];
-    int         pidx = 0;
-    if (ledger_id > 0) {
-        params[pidx++] = lid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-    } else {
-        params[pidx++] = uid;
-    }
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = eid;
-    params[pidx] = NULL;
-
-    csilk_json_t* arr = csilk_db_query_param_json((csilk_db_pool_t*)db_pool, sql, params);
+    csilk_json_t* arr = mf_sql_ok(&qb) ? csilk_db_query_param_json((csilk_db_pool_t*)db_pool,
+                                                                   mf_sql_str(&qb),
+                                                                   mf_sql_params(&qb))
+                                       : NULL;
     if (!arr || csilk_json_array_size(arr) == 0) {
         if (arr) {
             csilk_json_free(arr);
@@ -812,43 +678,37 @@ int
 mf_dca_repo_execution_update_status(
     void* db_pool, int64_t user_id, int64_t ledger_id, int64_t id, const char* status)
 {
-    char uid[32], lid[32], eid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(eid, sizeof(eid), "%lld", (long long)id);
-
-    char        sql[1536];
-    const char* params[8];
-    int         pidx = 0;
-    params[pidx++] = status ? status : "pending";
+    char             sql[1536];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb,
+                  "UPDATE dca_executions SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE ");
+    mf_sql_bind_str(&qb, status ? status : "pending");
     if (ledger_id > 0) {
-        snprintf(sql,
-                 sizeof(sql),
-                 "UPDATE dca_executions SET status = ?, updated_at = CURRENT_TIMESTAMP "
-                 "WHERE id = ? AND EXISTS (SELECT 1 FROM dca_plans p "
-                 "JOIN assets ta ON ta.id = p.target_asset_id "
-                 "WHERE p.id = dca_executions.plan_id "
-                 "AND " MF_LEDGER_SHARED_WRITE_FALLBACK_SQL(
-                     "p", "target_asset_id") " "
-                                             "AND COALESCE(NULLIF(p.ledger_id, 0), ta.ledger_id) = "
-                                             "?) RETURNING id");
-        params[pidx++] = eid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-        params[pidx++] = uid;
-        params[pidx++] = lid;
+        mf_sql_append(&qb,
+                      "id = ? AND EXISTS (SELECT 1 FROM dca_plans p "
+                      "JOIN assets ta ON ta.id = p.target_asset_id "
+                      "WHERE p.id = dca_executions.plan_id "
+                      "AND " MF_LEDGER_SHARED_WRITE_FALLBACK_SQL(
+                          "p", "target_asset_id") " AND COALESCE(NULLIF(p.ledger_id, 0), "
+                                                  "ta.ledger_id) = ?) RETURNING id");
+        mf_sql_bind_i64(&qb, id);
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, ledger_id);
     } else {
-        snprintf(sql,
-                 sizeof(sql),
-                 "UPDATE dca_executions SET status = ?, updated_at = CURRENT_TIMESTAMP "
-                 "WHERE user_id = ? AND id = ? RETURNING id");
-        params[pidx++] = uid;
-        params[pidx++] = eid;
+        mf_sql_append(&qb, "user_id = ? AND id = ? RETURNING id");
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, id);
     }
-    params[pidx] = NULL;
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
 
-    csilk_json_t* res = csilk_db_query_param_json((csilk_db_pool_t*)db_pool, sql, params);
-    int           ok = res && csilk_json_array_size(res) > 0;
+    csilk_json_t* res =
+        csilk_db_query_param_json((csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    int ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
     }

@@ -1,5 +1,6 @@
 #include "infrastructure/repositories/skill_repo_impl.h"
 #include "common/db.h"
+#include "common/sql_builder.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,26 +31,36 @@ skill_repo_list_paged(csilk_db_pool_t* pool,
     }
     int64_t offset = (page - 1) * page_size;
 
-    char uid_str[32], lim_s[32], off_s[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lim_s, sizeof(lim_s), "%lld", (long long)page_size);
-    snprintf(off_s, sizeof(off_s), "%lld", (long long)offset);
-
-    const char* cat_cond = (category && category[0]) ? " AND category = ?" : "";
-    const char* en_cond = enabled_only ? " AND enabled = 1" : "";
+    mf_sql_clause_t where;
+    mf_sql_clause_init(&where);
+    mf_sql_clause_append(&where, " WHERE user_id = ?");
+    mf_sql_clause_bind_i64(&where, user_id);
+    if (category && category[0]) {
+        mf_sql_clause_append(&where, " AND category = ?");
+        mf_sql_clause_bind_str(&where, category);
+    }
+    if (enabled_only) {
+        mf_sql_clause_append(&where, " AND enabled = 1");
+    }
+    if (!mf_sql_clause_ok(&where)) {
+        if (out_total) {
+            *out_total = 0;
+        }
+        return NULL;
+    }
 
     if (out_total) {
-        char count_sql[256];
-        snprintf(count_sql,
-                 sizeof(count_sql),
-                 "SELECT COUNT(*) AS cnt FROM ai_skills WHERE user_id = ?%s%s",
-                 cat_cond,
-                 en_cond);
-        csilk_json_t* c_rows = (category && category[0])
-                                   ? csilk_db_query_param_json(
-                                         pool, count_sql, (const char*[]){uid_str, category, NULL})
-                                   : csilk_db_query_param_json(
-                                         pool, count_sql, (const char*[]){uid_str, NULL});
+        char             cnt_buf[256];
+        mf_sql_builder_t cnt_qb;
+        mf_sql_init(&cnt_qb, cnt_buf, sizeof(cnt_buf));
+        mf_sql_append(&cnt_qb, "SELECT COUNT(*) AS cnt FROM ai_skills");
+        mf_sql_append_clause(&cnt_qb, &where);
+        if (!mf_sql_ok(&cnt_qb)) {
+            *out_total = 0;
+            return NULL;
+        }
+        csilk_json_t* c_rows =
+            csilk_db_query_param_json(pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
         *out_total = (c_rows && csilk_json_array_size(c_rows) > 0)
                          ? db_get_int(csilk_json_array_get(c_rows, 0), "cnt")
                          : 0;
@@ -58,22 +69,22 @@ skill_repo_list_paged(csilk_db_pool_t* pool,
         }
     }
 
-    char sql[512];
-    snprintf(sql,
-             sizeof(sql),
-             "SELECT id, user_id, name, description, license, compatibility, category, tags, "
-             "enabled, instructions_l2, backend, exec_root, exec_path, exec_args, exec_env, "
-             "timeout_ms, max_output_bytes, is_builtin, created_at, updated_at "
-             "FROM ai_skills WHERE user_id = ?%s%s "
-             "ORDER BY is_builtin DESC, name ASC LIMIT ? OFFSET ?",
-             cat_cond,
-             en_cond);
-
-    if (category && category[0]) {
-        return csilk_db_query_param_json(
-            pool, sql, (const char*[]){uid_str, category, lim_s, off_s, NULL});
+    char             sql[512];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb,
+                  "SELECT id, user_id, name, description, license, compatibility, category, tags, "
+                  "enabled, instructions_l2, backend, exec_root, exec_path, exec_args, exec_env, "
+                  "timeout_ms, max_output_bytes, is_builtin, created_at, updated_at "
+                  "FROM ai_skills");
+    mf_sql_append_clause(&qb, &where);
+    mf_sql_append(&qb, " ORDER BY is_builtin DESC, name ASC LIMIT ? OFFSET ?");
+    mf_sql_bind_i64(&qb, page_size);
+    mf_sql_bind_i64(&qb, offset);
+    if (!mf_sql_ok(&qb)) {
+        return NULL;
     }
-    return csilk_db_query_param_json(pool, sql, (const char*[]){uid_str, lim_s, off_s, NULL});
+    return csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*

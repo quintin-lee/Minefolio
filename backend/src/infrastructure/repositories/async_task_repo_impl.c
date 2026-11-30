@@ -1,5 +1,6 @@
 #include "infrastructure/repositories/async_task_repo_impl.h"
 #include "domain/task/entity.h"
+#include "common/sql_builder.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -89,7 +90,7 @@ mf_async_task_repo_fail_stale(csilk_db_pool_t* pool)
     int         rc = csilk_db_exec_param(
         pool,
         "UPDATE async_tasks SET status='failed', error_message=?, completed_at=?, "
-        "updated_at=CURRENT_TIMESTAMP WHERE status IN ('pending', 'running')",
+                "updated_at=CURRENT_TIMESTAMP WHERE status IN ('pending', 'running')",
         params);
     if (rc != 0) {
         db_tx_scope_rollback(pool, &scope);
@@ -156,8 +157,8 @@ mf_async_task_repo_insert(csilk_db_pool_t* pool,
     const char*   params[] = {uid_str,
                               lid_str,
                               task_type,
-                              initial_message ? initial_message : "",
-                              dedupe_key ? dedupe_key : "",
+                            initial_message ? initial_message : "",
+                            dedupe_key ? dedupe_key : "",
                               NULL};
     csilk_json_t* res = csilk_db_query_param_json(
         pool,
@@ -198,7 +199,7 @@ mf_async_task_repo_mark_running(csilk_db_pool_t* pool, int64_t task_id, const ch
     int         rc = csilk_db_exec_param(
         pool,
         "UPDATE async_tasks SET status='running', progress=5, message=?, started_at=?, "
-        "updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                "updated_at=CURRENT_TIMESTAMP WHERE id=?",
         params);
     if (rc != 0) {
         db_tx_scope_rollback(pool, &scope);
@@ -287,7 +288,7 @@ mf_async_task_repo_mark_failed(csilk_db_pool_t* pool, int64_t task_id, const cha
     int         rc = csilk_db_exec_param(
         pool,
         "UPDATE async_tasks SET status='failed', error_message=?, message=?, completed_at=?, "
-        "updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                "updated_at=CURRENT_TIMESTAMP WHERE id=?",
         params);
     if (rc != 0) {
         db_tx_scope_rollback(pool, &scope);
@@ -348,31 +349,40 @@ mf_async_task_repo_list_paged(csilk_db_pool_t* pool,
         page_size = 500;
     }
     int64_t row_offset = (page - 1) * page_size;
+    bool    has_status = (status_filter && status_filter[0] != '\0');
+    bool    has_type = (type_filter && type_filter[0] != '\0');
 
-    char uid_str[32], lim_str[32], off_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lim_str, sizeof(lim_str), "%lld", (long long)page_size);
-    snprintf(off_str, sizeof(off_str), "%lld", (long long)row_offset);
-
-    bool has_status = (status_filter && status_filter[0] != '\0');
-    bool has_type = (type_filter && type_filter[0] != '\0');
-
-    const char* c_params[4] = {uid_str, NULL, NULL, NULL};
-    int         cpidx = 1;
-    char        count_sql[256];
-    int         coff = snprintf(count_sql, sizeof(count_sql), "SELECT COUNT(*) AS cnt FROM async_tasks WHERE user_id=?");
-    if (has_status && coff > 0 && (size_t)coff < sizeof(count_sql)) {
-        coff += snprintf(count_sql + coff, sizeof(count_sql) - (size_t)coff, " AND status=?");
-        c_params[cpidx++] = status_filter;
+    mf_sql_clause_t where;
+    mf_sql_clause_init(&where);
+    mf_sql_clause_append(&where, " WHERE user_id=?");
+    mf_sql_clause_bind_i64(&where, user_id);
+    if (has_status) {
+        mf_sql_clause_append(&where, " AND status=?");
+        mf_sql_clause_bind_str(&where, status_filter);
     }
-    if (has_type && coff > 0 && (size_t)coff < sizeof(count_sql)) {
-        coff += snprintf(count_sql + coff, sizeof(count_sql) - (size_t)coff, " AND task_type=?");
-        c_params[cpidx++] = type_filter;
+    if (has_type) {
+        mf_sql_clause_append(&where, " AND task_type=?");
+        mf_sql_clause_bind_str(&where, type_filter);
     }
-    c_params[cpidx] = NULL;
+    if (!mf_sql_clause_ok(&where)) {
+        if (out_total) {
+            *out_total = 0;
+        }
+        return NULL;
+    }
 
     if (out_total) {
-        csilk_json_t* c_rows = csilk_db_query_param_json(pool, count_sql, c_params);
+        char             cnt_buf[256];
+        mf_sql_builder_t cnt_qb;
+        mf_sql_init(&cnt_qb, cnt_buf, sizeof(cnt_buf));
+        mf_sql_append(&cnt_qb, "SELECT COUNT(*) AS cnt FROM async_tasks");
+        mf_sql_append_clause(&cnt_qb, &where);
+        if (!mf_sql_ok(&cnt_qb)) {
+            *out_total = 0;
+            return NULL;
+        }
+        csilk_json_t* c_rows =
+            csilk_db_query_param_json(pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
         *out_total = (c_rows && csilk_json_array_size(c_rows) > 0)
                          ? db_get_int(csilk_json_array_get(c_rows, 0), "cnt")
                          : 0;
@@ -381,31 +391,22 @@ mf_async_task_repo_list_paged(csilk_db_pool_t* pool,
         }
     }
 
-    char        sql[512];
-    const char* params[6] = {uid_str, NULL, NULL, NULL, NULL, NULL};
-    int         pidx = 1;
-
-    int offset = snprintf(
-        sql,
-        sizeof(sql),
-        "SELECT id, user_id, ledger_id, task_type, status, progress, message, result_json, "
-        "error_message, created_at, started_at, completed_at, updated_at "
-        "FROM async_tasks WHERE user_id=?");
-
-    if (has_status && offset > 0 && (size_t)offset < sizeof(sql)) {
-        offset += snprintf(sql + offset, sizeof(sql) - (size_t)offset, " AND status=?");
-        params[pidx++] = status_filter;
+    char             sql[512];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb,
+                  "SELECT id, user_id, ledger_id, task_type, status, progress, message, "
+                  "result_json, error_message, created_at, started_at, completed_at, updated_at "
+                  "FROM async_tasks");
+    mf_sql_append_clause(&qb, &where);
+    mf_sql_append(&qb, " ORDER BY id DESC LIMIT ? OFFSET ?");
+    mf_sql_bind_i64(&qb, page_size);
+    mf_sql_bind_i64(&qb, row_offset);
+    if (!mf_sql_ok(&qb)) {
+        return NULL;
     }
-    if (has_type && offset > 0 && (size_t)offset < sizeof(sql)) {
-        offset += snprintf(sql + offset, sizeof(sql) - (size_t)offset, " AND task_type=?");
-        params[pidx++] = type_filter;
-    }
-    snprintf(sql + offset, sizeof(sql) - (size_t)offset, " ORDER BY id DESC LIMIT ? OFFSET ?");
-    params[pidx++] = lim_str;
-    params[pidx++] = off_str;
-    params[pidx] = NULL;
 
-    csilk_json_t* rows = csilk_db_query_param_json(pool, sql, params);
+    csilk_json_t* rows = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     csilk_json_t* out = csilk_json_array();
     if (!rows || !out) {
         if (rows) {

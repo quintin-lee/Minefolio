@@ -1,9 +1,40 @@
 #include "infrastructure/repositories/portfolio_repo_impl.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "common/db.h"
+#include "common/sql_builder.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static void
+append_asset_scope(mf_sql_builder_t* qb, int64_t user_id, int64_t ledger_id)
+{
+    if (ledger_id > 0) {
+        mf_sql_append(qb, MF_LEDGER_SHARED_ACCESS_SQL("a"));
+        mf_sql_bind_i64(qb, ledger_id);
+        mf_sql_bind_i64(qb, user_id);
+        mf_sql_bind_i64(qb, user_id);
+        mf_sql_bind_i64(qb, user_id);
+    } else {
+        mf_sql_append(qb, "a.user_id = ?");
+        mf_sql_bind_i64(qb, user_id);
+    }
+}
+
+static void
+append_tx_scope(mf_sql_builder_t* qb, int64_t user_id, int64_t ledger_id)
+{
+    if (ledger_id > 0) {
+        mf_sql_append(qb, MF_LEDGER_SHARED_ACCESS_FALLBACK_SQL("t", "a"));
+        mf_sql_bind_i64(qb, ledger_id);
+        mf_sql_bind_i64(qb, user_id);
+        mf_sql_bind_i64(qb, user_id);
+        mf_sql_bind_i64(qb, user_id);
+    } else {
+        mf_sql_append(qb, "t.user_id = ?");
+        mf_sql_bind_i64(qb, user_id);
+    }
+}
 
 int
 mf_portfolio_repo_get_holdings(void*               db_pool,
@@ -18,46 +49,25 @@ mf_portfolio_repo_get_holdings(void*               db_pool,
     *out_items = NULL;
     *out_count = 0;
 
-    char uid_str[32], lid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-
-    const char* params[12];
-    int         pidx = 0;
-
-    char hold_sql[2048];
-    if (ledger_id > 0) {
-        snprintf(hold_sql,
-                 sizeof(hold_sql),
-                 "SELECT a.id AS asset_id, a.name, c.asset_type, a.currency, "
-                 "a.quantity, a.net_value, a.cost_basis, a.cost_method "
-                 "FROM assets a JOIN categories c ON a.category_id = c.id "
-                 "WHERE " MF_LEDGER_SHARED_ACCESS_SQL(
-                     "a") " AND c.asset_type IN "
-                          "('stock','fund','bond','crypto') AND " MF_RBAC_ASSET_UNMASKED_SQL(
-                              "a") " "
-                                   "ORDER BY a.id ASC");
-        params[pidx++] = lid_str;
-        params[pidx++] = uid_str;
-        params[pidx++] = uid_str;
-        params[pidx++] = uid_str;
-    } else {
-        snprintf(hold_sql,
-                 sizeof(hold_sql),
-                 "SELECT a.id AS asset_id, a.name, c.asset_type, a.currency, "
-                 "a.quantity, a.net_value, a.cost_basis, a.cost_method "
-                 "FROM assets a JOIN categories c ON a.category_id = c.id "
-                 "WHERE a.user_id = ? AND c.asset_type IN ('stock','fund','bond','crypto') "
-                 "AND " MF_RBAC_ASSET_UNMASKED_SQL("a") " "
-                                                        "ORDER BY a.id ASC");
-        params[pidx++] = uid_str;
+    char             hold_sql[2048];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, hold_sql, sizeof(hold_sql));
+    mf_sql_append(&qb,
+                  "SELECT a.id AS asset_id, a.name, c.asset_type, a.currency, "
+                  "a.quantity, a.net_value, a.cost_basis, a.cost_method "
+                  "FROM assets a JOIN categories c ON a.category_id = c.id WHERE ");
+    append_asset_scope(&qb, user_id, ledger_id);
+    mf_sql_append(&qb,
+                  " AND c.asset_type IN ('stock','fund','bond','crypto') "
+                  "AND " MF_RBAC_ASSET_UNMASKED_SQL("a") " ORDER BY a.id ASC");
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
+    if (!mf_sql_ok(&qb)) {
+        return -1;
     }
-    params[pidx++] = uid_str;
-    params[pidx++] = uid_str;
-    params[pidx] = NULL;
 
     csilk_json_t* hold_rows =
-        csilk_db_query_param_json((csilk_db_pool_t*)db_pool, hold_sql, params);
+        csilk_db_query_param_json((csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!hold_rows) {
         return -1;
     }
@@ -126,50 +136,28 @@ mf_portfolio_repo_get_trade_events(void*                        db_pool,
     *out_events = NULL;
     *out_count = 0;
 
-    char uid_str[32], lid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-
-    const char* params[12];
-    int         pidx = 0;
-
-    char tx_sql[2048];
-    if (ledger_id > 0) {
-        snprintf(tx_sql,
-                 sizeof(tx_sql),
-                 "SELECT t.id, t.asset_id, t.transaction_type, t.quantity, t.amount, "
-                 "t.price_per_unit, t.fee, "
-                 "t.currency "
-                 "FROM transactions t JOIN assets a ON t.asset_id = a.id "
-                 "WHERE " MF_LEDGER_SHARED_ACCESS_FALLBACK_SQL(
-                     "t", "a") " "
-                               "AND (t.parent_tx_id IS NULL OR t.parent_tx_id = 0) "
-                               "AND " MF_RBAC_ASSET_UNMASKED_SQL(
-                                   "a") " "
-                                        "ORDER BY t.transaction_date ASC, t.id ASC");
-        params[pidx++] = lid_str;
-        params[pidx++] = uid_str;
-        params[pidx++] = uid_str;
-        params[pidx++] = uid_str;
-    } else {
-        snprintf(
-            tx_sql,
-            sizeof(tx_sql),
-            "SELECT t.id, t.asset_id, t.transaction_type, t.quantity, t.amount, "
-            "t.price_per_unit, t.fee, "
-            "t.currency "
-            "FROM transactions t LEFT JOIN assets a ON t.asset_id = a.id "
-            "WHERE t.user_id = ? "
-            "AND (t.parent_tx_id IS NULL OR t.parent_tx_id = 0) "
-            "AND " MF_RBAC_ASSET_UNMASKED_SQL("a") " "
-                                                   "ORDER BY t.transaction_date ASC, t.id ASC");
-        params[pidx++] = uid_str;
+    char             tx_sql[2048];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, tx_sql, sizeof(tx_sql));
+    mf_sql_append(&qb,
+                  "SELECT t.id, t.asset_id, t.transaction_type, t.quantity, t.amount, "
+                  "t.price_per_unit, t.fee, t.currency FROM transactions t ");
+    mf_sql_append(&qb,
+                  ledger_id > 0 ? "JOIN assets a ON t.asset_id = a.id WHERE "
+                                : "LEFT JOIN assets a ON t.asset_id = a.id WHERE ");
+    append_tx_scope(&qb, user_id, ledger_id);
+    mf_sql_append(
+        &qb,
+        " AND (t.parent_tx_id IS NULL OR t.parent_tx_id = 0) "
+        "AND " MF_RBAC_ASSET_UNMASKED_SQL("a") " ORDER BY t.transaction_date ASC, t.id ASC");
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
+    if (!mf_sql_ok(&qb)) {
+        return -1;
     }
-    params[pidx++] = uid_str;
-    params[pidx++] = uid_str;
-    params[pidx] = NULL;
 
-    csilk_json_t* tx_rows = csilk_db_query_param_json((csilk_db_pool_t*)db_pool, tx_sql, params);
+    csilk_json_t* tx_rows =
+        csilk_db_query_param_json((csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!tx_rows) {
         return -1;
     }
@@ -221,83 +209,43 @@ mf_portfolio_repo_free_trade_events(mf_portfolio_trade_event_t* events, size_t c
 csilk_json_t*
 portfolio_repo_get_category_assets(void* pool, int64_t user_id, int64_t ledger_id)
 {
-    char uid_str[32], lid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-
-    const char* params[12];
-    int         pidx = 0;
-
-    char sql[2048];
-    if (ledger_id > 0) {
-        snprintf(
-            sql,
-            sizeof(sql),
-            "SELECT c.name as category_name, a.current_value as value, a.currency as currency "
-            "FROM assets a JOIN categories c ON a.category_id=c.id "
-            "WHERE " MF_LEDGER_SHARED_ACCESS_SQL(
-                "a") " AND c.asset_type NOT IN "
-                     "('loan','credit_card','other_liability') AND " MF_RBAC_ASSET_UNMASKED_SQL(
-                         "a"));
-        params[pidx++] = lid_str;
-        params[pidx++] = uid_str;
-        params[pidx++] = uid_str;
-        params[pidx++] = uid_str;
-    } else {
-        snprintf(sql,
-                 sizeof(sql),
-                 "SELECT c.name as category_name, a.current_value as value, a.currency as currency "
-                 "FROM assets a JOIN categories c ON a.category_id=c.id "
-                 "WHERE a.user_id=? AND c.asset_type NOT IN "
-                 "('loan','credit_card','other_liability') AND " MF_RBAC_ASSET_UNMASKED_SQL("a"));
-        params[pidx++] = uid_str;
+    char             sql[2048];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb,
+                  "SELECT c.name as category_name, a.current_value as value, a.currency as "
+                  "currency FROM assets a JOIN categories c ON a.category_id=c.id WHERE ");
+    append_asset_scope(&qb, user_id, ledger_id);
+    mf_sql_append(&qb,
+                  " AND c.asset_type NOT IN ('loan','credit_card','other_liability') "
+                  "AND " MF_RBAC_ASSET_UNMASKED_SQL("a"));
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
+    if (!mf_sql_ok(&qb)) {
+        return NULL;
     }
-    params[pidx++] = uid_str;
-    params[pidx++] = uid_str;
-    params[pidx] = NULL;
-
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, sql, params);
+    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
 portfolio_repo_get_liability_assets(void* pool, int64_t user_id, int64_t ledger_id)
 {
-    char uid_str[32], lid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-
-    const char* params[12];
-    int         pidx = 0;
-
-    char sql[2048];
-    if (ledger_id > 0) {
-        snprintf(
-            sql,
-            sizeof(sql),
-            "SELECT a.current_value, a.currency "
-            "FROM assets a JOIN categories c ON a.category_id=c.id "
-            "WHERE " MF_LEDGER_SHARED_ACCESS_SQL(
-                "a") " AND c.asset_type IN "
-                     "('loan','credit_card','other_liability') AND " MF_RBAC_ASSET_UNMASKED_SQL(
-                         "a"));
-        params[pidx++] = lid_str;
-        params[pidx++] = uid_str;
-        params[pidx++] = uid_str;
-        params[pidx++] = uid_str;
-    } else {
-        snprintf(sql,
-                 sizeof(sql),
-                 "SELECT a.current_value, a.currency "
-                 "FROM assets a JOIN categories c ON a.category_id=c.id "
-                 "WHERE a.user_id=? AND c.asset_type IN ('loan','credit_card','other_liability') "
-                 "AND " MF_RBAC_ASSET_UNMASKED_SQL("a"));
-        params[pidx++] = uid_str;
+    char             sql[2048];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb,
+                  "SELECT a.current_value, a.currency "
+                  "FROM assets a JOIN categories c ON a.category_id=c.id WHERE ");
+    append_asset_scope(&qb, user_id, ledger_id);
+    mf_sql_append(&qb,
+                  " AND c.asset_type IN ('loan','credit_card','other_liability') "
+                  "AND " MF_RBAC_ASSET_UNMASKED_SQL("a"));
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
+    if (!mf_sql_ok(&qb)) {
+        return NULL;
     }
-    params[pidx++] = uid_str;
-    params[pidx++] = uid_str;
-    params[pidx] = NULL;
-
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, sql, params);
+    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 static csilk_json_t*
@@ -344,135 +292,63 @@ format_recent_tx_rows(csilk_json_t* raw_rows)
 csilk_json_t*
 portfolio_repo_get_recent_transactions(void* pool, int64_t user_id, int64_t ledger_id, int limit)
 {
-    char uid_str[32], lid_str[32], lim_str[16];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-    snprintf(lim_str, sizeof(lim_str), "%d", limit > 0 ? limit : 5);
-
-    const char* params[24];
-    int         pidx = 0;
-    /* SELECT 中 2 个脱敏列共 4 个 uid 参数 */
-    params[pidx++] = uid_str;
-    params[pidx++] = uid_str;
-    params[pidx++] = uid_str;
-    params[pidx++] = uid_str;
-
-    char sql[4096];
-    if (ledger_id > 0) {
-        snprintf(
-            sql,
-            sizeof(sql),
-            "SELECT t.id, t.transaction_date, t.transaction_type, t.amount, t.currency, "
-            "a.name as asset_name, c.name as category_name, " MF_RBAC_MASK_BALANCE_COL(
-                "a") " AS mask_bal_a, " MF_RBAC_MASK_BALANCE_COL("la") " AS mask_bal_la "
-                                                                       "FROM transactions t "
-                                                                       "LEFT JOIN assets a ON "
-                                                                       "t.asset_id=a.id "
-                                                                       "LEFT JOIN assets la ON "
-                                                                       "t.linked_asset_id=la.id "
-                                                                       "LEFT JOIN categories c ON "
-                                                                       "t.category_id=c.id "
-                                                                       "WHERE"
-                                                                       " " MF_LEDGER_SHARED_ACCESS_FALLBACK_SQL(
-                                                                           "t",
-                                                                           "a") " "
-                                                                                "AND"
-                                                                                " " MF_RBAC_ASSET_VISIBLE_SQL(
-                                                                                    "a") " "
-                                                                                         "AND"
-                                                                                         " " MF_RBAC_ASSET_VISIBLE_SQL(
-                                                                                             "la") " "
-                                                                                                   "ORDER BY t.transaction_date DESC, t.id DESC LIMIT ?");
-        params[pidx++] = lid_str;
-        params[pidx++] = uid_str;
-        params[pidx++] = uid_str;
-        params[pidx++] = uid_str;
-    } else {
-        snprintf(
-            sql,
-            sizeof(sql),
-            "SELECT t.id, t.transaction_date, t.transaction_type, t.amount, t.currency, "
-            "a.name as asset_name, c.name as category_name, " MF_RBAC_MASK_BALANCE_COL(
-                "a") " AS mask_bal_a, " MF_RBAC_MASK_BALANCE_COL("la") " AS mask_bal_la "
-                                                                       "FROM transactions t "
-                                                                       "LEFT JOIN assets a ON "
-                                                                       "t.asset_id=a.id "
-                                                                       "LEFT JOIN assets la ON "
-                                                                       "t.linked_asset_id=la.id "
-                                                                       "LEFT JOIN categories c ON "
-                                                                       "t.category_id=c.id "
-                                                                       "WHERE t.user_id=? "
-                                                                       "AND"
-                                                                       " " MF_RBAC_ASSET_VISIBLE_SQL(
-                                                                           "a") " "
-                                                                                "AND"
-                                                                                " " MF_RBAC_ASSET_VISIBLE_SQL(
-                                                                                    "la") " "
-                                                                                          "ORDER "
-                                                                                          "BY "
-                                                                                          "t."
-                                                                                          "transact"
-                                                                                          "ion_"
-                                                                                          "date "
-                                                                                          "DESC, "
-                                                                                          "t.id "
-                                                                                          "DESC "
-                                                                                          "LIMIT "
-                                                                                          "?");
-        params[pidx++] = uid_str;
+    char             sql[4096];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(
+        &qb,
+        "SELECT t.id, t.transaction_date, t.transaction_type, t.amount, t.currency, "
+        "a.name as asset_name, c.name as category_name, " MF_RBAC_MASK_BALANCE_COL(
+            "a") " AS mask_bal_a, " MF_RBAC_MASK_BALANCE_COL("la") " AS mask_bal_la "
+                                                                   "FROM transactions t "
+                                                                   "LEFT JOIN assets a ON "
+                                                                   "t.asset_id=a.id "
+                                                                   "LEFT JOIN assets la ON "
+                                                                   "t.linked_asset_id=la.id "
+                                                                   "LEFT JOIN categories c ON "
+                                                                   "t.category_id=c.id WHERE ");
+    /* SELECT 中 2 个脱敏列共 4 个 user_id 参数 */
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
+    append_tx_scope(&qb, user_id, ledger_id);
+    mf_sql_append(&qb,
+                  " AND " MF_RBAC_ASSET_VISIBLE_SQL("a") " AND " MF_RBAC_ASSET_VISIBLE_SQL(
+                      "la") " ORDER BY t.transaction_date DESC, t.id DESC LIMIT ?");
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_int(&qb, limit > 0 ? limit : 5);
+    if (!mf_sql_ok(&qb)) {
+        return NULL;
     }
-    params[pidx++] = uid_str;
-    params[pidx++] = uid_str;
-    params[pidx++] = uid_str;
-    params[pidx++] = uid_str;
-    params[pidx++] = lim_str;
-    params[pidx] = NULL;
 
-    csilk_json_t* raw_rows = csilk_db_query_param_json((csilk_db_pool_t*)pool, sql, params);
+    csilk_json_t* raw_rows =
+        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
     return raw_rows ? format_recent_tx_rows(raw_rows) : NULL;
 }
 
 csilk_json_t*
 portfolio_repo_get_trend_assets(void* pool, int64_t user_id, int64_t ledger_id)
 {
-    char uid_str[32], lid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-
-    const char* asset_sql =
-        db_is_postgres()
-            ? (ledger_id > 0 ? "SELECT a.id, a.current_value, a.currency, c.asset_type, "
-                               "to_char(a.created_at, 'YYYY-MM-DD') as created_date "
-                               "FROM assets a JOIN categories c ON a.category_id=c.id "
-                               "WHERE " MF_LEDGER_SHARED_ACCESS_SQL(
-                                   "a") " AND " MF_RBAC_ASSET_UNMASKED_SQL("a")
-                             : "SELECT a.id, a.current_value, a.currency, c.asset_type, "
-                               "to_char(a.created_at, 'YYYY-MM-DD') as created_date "
-                               "FROM assets a JOIN categories c ON a.category_id=c.id "
-                               "WHERE a.user_id=? AND " MF_RBAC_ASSET_UNMASKED_SQL("a"))
-            : (ledger_id > 0 ? "SELECT a.id, a.current_value, a.currency, c.asset_type, "
-                               "date(a.created_at) as created_date "
-                               "FROM assets a JOIN categories c ON a.category_id=c.id "
-                               "WHERE " MF_LEDGER_SHARED_ACCESS_SQL(
-                                   "a") " AND " MF_RBAC_ASSET_UNMASKED_SQL("a")
-                             : "SELECT a.id, a.current_value, a.currency, c.asset_type, "
-                               "date(a.created_at) as created_date "
-                               "FROM assets a JOIN categories c ON a.category_id=c.id "
-                               "WHERE a.user_id=? AND " MF_RBAC_ASSET_UNMASKED_SQL("a"));
-    const char* asset_params[10];
-    int         apidx = 0;
-    if (ledger_id > 0) {
-        asset_params[apidx++] = lid_str;
-        asset_params[apidx++] = uid_str;
-        asset_params[apidx++] = uid_str;
-        asset_params[apidx++] = uid_str;
-    } else {
-        asset_params[apidx++] = uid_str;
+    char             sql[1536];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb, "SELECT a.id, a.current_value, a.currency, c.asset_type, ");
+    mf_sql_append(&qb,
+                  db_is_postgres() ? "to_char(a.created_at, 'YYYY-MM-DD') as created_date "
+                                   : "date(a.created_at) as created_date ");
+    mf_sql_append(&qb, "FROM assets a JOIN categories c ON a.category_id=c.id WHERE ");
+    append_asset_scope(&qb, user_id, ledger_id);
+    mf_sql_append(&qb, " AND " MF_RBAC_ASSET_UNMASKED_SQL("a"));
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
+    if (!mf_sql_ok(&qb)) {
+        return NULL;
     }
-    asset_params[apidx++] = uid_str;
-    asset_params[apidx++] = uid_str;
-    asset_params[apidx] = NULL;
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, asset_sql, asset_params);
+    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
@@ -481,137 +357,81 @@ portfolio_repo_get_trend_balance_logs(void*       pool,
                                       int64_t     ledger_id,
                                       const char* start_date)
 {
-    char uid_str[32], lid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-
-    const char* log_sql =
-        db_is_postgres()
-            ? (ledger_id > 0
-                   ? "SELECT abl.asset_id, abl.delta, to_char(abl.created_at, 'YYYY-MM-DD') as "
-                     "log_date "
-                     "FROM asset_balance_logs abl JOIN assets a ON abl.asset_id=a.id "
-                     "WHERE " MF_LEDGER_SHARED_BALANCE_LOG_SQL(
-                         "abl",
-                         "a") " "
-                              "AND abl.created_at::date >= ?::date AND " MF_RBAC_ASSET_UNMASKED_SQL(
-                                  "a")
-                   : "SELECT abl.asset_id, abl.delta, to_char(abl.created_at, 'YYYY-MM-DD') as "
-                     "log_date "
-                     "FROM asset_balance_logs abl LEFT JOIN assets a ON abl.asset_id=a.id "
-                     "WHERE abl.user_id=? AND abl.created_at::date >= ?::date "
-                     "AND " MF_RBAC_ASSET_UNMASKED_SQL("a"))
-            : (ledger_id > 0
-                   ? "SELECT abl.asset_id, abl.delta, date(abl.created_at) as log_date "
-                     "FROM asset_balance_logs abl JOIN assets a ON abl.asset_id=a.id "
-                     "WHERE " MF_LEDGER_SHARED_BALANCE_LOG_SQL(
-                         "abl",
-                         "a") " "
-                              "AND date(abl.created_at) >= ? AND " MF_RBAC_ASSET_UNMASKED_SQL("a")
-                   : "SELECT abl.asset_id, abl.delta, date(abl.created_at) as log_date "
-                     "FROM asset_balance_logs abl LEFT JOIN assets a ON abl.asset_id=a.id "
-                     "WHERE abl.user_id=? AND date(abl.created_at) >= ? "
-                     "AND " MF_RBAC_ASSET_UNMASKED_SQL("a"));
-    const char* log_params[12];
-    int         lpidx = 0;
+    bool             is_pg = db_is_postgres();
+    char             sql[1536];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb, "SELECT abl.asset_id, abl.delta, ");
+    mf_sql_append(&qb,
+                  is_pg ? "to_char(abl.created_at, 'YYYY-MM-DD') as log_date "
+                        : "date(abl.created_at) as log_date ");
+    mf_sql_append(&qb, "FROM asset_balance_logs abl ");
+    mf_sql_append(&qb,
+                  ledger_id > 0 ? "JOIN assets a ON abl.asset_id=a.id WHERE "
+                                : "LEFT JOIN assets a ON abl.asset_id=a.id WHERE ");
     if (ledger_id > 0) {
-        log_params[lpidx++] = lid_str;
-        log_params[lpidx++] = uid_str;
-        log_params[lpidx++] = uid_str;
-        log_params[lpidx++] = uid_str;
+        mf_sql_append(&qb, MF_LEDGER_SHARED_BALANCE_LOG_SQL("abl", "a"));
+        mf_sql_bind_i64(&qb, ledger_id);
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, user_id);
     } else {
-        log_params[lpidx++] = uid_str;
+        mf_sql_append(&qb, "abl.user_id=?");
+        mf_sql_bind_i64(&qb, user_id);
     }
-    log_params[lpidx++] = start_date;
-    log_params[lpidx++] = uid_str;
-    log_params[lpidx++] = uid_str;
-    log_params[lpidx] = NULL;
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, log_sql, log_params);
+    mf_sql_append(&qb,
+                  is_pg
+                      ? " AND abl.created_at::date >= ?::date AND " MF_RBAC_ASSET_UNMASKED_SQL("a")
+                      : " AND date(abl.created_at) >= ? AND " MF_RBAC_ASSET_UNMASKED_SQL("a"));
+    mf_sql_bind_str(&qb, start_date);
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
+    if (!mf_sql_ok(&qb)) {
+        return NULL;
+    }
+    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
 portfolio_repo_get_performance_transactions(void* pool, int64_t user_id, int64_t ledger_id)
 {
-    char uid_str[32], lid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-
-    const char* params[12];
-    int         pidx = 0;
-
-    char sql[2048];
-    if (ledger_id > 0) {
-        snprintf(sql,
-                 sizeof(sql),
-                 "SELECT t.id, t.asset_id, a.name as asset_name, t.transaction_type, t.direction, "
-                 "t.transaction_date, "
-                 "t.quantity, t.price_per_unit, t.amount, t.fee, t.currency, t.parent_tx_id "
-                 "FROM transactions t JOIN assets a ON t.asset_id=a.id "
-                 "WHERE " MF_LEDGER_SHARED_ACCESS_FALLBACK_SQL(
-                     "t", "a") " "
-                               "AND (t.parent_tx_id IS NULL OR t.parent_tx_id = 0) "
-                               "AND " MF_RBAC_ASSET_UNMASKED_SQL(
-                                   "a") " "
-                                        "ORDER BY t.transaction_date ASC, t.id ASC");
-        params[pidx++] = lid_str;
-        params[pidx++] = uid_str;
-        params[pidx++] = uid_str;
-        params[pidx++] = uid_str;
-    } else {
-        snprintf(
-            sql,
-            sizeof(sql),
-            "SELECT t.id, t.asset_id, a.name as asset_name, t.transaction_type, t.direction, "
-            "t.transaction_date, "
-            "t.quantity, t.price_per_unit, t.amount, t.fee, t.currency, t.parent_tx_id "
-            "FROM transactions t JOIN assets a ON t.asset_id=a.id "
-            "WHERE t.user_id=? AND (t.parent_tx_id IS NULL OR t.parent_tx_id = 0) "
-            "AND " MF_RBAC_ASSET_UNMASKED_SQL("a") " "
-                                                   "ORDER BY t.transaction_date ASC, t.id ASC");
-        params[pidx++] = uid_str;
+    char             sql[2048];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb,
+                  "SELECT t.id, t.asset_id, a.name as asset_name, t.transaction_type, t.direction, "
+                  "t.transaction_date, t.quantity, t.price_per_unit, t.amount, t.fee, t.currency, "
+                  "t.parent_tx_id FROM transactions t JOIN assets a ON t.asset_id=a.id WHERE ");
+    append_tx_scope(&qb, user_id, ledger_id);
+    mf_sql_append(
+        &qb,
+        " AND (t.parent_tx_id IS NULL OR t.parent_tx_id = 0) "
+        "AND " MF_RBAC_ASSET_UNMASKED_SQL("a") " ORDER BY t.transaction_date ASC, t.id ASC");
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
+    if (!mf_sql_ok(&qb)) {
+        return NULL;
     }
-    params[pidx++] = uid_str;
-    params[pidx++] = uid_str;
-    params[pidx] = NULL;
-
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, sql, params);
+    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
 portfolio_repo_get_holdings_raw(void* pool, int64_t user_id, int64_t ledger_id)
 {
-    char uid_str[32], lid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-
-    const char* params[12];
-    int         pidx = 0;
-
-    char sql[2048];
-    if (ledger_id > 0) {
-        snprintf(sql,
-                 sizeof(sql),
-                 "SELECT a.cost_basis, a.current_value, a.currency "
-                 "FROM assets a JOIN categories c ON a.category_id=c.id "
-                 "WHERE " MF_LEDGER_SHARED_ACCESS_SQL(
-                     "a") " AND c.asset_type IN "
-                          "('stock','fund','bond','crypto') AND " MF_RBAC_ASSET_UNMASKED_SQL("a"));
-        params[pidx++] = lid_str;
-        params[pidx++] = uid_str;
-        params[pidx++] = uid_str;
-        params[pidx++] = uid_str;
-    } else {
-        snprintf(sql,
-                 sizeof(sql),
-                 "SELECT a.cost_basis, a.current_value, a.currency "
-                 "FROM assets a JOIN categories c ON a.category_id=c.id "
-                 "WHERE a.user_id=? AND c.asset_type IN ('stock','fund','bond','crypto') "
-                 "AND " MF_RBAC_ASSET_UNMASKED_SQL("a"));
-        params[pidx++] = uid_str;
+    char             sql[2048];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb,
+                  "SELECT a.cost_basis, a.current_value, a.currency "
+                  "FROM assets a JOIN categories c ON a.category_id=c.id WHERE ");
+    append_asset_scope(&qb, user_id, ledger_id);
+    mf_sql_append(&qb,
+                  " AND c.asset_type IN ('stock','fund','bond','crypto') "
+                  "AND " MF_RBAC_ASSET_UNMASKED_SQL("a"));
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
+    if (!mf_sql_ok(&qb)) {
+        return NULL;
     }
-    params[pidx++] = uid_str;
-    params[pidx++] = uid_str;
-    params[pidx] = NULL;
-
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, sql, params);
+    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }

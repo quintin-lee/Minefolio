@@ -1,5 +1,6 @@
 #include "infrastructure/repositories/ai_session_repo_impl.h"
 #include "common/db.h"
+#include "common/sql_builder.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -112,32 +113,30 @@ int
 mf_ai_session_update(
     csilk_db_pool_t* pool, int64_t user_id, int64_t id, const char* title, const char* model)
 {
-    char uid[32], id_s[32];
-    uid_str(user_id, uid);
-    sid_str(id, id_s);
     if ((!title || !title[0]) && (!model || !model[0])) {
         return 1;
     }
 
-    char sql[1024];
-    int  idx = snprintf(sql, sizeof(sql), "UPDATE ai_sessions SET updated_at=CURRENT_TIMESTAMP");
-    int  pc = 0;
-    const char* params[8];
+    char             sql[1024];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    bool has_set = false;
+    mf_sql_append(&qb, "UPDATE ai_sessions SET ");
+    mf_sql_set_raw(&qb, &has_set, "updated_at=CURRENT_TIMESTAMP");
     if (title && title[0]) {
-        idx += snprintf(sql + idx, (size_t)(sizeof(sql) - (size_t)idx), ", title=?");
-        params[pc++] = title;
+        mf_sql_set_str(&qb, &has_set, "title", title);
     }
     if (model && model[0]) {
-        idx += snprintf(sql + idx, (size_t)(sizeof(sql) - (size_t)idx), ", model=?");
-        params[pc++] = model;
+        mf_sql_set_str(&qb, &has_set, "model", model);
     }
-    idx += snprintf(
-        sql + idx, (size_t)(sizeof(sql) - (size_t)idx), " WHERE id=? AND user_id=? RETURNING id");
-    params[pc++] = id_s;
-    params[pc++] = uid;
-    params[pc] = NULL;
+    mf_sql_append(&qb, " WHERE id=? AND user_id=? RETURNING id");
+    mf_sql_bind_i64(&qb, id);
+    mf_sql_bind_i64(&qb, user_id);
+    if (!mf_sql_ok(&qb)) {
+        return 0;
+    }
 
-    csilk_json_t* r = csilk_db_query_param_json(pool, sql, params);
+    csilk_json_t* r = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     int           affected = r ? (int)csilk_json_array_size(r) : 0;
     csilk_json_free(r);
     return affected > 0;

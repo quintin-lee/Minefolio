@@ -5,6 +5,7 @@
 #include "infrastructure/repositories/ai_trace_repo_impl.h"
 #include "csilk/core/server/server.h"
 #include "common/db.h"
+#include "common/sql_builder.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -24,69 +25,68 @@ mf_ai_trace_list(csilk_db_pool_t* pool,
                  const char*      model,
                  int64_t*         total)
 {
-    char uid[32], lim[32], off[32];
-    uid_str(user_id, uid);
-    snprintf(lim, sizeof(lim), "%lld", (long long)page_size);
-    snprintf(off, sizeof(off), "%lld", (long long)((page - 1) * page_size));
-
-    char        where[256] = "WHERE user_id=?";
-    const char* cnt_params[8] = {0};
-    const char* sql_params[8] = {0};
-    int         cnt_pc = 0;
-    int         sql_pc = 0;
-
-    cnt_params[cnt_pc++] = uid;
-    sql_params[sql_pc++] = uid;
-
+    mf_sql_clause_t where;
+    mf_sql_clause_init(&where);
+    mf_sql_clause_append(&where, "WHERE user_id=?");
+    mf_sql_clause_bind_i64(&where, user_id);
     if (provider && provider[0]) {
-        strncat(where, " AND provider=?", sizeof(where) - strlen(where) - 1);
-        cnt_params[cnt_pc++] = provider;
-        sql_params[sql_pc++] = provider;
+        mf_sql_clause_append(&where, " AND provider=?");
+        mf_sql_clause_bind_str(&where, provider);
     }
     if (model && model[0]) {
-        strncat(where, " AND model=?", sizeof(where) - strlen(where) - 1);
-        cnt_params[cnt_pc++] = model;
-        sql_params[sql_pc++] = model;
+        mf_sql_clause_append(&where, " AND model=?");
+        mf_sql_clause_bind_str(&where, model);
     }
-    cnt_params[cnt_pc] = NULL;
+    if (!mf_sql_clause_ok(&where)) {
+        return NULL;
+    }
 
-    char cnt_sql[512];
-    snprintf(cnt_sql, sizeof(cnt_sql), "SELECT COUNT(*) as cnt FROM ai_traces %s", where);
-    csilk_json_t* cnt = csilk_db_query_param_json(pool, cnt_sql, cnt_params);
-    *total = 0;
-    if (cnt && csilk_json_array_size(cnt) > 0) {
-        *total = db_get_int(csilk_json_array_get(cnt, 0), "cnt");
+    char             cnt_buf[512], list_buf[1024];
+    mf_sql_builder_t cnt_qb, list_qb;
+    mf_sql_init(&cnt_qb, cnt_buf, sizeof(cnt_buf));
+    mf_sql_init(&list_qb, list_buf, sizeof(list_buf));
+
+    mf_sql_append(&cnt_qb, "SELECT COUNT(*) as cnt FROM ai_traces ");
+    mf_sql_append_clause(&cnt_qb, &where);
+
+    mf_sql_append(&list_qb,
+                  "SELECT id, user_id, session_id, provider, model, "
+                  "prompt_tokens, completion_tokens, total_tokens, "
+                  "latency_ms, first_token_ms, "
+                  "COALESCE(CAST(tokens_per_sec AS REAL), 0.0) as tokens_per_sec, "
+                  "COALESCE(CAST(cost_usd AS REAL), 0.0) as cost_usd, "
+                  "COALESCE(CAST(temperature AS REAL), 0.0) as temperature, "
+                  "COALESCE(CAST(max_tokens AS INTEGER), 0) as max_tokens, "
+                  "COALESCE(CAST(top_p AS REAL), 0.0) as top_p, "
+                  "status, "
+                  "CASE WHEN status = 'ok' THEN '' ELSE COALESCE(error_message, '') END as "
+                  "error_message, created_at "
+                  "FROM ai_traces ");
+    mf_sql_append_clause(&list_qb, &where);
+    mf_sql_append(&list_qb, " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?");
+    mf_sql_bind_i64(&list_qb, page_size);
+    mf_sql_bind_i64(&list_qb, (page - 1) * page_size);
+
+    if (!mf_sql_ok(&cnt_qb) || !mf_sql_ok(&list_qb)) {
+        return NULL;
+    }
+
+    csilk_json_t* cnt =
+        csilk_db_query_param_json(pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
+    if (total) {
+        *total = 0;
+        if (cnt && csilk_json_array_size(cnt) > 0) {
+            *total = db_get_int(csilk_json_array_get(cnt, 0), "cnt");
+        }
     }
     csilk_json_free(cnt);
-
-    char sql[1024];
-    snprintf(
-        sql,
-        sizeof(sql),
-        "SELECT id, user_id, session_id, provider, model, "
-        "prompt_tokens, completion_tokens, total_tokens, "
-        "latency_ms, first_token_ms, "
-        "COALESCE(CAST(tokens_per_sec AS REAL), 0.0) as tokens_per_sec, "
-        "COALESCE(CAST(cost_usd AS REAL), 0.0) as cost_usd, "
-        "COALESCE(CAST(temperature AS REAL), 0.0) as temperature, "
-        "COALESCE(CAST(max_tokens AS INTEGER), 0) as max_tokens, "
-        "COALESCE(CAST(top_p AS REAL), 0.0) as top_p, "
-        "status, "
-        "CASE WHEN status = 'ok' THEN '' ELSE COALESCE(error_message, '') END as error_message, "
-        "created_at "
-        "FROM ai_traces %s ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
-        where);
-
-    sql_params[sql_pc++] = lim;
-    sql_params[sql_pc++] = off;
-    sql_params[sql_pc] = NULL;
 
     CSILK_LOG_I("mf_ai_trace_list: user_id=%lld page=%lld page_size=%lld total=%lld",
                 (long long)user_id,
                 (long long)page,
                 (long long)page_size,
-                (long long)*total);
-    return csilk_db_query_param_json(pool, sql, sql_params);
+                (long long)(total ? *total : 0));
+    return csilk_db_query_param_json(pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb));
 }
 
 csilk_json_t*

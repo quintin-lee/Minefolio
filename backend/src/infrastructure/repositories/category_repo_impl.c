@@ -1,5 +1,6 @@
 #include "infrastructure/repositories/category_repo_impl.h"
 #include "common/db.h"
+#include "common/sql_builder.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -411,10 +412,6 @@ mf_category_repo_insert_children_batch(void*                           db_pool,
     if (!db_pool || parent_id <= 0 || !items || count == 0) {
         return 0;
     }
-    char uid[32], lid[32], pid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(pid, sizeof(pid), "%lld", (long long)parent_id);
     const char* safe_type = (type && type[0]) ? type : "asset";
     int         is_pg = db_is_postgres();
 
@@ -426,16 +423,11 @@ mf_category_repo_insert_children_batch(void*                           db_pool,
             batch = max_batch;
         }
 
-        char        sql[1024];
-        char        sorts[7][16];
-        const char* params[7 * 8 + 1];
-        int         off = 0;
-        int         pi = 0;
-
-        off += SQL_APPEND(
-            sql,
-            sizeof(sql),
-            off,
+        char             sql[1024];
+        mf_sql_builder_t qb;
+        mf_sql_init(&qb, sql, sizeof(sql));
+        mf_sql_append(
+            &qb,
             is_pg ? "INSERT INTO categories (user_id, ledger_id, name, parent_id, type, "
                     "asset_type, currency, icon, sort_order) VALUES "
                   : "INSERT OR IGNORE INTO categories (user_id, ledger_id, name, parent_id, "
@@ -445,26 +437,29 @@ mf_category_repo_insert_children_batch(void*                           db_pool,
             const mf_category_child_seed_t* it = &items[offset + i];
             const char* at = (it->asset_type && it->asset_type[0]) ? it->asset_type : "cash";
             const char* ic = (it->icon && it->icon[0]) ? it->icon : "";
-            snprintf(sorts[i], sizeof(sorts[i]), "%d", it->sort_order);
 
-            off += SQL_APPEND(
-                sql, sizeof(sql), off, "%s(?, ?, ?, ?, ?, ?, 'CNY', ?, ?)", i > 0 ? ", " : "");
-            params[pi++] = uid;
-            params[pi++] = lid;
-            params[pi++] = it->name ? it->name : "";
-            params[pi++] = pid;
-            params[pi++] = safe_type;
-            params[pi++] = at;
-            params[pi++] = ic;
-            params[pi++] = sorts[i];
+            mf_sql_append(&qb,
+                          i > 0 ? ", (?, ?, ?, ?, ?, ?, 'CNY', ?, ?)"
+                                : "(?, ?, ?, ?, ?, ?, 'CNY', ?, ?)");
+            mf_sql_bind_i64(&qb, user_id);
+            mf_sql_bind_i64(&qb, ledger_id);
+            mf_sql_bind_str(&qb, it->name ? it->name : "");
+            mf_sql_bind_i64(&qb, parent_id);
+            mf_sql_bind_str(&qb, safe_type);
+            mf_sql_bind_str(&qb, at);
+            mf_sql_bind_str(&qb, ic);
+            mf_sql_bind_int(&qb, it->sort_order);
         }
 
         if (is_pg) {
-            SQL_APPEND(sql, sizeof(sql), off, " ON CONFLICT DO NOTHING");
+            mf_sql_append(&qb, " ON CONFLICT DO NOTHING");
         }
-        params[pi] = NULL;
+        if (!mf_sql_ok(&qb)) {
+            return -1;
+        }
 
-        if (csilk_db_exec_param((csilk_db_pool_t*)db_pool, sql, params) != 0) {
+        if (csilk_db_exec_param((csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb)) !=
+            0) {
             return -1;
         }
     }
@@ -483,53 +478,43 @@ mf_category_repo_exists_sibling(void*       db_pool,
     if (!db_pool || !name || !name[0]) {
         return 0;
     }
-    char uid[32], lid[32], pid[32], ex[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(pid, sizeof(pid), "%lld", (long long)parent_id);
-    snprintf(ex, sizeof(ex), "%lld", (long long)exclude_id);
     const char* safe_type = (type && type[0]) ? type : "asset";
 
-    char        sql[512];
-    int         off = 0;
-    const char* params[8] = {0};
-    int         pi = 0;
+    char             sql[512];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
 
     if (ledger_id > 0) {
-        off += SQL_APPEND(sql,
-                          sizeof(sql),
-                          off,
-                          "SELECT id FROM categories WHERE ledger_id=? AND type=? AND name=?");
-        params[pi++] = lid;
-        params[pi++] = safe_type;
-        params[pi++] = name;
+        mf_sql_append(&qb, "SELECT id FROM categories WHERE ledger_id=? AND type=? AND name=?");
+        mf_sql_bind_i64(&qb, ledger_id);
     } else {
-        off += SQL_APPEND(sql,
-                          sizeof(sql),
-                          off,
-                          "SELECT id FROM categories WHERE user_id=? AND (ledger_id IS NULL OR "
-                          "ledger_id<=0) AND type=? AND name=?");
-        params[pi++] = uid;
-        params[pi++] = safe_type;
-        params[pi++] = name;
+        mf_sql_append(&qb,
+                      "SELECT id FROM categories WHERE user_id=? AND (ledger_id IS NULL OR "
+                      "ledger_id<=0) AND type=? AND name=?");
+        mf_sql_bind_i64(&qb, user_id);
     }
+    mf_sql_bind_str(&qb, safe_type);
+    mf_sql_bind_str(&qb, name);
 
     if (parent_id > 0) {
-        off += SQL_APPEND(sql, sizeof(sql), off, " AND parent_id=?");
-        params[pi++] = pid;
+        mf_sql_append(&qb, " AND parent_id=?");
+        mf_sql_bind_i64(&qb, parent_id);
     } else {
-        off += SQL_APPEND(sql, sizeof(sql), off, " AND parent_id IS NULL");
+        mf_sql_append(&qb, " AND parent_id IS NULL");
     }
 
     if (exclude_id > 0) {
-        off += SQL_APPEND(sql, sizeof(sql), off, " AND id<>?");
-        params[pi++] = ex;
+        mf_sql_append(&qb, " AND id<>?");
+        mf_sql_bind_i64(&qb, exclude_id);
     }
-    SQL_APPEND(sql, sizeof(sql), off, " LIMIT 1");
-    params[pi] = NULL;
+    mf_sql_append(&qb, " LIMIT 1");
+    if (!mf_sql_ok(&qb)) {
+        return 0;
+    }
 
-    csilk_json_t* res = csilk_db_query_param_json((csilk_db_pool_t*)db_pool, sql, params);
-    int           found = (res && csilk_json_array_size(res) > 0) ? 1 : 0;
+    csilk_json_t* res =
+        csilk_db_query_param_json((csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    int found = (res && csilk_json_array_size(res) > 0) ? 1 : 0;
     if (res) {
         csilk_json_free(res);
     }

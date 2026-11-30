@@ -9,6 +9,7 @@
 #include "infrastructure/repositories/daily_expense_repo_impl.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "common/db.h"
+#include "common/sql_builder.h"
 #include "common/ledger_utils.h"
 #include <string.h>
 #include <time.h>
@@ -43,28 +44,46 @@ mf_ai_repo_daily_expense_list(void*       pool,
                               const char* expense_type,
                               int64_t*    total)
 {
-    char uid[32], limit_str[32], offset_str[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(limit_str, sizeof(limit_str), "%lld", (long long)page_size);
-    snprintf(offset_str, sizeof(offset_str), "%lld", (long long)((page - 1) * page_size));
+    mf_sql_clause_t where;
+    mf_sql_clause_init(&where);
+    mf_sql_clause_append(&where, " WHERE de.user_id=? AND " MF_RBAC_ASSET_VISIBLE_SQL("a"));
+    mf_sql_clause_bind_i64(&where, user_id);
+    mf_sql_clause_bind_i64(&where, user_id);
+    mf_sql_clause_bind_i64(&where, user_id);
 
-    char        sql[2560], count_sql[1536];
-    const char* params[24];
-    const char* cnt_params[20];
-    int         pidx = 0, cnt_pidx = 0;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
-    params[pidx++] = uid;
+    if (category_id > 0) {
+        mf_sql_clause_append(&where, " AND de.category_id=?");
+        mf_sql_clause_bind_i64(&where, category_id);
+    }
+    if (date_from && date_from[0]) {
+        mf_sql_clause_append(&where, " AND de.expense_date >= ?");
+        mf_sql_clause_bind_str(&where, date_from);
+    }
+    if (expense_type &&
+        (strcmp(expense_type, "expense") == 0 || strcmp(expense_type, "income") == 0)) {
+        mf_sql_clause_append(&where, " AND de.expense_type=?");
+        mf_sql_clause_bind_str(&where, expense_type);
+    }
+    if (date_to && date_to[0]) {
+        mf_sql_clause_append(&where, " AND de.expense_date <= ?");
+        mf_sql_clause_bind_str(&where, date_to);
+    }
+    if (!mf_sql_clause_ok(&where)) {
+        return NULL;
+    }
 
-    cnt_params[cnt_pidx++] = uid;
-    cnt_params[cnt_pidx++] = uid;
-    cnt_params[cnt_pidx++] = uid;
+    char             cnt_buf[1536], list_buf[2560];
+    mf_sql_builder_t cnt_qb, list_qb;
+    mf_sql_init(&cnt_qb, cnt_buf, sizeof(cnt_buf));
+    mf_sql_init(&list_qb, list_buf, sizeof(list_buf));
 
-    snprintf(
-        sql,
-        sizeof(sql),
+    mf_sql_append(&cnt_qb,
+                  "SELECT COUNT(*) AS cnt FROM daily_expenses de "
+                  "LEFT JOIN assets a ON de.asset_id=a.id");
+    mf_sql_append_clause(&cnt_qb, &where);
+
+    mf_sql_appendf(
+        &list_qb,
         "SELECT de.id,de.user_id,de.category_id,de.asset_id,de.expense_type,de.amount,"
         "de.currency,de.expense_date,de.note,de.created_at,de.updated_at,"
         "c.name as category_name,a.name as asset_name,"
@@ -73,61 +92,35 @@ mf_ai_repo_daily_expense_list(void*       pool,
         "tags," MF_RBAC_MASK_BALANCE_COL(
             "a") " AS mask_balance "
                  "FROM daily_expenses de LEFT JOIN categories c ON de.category_id=c.id "
-                 "LEFT JOIN assets a ON de.asset_id=a.id "
-                 "WHERE de.user_id=? AND " MF_RBAC_ASSET_VISIBLE_SQL("a"),
+                 "LEFT JOIN assets a ON de.asset_id=a.id",
         db_is_postgres()
             ? "COALESCE(json_agg(json_build_object('id',t.id,'name',t.name,'color',t.color)),'[]')"
             : "json_group_array(json_object('id',t.id,'name',t.name,'color',t.color))");
-    snprintf(count_sql,
-             sizeof(count_sql),
-             "SELECT COUNT(*) AS cnt FROM daily_expenses de "
-             "LEFT JOIN assets a ON de.asset_id=a.id "
-             "WHERE de.user_id=? AND " MF_RBAC_ASSET_VISIBLE_SQL("a"));
+    mf_sql_bind_i64(&list_qb, user_id);
+    mf_sql_bind_i64(&list_qb, user_id);
+    mf_sql_append_clause(&list_qb, &where);
+    mf_sql_append(&list_qb, " ORDER BY de.expense_date DESC LIMIT ? OFFSET ?");
+    mf_sql_bind_i64(&list_qb, page_size);
+    mf_sql_bind_i64(&list_qb, (page - 1) * page_size);
 
-    if (category_id > 0) {
-        char cat_str[32];
-        snprintf(cat_str, sizeof(cat_str), "%lld", (long long)category_id);
-        strncat(sql, " AND de.category_id=?", sizeof(sql) - strlen(sql) - 1);
-        strncat(count_sql, " AND de.category_id=?", sizeof(count_sql) - strlen(count_sql) - 1);
-        params[pidx++] = cat_str;
-        cnt_params[cnt_pidx++] = cat_str;
+    if (!mf_sql_ok(&cnt_qb) || !mf_sql_ok(&list_qb)) {
+        return NULL;
     }
-    if (date_from && date_from[0]) {
-        strncat(sql, " AND de.expense_date >= ?", sizeof(sql) - strlen(sql) - 1);
-        strncat(count_sql, " AND de.expense_date >= ?", sizeof(count_sql) - strlen(count_sql) - 1);
-        params[pidx++] = date_from;
-        cnt_params[cnt_pidx++] = date_from;
-    }
-    if (expense_type &&
-        (strcmp(expense_type, "expense") == 0 || strcmp(expense_type, "income") == 0)) {
-        strncat(sql, " AND de.expense_type=?", sizeof(sql) - strlen(sql) - 1);
-        strncat(count_sql, " AND de.expense_type=?", sizeof(count_sql) - strlen(count_sql) - 1);
-        params[pidx++] = expense_type;
-        cnt_params[cnt_pidx++] = expense_type;
-    }
-    if (date_to && date_to[0]) {
-        strncat(sql, " AND de.expense_date <= ?", sizeof(sql) - strlen(sql) - 1);
-        strncat(count_sql, " AND de.expense_date <= ?", sizeof(count_sql) - strlen(count_sql) - 1);
-        params[pidx++] = date_to;
-        cnt_params[cnt_pidx++] = date_to;
-    }
-    strncat(sql, " ORDER BY de.expense_date DESC LIMIT ? OFFSET ?", sizeof(sql) - strlen(sql) - 1);
-    params[pidx++] = limit_str;
-    params[pidx++] = offset_str;
-    params[pidx] = NULL;
-    cnt_params[cnt_pidx] = NULL;
 
-    csilk_json_t* cnt_res =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, count_sql, cnt_params);
-    *total = 0;
-    if (cnt_res && csilk_json_array_size(cnt_res) > 0) {
-        *total = db_get_int(csilk_json_array_get(cnt_res, 0), "cnt");
+    csilk_json_t* cnt_res = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
+    if (total) {
+        *total = 0;
+        if (cnt_res && csilk_json_array_size(cnt_res) > 0) {
+            *total = db_get_int(csilk_json_array_get(cnt_res, 0), "cnt");
+        }
     }
     if (cnt_res) {
         csilk_json_free(cnt_res);
     }
 
-    csilk_json_t* res = csilk_db_query_param_json((csilk_db_pool_t*)pool, sql, params);
+    csilk_json_t* res = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb));
     return res ? mf_format_expense_rows_with_tags(res) : NULL;
 }
 
@@ -255,8 +248,8 @@ mf_ai_repo_daily_expense_hist_avg_by_category(void*       pool,
 {
     char uid[32];
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    const char* excl = (exclude_month_pattern && exclude_month_pattern[0]) ? exclude_month_pattern
-                                                                           : "0000-00%";
+    const char* excl =
+        (exclude_month_pattern && exclude_month_pattern[0]) ? exclude_month_pattern : "0000-00%";
     return csilk_db_query_param_json(
         (csilk_db_pool_t*)pool,
         "SELECT category_id, COALESCE(category_name,'未分类') as category_name, "
