@@ -30,6 +30,7 @@ Minefolio 运维工具集
   rollback        回滚部署到历史版本
   doctor          一键健康诊断
   db              数据库运维（迁移状态/一致性/优化）
+  delete-user     安全预览、备份并级联删除用户及相关数据
   rotate-secret   JWT secret 轮换（需显式确认）
   release         版本与 changelog 管理
   changelog       生成变更日志
@@ -75,6 +76,7 @@ case "$CMD" in
   rollback)      SCRIPT="rollback.sh";;
   doctor)        SCRIPT="doctor.sh";;
   db)            SCRIPT="db.sh";;
+  delete-user)   SCRIPT="delete-user.sh";;
   rotate-secret) SCRIPT="rotate-secret.sh";;
   release)       SCRIPT="release.sh";;
   changelog)     SCRIPT="release.sh"; set -- changelog "$@";;

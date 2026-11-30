@@ -154,6 +154,7 @@ RUN --mount=type=bind,source=hosts,target=/etc/hosts \
 
 RUN strip backend/build/minefolio \
     && strip backend/build/reset-password \
+    && strip backend/build/delete-user \
     && mkdir -p /src/backend/build/lib-dist \
     && touch /src/backend/build/lib-dist/.keep \
     && cp -a /src/backend/build/*.so* /src/backend/build/lib-dist/ 2>/dev/null || true
@@ -325,6 +326,11 @@ COPY --from=backend-build \
 COPY --from=backend-build \
     /src/backend/build/reset-password \
     /app/reset-password
+
+# 运维工具：安全删除用户及相关数据（与 minefolio 同目录，便于 docker exec）
+COPY --from=backend-build \
+    /src/backend/build/delete-user \
+    /app/delete-user
 
 
 
