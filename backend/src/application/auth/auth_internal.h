@@ -1,0 +1,62 @@
+#pragma once
+
+#include "application/account/usecases.h"
+#include "application/auth/usecases.h"
+#include "application/category/usecases.h"
+#include "application/skill/usecases.h"
+#include "application/tag/usecases.h"
+#include "common/config.h"
+#include "common/db.h"
+#include "common/http_safety.h"
+#include "common/jwt.h"
+#include "common/ledger_utils.h"
+#include "common/legacy_bcrypt.h"
+#include "config/key_manager.h"
+#include "csilk/core/primitives/codec.h"
+#include "csilk/core/totp.h"
+#include "csilk/crypto/bcrypt.h"
+#include "csilk/crypto/crypto_dispatch.h"
+#include "csilk/csilk.h"
+#include "csilk/drivers/cipher.h"
+#include "domain/auth/entity.h"
+#include "domain/auth/repository.h"
+#include "domain/auth/rules.h"
+#include "infrastructure/repositories/auth_repo_impl.h"
+#include "infrastructure/repositories/import_rule_repo_impl.h"
+#include <curl/curl.h>
+#include <openssl/bn.h>
+#include <openssl/core_names.h>
+#include <openssl/crypto.h>
+#include <openssl/ecdsa.h>
+#include <openssl/evp.h>
+#include <openssl/param_build.h>
+#include <pthread.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <time.h>
+
+#define MINEFOLIO_BCRYPT_COST CSILK_BCRYPT_DEFAULT_COST
+
+void mf_auth_invalidate_user_jwt(int64_t user_id);
+void mf_auth_store_bcrypt_hash(const char* password, char* out);
+int  mf_auth_decrypt_password_if_needed(csilk_ctx_t* c,
+                                        const char*  enc,
+                                        const char*  plain,
+                                        char*        out_buf,
+                                        size_t       out_cap,
+                                        const char** out_pwd,
+                                        size_t*      out_len);
+bool mf_auth_is_registration_allowed(void);
+void mf_auth_seed_new_user_defaults(csilk_db_pool_t* db_pool, int64_t user_id);
+
+void mf_auth_totp_replay_clear_user(int64_t user_id);
+
+int mf_auth_oidc_http_request(const char*        url,
+                              const char*        post_body,
+                              struct curl_slist* extra_headers,
+                              bool               allow_local,
+                              char**             out_body);
