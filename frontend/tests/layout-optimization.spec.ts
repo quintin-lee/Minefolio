@@ -31,7 +31,10 @@ describe('frontend layout optimization', () => {
   })
 
   it('uses centralized z-index tokens across overlay components without hardcoded 9999', () => {
-    const mermaid = readSrc('src/components/MermaidBlock.vue')
+    const mermaid = [
+      readSrc('src/components/MermaidBlock.vue'),
+      readSrc('src/components/mermaid/MermaidZoomModal.vue'),
+    ].join('\n')
     const palette = readSrc('src/components/CommandPalette.vue')
     const popover = readSrc('src/components/FinancialEntityPopover.vue')
     const analysis = readSrc('src/components/AnalysisPanel.vue')

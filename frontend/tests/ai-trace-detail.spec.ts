@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-const componentSource = readFileSync(resolve(process.cwd(), 'src/views/AiTraceDetail.vue'), 'utf8')
+const componentSource = [
+  readFileSync(resolve(process.cwd(), 'src/views/AiTraceDetail.vue'), 'utf8'),
+  readFileSync(resolve(process.cwd(), 'src/components/ai/TracePromptViewer.vue'), 'utf8'),
+  readFileSync(resolve(process.cwd(), 'src/components/ai/TraceParamsPane.vue'), 'utf8'),
+].join('\n')
 
 describe('AiTraceDetail Drawer Redesign', () => {
   it('uses el-drawer instead of cramped el-dialog for wide slide-over workspace', () => {
