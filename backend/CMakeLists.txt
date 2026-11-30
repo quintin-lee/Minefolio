@@ -463,7 +463,13 @@ add_dependencies(test_security_audit_regressions copy_assets)
 
 add_minefolio_unit_test(test_sql_builder tests/unit/test_sql_builder.c)
 
-add_executable(test_user_purge tests/unit/test_user_purge.c src/common/user_purge.c src/common/user_purge_transfer.c)
+add_executable(test_user_purge
+    tests/unit/test_user_purge.c
+    src/common/user_purge.c
+    src/common/user_purge_inspect.c
+    src/common/user_purge_transfer.c
+    src/common/user_purge_transfer_cats.c
+)
 target_include_directories(test_user_purge PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 if(PQ_INCLUDE_DIRS)
     target_include_directories(test_user_purge PRIVATE ${PQ_INCLUDE_DIRS})
