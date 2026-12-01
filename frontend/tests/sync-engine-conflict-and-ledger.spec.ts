@@ -329,10 +329,28 @@ describe('SyncEngine conflict discard, validation cleanup, and ledger scoping', 
       if (url === '/accounts' && ledgerHdr === '1' && !switchedMidPull) {
         switchedMidPull = true
         localStorage.setItem('minefolio_active_ledger_id', '2')
-        return [{ id: 101, name: 'Ledger1Acct', institution: 'bank_card', ledger_id: 1, archived: 0, updated_at: '2026-12-01T10:00:00Z' }]
+        return [
+          {
+            id: 101,
+            name: 'Ledger1Acct',
+            institution: 'bank_card',
+            ledger_id: 1,
+            archived: 0,
+            updated_at: '2026-12-01T10:00:00Z',
+          },
+        ]
       }
       if (url === '/accounts' && ledgerHdr === '2') {
-        return [{ id: 202, name: 'Ledger2Acct', institution: 'bank_card', ledger_id: 2, archived: 0, updated_at: '2026-12-01T10:00:00Z' }]
+        return [
+          {
+            id: 202,
+            name: 'Ledger2Acct',
+            institution: 'bank_card',
+            ledger_id: 2,
+            archived: 0,
+            updated_at: '2026-12-01T10:00:00Z',
+          },
+        ]
       }
       if (url === '/categories' || url === '/tags') return []
       return { list: [], total: 0 }

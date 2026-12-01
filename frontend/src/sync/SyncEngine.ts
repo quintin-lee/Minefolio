@@ -447,7 +447,12 @@ export class SyncEngine {
     run('DELETE FROM expense_tags WHERE expense_id = ?', [expenseId])
     for (const item of tagList) {
       let tagId = typeof item === 'number' ? item : Number((item as any)?.id || 0)
-      if (!(tagId > 0) && item && typeof item === 'object' && typeof (item as any).name === 'string') {
+      if (
+        !(tagId > 0) &&
+        item &&
+        typeof item === 'object' &&
+        typeof (item as any).name === 'string'
+      ) {
         const match = rowsFrom(
           query('SELECT id FROM tags WHERE name = ? AND __deleted = 0 LIMIT 1', [
             String((item as any).name),
@@ -456,10 +461,10 @@ export class SyncEngine {
         if (match?.id) tagId = Number(match.id)
       }
       if (tagId > 0) {
-        run('INSERT OR REPLACE INTO expense_tags (expense_id, tag_id, __deleted) VALUES (?, ?, 0)', [
-          expenseId,
-          tagId,
-        ])
+        run(
+          'INSERT OR REPLACE INTO expense_tags (expense_id, tag_id, __deleted) VALUES (?, ?, 0)',
+          [expenseId, tagId],
+        )
       }
     }
   }
@@ -837,7 +842,12 @@ export class SyncEngine {
         [...cols.map((c) => toSqlVal(record[c])), ...cols.map((c) => toSqlVal(record[c]))],
       )
     }
-    if (table === 'daily_expenses' && record.tags !== undefined && record.id !== undefined && record.id !== null) {
+    if (
+      table === 'daily_expenses' &&
+      record.tags !== undefined &&
+      record.id !== undefined &&
+      record.id !== null
+    ) {
       this.syncLocalExpenseTags(Number(record.id), record.tags)
     }
   }
