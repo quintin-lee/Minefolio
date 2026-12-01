@@ -326,6 +326,23 @@ check "仅表头导入 imported=0" "0" "$(echo "$EMPTY_RES" | jq -r '.data.impor
 check "仅表头导入 errors=0" "0" "$(echo "$EMPTY_RES" | jq -r '.data.errors | floor')"
 check "仅表头导入不改变数据库" "$EMPTY_BEFORE" "$(sqlite3 "$DB" "SELECT COUNT(*) FROM daily_expenses")"
 
+echo "== 22c. 仅 5 列日常收支 CSV 缺省 currency/note 不读取栈残留 =="
+cat > /tmp/mf_import_5col.csv << 'CSVEOF'
+date,asset_name,category_name,expense_type,amount
+2026-08-14,钱包,日常消费,expense,33
+CSVEOF
+SUB_5C=$(curl -s -H "$AUTH" -H 'Content-Type: text/csv; charset=utf-8' --data-binary @/tmp/mf_import_5col.csv "$BASE/import/daily-expenses")
+rm -f /tmp/mf_import_5col.csv
+RES_5C=$(db_poll_task "${BASE%/api}" "$AUTH" "$SUB_5C")
+check "5 列 CSV 导入 imported=1" "1" "$(echo "$RES_5C" | jq -r '.data.imported | floor')"
+check "5 列 CSV 导入 errors=0" "0" "$(echo "$RES_5C" | jq -r '.data.errors | floor')"
+CCY_5C=$(sqlite3 "$DB" "SELECT currency FROM daily_expenses WHERE expense_date='2026-08-14' ORDER BY id DESC LIMIT 1")
+NOTE_5C=$(sqlite3 "$DB" "SELECT note FROM daily_expenses WHERE expense_date='2026-08-14' ORDER BY id DESC LIMIT 1")
+EXP_5C_ID=$(sqlite3 "$DB" "SELECT id FROM daily_expenses WHERE expense_date='2026-08-14' ORDER BY id DESC LIMIT 1")
+check "5 列 CSV 缺省 currency 回落 CNY" "CNY" "$CCY_5C"
+check "5 列 CSV 缺省 note 为空串" "" "$NOTE_5C"
+curl -s -X DELETE -H "$AUTH" "$BASE/daily-expenses/$EXP_5C_ID" >/dev/null
+
 echo "== 23. 导出交易 CSV =="
 TX_EXPORT=$(curl -s -H "$AUTH" "$BASE/export/transactions")
 check "export transactions 含日期列名" "1" "$(echo "$TX_EXPORT" | grep -c 'date,asset_name,category_name')"

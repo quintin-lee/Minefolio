@@ -422,7 +422,10 @@ import_transactions_csv_execute(csilk_db_pool_t* pool,
         }
 
         char fields[12][512];
-        int  fc = 0;
+        for (int i = 0; i < 12; i++) {
+            fields[i][0] = '\0';
+        }
+        int fc = 0;
         csilk_csv_parse_row(line_start, line_len, fields, &fc);
         if (fc < 6) {
             errors++;
@@ -438,12 +441,12 @@ import_transactions_csv_execute(csilk_db_pool_t* pool,
         const char* tx_type_s = fields[3];
         const char* src_type_s = fields[4];
         const char* amount_s = fields[5];
-        const char* price_s = fields[6];
-        const char* qty_s = fields[7];
+        const char* price_s = (fc > 6) ? fields[6] : "";
+        const char* qty_s = (fc > 7) ? fields[7] : "";
         const char* fee_s = (fc >= 12) ? fields[8] : "";
-        const char* currency_s = (fc >= 12) ? fields[9] : fields[8];
-        const char* linked_s = (fc >= 12) ? fields[10] : fields[9];
-        const char* note_s = (fc >= 12) ? fields[11] : fields[10];
+        const char* currency_s = (fc >= 12) ? fields[9] : ((fc > 8) ? fields[8] : "");
+        const char* linked_s = (fc >= 12) ? fields[10] : ((fc > 9) ? fields[9] : "");
+        const char* note_s = (fc >= 12) ? fields[11] : ((fc > 10) ? fields[10] : "");
 
         if (!date_s[0] || !asset_name[0] || !tx_type_s[0] || !amount_s[0]) {
             errors++;
@@ -720,7 +723,10 @@ import_daily_expenses_csv_execute(csilk_db_pool_t* pool,
         }
 
         char fields[12][512];
-        int  fc = 0;
+        for (int i = 0; i < 12; i++) {
+            fields[i][0] = '\0';
+        }
+        int fc = 0;
         csilk_csv_parse_row(line_start, line_len, fields, &fc);
         if (fc < 5) {
             errors++;
@@ -735,8 +741,8 @@ import_daily_expenses_csv_execute(csilk_db_pool_t* pool,
         const char* cat_name = fields[2];
         const char* exp_type_s = fields[3];
         const char* amount_s = fields[4];
-        const char* currency_s = fields[5];
-        const char* note_s = fields[6];
+        const char* currency_s = (fc > 5) ? fields[5] : "";
+        const char* note_s = (fc > 6) ? fields[6] : "";
 
         if (!date_s[0] || !asset_name[0] || !exp_type_s[0] || !amount_s[0]) {
             errors++;
