@@ -98,6 +98,19 @@
               预计成交总额：{{ formatCurrency(form.amount, form.currency) }}
             </div>
           </el-col>
+          <el-col v-if="form.transaction_type === 'buy'" :span="24">
+            <div class="opening-toggle-box">
+              <el-checkbox
+                :model-value="form.is_opening"
+                @update:model-value="emit('update-field', 'is_opening', Boolean($event))"
+              >
+                期初持仓补录
+              </el-checkbox>
+              <span class="opening-toggle-hint">
+                补录历史已有老仓，保留累计成本与浮盈，不将历史价差计入建仓当日盈亏
+              </span>
+            </div>
+          </el-col>
         </el-row>
 
         <el-row v-else :gutter="16">
@@ -192,9 +205,40 @@
                   :value="a.id"
                 />
               </el-select>
+              <div
+                v-if="form.transaction_type === 'buy' && form.is_opening"
+                class="opening-sub-hint"
+              >
+                期初补录通常无需扣减当前资金账户余额，可留空
+              </div>
             </el-form-item>
           </el-col>
         </el-row>
+
+        <el-alert
+          v-if="showOpeningDeviationAlert"
+          type="warning"
+          :closable="false"
+          show-icon
+          style="margin-bottom: 14px"
+        >
+          <template #title>
+            买入单价（{{ form.price_per_unit }}）与标的当前净值（{{
+              Number(selectedTargetAsset?.net_value || 0).toFixed(4)
+            }}）偏差超过 20%
+          </template>
+          <div class="deviation-alert-body">
+            <span>若为历史持仓补录，建议开启「期初持仓补录」，避免建仓当日收益率失真。</span>
+            <el-button
+              type="warning"
+              size="small"
+              plain
+              @click="emit('update-field', 'is_opening', true)"
+            >
+              设为期初补录
+            </el-button>
+          </div>
+        </el-alert>
 
         <el-row :gutter="16">
           <el-col :xs="24" :sm="12">
@@ -260,14 +304,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { assetLabel, formatCurrency } from '@/utils/format'
+import { isOpeningPriceDeviation } from '@/utils/daily-pnl-display'
 import { maskAmountText } from '@/stores/display-settings'
 import type { TransactionFormState } from '@/composables/useTransactionsPage'
 import type { CategoryCascaderNode } from '@/utils/category-tree'
 import type { Asset, Transaction } from '@/types'
 
-defineProps<{
+const props = defineProps<{
   visible: boolean
   editingId: number | null
   step: number
@@ -298,6 +343,17 @@ const emit = defineEmits<{
 }>()
 
 const formRef = ref()
+
+const selectedTargetAsset = computed(
+  () => props.selectableTargetAssets.find((a) => a.id === props.form.asset_id) ?? null,
+)
+
+const showOpeningDeviationAlert = computed(
+  () =>
+    props.form.transaction_type === 'buy' &&
+    !props.form.is_opening &&
+    isOpeningPriceDeviation(props.form.price_per_unit, selectedTargetAsset.value?.net_value),
+)
 
 function onTypeSelect(val: Transaction['transaction_type']) {
   emit('update-field', 'transaction_type', val)
@@ -338,5 +394,31 @@ function onCatSelect(val: any) {
   display: flex;
   justify-content: flex-end;
   gap: 12px;
+}
+
+.opening-toggle-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 12px;
+}
+
+.opening-toggle-hint,
+.opening-sub-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.4;
+}
+
+.opening-sub-hint {
+  margin-top: 4px;
+}
+
+.deviation-alert-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 </style>

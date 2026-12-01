@@ -161,11 +161,18 @@
       <div v-if="h.has_daily_pnl" class="card-row daily-row">
         <span class="meta">
           {{ h.nav_updated_today ? '当日盈亏' : `最新 ${h.nav_date?.slice(5) ?? ''}` }}
+          <span v-if="h.is_opening_day" class="opening-mini-tag">建仓</span>
           <span v-if="h.is_estimated" class="est-mini-tag">估</span>
         </span>
         <span :class="['pnl', pnlClass(h.daily_pnl ?? 0)]">
           <span class="mf-amount-mask">{{ formatSigned(h.daily_pnl ?? 0, h.currency) }}</span>
-          {{ (h.daily_pnl_pct ?? 0) > 0 ? '+' : '' }}{{ (h.daily_pnl_pct ?? 0).toFixed(2) }}%
+          {{
+            formatDailyPnlPct({
+              dailyPnl: h.daily_pnl,
+              dailyPnlPct: h.daily_pnl_pct,
+              isOpeningDay: h.is_opening_day,
+            })
+          }}
         </span>
       </div>
     </div>
@@ -183,6 +190,7 @@ import {
   type HoldingsSummary,
 } from '@/api/reports'
 import { marketApi } from '@/api/market'
+import { formatDailyPnlPct } from '@/utils/daily-pnl-display'
 import { formatCurrency, formatSigned } from '@/utils/format'
 import { notifyMobileReadError } from '@/utils/http'
 import { deriveLocalHoldings } from '@/composables/mobile/useLocalHoldings'
@@ -576,6 +584,15 @@ onMounted(load)
 }
 .pnl.loss {
   color: var(--mf-loss);
+}
+.opening-mini-tag {
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(59, 130, 246, 0.14);
+  color: #2563eb;
+  font-weight: 600;
+  margin-left: 4px;
 }
 .empty-state {
   text-align: center;

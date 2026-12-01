@@ -194,6 +194,8 @@ export interface HoldingsItem {
   daily_pnl?: number
   /** 当日盈亏率 (%) */
   daily_pnl_pct?: number
+  /** 是否存在首次建仓/期初持仓补录 */
+  is_opening_day?: boolean
   /** 持仓总成本 (Cost Basis) */
   cost_basis: number
   /** 当前最新总市值 (quantity * net_value) */
@@ -250,6 +252,7 @@ export interface HoldingDailyPnlDayItem {
   daily_pnl_pct: number
   daily_pnl_base: number
   is_estimated: boolean
+  is_opening_day?: boolean
 }
 
 /**
@@ -262,6 +265,7 @@ export interface HoldingDailyPnlDay {
   market_value: number
   prev_market_value: number
   is_estimated: boolean
+  is_opening_day?: boolean
   items: HoldingDailyPnlDayItem[]
 }
 

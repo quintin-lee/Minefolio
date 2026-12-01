@@ -71,6 +71,19 @@
             <span v-if="assetDetail.nav_date" class="nav-date-hint">
               ({{ assetDetail.nav_date.slice(5) }})
             </span>
+            <el-tooltip
+              v-if="assetDetail.is_opening_day"
+              :content="
+                openingDayTooltip({
+                  dailyPnl: assetDetail.daily_pnl,
+                  dailyPnlPct: assetDetail.daily_pnl_pct,
+                  isOpeningDay: assetDetail.is_opening_day,
+                })
+              "
+              placement="top"
+            >
+              <span class="opening-badge">建仓</span>
+            </el-tooltip>
             <span v-if="assetDetail.is_estimated" class="est-badge">估</span>
           </div>
           <div :class="['metric-value', pnlClass(assetDetail.daily_pnl ?? dailyChange?.pct ?? 0)]">
@@ -82,8 +95,15 @@
                 v-if="assetDetail.daily_pnl_pct !== undefined || dailyChange"
                 class="daily-pct-sub"
               >
-                ({{ (assetDetail.daily_pnl_pct ?? dailyChange?.pct ?? 0) >= 0 ? '+' : ''
-                }}{{ (assetDetail.daily_pnl_pct ?? dailyChange?.pct ?? 0).toFixed(2) }}%)
+                ({{
+                  assetDetail.daily_pnl_pct !== undefined
+                    ? formatDailyPnlPct({
+                        dailyPnl: assetDetail.daily_pnl,
+                        dailyPnlPct: assetDetail.daily_pnl_pct,
+                        isOpeningDay: assetDetail.is_opening_day,
+                      })
+                    : `${(dailyChange?.pct ?? 0) >= 0 ? '+' : ''}${(dailyChange?.pct ?? 0).toFixed(2)}%`
+                }})
               </span>
             </template>
             <template v-else-if="dailyChange">
@@ -124,7 +144,21 @@
             style="width: 100%; min-width: 540px"
           >
             <el-table-column prop="transaction_date" label="日期" width="104" />
-            <el-table-column prop="transaction_type" label="类型" width="80" />
+            <el-table-column prop="transaction_type" label="类型" width="108">
+              <template #default="{ row }">
+                <span>{{ row.transaction_type }}</span>
+                <el-tag
+                  v-if="row.is_opening"
+                  size="small"
+                  type="info"
+                  effect="plain"
+                  round
+                  style="margin-left: 4px"
+                >
+                  期初
+                </el-tag>
+              </template>
+            </el-table-column>
             <el-table-column prop="quantity" label="数量" width="84" align="right">
               <template #default="{ row }">
                 <span class="mf-amount-mask">{{ row.quantity ?? '—' }}</span>
@@ -180,6 +214,7 @@ import AssetPriceLine from '@/components/AssetPriceLine.vue'
 import IntervalReturnTabs from '@/components/IntervalReturnTabs.vue'
 import HoldingsDailyPnlPanel from '@/components/HoldingsDailyPnlPanel.vue'
 import { formatCurrency, formatSigned } from '@/utils/format'
+import { formatDailyPnlPct, openingDayTooltip } from '@/utils/daily-pnl-display'
 import { isNetworkError } from '@/utils/http'
 import type { AssetDetailResponse, PriceHistoryItem } from '@/types'
 
@@ -355,6 +390,15 @@ onMounted(async () => {
   border-radius: 4px;
   background: rgba(245, 158, 11, 0.16);
   color: #d97706;
+  font-weight: 600;
+  margin-left: 4px;
+}
+.opening-badge {
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(59, 130, 246, 0.14);
+  color: #2563eb;
   font-weight: 600;
   margin-left: 4px;
 }

@@ -134,16 +134,21 @@
                 <span v-else class="muted-text">—</span>
               </template>
             </el-table-column>
-            <el-table-column prop="transaction_type" label="交易类型" width="88">
+            <el-table-column prop="transaction_type" label="交易类型" width="118">
               <template #default="{ row }">
-                <el-tag
-                  :type="typeTag(row.transaction_type)"
-                  effect="light"
-                  class="type-badge"
-                  round
-                >
-                  {{ typeLabel(row.transaction_type) }}
-                </el-tag>
+                <div style="display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap">
+                  <el-tag
+                    :type="typeTag(row.transaction_type)"
+                    effect="light"
+                    class="type-badge"
+                    round
+                  >
+                    {{ typeLabel(row.transaction_type) }}
+                  </el-tag>
+                  <el-tag v-if="row.is_opening" size="small" type="info" effect="plain" round>
+                    期初
+                  </el-tag>
+                </div>
               </template>
             </el-table-column>
             <el-table-column

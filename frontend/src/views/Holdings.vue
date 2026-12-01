@@ -233,8 +233,26 @@
                   {{ formatSigned(row.daily_pnl ?? 0, row.currency) }}
                 </span>
                 <span :class="['cny-converted-hint', pnlClass(row.daily_pnl ?? 0)]">
-                  {{ (row.daily_pnl_pct ?? 0) > 0 ? '+' : ''
-                  }}{{ (row.daily_pnl_pct ?? 0).toFixed(2) }}%
+                  {{
+                    formatDailyPnlPct({
+                      dailyPnl: row.daily_pnl,
+                      dailyPnlPct: row.daily_pnl_pct,
+                      isOpeningDay: row.is_opening_day,
+                    })
+                  }}
+                  <el-tooltip
+                    v-if="row.is_opening_day"
+                    :content="
+                      openingDayTooltip({
+                        dailyPnl: row.daily_pnl,
+                        dailyPnlPct: row.daily_pnl_pct,
+                        isOpeningDay: row.is_opening_day,
+                      })
+                    "
+                    placement="top"
+                  >
+                    <span class="opening-mini-tag">建仓</span>
+                  </el-tooltip>
                   <span v-if="row.is_estimated" class="est-mini-tag">估</span>
                   <span v-else-if="!row.nav_updated_today && row.nav_date" class="date-mini-tag">
                     {{ row.nav_date.slice(5) }}
@@ -308,6 +326,7 @@ import HoldingsDailyPnlPanel from '@/components/HoldingsDailyPnlPanel.vue'
 import SummaryCard from '@/components/SummaryCard.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { formatCurrency, formatSigned } from '@/utils/format'
+import { formatDailyPnlPct, openingDayTooltip } from '@/utils/daily-pnl-display'
 import { t } from '@/utils/locale'
 import { useCopilotStore } from '@/stores/copilot'
 import { usePageCopilotContext } from '@/composables/usePageCopilotContext'
@@ -545,6 +564,15 @@ onBeforeUnmount(() => {
   border-radius: 3px;
   background: rgba(245, 158, 11, 0.16);
   color: #d97706;
+  font-weight: 600;
+  margin-left: 2px;
+}
+.opening-mini-tag {
+  font-size: 10px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(59, 130, 246, 0.14);
+  color: #2563eb;
   font-weight: 600;
   margin-left: 2px;
 }

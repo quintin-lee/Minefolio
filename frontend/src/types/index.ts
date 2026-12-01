@@ -143,6 +143,7 @@ export interface Transaction {
   currency: string
   transaction_date: string
   note?: string
+  is_opening?: boolean
   asset_name?: string
   linked_asset_name?: string
   category_name?: string
@@ -174,6 +175,8 @@ export interface TransactionInput {
   note?: string
   /** 收支方向 (创建时可选，缺省 'expense') */
   source_type?: 'income' | 'expense'
+  /** 是否为历史期初持仓补录（仅买入生效，不将历史价差计入当日盈亏） */
+  is_opening?: boolean
 }
 
 export type ExpenseType = 'income' | 'expense'
@@ -953,6 +956,8 @@ export interface AssetDetailResponse {
   daily_pnl?: number
   /** 当日盈亏率 (%) */
   daily_pnl_pct?: number
+  /** 是否为建仓日/含期初补录 */
+  is_opening_day?: boolean
   /** 交易流水 */
   transactions: {
     id: number
@@ -963,6 +968,7 @@ export interface AssetDetailResponse {
     currency: string
     transaction_date: string
     note: string
+    is_opening?: boolean
   }[]
 }
 

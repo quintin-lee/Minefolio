@@ -26,6 +26,24 @@
           <el-option v-for="t in typeOptions" :key="t.value" :label="t.label" :value="t.value" />
         </el-select>
       </el-form-item>
+      <el-form-item v-if="form.transaction_type === 'buy'" label="期初持仓补录">
+        <div class="opening-sheet-row">
+          <el-switch v-model="form.is_opening" />
+          <span class="opening-sheet-hint">保留累计成本，不计入当日盈亏价差</span>
+        </div>
+      </el-form-item>
+      <el-alert
+        v-if="showMobileDeviationAlert"
+        type="warning"
+        :closable="false"
+        show-icon
+        style="margin-bottom: 12px"
+      >
+        <template #title>单价与当前净值偏差超 20%，若为老仓建议开启期初补录</template>
+        <el-button size="small" type="warning" plain @click="form.is_opening = true">
+          设为期初补录
+        </el-button>
+      </el-alert>
       <el-form-item label="金额">
         <el-input-number
           v-model="form.amount"
@@ -93,6 +111,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { offlineApi } from '@/utils/offline-http'
+import { isOpeningPriceDeviation } from '@/utils/daily-pnl-display'
 import { localToday } from '@/utils/format'
 import type { Transaction, Asset, Category, TransactionType } from '@/types'
 
@@ -135,10 +154,17 @@ function makeForm() {
     currency: '',
     transaction_date: localToday(),
     source_type: '' as 'income' | 'expense' | '',
+    is_opening: false,
     note: '',
   }
 }
 const form = reactive(makeForm())
+
+const showMobileDeviationAlert = computed(() => {
+  if (form.transaction_type !== 'buy' || form.is_opening) return false
+  const asset = props.assets.find((a) => Number(a.id) === Number(form.asset_id))
+  return isOpeningPriceDeviation(form.price_per_unit, asset?.net_value)
+})
 
 watch(
   () => props.modelValue,
@@ -157,6 +183,7 @@ watch(
     form.fee = Number(r.fee ?? 0)
     form.currency = r.currency ?? ''
     form.transaction_date = r.transaction_date
+    form.is_opening = Boolean(r.is_opening)
     form.note = r.note ?? ''
   },
 )
@@ -187,6 +214,7 @@ async function save() {
   if (form.fee) payload.fee = form.fee
   if (form.currency) payload.currency = form.currency
   if (form.source_type) payload.source_type = form.source_type
+  if (form.transaction_type === 'buy') payload.is_opening = Boolean(form.is_opening)
   if (form.note) payload.note = form.note
   // 注意：不写入 direction，本地列由服务端根据 transaction_type 回填
   saving.value = true
@@ -216,5 +244,14 @@ async function save() {
 .save-btn {
   width: 100%;
   margin-top: 8px;
+}
+.opening-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.opening-sheet-hint {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
 }
 </style>

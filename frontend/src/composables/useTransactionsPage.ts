@@ -65,6 +65,7 @@ export interface TransactionFormState {
   note: string
   category_id: number | null
   currency: string
+  is_opening: boolean
   _catPath: number[]
 }
 
@@ -123,6 +124,7 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
     note: '',
     category_id: null,
     currency: 'CNY',
+    is_opening: false,
     _catPath: [],
   })
 
@@ -252,7 +254,11 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
       form.quantity = 0
       form.price_per_unit = 0
       form.fee = 0
+      form.is_opening = false
       return
+    }
+    if (type !== 'buy') {
+      form.is_opening = false
     }
     if (form.asset_id !== null) {
       const selectedTarget = assets.value.find((a) => a.id === form.asset_id)
@@ -397,6 +403,7 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
             note: txn.note || '',
             category_id: parsedCatId,
             currency: cur,
+            is_opening: Boolean(txn.is_opening),
             _catPath: catPath.length ? catPath : parsedCatId ? [parsedCatId] : [],
           }
         : {
@@ -411,6 +418,7 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
             note: '',
             category_id: null,
             currency: 'CNY',
+            is_opening: false,
             _catPath: [],
           },
     )
@@ -441,6 +449,7 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
     if (form.price_per_unit) payload.price_per_unit = Number(form.price_per_unit)
     if (form.fee) payload.fee = Number(form.fee)
     if (form.note) payload.note = form.note
+    if (form.transaction_type === 'buy') payload.is_opening = Boolean(form.is_opening)
     return payload
   }
 

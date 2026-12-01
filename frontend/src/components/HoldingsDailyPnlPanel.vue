@@ -53,6 +53,15 @@
         </div>
         <div v-else class="window-switch">
           <button
+            v-if="hasOpeningDays"
+            type="button"
+            class="win-btn opening-filter-btn"
+            :class="{ active: excludeOpeningDays }"
+            @click="excludeOpeningDays = !excludeOpeningDays"
+          >
+            排除建仓日
+          </button>
+          <button
             type="button"
             class="win-btn"
             :class="{ active: daysWindow === 30 }"
@@ -96,14 +105,21 @@
             <template v-if="cell.inMonth">
               <div class="cell-top">
                 <span class="day-num">{{ cell.dayNum }}</span>
-                <span v-if="cell.data?.is_estimated" class="est-badge">估</span>
+                <span v-if="cell.data?.is_opening_day" class="opening-badge">建仓</span>
+                <span v-else-if="cell.data?.is_estimated" class="est-badge">估</span>
               </div>
               <span
                 v-if="cell.data"
                 class="day-pnl mf-amount-mask tabular-nums"
                 :class="pnlClass(cell.data.daily_pnl)"
               >
-                {{ formatCompactSigned(cell.data.daily_pnl) }}
+                {{
+                  cell.data.is_opening_day &&
+                  cell.data.daily_pnl === 0 &&
+                  cell.data.prev_market_value === 0
+                    ? '期初'
+                    : formatCompactSigned(cell.data.daily_pnl)
+                }}
               </span>
             </template>
           </div>
@@ -147,6 +163,20 @@
         <div class="day-detail-head">
           <span class="detail-date">
             {{ selectedDay.date }} 当日盈亏明细
+            <el-tooltip
+              v-if="selectedDay.is_opening_day"
+              :content="
+                openingDayTooltip({
+                  dailyPnl: selectedDay.daily_pnl,
+                  dailyPnlPct: selectedDay.daily_pnl_pct,
+                  isOpeningDay: selectedDay.is_opening_day,
+                  prevMarketValue: selectedDay.prev_market_value,
+                })
+              "
+              placement="top"
+            >
+              <span class="opening-badge">建仓</span>
+            </el-tooltip>
             <span v-if="selectedDay.is_estimated" class="est-badge">含估算</span>
           </span>
           <span
@@ -155,15 +185,37 @@
           >
             {{ formatSigned(selectedDay.daily_pnl) }}
             <small
-              >({{ selectedDay.daily_pnl_pct > 0 ? '+' : ''
-              }}{{ selectedDay.daily_pnl_pct.toFixed(2) }}%)</small
+              >({{
+                formatDailyPnlPct({
+                  dailyPnl: selectedDay.daily_pnl,
+                  dailyPnlPct: selectedDay.daily_pnl_pct,
+                  isOpeningDay: selectedDay.is_opening_day,
+                  prevMarketValue: selectedDay.prev_market_value,
+                })
+              }})</small
             >
           </span>
         </div>
         <div class="day-items">
           <div v-for="item in selectedDay.items" :key="item.asset_id" class="day-item-row">
             <div class="item-left">
-              <span class="item-name">{{ item.name }}</span>
+              <span class="item-name">
+                {{ item.name }}
+                <el-tooltip
+                  v-if="item.is_opening_day"
+                  :content="
+                    openingDayTooltip({
+                      dailyPnl: item.daily_pnl,
+                      dailyPnlPct: item.daily_pnl_pct,
+                      isOpeningDay: item.is_opening_day,
+                      prevMarketValue: item.daily_pnl === 0 ? 0 : undefined,
+                    })
+                  "
+                  placement="top"
+                >
+                  <span class="opening-badge">建仓</span>
+                </el-tooltip>
+              </span>
               <span class="item-nav">
                 {{ item.prev_net_value.toFixed(4) }} → {{ item.net_value.toFixed(4) }}
                 <span v-if="item.is_estimated" class="est-badge">估</span>
@@ -174,7 +226,14 @@
                 {{ formatSigned(item.daily_pnl, item.currency) }}
               </span>
               <span class="item-pct" :class="pnlClass(item.daily_pnl)">
-                {{ item.daily_pnl_pct > 0 ? '+' : '' }}{{ item.daily_pnl_pct.toFixed(2) }}%
+                {{
+                  formatDailyPnlPct({
+                    dailyPnl: item.daily_pnl,
+                    dailyPnlPct: item.daily_pnl_pct,
+                    isOpeningDay: item.is_opening_day,
+                    prevMarketValue: item.daily_pnl === 0 ? 0 : undefined,
+                  })
+                }}
               </span>
             </div>
           </div>
@@ -192,6 +251,7 @@ import { marketApi } from '@/api/market'
 import echarts, { type ECharts } from '@/utils/echarts'
 import { resolveChartPalette, useChartThemeSync } from '@/utils/echarts-theme'
 import { useDisplaySettingsStore } from '@/stores/display-settings'
+import { formatDailyPnlPct, openingDayTooltip } from '@/utils/daily-pnl-display'
 import { formatSigned, localThisMonth } from '@/utils/format'
 
 const emit = defineEmits<{ (e: 'backfilled'): void }>()
@@ -215,6 +275,7 @@ const displaySettings = useDisplaySettingsStore()
 const mode = ref<'calendar' | 'bar'>('calendar')
 const selectedMonth = ref(localThisMonth())
 const daysWindow = ref<30 | 90>(30)
+const excludeOpeningDays = ref(false)
 const loading = ref(false)
 const backfilling = ref(false)
 const hasManualMonthNav = ref(false)
@@ -246,6 +307,13 @@ const selectedDay = computed(() => {
 })
 
 const hasBarData = computed(() => (report.value?.days.length ?? 0) > 0)
+const hasOpeningDays = computed(() =>
+  (report.value?.days ?? []).some((d) => Boolean(d.is_opening_day)),
+)
+const chartDays = computed(() => {
+  const days = report.value?.days ?? []
+  return excludeOpeningDays.value ? days.filter((d) => !d.is_opening_day) : days
+})
 
 interface CalendarCell {
   key: string
@@ -415,7 +483,7 @@ function updateChart() {
   if (!chart || !report.value) return
   const P = resolveChartPalette()
   const masked = !displaySettings.showAmount
-  const days = report.value.days
+  const days = chartDays.value
   chart.setOption({
     tooltip: {
       trigger: 'axis',
@@ -428,8 +496,16 @@ function updateChart() {
         const d = days[p?.dataIndex ?? 0]
         if (!d) return ''
         const val = masked ? '****' : formatSigned(d.daily_pnl)
-        const pct = `${d.daily_pnl_pct > 0 ? '+' : ''}${d.daily_pnl_pct.toFixed(2)}%`
-        return `${d.date}${d.is_estimated ? ' (估)' : ''}<br/>盈亏: ${val} (${pct})`
+        const pct = formatDailyPnlPct({
+          dailyPnl: d.daily_pnl,
+          dailyPnlPct: d.daily_pnl_pct,
+          isOpeningDay: d.is_opening_day,
+          prevMarketValue: d.prev_market_value,
+        })
+        const tags = [d.is_opening_day ? '建仓' : '', d.is_estimated ? '估' : '']
+          .filter(Boolean)
+          .join('/')
+        return `${d.date}${tags ? ` (${tags})` : ''}<br/>盈亏: ${val} (${pct})`
       },
     },
     grid: { left: 12, right: 12, top: 20, bottom: 28, containLabel: true },
@@ -482,7 +558,7 @@ function ensureChart() {
   chart = echarts.init(el)
   chart.on('click', (params: any) => {
     const idx = params?.dataIndex
-    const d = typeof idx === 'number' ? report.value?.days[idx] : undefined
+    const d = typeof idx === 'number' ? chartDays.value[idx] : undefined
     if (d) {
       selectedDate.value = d.date
     }
@@ -512,6 +588,7 @@ watch(
   },
 )
 watch(() => displaySettings.showAmount, updateChart)
+watch(excludeOpeningDays, updateChart)
 useChartThemeSync(updateChart)
 
 onMounted(() => {
@@ -701,6 +778,14 @@ onUnmounted(() => {
   border-radius: 4px;
   background: rgba(245, 158, 11, 0.16);
   color: #d97706;
+  font-weight: 600;
+}
+.opening-badge {
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(59, 130, 246, 0.14);
+  color: #2563eb;
   font-weight: 600;
 }
 .empty-hint {

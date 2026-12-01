@@ -9,10 +9,13 @@
       <el-table-column prop="transaction_date" label="日期" width="120" />
       <el-table-column prop="asset_name" label="资产" min-width="120" show-overflow-tooltip />
       <el-table-column prop="category_name" label="分类" min-width="120" show-overflow-tooltip />
-      <el-table-column prop="transaction_type" label="类型" width="100">
+      <el-table-column prop="transaction_type" label="类型" width="120">
         <template #default="{ row }">
           <el-tag size="small" effect="light" class="type-badge" round>
             {{ row.transaction_type }}
+          </el-tag>
+          <el-tag v-if="row.is_opening" size="small" type="info" effect="plain" round>
+            期初
           </el-tag>
         </template>
       </el-table-column>
