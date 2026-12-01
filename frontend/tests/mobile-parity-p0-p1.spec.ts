@@ -94,6 +94,7 @@ import { useAuthStore } from '@/stores/auth'
 import { dailyExpensesApi } from '@/api/daily_expenses'
 import { transactionsApi } from '@/api/transactions'
 import { reportsApi } from '@/api/reports'
+import { localThisMonth } from '@/utils/format'
 import DailyExpensesMobile from '@/views-mobile/DailyExpensesMobile.vue'
 import TransactionsMobile from '@/views-mobile/TransactionsMobile.vue'
 import HoldingsMobile from '@/views-mobile/HoldingsMobile.vue'
@@ -243,11 +244,14 @@ describe('Mobile P0+P1 Parity', () => {
     run(
       'INSERT INTO categories (id, name, type, currency, ledger_id) VALUES (2, "工资", "income", "CNY", 1)',
     )
+    const currentMonth = localThisMonth()
     run(
-      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, note, ledger_id) VALUES (10, 1, 1, "expense", 35, "CNY", "2026-11-10", "午饭", 1)',
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, note, ledger_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [10, 1, 1, 'expense', 35, 'CNY', `${currentMonth}-10`, '午饭', 1],
     )
     run(
-      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, note, ledger_id) VALUES (11, 2, 1, "income", 5000, "CNY", "2026-11-11", "月薪", 1)',
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, note, ledger_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [11, 2, 1, 'income', 5000, 'CNY', `${currentMonth}-11`, '月薪', 1],
     )
 
     ;(dailyExpensesApi.list as any).mockRejectedValueOnce(new Error('offline'))
