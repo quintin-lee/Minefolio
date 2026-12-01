@@ -90,18 +90,20 @@ format_asset_rows(csilk_json_t* raw_rows, bool include_ledger_id)
 /* --- SQL statements inlined from repositories/asset_repo.c --- */
 
 csilk_json_t*
-asset_list(csilk_db_pool_t* pool,
-           int64_t          user_id,
-           int64_t          caller_user_id,
-           int64_t          ledger_id,
-           int64_t          page,
-           int64_t          page_size,
-           const char*      category_id,
-           int64_t          account_id,
-           int64_t*         total)
+asset_list_filtered(csilk_db_pool_t* pool,
+                    int64_t          user_id,
+                    int64_t          caller_user_id,
+                    int64_t          ledger_id,
+                    int64_t          page,
+                    int64_t          page_size,
+                    const char*      category_id,
+                    const char*      asset_type,
+                    int64_t          account_id,
+                    int64_t*         total)
 {
     int64_t ruid = (caller_user_id > 0) ? caller_user_id : user_id;
     int     has_cat = category_id && category_id[0];
+    int     has_asset_type = asset_type && asset_type[0];
     int     has_acct = account_id > 0;
 
     mf_sql_clause_t where;
@@ -124,6 +126,12 @@ asset_list(csilk_db_pool_t* pool,
     if (has_cat) {
         mf_sql_clause_append(&where, " AND a.category_id=?");
         mf_sql_clause_bind_str(&where, category_id);
+    }
+    if (has_asset_type) {
+        mf_sql_clause_append(&where,
+                             " AND EXISTS (SELECT 1 FROM categories _ct WHERE _ct.id=a.category_id "
+                             "AND _ct.asset_type=?)");
+        mf_sql_clause_bind_str(&where, asset_type);
     }
     if (has_acct) {
         mf_sql_clause_append(&where, " AND a.account_id=?");
@@ -184,6 +192,21 @@ asset_list(csilk_db_pool_t* pool,
     csilk_json_t* raw_rows =
         csilk_db_query_param_json(pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb));
     return raw_rows ? format_asset_rows(raw_rows, false) : NULL;
+}
+
+csilk_json_t*
+asset_list(csilk_db_pool_t* pool,
+           int64_t          user_id,
+           int64_t          caller_user_id,
+           int64_t          ledger_id,
+           int64_t          page,
+           int64_t          page_size,
+           const char*      category_id,
+           int64_t          account_id,
+           int64_t*         total)
+{
+    return asset_list_filtered(
+        pool, user_id, caller_user_id, ledger_id, page, page_size, category_id, NULL, account_id, total);
 }
 
 csilk_json_t*

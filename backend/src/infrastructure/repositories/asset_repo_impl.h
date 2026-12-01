@@ -21,6 +21,16 @@
  * This lets a ledger member (V004 ledger_members) see the owner's asset data in a shared ledger,
  * while the owner and all AI/workflow/scheduler read paths keep the legacy behaviour untouched.
  */
+csilk_json_t* asset_list_filtered(csilk_db_pool_t* pool,
+                                  int64_t          user_id,
+                                  int64_t          caller_user_id,
+                                  int64_t          ledger_id,
+                                  int64_t          page,
+                                  int64_t          page_size,
+                                  const char*      category_id,
+                                  const char*      asset_type,
+                                  int64_t          account_id,
+                                  int64_t*         total);
 csilk_json_t* asset_list(csilk_db_pool_t* pool,
                          int64_t          user_id,
                          int64_t          caller_user_id,

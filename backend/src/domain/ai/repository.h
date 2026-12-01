@@ -16,11 +16,20 @@
  */
 csilk_json_t* mf_ai_repo_asset_list(
     void* pool, int64_t user_id, int64_t page, int64_t page_size, const char* type, int64_t* total);
+csilk_json_t* mf_ai_repo_asset_list_ledger(void*       pool,
+                                           int64_t     user_id,
+                                           int64_t     ledger_id,
+                                           int64_t     page,
+                                           int64_t     page_size,
+                                           const char* type,
+                                           int64_t*    total);
 
 /**
  * @brief 获取单个资产详情
  */
 csilk_json_t* mf_ai_repo_asset_get(void* pool, int64_t user_id, int64_t id);
+csilk_json_t*
+mf_ai_repo_asset_get_ledger(void* pool, int64_t user_id, int64_t ledger_id, int64_t id);
 
 /**
  * @brief 获取资产价格历史
@@ -40,6 +49,16 @@ csilk_json_t* mf_ai_repo_daily_expense_list(void*       pool,
                                             int64_t     category_id,
                                             const char* expense_type,
                                             int64_t*    total);
+csilk_json_t* mf_ai_repo_daily_expense_list_ledger(void*       pool,
+                                                   int64_t     user_id,
+                                                   int64_t     ledger_id,
+                                                   int64_t     page,
+                                                   int64_t     page_size,
+                                                   const char* date_from,
+                                                   const char* date_to,
+                                                   int64_t     category_id,
+                                                   const char* expense_type,
+                                                   int64_t*    total);
 
 /**
  * @brief 插入日常收支记录
@@ -65,6 +84,13 @@ csilk_json_t* mf_ai_repo_category_list(void* pool, int64_t user_id, const char* 
  */
 csilk_json_t* mf_ai_repo_transaction_list(
     void* pool, int64_t user_id, int64_t page, int64_t page_size, const char* type, int64_t* total);
+csilk_json_t* mf_ai_repo_transaction_list_ledger(void*       pool,
+                                                 int64_t     user_id,
+                                                 int64_t     ledger_id,
+                                                 int64_t     page,
+                                                 int64_t     page_size,
+                                                 const char* type,
+                                                 int64_t*    total);
 
 /**
  * @brief 插入转账记录
@@ -83,6 +109,10 @@ int64_t mf_ai_repo_transfer_insert(void*       pool,
  */
 csilk_json_t*
 mf_ai_repo_daily_expense_monthly_by_category(void* pool, int64_t user_id, const char* pattern);
+csilk_json_t* mf_ai_repo_daily_expense_monthly_by_category_ledger(void*       pool,
+                                                                  int64_t     user_id,
+                                                                  int64_t     ledger_id,
+                                                                  const char* pattern);
 
 /**
  * @brief 获取日常收支按分类历史月均消费（排除指定月份模式，RBAC 过滤未脱敏资产）

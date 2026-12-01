@@ -15,10 +15,37 @@
 #include <time.h>
 
 csilk_json_t*
+mf_ai_repo_asset_list_ledger(void*       pool,
+                             int64_t     user_id,
+                             int64_t     ledger_id,
+                             int64_t     page,
+                             int64_t     page_size,
+                             const char* type,
+                             int64_t*    total)
+{
+    return asset_list_filtered(
+        pool, user_id, 0, ledger_id, page, page_size, NULL, type, 0, total);
+}
+
+csilk_json_t*
 mf_ai_repo_asset_list(
     void* pool, int64_t user_id, int64_t page, int64_t page_size, const char* type, int64_t* total)
 {
-    return asset_list(pool, user_id, 0, 0, page, page_size, type, 0, total);
+    return mf_ai_repo_asset_list_ledger(pool, user_id, 0, page, page_size, type, total);
+}
+
+csilk_json_t*
+mf_ai_repo_asset_get_ledger(void* pool, int64_t user_id, int64_t ledger_id, int64_t id)
+{
+    csilk_json_t* rows = asset_get(pool, user_id, 0, id);
+    if (ledger_id > 0 && rows && csilk_json_is_array(rows) && csilk_json_array_size(rows) > 0) {
+        int64_t row_lid = db_get_int(csilk_json_array_get(rows, 0), "ledger_id");
+        if (row_lid > 0 && row_lid != ledger_id) {
+            csilk_json_free(rows);
+            return csilk_json_array();
+        }
+    }
+    return rows;
 }
 
 csilk_json_t*
@@ -34,22 +61,35 @@ mf_ai_repo_price_history_list(void* pool, int64_t user_id, int64_t asset_id, int
 }
 
 csilk_json_t*
-mf_ai_repo_daily_expense_list(void*       pool,
-                              int64_t     user_id,
-                              int64_t     page,
-                              int64_t     page_size,
-                              const char* date_from,
-                              const char* date_to,
-                              int64_t     category_id,
-                              const char* expense_type,
-                              int64_t*    total)
+mf_ai_repo_daily_expense_list_ledger(void*       pool,
+                                     int64_t     user_id,
+                                     int64_t     ledger_id,
+                                     int64_t     page,
+                                     int64_t     page_size,
+                                     const char* date_from,
+                                     const char* date_to,
+                                     int64_t     category_id,
+                                     const char* expense_type,
+                                     int64_t*    total)
 {
     mf_sql_clause_t where;
     mf_sql_clause_init(&where);
-    mf_sql_clause_append(&where, " WHERE de.user_id=? AND " MF_RBAC_ASSET_VISIBLE_SQL("a"));
-    mf_sql_clause_bind_i64(&where, user_id);
-    mf_sql_clause_bind_i64(&where, user_id);
-    mf_sql_clause_bind_i64(&where, user_id);
+    if (ledger_id > 0) {
+        mf_sql_clause_append(&where,
+                             " WHERE " MF_LEDGER_SHARED_ACCESS_SQL("de") " AND "
+                                 MF_RBAC_ASSET_VISIBLE_SQL("a"));
+        mf_sql_clause_bind_i64(&where, ledger_id);
+        mf_sql_clause_bind_i64(&where, user_id);
+        mf_sql_clause_bind_i64(&where, user_id);
+        mf_sql_clause_bind_i64(&where, user_id);
+        mf_sql_clause_bind_i64(&where, user_id);
+        mf_sql_clause_bind_i64(&where, user_id);
+    } else {
+        mf_sql_clause_append(&where, " WHERE de.user_id=? AND " MF_RBAC_ASSET_VISIBLE_SQL("a"));
+        mf_sql_clause_bind_i64(&where, user_id);
+        mf_sql_clause_bind_i64(&where, user_id);
+        mf_sql_clause_bind_i64(&where, user_id);
+    }
 
     if (category_id > 0) {
         mf_sql_clause_append(&where, " AND de.category_id=?");
@@ -122,6 +162,21 @@ mf_ai_repo_daily_expense_list(void*       pool,
     csilk_json_t* res = csilk_db_query_param_json(
         (csilk_db_pool_t*)pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb));
     return res ? mf_format_expense_rows_with_tags(res) : NULL;
+}
+
+csilk_json_t*
+mf_ai_repo_daily_expense_list(void*       pool,
+                              int64_t     user_id,
+                              int64_t     page,
+                              int64_t     page_size,
+                              const char* date_from,
+                              const char* date_to,
+                              int64_t     category_id,
+                              const char* expense_type,
+                              int64_t*    total)
+{
+    return mf_ai_repo_daily_expense_list_ledger(
+        pool, user_id, 0, page, page_size, date_from, date_to, category_id, expense_type, total);
 }
 
 int64_t
@@ -218,17 +273,45 @@ mf_ai_repo_category_list(void* pool, int64_t user_id, const char* type)
 }
 
 csilk_json_t*
-mf_ai_repo_transaction_list(
-    void* pool, int64_t user_id, int64_t page, int64_t page_size, const char* type, int64_t* total)
+mf_ai_repo_transaction_list_ledger(void*       pool,
+                                   int64_t     user_id,
+                                   int64_t     ledger_id,
+                                   int64_t     page,
+                                   int64_t     page_size,
+                                   const char* type,
+                                   int64_t*    total)
 {
-    return tx_list(pool, user_id, 0, page, page_size, NULL, NULL, type, NULL, NULL, NULL, total);
+    return tx_list(
+        pool, user_id, ledger_id, page, page_size, NULL, NULL, type, NULL, NULL, NULL, total);
 }
 
 csilk_json_t*
-mf_ai_repo_daily_expense_monthly_by_category(void* pool, int64_t user_id, const char* pattern)
+mf_ai_repo_transaction_list(
+    void* pool, int64_t user_id, int64_t page, int64_t page_size, const char* type, int64_t* total)
 {
-    char uid[32];
+    return mf_ai_repo_transaction_list_ledger(pool, user_id, 0, page, page_size, type, total);
+}
+
+csilk_json_t*
+mf_ai_repo_daily_expense_monthly_by_category_ledger(void*       pool,
+                                                    int64_t     user_id,
+                                                    int64_t     ledger_id,
+                                                    const char* pattern)
+{
+    char uid[32], lid[32];
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
+    if (ledger_id > 0) {
+        snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
+        return csilk_db_query_param_json(
+            (csilk_db_pool_t*)pool,
+            "SELECT c.name as category_name,de.expense_type,SUM(de.amount) as amount FROM "
+            "daily_expenses de JOIN categories c ON de.category_id=c.id "
+            "LEFT JOIN assets a ON de.asset_id=a.id "
+            "WHERE " MF_LEDGER_SHARED_ACCESS_SQL("de") " AND CAST(de.expense_date AS TEXT) LIKE ? "
+            "AND " MF_RBAC_ASSET_UNMASKED_SQL("a") " "
+            "GROUP BY c.name,de.expense_type ORDER BY amount DESC",
+            (const char*[]){lid, uid, uid, uid, pattern, uid, uid, NULL});
+    }
     return csilk_db_query_param_json(
         (csilk_db_pool_t*)pool,
         "SELECT c.name as category_name,de.expense_type,SUM(de.amount) as amount FROM "
@@ -239,6 +322,12 @@ mf_ai_repo_daily_expense_monthly_by_category(void* pool, int64_t user_id, const 
             "a") " "
                  "GROUP BY c.name,de.expense_type ORDER BY amount DESC",
         (const char*[]){uid, uid, pattern, uid, uid, NULL});
+}
+
+csilk_json_t*
+mf_ai_repo_daily_expense_monthly_by_category(void* pool, int64_t user_id, const char* pattern)
+{
+    return mf_ai_repo_daily_expense_monthly_by_category_ledger(pool, user_id, 0, pattern);
 }
 
 csilk_json_t*

@@ -20,8 +20,10 @@ exec_analyze_financial_health(const ai_tool_t*         tool,
         return strdup("{\"error\":\"invalid context\"}");
     }
 
+    int64_t       ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
     int64_t       total = 0;
-    csilk_json_t* list = mf_ai_repo_asset_list(ctx->pool, ctx->user_id, 1, 200, NULL, &total);
+    csilk_json_t* list =
+        mf_ai_repo_asset_list_ledger(ctx->pool, ctx->user_id, ledger_id, 1, 200, NULL, &total);
 
     double liquid_cash = 0.0;
     double invested_assets = 0.0;
@@ -57,20 +59,36 @@ exec_analyze_financial_health(const ai_tool_t*         tool,
         csilk_json_free(list);
     }
 
-    char uid_str[32];
+    char uid_str[32], lid_str[32];
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)ctx->user_id);
-    const char*   p[] = {uid_str, uid_str, uid_str, NULL};
-    csilk_json_t* burn_res = csilk_db_query_param_json(
-        ctx->pool,
-        "SELECT AVG(monthly_sum) as avg_burn FROM ("
-        "  SELECT SUM(de.amount) as monthly_sum FROM daily_expenses de "
-        "  LEFT JOIN assets _ra ON de.asset_id = _ra.id "
-        "  WHERE de.user_id = ? AND de.expense_type = 'expense' "
-        "  AND " MF_RBAC_ASSET_UNMASKED_SQL(
-            "_ra") " "
-                   "  GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 7)"
-                   ") sub",
-        p);
+    csilk_json_t* burn_res = NULL;
+    if (ledger_id > 0) {
+        snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
+        const char* p[] = {lid_str, uid_str, uid_str, uid_str, uid_str, uid_str, NULL};
+        burn_res = csilk_db_query_param_json(
+            ctx->pool,
+            "SELECT AVG(monthly_sum) as avg_burn FROM ("
+            "  SELECT SUM(de.amount) as monthly_sum FROM daily_expenses de "
+            "  LEFT JOIN assets _ra ON de.asset_id = _ra.id "
+            "  WHERE " MF_LEDGER_SHARED_ACCESS_SQL("de") " AND de.expense_type = 'expense' "
+            "  AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra") " "
+            "  GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 7)"
+            ") sub",
+            p);
+    } else {
+        const char* p[] = {uid_str, uid_str, uid_str, NULL};
+        burn_res = csilk_db_query_param_json(
+            ctx->pool,
+            "SELECT AVG(monthly_sum) as avg_burn FROM ("
+            "  SELECT SUM(de.amount) as monthly_sum FROM daily_expenses de "
+            "  LEFT JOIN assets _ra ON de.asset_id = _ra.id "
+            "  WHERE de.user_id = ? AND de.expense_type = 'expense' "
+            "  AND " MF_RBAC_ASSET_UNMASKED_SQL(
+                "_ra") " "
+                       "  GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 7)"
+                       ") sub",
+            p);
+    }
     double avg_monthly_burn = 0.0;
     if (burn_res && csilk_json_array_size(burn_res) > 0) {
         avg_monthly_burn = db_get_num(csilk_json_array_get(burn_res, 0), "avg_burn");

@@ -1031,6 +1031,77 @@ main(void)
         printf("[Test 13] PASS: Proposal write tools lifecycle verified\n");
     }
 
+    /* 14. asset_type filter + multi-ledger isolation + ratio_only weights */
+    printf("[Test 14] Testing asset_type filter and multi-ledger AI tool isolation...\n");
+    {
+        assert(csilk_db_exec(pool, "INSERT INTO categories (id, user_id, name, type, asset_type) VALUES (3, 1, 'A股证券', 'asset', 'stock')") == 0);
+        assert(csilk_db_exec(pool, "UPDATE assets SET ledger_id=1 WHERE id IN (101, 102, 103)") == 0);
+        assert(csilk_db_exec(pool, "INSERT INTO assets (id, user_id, category_id, name, current_value, currency, ledger_id) VALUES (104, 1, 3, '中证红利', 3000.0, 'CNY', 1)") == 0);
+        assert(csilk_db_exec(pool, "INSERT INTO assets (id, user_id, category_id, name, current_value, currency, ledger_id) VALUES (105, 1, 3, '纳指ETF', 4000.0, 'CNY', 2)") == 0);
+        assert(csilk_db_exec(pool, "INSERT INTO daily_expenses (id, user_id, ledger_id, category_id, asset_id, amount, currency, expense_type, expense_date, note) VALUES (901, 1, 1, 10, 101, 50.0, 'CNY', 'expense', '2026-12-01', '账本一消费')") == 0);
+        assert(csilk_db_exec(pool, "INSERT INTO daily_expenses (id, user_id, ledger_id, category_id, asset_id, amount, currency, expense_type, expense_date, note) VALUES (902, 1, 2, 10, 105, 80.0, 'CNY', 'expense', '2026-12-01', '账本二消费')") == 0);
+
+        ai_tool_context_t* lctx = ai_tool_context_create(pool, user_id, 1, "test_trace_ledger_14");
+        assert(lctx != NULL && lctx->metadata != NULL);
+        csilk_json_add_int(lctx->metadata, "ledger_id", 1);
+
+        /* 14a. asset_type="stock" filters by category asset_type and scopes to ledger_id=1 */
+        char* stock_res = ai_tool_dispatch(lctx, "get_assets", "{\"asset_type\":\"stock\"}");
+        assert(stock_res != NULL);
+        assert(strstr(stock_res, "中证红利") != NULL);
+        assert(strstr(stock_res, "沪深300ETF") != NULL);
+        assert(strstr(stock_res, "招商储蓄卡") == NULL);
+        assert(strstr(stock_res, "纳指ETF") == NULL);
+        csilk_json_t* stock_json = csilk_json_parse(stock_res);
+        assert(stock_json != NULL);
+        assert(db_get_int(stock_json, "total") == 2);
+        csilk_json_free(stock_json);
+        free(stock_res);
+
+        /* 14b. get_asset_detail respects active ledger_id unless explicit ledger_id=2 overrides */
+        char* detail_cross = ai_tool_dispatch(lctx, "get_asset_detail", "{\"asset_id\":105}");
+        assert(detail_cross != NULL);
+        assert(strstr(detail_cross, "纳指ETF") == NULL);
+        assert(strstr(detail_cross, "error") != NULL);
+        free(detail_cross);
+
+        char* detail_explicit = ai_tool_dispatch(lctx, "get_asset_detail", "{\"asset_id\":105,\"ledger_id\":2}");
+        assert(detail_explicit != NULL && strstr(detail_explicit, "纳指ETF") != NULL);
+        free(detail_explicit);
+
+        /* 14c. get_daily_expenses scopes to ledger_id=1 */
+        char* exp_res = ai_tool_dispatch(lctx, "get_daily_expenses", "{}");
+        assert(exp_res != NULL);
+        assert(strstr(exp_res, "账本一消费") != NULL);
+        assert(strstr(exp_res, "账本二消费") == NULL);
+        free(exp_res);
+
+        /* 14d. get_asset_breakdown under ratio_only computes weights using ledger 1 only (not ledger 2's 4000) */
+        csilk_json_add_string(lctx->metadata, "privacy_mode", "ratio_only");
+        char* bd_res = ai_tool_dispatch(lctx, "get_asset_breakdown", "{}");
+        assert(bd_res != NULL);
+        assert(strstr(bd_res, "ratio_only") != NULL);
+        assert(strstr(bd_res, "纳指ETF") == NULL);
+        csilk_json_t* bd_json = csilk_json_parse(bd_res);
+        assert(bd_json != NULL);
+        const csilk_json_t* by_type_weights = csilk_json_get(bd_json, "by_type_weights");
+        assert(by_type_weights && csilk_json_is_array(by_type_weights));
+        double stock_pct = -1.0;
+        for (size_t i = 0; i < csilk_json_array_size(by_type_weights); i++) {
+            const csilk_json_t* row = csilk_json_array_get(by_type_weights, i);
+            const char*         at = csilk_json_get_string(row, "asset_type");
+            if (at && strcmp(at, "stock") == 0) {
+                stock_pct = db_get_num(row, "weight_pct");
+            }
+        }
+        assert(stock_pct > 0.0 && stock_pct < 50.0);
+        csilk_json_free(bd_json);
+        free(bd_res);
+
+        ai_tool_context_free(lctx);
+        printf("[Test 14] PASS: asset_type filter and multi-ledger isolation verified\n");
+    }
+
     ai_tool_context_free(ctx);
     unlink(db_file);
 

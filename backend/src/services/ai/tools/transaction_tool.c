@@ -26,9 +26,10 @@ exec_get_transactions(const ai_tool_t* tool, const ai_tool_context_t* ctx, const
     int64_t     page = 1, page_size = 20;
     ai_tool_parse_pagination(args, 20, 100, &page, &page_size);
 
+    int64_t       ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
     int64_t       total = 0;
-    csilk_json_t* list =
-        mf_ai_repo_transaction_list(ctx->pool, ctx->user_id, page, page_size, type, &total);
+    csilk_json_t* list = mf_ai_repo_transaction_list_ledger(
+        ctx->pool, ctx->user_id, ledger_id, page, page_size, type, &total);
 
     if (ai_tool_effective_privacy_mode(ctx) == AI_PRIVACY_RATIO_ONLY) {
         csilk_json_t* safe_rows = csilk_json_array();
@@ -90,21 +91,38 @@ exec_get_expense_trend(const ai_tool_t*         tool,
         }
     }
 
-    char uid_str[32];
+    int64_t ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
+    char    uid_str[32], lid_str[32];
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)ctx->user_id);
-    const char* p[] = {uid_str, uid_str, uid_str, NULL};
 
-    csilk_json_t* trend = csilk_db_query_param_json(
-        ctx->pool,
-        "SELECT substr(CAST(de.expense_date AS TEXT), 1, 7) as month, "
-        "       SUM(CASE WHEN de.expense_type='income' THEN de.amount ELSE 0 END) as income, "
-        "       SUM(CASE WHEN de.expense_type='expense' THEN de.amount ELSE 0 END) as expense "
-        "FROM daily_expenses de LEFT JOIN assets _ra ON de.asset_id = _ra.id "
-        "WHERE de.user_id=? AND " MF_RBAC_ASSET_UNMASKED_SQL(
-            "_ra") " "
-                   "GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 7) "
-                   "ORDER BY month DESC LIMIT 24",
-        p);
+    csilk_json_t* trend = NULL;
+    if (ledger_id > 0) {
+        snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
+        const char* p[] = {lid_str, uid_str, uid_str, uid_str, uid_str, uid_str, NULL};
+        trend = csilk_db_query_param_json(
+            ctx->pool,
+            "SELECT substr(CAST(de.expense_date AS TEXT), 1, 7) as month, "
+            "       SUM(CASE WHEN de.expense_type='income' THEN de.amount ELSE 0 END) as income, "
+            "       SUM(CASE WHEN de.expense_type='expense' THEN de.amount ELSE 0 END) as expense "
+            "FROM daily_expenses de LEFT JOIN assets _ra ON de.asset_id = _ra.id "
+            "WHERE " MF_LEDGER_SHARED_ACCESS_SQL("de") " AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra") " "
+            "GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 7) "
+            "ORDER BY month DESC LIMIT 24",
+            p);
+    } else {
+        const char* p[] = {uid_str, uid_str, uid_str, NULL};
+        trend = csilk_db_query_param_json(
+            ctx->pool,
+            "SELECT substr(CAST(de.expense_date AS TEXT), 1, 7) as month, "
+            "       SUM(CASE WHEN de.expense_type='income' THEN de.amount ELSE 0 END) as income, "
+            "       SUM(CASE WHEN de.expense_type='expense' THEN de.amount ELSE 0 END) as expense "
+            "FROM daily_expenses de LEFT JOIN assets _ra ON de.asset_id = _ra.id "
+            "WHERE de.user_id=? AND " MF_RBAC_ASSET_UNMASKED_SQL(
+                "_ra") " "
+                       "GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 7) "
+                       "ORDER BY month DESC LIMIT 24",
+            p);
+    }
 
     if (ai_tool_effective_privacy_mode(ctx) == AI_PRIVACY_RATIO_ONLY) {
         csilk_json_t* ratio_trend = csilk_json_array();

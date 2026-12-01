@@ -31,25 +31,23 @@ exec_get_assets(const ai_tool_t* tool, const ai_tool_context_t* ctx, const csilk
             account_id = (int64_t)ac;
         }
     }
-    int64_t ledger_id = 0;
-    if (ctx && ctx->metadata) {
-        ledger_id = db_get_int(ctx->metadata, "ledger_id");
-    }
-    csilk_json_t* list = asset_list((csilk_db_pool_t*)ctx->pool,
-                                    ctx->user_id,
-                                    0,
-                                    ledger_id,
-                                    page,
-                                    page_size,
-                                    type,
-                                    account_id,
-                                    &total);
+    int64_t ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
+    csilk_json_t* list = asset_list_filtered((csilk_db_pool_t*)ctx->pool,
+                                             ctx->user_id,
+                                             0,
+                                             ledger_id,
+                                             page,
+                                             page_size,
+                                             NULL,
+                                             type,
+                                             account_id,
+                                             &total);
 
     bool ratio_only = (ai_tool_effective_privacy_mode(ctx) == AI_PRIVACY_RATIO_ONLY);
     if (ratio_only) {
         int64_t       all_tot = 0;
         csilk_json_t* all_assets =
-            mf_ai_repo_asset_list(ctx->pool, ctx->user_id, 1, 500, NULL, &all_tot);
+            mf_ai_repo_asset_list_ledger(ctx->pool, ctx->user_id, ledger_id, 1, 500, NULL, &all_tot);
         double pos_sum = 0.0;
         double liab_sum = 0.0;
         if (all_assets && csilk_json_is_array(all_assets)) {
@@ -158,7 +156,8 @@ exec_get_asset_detail(const ai_tool_t* tool, const ai_tool_context_t* ctx, const
         return strdup("{\"error\":\"missing or invalid asset_id\"}");
     }
 
-    csilk_json_t* cur = mf_ai_repo_asset_get(ctx->pool, ctx->user_id, id);
+    int64_t       ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
+    csilk_json_t* cur = mf_ai_repo_asset_get_ledger(ctx->pool, ctx->user_id, ledger_id, id);
     if (!cur || csilk_json_array_size(cur) == 0) {
         if (cur) {
             csilk_json_free(cur);
@@ -171,7 +170,7 @@ exec_get_asset_detail(const ai_tool_t* tool, const ai_tool_context_t* ctx, const
     if (ai_tool_effective_privacy_mode(ctx) == AI_PRIVACY_RATIO_ONLY) {
         int64_t       all_tot = 0;
         csilk_json_t* all_assets =
-            mf_ai_repo_asset_list(ctx->pool, ctx->user_id, 1, 500, NULL, &all_tot);
+            mf_ai_repo_asset_list_ledger(ctx->pool, ctx->user_id, ledger_id, 1, 500, NULL, &all_tot);
         double pos_sum = 0.0;
         double liab_sum = 0.0;
         if (all_assets && csilk_json_is_array(all_assets)) {
@@ -268,8 +267,10 @@ exec_get_asset_breakdown(const ai_tool_t*         tool,
     }
 
     bool          ratio_only = (ai_tool_effective_privacy_mode(ctx) == AI_PRIVACY_RATIO_ONLY);
+    int64_t       ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
     int64_t       total = 0;
-    csilk_json_t* list = mf_ai_repo_asset_list(ctx->pool, ctx->user_id, 1, 200, NULL, &total);
+    csilk_json_t* list =
+        mf_ai_repo_asset_list_ledger(ctx->pool, ctx->user_id, ledger_id, 1, 200, NULL, &total);
 
     double        total_assets = 0.0;
     double        total_liabilities = 0.0;

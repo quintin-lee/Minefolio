@@ -42,9 +42,18 @@ exec_get_daily_expenses(const ai_tool_t*         tool,
         }
     }
 
+    int64_t       ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
     int64_t       total = 0;
-    csilk_json_t* list = mf_ai_repo_daily_expense_list(
-        ctx->pool, ctx->user_id, page, page_size, start_date, end_date, 0, expense_type, &total);
+    csilk_json_t* list = mf_ai_repo_daily_expense_list_ledger(ctx->pool,
+                                                              ctx->user_id,
+                                                              ledger_id,
+                                                              page,
+                                                              page_size,
+                                                              start_date,
+                                                              end_date,
+                                                              0,
+                                                              expense_type,
+                                                              &total);
 
     bool ratio_only = (ai_tool_effective_privacy_mode(ctx) == AI_PRIVACY_RATIO_ONLY);
     if (ratio_only) {
@@ -122,8 +131,9 @@ exec_get_expense_by_category(const ai_tool_t*         tool,
             month_pat, sizeof(month_pat), "%04d-%02d%%", tm_buf.tm_year + 1900, tm_buf.tm_mon + 1);
     }
 
-    csilk_json_t* list =
-        mf_ai_repo_daily_expense_monthly_by_category(ctx->pool, ctx->user_id, month_pat);
+    int64_t       ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
+    csilk_json_t* list = mf_ai_repo_daily_expense_monthly_by_category_ledger(
+        ctx->pool, ctx->user_id, ledger_id, month_pat);
 
     if (ai_tool_effective_privacy_mode(ctx) == AI_PRIVACY_RATIO_ONLY) {
         double total_exp = 0.0;
