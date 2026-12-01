@@ -78,20 +78,20 @@ static struct {
     const char* desc;
     const char* currency;
 } g_yahoo_presets[] = {
-    {"USDCNY=X", "美元/人民币汇率 (USD/CNY)", "forex",     "外汇汇率", "CNY"},
-    {"HKDCNY=X", "港币/人民币汇率 (HKD/CNY)", "forex",     "外汇汇率", "CNY"},
-    {"EURCNY=X", "欧元/人民币汇率 (EUR/CNY)", "forex",     "外汇汇率", "CNY"},
-    {"JPYCNY=X", "日元/人民币汇率 (JPY/CNY)", "forex",     "外汇汇率", "CNY"},
-    {"GBPCNY=X", "英镑/人民币汇率 (GBP/CNY)", "forex",     "外汇汇率", "CNY"},
-    {"GC=F",     "黄金期货 (Gold Futures)",   "commodity", "大宗商品", "USD"},
-    {"SI=F",     "白银期货 (Silver Futures)", "commodity", "大宗商品", "USD"},
-    {"CL=F",     "原油期货 (Crude Oil WTI)",  "commodity", "大宗商品", "USD"},
-    {"^GSPC",    "标普500指数 (S&P 500)",     "index",     "全球指数", "USD"},
+    {"USDCNY=X", "美元/人民币汇率 (USD/CNY)",  "forex",     "外汇汇率", "CNY"},
+    {"HKDCNY=X", "港币/人民币汇率 (HKD/CNY)",  "forex",     "外汇汇率", "CNY"},
+    {"EURCNY=X", "欧元/人民币汇率 (EUR/CNY)",  "forex",     "外汇汇率", "CNY"},
+    {"JPYCNY=X", "日元/人民币汇率 (JPY/CNY)",  "forex",     "外汇汇率", "CNY"},
+    {"GBPCNY=X", "英镑/人民币汇率 (GBP/CNY)",  "forex",     "外汇汇率", "CNY"},
+    {"GC=F",     "黄金期货 (Gold Futures)",       "commodity", "大宗商品", "USD"},
+    {"SI=F",     "白银期货 (Silver Futures)",     "commodity", "大宗商品", "USD"},
+    {"CL=F",     "原油期货 (Crude Oil WTI)",      "commodity", "大宗商品", "USD"},
+    {"^GSPC",    "标普500指数 (S&P 500)",         "index",     "全球指数", "USD"},
     {"^IXIC",    "纳斯达克综合指数 (NASDAQ)", "index",     "全球指数", "USD"},
-    {"^DJI",     "道琼斯工业平均指数 (DJI)",  "index",     "全球指数", "USD"},
-    {"^N225",    "日经225指数 (Nikkei 225)",  "index",     "全球指数", "JPY"},
-    {"^HSI",     "恒生指数 (Hang Seng)",      "index",     "全球指数", "HKD"},
-    {NULL,       NULL,                        NULL,        NULL,       NULL }
+    {"^DJI",     "道琼斯工业平均指数 (DJI)", "index",     "全球指数", "USD"},
+    {"^N225",    "日经225指数 (Nikkei 225)",      "index",     "全球指数", "JPY"},
+    {"^HSI",     "恒生指数 (Hang Seng)",          "index",     "全球指数", "HKD"},
+    {NULL,       NULL,                                NULL,        NULL,           NULL }
 };
 
 static int
@@ -293,10 +293,9 @@ driver_yahoo_parse_chart_json(const char*     body,
 
     csilk_json_t* indicators = csilk_json_get(item0, "indicators");
     csilk_json_t* quotes = indicators ? csilk_json_get_array(indicators, "quote") : NULL;
-    csilk_json_t* q0 =
-        (quotes && csilk_json_is_array(quotes) && csilk_json_array_size(quotes) > 0)
-            ? csilk_json_array_get(quotes, 0)
-            : NULL;
+    csilk_json_t* q0 = (quotes && csilk_json_is_array(quotes) && csilk_json_array_size(quotes) > 0)
+                           ? csilk_json_array_get(quotes, 0)
+                           : NULL;
     if (q0) {
         csilk_json_t* opens = csilk_json_get_array(q0, "open");
         if (opens && csilk_json_is_array(opens)) {
@@ -365,9 +364,16 @@ driver_yahoo_parse_chart_json(const char*     body,
         }
     }
 
-    time_t    qt_ts = reg_time > 0.0 ? (time_t)reg_time : time(NULL);
-    struct tm tm_now;
-    localtime_r(&qt_ts, &tm_now);
+    const csilk_json_t* gmt_node = csilk_json_get(meta, "gmtoffset");
+    time_t              qt_ts = reg_time > 0.0 ? (time_t)reg_time : time(NULL);
+    struct tm           tm_now;
+    if (gmt_node && csilk_json_is_number(gmt_node)) {
+        int64_t gmtoffset = db_get_int(meta, "gmtoffset");
+        time_t  loc_ts = (time_t)((int64_t)qt_ts + gmtoffset);
+        gmtime_r(&loc_ts, &tm_now);
+    } else {
+        localtime_r(&qt_ts, &tm_now);
+    }
     strftime(out_quote->quote_time, sizeof(out_quote->quote_time), "%Y-%m-%d %H:%M:%S", &tm_now);
     mf_extract_ymd(out_quote->quote_time, out_quote->nav_date);
     out_quote->is_estimated = false;
@@ -413,13 +419,13 @@ driver_yahoo_parse_history_json(const char*           body,
     csilk_json_t* timestamps = csilk_json_get_array(item0, "timestamp");
     csilk_json_t* indicators = csilk_json_get(item0, "indicators");
     csilk_json_t* quotes = indicators ? csilk_json_get_array(indicators, "quote") : NULL;
-    csilk_json_t* q0 =
-        (quotes && csilk_json_is_array(quotes) && csilk_json_array_size(quotes) > 0)
-            ? csilk_json_array_get(quotes, 0)
-            : NULL;
+    csilk_json_t* q0 = (quotes && csilk_json_is_array(quotes) && csilk_json_array_size(quotes) > 0)
+                           ? csilk_json_array_get(quotes, 0)
+                           : NULL;
     csilk_json_t* closes = q0 ? csilk_json_get_array(q0, "close") : NULL;
 
-    if (!timestamps || !closes || !csilk_json_is_array(timestamps) || !csilk_json_is_array(closes)) {
+    if (!timestamps || !closes || !csilk_json_is_array(timestamps) ||
+        !csilk_json_is_array(closes)) {
         csilk_json_free(root);
         return -1;
     }
@@ -530,7 +536,8 @@ yahoo_fetch_history(const char*           symbol,
     if (p1 > 0 && p2 > p1) {
         snprintf(url,
                  sizeof(url),
-                 "https://query1.finance.yahoo.com/v8/finance/chart/%s?interval=1d&period1=%lld&period2=%lld",
+                 "https://query1.finance.yahoo.com/v8/finance/chart/"
+                 "%s?interval=1d&period1=%lld&period2=%lld",
                  encoded,
                  (long long)p1,
                  (long long)p2);
