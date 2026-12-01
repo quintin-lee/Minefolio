@@ -22,6 +22,8 @@
 #include "config/secret.h"
 #include "domain/auth/repository.h"
 #include "interfaces/http/controllers/ai_news_controller.h"
+#include "infrastructure/repositories/ai_trace_repo_impl.h"
+#include "common/ai_trace.h"
 #include "middlewares/jwt_middleware.h"
 #include "services/ai/ai_news_service.h"
 
@@ -360,6 +362,83 @@ int main(void) {
 
     stop_news_http_srv(&h);
     free(jwt);
+
+    /* 6. 回归：当 user_id=1 不存在时（如仅存在 id=42 的用户或空库），ai_traces 与每日摘要均不撞 FK */
+    assert(csilk_db_exec(pool, "DELETE FROM ai_news_reports;") == 0);
+    assert(csilk_db_exec(pool, "DELETE FROM ledger_members;") == 0);
+    assert(csilk_db_exec(pool, "DELETE FROM ledgers;") == 0);
+    assert(csilk_db_exec(pool, "DELETE FROM users;") == 0);
+    assert(csilk_db_exec(pool, "PRAGMA foreign_keys = ON;") == 0);
+
+    assert(csilk_db_exec(
+               pool,
+               "INSERT INTO users (id, username, password, role) "
+               "VALUES (42, 'user42', 'hash_pw_123456', 'admin');") == 0);
+
+    /* 6a. user_id=1 不存在 -> mf_ai_trace_save 安全跳过，返回 0 */
+    {
+        ai_trace_t t_missing;
+        ai_trace_init(&t_missing, 1, 0);
+        assert(mf_ai_trace_save(pool, &t_missing) == 0);
+        assert(t_missing.id == 0);
+        ai_trace_free(&t_missing);
+    }
+
+    /* 6b. user_id=42 存在且 session_id=0 -> 写为 NULL 不撞 session FK，且重复保存幂等 */
+    {
+        ai_trace_t t_ok;
+        ai_trace_init(&t_ok, 42, 0);
+        ai_trace_set_provider(&t_ok, "openai", "gpt-4o-mini");
+        int64_t tid = mf_ai_trace_save(pool, &t_ok);
+        assert(tid > 0 && t_ok.id == tid);
+
+        char tid_s[32];
+        snprintf(tid_s, sizeof(tid_s), "%lld", (long long)tid);
+        csilk_json_t* chk = csilk_db_query_param_json(
+            pool,
+            "SELECT CASE WHEN session_id IS NULL THEN 1 ELSE 0 END AS is_null, provider, model "
+            "FROM ai_traces WHERE id=?",
+            (const char*[]){tid_s, NULL});
+        assert(chk && csilk_json_array_size(chk) == 1);
+        const csilk_json_t* crow = csilk_json_array_get(chk, 0);
+        assert(db_get_int(crow, "is_null") == 1);
+        assert(strcmp(csilk_json_get_string(crow, "provider"), "openai") == 0);
+        assert(strcmp(csilk_json_get_string(crow, "model"), "gpt-4o-mini") == 0);
+        csilk_json_free(chk);
+
+        /* 幂等二次保存 */
+        assert(mf_ai_trace_save(pool, &t_ok) == tid);
+        csilk_json_t* cnt_rows =
+            csilk_db_query_json(pool, "SELECT COUNT(*) AS cnt FROM ai_traces");
+        assert(cnt_rows && csilk_json_array_size(cnt_rows) == 1);
+        assert(db_get_int(csilk_json_array_get(cnt_rows, 0), "cnt") == 1);
+        csilk_json_free(cnt_rows);
+        ai_trace_free(&t_ok);
+    }
+
+    /* 6c. 仅存在 user_id=42 时生成全局大盘摘要不撞 user_id=1 FK */
+    {
+        csilk_json_t* d = ai_news_get_or_create_digest(pool, "2026-12-01", 1);
+        assert(d != NULL);
+        assert(strcmp(csilk_json_get_string(d, "digest_date"), "2026-12-01") == 0);
+        csilk_json_free(d);
+
+        csilk_json_t* u1_traces =
+            csilk_db_query_json(pool, "SELECT COUNT(*) AS cnt FROM ai_traces WHERE user_id=1");
+        assert(u1_traces && csilk_json_array_size(u1_traces) == 1);
+        assert(db_get_int(csilk_json_array_get(u1_traces, 0), "cnt") == 0);
+        csilk_json_free(u1_traces);
+    }
+
+    /* 6d. 空库（users 表为空）时生成全局大盘摘要安全降级，不报错 */
+    {
+        assert(csilk_db_exec(pool, "DELETE FROM ai_traces;") == 0);
+        assert(csilk_db_exec(pool, "DELETE FROM users;") == 0);
+        csilk_json_t* d = ai_news_get_or_create_digest(pool, "2026-12-02", 1);
+        assert(d != NULL);
+        assert(strcmp(csilk_json_get_string(d, "digest_date"), "2026-12-02") == 0);
+        csilk_json_free(d);
+    }
 
     unlink(TEST_DB_PATH);
     {
