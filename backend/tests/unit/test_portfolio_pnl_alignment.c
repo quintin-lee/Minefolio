@@ -12,6 +12,7 @@
 #include "infrastructure/repositories/market_repo_impl.h"
 #include "services/market/exchange_rate_service.h"
 #include "core/ledger/ledger_engine.h"
+#include "common/ledger_utils.h"
 #include "common/db.h"
 #include "config/secret.h"
 #include "csilk/csilk.h"
@@ -976,6 +977,91 @@ int main(void) {
             unsetenv("TZ");
         }
         tzset();
+
+        /* 6. Opening position buy (is_opening=true) + cascade rebuild toggle via tx_usecase_update */
+        csilk_json_t* ar6 = csilk_db_query_param_json(
+            pool,
+            "INSERT INTO assets (user_id, ledger_id, category_id, name, currency, symbol, quote_source, "
+            "quantity, net_value, current_value, cost_basis) "
+            "VALUES (?, ?, ?, 'OpeningStock', 'CNY', '110022', 'fund_cn', 0.0, 1500.0, 0.0, 0.0) RETURNING id",
+            (const char*[]){ustr, lstr, cstr, NULL});
+        int64_t aid6 = db_get_int(csilk_json_array_get(ar6, 0), "id");
+        csilk_json_free(ar6);
+        char a6str[32];
+        snprintf(a6str, sizeof(a6str), "%lld", (long long)aid6);
+
+        create_tx_cmd_t buy6 = {.user_id = uid,
+                                .ledger_id = lid,
+                                .asset_id = aid6,
+                                .type = "buy",
+                                .amount = 1000.0,
+                                .price = 100.0,
+                                .quantity = 10.0,
+                                .fee = 5.0,
+                                .currency = "CNY",
+                                .date = "2026-11-20",
+                                .is_opening = true};
+        assert(tx_usecase_create(pool, &buy6, &tres) == 0 && tres.created_id > 0);
+        int64_t buy6_id = tres.created_id;
+
+        csilk_json_t* old6 = tx_get_old(pool, uid, buy6_id);
+        assert(old6 && csilk_json_array_size(old6) == 1);
+        assert(db_get_int(csilk_json_array_get(old6, 0), "is_opening") == 1);
+        csilk_json_free(old6);
+
+        assert(csilk_db_exec_param(
+                   pool,
+                   "INSERT INTO asset_price_history (asset_id, price_date, price, prev_price, currency, is_estimated, price_source) "
+                   "VALUES (?, '2026-11-20', 1485.75, 1460.21, 'CNY', 0, 'quote')",
+                   (const char*[]){a6str, NULL}) == 0);
+        assert(csilk_db_exec_param(
+                   pool,
+                   "INSERT INTO asset_price_history (asset_id, price_date, price, prev_price, currency, is_estimated, price_source) "
+                   "VALUES (?, '2026-11-21', 1500.0, 1485.75, 'CNY', 0, 'quote')",
+                   (const char*[]){a6str, NULL}) == 0);
+        assert(portfolio_usecase_rebuild_asset_daily_pnl(pool, uid, aid6, "2026-11-20", NULL) == 0);
+
+        query_daily_pnl_cmd_t dcmd6 = {
+            .user_id = uid, .ledger_id = lid, .asset_id = aid6, .month = "2026-11", .base_currency = "CNY"};
+        csilk_json_t* d_resp6 = NULL;
+        assert(portfolio_usecase_get_daily_pnl_history(pool, &dcmd6, &d_resp6, &pres) == 0);
+        assert(db_get_int(d_resp6, "flat_days") == 0);
+        assert(db_get_int(d_resp6, "win_days") == 1);
+        const csilk_json_t* mg6 = csilk_json_get(d_resp6, "max_gain_day");
+        assert(mg6 && strcmp(csilk_json_get_string(mg6, "date"), "2026-11-21") == 0);
+        csilk_json_t* days6 = csilk_json_get(d_resp6, "days");
+        assert(csilk_json_array_size(days6) == 2);
+        const csilk_json_t* d6_0 = csilk_json_array_get(days6, 0);
+        const csilk_json_t* d6_1 = csilk_json_array_get(days6, 1);
+        assert(strcmp(csilk_json_get_string(d6_0, "date"), "2026-11-20") == 0);
+        assert(csilk_json_get_bool(d6_0, "is_opening_day") == true);
+        assert(fabs(db_get_num(d6_0, "daily_pnl") - 0.0) < 1e-2);
+        assert(strcmp(csilk_json_get_string(d6_1, "date"), "2026-11-21") == 0);
+        assert(csilk_json_get_bool(d6_1, "is_opening_day") == false);
+        assert(fabs(db_get_num(d6_1, "daily_pnl") - 142.50) < 1e-2);
+        csilk_json_free(d_resp6);
+
+        /* Toggle is_opening -> false triggers cascade rebuild exposing 13852.50 on 2026-11-20 */
+        update_tx_cmd_t upd6_off = {
+            .user_id = uid, .tx_id = buy6_id, .fee = -1.0, .has_is_opening = true, .is_opening = false};
+        assert(tx_usecase_update(pool, &upd6_off, &tres) == 0);
+        assert(portfolio_usecase_get_daily_pnl_history(pool, &dcmd6, &d_resp6, &pres) == 0);
+        days6 = csilk_json_get(d_resp6, "days");
+        d6_0 = csilk_json_array_get(days6, 0);
+        assert(csilk_json_get_bool(d6_0, "is_opening_day") == true);
+        assert(fabs(db_get_num(d6_0, "daily_pnl") - 13852.50) < 1e-2);
+        csilk_json_free(d_resp6);
+
+        /* Toggle is_opening -> true restores daily_pnl = 0 on 2026-11-20 */
+        update_tx_cmd_t upd6_on = {
+            .user_id = uid, .tx_id = buy6_id, .fee = -1.0, .has_is_opening = true, .is_opening = true};
+        assert(tx_usecase_update(pool, &upd6_on, &tres) == 0);
+        assert(portfolio_usecase_get_daily_pnl_history(pool, &dcmd6, &d_resp6, &pres) == 0);
+        days6 = csilk_json_get(d_resp6, "days");
+        d6_0 = csilk_json_array_get(days6, 0);
+        assert(csilk_json_get_bool(d6_0, "is_opening_day") == true);
+        assert(fabs(db_get_num(d6_0, "daily_pnl") - 0.0) < 1e-2);
+        csilk_json_free(d_resp6);
 
         csilk_db_pool_free(pool);
         unlink(db4);

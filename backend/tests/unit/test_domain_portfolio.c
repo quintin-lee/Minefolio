@@ -755,6 +755,119 @@ static void test_portfolio_daily_pnl_rules(void) {
         assert(fabs(money_to_double(sum.total_daily_pnl) - 50.0) < 1e-4);
     }
 
+    /* 7i. 期初补录 (is_opening=true) 保留累计成本浮盈，但建仓当日不计历史价差 */
+    {
+        mf_holding_item_t item = {0};
+        item.asset_id = 40;
+        item.currency = cny;
+        quantity_from_double(10.0, 4, &item.quantity);
+        price_from_double(1485.75, 4, cny, &item.net_value);
+        price_from_double(1460.21, 4, cny, &item.prev_net_value);
+        snprintf(item.nav_date, sizeof(item.nav_date), "2026-11-20");
+
+        mf_portfolio_trade_event_t ev = {0};
+        ev.asset_id = 40;
+        snprintf(ev.type, sizeof(ev.type), "buy");
+        snprintf(ev.tx_date, sizeof(ev.tx_date), "2026-11-20");
+        quantity_from_double(10.0, 4, &ev.quantity);
+        money_from_double(1000.0, cny, &ev.amount);
+        price_from_double(100.0, 4, cny, &ev.price);
+        money_from_double(5.0, cny, &ev.fee);
+        ev.is_opening = true;
+
+        assert(mf_portfolio_rule_apply_trade_events(&item, 1, &ev, 1) == 0);
+        assert(fabs(money_to_double(item.cost_basis) - 1005.0) < 1e-4);
+        assert(fabs(money_to_double(item.floating_pnl) - 13852.50) < 1e-2);
+
+        assert(mf_portfolio_rule_calc_daily_pnl(&item, 1, &ev, 1, "2026-11-20") == 0);
+        assert(item.has_daily_pnl == true);
+        assert(item.is_opening_day == true);
+        assert(fabs(money_to_double(item.daily_pnl) - 0.0) < 1e-4);
+        assert(fabs(item.daily_pnl_pct - 0.0) < 1e-4);
+        assert(fabs(money_to_double(item.prev_market_value) - 0.0) < 1e-4);
+        assert(fabs(money_to_double(item.market_value) - 14857.50) < 1e-2);
+    }
+
+    /* 7j. 同日既有昨日老仓又有当日补录期初仓位：仅对昨日持仓计市场涨跌 */
+    {
+        mf_holding_item_t item = {0};
+        item.asset_id = 41;
+        item.currency = cny;
+        quantity_from_double(15.0, 4, &item.quantity);
+        price_from_double(1485.75, 4, cny, &item.net_value);
+        price_from_double(1460.21, 4, cny, &item.prev_net_value);
+        snprintf(item.nav_date, sizeof(item.nav_date), "2026-11-20");
+
+        mf_portfolio_trade_event_t ev = {0};
+        ev.asset_id = 41;
+        snprintf(ev.type, sizeof(ev.type), "buy");
+        snprintf(ev.tx_date, sizeof(ev.tx_date), "2026-11-20");
+        quantity_from_double(5.0, 4, &ev.quantity);
+        money_from_double(500.0, cny, &ev.amount);
+        ev.is_opening = true;
+
+        assert(mf_portfolio_rule_calc_daily_pnl(&item, 1, &ev, 1, "2026-11-20") == 0);
+        assert(item.has_daily_pnl == true);
+        assert(item.is_opening_day == true);
+        assert(fabs(money_to_double(item.daily_pnl) - 255.40) < 1e-2);
+        assert(fabs(money_to_double(item.prev_market_value) - 14602.10) < 1e-2);
+    }
+
+    /* 7k. 多日重放：Day 1 期初补录 -> 0；Day 2 -> 全量持仓正常计提，is_opening_day=false */
+    {
+        mf_portfolio_trade_event_t ev = {0};
+        ev.asset_id = 42;
+        snprintf(ev.type, sizeof(ev.type), "buy");
+        snprintf(ev.tx_date, sizeof(ev.tx_date), "2026-11-20");
+        quantity_from_double(10.0, 4, &ev.quantity);
+        money_from_double(1000.0, cny, &ev.amount);
+        ev.is_opening = true;
+
+        mf_portfolio_price_point_t prices[2] = {0};
+        snprintf(prices[0].price_date, sizeof(prices[0].price_date), "2026-11-20");
+        price_from_double(1485.75, 4, cny, &prices[0].price);
+        price_from_double(1460.21, 4, cny, &prices[0].prev_price);
+        snprintf(prices[1].price_date, sizeof(prices[1].price_date), "2026-11-21");
+        price_from_double(1500.00, 4, cny, &prices[1].price);
+        price_from_double(1485.75, 4, cny, &prices[1].prev_price);
+
+        mf_portfolio_daily_pnl_row_t* rows = NULL;
+        size_t                        cnt = 0;
+        assert(mf_portfolio_rule_replay_daily_pnl(
+                   42, cny, quantity_zero(), &ev, 1, prices, 2, NULL, NULL, &rows, &cnt) == 0);
+        assert(cnt == 2);
+        assert(rows[0].is_opening_day == true);
+        assert(fabs(money_to_double(rows[0].daily_pnl) - 0.0) < 1e-4);
+        assert(rows[1].is_opening_day == false);
+        assert(fabs(money_to_double(rows[1].daily_pnl) - 142.50) < 1e-2);
+        free(rows);
+    }
+
+    /* 7l. 常规首日盘中买入 (is_opening=false) 仍保留盘中盈亏与 is_opening_day=true */
+    {
+        mf_holding_item_t item = {0};
+        item.asset_id = 43;
+        item.currency = cny;
+        quantity_from_double(10.0, 4, &item.quantity);
+        price_from_double(105.0, 4, cny, &item.net_value);
+        price_from_double(99.0, 4, cny, &item.prev_net_value);
+        snprintf(item.nav_date, sizeof(item.nav_date), "2026-11-20");
+
+        mf_portfolio_trade_event_t ev = {0};
+        ev.asset_id = 43;
+        snprintf(ev.type, sizeof(ev.type), "buy");
+        snprintf(ev.tx_date, sizeof(ev.tx_date), "2026-11-20");
+        quantity_from_double(10.0, 4, &ev.quantity);
+        money_from_double(1000.0, cny, &ev.amount);
+        ev.is_opening = false;
+
+        assert(mf_portfolio_rule_calc_daily_pnl(&item, 1, &ev, 1, "2026-11-20") == 0);
+        assert(item.has_daily_pnl == true);
+        assert(item.is_opening_day == true);
+        assert(fabs(money_to_double(item.daily_pnl) - 50.0) < 1e-2);
+        assert(fabs(item.daily_pnl_pct - 5.0) < 1e-2);
+    }
+
     printf("PASS: test_portfolio_daily_pnl_rules\n");
 }
 
