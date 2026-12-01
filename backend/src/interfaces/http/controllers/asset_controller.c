@@ -104,7 +104,9 @@ api_assets_create(csilk_ctx_t* c)
     csilk_json_free(body);
 
     if (rc == 0 && res.code == 0) {
-        respond_ok_null(c);
+        csilk_json_t* data = csilk_json_object();
+        csilk_json_add_int(data, "id", res.id);
+        respond_ok(c, data);
     } else if (res.code == 1002) {
         respond_bad_request(c, res.message);
     } else if (res.code == 1004) {

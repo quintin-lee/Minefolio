@@ -38,10 +38,10 @@ export const categoriesApi = {
    * @param data.icon 图标名称 (可选)
    * @param data.sort_order 排序序号 (可选)
    * @param config Axios 请求配置 (可选，用于转发如 X-Ledger-Id 等请求头)
-   * @returns 空响应
+   * @returns 创建的分类 ID
    */
   create: (data: CategoryInput, config?: AxiosRequestConfig) =>
-    http.post<void>('/categories', data, config),
+    http.post<{ id: number }>('/categories', data, config),
 
   /**
    * 更新指定分类信息

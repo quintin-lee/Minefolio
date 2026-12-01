@@ -143,7 +143,9 @@ daily_expenses_create(csilk_ctx_t* c)
     csilk_json_free(body);
 
     if (rc == 0 && res.code == 0) {
-        respond_ok_null(c);
+        csilk_json_t* data = csilk_json_object();
+        csilk_json_add_int(data, "id", res.id);
+        respond_ok(c, data);
     } else {
         respond_error(c, res.code ? res.code : 500, res.message[0] ? res.message : "创建失败");
     }

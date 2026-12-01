@@ -99,7 +99,8 @@ check "登录获取到有效 Token" "0" "$?"
 
 ME_USER=$(curl -s -H "Authorization: Bearer $LOGIN_TOKEN" "$BASE/auth/me" | jq -r '.data.username')
 check "新用户 Token 请求 /auth/me 返回对应用户名" "linktest2" "$ME_USER"
-curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/categories" -d '{"name":"日常消费","type":"expense","currency":"CNY"}' >/dev/null
+EXP_CAT_RES=$(curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/categories" -d '{"name":"日常消费","type":"expense","currency":"CNY"}')
+check "创建日常消费分类返回 id>0" "1" "$(echo "$EXP_CAT_RES" | jq -r 'if (.data.id // 0) > 0 then 1 else 0 end')"
 curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/categories" -d '{"name":"工资","type":"income","currency":"CNY"}' >/dev/null
 curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/categories" -d '{"name":"现金","type":"asset","currency":"CNY"}' >/dev/null
 curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/categories" -d '{"name":"信用卡","type":"asset","asset_type":"credit_card","currency":"CNY"}' >/dev/null
@@ -112,6 +113,7 @@ CC_CAT=$(sqlite3 "$DB" "SELECT id FROM categories WHERE user_id=1 AND (name='信
 echo "== 2. 建资产 =="
 WALLET_RES=$(curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/assets" -d "{\"name\":\"钱包\",\"category_id\":$ASSET_CAT,\"current_value\":10000,\"currency\":\"CNY\"}")
 check "创建钱包资产 code=0" "0" "$(echo "$WALLET_RES" | jq -r '.code | floor')"
+check "创建钱包资产返回 id>0" "1" "$(echo "$WALLET_RES" | jq -r 'if (.data.id // 0) > 0 then 1 else 0 end')"
 CC_RES=$(curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/assets" -d "{\"name\":\"信用卡\",\"category_id\":$CC_CAT,\"current_value\":0,\"currency\":\"CNY\"}")
 check "创建信用卡资产 code=0" "0" "$(echo "$CC_RES" | jq -r '.code | floor')"
 # 用 sqlite3 直接取真实 id（避免依赖 API 返回）
@@ -123,7 +125,8 @@ test -n "$CC_ID" && test "$CC_ID" != "null"
 check "信用卡资产已落库" "0" "$?"
 
 echo "== 3. 记收入 500 → 余额 10500 =="
-curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/daily-expenses" -d "{\"asset_id\":$WALLET_ID,\"category_id\":$INCOME_CAT,\"expense_type\":\"income\",\"amount\":500,\"currency\":\"CNY\",\"expense_date\":\"2026-08-01\"}" >/dev/null
+INC_CREATE_RES=$(curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/daily-expenses" -d "{\"asset_id\":$WALLET_ID,\"category_id\":$INCOME_CAT,\"expense_type\":\"income\",\"amount\":500,\"currency\":\"CNY\",\"expense_date\":\"2026-08-01\"}")
+check "创建日常收入返回 id>0" "1" "$(echo "$INC_CREATE_RES" | jq -r 'if (.data.id // 0) > 0 then 1 else 0 end')"
 BAL=$(sqlite3 "$DB" "SELECT printf('%.1f', current_value) FROM assets WHERE id=$WALLET_ID")
 check "普通资产收入+500" "10500.0" "$BAL"
 LOG=$(sqlite3 "$DB" "SELECT printf('%.1f', delta) FROM asset_balance_logs WHERE source_type='daily_expense' ORDER BY id DESC LIMIT 1")

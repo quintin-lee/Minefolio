@@ -493,6 +493,7 @@ daily_expense_usecase_create(void*                             pool,
     if (cmd->expense_type && strcmp(cmd->expense_type, "expense") == 0) {
         (void)insight_usecase_notify_realtime(pool, cmd->user_id, cmd->ledger_id, NULL, NULL);
     }
+    out_res->id = expense_id;
     out_res->code = 0;
     return 0;
 }

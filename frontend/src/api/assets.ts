@@ -43,10 +43,10 @@ export const assetsApi = {
    * @param data.net_value 最新单位净值 (可选，用于投资品)
    * @param data.currency 币种代码 (如 'CNY', 'USD')
    * @param data.note 备注信息 (可选)
-   * @returns 空响应
+   * @returns 创建的资产 ID
    */
   create: (data: AssetInput, config?: AxiosRequestConfig) =>
-    http.post<void>('/assets', data, config),
+    http.post<{ id: number }>('/assets', data, config),
 
   /**
    * 更新指定资产或账户信息

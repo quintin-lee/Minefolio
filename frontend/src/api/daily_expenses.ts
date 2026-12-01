@@ -51,10 +51,10 @@ export const dailyExpensesApi = {
    * @param data.currency 币种代码 (默认 CNY)
    * @param data.note 备注说明 (可选)
    * @param data.tags 关联标签列表 (可选)
-   * @returns 空响应
+   * @returns 创建的收支记录 ID
    */
   create: (data: DailyExpenseInput, config?: AxiosRequestConfig) =>
-    http.post<void>('/daily-expenses', data, config),
+    http.post<{ id: number }>('/daily-expenses', data, config),
 
   /**
    * 修改日常收支记录
