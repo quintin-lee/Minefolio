@@ -10,12 +10,18 @@ include(FetchContent)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build static libraries by default" FORCE)
 set(BUILD_STATIC_LIBS ON CACHE BOOL "Build static libraries" FORCE)
 set(CSILK_BUILD_SHARED OFF CACHE BOOL "Build shared library (in addition to static)" FORCE)
+set(CSILK_ENABLE_DB            ON CACHE BOOL "Enable csilk DB drivers & migrations" FORCE)
+set(CSILK_ENABLE_AI            ON CACHE BOOL "Enable csilk AI LLM drivers & tool registry" FORCE)
+set(CSILK_ENABLE_MCP           ON CACHE BOOL "Enable csilk MCP server/client" FORCE)
+set(CSILK_ENABLE_WORKFLOW      ON CACHE BOOL "Enable csilk workflow/skill sandbox" FORCE)
+set(CSILK_ENABLE_OBSERVABILITY ON CACHE BOOL "Enable csilk observability & admin dashboard" FORCE)
+set(CSILK_ENABLE_CSV           ON CACHE BOOL "Enable csilk RFC 4180 CSV parser/serializer" FORCE)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(FETCHCONTENT_UPDATES_DISCONNECTED ON CACHE BOOL "Don't update already-populated dependencies" FORCE)
 
 # csilk 版本可通过 -DMINEFOLIO_CSILK_GIT_TAG=... 覆盖，便于升级演练与兼容性验证；
 # 本地 deps/csilk checkout 优先，逻辑保持不变（见 docs/design/csilk-dependency-contingency.md）。
-set(MINEFOLIO_CSILK_GIT_TAG "v1.2.0" CACHE STRING "csilk framework git tag/branch to fetch when no local checkout exists")
+set(MINEFOLIO_CSILK_GIT_TAG "v1.4.0" CACHE STRING "csilk framework git tag/branch to fetch when no local checkout exists")
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../deps/csilk/CMakeLists.txt")
     # Local deps/csilk checkout exists: use it directly without triggering an
     # offline FetchContent git-update check against GIT_TAG.

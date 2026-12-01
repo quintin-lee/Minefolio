@@ -10,7 +10,7 @@
 
 ## 0. 版本锁定机制
 
-- 默认版本：`v1.2.0`，定义在 `backend/CMakeLists.txt` 的 `MINEFOLIO_CSILK_GIT_TAG` 缓存变量。
+- 默认版本：`v1.4.0`，定义在 `backend/CMakeLists.txt` 的 `MINEFOLIO_CSILK_GIT_TAG` 缓存变量。
 - 本地优先：若 `deps/csilk/CMakeLists.txt` 存在，直接使用本地 checkout，不触发网络更新。
 - 升级演练：
   ```bash

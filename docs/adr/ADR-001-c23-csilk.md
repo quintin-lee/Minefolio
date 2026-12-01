@@ -16,8 +16,8 @@ Minefolio 是个人自托管财务系统，部署形态包括 Docker、NAS 与�
 ## 决策
 
 1. 使用 **C23**（GCC 14 / Clang 18）作为后端语言，编译期强检查（`-Wall -Wextra -Wpedantic`）。
-2. 使用作者自研的 **csilk v1.2.0** 作为 HTTP/DB/JSON/加密基础设施，通过 CMake `FetchContent` 引入；`deps/csilk` 本地 checkout 存在时优先使用本地版本。
-3. csilk 版本通过 `MINEFOLIO_CSILK_GIT_TAG` CMake 缓存变量锁定，默认 `v1.2.0`，可显式覆盖做升级演练。
+2. 使用作者自研的 **csilk v1.4.0** 作为 HTTP/DB/JSON/加密基础设施，通过 CMake `FetchContent` 引入；`deps/csilk` 本地 checkout 存在时优先使用本地版本。
+3. csilk 版本通过 `MINEFOLIO_CSILK_GIT_TAG` CMake 缓存变量锁定，默认 `v1.4.0`，可显式覆盖做升级演练。
 4. 业务代码与 csilk 的访问集中在少数边界：Controller（HTTP）、Repository（DB）、`common/response`（JSON 响应）、Middleware（鉴权/限流）；领域层与金融核心不直接依赖 csilk。
 
 ## 后果

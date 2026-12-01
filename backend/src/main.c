@@ -1,5 +1,5 @@
 #include "csilk/app/app.h"
-#include "csilk/app/admin.h"
+#include "csilk/observability/admin.h"
 #include "common/db.h"
 #include "config/key_manager.h"
 #include "middlewares/jwt_middleware.h"
