@@ -1,37 +1,9 @@
 #include "services/ai/workflows/financial_health.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
-#include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "common/db.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-static double
-fh_get_user_avg_monthly_burn(csilk_db_pool_t* pool, int64_t user_id)
-{
-    char uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    const char*   params[] = {uid_str, uid_str, uid_str, NULL};
-    csilk_json_t* res = csilk_db_query_param_json(
-        pool,
-        "SELECT AVG(monthly_sum) as avg_burn FROM ("
-        "  SELECT SUM(de.amount) as monthly_sum FROM daily_expenses de "
-        "  LEFT JOIN assets _ra ON de.asset_id = _ra.id "
-        "  WHERE de.user_id = ? AND de.expense_type = 'expense' "
-        "  AND " MF_RBAC_ASSET_UNMASKED_SQL(
-            "_ra") " "
-                   "  GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 7)"
-                   ") sub",
-        params);
-    double avg_burn = 0.0;
-    if (res && csilk_json_array_size(res) > 0) {
-        avg_burn = db_get_num(csilk_json_array_get(res, 0), "avg_burn");
-    }
-    if (res) {
-        csilk_json_free(res);
-    }
-    return avg_burn;
-}
 
 static double
 fh_get_asset_val(const csilk_json_t* a)
@@ -103,29 +75,8 @@ step_hs_collect(csilk_db_pool_t*    pool,
         csilk_json_free(arr);
     }
 
-    double avg_burn = fh_get_user_avg_monthly_burn(pool, user_id);
-    double avg_income = 0.0;
-    {
-        char uid2[32];
-        snprintf(uid2, sizeof(uid2), "%lld", (long long)user_id);
-        const char*   params2[] = {uid2, uid2, uid2, NULL};
-        csilk_json_t* rows = csilk_db_query_param_json(
-            pool,
-            "SELECT AVG(mv) as avg_income FROM ("
-            "  SELECT substr(CAST(de.expense_date AS TEXT),1,7) as ym, SUM(de.amount) as mv "
-            "  FROM daily_expenses de LEFT JOIN assets _ra ON de.asset_id = _ra.id "
-            "  WHERE de.user_id=? AND de.expense_type='income' AND de.amount>0 "
-            "  AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra") " "
-                                                       "  GROUP BY ym"
-                                                       ") t",
-            params2);
-        if (rows && csilk_json_array_size(rows) > 0) {
-            avg_income = db_get_num(csilk_json_array_get(rows, 0), "avg_income");
-        }
-        if (rows) {
-            csilk_json_free(rows);
-        }
-    }
+    double avg_burn = mf_ai_repo_avg_monthly_burn(pool, user_id);
+    double avg_income = mf_ai_repo_avg_monthly_income(pool, user_id, true);
     double savings_rate = 0.0;
     if (avg_income > 0.0) {
         savings_rate = (avg_income - avg_burn) / avg_income * 100.0;
@@ -506,7 +457,7 @@ step_ef_collect(csilk_db_pool_t*    pool,
             csilk_json_free(arr);
         }
     }
-    double monthly_burn = fh_get_user_avg_monthly_burn(pool, user_id);
+    double monthly_burn = mf_ai_repo_avg_monthly_burn(pool, user_id);
     int    target_months = 6;
     if (params) {
         double tv = db_get_num(params, "target_months");

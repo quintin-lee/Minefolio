@@ -1,6 +1,5 @@
 #include "services/ai/workflows/monthly_review.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
-#include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "common/db.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,33 +30,6 @@ mr_get_prev_month_str(const char* cur_month, char* out, size_t sz)
     } else {
         mr_get_current_month_str(out, sz);
     }
-}
-
-static double
-mr_get_user_avg_monthly_burn(csilk_db_pool_t* pool, int64_t user_id)
-{
-    char uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    const char*   params[] = {uid_str, uid_str, uid_str, NULL};
-    csilk_json_t* res = csilk_db_query_param_json(
-        pool,
-        "SELECT AVG(monthly_sum) as avg_burn FROM ("
-        "  SELECT SUM(de.amount) as monthly_sum FROM daily_expenses de "
-        "  LEFT JOIN assets _ra ON de.asset_id = _ra.id "
-        "  WHERE de.user_id = ? AND de.expense_type = 'expense' "
-        "  AND " MF_RBAC_ASSET_UNMASKED_SQL(
-            "_ra") " "
-                   "  GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 7)"
-                   ") sub",
-        params);
-    double avg_burn = 0.0;
-    if (res && csilk_json_array_size(res) > 0) {
-        avg_burn = db_get_num(csilk_json_array_get(res, 0), "avg_burn");
-    }
-    if (res) {
-        csilk_json_free(res);
-    }
-    return avg_burn;
 }
 
 static char*
@@ -256,7 +228,7 @@ step_mr_health(csilk_db_pool_t*    pool,
         }
     }
 
-    double avg_burn = mr_get_user_avg_monthly_burn(pool, user_id);
+    double avg_burn = mf_ai_repo_avg_monthly_burn(pool, user_id);
     if (avg_burn <= 0.0) {
         avg_burn = expense > 0.0 ? expense : 0.0;
     }

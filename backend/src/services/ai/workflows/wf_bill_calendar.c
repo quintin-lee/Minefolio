@@ -1,7 +1,6 @@
 #include "services/ai/workflows/cashflow_forecast.h"
 #include "services/ai/workflows/cashflow_forecast_common.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
-#include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "common/db.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,24 +23,11 @@ step_bc_collect(csilk_db_pool_t*    pool,
         return strdup("{\"error\":\"db not ready\"}");
     }
 
-    char uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    const char* p_uid[] = {uid_str, uid_str, uid_str, uid_str, uid_str, NULL};
-
     csilk_json_t* bills = csilk_json_array();
     double        total_monthly_bill = 0.0;
     int           bill_count = 0;
 
-    csilk_json_t* res = csilk_db_query_param_json(
-        pool,
-        "SELECT cs.id, cs.name, cs.expected_amount, cs.flow_type, cs.start_date, cs.note "
-        "FROM cashflow_schedules cs "
-        "LEFT JOIN assets sa ON cs.source_asset_id = sa.id "
-        "LEFT JOIN assets ta ON cs.target_asset_id = ta.id "
-        "WHERE cs.user_id=? AND cs.status='active' "
-        "AND " MF_RBAC_ASSET_UNMASKED_SQL("sa") " "
-        "AND " MF_RBAC_ASSET_UNMASKED_SQL("ta"),
-        p_uid);
+    csilk_json_t* res = mf_ai_repo_active_cashflow_schedules(pool, user_id);
     if (res && csilk_json_is_array(res)) {
         size_t n = csilk_json_array_size(res);
         for (size_t i = 0; i < n; i++) {
@@ -152,23 +138,7 @@ step_bc_collect(csilk_db_pool_t*    pool,
              tm_buf.tm_year + 1900,
              tm_buf.tm_mon + 1,
              tm_buf.tm_mday);
-    const char* p_since[] = {uid_str, since_d, uid_str, uid_str, NULL};
-    char        bc_sql[1536];
-    snprintf(bc_sql,
-             sizeof(bc_sql),
-             "SELECT de.category_id, COALESCE(c.name,'固定支出') as category_name, "
-             "de.amount, COUNT(*) as cnt, MAX(de.expense_date) as last_date, "
-             "%s as notes "
-             "FROM daily_expenses de LEFT JOIN categories c ON c.id=de.category_id "
-             "LEFT JOIN assets _ra ON de.asset_id=_ra.id "
-             "WHERE de.user_id=? AND de.expense_type='expense' AND de.expense_date >= ? "
-             "AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra") " "
-                                                      "GROUP BY de.category_id, c.name, de.amount "
-                                                      "HAVING COUNT(*) >= 2 ORDER BY cnt DESC "
-                                                      "LIMIT 10",
-             db_is_postgres() ? "STRING_AGG(de.note, ' | ')" : "GROUP_CONCAT(de.note, ' | ')");
-
-    csilk_json_t* res_rec = csilk_db_query_param_json(pool, bc_sql, p_since);
+    csilk_json_t* res_rec = mf_ai_repo_recurring_expenses_since(pool, user_id, since_d, 10);
     if (res_rec && csilk_json_is_array(res_rec)) {
         size_t n = csilk_json_array_size(res_rec);
         for (size_t i = 0; i < n; i++) {
@@ -184,9 +154,8 @@ step_bc_collect(csilk_db_pool_t*    pool,
             if (sscanf(last_d, "%d-%d-%d", &y, &m, &d) == 3 && d >= 1 && d <= 31) {
                 due_day = d;
             }
-            const char* cname = csilk_json_get_string(r, "category_name")
-                                    ? csilk_json_get_string(r, "category_name")
-                                    : "固定支出";
+            const char* raw_cname = csilk_json_get_string(r, "category_name");
+            const char* cname = (raw_cname && raw_cname[0]) ? raw_cname : "固定支出";
             const char* notes =
                 csilk_json_get_string(r, "notes") ? csilk_json_get_string(r, "notes") : "";
             char bill_title[128];

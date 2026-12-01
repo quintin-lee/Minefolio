@@ -25,15 +25,7 @@ step_gt_collect(csilk_db_pool_t*    pool,
     /* savings_goals 表由迁移 V009 统一管理（sql/migrations/{sqlite,postgres}/V009__savings_goals.sql），
      * 应用启动时 main.c 已执行迁移，此处无需内联建表。 */
 
-    char uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    const char*   p[] = {uid_str, NULL};
-    csilk_json_t* res =
-        csilk_db_query_param_json(pool,
-                                  "SELECT id, name, target_amount, current_amount, deadline, note "
-                                  "FROM savings_goals WHERE user_id=? "
-                                  "ORDER BY (deadline IS NULL), deadline ASC, id ASC",
-                                  p);
+    csilk_json_t* res = mf_ai_repo_savings_goals_list(pool, user_id);
 
     csilk_json_t* goals = csilk_json_array();
     double        total_target = 0, total_current = 0;

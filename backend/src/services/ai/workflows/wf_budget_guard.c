@@ -1,7 +1,6 @@
 #include "services/ai/workflows/cashflow_forecast.h"
 #include "services/ai/workflows/cashflow_forecast_common.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
-#include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "common/db.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,26 +46,7 @@ step_bg_collect(csilk_db_pool_t*    pool,
     }
 
     csilk_json_t* hist_avg_arr = csilk_json_array();
-    char          uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    const char*   p[] = {uid_str, pat, uid_str, uid_str, NULL};
-    csilk_json_t* res = csilk_db_query_param_json(
-        pool,
-        "SELECT category_id, COALESCE(category_name,'未分类') as category_name, "
-        "AVG(m_sum) as avg_amount FROM ("
-        "  SELECT daily_expenses.category_id, categories.name as category_name, "
-        "substr(CAST(daily_expenses.expense_date AS TEXT),1,7) as ym, SUM(daily_expenses.amount) "
-        "as m_sum "
-        "FROM daily_expenses "
-        "  LEFT JOIN categories ON categories.id = daily_expenses.category_id "
-        "  LEFT JOIN assets _ra ON daily_expenses.asset_id = _ra.id "
-        "  WHERE daily_expenses.user_id=? AND daily_expenses.expense_type='expense' AND "
-        "CAST(daily_expenses.expense_date AS TEXT) NOT LIKE ? "
-        "AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra") " "
-                                                 "  GROUP BY daily_expenses.category_id, "
-                                                 "categories.name, ym"
-                                                 ") sub GROUP BY category_id, category_name",
-        p);
+    csilk_json_t* res = mf_ai_repo_daily_expense_hist_avg_by_category(pool, user_id, pat);
     if (res && csilk_json_is_array(res)) {
         size_t n = csilk_json_array_size(res);
         for (size_t i = 0; i < n; i++) {

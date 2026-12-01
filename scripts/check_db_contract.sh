@@ -46,5 +46,15 @@ if [ -d "$REPO_DIR" ]; then
   fi
 fi
 
+WF_DIR="$ROOT_DIR/backend/src/services/ai/workflows"
+if [ -d "$WF_DIR" ]; then
+  WF_SQL_MATCHES=$(grep -rnE 'csilk_db_query_|csilk_db_exec_' "$WF_DIR" 2>/dev/null || true)
+  if [ -n "$WF_SQL_MATCHES" ]; then
+    echo "❌ Forbidden naked csilk_db_* SQL detected in AI workflows (use domain/ai/repository.h):"
+    echo "$WF_SQL_MATCHES"
+    exit 1
+  fi
+fi
+
 echo "✅ DB JSON stringification and unified SQL builder contract checks passed."
 exit 0

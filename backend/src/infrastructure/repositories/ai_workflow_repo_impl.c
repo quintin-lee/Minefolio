@@ -1,0 +1,272 @@
+/**
+ * @file ai_workflow_repo_impl.c
+ * @brief AI 工作流预采集与指标聚合仓储实现 (Infrastructure Layer)
+ */
+
+#include "infrastructure/repositories/ai_repo_impl.h"
+#include "infrastructure/repositories/account_permission_repo_impl.h"
+#include "common/db.h"
+#include <stdio.h>
+#include <string.h>
+
+static int
+clamp_limit(int limit, int min_val, int max_val, int def_val)
+{
+    if (limit <= 0) {
+        return def_val;
+    }
+    if (limit < min_val) {
+        return min_val;
+    }
+    if (limit > max_val) {
+        return max_val;
+    }
+    return limit;
+}
+
+double
+mf_ai_repo_avg_monthly_burn(void* pool, int64_t user_id)
+{
+    if (!pool || user_id <= 0) {
+        return 0.0;
+    }
+    char uid_str[32];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    const char*   params[] = {uid_str, uid_str, uid_str, NULL};
+    csilk_json_t* res = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "SELECT AVG(monthly_sum) as avg_burn FROM ("
+        "  SELECT SUM(de.amount) as monthly_sum FROM daily_expenses de "
+        "  LEFT JOIN assets _ra ON de.asset_id = _ra.id "
+        "  WHERE de.user_id = ? AND de.expense_type = 'expense' "
+        "  AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra") " "
+        "  GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 7)"
+        ") sub",
+        params);
+    double avg_burn = 0.0;
+    if (res && csilk_json_is_array(res) && csilk_json_array_size(res) > 0) {
+        avg_burn = db_get_num(csilk_json_array_get(res, 0), "avg_burn");
+    }
+    if (res) {
+        csilk_json_free(res);
+    }
+    return avg_burn;
+}
+
+double
+mf_ai_repo_avg_monthly_income(void* pool, int64_t user_id, bool positive_only)
+{
+    if (!pool || user_id <= 0) {
+        return 0.0;
+    }
+    char uid_str[32];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    const char* params[] = {uid_str, uid_str, uid_str, NULL};
+    const char* sql =
+        positive_only
+            ? "SELECT AVG(mv) as avg_income FROM ("
+              "  SELECT substr(CAST(de.expense_date AS TEXT),1,7) as ym, SUM(de.amount) as mv "
+              "  FROM daily_expenses de LEFT JOIN assets _ra ON de.asset_id = _ra.id "
+              "  WHERE de.user_id=? AND de.expense_type='income' AND de.amount>0 "
+              "  AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra") " "
+              "  GROUP BY ym"
+              ") t"
+            : "SELECT AVG(monthly_sum) as avg_income FROM ("
+              "  SELECT SUM(de.amount) as monthly_sum FROM daily_expenses de "
+              "  LEFT JOIN assets _ra ON de.asset_id = _ra.id "
+              "  WHERE de.user_id = ? AND de.expense_type = 'income' "
+              "  AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra") " "
+              "  GROUP BY substr(CAST(de.expense_date AS TEXT),1,7)) sub";
+    csilk_json_t* rows = csilk_db_query_param_json((csilk_db_pool_t*)pool, sql, params);
+    double        avg_income = 0.0;
+    if (rows && csilk_json_is_array(rows) && csilk_json_array_size(rows) > 0) {
+        avg_income = db_get_num(csilk_json_array_get(rows, 0), "avg_income");
+    }
+    if (rows) {
+        csilk_json_free(rows);
+    }
+    return avg_income;
+}
+
+csilk_json_t*
+mf_ai_repo_expenses_since(void* pool, int64_t user_id, const char* since_date, int limit)
+{
+    if (!pool || user_id <= 0 || !since_date || !since_date[0]) {
+        return NULL;
+    }
+    int  lim = clamp_limit(limit, 1, 2000, 500);
+    char uid_str[32];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    char sql[1024];
+    snprintf(sql,
+             sizeof(sql),
+             "SELECT de.id, de.amount, de.expense_date, de.note, "
+             "COALESCE(c.name,'未分类') as category_name, de.category_id "
+             "FROM daily_expenses de LEFT JOIN categories c ON c.id=de.category_id "
+             "LEFT JOIN assets _ra ON de.asset_id=_ra.id "
+             "WHERE de.user_id=? AND de.expense_type='expense' AND de.expense_date >= ? "
+             "AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra") " "
+             "ORDER BY de.expense_date DESC, de.id DESC LIMIT %d",
+             lim);
+    const char* params[] = {uid_str, since_date, uid_str, uid_str, NULL};
+    return csilk_db_query_param_json((csilk_db_pool_t*)pool, sql, params);
+}
+
+csilk_json_t*
+mf_ai_repo_expense_category_stats_since(void* pool, int64_t user_id, const char* since_date)
+{
+    if (!pool || user_id <= 0 || !since_date || !since_date[0]) {
+        return NULL;
+    }
+    char uid_str[32];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    const char* params[] = {uid_str, since_date, uid_str, uid_str, NULL};
+    return csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "SELECT de.category_id, COALESCE(c.name,'未分类') as category_name, "
+        "COUNT(*) as cnt, AVG(de.amount) as avg_amt, "
+        "AVG(de.amount*de.amount) as avg_sq "
+        "FROM daily_expenses de LEFT JOIN categories c ON c.id=de.category_id "
+        "LEFT JOIN assets _ra ON de.asset_id=_ra.id "
+        "WHERE de.user_id=? AND de.expense_type='expense' AND de.expense_date >= ? "
+        "AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra") " GROUP BY de.category_id, c.name",
+        params);
+}
+
+csilk_json_t*
+mf_ai_repo_transactions_since(void* pool, int64_t user_id, const char* since_date, int limit)
+{
+    if (!pool || user_id <= 0 || !since_date || !since_date[0]) {
+        return NULL;
+    }
+    int  lim = clamp_limit(limit, 1, 2000, 500);
+    char uid_str[32];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    char sql[1024];
+    snprintf(sql,
+             sizeof(sql),
+             "SELECT t.id, t.amount, t.transaction_type, t.note, t.transaction_date "
+             "FROM transactions t LEFT JOIN assets _ra ON t.asset_id=_ra.id "
+             "WHERE t.user_id=? AND t.transaction_date >= ? AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra")
+                 " ORDER BY t.transaction_date DESC LIMIT %d",
+             lim);
+    const char* params[] = {uid_str, since_date, uid_str, uid_str, NULL};
+    return csilk_db_query_param_json((csilk_db_pool_t*)pool, sql, params);
+}
+
+csilk_json_t*
+mf_ai_repo_active_cashflow_schedules(void* pool, int64_t user_id)
+{
+    if (!pool || user_id <= 0) {
+        return NULL;
+    }
+    char uid_str[32];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    const char* params[] = {uid_str, uid_str, uid_str, uid_str, uid_str, NULL};
+    return csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "SELECT cs.id, cs.name, cs.expected_amount, cs.flow_type, cs.start_date, cs.note "
+        "FROM cashflow_schedules cs "
+        "LEFT JOIN assets sa ON cs.source_asset_id = sa.id "
+        "LEFT JOIN assets ta ON cs.target_asset_id = ta.id "
+        "WHERE cs.user_id=? AND cs.status='active' "
+        "AND " MF_RBAC_ASSET_UNMASKED_SQL("sa") " "
+        "AND " MF_RBAC_ASSET_UNMASKED_SQL("ta"),
+        params);
+}
+
+csilk_json_t*
+mf_ai_repo_recurring_expenses_since(void* pool, int64_t user_id, const char* since_date, int limit)
+{
+    if (!pool || user_id <= 0 || !since_date || !since_date[0]) {
+        return NULL;
+    }
+    int  lim = clamp_limit(limit, 1, 200, 50);
+    char uid_str[32];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    char sql[1536];
+    snprintf(sql,
+             sizeof(sql),
+             "SELECT de.category_id, COALESCE(c.name,'') as category_name, "
+             "de.amount, COUNT(*) as cnt, MIN(de.expense_date) as first_date, "
+             "MAX(de.expense_date) as last_date, %s as notes "
+             "FROM daily_expenses de LEFT JOIN categories c ON c.id=de.category_id "
+             "LEFT JOIN assets _ra ON de.asset_id=_ra.id "
+             "WHERE de.user_id=? AND de.expense_type='expense' AND de.expense_date >= ? "
+             "AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra") " "
+             "GROUP BY de.category_id, c.name, de.amount "
+             "HAVING COUNT(*) >= 2 ORDER BY cnt DESC LIMIT %d",
+             db_is_postgres() ? "STRING_AGG(de.note, ' | ')" : "GROUP_CONCAT(de.note, ' | ')",
+             lim);
+    const char* params[] = {uid_str, since_date, uid_str, uid_str, NULL};
+    return csilk_db_query_param_json((csilk_db_pool_t*)pool, sql, params);
+}
+
+double
+mf_ai_repo_monthly_income_expenses_total(void* pool, int64_t user_id, const char* month_pattern)
+{
+    if (!pool || user_id <= 0 || !month_pattern || !month_pattern[0]) {
+        return 0.0;
+    }
+    char uid_str[32];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    const char*   params[] = {uid_str, month_pattern, uid_str, uid_str, NULL};
+    csilk_json_t* res = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "SELECT COALESCE(SUM(de.amount),0) as total FROM daily_expenses de "
+        "LEFT JOIN assets _ra ON de.asset_id = _ra.id "
+        "WHERE de.user_id=? AND de.expense_type='income' "
+        "AND CAST(de.expense_date AS TEXT) LIKE ? AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra"),
+        params);
+    double total = 0.0;
+    if (res && csilk_json_is_array(res) && csilk_json_array_size(res) > 0) {
+        total = db_get_num(csilk_json_array_get(res, 0), "total");
+    }
+    if (res) {
+        csilk_json_free(res);
+    }
+    return total;
+}
+
+int
+mf_ai_repo_monthly_tx_inflows(void*       pool,
+                              int64_t     user_id,
+                              const char* month_pattern,
+                              double*     out_total,
+                              int64_t*    out_count)
+{
+    if (out_total) {
+        *out_total = 0.0;
+    }
+    if (out_count) {
+        *out_count = 0;
+    }
+    if (!pool || user_id <= 0 || !month_pattern || !month_pattern[0]) {
+        return -1;
+    }
+    char uid_str[32];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    const char*   params[] = {uid_str, month_pattern, uid_str, uid_str, NULL};
+    csilk_json_t* res_tx = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "SELECT COALESCE(SUM(t.amount),0) as total, COUNT(*) as cnt "
+        "FROM transactions t LEFT JOIN assets _ra ON t.asset_id = _ra.id "
+        "WHERE t.user_id=? AND t.transaction_type IN "
+        "('income','deposit','transfer_in') AND CAST(t.transaction_date AS TEXT) LIKE ? "
+        "AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra"),
+        params);
+    if (!res_tx) {
+        return -1;
+    }
+    if (csilk_json_is_array(res_tx) && csilk_json_array_size(res_tx) > 0) {
+        const csilk_json_t* row = csilk_json_array_get(res_tx, 0);
+        if (out_total) {
+            *out_total = db_get_num(row, "total");
+        }
+        if (out_count) {
+            *out_count = db_get_int(row, "cnt");
+        }
+    }
+    csilk_json_free(res_tx);
+    return 0;
+}

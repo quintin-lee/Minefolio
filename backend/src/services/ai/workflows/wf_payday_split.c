@@ -1,7 +1,6 @@
 #include "services/ai/workflows/cashflow_forecast.h"
 #include "services/ai/workflows/cashflow_forecast_common.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
-#include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "common/db.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -30,42 +29,10 @@ step_payday_detect(csilk_db_pool_t*    pool,
     char pat[64];
     snprintf(pat, sizeof(pat), "%s%%", month);
 
-    double  income_de = 0.0, tx_inflows = 0.0;
+    double  income_de = mf_ai_repo_monthly_income_expenses_total(pool, user_id, pat);
+    double  tx_inflows = 0.0;
     int64_t tx_cnt = 0;
-
-    char uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    const char*   p[] = {uid_str, pat, uid_str, uid_str, NULL};
-    csilk_json_t* res = csilk_db_query_param_json(
-        pool,
-        "SELECT COALESCE(SUM(de.amount),0) as total FROM daily_expenses de "
-        "LEFT JOIN assets _ra ON de.asset_id = _ra.id "
-        "WHERE de.user_id=? AND de.expense_type='income' "
-        "AND CAST(de.expense_date AS TEXT) LIKE ? AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra"),
-        p);
-    if (res && csilk_json_array_size(res) > 0) {
-        income_de = db_get_num(csilk_json_array_get(res, 0), "total");
-    }
-    if (res) {
-        csilk_json_free(res);
-    }
-
-    csilk_json_t* res_tx = csilk_db_query_param_json(
-        pool,
-        "SELECT COALESCE(SUM(t.amount),0) as total, COUNT(*) as cnt "
-        "FROM transactions t LEFT JOIN assets _ra ON t.asset_id = _ra.id "
-        "WHERE t.user_id=? AND t.transaction_type IN "
-        "('income','deposit','transfer_in') AND CAST(t.transaction_date AS TEXT) LIKE ? "
-        "AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra"),
-        p);
-    if (res_tx && csilk_json_array_size(res_tx) > 0) {
-        const csilk_json_t* row = csilk_json_array_get(res_tx, 0);
-        tx_inflows = db_get_num(row, "total");
-        tx_cnt = db_get_int(row, "cnt");
-    }
-    if (res_tx) {
-        csilk_json_free(res_tx);
-    }
+    (void)mf_ai_repo_monthly_tx_inflows(pool, user_id, pat, &tx_inflows, &tx_cnt);
 
     double        liquid_cash = 0.0;
     int64_t       tot = 0;

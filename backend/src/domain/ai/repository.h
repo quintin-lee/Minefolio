@@ -9,6 +9,7 @@
 #pragma once
 
 #include "csilk/csilk.h"
+#include <stdbool.h>
 #include <stdint.h>
 
 /**
@@ -169,3 +170,57 @@ csilk_json_t* mf_ai_repo_daily_expense_get(void* pool, int64_t user_id, int64_t 
  * @brief 标记指定用户消息中的草稿操作为已执行 (executed)
  */
 int mf_ai_repo_mark_draft_executed(void* pool, int64_t user_id, const char* draft_token);
+
+/**
+ * @brief 查询用户日常消费的月均支出总额（按月聚合均值，RBAC 过滤未脱敏资产）
+ */
+double mf_ai_repo_avg_monthly_burn(void* pool, int64_t user_id);
+
+/**
+ * @brief 查询用户日常收入的月均总额（positive_only 为真时仅统计 amount > 0 的记录）
+ */
+double mf_ai_repo_avg_monthly_income(void* pool, int64_t user_id, bool positive_only);
+
+/**
+ * @brief 查询指定日期起的近期日常消费流水（含分类名，RBAC 过滤）
+ */
+csilk_json_t*
+mf_ai_repo_expenses_since(void* pool, int64_t user_id, const char* since_date, int limit);
+
+/**
+ * @brief 查询指定日期起按分类聚合的消费统计（次数、均值、平方均值）
+ */
+csilk_json_t*
+mf_ai_repo_expense_category_stats_since(void* pool, int64_t user_id, const char* since_date);
+
+/**
+ * @brief 查询指定日期起的近期投资/账户交易流水（RBAC 过滤）
+ */
+csilk_json_t*
+mf_ai_repo_transactions_since(void* pool, int64_t user_id, const char* since_date, int limit);
+
+/**
+ * @brief 查询用户处于 active 状态的周期性现金流排期（双资产 RBAC 过滤）
+ */
+csilk_json_t* mf_ai_repo_active_cashflow_schedules(void* pool, int64_t user_id);
+
+/**
+ * @brief 查询指定日期起同分类同金额出现 >= 2 次的疑似固定/订阅支出分组
+ */
+csilk_json_t*
+mf_ai_repo_recurring_expenses_since(void* pool, int64_t user_id, const char* since_date, int limit);
+
+/**
+ * @brief 查询指定月份模式（如 "2026-12%"）的日常收入总额（RBAC 过滤）
+ */
+double
+mf_ai_repo_monthly_income_expenses_total(void* pool, int64_t user_id, const char* month_pattern);
+
+/**
+ * @brief 查询指定月份模式（如 "2026-12%"）的收入/充值/转入交易总额与笔数（RBAC 过滤）
+ */
+int mf_ai_repo_monthly_tx_inflows(void*       pool,
+                                  int64_t     user_id,
+                                  const char* month_pattern,
+                                  double*     out_total,
+                                  int64_t*    out_count);
