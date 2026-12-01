@@ -7,6 +7,7 @@
 #include "core/financial/currency.h"
 #include "core/financial/price.h"
 #include "core/financial/quantity.h"
+#include "domain/portfolio/entity.h"
 #include <stdbool.h>
 
 /**
@@ -44,6 +45,14 @@ int portfolio_usecase_get_dashboard_summary(void*                        db_pool
                                             portfolio_usecase_result_t*  out_res);
 
 /**
+ * @brief 计算单只资产指定净值日的当日盈亏（含跨币种成交流水归一化及滞后净值回退）
+ */
+int portfolio_usecase_compute_asset_daily_pnl(void*              pool,
+                                              int64_t            user_id,
+                                              mf_holding_item_t* io_item,
+                                              const char*        today_date);
+
+/**
  * @brief 计算并持久化单只资产在指定净值日的当日盈亏记录
  */
 int portfolio_usecase_record_asset_daily_pnl(void*       pool,
@@ -75,8 +84,5 @@ int portfolio_usecase_get_daily_pnl_history(void*                        db_pool
  * @param out_days_written 输出写入天数（可为 NULL）
  * @return 0 成功；-1 失败
  */
-int portfolio_usecase_rebuild_asset_daily_pnl(void*       pool,
-                                              int64_t     user_id,
-                                              int64_t     asset_id,
-                                              const char* from_date,
-                                              int*        out_days_written);
+int portfolio_usecase_rebuild_asset_daily_pnl(
+    void* pool, int64_t user_id, int64_t asset_id, const char* from_date, int* out_days_written);

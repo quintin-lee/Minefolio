@@ -251,18 +251,21 @@ market_apply_quote_tx(void*                    pool,
                 return -1;
             }
         }
-        if (decimal_is_positive(p_prev.unit_price)) {
-            portfolio_usecase_record_asset_daily_pnl(db_pool,
-                                                     user_id,
-                                                     ledger_id,
-                                                     asset_id,
-                                                     nav_date,
-                                                     qty,
-                                                     p_prev,
-                                                     p_new,
-                                                     asset_cur,
-                                                     q->is_estimated);
-        }
+    }
+    /* 当日清仓（qty==0）但今日盘中存在成交时仍需写入 holding_daily_pnl，故移出 qty_val>0 分支 */
+    if (decimal_is_positive(p_prev.unit_price)) {
+        quantity_t qty = quantity_zero();
+        quantity_from_double(qty_val > 0.0 ? qty_val : 0.0, 4, &qty);
+        portfolio_usecase_record_asset_daily_pnl(db_pool,
+                                                 user_id,
+                                                 ledger_id,
+                                                 asset_id,
+                                                 nav_date,
+                                                 qty,
+                                                 p_prev,
+                                                 p_new,
+                                                 asset_cur,
+                                                 q->is_estimated);
     }
 
     const char* inv_date = strcmp(nav_date, today) < 0 ? nav_date : today;
@@ -792,7 +795,8 @@ market_usecase_get_indices(void*                    pool,
                 latest_ts = cand;
             }
         }
-        csilk_json_add_string(root, "updated_at", (latest_ts && latest_ts[0]) ? latest_ts : updated_at_str);
+        csilk_json_add_string(
+            root, "updated_at", (latest_ts && latest_ts[0]) ? latest_ts : updated_at_str);
         csilk_json_add_array(root, "indices", db_rows);
     } else {
         csilk_json_add_string(root, "updated_at", updated_at_str);
@@ -1042,8 +1046,8 @@ backfill_single_asset_internal(void*                    pool,
                 if (bars[i].close_price <= 0.0 || strlen(bars[i].date) < 10) {
                     continue;
                 }
-                currency_t bcur =
-                    currency_from_str(bars[i].currency[0] ? bars[i].currency : currency_code(&asset_cur));
+                currency_t bcur = currency_from_str(
+                    bars[i].currency[0] ? bars[i].currency : currency_code(&asset_cur));
                 double c_px = bars[i].close_price;
                 double p_px = bars[i].prev_close;
                 if (!currency_equals(bcur, asset_cur)) {
@@ -1270,12 +1274,8 @@ market_usecase_backfill_all_history(void*                    pool,
                 pct = 95;
             }
             char msg[160];
-            snprintf(msg,
-                     sizeof(msg),
-                     "正在回补历史净值 (%zu/%zu): %s",
-                     i + 1,
-                     n,
-                     aname ? aname : "");
+            snprintf(
+                msg, sizeof(msg), "正在回补历史净值 (%zu/%zu): %s", i + 1, n, aname ? aname : "");
             mf_async_task_update_progress(pool, task_id, pct, msg);
         }
 

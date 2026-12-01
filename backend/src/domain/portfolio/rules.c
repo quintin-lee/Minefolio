@@ -319,13 +319,15 @@ mf_portfolio_rule_calc_daily_pnl(mf_holding_item_t*                items,
 
     for (size_t i = 0; i < item_count; i++) {
         mf_holding_item_t* it = &items[i];
-        it->nav_updated_today =
-            (today_date && today_date[0] && it->nav_date[0] && strcmp(it->nav_date, today_date) == 0);
+        it->nav_updated_today = (today_date && today_date[0] && it->nav_date[0] &&
+                                 strcmp(it->nav_date, today_date) == 0);
         it->has_daily_pnl = false;
         it->prev_market_value = money_zero(it->currency);
         it->daily_pnl = money_zero(it->currency);
         it->daily_pnl_pct = 0.0;
 
+        quantity_t post_buy_qty = quantity_zero();
+        quantity_t post_sell_qty = quantity_zero();
         quantity_t day_buy_qty = quantity_zero();
         money_t    day_buy_cost = money_zero(it->currency);
         quantity_t day_sell_qty = quantity_zero();
@@ -335,8 +337,22 @@ mf_portfolio_rule_calc_daily_pnl(mf_holding_item_t*                items,
         if (events && event_count > 0 && it->nav_date[0] != '\0') {
             for (size_t j = 0; j < event_count; j++) {
                 const mf_portfolio_trade_event_t* ev = &events[j];
-                if (ev->asset_id != it->asset_id || !ev->tx_date[0] ||
-                    strcmp(ev->tx_date, it->nav_date) != 0) {
+                if (ev->asset_id != it->asset_id || !ev->tx_date[0]) {
+                    continue;
+                }
+                int date_cmp = strcmp(ev->tx_date, it->nav_date);
+                if (date_cmp > 0) {
+                    /* nav_date 之后发生的交易（如今日行情同步前已成交）不计入 nav_date 当日，
+                     * 汇总后统一回退以还原 nav_date 当日收盘真实份额 */
+                    if (strcmp(ev->type, "buy") == 0 && quantity_is_positive(ev->quantity)) {
+                        quantity_add(post_buy_qty, ev->quantity, &post_buy_qty);
+                    } else if (strcmp(ev->type, "sell") == 0 &&
+                               quantity_is_positive(ev->quantity)) {
+                        quantity_add(post_sell_qty, ev->quantity, &post_sell_qty);
+                    }
+                    continue;
+                }
+                if (date_cmp != 0) {
                     continue;
                 }
 
@@ -377,20 +393,28 @@ mf_portfolio_rule_calc_daily_pnl(mf_holding_item_t*                items,
             }
         }
 
-        /* 昨日持仓份额 = 当前份额 - 当日买入份额 + 当日卖出份额 */
-        quantity_t prev_qty = it->quantity;
+        /* nav_date 当日收盘份额 = 当前份额 - (nav_date 之后买入) + (nav_date 之后卖出) */
+        quantity_t eval_qty = it->quantity;
+        if (quantity_sub(eval_qty, post_buy_qty, &eval_qty) != DECIMAL_OK ||
+            quantity_add(eval_qty, post_sell_qty, &eval_qty) != DECIMAL_OK ||
+            quantity_is_negative(eval_qty)) {
+            eval_qty = quantity_zero();
+        }
+
+        /* 昨日持仓份额 = nav_date 当日收盘份额 - 当日买入份额 + 当日卖出份额 */
+        quantity_t prev_qty = eval_qty;
         if (quantity_sub(prev_qty, day_buy_qty, &prev_qty) != DECIMAL_OK ||
             quantity_add(prev_qty, day_sell_qty, &prev_qty) != DECIMAL_OK ||
             quantity_is_negative(prev_qty)) {
             prev_qty = quantity_zero();
         }
 
-        /* 若昨日与今日份额均为 0 且今日无成交现金流，不计算当日盈亏 */
-        if (!quantity_is_positive(it->quantity) && !quantity_is_positive(prev_qty)) {
+        /* 若昨日与评估日份额均为 0，不计算当日盈亏 */
+        if (!quantity_is_positive(eval_qty) && !quantity_is_positive(prev_qty)) {
             continue;
         }
-        /* 今日有仓位时需具备有效净值；昨日有仓位时需具备昨日净值基线 */
-        if (quantity_is_positive(it->quantity) && !decimal_is_positive(it->net_value.unit_price)) {
+        /* 评估日有仓位时需具备有效净值；昨日有仓位时需具备昨日净值基线 */
+        if (quantity_is_positive(eval_qty) && !decimal_is_positive(it->net_value.unit_price)) {
             continue;
         }
         if (quantity_is_positive(prev_qty) && !decimal_is_positive(it->prev_net_value.unit_price)) {
@@ -398,8 +422,8 @@ mf_portfolio_rule_calc_daily_pnl(mf_holding_item_t*                items,
         }
 
         money_t curr_mv = money_zero(it->currency);
-        if (quantity_is_positive(it->quantity) &&
-            price_times_quantity(it->net_value, it->quantity, &curr_mv) != DECIMAL_OK) {
+        if (quantity_is_positive(eval_qty) &&
+            price_times_quantity(it->net_value, eval_qty, &curr_mv) != DECIMAL_OK) {
             continue;
         }
         if (money_is_zero(it->market_value) && quantity_is_positive(it->quantity)) {
@@ -543,7 +567,8 @@ mf_portfolio_rule_replay_daily_pnl(int64_t                           asset_id,
                              decimal_is_positive(last_price.unit_price);
 
         if (has_bar || cleared_today) {
-            price_t eff_prev = decimal_is_positive(last_price.unit_price) ? last_price : bar_prev;
+            price_t eff_prev =
+                (has_bar && decimal_is_positive(bar_prev.unit_price)) ? bar_prev : last_price;
             price_t eff_curr = has_bar ? curr_nav : last_trade_price;
 
             if (!from_date || !from_date[0] || strcmp(cur_date, from_date) >= 0) {
@@ -561,7 +586,7 @@ mf_portfolio_rule_replay_daily_pnl(int64_t                           asset_id,
 
                 if (item.has_daily_pnl) {
                     if (*out_count >= cap) {
-                        size_t new_cap = cap * 2;
+                        size_t                        new_cap = cap * 2;
                         mf_portfolio_daily_pnl_row_t* grown =
                             realloc(rows, new_cap * sizeof(mf_portfolio_daily_pnl_row_t));
                         if (!grown) {
@@ -622,18 +647,25 @@ mf_portfolio_rule_aggregate_summary(const mf_holding_item_t*  items,
         return 0;
     }
 
-    /* 统计活跃持仓、今日更新进度及最新净值日 */
+    /* 统计活跃持仓、今日更新进度及最新净值日（已清仓但具备当日盈亏的标的亦计入最新日期判定） */
+    bool any_today = false;
     for (size_t i = 0; i < item_count; i++) {
-        if (!quantity_is_positive(items[i].quantity)) {
+        bool is_open = quantity_is_positive(items[i].quantity);
+        if (!is_open && !items[i].has_daily_pnl) {
             continue;
         }
-        out_summary->active_holding_count++;
-        if (items[i].nav_updated_today) {
-            if (items[i].is_estimated) {
-                out_summary->estimated_today_count++;
-            } else {
-                out_summary->updated_today_count++;
+        if (is_open) {
+            out_summary->active_holding_count++;
+            if (items[i].nav_updated_today) {
+                if (items[i].is_estimated) {
+                    out_summary->estimated_today_count++;
+                } else {
+                    out_summary->updated_today_count++;
+                }
             }
+        }
+        if (items[i].nav_updated_today) {
+            any_today = true;
         }
         if (items[i].nav_date[0] != '\0' &&
             (out_summary->latest_nav_date[0] == '\0' ||
@@ -644,8 +676,6 @@ mf_portfolio_rule_aggregate_summary(const mf_holding_item_t*  items,
                      items[i].nav_date);
         }
     }
-
-    bool any_today = (out_summary->updated_today_count + out_summary->estimated_today_count) > 0;
 
     /* 先按原币种累加后再做一次性汇率折算，避免逐笔独立折算四舍五入产生累加尾差。 */
     summary_currency_bucket_t* buckets =
