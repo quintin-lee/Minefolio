@@ -144,11 +144,31 @@ mf_ai_trace_stats(csilk_db_pool_t* pool, int64_t user_id)
 int64_t
 mf_ai_trace_save(csilk_db_pool_t* pool, ai_trace_t* t)
 {
+    if (!pool || !t || t->user_id <= 0) {
+        return 0;
+    }
+    if (t->id > 0) {
+        return t->id;
+    }
+
     char uid[32] = {0}, sid[32] = {0}, pt[32] = {0}, ct[32] = {0}, tt[32] = {0};
     char lat[32] = {0}, ftt[32] = {0}, tps[64] = {0}, cost[64] = {0};
     char temp[32] = {0}, mtt[32] = {0}, tp[32] = {0};
 
     snprintf(uid, sizeof(uid), "%lld", (long long)t->user_id);
+
+    csilk_json_t* uchk = csilk_db_query_param_json(
+        pool, "SELECT 1 AS hit FROM users WHERE id=? LIMIT 1", (const char*[]){uid, NULL});
+    int user_exists = (uchk && csilk_json_array_size(uchk) > 0);
+    if (uchk) {
+        csilk_json_free(uchk);
+    }
+    if (!user_exists) {
+        CSILK_LOG_W("mf_ai_trace_save: user_id=%lld not found in users, skipping trace save",
+                    (long long)t->user_id);
+        return 0;
+    }
+
     snprintf(sid, sizeof(sid), "%lld", (long long)t->session_id);
     snprintf(pt, sizeof(pt), "%d", t->prompt_tokens);
     snprintf(ct, sizeof(ct), "%d", t->completion_tokens);
@@ -190,13 +210,15 @@ mf_ai_trace_save(csilk_db_pool_t* pool, ai_trace_t* t)
         meta_final = strdup("{}");
     }
 
-    const char* sql = "INSERT INTO ai_traces "
-                      "(user_id, session_id, provider, model, input_messages, output_content, "
-                      "system_prompt, prompt_tokens, completion_tokens, total_tokens, "
-                      "latency_ms, first_token_ms, tokens_per_sec, cost_usd, "
-                      "temperature, max_tokens, top_p, status, error_message, metadata) "
-                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                      "RETURNING id";
+    const char* sql =
+        "INSERT INTO ai_traces "
+        "(user_id, session_id, provider, model, input_messages, output_content, "
+        "system_prompt, prompt_tokens, completion_tokens, total_tokens, "
+        "latency_ms, first_token_ms, tokens_per_sec, cost_usd, "
+        "temperature, max_tokens, top_p, status, error_message, metadata) "
+        "VALUES (?, NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+        "?, ?, ?, ?, ?, ?, ?) "
+        "RETURNING id";
 
     const char* err_msg =
         (strcmp(t->status, "ok") == 0) ? "" : (t->error_message[0] ? t->error_message : "");
@@ -233,6 +255,9 @@ mf_ai_trace_save(csilk_db_pool_t* pool, ai_trace_t* t)
     int64_t       id = 0;
     if (r && csilk_json_array_size(r) > 0) {
         id = db_get_int(csilk_json_array_get(r, 0), "id");
+    }
+    if (id > 0) {
+        t->id = id;
     }
     CSILK_LOG_I("mf_ai_trace_save: id=%lld", (long long)id);
     csilk_json_free(r);

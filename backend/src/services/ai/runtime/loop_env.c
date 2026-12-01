@@ -543,7 +543,14 @@ loop_prepare_env(ai_runtime_context_t*         ctx,
         env->trace = ai_trace_create(ctx->user_id, ctx->session_id);
         if (env->trace) {
             env->auto_created_trace = 1;
+        }
+    }
+    if (env->trace) {
+        if (!env->trace->provider[0] || !env->trace->model[0]) {
             ai_trace_set_provider(env->trace, env->prov->id, env->model);
+        }
+        if (env->trace->max_tokens == 0 && env->trace->temperature == 0.0 &&
+            env->trace->top_p == 0.0) {
             ai_trace_set_params(env->trace, ctx->temperature, ctx->max_tokens, ctx->top_p);
         }
     }

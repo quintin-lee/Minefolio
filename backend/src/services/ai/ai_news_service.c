@@ -51,6 +51,38 @@ resolve_user_ledger_id(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id
     return def_id;
 }
 
+static int64_t
+resolve_digest_user_id(csilk_db_pool_t* pool, int64_t preferred_user_id)
+{
+    if (!pool) {
+        return 0;
+    }
+    if (preferred_user_id > 0) {
+        char uid_str[32];
+        snprintf(uid_str, sizeof(uid_str), "%lld", (long long)preferred_user_id);
+        csilk_json_t* row = csilk_db_query_param_json(
+            pool, "SELECT id FROM users WHERE id=? LIMIT 1", (const char*[]){uid_str, NULL});
+        int found = (row && csilk_json_array_size(row) > 0);
+        if (row) {
+            csilk_json_free(row);
+        }
+        if (found) {
+            return preferred_user_id;
+        }
+    }
+    csilk_json_t* row = csilk_db_query_json(
+        pool,
+        "SELECT id FROM users ORDER BY CASE WHEN role='admin' THEN 0 ELSE 1 END, id ASC LIMIT 1");
+    int64_t uid = 0;
+    if (row && csilk_json_array_size(row) > 0) {
+        uid = db_get_int(csilk_json_array_get(row, 0), "id");
+    }
+    if (row) {
+        csilk_json_free(row);
+    }
+    return uid;
+}
+
 int
 ai_news_mask_portfolio(const csilk_json_t* assets_json,
                        csilk_json_t**      out_masked_json,
@@ -123,8 +155,11 @@ ai_news_mask_portfolio(const csilk_json_t* assets_json,
     return 0;
 }
 
-csilk_json_t*
-ai_news_get_or_create_digest(csilk_db_pool_t* pool, const char* report_date, int force_refresh)
+static csilk_json_t*
+ai_news_get_or_create_digest_for_user(csilk_db_pool_t* pool,
+                                      int64_t          user_id,
+                                      const char*      report_date,
+                                      int              force_refresh)
 {
     if (!pool) {
         return NULL;
@@ -170,43 +205,53 @@ ai_news_get_or_create_digest(csilk_db_pool_t* pool, const char* report_date, int
         "## 行业板块影响\n"
         "(列举3-5个主要受影响板块，标明板块名、利好/利空/中性，以及核心驱动逻辑)";
 
-    ai_runtime_context_t ctx;
-    ai_runtime_context_init(&ctx);
-    ctx.user_id = 1;
-    ctx.session_id = 0;
-    ctx.limits.max_iterations = 2;
-    ctx.limits.token_budget = 8192;
-    ctx.temperature = 0.3;
-    ctx.max_tokens = 1024;
+    int64_t             digest_uid = resolve_digest_user_id(pool, user_id);
+    char                model_used[128] = {0};
+    ai_runtime_result_t res = {0};
 
-    /* 获取默认模型 */
-    {
-        ai_config_t* acfg = ai_config_acquire();
-        if (acfg && acfg->default_model[0]) {
-            snprintf(ctx.model_name, sizeof(ctx.model_name), "%s", acfg->default_model);
+    if (digest_uid > 0) {
+        ai_runtime_context_t ctx;
+        ai_runtime_context_init(&ctx);
+        ctx.user_id = digest_uid;
+        ctx.session_id = 0;
+        ctx.limits.max_iterations = 2;
+        ctx.limits.token_budget = 8192;
+        ctx.temperature = 0.3;
+        ctx.max_tokens = 1024;
+
+        /* 获取默认模型 */
+        {
+            ai_config_t* acfg = ai_config_acquire();
+            if (acfg && acfg->default_model[0]) {
+                snprintf(ctx.model_name, sizeof(ctx.model_name), "%s", acfg->default_model);
+                snprintf(model_used, sizeof(model_used), "%s", acfg->default_model);
+            }
+            if (acfg) {
+                ai_config_release(acfg);
+            }
         }
-        if (acfg) {
-            ai_config_release(acfg);
+
+        csilk_json_t* msgs = ctx.messages;
+        csilk_json_t* sys = csilk_json_object();
+        csilk_json_add_string(sys, "role", "system");
+        csilk_json_add_string(sys, "content", DIGEST_SYSTEM_PROMPT);
+        csilk_json_array_append(msgs, sys);
+
+        csilk_json_t* usr = csilk_json_object();
+        csilk_json_add_string(usr, "role", "user");
+        csilk_json_add_string(usr, "content", news_text);
+        csilk_json_array_append(msgs, usr);
+        ctx.messages = msgs;
+
+        ai_trace_t* trace = NULL;
+        res = ai_runtime_execute(pool, &ctx, &trace);
+        ai_runtime_context_free(&ctx);
+        if (trace) {
+            ai_trace_destroy(trace);
         }
-    }
-
-    csilk_json_t* msgs = ctx.messages;
-    csilk_json_t* sys = csilk_json_object();
-    csilk_json_add_string(sys, "role", "system");
-    csilk_json_add_string(sys, "content", DIGEST_SYSTEM_PROMPT);
-    csilk_json_array_append(msgs, sys);
-
-    csilk_json_t* usr = csilk_json_object();
-    csilk_json_add_string(usr, "role", "user");
-    csilk_json_add_string(usr, "content", news_text);
-    csilk_json_array_append(msgs, usr);
-    ctx.messages = msgs;
-
-    ai_trace_t*         trace = NULL;
-    ai_runtime_result_t res = ai_runtime_execute(pool, &ctx, &trace);
-    ai_runtime_context_free(&ctx);
-    if (trace) {
-        ai_trace_destroy(trace);
+    } else {
+        CSILK_LOG_W(
+            "ai_news_get_or_create_digest: no valid user in users table, using fallback digest");
     }
 
     char title_buf[128];
@@ -235,7 +280,7 @@ ai_news_get_or_create_digest(csilk_db_pool_t* pool, const char* report_date, int
         "sector_impacts=excluded.sector_impacts, "
         "model_used=excluded.model_used, token_cost=excluded.token_cost",
         (const char*[]){
-            date_buf, title_buf, macro_summary, sector_impacts, ctx.model_name, cost_buf, NULL});
+            date_buf, title_buf, macro_summary, sector_impacts, model_used, cost_buf, NULL});
 
     free(res.final_content);
 
@@ -254,6 +299,12 @@ ai_news_get_or_create_digest(csilk_db_pool_t* pool, const char* report_date, int
         csilk_json_free(created);
     }
     return NULL;
+}
+
+csilk_json_t*
+ai_news_get_or_create_digest(csilk_db_pool_t* pool, const char* report_date, int force_refresh)
+{
+    return ai_news_get_or_create_digest_for_user(pool, 0, report_date, force_refresh);
 }
 
 /* 后台 worker 参数（堆分配，detached 线程使用） */
@@ -287,7 +338,7 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
     snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
 
     /* 1. 获取 Stage 1 全局公共大盘摘要 */
-    csilk_json_t* digest = ai_news_get_or_create_digest(pool, date_str, 0);
+    csilk_json_t* digest = ai_news_get_or_create_digest_for_user(pool, user_id, date_str, 0);
     int64_t       digest_id = 0;
     const char*   macro_summary = NULL;
     const char*   sector_impacts = NULL;
@@ -483,7 +534,7 @@ ai_news_list_ledger_paged(csilk_db_pool_t* pool,
     snprintf(lim_str, sizeof(lim_str), "%d", limit);
     snprintf(off_str, sizeof(off_str), "%d", offset);
 
-    int64_t total = 0;
+    int64_t       total = 0;
     csilk_json_t* c_rows = csilk_db_query_param_json(
         pool,
         "SELECT COUNT(*) AS cnt FROM ai_news_reports WHERE user_id=? AND (? <= 0 OR ledger_id=?)",
@@ -498,12 +549,11 @@ ai_news_list_ledger_paged(csilk_db_pool_t* pool,
         *out_total = total;
     }
 
-    const char* sql =
-        "SELECT id, user_id, ledger_id, report_date, digest_id, title, summary, "
-        "       holdings_snapshot, affected_assets, model_used, token_cost, status, "
-        "error_msg, created_at "
-        "FROM ai_news_reports WHERE user_id=? AND (? <= 0 OR ledger_id=?) "
-        "ORDER BY report_date DESC LIMIT ? OFFSET ?";
+    const char*   sql = "SELECT id, user_id, ledger_id, report_date, digest_id, title, summary, "
+                        "       holdings_snapshot, affected_assets, model_used, token_cost, status, "
+                        "error_msg, created_at "
+                        "FROM ai_news_reports WHERE user_id=? AND (? <= 0 OR ledger_id=?) "
+                        "ORDER BY report_date DESC LIMIT ? OFFSET ?";
     csilk_json_t* rows = csilk_db_query_param_json(
         pool, sql, (const char*[]){uid_str, lid_str, lid_str, lim_str, off_str, NULL});
 
