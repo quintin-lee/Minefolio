@@ -117,6 +117,14 @@ services:
       sleep 1 &&
       cd /app &&
       exec env DISPLAY=:99 LD_PRELOAD=./libnapcat_launcher.so /opt/QQ/qq --no-sandbox"
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f napcat >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    mem_limit: 1024m
+    cpus: 1.0
     restart: unless-stopped
 
   # IM 网关服务 (桥接 NapCat 与 Minefolio)
@@ -143,6 +151,14 @@ services:
     depends_on:
       - minefolio
       - napcat
+    healthcheck:
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    mem_limit: 256m
+    cpus: 0.5
     restart: unless-stopped
 
   # 微信 iLink 用户级独立实例网关 (每实例独立子进程与 state 目录)
@@ -162,6 +178,14 @@ services:
       - ilink_state:/state
     depends_on:
       - minefolio
+    healthcheck:
+      test: ["CMD-SHELL", "kill -0 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    mem_limit: 512m
+    cpus: 1.0
     restart: unless-stopped
 
 volumes:

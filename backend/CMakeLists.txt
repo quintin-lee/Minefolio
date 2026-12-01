@@ -82,11 +82,22 @@ target_compile_definitions(minefolio_core PUBLIC
     _GNU_SOURCE
     MINEFOLIO_VERSION="${PROJECT_VERSION}"
 )
-target_compile_options(minefolio_core PRIVATE -Wall -Wextra -Wpedantic -Wno-unused-parameter)
+target_compile_options(minefolio_core PRIVATE
+    -Wall -Wextra -Wpedantic -Wno-unused-parameter
+    -fstack-protector-strong -Wformat -Wformat-security
+    $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=2>
+)
 target_link_libraries(minefolio_core PUBLIC csilk crypto CURL::libcurl ${PQ_LIBRARIES} m)
 
 add_executable(minefolio src/main.c)
-target_compile_options(minefolio PRIVATE -Wall -Wextra -Wpedantic -Wno-unused-parameter)
+target_compile_options(minefolio PRIVATE
+    -Wall -Wextra -Wpedantic -Wno-unused-parameter
+    -fstack-protector-strong -Wformat -Wformat-security
+    $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=2>
+)
+if(UNIX AND NOT APPLE)
+    target_link_options(minefolio PRIVATE -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack)
+endif()
 target_link_libraries(minefolio PRIVATE minefolio_core)
 
 # ---------------------------------------------------------------------------
@@ -102,7 +113,14 @@ target_link_libraries(minefolio PRIVATE minefolio_core)
 # 使 `docker exec minefolio /usr/local/bin/reset-password ...` 可直接用于后台维护。
 # ---------------------------------------------------------------------------
 add_executable(reset-password tools/reset-password.c)
-target_compile_options(reset-password PRIVATE -Wall -Wextra -Wpedantic -Wno-unused-parameter)
+target_compile_options(reset-password PRIVATE
+    -Wall -Wextra -Wpedantic -Wno-unused-parameter
+    -fstack-protector-strong -Wformat -Wformat-security
+    $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=2>
+)
+if(UNIX AND NOT APPLE)
+    target_link_options(reset-password PRIVATE -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack)
+endif()
 target_link_libraries(reset-password PRIVATE csilk crypto pthread ${PQ_LIBRARIES})
 
 add_executable(delete-user
@@ -117,7 +135,14 @@ if(PQ_INCLUDE_DIRS)
     target_include_directories(delete-user PRIVATE ${PQ_INCLUDE_DIRS})
 endif()
 target_compile_definitions(delete-user PRIVATE _GNU_SOURCE)
-target_compile_options(delete-user PRIVATE -Wall -Wextra -Wpedantic -Wno-unused-parameter)
+target_compile_options(delete-user PRIVATE
+    -Wall -Wextra -Wpedantic -Wno-unused-parameter
+    -fstack-protector-strong -Wformat -Wformat-security
+    $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=2>
+)
+if(UNIX AND NOT APPLE)
+    target_link_options(delete-user PRIVATE -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack)
+endif()
 target_link_libraries(delete-user PRIVATE csilk crypto pthread sqlite3 ${PQ_LIBRARIES})
 
 # ---------------------------------------------------------------------------
@@ -148,9 +173,9 @@ if(CLANG_FORMAT_EXE)
             COMMENT "Checking source formatting"
             VERBATIM
         )
-        add_custom_target(format_sources ALL DEPENDS "${FORMAT_STAMP}")
-        add_dependencies(minefolio_core format_sources)
-        add_dependencies(minefolio format_sources)
+        # Opt-in manual target (`cmake --build build --target format_sources`) so normal builds
+        # never mutate tracked source files in-place.
+        add_custom_target(format_sources DEPENDS "${FORMAT_STAMP}")
     else()
         message(STATUS "no sources to format - skipping pre-build auto-format")
     endif()

@@ -227,6 +227,18 @@ main(int argc, char** argv)
         return 1;
     }
     {
+        char        openapi_buf[16] = {0};
+        const char* openapi_val =
+            config_env_get("ENABLE_OPENAPI", openapi_buf, sizeof(openapi_buf), NULL);
+        int openapi_on = (openapi_val && (strcmp(openapi_val, "1") == 0 ||
+                                          strcasecmp(openapi_val, "true") == 0 ||
+                                          strcasecmp(openapi_val, "yes") == 0 ||
+                                          strcasecmp(openapi_val, "on") == 0))
+                             ? 1
+                             : 0;
+        csilk_app_enable_openapi(app, openapi_on);
+    }
+    {
         csilk_config_t* scfg_wrap = csilk_app_config(app);
         if (scfg_wrap) {
             csilk_server_config_t scfg = scfg_wrap->server;
