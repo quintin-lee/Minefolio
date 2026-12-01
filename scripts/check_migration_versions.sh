@@ -87,6 +87,7 @@ DDL_EXCEPTIONS[014]=1   # sqlite: transfers rewrite for from/to_tx_id; postgres:
 DDL_EXCEPTIONS[018]=1   # sqlite: partial rewrite; postgres: targeted ALTER TABLE
 DDL_EXCEPTIONS[028]=1   # sqlite: partial rewrite; postgres: targeted ALTER TABLE
 DDL_EXCEPTIONS[032]=1   # postgres: batch ALTER; sqlite: minimal
+DDL_EXCEPTIONS[047]=1   # postgres: numeric/decimal column widening; sqlite: dynamic typing no-op
 
 sdir="$MIGRATION_ROOT/sqlite"
 odir="$MIGRATION_ROOT/postgres"

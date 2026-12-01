@@ -87,9 +87,9 @@ CREATE TABLE IF NOT EXISTS asset_price_history (
     id           BIGSERIAL PRIMARY KEY,
     asset_id     BIGINT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
     price_date   DATE NOT NULL,
-    price        DOUBLE PRECISION NOT NULL,
+    price        NUMERIC(28,8) NOT NULL,
     currency     VARCHAR(16) DEFAULT 'CNY',
-    prev_price   DECIMAL(18,4) NOT NULL DEFAULT 0,
+    prev_price   NUMERIC(28,8) NOT NULL DEFAULT 0,
     is_estimated INTEGER NOT NULL DEFAULT 0,
     price_source TEXT NOT NULL DEFAULT '',
     created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -287,8 +287,8 @@ CREATE TABLE IF NOT EXISTS savings_goals (
     id             BIGSERIAL PRIMARY KEY,
     user_id        BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     name           TEXT NOT NULL,
-    target_amount  DOUBLE PRECISION NOT NULL,
-    current_amount DOUBLE PRECISION NOT NULL DEFAULT 0,
+    target_amount  NUMERIC(20,4) NOT NULL,
+    current_amount NUMERIC(20,4) NOT NULL DEFAULT 0,
     deadline       TEXT,
     note           TEXT,
     created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -342,9 +342,9 @@ CREATE TABLE IF NOT EXISTS dca_plans (
     name VARCHAR(128) NOT NULL,
     frequency VARCHAR(32) NOT NULL DEFAULT 'monthly', -- 'weekly', 'biweekly', 'monthly'
     day_of_period INT NOT NULL DEFAULT 1,            -- 周几(1-7) 或 每月几号(1-31)
-    amount DOUBLE PRECISION NOT NULL,
-    target_profit_rate DOUBLE PRECISION DEFAULT 0,    -- 目标止盈率(如 0.15 表示 15%)
-    target_total_amount DOUBLE PRECISION DEFAULT 0,
+    amount NUMERIC(20,4) NOT NULL,
+    target_profit_rate NUMERIC(18,6) DEFAULT 0,       -- 目标止盈率(如 0.15 表示 15%)
+    target_total_amount NUMERIC(20,4) DEFAULT 0,
     target_total_periods INT DEFAULT 0,
     status VARCHAR(32) NOT NULL DEFAULT 'active',     -- 'active', 'paused', 'completed'
     note TEXT DEFAULT '',
@@ -360,10 +360,10 @@ CREATE TABLE IF NOT EXISTS dca_executions (
     plan_id BIGINT NOT NULL REFERENCES dca_plans(id) ON DELETE CASCADE,
     user_id BIGINT NOT NULL REFERENCES users(id),
     period_date VARCHAR(16) NOT NULL,                -- YYYY-MM-DD
-    planned_amount DOUBLE PRECISION NOT NULL,
-    actual_amount DOUBLE PRECISION DEFAULT 0,
-    executed_price DOUBLE PRECISION DEFAULT 0,
-    executed_quantity DOUBLE PRECISION DEFAULT 0,
+    planned_amount NUMERIC(20,4) NOT NULL,
+    actual_amount NUMERIC(20,4) DEFAULT 0,
+    executed_price NUMERIC(28,8) DEFAULT 0,
+    executed_quantity NUMERIC(28,8) DEFAULT 0,
     transaction_id BIGINT DEFAULT NULL REFERENCES transactions(id),
     status VARCHAR(32) NOT NULL DEFAULT 'pending',   -- 'pending', 'confirmed', 'skipped'
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -384,7 +384,7 @@ CREATE TABLE IF NOT EXISTS cashflow_schedules (
     frequency VARCHAR(32) NOT NULL DEFAULT 'monthly',  -- 'once', 'monthly', 'quarterly', 'semi_annual', 'annual'
     start_date VARCHAR(16) NOT NULL,                 -- YYYY-MM-DD
     end_date VARCHAR(16) DEFAULT '',                 -- YYYY-MM-DD (可选)
-    expected_amount DOUBLE PRECISION NOT NULL,
+    expected_amount NUMERIC(20,4) NOT NULL,
     status VARCHAR(32) NOT NULL DEFAULT 'active',    -- 'active', 'completed', 'cancelled'
     note TEXT DEFAULT '',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -448,7 +448,7 @@ CREATE TABLE IF NOT EXISTS exchange_rates (
     id               BIGSERIAL PRIMARY KEY,
     base_currency    VARCHAR(10) NOT NULL,
     target_currency  VARCHAR(10) NOT NULL,
-    rate             DOUBLE PRECISION NOT NULL,
+    rate             NUMERIC(18,6) NOT NULL,
     updated_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     manual           INTEGER NOT NULL DEFAULT 0,
     CONSTRAINT uq_exchange_rates UNIQUE (base_currency, target_currency)
@@ -461,7 +461,7 @@ CREATE TABLE IF NOT EXISTS exchange_rate_history (
     rate_date        VARCHAR(10) NOT NULL,
     base_currency    VARCHAR(10) NOT NULL DEFAULT 'CNY',
     target_currency  VARCHAR(10) NOT NULL,
-    rate             DOUBLE PRECISION NOT NULL,
+    rate             NUMERIC(18,6) NOT NULL,
     created_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_fx_history UNIQUE (rate_date, base_currency, target_currency)
 );
@@ -473,13 +473,13 @@ CREATE TABLE IF NOT EXISTS market_indices (
     name            VARCHAR(64) NOT NULL,
     category        VARCHAR(32) NOT NULL,
     region_flag     VARCHAR(16) NOT NULL,
-    current_price   DOUBLE PRECISION NOT NULL DEFAULT 0,
-    change_amount   DOUBLE PRECISION NOT NULL DEFAULT 0,
-    change_percent  DOUBLE PRECISION NOT NULL DEFAULT 0,
-    prev_close      DOUBLE PRECISION NOT NULL DEFAULT 0,
-    open_price      DOUBLE PRECISION NOT NULL DEFAULT 0,
-    high_price      DOUBLE PRECISION NOT NULL DEFAULT 0,
-    low_price       DOUBLE PRECISION NOT NULL DEFAULT 0,
+    current_price   NUMERIC(20,4) NOT NULL DEFAULT 0,
+    change_amount   NUMERIC(20,4) NOT NULL DEFAULT 0,
+    change_percent  NUMERIC(20,4) NOT NULL DEFAULT 0,
+    prev_close      NUMERIC(20,4) NOT NULL DEFAULT 0,
+    open_price      NUMERIC(20,4) NOT NULL DEFAULT 0,
+    high_price      NUMERIC(20,4) NOT NULL DEFAULT 0,
+    low_price       NUMERIC(20,4) NOT NULL DEFAULT 0,
     currency        VARCHAR(16) NOT NULL DEFAULT 'CNY',
     quote_time      VARCHAR(32) NOT NULL DEFAULT '',
     sparkline       TEXT NOT NULL DEFAULT '[]',
@@ -535,7 +535,7 @@ CREATE TABLE IF NOT EXISTS ledger_snapshots (
 CREATE INDEX IF NOT EXISTS idx_snapshots_lookup 
     ON ledger_snapshots(user_id, asset_id, snapshot_date DESC);
 
-ALTER TABLE transactions ADD COLUMN IF NOT EXISTS fx_rate_to_cny DOUBLE PRECISION DEFAULT 1.0;
+ALTER TABLE transactions ADD COLUMN IF NOT EXISTS fx_rate_to_cny NUMERIC(18,6) DEFAULT 1.0;
 
 UPDATE transactions SET fx_rate_to_cny = 1.0 
 WHERE asset_id IN (SELECT id FROM assets WHERE currency = 'CNY');
@@ -878,8 +878,8 @@ CREATE TABLE IF NOT EXISTS budgets (
     user_id             BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     ledger_id           BIGINT NOT NULL DEFAULT 0,
     category_id         BIGINT NOT NULL DEFAULT 0,
-    monthly_limit       DOUBLE PRECISION NOT NULL CHECK (monthly_limit > 0),
-    alert_threshold_pct DOUBLE PRECISION NOT NULL DEFAULT 80.0,
+    monthly_limit       NUMERIC(20,4) NOT NULL CHECK (monthly_limit > 0),
+    alert_threshold_pct NUMERIC(10,4) NOT NULL DEFAULT 80.0,
     note                TEXT NOT NULL DEFAULT '',
     created_at          TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at          TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -896,9 +896,9 @@ CREATE TABLE IF NOT EXISTS holding_daily_pnl (
     ledger_id         BIGINT NOT NULL DEFAULT 0,
     asset_id          BIGINT NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
     pnl_date          TEXT NOT NULL,
-    quantity          DECIMAL(18,4) NOT NULL DEFAULT 0,
-    prev_net_value    DECIMAL(18,4) NOT NULL DEFAULT 0,
-    net_value         DECIMAL(18,4) NOT NULL DEFAULT 0,
+    quantity          NUMERIC(28,8) NOT NULL DEFAULT 0,
+    prev_net_value    NUMERIC(28,8) NOT NULL DEFAULT 0,
+    net_value         NUMERIC(28,8) NOT NULL DEFAULT 0,
     prev_market_value DECIMAL(18,2) NOT NULL DEFAULT 0,
     market_value      DECIMAL(18,2) NOT NULL DEFAULT 0,
     daily_pnl         DECIMAL(18,2) NOT NULL DEFAULT 0,
