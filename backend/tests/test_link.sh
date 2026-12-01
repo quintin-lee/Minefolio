@@ -802,8 +802,18 @@ DB_ACCT_NAME=$(sqlite3 "$DB" "SELECT name FROM accounts WHERE id=$NEW_ACCT_ID AN
 check "新账户落库" "招行储蓄卡" "$DB_ACCT_NAME"
 
 # 5. 创建重名账户 → 1004 冲突
-DUP_ACCT_CODE=$(curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/accounts" -d '{"name":"招行储蓄卡","institution":"bank_card"}' | jq -r '.code | floor')
+DUP_ACCT_RES=$(curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/accounts" -d '{"name":"招行储蓄卡","institution":"bank_card"}')
+DUP_ACCT_CODE=$(echo "$DUP_ACCT_RES" | jq -r '.code | floor')
+DUP_ACCT_MSG=$(echo "$DUP_ACCT_RES" | jq -r '.message // ""')
 check "重名账户 code=1004" "1004" "$DUP_ACCT_CODE"
+check "重名账户提示含同名账户" "1" "$(echo "$DUP_ACCT_MSG" | grep -c '同名账户' || echo 0)"
+
+# 5b. 更新重名为已存在账户名 → 1004 冲突（非 1003）
+DUP_UPD_RES=$(curl -s -X PUT -H "$AUTH" -H "Content-Type: application/json" "$BASE/accounts/$NEW_ACCT_ID" -d '{"name":"默认账户"}')
+DUP_UPD_CODE=$(echo "$DUP_UPD_RES" | jq -r '.code | floor')
+DUP_UPD_MSG=$(echo "$DUP_UPD_RES" | jq -r '.message // ""')
+check "更新重名账户 code=1004" "1004" "$DUP_UPD_CODE"
+check "更新重名账户提示含同名账户" "1" "$(echo "$DUP_UPD_MSG" | grep -c '同名账户' || echo 0)"
 
 # 6. 更新账户（归档）
 ARCH_CODE=$(curl -s -X PUT -H "$AUTH" -H "Content-Type: application/json" "$BASE/accounts/$NEW_ACCT_ID" -d '{"archived":true,"institution":"platform"}' | jq -r '.code | floor')

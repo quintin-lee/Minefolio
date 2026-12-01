@@ -104,6 +104,7 @@ int main(void) {
     // Duplicate name conflict in same ledger
     rc = account_usecase_create(pool, &cmd_ok, &res);
     assert(rc != 0 && res.code == 1004);
+    assert(strstr(res.message, "同名账户") != NULL);
     printf("  [OK] account_usecase_create duplicate name rejected with 1004\n");
 
     // 4. Test account_usecase_query
@@ -158,6 +159,17 @@ int main(void) {
     assert(strcmp(csilk_json_get_string(row, "note"), "主薪资卡") == 0);
     csilk_json_free(got);
     printf("  [OK] account_usecase_update updated attributes\n");
+
+    // Re-updating with own current name succeeds
+    rc = account_usecase_update(pool, &upd_cmd, &res);
+    assert(rc == 0 && res.code == 0);
+
+    // Updating to another existing account name in same ledger fails with 1004
+    upd_cmd.name = "默认账户";
+    rc = account_usecase_update(pool, &upd_cmd, &res);
+    assert(rc != 0 && res.code == 1004 && strstr(res.message, "同名账户") != NULL);
+    upd_cmd.name = "招商银行工资卡";
+    printf("  [OK] account_usecase_update duplicate name rejected with 1004\n");
 
     // Update non-existent
     upd_cmd.id = 999999;
