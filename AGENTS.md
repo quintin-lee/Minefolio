@@ -103,6 +103,8 @@ Migration `V019__ai_consumed_nonces.sql` adds `ai_consumed_nonces` (per-instance
 
 `application/{asset,market}/usecases.c` MUST perform aggregation/arithmetic in `decimal_t` (128-bit fixed-point, `core/financial/decimal.h`) and convert to double only at the JSON DTO boundary (`mf_round_to_decimals`). `test_financial_precision_edge` pins float-accumulation regressions; do not reintroduce `double` accumulation loops in use cases.
 
+**⚠️ 已知边界缺口（2026-12-01 代码复核）**：128 位保证从定点核心入口起算。`application/transaction/commands.h` 的 `create_tx_cmd_t` / `update_tx_cmd_t` 的 `amount` / `price` / `quantity` / `fee` 目前仍是 `double` 入参，经 `money_from_double()` 转换后才进入定点链路，因此 HTTP 请求到命令结构体这一段仍存在二进制浮点表示误差。新增写入端点时优先使用定点/十进制字符串入参；详见 `docs/adr/ADR-002-fixed-point-financial-core.md` 决策第 6 条。
+
 ### File Upload — mkstemps Temporary Parsing
 
 `services/file_parser.c` writes uploaded bytes to `mkstemps`-created temp files (mode 0600, auto-unlinked) instead of predictable `/tmp` paths — no symlink races. New parsing entry points must follow `file_parser.h` temp-file contract.
@@ -280,6 +282,7 @@ cmake --build backend/build --parallel && npm --prefix frontend run build
 
 - **Every handwritten code file MUST stay strictly under 800 lines** (`backend/src/**/*.{c,h}`, `backend/tools/*.c`, `frontend/src/**/*.{ts,vue}`). When a module approaches or exceeds 800 lines, split cohesive sub-responsibilities into dedicated modules (e.g., `usecases_*.c`, `user_purge_*.c`, view composables/dialogs) instead of appending to monoliths.
 - Exempt only auto-generated declarations (`frontend/src/components*.d.ts`, `frontend/src/auto-imports*.d.ts`, `frontend/src/db/generated/**`) and SQL schemas/migrations.
+- **⚠️ 现状（2026-12-01 代码复核）**：该约束目前**未由 CI 门禁强制执行**，且已有约 32 个手写文件超过 800 行（不含自动生成的 `sql-wasm-base64.ts`）。超限最严重者：`application/portfolio/usecases.c`(1419)、`core/financial/decimal.c`(1355)、`application/market/usecases.c`(1318)、`application/asset/usecases.c`(1007)、`frontend/src/types/index.ts`(1003)、`application/transaction/usecases.c`(1003) 等。**新增或修改代码时应主动拆分，不要让超限文件继续增长**；长期方案是加 CI 行数门禁并分批拆分存量文件。
 
 ### C — Repository Pattern & Unified SQL Builder (STRICT)
 
@@ -447,6 +450,8 @@ try {
 ```
 Do NOT mask a successful server response with stale local data — only use local fallback when the online request actually fails.
 
+> **⚠️ 离线同步幂等性缺口（2026-12-01 代码复核）**：`frontend/src/sync/SyncEngine.ts` 的 `pushLocal()` 在推送 create 操作时，若服务端已成功落库但响应在网络层丢失，队列项会保留并重试，可能导致**重复入账**。后端 `ledger_types.h` 虽预留了 `idempotency_key` 字段，但全仓未实际使用；写入端点也没有基于客户端请求 ID 的去重。移动端新增/修改写路径时请勿依赖"重试天然安全"这一假设；长期方案是为队列项生成稳定的客户端幂等键并在服务端写入端点校验去重。
+
 ### Frontend — Mobile Server Address Configuration
 
 Mobile users can customize the backend server address (e.g. LAN IP `http://192.168.1.100:8080` or domain reverse proxy) at runtime:
@@ -503,6 +508,8 @@ Mobile users can customize the backend server address (e.g. LAN IP `http://192.1
 - （c）保持现状，并在部署文档中明确标注"汇率同步仅支持单实例部署"。
 
 本次改动仅为文档标注，不做代码改造。
+
+> **2026-12-01 代码复核补充**：该限制至今仍存在，`docker-compose.yml` 的默认部署也是单后端实例，与假设一致。若未来横向扩容后端副本，不同实例的 `g_rates[]` 会出现估值分歧——同一笔境外资产在不同实例折算出的净资产可能不同。上述（a）（b）（c）三方案均未落地，扩容前必须二选一实施。
 
 ## Runtime / Tooling Preferences
 
