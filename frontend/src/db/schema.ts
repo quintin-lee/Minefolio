@@ -93,6 +93,7 @@ CREATE TABLE IF NOT EXISTS transactions (
   currency         TEXT DEFAULT 'CNY',
   transaction_date TEXT NOT NULL,
   note             TEXT,
+  is_opening       INTEGER DEFAULT 0,
   created_at       TEXT,
   updated_at       TEXT,
   __deleted        INTEGER DEFAULT 0
@@ -243,6 +244,7 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
     'currency',
     'transaction_date',
     'note',
+    'is_opening',
     'created_at',
     'updated_at',
   ],

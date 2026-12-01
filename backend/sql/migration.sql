@@ -115,7 +115,8 @@ CREATE TABLE IF NOT EXISTS transactions (
     note             TEXT,
     created_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     ledger_id        INTEGER,
-    fx_rate_to_cny   REAL DEFAULT 1.0
+    fx_rate_to_cny   REAL DEFAULT 1.0,
+    is_opening       INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS transfers (
@@ -919,6 +920,7 @@ CREATE TABLE IF NOT EXISTS holding_daily_pnl (
     fx_rate_to_cny    DECIMAL(18,6) NOT NULL DEFAULT 1.0,
     daily_pnl_cny     DECIMAL(18,2) NOT NULL DEFAULT 0,
     is_estimated      INTEGER NOT NULL DEFAULT 0,
+    is_opening_day    INTEGER NOT NULL DEFAULT 0,
     updated_at        TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(user_id, asset_id, pnl_date)
 );
