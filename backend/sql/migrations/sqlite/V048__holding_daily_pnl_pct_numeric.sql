@@ -1,0 +1,6 @@
+-- V048__holding_daily_pnl_pct_numeric.sql (SQLite)
+--
+-- SQLite stores numbers with dynamic manifest typing and preserves
+-- exact decimal string values natively without precision loss.
+-- This migration exists to keep SQLite and PostgreSQL version numbers
+-- aligned for the csilk migration engine.

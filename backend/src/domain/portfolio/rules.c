@@ -326,6 +326,7 @@ mf_portfolio_rule_calc_daily_pnl(mf_holding_item_t*                items,
         it->prev_market_value = money_zero(it->currency);
         it->daily_pnl = money_zero(it->currency);
         it->daily_pnl_pct = 0.0;
+        it->daily_pnl_pct_dec = percentage_zero();
 
         quantity_t post_buy_qty = quantity_zero();
         quantity_t post_sell_qty = quantity_zero();
@@ -471,6 +472,7 @@ mf_portfolio_rule_calc_daily_pnl(mf_holding_item_t*                items,
         if (money_is_positive(denom)) {
             percentage_t pct;
             if (percentage_calc(pnl, denom, 4, ROUND_HALF_UP, &pct) == DECIMAL_OK) {
+                it->daily_pnl_pct_dec = pct;
                 it->daily_pnl_pct = percentage_to_double(pct);
             }
         }
@@ -624,6 +626,7 @@ mf_portfolio_rule_replay_daily_pnl(int64_t                           asset_id,
                     dst->market_value = item.market_value;
                     dst->daily_pnl = item.daily_pnl;
                     dst->daily_pnl_pct = item.daily_pnl_pct;
+                    dst->daily_pnl_pct_dec = item.daily_pnl_pct_dec;
                     dst->is_estimated = is_est;
                     dst->is_opening_day = item.is_opening_day;
                 }

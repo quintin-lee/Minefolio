@@ -384,6 +384,7 @@ portfolio_usecase_get_holdings(void*                        db_pool,
             items[j].prev_market_value = daily_items[j].prev_market_value;
             items[j].daily_pnl = daily_items[j].daily_pnl;
             items[j].daily_pnl_pct = daily_items[j].daily_pnl_pct;
+            items[j].daily_pnl_pct_dec = daily_items[j].daily_pnl_pct_dec;
         }
         free(daily_items);
     } else {
@@ -884,10 +885,12 @@ persist_daily_pnl_row(void*                               pool,
         }
     }
 
-    char      qty_str[64], prev_nv_str[64], nv_str[64];
-    char      prev_mv_str[64], mv_str[64], pnl_str[64], pct_str[64], pnl_cny_str[64];
-    decimal_t pct_dec = decimal_zero();
-    decimal_from_double(row->daily_pnl_pct, 4, &pct_dec);
+    char         qty_str[64], prev_nv_str[64], nv_str[64];
+    char         prev_mv_str[64], mv_str[64], pnl_str[64], pct_str[64], pnl_cny_str[64];
+    percentage_t eff_pct = row->daily_pnl_pct_dec;
+    if (decimal_is_zero(eff_pct.percent) && row->daily_pnl_pct != 0.0) {
+        percentage_from_double(row->daily_pnl_pct, 4, &eff_pct);
+    }
 
     quantity_to_string_fixed(row->quantity, 8, qty_str, sizeof(qty_str));
     price_to_string_fixed(row->prev_net_value, 8, prev_nv_str, sizeof(prev_nv_str));
@@ -895,7 +898,7 @@ persist_daily_pnl_row(void*                               pool,
     money_to_string(row->prev_market_value, prev_mv_str, sizeof(prev_mv_str));
     money_to_string(row->market_value, mv_str, sizeof(mv_str));
     money_to_string(row->daily_pnl, pnl_str, sizeof(pnl_str));
-    decimal_to_string_fixed(pct_dec, 4, pct_str, sizeof(pct_str));
+    percentage_to_string_fixed(eff_pct, 4, pct_str, sizeof(pct_str));
     money_to_string(daily_pnl_cny_m, pnl_cny_str, sizeof(pnl_cny_str));
 
     return portfolio_repo_upsert_daily_pnl(pool,
@@ -1011,6 +1014,7 @@ portfolio_usecase_record_asset_daily_pnl(void*       pool,
     row.market_value = item.market_value;
     row.daily_pnl = item.daily_pnl;
     row.daily_pnl_pct = item.daily_pnl_pct;
+    row.daily_pnl_pct_dec = item.daily_pnl_pct_dec;
     row.is_estimated = is_estimated;
     row.is_opening_day = item.is_opening_day;
 
@@ -1349,8 +1353,9 @@ portfolio_usecase_get_daily_pnl_history(void*                        db_pool,
             csilk_json_add_number(
                 it, "net_value", mf_round_to_decimals(price_to_double(row_nv), 4));
             csilk_json_add_number(it, "daily_pnl", mf_round_to_decimals(raw_pnl, 2));
+            percentage_t row_pct = db_get_percentage(r, "daily_pnl_pct");
             csilk_json_add_number(
-                it, "daily_pnl_pct", mf_round_to_decimals(db_get_num(r, "daily_pnl_pct"), 2));
+                it, "daily_pnl_pct", mf_round_to_decimals(percentage_to_double(row_pct), 2));
             csilk_json_add_number(
                 it, "daily_pnl_base", mf_round_to_decimals(money_to_double(conv_pnl), 2));
             csilk_json_add_bool(it, "is_estimated", est);

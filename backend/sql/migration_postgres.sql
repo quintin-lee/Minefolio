@@ -902,7 +902,7 @@ CREATE TABLE IF NOT EXISTS holding_daily_pnl (
     prev_market_value DECIMAL(18,2) NOT NULL DEFAULT 0,
     market_value      DECIMAL(18,2) NOT NULL DEFAULT 0,
     daily_pnl         DECIMAL(18,2) NOT NULL DEFAULT 0,
-    daily_pnl_pct     DECIMAL(10,4) NOT NULL DEFAULT 0,
+    daily_pnl_pct     NUMERIC(18,4) NOT NULL DEFAULT 0,
     currency          TEXT NOT NULL DEFAULT 'CNY',
     fx_rate_to_cny    DECIMAL(18,6) NOT NULL DEFAULT 1.0,
     daily_pnl_cny     DECIMAL(18,2) NOT NULL DEFAULT 0,
