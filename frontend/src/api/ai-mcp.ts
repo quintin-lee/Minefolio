@@ -102,7 +102,15 @@ export async function getMcpServerTools(id: number): Promise<McpServerTool[]> {
  */
 export async function testMcpServer(id: number): Promise<McpTestResult> {
   const payload = await http.post<McpTestResult | AsyncTaskSubmission>(`/ai/mcp/servers/${id}/test`)
-  return resolveMaybeAsync<McpTestResult>(payload, { timeoutMs: 90000 })
+  const res = await resolveMaybeAsync<McpTestResult>(payload, { timeoutMs: 90000 })
+  const toolCount = res?.tool_count ?? res?.tools?.length ?? 0
+  const ok = res?.success ?? (res?.status === 'ok' || typeof res?.tool_count === 'number')
+  return {
+    ...res,
+    success: Boolean(ok),
+    status: res?.status ?? (ok ? 'ok' : 'error'),
+    tool_count: toolCount,
+  }
 }
 
 /**

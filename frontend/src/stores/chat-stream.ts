@@ -545,6 +545,7 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
           workflow_id: workflowId,
           session_id: originSessionId ?? undefined,
           params,
+          privacy_mode: ctx.effectivePrivacyMode.value,
         },
         signal,
       ),

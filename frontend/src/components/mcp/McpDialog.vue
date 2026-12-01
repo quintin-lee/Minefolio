@@ -143,8 +143,8 @@
               >
                 {{ testResult.success || testResult.status === 'ok' ? '探活成功' : '探活失败' }}
               </el-tag>
-              <span v-if="testResult.tools" class="result-metric">
-                发现 {{ testResult.tools.length }} 个可用工具
+              <span v-if="testResult.tools || testResult.tool_count != null" class="result-metric">
+                发现 {{ testResult.tool_count ?? testResult.tools?.length ?? 0 }} 个可用工具
               </span>
             </div>
 
@@ -369,7 +369,8 @@ async function handleRunTest() {
     const res = await testMcpServer(currentServerId.value)
     testResult.value = res
     if (res.success || res.status === 'ok') {
-      ElMessage.success(`探活成功，发现 ${res.tools?.length || 0} 个可用工具`)
+      const count = res.tool_count ?? res.tools?.length ?? 0
+      ElMessage.success(`探活成功，发现 ${count} 个可用工具`)
     } else {
       ElMessage.warning(res.message || '探活返回异常')
     }

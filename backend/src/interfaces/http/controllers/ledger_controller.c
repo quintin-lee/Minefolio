@@ -368,6 +368,7 @@ ledger_service_join_by_invite(csilk_ctx_t* c)
     if (rc == 0 && res.code == 0) {
         csilk_json_t* r = csilk_json_object();
         csilk_json_add_int(r, "id", joined_id);
+        csilk_json_add_string(r, "name", res.name);
         respond_ok(c, r);
     } else {
         respond_error(

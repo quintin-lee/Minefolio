@@ -250,9 +250,11 @@ async function loadAsset() {
     assetDetail.value = (await assetsApi.detail(assetId.value)) as unknown as AssetDetailResponse
     loadError.value = false
   } catch (err) {
+    const errStatus = (err as any)?.response?.status
+    const errCode = (err as any)?.response?.data?.code
     if (isNetworkError(err)) {
       loadError.value = true
-    } else if (!assetDetail.value && (err as any)?.response?.status !== 404) {
+    } else if (!assetDetail.value && errStatus !== 404 && errCode !== 1003) {
       loadError.value = true
     }
   }

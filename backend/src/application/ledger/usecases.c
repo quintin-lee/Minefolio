@@ -461,6 +461,7 @@ ledger_usecase_join_by_invite(void*                    pool,
     if (check_member_role(pool, ledger.id, cmd->user_id, role, sizeof(role))) {
         out_res->code = 0;
         snprintf(out_res->message, sizeof(out_res->message), "Already a member");
+        snprintf(out_res->name, sizeof(out_res->name), "%s", ledger.name);
         if (out_ledger_id) {
             *out_ledger_id = ledger.id;
         }
@@ -471,8 +472,11 @@ ledger_usecase_join_by_invite(void*                    pool,
     if (rc != 0) {
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "Failed to join ledger");
-    } else if (out_ledger_id) {
-        *out_ledger_id = ledger.id;
+    } else {
+        snprintf(out_res->name, sizeof(out_res->name), "%s", ledger.name);
+        if (out_ledger_id) {
+            *out_ledger_id = ledger.id;
+        }
     }
     return rc;
 }

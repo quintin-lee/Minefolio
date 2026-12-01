@@ -74,6 +74,9 @@ export const aiMemoryApi = {
   listBudgets: (ledgerId?: number) =>
     http.get<{ ledger_id: number; budgets: MonthlyBudget[] }>('/budgets', {
       params: ledgerId !== undefined ? { ledger_id: ledgerId } : undefined,
+      ...(ledgerId !== undefined && ledgerId > 0
+        ? { headers: { 'X-Ledger-Id': String(ledgerId) } }
+        : {}),
     }),
 
   upsertBudget: (payload: {

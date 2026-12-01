@@ -13,6 +13,7 @@
 typedef struct {
     int  code; /**< 0=成功, 1002=参数错误, 1003=未找到, 1004=禁止 */
     char message[128];
+    char name[128];
 } ledger_usecase_result_t;
 
 /**

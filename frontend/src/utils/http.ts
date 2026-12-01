@@ -248,7 +248,12 @@ function createHttp(): AxiosInstance {
         } else {
           showDebouncedError(body.message || '请求失败')
         }
-        return Promise.reject({ response: { data: body } })
+        return Promise.reject({
+          response: {
+            status: body.code === 1003 ? 404 : res.status,
+            data: body,
+          },
+        })
       }
       return res
     },

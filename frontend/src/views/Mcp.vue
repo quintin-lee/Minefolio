@@ -247,7 +247,8 @@ async function handleTest(server: McpServer) {
   try {
     const res = await testMcpServer(server.id)
     if (res.success || res.status === 'ok') {
-      ElMessage.success(`探活成功: 发现 ${res.tools?.length || 0} 个可用工具`)
+      const count = res.tool_count ?? res.tools?.length ?? 0
+      ElMessage.success(`探活成功: 发现 ${count} 个可用工具`)
       await loadServers()
     } else {
       ElMessage.warning(res.message || '探活返回异常')

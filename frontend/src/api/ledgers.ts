@@ -33,9 +33,9 @@ export const ledgerApi = {
    * 获取指定账本空间的详细信息
    * @route GET /api/ledgers/:id
    * @param id 账本 ID
-   * @returns 账本详情数组
+   * @returns 账本详情对象
    */
-  get: (id: number) => http.get<Ledger[]>(`/ledgers/${id}`),
+  get: (id: number) => http.get<Ledger>(`/ledgers/${id}`),
 
   /**
    * 更新账本基本信息 (名称、描述、图标等)

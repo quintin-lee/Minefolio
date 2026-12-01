@@ -330,12 +330,17 @@ mcp_refresh_task_fn(void*   pool,
     csilk_json_t* data = csilk_json_object();
     csilk_json_add_int(data, "server_id", targ->server_id);
     if (rc != 0) {
+        if (err_buf && err_cap > 0) {
+            snprintf(err_buf, err_cap, "%s", err ? err : "MCP 服务器连接或刷新失败");
+        }
+        csilk_json_add_bool(data, "success", false);
         csilk_json_add_string(data, "status", "failed");
         if (err) {
             csilk_json_add_string(data, "message", err);
             free(err);
         }
     } else {
+        csilk_json_add_bool(data, "success", true);
         csilk_json_add_string(data, "status", "ok");
         csilk_json_add_int(data, "tool_count", (int)tool_count);
     }
@@ -344,7 +349,7 @@ mcp_refresh_task_fn(void*   pool,
         *out_result_json = csilk_json_serialize(data, NULL);
     }
     csilk_json_free(data);
-    return 0;
+    return rc != 0 ? -1 : 0;
 }
 
 /* 探活 / 强制重拉：校验归属后投递异步后台任务 */
