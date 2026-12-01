@@ -117,8 +117,8 @@ function createGatewayApi({
     });
   }
 
-  async function getTask(id, taskId) {
-    return request('GET', `/api/gateway/im/instances/${id}/tasks/${taskId}`);
+  async function getTask(id, taskId, opts = {}) {
+    return request('GET', `/api/gateway/im/instances/${id}/tasks/${taskId}`, undefined, opts);
   }
 
   async function pollTask(
@@ -131,14 +131,25 @@ function createGatewayApi({
       if (signal && signal.aborted) {
         throw new Error('aborted');
       }
-      const task = await getTask(id, taskId);
+      const task = await getTask(id, taskId, { signal });
       if (task && task.status === 'completed') {
         return task.result || {};
       }
       if (task && (task.status === 'failed' || task.status === 'cancelled')) {
         throw new Error(task.error_message || `task ${task.status}`);
       }
-      await new Promise((r) => setTimeout(r, intervalMs));
+      await new Promise((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(timer);
+          if (signal) signal.removeEventListener('abort', finish);
+          resolve();
+        };
+        const timer = setTimeout(finish, intervalMs);
+        if (signal) signal.addEventListener('abort', finish, { once: true });
+      });
     }
     throw new Error('AI 查询超时，请稍后再试');
   }

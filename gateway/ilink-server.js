@@ -20,6 +20,7 @@ const supervisor = createSupervisor({ api, stateRoot, maxInstances });
 
 let timer = null;
 let ticking = false;
+let exiting = false;
 
 async function pollOnce() {
   if (ticking) return;
@@ -38,6 +39,8 @@ pollOnce();
 timer = setInterval(pollOnce, pollMs);
 
 async function handleExit() {
+  if (exiting) return;
+  exiting = true;
   if (timer) {
     clearInterval(timer);
     timer = null;

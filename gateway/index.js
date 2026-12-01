@@ -363,8 +363,9 @@ async function handleImMessage(platform, imUserId, text, bindToken) {
     return `绑定失败: ${r.message || ('HTTP ' + r.http)}`;
   }
 
-  // Read-only query.
-  const activeToken = bindToken || getCachedToken(`${platform}:${imUserId}`);
+  // Read-only query: per-user /bind cached token takes precedence over static fallback.
+  const cachedToken = getCachedToken(`${platform}:${imUserId}`);
+  const activeToken = cachedToken || bindToken;
   if (!activeToken) {
     return '尚未绑定。请先到 App「IM 机器人」生成绑定码，发送 /bind <码> 完成绑定，或发送 /bind <用户名> <密码>。';
   }
@@ -378,14 +379,21 @@ async function handleImMessage(platform, imUserId, text, bindToken) {
       if (polled.code === 0) {
         return (polled.data && polled.data.reply) || '（无回复）';
       }
+      if ((polled.http === 401 || polled.code === 1001) && cachedToken && activeToken === cachedToken) {
+        TOKEN_CACHE.delete(`${platform}:${imUserId}`);
+        saveCache();
+        return '绑定码已失效，请重新在 App 生成绑定码并 /bind，或发送 /bind <用户名> <密码>。';
+      }
       return `查询失败: ${polled.message || ('HTTP ' + polled.http)}`;
     }
     return '（无回复）';
   }
   // Backend-level guidance (unbound / forbidden) vs transport error.
   if (r.http === 401 || r.code === 1001) {
-    TOKEN_CACHE.delete(`${platform}:${imUserId}`);
-    saveCache();
+    if (cachedToken && activeToken === cachedToken) {
+      TOKEN_CACHE.delete(`${platform}:${imUserId}`);
+      saveCache();
+    }
     return '绑定码已失效，请重新在 App 生成绑定码并 /bind，或发送 /bind <用户名> <密码>。';
   }
   return `查询失败: ${r.message || ('HTTP ' + r.http)}`;

@@ -111,8 +111,11 @@ function createSupervisor({
     });
     const entry = { proc, epoch, stopping: false, exited: false, exitPromise };
     children.set(id, entry);
+    let settled = false;
 
-    proc.on?.('exit', (code) => {
+    function handleTermination(code, spawnErr) {
+      if (settled) return;
+      settled = true;
       entry.exited = true;
       resolveExit();
       if (children.get(id) === entry) {
@@ -121,7 +124,7 @@ function createSupervisor({
       if (shuttingDown || entry.stopping) {
         return;
       }
-      if (code === 0 || code === 2 || code === 4) {
+      if (!spawnErr && (code === 0 || code === 2 || code === 4)) {
         // Normal exit, session_expired (-14), or bind conflict
         return;
       }
@@ -134,13 +137,22 @@ function createSupervisor({
         api
           .updateStatus(id, {
             status: 'error',
-            last_error: '子进程多次异常退出，已停止自动重启',
+            last_error: spawnErr ? `子进程启动失败: ${spawnErr.message}` : '子进程多次异常退出，已停止自动重启',
           })
           .catch(() => {});
         return;
       }
       const idx = Math.min(info.timestamps.length - 1, BACKOFF_DELAYS_MS.length - 1);
       info.nextRetryAt = now + BACKOFF_DELAYS_MS[idx];
+    }
+
+    proc.on?.('error', (err) => {
+      log.error?.(`[ilink-supervisor] child ${id} process error:`, err.message || err);
+      handleTermination(1, err);
+    });
+
+    proc.on?.('exit', (code) => {
+      handleTermination(code, null);
     });
   }
 

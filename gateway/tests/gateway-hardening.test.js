@@ -356,3 +356,274 @@ describe('gateway hardening: onebot-server WS auth, timeout, reconnect, heartbea
     assert.strictEqual(server.getSocket(), null);
   });
 });
+
+describe('gateway hardening: Stage 7 /bind precedence, supervisor error, monitor queue/abort, pusher clientId', () => {
+  test('handleImMessage prioritizes per-user cached /bind token over static fallback and evicts only matching token', async () => {
+    const authHeaders = [];
+    let statusCode = 200;
+    const srv = http.createServer((req, res) => {
+      authHeaders.push(req.headers.authorization || '');
+      res.writeHead(statusCode, { 'Content-Type': 'application/json' });
+      if (statusCode === 401) {
+        res.end(JSON.stringify({ code: 1001, message: 'unauthorized' }));
+        return;
+      }
+      res.end(JSON.stringify({ code: 0, data: { reply: 'ok' } }));
+    });
+    await new Promise((r) => srv.listen(0, r));
+    const prevApi = process.env.MINEFOLIO_API;
+    process.env.MINEFOLIO_API = `http://127.0.0.1:${srv.address().port}`;
+    try {
+      const gw = require('../index.js');
+      gw.TOKEN_CACHE.clear();
+      gw.setCachedToken('qq:u_bind_prec', 'CACHED_USER_TOK');
+
+      const okReply = await gw.handleImMessage('qq', 'u_bind_prec', '查资产', 'STATIC_FALLBACK_TOK');
+      assert.strictEqual(okReply, 'ok');
+      assert.strictEqual(authHeaders[0], 'Bearer CACHED_USER_TOK');
+
+      // 401 with cached token active evicts only that user's cache entry
+      statusCode = 401;
+      const failCached = await gw.handleImMessage('qq', 'u_bind_prec', '查资产', 'STATIC_FALLBACK_TOK');
+      assert.match(failCached, /绑定码已失效/);
+      assert.strictEqual(gw.TOKEN_CACHE.has('qq:u_bind_prec'), false);
+
+      // 401 with static fallback only (no cached token) returns guidance without crashing
+      const failFallback = await gw.handleImMessage('qq', 'u_static_only', '查资产', 'STATIC_FALLBACK_TOK');
+      assert.match(failFallback, /绑定码已失效/);
+      assert.strictEqual(authHeaders[2], 'Bearer STATIC_FALLBACK_TOK');
+    } finally {
+      if (prevApi === undefined) delete process.env.MINEFOLIO_API;
+      else process.env.MINEFOLIO_API = prevApi;
+      srv.close();
+    }
+  });
+
+  test('supervisor attaches child error listener, resolves exit once, and avoids double crash counts', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mf-sup-err-'));
+    try {
+      const spawned = [];
+      const sup = createSupervisor({
+        api: {
+          listInstances: async () => [],
+          updateStatus: async () => {},
+        },
+        stateRoot: tmpRoot,
+        spawnImpl: () => {
+          const proc = new EventEmitter();
+          proc.kill = () => {};
+          spawned.push(proc);
+          return proc;
+        },
+        nowFn: () => 1000,
+        log: { info: () => {}, warn: () => {}, error: () => {} },
+      });
+
+      await sup.reconcile([{ id: 7, status: 'active', enabled: 1, login_epoch: 1 }]);
+      assert.strictEqual(sup.children.size, 1);
+
+      // Emit spawn error followed by exit; must not throw unhandled 'error'
+      spawned[0].emit('error', new Error('spawn ENOENT'));
+      spawned[0].emit('exit', 1);
+      assert.strictEqual(sup.children.size, 0);
+
+      // Next reconcile within first crash backoff window (2000ms) respects single crash count
+      await sup.reconcile([{ id: 7, status: 'active', enabled: 1, login_epoch: 1 }]);
+      assert.strictEqual(spawned.length, 1);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('monitor enforces maxQueue before dedup and aborts in-flight getUpdates on drainQueue fatalError', async () => {
+    const { runMonitor } = require('../ilink/monitor');
+    const { IlinkSessionExpiredError } = require('../ilink/client');
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mf-mon-hard-'));
+    try {
+      // 1. maxQueue checked before dedup so dropped overflow message can be processed later
+      const state1 = createStateStore({ rootDir: tmpRoot, instanceId: 1 });
+      const ac1 = new AbortController();
+      const processedTexts = [];
+      const replies = [];
+      let resolveFirstChat;
+      let pollCount = 0;
+
+      await runMonitor({
+        instanceId: 1,
+        state: state1,
+        account: { ilink_user_id: 'u1' },
+        maxQueue: 1,
+        signal: ac1.signal,
+        sleepImpl: async () => {},
+        client: {
+          getUpdates: async () => {
+            pollCount += 1;
+            if (pollCount === 1) {
+              return {
+                msgs: [
+                  { message_id: 'm0', from_user_id: 'u1', item_list: [{ type: 1, text_item: { text: 'first' } }] },
+                  { message_id: 'm1', from_user_id: 'u1', item_list: [{ type: 1, text_item: { text: 'second' } }] },
+                  { message_id: 'm2', from_user_id: 'u1', item_list: [{ type: 1, text_item: { text: 'third' } }] },
+                ],
+              };
+            }
+            if (pollCount === 2) {
+              if (resolveFirstChat) resolveFirstChat();
+              await new Promise((r) => setTimeout(r, 20));
+              return {
+                msgs: [
+                  { message_id: 'm2', from_user_id: 'u1', item_list: [{ type: 1, text_item: { text: 'third' } }] },
+                ],
+              };
+            }
+            ac1.abort();
+            return { msgs: [] };
+          },
+          sendText: async ({ text }) => {
+            replies.push(text);
+          },
+        },
+        api: {
+          chat: async (_id, _u, text) => {
+            processedTexts.push(text);
+            if (text === 'first') {
+              await new Promise((r) => {
+                resolveFirstChat = r;
+              });
+            }
+            return { reply: `ok:${text}` };
+          },
+          confirm: async () => ({ reply: 'ok' }),
+          pollTask: async () => ({}),
+          updateStatus: async () => {},
+        },
+        log: { info: () => {}, warn: () => {}, error: () => {} },
+      });
+
+      assert.ok(replies.includes('消息过多，请稍后再试'), 'expected overflow warning for m2');
+      assert.ok(processedTexts.includes('third'), 'dropped m2 must not be deduplicated and should run later');
+
+      // 2. fatalError from drainQueue aborts in-flight getUpdates signal immediately
+      let expiredAborted = false;
+      let expPoll = 0;
+      const state3 = createStateStore({ rootDir: tmpRoot, instanceId: 3 });
+      await assert.rejects(
+        () =>
+          runMonitor({
+            instanceId: 3,
+            state: state3,
+            account: { ilink_user_id: 'u3' },
+            sleepImpl: async () => {},
+            client: {
+              getUpdates: async ({ signal }) => {
+                expPoll += 1;
+                if (expPoll === 1) {
+                  return {
+                    msgs: [
+                      { message_id: 'e1', from_user_id: 'u3', item_list: [{ type: 1, text_item: { text: 'trigger' } }] },
+                    ],
+                  };
+                }
+                return new Promise((_, reject) => {
+                  signal.addEventListener(
+                    'abort',
+                    () => {
+                      expiredAborted = true;
+                      reject(new Error('aborted'));
+                    },
+                    { once: true }
+                  );
+                });
+              },
+              sendText: async () => {
+                throw new IlinkSessionExpiredError('expired');
+              },
+            },
+            api: {
+              chat: async () => ({ reply: 'needs send' }),
+              confirm: async () => ({ reply: 'ok' }),
+              pollTask: async () => ({}),
+              updateStatus: async () => {},
+            },
+            log: { info: () => {}, warn: () => {}, error: () => {} },
+          }),
+        (err) => err instanceof IlinkSessionExpiredError
+      );
+      assert.strictEqual(expiredAborted, true, 'expected fatalError to abort in-flight getUpdates');
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('pusher uses deterministic clientId per item chunk across retries and pollTask forwards AbortSignal', async () => {
+    const { createPusher } = require('../ilink/pusher');
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mf-push-cid-'));
+    try {
+      const state = createStateStore({ rootDir: tmpRoot, instanceId: 11 });
+      state.writeContext({
+        context_token: 'ctx-1',
+        from_user_id: 'wx-user',
+        updated_at: new Date().toISOString(),
+        invalidated: false,
+      });
+
+      const seenClientIds = [];
+      let attempt = 0;
+      const ackCalls = [];
+      const pusher = createPusher({
+        instanceId: 11,
+        state,
+        account: { ilink_user_id: 'wx-user' },
+        longPollMs: 0,
+        client: {
+          sendText: async ({ clientId }) => {
+            seenClientIds.push(clientId);
+            attempt += 1;
+            if (attempt === 1) {
+              throw new Error('transient send failure');
+            }
+          },
+        },
+        api: {
+          claimPushes: async () => ({
+            items: [{ id: 42, title: '日报', content: '测试内容', kind: 'report' }],
+          }),
+          ackPush: async (_id, pushId, payload) => {
+            ackCalls.push({ pushId, payload });
+          },
+          updateStatus: async () => {},
+        },
+        log: { info: () => {}, warn: () => {}, error: () => {} },
+      });
+
+      await pusher.pumpOnce();
+      assert.deepStrictEqual(seenClientIds, ['mf-push-42-0', 'mf-push-42-0']);
+      assert.strictEqual(ackCalls.length, 1);
+      assert.strictEqual(ackCalls[0].pushId, 42);
+      assert.strictEqual(ackCalls[0].payload.result, 'sent');
+
+      // pollTask forwards AbortSignal to fetchImpl and aborts cleanly during backoff sleep
+      let capturedSignal = null;
+      const ac = new AbortController();
+      const api = createGatewayApi({
+        apiBase: 'http://backend.test',
+        gatewayToken: 'gw-token',
+        fetchImpl: async (_url, init) => {
+          capturedSignal = init.signal;
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ code: 0, data: { status: 'running' } }),
+          };
+        },
+      });
+      const pollPromise = api.pollTask(1, 99, { intervalMs: 5000, timeoutMs: 10000, signal: ac.signal });
+      await new Promise((r) => setTimeout(r, 20));
+      ac.abort();
+      await assert.rejects(() => pollPromise, /aborted/);
+      assert.ok(capturedSignal instanceof AbortSignal);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+});

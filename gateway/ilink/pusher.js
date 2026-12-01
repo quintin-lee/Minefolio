@@ -153,9 +153,9 @@ function createPusher({
       }
     : defaultWakeSleep;
 
-  async function sendChunkWithOnceRetry(toUserId, contextToken, text) {
+  async function sendChunkWithOnceRetry(toUserId, contextToken, text, clientId) {
     try {
-      await client.sendText({ account, toUserId, contextToken, text, signal });
+      await client.sendText({ account, toUserId, contextToken, text, clientId, signal });
     } catch (err) {
       if (err instanceof IlinkSessionExpiredError || err instanceof IlinkContextInvalidError) {
         throw err;
@@ -163,7 +163,7 @@ function createPusher({
       if (signal && signal.aborted) {
         throw err;
       }
-      await client.sendText({ account, toUserId, contextToken, text, signal });
+      await client.sendText({ account, toUserId, contextToken, text, clientId, signal });
     }
   }
 
@@ -240,7 +240,8 @@ function createPusher({
     try {
       for (let i = 0; i < chunks.length; i += 1) {
         if (signal && signal.aborted) return;
-        await sendChunkWithOnceRetry(toUserId, ctx.context_token, chunks[i]);
+        const clientId = `mf-push-${item.id}-${i}`;
+        await sendChunkWithOnceRetry(toUserId, ctx.context_token, chunks[i], clientId);
         if (i + 1 < chunks.length && safeSendGapMs > 0) {
           await waitGap(safeSendGapMs);
         }

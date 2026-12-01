@@ -99,7 +99,18 @@ async function runMonitor({
   sleepImpl,
   nowFn = () => Date.now(),
 } = {}) {
-  const waitBackoff = sleepImpl || ((ms) => abortableSleep(ms, signal));
+  const pollAbort = new AbortController();
+  const onExternalAbort = () => pollAbort.abort();
+  if (signal) {
+    if (signal.aborted) pollAbort.abort();
+    else signal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+  const activeSignal = pollAbort.signal;
+  function cleanupAbort() {
+    if (signal) signal.removeEventListener('abort', onExternalAbort);
+  }
+
+  const waitBackoff = sleepImpl || ((ms) => abortableSleep(ms, activeSignal));
   const dedup = createDedupStore(state);
   let cursor = (state.readCursor() && state.readCursor().get_updates_buf) || '';
   let backoffMs = 2000;
@@ -113,10 +124,10 @@ async function runMonitor({
     const chunks = splitReplyChunks(text, replyChunk);
     for (const chunk of chunks) {
       try {
-        await client.sendText({ account, toUserId, contextToken, text: chunk, signal });
+        await client.sendText({ account, toUserId, contextToken, text: chunk, signal: activeSignal });
       } catch (err) {
         if (err instanceof IlinkSessionExpiredError) throw err;
-        await client.sendText({ account, toUserId, contextToken, text: chunk, signal });
+        await client.sendText({ account, toUserId, contextToken, text: chunk, signal: activeSignal });
       }
     }
   }
@@ -125,7 +136,7 @@ async function runMonitor({
     if (processing) return;
     processing = true;
     try {
-      while (queue.length > 0 && (!signal || !signal.aborted)) {
+      while (queue.length > 0 && !activeSignal.aborted) {
         const job = queue.shift();
         const confirmCode = parseConfirmCommand(job.text);
         try {
@@ -138,7 +149,7 @@ async function runMonitor({
             if (chatRes && chatRes.task_id) {
               const taskRes = await api.pollTask(instanceId, chatRes.task_id, {
                 ...pollTaskOpts,
-                signal,
+                signal: activeSignal,
               });
               reply = (taskRes && taskRes.reply) || '';
             } else if (chatRes && chatRes.reply) {
@@ -172,16 +183,25 @@ async function runMonitor({
   }
 
   let fatalError = null;
+  function setFatalError(err) {
+    if (!fatalError) fatalError = err;
+    pollAbort.abort();
+  }
 
   while (!signal || !signal.aborted) {
     if (fatalError) {
+      cleanupAbort();
       throw fatalError;
     }
     let res;
     try {
-      res = await client.getUpdates({ account, cursor, signal });
+      res = await client.getUpdates({ account, cursor, signal: activeSignal });
       backoffMs = 2000;
     } catch (err) {
+      if (fatalError) {
+        cleanupAbort();
+        throw fatalError;
+      }
       if (signal && signal.aborted) break;
       if (err instanceof IlinkSessionExpiredError) {
         await api
@@ -190,6 +210,7 @@ async function runMonitor({
             last_error: '微信登录态已过期，请重新扫码登录',
           })
           .catch(() => {});
+        cleanupAbort();
         throw err;
       }
       if (err instanceof IlinkTimeoutError) {
@@ -216,7 +237,6 @@ async function runMonitor({
       if (account.ilink_user_id && msg.from_user_id !== account.ilink_user_id) continue;
 
       if (msg.message_id && dedup.has(msg.message_id)) continue;
-      if (msg.message_id) dedup.add(msg.message_id);
 
       if (msg.context_token) {
         const updatedAt = new Date(nowFn()).toISOString();
@@ -238,11 +258,12 @@ async function runMonitor({
       const extracted = extractMessageText(msg);
       const contextToken = msg.context_token || '';
       if (extracted.kind !== 'text') {
+        if (msg.message_id) dedup.add(msg.message_id);
         const now = nowFn();
         if (now - lastUnsupportedNoticeAt >= 600000) {
           lastUnsupportedNoticeAt = now;
           await sendWithRetry(msg.from_user_id, contextToken, '目前仅支持文字消息').catch((err) => {
-            if (err instanceof IlinkSessionExpiredError) fatalError = err;
+            if (err instanceof IlinkSessionExpiredError) setFatalError(err);
           });
         }
         continue;
@@ -253,12 +274,13 @@ async function runMonitor({
         if (now - lastQueueFullNoticeAt >= 60000) {
           lastQueueFullNoticeAt = now;
           await sendWithRetry(msg.from_user_id, contextToken, '消息过多，请稍后再试').catch((err) => {
-            if (err instanceof IlinkSessionExpiredError) fatalError = err;
+            if (err instanceof IlinkSessionExpiredError) setFatalError(err);
           });
         }
         continue;
       }
 
+      if (msg.message_id) dedup.add(msg.message_id);
       queue.push({
         fromUserId: msg.from_user_id,
         imUserId: `ilink:${msg.from_user_id}`,
@@ -266,11 +288,12 @@ async function runMonitor({
         text: extracted.text,
       });
       drainQueue().catch((err) => {
-        fatalError = err;
+        setFatalError(err);
       });
     }
   }
 
+  cleanupAbort();
   if (fatalError) {
     throw fatalError;
   }
