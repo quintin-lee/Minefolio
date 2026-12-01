@@ -155,7 +155,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { Plus } from '@element-plus/icons-vue'
 import { Icon } from '@iconify/vue'
 import { ElMessage } from 'element-plus'
@@ -243,7 +243,12 @@ function monthRange(ym: string): { start?: string; end?: string; year: number; m
   }
 }
 
+let isUnmounted = false
+let filterOptionsReqSeq = 0
+let loadReqSeq = 0
+
 function loadFilterOptions() {
+  const reqId = ++filterOptionsReqSeq
   try {
     localCategoryRows.value = rowsFrom(
       query(
@@ -262,6 +267,7 @@ function loadFilterOptions() {
   if (typeof tagsApi.list === 'function') {
     fetchAllPages((page, page_size) => tagsApi.list({ page, page_size }))
       .then((list) => {
+        if (isUnmounted || reqId !== filterOptionsReqSeq) return
         if (list.length > 0 || tagOptions.value.length === 0) {
           tagOptions.value = list
         }
@@ -383,6 +389,7 @@ function loadLocalMonth(year: number, monthNum: number): void {
 
 async function loadData(reset = false) {
   if (reset) page.value = 1
+  const reqId = ++loadReqSeq
   loading.value = true
   try {
     const { year, monthNum, start, end } = monthRange(filters.month)
@@ -402,6 +409,7 @@ async function loadData(reset = false) {
       dailyExpensesApi.list(listParams),
       dailyExpensesApi.monthly(year, monthNum),
     ])
+    if (isUnmounted || reqId !== loadReqSeq) return
     if (res.status === 'fulfilled') {
       const kw = filters.keyword.trim().toLowerCase()
       const pageItems = kw
@@ -435,6 +443,7 @@ async function loadData(reset = false) {
       }
     }
   } catch (err) {
+    if (isUnmounted || reqId !== loadReqSeq) return
     console.error('[DailyExpensesMobile] loadData failed:', err)
     try {
       loadLocalList(reset)
@@ -442,7 +451,9 @@ async function loadData(reset = false) {
       console.error('[DailyExpensesMobile] loadLocalList failed:', e)
     }
   } finally {
-    loading.value = false
+    if (!isUnmounted && reqId === loadReqSeq) {
+      loading.value = false
+    }
   }
 }
 
@@ -518,6 +529,12 @@ function onSaved() {
 onMounted(() => {
   loadFilterOptions()
   loadData(true)
+})
+
+onBeforeUnmount(() => {
+  isUnmounted = true
+  filterOptionsReqSeq++
+  loadReqSeq++
 })
 </script>
 

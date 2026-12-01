@@ -1,4 +1,4 @@
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { reportsApi } from '@/api/reports'
@@ -122,6 +122,7 @@ export function useReportsPage() {
   let loadAllReqSeq = 0
   let trendReqSeq = 0
   let monthlyReqSeq = 0
+  let isUnmounted = false
 
   async function loadAll() {
     const seq = ++loadAllReqSeq
@@ -139,7 +140,7 @@ export function useReportsPage() {
         reportsApi.transactionPerformance(),
         reportsApi.fxPnl('CNY'),
       ])
-      if (seq !== loadAllReqSeq) return
+      if (isUnmounted || seq !== loadAllReqSeq) return
       if (m.status === 'fulfilled') monthly.value = m.value
       if (tr.status === 'fulfilled') trend.value = tr.value
       if (at.status === 'fulfilled') assetTrend.value = at.value
@@ -154,11 +155,11 @@ export function useReportsPage() {
         ElMessage.warning(`部分报表数据加载失败（${failures.length}/${results.length}）`)
       }
     } catch (e: any) {
-      if (seq === loadAllReqSeq) {
+      if (!isUnmounted && seq === loadAllReqSeq) {
         ElMessage.error(e?.response?.data?.message || '报表数据加载失败')
       }
     } finally {
-      if (seq === loadAllReqSeq) {
+      if (!isUnmounted && seq === loadAllReqSeq) {
         loading.value = false
       }
     }
@@ -174,7 +175,7 @@ export function useReportsPage() {
         reportsApi.expenseMonthly(y, mVal),
         reportsApi.expenseTag(y, mVal),
       ])
-      if (seq !== monthlyReqSeq) return
+      if (isUnmounted || seq !== monthlyReqSeq) return
       if (m.status === 'fulfilled') monthly.value = m.value
       if (tb.status === 'fulfilled') tagBreakdown.value = tb.value
     } catch {
@@ -186,7 +187,7 @@ export function useReportsPage() {
     const seq = ++trendReqSeq
     try {
       const res = await reportsApi.assetTrend(period)
-      if (seq === trendReqSeq) {
+      if (!isUnmounted && seq === trendReqSeq) {
         assetTrend.value = res
       }
     } catch {
@@ -209,6 +210,13 @@ export function useReportsPage() {
   }
 
   onMounted(loadAll)
+
+  onBeforeUnmount(() => {
+    isUnmounted = true
+    loadAllReqSeq++
+    trendReqSeq++
+    monthlyReqSeq++
+  })
 
   return {
     copilotStore,

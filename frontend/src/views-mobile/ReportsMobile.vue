@@ -165,7 +165,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { dailyExpensesApi } from '@/api/daily_expenses'
 import {
   reportsApi,
@@ -218,7 +218,19 @@ const assetBreakdown = ref<AssetBreakdown | null>(null)
 const loadError = ref(false)
 const localOnly = ref(false)
 const tabLoading = ref(false)
+let isUnmounted = false
 let loadReqSeq = 0
+let trendReqSeq = 0
+let yearlyReqSeq = 0
+let assetReqSeq = 0
+
+onBeforeUnmount(() => {
+  isUnmounted = true
+  loadReqSeq++
+  trendReqSeq++
+  yearlyReqSeq++
+  assetReqSeq++
+})
 
 const assetPieData = computed(() => {
   const rows = assetBreakdown.value?.assets ?? []
@@ -255,11 +267,11 @@ async function load() {
 
   try {
     const res = await dailyExpensesApi.monthly(y, m)
-    if (reqId !== loadReqSeq) return
+    if (isUnmounted || reqId !== loadReqSeq) return
     monthly.value = res
     localOnly.value = false
   } catch (e) {
-    if (reqId !== loadReqSeq) return
+    if (isUnmounted || reqId !== loadReqSeq) return
     if (!hasLocalData) {
       loadError.value = true
       notifyMobileReadError(e, '报表数据')
@@ -270,6 +282,7 @@ async function load() {
 }
 
 async function loadTrend() {
+  const reqId = ++trendReqSeq
   const key = `report_trend:${activeLedgerId()}`
   const cached = loadViewCache<ExpenseTrend>(key)
   if (cached.data) trend.value = cached.data
@@ -277,17 +290,22 @@ async function loadTrend() {
   try {
     if (typeof reportsApi.expenseTrend === 'function') {
       const res = await reportsApi.expenseTrend(6)
+      if (isUnmounted || reqId !== trendReqSeq) return
       trend.value = res
       saveViewCache(key, res)
     }
   } catch (e) {
+    if (isUnmounted || reqId !== trendReqSeq) return
     if (!trend.value) notifyMobileReadError(e, '收支趋势')
   } finally {
-    tabLoading.value = false
+    if (!isUnmounted && reqId === trendReqSeq) {
+      tabLoading.value = false
+    }
   }
 }
 
 async function loadYearly() {
+  const reqId = ++yearlyReqSeq
   const y = Number(reportYear.value) || new Date().getFullYear()
   const key = `report_yearly:${activeLedgerId()}:${y}`
   const cached = loadViewCache<ExpenseYearlyReport>(key)
@@ -296,17 +314,22 @@ async function loadYearly() {
   try {
     if (typeof reportsApi.expenseYearly === 'function') {
       const res = await reportsApi.expenseYearly(y)
+      if (isUnmounted || reqId !== yearlyReqSeq) return
       yearly.value = res
       saveViewCache(key, res)
     }
   } catch (e) {
+    if (isUnmounted || reqId !== yearlyReqSeq) return
     if (!yearly.value) notifyMobileReadError(e, '年度报表')
   } finally {
-    tabLoading.value = false
+    if (!isUnmounted && reqId === yearlyReqSeq) {
+      tabLoading.value = false
+    }
   }
 }
 
 async function loadAssetAnalysis() {
+  const reqId = ++assetReqSeq
   const lid = activeLedgerId()
   const trendKey = `report_asset_trend:${lid}:${trendPeriod.value}`
   const breakdownKey = `report_asset_breakdown:${lid}`
@@ -324,6 +347,7 @@ async function loadAssetAnalysis() {
         ? reportsApi.assetBreakdown()
         : Promise.resolve(null),
     ])
+    if (isUnmounted || reqId !== assetReqSeq) return
     if (atRes.status === 'fulfilled' && atRes.value) {
       assetTrend.value = atRes.value
       saveViewCache(trendKey, atRes.value)
@@ -333,11 +357,14 @@ async function loadAssetAnalysis() {
       saveViewCache(breakdownKey, abRes.value)
     }
   } catch (e) {
+    if (isUnmounted || reqId !== assetReqSeq) return
     if (!assetTrend.value && !assetBreakdown.value) {
       notifyMobileReadError(e, '资产分析')
     }
   } finally {
-    tabLoading.value = false
+    if (!isUnmounted && reqId === assetReqSeq) {
+      tabLoading.value = false
+    }
   }
 }
 

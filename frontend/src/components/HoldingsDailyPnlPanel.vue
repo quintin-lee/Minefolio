@@ -285,6 +285,8 @@ const selectedDate = ref<string>('')
 const chartRef = ref<HTMLDivElement | null>(null)
 let chart: ECharts | null = null
 let resizeObserver: ResizeObserver | null = null
+let isUnmounted = false
+let loadReqSeq = 0
 
 const isCurrentMonth = computed(() => selectedMonth.value >= localThisMonth())
 
@@ -414,24 +416,32 @@ async function triggerBackfill() {
   try {
     if (props.assetId && props.assetId > 0) {
       const res = await marketApi.backfillHistorySingle(props.assetId, { days: 365 })
+      if (isUnmounted) return
       ElMessage.success(`已回补 ${res.bars_fetched} 条历史净值，重算 ${res.days_rebuilt} 天盈亏`)
     } else {
       const res = await marketApi.backfillHistoryAll({ days: 365 })
+      if (isUnmounted) return
       ElMessage.success(
         `已回补 ${res.total_bars_fetched} 条历史净值，重算 ${res.total_days_rebuilt} 天盈亏`,
       )
     }
     await load(true)
+    if (isUnmounted) return
     emit('backfilled')
   } catch (err: any) {
-    ElMessage.error(err?.message || '历史净值回补失败')
+    if (!isUnmounted) {
+      ElMessage.error(err?.message || '历史净值回补失败')
+    }
   } finally {
-    backfilling.value = false
+    if (!isUnmounted) {
+      backfilling.value = false
+    }
   }
 }
 
 async function load(allowAutoJump = false) {
   if (typeof reportsApi.holdingsDailyPnl !== 'function') return
+  const reqId = ++loadReqSeq
   loading.value = true
   try {
     const params: { days?: number; month?: string; asset_id?: number } =
@@ -440,6 +450,7 @@ async function load(allowAutoJump = false) {
       params.asset_id = props.assetId
     }
     let res = await reportsApi.holdingsDailyPnl(params)
+    if (isUnmounted || reqId !== loadReqSeq) return
     if (
       mode.value === 'calendar' &&
       (res?.days?.length ?? 0) === 0 &&
@@ -455,6 +466,7 @@ async function load(allowAutoJump = false) {
           month: targetMonth,
           ...(props.assetId && props.assetId > 0 ? { asset_id: props.assetId } : {}),
         })
+        if (isUnmounted || reqId !== loadReqSeq) return
       }
     }
     report.value = res
@@ -467,14 +479,19 @@ async function load(allowAutoJump = false) {
       selectedDate.value = ''
     }
   } catch {
+    if (isUnmounted || reqId !== loadReqSeq) return
     report.value = null
   } finally {
-    loading.value = false
-    if (mode.value === 'bar') {
-      await nextTick()
-      ensureChart()
-      attachResizeObserver()
-      updateChart()
+    if (!isUnmounted && reqId === loadReqSeq) {
+      loading.value = false
+      if (mode.value === 'bar') {
+        await nextTick()
+        if (!isUnmounted && reqId === loadReqSeq) {
+          ensureChart()
+          attachResizeObserver()
+          updateChart()
+        }
+      }
     }
   }
 }
@@ -597,6 +614,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  isUnmounted = true
+  loadReqSeq++
   window.removeEventListener('resize', handleResize)
   disposeChart()
 })

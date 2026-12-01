@@ -201,7 +201,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import { useCopilotStore } from '@/stores/copilot'
@@ -245,11 +245,17 @@ function pnlClass(val: number): string {
   return 'zero-text'
 }
 
-async function loadAsset() {
+let isUnmounted = false
+let loadReqSeq = 0
+
+async function loadAsset(targetId: number, reqId: number) {
   try {
-    assetDetail.value = (await assetsApi.detail(assetId.value)) as unknown as AssetDetailResponse
+    const res = (await assetsApi.detail(targetId)) as unknown as AssetDetailResponse
+    if (isUnmounted || reqId !== loadReqSeq) return
+    assetDetail.value = res
     loadError.value = false
   } catch (err) {
+    if (isUnmounted || reqId !== loadReqSeq) return
     const errStatus = (err as any)?.response?.status
     const errCode = (err as any)?.response?.data?.code
     if (isNetworkError(err)) {
@@ -260,9 +266,11 @@ async function loadAsset() {
   }
 }
 
-async function loadPriceHistory() {
+async function loadPriceHistory(targetId: number, reqId: number) {
   try {
-    priceHistory.value = await marketApi.priceHistory(assetId.value, 365)
+    const hist = await marketApi.priceHistory(targetId, 365)
+    if (isUnmounted || reqId !== loadReqSeq) return
+    priceHistory.value = hist
   } catch {
     /* ignore */
   }
@@ -301,23 +309,45 @@ usePageCopilotContext(() => {
   }
 })
 
-async function reloadAll() {
-  await Promise.allSettled([loadAsset(), loadPriceHistory()])
-}
-
-useDataRefresh(['transactions', 'assets'], reloadAll)
-
-onMounted(async () => {
-  if (!Number.isFinite(assetId.value) || assetId.value <= 0) {
+async function reloadAll(targetId = assetId.value) {
+  if (!Number.isFinite(targetId) || targetId <= 0) {
+    loadReqSeq++
+    assetDetail.value = null
+    priceHistory.value = []
+    loadError.value = false
     loading.value = false
     return
   }
+  const reqId = ++loadReqSeq
   loading.value = true
   try {
-    await reloadAll()
+    await Promise.allSettled([loadAsset(targetId, reqId), loadPriceHistory(targetId, reqId)])
   } finally {
-    loading.value = false
+    if (!isUnmounted && reqId === loadReqSeq) {
+      loading.value = false
+    }
   }
+}
+
+useDataRefresh(['transactions', 'assets'], () => {
+  void reloadAll()
+})
+
+watch(assetId, (newId, oldId) => {
+  if (newId === oldId) return
+  assetDetail.value = null
+  priceHistory.value = []
+  loadError.value = false
+  void reloadAll(newId)
+})
+
+onMounted(() => {
+  void reloadAll()
+})
+
+onBeforeUnmount(() => {
+  isUnmounted = true
+  loadReqSeq++
 })
 </script>
 

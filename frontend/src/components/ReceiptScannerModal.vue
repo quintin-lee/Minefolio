@@ -169,7 +169,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, watch, onMounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { UploadFilled, Camera, Loading } from '@element-plus/icons-vue'
 import { receiptsApi } from '@/api/receipts'
@@ -286,10 +286,28 @@ function handleCatChange(val: any) {
   form.category_id = last != null ? Number(last) : null
 }
 
+let isUnmounted = false
+let scanSeq = 0
+let loadDataSeq = 0
+let activeReader: FileReader | null = null
+
+function cancelPendingScan() {
+  scanSeq++
+  if (activeReader && activeReader.readyState === 1) {
+    try {
+      activeReader.abort()
+    } catch {
+      /* ignore */
+    }
+  }
+  activeReader = null
+  scanning.value = false
+}
+
 function resetUpload() {
+  cancelPendingScan()
   imagePreview.value = ''
   confidence.value = null
-  scanning.value = false
 }
 
 // Client-side image compression to avoid large payload timeouts
@@ -299,8 +317,17 @@ function compressImageFile(
   quality = 0.85,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
+    if (activeReader && activeReader.readyState === 1) {
+      try {
+        activeReader.abort()
+      } catch {
+        /* ignore */
+      }
+    }
     const reader = new FileReader()
+    activeReader = reader
     reader.onload = (e) => {
+      if (activeReader === reader) activeReader = null
       const img = new Image()
       img.onload = () => {
         let { width, height } = img
@@ -328,12 +355,20 @@ function compressImageFile(
       img.onerror = () => resolve(e.target?.result as string)
       img.src = e.target?.result as string
     }
-    reader.onerror = reject
+    reader.onerror = (err) => {
+      if (activeReader === reader) activeReader = null
+      reject(err)
+    }
+    reader.onabort = () => {
+      if (activeReader === reader) activeReader = null
+      resolve('')
+    }
     reader.readAsDataURL(file)
   })
 }
 
-async function processImageBase64(base64: string) {
+async function processImageBase64(base64: string, seq = ++scanSeq) {
+  if (isUnmounted || seq !== scanSeq) return
   imagePreview.value = base64
   scanning.value = true
 
@@ -343,6 +378,7 @@ async function processImageBase64(base64: string) {
       model: selectedModel.value || undefined,
       provider: selectedProvider.value || undefined,
     })
+    if (isUnmounted || seq !== scanSeq) return
     if (res) {
       form.amount = Number(res.amount) || 0
       form.expense_date = res.date || localToday()
@@ -371,26 +407,31 @@ async function processImageBase64(base64: string) {
       ElMessage.success('票据识别成功')
     }
   } catch (err: any) {
+    if (isUnmounted || seq !== scanSeq) return
     const msg = err.response?.data?.message || err.message || 'AI 识别失败，请手动填写记账信息'
     ElMessage.warning(msg)
     if (!form.asset_id && assets.value.length > 0 && assets.value[0]) {
       form.asset_id = assets.value[0].id
     }
   } finally {
-    scanning.value = false
+    if (!isUnmounted && seq === scanSeq) {
+      scanning.value = false
+    }
   }
 }
 
 async function handleFileChange(uploadFile: any) {
   const file = uploadFile.raw
   if (!file) return
+  const seq = ++scanSeq
   try {
     const b64 = await compressImageFile(file)
-    if (b64) {
-      await processImageBase64(b64)
-    }
+    if (isUnmounted || seq !== scanSeq || !b64) return
+    await processImageBase64(b64, seq)
   } catch {
-    ElMessage.error('读取图片文件失败')
+    if (!isUnmounted && seq === scanSeq) {
+      ElMessage.error('读取图片文件失败')
+    }
   }
 }
 
@@ -398,13 +439,15 @@ async function handleCameraCapture(event: Event) {
   const target = event.target as HTMLInputElement
   const file = target.files?.[0]
   if (!file) return
+  const seq = ++scanSeq
   try {
     const b64 = await compressImageFile(file)
-    if (b64) {
-      await processImageBase64(b64)
-    }
+    if (isUnmounted || seq !== scanSeq || !b64) return
+    await processImageBase64(b64, seq)
   } catch {
-    ElMessage.error('读取相机拍摄图片失败')
+    if (!isUnmounted && seq === scanSeq) {
+      ElMessage.error('读取相机拍摄图片失败')
+    }
   } finally {
     target.value = ''
   }
@@ -418,13 +461,15 @@ async function handlePaste(event: ClipboardEvent) {
     if (item && item.type.indexOf('image') !== -1) {
       const file = item.getAsFile()
       if (file) {
+        const seq = ++scanSeq
         try {
           const b64 = await compressImageFile(file)
-          if (b64) {
-            await processImageBase64(b64)
-          }
+          if (isUnmounted || seq !== scanSeq || !b64) return
+          await processImageBase64(b64, seq)
         } catch {
-          ElMessage.error('读取剪贴板图片失败')
+          if (!isUnmounted && seq === scanSeq) {
+            ElMessage.error('读取剪贴板图片失败')
+          }
         }
         break
       }
@@ -465,12 +510,14 @@ async function handleSave() {
 }
 
 async function loadData() {
+  const seq = ++loadDataSeq
   try {
     const [assetsRes, catsRes, aiRes] = await Promise.allSettled([
       assetsApi.list({ page_size: 500 }),
       categoryStore.loadCategories(),
       getSettings(),
     ])
+    if (isUnmounted || seq !== loadDataSeq) return
     if (assetsRes.status === 'fulfilled') {
       assets.value = assetsRes.value.list || []
       if (!form.asset_id && assets.value.length > 0 && assets.value[0]) {
@@ -511,6 +558,8 @@ watch(visible, (val) => {
     resetFormState()
     resetUpload()
     loadData()
+  } else {
+    cancelPendingScan()
   }
 })
 
@@ -518,6 +567,12 @@ onMounted(() => {
   if (visible.value) {
     loadData()
   }
+})
+
+onBeforeUnmount(() => {
+  isUnmounted = true
+  loadDataSeq++
+  cancelPendingScan()
 })
 </script>
 

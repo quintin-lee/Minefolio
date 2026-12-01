@@ -156,7 +156,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { Icon } from '@iconify/vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { transactionsApi } from '@/api/transactions'
@@ -230,7 +230,12 @@ function isIncome(item: Transaction) {
   return isIncomeTransaction(item)
 }
 
+let isUnmounted = false
+let optionsReqSeq = 0
+let loadReqSeq = 0
+
 function loadOptions() {
+  const reqId = ++optionsReqSeq
   try {
     assets.value = rowsFrom(
       query(
@@ -249,7 +254,9 @@ function loadOptions() {
     assetsApi
       .list({ page_size: 200 })
       .then((res) => {
-        if (res?.list?.length) assets.value = res.list
+        if (!isUnmounted && reqId === optionsReqSeq && res?.list?.length) {
+          assets.value = res.list
+        }
       })
       .catch(() => {})
   }
@@ -344,6 +351,7 @@ function loadLocalList(reset: boolean) {
 
 async function loadData(reset = false) {
   if (reset) page.value = 1
+  const reqId = ++loadReqSeq
   loading.value = true
   try {
     const params: Record<string, any> = { page: page.value, page_size: PAGE_SIZE }
@@ -359,6 +367,7 @@ async function loadData(reset = false) {
         : Promise.resolve(null)
 
     const [listRes, monthlyRes] = await Promise.allSettled([listPromise, monthlyPromise])
+    if (isUnmounted || reqId !== loadReqSeq) return
     if (listRes.status === 'fulfilled') {
       list.value = reset ? listRes.value.list : [...list.value, ...listRes.value.list]
       const total = Number(listRes.value.total || 0)
@@ -375,6 +384,7 @@ async function loadData(reset = false) {
       monthSummary.value = monthlyRes.value
     }
   } catch {
+    if (isUnmounted || reqId !== loadReqSeq) return
     try {
       loadLocalList(reset)
     } catch (e) {
@@ -382,7 +392,9 @@ async function loadData(reset = false) {
       hasMore.value = false
     }
   } finally {
-    loading.value = false
+    if (!isUnmounted && reqId === loadReqSeq) {
+      loading.value = false
+    }
   }
 }
 
@@ -395,6 +407,12 @@ function loadMore() {
 onMounted(() => {
   loadOptions()
   loadData(true)
+})
+
+onBeforeUnmount(() => {
+  isUnmounted = true
+  optionsReqSeq++
+  loadReqSeq++
 })
 </script>
 

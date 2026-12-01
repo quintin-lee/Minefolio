@@ -178,6 +178,7 @@ import { useChatStore } from '@/stores/chat'
 import { receiptsApi } from '@/api/receipts'
 import { useChatAttachments } from '@/composables/chat/useChatAttachments'
 import { loadDraft, saveDraft, clearDraft } from '@/utils/chat-draft'
+import { useOnlineStatus } from '@/composables/useOnlineStatus'
 import ChatMessageContent from '@/components/ChatMessageContent.vue'
 import PromptStarters from '@/components/PromptStarters.vue'
 import WorkflowBar from '@/components/WorkflowBar.vue'
@@ -188,8 +189,9 @@ const currentScopeKey = computed(() =>
 )
 const inputText = ref(loadDraft('new'))
 let draftTimer: ReturnType<typeof setTimeout> | null = null
+let isUnmounted = false
 const sessionDrawer = ref(false)
-const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true)
+const { isOnline } = useOnlineStatus()
 const listRef = ref<HTMLElement | null>(null)
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const currentSession = computed(
@@ -211,13 +213,6 @@ const isWorkflowCollapsed = computed(() => {
   return inputText.value.trim().length > 0 || attachedImage.value !== null
 })
 
-function handleOnline() {
-  isOnline.value = true
-}
-function handleOffline() {
-  isOnline.value = false
-}
-
 function flushDraft() {
   if (draftTimer) {
     clearTimeout(draftTimer)
@@ -232,10 +227,13 @@ function flushDraft() {
 
 // 输入防抖 300ms 写本地草稿；切换会话前先 flush，避免写入错误 scope
 watch(inputText, () => {
+  if (isUnmounted) return
   if (draftTimer) clearTimeout(draftTimer)
   draftTimer = setTimeout(() => {
-    saveDraft(currentScopeKey.value, inputText.value)
     draftTimer = null
+    if (!isUnmounted) {
+      saveDraft(currentScopeKey.value, inputText.value)
+    }
   }, 300)
 })
 
@@ -361,7 +359,11 @@ async function send() {
   await chat.sendMessage(text)
   // doSendMessage 把流式异常写入 assistant.error 且不 reject（stores/chat.ts:798-804），
   // 因此必须等 isStreaming 归 false 后按 assistant 消息判定成功。
-  while (chat.isStreaming) await new Promise((resolve) => setTimeout(resolve, 50))
+  while (chat.isStreaming) {
+    if (isUnmounted) return
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  if (isUnmounted) return
   const assistant = chat.messages.slice(beforeLen).find((m) => m.role === 'assistant')
   const failed = !assistant || Boolean(assistant.error)
   if (!failed) {
@@ -387,9 +389,14 @@ async function handleSendAction() {
   }
   attachedImage.value = null
   const finalPrompt = await scanReceiptAttachment(img, rawText)
+  if (isUnmounted) return
   const beforeLen = chat.messages.length
   await chat.sendMessage(finalPrompt)
-  while (chat.isStreaming) await new Promise((resolve) => setTimeout(resolve, 50))
+  while (chat.isStreaming) {
+    if (isUnmounted) return
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  if (isUnmounted) return
   const assistant = chat.messages.slice(beforeLen).find((m) => m.role === 'assistant')
   const failed = !assistant || Boolean(assistant.error)
   if (!failed) {
@@ -401,8 +408,6 @@ async function handleSendAction() {
 }
 
 onMounted(async () => {
-  window.addEventListener('online', handleOnline)
-  window.addEventListener('offline', handleOffline)
   try {
     await Promise.allSettled([
       chat.fetchSessions(),
@@ -412,13 +417,13 @@ onMounted(async () => {
   } catch (e) {
     console.error('[ChatMobile] init failed:', e)
   }
+  if (isUnmounted) return
   inputText.value = loadDraft(currentScopeKey.value)
   scrollToBottom()
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('online', handleOnline)
-  window.removeEventListener('offline', handleOffline)
+  isUnmounted = true
   try {
     flushDraft()
   } catch {

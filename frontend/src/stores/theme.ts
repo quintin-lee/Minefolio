@@ -70,14 +70,28 @@ export const useThemeStore = defineStore('theme', () => {
     }
   }
 
+  let mediaQuery: MediaQueryList | null = null
+  let mediaHandler: (() => void) | null = null
+
+  function disposeThemeListener() {
+    if (mediaQuery && mediaHandler) {
+      mediaQuery.removeEventListener?.('change', mediaHandler)
+    }
+    mediaQuery = null
+    mediaHandler = null
+  }
+
   if (typeof window !== 'undefined') {
     // 监听系统深色模式变更 (当模式设为 auto 时响应)
     if (typeof window.matchMedia === 'function') {
-      window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
+      disposeThemeListener()
+      mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
+      mediaHandler = () => {
         if (mode.value === 'auto') {
           applyTheme()
         }
-      })
+      }
+      mediaQuery.addEventListener?.('change', mediaHandler)
     }
     // 首次加载初始化应用主题
     applyTheme()
@@ -89,5 +103,6 @@ export const useThemeStore = defineStore('theme', () => {
     setMode,
     toggle,
     applyTheme,
+    disposeThemeListener,
   }
 })

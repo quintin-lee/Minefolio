@@ -79,6 +79,10 @@ export function usePlansPage(options: {
   const skippingId = ref<number | null>(null)
   const togglingPlanId = ref<number | null>(null)
   let plansReqSeq = 0
+  let schedulesReqSeq = 0
+  let dataReqSeq = 0
+  let execHistoryReqSeq = 0
+  let isUnmounted = false
 
   const activePlanCount = computed(() =>
     dcaSummary.value
@@ -121,7 +125,7 @@ export function usePlansPage(options: {
         page_size: dcaPageSize.value,
         status: dcaStatus.value || undefined,
       })
-      if (reqId !== plansReqSeq) return
+      if (isUnmounted || reqId !== plansReqSeq) return
       if (Array.isArray(res)) {
         dcaPlans.value = res
         dcaTotal.value = res.length
@@ -131,9 +135,11 @@ export function usePlansPage(options: {
         if (res?.summary) dcaSummary.value = res.summary
       }
     } catch (err) {
-      console.error('[Plans] loadPlans failed:', err)
+      if (!isUnmounted && reqId === plansReqSeq) {
+        console.error('[Plans] loadPlans failed:', err)
+      }
     } finally {
-      if (reqId === plansReqSeq) loading.value = false
+      if (!isUnmounted && reqId === plansReqSeq) loading.value = false
     }
   }
 
@@ -148,11 +154,13 @@ export function usePlansPage(options: {
   }
 
   async function loadSchedules() {
+    const reqId = ++schedulesReqSeq
     try {
       const res: any = await cashflowApi.listSchedules({
         page: schedulePage.value,
         page_size: schedulePageSize.value,
       })
+      if (isUnmounted || reqId !== schedulesReqSeq) return
       const list: CashflowSchedule[] = Array.isArray(res)
         ? res
         : Array.isArray(res?.list)
@@ -166,7 +174,9 @@ export function usePlansPage(options: {
       schedules.value = list
       scheduleTotal.value = srvTotal
     } catch (err) {
-      console.error('[Plans] loadSchedules failed:', err)
+      if (!isUnmounted && reqId === schedulesReqSeq) {
+        console.error('[Plans] loadSchedules failed:', err)
+      }
     }
   }
 
@@ -176,6 +186,7 @@ export function usePlansPage(options: {
   }
 
   async function loadData() {
+    const reqId = ++dataReqSeq
     loading.value = true
     try {
       const [assetsRes, plansRes, pendingRes, schedulesRes] = await Promise.allSettled([
@@ -191,6 +202,7 @@ export function usePlansPage(options: {
           page_size: schedulePageSize.value,
         }),
       ])
+      if (isUnmounted || reqId !== dataReqSeq) return
 
       if (assetsRes.status === 'fulfilled') allAssets.value = assetsRes.value.list || []
       if (plansRes.status === 'fulfilled') {
@@ -215,9 +227,13 @@ export function usePlansPage(options: {
             : schedules.value.length
       }
     } catch (err) {
-      console.error('[Plans] loadData failed:', err)
+      if (!isUnmounted && reqId === dataReqSeq) {
+        console.error('[Plans] loadData failed:', err)
+      }
     } finally {
-      loading.value = false
+      if (!isUnmounted && reqId === dataReqSeq) {
+        loading.value = false
+      }
     }
   }
 
@@ -301,13 +317,17 @@ export function usePlansPage(options: {
   }
 
   async function openExecutionsHistory(plan: DcaPlan) {
+    const reqId = ++execHistoryReqSeq
     selectedPlan.value = plan
     try {
       const list = await dcaApi.listExecutions(plan.id)
+      if (isUnmounted || reqId !== execHistoryReqSeq) return
       planExecutions.value = list || []
       historyDialogVisible.value = true
     } catch (err) {
-      console.error('load executions error:', err)
+      if (!isUnmounted && reqId === execHistoryReqSeq) {
+        console.error('load executions error:', err)
+      }
     }
   }
 
@@ -339,6 +359,11 @@ export function usePlansPage(options: {
   })
 
   onBeforeUnmount(() => {
+    isUnmounted = true
+    plansReqSeq++
+    schedulesReqSeq++
+    dataReqSeq++
+    execHistoryReqSeq++
     narrowMediaQuery?.removeEventListener?.('change', handleNarrowTableChange)
     narrowMediaQuery = null
   })

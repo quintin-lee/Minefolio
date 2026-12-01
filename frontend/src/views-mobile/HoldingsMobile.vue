@@ -180,7 +180,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import {
@@ -193,6 +193,7 @@ import { marketApi } from '@/api/market'
 import { formatDailyPnlPct } from '@/utils/daily-pnl-display'
 import { formatCurrency, formatSigned } from '@/utils/format'
 import { notifyMobileReadError } from '@/utils/http'
+import { useOnlineStatus } from '@/composables/useOnlineStatus'
 import { deriveLocalHoldings } from '@/composables/mobile/useLocalHoldings'
 import { loadViewCache, saveViewCache } from '@/composables/mobile/useViewCache'
 import { t } from '@/utils/locale'
@@ -205,7 +206,7 @@ const report = ref<HoldingsReport | null>(null)
 const loading = ref(false)
 const syncing = ref(false)
 const pnlRefreshKey = ref(0)
-const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true)
+const { isOnline } = useOnlineStatus()
 const loadError = ref(false)
 const approximate = ref(false)
 const ratesCachedAt = ref<string | null>(null)
@@ -286,7 +287,11 @@ function typeLabel(tp: string) {
   return map[tp] ?? tp
 }
 
+let isUnmounted = false
+let loadReqSeq = 0
+
 async function load() {
+  const reqId = ++loadReqSeq
   loading.value = true
   loadError.value = false
 
@@ -314,6 +319,7 @@ async function load() {
       reportsApi.holdings(),
       marketApi.getExchangeRates(),
     ])
+    if (isUnmounted || reqId !== loadReqSeq) return
     if (hRes.status === 'fulfilled' && hRes.value) {
       report.value = hRes.value
       summary.value = hRes.value.summary
@@ -333,13 +339,16 @@ async function load() {
       ratesCachedAt.value = null
     }
   } catch (e) {
+    if (isUnmounted || reqId !== loadReqSeq) return
     if (!hadLocalHoldings) {
       loadError.value = true
       notifyMobileReadError(e, '持仓数据')
     }
     console.error('[HoldingsMobile] onMounted failed:', e)
   } finally {
-    loading.value = false
+    if (!isUnmounted && reqId === loadReqSeq) {
+      loading.value = false
+    }
   }
 }
 
@@ -348,18 +357,29 @@ async function syncQuotes() {
   syncing.value = true
   try {
     await marketApi.syncAll()
+    if (isUnmounted) return
     await load()
+    if (isUnmounted) return
     pnlRefreshKey.value++
     ElMessage.success('净值已同步')
   } catch (e) {
-    console.error('[HoldingsMobile] syncQuotes failed:', e)
-    ElMessage.error('同步净值失败')
+    if (!isUnmounted) {
+      console.error('[HoldingsMobile] syncQuotes failed:', e)
+      ElMessage.error('同步净值失败')
+    }
   } finally {
-    syncing.value = false
+    if (!isUnmounted) {
+      syncing.value = false
+    }
   }
 }
 
 onMounted(load)
+
+onBeforeUnmount(() => {
+  isUnmounted = true
+  loadReqSeq++
+})
 </script>
 
 <style scoped>
