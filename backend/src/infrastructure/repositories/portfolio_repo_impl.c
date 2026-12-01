@@ -526,16 +526,16 @@ portfolio_repo_upsert_daily_pnl(void*       pool,
                                 int64_t     ledger_id,
                                 int64_t     asset_id,
                                 const char* pnl_date,
-                                double      quantity,
-                                double      prev_net_value,
-                                double      net_value,
-                                double      prev_market_value,
-                                double      market_value,
-                                double      daily_pnl,
-                                double      daily_pnl_pct,
+                                const char* quantity_str,
+                                const char* prev_net_value_str,
+                                const char* net_value_str,
+                                const char* prev_market_value_str,
+                                const char* market_value_str,
+                                const char* daily_pnl_str,
+                                const char* daily_pnl_pct_str,
                                 const char* currency,
-                                double      fx_rate_to_cny,
-                                double      daily_pnl_cny,
+                                const char* fx_rate_to_cny_str,
+                                const char* daily_pnl_cny_str,
                                 bool        is_estimated,
                                 bool        is_opening_day)
 {
@@ -587,16 +587,18 @@ portfolio_repo_upsert_daily_pnl(void*       pool,
     mf_sql_bind_i64(&qb, ledger_id > 0 ? ledger_id : 0);
     mf_sql_bind_i64(&qb, asset_id);
     mf_sql_bind_str(&qb, pnl_date);
-    mf_sql_bind_f64(&qb, "%.4f", quantity);
-    mf_sql_bind_f64(&qb, "%.4f", prev_net_value);
-    mf_sql_bind_f64(&qb, "%.4f", net_value);
-    mf_sql_bind_f64(&qb, "%.2f", prev_market_value);
-    mf_sql_bind_f64(&qb, "%.2f", market_value);
-    mf_sql_bind_f64(&qb, "%.2f", daily_pnl);
-    mf_sql_bind_f64(&qb, "%.4f", daily_pnl_pct);
+    mf_sql_bind_str(&qb, (quantity_str && quantity_str[0]) ? quantity_str : "0");
+    mf_sql_bind_str(&qb, (prev_net_value_str && prev_net_value_str[0]) ? prev_net_value_str : "0");
+    mf_sql_bind_str(&qb, (net_value_str && net_value_str[0]) ? net_value_str : "0");
+    mf_sql_bind_str(
+        &qb, (prev_market_value_str && prev_market_value_str[0]) ? prev_market_value_str : "0");
+    mf_sql_bind_str(&qb, (market_value_str && market_value_str[0]) ? market_value_str : "0");
+    mf_sql_bind_str(&qb, (daily_pnl_str && daily_pnl_str[0]) ? daily_pnl_str : "0");
+    mf_sql_bind_str(&qb, (daily_pnl_pct_str && daily_pnl_pct_str[0]) ? daily_pnl_pct_str : "0");
     mf_sql_bind_str(&qb, (currency && currency[0]) ? currency : "CNY");
-    mf_sql_bind_f64(&qb, "%.6f", fx_rate_to_cny > 0.0 ? fx_rate_to_cny : 1.0);
-    mf_sql_bind_f64(&qb, "%.2f", daily_pnl_cny);
+    mf_sql_bind_str(
+        &qb, (fx_rate_to_cny_str && fx_rate_to_cny_str[0]) ? fx_rate_to_cny_str : "1.000000");
+    mf_sql_bind_str(&qb, (daily_pnl_cny_str && daily_pnl_cny_str[0]) ? daily_pnl_cny_str : "0");
     mf_sql_bind_int(&qb, is_estimated ? 1 : 0);
     mf_sql_bind_int(&qb, is_opening_day ? 1 : 0);
     if (!mf_sql_ok(&qb)) {

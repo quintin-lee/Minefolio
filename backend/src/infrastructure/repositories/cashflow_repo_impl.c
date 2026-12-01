@@ -275,7 +275,7 @@ mf_cashflow_repo_create(void* pool, const mf_cashflow_schedule_t* s, int64_t* ou
     }
     snprintf(said, sizeof(said), "%lld", (long long)s->source_asset_id);
     snprintf(taid, sizeof(taid), "%lld", (long long)s->target_asset_id);
-    snprintf(eamt, sizeof(eamt), "%.4f", money_to_double(s->expected_amount));
+    money_to_string(s->expected_amount, eamt, sizeof(eamt));
     const char*   params[] = {uid,
                               lid,
                               taid,
@@ -337,7 +337,9 @@ mf_cashflow_repo_update(void* pool, const mf_cashflow_schedule_t* s)
     mf_sql_bind_str(&qb, s->frequency[0] ? s->frequency : "monthly");
     mf_sql_bind_str(&qb, s->start_date[0] ? s->start_date : "");
     mf_sql_bind_str(&qb, s->end_date[0] ? s->end_date : "");
-    mf_sql_bind_f64(&qb, "%.4f", money_to_double(s->expected_amount));
+    char eamt_str[64];
+    money_to_string(s->expected_amount, eamt_str, sizeof(eamt_str));
+    mf_sql_bind_str(&qb, eamt_str);
     mf_sql_bind_str(&qb, s->note[0] ? s->note : "");
     mf_sql_bind_str(&qb, lid);
     mf_sql_bind_i64(&qb, s->target_asset_id);

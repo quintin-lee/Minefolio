@@ -47,8 +47,8 @@ mf_market_repo_record_price_history_ex(void*       pool,
     }
     char aid_str[32], price_str[64], prev_str[64], est_str[8];
     snprintf(aid_str, sizeof(aid_str), "%lld", (long long)asset_id);
-    snprintf(price_str, sizeof(price_str), "%.4f", price_to_double(price));
-    snprintf(prev_str, sizeof(prev_str), "%.4f", price_to_double(prev_price));
+    price_to_string_fixed(price, 8, price_str, sizeof(price_str));
+    price_to_string_fixed(prev_price, 8, prev_str, sizeof(prev_str));
     snprintf(est_str, sizeof(est_str), "%d", is_estimated ? 1 : 0);
     const char* currency = currency_code(&cur);
     const char* src = (price_source && price_source[0]) ? price_source : "quote";
@@ -90,7 +90,7 @@ mf_market_repo_record_price_history_if_missing(void*       pool,
     }
     char aid_str[32], price_str[64];
     snprintf(aid_str, sizeof(aid_str), "%lld", (long long)asset_id);
-    snprintf(price_str, sizeof(price_str), "%.4f", price_to_double(price));
+    price_to_string_fixed(price, 8, price_str, sizeof(price_str));
     const char* currency = currency_code(&cur);
     const char* src = (price_source && price_source[0]) ? price_source : "quote_prev";
 
@@ -196,7 +196,7 @@ mf_market_repo_update_asset_quote(void* pool, int64_t user_id, int64_t asset_id,
     char uid_str[32], aid_str[32], price_str[64];
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
     snprintf(aid_str, sizeof(aid_str), "%lld", (long long)asset_id);
-    snprintf(price_str, sizeof(price_str), "%.4f", price_to_double(price));
+    price_to_string_fixed(price, 8, price_str, sizeof(price_str));
 
     csilk_json_t* res =
         csilk_db_query_param_json((csilk_db_pool_t*)pool,

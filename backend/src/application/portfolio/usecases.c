@@ -869,39 +869,53 @@ persist_daily_pnl_row(void*                               pool,
                       currency_t                          asset_cur,
                       const mf_portfolio_daily_pnl_row_t* row)
 {
-    double fx_rate = 1.0;
-    double daily_pnl_cny = money_to_double(row->daily_pnl);
+    char    fx_str[64] = "1.000000";
+    money_t daily_pnl_cny_m = money_from_decimal(row->daily_pnl.amount, CURRENCY_CNY);
     if (!currency_equals(asset_cur, CURRENCY_CNY)) {
-        fx_rate = exchange_rate_get_historical_or_latest(
+        double fx_rate = exchange_rate_get_historical_or_latest(
             (csilk_db_pool_t*)pool, asset_cur, row->pnl_date);
         rate_t r;
         if (fx_rate > 0.0 &&
             rate_from_double(fx_rate, 6, asset_cur, CURRENCY_CNY, &r) == DECIMAL_OK) {
+            rate_to_string_fixed(r, 6, fx_str, sizeof(fx_str));
             money_t cny_m;
             if (rate_convert_money(row->daily_pnl, r, &cny_m) == DECIMAL_OK) {
-                daily_pnl_cny = money_to_double(cny_m);
+                daily_pnl_cny_m = cny_m;
             }
         }
     }
 
-    return portfolio_repo_upsert_daily_pnl(
-        pool,
-        user_id,
-        ledger_id,
-        asset_id,
-        row->pnl_date,
-        quantity_to_double(row->quantity),
-        price_to_double(row->prev_net_value),
-        price_to_double(row->net_value),
-        mf_round_to_decimals(money_to_double(row->prev_market_value), 2),
-        mf_round_to_decimals(money_to_double(row->market_value), 2),
-        mf_round_to_decimals(money_to_double(row->daily_pnl), 2),
-        mf_round_to_decimals(row->daily_pnl_pct, 4),
-        currency_code(&asset_cur),
-        fx_rate,
-        mf_round_to_decimals(daily_pnl_cny, 2),
-        row->is_estimated,
-        row->is_opening_day);
+    char      qty_str[64], prev_nv_str[64], nv_str[64];
+    char      prev_mv_str[64], mv_str[64], pnl_str[64], pct_str[64], pnl_cny_str[64];
+    decimal_t pct_dec = decimal_zero();
+    decimal_from_double(row->daily_pnl_pct, 4, &pct_dec);
+
+    quantity_to_string_fixed(row->quantity, 8, qty_str, sizeof(qty_str));
+    price_to_string_fixed(row->prev_net_value, 8, prev_nv_str, sizeof(prev_nv_str));
+    price_to_string_fixed(row->net_value, 8, nv_str, sizeof(nv_str));
+    money_to_string(row->prev_market_value, prev_mv_str, sizeof(prev_mv_str));
+    money_to_string(row->market_value, mv_str, sizeof(mv_str));
+    money_to_string(row->daily_pnl, pnl_str, sizeof(pnl_str));
+    decimal_to_string_fixed(pct_dec, 4, pct_str, sizeof(pct_str));
+    money_to_string(daily_pnl_cny_m, pnl_cny_str, sizeof(pnl_cny_str));
+
+    return portfolio_repo_upsert_daily_pnl(pool,
+                                           user_id,
+                                           ledger_id,
+                                           asset_id,
+                                           row->pnl_date,
+                                           qty_str,
+                                           prev_nv_str,
+                                           nv_str,
+                                           prev_mv_str,
+                                           mv_str,
+                                           pnl_str,
+                                           pct_str,
+                                           currency_code(&asset_cur),
+                                           fx_str,
+                                           pnl_cny_str,
+                                           row->is_estimated,
+                                           row->is_opening_day);
 }
 
 int

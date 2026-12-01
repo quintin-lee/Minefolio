@@ -21,18 +21,20 @@
 #include <time.h>
 
 static int
-parse_positive_amount(const char* s, double* out_amount)
+parse_positive_decimal(const char* s, decimal_t* out_dec)
 {
     if (!s || !s[0]) {
         return -1;
     }
-    char*  endptr = NULL;
-    double val = strtod(s, &endptr);
-    if (endptr == s || *endptr != '\0' || !isfinite(val) || val <= 0.0) {
+    decimal_t d = decimal_zero();
+    if (decimal_from_string(s, &d) != DECIMAL_OK) {
         return -1;
     }
-    if (out_amount) {
-        *out_amount = val;
+    if (decimal_cmp(d, decimal_zero()) <= 0) {
+        return -1;
+    }
+    if (out_dec) {
+        *out_dec = d;
     }
     return 0;
 }
@@ -269,13 +271,13 @@ resolve_import_asset(csilk_db_pool_t* pool,
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
     snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
 
-    const char*   sql = "SELECT a.id, COALESCE(a.account_id, 0) AS account_id "
-                        "FROM assets a "
-                        "WHERE a.name = ? "
-                        "AND " MF_LEDGER_SHARED_ACCESS_SQL("a") " "
-                                                                "AND " MF_RBAC_ASSET_VISIBLE_SQL(
-                                                                    "a") " "
-                                                                         "ORDER BY a.id ASC LIMIT 1";
+    const char* sql = "SELECT a.id, COALESCE(a.account_id, 0) AS account_id "
+                      "FROM assets a "
+                      "WHERE a.name = ? "
+                      "AND " MF_LEDGER_SHARED_ACCESS_SQL("a") " "
+                                                              "AND " MF_RBAC_ASSET_VISIBLE_SQL(
+                                                                  "a") " "
+                                                                       "ORDER BY a.id ASC LIMIT 1";
     const char*   params[] = {name, lid_str, uid_str, uid_str, uid_str, uid_str, uid_str, NULL};
     csilk_json_t* res = csilk_db_query_param_json(pool, sql, params);
     if (!res || csilk_json_array_size(res) == 0) {
@@ -442,7 +444,6 @@ import_transactions_csv_execute(csilk_db_pool_t* pool,
         const char* currency_s = (fc >= 12) ? fields[9] : fields[8];
         const char* linked_s = (fc >= 12) ? fields[10] : fields[9];
         const char* note_s = (fc >= 12) ? fields[11] : fields[10];
-        double      fee = fee_s[0] ? strtod(fee_s, NULL) : 0;
 
         if (!date_s[0] || !asset_name[0] || !tx_type_s[0] || !amount_s[0]) {
             errors++;
@@ -526,8 +527,8 @@ import_transactions_csv_execute(csilk_db_pool_t* pool,
             continue;
         }
 
-        double amount = 0.0;
-        if (parse_positive_amount(amount_s, &amount) != 0) {
+        decimal_t amount_d = decimal_zero();
+        if (parse_positive_decimal(amount_s, &amount_d) != 0) {
             errors++;
             append_import_error(errors_detail,
                                 sizeof(errors_detail),
@@ -537,8 +538,6 @@ import_transactions_csv_execute(csilk_db_pool_t* pool,
             line_start = next_line;
             continue;
         }
-        double      price = price_s[0] ? strtod(price_s, NULL) : 0;
-        double      qty = qty_s[0] ? strtod(qty_s, NULL) : 0;
         const char* currency = currency_s[0] ? currency_s : "CNY";
         const char* src_type = src_type_s[0] ? src_type_s : "expense";
 
@@ -553,13 +552,22 @@ import_transactions_csv_execute(csilk_db_pool_t* pool,
         }
 
         currency_t cur = currency_from_str(currency);
-        money_t    amt_m, fee_m;
-        price_t    price_p;
-        quantity_t qty_q;
-        money_from_double(amount, cur, &amt_m);
-        money_from_double(fee, cur, &fee_m);
-        price_from_double(price, 4, cur, &price_p);
-        quantity_from_double(qty, 4, &qty_q);
+        money_t    amt_m = money_from_decimal(amount_d, cur);
+        money_t    fee_m = money_zero(cur);
+        if (fee_s[0]) {
+            decimal_t fee_d = decimal_zero();
+            if (decimal_from_string(fee_s, &fee_d) == DECIMAL_OK) {
+                fee_m = money_from_decimal(fee_d, cur);
+            }
+        }
+        price_t price_p = price_zero(cur);
+        if (price_s[0]) {
+            price_from_string(price_s, cur, &price_p);
+        }
+        quantity_t qty_q = quantity_zero();
+        if (qty_s[0]) {
+            quantity_from_string(qty_s, &qty_q);
+        }
 
         ledger_tx_t ltx = {
             .id = 0,
@@ -793,8 +801,8 @@ import_daily_expenses_csv_execute(csilk_db_pool_t* pool,
             continue;
         }
 
-        double amount = 0.0;
-        if (parse_positive_amount(amount_s, &amount) != 0) {
+        decimal_t amount_d = decimal_zero();
+        if (parse_positive_decimal(amount_s, &amount_d) != 0) {
             errors++;
             append_import_error(errors_detail,
                                 sizeof(errors_detail),
@@ -857,8 +865,7 @@ import_daily_expenses_csv_execute(csilk_db_pool_t* pool,
 
         int        is_income = (strcmp(exp_type, "income") == 0);
         currency_t cur = currency_from_str(currency);
-        money_t    amt_m;
-        money_from_double(amount, cur, &amt_m);
+        money_t    amt_m = money_from_decimal(amount_d, cur);
 
         if (ledger_apply_expense_dated(pool,
                                        user_id,

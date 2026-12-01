@@ -532,16 +532,16 @@ static const char s_batch_schema_json[] =
 
 static const ai_tool_spec_t s_batch_tool_specs[] = {
     {
-        .name = "propose_batch_actions",
-        .description = "批量财务操作拟录入（支持支出、收入及调拨转账），"
+     .name = "propose_batch_actions",
+     .description = "批量财务操作拟录入（支持支出、收入及调拨转账），"
                        "验证账户有效性并生成复合防篡改确认草案，返回待确认卡片数据。",
-        .permission = AI_PERM_WRITE,
-        .risk = AI_RISK_MEDIUM,
-        .is_mutation = true,
-        .requires_id = true,
-        .raw_schema_json = s_batch_schema_json,
-        .execute = exec_propose_batch_actions,
-    },
+     .permission = AI_PERM_WRITE,
+     .risk = AI_RISK_MEDIUM,
+     .is_mutation = true,
+     .requires_id = true,
+     .raw_schema_json = s_batch_schema_json,
+     .execute = exec_propose_batch_actions,
+     },
 };
 
 void
@@ -741,8 +741,8 @@ ai_batch_actions_execute_in_ledger(csilk_db_pool_t*    pool,
                 }
                 return -1;
             }
-            int64_t ledger_id =
-                (explicit_ledger_id > 0) ? explicit_ledger_id : ((acct_lid > 0) ? acct_lid : arg_lid);
+            int64_t ledger_id = (explicit_ledger_id > 0) ? explicit_ledger_id
+                                                         : ((acct_lid > 0) ? acct_lid : arg_lid);
             int64_t chk_lid = ledger_id;
             if (chk_lid <= 0) {
                 chk_lid = ledger_get_default(pool, user_id);
@@ -795,8 +795,7 @@ ai_batch_actions_execute_in_ledger(csilk_db_pool_t*    pool,
             }
 
             int     is_inc = (strcmp(type, "income") == 0);
-            money_t amt_m;
-            money_from_double(amount, currency_from_str(eff_cur), &amt_m);
+            money_t amt_m = db_get_money(it, "amount", currency_from_str(eff_cur));
             if (ledger_apply_expense_dated(pool,
                                            user_id,
                                            asset_id,
@@ -841,10 +840,9 @@ ai_batch_actions_execute_in_ledger(csilk_db_pool_t*    pool,
             int64_t     from_lid = 0, to_lid = 0;
             if (asset_get_ledger_and_account(pool, from_id, &from_lid, NULL) == 0 &&
                 asset_get_ledger_and_account(pool, to_id, &to_lid, NULL) == 0) {
-                if (explicit_ledger_id > 0 &&
-                    ((from_lid > 0 && explicit_ledger_id != from_lid) ||
-                     (to_lid > 0 && explicit_ledger_id != to_lid) ||
-                     (arg_lid > 0 && explicit_ledger_id != arg_lid))) {
+                if (explicit_ledger_id > 0 && ((from_lid > 0 && explicit_ledger_id != from_lid) ||
+                                               (to_lid > 0 && explicit_ledger_id != to_lid) ||
+                                               (arg_lid > 0 && explicit_ledger_id != arg_lid))) {
                     db_tx_scope_rollback(pool, &scope);
                     csilk_json_free(results_arr);
                     if (out_code) {
@@ -868,9 +866,10 @@ ai_batch_actions_execute_in_ledger(csilk_db_pool_t*    pool,
                     return -1;
                 }
             }
-            int64_t ledger_id = (explicit_ledger_id > 0)
-                                    ? explicit_ledger_id
-                                    : ((from_lid > 0) ? from_lid : ((to_lid > 0) ? to_lid : arg_lid));
+            int64_t ledger_id =
+                (explicit_ledger_id > 0)
+                    ? explicit_ledger_id
+                    : ((from_lid > 0) ? from_lid : ((to_lid > 0) ? to_lid : arg_lid));
             create_transfer_cmd_t tcmd = {
                 .user_id = user_id,
                 .from_asset_id = from_id,

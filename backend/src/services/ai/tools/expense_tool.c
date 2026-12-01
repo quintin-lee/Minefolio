@@ -74,7 +74,9 @@ exec_get_daily_expenses(const ai_tool_t*         tool,
         csilk_json_t* res = csilk_json_object();
         csilk_json_add_string(res, "privacy_mode", "ratio_only");
         csilk_json_add_string(
-            res, "notice", "纯比例模式已隐藏单笔金额，如需分析消费结构请使用 get_expense_by_category");
+            res,
+            "notice",
+            "纯比例模式已隐藏单笔金额，如需分析消费结构请使用 get_expense_by_category");
         csilk_json_add_number(res, "total", (double)total);
         csilk_json_add_number(res, "page", (double)page);
         csilk_json_add_number(res, "page_size", (double)page_size);
@@ -151,7 +153,7 @@ exec_get_expense_by_category(const ai_tool_t*         tool,
                 double              amt = db_get_num(row, "amount");
                 bool                is_inc = (et && strcmp(et, "income") == 0);
                 double              denom = is_inc ? total_inc : total_exp;
-                double share_pct =
+                double              share_pct =
                     (denom > 0.0 && amt > 0.0) ? round((amt / denom) * 10000.0) / 100.0 : 0.0;
                 csilk_json_t* item = csilk_json_object();
                 csilk_json_add_string(item, "category_name", cn ? cn : "未分类");
@@ -227,7 +229,8 @@ exec_propose_daily_expense(const ai_tool_t*         tool,
             const char*   name =
                 csilk_json_get_string(it, "name") ? csilk_json_get_string(it, "name") : "";
             int64_t id = (int64_t)db_get_num(it, "id");
-            if (i == 0 || (asset_name && asset_name[0] && ai_tool_str_icontains(name, asset_name))) {
+            if (i == 0 ||
+                (asset_name && asset_name[0] && ai_tool_str_icontains(name, asset_name))) {
                 matched_asset_id = id;
                 strncpy(matched_asset_name, name, sizeof(matched_asset_name) - 1);
                 if (asset_name && asset_name[0] && ai_tool_str_icontains(name, asset_name)) {
@@ -271,12 +274,8 @@ exec_propose_daily_expense(const ai_tool_t*         tool,
     csilk_json_add_string(extra, "category_name", matched_cat_name);
     csilk_json_add_string(extra, "asset_name", matched_asset_name);
 
-    char* out = ai_tool_propose_finalize(ctx,
-                                         "daily_expense",
-                                         "confirm_proposed_expense",
-                                         AI_RISK_HIGH,
-                                         proposed_args,
-                                         extra);
+    char* out = ai_tool_propose_finalize(
+        ctx, "daily_expense", "confirm_proposed_expense", AI_RISK_HIGH, proposed_args, extra);
     csilk_json_free(proposed_args);
     csilk_json_free(extra);
     return out;
@@ -355,9 +354,8 @@ exec_confirm_proposed_expense(const ai_tool_t*         tool,
 
     const char* arg_cur = args ? csilk_json_get_string(args, "currency") : NULL;
     char        eff_cur[16] = "CNY";
-    if (asset_id <= 0 ||
-        asset_get_currency_for_user(ctx->pool, ctx->user_id, asset_id, eff_cur, sizeof(eff_cur)) !=
-            0) {
+    if (asset_id <= 0 || asset_get_currency_for_user(
+                             ctx->pool, ctx->user_id, asset_id, eff_cur, sizeof(eff_cur)) != 0) {
         if (arg_cur && arg_cur[0]) {
             snprintf(eff_cur, sizeof(eff_cur), "%s", arg_cur);
         }
@@ -380,9 +378,8 @@ exec_confirm_proposed_expense(const ai_tool_t*         tool,
 
     if (asset_id > 0) {
         int     is_income = (strcmp(type, "income") == 0);
-        money_t amt_m;
-        money_from_double(amount, currency_from_str(eff_cur), &amt_m);
-        int rc = ledger_apply_expense_dated(ctx->pool,
+        money_t amt_m = db_get_money(args, "amount", currency_from_str(eff_cur));
+        int     rc = ledger_apply_expense_dated(ctx->pool,
                                             ctx->user_id,
                                             asset_id,
                                             amt_m,
@@ -436,20 +433,24 @@ exec_propose_update_daily_expense(const ai_tool_t*         tool,
     }
 
     int64_t     cur_lid = db_get_int(cur, "ledger_id");
-    const char* cur_type =
-        csilk_json_get_string(cur, "expense_type") ? csilk_json_get_string(cur, "expense_type") : "expense";
+    const char* cur_type = csilk_json_get_string(cur, "expense_type")
+                               ? csilk_json_get_string(cur, "expense_type")
+                               : "expense";
     double      cur_amt = db_get_num(cur, "amount");
     int64_t     cur_cat_id = db_get_int(cur, "category_id");
-    const char* cur_cat_name =
-        csilk_json_get_string(cur, "category_name") ? csilk_json_get_string(cur, "category_name") : "";
+    const char* cur_cat_name = csilk_json_get_string(cur, "category_name")
+                                   ? csilk_json_get_string(cur, "category_name")
+                                   : "";
     int64_t     cur_asset_id = db_get_int(cur, "asset_id");
     const char* cur_asset_name =
         csilk_json_get_string(cur, "asset_name") ? csilk_json_get_string(cur, "asset_name") : "";
-    const char* cur_date =
-        csilk_json_get_string(cur, "expense_date") ? csilk_json_get_string(cur, "expense_date") : "";
+    const char* cur_date = csilk_json_get_string(cur, "expense_date")
+                               ? csilk_json_get_string(cur, "expense_date")
+                               : "";
     const char* cur_cur =
         csilk_json_get_string(cur, "currency") ? csilk_json_get_string(cur, "currency") : "CNY";
-    const char* cur_note = csilk_json_get_string(cur, "note") ? csilk_json_get_string(cur, "note") : "";
+    const char* cur_note =
+        csilk_json_get_string(cur, "note") ? csilk_json_get_string(cur, "note") : "";
 
     const char* in_type = args ? csilk_json_get_string(args, "expense_type") : NULL;
     const char* new_type = (in_type && in_type[0]) ? in_type : cur_type;
@@ -464,9 +465,12 @@ exec_propose_update_daily_expense(const ai_tool_t*         tool,
     const char* in_date = args ? csilk_json_get_string(args, "expense_date") : NULL;
     const char* new_date = (in_date && in_date[0]) ? in_date : cur_date;
     const char* in_note = args ? csilk_json_get_string(args, "note") : NULL;
-    const char* new_note = (args && csilk_json_get(args, "note")) ? (in_note ? in_note : "") : cur_note;
+    const char* new_note =
+        (args && csilk_json_get(args, "note")) ? (in_note ? in_note : "") : cur_note;
 
-    int64_t new_cat_id = (args && db_get_int(args, "category_id") > 0) ? db_get_int(args, "category_id") : cur_cat_id;
+    int64_t new_cat_id = (args && db_get_int(args, "category_id") > 0)
+                             ? db_get_int(args, "category_id")
+                             : cur_cat_id;
     char    new_cat_name[128] = {0};
     snprintf(new_cat_name, sizeof(new_cat_name), "%s", cur_cat_name);
     const char* in_cat_name = args ? csilk_json_get_string(args, "category_name") : NULL;
@@ -478,8 +482,10 @@ exec_propose_update_daily_expense(const ai_tool_t*         tool,
                 const csilk_json_t* c = csilk_json_array_get(cats, i);
                 int64_t             cid = db_get_int(c, "id");
                 const char*         cn = csilk_json_get_string(c, "name");
-                if ((db_get_int(args, "category_id") > 0 && cid == db_get_int(args, "category_id")) ||
-                    (in_cat_name && in_cat_name[0] && cn && ai_tool_str_icontains(cn, in_cat_name))) {
+                if ((db_get_int(args, "category_id") > 0 &&
+                     cid == db_get_int(args, "category_id")) ||
+                    (in_cat_name && in_cat_name[0] && cn &&
+                     ai_tool_str_icontains(cn, in_cat_name))) {
                     new_cat_id = cid;
                     snprintf(new_cat_name, sizeof(new_cat_name), "%s", cn ? cn : "");
                     found_cat = true;
@@ -494,8 +500,9 @@ exec_propose_update_daily_expense(const ai_tool_t*         tool,
         }
     }
 
-    int64_t new_asset_id = (args && db_get_int(args, "asset_id") > 0) ? db_get_int(args, "asset_id") : cur_asset_id;
-    char    new_asset_name[128] = {0};
+    int64_t new_asset_id =
+        (args && db_get_int(args, "asset_id") > 0) ? db_get_int(args, "asset_id") : cur_asset_id;
+    char new_asset_name[128] = {0};
     snprintf(new_asset_name, sizeof(new_asset_name), "%s", cur_asset_name);
     const char* in_asset_name = args ? csilk_json_get_string(args, "asset_name") : NULL;
     if ((args && db_get_int(args, "asset_id") > 0) || (in_asset_name && in_asset_name[0])) {
@@ -508,7 +515,8 @@ exec_propose_update_daily_expense(const ai_tool_t*         tool,
                 int64_t             aid = db_get_int(a, "id");
                 const char*         an = csilk_json_get_string(a, "name");
                 if ((db_get_int(args, "asset_id") > 0 && aid == db_get_int(args, "asset_id")) ||
-                    (in_asset_name && in_asset_name[0] && an && ai_tool_str_icontains(an, in_asset_name))) {
+                    (in_asset_name && in_asset_name[0] && an &&
+                     ai_tool_str_icontains(an, in_asset_name))) {
                     new_asset_id = aid;
                     snprintf(new_asset_name, sizeof(new_asset_name), "%s", an ? an : "");
                     found_a = true;
@@ -631,16 +639,20 @@ exec_propose_delete_daily_expense(const ai_tool_t*         tool,
     }
 
     int64_t     cur_lid = db_get_int(cur, "ledger_id");
-    const char* cur_type =
-        csilk_json_get_string(cur, "expense_type") ? csilk_json_get_string(cur, "expense_type") : "expense";
+    const char* cur_type = csilk_json_get_string(cur, "expense_type")
+                               ? csilk_json_get_string(cur, "expense_type")
+                               : "expense";
     double      cur_amt = db_get_num(cur, "amount");
-    const char* cur_cat =
-        csilk_json_get_string(cur, "category_name") ? csilk_json_get_string(cur, "category_name") : "—";
+    const char* cur_cat = csilk_json_get_string(cur, "category_name")
+                              ? csilk_json_get_string(cur, "category_name")
+                              : "—";
     const char* cur_asset =
         csilk_json_get_string(cur, "asset_name") ? csilk_json_get_string(cur, "asset_name") : "—";
-    const char* cur_date =
-        csilk_json_get_string(cur, "expense_date") ? csilk_json_get_string(cur, "expense_date") : "—";
-    const char* cur_note = csilk_json_get_string(cur, "note") ? csilk_json_get_string(cur, "note") : "";
+    const char* cur_date = csilk_json_get_string(cur, "expense_date")
+                               ? csilk_json_get_string(cur, "expense_date")
+                               : "—";
+    const char* cur_note =
+        csilk_json_get_string(cur, "note") ? csilk_json_get_string(cur, "note") : "";
 
     csilk_json_t* proposed_args = csilk_json_object();
     csilk_json_add_number(proposed_args, "id", (double)exp_id);
@@ -648,7 +660,8 @@ exec_propose_delete_daily_expense(const ai_tool_t*         tool,
 
     char amt_buf[64], summary[256];
     snprintf(amt_buf, sizeof(amt_buf), "¥%.2f", cur_amt);
-    snprintf(summary, sizeof(summary), "删除流水 #%lld · %s %s", (long long)exp_id, cur_cat, amt_buf);
+    snprintf(
+        summary, sizeof(summary), "删除流水 #%lld · %s %s", (long long)exp_id, cur_cat, amt_buf);
 
     csilk_json_t* details = csilk_json_array();
     ai_tool_detail_add(details, "类型", strcmp(cur_type, "income") == 0 ? "收入" : "支出", false);
@@ -669,8 +682,12 @@ exec_propose_delete_daily_expense(const ai_tool_t*         tool,
 
     csilk_json_free(cur);
 
-    char* out = ai_tool_propose_finalize(
-        ctx, "delete_daily_expense", "confirm_proposed_delete_expense", AI_RISK_HIGH, proposed_args, extra);
+    char* out = ai_tool_propose_finalize(ctx,
+                                         "delete_daily_expense",
+                                         "confirm_proposed_delete_expense",
+                                         AI_RISK_HIGH,
+                                         proposed_args,
+                                         extra);
     csilk_json_free(proposed_args);
     csilk_json_free(extra);
     return out;
@@ -705,147 +722,149 @@ exec_confirm_proposed_delete_expense(const ai_tool_t*         tool,
 
 static const ai_tool_spec_t s_expense_tool_specs[] = {
     {
-        .name = "get_daily_expenses",
-        .description = "查询当前用户的日常消费与收入流水列表",
-        .permission = AI_PERM_READ,
-        .risk = AI_RISK_LOW,
-        .execute = exec_get_daily_expenses,
-        .param_count = 5,
-        .params = {
-            AI_TOOL_PARAM("expense_type", "string", "筛选类型：expense 或 income"),
-            AI_TOOL_PARAM("start_date", "string", "起始日期 YYYY-MM-DD"),
-            AI_TOOL_PARAM("end_date", "string", "截止日期 YYYY-MM-DD"),
-            AI_TOOL_PARAM("page", "integer", "当前页码，默认 1"),
-            AI_TOOL_PARAM("page_size", "integer", "每页条数，默认 20"),
-        },
-    },
+     .name = "get_daily_expenses",
+     .description = "查询当前用户的日常消费与收入流水列表",
+     .permission = AI_PERM_READ,
+     .risk = AI_RISK_LOW,
+     .execute = exec_get_daily_expenses,
+     .param_count = 5,
+     .params =
+            {
+                AI_TOOL_PARAM("expense_type", "string", "筛选类型：expense 或 income"),
+                AI_TOOL_PARAM("start_date", "string", "起始日期 YYYY-MM-DD"),
+                AI_TOOL_PARAM("end_date", "string", "截止日期 YYYY-MM-DD"),
+                AI_TOOL_PARAM("page", "integer", "当前页码，默认 1"),
+                AI_TOOL_PARAM("page_size", "integer", "每页条数，默认 20"),
+            }, },
     {
-        .name = "get_expense_by_category",
-        .description = "按分类汇总统计指定月份的日常消费支出分布",
-        .permission = AI_PERM_READ,
-        .risk = AI_RISK_LOW,
-        .execute = exec_get_expense_by_category,
-        .param_count = 1,
-        .params = {
-            AI_TOOL_PARAM("month", "string", "月份前缀，如 2026-09"),
-        },
-    },
+     .name = "get_expense_by_category",
+     .description = "按分类汇总统计指定月份的日常消费支出分布",
+     .permission = AI_PERM_READ,
+     .risk = AI_RISK_LOW,
+     .execute = exec_get_expense_by_category,
+     .param_count = 1,
+     .params =
+            {
+                AI_TOOL_PARAM("month", "string", "月份前缀，如 2026-09"),
+            }, },
     {
-        .name = "propose_daily_expense",
-        .description = "日常记账拟录入，匹配账户与分类生成防篡改确认草案，返回待确认卡片数据。"
+     .name = "propose_daily_expense",
+     .description = "日常记账拟录入，匹配账户与分类生成防篡改确认草案，返回待确认卡片数据。"
                        "成功后必须将返回的 draft_token/category_id/asset_id/amount/type/"
                        "date/note 填入 ```action 卡片（action_type: daily_expense）展示给用户",
-        .permission = AI_PERM_WRITE,
-        .risk = AI_RISK_MEDIUM,
-        .is_mutation = true,
-        .requires_id = true,
-        .execute = exec_propose_daily_expense,
-        .param_count = 6,
-        .params = {
-            AI_TOOL_PARAM_REQ("amount", "number", "记账金额"),
-            AI_TOOL_PARAM("type", "string", "类型：expense 或 income，默认 expense"),
-            AI_TOOL_PARAM("category_name", "string", "消费分类名称（如 餐饮、购物、交通）"),
-            AI_TOOL_PARAM("asset_name", "string", "支付账户名称（如 微信零钱、招行储蓄卡）"),
-            AI_TOOL_PARAM("date", "string", "日期 YYYY-MM-DD，默认为今天"),
-            AI_TOOL_PARAM("note", "string", "备注说明"),
-        },
-    },
+     .permission = AI_PERM_WRITE,
+     .risk = AI_RISK_MEDIUM,
+     .is_mutation = true,
+     .requires_id = true,
+     .execute = exec_propose_daily_expense,
+     .param_count = 6,
+     .params =
+            {
+                AI_TOOL_PARAM_REQ("amount", "number", "记账金额"),
+                AI_TOOL_PARAM("type", "string", "类型：expense 或 income，默认 expense"),
+                AI_TOOL_PARAM("category_name", "string", "消费分类名称（如 餐饮、购物、交通）"),
+                AI_TOOL_PARAM("asset_name", "string", "支付账户名称（如 微信零钱、招行储蓄卡）"),
+                AI_TOOL_PARAM("date", "string", "日期 YYYY-MM-DD，默认为今天"),
+                AI_TOOL_PARAM("note", "string", "备注说明"),
+            }, },
     {
-        .name = "confirm_proposed_expense",
-        .description = "用户确认执行日常记账，验证确认令牌并原子入库与扣减账户余额",
-        .action_type = "daily_expense",
-        .permission = AI_PERM_WRITE,
-        .risk = AI_RISK_HIGH,
-        .is_mutation = true,
-        .requires_id = true,
-        .internal_only = true,
-        .execute = exec_confirm_proposed_expense,
-        .param_count = 7,
-        .params = {
-            AI_TOOL_PARAM_REQ("amount", "number", "记账金额"),
-            AI_TOOL_PARAM("type", "string", "类型：expense 或 income"),
-            AI_TOOL_PARAM("date", "string", "记账日期 YYYY-MM-DD"),
-            AI_TOOL_PARAM("category_id", "integer", "分类 ID"),
-            AI_TOOL_PARAM("asset_id", "integer", "支付账户 ID"),
-            AI_TOOL_PARAM("note", "string", "备注说明"),
-            AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
-        },
-    },
+     .name = "confirm_proposed_expense",
+     .description = "用户确认执行日常记账，验证确认令牌并原子入库与扣减账户余额",
+     .action_type = "daily_expense",
+     .permission = AI_PERM_WRITE,
+     .risk = AI_RISK_HIGH,
+     .is_mutation = true,
+     .requires_id = true,
+     .internal_only = true,
+     .execute = exec_confirm_proposed_expense,
+     .param_count = 7,
+     .params =
+            {
+                AI_TOOL_PARAM_REQ("amount", "number", "记账金额"),
+                AI_TOOL_PARAM("type", "string", "类型：expense 或 income"),
+                AI_TOOL_PARAM("date", "string", "记账日期 YYYY-MM-DD"),
+                AI_TOOL_PARAM("category_id", "integer", "分类 ID"),
+                AI_TOOL_PARAM("asset_id", "integer", "支付账户 ID"),
+                AI_TOOL_PARAM("note", "string", "备注说明"),
+                AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
+            }, },
     {
-        .name = "propose_update_daily_expense",
-        .description = "拟修改指定日常收支流水（金额/分类/账户/日期/备注等），自动合并原记录生成字段 Diff 确认卡片（action_type: update_daily_expense）",
-        .permission = AI_PERM_WRITE,
-        .risk = AI_RISK_MEDIUM,
-        .is_mutation = true,
-        .requires_id = true,
-        .execute = exec_propose_update_daily_expense,
-        .param_count = 9,
-        .params = {
-            AI_TOOL_PARAM_REQ("expense_id", "integer", "待修改日常收支记录 ID"),
-            AI_TOOL_PARAM("amount", "number", "新金额"),
-            AI_TOOL_PARAM("expense_type", "string", "新类型：expense 或 income"),
-            AI_TOOL_PARAM("category_id", "integer", "新分类 ID"),
-            AI_TOOL_PARAM("category_name", "string", "新分类名称"),
-            AI_TOOL_PARAM("asset_id", "integer", "新支付账户 ID"),
-            AI_TOOL_PARAM("asset_name", "string", "新支付账户名称"),
-            AI_TOOL_PARAM("expense_date", "string", "新日期 YYYY-MM-DD"),
-            AI_TOOL_PARAM("note", "string", "新备注"),
-        },
-    },
+     .name = "propose_update_daily_expense",
+     .description =
+            "拟修改指定日常收支流水（金额/分类/账户/日期/备注等），自动合并原记录生成字段 Diff "
+            "确认卡片（action_type: update_daily_expense）", .permission = AI_PERM_WRITE,
+     .risk = AI_RISK_MEDIUM,
+     .is_mutation = true,
+     .requires_id = true,
+     .execute = exec_propose_update_daily_expense,
+     .param_count = 9,
+     .params =
+            {
+                AI_TOOL_PARAM_REQ("expense_id", "integer", "待修改日常收支记录 ID"),
+                AI_TOOL_PARAM("amount", "number", "新金额"),
+                AI_TOOL_PARAM("expense_type", "string", "新类型：expense 或 income"),
+                AI_TOOL_PARAM("category_id", "integer", "新分类 ID"),
+                AI_TOOL_PARAM("category_name", "string", "新分类名称"),
+                AI_TOOL_PARAM("asset_id", "integer", "新支付账户 ID"),
+                AI_TOOL_PARAM("asset_name", "string", "新支付账户名称"),
+                AI_TOOL_PARAM("expense_date", "string", "新日期 YYYY-MM-DD"),
+                AI_TOOL_PARAM("note", "string", "新备注"),
+            }, },
     {
-        .name = "confirm_proposed_update_expense",
-        .description = "用户确认更新日常收支并同步调整余额",
-        .action_type = "update_daily_expense",
-        .permission = AI_PERM_WRITE,
-        .risk = AI_RISK_HIGH,
-        .is_mutation = true,
-        .requires_id = true,
-        .internal_only = true,
-        .execute = exec_confirm_proposed_update_expense,
-        .param_count = 10,
-        .params = {
-            AI_TOOL_PARAM_REQ("id", "integer", "收支 ID"),
-            AI_TOOL_PARAM("ledger_id", "integer", "账本 ID"),
-            AI_TOOL_PARAM_REQ("expense_type", "string", "类型"),
-            AI_TOOL_PARAM_REQ("amount", "number", "金额"),
-            AI_TOOL_PARAM("currency", "string", "币种"),
-            AI_TOOL_PARAM_REQ("category_id", "integer", "分类 ID"),
-            AI_TOOL_PARAM_REQ("asset_id", "integer", "账户 ID"),
-            AI_TOOL_PARAM_REQ("expense_date", "string", "日期"),
-            AI_TOOL_PARAM("note", "string", "备注"),
-            AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
-        },
-    },
+     .name = "confirm_proposed_update_expense",
+     .description = "用户确认更新日常收支并同步调整余额",
+     .action_type = "update_daily_expense",
+     .permission = AI_PERM_WRITE,
+     .risk = AI_RISK_HIGH,
+     .is_mutation = true,
+     .requires_id = true,
+     .internal_only = true,
+     .execute = exec_confirm_proposed_update_expense,
+     .param_count = 10,
+     .params =
+            {
+                AI_TOOL_PARAM_REQ("id", "integer", "收支 ID"),
+                AI_TOOL_PARAM("ledger_id", "integer", "账本 ID"),
+                AI_TOOL_PARAM_REQ("expense_type", "string", "类型"),
+                AI_TOOL_PARAM_REQ("amount", "number", "金额"),
+                AI_TOOL_PARAM("currency", "string", "币种"),
+                AI_TOOL_PARAM_REQ("category_id", "integer", "分类 ID"),
+                AI_TOOL_PARAM_REQ("asset_id", "integer", "账户 ID"),
+                AI_TOOL_PARAM_REQ("expense_date", "string", "日期"),
+                AI_TOOL_PARAM("note", "string", "备注"),
+                AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
+            }, },
     {
-        .name = "propose_delete_daily_expense",
-        .description = "拟删除指定日常收支流水，生成高危确认卡片（action_type: delete_daily_expense）",
-        .permission = AI_PERM_WRITE,
-        .risk = AI_RISK_HIGH,
-        .is_mutation = true,
-        .requires_id = true,
-        .execute = exec_propose_delete_daily_expense,
-        .param_count = 1,
-        .params = {
-            AI_TOOL_PARAM_REQ("expense_id", "integer", "待删除日常收支记录 ID"),
-        },
-    },
+     .name = "propose_delete_daily_expense",
+     .description =
+            "拟删除指定日常收支流水，生成高危确认卡片（action_type: delete_daily_expense）",
+     .permission = AI_PERM_WRITE,
+     .risk = AI_RISK_HIGH,
+     .is_mutation = true,
+     .requires_id = true,
+     .execute = exec_propose_delete_daily_expense,
+     .param_count = 1,
+     .params =
+            {
+                AI_TOOL_PARAM_REQ("expense_id", "integer", "待删除日常收支记录 ID"),
+            }, },
     {
-        .name = "confirm_proposed_delete_expense",
-        .description = "用户确认删除日常收支并回滚余额",
-        .action_type = "delete_daily_expense",
-        .permission = AI_PERM_WRITE,
-        .risk = AI_RISK_HIGH,
-        .is_mutation = true,
-        .requires_id = true,
-        .internal_only = true,
-        .execute = exec_confirm_proposed_delete_expense,
-        .param_count = 3,
-        .params = {
-            AI_TOOL_PARAM_REQ("id", "integer", "收支 ID"),
-            AI_TOOL_PARAM("ledger_id", "integer", "账本 ID"),
-            AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
-        },
-    },
+     .name = "confirm_proposed_delete_expense",
+     .description = "用户确认删除日常收支并回滚余额",
+     .action_type = "delete_daily_expense",
+     .permission = AI_PERM_WRITE,
+     .risk = AI_RISK_HIGH,
+     .is_mutation = true,
+     .requires_id = true,
+     .internal_only = true,
+     .execute = exec_confirm_proposed_delete_expense,
+     .param_count = 3,
+     .params =
+            {
+                AI_TOOL_PARAM_REQ("id", "integer", "收支 ID"),
+                AI_TOOL_PARAM("ledger_id", "integer", "账本 ID"),
+                AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
+            }, },
 };
 
 void
