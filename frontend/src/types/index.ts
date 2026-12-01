@@ -951,6 +951,8 @@ export interface AssetDetailResponse {
   is_estimated?: boolean
   /** 当日盈亏金额 */
   daily_pnl?: number
+  /** 当日盈亏率 (%) */
+  daily_pnl_pct?: number
   /** 交易流水 */
   transactions: {
     id: number

@@ -78,8 +78,12 @@
               <span class="mf-amount-mask">{{
                 formatSigned(assetDetail.daily_pnl, assetDetail.currency)
               }}</span>
-              <span v-if="dailyChange" class="daily-pct-sub">
-                ({{ dailyChange.pct >= 0 ? '+' : '' }}{{ dailyChange.pct?.toFixed(2) }}%)
+              <span
+                v-if="assetDetail.daily_pnl_pct !== undefined || dailyChange"
+                class="daily-pct-sub"
+              >
+                ({{ (assetDetail.daily_pnl_pct ?? dailyChange?.pct ?? 0) >= 0 ? '+' : ''
+                }}{{ (assetDetail.daily_pnl_pct ?? dailyChange?.pct ?? 0).toFixed(2) }}%)
               </span>
             </template>
             <template v-else-if="dailyChange">
