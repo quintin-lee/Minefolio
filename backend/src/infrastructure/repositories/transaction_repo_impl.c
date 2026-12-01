@@ -612,32 +612,28 @@ tx_monthly(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, const char
 }
 
 int64_t
-tx_insert(csilk_db_pool_t* pool,
-          int64_t          user_id,
-          int64_t          asset_id,
-          int64_t          linked_asset_id,
-          int64_t          category_id,
-          const char*      source_type,
-          const char*      transaction_type,
-          const char*      direction,
-          const char*      linked_direction,
-          double           amount,
-          double           price_per_unit,
-          double           quantity,
-          double           fee,
-          const char*      currency,
-          const char*      date,
-          const char*      note)
+tx_insert_str(csilk_db_pool_t* pool,
+              int64_t          user_id,
+              int64_t          asset_id,
+              int64_t          linked_asset_id,
+              int64_t          category_id,
+              const char*      source_type,
+              const char*      transaction_type,
+              const char*      direction,
+              const char*      linked_direction,
+              const char*      amount_str,
+              const char*      price_str,
+              const char*      quantity_str,
+              const char*      fee_str,
+              const char*      currency,
+              const char*      date,
+              const char*      note)
 {
-    char uid[32], ast[32], last[32], cat[32], amt[64], pp[64], qty[64], fee_s[64];
+    char uid[32], ast[32], last[32], cat[32];
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
     snprintf(ast, sizeof(ast), "%lld", (long long)asset_id);
     snprintf(last, sizeof(last), "%lld", (long long)linked_asset_id);
     snprintf(cat, sizeof(cat), "%lld", (long long)category_id);
-    snprintf(amt, sizeof(amt), "%.6f", amount);
-    snprintf(pp, sizeof(pp), "%.4f", price_per_unit);
-    snprintf(qty, sizeof(qty), "%.4f", quantity);
-    snprintf(fee_s, sizeof(fee_s), "%.6f", fee);
     csilk_json_t* res = csilk_db_query_param_json(
         pool,
         "INSERT INTO transactions "
@@ -657,10 +653,10 @@ tx_insert(csilk_db_pool_t* pool,
                         transaction_type,
                         (direction && direction[0]) ? direction : "out",
                         (linked_direction && linked_direction[0]) ? linked_direction : "",
-                        amt,
-                        pp,
-                        qty,
-                        fee_s,
+                        (amount_str && amount_str[0]) ? amount_str : "0",
+                        (price_str && price_str[0]) ? price_str : "0",
+                        (quantity_str && quantity_str[0]) ? quantity_str : "0",
+                        (fee_str && fee_str[0]) ? fee_str : "0",
                         currency ? currency : "CNY",
                         date,
                         note ? note : "",
@@ -675,6 +671,47 @@ tx_insert(csilk_db_pool_t* pool,
         csilk_json_free(res);
     }
     return id;
+}
+
+int64_t
+tx_insert(csilk_db_pool_t* pool,
+          int64_t          user_id,
+          int64_t          asset_id,
+          int64_t          linked_asset_id,
+          int64_t          category_id,
+          const char*      source_type,
+          const char*      transaction_type,
+          const char*      direction,
+          const char*      linked_direction,
+          double           amount,
+          double           price_per_unit,
+          double           quantity,
+          double           fee,
+          const char*      currency,
+          const char*      date,
+          const char*      note)
+{
+    char amt[64], pp[64], qty[64], fee_s[64];
+    snprintf(amt, sizeof(amt), "%.6f", amount);
+    snprintf(pp, sizeof(pp), "%.8f", price_per_unit);
+    snprintf(qty, sizeof(qty), "%.8f", quantity);
+    snprintf(fee_s, sizeof(fee_s), "%.6f", fee);
+    return tx_insert_str(pool,
+                         user_id,
+                         asset_id,
+                         linked_asset_id,
+                         category_id,
+                         source_type,
+                         transaction_type,
+                         direction,
+                         linked_direction,
+                         amt,
+                         pp,
+                         qty,
+                         fee_s,
+                         currency,
+                         date,
+                         note);
 }
 
 int

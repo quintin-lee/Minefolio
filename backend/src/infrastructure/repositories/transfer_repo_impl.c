@@ -43,6 +43,7 @@ mf_transfer_repo_insert(void* db_pool, int64_t user_id, const mf_transfer_t* tra
     snprintf(fid, sizeof(fid), "%lld", (long long)transfer->from_asset_id);
     snprintf(tid, sizeof(tid), "%lld", (long long)transfer->to_asset_id);
     snprintf(amt, sizeof(amt), "%.6f", transfer->amount);
+    const char* amt_val = transfer->amount_str[0] ? transfer->amount_str : amt;
     snprintf(lid, sizeof(lid), "%lld", (long long)transfer->ledger_id);
     snprintf(from_tx, sizeof(from_tx), "%lld", (long long)transfer->from_tx_id);
     snprintf(to_tx, sizeof(to_tx), "%lld", (long long)transfer->to_tx_id);
@@ -60,7 +61,7 @@ mf_transfer_repo_insert(void* db_pool, int64_t user_id, const mf_transfer_t* tra
         (const char*[]){uid,
                         fid,
                         tid,
-                        amt,
+                        amt_val,
                         transfer->currency[0] ? transfer->currency : "CNY",
                         transfer->transfer_date,
                         transfer->note[0] ? transfer->note : "",
@@ -80,26 +81,25 @@ mf_transfer_repo_insert(void* db_pool, int64_t user_id, const mf_transfer_t* tra
 }
 
 int64_t
-mf_transfer_repo_insert_out_transaction_fx(void*       db_pool,
-                                           int64_t     user_id,
-                                           int64_t     asset_id,
-                                           int64_t     linked_asset_id,
-                                           double      amount,
-                                           const char* currency,
-                                           double      fx_rate_to_cny,
-                                           const char* date,
-                                           const char* note,
-                                           int64_t     ledger_id)
+mf_transfer_repo_insert_out_transaction_fx_str(void*       db_pool,
+                                               int64_t     user_id,
+                                               int64_t     asset_id,
+                                               int64_t     linked_asset_id,
+                                               const char* amount_str,
+                                               const char* currency,
+                                               const char* fx_rate_str,
+                                               const char* date,
+                                               const char* note,
+                                               int64_t     ledger_id)
 {
     csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid[32], aid[32], laid[32], amt[64], fx_buf[32], lid[32];
+    char             uid[32], aid[32], laid[32], lid[32];
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
     snprintf(aid, sizeof(aid), "%lld", (long long)asset_id);
     snprintf(laid, sizeof(laid), "%lld", (long long)linked_asset_id);
-    snprintf(amt, sizeof(amt), "%.6f", amount);
-    double safe_fx = (isfinite(fx_rate_to_cny) && fx_rate_to_cny > 0.0) ? fx_rate_to_cny : 1.0;
-    snprintf(fx_buf, sizeof(fx_buf), "%.8f", safe_fx);
     snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
+    const char* amt = (amount_str && amount_str[0]) ? amount_str : "0";
+    const char* fx_buf = (fx_rate_str && fx_rate_str[0]) ? fx_rate_str : "1.00000000";
 
     csilk_json_t* res = csilk_db_query_param_json(
         pool,
@@ -123,6 +123,26 @@ mf_transfer_repo_insert_out_transaction_fx(void*       db_pool,
 }
 
 int64_t
+mf_transfer_repo_insert_out_transaction_fx(void*       db_pool,
+                                           int64_t     user_id,
+                                           int64_t     asset_id,
+                                           int64_t     linked_asset_id,
+                                           double      amount,
+                                           const char* currency,
+                                           double      fx_rate_to_cny,
+                                           const char* date,
+                                           const char* note,
+                                           int64_t     ledger_id)
+{
+    char amt[64], fx_buf[32];
+    snprintf(amt, sizeof(amt), "%.6f", amount);
+    double safe_fx = (isfinite(fx_rate_to_cny) && fx_rate_to_cny > 0.0) ? fx_rate_to_cny : 1.0;
+    snprintf(fx_buf, sizeof(fx_buf), "%.8f", safe_fx);
+    return mf_transfer_repo_insert_out_transaction_fx_str(
+        db_pool, user_id, asset_id, linked_asset_id, amt, currency, fx_buf, date, note, ledger_id);
+}
+
+int64_t
 mf_transfer_repo_insert_out_transaction(void*       db_pool,
                                         int64_t     user_id,
                                         int64_t     asset_id,
@@ -138,28 +158,27 @@ mf_transfer_repo_insert_out_transaction(void*       db_pool,
 }
 
 int64_t
-mf_transfer_repo_insert_in_transaction_fx(void*       db_pool,
-                                          int64_t     user_id,
-                                          int64_t     asset_id,
-                                          int64_t     linked_asset_id,
-                                          double      amount,
-                                          const char* currency,
-                                          double      fx_rate_to_cny,
-                                          const char* date,
-                                          const char* note,
-                                          int64_t     parent_tx_id,
-                                          int64_t     ledger_id)
+mf_transfer_repo_insert_in_transaction_fx_str(void*       db_pool,
+                                              int64_t     user_id,
+                                              int64_t     asset_id,
+                                              int64_t     linked_asset_id,
+                                              const char* amount_str,
+                                              const char* currency,
+                                              const char* fx_rate_str,
+                                              const char* date,
+                                              const char* note,
+                                              int64_t     parent_tx_id,
+                                              int64_t     ledger_id)
 {
     csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid[32], aid[32], laid[32], amt[64], fx_buf[32], pid[32], lid[32];
+    char             uid[32], aid[32], laid[32], pid[32], lid[32];
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
     snprintf(aid, sizeof(aid), "%lld", (long long)asset_id);
     snprintf(laid, sizeof(laid), "%lld", (long long)linked_asset_id);
-    snprintf(amt, sizeof(amt), "%.6f", amount);
-    double safe_fx = (isfinite(fx_rate_to_cny) && fx_rate_to_cny > 0.0) ? fx_rate_to_cny : 1.0;
-    snprintf(fx_buf, sizeof(fx_buf), "%.8f", safe_fx);
     snprintf(pid, sizeof(pid), "%lld", (long long)parent_tx_id);
     snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
+    const char* amt = (amount_str && amount_str[0]) ? amount_str : "0";
+    const char* fx_buf = (fx_rate_str && fx_rate_str[0]) ? fx_rate_str : "1.00000000";
 
     csilk_json_t* res = csilk_db_query_param_json(
         pool,
@@ -181,6 +200,36 @@ mf_transfer_repo_insert_in_transaction_fx(void*       db_pool,
         csilk_json_free(res);
     }
     return id;
+}
+
+int64_t
+mf_transfer_repo_insert_in_transaction_fx(void*       db_pool,
+                                          int64_t     user_id,
+                                          int64_t     asset_id,
+                                          int64_t     linked_asset_id,
+                                          double      amount,
+                                          const char* currency,
+                                          double      fx_rate_to_cny,
+                                          const char* date,
+                                          const char* note,
+                                          int64_t     parent_tx_id,
+                                          int64_t     ledger_id)
+{
+    char amt[64], fx_buf[32];
+    snprintf(amt, sizeof(amt), "%.6f", amount);
+    double safe_fx = (isfinite(fx_rate_to_cny) && fx_rate_to_cny > 0.0) ? fx_rate_to_cny : 1.0;
+    snprintf(fx_buf, sizeof(fx_buf), "%.8f", safe_fx);
+    return mf_transfer_repo_insert_in_transaction_fx_str(db_pool,
+                                                         user_id,
+                                                         asset_id,
+                                                         linked_asset_id,
+                                                         amt,
+                                                         currency,
+                                                         fx_buf,
+                                                         date,
+                                                         note,
+                                                         parent_tx_id,
+                                                         ledger_id);
 }
 
 int64_t
@@ -241,13 +290,13 @@ transfer_repo_delete_paired(void*   pool,
             snprintf(fa_str, sizeof(fa_str), "%lld", (long long)from_asset_id);
             snprintf(ta_str, sizeof(ta_str), "%lld", (long long)to_asset_id);
             snprintf(amt_str, sizeof(amt_str), "%.6f", amount);
-            csilk_json_t* fb_res = csilk_db_query_param_json(
-                (csilk_db_pool_t*)pool,
-                "DELETE FROM transfers WHERE id IN ("
-                "  SELECT id FROM transfers WHERE user_id=? AND "
-                "from_asset_id=? AND to_asset_id=? AND amount=? "
-                "  ORDER BY id DESC LIMIT 1)",
-                (const char*[]){uid_str, fa_str, ta_str, amt_str, NULL});
+            csilk_json_t* fb_res =
+                csilk_db_query_param_json((csilk_db_pool_t*)pool,
+                                          "DELETE FROM transfers WHERE id IN ("
+                                          "  SELECT id FROM transfers WHERE user_id=? AND "
+                                          "from_asset_id=? AND to_asset_id=? AND amount=? "
+                                          "  ORDER BY id DESC LIMIT 1)",
+                                          (const char*[]){uid_str, fa_str, ta_str, amt_str, NULL});
             if (!fb_res) {
                 rc = -1;
             } else {

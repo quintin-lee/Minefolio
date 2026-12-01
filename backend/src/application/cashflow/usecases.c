@@ -179,7 +179,8 @@ cashflow_usecase_create_schedule(void*                        pool,
         snprintf(s.note, sizeof(s.note), "%s", cmd->note);
     }
     currency_t cny = currency_from_str("CNY");
-    money_from_double(cmd->expected_amount, cny, &s.expected_amount);
+    mf_parse_money_str_or_double(
+        cmd->expected_amount_str, cmd->expected_amount, cny, &s.expected_amount);
 
     char err[256];
     if (mf_cashflow_rule_validate(&s, err, sizeof(err)) != 0) {
@@ -291,7 +292,8 @@ cashflow_usecase_update_schedule(void*                        pool,
         snprintf(s.note, sizeof(s.note), "%s", cmd->note);
     }
     currency_t cny = currency_from_str("CNY");
-    money_from_double(cmd->expected_amount, cny, &s.expected_amount);
+    mf_parse_money_str_or_double(
+        cmd->expected_amount_str, cmd->expected_amount, cny, &s.expected_amount);
 
     char err[256];
     if (mf_cashflow_rule_validate(&s, err, sizeof(err)) != 0) {
@@ -531,7 +533,9 @@ cashflow_usecase_confirm_income(void*                         pool,
         return -1;
     }
 
-    if (cmd->target_asset_id <= 0 || cmd->amount <= 0.0 || !cmd->date || !cmd->date[0]) {
+    decimal_t amt_d = decimal_zero();
+    mf_parse_decimal_str_or_double(cmd->amount_str, cmd->amount, 2, &amt_d);
+    if (cmd->target_asset_id <= 0 || !decimal_is_positive(amt_d) || !cmd->date || !cmd->date[0]) {
         out_res->code = 1002;
         snprintf(out_res->message,
                  sizeof(out_res->message),
@@ -584,23 +588,28 @@ cashflow_usecase_confirm_income(void*                         pool,
 
     char target_cur[16] = "CNY";
     asset_get_currency(db_pool, cmd->target_asset_id, target_cur, sizeof(target_cur));
+    currency_t tgt_cur_t = currency_from_str(target_cur);
+    money_t    amt_m = money_zero(tgt_cur_t);
+    mf_parse_money_str_or_double(cmd->amount_str, cmd->amount, tgt_cur_t, &amt_m);
+    char amt_str[64];
+    money_to_string(amt_m, amt_str, sizeof(amt_str));
 
-    int64_t tx_id = tx_insert(db_pool,
-                              cmd->user_id,
-                              cmd->target_asset_id,
-                              cmd->source_asset_id,
-                              0,
-                              "income",
-                              "income",
-                              "in",
-                              "out",
-                              cmd->amount,
-                              0.0,
-                              0.0,
-                              0.0,
-                              target_cur,
-                              full_date,
-                              tx_note);
+    int64_t tx_id = tx_insert_str(db_pool,
+                                  cmd->user_id,
+                                  cmd->target_asset_id,
+                                  cmd->source_asset_id,
+                                  0,
+                                  "income",
+                                  "income",
+                                  "in",
+                                  "out",
+                                  amt_str,
+                                  "0",
+                                  "0",
+                                  "0",
+                                  target_cur,
+                                  full_date,
+                                  tx_note);
     if (tx_id <= 0) {
         db_tx_scope_rollback(db_pool, &scope);
         out_res->code = 1002;
@@ -610,13 +619,9 @@ cashflow_usecase_confirm_income(void*                         pool,
         return -1;
     }
 
-    if (balance_apply_delta(db_pool,
-                            cmd->target_asset_id,
-                            cmd->user_id,
-                            cmd->amount,
-                            "transaction",
-                            tx_id,
-                            tx_note) != 0) {
+    if (balance_apply_delta_m(
+            db_pool, cmd->target_asset_id, cmd->user_id, amt_m, "transaction", tx_id, tx_note) !=
+        0) {
         db_tx_scope_rollback(db_pool, &scope);
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "现金流余额更新失败");

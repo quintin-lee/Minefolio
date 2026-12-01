@@ -292,13 +292,13 @@ market_backfill_all_task_fn(void*   pool,
     csilk_json_t*           data = NULL;
     market_usecase_result_t res = {0};
     int                     rc = market_usecase_backfill_all_history(pool,
-                                                  user_id,
-                                                  targ ? targ->start_date : NULL,
-                                                  targ ? targ->end_date : NULL,
-                                                  targ ? targ->days : 0,
-                                                  task_id,
-                                                  &data,
-                                                  &res);
+                                                 user_id,
+                                                 targ ? targ->start_date : NULL,
+                                                 targ ? targ->end_date : NULL,
+                                                 targ ? targ->days : 0,
+                                                 task_id,
+                                                 &data,
+                                                 &res);
     if (rc == 0 && res.code == 0 && data) {
         if (out_result_json) {
             *out_result_json = csilk_json_serialize(data, NULL);
@@ -334,14 +334,8 @@ market_backfill_single_task_fn(void*   pool,
 
     csilk_json_t*           data = NULL;
     market_usecase_result_t res = {0};
-    int                     rc = market_usecase_backfill_asset_history(pool,
-                                                    user_id,
-                                                    targ->asset_id,
-                                                    targ->start_date,
-                                                    targ->end_date,
-                                                    targ->days,
-                                                    &data,
-                                                    &res);
+    int                     rc = market_usecase_backfill_asset_history(
+        pool, user_id, targ->asset_id, targ->start_date, targ->end_date, targ->days, &data, &res);
     if (rc == 0 && res.code == 0 && data) {
         if (out_result_json) {
             *out_result_json = csilk_json_serialize(data, NULL);
@@ -591,9 +585,11 @@ api_market_update_exchange_rate(csilk_ctx_t* c)
         return;
     }
 
+    char                       rate_buf[64] = {0};
     update_exchange_rate_cmd_t cmd = {
         .currency = csilk_json_get_string(body, "currency"),
         .rate = db_get_num(body, "rate"),
+        .rate_str = db_get_decimal_str(body, "rate", rate_buf, sizeof(rate_buf)),
     };
 
     market_usecase_result_t res = {0};

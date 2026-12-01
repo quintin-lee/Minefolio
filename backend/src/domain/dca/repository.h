@@ -85,6 +85,13 @@ csilk_json_t* mf_dca_repo_execution_get(void* pool, int64_t user_id, int64_t led
 /**
  * @brief 确认执行并关联交易
  */
+int mf_dca_repo_execution_update_confirmed_str(void*       pool,
+                                               int64_t     id,
+                                               const char* actual_amount_str,
+                                               const char* executed_price_str,
+                                               const char* executed_quantity_str,
+                                               int64_t     transaction_id);
+
 int mf_dca_repo_execution_update_confirmed(void*   pool,
                                            int64_t id,
                                            double  actual_amount,

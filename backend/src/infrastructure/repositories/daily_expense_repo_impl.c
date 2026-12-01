@@ -380,23 +380,23 @@ mf_daily_expense_repo_monthly_daily(void*       db_pool,
 }
 
 int64_t
-mf_daily_expense_repo_insert(void*       db_pool,
-                             int64_t     user_id,
-                             int64_t     ledger_id,
-                             int64_t     category_id,
-                             int64_t     asset_id,
-                             const char* expense_type,
-                             double      amount,
-                             const char* currency,
-                             const char* date,
-                             const char* note)
+mf_daily_expense_repo_insert_str(void*       db_pool,
+                                 int64_t     user_id,
+                                 int64_t     ledger_id,
+                                 int64_t     category_id,
+                                 int64_t     asset_id,
+                                 const char* expense_type,
+                                 const char* amount_str,
+                                 const char* currency,
+                                 const char* date,
+                                 const char* note)
 {
-    char uid[32], lid[32], cat[32], ast[32], amt[64];
+    char uid[32], lid[32], cat[32], ast[32];
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
     snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
     snprintf(cat, sizeof(cat), "%lld", (long long)category_id);
     snprintf(ast, sizeof(ast), "%lld", (long long)asset_id);
-    snprintf(amt, sizeof(amt), "%.6f", amount);
+    const char*   amt = (amount_str && amount_str[0]) ? amount_str : "0";
     csilk_json_t* res = csilk_db_query_param_json(
         (csilk_db_pool_t*)db_pool,
         "INSERT INTO daily_expenses "
@@ -420,6 +420,32 @@ mf_daily_expense_repo_insert(void*       db_pool,
         csilk_json_free(res);
     }
     return id;
+}
+
+int64_t
+mf_daily_expense_repo_insert(void*       db_pool,
+                             int64_t     user_id,
+                             int64_t     ledger_id,
+                             int64_t     category_id,
+                             int64_t     asset_id,
+                             const char* expense_type,
+                             double      amount,
+                             const char* currency,
+                             const char* date,
+                             const char* note)
+{
+    char amt[64];
+    snprintf(amt, sizeof(amt), "%.6f", amount);
+    return mf_daily_expense_repo_insert_str(db_pool,
+                                            user_id,
+                                            ledger_id,
+                                            category_id,
+                                            asset_id,
+                                            expense_type,
+                                            amt,
+                                            currency,
+                                            date,
+                                            note);
 }
 
 int
@@ -462,25 +488,25 @@ mf_daily_expense_repo_get_snapshot(
 }
 
 int
-mf_daily_expense_repo_update(void*       db_pool,
-                             int64_t     user_id,
-                             int64_t     ledger_id,
-                             int64_t     id,
-                             int64_t     category_id,
-                             int64_t     asset_id,
-                             const char* expense_type,
-                             double      amount,
-                             const char* currency,
-                             const char* date,
-                             const char* note)
+mf_daily_expense_repo_update_str(void*       db_pool,
+                                 int64_t     user_id,
+                                 int64_t     ledger_id,
+                                 int64_t     id,
+                                 int64_t     category_id,
+                                 int64_t     asset_id,
+                                 const char* expense_type,
+                                 const char* amount_str,
+                                 const char* currency,
+                                 const char* date,
+                                 const char* note)
 {
-    char uid[32], lid[32], idstr[32], cat[32], ast[32], amt[64];
+    char uid[32], lid[32], idstr[32], cat[32], ast[32];
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
     snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
     snprintf(idstr, sizeof(idstr), "%lld", (long long)id);
     snprintf(cat, sizeof(cat), "%lld", (long long)category_id);
     snprintf(ast, sizeof(ast), "%lld", (long long)asset_id);
-    snprintf(amt, sizeof(amt), "%.6f", amount);
+    const char*   amt = (amount_str && amount_str[0]) ? amount_str : "0";
     csilk_json_t* res = csilk_db_query_param_json(
         (csilk_db_pool_t*)db_pool,
         "UPDATE daily_expenses SET category_id=?,asset_id=?,expense_type=?,amount=?,currency=?,"

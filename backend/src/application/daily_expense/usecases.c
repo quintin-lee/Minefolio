@@ -41,20 +41,16 @@ check_asset_exists(void*                           pool,
 }
 
 static int
-apply_balance(void*       pool,
-              int64_t     user_id,
-              int64_t     asset_id,
-              double      amount,
-              const char* currency,
-              const char* type,
-              int64_t     expense_id,
-              const char* note,
-              const char* expense_date)
+apply_balance_m(void*       pool,
+                int64_t     user_id,
+                int64_t     asset_id,
+                money_t     amt_m,
+                const char* type,
+                int64_t     expense_id,
+                const char* note,
+                const char* expense_date)
 {
-    int        is_income = (strcmp(type, "income") == 0);
-    currency_t cur = currency_from_str(currency);
-    money_t    amt_m;
-    money_from_double(amount, cur, &amt_m);
+    int is_income = (strcmp(type, "income") == 0);
     return ledger_apply_expense_dated(
         pool, user_id, asset_id, amt_m, is_income, expense_id, note, expense_date);
 }
@@ -399,8 +395,16 @@ daily_expense_usecase_create(void*                             pool,
                              const csilk_json_t*               tags,
                              daily_expense_usecase_result_t*   out_res)
 {
-    if (!mf_daily_expense_rule_validate_required(
-            cmd->category_id, cmd->asset_id, cmd->expense_type, cmd->amount, cmd->expense_date)) {
+    const char* cur = cmd->currency && cmd->currency[0] ? cmd->currency : "CNY";
+    currency_t  cur_t = currency_from_str(cur);
+    money_t     amt_m = money_zero(cur_t);
+    mf_parse_money_str_or_double(cmd->amount_str, cmd->amount, cur_t, &amt_m);
+
+    if (!mf_daily_expense_rule_validate_required(cmd->category_id,
+                                                 cmd->asset_id,
+                                                 cmd->expense_type,
+                                                 money_is_positive(amt_m) ? 1.0 : 0.0,
+                                                 cmd->expense_date)) {
         out_res->code = 1002;
         snprintf(out_res->message,
                  sizeof(out_res->message),
@@ -439,16 +443,19 @@ daily_expense_usecase_create(void*                             pool,
         return -1;
     }
 
-    int64_t expense_id = mf_daily_expense_repo_insert(pool,
-                                                      cmd->user_id,
-                                                      cmd->ledger_id,
-                                                      cmd->category_id,
-                                                      cmd->asset_id,
-                                                      cmd->expense_type,
-                                                      cmd->amount,
-                                                      cmd->currency,
-                                                      cmd->expense_date,
-                                                      cmd->note);
+    char amt_str[64];
+    money_to_string(amt_m, amt_str, sizeof(amt_str));
+
+    int64_t expense_id = mf_daily_expense_repo_insert_str(pool,
+                                                          cmd->user_id,
+                                                          cmd->ledger_id,
+                                                          cmd->category_id,
+                                                          cmd->asset_id,
+                                                          cmd->expense_type,
+                                                          amt_str,
+                                                          cmd->currency,
+                                                          cmd->expense_date,
+                                                          cmd->note);
     if (expense_id <= 0) {
         db_tx_scope_rollback(pool, &scope);
         out_res->code = 500;
@@ -456,16 +463,14 @@ daily_expense_usecase_create(void*                             pool,
         return -1;
     }
 
-    const char* cur = cmd->currency && cmd->currency[0] ? cmd->currency : "CNY";
-    if (apply_balance(pool,
-                      cmd->user_id,
-                      cmd->asset_id,
-                      cmd->amount,
-                      cur,
-                      cmd->expense_type,
-                      expense_id,
-                      cmd->note,
-                      cmd->expense_date) != 0) {
+    if (apply_balance_m(pool,
+                        cmd->user_id,
+                        cmd->asset_id,
+                        amt_m,
+                        cmd->expense_type,
+                        expense_id,
+                        cmd->note,
+                        cmd->expense_date) != 0) {
         db_tx_scope_rollback(pool, &scope);
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "资产无效");
@@ -498,8 +503,16 @@ daily_expense_usecase_update(void*                             pool,
                              const csilk_json_t*               tags,
                              daily_expense_usecase_result_t*   out_res)
 {
-    if (!mf_daily_expense_rule_validate_required(
-            cmd->category_id, cmd->asset_id, cmd->expense_type, cmd->amount, cmd->expense_date)) {
+    const char* cur = cmd->currency && cmd->currency[0] ? cmd->currency : "CNY";
+    currency_t  cur_t = currency_from_str(cur);
+    money_t     amt_m = money_zero(cur_t);
+    mf_parse_money_str_or_double(cmd->amount_str, cmd->amount, cur_t, &amt_m);
+
+    if (!mf_daily_expense_rule_validate_required(cmd->category_id,
+                                                 cmd->asset_id,
+                                                 cmd->expense_type,
+                                                 money_is_positive(amt_m) ? 1.0 : 0.0,
+                                                 cmd->expense_date)) {
         out_res->code = 1002;
         snprintf(out_res->message,
                  sizeof(out_res->message),
@@ -586,18 +599,19 @@ daily_expense_usecase_update(void*                             pool,
     }
 
     /* 2. Update record */
-    const char* cur = cmd->currency && cmd->currency[0] ? cmd->currency : "CNY";
-    if (mf_daily_expense_repo_update(pool,
-                                     cmd->user_id,
-                                     cmd->ledger_id,
-                                     cmd->id,
-                                     cmd->category_id,
-                                     cmd->asset_id,
-                                     cmd->expense_type,
-                                     cmd->amount,
-                                     cur,
-                                     cmd->expense_date,
-                                     cmd->note) != 0) {
+    char amt_str[64];
+    money_to_string(amt_m, amt_str, sizeof(amt_str));
+    if (mf_daily_expense_repo_update_str(pool,
+                                         cmd->user_id,
+                                         cmd->ledger_id,
+                                         cmd->id,
+                                         cmd->category_id,
+                                         cmd->asset_id,
+                                         cmd->expense_type,
+                                         amt_str,
+                                         cur,
+                                         cmd->expense_date,
+                                         cmd->note) != 0) {
         db_tx_scope_rollback(pool, &scope);
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "更新失败");
@@ -605,15 +619,14 @@ daily_expense_usecase_update(void*                             pool,
     }
 
     /* 3. Apply new balance */
-    if (apply_balance(pool,
-                      cmd->user_id,
-                      cmd->asset_id,
-                      cmd->amount,
-                      cur,
-                      cmd->expense_type,
-                      cmd->id,
-                      cmd->note,
-                      cmd->expense_date) != 0) {
+    if (apply_balance_m(pool,
+                        cmd->user_id,
+                        cmd->asset_id,
+                        amt_m,
+                        cmd->expense_type,
+                        cmd->id,
+                        cmd->note,
+                        cmd->expense_date) != 0) {
         db_tx_scope_rollback(pool, &scope);
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "资产无效");

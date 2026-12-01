@@ -16,6 +16,7 @@ typedef struct {
     int64_t from_asset_id;     /**< 转出资产 ID */
     int64_t to_asset_id;       /**< 转入资产 ID */
     double  amount;            /**< 划转金额 */
+    char    amount_str[64];    /**< 划转金额十进制字符串 */
     char    currency[8];       /**< 货币代码 */
     char    transfer_date[16]; /**< 转账日期 (YYYY-MM-DD) */
     char    note[256];         /**< 备注 */

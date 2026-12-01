@@ -27,8 +27,14 @@ transfer_usecase_create(void*                        pool,
                         transfer_usecase_result_t*   out_res)
 {
     /* Validate required fields */
-    if (!mf_transfer_rule_validate_required(
-            cmd->from_asset_id, cmd->to_asset_id, cmd->amount, cmd->transfer_date)) {
+    decimal_t amt_dec = decimal_zero();
+    mf_parse_decimal_str_or_double(cmd->amount_str, cmd->amount, 2, &amt_dec);
+    double effective_amt = decimal_to_double(amt_dec);
+    if (!mf_transfer_rule_validate_required(cmd->from_asset_id,
+                                            cmd->to_asset_id,
+                                            effective_amt > 0.0 ? effective_amt : 1.0,
+                                            cmd->transfer_date) ||
+        !decimal_is_positive(amt_dec)) {
         out_res->code = 1002;
         snprintf(out_res->message,
                  sizeof(out_res->message),
@@ -95,7 +101,12 @@ transfer_usecase_create(void*                        pool,
     const char* cur = cmd->currency && cmd->currency[0] ? cmd->currency : "CNY";
     const char* note = cmd->note ? cmd->note : "";
     currency_t  cur_t = currency_from_str(cur);
-    double      fx_rate_to_cny = 1.0;
+    money_t     amt_m = money_zero(cur_t);
+    mf_parse_money_str_or_double(cmd->amount_str, cmd->amount, cur_t, &amt_m);
+    char amt_str[64];
+    money_to_string(amt_m, amt_str, sizeof(amt_str));
+
+    double fx_rate_to_cny = 1.0;
 
     if (strcasecmp(cur, "CNY") != 0 && strcasecmp(cur, "RMB") != 0) {
         double safe_live = 0.0;
@@ -112,17 +123,20 @@ transfer_usecase_create(void*                        pool,
         }
     }
 
+    char fx_str[32];
+    snprintf(fx_str, sizeof(fx_str), "%.8f", fx_rate_to_cny);
+
     /* 1. Record transfer_out transaction */
-    int64_t out_tx_id = mf_transfer_repo_insert_out_transaction_fx(pool,
-                                                                   cmd->user_id,
-                                                                   cmd->from_asset_id,
-                                                                   cmd->to_asset_id,
-                                                                   cmd->amount,
-                                                                   cur,
-                                                                   fx_rate_to_cny,
-                                                                   cmd->transfer_date,
-                                                                   note,
-                                                                   cmd->ledger_id);
+    int64_t out_tx_id = mf_transfer_repo_insert_out_transaction_fx_str(pool,
+                                                                       cmd->user_id,
+                                                                       cmd->from_asset_id,
+                                                                       cmd->to_asset_id,
+                                                                       amt_str,
+                                                                       cur,
+                                                                       fx_str,
+                                                                       cmd->transfer_date,
+                                                                       note,
+                                                                       cmd->ledger_id);
     if (out_tx_id <= 0) {
         db_tx_scope_rollback(pool, &scope);
         out_res->code = 500;
@@ -131,17 +145,17 @@ transfer_usecase_create(void*                        pool,
     }
 
     /* 2. Record transfer_in transaction (paired with out_tx_id as parent_tx_id) */
-    int64_t in_tx_id = mf_transfer_repo_insert_in_transaction_fx(pool,
-                                                                 cmd->user_id,
-                                                                 cmd->to_asset_id,
-                                                                 cmd->from_asset_id,
-                                                                 cmd->amount,
-                                                                 cur,
-                                                                 fx_rate_to_cny,
-                                                                 cmd->transfer_date,
-                                                                 note,
-                                                                 out_tx_id,
-                                                                 cmd->ledger_id);
+    int64_t in_tx_id = mf_transfer_repo_insert_in_transaction_fx_str(pool,
+                                                                     cmd->user_id,
+                                                                     cmd->to_asset_id,
+                                                                     cmd->from_asset_id,
+                                                                     amt_str,
+                                                                     cur,
+                                                                     fx_str,
+                                                                     cmd->transfer_date,
+                                                                     note,
+                                                                     out_tx_id,
+                                                                     cmd->ledger_id);
     if (in_tx_id <= 0) {
         db_tx_scope_rollback(pool, &scope);
         out_res->code = 500;
@@ -154,7 +168,8 @@ transfer_usecase_create(void*                        pool,
     transfer.user_id = cmd->user_id;
     transfer.from_asset_id = cmd->from_asset_id;
     transfer.to_asset_id = cmd->to_asset_id;
-    transfer.amount = cmd->amount;
+    transfer.amount = money_to_double(amt_m);
+    snprintf(transfer.amount_str, sizeof(transfer.amount_str), "%s", amt_str);
     transfer.ledger_id = cmd->ledger_id;
     transfer.from_tx_id = out_tx_id;
     transfer.to_tx_id = in_tx_id;
@@ -173,9 +188,6 @@ transfer_usecase_create(void*                        pool,
     }
 
     /* 4. Apply balance via Ledger Engine */
-    money_t amt_m;
-    money_from_double(cmd->amount, cur_t, &amt_m);
-
     if (ledger_apply_transfer_dated(pool,
                                     cmd->user_id,
                                     cmd->from_asset_id,

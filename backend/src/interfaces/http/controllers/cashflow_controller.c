@@ -51,6 +51,8 @@ api_cashflow_create_schedule(csilk_ctx_t* c)
         return;
     }
 
+    char eamt_buf[64] = {0};
+
     create_cashflow_cmd_t cmd = {
         .user_id = user_id,
         .ledger_id = ledger_id,
@@ -62,6 +64,8 @@ api_cashflow_create_schedule(csilk_ctx_t* c)
         .start_date = csilk_json_get_string(body, "start_date"),
         .end_date = csilk_json_get_string(body, "end_date"),
         .expected_amount = db_get_num(body, "expected_amount"),
+        .expected_amount_str =
+            db_get_decimal_str(body, "expected_amount", eamt_buf, sizeof(eamt_buf)),
         .note = csilk_json_get_string(body, "note"),
     };
 
@@ -138,6 +142,8 @@ api_cashflow_update_schedule(csilk_ctx_t* c)
         return;
     }
 
+    char eamt_buf[64] = {0};
+
     update_cashflow_cmd_t cmd = {
         .user_id = user_id,
         .ledger_id = ledger_id,
@@ -150,6 +156,8 @@ api_cashflow_update_schedule(csilk_ctx_t* c)
         .start_date = csilk_json_get_string(body, "start_date"),
         .end_date = csilk_json_get_string(body, "end_date"),
         .expected_amount = db_get_num(body, "expected_amount"),
+        .expected_amount_str =
+            db_get_decimal_str(body, "expected_amount", eamt_buf, sizeof(eamt_buf)),
         .note = csilk_json_get_string(body, "note"),
     };
 
@@ -248,12 +256,14 @@ api_cashflow_confirm(csilk_ctx_t* c)
     }
 
     double                 amt = db_get_num(body, "amount");
+    char                   amt_buf[64] = {0};
     confirm_cashflow_cmd_t cmd = {
         .user_id = user_id,
         .ledger_id = ledger_id,
         .source_asset_id = (int64_t)db_get_int(body, "source_asset_id"),
         .target_asset_id = (int64_t)db_get_int(body, "target_asset_id"),
         .amount = amt,
+        .amount_str = db_get_decimal_str(body, "amount", amt_buf, sizeof(amt_buf)),
         .date = csilk_json_get_string(body, "date"),
         .name = csilk_json_get_string(body, "name"),
         .note = csilk_json_get_string(body, "note"),

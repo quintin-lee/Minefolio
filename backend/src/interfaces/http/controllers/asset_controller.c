@@ -68,6 +68,12 @@ api_assets_create(csilk_ctx_t* c)
         return;
     }
 
+    char cv_buf[64] = {0};
+    char qty_buf[64] = {0};
+    char cb_buf[64] = {0};
+    char uc_buf[64] = {0};
+    char nv_buf[64] = {0};
+
     create_asset_cmd_t cmd = {
         .user_id = user_id,
         .ledger_id = ledger_id,
@@ -76,13 +82,18 @@ api_assets_create(csilk_ctx_t* c)
         .account_id = db_get_int(body, "account_id"),
         .account_no = csilk_json_get_string(body, "account_no"),
         .current_value = db_get_num(body, "current_value"),
+        .current_value_str = db_get_decimal_str(body, "current_value", cv_buf, sizeof(cv_buf)),
         .currency = csilk_json_get_string(body, "currency"),
         .note = csilk_json_get_string(body, "note"),
         .quantity = db_get_num(body, "quantity"),
+        .quantity_str = db_get_decimal_str(body, "quantity", qty_buf, sizeof(qty_buf)),
         .cost_basis = db_get_num(body, "cost_basis"),
+        .cost_basis_str = db_get_decimal_str(body, "cost_basis", cb_buf, sizeof(cb_buf)),
         .has_unit_cost = (csilk_json_get(body, "unit_cost") != NULL),
         .unit_cost = db_get_num(body, "unit_cost"),
+        .unit_cost_str = db_get_decimal_str(body, "unit_cost", uc_buf, sizeof(uc_buf)),
         .net_value = db_get_num(body, "net_value"),
+        .net_value_str = db_get_decimal_str(body, "net_value", nv_buf, sizeof(nv_buf)),
         .symbol = csilk_json_get_string(body, "symbol"),
         .quote_source = csilk_json_get_string(body, "quote_source"),
         .cost_method = csilk_json_get_string(body, "cost_method"),
@@ -129,22 +140,33 @@ api_assets_update(csilk_ctx_t* c)
         return;
     }
 
+    char cv_buf[64] = {0};
+    char qty_buf[64] = {0};
+    char cb_buf[64] = {0};
+    char uc_buf[64] = {0};
+    char nv_buf[64] = {0};
+
     update_asset_cmd_t cmd = {
         .user_id = user_id,
         .id = aid,
         .name = csilk_json_get_string(body, "name"),
         .account_no = csilk_json_get_string(body, "account_no"),
         .current_value = db_get_num(body, "current_value"),
+        .current_value_str = db_get_decimal_str(body, "current_value", cv_buf, sizeof(cv_buf)),
         .currency = csilk_json_get_string(body, "currency"),
         .note = csilk_json_get_string(body, "note"),
         .has_quantity = (csilk_json_get(body, "quantity") != NULL),
         .quantity = db_get_num(body, "quantity"),
+        .quantity_str = db_get_decimal_str(body, "quantity", qty_buf, sizeof(qty_buf)),
         .has_cost_basis = (csilk_json_get(body, "cost_basis") != NULL),
         .cost_basis = db_get_num(body, "cost_basis"),
+        .cost_basis_str = db_get_decimal_str(body, "cost_basis", cb_buf, sizeof(cb_buf)),
         .has_unit_cost = (csilk_json_get(body, "unit_cost") != NULL),
         .unit_cost = db_get_num(body, "unit_cost"),
+        .unit_cost_str = db_get_decimal_str(body, "unit_cost", uc_buf, sizeof(uc_buf)),
         .has_net_value = (csilk_json_get(body, "net_value") != NULL),
         .net_value = db_get_num(body, "net_value"),
+        .net_value_str = db_get_decimal_str(body, "net_value", nv_buf, sizeof(nv_buf)),
         .symbol = csilk_json_get_string(body, "symbol"),
         .quote_source = csilk_json_get_string(body, "quote_source"),
         .has_account_id = (csilk_json_get(body, "account_id") != NULL),

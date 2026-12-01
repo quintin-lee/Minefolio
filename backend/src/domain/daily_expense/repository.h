@@ -63,6 +63,17 @@ csilk_json_t* mf_daily_expense_repo_monthly_daily(void*       pool,
  * @brief 创建新的日常收支记录
  * @return 新记录 ID，失败返回 0
  */
+int64_t mf_daily_expense_repo_insert_str(void*       pool,
+                                         int64_t     user_id,
+                                         int64_t     ledger_id,
+                                         int64_t     category_id,
+                                         int64_t     asset_id,
+                                         const char* expense_type,
+                                         const char* amount_str,
+                                         const char* currency,
+                                         const char* date,
+                                         const char* note);
+
 int64_t mf_daily_expense_repo_insert(void*       pool,
                                      int64_t     user_id,
                                      int64_t     ledger_id,
@@ -84,6 +95,18 @@ int mf_daily_expense_repo_get_snapshot(
  * @brief 更新日常收支记录
  * @return 0: 成功, -1: 失败
  */
+int mf_daily_expense_repo_update_str(void*       pool,
+                                     int64_t     user_id,
+                                     int64_t     ledger_id,
+                                     int64_t     id,
+                                     int64_t     category_id,
+                                     int64_t     asset_id,
+                                     const char* expense_type,
+                                     const char* amount_str,
+                                     const char* currency,
+                                     const char* date,
+                                     const char* note);
+
 int mf_daily_expense_repo_update(void*       pool,
                                  int64_t     user_id,
                                  int64_t     ledger_id,

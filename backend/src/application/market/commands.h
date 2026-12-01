@@ -24,4 +24,5 @@ typedef struct update_market_settings_cmd {
 typedef struct update_exchange_rate_cmd {
     const char* currency;
     double      rate;
+    const char* rate_str;
 } update_exchange_rate_cmd_t;

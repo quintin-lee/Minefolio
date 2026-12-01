@@ -86,6 +86,10 @@ dca_service_create_plan(csilk_ctx_t* c)
         return;
     }
 
+    char amt_buf[64] = {0};
+    char tpr_buf[64] = {0};
+    char tta_buf[64] = {0};
+
     create_dca_plan_cmd_t cmd = {
         .user_id = user_id,
         .ledger_id = ledger_id,
@@ -97,6 +101,11 @@ dca_service_create_plan(csilk_ctx_t* c)
         .amount = db_get_num(body, "amount"),
         .target_profit_rate = db_get_num(body, "target_profit_rate"),
         .target_total_amount = db_get_num(body, "target_total_amount"),
+        .amount_str = db_get_decimal_str(body, "amount", amt_buf, sizeof(amt_buf)),
+        .target_profit_rate_str =
+            db_get_decimal_str(body, "target_profit_rate", tpr_buf, sizeof(tpr_buf)),
+        .target_total_amount_str =
+            db_get_decimal_str(body, "target_total_amount", tta_buf, sizeof(tta_buf)),
         .target_total_periods = (int)db_get_int(body, "target_total_periods"),
         .note = csilk_json_get_string(body, "note"),
     };
@@ -172,6 +181,10 @@ dca_service_update_plan(csilk_ctx_t* c)
         return;
     }
 
+    char amt_buf[64] = {0};
+    char tpr_buf[64] = {0};
+    char tta_buf[64] = {0};
+
     update_dca_plan_cmd_t cmd = {
         .user_id = user_id,
         .ledger_id = ledger_id,
@@ -184,6 +197,11 @@ dca_service_update_plan(csilk_ctx_t* c)
         .amount = db_get_num(body, "amount"),
         .target_profit_rate = db_get_num(body, "target_profit_rate"),
         .target_total_amount = db_get_num(body, "target_total_amount"),
+        .amount_str = db_get_decimal_str(body, "amount", amt_buf, sizeof(amt_buf)),
+        .target_profit_rate_str =
+            db_get_decimal_str(body, "target_profit_rate", tpr_buf, sizeof(tpr_buf)),
+        .target_total_amount_str =
+            db_get_decimal_str(body, "target_total_amount", tta_buf, sizeof(tta_buf)),
         .target_total_periods = (int)db_get_int(body, "target_total_periods"),
         .note = csilk_json_get_string(body, "note"),
     };
@@ -341,12 +359,22 @@ dca_service_confirm_execution(csilk_ctx_t* c)
 
     csilk_json_t* body = csilk_bind_json(c);
 
+    char actual_amt_buf[64] = {0};
+    char exec_price_buf[64] = {0};
+
     confirm_dca_execution_cmd_t cmd = {
         .user_id = user_id,
         .ledger_id = ledger_id,
         .exec_id = exec_id,
         .actual_amount = body ? db_get_num(body, "actual_amount") : 0.0,
         .executed_price = body ? db_get_num(body, "executed_price") : 0.0,
+        .actual_amount_str =
+            body ? db_get_decimal_str(body, "actual_amount", actual_amt_buf, sizeof(actual_amt_buf))
+                 : NULL,
+        .executed_price_str =
+            body
+                ? db_get_decimal_str(body, "executed_price", exec_price_buf, sizeof(exec_price_buf))
+                : NULL,
     };
 
     dca_confirm_result_t res = {0};

@@ -22,6 +22,16 @@ int transfer_repo_delete_paired(void*   pool,
  * @brief 插入转账关联交易记录（transfer_out），固化汇率 fx_rate_to_cny
  * @return 新交易记录 ID，失败返回 <= 0
  */
+int64_t mf_transfer_repo_insert_out_transaction_fx_str(void*       pool,
+                                                       int64_t     user_id,
+                                                       int64_t     asset_id,
+                                                       int64_t     linked_asset_id,
+                                                       const char* amount_str,
+                                                       const char* currency,
+                                                       const char* fx_rate_str,
+                                                       const char* date,
+                                                       const char* note,
+                                                       int64_t     ledger_id);
 int64_t mf_transfer_repo_insert_out_transaction_fx(void*       pool,
                                                    int64_t     user_id,
                                                    int64_t     asset_id,
@@ -37,6 +47,17 @@ int64_t mf_transfer_repo_insert_out_transaction_fx(void*       pool,
  * @brief 插入转账关联交易记录（transfer_in），固化汇率 fx_rate_to_cny
  * @return 新交易记录 ID，失败返回 <= 0
  */
+int64_t mf_transfer_repo_insert_in_transaction_fx_str(void*       pool,
+                                                      int64_t     user_id,
+                                                      int64_t     asset_id,
+                                                      int64_t     linked_asset_id,
+                                                      const char* amount_str,
+                                                      const char* currency,
+                                                      const char* fx_rate_str,
+                                                      const char* date,
+                                                      const char* note,
+                                                      int64_t     parent_tx_id,
+                                                      int64_t     ledger_id);
 int64_t mf_transfer_repo_insert_in_transaction_fx(void*       pool,
                                                   int64_t     user_id,
                                                   int64_t     asset_id,

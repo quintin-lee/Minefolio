@@ -97,17 +97,20 @@ asset_usecase_create(void* pool, const create_asset_cmd_t* cmd, asset_usecase_re
         snprintf(asset.cost_method, sizeof(asset.cost_method), "weighted_average");
     }
 
-    money_from_double(cmd->current_value, cur, &asset.current_value);
-    quantity_from_double(cmd->quantity, 8, &asset.quantity);
-    money_from_double(cmd->cost_basis, cur, &asset.cost_basis);
-    price_from_double(cmd->net_value, 8, cur, &asset.net_value);
+    mf_parse_money_str_or_double(
+        cmd->current_value_str, cmd->current_value, cur, &asset.current_value);
+    mf_parse_quantity_str_or_double(cmd->quantity_str, cmd->quantity, &asset.quantity);
+    mf_parse_money_str_or_double(cmd->cost_basis_str, cmd->cost_basis, cur, &asset.cost_basis);
+    mf_parse_price_str_or_double(cmd->net_value_str, cmd->net_value, cur, &asset.net_value);
 
-    if (cmd->has_unit_cost && cmd->unit_cost > 0.0 && !money_is_positive(asset.cost_basis) &&
-        quantity_is_positive(asset.quantity)) {
+    if (cmd->has_unit_cost &&
+        ((cmd->unit_cost_str && cmd->unit_cost_str[0]) || cmd->unit_cost > 0.0) &&
+        !money_is_positive(asset.cost_basis) && quantity_is_positive(asset.quantity)) {
         price_t uc_p;
         money_t total_cb;
-        price_from_double(cmd->unit_cost, 8, cur, &uc_p);
-        if (price_times_quantity(uc_p, asset.quantity, &total_cb) == DECIMAL_OK) {
+        mf_parse_price_str_or_double(cmd->unit_cost_str, cmd->unit_cost, cur, &uc_p);
+        if (decimal_is_positive(uc_p.unit_price) &&
+            price_times_quantity(uc_p, asset.quantity, &total_cb) == DECIMAL_OK) {
             asset.cost_basis = total_cb;
         }
     }
@@ -148,21 +151,27 @@ asset_usecase_create(void* pool, const create_asset_cmd_t* cmd, asset_usecase_re
         }
     }
 
-    int64_t id = asset_insert((csilk_db_pool_t*)pool,
-                              asset.user_id,
-                              asset.category_id,
-                              resolved_account_id,
-                              asset.name,
-                              asset.account_no,
-                              money_to_double(asset.current_value),
-                              currency,
-                              asset.note,
-                              quantity_to_double(asset.quantity),
-                              money_to_double(asset.cost_basis),
-                              price_to_double(asset.net_value),
-                              asset.symbol,
-                              asset.quote_source,
-                              asset.cost_method);
+    char cv_str[64], qty_str[64], cb_str[64], nv_str[64];
+    money_to_string(asset.current_value, cv_str, sizeof(cv_str));
+    quantity_to_string_fixed(asset.quantity, 8, qty_str, sizeof(qty_str));
+    money_to_string(asset.cost_basis, cb_str, sizeof(cb_str));
+    price_to_string_fixed(asset.net_value, 8, nv_str, sizeof(nv_str));
+
+    int64_t id = asset_insert_str((csilk_db_pool_t*)pool,
+                                  asset.user_id,
+                                  asset.category_id,
+                                  resolved_account_id,
+                                  asset.name,
+                                  asset.account_no,
+                                  cv_str,
+                                  currency,
+                                  asset.note,
+                                  qty_str,
+                                  cb_str,
+                                  nv_str,
+                                  asset.symbol,
+                                  asset.quote_source,
+                                  asset.cost_method);
     if (id <= 0) {
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "创建失败");
@@ -312,29 +321,33 @@ asset_usecase_update(void* pool, const update_asset_cmd_t* cmd, asset_usecase_re
 
         quantity_t qty_obj = old_qty_q;
         if (cmd->has_quantity) {
-            quantity_from_double(cmd->quantity, 8, &qty_obj);
+            mf_parse_quantity_str_or_double(cmd->quantity_str, cmd->quantity, &qty_obj);
         }
 
         price_t net_obj = old_net_p;
         if (cmd->has_net_value) {
-            price_from_double(cmd->net_value, 8, asset_currency, &net_obj);
+            mf_parse_price_str_or_double(
+                cmd->net_value_str, cmd->net_value, asset_currency, &net_obj);
         }
 
         money_t cost_obj = old_cost_m;
         if (cmd->has_cost_basis) {
-            money_from_double(cmd->cost_basis, asset_currency, &cost_obj);
-        } else if (cmd->has_unit_cost && cmd->unit_cost >= 0.0 && quantity_is_positive(qty_obj)) {
+            mf_parse_money_str_or_double(
+                cmd->cost_basis_str, cmd->cost_basis, asset_currency, &cost_obj);
+        } else if (cmd->has_unit_cost &&
+                   ((cmd->unit_cost_str && cmd->unit_cost_str[0]) || cmd->unit_cost >= 0.0) &&
+                   quantity_is_positive(qty_obj)) {
             price_t uc_obj;
             money_t uc_total;
-            price_from_double(cmd->unit_cost, 8, asset_currency, &uc_obj);
-            if (price_times_quantity(uc_obj, qty_obj, &uc_total) == DECIMAL_OK) {
+            mf_parse_price_str_or_double(cmd->unit_cost_str,
+                                         cmd->unit_cost >= 0.0 ? cmd->unit_cost : 0.0,
+                                         asset_currency,
+                                         &uc_obj);
+            if (!decimal_is_negative(uc_obj.unit_price) &&
+                price_times_quantity(uc_obj, qty_obj, &uc_total) == DECIMAL_OK) {
                 cost_obj = uc_total;
             }
         }
-
-        double new_qty = quantity_to_double(qty_obj);
-        double new_net = price_to_double(net_obj);
-        double new_cost = money_to_double(cost_obj);
 
         /* Multiply: money_t (2 decimal places) = price_times_quantity(net_obj, qty_obj, &new_val_m) */
         money_t new_val_m;
@@ -387,18 +400,23 @@ asset_usecase_update(void* pool, const update_asset_cmd_t* cmd, asset_usecase_re
             }
         }
 
-        double updated_current = money_to_double(new_val_m);
-        if (!asset_update_position(db_pool, cmd->user_id, cmd->id, new_net, new_qty, new_cost) ||
-            !asset_update_basic(db_pool,
-                                cmd->user_id,
-                                cmd->id,
-                                name,
-                                account_no,
-                                updated_current,
-                                currency,
-                                note,
-                                symbol,
-                                quote_source)) {
+        char new_net_str[64], new_qty_str[64], new_cost_str[64], upd_cur_str[64];
+        price_to_string_fixed(net_obj, 8, new_net_str, sizeof(new_net_str));
+        quantity_to_string_fixed(qty_obj, 8, new_qty_str, sizeof(new_qty_str));
+        money_to_string(cost_obj, new_cost_str, sizeof(new_cost_str));
+        money_to_string(new_val_m, upd_cur_str, sizeof(upd_cur_str));
+        if (!asset_update_position_str(
+                db_pool, cmd->user_id, cmd->id, new_net_str, new_qty_str, new_cost_str) ||
+            !asset_update_basic_str(db_pool,
+                                    cmd->user_id,
+                                    cmd->id,
+                                    name,
+                                    account_no,
+                                    upd_cur_str,
+                                    currency,
+                                    note,
+                                    symbol,
+                                    quote_source)) {
             db_tx_scope_rollback(db_pool, &scope);
             csilk_json_free(cur);
             out_res->code = 1004;
@@ -423,7 +441,7 @@ asset_usecase_update(void* pool, const update_asset_cmd_t* cmd, asset_usecase_re
             return -1;
         }
 
-        if (cmd->has_net_value && new_net > 0.0) {
+        if (cmd->has_net_value && decimal_is_positive(net_obj.unit_price)) {
             char      today_str[16];
             time_t    now_t = time(NULL);
             struct tm tm_now;
@@ -439,7 +457,7 @@ asset_usecase_update(void* pool, const update_asset_cmd_t* cmd, asset_usecase_re
             }
             mf_market_repo_record_price_history_ex(
                 db_pool, cmd->id, today_str, net_obj, p_prev, asset_currency, false, "manual");
-            if (new_qty > 0.0 && decimal_is_positive(p_prev.unit_price)) {
+            if (quantity_is_positive(qty_obj) && decimal_is_positive(p_prev.unit_price)) {
                 portfolio_usecase_record_asset_daily_pnl(db_pool,
                                                          cmd->user_id,
                                                          cur_ledger_id,
@@ -484,18 +502,24 @@ asset_usecase_update(void* pool, const update_asset_cmd_t* cmd, asset_usecase_re
         return -1;
     }
 
-    double upd_current_val =
-        (cmd->current_value != 0.0) ? cmd->current_value : db_get_num(cr, "current_value");
-    if (!asset_update_basic(db_pool,
-                            cmd->user_id,
-                            cmd->id,
-                            name,
-                            account_no,
-                            upd_current_val,
-                            currency,
-                            note,
-                            symbol,
-                            quote_source)) {
+    currency_t upd_cur_t = currency_from_str(currency);
+    money_t    upd_val_m = db_get_money(cr, "current_value", upd_cur_t);
+    if ((cmd->current_value_str && cmd->current_value_str[0]) || cmd->current_value != 0.0) {
+        mf_parse_money_str_or_double(
+            cmd->current_value_str, cmd->current_value, upd_cur_t, &upd_val_m);
+    }
+    char upd_val_str[64];
+    money_to_string(upd_val_m, upd_val_str, sizeof(upd_val_str));
+    if (!asset_update_basic_str(db_pool,
+                                cmd->user_id,
+                                cmd->id,
+                                name,
+                                account_no,
+                                upd_val_str,
+                                currency,
+                                note,
+                                symbol,
+                                quote_source)) {
         db_tx_scope_rollback(db_pool, &scope);
         csilk_json_free(cur);
         out_res->code = 1003;

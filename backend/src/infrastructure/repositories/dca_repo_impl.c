@@ -324,6 +324,9 @@ mf_dca_repo_plan_create(void* db_pool, int64_t user_id, const mf_dca_plan_t* pla
     snprintf(amt, sizeof(amt), "%.4f", plan->amount);
     snprintf(pr, sizeof(pr), "%.4f", plan->target_profit_rate);
     snprintf(tta, sizeof(tta), "%.4f", plan->target_total_amount);
+    const char* amt_val = plan->amount_str[0] ? plan->amount_str : amt;
+    const char* pr_val = plan->target_profit_rate_str[0] ? plan->target_profit_rate_str : pr;
+    const char* tta_val = plan->target_total_amount_str[0] ? plan->target_total_amount_str : tta;
     snprintf(ttp, sizeof(ttp), "%lld", (long long)plan->target_total_periods);
     snprintf(dop, sizeof(dop), "%lld", (long long)plan->day_of_period);
     const char* sql =
@@ -340,9 +343,9 @@ mf_dca_repo_plan_create(void* db_pool, int64_t user_id, const mf_dca_plan_t* pla
                             plan->name[0] ? plan->name : "",
                             plan->frequency[0] ? plan->frequency : "monthly",
                               dop,
-                              amt,
-                              pr,
-                              tta,
+                              amt_val,
+                              pr_val,
+                              tta_val,
                               ttp,
                             plan->note[0] ? plan->note : "",
                               NULL};
@@ -385,9 +388,14 @@ mf_dca_repo_plan_update(
     mf_sql_bind_str(&qb, plan->name[0] ? plan->name : "");
     mf_sql_bind_str(&qb, plan->frequency[0] ? plan->frequency : "monthly");
     mf_sql_bind_i64(&qb, plan->day_of_period);
-    mf_sql_bind_f64(&qb, "%.4f", plan->amount);
-    mf_sql_bind_f64(&qb, "%.4f", plan->target_profit_rate);
-    mf_sql_bind_f64(&qb, "%.4f", plan->target_total_amount);
+    char amt_buf[64], pr_buf[64], tta_buf[64];
+    snprintf(amt_buf, sizeof(amt_buf), "%.4f", plan->amount);
+    snprintf(pr_buf, sizeof(pr_buf), "%.4f", plan->target_profit_rate);
+    snprintf(tta_buf, sizeof(tta_buf), "%.4f", plan->target_total_amount);
+    mf_sql_bind_str(&qb, plan->amount_str[0] ? plan->amount_str : amt_buf);
+    mf_sql_bind_str(&qb, plan->target_profit_rate_str[0] ? plan->target_profit_rate_str : pr_buf);
+    mf_sql_bind_str(&qb,
+                    plan->target_total_amount_str[0] ? plan->target_total_amount_str : tta_buf);
     mf_sql_bind_i64(&qb, plan->target_total_periods);
     mf_sql_bind_str(&qb, plan->note[0] ? plan->note : "");
     mf_sql_bind_str(&qb, set_lid);
@@ -649,19 +657,20 @@ mf_dca_repo_execution_get(void* db_pool, int64_t user_id, int64_t ledger_id, int
 }
 
 int
-mf_dca_repo_execution_update_confirmed(void*   db_pool,
-                                       int64_t id,
-                                       double  actual_amount,
-                                       double  executed_price,
-                                       double  executed_quantity,
-                                       int64_t transaction_id)
+mf_dca_repo_execution_update_confirmed_str(void*       db_pool,
+                                           int64_t     id,
+                                           const char* actual_amount_str,
+                                           const char* executed_price_str,
+                                           const char* executed_quantity_str,
+                                           int64_t     transaction_id)
 {
-    char eid[32], amt[64], ep[64], eq[64], tid[32];
+    char eid[32], tid[32];
     snprintf(eid, sizeof(eid), "%lld", (long long)id);
-    snprintf(amt, sizeof(amt), "%.4f", actual_amount);
-    snprintf(ep, sizeof(ep), "%.4f", executed_price);
-    snprintf(eq, sizeof(eq), "%.4f", executed_quantity);
     snprintf(tid, sizeof(tid), "%lld", (long long)transaction_id);
+    const char* amt = (actual_amount_str && actual_amount_str[0]) ? actual_amount_str : "0";
+    const char* ep = (executed_price_str && executed_price_str[0]) ? executed_price_str : "0";
+    const char* eq =
+        (executed_quantity_str && executed_quantity_str[0]) ? executed_quantity_str : "0";
     const char*   sql = "UPDATE dca_executions SET actual_amount=?, executed_price=?, "
                         "executed_quantity=?, transaction_id=?, status='confirmed', "
                         "updated_at=CURRENT_TIMESTAMP WHERE id=? RETURNING id";
@@ -672,6 +681,21 @@ mf_dca_repo_execution_update_confirmed(void*   db_pool,
         csilk_json_free(res);
     }
     return ok ? 0 : -1;
+}
+
+int
+mf_dca_repo_execution_update_confirmed(void*   db_pool,
+                                       int64_t id,
+                                       double  actual_amount,
+                                       double  executed_price,
+                                       double  executed_quantity,
+                                       int64_t transaction_id)
+{
+    char amt[64], ep[64], eq[64];
+    snprintf(amt, sizeof(amt), "%.4f", actual_amount);
+    snprintf(ep, sizeof(ep), "%.8f", executed_price);
+    snprintf(eq, sizeof(eq), "%.8f", executed_quantity);
+    return mf_dca_repo_execution_update_confirmed_str(db_pool, id, amt, ep, eq, transaction_id);
 }
 
 int

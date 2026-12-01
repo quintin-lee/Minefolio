@@ -38,6 +38,11 @@ api_transactions_create(csilk_ctx_t* c)
         src_type = "expense";
     }
 
+    char amount_buf[64] = {0};
+    char price_buf[64] = {0};
+    char qty_buf[64] = {0};
+    char fee_buf[64] = {0};
+
     create_tx_cmd_t cmd = {
         .user_id = user_id,
         .ledger_id = ledger_id,
@@ -49,6 +54,10 @@ api_transactions_create(csilk_ctx_t* c)
         .price = db_get_num(body, "price_per_unit"),
         .quantity = db_get_num(body, "quantity"),
         .fee = db_get_num(body, "fee"),
+        .amount_str = db_get_decimal_str(body, "amount", amount_buf, sizeof(amount_buf)),
+        .price_str = db_get_decimal_str(body, "price_per_unit", price_buf, sizeof(price_buf)),
+        .quantity_str = db_get_decimal_str(body, "quantity", qty_buf, sizeof(qty_buf)),
+        .fee_str = db_get_decimal_str(body, "fee", fee_buf, sizeof(fee_buf)),
         .currency = csilk_json_get_string(body, "currency"),
         .note = csilk_json_get_string(body, "note"),
         .date = csilk_json_get_string(body, "transaction_date"),
@@ -111,6 +120,11 @@ api_transactions_update(csilk_ctx_t* c)
     const csilk_json_t* laid_node = csilk_json_get(body, "linked_asset_id");
     const csilk_json_t* opening_node = csilk_json_get(body, "is_opening");
 
+    char amount_buf[64] = {0};
+    char price_buf[64] = {0};
+    char qty_buf[64] = {0};
+    char fee_buf[64] = {0};
+
     update_tx_cmd_t cmd = {
         .user_id = user_id,
         .ledger_id = ledger_id,
@@ -125,6 +139,10 @@ api_transactions_update(csilk_ctx_t* c)
         .price = db_get_num(body, "price_per_unit"),
         .quantity = db_get_num(body, "quantity"),
         .fee = db_get_num(body, "fee"),
+        .amount_str = db_get_decimal_str(body, "amount", amount_buf, sizeof(amount_buf)),
+        .price_str = db_get_decimal_str(body, "price_per_unit", price_buf, sizeof(price_buf)),
+        .quantity_str = db_get_decimal_str(body, "quantity", qty_buf, sizeof(qty_buf)),
+        .fee_str = db_get_decimal_str(body, "fee", fee_buf, sizeof(fee_buf)),
         .currency = csilk_json_get_string(body, "currency"),
         .note = csilk_json_get_string(body, "note"),
         .date = csilk_json_get_string(body, "transaction_date"),

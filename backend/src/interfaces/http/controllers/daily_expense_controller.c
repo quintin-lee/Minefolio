@@ -39,17 +39,17 @@ daily_expenses_list(csilk_ctx_t* c)
     int64_t       total = 0;
     csilk_json_t* result = NULL;
     int           rc = daily_expense_usecase_list(db_get_pool(),
-                                                  user_id,
-                                                  ledger_id,
-                                                  page,
-                                                  page_size,
-                                                  type,
-                                                  cat_id,
-                                                  tag_ids,
-                                                  start,
-                                                  end,
-                                                  &result,
-                                                  &total);
+                                        user_id,
+                                        ledger_id,
+                                        page,
+                                        page_size,
+                                        type,
+                                        cat_id,
+                                        tag_ids,
+                                        start,
+                                        end,
+                                        &result,
+                                        &total);
     if (rc != 0 || !result) {
         respond_error(c, 500, "查询失败");
         return;
@@ -121,6 +121,8 @@ daily_expenses_create(csilk_ctx_t* c)
         return;
     }
 
+    char amt_buf[64] = {0};
+
     create_daily_expense_cmd_t cmd = {
         .user_id = user_id,
         .ledger_id = ledger_id,
@@ -128,6 +130,7 @@ daily_expenses_create(csilk_ctx_t* c)
         .asset_id = db_get_int(body, "asset_id"),
         .expense_type = csilk_json_get_string(body, "expense_type"),
         .amount = db_get_num(body, "amount"),
+        .amount_str = db_get_decimal_str(body, "amount", amt_buf, sizeof(amt_buf)),
         .currency = csilk_json_get_string(body, "currency"),
         .expense_date = csilk_json_get_string(body, "expense_date"),
         .note = csilk_json_get_string(body, "note"),
@@ -172,6 +175,8 @@ daily_expenses_update(csilk_ctx_t* c)
         return;
     }
 
+    char amt_buf[64] = {0};
+
     update_daily_expense_cmd_t cmd = {
         .user_id = user_id,
         .ledger_id = ledger_id,
@@ -180,6 +185,7 @@ daily_expenses_update(csilk_ctx_t* c)
         .asset_id = db_get_int(body, "asset_id"),
         .expense_type = csilk_json_get_string(body, "expense_type"),
         .amount = db_get_num(body, "amount"),
+        .amount_str = db_get_decimal_str(body, "amount", amt_buf, sizeof(amt_buf)),
         .currency = csilk_json_get_string(body, "currency"),
         .expense_date = csilk_json_get_string(body, "expense_date"),
         .note = csilk_json_get_string(body, "note"),

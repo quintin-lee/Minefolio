@@ -129,8 +129,13 @@ dca_validate_asset_perm(void*                 pool,
 int64_t
 dca_usecase_create_plan(void* pool, const create_dca_plan_cmd_t* cmd, dca_usecase_result_t* out_res)
 {
-    if (!mf_dca_rule_validate_plan_required(
-            cmd->target_asset_id, cmd->funding_asset_id, cmd->name, cmd->amount)) {
+    decimal_t amt_dec = decimal_zero();
+    mf_parse_decimal_str_or_double(cmd->amount_str, cmd->amount, 4, &amt_dec);
+    if (!mf_dca_rule_validate_plan_required(cmd->target_asset_id,
+                                            cmd->funding_asset_id,
+                                            cmd->name,
+                                            decimal_is_positive(amt_dec) ? 1.0 : 0.0) ||
+        !decimal_is_positive(amt_dec)) {
         out_res->code = 1002;
         snprintf(out_res->message,
                  sizeof(out_res->message),
@@ -163,9 +168,18 @@ dca_usecase_create_plan(void* pool, const create_dca_plan_cmd_t* cmd, dca_usecas
         strncpy(plan.frequency, cmd->frequency, sizeof(plan.frequency) - 1);
     }
     plan.day_of_period = cmd->day_of_period;
-    plan.amount = cmd->amount;
-    plan.target_profit_rate = cmd->target_profit_rate;
-    plan.target_total_amount = cmd->target_total_amount;
+    decimal_t tpr_dec = decimal_zero();
+    decimal_t tta_dec = decimal_zero();
+    mf_parse_decimal_str_or_double(
+        cmd->target_profit_rate_str, cmd->target_profit_rate, 6, &tpr_dec);
+    mf_parse_decimal_str_or_double(
+        cmd->target_total_amount_str, cmd->target_total_amount, 4, &tta_dec);
+    decimal_to_string(amt_dec, plan.amount_str, sizeof(plan.amount_str));
+    decimal_to_string(tpr_dec, plan.target_profit_rate_str, sizeof(plan.target_profit_rate_str));
+    decimal_to_string(tta_dec, plan.target_total_amount_str, sizeof(plan.target_total_amount_str));
+    plan.amount = decimal_to_double(amt_dec);
+    plan.target_profit_rate = decimal_to_double(tpr_dec);
+    plan.target_total_amount = decimal_to_double(tta_dec);
     plan.target_total_periods = cmd->target_total_periods;
     if (cmd->note) {
         strncpy(plan.note, cmd->note, sizeof(plan.note) - 1);
@@ -238,9 +252,20 @@ dca_usecase_update_plan(void* pool, const update_dca_plan_cmd_t* cmd, dca_usecas
         strncpy(plan.frequency, cmd->frequency, sizeof(plan.frequency) - 1);
     }
     plan.day_of_period = cmd->day_of_period;
-    plan.amount = cmd->amount;
-    plan.target_profit_rate = cmd->target_profit_rate;
-    plan.target_total_amount = cmd->target_total_amount;
+    decimal_t amt_dec = decimal_zero();
+    decimal_t tpr_dec = decimal_zero();
+    decimal_t tta_dec = decimal_zero();
+    mf_parse_decimal_str_or_double(cmd->amount_str, cmd->amount, 4, &amt_dec);
+    mf_parse_decimal_str_or_double(
+        cmd->target_profit_rate_str, cmd->target_profit_rate, 6, &tpr_dec);
+    mf_parse_decimal_str_or_double(
+        cmd->target_total_amount_str, cmd->target_total_amount, 4, &tta_dec);
+    decimal_to_string(amt_dec, plan.amount_str, sizeof(plan.amount_str));
+    decimal_to_string(tpr_dec, plan.target_profit_rate_str, sizeof(plan.target_profit_rate_str));
+    decimal_to_string(tta_dec, plan.target_total_amount_str, sizeof(plan.target_total_amount_str));
+    plan.amount = decimal_to_double(amt_dec);
+    plan.target_profit_rate = decimal_to_double(tpr_dec);
+    plan.target_total_amount = decimal_to_double(tta_dec);
     plan.target_total_periods = cmd->target_total_periods;
     if (cmd->note) {
         strncpy(plan.note, cmd->note, sizeof(plan.note) - 1);
@@ -361,21 +386,37 @@ dca_usecase_confirm_execution(void*                              pool,
 
     /* Calculate quantity */
     money_t actual_m = planned_m;
-    if (cmd->actual_amount > 0.0) {
-        money_from_double(cmd->actual_amount, target_cur, &actual_m);
+    if ((cmd->actual_amount_str && cmd->actual_amount_str[0]) || cmd->actual_amount > 0.0) {
+        money_t parsed_m = money_zero(target_cur);
+        if (mf_parse_money_str_or_double(
+                cmd->actual_amount_str, cmd->actual_amount, target_cur, &parsed_m) == DECIMAL_OK &&
+            money_is_positive(parsed_m)) {
+            actual_m = parsed_m;
+        }
     }
     price_t price_p =
         decimal_is_positive(target_nv_p.unit_price) ? target_nv_p : price_zero(target_cur);
-    if (cmd->executed_price > 0.0) {
-        price_from_double(cmd->executed_price, 8, target_cur, &price_p);
-    } else if (!decimal_is_positive(price_p.unit_price)) {
-        price_from_double(1.0, 8, target_cur, &price_p);
+    if ((cmd->executed_price_str && cmd->executed_price_str[0]) || cmd->executed_price > 0.0) {
+        price_t parsed_p = price_zero(target_cur);
+        if (mf_parse_price_str_or_double(
+                cmd->executed_price_str, cmd->executed_price, target_cur, &parsed_p) ==
+                DECIMAL_OK &&
+            decimal_is_positive(parsed_p.unit_price)) {
+            price_p = parsed_p;
+        }
+    }
+    if (!decimal_is_positive(price_p.unit_price)) {
+        price_from_string("1", target_cur, &price_p);
     }
     quantity_t qty_q;
     money_div_price(actual_m, price_p, 8, ROUND_HALF_UP, &qty_q);
     double actual_amount = money_to_double(actual_m);
     double executed_price = price_to_double(price_p);
     double executed_quantity = quantity_to_double(qty_q);
+    char   actual_amt_str[64], exec_price_str[64], exec_qty_str[64];
+    money_to_string(actual_m, actual_amt_str, sizeof(actual_amt_str));
+    price_to_string_fixed(price_p, 8, exec_price_str, sizeof(exec_price_str));
+    quantity_to_string_fixed(qty_q, 8, exec_qty_str, sizeof(exec_qty_str));
 
     /* Execute Transaction within db_tx_scope block */
     db_tx_scope_t scope;
@@ -419,8 +460,8 @@ dca_usecase_confirm_execution(void*                              pool,
     int64_t tx_id = ltx.id;
 
     /* Update execution record */
-    if (mf_dca_repo_execution_update_confirmed(
-            pool, cmd->exec_id, actual_amount, executed_price, executed_quantity, tx_id) != 0) {
+    if (mf_dca_repo_execution_update_confirmed_str(
+            pool, cmd->exec_id, actual_amt_str, exec_price_str, exec_qty_str, tx_id) != 0) {
         db_tx_scope_rollback(pool, &scope);
         csilk_json_free(exec_arr);
         out_res->code = 500;

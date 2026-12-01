@@ -17,6 +17,10 @@ typedef struct create_tx_cmd {
     double      price;
     double      quantity;
     double      fee;
+    const char* amount_str;
+    const char* price_str;
+    const char* quantity_str;
+    const char* fee_str;
     const char* currency;
     const char* note;
     const char* date;
@@ -41,6 +45,10 @@ typedef struct update_tx_cmd {
     double      price;
     double      quantity;
     double      fee;
+    const char* amount_str;
+    const char* price_str;
+    const char* quantity_str;
+    const char* fee_str;
     const char* currency;
     const char* note;
     const char* date;

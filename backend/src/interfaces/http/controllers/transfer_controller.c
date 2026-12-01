@@ -32,11 +32,14 @@ api_transfers_create(csilk_ctx_t* c)
         return;
     }
 
+    char amt_buf[64] = {0};
+
     create_transfer_cmd_t cmd = {
         .user_id = user_id,
         .from_asset_id = db_get_int(body, "from_asset_id"),
         .to_asset_id = db_get_int(body, "to_asset_id"),
         .amount = db_get_num(body, "amount"),
+        .amount_str = db_get_decimal_str(body, "amount", amt_buf, sizeof(amt_buf)),
         .currency = csilk_json_get_string(body, "currency"),
         .note = csilk_json_get_string(body, "note"),
         .ledger_id = ledger_id,

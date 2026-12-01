@@ -692,7 +692,16 @@ market_usecase_update_exchange_rate(void*                             pool,
         return -1;
     }
     memset(out_res, 0, sizeof(*out_res));
-    if (!pool || !cmd || !cmd->currency || !cmd->currency[0] || cmd->rate <= 0.0) {
+    if (!pool || !cmd || !cmd->currency || !cmd->currency[0]) {
+        out_res->code = 1002;
+        snprintf(out_res->message,
+                 sizeof(out_res->message),
+                 "币种 (currency) 和汇率 (rate > 0) 不能为空");
+        return -1;
+    }
+    decimal_t rate_d = decimal_zero();
+    mf_parse_decimal_str_or_double(cmd->rate_str, cmd->rate, 6, &rate_d);
+    if (!decimal_is_positive(rate_d)) {
         out_res->code = 1002;
         snprintf(out_res->message,
                  sizeof(out_res->message),
@@ -700,8 +709,9 @@ market_usecase_update_exchange_rate(void*                             pool,
         return -1;
     }
 
-    exchange_rate_set(cmd->currency, cmd->rate);
-    mf_market_repo_save_exchange_rate(pool, cmd->currency, cmd->rate);
+    double rate_val = decimal_to_double(rate_d);
+    exchange_rate_set(cmd->currency, rate_val);
+    mf_market_repo_save_exchange_rate(pool, cmd->currency, rate_val);
 
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "ok");

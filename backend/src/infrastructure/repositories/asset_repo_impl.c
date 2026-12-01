@@ -242,30 +242,30 @@ asset_get(csilk_db_pool_t* pool, int64_t user_id, int64_t caller_user_id, int64_
 }
 
 int64_t
-asset_insert(csilk_db_pool_t* pool,
-             int64_t          user_id,
-             int64_t          category_id,
-             int64_t          account_id,
-             const char*      name,
-             const char*      account_no,
-             double           current_value,
-             const char*      currency,
-             const char*      note,
-             double           quantity,
-             double           cost_basis,
-             double           net_value,
-             const char*      symbol,
-             const char*      quote_source,
-             const char*      cost_method)
+asset_insert_str(csilk_db_pool_t* pool,
+                 int64_t          user_id,
+                 int64_t          category_id,
+                 int64_t          account_id,
+                 const char*      name,
+                 const char*      account_no,
+                 const char*      current_value_str,
+                 const char*      currency,
+                 const char*      note,
+                 const char*      quantity_str,
+                 const char*      cost_basis_str,
+                 const char*      net_value_str,
+                 const char*      symbol,
+                 const char*      quote_source,
+                 const char*      cost_method)
 {
-    char uid[32], cat[32], val[64], qty[64], cb[64], nv[64], acct[32];
+    char uid[32], cat[32], acct[32];
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
     snprintf(cat, sizeof(cat), "%lld", (long long)category_id);
     snprintf(acct, sizeof(acct), "%lld", (long long)account_id);
-    snprintf(val, sizeof(val), "%.8f", current_value);
-    snprintf(qty, sizeof(qty), "%.8f", quantity);
-    snprintf(cb, sizeof(cb), "%.8f", cost_basis);
-    snprintf(nv, sizeof(nv), "%.8f", net_value);
+    const char* val = (current_value_str && current_value_str[0]) ? current_value_str : "0";
+    const char* qty = (quantity_str && quantity_str[0]) ? quantity_str : "0";
+    const char* cb = (cost_basis_str && cost_basis_str[0]) ? cost_basis_str : "0";
+    const char* nv = (net_value_str && net_value_str[0]) ? net_value_str : "0";
     const char* method = (cost_method && cost_method[0]) ? cost_method : "weighted_average";
 
     /* account_id > 0：真实账户；account_id <= 0 时写 NULL（避免 FK RESTRICT 违规） */
@@ -320,7 +320,8 @@ asset_insert(csilk_db_pool_t* pool,
     }
 
     /* Record initial balance baseline into asset_balance_logs */
-    if (id > 0 && fabs(current_value) > 0.000001) {
+    decimal_t val_dec = decimal_zero();
+    if (id > 0 && decimal_from_string(val, &val_dec) == DECIMAL_OK && !decimal_is_zero(val_dec)) {
         char aid[32];
         snprintf(aid, sizeof(aid), "%lld", (long long)id);
         const char*   log_params[] = {aid, uid, val, val, "init", "0", "Initial balance", NULL};
@@ -338,22 +339,60 @@ asset_insert(csilk_db_pool_t* pool,
     return id;
 }
 
+int64_t
+asset_insert(csilk_db_pool_t* pool,
+             int64_t          user_id,
+             int64_t          category_id,
+             int64_t          account_id,
+             const char*      name,
+             const char*      account_no,
+             double           current_value,
+             const char*      currency,
+             const char*      note,
+             double           quantity,
+             double           cost_basis,
+             double           net_value,
+             const char*      symbol,
+             const char*      quote_source,
+             const char*      cost_method)
+{
+    char val[64], qty[64], cb[64], nv[64];
+    snprintf(val, sizeof(val), "%.8f", current_value);
+    snprintf(qty, sizeof(qty), "%.8f", quantity);
+    snprintf(cb, sizeof(cb), "%.8f", cost_basis);
+    snprintf(nv, sizeof(nv), "%.8f", net_value);
+    return asset_insert_str(pool,
+                            user_id,
+                            category_id,
+                            account_id,
+                            name,
+                            account_no,
+                            val,
+                            currency,
+                            note,
+                            qty,
+                            cb,
+                            nv,
+                            symbol,
+                            quote_source,
+                            cost_method);
+}
+
 int
-asset_update_basic(csilk_db_pool_t* pool,
-                   int64_t          user_id,
-                   int64_t          id,
-                   const char*      name,
-                   const char*      account_no,
-                   double           current_value,
-                   const char*      currency,
-                   const char*      note,
-                   const char*      symbol,
-                   const char*      quote_source)
+asset_update_basic_str(csilk_db_pool_t* pool,
+                       int64_t          user_id,
+                       int64_t          id,
+                       const char*      name,
+                       const char*      account_no,
+                       const char*      current_value_str,
+                       const char*      currency,
+                       const char*      note,
+                       const char*      symbol,
+                       const char*      quote_source)
 {
     char uid[32], idstr[32], val[64];
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
     snprintf(idstr, sizeof(idstr), "%lld", (long long)id);
-    snprintf(val, sizeof(val), "%.6f", current_value);
 
     /* Fetch previous balance before update to detect manual balance adjustments */
     const char*   eff_cur_s = (currency && currency[0]) ? currency : "CNY";
@@ -375,8 +414,10 @@ asset_update_basic(csilk_db_pool_t* pool,
         csilk_json_free(prev_row);
     }
 
-    money_t new_val_m;
-    money_from_double(current_value, cur_t, &new_val_m);
+    money_t new_val_m = money_zero(cur_t);
+    if (current_value_str && current_value_str[0]) {
+        money_from_string(current_value_str, cur_t, &new_val_m);
+    }
     money_to_string(new_val_m, val, sizeof(val));
 
     csilk_json_t* res = csilk_db_query_param_json(
@@ -418,6 +459,24 @@ asset_update_basic(csilk_db_pool_t* pool,
     }
 
     return ok;
+}
+
+int
+asset_update_basic(csilk_db_pool_t* pool,
+                   int64_t          user_id,
+                   int64_t          id,
+                   const char*      name,
+                   const char*      account_no,
+                   double           current_value,
+                   const char*      currency,
+                   const char*      note,
+                   const char*      symbol,
+                   const char*      quote_source)
+{
+    char val[64];
+    snprintf(val, sizeof(val), "%.8f", current_value);
+    return asset_update_basic_str(
+        pool, user_id, id, name, account_no, val, currency, note, symbol, quote_source);
 }
 
 int

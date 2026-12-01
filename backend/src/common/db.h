@@ -365,6 +365,103 @@ db_get_percentage(const csilk_json_t* obj, const char* key)
 }
 
 /**
+ * @brief 从 JSON 对象中无损提取十进制字符串（优先读取字符串节点；数值节点格式化去尾零）
+ */
+static inline const char*
+db_get_decimal_str(const csilk_json_t* obj, const char* key, char* buf, size_t cap)
+{
+    const csilk_json_t* v = csilk_json_get(obj, key);
+    if (!v) {
+        return NULL;
+    }
+    if (csilk_json_is_string(v)) {
+        const char* s = csilk_json_string_value(v);
+        return (s && s[0]) ? s : NULL;
+    }
+    if (csilk_json_is_number(v) && buf && cap > 0) {
+        double num = csilk_json_number_value(v);
+        if (isnan(num) || isinf(num)) {
+            return NULL;
+        }
+        int n = snprintf(buf, cap, "%.12f", num);
+        if (n < 0 || (size_t)n >= cap) {
+            return NULL;
+        }
+        char* dot = strchr(buf, '.');
+        if (dot) {
+            size_t len = (size_t)n;
+            while (len > 0 && buf[len - 1] == '0') {
+                buf[--len] = '\0';
+            }
+            if (len > 0 && buf[len - 1] == '.') {
+                buf[--len] = '\0';
+            }
+        }
+        return buf;
+    }
+    return NULL;
+}
+
+static inline decimal_err_t
+mf_parse_decimal_str_or_double(const char* str,
+                               double      fallback,
+                               int32_t     fallback_scale,
+                               decimal_t*  out)
+{
+    if (!out) {
+        return DECIMAL_ERR_INVALID_ARG;
+    }
+    if (str && str[0]) {
+        if (decimal_from_string(str, out) == DECIMAL_OK) {
+            return DECIMAL_OK;
+        }
+    }
+    return decimal_from_double(fallback, fallback_scale, out);
+}
+
+static inline decimal_err_t
+mf_parse_money_str_or_double(const char* str, double fallback, currency_t cur, money_t* out)
+{
+    if (!out) {
+        return DECIMAL_ERR_INVALID_ARG;
+    }
+    if (str && str[0]) {
+        if (money_from_string(str, cur, out) == DECIMAL_OK) {
+            return DECIMAL_OK;
+        }
+    }
+    return money_from_double(fallback, cur, out);
+}
+
+static inline decimal_err_t
+mf_parse_quantity_str_or_double(const char* str, double fallback, quantity_t* out)
+{
+    if (!out) {
+        return DECIMAL_ERR_INVALID_ARG;
+    }
+    if (str && str[0]) {
+        if (quantity_from_string(str, out) == DECIMAL_OK) {
+            return DECIMAL_OK;
+        }
+    }
+    return quantity_from_double(fallback, 8, out);
+}
+
+static inline decimal_err_t
+mf_parse_price_str_or_double(const char* str, double fallback, currency_t cur, price_t* out)
+{
+    if (!out) {
+        return DECIMAL_ERR_INVALID_ARG;
+    }
+    if (str && str[0]) {
+        if (price_from_string(str, cur, out) == DECIMAL_OK) {
+            return DECIMAL_OK;
+        }
+    }
+    return price_from_double(fallback, 8, cur, out);
+}
+
+/**
  * @brief 对浮点数执行确定性精度四舍五入，消除 IEEE-754 尾部毛刺
  */
 static inline double

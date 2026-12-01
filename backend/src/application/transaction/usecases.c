@@ -112,12 +112,29 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
         return -1;
     }
 
-    if (cmd->asset_id <= 0 || !cmd->type || cmd->amount <= 0 || !cmd->date) {
+    const char* currency = (cmd->currency && cmd->currency[0]) ? cmd->currency : "CNY";
+    currency_t  cur = currency_from_str(currency);
+    money_t     amt_m = money_zero(cur);
+    mf_parse_money_str_or_double(cmd->amount_str, cmd->amount, cur, &amt_m);
+
+    if (cmd->asset_id <= 0 || !cmd->type || !money_is_positive(amt_m) || !cmd->date) {
         out_res->code = 1002;
         snprintf(out_res->message,
                  sizeof(out_res->message),
                  "asset_id、transaction_type、amount、transaction_date 为必填");
         return -1;
+    }
+
+    quantity_t qty_q = quantity_zero();
+    mf_parse_quantity_str_or_double(cmd->quantity_str, cmd->quantity, &qty_q);
+    price_t price_p = price_zero(cur);
+    mf_parse_price_str_or_double(cmd->price_str, cmd->price, cur, &price_p);
+    money_t fee_m = money_zero(cur);
+    if ((cmd->fee_str && cmd->fee_str[0]) || cmd->fee > 0.0) {
+        mf_parse_money_str_or_double(cmd->fee_str, (cmd->fee > 0.0) ? cmd->fee : 0.0, cur, &fee_m);
+        if (money_is_negative(fee_m)) {
+            fee_m = money_zero(cur);
+        }
     }
 
     if (cmd->linked_asset_id > 0 && cmd->linked_asset_id == cmd->asset_id) {
@@ -190,7 +207,7 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
         if (validate_tx_asset_compatibility(pool,
                                             cmd->user_id,
                                             cmd->type,
-                                            cmd->quantity,
+                                            quantity_to_double(qty_q),
                                             cmd->asset_id,
                                             cmd->linked_asset_id,
                                             compat_err,
@@ -203,18 +220,6 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
             return -1;
         }
     }
-
-    const char* currency = (cmd->currency && cmd->currency[0]) ? cmd->currency : "CNY";
-    double      fee = (cmd->fee > 0) ? cmd->fee : 0.0;
-
-    currency_t cur = currency_from_str(currency);
-    money_t    amt_m, fee_m;
-    price_t    price_p;
-    quantity_t qty_q;
-    money_from_double(cmd->amount, cur, &amt_m);
-    money_from_double(fee, cur, &fee_m);
-    price_from_double(cmd->price, 8, cur, &price_p);
-    quantity_from_double(cmd->quantity, 8, &qty_q);
 
     /* 构造领域实体并执行领域规则校验 */
     mf_transaction_t domain_tx = {0};
@@ -384,16 +389,40 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
         currency = "CNY";
     }
 
-    double      amount = (cmd->amount > 0) ? cmd->amount : db_get_num(old_row, "amount");
-    double      price = (cmd->price > 0) ? cmd->price : db_get_num(old_row, "price_per_unit");
-    double      qty = (cmd->quantity > 0) ? cmd->quantity : db_get_num(old_row, "quantity");
-    double      fee = (cmd->fee >= 0) ? cmd->fee : db_get_num(old_row, "fee");
+    currency_t cur = currency_from_str(currency);
+    money_t    amt_m = money_zero(cur);
+    if ((cmd->amount_str && cmd->amount_str[0]) || cmd->amount > 0.0) {
+        mf_parse_money_str_or_double(cmd->amount_str, cmd->amount, cur, &amt_m);
+    } else {
+        amt_m = db_get_money(old_row, "amount", cur);
+    }
+    price_t price_p = price_zero(cur);
+    if ((cmd->price_str && cmd->price_str[0]) || cmd->price > 0.0) {
+        mf_parse_price_str_or_double(cmd->price_str, cmd->price, cur, &price_p);
+    } else {
+        price_p = db_get_price(old_row, "price_per_unit", cur);
+    }
+    quantity_t qty_q = quantity_zero();
+    if ((cmd->quantity_str && cmd->quantity_str[0]) || cmd->quantity > 0.0) {
+        mf_parse_quantity_str_or_double(cmd->quantity_str, cmd->quantity, &qty_q);
+    } else {
+        qty_q = db_get_quantity(old_row, "quantity");
+    }
+    money_t fee_m = money_zero(cur);
+    if (cmd->fee_str && cmd->fee_str[0]) {
+        mf_parse_money_str_or_double(cmd->fee_str, cmd->fee, cur, &fee_m);
+    } else if (cmd->fee >= 0.0) {
+        money_from_double(cmd->fee, cur, &fee_m);
+    } else {
+        fee_m = db_get_money(old_row, "fee", cur);
+    }
+
     const char* date = (cmd->date && cmd->date[0])
                            ? cmd->date
                            : csilk_json_get_string(old_row, "transaction_date");
     const char* note = cmd->note ? cmd->note : csilk_json_get_string(old_row, "note");
 
-    if (amount <= 0) {
+    if (!money_is_positive(amt_m)) {
         csilk_json_free(old_rows);
         db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
         out_res->code = 1002;
@@ -503,7 +532,7 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
         if (validate_tx_asset_compatibility(pool,
                                             cmd->user_id,
                                             type,
-                                            qty,
+                                            quantity_to_double(qty_q),
                                             target_asset_id,
                                             target_linked_id,
                                             compat_err,
@@ -545,15 +574,6 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
             }
         }
     }
-
-    currency_t cur = currency_from_str(currency);
-    money_t    amt_m, fee_m;
-    price_t    price_p;
-    quantity_t qty_q;
-    money_from_double(amount, cur, &amt_m);
-    money_from_double(fee, cur, &fee_m);
-    price_from_double(price, 8, cur, &price_p);
-    quantity_from_double(qty, 8, &qty_q);
 
     mf_transaction_t domain_tx = {0};
     domain_tx.id = cmd->tx_id;

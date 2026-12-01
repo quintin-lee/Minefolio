@@ -15,6 +15,7 @@ typedef struct {
     int64_t     from_asset_id;
     int64_t     to_asset_id;
     double      amount;
+    const char* amount_str;
     const char* currency;
     const char* transfer_date;
     const char* note;

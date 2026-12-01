@@ -51,19 +51,19 @@ format_balance_log_rows(csilk_json_t* raw_rows)
 }
 
 int
-asset_update_position(csilk_db_pool_t* pool,
-                      int64_t          user_id,
-                      int64_t          id,
-                      double           net_value,
-                      double           quantity,
-                      double           cost_basis)
+asset_update_position_str(csilk_db_pool_t* pool,
+                          int64_t          user_id,
+                          int64_t          id,
+                          const char*      net_value_str,
+                          const char*      quantity_str,
+                          const char*      cost_basis_str)
 {
-    char uid[32], idstr[32], nv[64], qty[64], cb[64];
+    char uid[32], idstr[32];
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
     snprintf(idstr, sizeof(idstr), "%lld", (long long)id);
-    snprintf(nv, sizeof(nv), "%.8f", net_value);
-    snprintf(qty, sizeof(qty), "%.8f", quantity);
-    snprintf(cb, sizeof(cb), "%.8f", cost_basis);
+    const char*   nv = (net_value_str && net_value_str[0]) ? net_value_str : "0";
+    const char*   qty = (quantity_str && quantity_str[0]) ? quantity_str : "0";
+    const char*   cb = (cost_basis_str && cost_basis_str[0]) ? cost_basis_str : "0";
     csilk_json_t* res = csilk_db_query_param_json(
         pool,
         "UPDATE assets SET net_value=?,quantity=?,cost_basis=?,updated_at=CURRENT_TIMESTAMP WHERE "
@@ -74,6 +74,21 @@ asset_update_position(csilk_db_pool_t* pool,
         csilk_json_free(res);
     }
     return ok;
+}
+
+int
+asset_update_position(csilk_db_pool_t* pool,
+                      int64_t          user_id,
+                      int64_t          id,
+                      double           net_value,
+                      double           quantity,
+                      double           cost_basis)
+{
+    char nv[64], qty[64], cb[64];
+    snprintf(nv, sizeof(nv), "%.8f", net_value);
+    snprintf(qty, sizeof(qty), "%.8f", quantity);
+    snprintf(cb, sizeof(cb), "%.8f", cost_basis);
+    return asset_update_position_str(pool, user_id, id, nv, qty, cb);
 }
 
 int
@@ -490,21 +505,27 @@ mf_asset_repo_save(void* db_pool, const mf_asset_t* asset, int64_t* out_id)
     if (!db_pool || !asset) {
         return -1;
     }
-    int64_t id = asset_insert((csilk_db_pool_t*)db_pool,
-                              asset->user_id,
-                              asset->category_id,
-                              asset->account_id,
-                              asset->name,
-                              asset->account_no,
-                              money_to_double(asset->current_value),
-                              currency_code(&asset->currency),
-                              asset->note,
-                              quantity_to_double(asset->quantity),
-                              money_to_double(asset->cost_basis),
-                              price_to_double(asset->net_value),
-                              asset->symbol,
-                              asset->quote_source,
-                              asset->cost_method);
+    char cv_str[64], qty_str[64], cb_str[64], nv_str[64];
+    money_to_string(asset->current_value, cv_str, sizeof(cv_str));
+    quantity_to_string_fixed(asset->quantity, 8, qty_str, sizeof(qty_str));
+    money_to_string(asset->cost_basis, cb_str, sizeof(cb_str));
+    price_to_string_fixed(asset->net_value, 8, nv_str, sizeof(nv_str));
+
+    int64_t id = asset_insert_str((csilk_db_pool_t*)db_pool,
+                                  asset->user_id,
+                                  asset->category_id,
+                                  asset->account_id,
+                                  asset->name,
+                                  asset->account_no,
+                                  cv_str,
+                                  currency_code(&asset->currency),
+                                  asset->note,
+                                  qty_str,
+                                  cb_str,
+                                  nv_str,
+                                  asset->symbol,
+                                  asset->quote_source,
+                                  asset->cost_method);
     if (id <= 0) {
         return -1;
     }
@@ -520,16 +541,18 @@ mf_asset_repo_update_basic(void* db_pool, const mf_asset_t* asset)
     if (!db_pool || !asset || asset->id <= 0) {
         return -1;
     }
-    return asset_update_basic((csilk_db_pool_t*)db_pool,
-                              asset->user_id,
-                              asset->id,
-                              asset->name,
-                              asset->account_no,
-                              money_to_double(asset->current_value),
-                              currency_code(&asset->currency),
-                              asset->note,
-                              asset->symbol,
-                              asset->quote_source);
+    char cv_str[64];
+    money_to_string(asset->current_value, cv_str, sizeof(cv_str));
+    return asset_update_basic_str((csilk_db_pool_t*)db_pool,
+                                  asset->user_id,
+                                  asset->id,
+                                  asset->name,
+                                  asset->account_no,
+                                  cv_str,
+                                  currency_code(&asset->currency),
+                                  asset->note,
+                                  asset->symbol,
+                                  asset->quote_source);
 }
 
 int
@@ -543,12 +566,12 @@ mf_asset_repo_update_position(void*      db_pool,
     if (!db_pool || id <= 0) {
         return -1;
     }
-    return asset_update_position((csilk_db_pool_t*)db_pool,
-                                 user_id,
-                                 id,
-                                 price_to_double(net_value),
-                                 quantity_to_double(quantity),
-                                 money_to_double(cost_basis));
+    char nv_str[64], qty_str[64], cb_str[64];
+    price_to_string_fixed(net_value, 8, nv_str, sizeof(nv_str));
+    quantity_to_string_fixed(quantity, 8, qty_str, sizeof(qty_str));
+    money_to_string(cost_basis, cb_str, sizeof(cb_str));
+    return asset_update_position_str(
+        (csilk_db_pool_t*)db_pool, user_id, id, nv_str, qty_str, cb_str);
 }
 
 int
