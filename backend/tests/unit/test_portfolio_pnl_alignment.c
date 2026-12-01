@@ -682,5 +682,307 @@ int main(void) {
         printf("PASS: test_historical_backfill_and_tx_rebuild_e2e\n");
     }
 
+    /* E2E regression suite: stale-NAV intraday trade, gap rebuild, cleared-before-sync, cross-currency dividend, Yahoo TZ */
+    {
+        const char* db4 = "/tmp/test_mf_daily_pnl_reg.db";
+        unlink(db4);
+        char shm4[256], wal4[256];
+        snprintf(shm4, sizeof(shm4), "%s-shm", db4);
+        snprintf(wal4, sizeof(wal4), "%s-wal", db4);
+        unlink(shm4);
+        unlink(wal4);
+
+        config_secret_set_test_override("DB_DSN", db4);
+        csilk_db_pool_t* pool = NULL;
+        assert(db_init(&pool) == 0 && pool != NULL);
+        assert(db_run_migrations(pool) == 0);
+
+        int64_t uid = 0;
+        assert(mf_auth_repo_create(pool, "reg_pnl_u", "hash_reg_123", &uid) == 0 && uid > 0);
+        char ustr[32];
+        snprintf(ustr, sizeof(ustr), "%lld", (long long)uid);
+
+        csilk_json_t* lr = csilk_db_query_param_json(
+            pool,
+            "INSERT INTO ledgers (owner_id, name, currency, is_default) VALUES (?, 'REG', 'CNY', 1) RETURNING id",
+            (const char*[]){ustr, NULL});
+        int64_t lid = db_get_int(csilk_json_array_get(lr, 0), "id");
+        csilk_json_free(lr);
+        char lstr[32];
+        snprintf(lstr, sizeof(lstr), "%lld", (long long)lid);
+
+        csilk_json_t* cr = csilk_db_query_param_json(
+            pool,
+            "INSERT INTO categories (user_id, name, type, asset_type, currency, ledger_id) "
+            "VALUES (?, 'Stocks', 'asset', 'stock', 'CNY', ?) RETURNING id",
+            (const char*[]){ustr, lstr, NULL});
+        int64_t cid = db_get_int(csilk_json_array_get(cr, 0), "id");
+        csilk_json_free(cr);
+        char cstr[32];
+        snprintf(cstr, sizeof(cstr), "%lld", (long long)cid);
+
+        time_t    now_t = time(NULL);
+        struct tm tm_now, tm_yest;
+        localtime_r(&now_t, &tm_now);
+        char today_str[16], yest_str[16];
+        strftime(today_str, sizeof(today_str), "%Y-%m-%d", &tm_now);
+        tm_yest = tm_now;
+        tm_yest.tm_mday -= 1;
+        mktime(&tm_yest);
+        strftime(yest_str, sizeof(yest_str), "%Y-%m-%d", &tm_yest);
+
+        /* 1. Intraday buy today BEFORE today's quote sync */
+        csilk_json_t* ar1 = csilk_db_query_param_json(
+            pool,
+            "INSERT INTO assets (user_id, ledger_id, category_id, name, currency, symbol, quote_source, "
+            "quantity, net_value, current_value, cost_basis) "
+            "VALUES (?, ?, ?, 'StaleNavStock', 'CNY', 'sh600519', 'stock_cn', 100.0, 10.0, 1000.0, 950.0) RETURNING id",
+            (const char*[]){ustr, lstr, cstr, NULL});
+        int64_t aid1 = db_get_int(csilk_json_array_get(ar1, 0), "id");
+        csilk_json_free(ar1);
+        char a1str[32];
+        snprintf(a1str, sizeof(a1str), "%lld", (long long)aid1);
+
+        assert(csilk_db_exec_param(
+                   pool,
+                   "INSERT INTO asset_price_history (asset_id, price_date, price, prev_price, currency, is_estimated, price_source) "
+                   "VALUES (?, ?, 10.0, 9.5, 'CNY', 0, 'quote')",
+                   (const char*[]){a1str, yest_str, NULL}) == 0);
+
+        create_tx_cmd_t buy1 = {.user_id = uid,
+                                .ledger_id = lid,
+                                .asset_id = aid1,
+                                .type = "buy",
+                                .amount = 540.0,
+                                .price = 10.8,
+                                .quantity = 50.0,
+                                .fee = 0.0,
+                                .currency = "CNY",
+                                .date = today_str};
+        tx_usecase_result_t tres = {0};
+        assert(tx_usecase_create(pool, &buy1, &tres) == 0);
+
+        query_portfolio_cmd_t pcmd = {.user_id = uid, .ledger_id = lid, .base_currency = "CNY"};
+        csilk_json_t*         h_resp = NULL;
+        portfolio_usecase_result_t pres = {0};
+        assert(portfolio_usecase_get_holdings(pool, &pcmd, &h_resp, &pres) == 0);
+        const csilk_json_t* h_arr = csilk_json_get(h_resp, "holdings");
+        assert(csilk_json_array_size(h_arr) == 1);
+        const csilk_json_t* h0 = csilk_json_array_get(h_arr, 0);
+        assert(strcmp(csilk_json_get_string(h0, "nav_date"), yest_str) == 0);
+        assert(fabs(db_get_num(h0, "quantity") - 150.0) < 1e-4);
+        assert(fabs(db_get_num(h0, "net_value") - 10.8) < 1e-4);
+        assert(fabs(db_get_num(h0, "daily_pnl") - 50.0) < 1e-2);
+        csilk_json_free(h_resp);
+
+        csilk_json_t* detail = NULL;
+        assert(asset_usecase_get(pool, uid, uid, aid1, &detail) == 0 && detail != NULL);
+        assert(fabs(db_get_num(detail, "daily_pnl") - 50.0) < 1e-2);
+        assert(csilk_json_get(detail, "daily_pnl_pct") != NULL);
+        assert(fabs(db_get_num(detail, "daily_pnl_pct") - (50.0 / 950.0 * 100.0)) < 0.05);
+        csilk_json_free(detail);
+
+        /* 2. Missing-day gap + transaction update rebuild preserves 1-day bar_prev PnL */
+        csilk_json_t* ar2 = csilk_db_query_param_json(
+            pool,
+            "INSERT INTO assets (user_id, ledger_id, category_id, name, currency, symbol, quote_source, "
+            "quantity, net_value, current_value, cost_basis) "
+            "VALUES (?, ?, ?, 'GapStock', 'CNY', '110011', 'fund_cn', 0.0, 10.0, 0.0, 0.0) RETURNING id",
+            (const char*[]){ustr, lstr, cstr, NULL});
+        int64_t aid2 = db_get_int(csilk_json_array_get(ar2, 0), "id");
+        csilk_json_free(ar2);
+        char a2str[32];
+        snprintf(a2str, sizeof(a2str), "%lld", (long long)aid2);
+
+        create_tx_cmd_t buy2 = {.user_id = uid,
+                                .ledger_id = lid,
+                                .asset_id = aid2,
+                                .type = "buy",
+                                .amount = 1000.0,
+                                .price = 10.0,
+                                .quantity = 100.0,
+                                .fee = 0.0,
+                                .currency = "CNY",
+                                .date = "2026-11-20"};
+        assert(tx_usecase_create(pool, &buy2, &tres) == 0 && tres.created_id > 0);
+        int64_t buy2_id = tres.created_id;
+
+        assert(csilk_db_exec_param(
+                   pool,
+                   "INSERT INTO asset_price_history (asset_id, price_date, price, prev_price, currency, is_estimated, price_source) "
+                   "VALUES (?, '2026-11-20', 10.0, 0.0, 'CNY', 0, 'initial')",
+                   (const char*[]){a2str, NULL}) == 0);
+        assert(csilk_db_exec_param(
+                   pool,
+                   "INSERT INTO asset_price_history (asset_id, price_date, price, prev_price, currency, is_estimated, price_source) "
+                   "VALUES (?, '2026-11-30', 12.0, 11.8, 'CNY', 0, 'quote')",
+                   (const char*[]){a2str, NULL}) == 0);
+
+        quantity_t q100;
+        quantity_from_double(100.0, 4, &q100);
+        price_t p_120, p_118;
+        price_from_double(12.0, 4, CURRENCY_CNY, &p_120);
+        price_from_double(11.8, 4, CURRENCY_CNY, &p_118);
+        assert(portfolio_usecase_record_asset_daily_pnl(
+                   pool, uid, lid, aid2, "2026-11-30", q100, p_118, p_120, CURRENCY_CNY, false) ==
+               0);
+
+        update_tx_cmd_t upd_buy2 = {.user_id = uid, .tx_id = buy2_id, .fee = 5.0};
+        assert(tx_usecase_update(pool, &upd_buy2, &tres) == 0);
+
+        query_daily_pnl_cmd_t dcmd2 = {
+            .user_id = uid, .ledger_id = lid, .asset_id = aid2, .month = "2026-11", .base_currency = "CNY"};
+        csilk_json_t* d_resp2 = NULL;
+        assert(portfolio_usecase_get_daily_pnl_history(pool, &dcmd2, &d_resp2, &pres) == 0);
+        csilk_json_t* days2 = csilk_json_get(d_resp2, "days");
+        bool          found_nov30 = false;
+        for (size_t i = 0; i < csilk_json_array_size(days2); i++) {
+            const csilk_json_t* d = csilk_json_array_get(days2, i);
+            if (strcmp(csilk_json_get_string(d, "date"), "2026-11-30") == 0) {
+                found_nov30 = true;
+                assert(fabs(db_get_num(d, "daily_pnl") - 20.0) < 1e-2);
+            }
+        }
+        assert(found_nov30);
+        csilk_json_free(d_resp2);
+
+        /* 3. Cleared position BEFORE today's quote sync still records cleared-day daily_pnl */
+        csilk_json_t* ar3 = csilk_db_query_param_json(
+            pool,
+            "INSERT INTO assets (user_id, ledger_id, category_id, name, currency, symbol, quote_source, "
+            "quantity, net_value, current_value, cost_basis) "
+            "VALUES (?, ?, ?, 'ClearedBeforeSync', 'CNY', '110011', 'eastmoney', 100.0, 10.0, 1000.0, 1000.0) RETURNING id",
+            (const char*[]){ustr, lstr, cstr, NULL});
+        int64_t aid3 = db_get_int(csilk_json_array_get(ar3, 0), "id");
+        csilk_json_free(ar3);
+
+        create_tx_cmd_t sell3 = {.user_id = uid,
+                                 .ledger_id = lid,
+                                 .asset_id = aid3,
+                                 .type = "sell",
+                                 .amount = 1050.0,
+                                 .price = 10.5,
+                                 .quantity = 100.0,
+                                 .fee = 0.0,
+                                 .currency = "CNY",
+                                 .date = today_str};
+        assert(tx_usecase_create(pool, &sell3, &tres) == 0);
+
+        setenv("MINEFOLIO_MARKET_MOCK", "1", 1);
+        setenv("MINEFOLIO_MARKET_MOCK_PREV_CLOSE", "10.0", 1);
+        setenv("MINEFOLIO_MARKET_MOCK_NAV_DATE", today_str, 1);
+        setenv("MINEFOLIO_MARKET_MOCK_ESTIMATED", "0", 1);
+        csilk_json_t*           sdata3 = NULL;
+        market_usecase_result_t mres3 = {0};
+        assert(market_usecase_sync_single(pool, uid, aid3, &sdata3, &mres3) == 0);
+        csilk_json_free(sdata3);
+        unsetenv("MINEFOLIO_MARKET_MOCK_PREV_CLOSE");
+        unsetenv("MINEFOLIO_MARKET_MOCK_NAV_DATE");
+        unsetenv("MINEFOLIO_MARKET_MOCK_ESTIMATED");
+
+        query_daily_pnl_cmd_t dcmd3 = {
+            .user_id = uid, .ledger_id = lid, .asset_id = aid3, .days = 30, .base_currency = "CNY"};
+        csilk_json_t* d_resp3 = NULL;
+        assert(portfolio_usecase_get_daily_pnl_history(pool, &dcmd3, &d_resp3, &pres) == 0);
+        assert(csilk_json_array_size(csilk_json_get(d_resp3, "days")) == 1);
+        assert(fabs(db_get_num(d_resp3, "period_pnl") - 50.0) < 1e-2);
+        csilk_json_free(d_resp3);
+
+        /* 4. Cross-currency dividend (CNY dividend on USD holding) */
+        assert(exchange_rate_set("USD", 7.0) == 0);
+        csilk_json_t* ar4 = csilk_db_query_param_json(
+            pool,
+            "INSERT INTO assets (user_id, ledger_id, category_id, name, currency, symbol, quote_source, "
+            "quantity, net_value, current_value, cost_basis) "
+            "VALUES (?, ?, ?, 'UsdDivStock', 'USD', 'AAPL', 'stock_us', 100.0, 11.0, 1100.0, 1000.0) RETURNING id",
+            (const char*[]){ustr, lstr, cstr, NULL});
+        int64_t aid4 = db_get_int(csilk_json_array_get(ar4, 0), "id");
+        csilk_json_free(ar4);
+        char a4str[32];
+        snprintf(a4str, sizeof(a4str), "%lld", (long long)aid4);
+
+        assert(csilk_db_exec_param(
+                   pool,
+                   "INSERT INTO asset_price_history (asset_id, price_date, price, prev_price, currency, is_estimated, price_source) "
+                   "VALUES (?, ?, 11.0, 10.0, 'USD', 0, 'quote')",
+                   (const char*[]){a4str, today_str, NULL}) == 0);
+        assert(csilk_db_exec_param(
+                   pool,
+                   "INSERT INTO transactions (user_id, ledger_id, asset_id, transaction_type, amount, currency, transaction_date) "
+                   "VALUES (?, ?, ?, 'dividend', 70.0, 'CNY', ?)",
+                   (const char*[]){ustr, lstr, a4str, today_str, NULL}) == 0);
+
+        csilk_json_t* h_resp4 = NULL;
+        assert(portfolio_usecase_get_holdings(pool, &pcmd, &h_resp4, &pres) == 0);
+        const csilk_json_t* h_arr4 = csilk_json_get(h_resp4, "holdings");
+        bool                found_usd = false;
+        for (size_t i = 0; i < csilk_json_array_size(h_arr4); i++) {
+            const csilk_json_t* hi = csilk_json_array_get(h_arr4, i);
+            if (db_get_int(hi, "asset_id") == aid4) {
+                found_usd = true;
+                assert(fabs(db_get_num(hi, "daily_pnl") - 110.0) < 1e-2);
+            }
+        }
+        assert(found_usd);
+        csilk_json_free(h_resp4);
+
+        price_t p_110, p_100;
+        price_from_double(11.0, 4, CURRENCY_USD, &p_110);
+        price_from_double(10.0, 4, CURRENCY_USD, &p_100);
+        assert(portfolio_usecase_record_asset_daily_pnl(
+                   pool, uid, lid, aid4, today_str, q100, p_100, p_110, CURRENCY_USD, false) == 0);
+
+        query_daily_pnl_cmd_t dcmd4 = {
+            .user_id = uid, .ledger_id = lid, .asset_id = aid4, .days = 30, .base_currency = "USD"};
+        csilk_json_t* d_resp4 = NULL;
+        assert(portfolio_usecase_get_daily_pnl_history(pool, &dcmd4, &d_resp4, &pres) == 0);
+        assert(fabs(db_get_num(d_resp4, "period_pnl") - 110.0) < 1e-2);
+        csilk_json_free(d_resp4);
+
+        assert(exchange_rate_set("USD", 7.20) == 0);
+
+        /* 5. Yahoo realtime chart vs history gmtoffset alignment under TZ=Asia/Shanghai */
+        const char* old_tz = getenv("TZ");
+        char*       old_tz_copy = old_tz ? strdup(old_tz) : NULL;
+        setenv("TZ", "Asia/Shanghai", 1);
+        tzset();
+
+        struct tm us_tm = {.tm_year = 2026 - 1900, .tm_mon = 10, .tm_mday = 30, .tm_hour = 21};
+        long long us_ts = (long long)timegm(&us_tm);
+        char      yh_chart_json[512];
+        snprintf(yh_chart_json,
+                 sizeof(yh_chart_json),
+                 "{\"chart\":{\"result\":[{\"meta\":{\"symbol\":\"AAPL\",\"currency\":\"USD\","
+                 "\"gmtoffset\":-18000,\"regularMarketPrice\":264.72,\"chartPreviousClose\":260.0,"
+                 "\"regularMarketTime\":%lld},\"timestamp\":[%lld],"
+                 "\"indicators\":{\"quote\":[{\"close\":[264.72]}]}}]}}",
+                 us_ts,
+                 us_ts);
+
+        market_quote_t q_rt = {0};
+        assert(driver_yahoo_parse_chart_json(yh_chart_json, "AAPL", &q_rt) == 0);
+        market_history_bar_t yh_bars_rt[4];
+        int                  yh_bcnt = 0;
+        assert(driver_yahoo_parse_history_json(
+                   yh_chart_json, "2026-11-29", "2026-12-02", yh_bars_rt, 4, &yh_bcnt) == 0);
+        assert(yh_bcnt == 1);
+        assert(strcmp(q_rt.nav_date, "2026-11-30") == 0);
+        assert(strcmp(yh_bars_rt[0].date, "2026-11-30") == 0);
+
+        if (old_tz_copy) {
+            setenv("TZ", old_tz_copy, 1);
+            free(old_tz_copy);
+        } else {
+            unsetenv("TZ");
+        }
+        tzset();
+
+        csilk_db_pool_free(pool);
+        unlink(db4);
+        unlink(shm4);
+        unlink(wal4);
+        printf("PASS: test_daily_pnl_edge_regressions\n");
+    }
+
     return 0;
 }

@@ -652,6 +652,109 @@ static void test_portfolio_daily_pnl_rules(void) {
         mf_fx_rate_table_free(&fx);
     }
 
+    /* 7f. nav_date 滞后于 today 时盘中成交回退（且乱序 buy/sell 不因中间夹断至 0 而算错） */
+    {
+        mf_holding_item_t item = {0};
+        item.asset_id = 20;
+        item.currency = cny;
+        quantity_from_double(150.0, 4, &item.quantity);
+        price_from_double(10.0, 4, cny, &item.net_value);
+        price_from_double(9.5, 4, cny, &item.prev_net_value);
+        snprintf(item.nav_date, sizeof(item.nav_date), "2026-11-30");
+
+        mf_portfolio_trade_event_t ev = {0};
+        ev.asset_id = 20;
+        snprintf(ev.type, sizeof(ev.type), "buy");
+        snprintf(ev.tx_date, sizeof(ev.tx_date), "2026-12-01");
+        quantity_from_double(50.0, 4, &ev.quantity);
+        money_from_double(540.0, cny, &ev.amount);
+
+        assert(mf_portfolio_rule_calc_daily_pnl(&item, 1, &ev, 1, "2026-12-01") == 0);
+        assert(item.has_daily_pnl);
+        assert(!item.nav_updated_today);
+        assert(fabs(money_to_double(item.daily_pnl) - 50.0) < 1e-4);
+
+        /* 乱序测试：当前已清仓 qty=0，nav_date 之后先 buy 50 再 sell 80 -> nav_date 收盘应为 30 份 */
+        mf_holding_item_t item2 = {0};
+        item2.asset_id = 21;
+        item2.currency = cny;
+        item2.quantity = quantity_zero();
+        price_from_double(10.0, 4, cny, &item2.net_value);
+        price_from_double(9.5, 4, cny, &item2.prev_net_value);
+        snprintf(item2.nav_date, sizeof(item2.nav_date), "2026-11-30");
+
+        mf_portfolio_trade_event_t evs2[2] = {0};
+        evs2[0].asset_id = 21;
+        snprintf(evs2[0].type, sizeof(evs2[0].type), "buy");
+        snprintf(evs2[0].tx_date, sizeof(evs2[0].tx_date), "2026-12-01");
+        quantity_from_double(50.0, 4, &evs2[0].quantity);
+
+        evs2[1].asset_id = 21;
+        snprintf(evs2[1].type, sizeof(evs2[1].type), "sell");
+        snprintf(evs2[1].tx_date, sizeof(evs2[1].tx_date), "2026-12-01");
+        quantity_from_double(80.0, 4, &evs2[1].quantity);
+
+        assert(mf_portfolio_rule_calc_daily_pnl(&item2, 1, evs2, 2, "2026-12-01") == 0);
+        assert(item2.has_daily_pnl);
+        assert(fabs(money_to_double(item2.daily_pnl) - 15.0) < 1e-4);
+    }
+
+    /* 7g. 缺日行情重放优先使用 bar_prev，避免将多日累计涨跌算作单日盈亏 */
+    {
+        quantity_t open_qty;
+        quantity_from_double(100.0, 4, &open_qty);
+
+        mf_portfolio_price_point_t pts[2] = {0};
+        snprintf(pts[0].price_date, sizeof(pts[0].price_date), "2026-11-20");
+        price_from_double(10.0, 4, cny, &pts[0].price);
+
+        snprintf(pts[1].price_date, sizeof(pts[1].price_date), "2026-11-30");
+        price_from_double(12.0, 4, cny, &pts[1].price);
+        price_from_double(11.8, 4, cny, &pts[1].prev_price);
+
+        mf_portfolio_daily_pnl_row_t* rows = NULL;
+        size_t                        row_cnt = 0;
+        assert(mf_portfolio_rule_replay_daily_pnl(
+                   1, cny, open_qty, NULL, 0, pts, 2, NULL, NULL, &rows, &row_cnt) == 0);
+        assert(row_cnt == 1);
+        assert(strcmp(rows[0].pnl_date, "2026-11-30") == 0);
+        assert(fabs(money_to_double(rows[0].daily_pnl) - 20.0) < 1e-4);
+        free(rows);
+    }
+
+    /* 7h. 今日清仓标的（qty=0 但 nav_updated_today）计入汇总且不漏入未更新的昨日标的 */
+    {
+        mf_holding_item_t items[2] = {0};
+        items[0].asset_id = 30;
+        items[0].currency = cny;
+        items[0].quantity = quantity_zero();
+        price_from_double(10.6, 4, cny, &items[0].net_value);
+        price_from_double(10.0, 4, cny, &items[0].prev_net_value);
+        snprintf(items[0].nav_date, sizeof(items[0].nav_date), "2026-12-01");
+
+        mf_portfolio_trade_event_t ev = {0};
+        ev.asset_id = 30;
+        snprintf(ev.type, sizeof(ev.type), "sell");
+        snprintf(ev.tx_date, sizeof(ev.tx_date), "2026-12-01");
+        quantity_from_double(100.0, 4, &ev.quantity);
+        money_from_double(1050.0, cny, &ev.amount);
+
+        items[1].asset_id = 31;
+        items[1].currency = cny;
+        quantity_from_double(10.0, 4, &items[1].quantity);
+        price_from_double(19.9, 4, cny, &items[1].net_value);
+        price_from_double(10.0, 4, cny, &items[1].prev_net_value);
+        snprintf(items[1].nav_date, sizeof(items[1].nav_date), "2026-11-30");
+
+        assert(mf_portfolio_rule_calc_daily_pnl(items, 2, &ev, 1, "2026-12-01") == 0);
+        mf_portfolio_summary_t sum = {0};
+        assert(mf_portfolio_rule_aggregate_summary(items, 2, cny, NULL, &sum) == 0);
+        assert(sum.active_holding_count == 1);
+        assert(sum.updated_today_count == 0);
+        assert(strcmp(sum.latest_nav_date, "2026-12-01") == 0);
+        assert(fabs(money_to_double(sum.total_daily_pnl) - 50.0) < 1e-4);
+    }
+
     printf("PASS: test_portfolio_daily_pnl_rules\n");
 }
 
