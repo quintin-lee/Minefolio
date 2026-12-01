@@ -24,8 +24,10 @@ export const accountsApi = {
    * @param params.page 页码 (默认 1)
    * @param params.page_size 每页条数 (默认 20，最大 500)
    */
-  list: (params?: { include_archived?: number; page?: number; page_size?: number }) =>
-    http.get<PageResult<Account>>('/accounts', { params }),
+  list: (
+    params?: { include_archived?: number; page?: number; page_size?: number },
+    config?: AxiosRequestConfig,
+  ) => http.get<PageResult<Account>>('/accounts', { ...config, params }),
 
   /**
    * 获取指定账户详情

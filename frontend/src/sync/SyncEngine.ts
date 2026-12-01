@@ -130,6 +130,12 @@ export class SyncEngine {
   private lastSyncAt: string | null = null
   private pushErrors: PushError[] = []
   private syncEpoch = 0
+  private pendingResync = false
+
+  private getActiveLedgerId(): number {
+    if (typeof localStorage === 'undefined') return 0
+    return Number(localStorage.getItem('minefolio_active_ledger_id') || 0)
+  }
 
   private constructor() {
     // 默认注册 6 张可写表；bootstrap 的 registerTable() 可覆盖同名定义。
@@ -296,6 +302,7 @@ export class SyncEngine {
 
   reset(): void {
     this.syncEpoch += 1
+    this.pendingResync = false
     this.queue = []
     this.lastSyncAt = null
     this.syncing = false
@@ -426,6 +433,37 @@ export class SyncEngine {
     this.loadQueue()
   }
 
+  /** 同步日常收支的本地 expense_tags 关联表 */
+  private syncLocalExpenseTags(expenseId: number, rawTags: unknown): void {
+    let tagList: unknown = rawTags
+    if (typeof tagList === 'string') {
+      try {
+        tagList = JSON.parse(tagList)
+      } catch {
+        return
+      }
+    }
+    if (!Array.isArray(tagList)) return
+    run('DELETE FROM expense_tags WHERE expense_id = ?', [expenseId])
+    for (const item of tagList) {
+      let tagId = typeof item === 'number' ? item : Number((item as any)?.id || 0)
+      if (!(tagId > 0) && item && typeof item === 'object' && typeof (item as any).name === 'string') {
+        const match = rowsFrom(
+          query('SELECT id FROM tags WHERE name = ? AND __deleted = 0 LIMIT 1', [
+            String((item as any).name),
+          ]),
+        )[0]
+        if (match?.id) tagId = Number(match.id)
+      }
+      if (tagId > 0) {
+        run('INSERT OR REPLACE INTO expense_tags (expense_id, tag_id, __deleted) VALUES (?, ?, 0)', [
+          expenseId,
+          tagId,
+        ])
+      }
+    }
+  }
+
   /** 本地 sqlite upsert（与既有 offline-http.writeLocal 行为一致） */
   private writeLocalRow(
     table: string,
@@ -435,6 +473,9 @@ export class SyncEngine {
   ): void {
     if (operation === 'delete') {
       run(`UPDATE ${table} SET __deleted = 1 WHERE id = ?`, [recordId])
+      if (table === 'daily_expenses') {
+        run('UPDATE expense_tags SET __deleted = 1 WHERE expense_id = ?', [recordId])
+      }
       persist()
       return
     }
@@ -446,23 +487,24 @@ export class SyncEngine {
         (!allowed || allowed.includes(k)) &&
         payload[k] !== undefined,
     )
-    if (cols.length === 0) {
-      persist()
-      return
-    }
-    const toSqlVal = (v: unknown): SqlValue =>
-      typeof v === 'boolean' ? (v ? 1 : 0) : (v as SqlValue)
-    const placeholders = cols.map(() => '?').join(', ')
-    const updates = cols.map((c) => `${c} = ?`).join(', ')
-    run(
-      `INSERT INTO ${table} (${cols.join(', ')}, id, __deleted) VALUES (${placeholders}, ?, 0)
+    if (cols.length > 0) {
+      const toSqlVal = (v: unknown): SqlValue =>
+        typeof v === 'boolean' ? (v ? 1 : 0) : (v as SqlValue)
+      const placeholders = cols.map(() => '?').join(', ')
+      const updates = cols.map((c) => `${c} = ?`).join(', ')
+      run(
+        `INSERT INTO ${table} (${cols.join(', ')}, id, __deleted) VALUES (${placeholders}, ?, 0)
        ON CONFLICT(id) DO UPDATE SET ${updates}, __deleted = 0`,
-      [
-        ...cols.map((c) => toSqlVal(payload[c])),
-        recordId,
-        ...cols.map((c) => toSqlVal(payload[c])),
-      ],
-    )
+        [
+          ...cols.map((c) => toSqlVal(payload[c])),
+          recordId,
+          ...cols.map((c) => toSqlVal(payload[c])),
+        ],
+      )
+    }
+    if (table === 'daily_expenses' && payload.tags !== undefined) {
+      this.syncLocalExpenseTags(recordId, payload.tags)
+    }
     persist()
   }
 
@@ -559,6 +601,13 @@ export class SyncEngine {
               this.remapHandlers?.onCategoryRemap?.(recordId, newId, item.id)
             } else if (item.table_name === 'tags') {
               this.remapHandlers?.onTagRemap?.(recordId, newId, item.id)
+            } else if (item.table_name === 'daily_expenses') {
+              run('UPDATE OR IGNORE expense_tags SET expense_id = ? WHERE expense_id = ?', [
+                newId,
+                recordId,
+              ])
+              run('DELETE FROM expense_tags WHERE expense_id = ?', [recordId])
+              persist()
             } else {
               persist()
             }
@@ -608,6 +657,9 @@ export class SyncEngine {
           const message = String(e?.response?.data?.message || e?.message || '离线数据同步失败')
           if (operation === 'create') {
             this.markDependentQueueConflicts(item.table_name, recordId, item.id)
+            if (item.table_name === 'daily_expenses') {
+              run('DELETE FROM expense_tags WHERE expense_id = ?', [recordId])
+            }
             run(`DELETE FROM ${item.table_name} WHERE id = ?`, [recordId])
           }
           run('DELETE FROM sync_queue WHERE id = ?', [item.id])
@@ -623,12 +675,28 @@ export class SyncEngine {
 
   async pullRemote(pushedInCycle?: Map<string, Set<number>>): Promise<boolean> {
     const epoch = this.syncEpoch
+    const pinnedLedgerId = this.getActiveLedgerId()
+    const listConfig =
+      pinnedLedgerId > 0 ? { headers: { 'X-Ledger-Id': String(pinnedLedgerId) } } : undefined
+    const ledgerScopedTables = new Set([
+      'categories',
+      'assets',
+      'accounts',
+      'account_permissions',
+      'transactions',
+      'daily_expenses',
+    ])
     let hadPullFailure = false
     const tables = Object.keys(API_BY_TABLE)
     for (const table of tables) {
       if (epoch !== this.syncEpoch) return false
+      if (this.getActiveLedgerId() !== pinnedLedgerId) {
+        this.pendingResync = true
+        return false
+      }
       const api = this.registeredTables.get(table)?.api ?? API_BY_TABLE[table]
       if (!api?.list) continue
+      const isLedgerScoped = ledgerScopedTables.has(table)
       try {
         let page = 1
         const pageSize = 500
@@ -640,8 +708,12 @@ export class SyncEngine {
           if (table === 'accounts') {
             params.include_archived = 1
           }
-          const res: any = await api.list(params)
+          const res: any = listConfig ? await api.list(params, listConfig) : await api.list(params)
           if (epoch !== this.syncEpoch) return false
+          if (this.getActiveLedgerId() !== pinnedLedgerId) {
+            this.pendingResync = true
+            return false
+          }
           const rawRows = (res?.list ?? (Array.isArray(res) ? res : [])) as any[]
           const remoteRows = table === 'categories' ? flattenCategoryTree(rawRows) : rawRows
           for (const remote of remoteRows) {
@@ -665,7 +737,15 @@ export class SyncEngine {
               continue
             }
             if (!localRow || remoteUpdated >= localUpdated) {
-              this.upsertLocal(table, remote)
+              const rowToSave =
+                isLedgerScoped &&
+                pinnedLedgerId > 0 &&
+                (remote.ledger_id === undefined ||
+                  remote.ledger_id === null ||
+                  Number(remote.ledger_id) === 0)
+                  ? { ...remote, ledger_id: pinnedLedgerId }
+                  : remote
+              this.upsertLocal(table, rowToSave)
             }
           }
           if (
@@ -680,6 +760,10 @@ export class SyncEngine {
           page++
         }
         if (completedAllPages) {
+          if (this.getActiveLedgerId() !== pinnedLedgerId) {
+            this.pendingResync = true
+            return false
+          }
           const pendingIds = new Set(
             rowsFrom(
               query(
@@ -689,22 +773,13 @@ export class SyncEngine {
             ).map((r) => Number(r.record_id)),
           )
           const pushedIds = pushedInCycle?.get(table) ?? new Set<number>()
-          const hasLedgerId = [
-            'categories',
-            'assets',
-            'accounts',
-            'account_permissions',
-            'transactions',
-            'daily_expenses',
-          ].includes(table)
-          const activeLedgerId = Number(localStorage.getItem('minefolio_active_ledger_id') || 0)
           let localRows: any[] = []
-          if (hasLedgerId) {
-            if (activeLedgerId > 0) {
+          if (isLedgerScoped) {
+            if (pinnedLedgerId > 0) {
               localRows = rowsFrom(
                 query(
-                  `SELECT id FROM ${table} WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id IS NULL)`,
-                  [activeLedgerId],
+                  `SELECT id FROM ${table} WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0 OR ledger_id IS NULL)`,
+                  [pinnedLedgerId],
                 ),
               )
             } else {
@@ -723,6 +798,9 @@ export class SyncEngine {
           for (const lr of localRows) {
             const lid = Number(lr.id)
             if (lid > 0 && !seenIds.has(lid) && !pendingIds.has(lid) && !pushedIds.has(lid)) {
+              if (table === 'daily_expenses') {
+                run('DELETE FROM expense_tags WHERE expense_id = ?', [lid])
+              }
               run(`DELETE FROM ${table} WHERE id = ?`, [lid])
             }
           }
@@ -748,16 +826,20 @@ export class SyncEngine {
     const cols = Object.keys(record).filter(
       (k) => k !== '__deleted' && (!allowed || allowed.includes(k)) && record[k] !== undefined,
     )
-    if (cols.length === 0) return
-    const toSqlVal = (v: unknown): SqlValue =>
-      typeof v === 'boolean' ? (v ? 1 : 0) : (v as SqlValue)
-    const placeholders = cols.map(() => '?').join(', ')
-    const updates = cols.map((c) => `${c} = ?`).join(', ')
-    run(
-      `INSERT INTO ${table} (${cols.join(', ')}, __deleted) VALUES (${placeholders}, 0)
+    if (cols.length > 0) {
+      const toSqlVal = (v: unknown): SqlValue =>
+        typeof v === 'boolean' ? (v ? 1 : 0) : (v as SqlValue)
+      const placeholders = cols.map(() => '?').join(', ')
+      const updates = cols.map((c) => `${c} = ?`).join(', ')
+      run(
+        `INSERT INTO ${table} (${cols.join(', ')}, __deleted) VALUES (${placeholders}, 0)
        ON CONFLICT(id) DO UPDATE SET ${updates}, __deleted = 0`,
-      [...cols.map((c) => toSqlVal(record[c])), ...cols.map((c) => toSqlVal(record[c]))],
-    )
+        [...cols.map((c) => toSqlVal(record[c])), ...cols.map((c) => toSqlVal(record[c]))],
+      )
+    }
+    if (table === 'daily_expenses' && record.tags !== undefined && record.id !== undefined && record.id !== null) {
+      this.syncLocalExpenseTags(Number(record.id), record.tags)
+    }
   }
 
   async syncNow(): Promise<void> {
@@ -766,12 +848,21 @@ export class SyncEngine {
     this.syncing = true
     this.emitStateChanged()
     try {
-      const pushedInCycle = await this.pushLocal()
-      if (epoch !== this.syncEpoch) return
-      const pullSucceeded = await this.pullRemote(pushedInCycle)
-      if (epoch !== this.syncEpoch) return
-      if (pullSucceeded) {
-        this.setLastSync(new Date().toISOString())
+      let resyncRounds = 0
+      while (true) {
+        this.pendingResync = false
+        const pushedInCycle = await this.pushLocal()
+        if (epoch !== this.syncEpoch) return
+        const pullSucceeded = await this.pullRemote(pushedInCycle)
+        if (epoch !== this.syncEpoch) return
+        if (this.pendingResync && resyncRounds < 2) {
+          resyncRounds += 1
+          continue
+        }
+        if (pullSucceeded && !this.pendingResync) {
+          this.setLastSync(new Date().toISOString())
+        }
+        break
       }
     } catch (e: any) {
       if (epoch !== this.syncEpoch) return
@@ -793,6 +884,7 @@ export class SyncEngine {
       this.loadQueue()
       await this.syncNow()
     } else {
+      let needsPullAfterDiscard = false
       const row = rowsFrom(
         query(
           'SELECT table_name, record_id, operation, remote_payload FROM sync_queue WHERE id = ?',
@@ -806,17 +898,34 @@ export class SyncEngine {
         const remotePayload = parseRemotePayload(row.remote_payload)
         if (this.registeredTables.has(tableName)) {
           if (operation === 'create') {
+            if (tableName === 'daily_expenses') {
+              run('DELETE FROM expense_tags WHERE expense_id = ?', [recordId])
+            }
             run(`DELETE FROM ${tableName} WHERE id = ?`, [recordId])
           } else if (remotePayload) {
             this.upsertLocal(tableName, { ...remotePayload, id: remotePayload.id ?? recordId })
           } else if (operation === 'delete') {
             run(`UPDATE ${tableName} SET __deleted = 0 WHERE id = ?`, [recordId])
+            if (tableName === 'daily_expenses') {
+              run('UPDATE expense_tags SET __deleted = 0 WHERE expense_id = ?', [recordId])
+            }
+          } else if (operation === 'update') {
+            // 1004 更新冲突且缺少远端快照时，清空本地 updated_at 并触发一次拉取恢复远端状态
+            run(`UPDATE ${tableName} SET updated_at = NULL WHERE id = ?`, [recordId])
+            needsPullAfterDiscard = true
           }
         }
       }
       run('DELETE FROM sync_queue WHERE id = ?', [queueId])
       persist()
       this.loadQueue()
+      if (needsPullAfterDiscard) {
+        try {
+          await this.pullRemote()
+        } catch {
+          // 离线降级：updated_at=NULL 已保证下次 pull 时由远端完整覆盖
+        }
+      }
     }
   }
 }

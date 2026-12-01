@@ -122,6 +122,12 @@ function migrateColumns(database: Database): void {
     'ALTER TABLE daily_expenses ADD COLUMN ledger_id INTEGER DEFAULT 0',
     'ALTER TABLE sync_queue ADD COLUMN ledger_id INTEGER DEFAULT 0',
     'ALTER TABLE sync_queue ADD COLUMN remote_payload TEXT',
+    "ALTER TABLE assets ADD COLUMN symbol TEXT DEFAULT ''",
+    "ALTER TABLE assets ADD COLUMN quote_source TEXT DEFAULT ''",
+    'ALTER TABLE assets ADD COLUMN last_sync_at TEXT',
+    "ALTER TABLE assets ADD COLUMN cost_method TEXT DEFAULT 'weighted_average'",
+    'ALTER TABLE transactions ADD COLUMN parent_tx_id INTEGER',
+    'ALTER TABLE transactions ADD COLUMN fx_rate_to_cny REAL DEFAULT 1.0',
   ]
   for (const sql of stmts) {
     try {

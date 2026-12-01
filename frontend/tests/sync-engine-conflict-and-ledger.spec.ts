@@ -318,4 +318,138 @@ describe('SyncEngine conflict discard, validation cleanup, and ledger scoping', 
       `daily_expenses:${tempExpenseId}`,
     ])
   })
+
+  it('pins X-Ledger-Id during pullRemote, aborts stale writes on mid-pull switch, and resyncs via syncNow', async () => {
+    localStorage.setItem('minefolio_active_ledger_id', '1')
+    const engine = SyncEngine.getInstance()
+    let switchedMidPull = false
+
+    httpMock.get.mockImplementation(async (url: string, cfg?: any) => {
+      const ledgerHdr = cfg?.headers?.['X-Ledger-Id']
+      if (url === '/accounts' && ledgerHdr === '1' && !switchedMidPull) {
+        switchedMidPull = true
+        localStorage.setItem('minefolio_active_ledger_id', '2')
+        return [{ id: 101, name: 'Ledger1Acct', institution: 'bank_card', ledger_id: 1, archived: 0, updated_at: '2026-12-01T10:00:00Z' }]
+      }
+      if (url === '/accounts' && ledgerHdr === '2') {
+        return [{ id: 202, name: 'Ledger2Acct', institution: 'bank_card', ledger_id: 2, archived: 0, updated_at: '2026-12-01T10:00:00Z' }]
+      }
+      if (url === '/categories' || url === '/tags') return []
+      return { list: [], total: 0 }
+    })
+
+    await engine.syncNow()
+
+    const acctIds = rowsFrom(query('SELECT id FROM accounts ORDER BY id')).map((r) => Number(r.id))
+    expect(acctIds).toEqual([202])
+    expect(httpMock.get).toHaveBeenCalledWith(
+      '/accounts',
+      expect.objectContaining({ headers: { 'X-Ledger-Id': '2' } }),
+    )
+  })
+
+  it('syncs and remaps expense_tags on offline create, pushLocal, and pullRemote', async () => {
+    run("INSERT INTO tags (id, user_id, name, color) VALUES (7, 1, '咖啡', '#8b5cf6')")
+    const engine = SyncEngine.getInstance()
+    const tempExpId = -8801
+    engine.enqueue('daily_expenses', tempExpId, 'create', {
+      ...COMPLETE_EXPENSE,
+      tags: [{ id: 7, name: '咖啡' }],
+    })
+
+    expect(
+      rowsFrom(query('SELECT expense_id, tag_id FROM expense_tags WHERE __deleted = 0')),
+    ).toEqual([{ expense_id: tempExpId, tag_id: 7 }])
+
+    httpMock.post.mockResolvedValueOnce({ id: 777 })
+    httpMock.get.mockImplementation(async (url: string) => {
+      if (url === '/daily-expenses') {
+        return {
+          list: [
+            {
+              id: 777,
+              ...COMPLETE_EXPENSE,
+              updated_at: '2026-12-01T12:00:00Z',
+              tags: [{ id: 7, name: '咖啡' }],
+            },
+          ],
+          total: 1,
+        }
+      }
+      if (url === '/accounts' || url === '/categories') return []
+      if (url === '/tags') return [{ id: 7, user_id: 1, name: '咖啡', color: '#8b5cf6' }]
+      return { list: [], total: 0 }
+    })
+
+    await engine.syncNow()
+
+    expect(
+      rowsFrom(query('SELECT expense_id, tag_id FROM expense_tags WHERE __deleted = 0')),
+    ).toEqual([{ expense_id: 777, tag_id: 7 }])
+  })
+
+  it('clears local updated_at and pulls remote state when discarding an update conflict without remote_payload', async () => {
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, note, updated_at, __deleted) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
+      [601, 1, 1, 'expense', 99, 'CNY', '2026-12-01', '本地未同步版本', '2026-12-01T15:00:00Z'],
+    )
+    const engine = SyncEngine.getInstance()
+    engine.enqueue('daily_expenses', 601, 'update', {
+      ...COMPLETE_EXPENSE,
+      amount: 99,
+      note: '本地未同步版本',
+    })
+    const queueId = engine.getState().queue[0].id
+    run('UPDATE sync_queue SET conflict = 1, remote_payload = NULL WHERE id = ?', [queueId])
+    engine.init()
+
+    httpMock.get.mockImplementation(async (url: string) => {
+      if (url === '/daily-expenses') {
+        return {
+          list: [
+            {
+              id: 601,
+              ...COMPLETE_EXPENSE,
+              amount: 33,
+              note: '远端最新',
+              updated_at: '2026-12-01T10:00:00Z',
+            },
+          ],
+          total: 1,
+        }
+      }
+      if (url === '/accounts' || url === '/categories' || url === '/tags') return []
+      return { list: [], total: 0 }
+    })
+
+    await engine.resolveConflict(queueId, 'discard')
+
+    const row = rowsFrom(query('SELECT amount, note FROM daily_expenses WHERE id = 601'))[0]
+    expect(row.amount).toBe(33)
+    expect(row.note).toBe('远端最新')
+  })
+
+  it('persists new schema parity columns on assets and transactions', () => {
+    run(
+      'INSERT INTO assets (id, category_id, name, symbol, quote_source, cost_method, last_sync_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [801, 1, '苹果', 'AAPL', 'yahoo', 'fifo', '2026-12-01T00:00:00Z'],
+    )
+    run(
+      'INSERT INTO transactions (id, asset_id, transaction_type, amount, transaction_date, parent_tx_id, fx_rate_to_cny) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [901, 801, 'buy', 100, '2026-12-01', 900, 7.25],
+    )
+    const a = rowsFrom(
+      query('SELECT symbol, quote_source, cost_method, last_sync_at FROM assets WHERE id = 801'),
+    )[0]
+    expect(a).toEqual({
+      symbol: 'AAPL',
+      quote_source: 'yahoo',
+      cost_method: 'fifo',
+      last_sync_at: '2026-12-01T00:00:00Z',
+    })
+    const tx = rowsFrom(
+      query('SELECT parent_tx_id, fx_rate_to_cny FROM transactions WHERE id = 901'),
+    )[0]
+    expect(tx).toEqual({ parent_tx_id: 900, fx_rate_to_cny: 7.25 })
+  })
 })

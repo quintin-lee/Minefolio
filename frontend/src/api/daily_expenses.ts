@@ -26,16 +26,20 @@ export const dailyExpensesApi = {
    * @param params.page_size 每页数量
    * @returns 分页日常收支记录
    */
-  list: (params?: {
-    expense_type?: string
-    category_id?: string
-    tag_ids?: string
-    start_date?: string
-    end_date?: string
-    page?: number
-    page_size?: number
-  }) =>
+  list: (
+    params?: {
+      expense_type?: string
+      category_id?: string
+      tag_ids?: string
+      start_date?: string
+      end_date?: string
+      page?: number
+      page_size?: number
+    },
+    config?: AxiosRequestConfig,
+  ) =>
     http.get<PageResult<DailyExpense>>('/daily-expenses', {
+      ...config,
       params,
     }),
 

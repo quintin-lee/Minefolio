@@ -319,6 +319,38 @@ function loadLocalList(reset: boolean): void {
     params,
   )
   const rows = rowsFrom(res) as unknown as DailyExpense[]
+  if (rows.length > 0) {
+    const ids = rows.map((r) => Number(r.id)).filter((id) => Number.isFinite(id))
+    const tagMap = new Map<number, DailyExpense['tags']>()
+    if (ids.length > 0) {
+      const ph = ids.map(() => '?').join(', ')
+      const tagRows = rowsFrom(
+        query(
+          `SELECT et.expense_id, t.id, t.user_id, t.name, t.color, t.created_at
+             FROM expense_tags et
+             JOIN tags t ON t.id = et.tag_id AND t.__deleted = 0
+            WHERE et.__deleted = 0 AND et.expense_id IN (${ph})
+            ORDER BY t.id ASC`,
+          ids,
+        ),
+      )
+      for (const tr of tagRows) {
+        const eid = Number(tr.expense_id)
+        const arr = tagMap.get(eid) ?? []
+        arr.push({
+          id: Number(tr.id),
+          user_id: Number(tr.user_id || 0),
+          name: String(tr.name || ''),
+          color: String(tr.color || ''),
+          created_at: String(tr.created_at || ''),
+        })
+        tagMap.set(eid, arr)
+      }
+    }
+    for (const r of rows) {
+      r.tags = tagMap.get(Number(r.id)) ?? []
+    }
+  }
   list.value = reset ? rows : [...list.value, ...rows]
   hasMore.value = rows.length >= PAGE_SIZE
 }

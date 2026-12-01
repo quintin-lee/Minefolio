@@ -17,8 +17,10 @@ export const categoriesApi = {
    * @route GET /api/categories
    * @param params 筛选与分页参数
    */
-  list: (params?: { type?: string; keyword?: string; page?: number; page_size?: number }) =>
-    http.get<PageResult<Category>>('/categories', { params }),
+  list: (
+    params?: { type?: string; keyword?: string; page?: number; page_size?: number },
+    config?: AxiosRequestConfig,
+  ) => http.get<PageResult<Category>>('/categories', { ...config, params }),
 
   /**
    * 按父分类 ID 懒加载获取直接子分类列表

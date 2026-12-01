@@ -26,15 +26,18 @@ export const transactionsApi = {
    * @param params.page_size 每页条数
    * @returns 分页交易记录数据
    */
-  list: (params?: {
-    asset_id?: string
-    category_id?: string
-    type?: string
-    start_date?: string
-    end_date?: string
-    page?: number
-    page_size?: number
-  }) => http.get<PageResult<Transaction>>('/transactions', { params }),
+  list: (
+    params?: {
+      asset_id?: string
+      category_id?: string
+      type?: string
+      start_date?: string
+      end_date?: string
+      page?: number
+      page_size?: number
+    },
+    config?: AxiosRequestConfig,
+  ) => http.get<PageResult<Transaction>>('/transactions', { ...config, params }),
 
   /**
    * 获取指定月份的交易统计概览

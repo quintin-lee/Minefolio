@@ -23,12 +23,15 @@ export const assetsApi = {
    * @param params.page_size 每页数量 (默认 20)
    * @returns 分页资产列表数据
    */
-  list: (params?: {
-    category_id?: string
-    account_id?: number
-    page?: number
-    page_size?: number
-  }) => http.get<PageResult<Asset>>('/assets', { params }),
+  list: (
+    params?: {
+      category_id?: string
+      account_id?: number
+      page?: number
+      page_size?: number
+    },
+    config?: AxiosRequestConfig,
+  ) => http.get<PageResult<Asset>>('/assets', { ...config, params }),
 
   /**
    * 创建新的资产或账户 (如银行卡、现金、证券账户、信用卡等)
