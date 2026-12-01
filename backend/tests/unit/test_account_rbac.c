@@ -432,7 +432,7 @@ static void test_usecases_and_masking(csilk_db_pool_t* pool) {
         .asset_id = asset_a,
         .category_id = exp_cat_id,
         .type = "income",
-        .amount = 200.0,
+        .amount_str = "200.00",
         .currency = "CNY",
         .date = "2026-11-20",
         .note = "奖金入账",
@@ -446,7 +446,7 @@ static void test_usecases_and_masking(csilk_db_pool_t* pool) {
         .asset_id = asset_b,
         .category_id = exp_cat_id,
         .type = "income",
-        .amount = 800.0,
+        .amount_str = "800.00",
         .currency = "CNY",
         .date = "2026-11-20",
         .note = "私房钱入账",
@@ -558,7 +558,7 @@ static void test_usecases_and_masking(csilk_db_pool_t* pool) {
     assert(db_get_num((csilk_json_t*)txres.data_payload, "inflows") == 0.0);
     csilk_json_free((csilk_json_t*)txres.data_payload);
 
-    update_tx_cmd_t utxcmd = {.user_id = member_id, .ledger_id = ledger_id, .tx_id = tx_a, .amount = 999.0};
+    update_tx_cmd_t utxcmd = {.user_id = member_id, .ledger_id = ledger_id, .tx_id = tx_a, .amount_str = "999.00"};
     assert(tx_usecase_update(pool, &utxcmd, &txres) != 0 && txres.code == 1004);
     delete_tx_cmd_t dtxcmd = {.user_id = member_id, .tx_id = tx_a};
     assert(tx_usecase_delete(pool, &dtxcmd, &txres) != 0 && txres.code == 1004);
@@ -698,10 +698,10 @@ test_csv_export_rbac_and_shared_ledger(csilk_db_pool_t* pool)
     int64_t asset_none = ares.id;
 
     tx_usecase_result_t txres = {0};
-    create_tx_cmd_t tx_open = {.user_id = owner_id, .ledger_id = ledger_id, .asset_id = asset_open, .category_id = exp_cat, .type = "income", .amount = 111.0, .currency = "CNY", .date = "2026-11-21", .note = "open_tx"};
-    create_tx_cmd_t tx_mask = {.user_id = owner_id, .ledger_id = ledger_id, .asset_id = asset_mask, .category_id = exp_cat, .type = "income", .amount = 222.0, .currency = "CNY", .date = "2026-11-21", .note = "mask_tx"};
-    create_tx_cmd_t tx_none = {.user_id = owner_id, .ledger_id = ledger_id, .asset_id = asset_none, .category_id = exp_cat, .type = "income", .amount = 333.0, .currency = "CNY", .date = "2026-11-21", .note = "none_tx"};
-    create_tx_cmd_t tx_cross = {.user_id = owner_id, .ledger_id = ledger_id, .asset_id = asset_open, .linked_asset_id = asset_mask, .category_id = exp_cat, .type = "income", .amount = 444.0, .currency = "CNY", .date = "2026-11-21", .note = "linked_mask_tx"};
+    create_tx_cmd_t tx_open = {.user_id = owner_id, .ledger_id = ledger_id, .asset_id = asset_open, .category_id = exp_cat, .type = "income", .amount_str = "111.00", .currency = "CNY", .date = "2026-11-21", .note = "open_tx"};
+    create_tx_cmd_t tx_mask = {.user_id = owner_id, .ledger_id = ledger_id, .asset_id = asset_mask, .category_id = exp_cat, .type = "income", .amount_str = "222.00", .currency = "CNY", .date = "2026-11-21", .note = "mask_tx"};
+    create_tx_cmd_t tx_none = {.user_id = owner_id, .ledger_id = ledger_id, .asset_id = asset_none, .category_id = exp_cat, .type = "income", .amount_str = "333.00", .currency = "CNY", .date = "2026-11-21", .note = "none_tx"};
+    create_tx_cmd_t tx_cross = {.user_id = owner_id, .ledger_id = ledger_id, .asset_id = asset_open, .linked_asset_id = asset_mask, .category_id = exp_cat, .type = "income", .amount_str = "444.00", .currency = "CNY", .date = "2026-11-21", .note = "linked_mask_tx"};
     assert(tx_usecase_create(pool, &tx_open, &txres) == 0);
     assert(tx_usecase_create(pool, &tx_mask, &txres) == 0);
     assert(tx_usecase_create(pool, &tx_none, &txres) == 0);
@@ -973,7 +973,7 @@ test_portfolio_shared_ledger_rbac(csilk_db_pool_t* pool)
     tx_usecase_result_t txres = {0};
     create_tx_cmd_t buy_cmd = {
         .user_id = owner_id, .ledger_id = ledger_id, .asset_id = asset_stk, .linked_asset_id = asset_cash,
-        .category_id = cat_stock, .type = "buy", .amount = 1000.0, .price = 10.0, .quantity = 100.0,
+        .category_id = cat_stock, .type = "buy", .amount_str = "1000.00", .price_str = "10.0", .quantity_str = "100.0",
         .currency = "CNY", .date = "2026-11-22", .note = "owner_buy"
     };
     assert(tx_usecase_create(pool, &buy_cmd, &txres) == 0);

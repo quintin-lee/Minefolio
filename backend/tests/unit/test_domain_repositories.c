@@ -324,7 +324,7 @@ test_transaction_ledger_scoping(csilk_db_pool_t* pool, int64_t user_id, int64_t 
         .ledger_id = ledger_a,
         .asset_id = scope_asset_id,
         .type = "deposit",
-        .amount = 500.0,
+        .amount_str = "500.00",
         .currency = "CNY",
         .date = "2026-10-15 12:00:00",
     };
@@ -414,7 +414,7 @@ test_transaction_update_change_asset(csilk_db_pool_t* pool, int64_t user_id)
         .asset_id = asset_1,
         .category_id = cat_id,
         .type = "deposit",
-        .amount = 1000.0,
+        .amount_str = "1000.00",
         .currency = "CNY",
         .date = "2026-10-15 12:00:00",
         .note = "Original Note",
@@ -432,7 +432,7 @@ test_transaction_update_change_asset(csilk_db_pool_t* pool, int64_t user_id)
         .asset_id = asset_2,
         .category_id = 0,
         .type = "deposit",
-        .amount = 1000.0,
+        .amount_str = "1000.00",
         .currency = "CNY",
         .date = "2026-10-15 12:00:00",
         .note = "Updated Note",
@@ -455,7 +455,7 @@ test_transaction_update_change_asset(csilk_db_pool_t* pool, int64_t user_id)
         .asset_id = 0,
         .has_asset_id = true,
         .type = "deposit",
-        .amount = 1000.0,
+        .amount_str = "1000.00",
         .currency = "CNY",
         .date = "2026-10-15 12:00:00",
     };
@@ -470,9 +470,9 @@ test_transaction_update_change_asset(csilk_db_pool_t* pool, int64_t user_id)
         .asset_id = asset_2, /* cash asset */
         .category_id = cat_id,
         .type = "sell",
-        .amount = 500.0,
-        .price = 10.0,
-        .quantity = 50.0,
+        .amount_str = "500.00",
+        .price_str = "10.0",
+        .quantity_str = "50.0",
         .currency = "CNY",
         .date = "2026-10-16 12:00:00",
     };
@@ -515,9 +515,9 @@ test_transaction_update_change_asset(csilk_db_pool_t* pool, int64_t user_id)
         .linked_asset_id = asset_2,
         .category_id = stk_cat_id,
         .type = "buy",
-        .amount = 1000.0,
-        .price = 10.0,
-        .quantity = 100.0,
+        .amount_str = "1000.00",
+        .price_str = "10.0",
+        .quantity_str = "100.0",
         .currency = "CNY",
         .date = "2026-10-16 12:00:00",
     };
@@ -536,8 +536,8 @@ test_transaction_update_change_asset(csilk_db_pool_t* pool, int64_t user_id)
 
     create_tx_cmd_t bad_linked_sell = ok_buy;
     bad_linked_sell.type = "sell";
-    bad_linked_sell.amount = 500.0;
-    bad_linked_sell.quantity = 50.0;
+    bad_linked_sell.amount_str = "500.00";
+    bad_linked_sell.quantity_str = "50.0";
     bad_linked_sell.linked_asset_id = stock2_id;
     memset(&res, 0, sizeof(res));
     assert(tx_usecase_create(pool, &bad_linked_sell, &res) != 0 && res.code == 1002);
@@ -558,9 +558,9 @@ test_transaction_update_change_asset(csilk_db_pool_t* pool, int64_t user_id)
         .linked_asset_id = asset_1,
         .has_linked_asset_id = true,
         .type = "sell",
-        .amount = 500.0,
-        .price = 10.0,
-        .quantity = 50.0,
+        .amount_str = "500.00",
+        .price_str = "10.0",
+        .quantity_str = "50.0",
         .currency = "CNY",
         .date = "2026-10-16 12:00:00",
     };
@@ -572,7 +572,7 @@ test_transaction_update_change_asset(csilk_db_pool_t* pool, int64_t user_id)
         .user_id = user_id,
         .ledger_id = 101,
         .tx_id = sell_tx_id,
-        .amount = -50.0,
+        .amount_str = "-50.00",
     };
     memset(&u_res, 0, sizeof(u_res));
     assert(tx_usecase_update(pool, &neg_amt_upd, &u_res) != 0 && u_res.code == 1002);
@@ -583,9 +583,9 @@ test_transaction_update_change_asset(csilk_db_pool_t* pool, int64_t user_id)
         .asset_id = stock_id,
         .category_id = stk_cat_id,
         .type = "buy",
-        .amount = 1000.0,
-        .price = 20.0,
-        .quantity = 50.0,
+        .amount_str = "1000.00",
+        .price_str = "20.0",
+        .quantity_str = "50.0",
         .currency = "CNY",
         .date = "2026-10-15 12:00:00",
     };
@@ -595,8 +595,8 @@ test_transaction_update_change_asset(csilk_db_pool_t* pool, int64_t user_id)
         .user_id = user_id,
         .ledger_id = 101,
         .tx_id = res.created_id,
-        .fee = 0.0,
-        .price = -1.0,
+        .fee_str = "0",
+        .price_str = "-1.0",
     };
     memset(&u_res, 0, sizeof(u_res));
     assert(tx_usecase_update(pool, &neg_fee_upd, &u_res) != 0 && u_res.code == 1002);

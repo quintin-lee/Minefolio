@@ -13,10 +13,6 @@ typedef struct create_tx_cmd {
     int64_t     linked_asset_id;
     int64_t     category_id;
     const char* type;
-    double      amount;
-    double      price;
-    double      quantity;
-    double      fee;
     const char* amount_str;
     const char* price_str;
     const char* quantity_str;
@@ -41,10 +37,6 @@ typedef struct update_tx_cmd {
     bool        has_linked_asset_id;
     int64_t     category_id;
     const char* type;
-    double      amount;
-    double      price;
-    double      quantity;
-    double      fee;
     const char* amount_str;
     const char* price_str;
     const char* quantity_str;

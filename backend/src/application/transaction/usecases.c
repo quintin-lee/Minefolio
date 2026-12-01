@@ -115,7 +115,11 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
     const char* currency = (cmd->currency && cmd->currency[0]) ? cmd->currency : "CNY";
     currency_t  cur = currency_from_str(currency);
     money_t     amt_m = money_zero(cur);
-    mf_parse_money_str_or_double(cmd->amount_str, cmd->amount, cur, &amt_m);
+    if (cmd->amount_str && cmd->amount_str[0]) {
+        if (money_from_string(cmd->amount_str, cur, &amt_m) != DECIMAL_OK) {
+            amt_m = money_zero(cur);
+        }
+    }
 
     if (cmd->asset_id <= 0 || !cmd->type || !money_is_positive(amt_m) || !cmd->date) {
         out_res->code = 1002;
@@ -126,13 +130,27 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
     }
 
     quantity_t qty_q = quantity_zero();
-    mf_parse_quantity_str_or_double(cmd->quantity_str, cmd->quantity, &qty_q);
+    if (cmd->quantity_str && cmd->quantity_str[0]) {
+        if (quantity_from_string(cmd->quantity_str, &qty_q) != DECIMAL_OK ||
+            quantity_is_negative(qty_q)) {
+            out_res->code = 1002;
+            snprintf(out_res->message, sizeof(out_res->message), "交易数量无效");
+            return -1;
+        }
+    }
     price_t price_p = price_zero(cur);
-    mf_parse_price_str_or_double(cmd->price_str, cmd->price, cur, &price_p);
+    if (cmd->price_str && cmd->price_str[0]) {
+        if (price_from_string(cmd->price_str, cur, &price_p) != DECIMAL_OK ||
+            decimal_is_negative(price_p.unit_price)) {
+            out_res->code = 1002;
+            snprintf(out_res->message, sizeof(out_res->message), "交易单价无效");
+            return -1;
+        }
+    }
     money_t fee_m = money_zero(cur);
-    if ((cmd->fee_str && cmd->fee_str[0]) || cmd->fee > 0.0) {
-        mf_parse_money_str_or_double(cmd->fee_str, (cmd->fee > 0.0) ? cmd->fee : 0.0, cur, &fee_m);
-        if (money_is_negative(fee_m)) {
+    if (cmd->fee_str && cmd->fee_str[0]) {
+        if (money_from_string(cmd->fee_str, cur, &fee_m) != DECIMAL_OK ||
+            money_is_negative(fee_m)) {
             fee_m = money_zero(cur);
         }
     }
@@ -321,7 +339,18 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
         snprintf(out_res->message, sizeof(out_res->message), "无效的更新参数");
         return -1;
     }
-    if (cmd->amount < 0 || cmd->price < 0 || cmd->quantity < 0) {
+    decimal_t chk_d = decimal_zero();
+    if ((cmd->amount_str && cmd->amount_str[0] &&
+         (decimal_from_string(cmd->amount_str, &chk_d) != DECIMAL_OK ||
+          decimal_is_negative(chk_d))) ||
+        (cmd->price_str && cmd->price_str[0] &&
+         (decimal_from_string(cmd->price_str, &chk_d) != DECIMAL_OK ||
+          decimal_is_negative(chk_d))) ||
+        (cmd->quantity_str && cmd->quantity_str[0] &&
+         (decimal_from_string(cmd->quantity_str, &chk_d) != DECIMAL_OK ||
+          decimal_is_negative(chk_d))) ||
+        (cmd->fee_str && cmd->fee_str[0] &&
+         (decimal_from_string(cmd->fee_str, &chk_d) != DECIMAL_OK || decimal_is_negative(chk_d)))) {
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "交易金额、价格和数量不能为负数");
         return -1;
@@ -391,28 +420,42 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
 
     currency_t cur = currency_from_str(currency);
     money_t    amt_m = money_zero(cur);
-    if ((cmd->amount_str && cmd->amount_str[0]) || cmd->amount > 0.0) {
-        mf_parse_money_str_or_double(cmd->amount_str, cmd->amount, cur, &amt_m);
+    if (cmd->amount_str && cmd->amount_str[0]) {
+        if (money_from_string(cmd->amount_str, cur, &amt_m) != DECIMAL_OK) {
+            amt_m = money_zero(cur);
+        }
     } else {
         amt_m = db_get_money(old_row, "amount", cur);
     }
     price_t price_p = price_zero(cur);
-    if ((cmd->price_str && cmd->price_str[0]) || cmd->price > 0.0) {
-        mf_parse_price_str_or_double(cmd->price_str, cmd->price, cur, &price_p);
+    if (cmd->price_str && cmd->price_str[0]) {
+        price_t parsed_p = price_zero(cur);
+        if (price_from_string(cmd->price_str, cur, &parsed_p) == DECIMAL_OK &&
+            decimal_is_positive(parsed_p.unit_price)) {
+            price_p = parsed_p;
+        } else {
+            price_p = db_get_price(old_row, "price_per_unit", cur);
+        }
     } else {
         price_p = db_get_price(old_row, "price_per_unit", cur);
     }
     quantity_t qty_q = quantity_zero();
-    if ((cmd->quantity_str && cmd->quantity_str[0]) || cmd->quantity > 0.0) {
-        mf_parse_quantity_str_or_double(cmd->quantity_str, cmd->quantity, &qty_q);
+    if (cmd->quantity_str && cmd->quantity_str[0]) {
+        quantity_t parsed_q = quantity_zero();
+        if (quantity_from_string(cmd->quantity_str, &parsed_q) == DECIMAL_OK &&
+            quantity_is_positive(parsed_q)) {
+            qty_q = parsed_q;
+        } else {
+            qty_q = db_get_quantity(old_row, "quantity");
+        }
     } else {
         qty_q = db_get_quantity(old_row, "quantity");
     }
     money_t fee_m = money_zero(cur);
     if (cmd->fee_str && cmd->fee_str[0]) {
-        mf_parse_money_str_or_double(cmd->fee_str, cmd->fee, cur, &fee_m);
-    } else if (cmd->fee >= 0.0) {
-        money_from_double(cmd->fee, cur, &fee_m);
+        if (money_from_string(cmd->fee_str, cur, &fee_m) != DECIMAL_OK) {
+            fee_m = money_zero(cur);
+        }
     } else {
         fee_m = db_get_money(old_row, "fee", cur);
     }

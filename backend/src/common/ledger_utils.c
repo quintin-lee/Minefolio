@@ -116,9 +116,10 @@ tx_get_old(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
     snprintf(id_str, sizeof(id_str), "%lld", (long long)id);
     return csilk_db_query_param_json(
         pool,
-        "SELECT id, ledger_id, category_id, asset_id, linked_asset_id, transaction_type, amount, "
-        "price_per_unit, quantity, fee, currency, transaction_date, note, "
-        "COALESCE(is_opening, 0) AS is_opening FROM transactions "
+        "SELECT id, ledger_id, category_id, asset_id, linked_asset_id, transaction_type, "
+        "CAST(amount AS TEXT) AS amount, CAST(price_per_unit AS TEXT) AS price_per_unit, "
+        "CAST(quantity AS TEXT) AS quantity, CAST(fee AS TEXT) AS fee, currency, "
+        "transaction_date, note, COALESCE(is_opening, 0) AS is_opening FROM transactions "
         "WHERE id=? AND user_id=?",
         (const char*[]){id_str, uid_str, NULL});
 }
@@ -131,7 +132,8 @@ tx_child_fee_rows(csilk_db_pool_t* pool, int64_t user_id, int64_t parent_tx_id)
     snprintf(ptx_str, sizeof(ptx_str), "%lld", (long long)parent_tx_id);
     return csilk_db_query_param_json(
         pool,
-        "SELECT id, asset_id, linked_asset_id, amount, fee, currency, note FROM transactions "
+        "SELECT id, asset_id, linked_asset_id, CAST(amount AS TEXT) AS amount, "
+        "CAST(fee AS TEXT) AS fee, currency, note FROM transactions "
         "WHERE parent_tx_id=? AND user_id=? AND transaction_type='fee'",
         (const char*[]){ptx_str, uid_str, NULL});
 }

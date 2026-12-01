@@ -594,10 +594,10 @@ int main(void) {
                                    .ledger_id = lid,
                                    .asset_id = aid,
                                    .type = "buy",
-                                   .amount = 1000.0,
-                                   .price = 10.0,
-                                   .quantity = 100.0,
-                                   .fee = 5.0,
+                                   .amount_str = "1000.00",
+                                   .price_str = "10.0",
+                                   .quantity_str = "100.0",
+                                   .fee_str = "5.00",
                                    .currency = "CNY",
                                    .date = "2026-03-02"};
         tx_usecase_result_t tres = {0};
@@ -607,10 +607,10 @@ int main(void) {
                                     .ledger_id = lid,
                                     .asset_id = aid,
                                     .type = "sell",
-                                    .amount = 420.0,
-                                    .price = 10.5,
-                                    .quantity = 40.0,
-                                    .fee = 2.0,
+                                    .amount_str = "420.00",
+                                    .price_str = "10.5",
+                                    .quantity_str = "40.0",
+                                    .fee_str = "2.00",
                                     .currency = "CNY",
                                     .date = "2026-03-04"};
         assert(tx_usecase_create(pool, &sell_cmd, &tres) == 0 && tres.created_id > 0);
@@ -649,7 +649,7 @@ int main(void) {
         csilk_json_free(d_resp);
 
         /* Edit sell fee from 2 -> 12 -> triggers auto-rebuild -> period_pnl = +51.00 */
-        update_tx_cmd_t ucmd = {.user_id = uid, .tx_id = sell_tx_id, .fee = 12.0};
+        update_tx_cmd_t ucmd = {.user_id = uid, .tx_id = sell_tx_id, .fee_str = "12.00"};
         assert(tx_usecase_update(pool, &ucmd, &tres) == 0);
         assert(portfolio_usecase_get_daily_pnl_history(pool, &dcmd, &d_resp, &pres) == 0);
         assert(fabs(db_get_num(d_resp, "period_pnl") - 51.0) < 1e-2);
@@ -754,10 +754,10 @@ int main(void) {
                                 .ledger_id = lid,
                                 .asset_id = aid1,
                                 .type = "buy",
-                                .amount = 540.0,
-                                .price = 10.8,
-                                .quantity = 50.0,
-                                .fee = 0.0,
+                                .amount_str = "540.00",
+                                .price_str = "10.8",
+                                .quantity_str = "50.0",
+                                .fee_str = "0",
                                 .currency = "CNY",
                                 .date = today_str};
         tx_usecase_result_t tres = {0};
@@ -799,10 +799,10 @@ int main(void) {
                                 .ledger_id = lid,
                                 .asset_id = aid2,
                                 .type = "buy",
-                                .amount = 1000.0,
-                                .price = 10.0,
-                                .quantity = 100.0,
-                                .fee = 0.0,
+                                .amount_str = "1000.00",
+                                .price_str = "10.0",
+                                .quantity_str = "100.0",
+                                .fee_str = "0",
                                 .currency = "CNY",
                                 .date = "2026-11-20"};
         assert(tx_usecase_create(pool, &buy2, &tres) == 0 && tres.created_id > 0);
@@ -828,7 +828,7 @@ int main(void) {
                    pool, uid, lid, aid2, "2026-11-30", q100, p_118, p_120, CURRENCY_CNY, false) ==
                0);
 
-        update_tx_cmd_t upd_buy2 = {.user_id = uid, .tx_id = buy2_id, .fee = 5.0};
+        update_tx_cmd_t upd_buy2 = {.user_id = uid, .tx_id = buy2_id, .fee_str = "5.00"};
         assert(tx_usecase_update(pool, &upd_buy2, &tres) == 0);
 
         query_daily_pnl_cmd_t dcmd2 = {
@@ -861,10 +861,10 @@ int main(void) {
                                  .ledger_id = lid,
                                  .asset_id = aid3,
                                  .type = "sell",
-                                 .amount = 1050.0,
-                                 .price = 10.5,
-                                 .quantity = 100.0,
-                                 .fee = 0.0,
+                                 .amount_str = "1050.00",
+                                 .price_str = "10.5",
+                                 .quantity_str = "100.0",
+                                 .fee_str = "0",
                                  .currency = "CNY",
                                  .date = today_str};
         assert(tx_usecase_create(pool, &sell3, &tres) == 0);
@@ -994,10 +994,10 @@ int main(void) {
                                 .ledger_id = lid,
                                 .asset_id = aid6,
                                 .type = "buy",
-                                .amount = 1000.0,
-                                .price = 100.0,
-                                .quantity = 10.0,
-                                .fee = 5.0,
+                                .amount_str = "1000.00",
+                                .price_str = "100.0",
+                                .quantity_str = "10.0",
+                                .fee_str = "5.00",
                                 .currency = "CNY",
                                 .date = "2026-11-20",
                                 .is_opening = true};
@@ -1043,7 +1043,7 @@ int main(void) {
 
         /* Toggle is_opening -> false triggers cascade rebuild exposing 13852.50 on 2026-11-20 */
         update_tx_cmd_t upd6_off = {
-            .user_id = uid, .tx_id = buy6_id, .fee = -1.0, .has_is_opening = true, .is_opening = false};
+            .user_id = uid, .tx_id = buy6_id, .has_is_opening = true, .is_opening = false};
         assert(tx_usecase_update(pool, &upd6_off, &tres) == 0);
         assert(portfolio_usecase_get_daily_pnl_history(pool, &dcmd6, &d_resp6, &pres) == 0);
         days6 = csilk_json_get(d_resp6, "days");
@@ -1054,7 +1054,7 @@ int main(void) {
 
         /* Toggle is_opening -> true restores daily_pnl = 0 on 2026-11-20 */
         update_tx_cmd_t upd6_on = {
-            .user_id = uid, .tx_id = buy6_id, .fee = -1.0, .has_is_opening = true, .is_opening = true};
+            .user_id = uid, .tx_id = buy6_id, .has_is_opening = true, .is_opening = true};
         assert(tx_usecase_update(pool, &upd6_on, &tres) == 0);
         assert(portfolio_usecase_get_daily_pnl_history(pool, &dcmd6, &d_resp6, &pres) == 0);
         days6 = csilk_json_get(d_resp6, "days");
