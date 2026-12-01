@@ -94,7 +94,9 @@ async function handleSubmit() {
     emit('saved')
     emit('update:visible', false)
   } catch (err: any) {
-    ElMessage.error(err?.message || '保存失败')
+    if (!err?.response?.data?.code) {
+      ElMessage.error(err?.response?.data?.message || err?.message || '保存失败')
+    }
   } finally {
     submitting.value = false
   }
@@ -109,7 +111,9 @@ async function handleToggleArchive() {
     await accountsApi.update(acc.id, { archived: !isArchived })
     emit('saved')
   } catch (err: any) {
-    ElMessage.error(err?.message || '操作失败')
+    if (!err?.response?.data?.code) {
+      ElMessage.error(err?.response?.data?.message || err?.message || '操作失败')
+    }
   } finally {
     archiving.value = false
   }
@@ -138,7 +142,9 @@ async function handleDelete() {
     emit('saved')
     emit('update:visible', false)
   } catch (err: any) {
-    ElMessage.error(err?.message || '删除失败')
+    if (!err?.response?.data?.code) {
+      ElMessage.error(err?.response?.data?.message || err?.message || '删除失败')
+    }
   }
 }
 
