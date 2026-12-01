@@ -103,7 +103,7 @@ Migration `V019__ai_consumed_nonces.sql` adds `ai_consumed_nonces` (per-instance
 
 `application/{asset,market}/usecases.c` MUST perform aggregation/arithmetic in `decimal_t` (128-bit fixed-point, `core/financial/decimal.h`) and convert to double only at the JSON DTO boundary (`mf_round_to_decimals`). `test_financial_precision_edge` pins float-accumulation regressions; do not reintroduce `double` accumulation loops in use cases.
 
-**⚠️ 已知边界缺口（2026-12-01 代码复核）**：128 位保证从定点核心入口起算。`application/transaction/commands.h` 的 `create_tx_cmd_t` / `update_tx_cmd_t` 的 `amount` / `price` / `quantity` / `fee` 目前仍是 `double` 入参，经 `money_from_double()` 转换后才进入定点链路，因此 HTTP 请求到命令结构体这一段仍存在二进制浮点表示误差。新增写入端点时优先使用定点/十进制字符串入参；详见 `docs/adr/ADR-002-fixed-point-financial-core.md` 决策第 6 条。
+**⚠️ 已知边界缺口与字符串边界契约（2026-12-01 更新，详见 `docs/adr/ADR-006-fixed-point-boundary-string-contract.md`）**：当前 128 位保证仅从定点核心入口起算——写入端 `application/*/commands.h`（如 `create_tx_cmd_t` / `update_tx_cmd_t` 的 `amount`/`price`/`quantity`/`fee`）仍以 `double` 入参再 `*_from_double()`，读取端部分仓储仍经 `CAST(... AS REAL)` / `db_get_num()` 转 `double` 后再 `*_from_double()`。依据 ADR-006 规范，定点金融链路在 **「DB 列 ↔ 仓储层」与「外部入口 ↔ 命令结构体」两侧边界必须通过十进制字符串（或强类型定点数）传递，不得经由 `double` / SQL `REAL` 中转**：新增读写端点必须对 DB 财务列使用 `CAST(... AS TEXT)` + `db_get_decimal/money/quantity/price/rate`、禁止 `CAST(... AS REAL)`（PostgreSQL 下 `REAL` 为 32 位 `float4`）及 `*_to_double() → snprintf` 写库，并优先采用十进制字符串/定点数命令入参；存量缺口审计见 ADR-006。
 
 ### File Upload — mkstemps Temporary Parsing
 

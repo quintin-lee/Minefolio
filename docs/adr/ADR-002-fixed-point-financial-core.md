@@ -19,7 +19,7 @@
 3. 在 `decimal_t` 之上构造强类型 `money_t` / `quantity_t` / `price_t` / `rate_t` / `percentage_t`，跨币种加减必须显式走汇率，不允许隐式换算。
 4. 128 位运算只到 JSON DTO 输出边界才回落 `double`；用例层聚合（资产、行情）与账本/绩效计算全程定点数。
 5. 账本引擎以「Transaction 是唯一金融事实」为准，持仓/成本/盈亏由事件重放推导，并提供检查点快照加速重建。
-6. **已知边界缺口（2026-12-01 代码复核）**：交易写入命令 `create_tx_cmd_t` / `update_tx_cmd_t`（`backend/src/application/transaction/commands.h`）的 `amount` / `price` / `quantity` / `fee` 仍以 `double` 作为入参，在用例层经 `money_from_double()` 转换后才进入定点核心。也就是说「全程 128 位」的保证**从定点核心入口开始**，入口边界（HTTP JSON → 命令结构体）仍存在二进制浮点表示误差。该缺口不在本 ADR 的决策范围内，待后续将命令字段改为定点数或十进制字符串入参后关闭。
+6. **已知边界缺口（2026-12-01 代码复核，详见 [ADR-006](ADR-006-fixed-point-boundary-string-contract.md)）**：128 位定点保证**从定点核心入口开始**，而在「写入命令入口（`create_tx_cmd_t` / `update_tx_cmd_t` 等仍使用 `double` 入参）」与「数据库读取端（部分仓储仍通过 `CAST(... AS REAL)` / `db_get_num()` 转为 `double` 再构造定点数）」两侧边界仍存在 `double` 断点。后续边界收敛须遵守 [ADR-006](ADR-006-fixed-point-boundary-string-contract.md) 确立的「DB 列与命令结构体两侧边界必须以十进制字符串传递、不得经 `double` 中转」契约。
 
 ## 后果
 
@@ -47,3 +47,4 @@
 - `backend/src/core/financial/decimal.c:25-249`（幂表、UB 规避、256 位中间量）
 - `backend/src/core/ledger/ledger_engine.h:10-269`
 - `backend/tests/unit/test_core_edges.c`、`test_financial_precision_edge.c`
+- [ADR-006：定点金融链路在 DB 列与命令结构体边界强制采用字符串契约](ADR-006-fixed-point-boundary-string-contract.md)
