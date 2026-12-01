@@ -8,9 +8,13 @@
 #include "core/financial/quantity.h"
 #include "core/financial/money.h"
 #include "domain/market/rules.h"
+#include "application/asset/usecases.h"
 #include "application/portfolio/usecases.h"
 #include "application/transaction/usecases.h"
 #include "core/ledger/ledger_engine.h"
+#include "domain/asset/repository.h"
+#include "infrastructure/repositories/asset_repo_impl.h"
+#include "services/market/exchange_rate_service.h"
 #include "common/db.h"
 #include "csilk/csilk.h"
 
@@ -199,6 +203,104 @@ int main(void) {
     char reb_qty_str[64] = {0};
     quantity_to_string_fixed(pos_state.quantity, 8, reb_qty_str, sizeof(reb_qty_str));
     assert(strcmp(reb_qty_str, "0.00001234") == 0);
+
+    /* 7. Verify lossless string boundary beyond IEEE-754 double 53-bit exactness */
+    csilk_json_t* str_obj = csilk_json_object();
+    csilk_json_add_string(str_obj, "amount", "9007199254740993.25");
+    char        amt_buf[64] = {0};
+    const char* raw_amt = db_get_decimal_str(str_obj, "amount", amt_buf, sizeof(amt_buf));
+    assert(raw_amt != NULL && strcmp(raw_amt, "9007199254740993.25") == 0);
+    money_t big_m = money_zero(CURRENCY_CNY);
+    assert(mf_parse_money_str_or_double(raw_amt, 0.0, CURRENCY_CNY, &big_m) == DECIMAL_OK);
+    char big_m_str[64] = {0};
+    money_to_string(big_m, big_m_str, sizeof(big_m_str));
+    assert(strcmp(big_m_str, "9007199254740993.25") == 0);
+    csilk_json_free(str_obj);
+
+    /* 8. Verify 8-decimal string-only create_asset_cmd_t & create_tx_cmd_t */
+    create_asset_cmd_t acmd = {
+        .user_id = 1,
+        .ledger_id = 1,
+        .category_id = 12,
+        .name = "ETH-Prec",
+        .currency = "USD",
+        .quantity_str = "123456.12345678",
+        .net_value_str = "98765.87654321",
+        .cost_basis_str = "1000.00",
+    };
+    asset_usecase_result_t ares = {0};
+    assert(asset_usecase_create(pool, &acmd, &ares) == 0 && ares.id > 0);
+    mf_asset_t found_eth = {0};
+    assert(mf_asset_repo_find_by_id(pool, 1, ares.id, &found_eth) == 0);
+    char fq[64] = {0}, fnv[64] = {0};
+    quantity_to_string_fixed(found_eth.quantity, 8, fq, sizeof(fq));
+    price_to_string_fixed(found_eth.net_value, 8, fnv, sizeof(fnv));
+    assert(strcmp(fq, "123456.12345678") == 0);
+    assert(strcmp(fnv, "98765.87654321") == 0);
+
+    create_tx_cmd_t buy_sat = {
+        .user_id = 1,
+        .ledger_id = 1,
+        .asset_id = ares.id,
+        .category_id = 12,
+        .type = "buy",
+        .amount_str = "1.00",
+        .price_str = "100000.00000000",
+        .quantity_str = "0.00000001",
+        .fee_str = "0",
+        .currency = "USD",
+        .date = "2026-01-20",
+    };
+    memset(&tx_res, 0, sizeof(tx_res));
+    assert(tx_usecase_create(pool, &buy_sat, &tx_res) == 0);
+    memset(&found_eth, 0, sizeof(found_eth));
+    assert(mf_asset_repo_find_by_id(pool, 1, ares.id, &found_eth) == 0);
+    quantity_to_string_fixed(found_eth.quantity, 8, fq, sizeof(fq));
+    assert(strcmp(fq, "123456.12345679") == 0);
+
+    /* 9. Verify fixed-point FX service storage & cross-rate computation */
+    decimal_t usd_r = decimal_zero(), hkd_r = decimal_zero();
+    assert(decimal_from_string("7.234567", &usd_r) == DECIMAL_OK);
+    assert(decimal_from_string("0.923456", &hkd_r) == DECIMAL_OK);
+    assert(exchange_rate_set_decimal("USD", usd_r) == 0);
+    assert(exchange_rate_set_decimal("HKD", hkd_r) == 0);
+    decimal_t got_usd = decimal_zero();
+    assert(exchange_rate_get_to_cny_dec("USD", &got_usd) == 0);
+    char got_usd_s[64] = {0};
+    decimal_to_string_fixed(got_usd, 6, got_usd_s, sizeof(got_usd_s));
+    assert(strcmp(got_usd_s, "7.234567") == 0);
+
+    rate_t    cross = exchange_rate_get_rate(CURRENCY_USD, CURRENCY_HKD);
+    decimal_t expected_cross = decimal_zero();
+    assert(decimal_div(usd_r, hkd_r, 8, ROUND_HALF_UP, &expected_cross) == DECIMAL_OK);
+    assert(decimal_cmp(cross.factor, expected_cross) == 0);
+
+    /* 10. Verify asset_update_basic_str records exact fixed-point delta log */
+    create_asset_cmd_t ccmd = {
+        .user_id = 1,
+        .ledger_id = 1,
+        .category_id = 10,
+        .name = "CashDelta",
+        .currency = "CNY",
+        .current_value_str = "1000000.10",
+    };
+    memset(&ares, 0, sizeof(ares));
+    assert(asset_usecase_create(pool, &ccmd, &ares) == 0 && ares.id > 0);
+    assert(asset_update_basic_str(
+               pool, 1, ares.id, "CashDelta", "", "1000000.30", "CNY", "", "", "") != 0);
+    char id_buf[32];
+    snprintf(id_buf, sizeof(id_buf), "%lld", (long long)ares.id);
+    csilk_json_t* drows = csilk_db_query_param_json(
+        pool,
+        "SELECT CAST(delta AS TEXT) AS delta FROM asset_balance_logs "
+        "WHERE asset_id=? AND source_type='adjustment' ORDER BY id DESC LIMIT 1",
+        (const char*[]){id_buf, NULL});
+    assert(drows && csilk_json_array_size(drows) == 1);
+    money_t delta_m = db_get_money(csilk_json_array_get(drows, 0), "delta", CURRENCY_CNY);
+    char    delta_m_str[64] = {0};
+    money_to_string(delta_m, delta_m_str, sizeof(delta_m_str));
+    assert(strcmp(delta_m_str, "0.20") == 0);
+    csilk_json_free(drows);
 
     unlink(db_file);
 

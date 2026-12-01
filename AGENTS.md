@@ -103,7 +103,7 @@ Migration `V019__ai_consumed_nonces.sql` adds `ai_consumed_nonces` (per-instance
 
 `application/{asset,market}/usecases.c` MUST perform aggregation/arithmetic in `decimal_t` (128-bit fixed-point, `core/financial/decimal.h`) and convert to double only at the JSON DTO boundary (`mf_round_to_decimals`). `test_financial_precision_edge` pins float-accumulation regressions; do not reintroduce `double` accumulation loops in use cases.
 
-**⚠️ 已知边界缺口与字符串边界契约（2026-12-01 更新，详见 `docs/adr/ADR-006-fixed-point-boundary-string-contract.md`）**：当前 128 位保证仅从定点核心入口起算——写入端 `application/*/commands.h`（如 `create_tx_cmd_t` / `update_tx_cmd_t` 的 `amount`/`price`/`quantity`/`fee`）仍以 `double` 入参再 `*_from_double()`，读取端部分仓储仍经 `CAST(... AS REAL)` / `db_get_num()` 转 `double` 后再 `*_from_double()`。依据 ADR-006 规范，定点金融链路在 **「DB 列 ↔ 仓储层」与「外部入口 ↔ 命令结构体」两侧边界必须通过十进制字符串（或强类型定点数）传递，不得经由 `double` / SQL `REAL` 中转**：新增读写端点必须对 DB 财务列使用 `CAST(... AS TEXT)` + `db_get_decimal/money/quantity/price/rate`、禁止 `CAST(... AS REAL)`（PostgreSQL 下 `REAL` 为 32 位 `float4`）及 `*_to_double() → snprintf` 写库，并优先采用十进制字符串/定点数命令入参；存量缺口审计见 ADR-006。
+**✅ 字符串边界契约已全面落地（2026-12-01，详见 [ADR-006](docs/adr/ADR-006-fixed-point-boundary-string-contract.md)）**：依据 ADR-006 规范，定点金融链路在 **「DB 列 ↔ 仓储层」与「外部入口 ↔ 命令结构体」两侧边界均已通过十进制字符串与强类型定点数打通**：DB 财务列读取统一使用 `CAST(... AS TEXT)` + `db_get_decimal/money/quantity/price/rate`，写库统一使用 `*_to_string*` 字符串绑定（零 `mf_sql_bind_f64`），CSV 导入与 AI 工具直接解析十进制文本；全部 7 个业务域 `commands.h` 与 HTTP Controller 均已支持 `*_str` 无损入参（`db_get_decimal_str` + `mf_parse_*_str_or_double`，保留过渡期 `double` 回退字段兼容存量 C 单测），`exchange_rate_service` 已切换至定点 `rate_dec` / `*_dec` 接口，PostgreSQL 金融/汇率列已通过 `V047` 收口为精确 `NUMERIC`。新增读写端点须继续严禁 `CAST(... AS REAL)`、禁止 `*_to_double() → snprintf` 写库，并优先使用 `*_str` 命令字段。
 
 ### File Upload — mkstemps Temporary Parsing
 
@@ -139,7 +139,7 @@ Daily-expense tags are a per-user, many-to-many label dimension (`tags` + `expen
 ### Database Migration System
 
 Database schema changes are managed strictly via csilk's native C migration engine (`<csilk/drivers/db/migration.h>`):
-- **Versioned scripts**: `backend/sql/migrations/{sqlite,postgres}/` following Flyway naming `V<num>__<name>.sql` (`V001`~`V044`). Run `./scripts/check_migration_versions.sh` to enforce unique aligned versions and matching DDL object sets across both dialects.
+- **Versioned scripts**: `backend/sql/migrations/{sqlite,postgres}/` following Flyway naming `V<num>__<name>.sql` (`V001`~`V047`). Run `./scripts/check_migration_versions.sh` to enforce unique aligned versions and matching DDL object sets across both dialects.
 - **Tracking table**: `schema_migrations` records `version`, `name`, `checksum` (SHA-256 CRLF-normalized), `applied_at`, `execution_time_ms`, `execution_time`.
 - **Concurrency lock**: `schema_migration_lock` table acts as a distributed mutex with lease timeout to prevent multi-instance migration races. Under PostgreSQL, csilk provides full native prepared statement support (`?` rewritten to `$N`, `PQprepare`/`PQexecPrepared`), ensuring lock acquisition and statement execution run reliably.
 - **Engine lifecycle**: Automatic discovery, version sorting, checksum validation (tamper detection), transactional application, and status reporting.
@@ -186,7 +186,7 @@ AI Runtime (services/ai/runtime/)
 | `backend/src/common/` | Cross-cutting: `db.h`, `sql_builder.h`, `user_purge.h`, `balance.h`, `jwt.h`, `response.h`, `ctx.h`, `tx_types.h`, `ledger_utils.h` (CSV, TOTP 2FA & REST response envelopes downstreamed to csilk) |
 | `backend/tools/` | Standalone ops binaries decoupled from `minefolio_core`: `reset-password.c`, `delete-user.c` |
 | `backend/src/config/` | `db_config.h/.c` (DSN), `key_manager.h/.c` (RSA-OAEP keys), `secret.h/.c` (Secret Provider) |
-| `backend/sql/migrations/` | Versioned migration scripts (`sqlite/` & `postgres/`, `V001`~`V044`) |
+| `backend/sql/migrations/` | Versioned migration scripts (`sqlite/` & `postgres/`, `V001`~`V047`) |
 | `backend/sql/` | `migration.sql` (SQLite full schema, 45 tables), `migration_postgres.sql` |
 | `backend/tests/unit/` | CTest targets (98 total CTests incl. financial core, ledger engine + checkpoint rebuild, domain rules, SQL builder, user purge, CLI, migration engine, AI runtime/policy/nonces/batch confirmation, MCP client/pool/risk, FX semantics, portfolio PnL alignment, scheduler, RBAC, async tasks, backup) |
 | `gateway/` | IM bot gateway (QQ OneBot / WeChat adapters bridging to `/api/im/*`, `npm test` runs adapters + iLink — 51 tests) |
