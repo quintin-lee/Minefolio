@@ -65,9 +65,11 @@ mf_market_repo_record_price_history_ex(void*       pool,
         "WHEN EXCLUDED.prev_price > 0 THEN EXCLUDED.prev_price "
         "ELSE asset_price_history.prev_price END, "
         "currency = EXCLUDED.currency, "
-        "is_estimated = CASE WHEN asset_price_history.is_estimated = 0 AND EXCLUDED.is_estimated = 1 "
+        "is_estimated = CASE WHEN asset_price_history.is_estimated = 0 AND EXCLUDED.is_estimated = "
+        "1 "
         "THEN 0 ELSE EXCLUDED.is_estimated END, "
-        "price_source = CASE WHEN asset_price_history.is_estimated = 0 AND EXCLUDED.is_estimated = 1 "
+        "price_source = CASE WHEN asset_price_history.is_estimated = 0 AND EXCLUDED.is_estimated = "
+        "1 "
         "THEN asset_price_history.price_source ELSE EXCLUDED.price_source END";
     return csilk_db_exec_param(
         (csilk_db_pool_t*)pool,
@@ -97,8 +99,9 @@ mf_market_repo_record_price_history_if_missing(void*       pool,
         "(asset_id, price_date, price, currency, prev_price, is_estimated, price_source) "
         "VALUES (?, ?, ?, ?, 0, 0, ?) "
         "ON CONFLICT(asset_id, price_date) DO NOTHING";
-    return csilk_db_exec_param(
-        (csilk_db_pool_t*)pool, sql, (const char*[]){aid_str, date, price_str, currency, src, NULL});
+    return csilk_db_exec_param((csilk_db_pool_t*)pool,
+                               sql,
+                               (const char*[]){aid_str, date, price_str, currency, src, NULL});
 }
 
 int
@@ -118,12 +121,11 @@ mf_market_repo_get_prev_price(void*       pool,
     char aid_str[32];
     snprintf(aid_str, sizeof(aid_str), "%lld", (long long)asset_id);
 
-    const char* sql =
-        "SELECT CAST(price_date AS TEXT) AS price_date, "
-        "COALESCE(CAST(price AS REAL), 0.0) AS price, currency "
-        "FROM asset_price_history "
-        "WHERE asset_id = ? AND CAST(price_date AS TEXT) < ? "
-        "ORDER BY price_date DESC LIMIT 1";
+    const char*   sql = "SELECT CAST(price_date AS TEXT) AS price_date, "
+                        "COALESCE(CAST(price AS TEXT), '0') AS price, currency "
+                        "FROM asset_price_history "
+                        "WHERE asset_id = ? AND CAST(price_date AS TEXT) < ? "
+                        "ORDER BY price_date DESC LIMIT 1";
     csilk_json_t* rows = csilk_db_query_param_json(
         (csilk_db_pool_t*)pool, sql, (const char*[]){aid_str, before_date, NULL});
     if (!rows || csilk_json_array_size(rows) == 0) {
@@ -134,16 +136,15 @@ mf_market_repo_get_prev_price(void*       pool,
     }
 
     const csilk_json_t* row = csilk_json_array_get(rows, 0);
-    double              pv = db_get_num(row, "price");
     const char*         pd = csilk_json_get_string(row, "price_date");
     const char*         cur_s = csilk_json_get_string(row, "currency");
     currency_t          cur = currency_from_str((cur_s && cur_s[0]) ? cur_s : "CNY");
-    price_from_double(pv, 4, cur, out_price);
+    *out_price = db_get_price(row, "price", cur);
     if (out_date && date_cap > 0 && pd) {
         snprintf(out_date, date_cap, "%.*s", 10, pd);
     }
     csilk_json_free(rows);
-    return pv > 0.0 ? 0 : -1;
+    return decimal_is_positive(out_price->unit_price) ? 0 : -1;
 }
 
 int
@@ -158,10 +159,9 @@ mf_market_repo_get_day_prev_price(void*       pool,
     char aid_str[32];
     snprintf(aid_str, sizeof(aid_str), "%lld", (long long)asset_id);
 
-    const char* sql =
-        "SELECT COALESCE(CAST(prev_price AS REAL), 0.0) AS prev_price, currency "
-        "FROM asset_price_history "
-        "WHERE asset_id = ? AND CAST(price_date AS TEXT) = ? LIMIT 1";
+    const char*   sql = "SELECT COALESCE(CAST(prev_price AS TEXT), '0') AS prev_price, currency "
+                        "FROM asset_price_history "
+                        "WHERE asset_id = ? AND CAST(price_date AS TEXT) = ? LIMIT 1";
     csilk_json_t* rows = csilk_db_query_param_json(
         (csilk_db_pool_t*)pool, sql, (const char*[]){aid_str, price_date, NULL});
     if (!rows || csilk_json_array_size(rows) == 0) {
@@ -172,12 +172,11 @@ mf_market_repo_get_day_prev_price(void*       pool,
     }
 
     const csilk_json_t* row = csilk_json_array_get(rows, 0);
-    double              pv = db_get_num(row, "prev_price");
     const char*         cur_s = csilk_json_get_string(row, "currency");
     currency_t          cur = currency_from_str((cur_s && cur_s[0]) ? cur_s : "CNY");
-    price_from_double(pv, 4, cur, out_price);
+    *out_price = db_get_price(row, "prev_price", cur);
     csilk_json_free(rows);
-    return pv > 0.0 ? 0 : -1;
+    return decimal_is_positive(out_price->unit_price) ? 0 : -1;
 }
 
 int
@@ -219,19 +218,47 @@ mf_market_repo_price_history_list(void* pool, int64_t user_id, int64_t asset_id,
     snprintf(aid_str, sizeof(aid_str), "%lld", (long long)asset_id);
     snprintf(lim_str, sizeof(lim_str), "%d", limit > 0 ? limit : 90);
 
-    const char* sql = "SELECT h.id, h.asset_id, "
-                      "CAST(h.price_date AS TEXT) as price_date, "
-                      "COALESCE(CAST(h.price AS REAL), 0.0) as price, "
-                      "COALESCE(CAST(h.prev_price AS REAL), 0.0) as prev_price, "
-                      "COALESCE(h.is_estimated, 0) as is_estimated, "
-                      "h.currency, "
-                      "CAST(h.created_at AS TEXT) as created_at "
-                      "FROM asset_price_history h "
-                      "JOIN assets a ON h.asset_id = a.id "
-                      "WHERE a.user_id = ? AND h.asset_id = ? "
-                      "ORDER BY h.price_date ASC LIMIT ?";
-    return csilk_db_query_param_json(
+    const char*   sql = "SELECT h.id, h.asset_id, "
+                        "CAST(h.price_date AS TEXT) as price_date, "
+                        "COALESCE(CAST(h.price AS TEXT), '0') as price, "
+                        "COALESCE(CAST(h.prev_price AS TEXT), '0') as prev_price, "
+                        "COALESCE(h.is_estimated, 0) as is_estimated, "
+                        "h.currency, "
+                        "CAST(h.created_at AS TEXT) as created_at "
+                        "FROM asset_price_history h "
+                        "JOIN assets a ON h.asset_id = a.id "
+                        "WHERE a.user_id = ? AND h.asset_id = ? "
+                        "ORDER BY h.price_date ASC LIMIT ?";
+    csilk_json_t* raw = csilk_db_query_param_json(
         (csilk_db_pool_t*)pool, sql, (const char*[]){uid_str, aid_str, lim_str, NULL});
+    if (!raw) {
+        return NULL;
+    }
+    size_t        n = csilk_json_array_size(raw);
+    csilk_json_t* out = csilk_json_array();
+    if (!out) {
+        return raw;
+    }
+    for (size_t i = 0; i < n; i++) {
+        const csilk_json_t* r = csilk_json_array_get(raw, i);
+        const char*         cur_s = csilk_json_get_string(r, "currency");
+        currency_t          cur = currency_from_str((cur_s && cur_s[0]) ? cur_s : "CNY");
+        price_t             px = db_get_price(r, "price", cur);
+        price_t             ppx = db_get_price(r, "prev_price", cur);
+
+        csilk_json_t* item = csilk_json_object();
+        csilk_json_add_int(item, "id", db_get_int(r, "id"));
+        csilk_json_add_int(item, "asset_id", db_get_int(r, "asset_id"));
+        csilk_json_add_string(item, "price_date", csilk_json_get_string(r, "price_date"));
+        csilk_json_add_number(item, "price", price_to_double(px));
+        csilk_json_add_number(item, "prev_price", price_to_double(ppx));
+        csilk_json_add_int(item, "is_estimated", db_get_int(r, "is_estimated"));
+        csilk_json_add_string(item, "currency", cur_s ? cur_s : "CNY");
+        csilk_json_add_string(item, "created_at", csilk_json_get_string(r, "created_at"));
+        csilk_json_array_append(out, item);
+    }
+    csilk_json_free(raw);
+    return out;
 }
 
 csilk_json_t*
@@ -245,8 +272,8 @@ mf_market_repo_price_history_range(
     const char* sql =
         "SELECT h.id, h.asset_id, "
         "CAST(h.price_date AS TEXT) as price_date, "
-        "COALESCE(CAST(h.price AS REAL), 0.0) as price, "
-        "COALESCE(CAST(h.prev_price AS REAL), 0.0) as prev_price, "
+        "COALESCE(CAST(h.price AS TEXT), '0') as price, "
+        "COALESCE(CAST(h.prev_price AS TEXT), '0') as prev_price, "
         "COALESCE(h.is_estimated, 0) as is_estimated, "
         "h.currency, "
         "CAST(h.created_at AS TEXT) as created_at "

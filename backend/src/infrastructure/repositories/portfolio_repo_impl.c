@@ -55,7 +55,9 @@ mf_portfolio_repo_get_holdings(void*               db_pool,
     mf_sql_append(&qb,
                   "SELECT a.id AS asset_id, a.name, COALESCE(a.symbol, '') AS symbol, "
                   "c.asset_type, a.currency, "
-                  "a.quantity, a.net_value, a.cost_basis, a.cost_method "
+                  "CAST(a.quantity AS TEXT) AS quantity, "
+                  "CAST(a.net_value AS TEXT) AS net_value, "
+                  "CAST(a.cost_basis AS TEXT) AS cost_basis, a.cost_method "
                   "FROM assets a JOIN categories c ON a.category_id = c.id WHERE ");
     append_asset_scope(&qb, user_id, ledger_id);
     mf_sql_append(&qb,
@@ -147,8 +149,9 @@ mf_portfolio_repo_get_trade_events(void*                        db_pool,
     mf_sql_append(&qb,
                   "SELECT t.id, t.asset_id, t.transaction_type, "
                   "CAST(t.transaction_date AS TEXT) AS transaction_date, "
-                  "t.quantity, t.amount, "
-                  "t.price_per_unit, t.fee, t.currency, "
+                  "CAST(t.quantity AS TEXT) AS quantity, CAST(t.amount AS TEXT) AS amount, "
+                  "CAST(t.price_per_unit AS TEXT) AS price_per_unit, "
+                  "CAST(t.fee AS TEXT) AS fee, t.currency, "
                   "COALESCE(t.is_opening, 0) AS is_opening FROM transactions t ");
     mf_sql_append(&qb,
                   ledger_id > 0 ? "JOIN assets a ON t.asset_id = a.id WHERE "
@@ -462,8 +465,8 @@ portfolio_repo_get_latest_nav_pairs(void* pool, int64_t user_id, int64_t ledger_
                   "WITH ranked AS ("
                   "  SELECT h.asset_id, "
                   "  CAST(h.price_date AS TEXT) AS price_date, "
-                  "  COALESCE(CAST(h.price AS REAL), 0.0) AS price, "
-                  "  COALESCE(CAST(h.prev_price AS REAL), 0.0) AS prev_price, "
+                  "  COALESCE(CAST(h.price AS TEXT), '0') AS price, "
+                  "  COALESCE(CAST(h.prev_price AS TEXT), '0') AS prev_price, "
                   "  COALESCE(h.is_estimated, 0) AS is_estimated, "
                   "  ROW_NUMBER() OVER (PARTITION BY h.asset_id ORDER BY h.price_date DESC) AS rn "
                   "  FROM asset_price_history h "
@@ -499,7 +502,9 @@ portfolio_repo_get_asset_day_trades(void*       pool,
     mf_sql_append(&qb,
                   "SELECT t.asset_id, t.transaction_type, "
                   "CAST(t.transaction_date AS TEXT) AS transaction_date, "
-                  "t.quantity, t.amount, t.price_per_unit, t.fee, t.currency, "
+                  "CAST(t.quantity AS TEXT) AS quantity, CAST(t.amount AS TEXT) AS amount, "
+                  "CAST(t.price_per_unit AS TEXT) AS price_per_unit, "
+                  "CAST(t.fee AS TEXT) AS fee, t.currency, "
                   "COALESCE(t.is_opening, 0) AS is_opening "
                   "FROM transactions t "
                   "WHERE t.user_id = ? AND t.asset_id = ? "
@@ -616,9 +621,15 @@ portfolio_repo_get_daily_pnl_history(void*       pool,
     mf_sql_init(&qb, sql, sizeof(sql));
     mf_sql_append(&qb,
                   "SELECT d.pnl_date, d.asset_id, a.name, COALESCE(a.symbol, '') AS symbol, "
-                  "c.asset_type, d.quantity, d.prev_net_value, d.net_value, "
-                  "d.prev_market_value, d.market_value, d.daily_pnl, d.daily_pnl_pct, "
-                  "d.currency, d.fx_rate_to_cny, d.daily_pnl_cny, "
+                  "c.asset_type, CAST(d.quantity AS TEXT) AS quantity, "
+                  "CAST(d.prev_net_value AS TEXT) AS prev_net_value, "
+                  "CAST(d.net_value AS TEXT) AS net_value, "
+                  "CAST(d.prev_market_value AS TEXT) AS prev_market_value, "
+                  "CAST(d.market_value AS TEXT) AS market_value, "
+                  "CAST(d.daily_pnl AS TEXT) AS daily_pnl, "
+                  "CAST(d.daily_pnl_pct AS TEXT) AS daily_pnl_pct, "
+                  "d.currency, CAST(d.fx_rate_to_cny AS TEXT) AS fx_rate_to_cny, "
+                  "CAST(d.daily_pnl_cny AS TEXT) AS daily_pnl_cny, "
                   "COALESCE(d.is_estimated, 0) AS is_estimated, "
                   "COALESCE(d.is_opening_day, 0) AS is_opening_day "
                   "FROM holding_daily_pnl d "
@@ -655,7 +666,9 @@ portfolio_repo_get_asset_all_trades(void* pool, int64_t user_id, int64_t asset_i
     mf_sql_append(&qb,
                   "SELECT t.asset_id, t.transaction_type, "
                   "substr(CAST(t.transaction_date AS TEXT), 1, 10) AS transaction_date, "
-                  "t.quantity, t.amount, t.price_per_unit, t.fee, t.currency, "
+                  "CAST(t.quantity AS TEXT) AS quantity, CAST(t.amount AS TEXT) AS amount, "
+                  "CAST(t.price_per_unit AS TEXT) AS price_per_unit, "
+                  "CAST(t.fee AS TEXT) AS fee, t.currency, "
                   "COALESCE(t.is_opening, 0) AS is_opening "
                   "FROM transactions t "
                   "WHERE t.user_id = ? AND t.asset_id = ? "
@@ -681,8 +694,8 @@ portfolio_repo_get_asset_price_series(void* pool, int64_t asset_id)
     mf_sql_init(&qb, sql, sizeof(sql));
     mf_sql_append(&qb,
                   "SELECT CAST(price_date AS TEXT) AS price_date, "
-                  "COALESCE(CAST(price AS REAL), 0.0) AS price, "
-                  "COALESCE(CAST(prev_price AS REAL), 0.0) AS prev_price, "
+                  "COALESCE(CAST(price AS TEXT), '0') AS price, "
+                  "COALESCE(CAST(prev_price AS TEXT), '0') AS prev_price, "
                   "COALESCE(is_estimated, 0) AS is_estimated, currency "
                   "FROM asset_price_history "
                   "WHERE asset_id = ? ORDER BY price_date ASC");

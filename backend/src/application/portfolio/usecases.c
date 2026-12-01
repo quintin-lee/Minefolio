@@ -316,32 +316,33 @@ portfolio_usecase_get_holdings(void*                        db_pool,
             int64_t             aid = db_get_int(row, "asset_id");
             int64_t             rn = db_get_int(row, "rn");
             const char*         pd = csilk_json_get_string(row, "price_date");
-            double              p = db_get_num(row, "price");
-            double              pp = db_get_num(row, "prev_price");
             int                 est = (int)db_get_int(row, "is_estimated");
 
             for (size_t j = 0; j < item_count; j++) {
                 if (items[j].asset_id != aid) {
                     continue;
                 }
+                price_t p = db_get_price(row, "price", items[j].currency);
+                price_t pp = db_get_price(row, "prev_price", items[j].currency);
                 if (rn == 1) {
                     if (pd && pd[0]) {
                         snprintf(items[j].nav_date, sizeof(items[j].nav_date), "%.*s", 10, pd);
                     }
                     items[j].is_estimated = (est != 0);
-                    if (nav_bar_prices && p > 0.0) {
-                        price_from_double(p, 4, items[j].currency, &nav_bar_prices[j]);
+                    if (nav_bar_prices && decimal_is_positive(p.unit_price)) {
+                        nav_bar_prices[j] = p;
                     }
-                    if (pp > 0.0) {
-                        price_from_double(pp, 4, items[j].currency, &items[j].prev_net_value);
+                    if (decimal_is_positive(pp.unit_price)) {
+                        items[j].prev_net_value = pp;
                     }
                 } else if (rn == 2) {
                     if (pd && pd[0]) {
                         snprintf(
                             items[j].prev_nav_date, sizeof(items[j].prev_nav_date), "%.*s", 10, pd);
                     }
-                    if (!decimal_is_positive(items[j].prev_net_value.unit_price) && p > 0.0) {
-                        price_from_double(p, 4, items[j].currency, &items[j].prev_net_value);
+                    if (!decimal_is_positive(items[j].prev_net_value.unit_price) &&
+                        decimal_is_positive(p.unit_price)) {
+                        items[j].prev_net_value = p;
                     }
                 }
                 break;
@@ -1077,16 +1078,16 @@ portfolio_usecase_rebuild_asset_daily_pnl(
         for (size_t i = 0; i < px_cnt; i++) {
             const csilk_json_t* r = csilk_json_array_get(price_rows, i);
             const char*         pd = csilk_json_get_string(r, "price_date");
-            double              pv = db_get_num(r, "price");
-            double              ppv = db_get_num(r, "prev_price");
-            if (!pd || strlen(pd) < 10 || pv <= 0.0) {
+            price_t             pv = db_get_price(r, "price", asset_cur);
+            price_t             ppv = db_get_price(r, "prev_price", asset_cur);
+            if (!pd || strlen(pd) < 10 || !decimal_is_positive(pv.unit_price)) {
                 continue;
             }
             mf_portfolio_price_point_t* dst = &prices[valid_px++];
             snprintf(dst->price_date, sizeof(dst->price_date), "%.*s", 10, pd);
-            price_from_double(pv, 4, asset_cur, &dst->price);
-            if (ppv > 0.0) {
-                price_from_double(ppv, 4, asset_cur, &dst->prev_price);
+            dst->price = pv;
+            if (decimal_is_positive(ppv.unit_price)) {
+                dst->prev_price = ppv;
             }
             dst->is_estimated = (db_get_int(r, "is_estimated") != 0);
         }
@@ -1287,10 +1288,15 @@ portfolio_usecase_get_daily_pnl_history(void*                        db_pool,
             const char* cur_str = csilk_json_get_string(r, "currency");
             currency_t  rcur = currency_from_str((cur_str && cur_str[0]) ? cur_str : "CNY");
             double      fx_to_cny = db_get_num(r, "fx_rate_to_cny");
-            double      raw_pnl = db_get_num(r, "daily_pnl");
-            double      raw_pnl_cny = db_get_num(r, "daily_pnl_cny");
-            double      raw_prev_mv = db_get_num(r, "prev_market_value");
-            double      raw_mv = db_get_num(r, "market_value");
+            money_t     m_pnl = db_get_money(r, "daily_pnl", rcur);
+            money_t     m_pnl_cny = db_get_money(r, "daily_pnl_cny", CURRENCY_CNY);
+            money_t     m_prev_mv = db_get_money(r, "prev_market_value", rcur);
+            money_t     m_mv = db_get_money(r, "market_value", rcur);
+            quantity_t  row_qty = db_get_quantity(r, "quantity");
+            price_t     row_prev_nv = db_get_price(r, "prev_net_value", rcur);
+            price_t     row_nv = db_get_price(r, "net_value", rcur);
+            double      raw_pnl = money_to_double(m_pnl);
+            double      raw_pnl_cny = money_to_double(m_pnl_cny);
             bool        est = db_get_int(r, "is_estimated") != 0;
             bool        item_opening = db_get_int(r, "is_opening_day") != 0;
             if (est) {
@@ -1299,11 +1305,6 @@ portfolio_usecase_get_daily_pnl_history(void*                        db_pool,
             if (item_opening) {
                 day_opening = true;
             }
-
-            money_t m_pnl, m_prev_mv, m_mv;
-            money_from_double(raw_pnl, rcur, &m_pnl);
-            money_from_double(raw_prev_mv, rcur, &m_prev_mv);
-            money_from_double(raw_mv, rcur, &m_mv);
 
             money_t conv_pnl =
                 convert_daily_amount_to_base(m_pnl, rcur, base_cur, fx_to_cny, true, raw_pnl_cny);
@@ -1326,11 +1327,11 @@ portfolio_usecase_get_daily_pnl_history(void*                        db_pool,
             csilk_json_add_string(it, "asset_type", atype ? atype : "");
             csilk_json_add_string(it, "currency", currency_code(&rcur));
             csilk_json_add_number(
-                it, "quantity", mf_round_to_decimals(db_get_num(r, "quantity"), 4));
+                it, "quantity", mf_round_to_decimals(quantity_to_double(row_qty), 4));
             csilk_json_add_number(
-                it, "prev_net_value", mf_round_to_decimals(db_get_num(r, "prev_net_value"), 4));
+                it, "prev_net_value", mf_round_to_decimals(price_to_double(row_prev_nv), 4));
             csilk_json_add_number(
-                it, "net_value", mf_round_to_decimals(db_get_num(r, "net_value"), 4));
+                it, "net_value", mf_round_to_decimals(price_to_double(row_nv), 4));
             csilk_json_add_number(it, "daily_pnl", mf_round_to_decimals(raw_pnl, 2));
             csilk_json_add_number(
                 it, "daily_pnl_pct", mf_round_to_decimals(db_get_num(r, "daily_pnl_pct"), 2));

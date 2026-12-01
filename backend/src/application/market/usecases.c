@@ -137,10 +137,10 @@ market_apply_quote_tx(void*                    pool,
     const csilk_json_t* fresh = csilk_json_array_get(fresh_rows, 0);
     int64_t             ledger_id = db_get_int(fresh, "ledger_id");
     const char*         asset_cur_str = csilk_json_get_string(fresh, "currency");
-    double              old_nv = db_get_num(fresh, "net_value");
-    double              qty_val = db_get_num(fresh, "quantity");
     currency_t          asset_cur =
         currency_from_str((asset_cur_str && asset_cur_str[0]) ? asset_cur_str : "CNY");
+    price_t    p_old = db_get_price(fresh, "net_value", asset_cur);
+    quantity_t qty = db_get_quantity(fresh, "quantity");
     csilk_json_free(fresh_rows);
 
     const char* nav_date =
@@ -227,12 +227,8 @@ market_apply_quote_tx(void*                    pool,
         return -1;
     }
 
-    if (qty_val > 0) {
-        price_t    p_old;
-        quantity_t qty;
-        money_t    delta;
-        price_from_double(old_nv, 4, asset_cur, &p_old);
-        quantity_from_double(qty_val, 4, &qty);
+    if (quantity_is_positive(qty)) {
+        money_t delta;
         mf_market_rule_calc_sync_delta(p_old, p_new, qty, asset_cur, &delta);
         if (!money_is_zero(delta)) {
             int b_rc = balance_apply_delta_m(db_pool,
@@ -252,16 +248,15 @@ market_apply_quote_tx(void*                    pool,
             }
         }
     }
-    /* 当日清仓（qty==0）但今日盘中存在成交时仍需写入 holding_daily_pnl，故移出 qty_val>0 分支 */
+    /* 当日清仓（qty==0）但今日盘中存在成交时仍需写入 holding_daily_pnl，故移出 qty>0 分支 */
     if (decimal_is_positive(p_prev.unit_price)) {
-        quantity_t qty = quantity_zero();
-        quantity_from_double(qty_val > 0.0 ? qty_val : 0.0, 4, &qty);
+        quantity_t safe_qty = quantity_is_positive(qty) ? qty : quantity_zero();
         portfolio_usecase_record_asset_daily_pnl(db_pool,
                                                  user_id,
                                                  ledger_id,
                                                  asset_id,
                                                  nav_date,
-                                                 qty,
+                                                 safe_qty,
                                                  p_prev,
                                                  p_new,
                                                  asset_cur,
@@ -933,8 +928,9 @@ backfill_single_asset_internal(void*                    pool,
     const char*         src_p = csilk_json_get_string(arow, "quote_source");
     const char*         cur_p = csilk_json_get_string(arow, "currency");
     const char*         cre_p = csilk_json_get_string(arow, "created_at");
-    double              old_nv = db_get_num(arow, "net_value");
-    double              qty_val = db_get_num(arow, "quantity");
+    currency_t          asset_cur = currency_from_str((cur_p && cur_p[0]) ? cur_p : "CNY");
+    price_t             p_old = db_get_price(arow, "net_value", asset_cur);
+    quantity_t          asset_qty = db_get_quantity(arow, "quantity");
 
     char sym[64] = {0};
     char qsrc[32] = {0};
@@ -945,7 +941,6 @@ backfill_single_asset_internal(void*                    pool,
     if (src_p) {
         snprintf(qsrc, sizeof(qsrc), "%s", src_p);
     }
-    currency_t asset_cur = currency_from_str((cur_p && cur_p[0]) ? cur_p : "CNY");
     mf_extract_ymd(cre_p, created_ymd);
     csilk_json_free(asset_rows);
 
@@ -1100,17 +1095,14 @@ backfill_single_asset_internal(void*                    pool,
 
     if (latest_bar_date[0] && decimal_is_positive(latest_bar_price.unit_price) &&
         (prev_latest_date[0] == '\0' || strcmp(latest_bar_date, prev_latest_date) > 0 ||
-         old_nv <= 0.0)) {
+         !decimal_is_positive(p_old.unit_price))) {
         db_tx_scope_t nv_scope;
         if (db_tx_scope_begin((csilk_db_pool_t*)pool, "mf_backfill_align_nv", &nv_scope) == 0) {
             if (mf_market_repo_update_asset_quote(pool, user_id, asset_id, latest_bar_price) == 0 &&
-                qty_val > 0.0) {
-                price_t    p_old;
-                quantity_t qty;
-                money_t    delta;
-                price_from_double(old_nv, 4, asset_cur, &p_old);
-                quantity_from_double(qty_val, 4, &qty);
-                mf_market_rule_calc_sync_delta(p_old, latest_bar_price, qty, asset_cur, &delta);
+                quantity_is_positive(asset_qty)) {
+                money_t delta;
+                mf_market_rule_calc_sync_delta(
+                    p_old, latest_bar_price, asset_qty, asset_cur, &delta);
                 if (!money_is_zero(delta)) {
                     balance_apply_delta_m((csilk_db_pool_t*)pool,
                                           asset_id,

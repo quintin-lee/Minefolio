@@ -471,15 +471,9 @@ mf_asset_repo_find_by_id(void* db_pool, int64_t user_id, int64_t id, mf_asset_t*
     if (s) {
         snprintf(out_asset->note, sizeof(out_asset->note), "%s", s);
     }
-    {
-        double qty_d = db_get_num(r, "quantity");
-        quantity_from_double(qty_d, 4, &out_asset->quantity);
-    }
+    out_asset->quantity = db_get_quantity(r, "quantity");
     out_asset->cost_basis = db_get_money(r, "cost_basis", cur);
-    {
-        double nv_d = db_get_num(r, "net_value");
-        price_from_double(nv_d, 4, out_asset->currency, &out_asset->net_value);
-    }
+    out_asset->net_value = db_get_price(r, "net_value", cur);
     s = csilk_json_get_string(r, "cost_method");
     if (s && s[0]) {
         snprintf(out_asset->cost_method, sizeof(out_asset->cost_method), "%s", s);

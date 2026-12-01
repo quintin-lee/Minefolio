@@ -680,8 +680,7 @@ asset_usecase_get(
                 if (pd) {
                     snprintf(series[i].date, sizeof(series[i].date), "%s", pd);
                 }
-                double pv = db_get_num(pr, "price");
-                price_from_double(pv, 4, c, &series[i].price);
+                series[i].price = db_get_price(pr, "price", c);
             }
             if (pn >= 2) {
                 mf_interval_returns_t rets;
@@ -709,14 +708,11 @@ asset_usecase_get(
                 const csilk_json_t* last_pr = csilk_json_array_get(price_rows, pn - 1);
                 const char*         last_cur_s = csilk_json_get_string(last_pr, "currency");
                 currency_t          last_cur = currency_from_str(last_cur_s ? last_cur_s : "CNY");
-                double              last_prev_p = db_get_num(last_pr, "prev_price");
                 bool                last_est = db_get_int(last_pr, "is_estimated") != 0;
                 const char*         last_date = csilk_json_get_string(last_pr, "price_date");
 
-                price_t prev_nv = price_zero(last_cur);
-                if (last_prev_p > 0.0) {
-                    price_from_double(last_prev_p, 4, last_cur, &prev_nv);
-                } else if (pn >= 2) {
+                price_t prev_nv = db_get_price(last_pr, "prev_price", last_cur);
+                if (!decimal_is_positive(prev_nv.unit_price) && pn >= 2) {
                     prev_nv = series[pn - 2].price;
                 }
 
@@ -744,22 +740,20 @@ asset_usecase_get(
                         csilk_json_add_object(resp, "daily_change", daily_obj);
                     }
 
-                    double cur_qty_d = db_get_num(row, "quantity");
-                    double cur_nv_d = db_get_num(row, "net_value");
-                    if (cur_qty_d >= 0.0 && last_date && last_date[0]) {
+                    quantity_t cur_qty_q = db_get_quantity(row, "quantity");
+                    price_t    cur_nv_p = db_get_price(row, "net_value", last_cur);
+                    if (!quantity_is_negative(cur_qty_q) && last_date && last_date[0]) {
                         mf_holding_item_t hit = {0};
                         hit.asset_id = aid64;
                         hit.currency = last_cur;
-                        quantity_from_double(cur_qty_d, 4, &hit.quantity);
+                        hit.quantity = cur_qty_q;
                         bool is_stale_nav = (strcmp(last_date, today_str) < 0);
                         if (is_stale_nav && decimal_is_positive(series[pn - 1].price.unit_price)) {
                             hit.net_value = series[pn - 1].price;
                         } else {
-                            price_from_double(
-                                cur_nv_d > 0.0 ? cur_nv_d : price_to_double(series[pn - 1].price),
-                                4,
-                                last_cur,
-                                &hit.net_value);
+                            hit.net_value = decimal_is_positive(cur_nv_p.unit_price)
+                                                ? cur_nv_p
+                                                : series[pn - 1].price;
                         }
                         hit.prev_net_value = prev_nv;
                         snprintf(hit.nav_date, sizeof(hit.nav_date), "%.*s", 10, last_date);

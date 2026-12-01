@@ -197,9 +197,11 @@ asset_get_raw(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
         "a.id,a.ledger_id,a.category_id,a.name,a.account_no,a.symbol,a.quote_source,CAST(a.last_"
         "sync_at AS "
         "TEXT) as last_sync_at,"
-        "a.current_value,a.currency,a.note,a.created_at,a."
+        "CAST(a.current_value AS TEXT) AS current_value,a.currency,a.note,a.created_at,a."
         "updated_at,a.account_id,ac.name AS account_name,ac.institution,"
-        "c.name as category_name,c.asset_type,a.quantity,a.cost_basis,a.net_value,a.cost_method "
+        "c.name as category_name,c.asset_type,CAST(a.quantity AS TEXT) AS quantity,"
+        "CAST(a.cost_basis AS TEXT) AS cost_basis,CAST(a.net_value AS TEXT) AS net_value,"
+        "a.cost_method "
         "FROM "
         "assets a LEFT JOIN categories c ON a.category_id=c.id "
         "LEFT JOIN accounts ac ON a.account_id=ac.id WHERE a.id=? AND a.user_id=?",
@@ -511,16 +513,16 @@ asset_list_for_sync(csilk_db_pool_t* pool, int64_t user_id)
         return csilk_db_query_param_json(
             pool,
             "SELECT id, user_id, category_id, name, symbol, quote_source, "
-            "COALESCE(CAST(net_value AS REAL), 0.0) as net_value, "
-            "COALESCE(CAST(quantity AS REAL), 0.0) as quantity, "
+            "COALESCE(CAST(net_value AS TEXT), '0') as net_value, "
+            "COALESCE(CAST(quantity AS TEXT), '0') as quantity, "
             "currency, cost_method "
             "FROM assets WHERE user_id=? AND symbol IS NOT NULL AND symbol != ''",
             (const char*[]){uid, NULL});
     } else {
         return csilk_db_query_json(pool,
                                    "SELECT id, user_id, category_id, name, symbol, quote_source, "
-                                   "COALESCE(CAST(net_value AS REAL), 0.0) as net_value, "
-                                   "COALESCE(CAST(quantity AS REAL), 0.0) as quantity, "
+                                   "COALESCE(CAST(net_value AS TEXT), '0') as net_value, "
+                                   "COALESCE(CAST(quantity AS TEXT), '0') as quantity, "
                                    "currency, cost_method "
                                    "FROM assets WHERE symbol IS NOT NULL AND symbol != ''");
     }
@@ -537,8 +539,8 @@ asset_list_for_backfill(csilk_db_pool_t* pool, int64_t user_id)
     return csilk_db_query_param_json(
         pool,
         "SELECT a.id, a.user_id, a.category_id, a.name, a.symbol, a.quote_source, "
-        "COALESCE(CAST(a.net_value AS REAL), 0.0) as net_value, "
-        "COALESCE(CAST(a.quantity AS REAL), 0.0) as quantity, "
+        "COALESCE(CAST(a.net_value AS TEXT), '0') as net_value, "
+        "COALESCE(CAST(a.quantity AS TEXT), '0') as quantity, "
         "a.currency, a.cost_method "
         "FROM assets a "
         "LEFT JOIN categories c ON a.category_id = c.id "
