@@ -2,7 +2,9 @@
 
 ## 1. 架构总览 (Architecture Overview)
 
-为了彻底解决 IEEE 754 二进制浮点数（`double` / `float`）在金融计价、加权平均成本核算、跨币种外汇折算与多轮持仓买卖中引起的累积舍入误差（如 `0.1 + 0.2 != 0.3`、`19.99 * 100 = 1998.99999...`），Minefolio 建立了全新、独立、高复用、类型安全的 **Financial Core** 金融数值系统。
+为了解决 IEEE 754 二进制浮点数（`double` / `float`）在金融计价、加权平均成本核算、跨币种外汇折算与多轮持仓买卖中引起的累积舍入误差（如 `0.1 + 0.2 != 0.3`、`19.99 * 100 = 1998.99999...`），Minefolio 建立了独立、高复用、类型安全的 **Financial Core** 金融数值系统。
+
+> **精度边界说明（2026-12-01 代码复核）**：定点保证覆盖**进入金融核心之后**的聚合、账本、持仓与绩效计算，JSON DTO 输出边界为唯一的 `double` 回落点。但交易创建/更新命令（`backend/src/application/transaction/commands.h` 的 `create_tx_cmd_t` / `update_tx_cmd_t`）的 `amount` / `price` / `quantity` / `fee` 字段目前仍是 `double` 入参，经 `money_from_double()` 转换后才进入定点核心。因此从 HTTP 请求到命令结构体这一段入口边界仍存在二进制浮点表示误差，不能表述为「全链路彻底消除浮点误差」。关闭该缺口需将命令字段改为定点数或十进制字符串入参。
 
 ### 目录结构
 
@@ -134,5 +136,5 @@ typedef struct {
 
 ## 5. API 协议与向后兼容性 (API Compatibility)
 
-* **HTTP JSON 协议层**：维持既有 RESTful API 与响应封套，金额字段在对外输出时通过定点格式化保证精确无浮点噪声（如 `19.99` 而非 `19.989999999`）；
+* **HTTP JSON 协议层**：维持既有 RESTful API 与响应封套，金额字段在对外输出时通过定点格式化保证精确无浮点噪声（如 `19.99` 而非 `19.989999999`）；输入侧的 amount/price/quantity/fee 当前经 `double` 命令字段进入（见第 1 节精度边界说明），待后续定点化；
 * **内部兼容包装器**：保留了 `balance_apply_delta`、`apply_position`、`rollback_position`、`tx_delta`、`exchange_rate_convert` 等 `double` 入参兼容签名，其底层直接转调 Financial Core 定点数核心引擎，兼顾了渐进式迁移的平滑性与计算过程的绝对精确性。

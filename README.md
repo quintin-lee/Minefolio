@@ -24,7 +24,8 @@ Minefolio 是一款极度轻量、安全、专业的**开源全资产管理与�
 
 ## 🌟 核心特性与亮点
 
-* 🧮 **高精度金融核心与定点数引擎 (Financial Core)**：基于 64 位有符号整型定点数与 128 位 `decimal_t` 扩展精度（资产/行情用例层聚合全程 128 位，仅在 JSON DTO 边界回落 double）与标准舍入算法，彻底消除浮点数计算误差，支持高精度货币 (Money)、持仓数量 (Quantity)、成交价 (Price)、汇率 (Rate)、百分比 (Percentage) 与盈亏 (PnL) 严谨核算。
+* 🧮 **高精度金融核心与定点数引擎 (Financial Core)**：基于 64 位有符号整型定点数与 128 位 `decimal_t` 扩展精度（资产/行情/账本/投资绩效等用例层聚合与核算全程 128 位，仅在 JSON DTO 输出边界回落 `double`）与标准舍入算法，消除核心计算链路的浮点累积误差，支持高精度货币 (Money)、持仓数量 (Quantity)、成交价 (Price)、汇率 (Rate)、百分比 (Percentage) 与盈亏 (PnL) 严谨核算。
+  > **精度边界说明**：交易创建/更新命令结构体 `create_tx_cmd_t` / `update_tx_cmd_t`（`backend/src/application/transaction/commands.h`）的 `amount`、`price`、`quantity`、`fee` 字段目前仍是 `double` 入参，经 `money_from_double()` 转换后才进入定点运算链路。因此"全程 128 位"仅适用于进入定点核心之后的计算，入口边界仍存在二进制浮点表示误差；如需端到端高精度，需将这些命令字段改为定点/字符串入参。详见 `docs/financial-core-architecture.md` 与 `docs/adr/ADR-002-fixed-point-financial-core.md`。
 * 🏛️ **统一账本状态引擎 (Ledger Engine)**：确立「Transaction 是唯一金融事实」准则，资产持仓、现金余额、成本基础、已实现/浮动盈亏全由账本引擎统一计算与更新，并提供基于时间序列事实全量重建 (`rebuild`) 的自愈能力；V020 引入账本检查点快照 (`ledger_snapshots`)，重建从最近有效检查点增量推进而非全量回放，回溯改账自动级联失效下游快照；交易落库时同步固化 Point-in-Time 历史汇率 (`transactions.fx_rate_to_cny`)，历史估值不再随其后汇率变动漂移。
 * 🤖 **统一 AI Runtime 与企业级五级风控引擎 (Unified AI Runtime & Risk Engine)**：建立原生 C 统一 AI 运行时架构，将 Controller 与 Workflow 彻底与 LLM 调用解耦，纳管会话 (Session)、统一上下文容器 (Context)、模型适配 (Model)、工具执行 (Tool)、工作流编排 (Workflow)、安全策略 (Policy)、全链路追踪 (Trace) 与滑动窗口记忆 (Memory)；全面支持硬预算与约束（迭代上限、超时、Token/Tool/Cost 预算与主动取消）及结构化错误分类，实行五级风险评估与带 Nonce 防重放的双重确认令牌机制（V019 将已消费 Nonce 持久化至 `ai_consumed_nonces` 表，重放防护跨进程重启生效）。
 * 🔑 **统一 Secret Provider 与零硬编码安全门禁**：建立统一敏感配置检索机制，原生兼容环境变量、Docker/K8s Secret 文件挂载与外部密钥管理器 (Vault/AWS/K8s)；在生产启动期实施硬编码/弱口令主动熔断。

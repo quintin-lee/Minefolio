@@ -16,7 +16,7 @@ Minefolio 是一个**自托管的个人财务与投资追踪平台**,支持多�
 
 ### 1.1 总 (Overview)
 
-Minefolio 采用**经典三层 B/S 架构 + 四层 C 后端分层 + 离线移动子端**。HTTP 层(Interface Controllers)只做协议解析与响应封装,应用层(Usecases)负责用例编排,领域层(Domain)定义纯业务规则与实体契约,基础设施层(Infrastructure)实现仓储契约。Financial Core 提供 128 位定点高精度金融数学与强类型领域模型;Ledger Engine 作为统一账本核心,实现事件溯源与状态重算;AI Runtime 作为统一智能运行时,提供 Session、Context、Model、Tool、Workflow、Policy、Trace、Memory 8 大子系统与自主 Agent Loop 状态机。前端 Vue 3 SPA 桌面端通过 nginx 反向代理与 C 后端通信,移动端通过 Capacitor WebView 加载同一份 dist-mobile 产物,并使用内嵌的 sql.js WASM 在本地 SQLite 中完全离线工作。AI 子系统(DeepSeek/OpenAI 兼容)通过 Server-Sent Events 流式输出,经两层缓冲区(网络→SSE→RAF type-writer)实现平滑打字效果。
+Minefolio 采用**经典三层 B/S 架构 + 四层 C 后端分层 + 离线移动子端**。HTTP 层(Interface Controllers)只做协议解析与响应封装,应用层(Usecases)负责用例编排,领域层(Domain)定义纯业务规则与实体契约,基础设施层(Infrastructure)实现仓储契约。Financial Core 提供 128 位定点高精度金融数学与强类型领域模型,但交易写入命令的 amount/price/quantity/fee 入口仍是 `double`（精度保证从定点核心入口起算，详见 `docs/financial-core-architecture.md` §1 精度边界说明）;Ledger Engine 作为统一账本核心,实现事件溯源与状态重算;AI Runtime 作为统一智能运行时,提供 Session、Context、Model、Tool、Workflow、Policy、Trace、Memory 8 大子系统与自主 Agent Loop 状态机。前端 Vue 3 SPA 桌面端通过 nginx 反向代理与 C 后端通信,移动端通过 Capacitor WebView 加载同一份 dist-mobile 产物,并使用内嵌的 sql.js WASM 在本地 SQLite 中完全离线工作。AI 子系统(DeepSeek/OpenAI 兼容)通过 Server-Sent Events 流式输出,经两层缓冲区(网络→SSE→RAF type-writer)实现平滑打字效果。
 
 ### 1.2 图 (Diagram)
 
@@ -300,7 +300,7 @@ graph TB
 
 | 类型 | 描述 |
 |------|------|
-| `decimal_t` | **128 位定点十进制数**,真实值 = `mantissa × 10^(-scale)`,scale ∈ [0,18],彻底消除 IEEE 754 误差 |
+| `decimal_t` | **128 位定点十进制数**,真实值 = `mantissa × 10^(-scale)`,scale ∈ [0,18],在定点核心内消除 IEEE 754 误差 |
 | `currency_t` | ISO 4217 货币模型,预定义 `CURRENCY_CNY/USD/EUR/BTC/ETH/USDT` 等,含精度信息 |
 | `money_t` | 绑定 `currency_t` 的金额类型,算术运算强制跨币种安全校验 |
 | `price_t` / `quantity_t` | 价格与份额强类型(非裸 double,杜绝误用) |
@@ -1188,7 +1188,7 @@ Minefolio 采用下沉至 csilk 框架的原生**正式版本化迁移系统 (Da
 | **集成测试覆盖** | 21 个测试脚本（13 个双引擎 `db_helper.sh` 支持） | `test_*.sh` + CI 双轨 |
 | **CUnit/CTest 单测覆盖** | 81 套件全通过 | CTest |
 | **前端单测覆盖** | 53 套件 (`frontend/tests/*.spec.ts`) + `gateway` 11 用例 | Vitest / Node test |
-| **定点精度** | 128-bit 定点,scale ≤ 18 | 零 IEEE 754 误差 |
+| **定点精度** | 128-bit 定点,scale ≤ 18 | 定点核心内零 IEEE 754 误差;交易命令入口仍为 `double`（见精度边界说明） |
 | **AI 风控评估延迟** | ≤ 5ms/tool | 纯 CPU 规则,无 IO |
 
 ---

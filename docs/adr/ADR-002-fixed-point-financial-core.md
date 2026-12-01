@@ -17,8 +17,9 @@
 1. 以 `decimal_t { __int128_t mantissa; int32_t scale; }` 表示任意定点数，真实值 = `mantissa × 10^-scale`，scale 限制 0~18。
 2. 乘除先用自实现的 256 位无符号中间量保留完整精度，再一次性舍入回 128 位；所有可能溢出路径返回 `DECIMAL_ERR_*`，不允许 UB。
 3. 在 `decimal_t` 之上构造强类型 `money_t` / `quantity_t` / `price_t` / `rate_t` / `percentage_t`，跨币种加减必须显式走汇率，不允许隐式换算。
-4. 128 位运算只到 JSON DTO 边界才回落 `double`；用例层聚合（资产、行情）全程定点数。
+4. 128 位运算只到 JSON DTO 输出边界才回落 `double`；用例层聚合（资产、行情）与账本/绩效计算全程定点数。
 5. 账本引擎以「Transaction 是唯一金融事实」为准，持仓/成本/盈亏由事件重放推导，并提供检查点快照加速重建。
+6. **已知边界缺口（2026-12-01 代码复核）**：交易写入命令 `create_tx_cmd_t` / `update_tx_cmd_t`（`backend/src/application/transaction/commands.h`）的 `amount` / `price` / `quantity` / `fee` 仍以 `double` 作为入参，在用例层经 `money_from_double()` 转换后才进入定点核心。也就是说「全程 128 位」的保证**从定点核心入口开始**，入口边界（HTTP JSON → 命令结构体）仍存在二进制浮点表示误差。该缺口不在本 ADR 的决策范围内，待后续将命令字段改为定点数或十进制字符串入参后关闭。
 
 ## 后果
 
@@ -32,7 +33,8 @@
 
 - `__int128` 是 GCC/Clang 扩展，MSVC 不可用；
 - 除法与格式化比原生 double 慢（微基准见 `docs/benchmarks/BENCHMARK_REPORT.md`），但绝对开销在微秒以下，不构成瓶颈；
-- 业务层必须遵守「只在 DTO 边界转 double」的纪律，否则回归测试会捕获。
+- 业务层必须遵守「只在 DTO 边界转 double」的纪律，否则回归测试会捕获；
+- 当前交易命令入口（见决策第 6 条）尚未定点化，「消除二进制浮点误差」的收益尚不覆盖写入路径的最外层。
 
 ## 替代方案
 
