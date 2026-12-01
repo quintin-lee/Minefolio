@@ -27,10 +27,19 @@ typedef struct {
     /** 查询指定币种对 CNY 的实时安全汇率（0 成功，-1 未知币种） */
     int (*get_fx_to_cny_safe)(const char* currency, double* out_rate);
 
+    /** 查询指定币种对 CNY 的实时高精度定点汇率（0 成功，-1 未知币种） */
+    int (*get_fx_to_cny_dec)(const char* currency, decimal_t* out_rate);
+
     /** 按交易日期查询历史或最新对 CNY 汇率 */
     double (*get_fx_historical_or_latest)(csilk_db_pool_t* pool,
                                           currency_t       cur,
                                           const char*      sample_date);
+
+    /** 按交易日期查询历史或最新高精度定点对 CNY 汇率 */
+    int (*get_fx_historical_or_latest_dec)(csilk_db_pool_t* pool,
+                                           currency_t       cur,
+                                           const char*      sample_date,
+                                           decimal_t*       out_rate);
 
     /** 加权平均法计算卖出持仓变化 */
     int (*calc_sell_position)(quantity_t  prev_qty,

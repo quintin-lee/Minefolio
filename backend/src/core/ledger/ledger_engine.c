@@ -620,13 +620,18 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
 
     /* 历史汇率：把业务时点的 CNY 汇率 stamp 到交易行，并在后续所有余额/持仓
      * 换算中复用同一汇率，确保跨币种交易不会随今日牌价漂移。 */
-    double fx_rate =
-        exchange_rate_get_historical_or_latest(pool, tx->amount.currency, effective_date);
+    decimal_t fx_dec = decimal_one();
+    if (exchange_rate_get_historical_or_latest_dec(
+            pool, tx->amount.currency, effective_date, &fx_dec) != 0 ||
+        !decimal_is_positive(fx_dec)) {
+        fx_dec = decimal_one();
+    }
+    double fx_rate = decimal_to_double(fx_dec);
     if (!isfinite(fx_rate) || fx_rate <= 0.0) {
         fx_rate = 0.0;
     }
-    char fx_buf[32];
-    snprintf(fx_buf, sizeof(fx_buf), "%.6f", fx_rate > 0.0 ? fx_rate : 1.0);
+    char fx_buf[64];
+    decimal_to_string_fixed(fx_dec, 6, fx_buf, sizeof(fx_buf));
 
     char amt_buf[64], price_buf[64], qty_buf[64], fee_buf[64];
     money_to_string(tx->amount, amt_buf, sizeof(amt_buf));
@@ -830,7 +835,9 @@ ledger_register_balance_hooks(void)
 {
     static const mf_balance_hooks_t hooks = {
         .get_fx_to_cny_safe = exchange_rate_get_to_cny_safe,
+        .get_fx_to_cny_dec = exchange_rate_get_to_cny_dec,
         .get_fx_historical_or_latest = exchange_rate_get_historical_or_latest,
+        .get_fx_historical_or_latest_dec = exchange_rate_get_historical_or_latest_dec,
         .calc_sell_position = ledger_calc_sell_position,
         .calc_sell_position_fifo = ledger_calc_sell_position_fifo,
         .rebuild_position_ex = balance_rebuild_position_ex_hook,

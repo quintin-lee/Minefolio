@@ -24,6 +24,14 @@ rate_t exchange_rate_get_rate(currency_t from_cur, currency_t to_cur);
 money_t exchange_rate_convert_m(money_t amount, currency_t to_currency);
 
 /**
+ * @brief 安全获取指定货币对 CNY 的高精度定点汇率
+ * @param currency 货币代码 (如 "USD", "HKD")
+ * @param out_rate 输出定点汇率
+ * @return 0 成功匹配已知汇率; -1 未知货币或参数非法
+ */
+int exchange_rate_get_to_cny_dec(const char* currency, decimal_t* out_rate);
+
+/**
  * @brief 安全获取指定货币对 CNY 的汇率
  * @param currency 货币代码 (如 "USD", "HKD")
  * @param out_rate 输出汇率
@@ -51,6 +59,11 @@ double exchange_rate_get_to_cny(const char* currency);
  * @return double       折算后的目标币种金额
  */
 double exchange_rate_convert(double amount, const char* from_currency, const char* to_currency);
+
+/**
+ * @brief 使用高精度定点数设置或覆盖某一币种对 CNY 的基准汇率，并自动记录历史快照。
+ */
+int exchange_rate_set_decimal(const char* currency, decimal_t rate_to_cny);
 
 /**
  * @brief 手动设置或覆盖某一币种对 CNY 的基准汇率，并自动记录历史快照。
@@ -85,6 +98,15 @@ csilk_json_t* exchange_rate_list_all(void);
 csilk_json_t* exchange_rate_history_list(const char* target_currency, int days);
 
 /**
+ * @brief 按采样日期获取高精度定点历史汇率（缺失时平滑回退至最新汇率）
+ * @return 0 成功；<0 异常（out_rate 已兜底为 1）
+ */
+int exchange_rate_get_historical_or_latest_dec(csilk_db_pool_t* pool,
+                                               currency_t       cur,
+                                               const char*      sample_date,
+                                               decimal_t*       out_rate);
+
+/**
  * @brief 按采样日期获取历史汇率（Point-in-Time），缺失时平滑回退至最新汇率 (RF-2)
  *
  * @param pool        数据库连接池指针（若为 NULL 则直接回退最新汇率）
@@ -108,6 +130,6 @@ int exchange_rate_preload_from_db(csilk_db_pool_t* pool);
  * @brief 从外汇历史行情通道回补指定币种在 [start_date, end_date] 区间内对 CNY 的历史汇率
  */
 int exchange_rate_backfill_history(csilk_db_pool_t* pool,
-                                     currency_t       cur,
-                                     const char*      start_date,
-                                     const char*      end_date);
+                                   currency_t       cur,
+                                   const char*      start_date,
+                                   const char*      end_date);

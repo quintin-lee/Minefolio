@@ -101,10 +101,10 @@ portfolio_usecase_build_trend_30d(void* pool, int64_t user_id, int64_t ledger_id
             currency_t acur = currency_from_str(assets[a].currency);
             decimal_t  conv_val = val;
             if (!currency_equals(acur, CURRENCY_CNY)) {
-                double rate = exchange_rate_get_historical_or_latest(
-                    (csilk_db_pool_t*)pool, acur, target_date);
-                decimal_t rate_dec;
-                if (decimal_from_double(rate, 6, &rate_dec) != DECIMAL_OK) {
+                decimal_t rate_dec = decimal_one();
+                if (exchange_rate_get_historical_or_latest_dec(
+                        (csilk_db_pool_t*)pool, acur, target_date, &rate_dec) != 0 ||
+                    !decimal_is_positive(rate_dec)) {
                     rate_dec = decimal_one();
                 }
                 if (decimal_mul(val, rate_dec, &conv_val) != DECIMAL_OK) {
@@ -202,17 +202,16 @@ normalize_money_to_currency(void* pool, money_t* m, currency_t target_cur, const
         }
         return;
     }
-    double r_src =
-        exchange_rate_get_historical_or_latest((csilk_db_pool_t*)pool, m->currency, tx_date);
-    double r_dst =
-        exchange_rate_get_historical_or_latest((csilk_db_pool_t*)pool, target_cur, tx_date);
-    if (r_src > 0.0 && r_dst > 0.0) {
-        decimal_t d_src, d_dst, factor;
-        rate_t    r;
-        if (decimal_from_double(r_src, 8, &d_src) == DECIMAL_OK &&
-            decimal_from_double(r_dst, 8, &d_dst) == DECIMAL_OK && decimal_is_positive(d_dst) &&
-            decimal_div(d_src, d_dst, 8, ROUND_HALF_UP, &factor) == DECIMAL_OK) {
-            r = rate_from_decimal(factor, m->currency, target_cur);
+    decimal_t d_src = decimal_zero();
+    decimal_t d_dst = decimal_zero();
+    if (exchange_rate_get_historical_or_latest_dec(
+            (csilk_db_pool_t*)pool, m->currency, tx_date, &d_src) == 0 &&
+        exchange_rate_get_historical_or_latest_dec(
+            (csilk_db_pool_t*)pool, target_cur, tx_date, &d_dst) == 0 &&
+        decimal_is_positive(d_src) && decimal_is_positive(d_dst)) {
+        decimal_t factor;
+        if (decimal_div(d_src, d_dst, 8, ROUND_HALF_UP, &factor) == DECIMAL_OK) {
+            rate_t  r = rate_from_decimal(factor, m->currency, target_cur);
             money_t conv;
             if (rate_convert_money(*m, r, &conv) == DECIMAL_OK) {
                 *m = conv;
@@ -232,15 +231,15 @@ normalize_price_to_currency(void* pool, price_t* p, currency_t target_cur, const
         }
         return;
     }
-    double r_src =
-        exchange_rate_get_historical_or_latest((csilk_db_pool_t*)pool, p->currency, tx_date);
-    double r_dst =
-        exchange_rate_get_historical_or_latest((csilk_db_pool_t*)pool, target_cur, tx_date);
-    if (r_src > 0.0 && r_dst > 0.0) {
-        decimal_t d_src, d_dst, factor, prod, rounded;
-        if (decimal_from_double(r_src, 8, &d_src) == DECIMAL_OK &&
-            decimal_from_double(r_dst, 8, &d_dst) == DECIMAL_OK && decimal_is_positive(d_dst) &&
-            decimal_div(d_src, d_dst, 8, ROUND_HALF_UP, &factor) == DECIMAL_OK &&
+    decimal_t d_src = decimal_zero();
+    decimal_t d_dst = decimal_zero();
+    if (exchange_rate_get_historical_or_latest_dec(
+            (csilk_db_pool_t*)pool, p->currency, tx_date, &d_src) == 0 &&
+        exchange_rate_get_historical_or_latest_dec(
+            (csilk_db_pool_t*)pool, target_cur, tx_date, &d_dst) == 0 &&
+        decimal_is_positive(d_src) && decimal_is_positive(d_dst)) {
+        decimal_t factor, prod, rounded;
+        if (decimal_div(d_src, d_dst, 8, ROUND_HALF_UP, &factor) == DECIMAL_OK &&
             decimal_mul(p->unit_price, factor, &prod) == DECIMAL_OK &&
             decimal_round(prod, 8, ROUND_HALF_UP, &rounded) == DECIMAL_OK) {
             *p = price_from_decimal(rounded, target_cur);
@@ -872,11 +871,11 @@ persist_daily_pnl_row(void*                               pool,
     char    fx_str[64] = "1.000000";
     money_t daily_pnl_cny_m = money_from_decimal(row->daily_pnl.amount, CURRENCY_CNY);
     if (!currency_equals(asset_cur, CURRENCY_CNY)) {
-        double fx_rate = exchange_rate_get_historical_or_latest(
-            (csilk_db_pool_t*)pool, asset_cur, row->pnl_date);
-        rate_t r;
-        if (fx_rate > 0.0 &&
-            rate_from_double(fx_rate, 6, asset_cur, CURRENCY_CNY, &r) == DECIMAL_OK) {
+        decimal_t fx_dec = decimal_one();
+        if (exchange_rate_get_historical_or_latest_dec(
+                (csilk_db_pool_t*)pool, asset_cur, row->pnl_date, &fx_dec) == 0 &&
+            decimal_is_positive(fx_dec)) {
+            rate_t r = rate_from_decimal(fx_dec, asset_cur, CURRENCY_CNY);
             rate_to_string_fixed(r, 6, fx_str, sizeof(fx_str));
             money_t cny_m;
             if (rate_convert_money(row->daily_pnl, r, &cny_m) == DECIMAL_OK) {
@@ -1197,7 +1196,7 @@ static money_t
 convert_daily_amount_to_base(money_t    amt,
                              currency_t row_cur,
                              currency_t base_cur,
-                             double     row_fx_to_cny,
+                             decimal_t  row_fx_to_cny,
                              bool       has_cny_override,
                              money_t    cny_override)
 {
@@ -1209,11 +1208,10 @@ convert_daily_amount_to_base(money_t    amt,
             cny_override.currency = CURRENCY_CNY;
             return cny_override;
         }
-        if (row_fx_to_cny > 0.0) {
-            rate_t  r;
+        if (decimal_is_positive(row_fx_to_cny)) {
+            rate_t  r = rate_from_decimal(row_fx_to_cny, row_cur, CURRENCY_CNY);
             money_t conv;
-            if (rate_from_double(row_fx_to_cny, 6, row_cur, CURRENCY_CNY, &r) == DECIMAL_OK &&
-                rate_convert_money(amt, r, &conv) == DECIMAL_OK) {
+            if (rate_convert_money(amt, r, &conv) == DECIMAL_OK) {
                 return conv;
             }
         }
@@ -1306,7 +1304,7 @@ portfolio_usecase_get_daily_pnl_history(void*                        db_pool,
 
             const char* cur_str = csilk_json_get_string(r, "currency");
             currency_t  rcur = currency_from_str((cur_str && cur_str[0]) ? cur_str : "CNY");
-            double      fx_to_cny = db_get_num(r, "fx_rate_to_cny");
+            decimal_t   fx_to_cny = db_get_decimal(r, "fx_rate_to_cny");
             money_t     m_pnl = db_get_money(r, "daily_pnl", rcur);
             money_t     m_pnl_cny = db_get_money(r, "daily_pnl_cny", CURRENCY_CNY);
             money_t     m_prev_mv = db_get_money(r, "prev_market_value", rcur);

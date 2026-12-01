@@ -219,45 +219,41 @@ ledger_reverse_position_fallback(csilk_db_pool_t* pool,
     }
 
     if (!currency_equals(amount.currency, cur)) {
-        double src_r = fx_rate_to_cny > 0.0
-                           ? fx_rate_to_cny
-                           : exchange_rate_get_historical_or_latest(pool, amount.currency, tx_date);
-        double tgt_r = exchange_rate_get_historical_or_latest(pool, cur, tx_date);
-        if (src_r > 0.0 && tgt_r > 0.0) {
-            decimal_t d_src, d_tgt, f, prod, rounded;
-            if (decimal_from_double(src_r, 8, &d_src) == DECIMAL_OK &&
-                decimal_from_double(tgt_r, 8, &d_tgt) == DECIMAL_OK && decimal_is_positive(d_tgt) &&
-                decimal_div(d_src, d_tgt, 8, ROUND_HALF_UP, &f) == DECIMAL_OK &&
-                decimal_mul(amount.amount, f, &prod) == DECIMAL_OK &&
-                decimal_round(prod, (int32_t)currency_precision(cur), ROUND_HALF_UP, &rounded) ==
-                    DECIMAL_OK) {
-                amount.amount = rounded;
-                amount.currency = cur;
-            } else {
-                amount = exchange_rate_convert_m(amount, cur);
-            }
+        decimal_t d_src = decimal_zero();
+        decimal_t d_tgt = decimal_zero();
+        bool      ok_src = (fx_rate_to_cny > 0.0)
+                               ? (decimal_from_double(fx_rate_to_cny, 8, &d_src) == DECIMAL_OK)
+                               : (exchange_rate_get_historical_or_latest_dec(
+                                 pool, amount.currency, tx_date, &d_src) == 0);
+        bool ok_tgt = (exchange_rate_get_historical_or_latest_dec(pool, cur, tx_date, &d_tgt) == 0);
+        decimal_t f, prod, rounded;
+        if (ok_src && ok_tgt && decimal_is_positive(d_src) && decimal_is_positive(d_tgt) &&
+            decimal_div(d_src, d_tgt, 8, ROUND_HALF_UP, &f) == DECIMAL_OK &&
+            decimal_mul(amount.amount, f, &prod) == DECIMAL_OK &&
+            decimal_round(prod, (int32_t)currency_precision(cur), ROUND_HALF_UP, &rounded) ==
+                DECIMAL_OK) {
+            amount.amount = rounded;
+            amount.currency = cur;
         } else {
             amount = exchange_rate_convert_m(amount, cur);
         }
     }
     if (!currency_equals(fee.currency, cur)) {
-        double src_r = fx_rate_to_cny > 0.0
-                           ? fx_rate_to_cny
-                           : exchange_rate_get_historical_or_latest(pool, fee.currency, tx_date);
-        double tgt_r = exchange_rate_get_historical_or_latest(pool, cur, tx_date);
-        if (src_r > 0.0 && tgt_r > 0.0) {
-            decimal_t d_src, d_tgt, f, prod, rounded;
-            if (decimal_from_double(src_r, 8, &d_src) == DECIMAL_OK &&
-                decimal_from_double(tgt_r, 8, &d_tgt) == DECIMAL_OK && decimal_is_positive(d_tgt) &&
-                decimal_div(d_src, d_tgt, 8, ROUND_HALF_UP, &f) == DECIMAL_OK &&
-                decimal_mul(fee.amount, f, &prod) == DECIMAL_OK &&
-                decimal_round(prod, (int32_t)currency_precision(cur), ROUND_HALF_UP, &rounded) ==
-                    DECIMAL_OK) {
-                fee.amount = rounded;
-                fee.currency = cur;
-            } else {
-                fee = exchange_rate_convert_m(fee, cur);
-            }
+        decimal_t d_src = decimal_zero();
+        decimal_t d_tgt = decimal_zero();
+        bool      ok_src = (fx_rate_to_cny > 0.0)
+                               ? (decimal_from_double(fx_rate_to_cny, 8, &d_src) == DECIMAL_OK)
+                               : (exchange_rate_get_historical_or_latest_dec(
+                                 pool, fee.currency, tx_date, &d_src) == 0);
+        bool ok_tgt = (exchange_rate_get_historical_or_latest_dec(pool, cur, tx_date, &d_tgt) == 0);
+        decimal_t f, prod, rounded;
+        if (ok_src && ok_tgt && decimal_is_positive(d_src) && decimal_is_positive(d_tgt) &&
+            decimal_div(d_src, d_tgt, 8, ROUND_HALF_UP, &f) == DECIMAL_OK &&
+            decimal_mul(fee.amount, f, &prod) == DECIMAL_OK &&
+            decimal_round(prod, (int32_t)currency_precision(cur), ROUND_HALF_UP, &rounded) ==
+                DECIMAL_OK) {
+            fee.amount = rounded;
+            fee.currency = cur;
         } else {
             fee = exchange_rate_convert_m(fee, cur);
         }

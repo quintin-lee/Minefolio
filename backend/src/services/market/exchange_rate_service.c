@@ -12,28 +12,47 @@
 #include <math.h>
 
 typedef struct {
-    char   currency[16];
-    char   yahoo_symbol[32];
-    double rate_to_cny;
-    time_t last_updated;
+    char        currency[16];
+    char        yahoo_symbol[32];
+    double      rate_to_cny;
+    const char* default_rate_str;
+    decimal_t   rate_dec;
+    bool        dec_init;
+    time_t      last_updated;
 } exchange_rate_item_t;
 
 static exchange_rate_item_t g_rates[] = {
-    {"CNY",  "",         1.0,   0},
-    {"RMB",  "",         1.0,   0},
-    {"USD",  "USDCNY=X", 7.20,  0},
-    {"USDT", "USDCNY=X", 7.20,  0},
-    {"HKD",  "HKDCNY=X", 0.92,  0},
-    {"EUR",  "EURCNY=X", 7.85,  0},
-    {"JPY",  "JPYCNY=X", 0.048, 0},
-    {"GBP",  "GBPCNY=X", 9.25,  0},
-    {"SGD",  "SGDCNY=X", 5.45,  0},
-    {"AUD",  "AUDCNY=X", 4.75,  0},
-    {"CAD",  "CADCNY=X", 5.25,  0},
-    {"",     "",         0.0,   0}
+    {"CNY",  "",         1.0,   "1",     {0, 0}, false, 0},
+    {"RMB",  "",         1.0,   "1",     {0, 0}, false, 0},
+    {"USD",  "USDCNY=X", 7.20,  "7.20",  {0, 0}, false, 0},
+    {"USDT", "USDCNY=X", 7.20,  "7.20",  {0, 0}, false, 0},
+    {"HKD",  "HKDCNY=X", 0.92,  "0.92",  {0, 0}, false, 0},
+    {"EUR",  "EURCNY=X", 7.85,  "7.85",  {0, 0}, false, 0},
+    {"JPY",  "JPYCNY=X", 0.048, "0.048", {0, 0}, false, 0},
+    {"GBP",  "GBPCNY=X", 9.25,  "9.25",  {0, 0}, false, 0},
+    {"SGD",  "SGDCNY=X", 5.45,  "5.45",  {0, 0}, false, 0},
+    {"AUD",  "AUDCNY=X", 4.75,  "4.75",  {0, 0}, false, 0},
+    {"CAD",  "CADCNY=X", 5.25,  "5.25",  {0, 0}, false, 0},
+    {"",     "",         0.0,   "",      {0, 0}, false, 0}
 };
 
 static pthread_mutex_t g_rate_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+static decimal_t
+get_item_dec(exchange_rate_item_t* item)
+{
+    if (!item->dec_init) {
+        if (item->default_rate_str && item->default_rate_str[0]) {
+            if (decimal_from_string(item->default_rate_str, &item->rate_dec) != DECIMAL_OK) {
+                decimal_from_double(item->rate_to_cny, 6, &item->rate_dec);
+            }
+        } else {
+            decimal_from_double(item->rate_to_cny, 6, &item->rate_dec);
+        }
+        item->dec_init = true;
+    }
+    return item->rate_dec;
+}
 
 /* date('now') is SQLite-only; CURRENT_DATE is the PG equivalent. The upsert
  * syntax itself (ON CONFLICT ... DO UPDATE) works on both. */
@@ -52,28 +71,29 @@ exchange_rate_upsert_sql(void)
                               "UPDATE SET rate = excluded.rate";
 }
 
-static double
-query_latest_rate_from_db(csilk_db_pool_t* pool, const char* cur_upper)
+static int
+query_latest_rate_dec_from_db(csilk_db_pool_t* pool, const char* cur_upper, decimal_t* out_dec)
 {
-    if (!pool || !cur_upper || !cur_upper[0]) {
-        return 0.0;
+    if (!pool || !cur_upper || !cur_upper[0] || !out_dec) {
+        return -1;
     }
-    const char*   sql = "SELECT rate FROM exchange_rate_history "
+    const char*   sql = "SELECT CAST(rate AS TEXT) AS rate FROM exchange_rate_history "
                         "WHERE target_currency = ? "
                         "ORDER BY rate_date DESC LIMIT 1";
     csilk_json_t* rows = csilk_db_query_param_json(pool, sql, (const char*[]){cur_upper, NULL});
-    double        r = 0.0;
+    int           ok = -1;
     if (rows) {
         if (csilk_json_array_size(rows) > 0) {
             const csilk_json_t* row = csilk_json_array_get(rows, 0);
-            double              val = db_get_num(row, "rate");
-            if (!isnan(val) && !isinf(val) && val > 0.0) {
-                r = val;
+            decimal_t           val = db_get_decimal(row, "rate");
+            if (decimal_is_positive(val)) {
+                *out_dec = val;
+                ok = 0;
             }
         }
         csilk_json_free(rows);
     }
-    return r;
+    return ok;
 }
 
 int
@@ -82,8 +102,8 @@ exchange_rate_preload_from_db(csilk_db_pool_t* pool)
     if (!pool) {
         return -1;
     }
-    const char*   sql = "SELECT target_currency, rate FROM exchange_rate_history "
-                        "ORDER BY rate_date ASC";
+    const char*   sql = "SELECT target_currency, CAST(rate AS TEXT) AS rate "
+                        "FROM exchange_rate_history ORDER BY rate_date ASC";
     csilk_json_t* rows = csilk_db_query_json(pool, sql);
     if (!rows) {
         return -1;
@@ -94,11 +114,13 @@ exchange_rate_preload_from_db(csilk_db_pool_t* pool)
     for (size_t i = 0; i < count; i++) {
         const csilk_json_t* r = csilk_json_array_get(rows, i);
         const char*         cur = csilk_json_get_string(r, "target_currency");
-        double              rate = db_get_num(r, "rate");
-        if (cur && rate > 0.0) {
+        decimal_t           rate_d = db_get_decimal(r, "rate");
+        if (cur && decimal_is_positive(rate_d)) {
             for (int j = 0; g_rates[j].currency[0] != '\0'; j++) {
                 if (strcasecmp(g_rates[j].currency, cur) == 0) {
-                    g_rates[j].rate_to_cny = rate;
+                    g_rates[j].rate_dec = rate_d;
+                    g_rates[j].dec_init = true;
+                    g_rates[j].rate_to_cny = decimal_to_double(rate_d);
                     g_rates[j].last_updated = now;
                     break;
                 }
@@ -111,12 +133,12 @@ exchange_rate_preload_from_db(csilk_db_pool_t* pool)
 }
 
 int
-exchange_rate_get_to_cny_safe(const char* currency, double* out_rate)
+exchange_rate_get_to_cny_dec(const char* currency, decimal_t* out_rate)
 {
     if (!out_rate) {
         return -1;
     }
-    *out_rate = 1.0;
+    *out_rate = decimal_one();
     if (!currency || !currency[0]) {
         return -1;
     }
@@ -133,7 +155,7 @@ exchange_rate_get_to_cny_safe(const char* currency, double* out_rate)
     cur_upper[len] = '\0';
 
     if (strcmp(cur_upper, "CNY") == 0 || strcmp(cur_upper, "RMB") == 0) {
-        *out_rate = 1.0;
+        *out_rate = decimal_one();
         return 0;
     }
 
@@ -152,14 +174,17 @@ exchange_rate_get_to_cny_safe(const char* currency, double* out_rate)
         if (g_rates[idx].last_updated == 0 || (now - g_rates[idx].last_updated > 300)) {
             pthread_mutex_unlock(&g_rate_mutex);
             csilk_db_pool_t* pool = db_get_pool();
-            double           db_rate = query_latest_rate_from_db(pool, cur_upper);
+            decimal_t        db_dec = decimal_zero();
+            int              db_rc = query_latest_rate_dec_from_db(pool, cur_upper, &db_dec);
             pthread_mutex_lock(&g_rate_mutex);
-            if (db_rate > 0.0) {
-                g_rates[idx].rate_to_cny = db_rate;
+            if (db_rc == 0 && decimal_is_positive(db_dec)) {
+                g_rates[idx].rate_dec = db_dec;
+                g_rates[idx].dec_init = true;
+                g_rates[idx].rate_to_cny = decimal_to_double(db_dec);
                 g_rates[idx].last_updated = now;
             }
         }
-        *out_rate = g_rates[idx].rate_to_cny;
+        *out_rate = get_item_dec(&g_rates[idx]);
         pthread_mutex_unlock(&g_rate_mutex);
         return 0;
     }
@@ -167,13 +192,27 @@ exchange_rate_get_to_cny_safe(const char* currency, double* out_rate)
 
     /* Currency not in static g_rates table -> check if available dynamically in DB */
     csilk_db_pool_t* pool = db_get_pool();
-    double           db_rate = query_latest_rate_from_db(pool, cur_upper);
-    if (db_rate > 0.0) {
-        *out_rate = db_rate;
+    decimal_t        db_dec = decimal_zero();
+    if (query_latest_rate_dec_from_db(pool, cur_upper, &db_dec) == 0 &&
+        decimal_is_positive(db_dec)) {
+        *out_rate = db_dec;
         return 0;
     }
 
     return -1;
+}
+
+int
+exchange_rate_get_to_cny_safe(const char* currency, double* out_rate)
+{
+    if (!out_rate) {
+        return -1;
+    }
+    decimal_t dec = decimal_one();
+    int       rc = exchange_rate_get_to_cny_dec(currency, &dec);
+    double    d = decimal_to_double(dec);
+    *out_rate = (rc == 0 && d > 0.0) ? d : 1.0;
+    return rc;
 }
 
 double
@@ -199,16 +238,19 @@ exchange_rate_get_rate(currency_t from_cur, currency_t to_cur)
     if (currency_equals(from_cur, to_cur)) {
         return rate_one(from_cur, to_cur);
     }
-    double from_to_cny = exchange_rate_get_to_cny(currency_code(&from_cur));
-    double to_to_cny = exchange_rate_get_to_cny(currency_code(&to_cur));
-    if (to_to_cny <= 0.0) {
-        to_to_cny = 1.0;
+    decimal_t d_from = decimal_one();
+    decimal_t d_to = decimal_one();
+    if (exchange_rate_get_to_cny_dec(currency_code(&from_cur), &d_from) != 0 ||
+        !decimal_is_positive(d_from)) {
+        d_from = decimal_one();
+    }
+    if (exchange_rate_get_to_cny_dec(currency_code(&to_cur), &d_to) != 0 ||
+        !decimal_is_positive(d_to)) {
+        d_to = decimal_one();
     }
 
-    decimal_t d_from, d_to, factor;
-    decimal_from_double(from_to_cny, 6, &d_from);
-    decimal_from_double(to_to_cny, 6, &d_to);
-    decimal_div(d_from, d_to, 6, ROUND_HALF_UP, &factor);
+    decimal_t factor = decimal_one();
+    decimal_div(d_from, d_to, 8, ROUND_HALF_UP, &factor);
 
     return rate_from_decimal(factor, from_cur, to_cur);
 }
@@ -254,9 +296,9 @@ exchange_rate_convert(double amount, const char* from_currency, const char* to_c
 }
 
 int
-exchange_rate_set(const char* currency, double rate_to_cny)
+exchange_rate_set_decimal(const char* currency, decimal_t rate_to_cny)
 {
-    if (!currency || !currency[0] || rate_to_cny <= 0.0) {
+    if (!currency || !currency[0] || !decimal_is_positive(rate_to_cny)) {
         return -1;
     }
 
@@ -270,11 +312,14 @@ exchange_rate_set(const char* currency, double rate_to_cny)
     }
     cur_upper[len] = '\0';
 
+    double rate_d = decimal_to_double(rate_to_cny);
     pthread_mutex_lock(&g_rate_mutex);
     int found = 0;
     for (int i = 0; g_rates[i].currency[0] != '\0'; i++) {
         if (strcmp(g_rates[i].currency, cur_upper) == 0) {
-            g_rates[i].rate_to_cny = rate_to_cny;
+            g_rates[i].rate_dec = rate_to_cny;
+            g_rates[i].dec_init = true;
+            g_rates[i].rate_to_cny = rate_d;
             g_rates[i].last_updated = time(NULL);
             found = 1;
             break;
@@ -285,8 +330,8 @@ exchange_rate_set(const char* currency, double rate_to_cny)
     if (found) {
         csilk_db_pool_t* pool = db_get_pool();
         if (pool) {
-            char rate_str[32];
-            snprintf(rate_str, sizeof(rate_str), "%.6f", rate_to_cny);
+            char rate_str[64];
+            decimal_to_string_fixed(rate_to_cny, 6, rate_str, sizeof(rate_str));
             csilk_db_exec_param(
                 pool, exchange_rate_upsert_sql(), (const char*[]){cur_upper, rate_str, NULL});
         }
@@ -295,28 +340,54 @@ exchange_rate_set(const char* currency, double rate_to_cny)
     return found ? 0 : -1;
 }
 
+int
+exchange_rate_set(const char* currency, double rate_to_cny)
+{
+    if (!currency || !currency[0] || !isfinite(rate_to_cny) || rate_to_cny <= 0.0) {
+        return -1;
+    }
+    decimal_t dec = decimal_zero();
+    if (decimal_from_double(rate_to_cny, 6, &dec) != DECIMAL_OK || !decimal_is_positive(dec)) {
+        return -1;
+    }
+    return exchange_rate_set_decimal(currency, dec);
+}
+
 /* Single place that writes the in-memory table + history row.
  * Uses exchange_rate_upsert_sql() so both SQLite and PostgreSQL work. */
 static void
-exchange_rate_store(
-    const char* currency, double rate_to_cny, time_t now, csilk_db_pool_t* pool, const char* src)
+exchange_rate_store_dec(
+    const char* currency, decimal_t rate_to_cny, time_t now, csilk_db_pool_t* pool, const char* src)
 {
+    double rate_d = decimal_to_double(rate_to_cny);
     pthread_mutex_lock(&g_rate_mutex);
     for (int i = 0; g_rates[i].currency[0] != '\0'; i++) {
         if (strcmp(g_rates[i].currency, currency) == 0) {
-            g_rates[i].rate_to_cny = rate_to_cny;
+            g_rates[i].rate_dec = rate_to_cny;
+            g_rates[i].dec_init = true;
+            g_rates[i].rate_to_cny = rate_d;
             g_rates[i].last_updated = now;
             break;
         }
     }
     pthread_mutex_unlock(&g_rate_mutex);
-    CSILK_LOG_I("Refreshed exchange rate %s -> CNY: %.4f (%s)", currency, rate_to_cny, src);
+    CSILK_LOG_I("Refreshed exchange rate %s -> CNY: %.4f (%s)", currency, rate_d, src);
 
     if (pool) {
-        char rate_str[32];
-        snprintf(rate_str, sizeof(rate_str), "%.6f", rate_to_cny);
+        char rate_str[64];
+        decimal_to_string_fixed(rate_to_cny, 6, rate_str, sizeof(rate_str));
         csilk_db_exec_param(
             pool, exchange_rate_upsert_sql(), (const char*[]){currency, rate_str, NULL});
+    }
+}
+
+static void
+exchange_rate_store(
+    const char* currency, double rate_to_cny, time_t now, csilk_db_pool_t* pool, const char* src)
+{
+    decimal_t dec = decimal_zero();
+    if (decimal_from_double(rate_to_cny, 6, &dec) == DECIMAL_OK && decimal_is_positive(dec)) {
+        exchange_rate_store_dec(currency, dec, now, pool, src);
     }
 }
 
@@ -348,8 +419,8 @@ exchange_rate_fallback_frankfurter(char             failed[][16],
     csilk_json_t* root = csilk_json_parse(body);
     free(body);
     csilk_json_t* rates = root ? csilk_json_get(root, "rates") : NULL;
-    double        cny_per_eur = rates ? db_get_num(rates, "CNY") : 0.0;
-    if (!rates || cny_per_eur <= 0) {
+    decimal_t     cny_per_eur_d = rates ? db_get_decimal(rates, "CNY") : decimal_zero();
+    if (!rates || !decimal_is_positive(cny_per_eur_d)) {
         for (int i = 0; i < n_failed; i++) {
             CSILK_LOG_W("Exchange rate %s: frankfurter response invalid, keeping stale value",
                         failed[i]);
@@ -363,9 +434,12 @@ exchange_rate_fallback_frankfurter(char             failed[][16],
     for (int i = 0; i < n_failed; i++) {
         /* USDT is pegged to USD; frankfurter codes match ours otherwise. */
         const char* eur_sym = (strcmp(failed[i], "USDT") == 0) ? "USD" : failed[i];
-        double      x_per_eur = db_get_num(rates, eur_sym);
-        if (x_per_eur > 0) {
-            exchange_rate_store(failed[i], cny_per_eur / x_per_eur, now, pool, "frankfurter");
+        decimal_t   x_per_eur_d = db_get_decimal(rates, eur_sym);
+        decimal_t   cross_d = decimal_zero();
+        if (decimal_is_positive(x_per_eur_d) &&
+            decimal_div(cny_per_eur_d, x_per_eur_d, 6, ROUND_HALF_UP, &cross_d) == DECIMAL_OK &&
+            decimal_is_positive(cross_d)) {
+            exchange_rate_store_dec(failed[i], cross_d, now, pool, "frankfurter");
         } else {
             CSILK_LOG_W("Exchange rate %s: no frankfurter cross rate, keeping stale value",
                         failed[i]);
@@ -383,7 +457,7 @@ exchange_rate_refresh_fast_batch(time_t           now,
     size_t len = 0;
     char*  body = quote_engine_http_get(
         "https://qt.gtimg.cn/"
-        "q=whUSDCNY,whEURCNY,whHKDCNY,whGBPCNY,whSGDCNY,whAUDCNY,whCADCNY,whCNYJPY",
+         "q=whUSDCNY,whEURCNY,whHKDCNY,whGBPCNY,whSGDCNY,whAUDCNY,whCADCNY,whCNYJPY",
         NULL,
         4,
         &len);
@@ -588,14 +662,19 @@ exchange_rate_history_list(const char* target_currency, int days)
     return list;
 }
 
-double
-exchange_rate_get_historical_or_latest(csilk_db_pool_t* pool,
-                                       currency_t       cur,
-                                       const char*      sample_date)
+int
+exchange_rate_get_historical_or_latest_dec(csilk_db_pool_t* pool,
+                                           currency_t       cur,
+                                           const char*      sample_date,
+                                           decimal_t*       out_rate)
 {
+    if (!out_rate) {
+        return -1;
+    }
+    *out_rate = decimal_one();
     const char* code = currency_code(&cur);
     if (!code || !code[0]) {
-        return 1.0;
+        return -1;
     }
 
     char code_upper[16] = {0};
@@ -604,14 +683,15 @@ exchange_rate_get_historical_or_latest(csilk_db_pool_t* pool,
     }
 
     if (strcmp(code_upper, "CNY") == 0 || strcmp(code_upper, "RMB") == 0) {
-        return 1.0;
+        *out_rate = decimal_one();
+        return 0;
     }
 
     if (pool && sample_date && sample_date[0]) {
         char sample_day[16] = {0};
         snprintf(sample_day, sizeof(sample_day), "%.10s", sample_date);
 
-        const char*   sql = "SELECT rate FROM exchange_rate_history "
+        const char*   sql = "SELECT CAST(rate AS TEXT) AS rate FROM exchange_rate_history "
                             "WHERE target_currency = ? AND rate_date <= ? "
                             "ORDER BY rate_date DESC LIMIT 1";
         csilk_json_t* rows =
@@ -619,10 +699,11 @@ exchange_rate_get_historical_or_latest(csilk_db_pool_t* pool,
         if (rows) {
             if (csilk_json_array_size(rows) > 0) {
                 const csilk_json_t* row = csilk_json_array_get(rows, 0);
-                double              r = db_get_num(row, "rate");
+                decimal_t           r = db_get_decimal(row, "rate");
                 csilk_json_free(rows);
-                if (!isnan(r) && !isinf(r) && r > 0.0) {
-                    return r;
+                if (decimal_is_positive(r)) {
+                    *out_rate = r;
+                    return 0;
                 }
             } else {
                 csilk_json_free(rows);
@@ -630,18 +711,32 @@ exchange_rate_get_historical_or_latest(csilk_db_pool_t* pool,
         }
     }
 
-    double fallback = exchange_rate_get_to_cny(code_upper);
-    if (isnan(fallback) || isinf(fallback) || fallback <= 0.0) {
-        fallback = 1.0;
+    decimal_t fallback = decimal_one();
+    int       rc = exchange_rate_get_to_cny_dec(code_upper, &fallback);
+    if (rc == 0 && decimal_is_positive(fallback)) {
+        *out_rate = fallback;
+        return 0;
     }
-    return fallback;
+    *out_rate = decimal_one();
+    return -1;
+}
+
+double
+exchange_rate_get_historical_or_latest(csilk_db_pool_t* pool,
+                                       currency_t       cur,
+                                       const char*      sample_date)
+{
+    decimal_t dec = decimal_one();
+    exchange_rate_get_historical_or_latest_dec(pool, cur, sample_date, &dec);
+    double r = decimal_to_double(dec);
+    return (isfinite(r) && r > 0.0) ? r : 1.0;
 }
 
 int
 exchange_rate_backfill_history(csilk_db_pool_t* pool,
-                                 currency_t       cur,
-                                 const char*      start_date,
-                                 const char*      end_date)
+                               currency_t       cur,
+                               const char*      start_date,
+                               const char*      end_date)
 {
     if (!pool || !start_date || !start_date[0] || !end_date || !end_date[0]) {
         return -1;
@@ -674,7 +769,8 @@ exchange_rate_backfill_history(csilk_db_pool_t* pool,
         return -1;
     }
     int count = 0;
-    int rc = quote_engine_fetch_history(yahoo_sym, "forex", start_date, end_date, bars, 1100, &count);
+    int rc =
+        quote_engine_fetch_history(yahoo_sym, "forex", start_date, end_date, bars, 1100, &count);
     if (rc != 0 || count <= 0) {
         free(bars);
         return -1;

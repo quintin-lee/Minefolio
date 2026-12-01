@@ -11,13 +11,11 @@
 #include <string.h>
 
 int
-mf_market_repo_save_exchange_rate(void* pool, const char* currency, double rate)
+mf_market_repo_save_exchange_rate_str(void* pool, const char* currency, const char* rate_str)
 {
-    if (!pool || !currency || !currency[0] || rate <= 0.0) {
+    if (!pool || !currency || !currency[0] || !rate_str || !rate_str[0]) {
         return -1;
     }
-    char rate_str[64];
-    snprintf(rate_str, sizeof(rate_str), "%.6f", rate);
 
     csilk_json_t* res = csilk_db_query_param_json(
         (csilk_db_pool_t*)pool,
@@ -30,6 +28,17 @@ mf_market_repo_save_exchange_rate(void* pool, const char* currency, double rate)
         csilk_json_free(res);
     }
     return 0;
+}
+
+int
+mf_market_repo_save_exchange_rate(void* pool, const char* currency, double rate)
+{
+    if (!pool || !currency || !currency[0] || rate <= 0.0) {
+        return -1;
+    }
+    char rate_str[64];
+    snprintf(rate_str, sizeof(rate_str), "%.6f", rate);
+    return mf_market_repo_save_exchange_rate_str(pool, currency, rate_str);
 }
 
 int

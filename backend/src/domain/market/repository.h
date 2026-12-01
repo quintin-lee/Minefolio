@@ -10,6 +10,11 @@
  */
 
 /**
+ * @brief 更新或保存外币对 CNY 汇率（十进制字符串入口）
+ */
+int mf_market_repo_save_exchange_rate_str(void* pool, const char* currency, const char* rate_str);
+
+/**
  * @brief 更新或保存外币对 CNY 汇率
  */
 int mf_market_repo_save_exchange_rate(void* pool, const char* currency, double rate);

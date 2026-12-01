@@ -709,9 +709,10 @@ market_usecase_update_exchange_rate(void*                             pool,
         return -1;
     }
 
-    double rate_val = decimal_to_double(rate_d);
-    exchange_rate_set(cmd->currency, rate_val);
-    mf_market_repo_save_exchange_rate(pool, cmd->currency, rate_val);
+    char rate_str[64];
+    decimal_to_string_fixed(rate_d, 6, rate_str, sizeof(rate_str));
+    exchange_rate_set_decimal(cmd->currency, rate_d);
+    mf_market_repo_save_exchange_rate_str(pool, cmd->currency, rate_str);
 
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "ok");
@@ -1060,25 +1061,23 @@ backfill_single_asset_internal(void*                    pool,
                     price_from_double(bars[i].prev_close, 8, asset_cur, &p_prev);
                 }
                 if (!currency_equals(bcur, asset_cur)) {
-                    double r_bar = exchange_rate_get_historical_or_latest(
-                        (csilk_db_pool_t*)pool, bcur, bars[i].date);
-                    double r_asset = exchange_rate_get_historical_or_latest(
-                        (csilk_db_pool_t*)pool, asset_cur, bars[i].date);
-                    if (r_bar > 0.0 && r_asset > 0.0) {
-                        decimal_t d_bar, d_ast, factor, prod, rounded;
-                        if (decimal_from_double(r_bar, 8, &d_bar) == DECIMAL_OK &&
-                            decimal_from_double(r_asset, 8, &d_ast) == DECIMAL_OK &&
-                            decimal_is_positive(d_ast) &&
-                            decimal_div(d_bar, d_ast, 8, ROUND_HALF_UP, &factor) == DECIMAL_OK) {
-                            if (decimal_mul(p_new.unit_price, factor, &prod) == DECIMAL_OK &&
-                                decimal_round(prod, 8, ROUND_HALF_UP, &rounded) == DECIMAL_OK) {
-                                p_new.unit_price = rounded;
-                            }
-                            if (decimal_is_positive(p_prev.unit_price) &&
-                                decimal_mul(p_prev.unit_price, factor, &prod) == DECIMAL_OK &&
-                                decimal_round(prod, 8, ROUND_HALF_UP, &rounded) == DECIMAL_OK) {
-                                p_prev.unit_price = rounded;
-                            }
+                    decimal_t d_bar = decimal_zero();
+                    decimal_t d_ast = decimal_zero();
+                    decimal_t factor, prod, rounded;
+                    if (exchange_rate_get_historical_or_latest_dec(
+                            (csilk_db_pool_t*)pool, bcur, bars[i].date, &d_bar) == 0 &&
+                        exchange_rate_get_historical_or_latest_dec(
+                            (csilk_db_pool_t*)pool, asset_cur, bars[i].date, &d_ast) == 0 &&
+                        decimal_is_positive(d_bar) && decimal_is_positive(d_ast) &&
+                        decimal_div(d_bar, d_ast, 8, ROUND_HALF_UP, &factor) == DECIMAL_OK) {
+                        if (decimal_mul(p_new.unit_price, factor, &prod) == DECIMAL_OK &&
+                            decimal_round(prod, 8, ROUND_HALF_UP, &rounded) == DECIMAL_OK) {
+                            p_new.unit_price = rounded;
+                        }
+                        if (decimal_is_positive(p_prev.unit_price) &&
+                            decimal_mul(p_prev.unit_price, factor, &prod) == DECIMAL_OK &&
+                            decimal_round(prod, 8, ROUND_HALF_UP, &rounded) == DECIMAL_OK) {
+                            p_prev.unit_price = rounded;
                         }
                     }
                 }
