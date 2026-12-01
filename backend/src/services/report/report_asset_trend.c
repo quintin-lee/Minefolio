@@ -218,14 +218,11 @@ report_asset_trend(void* pool, const report_query_t* q, report_result_t* out_res
                 }
             }
 
-            double unwound_val = money_to_double(unwound_m);
-            if (unwound_val < 0) {
-                unwound_val = 0;
+            if (money_is_negative(unwound_m)) {
+                unwound_m = money_zero(assets[a].currency);
             }
 
-            money_t safe_unwound;
-            money_from_double(unwound_val, assets[a].currency, &safe_unwound);
-            money_t cny_m = exchange_rate_convert_m(safe_unwound, cny_cur);
+            money_t cny_m = exchange_rate_convert_m(unwound_m, cny_cur);
 
             if (assets[a].is_liability) {
                 money_t next_sum;
@@ -243,12 +240,11 @@ report_asset_trend(void* pool, const report_query_t* q, report_result_t* out_res
         total_assets[k] = money_to_double(sum_assets_m);
         total_liabilities[k] = money_to_double(sum_liabs_m);
 
-        money_t nw_m;
-        if (money_sub(sum_assets_m, sum_liabs_m, &nw_m) == DECIMAL_OK) {
-            net_worth[k] = money_to_double(nw_m);
-        } else {
-            net_worth[k] = total_assets[k] - total_liabilities[k];
+        money_t nw_m = money_zero(cny_cur);
+        if (money_sub(sum_assets_m, sum_liabs_m, &nw_m) != DECIMAL_OK) {
+            nw_m = sum_assets_m;
         }
+        net_worth[k] = money_to_double(nw_m);
     }
 
     if (assets) {

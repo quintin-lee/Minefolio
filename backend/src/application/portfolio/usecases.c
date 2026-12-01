@@ -207,8 +207,12 @@ normalize_money_to_currency(void* pool, money_t* m, currency_t target_cur, const
     double r_dst =
         exchange_rate_get_historical_or_latest((csilk_db_pool_t*)pool, target_cur, tx_date);
     if (r_src > 0.0 && r_dst > 0.0) {
-        rate_t r;
-        if (rate_from_double(r_src / r_dst, 6, m->currency, target_cur, &r) == DECIMAL_OK) {
+        decimal_t d_src, d_dst, factor;
+        rate_t    r;
+        if (decimal_from_double(r_src, 8, &d_src) == DECIMAL_OK &&
+            decimal_from_double(r_dst, 8, &d_dst) == DECIMAL_OK && decimal_is_positive(d_dst) &&
+            decimal_div(d_src, d_dst, 8, ROUND_HALF_UP, &factor) == DECIMAL_OK) {
+            r = rate_from_decimal(factor, m->currency, target_cur);
             money_t conv;
             if (rate_convert_money(*m, r, &conv) == DECIMAL_OK) {
                 *m = conv;
@@ -233,10 +237,13 @@ normalize_price_to_currency(void* pool, price_t* p, currency_t target_cur, const
     double r_dst =
         exchange_rate_get_historical_or_latest((csilk_db_pool_t*)pool, target_cur, tx_date);
     if (r_src > 0.0 && r_dst > 0.0) {
-        double  converted = price_to_double(*p) * (r_src / r_dst);
-        price_t out;
-        if (price_from_double(converted, 4, target_cur, &out) == DECIMAL_OK) {
-            *p = out;
+        decimal_t d_src, d_dst, factor, prod, rounded;
+        if (decimal_from_double(r_src, 8, &d_src) == DECIMAL_OK &&
+            decimal_from_double(r_dst, 8, &d_dst) == DECIMAL_OK && decimal_is_positive(d_dst) &&
+            decimal_div(d_src, d_dst, 8, ROUND_HALF_UP, &factor) == DECIMAL_OK &&
+            decimal_mul(p->unit_price, factor, &prod) == DECIMAL_OK &&
+            decimal_round(prod, 8, ROUND_HALF_UP, &rounded) == DECIMAL_OK) {
+            *p = price_from_decimal(rounded, target_cur);
             return;
         }
     }
@@ -1178,17 +1185,15 @@ convert_daily_amount_to_base(money_t    amt,
                              currency_t base_cur,
                              double     row_fx_to_cny,
                              bool       has_cny_override,
-                             double     cny_override)
+                             money_t    cny_override)
 {
     if (currency_equals(row_cur, base_cur)) {
         return amt;
     }
     if (currency_equals(base_cur, CURRENCY_CNY)) {
         if (has_cny_override) {
-            money_t m;
-            if (money_from_double(cny_override, CURRENCY_CNY, &m) == DECIMAL_OK) {
-                return m;
-            }
+            cny_override.currency = CURRENCY_CNY;
+            return cny_override;
         }
         if (row_fx_to_cny > 0.0) {
             rate_t  r;
@@ -1296,7 +1301,6 @@ portfolio_usecase_get_daily_pnl_history(void*                        db_pool,
             price_t     row_prev_nv = db_get_price(r, "prev_net_value", rcur);
             price_t     row_nv = db_get_price(r, "net_value", rcur);
             double      raw_pnl = money_to_double(m_pnl);
-            double      raw_pnl_cny = money_to_double(m_pnl_cny);
             bool        est = db_get_int(r, "is_estimated") != 0;
             bool        item_opening = db_get_int(r, "is_opening_day") != 0;
             if (est) {
@@ -1307,11 +1311,11 @@ portfolio_usecase_get_daily_pnl_history(void*                        db_pool,
             }
 
             money_t conv_pnl =
-                convert_daily_amount_to_base(m_pnl, rcur, base_cur, fx_to_cny, true, raw_pnl_cny);
-            money_t conv_prev_mv =
-                convert_daily_amount_to_base(m_prev_mv, rcur, base_cur, fx_to_cny, false, 0.0);
-            money_t conv_mv =
-                convert_daily_amount_to_base(m_mv, rcur, base_cur, fx_to_cny, false, 0.0);
+                convert_daily_amount_to_base(m_pnl, rcur, base_cur, fx_to_cny, true, m_pnl_cny);
+            money_t conv_prev_mv = convert_daily_amount_to_base(
+                m_prev_mv, rcur, base_cur, fx_to_cny, false, money_zero(CURRENCY_CNY));
+            money_t conv_mv = convert_daily_amount_to_base(
+                m_mv, rcur, base_cur, fx_to_cny, false, money_zero(CURRENCY_CNY));
 
             money_add(day_pnl, conv_pnl, &day_pnl);
             money_add(day_prev_mv, conv_prev_mv, &day_prev_mv);

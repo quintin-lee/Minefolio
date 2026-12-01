@@ -12,6 +12,7 @@
 #include "common/db.h"
 #include "common/response.h"
 #include "core/financial/money.h"
+#include "core/financial/percentage.h"
 #include "core/financial/currency.h"
 #include "services/market/exchange_rate_service.h"
 #include <stdio.h>
@@ -29,8 +30,8 @@ parse_expense_period_parts(const char*      year_str,
                            bool*            out_has_month,
                            report_result_t* out_res)
 {
-    time_t    now = time(NULL);
-    struct tm tm_now_storage;
+    time_t     now = time(NULL);
+    struct tm  tm_now_storage;
     struct tm* tm_now = localtime_r(&now, &tm_now_storage);
 
     int year = tm_now ? (tm_now->tm_year + 1900) : 1970;
@@ -86,8 +87,8 @@ report_expense_monthly(void* pool, const report_query_t* q, report_result_t* out
     memset(out_res, 0, sizeof(*out_res));
 
     int year_val = 0, month_val = 0;
-    if (parse_expense_period_parts(
-            q->year, q->month, true, &year_val, &month_val, NULL, out_res) != 0) {
+    if (parse_expense_period_parts(q->year, q->month, true, &year_val, &month_val, NULL, out_res) !=
+        0) {
         return;
     }
     char date_pattern[32];
@@ -219,18 +220,20 @@ report_expense_monthly(void* pool, const report_query_t* q, report_result_t* out
         }
     }
 
-    double        total_income_d = money_to_double(income_m);
-    double        total_expense_d = money_to_double(expense_m);
     csilk_json_t* by_cat = csilk_json_array();
     for (int k = 0; k < cat_count; k++) {
-        double amt_d = money_to_double(cats[k].amount);
-        double denom =
-            (strcmp(cats[k].expense_type, "income") == 0) ? total_income_d : total_expense_d;
-        double        pct = denom > 0.0 ? mf_round_to_decimals(amt_d / denom * 100.0, 2) : 0.0;
+        money_t denom_m = (strcmp(cats[k].expense_type, "income") == 0) ? income_m : expense_m;
+        double  pct = 0.0;
+        if (money_is_positive(denom_m)) {
+            percentage_t pct_d;
+            if (percentage_calc(cats[k].amount, denom_m, 2, ROUND_HALF_UP, &pct_d) == DECIMAL_OK) {
+                pct = percentage_to_double(pct_d);
+            }
+        }
         csilk_json_t* item = csilk_json_object();
         csilk_json_add_string(item, "name", cats[k].name);
         csilk_json_add_string(item, "expense_type", cats[k].expense_type);
-        csilk_json_add_number(item, "amount", amt_d);
+        csilk_json_add_number(item, "amount", money_to_double(cats[k].amount));
         csilk_json_add_number(item, "pct", pct);
         csilk_json_array_append(by_cat, item);
     }

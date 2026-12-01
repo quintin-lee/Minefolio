@@ -1,6 +1,7 @@
 #include "infrastructure/repositories/asset_repo_impl.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "domain/account/rules.h"
+#include "core/financial/money.h"
 #include "common/db.h"
 #include "common/sql_builder.h"
 #include <stdio.h>
@@ -355,17 +356,28 @@ asset_update_basic(csilk_db_pool_t* pool,
     snprintf(val, sizeof(val), "%.6f", current_value);
 
     /* Fetch previous balance before update to detect manual balance adjustments */
-    double        prev_val = 0.0;
+    const char*   eff_cur_s = (currency && currency[0]) ? currency : "CNY";
+    currency_t    cur_t = currency_from_str(eff_cur_s);
+    money_t       prev_val_m = money_zero(cur_t);
     csilk_json_t* prev_row =
         csilk_db_query_param_json(pool,
-                                  "SELECT current_value FROM assets WHERE id=? AND user_id=?",
+                                  "SELECT CAST(current_value AS TEXT) AS current_value, currency "
+                                  "FROM assets WHERE id=? AND user_id=?",
                                   (const char*[]){idstr, uid, NULL});
     if (prev_row && csilk_json_array_size(prev_row) > 0) {
-        prev_val = db_get_num(csilk_json_array_get(prev_row, 0), "current_value");
+        const csilk_json_t* pr = csilk_json_array_get(prev_row, 0);
+        const char*         pcur_s = csilk_json_get_string(pr, "currency");
+        currency_t          pcur_t = currency_from_str((pcur_s && pcur_s[0]) ? pcur_s : eff_cur_s);
+        prev_val_m = db_get_money(pr, "current_value", pcur_t);
+        prev_val_m.currency = cur_t;
     }
     if (prev_row) {
         csilk_json_free(prev_row);
     }
+
+    money_t new_val_m;
+    money_from_double(current_value, cur_t, &new_val_m);
+    money_to_string(new_val_m, val, sizeof(val));
 
     csilk_json_t* res = csilk_db_query_param_json(
         pool,
@@ -388,9 +400,10 @@ asset_update_basic(csilk_db_pool_t* pool,
     }
 
     /* Record manual balance delta adjustment if value changed */
-    if (ok && fabs(current_value - prev_val) > 0.000001) {
+    money_t delta_m = money_zero(cur_t);
+    if (ok && money_sub(new_val_m, prev_val_m, &delta_m) == DECIMAL_OK && !money_is_zero(delta_m)) {
         char delta_str[64];
-        snprintf(delta_str, sizeof(delta_str), "%.6f", current_value - prev_val);
+        money_to_string(delta_m, delta_str, sizeof(delta_str));
         const char* adj_params[] = {
             idstr, uid, delta_str, val, "adjustment", "0", "Manual adjustment", NULL};
         csilk_json_t* adj_res =

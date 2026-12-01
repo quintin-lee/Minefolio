@@ -149,7 +149,7 @@ market_apply_quote_tx(void*                    pool,
     currency_t quote_cur =
         currency_from_str(q->currency[0] ? q->currency : currency_code(&asset_cur));
     price_t p_quote;
-    if (price_from_double(q->current_price, 4, quote_cur, &p_quote) != DECIMAL_OK) {
+    if (price_from_double(q->current_price, 8, quote_cur, &p_quote) != DECIMAL_OK) {
         db_tx_scope_rollback(db_pool, &scope);
         if (out_res) {
             out_res->code = 1004;
@@ -170,7 +170,7 @@ market_apply_quote_tx(void*                    pool,
             return -1;
         }
         decimal_t rounded_unit;
-        if (decimal_round(p_new.unit_price, 4, ROUND_HALF_UP, &rounded_unit) == DECIMAL_OK &&
+        if (decimal_round(p_new.unit_price, 8, ROUND_HALF_UP, &rounded_unit) == DECIMAL_OK &&
             decimal_is_positive(rounded_unit)) {
             p_new.unit_price = rounded_unit;
         }
@@ -179,14 +179,14 @@ market_apply_quote_tx(void*                    pool,
     price_t p_prev = price_zero(asset_cur);
     if (q->prev_close > 0.0) {
         price_t p_prev_q;
-        if (price_from_double(q->prev_close, 4, quote_cur, &p_prev_q) == DECIMAL_OK &&
+        if (price_from_double(q->prev_close, 8, quote_cur, &p_prev_q) == DECIMAL_OK &&
             decimal_is_positive(p_prev_q.unit_price)) {
             if (currency_equals(quote_cur, asset_cur)) {
                 p_prev = p_prev_q;
             } else {
                 p_prev = balance_convert_price_fx(p_prev_q, asset_cur, 0.0);
                 decimal_t rp;
-                if (decimal_round(p_prev.unit_price, 4, ROUND_HALF_UP, &rp) == DECIMAL_OK &&
+                if (decimal_round(p_prev.unit_price, 8, ROUND_HALF_UP, &rp) == DECIMAL_OK &&
                     decimal_is_positive(rp)) {
                     p_prev.unit_price = rp;
                 }
@@ -1043,26 +1043,34 @@ backfill_single_asset_internal(void*                    pool,
                 }
                 currency_t bcur = currency_from_str(
                     bars[i].currency[0] ? bars[i].currency : currency_code(&asset_cur));
-                double c_px = bars[i].close_price;
-                double p_px = bars[i].prev_close;
+                price_t p_new = price_zero(asset_cur);
+                price_t p_prev = price_zero(asset_cur);
+                price_from_double(bars[i].close_price, 8, asset_cur, &p_new);
+                if (bars[i].prev_close > 0.0) {
+                    price_from_double(bars[i].prev_close, 8, asset_cur, &p_prev);
+                }
                 if (!currency_equals(bcur, asset_cur)) {
                     double r_bar = exchange_rate_get_historical_or_latest(
                         (csilk_db_pool_t*)pool, bcur, bars[i].date);
                     double r_asset = exchange_rate_get_historical_or_latest(
                         (csilk_db_pool_t*)pool, asset_cur, bars[i].date);
                     if (r_bar > 0.0 && r_asset > 0.0) {
-                        double factor = r_bar / r_asset;
-                        c_px *= factor;
-                        if (p_px > 0.0) {
-                            p_px *= factor;
+                        decimal_t d_bar, d_ast, factor, prod, rounded;
+                        if (decimal_from_double(r_bar, 8, &d_bar) == DECIMAL_OK &&
+                            decimal_from_double(r_asset, 8, &d_ast) == DECIMAL_OK &&
+                            decimal_is_positive(d_ast) &&
+                            decimal_div(d_bar, d_ast, 8, ROUND_HALF_UP, &factor) == DECIMAL_OK) {
+                            if (decimal_mul(p_new.unit_price, factor, &prod) == DECIMAL_OK &&
+                                decimal_round(prod, 8, ROUND_HALF_UP, &rounded) == DECIMAL_OK) {
+                                p_new.unit_price = rounded;
+                            }
+                            if (decimal_is_positive(p_prev.unit_price) &&
+                                decimal_mul(p_prev.unit_price, factor, &prod) == DECIMAL_OK &&
+                                decimal_round(prod, 8, ROUND_HALF_UP, &rounded) == DECIMAL_OK) {
+                                p_prev.unit_price = rounded;
+                            }
                         }
                     }
-                }
-                price_t p_new = price_zero(asset_cur);
-                price_t p_prev = price_zero(asset_cur);
-                price_from_double(c_px, 4, asset_cur, &p_new);
-                if (p_px > 0.0) {
-                    price_from_double(p_px, 4, asset_cur, &p_prev);
                 }
                 if (mf_market_repo_record_price_history_ex(pool,
                                                            asset_id,

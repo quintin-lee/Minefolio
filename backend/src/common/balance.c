@@ -121,10 +121,13 @@ balance_convert_money_fx_checked(csilk_db_pool_t* pool,
         return -1;
     }
 
-    double    factor = src_to_cny / target_to_cny;
-    decimal_t f, prod;
+    decimal_t d_src, d_tgt, f;
+    decimal_t prod;
     money_t   out;
-    if (!isfinite(factor) || factor <= 0.0 || decimal_from_double(factor, 6, &f) != DECIMAL_OK ||
+    if (decimal_from_double(src_to_cny, 8, &d_src) != DECIMAL_OK ||
+        decimal_from_double(target_to_cny, 8, &d_tgt) != DECIMAL_OK ||
+        !decimal_is_positive(d_tgt) ||
+        decimal_div(d_src, d_tgt, 8, ROUND_HALF_UP, &f) != DECIMAL_OK || !decimal_is_positive(f) ||
         decimal_mul(delta.amount, f, &prod) != DECIMAL_OK ||
         decimal_round(prod, (int32_t)currency_precision(asset_cur), ROUND_HALF_UP, &out.amount) !=
             DECIMAL_OK) {
@@ -163,9 +166,11 @@ balance_convert_price_fx_checked(csilk_db_pool_t* pool,
         return -1;
     }
 
-    double    factor = src_to_cny / target_to_cny;
-    decimal_t f, prod, rounded;
-    if (!isfinite(factor) || factor <= 0.0 || decimal_from_double(factor, 8, &f) != DECIMAL_OK ||
+    decimal_t d_src, d_tgt, f, prod, rounded;
+    if (decimal_from_double(src_to_cny, 8, &d_src) != DECIMAL_OK ||
+        decimal_from_double(target_to_cny, 8, &d_tgt) != DECIMAL_OK ||
+        !decimal_is_positive(d_tgt) ||
+        decimal_div(d_src, d_tgt, 8, ROUND_HALF_UP, &f) != DECIMAL_OK || !decimal_is_positive(f) ||
         decimal_mul(price.unit_price, f, &prod) != DECIMAL_OK ||
         decimal_round(prod, 8, ROUND_HALF_UP, &rounded) != DECIMAL_OK) {
         return -1;
@@ -372,7 +377,7 @@ balance_apply_delta_m_impl(csilk_db_pool_t* pool,
                                balance_after_str,
                                source_type,
                                source_id_str,
-                               note ? note : "",
+                             note ? note : "",
                                NULL};
     csilk_json_t* res5 = csilk_db_query_param_json(
         pool,
@@ -493,12 +498,12 @@ has_newer_valuation_event(csilk_db_pool_t* pool,
             }
         }
     } else {
-        csilk_json_t* r = csilk_db_query_param_json(
-            pool,
-            "SELECT 1 FROM transactions "
-            "WHERE asset_id=? AND transaction_type IN ('buy', 'sell') "
-            "AND transaction_date > ? LIMIT 1",
-            (const char*[]){aid_str, tx_date, NULL});
+        csilk_json_t* r =
+            csilk_db_query_param_json(pool,
+                                      "SELECT 1 FROM transactions "
+                                      "WHERE asset_id=? AND transaction_type IN ('buy', 'sell') "
+                                      "AND transaction_date > ? LIMIT 1",
+                                      (const char*[]){aid_str, tx_date, NULL});
         if (r) {
             size_t n = csilk_json_array_size(r);
             csilk_json_free(r);
@@ -569,7 +574,7 @@ apply_position_fc_dated(csilk_db_pool_t* pool,
     }
     char owner_uid_str[32];
     snprintf(owner_uid_str, sizeof(owner_uid_str), "%lld", (long long)asset_owner_uid);
-    const char*         atype = csilk_json_get_string(pr, "asset_type");
+    const char* atype = csilk_json_get_string(pr, "asset_type");
     if (!is_investment_type(atype)) {
         csilk_json_free(pos);
         return 0;

@@ -98,15 +98,15 @@ asset_usecase_create(void* pool, const create_asset_cmd_t* cmd, asset_usecase_re
     }
 
     money_from_double(cmd->current_value, cur, &asset.current_value);
-    quantity_from_double(cmd->quantity, 4, &asset.quantity);
+    quantity_from_double(cmd->quantity, 8, &asset.quantity);
     money_from_double(cmd->cost_basis, cur, &asset.cost_basis);
-    price_from_double(cmd->net_value, 4, cur, &asset.net_value);
+    price_from_double(cmd->net_value, 8, cur, &asset.net_value);
 
     if (cmd->has_unit_cost && cmd->unit_cost > 0.0 && !money_is_positive(asset.cost_basis) &&
         quantity_is_positive(asset.quantity)) {
         price_t uc_p;
         money_t total_cb;
-        price_from_double(cmd->unit_cost, 4, cur, &uc_p);
+        price_from_double(cmd->unit_cost, 8, cur, &uc_p);
         if (price_times_quantity(uc_p, asset.quantity, &total_cb) == DECIMAL_OK) {
             asset.cost_basis = total_cb;
         }
@@ -304,32 +304,37 @@ asset_usecase_update(void* pool, const update_asset_cmd_t* cmd, asset_usecase_re
 
     if (is_investment &&
         (cmd->has_net_value || cmd->has_quantity || cmd->has_cost_basis || cmd->has_unit_cost)) {
-        double old_qty = db_get_num(cr, "quantity");
-        double old_cost = db_get_num(cr, "cost_basis");
-        double old_net = db_get_num(cr, "net_value");
-        double old_current = db_get_num(cr, "current_value");
-
-        double new_qty = cmd->has_quantity ? cmd->quantity : old_qty;
-        double new_net = cmd->has_net_value ? cmd->net_value : old_net;
-        double new_cost = cmd->has_cost_basis ? cmd->cost_basis : old_cost;
-
-        /* Pre-compute values before starting the transaction scope */
         currency_t asset_currency = currency_from_str(currency);
+        quantity_t old_qty_q = db_get_quantity(cr, "quantity");
+        money_t    old_cost_m = db_get_money(cr, "cost_basis", asset_currency);
+        price_t    old_net_p = db_get_price(cr, "net_value", asset_currency);
+        money_t    old_val_m = db_get_money(cr, "current_value", asset_currency);
 
-        quantity_t qty_obj;
-        quantity_from_double(new_qty, 4, &qty_obj);
+        quantity_t qty_obj = old_qty_q;
+        if (cmd->has_quantity) {
+            quantity_from_double(cmd->quantity, 8, &qty_obj);
+        }
 
-        if (cmd->has_unit_cost && !cmd->has_cost_basis && cmd->unit_cost >= 0.0 && new_qty > 0.0) {
+        price_t net_obj = old_net_p;
+        if (cmd->has_net_value) {
+            price_from_double(cmd->net_value, 8, asset_currency, &net_obj);
+        }
+
+        money_t cost_obj = old_cost_m;
+        if (cmd->has_cost_basis) {
+            money_from_double(cmd->cost_basis, asset_currency, &cost_obj);
+        } else if (cmd->has_unit_cost && cmd->unit_cost >= 0.0 && quantity_is_positive(qty_obj)) {
             price_t uc_obj;
             money_t uc_total;
-            price_from_double(cmd->unit_cost, 4, asset_currency, &uc_obj);
+            price_from_double(cmd->unit_cost, 8, asset_currency, &uc_obj);
             if (price_times_quantity(uc_obj, qty_obj, &uc_total) == DECIMAL_OK) {
-                new_cost = money_to_double(uc_total);
+                cost_obj = uc_total;
             }
         }
 
-        price_t net_obj;
-        price_from_double(new_net, 4, asset_currency, &net_obj);
+        double new_qty = quantity_to_double(qty_obj);
+        double new_net = price_to_double(net_obj);
+        double new_cost = money_to_double(cost_obj);
 
         /* Multiply: money_t (2 decimal places) = price_times_quantity(net_obj, qty_obj, &new_val_m) */
         money_t new_val_m;
@@ -339,9 +344,6 @@ asset_usecase_update(void* pool, const update_asset_cmd_t* cmd, asset_usecase_re
             snprintf(out_res->message, sizeof(out_res->message), "金额计算溢出");
             return -1;
         }
-
-        money_t old_val_m;
-        money_from_double(old_current, asset_currency, &old_val_m);
 
         money_t delta_m;
         if (money_sub(new_val_m, old_val_m, &delta_m) != DECIMAL_OK) {
@@ -431,8 +433,9 @@ asset_usecase_update(void* pool, const update_asset_cmd_t* cmd, asset_usecase_re
             price_t p_prev = price_zero(asset_currency);
             if (mf_market_repo_get_day_prev_price(db_pool, cmd->id, today_str, &p_prev) != 0 &&
                 mf_market_repo_get_prev_price(db_pool, cmd->id, today_str, &p_prev, NULL, 0) != 0 &&
-                old_net > 0.0 && fabs(new_net - old_net) > 1e-9) {
-                price_from_double(old_net, 4, asset_currency, &p_prev);
+                decimal_is_positive(old_net_p.unit_price) &&
+                decimal_cmp(net_obj.unit_price, old_net_p.unit_price) != 0) {
+                p_prev = old_net_p;
             }
             mf_market_repo_record_price_history_ex(
                 db_pool, cmd->id, today_str, net_obj, p_prev, asset_currency, false, "manual");

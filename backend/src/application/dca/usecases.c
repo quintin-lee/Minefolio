@@ -351,26 +351,30 @@ dca_usecase_confirm_execution(void*                              pool,
             return -1;
         }
     }
-    double      planned_amount = db_get_num(exec, "planned_amount");
-    double      target_net_val = db_get_num(exec, "target_net_value");
-    const char* period_date = csilk_json_get_string(exec, "period_date");
-
-    double actual_amount = cmd->actual_amount > 0.0 ? cmd->actual_amount : planned_amount;
-    double executed_price = cmd->executed_price > 0.0
-                                ? cmd->executed_price
-                                : (target_net_val > 0.0 ? target_net_val : 1.0);
-
     char cur_str[16] = "CNY";
     asset_get_currency(pool, target_asset_id, cur_str, sizeof(cur_str));
     currency_t target_cur = currency_from_str(cur_str);
 
+    const char* period_date = csilk_json_get_string(exec, "period_date");
+    money_t     planned_m = db_get_money(exec, "planned_amount", target_cur);
+    price_t     target_nv_p = db_get_price(exec, "target_net_value", target_cur);
+
     /* Calculate quantity */
-    money_t    actual_m;
-    price_t    price_p;
+    money_t actual_m = planned_m;
+    if (cmd->actual_amount > 0.0) {
+        money_from_double(cmd->actual_amount, target_cur, &actual_m);
+    }
+    price_t price_p =
+        decimal_is_positive(target_nv_p.unit_price) ? target_nv_p : price_zero(target_cur);
+    if (cmd->executed_price > 0.0) {
+        price_from_double(cmd->executed_price, 8, target_cur, &price_p);
+    } else if (!decimal_is_positive(price_p.unit_price)) {
+        price_from_double(1.0, 8, target_cur, &price_p);
+    }
     quantity_t qty_q;
-    money_from_double(actual_amount, target_cur, &actual_m);
-    price_from_double(executed_price, 4, target_cur, &price_p);
     money_div_price(actual_m, price_p, 8, ROUND_HALF_UP, &qty_q);
+    double actual_amount = money_to_double(actual_m);
+    double executed_price = price_to_double(price_p);
     double executed_quantity = quantity_to_double(qty_q);
 
     /* Execute Transaction within db_tx_scope block */

@@ -224,8 +224,10 @@ ledger_reverse_position_fallback(csilk_db_pool_t* pool,
                            : exchange_rate_get_historical_or_latest(pool, amount.currency, tx_date);
         double tgt_r = exchange_rate_get_historical_or_latest(pool, cur, tx_date);
         if (src_r > 0.0 && tgt_r > 0.0) {
-            decimal_t f, prod, rounded;
-            if (decimal_from_double(src_r / tgt_r, 6, &f) == DECIMAL_OK &&
+            decimal_t d_src, d_tgt, f, prod, rounded;
+            if (decimal_from_double(src_r, 8, &d_src) == DECIMAL_OK &&
+                decimal_from_double(tgt_r, 8, &d_tgt) == DECIMAL_OK && decimal_is_positive(d_tgt) &&
+                decimal_div(d_src, d_tgt, 8, ROUND_HALF_UP, &f) == DECIMAL_OK &&
                 decimal_mul(amount.amount, f, &prod) == DECIMAL_OK &&
                 decimal_round(prod, (int32_t)currency_precision(cur), ROUND_HALF_UP, &rounded) ==
                     DECIMAL_OK) {
@@ -244,8 +246,10 @@ ledger_reverse_position_fallback(csilk_db_pool_t* pool,
                            : exchange_rate_get_historical_or_latest(pool, fee.currency, tx_date);
         double tgt_r = exchange_rate_get_historical_or_latest(pool, cur, tx_date);
         if (src_r > 0.0 && tgt_r > 0.0) {
-            decimal_t f, prod, rounded;
-            if (decimal_from_double(src_r / tgt_r, 6, &f) == DECIMAL_OK &&
+            decimal_t d_src, d_tgt, f, prod, rounded;
+            if (decimal_from_double(src_r, 8, &d_src) == DECIMAL_OK &&
+                decimal_from_double(tgt_r, 8, &d_tgt) == DECIMAL_OK && decimal_is_positive(d_tgt) &&
+                decimal_div(d_src, d_tgt, 8, ROUND_HALF_UP, &f) == DECIMAL_OK &&
                 decimal_mul(fee.amount, f, &prod) == DECIMAL_OK &&
                 decimal_round(prod, (int32_t)currency_precision(cur), ROUND_HALF_UP, &rounded) ==
                     DECIMAL_OK) {
