@@ -39,3 +39,5 @@ int     account_count_assets(void* pool, int64_t user_id, int64_t account_id, in
 int     account_has_transactions(void* pool, int64_t user_id, int64_t account_id, int* out_flag);
 int64_t account_find_default(void* pool, int64_t user_id, int64_t ledger_id);
 int64_t account_create_default(void* pool, int64_t user_id, int64_t ledger_id);
+int     account_exists_name(
+    void* pool, int64_t user_id, int64_t ledger_id, const char* name, int64_t exclude_id);

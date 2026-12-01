@@ -232,6 +232,12 @@ account_usecase_create(void*                       pool,
         return -1;
     }
 
+    if (account_exists_name(db_pool, cmd->user_id, ledger_id, name, 0) > 0) {
+        out_res->code = 1004;
+        snprintf(out_res->message, sizeof(out_res->message), "当前账本下已存在同名账户");
+        return -1;
+    }
+
     int64_t id = account_insert(db_pool,
                                 cmd->user_id,
                                 ledger_id,
@@ -243,8 +249,13 @@ account_usecase_create(void*                       pool,
                                 cmd->note,
                                 cmd->sort_order);
     if (id <= 0) {
-        out_res->code = 1004;
-        snprintf(out_res->message, sizeof(out_res->message), "账户已存在或创建失败");
+        if (account_exists_name(db_pool, cmd->user_id, ledger_id, name, 0) > 0) {
+            out_res->code = 1004;
+            snprintf(out_res->message, sizeof(out_res->message), "当前账本下已存在同名账户");
+        } else {
+            out_res->code = 500;
+            snprintf(out_res->message, sizeof(out_res->message), "创建账户失败");
+        }
         return -1;
     }
 
@@ -285,6 +296,8 @@ account_usecase_update(void*                       pool,
 
     const csilk_json_t* cr = csilk_json_array_get(cur, 0);
     int64_t             ledger_id = db_get_int(cr, "ledger_id");
+    int64_t             owner_user_id = db_get_int(cr, "user_id");
+    int64_t             dup_uid = owner_user_id > 0 ? owner_user_id : cmd->user_id;
     int                 perm_chk = account_usecase_check_permission(
         db_pool, ledger_id, cmd->user_id, cmd->id, MF_ACCOUNT_ACTION_MANAGE);
     if (perm_chk != 0) {
@@ -314,6 +327,13 @@ account_usecase_update(void*                       pool,
         return -1;
     }
 
+    if (name && name[0] && account_exists_name(db_pool, dup_uid, ledger_id, name, cmd->id) > 0) {
+        csilk_json_free(cur);
+        out_res->code = 1004;
+        snprintf(out_res->message, sizeof(out_res->message), "当前账本下已存在同名账户");
+        return -1;
+    }
+
     int ok = account_update(db_pool,
                             cmd->user_id,
                             cmd->id,
@@ -327,12 +347,20 @@ account_usecase_update(void*                       pool,
                             cmd->has_sort_order,
                             cmd->has_archived,
                             cmd->archived);
-    csilk_json_free(cur);
     if (ok != 0) {
-        out_res->code = 1003;
-        snprintf(out_res->message, sizeof(out_res->message), "更新失败");
+        int is_dup = (name && name[0] &&
+                      account_exists_name(db_pool, dup_uid, ledger_id, name, cmd->id) > 0);
+        csilk_json_free(cur);
+        if (is_dup) {
+            out_res->code = 1004;
+            snprintf(out_res->message, sizeof(out_res->message), "当前账本下已存在同名账户");
+        } else {
+            out_res->code = 1003;
+            snprintf(out_res->message, sizeof(out_res->message), "账户不存在");
+        }
         return -1;
     }
+    csilk_json_free(cur);
 
     out_res->code = 0;
     out_res->id = cmd->id;
@@ -500,8 +528,8 @@ account_usecase_query_paged(void*          pool,
     ledger_get_user_role(db_pool, ledger_id, user_id, role, sizeof(role));
 
     int64_t       total = 0;
-    csilk_json_t* raw_rows =
-        account_list_paged(db_pool, user_id, ledger_id, include_archived != 0, page, page_size, &total);
+    csilk_json_t* raw_rows = account_list_paged(
+        db_pool, user_id, ledger_id, include_archived != 0, page, page_size, &total);
     if (!raw_rows) {
         *out_list = csilk_json_array();
         if (out_total) {

@@ -331,3 +331,36 @@ account_create_default(void* pool, int64_t user_id, int64_t ledger_id)
     }
     return id;
 }
+
+int
+account_exists_name(
+    void* pool, int64_t user_id, int64_t ledger_id, const char* name, int64_t exclude_id)
+{
+    if (!pool || user_id <= 0 || ledger_id <= 0 || !name || !name[0]) {
+        return 0;
+    }
+
+    char             sql[512];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb, "SELECT id FROM accounts WHERE user_id=? AND ledger_id=? AND name=?");
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, ledger_id);
+    mf_sql_bind_str(&qb, name);
+    if (exclude_id > 0) {
+        mf_sql_append(&qb, " AND id<>?");
+        mf_sql_bind_i64(&qb, exclude_id);
+    }
+    mf_sql_append(&qb, " LIMIT 1");
+    if (!mf_sql_ok(&qb)) {
+        return 0;
+    }
+
+    csilk_json_t* res =
+        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    int exists = (res && csilk_json_array_size(res) > 0) ? 1 : 0;
+    if (res) {
+        csilk_json_free(res);
+    }
+    return exists;
+}

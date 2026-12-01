@@ -94,3 +94,11 @@ int64_t account_find_default(void* pool, int64_t user_id, int64_t ledger_id);
  * @return 账户 id；失败 0
  */
 int64_t account_create_default(void* pool, int64_t user_id, int64_t ledger_id);
+
+/**
+ * @brief 检查用户在同一账本下是否已存在同名账户
+ * @param exclude_id 更新场景排除自身 id（创建场景传 0）
+ * @return >0: 已存在同名账户, 0: 不存在或查询失败
+ */
+int account_exists_name(
+    void* pool, int64_t user_id, int64_t ledger_id, const char* name, int64_t exclude_id);
