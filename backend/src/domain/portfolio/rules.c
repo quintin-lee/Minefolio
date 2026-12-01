@@ -322,6 +322,7 @@ mf_portfolio_rule_calc_daily_pnl(mf_holding_item_t*                items,
         it->nav_updated_today = (today_date && today_date[0] && it->nav_date[0] &&
                                  strcmp(it->nav_date, today_date) == 0);
         it->has_daily_pnl = false;
+        it->is_opening_day = false;
         it->prev_market_value = money_zero(it->currency);
         it->daily_pnl = money_zero(it->currency);
         it->daily_pnl_pct = 0.0;
@@ -329,6 +330,7 @@ mf_portfolio_rule_calc_daily_pnl(mf_holding_item_t*                items,
         quantity_t post_buy_qty = quantity_zero();
         quantity_t post_sell_qty = quantity_zero();
         quantity_t day_buy_qty = quantity_zero();
+        quantity_t opening_buy_qty = quantity_zero();
         money_t    day_buy_cost = money_zero(it->currency);
         quantity_t day_sell_qty = quantity_zero();
         money_t    day_sell_proceeds = money_zero(it->currency);
@@ -360,17 +362,21 @@ mf_portfolio_rule_calc_daily_pnl(mf_holding_item_t*                items,
                     if (!quantity_is_positive(ev->quantity)) {
                         continue;
                     }
-                    money_t amt = ev->amount;
-                    if (money_is_zero(amt) && decimal_is_positive(ev->price.unit_price) &&
-                        quantity_is_positive(ev->quantity)) {
-                        price_times_quantity(ev->price, ev->quantity, &amt);
+                    if (ev->is_opening) {
+                        quantity_add(opening_buy_qty, ev->quantity, &opening_buy_qty);
+                    } else {
+                        money_t amt = ev->amount;
+                        if (money_is_zero(amt) && decimal_is_positive(ev->price.unit_price) &&
+                            quantity_is_positive(ev->quantity)) {
+                            price_times_quantity(ev->price, ev->quantity, &amt);
+                        }
+                        money_t total_cost = amt;
+                        if (money_add(amt, ev->fee, &total_cost) != DECIMAL_OK) {
+                            continue;
+                        }
+                        quantity_add(day_buy_qty, ev->quantity, &day_buy_qty);
+                        money_add(day_buy_cost, total_cost, &day_buy_cost);
                     }
-                    money_t total_cost = amt;
-                    if (money_add(amt, ev->fee, &total_cost) != DECIMAL_OK) {
-                        continue;
-                    }
-                    quantity_add(day_buy_qty, ev->quantity, &day_buy_qty);
-                    money_add(day_buy_cost, total_cost, &day_buy_cost);
                 } else if (strcmp(ev->type, "sell") == 0) {
                     if (!quantity_is_positive(ev->quantity)) {
                         continue;
@@ -401,9 +407,10 @@ mf_portfolio_rule_calc_daily_pnl(mf_holding_item_t*                items,
             eval_qty = quantity_zero();
         }
 
-        /* 昨日持仓份额 = nav_date 当日收盘份额 - 当日买入份额 + 当日卖出份额 */
+        /* 昨日持仓份额 = nav_date 当日收盘份额 - 当日买入份额 - 当日补录期初份额 + 当日卖出份额 */
         quantity_t prev_qty = eval_qty;
         if (quantity_sub(prev_qty, day_buy_qty, &prev_qty) != DECIMAL_OK ||
+            quantity_sub(prev_qty, opening_buy_qty, &prev_qty) != DECIMAL_OK ||
             quantity_add(prev_qty, day_sell_qty, &prev_qty) != DECIMAL_OK ||
             quantity_is_negative(prev_qty)) {
             prev_qty = quantity_zero();
@@ -436,9 +443,16 @@ mf_portfolio_rule_calc_daily_pnl(mf_holding_item_t*                items,
             continue;
         }
 
-        /* 当日盈亏 = 今日市值 - 昨日市值 - 当日买入成本 + 当日卖出净得 + 当日分红 */
+        money_t opening_mv = money_zero(it->currency);
+        if (quantity_is_positive(opening_buy_qty) &&
+            price_times_quantity(it->net_value, opening_buy_qty, &opening_mv) != DECIMAL_OK) {
+            continue;
+        }
+
+        /* 当日盈亏 = 今日市值 - 当日补录期初市值 - 昨日市值 - 当日买入成本 + 当日卖出净得 + 当日分红 */
         money_t pnl = curr_mv;
-        if (money_sub(pnl, prev_mv_base, &pnl) != DECIMAL_OK ||
+        if (money_sub(pnl, opening_mv, &pnl) != DECIMAL_OK ||
+            money_sub(pnl, prev_mv_base, &pnl) != DECIMAL_OK ||
             money_sub(pnl, day_buy_cost, &pnl) != DECIMAL_OK ||
             money_add(pnl, day_sell_proceeds, &pnl) != DECIMAL_OK ||
             money_add(pnl, day_dividend, &pnl) != DECIMAL_OK) {
@@ -450,6 +464,8 @@ mf_portfolio_rule_calc_daily_pnl(mf_holding_item_t*                items,
             denom = prev_mv_base;
         }
 
+        it->is_opening_day = (!quantity_is_positive(prev_qty) && quantity_is_positive(eval_qty)) ||
+                             quantity_is_positive(opening_buy_qty);
         it->prev_market_value = denom;
         it->daily_pnl = pnl;
         if (money_is_positive(denom)) {
@@ -609,6 +625,7 @@ mf_portfolio_rule_replay_daily_pnl(int64_t                           asset_id,
                     dst->daily_pnl = item.daily_pnl;
                     dst->daily_pnl_pct = item.daily_pnl_pct;
                     dst->is_estimated = is_est;
+                    dst->is_opening_day = item.is_opening_day;
                 }
             }
         }

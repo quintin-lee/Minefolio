@@ -403,6 +403,7 @@ format_tx_rows(csilk_json_t* raw_rows)
         }
         csilk_json_add_string(
             item, "transaction_type", csilk_json_get_string(r, "transaction_type"));
+        csilk_json_add_bool(item, "is_opening", db_get_int(r, "is_opening") != 0);
         csilk_json_add_string(item, "source_type", csilk_json_get_string(r, "source_type"));
         csilk_json_add_string(item, "direction", csilk_json_get_string(r, "direction"));
         csilk_json_add_string(
@@ -528,7 +529,8 @@ tx_list(csilk_db_pool_t* pool,
         "SELECT "
         "t.id,t.user_id,t.asset_id,t.linked_asset_id,t.category_id,t.transaction_type,t.source_"
         "type,t.direction,t.linked_direction,t.amount,t.price_per_unit,t.quantity,t.currency,t."
-        "transaction_date,t.note,a.name as asset_name,la.name as linked_asset_name,c.name as "
+        "transaction_date,t.note,COALESCE(t.is_opening, 0) AS is_opening,"
+        "a.name as asset_name,la.name as linked_asset_name,c.name as "
         "category_name,u.username as operator_username," MF_RBAC_MASK_BALANCE_COL(
             "a") " AS mask_bal_a," MF_RBAC_MASK_BALANCE_COL("la") " AS mask_bal_la "
                                                                   "FROM transactions t LEFT JOIN "

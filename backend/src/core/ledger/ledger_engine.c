@@ -277,6 +277,7 @@ upsert_parent_tx_row(csilk_db_pool_t* pool,
     const char* ldir = NULL;
     const char* src_type = NULL;
     derive_tx_directions(tx, tx_type_str, &dir, &ldir, &src_type);
+    const char* opening_str = (tx->is_opening && strcmp(tx_type_str, "buy") == 0) ? "1" : "0";
 
     if (tx->id <= 0) {
         const char* parent_tx_str = "";
@@ -303,6 +304,7 @@ upsert_parent_tx_row(csilk_db_pool_t* pool,
                                     effective_date,
                                     tx->note ? tx->note : "",
                                     parent_tx_str,
+                                    opening_str,
                                     lid_str,
                                     ast_str,
                                     uid_str,
@@ -313,11 +315,11 @@ upsert_parent_tx_row(csilk_db_pool_t* pool,
             "INSERT INTO transactions (user_id, asset_id, linked_asset_id, category_id, "
             "source_type, transaction_type, direction, linked_direction, "
             "amount, price_per_unit, quantity, fee, currency, fx_rate_to_cny, "
-            "transaction_date, note, parent_tx_id, ledger_id) "
+            "transaction_date, note, parent_tx_id, is_opening, ledger_id) "
             "VALUES (?, ?, NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), NULLIF(CAST(NULLIF(?, '') AS "
             "BIGINT), 0), ?, ?, "
             "?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, "
-            "?, ?, NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), "
+            "?, ?, NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), ?, "
             "COALESCE(NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), (SELECT ledger_id FROM assets "
             "WHERE id = ?), "
             "(SELECT id FROM ledgers WHERE owner_id = ? AND is_default = 1))) "
@@ -353,6 +355,7 @@ upsert_parent_tx_row(csilk_db_pool_t* pool,
                                 cat_str,
                                 src_type,
                                 last_str,
+                                opening_str,
                                 id_str,
                                 uid_str,
                                 NULL};
@@ -364,7 +367,8 @@ upsert_parent_tx_row(csilk_db_pool_t* pool,
         "amount=?, price_per_unit=?, quantity=?, fee=?, currency=?, fx_rate_to_cny=?, "
         "transaction_date=?, note=?, category_id=NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), "
         "source_type=?, "
-        "linked_asset_id=NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0) "
+        "linked_asset_id=NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), "
+        "is_opening=? "
         "WHERE id=? AND user_id=? RETURNING id",
         upd_params);
 

@@ -117,7 +117,8 @@ tx_get_old(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
     return csilk_db_query_param_json(
         pool,
         "SELECT id, ledger_id, category_id, asset_id, linked_asset_id, transaction_type, amount, "
-        "price_per_unit, quantity, fee, currency, transaction_date, note FROM transactions "
+        "price_per_unit, quantity, fee, currency, transaction_date, note, "
+        "COALESCE(is_opening, 0) AS is_opening FROM transactions "
         "WHERE id=? AND user_id=?",
         (const char*[]){id_str, uid_str, NULL});
 }

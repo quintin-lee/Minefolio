@@ -21,6 +21,7 @@ typedef struct create_tx_cmd {
     const char* note;
     const char* date;
     const char* source_type;
+    bool        is_opening;
 } create_tx_cmd_t;
 
 /**
@@ -43,6 +44,8 @@ typedef struct update_tx_cmd {
     const char* currency;
     const char* note;
     const char* date;
+    bool        is_opening;
+    bool        has_is_opening;
 } update_tx_cmd_t;
 
 /**

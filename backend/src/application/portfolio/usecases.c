@@ -373,6 +373,7 @@ portfolio_usecase_get_holdings(void*                        db_pool,
         for (size_t j = 0; j < item_count; j++) {
             items[j].nav_updated_today = daily_items[j].nav_updated_today;
             items[j].has_daily_pnl = daily_items[j].has_daily_pnl;
+            items[j].is_opening_day = daily_items[j].is_opening_day;
             items[j].prev_market_value = daily_items[j].prev_market_value;
             items[j].daily_pnl = daily_items[j].daily_pnl;
             items[j].daily_pnl_pct = daily_items[j].daily_pnl_pct;
@@ -418,6 +419,7 @@ portfolio_usecase_get_holdings(void*                        db_pool,
         csilk_json_add_bool(h, "is_estimated", it->is_estimated);
         csilk_json_add_bool(h, "nav_updated_today", it->nav_updated_today);
         csilk_json_add_bool(h, "has_daily_pnl", it->has_daily_pnl);
+        csilk_json_add_bool(h, "is_opening_day", it->is_opening_day);
         csilk_json_add_number(
             h, "daily_pnl", mf_round_to_decimals(money_to_double(it->daily_pnl), 2));
         csilk_json_add_number(h, "daily_pnl_pct", mf_round_to_decimals(it->daily_pnl_pct, 2));
@@ -890,7 +892,8 @@ persist_daily_pnl_row(void*                               pool,
         currency_code(&asset_cur),
         fx_rate,
         mf_round_to_decimals(daily_pnl_cny, 2),
-        row->is_estimated);
+        row->is_estimated,
+        row->is_opening_day);
 }
 
 int
@@ -932,6 +935,7 @@ portfolio_usecase_compute_asset_daily_pnl(void*              pool,
             day_events[i].amount = db_get_money(r, "amount", ev_cur);
             day_events[i].price = db_get_price(r, "price_per_unit", ev_cur);
             day_events[i].fee = db_get_money(r, "fee", ev_cur);
+            day_events[i].is_opening = (db_get_int(r, "is_opening") != 0);
             normalize_trade_event_currency(pool, &day_events[i], io_item->currency);
         }
     }
@@ -987,6 +991,7 @@ portfolio_usecase_record_asset_daily_pnl(void*       pool,
     row.daily_pnl = item.daily_pnl;
     row.daily_pnl_pct = item.daily_pnl_pct;
     row.is_estimated = is_estimated;
+    row.is_opening_day = item.is_opening_day;
 
     return persist_daily_pnl_row(pool, user_id, ledger_id, asset_id, asset_cur, &row);
 }
@@ -1043,6 +1048,7 @@ portfolio_usecase_rebuild_asset_daily_pnl(
             events[i].amount = db_get_money(r, "amount", ev_cur);
             events[i].price = db_get_price(r, "price_per_unit", ev_cur);
             events[i].fee = db_get_money(r, "fee", ev_cur);
+            events[i].is_opening = (db_get_int(r, "is_opening") != 0);
             normalize_trade_event_currency(pool, &events[i], asset_cur);
 
             if (tp && strcmp(tp, "buy") == 0) {
@@ -1268,6 +1274,7 @@ portfolio_usecase_get_daily_pnl_history(void*                        db_pool,
         money_t       day_prev_mv = money_zero(base_cur);
         money_t       day_mv = money_zero(base_cur);
         bool          day_estimated = false;
+        bool          day_opening = false;
         csilk_json_t* items_arr = csilk_json_array();
 
         while (idx < n) {
@@ -1285,8 +1292,12 @@ portfolio_usecase_get_daily_pnl_history(void*                        db_pool,
             double      raw_prev_mv = db_get_num(r, "prev_market_value");
             double      raw_mv = db_get_num(r, "market_value");
             bool        est = db_get_int(r, "is_estimated") != 0;
+            bool        item_opening = db_get_int(r, "is_opening_day") != 0;
             if (est) {
                 day_estimated = true;
+            }
+            if (item_opening) {
+                day_opening = true;
             }
 
             money_t m_pnl, m_prev_mv, m_mv;
@@ -1326,6 +1337,7 @@ portfolio_usecase_get_daily_pnl_history(void*                        db_pool,
             csilk_json_add_number(
                 it, "daily_pnl_base", mf_round_to_decimals(money_to_double(conv_pnl), 2));
             csilk_json_add_bool(it, "is_estimated", est);
+            csilk_json_add_bool(it, "is_opening_day", item_opening);
             csilk_json_array_append(items_arr, it);
 
             idx++;
@@ -1339,23 +1351,27 @@ portfolio_usecase_get_daily_pnl_history(void*                        db_pool,
         }
 
         money_add(period_pnl, day_pnl, &period_pnl);
-        if (money_is_positive(day_pnl)) {
-            win_days++;
-        } else if (money_is_negative(day_pnl)) {
-            loss_days++;
-        } else {
-            flat_days++;
-        }
+        bool pure_opening_zero_day =
+            day_opening && money_is_zero(day_prev_mv) && money_is_zero(day_pnl);
+        if (!pure_opening_zero_day) {
+            if (money_is_positive(day_pnl)) {
+                win_days++;
+            } else if (money_is_negative(day_pnl)) {
+                loss_days++;
+            } else {
+                flat_days++;
+            }
 
-        if (!has_max_gain || money_cmp(day_pnl, max_gain_val) > 0) {
-            has_max_gain = true;
-            max_gain_val = day_pnl;
-            snprintf(max_gain_date, sizeof(max_gain_date), "%.*s", 10, cur_date);
-        }
-        if (!has_max_loss || money_cmp(day_pnl, max_loss_val) < 0) {
-            has_max_loss = true;
-            max_loss_val = day_pnl;
-            snprintf(max_loss_date, sizeof(max_loss_date), "%.*s", 10, cur_date);
+            if (!has_max_gain || money_cmp(day_pnl, max_gain_val) > 0) {
+                has_max_gain = true;
+                max_gain_val = day_pnl;
+                snprintf(max_gain_date, sizeof(max_gain_date), "%.*s", 10, cur_date);
+            }
+            if (!has_max_loss || money_cmp(day_pnl, max_loss_val) < 0) {
+                has_max_loss = true;
+                max_loss_val = day_pnl;
+                snprintf(max_loss_date, sizeof(max_loss_date), "%.*s", 10, cur_date);
+            }
         }
 
         csilk_json_t* day_obj = csilk_json_object();
@@ -1368,6 +1384,7 @@ portfolio_usecase_get_daily_pnl_history(void*                        db_pool,
         csilk_json_add_number(
             day_obj, "prev_market_value", mf_round_to_decimals(money_to_double(day_prev_mv), 2));
         csilk_json_add_bool(day_obj, "is_estimated", day_estimated);
+        csilk_json_add_bool(day_obj, "is_opening_day", day_opening);
         csilk_json_add_array(day_obj, "items", items_arr);
         csilk_json_array_append(days_arr, day_obj);
     }

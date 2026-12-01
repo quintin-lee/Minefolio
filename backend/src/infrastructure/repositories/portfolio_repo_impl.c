@@ -148,7 +148,8 @@ mf_portfolio_repo_get_trade_events(void*                        db_pool,
                   "SELECT t.id, t.asset_id, t.transaction_type, "
                   "CAST(t.transaction_date AS TEXT) AS transaction_date, "
                   "t.quantity, t.amount, "
-                  "t.price_per_unit, t.fee, t.currency FROM transactions t ");
+                  "t.price_per_unit, t.fee, t.currency, "
+                  "COALESCE(t.is_opening, 0) AS is_opening FROM transactions t ");
     mf_sql_append(&qb,
                   ledger_id > 0 ? "JOIN assets a ON t.asset_id = a.id WHERE "
                                 : "LEFT JOIN assets a ON t.asset_id = a.id WHERE ");
@@ -200,6 +201,7 @@ mf_portfolio_repo_get_trade_events(void*                        db_pool,
         events[i].amount = db_get_money(row, "amount", cur);
         events[i].price = db_get_price(row, "price_per_unit", cur);
         events[i].fee = db_get_money(row, "fee", cur);
+        events[i].is_opening = (db_get_int(row, "is_opening") != 0);
     }
 
     csilk_json_free(tx_rows);
@@ -471,9 +473,9 @@ portfolio_repo_get_latest_nav_pairs(void* pool, int64_t user_id, int64_t ledger_
     append_asset_scope(&qb, user_id, ledger_id);
     mf_sql_append(&qb,
                   " AND c.asset_type IN ('stock','fund','bond','crypto') "
-                  "AND " MF_RBAC_ASSET_UNMASKED_SQL("a")
-                  ") SELECT asset_id, price_date, price, prev_price, is_estimated, rn "
-                  "FROM ranked WHERE rn <= 2 ORDER BY asset_id ASC, rn ASC");
+                  "AND " MF_RBAC_ASSET_UNMASKED_SQL(
+                      "a") ") SELECT asset_id, price_date, price, prev_price, is_estimated, rn "
+                           "FROM ranked WHERE rn <= 2 ORDER BY asset_id ASC, rn ASC");
     mf_sql_bind_i64(&qb, user_id);
     mf_sql_bind_i64(&qb, user_id);
     if (!mf_sql_ok(&qb)) {
@@ -497,7 +499,8 @@ portfolio_repo_get_asset_day_trades(void*       pool,
     mf_sql_append(&qb,
                   "SELECT t.asset_id, t.transaction_type, "
                   "CAST(t.transaction_date AS TEXT) AS transaction_date, "
-                  "t.quantity, t.amount, t.price_per_unit, t.fee, t.currency "
+                  "t.quantity, t.amount, t.price_per_unit, t.fee, t.currency, "
+                  "COALESCE(t.is_opening, 0) AS is_opening "
                   "FROM transactions t "
                   "WHERE t.user_id = ? AND t.asset_id = ? "
                   "AND substr(CAST(t.transaction_date AS TEXT), 1, 10) = ? "
@@ -528,43 +531,53 @@ portfolio_repo_upsert_daily_pnl(void*       pool,
                                 const char* currency,
                                 double      fx_rate_to_cny,
                                 double      daily_pnl_cny,
-                                bool        is_estimated)
+                                bool        is_estimated,
+                                bool        is_opening_day)
 {
     if (!pool || user_id <= 0 || asset_id <= 0 || !pnl_date || !pnl_date[0]) {
         return -1;
     }
-    char             sql[3072];
+    char             sql[3584];
     mf_sql_builder_t qb;
     mf_sql_init(&qb, sql, sizeof(sql));
-    mf_sql_append(&qb,
-                  "INSERT INTO holding_daily_pnl "
-                  "(user_id, ledger_id, asset_id, pnl_date, quantity, prev_net_value, net_value, "
-                  "prev_market_value, market_value, daily_pnl, daily_pnl_pct, currency, "
-                  "fx_rate_to_cny, daily_pnl_cny, is_estimated, updated_at) "
-                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP) "
-                  "ON CONFLICT(user_id, asset_id, pnl_date) DO UPDATE SET "
-                  "ledger_id = EXCLUDED.ledger_id, "
-                  "quantity = CASE WHEN holding_daily_pnl.is_estimated = 0 AND "
-                  "EXCLUDED.is_estimated = 1 THEN holding_daily_pnl.quantity ELSE EXCLUDED.quantity END, "
-                  "prev_net_value = CASE WHEN holding_daily_pnl.is_estimated = 0 AND "
-                  "EXCLUDED.is_estimated = 1 THEN holding_daily_pnl.prev_net_value ELSE EXCLUDED.prev_net_value END, "
-                  "net_value = CASE WHEN holding_daily_pnl.is_estimated = 0 AND "
-                  "EXCLUDED.is_estimated = 1 THEN holding_daily_pnl.net_value ELSE EXCLUDED.net_value END, "
-                  "prev_market_value = CASE WHEN holding_daily_pnl.is_estimated = 0 AND "
-                  "EXCLUDED.is_estimated = 1 THEN holding_daily_pnl.prev_market_value ELSE EXCLUDED.prev_market_value END, "
-                  "market_value = CASE WHEN holding_daily_pnl.is_estimated = 0 AND "
-                  "EXCLUDED.is_estimated = 1 THEN holding_daily_pnl.market_value ELSE EXCLUDED.market_value END, "
-                  "daily_pnl = CASE WHEN holding_daily_pnl.is_estimated = 0 AND "
-                  "EXCLUDED.is_estimated = 1 THEN holding_daily_pnl.daily_pnl ELSE EXCLUDED.daily_pnl END, "
-                  "daily_pnl_pct = CASE WHEN holding_daily_pnl.is_estimated = 0 AND "
-                  "EXCLUDED.is_estimated = 1 THEN holding_daily_pnl.daily_pnl_pct ELSE EXCLUDED.daily_pnl_pct END, "
-                  "currency = EXCLUDED.currency, "
-                  "fx_rate_to_cny = EXCLUDED.fx_rate_to_cny, "
-                  "daily_pnl_cny = CASE WHEN holding_daily_pnl.is_estimated = 0 AND "
-                  "EXCLUDED.is_estimated = 1 THEN holding_daily_pnl.daily_pnl_cny ELSE EXCLUDED.daily_pnl_cny END, "
-                  "is_estimated = CASE WHEN holding_daily_pnl.is_estimated = 0 AND "
-                  "EXCLUDED.is_estimated = 1 THEN 0 ELSE EXCLUDED.is_estimated END, "
-                  "updated_at = CURRENT_TIMESTAMP");
+    mf_sql_append(
+        &qb,
+        "INSERT INTO holding_daily_pnl "
+        "(user_id, ledger_id, asset_id, pnl_date, quantity, prev_net_value, net_value, "
+        "prev_market_value, market_value, daily_pnl, daily_pnl_pct, currency, "
+        "fx_rate_to_cny, daily_pnl_cny, is_estimated, is_opening_day, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP) "
+        "ON CONFLICT(user_id, asset_id, pnl_date) DO UPDATE SET "
+        "ledger_id = EXCLUDED.ledger_id, "
+        "quantity = CASE WHEN holding_daily_pnl.is_estimated = 0 AND "
+        "EXCLUDED.is_estimated = 1 THEN holding_daily_pnl.quantity ELSE EXCLUDED.quantity END, "
+        "prev_net_value = CASE WHEN holding_daily_pnl.is_estimated = 0 AND "
+        "EXCLUDED.is_estimated = 1 THEN holding_daily_pnl.prev_net_value ELSE "
+        "EXCLUDED.prev_net_value END, "
+        "net_value = CASE WHEN holding_daily_pnl.is_estimated = 0 AND "
+        "EXCLUDED.is_estimated = 1 THEN holding_daily_pnl.net_value ELSE EXCLUDED.net_value END, "
+        "prev_market_value = CASE WHEN holding_daily_pnl.is_estimated = 0 AND "
+        "EXCLUDED.is_estimated = 1 THEN holding_daily_pnl.prev_market_value ELSE "
+        "EXCLUDED.prev_market_value END, "
+        "market_value = CASE WHEN holding_daily_pnl.is_estimated = 0 AND "
+        "EXCLUDED.is_estimated = 1 THEN holding_daily_pnl.market_value ELSE EXCLUDED.market_value "
+        "END, "
+        "daily_pnl = CASE WHEN holding_daily_pnl.is_estimated = 0 AND "
+        "EXCLUDED.is_estimated = 1 THEN holding_daily_pnl.daily_pnl ELSE EXCLUDED.daily_pnl END, "
+        "daily_pnl_pct = CASE WHEN holding_daily_pnl.is_estimated = 0 AND "
+        "EXCLUDED.is_estimated = 1 THEN holding_daily_pnl.daily_pnl_pct ELSE "
+        "EXCLUDED.daily_pnl_pct END, "
+        "currency = EXCLUDED.currency, "
+        "fx_rate_to_cny = EXCLUDED.fx_rate_to_cny, "
+        "daily_pnl_cny = CASE WHEN holding_daily_pnl.is_estimated = 0 AND "
+        "EXCLUDED.is_estimated = 1 THEN holding_daily_pnl.daily_pnl_cny ELSE "
+        "EXCLUDED.daily_pnl_cny END, "
+        "is_estimated = CASE WHEN holding_daily_pnl.is_estimated = 0 AND "
+        "EXCLUDED.is_estimated = 1 THEN 0 ELSE EXCLUDED.is_estimated END, "
+        "is_opening_day = CASE WHEN holding_daily_pnl.is_estimated = 0 AND "
+        "EXCLUDED.is_estimated = 1 THEN holding_daily_pnl.is_opening_day ELSE "
+        "EXCLUDED.is_opening_day END, "
+        "updated_at = CURRENT_TIMESTAMP");
     mf_sql_bind_i64(&qb, user_id);
     mf_sql_bind_i64(&qb, ledger_id > 0 ? ledger_id : 0);
     mf_sql_bind_i64(&qb, asset_id);
@@ -580,6 +593,7 @@ portfolio_repo_upsert_daily_pnl(void*       pool,
     mf_sql_bind_f64(&qb, "%.6f", fx_rate_to_cny > 0.0 ? fx_rate_to_cny : 1.0);
     mf_sql_bind_f64(&qb, "%.2f", daily_pnl_cny);
     mf_sql_bind_int(&qb, is_estimated ? 1 : 0);
+    mf_sql_bind_int(&qb, is_opening_day ? 1 : 0);
     if (!mf_sql_ok(&qb)) {
         return -1;
     }
@@ -605,15 +619,15 @@ portfolio_repo_get_daily_pnl_history(void*       pool,
                   "c.asset_type, d.quantity, d.prev_net_value, d.net_value, "
                   "d.prev_market_value, d.market_value, d.daily_pnl, d.daily_pnl_pct, "
                   "d.currency, d.fx_rate_to_cny, d.daily_pnl_cny, "
-                  "COALESCE(d.is_estimated, 0) AS is_estimated "
+                  "COALESCE(d.is_estimated, 0) AS is_estimated, "
+                  "COALESCE(d.is_opening_day, 0) AS is_opening_day "
                   "FROM holding_daily_pnl d "
                   "JOIN assets a ON d.asset_id = a.id "
                   "JOIN categories c ON a.category_id = c.id "
                   "WHERE ");
     append_asset_scope(&qb, user_id, ledger_id);
-    mf_sql_append(&qb,
-                  " AND " MF_RBAC_ASSET_UNMASKED_SQL("a")
-                  " AND d.pnl_date >= ? AND d.pnl_date <= ?");
+    mf_sql_append(
+        &qb, " AND " MF_RBAC_ASSET_UNMASKED_SQL("a") " AND d.pnl_date >= ? AND d.pnl_date <= ?");
     mf_sql_bind_i64(&qb, user_id);
     mf_sql_bind_i64(&qb, user_id);
     mf_sql_bind_str(&qb, (start_date && start_date[0]) ? start_date : "1970-01-01");
@@ -641,7 +655,8 @@ portfolio_repo_get_asset_all_trades(void* pool, int64_t user_id, int64_t asset_i
     mf_sql_append(&qb,
                   "SELECT t.asset_id, t.transaction_type, "
                   "substr(CAST(t.transaction_date AS TEXT), 1, 10) AS transaction_date, "
-                  "t.quantity, t.amount, t.price_per_unit, t.fee, t.currency "
+                  "t.quantity, t.amount, t.price_per_unit, t.fee, t.currency, "
+                  "COALESCE(t.is_opening, 0) AS is_opening "
                   "FROM transactions t "
                   "WHERE t.user_id = ? AND t.asset_id = ? "
                   "AND (t.parent_tx_id IS NULL OR t.parent_tx_id = 0) "
@@ -784,11 +799,11 @@ portfolio_repo_get_asset_latest_price_date(void* pool, int64_t asset_id, char ou
     }
     char astr[32];
     snprintf(astr, sizeof(astr), "%lld", (long long)asset_id);
-    csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
-        "SELECT MAX(CAST(price_date AS TEXT)) AS latest_date "
-        "FROM asset_price_history WHERE asset_id = ?",
-        (const char*[]){astr, NULL});
+    csilk_json_t* rows =
+        csilk_db_query_param_json((csilk_db_pool_t*)pool,
+                                  "SELECT MAX(CAST(price_date AS TEXT)) AS latest_date "
+                                  "FROM asset_price_history WHERE asset_id = ?",
+                                  (const char*[]){astr, NULL});
     int rc = -1;
     if (rows && csilk_json_array_size(rows) > 0) {
         const char* ld = csilk_json_get_string(csilk_json_array_get(rows, 0), "latest_date");

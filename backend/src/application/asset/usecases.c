@@ -774,6 +774,7 @@ asset_usecase_get(
                                 mf_round_to_decimals(money_to_double(hit.daily_pnl), 2));
                             csilk_json_add_number(
                                 resp, "daily_pnl_pct", mf_round_to_decimals(hit.daily_pnl_pct, 2));
+                            csilk_json_add_bool(resp, "is_opening_day", hit.is_opening_day);
                         }
                     }
                 }

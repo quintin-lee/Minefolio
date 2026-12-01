@@ -74,7 +74,8 @@ int portfolio_repo_upsert_daily_pnl(void*       pool,
                                     const char* currency,
                                     double      fx_rate_to_cny,
                                     double      daily_pnl_cny,
-                                    bool        is_estimated);
+                                    bool        is_estimated,
+                                    bool        is_opening_day);
 
 /**
  * @brief 查询 [start_date, end_date] 区间内持仓每日盈亏记录（按日期、资产升序）

@@ -53,6 +53,8 @@ api_transactions_create(csilk_ctx_t* c)
         .note = csilk_json_get_string(body, "note"),
         .date = csilk_json_get_string(body, "transaction_date"),
         .source_type = src_type,
+        .is_opening =
+            (csilk_json_get_bool(body, "is_opening") || db_get_int(body, "is_opening") != 0),
     };
 
     tx_usecase_result_t res = {0};
@@ -107,6 +109,7 @@ api_transactions_update(csilk_ctx_t* c)
 
     const csilk_json_t* aid_node = csilk_json_get(body, "asset_id");
     const csilk_json_t* laid_node = csilk_json_get(body, "linked_asset_id");
+    const csilk_json_t* opening_node = csilk_json_get(body, "is_opening");
 
     update_tx_cmd_t cmd = {
         .user_id = user_id,
@@ -125,6 +128,9 @@ api_transactions_update(csilk_ctx_t* c)
         .currency = csilk_json_get_string(body, "currency"),
         .note = csilk_json_get_string(body, "note"),
         .date = csilk_json_get_string(body, "transaction_date"),
+        .is_opening =
+            (csilk_json_get_bool(body, "is_opening") || db_get_int(body, "is_opening") != 0),
+        .has_is_opening = (opening_node != NULL),
     };
 
     tx_usecase_result_t res = {0};

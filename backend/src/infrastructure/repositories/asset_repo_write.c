@@ -326,7 +326,8 @@ asset_transactions(csilk_db_pool_t* pool, int64_t user_id, int64_t caller_user_i
             pool,
             "SELECT "
             "t.id,t.asset_id,t.transaction_type,t.amount,t.quantity,t.price_per_unit,t.currency,"
-            "t.transaction_date,t.note,t.created_at FROM transactions t "
+            "t.transaction_date,t.note,COALESCE(t.is_opening, 0) AS is_opening,t.created_at FROM "
+            "transactions t "
             "WHERE t.asset_id=? AND (t.user_id=? OR EXISTS ("
             "  SELECT 1 FROM assets a JOIN ledger_members lm ON lm.ledger_id=a.ledger_id "
             "  WHERE a.id=t.asset_id AND lm.user_id=?"
@@ -337,7 +338,8 @@ asset_transactions(csilk_db_pool_t* pool, int64_t user_id, int64_t caller_user_i
         pool,
         "SELECT "
         "id,asset_id,transaction_type,amount,quantity,price_per_unit,currency,transaction_date,"
-        "note,created_at FROM transactions WHERE asset_id=? AND user_id IN (?,?) ORDER BY "
+        "note,COALESCE(is_opening, 0) AS is_opening,created_at FROM transactions WHERE asset_id=? "
+        "AND user_id IN (?,?) ORDER BY "
         "transaction_date DESC",
         (const char*[]){aid, uid, caller_uid, NULL});
 }

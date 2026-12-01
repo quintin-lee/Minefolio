@@ -266,6 +266,7 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
         .tx_date = cmd->date,
         .note = cmd->note,
         .parent_tx_id = 0,
+        .is_opening = (strcmp(cmd->type, "buy") == 0) ? cmd->is_opening : false,
     };
 
     if (ledger_apply_tx(pool, &ltx) != 0) {
@@ -594,6 +595,10 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
     }
 
     /* 2. 应用新交易状态 */
+    bool target_is_opening =
+        (strcmp(type, "buy") == 0)
+            ? (cmd->has_is_opening ? cmd->is_opening : (db_get_int(old_row, "is_opening") != 0))
+            : false;
 
     ledger_tx_t ltx = {
         .id = cmd->tx_id,
@@ -611,6 +616,7 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
         .tx_date = date,
         .note = note,
         .parent_tx_id = 0,
+        .is_opening = target_is_opening,
     };
 
     if (ledger_apply_tx((csilk_db_pool_t*)pool, &ltx) != 0) {
@@ -652,10 +658,9 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
     bool new_affects = (target_asset_id > 0 && is_daily_pnl_tx_type(new_type_buf) && new_ymd[0]);
     if (old_asset_id == target_asset_id) {
         if (old_affects || new_affects) {
-            const char* from_d =
-                (old_ymd[0] && new_ymd[0])
-                    ? (strcmp(old_ymd, new_ymd) <= 0 ? old_ymd : new_ymd)
-                    : (old_ymd[0] ? old_ymd : new_ymd);
+            const char* from_d = (old_ymd[0] && new_ymd[0])
+                                     ? (strcmp(old_ymd, new_ymd) <= 0 ? old_ymd : new_ymd)
+                                     : (old_ymd[0] ? old_ymd : new_ymd);
             portfolio_usecase_rebuild_asset_daily_pnl(
                 pool, cmd->user_id, target_asset_id, from_d, NULL);
         }
