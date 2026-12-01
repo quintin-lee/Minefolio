@@ -6,6 +6,7 @@
 #include "csilk/core/server/server.h"
 #include "common/db.h"
 #include "common/sql_builder.h"
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -267,17 +268,19 @@ mf_ai_trace_save(csilk_db_pool_t* pool, ai_trace_t* t)
      * （input_messages/output_content 行宽大）。插入后才裁剪，避免「先裁后插」
      * 使表恒为 N+1 行的偏差。 */
     {
-        static int retention_rows = -1;
-        if (retention_rows < 0) {
+        static _Atomic int retention_rows = -1;
+        int                limit = atomic_load_explicit(&retention_rows, memory_order_acquire);
+        if (limit < 0) {
             const char* env_rows = getenv("MINEFOLIO_TRACE_RETENTION_ROWS");
-            retention_rows = (env_rows && env_rows[0]) ? atoi(env_rows) : 0;
-            if (retention_rows < 1) {
-                retention_rows = 0;
+            limit = (env_rows && env_rows[0]) ? atoi(env_rows) : 0;
+            if (limit < 1) {
+                limit = 0;
             }
+            atomic_store_explicit(&retention_rows, limit, memory_order_release);
         }
-        if (retention_rows > 0) {
+        if (limit > 0) {
             char limit_s[32];
-            snprintf(limit_s, sizeof(limit_s), "%d", retention_rows);
+            snprintf(limit_s, sizeof(limit_s), "%d", limit);
             csilk_json_t* pr = csilk_db_query_param_json(
                 pool,
                 "DELETE FROM ai_traces WHERE user_id=? AND id NOT IN "
@@ -288,7 +291,7 @@ mf_ai_trace_save(csilk_db_pool_t* pool, ai_trace_t* t)
             if (purged > 0) {
                 CSILK_LOG_I("trace retention purged=%d rows (limit=%d, user=%s)",
                             purged,
-                            retention_rows,
+                            limit,
                             uid);
             }
             if (pr) {

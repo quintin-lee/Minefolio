@@ -538,6 +538,7 @@ exec_confirm_proposed_create_asset(const ai_tool_t*         tool,
         return verr;
     }
 
+    char               cv_buf[64], q_buf[64], cb_buf[64], uc_buf[64], nv_buf[64];
     create_asset_cmd_t cmd = {
         .user_id = ctx->user_id,
         .ledger_id = db_get_int(args, "ledger_id"),
@@ -545,11 +546,16 @@ exec_confirm_proposed_create_asset(const ai_tool_t*         tool,
         .account_id = db_get_int(args, "account_id"),
         .name = csilk_json_get_string(args, "name"),
         .current_value = db_get_num(args, "current_value"),
+        .current_value_str = db_get_decimal_str(args, "current_value", cv_buf, sizeof(cv_buf)),
         .currency = csilk_json_get_string(args, "currency"),
         .note = csilk_json_get_string(args, "note"),
         .quantity = db_get_num(args, "quantity"),
+        .quantity_str = db_get_decimal_str(args, "quantity", q_buf, sizeof(q_buf)),
         .cost_basis = db_get_num(args, "cost_basis"),
+        .cost_basis_str = db_get_decimal_str(args, "cost_basis", cb_buf, sizeof(cb_buf)),
+        .unit_cost_str = db_get_decimal_str(args, "unit_cost", uc_buf, sizeof(uc_buf)),
         .net_value = db_get_num(args, "net_value"),
+        .net_value_str = db_get_decimal_str(args, "net_value", nv_buf, sizeof(nv_buf)),
         .symbol = csilk_json_get_string(args, "symbol"),
     };
     asset_usecase_result_t ares = {0};
@@ -676,20 +682,26 @@ exec_confirm_proposed_update_asset(const ai_tool_t*         tool,
         return verr;
     }
 
+    char               cv_buf[64], q_buf[64], cb_buf[64], uc_buf[64], nv_buf[64];
     update_asset_cmd_t cmd = {
         .user_id = ctx->user_id,
         .id = db_get_int(args, "id"),
         .name = csilk_json_get_string(args, "name"),
         .current_value = db_get_num(args, "current_value"),
+        .current_value_str = db_get_decimal_str(args, "current_value", cv_buf, sizeof(cv_buf)),
         .currency = csilk_json_get_string(args, "currency"),
         .symbol = csilk_json_get_string(args, "symbol"),
         .note = csilk_json_get_string(args, "note"),
         .has_quantity = csilk_json_get_bool(args, "has_quantity"),
         .quantity = db_get_num(args, "quantity"),
+        .quantity_str = db_get_decimal_str(args, "quantity", q_buf, sizeof(q_buf)),
         .has_cost_basis = csilk_json_get_bool(args, "has_cost_basis"),
         .cost_basis = db_get_num(args, "cost_basis"),
+        .cost_basis_str = db_get_decimal_str(args, "cost_basis", cb_buf, sizeof(cb_buf)),
+        .unit_cost_str = db_get_decimal_str(args, "unit_cost", uc_buf, sizeof(uc_buf)),
         .has_net_value = csilk_json_get_bool(args, "has_net_value"),
         .net_value = db_get_num(args, "net_value"),
+        .net_value_str = db_get_decimal_str(args, "net_value", nv_buf, sizeof(nv_buf)),
     };
     asset_usecase_result_t ares = {0};
     if (asset_usecase_update(ctx->pool, &cmd, &ares) != 0 || ares.code != 0) {

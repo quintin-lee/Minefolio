@@ -15,6 +15,51 @@
 #include <ctype.h>
 
 static void
+format_csv_decimal(const csilk_json_t* row,
+                   const char*         key,
+                   int32_t             min_scale,
+                   bool                hide_non_positive,
+                   char*               out,
+                   size_t              out_sz)
+{
+    if (!out || out_sz == 0) {
+        return;
+    }
+    out[0] = '\0';
+    const csilk_json_t* val = csilk_json_get(row, key);
+    if (!val || csilk_json_is_null(val)) {
+        if (!hide_non_positive) {
+            snprintf(out, out_sz, min_scale == 4 ? "0.0000" : "0.00");
+        }
+        return;
+    }
+    decimal_t d = db_get_decimal(row, key);
+    if (hide_non_positive && !decimal_is_positive(d)) {
+        return;
+    }
+    int32_t   use_scale = d.scale > min_scale ? (d.scale <= 8 ? d.scale : 8) : min_scale;
+    decimal_t rounded = d;
+    if (d.scale > use_scale) {
+        (void)decimal_round(d, use_scale, ROUND_HALF_UP, &rounded);
+    }
+    char raw[64];
+    if (decimal_to_string_fixed(rounded, use_scale, raw, sizeof(raw)) <= 0) {
+        if (!hide_non_positive) {
+            snprintf(out, out_sz, min_scale == 4 ? "0.0000" : "0.00");
+        }
+        return;
+    }
+    char* dot = strchr(raw, '.');
+    if (dot) {
+        size_t len = strlen(raw);
+        while (len > 0 && raw[len - 1] == '0' && (int32_t)((raw + len - 1) - dot) > min_scale) {
+            raw[--len] = '\0';
+        }
+    }
+    snprintf(out, out_sz, "%s", raw);
+}
+
+static void
 csv_finalize_truncated_quotes(char* out, size_t out_sz)
 {
     if (!out || out_sz == 0) {
@@ -107,9 +152,14 @@ export_query_transactions_rows(csilk_db_pool_t* pool, int64_t user_id, int64_t l
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
     snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
 
-    const char* sql = "SELECT t.transaction_date, t.transaction_type, t.source_type, t.amount, "
-                      "t.price_per_unit, t.quantity, t.fee, t.currency, t.note, "
-                      "a.name as asset_name, la.name as linked_asset_name, c.name as category_name "
+    const char* sql =
+        "SELECT t.transaction_date, t.transaction_type, t.source_type, "
+        "CAST(t.amount AS TEXT) AS amount, "
+        "CAST(t.price_per_unit AS TEXT) AS price_per_unit, "
+        "CAST(t.quantity AS TEXT) AS quantity, "
+        "CAST(t.fee AS TEXT) AS fee, "
+        "t.currency, t.note, "
+        "a.name as asset_name, la.name as linked_asset_name, c.name as category_name "
                       "FROM transactions t "
                       "LEFT JOIN assets a ON t.asset_id=a.id "
                       "LEFT JOIN assets la ON t.linked_asset_id=la.id "
@@ -136,8 +186,10 @@ export_query_daily_expenses_rows(csilk_db_pool_t* pool, int64_t user_id, int64_t
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
     snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
 
-    const char* sql = "SELECT de.expense_date, de.expense_type, de.amount, de.currency, de.note, "
-                      "a.name as asset_name, c.name as category_name "
+    const char* sql =
+        "SELECT de.expense_date, de.expense_type, "
+        "CAST(de.amount AS TEXT) AS amount, de.currency, de.note, "
+        "a.name as asset_name, c.name as category_name "
                       "FROM daily_expenses de "
                       "LEFT JOIN assets a ON de.asset_id=a.id "
                       "LEFT JOIN categories c ON de.category_id=c.id "
@@ -197,15 +249,11 @@ transactions_export_csv(csilk_ctx_t* c)
             const char*         date = csilk_json_get_string(row, "transaction_date");
             const char*         tx_type = csilk_json_get_string(row, "transaction_type");
             const char*         src_type = csilk_json_get_string(row, "source_type");
-            double              amount = db_get_num(row, "amount");
-            double              price = db_get_num(row, "price_per_unit");
-            double              qty = db_get_num(row, "quantity");
             const char*         currency = csilk_json_get_string(row, "currency");
             const char*         asset_name = csilk_json_get_string(row, "asset_name");
             const char*         linked_name = csilk_json_get_string(row, "linked_asset_name");
             const char*         cat_name = csilk_json_get_string(row, "category_name");
             const char*         note = csilk_json_get_string(row, "note");
-            double              fee = db_get_num(row, "fee");
 
             char escaped_date[64], escaped_type[64], escaped_src[64];
             char escaped_amount[64], escaped_price[64], escaped_qty[64];
@@ -216,10 +264,11 @@ transactions_export_csv(csilk_ctx_t* c)
             mf_csv_safe_escape(escaped_date, sizeof(escaped_date), date ? date : "");
             mf_csv_safe_escape(escaped_type, sizeof(escaped_type), tx_type ? tx_type : "");
             mf_csv_safe_escape(escaped_src, sizeof(escaped_src), src_type ? src_type : "");
-            snprintf(escaped_amount, sizeof(escaped_amount), "%.2f", amount);
-            snprintf(escaped_price, sizeof(escaped_price), price > 0 ? "%.4f" : "", price);
-            snprintf(escaped_qty, sizeof(escaped_qty), qty > 0 ? "%.4f" : "", qty);
-            snprintf(escaped_fee, sizeof(escaped_fee), fee > 0 ? "%.2f" : "", fee);
+            format_csv_decimal(row, "amount", 2, false, escaped_amount, sizeof(escaped_amount));
+            format_csv_decimal(
+                row, "price_per_unit", 4, true, escaped_price, sizeof(escaped_price));
+            format_csv_decimal(row, "quantity", 4, true, escaped_qty, sizeof(escaped_qty));
+            format_csv_decimal(row, "fee", 2, true, escaped_fee, sizeof(escaped_fee));
             mf_csv_safe_escape(
                 escaped_currency, sizeof(escaped_currency), currency ? currency : "CNY");
             mf_csv_safe_escape(escaped_asset, sizeof(escaped_asset), asset_name ? asset_name : "");
@@ -324,13 +373,13 @@ daily_expenses_export_csv(csilk_ctx_t* c)
     if (rows && csilk_json_array_size(rows) > 0) {
         for (size_t i = 0; i < csilk_json_array_size(rows); i++) {
             const csilk_json_t* row = csilk_json_array_get(rows, i);
-            char                e_date[32], e_asset[256], e_cat[256], e_type[16], e_amount[32];
+            char                e_date[32], e_asset[256], e_cat[256], e_type[16], e_amount[64];
             char                e_currency[16], e_note[512];
             mf_csv_safe_escape(e_date, sizeof(e_date), csilk_json_get_string(row, "expense_date"));
             mf_csv_safe_escape(e_asset, sizeof(e_asset), csilk_json_get_string(row, "asset_name"));
             mf_csv_safe_escape(e_cat, sizeof(e_cat), csilk_json_get_string(row, "category_name"));
             mf_csv_safe_escape(e_type, sizeof(e_type), csilk_json_get_string(row, "expense_type"));
-            snprintf(e_amount, sizeof(e_amount), "%.2f", db_get_num(row, "amount"));
+            format_csv_decimal(row, "amount", 2, false, e_amount, sizeof(e_amount));
             mf_csv_safe_escape(
                 e_currency, sizeof(e_currency), csilk_json_get_string(row, "currency"));
             mf_csv_safe_escape(e_note, sizeof(e_note), csilk_json_get_string(row, "note"));
