@@ -55,7 +55,7 @@ export function useChatAttachments(options: UseChatAttachmentsOptions) {
           name: file.name || `screenshot_${Date.now()}.png`,
           sizeText: formatAttachmentSize(file.size),
         }
-        ElMessage.success('已添加票据截图，发送时将自动调用 AI 多模态识别')
+        ElMessage.success('已添加图片附件，发送时将由 AI 多模态视觉直接解析')
       }
     }
     reader.readAsDataURL(file)
@@ -123,6 +123,17 @@ ${rawText || '请核对上述识别结果，并生成记账确认卡片协助入
     }
   }
 
+  function prepareMultimodalPayload(
+    img: AttachedImageInfo,
+    rawText: string,
+  ): { content: string; images: string[] } {
+    const trimmed = rawText.trim()
+    return {
+      content: trimmed || '请分析这张图片的内容，并结合我的财务情况给出建议。',
+      images: [img.dataUrl],
+    }
+  }
+
   return {
     attachedImage,
     isDragOver,
@@ -133,5 +144,6 @@ ${rawText || '请核对上述识别结果，并生成记账确认卡片协助入
     handleFileSelect,
     removeAttachment,
     scanReceiptAttachment,
+    prepareMultimodalPayload,
   }
 }

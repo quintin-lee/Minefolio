@@ -255,4 +255,34 @@ describe('chat store session pinning', () => {
     expect(store.pinnedSessionIds).toEqual([20])
     expect(store.isSessionPinned(10)).toBe(false)
   })
+
+  it('forwards multimodal images to chatStream even when text content is empty', async () => {
+    ;(createSession as any).mockResolvedValue({
+      id: 99,
+      user_id: 1,
+      title: '图片分析',
+      model: 'gpt-4o',
+      provider: 'openai',
+      created_at: '',
+      updated_at: '',
+    })
+    ;(chatStream as any).mockImplementation(async function* () {
+      yield { type: 'delta', content: '已识别' }
+      yield { type: 'done', prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 }
+    })
+
+    const store = useChatStore()
+    await store.sendMessage('', { images: ['data:image/png;base64,iVBORw0KGgo='] })
+
+    expect(chatStream).toHaveBeenCalledWith(
+      expect.objectContaining({
+        session_id: 99,
+        images: ['data:image/png;base64,iVBORw0KGgo='],
+      }),
+      expect.any(AbortSignal),
+    )
+    const callArg = (chatStream as any).mock.calls[0][0]
+    expect(callArg.content.length).toBeGreaterThan(0)
+    expect(store.messages[0]?.images).toEqual(['data:image/png;base64,iVBORw0KGgo='])
+  })
 })

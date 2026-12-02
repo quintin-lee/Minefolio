@@ -67,6 +67,8 @@ export interface AiMessage {
   role: 'user' | 'assistant'
   /** 消息正文 Markdown 文本 */
   content: string
+  /** 随该条用户消息发送的多模态图片附件列表（仅本地会话态展示，不入库保存 base64） */
+  images?: string[]
   /** 思考推理过程文本 (具备思考能力的模型输出，可选) */
   thinking_content?: string
   /** 工具调用记录 (AI 调用的工具及结果) */
@@ -345,6 +347,10 @@ export async function assertStreamResponseOk(resp: Response): Promise<ReadableSt
  * @param params.regenerate 是否为重新生成上一轮回答 (可选)
  * @param params.enable_thinking 是否开启思考推理模式 (可选，针对 Agnes / DeepSeek R1 / o1 等具备推理链的模型)
  * @param params.truncate_from_id 编辑重发：服务端截断此消息 ID（含）之后的全部历史 (可选)
+ * @param params.ledger_id 账本 ID (可选)
+ * @param params.page_context 当前页面结构化上下文 (可选)
+ * @param params.privacy_mode 隐私脱敏模式 (可选)
+ * @param params.images 多模态图片附件 data URL 列表 (最多 3 张, 可选)
  * @param signal 用于中断流式请求的 AbortSignal
  * @returns 异步可迭代的数据分块生成器 AsyncIterable<ChatStreamChunk>
  */
@@ -360,6 +366,7 @@ export async function* chatStream(
     ledger_id?: number
     page_context?: AiPageContext
     privacy_mode?: AiPrivacyMode
+    images?: string[]
   },
   signal?: AbortSignal,
 ): AsyncIterable<ChatStreamChunk> {

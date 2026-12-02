@@ -73,10 +73,10 @@
       <div v-if="!isOnline" class="offline-hint">当前离线，输入内容会保存为草稿</div>
 
       <div v-if="attachedImage" class="attachment-pill">
-        <img :src="attachedImage.dataUrl" class="attachment-thumb" alt="票据截图" />
+        <img :src="attachedImage.dataUrl" class="attachment-thumb" alt="图片附件" />
         <div class="attachment-meta">
           <span class="attachment-name">{{ attachedImage.name }}</span>
-          <span class="attachment-size">{{ attachedImage.sizeText }} · 待 AI 识别</span>
+          <span class="attachment-size">{{ attachedImage.sizeText }} · 待 AI 多模态解析</span>
         </div>
         <button
           type="button"
@@ -100,9 +100,9 @@
 
       <div class="input-actions-row">
         <div class="input-tools-left">
-          <label class="tool-pill-btn" :class="{ active: !!attachedImage }" title="上传票据截图">
+          <label class="tool-pill-btn" :class="{ active: !!attachedImage }" title="上传截图或票据">
             <Icon icon="ph:image-square-bold" />
-            <span>{{ attachedImage ? '更换票据' : '票据' }}</span>
+            <span>{{ attachedImage ? '更换图片' : '图片' }}</span>
             <input type="file" accept="image/*" style="display: none" @change="handleFileSelect" />
           </label>
           <button
@@ -204,7 +204,7 @@ const {
   handlePaste,
   handleFileSelect,
   removeAttachment,
-  scanReceiptAttachment,
+  prepareMultimodalPayload,
 } = useChatAttachments({
   scanReceipt: (payload) => receiptsApi.scan(payload),
 })
@@ -388,10 +388,10 @@ async function handleSendAction() {
     draftTimer = null
   }
   attachedImage.value = null
-  const finalPrompt = await scanReceiptAttachment(img, rawText)
+  const payload = prepareMultimodalPayload(img, rawText)
   if (isUnmounted) return
   const beforeLen = chat.messages.length
-  await chat.sendMessage(finalPrompt)
+  await chat.sendMessage(payload.content, { images: payload.images })
   while (chat.isStreaming) {
     if (isUnmounted) return
     await new Promise((resolve) => setTimeout(resolve, 50))

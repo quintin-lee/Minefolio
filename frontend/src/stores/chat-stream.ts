@@ -262,24 +262,37 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
     )
   }
 
-  async function sendMessage(content: string, options?: { pageContext?: AiPageContext | null }) {
-    if (!content.trim() || ctx.isStreaming.value) return
+  async function sendMessage(
+    content: string,
+    options?: { pageContext?: AiPageContext | null; images?: string[] },
+  ) {
+    const hasImages = Boolean(options?.images && options.images.length > 0)
+    if ((!content.trim() && !hasImages) || ctx.isStreaming.value) return
     ctx.isStreaming.value = true
     try {
-      await doSendMessage(content, options?.pageContext ?? null)
+      await doSendMessage(content, options?.pageContext ?? null, options?.images)
     } finally {
       if (!activeAbortController) ctx.isStreaming.value = false
     }
   }
 
-  async function doSendMessage(content: string, pageContext: AiPageContext | null = null) {
+  async function doSendMessage(
+    content: string,
+    pageContext: AiPageContext | null = null,
+    images?: string[],
+  ) {
     if (!ctx.currentSessionId.value && !(await ctx.ensureNewSession())) return
+
+    const effectiveContent =
+      content.trim() ||
+      (images && images.length > 0 ? '请分析这张图片的内容，并结合我的财务情况给出建议。' : '')
 
     const userMsg: AiMessage = {
       id: Date.now(),
       session_id: ctx.currentSessionId.value!,
       role: 'user',
-      content,
+      content: effectiveContent,
+      ...(images && images.length > 0 ? { images } : {}),
       created_at: new Date().toISOString(),
     }
     ctx.messages.value.push(userMsg)
@@ -299,13 +312,14 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
         chatStream(
           {
             session_id: originSessionId ?? undefined,
-            content,
+            content: effectiveContent,
             model: ctx.currentModel.value,
             provider: ctx.currentProvider.value,
             enable_thinking: ctx.enableThinking.value,
             privacy_mode: ctx.effectivePrivacyMode.value,
             ...(activeLedgerId ? { ledger_id: activeLedgerId } : {}),
             ...(pageContext ? { page_context: pageContext } : {}),
+            ...(images && images.length > 0 ? { images } : {}),
           },
           signal,
         ),

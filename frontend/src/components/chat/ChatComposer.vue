@@ -50,7 +50,7 @@
       :value="inputText"
       :disabled="isStreaming || isScanningReceipt"
       maxlength="2000"
-      placeholder="输入财务咨询、收支分析，或按 Ctrl+V 粘贴票据截图... (Enter 发送，Shift+Enter 换行)"
+      placeholder="输入财务咨询、收支分析，或按 Ctrl+V 粘贴截图/票据... (Enter 发送，Shift+Enter 换行)"
       rows="1"
       @input="onTextareaInput"
       @keydown="emit('keydown', $event)"
@@ -60,10 +60,10 @@
         <label
           class="input-attach-btn"
           :class="{ 'has-file': !!attachedImage }"
-          title="上传或粘贴发票/账单截图 (Ctrl+V)"
+          title="上传或粘贴截图/票据/持仓图 (Ctrl+V)"
         >
           <Icon icon="ph:image-square-bold" class="btn-icon" />
-          <span>{{ attachedImage ? '更换票据' : '上传票据' }}</span>
+          <span>{{ attachedImage ? '更换图片' : '上传图片' }}</span>
           <input
             type="file"
             accept="image/*"

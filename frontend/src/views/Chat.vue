@@ -344,7 +344,7 @@ const {
   handleDrop,
   handleFileSelect,
   removeAttachment,
-  scanReceiptAttachment,
+  prepareMultimodalPayload,
 } = useChatAttachments({
   scanReceipt: (payload) => receiptsApi.scan(payload),
 })
@@ -579,10 +579,16 @@ async function handleSend() {
   showScrollBottomBtn.value = false
   nextTick(() => scrollToBottom(false))
 
-  const finalPrompt = img ? await scanReceiptAttachment(img, rawText) : rawText
+  const payload = img
+    ? prepareMultimodalPayload(img, rawText)
+    : { content: rawText, images: undefined }
 
   try {
-    await chat.sendMessage(finalPrompt)
+    if (payload.images) {
+      await chat.sendMessage(payload.content, { images: payload.images })
+    } else {
+      await chat.sendMessage(payload.content)
+    }
   } catch (err) {
     console.error('[chat] sendMessage failed', err)
   }

@@ -132,6 +132,26 @@ describe('useChatAttachments', () => {
     expect(fallbackPrompt).toContain('备注')
     expect(result.isScanningReceipt.value).toBe(false)
   })
+
+  it('builds native multimodal payload with default or custom prompt', () => {
+    const scanReceipt = vi.fn()
+    const { result } = mountComposable(() => useChatAttachments({ scanReceipt }))
+    const dummyImg = {
+      file: new File(['x'], 'holdings.png', { type: 'image/png' }),
+      dataUrl: 'data:image/png;base64,iVBORw0KGgo=',
+      name: 'holdings.png',
+      sizeText: '1 B',
+    }
+
+    const defaultPayload = result.prepareMultimodalPayload(dummyImg, '   ')
+    expect(defaultPayload.images).toEqual(['data:image/png;base64,iVBORw0KGgo='])
+    expect(defaultPayload.content.length).toBeGreaterThan(0)
+
+    const customPayload = result.prepareMultimodalPayload(dummyImg, '帮我分析持仓')
+    expect(customPayload.images).toEqual(['data:image/png;base64,iVBORw0KGgo='])
+    expect(customPayload.content).toBe('帮我分析持仓')
+    expect(scanReceipt).not.toHaveBeenCalled()
+  })
 })
 
 describe('useChatAnalysisPanel', () => {
