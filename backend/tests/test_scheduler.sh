@@ -154,10 +154,14 @@ ALICE_DEL_BUILTIN=$(curl -s -X DELETE "$BASE/scheduler/jobs/$BUILTIN_JOB_ID" \
 test "$(echo "$ALICE_DEL_BUILTIN" | jq -r '.code')" = "1004"
 test "$(echo "$ALICE_DEL_BUILTIN" | jq -r '.message')" = "系统内置任务不可删除，如不需要可将其停用"
 
-# 5.4 Test run built-in job immediately
-echo "Testing POST /api/scheduler/jobs/:id/run for built-in job..."
-RUN_BUILTIN=$(curl -s -X POST "$BASE/scheduler/jobs/$BUILTIN_JOB_ID/run" \
+# 5.4 Test run built-in job immediately (non-admin Bob denied 1004, admin Alice allowed 0)
+echo "Testing POST /api/scheduler/jobs/:id/run for built-in job (Bob denied, Alice allowed)..."
+BOB_RUN_BUILTIN=$(curl -s -X POST "$BASE/scheduler/jobs/$BUILTIN_JOB_ID/run" \
   -H "Authorization: Bearer $TOKEN_B")
+test "$(echo "$BOB_RUN_BUILTIN" | jq -r '.code')" = "1004"
+
+RUN_BUILTIN=$(curl -s -X POST "$BASE/scheduler/jobs/$BUILTIN_JOB_ID/run" \
+  -H "Authorization: Bearer $TOKEN_A")
 test "$(echo "$RUN_BUILTIN" | jq -r '.code')" = "0"
 sleep 1
 
