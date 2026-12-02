@@ -61,10 +61,24 @@
                       : '失败'
                 }}
               </el-tag>
-              <span v-if="report.status === 'done'" class="model-hint">
-                {{ report.model_used || 'AI' }} ·
-                {{ report.token_cost > 0 ? `$${report.token_cost.toFixed(4)}` : '免费' }}
-              </span>
+              <div class="report-meta-actions">
+                <span v-if="report.status === 'done'" class="model-hint">
+                  {{ report.model_used || 'AI' }} ·
+                  {{ report.token_cost > 0 ? `$${report.token_cost.toFixed(4)}` : '免费' }}
+                </span>
+                <el-button
+                  text
+                  type="danger"
+                  class="delete-report-btn"
+                  aria-label="删除报告"
+                  :loading="deletingId === report.id"
+                  :disabled="!isOnline || deletingId === report.id"
+                  @click.stop="handleDelete(report)"
+                >
+                  <Icon icon="ph:trash" class="btn-icon" />
+                  删除
+                </el-button>
+              </div>
             </div>
 
             <div class="report-title">{{ report.title || '每日市场脉搏' }}</div>
@@ -140,11 +154,16 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import { renderSafeMarkdown } from '@/utils/markdown'
 import type { AiNewsReport } from '@/types'
-import { listNewsReports, triggerNewsAnalysis, getNewsReportByDate } from '@/api/ai-news'
+import {
+  listNewsReports,
+  triggerNewsAnalysis,
+  getNewsReportByDate,
+  deleteNewsReport,
+} from '@/api/ai-news'
 import { useLedgerStore } from '@/stores/ledger'
 import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
@@ -152,6 +171,7 @@ import PageHeader from '@/components/PageHeader.vue'
 const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true)
 const loading = ref(false)
 const triggering = ref(false)
+const deletingId = ref<number>(-1)
 const currentPage = ref(1)
 const pageSize = ref(10)
 const total = ref(0)
@@ -333,6 +353,61 @@ async function handleTrigger() {
   }
 }
 
+async function handleDelete(report: AiNewsReport) {
+  if (deletingId.value === report.id) return
+  const label = report.report_date ? `「${report.report_date}」的` : '该'
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除${label}市场脉搏报告吗？删除后将无法恢复（可点击「立即生成」重新生成当日报告）。`,
+      '确认删除',
+      {
+        type: 'warning',
+        confirmButtonText: '删除',
+        cancelButtonText: '取消',
+      },
+    )
+  } catch {
+    return
+  }
+
+  deletingId.value = report.id
+  try {
+    await deleteNewsReport(report.id)
+    if (isUnmounted) return
+
+    analysisCache.value.delete(`${currentLedgerKey()}:${report.report_date}`)
+    renderedMdCache.delete(report.id)
+
+    if (expandedId.value === report.id) {
+      expandedId.value = -1
+      expandSeq++
+      fetchingId.value = -1
+    }
+
+    if (
+      report.status === 'pending' &&
+      !reports.value.some((r) => r.id !== report.id && r.status === 'pending')
+    ) {
+      stopPolling()
+    }
+
+    if (reports.value.length <= 1 && currentPage.value > 1) {
+      currentPage.value -= 1
+    }
+
+    ElMessage.success('市场脉搏报告已删除')
+    await loadReports()
+  } catch (err: unknown) {
+    if (isUnmounted) return
+    const e = err as { response?: { data?: { message?: string } }; message?: string }
+    ElMessage.error(e?.response?.data?.message || e?.message || '删除报告失败')
+  } finally {
+    if (!isUnmounted) {
+      deletingId.value = -1
+    }
+  }
+}
+
 function startPolling() {
   if (pollTimer) return
   let pollCount = 0
@@ -502,10 +577,22 @@ onUnmounted(() => {
   font-family: var(--font-mono, monospace);
 }
 
+.report-meta-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .model-hint {
   font-size: 12px;
   color: var(--el-text-color-placeholder);
-  margin-left: auto;
+}
+
+.delete-report-btn {
+  padding: 2px 6px;
+  height: auto;
+  font-size: 12px;
 }
 
 .report-title {
@@ -619,9 +706,14 @@ onUnmounted(() => {
     flex-wrap: wrap;
     gap: 6px;
   }
-  .model-hint {
+  .report-meta-actions {
     margin-left: 0;
     width: 100%;
+    justify-content: space-between;
+  }
+  .model-hint {
+    margin-left: 0;
+    width: auto;
   }
   .report-body {
     padding: 12px;

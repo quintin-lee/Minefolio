@@ -43,6 +43,7 @@ vi.mock('@/api/ai-news', () => ({
   listNewsReports: listNewsReportsMock,
   triggerNewsAnalysis: vi.fn(),
   getNewsReportByDate: vi.fn(),
+  deleteNewsReport: vi.fn(),
 }))
 
 vi.mock('@/api/ai-memory', () => ({

@@ -75,3 +75,15 @@ export async function triggerNewsAnalysis(
     buildNewsRequestConfig(ledgerId, undefined, options?.signal),
   )
 }
+
+/** 删除指定 ID 的市场脉搏报告 */
+export async function deleteNewsReport(
+  id: number,
+  ledgerId?: number,
+  options?: { signal?: AbortSignal },
+): Promise<{ deleted: boolean; id: number }> {
+  return http.delete<{ deleted: boolean; id: number }>(
+    `/ai/news/${id}`,
+    buildNewsRequestConfig(ledgerId, undefined, options?.signal),
+  )
+}
