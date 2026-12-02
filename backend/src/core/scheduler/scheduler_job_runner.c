@@ -1,4 +1,5 @@
 #include "core/scheduler/scheduler_engine_internal.h"
+#include "services/ai/model/provider.h"
 
 /**
  * @file scheduler_job_runner.c
@@ -315,7 +316,9 @@ mf_sched_run_job_task(void* arg)
              * 仅开放只读工具白名单，并保存 AI 追踪记录 */
             bool           ai_ran_ok = false;
             ai_provider_t* prov = cfg ? ai_config_default_provider(cfg) : NULL;
-            if (prov && prov->api_key[0] != '\0') {
+            const char*    drv = prov ? ai_model_resolve_driver(prov->id, prov->base_url) : NULL;
+            bool           is_ollama = (drv && strcmp(drv, "ollama") == 0);
+            if (prov && (is_ollama || prov->api_key[0] != '\0')) {
                 const char* model_sel = (cfg->default_model[0]) ? cfg->default_model : "default";
 
                 ai_runtime_context_t rctx;
@@ -330,11 +333,21 @@ mf_sched_run_job_task(void* arg)
                 rctx.limits.max_iterations = 4;
                 rctx.limits.token_budget = 8192;
 
-                /* 只读工具白名单：定时任务不允许执行写操作 */
+                /* 只读工具白名单：定时任务不允许执行写操作；关闭联网时过滤联网工具 */
                 size_t                 ro_count = 0;
                 const csilk_ai_tool_t* ro_tools = ai_tool_get_readonly_csilk_definitions(&ro_count);
-                rctx.tools = (csilk_ai_tool_t*)ro_tools;
-                rctx.tool_count = ro_count;
+                csilk_ai_tool_t        filtered_tools[AI_TOOL_MAX_TOOLS];
+                size_t                 filtered_cnt = 0;
+                for (size_t i = 0; i < ro_count && filtered_cnt < AI_TOOL_MAX_TOOLS; i++) {
+                    if (!with_web_search && ro_tools[i].function.name &&
+                        (strcmp(ro_tools[i].function.name, "web_search") == 0 ||
+                         strcmp(ro_tools[i].function.name, "fetch_webpage") == 0)) {
+                        continue;
+                    }
+                    filtered_tools[filtered_cnt++] = ro_tools[i];
+                }
+                rctx.tools = filtered_tools;
+                rctx.tool_count = filtered_cnt;
 
                 /* 构建 System Prompt 与 User Prompt（含任务名、触发源、时间与持仓） */
                 csilk_json_t* sys = csilk_json_object();
@@ -390,9 +403,6 @@ mf_sched_run_job_task(void* arg)
                 }
 
                 if (trace) {
-                    if (ctx->user_id > 0) {
-                        mf_ai_trace_save((csilk_db_pool_t*)ctx->pool, trace);
-                    }
                     ai_trace_destroy(trace);
                     trace = NULL;
                 }

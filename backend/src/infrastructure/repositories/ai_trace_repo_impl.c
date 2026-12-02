@@ -314,12 +314,8 @@ mf_ai_trace_repo_delete_by_session(void* pool, int64_t user_id, int64_t session_
     snprintf(id_s, sizeof(id_s), "%lld", (long long)session_id);
     snprintf(uid_s, sizeof(uid_s), "%lld", (long long)user_id);
 
-    csilk_json_t* tr =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool,
-                                  "DELETE FROM ai_traces WHERE session_id=? AND user_id=?",
-                                  (const char*[]){id_s, uid_s, NULL});
-    if (tr) {
-        csilk_json_free(tr);
-    }
-    return 0;
+    int rc = csilk_db_exec_param((csilk_db_pool_t*)pool,
+                                 "DELETE FROM ai_traces WHERE session_id=? AND user_id=?",
+                                 (const char*[]){id_s, uid_s, NULL});
+    return (rc == 0) ? 0 : -1;
 }

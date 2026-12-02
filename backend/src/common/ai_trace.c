@@ -299,8 +299,11 @@ ai_trace_calculate_tokens_and_cost(ai_trace_t* t, int prompt_tokens, int complet
     if (prompt_tokens > 0) {
         t->prompt_tokens = prompt_tokens;
     } else {
-        int est_in = ai_estimate_tokens_from_text(t->input_messages);
-        int est_sys = ai_estimate_tokens_from_text(t->system_prompt);
+        int  est_in = ai_estimate_tokens_from_text(t->input_messages);
+        bool sys_already_in_msgs =
+            (strstr(t->input_messages, "\"role\":\"system\"") != NULL ||
+             strstr(t->input_messages, "\"role\": \"system\"") != NULL);
+        int est_sys = sys_already_in_msgs ? 0 : ai_estimate_tokens_from_text(t->system_prompt);
         t->prompt_tokens = est_in + est_sys + 8; /* 附加对话消息包装开销 */
     }
 

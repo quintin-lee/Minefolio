@@ -540,9 +540,12 @@ skill_usecase_import_markdown(void* pool, int64_t user_id, const char* md_conten
     memcpy(fm, start, fm_len);
     fm[fm_len] = '\0';
 
-    // Move past the closing ---
-    const char* body = end + 4;
-    while (*body == '-' || *body == '\r' || *body == '\n') {
+    // Move past the closing --- line only (never strip leading '-' from body lists)
+    const char* body = end + (end[0] == '\r' ? 5 : 4);
+    while (*body == '-' || *body == ' ' || *body == '\t') {
+        body++;
+    }
+    while (*body == '\r' || *body == '\n') {
         body++;
     }
 
@@ -598,6 +601,43 @@ skill_usecase_import_markdown(void* pool, int64_t user_id, const char* md_conten
     return skill_usecase_create(pool, user_id, &dto, out_id);
 }
 
+static size_t
+yaml_append_escaped(char* dst, size_t cap, const char* src)
+{
+    if (!dst || cap == 0) {
+        return 0;
+    }
+    size_t j = 0;
+    if (src) {
+        for (size_t i = 0; src[i] != '\0' && j + 1 < cap; i++) {
+            unsigned char ch = (unsigned char)src[i];
+            if (ch == '\\' || ch == '"') {
+                if (j + 2 >= cap) {
+                    break;
+                }
+                dst[j++] = '\\';
+                dst[j++] = (char)ch;
+            } else if (ch == '\n') {
+                if (j + 2 >= cap) {
+                    break;
+                }
+                dst[j++] = '\\';
+                dst[j++] = 'n';
+            } else if (ch == '\r') {
+                if (j + 2 >= cap) {
+                    break;
+                }
+                dst[j++] = '\\';
+                dst[j++] = 'r';
+            } else {
+                dst[j++] = (char)ch;
+            }
+        }
+    }
+    dst[j] = '\0';
+    return j;
+}
+
 int
 skill_usecase_export_markdown(void* pool, int64_t user_id, int64_t id, char** out_md)
 {
@@ -619,14 +659,26 @@ skill_usecase_export_markdown(void* pool, int64_t user_id, int64_t id, char** ou
     const char* tags = csilk_json_get_string(sk, "tags");
     const char* l2 = csilk_json_get_string(sk, "instructions_l2");
 
-    size_t est_size = 256 + (name ? strlen(name) : 0) + (desc ? strlen(desc) : 0) +
-                      (lic ? strlen(lic) : 0) + (comp ? strlen(comp) : 0) +
-                      (cat ? strlen(cat) : 0) + (tags ? strlen(tags) : 0) + (l2 ? strlen(l2) : 0);
-    char*  buf = malloc(est_size);
-    if (!buf) {
+    const char* raw_desc = desc ? desc : "";
+    const char* raw_comp = (comp && comp[0]) ? comp : "minefolio >= 1.0";
+    size_t      esc_desc_cap = strlen(raw_desc) * 2 + 1;
+    size_t      esc_comp_cap = strlen(raw_comp) * 2 + 1;
+    char*       esc_desc = malloc(esc_desc_cap);
+    char*       esc_comp = malloc(esc_comp_cap);
+
+    size_t est_size = 256 + (name ? strlen(name) : 0) + esc_desc_cap + (lic ? strlen(lic) : 0) +
+                      esc_comp_cap + (cat ? strlen(cat) : 0) + (tags ? strlen(tags) : 0) +
+                      (l2 ? strlen(l2) : 0);
+    char* buf = malloc(est_size);
+    if (!esc_desc || !esc_comp || !buf) {
+        free(esc_desc);
+        free(esc_comp);
+        free(buf);
         csilk_json_free(sk);
         return -1;
     }
+    yaml_append_escaped(esc_desc, esc_desc_cap, raw_desc);
+    yaml_append_escaped(esc_comp, esc_comp_cap, raw_comp);
 
     snprintf(buf,
              est_size,
@@ -640,13 +692,15 @@ skill_usecase_export_markdown(void* pool, int64_t user_id, int64_t id, char** ou
              "---\n\n"
              "%s",
              name ? name : "",
-             desc ? desc : "",
+             esc_desc,
              lic && lic[0] ? lic : "MIT",
-             comp && comp[0] ? comp : "minefolio >= 1.0",
+             esc_comp,
              cat && cat[0] ? cat : "finance",
              tags && tags[0] ? tags : "",
              l2 ? l2 : "");
 
+    free(esc_desc);
+    free(esc_comp);
     csilk_json_free(sk);
     *out_md = buf;
     return 0;

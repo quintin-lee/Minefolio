@@ -27,6 +27,7 @@ typedef struct {
     int64_t          user_id;
     int64_t          session_id;
     char             code[16];
+    int64_t          persisted_assistant_id;
 } im_propose_capture_t;
 
 typedef struct {
@@ -156,6 +157,18 @@ im_on_tool_result(const char* id, const char* name, const char* result_json, voi
     free(args_json);
 }
 
+static void
+im_on_message_persisted(const char* role, int64_t message_id, void* udata)
+{
+    im_propose_capture_t* cap = (im_propose_capture_t*)udata;
+    if (!cap || !role || message_id <= 0) {
+        return;
+    }
+    if (strcmp(role, "assistant") == 0) {
+        cap->persisted_assistant_id = message_id;
+    }
+}
+
 static int
 im_chat_task_fn(void*   pool,
                 int64_t task_id,
@@ -210,26 +223,42 @@ im_chat_task_fn(void*   pool,
 
     int           ctx_size = (cfg && cfg->context_size > 0) ? cfg->context_size : 20;
     csilk_json_t* history = mf_ai_message_recent(db_pool, targ->session_id, ctx_size);
+    static const char kIlinkBookInstruction[] =
+        "当前为微信 iLink 记账通道。用户要求记账时只能调用 propose_daily_expense 生成草案，"
+        "并用中文简述金额、分类与支付账户；不得要求用户提供 draft_token，不得自行确认或"
+        "声称已记账。系统会自动发送确认码，用户回复后才会真正落账。";
+    const char* base_sys = (cfg && cfg->system_prompt[0]) ? cfg->system_prompt : NULL;
+    char*       merged_sys = NULL;
+    const char* sys_prompt = base_sys;
+    if (can_book) {
+        size_t blen = base_sys ? strlen(base_sys) : 0;
+        size_t msz = blen + sizeof(kIlinkBookInstruction) + 4;
+        merged_sys = (char*)malloc(msz);
+        if (merged_sys) {
+            if (blen > 0) {
+                snprintf(merged_sys, msz, "%s\n\n%s", base_sys, kIlinkBookInstruction);
+            } else {
+                snprintf(merged_sys, msz, "%s", kIlinkBookInstruction);
+            }
+            sys_prompt = merged_sys;
+        } else if (!sys_prompt) {
+            sys_prompt = kIlinkBookInstruction;
+        }
+    }
+    /* im_bot_usecase_chat_submit 已提前将当前用户消息写入 ai_messages，
+       若 history 非空则不再重复传 targ->message 作为第 3 参数，防止 LLM 收到双份 user 轮次。 */
+    const char* extra_user_prompt =
+        (history && csilk_json_array_size(history) > 0) ? NULL : targ->message;
     csilk_json_free(rctx.messages);
-    rctx.messages = ai_memory_build_messages(
-        cfg ? cfg->system_prompt : NULL, history, targ->message, ctx_size, NULL);
+    rctx.messages =
+        ai_memory_build_messages(sys_prompt, history, extra_user_prompt, ctx_size, NULL);
+    free(merged_sys);
     csilk_json_free(history);
 
-    if (can_book) {
-        csilk_json_t* ch = csilk_json_object();
-        csilk_json_add_string(ch, "role", "system");
-        csilk_json_add_string(
-            ch,
-            "content",
-            "当前为微信 iLink 记账通道。用户要求记账时只能调用 propose_daily_expense 生成草案，"
-            "并用中文简述金额、分类与支付账户；不得要求用户提供 draft_token，不得自行确认或"
-            "声称已记账。系统会自动发送确认码，用户回复后才会真正落账。");
-        csilk_json_array_append(rctx.messages, ch);
-    }
-
-    im_propose_capture_t   capture = {db_pool, user_id, targ->session_id, ""};
+    im_propose_capture_t   capture = {db_pool, user_id, targ->session_id, "", 0};
     ai_runtime_callbacks_t cbs = {0};
     cbs.on_tool_result = im_on_tool_result;
+    cbs.on_message_persisted = im_on_message_persisted;
     ai_trace_t*         trace = NULL;
     ai_runtime_result_t res =
         ai_runtime_execute_with_callbacks(db_pool, &rctx, &cbs, &capture, &trace);
@@ -251,12 +280,13 @@ im_chat_task_fn(void*   pool,
             reply = with_code;
         }
     }
+    /* runtime 已通过 loop_persist_assistant_message 落库原始响应；若本次已落库则先删除再写入剥离 token + 附带确认码的版本 */
+    if (capture.persisted_assistant_id > 0) {
+        mf_ai_message_delete_last_assistant(db_pool, targ->session_id);
+    }
     mf_ai_message_insert(
         db_pool, targ->session_id, "assistant", reply ? reply : "", model_sel, NULL, NULL);
     if (trace) {
-        if (targ->session_id > 0) {
-            mf_ai_trace_save(db_pool, trace);
-        }
         ai_trace_destroy(trace);
         trace = NULL;
     }

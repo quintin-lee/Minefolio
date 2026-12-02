@@ -169,6 +169,30 @@ int main(void) {
     assert(l3_res == NULL);
     printf("  [OK] skill_usecase_test_execute admin and exec_root gates\n");
 
+    // 10. Markdown import preserves leading '- ' bullet list & export escapes quotes/backslashes
+    const char* md_src = "---\n"
+                         "name: md-bullet-skill\n"
+                         "description: Handles \"quoted\" & \\slash inputs\n"
+                         "category: finance\n"
+                         "---\n\n"
+                         "- First checklist item\n"
+                         "- Second item\n";
+    int64_t     md_id = 0;
+    assert(skill_usecase_import_markdown(pool, user_id, md_src, &md_id) == 0 && md_id > 0);
+    csilk_json_t* md_got = skill_repo_get(pool, user_id, md_id);
+    assert(md_got != NULL);
+    const char* md_body = csilk_json_get_string(md_got, "instructions_l2");
+    assert(md_body != NULL && strncmp(md_body, "- First checklist item", 22) == 0);
+    csilk_json_free(md_got);
+
+    char* exported_md = NULL;
+    assert(skill_usecase_export_markdown(pool, user_id, md_id, &exported_md) == 0 && exported_md != NULL);
+    assert(strstr(exported_md, "\\\"quoted\\\"") != NULL);
+    assert(strstr(exported_md, "\\\\slash") != NULL);
+    assert(strstr(exported_md, "\n- First checklist item") != NULL);
+    free(exported_md);
+    printf("  [OK] skill markdown import/export preserves bullets and escapes YAML scalars\n");
+
     printf("=== ALL SKILL REPO TESTS PASSED ===\n");
     unlink(TEST_DB_PATH);
     return 0;
