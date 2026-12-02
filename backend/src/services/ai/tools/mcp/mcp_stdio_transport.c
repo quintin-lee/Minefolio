@@ -368,6 +368,47 @@ mf_mcp_stdio_write_all(
     return 0;
 }
 
+static bool
+stdio_is_jsonrpc_notification(const char* line)
+{
+    if (!line || !line[0]) {
+        return false;
+    }
+    csilk_json_t* msg = csilk_json_parse(line);
+    if (!msg) {
+        return false;
+    }
+    bool is_notif = false;
+    if (csilk_json_is_object(msg)) {
+        bool has_method = (csilk_json_get(msg, "method") != NULL);
+        const csilk_json_t* id_node = csilk_json_get(msg, "id");
+        bool has_id = (id_node != NULL && !csilk_json_is_null(id_node));
+        bool has_res = (csilk_json_get(msg, "result") != NULL || csilk_json_get(msg, "error") != NULL);
+        if (has_method && !has_id && !has_res) {
+            is_notif = true;
+        }
+    }
+    csilk_json_free(msg);
+    return is_notif;
+}
+
+static int
+stdio_pipe_cloexec(int fds[2])
+{
+#ifdef __linux__
+    if (pipe2(fds, O_CLOEXEC) != 0) {
+        return -1;
+    }
+#else
+    if (pipe(fds) != 0) {
+        return -1;
+    }
+    (void)fcntl(fds[0], F_SETFD, FD_CLOEXEC);
+    (void)fcntl(fds[1], F_SETFD, FD_CLOEXEC);
+#endif
+    return 0;
+}
+
 char*
 mf_mcp_stdio_call(mf_mcp_client_t* c, const char* request_json, char* out_err, size_t err_sz)
 {
@@ -387,7 +428,8 @@ mf_mcp_stdio_call(mf_mcp_client_t* c, const char* request_json, char* out_err, s
         int in_pipe[2] = {-1, -1};
         int out_pipe[2] = {-1, -1};
         int err_pipe[2] = {-1, -1};
-        if (pipe(in_pipe) != 0 || pipe(out_pipe) != 0 || pipe(err_pipe) != 0) {
+        if (stdio_pipe_cloexec(in_pipe) != 0 || stdio_pipe_cloexec(out_pipe) != 0 ||
+            stdio_pipe_cloexec(err_pipe) != 0) {
             if (in_pipe[0] >= 0) {
                 close(in_pipe[0]);
                 close(in_pipe[1]);
@@ -572,9 +614,14 @@ mf_mcp_stdio_call(mf_mcp_client_t* c, const char* request_json, char* out_err, s
                 n += len;
                 c->framer.head = (size_t)(p - c->framer.buf) + 1;
                 resp[n] = '\0';
-                /* 截断尾部换行并返回 */
+                /* 截断尾部换行并返回（跳过服务器主动推送的无 id JSON-RPC 通知帧） */
                 while (n > 0 && (resp[n - 1] == '\n' || resp[n - 1] == '\r')) {
                     resp[--n] = '\0';
+                }
+                if (stdio_is_jsonrpc_notification(resp)) {
+                    n = 0;
+                    resp[0] = '\0';
+                    continue;
                 }
                 return resp;
             } else {
@@ -627,8 +674,24 @@ mf_mcp_stdio_call(mf_mcp_client_t* c, const char* request_json, char* out_err, s
                 free(resp);
                 return NULL;
             }
-            if (c->err_fd >= 0 && (pfds[1].revents & (POLLIN | POLLHUP | POLLERR))) {
+            if (c->err_fd >= 0 && (pfds[1].revents & POLLNVAL)) {
+                close(c->err_fd);
+                c->err_fd = -1;
+            } else if (c->err_fd >= 0 && (pfds[1].revents & (POLLIN | POLLHUP | POLLERR))) {
                 drain_stderr_nonblocking(c);
+            }
+            if (pfds[0].revents & POLLNVAL) {
+                snprintf(out_err, err_sz, "stdio read failed: descriptor invalid (POLLNVAL)");
+                c->framer.head = c->framer.tail = 0;
+                free(resp);
+                return NULL;
+            }
+            if ((pfds[0].revents & POLLERR) && !(pfds[0].revents & POLLIN)) {
+                drain_stderr_nonblocking(c);
+                snprintf(out_err, err_sz, "stdio read failed: pipe error");
+                c->framer.head = c->framer.tail = 0;
+                free(resp);
+                return NULL;
             }
             if (pfds[0].revents & (POLLIN | POLLHUP | POLLERR)) {
                 ssize_t r = read(c->read_fd, c->framer.buf, MCP_IO_BUFFER_SIZE);
@@ -640,7 +703,9 @@ mf_mcp_stdio_call(mf_mcp_client_t* c, const char* request_json, char* out_err, s
                         while (n > 0 && (resp[n - 1] == '\n' || resp[n - 1] == '\r')) {
                             resp[--n] = '\0';
                         }
-                        return resp;
+                        if (!stdio_is_jsonrpc_notification(resp)) {
+                            return resp;
+                        }
                     }
                     if (c->last_error[0] != '\0') {
                         /* 显式精度截断：last_error(1024B) 可能超出调用方 256B 的 out_err，

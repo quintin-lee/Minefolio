@@ -26,6 +26,8 @@
 #include "common/jwt.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
 #include "infrastructure/repositories/ai_session_repo_impl.h"
+#include "infrastructure/repositories/ai_memory_repo_impl.h"
+#include "infrastructure/repositories/mcp_server_repo_impl.h"
 #include "middlewares/csrf_middleware.h"
 #include "middlewares/rate_limit.h"
 #include "csilk/core/totp.h"
@@ -1456,6 +1458,29 @@ test_stage1_im_nonce_and_multi_card_executed(csilk_db_pool_t* pool)
     }
     csilk_json_free(tc_arr);
     csilk_json_free(msgs);
+
+    /* Stage 2: MCP enabled on create honored, memory error propagation, message_list NULL total */
+    mf_mcp_create_cmd_t dis_cmd = {
+        .user_id = uid,
+        .name = "disabled_mcp_s2",
+        .transport = "http",
+        .url = "https://8.8.8.8/mcp",
+        .timeout_ms = 5000,
+        .has_enabled = true,
+        .enabled = false,
+    };
+    int64_t                 dis_id = 0;
+    mf_mcp_usecase_result_t dis_res = {0};
+    assert(mf_mcp_usecase_create(pool, &dis_cmd, &dis_id, &dis_res) == 0 && dis_id > 0);
+    mf_mcp_server_t fetched_dis = {0};
+    assert(mf_mcp_server_repo_find_by_id(pool, uid, dis_id, &fetched_dis) == 0);
+    assert(fetched_dis.enabled == false);
+
+    assert(mf_ai_memory_repo_list(NULL, 1, 0, true, NULL) == NULL);
+    assert(mf_ai_memory_repo_count(NULL, 1) == -1);
+    csilk_json_t* msgs_no_tot = mf_ai_message_list(pool, sid, 1, 10, NULL);
+    assert(msgs_no_tot != NULL && csilk_json_array_size(msgs_no_tot) == 1);
+    csilk_json_free(msgs_no_tot);
 }
 
 int

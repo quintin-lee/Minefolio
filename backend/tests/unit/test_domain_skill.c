@@ -27,6 +27,7 @@ int main(void) {
     assert(mf_skill_validate_exec_path("../etc/passwd") != 0);
     assert(mf_skill_validate_exec_path("/bin/sh") != 0);
     assert(mf_skill_validate_exec_path("scripts/../bad") != 0);
+    assert(mf_skill_validate_exec_path("scripts\\bad.sh") != 0);
     assert(mf_skill_validate_exec_path("") == 0); // empty is valid (no script)
 
     // Full entity validation
@@ -36,6 +37,24 @@ int main(void) {
     sk.instructions_l2 = "## Instructions\nDo something.";
     char err[256] = {0};
     assert(mf_skill_validate(&sk, err, sizeof(err)) == 0);
+
+    // Bounds validation on timeout_ms, max_output_bytes, and exec_root
+    strncpy(sk.exec_cfg.path, "run.sh", sizeof(sk.exec_cfg.path) - 1);
+    strncpy(sk.exec_cfg.root, "/opt/skills", sizeof(sk.exec_cfg.root) - 1);
+    sk.exec_cfg.timeout_ms = 5000;
+    sk.exec_cfg.max_output_bytes = 65536;
+    assert(mf_skill_validate(&sk, err, sizeof(err)) == 0);
+
+    sk.exec_cfg.timeout_ms = 50; /* < 100ms */
+    assert(mf_skill_validate(&sk, err, sizeof(err)) != 0);
+    sk.exec_cfg.timeout_ms = 5000;
+
+    sk.exec_cfg.max_output_bytes = 128; /* < 1024B */
+    assert(mf_skill_validate(&sk, err, sizeof(err)) != 0);
+    sk.exec_cfg.max_output_bytes = 65536;
+
+    strncpy(sk.exec_cfg.root, "/", sizeof(sk.exec_cfg.root) - 1);
+    assert(mf_skill_validate(&sk, err, sizeof(err)) != 0);
 
     // Entity validation failure: missing name
     mf_skill_t invalid_sk = {0};

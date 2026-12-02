@@ -86,6 +86,25 @@ int main(void) {
         mf_mcp_client_free(c_pg);
     }
 
+    /* Test unsolicited JSON-RPC notifications do not derail synchronous stdio calls */
+    {
+        mf_mcp_server_t s_notif = {
+            .name = "test_notif_skip",
+            .transport = MCP_TRANSPORT_STDIO,
+            .command = "bash",
+            .args_json = "[\"-c\", \"printf '{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"method\\\":\\\"notifications/progress\\\",\\\"params\\\":{}}\\n{\\\"jsonrpc\\\":\\\"2.0\\\",\\\"id\\\":1,\\\"result\\\":{\\\"ok\\\":true}}\\n'\"]",
+            .timeout_ms = 4000
+        };
+        mf_mcp_client_t* c_notif = mf_mcp_client_new(&s_notif);
+        assert(c_notif != NULL);
+        char  err_notif[256] = {0};
+        char* resp_notif = mf_mcp_client_call_tool(c_notif, "dummy", "{}", err_notif, sizeof(err_notif));
+        assert(resp_notif != NULL);
+        assert(strstr(resp_notif, "\"ok\":true") != NULL);
+        free(resp_notif);
+        mf_mcp_client_free(c_notif);
+    }
+
     printf("PASS: test_mcp_child_sanitation completed successfully\n");
     return 0;
 }

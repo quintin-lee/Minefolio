@@ -19,9 +19,11 @@ static bool                     s_engine_thread_started = false;
 static pthread_mutex_t          s_engine_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t           s_engine_cond = PTHREAD_COND_INITIALIZER;
 static bool                     s_running = false;
+static bool                     s_stopping = false;
 static bool                     s_reload_requested = false;
 static int                      s_last_sleep_sec = 60;
 static atomic_int               s_ai_jobs_running = 0;
+static atomic_int               s_inflight_events = 0;
 static scheduler_push_hooks_t   s_push_hooks = {0};
 
 /**
@@ -185,11 +187,12 @@ on_market_event_received(int event_type, const char* key, double val, void* user
     pthread_mutex_lock(&s_engine_lock);
     void*                    db_pool = s_running ? s_db_pool : NULL;
     scheduler_worker_pool_t* wp = s_running ? s_worker_pool : NULL;
-    pthread_mutex_unlock(&s_engine_lock);
-
     if (!db_pool || !wp) {
+        pthread_mutex_unlock(&s_engine_lock);
         return;
     }
+    atomic_fetch_add(&s_inflight_events, 1);
+    pthread_mutex_unlock(&s_engine_lock);
 
     /* 查询所有启用的市场事件触发任务 */
     csilk_json_t* rows = scheduler_repo_list_enabled_by_trigger(db_pool, "market_event");
@@ -244,6 +247,7 @@ on_market_event_received(int event_type, const char* key, double val, void* user
     }
 
     csilk_json_free(rows);
+    atomic_fetch_sub(&s_inflight_events, 1);
 }
 
 /**
@@ -279,11 +283,18 @@ scheduler_engine_thread(void* arg)
         time_t min_future_sec = 0;
         size_t count = 0;
 
-        if (s_db_pool) {
+        void* db_pool = NULL;
+        pthread_mutex_lock(&s_engine_lock);
+        if (s_running) {
+            db_pool = s_db_pool;
+        }
+        pthread_mutex_unlock(&s_engine_lock);
+
+        if (db_pool) {
             char now_str[64];
             mf_sched_get_now_str(now_str, sizeof(now_str));
 
-            csilk_json_t* rows = scheduler_repo_list_enabled_by_trigger(s_db_pool, "cron");
+            csilk_json_t* rows = scheduler_repo_list_enabled_by_trigger(db_pool, "cron");
             if (rows) {
                 count = csilk_json_array_size(rows);
                 for (size_t i = 0; i < count; i++) {
@@ -305,7 +316,7 @@ scheduler_engine_thread(void* arg)
                                     if (cron_format_next_str(
                                             cron_s, now_sec, next_buf, sizeof(next_buf)) == 0) {
                                         mf_scheduler_repo_job_init_next_run(
-                                            s_db_pool, job_id, next_buf);
+                                            db_pool, job_id, next_buf);
                                         time_t nb_sec = parse_time_str(next_buf);
                                         if (nb_sec > now_sec &&
                                             (min_future_sec == 0 || nb_sec < min_future_sec)) {
@@ -339,7 +350,7 @@ scheduler_engine_thread(void* arg)
                             }
                             /* 原子抢占：只有抢占成功的实例才投递执行（多实例去重） */
                             int claimed = mf_scheduler_repo_job_claim_cron_run(
-                                s_db_pool, job_id, next_run, next_buf);
+                                db_pool, job_id, next_run, next_buf);
                             if (claimed) {
                                 scheduler_engine_trigger_job_now(job_id, user_id, "cron_tick");
                             }
@@ -355,7 +366,7 @@ scheduler_engine_thread(void* arg)
                 csilk_json_free(rows);
             }
             if (s_push_hooks.expire_stale) {
-                s_push_hooks.expire_stale(s_db_pool);
+                s_push_hooks.expire_stale(db_pool);
             }
         }
 
@@ -468,18 +479,25 @@ void
 scheduler_engine_stop(void)
 {
     pthread_mutex_lock(&s_engine_lock);
+    while (s_stopping) {
+        pthread_cond_wait(&s_engine_cond, &s_engine_lock);
+    }
     if (!s_running) {
         pthread_mutex_unlock(&s_engine_lock);
         return;
     }
+    s_stopping = true;
     s_running = false;
     bool join_engine = s_engine_thread_started;
     s_engine_thread_started = false;
     pthread_cond_broadcast(&s_engine_cond);
     pthread_mutex_unlock(&s_engine_lock);
 
-    /* 必须先取消事件订阅，再销毁工作池与数据库连接池，避免回调访问已释放资源 */
+    /* 必须先取消事件订阅，并等待所有在途事件回调退出，再销毁工作池与数据库连接池 */
     scheduler_event_reset();
+    while (atomic_load(&s_inflight_events) > 0) {
+        usleep(1000);
+    }
 
     if (join_engine) {
         pthread_join(s_engine_thread, NULL);
@@ -496,6 +514,8 @@ scheduler_engine_stop(void)
 
     pthread_mutex_lock(&s_engine_lock);
     s_db_pool = NULL;
+    s_stopping = false;
+    pthread_cond_broadcast(&s_engine_cond);
     pthread_mutex_unlock(&s_engine_lock);
 
     atomic_store(&s_ai_jobs_running, 0);

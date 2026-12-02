@@ -236,6 +236,13 @@ api_scheduler_jobs_update(csilk_ctx_t* c)
 
     job_update_dto_t dto;
     memset(&dto, 0, sizeof(dto));
+    dto.has_name = (csilk_json_get(body, "name") != NULL);
+    dto.has_description = (csilk_json_get(body, "description") != NULL);
+    dto.has_trigger_type = (csilk_json_get(body, "trigger_type") != NULL);
+    dto.has_trigger_config = (csilk_json_get(body, "trigger_config") != NULL);
+    dto.has_payload_config = (csilk_json_get(body, "payload_config") != NULL);
+    dto.has_delivery_channel = (csilk_json_get(body, "delivery_channel") != NULL);
+    dto.has_delivery_config = (csilk_json_get(body, "delivery_config") != NULL);
     if (name) {
         snprintf(dto.name, sizeof(dto.name), "%s", name);
     }
@@ -307,6 +314,10 @@ api_scheduler_jobs_update(csilk_ctx_t* c)
     int rc = scheduler_usecase_job_update(db_get_pool(), user_id, is_admin, job_id, &dto);
     if (rc == 1004) {
         respond_error(c, 1004, "Forbidden: not the owner or permission denied");
+        return;
+    }
+    if (rc == 1002) {
+        respond_error(c, 1002, "Invalid scheduler job parameters");
         return;
     }
     if (rc != 0) {

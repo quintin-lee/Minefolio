@@ -371,36 +371,48 @@ redact_ratio_only_vision_text(const char* text)
             }
         }
 
-        /* 2. 独立小数或"元/万元"金额（排除日期 YYYY-MM-DD 与百分比 XX.X%） */
-        if (isdigit((unsigned char)text[i]) &&
-            (i == 0 || (!isdigit((unsigned char)text[i - 1]) && text[i - 1] != '-' &&
-                        text[i - 1] != '/' && text[i - 1] != '.'))) {
-            size_t j = i;
-            bool   has_dot = false;
-            while (j < slen &&
-                   (isdigit((unsigned char)text[j]) || text[j] == ',' || text[j] == '.')) {
-                if (text[j] == '.') {
-                    has_dot = true;
+        /* 2. 整数、小数或带单位(元/万元/亿/股/份/手)金额（排除日期 YYYY-MM-DD、时间 HH:MM 与百分比 XX.X%） */
+        if (isdigit((unsigned char)text[i])) {
+            bool prev_date_or_time =
+                (i > 0 && (text[i - 1] == '/' || text[i - 1] == ':')) ||
+                (i >= 2 && text[i - 1] == '-' && isdigit((unsigned char)text[i - 2]));
+            bool prev_alnum =
+                (i > 0 && (isdigit((unsigned char)text[i - 1]) ||
+                           isalpha((unsigned char)text[i - 1]) || text[i - 1] == '.'));
+            if (!prev_date_or_time && !prev_alnum) {
+                size_t j = i;
+                while (j < slen &&
+                       (isdigit((unsigned char)text[j]) || text[j] == ',' || text[j] == '.')) {
+                    j++;
                 }
-                j++;
-            }
-            bool is_pct = (j < slen && text[j] == '%');
-            bool has_yuan = (j + 3 <= slen && memcmp(text + j, "元", 3) == 0);
-            if (!is_pct && (has_dot || has_yuan) && !(j < slen && (text[j] == '-' || text[j] == '/'))) {
-                size_t end = has_yuan ? (j + 3) : j;
-                if (o + mlen + 1 >= cap) {
-                    cap *= 2;
-                    char* nbuf = (char*)realloc(out, cap);
-                    if (!nbuf) {
-                        free(out);
-                        return NULL;
+                bool is_pct = (j < slen && text[j] == '%');
+                bool next_date_or_time =
+                    (j < slen && (text[j] == '-' || text[j] == '/' || text[j] == ':'));
+                if (!is_pct && !next_date_or_time) {
+                    static const char* const k_units[] = {
+                        "万元", "亿元", "元", "万", "亿", "股", "份", "手", "笔", NULL};
+                    size_t end = j;
+                    for (int u = 0; k_units[u]; u++) {
+                        size_t ulen = strlen(k_units[u]);
+                        if (j + ulen <= slen && memcmp(text + j, k_units[u], ulen) == 0) {
+                            end = j + ulen;
+                            break;
+                        }
                     }
-                    out = nbuf;
+                    if (o + mlen + 1 >= cap) {
+                        cap *= 2;
+                        char* nbuf = (char*)realloc(out, cap);
+                        if (!nbuf) {
+                            free(out);
+                            return NULL;
+                        }
+                        out = nbuf;
+                    }
+                    memcpy(out + o, kMask, mlen);
+                    o += mlen;
+                    i = end;
+                    continue;
                 }
-                memcpy(out + o, kMask, mlen);
-                o += mlen;
-                i = end;
-                continue;
             }
         }
 

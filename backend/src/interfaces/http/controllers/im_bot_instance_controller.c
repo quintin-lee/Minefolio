@@ -306,6 +306,7 @@ api_im_instance_create(csilk_ctx_t* c)
         im_instance_respond_error(c, code, err);
         return;
     }
+    claim_waiter_wake_matching(out ? db_get_int(out, "id") : 0);
     respond_ok(c, out);
 }
 
@@ -361,6 +362,9 @@ api_im_instance_relogin(csilk_ctx_t* c)
     int  code = 1002;
     char err[256] = {0};
     int  rc = im_instance_usecase_relogin(db_get_pool(), user_id, id, &code, err, sizeof(err));
+    if (rc == 0) {
+        claim_waiter_wake_matching(id);
+    }
     (void)im_instance_ok_or_error(c, rc, code, err);
 }
 
@@ -392,6 +396,9 @@ api_im_instance_verify_code(csilk_ctx_t* c)
     if (body) {
         csilk_json_free(body);
     }
+    if (rc == 0) {
+        claim_waiter_wake_matching(id);
+    }
     (void)im_instance_ok_or_error(c, rc, code, err);
 }
 
@@ -411,6 +418,9 @@ api_im_instance_set_enabled(csilk_ctx_t* c, int enabled)
     char err[256] = {0};
     int  rc = im_instance_usecase_set_enabled(
         db_get_pool(), user_id, id, enabled, &code, err, sizeof(err));
+    if (rc == 0) {
+        claim_waiter_wake_matching(id);
+    }
     (void)im_instance_ok_or_error(c, rc, code, err);
 }
 
@@ -456,6 +466,9 @@ api_im_instance_set_capability(csilk_ctx_t* c)
     char err[256] = {0};
     int  rc = im_instance_usecase_set_capability(
         db_get_pool(), user_id, id, cap_buf, &code, err, sizeof(err));
+    if (rc == 0) {
+        claim_waiter_wake_matching(id);
+    }
     (void)im_instance_ok_or_error(c, rc, code, err);
 }
 
@@ -474,6 +487,9 @@ api_im_instance_delete(csilk_ctx_t* c)
     int  code = 1002;
     char err[256] = {0};
     int  rc = im_instance_usecase_delete(db_get_pool(), user_id, id, &code, err, sizeof(err));
+    if (rc == 0) {
+        claim_waiter_wake_matching(id);
+    }
     (void)im_instance_ok_or_error(c, rc, code, err);
 }
 
@@ -527,6 +543,9 @@ api_gateway_instance_status(csilk_ctx_t* c)
     int           rc = im_instance_gateway_status(db_get_pool(), id, body, &code, err, sizeof(err));
     if (body) {
         csilk_json_free(body);
+    }
+    if (rc == 0) {
+        claim_waiter_wake_matching(id);
     }
     (void)im_instance_ok_or_error(c, rc, code, err);
 }

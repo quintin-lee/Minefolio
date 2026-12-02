@@ -3,6 +3,29 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+
+static void
+copy_json_col(const csilk_json_t* r, const char* key, char* dst, size_t dst_sz)
+{
+    if (!dst || dst_sz == 0) {
+        return;
+    }
+    dst[0] = '\0';
+    const char* s = csilk_json_get_string(r, key);
+    if (s) {
+        snprintf(dst, dst_sz, "%s", s);
+        return;
+    }
+    const csilk_json_t* node = csilk_json_get(r, key);
+    if (node && !csilk_json_is_null(node)) {
+        char* ser = csilk_json_serialize(node, NULL);
+        if (ser) {
+            snprintf(dst, dst_sz, "%s", ser);
+            free(ser);
+        }
+    }
+}
 
 /* 字段映射辅助：把查询行填充进 mf_mcp_server_t */
 static void
@@ -26,17 +49,9 @@ fill_server_from_row(const csilk_json_t* r, mf_mcp_server_t* s)
     strncpy(s->command, command ? command : "", sizeof(s->command) - 1);
     s->command[sizeof(s->command) - 1] = '\0';
 
-    const char* args_json = csilk_json_get_string(r, "args");
-    strncpy(s->args_json, args_json ? args_json : "", sizeof(s->args_json) - 1);
-    s->args_json[sizeof(s->args_json) - 1] = '\0';
-
-    const char* env_json = csilk_json_get_string(r, "env");
-    strncpy(s->env_json, env_json ? env_json : "", sizeof(s->env_json) - 1);
-    s->env_json[sizeof(s->env_json) - 1] = '\0';
-
-    const char* headers_json = csilk_json_get_string(r, "headers");
-    strncpy(s->headers_json, headers_json ? headers_json : "", sizeof(s->headers_json) - 1);
-    s->headers_json[sizeof(s->headers_json) - 1] = '\0';
+    copy_json_col(r, "args", s->args_json, sizeof(s->args_json));
+    copy_json_col(r, "env", s->env_json, sizeof(s->env_json));
+    copy_json_col(r, "headers", s->headers_json, sizeof(s->headers_json));
 
     const char* secret_ref = csilk_json_get_string(r, "secret_ref");
     strncpy(s->secret_ref, secret_ref ? secret_ref : "", sizeof(s->secret_ref) - 1);
@@ -76,9 +91,7 @@ fill_tool_from_row(const csilk_json_t* r, mf_mcp_server_tool_t* t)
     strncpy(t->description, description ? description : "", sizeof(t->description) - 1);
     t->description[sizeof(t->description) - 1] = '\0';
 
-    const char* input_schema = csilk_json_get_string(r, "input_schema");
-    strncpy(t->input_schema, input_schema ? input_schema : "", sizeof(t->input_schema) - 1);
-    t->input_schema[sizeof(t->input_schema) - 1] = '\0';
+    copy_json_col(r, "input_schema", t->input_schema, sizeof(t->input_schema));
 
     t->is_mutation = db_get_bool(r, "is_mutation") != 0;
     const char* risk_level = csilk_json_get_string(r, "risk_level");
@@ -131,8 +144,9 @@ mf_mcp_server_repo_list_paged(void*             db_pool,
 
     csilk_json_t* rows = csilk_db_query_param_json(
         pool,
-        "SELECT id, user_id, name, transport, url, command, args, env, "
-        "headers, secret_ref, enabled, timeout_ms, discovered_at, "
+        "SELECT id, user_id, name, transport, url, command, "
+        "CAST(args AS TEXT) AS args, CAST(env AS TEXT) AS env, "
+        "CAST(headers AS TEXT) AS headers, secret_ref, enabled, timeout_ms, discovered_at, "
         "created_at, updated_at "
         "FROM mcp_server WHERE user_id=? ORDER BY name LIMIT ? OFFSET ?",
         (const char*[]){uid_str, lim_s, off_s, NULL});
@@ -172,13 +186,14 @@ mf_mcp_server_repo_find_by_id(void* db_pool, int64_t user_id, int64_t id, mf_mcp
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
     snprintf(id_str, sizeof(id_str), "%lld", (long long)id);
 
-    csilk_json_t* rows =
-        csilk_db_query_param_json(pool,
-                                  "SELECT id, user_id, name, transport, url, command, args, env, "
-                                  "headers, secret_ref, enabled, timeout_ms, discovered_at, "
-                                  "created_at, updated_at "
-                                  "FROM mcp_server WHERE id=? AND user_id=?",
-                                  (const char*[]){id_str, uid_str, NULL});
+    csilk_json_t* rows = csilk_db_query_param_json(
+        pool,
+        "SELECT id, user_id, name, transport, url, command, "
+        "CAST(args AS TEXT) AS args, CAST(env AS TEXT) AS env, "
+        "CAST(headers AS TEXT) AS headers, secret_ref, enabled, timeout_ms, discovered_at, "
+        "created_at, updated_at "
+        "FROM mcp_server WHERE id=? AND user_id=?",
+        (const char*[]){id_str, uid_str, NULL});
 
     if (!rows) {
         return -1;
@@ -232,11 +247,18 @@ mf_mcp_server_repo_create(void* db_pool, int64_t user_id, const mf_mcp_server_t*
         snprintf(secret_ref, sizeof(secret_ref), "%s", s->secret_ref);
     }
 
+    const char* insert_sql =
+        db_is_postgres()
+            ? "INSERT INTO mcp_server (user_id, name, transport, url, command, "
+              "args, env, headers, secret_ref, enabled, timeout_ms) "
+              "VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb), CAST(? AS jsonb), CAST(? AS jsonb), ?, "
+              "CAST(? AS boolean), ?) RETURNING id"
+            : "INSERT INTO mcp_server (user_id, name, transport, url, command, "
+              "args, env, headers, secret_ref, enabled, timeout_ms) "
+              "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id";
     csilk_json_t* res =
         csilk_db_query_param_json(pool,
-                                  "INSERT INTO mcp_server (user_id, name, transport, url, command, "
-                                  "args, env, headers, secret_ref, enabled, timeout_ms) "
-                                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+                                  insert_sql,
                                   (const char*[]){uid_str,
                                                   s->name,
                                                   transport,
@@ -297,11 +319,18 @@ mf_mcp_server_repo_update(void* db_pool, int64_t user_id, int64_t id, const mf_m
         snprintf(secret_ref, sizeof(secret_ref), "%s", s->secret_ref);
     }
 
+    const char* update_sql =
+        db_is_postgres()
+            ? "UPDATE mcp_server SET name=?, transport=?, url=?, command=?, "
+              "args=CAST(? AS jsonb), env=CAST(? AS jsonb), headers=CAST(? AS jsonb), "
+              "secret_ref=?, enabled=CAST(? AS boolean), timeout_ms=?, "
+              "updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? RETURNING id"
+            : "UPDATE mcp_server SET name=?, transport=?, url=?, command=?, "
+              "args=?, env=?, headers=?, secret_ref=?, enabled=?, timeout_ms=?, "
+              "updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? RETURNING id";
     csilk_json_t* res = csilk_db_query_param_json(
         pool,
-        "UPDATE mcp_server SET name=?, transport=?, url=?, command=?, "
-        "args=?, env=?, headers=?, secret_ref=?, enabled=?, timeout_ms=?, "
-        "updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? RETURNING id",
+        update_sql,
         (const char*[]){s->name,
                         transport,
                         url,
@@ -381,12 +410,17 @@ mf_mcp_server_tool_repo_load(void*                  db_pool,
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
     snprintf(sid_str, sizeof(sid_str), "%lld", (long long)server_id);
 
+    const char* load_sql =
+        db_is_postgres()
+            ? "SELECT id, server_id, user_id, tool_name, qualified_name, description, "
+              "CAST(input_schema AS TEXT) AS input_schema, is_mutation, risk_level, "
+              "to_char(fetched_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS fetched_at "
+              "FROM mcp_server_tool WHERE user_id=? AND server_id=? ORDER BY tool_name"
+            : "SELECT id, server_id, user_id, tool_name, qualified_name, description, "
+              "input_schema, is_mutation, risk_level, fetched_at "
+              "FROM mcp_server_tool WHERE user_id=? AND server_id=? ORDER BY tool_name";
     csilk_json_t* rows = csilk_db_query_param_json(
-        pool,
-        "SELECT id, server_id, user_id, tool_name, qualified_name, description, input_schema, "
-        "is_mutation, risk_level, fetched_at "
-        "FROM mcp_server_tool WHERE user_id=? AND server_id=? ORDER BY tool_name",
-        (const char*[]){uid_str, sid_str, NULL});
+        pool, load_sql, (const char*[]){uid_str, sid_str, NULL});
 
     if (!rows) {
         *out_list = NULL;
@@ -432,10 +466,29 @@ mf_mcp_server_tool_repo_upsert(void*                       db_pool,
         return -1;
     }
 
+    time_t    now = time(NULL);
+    struct tm tm_utc;
+    gmtime_r(&now, &tm_utc);
+    char utc_now[32];
+    strftime(utc_now, sizeof(utc_now), "%Y-%m-%d %H:%M:%S", &tm_utc);
+
+    const char* tool_ins_sql =
+        db_is_postgres()
+            ? "INSERT INTO mcp_server_tool "
+              "(user_id, server_id, tool_name, qualified_name, description, "
+              "input_schema, is_mutation, risk_level, fetched_at) "
+              "VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb), CAST(? AS boolean), ?, "
+              "CAST(? AS timestamptz))"
+            : "INSERT INTO mcp_server_tool "
+              "(user_id, server_id, tool_name, qualified_name, description, "
+              "input_schema, is_mutation, risk_level, fetched_at) "
+              "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+
     for (size_t i = 0; i < count; i++) {
         const mf_mcp_server_tool_t* t = &tools[i];
         const char*                 is_mutation = t->is_mutation ? "1" : "0";
         const char*                 risk_level = t->risk_level[0] ? t->risk_level : "medium";
+        const char*                 fetched_str = t->fetched_at[0] ? t->fetched_at : utc_now;
         /* 空值传 ""（NULL 会终止参数数组；input_schema NOT NULL 故兜底 "{}"） */
         char desc_buf[512] = "";
         char schema_buf[MF_MCP_TOOL_SCHEMA_MAX] = "{}";
@@ -447,10 +500,7 @@ mf_mcp_server_tool_repo_upsert(void*                       db_pool,
         }
 
         if (csilk_db_exec_param(pool,
-                                "INSERT INTO mcp_server_tool "
-                                "(user_id, server_id, tool_name, qualified_name, description, "
-                                "input_schema, is_mutation, risk_level, fetched_at) "
-                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+                                tool_ins_sql,
                                 (const char*[]){uid_str,
                                                 sid_str,
                                                 t->tool_name,
@@ -459,6 +509,7 @@ mf_mcp_server_tool_repo_upsert(void*                       db_pool,
                                                 schema_buf,
                                                 is_mutation,
                                                 risk_level,
+                                                fetched_str,
                                                 NULL}) != 0) {
             db_tx_scope_rollback(pool, &scope);
             return -1;
@@ -482,13 +533,19 @@ mf_mcp_server_tool_repo_load_for_user(void*                  db_pool,
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
 
     /* 仅返回启用服务器下的工具 */
-    csilk_json_t* rows = csilk_db_query_param_json(
-        pool,
-        "SELECT t.id, t.server_id, t.user_id, t.tool_name, t.qualified_name, t.description, "
-        "t.input_schema, t.is_mutation, t.risk_level, t.fetched_at "
-        "FROM mcp_server_tool t JOIN mcp_server s ON t.server_id = s.id "
-        "WHERE t.user_id=? AND s.enabled = TRUE ORDER BY t.qualified_name",
-        (const char*[]){uid_str, NULL});
+    const char* user_tools_sql =
+        db_is_postgres()
+            ? "SELECT t.id, t.server_id, t.user_id, t.tool_name, t.qualified_name, t.description, "
+              "CAST(t.input_schema AS TEXT) AS input_schema, t.is_mutation, t.risk_level, "
+              "to_char(t.fetched_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS fetched_at "
+              "FROM mcp_server_tool t JOIN mcp_server s ON t.server_id = s.id "
+              "WHERE t.user_id=? AND s.enabled = TRUE ORDER BY t.qualified_name"
+            : "SELECT t.id, t.server_id, t.user_id, t.tool_name, t.qualified_name, t.description, "
+              "t.input_schema, t.is_mutation, t.risk_level, t.fetched_at "
+              "FROM mcp_server_tool t JOIN mcp_server s ON t.server_id = s.id "
+              "WHERE t.user_id=? AND s.enabled = TRUE ORDER BY t.qualified_name";
+    csilk_json_t* rows =
+        csilk_db_query_param_json(pool, user_tools_sql, (const char*[]){uid_str, NULL});
 
     if (!rows) {
         *out_list = NULL;

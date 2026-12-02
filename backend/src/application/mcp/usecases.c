@@ -241,7 +241,7 @@ mf_mcp_usecase_create(void*                      pool,
     if (cmd->secret_ref) {
         strncpy(s.secret_ref, cmd->secret_ref, sizeof(s.secret_ref) - 1);
     }
-    s.enabled = true;
+    s.enabled = cmd->has_enabled ? cmd->enabled : true;
     s.timeout_ms = cmd->timeout_ms > 0 ? cmd->timeout_ms : 30000;
 
     if (mf_mcp_server_repo_create(pool, cmd->user_id, &s, out_id) != 0) {

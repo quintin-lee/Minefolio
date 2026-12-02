@@ -495,6 +495,20 @@ main(void)
         /* Admin can update and toggle the system_builtin job */
         assert(scheduler_usecase_job_update(pool, non_admin_uid, true, admin_sys_job_id, &up_dto) == 0);
         assert(scheduler_usecase_job_toggle(pool, non_admin_uid, true, admin_sys_job_id, false) == 0);
+
+        /* Partial update via has_name only must preserve payload_config and trigger_config */
+        job_update_dto_t partial_dto;
+        memset(&partial_dto, 0, sizeof(partial_dto));
+        partial_dto.has_name = true;
+        snprintf(partial_dto.name, sizeof(partial_dto.name), "Partial Preserved");
+        assert(scheduler_usecase_job_update(pool, non_admin_uid, true, admin_sys_job_id, &partial_dto) == 0);
+        csilk_json_t* after_partial =
+            mf_scheduler_repo_job_get(pool, non_admin_uid, true, admin_sys_job_id);
+        assert(after_partial != NULL);
+        assert(strcmp(csilk_json_get_string(after_partial, "name"), "Partial Preserved") == 0);
+        assert(strstr(csilk_json_get_string(after_partial, "trigger_config"), "0 9 * * *") != NULL);
+        assert(strstr(csilk_json_get_string(after_partial, "payload_config"), "mcp_pool_cleanup") != NULL);
+        csilk_json_free(after_partial);
     }
 
     csilk_db_pool_free(pool);

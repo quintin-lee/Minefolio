@@ -62,9 +62,13 @@ api_ai_memories_list_handler(csilk_ctx_t* c)
 
     csilk_json_t* list =
         mf_ai_memory_repo_list(db_get_pool(), user_id, ledger_id, include_disabled, kind);
+    if (!list) {
+        respond_error(c, 500, "查询长期记忆失败");
+        return;
+    }
     csilk_json_t* resp = csilk_json_object();
-    csilk_json_add_number(resp, "total", (double)(list ? csilk_json_array_size(list) : 0));
-    csilk_json_add_array(resp, "memories", list ? list : csilk_json_array());
+    csilk_json_add_number(resp, "total", (double)csilk_json_array_size(list));
+    csilk_json_add_array(resp, "memories", list);
     respond_ok(c, resp);
 }
 
@@ -131,8 +135,12 @@ api_ai_memories_create_handler(csilk_ctx_t* c)
     /* 若为全新键，校验单用户上限 */
     csilk_json_t* cur_list =
         mf_ai_memory_repo_list(db_get_pool(), user_id, ledger_id, true, NULL);
+    if (!cur_list) {
+        respond_error(c, 500, "查询长期记忆失败");
+        return;
+    }
     bool key_exists = false;
-    if (cur_list && csilk_json_is_array(cur_list)) {
+    if (csilk_json_is_array(cur_list)) {
         size_t n = csilk_json_array_size(cur_list);
         for (size_t i = 0; i < n; i++) {
             const csilk_json_t* r = csilk_json_array_get(cur_list, i);
@@ -143,12 +151,15 @@ api_ai_memories_create_handler(csilk_ctx_t* c)
                 break;
             }
         }
-        csilk_json_free(cur_list);
-    } else if (cur_list) {
-        csilk_json_free(cur_list);
     }
+    csilk_json_free(cur_list);
 
-    if (!key_exists && mf_ai_memory_repo_count(db_get_pool(), user_id) >= AI_MEMORY_MAX_PER_USER) {
+    int64_t mem_cnt = mf_ai_memory_repo_count(db_get_pool(), user_id);
+    if (mem_cnt < 0) {
+        respond_error(c, 500, "统计长期记忆数量失败");
+        return;
+    }
+    if (!key_exists && mem_cnt >= AI_MEMORY_MAX_PER_USER) {
         respond_error(c, 1004, "长期记忆条目数量已达上限（100条）");
         return;
     }
@@ -246,7 +257,11 @@ api_ai_memories_update_handler(csilk_ctx_t* c)
     }
 
     csilk_json_t* updated = mf_ai_memory_repo_get(db_get_pool(), user_id, mem_id);
-    respond_ok(c, updated ? updated : csilk_json_object());
+    if (!updated) {
+        respond_error(c, 500, "读取更新后的记忆失败");
+        return;
+    }
+    respond_ok(c, updated);
 }
 
 static void

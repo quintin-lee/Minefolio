@@ -404,6 +404,16 @@ mf_im_bot_instance_update_status(csilk_db_pool_t* pool,
     const char*   drv = csilk_db_pool_get_driver_name(pool);
     const bool    is_pg = drv && strcmp(drv, "postgres") == 0;
     const char*   qr_exp_cast = is_pg ? "NULLIF(?,'')::timestamptz" : "NULLIF(?,'')";
+    const char*   eff_qr_exp = "";
+    if (qr_expires_at) {
+        const char* p = qr_expires_at;
+        while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') {
+            p++;
+        }
+        if (*p >= '0' && *p <= '9') {
+            eff_qr_exp = p;
+        }
+    }
     csilk_json_t* res = NULL;
     if (strcmp(status, "session_expired") == 0 || strcmp(status, "expired") == 0 ||
         strcmp(status, "error") == 0) {
@@ -427,7 +437,7 @@ mf_im_bot_instance_update_status(csilk_db_pool_t* pool,
                        qr_exp_cast);
         mf_sql_bind_str(&qb, status);
         mf_sql_bind_str(&qb, qr_content ? qr_content : "");
-        mf_sql_bind_str(&qb, qr_expires_at ? qr_expires_at : "");
+        mf_sql_bind_str(&qb, eff_qr_exp);
         mf_sql_bind_str(&qb, last_error ? last_error : "");
         mf_sql_bind_i64(&qb, id);
         res = mf_sql_ok(&qb) ? csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb))
@@ -445,7 +455,7 @@ mf_im_bot_instance_update_status(csilk_db_pool_t* pool,
                        qr_exp_cast);
         mf_sql_bind_str(&qb, status);
         mf_sql_bind_str(&qb, qr_content ? qr_content : "");
-        mf_sql_bind_str(&qb, qr_expires_at ? qr_expires_at : "");
+        mf_sql_bind_str(&qb, eff_qr_exp);
         mf_sql_bind_str(&qb, last_error ? last_error : "");
         mf_sql_bind_i64(&qb, id);
         res = mf_sql_ok(&qb) ? csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb))

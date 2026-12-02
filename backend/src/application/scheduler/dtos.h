@@ -26,6 +26,13 @@ typedef struct {
     char payload_config[1024];
     char delivery_channel[32];
     char delivery_config[512];
+    bool has_name;
+    bool has_description;
+    bool has_trigger_type;
+    bool has_trigger_config;
+    bool has_payload_config;
+    bool has_delivery_channel;
+    bool has_delivery_config;
 } job_update_dto_t;
 
 typedef struct {

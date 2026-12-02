@@ -431,7 +431,13 @@ ai_chat_handler(csilk_ctx_t* c)
     ai_user_memory_format_prompt_for_query(
         pool, user_id, ledger_id, effective_content, 12, user_mem_buf, sizeof(user_mem_buf));
     if (effective_mode == AI_PRIVACY_RATIO_ONLY && user_mem_buf[0]) {
-        ai_mask_pii_text(user_mem_buf, user_mem_buf, sizeof(user_mem_buf));
+        char* scrubbed_mem = ai_vision_sanitize_output_text(user_mem_buf, AI_PRIVACY_RATIO_ONLY);
+        if (scrubbed_mem) {
+            snprintf(user_mem_buf, sizeof(user_mem_buf), "%s", scrubbed_mem);
+            free(scrubbed_mem);
+        } else {
+            ai_mask_pii_text(user_mem_buf, user_mem_buf, sizeof(user_mem_buf));
+        }
     }
 
     char          page_ctx_buf[1536] = {0};
@@ -451,6 +457,16 @@ ai_chat_handler(csilk_ctx_t* c)
                                          ledger_currency,
                                          page_ctx_buf,
                                          sizeof(page_ctx_buf));
+        if (effective_mode == AI_PRIVACY_RATIO_ONLY && page_ctx_buf[0]) {
+            char* scrubbed_pctx =
+                ai_vision_sanitize_output_text(page_ctx_buf, AI_PRIVACY_RATIO_ONLY);
+            if (scrubbed_pctx) {
+                snprintf(page_ctx_buf, sizeof(page_ctx_buf), "%s", scrubbed_pctx);
+                free(scrubbed_pctx);
+            } else {
+                page_ctx_buf[0] = '\0';
+            }
+        }
     }
 
     static const char kRatioOnlyPromptBlock[] =

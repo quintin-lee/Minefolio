@@ -210,11 +210,15 @@ mf_ai_message_list(
         csilk_db_query_param_json(pool,
                                   "SELECT COUNT(*) as cnt FROM ai_messages WHERE session_id=?",
                                   (const char*[]){sid, NULL});
-    *total = 0;
-    if (cnt && csilk_json_array_size(cnt) > 0) {
-        *total = db_get_int(csilk_json_array_get(cnt, 0), "cnt");
+    if (total) {
+        *total = 0;
+        if (cnt && csilk_json_array_size(cnt) > 0) {
+            *total = db_get_int(csilk_json_array_get(cnt, 0), "cnt");
+        }
     }
-    csilk_json_free(cnt);
+    if (cnt) {
+        csilk_json_free(cnt);
+    }
 
     return csilk_db_query_param_json(
         pool,

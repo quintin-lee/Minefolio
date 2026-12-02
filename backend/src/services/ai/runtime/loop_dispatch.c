@@ -259,6 +259,9 @@ loop_dispatch_parallel_tools(ai_runtime_context_t*         ctx,
     }
 
     for (size_t offset = 0; offset < n_calls; offset += LOOP_MAX_PARALLEL_TOOLS) {
+        if (ctx->cancel_token && *ctx->cancel_token) {
+            break;
+        }
         size_t chunk_calls = n_calls - offset;
         if (chunk_calls > LOOP_MAX_PARALLEL_TOOLS) {
             chunk_calls = LOOP_MAX_PARALLEL_TOOLS;
@@ -455,6 +458,9 @@ loop_dispatch_sequential_tools(csilk_db_pool_t*              pool,
                                size_t*                       mc_ptr)
 {
     for (size_t t = 0; t < n_calls; t++) {
+        if (ctx->cancel_token && *ctx->cancel_token) {
+            break;
+        }
         csilk_ai_tool_call_t* tc = &tool_calls[t];
         char*                 tc_id_copy = strdup(tc->id && tc->id[0] ? tc->id : "");
         if (cbs && cbs->on_tool_call) {

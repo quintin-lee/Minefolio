@@ -215,10 +215,13 @@ test_vision_privacy_mode_redaction_and_prompts(void)
     free(masked_full);
 
     char* masked_ratio = ai_vision_sanitize_output_text(
-        "2026-12-01 星巴克消费 ¥128.50，占比 15.5%，余额 CNY 9,800", AI_PRIVACY_RATIO_ONLY);
+        "2026-12-01 星巴克消费 ¥128.50，占比 15.5%，余额 CNY 9,800，持仓 1000 股，负债 180万元",
+        AI_PRIVACY_RATIO_ONLY);
     assert(masked_ratio != NULL);
     assert(strstr(masked_ratio, "128.50") == NULL);
     assert(strstr(masked_ratio, "9,800") == NULL);
+    assert(strstr(masked_ratio, "1000") == NULL);
+    assert(strstr(masked_ratio, "180") == NULL);
     assert(strstr(masked_ratio, "2026-12-01") != NULL);
     assert(strstr(masked_ratio, "15.5%") != NULL);
     free(masked_ratio);

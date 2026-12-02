@@ -6,6 +6,7 @@
 #include "csilk/drivers/ai/skill.h"
 #include "common/db.h"
 #include <ctype.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -368,10 +369,39 @@ skill_usecase_test_execute(
             csilk_json_free(sk);
             return 1004;
         }
-        if (!root || !root[0] || strcmp(root, "/") == 0) {
+        if (mf_skill_validate_exec_path(path) != 0 || !root || !root[0] || strcmp(root, "/") == 0) {
             csilk_json_free(res);
             csilk_json_free(sk);
             return 1002;
+        }
+        char real_root[PATH_MAX] = {0};
+        if (!realpath(root, real_root) || strcmp(real_root, "/") == 0) {
+            csilk_json_free(res);
+            csilk_json_free(sk);
+            return 1002;
+        }
+        char candidate[PATH_MAX * 2] = {0};
+        snprintf(candidate, sizeof(candidate), "%s/%s", real_root, path);
+        char   real_script[PATH_MAX] = {0};
+        size_t rlen = strlen(real_root);
+        if (!realpath(candidate, real_script) || strncmp(real_script, real_root, rlen) != 0 ||
+            real_script[rlen] != '/') {
+            csilk_json_free(res);
+            csilk_json_free(sk);
+            return 1002;
+        }
+        const char* rel_script = real_script + rlen + 1;
+        int         eff_timeout = timeout > 0 ? timeout : 5000;
+        if (eff_timeout < 100) {
+            eff_timeout = 100;
+        } else if (eff_timeout > 60000) {
+            eff_timeout = 60000;
+        }
+        int eff_max_out = max_out > 0 ? max_out : 65536;
+        if (eff_max_out < 1024) {
+            eff_max_out = 1024;
+        } else if (eff_max_out > 1048576) {
+            eff_max_out = 1048576;
         }
         // L3 script execution
         csilk_skill_meta_t meta = {0};
@@ -412,14 +442,14 @@ skill_usecase_test_execute(
                 eff_args = def_args;
             }
 
-            csilk_skill_exec_cfg_t cfg = {.root = (char*)root,
-                                          .timeout_ms = timeout > 0 ? timeout : 5000,
-                                          .max_output_bytes = max_out > 0 ? max_out : 65536,
+            csilk_skill_exec_cfg_t cfg = {.root = real_root,
+                                          .timeout_ms = eff_timeout,
+                                          .max_output_bytes = eff_max_out,
                                           .env = norm_env,
                                           .sandbox_flags = CSILK_SKILL_SANDBOX_FULL};
             csilk_ai_skill_set_exec_cfg(csk, &cfg);
             char* exec_out = NULL;
-            int   rc = csilk_skill_exec_local(csk, path, eff_args, 0, &exec_out);
+            int   rc = csilk_skill_exec_local(csk, rel_script, eff_args, 0, &exec_out);
             csilk_ai_skill_free(csk);
             free(norm_env);
             free(combined_args);

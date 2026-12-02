@@ -113,6 +113,16 @@ main(void)
     assert(cron_parse_expr("99999999999999999999 * * * *", &expr) == -1);
     assert(cron_parse_expr("*/99999999999999999999 * * * *", &expr) == -1);
 
+    /* 11. Step out of range & */
+    assert(cron_parse_expr("*/60 * * * *", &expr) == -1);
+    assert(cron_parse_expr("* */24 * * *", &expr) == -1);
+    assert(cron_parse_expr("* * */32 * *", &expr) == -1);
+    assert(cron_parse_expr("* * * */13 *", &expr) == -1);
+    assert(cron_parse_expr("1-5/2147483647 * * * *", &expr) == -1);
+    assert(cron_parse_expr("0 0 */2 * 1", &expr) == 0);
+    assert(expr.dom_star == false);
+    assert(expr.dow_star == false);
+
     printf("=== Cron Parser Unit Tests Passed! ===\n");
     return 0;
 }

@@ -41,8 +41,10 @@ mf_skill_validate_exec_path(const char* path)
     if (strstr(path, "..") != NULL) {
         return -1; // directory traversal rejected
     }
-    if (strchr(path, '\n') != NULL || strchr(path, '\r') != NULL) {
-        return -1; // newlines rejected
+    for (const unsigned char* p = (const unsigned char*)path; *p; p++) {
+        if (*p == '\\' || *p < 0x20 || *p == 0x7f) {
+            return -1; // backslash or control chars rejected
+        }
     }
     return 0;
 }
@@ -73,6 +75,31 @@ mf_skill_validate(const mf_skill_t* skill, char* err_buf, size_t err_size)
     if (mf_skill_validate_exec_path(skill->exec_cfg.path) != 0) {
         if (err_buf && err_size > 0) {
             snprintf(err_buf, err_size, "非法脚本路径，禁止目录穿越或绝对路径");
+        }
+        return -1;
+    }
+    if (skill->exec_cfg.path[0] != '\0') {
+        const char* r = skill->exec_cfg.root;
+        if (r[0] != '\0') {
+            if (strcmp(r, "/") == 0 || strstr(r, "..") != NULL || strpbrk(r, "\r\n") != NULL) {
+                if (err_buf && err_size > 0) {
+                    snprintf(err_buf, err_size, "非法技能工作根目录 exec_root");
+                }
+                return -1;
+            }
+        }
+    }
+    if (skill->exec_cfg.timeout_ms != 0 &&
+        (skill->exec_cfg.timeout_ms < 100 || skill->exec_cfg.timeout_ms > 60000)) {
+        if (err_buf && err_size > 0) {
+            snprintf(err_buf, err_size, "timeout_ms 必须在 100..60000 毫秒范围内");
+        }
+        return -1;
+    }
+    if (skill->exec_cfg.max_output_bytes != 0 &&
+        (skill->exec_cfg.max_output_bytes < 1024 || skill->exec_cfg.max_output_bytes > 1048576)) {
+        if (err_buf && err_size > 0) {
+            snprintf(err_buf, err_size, "max_output_bytes 必须在 1024..1048576 字节范围内");
         }
         return -1;
     }

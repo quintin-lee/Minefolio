@@ -29,10 +29,13 @@ exec_list_user_memories(const ai_tool_t*         tool,
 
     int64_t       ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
     csilk_json_t* rows = mf_ai_memory_repo_list(ctx->pool, ctx->user_id, ledger_id, false, kind);
+    if (!rows) {
+        return ai_tool_json_error("查询用户长期记忆失败", 500);
+    }
 
     csilk_json_t* res = csilk_json_object();
-    csilk_json_add_number(res, "total", (double)(rows ? csilk_json_array_size(rows) : 0));
-    csilk_json_add_array(res, "memories", rows ? rows : csilk_json_array());
+    csilk_json_add_number(res, "total", (double)csilk_json_array_size(rows));
+    csilk_json_add_array(res, "memories", rows);
     return ai_tool_json_serialize_free(res);
 }
 

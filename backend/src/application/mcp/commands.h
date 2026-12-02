@@ -20,6 +20,8 @@ typedef struct {
     const char* headers_json;
     const char* secret_ref;
     int         timeout_ms;
+    bool        has_enabled;
+    bool        enabled;
 } mf_mcp_create_cmd_t;
 
 /** 更新 MCP 服务器命令 */

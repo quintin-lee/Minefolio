@@ -11,7 +11,7 @@ get_now_str(char* buf, size_t len)
 {
     time_t    now = time(NULL);
     struct tm tm_now;
-    localtime_r(&now, &tm_now);
+    gmtime_r(&now, &tm_now);
     strftime(buf, len, "%Y-%m-%d %H:%M:%S", &tm_now);
 }
 
@@ -37,16 +37,21 @@ mf_scheduler_repo_job_list(
     snprintf(limit_str, sizeof(limit_str), "%lld", (long long)page_size);
     snprintf(offset_str, sizeof(offset_str), "%lld", (long long)offset);
 
-    const char* count_sql =
-        "SELECT COUNT(*) as total FROM scheduled_jobs WHERE (user_id = ? OR is_builtin = 1)";
+    const char* count_sql = is_admin
+                                ? "SELECT COUNT(*) as total FROM scheduled_jobs"
+                                : "SELECT COUNT(*) as total FROM scheduled_jobs WHERE (user_id = ? OR is_builtin = 1)";
 
-    const char* list_sql = "SELECT * FROM scheduled_jobs WHERE (user_id = ? OR is_builtin = 1) "
-                           "ORDER BY is_builtin DESC, id ASC LIMIT ? OFFSET ?";
+    const char* list_sql = is_admin
+                               ? "SELECT * FROM scheduled_jobs "
+                                 "ORDER BY is_builtin DESC, id ASC LIMIT ? OFFSET ?"
+                               : "SELECT * FROM scheduled_jobs WHERE (user_id = ? OR is_builtin = 1) "
+                                 "ORDER BY is_builtin DESC, id ASC LIMIT ? OFFSET ?";
 
     if (out_total) {
         *out_total = 0;
-        csilk_json_t* cres =
-            csilk_db_query_param_json(db_pool, count_sql, (const char*[]){uid_str, NULL});
+        csilk_json_t* cres = is_admin ? csilk_db_query_json(db_pool, count_sql)
+                                      : csilk_db_query_param_json(
+                                            db_pool, count_sql, (const char*[]){uid_str, NULL});
         if (cres) {
             if (csilk_json_array_size(cres) > 0) {
                 csilk_json_t* crow = csilk_json_array_get(cres, 0);
@@ -56,8 +61,10 @@ mf_scheduler_repo_job_list(
         }
     }
 
-    return csilk_db_query_param_json(
-        db_pool, list_sql, (const char*[]){uid_str, limit_str, offset_str, NULL});
+    return is_admin ? csilk_db_query_param_json(
+                          db_pool, list_sql, (const char*[]){limit_str, offset_str, NULL})
+                    : csilk_db_query_param_json(
+                          db_pool, list_sql, (const char*[]){uid_str, limit_str, offset_str, NULL});
 }
 
 csilk_json_t*
@@ -73,10 +80,14 @@ mf_scheduler_repo_job_get(void* pool, int64_t user_id, bool is_admin, int64_t jo
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
 
     const char* sql =
-        "SELECT * FROM scheduled_jobs WHERE id = ? AND (user_id = ? OR is_builtin = 1) LIMIT 1";
+        is_admin
+            ? "SELECT * FROM scheduled_jobs WHERE id = ? LIMIT 1"
+            : "SELECT * FROM scheduled_jobs WHERE id = ? AND (user_id = ? OR is_builtin = 1) LIMIT 1";
 
     csilk_json_t* res =
-        csilk_db_query_param_json(db_pool, sql, (const char*[]){jid_str, uid_str, NULL});
+        is_admin
+            ? csilk_db_query_param_json(db_pool, sql, (const char*[]){jid_str, NULL})
+            : csilk_db_query_param_json(db_pool, sql, (const char*[]){jid_str, uid_str, NULL});
     if (!res) {
         return NULL;
     }
@@ -172,12 +183,12 @@ mf_scheduler_repo_job_update(void*       pool,
                                  "trigger_type = ?, trigger_config = ?, "
                                  "payload_config = ?, delivery_channel = ?, delivery_config = ?, "
                                  "next_run_at = ?, updated_at = CURRENT_TIMESTAMP "
-                                 "WHERE id = ? AND (user_id = ? OR user_id = 0)"
+                                 "WHERE id = ? AND (user_id = ? OR user_id = 0 OR is_builtin = 1)"
                                : "UPDATE scheduled_jobs SET name = ?, description = ?, "
                                  "trigger_type = ?, trigger_config = ?, "
                                  "payload_config = ?, delivery_channel = ?, delivery_config = ?, "
                                  "next_run_at = ?, updated_at = CURRENT_TIMESTAMP "
-                                 "WHERE id = ? AND user_id = ?";
+                                 "WHERE id = ? AND user_id = ? AND is_builtin = 0 AND user_id != 0";
 
     return csilk_db_exec_param(db_pool,
                                sql,
@@ -216,7 +227,6 @@ int
 mf_scheduler_repo_job_set_enabled(
     void* pool, int64_t user_id, bool is_admin, int64_t job_id, bool enabled)
 {
-    (void)is_admin;
     if (!pool || job_id <= 0) {
         return -1;
     }
@@ -227,8 +237,14 @@ mf_scheduler_repo_job_set_enabled(
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
     snprintf(en_str, sizeof(en_str), "%d", enabled ? 1 : 0);
 
+    if (is_admin) {
+        const char* sql =
+            "UPDATE scheduled_jobs SET enabled = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?";
+        return csilk_db_exec_param(db_pool, sql, (const char*[]){en_str, jid_str, NULL});
+    }
+
     const char* sql = "UPDATE scheduled_jobs SET enabled = ?, updated_at = CURRENT_TIMESTAMP "
-                      "WHERE id = ? AND (user_id = ? OR is_builtin = 1)";
+                      "WHERE id = ? AND user_id = ? AND is_builtin = 0 AND user_id != 0";
 
     return csilk_db_exec_param(db_pool, sql, (const char*[]){en_str, jid_str, uid_str, NULL});
 }

@@ -50,19 +50,24 @@ mf_ai_trace_list(csilk_db_pool_t* pool,
     mf_sql_append(&cnt_qb, "SELECT COUNT(*) as cnt FROM ai_traces ");
     mf_sql_append_clause(&cnt_qb, &where);
 
-    mf_sql_append(&list_qb,
-                  "SELECT id, user_id, session_id, provider, model, "
-                  "prompt_tokens, completion_tokens, total_tokens, "
-                  "latency_ms, first_token_ms, "
-                  "COALESCE(CAST(tokens_per_sec AS REAL), 0.0) as tokens_per_sec, "
-                  "COALESCE(CAST(cost_usd AS REAL), 0.0) as cost_usd, "
-                  "COALESCE(CAST(temperature AS REAL), 0.0) as temperature, "
-                  "COALESCE(CAST(max_tokens AS INTEGER), 0) as max_tokens, "
-                  "COALESCE(CAST(top_p AS REAL), 0.0) as top_p, "
-                  "status, "
-                  "CASE WHEN status = 'ok' THEN '' ELSE COALESCE(error_message, '') END as "
-                  "error_message, created_at "
-                  "FROM ai_traces ");
+    const char* fp_t = db_is_postgres() ? "DOUBLE PRECISION" : "REAL";
+    mf_sql_appendf(&list_qb,
+                   "SELECT id, user_id, session_id, provider, model, "
+                   "prompt_tokens, completion_tokens, total_tokens, "
+                   "latency_ms, first_token_ms, "
+                   "COALESCE(CAST(tokens_per_sec AS %s), 0.0) as tokens_per_sec, "
+                   "COALESCE(CAST(cost_usd AS %s), 0.0) as cost_usd, "
+                   "COALESCE(CAST(temperature AS %s), 0.0) as temperature, "
+                   "COALESCE(CAST(max_tokens AS INTEGER), 0) as max_tokens, "
+                   "COALESCE(CAST(top_p AS %s), 0.0) as top_p, "
+                   "status, "
+                   "CASE WHEN status = 'ok' THEN '' ELSE COALESCE(error_message, '') END as "
+                   "error_message, created_at "
+                   "FROM ai_traces ",
+                   fp_t,
+                   fp_t,
+                   fp_t,
+                   fp_t);
     mf_sql_append_clause(&list_qb, &where);
     mf_sql_append(&list_qb, " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?");
     mf_sql_bind_i64(&list_qb, page_size);
@@ -98,22 +103,36 @@ mf_ai_trace_get(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
     snprintf(id_s, 32, "%lld", (long long)id);
 
     CSILK_LOG_I("mf_ai_trace_get: user_id=%lld id=%lld", (long long)user_id, (long long)id);
-    csilk_json_t* r = csilk_db_query_param_json(
-        pool,
-        "SELECT id, user_id, session_id, provider, model, "
-        "input_messages, output_content, system_prompt, "
-        "prompt_tokens, completion_tokens, total_tokens, "
-        "latency_ms, first_token_ms, "
-        "COALESCE(CAST(tokens_per_sec AS REAL), 0.0) as tokens_per_sec, "
-        "COALESCE(CAST(cost_usd AS REAL), 0.0) as cost_usd, "
-        "COALESCE(CAST(temperature AS REAL), 0.0) as temperature, "
-        "COALESCE(CAST(max_tokens AS INTEGER), 0) as max_tokens, "
-        "COALESCE(CAST(top_p AS REAL), 0.0) as top_p, "
-        "status, "
-        "CASE WHEN status = 'ok' THEN '' ELSE COALESCE(error_message, '') END as error_message, "
-        "metadata, created_at "
-        "FROM ai_traces WHERE id=? AND user_id=?",
-        (const char*[]){id_s, uid, NULL});
+    const char* get_sql =
+        db_is_postgres()
+            ? "SELECT id, user_id, session_id, provider, model, "
+              "input_messages, output_content, system_prompt, "
+              "prompt_tokens, completion_tokens, total_tokens, "
+              "latency_ms, first_token_ms, "
+              "COALESCE(CAST(tokens_per_sec AS DOUBLE PRECISION), 0.0) as tokens_per_sec, "
+              "COALESCE(CAST(cost_usd AS DOUBLE PRECISION), 0.0) as cost_usd, "
+              "COALESCE(CAST(temperature AS DOUBLE PRECISION), 0.0) as temperature, "
+              "COALESCE(CAST(max_tokens AS INTEGER), 0) as max_tokens, "
+              "COALESCE(CAST(top_p AS DOUBLE PRECISION), 0.0) as top_p, "
+              "status, "
+              "CASE WHEN status = 'ok' THEN '' ELSE COALESCE(error_message, '') END as "
+              "error_message, metadata, created_at "
+              "FROM ai_traces WHERE id=? AND user_id=?"
+            : "SELECT id, user_id, session_id, provider, model, "
+              "input_messages, output_content, system_prompt, "
+              "prompt_tokens, completion_tokens, total_tokens, "
+              "latency_ms, first_token_ms, "
+              "COALESCE(CAST(tokens_per_sec AS REAL), 0.0) as tokens_per_sec, "
+              "COALESCE(CAST(cost_usd AS REAL), 0.0) as cost_usd, "
+              "COALESCE(CAST(temperature AS REAL), 0.0) as temperature, "
+              "COALESCE(CAST(max_tokens AS INTEGER), 0) as max_tokens, "
+              "COALESCE(CAST(top_p AS REAL), 0.0) as top_p, "
+              "status, "
+              "CASE WHEN status = 'ok' THEN '' ELSE COALESCE(error_message, '') END as "
+              "error_message, metadata, created_at "
+              "FROM ai_traces WHERE id=? AND user_id=?";
+    csilk_json_t* r =
+        csilk_db_query_param_json(pool, get_sql, (const char*[]){id_s, uid, NULL});
     if (!r || csilk_json_array_size(r) == 0) {
         CSILK_LOG_W(
             "mf_ai_trace_get: not found user_id=%lld id=%lld", (long long)user_id, (long long)id);
@@ -130,16 +149,23 @@ mf_ai_trace_stats(csilk_db_pool_t* pool, int64_t user_id)
     uid_str(user_id, uid);
 
     CSILK_LOG_I("mf_ai_trace_stats: user_id=%lld", (long long)user_id);
-    return csilk_db_query_param_json(
-        pool,
-        "SELECT COUNT(*) as total_traces, "
-        "COALESCE(SUM(total_tokens), 0) as total_tokens, "
-        "COALESCE(AVG(latency_ms), 0.0) as avg_latency_ms, "
-        "COALESCE(AVG(first_token_ms), 0.0) as avg_first_token_ms, "
-        "COALESCE(AVG(CAST(tokens_per_sec AS REAL)), 0.0) as avg_tokens_per_sec, "
-        "COALESCE(SUM(CAST(cost_usd AS REAL)), 0.0) as total_cost_usd "
-        "FROM ai_traces WHERE user_id=?",
-        (const char*[]){uid, NULL});
+    const char* stats_sql =
+        db_is_postgres()
+            ? "SELECT COUNT(*) as total_traces, "
+              "COALESCE(SUM(total_tokens), 0) as total_tokens, "
+              "COALESCE(AVG(CAST(latency_ms AS DOUBLE PRECISION)), 0.0) as avg_latency_ms, "
+              "COALESCE(AVG(CAST(first_token_ms AS DOUBLE PRECISION)), 0.0) as avg_first_token_ms, "
+              "COALESCE(AVG(CAST(tokens_per_sec AS DOUBLE PRECISION)), 0.0) as avg_tokens_per_sec, "
+              "COALESCE(SUM(CAST(cost_usd AS DOUBLE PRECISION)), 0.0) as total_cost_usd "
+              "FROM ai_traces WHERE user_id=?"
+            : "SELECT COUNT(*) as total_traces, "
+              "COALESCE(SUM(total_tokens), 0) as total_tokens, "
+              "COALESCE(AVG(latency_ms), 0.0) as avg_latency_ms, "
+              "COALESCE(AVG(first_token_ms), 0.0) as avg_first_token_ms, "
+              "COALESCE(AVG(CAST(tokens_per_sec AS REAL)), 0.0) as avg_tokens_per_sec, "
+              "COALESCE(SUM(CAST(cost_usd AS REAL)), 0.0) as total_cost_usd "
+              "FROM ai_traces WHERE user_id=?";
+    return csilk_db_query_param_json(pool, stats_sql, (const char*[]){uid, NULL});
 }
 
 int64_t

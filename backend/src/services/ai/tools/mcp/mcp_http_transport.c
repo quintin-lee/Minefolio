@@ -48,9 +48,36 @@ curl_header_cb(char* buffer, size_t size, size_t nitems, void* userdata)
     return total;
 }
 
+/* 判定是否为需要阻止的自定义请求头或含控制字符的 header */
+static bool
+is_blocked_custom_header(const char* key, const char* val, bool has_secret_ref)
+{
+    if (!key || !key[0] || !val) {
+        return true;
+    }
+    for (const unsigned char* p = (const unsigned char*)key; *p; p++) {
+        if (*p < 0x20 || *p == 0x7f || *p == ':') {
+            return true;
+        }
+    }
+    for (const unsigned char* p = (const unsigned char*)val; *p; p++) {
+        if (*p < 0x20 || *p == 0x7f) {
+            return true;
+        }
+    }
+    if (strcasecmp(key, "Host") == 0 || strcasecmp(key, "Content-Length") == 0 ||
+        strcasecmp(key, "Transfer-Encoding") == 0 || strcasecmp(key, "Connection") == 0 ||
+        strcasecmp(key, "Upgrade") == 0 || strcasecmp(key, "Proxy-Authorization") == 0 ||
+        strcasecmp(key, "Mcp-Session-Id") == 0 ||
+        (has_secret_ref && strcasecmp(key, "Authorization") == 0)) {
+        return true;
+    }
+    return false;
+}
+
 /* 解析 headers_json（形如 {"k":"v",...}）追加到 curl slist */
 static void
-append_header_json(const char* headers_json, struct curl_slist** headers)
+append_header_json(const char* headers_json, struct curl_slist** headers, bool has_secret_ref)
 {
     if (!headers_json || !headers_json[0]) {
         return;
@@ -69,13 +96,16 @@ append_header_json(const char* headers_json, struct curl_slist** headers)
         const csilk_json_t* val = csilk_json_object_val(obj, i);
         if (val && csilk_json_is_string(val)) {
             const char* v = csilk_json_string_value(val);
-            if (!key || !key[0] || strpbrk(key, "\r\n:") != NULL || !v ||
-                strpbrk(v, "\r\n") != NULL) {
+            if (is_blocked_custom_header(key, v, has_secret_ref)) {
                 continue;
             }
             char hdr[600];
             snprintf(hdr, sizeof(hdr), "%s: %s", key, v);
-            *headers = curl_slist_append(*headers, hdr);
+            struct curl_slist* next = curl_slist_append(*headers, hdr);
+            OPENSSL_cleanse(hdr, sizeof(hdr));
+            if (next) {
+                *headers = next;
+            }
         }
     }
     csilk_json_free(obj);
@@ -91,28 +121,45 @@ mf_mcp_http_call(mf_mcp_client_t*    c,
                  size_t              err_sz,
                  int*                out_http_code)
 {
-    const mf_mcp_server_t* s = c->server;
-    char                   resolve_entry[320] = {0};
-    if (!s || mf_http_validate_and_resolve_url(s->url,
-                                               512,
-                                               mf_mcp_config_allow_local(),
-                                               false,
-                                               resolve_entry,
-                                               sizeof(resolve_entry)) != 0) {
-        snprintf(out_err, err_sz, "blocked MCP server URL by SSRF policy");
+    if (out_headers) {
+        *out_headers = NULL;
+    }
+    const mf_mcp_server_t* s = c ? c->server : NULL;
+    char                   url_buf[512] = {0};
+    if (s && s->url[0]) {
+        snprintf(url_buf, sizeof(url_buf), "%s", s->url);
+    }
+    char resolve_entry[320] = {0};
+    if (!s || !url_buf[0] ||
+        mf_http_validate_and_resolve_url(url_buf,
+                                         sizeof(url_buf),
+                                         mf_mcp_config_allow_local(),
+                                         false,
+                                         resolve_entry,
+                                         sizeof(resolve_entry)) != 0) {
+        if (out_err && err_sz > 0) {
+            snprintf(out_err, err_sz, "blocked MCP server URL by SSRF policy");
+        }
         return NULL;
     }
 
     CURL* curl = curl_easy_init();
     if (!curl) {
-        snprintf(out_err, err_sz, "curl init failed");
+        if (out_err && err_sz > 0) {
+            snprintf(out_err, err_sz, "curl init failed");
+        }
         return NULL;
     }
 
     mf_curl_buf_t chunk = {.data = malloc(1), .size = 0, .cap = 1, .max_bytes = MF_CURL_MAX_8MB};
-    if (chunk.data) {
-        chunk.data[0] = '\0';
+    if (!chunk.data) {
+        curl_easy_cleanup(curl);
+        if (out_err && err_sz > 0) {
+            snprintf(out_err, err_sz, "oom");
+        }
+        return NULL;
     }
+    chunk.data[0] = '\0';
 
     struct curl_slist* headers = NULL;
     headers = curl_slist_append(headers, "Content-Type: application/json");
@@ -123,7 +170,7 @@ mf_mcp_http_call(mf_mcp_client_t*    c,
         headers = curl_slist_append(headers, hdr);
     }
     /* 用户自定义 headers */
-    append_header_json(s->headers_json, &headers);
+    append_header_json(s->headers_json, &headers, s->secret_ref[0] != '\0');
     /* 凭证：secret_ref 非空时附 Authorization（白名单复核 + CRLF 拦截 + 内存擦除） */
     if (s->secret_ref[0] && mf_mcp_secret_ref_valid(s->secret_ref)) {
         char        tok[512];
@@ -138,7 +185,7 @@ mf_mcp_http_call(mf_mcp_client_t*    c,
     }
 
     struct curl_slist* resolve_list = mf_http_curl_apply_security(curl, resolve_entry, NULL, false);
-    curl_easy_setopt(curl, CURLOPT_URL, s->url);
+    curl_easy_setopt(curl, CURLOPT_URL, url_buf);
     curl_easy_setopt(curl, CURLOPT_POST, 1L);
     curl_easy_setopt(curl, CURLOPT_POSTFIELDS, request_json);
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
@@ -159,17 +206,23 @@ mf_mcp_http_call(mf_mcp_client_t*    c,
         *out_http_code = (int)code;
     }
 
+    if (res != CURLE_OK) {
+        curl_slist_free_all(headers);
+        if (out_headers) {
+            *out_headers = NULL;
+        }
+        if (out_err && err_sz > 0) {
+            snprintf(out_err, err_sz, "http transport error: %s", curl_easy_strerror(res));
+        }
+        curl_easy_cleanup(curl);
+        free(chunk.data);
+        return NULL;
+    }
+
     if (out_headers) {
         *out_headers = headers;
     } else {
         curl_slist_free_all(headers);
-    }
-
-    if (res != CURLE_OK) {
-        snprintf(out_err, err_sz, "http transport error: %s", curl_easy_strerror(res));
-        curl_easy_cleanup(curl);
-        free(chunk.data);
-        return NULL;
     }
     curl_easy_cleanup(curl);
 

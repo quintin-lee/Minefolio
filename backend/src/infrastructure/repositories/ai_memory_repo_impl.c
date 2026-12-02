@@ -23,7 +23,7 @@ mf_ai_memory_repo_list(
     void* pool, int64_t user_id, int64_t ledger_id, bool include_disabled, const char* kind_filter)
 {
     if (!pool || user_id <= 0) {
-        return csilk_json_array();
+        return NULL;
     }
     csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
     char             sql[768];
@@ -48,11 +48,10 @@ mf_ai_memory_repo_list(
     }
     mf_sql_append(&qb, "ORDER BY pinned DESC, updated_at DESC, id DESC");
     if (!mf_sql_ok(&qb)) {
-        return csilk_json_array();
+        return NULL;
     }
 
-    csilk_json_t* rows = csilk_db_query_param_json(db, mf_sql_str(&qb), mf_sql_params(&qb));
-    return rows ? rows : csilk_json_array();
+    return csilk_db_query_param_json(db, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
@@ -260,7 +259,7 @@ int64_t
 mf_ai_memory_repo_count(void* pool, int64_t user_id)
 {
     if (!pool || user_id <= 0) {
-        return 0;
+        return -1;
     }
     char uid_s[32];
     fmt_i64(user_id, uid_s);
@@ -268,12 +267,13 @@ mf_ai_memory_repo_count(void* pool, int64_t user_id)
         csilk_db_query_param_json((csilk_db_pool_t*)pool,
                                   "SELECT COUNT(*) AS cnt FROM ai_user_memories WHERE user_id = ?",
                                   (const char*[]){uid_s, NULL});
-    int64_t cnt = 0;
-    if (rows) {
-        if (csilk_json_array_size(rows) > 0) {
-            cnt = db_get_int(csilk_json_array_get(rows, 0), "cnt");
-        }
-        csilk_json_free(rows);
+    if (!rows) {
+        return -1;
     }
+    int64_t cnt = 0;
+    if (csilk_json_array_size(rows) > 0) {
+        cnt = db_get_int(csilk_json_array_get(rows, 0), "cnt");
+    }
+    csilk_json_free(rows);
     return cnt;
 }

@@ -216,7 +216,7 @@ mcp_classify_error(const char* err, int transport)
     if (strstr(err, "transport") || strstr(err, "curl init") ||
         strstr(err, "produced no response") || strstr(err, "write failed") ||
         strstr(err, "read failed") || strstr(err, "fork failed") || strstr(err, "pipe()") ||
-        strstr(err, "connect")) {
+        strstr(err, "broken pipe") || strstr(err, "POLLNVAL") || strstr(err, "connect")) {
         return "mcp_transport_down";
     }
     /* 远端返回了响应但非有效 JSON / 非 2xx */

@@ -68,6 +68,8 @@ exec_use_skill(const ai_tool_t* tool, const ai_tool_context_t* ctx, const csilk_
         csilk_json_t* proposed_args = csilk_json_object();
         csilk_json_add_number(proposed_args, "skill_id", (double)id);
         csilk_json_add_string(proposed_args, "skill_name", sname);
+        csilk_json_add_string(proposed_args, "exec_path", exec_path);
+        csilk_json_add_string(proposed_args, "exec_root", exec_root ? exec_root : "");
         csilk_json_add_string(proposed_args, "arguments", sargs);
 
         char summary[256];
@@ -133,8 +135,28 @@ exec_confirm_l3_skill(const ai_tool_t* tool, const ai_tool_context_t* ctx, const
 
     int64_t     skill_id = args ? (int64_t)db_get_num(args, "skill_id") : 0;
     const char* skill_args = args ? csilk_json_get_string(args, "arguments") : NULL;
+    const char* prop_exec_path = args ? csilk_json_get_string(args, "exec_path") : NULL;
+    const char* prop_exec_root = args ? csilk_json_get_string(args, "exec_root") : NULL;
     if (skill_id <= 0) {
         return ai_tool_json_error("invalid skill_id", 1002);
+    }
+
+    csilk_json_t* sk_chk = skill_repo_get((csilk_db_pool_t*)ctx->pool, ctx->user_id, skill_id);
+    if (!sk_chk || db_get_int(sk_chk, "enabled") == 0) {
+        if (sk_chk) {
+            csilk_json_free(sk_chk);
+        }
+        return ai_tool_json_error("Forbidden: 目标 L3 技能不存在或已禁用", 1004);
+    }
+    const char* cur_ep = csilk_json_get_string(sk_chk, "exec_path");
+    const char* cur_er = csilk_json_get_string(sk_chk, "exec_root");
+    bool        ep_mismatch =
+        prop_exec_path && strcmp(prop_exec_path, cur_ep ? cur_ep : "") != 0;
+    bool er_mismatch =
+        prop_exec_root && strcmp(prop_exec_root, cur_er ? cur_er : "") != 0;
+    csilk_json_free(sk_chk);
+    if (ep_mismatch || er_mismatch) {
+        return ai_tool_json_error("Forbidden: 技能脚本配置已在确认前变更，请重新发起执行请求", 1004);
     }
 
     csilk_json_t* res = NULL;
@@ -201,10 +223,12 @@ static const ai_tool_spec_t s_skill_tool_specs[] = {
         .requires_id = true,
         .internal_only = true,
         .execute = exec_confirm_l3_skill,
-        .param_count = 4,
+        .param_count = 6,
         .params = {
             AI_TOOL_PARAM_REQ("skill_id", "integer", "技能 ID"),
             AI_TOOL_PARAM("skill_name", "string", "技能名称"),
+            AI_TOOL_PARAM("exec_path", "string", "绑定脚本路径"),
+            AI_TOOL_PARAM("exec_root", "string", "绑定工作根目录"),
             AI_TOOL_PARAM("arguments", "string", "脚本参数"),
             AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
         },

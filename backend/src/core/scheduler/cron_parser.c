@@ -72,10 +72,10 @@ parse_subtoken(const char* s, int min_val, int max_val, uint64_t* mask, bool is_
     }
 
     if (s[0] == '*') {
-        if (is_star) {
-            *is_star = true;
-        }
         if (s[1] == '\0') {
+            if (is_star) {
+                *is_star = true;
+            }
             for (int i = min_val; i <= max_val; ++i) {
                 int val = (is_dow && i == 7) ? 0 : i;
                 *mask |= (1ULL << val);
@@ -83,7 +83,7 @@ parse_subtoken(const char* s, int min_val, int max_val, uint64_t* mask, bool is_
             return 0;
         } else if (s[1] == '/') {
             int step = 0;
-            if (parse_strict_cron_int(s + 2, &step) != 0 || step <= 0) {
+            if (parse_strict_cron_int(s + 2, &step) != 0 || step <= 0 || step > max_val) {
                 return -1;
             }
             for (int i = min_val; i <= max_val; i += step) {
@@ -106,7 +106,7 @@ parse_subtoken(const char* s, int min_val, int max_val, uint64_t* mask, bool is_
     char* slash = strchr(buf, '/');
     if (slash) {
         *slash = '\0';
-        if (parse_strict_cron_int(slash + 1, &step) != 0 || step <= 0) {
+        if (parse_strict_cron_int(slash + 1, &step) != 0 || step <= 0 || step > max_val) {
             return -1;
         }
     }

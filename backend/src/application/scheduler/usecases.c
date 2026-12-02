@@ -19,7 +19,7 @@ get_today_start_str(char* buf, size_t len)
 {
     time_t    now = time(NULL);
     struct tm tm_now;
-    localtime_r(&now, &tm_now);
+    gmtime_r(&now, &tm_now);
     strftime(buf, len, "%Y-%m-%d 00:00:00", &tm_now);
 }
 
@@ -299,17 +299,74 @@ scheduler_usecase_job_update(
     int64_t     job_user_id = db_get_int(existing, "user_id");
     const char* job_type = csilk_json_get_string(existing, "job_type");
     bool        is_sys_builtin = (job_type && strcmp(job_type, "system_builtin") == 0);
-    csilk_json_free(existing);
 
     if ((is_builtin || job_user_id == 0 || is_sys_builtin) && !is_admin) {
+        csilk_json_free(existing);
         return 1004; /* Built-in / system_builtin jobs can only be updated by admin */
     }
+
+    bool any_flag = dto->has_name || dto->has_description || dto->has_trigger_type ||
+                    dto->has_trigger_config || dto->has_payload_config ||
+                    dto->has_delivery_channel || dto->has_delivery_config;
+
+    const char* cur_name = csilk_json_get_string(existing, "name");
+    const char* cur_desc = csilk_json_get_string(existing, "description");
+    const char* cur_tt = csilk_json_get_string(existing, "trigger_type");
+    const char* cur_tc = csilk_json_get_string(existing, "trigger_config");
+    const char* cur_pc = csilk_json_get_string(existing, "payload_config");
+    const char* cur_dc = csilk_json_get_string(existing, "delivery_channel");
+    const char* cur_dcfg = csilk_json_get_string(existing, "delivery_config");
+
+    char eff_name[128], eff_desc[256], eff_tt[32], eff_tc[512], eff_pc[1024], eff_dc[32],
+        eff_dcfg[512];
+    snprintf(eff_name,
+             sizeof(eff_name),
+             "%s",
+             (dto->has_name || (!any_flag && dto->name[0])) ? dto->name
+                                                            : (cur_name ? cur_name : ""));
+    snprintf(eff_desc,
+             sizeof(eff_desc),
+             "%s",
+             (dto->has_description || (!any_flag && dto->description[0]))
+                 ? dto->description
+                 : (cur_desc ? cur_desc : ""));
+    snprintf(eff_tt,
+             sizeof(eff_tt),
+             "%s",
+             (dto->has_trigger_type || (!any_flag && dto->trigger_type[0]))
+                 ? dto->trigger_type
+                 : (cur_tt ? cur_tt : ""));
+    snprintf(eff_tc,
+             sizeof(eff_tc),
+             "%s",
+             (dto->has_trigger_config || (!any_flag && dto->trigger_config[0]))
+                 ? dto->trigger_config
+                 : (cur_tc ? cur_tc : "{}"));
+    snprintf(eff_pc,
+             sizeof(eff_pc),
+             "%s",
+             (dto->has_payload_config || (!any_flag && dto->payload_config[0]))
+                 ? dto->payload_config
+                 : (cur_pc ? cur_pc : "{}"));
+    snprintf(eff_dc,
+             sizeof(eff_dc),
+             "%s",
+             (dto->has_delivery_channel || (!any_flag && dto->delivery_channel[0]))
+                 ? dto->delivery_channel
+                 : (cur_dc && cur_dc[0] ? cur_dc : "user_default"));
+    snprintf(eff_dcfg,
+             sizeof(eff_dcfg),
+             "%s",
+             (dto->has_delivery_config || (!any_flag && dto->delivery_config[0]))
+                 ? dto->delivery_config
+                 : (cur_dcfg ? cur_dcfg : "{}"));
+
+    csilk_json_free(existing);
 
     char next_run_buf[64];
     next_run_buf[0] = '\0';
 
-    if (scheduler_validate_cron_next(
-            dto->trigger_type, dto->trigger_config, true, next_run_buf, sizeof(next_run_buf)) !=
+    if (scheduler_validate_cron_next(eff_tt, eff_tc, false, next_run_buf, sizeof(next_run_buf)) !=
         0) {
         return 1002;
     }
@@ -318,13 +375,13 @@ scheduler_usecase_job_update(
                                           user_id,
                                           is_admin,
                                           job_id,
-                                          dto->name,
-                                          dto->description,
-                                          dto->trigger_type,
-                                          dto->trigger_config,
-                                          dto->payload_config,
-                                          dto->delivery_channel,
-                                          dto->delivery_config,
+                                          eff_name,
+                                          eff_desc,
+                                          eff_tt,
+                                          eff_tc,
+                                          eff_pc,
+                                          eff_dc,
+                                          eff_dcfg,
                                           next_run_buf);
     if (rc != 0) {
         return -1;

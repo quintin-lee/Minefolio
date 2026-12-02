@@ -11,12 +11,15 @@
 #include <sys/wait.h>
 #include <ctype.h>
 #include <limits.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <strings.h>
 #include <time.h>
 #include <unistd.h>
 #include <poll.h>
+
+static atomic_llong s_mcp_req_id = 1;
 
 /* 构造 JSON-RPC 2.0 请求帧 {jsonrpc, id, method, params}，返回堆分配 JSON 串 */
 static char*
@@ -26,8 +29,9 @@ build_request(const char* method, const csilk_json_t* params)
     if (!frame) {
         return NULL;
     }
+    int64_t req_id = atomic_fetch_add(&s_mcp_req_id, 1);
     csilk_json_add_string(frame, "jsonrpc", "2.0");
-    csilk_json_add_int(frame, "id", 1);
+    csilk_json_add_int(frame, "id", req_id);
     csilk_json_add_string(frame, "method", method ? method : "");
     csilk_json_t* params_copy = params ? csilk_json_copy(params) : csilk_json_object();
     csilk_json_add_object(frame, "params", params_copy); /* add_object 接管所有权 */
@@ -74,10 +78,20 @@ mf_mcp_is_sensitive_env(const char* entry)
     }
     key[key_len] = '\0';
 
+    if (strncmp(key, "LD_", 3) == 0 || strncmp(key, "DYLD_", 5) == 0 ||
+        strcmp(key, "NODE_OPTIONS") == 0 || strcmp(key, "PYTHONPATH") == 0 ||
+        strcmp(key, "PYTHONHOME") == 0 || strcmp(key, "PERL5OPT") == 0 ||
+        strcmp(key, "RUBYOPT") == 0 || strcmp(key, "OPENSSL_CONF") == 0 ||
+        strcmp(key, "BASH_ENV") == 0 || strcmp(key, "SHELLOPTS") == 0 ||
+        strcmp(key, "BASHOPTS") == 0) {
+        return true;
+    }
+
     if (strstr(key, "SECRET") || strstr(key, "KEY") || strstr(key, "PASSWORD") ||
         strstr(key, "PASSWD") || strstr(key, "TOKEN") || strstr(key, "DSN") ||
         strstr(key, "MINEFOLIO") || strstr(key, "DATABASE") || strstr(key, "AUTH") ||
-        strstr(key, "CREDENTIAL")) {
+        strstr(key, "CREDENTIAL") || strstr(key, "PRIVATE") || strstr(key, "COOKIE") ||
+        strstr(key, "SESSION") || strstr(key, "PROXY")) {
         return true;
     }
     return false;
@@ -338,11 +352,12 @@ mf_mcp_client_list_tools(mf_mcp_client_t*       c,
     }
     csilk_json_t* result = csilk_json_get(rj, "result");
     csilk_json_t* tools_arr = result ? csilk_json_get(result, "tools") : NULL;
-
-    size_t count = 0;
-    if (tools_arr && csilk_json_is_array(tools_arr)) {
-        count = csilk_json_array_size(tools_arr);
+    if (!result || !tools_arr || !csilk_json_is_array(tools_arr)) {
+        csilk_json_free(rj);
+        return -1;
     }
+
+    size_t count = csilk_json_array_size(tools_arr);
 
     mf_mcp_server_tool_t* arr = calloc(count + 1, sizeof(mf_mcp_server_tool_t));
     if (!arr && count > 0) {
@@ -427,7 +442,7 @@ mf_mcp_client_list_tools(mf_mcp_client_t*       c,
         }
         time_t    now = time(NULL);
         struct tm tm;
-        localtime_r(&now, &tm);
+        gmtime_r(&now, &tm);
         char ts[32] = {0};
         /* 时间戳格式必须与 mcp_bridge.c 的 TTL 解析器 strptime("%Y-%m-%d %H:%M:%S") 一致：
            用空格分隔（非 ISO-8601 的 'T'）。若写 'T' 会导致 strptime 解析失败，

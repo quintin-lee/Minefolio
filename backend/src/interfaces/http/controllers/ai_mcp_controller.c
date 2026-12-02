@@ -91,6 +91,7 @@ api_ai_mcp_servers_create(csilk_ctx_t* c)
     if (timeout_ms <= 0) {
         timeout_ms = 30000;
     }
+    bool has_enabled = (csilk_json_get(body, "enabled") != NULL);
 
     mf_mcp_create_cmd_t cmd = {
         .user_id = user_id,
@@ -103,6 +104,8 @@ api_ai_mcp_servers_create(csilk_ctx_t* c)
         .headers_json = body_get_str(body, "headers"),
         .secret_ref = secret_ref,
         .timeout_ms = timeout_ms,
+        .has_enabled = has_enabled,
+        .enabled = has_enabled ? (db_get_bool(body, "enabled") != 0) : true,
     };
 
     int64_t                 new_id = 0;
