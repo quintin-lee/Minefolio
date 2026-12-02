@@ -34,7 +34,9 @@ export default async function globalSetup(_config: FullConfig) {
   const browser = await chromium.launch()
   try {
     const page = await browser.newPage()
-    await page.goto(DESKTOP_URL, { waitUntil: 'networkidle', timeout: 20_000 })
+    // 应用有轮询/SSE 长连接，networkidle 可能永不满足；等待 DOM 即可，
+    // 真正的就绪判定由下面的登录表单与 token 等待完成。
+    await page.goto(DESKTOP_URL, { waitUntil: 'domcontentloaded', timeout: 20_000 })
     // 等 Vue 渲染出登录表单
     await page.locator('input[placeholder*="用户名"]').waitFor({ timeout: 10_000 })
     if (page.url().includes('/login')) {
