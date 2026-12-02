@@ -7,6 +7,22 @@ extern "C" {
 #endif
 
 /**
+ * @brief 估算文本大致占用的 Token 数（ASCII 约 4 字符/token，CJK 多字节字符约 1 字符/token）
+ */
+int ai_memory_estimate_tokens(const char* text);
+
+/**
+ * @brief 构建受控上下文消息数组，并在条数滑动窗口基础上按 Token 预算反向保留最新历史
+ */
+csilk_json_t* ai_memory_build_messages_budgeted(const char*         system_prompt,
+                                                const csilk_json_t* history_messages,
+                                                const char*         user_prompt,
+                                                int                 max_history,
+                                                int                 max_tokens,
+                                                const char*         summary_text,
+                                                const char*         runtime_context);
+
+/**
  * @brief 构建送入大模型的受控上下文消息数组
  *
  * 保证：

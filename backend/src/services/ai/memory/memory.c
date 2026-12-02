@@ -1,15 +1,37 @@
 #include "services/ai/memory/memory.h"
 #include <string.h>
 
+int
+ai_memory_estimate_tokens(const char* text)
+{
+    if (!text || !text[0]) {
+        return 0;
+    }
+    size_t ascii_cnt = 0;
+    size_t mb_chars = 0;
+    for (size_t i = 0; text[i] != '\0'; i++) {
+        unsigned char c = (unsigned char)text[i];
+        if (c < 0x80) {
+            ascii_cnt++;
+        } else if (c >= 0xC0) {
+            mb_chars++;
+        }
+    }
+    size_t est = (ascii_cnt + 3) / 4 + mb_chars;
+    return est > 0 ? (int)est : 1;
+}
+
 csilk_json_t*
-ai_memory_build_messages_with_context(const char*         system_prompt,
-                                      const csilk_json_t* history_messages,
-                                      const char*         user_prompt,
-                                      int                 max_history,
-                                      const char*         summary_text,
-                                      const char*         runtime_context)
+ai_memory_build_messages_budgeted(const char*         system_prompt,
+                                  const csilk_json_t* history_messages,
+                                  const char*         user_prompt,
+                                  int                 max_history,
+                                  int                 max_tokens,
+                                  const char*         summary_text,
+                                  const char*         runtime_context)
 {
     csilk_json_t* messages = csilk_json_array();
+    int           fixed_tokens = 0;
 
     /* 1. System message */
     const char*   sys = (system_prompt && system_prompt[0])
@@ -19,6 +41,7 @@ ai_memory_build_messages_with_context(const char*         system_prompt,
     csilk_json_add_string(sys_msg, "role", "system");
     csilk_json_add_string(sys_msg, "content", sys);
     csilk_json_array_append(messages, sys_msg);
+    fixed_tokens += ai_memory_estimate_tokens(sys) + 4;
 
     /* 2. 非持久化运行时上下文（如当前前端界面定位），仅作用于本轮推理 */
     if (runtime_context && runtime_context[0]) {
@@ -26,6 +49,7 @@ ai_memory_build_messages_with_context(const char*         system_prompt,
         csilk_json_add_string(ctx_msg, "role", "system");
         csilk_json_add_string(ctx_msg, "content", runtime_context);
         csilk_json_array_append(messages, ctx_msg);
+        fixed_tokens += ai_memory_estimate_tokens(runtime_context) + 4;
     }
 
     /* 3. 历史摘要 system 消息（滑动窗口之前注入） */
@@ -39,13 +63,40 @@ ai_memory_build_messages_with_context(const char*         system_prompt,
         csilk_json_add_string(sum_msg, "role", "system");
         csilk_json_add_string(sum_msg, "content", combined);
         csilk_json_array_append(messages, sum_msg);
+        fixed_tokens += ai_memory_estimate_tokens(combined) + 4;
     }
 
-    /* 4. Sliding window of history messages */
+    if (user_prompt && user_prompt[0]) {
+        fixed_tokens += ai_memory_estimate_tokens(user_prompt) + 4;
+    }
+
+    /* 4. Sliding window + optional backward token-budget pruning */
     int win_size = max_history > 0 ? max_history : 20;
     if (history_messages && csilk_json_is_array(history_messages)) {
         size_t total = csilk_json_array_size(history_messages);
-        size_t start = total > (size_t)win_size ? total - (size_t)win_size : 0;
+        size_t min_start = total > (size_t)win_size ? total - (size_t)win_size : 0;
+        size_t start = min_start;
+
+        if (max_tokens > 0 && total > min_start) {
+            int budget = max_tokens - fixed_tokens;
+            if (budget < 0) {
+                budget = 0;
+            }
+            start = total;
+            for (size_t i = total; i > min_start;) {
+                i--;
+                csilk_json_t* item = csilk_json_array_get(history_messages, i);
+                const char*   content = item ? csilk_json_get_string(item, "content") : NULL;
+                int           msg_tok = ai_memory_estimate_tokens(content) + 4;
+                if (msg_tok <= budget) {
+                    budget -= msg_tok;
+                    start = i;
+                } else {
+                    break;
+                }
+            }
+        }
+
         for (size_t i = start; i < total; i++) {
             csilk_json_t* item = csilk_json_array_get(history_messages, i);
             if (item) {
@@ -68,6 +119,18 @@ ai_memory_build_messages_with_context(const char*         system_prompt,
     }
 
     return messages;
+}
+
+csilk_json_t*
+ai_memory_build_messages_with_context(const char*         system_prompt,
+                                      const csilk_json_t* history_messages,
+                                      const char*         user_prompt,
+                                      int                 max_history,
+                                      const char*         summary_text,
+                                      const char*         runtime_context)
+{
+    return ai_memory_build_messages_budgeted(
+        system_prompt, history_messages, user_prompt, max_history, 0, summary_text, runtime_context);
 }
 
 csilk_json_t*

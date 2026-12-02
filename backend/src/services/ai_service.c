@@ -259,9 +259,10 @@ ai_chat_handler(csilk_ctx_t* c)
     rctx.has_enable_thinking = has_enable_thinking;
     rctx.enable_thinking = enable_thinking;
 
-    /* 解析长期财务记忆与可选结构化 page_context（仅作为非持久化 system 上下文注入） */
+    /* 解析长期财务记忆（按当前提问相关性排序 Top-12）与可选结构化 page_context（仅作为非持久化 system 上下文注入） */
     char user_mem_buf[2600] = {0};
-    ai_user_memory_format_prompt(pool, user_id, ledger_id, user_mem_buf, sizeof(user_mem_buf));
+    ai_user_memory_format_prompt_for_query(
+        pool, user_id, ledger_id, content, 12, user_mem_buf, sizeof(user_mem_buf));
     if (effective_mode == AI_PRIVACY_RATIO_ONLY && user_mem_buf[0]) {
         ai_mask_pii_text(user_mem_buf, user_mem_buf, sizeof(user_mem_buf));
     }
@@ -325,18 +326,28 @@ ai_chat_handler(csilk_ctx_t* c)
                  kRatioOnlyPromptBlock);
     }
 
-    /* 构建受控记忆窗口 messages */
+    /* 构建受控记忆窗口 messages（条数窗口 + Token 预算反向裁剪） */
     csilk_json_free(rctx.messages);
     /* 异步摘要的落库统一在主线程：先持久化上一轮 worker 暂存的结果，再读取注入 */
     ai_summary_flush_pending(pool, sid);
-    char* summary = mf_ai_summary_get(pool, sid);
-    rctx.messages =
-        ai_memory_build_messages_with_context(cfg->system_prompt,
-                                              history,
-                                              regenerate ? NULL : content,
-                                              ctx_size,
-                                              summary,
-                                              runtime_ctx_buf[0] ? runtime_ctx_buf : NULL);
+    char*       summary = mf_ai_summary_get(pool, sid);
+    int         history_token_budget =
+        (rctx.limits.token_budget > 0) ? (rctx.limits.token_budget * 3 / 4) : 16384;
+    const char* hist_tok_env = getenv("MINEFOLIO_AI_HISTORY_TOKEN_BUDGET");
+    if (hist_tok_env && hist_tok_env[0]) {
+        int v = atoi(hist_tok_env);
+        if (v > 0) {
+            history_token_budget = v;
+        }
+    }
+    rctx.messages = ai_memory_build_messages_budgeted(
+        cfg->system_prompt,
+        history,
+        regenerate ? NULL : content,
+        ctx_size,
+        history_token_budget,
+        summary,
+        runtime_ctx_buf[0] ? runtime_ctx_buf : NULL);
     free(summary);
 
     /* 初始化 Trace */

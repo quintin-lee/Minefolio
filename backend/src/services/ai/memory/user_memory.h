@@ -37,6 +37,17 @@ void ai_user_memory_sanitize_text(const char* in, char* out, size_t out_sz);
 size_t ai_user_memory_format_prompt(
     void* pool, int64_t user_id, int64_t ledger_id, char* out_buf, size_t out_sz);
 
+/**
+ * @brief 基于当前查询词相关性排序（rule/profile/账本权重 + 关键词重合）并截取 Top-K 长期记忆
+ */
+size_t ai_user_memory_format_prompt_for_query(void*       pool,
+                                              int64_t     user_id,
+                                              int64_t     ledger_id,
+                                              const char* query,
+                                              size_t      max_items,
+                                              char*       out_buf,
+                                              size_t      out_sz);
+
 #ifdef __cplusplus
 }
 #endif

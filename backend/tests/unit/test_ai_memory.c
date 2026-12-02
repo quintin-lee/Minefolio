@@ -4,6 +4,7 @@
 #include "csilk/csilk.h"
 #include "infrastructure/repositories/ai_memory_repo_impl.h"
 #include "infrastructure/repositories/budget_repo_impl.h"
+#include "services/ai/memory/memory.h"
 #include "services/ai/memory/user_memory.h"
 #include "services/ai/policy/policy.h"
 #include "services/ai/tools/context.h"
@@ -299,6 +300,116 @@ test_budgets_and_insight_linkage(csilk_db_pool_t* pool)
     printf("  [OK] budgets linkage passed\n");
 }
 
+static void
+test_budgeted_history_and_topk_memory(csilk_db_pool_t* pool)
+{
+    printf("Testing token estimator, budgeted history pruning & Top-K memory retrieval...\n");
+
+    /* 1. Token estimation */
+    assert(ai_memory_estimate_tokens(NULL) == 0);
+    assert(ai_memory_estimate_tokens("") == 0);
+    int ascii_tok = ai_memory_estimate_tokens("hello world 12345678");
+    int cjk_tok = ai_memory_estimate_tokens("房贷月供计算与预算规划");
+    assert(ascii_tok >= 4 && ascii_tok <= 8);
+    assert(cjk_tok >= 10 && cjk_tok <= 14);
+
+    /* 2. Budgeted history trimming keeps newest fitting tail + fixed blocks */
+    csilk_json_t* hist = csilk_json_array();
+    char          big_txt[1600];
+    memset(big_txt, 'a', sizeof(big_txt) - 1);
+    big_txt[sizeof(big_txt) - 1] = '\0';
+    for (int i = 0; i < 4; i++) {
+        csilk_json_t* m = csilk_json_object();
+        csilk_json_add_string(m, "role", (i % 2 == 0) ? "user" : "assistant");
+        csilk_json_add_string(m, "content", big_txt);
+        csilk_json_array_append(hist, m);
+    }
+    const char* short_msgs[2] = {"recent question", "recent answer"};
+    for (int i = 0; i < 2; i++) {
+        csilk_json_t* m = csilk_json_object();
+        csilk_json_add_string(m, "role", (i == 0) ? "user" : "assistant");
+        csilk_json_add_string(m, "content", short_msgs[i]);
+        csilk_json_array_append(hist, m);
+    }
+
+    csilk_json_t* pruned = ai_memory_build_messages_budgeted(
+        "Sys", hist, "Final query", 10, 150, "Summary text", "Runtime page context");
+    assert(pruned != NULL);
+    /* Fixed blocks: Sys(0), RuntimeCtx(1), Summary(2), + 2 short msgs(3,4) + Final query(5) => 6 */
+    assert(csilk_json_array_size(pruned) == 6);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(pruned, 0), "content"), "Sys") == 0);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(pruned, 3), "content"),
+                  "recent question") == 0);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(pruned, 4), "content"),
+                  "recent answer") == 0);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(pruned, 5), "content"),
+                  "Final query") == 0);
+    csilk_json_free(pruned);
+
+    /* Unbudgeted (max_tokens = 0) retains all 6 history entries */
+    csilk_json_t* unpruned = ai_memory_build_messages_budgeted(
+        "Sys", hist, "Final query", 10, 0, "Summary text", "Runtime page context");
+    assert(unpruned != NULL && csilk_json_array_size(unpruned) == 10);
+    csilk_json_free(unpruned);
+    csilk_json_free(hist);
+
+    /* 3. Top-K relevance ranking of user memories */
+    assert(mf_ai_memory_repo_upsert(pool,
+                                    1,
+                                    0,
+                                    "fact",
+                                    "travel_plan",
+                                    "旅行计划",
+                                    "今年秋天计划去日本旅游预算一万",
+                                    "user",
+                                    0,
+                                    1,
+                                    NULL) == 0);
+    assert(mf_ai_memory_repo_upsert(pool,
+                                    1,
+                                    0,
+                                    "rule",
+                                    "risk_rule",
+                                    "风控纪律",
+                                    "单笔投资不超过总仓位15%",
+                                    "user",
+                                    0,
+                                    1,
+                                    NULL) == 0);
+    assert(mf_ai_memory_repo_upsert(pool,
+                                    1,
+                                    0,
+                                    "profile",
+                                    "job_profile",
+                                    "职业情况",
+                                    "一线城市互联网研发工程师",
+                                    "user",
+                                    0,
+                                    1,
+                                    NULL) == 0);
+    assert(mf_ai_memory_repo_upsert(pool,
+                                    1,
+                                    1,
+                                    "fact",
+                                    "mortgage_rate",
+                                    "房贷利率详情",
+                                    "商业房贷利率 3.2%，剩余本金 120 万",
+                                    "user",
+                                    0,
+                                    1,
+                                    NULL) == 0);
+
+    char topk_buf[2600] = {0};
+    size_t len = ai_user_memory_format_prompt_for_query(
+        pool, 1, 1, "帮我算一下房贷月供", 3, topk_buf, sizeof(topk_buf));
+    assert(len > 0);
+    assert(strstr(topk_buf, "商业房贷利率 3.2%") != NULL);
+    assert(strstr(topk_buf, "单笔投资不超过总仓位15%") != NULL);
+    assert(strstr(topk_buf, "日本旅游") == NULL);
+
+    printf("  [OK] budgeted history pruning & Top-K memory retrieval passed\n");
+}
+
 int
 main(void)
 {
@@ -308,6 +419,7 @@ main(void)
     test_memory_repo_and_prompt_sanitization(pool);
     test_memory_tools(pool);
     test_budgets_and_insight_linkage(pool);
+    test_budgeted_history_and_topk_memory(pool);
 
     csilk_db_pool_free(pool);
     unlink(TEST_DB_PATH);
