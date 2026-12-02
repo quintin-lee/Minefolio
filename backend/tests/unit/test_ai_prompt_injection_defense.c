@@ -47,6 +47,8 @@ static void test_mcp_tool_result_isolation(void) {
         "mcp:github:get_issue",   /* 实际路由名（冒号） */
         "mcp_github_get_issue",   /* 旧下划线前缀（历史命名） */
         "fetch_webpage",          /* 抓取任意外部页面 */
+        "use_skill",              /* 技能输出需防提示词注入 */
+        "confirm_l3_skill",       /* L3 脚本输出需防提示词注入 */
     };
     for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
         char* isolated = ai_sanitize_untrusted_content(names[i], mcp_payload);

@@ -71,11 +71,13 @@ const baseCardStubs = {
 }
 
 describe('normalize-action, data-events & chat-panel-extractor extensions', () => {
-  it('supports all 20 action types and maps propose tool names', () => {
-    expect(SUPPORTED_ACTION_TYPES).toHaveLength(20)
-    expect(Object.keys(PROPOSE_TOOL_ACTION_MAP)).toHaveLength(20)
+  it('supports all 21 action types and maps propose tool names', () => {
+    expect(SUPPORTED_ACTION_TYPES).toHaveLength(21)
+    expect(Object.keys(PROPOSE_TOOL_ACTION_MAP)).toHaveLength(21)
     expect(isSupportedActionType('update_daily_expense')).toBe(true)
     expect(isSupportedActionType('delete_dca_plan')).toBe(true)
+    expect(isSupportedActionType('execute_l3_skill')).toBe(true)
+    expect(PROPOSE_TOOL_ACTION_MAP.use_skill).toBe('execute_l3_skill')
     expect(isSupportedActionType('unknown_op')).toBe(false)
 
     const normalized = normalizeActionCard({

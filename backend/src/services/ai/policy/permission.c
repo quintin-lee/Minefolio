@@ -25,6 +25,7 @@ ai_permission_get_level(const char* tool_name)
     if (strcmp(tool_name, "delete_asset") == 0 || strcmp(tool_name, "delete_transaction") == 0 ||
         strcmp(tool_name, "reset_account") == 0 ||
         strcmp(tool_name, "confirm_proposed_transfer") == 0 ||
+        strcmp(tool_name, "confirm_l3_skill") == 0 ||
         strcmp(tool_name, "execute_transfer") == 0) {
         return AI_PERM_SENSITIVE;
     }

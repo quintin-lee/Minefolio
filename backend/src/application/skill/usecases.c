@@ -178,6 +178,10 @@ skill_usecase_create(void* pool, int64_t user_id, const mf_skill_create_dto_t* d
     memcpy(&sk.exec_cfg, &dto->exec_cfg, sizeof(mf_skill_exec_cfg_t));
     sk.is_builtin = dto->is_builtin;
 
+    if (sk.exec_cfg.path[0] != '\0' && !auth_usecase_is_instance_admin(pool, user_id)) {
+        return 1004;
+    }
+
     char err[256] = {0};
     if (mf_skill_validate(&sk, err, sizeof(err)) != 0) {
         return 1002; // validation error
@@ -228,6 +232,10 @@ skill_usecase_update(void* pool, int64_t user_id, int64_t id, const mf_skill_upd
     sk.instructions_l2 = (char*)(dto->instructions_l2 ? dto->instructions_l2 : "");
     sk.backend = dto->backend;
     memcpy(&sk.exec_cfg, &dto->exec_cfg, sizeof(mf_skill_exec_cfg_t));
+
+    if (sk.exec_cfg.path[0] != '\0' && !auth_usecase_is_instance_admin(pool, user_id)) {
+        return 1004;
+    }
 
     char err[256] = {0};
     if (mf_skill_validate(&sk, err, sizeof(err)) != 0) {
@@ -344,7 +352,8 @@ skill_usecase_test_execute(
             csilk_skill_exec_cfg_t cfg = {.root = (char*)root,
                                           .timeout_ms = timeout > 0 ? timeout : 5000,
                                           .max_output_bytes = max_out > 0 ? max_out : 65536,
-                                          .env = norm_env};
+                                          .env = norm_env,
+                                          .sandbox_flags = CSILK_SKILL_SANDBOX_FULL};
             csilk_ai_skill_set_exec_cfg(csk, &cfg);
             char* exec_out = NULL;
             int   rc = csilk_skill_exec_local(csk, path, eff_args, 0, &exec_out);

@@ -21,6 +21,7 @@ export type ActionType =
   | 'update_dca_plan'
   | 'toggle_dca_plan'
   | 'delete_dca_plan'
+  | 'execute_l3_skill'
 
 export const SUPPORTED_ACTION_TYPES: readonly ActionType[] = [
   'daily_expense',
@@ -43,6 +44,7 @@ export const SUPPORTED_ACTION_TYPES: readonly ActionType[] = [
   'update_dca_plan',
   'toggle_dca_plan',
   'delete_dca_plan',
+  'execute_l3_skill',
 ] as const
 
 export const PROPOSE_TOOL_ACTION_MAP: Record<string, ActionType> = {
@@ -66,6 +68,7 @@ export const PROPOSE_TOOL_ACTION_MAP: Record<string, ActionType> = {
   propose_update_dca_plan: 'update_dca_plan',
   propose_toggle_dca_plan: 'toggle_dca_plan',
   propose_delete_dca_plan: 'delete_dca_plan',
+  use_skill: 'execute_l3_skill',
 }
 
 export interface ActionUiMeta {
@@ -201,6 +204,13 @@ export const ACTION_UI_META: Record<ActionType, ActionUiMeta> = {
     icon: 'ph:trash-bold',
     confirmLabel: '确认删除定投计划',
     successBanner: '定投计划已删除！',
+    danger: true,
+  },
+  execute_l3_skill: {
+    title: '高危：拟执行 L3 技能脚本',
+    icon: 'ph:terminal-window-bold',
+    confirmLabel: '确认沙箱执行',
+    successBanner: 'L3 技能脚本已在受限沙箱执行完成！',
     danger: true,
   },
 }

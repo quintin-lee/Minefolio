@@ -174,7 +174,7 @@ test_im_bookkeeping_tool_subset(void)
 {
     static const char* const names[] = {
         "propose_daily_expense", "confirm_proposed_expense", "confirm_proposed_transfer",
-        "no_such_tool"};
+        "confirm_l3_skill", "no_such_tool"};
     csilk_ai_tool_t subset[8] = {0};
     size_t          n = ai_tool_get_csilk_definitions_subset(names, 4, subset, 8);
     assert(n == 1);
@@ -258,6 +258,7 @@ main(void)
             "confirm_proposed_tag",
             "confirm_proposed_savings_goal",
             "confirm_proposed_transaction",
+            "confirm_l3_skill",
         };
         static const char* const k_propose_tools[] = {
             "propose_daily_expense",
@@ -312,6 +313,8 @@ main(void)
                       "confirm_proposed_savings_goal") == 0);
         assert(strcmp(ai_tool_find_confirm_tool_by_action("transaction"),
                       "confirm_proposed_transaction") == 0);
+        assert(strcmp(ai_tool_find_confirm_tool_by_action("execute_l3_skill"),
+                      "confirm_l3_skill") == 0);
         assert(ai_tool_find_confirm_tool_by_action("non_existent_action") == NULL);
     }
 
@@ -746,7 +749,7 @@ main(void)
         assert(strstr(r_l2, "\"instructions\":") != NULL);
         free(r_l2);
 
-        /* 5. L3 skill execution with exec_args and newline-separated exec_env */
+        /* 5. L3 skill execution requires admin + confirmation draft, then runs sandboxed */
         mf_skill_create_dto_t l3_dto = {0};
         strncpy(l3_dto.name, "env-echo-runner", sizeof(l3_dto.name) - 1);
         strncpy(l3_dto.description, "Test L3 args and env forwarding", sizeof(l3_dto.description) - 1);
@@ -763,9 +766,44 @@ main(void)
         assert(skill_usecase_create(ctx->pool, ctx->user_id, &l3_dto, &l3_id) == 0);
         assert(l3_id > 0);
 
-        char* r_l3 = ai_tool_dispatch(
+        /* 5a. Non-admin user cannot create or execute L3 skill */
+        assert(csilk_db_exec(pool, "INSERT INTO users (id, username, password) VALUES (2, 'std_user', 'hash123')") == 0);
+        assert(skill_usecase_create(ctx->pool, 2, &l3_dto, NULL) == 1004);
+        assert(csilk_db_exec(
+                   pool,
+                   "INSERT INTO ai_skills (user_id, name, description, category, enabled, "
+                   "instructions_l2, backend, exec_root, exec_path) VALUES "
+                   "(2, 'std-l3', 'std', 'finance', 1, '# x', 'local', '/usr/bin', 'env')") == 0);
+        ai_tool_context_t* std_ctx = ai_tool_context_create(pool, 2, 1, "std_trace");
+        char* r_std_denied = ai_tool_dispatch(std_ctx, "use_skill", "{\"skill_name\":\"std-l3\"}");
+        assert(r_std_denied != NULL);
+        assert(strstr(r_std_denied, "\"code\":1004") != NULL);
+        free(r_std_denied);
+        ai_tool_context_free(std_ctx);
+
+        /* 5b. Admin use_skill on L3 proposes execute_l3_skill without executing yet */
+        char* r_l3_prop = ai_tool_dispatch(
             ctx, "use_skill", "{\"skill_name\":\"env-echo-runner\"}");
+        assert(r_l3_prop != NULL);
+        assert(strstr(r_l3_prop, "\"propose_success\":true") != NULL);
+        assert(strstr(r_l3_prop, "\"action_type\":\"execute_l3_skill\"") != NULL);
+        assert(strstr(r_l3_prop, "MF_SKILL_ENV_1=alpha_ok") == NULL);
+
+        csilk_json_t* prop_json = csilk_json_parse(r_l3_prop);
+        assert(prop_json != NULL);
+        const char* l3_tok = csilk_json_get_string(prop_json, "draft_token");
+        const char* l3_dargs = csilk_json_get_string(prop_json, "draft_args_json");
+        assert(l3_tok != NULL && l3_tok[0] != '\0');
+        assert(l3_dargs != NULL && l3_dargs[0] != '\0');
+        char* conf_l3_json = make_confirm_json(l3_dargs, l3_tok, NULL, NULL);
+        free(r_l3_prop);
+        csilk_json_free(prop_json);
+
+        /* 5c. confirm_l3_skill verifies HMAC token and runs sandboxed L3 script */
+        char* r_l3 = ai_tool_dispatch(ctx, "confirm_l3_skill", conf_l3_json);
+        free(conf_l3_json);
         assert(r_l3 != NULL);
+        assert(strstr(r_l3, "\"success\":true") != NULL);
         assert(strstr(r_l3, "\"mode\":\"l3\"") != NULL);
         assert(strstr(r_l3, "MF_SKILL_ENV_1=alpha_ok") != NULL);
         assert(strstr(r_l3, "MF_SKILL_ENV_2=beta_ok") != NULL);

@@ -1,7 +1,10 @@
 #include "services/ai/tools/skill_tool.h"
 #include "services/ai/tools/registry.h"
+#include "services/ai/tools/tool_helpers.h"
 #include "services/ai/tools/tool_spec.h"
+#include "services/ai/policy/confirmation.h"
 #include "infrastructure/repositories/skill_repo_impl.h"
+#include "application/auth/usecases.h"
 #include "application/skill/usecases.h"
 #include "common/db.h"
 #include <stdio.h>
@@ -49,7 +52,58 @@ exec_use_skill(const ai_tool_t* tool, const ai_tool_context_t* ctx, const csilk_
         return out;
     }
 
-    int64_t id = (int64_t)db_get_num(sk, "id");
+    int64_t     id = (int64_t)db_get_num(sk, "id");
+    const char* exec_path = csilk_json_get_string(sk, "exec_path");
+    const char* exec_root = csilk_json_get_string(sk, "exec_root");
+    const char* resolved_name = csilk_json_get_string(sk, "name");
+
+    if (exec_path && exec_path[0] != '\0') {
+        if (!auth_usecase_is_instance_admin(ctx->pool, ctx->user_id)) {
+            csilk_json_free(sk);
+            return ai_tool_json_error("Forbidden: L3 技能脚本执行仅限管理员", 1004);
+        }
+
+        const char*   sname = (resolved_name && resolved_name[0]) ? resolved_name : skill_name;
+        const char*   sargs = (skill_args && skill_args[0]) ? skill_args : "";
+        csilk_json_t* proposed_args = csilk_json_object();
+        csilk_json_add_number(proposed_args, "skill_id", (double)id);
+        csilk_json_add_string(proposed_args, "skill_name", sname);
+        csilk_json_add_string(proposed_args, "arguments", sargs);
+
+        char summary[256];
+        snprintf(summary,
+                 sizeof(summary),
+                 "L3 技能 #%lld · %s (%s)",
+                 (long long)id,
+                 sname,
+                 exec_path);
+
+        csilk_json_t* details = csilk_json_array();
+        ai_tool_detail_add(details, "技能名称", sname, false);
+        ai_tool_detail_add(details, "脚本路径", exec_path, false);
+        ai_tool_detail_add(
+            details, "工作根目录", (exec_root && exec_root[0]) ? exec_root : "—", false);
+        ai_tool_detail_add(details, "运行参数", sargs[0] ? sargs : "（无）", false);
+
+        csilk_json_t* extra = csilk_json_object();
+        csilk_json_add_string(extra, "operation", "execute");
+        csilk_json_add_string(extra, "exec_path", exec_path);
+        csilk_json_add_string(extra, "exec_root", exec_root ? exec_root : "");
+        csilk_json_add_string(extra, "target_summary", summary);
+        csilk_json_add_array(extra, "target_details", details);
+        csilk_json_add_string(
+            extra, "danger_warning", "即将以受限沙箱模式执行本地 L3 技能脚本，请核对参数安全");
+        csilk_json_add_bool(extra, "requires_confirmation", true);
+
+        csilk_json_free(sk);
+
+        char* out = ai_tool_propose_finalize(
+            ctx, "execute_l3_skill", "confirm_l3_skill", AI_RISK_CRITICAL, proposed_args, extra);
+        csilk_json_free(proposed_args);
+        csilk_json_free(extra);
+        return out;
+    }
+
     csilk_json_free(sk);
 
     csilk_json_t* res = NULL;
@@ -62,6 +116,40 @@ exec_use_skill(const ai_tool_t* tool, const ai_tool_context_t* ctx, const csilk_
     char*  s = csilk_json_serialize(res, &len);
     csilk_json_free(res);
     return s;
+}
+
+static char*
+exec_confirm_l3_skill(const ai_tool_t* tool, const ai_tool_context_t* ctx, const csilk_json_t* args)
+{
+    (void)tool;
+    char* verr = ai_tool_confirm_verify(ctx, "confirm_l3_skill", args);
+    if (verr) {
+        return verr;
+    }
+
+    if (!auth_usecase_is_instance_admin(ctx->pool, ctx->user_id)) {
+        return ai_tool_json_error("Forbidden: L3 技能脚本执行仅限管理员", 1004);
+    }
+
+    int64_t     skill_id = args ? (int64_t)db_get_num(args, "skill_id") : 0;
+    const char* skill_args = args ? csilk_json_get_string(args, "arguments") : NULL;
+    if (skill_id <= 0) {
+        return ai_tool_json_error("invalid skill_id", 1002);
+    }
+
+    csilk_json_t* res = NULL;
+    int           rc = skill_usecase_test_execute(
+        ctx->pool, ctx->user_id, skill_id, (skill_args && skill_args[0]) ? skill_args : NULL, &res);
+    if (rc == 1004) {
+        return ai_tool_json_error("Forbidden: L3 技能脚本执行仅限管理员", 1004);
+    }
+    if (rc != 0 || !res) {
+        return ai_tool_json_error("Failed to execute L3 skill", rc > 0 ? rc : 500);
+    }
+
+    const char* st = csilk_json_get_string(res, "status");
+    csilk_json_add_bool(res, "success", (st && strcmp(st, "success") == 0));
+    return ai_tool_json_serialize_free(res);
 }
 
 static char*
@@ -91,7 +179,7 @@ static const ai_tool_spec_t s_skill_tool_specs[] = {
     {
         .name = "use_skill",
         .description =
-            "加载并调用已启用的领域专属技能（Agent Skill），获取技能的规则指令或运算结果",
+            "加载并调用已启用的领域专属技能（Agent Skill）：L2 技能直接返回规则指令；L3 脚本技能需生成高危确认卡片由管理员确认后在沙箱执行",
         .permission = AI_PERM_READ,
         .risk = AI_RISK_LOW,
         .execute = exec_use_skill,
@@ -101,6 +189,24 @@ static const ai_tool_spec_t s_skill_tool_specs[] = {
                               "string",
                               "要调用的技能名称（kebab-case，如 financial-health-auditor）"),
             AI_TOOL_PARAM("arguments", "string", "传递给技能的可选参数或上下文 JSON 字符串"),
+        },
+    },
+    {
+        .name = "confirm_l3_skill",
+        .description = "确认并在沙箱内执行管理员 L3 技能脚本（校验确认令牌与管理员权限）",
+        .action_type = "execute_l3_skill",
+        .permission = AI_PERM_SENSITIVE,
+        .risk = AI_RISK_CRITICAL,
+        .is_mutation = true,
+        .requires_id = true,
+        .internal_only = true,
+        .execute = exec_confirm_l3_skill,
+        .param_count = 4,
+        .params = {
+            AI_TOOL_PARAM_REQ("skill_id", "integer", "技能 ID"),
+            AI_TOOL_PARAM("skill_name", "string", "技能名称"),
+            AI_TOOL_PARAM("arguments", "string", "脚本参数"),
+            AI_TOOL_PARAM_REQ("draft_token", "string", "防伪确认令牌"),
         },
     },
     {
