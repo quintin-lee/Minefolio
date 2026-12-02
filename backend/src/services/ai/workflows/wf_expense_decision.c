@@ -76,12 +76,12 @@ step_ed_stress_test(csilk_db_pool_t*    pool,
         csilk_json_free(root);
     }
 
+    int64_t ledger_id = ai_wf_ctx_ledger_id(ctx_json);
     double remaining_cash = liquid - target;
-    double avg_monthly_burn = cf_get_user_avg_monthly_burn(pool, user_id);
-    double runway_months = (avg_monthly_burn > 0.0) ? (remaining_cash / avg_monthly_burn)
-                                                    : (remaining_cash > 0.0 ? 12.0 : 0.0);
-    if (remaining_cash < 0.0) {
-        runway_months = 0.0;
+    double avg_monthly_burn = cf_get_user_avg_monthly_burn_ledger(pool, user_id, ledger_id);
+    double runway_months = 0.0;
+    if (remaining_cash > 0.0) {
+        runway_months = (avg_monthly_burn > 0.0) ? (remaining_cash / avg_monthly_burn) : 12.0;
     }
 
     int is_safe = (remaining_cash >= 0.0 && (avg_monthly_burn <= 0.0 || runway_months >= 3.0));
@@ -161,16 +161,8 @@ step_ed_report(csilk_db_pool_t*    pool,
              "费率与期限较均衡 |\n"
              "| **长期分期 (12期)** | 分 12 个月扣除 | 预计手续费 ￥%.2f | 约 ￥%.2f / 月 | "
              "息费较高，非必要不推荐 |\n\n"
-             "#### 三、执行与备忘草案\n"
-             "若确定执行该笔支出，点击下方卡片可直接生成记账草案：\n"
-             "```action\n"
-             "{\n"
-             "  \"action_type\": \"daily_expense\",\n"
-             "  \"amount\": %.2f,\n"
-             "  \"category_name\": \"大额支出\",\n"
-             "  \"note\": \"大额决策消费评估\"\n"
-             "}\n"
-             "```",
+             "#### 三、执行与备忘建议\n"
+             "若确定执行该笔支出，可直接向助手发送：\"帮我记录一笔大额支出，金额 %.2f 元\" 生成记账确认卡片。",
              target,
              liquid,
              (remaining >= 0.0 ? "" : "-"),

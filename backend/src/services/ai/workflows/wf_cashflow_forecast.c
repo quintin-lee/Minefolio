@@ -108,15 +108,17 @@ step_cf_forecast(csilk_db_pool_t*    pool,
         csilk_json_array_append(months, m);
     }
     int runway = -1;
-    if (net < 0 && avg_burn > 0) {
-        runway = (int)(liquid / avg_burn);
-        if (liquid <= 0) {
-            runway = 0;
+    if (liquid <= 0.0) {
+        runway = 0;
+    } else if (net < 0.0) {
+        runway = (int)(liquid / (-net));
+        if (runway > 99) {
+            runway = 99;
         }
-    } else if (net >= 0) {
+    } else {
         runway = 99;
     }
-    int danger = (min_cash < 0 || (runway >= 0 && runway < 3)) ? 1 : 0;
+    int danger = (liquid <= 0.0 || min_cash < 0.0 || (runway >= 0 && runway < 3)) ? 1 : 0;
 
     csilk_json_t* out = csilk_json_object();
     csilk_json_add_number(out, "avg_burn", avg_burn);
@@ -238,17 +240,7 @@ step_cf_report(csilk_db_pool_t*    pool,
              "#### 建议\n"
              "1. %s；\n"
              "2. 若月净额为负，缺口 `￥%.0f/月` 需通过增收或节流弥补；\n"
-             "3. 建议保持至少 3 个月支出的流动备用金（当前 `￥%.0f`，目标 `￥%.0f`）。\n"
-             "```action\n"
-             "{\n"
-             "  \"action_type\": \"cashflow_forecast\",\n"
-             "  \"horizon\": %d,\n"
-             "  \"liquid_cash\": %.2f,\n"
-             "  \"net_monthly\": %.2f,\n"
-             "  \"runway_months\": %d,\n"
-             "  \"danger\": %s\n"
-             "}\n"
-             "```\n",
+             "3. 建议保持至少 3 个月支出的流动备用金（当前 `￥%.0f`，目标 `￥%.0f`）。\n",
              horizon,
              liquid,
              avg_income,
@@ -263,12 +255,7 @@ step_cf_report(csilk_db_pool_t*    pool,
              advice,
              net < 0 ? -net : 0,
              liquid,
-             avg_burn * 3,
-             horizon,
-             liquid,
-             net,
-             runway,
-             danger ? "true" : "false");
+             avg_burn * 3);
     if (ctx) {
         csilk_json_free(ctx);
     }

@@ -100,6 +100,11 @@ function createIlinkClient({
   const defaultBase = String(baseUrl).replace(/\/+$/, '');
 
   async function requestJson(url, { method = 'GET', headers, body, reqTimeoutMs, signal } = {}) {
+    if (signal && signal.aborted) {
+      const err = new Error('The operation was aborted');
+      err.name = 'AbortError';
+      throw err;
+    }
     const signals = [AbortSignal.timeout(reqTimeoutMs || timeoutMs)];
     if (signal) signals.push(signal);
     const combinedSignal =

@@ -185,7 +185,7 @@ step_bc_collect(csilk_db_pool_t*    pool,
         csilk_json_free(res_rec);
     }
 
-    double avg_burn = cf_get_user_avg_monthly_burn(pool, user_id);
+    double avg_burn = cf_get_user_avg_monthly_burn_ledger(pool, user_id, ledger_id);
     double pressure_ratio = (avg_burn > 0.0) ? (total_monthly_bill / avg_burn) * 100.0 : 0.0;
 
     csilk_json_t* out = csilk_json_object();
@@ -458,15 +458,7 @@ step_bc_report(csilk_db_pool_t*    pool,
              "#### 建议\n"
              "1. %s；\n"
              "2. 建议在账单日前 3 日确保活期资金充裕；\n"
-             "3. 可将订阅或固定类账单统一调整至发薪日后 2 日内自动扣款。\n\n"
-             "```action\n"
-             "{\n"
-             "  \"action_type\": \"bill_calendar\",\n"
-             "  \"total_bill\": %.2f,\n"
-             "  \"pressure_days\": %d,\n"
-             "  \"risk\": \"%s\"\n"
-             "}\n"
-             "```\n",
+             "3. 可将订阅或固定类账单统一调整至发薪日后 2 日内自动扣款。\n",
              bill_cnt,
              total_bill,
              avg_burn,
@@ -476,10 +468,7 @@ step_bc_report(csilk_db_pool_t*    pool,
              xychart,
              rows,
              peak_str,
-             advice,
-             total_bill,
-             pressure_days,
-             risk);
+             advice);
 
     if (ctx) {
         csilk_json_free(ctx);

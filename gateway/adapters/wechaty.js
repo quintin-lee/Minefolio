@@ -13,16 +13,9 @@
  * P1 scope: 1:1 chat only (room messages ignored). 个人号风控敏感，保持低频、只读。
  */
 
-const { handleImMessage } = require('../index.js');
+const { handleImMessage, redactLogText } = require('../index.js');
 
-function redactLogText(text) {
-  if (/^\s*\/bind(?:\s|$)/i.test(text)) {
-    return '/bind [REDACTED]';
-  }
-  return text;
-}
-
-async function createWechatyBot({ puppet, getBindToken, token, log }) {
+async function createWechatyBot({ puppet, getBindToken, token, log, maxQueue = 32 }) {
   let wechaty;
   try {
     wechaty = require('wechaty');
@@ -42,6 +35,32 @@ async function createWechatyBot({ puppet, getBindToken, token, log }) {
   const bot = wechaty.default || wechaty;
   if (token) bot.token(token);
 
+  const queue = [];
+  let draining = false;
+  const effectiveMaxQueue = Math.max(1, Number(maxQueue) || 32);
+
+  async function drainQueue() {
+    if (draining) return;
+    draining = true;
+    try {
+      while (queue.length > 0) {
+        const job = queue.shift();
+        try {
+          const bindToken = await getBindToken(job.imUserId);
+          const reply = await handleImMessage('wechat', job.imUserId, job.text, bindToken);
+          logger.info('wechat', job.imUserId, '<-', redactLogText(job.text), '->', redactLogText(reply));
+          if (reply) {
+            await job.msg.say(reply);
+          }
+        } catch (e) {
+          logger.warn('message handler error', e && e.message);
+        }
+      }
+    } finally {
+      draining = false;
+    }
+  }
+
   bot.on('message', async (msg) => {
     try {
       if (msg.self() || msg.room()) {
@@ -50,12 +69,12 @@ async function createWechatyBot({ puppet, getBindToken, token, log }) {
       const imUserId = msg.talker().id;
       const text = msg.text().trim();
       if (!text) return;
-      const bindToken = await getBindToken(imUserId);
-      const reply = await handleImMessage('wechat', imUserId, text, bindToken);
-      logger.info('wechat', imUserId, '<-', redactLogText(text), '->', reply);
-      if (reply) {
-        await msg.say(reply);
+      if (queue.length >= effectiveMaxQueue) {
+        logger.warn(`wechaty event queue full (${effectiveMaxQueue}), dropping message from ${imUserId}`);
+        return;
       }
+      queue.push({ msg, imUserId, text });
+      await drainQueue();
     } catch (e) {
       logger.warn('message handler error', e && e.message);
     }

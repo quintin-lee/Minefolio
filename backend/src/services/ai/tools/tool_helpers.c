@@ -4,6 +4,7 @@
 #include "application/ai/config_provider.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "infrastructure/repositories/asset_repo_impl.h"
+#include "services/market/exchange_rate_service.h"
 #include "common/db.h"
 #include "common/ledger_utils.h"
 #include <ctype.h>
@@ -11,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 
 bool
@@ -359,4 +361,30 @@ ai_tool_guard_asset_access(const ai_tool_context_t* ctx,
         }
     }
     return ai_tool_guard_record_access(ctx, args, eff_lid, account_id);
+}
+
+double
+ai_tool_to_cny(double amount, const char* currency)
+{
+    if (!currency || !currency[0] || strcasecmp(currency, "CNY") == 0) {
+        return amount;
+    }
+    double r = 1.0;
+    if (exchange_rate_get_to_cny_safe(currency, &r) == 0 && r > 0.0) {
+        return amount * r;
+    }
+    return amount;
+}
+
+double
+ai_tool_asset_value_cny(const csilk_json_t* asset)
+{
+    if (!asset) {
+        return 0.0;
+    }
+    double val = db_get_num(asset, "current_value");
+    if (val == 0.0) {
+        val = db_get_num(asset, "balance");
+    }
+    return ai_tool_to_cny(val, csilk_json_get_string(asset, "currency"));
 }

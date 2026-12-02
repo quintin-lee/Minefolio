@@ -413,11 +413,22 @@ async function refreshBindToken(appToken) {
   return null;
 }
 
+function redactLogText(text) {
+  let s = String(text || '');
+  if (/^\s*\/bind(?:\s|$)/i.test(s)) {
+    return '/bind [REDACTED]';
+  }
+  s = s.replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\b/g, '[JWT_REDACTED]');
+  s = s.replace(/(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, '$1[REDACTED]');
+  return s;
+}
+
 module.exports = {
   handleImMessage,
   refreshBindToken,
   callImApi,
   pollImTask,
+  redactLogText,
   API_BASE,
   TOKEN_CACHE,
   loadCache,

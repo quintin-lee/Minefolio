@@ -23,8 +23,8 @@ step_ad_collect(csilk_db_pool_t*    pool,
     if (lookback_days <= 0) {
         lookback_days = 60;
     }
-    if (lookback_days > 180) {
-        lookback_days = 180;
+    if (lookback_days > 365) {
+        lookback_days = 365;
     }
     time_t    now = time(NULL);
     struct tm tm_buf;

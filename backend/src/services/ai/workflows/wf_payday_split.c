@@ -86,25 +86,39 @@ step_payday_allocate(csilk_db_pool_t*    pool,
 
     double r_living = 50.0, r_invest = 20.0, r_debt = 20.0, r_emer = 10.0;
     if (params) {
-        double v;
-        v = db_get_num(params, "ratio_living");
-        if (v > 0.0 && v < 100.0) {
-            r_living = v;
+        if (csilk_json_get(params, "ratio_living")) {
+            double v = db_get_num(params, "ratio_living");
+            if (v >= 0.0 && v <= 100.0) {
+                r_living = v;
+            }
         }
-        v = db_get_num(params, "ratio_invest");
-        if (v > 0.0 && v < 100.0) {
-            r_invest = v;
+        if (csilk_json_get(params, "ratio_invest")) {
+            double v = db_get_num(params, "ratio_invest");
+            if (v >= 0.0 && v <= 100.0) {
+                r_invest = v;
+            }
         }
-        v = db_get_num(params, "ratio_debt");
-        if (v > 0.0 && v < 100.0) {
-            r_debt = v;
+        if (csilk_json_get(params, "ratio_debt")) {
+            double v = db_get_num(params, "ratio_debt");
+            if (v >= 0.0 && v <= 100.0) {
+                r_debt = v;
+            }
         }
-        v = db_get_num(params, "ratio_emergency");
-        if (v > 0.0 && v < 100.0) {
-            r_emer = v;
+        if (csilk_json_get(params, "ratio_emergency")) {
+            double v = db_get_num(params, "ratio_emergency");
+            if (v >= 0.0 && v <= 100.0) {
+                r_emer = v;
+            }
         }
         double sum = r_living + r_invest + r_debt + r_emer;
-        if (sum > 0.0 && fabs(sum - 100.0) > 0.5) {
+        if (sum <= 0.0) {
+            r_living = 50.0;
+            r_invest = 20.0;
+            r_debt = 20.0;
+            r_emer = 10.0;
+            sum = 100.0;
+        }
+        if (fabs(sum - 100.0) > 0.5) {
             r_living = r_living / sum * 100.0;
             r_invest = r_invest / sum * 100.0;
             r_debt = r_debt / sum * 100.0;
@@ -246,21 +260,11 @@ step_payday_report(csilk_db_pool_t*    pool,
              "| 🛡️ 应急储备 | %.0f%% | ￥%.2f | 活期/货币基金，补足 3-6 月备用金 |\n\n"
              "#### 二、分配可视化\n"
              "%s"
-             "#### 三、待确认操作草案\n"
-             "点击下方卡片可直接生成转账/记账草案（需二次确认才会动账）：\n"
-             "```action\n"
-             "{\n"
-             "  \"action_type\": \"payday_split\",\n"
-             "  \"month\": \"%s\",\n"
-             "  \"total_income\": %.2f,\n"
-             "  \"allocations\": "
-             "[{\"name\":\"生活开销\",\"amount\":%.2f},{\"name\":\"定投理财\",\"amount\":%.2f},{"
-             "\"name\":\"还贷\",\"amount\":%.2f},{\"name\":\"应急储备\",\"amount\":%.2f}]\n"
-             "}\n"
-             "```\n\n"
+             "#### 三、操作建议\n"
+             "如需按上述比例执行资金划转，可直接向助手下达对应金额的转账或定投指令（需二次确认才会动账）。\n\n"
              "> ℹ️ "
              "比例可在工作流参数中自定义：`ratio_living/ratio_invest/ratio_debt/"
-             "ratio_emergency`（自动归一化到 100%%）。",
+             "ratio_emergency`（支持 0%%，自动归一化到 100%%）。",
              month,
              total,
              s0 ? db_get_num(s0, "income_de") : 0.0,
@@ -276,13 +280,7 @@ step_payday_report(csilk_db_pool_t*    pool,
              debt_name[0] ? debt_name : "优先偿还利率最高的负债",
              r_e,
              a_e,
-             mermaid,
-             month,
-             total,
-             a_l,
-             a_i,
-             a_d,
-             a_e);
+             mermaid);
 
     if (root) {
         csilk_json_free(root);

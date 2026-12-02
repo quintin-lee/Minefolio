@@ -125,6 +125,16 @@ char* ai_tool_guard_asset_access(const ai_tool_context_t* ctx,
                                  int64_t                  record_ledger_id,
                                  int64_t                  asset_id);
 
+/**
+ * @brief 按给定币种将金额折算为基准币种 CNY（失败时返回原值）
+ */
+double ai_tool_to_cny(double amount, const char* currency);
+
+/**
+ * @brief 读取资产对象的现值/余额并按其币种折算为基准币种 CNY
+ */
+double ai_tool_asset_value_cny(const csilk_json_t* asset);
+
 #ifdef __cplusplus
 }
 #endif

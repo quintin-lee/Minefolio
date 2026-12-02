@@ -221,10 +221,13 @@ mf_bing_html_parse(const char* html, size_t max_results)
 /* -------------------------------------------------------------------------- */
 
 static csilk_json_t*
-wikipedia_opensearch(const char* query, size_t max_results)
+wikipedia_opensearch(const char* query, size_t max_results, const volatile bool* cancel_token)
 {
     csilk_json_t* list = csilk_json_array();
     if (!query || !query[0]) {
+        return list;
+    }
+    if (cancel_token && *cancel_token) {
         return list;
     }
 
@@ -239,19 +242,22 @@ wikipedia_opensearch(const char* query, size_t max_results)
     }
 
     char url[1024];
-    snprintf(url,
-             sizeof(url),
-             "https://zh.wikipedia.org/w/api.php?action=opensearch&search=%s&limit=%zu&namespace="
-             "0&format=json",
-             encoded_q,
-             max_results);
+    int  ulen = snprintf(url,
+                         sizeof(url),
+                         "https://zh.wikipedia.org/w/api.php?action=opensearch&search=%s&limit=%zu&"
+                         "namespace=0&format=json",
+                         encoded_q,
+                         max_results);
     curl_free(encoded_q);
+    if (ulen <= 0 || (size_t)ulen >= sizeof(url)) {
+        return list;
+    }
 
     char*  body = NULL;
     size_t body_len = 0;
     long   http_code = 0;
     int    rc = mf_web_curl_http_get(
-        url, DEFAULT_SEARCH_TIMEOUT_MS, "application/json", &body, &body_len, &http_code, NULL);
+        url, DEFAULT_SEARCH_TIMEOUT_MS, "application/json", &body, &body_len, &http_code, cancel_token);
     if (rc != 0 || !body || http_code != 200) {
         free(body);
         return list;
@@ -329,9 +335,18 @@ exec_web_search(const ai_tool_t* tool, const ai_tool_context_t* ctx, const csilk
         return strdup("{\"error\":\"internal_error\",\"message\":\"query encoding failed\"}");
     }
 
+    const volatile bool* cancel_token = ctx ? ctx->cancel_token : NULL;
+    if (cancel_token && *cancel_token) {
+        curl_free(encoded_q);
+        return strdup("{\"error\":\"cancelled\",\"message\":\"用户已取消本次操作\"}");
+    }
+
     char search_url[2048];
-    snprintf(search_url, sizeof(search_url), "https://www.bing.com/search?q=%s", encoded_q);
+    int  slen = snprintf(search_url, sizeof(search_url), "https://www.bing.com/search?q=%s", encoded_q);
     curl_free(encoded_q);
+    if (slen <= 0 || (size_t)slen >= sizeof(search_url)) {
+        return strdup("{\"error\":\"invalid_parameters\",\"message\":\"query is too long\"}");
+    }
 
     char*  body = NULL;
     size_t body_len = 0;
@@ -342,9 +357,10 @@ exec_web_search(const ai_tool_t* tool, const ai_tool_context_t* ctx, const csilk
                                   &body,
                                   &body_len,
                                   &http_code,
-                                  ctx->cancel_token);
+                                  cancel_token);
 
-    if (rc == -4) {
+    if (rc == -4 || (cancel_token && *cancel_token)) {
+        free(body);
         return strdup("{\"error\":\"cancelled\",\"message\":\"用户已取消本次操作\"}");
     }
     csilk_json_t* results_arr = NULL;
@@ -358,7 +374,13 @@ exec_web_search(const ai_tool_t* tool, const ai_tool_context_t* ctx, const csilk
         if (results_arr) {
             csilk_json_free(results_arr);
         }
-        results_arr = wikipedia_opensearch(query, num_results);
+        results_arr = wikipedia_opensearch(query, num_results, cancel_token);
+        if (cancel_token && *cancel_token) {
+            if (results_arr) {
+                csilk_json_free(results_arr);
+            }
+            return strdup("{\"error\":\"cancelled\",\"message\":\"用户已取消本次操作\"}");
+        }
     }
 
     csilk_json_t* res = csilk_json_object();
@@ -406,26 +428,34 @@ exec_fetch_webpage(const ai_tool_t* tool, const ai_tool_context_t* ctx, const cs
         max_chars = (size_t)mc;
     }
 
+    const volatile bool* cancel_token = ctx ? ctx->cancel_token : NULL;
+    if (cancel_token && *cancel_token) {
+        return strdup("{\"error\":\"cancelled\",\"message\":\"用户已取消本次操作\"}");
+    }
+
     char* content_text = NULL;
     char  extracted_title[512];
     extracted_title[0] = '\0';
 
     /* 2. 主通道：通过 Jina Reader Proxy (https://r.jina.ai/<url>) 提取结构化 Markdown */
     char jina_url[4096 + 32];
-    snprintf(jina_url, sizeof(jina_url), "https://r.jina.ai/%s", url);
+    int  jlen = snprintf(jina_url, sizeof(jina_url), "https://r.jina.ai/%s", url);
 
     char*  jina_body = NULL;
     size_t jina_len = 0;
     long   jina_code = 0;
-    int    rc = mf_web_curl_http_get(jina_url,
-                                  DEFAULT_FETCH_TIMEOUT_MS,
-                                  "text/plain",
-                                  &jina_body,
-                                  &jina_len,
-                                  &jina_code,
-                                  ctx->cancel_token);
+    int    rc = (jlen > 0 && (size_t)jlen < sizeof(jina_url))
+                    ? mf_web_curl_http_get(jina_url,
+                                           DEFAULT_FETCH_TIMEOUT_MS,
+                                           "text/plain",
+                                           &jina_body,
+                                           &jina_len,
+                                           &jina_code,
+                                           cancel_token)
+                    : -1;
 
-    if (rc == -4) {
+    if (rc == -4 || (cancel_token && *cancel_token)) {
+        free(jina_body);
         return strdup("{\"error\":\"cancelled\",\"message\":\"用户已取消本次操作\"}");
     }
     if (rc == 0 && jina_body && jina_code == 200 && jina_len > 0) {
@@ -454,20 +484,24 @@ exec_fetch_webpage(const ai_tool_t* tool, const ai_tool_context_t* ctx, const cs
                                              &direct_body,
                                              &direct_len,
                                              &direct_code,
-                                             ctx->cancel_token);
+                                             cancel_token);
 
-        if (direct_rc == -4) {
+        if (direct_rc == -4 || (cancel_token && *cancel_token)) {
             free(direct_body);
             return strdup("{\"error\":\"cancelled\",\"message\":\"用户已取消本次操作\"}");
         }
         if (direct_rc == -2) {
+            free(direct_body);
             return strdup("{\"error\":\"forbidden_redirect_url\",\"message\":\"Redirect to "
                           "internal subnet was blocked.\"}");
         }
         if (direct_rc != 0 || !direct_body || direct_code >= 400) {
             free(direct_body);
+            const char* err_kind = (direct_rc == -3)
+                                       ? "memory_error"
+                                       : ((direct_rc != 0) ? "network_error" : "fetch_failed");
             csilk_json_t* err = csilk_json_object();
-            csilk_json_add_string(err, "error", "fetch_failed");
+            csilk_json_add_string(err, "error", err_kind);
             csilk_json_add_number(err, "status_code", (double)direct_code);
             csilk_json_add_string(err, "url", url);
             size_t elen = 0;

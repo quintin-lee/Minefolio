@@ -168,15 +168,15 @@ function createPusher({
   }
 
   async function ackSentWithOnceRetry(pushId) {
+    if (signal && signal.aborted) return;
     try {
-      await api.ackPush(instanceId, pushId, { result: 'sent' });
+      await api.ackPush(instanceId, pushId, { result: 'sent' }, { signal });
     } catch (err) {
       if (signal && signal.aborted) {
-        log.warn?.('[ilink-pusher] ack sent failed:', err.message);
         return;
       }
       try {
-        await api.ackPush(instanceId, pushId, { result: 'sent' });
+        await api.ackPush(instanceId, pushId, { result: 'sent' }, { signal });
       } catch (retryErr) {
         log.warn?.('[ilink-pusher] ack sent failed:', retryErr.message);
       }
@@ -194,12 +194,17 @@ function createPusher({
         Number.isFinite(ageMs) &&
         ageMs >= safeMaxContextAgeMs;
       await api
-        .ackPush(instanceId, item.id, {
-          result: 'waiting_context',
-          error: isAgeExpired
-            ? '微信会话上下文已超过 23 小时有效窗口，请在微信向机器人发送任意消息激活后重试'
-            : '请先在微信向机器人发送任意一条消息以建立会话',
-        })
+        .ackPush(
+          instanceId,
+          item.id,
+          {
+            result: 'waiting_context',
+            error: isAgeExpired
+              ? '微信会话上下文已超过 23 小时有效窗口，请在微信向机器人发送任意消息激活后重试'
+              : '请先在微信向机器人发送任意一条消息以建立会话',
+          },
+          { signal }
+        )
         .catch((ackErr) => {
           log.warn?.('[ilink-pusher] ack waiting_context failed:', ackErr.message);
         });
@@ -209,10 +214,15 @@ function createPusher({
     const toUserId = (account && account.ilink_user_id) || ctx.from_user_id;
     if (!toUserId) {
       await api
-        .ackPush(instanceId, item.id, {
-          result: 'waiting_context',
-          error: '请先在微信向机器人发送任意一条消息以建立会话',
-        })
+        .ackPush(
+          instanceId,
+          item.id,
+          {
+            result: 'waiting_context',
+            error: '请先在微信向机器人发送任意一条消息以建立会话',
+          },
+          { signal }
+        )
         .catch((ackErr) => {
           log.warn?.('[ilink-pusher] ack waiting_context failed:', ackErr.message);
         });
@@ -288,15 +298,20 @@ function createPusher({
       }
       log.warn?.('[ilink-pusher] send failed:', err.message);
       await api
-        .ackPush(instanceId, item.id, {
-          result: 'retry',
-          error: err.message || '发送失败',
-        })
+        .ackPush(
+          instanceId,
+          item.id,
+          {
+            result: 'retry',
+            error: err.message || '发送失败',
+          },
+          { signal }
+        )
         .catch(() => {});
       return;
     }
 
-    if (delivered) {
+    if (delivered && !(signal && signal.aborted)) {
       await ackSentWithOnceRetry(item.id);
     }
   }

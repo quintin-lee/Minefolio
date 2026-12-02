@@ -37,10 +37,7 @@ exec_analyze_financial_health(const ai_tool_t*         tool,
             const char*   type = csilk_json_get_string(a, "asset_type")
                                      ? csilk_json_get_string(a, "asset_type")
                                      : "";
-            double        val = db_get_num(a, "current_value");
-            if (val == 0.0) {
-                val = db_get_num(a, "balance");
-            }
+            double        val = ai_tool_asset_value_cny(a);
 
             if (strcmp(type, "cash") == 0 || strcmp(type, "bank") == 0) {
                 liquid_cash += val;

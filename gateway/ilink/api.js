@@ -18,6 +18,11 @@ function createGatewayApi({
   const base = String(apiBase).replace(/\/+$/, '');
 
   async function request(method, path, body, opts = {}) {
+    if (opts.signal && opts.signal.aborted) {
+      const err = new Error('The operation was aborted');
+      err.name = 'AbortError';
+      throw err;
+    }
     if (!gatewayToken) {
       throw new GatewayHttpError('MINEFOLIO_GATEWAY_TOKEN is not configured', {
         code: 1001,
@@ -84,37 +89,37 @@ function createGatewayApi({
     return json.data;
   }
 
-  async function listInstances() {
-    const data = await request('GET', '/api/gateway/im/instances');
+  async function listInstances(opts = {}) {
+    const data = await request('GET', '/api/gateway/im/instances', undefined, opts);
     if (Array.isArray(data)) return data;
     if (data && Array.isArray(data.instances)) return data.instances;
     return [];
   }
 
-  async function getInstance(id) {
-    return request('GET', `/api/gateway/im/instances/${id}`);
+  async function getInstance(id, opts = {}) {
+    return request('GET', `/api/gateway/im/instances/${id}`, undefined, opts);
   }
 
-  async function updateStatus(id, payload) {
-    return request('PATCH', `/api/gateway/im/instances/${id}/status`, payload);
+  async function updateStatus(id, payload, opts = {}) {
+    return request('PATCH', `/api/gateway/im/instances/${id}/status`, payload, opts);
   }
 
-  async function heartbeat(id, payload = {}) {
-    return request('POST', `/api/gateway/im/instances/${id}/heartbeat`, payload);
+  async function heartbeat(id, payload = {}, opts = {}) {
+    return request('POST', `/api/gateway/im/instances/${id}/heartbeat`, payload, opts);
   }
 
-  async function chat(id, imUserId, message) {
+  async function chat(id, imUserId, message, opts = {}) {
     return request('POST', `/api/gateway/im/instances/${id}/chat`, {
       im_user_id: imUserId,
       message,
-    });
+    }, opts);
   }
 
-  async function confirm(id, imUserId, code) {
+  async function confirm(id, imUserId, code, opts = {}) {
     return request('POST', `/api/gateway/im/instances/${id}/confirm`, {
       im_user_id: imUserId,
       code,
-    });
+    }, opts);
   }
 
   async function getTask(id, taskId, opts = {}) {
@@ -158,8 +163,8 @@ function createGatewayApi({
     return request('POST', `/api/gateway/im/instances/${id}/pushes/claim`, payload, opts);
   }
 
-  async function ackPush(id, pushId, payload = {}) {
-    return request('POST', `/api/gateway/im/instances/${id}/pushes/${pushId}/ack`, payload);
+  async function ackPush(id, pushId, payload = {}, opts = {}) {
+    return request('POST', `/api/gateway/im/instances/${id}/pushes/${pushId}/ack`, payload, opts);
   }
 
   return {

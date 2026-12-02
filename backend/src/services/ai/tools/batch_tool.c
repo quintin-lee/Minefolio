@@ -883,11 +883,15 @@ ai_batch_actions_execute_in_ledger(csilk_db_pool_t*    pool,
                 (explicit_ledger_id > 0)
                     ? explicit_ledger_id
                     : ((from_lid > 0) ? from_lid : ((to_lid > 0) ? to_lid : arg_lid));
+            char        t_amt_buf[64] = {0};
+            const char* t_amt_str =
+                it ? db_get_decimal_str(it, "amount", t_amt_buf, sizeof(t_amt_buf)) : NULL;
             create_transfer_cmd_t tcmd = {
                 .user_id = user_id,
                 .from_asset_id = from_id,
                 .to_asset_id = to_id,
                 .amount = amount,
+                .amount_str = t_amt_str,
                 .currency = (cur && cur[0]) ? cur : "CNY",
                 .transfer_date = dt,
                 .note = (note && note[0]) ? note : "AI 批量转账",

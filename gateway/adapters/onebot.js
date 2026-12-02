@@ -15,7 +15,7 @@
  *   - the reply string from handleImMessage is sent back to the same user.
  */
 
-const { handleImMessage } = require('../index.js');
+const { handleImMessage, redactLogText } = require('../index.js');
 
 /**
  * Build a OneBot v11 QQ adapter.
@@ -27,12 +27,6 @@ const { handleImMessage } = require('../index.js');
  * @param {object} [opts.log]  optional {info,warn} logger (defaults to console).
  * @returns {{ onEvent:(event:object)=>Promise<void>, platform:string }}
  */
-function redactLogText(text) {
-  if (/^\s*\/bind(?:\s|$)/i.test(text)) {
-    return '/bind [REDACTED]';
-  }
-  return text;
-}
 
 function createOneBotAdapter({ getBindToken, transport, log }) {
   const logger = log || { info: (...a) => console.log('[onebot]', ...a), warn: (...a) => console.warn('[onebot]', ...a) };

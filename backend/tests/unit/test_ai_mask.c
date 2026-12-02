@@ -186,6 +186,36 @@ main(void)
         free(rm);
     }
 
+    /* Stage 3：expected_amount 量化、RATIO_ONLY 丢弃以及数组权重注入 */
+    {
+        const char* sched_raw =
+            "{\"schedules\":[{\"name\":\"房租\",\"expected_amount\":2000},"
+            "{\"name\":\"水电\",\"expected_amount\":6000}]}";
+        char* qm = ai_mask_tool_result_ex("get_cashflow_schedules", sched_raw, AI_PRIVACY_QUANTIZED);
+        assert(qm);
+        csilk_json_t* qj = csilk_json_parse(qm);
+        assert(qj);
+        const csilk_json_t* qarr = csilk_json_get(qj, "schedules");
+        assert(qarr && csilk_json_array_size(qarr) == 2);
+        assert(fabs(csilk_json_get_number(csilk_json_array_get(qarr, 0), "expected_amount") - 2000.0) < 1e-6);
+        csilk_json_free(qj);
+        free(qm);
+
+        char* rm = ai_mask_tool_result_ex("get_cashflow_schedules", sched_raw, AI_PRIVACY_RATIO_ONLY);
+        assert(rm);
+        csilk_json_t* rj = csilk_json_parse(rm);
+        assert(rj);
+        const csilk_json_t* rarr = csilk_json_get(rj, "schedules");
+        assert(rarr && csilk_json_array_size(rarr) == 2);
+        const csilk_json_t* s0 = csilk_json_array_get(rarr, 0);
+        const csilk_json_t* s1 = csilk_json_array_get(rarr, 1);
+        assert(csilk_json_get(s0, "expected_amount") == NULL);
+        assert(fabs(csilk_json_get_number(s0, "weight_pct") - 25.0) < 0.01);
+        assert(fabs(csilk_json_get_number(s1, "weight_pct") - 75.0) < 0.01);
+        csilk_json_free(rj);
+        free(rm);
+    }
+
     printf("test_ai_mask passed\n");
     return 0;
 }

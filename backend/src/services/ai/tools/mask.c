@@ -271,6 +271,7 @@ extract_array_elem_primary_value(const csilk_json_t* elem, double* out_val)
         "market_value",
         "balance",
         "amount",
+        "expected_amount",
         "spent_amount",
         "total_value",
         "value",

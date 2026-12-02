@@ -626,4 +626,175 @@ describe('gateway hardening: Stage 7 /bind precedence, supervisor error, monitor
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }
   });
+
+  test('Stage 3 hardening: log redaction, OneBot bounded queue, AbortSignal fast-fail, atomic tmp cleanup & relogin', async () => {
+    const { redactLogText } = require('../index');
+    const { redactUrlForLog } = require('../adapters/onebot-server');
+    const { createIlinkClient } = require('../ilink/client');
+    const { runMonitor } = require('../ilink/monitor');
+    const { writeJsonAtomic } = require('../ilink/state');
+
+    // 1. Log / URL redaction
+    assert.strictEqual(redactLogText('/bind secret-code-123'), '/bind [REDACTED]');
+    assert.ok(!redactLogText('Bearer my-secret.jwt.token').includes('my-secret'));
+    assert.ok(
+      !redactLogText('tok eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signature123').includes('signature123')
+    );
+    assert.strictEqual(
+      redactUrlForLog('ws://127.0.0.1:3001/?access_token=topsecret'),
+      'ws://127.0.0.1:3001/?access_token=REDACTED'
+    );
+
+    // 2. OneBot server bounded event queue
+    const handled = [];
+    let releaseFirst;
+    const firstGate = new Promise((r) => {
+      releaseFirst = r;
+    });
+    const fakeSockets = [];
+    class FakeWs extends EventEmitter {
+      constructor(url) {
+        super();
+        this.url = url;
+        this.readyState = 1;
+        fakeSockets.push(this);
+      }
+      terminate() {}
+      close() {}
+    }
+    const obServer = createOneBotServer({
+      wsUrl: 'ws://localhost:3001',
+      apiUrl: 'http://localhost:3001',
+      maxQueue: 2,
+      heartbeatIntervalMs: 0,
+      WebSocketImpl: FakeWs,
+      fetchImpl: async () => {
+        if (handled.length === 0) await firstGate;
+        return { ok: true, status: 200, json: async () => ({ status: 'ok', retcode: 0 }) };
+      },
+      bindToken: 'tok-ob',
+      log: { log: () => {}, info: () => {}, warn: () => {}, error: () => {} },
+    });
+    // Replace internal adapter work via mock transport wait: emit 4 private messages while paused
+    obServer.connect();
+    const sock = fakeSockets[0];
+    sock.emit('open');
+    for (let i = 1; i <= 4; i++) {
+      sock.emit(
+        'message',
+        JSON.stringify({
+          post_type: 'message',
+          message_type: 'private',
+          user_id: 100 + i,
+          raw_message: `/help`,
+        })
+      );
+    }
+    // At most 1 in-flight + 2 queued = <= 2 waiting in queue
+    assert.ok(obServer.getQueueLength() <= 2);
+    releaseFirst();
+    obServer.stop();
+
+    // 3. AbortSignal fast-fail on gateway API and ilink client
+    const aborted = new AbortController();
+    aborted.abort();
+    const gwApi = createGatewayApi({
+      apiBase: 'http://backend.test',
+      gatewayToken: 'gw-token',
+      fetchImpl: async () => {
+        throw new Error('fetch should not be called when already aborted');
+      },
+    });
+    await assert.rejects(() => gwApi.chat(1, 'u', 'hi', { signal: aborted.signal }), {
+      name: 'AbortError',
+    });
+    const ilinkClient = createIlinkClient({
+      fetchImpl: async () => {
+        throw new Error('fetch should not be called when already aborted');
+      },
+    });
+    await assert.rejects(() => ilinkClient.getUpdates({ account: {}, signal: aborted.signal }), {
+      name: 'AbortError',
+    });
+
+    // 4. monitor forwards signal & does not send spurious error reply when aborted
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mf-mon-abort-'));
+    try {
+      const state = createStateStore({ rootDir: tmpRoot, instanceId: 77 });
+      const ac = new AbortController();
+      let sentTexts = 0;
+      let chatSawSignal = false;
+      let pollCount = 0;
+      await runMonitor({
+        instanceId: 77,
+        state,
+        account: { ilink_user_id: 'wx-u' },
+        signal: ac.signal,
+        client: {
+          getUpdates: async ({ signal }) => {
+            pollCount += 1;
+            if (pollCount === 1) {
+              return {
+                get_updates_buf: 'c1',
+                msgs: [{ message_id: 'm1', from_user_id: 'wx-u', item_list: [{ type: 1, text_item: { text: '查账' } }] }],
+              };
+            }
+            return new Promise((_res, rej) => {
+              signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true });
+            });
+          },
+          sendText: async () => {
+            sentTexts += 1;
+          },
+        },
+        api: {
+          chat: async (_id, _u, _t, opts) => {
+            chatSawSignal = Boolean(opts && opts.signal);
+            ac.abort();
+            const err = new Error('aborted');
+            err.name = 'AbortError';
+            throw err;
+          },
+          confirm: async () => ({}),
+          pollTask: async () => ({}),
+          updateStatus: async () => {},
+        },
+        log: { info: () => {}, warn: () => {}, error: () => {} },
+      });
+      assert.strictEqual(chatSawSignal, true);
+      assert.strictEqual(sentTexts, 0);
+
+      // 5. writeJsonAtomic removes tmp file when renameSync fails
+      const origRename = fs.renameSync;
+      fs.renameSync = () => {
+        throw new Error('simulated rename failure');
+      };
+      try {
+        assert.throws(() => writeJsonAtomic(path.join(tmpRoot, 'fail.json'), { ok: 1 }), /rename failure/);
+        const leftover = fs.readdirSync(tmpRoot).filter((f) => f.includes('.tmp.'));
+        assert.deepStrictEqual(leftover, []);
+      } finally {
+        fs.renameSync = origRename;
+      }
+
+      // 6. supervisor passes --force-login on non-active login status (qr_ready)
+      const spawnedArgs = [];
+      const sup = createSupervisor({
+        api: { listInstances: async () => [], updateStatus: async () => {} },
+        stateRoot: tmpRoot,
+        runnerPath: '/fake/runner.js',
+        spawnImpl: (_p, args) => {
+          spawnedArgs.push(args);
+          const proc = new EventEmitter();
+          proc.kill = () => proc.emit('exit', 0);
+          return proc;
+        },
+      });
+      await sup.reconcile([{ id: 5, status: 'qr_ready', login_epoch: 2, enabled: 1 }]);
+      assert.deepStrictEqual(spawnedArgs[0], ['--instance', '5', '--force-login']);
+      await sup.shutdown();
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
 });

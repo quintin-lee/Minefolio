@@ -1,5 +1,6 @@
 #include "services/ai/workflows/portfolio_analysis.h"
 #include "services/ai/workflow/context.h"
+#include "services/ai/tools/tool_helpers.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
 #include "common/db.h"
 #include <stdio.h>
@@ -29,10 +30,8 @@ step_pr_scan(csilk_db_pool_t*    pool,
                                      : "";
             const char*   name =
                 csilk_json_get_string(a, "name") ? csilk_json_get_string(a, "name") : "未命名资产";
-            double val = db_get_num(a, "current_value");
-            if (val == 0.0) {
-                val = db_get_num(a, "balance");
-            }
+            double val = ai_tool_asset_value_cny(a);
+            const char* cur = csilk_json_get_string(a, "currency");
 
             if (strcmp(type, "stock") == 0) {
                 stock_val += val;
@@ -52,7 +51,8 @@ step_pr_scan(csilk_db_pool_t*    pool,
                 csilk_json_add_string(h, "name", name);
                 csilk_json_add_string(h, "type", type);
                 csilk_json_add_number(h, "current_value", val);
-                csilk_json_add_number(h, "cost_basis", db_get_num(a, "cost_basis"));
+                csilk_json_add_number(
+                    h, "cost_basis", ai_tool_to_cny(db_get_num(a, "cost_basis"), cur));
                 csilk_json_add_number(h, "quantity", db_get_num(a, "quantity"));
                 csilk_json_array_append(top_holdings, h);
             }

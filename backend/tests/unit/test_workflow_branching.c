@@ -1,9 +1,13 @@
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "common/db.h"
 #include "services/ai/workflow/graph.h"
 #include "services/ai/workflow/executor.h"
+#include "services/ai/workflows/cashflow_forecast.h"
+#include "services/ai/workflows/financial_health.h"
 
 /* ------------------------------------------------------------------ */
 /* Test State Tracking                                                */
@@ -324,10 +328,85 @@ main(void)
         printf("  ✅ Terminal step failure triggered compensation of preceding step 1\n");
     }
 
+    /* ------------------------------------------------------------- */
+    /* Scenario 6: Stage 3 Financial Formulas & Dead Action Removal   */
+    /* ------------------------------------------------------------- */
+    printf("[Test 6] Stage 3 Workflow Financial Formulas & Report Hygiene...\n");
+    {
+        /* 6a. cashflow_forecast negative-net runway uses deficit (-net), not gross burn */
+        const ai_workflow_graph_t* g_cf = ai_workflow_cashflow_forecast_get_graph();
+        assert(g_cf && g_cf->node_count >= 3);
+        char* fc_raw = g_cf->nodes[1].execute(
+            NULL,
+            1,
+            NULL,
+            "{\"cf_collect\":{\"avg_burn\":10000,\"avg_income\":8000,\"liquid_cash\":20000,\"horizon\":6}}");
+        assert(fc_raw);
+        csilk_json_t* fc_j = csilk_json_parse(fc_raw);
+        assert(fc_j);
+        assert((int)db_get_num(fc_j, "runway_months") == 10);
+        csilk_json_free(fc_j);
+        free(fc_raw);
+
+        char* fc_neg = g_cf->nodes[1].execute(
+            NULL,
+            1,
+            NULL,
+            "{\"cf_collect\":{\"avg_burn\":5000,\"avg_income\":2000,\"liquid_cash\":-500,\"horizon\":6}}");
+        assert(fc_neg);
+        csilk_json_t* fc_nj = csilk_json_parse(fc_neg);
+        assert(fc_nj);
+        assert((int)db_get_num(fc_nj, "runway_months") == 0);
+        assert((int)db_get_num(fc_nj, "danger") == 1);
+        csilk_json_free(fc_nj);
+        free(fc_neg);
+
+        /* 6b. payday_split honors explicit 0 ratio */
+        const ai_workflow_graph_t* g_ps = ai_workflow_payday_split_get_graph();
+        assert(g_ps && g_ps->node_count >= 3);
+        csilk_json_t* ps_params = csilk_json_object();
+        csilk_json_add_number(ps_params, "ratio_living", 60.0);
+        csilk_json_add_number(ps_params, "ratio_invest", 30.0);
+        csilk_json_add_number(ps_params, "ratio_debt", 0.0);
+        csilk_json_add_number(ps_params, "ratio_emergency", 10.0);
+        char* ps_raw = g_ps->nodes[1].execute(
+            NULL, 1, ps_params, "{\"payday_detect\":{\"total_income\":10000}}");
+        csilk_json_free(ps_params);
+        assert(ps_raw);
+        csilk_json_t* ps_j = csilk_json_parse(ps_raw);
+        assert(ps_j);
+        assert(fabs(db_get_num(ps_j, "ratio_debt")) < 1e-6);
+        assert(fabs(db_get_num(ps_j, "amt_debt")) < 1e-6);
+        csilk_json_free(ps_j);
+        free(ps_raw);
+
+        /* 6c. Report steps emit no dead tokenless ```action blocks */
+        const ai_workflow_graph_t* graphs[] = {
+            g_cf,
+            g_ps,
+            ai_workflow_bill_calendar_get_graph(),
+            ai_workflow_debt_payoff_get_graph(),
+            ai_workflow_expense_decision_get_graph(),
+            ai_workflow_goal_tracker_get_graph(),
+            ai_workflow_subscription_audit_get_graph(),
+            ai_workflow_health_score_get_graph(),
+            ai_workflow_emergency_fund_get_graph(),
+        };
+        for (size_t i = 0; i < sizeof(graphs) / sizeof(graphs[0]); i++) {
+            const ai_workflow_graph_t* g = graphs[i];
+            assert(g && g->node_count >= 1);
+            char* rpt = g->nodes[g->node_count - 1].execute(NULL, 1, NULL, "{}");
+            assert(rpt != NULL);
+            assert(strstr(rpt, "```action") == NULL);
+            free(rpt);
+        }
+        printf("  ✅ Financial formulas and report ```action removal verified\n");
+    }
+
     free(dummy_http_ctx);
 
     printf("============================================================\n");
-    printf("   ALL 5 WORKFLOW BRANCHING & SAGA TESTS PASSED!            \n");
+    printf("   ALL 6 WORKFLOW BRANCHING & FORMULA TESTS PASSED!         \n");
     printf("============================================================\n");
     return 0;
 }

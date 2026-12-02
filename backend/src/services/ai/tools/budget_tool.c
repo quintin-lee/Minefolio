@@ -94,7 +94,7 @@ exec_get_budget_status(const ai_tool_t*         tool,
         progress = 1.0;
     } else if (yr > now_y || (yr == now_y && mo > now_m)) {
         elapsed_days = 0;
-        progress = 0.05;
+        progress = 0.0;
     } else {
         progress = dim > 0 ? (double)now_d / (double)dim : 1.0;
         if (progress < 0.05) {
@@ -181,12 +181,12 @@ exec_get_budget_status(const ai_tool_t*         tool,
             } else if (avg_amt > 0.0) {
                 budget_amt = avg_amt * multiplier;
             } else {
-                budget_amt = cur_amt > 0.0 ? (cur_amt / progress) : 0.0;
+                budget_amt = (cur_amt > 0.0 && progress > 0.0) ? (cur_amt / progress) : (cur_amt * 1.5);
                 if (budget_amt < cur_amt) {
                     budget_amt = cur_amt * 1.5;
                 }
             }
-            double      projected_amt = (progress > 0.0) ? (cur_amt / progress) : cur_amt;
+            double projected_amt = (elapsed_days > 0 && progress > 0.0) ? (cur_amt / progress) : cur_amt;
             double      usage_pct = (budget_amt > 0.0) ? (cur_amt / budget_amt) * 100.0 : 0.0;
             double      proj_pct = (budget_amt > 0.0) ? (projected_amt / budget_amt) * 100.0 : 0.0;
             const char* risk = "safe";
@@ -295,9 +295,10 @@ exec_get_budget_status(const ai_tool_t*         tool,
         (days_left > 0 && remaining_amount > 0.0) ? (remaining_amount / (double)days_left) : 0.0;
 
     const char* overall_risk = "safe";
-    if (total_proj_pct >= 100.0 || danger_count > 0 || remaining_amount < 0.0) {
+    if (total_proj_pct >= 100.0 || total_usage_pct >= 100.0 || danger_count > 0 ||
+        remaining_amount < 0.0) {
         overall_risk = "danger";
-    } else if (total_proj_pct >= 80.0 || warning_count > 0) {
+    } else if (total_proj_pct >= 80.0 || total_usage_pct >= 80.0 || warning_count > 0) {
         overall_risk = "warning";
     }
 

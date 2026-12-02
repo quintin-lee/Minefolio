@@ -248,18 +248,21 @@ async function main() {
 
   let exitCode = 0;
   try {
-    let account = forceLogin ? null : state.readAccount();
+    const mustRelogin =
+      forceLogin || (instance && instance.status && instance.status !== 'active');
+    let account = mustRelogin ? null : state.readAccount();
     if (!account || !account.bot_token) {
-      if (forceLogin) {
+      if (mustRelogin) {
+        state.clearAccount();
         state.clearContext();
       }
       const loginRes = await runLogin({
         client,
         state,
         signal: controller.signal,
-        onStatus: (payload) => api.updateStatus(instanceId, payload),
+        onStatus: (payload) => api.updateStatus(instanceId, payload, { signal: controller.signal }),
         fetchVerifyCode: async () => {
-          const fresh = await api.getInstance(instanceId);
+          const fresh = await api.getInstance(instanceId, { signal: controller.signal });
           return fresh && fresh.verify_code ? fresh.verify_code : null;
         },
       });

@@ -1,5 +1,6 @@
 #include "services/ai/workflows/monthly_review.h"
 #include "services/ai/workflow/context.h"
+#include "services/ai/tools/tool_helpers.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
 #include "common/db.h"
 #include <stdio.h>
@@ -96,10 +97,7 @@ step_mr_aggregate(csilk_db_pool_t*    pool,
             const char*   type = csilk_json_get_string(a, "asset_type")
                                      ? csilk_json_get_string(a, "asset_type")
                                      : "";
-            double        bal = db_get_num(a, "current_value");
-            if (bal == 0.0) {
-                bal = db_get_num(a, "balance");
-            }
+            double        bal = ai_tool_asset_value_cny(a);
             if (strcmp(type, "credit_card") == 0 || strcmp(type, "loan") == 0 ||
                 strcmp(type, "other_liability") == 0) {
                 total_liabilities += bal;

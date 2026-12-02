@@ -46,6 +46,24 @@ function buildRedirectBaseUrl(redirectHost) {
   return normalizeAllowedBaseUrl(candidate);
 }
 
+function abortableSleep(ms, signal) {
+  if (!Number.isFinite(ms) || ms <= 0 || (signal && signal.aborted)) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    if (signal) signal.addEventListener('abort', finish, { once: true });
+  });
+}
+
 async function runLogin({
   client,
   state,
@@ -56,7 +74,7 @@ async function runLogin({
   shortPollMs = 5000,
   longPollMs = 40000,
   maxRefresh = 3,
-  sleepImpl = (ms) => new Promise((r) => setTimeout(r, ms)),
+  sleepImpl = (ms) => abortableSleep(ms, signal),
 } = {}) {
   let refreshCount = 0;
   let activeBaseUrl = undefined;

@@ -627,6 +627,9 @@ exec_confirm_proposed_update_expense(const ai_tool_t*         tool,
         }
     }
 
+    char        amt_buf[64] = {0};
+    const char* amt_str = args ? db_get_decimal_str(args, "amount", amt_buf, sizeof(amt_buf)) : NULL;
+
     update_daily_expense_cmd_t cmd = {
         .user_id = ctx->user_id,
         .ledger_id = db_get_int(args, "ledger_id"),
@@ -635,6 +638,7 @@ exec_confirm_proposed_update_expense(const ai_tool_t*         tool,
         .asset_id = db_get_int(args, "asset_id"),
         .expense_type = csilk_json_get_string(args, "expense_type"),
         .amount = db_get_num(args, "amount"),
+        .amount_str = amt_str,
         .currency = csilk_json_get_string(args, "currency"),
         .expense_date = csilk_json_get_string(args, "expense_date"),
         .note = csilk_json_get_string(args, "note"),

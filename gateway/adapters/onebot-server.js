@@ -32,6 +32,22 @@ function parseBindMap(raw) {
   }
 }
 
+function redactUrlForLog(rawUrl) {
+  if (!rawUrl) return '';
+  try {
+    const u = new URL(rawUrl);
+    for (const key of ['access_token', 'token', 'secret', 'password']) {
+      if (u.searchParams.has(key)) {
+        u.searchParams.set(key, 'REDACTED');
+      }
+    }
+    if (u.password) u.password = 'REDACTED';
+    return u.toString();
+  } catch {
+    return String(rawUrl).replace(/(access_token|token|secret)=([^&\s]+)/gi, '$1=REDACTED');
+  }
+}
+
 function buildWsUrl(wsUrl, accessToken) {
   if (!accessToken) return wsUrl;
   try {
@@ -114,10 +130,31 @@ function createOneBotServer({
   baseReconnectMs = DEFAULT_BASE_RECONNECT_MS,
   maxReconnectMs = DEFAULT_MAX_RECONNECT_MS,
   heartbeatIntervalMs = DEFAULT_HEARTBEAT_INTERVAL_MS,
+  maxQueue = Number(process.env.ONEBOT_MAX_QUEUE || 32),
   randomFn = Math.random,
   log = console,
 }) {
   const logInfo = (...args) => (log.log || log.info || console.log).apply(log, args);
+  const effectiveMaxQueue = Math.max(1, Number(maxQueue) || 32);
+  const eventQueue = [];
+  let drainingQueue = false;
+
+  async function drainEventQueue() {
+    if (drainingQueue) return;
+    drainingQueue = true;
+    try {
+      while (eventQueue.length > 0 && !stopped) {
+        const ev = eventQueue.shift();
+        try {
+          await adapter.onEvent(ev);
+        } catch (e) {
+          log.error?.('[onebot-server] onEvent error', e && e.message);
+        }
+      }
+    } finally {
+      drainingQueue = false;
+    }
+  }
 
   async function getBindToken(imUserId) {
     if (bindMap[imUserId]) return bindMap[imUserId];
@@ -238,7 +275,7 @@ function createOneBotServer({
     sock.on('open', () => {
       if (stopped || ws !== sock) return;
       reconnectAttempt = 0;
-      logInfo(`[onebot-server] Connected to OneBot WebSocket @ ${wsUrl}`);
+      logInfo(`[onebot-server] Connected to OneBot WebSocket @ ${redactUrlForLog(wsUrl)}`);
       startHeartbeat(sock);
     });
 
@@ -257,9 +294,18 @@ function createOneBotServer({
       } catch {
         return;
       }
-      adapter
-        .onEvent(event)
-        .catch((e) => log.error?.('[onebot-server] onEvent error', e && e.message));
+      if (event && event.post_type === 'message' && event.message_type === 'private') {
+        if (eventQueue.length >= effectiveMaxQueue) {
+          log.warn?.(
+            `[onebot-server] event queue full (${effectiveMaxQueue}), dropping message`
+          );
+          return;
+        }
+      } else if (eventQueue.length >= effectiveMaxQueue) {
+        return;
+      }
+      eventQueue.push(event);
+      drainEventQueue();
     });
 
     sock.on('close', () => {
@@ -284,6 +330,7 @@ function createOneBotServer({
 
   function stop() {
     stopped = true;
+    eventQueue.length = 0;
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
@@ -300,6 +347,7 @@ function createOneBotServer({
     connect,
     stop,
     getSocket: () => ws,
+    getQueueLength: () => eventQueue.length,
     transport,
     adapter,
   };
@@ -342,7 +390,9 @@ if (require.main === module) {
   });
   setupSignalHandlers(server);
 
-  console.log(`[onebot-server] QQ gateway bridging OneBot @ ${ONEBOT_WS_URL} -> ${API_BASE}`);
+  console.log(
+    `[onebot-server] QQ gateway bridging OneBot @ ${redactUrlForLog(ONEBOT_WS_URL)} -> ${redactUrlForLog(API_BASE)}`
+  );
   server.connect();
 }
 
@@ -350,6 +400,7 @@ module.exports = {
   createOneBotServer,
   createOneBotTransport,
   buildWsUrl,
+  redactUrlForLog,
   computeBackoffMs,
   setupSignalHandlers,
 };

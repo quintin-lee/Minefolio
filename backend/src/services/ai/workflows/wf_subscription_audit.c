@@ -404,17 +404,7 @@ step_sa_report(csilk_db_pool_t*    pool,
         "`%.0f%%`，建议将高频低感知订阅合并或年付优惠；\n"
         "4. "
         "**执行草案**"
-        "：确认取消后可在「日常记账」中标记对应分类为预算管控重点，下月复盘验证是否生效。\n"
-        "```action\n"
-        "{\n"
-        "  \"action_type\": \"subscription_audit\",\n"
-        "  \"since_date\": \"%s\",\n"
-        "  \"sub_count\": %.0f,\n"
-        "  \"total_monthly\": %.2f,\n"
-        "  \"total_annual\": %.2f,\n"
-        "  \"stale_annual_saving\": %.2f\n"
-        "}\n"
-        "```\n",
+        "：确认取消后可在「日常记账」中标记对应分类为预算管控重点，下月复盘验证是否生效。\n",
         since,
         sub_cnt,
         total_m,
@@ -428,12 +418,7 @@ step_sa_report(csilk_db_pool_t*    pool,
         mermaid,
         stale_a,
         total_a,
-        (avg_burn > 0.0) ? fmin(100.0, total_m / avg_burn * 100.0) : 0.0,
-        since,
-        sub_cnt,
-        total_m,
-        total_a,
-        stale_a);
+        (avg_burn > 0.0) ? fmin(100.0, total_m / avg_burn * 100.0) : 0.0);
 
     if (root) {
         csilk_json_free(root);

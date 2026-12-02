@@ -177,6 +177,11 @@ exec_confirm_proposed_create_dca_plan(const ai_tool_t*         tool,
         return verr;
     }
 
+    char        amt_buf[64] = {0}, tta_buf[64] = {0};
+    const char* amt_str = args ? db_get_decimal_str(args, "amount", amt_buf, sizeof(amt_buf)) : NULL;
+    const char* tta_str =
+        args ? db_get_decimal_str(args, "target_total_amount", tta_buf, sizeof(tta_buf)) : NULL;
+
     create_dca_plan_cmd_t cmd = {
         .user_id = ctx->user_id,
         .ledger_id = db_get_int(args, "ledger_id"),
@@ -186,8 +191,10 @@ exec_confirm_proposed_create_dca_plan(const ai_tool_t*         tool,
         .frequency = csilk_json_get_string(args, "frequency"),
         .day_of_period = (int)db_get_int(args, "day_of_period"),
         .amount = db_get_num(args, "amount"),
+        .amount_str = amt_str,
         .target_profit_rate = db_get_num(args, "target_profit_rate"),
         .target_total_amount = db_get_num(args, "target_total_amount"),
+        .target_total_amount_str = tta_str,
         .target_total_periods = (int)db_get_int(args, "target_total_periods"),
         .note = csilk_json_get_string(args, "note"),
     };
@@ -343,6 +350,11 @@ exec_confirm_proposed_update_dca_plan(const ai_tool_t*         tool,
         return verr;
     }
 
+    char        amt_buf[64] = {0}, tta_buf[64] = {0};
+    const char* amt_str = args ? db_get_decimal_str(args, "amount", amt_buf, sizeof(amt_buf)) : NULL;
+    const char* tta_str =
+        args ? db_get_decimal_str(args, "target_total_amount", tta_buf, sizeof(tta_buf)) : NULL;
+
     update_dca_plan_cmd_t cmd = {
         .user_id = ctx->user_id,
         .ledger_id = db_get_int(args, "ledger_id"),
@@ -353,8 +365,10 @@ exec_confirm_proposed_update_dca_plan(const ai_tool_t*         tool,
         .frequency = csilk_json_get_string(args, "frequency"),
         .day_of_period = (int)db_get_int(args, "day_of_period"),
         .amount = db_get_num(args, "amount"),
+        .amount_str = amt_str,
         .target_profit_rate = db_get_num(args, "target_profit_rate"),
         .target_total_amount = db_get_num(args, "target_total_amount"),
+        .target_total_amount_str = tta_str,
         .target_total_periods = (int)db_get_int(args, "target_total_periods"),
         .note = csilk_json_get_string(args, "note"),
     };

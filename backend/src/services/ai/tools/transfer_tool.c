@@ -161,11 +161,15 @@ exec_confirm_proposed_transfer(const ai_tool_t*         tool,
     int64_t ledger_id =
         (from_lid > 0) ? from_lid : ((to_lid > 0) ? to_lid : (arg_lid > 0 ? arg_lid : meta_lid));
 
+    char        amt_buf[64] = {0};
+    const char* amt_str = args ? db_get_decimal_str(args, "amount", amt_buf, sizeof(amt_buf)) : NULL;
+
     create_transfer_cmd_t cmd = {
         .user_id = ctx->user_id,
         .from_asset_id = from_id,
         .to_asset_id = to_id,
         .amount = amount,
+        .amount_str = amt_str,
         .currency = (currency && currency[0]) ? currency : "CNY",
         .transfer_date = date,
         .note = (note && note[0]) ? note : "AI 转账",

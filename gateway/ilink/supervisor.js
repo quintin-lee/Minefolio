@@ -221,7 +221,7 @@ function createSupervisor({
         continue;
       }
 
-      startChild(inst, epoch > 0 && inst.status === 'pending_login');
+      startChild(inst, inst.status !== 'active' && (epoch > 0 || inst.status === 'pending_login'));
     }
   }
 

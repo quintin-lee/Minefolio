@@ -377,16 +377,7 @@ step_gt_report(csilk_db_pool_t*    pool,
         "1. **逾期目标**：🔴 标记项已过截止日，建议优先追加或调整截止日；\n"
         "2. **紧迫目标（≤30 天）**：🟡 标记项需加速，建议当月优先保障；\n"
         "3. **月供压力**：合计月需 `￥%.0f`，若超过月结余 50%% 建议延长部分目标期限；\n"
-        "4. **已达成**：✅ 标记项可转为应急基金或投资账户。\n"
-        "```action\n"
-        "{\n"
-        "  \"action_type\": \"goal_tracker\",\n"
-        "  \"goal_count\": %.0f,\n"
-        "  \"total_target\": %.2f,\n"
-        "  \"total_remaining\": %.2f,\n"
-        "  \"total_monthly_needed\": %.2f\n"
-        "}\n"
-        "```\n",
+        "4. **已达成**：✅ 标记项可转为应急基金或投资账户。\n",
         goal_cnt,
         total_tgt,
         total_cur,
@@ -397,10 +388,6 @@ step_gt_report(csilk_db_pool_t*    pool,
         total_need,
         mermaid,
         rows,
-        total_need,
-        goal_cnt,
-        total_tgt,
-        total_rem,
         total_need);
 
     if (root) {

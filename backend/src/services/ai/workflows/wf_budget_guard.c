@@ -2,6 +2,7 @@
 #include "services/ai/workflows/cashflow_forecast_common.h"
 #include "services/ai/workflow/context.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
+#include "infrastructure/repositories/budget_repo_impl.h"
 #include "common/db.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -63,26 +64,52 @@ step_bg_collect(csilk_db_pool_t*    pool,
     time_t    now = time(NULL);
     struct tm tm_buf;
     localtime_r(&now, &tm_buf);
-    int    cur_y = tm_buf.tm_year + 1900;
-    int    cur_m = tm_buf.tm_mon + 1;
-    int    cur_d = tm_buf.tm_mday;
-    int    dim = cf_days_in_month(cur_y, cur_m);
-    double progress = dim > 0 ? (double)cur_d / (double)dim : 1.0;
-    if (progress < 0.05) {
-        progress = 0.05;
+    int now_y = tm_buf.tm_year + 1900;
+    int now_m = tm_buf.tm_mon + 1;
+    int now_d = tm_buf.tm_mday;
+    int yr = now_y, mo = now_m;
+    if (sscanf(month, "%d-%d", &yr, &mo) != 2 || yr < 1900 || mo < 1 || mo > 12) {
+        yr = now_y;
+        mo = now_m;
     }
-    if (progress > 1.0) {
+    int    dim = cf_days_in_month(yr, mo);
+    int    elapsed_days = now_d;
+    double progress = 1.0;
+    if (yr < now_y || (yr == now_y && mo < now_m)) {
+        elapsed_days = dim;
         progress = 1.0;
+    } else if (yr > now_y || (yr == now_y && mo > now_m)) {
+        elapsed_days = 0;
+        progress = 0.0;
+    } else {
+        progress = dim > 0 ? (double)now_d / (double)dim : 1.0;
+        if (progress < 0.05) {
+            progress = 0.05;
+        }
+        if (progress > 1.0) {
+            progress = 1.0;
+        }
+    }
+    int days_left = dim - elapsed_days;
+
+    csilk_json_t* cfg_budgets = mf_budget_repo_list(pool, user_id, ledger_id);
+    if (!cfg_budgets || !csilk_json_is_array(cfg_budgets)) {
+        if (cfg_budgets) {
+            csilk_json_free(cfg_budgets);
+        }
+        cfg_budgets = csilk_json_array();
     }
 
     csilk_json_t* out = csilk_json_object();
     csilk_json_add_string(out, "month", month);
-    csilk_json_add_number(out, "day", (double)cur_d);
+    csilk_json_add_number(out, "day", (double)elapsed_days);
     csilk_json_add_number(out, "days_in_month", (double)dim);
+    csilk_json_add_number(out, "days_left", (double)days_left);
     csilk_json_add_number(out, "progress", progress);
     csilk_json_add_number(out, "cur_total", cur_total);
     csilk_json_add_array(out, "cur_cats", cur_expense_cats);
     csilk_json_add_array(out, "hist_avg", hist_avg_arr);
+    csilk_json_add_array(out, "cfg_budgets", cfg_budgets);
     size_t len = 0;
     char*  s = csilk_json_serialize(out, &len);
     csilk_json_free(out);
@@ -101,12 +128,24 @@ step_bg_forecast(csilk_db_pool_t*    pool,
     csilk_json_t* root = ctx_json ? csilk_json_parse(ctx_json) : NULL;
     csilk_json_t* s0 = root ? csilk_json_get(root, "bg_collect") : NULL;
     double        progress = s0 ? db_get_num(s0, "progress") : 0.5;
-    if (progress < 0.05) {
-        progress = 0.05;
-    }
+    int           elapsed_days = s0 ? (int)db_get_num(s0, "day") : 15;
+    int           days_left = s0 ? (int)db_get_num(s0, "days_left") : 15;
     csilk_json_t* cur_cats = s0 ? csilk_json_get(s0, "cur_cats") : NULL;
     csilk_json_t* hist_avg = s0 ? csilk_json_get(s0, "hist_avg") : NULL;
+    csilk_json_t* cfg_budgets = s0 ? csilk_json_get(s0, "cfg_budgets") : NULL;
     double        cur_total = s0 ? db_get_num(s0, "cur_total") : 0.0;
+
+    double cfg_total_limit = 0.0;
+    if (cfg_budgets && csilk_json_is_array(cfg_budgets)) {
+        size_t bn = csilk_json_array_size(cfg_budgets);
+        for (size_t i = 0; i < bn; i++) {
+            const csilk_json_t* b = csilk_json_array_get(cfg_budgets, i);
+            if (db_get_int(b, "category_id") == 0) {
+                cfg_total_limit = db_get_num(b, "monthly_limit");
+                break;
+            }
+        }
+    }
 
     csilk_json_t* forecast_arr = csilk_json_array();
     double        total_budget = 0.0;
@@ -132,23 +171,42 @@ step_bg_forecast(csilk_db_pool_t*    pool,
                 }
             }
         }
+        double cfg_cat_amt = 0.0;
+        if (cfg_budgets && csilk_json_is_array(cfg_budgets)) {
+            size_t bn = csilk_json_array_size(cfg_budgets);
+            for (size_t j = 0; j < bn; j++) {
+                const csilk_json_t* b = csilk_json_array_get(cfg_budgets, j);
+                int64_t             bcid = db_get_int(b, "category_id");
+                if (bcid <= 0) {
+                    continue;
+                }
+                const char* bname = csilk_json_get_string(b, "category_name");
+                if ((cid > 0 && bcid == cid) || (bname && strcmp(bname, cname) == 0)) {
+                    cfg_cat_amt = db_get_num(b, "monthly_limit");
+                    break;
+                }
+            }
+        }
+
         double budget = 0.0;
-        if (avg > 0.0) {
+        if (cfg_cat_amt > 0.0) {
+            budget = cfg_cat_amt;
+        } else if (avg > 0.0) {
             budget = avg * 1.2;
         } else {
-            budget = cur_amt > 0 ? cur_amt / progress * 1.0 : 0.0;
+            budget = (cur_amt > 0.0 && progress > 0.0) ? (cur_amt / progress) : (cur_amt * 1.5);
             if (budget < cur_amt) {
                 budget = cur_amt * 1.5;
             }
         }
-        double      projected = progress > 0 ? cur_amt / progress : cur_amt;
+        double      projected = (elapsed_days > 0 && progress > 0.0) ? (cur_amt / progress) : cur_amt;
         double      usage_pct = budget > 0 ? (cur_amt / budget) * 100.0 : 0.0;
         double      proj_pct = budget > 0 ? (projected / budget) * 100.0 : 0.0;
         const char* risk = "safe";
-        if (proj_pct >= 100.0) {
+        if (proj_pct >= 100.0 || usage_pct >= 100.0) {
             risk = "danger";
             danger_cnt++;
-        } else if (proj_pct >= 80.0) {
+        } else if (proj_pct >= 80.0 || usage_pct >= 80.0) {
             risk = "warning";
             warn_cnt++;
         }
@@ -167,12 +225,58 @@ step_bg_forecast(csilk_db_pool_t*    pool,
         total_projected += projected;
     }
 
+    if (cfg_budgets && csilk_json_is_array(cfg_budgets)) {
+        size_t bn = csilk_json_array_size(cfg_budgets);
+        size_t existing_n = csilk_json_array_size(forecast_arr);
+        for (size_t i = 0; i < bn; i++) {
+            const csilk_json_t* b = csilk_json_array_get(cfg_budgets, i);
+            int64_t             cid = db_get_int(b, "category_id");
+            if (cid <= 0) {
+                continue;
+            }
+            const char* cname = csilk_json_get_string(b, "category_name");
+            if (!cname || !cname[0]) {
+                continue;
+            }
+            bool seen = false;
+            for (size_t j = 0; j < existing_n; j++) {
+                const csilk_json_t* ex = csilk_json_array_get(forecast_arr, j);
+                const char*         ex_name = csilk_json_get_string(ex, "category_name");
+                if (db_get_int(ex, "category_id") == cid ||
+                    (ex_name && strcmp(ex_name, cname) == 0)) {
+                    seen = true;
+                    break;
+                }
+            }
+            if (!seen) {
+                double        blim = db_get_num(b, "monthly_limit");
+                csilk_json_t* item = csilk_json_object();
+                csilk_json_add_number(item, "category_id", (double)cid);
+                csilk_json_add_string(item, "category_name", cname);
+                csilk_json_add_number(item, "cur_amount", 0.0);
+                csilk_json_add_number(item, "avg_amount", 0.0);
+                csilk_json_add_number(item, "budget", blim);
+                csilk_json_add_number(item, "projected", 0.0);
+                csilk_json_add_number(item, "usage_pct", 0.0);
+                csilk_json_add_number(item, "proj_pct", 0.0);
+                csilk_json_add_string(item, "risk", "safe");
+                csilk_json_array_append(forecast_arr, item);
+                total_budget += blim;
+            }
+        }
+    }
+
+    if (cfg_total_limit > 0.0) {
+        total_budget = cfg_total_limit;
+    }
+
     double      total_usage_pct = total_budget > 0 ? (cur_total / total_budget) * 100.0 : 0.0;
     double      total_proj_pct = total_budget > 0 ? (total_projected / total_budget) * 100.0 : 0.0;
     const char* overall_risk = "safe";
-    if (total_proj_pct >= 100.0 || danger_cnt > 0) {
+    if (total_proj_pct >= 100.0 || total_usage_pct >= 100.0 || danger_cnt > 0 ||
+        (total_budget > 0.0 && cur_total > total_budget)) {
         overall_risk = "danger";
-    } else if (total_proj_pct >= 80.0 || warn_cnt > 0) {
+    } else if (total_proj_pct >= 80.0 || total_usage_pct >= 80.0 || warn_cnt > 0) {
         overall_risk = "warning";
     }
 
@@ -189,6 +293,7 @@ step_bg_forecast(csilk_db_pool_t*    pool,
     csilk_json_add_number(out, "danger_cnt", (double)danger_cnt);
     csilk_json_add_number(out, "warning_cnt", (double)warn_cnt);
     csilk_json_add_number(out, "progress", progress);
+    csilk_json_add_number(out, "days_left", (double)days_left);
     csilk_json_add_array(out, "forecast", forecast_arr);
     size_t len = 0;
     char*  s = csilk_json_serialize(out, &len);
@@ -351,9 +456,9 @@ step_bg_report(csilk_db_pool_t*    pool,
              warn_cnt,
              table_rows,
              mermaid,
-             total_budget > 0 && total_proj > total_budget
-                 ? (total_proj - cur_total) / ((1.0 - progress) > 0.05 ? (1.0 - progress) * 30 : 10)
-                 : (total_budget > 0 ? (total_budget - cur_total) / 15.0 : 200.0));
+             (total_budget > cur_total && s1 && db_get_num(s1, "days_left") > 0.0)
+                 ? (total_budget - cur_total) / db_get_num(s1, "days_left")
+                 : 0.0);
 
     if (root) {
         csilk_json_free(root);

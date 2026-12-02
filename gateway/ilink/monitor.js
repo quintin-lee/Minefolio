@@ -118,67 +118,69 @@ async function runMonitor({
   let lastQueueFullNoticeAt = 0;
 
   const queue = [];
-  let processing = false;
+  let drainPromise = null;
 
   async function sendWithRetry(toUserId, contextToken, text) {
     const chunks = splitReplyChunks(text, replyChunk);
     for (const chunk of chunks) {
+      if (activeSignal.aborted) return;
       try {
         await client.sendText({ account, toUserId, contextToken, text: chunk, signal: activeSignal });
       } catch (err) {
-        if (err instanceof IlinkSessionExpiredError) throw err;
+        if (err instanceof IlinkSessionExpiredError || activeSignal.aborted) throw err;
         await client.sendText({ account, toUserId, contextToken, text: chunk, signal: activeSignal });
       }
     }
   }
 
   async function drainQueue() {
-    if (processing) return;
-    processing = true;
-    try {
-      while (queue.length > 0 && !activeSignal.aborted) {
-        const job = queue.shift();
-        const confirmCode = parseConfirmCommand(job.text);
-        try {
-          let reply = '';
-          if (confirmCode) {
-            const confirmRes = await api.confirm(instanceId, job.imUserId, confirmCode);
-            reply = (confirmRes && confirmRes.reply) || '记账确认完成。';
-          } else {
-            const chatRes = await api.chat(instanceId, job.imUserId, job.text);
-            if (chatRes && chatRes.task_id) {
-              const taskRes = await api.pollTask(instanceId, chatRes.task_id, {
-                ...pollTaskOpts,
-                signal: activeSignal,
-              });
-              reply = (taskRes && taskRes.reply) || '';
-            } else if (chatRes && chatRes.reply) {
-              reply = chatRes.reply;
-            }
+    while (queue.length > 0 && !activeSignal.aborted) {
+      const job = queue.shift();
+      const confirmCode = parseConfirmCommand(job.text);
+      try {
+        let reply = '';
+        if (confirmCode) {
+          const confirmRes = await api.confirm(instanceId, job.imUserId, confirmCode, {
+            signal: activeSignal,
+          });
+          reply = (confirmRes && confirmRes.reply) || '记账确认完成。';
+        } else {
+          const chatRes = await api.chat(instanceId, job.imUserId, job.text, {
+            signal: activeSignal,
+          });
+          if (chatRes && chatRes.task_id) {
+            const taskRes = await api.pollTask(instanceId, chatRes.task_id, {
+              ...pollTaskOpts,
+              signal: activeSignal,
+            });
+            reply = (taskRes && taskRes.reply) || '';
+          } else if (chatRes && chatRes.reply) {
+            reply = chatRes.reply;
           }
-          if (reply) {
-            await sendWithRetry(job.fromUserId, job.contextToken, reply);
-          }
-        } catch (err) {
-          if (err instanceof IlinkSessionExpiredError) {
-            await api
-              .updateStatus(instanceId, {
-                status: 'session_expired',
-                last_error: '微信登录态已过期，请重新扫码登录',
-              })
-              .catch(() => {});
-            throw err;
-          }
-          log.error?.('[ilink-monitor] message processing failed:', err.message);
-          await sendWithRetry(
-            job.fromUserId,
-            job.contextToken,
-            `${confirmCode ? '记账确认失败' : '查询失败'}：${err.message || '服务暂时不可用'}`
-          ).catch(() => {});
         }
+        if (reply && !activeSignal.aborted) {
+          await sendWithRetry(job.fromUserId, job.contextToken, reply);
+        }
+      } catch (err) {
+        if (err instanceof IlinkSessionExpiredError) {
+          await api
+            .updateStatus(instanceId, {
+              status: 'session_expired',
+              last_error: '微信登录态已过期，请重新扫码登录',
+            })
+            .catch(() => {});
+          throw err;
+        }
+        if (activeSignal.aborted) {
+          break;
+        }
+        log.error?.('[ilink-monitor] message processing failed:', err.message);
+        await sendWithRetry(
+          job.fromUserId,
+          job.contextToken,
+          `${confirmCode ? '记账确认失败' : '查询失败'}：${err.message || '服务暂时不可用'}`
+        ).catch(() => {});
       }
-    } finally {
-      processing = false;
     }
   }
 
@@ -287,12 +289,22 @@ async function runMonitor({
         contextToken,
         text: extracted.text,
       });
-      drainQueue().catch((err) => {
-        setFatalError(err);
-      });
+      if (!drainPromise) {
+        drainPromise = drainQueue()
+          .catch((err) => {
+            setFatalError(err);
+          })
+          .finally(() => {
+            drainPromise = null;
+          });
+      }
     }
   }
 
+  pollAbort.abort();
+  if (drainPromise) {
+    await drainPromise.catch(() => {});
+  }
   cleanupAbort();
   if (fatalError) {
     throw fatalError;

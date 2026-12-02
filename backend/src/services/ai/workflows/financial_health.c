@@ -86,9 +86,8 @@ step_hs_collect(csilk_db_pool_t*    pool,
         }
     }
     double emergency_months = (avg_burn > 0.0) ? (liquid / avg_burn) : (liquid > 0.0 ? 12.0 : 0.0);
-    double debt_ratio = (total_assets + total_debt) > 0.0
-                            ? (total_debt / (total_assets + total_debt) * 100.0)
-                            : 0.0;
+    double debt_ratio = (total_assets > 0.0) ? (total_debt / total_assets * 100.0)
+                                           : (total_debt > 0.0 ? 100.0 : 0.0);
 
     csilk_json_t* out = csilk_json_object();
     csilk_json_add_number(out, "liquid_cash", liquid);
@@ -288,14 +287,7 @@ step_hs_report(csilk_db_pool_t*    pool,
              "#### 建议\n"
              "1. %s；\n"
              "2. 每月复盘时关注最低分的维度；\n"
-             "3. 目标 3 个月内提升至 %d 分以上。\n"
-             "```action\n"
-             "{\n"
-             "  \"action_type\": \"health_score\",\n"
-             "  \"total_score\": %d,\n"
-             "  \"grade\": \"%s\"\n"
-             "}\n"
-             "```\n",
+             "3. 目标 3 个月内提升至 %d 分以上。\n",
              total,
              grade,
              label,
@@ -316,9 +308,7 @@ step_hs_report(csilk_db_pool_t*    pool,
              income,
              burn,
              suggest,
-             total >= 85 ? 90 : total + 10,
-             total,
-             grade);
+             total >= 85 ? 90 : total + 10);
     csilk_json_free(ctx);
     return strdup(buf);
 }
@@ -464,12 +454,15 @@ step_ef_collect(csilk_db_pool_t*    pool,
     int    target_months = 6;
     if (params) {
         double tv = db_get_num(params, "target_months");
-        if (tv >= 1 && tv <= 12) {
+        if (tv >= 1.0) {
             target_months = (int)tv;
+            if (target_months > 36) {
+                target_months = 36;
+            }
         }
     }
     double target_amount = monthly_burn > 0 ? monthly_burn * target_months : 0;
-    double current_runway = monthly_burn > 0 ? liquid_cash / monthly_burn : 0;
+    double current_runway = (monthly_burn > 0 && liquid_cash > 0) ? liquid_cash / monthly_burn : 0;
     double gap = target_amount > liquid_cash ? target_amount - liquid_cash : 0;
 
     csilk_json_t* out = csilk_json_object();
@@ -669,16 +662,7 @@ step_ef_report(csilk_db_pool_t*    pool,
              "%s\n\n"
              "- **健康 (≥100%%)**：已达标，超出部分可转定投；\n"
              "- **偏低 (50-100%%)**：按月追加，优先保障 3 个月底线；\n"
-             "- **不足 (<50%%)**：暂停大额非刚需消费，优先补足至 3 个月。\n"
-             "```action\n"
-             "{\n"
-             "  \"action_type\": \"emergency_fund_check\",\n"
-             "  \"health_score\": %.0f,\n"
-             "  \"gap\": %.2f,\n"
-             "  \"monthly_topup\": %.2f,\n"
-             "  \"target_months\": %.0f\n"
-             "}\n"
-             "```\n",
+             "- **不足 (<50%%)**：暂停大额非刚需消费，优先补足至 3 个月。\n",
              health_score,
              level_label,
              runway,
@@ -694,11 +678,7 @@ step_ef_report(csilk_db_pool_t*    pool,
              gap,
              plan_months,
              monthly_topup,
-             advice,
-             health_score,
-             gap,
-             monthly_topup,
-             target_months);
+             advice);
 
     if (root) {
         csilk_json_free(root);

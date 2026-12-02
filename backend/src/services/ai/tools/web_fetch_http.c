@@ -30,6 +30,9 @@ curl_write_mem_cb(void* ptr, size_t size, size_t nmemb, void* userdata)
     if (!buf) {
         return 0;
     }
+    if (total > (4 * 1024 * 1024) || buf->size > (4 * 1024 * 1024) - total - 1) {
+        return 0;
+    }
     if (buf->size + total + 1 > buf->cap) {
         size_t new_cap = (buf->cap == 0) ? 16384 : buf->cap * 2;
         while (new_cap < buf->size + total + 1) {
@@ -37,7 +40,7 @@ curl_write_mem_cb(void* ptr, size_t size, size_t nmemb, void* userdata)
         }
         /* 限制单次抓取最大 4MB 内存缓冲，防止 OOM */
         if (new_cap > 4 * 1024 * 1024) {
-            return 0;
+            new_cap = 4 * 1024 * 1024;
         }
         char* tmp = (char*)realloc(buf->data, new_cap);
         if (!tmp) {
@@ -203,11 +206,26 @@ mf_web_curl_http_get(const char*          initial_url,
 
         struct curl_slist* headers = NULL;
         if (accept_header && accept_header[0]) {
-            char hbuf[256];
+            char               hbuf[256];
             snprintf(hbuf, sizeof(hbuf), "Accept: %s", accept_header);
-            headers = curl_slist_append(headers, hbuf);
+            struct curl_slist* next = curl_slist_append(headers, hbuf);
+            if (!next) {
+                curl_slist_free_all(headers);
+                curl_easy_cleanup(curl);
+                return -3;
+            }
+            headers = next;
         }
-        headers = curl_slist_append(headers, "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8");
+        {
+            struct curl_slist* next =
+                curl_slist_append(headers, "Accept-Language: zh-CN,zh;q=0.9,en;q=0.8");
+            if (!next) {
+                curl_slist_free_all(headers);
+                curl_easy_cleanup(curl);
+                return -3;
+            }
+            headers = next;
+        }
 
         const char* env_proxy = getenv("https_proxy");
         if (!env_proxy) {
@@ -235,6 +253,7 @@ mf_web_curl_http_get(const char*          initial_url,
         curl_easy_setopt(curl, CURLOPT_USERAGENT, SEARCH_USER_AGENT);
         curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, timeout_ms > 0 ? timeout_ms : 8000L);
         curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 4000L);
+        curl_easy_setopt(curl, CURLOPT_MAXFILESIZE_LARGE, (curl_off_t)(4 * 1024 * 1024));
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, curl_write_mem_cb);
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body_buf);
         curl_cancel_probe_t probe = {.cancel_token = cancel_token};
@@ -271,9 +290,10 @@ mf_web_curl_http_get(const char*          initial_url,
             http_code == 308) {
             if (hdr_state.location[0] != '\0') {
                 char target_url[4200];
+                int  tlen_rc = -1;
                 if (strncmp(hdr_state.location, "http://", 7) == 0 ||
                     strncmp(hdr_state.location, "https://", 8) == 0) {
-                    snprintf(target_url, sizeof(target_url), "%s", hdr_state.location);
+                    tlen_rc = snprintf(target_url, sizeof(target_url), "%s", hdr_state.location);
                 } else if (hdr_state.location[0] == '/') {
                     /* 绝对路径拼接 scheme + host */
                     char scheme_host[1024];
@@ -288,8 +308,10 @@ mf_web_curl_http_get(const char*          initial_url,
                             scheme_host[len] = '\0';
                         }
                     }
-                    snprintf(
-                        target_url, sizeof(target_url), "%s%s", scheme_host, hdr_state.location);
+                    if (scheme_host[0]) {
+                        tlen_rc = snprintf(
+                            target_url, sizeof(target_url), "%s%s", scheme_host, hdr_state.location);
+                    }
                 } else if (hdr_state.location[0] == '?') {
                     /* 查询参数替换 */
                     char base_without_q[2048];
@@ -299,7 +321,7 @@ mf_web_curl_http_get(const char*          initial_url,
                     if (qpos) {
                         *qpos = '\0';
                     }
-                    snprintf(
+                    tlen_rc = snprintf(
                         target_url, sizeof(target_url), "%s%s", base_without_q, hdr_state.location);
                 } else {
                     /* 相对路径拼接当前 URL 所在目录 */
@@ -310,16 +332,17 @@ mf_web_curl_http_get(const char*          initial_url,
                     if (qpos) {
                         *qpos = '\0';
                     }
+                    char* scheme_sep = strstr(dir_path, "://");
                     char* last_slash = strrchr(dir_path, '/');
-                    if (last_slash && last_slash > strstr(dir_path, "://") + 2) {
+                    if (scheme_sep && last_slash && last_slash > scheme_sep + 2) {
                         *(last_slash + 1) = '\0';
-                        snprintf(
+                        tlen_rc = snprintf(
                             target_url, sizeof(target_url), "%s%s", dir_path, hdr_state.location);
-                    } else {
-                        /* 无法解析相对路径，返回通用网络解析错误而非 SSRF 拒绝 */
-                        free(body_buf.data);
-                        return -1;
                     }
+                }
+                if (tlen_rc <= 0 || (size_t)tlen_rc >= sizeof(target_url)) {
+                    free(body_buf.data);
+                    return -1;
                 }
 
                 /* 校验重定向目标 URL 的 SSRF 安全性 */

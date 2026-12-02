@@ -34,10 +34,7 @@ exec_get_summary(const ai_tool_t* tool, const ai_tool_context_t* ctx, const csil
             const char*   type = csilk_json_get_string(a, "asset_type")
                                      ? csilk_json_get_string(a, "asset_type")
                                      : "";
-            double        val = db_get_num(a, "current_value");
-            if (val == 0.0) {
-                val = db_get_num(a, "balance");
-            }
+            double        val = ai_tool_asset_value_cny(a);
             if (strcmp(type, "loan") == 0 || strcmp(type, "credit_card") == 0 ||
                 strcmp(type, "other_liability") == 0) {
                 total_liabilities += val;

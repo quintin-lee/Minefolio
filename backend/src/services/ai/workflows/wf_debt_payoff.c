@@ -263,6 +263,12 @@ step_dp_simulate(csilk_db_pool_t*    pool,
     dp_item_t* items = NULL;
     if (n > 0) {
         items = (dp_item_t*)calloc(n, sizeof(dp_item_t));
+        if (!items) {
+            if (root) {
+                csilk_json_free(root);
+            }
+            return strdup("{\"error\":\"out of memory\"}");
+        }
         for (size_t i = 0; i < n; i++) {
             const csilk_json_t* d = csilk_json_array_get(debts, i);
             items[i].balance = db_get_num(d, "balance");
@@ -284,6 +290,15 @@ step_dp_simulate(csilk_db_pool_t*    pool,
     if (n > 0 && items) {
         dp_item_t* av = (dp_item_t*)calloc(n, sizeof(dp_item_t));
         dp_item_t* sb = (dp_item_t*)calloc(n, sizeof(dp_item_t));
+        if (!av || !sb) {
+            free(av);
+            free(sb);
+            free(items);
+            if (root) {
+                csilk_json_free(root);
+            }
+            return strdup("{\"error\":\"out of memory\"}");
+        }
         memcpy(av, items, n * sizeof(dp_item_t));
         memcpy(sb, items, n * sizeof(dp_item_t));
         qsort(av, n, sizeof(dp_item_t), cmp_avalanche);
@@ -447,17 +462,7 @@ step_dp_report(csilk_db_pool_t*    pool,
              "1. **推荐**：%s — %s；\n"
              "2. **最低还款**：每笔至少还 `max(100, 余额×2%%)`，剩余集中攻克目标债务；\n"
              "3. **利率陷阱**：信用卡 18%% 年化月息约 1.5%%，务必优先清偿；\n"
-             "4. **额外还款**：任意额外收入（奖金/退税）直接追加到目标债务，可显著缩短周期。\n"
-             "```action\n"
-             "{\n"
-             "  \"action_type\": \"debt_payoff\",\n"
-             "  \"debt_count\": %d,\n"
-             "  \"total_debt\": %.2f,\n"
-             "  \"monthly_payment\": %.2f,\n"
-             "  \"recommended\": \"%s\",\n"
-             "  \"interest_saved\": %.2f\n"
-             "}\n"
-             "```\n",
+             "4. **额外还款**：任意额外收入（奖金/退税）直接追加到目标债务，可显著缩短周期。\n",
              (int)debt_cnt,
              total_debt,
              mp,
@@ -471,12 +476,7 @@ step_dp_report(csilk_db_pool_t*    pool,
              sb_r,
              saved,
              rec_label,
-             rec_reason,
-             (int)debt_cnt,
-             total_debt,
-             mp,
-             rec,
-             saved);
+             rec_reason);
 
     if (root) {
         csilk_json_free(root);

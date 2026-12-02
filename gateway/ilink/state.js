@@ -37,14 +37,21 @@ function writeJsonAtomic(filePath, data, opts = {}) {
   }
   const tmp = `${filePath}.tmp.${process.pid}.${crypto.randomBytes(4).toString('hex')}`;
   const content = `${JSON.stringify(data, null, 2)}\n`;
-  const fd = fs.openSync(tmp, 'w', 0o600);
+  let fd;
   try {
-    fs.writeFileSync(fd, content, 'utf8');
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
+    fd = fs.openSync(tmp, 'w', 0o600);
+    try {
+      fs.writeFileSync(fd, content, 'utf8');
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+      fd = undefined;
+    }
+    fs.renameSync(tmp, filePath);
+  } catch (err) {
+    removeFile(tmp);
+    throw err;
   }
-  fs.renameSync(tmp, filePath);
   try {
     fs.chmodSync(filePath, 0o600);
   } catch {

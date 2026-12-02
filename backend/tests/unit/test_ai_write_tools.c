@@ -11,6 +11,9 @@
 #include "services/ai/tools/context.h"
 #include "services/ai/tools/dispatcher.h"
 #include "services/ai/tools/registry.h"
+#include "services/ai/tools/tool_helpers.h"
+#include "services/ai/workflows/cashflow_forecast.h"
+#include "services/ai/workflows/financial_health.h"
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -492,6 +495,147 @@ test_ledger_isolation_and_rbac_guards(csilk_db_pool_t* pool)
     printf("  [OK] cross-ledger update/delete isolation guards passed\n");
 }
 
+static void
+test_stage3_fx_adr006_web_and_workflows(csilk_db_pool_t* pool)
+{
+    /* 1. FX helper & multi-currency summary/health */
+    assert(fabs(ai_tool_to_cny(100.0, "CNY") - 100.0) < 1e-6);
+    double usd_in_cny = ai_tool_to_cny(100.0, "USD");
+    assert(usd_in_cny > 500.0);
+
+    ai_tool_context_t* ctx = ai_tool_context_create(pool, 1, 777, NULL);
+    assert(ctx != NULL);
+    csilk_json_add_int(ctx->metadata, "ledger_id", 1);
+
+    assert(csilk_db_exec(pool,
+                         "INSERT OR IGNORE INTO categories (id, user_id, name, type, asset_type, icon, ledger_id) VALUES "
+                         "(14, 1, '贷款', 'asset', 'loan', 'ph:bank', 1)") == 0);
+
+    csilk_json_t* sum_before_args = csilk_json_object();
+    csilk_json_t* sum_before = call_tool_json(ctx, "get_summary", sum_before_args);
+    csilk_json_free(sum_before_args);
+    double before_assets = db_get_num(sum_before, "total_assets");
+    csilk_json_free(sum_before);
+
+    assert(csilk_db_exec(
+               pool,
+               "INSERT INTO assets (id, user_id, category_id, account_id, ledger_id, name, "
+               "current_value, quantity, cost_basis, net_value, currency) VALUES "
+               "(103, 1, 10, 100, 1, '美元存款', 100.0, 1.0, 100.0, 100.0, 'USD'), "
+               "(104, 1, 14, 100, 1, '房贷', 3000.0, 1.0, 3000.0, 3000.0, 'CNY')") == 0);
+
+    csilk_json_t* sum_args = csilk_json_object();
+    csilk_json_t* sum_res = call_tool_json(ctx, "get_summary", sum_args);
+    csilk_json_free(sum_args);
+    assert(db_get_num(sum_res, "total_assets") - before_assets > 500.0);
+    csilk_json_free(sum_res);
+
+    /* 2. ADR-006 decimal string amount confirmation on transfer & DCA */
+    csilk_json_t* tp = csilk_json_object();
+    csilk_json_add_number(tp, "from_asset_id", 101);
+    csilk_json_add_number(tp, "to_asset_id", 102);
+    csilk_json_add_string(tp, "amount", "123.45");
+    csilk_json_t* tprop = call_tool_json(ctx, "propose_transfer", tp);
+    csilk_json_free(tp);
+    assert(csilk_json_get_bool(tprop, "propose_success"));
+    csilk_json_t* tconf = confirm_from_propose(ctx, "transfer", tprop);
+    csilk_json_free(tprop);
+    assert(csilk_json_get_bool(tconf, "success"));
+    csilk_json_free(tconf);
+
+    csilk_json_t* dp = csilk_json_object();
+    csilk_json_add_number(dp, "target_asset_id", 102);
+    csilk_json_add_number(dp, "funding_asset_id", 101);
+    csilk_json_add_string(dp, "name", "ADR006定投");
+    csilk_json_add_string(dp, "frequency", "monthly");
+    csilk_json_add_number(dp, "day_of_period", 15);
+    csilk_json_add_string(dp, "amount", "250.75");
+    csilk_json_t* dprop = call_tool_json(ctx, "propose_create_dca_plan", dp);
+    csilk_json_free(dp);
+    assert(csilk_json_get_bool(dprop, "propose_success"));
+    csilk_json_t* dconf = confirm_from_propose(ctx, "create_dca_plan", dprop);
+    csilk_json_free(dprop);
+    assert(csilk_json_get_bool(dconf, "success"));
+    csilk_json_free(dconf);
+
+    /* 3. Web fetch/search NULL ctx + SSRF check */
+    const ai_tool_t* t_fetch = ai_tool_find("fetch_webpage");
+    assert(t_fetch && t_fetch->execute);
+    csilk_json_t* wargs = csilk_json_object();
+    csilk_json_add_string(wargs, "url", "http://127.0.0.1/secret");
+    char* wres = t_fetch->execute(t_fetch, NULL, wargs);
+    csilk_json_free(wargs);
+    assert(wres && strstr(wres, "forbidden_url") != NULL);
+    free(wres);
+
+    /* 4. Workflow DB math: emergency_fund target_months [1..36], anomaly 365d, budget_guard configured */
+    const ai_workflow_graph_t* g_ef = ai_workflow_emergency_fund_get_graph();
+    csilk_json_t* p_ef = csilk_json_object();
+    csilk_json_add_number(p_ef, "target_months", 24);
+    char* ef24 = g_ef->nodes[0].execute(pool, 1, p_ef, "{\"ledger_id\":1}");
+    csilk_json_free(p_ef);
+    assert(ef24);
+    csilk_json_t* ef24_j = csilk_json_parse(ef24);
+    assert((int)db_get_num(ef24_j, "target_months") == 24);
+    csilk_json_free(ef24_j);
+    free(ef24);
+
+    csilk_json_t* p_ef48 = csilk_json_object();
+    csilk_json_add_number(p_ef48, "target_months", 48);
+    char* ef48 = g_ef->nodes[0].execute(pool, 1, p_ef48, "{\"ledger_id\":1}");
+    csilk_json_free(p_ef48);
+    assert(ef48);
+    csilk_json_t* ef48_j = csilk_json_parse(ef48);
+    assert((int)db_get_num(ef48_j, "target_months") == 6 || (int)db_get_num(ef48_j, "target_months") == 36);
+    csilk_json_free(ef48_j);
+    free(ef48);
+
+    const ai_workflow_graph_t* g_ad = ai_workflow_anomaly_detect_get_graph();
+    csilk_json_t* p_ad = csilk_json_object();
+    csilk_json_add_number(p_ad, "lookback_days", 365);
+    char* ad_res = g_ad->nodes[0].execute(pool, 1, p_ad, "{\"ledger_id\":1}");
+    csilk_json_free(p_ad);
+    assert(ad_res);
+    csilk_json_t* ad_j = csilk_json_parse(ad_res);
+    assert((int)db_get_num(ad_j, "lookback_days") == 365);
+    csilk_json_free(ad_j);
+    free(ad_res);
+
+    assert(csilk_db_exec(pool,
+                         "INSERT INTO budgets (id, user_id, ledger_id, category_id, monthly_limit) "
+                         "VALUES (401, 1, 1, 12, 100.0)") == 0);
+    assert(csilk_db_exec(pool,
+                         "INSERT INTO daily_expenses (id, user_id, ledger_id, category_id, "
+                         "asset_id, expense_type, amount, currency, expense_date, note) "
+                         "VALUES (402, 1, 1, 12, 101, 'expense', 95.0, 'CNY', '2025-11-10', 'old')") ==
+           0);
+    const ai_workflow_graph_t* g_bg = ai_workflow_budget_guard_get_graph();
+    csilk_json_t* p_bg = csilk_json_object();
+    csilk_json_add_string(p_bg, "month", "2025-11");
+    char* bg0 = g_bg->nodes[0].execute(pool, 1, p_bg, "{\"ledger_id\":1}");
+    csilk_json_free(p_bg);
+    assert(bg0);
+    csilk_json_t* bg0_j = csilk_json_parse(bg0);
+    assert(fabs(db_get_num(bg0_j, "progress") - 1.0) < 1e-6);
+    csilk_json_free(bg0_j);
+
+    size_t        wr_sz = strlen(bg0) + 64;
+    char*         wf_ctx = (char*)malloc(wr_sz);
+    snprintf(wf_ctx, wr_sz, "{\"bg_collect\":%s}", bg0);
+    free(bg0);
+    char* bg1 = g_bg->nodes[1].execute(pool, 1, NULL, wf_ctx);
+    free(wf_ctx);
+    assert(bg1);
+    csilk_json_t* bg1_j = csilk_json_parse(bg1);
+    assert(strcmp(csilk_json_get_string(bg1_j, "overall_risk"), "warning") == 0);
+    assert(fabs(db_get_num(bg1_j, "total_budget") - 100.0) < 1e-6);
+    csilk_json_free(bg1_j);
+    free(bg1);
+
+    ai_tool_context_free(ctx);
+    printf("  [OK] Stage 3 FX, ADR-006 amount_str, web guard & workflow DB math passed\n");
+}
+
 int
 main(void)
 {
@@ -508,6 +652,7 @@ main(void)
     test_expense_update_delete_loop(pool, ctx);
     test_tx_and_asset_and_budget_and_dca(pool, ctx);
     test_ledger_isolation_and_rbac_guards(pool);
+    test_stage3_fx_adr006_web_and_workflows(pool);
 
     ai_tool_context_free(ctx);
     csilk_db_pool_free(pool);
