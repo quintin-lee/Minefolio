@@ -804,7 +804,7 @@ static const ai_tool_spec_t s_transaction_tool_specs[] = {
                               "number",
                               "成交单价（不填时若填了 quantity 将自动按 amount/quantity 计算）"),
                 AI_TOOL_PARAM("fee", "number", "手续费金额，默认 0"),
-                AI_TOOL_PARAM("date", "string", "交易日期 YYYY-MM-DD，默认今天"),
+                AI_TOOL_PARAM("date", "string", "交易日期 YYYY-MM-DD 或 YYYY-MM-DD HH:MM:SS，默认今天"),
                 AI_TOOL_PARAM("note", "string", "交易备注"),
             }, },
     {
@@ -850,7 +850,7 @@ static const ai_tool_spec_t s_transaction_tool_specs[] = {
                 AI_TOOL_PARAM("quantity", "number", "新成交份额"),
                 AI_TOOL_PARAM("price", "number", "新单价"),
                 AI_TOOL_PARAM("fee", "number", "新手续费"),
-                AI_TOOL_PARAM("date", "string", "新日期 YYYY-MM-DD"),
+                AI_TOOL_PARAM("date", "string", "新日期 YYYY-MM-DD 或 YYYY-MM-DD HH:MM:SS"),
                 AI_TOOL_PARAM("note", "string", "新备注"),
             }, },
     {

@@ -741,8 +741,8 @@ static const ai_tool_spec_t s_expense_tool_specs[] = {
      .params =
             {
                 AI_TOOL_PARAM("expense_type", "string", "筛选类型：expense 或 income"),
-                AI_TOOL_PARAM("start_date", "string", "起始日期 YYYY-MM-DD"),
-                AI_TOOL_PARAM("end_date", "string", "截止日期 YYYY-MM-DD"),
+                AI_TOOL_PARAM("start_date", "string", "起始日期 YYYY-MM-DD 或 YYYY-MM-DD HH:MM:SS"),
+                AI_TOOL_PARAM("end_date", "string", "截止日期 YYYY-MM-DD 或 YYYY-MM-DD HH:MM:SS"),
                 AI_TOOL_PARAM("page", "integer", "当前页码，默认 1"),
                 AI_TOOL_PARAM("page_size", "integer", "每页条数，默认 20"),
             }, },
@@ -774,7 +774,7 @@ static const ai_tool_spec_t s_expense_tool_specs[] = {
                 AI_TOOL_PARAM("type", "string", "类型：expense 或 income，默认 expense"),
                 AI_TOOL_PARAM("category_name", "string", "消费分类名称（如 餐饮、购物、交通）"),
                 AI_TOOL_PARAM("asset_name", "string", "支付账户名称（如 微信零钱、招行储蓄卡）"),
-                AI_TOOL_PARAM("date", "string", "日期 YYYY-MM-DD，默认为今天"),
+                AI_TOOL_PARAM("date", "string", "日期 YYYY-MM-DD 或 YYYY-MM-DD HH:MM:SS，默认为今天"),
                 AI_TOOL_PARAM("note", "string", "备注说明"),
             }, },
     {
@@ -792,7 +792,7 @@ static const ai_tool_spec_t s_expense_tool_specs[] = {
             {
                 AI_TOOL_PARAM_REQ("amount", "number", "记账金额"),
                 AI_TOOL_PARAM("type", "string", "类型：expense 或 income"),
-                AI_TOOL_PARAM("date", "string", "记账日期 YYYY-MM-DD"),
+                AI_TOOL_PARAM("date", "string", "记账日期 YYYY-MM-DD 或 YYYY-MM-DD HH:MM:SS"),
                 AI_TOOL_PARAM("category_id", "integer", "分类 ID"),
                 AI_TOOL_PARAM("asset_id", "integer", "支付账户 ID"),
                 AI_TOOL_PARAM("note", "string", "备注说明"),
@@ -817,7 +817,7 @@ static const ai_tool_spec_t s_expense_tool_specs[] = {
                 AI_TOOL_PARAM("category_name", "string", "新分类名称"),
                 AI_TOOL_PARAM("asset_id", "integer", "新支付账户 ID"),
                 AI_TOOL_PARAM("asset_name", "string", "新支付账户名称"),
-                AI_TOOL_PARAM("expense_date", "string", "新日期 YYYY-MM-DD"),
+                AI_TOOL_PARAM("expense_date", "string", "新日期 YYYY-MM-DD 或 YYYY-MM-DD HH:MM:SS"),
                 AI_TOOL_PARAM("note", "string", "新备注"),
             }, },
     {
