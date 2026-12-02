@@ -841,7 +841,7 @@ scheduler_usecase_seed_builtin_jobs(void* pool)
          "每日0点巡检有效定投计划，在执行日自动生成待确认扣款与买入流水",               "0 0 * * *",
          "dca_plan_trigger",    "silent_db"   },
         {"AI 每日金融快讯提炼",
-         "每日早间自动归集财经大盘要闻，通过 AI 提炼核心资讯与市场情绪研报",            "0 8 * * *",
+         "每日早间自动归集财经大盘要闻，通过 AI 提炼核心资讯并为各持仓账本自动生成每日市场脉搏报告", "0 8 * * *",
          "ai_news_digest",      "user_default"},
         {"MCP 外部进程池空闲回收",
          "定期巡检并清理空闲超过存活周期的 Model Context Protocol (MCP) 外部子进程",    "*/5 * * * *",

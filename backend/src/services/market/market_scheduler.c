@@ -413,6 +413,7 @@ market_scheduler_start(csilk_db_pool_t* pool)
     }
 
     quote_engine_reset_stop();
+    ai_news_reset_stop();
     g_pool = pool;
     g_sched_running = true;
 
@@ -449,6 +450,7 @@ market_scheduler_stop(void)
 
     g_sched_running = false;
     quote_engine_request_stop();
+    ai_news_request_stop();
     pthread_cond_broadcast(&g_sched_cond);
     pthread_mutex_unlock(&g_sched_mutex);
 

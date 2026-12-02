@@ -5,6 +5,12 @@
 extern "C" {
 #endif
 
+typedef struct {
+    int generated;
+    int skipped;
+    int failed;
+} ai_news_tick_stats_t;
+
 /**
  * @brief 将原始资产列表转化为脱敏持仓快照（仅保留名称、分类与百分比权重）
  *
@@ -82,9 +88,38 @@ int64_t ai_news_trigger_ledger(csilk_db_pool_t* pool, int64_t user_id, int64_t l
 int64_t ai_news_trigger(csilk_db_pool_t* pool, int64_t user_id);
 
 /**
- * @brief 调度器每日 tick：生成全局公共大盘摘要（Stage 1）
+ * @brief 删除用户指定账本下的某条 AI 资讯分析报告
+ * @return 0 成功，1 记录不存在（或不属于该用户/账本），-1 参数/数据库错误
+ */
+int ai_news_delete_ledger(csilk_db_pool_t* pool,
+                          int64_t          user_id,
+                          int64_t          ledger_id,
+                          int64_t          report_id);
+
+/**
+ * @brief 兼容旧版：删除用户某条 AI 资讯分析报告（不限账本）
+ */
+int ai_news_delete(csilk_db_pool_t* pool, int64_t user_id, int64_t report_id);
+
+/**
+ * @brief 调度器每日 tick：生成全局公共大盘摘要（Stage 1）并自动生成各持仓账本市场脉搏（Stage 2）
  */
 void ai_news_scheduler_tick(csilk_db_pool_t* pool);
+
+/**
+ * @brief 调度器每日 tick（带统计输出）
+ */
+void ai_news_scheduler_tick_ex(csilk_db_pool_t* pool, ai_news_tick_stats_t* out_stats);
+
+/**
+ * @brief 请求中断在途每日批量生成（供 market_scheduler_stop 调用）
+ */
+void ai_news_request_stop(void);
+
+/**
+ * @brief 重置每日批量生成停止标志（供 market_scheduler_start 调用）
+ */
+void ai_news_reset_stop(void);
 
 /**
  * @brief 优雅关停：阻塞等待在途异步资讯分析后台线程完成

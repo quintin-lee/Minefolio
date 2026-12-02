@@ -2,9 +2,10 @@
  * @file ai_news_controller.c
  * @brief AI 每日资讯分析报告 HTTP 端点 (多账本 RBAC 与持仓隔离)
  *
- * GET  /api/ai/news?limit=7          获取指定账本最近报告列表
- * GET  /api/ai/news/:date            获取指定账本指定日期报告
- * POST /api/ai/news/trigger          手动触发指定账本分析
+ * GET    /api/ai/news?limit=7          获取指定账本最近报告列表
+ * GET    /api/ai/news/:date            获取指定账本指定日期报告
+ * POST   /api/ai/news/trigger          手动触发指定账本分析
+ * DELETE /api/ai/news/:id              删除指定账本的某条市场脉搏报告
  */
 #include "interfaces/http/controllers/ai_news_controller.h"
 #include "services/ai/ai_news_service.h"
@@ -145,6 +146,43 @@ api_ai_news_trigger(csilk_ctx_t* c)
     respond_ok(c, resp);
 }
 
+static void
+api_ai_news_delete(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id < 0) {
+        return;
+    }
+
+    int64_t ledger_id = ctx_ledger_id(c, user_id, "editor");
+    if (ledger_id < 0) {
+        return;
+    }
+
+    const char* id_str = csilk_get_param(c, "id");
+    int64_t     report_id = (id_str && id_str[0]) ? parse_query_int_strict(id_str, -1) : -1;
+    if (report_id <= 0) {
+        respond_bad_request(c, "Invalid report id");
+        return;
+    }
+
+    csilk_db_pool_t* pool = db_get_pool();
+    int              rc = ai_news_delete_ledger(pool, user_id, ledger_id, report_id);
+    if (rc == 1) {
+        respond_not_found(c);
+        return;
+    }
+    if (rc != 0) {
+        respond_error(c, 1004, "Failed to delete news report");
+        return;
+    }
+
+    csilk_json_t* resp = csilk_json_object();
+    csilk_json_add_bool(resp, "deleted", 1);
+    csilk_json_add_int(resp, "id", report_id);
+    respond_ok(c, resp);
+}
+
 void
 register_ai_news_routes(csilk_app_t* app)
 {
@@ -154,4 +192,5 @@ register_ai_news_routes(csilk_app_t* app)
     csilk_app_get(app, "/api/ai/news", api_ai_news_list);
     csilk_app_get(app, "/api/ai/news/:date", api_ai_news_get_date);
     csilk_app_post(app, "/api/ai/news/trigger", api_ai_news_trigger);
+    csilk_app_delete(app, "/api/ai/news/:id", api_ai_news_delete);
 }

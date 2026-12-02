@@ -467,7 +467,8 @@ static void
 build_ai_news_digest_result(void* pool, const char* trigger_reason, const char* now_str,
                             char* out_md, size_t md_cap, char* out_summary, size_t summary_cap)
 {
-    ai_news_scheduler_tick((csilk_db_pool_t*)pool);
+    ai_news_tick_stats_t tick_stats = {0};
+    ai_news_scheduler_tick_ex((csilk_db_pool_t*)pool, &tick_stats);
 
     char today_ymd[16];
     format_local_today(today_ymd, sizeof(today_ymd));
@@ -525,6 +526,11 @@ build_ai_news_digest_result(void* pool, const char* trigger_reason, const char* 
         }
         if (parsed_sec) {
             csilk_json_free(parsed_sec);
+        }
+        if (tick_stats.generated > 0 || tick_stats.skipped > 0 || tick_stats.failed > 0) {
+            sb_appendf(out_md, md_cap, &off,
+                       "\n> **个人账本市场脉搏生成**: 新生成 %d 份 · 已存在跳过 %d 份 · 失败 %d 份\n",
+                       tick_stats.generated, tick_stats.skipped, tick_stats.failed);
         }
         sb_appendf(out_md, md_cap, &off, "\n---\n*Minefolio 系统内置任务调度*");
         snprintf(out_summary, summary_cap, "AI 金融快讯提炼完成: %s", eff_title);
