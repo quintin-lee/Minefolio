@@ -16,7 +16,7 @@ vi.mock('@/api/ai', () => ({
   runWorkflowStream: vi.fn(),
 }))
 
-import { getMessages, createSession, chatStream } from '@/api/ai'
+import { getMessages, createSession, chatStream, getWorkflows, runWorkflowStream } from '@/api/ai'
 
 function msg(id: number, sessionId: number, role: 'user' | 'assistant' = 'user') {
   return {
@@ -300,5 +300,165 @@ describe('chat store session pinning', () => {
 
     await store.loadMoreMessages()
     expect(store.messages.map((m) => m.id)).toEqual([2, 3, 4, 5])
+  })
+
+  it('marks aborted workflow as cancelled instead of completed and handles step_skipped', async () => {
+    ;(getWorkflows as any).mockResolvedValue([
+      {
+        id: 'wf_health_score',
+        title: '财务健康体检',
+        description: '诊断财务健康',
+        icon: 'ph:heart',
+        steps: [
+          { node_id: 's0', title: '采集数据' },
+          { node_id: 's1', title: '条件跳步' },
+        ],
+      },
+    ])
+    ;(createSession as any).mockResolvedValue({
+      id: 77,
+      user_id: 1,
+      title: '工作流测试',
+      model: 'gpt-4o',
+      provider: 'openai',
+      created_at: '',
+      updated_at: '',
+    })
+
+    const store = useChatStore()
+    await store.fetchWorkflowsList()
+
+    // 1. step_skipped 保留 skipped 状态不被 workflow_complete 覆盖为 completed
+    ;(runWorkflowStream as any).mockImplementationOnce(async function* () {
+      yield {
+        type: 'workflow_start',
+        workflow_id: 'wf_health_score',
+        title: '财务健康体检',
+        total_steps: 2,
+      }
+      yield { type: 'step_start', step_index: 0 }
+      yield { type: 'step_complete', step_index: 0, summary: '采集完成' }
+      yield { type: 'step_skipped', step_index: 1, step_id: 's1', title: '条件跳步' }
+      yield { type: 'workflow_complete' }
+    })
+    await store.runWorkflow('wf_health_score')
+    const completedMsg = store.messages.find((m) => m.workflowData)
+    expect(completedMsg?.workflowData?.status).toBe('completed')
+    expect(completedMsg?.workflowData?.steps[0]?.status).toBe('completed')
+    expect(completedMsg?.workflowData?.steps[1]?.status).toBe('skipped')
+
+    // 2. AbortError 将工作流标为 cancelled 而非 completed
+    let resolveStarted!: () => void
+    const streamStarted = new Promise<void>((r) => {
+      resolveStarted = r
+    })
+    ;(runWorkflowStream as any).mockImplementationOnce(async function* (
+      _p: unknown,
+      sig: AbortSignal,
+    ) {
+      yield {
+        type: 'workflow_start',
+        workflow_id: 'wf_health_score',
+        title: '财务健康体检',
+        total_steps: 2,
+      }
+      yield { type: 'step_start', step_index: 0 }
+      resolveStarted()
+      await new Promise((_res, rej) => {
+        sig.addEventListener('abort', () => {
+          const e = new Error('aborted')
+          e.name = 'AbortError'
+          rej(e)
+        })
+      })
+    })
+    const runPromise = store.runWorkflow('wf_health_score')
+    await streamStarted
+    store.abortCurrentStream()
+    await runPromise
+
+    const cancelledMsg = store.messages[store.messages.length - 1]
+    expect(cancelledMsg?.workflowData?.status).toBe('cancelled')
+    expect(store.isStreaming).toBe(false)
+  })
+
+  it('aborts active stream and resets pagination on createNewSession, and preserves prior user server_id on startStagedWorkflow', async () => {
+    ;(createSession as any)
+      .mockResolvedValueOnce({
+        id: 501,
+        user_id: 1,
+        title: 'S1',
+        model: 'm',
+        provider: 'p',
+        created_at: '',
+        updated_at: '',
+      })
+      .mockResolvedValueOnce({
+        id: 502,
+        user_id: 1,
+        title: 'S2',
+        model: 'm',
+        provider: 'p',
+        created_at: '',
+        updated_at: '',
+      })
+    ;(getWorkflows as any).mockResolvedValue([
+      { id: 'wf_demo', title: '演示工作流', description: 'demo', icon: 'ph:sparkle', steps: [] },
+    ])
+
+    let capturedSig: AbortSignal | undefined
+    let resolveChatStarted!: () => void
+    const chatStarted = new Promise<void>((r) => {
+      resolveChatStarted = r
+    })
+    ;(chatStream as any).mockImplementationOnce(async function* (_p: unknown, sig: AbortSignal) {
+      capturedSig = sig
+      yield { type: 'delta', content: '' }
+      resolveChatStarted()
+      await new Promise((_res, rej) => {
+        sig.addEventListener('abort', () => {
+          const e = new Error('aborted')
+          e.name = 'AbortError'
+          rej(e)
+        })
+      })
+    })
+
+    const store = useChatStore()
+    await store.fetchWorkflowsList()
+    const sendPromise = store.sendMessage('持续回答中')
+    await chatStarted
+
+    await store.createNewSession()
+    expect(capturedSig?.aborted).toBe(true)
+    expect(store.isStreaming).toBe(false)
+    expect(store.currentSessionId).toBe(502)
+    expect(store.messageTotal).toBe(0)
+    expect(store.loadedMessagePage).toBe(1)
+    await sendPromise
+
+    // 保留已有用户消息，再通过 stageWorkflow -> startStagedWorkflow 验证不会覆写前序 user.server_id
+    store.messages = [
+      {
+        id: 1000,
+        server_id: undefined,
+        session_id: 502,
+        role: 'user',
+        content: '上一条提问',
+        created_at: '',
+      },
+    ]
+    await store.stageWorkflow('wf_demo')
+    const stagedMsg = store.messages.find((m) => m.workflowConfig)
+    expect(stagedMsg).toBeDefined()
+    ;(runWorkflowStream as any).mockImplementationOnce(async function* () {
+      yield { type: 'workflow_start', workflow_id: 'wf_demo', title: '演示工作流', total_steps: 1 }
+      yield { type: 'user_message_id', id: 8888 }
+      yield { type: 'workflow_complete' }
+    })
+    await store.startStagedWorkflow(stagedMsg!.id)
+    expect(store.messages[0]?.server_id).toBeUndefined()
+    expect(store.messages[1]?.role).toBe('user')
+    expect(store.messages[1]?.server_id).toBe(8888)
   })
 })

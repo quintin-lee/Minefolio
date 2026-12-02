@@ -407,13 +407,37 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
             curStep.status = 'completed'
             if (chunk.summary) curStep.summary = chunk.summary
           }
+        } else if (chunk.type === 'step_skipped' && typeof chunk.step_index === 'number') {
+          const idx = chunk.step_index
+          while (wfState.steps.length <= idx) {
+            wfState.steps.push({
+              step_index: wfState.steps.length,
+              step_id: chunk.step_id || `step_${wfState.steps.length}`,
+              title: chunk.title || `步骤 ${wfState.steps.length + 1}`,
+              status: 'pending',
+            })
+          }
+          const curStep = wfState.steps[idx]
+          if (curStep) {
+            curStep.status = 'skipped'
+            curStep.summary = chunk.summary || '前置条件未满足，已跳过'
+          }
+        } else if (chunk.type === 'step_compensated' && typeof chunk.step_index === 'number') {
+          const curStep = wfState.steps[chunk.step_index]
+          if (curStep) {
+            curStep.status = 'error'
+            if (chunk.summary) curStep.summary = chunk.summary
+          }
+        } else if (chunk.type === 'workflow_cancelled') {
+          wfState.status = 'cancelled'
+          writer.flushNow()
         } else if (chunk.type === 'delta' && chunk.content) {
           writer.push(chunk.content)
         } else if (chunk.type === 'workflow_complete') {
           wfState.status = 'completed'
           wfState.progress = 1
           wfState.steps.forEach((st) => {
-            if (st.status !== 'completed' && st.status !== 'error') {
+            if (st.status === 'pending' || st.status === 'running') {
               st.status = 'completed'
             }
           })
@@ -424,17 +448,19 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
         }
       }
       await writer.finish()
-      if (wfState.status !== 'error') {
+      if (wfState.status === 'running') {
         wfState.status = 'completed'
+        wfState.steps.forEach((st) => {
+          if (st.status === 'pending' || st.status === 'running') {
+            st.status = 'completed'
+          }
+        })
       }
-      wfState.steps.forEach((st) => {
-        if (st.status !== 'completed' && st.status !== 'error') {
-          st.status = 'completed'
-        }
-      })
       await refreshSessionTitle(originSessionId)
     } catch (err: any) {
-      if (err?.name !== 'AbortError') {
+      if (err?.name === 'AbortError') {
+        wfState.status = 'cancelled'
+      } else {
         wfState.status = 'error'
         writer.flushNow()
         activeMsg.error = formatStreamError(err, '工作流执行发生异常')
@@ -443,12 +469,7 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
       if (activeWriter === writer) activeWriter = null
       writer.flushNow()
       if (wfState.status === 'running') {
-        wfState.status = 'completed'
-        wfState.steps.forEach((st) => {
-          if (st.status !== 'completed' && st.status !== 'error') {
-            st.status = 'completed'
-          }
-        })
+        wfState.status = 'cancelled'
       }
       ctx.enableTypewriterBuffer.value = false
       if (activeAbortController === myCtrl) {
@@ -547,6 +568,19 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
     const targetWf = ctx.workflows.value.find((w) => w.id === workflowId)
     const wfTitle = targetWf ? targetWf.title : msg.workflowConfig.title
 
+    const userPrompt = `🪄 启动工作流：【${wfTitle}】`
+    const msgIdx = ctx.messages.value.indexOf(msg)
+    if (msgIdx >= 0) {
+      const userMsg: AiMessage = {
+        id: Date.now(),
+        session_id: ctx.currentSessionId.value!,
+        role: 'user',
+        content: userPrompt,
+        created_at: new Date().toISOString(),
+      }
+      ctx.messages.value.splice(msgIdx, 0, userMsg)
+    }
+
     const wfState = createWorkflowState(workflowId, wfTitle, targetWf)
     delete msg.workflowConfig
     msg.workflowData = wfState
@@ -558,6 +592,7 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
         {
           workflow_id: workflowId,
           session_id: originSessionId ?? undefined,
+          content: userPrompt,
           params,
           privacy_mode: ctx.effectivePrivacyMode.value,
         },

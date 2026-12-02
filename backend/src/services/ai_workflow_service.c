@@ -63,6 +63,8 @@ ai_workflow_run_handler(csilk_ctx_t* c)
              (user_content && user_content[0]) ? user_content : "🪄 启动工作流");
     const char* req_pm = csilk_json_get_string(body, "privacy_mode");
     snprintf(wf_ctx->privacy_mode, sizeof(wf_ctx->privacy_mode), "%s", req_pm ? req_pm : "");
+    volatile bool client_cancelled = false;
+    wf_ctx->cancel_token = &client_cancelled;
     ai_workflow_execute_stream(c, graph, wf_ctx);
 
     ai_wf_context_free(wf_ctx);

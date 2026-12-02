@@ -135,7 +135,10 @@ export function createChatSessionActions(ctx: ChatSessionContext) {
     }
   }
 
-  async function createNewSession() {
+  async function createSessionInternal(abortActive: boolean): Promise<AiSession> {
+    if (abortActive) {
+      ctx.abortCurrentStream()
+    }
     // 自增会话切换序号：在途的 selectSession/loadMoreMessages 结果据此丢弃，
     // 防止 createNewSession 的 await 窗口内旧 selectSession 结果污染新会话（P1-9）
     const seq = ++sessionSwitchSeq
@@ -155,13 +158,20 @@ export function createChatSessionActions(ctx: ChatSessionContext) {
     if (seq !== sessionSwitchSeq) return session
     ctx.sessions.value.unshift(session)
     ctx.currentSessionId.value = session.id
+    ctx.messageTotal.value = 0
+    ctx.loadedMessagePage.value = 1
+    ctx.loadingMoreMessages.value = false
     ctx.messages.value = []
     return session
   }
 
+  async function createNewSession() {
+    return createSessionInternal(true)
+  }
+
   async function ensureNewSession(): Promise<boolean> {
     const seqBefore = sessionSwitchSeq
-    const created = await createNewSession()
+    const created = await createSessionInternal(false)
     return sessionSwitchSeq === seqBefore + 1 && ctx.currentSessionId.value === created.id
   }
 

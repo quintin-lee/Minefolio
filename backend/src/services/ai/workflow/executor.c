@@ -162,7 +162,13 @@ ai_workflow_execute_stream(csilk_ctx_t* c, const ai_workflow_graph_t* graph, ai_
         csilk_json_add_number(ev_st_start, "step_timestamp", (double)time(NULL));
         char* str_st_start = csilk_json_serialize(ev_st_start, &slen);
         csilk_json_free(ev_st_start);
-        mf_sse_send(c, "step_start", str_st_start ? str_st_start : "{}");
+        if (mf_sse_send(c, "step_start", str_st_start ? str_st_start : "{}") < 0 && cancel_token) {
+            cancelled = true;
+            *cancel_token = true;
+            free(str_st_start);
+            mf_sse_send(c, "workflow_cancelled", "{\"reason\":\"client_cancelled\"}");
+            break;
+        }
         free(str_st_start);
 
         char summary_buf[256] = {0};
@@ -226,8 +232,21 @@ ai_workflow_execute_stream(csilk_ctx_t* c, const ai_workflow_graph_t* graph, ai_
                 size_t offset = 0;
                 size_t chunk_sz = 64;
                 while (offset < rlen) {
+                    if (cancel_token && *cancel_token) {
+                        cancelled = true;
+                        break;
+                    }
                     size_t take = (offset + chunk_sz < rlen) ? chunk_sz : (rlen - offset);
-                    char   chunk[128];
+                    if (offset + take < rlen) {
+                        size_t adj = take;
+                        while (adj > 0 && (((unsigned char)step_out[offset + adj]) & 0xC0) == 0x80) {
+                            adj--;
+                        }
+                        if (adj > 0) {
+                            take = adj;
+                        }
+                    }
+                    char chunk[128];
                     memcpy(chunk, step_out + offset, take);
                     chunk[take] = '\0';
                     offset += take;
@@ -240,7 +259,11 @@ ai_workflow_execute_stream(csilk_ctx_t* c, const ai_workflow_graph_t* graph, ai_
                         if (el >= 0) {
                             w += el;
                             snprintf(sse_payload + w, sizeof(sse_payload) - w, "\"}");
-                            mf_sse_send(c, "delta", sse_payload);
+                            if (mf_sse_send(c, "delta", sse_payload) < 0 && cancel_token) {
+                                cancelled = true;
+                                *cancel_token = true;
+                                break;
+                            }
                         }
                     }
                 }
@@ -343,18 +366,20 @@ ai_workflow_execute_stream(csilk_ctx_t* c, const ai_workflow_graph_t* graph, ai_
         free(str_st_cmp);
     }
 
-    /* workflow_complete event */
-    char fin_time_str[64];
-    exec_get_datetime_str(fin_time_str, sizeof(fin_time_str));
-    csilk_json_t* ev_cmp = csilk_json_object();
-    csilk_json_add_string(ev_cmp, "workflow_id", graph->id);
-    csilk_json_add_number(ev_cmp, "total_steps", (double)graph->node_count);
-    csilk_json_add_string(ev_cmp, "finish_time", fin_time_str);
-    csilk_json_add_number(ev_cmp, "finish_timestamp", (double)time(NULL));
-    char* str_cmp = csilk_json_serialize(ev_cmp, &slen);
-    csilk_json_free(ev_cmp);
-    mf_sse_send(c, "workflow_complete", str_cmp ? str_cmp : "{}");
-    free(str_cmp);
+    /* workflow_complete event (仅非取消收尾发送完成事件) */
+    if (!cancelled) {
+        char fin_time_str[64];
+        exec_get_datetime_str(fin_time_str, sizeof(fin_time_str));
+        csilk_json_t* ev_cmp = csilk_json_object();
+        csilk_json_add_string(ev_cmp, "workflow_id", graph->id);
+        csilk_json_add_number(ev_cmp, "total_steps", (double)graph->node_count);
+        csilk_json_add_string(ev_cmp, "finish_time", fin_time_str);
+        csilk_json_add_number(ev_cmp, "finish_timestamp", (double)time(NULL));
+        char* str_cmp = csilk_json_serialize(ev_cmp, &slen);
+        csilk_json_free(ev_cmp);
+        mf_sse_send(c, "workflow_complete", str_cmp ? str_cmp : "{}");
+        free(str_cmp);
+    }
 
     mf_sse_end(c);
     csilk_json_free(ctx_obj);

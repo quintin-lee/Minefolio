@@ -344,7 +344,7 @@ export interface WorkflowStepState {
   step_index: number
   step_id: string
   title: string
-  status: 'pending' | 'running' | 'completed' | 'error'
+  status: 'pending' | 'running' | 'completed' | 'skipped' | 'error'
   summary?: string
 }
 
@@ -352,7 +352,7 @@ export interface WorkflowRunState {
   workflow_id: string
   title: string
   total_steps: number
-  status: 'running' | 'completed' | 'error'
+  status: 'running' | 'completed' | 'cancelled' | 'error'
   steps: WorkflowStepState[]
   /** 整体执行进度 (0~1)，由 step_progress 事件更新 */
   progress?: number

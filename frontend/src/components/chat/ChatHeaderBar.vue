@@ -310,9 +310,9 @@ const selectedModelKey = computed({
     return ''
   },
   set(val: string) {
-    const parts = val.split('/')
-    if (parts.length === 2) {
-      chat.setModel(parts[1]!, parts[0]!)
+    const slashIdx = val.indexOf('/')
+    if (slashIdx > 0 && slashIdx < val.length - 1) {
+      chat.setModel(val.slice(slashIdx + 1), val.slice(0, slashIdx))
     } else {
       chat.setModel(val)
     }

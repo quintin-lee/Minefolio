@@ -33,6 +33,10 @@
                 >· 总耗时 {{ formattedElapsed }}</span
               >
             </span>
+            <span v-else-if="workflowData.status === 'cancelled'" class="status-tag cancelled">
+              <Icon icon="ph:prohibit" />
+              已取消
+            </span>
             <span v-else class="status-tag error">
               <Icon icon="ph:warning-circle" />
               执行异常
@@ -90,6 +94,9 @@
               class="icon-completed"
             />
             <span v-else-if="step.status === 'running'" class="step-spinner"></span>
+            <span v-else-if="step.status === 'skipped'" class="icon-skipped" aria-label="步骤已跳过"
+              >–</span
+            >
             <span v-else-if="step.status === 'error'" class="icon-error" aria-label="步骤失败"
               >✕</span
             >
@@ -105,6 +112,7 @@
             <span v-else-if="step.status === 'running'" class="step-badge-running"
               >分析处理中...</span
             >
+            <span v-else-if="step.status === 'skipped'" class="step-badge-skipped">已跳过</span>
             <span v-else-if="step.status === 'error'" class="step-badge-error">失败</span>
           </div>
           <div v-if="step.summary" class="step-summary">
@@ -392,7 +400,7 @@ watch(
           expanded.value = false
         }
       }, 2000)
-    } else if (newStatus === 'error') {
+    } else if (newStatus === 'error' || newStatus === 'cancelled') {
       stopTimer()
       expanded.value = true
     }
@@ -504,6 +512,9 @@ onUnmounted(() => {
 }
 .status-tag.completed {
   color: var(--mf-success);
+}
+.status-tag.cancelled {
+  color: var(--mf-text-muted);
 }
 .status-tag.error {
   color: var(--mf-danger);
@@ -714,6 +725,13 @@ onUnmounted(() => {
   font-size: 10px;
   color: var(--mf-danger);
   background: var(--mf-danger-light);
+  padding: 1px 6px;
+  border-radius: 8px;
+}
+.step-badge-skipped {
+  font-size: 10px;
+  color: var(--mf-text-muted);
+  background: var(--mf-surface-hover);
   padding: 1px 6px;
   border-radius: 8px;
 }

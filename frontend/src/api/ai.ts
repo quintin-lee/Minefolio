@@ -611,6 +611,9 @@ export interface WorkflowStreamChunk {
     | 'step_start'
     | 'step_progress'
     | 'step_complete'
+    | 'step_skipped'
+    | 'step_compensated'
+    | 'workflow_cancelled'
     | 'delta'
     | 'workflow_complete'
     | 'error'
@@ -656,6 +659,7 @@ export async function* runWorkflowStream(
   params: {
     workflow_id: string
     session_id?: number
+    content?: string
     params?: Record<string, unknown>
     privacy_mode?: AiPrivacyMode
   },
