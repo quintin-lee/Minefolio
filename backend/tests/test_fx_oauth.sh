@@ -8,11 +8,14 @@ BUILD_DIR="${MINEFOLIO_BUILD_DIR:-$BACKEND_DIR/build}"
 BIN="$BUILD_DIR/minefolio"
 
 PORT="${PORT:-8089}"
+MOCK_VISION_PORT="${MOCK_VISION_PORT:-18099}"
 db_init_context "$PORT" "fx_oauth"
 BASE="http://127.0.0.1:$PORT/api"
+TMP_DIR="$(mktemp -d)"
 PASS=0
 FAIL=0
 SERVER_PID=""
+MOCK_VISION_PID=""
 
 if [ ! -f "$BIN" ]; then
     echo "❌ Error: minefolio binary not found at $BIN. Build it first."
@@ -77,9 +80,61 @@ req.on('error', (e) => {
 
 cleanup() {
     db_stop_server
+    if [ -n "$MOCK_VISION_PID" ]; then
+        kill "$MOCK_VISION_PID" 2>/dev/null || true
+        wait "$MOCK_VISION_PID" 2>/dev/null || true
+    fi
     db_clean
+    rm -rf "$TMP_DIR"
 }
 trap cleanup EXIT INT TERM
+
+# Start local OpenAI-compatible vision mock server (keyless Ollama provider)
+cat > "$TMP_DIR/mock_vision.js" <<'EOF'
+const http = require('http');
+const port = Number(process.env.MOCK_VISION_PORT || 18099);
+const server = http.createServer((req, res) => {
+  if (req.method === 'GET' && req.url === '/v1/models') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ data: [{ id: 'llava-mock' }] }));
+    return;
+  }
+  if (req.method === 'POST' && req.url.endsWith('/chat/completions')) {
+    req.on('data', () => {});
+    req.on('end', () => {
+      const receiptJson = JSON.stringify({
+        date: '2026-11-20',
+        amount: 68.5,
+        type: 'expense',
+        category: '餐饮美食',
+        counterparty: '测试餐馆 13800138000',
+        description: '工作餐',
+        currency: 'CNY',
+        confidence: 0.96,
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        id: 'mock-vision-1',
+        choices: [{ message: { role: 'assistant', content: receiptJson } }],
+      }));
+    });
+    return;
+  }
+  res.writeHead(404);
+  res.end('not found');
+});
+server.listen(port, '127.0.0.1');
+EOF
+MOCK_VISION_PORT="$MOCK_VISION_PORT" node "$TMP_DIR/mock_vision.js" > "$TMP_DIR/mock_vision.log" 2>&1 &
+MOCK_VISION_PID=$!
+for _ in $(seq 1 20); do
+    curl -sf -o /dev/null "http://127.0.0.1:$MOCK_VISION_PORT/v1/models" && break
+    sleep 0.2
+done
+
+cat > "$TMP_DIR/ai_fx_oauth.json" <<EOF
+{"providers":[{"id":"ollama","name":"Mock Vision Ollama","api_key":"","base_url":"http://127.0.0.1:$MOCK_VISION_PORT/v1","models":["llava-mock"]}],"default_provider":"ollama","default_model":"llava-mock","context_size":20}
+EOF
 
 echo "=== Starting Test Server on port $PORT ==="
 db_clean
@@ -90,6 +145,7 @@ db_clean
   MINEFOLIO_OAUTH_GITHUB_CLIENT_ID="gh_client_id_test" \
   MINEFOLIO_MARKET_MOCK="${MINEFOLIO_MARKET_MOCK:-1}" \
   MINEFOLIO_TEST_OAUTH_MOCK="1" \
+  AI_CONFIG="$TMP_DIR/ai_fx_oauth.json" \
   mf_exec_isolated "$BIN" > /tmp/minefolio_fx_oauth.log 2>&1
 ) &
 SERVER_PID=$!
@@ -224,6 +280,27 @@ assert_nonzero "POST /api/receipts/scan returned async task_id" "$SCAN_TID"
 SCAN_RES=$(db_poll_task "${BASE%/api}" "Authorization: Bearer $TOKEN" "$SCAN_SUB")
 SCAN_AMT=$(echo "$SCAN_RES" | jq -r '.data.amount')
 assert_nonzero "Receipt scan recognized amount" "$SCAN_AMT"
+assert_eq "Receipt scan parsed mock vision amount (68.5)" "$SCAN_AMT" "68.5"
+SCAN_CP=$(echo "$SCAN_RES" | jq -r '.data.counterparty')
+assert_eq "Receipt scan masks phone PII in counterparty" "$(printf '%s' "$SCAN_CP" | grep -q '138\*\*\*\*8000' && echo ok || echo fail)" "ok"
+
+# Invalid SVG image format must fail honestly instead of returning fake fallback
+BAD_SUB=$(curl -s -X POST "$BASE/receipts/scan" \
+    -H "Authorization: Bearer $TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{"image":"data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="}')
+BAD_TID=$(echo "$BAD_SUB" | jq -r '.data.task_id // 0 | floor')
+assert_nonzero "POST /api/receipts/scan SVG returned async task_id" "$BAD_TID"
+BAD_STATUS=""
+for _ in $(seq 1 40); do
+    BAD_POLL=$(curl -s -H "Authorization: Bearer $TOKEN" "${BASE}/tasks/${BAD_TID}")
+    BAD_STATUS=$(echo "$BAD_POLL" | jq -r '.data.status // ""')
+    if [ "$BAD_STATUS" != "pending" ] && [ "$BAD_STATUS" != "running" ] && [ -n "$BAD_STATUS" ]; then
+        break
+    fi
+    sleep 0.1
+done
+assert_eq "Invalid SVG receipt scan fails honestly" "$BAD_STATUS" "failed"
 
 echo "=== 5. Test OAuth Providers & Callback ==="
 PROV_RES=$(curl -s "$BASE/auth/oauth/providers")
