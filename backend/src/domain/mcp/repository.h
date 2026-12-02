@@ -66,6 +66,12 @@ int mf_mcp_server_repo_create(void*                  db_pool,
 int mf_mcp_server_repo_update(void* db_pool, int64_t user_id, int64_t id, const mf_mcp_server_t* s);
 
 /**
+ * @brief 更新 MCP 服务器的工具发现时间戳（discovered_at = CURRENT_TIMESTAMP）
+ * @return 0 成功, -1 失败
+ */
+int mf_mcp_server_repo_touch_discovered(void* db_pool, int64_t user_id, int64_t server_id);
+
+/**
  * @brief 删除 MCP 服务器（级联删除其 mcp_server_tool 缓存行）
  * @return 0 成功, 1 不存在, -1 数据库错误
  */

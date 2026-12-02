@@ -4,6 +4,7 @@
 #include "domain/mcp/rules.h"
 #include "domain/mcp/repository.h"
 #include "infrastructure/repositories/mcp_server_repo_impl.h"
+#include "services/ai/tools/mcp/mcp_stdio_pool.h"
 #include "config/secret.h"
 #include "common/db.h"
 #include <stdio.h>
@@ -290,6 +291,9 @@ mf_mcp_usecase_update(void* pool, const mf_mcp_update_cmd_t* cmd, mf_mcp_usecase
     s.timeout_ms = cmd->timeout_ms > 0 ? cmd->timeout_ms : 30000;
 
     int up_rc = mf_mcp_server_repo_update(pool, cmd->user_id, cmd->server_id, &s);
+    if (up_rc == 0) {
+        mf_mcp_stdio_pool_evict_server(cmd->user_id, cmd->server_id);
+    }
     if (up_rc == 1) {
         out_res->code = 1003;
         snprintf(out_res->message, sizeof(out_res->message), "MCP 服务器不存在");
@@ -309,6 +313,9 @@ mf_mcp_usecase_delete(void* pool, const mf_mcp_delete_cmd_t* cmd, mf_mcp_usecase
     }
 
     int rc = mf_mcp_server_repo_delete(pool, cmd->user_id, cmd->server_id);
+    if (rc == 0) {
+        mf_mcp_stdio_pool_evict_server(cmd->user_id, cmd->server_id);
+    }
     if (rc == 1) {
         out_res->code = 1003;
         snprintf(out_res->message, sizeof(out_res->message), "MCP 服务器不存在");

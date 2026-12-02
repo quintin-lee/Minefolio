@@ -116,11 +116,11 @@ mcp_tool_is_stale(const mf_mcp_server_tool_t* tool, int cache_ttl_sec)
     }
     struct tm tm_buf;
     memset(&tm_buf, 0, sizeof(tm_buf));
-    strptime(tool->fetched_at, "%Y-%m-%d %H:%M:%S", &tm_buf); /* end==NULL 表解析失败 */
-    if (tm_buf.tm_year == 0) {
+    const char* parsed_end = strptime(tool->fetched_at, "%Y-%m-%d %H:%M:%S", &tm_buf);
+    if (!parsed_end || tm_buf.tm_year == 0) {
         return false;                                         /* 解析失败/空，保守保留 */
     }
-    time_t fetched = mktime(&tm_buf);
+    time_t fetched = timegm(&tm_buf);
     if (fetched == (time_t)-1) {
         return false;
     }
@@ -664,9 +664,13 @@ mcp_bridge_dispatch(const ai_tool_context_t* ctx, const char* tool_name, const c
     char* result = mf_mcp_client_call_tool(c, bare_tool, args_str, err, sizeof(err));
     free(args_str);
     int call_failed = (result == NULL) || (err[0] != '\0');
-    /* stdio 池条目归还（保持子进程供复用）；HTTP short-lived 直接 free（双段清理） */
+    /* stdio 池条目：成功归还复用，失败/超时直接销毁子进程防止响应错位；HTTP short-lived 直接 free */
     if (pooled) {
-        mf_mcp_stdio_pool_release(c);
+        if (call_failed) {
+            mf_mcp_stdio_pool_discard(c);
+        } else {
+            mf_mcp_stdio_pool_release(c);
+        }
     } else {
         mf_mcp_client_free(c);
     }
@@ -784,19 +788,7 @@ mcp_bridge_refresh_server(
     }
 
     /* 更新服务器 discovered_at（失败不致命，工具缓存已成功） */
-    time_t    ts = time(NULL);
-    char      ts_str[32] = {0};
-    struct tm tm_local;
-    strftime(ts_str, sizeof(ts_str), "%Y-%m-%d %H:%M:%S", localtime_r(&ts, &tm_local));
-
-    char s_id[24] = {0};
-    snprintf(s_id, sizeof(s_id), "%lld", (long long)server_id);
-    char uid_str[24] = {0};
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    const char* sql = "UPDATE mcp_server SET discovered_at = ?1, updated_at = CURRENT_TIMESTAMP "
-                      "WHERE id = ?2 AND user_id = ?3";
-    const char* uparams[] = {ts_str, s_id, uid_str, NULL};
-    if (csilk_db_exec_param(pool, sql, uparams) != 0) {
+    if (mf_mcp_server_repo_touch_discovered(pool, user_id, server_id) != 0) {
         /* 非致命 */
     }
 

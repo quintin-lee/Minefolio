@@ -92,5 +92,27 @@ main(void)
     mf_mcp_stdio_pool_release(inuse_c);
     assert(mf_mcp_stdio_pool_shutdown() == 0);
     printf("PASS: test_mcp_pool_shutdown_while_in_use\n");
+
+    /* Verify discard drops broken/desynced pooled child so next acquire spawns fresh */
+    live_srv.id = 103;
+    err[0] = '\0';
+    mf_mcp_client_t* c1 = mf_mcp_stdio_pool_acquire(1, 103, &live_srv, err, sizeof(err));
+    assert(c1 != NULL);
+    mf_mcp_stdio_pool_discard(c1);
+    err[0] = '\0';
+    mf_mcp_client_t* c2 = mf_mcp_stdio_pool_acquire(1, 103, &live_srv, err, sizeof(err));
+    assert(c2 != NULL);
+    mf_mcp_stdio_pool_release(c2);
+
+    /* Verify evict_server removes idle children and marks in-use children stale until release */
+    assert(mf_mcp_stdio_pool_evict_server(1, 103) == 1);
+    err[0] = '\0';
+    mf_mcp_client_t* c3 = mf_mcp_stdio_pool_acquire(1, 103, &live_srv, err, sizeof(err));
+    assert(c3 != NULL);
+    assert(mf_mcp_stdio_pool_evict_server(1, 103) == 0); /* still in_use, marked stale */
+    mf_mcp_stdio_pool_release(c3);                       /* stale -> destroyed on release */
+    assert(mf_mcp_stdio_pool_evict_server(1, 103) == 0); /* nothing left in pool */
+    assert(mf_mcp_stdio_pool_shutdown() == 0);
+    printf("PASS: test_mcp_pool_discard_and_evict_server\n");
     return 0;
 }

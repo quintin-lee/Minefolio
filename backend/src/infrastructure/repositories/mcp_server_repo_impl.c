@@ -343,6 +343,23 @@ mf_mcp_server_repo_delete(void* db_pool, int64_t user_id, int64_t id)
     return ok;
 }
 
+int
+mf_mcp_server_repo_touch_discovered(void* db_pool, int64_t user_id, int64_t server_id)
+{
+    if (!db_pool || user_id <= 0 || server_id <= 0) {
+        return -1;
+    }
+    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
+    char             sid_str[32], uid_str[32];
+    snprintf(sid_str, sizeof(sid_str), "%lld", (long long)server_id);
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+
+    return csilk_db_exec_param(pool,
+                               "UPDATE mcp_server SET discovered_at = CURRENT_TIMESTAMP, "
+                               "updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?",
+                               (const char*[]){sid_str, uid_str, NULL});
+}
+
 void
 mf_mcp_server_repo_free_list(mf_mcp_server_t* list, size_t count)
 {

@@ -21,6 +21,7 @@ typedef struct {
     bool             in_use;      /* 已被某 dispatch 持有，evict 跳过 */
     bool             pool;        /* 池条目（vs short-lived） */
     bool             in_progress; /* client==NULL 占位：initialize 进行中 */
+    bool             stale;       /* 配置变更/删除标记：归还或握手完成时立即销毁 */
 } pool_entry_t;
 
 #define MF_MCP_STDIO_POOL_CAP 64
@@ -55,7 +56,7 @@ find_idle_slot(int64_t user_id, int64_t server_id)
     size_t scan = s_pool_count;
     for (size_t i = 0; i < scan; i++) {
         if (s_pool[i].user_id == user_id && s_pool[i].server_id == server_id && !s_pool[i].in_use &&
-            !s_pool[i].in_progress) {
+            !s_pool[i].in_progress && !s_pool[i].stale) {
             return i;
         }
     }
@@ -170,6 +171,7 @@ mf_mcp_stdio_pool_acquire(
     s_pool[reserve].in_use = true;
     s_pool[reserve].pool = true;
     s_pool[reserve].in_progress = true;
+    s_pool[reserve].stale = false;
     pthread_mutex_unlock(&s_pool_lock);
 
     if (evicted_dead) {
@@ -214,8 +216,9 @@ mf_mcp_stdio_pool_acquire(
         /* 阶段 3：锁内重定位占位槽并回填就绪条目 */
         pthread_mutex_lock(&s_pool_lock);
         size_t idx = find_reserved_slot(my_reserve_id);
-        if (idx == SIZE_MAX || s_shutting_down) {
-            /* 握手期间池被 shutdown，摘除占位槽并释放客户端后失败返回 */
+        if (idx == SIZE_MAX || s_shutting_down || s_pool[idx].stale) {
+            bool was_stale = (idx != SIZE_MAX && s_pool[idx].stale);
+            /* 握手期间池被 shutdown 或 server 配置已变更：摘除占位槽并释放客户端后失败返回 */
             if (idx != SIZE_MAX && s_pool_count > 0) {
                 s_pool[idx] = s_pool[--s_pool_count];
             }
@@ -225,7 +228,11 @@ mf_mcp_stdio_pool_acquire(
             pthread_mutex_unlock(&s_pool_lock);
             mf_mcp_client_free(c);
             if (err && err_sz) {
-                snprintf(err, err_sz, "mcp stdio pool: shut down during initialize");
+                snprintf(err,
+                         err_sz,
+                         "%s",
+                         was_stale ? "mcp stdio pool: server config changed during initialize"
+                                   : "mcp stdio pool: shut down during initialize");
             }
             return NULL;
         }
@@ -257,10 +264,10 @@ mf_mcp_stdio_pool_release(mf_mcp_client_t* client)
     pthread_mutex_lock(&s_pool_lock);
     for (size_t i = 0; i < s_pool_count; i++) {
         if (s_pool[i].client == client) {
-            if (s_shutting_down) {
+            if (s_shutting_down || s_pool[i].stale) {
                 to_free = s_pool[i].client;
                 s_pool[i] = s_pool[--s_pool_count];
-                if (s_pool_count == 0) {
+                if (s_shutting_down && s_pool_count == 0) {
                     s_shutting_down = false;
                 }
             } else {
@@ -277,6 +284,60 @@ mf_mcp_stdio_pool_release(mf_mcp_client_t* client)
     pthread_mutex_unlock(&s_pool_lock);
     /* 池外条目（池禁用/池满退化路径）：直接关闭子进程 */
     mf_mcp_client_free(client);
+}
+
+void
+mf_mcp_stdio_pool_discard(mf_mcp_client_t* client)
+{
+    if (!client) {
+        return;
+    }
+    pthread_mutex_lock(&s_pool_lock);
+    for (size_t i = 0; i < s_pool_count; i++) {
+        if (s_pool[i].client == client) {
+            s_pool[i] = s_pool[--s_pool_count];
+            if (s_shutting_down && s_pool_count == 0) {
+                s_shutting_down = false;
+            }
+            break;
+        }
+    }
+    pthread_mutex_unlock(&s_pool_lock);
+    mf_mcp_client_free(client);
+}
+
+int
+mf_mcp_stdio_pool_evict_server(int64_t user_id, int64_t server_id)
+{
+    if (user_id <= 0 || server_id <= 0) {
+        return 0;
+    }
+    mf_mcp_client_t* dead[MF_MCP_STDIO_POOL_CAP];
+    size_t           dead_count = 0;
+    int              evicted = 0;
+
+    pthread_mutex_lock(&s_pool_lock);
+    size_t i = 0;
+    while (i < s_pool_count) {
+        if (s_pool[i].user_id == user_id && s_pool[i].server_id == server_id) {
+            if (!s_pool[i].in_use && !s_pool[i].in_progress) {
+                if (s_pool[i].client && dead_count < MF_MCP_STDIO_POOL_CAP) {
+                    dead[dead_count++] = s_pool[i].client;
+                }
+                s_pool[i] = s_pool[--s_pool_count];
+                evicted++;
+                continue;
+            }
+            s_pool[i].stale = true;
+        }
+        i++;
+    }
+    pthread_mutex_unlock(&s_pool_lock);
+
+    for (size_t k = 0; k < dead_count; k++) {
+        mf_mcp_client_free(dead[k]);
+    }
+    return evicted;
 }
 
 int

@@ -33,6 +33,12 @@ mf_mcp_client_t* mf_mcp_stdio_pool_acquire(
 /** 归还池占位（不关闭子进程）。client 若非池条目则直接 mf_mcp_client_free。 */
 void mf_mcp_stdio_pool_release(mf_mcp_client_t* client);
 
+/** 废弃并销毁受损或超时的池条目（不再供后续请求复用），同时关闭子进程。 */
+void mf_mcp_stdio_pool_discard(mf_mcp_client_t* client);
+
+/** 驱逐指定 (user_id, server_id) 的池条目（空闲立即销毁，在用/握手中标脏并在归还时销毁）。 */
+int mf_mcp_stdio_pool_evict_server(int64_t user_id, int64_t server_id);
+
 /** 主动回收空闲超过 TTL 的池条目（SIGTERM→SIGKILL）。返回回收数量。 */
 int mf_mcp_stdio_pool_evict_idle(void);
 
