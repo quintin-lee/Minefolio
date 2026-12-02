@@ -103,12 +103,13 @@ mf_im_bot_repo_upsert(csilk_db_pool_t* pool,
         "INSERT INTO im_bot_bindings (platform, im_user_id, mf_user_id, scope, enabled) "
         "VALUES (?, ?, ?, ?, 1) "
         "ON CONFLICT(platform, im_user_id) DO UPDATE SET scope = excluded.scope, enabled = 1 "
-        "WHERE im_bot_bindings.mf_user_id = excluded.mf_user_id",
+        "WHERE im_bot_bindings.mf_user_id = excluded.mf_user_id RETURNING id",
         (const char*[]){platform, im_user_id, uid_str, eff_scope, NULL});
-    int rc = 0;
-    if (res) {
-        csilk_json_free(res);
+    if (!res) {
+        return -1;
     }
+    int rc = csilk_json_array_size(res) > 0 ? 0 : -1;
+    csilk_json_free(res);
     return rc;
 }
 

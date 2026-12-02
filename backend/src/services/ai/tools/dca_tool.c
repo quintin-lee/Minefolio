@@ -97,9 +97,10 @@ exec_propose_create_dca_plan(const ai_tool_t*         tool,
         return ai_tool_json_error("frequency 必须为 daily / weekly / biweekly / monthly", 1002);
     }
 
+    int64_t       ledger_id_hint = ai_tool_resolve_ledger_id(ctx, args, false);
     int64_t       total_assets = 0;
-    csilk_json_t* assets =
-        mf_ai_repo_asset_list(ctx->pool, ctx->user_id, 1, 200, NULL, &total_assets);
+    csilk_json_t* assets = mf_ai_repo_asset_list_ledger(
+        ctx->pool, ctx->user_id, ledger_id_hint, 1, 200, NULL, &total_assets);
 
     int64_t target_id = 0, funding_id = 0;
     char    target_name[128] = {0}, funding_name[128] = {0};

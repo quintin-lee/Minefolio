@@ -57,6 +57,7 @@ function createSupervisor({
   const children = new Map(); // id -> { proc, epoch, stopping }
   const crashState = new Map(); // id -> { epoch: number, timestamps: number[], nextRetryAt: number, haltedEpoch: number | null }
   let shuttingDown = false;
+  let tickInFlight = false;
 
   function getCrashInfo(id, epoch = 0) {
     if (!crashState.has(id)) {
@@ -164,6 +165,7 @@ function createSupervisor({
     for (const id of Array.from(children.keys())) {
       if (!byId.has(id)) {
         await stopChildAndWait(id);
+        if (shuttingDown) return;
         crashState.delete(id);
         removeInstanceDir(stateRoot, id);
       }
@@ -184,6 +186,7 @@ function createSupervisor({
       if (!shouldRun) {
         if (children.has(id)) {
           await stopChildAndWait(id);
+          if (shuttingDown) return;
         }
         continue;
       }
@@ -192,6 +195,7 @@ function createSupervisor({
       if (existing) {
         if (existing.epoch !== epoch) {
           await stopChildAndWait(id);
+          if (shuttingDown) return;
           crashState.delete(id);
           startChild(inst, true);
         }
@@ -222,9 +226,15 @@ function createSupervisor({
   }
 
   async function tick() {
-    if (shuttingDown) return;
-    const instances = await api.listInstances();
-    await reconcile(instances);
+    if (shuttingDown || tickInFlight) return;
+    tickInFlight = true;
+    try {
+      const instances = await api.listInstances();
+      if (shuttingDown) return;
+      await reconcile(instances);
+    } finally {
+      tickInFlight = false;
+    }
   }
 
   async function shutdown() {

@@ -219,9 +219,15 @@ async function main() {
   process.on('SIGTERM', requestStop);
   process.on('SIGINT', requestStop);
 
+  let hbInFlight = false;
   const hbTimer = setInterval(async () => {
+    if (hbInFlight || stopRequested) return;
+    hbInFlight = true;
     try {
       const hb = await api.heartbeat(instanceId, buildHeartbeatPayload(instance));
+      if (hb && typeof hb.status === 'string') {
+        instance = { ...instance, status: hb.status };
+      }
       if (
         !isInstanceEnabled(hb) ||
         hb.status === 'disabled' ||
@@ -234,6 +240,8 @@ async function main() {
       if (err instanceof GatewayHttpError && (err.code === 1003 || err.code === 1004)) {
         requestStop();
       }
+    } finally {
+      hbInFlight = false;
     }
   }, 30000);
   hbTimer.unref?.();
@@ -259,6 +267,7 @@ async function main() {
         exitCode = loginRes.reason === 'already_bound' ? 4 : 0;
       } else {
         account = loginRes.account;
+        instance = { ...instance, status: 'active' };
       }
     }
 

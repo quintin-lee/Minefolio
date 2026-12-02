@@ -282,9 +282,10 @@ exec_propose_transaction(const ai_tool_t*         tool,
         date = date_buf;
     }
 
+    int64_t       ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
     int64_t       total_assets = 0;
-    csilk_json_t* assets =
-        mf_ai_repo_asset_list(ctx->pool, ctx->user_id, 1, 200, NULL, &total_assets);
+    csilk_json_t* assets = mf_ai_repo_asset_list_ledger(
+        ctx->pool, ctx->user_id, ledger_id, 1, 200, NULL, &total_assets);
 
     int64_t matched_asset_id = 0;
     char    matched_asset_name[128] = {0};
@@ -505,7 +506,8 @@ exec_propose_update_transaction(const ai_tool_t*         tool,
         (args && csilk_json_get(args, "note")) ? (in_note ? in_note : "") : cur_note;
 
     int64_t       tot_a = 0;
-    csilk_json_t* assets = mf_ai_repo_asset_list(ctx->pool, ctx->user_id, 1, 200, NULL, &tot_a);
+    csilk_json_t* assets =
+        mf_ai_repo_asset_list_ledger(ctx->pool, ctx->user_id, cur_lid, 1, 200, NULL, &tot_a);
     int64_t       new_asset_id = cur_asset_id;
     char          cur_asset_name[128] = {0}, new_asset_name[128] = {0};
     match_asset_strict(
@@ -661,6 +663,7 @@ exec_propose_delete_transaction(const ai_tool_t*         tool,
         return ai_tool_json_error("交易记录不存在或无权限", 1003);
     }
     const csilk_json_t* cur = csilk_json_array_get(old_rows, 0);
+    int64_t             cur_lid = db_get_int(cur, "ledger_id");
     int64_t             cur_aid = db_get_int(cur, "asset_id");
     const char*         cur_type = csilk_json_get_string(cur, "transaction_type");
     if (!cur_type || !cur_type[0]) {
@@ -678,7 +681,8 @@ exec_propose_delete_transaction(const ai_tool_t*         tool,
 
     char          aname[128] = {0};
     int64_t       tot_a = 0;
-    csilk_json_t* assets = mf_ai_repo_asset_list(ctx->pool, ctx->user_id, 1, 200, NULL, &tot_a);
+    csilk_json_t* assets =
+        mf_ai_repo_asset_list_ledger(ctx->pool, ctx->user_id, cur_lid, 1, 200, NULL, &tot_a);
     match_asset_strict(assets, cur_aid, NULL, NULL, aname, sizeof(aname));
     if (assets) {
         csilk_json_free(assets);

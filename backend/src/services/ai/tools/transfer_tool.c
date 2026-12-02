@@ -37,11 +37,12 @@ exec_propose_transfer(const ai_tool_t* tool, const ai_tool_context_t* ctx, const
         date = date_buf;
     }
 
+    int64_t       ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
     int64_t       from_id = 0, to_id = 0;
     char          matched_from_name[128] = "", matched_to_name[128] = "";
     int64_t       total_assets = 0;
-    csilk_json_t* assets =
-        mf_ai_repo_asset_list(ctx->pool, ctx->user_id, 1, 100, NULL, &total_assets);
+    csilk_json_t* assets = mf_ai_repo_asset_list_ledger(
+        ctx->pool, ctx->user_id, ledger_id, 1, 100, NULL, &total_assets);
     if (assets && csilk_json_is_array(assets)) {
         size_t asz = csilk_json_array_size(assets);
         for (size_t i = 0; i < asz; i++) {

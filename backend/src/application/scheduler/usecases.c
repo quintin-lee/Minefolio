@@ -198,6 +198,37 @@ scheduler_usecase_job_get(
     return 0;
 }
 
+static int
+scheduler_validate_cron_next(const char* trigger_type,
+                             const char* trigger_config,
+                             bool        allow_empty_config,
+                             char*       next_run_buf,
+                             size_t      next_run_sz)
+{
+    if (!trigger_type || strcmp(trigger_type, "cron") != 0) {
+        return 0;
+    }
+    if (!trigger_config || !trigger_config[0]) {
+        return allow_empty_config ? 0 : 1002;
+    }
+    csilk_json_t* tjson = csilk_json_parse(trigger_config);
+    if (!tjson) {
+        return 1002;
+    }
+    const char* cron_s = csilk_json_get_string(tjson, "cron");
+    cron_expr_t parsed;
+    if (!cron_s || !*cron_s || cron_parse_expr(cron_s, &parsed) != 0) {
+        csilk_json_free(tjson);
+        return 1002;
+    }
+    cron_format_next_str(cron_s, time(NULL), next_run_buf, next_run_sz);
+    csilk_json_free(tjson);
+    if (!next_run_buf[0]) {
+        return 1002;
+    }
+    return 0;
+}
+
 int
 scheduler_usecase_job_create(void*                   pool,
                              int64_t                 user_id,
@@ -222,15 +253,10 @@ scheduler_usecase_job_create(void*                   pool,
     char next_run_buf[64];
     next_run_buf[0] = '\0';
 
-    if (strcmp(dto->trigger_type, "cron") == 0 && dto->trigger_config[0]) {
-        csilk_json_t* tjson = csilk_json_parse(dto->trigger_config);
-        if (tjson) {
-            const char* cron_s = csilk_json_get_string(tjson, "cron");
-            if (cron_s && *cron_s) {
-                cron_format_next_str(cron_s, time(NULL), next_run_buf, sizeof(next_run_buf));
-            }
-            csilk_json_free(tjson);
-        }
+    if (scheduler_validate_cron_next(
+            dto->trigger_type, dto->trigger_config, false, next_run_buf, sizeof(next_run_buf)) !=
+        0) {
+        return 1002;
     }
 
     int64_t new_id = mf_scheduler_repo_job_create(pool,
@@ -282,15 +308,10 @@ scheduler_usecase_job_update(
     char next_run_buf[64];
     next_run_buf[0] = '\0';
 
-    if (strcmp(dto->trigger_type, "cron") == 0 && dto->trigger_config[0]) {
-        csilk_json_t* tjson = csilk_json_parse(dto->trigger_config);
-        if (tjson) {
-            const char* cron_s = csilk_json_get_string(tjson, "cron");
-            if (cron_s && *cron_s) {
-                cron_format_next_str(cron_s, time(NULL), next_run_buf, sizeof(next_run_buf));
-            }
-            csilk_json_free(tjson);
-        }
+    if (scheduler_validate_cron_next(
+            dto->trigger_type, dto->trigger_config, true, next_run_buf, sizeof(next_run_buf)) !=
+        0) {
+        return 1002;
     }
 
     int rc = mf_scheduler_repo_job_update(pool,
@@ -508,6 +529,10 @@ scheduler_usecase_save_channel(void* pool, int64_t user_id, const channel_save_d
         return -1;
     }
     if (!scheduler_channel_type_allowed(dto->channel_type)) {
+        return 1002;
+    }
+
+    if (strpbrk(dto->secret_key, "\r\n") != NULL || strpbrk(dto->webhook_url, "\r\n") != NULL) {
         return 1002;
     }
 

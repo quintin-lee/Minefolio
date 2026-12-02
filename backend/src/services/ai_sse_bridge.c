@@ -1,4 +1,5 @@
 #include "services/ai_service_internal.h"
+#include "services/ai/model/provider.h"
 
 /**
  * @brief 发送 done 事件（携带终止原因与用量统计，供前端展示 tokens/成本/耗时）
@@ -381,7 +382,11 @@ ai_service_stream_report_ex(csilk_ctx_t* c,
         return 0;
     }
     ai_provider_t* prov = ai_config_find_provider(cfg, cfg->default_provider);
-    if (!prov || (!prov->api_key[0] && strcmp(prov->id, "ollama") != 0)) {
+    char           key_chk[512] = {0};
+    bool           has_key =
+        (prov && ai_provider_resolve_api_key(prov, key_chk, sizeof(key_chk)) == 0);
+    explicit_bzero(key_chk, sizeof(key_chk));
+    if (!prov || (!has_key && strcmp(prov->id, "ollama") != 0)) {
         ai_config_release(cfg);
         return 0;
     }

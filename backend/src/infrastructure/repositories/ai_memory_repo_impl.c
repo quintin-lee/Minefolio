@@ -118,51 +118,30 @@ mf_ai_memory_repo_upsert(void*       pool,
         return -1;
     }
 
-    csilk_json_t* existing = csilk_db_query_param_json(
+    csilk_json_t* ins = csilk_db_query_param_json(
         db,
-        "SELECT id FROM ai_user_memories WHERE user_id = ? AND ledger_id = ? AND memory_key = ?",
-        (const char*[]){uid_s, lid_s, memory_key, NULL});
-    int64_t existing_id = 0;
-    if (existing) {
-        if (csilk_json_array_size(existing) > 0) {
-            existing_id = db_get_int(csilk_json_array_get(existing, 0), "id");
+        "INSERT INTO ai_user_memories "
+        "(user_id, ledger_id, kind, memory_key, title, content, source, pinned, enabled) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+        "ON CONFLICT(user_id, ledger_id, memory_key) DO UPDATE SET "
+        "kind = EXCLUDED.kind, title = EXCLUDED.title, content = EXCLUDED.content, "
+        "source = EXCLUDED.source, pinned = EXCLUDED.pinned, enabled = EXCLUDED.enabled, "
+        "updated_at = CURRENT_TIMESTAMP "
+        "RETURNING id",
+        (const char*[]){
+            uid_s, lid_s, kind, memory_key, eff_title, content, eff_source, pin_s, en_s, NULL});
+    int     rc = 0;
+    int64_t new_id = 0;
+    if (ins) {
+        if (csilk_json_array_size(ins) > 0) {
+            new_id = db_get_int(csilk_json_array_get(ins, 0), "id");
         }
-        csilk_json_free(existing);
+        csilk_json_free(ins);
     }
-
-    int rc = 0;
-    if (existing_id > 0) {
-        char id_s[32];
-        fmt_i64(existing_id, id_s);
-        rc = csilk_db_exec_param(
-            db,
-            "UPDATE ai_user_memories SET kind = ?, title = ?, content = ?, source = ?, "
-            "pinned = ?, enabled = ?, updated_at = CURRENT_TIMESTAMP "
-            "WHERE id = ? AND user_id = ?",
-            (const char*[]){kind, eff_title, content, eff_source, pin_s, en_s, id_s, uid_s, NULL});
-        if (rc == 0 && out_id) {
-            *out_id = existing_id;
-        }
-    } else {
-        csilk_json_t* ins = csilk_db_query_param_json(
-            db,
-            "INSERT INTO ai_user_memories "
-            "(user_id, ledger_id, kind, memory_key, title, content, source, pinned, enabled) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-            (const char*[]){
-                uid_s, lid_s, kind, memory_key, eff_title, content, eff_source, pin_s, en_s, NULL});
-        int64_t new_id = 0;
-        if (ins) {
-            if (csilk_json_array_size(ins) > 0) {
-                new_id = db_get_int(csilk_json_array_get(ins, 0), "id");
-            }
-            csilk_json_free(ins);
-        }
-        if (new_id <= 0) {
-            rc = -1;
-        } else if (out_id) {
-            *out_id = new_id;
-        }
+    if (new_id <= 0) {
+        rc = -1;
+    } else if (out_id) {
+        *out_id = new_id;
     }
 
     if (rc != 0) {

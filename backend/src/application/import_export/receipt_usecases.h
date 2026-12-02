@@ -18,3 +18,11 @@ int64_t receipt_usecase_scan_submit(void*       pool,
                                     const char* model_override,
                                     const char* provider_override,
                                     bool*       out_deduplicated);
+
+int64_t receipt_usecase_scan_submit_ledger(void*       pool,
+                                           int64_t     user_id,
+                                           int64_t     ledger_id,
+                                           const char* image_url,
+                                           const char* model_override,
+                                           const char* provider_override,
+                                           bool*       out_deduplicated);

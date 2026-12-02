@@ -121,10 +121,10 @@ ai_config_provider_reload(void* pool)
     csilk_ai_t*    new_inst = NULL;
     if (prov) {
         char        api_key_buf[512];
-        const char* sec_key = config_secret_get("AI_API_KEY", api_key_buf, sizeof(api_key_buf));
-        const char* key = (sec_key && sec_key[0])      ? sec_key
-                          : (prov->api_key[0] != '\0') ? prov->api_key
-                                                       : "";
+        const char* key =
+            (ai_provider_resolve_api_key(prov, api_key_buf, sizeof(api_key_buf)) == 0)
+                ? api_key_buf
+                : "";
         const char* dname = ai_model_resolve_driver(prov->id, prov->base_url);
         new_inst = csilk_ai_new(dname, key, prov->base_url[0] ? prov->base_url : NULL);
         explicit_bzero(api_key_buf, sizeof(api_key_buf));

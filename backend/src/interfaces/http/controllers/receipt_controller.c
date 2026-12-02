@@ -135,6 +135,10 @@ receipt_service_scan(csilk_ctx_t* c)
     if (user_id <= 0) {
         return;
     }
+    int64_t ledger_id = ctx_ledger_id(c, user_id, "editor");
+    if (ledger_id < 0) {
+        return;
+    }
 
     char*         image_url_buf = NULL;
     const char*   model_override = NULL;
@@ -207,8 +211,13 @@ receipt_service_scan(csilk_ctx_t* c)
     }
 
     bool    deduplicated = false;
-    int64_t task_id = receipt_usecase_scan_submit(
-        db_get_pool(), user_id, image_url_buf, model_override, provider_override, &deduplicated);
+    int64_t task_id = receipt_usecase_scan_submit_ledger(db_get_pool(),
+                                                         user_id,
+                                                         ledger_id,
+                                                         image_url_buf,
+                                                         model_override,
+                                                         provider_override,
+                                                         &deduplicated);
     free(image_url_buf);
     if (body) {
         csilk_json_free(body);

@@ -13,6 +13,50 @@
 static pthread_mutex_t  s_wakeup_lock = PTHREAD_MUTEX_INITIALIZER;
 static im_push_wakeup_fn s_wakeup_hook = NULL;
 
+static bool
+parse_utc_ts_us(const char* s, int64_t* out_epoch_sec, int* out_usec)
+{
+    if (!s || !s[0] || !out_epoch_sec || !out_usec) {
+        return false;
+    }
+    int y = 0, mon = 0, d = 0, h = 0, min = 0, sec = 0;
+    int off = 0;
+    int matched = sscanf(s, "%d-%d-%d %d:%d:%d%n", &y, &mon, &d, &h, &min, &sec, &off);
+    if (matched != 6) {
+        matched = sscanf(s, "%d-%d-%dT%d:%d:%d%n", &y, &mon, &d, &h, &min, &sec, &off);
+    }
+    if (matched != 6) {
+        return false;
+    }
+    struct tm tmb;
+    memset(&tmb, 0, sizeof(tmb));
+    tmb.tm_year = y - 1900;
+    tmb.tm_mon = mon - 1;
+    tmb.tm_mday = d;
+    tmb.tm_hour = h;
+    tmb.tm_min = min;
+    tmb.tm_sec = sec;
+    time_t ep = timegm(&tmb);
+    if (ep == (time_t)-1) {
+        return false;
+    }
+    int us = 0;
+    if (off > 0 && s[off] == '.') {
+        const char* p = s + off + 1;
+        int         scale = 100000;
+        while (*p >= '0' && *p <= '9') {
+            if (scale > 0) {
+                us += (*p - '0') * scale;
+                scale /= 10;
+            }
+            p++;
+        }
+    }
+    *out_epoch_sec = (int64_t)ep;
+    *out_usec = us;
+    return true;
+}
+
 void
 im_push_usecase_register_wakeup_hook(im_push_wakeup_fn fn)
 {
@@ -201,8 +245,18 @@ im_push_usecase_gateway_claim(void*          pool,
     }
 
     int64_t now = (int64_t)time(NULL);
-    if (has_context && context_updated_at && context_updated_at[0] &&
-        (!prev_inb[0] || strcmp(context_updated_at, prev_inb) > 0)) {
+    bool    is_newer_ctx = (!prev_inb[0]);
+    if (has_context && context_updated_at && context_updated_at[0] && prev_inb[0]) {
+        int64_t cur_ep = 0, prev_ep = 0;
+        int     cur_us = 0, prev_us = 0;
+        if (parse_utc_ts_us(context_updated_at, &cur_ep, &cur_us) &&
+            parse_utc_ts_us(prev_inb, &prev_ep, &prev_us)) {
+            is_newer_ctx = (cur_ep > prev_ep) || (cur_ep == prev_ep && cur_us > prev_us);
+        } else {
+            is_newer_ctx = (strcmp(context_updated_at, prev_inb) > 0);
+        }
+    }
+    if (has_context && context_updated_at && context_updated_at[0] && is_newer_ctx) {
         (void)mf_im_push_outbox_wake_waiting_context(db_pool, instance_id, now);
     }
 

@@ -190,9 +190,10 @@ exec_propose_batch_actions(const ai_tool_t*         tool,
         return strdup("{\"error\":\"actions count must be between 1 and 20\"}");
     }
 
+    int64_t       ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
     int64_t       total_assets = 0;
-    csilk_json_t* assets =
-        mf_ai_repo_asset_list(ctx->pool, ctx->user_id, 1, 100, NULL, &total_assets);
+    csilk_json_t* assets = mf_ai_repo_asset_list_ledger(
+        ctx->pool, ctx->user_id, ledger_id, 1, 100, NULL, &total_assets);
     csilk_json_t* expense_cats = mf_ai_repo_category_list(ctx->pool, ctx->user_id, "expense");
     csilk_json_t* income_cats = mf_ai_repo_category_list(ctx->pool, ctx->user_id, "income");
 
@@ -480,12 +481,24 @@ exec_propose_batch_actions(const ai_tool_t*         tool,
     char* draft_token = ai_confirmation_create_batch_token(
         ctx->user_id, ctx->session_id, normalized_actions, AI_RISK_HIGH, 300);
 
+    csilk_json_t* draft_wrap = csilk_json_object();
+    char*         draft_args_json = NULL;
+    if (draft_wrap) {
+        csilk_json_add_array(draft_wrap, "actions", csilk_json_copy(normalized_actions));
+        draft_args_json = csilk_json_serialize(draft_wrap, NULL);
+        csilk_json_free(draft_wrap);
+    }
+
     csilk_json_t* res = csilk_json_object();
     csilk_json_add_bool(res, "propose_success", true);
     csilk_json_add_bool(res, "requires_confirmation", true);
     csilk_json_add_number(res, "count", (double)num_actions);
     csilk_json_add_string(res, "summary", summary_buf);
     csilk_json_add_string(res, "draft_token", draft_token ? draft_token : "");
+    if (draft_args_json) {
+        csilk_json_add_string(res, "draft_args_json", draft_args_json);
+        free(draft_args_json);
+    }
     csilk_json_add_array(res, "actions", normalized_actions);
 
     if (draft_token) {

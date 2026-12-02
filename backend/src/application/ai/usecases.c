@@ -423,6 +423,7 @@ ai_usecase_settings_update(void* pool, const csilk_json_t* body, ai_usecase_resu
                         memcpy(new_provs[i].api_key, raw_k, _copy_len);
                         new_provs[i].api_key[_copy_len] = '\0';
                     }
+                    explicit_bzero(dec_buf, sizeof(dec_buf));
                 } else {
                     ai_provider_t* old_p = ai_config_find_provider(&cfg, pid);
                     if (!old_p || old_p->api_key[0] == '\0') {
@@ -498,6 +499,7 @@ ai_usecase_settings_update(void* pool, const csilk_json_t* body, ai_usecase_resu
             }
             if (cfg.providers) {
                 for (int i = 0; i < cfg.provider_count; i++) {
+                    explicit_bzero(cfg.providers[i].api_key, sizeof(cfg.providers[i].api_key));
                     if (cfg.providers[i].models) {
                         for (int j = 0; cfg.providers[i].models[j]; j++) {
                             free(cfg.providers[i].models[j]);
@@ -575,8 +577,11 @@ ai_usecase_settings_update(void* pool, const csilk_json_t* body, ai_usecase_resu
     csilk_json_free(root);
 
     int db_save_ok = -1;
-    if (json && db_pool) {
-        db_save_ok = mf_ai_settings_repo_save(db_pool, json);
+    if (json) {
+        if (db_pool) {
+            db_save_ok = mf_ai_settings_repo_save(db_pool, json);
+        }
+        explicit_bzero(json, slen);
         free(json);
     }
 

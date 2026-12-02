@@ -439,7 +439,12 @@ loop_prepare_env(ai_runtime_context_t*         ctx,
         env->prov = ai_config_default_provider(env->cfg);
     }
 
-    if (!env->prov || (!env->prov->api_key[0] && strcmp(env->prov->id, "ollama") != 0)) {
+    char resolved_key[512] = {0};
+    bool has_resolved_key =
+        (env->prov &&
+         ai_provider_resolve_api_key(env->prov, resolved_key, sizeof(resolved_key)) == 0);
+    if (!env->prov || (!has_resolved_key && strcmp(env->prov->id, "ollama") != 0)) {
+        explicit_bzero(resolved_key, sizeof(resolved_key));
         ai_runtime_status_set(&status,
                               AI_RUNTIME_ERR_MODEL,
                               "No available AI provider",
@@ -470,8 +475,9 @@ loop_prepare_env(ai_runtime_context_t*         ctx,
 
     /* 3. 构造 AI 驱动实例 */
     const char* dname = ai_model_resolve_driver(env->prov->id, env->prov->base_url);
-    const char* key = (env->prov->api_key[0] != '\0') ? env->prov->api_key : "dummy";
+    const char* key = has_resolved_key ? resolved_key : "dummy";
     env->ai_inst = csilk_ai_new(dname, key, env->prov->base_url[0] ? env->prov->base_url : NULL);
+    explicit_bzero(resolved_key, sizeof(resolved_key));
     if (!env->ai_inst) {
         ai_runtime_status_set(&status,
                               AI_RUNTIME_ERR_MODEL,

@@ -612,7 +612,10 @@ ai_vision_analyze_images(const ai_provider_t* prov,
     bool        is_ollama = (strcmp(driver, "ollama") == 0);
     bool        is_anthropic = (strcmp(driver, "anthropic") == 0);
 
-    if (!is_ollama && prov->api_key[0] == '\0') {
+    char resolved_key[512] = {0};
+    bool has_key = (ai_provider_resolve_api_key(prov, resolved_key, sizeof(resolved_key)) == 0);
+    if (!is_ollama && !has_key) {
+        explicit_bzero(resolved_key, sizeof(resolved_key));
         snprintf(out_res->error,
                  sizeof(out_res->error),
                  "当前模型供应商未配置 API Key，无法执行图片视觉理解");
@@ -648,6 +651,7 @@ ai_vision_analyze_images(const ai_provider_t* prov,
 
     CURL* curl = curl_easy_init();
     if (!curl) {
+        explicit_bzero(resolved_key, sizeof(resolved_key));
         free(req_json);
         snprintf(out_res->error, sizeof(out_res->error), "初始化 HTTP 客户端失败");
         return -1;
@@ -656,16 +660,17 @@ ai_vision_analyze_images(const ai_provider_t* prov,
     struct curl_slist* headers = curl_slist_append(NULL, "Content-Type: application/json");
     if (is_anthropic) {
         char key_hdr[600];
-        snprintf(key_hdr, sizeof(key_hdr), "x-api-key: %s", prov->api_key);
+        snprintf(key_hdr, sizeof(key_hdr), "x-api-key: %s", resolved_key);
         headers = curl_slist_append(headers, key_hdr);
         headers = curl_slist_append(headers, "anthropic-version: 2023-06-01");
         explicit_bzero(key_hdr, sizeof(key_hdr));
-    } else if (prov->api_key[0] != '\0') {
+    } else if (has_key && resolved_key[0] != '\0') {
         char auth_hdr[600];
-        snprintf(auth_hdr, sizeof(auth_hdr), "Authorization: Bearer %s", prov->api_key);
+        snprintf(auth_hdr, sizeof(auth_hdr), "Authorization: Bearer %s", resolved_key);
         headers = curl_slist_append(headers, auth_hdr);
         explicit_bzero(auth_hdr, sizeof(auth_hdr));
     }
+    explicit_bzero(resolved_key, sizeof(resolved_key));
 
     mf_curl_buf_t resp_buf = {
         .data = malloc(16384), .size = 0, .cap = 16384, .max_bytes = MF_CURL_MAX_4MB};

@@ -238,6 +238,7 @@ summary_worker(summary_task_t* task)
        （task->user_prompt），结果经 summary_stage_result 暂存、由主线程落库。 */
     csilk_ai_t* inst =
         csilk_ai_new(task->dname, task->api_key, task->base_url[0] ? task->base_url : NULL);
+    explicit_bzero(task->api_key, sizeof(task->api_key));
     if (!inst) {
         free(task->user_prompt);
         inflight_release(task->inflight_idx);
@@ -544,26 +545,29 @@ ai_summary_maybe_trigger(csilk_db_pool_t* pool, ai_runtime_context_t* ctx)
                 prov = ai_config_default_provider(cfg);
             }
         }
-        if (prov && (prov->api_key[0] || strcmp(prov->id, "ollama") == 0)) {
-            task->has_key = 1;
-            snprintf(task->dname,
-                     sizeof(task->dname),
-                     "%s",
-                     ai_model_resolve_driver(prov->id, prov->base_url));
-            snprintf(
-                task->api_key, sizeof(task->api_key), "%s", prov->api_key[0] ? prov->api_key : "");
-            snprintf(task->base_url,
-                     sizeof(task->base_url),
-                     "%s",
-                     prov->base_url[0] ? prov->base_url : "");
-            snprintf(
-                task->model,
-                sizeof(task->model),
-                "%s",
-                ctx->model_name[0] ? ctx->model_name
-                : (prov->models && prov->model_count > 0 && prov->models[0] && prov->models[0][0])
-                    ? prov->models[0]
-                    : "gpt-4o-mini");
+        if (prov) {
+            bool has_resolved =
+                (ai_provider_resolve_api_key(prov, task->api_key, sizeof(task->api_key)) == 0);
+            if (has_resolved || strcmp(prov->id, "ollama") == 0) {
+                task->has_key = 1;
+                snprintf(task->dname,
+                         sizeof(task->dname),
+                         "%s",
+                         ai_model_resolve_driver(prov->id, prov->base_url));
+                snprintf(task->base_url,
+                         sizeof(task->base_url),
+                         "%s",
+                         prov->base_url[0] ? prov->base_url : "");
+                snprintf(task->model,
+                         sizeof(task->model),
+                         "%s",
+                         ctx->model_name[0]
+                             ? ctx->model_name
+                             : ((prov->models && prov->model_count > 0 && prov->models[0] &&
+                                 prov->models[0][0])
+                                    ? prov->models[0]
+                                    : "gpt-4o-mini"));
+            }
         }
         /* 已将所有所需字段值拷贝到 task 本地缓冲，快照引用可立即归还 */
         ai_config_release(cfg);

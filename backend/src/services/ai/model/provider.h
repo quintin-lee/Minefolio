@@ -29,6 +29,12 @@ int ai_model_build_chat_url(const ai_provider_t* provider, char* out_url, size_t
 int
 ai_model_test_provider(const ai_provider_t* provider, const char* model, char* out_msg, size_t sz);
 
+/**
+ * @brief 解析服务商有效 API Key（优先 provider->api_key，回退 config_secret_get("AI_API_KEY")）
+ * @return 0 成功读取到非空密钥，-1 未配置（调用方使用完须 explicit_bzero 清零 out_buf）
+ */
+int ai_provider_resolve_api_key(const ai_provider_t* provider, char* out_buf, size_t out_sz);
+
 #ifdef __cplusplus
 }
 #endif

@@ -227,11 +227,12 @@ exec_propose_daily_expense(const ai_tool_t*         tool,
         date = date_buf;
     }
 
+    int64_t       ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
     int64_t       matched_asset_id = 0;
     char          matched_asset_name[128] = "";
     int64_t       total_assets = 0;
-    csilk_json_t* assets =
-        mf_ai_repo_asset_list(ctx->pool, ctx->user_id, 1, 100, NULL, &total_assets);
+    csilk_json_t* assets = mf_ai_repo_asset_list_ledger(
+        ctx->pool, ctx->user_id, ledger_id, 1, 100, NULL, &total_assets);
     if (assets && csilk_json_is_array(assets)) {
         size_t asz = csilk_json_array_size(assets);
         for (size_t i = 0; i < asz; i++) {
@@ -517,7 +518,8 @@ exec_propose_update_daily_expense(const ai_tool_t*         tool,
     const char* in_asset_name = args ? csilk_json_get_string(args, "asset_name") : NULL;
     if ((args && db_get_int(args, "asset_id") > 0) || (in_asset_name && in_asset_name[0])) {
         int64_t       tot = 0;
-        csilk_json_t* assets = mf_ai_repo_asset_list(ctx->pool, ctx->user_id, 1, 200, NULL, &tot);
+        csilk_json_t* assets =
+            mf_ai_repo_asset_list_ledger(ctx->pool, ctx->user_id, cur_lid, 1, 200, NULL, &tot);
         bool          found_a = false;
         if (assets && csilk_json_is_array(assets)) {
             for (size_t i = 0; i < csilk_json_array_size(assets); i++) {

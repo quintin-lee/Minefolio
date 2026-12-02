@@ -177,7 +177,26 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
     bool        is_anthropic = (driver && strcmp(driver, "anthropic") == 0);
     bool        is_ollama = (driver && strcmp(driver, "ollama") == 0);
 
-    if (!prov || (!is_ollama && prov->api_key[0] == '\0')) {
+    ai_privacy_mode_t eff_pm = ai_privacy_mode_effective(
+        ai_privacy_mode_from_env(),
+        ai_privacy_mode_parse(cfg ? cfg->privacy_mode : NULL),
+        AI_PRIVACY_FULL);
+    if (eff_pm == AI_PRIVACY_RATIO_ONLY && !is_ollama) {
+        if (cfg) {
+            ai_config_release(cfg);
+        }
+        receipt_set_err(
+            err_buf,
+            err_cap,
+            "纯比例隐私模式下禁止将票据原图发送至云端大模型，请切换本地 Ollama 或调整隐私模式");
+        return NULL;
+    }
+
+    char resolved_key[512] = {0};
+    bool has_key =
+        (prov && ai_provider_resolve_api_key(prov, resolved_key, sizeof(resolved_key)) == 0);
+    if (!prov || (!is_ollama && !has_key)) {
+        explicit_bzero(resolved_key, sizeof(resolved_key));
         if (cfg) {
             ai_config_release(cfg);
         }
@@ -301,6 +320,7 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
     char resolve_entry[320] = {0};
     if (mf_http_validate_and_resolve_url(
             url, sizeof(url), is_ollama, false, resolve_entry, sizeof(resolve_entry)) != 0) {
+        explicit_bzero(resolved_key, sizeof(resolved_key));
         free(req_json_str);
         ai_config_release(cfg);
         receipt_set_err(err_buf, err_cap, "视觉模型端点 URL 校验失败");
@@ -309,6 +329,7 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
 
     CURL* curl = curl_easy_init();
     if (!curl) {
+        explicit_bzero(resolved_key, sizeof(resolved_key));
         free(req_json_str);
         ai_config_release(cfg);
         receipt_set_err(err_buf, err_cap, "初始化网络客户端失败");
@@ -319,16 +340,17 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
     headers = curl_slist_append(headers, "Content-Type: application/json");
     if (is_anthropic) {
         char key_hdr[600];
-        snprintf(key_hdr, sizeof(key_hdr), "x-api-key: %s", prov->api_key);
+        snprintf(key_hdr, sizeof(key_hdr), "x-api-key: %s", resolved_key);
         headers = curl_slist_append(headers, key_hdr);
         headers = curl_slist_append(headers, "anthropic-version: 2023-06-01");
         explicit_bzero(key_hdr, sizeof(key_hdr));
-    } else if (prov->api_key[0] != '\0') {
+    } else if (has_key && resolved_key[0] != '\0') {
         char auth_header[600];
-        snprintf(auth_header, sizeof(auth_header), "Authorization: Bearer %s", prov->api_key);
+        snprintf(auth_header, sizeof(auth_header), "Authorization: Bearer %s", resolved_key);
         headers = curl_slist_append(headers, auth_header);
         explicit_bzero(auth_header, sizeof(auth_header));
     }
+    explicit_bzero(resolved_key, sizeof(resolved_key));
 
     mf_curl_buf_t resp_buf = {
         .data = malloc(16384), .size = 0, .cap = 16384, .max_bytes = MF_CURL_MAX_4MB};
@@ -529,12 +551,13 @@ receipt_scan_task_fn(void*   pool,
 }
 
 int64_t
-receipt_usecase_scan_submit(void*       pool,
-                            int64_t     user_id,
-                            const char* image_url,
-                            const char* model_override,
-                            const char* provider_override,
-                            bool*       out_deduplicated)
+receipt_usecase_scan_submit_ledger(void*       pool,
+                                   int64_t     user_id,
+                                   int64_t     ledger_id,
+                                   const char* image_url,
+                                   const char* model_override,
+                                   const char* provider_override,
+                                   bool*       out_deduplicated)
 {
     if (!pool || user_id <= 0 || !image_url || !image_url[0]) {
         return -1;
@@ -559,7 +582,7 @@ receipt_usecase_scan_submit(void*       pool,
     bool    dedup = false;
     int64_t task_id = mf_async_task_submit((csilk_db_pool_t*)pool,
                                            user_id,
-                                           0,
+                                           ledger_id > 0 ? ledger_id : 0,
                                            "receipt_scan",
                                            NULL,
                                            "正在排队识别票据图片",
@@ -571,4 +594,16 @@ receipt_usecase_scan_submit(void*       pool,
         *out_deduplicated = dedup;
     }
     return task_id;
+}
+
+int64_t
+receipt_usecase_scan_submit(void*       pool,
+                            int64_t     user_id,
+                            const char* image_url,
+                            const char* model_override,
+                            const char* provider_override,
+                            bool*       out_deduplicated)
+{
+    return receipt_usecase_scan_submit_ledger(
+        pool, user_id, 0, image_url, model_override, provider_override, out_deduplicated);
 }

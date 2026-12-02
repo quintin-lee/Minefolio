@@ -1,4 +1,5 @@
 #include "services/ai/model/provider.h"
+#include "config/secret.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
@@ -99,4 +100,29 @@ ai_model_test_provider(const ai_provider_t* provider, const char* model, char* o
         snprintf(out_msg, sz, "服务商配置就绪: %s", provider->name);
     }
     return 0;
+}
+
+int
+ai_provider_resolve_api_key(const ai_provider_t* provider, char* out_buf, size_t out_sz)
+{
+    if (!out_buf || out_sz == 0) {
+        return -1;
+    }
+    explicit_bzero(out_buf, out_sz);
+    if (!provider) {
+        return -1;
+    }
+    if (provider->api_key[0] != '\0') {
+        snprintf(out_buf, out_sz, "%s", provider->api_key);
+        return (out_buf[0] != '\0') ? 0 : -1;
+    }
+    const char* sec = config_secret_get("AI_API_KEY", out_buf, out_sz);
+    if (sec && sec[0] != '\0') {
+        if (sec != out_buf) {
+            snprintf(out_buf, out_sz, "%s", sec);
+        }
+        return 0;
+    }
+    explicit_bzero(out_buf, out_sz);
+    return -1;
 }

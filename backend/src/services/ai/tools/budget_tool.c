@@ -6,12 +6,26 @@
 #include "infrastructure/repositories/ai_repo_impl.h"
 #include "infrastructure/repositories/budget_repo_impl.h"
 #include "common/db.h"
+#include "common/ledger_utils.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include "services/ai/tools/budget_tool_internal.h"
+
+static bool
+budget_has_editor_role(csilk_db_pool_t* pool, int64_t ledger_id, int64_t user_id)
+{
+    if (!pool || ledger_id <= 0 || user_id <= 0) {
+        return false;
+    }
+    char role[32] = {0};
+    if (!ledger_get_user_role(pool, ledger_id, user_id, role, sizeof(role))) {
+        return false;
+    }
+    return (strcmp(role, "owner") == 0 || strcmp(role, "editor") == 0);
+}
 
 static int
 days_in_month(int y, int m)
@@ -471,6 +485,9 @@ exec_propose_set_budget(const ai_tool_t*         tool,
     }
 
     int64_t ledger_id = ai_tool_resolve_ledger_id(ctx, args, true);
+    if (!budget_has_editor_role(ctx->pool, ledger_id, ctx->user_id)) {
+        return ai_tool_json_error("Forbidden: 需要账本 owner/editor 权限才能设置预算", 1004);
+    }
     int64_t cid = 0;
     char    cname[128] = {0};
     if (!resolve_budget_category(ctx, cid_in, cname_in, &cid, cname, sizeof(cname))) {
@@ -543,6 +560,9 @@ exec_confirm_proposed_set_budget(const ai_tool_t*         tool,
     if (ledger_id <= 0) {
         ledger_id = ai_tool_resolve_ledger_id(ctx, args, true);
     }
+    if (!budget_has_editor_role(ctx->pool, ledger_id, ctx->user_id)) {
+        return ai_tool_json_error("Forbidden: 需要账本 owner/editor 权限才能设置预算", 1004);
+    }
 
     int64_t out_id = 0;
     if (mf_budget_repo_upsert(ctx->pool, ctx->user_id, ledger_id, cid, limit, thr, note, &out_id) !=
@@ -587,7 +607,15 @@ exec_propose_delete_budget(const ai_tool_t*         tool,
         return ai_tool_json_error("预算配置不存在", 1003);
     }
 
-    int64_t     bid = db_get_int(cur, "id");
+    int64_t bid = db_get_int(cur, "id");
+    int64_t cur_lid = db_get_int(cur, "ledger_id");
+    if (cur_lid <= 0) {
+        cur_lid = ledger_id;
+    }
+    if (!budget_has_editor_role(ctx->pool, cur_lid, ctx->user_id)) {
+        csilk_json_free(cur);
+        return ai_tool_json_error("Forbidden: 需要账本 owner/editor 权限才能删除预算", 1004);
+    }
     const char* cname = csilk_json_get_string(cur, "category_name")
                             ? csilk_json_get_string(cur, "category_name")
                             : "月度预算";
@@ -632,7 +660,15 @@ exec_confirm_proposed_delete_budget(const ai_tool_t*         tool,
         return verr;
     }
 
-    int64_t id = db_get_int(args, "id");
+    int64_t       id = db_get_int(args, "id");
+    csilk_json_t* cur = mf_budget_repo_get_by_id(ctx->pool, ctx->user_id, id);
+    if (cur) {
+        int64_t cur_lid = db_get_int(cur, "ledger_id");
+        csilk_json_free(cur);
+        if (cur_lid > 0 && !budget_has_editor_role(ctx->pool, cur_lid, ctx->user_id)) {
+            return ai_tool_json_error("Forbidden: 需要账本 owner/editor 权限才能删除预算", 1004);
+        }
+    }
     if (mf_budget_repo_delete_by_id(ctx->pool, ctx->user_id, id) != 0) {
         return ai_tool_json_error("预算条目不存在或无权限", 1003);
     }

@@ -508,6 +508,7 @@ mf_mcp_stdio_call(mf_mcp_client_t* c, const char* request_json, char* out_err, s
                 "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
                 "TERM=dumb",
                 NULL};
+            (void)signal(SIGPIPE, SIG_DFL);
             execve(argv[0], argv, envp ? (char* const*)envp : safe_fallback_env);
             _exit(127);
         }

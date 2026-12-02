@@ -234,11 +234,14 @@ ai_config_save(const char* path, const ai_config_t* cfg)
 
     FILE* f = fopen(path, "w");
     if (!f) {
+        explicit_bzero(json, slen);
         free(json);
         return -1;
     }
+    (void)chmod(path, 0600);
     fwrite(json, 1, slen, f);
     fclose(f);
+    explicit_bzero(json, slen);
     free(json);
     return 0;
 }
@@ -256,6 +259,7 @@ ai_config_free(ai_config_t* cfg)
     }
     if (cfg->providers) {
         for (int i = 0; i < cfg->provider_count; i++) {
+            explicit_bzero(cfg->providers[i].api_key, sizeof(cfg->providers[i].api_key));
             free_string_array(cfg->providers[i].models);
         }
         free(cfg->providers);

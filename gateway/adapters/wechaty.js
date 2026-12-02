@@ -15,6 +15,13 @@
 
 const { handleImMessage } = require('../index.js');
 
+function redactLogText(text) {
+  if (/^\s*\/bind(?:\s|$)/i.test(text)) {
+    return '/bind [REDACTED]';
+  }
+  return text;
+}
+
 async function createWechatyBot({ puppet, getBindToken, token, log }) {
   let wechaty;
   try {
@@ -45,8 +52,10 @@ async function createWechatyBot({ puppet, getBindToken, token, log }) {
       if (!text) return;
       const bindToken = await getBindToken(imUserId);
       const reply = await handleImMessage('wechat', imUserId, text, bindToken);
-      logger.info('wechat', imUserId, '<-', text, '->', reply);
-      await msg.say(reply);
+      logger.info('wechat', imUserId, '<-', redactLogText(text), '->', reply);
+      if (reply) {
+        await msg.say(reply);
+      }
     } catch (e) {
       logger.warn('message handler error', e && e.message);
     }

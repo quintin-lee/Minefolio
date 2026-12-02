@@ -22,6 +22,7 @@
 #include "services/ai/policy/risk.h"
 #include "services/ai/policy/permission.h"
 #include "services/ai/policy/audit.h"
+#include "domain/auth/repository.h"
 #include "common/db.h"
 
 #include <stdio.h>
@@ -527,6 +528,10 @@ mcp_bridge_dispatch(const ai_tool_context_t* ctx, const char* tool_name, const c
     if (!server.enabled) {
         return mcp_err_response("mcp_server_disabled", NULL);
     }
+    if (server.transport == MCP_TRANSPORT_STDIO && ctx->pool &&
+        !mf_auth_repo_is_instance_admin(ctx->pool, ctx->user_id)) {
+        return mcp_err_response("mcp_permission_denied", "stdio MCP server requires admin privilege");
+    }
 
     /* 4. R-MCP 策略评估：按缓存 risk_level + mutation 需求权限 */
     mf_mcp_server_tool_t* cached = NULL;
@@ -737,6 +742,13 @@ mcp_bridge_refresh_server(
     if (find_rc < 0) {
         if (out_err) {
             *out_err = strdup("mcp_server_lookup_failed");
+        }
+        return -1;
+    }
+    if (server.transport == MCP_TRANSPORT_STDIO &&
+        !mf_auth_repo_is_instance_admin(pool, user_id)) {
+        if (out_err) {
+            *out_err = strdup("stdio MCP server requires admin privilege");
         }
         return -1;
     }

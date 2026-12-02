@@ -71,6 +71,10 @@ wechat_push_service_send_cancellable(const push_channel_config_t* cfg,
         set_err(err_buf, err_len, "Invalid arguments: cfg or title is null");
         return -1;
     }
+    if (strpbrk(cfg->secret_key, "\r\n") != NULL || strpbrk(cfg->webhook_url, "\r\n") != NULL) {
+        set_err(err_buf, err_len, "Invalid secret_key or webhook_url control characters");
+        return -1;
+    }
     if (is_alive_fn && !is_alive_fn(alive_ctx)) {
         set_err(err_buf, err_len, "测试请求已取消");
         return -1;

@@ -42,7 +42,7 @@ ai_audit_log(const ai_audit_record_t* record)
 
     /* 安全防线：确保不会记录任何可能包含 "token" 或 "secret" 的明文 */
     if (strstr(entry.result_summary, "token") || strstr(entry.result_summary, "secret") ||
-        strstr(entry.result_summary, "mf_v2.")) {
+        strstr(entry.result_summary, "mf_v2.") || strstr(entry.result_summary, "mf_batch_v1.")) {
         snprintf(entry.result_summary, sizeof(entry.result_summary), "%s", "[REDACTED_SECRET]");
     }
 

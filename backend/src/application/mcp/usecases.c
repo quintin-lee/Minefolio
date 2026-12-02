@@ -201,7 +201,14 @@ mf_mcp_usecase_create(void*                      pool,
         out_res = &local;
     }
 
-    int rc = validate_secret_ref_cmd(pool, cmd->user_id, cmd->secret_ref, out_res);
+    int rc = 0;
+    if (cmd->transport && strcmp(cmd->transport, "stdio") == 0 &&
+        !mf_auth_repo_is_instance_admin(pool, cmd->user_id)) {
+        out_res->code = 1004;
+        snprintf(out_res->message, sizeof(out_res->message), "仅实例管理员允许配置 stdio MCP 服务器");
+        return -1;
+    }
+    rc = validate_secret_ref_cmd(pool, cmd->user_id, cmd->secret_ref, out_res);
     if (rc != 0) {
         return rc;
     }
@@ -254,7 +261,14 @@ mf_mcp_usecase_update(void* pool, const mf_mcp_update_cmd_t* cmd, mf_mcp_usecase
         out_res = &local;
     }
 
-    int rc = validate_secret_ref_cmd(pool, cmd->user_id, cmd->secret_ref, out_res);
+    int rc = 0;
+    if (cmd->transport && strcmp(cmd->transport, "stdio") == 0 &&
+        !mf_auth_repo_is_instance_admin(pool, cmd->user_id)) {
+        out_res->code = 1004;
+        snprintf(out_res->message, sizeof(out_res->message), "仅实例管理员允许配置 stdio MCP 服务器");
+        return -1;
+    }
+    rc = validate_secret_ref_cmd(pool, cmd->user_id, cmd->secret_ref, out_res);
     if (rc != 0) {
         return rc;
     }

@@ -139,6 +139,7 @@ ai_chat_handler(csilk_ctx_t* c)
     /* 编辑重发：截断该消息（含）之后的历史后再落库新内容；缺省 0 表示不截断 */
     int64_t truncate_from_id = db_get_int(body, "truncate_from_id");
     double  req_temperature = db_get_num(body, "temperature");
+    bool    has_req_temperature = (csilk_json_get(body, "temperature") != NULL);
     int     req_max_tokens = (int)db_get_int(body, "max_tokens");
     double  req_top_p = db_get_num(body, "top_p");
 
@@ -255,12 +256,13 @@ ai_chat_handler(csilk_ctx_t* c)
      * default_model 是用户实际选定的模型；models[0] 仅是供应商模型列表首项，
      * 常为不可用/旧模型（如 01-ai/yi-large），直接命中会 404。 */
     const char* model_sel =
-        model_override ? model_override
-                       : (cfg->default_model[0] ? cfg->default_model
-                                                : ((prov->models && prov->model_count > 0 &&
-                                                    prov->models[0] && prov->models[0][0])
-                                                       ? prov->models[0]
-                                                       : "default"));
+        (model_override && model_override[0])
+            ? model_override
+            : (cfg->default_model[0] ? cfg->default_model
+                                     : ((prov->models && prov->model_count > 0 &&
+                                         prov->models[0] && prov->models[0][0])
+                                            ? prov->models[0]
+                                            : "default"));
     if (!model_sel) {
         model_sel = "default";
     }
@@ -407,7 +409,10 @@ ai_chat_handler(csilk_ctx_t* c)
     csilk_json_add_string(rctx.metadata, "privacy_mode", ai_privacy_mode_to_string(effective_mode));
     snprintf(rctx.provider_id, sizeof(rctx.provider_id), "%s", prov->id);
     snprintf(rctx.model_name, sizeof(rctx.model_name), "%s", model_buf);
-    rctx.temperature = (req_temperature > 0.0) ? req_temperature : 0.7;
+    rctx.temperature =
+        has_req_temperature
+            ? (req_temperature < 0.0 ? 0.0 : (req_temperature > 2.0 ? 2.0 : req_temperature))
+            : 0.7;
     rctx.max_tokens = req_max_tokens;
     rctx.top_p = req_top_p;
     if (!has_enable_thinking) {
