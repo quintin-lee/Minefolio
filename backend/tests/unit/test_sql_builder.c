@@ -213,10 +213,51 @@ test_sticky_overflow_sql_params_arena(void)
     }
 }
 
+static void
+test_end_of_day_bound(void)
+{
+    char out[20];
+
+    const char* day = mf_sql_end_of_day("2026-10-01", out);
+    assert(strcmp(day, "2026-10-01 23:59:59") == 0);
+    assert(day == out);
+
+    const char* stamp = "2026-10-01 14:30:00";
+    assert(mf_sql_end_of_day(stamp, out) == stamp);
+
+    assert(mf_sql_end_of_day(NULL, out) == NULL);
+    assert(strcmp(mf_sql_end_of_day("", out), "") == 0);
+    const char* bad10 = "2026/10/01";
+    assert(mf_sql_end_of_day(bad10, out) == bad10);
+
+    mf_sql_clause_t cl;
+    mf_sql_clause_init(&cl);
+    {
+        char short_date[16];
+        snprintf(short_date, sizeof(short_date), "2026-10-01");
+        mf_sql_clause_append(&cl, " AND d <= ?");
+        mf_sql_clause_bind_end_of_day(&cl, short_date);
+        memset(short_date, 'X', sizeof(short_date));
+    }
+
+    char             sql[128];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb, "SELECT 1 WHERE 1=1");
+    mf_sql_append_clause(&qb, &cl);
+    mf_sql_bind_end_of_day(&qb, "2026-10-02");
+    assert(mf_sql_ok(&qb));
+    assert(mf_sql_param_count(&qb) == 2);
+    const char** p = mf_sql_params(&qb);
+    assert(strcmp(p[0], "2026-10-01 23:59:59") == 0);
+    assert(strcmp(p[1], "2026-10-02 23:59:59") == 0);
+}
+
 int
 main(void)
 {
     printf("Running test_sql_builder...\n");
+    test_end_of_day_bound();
     test_basic_build_and_types();
     test_clause_reuse_with_leading_select_params();
     test_bind_str_copy_loop_isolation();

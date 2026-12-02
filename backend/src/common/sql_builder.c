@@ -259,6 +259,17 @@ mf_sql_bind_str_copy(mf_sql_builder_t* b, const char* val)
 }
 
 void
+mf_sql_bind_end_of_day(mf_sql_builder_t* b, const char* date)
+{
+    if (!b) {
+        return;
+    }
+    char       out[20];
+    sql_core_t c = builder_core(b);
+    core_bind_str_copy(&c, mf_sql_end_of_day(date, out));
+}
+
+void
 mf_sql_bind_i64(mf_sql_builder_t* b, int64_t val)
 {
     if (!b) {
@@ -421,6 +432,17 @@ mf_sql_clause_bind_str_copy(mf_sql_clause_t* cl, const char* val)
 }
 
 void
+mf_sql_clause_bind_end_of_day(mf_sql_clause_t* cl, const char* date)
+{
+    if (!cl) {
+        return;
+    }
+    char       out[20];
+    sql_core_t c = clause_core(cl);
+    core_bind_str_copy(&c, mf_sql_end_of_day(date, out));
+}
+
+void
 mf_sql_clause_bind_i64(mf_sql_clause_t* cl, int64_t val)
 {
     if (!cl) {
@@ -496,4 +518,14 @@ mf_sql_append_clause(mf_sql_builder_t* b, const mf_sql_clause_t* cl)
             core_bind_str(&bc, p);
         }
     }
+}
+
+const char*
+mf_sql_end_of_day(const char* date, char out[20])
+{
+    if (date == NULL || strlen(date) != 10 || date[4] != '-' || date[7] != '-') {
+        return date;
+    }
+    snprintf(out, 20, "%s 23:59:59", date);
+    return out;
 }

@@ -77,3 +77,22 @@ void mf_sql_clause_append_in_i64(mf_sql_clause_t* c, const int64_t* ids, int cou
 void mf_sql_clause_append_in_str(mf_sql_clause_t* c, const char* const* vals, int count);
 
 void mf_sql_append_clause(mf_sql_builder_t* b, const mf_sql_clause_t* c);
+
+/**
+ * Normalize an inclusive end-date bound so that records carrying a time on the
+ * same day are not excluded.
+ *
+ *   "2026-10-01"          -> "2026-10-01 23:59:59"
+ *   "2026-10-01 14:30:00" -> unchanged (caller supplied an explicit time)
+ *   NULL / empty          -> unchanged
+ *
+ * The returned pointer is `out` for date-only inputs and `date` otherwise.
+ * Prefer `mf_sql_bind_end_of_day` / `mf_sql_clause_bind_end_of_day` (which copy
+ * into the builder/clause arena) so callers never retain a dangling pointer to
+ * a block-scoped `out` buffer. If calling `mf_sql_end_of_day` directly, pair it
+ * with `mf_sql_*_bind_str_copy` or keep `out` alive until query execution.
+ */
+const char* mf_sql_end_of_day(const char* date, char out[20]);
+
+void mf_sql_bind_end_of_day(mf_sql_builder_t* b, const char* date);
+void mf_sql_clause_bind_end_of_day(mf_sql_clause_t* c, const char* date);
