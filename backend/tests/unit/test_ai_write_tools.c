@@ -418,6 +418,80 @@ test_tx_and_asset_and_budget_and_dca(csilk_db_pool_t* pool, ai_tool_context_t* c
     printf("  [OK] all transaction/asset/budget/goal/DCA loops passed\n");
 }
 
+static void
+test_ledger_isolation_and_rbac_guards(csilk_db_pool_t* pool)
+{
+    /* User 1 owns a second ledger (3) with account 300, asset 301, expense 302, budget 303 */
+    assert(csilk_db_exec(pool,
+                         "INSERT INTO ledgers (id, name, owner_id, currency, is_default) VALUES "
+                         "(3, '副账本', 1, 'CNY', 0)") == 0);
+    assert(csilk_db_exec(pool,
+                         "INSERT INTO ledger_members (ledger_id, user_id, role) VALUES "
+                         "(3, 1, 'owner')") == 0);
+    assert(csilk_db_exec(pool,
+                         "INSERT INTO accounts (id, user_id, ledger_id, name, institution) VALUES "
+                         "(300, 1, 3, '副账户', 'cash_wallet')") == 0);
+    assert(csilk_db_exec(
+               pool,
+               "INSERT INTO assets (id, user_id, category_id, account_id, ledger_id, name, "
+               "current_value, quantity, cost_basis, net_value, currency) VALUES "
+               "(301, 1, 10, 300, 3, '副钱包', 2000.0, 1.0, 2000.0, 2000.0, 'CNY')") == 0);
+    assert(csilk_db_exec(
+               pool,
+               "INSERT INTO daily_expenses (id, user_id, ledger_id, category_id, asset_id, "
+               "expense_type, amount, currency, expense_date, note) VALUES "
+               "(302, 1, 3, 12, 301, 'expense', 50.0, 'CNY', '2026-12-01', 'cross')") == 0);
+    assert(csilk_db_exec(pool,
+                         "INSERT INTO budgets (id, user_id, ledger_id, category_id, "
+                         "monthly_limit) VALUES (303, 1, 3, 12, 500.0)") == 0);
+
+    /* Active context scoped to ledger 1 must reject cross-ledger modify/delete proposals */
+    ai_tool_context_t* ctx = ai_tool_context_create(pool, 1, 999, NULL);
+    assert(ctx != NULL);
+    csilk_json_add_int(ctx->metadata, "ledger_id", 1);
+
+    csilk_json_t* ea = csilk_json_object();
+    csilk_json_add_number(ea, "expense_id", 302);
+    csilk_json_add_number(ea, "amount", 99);
+    csilk_json_t* er = call_tool_json(ctx, "propose_update_daily_expense", ea);
+    csilk_json_free(ea);
+    assert(csilk_json_get_int(er, "code") == 1004);
+    csilk_json_free(er);
+
+    csilk_json_t* ed = csilk_json_object();
+    csilk_json_add_number(ed, "expense_id", 302);
+    csilk_json_t* edr = call_tool_json(ctx, "propose_delete_daily_expense", ed);
+    csilk_json_free(ed);
+    assert(csilk_json_get_int(edr, "code") == 1004);
+    csilk_json_free(edr);
+
+    csilk_json_t* aa = csilk_json_object();
+    csilk_json_add_number(aa, "asset_id", 301);
+    csilk_json_add_string(aa, "name", "Hijack");
+    csilk_json_t* ar = call_tool_json(ctx, "propose_update_asset", aa);
+    csilk_json_free(aa);
+    assert(csilk_json_get_int(ar, "code") == 1004);
+    csilk_json_free(ar);
+
+    csilk_json_t* ad = csilk_json_object();
+    csilk_json_add_number(ad, "asset_id", 301);
+    csilk_json_t* adr = call_tool_json(ctx, "propose_delete_asset", ad);
+    csilk_json_free(ad);
+    assert(csilk_json_get_int(adr, "code") == 1004);
+    csilk_json_free(adr);
+
+    csilk_json_t* bd = csilk_json_object();
+    csilk_json_add_number(bd, "budget_id", 303);
+    csilk_json_add_number(bd, "ledger_id", 1);
+    csilk_json_t* bdr = call_tool_json(ctx, "propose_delete_budget", bd);
+    csilk_json_free(bd);
+    assert(csilk_json_get_int(bdr, "code") == 1004);
+    csilk_json_free(bdr);
+
+    ai_tool_context_free(ctx);
+    printf("  [OK] cross-ledger update/delete isolation guards passed\n");
+}
+
 int
 main(void)
 {
@@ -433,6 +507,7 @@ main(void)
     test_registry_invariants();
     test_expense_update_delete_loop(pool, ctx);
     test_tx_and_asset_and_budget_and_dca(pool, ctx);
+    test_ledger_isolation_and_rbac_guards(pool);
 
     ai_tool_context_free(ctx);
     csilk_db_pool_free(pool);

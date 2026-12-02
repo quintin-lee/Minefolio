@@ -443,7 +443,12 @@ exec_propose_update_daily_expense(const ai_tool_t*         tool,
         return ai_tool_json_error("日常收支记录不存在或无权限", 1003);
     }
 
-    int64_t     cur_lid = db_get_int(cur, "ledger_id");
+    int64_t cur_lid = db_get_int(cur, "ledger_id");
+    char*   gerr = ai_tool_guard_record_access(ctx, args, cur_lid, db_get_int(cur, "account_id"));
+    if (gerr) {
+        csilk_json_free(cur);
+        return gerr;
+    }
     const char* cur_type = csilk_json_get_string(cur, "expense_type")
                                ? csilk_json_get_string(cur, "expense_type")
                                : "expense";
@@ -602,6 +607,26 @@ exec_confirm_proposed_update_expense(const ai_tool_t*         tool,
         return verr;
     }
 
+    int64_t       exp_id = db_get_int(args, "id");
+    csilk_json_t* cur = mf_ai_repo_daily_expense_get(ctx->pool, ctx->user_id, exp_id);
+    if (!cur) {
+        return ai_tool_json_error("日常收支记录不存在或无权限", 1003);
+    }
+    int64_t cur_lid = db_get_int(cur, "ledger_id");
+    int64_t cur_acc_id = db_get_int(cur, "account_id");
+    csilk_json_free(cur);
+    char* gerr = ai_tool_guard_record_access(ctx, args, cur_lid, cur_acc_id);
+    if (gerr) {
+        return gerr;
+    }
+    int64_t new_asset_id = db_get_int(args, "asset_id");
+    if (new_asset_id > 0) {
+        gerr = ai_tool_guard_asset_access(ctx, args, cur_lid, new_asset_id);
+        if (gerr) {
+            return gerr;
+        }
+    }
+
     update_daily_expense_cmd_t cmd = {
         .user_id = ctx->user_id,
         .ledger_id = db_get_int(args, "ledger_id"),
@@ -650,7 +675,12 @@ exec_propose_delete_daily_expense(const ai_tool_t*         tool,
         return ai_tool_json_error("日常收支记录不存在或无权限", 1003);
     }
 
-    int64_t     cur_lid = db_get_int(cur, "ledger_id");
+    int64_t cur_lid = db_get_int(cur, "ledger_id");
+    char*   gerr = ai_tool_guard_record_access(ctx, args, cur_lid, db_get_int(cur, "account_id"));
+    if (gerr) {
+        csilk_json_free(cur);
+        return gerr;
+    }
     const char* cur_type = csilk_json_get_string(cur, "expense_type")
                                ? csilk_json_get_string(cur, "expense_type")
                                : "expense";
@@ -716,8 +746,19 @@ exec_confirm_proposed_delete_expense(const ai_tool_t*         tool,
         return verr;
     }
 
-    int64_t                        id = db_get_int(args, "id");
-    int64_t                        ledger_id = db_get_int(args, "ledger_id");
+    int64_t       id = db_get_int(args, "id");
+    csilk_json_t* cur = mf_ai_repo_daily_expense_get(ctx->pool, ctx->user_id, id);
+    if (!cur) {
+        return ai_tool_json_error("日常收支记录不存在或无权限", 1003);
+    }
+    int64_t cur_lid = db_get_int(cur, "ledger_id");
+    int64_t cur_acc_id = db_get_int(cur, "account_id");
+    csilk_json_free(cur);
+    char* gerr = ai_tool_guard_record_access(ctx, args, cur_lid, cur_acc_id);
+    if (gerr) {
+        return gerr;
+    }
+    int64_t ledger_id = db_get_int(args, "ledger_id");
     daily_expense_usecase_result_t ures = {0};
     if (daily_expense_usecase_delete(ctx->pool, ctx->user_id, ledger_id, id, &ures) != 0 ||
         ures.code != 0) {

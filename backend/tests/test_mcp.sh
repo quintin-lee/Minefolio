@@ -96,6 +96,7 @@ cat > "$TMP_DIR/ai.json" <<EOF
 EOF
 export AI_CONFIG="$TMP_DIR/ai.json"
 export MINEFOLIO_MCP_ALLOW_LOCAL=1
+export MINEFOLIO_AI_ALLOW_LOCAL=1
 export TEST_JWT_SECRET="test-jwt-secret-for-mcp-1234567890"
 db_start_server "$PORT" "$BUILD_DIR" "$SERVER_LOG"
 

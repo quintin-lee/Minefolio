@@ -393,7 +393,8 @@ im_bot_usecase_bind(void*          pool,
     if (mf_auth_repo_get_by_id(db_pool, user_id, &user) == 0) {
         token_version = (int)user.token_version;
     }
-    char* long_token = jwt_generate_im_bind_token(c, user_id, token_version, 365 * 86400);
+    char* long_token =
+        jwt_generate_im_chat_token(c, user_id, token_version, platform, im_user_id, 365 * 86400);
     if (long_token) {
         csilk_json_add_string(data, "bind_token", long_token);
         free(long_token);
@@ -475,7 +476,8 @@ im_bot_usecase_bind_auth(void*          pool,
         return -1;
     }
 
-    char* bind_token = jwt_generate_im_bind_token(c, user.id, (int)user.token_version, 365 * 86400);
+    char* bind_token = jwt_generate_im_chat_token(
+        c, user.id, (int)user.token_version, platform, im_user_id, 365 * 86400);
     if (!bind_token) {
         *out_code = 500;
         snprintf(err_buf, err_cap, "生成绑定码失败");

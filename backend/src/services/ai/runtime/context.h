@@ -28,6 +28,7 @@ typedef struct {
     /* 4. 可用工具 */
     csilk_ai_tool_t* tools;
     size_t           tool_count;
+    bool             disable_tools;
 
     /* 5. 模型与超参 */
     char   provider_id[64];

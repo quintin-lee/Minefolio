@@ -1,6 +1,9 @@
 #include "services/ai/tools/tool_helpers.h"
 #include "services/ai/policy/confirmation.h"
+#include "application/account/usecases.h"
 #include "application/ai/config_provider.h"
+#include "infrastructure/repositories/account_permission_repo_impl.h"
+#include "infrastructure/repositories/asset_repo_impl.h"
 #include "common/db.h"
 #include "common/ledger_utils.h"
 #include <ctype.h>
@@ -285,4 +288,75 @@ ai_tool_detail_add(csilk_json_t* details_arr,
     csilk_json_add_string(item, "value", value ? value : "—");
     csilk_json_add_bool(item, "is_amount", is_amount);
     csilk_json_array_append(details_arr, item);
+}
+
+char*
+ai_tool_guard_record_access(const ai_tool_context_t* ctx,
+                            const csilk_json_t*      args,
+                            int64_t                  record_ledger_id,
+                            int64_t                  record_account_id)
+{
+    if (!ai_tool_ctx_valid(ctx)) {
+        return ai_tool_json_error("invalid context", 0);
+    }
+    int64_t active_lid = ai_tool_resolve_ledger_id(ctx, args, false);
+    if (active_lid > 0 && record_ledger_id > 0 && record_ledger_id != active_lid) {
+        return ai_tool_json_error("Forbidden: 目标记录不属于当前账本", 1004);
+    }
+    if (record_account_id > 0 || record_ledger_id > 0) {
+        if (account_usecase_check_permission(ctx->pool,
+                                             record_ledger_id,
+                                             ctx->user_id,
+                                             record_account_id,
+                                             MF_ACCOUNT_ACTION_WRITE_TX) != 0) {
+            return ai_tool_json_error("Forbidden: 关联账户无操作权限", 1004);
+        }
+        if (record_account_id > 0 && record_ledger_id > 0) {
+            char role[32] = {0};
+            if (ledger_get_user_role(
+                    (csilk_db_pool_t*)ctx->pool, record_ledger_id, ctx->user_id, role, sizeof(role)) &&
+                strcmp(role, "owner") != 0) {
+                csilk_json_t* perm_res = account_perm_get(
+                    (csilk_db_pool_t*)ctx->pool, record_ledger_id, record_account_id, ctx->user_id);
+                bool masked = false;
+                if (perm_res && csilk_json_array_size(perm_res) > 0) {
+                    const csilk_json_t* r = csilk_json_array_get(perm_res, 0);
+                    if (db_get_int(r, "mask_balance") != 0) {
+                        masked = true;
+                    }
+                }
+                if (perm_res) {
+                    csilk_json_free(perm_res);
+                }
+                if (masked) {
+                    return ai_tool_json_error("Forbidden: 该账户余额已被屏蔽", 1004);
+                }
+            }
+        }
+    }
+    return NULL;
+}
+
+char*
+ai_tool_guard_asset_access(const ai_tool_context_t* ctx,
+                           const csilk_json_t*      args,
+                           int64_t                  record_ledger_id,
+                           int64_t                  asset_id)
+{
+    int64_t account_id = 0;
+    int64_t eff_lid = record_ledger_id;
+    if (ctx && ctx->pool && asset_id > 0) {
+        csilk_json_t* raw_arr = asset_get_raw((csilk_db_pool_t*)ctx->pool, ctx->user_id, asset_id);
+        if (raw_arr && csilk_json_array_size(raw_arr) > 0) {
+            const csilk_json_t* a = csilk_json_array_get(raw_arr, 0);
+            account_id = db_get_int(a, "account_id");
+            if (eff_lid <= 0) {
+                eff_lid = db_get_int(a, "ledger_id");
+            }
+        }
+        if (raw_arr) {
+            csilk_json_free(raw_arr);
+        }
+    }
+    return ai_tool_guard_record_access(ctx, args, eff_lid, account_id);
 }

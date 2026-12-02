@@ -220,10 +220,14 @@ ai_news_get_or_create_digest_for_user(csilk_db_pool_t* pool,
         ai_runtime_context_init(&ctx);
         ctx.user_id = digest_uid;
         ctx.session_id = 0;
-        ctx.limits.max_iterations = 2;
+        ctx.disable_tools = true;
+        ctx.limits.max_iterations = 1;
         ctx.limits.token_budget = 8192;
         ctx.temperature = 0.3;
         ctx.max_tokens = 1024;
+        if (ctx.metadata) {
+            csilk_json_add_string(ctx.metadata, "privacy_mode", "ratio_only");
+        }
 
         /* 获取默认模型 */
         {
@@ -497,10 +501,30 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
         }
     }
 
-    /* 4. 构建 Prompt：仅传入宏观资讯与已脱敏的持仓百分比 */
-    char prompt[8192];
+    /* 4. 构建 Prompt：仅传入宏观资讯与已脱敏的持仓百分比（动态分配防止截断） */
+    const char* s_macro = macro_summary ? macro_summary : "宏观偏多震荡";
+    const char* s_sector = sector_impacts ? sector_impacts : "[]";
+    const char* s_holdings = (holdings_snapshot_str && holdings_snapshot_str[0])
+                                 ? holdings_snapshot_str
+                                 : "(无持仓数据)";
+    size_t      prompt_cap = strlen(s_macro) + strlen(s_sector) + strlen(s_holdings) + 1024;
+    char*       prompt = (char*)malloc(prompt_cap);
+    if (!prompt) {
+        if (digest) csilk_json_free(digest);
+        if (raw_assets) csilk_json_free(raw_assets);
+        if (masked_portfolio) csilk_json_free(masked_portfolio);
+        free(holdings_snapshot_str);
+        free(affected_assets_str);
+        char id_str_oom[32];
+        snprintf(id_str_oom, sizeof(id_str_oom), "%lld", (long long)report_id);
+        csilk_db_exec_param(
+            pool,
+            "UPDATE ai_news_reports SET status='error', error_msg=? WHERE id=? AND user_id=?",
+            (const char*[]){"内存不足", id_str_oom, uid_str, NULL});
+        return -1;
+    }
     snprintf(prompt,
-             sizeof(prompt),
+             prompt_cap,
              "你是一位专业的个人投资顾问。请结合今日宏观资讯与板块影响，为我的当前持仓组合生成专属"
              "投资分析报告：\n\n"
              "## 今日大盘与行业主线\n%s\n\n"
@@ -511,10 +535,9 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
              "2. **仓位与操作建议**（基于当前配置比例给出调仓、止盈或防守建议）\n"
              "3. **针对性风险提示**（当前持仓最需防范的风险因子）\n\n"
              "保持专业、严谨、客观。避免给出绝对化收益保证。",
-             macro_summary ? macro_summary : "宏观偏多震荡",
-             sector_impacts ? sector_impacts : "[]",
-             holdings_snapshot_str && holdings_snapshot_str[0] ? holdings_snapshot_str
-                                                               : "(无持仓数据)");
+             s_macro,
+             s_sector,
+             s_holdings);
 
     if (digest) {
         csilk_json_free(digest);
@@ -530,10 +553,17 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
     ai_runtime_context_init(&ctx);
     ctx.user_id = user_id;
     ctx.session_id = 0;
-    ctx.limits.max_iterations = 3;
+    ctx.disable_tools = true;
+    ctx.limits.max_iterations = 1;
     ctx.limits.token_budget = 16384;
     ctx.temperature = 0.3;
     ctx.max_tokens = 2048;
+    if (ctx.metadata) {
+        if (ledger_id > 0) {
+            csilk_json_add_int(ctx.metadata, "ledger_id", ledger_id);
+        }
+        csilk_json_add_string(ctx.metadata, "privacy_mode", "ratio_only");
+    }
 
     char model_used[128] = {0};
     {
@@ -560,6 +590,7 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
     csilk_json_t* usr = csilk_json_object();
     csilk_json_add_string(usr, "role", "user");
     csilk_json_add_string(usr, "content", prompt);
+    free(prompt);
     csilk_json_array_append(msgs, usr);
     ctx.messages = msgs;
 

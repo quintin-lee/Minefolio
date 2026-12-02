@@ -434,6 +434,19 @@ test_loop_stream_large_first_chunk(void)
     printf("PASS: test_loop_stream_large_first_chunk\n");
 }
 
+static void
+test_runtime_disable_tools_context(void)
+{
+    ai_runtime_context_t ctx;
+    ai_runtime_context_init(&ctx);
+    assert(ctx.disable_tools == false);
+    ctx.disable_tools = true;
+    ctx.limits.max_iterations = 1;
+    assert(ctx.disable_tools == true);
+    ai_runtime_context_free(&ctx);
+    printf("PASS: test_runtime_disable_tools_context\n");
+}
+
 int main(void) {
     test_runtime_error_taxonomy();
     test_runtime_limits_and_budgets();
@@ -449,6 +462,7 @@ int main(void) {
     test_runtime_thinking_callbacks();
     test_runtime_enable_thinking_context();
     test_loop_stream_large_first_chunk();
+    test_runtime_disable_tools_context();
     printf("All runtime unit and edge tests passed!\n");
     return 0;
 }

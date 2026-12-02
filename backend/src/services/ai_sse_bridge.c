@@ -1,5 +1,6 @@
 #include "services/ai_service_internal.h"
 #include "services/ai/model/provider.h"
+#include "common/http_safety.h"
 
 /**
  * @brief 发送 done 事件（携带终止原因与用量统计，供前端展示 tokens/成本/耗时）
@@ -355,6 +356,91 @@ mf_ai_sse_bridge_message_persisted(const char* role, int64_t message_id, void* u
                     payload));
 }
 
+static csilk_json_t*
+ai_sse_strip_scratch_arrays(const csilk_json_t* val, int depth)
+{
+    if (!val) {
+        return NULL;
+    }
+    if (depth > 4 || !csilk_json_is_object(val)) {
+        return csilk_json_copy(val);
+    }
+    csilk_json_t* out = csilk_json_object();
+    if (!out) {
+        return NULL;
+    }
+    size_t n = csilk_json_object_size(val);
+    for (size_t i = 0; i < n; i++) {
+        const char*   k = csilk_json_object_key(val, i);
+        csilk_json_t* child = csilk_json_object_val(val, i);
+        if (!k || !child) {
+            continue;
+        }
+        if (csilk_json_is_array(child) &&
+            (strcmp(k, "recent") == 0 || strcmp(k, "tx_recent") == 0 ||
+             strcmp(k, "grouped") == 0)) {
+            continue;
+        }
+        csilk_json_add_object(out, k, ai_sse_strip_scratch_arrays(child, depth + 1));
+    }
+    return out;
+}
+
+static char*
+ai_sse_compact_workflow_json(const char* raw_json)
+{
+    if (!raw_json || !raw_json[0]) {
+        return NULL;
+    }
+    csilk_json_t* parsed = csilk_json_parse(raw_json);
+    if (!parsed) {
+        return NULL;
+    }
+    if (!csilk_json_is_object(parsed)) {
+        csilk_json_free(parsed);
+        return NULL;
+    }
+    csilk_json_t* stripped = ai_sse_strip_scratch_arrays(parsed, 0);
+    csilk_json_free(parsed);
+    if (!stripped) {
+        return NULL;
+    }
+    char* compact = csilk_json_serialize(stripped, NULL);
+    csilk_json_free(stripped);
+    return compact;
+}
+
+static size_t
+ai_sse_utf8_clamp_len(const char* s, size_t max_bytes)
+{
+    if (!s) {
+        return 0;
+    }
+    size_t len = strlen(s);
+    if (len <= max_bytes) {
+        return len;
+    }
+    size_t cut = max_bytes;
+    while (cut > 0 && ((unsigned char)s[cut] & 0xC0) == 0x80) {
+        cut--;
+    }
+    if (cut < max_bytes && ((unsigned char)s[cut] & 0x80) != 0) {
+        unsigned char lead = (unsigned char)s[cut];
+        size_t        seq = 1;
+        if ((lead & 0xE0) == 0xC0) {
+            seq = 2;
+        } else if ((lead & 0xF0) == 0xE0) {
+            seq = 3;
+        } else if ((lead & 0xF8) == 0xF0) {
+            seq = 4;
+        }
+        if (cut + seq > max_bytes) {
+            return cut;
+        }
+    }
+    return cut;
+}
+
 int
 ai_service_stream_report(csilk_ctx_t* c,
                          int64_t      user_id,
@@ -386,9 +472,19 @@ ai_service_stream_report_ex(csilk_ctx_t* c,
     bool           has_key =
         (prov && ai_provider_resolve_api_key(prov, key_chk, sizeof(key_chk)) == 0);
     explicit_bzero(key_chk, sizeof(key_chk));
-    if (!prov || (!has_key && strcmp(prov->id, "ollama") != 0)) {
+    const char* dname = prov ? ai_model_resolve_driver(prov->id, prov->base_url) : "";
+    if (!prov || (!has_key && strcmp(dname, "ollama") != 0)) {
         ai_config_release(cfg);
         return 0;
+    }
+    if (prov->base_url[0]) {
+        char url_buf[512];
+        snprintf(url_buf, sizeof(url_buf), "%s", prov->base_url);
+        if (mf_http_validate_and_resolve_url(
+                url_buf, sizeof(url_buf), ai_provider_allow_local(dname), false, NULL, 0) != 0) {
+            ai_config_release(cfg);
+            return 0;
+        }
     }
 
     ai_privacy_mode_t effective_mode =
@@ -440,21 +536,30 @@ ai_service_stream_report_ex(csilk_ctx_t* c,
                  tm_buf.tm_min,
                  tm_buf.tm_sec);
     }
-    char  llm_prompt[16384];
-    char* masked_ctx =
-        ai_mask_workflow_context_ex(workflow_title, structured_data_json, effective_mode);
+    char* compact_ctx = ai_sse_compact_workflow_json(structured_data_json);
+    const char* ctx_in = compact_ctx ? compact_ctx : structured_data_json;
+    char*       masked_ctx = ai_mask_workflow_context_ex(workflow_title, ctx_in, effective_mode);
+    free(compact_ctx);
     if (structured_data_json && structured_data_json[0] && !masked_ctx) {
         ai_config_release(cfg);
         return 0;
     }
     const char* ctx_json = masked_ctx ? masked_ctx : "{}";
+    size_t      ctx_clamp_len = ai_sse_utf8_clamp_len(ctx_json, 65536);
+    size_t      prompt_cap = ctx_clamp_len + 1024;
+    char*       llm_prompt = (char*)malloc(prompt_cap);
+    if (!llm_prompt) {
+        free(masked_ctx);
+        ai_config_release(cfg);
+        return 0;
+    }
     snprintf(llm_prompt,
-             sizeof(llm_prompt),
+             prompt_cap,
              "【当前工作流】：%s\n"
              "【隐私脱敏模式】：%s\n"
              "【当前真实时间】：%s（服务器本地真实时间）\n\n"
              "【系统从数据库提取的用户财务上下文 JSON】：\n"
-             "%s\n\n"
+             "%.*s\n\n"
              "【指令与防幻觉要求】：\n"
              "请基于上述经服务端脱敏策略过滤的真实财务结构数据与当前时间，直接生成专业结构化的"
              "财务诊断复盘报告与优化建议。"
@@ -463,6 +568,7 @@ ai_service_stream_report_ex(csilk_ctx_t* c,
              workflow_title ? workflow_title : "智能财务工作流",
              ai_privacy_mode_to_string(effective_mode),
              now_str,
+             (int)ctx_clamp_len,
              ctx_json);
     free(masked_ctx);
 
@@ -479,6 +585,7 @@ ai_service_stream_report_ex(csilk_ctx_t* c,
     csilk_json_t* usr_msg = csilk_json_object();
     csilk_json_add_string(usr_msg, "role", "user");
     csilk_json_add_string(usr_msg, "content", llm_prompt);
+    free(llm_prompt);
     csilk_json_array_append(input_arr, usr_msg);
     ai_trace_serialize_messages(&trace, input_arr);
     csilk_json_free(input_arr);
@@ -528,6 +635,7 @@ ai_service_stream_report_ex(csilk_ctx_t* c,
         .on_tool_result = mf_ai_sse_bridge_tool_result,
         .on_error = mf_ai_sse_bridge_error,
         .on_done = mf_ai_sse_bridge_done,
+        .on_message_persisted = mf_ai_sse_bridge_message_persisted,
     };
 
     ai_runtime_context_t rctx;

@@ -243,10 +243,8 @@ mf_http_validate_and_resolve_url(const char* url,
         return -1;
     }
     size_t host_len = strlen(host);
-    while (host_len > 0 && host[host_len - 1] == '.') {
-        host[--host_len] = '\0';
-    }
-    if (host_len == 0) {
+    /* 拒绝末尾带 '.' 的 FQDN 写法：否则与 CURLOPT_URL 传入的原始含点域名在 libcurl DNS 缓存中失配 */
+    if (host_len == 0 || host[host_len - 1] == '.') {
         return -1;
     }
 

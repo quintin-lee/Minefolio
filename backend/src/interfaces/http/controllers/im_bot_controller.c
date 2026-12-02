@@ -5,6 +5,7 @@
 #include "interfaces/http/controllers/im_bot_controller.h"
 #include "application/ai/im_bot_usecases.h"
 #include "application/task/async_task_manager.h"
+#include "services/ai/policy/confirmation.h"
 #include "common/ctx.h"
 #include "common/response.h"
 #include "common/db.h"
@@ -116,6 +117,20 @@ api_im_bind(csilk_ctx_t* c)
         return;
     }
 
+    csilk_json_t* jp = (csilk_json_t*)csilk_get(c, "jwt_payload");
+    const char*   jtype = jp ? csilk_json_get_string(jp, "type") : NULL;
+    const char*   jti = jp ? csilk_json_get_string(jp, "jti") : NULL;
+    if (jtype && strcmp(jtype, "im_bind") == 0 && jti && jti[0]) {
+        char    nonce_key[64];
+        int64_t exp = (int64_t)csilk_json_get_number(jp, "exp");
+        snprintf(nonce_key, sizeof(nonce_key), "im_bind:%s", jti);
+        if (ai_confirmation_consume_custom_nonce(nonce_key, user_id, exp) != AI_CONFIRM_OK) {
+            csilk_json_free(body);
+            respond_error(c, 1004, "绑定码已被使用，请重新生成");
+            return;
+        }
+    }
+
     csilk_json_t* data = NULL;
     int           code = 0;
     char          err_buf[256] = {0};
@@ -187,6 +202,19 @@ api_im_chat(csilk_ctx_t* c)
         csilk_json_free(body);
         respond_bad_request(c, "message 不能为空");
         return;
+    }
+
+    csilk_json_t* jp = (csilk_json_t*)csilk_get(c, "jwt_payload");
+    const char*   jtype = jp ? csilk_json_get_string(jp, "type") : NULL;
+    if (jtype && strcmp(jtype, "im_chat") == 0) {
+        const char* tok_p = csilk_json_get_string(jp, "im_p");
+        const char* tok_u = csilk_json_get_string(jp, "im_u");
+        if (!tok_p || strcmp(tok_p, platform_buf) != 0 || !tok_u ||
+            strcmp(tok_u, im_user_id) != 0) {
+            csilk_json_free(body);
+            respond_error(c, 1004, "IM 令牌与当前账号不匹配");
+            return;
+        }
     }
 
     csilk_json_t* sync_data = NULL;

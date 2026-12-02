@@ -108,6 +108,23 @@ void ai_tool_detail_add(csilk_json_t* details_arr,
                         const char*   value,
                         bool          is_amount);
 
+/**
+ * @brief 校验 AI 改/删工具对目标记录（ledger_id + 关联 account_id）的账本隔离与账户 RBAC 权限
+ * @return NULL 通过校验；非 NULL 为堆分配的 JSON 错误响应（code 1004）
+ */
+char* ai_tool_guard_record_access(const ai_tool_context_t* ctx,
+                                  const csilk_json_t*      args,
+                                  int64_t                  record_ledger_id,
+                                  int64_t                  record_account_id);
+
+/**
+ * @brief 按资产 ID 自动解析关联 account_id 后执行账本隔离与账户 RBAC 权限校验
+ */
+char* ai_tool_guard_asset_access(const ai_tool_context_t* ctx,
+                                 const csilk_json_t*      args,
+                                 int64_t                  record_ledger_id,
+                                 int64_t                  asset_id);
+
 #ifdef __cplusplus
 }
 #endif

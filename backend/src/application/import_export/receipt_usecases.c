@@ -266,6 +266,7 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
     if (is_anthropic) {
         char* clean_b64 = receipt_strip_b64_newlines(parsed_img.b64_data, parsed_img.b64_len);
         if (!clean_b64) {
+            explicit_bzero(resolved_key, sizeof(resolved_key));
             csilk_json_free(parts);
             csilk_json_free(user_msg);
             csilk_json_free(messages);
@@ -312,6 +313,7 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
     csilk_json_free(req_obj);
 
     if (!req_json_str) {
+        explicit_bzero(resolved_key, sizeof(resolved_key));
         ai_config_release(cfg);
         receipt_set_err(err_buf, err_cap, "构造视觉模型请求失败");
         return NULL;
@@ -352,11 +354,18 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
     }
     explicit_bzero(resolved_key, sizeof(resolved_key));
 
-    mf_curl_buf_t resp_buf = {
-        .data = malloc(16384), .size = 0, .cap = 16384, .max_bytes = MF_CURL_MAX_4MB};
-    if (resp_buf.data) {
-        resp_buf.data[0] = '\0';
+    char* initial_buf = malloc(16384);
+    if (!initial_buf) {
+        curl_easy_cleanup(curl);
+        curl_slist_free_all(headers);
+        free(req_json_str);
+        ai_config_release(cfg);
+        receipt_set_err(err_buf, err_cap, "内存不足，无法接收识别响应");
+        return NULL;
     }
+    initial_buf[0] = '\0';
+    mf_curl_buf_t resp_buf = {
+        .data = initial_buf, .size = 0, .cap = 16384, .max_bytes = MF_CURL_MAX_4MB};
 
     struct curl_slist* resolve_list = mf_http_curl_apply_security(curl, resolve_entry, NULL, false);
     curl_easy_setopt(curl, CURLOPT_URL, url);

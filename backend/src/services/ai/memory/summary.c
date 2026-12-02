@@ -2,6 +2,7 @@
 #include "services/ai/model/provider.h"
 #include "services/ai/tools/mask.h"
 #include "common/ai_config.h"
+#include "common/http_safety.h"
 #include "infrastructure/repositories/ai_session_repo_impl.h"
 #include "services/ai_service.h"
 #include <pthread.h>
@@ -232,6 +233,17 @@ build_history_transcript(const csilk_json_t* msgs)
 }
 
 static void
+summary_task_destroy(summary_task_t* task)
+{
+    if (!task) {
+        return;
+    }
+    explicit_bzero(task->api_key, sizeof(task->api_key));
+    free(task->user_prompt);
+    free(task);
+}
+
+static void
 summary_worker(summary_task_t* task)
 {
     /* worker 全程不触库：历史读取与 prompt 构建已由触发线程完成
@@ -240,9 +252,8 @@ summary_worker(summary_task_t* task)
         csilk_ai_new(task->dname, task->api_key, task->base_url[0] ? task->base_url : NULL);
     explicit_bzero(task->api_key, sizeof(task->api_key));
     if (!inst) {
-        free(task->user_prompt);
         inflight_release(task->inflight_idx);
-        free(task);
+        summary_task_destroy(task);
         return;
     }
 
@@ -358,9 +369,8 @@ ai_summary_pool_shutdown(void)
         s_pool.head = (s_pool.head + 1) % SUMMARY_QUEUE_CAP;
         s_pool.count--;
         if (task) {
-            free(task->user_prompt);
             inflight_release(task->inflight_idx);
-            free(task);
+            summary_task_destroy(task);
         }
     }
     s_pool.initialized = false;
@@ -546,14 +556,19 @@ ai_summary_maybe_trigger(csilk_db_pool_t* pool, ai_runtime_context_t* ctx)
             }
         }
         if (prov) {
-            bool has_resolved =
+            const char* dname = ai_model_resolve_driver(prov->id, prov->base_url);
+            bool        is_ollama = (strcmp(dname, "ollama") == 0);
+            bool        has_resolved =
                 (ai_provider_resolve_api_key(prov, task->api_key, sizeof(task->api_key)) == 0);
-            if (has_resolved || strcmp(prov->id, "ollama") == 0) {
+            bool url_ok = true;
+            if (prov->base_url[0]) {
+                url_ok = (mf_http_validate_and_resolve_url(
+                              prov->base_url, 512, ai_provider_allow_local(dname), false, NULL, 0) ==
+                          0);
+            }
+            if ((has_resolved || is_ollama) && url_ok) {
                 task->has_key = 1;
-                snprintf(task->dname,
-                         sizeof(task->dname),
-                         "%s",
-                         ai_model_resolve_driver(prov->id, prov->base_url));
+                snprintf(task->dname, sizeof(task->dname), "%s", dname);
                 snprintf(task->base_url,
                          sizeof(task->base_url),
                          "%s",
@@ -573,8 +588,7 @@ ai_summary_maybe_trigger(csilk_db_pool_t* pool, ai_runtime_context_t* ctx)
         ai_config_release(cfg);
     }
     if (!task->has_key) {
-        free(task->user_prompt);
-        free(task);
+        summary_task_destroy(task);
         inflight_release(idx);
         return;
     }
@@ -582,8 +596,7 @@ ai_summary_maybe_trigger(csilk_db_pool_t* pool, ai_runtime_context_t* ctx)
     pthread_mutex_lock(&s_pool.lock);
     if (!s_pool.initialized || s_pool.shutdown || s_pool.count >= SUMMARY_QUEUE_CAP) {
         pthread_mutex_unlock(&s_pool.lock);
-        free(task->user_prompt);
-        free(task);
+        summary_task_destroy(task);
         inflight_release(idx);
         return;
     }

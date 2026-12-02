@@ -8,7 +8,9 @@
 #include "services/ai/tools/registry.h"
 #include "services/ai/tools/context.h"
 #include "services/ai/tools/batch_tool.h"
+#include "services/ai/tools/mask.h"
 #include "services/ai/policy/policy.h"
+#include "application/ai/config_provider.h"
 #include "common/response.h"
 #include "common/ctx.h"
 #include "common/db.h"
@@ -377,6 +379,22 @@ api_ai_action_confirm_batch_handler(csilk_ctx_t* c)
         return;
     }
     (void)ledger_id;
+
+    {
+        ai_privacy_mode_t cfg_m = AI_PRIVACY_FULL;
+        ai_config_t*      acfg = ai_config_acquire();
+        if (acfg) {
+            cfg_m = ai_privacy_mode_parse(acfg->privacy_mode);
+            ai_config_release(acfg);
+        }
+        ai_privacy_mode_t eff_m =
+            ai_privacy_mode_effective(ai_privacy_mode_from_env(), cfg_m, AI_PRIVACY_FULL);
+        if (eff_m == AI_PRIVACY_RATIO_ONLY) {
+            respond_error(
+                c, 1004, "当前已开启 AI 纯比例隐私模式（ratio_only），已禁止执行批量资金写入");
+            return;
+        }
+    }
 
     csilk_json_t* body = csilk_bind_json(c);
     if (!body) {

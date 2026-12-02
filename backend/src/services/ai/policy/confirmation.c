@@ -448,6 +448,17 @@ consume_nonce_atomic(const char* tok_nonce, int64_t tok_uid, int64_t tok_exp, in
 }
 
 ai_confirmation_status_t
+ai_confirmation_consume_custom_nonce(const char* nonce, int64_t user_id, int64_t expiration)
+{
+    if (!nonce || !nonce[0] || user_id <= 0) {
+        return AI_CONFIRM_ERR_FORMAT;
+    }
+    int64_t now = (int64_t)time(NULL);
+    int64_t exp = expiration > now ? expiration : (now + 300);
+    return consume_nonce_atomic(nonce, user_id, exp, now);
+}
+
+ai_confirmation_status_t
 ai_confirmation_verify_and_consume(int64_t             user_id,
                                    int64_t             session_id,
                                    const char*         tool_name,

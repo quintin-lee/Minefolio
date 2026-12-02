@@ -91,7 +91,7 @@ ai_usecase_test_connection(const csilk_json_t*  body,
 
     const char* dname = ai_model_resolve_driver(id, base_url);
     if (base_url && base_url[0]) {
-        bool allow_local = (strcmp(dname, "ollama") == 0);
+        bool allow_local = ai_provider_allow_local(dname);
         if (mf_http_validate_and_resolve_url(base_url, 512, allow_local, false, NULL, 0) != 0) {
             explicit_bzero(key_buf, sizeof(key_buf));
             ai_config_release(cfg);
@@ -242,7 +242,7 @@ ai_usecase_fetch_models(const csilk_json_t*  body,
     }
 
     char resolve_entry[320] = {0};
-    bool allow_local = (strcmp(dname, "ollama") == 0);
+    bool allow_local = ai_provider_allow_local(dname);
     if (mf_http_validate_and_resolve_url(
             url, sizeof(url), allow_local, false, resolve_entry, sizeof(resolve_entry)) != 0) {
         explicit_bzero(key_buf, sizeof(key_buf));

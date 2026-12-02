@@ -105,6 +105,7 @@ ai_config_provider_reload(void* pool)
 
     if (json) {
         loaded_from_db = (ai_config_load_json(json, &cfg_copy) == 0);
+        explicit_bzero(json, strlen(json));
         free(json);
     }
     if (!loaded_from_db) {

@@ -628,6 +628,7 @@ ai_vision_analyze_images(const ai_provider_t* prov,
     char resolve_entry[320] = {0};
     if (mf_http_validate_and_resolve_url(
             url, sizeof(url), is_ollama, false, resolve_entry, sizeof(resolve_entry)) != 0) {
+        explicit_bzero(resolved_key, sizeof(resolved_key));
         snprintf(out_res->error,
                  sizeof(out_res->error),
                  "目标模型接口地址未通过安全校验（SSRF 拦截）");
@@ -645,6 +646,7 @@ ai_vision_analyze_images(const ai_provider_t* prov,
     char*  req_json = ai_vision_build_request_json_ex(
         driver, use_model, user_prompt, parsed, image_count, privacy_mode, &req_len);
     if (!req_json) {
+        explicit_bzero(resolved_key, sizeof(resolved_key));
         snprintf(out_res->error, sizeof(out_res->error), "构造多模态视觉请求失败");
         return -1;
     }

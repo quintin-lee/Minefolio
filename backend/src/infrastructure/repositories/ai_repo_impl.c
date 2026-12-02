@@ -578,40 +578,119 @@ ai_repo_str_replace_first(const char* src, const char* target, const char* repla
     return out;
 }
 
+static const char*
+ai_repo_strnstr(const char* haystack, size_t len, const char* needle)
+{
+    if (!haystack || !needle || !needle[0]) {
+        return NULL;
+    }
+    size_t nlen = strlen(needle);
+    if (nlen == 0 || nlen > len) {
+        return NULL;
+    }
+    for (size_t i = 0; i <= len - nlen; i++) {
+        if (haystack[i] == needle[0] && memcmp(haystack + i, needle, nlen) == 0) {
+            return haystack + i;
+        }
+    }
+    return NULL;
+}
+
 static char*
 ai_repo_mark_content_executed(const char* content, const char* draft_token)
 {
     if (!content || !content[0] || !draft_token || !draft_token[0]) {
         return NULL;
     }
-    if (!strstr(content, draft_token)) {
+    const char* tok_pos = strstr(content, draft_token);
+    if (!tok_pos) {
         return NULL;
     }
-    if (strstr(content, "\"status\":\"executed\"") || strstr(content, "\"status\": \"executed\"")) {
+
+    size_t      total_len = strlen(content);
+    const char* slice_start = content;
+    const char* slice_end = content + total_len;
+    const char* scan = content;
+    while (scan < content + total_len) {
+        const char* open = strstr(scan, "```");
+        if (!open || open > tok_pos) {
+            break;
+        }
+        const char* close = strstr(open + 3, "```");
+        if (!close || close > tok_pos) {
+            slice_start = open;
+            slice_end = close ? close : (content + total_len);
+            break;
+        }
+        scan = close + 3;
+    }
+
+    size_t slice_len = (size_t)(slice_end - slice_start);
+    if (ai_repo_strnstr(slice_start, slice_len, "\"status\":\"executed\"") ||
+        ai_repo_strnstr(slice_start, slice_len, "\"status\": \"executed\"")) {
         return NULL;
     }
+
     const char* target = NULL;
     const char* replacement = NULL;
-    if (strstr(content, "\"status\": \"pending\"")) {
-        target = "\"status\": \"pending\"";
-        replacement = "\"status\": \"executed\"";
-    } else if (strstr(content, "\"status\":\"pending\"")) {
-        target = "\"status\":\"pending\"";
-        replacement = "\"status\":\"executed\"";
-    } else if (strstr(content, "\"status\": \"proposed\"")) {
-        target = "\"status\": \"proposed\"";
-        replacement = "\"status\": \"executed\"";
-    } else if (strstr(content, "\"status\":\"proposed\"")) {
-        target = "\"status\":\"proposed\"";
-        replacement = "\"status\":\"executed\"";
-    } else if (strstr(content, "\"action_type\"")) {
-        target = "\"action_type\"";
-        replacement = "\"status\":\"executed\",\"action_type\"";
+    const char* match = NULL;
+    static const char* const k_pairs[][2] = {
+        {"\"status\": \"pending\"", "\"status\": \"executed\""},
+        {"\"status\":\"pending\"", "\"status\":\"executed\""},
+        {"\"status\": \"proposed\"", "\"status\": \"executed\""},
+        {"\"status\":\"proposed\"", "\"status\":\"executed\""},
+        {"\"action_type\"", "\"status\":\"executed\",\"action_type\""},
+    };
+    for (size_t i = 0; i < sizeof(k_pairs) / sizeof(k_pairs[0]); i++) {
+        match = ai_repo_strnstr(slice_start, slice_len, k_pairs[i][0]);
+        if (match) {
+            target = k_pairs[i][0];
+            replacement = k_pairs[i][1];
+            break;
+        }
     }
-    if (target && replacement) {
-        return ai_repo_str_replace_first(content, target, replacement);
+    if (!match || !target || !replacement) {
+        return NULL;
     }
-    return NULL;
+
+    size_t prefix_len = (size_t)(match - content);
+    size_t tlen = strlen(target);
+    size_t rlen = strlen(replacement);
+    size_t suffix_len = total_len - prefix_len - tlen;
+    char*  out = (char*)malloc(prefix_len + rlen + suffix_len + 1);
+    if (!out) {
+        return NULL;
+    }
+    memcpy(out, content, prefix_len);
+    memcpy(out + prefix_len, replacement, rlen);
+    memcpy(out + prefix_len + rlen, match + tlen, suffix_len);
+    out[prefix_len + rlen + suffix_len] = '\0';
+    return out;
+}
+
+static csilk_json_t*
+ai_repo_object_set_string_clone(const csilk_json_t* obj, const char* key, const char* value)
+{
+    if (!obj || !csilk_json_is_object(obj) || !key) {
+        return NULL;
+    }
+    csilk_json_t* out = csilk_json_object();
+    if (!out) {
+        return NULL;
+    }
+    size_t n = csilk_json_object_size(obj);
+    for (size_t i = 0; i < n; i++) {
+        const char* k = csilk_json_object_key(obj, i);
+        if (!k || strcmp(k, key) == 0) {
+            continue;
+        }
+        csilk_json_t* v = csilk_json_object_val(obj, i);
+        if (v) {
+            csilk_json_add_object(out, k, csilk_json_copy(v));
+        }
+    }
+    csilk_json_add_string(out, key, value ? value : "");
+    return out;
 }
 
 static char*
@@ -623,47 +702,50 @@ ai_repo_mark_tool_calls_executed(const char* tool_calls, const char* draft_token
     if (!strstr(tool_calls, draft_token)) {
         return NULL;
     }
-    if (strstr(tool_calls, "\\\"status\\\":\\\"executed\\\"") ||
-        strstr(tool_calls, "\\\"status\\\": \\\"executed\\\"") ||
-        strstr(tool_calls, "\"status\":\"executed\"") ||
-        strstr(tool_calls, "\"status\": \"executed\"")) {
-        return NULL;
+
+    csilk_json_t* arr = csilk_json_parse(tool_calls);
+    if (arr && csilk_json_is_array(arr)) {
+        csilk_json_t* new_arr = csilk_json_array();
+        bool          updated = false;
+        size_t        n = csilk_json_array_size(arr);
+        for (size_t i = 0; i < n; i++) {
+            const csilk_json_t* el = csilk_json_array_get(arr, i);
+            const char*         res_str = el ? csilk_json_get_string(el, "result") : NULL;
+            if (res_str && strstr(res_str, draft_token)) {
+                csilk_json_t* res_obj = csilk_json_parse(res_str);
+                if (res_obj && csilk_json_is_object(res_obj)) {
+                    const char* st = csilk_json_get_string(res_obj, "status");
+                    if (!st || strcmp(st, "executed") != 0) {
+                        csilk_json_t* new_res =
+                            ai_repo_object_set_string_clone(res_obj, "status", "executed");
+                        char* new_res_str = new_res ? csilk_json_serialize(new_res, NULL) : NULL;
+                        csilk_json_free(new_res);
+                        csilk_json_t* new_el =
+                            new_res_str
+                                ? ai_repo_object_set_string_clone(el, "result", new_res_str)
+                                : NULL;
+                        free(new_res_str);
+                        if (new_el) {
+                            csilk_json_array_append(new_arr, new_el);
+                            updated = true;
+                            csilk_json_free(res_obj);
+                            continue;
+                        }
+                    }
+                    csilk_json_free(res_obj);
+                }
+            }
+            if (el) {
+                csilk_json_array_append(new_arr, csilk_json_copy(el));
+            }
+        }
+        char* out = updated ? csilk_json_serialize(new_arr, NULL) : NULL;
+        csilk_json_free(new_arr);
+        csilk_json_free(arr);
+        return out;
     }
-    const char* target = NULL;
-    const char* replacement = NULL;
-    if (strstr(tool_calls, "\\\"status\\\": \\\"pending\\\"")) {
-        target = "\\\"status\\\": \\\"pending\\\"";
-        replacement = "\\\"status\\\": \\\"executed\\\"";
-    } else if (strstr(tool_calls, "\\\"status\\\":\\\"pending\\\"")) {
-        target = "\\\"status\\\":\\\"pending\\\"";
-        replacement = "\\\"status\\\":\\\"executed\\\"";
-    } else if (strstr(tool_calls, "\\\"status\\\": \\\"proposed\\\"")) {
-        target = "\\\"status\\\": \\\"proposed\\\"";
-        replacement = "\\\"status\\\": \\\"executed\\\"";
-    } else if (strstr(tool_calls, "\\\"status\\\":\\\"proposed\\\"")) {
-        target = "\\\"status\\\":\\\"proposed\\\"";
-        replacement = "\\\"status\\\":\\\"executed\\\"";
-    } else if (strstr(tool_calls, "\\\"propose_success\\\":true")) {
-        target = "\\\"propose_success\\\":true";
-        replacement = "\\\"propose_success\\\":true,\\\"status\\\":\\\"executed\\\"";
-    } else if (strstr(tool_calls, "\\\"propose_success\\\": true")) {
-        target = "\\\"propose_success\\\": true";
-        replacement = "\\\"propose_success\\\": true,\\\"status\\\": \\\"executed\\\"";
-    } else if (strstr(tool_calls, "\\\"action_type\\\"")) {
-        target = "\\\"action_type\\\"";
-        replacement = "\\\"status\\\":\\\"executed\\\",\\\"action_type\\\"";
-    } else if (strstr(tool_calls, "\"status\": \"pending\"")) {
-        target = "\"status\": \"pending\"";
-        replacement = "\"status\": \"executed\"";
-    } else if (strstr(tool_calls, "\"status\":\"pending\"")) {
-        target = "\"status\":\"pending\"";
-        replacement = "\"status\":\"executed\"";
-    } else if (strstr(tool_calls, "\"action_type\"")) {
-        target = "\"action_type\"";
-        replacement = "\"status\":\"executed\",\"action_type\"";
-    }
-    if (target && replacement) {
-        return ai_repo_str_replace_first(tool_calls, target, replacement);
+    if (arr) {
+        csilk_json_free(arr);
     }
     return NULL;
 }
@@ -788,7 +870,8 @@ mf_ai_repo_daily_expense_get(void* pool, int64_t user_id, int64_t id)
         (csilk_db_pool_t*)pool,
         "SELECT d.id, d.user_id, d.ledger_id, d.category_id, d.asset_id, d.expense_type, "
         "d.amount, d.currency, d.expense_date, d.note, "
-        "COALESCE(c.name, '') AS category_name, COALESCE(a.name, '') AS asset_name "
+        "COALESCE(c.name, '') AS category_name, COALESCE(a.name, '') AS asset_name, "
+        "COALESCE(a.account_id, 0) AS account_id "
         "FROM daily_expenses d "
         "LEFT JOIN categories c ON c.id = d.category_id "
         "LEFT JOIN assets a ON a.id = d.asset_id "

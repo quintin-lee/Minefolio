@@ -60,6 +60,18 @@ char*
 jwt_generate_im_bind_token(csilk_ctx_t* c, int64_t user_id, int token_version, int expire_sec);
 
 /**
+ * @brief 生成绑定到指定 (platform, im_user_id) 的 IM 对话长效 JWT (type: "im_chat")
+ *
+ * 仅放行 /api/im/<platform>/chat 与 /api/im/tasks/<id>，禁止访问 /bind 与管理接口。
+ */
+char* jwt_generate_im_chat_token(csilk_ctx_t* c,
+                                 int64_t      user_id,
+                                 int          token_version,
+                                 const char*  platform,
+                                 const char*  im_user_id,
+                                 int          expire_sec);
+
+/**
  * @brief 从请求上下文中提取已由 jwt_middleware 校验并挂载的用户 ID
  *
  * 从上下文属性 "jwt_payload" 中安全读取 "sub" 声明，且不会销毁或消耗该载荷指针。

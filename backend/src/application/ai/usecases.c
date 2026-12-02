@@ -7,15 +7,20 @@
 #include "infrastructure/repositories/ai_repo_impl.h"
 #include "services/ai_workflow_service.h"
 #include "services/ai/tools/mask.h"
+#include "services/ai/model/provider.h"
 #include "application/ai/config_provider.h"
 #include "common/ai_config.h"
+#include "common/http_safety.h"
 #include "config/key_manager.h"
 #include "config/secret.h"
 #include "common/db.h"
 #include "csilk/csilk.h"
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static pthread_mutex_t s_settings_write_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static void
 parse_string_array(const csilk_json_t* arr, char*** out_ptrs, int* out_count)
@@ -365,8 +370,8 @@ ai_usecase_settings_get(csilk_json_t** out_data, ai_usecase_result_t* out_res)
     return 0;
 }
 
-int
-ai_usecase_settings_update(void* pool, const csilk_json_t* body, ai_usecase_result_t* out_res)
+static int
+ai_usecase_settings_update_locked(void* pool, const csilk_json_t* body, ai_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -383,6 +388,7 @@ ai_usecase_settings_update(void* pool, const csilk_json_t* body, ai_usecase_resu
     char*            db_json = db_pool ? mf_ai_settings_repo_load(db_pool) : NULL;
     if (db_json) {
         ai_config_load_json(db_json, &cfg);
+        explicit_bzero(db_json, strlen(db_json));
         free(db_json);
     } else {
         const char* cfg_path = config_env_get("AI_CONFIG", NULL, 0, "config/ai.json");
@@ -449,9 +455,32 @@ ai_usecase_settings_update(void* pool, const csilk_json_t* body, ai_usecase_resu
                         new_provs[i].api_key[_copy_len] = '\0';
                     }
                 }
+                const char* in_burl = csilk_json_get_string(p, "base_url");
+                if (in_burl && in_burl[0]) {
+                    const char* dname = ai_model_resolve_driver(pid, in_burl);
+                    bool        allow_local = ai_provider_allow_local(dname);
+                    if (mf_http_validate_and_resolve_url(in_burl, 512, allow_local, true, NULL, 0) !=
+                        0) {
+                        for (int k_i = 0; k_i <= i; k_i++) {
+                            explicit_bzero(new_provs[k_i].api_key, sizeof(new_provs[k_i].api_key));
+                            if (new_provs[k_i].models) {
+                                for (int m_j = 0; new_provs[k_i].models[m_j]; m_j++) {
+                                    free(new_provs[k_i].models[m_j]);
+                                }
+                                free(new_provs[k_i].models);
+                            }
+                        }
+                        free(new_provs);
+                        ai_config_free(&cfg);
+                        out_res->code = 1002;
+                        snprintf(out_res->message,
+                                 sizeof(out_res->message),
+                                 "非法或受限的 AI Base URL");
+                        return -1;
+                    }
+                }
                 strncpy(new_provs[i].base_url,
-                        csilk_json_get_string(p, "base_url") ? csilk_json_get_string(p, "base_url")
-                                                             : "",
+                        in_burl ? in_burl : "",
                         sizeof(new_provs[i].base_url) - 1);
                 parse_string_array(
                     csilk_json_get(p, "models"), &new_provs[i].models, &new_provs[i].model_count);
@@ -601,6 +630,15 @@ ai_usecase_settings_update(void* pool, const csilk_json_t* body, ai_usecase_resu
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "ok");
     return 0;
+}
+
+int
+ai_usecase_settings_update(void* pool, const csilk_json_t* body, ai_usecase_result_t* out_res)
+{
+    pthread_mutex_lock(&s_settings_write_lock);
+    int rc = ai_usecase_settings_update_locked(pool, body, out_res);
+    pthread_mutex_unlock(&s_settings_write_lock);
+    return rc;
 }
 
 int

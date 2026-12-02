@@ -595,6 +595,12 @@ exec_propose_update_asset(const ai_tool_t*         tool,
         return ai_tool_json_error("资产不存在或无权限", 1003);
     }
     const csilk_json_t* cur = csilk_json_array_get(raw_arr, 0);
+    char*               gerr = ai_tool_guard_record_access(
+        ctx, args, db_get_int(cur, "ledger_id"), db_get_int(cur, "account_id"));
+    if (gerr) {
+        csilk_json_free(raw_arr);
+        return gerr;
+    }
 
     const char* cur_name = csilk_json_get_string(cur, "name") ? csilk_json_get_string(cur, "name") : "";
     double      cur_val = db_get_num(cur, "current_value");
@@ -684,6 +690,12 @@ exec_confirm_proposed_update_asset(const ai_tool_t*         tool,
         return verr;
     }
 
+    int64_t asset_id = db_get_int(args, "id");
+    char*   gerr = ai_tool_guard_asset_access(ctx, args, 0, asset_id);
+    if (gerr) {
+        return gerr;
+    }
+
     bool               has_val = (args && csilk_json_get(args, "current_value") != NULL);
     char               cv_buf[64] = {0}, q_buf[64], cb_buf[64], uc_buf[64], nv_buf[64];
     update_asset_cmd_t cmd = {
@@ -744,6 +756,12 @@ exec_propose_delete_asset(const ai_tool_t*         tool,
         return ai_tool_json_error("资产不存在或无权限", 1003);
     }
     const csilk_json_t* cur = csilk_json_array_get(raw_arr, 0);
+    char*               gerr = ai_tool_guard_record_access(
+        ctx, args, db_get_int(cur, "ledger_id"), db_get_int(cur, "account_id"));
+    if (gerr) {
+        csilk_json_free(raw_arr);
+        return gerr;
+    }
     const char* cur_name = csilk_json_get_string(cur, "name") ? csilk_json_get_string(cur, "name") : "";
     const char* cur_cur =
         csilk_json_get_string(cur, "currency") ? csilk_json_get_string(cur, "currency") : "CNY";
@@ -788,9 +806,15 @@ exec_confirm_proposed_delete_asset(const ai_tool_t*         tool,
         return verr;
     }
 
+    int64_t asset_id = db_get_int(args, "id");
+    char*   gerr = ai_tool_guard_asset_access(ctx, args, 0, asset_id);
+    if (gerr) {
+        return gerr;
+    }
+
     delete_asset_cmd_t cmd = {
         .user_id = ctx->user_id,
-        .id = db_get_int(args, "id"),
+        .id = asset_id,
     };
     asset_usecase_result_t ares = {0};
     if (asset_usecase_delete(ctx->pool, &cmd, &ares) != 0 || ares.code != 0) {

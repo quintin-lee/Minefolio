@@ -227,6 +227,22 @@ jwt_authenticate_ctx(csilk_ctx_t* c, int64_t* out_user_id)
             return false;
         }
     }
+    /* IM 长效对话令牌 (type=im_chat) 严格仅放行 /api/im/{qq,wechat}/chat 与 /api/im/tasks/*，
+     * 严禁访问 /bind、/bind-auth 或任何绑定管理接口。 */
+    if (token_type && strcmp(token_type, "im_chat") == 0) {
+        bool allowed_im_chat =
+            (path && strstr(path, "..") == NULL &&
+             (strcmp(path, "/api/im/qq/chat") == 0 || strcmp(path, "/api/im/wechat/chat") == 0 ||
+              strncmp(path, "/api/im/tasks/", 14) == 0));
+        if (!allowed_im_chat) {
+            csilk_json_free(payload);
+            csilk_json_error(c,
+                             CSILK_STATUS_UNAUTHORIZED,
+                             "IM chat token is only valid for IM chat endpoints");
+            csilk_abort(c);
+            return false;
+        }
+    }
 
     const csilk_json_t* sub_claim = csilk_json_get(payload, "sub");
     const csilk_json_t* v_claim = csilk_json_get(payload, "v");

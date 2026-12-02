@@ -25,7 +25,7 @@ _Thread_local static bool   g_receipt_overflow = false;
 static void
 receipt_part_handler(csilk_multipart_part_t* part)
 {
-    if (!part || g_receipt_overflow) {
+    if (!part || g_receipt_overflow || !part->filename[0]) {
         return;
     }
     if (!g_receipt_filename && part->filename[0]) {

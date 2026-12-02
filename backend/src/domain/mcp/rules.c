@@ -130,6 +130,10 @@ url_host_is_internal(const char* host, bool allow_local)
     if (!hostpart[0]) {
         return true;
     }
+    size_t hlen_raw = strlen(hostpart);
+    if (hostpart[hlen_raw - 1] == '.') {
+        return true;
+    }
     if (!allow_local) {
         if (strcmp(hostpart, "localhost") == 0 || strcmp(hostpart, "host.docker.internal") == 0) {
             return true;

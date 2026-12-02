@@ -15,6 +15,7 @@
 #include "services/ai/tools/registry.h"
 #include "services/ai/tools/tool_router.h"
 #include "services/ai_tools.h"
+#include "common/http_safety.h"
 #include "domain/ai/rules.h"
 #include "infrastructure/repositories/ai_session_repo_impl.h"
 #include "infrastructure/repositories/skill_repo_impl.h"
@@ -443,7 +444,9 @@ loop_prepare_env(ai_runtime_context_t*         ctx,
     bool has_resolved_key =
         (env->prov &&
          ai_provider_resolve_api_key(env->prov, resolved_key, sizeof(resolved_key)) == 0);
-    if (!env->prov || (!has_resolved_key && strcmp(env->prov->id, "ollama") != 0)) {
+    const char* dname = env->prov ? ai_model_resolve_driver(env->prov->id, env->prov->base_url) : "";
+    bool        is_ollama = (strcmp(dname, "ollama") == 0);
+    if (!env->prov || (!has_resolved_key && !is_ollama)) {
         explicit_bzero(resolved_key, sizeof(resolved_key));
         ai_runtime_status_set(&status,
                               AI_RUNTIME_ERR_MODEL,
@@ -474,7 +477,23 @@ loop_prepare_env(ai_runtime_context_t*         ctx,
                             &env->eff_price_out);
 
     /* 3. 构造 AI 驱动实例 */
-    const char* dname = ai_model_resolve_driver(env->prov->id, env->prov->base_url);
+    if (env->prov->base_url[0]) {
+        bool allow_local = ai_provider_allow_local(dname);
+        if (mf_http_validate_and_resolve_url(
+                env->prov->base_url, 512, allow_local, false, NULL, 0) != 0) {
+            explicit_bzero(resolved_key, sizeof(resolved_key));
+            ai_runtime_status_set(&status,
+                                  AI_RUNTIME_ERR_POLICY,
+                                  "Blocked AI base_url",
+                                  "AI provider base_url failed SSRF validation");
+            if (cbs && cbs->on_error) {
+                cbs->on_error(&status, user_data);
+            }
+            ai_config_release(env->cfg);
+            env->cfg = NULL;
+            return status;
+        }
+    }
     const char* key = has_resolved_key ? resolved_key : "dummy";
     env->ai_inst = csilk_ai_new(dname, key, env->prov->base_url[0] ? env->prov->base_url : NULL);
     explicit_bzero(resolved_key, sizeof(resolved_key));
@@ -491,10 +510,10 @@ loop_prepare_env(ai_runtime_context_t*         ctx,
         return status;
     }
 
-    /* 4. 解析可用工具集（全量合并 MCP 工具后按意图动态筛选子集） */
-    env->tool_count = ctx->tool_count;
-    env->tools = ctx->tools;
-    if (!env->tools && env->tool_count == 0) {
+    /* 4. 解析可用工具集（除非显式禁用工具，否则全量合并 MCP 工具后按意图动态筛选子集） */
+    env->tool_count = ctx->disable_tools ? 0 : ctx->tool_count;
+    env->tools = ctx->disable_tools ? NULL : ctx->tools;
+    if (!ctx->disable_tools && !env->tools && env->tool_count == 0) {
         env->merged_tools = mcp_bridge_merge_tools(db_get_pool(), ctx->user_id, &env->merged_tool_count);
         env->mcp_merged = (env->merged_tools != NULL);
 
@@ -530,7 +549,8 @@ loop_prepare_env(ai_runtime_context_t*         ctx,
     }
 
     /* 5. 组装初始消息结构数组 */
-    char*  skills_l1 = loop_build_skills_l1_prompt(db_get_pool(), ctx->user_id);
+    char* skills_l1 =
+        ctx->disable_tools ? NULL : loop_build_skills_l1_prompt(db_get_pool(), ctx->user_id);
     size_t json_msg_count = ctx->messages ? csilk_json_array_size(ctx->messages) : 0;
     env->mc = json_msg_count;
     if (env->mc > 0) {

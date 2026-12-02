@@ -30,6 +30,7 @@ init_test_db(const char* db_path)
     setenv("MINEFOLIO_DB_DRIVER", "sqlite", 1);
     setenv("MINEFOLIO_DB_DSN", db_path, 1);
     setenv("MINEFOLIO_JWT_SECRET", "test_ai_summary_jwt_secret_32bytes_len", 1);
+    setenv("MINEFOLIO_AI_ALLOW_LOCAL", "1", 1);
 
     csilk_db_pool_t* pool = NULL;
     assert(db_init(&pool) == 0);

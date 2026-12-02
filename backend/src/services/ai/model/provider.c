@@ -126,3 +126,13 @@ ai_provider_resolve_api_key(const ai_provider_t* provider, char* out_buf, size_t
     explicit_bzero(out_buf, out_sz);
     return -1;
 }
+
+bool
+ai_provider_allow_local(const char* driver_name)
+{
+    if (driver_name && strcmp(driver_name, "ollama") == 0) {
+        return true;
+    }
+    const char* v = config_secret_get("MINEFOLIO_AI_ALLOW_LOCAL", NULL, 0);
+    return v && strcmp(v, "1") == 0;
+}

@@ -68,6 +68,7 @@ cat > "$TMP_DIR/ai.json" <<EOF
 {"providers":[{"id":"mockai","name":"Mock AI","api_key":"dummy","base_url":"http://127.0.0.1:$MOCK_PORT/v1","models":["mock-model"]}],"default_provider":"mockai","default_model":"mock-model","context_size":20,"system_prompt":"你是测试助手"}
 EOF
 export AI_CONFIG="$TMP_DIR/ai.json"
+export MINEFOLIO_AI_ALLOW_LOCAL=1
 export TEST_JWT_SECRET="truncate-test-secret-1234567890"
 db_start_server "$PORT" "$BUILD_DIR" "$SERVER_LOG"
 

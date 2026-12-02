@@ -84,6 +84,7 @@ export TEST_JWT_SECRET="test-jwt-secret-for-ai-loop-hardening-1234567890"
   cd "$BUILD_DIR"
   MINEFOLIO_PORT="$PORT" MINEFOLIO_DB_DRIVER=sqlite MINEFOLIO_DB_DSN="$DB" \
     MINEFOLIO_JWT_SECRET="$TEST_JWT_SECRET" AI_CONFIG="$TMP_DIR/ai.json" \
+    MINEFOLIO_AI_ALLOW_LOCAL=1 \
     mf_exec_isolated ./minefolio > "$SERVER_LOG" 2>&1
 ) &
 SERVER_PID=$!

@@ -8,10 +8,13 @@
 
 #include "common/ai_config.h"
 #include "csilk/csilk.h"
+#include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 /**
  * @brief 解析 JSON 字符串数组并转换为 C 字符串指针数组
@@ -172,7 +175,9 @@ ai_config_load(const char* path, ai_config_t* out)
     size_t n = fread(buf, 1, sizeof(buf) - 1, f);
     fclose(f);
     buf[n] = '\0';
-    return ai_config_load_json(buf, out);
+    int rc = ai_config_load_json(buf, out);
+    explicit_bzero(buf, sizeof(buf));
+    return rc;
 }
 
 /**
@@ -232,15 +237,43 @@ ai_config_save(const char* path, const ai_config_t* cfg)
         mkdir(dir, 0755);
     }
 
-    FILE* f = fopen(path, "w");
-    if (!f) {
+    char tmp_path[576];
+    snprintf(tmp_path, sizeof(tmp_path), "%s.tmp.XXXXXX", path);
+    int fd = mkstemp(tmp_path);
+    if (fd < 0) {
         explicit_bzero(json, slen);
         free(json);
         return -1;
     }
-    (void)chmod(path, 0600);
-    fwrite(json, 1, slen, f);
-    fclose(f);
+    (void)fchmod(fd, 0600);
+    size_t written = 0;
+    int    write_err = 0;
+    while (written < slen) {
+        ssize_t w = write(fd, json + written, slen - written);
+        if (w < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            write_err = -1;
+            break;
+        }
+        written += (size_t)w;
+    }
+    if (write_err != 0 || fsync(fd) != 0 || close(fd) != 0) {
+        if (write_err != 0) {
+            close(fd);
+        }
+        unlink(tmp_path);
+        explicit_bzero(json, slen);
+        free(json);
+        return -1;
+    }
+    if (rename(tmp_path, path) != 0) {
+        unlink(tmp_path);
+        explicit_bzero(json, slen);
+        free(json);
+        return -1;
+    }
     explicit_bzero(json, slen);
     free(json);
     return 0;

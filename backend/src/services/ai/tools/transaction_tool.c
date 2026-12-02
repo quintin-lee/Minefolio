@@ -463,6 +463,12 @@ exec_propose_update_transaction(const ai_tool_t*         tool,
     const csilk_json_t* cur = csilk_json_array_get(old_rows, 0);
 
     int64_t     cur_lid = db_get_int(cur, "ledger_id");
+    int64_t     cur_aid_chk = db_get_int(cur, "asset_id");
+    char*       gerr = ai_tool_guard_asset_access(ctx, args, cur_lid, cur_aid_chk);
+    if (gerr) {
+        csilk_json_free(old_rows);
+        return gerr;
+    }
     const char* cur_type = csilk_json_get_string(cur, "transaction_type");
     if (!cur_type || !cur_type[0]) {
         cur_type = csilk_json_get_string(cur, "type");
@@ -598,8 +604,23 @@ exec_confirm_proposed_update_transaction(const ai_tool_t*         tool,
         return verr;
     }
 
-    int64_t         aid = db_get_int(args, "asset_id");
-    int64_t         lid = db_get_int(args, "ledger_id");
+    int64_t aid = db_get_int(args, "asset_id");
+    int64_t lid = db_get_int(args, "ledger_id");
+    int64_t tx_id_chk = db_get_int(args, "tx_id");
+    {
+        csilk_json_t* old_rows = tx_get_old((csilk_db_pool_t*)ctx->pool, ctx->user_id, tx_id_chk);
+        if (!old_rows || csilk_json_array_size(old_rows) == 0) {
+            if (old_rows) csilk_json_free(old_rows);
+            return ai_tool_json_error("交易记录不存在或无权限", 1003);
+        }
+        const csilk_json_t* cur = csilk_json_array_get(old_rows, 0);
+        char* gerr = ai_tool_guard_asset_access(
+            ctx, args, lid > 0 ? lid : db_get_int(cur, "ledger_id"), db_get_int(cur, "asset_id"));
+        csilk_json_free(old_rows);
+        if (gerr) {
+            return gerr;
+        }
+    }
     char            amount_buf[64] = {0};
     char            price_buf[64] = {0};
     char            qty_buf[64] = {0};
@@ -665,6 +686,11 @@ exec_propose_delete_transaction(const ai_tool_t*         tool,
     const csilk_json_t* cur = csilk_json_array_get(old_rows, 0);
     int64_t             cur_lid = db_get_int(cur, "ledger_id");
     int64_t             cur_aid = db_get_int(cur, "asset_id");
+    char*               gerr = ai_tool_guard_asset_access(ctx, args, cur_lid, cur_aid);
+    if (gerr) {
+        csilk_json_free(old_rows);
+        return gerr;
+    }
     const char*         cur_type = csilk_json_get_string(cur, "transaction_type");
     if (!cur_type || !cur_type[0]) {
         cur_type = csilk_json_get_string(cur, "type");
@@ -742,9 +768,25 @@ exec_confirm_proposed_delete_transaction(const ai_tool_t*         tool,
         return verr;
     }
 
+    int64_t target_tx_id = db_get_int(args, "tx_id");
+    {
+        csilk_json_t* old_rows =
+            tx_get_old((csilk_db_pool_t*)ctx->pool, ctx->user_id, target_tx_id);
+        if (!old_rows || csilk_json_array_size(old_rows) == 0) {
+            if (old_rows) csilk_json_free(old_rows);
+            return ai_tool_json_error("交易记录不存在或无权限", 1003);
+        }
+        const csilk_json_t* cur = csilk_json_array_get(old_rows, 0);
+        char*               gerr =
+            ai_tool_guard_asset_access(ctx, args, db_get_int(cur, "ledger_id"), db_get_int(cur, "asset_id"));
+        csilk_json_free(old_rows);
+        if (gerr) {
+            return gerr;
+        }
+    }
     delete_tx_cmd_t cmd = {
         .user_id = ctx->user_id,
-        .tx_id = db_get_int(args, "tx_id"),
+        .tx_id = target_tx_id,
     };
     tx_usecase_result_t tres = {0};
     if (tx_usecase_delete(ctx->pool, &cmd, &tres) != 0 || tres.code != 0) {

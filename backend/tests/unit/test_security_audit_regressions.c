@@ -22,6 +22,10 @@
 #include "services/ai/tools/dispatcher.h"
 #include "services/ai/tools/context.h"
 #include "services/ai/tools/mcp/mcp_client.h"
+#include "services/ai/policy/confirmation.h"
+#include "common/jwt.h"
+#include "infrastructure/repositories/ai_repo_impl.h"
+#include "infrastructure/repositories/ai_session_repo_impl.h"
 #include "middlewares/csrf_middleware.h"
 #include "middlewares/rate_limit.h"
 #include "csilk/core/totp.h"
@@ -109,6 +113,10 @@ test_ssrf_and_mcp_url_hardening(void)
     assert(mf_http_validate_and_resolve_url(
                "http://localhost./api", 0, false, false, resolve_buf, sizeof(resolve_buf)) != 0);
     assert(mf_http_validate_and_resolve_url(
+               "http://localhost./api", 0, true, false, resolve_buf, sizeof(resolve_buf)) != 0);
+    assert(mf_http_validate_and_resolve_url(
+               "http://8.8.8.8./api", 0, false, false, resolve_buf, sizeof(resolve_buf)) != 0);
+    assert(mf_http_validate_and_resolve_url(
                "http://nonexistent.invalid./api", 0, true, false, resolve_buf, sizeof(resolve_buf)) !=
            0);
     assert(mf_http_validate_and_resolve_url(
@@ -132,6 +140,8 @@ test_ssrf_and_mcp_url_hardening(void)
     assert(mf_mcp_rule_validate_url("http://[::ffff:127.0.0.1]/mcp", false) == false);
     assert(mf_mcp_rule_validate_url("http://localhost:3000/mcp", false) == false);
     assert(mf_mcp_rule_validate_url("http://localhost:3000/mcp", true) == true);
+    assert(mf_mcp_rule_validate_url("http://localhost./mcp", true) == false);
+    assert(mf_mcp_rule_validate_url("https://8.8.8.8./mcp", false) == false);
     assert(mf_mcp_rule_validate_url("https://8.8.8.8/mcp", false) == true);
 }
 
@@ -1372,6 +1382,82 @@ test_totp_replay_and_window_hardening(csilk_db_pool_t* pool)
     unsetenv("MINEFOLIO_TOTP_WINDOW_STEPS");
 }
 
+static void
+test_stage1_im_nonce_and_multi_card_executed(csilk_db_pool_t* pool)
+{
+    printf("[10] Stage 1 IM bind/chat tokens, custom nonce & multi-card executed persistence...\n");
+
+    ai_confirmation_set_secret("test_stage1_confirm_secret_32bytes!");
+    ai_confirmation_reset_nonce_cache();
+    int64_t exp_ts = (int64_t)time(NULL) + 120;
+    assert(ai_confirmation_consume_custom_nonce("im_bind:stage1_jti_abc", 1, exp_ts) ==
+           AI_CONFIRM_OK);
+    assert(ai_confirmation_consume_custom_nonce("im_bind:stage1_jti_abc", 1, exp_ts) ==
+           AI_CONFIRM_ERR_REPLAY);
+
+    char* bind_tok = jwt_generate_im_bind_token(NULL, 1, 0, 180);
+    assert(bind_tok != NULL && strstr(bind_tok, ".") != NULL);
+    free(bind_tok);
+
+    char* chat_tok = jwt_generate_im_chat_token(NULL, 1, 0, "wechat", "wx_u_001", 3600);
+    assert(chat_tok != NULL && strstr(chat_tok, ".") != NULL);
+    free(chat_tok);
+
+    /* Ensure multi-card content & tool_calls only update the card matching draft_token */
+    mf_user_t u1 = {0};
+    int64_t   uid = 1;
+    if (mf_auth_repo_find_by_username(pool, "sec_audit_user", &u1) == 0) {
+        uid = u1.id;
+    }
+    int64_t sid = mf_ai_session_insert(pool, uid, "MultiCard", "mock", "mockai");
+    assert(sid > 0);
+
+    const char* multi_content =
+        "卡片1:\n```action\n{\"action_type\":\"add_expense\",\"status\":\"executed\","
+        "\"draft_token\":\"tok_card_1\"}\n```\n\n"
+        "卡片2:\n```action\n{\"action_type\":\"add_expense\",\"status\":\"pending\","
+        "\"draft_token\":\"tok_card_2\"}\n```\n";
+    const char* multi_tc =
+        "[{\"id\":\"c1\",\"name\":\"propose_add_expense\",\"arguments\":\"{}\","
+        "\"result\":\"{\\\"status\\\":\\\"executed\\\",\\\"draft_token\\\":\\\"tok_card_1\\\"}\"},"
+        "{\"id\":\"c2\",\"name\":\"propose_add_expense\",\"arguments\":\"{}\","
+        "\"result\":\"{\\\"status\\\":\\\"pending\\\",\\\"draft_token\\\":\\\"tok_card_2\\\"}\"}]";
+
+    int64_t mid =
+        mf_ai_message_insert(pool, sid, "assistant", multi_content, "mock", NULL, multi_tc);
+    assert(mid > 0);
+
+    assert(mf_ai_repo_mark_draft_executed(pool, uid, "tok_card_2") == 0);
+
+    int64_t       msg_total = 0;
+    csilk_json_t* msgs = mf_ai_message_list(pool, sid, 1, 10, &msg_total);
+    assert(msgs && msg_total == 1 && csilk_json_array_size(msgs) == 1);
+    const csilk_json_t* m = csilk_json_array_get(msgs, 0);
+    const char*         c_after = csilk_json_get_string(m, "content");
+    const char*         tc_after = csilk_json_get_string(m, "tool_calls");
+    assert(c_after != NULL && tc_after != NULL);
+
+    /* Verify card 2 in content is now executed and card 1 stayed executed */
+    const char* p_c2 = strstr(c_after, "tok_card_2");
+    assert(p_c2 != NULL);
+    /* Look back within 120 bytes before tok_card_2 for "executed" */
+    size_t back_off = (size_t)(p_c2 - c_after) > 120 ? (size_t)(p_c2 - c_after - 120) : 0;
+    assert(strstr(c_after + back_off, "\"executed\"") != NULL);
+
+    /* Parse updated tool_calls JSON array and confirm both entries have status=executed cleanly */
+    csilk_json_t* tc_arr = csilk_json_parse(tc_after);
+    assert(tc_arr && csilk_json_is_array(tc_arr) && csilk_json_array_size(tc_arr) == 2);
+    for (size_t i = 0; i < 2; i++) {
+        const char* rstr = csilk_json_get_string(csilk_json_array_get(tc_arr, i), "result");
+        assert(rstr != NULL);
+        csilk_json_t* robj = csilk_json_parse(rstr);
+        assert(robj && strcmp(csilk_json_get_string(robj, "status"), "executed") == 0);
+        csilk_json_free(robj);
+    }
+    csilk_json_free(tc_arr);
+    csilk_json_free(msgs);
+}
+
 int
 main(void)
 {
@@ -1390,6 +1476,7 @@ main(void)
     test_rate_limit_uses_peer_ip_when_proxy_untrusted();
     test_totp_replay_and_window_hardening(pool);
     test_server_logout_revokes_token_version(pool);
+    test_stage1_im_nonce_and_multi_card_executed(pool);
 
     cleanup_db_files();
     printf("=== All Security & Audit Regression Tests Passed ===\n");

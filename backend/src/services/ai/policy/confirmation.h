@@ -165,6 +165,12 @@ ai_confirmation_status_t ai_confirmation_verify_and_consume_batch(int64_t       
 const char* ai_confirmation_strerror(ai_confirmation_status_t status);
 
 /**
+ * @brief 原子消费通用作用域防重放 Nonce（供 IM 一次性绑定码等跨模块复用 ai_consumed_nonces）
+ */
+ai_confirmation_status_t
+ai_confirmation_consume_custom_nonce(const char* nonce, int64_t user_id, int64_t expiration);
+
+/**
  * @brief 恒定时间内存比较函数（防侧信道时序攻击）
  *
  * @param a 内存块 A

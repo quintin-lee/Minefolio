@@ -612,6 +612,11 @@ exec_propose_delete_budget(const ai_tool_t*         tool,
     if (cur_lid <= 0) {
         cur_lid = ledger_id;
     }
+    int64_t active_lid = ai_tool_resolve_ledger_id(ctx, args, false);
+    if (active_lid > 0 && cur_lid > 0 && cur_lid != active_lid) {
+        csilk_json_free(cur);
+        return ai_tool_json_error("Forbidden: 目标预算不属于当前活动账本", 1004);
+    }
     if (!budget_has_editor_role(ctx->pool, cur_lid, ctx->user_id)) {
         csilk_json_free(cur);
         return ai_tool_json_error("Forbidden: 需要账本 owner/editor 权限才能删除预算", 1004);
@@ -665,6 +670,10 @@ exec_confirm_proposed_delete_budget(const ai_tool_t*         tool,
     if (cur) {
         int64_t cur_lid = db_get_int(cur, "ledger_id");
         csilk_json_free(cur);
+        int64_t active_lid = ai_tool_resolve_ledger_id(ctx, args, false);
+        if (active_lid > 0 && cur_lid > 0 && cur_lid != active_lid) {
+            return ai_tool_json_error("Forbidden: 目标预算不属于当前活动账本", 1004);
+        }
         if (cur_lid > 0 && !budget_has_editor_role(ctx->pool, cur_lid, ctx->user_id)) {
             return ai_tool_json_error("Forbidden: 需要账本 owner/editor 权限才能删除预算", 1004);
         }
