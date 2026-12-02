@@ -168,4 +168,41 @@ if [ "$DIGEST_CNT" -lt 1 ]; then
 fi
 echo "PASS: Stage 1 global market_news_digests populated ($DIGEST_CNT entries)"
 
+# 10. 删除接口与跨用户/跨账本权限隔离验证
+BOB_DEL_A=$(curl -s -X DELETE "$BASE/ai/news/$REPORT_ID" -H "Authorization: Bearer $TOKEN_B" -H "X-Ledger-Id: $LEDGER_A1")
+BOB_DEL_CODE=$(echo "$BOB_DEL_A" | jq -r '.code')
+if [ "$BOB_DEL_CODE" != "1004" ]; then
+  echo "FAIL: Expected code 1004 when Bob deletes Alice report, got $BOB_DEL_A"
+  exit 1
+fi
+
+ALICE_DEL_WRONG_LEDGER=$(curl -s -X DELETE "$BASE/ai/news/$REPORT_ID" -H "Authorization: Bearer $TOKEN_A" -H "X-Ledger-Id: $LEDGER_A2")
+ALICE_DEL_WRONG_CODE=$(echo "$ALICE_DEL_WRONG_LEDGER" | jq -r '.code')
+if [ "$ALICE_DEL_WRONG_CODE" != "1003" ]; then
+  echo "FAIL: Expected code 1003 when deleting report from wrong ledger, got $ALICE_DEL_WRONG_LEDGER"
+  exit 1
+fi
+
+ALICE_DEL_OK=$(curl -s -X DELETE "$BASE/ai/news/$REPORT_ID" -H "Authorization: Bearer $TOKEN_A" -H "X-Ledger-Id: $LEDGER_A1")
+ALICE_DEL_CODE=$(echo "$ALICE_DEL_OK" | jq -r '.code')
+ALICE_DELETED=$(echo "$ALICE_DEL_OK" | jq -r '.data.deleted')
+if [ "$ALICE_DEL_CODE" != "0" ] || [ "$ALICE_DELETED" != "true" ]; then
+  echo "FAIL: Expected Alice to delete her own report, got $ALICE_DEL_OK"
+  exit 1
+fi
+
+ALICE_L1_AFTER=$(curl -s "$BASE/ai/news?ledger_id=$LEDGER_A1" -H "Authorization: Bearer $TOKEN_A")
+L1_CNT_AFTER=$(echo "$ALICE_L1_AFTER" | jq -r '.data.list | length')
+if [ "$L1_CNT_AFTER" != "0" ]; then
+  echo "FAIL: Expected 0 reports in Ledger A1 after delete, got $L1_CNT_AFTER"
+  exit 1
+fi
+
+DIGEST_CNT_AFTER=$(sqlite3 "$DB_PATH" "SELECT count(*) FROM market_news_digests;")
+if [ "$DIGEST_CNT_AFTER" -lt 1 ]; then
+  echo "FAIL: market_news_digests should not be deleted when deleting a user report!"
+  exit 1
+fi
+echo "PASS: Delete report isolation and digest preservation verified"
+
 echo "=== ALL AI NEWS ISOLATION AND PRIVACY TESTS PASSED ==="
