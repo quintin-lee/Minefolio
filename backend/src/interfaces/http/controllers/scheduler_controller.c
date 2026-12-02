@@ -319,7 +319,7 @@ api_scheduler_jobs_update(csilk_ctx_t* c)
 
     int rc = scheduler_usecase_job_update(db_get_pool(), user_id, is_admin, job_id, &dto);
     if (rc == 1004) {
-        respond_error(c, 1004, "Forbidden: not the owner or permission denied");
+        respond_error(c, 1004, "系统内置任务或他人任务仅管理员可编辑");
         return;
     }
     if (rc == 1002) {
@@ -401,7 +401,7 @@ api_scheduler_jobs_toggle(csilk_ctx_t* c)
 
     int rc = scheduler_usecase_job_toggle(db_get_pool(), user_id, is_admin, job_id, enabled);
     if (rc == 1004) {
-        respond_error(c, 1004, "Forbidden: permission denied");
+        respond_error(c, 1004, "系统内置任务仅管理员可启停，请使用管理员账号操作");
         return;
     }
     if (rc != 0) {
@@ -437,7 +437,7 @@ api_scheduler_jobs_run(csilk_ctx_t* c)
     bool is_admin = is_current_user_admin(user_id);
     int  rc = scheduler_usecase_job_run_now(db_get_pool(), user_id, is_admin, job_id);
     if (rc == 1004) {
-        respond_error(c, 1004, "Forbidden: permission denied");
+        respond_error(c, 1004, "系统内置任务仅管理员可手动执行，请使用管理员账号操作");
         return;
     }
     if (rc != 0) {
@@ -478,7 +478,7 @@ api_scheduler_jobs_logs(csilk_ctx_t* c)
     int           rc = scheduler_usecase_job_logs(
         db_get_pool(), user_id, is_admin, job_id, page, page_size, &resp);
     if (rc == 1004) {
-        respond_error(c, 1004, "Forbidden: permission denied");
+        respond_error(c, 1004, "无权查看该任务的执行日志");
         return;
     }
     if (rc != 0 || !resp) {

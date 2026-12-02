@@ -180,32 +180,66 @@
 
           <el-table-column label="状态" width="68" align="center">
             <template #default="{ row }">
-              <el-switch
-                :model-value="Boolean(row.enabled)"
-                :loading="togglingIds.has(row.id)"
-                @change="(val: string | number | boolean) => handleToggle(row as any, Boolean(val))"
-              />
+              <el-tooltip
+                content="系统内置任务仅管理员可启停"
+                :disabled="canOperateJob(row as any)"
+                placement="top"
+              >
+                <span style="display: inline-flex">
+                  <el-switch
+                    :model-value="Boolean(row.enabled)"
+                    :loading="togglingIds.has(row.id)"
+                    :disabled="!canOperateJob(row as any)"
+                    @change="
+                      (val: string | number | boolean) => handleToggle(row as any, Boolean(val))
+                    "
+                  />
+                </span>
+              </el-tooltip>
             </template>
           </el-table-column>
 
           <el-table-column label="操作" width="144" fixed="right">
             <template #default="{ row }">
               <div class="row-actions">
-                <el-button
-                  type="primary"
-                  link
-                  size="small"
-                  :loading="runningIds.has(row.id)"
-                  @click="handleRunNow(row as any)"
+                <el-tooltip
+                  content="系统内置任务仅管理员可手动执行"
+                  :disabled="canOperateJob(row as any)"
+                  placement="top"
                 >
-                  立即执行
-                </el-button>
+                  <span>
+                    <el-button
+                      type="primary"
+                      link
+                      size="small"
+                      :loading="runningIds.has(row.id)"
+                      :disabled="!canOperateJob(row as any)"
+                      @click="handleRunNow(row as any)"
+                    >
+                      立即执行
+                    </el-button>
+                  </span>
+                </el-tooltip>
                 <el-button type="info" link size="small" @click="openLogs(row as any)">
                   日志
                 </el-button>
-                <el-button type="primary" link size="small" @click="openEditJob(row as any)">
-                  编辑
-                </el-button>
+                <el-tooltip
+                  content="系统内置任务仅管理员可编辑"
+                  :disabled="canOperateJob(row as any)"
+                  placement="top"
+                >
+                  <span>
+                    <el-button
+                      type="primary"
+                      link
+                      size="small"
+                      :disabled="!canOperateJob(row as any)"
+                      @click="openEditJob(row as any)"
+                    >
+                      编辑
+                    </el-button>
+                  </span>
+                </el-tooltip>
                 <el-button
                   v-if="!row.is_builtin"
                   type="danger"
@@ -315,6 +349,7 @@ onBeforeUnmount(() => {
 const {
   loading,
   refreshing,
+  canOperateJob,
   dashboard,
   searchQuery,
   selectedType,

@@ -1,6 +1,8 @@
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
+import { getActivePinia } from 'pinia'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { schedulerApi } from '@/api/scheduler'
+import { useAuthStore } from '@/stores/auth'
 import { classifyIlinkChannelStatus, getIlinkStatusLabel } from '@/utils/ilink-channel'
 import type { ScheduledJob, SchedulerDashboard, ChannelType, DeliveryChannel } from '@/types'
 import type ChannelConfigDialog from '@/components/scheduler/ChannelConfigDialog.vue'
@@ -85,7 +87,17 @@ export const getDeliveryTagType = (ch: DeliveryChannel) => {
   }
 }
 
+export const canOperateScheduledJob = (
+  job: Pick<ScheduledJob, 'is_builtin' | 'job_type'>,
+  isAdmin: boolean,
+) => {
+  const isBuiltin = Boolean(job.is_builtin) || job.job_type === 'system_builtin'
+  return !isBuiltin || isAdmin
+}
+
 export function useSchedulerPage() {
+  const isAdmin = computed(() => (getActivePinia() ? useAuthStore().isAdmin : false))
+  const canOperateJob = (job: ScheduledJob) => canOperateScheduledJob(job, isAdmin.value)
   const loading = ref(false)
   const refreshing = ref(false)
   const dashboard = ref<SchedulerDashboard | null>(null)
@@ -215,6 +227,10 @@ export function useSchedulerPage() {
   }
 
   const openEditJob = (job: ScheduledJob) => {
+    if (!canOperateJob(job)) {
+      ElMessage.warning('系统内置任务仅管理员可操作')
+      return
+    }
     jobDialogRef.value?.open(job)
   }
 
@@ -223,6 +239,10 @@ export function useSchedulerPage() {
   }
 
   const handleToggle = async (job: ScheduledJob, newEnabled: boolean) => {
+    if (!canOperateJob(job)) {
+      ElMessage.warning('系统内置任务仅管理员可操作')
+      return
+    }
     if (togglingIds.has(job.id)) return
     togglingIds.add(job.id)
     try {
@@ -238,6 +258,10 @@ export function useSchedulerPage() {
   }
 
   const handleRunNow = async (job: ScheduledJob) => {
+    if (!canOperateJob(job)) {
+      ElMessage.warning('系统内置任务仅管理员可操作')
+      return
+    }
     if (runningIds.has(job.id)) return
     runningIds.add(job.id)
     try {
@@ -302,6 +326,8 @@ export function useSchedulerPage() {
   return {
     loading,
     refreshing,
+    isAdmin,
+    canOperateJob,
     dashboard,
     searchQuery,
     selectedType,

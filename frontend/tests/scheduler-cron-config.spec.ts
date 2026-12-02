@@ -20,7 +20,11 @@ vi.mock('@/utils/http', () => ({
 
 import JobDialog from '@/components/scheduler/JobDialog.vue'
 import { schedulerApi, toSchedulerFlag } from '@/api/scheduler'
-import { parseCronExpr, formatTriggerConfig } from '@/composables/useSchedulerPage'
+import {
+  parseCronExpr,
+  formatTriggerConfig,
+  canOperateScheduledJob,
+} from '@/composables/useSchedulerPage'
 import type { ScheduledJob } from '@/types'
 
 const makeJob = (overrides: Partial<ScheduledJob> = {}): ScheduledJob => ({
@@ -224,5 +228,17 @@ describe('scheduler cron trigger_config format', () => {
     expect(wrapper.text()).toContain('AI 提示词 (Prompt)')
 
     wrapper.unmount()
+  })
+
+  it('allows built-in scheduled jobs only for admin users', () => {
+    expect(canOperateScheduledJob({ is_builtin: 1, job_type: 'system_builtin' }, false)).toBe(false)
+    expect(canOperateScheduledJob({ is_builtin: 0, job_type: 'system_builtin' }, false)).toBe(false)
+    expect(canOperateScheduledJob({ is_builtin: 1, job_type: 'ai_prompt' }, false)).toBe(false)
+    expect(canOperateScheduledJob({ is_builtin: 0, job_type: 'ai_prompt' }, false)).toBe(true)
+
+    expect(canOperateScheduledJob({ is_builtin: 1, job_type: 'system_builtin' }, true)).toBe(true)
+    expect(canOperateScheduledJob({ is_builtin: 0, job_type: 'system_builtin' }, true)).toBe(true)
+    expect(canOperateScheduledJob({ is_builtin: 1, job_type: 'ai_prompt' }, true)).toBe(true)
+    expect(canOperateScheduledJob({ is_builtin: 0, job_type: 'ai_prompt' }, true)).toBe(true)
   })
 })
