@@ -110,6 +110,43 @@ main(void)
     assert(db_get_int(job, "last_run_duration_ms") == 340);
     csilk_json_free(job);
 
+    /* 7b. Test Job Init Next Run (conditional, never clobbers last_run_*) */
+    int64_t empty_job_id = mf_scheduler_repo_job_create(
+        pool,
+        1,
+        "Empty Next Run Job",
+        "Verify init_next_run race safety",
+        "ai_prompt",
+        "cron",
+        "{\"cron\":\"0 8 * * *\"}",
+        "{\"prompt\":\"Morning check\"}",
+        "silent_db",
+        "{}",
+        "");
+    assert(empty_job_id > 0);
+    assert(mf_scheduler_repo_job_init_next_run(pool, 0, "2026-11-21 08:00:00") == -1);
+    assert(mf_scheduler_repo_job_init_next_run(pool, empty_job_id, "") == -1);
+    assert(mf_scheduler_repo_job_init_next_run(pool, empty_job_id, "2026-11-21 08:00:00") == 0);
+
+    job = mf_scheduler_repo_job_get(pool, 1, false, empty_job_id);
+    assert(job != NULL);
+    assert(strcmp(csilk_json_get_string(job, "next_run_at"), "2026-11-21 08:00:00") == 0);
+    assert(strcmp(csilk_json_get_string(job, "last_run_status"), "") == 0);
+    assert(strcmp(csilk_json_get_string(job, "last_run_at"), "") == 0);
+    csilk_json_free(job);
+
+    assert(mf_scheduler_repo_job_update_last_run(
+               pool, empty_job_id, "success", 120, "2026-11-22 08:00:00") == 0);
+    /* Stale scheduler-loop init must not overwrite next_run_at or last_run_* */
+    assert(mf_scheduler_repo_job_init_next_run(pool, empty_job_id, "2026-11-21 08:00:00") == 0);
+    job = mf_scheduler_repo_job_get(pool, 1, false, empty_job_id);
+    assert(job != NULL);
+    assert(strcmp(csilk_json_get_string(job, "next_run_at"), "2026-11-22 08:00:00") == 0);
+    assert(strcmp(csilk_json_get_string(job, "last_run_status"), "success") == 0);
+    assert(db_get_int(job, "last_run_duration_ms") == 120);
+    csilk_json_free(job);
+    assert(mf_scheduler_repo_job_delete(pool, 1, empty_job_id) == 0);
+
     /* 8. Test User Notification Channel */
     csilk_json_t* ch = mf_scheduler_repo_get_user_channel(pool, 1);
     assert(ch == NULL); /* not created yet */

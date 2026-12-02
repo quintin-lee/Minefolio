@@ -265,6 +265,24 @@ mf_scheduler_repo_job_update_last_run(
         db_pool, sql, (const char*[]){now_str, status ? status : "", dur_str, jid_str, NULL});
 }
 
+int
+mf_scheduler_repo_job_init_next_run(void* pool, int64_t job_id, const char* next_run_at)
+{
+    if (!pool || job_id <= 0 || !next_run_at || !*next_run_at) {
+        return -1;
+    }
+    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+
+    char jid_str[32];
+    snprintf(jid_str, sizeof(jid_str), "%lld", (long long)job_id);
+
+    const char* sql =
+        "UPDATE scheduled_jobs SET next_run_at = ?, updated_at = CURRENT_TIMESTAMP "
+        "WHERE id = ? AND (next_run_at IS NULL OR next_run_at = '')";
+
+    return csilk_db_exec_param(db_pool, sql, (const char*[]){next_run_at, jid_str, NULL});
+}
+
 int64_t
 mf_scheduler_repo_job_create_builtin(void*       pool,
                                      const char* name,

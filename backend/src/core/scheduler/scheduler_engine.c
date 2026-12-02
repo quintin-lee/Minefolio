@@ -304,8 +304,8 @@ scheduler_engine_thread(void* arg)
                                     char next_buf[64];
                                     if (cron_format_next_str(
                                             cron_s, now_sec, next_buf, sizeof(next_buf)) == 0) {
-                                        mf_scheduler_repo_job_update_last_run(
-                                            s_db_pool, job_id, "", 0, next_buf);
+                                        mf_scheduler_repo_job_init_next_run(
+                                            s_db_pool, job_id, next_buf);
                                         time_t nb_sec = parse_time_str(next_buf);
                                         if (nb_sec > now_sec &&
                                             (min_future_sec == 0 || nb_sec < min_future_sec)) {
