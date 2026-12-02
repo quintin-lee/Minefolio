@@ -496,6 +496,28 @@ main(void)
         ai_policy_decision_free(dec_batch);
         csilk_json_free(batch_args);
 
+        /* 14f: 负数金额不可通过 <0 绕过单笔限额与 CRITICAL 升级 */
+        csilk_json_t* neg_args = csilk_json_object();
+        csilk_json_add_number(neg_args, "amount", -150000.0);
+        ai_policy_decision_t* dec_neg =
+            ai_policy_evaluate(2001, 1, "confirm_proposed_expense", neg_args, AI_RISK_NO_OVERRIDE);
+        assert(dec_neg != NULL && dec_neg->allowed == false);
+        ai_policy_decision_free(dec_neg);
+        csilk_json_free(neg_args);
+
+        /* 14g: price * quantity 溢出成 INF 必须触发硬拦截 */
+        csilk_json_t* inf_args = csilk_json_object();
+        csilk_json_add_number(inf_args, "price", 1e300);
+        csilk_json_add_number(inf_args, "quantity", 1e300);
+        ai_policy_decision_t* dec_inf =
+            ai_policy_evaluate(2001, 1, "confirm_proposed_transaction", inf_args, AI_RISK_NO_OVERRIDE);
+        assert(dec_inf != NULL && dec_inf->allowed == false);
+        ai_policy_decision_free(dec_inf);
+        csilk_json_free(inf_args);
+
+        /* 14h: delete_transaction 必须归为 CRITICAL 风险 */
+        assert(ai_risk_assess("delete_transaction", NULL) == AI_RISK_CRITICAL);
+
         printf("  ✅ Risk non-downgrade & extended amount extraction verified\n");
     }
 

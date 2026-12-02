@@ -8,6 +8,7 @@
 #include "services/ai/tools/registry.h"
 #include "services/ai/tools/context.h"
 #include "services/ai/tools/batch_tool.h"
+#include "services/ai/policy/policy.h"
 #include "common/response.h"
 #include "common/ctx.h"
 #include "common/db.h"
@@ -15,6 +16,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 /**
  * @brief 实例管理员门禁：AI 全局配置为实例级共享资源，仅管理员（最早注册的账号）可改写/探测
@@ -410,8 +412,40 @@ api_ai_action_confirm_batch_handler(csilk_ctx_t* c)
         return;
     }
 
-    int64_t       effective_ledger_id = (body_lid > 0) ? body_lid : ledger_id;
-    int64_t       session_id = (int64_t)csilk_json_get_number(body, "session_id");
+    int64_t               effective_ledger_id = (body_lid > 0) ? body_lid : ledger_id;
+    int64_t               session_id = (int64_t)csilk_json_get_number(body, "session_id");
+    ai_policy_decision_t* dec =
+        ai_policy_evaluate(user_id, session_id, "confirm_batch_actions", body, AI_RISK_NO_OVERRIDE);
+    if (!dec || !dec->allowed) {
+        const char*       reason = (dec && dec->reason[0]) ? dec->reason : "策略拦截";
+        ai_risk_level_t   risk = dec ? dec->risk_level : AI_RISK_HIGH;
+        ai_audit_record_t rej = {
+            .stage = AI_AUDIT_STAGE_REJECTION,
+            .actor_id = user_id,
+            .session_id = session_id,
+            .risk = risk,
+            .timestamp = (int64_t)time(NULL),
+            .success = false,
+        };
+        snprintf(rej.tool, sizeof(rej.tool), "confirm_batch_actions");
+        snprintf(rej.error_message,
+                 sizeof(rej.error_message),
+                 "%.*s",
+                 (int)(sizeof(rej.error_message) - 1),
+                 reason);
+        snprintf(rej.result_summary, sizeof(rej.result_summary), "Blocked by AI policy");
+        ai_audit_log(&rej);
+
+        char err_copy[256];
+        snprintf(err_copy, sizeof(err_copy), "%s", reason);
+        ai_policy_decision_free(dec);
+        csilk_json_free(body);
+        respond_error(c, 1004, err_copy);
+        return;
+    }
+    ai_risk_level_t batch_risk = dec->risk_level;
+    ai_policy_decision_free(dec);
+
     csilk_json_t* out_data = NULL;
     int           code = 0;
     char          err_buf[256] = {0};
@@ -426,6 +460,27 @@ api_ai_action_confirm_batch_handler(csilk_ctx_t* c)
                                                           err_buf,
                                                           sizeof(err_buf));
     csilk_json_free(body);
+
+    ai_audit_record_t audit = {
+        .stage = AI_AUDIT_STAGE_EXECUTION,
+        .actor_id = user_id,
+        .session_id = session_id,
+        .risk = batch_risk,
+        .timestamp = (int64_t)time(NULL),
+        .success = (rc == 0 && out_data != NULL),
+    };
+    snprintf(audit.tool, sizeof(audit.tool), "confirm_batch_actions");
+    if (!audit.success && err_buf[0]) {
+        snprintf(audit.error_message,
+                 sizeof(audit.error_message),
+                 "%.*s",
+                 (int)(sizeof(audit.error_message) - 1),
+                 err_buf);
+    }
+    snprintf(audit.result_summary,
+             sizeof(audit.result_summary),
+             audit.success ? "Batch confirm executed" : "Batch confirm failed");
+    ai_audit_log(&audit);
 
     if (rc == 0 && out_data) {
         ai_message_mark_action_executed(db_get_pool(), user_id, token_buf);

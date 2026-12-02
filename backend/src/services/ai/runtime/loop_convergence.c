@@ -53,6 +53,9 @@ loop_execute_budget_wrap(csilk_db_pool_t*              pool,
         .model = model,
         .messages = msgs,
         .message_count = mc,
+        .temperature = ctx->temperature,
+        .top_p = ctx->top_p,
+        .max_tokens = ctx->max_tokens,
         .stream = (cbs && cbs->on_text_chunk) ? 1 : 0,
         .on_chunk = loop_stream_on_text_chunk,
         .on_reasoning_chunk = loop_stream_on_thinking_chunk,
@@ -167,6 +170,9 @@ ai_runtime_execute_stream(csilk_db_pool_t*              pool,
             .model = env.model,
             .messages = env.msgs,
             .message_count = env.mc,
+            .temperature = ctx->temperature,
+            .top_p = ctx->top_p,
+            .max_tokens = ctx->max_tokens,
             .stream = (cbs && cbs->on_text_chunk) ? 1 : 0,
             .on_chunk = loop_stream_on_text_chunk,
             .on_reasoning_chunk = loop_stream_on_thinking_chunk,
@@ -194,8 +200,9 @@ ai_runtime_execute_stream(csilk_db_pool_t*              pool,
             }
             csilk_ai_chat_response_free(&ai_res);
             memset(&ai_res, 0, sizeof(ai_res));
-            struct timespec backoff = {.tv_sec = 0,
-                                       .tv_nsec = (attempt == 0 ? 500L : 1500L) * 1000000L};
+            long            delay_ms = (attempt == 0) ? 500L : 1500L;
+            struct timespec backoff = {.tv_sec = delay_ms / 1000L,
+                                       .tv_nsec = (delay_ms % 1000L) * 1000000L};
             nanosleep(&backoff, NULL);
             rc = csilk_ai_chat(env.ai_inst, &req, &ai_res);
         }

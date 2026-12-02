@@ -46,6 +46,8 @@ ai_risk_level_from_string(const char* str)
     return AI_RISK_LOW;
 }
 
+static const double k_risk_overflow_amount = 1e18;
+
 static double
 extract_object_amount(const csilk_json_t* obj)
 {
@@ -58,17 +60,32 @@ extract_object_amount(const csilk_json_t* obj)
 
     double max_field = 0.0;
     for (int i = 0; k_amount_keys[i]; i++) {
+        if (!csilk_json_get(obj, k_amount_keys[i])) {
+            continue;
+        }
         double v = db_get_num(obj, k_amount_keys[i]);
-        if (isfinite(v) && v > max_field) {
-            max_field = v;
+        if (!isfinite(v)) {
+            return k_risk_overflow_amount;
+        }
+        double av = fabs(v);
+        if (av > max_field) {
+            max_field = av;
         }
     }
 
-    double price = db_get_num(obj, "price");
-    double qty = db_get_num(obj, "quantity");
-    if (isfinite(price) && isfinite(qty) && price > 0.0 && qty > 0.0) {
-        double notional = price * qty;
-        if (isfinite(notional) && notional > max_field) {
+    bool has_price = (csilk_json_get(obj, "price") != NULL);
+    bool has_qty = (csilk_json_get(obj, "quantity") != NULL);
+    if (has_price || has_qty) {
+        double price = has_price ? db_get_num(obj, "price") : 0.0;
+        double qty = has_qty ? db_get_num(obj, "quantity") : 0.0;
+        if (!isfinite(price) || !isfinite(qty)) {
+            return k_risk_overflow_amount;
+        }
+        double notional = fabs(price) * fabs(qty);
+        if (!isfinite(notional)) {
+            return k_risk_overflow_amount;
+        }
+        if (notional > max_field) {
             max_field = notional;
         }
     }
@@ -112,11 +129,18 @@ ai_risk_extract_amounts(const csilk_json_t* args, double* out_max_amount, double
                 if (item_amt > max_amt) {
                     max_amt = item_amt;
                 }
-                if (isfinite(item_amt) && item_amt > 0.0) {
+                if (!isfinite(item_amt)) {
+                    batch_sum = k_risk_overflow_amount;
+                } else if (item_amt > 0.0) {
                     batch_sum += item_amt;
+                    if (!isfinite(batch_sum)) {
+                        batch_sum = k_risk_overflow_amount;
+                    }
                 }
             }
-            if (isfinite(batch_sum) && batch_sum > total_amt) {
+            if (!isfinite(batch_sum)) {
+                total_amt = k_risk_overflow_amount;
+            } else if (batch_sum > total_amt) {
                 total_amt = batch_sum;
             }
         }
@@ -138,8 +162,9 @@ ai_risk_assess(const char* tool_name, const csilk_json_t* args)
     }
 
     /* 1. 明确的极高风险工具（破坏性操作） */
-    if (strcmp(tool_name, "delete_asset") == 0 || strcmp(tool_name, "reset_account") == 0 ||
-        strcmp(tool_name, "clear_all_data") == 0 || strcmp(tool_name, "truncate_tables") == 0) {
+    if (strcmp(tool_name, "delete_asset") == 0 || strcmp(tool_name, "delete_transaction") == 0 ||
+        strcmp(tool_name, "reset_account") == 0 || strcmp(tool_name, "clear_all_data") == 0 ||
+        strcmp(tool_name, "truncate_tables") == 0) {
         return AI_RISK_CRITICAL;
     }
 

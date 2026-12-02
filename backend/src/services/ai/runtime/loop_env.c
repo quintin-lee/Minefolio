@@ -665,14 +665,17 @@ loop_persist_assistant_message(csilk_db_pool_t*              pool,
     if ((!content || !content[0]) && (!thinking || !thinking[0])) {
         return;
     }
-    size_t tcj_len = 0;
-    char*  tcj_str =
+    char*       sanitized = (content && content[0]) ? ai_strip_markdown_images(content) : NULL;
+    const char* final_content = sanitized ? sanitized : (content ? content : "");
+    size_t      tcj_len = 0;
+    char*       tcj_str =
         csilk_json_array_size(tc_record) > 0 ? csilk_json_serialize(tc_record, &tcj_len) : NULL;
     int64_t persisted_id = mf_ai_message_insert(
-        pool, session_id, "assistant", content ? content : "", model, thinking, tcj_str);
+        pool, session_id, "assistant", final_content, model, thinking, tcj_str);
     if (persisted_id > 0 && cbs && cbs->on_message_persisted) {
         cbs->on_message_persisted("assistant", persisted_id, user_data);
     }
+    free(sanitized);
     free(tcj_str);
 }
 

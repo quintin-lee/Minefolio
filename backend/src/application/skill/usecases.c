@@ -5,9 +5,82 @@
 #include "infrastructure/repositories/skill_repo_impl.h"
 #include "csilk/drivers/ai/skill.h"
 #include "common/db.h"
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+
+static bool
+skill_env_key_blocked(const char* key, size_t key_len)
+{
+    if (!key || key_len == 0) {
+        return true;
+    }
+    static const char* const k_blocked_exact[] = {
+        "LD_PRELOAD",   "LD_LIBRARY_PATH", "LD_AUDIT",    "LD_DEBUG", "PATH", "IFS",
+        "BASH_ENV",     "ENV",             "NODE_OPTIONS", "PYTHONSTARTUP", "PYTHONPATH", NULL};
+    for (int i = 0; k_blocked_exact[i]; i++) {
+        size_t blen = strlen(k_blocked_exact[i]);
+        if (key_len == blen && strncasecmp(key, k_blocked_exact[i], blen) == 0) {
+            return true;
+        }
+    }
+    if (key_len >= 5 && strncasecmp(key, "DYLD_", 5) == 0) {
+        return true;
+    }
+    if (key_len >= 3 && strncasecmp(key, "LD_", 3) == 0) {
+        return true;
+    }
+    return false;
+}
+
+static char*
+sanitize_skill_env(const char* def_env)
+{
+    if (!def_env || !def_env[0]) {
+        return NULL;
+    }
+    size_t len = strlen(def_env);
+    char*  out = (char*)malloc(len + 1);
+    if (!out) {
+        return NULL;
+    }
+    size_t      out_pos = 0;
+    const char* p = def_env;
+    while (*p) {
+        while (*p && isspace((unsigned char)*p)) {
+            p++;
+        }
+        if (!*p) {
+            break;
+        }
+        const char* start = p;
+        while (*p && !isspace((unsigned char)*p)) {
+            p++;
+        }
+        size_t      tok_len = (size_t)(p - start);
+        const char* eq = memchr(start, '=', tok_len);
+        if (!eq || eq == start) {
+            continue;
+        }
+        size_t key_len = (size_t)(eq - start);
+        if (skill_env_key_blocked(start, key_len)) {
+            continue;
+        }
+        if (out_pos > 0) {
+            out[out_pos++] = ' ';
+        }
+        memcpy(out + out_pos, start, tok_len);
+        out_pos += tok_len;
+    }
+    if (out_pos == 0) {
+        free(out);
+        return NULL;
+    }
+    out[out_pos] = '\0';
+    return out;
+}
 
 /* --- 4 Default Built-in Financial Domain Skills --- */
 
@@ -320,17 +393,7 @@ skill_usecase_test_execute(
         }
         csilk_ai_skill_t* csk = csilk_ai_skill_new(&meta, CSILK_SKILL_LOCAL, NULL, NULL);
         if (csk) {
-            char* norm_env = NULL;
-            if (def_env && def_env[0] != '\0') {
-                norm_env = strdup(def_env);
-                if (norm_env) {
-                    for (char* p = norm_env; *p; p++) {
-                        if (*p == '\r' || *p == '\n' || *p == '\t') {
-                            *p = ' ';
-                        }
-                    }
-                }
-            }
+            char* norm_env = sanitize_skill_env(def_env);
 
             char*       combined_args = NULL;
             const char* eff_args = NULL;
