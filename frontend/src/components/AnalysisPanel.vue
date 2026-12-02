@@ -82,6 +82,25 @@
                 />
               </div>
 
+              <!-- 批量操作卡片 -->
+              <div
+                v-else-if="item.type === 'batch-action' && item.batchActionData"
+                class="panel-action-wrap"
+              >
+                <BatchActionCard
+                  :draft_token="item.batchActionData.draft_token"
+                  :draft_args_json="item.batchActionData.draft_args_json"
+                  :actions="item.batchActionData.actions"
+                  :status="item.batchActionData.status"
+                  @executed="
+                    emit('action-executed', {
+                      messageId: item.messageId,
+                      draftToken: item.batchActionData.draft_token || '',
+                    })
+                  "
+                />
+              </div>
+
               <!-- 工作流进度卡片 -->
               <WorkflowProgressCard
                 v-else-if="item.type === 'workflow-progress' && item.workflowData"
@@ -123,6 +142,7 @@ import { renderSafeMarkdown } from '@/utils/markdown'
 import { resolveInternalLink } from '@/utils/copilot-links'
 import { Icon } from '@iconify/vue'
 import ActionCard from '@/components/ActionCard.vue'
+import BatchActionCard from '@/components/BatchActionCard.vue'
 import WorkflowProgressCard from '@/components/WorkflowProgressCard.vue'
 import WorkflowConfigCard from '@/components/WorkflowConfigCard.vue'
 import type { PanelItem } from '@/types/chat-panel'

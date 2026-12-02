@@ -323,7 +323,10 @@ describe('Unified backend/frontend pagination', () => {
     })
     await flushPromises()
 
-    expect(mocks.mcpList).toHaveBeenCalledWith({ page: 1, page_size: 20 })
+    expect(mocks.mcpList).toHaveBeenCalledWith(
+      { page: 1, page_size: 20 },
+      { signal: expect.any(AbortSignal) },
+    )
     expect(wrapper.text()).toContain('mcp-one')
 
     const pager = wrapper.findComponent({ name: 'ElPagination' })
@@ -331,7 +334,10 @@ describe('Unified backend/frontend pagination', () => {
     pager.vm.$emit('current-change', 2)
     await flushPromises()
 
-    expect(mocks.mcpList).toHaveBeenCalledWith({ page: 2, page_size: 20 })
+    expect(mocks.mcpList).toHaveBeenCalledWith(
+      { page: 2, page_size: 20 },
+      { signal: expect.any(AbortSignal) },
+    )
     expect(wrapper.text()).toContain('mcp-two')
   })
 

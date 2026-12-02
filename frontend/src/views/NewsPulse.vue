@@ -212,17 +212,28 @@ async function expandReport(report: AiNewsReport) {
     analysisCache.value.set(cacheKey, report.analysis)
     return
   }
+  const reqLedgerKey = currentLedgerKey()
   const seq = ++expandSeq
   fetchingId.value = report.id
   try {
     const full = await getNewsReportByDate(report.report_date)
     const body = full.analysis || ''
-    analysisCache.value.set(cacheKey, body)
-    if (!isUnmounted && seq === expandSeq && expandedId.value === report.id) {
+    analysisCache.value.set(`${reqLedgerKey}:${report.report_date}`, body)
+    if (
+      !isUnmounted &&
+      seq === expandSeq &&
+      expandedId.value === report.id &&
+      currentLedgerKey() === reqLedgerKey
+    ) {
       report.analysis = body
     }
   } catch {
-    if (!isUnmounted && seq === expandSeq && expandedId.value === report.id) {
+    if (
+      !isUnmounted &&
+      seq === expandSeq &&
+      expandedId.value === report.id &&
+      currentLedgerKey() === reqLedgerKey
+    ) {
       report.analysis = ''
     }
   } finally {
@@ -325,16 +336,19 @@ async function handleTrigger() {
 function startPolling() {
   if (pollTimer) return
   let pollCount = 0
+  let pollInFlight = false
   pollTimer = setInterval(async () => {
     if (isUnmounted) {
       stopPolling()
       return
     }
+    if (pollInFlight) return
     pollCount++
     if (pollCount > 30) {
       stopPolling()
       return
     }
+    pollInFlight = true
     try {
       /* 轻量轮询: page_size=1 只探顶部一条, 不拉全量正文 */
       const res = await listNewsReports(1, 1)
@@ -345,10 +359,14 @@ function startPolling() {
       if (res.list.length > 0 && res.list[0] && res.list[0].status !== 'pending') {
         stopPolling()
         await loadReports()
-        ElMessage.success('AI 分析报告已生成完毕')
+        if (!isUnmounted) {
+          ElMessage.success('AI 分析报告已生成完毕')
+        }
       }
     } catch {
       // silent
+    } finally {
+      pollInFlight = false
     }
   }, 5000)
 }

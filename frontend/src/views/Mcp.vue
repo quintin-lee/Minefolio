@@ -139,10 +139,15 @@ const pageSize = ref(20)
 const total = ref(0)
 let loadServersReqSeq = 0
 let isUnmounted = false
+const pageAbortCtrl = new AbortController()
+let loadServersAbortCtrl: AbortController | null = null
 
 onUnmounted(() => {
   isUnmounted = true
   loadServersReqSeq++
+  loadServersAbortCtrl?.abort()
+  loadServersAbortCtrl = null
+  pageAbortCtrl.abort()
 })
 const serverToolsMap = reactive<Record<number, McpServerTool[]>>({})
 const testingIds = reactive(new Set<number>())
@@ -190,9 +195,12 @@ const filteredServers = computed(() => {
 
 async function loadServers() {
   const reqId = ++loadServersReqSeq
+  loadServersAbortCtrl?.abort()
+  loadServersAbortCtrl = new AbortController()
+  const signal = loadServersAbortCtrl.signal
   try {
     loading.value = true
-    const res = await listMcpServers({ page: page.value, page_size: pageSize.value })
+    const res = await listMcpServers({ page: page.value, page_size: pageSize.value }, { signal })
     if (isUnmounted || reqId !== loadServersReqSeq) return
     servers.value = (res.list || []).map((s) => ({
       ...s,
@@ -202,7 +210,7 @@ async function loadServers() {
     total.value = res.total ?? servers.value.length
     // Load tools previews in background
     for (const s of servers.value) {
-      getMcpServerTools(s.id)
+      getMcpServerTools(s.id, { signal })
         .then((tools) => {
           if (!isUnmounted && reqId === loadServersReqSeq) {
             serverToolsMap[s.id] = tools
@@ -213,7 +221,7 @@ async function loadServers() {
         })
     }
   } catch (err: unknown) {
-    if (isUnmounted || reqId !== loadServersReqSeq) return
+    if (isUnmounted || reqId !== loadServersReqSeq || signal.aborted) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
     ElMessage.error(e?.response?.data?.message || e?.message || '加载 MCP 服务列表失败')
   } finally {
@@ -251,7 +259,8 @@ async function handleTest(server: McpServer) {
   if (testingIds.has(server.id)) return
   testingIds.add(server.id)
   try {
-    const res = await testMcpServer(server.id)
+    const res = await testMcpServer(server.id, { signal: pageAbortCtrl.signal })
+    if (isUnmounted || pageAbortCtrl.signal.aborted) return
     if (res.success || res.status === 'ok') {
       const count = res.tool_count ?? res.tools?.length ?? 0
       ElMessage.success(`探活成功: 发现 ${count} 个可用工具`)
@@ -260,10 +269,13 @@ async function handleTest(server: McpServer) {
       ElMessage.warning(res.message || '探活返回异常')
     }
   } catch (err: unknown) {
+    if (isUnmounted || pageAbortCtrl.signal.aborted) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
     ElMessage.error(e?.response?.data?.message || e?.message || '探活测试失败')
   } finally {
-    testingIds.delete(server.id)
+    if (!isUnmounted) {
+      testingIds.delete(server.id)
+    }
   }
 }
 
@@ -271,14 +283,18 @@ async function handleRefresh(server: McpServer) {
   if (refreshingIds.has(server.id)) return
   refreshingIds.add(server.id)
   try {
-    const res = await refreshMcpServer(server.id)
+    const res = await refreshMcpServer(server.id, { signal: pageAbortCtrl.signal })
+    if (isUnmounted || pageAbortCtrl.signal.aborted) return
     ElMessage.success(`刷新成功: 当前已缓存 ${res.tool_count || 0} 个工具`)
     await loadServers()
   } catch (err: unknown) {
+    if (isUnmounted || pageAbortCtrl.signal.aborted) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
     ElMessage.error(e?.response?.data?.message || e?.message || '刷新工具列表失败')
   } finally {
-    refreshingIds.delete(server.id)
+    if (!isUnmounted) {
+      refreshingIds.delete(server.id)
+    }
   }
 }
 
@@ -292,17 +308,21 @@ async function handlePingAll() {
   let successCount = 0
   try {
     for (const s of servers.value) {
+      if (isUnmounted || pageAbortCtrl.signal.aborted) return
       try {
-        const res = await testMcpServer(s.id)
+        const res = await testMcpServer(s.id, { signal: pageAbortCtrl.signal })
         if (res.success || res.status === 'ok') successCount++
       } catch {
         // continue pinging
       }
     }
+    if (isUnmounted || pageAbortCtrl.signal.aborted) return
     ElMessage.success(`全量探活完成：${successCount}/${servers.value.length} 个服务正常在线`)
     await loadServers()
   } finally {
-    pingingAll.value = false
+    if (!isUnmounted) {
+      pingingAll.value = false
+    }
   }
 }
 

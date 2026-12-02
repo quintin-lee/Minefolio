@@ -354,6 +354,80 @@ export async function assertStreamResponseOk(resp: Response): Promise<ReadableSt
  * @param signal 用于中断流式请求的 AbortSignal
  * @returns 异步可迭代的数据分块生成器 AsyncIterable<ChatStreamChunk>
  */
+/**
+ * 统一解析 SSE `event:` / `data:` 帧并保证在流结束或取消时释放 reader 锁
+ */
+async function* readSseJsonEvents(
+  path: string,
+  payload: unknown,
+  signal?: AbortSignal,
+): AsyncIterable<{ event: string; data: Record<string, unknown> }> {
+  const headers = getStreamHeaders()
+  const url = buildApiUrl(path)
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers,
+    // 鉴权走 JWT Bearer 头而非 Cookie；移动端 Capacitor WebView 跨域请求自建服务端时，
+    // 默认 CORS 返回 Access-Control-Allow-Origin: * 且不开启 Allow-Credentials，
+    // credentials: 'include' 会被浏览器/WebView 直接以 CORS 拦截抛 Failed to fetch。
+    // same-origin 既保留桌面同源 Cookie 兼容，又避免移动端跨域触发凭证限制。
+    credentials: 'same-origin',
+    body: JSON.stringify(payload),
+    signal,
+  })
+  const streamBody = await assertStreamResponseOk(resp)
+  const reader = streamBody.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let currentEvent = 'delta'
+  const parseLine = (line: string): { event: string; data: Record<string, unknown> } | null => {
+    const trimmed = line.trim()
+    if (!trimmed) {
+      currentEvent = 'delta'
+      return null
+    }
+    if (trimmed.startsWith('event:')) {
+      currentEvent = trimmed.slice(6).trim() || 'delta'
+      return null
+    }
+    if (trimmed.startsWith('data:')) {
+      const dataStr = trimmed.slice(5).trim()
+      if (!dataStr) return null
+      try {
+        const parsed = JSON.parse(dataStr) as Record<string, unknown>
+        if (!parsed || typeof parsed !== 'object') return null
+        return { event: currentEvent || 'delta', data: parsed }
+      } catch {
+        return null
+      }
+    }
+    return null
+  }
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
+      for (const line of lines) {
+        const frame = parseLine(line)
+        if (frame) yield frame
+      }
+    }
+    buffer += decoder.decode()
+    if (buffer.trim()) {
+      for (const line of buffer.split('\n')) {
+        const frame = parseLine(line)
+        if (frame) yield frame
+      }
+    }
+  } finally {
+    await reader.cancel().catch(() => {})
+    reader.releaseLock()
+  }
+}
+
 export async function* chatStream(
   params: {
     session_id?: number
@@ -370,101 +444,39 @@ export async function* chatStream(
   },
   signal?: AbortSignal,
 ): AsyncIterable<ChatStreamChunk> {
-  const headers = getStreamHeaders()
-  const url = buildApiUrl('/ai/chat')
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers,
-    // 鉴权走 JWT Bearer 头而非 Cookie；移动端 Capacitor WebView 跨域请求自建服务端时，
-    // 默认 CORS 返回 Access-Control-Allow-Origin: * 且不开启 Allow-Credentials，
-    // credentials: 'include' 会被浏览器/WebView 直接以 CORS 拦截抛 Failed to fetch。
-    // same-origin 既保留桌面同源 Cookie 兼容，又避免移动端跨域触发凭证限制。
-    credentials: 'same-origin',
-    body: JSON.stringify(params),
-    signal,
-  })
-  const streamBody = await assertStreamResponseOk(resp)
-  const reader = streamBody.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ''
-  let currentEvent = 'delta'
-  const parseLine = (line: string): ChatStreamChunk | null => {
-    const trimmed = line.trim()
-    if (!trimmed) {
-      currentEvent = 'delta'
-      return null
+  for await (const { event, data: parsed } of readSseJsonEvents('/ai/chat', params, signal)) {
+    yield {
+      type: event as ChatStreamChunk['type'],
+      content: typeof parsed.content === 'string' ? parsed.content : undefined,
+      id:
+        typeof parsed.id === 'string'
+          ? parsed.id
+          : typeof parsed.tool_call_id === 'string'
+            ? parsed.tool_call_id
+            : undefined,
+      name: typeof parsed.name === 'string' ? parsed.name : undefined,
+      args:
+        typeof parsed.arguments === 'string'
+          ? parsed.arguments
+          : typeof parsed.args === 'string'
+            ? parsed.args
+            : undefined,
+      result:
+        parsed.result !== undefined
+          ? typeof parsed.result === 'string'
+            ? parsed.result
+            : JSON.stringify(parsed.result)
+          : undefined,
+      finish_reason: typeof parsed.finish_reason === 'string' ? parsed.finish_reason : undefined,
+      prompt_tokens: typeof parsed.prompt_tokens === 'number' ? parsed.prompt_tokens : undefined,
+      completion_tokens:
+        typeof parsed.completion_tokens === 'number' ? parsed.completion_tokens : undefined,
+      total_tokens: typeof parsed.total_tokens === 'number' ? parsed.total_tokens : undefined,
+      cost_usd: typeof parsed.cost_usd === 'number' ? parsed.cost_usd : undefined,
+      elapsed_ms: typeof parsed.elapsed_ms === 'number' ? parsed.elapsed_ms : undefined,
+      message: typeof parsed.message === 'string' ? parsed.message : undefined,
+      code: typeof parsed.code === 'number' ? parsed.code : undefined,
     }
-    if (trimmed.startsWith('event:')) {
-      currentEvent = trimmed.slice(6).trim() || 'delta'
-      return null
-    }
-    if (trimmed.startsWith('data:')) {
-      const dataStr = trimmed.slice(5).trim()
-      if (!dataStr) return null
-      try {
-        const parsed = JSON.parse(dataStr) as Record<string, unknown>
-        return {
-          type: (currentEvent || 'delta') as ChatStreamChunk['type'],
-          content: typeof parsed.content === 'string' ? parsed.content : undefined,
-          id:
-            typeof parsed.id === 'string'
-              ? parsed.id
-              : typeof parsed.tool_call_id === 'string'
-                ? parsed.tool_call_id
-                : undefined,
-          name: typeof parsed.name === 'string' ? parsed.name : undefined,
-          args:
-            typeof parsed.arguments === 'string'
-              ? parsed.arguments
-              : typeof parsed.args === 'string'
-                ? parsed.args
-                : undefined,
-          result:
-            parsed.result !== undefined
-              ? typeof parsed.result === 'string'
-                ? parsed.result
-                : JSON.stringify(parsed.result)
-              : undefined,
-          finish_reason:
-            typeof parsed.finish_reason === 'string' ? parsed.finish_reason : undefined,
-          prompt_tokens:
-            typeof parsed.prompt_tokens === 'number' ? parsed.prompt_tokens : undefined,
-          completion_tokens:
-            typeof parsed.completion_tokens === 'number' ? parsed.completion_tokens : undefined,
-          total_tokens: typeof parsed.total_tokens === 'number' ? parsed.total_tokens : undefined,
-          cost_usd: typeof parsed.cost_usd === 'number' ? parsed.cost_usd : undefined,
-          elapsed_ms: typeof parsed.elapsed_ms === 'number' ? parsed.elapsed_ms : undefined,
-          message: typeof parsed.message === 'string' ? parsed.message : undefined,
-          code: typeof parsed.code === 'number' ? parsed.code : undefined,
-        }
-      } catch {
-        return null
-      }
-    }
-    return null
-  }
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      buffer += decoder.decode(value, { stream: true })
-      const lines = buffer.split('\n')
-      buffer = lines.pop() ?? ''
-      for (const line of lines) {
-        const chunk = parseLine(line)
-        if (chunk) yield chunk
-      }
-    }
-    buffer += decoder.decode()
-    if (buffer.trim()) {
-      for (const line of buffer.split('\n')) {
-        const chunk = parseLine(line)
-        if (chunk) yield chunk
-      }
-    }
-  } finally {
-    await reader.cancel().catch(() => {})
-    reader.releaseLock()
   }
 }
 
@@ -665,82 +677,25 @@ export async function* runWorkflowStream(
   },
   signal?: AbortSignal,
 ): AsyncIterable<WorkflowStreamChunk> {
-  const headers = getStreamHeaders()
-  const url = buildApiUrl('/ai/workflows/run')
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers,
-    // 鉴权走 JWT Bearer 头而非 Cookie；移动端 Capacitor WebView 跨域请求自建服务端时，
-    // 默认 CORS 返回 Access-Control-Allow-Origin: * 且不开启 Allow-Credentials，
-    // credentials: 'include' 会被浏览器/WebView 直接以 CORS 拦截抛 Failed to fetch。
-    // same-origin 既保留桌面同源 Cookie 兼容，又避免移动端跨域触发凭证限制。
-    credentials: 'same-origin',
-    body: JSON.stringify(params),
+  for await (const { event, data: parsed } of readSseJsonEvents(
+    '/ai/workflows/run',
+    params,
     signal,
-  })
-  const streamBody = await assertStreamResponseOk(resp)
-  const reader = streamBody.getReader()
-  const decoder = new TextDecoder()
-  let buffer = ''
-  let currentEvent = 'delta'
-  const parseLine = (line: string): WorkflowStreamChunk | null => {
-    const trimmed = line.trim()
-    if (!trimmed) {
-      currentEvent = 'delta'
-      return null
+  )) {
+    yield {
+      type: event as WorkflowStreamChunk['type'],
+      id: typeof parsed.id === 'number' || typeof parsed.id === 'string' ? parsed.id : undefined,
+      workflow_id: typeof parsed.workflow_id === 'string' ? parsed.workflow_id : undefined,
+      title: typeof parsed.title === 'string' ? parsed.title : undefined,
+      total_steps: typeof parsed.total_steps === 'number' ? parsed.total_steps : undefined,
+      step_index: typeof parsed.step_index === 'number' ? parsed.step_index : undefined,
+      step_id: typeof parsed.step_id === 'string' ? parsed.step_id : undefined,
+      progress: typeof parsed.progress === 'number' ? parsed.progress : undefined,
+      status: typeof parsed.status === 'string' ? parsed.status : undefined,
+      summary: typeof parsed.summary === 'string' ? parsed.summary : undefined,
+      content: typeof parsed.content === 'string' ? parsed.content : undefined,
+      session_id: typeof parsed.session_id === 'number' ? parsed.session_id : undefined,
+      message: typeof parsed.message === 'string' ? parsed.message : undefined,
     }
-    if (trimmed.startsWith('event:')) {
-      currentEvent = trimmed.slice(6).trim() || 'delta'
-      return null
-    }
-    if (trimmed.startsWith('data:')) {
-      const dataStr = trimmed.slice(5).trim()
-      if (!dataStr) return null
-      try {
-        const parsed = JSON.parse(dataStr) as Record<string, unknown>
-        return {
-          type: (currentEvent || 'delta') as WorkflowStreamChunk['type'],
-          id:
-            typeof parsed.id === 'number' || typeof parsed.id === 'string' ? parsed.id : undefined,
-          workflow_id: typeof parsed.workflow_id === 'string' ? parsed.workflow_id : undefined,
-          title: typeof parsed.title === 'string' ? parsed.title : undefined,
-          total_steps: typeof parsed.total_steps === 'number' ? parsed.total_steps : undefined,
-          step_index: typeof parsed.step_index === 'number' ? parsed.step_index : undefined,
-          step_id: typeof parsed.step_id === 'string' ? parsed.step_id : undefined,
-          progress: typeof parsed.progress === 'number' ? parsed.progress : undefined,
-          status: typeof parsed.status === 'string' ? parsed.status : undefined,
-          summary: typeof parsed.summary === 'string' ? parsed.summary : undefined,
-          content: typeof parsed.content === 'string' ? parsed.content : undefined,
-          session_id: typeof parsed.session_id === 'number' ? parsed.session_id : undefined,
-          message: typeof parsed.message === 'string' ? parsed.message : undefined,
-        }
-      } catch {
-        return null
-      }
-    }
-    return null
-  }
-  try {
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      buffer += decoder.decode(value, { stream: true })
-      const lines = buffer.split('\n')
-      buffer = lines.pop() ?? ''
-      for (const line of lines) {
-        const chunk = parseLine(line)
-        if (chunk) yield chunk
-      }
-    }
-    buffer += decoder.decode()
-    if (buffer.trim()) {
-      for (const line of buffer.split('\n')) {
-        const chunk = parseLine(line)
-        if (chunk) yield chunk
-      }
-    }
-  } finally {
-    await reader.cancel().catch(() => {})
-    reader.releaseLock()
   }
 }

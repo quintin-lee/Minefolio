@@ -76,6 +76,7 @@ export interface ChatSessionContext {
   enableTypewriterBuffer: Ref<boolean>
   parsePrivacyMode: (val: unknown) => AiPrivacyMode
   setServerPrivacyMode: (mode: AiPrivacyMode) => void
+  resetPrefs?: () => void
   abortCurrentStream: (resetStreaming?: boolean) => void
 }
 
@@ -308,6 +309,7 @@ export function createChatSessionActions(ctx: ChatSessionContext) {
     ctx.enableTypewriterBuffer.value = true
     ctx.pinnedSessionIds.value = []
     ctx.pinnedWorkflowIds.value = [...ctx.defaultPinnedWorkflowIds]
+    ctx.resetPrefs?.()
   }
 
   function setModel(model: string, provider?: string) {

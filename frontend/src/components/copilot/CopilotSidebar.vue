@@ -203,6 +203,8 @@ function handleActionExecuted(msg: AiMessage, payload: { draftToken: string }) {
   markMessageActionExecuted(msg, payload.draftToken)
 }
 
+let isUnmounted = false
+
 watch(
   shouldRender,
   async (visible) => {
@@ -214,11 +216,16 @@ watch(
           chat.fetchSessions(),
           chat.fetchSettings?.(),
         ])
-        if (results[0]?.status === 'fulfilled' || results[1]?.status === 'fulfilled') {
+        if (
+          !isUnmounted &&
+          (results[0]?.status === 'fulfilled' || results[1]?.status === 'fulfilled')
+        ) {
           hasBootstrapped.value = true
         }
       } finally {
-        isBootstrapping.value = false
+        if (!isUnmounted) {
+          isBootstrapping.value = false
+        }
       }
     }
   },
@@ -277,6 +284,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  isUnmounted = true
   stopResize()
   if (typeof window !== 'undefined') {
     window.removeEventListener('resize', handleWindowResize)

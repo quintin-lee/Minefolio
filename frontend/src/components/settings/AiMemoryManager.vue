@@ -303,6 +303,7 @@ async function loadMemories() {
   loadingMemories.value = true
   try {
     const res = await aiMemoryApi.listMemories({
+      ledger_id: ledgerStore.currentLedgerId ?? undefined,
       kind: kindFilter.value || undefined,
       include_disabled: true,
     })

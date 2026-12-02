@@ -6,6 +6,13 @@ import {
 import type { ProposedAction } from '@/components/ActionCard.vue'
 import type { BatchProposedAction } from '@/components/BatchActionCard.vue'
 
+export interface BatchActionPayload {
+  draft_token: string
+  draft_args_json?: string
+  actions: BatchProposedAction[]
+  status?: 'pending' | 'executing' | 'executed' | 'cancelled'
+}
+
 export interface ChatSegment {
   id: string
   type:
@@ -20,12 +27,7 @@ export interface ChatSegment {
   lang?: string
   renderedHtml?: string
   actionData?: ProposedAction
-  batchActionData?: {
-    draft_token: string
-    draft_args_json?: string
-    actions: BatchProposedAction[]
-    status?: 'pending' | 'executing' | 'executed' | 'cancelled'
-  }
+  batchActionData?: BatchActionPayload
 }
 
 /**
@@ -79,6 +81,59 @@ function tryParseActionBlock(
   return null
 }
 
+export function parseBatchActionPayload(
+  raw: unknown,
+  executedTokens?: Set<string>,
+): BatchActionPayload | null {
+  if (!raw) return null
+  let rec: Record<string, unknown> | null = null
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object') rec = parsed as Record<string, unknown>
+    } catch {
+      return null
+    }
+  } else if (typeof raw === 'object') {
+    rec = raw as Record<string, unknown>
+  }
+  if (!rec) return null
+  const rawActions = rec.actions
+  if (!Array.isArray(rawActions) || rawActions.length === 0) return null
+  const draftToken = typeof rec.draft_token === 'string' ? rec.draft_token : ''
+  const draftArgsJson = typeof rec.draft_args_json === 'string' ? rec.draft_args_json : undefined
+  const actions: BatchProposedAction[] = rawActions.map((item: any) => {
+    const actionType = item?.action_type === 'transfer' ? 'transfer' : 'daily_expense'
+    const data = item?.data && typeof item.data === 'object' ? item.data : item || {}
+    return {
+      action_type: actionType,
+      data: {
+        type: data.type,
+        amount: Number(data.amount) || 0,
+        category_id: data.category_id,
+        category_name: data.category_name,
+        asset_id: data.asset_id,
+        asset_name: data.asset_name,
+        date: data.date,
+        note: data.note,
+        from_asset_id: data.from_asset_id,
+        from_asset_name: data.from_asset_name,
+        to_asset_id: data.to_asset_id,
+        to_asset_name: data.to_asset_name,
+        fee: data.fee,
+      },
+      raw: item as Record<string, unknown>,
+    }
+  })
+  const isExec = rec.status === 'executed' || Boolean(draftToken && executedTokens?.has(draftToken))
+  return {
+    draft_token: draftToken,
+    ...(draftArgsJson ? { draft_args_json: draftArgsJson } : {}),
+    actions,
+    status: isExec ? 'executed' : 'pending',
+  }
+}
+
 function appendToolFallbackActions(
   result: ChatSegment[],
   toolCalls: { id?: string; name: string; args?: string; result?: string }[],
@@ -113,55 +168,14 @@ function appendToolFallbackActions(
         /* ignore invalid tool result JSON */
       }
     } else if (tc.name === 'propose_batch_actions' && tc.result) {
-      try {
-        const resObj = typeof tc.result === 'string' ? JSON.parse(tc.result) : tc.result
-        if (resObj && typeof resObj === 'object') {
-          const rec = resObj as Record<string, unknown>
-          const draftToken = (rec.draft_token as string) || ''
-          const draftArgsJson =
-            typeof rec.draft_args_json === 'string' ? rec.draft_args_json : undefined
-          const rawActions = rec.actions
-          if (Array.isArray(rawActions) && rawActions.length > 0) {
-            const batchActions: BatchProposedAction[] = rawActions.map((item: any) => {
-              const actionType = item.action_type || 'daily_expense'
-              const data = item.data ? item.data : item
-              return {
-                action_type: actionType,
-                data: {
-                  type: data.type,
-                  amount: Number(data.amount) || 0,
-                  category_id: data.category_id,
-                  category_name: data.category_name,
-                  asset_id: data.asset_id,
-                  asset_name: data.asset_name,
-                  date: data.date,
-                  note: data.note,
-                  from_asset_id: data.from_asset_id,
-                  from_asset_name: data.from_asset_name,
-                  to_asset_id: data.to_asset_id,
-                  to_asset_name: data.to_asset_name,
-                  fee: data.fee,
-                },
-                raw: item as Record<string, unknown>,
-              }
-            })
-            const isExec =
-              rec.status === 'executed' || !!(draftToken && executedTokens.has(draftToken))
-            result.push({
-              id: `batch-act-tool-${toolKey}`,
-              type: 'batch-action',
-              content: typeof tc.result === 'string' ? tc.result : JSON.stringify(tc.result),
-              batchActionData: {
-                draft_token: draftToken,
-                ...(draftArgsJson ? { draft_args_json: draftArgsJson } : {}),
-                actions: batchActions,
-                status: isExec ? 'executed' : 'pending',
-              },
-            })
-          }
-        }
-      } catch {
-        /* ignore invalid tool result JSON */
+      const batchPayload = parseBatchActionPayload(tc.result, executedTokens)
+      if (batchPayload) {
+        result.push({
+          id: `batch-act-tool-${toolKey}`,
+          type: 'batch-action',
+          content: typeof tc.result === 'string' ? tc.result : JSON.stringify(tc.result),
+          batchActionData: batchPayload,
+        })
       }
     }
   }
@@ -212,8 +226,20 @@ export function buildChatSegments(
       }
     }
 
-    const actionObj = tryParseActionBlock(lang, code, executedTokens)
-    if (actionObj) {
+    const batchObj =
+      lang === 'batch-action' ||
+      ((lang === 'action' || lang === 'json') && code.includes('"actions"'))
+        ? parseBatchActionPayload(code, executedTokens)
+        : null
+    const actionObj = batchObj ? null : tryParseActionBlock(lang, code, executedTokens)
+    if (batchObj) {
+      result.push({
+        id: `batch-act-${segIdx++}`,
+        type: 'batch-action',
+        content: code.trim(),
+        batchActionData: batchObj,
+      })
+    } else if (actionObj) {
       result.push({
         id: `act-${segIdx++}`,
         type: 'action',

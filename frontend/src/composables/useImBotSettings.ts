@@ -79,6 +79,7 @@ export function useImBotSettings() {
   let pollTimer: ReturnType<typeof setInterval> | null = null
   let lastQrSource = ''
   let isUnmounted = false
+  let pollInFlight = false
 
   const formattedRemainingTime = computed(() => {
     const m = Math.floor(remainingSeconds.value / 60)
@@ -144,7 +145,8 @@ export function useImBotSettings() {
   )
 
   async function pollCurrentInstance() {
-    if (isUnmounted || !instance.value) return
+    if (isUnmounted || !instance.value || pollInFlight) return
+    pollInFlight = true
     try {
       const updated = await imApi.getInstance(instance.value.id)
       if (isUnmounted) return
@@ -156,6 +158,8 @@ export function useImBotSettings() {
       }
     } catch {
       // Keep polling softly on transient errors
+    } finally {
+      pollInFlight = false
     }
   }
 
@@ -223,21 +227,26 @@ export function useImBotSettings() {
   }
 
   async function handleCapabilityChange(enabled: boolean) {
-    if (!instance.value) return
+    if (!instance.value || isUnmounted) return
     instanceBusy.value = true
     try {
       await imApi.setInstanceCapability(instance.value.id, enabled ? 'query+confirm' : 'readonly')
+      if (isUnmounted) return
       ElMessage.success(t('settings.ilinkCapabilityUpdated'))
       await fetchInstances()
     } catch (err) {
+      if (isUnmounted) return
       console.error('Failed to update iLink capability:', err)
       ElMessage.error(t('settings.ilinkCapabilityFailed'))
     } finally {
-      instanceBusy.value = false
+      if (!isUnmounted) {
+        instanceBusy.value = false
+      }
     }
   }
 
   async function handleCreateInstance() {
+    if (isUnmounted) return
     instanceBusy.value = true
     gatewayNotConfigured.value = false
     try {
@@ -259,19 +268,22 @@ export function useImBotSettings() {
   }
 
   async function handleReloginInstance() {
-    if (!instance.value) return
+    if (!instance.value || isUnmounted) return
     instanceBusy.value = true
     try {
       await imApi.reloginInstance(instance.value.id)
+      if (isUnmounted) return
       verifyCodeInput.value = ''
       await fetchInstances()
     } finally {
-      instanceBusy.value = false
+      if (!isUnmounted) {
+        instanceBusy.value = false
+      }
     }
   }
 
   async function handleSubmitVerifyCode() {
-    if (!instance.value) return
+    if (!instance.value || isUnmounted) return
     const code = verifyCodeInput.value.trim()
     if (!/^\d{4,8}$/.test(code)) {
       ElMessage.warning(t('settings.ilinkVerifyInvalid'))
@@ -280,41 +292,51 @@ export function useImBotSettings() {
     instanceBusy.value = true
     try {
       await imApi.verifyInstanceCode(instance.value.id, code)
+      if (isUnmounted) return
       verifyCodeInput.value = ''
       ElMessage.success(t('settings.ilinkVerifySubmitted'))
       await pollCurrentInstance()
     } finally {
-      instanceBusy.value = false
+      if (!isUnmounted) {
+        instanceBusy.value = false
+      }
     }
   }
 
   async function handleEnableInstance() {
-    if (!instance.value) return
+    if (!instance.value || isUnmounted) return
     instanceBusy.value = true
     try {
       await imApi.enableInstance(instance.value.id)
+      if (isUnmounted) return
       await fetchInstances()
     } finally {
-      instanceBusy.value = false
+      if (!isUnmounted) {
+        instanceBusy.value = false
+      }
     }
   }
 
   async function handleDisableInstance() {
-    if (!instance.value) return
+    if (!instance.value || isUnmounted) return
     instanceBusy.value = true
     try {
       await imApi.disableInstance(instance.value.id)
+      if (isUnmounted) return
       await fetchInstances()
     } finally {
-      instanceBusy.value = false
+      if (!isUnmounted) {
+        instanceBusy.value = false
+      }
     }
   }
 
   async function handleDeleteInstance() {
-    if (!instance.value) return
+    if (!instance.value || isUnmounted) return
     instanceBusy.value = true
     try {
       await imApi.deleteInstance(instance.value.id)
+      if (isUnmounted) return
       instance.value = null
       qrDataUrl.value = ''
       lastQrSource = ''
@@ -322,7 +344,9 @@ export function useImBotSettings() {
       ElMessage.info(t('settings.ilinkGatewayOfflineDeleteHint'))
       await fetchBindings()
     } finally {
-      instanceBusy.value = false
+      if (!isUnmounted) {
+        instanceBusy.value = false
+      }
     }
   }
 
@@ -385,12 +409,16 @@ export function useImBotSettings() {
     unbindingKey.value = `${platform}:${imUserId}`
     try {
       await imApi.unbind(platform, imUserId)
+      if (isUnmounted) return
       ElMessage.success(t('settings.unbindSuccess'))
       await fetchBindings()
     } catch {
+      if (isUnmounted) return
       ElMessage.error(t('settings.unbindFailed'))
     } finally {
-      unbindingKey.value = null
+      if (!isUnmounted) {
+        unbindingKey.value = null
+      }
     }
   }
 

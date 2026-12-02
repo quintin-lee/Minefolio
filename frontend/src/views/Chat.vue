@@ -82,12 +82,15 @@
                   msg.workflowData?.progress ?? -1,
                   msg.workflowData?.steps?.map((s) => s.status).join(',') || '',
                   msg.tool_calls?.length || 0,
-                  msg.tool_calls?.map((tc) => tc.result?.length || 0).join(',') || '',
+                  msg.tool_calls
+                    ?.map((tc) => `${tc.name}:${tc.args?.length || 0}:${tc.result?.length || 0}`)
+                    .join(',') || '',
                   msg.workflowConfig ? 1 : 0,
                   msg.error || '',
                   msg.usage?.total_tokens ?? -1,
                   extractedSegmentIdMap[msg.id]?.join(',') || '',
-                  idx === chat.messages.length - 1 ? followUpSuggestions.length : 0,
+                  idx === chat.messages.length - 1 ? followUpSuggestions.join('|') : '',
+                  chat.enableTypewriterBuffer ? 1 : 0,
                 ]"
                 class="message-row"
                 :class="[

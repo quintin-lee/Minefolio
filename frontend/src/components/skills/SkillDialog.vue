@@ -6,6 +6,7 @@
     destroy-on-close
     :close-on-click-modal="false"
     class="skill-drawer"
+    @close="abortPendingTest"
   >
     <el-tabs v-model="activeTab" class="skill-tabs">
       <!-- Tab 1: L1 Metadata -->
@@ -250,10 +251,20 @@ const testArgs = ref('')
 const testResult = ref<SkillTestResult | null>(null)
 let isUnmounted = false
 let testSeq = 0
+let testAbortCtrl: AbortController | null = null
+
+function abortPendingTest() {
+  testSeq++
+  if (testAbortCtrl) {
+    testAbortCtrl.abort()
+    testAbortCtrl = null
+  }
+  testing.value = false
+}
 
 onUnmounted(() => {
   isUnmounted = true
-  testSeq++
+  abortPendingTest()
 })
 
 const formRef = ref<FormInstance>()
@@ -316,8 +327,7 @@ const rules: FormRules = {
 }
 
 function openCreate() {
-  testSeq++
-  testing.value = false
+  abortPendingTest()
   isEdit.value = false
   currentSkillId.value = 0
   activeTab.value = 'l1'
@@ -343,8 +353,7 @@ function openCreate() {
 }
 
 function openEdit(skill: AiSkill, tab: string = 'l1') {
-  testSeq++
-  testing.value = false
+  abortPendingTest()
   isEdit.value = true
   currentSkillId.value = skill.id
   activeTab.value = tab
@@ -396,6 +405,7 @@ async function handleSave() {
           max_output_bytes: form.max_output_bytes,
         }
         await updateSkill(currentSkillId.value, payload)
+        if (isUnmounted) return
         ElMessage.success('技能更新成功')
       } else {
         const payload: SkillCreatePayload = {
@@ -415,33 +425,41 @@ async function handleSave() {
           max_output_bytes: form.max_output_bytes,
         }
         await createSkill(payload)
+        if (isUnmounted) return
         ElMessage.success('技能创建成功')
       }
       visible.value = false
       emit('saved')
     } catch (err: unknown) {
+      if (isUnmounted) return
       const e = err as { response?: { data?: { message?: string } }; message?: string }
       ElMessage.error(e?.response?.data?.message || e?.message || '保存失败')
     } finally {
-      saving.value = false
+      if (!isUnmounted) {
+        saving.value = false
+      }
     }
   })
 }
 
 async function handleRunTest() {
   if (!currentSkillId.value) return
+  abortPendingTest()
   const seq = ++testSeq
+  const ctrl = new AbortController()
+  testAbortCtrl = ctrl
   try {
     testing.value = true
-    const res = await testSkill(currentSkillId.value, testArgs.value)
-    if (isUnmounted || seq !== testSeq) return
+    const res = await testSkill(currentSkillId.value, testArgs.value, { signal: ctrl.signal })
+    if (isUnmounted || seq !== testSeq || ctrl.signal.aborted) return
     testResult.value = res
     ElMessage.success('测试执行完成')
   } catch (err: unknown) {
-    if (isUnmounted || seq !== testSeq) return
+    if (isUnmounted || seq !== testSeq || ctrl.signal.aborted) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
     ElMessage.error(e?.response?.data?.message || e?.message || '测试执行失败')
   } finally {
+    if (testAbortCtrl === ctrl) testAbortCtrl = null
     if (!isUnmounted && seq === testSeq) {
       testing.value = false
     }

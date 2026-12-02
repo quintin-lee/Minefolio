@@ -54,7 +54,14 @@
         class="confirm-btn"
         @click="handleConfirm"
       >
-        <Icon :icon="isDangerAction ? 'ph:trash-bold' : 'ph:lightning-fill'" class="btn-icon" />
+        <Icon
+          :icon="
+            isDangerAction
+              ? ACTION_UI_META[actionData.action_type]?.icon || 'ph:trash-bold'
+              : 'ph:lightning-fill'
+          "
+          class="btn-icon"
+        />
         <span>{{ confirmBtnLabel }}</span>
       </el-button>
     </div>
@@ -220,6 +227,7 @@ const draftToken = computed(() => props.actionData.data.draft_token || '')
 const isReadonly = computed(() => cardStatus.value !== 'pending' || Boolean(draftToken.value))
 const isDangerAction = computed(
   () =>
+    Boolean(ACTION_UI_META[props.actionData.action_type]?.danger) ||
     props.actionData.action_type.startsWith('delete_') ||
     props.actionData.data.operation === 'delete',
 )

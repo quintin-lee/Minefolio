@@ -242,6 +242,8 @@ export const useAuthStore = defineStore('auth', () => {
       localStorage.removeItem('minefolio_active_ledger_id')
       localStorage.removeItem('minefolio_pinned_sessions')
       localStorage.removeItem('minefolio_pinned_workflows')
+      localStorage.removeItem('minefolio_ai_privacy_mode')
+      localStorage.removeItem('minefolio_chat_enable_thinking')
       localStorage.removeItem('minefolio_2fa_temp_session')
       // 清理按用户保存的聊天草稿 (minefolio:chat:draft:*)
       const draftKeys: string[] = []

@@ -300,11 +300,14 @@ const updateWindowWidth = () => {
   windowWidth.value = window.innerWidth
 }
 
+let isUnmounted = false
+
 onMounted(() => {
   window.addEventListener('resize', updateWindowWidth)
 })
 
 onUnmounted(() => {
+  isUnmounted = true
   window.removeEventListener('resize', updateWindowWidth)
 })
 
@@ -555,7 +558,9 @@ const handleSave = async () => {
         delivery_channel: form.delivery_channel,
         delivery_config: JSON.stringify(deliveryConfigObj),
       })
-      ElMessage.success('定时任务更新成功')
+      if (!isUnmounted) {
+        ElMessage.success('定时任务更新成功')
+      }
     } else {
       await schedulerApi.createJob({
         name: form.name.trim(),
@@ -567,14 +572,21 @@ const handleSave = async () => {
         delivery_channel: form.delivery_channel,
         delivery_config: JSON.stringify(deliveryConfigObj),
       })
-      ElMessage.success('定时任务创建成功')
+      if (!isUnmounted) {
+        ElMessage.success('定时任务创建成功')
+      }
     }
+    if (isUnmounted) return
     visible.value = false
     emit('saved')
   } catch (err: any) {
-    ElMessage.error(err.message || '保存任务失败')
+    if (!isUnmounted) {
+      ElMessage.error(err.message || '保存任务失败')
+    }
   } finally {
-    saving.value = false
+    if (!isUnmounted) {
+      saving.value = false
+    }
   }
 }
 

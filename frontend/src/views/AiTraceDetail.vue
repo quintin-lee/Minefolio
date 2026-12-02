@@ -208,6 +208,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  traceReqSeq++
   window.removeEventListener('resize', checkMobile)
 })
 

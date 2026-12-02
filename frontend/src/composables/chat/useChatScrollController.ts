@@ -25,6 +25,7 @@ export function useChatScrollController(options: {
   let scrollTicking = false
   let scrollRafId: number | null = null
   let scrollFinishRafId: number | null = null
+  let handleScrollRafId: number | null = null
   let forceScrollTimer: ReturnType<typeof setTimeout> | null = null
   let isUnmounted = false
   let isProgrammaticScroll = false
@@ -92,10 +93,12 @@ export function useChatScrollController(options: {
 
   function handleScroll() {
     closePopover()
-    if (scrollTicking) return
+    if (scrollTicking || isUnmounted) return
     scrollTicking = true
-    requestAnimationFrame(() => {
+    handleScrollRafId = requestAnimationFrame(() => {
+      handleScrollRafId = null
       scrollTicking = false
+      if (isUnmounted) return
       const el = messagesRef.value
       if (!el) return
       const distance = el.scrollHeight - el.scrollTop - el.clientHeight
@@ -237,6 +240,7 @@ export function useChatScrollController(options: {
     isUnmounted = true
     if (scrollRafId !== null) cancelAnimationFrame(scrollRafId)
     if (scrollFinishRafId !== null) cancelAnimationFrame(scrollFinishRafId)
+    if (handleScrollRafId !== null) cancelAnimationFrame(handleScrollRafId)
     if (forceScrollTimer !== null) clearTimeout(forceScrollTimer)
     lastMsgResizeObserver?.disconnect()
     lastMsgResizeObserver = null

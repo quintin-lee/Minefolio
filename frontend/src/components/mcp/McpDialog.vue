@@ -5,6 +5,7 @@
     width="680px"
     destroy-on-close
     :close-on-click-modal="false"
+    @close="abortPendingTest"
   >
     <el-tabs v-model="activeTab" class="mcp-dialog-tabs">
       <!-- Tab 1: 基础配置 -->
@@ -202,10 +203,20 @@ const selectedPreset = ref('')
 const testResult = ref<McpTestResult | null>(null)
 let isUnmounted = false
 let testSeq = 0
+let testAbortCtrl: AbortController | null = null
+
+function abortPendingTest() {
+  testSeq++
+  if (testAbortCtrl) {
+    testAbortCtrl.abort()
+    testAbortCtrl = null
+  }
+  testing.value = false
+}
 
 onUnmounted(() => {
   isUnmounted = true
-  testSeq++
+  abortPendingTest()
 })
 
 const formRef = ref<FormInstance>()
@@ -325,8 +336,7 @@ const rules: FormRules = {
 }
 
 function openCreate() {
-  testSeq++
-  testing.value = false
+  abortPendingTest()
   isEdit.value = false
   currentServerId.value = 0
   activeTab.value = 'basic'
@@ -348,8 +358,7 @@ function openCreate() {
 }
 
 function openEdit(server: McpServer) {
-  testSeq++
-  testing.value = false
+  abortPendingTest()
   isEdit.value = true
   currentServerId.value = server.id
   activeTab.value = 'basic'
@@ -375,11 +384,14 @@ async function handleRunTest() {
     ElMessage.info('新增配置请先保存后再进行实时探活')
     return
   }
+  abortPendingTest()
   const seq = ++testSeq
+  const ctrl = new AbortController()
+  testAbortCtrl = ctrl
   testing.value = true
   try {
-    const res = await testMcpServer(currentServerId.value)
-    if (isUnmounted || seq !== testSeq) return
+    const res = await testMcpServer(currentServerId.value, { signal: ctrl.signal })
+    if (isUnmounted || seq !== testSeq || ctrl.signal.aborted) return
     testResult.value = res
     if (res.success || res.status === 'ok') {
       const count = res.tool_count ?? res.tools?.length ?? 0
@@ -388,7 +400,7 @@ async function handleRunTest() {
       ElMessage.warning(res.message || '探活返回异常')
     }
   } catch (err: unknown) {
-    if (isUnmounted || seq !== testSeq) return
+    if (isUnmounted || seq !== testSeq || ctrl.signal.aborted) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
     testResult.value = {
       success: false,
@@ -396,6 +408,7 @@ async function handleRunTest() {
       message: e?.response?.data?.message || e?.message || '测试失败',
     }
   } finally {
+    if (testAbortCtrl === ctrl) testAbortCtrl = null
     if (!isUnmounted && seq === testSeq) {
       testing.value = false
     }
@@ -405,23 +418,28 @@ async function handleRunTest() {
 async function handleSave() {
   if (!formRef.value) return
   await formRef.value.validate(async (valid) => {
-    if (!valid) return
+    if (!valid || isUnmounted) return
     saving.value = true
     try {
       if (isEdit.value) {
         await updateMcpServer(currentServerId.value, form)
+        if (isUnmounted) return
         ElMessage.success('MCP 服务更新成功')
       } else {
         await createMcpServer(form)
+        if (isUnmounted) return
         ElMessage.success('MCP 服务创建成功')
       }
       visible.value = false
       emit('saved')
     } catch (err: unknown) {
+      if (isUnmounted) return
       const e = err as { response?: { data?: { message?: string } }; message?: string }
       ElMessage.error(e?.response?.data?.message || e?.message || '保存失败')
     } finally {
-      saving.value = false
+      if (!isUnmounted) {
+        saving.value = false
+      }
     }
   })
 }

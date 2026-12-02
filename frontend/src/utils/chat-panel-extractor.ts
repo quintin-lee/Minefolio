@@ -7,6 +7,7 @@ import {
   isSupportedActionType,
   normalizeActionCard,
 } from '@/utils/normalize-action'
+import { parseBatchActionPayload } from '@/utils/chat-segments'
 
 /**
  * 扫描消息文本及工作流元数据，抽取可放入右侧分析面板的结构化卡片项
@@ -77,10 +78,15 @@ export function extractPanelItems(
       checkAndExtractTable(textBefore, `md-${segIdx++}`)
     }
 
-    // 检查是否为 action 卡片
+    // 检查是否为 batch-action / action 卡片
     let isAction = false
     let actionObj: ProposedAction | null = null
-    if (lang === 'action') {
+    const batchObj =
+      lang === 'batch-action' ||
+      ((lang === 'action' || lang === 'json') && code.includes('"actions"'))
+        ? parseBatchActionPayload(code)
+        : null
+    if (!batchObj && lang === 'action') {
       try {
         actionObj = normalizeActionCard(JSON.parse(code))
         if (actionObj && isSupportedActionType(actionObj.action_type)) {
@@ -89,7 +95,7 @@ export function extractPanelItems(
       } catch {
         /* ignore */
       }
-    } else if (lang === 'json' && code.includes('"action_type"')) {
+    } else if (!batchObj && lang === 'json' && code.includes('"action_type"')) {
       try {
         const parsed = normalizeActionCard(JSON.parse(code))
         if (parsed && isSupportedActionType(parsed.action_type)) {
@@ -101,7 +107,21 @@ export function extractPanelItems(
       }
     }
 
-    if (isAction && actionObj) {
+    if (batchObj) {
+      const segId = `batch-act-${segIdx++}`
+      panelItems.push({
+        id: `msg-${messageId}-${segId}`,
+        segmentId: segId,
+        label: `批量交易确认 (${batchObj.actions.length})`,
+        icon: 'ph:stack-bold',
+        type: 'batch-action',
+        content: code.trim(),
+        batchActionData: batchObj,
+        messageId,
+        createdAt: Date.now(),
+      })
+      extractedSegmentIds.add(segId)
+    } else if (isAction && actionObj) {
       const segId = `act-${segIdx++}`
       const meta = ACTION_UI_META[actionObj.action_type]
       const label =
@@ -162,9 +182,9 @@ export function extractPanelItems(
     checkAndExtractTable(trailingText, `md-${segIdx}`)
   }
 
-  // 兜底回退：如果正文中未包含 ```action 代码块，但 toolCalls 中调用了 propose_* 工具
+  // 兜底回退：如果正文中未包含 ```action / ```batch-action 代码块，但 toolCalls 中调用了 propose_* / propose_batch_actions 工具
   // 并且成功生成了草案（带 draft_token），自动抽取为分析面板中的操作卡片
-  const hasActionInPanel = panelItems.some((i) => i.type === 'action')
+  const hasActionInPanel = panelItems.some((i) => i.type === 'action' || i.type === 'batch-action')
   if (!hasActionInPanel && toolCalls && toolCalls.length > 0) {
     for (let i = 0; i < toolCalls.length; i++) {
       const tc = toolCalls[i]!
@@ -205,6 +225,23 @@ export function extractPanelItems(
           }
         } catch {
           // ignore invalid tool result
+        }
+      } else if (tc.name === 'propose_batch_actions' && tc.result) {
+        const batchObj = parseBatchActionPayload(tc.result)
+        if (batchObj) {
+          const segId = `batch-act-tool-${tc.id || i}`
+          panelItems.push({
+            id: `msg-${messageId}-${segId}`,
+            segmentId: segId,
+            label: `批量交易确认 (${batchObj.actions.length})`,
+            icon: 'ph:stack-bold',
+            type: 'batch-action',
+            content: typeof tc.result === 'string' ? tc.result : JSON.stringify(tc.result),
+            batchActionData: batchObj,
+            messageId,
+            createdAt: Date.now(),
+          })
+          extractedSegmentIds.add(segId)
         }
       }
     }

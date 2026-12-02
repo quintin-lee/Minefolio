@@ -191,6 +191,17 @@ export const useChatStore = defineStore('chat', () => {
     enableTypewriterBuffer,
     parsePrivacyMode,
     setServerPrivacyMode,
+    resetPrefs: () => {
+      privacyMode.value = 'full'
+      serverPrivacyMode.value = 'full'
+      enableThinking.value = true
+      try {
+        localStorage.removeItem(PRIVACY_STORAGE_KEY)
+        localStorage.removeItem(THINKING_STORAGE_KEY)
+      } catch {
+        // ignore
+      }
+    },
     abortCurrentStream: (resetStreaming = true) => abortCurrentStreamFn(resetStreaming),
   })
 
