@@ -18,10 +18,13 @@ export interface LogPaginationResult {
 export const schedulerApi = {
   getDashboard: () => http.get<SchedulerDashboard>('/scheduler/dashboard'),
 
-  listJobs: (page = 1, pageSize = 20) =>
-    http.get<JobPaginationResult>('/scheduler/jobs', {
-      params: { page, page_size: pageSize },
-    }),
+  listJobs: (page = 1, pageSize = 20, options?: { signal?: AbortSignal }) =>
+    http.get<JobPaginationResult>(
+      '/scheduler/jobs',
+      options?.signal
+        ? { params: { page, page_size: pageSize }, signal: options.signal }
+        : { params: { page, page_size: pageSize } },
+    ),
 
   getJob: (id: number) => http.get<ScheduledJob>(`/scheduler/jobs/${id}`),
 
@@ -58,10 +61,13 @@ export const schedulerApi = {
 
   runJob: (id: number) => http.post<{ message: string }>(`/scheduler/jobs/${id}/run`),
 
-  listLogs: (jobId = 0, page = 1, pageSize = 20) =>
-    http.get<LogPaginationResult>(`/scheduler/jobs/${jobId}/logs`, {
-      params: { page, page_size: pageSize },
-    }),
+  listLogs: (jobId = 0, page = 1, pageSize = 20, options?: { signal?: AbortSignal }) =>
+    http.get<LogPaginationResult>(
+      `/scheduler/jobs/${jobId}/logs`,
+      options?.signal
+        ? { params: { page, page_size: pageSize }, signal: options.signal }
+        : { params: { page, page_size: pageSize } },
+    ),
 
   getChannel: () => http.get<UserPushChannel>('/scheduler/channel'),
 
@@ -75,6 +81,6 @@ export const schedulerApi = {
   testChannel: (options?: { signal?: AbortSignal }) =>
     http.post<{ message: string }>('/scheduler/channel/test', undefined, {
       timeout: 20000,
-      signal: options?.signal,
+      ...(options?.signal ? { signal: options.signal } : {}),
     }),
 }

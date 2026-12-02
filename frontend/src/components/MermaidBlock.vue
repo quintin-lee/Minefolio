@@ -167,6 +167,8 @@ let copyTimer: number | null = null
 // Diagram type information
 const diagramInfo = computed(() => detectDiagramType(props.code))
 
+let isUnmounted = false
+
 // Unique container ID for Mermaid render
 let seq = 0
 function generateId() {
@@ -174,6 +176,7 @@ function generateId() {
 }
 
 async function renderDiagram(isSilent = false) {
+  if (isUnmounted) return
   if (!props.code || !props.code.trim()) {
     loading.value = false
     svgContent.value = ''
@@ -203,7 +206,7 @@ async function renderDiagram(isSilent = false) {
       curve: curveMode.value,
       theme: currentTheme,
     })
-    if (seq !== renderSeq) return
+    if (isUnmounted || seq !== renderSeq) return
     svgContent.value = result.svg
     renderError.value = ''
     if (mermaidSvgCache.size >= MERMAID_SVG_CACHE_LIMIT) {
@@ -212,13 +215,13 @@ async function renderDiagram(isSilent = false) {
     }
     mermaidSvgCache.set(key, result.svg)
   } catch (err: unknown) {
-    if (seq !== renderSeq) return
+    if (isUnmounted || seq !== renderSeq) return
     if (!isSilent && !props.isStreaming) {
       const errorMsg = err instanceof Error ? err.message : String(err)
       renderError.value = errorMsg
     }
   } finally {
-    if (seq === renderSeq) loading.value = false
+    if (!isUnmounted && seq === renderSeq) loading.value = false
   }
 }
 
@@ -319,6 +322,8 @@ watch(
 )
 
 onUnmounted(() => {
+  isUnmounted = true
+  renderSeq++
   if (copyTimer) {
     clearTimeout(copyTimer)
     copyTimer = null

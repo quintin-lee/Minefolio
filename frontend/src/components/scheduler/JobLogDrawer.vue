@@ -168,7 +168,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import { renderSafeMarkdown } from '@/utils/markdown'
@@ -192,11 +192,38 @@ const updateWindowWidth = () => {
   windowWidth.value = window.innerWidth
 }
 
+let reqSeq = 0
+let isUnmounted = false
+let activeAbortController: AbortController | null = null
+
+function cancelPendingLogs() {
+  if (activeAbortController) {
+    activeAbortController.abort()
+    activeAbortController = null
+  }
+}
+
+function isAbortError(err: unknown): boolean {
+  const e = err as { name?: string; code?: string }
+  return e?.name === 'AbortError' || e?.name === 'CanceledError' || e?.code === 'ERR_CANCELED'
+}
+
+watch(visible, (val) => {
+  if (!val) {
+    reqSeq++
+    cancelPendingLogs()
+    loading.value = false
+  }
+})
+
 onMounted(() => {
   window.addEventListener('resize', updateWindowWidth)
 })
 
 onUnmounted(() => {
+  isUnmounted = true
+  reqSeq++
+  cancelPendingLogs()
   window.removeEventListener('resize', updateWindowWidth)
 })
 
@@ -217,15 +244,28 @@ const open = (job?: ScheduledJob) => {
 }
 
 const fetchLogs = async () => {
+  cancelPendingLogs()
+  const seq = ++reqSeq
+  const controller = new AbortController()
+  activeAbortController = controller
   loading.value = true
   try {
-    const res = await schedulerApi.listLogs(currentJobId.value, page.value, pageSize.value)
+    const res = await schedulerApi.listLogs(currentJobId.value, page.value, pageSize.value, {
+      signal: controller.signal,
+    })
+    if (isUnmounted || seq !== reqSeq || controller.signal.aborted) return
     logs.value = res.items || []
     total.value = res.total || 0
   } catch (err: any) {
+    if (isUnmounted || seq !== reqSeq || controller.signal.aborted || isAbortError(err)) return
     ElMessage.error(err.message || '获取执行日志失败')
   } finally {
-    loading.value = false
+    if (activeAbortController === controller) {
+      activeAbortController = null
+    }
+    if (!isUnmounted && seq === reqSeq) {
+      loading.value = false
+    }
   }
 }
 

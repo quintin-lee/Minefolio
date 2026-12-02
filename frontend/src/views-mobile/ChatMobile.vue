@@ -216,7 +216,7 @@ const {
   removeAttachment,
   prepareMultimodalPayload,
 } = useChatAttachments({
-  scanReceipt: (payload) => receiptsApi.scan(payload),
+  scanReceipt: (payload, scanOptions) => receiptsApi.scan(payload, scanOptions),
 })
 
 const isWorkflowCollapsed = computed(() => {
@@ -321,9 +321,13 @@ async function newSession() {
   scrollToBottom()
 }
 
+let selectSessionSeq = 0
+
 async function selectSession(id: number) {
+  const seq = ++selectSessionSeq
   flushDraft()
   await chat.selectSession(id)
+  if (isUnmounted || seq !== selectSessionSeq) return
   inputText.value = loadDraft(currentScopeKey.value)
   sessionDrawer.value = false
   scrollToBottom()

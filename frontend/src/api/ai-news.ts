@@ -5,12 +5,23 @@
 import http from '@/utils/http'
 import type { AiNewsReport, AiNewsListResponse } from '@/types'
 
-function buildNewsRequestConfig(ledgerId?: number, baseParams?: Record<string, number>) {
+function buildNewsRequestConfig(
+  ledgerId?: number,
+  baseParams?: Record<string, number>,
+  signal?: AbortSignal,
+) {
   const params: Record<string, number> = { ...baseParams }
-  const config: { params: Record<string, number>; headers?: Record<string, string> } = { params }
+  const config: {
+    params: Record<string, number>
+    headers?: Record<string, string>
+    signal?: AbortSignal
+  } = { params }
   if (ledgerId && ledgerId > 0) {
     params.ledger_id = ledgerId
     config.headers = { 'X-Ledger-Id': String(ledgerId) }
+  }
+  if (signal) {
+    config.signal = signal
   }
   return config
 }
@@ -20,10 +31,11 @@ export async function listNewsReports(
   page = 1,
   pageSize = 10,
   ledgerId?: number,
+  options?: { signal?: AbortSignal },
 ): Promise<AiNewsListResponse> {
   const res = await http.get<AiNewsListResponse | AiNewsReport[]>(
     '/ai/news',
-    buildNewsRequestConfig(ledgerId, { page, page_size: pageSize }),
+    buildNewsRequestConfig(ledgerId, { page, page_size: pageSize }, options?.signal),
   )
   /* 兼容旧后端（无信封/has_more）: 若返回裸数组则包一层 */
   if (Array.isArray(res)) {
@@ -41,17 +53,25 @@ export async function listNewsReports(
 }
 
 /** 按需获取指定日期报告的完整正文（展开时单取 analysis/sources） */
-export async function getNewsReportByDate(date: string, ledgerId?: number): Promise<AiNewsReport> {
-  return http.get<AiNewsReport>(`/ai/news/${date}`, buildNewsRequestConfig(ledgerId))
+export async function getNewsReportByDate(
+  date: string,
+  ledgerId?: number,
+  options?: { signal?: AbortSignal },
+): Promise<AiNewsReport> {
+  return http.get<AiNewsReport>(
+    `/ai/news/${date}`,
+    buildNewsRequestConfig(ledgerId, undefined, options?.signal),
+  )
 }
 
 /** 手动触发一次 AI 分析 */
 export async function triggerNewsAnalysis(
   ledgerId?: number,
+  options?: { signal?: AbortSignal },
 ): Promise<{ report_id: number; message: string }> {
   return http.post<{ report_id: number; message: string }>(
     '/ai/news/trigger',
     null,
-    buildNewsRequestConfig(ledgerId),
+    buildNewsRequestConfig(ledgerId, undefined, options?.signal),
   )
 }

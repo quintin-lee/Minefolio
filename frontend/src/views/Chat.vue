@@ -327,7 +327,7 @@ const {
   removeAttachment,
   prepareMultimodalPayload,
 } = useChatAttachments({
-  scanReceipt: (payload) => receiptsApi.scan(payload),
+  scanReceipt: (payload, scanOptions) => receiptsApi.scan(payload, scanOptions),
 })
 
 const {

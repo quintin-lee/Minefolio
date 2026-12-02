@@ -21,13 +21,19 @@ import type {
  * 分页获取当前用户配置的 MCP 服务器列表 (含工具缓存计数)
  * @route GET /api/ai/mcp/servers
  */
-export async function listMcpServers(params?: {
-  page?: number
-  page_size?: number
-}): Promise<PageResult<McpServer>> {
+export async function listMcpServers(
+  params?: {
+    page?: number
+    page_size?: number
+  },
+  options?: { signal?: AbortSignal },
+): Promise<PageResult<McpServer>> {
   const page = params?.page ?? 1
   const page_size = params?.page_size ?? 20
-  const r = await http.get<PageResult<McpServer> | McpServer[]>('/ai/mcp/servers', { params })
+  const r = await http.get<PageResult<McpServer> | McpServer[]>(
+    '/ai/mcp/servers',
+    options?.signal ? { params, signal: options.signal } : { params },
+  )
   if (Array.isArray(r)) {
     return { list: r, total: r.length, page, page_size }
   }
@@ -88,8 +94,13 @@ export async function deleteMcpServer(id: number): Promise<void> {
  * @param id 服务器 ID
  * @returns 工具缓存数组
  */
-export async function getMcpServerTools(id: number): Promise<McpServerTool[]> {
-  const r = await http.get<McpServerTool[]>(`/ai/mcp/servers/${id}/tools`)
+export async function getMcpServerTools(
+  id: number,
+  options?: { signal?: AbortSignal },
+): Promise<McpServerTool[]> {
+  const r = await (options?.signal
+    ? http.get<McpServerTool[]>(`/ai/mcp/servers/${id}/tools`, { signal: options.signal })
+    : http.get<McpServerTool[]>(`/ai/mcp/servers/${id}/tools`))
   return Array.isArray(r) ? r : []
 }
 
@@ -100,9 +111,19 @@ export async function getMcpServerTools(id: number): Promise<McpServerTool[]> {
  * @returns 探活结果 (status/tools 或错误信息)
  * @note M1 阶段后端返回 1002 占位，M2 实装
  */
-export async function testMcpServer(id: number): Promise<McpTestResult> {
-  const payload = await http.post<McpTestResult | AsyncTaskSubmission>(`/ai/mcp/servers/${id}/test`)
-  const res = await resolveMaybeAsync<McpTestResult>(payload, { timeoutMs: 90000 })
+export async function testMcpServer(
+  id: number,
+  options?: { signal?: AbortSignal },
+): Promise<McpTestResult> {
+  const payload = await (options?.signal
+    ? http.post<McpTestResult | AsyncTaskSubmission>(`/ai/mcp/servers/${id}/test`, undefined, {
+        signal: options.signal,
+      })
+    : http.post<McpTestResult | AsyncTaskSubmission>(`/ai/mcp/servers/${id}/test`))
+  const res = await resolveMaybeAsync<McpTestResult>(payload, {
+    timeoutMs: 90000,
+    ...(options?.signal ? { signal: options.signal } : {}),
+  })
   const toolCount = res?.tool_count ?? res?.tools?.length ?? 0
   const ok = res?.success ?? (res?.status === 'ok' || typeof res?.tool_count === 'number')
   return {
@@ -120,11 +141,21 @@ export async function testMcpServer(id: number): Promise<McpTestResult> {
  * @returns 刷新后的工具数量
  * @note M1 阶段后端返回 1002 占位，M2 实装
  */
-export async function refreshMcpServer(id: number): Promise<{ tool_count: number }> {
-  const payload = await http.post<{ tool_count?: number } | AsyncTaskSubmission>(
-    `/ai/mcp/servers/${id}/refresh`,
-  )
-  const res = await resolveMaybeAsync<{ tool_count?: number }>(payload, { timeoutMs: 90000 })
+export async function refreshMcpServer(
+  id: number,
+  options?: { signal?: AbortSignal },
+): Promise<{ tool_count: number }> {
+  const payload = await (options?.signal
+    ? http.post<{ tool_count?: number } | AsyncTaskSubmission>(
+        `/ai/mcp/servers/${id}/refresh`,
+        undefined,
+        { signal: options.signal },
+      )
+    : http.post<{ tool_count?: number } | AsyncTaskSubmission>(`/ai/mcp/servers/${id}/refresh`))
+  const res = await resolveMaybeAsync<{ tool_count?: number }>(payload, {
+    timeoutMs: 90000,
+    ...(options?.signal ? { signal: options.signal } : {}),
+  })
   return { tool_count: res?.tool_count ?? 0 }
 }
 

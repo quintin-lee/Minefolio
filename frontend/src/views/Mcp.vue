@@ -113,7 +113,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import type { McpServer, McpServerTool } from '@/types'
@@ -138,6 +138,12 @@ const page = ref(1)
 const pageSize = ref(20)
 const total = ref(0)
 let loadServersReqSeq = 0
+let isUnmounted = false
+
+onUnmounted(() => {
+  isUnmounted = true
+  loadServersReqSeq++
+})
 const serverToolsMap = reactive<Record<number, McpServerTool[]>>({})
 const testingIds = reactive(new Set<number>())
 const refreshingIds = reactive(new Set<number>())
@@ -187,7 +193,7 @@ async function loadServers() {
   try {
     loading.value = true
     const res = await listMcpServers({ page: page.value, page_size: pageSize.value })
-    if (reqId !== loadServersReqSeq) return
+    if (isUnmounted || reqId !== loadServersReqSeq) return
     servers.value = (res.list || []).map((s) => ({
       ...s,
       id: Number(s.id),
@@ -198,7 +204,7 @@ async function loadServers() {
     for (const s of servers.value) {
       getMcpServerTools(s.id)
         .then((tools) => {
-          if (reqId === loadServersReqSeq) {
+          if (!isUnmounted && reqId === loadServersReqSeq) {
             serverToolsMap[s.id] = tools
           }
         })
@@ -207,11 +213,11 @@ async function loadServers() {
         })
     }
   } catch (err: unknown) {
-    if (reqId !== loadServersReqSeq) return
+    if (isUnmounted || reqId !== loadServersReqSeq) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
     ElMessage.error(e?.response?.data?.message || e?.message || '加载 MCP 服务列表失败')
   } finally {
-    if (reqId === loadServersReqSeq) {
+    if (!isUnmounted && reqId === loadServersReqSeq) {
       loading.value = false
     }
   }

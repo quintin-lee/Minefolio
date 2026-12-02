@@ -118,7 +118,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import type { AiSkill } from '@/types'
@@ -137,6 +137,12 @@ const page = ref(1)
 const pageSize = ref(20)
 const total = ref(0)
 let loadSkillsReqSeq = 0
+let isUnmounted = false
+
+onUnmounted(() => {
+  isUnmounted = true
+  loadSkillsReqSeq++
+})
 
 const searchQuery = ref('')
 const selectedCategory = ref('all')
@@ -184,7 +190,7 @@ async function loadSkills() {
       page: page.value,
       page_size: pageSize.value,
     })
-    if (reqId !== loadSkillsReqSeq) return
+    if (isUnmounted || reqId !== loadSkillsReqSeq) return
     skills.value = (res.list || []).map((s) => ({
       ...s,
       id: Number(s.id),
@@ -192,11 +198,11 @@ async function loadSkills() {
     }))
     total.value = res.total ?? skills.value.length
   } catch (err: unknown) {
-    if (reqId !== loadSkillsReqSeq) return
+    if (isUnmounted || reqId !== loadSkillsReqSeq) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
     ElMessage.error(e?.response?.data?.message || e?.message || '加载技能列表失败')
   } finally {
-    if (reqId === loadSkillsReqSeq) {
+    if (!isUnmounted && reqId === loadSkillsReqSeq) {
       loading.value = false
     }
   }
@@ -298,14 +304,23 @@ async function handleResetDefaults() {
         type: 'info',
       },
     )
-    resetting.value = true
+  } catch {
+    return
+  }
+  resetting.value = true
+  try {
     await resetDefaultSkills()
+    if (isUnmounted) return
     ElMessage.success('已恢复内置预置金融技能')
     await loadSkills()
-  } catch {
-    // Cancelled
+  } catch (err: unknown) {
+    if (isUnmounted) return
+    const e = err as { response?: { data?: { message?: string } }; message?: string }
+    ElMessage.error(e?.response?.data?.message || e?.message || '重置预置技能失败')
   } finally {
-    resetting.value = false
+    if (!isUnmounted) {
+      resetting.value = false
+    }
   }
 }
 

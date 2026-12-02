@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { getCurrentInstance, onUnmounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 
 export interface AttachedImageInfo {
@@ -19,7 +19,10 @@ export interface ReceiptScanPayload {
 }
 
 export interface UseChatAttachmentsOptions {
-  scanReceipt: (payload: { image: string }) => Promise<ReceiptScanPayload | null | undefined>
+  scanReceipt: (
+    payload: { image: string },
+    options?: { signal?: AbortSignal },
+  ) => Promise<ReceiptScanPayload | null | undefined>
 }
 
 const ALLOWED_ATTACHMENT_MIME = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
@@ -106,6 +109,23 @@ export function useChatAttachments(options: UseChatAttachmentsOptions) {
   const attachedImage = ref<AttachedImageInfo | null>(null)
   const isDragOver = ref(false)
   const isScanningReceipt = ref(false)
+  let isUnmounted = false
+  let activeScanAbortController: AbortController | null = null
+
+  function abortPendingScan() {
+    if (activeScanAbortController) {
+      activeScanAbortController.abort()
+      activeScanAbortController = null
+    }
+    isScanningReceipt.value = false
+  }
+
+  if (getCurrentInstance()) {
+    onUnmounted(() => {
+      isUnmounted = true
+      abortPendingScan()
+    })
+  }
 
   function processImageFile(file: File) {
     if (!ALLOWED_ATTACHMENT_MIME.has(file.type)) {
@@ -168,14 +188,21 @@ export function useChatAttachments(options: UseChatAttachmentsOptions) {
   }
 
   function removeAttachment() {
+    abortPendingScan()
     attachedImage.value = null
   }
 
   async function scanReceiptAttachment(img: AttachedImageInfo, rawText: string): Promise<string> {
+    abortPendingScan()
+    const controller = new AbortController()
+    activeScanAbortController = controller
     isScanningReceipt.value = true
     try {
       ElMessage.info('正在调用 AI 视觉识别发票与票据明细...')
-      const res = await options.scanReceipt({ image: img.dataUrl })
+      const res = await options.scanReceipt({ image: img.dataUrl }, { signal: controller.signal })
+      if (isUnmounted || controller.signal.aborted) {
+        return rawText
+      }
       if (res && res.amount !== undefined) {
         ElMessage.success('票据识别成功，已组装智能记账分析')
         return `【消费票据识别结果】
@@ -189,11 +216,26 @@ export function useChatAttachments(options: UseChatAttachmentsOptions) {
 ${rawText || '请核对上述识别结果，并生成记账确认卡片协助入账。'}`
       }
       return `[已上传消费票据截图: ${img.name}]\n${rawText || '请根据此消费票据协助记账。'}`
-    } catch (err) {
+    } catch (err: unknown) {
+      const e = err as { name?: string; code?: string }
+      if (
+        isUnmounted ||
+        controller.signal.aborted ||
+        e?.name === 'AbortError' ||
+        e?.name === 'CanceledError' ||
+        e?.code === 'ERR_CANCELED'
+      ) {
+        return rawText
+      }
       console.warn('[chat] receipt scan fallback', err)
       return `[已上传消费票据截图: ${img.name}]\n${rawText || '请根据此消费票据协助记账。'}`
     } finally {
-      isScanningReceipt.value = false
+      if (activeScanAbortController === controller) {
+        activeScanAbortController = null
+      }
+      if (!isUnmounted) {
+        isScanningReceipt.value = false
+      }
     }
   }
 

@@ -218,7 +218,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import {
@@ -278,30 +278,62 @@ const filteredMemories = computed(() => {
   )
 })
 
+let memReqSeq = 0
+let budgetReqSeq = 0
+let isUnmounted = false
+
+onUnmounted(() => {
+  isUnmounted = true
+  memReqSeq++
+  budgetReqSeq++
+})
+
+watch(
+  () => ledgerStore.currentLedgerId,
+  (nextId, prevId) => {
+    if (nextId !== prevId) {
+      void loadMemories()
+      void loadBudgets()
+    }
+  },
+)
+
 async function loadMemories() {
+  const seq = ++memReqSeq
   loadingMemories.value = true
   try {
     const res = await aiMemoryApi.listMemories({
       kind: kindFilter.value || undefined,
       include_disabled: true,
     })
+    if (isUnmounted || seq !== memReqSeq) return
     memories.value = Array.isArray(res?.memories) ? res.memories : []
   } catch {
-    ElMessage.error('加载 AI 记忆失败')
+    if (!isUnmounted && seq === memReqSeq) {
+      ElMessage.error('加载 AI 记忆失败')
+    }
   } finally {
-    loadingMemories.value = false
+    if (!isUnmounted && seq === memReqSeq) {
+      loadingMemories.value = false
+    }
   }
 }
 
 async function loadBudgets() {
+  const seq = ++budgetReqSeq
   loadingBudgets.value = true
   try {
     const res = await aiMemoryApi.listBudgets(ledgerStore.currentLedgerId ?? undefined)
+    if (isUnmounted || seq !== budgetReqSeq) return
     budgets.value = Array.isArray(res?.budgets) ? res.budgets : []
   } catch {
-    ElMessage.error('加载月度预算失败')
+    if (!isUnmounted && seq === budgetReqSeq) {
+      ElMessage.error('加载月度预算失败')
+    }
   } finally {
-    loadingBudgets.value = false
+    if (!isUnmounted && seq === budgetReqSeq) {
+      loadingBudgets.value = false
+    }
   }
 }
 
@@ -401,11 +433,15 @@ async function handleDeleteMemory(m: AiUserMemory) {
       confirmButtonText: '删除',
       cancelButtonText: '取消',
     })
+  } catch {
+    return
+  }
+  try {
     await aiMemoryApi.deleteMemory(m.id)
     ElMessage.success('已删除')
     await loadMemories()
   } catch {
-    // cancelled
+    ElMessage.error('删除记忆失败')
   }
 }
 
@@ -458,12 +494,16 @@ async function handleDeleteBudget(b: MonthlyBudget) {
       confirmButtonText: '删除',
       cancelButtonText: '取消',
     })
+  } catch {
+    return
+  }
+  try {
     await aiMemoryApi.deleteBudget(b.id)
     ElMessage.success('预算已删除')
     await loadBudgets()
     emitDataUpdated(['expenses', 'reports'], 'system')
   } catch {
-    // cancelled
+    ElMessage.error('删除预算失败')
   }
 }
 

@@ -139,7 +139,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import { renderSafeMarkdown } from '@/utils/markdown'
@@ -158,12 +158,15 @@ const total = ref(0)
 const reports = ref<AiNewsReport[]>([])
 const expandedId = ref<number>(-1)
 
+let ledgerStore: ReturnType<typeof useLedgerStore> | null = null
+try {
+  ledgerStore = useLedgerStore()
+} catch {
+  ledgerStore = null
+}
+
 function currentLedgerKey(): number {
-  try {
-    return useLedgerStore().currentLedgerId ?? 0
-  } catch {
-    return 0
-  }
+  return ledgerStore?.currentLedgerId ?? 0
 }
 
 /** 展开时按需拉取的正文缓存 (`${ledgerId}:${report_date}` -> 完整 markdown), 避免串账本/重复请求 */
@@ -303,15 +306,19 @@ async function handleTrigger() {
   triggering.value = true
   try {
     await triggerNewsAnalysis()
+    if (isUnmounted) return
     ElMessage.success('已触发 AI 分析，请稍候…')
     startPolling()
     /* 刷新首屏 (最新一条 pending -> 完成后转为 done) */
     await loadReports()
   } catch (err: unknown) {
+    if (isUnmounted) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
     ElMessage.error(e?.response?.data?.message || e?.message || '触发失败')
   } finally {
-    triggering.value = false
+    if (!isUnmounted) {
+      triggering.value = false
+    }
   }
 }
 
@@ -361,6 +368,7 @@ function handleOffline() {
 }
 
 function handleLedgerChanged() {
+  stopPolling()
   expandedId.value = -1
   expandSeq++
   fetchingId.value = -1
@@ -368,6 +376,17 @@ function handleLedgerChanged() {
   analysisCache.value.clear()
   renderedMdCache.clear()
   loadReports()
+}
+
+if (ledgerStore) {
+  watch(
+    () => ledgerStore.currentLedgerId,
+    (nextId, prevId) => {
+      if (nextId !== prevId) {
+        handleLedgerChanged()
+      }
+    },
+  )
 }
 
 onMounted(() => {

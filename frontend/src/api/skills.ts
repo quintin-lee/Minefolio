@@ -17,15 +17,21 @@ import type {
  * 分页获取技能列表 (支持按分类或启用状态过滤)
  * @route GET /api/ai/skills
  */
-export async function listSkills(params?: {
-  category?: string
-  enabled_only?: number
-  page?: number
-  page_size?: number
-}): Promise<PageResult<AiSkill>> {
+export async function listSkills(
+  params?: {
+    category?: string
+    enabled_only?: number
+    page?: number
+    page_size?: number
+  },
+  options?: { signal?: AbortSignal },
+): Promise<PageResult<AiSkill>> {
   const page = params?.page ?? 1
   const page_size = params?.page_size ?? 20
-  const r = await http.get<PageResult<AiSkill> | AiSkill[]>('/ai/skills', { params })
+  const r = await http.get<PageResult<AiSkill> | AiSkill[]>(
+    '/ai/skills',
+    options?.signal ? { params, signal: options.signal } : { params },
+  )
   if (Array.isArray(r)) {
     return { list: r, total: r.length, page, page_size }
   }
@@ -83,11 +89,24 @@ export async function toggleSkill(id: number, enabled: boolean): Promise<void> {
  * 技能测试执行 (L2 规则检查或 L3 脚本沙箱试跑)
  * @route POST /api/ai/skills/:id/test
  */
-export async function testSkill(id: number, args?: string): Promise<SkillTestResult> {
-  const payload = await http.post<SkillTestResult | AsyncTaskSubmission>(`/ai/skills/${id}/test`, {
-    arguments: args || '',
+export async function testSkill(
+  id: number,
+  args?: string,
+  options?: { signal?: AbortSignal },
+): Promise<SkillTestResult> {
+  const payload = await (options?.signal
+    ? http.post<SkillTestResult | AsyncTaskSubmission>(
+        `/ai/skills/${id}/test`,
+        { arguments: args || '' },
+        { signal: options.signal },
+      )
+    : http.post<SkillTestResult | AsyncTaskSubmission>(`/ai/skills/${id}/test`, {
+        arguments: args || '',
+      }))
+  return resolveMaybeAsync<SkillTestResult>(payload, {
+    timeoutMs: 90000,
+    ...(options?.signal ? { signal: options.signal } : {}),
   })
-  return resolveMaybeAsync<SkillTestResult>(payload, { timeoutMs: 90000 })
 }
 
 /**

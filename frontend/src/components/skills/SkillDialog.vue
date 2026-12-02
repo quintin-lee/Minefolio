@@ -229,7 +229,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { Icon } from '@iconify/vue'
@@ -248,6 +248,13 @@ const saving = ref(false)
 const testing = ref(false)
 const testArgs = ref('')
 const testResult = ref<SkillTestResult | null>(null)
+let isUnmounted = false
+let testSeq = 0
+
+onUnmounted(() => {
+  isUnmounted = true
+  testSeq++
+})
 
 const formRef = ref<FormInstance>()
 
@@ -309,6 +316,8 @@ const rules: FormRules = {
 }
 
 function openCreate() {
+  testSeq++
+  testing.value = false
   isEdit.value = false
   currentSkillId.value = 0
   activeTab.value = 'l1'
@@ -334,6 +343,8 @@ function openCreate() {
 }
 
 function openEdit(skill: AiSkill, tab: string = 'l1') {
+  testSeq++
+  testing.value = false
   isEdit.value = true
   currentSkillId.value = skill.id
   activeTab.value = tab
@@ -419,15 +430,21 @@ async function handleSave() {
 
 async function handleRunTest() {
   if (!currentSkillId.value) return
+  const seq = ++testSeq
   try {
     testing.value = true
-    testResult.value = await testSkill(currentSkillId.value, testArgs.value)
+    const res = await testSkill(currentSkillId.value, testArgs.value)
+    if (isUnmounted || seq !== testSeq) return
+    testResult.value = res
     ElMessage.success('测试执行完成')
   } catch (err: unknown) {
+    if (isUnmounted || seq !== testSeq) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
     ElMessage.error(e?.response?.data?.message || e?.message || '测试执行失败')
   } finally {
-    testing.value = false
+    if (!isUnmounted && seq === testSeq) {
+      testing.value = false
+    }
   }
 }
 

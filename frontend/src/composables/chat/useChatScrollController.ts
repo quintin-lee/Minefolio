@@ -24,6 +24,9 @@ export function useChatScrollController(options: {
   const showScrollBottomBtn = ref(false)
   let scrollTicking = false
   let scrollRafId: number | null = null
+  let scrollFinishRafId: number | null = null
+  let forceScrollTimer: ReturnType<typeof setTimeout> | null = null
+  let isUnmounted = false
   let isProgrammaticScroll = false
   let lastMsgEl: HTMLElement | null = null
   let lastMsgResizeObserver: ResizeObserver | null = null
@@ -43,6 +46,7 @@ export function useChatScrollController(options: {
 
     scrollRafId = requestAnimationFrame(() => {
       scrollRafId = null
+      if (isUnmounted) return
       const targetEl = messagesRef.value
       if (!targetEl || !autoStickToBottom.value) return
 
@@ -53,8 +57,10 @@ export function useChatScrollController(options: {
         targetEl.scrollTop = targetEl.scrollHeight
       }
 
-      requestAnimationFrame(() => {
-        isProgrammaticScroll = false
+      if (scrollFinishRafId !== null) cancelAnimationFrame(scrollFinishRafId)
+      scrollFinishRafId = requestAnimationFrame(() => {
+        scrollFinishRafId = null
+        if (!isUnmounted) isProgrammaticScroll = false
       })
     })
   }
@@ -68,14 +74,19 @@ export function useChatScrollController(options: {
       cancelAnimationFrame(scrollRafId)
       scrollRafId = null
     }
+    if (forceScrollTimer !== null) {
+      clearTimeout(forceScrollTimer)
+      forceScrollTimer = null
+    }
     isProgrammaticScroll = true
     if (typeof el.scrollTo === 'function') {
       el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
     } else {
       el.scrollTop = el.scrollHeight
     }
-    setTimeout(() => {
-      isProgrammaticScroll = false
+    forceScrollTimer = setTimeout(() => {
+      forceScrollTimer = null
+      if (!isUnmounted) isProgrammaticScroll = false
     }, 400)
   }
 
@@ -223,7 +234,10 @@ export function useChatScrollController(options: {
   })
 
   onUnmounted(() => {
+    isUnmounted = true
     if (scrollRafId !== null) cancelAnimationFrame(scrollRafId)
+    if (scrollFinishRafId !== null) cancelAnimationFrame(scrollFinishRafId)
+    if (forceScrollTimer !== null) clearTimeout(forceScrollTimer)
     lastMsgResizeObserver?.disconnect()
     lastMsgResizeObserver = null
     containerResizeObserver?.disconnect()

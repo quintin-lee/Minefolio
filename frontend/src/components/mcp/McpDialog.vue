@@ -181,7 +181,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { Icon } from '@iconify/vue'
@@ -200,6 +200,13 @@ const testing = ref(false)
 const activeTab = ref('basic')
 const selectedPreset = ref('')
 const testResult = ref<McpTestResult | null>(null)
+let isUnmounted = false
+let testSeq = 0
+
+onUnmounted(() => {
+  isUnmounted = true
+  testSeq++
+})
 
 const formRef = ref<FormInstance>()
 
@@ -318,6 +325,8 @@ const rules: FormRules = {
 }
 
 function openCreate() {
+  testSeq++
+  testing.value = false
   isEdit.value = false
   currentServerId.value = 0
   activeTab.value = 'basic'
@@ -339,6 +348,8 @@ function openCreate() {
 }
 
 function openEdit(server: McpServer) {
+  testSeq++
+  testing.value = false
   isEdit.value = true
   currentServerId.value = server.id
   activeTab.value = 'basic'
@@ -364,9 +375,11 @@ async function handleRunTest() {
     ElMessage.info('新增配置请先保存后再进行实时探活')
     return
   }
+  const seq = ++testSeq
   testing.value = true
   try {
     const res = await testMcpServer(currentServerId.value)
+    if (isUnmounted || seq !== testSeq) return
     testResult.value = res
     if (res.success || res.status === 'ok') {
       const count = res.tool_count ?? res.tools?.length ?? 0
@@ -375,6 +388,7 @@ async function handleRunTest() {
       ElMessage.warning(res.message || '探活返回异常')
     }
   } catch (err: unknown) {
+    if (isUnmounted || seq !== testSeq) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
     testResult.value = {
       success: false,
@@ -382,7 +396,9 @@ async function handleRunTest() {
       message: e?.response?.data?.message || e?.message || '测试失败',
     }
   } finally {
-    testing.value = false
+    if (!isUnmounted && seq === testSeq) {
+      testing.value = false
+    }
   }
 }
 

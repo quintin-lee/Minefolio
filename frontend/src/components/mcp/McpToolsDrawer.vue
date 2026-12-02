@@ -93,7 +93,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import type { McpServer, McpServerTool } from '@/types'
@@ -106,6 +106,37 @@ const server = ref<McpServer | null>(null)
 const tools = ref<McpServerTool[]>([])
 const filterQuery = ref('')
 
+let reqSeq = 0
+let isUnmounted = false
+let activeAbortController: AbortController | null = null
+
+function cancelPendingRequest() {
+  if (activeAbortController) {
+    activeAbortController.abort()
+    activeAbortController = null
+  }
+}
+
+function isAbortError(err: unknown): boolean {
+  const e = err as { name?: string; code?: string }
+  return e?.name === 'AbortError' || e?.name === 'CanceledError' || e?.code === 'ERR_CANCELED'
+}
+
+watch(visible, (val) => {
+  if (!val) {
+    reqSeq++
+    cancelPendingRequest()
+    loading.value = false
+    refreshing.value = false
+  }
+})
+
+onUnmounted(() => {
+  isUnmounted = true
+  reqSeq++
+  cancelPendingRequest()
+})
+
 const filteredTools = computed(() => {
   if (!filterQuery.value.trim()) return tools.value
   const q = filterQuery.value.trim().toLowerCase()
@@ -116,35 +147,62 @@ const filteredTools = computed(() => {
 
 async function open(srv: McpServer) {
   server.value = srv
+  tools.value = []
   filterQuery.value = ''
   visible.value = true
   await loadTools(srv.id)
 }
 
 async function loadTools(serverId: number) {
+  cancelPendingRequest()
+  const seq = ++reqSeq
+  const controller = new AbortController()
+  activeAbortController = controller
   loading.value = true
   try {
-    tools.value = await getMcpServerTools(serverId)
+    const res = await getMcpServerTools(serverId, { signal: controller.signal })
+    if (isUnmounted || seq !== reqSeq || controller.signal.aborted) return
+    tools.value = res
   } catch (err: unknown) {
+    if (isUnmounted || seq !== reqSeq || controller.signal.aborted || isAbortError(err)) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
     ElMessage.error(e?.response?.data?.message || e?.message || '读取工具列表失败')
   } finally {
-    loading.value = false
+    if (activeAbortController === controller) {
+      activeAbortController = null
+    }
+    if (!isUnmounted && seq === reqSeq) {
+      loading.value = false
+    }
   }
 }
 
 async function handleRefresh() {
   if (!server.value) return
+  const targetId = server.value.id
+  cancelPendingRequest()
+  const seq = ++reqSeq
+  const controller = new AbortController()
+  activeAbortController = controller
   refreshing.value = true
   try {
-    await refreshMcpServer(server.value.id)
-    await loadTools(server.value.id)
+    await refreshMcpServer(targetId, { signal: controller.signal })
+    if (isUnmounted || seq !== reqSeq || server.value?.id !== targetId) return
+    const nextTools = await getMcpServerTools(targetId, { signal: controller.signal })
+    if (isUnmounted || seq !== reqSeq || server.value?.id !== targetId) return
+    tools.value = nextTools
     ElMessage.success('工具列表刷新成功')
   } catch (err: unknown) {
+    if (isUnmounted || seq !== reqSeq || controller.signal.aborted || isAbortError(err)) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
     ElMessage.error(e?.response?.data?.message || e?.message || '刷新工具列表失败')
   } finally {
-    refreshing.value = false
+    if (activeAbortController === controller) {
+      activeAbortController = null
+    }
+    if (!isUnmounted && seq === reqSeq) {
+      refreshing.value = false
+    }
   }
 }
 

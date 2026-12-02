@@ -405,8 +405,12 @@ async function processImageBase64(base64: string, seq = ++scanSeq) {
         form.category_id = Number(res.category_id)
         updateCatPathFromId(form.category_id)
       } else if (res.category_name) {
-        // Find category by name
-        const matched = allCategories.value.find((c) => c.name === res.category_name)
+        // Find category by name across full node tree (including leaf categories)
+        const nodes = categoryStore.allNodes
+        const matched =
+          nodes.find((c) => c.name === res.category_name && c.type === form.expense_type) ||
+          nodes.find((c) => c.name === res.category_name) ||
+          allCategories.value.find((c) => c.name === res.category_name)
         if (matched) {
           form.category_id = matched.id
           updateCatPathFromId(matched.id)
