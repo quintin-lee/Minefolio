@@ -210,7 +210,7 @@ export function createChatSessionActions(ctx: ChatSessionContext) {
       ctx.messageTotal.value = total
       ctx.loadedMessagePage.value = nextPage
       const newMsgs = mapRawMessages(rawList)
-      ctx.messages.value = [...newMsgs.reverse(), ...ctx.messages.value]
+      ctx.messages.value = [...newMsgs, ...ctx.messages.value]
     } finally {
       if (seq === sessionSwitchSeq && ctx.currentSessionId.value === sid) {
         ctx.loadingMoreMessages.value = false

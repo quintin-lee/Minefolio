@@ -285,4 +285,20 @@ describe('chat store session pinning', () => {
     expect(callArg.content.length).toBeGreaterThan(0)
     expect(store.messages[0]?.images).toEqual(['data:image/png;base64,iVBORw0KGgo='])
   })
+
+  it('prepends older chronological page before latest page on loadMoreMessages', async () => {
+    ;(getMessages as any).mockImplementation((_sid: number, page: number) => {
+      if (page === 1) {
+        return Promise.resolve({ list: [msg(4, 1), msg(5, 1)], total: 100 })
+      }
+      return Promise.resolve({ list: [msg(2, 1), msg(3, 1)], total: 100 })
+    })
+
+    const store = useChatStore()
+    await store.selectSession(1)
+    expect(store.messages.map((m) => m.id)).toEqual([4, 5])
+
+    await store.loadMoreMessages()
+    expect(store.messages.map((m) => m.id)).toEqual([2, 3, 4, 5])
+  })
 })

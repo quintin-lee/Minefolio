@@ -7,6 +7,7 @@
 #include "domain/ai/rules.h"
 #include "application/skill/usecases.h"
 #include "infrastructure/repositories/asset_repo_impl.h"
+#include "infrastructure/repositories/ai_session_repo_impl.h"
 #include "common/db.h"
 #include "common/config.h"
 #include "csilk/csilk.h"
@@ -1210,6 +1211,40 @@ main(void)
         csilk_json_free(s202);
 
         printf("[Test 15] PASS: update_asset preserves omitted current_value & standard user transfer allowed\n");
+    }
+
+    /* 16. mf_ai_message_list paginates from latest page in chronological order */
+    printf("[Test 16] Testing mf_ai_message_list reverse-page chronological ordering...\n");
+    {
+        int64_t sid = mf_ai_session_insert(pool, user_id, "MsgPageTest", "m", "p");
+        assert(sid > 0);
+        for (int i = 1; i <= 5; i++) {
+            char body[32];
+            snprintf(body, sizeof(body), "msg-%d", i);
+            int64_t mid = mf_ai_message_insert(
+                pool, sid, (i % 2) ? "user" : "assistant", body, "m", NULL, NULL);
+            assert(mid > 0);
+        }
+
+        int64_t       total = 0;
+        csilk_json_t* p1 = mf_ai_message_list(pool, sid, 1, 2, &total);
+        assert(total == 5 && p1 != NULL && csilk_json_array_size(p1) == 2);
+        assert(strcmp(csilk_json_get_string(csilk_json_array_get(p1, 0), "content"), "msg-4") == 0);
+        assert(strcmp(csilk_json_get_string(csilk_json_array_get(p1, 1), "content"), "msg-5") == 0);
+        csilk_json_free(p1);
+
+        csilk_json_t* p2 = mf_ai_message_list(pool, sid, 2, 2, &total);
+        assert(total == 5 && p2 != NULL && csilk_json_array_size(p2) == 2);
+        assert(strcmp(csilk_json_get_string(csilk_json_array_get(p2, 0), "content"), "msg-2") == 0);
+        assert(strcmp(csilk_json_get_string(csilk_json_array_get(p2, 1), "content"), "msg-3") == 0);
+        csilk_json_free(p2);
+
+        csilk_json_t* p3 = mf_ai_message_list(pool, sid, 3, 2, &total);
+        assert(total == 5 && p3 != NULL && csilk_json_array_size(p3) == 1);
+        assert(strcmp(csilk_json_get_string(csilk_json_array_get(p3, 0), "content"), "msg-1") == 0);
+        csilk_json_free(p3);
+
+        printf("[Test 16] PASS: mf_ai_message_list pagination order verified\n");
     }
 
     ai_tool_context_free(ctx);

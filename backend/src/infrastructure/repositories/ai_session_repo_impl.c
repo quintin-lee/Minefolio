@@ -219,7 +219,10 @@ mf_ai_message_list(
     return csilk_db_query_param_json(
         pool,
         "SELECT id, session_id, role, content, thinking_content, tool_calls, model, created_at "
-        "FROM ai_messages WHERE session_id=? ORDER BY created_at ASC LIMIT ? OFFSET ?",
+        "FROM ("
+        "  SELECT id, session_id, role, content, thinking_content, tool_calls, model, created_at "
+        "  FROM ai_messages WHERE session_id=? ORDER BY id DESC LIMIT ? OFFSET ?"
+        ") t ORDER BY id ASC",
         (const char*[]){sid, lim, off, NULL});
 }
 
