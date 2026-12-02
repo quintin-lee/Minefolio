@@ -441,7 +441,7 @@ const open = (job?: ScheduledJob) => {
     if (job.trigger_type === 'cron') {
       try {
         const trig = JSON.parse(job.trigger_config || '{}')
-        form.cron_expr = trig.cron_expr || '0 8 * * *'
+        form.cron_expr = trig.cron || trig.cron_expr || '0 8 * * *'
       } catch {
         form.cron_expr = '0 8 * * *'
       }
@@ -517,9 +517,7 @@ const handleSave = async () => {
   await formRef.value.validate()
 
   const triggerConfigObj =
-    form.trigger_type === 'cron'
-      ? { cron_expr: form.cron_expr.trim() }
-      : { event_name: form.event_name }
+    form.trigger_type === 'cron' ? { cron: form.cron_expr.trim() } : { event_name: form.event_name }
 
   const payloadConfigObj = isBuiltin.value
     ? (() => {

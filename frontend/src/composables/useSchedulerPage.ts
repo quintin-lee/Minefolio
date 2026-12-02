@@ -39,7 +39,7 @@ export const formatTriggerConfig = (job: ScheduledJob) => {
 
   try {
     const cfg = JSON.parse(job.trigger_config || '{}')
-    const expr = cfg.cron_expr || ''
+    const expr = cfg.cron || cfg.cron_expr || ''
     if (expr === '0 8 * * *') return '每天早晨 08:00'
     if (expr === '0 18 * * 1-5') return '工作日收盘 18:00'
     if (expr === '0 21 * * *') return '每天晚间 21:00'
@@ -53,7 +53,7 @@ export const formatTriggerConfig = (job: ScheduledJob) => {
 export const parseCronExpr = (cfgStr?: string) => {
   try {
     const cfg = JSON.parse(cfgStr || '{}')
-    return cfg.cron_expr || ''
+    return cfg.cron || cfg.cron_expr || ''
   } catch {
     return ''
   }
