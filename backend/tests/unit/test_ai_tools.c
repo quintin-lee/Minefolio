@@ -495,6 +495,7 @@ main(void)
         csilk_json_add_number(conf_tf, "from_asset_id", 101.0);
         csilk_json_add_number(conf_tf, "to_asset_id", 102.0);
         csilk_json_add_string(conf_tf, "date", tf_date ? tf_date : "2026-09-02");
+        csilk_json_add_string(conf_tf, "note", "");
         csilk_json_add_string(conf_tf, "draft_token", tf_token);
         size_t slen = 0;
         char* conf_tf_str = csilk_json_serialize(conf_tf, &slen);

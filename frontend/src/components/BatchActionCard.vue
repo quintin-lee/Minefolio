@@ -131,6 +131,7 @@ export interface BatchProposedAction {
     to_asset_name?: string
     fee?: number
   }
+  raw?: Record<string, unknown>
 }
 
 const props = withDefaults(
@@ -206,20 +207,45 @@ async function handleConfirm() {
   cardStatus.value = 'executing'
 
   try {
+    const actionsPayload = props.actions.map((action) => {
+      if (action.raw) {
+        return { ...action.raw }
+      }
+      if (action.action_type === 'transfer') {
+        return {
+          action_type: 'transfer' as const,
+          amount: Number(action.data.amount),
+          from_asset_id: action.data.from_asset_id,
+          ...(action.data.from_asset_name !== undefined
+            ? { from_asset_name: action.data.from_asset_name }
+            : {}),
+          to_asset_id: action.data.to_asset_id,
+          ...(action.data.to_asset_name !== undefined
+            ? { to_asset_name: action.data.to_asset_name }
+            : {}),
+          date: action.data.date,
+          note: action.data.note ?? '',
+        }
+      }
+      return {
+        action_type: 'daily_expense' as const,
+        amount: Number(action.data.amount),
+        type: action.data.type,
+        category_id: action.data.category_id,
+        ...(action.data.category_name !== undefined
+          ? { category_name: action.data.category_name }
+          : {}),
+        asset_id: action.data.asset_id,
+        ...(action.data.asset_name !== undefined ? { asset_name: action.data.asset_name } : {}),
+        date: action.data.date,
+        note: action.data.note ?? '',
+      }
+    }) as Parameters<typeof confirmBatchActions>[0]['actions']
+
     const payload = {
       draft_token: props.draft_token,
       session_id: chatStore.currentSessionId ?? undefined,
-      actions: props.actions.map((action) => ({
-        action_type: action.action_type,
-        amount: Number(action.data.amount),
-        type: action.data.type,
-        date: action.data.date,
-        category_id: action.data.category_id,
-        asset_id: action.data.asset_id,
-        from_asset_id: action.data.from_asset_id,
-        to_asset_id: action.data.to_asset_id,
-        note: action.data.note,
-      })),
+      actions: actionsPayload,
     }
 
     const res = (await confirmBatchActions(payload)) as unknown as {

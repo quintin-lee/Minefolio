@@ -83,16 +83,11 @@ exec_propose_transfer(const ai_tool_t* tool, const ai_tool_context_t* ctx, const
     csilk_json_add_number(proposed_args, "from_asset_id", (double)from_id);
     csilk_json_add_number(proposed_args, "to_asset_id", (double)to_id);
     csilk_json_add_string(proposed_args, "date", date);
-    if (note && note[0]) {
-        csilk_json_add_string(proposed_args, "note", note);
-    }
+    csilk_json_add_string(proposed_args, "note", (note && note[0]) ? note : "");
 
     csilk_json_t* extra = csilk_json_object();
     csilk_json_add_string(extra, "from_asset_name", matched_from_name);
     csilk_json_add_string(extra, "to_asset_name", matched_to_name);
-    if (!note || !note[0]) {
-        csilk_json_add_string(extra, "note", "");
-    }
 
     char* out = ai_tool_propose_finalize(ctx,
                                          "transfer",

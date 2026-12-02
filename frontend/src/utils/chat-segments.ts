@@ -139,6 +139,7 @@ function appendToolFallbackActions(
                   to_asset_name: data.to_asset_name,
                   fee: data.fee,
                 },
+                raw: item as Record<string, unknown>,
               }
             })
             const isExec = !!(draftToken && executedTokens.has(draftToken))

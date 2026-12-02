@@ -217,7 +217,7 @@ const CUSTOM_EDITOR_TYPES = new Set([
 
 const hasCustomParamsEditor = computed(() => CUSTOM_EDITOR_TYPES.has(props.actionData.action_type))
 const draftToken = computed(() => props.actionData.data.draft_token || '')
-const isReadonly = computed(() => cardStatus.value !== 'pending')
+const isReadonly = computed(() => cardStatus.value !== 'pending' || Boolean(draftToken.value))
 const isDangerAction = computed(
   () =>
     props.actionData.action_type.startsWith('delete_') ||
@@ -287,27 +287,29 @@ onMounted(async () => {
     if (res && res.list) {
       availableAssets.value = res.list
     }
-    if (
-      props.actionData.action_type === 'daily_expense' &&
-      !form.asset_id &&
-      availableAssets.value.length > 0
-    ) {
-      form.asset_id = availableAssets.value[0]!.id
-    }
-    if (props.actionData.action_type === 'transfer') {
-      if (!form.from_asset_id && availableAssets.value.length > 0) {
-        form.from_asset_id = availableAssets.value[0]!.id
+    if (!draftToken.value) {
+      if (
+        props.actionData.action_type === 'daily_expense' &&
+        !form.asset_id &&
+        availableAssets.value.length > 0
+      ) {
+        form.asset_id = availableAssets.value[0]!.id
       }
-      if (!form.to_asset_id && availableAssets.value.length > 1) {
-        form.to_asset_id = availableAssets.value[1]!.id
+      if (props.actionData.action_type === 'transfer') {
+        if (!form.from_asset_id && availableAssets.value.length > 0) {
+          form.from_asset_id = availableAssets.value[0]!.id
+        }
+        if (!form.to_asset_id && availableAssets.value.length > 1) {
+          form.to_asset_id = availableAssets.value[1]!.id
+        }
       }
-    }
-    if (
-      props.actionData.action_type === 'daily_expense' &&
-      !form.category_id &&
-      availableCategories.value.length > 0
-    ) {
-      form.category_id = availableCategories.value[0]!.id
+      if (
+        props.actionData.action_type === 'daily_expense' &&
+        !form.category_id &&
+        availableCategories.value.length > 0
+      ) {
+        form.category_id = availableCategories.value[0]!.id
+      }
     }
   } catch {
     // ignore
@@ -416,6 +418,17 @@ async function handleConfirm() {
     let payload: Record<string, unknown>
     let replayHint = '该操作此前已执行入库'
     if (props.actionData.action_type === 'daily_expense') {
+      replayHint = '该操作此前已记账入库'
+    } else if (props.actionData.action_type === 'transfer') {
+      replayHint = '该操作此前已转账入库'
+    }
+
+    if (props.actionData.data.draft_args_json) {
+      payload = {
+        ...buildCanonicalArgs(),
+        action_type: props.actionData.action_type,
+      }
+    } else if (props.actionData.action_type === 'daily_expense') {
       if (!form.asset_id) {
         ElMessage.warning('请选择扣款或收款账户')
         cardStatus.value = 'pending'
@@ -428,7 +441,6 @@ async function handleConfirm() {
         loading.value = false
         return
       }
-      replayHint = '该操作此前已记账入库'
       payload = {
         action_type: 'daily_expense',
         amount: form.amount,
@@ -451,14 +463,13 @@ async function handleConfirm() {
         loading.value = false
         return
       }
-      replayHint = '该操作此前已转账入库'
       payload = {
         action_type: 'transfer',
         amount: form.amount,
         from_asset_id: form.from_asset_id,
         to_asset_id: form.to_asset_id,
         date: form.date,
-        note: form.note || '转账',
+        note: form.note || '',
       }
     } else {
       payload = {

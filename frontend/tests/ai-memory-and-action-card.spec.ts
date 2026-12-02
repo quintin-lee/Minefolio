@@ -6,6 +6,7 @@ import ElementPlus, { ElMessageBox } from 'element-plus'
 
 const {
   confirmActionMock,
+  confirmBatchActionsMock,
   assetsListMock,
   listMemoriesMock,
   createMemoryMock,
@@ -16,6 +17,7 @@ const {
   deleteBudgetMock,
 } = vi.hoisted(() => ({
   confirmActionMock: vi.fn(),
+  confirmBatchActionsMock: vi.fn(),
   assetsListMock: vi.fn(),
   listMemoriesMock: vi.fn(),
   createMemoryMock: vi.fn(),
@@ -31,6 +33,7 @@ vi.mock('@/api/ai', async (importOriginal) => {
   return {
     ...actual,
     confirmAction: confirmActionMock,
+    confirmBatchActions: confirmBatchActionsMock,
   }
 })
 
@@ -53,6 +56,7 @@ vi.mock('@/api/ai-memory', () => ({
 }))
 
 import ActionCard from '@/components/ActionCard.vue'
+import BatchActionCard from '@/components/BatchActionCard.vue'
 import ChatMessageContent from '@/components/ChatMessageContent.vue'
 import AiMemoryManager from '@/components/settings/AiMemoryManager.vue'
 import {
@@ -217,6 +221,89 @@ describe('ActionCard.vue Diff & Danger rendering + canonical submit', () => {
       action_type: 'delete_daily_expense',
       draft_token: 'tok_del_88',
       session_id: 99,
+    })
+    expect(wrapper.find('.card-success-banner').exists()).toBe(true)
+  })
+
+  it('keeps signed daily_expense and transfer cards readonly and submits canonical draft_args_json', async () => {
+    const draftTransferArgs = {
+      amount: 300,
+      from_asset_id: 101,
+      to_asset_id: 102,
+      date: '2026-11-28',
+      note: '',
+    }
+    const wrapper = mount(ActionCard, {
+      props: {
+        actionData: {
+          action_type: 'transfer',
+          data: {
+            ...draftTransferArgs,
+            from_asset_name: '招商储蓄卡',
+            to_asset_name: '微信零钱',
+            draft_token: 'tok_tf_1',
+            draft_args_json: JSON.stringify(draftTransferArgs),
+          },
+        },
+      },
+      global: { plugins: [ElementPlus], stubs: baseCardStubs },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('.confirm-btn').exists()).toBe(true)
+    await wrapper.find('.confirm-btn').trigger('click')
+    await flushPromises()
+
+    expect(confirmActionMock).toHaveBeenCalledWith({
+      ...draftTransferArgs,
+      action_type: 'transfer',
+      draft_token: 'tok_tf_1',
+      session_id: 99,
+    })
+  })
+
+  it('submits exact normalized actions in BatchActionCard without stripping name fields', async () => {
+    confirmBatchActionsMock.mockResolvedValue({ success: true })
+    const rawExpense = {
+      action_type: 'daily_expense',
+      amount: 35,
+      type: 'expense',
+      category_id: 10,
+      category_name: '餐饮美食',
+      asset_id: 101,
+      asset_name: '招商储蓄卡',
+      date: '2026-11-28',
+      note: '',
+    }
+    const rawTransfer = {
+      action_type: 'transfer',
+      amount: 200,
+      from_asset_id: 101,
+      from_asset_name: '招商储蓄卡',
+      to_asset_id: 102,
+      to_asset_name: '微信零钱',
+      date: '2026-11-28',
+      note: '',
+    }
+    const wrapper = mount(BatchActionCard, {
+      props: {
+        draft_token: 'mf_batch_v1.test',
+        actions: [
+          { action_type: 'daily_expense', data: rawExpense as any, raw: rawExpense },
+          { action_type: 'transfer', data: rawTransfer as any, raw: rawTransfer },
+        ],
+      },
+      global: { plugins: [ElementPlus], stubs: baseCardStubs },
+    })
+    await flushPromises()
+
+    await wrapper.find('.confirm-btn').trigger('click')
+    await flushPromises()
+
+    expect(confirmBatchActionsMock).toHaveBeenCalledWith({
+      draft_token: 'mf_batch_v1.test',
+      session_id: 99,
+      actions: [rawExpense, rawTransfer],
     })
     expect(wrapper.find('.card-success-banner').exists()).toBe(true)
   })
