@@ -338,7 +338,7 @@ redact_ratio_only_vision_text(const char* text)
     size_t            cap = slen * 2 + 32;
     char*             out = (char*)malloc(cap);
     if (!out) {
-        return strdup(text);
+        return NULL;
     }
 
     size_t i = 0, o = 0;
@@ -360,7 +360,7 @@ redact_ratio_only_vision_text(const char* text)
                     char* nbuf = (char*)realloc(out, cap);
                     if (!nbuf) {
                         free(out);
-                        return strdup(text);
+                        return NULL;
                     }
                     out = nbuf;
                 }
@@ -393,7 +393,7 @@ redact_ratio_only_vision_text(const char* text)
                     char* nbuf = (char*)realloc(out, cap);
                     if (!nbuf) {
                         free(out);
-                        return strdup(text);
+                        return NULL;
                     }
                     out = nbuf;
                 }
@@ -409,7 +409,7 @@ redact_ratio_only_vision_text(const char* text)
             char* nbuf = (char*)realloc(out, cap);
             if (!nbuf) {
                 free(out);
-                return strdup(text);
+                return NULL;
             }
             out = nbuf;
         }
@@ -427,11 +427,7 @@ ai_vision_sanitize_output_text(const char* raw_text, ai_privacy_mode_t privacy_m
     }
     char* masked = ai_mask_tool_result_ex("vision_analysis", raw_text, privacy_mode);
     if (!masked) {
-        masked = strdup(raw_text);
-        if (!masked) {
-            return NULL;
-        }
-        ai_mask_pii_text(masked, masked, strlen(masked) + 1);
+        return NULL;
     }
     if (privacy_mode == AI_PRIVACY_RATIO_ONLY) {
         char* redacted = redact_ratio_only_vision_text(masked);

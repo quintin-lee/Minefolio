@@ -304,23 +304,24 @@ mf_ai_repo_daily_expense_monthly_by_category_ledger(void*       pool,
         snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
         return csilk_db_query_param_json(
             (csilk_db_pool_t*)pool,
-            "SELECT c.name as category_name,de.expense_type,SUM(de.amount) as amount FROM "
+            "SELECT de.category_id, c.name as category_name, de.expense_type, SUM(de.amount) as "
+            "amount FROM "
             "daily_expenses de JOIN categories c ON de.category_id=c.id "
             "LEFT JOIN assets a ON de.asset_id=a.id "
             "WHERE " MF_LEDGER_SHARED_ACCESS_SQL("de") " AND CAST(de.expense_date AS TEXT) LIKE ? "
             "AND " MF_RBAC_ASSET_UNMASKED_SQL("a") " "
-            "GROUP BY c.name,de.expense_type ORDER BY amount DESC",
+            "GROUP BY de.category_id, c.name, de.expense_type ORDER BY amount DESC",
             (const char*[]){lid, uid, uid, uid, pattern, uid, uid, NULL});
     }
     return csilk_db_query_param_json(
         (csilk_db_pool_t*)pool,
-        "SELECT c.name as category_name,de.expense_type,SUM(de.amount) as amount FROM "
+        "SELECT de.category_id, c.name as category_name, de.expense_type, SUM(de.amount) as amount "
+        "FROM "
         "daily_expenses de JOIN categories c ON de.category_id=c.id AND c.user_id=? "
         "LEFT JOIN assets a ON de.asset_id=a.id "
         "WHERE de.user_id=? AND CAST(de.expense_date AS TEXT) LIKE ? "
-        "AND " MF_RBAC_ASSET_UNMASKED_SQL(
-            "a") " "
-                 "GROUP BY c.name,de.expense_type ORDER BY amount DESC",
+        "AND " MF_RBAC_ASSET_UNMASKED_SQL("a") " "
+        "GROUP BY de.category_id, c.name, de.expense_type ORDER BY amount DESC",
         (const char*[]){uid, uid, pattern, uid, uid, NULL});
 }
 
@@ -486,6 +487,15 @@ csilk_json_t*
 mf_ai_repo_daily_expense_monthly_totals(void* pool, int64_t user_id, const char* pattern)
 {
     return mf_ai_repo_daily_expense_monthly_totals_ledger(pool, user_id, 0, pattern);
+}
+
+csilk_json_t*
+mf_ai_repo_transaction_monthly_ledger(void*       pool,
+                                      int64_t     user_id,
+                                      int64_t     ledger_id,
+                                      const char* pattern)
+{
+    return tx_monthly(pool, user_id, ledger_id, pattern);
 }
 
 csilk_json_t*

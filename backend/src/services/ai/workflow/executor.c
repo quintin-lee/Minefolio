@@ -113,6 +113,9 @@ ai_workflow_execute_stream(csilk_ctx_t* c, const ai_workflow_graph_t* graph, ai_
 
     /* Cumulative context across steps */
     csilk_json_t* ctx_obj = csilk_json_object();
+    if (ctx->ledger_id > 0) {
+        csilk_json_add_int(ctx_obj, "ledger_id", ctx->ledger_id);
+    }
     csilk_json_add_string(ctx_obj, "execution_time", exec_time_str);
     csilk_json_add_number(ctx_obj, "execution_timestamp", (double)exec_ts);
     {

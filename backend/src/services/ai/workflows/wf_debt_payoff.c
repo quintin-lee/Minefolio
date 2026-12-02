@@ -1,5 +1,6 @@
 #include "services/ai/workflows/cashflow_forecast.h"
 #include "services/ai/workflows/cashflow_forecast_common.h"
+#include "services/ai/workflow/context.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
 #include "common/db.h"
 #include <stdio.h>
@@ -62,9 +63,9 @@ step_dp_collect(csilk_db_pool_t*    pool,
                 const char*         ctx_json)
 {
     (void)params;
-    (void)ctx_json;
+    int64_t       ledger_id = ai_wf_ctx_ledger_id(ctx_json);
     int64_t       tot = 0;
-    csilk_json_t* list = mf_ai_repo_asset_list(pool, user_id, 1, 200, NULL, &tot);
+    csilk_json_t* list = mf_ai_repo_asset_list_ledger(pool, user_id, ledger_id, 1, 200, NULL, &tot);
     csilk_json_t* debts = csilk_json_array();
     double        total_debt = 0;
     double        max_rate = 0;

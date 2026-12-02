@@ -169,7 +169,25 @@ key_is_amount(const char* k)
                                   "floating_pnl",
                                   "realized_pnl",
                                   "market_value",
-                                  "unrealized_pnl"};
+                                  "unrealized_pnl",
+                                  "budget",
+                                  "projected",
+                                  "liquid",
+                                  "cur_total",
+                                  "expected_amount",
+                                  "inflows",
+                                  "outflows",
+                                  "mom_diff",
+                                  "tx_inflows",
+                                  "current_expense",
+                                  "prev_expense",
+                                  "monthly_burn",
+                                  "monthly_surplus",
+                                  "total_budget",
+                                  "total_projected",
+                                  "stale_annual_saving",
+                                  "avg_amt",
+                                  "avg_sq"};
     for (size_t i = 0; i < sizeof(exact) / sizeof(exact[0]); ++i) {
         if (strcasecmp(k, exact[i]) == 0) {
             return true;
@@ -196,7 +214,11 @@ key_is_amount(const char* k)
                                      "_interest",
                                      "_principal",
                                      "_repayment",
-                                     "_worth"};
+                                     "_worth",
+                                     "_budget",
+                                     "_projected",
+                                     "_saving",
+                                     "_surplus"};
     for (size_t i = 0; i < sizeof(suffixes) / sizeof(suffixes[0]); ++i) {
         size_t slen = strlen(suffixes[i]);
         if (n > slen && strcasecmp(k + n - slen, suffixes[i]) == 0) {
@@ -260,6 +282,19 @@ extract_array_elem_primary_value(const csilk_json_t* elem, double* out_val)
             if (isfinite(v)) {
                 *out_val = v;
                 return true;
+            }
+        } else if (fv && csilk_json_is_string(fv)) {
+            const char* s = csilk_json_string_value(fv);
+            if (s && s[0]) {
+                char*  end = NULL;
+                double v = strtod(s, &end);
+                while (end && (*end == ' ' || *end == '\t')) {
+                    end++;
+                }
+                if (end && end != s && *end == '\0' && isfinite(v)) {
+                    *out_val = v;
+                    return true;
+                }
             }
         }
     }
@@ -512,25 +547,52 @@ attach_node(csilk_json_t* dst, const char* key, csilk_json_t* child, bool* chang
     }
 }
 
-/* 字符串节点：opaque 键保留原值；否则 PII 脱敏（长度可能改变则标记 changed） */
+/* 字符串节点：ADR-006 字符串金额在量化模式下量化；opaque 键保留原值；否则 PII 脱敏 */
 static csilk_json_t*
-mask_string_node(const csilk_json_t* v, const char* key, bool* changed)
+mask_string_node(const csilk_json_t* v, const char* key, ai_privacy_mode_t mode, bool* changed)
 {
     const char* s = csilk_json_string_value(v);
+    if (mode == AI_PRIVACY_QUANTIZED && key && key_is_amount(key) && s && s[0]) {
+        const char* p = s;
+        while (*p == ' ' || *p == '\t') {
+            p++;
+        }
+        if (*p != '\0') {
+            char*  end = NULL;
+            double val = strtod(p, &end);
+            while (end && (*end == ' ' || *end == '\t')) {
+                end++;
+            }
+            if (end && end != p && *end == '\0' && isfinite(val)) {
+                double q = quantize_amount(val);
+                char   qbuf[64];
+                if (fabs(q - round(q)) < 1e-6 && fabs(q) < 1e15) {
+                    snprintf(qbuf, sizeof(qbuf), "%.0f", q);
+                } else {
+                    snprintf(qbuf, sizeof(qbuf), "%.6g", q);
+                }
+                if (strcmp(s, qbuf) != 0) {
+                    *changed = true;
+                }
+                return csilk_json_string_new(qbuf);
+            }
+        }
+    }
     if (!key || !key_is_opaque(key)) {
         size_t len = s ? strlen(s) : 0;
         char*  buf = (char*)malloc(len + 1);
-        if (buf) {
-            ai_mask_pii_text(s, buf, len + 1);
-            if (strcmp(buf, s) != 0) {
-                *changed = true;
-            }
-            csilk_json_t* out = csilk_json_string_new(buf);
-            free(buf);
-            return out;
+        if (!buf) {
+            return NULL;
         }
+        ai_mask_pii_text(s, buf, len + 1);
+        if (s && strcmp(buf, s) != 0) {
+            *changed = true;
+        }
+        csilk_json_t* out = csilk_json_string_new(buf);
+        free(buf);
+        return out;
     }
-    /* opaque 或无法分配：在目标文档内新建字符串节点（值拷贝）。
+    /* opaque 键：在目标文档内新建字符串节点（值拷贝）。
      * 注意：绝不能用 csilk_json_copy(v) —— v 属于源文档 parsed，跨文档挂接会破坏
      * yyjson 内部结构导致 serialize 失败。mask_node 先于 free(parsed) 执行，s 仍有效。 */
     return csilk_json_string_new(s ? s : "");
@@ -576,6 +638,10 @@ mask_node(const csilk_json_t* v, const char* key, ai_privacy_mode_t mode, bool* 
              * 直接借用、不 strdup/不 free；mask_json_or_text 保证在 free(parsed) 前
              * 完成 serialize，键名在此期间始终有效。 */
             csilk_json_t* masked_child = mask_node(child, k, mode, changed);
+            if (!masked_child) {
+                csilk_json_free(out);
+                return NULL;
+            }
             attach_node(out, k, masked_child, changed);
         }
         return out;
@@ -589,25 +655,27 @@ mask_node(const csilk_json_t* v, const char* key, ai_privacy_mode_t mode, bool* 
         for (size_t i = 0; i < size; ++i) {
             csilk_json_t* elem = csilk_json_array_get(v, i);
             csilk_json_t* masked_elem = mask_node(elem, key, mode, changed);
-            if (masked_elem) {
-                if (inject_weight && csilk_json_is_object(elem) &&
-                    csilk_json_is_object(masked_elem) && !csilk_json_get(elem, "weight_pct") &&
-                    !csilk_json_get(elem, "share_pct")) {
-                    double val = 0.0;
-                    double wp = 0.0;
-                    if (extract_array_elem_primary_value(elem, &val) && val > 0.0 && pos_sum > 0.0) {
-                        wp = round((val / pos_sum) * 10000.0) / 100.0;
-                    }
-                    csilk_json_add_number(masked_elem, "weight_pct", wp);
-                    *changed = true;
-                }
-                csilk_json_array_append(out, masked_elem);
+            if (!masked_elem) {
+                csilk_json_free(out);
+                return NULL;
             }
+            if (inject_weight && csilk_json_is_object(elem) &&
+                csilk_json_is_object(masked_elem) && !csilk_json_get(elem, "weight_pct") &&
+                !csilk_json_get(elem, "share_pct")) {
+                double val = 0.0;
+                double wp = 0.0;
+                if (extract_array_elem_primary_value(elem, &val) && val > 0.0 && pos_sum > 0.0) {
+                    wp = round((val / pos_sum) * 10000.0) / 100.0;
+                }
+                csilk_json_add_number(masked_elem, "weight_pct", wp);
+                *changed = true;
+            }
+            csilk_json_array_append(out, masked_elem);
         }
         return out;
     }
     if (csilk_json_is_string(v)) {
-        return mask_string_node(v, key, changed);
+        return mask_string_node(v, key, mode, changed);
     }
     if (csilk_json_is_number(v)) {
         return mask_number_node(v, key, amounts, changed);
@@ -725,6 +793,10 @@ mask_json_or_text(const char* raw, ai_privacy_mode_t mode)
     if (parsed) {
         bool          changed = false;
         csilk_json_t* masked = mask_node(parsed, NULL, mode, &changed);
+        if (!masked) {
+            csilk_json_free(parsed);
+            return NULL;
+        }
         /* 序列化必须在 free(parsed) 之前完成：out 的键借用 parsed 的内存，
          * 提前释放会让键名悬空、serialize 返回 NULL。 */
         size_t len = 0;
@@ -732,7 +804,7 @@ mask_json_or_text(const char* raw, ai_privacy_mode_t mode)
         csilk_json_free(masked);
         csilk_json_free(parsed);
         if (!out) {
-            return strdup(raw);
+            return NULL;
         }
         /* 未产生任何变化 → 返回逐字节一致副本，避免下游 JSON 比较漂移 */
         if (!changed) {

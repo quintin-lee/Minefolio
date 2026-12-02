@@ -272,14 +272,16 @@ wikipedia_opensearch(const char* query, size_t max_results)
         const csilk_json_t* snippets = csilk_json_array_get(root, 2);
         const csilk_json_t* urls = csilk_json_array_get(root, 3);
 
-        if (titles && urls) {
+        if (titles && urls && csilk_json_is_array(titles) && csilk_json_is_array(urls)) {
             size_t n = csilk_json_array_size(titles);
-            for (size_t i = 0; i < n && i < max_results; i++) {
-                const char* t = csilk_json_get_string(csilk_json_array_get(titles, i), NULL);
+            size_t un = csilk_json_array_size(urls);
+            size_t sn = (snippets && csilk_json_is_array(snippets)) ? csilk_json_array_size(snippets) : 0;
+            for (size_t i = 0; i < n && i < un && i < max_results; i++) {
+                const char* t = csilk_json_string_value(csilk_json_array_get(titles, i));
                 const char* s =
-                    snippets ? csilk_json_get_string(csilk_json_array_get(snippets, i), NULL) : "";
-                const char* u = csilk_json_get_string(csilk_json_array_get(urls, i), NULL);
-                if (t && u) {
+                    (i < sn) ? csilk_json_string_value(csilk_json_array_get(snippets, i)) : "";
+                const char* u = csilk_json_string_value(csilk_json_array_get(urls, i));
+                if (t && t[0] && u && u[0]) {
                     csilk_json_t* item = csilk_json_object();
                     csilk_json_add_string(item, "title", t);
                     csilk_json_add_string(item, "url", u);

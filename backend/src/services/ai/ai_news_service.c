@@ -7,6 +7,7 @@
  *   Stage 2: 用户持仓隔离与脱敏映射 (ai_news_reports) —— 绑定 user_id + ledger_id，绝对金额脱敏为百分比。
  */
 #include "services/ai/ai_news_service.h"
+#include "services/ai/tools/mask.h"
 #include "services/ai/runtime/loop.h"
 #include "services/ai/runtime/context.h"
 #include "services/ai/trace/trace.h"
@@ -144,8 +145,13 @@ ai_news_mask_portfolio(const csilk_json_t* assets_json,
         char weight_buf[32];
         snprintf(weight_buf, sizeof(weight_buf), "%.1f%%", pct);
 
+        char masked_name[256] = {0};
+        if (name && name[0]) {
+            ai_mask_pii_text(name, masked_name, sizeof(masked_name));
+        }
+
         csilk_json_t* masked_item = csilk_json_object();
-        csilk_json_add_string(masked_item, "name", name ? name : "");
+        csilk_json_add_string(masked_item, "name", masked_name);
         csilk_json_add_string(masked_item, "category", cat ? cat : "");
         csilk_json_add_string(masked_item, "weight", weight_buf);
 
@@ -797,8 +803,18 @@ ai_news_trigger_ledger(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id
                     (const char*[]){"worker spawn failed", id_str, uid_str, NULL});
                 free(arg);
             }
-        } else if (can_spawn) {
-            ai_news_worker_track_end();
+        } else {
+            if (can_spawn) {
+                ai_news_worker_track_end();
+            }
+            const char* fail_reason = can_spawn ? "out of memory" : "service shutting down";
+            char        id_str[32];
+            snprintf(id_str, sizeof(id_str), "%lld", (long long)report_id);
+            csilk_db_exec_param(
+                pool,
+                "UPDATE ai_news_reports SET status='error', error_msg=? WHERE id=? AND "
+                "user_id=?",
+                (const char*[]){fail_reason, id_str, uid_str, NULL});
         }
     }
     return report_id;

@@ -438,8 +438,11 @@ ai_service_stream_report_ex(csilk_ctx_t* c,
     char  llm_prompt[16384];
     char* masked_ctx =
         ai_mask_workflow_context_ex(workflow_title, structured_data_json, effective_mode);
-    const char* ctx_json =
-        masked_ctx ? masked_ctx : (structured_data_json ? structured_data_json : "{}");
+    if (structured_data_json && structured_data_json[0] && !masked_ctx) {
+        ai_config_release(cfg);
+        return 0;
+    }
+    const char* ctx_json = masked_ctx ? masked_ctx : "{}";
     snprintf(llm_prompt,
              sizeof(llm_prompt),
              "【当前工作流】：%s\n"
@@ -478,8 +481,15 @@ ai_service_stream_report_ex(csilk_ctx_t* c,
     /* 工作流用户提示落库（与 chat 路径对齐）：刷新后会话历史完整可还原。
        优先使用调用方传入的用户展示提示（真实发起指令） */
     csilk_db_pool_t* pool = db_get_pool();
-    int64_t          ledger_id = ctx_ledger_id(c, user_id, "viewer");
-    if (ledger_id <= 0) {
+    int64_t          ledger_id = 0;
+    if (structured_data_json && structured_data_json[0]) {
+        csilk_json_t* sdoc = csilk_json_parse(structured_data_json);
+        if (sdoc) {
+            ledger_id = db_get_int(sdoc, "ledger_id");
+            csilk_json_free(sdoc);
+        }
+    }
+    if (ledger_id <= 0 && pool) {
         ledger_id = ledger_get_default(pool, user_id);
     }
     if (pool && session_id > 0 && user_prompt && user_prompt[0]) {

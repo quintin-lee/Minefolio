@@ -1,5 +1,6 @@
 #include "services/ai/workflows/cashflow_forecast.h"
 #include "services/ai/workflows/cashflow_forecast_common.h"
+#include "services/ai/workflow/context.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
 #include "common/db.h"
 #include <stdio.h>
@@ -17,8 +18,8 @@ step_ad_collect(csilk_db_pool_t*    pool,
                 const csilk_json_t* params,
                 const char*         ctx_json)
 {
-    (void)ctx_json;
-    int lookback_days = (int)db_get_num(params, "lookback_days");
+    int64_t ledger_id = ai_wf_ctx_ledger_id(ctx_json);
+    int     lookback_days = (int)db_get_num(params, "lookback_days");
     if (lookback_days <= 0) {
         lookback_days = 60;
     }
@@ -41,7 +42,8 @@ step_ad_collect(csilk_db_pool_t*    pool,
     csilk_json_t* recent = csilk_json_array();
     double        total = 0.0;
     int64_t       cnt = 0;
-    csilk_json_t* res = mf_ai_repo_expenses_since(pool, user_id, since_date, 500);
+    csilk_json_t* res =
+        mf_ai_repo_expenses_since_ledger(pool, user_id, ledger_id, since_date, 500);
     if (res && csilk_json_is_array(res)) {
         size_t n = csilk_json_array_size(res);
         for (size_t i = 0; i < n; i++) {
@@ -55,7 +57,8 @@ step_ad_collect(csilk_db_pool_t*    pool,
     }
 
     csilk_json_t* cat_stats = csilk_json_array();
-    csilk_json_t* res_stats = mf_ai_repo_expense_category_stats_since(pool, user_id, since_date);
+    csilk_json_t* res_stats =
+        mf_ai_repo_expense_category_stats_since_ledger(pool, user_id, ledger_id, since_date);
     if (res_stats && csilk_json_is_array(res_stats)) {
         size_t n = csilk_json_array_size(res_stats);
         for (size_t i = 0; i < n; i++) {
@@ -85,7 +88,8 @@ step_ad_collect(csilk_db_pool_t*    pool,
     }
 
     csilk_json_t* tx_recent = csilk_json_array();
-    csilk_json_t* res_tx = mf_ai_repo_transactions_since(pool, user_id, since_date, 500);
+    csilk_json_t* res_tx =
+        mf_ai_repo_transactions_since_ledger(pool, user_id, ledger_id, since_date, 500);
     if (res_tx && csilk_json_is_array(res_tx)) {
         size_t n = csilk_json_array_size(res_tx);
         for (size_t i = 0; i < n; i++) {
@@ -160,13 +164,11 @@ step_ad_score(csilk_db_pool_t*    pool,
             double thr = avg + 3.0 * std;
             if (amt > thr && amt > avg * 2.0) {
                 is_anomaly = 1;
+                double mult = (avg > 1e-6) ? (amt / avg) : 0.0;
                 snprintf(reason,
                          sizeof(reason),
-                         "金额 %.0f 超过 3σ 阈值 %.0f（均值%.0f±%.0f）",
-                         amt,
-                         thr,
-                         avg,
-                         std);
+                         "单笔支出超过该分类 3σ 波动阈值（约 %.1f 倍历史均值）",
+                         mult);
             }
         }
         if (is_anomaly) {

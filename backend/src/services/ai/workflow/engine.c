@@ -43,7 +43,7 @@ ai_workflow_engine_init(void)
 int
 ai_workflow_register(const ai_workflow_graph_t* graph)
 {
-    if (!graph || !graph->id || g_workflow_count >= MAX_WORKFLOWS) {
+    if (!graph || !graph->id) {
         return -1;
     }
     pthread_mutex_lock(&s_engine_mutex);
@@ -53,6 +53,10 @@ ai_workflow_register(const ai_workflow_graph_t* graph)
             pthread_mutex_unlock(&s_engine_mutex);
             return 0;
         }
+    }
+    if (g_workflow_count >= MAX_WORKFLOWS) {
+        pthread_mutex_unlock(&s_engine_mutex);
+        return -1;
     }
     g_workflows[g_workflow_count++] = *graph;
     pthread_mutex_unlock(&s_engine_mutex);

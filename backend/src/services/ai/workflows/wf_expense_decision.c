@@ -1,5 +1,6 @@
 #include "services/ai/workflows/cashflow_forecast.h"
 #include "services/ai/workflows/cashflow_forecast_common.h"
+#include "services/ai/workflow/context.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
 #include "common/db.h"
 #include <stdio.h>
@@ -17,14 +18,14 @@ step_ed_assess(csilk_db_pool_t*    pool,
                const csilk_json_t* params,
                const char*         ctx_json)
 {
-    (void)ctx_json;
-    double target_amount = db_get_num(params, "amount");
+    int64_t ledger_id = ai_wf_ctx_ledger_id(ctx_json);
+    double  target_amount = db_get_num(params, "amount");
     if (target_amount <= 0.0) {
         target_amount = 5000.0;
     }
 
     int64_t       total = 0;
-    csilk_json_t* list = mf_ai_repo_asset_list(pool, user_id, 1, 100, NULL, &total);
+    csilk_json_t* list = mf_ai_repo_asset_list_ledger(pool, user_id, ledger_id, 1, 100, NULL, &total);
     double        liquid_cash = 0.0;
     double        total_liabilities = 0.0;
     if (list) {

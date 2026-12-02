@@ -1,5 +1,6 @@
 #include "services/ai/workflows/cashflow_forecast.h"
 #include "services/ai/workflows/cashflow_forecast_common.h"
+#include "services/ai/workflow/context.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
 #include "common/db.h"
 #include <stdio.h>
@@ -17,7 +18,7 @@ step_bg_collect(csilk_db_pool_t*    pool,
                 const csilk_json_t* params,
                 const char*         ctx_json)
 {
-    (void)ctx_json;
+    int64_t     ledger_id = ai_wf_ctx_ledger_id(ctx_json);
     char        month[32];
     const char* m_in = params ? csilk_json_get_string(params, "month") : NULL;
     if (m_in && m_in[0]) {
@@ -29,7 +30,8 @@ step_bg_collect(csilk_db_pool_t*    pool,
     char pat[64];
     snprintf(pat, sizeof(pat), "%s%%", month);
 
-    csilk_json_t* cur_cats = mf_ai_repo_daily_expense_monthly_by_category(pool, user_id, pat);
+    csilk_json_t* cur_cats =
+        mf_ai_repo_daily_expense_monthly_by_category_ledger(pool, user_id, ledger_id, pat);
     csilk_json_t* cur_expense_cats = csilk_json_array();
     double        cur_total = 0.0;
     if (cur_cats && csilk_json_is_array(cur_cats)) {
@@ -46,7 +48,8 @@ step_bg_collect(csilk_db_pool_t*    pool,
     }
 
     csilk_json_t* hist_avg_arr = csilk_json_array();
-    csilk_json_t* res = mf_ai_repo_daily_expense_hist_avg_by_category(pool, user_id, pat);
+    csilk_json_t* res =
+        mf_ai_repo_daily_expense_hist_avg_by_category_ledger(pool, user_id, ledger_id, pat);
     if (res && csilk_json_is_array(res)) {
         size_t n = csilk_json_array_size(res);
         for (size_t i = 0; i < n; i++) {

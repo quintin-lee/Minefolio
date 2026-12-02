@@ -1,5 +1,6 @@
 #include "services/ai/workflows/cashflow_forecast.h"
 #include "services/ai/workflows/cashflow_forecast_common.h"
+#include "services/ai/workflow/context.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
 #include "common/db.h"
 #include <stdio.h>
@@ -17,7 +18,7 @@ step_payday_detect(csilk_db_pool_t*    pool,
                    const csilk_json_t* params,
                    const char*         ctx_json)
 {
-    (void)ctx_json;
+    int64_t     ledger_id = ai_wf_ctx_ledger_id(ctx_json);
     char        month[32];
     const char* m_in = params ? csilk_json_get_string(params, "month") : NULL;
     if (m_in && m_in[0]) {
@@ -29,14 +30,15 @@ step_payday_detect(csilk_db_pool_t*    pool,
     char pat[64];
     snprintf(pat, sizeof(pat), "%s%%", month);
 
-    double  income_de = mf_ai_repo_monthly_income_expenses_total(pool, user_id, pat);
+    double  income_de =
+        mf_ai_repo_monthly_income_expenses_total_ledger(pool, user_id, ledger_id, pat);
     double  tx_inflows = 0.0;
     int64_t tx_cnt = 0;
-    (void)mf_ai_repo_monthly_tx_inflows(pool, user_id, pat, &tx_inflows, &tx_cnt);
+    (void)mf_ai_repo_monthly_tx_inflows_ledger(pool, user_id, ledger_id, pat, &tx_inflows, &tx_cnt);
 
     double        liquid_cash = 0.0;
     int64_t       tot = 0;
-    csilk_json_t* list = mf_ai_repo_asset_list(pool, user_id, 1, 100, NULL, &tot);
+    csilk_json_t* list = mf_ai_repo_asset_list_ledger(pool, user_id, ledger_id, 1, 100, NULL, &tot);
     if (list) {
         size_t n = csilk_json_array_size(list);
         for (size_t i = 0; i < n; i++) {
@@ -115,10 +117,11 @@ step_payday_allocate(csilk_db_pool_t*    pool,
     double amt_debt = total_income * r_debt / 100.0;
     double amt_emer = total_income * r_emer / 100.0;
 
+    int64_t       ledger_id = ai_wf_ctx_ledger_id(ctx_json);
     char          invest_asset[128] = "", debt_asset[128] = "", emer_asset[128] = "";
     int64_t       invest_id = 0, debt_id = 0, emer_id = 0;
     int64_t       tot = 0;
-    csilk_json_t* list = mf_ai_repo_asset_list(pool, user_id, 1, 100, NULL, &tot);
+    csilk_json_t* list = mf_ai_repo_asset_list_ledger(pool, user_id, ledger_id, 1, 100, NULL, &tot);
     if (list) {
         size_t n = csilk_json_array_size(list);
         for (size_t i = 0; i < n; i++) {

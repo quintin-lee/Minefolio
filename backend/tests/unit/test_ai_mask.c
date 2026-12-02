@@ -150,6 +150,42 @@ main(void)
         assert(strcmp(buf, "卡号 ************7890 联系 x**@ex.org") == 0);
     }
 
+    /* Stage B：工作流扩展金额键量化 + ADR-006 字符串金额量化 + ratio_only 权重注入 */
+    {
+        const char* wf_raw =
+            "{\"budget\":12345.67,\"projected\":\"9876.54\",\"cur_total\":4500.0,"
+            "\"assets\":["
+            "{\"name\":\"现金\",\"current_value\":\"25000.00\"},"
+            "{\"name\":\"国债\",\"current_value\":\"75000.00\"}"
+            "]}";
+        char* qm = ai_mask_workflow_context_ex("wf_budget_guard", wf_raw, AI_PRIVACY_QUANTIZED);
+        assert(qm);
+        csilk_json_t* qj = csilk_json_parse(qm);
+        assert(qj);
+        assert(fabs(csilk_json_get_number(qj, "budget") - 10000.0) < 1e-6);
+        assert(strcmp(csilk_json_get_string(qj, "projected"), "10000") == 0);
+        assert(fabs(csilk_json_get_number(qj, "cur_total") - 5000.0) < 1e-6);
+        csilk_json_free(qj);
+        free(qm);
+
+        char* rm = ai_mask_workflow_context_ex("wf_budget_guard", wf_raw, AI_PRIVACY_RATIO_ONLY);
+        assert(rm);
+        csilk_json_t* rj = csilk_json_parse(rm);
+        assert(rj);
+        assert(csilk_json_get(rj, "budget") == NULL);
+        assert(csilk_json_get(rj, "projected") == NULL);
+        assert(csilk_json_get(rj, "cur_total") == NULL);
+        const csilk_json_t* arr = csilk_json_get(rj, "assets");
+        assert(arr && csilk_json_array_size(arr) == 2);
+        const csilk_json_t* e0 = csilk_json_array_get(arr, 0);
+        const csilk_json_t* e1 = csilk_json_array_get(arr, 1);
+        assert(csilk_json_get(e0, "current_value") == NULL);
+        assert(fabs(csilk_json_get_number(e0, "weight_pct") - 25.0) < 0.01);
+        assert(fabs(csilk_json_get_number(e1, "weight_pct") - 75.0) < 0.01);
+        csilk_json_free(rj);
+        free(rm);
+    }
+
     printf("test_ai_mask passed\n");
     return 0;
 }

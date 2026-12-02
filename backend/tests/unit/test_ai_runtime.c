@@ -253,6 +253,11 @@ static void test_workflow_executor_auth_boundary(void) {
     assert(ai_workflow_execute_stream(NULL, &dummy_graph, ctx_neg_user) == -1);
     ai_wf_context_free(ctx_neg_user);
 
+    assert(ai_wf_ctx_ledger_id(NULL) == 0);
+    assert(ai_wf_ctx_ledger_id("{}") == 0);
+    assert(ai_wf_ctx_ledger_id("{\"ledger_id\":42}") == 42);
+    assert(ai_wf_ctx_ledger_id("{\"ledger_id\":\"19\"}") == 19);
+
     printf("PASS: test_workflow_executor_auth_boundary\n");
 }
 

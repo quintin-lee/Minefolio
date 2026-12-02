@@ -1,5 +1,6 @@
 #include "services/ai/memory/summary.h"
 #include "services/ai/model/provider.h"
+#include "services/ai/tools/mask.h"
 #include "common/ai_config.h"
 #include "infrastructure/repositories/ai_session_repo_impl.h"
 #include "services/ai_service.h"
@@ -448,6 +449,29 @@ ai_summary_maybe_trigger(csilk_db_pool_t* pool, ai_runtime_context_t* ctx)
         return;
     }
 
+    ai_config_t*   cfg_chk = ai_config_acquire();
+    ai_provider_t* prov_chk = NULL;
+    if (cfg_chk) {
+        prov_chk =
+            ai_config_find_provider(cfg_chk, ctx->provider_id[0] ? ctx->provider_id : NULL);
+        if (!prov_chk) {
+            prov_chk = ai_config_default_provider(cfg_chk);
+        }
+    }
+    const char* req_pm =
+        ctx->metadata ? csilk_json_get_string(ctx->metadata, "privacy_mode") : NULL;
+    ai_privacy_mode_t effective_mode =
+        ai_privacy_mode_effective(ai_privacy_mode_from_env(),
+                                  ai_privacy_mode_parse(cfg_chk ? cfg_chk->privacy_mode : NULL),
+                                  ai_privacy_mode_parse(req_pm));
+    bool block_cloud_summary =
+        (effective_mode == AI_PRIVACY_RATIO_ONLY &&
+         (!prov_chk || strcmp(prov_chk->id, "ollama") != 0));
+    ai_config_release(cfg_chk);
+    if (block_cloud_summary) {
+        return;
+    }
+
     int    found = 0;
     size_t idx = inflight_acquire(ctx->session_id, &found);
     if (found) {
@@ -466,6 +490,10 @@ ai_summary_maybe_trigger(csilk_db_pool_t* pool, ai_runtime_context_t* ctx)
         free(prev);
         inflight_release(idx);
         return;
+    }
+    ai_mask_pii_text(transcript, transcript, strlen(transcript) + 1);
+    if (prev && prev[0]) {
+        ai_mask_pii_text(prev, prev, strlen(prev) + 1);
     }
     size_t prompt_cap = strlen(transcript) + (prev && prev[0] ? strlen(prev) : 0) + 512;
     char*  user_prompt = (char*)malloc(prompt_cap);

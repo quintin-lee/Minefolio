@@ -1,5 +1,6 @@
 #include "services/ai/workflows/cashflow_forecast.h"
 #include "services/ai/workflows/cashflow_forecast_common.h"
+#include "services/ai/workflow/context.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
 #include "common/db.h"
 #include <stdio.h>
@@ -17,17 +18,17 @@ step_bc_collect(csilk_db_pool_t*    pool,
                 const csilk_json_t* params,
                 const char*         ctx_json)
 {
-    (void)ctx_json;
     (void)params;
     if (!pool) {
         return strdup("{\"error\":\"db not ready\"}");
     }
+    int64_t ledger_id = ai_wf_ctx_ledger_id(ctx_json);
 
     csilk_json_t* bills = csilk_json_array();
     double        total_monthly_bill = 0.0;
     int           bill_count = 0;
 
-    csilk_json_t* res = mf_ai_repo_active_cashflow_schedules(pool, user_id);
+    csilk_json_t* res = mf_ai_repo_active_cashflow_schedules_ledger(pool, user_id, ledger_id);
     if (res && csilk_json_is_array(res)) {
         size_t n = csilk_json_array_size(res);
         for (size_t i = 0; i < n; i++) {
@@ -72,7 +73,8 @@ step_bc_collect(csilk_db_pool_t*    pool,
     }
 
     int64_t       tot_assets = 0;
-    csilk_json_t* alist = mf_ai_repo_asset_list(pool, user_id, 1, 100, NULL, &tot_assets);
+    csilk_json_t* alist =
+        mf_ai_repo_asset_list_ledger(pool, user_id, ledger_id, 1, 100, NULL, &tot_assets);
     if (alist && csilk_json_is_array(alist)) {
         size_t n = csilk_json_array_size(alist);
         for (size_t i = 0; i < n; i++) {
@@ -138,7 +140,8 @@ step_bc_collect(csilk_db_pool_t*    pool,
              tm_buf.tm_year + 1900,
              tm_buf.tm_mon + 1,
              tm_buf.tm_mday);
-    csilk_json_t* res_rec = mf_ai_repo_recurring_expenses_since(pool, user_id, since_d, 10);
+    csilk_json_t* res_rec =
+        mf_ai_repo_recurring_expenses_since_ledger(pool, user_id, ledger_id, since_d, 10);
     if (res_rec && csilk_json_is_array(res_rec)) {
         size_t n = csilk_json_array_size(res_rec);
         for (size_t i = 0; i < n; i++) {

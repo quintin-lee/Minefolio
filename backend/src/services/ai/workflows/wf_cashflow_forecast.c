@@ -1,5 +1,6 @@
 #include "services/ai/workflows/cashflow_forecast.h"
 #include "services/ai/workflows/cashflow_forecast_common.h"
+#include "services/ai/workflow/context.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
 #include "common/db.h"
 #include <stdio.h>
@@ -18,12 +19,13 @@ step_cf_collect(csilk_db_pool_t*    pool,
                 const char*         ctx_json)
 {
     (void)params;
-    (void)ctx_json;
-    double avg_burn = cf_get_user_avg_monthly_burn(pool, user_id);
-    double avg_income = mf_ai_repo_avg_monthly_income(pool, user_id, false);
+    int64_t       ledger_id = ai_wf_ctx_ledger_id(ctx_json);
+    double        avg_burn = cf_get_user_avg_monthly_burn_ledger(pool, user_id, ledger_id);
+    double        avg_income = mf_ai_repo_avg_monthly_income_ledger(pool, user_id, ledger_id, false);
 
     int64_t       tot = 0;
-    csilk_json_t* asset_arr = mf_ai_repo_asset_list(pool, user_id, 1, 100, NULL, &tot);
+    csilk_json_t* asset_arr =
+        mf_ai_repo_asset_list_ledger(pool, user_id, ledger_id, 1, 100, NULL, &tot);
     double        liquid = 0;
     if (asset_arr) {
         for (size_t i = 0; i < csilk_json_array_size(asset_arr); i++) {

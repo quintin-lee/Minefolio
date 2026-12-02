@@ -1,5 +1,6 @@
 #include "services/ai/workflows/cashflow_forecast.h"
 #include "services/ai/workflows/cashflow_forecast_common.h"
+#include "services/ai/workflow/context.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
 #include "common/db.h"
 #include <stdio.h>
@@ -17,8 +18,8 @@ step_sa_collect(csilk_db_pool_t*    pool,
                 const csilk_json_t* params,
                 const char*         ctx_json)
 {
-    (void)ctx_json;
-    int lookback_days = (int)db_get_num(params, "lookback_days");
+    int64_t ledger_id = ai_wf_ctx_ledger_id(ctx_json);
+    int     lookback_days = (int)db_get_num(params, "lookback_days");
     if (lookback_days <= 0) {
         lookback_days = 180;
     }
@@ -41,7 +42,8 @@ step_sa_collect(csilk_db_pool_t*    pool,
     csilk_json_t* recent = csilk_json_array();
     double        total_expense = 0.0;
     int64_t       cnt = 0;
-    csilk_json_t* res = mf_ai_repo_expenses_since(pool, user_id, since_date, 800);
+    csilk_json_t* res =
+        mf_ai_repo_expenses_since_ledger(pool, user_id, ledger_id, since_date, 800);
     if (res && csilk_json_is_array(res)) {
         size_t n = csilk_json_array_size(res);
         for (size_t i = 0; i < n; i++) {
@@ -55,7 +57,8 @@ step_sa_collect(csilk_db_pool_t*    pool,
     }
 
     csilk_json_t* grouped = csilk_json_array();
-    csilk_json_t* res_grp = mf_ai_repo_recurring_expenses_since(pool, user_id, since_date, 50);
+    csilk_json_t* res_grp =
+        mf_ai_repo_recurring_expenses_since_ledger(pool, user_id, ledger_id, since_date, 50);
     if (res_grp && csilk_json_is_array(res_grp)) {
         size_t n = csilk_json_array_size(res_grp);
         for (size_t i = 0; i < n; i++) {
@@ -283,9 +286,9 @@ step_sa_report(csilk_db_pool_t*    pool,
                const csilk_json_t* params,
                const char*         ctx_json)
 {
-    (void)pool;
-    (void)user_id;
     (void)params;
+    int64_t       ledger_id = ai_wf_ctx_ledger_id(ctx_json);
+    double        avg_burn = mf_ai_repo_avg_monthly_burn_ledger(pool, user_id, ledger_id);
     csilk_json_t* root = ctx_json ? csilk_json_parse(ctx_json) : NULL;
     csilk_json_t* s0 = root ? csilk_json_get(root, "sa_collect") : NULL;
     csilk_json_t* s1 = root ? csilk_json_get(root, "sa_analyze") : NULL;
@@ -425,7 +428,7 @@ step_sa_report(csilk_db_pool_t*    pool,
         mermaid,
         stale_a,
         total_a,
-        total_a > 0 ? (total_m / (total_m + 1) * 100) : 0,
+        (avg_burn > 0.0) ? fmin(100.0, total_m / avg_burn * 100.0) : 0.0,
         since,
         sub_cnt,
         total_m,
