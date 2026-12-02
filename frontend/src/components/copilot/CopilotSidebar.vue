@@ -124,10 +124,17 @@
               :workflow-data="msg.workflowData"
               :workflow-config="msg.workflowConfig"
               :compact="true"
+              @action-executed="handleActionExecuted(msg, $event)"
             />
             <div v-if="msg.error" class="msg-error-bar">
               <span>{{ msg.error }}</span>
-              <el-button type="primary" link size="small" @click="chat.regenerateLastMessage()">
+              <el-button
+                v-if="msg.id === lastAssistantId && !chat.isStreaming"
+                type="primary"
+                link
+                size="small"
+                @click="chat.regenerateLastMessage()"
+              >
                 重试
               </el-button>
             </div>
@@ -155,6 +162,8 @@ import ChatMessageContent from '@/components/ChatMessageContent.vue'
 import CopilotContextBar from '@/components/copilot/CopilotContextBar.vue'
 import CopilotComposer from '@/components/copilot/CopilotComposer.vue'
 import AiMemoryManager from '@/components/settings/AiMemoryManager.vue'
+import { markMessageActionExecuted } from '@/utils/chat-action-state'
+import type { AiMessage } from '@/api/ai'
 
 const route = useRoute()
 const router = useRouter()
@@ -172,6 +181,7 @@ function handleTogglePrivacyMode() {
 const memoryDrawerVisible = ref(false)
 const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1440)
 const hasBootstrapped = ref(false)
+const isBootstrapping = ref(false)
 const messagesRef = ref<HTMLElement | null>(null)
 
 const isOverlay = computed(() => viewportWidth.value < 1280)
@@ -188,12 +198,28 @@ function handleWindowResize() {
   viewportWidth.value = window.innerWidth
 }
 
+function handleActionExecuted(msg: AiMessage, payload: { draftToken: string }) {
+  if (!payload?.draftToken) return
+  markMessageActionExecuted(msg, payload.draftToken)
+}
+
 watch(
   shouldRender,
   async (visible) => {
-    if (visible && !hasBootstrapped.value) {
-      hasBootstrapped.value = true
-      await Promise.allSettled([chat.fetchModels(), chat.fetchSessions(), chat.fetchSettings?.()])
+    if (visible && !hasBootstrapped.value && !isBootstrapping.value) {
+      isBootstrapping.value = true
+      try {
+        const results = await Promise.allSettled([
+          chat.fetchModels(),
+          chat.fetchSessions(),
+          chat.fetchSettings?.(),
+        ])
+        if (results[0]?.status === 'fulfilled' || results[1]?.status === 'fulfilled') {
+          hasBootstrapped.value = true
+        }
+      } finally {
+        isBootstrapping.value = false
+      }
     }
   },
   { immediate: true },

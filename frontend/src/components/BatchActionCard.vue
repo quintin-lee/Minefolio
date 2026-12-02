@@ -138,10 +138,13 @@ const props = withDefaults(
   defineProps<{
     // eslint-disable-next-line vue/prop-name-casing -- matches backend draft_token contract
     draft_token: string
+    // eslint-disable-next-line vue/prop-name-casing -- matches backend draft_args_json contract
+    draft_args_json?: string
     actions: BatchProposedAction[]
     status?: 'pending' | 'executing' | 'executed' | 'cancelled'
   }>(),
   {
+    draft_args_json: undefined,
     status: 'pending',
   },
 )
@@ -207,40 +210,54 @@ async function handleConfirm() {
   cardStatus.value = 'executing'
 
   try {
-    const actionsPayload = props.actions.map((action) => {
-      if (action.raw) {
-        return { ...action.raw }
+    let actionsPayload: Parameters<typeof confirmBatchActions>[0]['actions'] | null = null
+    if (props.draft_args_json) {
+      try {
+        const canonical = JSON.parse(props.draft_args_json) as { actions?: unknown }
+        if (Array.isArray(canonical?.actions) && canonical.actions.length > 0) {
+          actionsPayload = canonical.actions as Parameters<typeof confirmBatchActions>[0]['actions']
+        }
+      } catch {
+        /* fallback to structured props.actions */
       }
-      if (action.action_type === 'transfer') {
+    }
+
+    if (!actionsPayload) {
+      actionsPayload = props.actions.map((action) => {
+        if (action.raw) {
+          return { ...action.raw }
+        }
+        if (action.action_type === 'transfer') {
+          return {
+            action_type: 'transfer' as const,
+            amount: Number(action.data.amount),
+            from_asset_id: action.data.from_asset_id,
+            ...(action.data.from_asset_name !== undefined
+              ? { from_asset_name: action.data.from_asset_name }
+              : {}),
+            to_asset_id: action.data.to_asset_id,
+            ...(action.data.to_asset_name !== undefined
+              ? { to_asset_name: action.data.to_asset_name }
+              : {}),
+            date: action.data.date,
+            note: action.data.note ?? '',
+          }
+        }
         return {
-          action_type: 'transfer' as const,
+          action_type: 'daily_expense' as const,
           amount: Number(action.data.amount),
-          from_asset_id: action.data.from_asset_id,
-          ...(action.data.from_asset_name !== undefined
-            ? { from_asset_name: action.data.from_asset_name }
+          type: action.data.type,
+          category_id: action.data.category_id,
+          ...(action.data.category_name !== undefined
+            ? { category_name: action.data.category_name }
             : {}),
-          to_asset_id: action.data.to_asset_id,
-          ...(action.data.to_asset_name !== undefined
-            ? { to_asset_name: action.data.to_asset_name }
-            : {}),
+          asset_id: action.data.asset_id,
+          ...(action.data.asset_name !== undefined ? { asset_name: action.data.asset_name } : {}),
           date: action.data.date,
           note: action.data.note ?? '',
         }
-      }
-      return {
-        action_type: 'daily_expense' as const,
-        amount: Number(action.data.amount),
-        type: action.data.type,
-        category_id: action.data.category_id,
-        ...(action.data.category_name !== undefined
-          ? { category_name: action.data.category_name }
-          : {}),
-        asset_id: action.data.asset_id,
-        ...(action.data.asset_name !== undefined ? { asset_name: action.data.asset_name } : {}),
-        date: action.data.date,
-        note: action.data.note ?? '',
-      }
-    }) as Parameters<typeof confirmBatchActions>[0]['actions']
+      }) as Parameters<typeof confirmBatchActions>[0]['actions']
+    }
 
     const payload = {
       draft_token: props.draft_token,
@@ -254,18 +271,19 @@ async function handleConfirm() {
       message?: string
     }
 
-    if (res?.error) {
+    if (res?.error || res?.success === false) {
+      const errText = res?.error || res?.message || '批量操作失败，请重试'
       if (
-        res.error.includes('已被使用') ||
-        res.error.toLowerCase().includes('replay') ||
-        res.error.includes('consumed')
+        errText.includes('已被使用') ||
+        errText.toLowerCase().includes('replay') ||
+        errText.includes('consumed')
       ) {
         cardStatus.value = 'executed'
         ElMessage.info('该批量操作此前已记账入库')
         notifyBatchExecuted()
         return
       }
-      throw new Error(res.message || res.error)
+      throw new Error(errText)
     }
 
     categoryStore.invalidate()

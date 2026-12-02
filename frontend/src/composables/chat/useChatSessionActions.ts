@@ -183,6 +183,7 @@ export function createChatSessionActions(ctx: ChatSessionContext) {
     ctx.messageTotal.value = 0
     ctx.loadedMessagePage.value = 1
     ctx.loadingMoreMessages.value = false
+    ctx.messages.value = []
     const r = (await getMessages(numId, 1, 50)) as unknown
     if (seq !== sessionSwitchSeq || ctx.currentSessionId.value !== numId) return
     const rawList =
@@ -269,13 +270,21 @@ export function createChatSessionActions(ctx: ChatSessionContext) {
   }
 
   function clearMessages() {
+    sessionSwitchSeq++
     ctx.abortCurrentStream()
+    ctx.messageTotal.value = 0
+    ctx.loadedMessagePage.value = 1
+    ctx.loadingMoreMessages.value = false
     ctx.messages.value = []
   }
 
   function clearCurrentSession() {
+    sessionSwitchSeq++
     ctx.abortCurrentStream()
     ctx.currentSessionId.value = null
+    ctx.messageTotal.value = 0
+    ctx.loadedMessagePage.value = 1
+    ctx.loadingMoreMessages.value = false
     ctx.messages.value = []
   }
 

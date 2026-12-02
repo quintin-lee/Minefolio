@@ -100,6 +100,7 @@
         <BatchActionCard
           v-else-if="seg.type === 'batch-action' && seg.batchActionData"
           :draft_token="seg.batchActionData.draft_token"
+          :draft_args_json="seg.batchActionData.draft_args_json"
           :actions="seg.batchActionData.actions"
           :status="seg.batchActionData.status"
           @executed="onBatchActionExecuted(seg)"

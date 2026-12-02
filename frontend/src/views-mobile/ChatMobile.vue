@@ -188,6 +188,7 @@ import { receiptsApi } from '@/api/receipts'
 import { useChatAttachments } from '@/composables/chat/useChatAttachments'
 import { loadDraft, saveDraft, clearDraft } from '@/utils/chat-draft'
 import { useOnlineStatus } from '@/composables/useOnlineStatus'
+import { markMessageActionExecuted } from '@/utils/chat-action-state'
 import ChatMessageContent from '@/components/ChatMessageContent.vue'
 import PromptStarters from '@/components/PromptStarters.vue'
 import WorkflowBar from '@/components/WorkflowBar.vue'
@@ -262,30 +263,7 @@ watch(
 
 function handleActionExecuted(msg: any, payload: { draftToken: string }) {
   if (!msg || !payload?.draftToken) return
-  const token = payload.draftToken
-  if (msg.content && msg.content.includes(token)) {
-    msg.content = msg.content
-      .replace(/"status"\s*:\s*"pending"/g, '"status": "executed"')
-      .replace(/"status"\s*:\s*"proposed"/g, '"status": "executed"')
-  }
-  if (msg.tool_calls && Array.isArray(msg.tool_calls)) {
-    for (const tc of msg.tool_calls) {
-      if (tc.result && typeof tc.result === 'string' && tc.result.includes(token)) {
-        try {
-          const parsed = JSON.parse(tc.result)
-          parsed.status = 'executed'
-          tc.result = JSON.stringify(parsed)
-        } catch {
-          // ignore
-        }
-      } else if (tc.result && typeof tc.result === 'object') {
-        const obj = tc.result as Record<string, unknown>
-        if (obj.draft_token === token) {
-          obj.status = 'executed'
-        }
-      }
-    }
-  }
+  markMessageActionExecuted(msg, payload.draftToken)
 }
 
 async function copyMessage(text: string) {

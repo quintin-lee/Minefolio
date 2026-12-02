@@ -157,6 +157,24 @@
           style="width: 100%"
         />
       </div>
+
+      <!-- 7. 债务加速偿还规划 (wf_debt_payoff) -->
+      <div v-else-if="config.workflow_id === 'wf_debt_payoff'" class="param-row">
+        <label class="param-label">每月还款预算 (￥)</label>
+        <el-input-number
+          v-model="paramMonthlyPayment"
+          :min="100"
+          :step="500"
+          size="small"
+          style="width: 100%"
+        />
+        <div class="quick-chips">
+          <span class="chip-btn" @click="paramMonthlyPayment = 2000">￥2,000</span>
+          <span class="chip-btn" @click="paramMonthlyPayment = 3000">￥3,000</span>
+          <span class="chip-btn" @click="paramMonthlyPayment = 5000">￥5,000</span>
+          <span class="chip-btn" @click="paramMonthlyPayment = 10000">￥10,000</span>
+        </div>
+      </div>
     </div>
 
     <!-- Actions -->
@@ -188,17 +206,32 @@ const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padSt
 const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1)
 const prevMonthStr = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`
 
-const paramMonth = ref(currentMonthStr)
-const paramAmount = ref(5000)
-const paramLookback = ref(props.config.workflow_id === 'wf_subscription_audit' ? 180 : 60)
-const paramTargetMonths = ref(6)
-const paramHorizon = ref(6)
+const init = props.config.initialParams || {}
+
+function readNumParam(key: string, fallback: number): number {
+  const v = Number(init[key])
+  return Number.isFinite(v) && v > 0 ? v : fallback
+}
+
+function readRatioParam(key: string, fallback: number): number {
+  const v = Number(init[key])
+  return Number.isFinite(v) && v >= 0 ? v : fallback
+}
+
+const paramMonth = ref(typeof init.month === 'string' && init.month ? init.month : currentMonthStr)
+const paramAmount = ref(readNumParam('amount', 5000))
+const paramLookback = ref(
+  readNumParam('lookback_days', props.config.workflow_id === 'wf_subscription_audit' ? 180 : 60),
+)
+const paramTargetMonths = ref(readNumParam('target_months', 6))
+const paramHorizon = ref(readNumParam('horizon', 6))
+const paramMonthlyPayment = ref(readNumParam('monthly_payment', 3000))
 
 // Payday ratios
-const rLiving = ref(50)
-const rInvest = ref(20)
-const rDebt = ref(20)
-const rEmergency = ref(10)
+const rLiving = ref(readRatioParam('ratio_living', 50))
+const rInvest = ref(readRatioParam('ratio_invest', 20))
+const rDebt = ref(readRatioParam('ratio_debt', 20))
+const rEmergency = ref(readRatioParam('ratio_emergency', 10))
 
 const presets = [
   { label: '稳健型', living: 50, invest: 20, debt: 20, emergency: 10 },
@@ -251,6 +284,8 @@ function submit() {
     params.target_months = paramTargetMonths.value
   } else if (id === 'wf_cashflow_forecast') {
     params.horizon = paramHorizon.value
+  } else if (id === 'wf_debt_payoff') {
+    params.monthly_payment = paramMonthlyPayment.value
   }
 
   chatStore.startStagedWorkflow(props.messageId, params)

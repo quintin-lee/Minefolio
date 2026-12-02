@@ -485,14 +485,15 @@ async function handleConfirm() {
       session_id: chatStore.currentSessionId ?? undefined,
     })) as unknown as { success?: boolean; error?: string; message?: string }
 
-    if (res?.error) {
-      if (isReplayMessage(res.error)) {
+    if (res?.error || res?.success === false) {
+      const errText = res?.error || res?.message || '操作失败，请重试'
+      if (isReplayMessage(errText)) {
         cardStatus.value = 'executed'
         ElMessage.info(replayHint)
         notifyExecuted()
         return
       }
-      throw new Error(res.message || res.error)
+      throw new Error(errText)
     }
 
     categoryStore.invalidate()

@@ -22,6 +22,7 @@ export interface ChatSegment {
   actionData?: ProposedAction
   batchActionData?: {
     draft_token: string
+    draft_args_json?: string
     actions: BatchProposedAction[]
     status?: 'pending' | 'executing' | 'executed' | 'cancelled'
   }
@@ -80,12 +81,12 @@ function tryParseActionBlock(
 
 function appendToolFallbackActions(
   result: ChatSegment[],
-  toolCalls: { id: string; name: string; args?: string; result?: string }[],
+  toolCalls: { id?: string; name: string; args?: string; result?: string }[],
   executedTokens: Set<string>,
-  startIdx: number,
 ) {
-  let segIdx = startIdx
-  for (const tc of toolCalls) {
+  for (let i = 0; i < toolCalls.length; i++) {
+    const tc = toolCalls[i]!
+    const toolKey = tc.id || String(i)
     const defaultActionType = PROPOSE_TOOL_ACTION_MAP[tc.name]
     if (defaultActionType && tc.result) {
       try {
@@ -101,7 +102,7 @@ function appendToolFallbackActions(
               normalized.status = 'executed'
             }
             result.push({
-              id: `act-tool-${segIdx++}`,
+              id: `act-tool-${toolKey}`,
               type: 'action',
               content: typeof tc.result === 'string' ? tc.result : JSON.stringify(tc.result),
               actionData: normalized,
@@ -117,6 +118,8 @@ function appendToolFallbackActions(
         if (resObj && typeof resObj === 'object') {
           const rec = resObj as Record<string, unknown>
           const draftToken = (rec.draft_token as string) || ''
+          const draftArgsJson =
+            typeof rec.draft_args_json === 'string' ? rec.draft_args_json : undefined
           const rawActions = rec.actions
           if (Array.isArray(rawActions) && rawActions.length > 0) {
             const batchActions: BatchProposedAction[] = rawActions.map((item: any) => {
@@ -142,13 +145,15 @@ function appendToolFallbackActions(
                 raw: item as Record<string, unknown>,
               }
             })
-            const isExec = !!(draftToken && executedTokens.has(draftToken))
+            const isExec =
+              rec.status === 'executed' || !!(draftToken && executedTokens.has(draftToken))
             result.push({
-              id: `batch-act-tool-${segIdx++}`,
+              id: `batch-act-tool-${toolKey}`,
               type: 'batch-action',
               content: typeof tc.result === 'string' ? tc.result : JSON.stringify(tc.result),
               batchActionData: {
                 draft_token: draftToken,
+                ...(draftArgsJson ? { draft_args_json: draftArgsJson } : {}),
                 actions: batchActions,
                 status: isExec ? 'executed' : 'pending',
               },
@@ -171,7 +176,7 @@ export function buildChatSegments(
     isStreaming: boolean
     useStreamingBuffer: boolean
     executedTokens: Set<string>
-    toolCalls?: { id: string; name: string; args?: string; result?: string }[]
+    toolCalls?: { id?: string; name: string; args?: string; result?: string }[]
     renderMarkdown: (md?: string) => string
   },
 ): ChatSegment[] {
@@ -256,7 +261,7 @@ export function buildChatSegments(
 
   if (result.length === 0) {
     result.push({
-      id: `md-${segIdx++}`,
+      id: `md-${segIdx}`,
       type: 'markdown',
       content: text,
       renderedHtml: renderMarkdown(text),
@@ -265,7 +270,7 @@ export function buildChatSegments(
 
   const hasActionInResult = result.some((s) => s.type === 'action' || s.type === 'batch-action')
   if (!hasActionInResult && toolCalls && toolCalls.length > 0) {
-    appendToolFallbackActions(result, toolCalls, executedTokens, segIdx)
+    appendToolFallbackActions(result, toolCalls, executedTokens)
   }
 
   return result.length > 0

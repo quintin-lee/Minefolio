@@ -181,7 +181,7 @@ export function extractPanelItems(
                 ...(resObj as Record<string, unknown>),
               }
               const normalized = normalizeActionCard(rawObj)
-              const segId = `act-tool-${i}`
+              const segId = `act-tool-${tc.id || i}`
               const meta = ACTION_UI_META[normalized.action_type]
               const label =
                 normalized.action_type === 'daily_expense'
