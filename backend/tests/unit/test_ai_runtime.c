@@ -4,6 +4,7 @@
 #include <assert.h>
 #include <stdbool.h>
 #include "services/ai/runtime/error.h"
+#include "services/ai/runtime/loop_internal.h"
 
 static void test_runtime_error_taxonomy(void) {
     assert(strcmp(ai_runtime_error_name(AI_RUNTIME_ERR_OK), "OK") == 0);
@@ -397,6 +398,37 @@ test_runtime_enable_thinking_context(void)
     printf("PASS: test_runtime_enable_thinking_context\n");
 }
 
+static void
+test_loop_stream_large_first_chunk(void)
+{
+    printf("--- Running test_loop_stream_large_first_chunk ---\n");
+    loop_stream_bridge_t b = {0};
+    char                 large[1500];
+    memset(large, 'A', sizeof(large) - 1);
+    large[sizeof(large) - 1] = '\0';
+
+    loop_stream_on_text_chunk("", &b);
+    assert(b.accumulated != NULL);
+    assert(b.accumulated[0] == '\0');
+    free(b.accumulated);
+    b.accumulated = NULL;
+    b.accumulated_len = 0;
+    b.accumulated_cap = 0;
+
+    loop_stream_on_text_chunk(large, &b);
+    assert(b.accumulated != NULL);
+    assert(b.accumulated_len == sizeof(large) - 1);
+    assert(strcmp(b.accumulated, large) == 0);
+    free(b.accumulated);
+
+    loop_stream_on_thinking_chunk(large, &b);
+    assert(b.thinking_accumulated != NULL);
+    assert(b.thinking_accumulated_len == sizeof(large) - 1);
+    assert(strcmp(b.thinking_accumulated, large) == 0);
+    free(b.thinking_accumulated);
+    printf("PASS: test_loop_stream_large_first_chunk\n");
+}
+
 int main(void) {
     test_runtime_error_taxonomy();
     test_runtime_limits_and_budgets();
@@ -411,6 +443,7 @@ int main(void) {
     test_ai_trace_amortized_growth();
     test_runtime_thinking_callbacks();
     test_runtime_enable_thinking_context();
+    test_loop_stream_large_first_chunk();
     printf("All runtime unit and edge tests passed!\n");
     return 0;
 }

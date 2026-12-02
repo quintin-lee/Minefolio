@@ -41,9 +41,14 @@ loop_stream_on_text_chunk(const char* chunk, void* user_data)
     }
     size_t clen = strlen(chunk);
     if (b->accumulated_len + clen + 1 > b->accumulated_cap) {
-        size_t new_cap = (b->accumulated_cap == 0) ? 1024 : (b->accumulated_cap * 2 + clen);
+        size_t need = b->accumulated_len + clen + 1;
+        size_t new_cap =
+            (b->accumulated_cap == 0) ? (need > 1024 ? need : 1024) : (b->accumulated_cap * 2 + clen);
         char*  new_buf = (char*)realloc(b->accumulated, new_cap);
         if (new_buf) {
+            if (b->accumulated_cap == 0) {
+                new_buf[0] = '\0';
+            }
             b->accumulated = new_buf;
             b->accumulated_cap = new_cap;
         }
@@ -70,10 +75,15 @@ loop_stream_on_thinking_chunk(const char* chunk, void* user_data)
     }
     size_t clen = strlen(chunk);
     if (b->thinking_accumulated_len + clen + 1 > b->thinking_accumulated_cap) {
-        size_t new_cap =
-            (b->thinking_accumulated_cap == 0) ? 1024 : (b->thinking_accumulated_cap * 2 + clen);
+        size_t need = b->thinking_accumulated_len + clen + 1;
+        size_t new_cap = (b->thinking_accumulated_cap == 0)
+                             ? (need > 1024 ? need : 1024)
+                             : (b->thinking_accumulated_cap * 2 + clen);
         char* new_buf = (char*)realloc(b->thinking_accumulated, new_cap);
         if (new_buf) {
+            if (b->thinking_accumulated_cap == 0) {
+                new_buf[0] = '\0';
+            }
             b->thinking_accumulated = new_buf;
             b->thinking_accumulated_cap = new_cap;
         }
@@ -519,6 +529,19 @@ loop_prepare_env(ai_runtime_context_t*         ctx,
     env->mc = json_msg_count;
     if (env->mc > 0) {
         env->msgs = (csilk_ai_message_t*)calloc(env->mc, sizeof(csilk_ai_message_t));
+        if (!env->msgs) {
+            env->mc = 0;
+            free(skills_l1);
+            loop_cleanup_env(env);
+            ai_runtime_status_set(&status,
+                                  AI_RUNTIME_ERR_MODEL,
+                                  "Out of memory allocating messages",
+                                  "calloc failed for env->msgs");
+            if (cbs && cbs->on_error) {
+                cbs->on_error(&status, user_data);
+            }
+            return status;
+        }
         for (size_t i = 0; i < env->mc; i++) {
             csilk_json_t* item = csilk_json_array_get(ctx->messages, i);
             env->msgs[i] = (csilk_ai_message_t){
@@ -548,6 +571,19 @@ loop_prepare_env(ai_runtime_context_t*         ctx,
     } else {
         env->mc = 1;
         env->msgs = (csilk_ai_message_t*)calloc(env->mc, sizeof(csilk_ai_message_t));
+        if (!env->msgs) {
+            env->mc = 0;
+            free(skills_l1);
+            loop_cleanup_env(env);
+            ai_runtime_status_set(&status,
+                                  AI_RUNTIME_ERR_MODEL,
+                                  "Out of memory allocating initial message",
+                                  "calloc failed for env->msgs");
+            if (cbs && cbs->on_error) {
+                cbs->on_error(&status, user_data);
+            }
+            return status;
+        }
         const char* base_prompt = (env->cfg && env->cfg->system_prompt[0])
                                       ? env->cfg->system_prompt
                                       : "你是一个专业的个人财务与财富管理AI助手。";

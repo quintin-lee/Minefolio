@@ -231,7 +231,6 @@ on_claim_waiter_defer(void* arg)
     if (!w) {
         return;
     }
-    atomic_store_explicit(&w->done, 1, memory_order_release);
     bool was_in_list = false;
     pthread_mutex_lock(&s_claim_lock);
     if (w->in_list) {
@@ -239,6 +238,10 @@ on_claim_waiter_defer(void* arg)
         was_in_list = true;
     }
     pthread_mutex_unlock(&s_claim_lock);
+    if (atomic_exchange_explicit(&w->done, 1, memory_order_acq_rel) == 0 && w->op) {
+        (void)csilk_async_op_cancel(w->op);
+        w->op = NULL;
+    }
     if (was_in_list) {
         claim_waiter_unref(w);
     }

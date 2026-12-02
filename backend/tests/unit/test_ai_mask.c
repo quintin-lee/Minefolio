@@ -143,6 +143,13 @@ main(void)
         free(out);
     }
 
+    /* 原地脱敏（in == out）不应触发 memcpy 重叠 UB */
+    {
+        char buf[128] = "卡号 6222021234567890 联系 x.y@ex.org";
+        ai_mask_pii_text(buf, buf, sizeof(buf));
+        assert(strcmp(buf, "卡号 ************7890 联系 x**@ex.org") == 0);
+    }
+
     printf("test_ai_mask passed\n");
     return 0;
 }

@@ -66,12 +66,14 @@ curl_header_location_cb(char* buffer, size_t size, size_t nitems, void* userdata
     }
 
     if (strncasecmp(buffer, "Location:", 9) == 0) {
+        const char* end = buffer + total;
         const char* p = buffer + 9;
-        while (*p == ' ' || *p == '\t') {
+        while (p < end && (*p == ' ' || *p == '\t')) {
             p++;
         }
-        size_t len = total - (size_t)(p - buffer);
-        while (len > 0 && (p[len - 1] == '\r' || p[len - 1] == '\n' || p[len - 1] == ' ')) {
+        size_t len = (size_t)(end - p);
+        while (len > 0 && (p[len - 1] == '\r' || p[len - 1] == '\n' || p[len - 1] == ' ' ||
+                           p[len - 1] == '\t')) {
             len--;
         }
         if (len > 0 && len < sizeof(state->location)) {

@@ -420,9 +420,13 @@ exec_sync_chunk(const char* chunk, void* udata)
     exec_sync_collector_t* c = (exec_sync_collector_t*)udata;
     size_t                 clen = strlen(chunk);
     if (c->len + clen + 1 > c->cap) {
-        size_t ncap = (c->cap == 0) ? 2048 : (c->cap * 2 + clen);
+        size_t need = c->len + clen + 1;
+        size_t ncap = (c->cap == 0) ? (need > 2048 ? need : 2048) : (c->cap * 2 + clen);
         char*  nbuf = (char*)realloc(c->content, ncap);
         if (nbuf) {
+            if (c->cap == 0) {
+                nbuf[0] = '\0';
+            }
             c->content = nbuf;
             c->cap = ncap;
         }

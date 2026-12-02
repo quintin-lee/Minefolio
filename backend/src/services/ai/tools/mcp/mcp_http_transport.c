@@ -29,13 +29,14 @@ curl_header_cb(char* buffer, size_t size, size_t nitems, void* userdata)
     const char* prefix = "mcp-session-id:";
     size_t      plen = strlen(prefix);
     if (strncasecmp(buffer, prefix, plen) == 0) {
+        const char* end = buffer + total;
         const char* val = buffer + plen;
-        while (*val == ' ' || *val == '\t') {
+        while (val < end && (*val == ' ' || *val == '\t')) {
             val++;
         }
         char   sid[256] = {0};
         size_t idx = 0;
-        while (*val && *val != '\r' && *val != '\n' && idx < sizeof(sid) - 1) {
+        while (val < end && *val != '\0' && *val != '\r' && *val != '\n' && idx < sizeof(sid) - 1) {
             sid[idx++] = *val++;
         }
         sid[idx] = '\0';

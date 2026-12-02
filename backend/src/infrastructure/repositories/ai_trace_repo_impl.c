@@ -185,7 +185,7 @@ mf_ai_trace_save(csilk_db_pool_t* pool, ai_trace_t* t)
     char*         meta_final = NULL;
     size_t        meta_len = 0;
     csilk_json_t* meta_obj = NULL;
-    if (t->metadata[0] && strcmp(t->metadata, "{}") != 0) {
+    if (t->metadata && t->metadata[0] && strcmp(t->metadata, "{}") != 0) {
         csilk_json_t* parsed_meta = csilk_json_parse(t->metadata);
         if (parsed_meta) {
             if (csilk_json_is_object(parsed_meta)) {
@@ -197,7 +197,7 @@ mf_ai_trace_save(csilk_db_pool_t* pool, ai_trace_t* t)
     if (!meta_obj) {
         meta_obj = csilk_json_object();
     }
-    if (t->tool_spans[0]) {
+    if (t->tool_spans[0] && meta_obj) {
         csilk_json_t* spans = csilk_json_parse(t->tool_spans);
         if (spans) {
             if (!csilk_json_add_object(meta_obj, "tool_spans", spans)) {
@@ -205,8 +205,10 @@ mf_ai_trace_save(csilk_db_pool_t* pool, ai_trace_t* t)
             }
         }
     }
-    meta_final = csilk_json_serialize(meta_obj, &meta_len);
-    csilk_json_free(meta_obj);
+    meta_final = meta_obj ? csilk_json_serialize(meta_obj, &meta_len) : NULL;
+    if (meta_obj) {
+        csilk_json_free(meta_obj);
+    }
     if (!meta_final) {
         meta_final = strdup("{}");
     }
@@ -221,16 +223,17 @@ mf_ai_trace_save(csilk_db_pool_t* pool, ai_trace_t* t)
         "?, ?, ?, ?, ?, ?, ?) "
         "RETURNING id";
 
-    const char* err_msg =
-        (strcmp(t->status, "ok") == 0) ? "" : (t->error_message[0] ? t->error_message : "");
+    const char* err_msg = (strcmp(t->status, "ok") == 0)
+                              ? ""
+                              : ((t->error_message && t->error_message[0]) ? t->error_message : "");
 
     const char* params[] = {uid,
                             sid,
                             t->provider[0] ? t->provider : "",
                             t->model[0] ? t->model : "",
-                            t->input_messages[0] ? t->input_messages : "[]",
-                            t->output_content[0] ? t->output_content : "",
-                            t->system_prompt[0] ? t->system_prompt : "",
+                            (t->input_messages && t->input_messages[0]) ? t->input_messages : "[]",
+                            (t->output_content && t->output_content[0]) ? t->output_content : "",
+                            (t->system_prompt && t->system_prompt[0]) ? t->system_prompt : "",
                             pt,
                             ct,
                             tt,
@@ -243,7 +246,7 @@ mf_ai_trace_save(csilk_db_pool_t* pool, ai_trace_t* t)
                             tp,
                             t->status[0] ? t->status : "ok",
                             err_msg,
-                            meta_final[0] ? meta_final : "{}",
+                            (meta_final && meta_final[0]) ? meta_final : "{}",
                             NULL};
 
     CSILK_LOG_I("mf_ai_trace_save: user_id=%lld model='%s' provider='%s' status='%s' tokens=%d",

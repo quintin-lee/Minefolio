@@ -1,6 +1,7 @@
 #include "services/ai/policy/confirmation.h"
 #include "common/config.h"
 #include "common/db.h"
+#include <inttypes.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -179,40 +180,50 @@ ai_confirmation_hash_args(const csilk_json_t* args, char* out_hash, size_t out_h
     /* 构造按键名字母字典序排列的干净参数对象 (Canonical JSON Hashing) */
     csilk_json_t* clean = csilk_json_object();
     if (csilk_json_is_object(args)) {
-        size_t       sz = csilk_json_object_size(args);
-        const char** keys = (const char**)malloc(sizeof(const char*) * (sz > 0 ? sz : 1));
-        size_t       valid_cnt = 0;
-        for (size_t i = 0; i < sz; i++) {
-            const char* k = csilk_json_object_key(args, i);
-            if (!k || strcmp(k, "draft_token") == 0 || strcmp(k, "token") == 0) {
-                continue;
+        size_t sz = csilk_json_object_size(args);
+        if (sz > 0) {
+            const char** keys = (const char**)malloc(sizeof(const char*) * sz);
+            if (!keys) {
+                csilk_json_free(clean);
+                strncpy(out_hash,
+                        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                        out_hash_sz - 1);
+                out_hash[64] = '\0';
+                return;
             }
-            keys[valid_cnt++] = k;
-        }
-        if (valid_cnt > 1) {
-            qsort(keys, valid_cnt, sizeof(const char*), cmp_keys);
-        }
-        for (size_t i = 0; i < valid_cnt; i++) {
-            const char*   k = keys[i];
-            csilk_json_t* v = csilk_json_get(args, k);
-            if (!v) {
-                continue;
+            size_t valid_cnt = 0;
+            for (size_t i = 0; i < sz; i++) {
+                const char* k = csilk_json_object_key(args, i);
+                if (!k || strcmp(k, "draft_token") == 0 || strcmp(k, "token") == 0) {
+                    continue;
+                }
+                keys[valid_cnt++] = k;
             }
-            if (csilk_json_is_string(v)) {
-                csilk_json_add_string(clean, k, csilk_json_string_value(v));
-            } else if (csilk_json_is_number(v)) {
-                csilk_json_add_number(clean, k, csilk_json_number_value(v));
-            } else if (csilk_json_is_bool(v)) {
-                csilk_json_add_bool(clean, k, csilk_json_bool_value(v));
-            } else if (csilk_json_is_null(v)) {
-                csilk_json_add_null(clean, k);
-            } else if (csilk_json_is_object(v)) {
-                csilk_json_add_object(clean, k, csilk_json_copy(v));
-            } else if (csilk_json_is_array(v)) {
-                csilk_json_add_array(clean, k, csilk_json_copy(v));
+            if (valid_cnt > 1) {
+                qsort(keys, valid_cnt, sizeof(const char*), cmp_keys);
             }
+            for (size_t i = 0; i < valid_cnt; i++) {
+                const char*   k = keys[i];
+                csilk_json_t* v = csilk_json_get(args, k);
+                if (!v) {
+                    continue;
+                }
+                if (csilk_json_is_string(v)) {
+                    csilk_json_add_string(clean, k, csilk_json_string_value(v));
+                } else if (csilk_json_is_number(v)) {
+                    csilk_json_add_number(clean, k, csilk_json_number_value(v));
+                } else if (csilk_json_is_bool(v)) {
+                    csilk_json_add_bool(clean, k, csilk_json_bool_value(v));
+                } else if (csilk_json_is_null(v)) {
+                    csilk_json_add_null(clean, k);
+                } else if (csilk_json_is_object(v)) {
+                    csilk_json_add_object(clean, k, csilk_json_copy(v));
+                } else if (csilk_json_is_array(v)) {
+                    csilk_json_add_array(clean, k, csilk_json_copy(v));
+                }
+            }
+            free(keys);
         }
-        free(keys);
     }
 
     size_t len = 0;
@@ -361,16 +372,21 @@ ai_confirmation_create_bound_token(int64_t             user_id,
 static ai_confirmation_status_t
 consume_nonce_atomic(const char* tok_nonce, int64_t tok_uid, int64_t tok_exp, int64_t now)
 {
-    /* 8.1 快速路径：内存环形缓冲区检测 */
+    csilk_db_pool_t* pool = db_get_pool();
+    /* 8.1 快速路径：内存环形缓冲区检测（无 DB 时在锁内原子检查并记录，避免 TOCTOU 竞态） */
     pthread_mutex_lock(&s_nonce_lock);
     if (is_nonce_consumed_locked(tok_nonce, now)) {
         pthread_mutex_unlock(&s_nonce_lock);
         return AI_CONFIRM_ERR_REPLAY;
     }
+    if (!pool) {
+        record_nonce_consumed_locked(tok_nonce, tok_exp);
+        pthread_mutex_unlock(&s_nonce_lock);
+        return AI_CONFIRM_OK;
+    }
     pthread_mutex_unlock(&s_nonce_lock);
 
-    /* 8.2 持久化层检测：数据库查询（若连接池已初始化） */
-    csilk_db_pool_t* pool = db_get_pool();
+    /* 8.2 持久化层检测：数据库查询 */
     if (pool) {
         char now_str[32];
         snprintf(now_str, sizeof(now_str), "%lld", (long long)now);
@@ -489,15 +505,15 @@ ai_confirmation_verify_and_consume(int64_t             user_id,
     int     tok_risk = 0;
 
     int parsed = sscanf(canonical,
-                        "v2|%lld|%lld|%63[^|]|%64[^|]|%d|%lld|%63[^|]|%lld",
-                        (long long*)&tok_uid,
-                        (long long*)&tok_sid,
+                        "v2|%" SCNd64 "|%" SCNd64 "|%63[^|]|%64[^|]|%d|%" SCNd64 "|%63[^|]|%" SCNd64,
+                        &tok_uid,
+                        &tok_sid,
                         tok_tool,
                         tok_hash,
                         &tok_risk,
-                        (long long*)&tok_ts,
+                        &tok_ts,
                         tok_nonce,
-                        (long long*)&tok_exp);
+                        &tok_exp);
     if (parsed != 8) {
         return AI_CONFIRM_ERR_FORMAT;
     }
@@ -702,14 +718,14 @@ ai_confirmation_verify_and_consume_batch(int64_t             user_id,
     int     tok_risk = 0;
 
     int parsed = sscanf(canonical,
-                        "batch_v1|%lld|%lld|%64[^|]|%d|%lld|%63[^|]|%lld",
-                        (long long*)&tok_uid,
-                        (long long*)&tok_sid,
+                        "batch_v1|%" SCNd64 "|%" SCNd64 "|%64[^|]|%d|%" SCNd64 "|%63[^|]|%" SCNd64,
+                        &tok_uid,
+                        &tok_sid,
                         tok_hash,
                         &tok_risk,
-                        (long long*)&tok_ts,
+                        &tok_ts,
                         tok_nonce,
-                        (long long*)&tok_exp);
+                        &tok_exp);
     if (parsed != 7) {
         return AI_CONFIRM_ERR_FORMAT;
     }

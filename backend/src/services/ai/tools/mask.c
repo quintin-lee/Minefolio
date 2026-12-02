@@ -468,7 +468,7 @@ ai_mask_pii_text(const char* in, char* out, size_t out_len)
     if (n + 1 > out_len) {
         n = out_len - 1;
     }
-    memcpy(out, in, n);
+    memmove(out, in, n);
     out[n] = '\0';
     mask_emails(out, n);
     mask_digit_runs(out, n);
