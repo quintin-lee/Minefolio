@@ -165,7 +165,8 @@ fi
 
 # ---------------------------------------------------------------- 桌面 E2E
 log "运行桌面 E2E（project=chromium-desktop, baseURL=$BASE）..."
-(cd "$FRONTEND_DIR" && env -u CI E2E_DESKTOP_URL="$BASE" npm run test:e2e -- --project=chromium-desktop)
+(cd "$FRONTEND_DIR" && env -u CI E2E_DESKTOP_URL="$BASE" \
+  npm run test:e2e -- --project=chromium-desktop --workers=1)
 rc=$?
 if [ "$rc" -eq 0 ]; then
   log "桌面 E2E 全部通过"
