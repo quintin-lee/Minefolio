@@ -464,6 +464,64 @@ test_utf8_safe_truncation(void)
     printf("  [OK] UTF-8 safe memory truncation passed\n");
 }
 
+static void
+test_history_normalization(void)
+{
+    printf("Testing history role/empty normalization in ai_memory_build_messages_budgeted...\n");
+
+    /* 1. 21-row history sliced by max_history=20 starts at a0 (odd offset): must drop a0 so user goes first */
+    csilk_json_t* h21 = csilk_json_array();
+    for (int i = 0; i < 21; i++) {
+        csilk_json_t* m = csilk_json_object();
+        csilk_json_add_string(m, "role", (i % 2 == 0) ? "user" : "assistant");
+        char buf[32];
+        snprintf(buf, sizeof(buf), "%s#%d", (i % 2 == 0) ? "u" : "a", i / 2);
+        csilk_json_add_string(m, "content", buf);
+        csilk_json_array_append(h21, m);
+    }
+    csilk_json_t* out21 = ai_memory_build_messages("Sys", h21, NULL, 20, NULL);
+    assert(out21 != NULL);
+    /* Sys(0) + 19 alternating messages starting at u#1..u#10 => 20 messages total */
+    assert(csilk_json_array_size(out21) == 20);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(out21, 1), "role"), "user") == 0);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(out21, 1), "content"), "u#1") == 0);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(out21, 19), "role"), "user") == 0);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(out21, 19), "content"), "u#10") == 0);
+    csilk_json_free(out21);
+    csilk_json_free(h21);
+
+    /* 2. Empty assistant messages stripped & consecutive user messages merged */
+    csilk_json_t* hpoison = csilk_json_array();
+    const struct {
+        const char* role;
+        const char* content;
+    } seq[] = {
+        {"assistant", "orphan-start"},
+        {"user", "u1"},
+        {"assistant", ""},
+        {"user", "u2"},
+        {"assistant", ""},
+        {"user", "u3"},
+    };
+    for (size_t i = 0; i < sizeof(seq) / sizeof(seq[0]); i++) {
+        csilk_json_t* m = csilk_json_object();
+        csilk_json_add_string(m, "role", seq[i].role);
+        csilk_json_add_string(m, "content", seq[i].content);
+        csilk_json_array_append(hpoison, m);
+    }
+    csilk_json_t* out_poison = ai_memory_build_messages("Sys", hpoison, "u4", 20, NULL);
+    assert(out_poison != NULL);
+    /* Sys(0) + single merged user("u1\n\nu2\n\nu3\n\nu4") => 2 messages */
+    assert(csilk_json_array_size(out_poison) == 2);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(out_poison, 1), "role"), "user") == 0);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(out_poison, 1), "content"),
+                  "u1\n\nu2\n\nu3\n\nu4") == 0);
+    csilk_json_free(out_poison);
+    csilk_json_free(hpoison);
+
+    printf("  [OK] History normalization passed\n");
+}
+
 int
 main(void)
 {
@@ -475,6 +533,7 @@ main(void)
     test_budgets_and_insight_linkage(pool);
     test_budgeted_history_and_topk_memory(pool);
     test_utf8_safe_truncation();
+    test_history_normalization();
 
     csilk_db_pool_free(pool);
     unlink(TEST_DB_PATH);

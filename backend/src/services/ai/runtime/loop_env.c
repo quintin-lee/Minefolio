@@ -760,7 +760,17 @@ loop_finalize_trace(ai_trace_t*          trace,
     }
     ai_trace_set_price(trace, eff_price_in, eff_price_out);
     ai_trace_calculate_tokens_and_cost(trace, prompt_tokens, completion_tokens);
-    ai_trace_finish(trace, (status->code == AI_RUNTIME_ERR_OK) ? "ok" : "error", status->message);
+    if (status && status->code != AI_RUNTIME_ERR_OK) {
+        char err_full[768];
+        if (status->detail[0] && strcmp(status->detail, status->message) != 0) {
+            snprintf(err_full, sizeof(err_full), "%s: %s", status->message, status->detail);
+        } else {
+            snprintf(err_full, sizeof(err_full), "%s", status->message);
+        }
+        ai_trace_finish(trace, "error", err_full);
+    } else {
+        ai_trace_finish(trace, "ok", NULL);
+    }
     if (pool) {
         mf_ai_trace_save(pool, trace);
     }

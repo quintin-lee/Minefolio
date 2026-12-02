@@ -447,6 +447,26 @@ test_runtime_disable_tools_context(void)
     printf("PASS: test_runtime_disable_tools_context\n");
 }
 
+static void
+test_loop_finalize_trace_preserves_detail(void)
+{
+    ai_trace_t t;
+    ai_trace_init(&t, 1, 1);
+
+    ai_runtime_status_t st = {0};
+    ai_runtime_status_set(
+        &st, AI_RUNTIME_ERR_MODEL, "AI model request failed", "HTTP error 400: bad role sequence");
+    loop_finalize_trace(&t, 0, NULL, 0.0, 0.0, 0, 0, &st);
+
+    assert(strcmp(t.status, "error") == 0);
+    assert(t.error_message != NULL);
+    assert(strstr(t.error_message, "AI model request failed") != NULL);
+    assert(strstr(t.error_message, "HTTP error 400: bad role sequence") != NULL);
+
+    ai_trace_free(&t);
+    printf("PASS: test_loop_finalize_trace_preserves_detail\n");
+}
+
 int main(void) {
     test_runtime_error_taxonomy();
     test_runtime_limits_and_budgets();
@@ -463,6 +483,7 @@ int main(void) {
     test_runtime_enable_thinking_context();
     test_loop_stream_large_first_chunk();
     test_runtime_disable_tools_context();
+    test_loop_finalize_trace_preserves_detail();
     printf("All runtime unit and edge tests passed!\n");
     return 0;
 }

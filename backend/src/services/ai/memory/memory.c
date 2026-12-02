@@ -1,5 +1,42 @@
 #include "services/ai/memory/memory.h"
+#include <stdlib.h>
 #include <string.h>
+
+typedef struct {
+    const char* role;
+    char*       content;
+} norm_msg_t;
+
+static void
+norm_msgs_push(
+    norm_msg_t* norm, size_t* norm_cnt, size_t norm_cap, const char* role, const char* content)
+{
+    if (!norm || !norm_cnt || !role || !content || !content[0]) {
+        return;
+    }
+    if (*norm_cnt == 0 && strcmp(role, "user") != 0) {
+        return;
+    }
+    if (*norm_cnt > 0 && strcmp(norm[*norm_cnt - 1].role, role) == 0) {
+        size_t cur_len = strlen(norm[*norm_cnt - 1].content);
+        size_t add_len = strlen(content);
+        char*  merged = (char*)realloc(norm[*norm_cnt - 1].content, cur_len + 2 + add_len + 1);
+        if (merged) {
+            memcpy(merged + cur_len, "\n\n", 2);
+            memcpy(merged + cur_len + 2, content, add_len + 1);
+            norm[*norm_cnt - 1].content = merged;
+        }
+        return;
+    }
+    if (*norm_cnt < norm_cap) {
+        char* copy = strdup(content);
+        if (copy) {
+            norm[*norm_cnt].role = role;
+            norm[*norm_cnt].content = copy;
+            (*norm_cnt)++;
+        }
+    }
+}
 
 int
 ai_memory_estimate_tokens(const char* text)
@@ -94,11 +131,15 @@ ai_memory_build_messages_budgeted(const char*         system_prompt,
     }
 
     /* 4. Sliding window + optional backward token-budget pruning */
-    int win_size = max_history > 0 ? max_history : 20;
-    if (history_messages && csilk_json_is_array(history_messages)) {
-        size_t total = csilk_json_array_size(history_messages);
+    int    win_size = max_history > 0 ? max_history : 20;
+    size_t total =
+        (history_messages && csilk_json_is_array(history_messages))
+            ? csilk_json_array_size(history_messages)
+            : 0;
+    size_t start = total;
+    if (total > 0) {
         size_t min_start = total > (size_t)win_size ? total - (size_t)win_size : 0;
-        size_t start = min_start;
+        start = min_start;
 
         if (max_tokens > 0 && total > min_start) {
             int budget = max_tokens - fixed_tokens;
@@ -110,7 +151,11 @@ ai_memory_build_messages_budgeted(const char*         system_prompt,
                 i--;
                 csilk_json_t* item = csilk_json_array_get(history_messages, i);
                 const char*   content = item ? csilk_json_get_string(item, "content") : NULL;
-                int           msg_tok = ai_memory_estimate_tokens(content) + 4;
+                if (!content || !content[0]) {
+                    start = i;
+                    continue;
+                }
+                int msg_tok = ai_memory_estimate_tokens(content) + 4;
                 if (msg_tok <= budget) {
                     budget -= msg_tok;
                     start = i;
@@ -119,22 +164,43 @@ ai_memory_build_messages_budgeted(const char*         system_prompt,
                 }
             }
         }
-
-        for (size_t i = start; i < total; i++) {
-            csilk_json_t* item = csilk_json_array_get(history_messages, i);
-            if (item) {
-                csilk_json_t* m = csilk_json_object();
-                const char*   role = csilk_json_get_string(item, "role");
-                const char*   content = csilk_json_get_string(item, "content");
-                csilk_json_add_string(m, "role", role ? role : "user");
-                csilk_json_add_string(m, "content", content ? content : "");
-                csilk_json_array_append(messages, m);
-            }
-        }
     }
 
-    /* 5. Latest User Prompt */
-    if (user_prompt && user_prompt[0]) {
+    /* 5. Normalize history + Latest User Prompt (skip empty, drop leading assistant, merge same-role) */
+    size_t      hist_slice = (total > start) ? (total - start) : 0;
+    size_t      norm_cap = hist_slice + 1;
+    norm_msg_t* norm = (norm_msg_t*)calloc(norm_cap, sizeof(norm_msg_t));
+    if (norm) {
+        size_t norm_cnt = 0;
+        for (size_t i = start; i < total; i++) {
+            csilk_json_t* item = csilk_json_array_get(history_messages, i);
+            if (!item) {
+                continue;
+            }
+            const char* raw_role = csilk_json_get_string(item, "role");
+            const char* content = csilk_json_get_string(item, "content");
+            if (!content || !content[0]) {
+                continue;
+            }
+            if (raw_role && strcmp(raw_role, "system") == 0) {
+                continue;
+            }
+            const char* role =
+                (raw_role && strcmp(raw_role, "assistant") == 0) ? "assistant" : "user";
+            norm_msgs_push(norm, &norm_cnt, norm_cap, role, content);
+        }
+        if (user_prompt && user_prompt[0]) {
+            norm_msgs_push(norm, &norm_cnt, norm_cap, "user", user_prompt);
+        }
+        for (size_t i = 0; i < norm_cnt; i++) {
+            csilk_json_t* m = csilk_json_object();
+            csilk_json_add_string(m, "role", norm[i].role);
+            csilk_json_add_string(m, "content", norm[i].content);
+            csilk_json_array_append(messages, m);
+            free(norm[i].content);
+        }
+        free(norm);
+    } else if (user_prompt && user_prompt[0]) {
         csilk_json_t* u_msg = csilk_json_object();
         csilk_json_add_string(u_msg, "role", "user");
         csilk_json_add_string(u_msg, "content", user_prompt);
