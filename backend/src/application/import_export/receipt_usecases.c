@@ -3,6 +3,9 @@
 #include "application/task/async_task_manager.h"
 #include "infrastructure/repositories/category_repo_impl.h"
 #include "infrastructure/repositories/import_rule_repo_impl.h"
+#include "services/ai/model/provider.h"
+#include "services/ai/model/vision.h"
+#include "services/ai/tools/mask.h"
 #include "common/ai_config.h"
 #include "common/db.h"
 #include "common/http_safety.h"
@@ -76,31 +79,47 @@ ci_strstr(const char* haystack, const char* needle)
     return NULL;
 }
 
-static csilk_json_t*
-build_receipt_offline_fallback(csilk_db_pool_t* pool, int64_t user_id)
+static void
+receipt_add_masked_string(csilk_json_t* obj, const char* key, const char* raw)
 {
-    time_t    now = time(NULL);
-    struct tm tm_buf;
-    localtime_r(&now, &tm_buf);
-    char date_str[32];
-    strftime(date_str, sizeof(date_str), "%Y-%m-%d", &tm_buf);
+    if (!raw || !raw[0]) {
+        csilk_json_add_string(obj, key, "");
+        return;
+    }
+    size_t len = strlen(raw);
+    char*  buf = malloc(len + 1);
+    if (!buf) {
+        csilk_json_add_string(obj, key, "");
+        return;
+    }
+    ai_mask_pii_text(raw, buf, len + 1);
+    csilk_json_add_string(obj, key, buf);
+    free(buf);
+}
 
-    int64_t cat_id = 0;
-    char    cat_name[64] = "餐饮美食";
-    mf_category_repo_find_first_by_type(
-        pool, user_id, 0, "expense", &cat_id, cat_name, sizeof(cat_name));
+static char*
+receipt_strip_b64_newlines(const char* b64, size_t len)
+{
+    char* clean = malloc(len + 1);
+    if (!clean) {
+        return NULL;
+    }
+    size_t j = 0;
+    for (size_t i = 0; i < len; i++) {
+        if (b64[i] != '\r' && b64[i] != '\n') {
+            clean[j++] = b64[i];
+        }
+    }
+    clean[j] = '\0';
+    return clean;
+}
 
-    csilk_json_t* result = csilk_json_object();
-    csilk_json_add_string(result, "date", date_str);
-    csilk_json_add_number(result, "amount", 68.0);
-    csilk_json_add_string(result, "type", "expense");
-    csilk_json_add_string(result, "counterparty", "离线智能识图凭据");
-    csilk_json_add_string(result, "description", "本地票据/发票");
-    csilk_json_add_string(result, "currency", "CNY");
-    csilk_json_add_number(result, "confidence", 0.85);
-    csilk_json_add_number(result, "category_id", (double)cat_id);
-    csilk_json_add_string(result, "category_name", cat_name);
-    return result;
+static void
+receipt_set_err(char* err_buf, size_t err_cap, const char* msg)
+{
+    if (err_buf && err_cap > 0 && msg) {
+        snprintf(err_buf, err_cap, "%s", msg);
+    }
 }
 
 typedef struct {
@@ -126,8 +145,18 @@ static csilk_json_t*
 receipt_scan_execute_json(csilk_db_pool_t*         pool,
                           int64_t                  task_id,
                           int64_t                  user_id,
-                          receipt_scan_task_arg_t* targ)
+                          int64_t                  ledger_id,
+                          receipt_scan_task_arg_t* targ,
+                          char*                    err_buf,
+                          size_t                   err_cap)
 {
+    ai_vision_image_t parsed_img;
+    if (ai_vision_parse_data_url(targ->image_url, &parsed_img) != 0) {
+        receipt_set_err(
+            err_buf, err_cap, "票据图片格式无效或超过大小限制，仅支持 PNG/JPEG/WebP/GIF");
+        return NULL;
+    }
+
     mf_async_task_update_progress(pool, task_id, 15, "正在调用多模态模型识别票据");
 
     const char* model_override = targ->model_override;
@@ -144,11 +173,16 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
         }
     }
 
-    if (!prov || prov->api_key[0] == '\0') {
+    const char* driver = prov ? ai_model_resolve_driver(prov->id, prov->base_url) : "openai";
+    bool        is_anthropic = (driver && strcmp(driver, "anthropic") == 0);
+    bool        is_ollama = (driver && strcmp(driver, "ollama") == 0);
+
+    if (!prov || (!is_ollama && prov->api_key[0] == '\0')) {
         if (cfg) {
             ai_config_release(cfg);
         }
-        return build_receipt_offline_fallback(pool, user_id);
+        receipt_set_err(err_buf, err_cap, "未配置可用的 AI 视觉模型服务商或 API Key");
+        return NULL;
     }
 
     const char* model = model_override;
@@ -159,19 +193,46 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
     }
 
     char        url[1024];
-    const char* base = (prov->base_url[0] != '\0') ? prov->base_url : "https://api.openai.com/v1";
+    const char* default_base =
+        is_anthropic ? "https://api.anthropic.com/v1"
+                     : (is_ollama ? "http://localhost:11434/v1" : "https://api.openai.com/v1");
+    const char* base = (prov->base_url[0] != '\0') ? prov->base_url : default_base;
     size_t      blen = strlen(base);
     while (blen > 0 && (base[blen - 1] == '/' || isspace((unsigned char)base[blen - 1]))) {
         blen--;
     }
 
-    if (strstr(base, "/chat/completions")) {
+    if (is_anthropic) {
+        if (strstr(base, "/messages")) {
+            snprintf(url, sizeof(url), "%.*s", (int)blen, base);
+        } else if (blen >= 3 && strncmp(base + blen - 3, "/v1", 3) == 0) {
+            snprintf(url, sizeof(url), "%.*s/messages", (int)blen, base);
+        } else {
+            snprintf(url, sizeof(url), "%.*s/v1/messages", (int)blen, base);
+        }
+    } else if (strstr(base, "/chat/completions")) {
         snprintf(url, sizeof(url), "%.*s", (int)blen, base);
     } else if (strncmp(base, "https://api.openai.com", 22) == 0 && !strstr(base, "/v1")) {
         snprintf(url, sizeof(url), "%.*s/v1/chat/completions", (int)blen, base);
     } else {
         snprintf(url, sizeof(url), "%.*s/chat/completions", (int)blen, base);
     }
+
+    static const char kReceiptPrompt[] =
+        "你是一个专业的财务发票与票据识别助手。请识别用户上传的票据/发票/收据/"
+        "支付凭单截图，并严格以标准 JSON 格式输出，不要包含任何 markdown "
+        "代码块或解释文字。JSON 格式规范如下：\n"
+        "{\n"
+        "  \"date\": \"YYYY-MM-DD（如未能识别则为空字符串）\",\n"
+        "  \"amount\": 数字（总支付/消费金额，例如 68.50）,\n"
+        "  \"type\": \"expense 或 income，默认 expense\",\n"
+        "  \"category\": \"分类名称（如 餐饮美食, 交通出行, 日用百货, 休闲娱乐, "
+        "医疗保健, 住房物业, 服饰美容, 薪酬收入 等）\",\n"
+        "  \"counterparty\": \"收款方/商户名称/交易对手\",\n"
+        "  \"description\": \"商品或消费内容简述\",\n"
+        "  \"currency\": \"币种，如 CNY, USD 等，默认 CNY\",\n"
+        "  \"confidence\": 0.95\n"
+        "}\n\n请识别这张发票/票据/凭证并输出上述 JSON。";
 
     csilk_json_t* req_obj = csilk_json_object();
     csilk_json_add_string(req_obj, "model", model);
@@ -183,34 +244,45 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
     csilk_json_add_string(user_msg, "role", "user");
 
     csilk_json_t* parts = csilk_json_array();
+    if (is_anthropic) {
+        char* clean_b64 = receipt_strip_b64_newlines(parsed_img.b64_data, parsed_img.b64_len);
+        if (!clean_b64) {
+            csilk_json_free(parts);
+            csilk_json_free(user_msg);
+            csilk_json_free(messages);
+            csilk_json_free(req_obj);
+            ai_config_release(cfg);
+            receipt_set_err(err_buf, err_cap, "内存不足，无法编码票据图片");
+            return NULL;
+        }
+        csilk_json_t* image_part = csilk_json_object();
+        csilk_json_t* src_obj = csilk_json_object();
+        csilk_json_add_string(image_part, "type", "image");
+        csilk_json_add_string(src_obj, "type", "base64");
+        csilk_json_add_string(src_obj, "media_type", parsed_img.mime);
+        csilk_json_add_string(src_obj, "data", clean_b64);
+        free(clean_b64);
+        csilk_json_add_object(image_part, "source", src_obj);
+        csilk_json_array_append(parts, image_part);
 
-    csilk_json_t* text_part = csilk_json_object();
-    csilk_json_add_string(text_part, "type", "text");
-    csilk_json_add_string(text_part,
-                          "text",
-                          "你是一个专业的财务发票与票据识别助手。请识别用户上传的票据/发票/收据/"
-                          "支付凭单截图，并严格以标准 JSON 格式输出，不要包含任何 markdown "
-                          "代码块或解释文字。JSON 格式规范如下：\n"
-                          "{\n"
-                          "  \"date\": \"YYYY-MM-DD（如未能识别则为空字符串）\",\n"
-                          "  \"amount\": 数字（总支付/消费金额，例如 68.50）,\n"
-                          "  \"type\": \"expense 或 income，默认 expense\",\n"
-                          "  \"category\": \"分类名称（如 餐饮美食, 交通出行, 日用百货, 休闲娱乐, "
-                          "医疗保健, 住房物业, 服饰美容, 薪酬收入 等）\",\n"
-                          "  \"counterparty\": \"收款方/商户名称/交易对手\",\n"
-                          "  \"description\": \"商品或消费内容简述\",\n"
-                          "  \"currency\": \"币种，如 CNY, USD 等，默认 CNY\",\n"
-                          "  \"confidence\": 0.95\n"
-                          "}\n\n请识别这张发票/票据/凭证并输出上述 JSON。");
-    csilk_json_array_append(parts, text_part);
+        csilk_json_t* text_part = csilk_json_object();
+        csilk_json_add_string(text_part, "type", "text");
+        csilk_json_add_string(text_part, "text", kReceiptPrompt);
+        csilk_json_array_append(parts, text_part);
+    } else {
+        csilk_json_t* text_part = csilk_json_object();
+        csilk_json_add_string(text_part, "type", "text");
+        csilk_json_add_string(text_part, "text", kReceiptPrompt);
+        csilk_json_array_append(parts, text_part);
 
-    csilk_json_t* image_part = csilk_json_object();
-    csilk_json_add_string(image_part, "type", "image_url");
-    csilk_json_t* image_url_obj = csilk_json_object();
-    csilk_json_add_string(image_url_obj, "url", targ->image_url);
-    csilk_json_add_string(image_url_obj, "detail", "auto");
-    csilk_json_add_object(image_part, "image_url", image_url_obj);
-    csilk_json_array_append(parts, image_part);
+        csilk_json_t* image_part = csilk_json_object();
+        csilk_json_add_string(image_part, "type", "image_url");
+        csilk_json_t* image_url_obj = csilk_json_object();
+        csilk_json_add_string(image_url_obj, "url", targ->image_url);
+        csilk_json_add_string(image_url_obj, "detail", "auto");
+        csilk_json_add_object(image_part, "image_url", image_url_obj);
+        csilk_json_array_append(parts, image_part);
+    }
 
     csilk_json_add_array(user_msg, "content", parts);
     csilk_json_array_append(messages, user_msg);
@@ -222,31 +294,41 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
 
     if (!req_json_str) {
         ai_config_release(cfg);
-        return build_receipt_offline_fallback(pool, user_id);
+        receipt_set_err(err_buf, err_cap, "构造视觉模型请求失败");
+        return NULL;
     }
 
     char resolve_entry[320] = {0};
-    bool allow_local = (strcmp(prov->id, "ollama") == 0);
     if (mf_http_validate_and_resolve_url(
-            url, sizeof(url), allow_local, false, resolve_entry, sizeof(resolve_entry)) != 0) {
+            url, sizeof(url), is_ollama, false, resolve_entry, sizeof(resolve_entry)) != 0) {
         free(req_json_str);
         ai_config_release(cfg);
-        return build_receipt_offline_fallback(pool, user_id);
+        receipt_set_err(err_buf, err_cap, "视觉模型端点 URL 校验失败");
+        return NULL;
     }
 
     CURL* curl = curl_easy_init();
     if (!curl) {
         free(req_json_str);
         ai_config_release(cfg);
-        return build_receipt_offline_fallback(pool, user_id);
+        receipt_set_err(err_buf, err_cap, "初始化网络客户端失败");
+        return NULL;
     }
 
     struct curl_slist* headers = NULL;
-    char               auth_header[600];
-    snprintf(auth_header, sizeof(auth_header), "Authorization: Bearer %s", prov->api_key);
     headers = curl_slist_append(headers, "Content-Type: application/json");
-    headers = curl_slist_append(headers, auth_header);
-    explicit_bzero(auth_header, sizeof(auth_header));
+    if (is_anthropic) {
+        char key_hdr[600];
+        snprintf(key_hdr, sizeof(key_hdr), "x-api-key: %s", prov->api_key);
+        headers = curl_slist_append(headers, key_hdr);
+        headers = curl_slist_append(headers, "anthropic-version: 2023-06-01");
+        explicit_bzero(key_hdr, sizeof(key_hdr));
+    } else if (prov->api_key[0] != '\0') {
+        char auth_header[600];
+        snprintf(auth_header, sizeof(auth_header), "Authorization: Bearer %s", prov->api_key);
+        headers = curl_slist_append(headers, auth_header);
+        explicit_bzero(auth_header, sizeof(auth_header));
+    }
 
     mf_curl_buf_t resp_buf = {
         .data = malloc(16384), .size = 0, .cap = 16384, .max_bytes = MF_CURL_MAX_4MB};
@@ -277,32 +359,26 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
     free(req_json_str);
 
     if (curl_rc != CURLE_OK || !resp_buf.data || resp_buf.size == 0 || http_code >= 400) {
+        if (err_buf && err_cap > 0) {
+            if (curl_rc != CURLE_OK) {
+                snprintf(err_buf, err_cap, "视觉模型网络请求失败: %s", curl_easy_strerror(curl_rc));
+            } else {
+                snprintf(err_buf, err_cap, "视觉模型返回异常 HTTP 状态 %ld", http_code);
+            }
+        }
         free(resp_buf.data);
         ai_config_release(cfg);
-        return build_receipt_offline_fallback(pool, user_id);
+        return NULL;
     }
 
-    csilk_json_t* api_resp = csilk_json_parse(resp_buf.data);
+    char* ai_content = ai_vision_extract_response_text(driver, resp_buf.data);
     free(resp_buf.data);
-    if (!api_resp) {
-        ai_config_release(cfg);
-        return build_receipt_offline_fallback(pool, user_id);
-    }
-
-    const char*         ai_content = NULL;
-    const csilk_json_t* choices = csilk_json_get(api_resp, "choices");
-    if (choices && csilk_json_array_size((csilk_json_t*)choices) > 0) {
-        csilk_json_t*       choice0 = csilk_json_array_get((csilk_json_t*)choices, 0);
-        const csilk_json_t* msg = csilk_json_get(choice0, "message");
-        if (msg) {
-            ai_content = csilk_json_get_string((csilk_json_t*)msg, "content");
-        }
-    }
 
     if (!ai_content || !ai_content[0]) {
-        csilk_json_free(api_resp);
+        free(ai_content);
         ai_config_release(cfg);
-        return build_receipt_offline_fallback(pool, user_id);
+        receipt_set_err(err_buf, err_cap, "视觉模型未返回有效的文本解析结果");
+        return NULL;
     }
 
     mf_async_task_update_progress(pool, task_id, 80, "正在匹配账本分类与智能规则");
@@ -327,8 +403,8 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
         csilk_json_add_number(result, "amount", amount);
         csilk_json_add_string(
             result, "type", (type && strcmp(type, "income") == 0) ? "income" : "expense");
-        csilk_json_add_string(result, "counterparty", cp ? cp : "");
-        csilk_json_add_string(result, "description", desc ? desc : "");
+        receipt_add_masked_string(result, "counterparty", cp);
+        receipt_add_masked_string(result, "description", desc);
         csilk_json_add_string(result, "currency", (curr && curr[0]) ? curr : "CNY");
         csilk_json_add_number(result, "confidence", confidence > 0 ? confidence : 0.9);
 
@@ -338,7 +414,7 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
         if (cat_name && cat_name[0]) {
             mf_category_repo_find_by_name(pool,
                                           user_id,
-                                          0,
+                                          ledger_id,
                                           cat_name,
                                           &matched_cat_id,
                                           matched_cat_name,
@@ -405,14 +481,14 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
         csilk_json_add_number(result, "amount", 0.0);
         csilk_json_add_string(result, "type", "expense");
         csilk_json_add_string(result, "counterparty", "");
-        csilk_json_add_string(result, "description", ai_content);
+        receipt_add_masked_string(result, "description", ai_content);
         csilk_json_add_string(result, "currency", "CNY");
         csilk_json_add_number(result, "confidence", 0.5);
         csilk_json_add_number(result, "category_id", 0);
         csilk_json_add_string(result, "category_name", "");
     }
 
-    csilk_json_free(api_resp);
+    free(ai_content);
     ai_config_release(cfg);
     return result;
 }
@@ -427,17 +503,21 @@ receipt_scan_task_fn(void*   pool,
                      char*   err_buf,
                      size_t  err_cap)
 {
-    (void)ledger_id;
     receipt_scan_task_arg_t* targ = (receipt_scan_task_arg_t*)arg;
     if (!targ || !targ->image_url) {
         snprintf(err_buf, err_cap, "未提供票据图片数据");
         return -1;
     }
 
-    csilk_json_t* result =
-        receipt_scan_execute_json((csilk_db_pool_t*)pool, task_id, user_id, targ);
+    if (err_buf && err_cap > 0) {
+        err_buf[0] = '\0';
+    }
+    csilk_json_t* result = receipt_scan_execute_json(
+        (csilk_db_pool_t*)pool, task_id, user_id, ledger_id, targ, err_buf, err_cap);
     if (!result) {
-        snprintf(err_buf, err_cap, "票据识别失败");
+        if (err_buf && err_cap > 0 && err_buf[0] == '\0') {
+            snprintf(err_buf, err_cap, "票据识别失败");
+        }
         return -1;
     }
 

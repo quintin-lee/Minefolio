@@ -105,10 +105,10 @@ exec_get_budget_status(const ai_tool_t*         tool,
         }
     }
 
-    csilk_json_t* cur_cats =
-        mf_ai_repo_daily_expense_monthly_by_category(ctx->pool, ctx->user_id, pat);
-    csilk_json_t* hist_avg =
-        mf_ai_repo_daily_expense_hist_avg_by_category(ctx->pool, ctx->user_id, pat);
+    csilk_json_t* cur_cats = mf_ai_repo_daily_expense_monthly_by_category_ledger(
+        ctx->pool, ctx->user_id, ledger_id, pat);
+    csilk_json_t* hist_avg = mf_ai_repo_daily_expense_hist_avg_by_category_ledger(
+        ctx->pool, ctx->user_id, ledger_id, pat);
 
     csilk_json_t* cat_arr = csilk_json_array();
     double        spent_amount = 0.0;

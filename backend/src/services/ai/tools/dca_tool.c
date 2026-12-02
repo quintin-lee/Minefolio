@@ -295,6 +295,16 @@ exec_propose_update_dca_plan(const ai_tool_t*         tool,
     ai_tool_diff_add(diff, "frequency", "定投周期", cur_freq, new_freq, false);
     ai_tool_diff_add_num(diff, "day_of_period", "扣款日", (double)cur_day, (double)new_day, "", 0, false);
     ai_tool_diff_add_num(diff, "target_profit_rate", "止盈目标率(%)", cur_tpr, new_tpr, "", 1, false);
+    ai_tool_diff_add_num(
+        diff, "target_total_amount", "目标总投入额", cur_tta, new_tta, "¥", 2, true);
+    ai_tool_diff_add_num(diff,
+                         "target_total_periods",
+                         "目标总期数",
+                         (double)cur_ttp,
+                         (double)new_ttp,
+                         "",
+                         0,
+                         false);
     ai_tool_diff_add(diff, "note", "备注", cur_note, new_note, false);
 
     if (csilk_json_array_size(diff) == 0) {

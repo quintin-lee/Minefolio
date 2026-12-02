@@ -1247,6 +1247,109 @@ main(void)
         printf("[Test 16] PASS: mf_ai_message_list pagination order verified\n");
     }
 
+    /* 17. Ledger-scoped summary/trend, FX error on unknown pair, date ranges, DCA update diff */
+    printf("[Test 17] Testing Stage 6 AI tool precision & multi-ledger scoping...\n");
+    {
+        /* 17a. get_exchange_rate rejects unknown pair and resolves known pair */
+        char* r_unk_fx = ai_tool_dispatch(
+            ctx, "get_exchange_rate", "{\"base_currency\":\"ZZZ\",\"target_currency\":\"CNY\"}");
+        assert(r_unk_fx != NULL && strstr(r_unk_fx, "\"error\"") != NULL);
+        free(r_unk_fx);
+
+        char* r_usd_fx = ai_tool_dispatch(
+            ctx, "get_exchange_rate", "{\"base_currency\":\"USD\",\"target_currency\":\"CNY\"}");
+        assert(r_usd_fx != NULL && strstr(r_usd_fx, "\"error\"") == NULL);
+        csilk_json_t* fx_j = csilk_json_parse(r_usd_fx);
+        assert(fx_j != NULL && db_get_num(fx_j, "rate") > 0.0);
+        csilk_json_free(fx_j);
+        free(r_usd_fx);
+
+        /* 17b. calculate_date_range last_year & last_month */
+        char* r_ly = ai_tool_dispatch(ctx, "calculate_date_range", "{\"range_type\":\"last_year\"}");
+        assert(r_ly != NULL);
+        csilk_json_t* ly_j = csilk_json_parse(r_ly);
+        assert(ly_j != NULL);
+        const char* ly_s = csilk_json_get_string(ly_j, "start_date");
+        const char* ly_e = csilk_json_get_string(ly_j, "end_date");
+        assert(ly_s && strlen(ly_s) == 10 && strcmp(ly_s + 4, "-01-01") == 0);
+        assert(ly_e && strlen(ly_e) == 10 && strcmp(ly_e + 4, "-12-31") == 0);
+        assert(strncmp(ly_s, ly_e, 4) == 0);
+        csilk_json_free(ly_j);
+        free(r_ly);
+
+        char* r_lm = ai_tool_dispatch(ctx, "calculate_date_range", "{\"range_type\":\"last_month\"}");
+        assert(r_lm != NULL);
+        csilk_json_t* lm_j = csilk_json_parse(r_lm);
+        assert(lm_j != NULL);
+        const char* lm_s = csilk_json_get_string(lm_j, "start_date");
+        const char* lm_e = csilk_json_get_string(lm_j, "end_date");
+        assert(lm_s && strlen(lm_s) == 10 && strcmp(lm_s + 7, "-01") == 0);
+        assert(lm_e && strlen(lm_e) == 10 && strncmp(lm_s, lm_e, 7) == 0);
+        int lm_yr = 0, lm_mo = 0, lm_day = 0;
+        assert(sscanf(lm_e, "%d-%d-%d", &lm_yr, &lm_mo, &lm_day) == 3);
+        static const int mdays_ref[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+        int              exp_end = mdays_ref[lm_mo - 1];
+        if (lm_mo == 2 && ((lm_yr % 4 == 0 && lm_yr % 100 != 0) || (lm_yr % 400 == 0))) {
+            exp_end = 29;
+        }
+        assert(lm_day == exp_end);
+        csilk_json_free(lm_j);
+        free(r_lm);
+
+        /* 17c. get_summary ledger isolation */
+        assert(csilk_db_exec(pool, "INSERT INTO ledgers (id, name, owner_id) VALUES (30, '隔离账本', 1)") == 0);
+        assert(csilk_db_exec(pool, "INSERT INTO ledger_members (ledger_id, user_id, role) VALUES (30, 1, 'owner')") == 0);
+        assert(csilk_db_exec(pool,
+                             "INSERT INTO assets (id, user_id, category_id, name, current_value, currency, ledger_id) "
+                             "VALUES (301, 1, 1, '隔离卡', 7777.0, 'CNY', 30)") == 0);
+        char* r_sum30 = ai_tool_dispatch(ctx, "get_summary", "{\"ledger_id\":30}");
+        assert(r_sum30 != NULL);
+        csilk_json_t* sum30_j = csilk_json_parse(r_sum30);
+        assert(sum30_j != NULL && db_get_num(sum30_j, "total_assets") == 7777.0);
+        csilk_json_free(sum30_j);
+        free(r_sum30);
+
+        char* r_sum1 = ai_tool_dispatch(ctx, "get_summary", "{\"ledger_id\":1}");
+        assert(r_sum1 != NULL);
+        csilk_json_t* sum1_j = csilk_json_parse(r_sum1);
+        assert(sum1_j != NULL && db_get_num(sum1_j, "total_assets") != 7777.0);
+        csilk_json_free(sum1_j);
+        free(r_sum1);
+
+        /* 17d. get_expense_trend respects months parameter in normal mode */
+        assert(csilk_db_exec(
+                   pool,
+                   "INSERT INTO daily_expenses (user_id, ledger_id, category_id, asset_id, expense_type, amount, currency, expense_date, note) VALUES "
+                   "(1, 30, 1, 301, 'expense', 10, 'CNY', '2025-01-10', 'm1'), "
+                   "(1, 30, 1, 301, 'expense', 20, 'CNY', '2025-02-10', 'm2'), "
+                   "(1, 30, 1, 301, 'expense', 30, 'CNY', '2025-03-10', 'm3'), "
+                   "(1, 30, 1, 301, 'expense', 40, 'CNY', '2025-04-10', 'm4')") == 0);
+        char* r_tr2 = ai_tool_dispatch(ctx, "get_expense_trend", "{\"ledger_id\":30,\"months\":2}");
+        assert(r_tr2 != NULL);
+        csilk_json_t* tr2_j = csilk_json_parse(r_tr2);
+        assert(tr2_j != NULL);
+        csilk_json_t* tr2_arr = csilk_json_get(tr2_j, "trend");
+        assert(tr2_arr != NULL && csilk_json_array_size(tr2_arr) == 2);
+        csilk_json_free(tr2_j);
+        free(r_tr2);
+
+        /* 17e. propose_update_dca_plan includes target_total_amount and target_total_periods in diff */
+        assert(csilk_db_exec(
+                   pool,
+                   "INSERT INTO dca_plans (id, user_id, ledger_id, name, target_asset_id, funding_asset_id, amount, frequency, day_of_period, target_profit_rate, target_total_amount, target_total_periods, status) "
+                   "VALUES (55, 1, 1, '测试定投', 101, 101, 500.0, 'monthly', 10, 15.0, 10000.0, 20, 'active')") == 0);
+        char* r_dca = ai_tool_dispatch(
+            ctx,
+            "propose_update_dca_plan",
+            "{\"plan_id\":55,\"target_total_amount\":15000.0,\"target_total_periods\":30}");
+        assert(r_dca != NULL && strstr(r_dca, "\"propose_success\":true") != NULL);
+        assert(strstr(r_dca, "target_total_amount") != NULL);
+        assert(strstr(r_dca, "target_total_periods") != NULL);
+        free(r_dca);
+
+        printf("[Test 17] PASS: Stage 6 AI tool precision & multi-ledger scoping verified\n");
+    }
+
     ai_tool_context_free(ctx);
     unlink(db_file);
 

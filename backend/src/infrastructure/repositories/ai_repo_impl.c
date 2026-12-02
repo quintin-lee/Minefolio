@@ -331,14 +331,34 @@ mf_ai_repo_daily_expense_monthly_by_category(void* pool, int64_t user_id, const 
 }
 
 csilk_json_t*
-mf_ai_repo_daily_expense_hist_avg_by_category(void*       pool,
-                                              int64_t     user_id,
-                                              const char* exclude_month_pattern)
+mf_ai_repo_daily_expense_hist_avg_by_category_ledger(void*       pool,
+                                                     int64_t     user_id,
+                                                     int64_t     ledger_id,
+                                                     const char* exclude_month_pattern)
 {
     char uid[32];
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
     const char* excl =
         (exclude_month_pattern && exclude_month_pattern[0]) ? exclude_month_pattern : "0000-00%";
+    if (ledger_id > 0) {
+        char lid[32];
+        snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
+        return csilk_db_query_param_json(
+            (csilk_db_pool_t*)pool,
+            "SELECT category_id, COALESCE(category_name,'未分类') as category_name, "
+            "AVG(m_sum) as avg_amount FROM ("
+            "  SELECT de.category_id, c.name as category_name, "
+            "  substr(CAST(de.expense_date AS TEXT),1,7) as ym, SUM(de.amount) as m_sum "
+            "  FROM daily_expenses de "
+            "  LEFT JOIN categories c ON c.id = de.category_id "
+            "  LEFT JOIN assets _ra ON de.asset_id = _ra.id "
+            "  WHERE " MF_LEDGER_SHARED_ACCESS_SQL("de") " AND de.expense_type='expense' "
+            "  AND CAST(de.expense_date AS TEXT) NOT LIKE ? "
+            "  AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra") " "
+            "  GROUP BY de.category_id, c.name, ym"
+            ") sub GROUP BY category_id, category_name",
+            (const char*[]){lid, uid, uid, uid, excl, uid, uid, NULL});
+    }
     return csilk_db_query_param_json(
         (csilk_db_pool_t*)pool,
         "SELECT category_id, COALESCE(category_name,'未分类') as category_name, "
@@ -354,6 +374,15 @@ mf_ai_repo_daily_expense_hist_avg_by_category(void*       pool,
                                                    "  GROUP BY de.category_id, c.name, ym"
                                                    ") sub GROUP BY category_id, category_name",
         (const char*[]){uid, excl, uid, uid, NULL});
+}
+
+csilk_json_t*
+mf_ai_repo_daily_expense_hist_avg_by_category(void*       pool,
+                                              int64_t     user_id,
+                                              const char* exclude_month_pattern)
+{
+    return mf_ai_repo_daily_expense_hist_avg_by_category_ledger(
+        pool, user_id, 0, exclude_month_pattern);
 }
 
 csilk_json_t*
@@ -422,10 +451,26 @@ mf_ai_repo_savings_goal_upsert(void*       pool,
 }
 
 csilk_json_t*
-mf_ai_repo_daily_expense_monthly_totals(void* pool, int64_t user_id, const char* pattern)
+mf_ai_repo_daily_expense_monthly_totals_ledger(void*       pool,
+                                               int64_t     user_id,
+                                               int64_t     ledger_id,
+                                               const char* pattern)
 {
     char uid[32];
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
+    if (ledger_id > 0) {
+        char lid[32];
+        snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
+        return csilk_db_query_param_json(
+            (csilk_db_pool_t*)pool,
+            "SELECT COALESCE(SUM(CASE WHEN de.expense_type='income' THEN de.amount ELSE 0 END),0) as "
+            "total_income,COALESCE(SUM(CASE WHEN de.expense_type='expense' THEN de.amount ELSE 0 "
+            "END),0) as total_expense FROM daily_expenses de "
+            "LEFT JOIN assets a ON de.asset_id=a.id "
+            "WHERE " MF_LEDGER_SHARED_ACCESS_SQL("de") " AND CAST(de.expense_date AS TEXT) LIKE ? "
+            "AND " MF_RBAC_ASSET_UNMASKED_SQL("a"),
+            (const char*[]){lid, uid, uid, uid, pattern, uid, uid, NULL});
+    }
     return csilk_db_query_param_json(
         (csilk_db_pool_t*)pool,
         "SELECT COALESCE(SUM(CASE WHEN de.expense_type='income' THEN de.amount ELSE 0 END),0) as "
@@ -435,6 +480,12 @@ mf_ai_repo_daily_expense_monthly_totals(void* pool, int64_t user_id, const char*
         "WHERE de.user_id=? AND CAST(de.expense_date AS TEXT) LIKE ? "
         "AND " MF_RBAC_ASSET_UNMASKED_SQL("a"),
         (const char*[]){uid, pattern, uid, uid, NULL});
+}
+
+csilk_json_t*
+mf_ai_repo_daily_expense_monthly_totals(void* pool, int64_t user_id, const char* pattern)
+{
+    return mf_ai_repo_daily_expense_monthly_totals_ledger(pool, user_id, 0, pattern);
 }
 
 csilk_json_t*

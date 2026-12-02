@@ -121,6 +121,8 @@ csilk_json_t* mf_ai_repo_daily_expense_monthly_by_category_ledger(void*       po
 csilk_json_t* mf_ai_repo_daily_expense_hist_avg_by_category(void*       pool,
                                                             int64_t     user_id,
                                                             const char* exclude_month_pattern);
+csilk_json_t* mf_ai_repo_daily_expense_hist_avg_by_category_ledger(
+    void* pool, int64_t user_id, int64_t ledger_id, const char* exclude_month_pattern);
 
 /**
  * @brief 查询用户储蓄/预算目标列表
@@ -145,6 +147,10 @@ int mf_ai_repo_savings_goal_upsert(void*       pool,
  */
 csilk_json_t*
 mf_ai_repo_daily_expense_monthly_totals(void* pool, int64_t user_id, const char* pattern);
+csilk_json_t* mf_ai_repo_daily_expense_monthly_totals_ledger(void*       pool,
+                                                               int64_t     user_id,
+                                                               int64_t     ledger_id,
+                                                               const char* pattern);
 
 /**
  * @brief 获取交易月度汇总

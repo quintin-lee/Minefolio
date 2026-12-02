@@ -1,6 +1,7 @@
 #include "services/ai/tools/cashflow_tool.h"
 #include "services/ai/tools/tool_spec.h"
 #include "services/ai/tools/tool_helpers.h"
+#include "services/market/exchange_rate_service.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "common/db.h"
@@ -8,20 +9,21 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 
 static char*
 exec_get_summary(const ai_tool_t* tool, const ai_tool_context_t* ctx, const csilk_json_t* args)
 {
     (void)tool;
-    (void)args;
     if (!ai_tool_ctx_valid(ctx)) {
         return ai_tool_json_error("invalid context", 0);
     }
 
+    int64_t       ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
     int64_t       total_assets_cnt = 0;
-    csilk_json_t* list =
-        mf_ai_repo_asset_list(ctx->pool, ctx->user_id, 1, 200, NULL, &total_assets_cnt);
+    csilk_json_t* list = mf_ai_repo_asset_list_ledger(
+        ctx->pool, ctx->user_id, ledger_id, 1, 200, NULL, &total_assets_cnt);
 
     double total_assets = 0.0;
     double total_liabilities = 0.0;
@@ -52,37 +54,17 @@ exec_get_summary(const ai_tool_t* tool, const ai_tool_context_t* ctx, const csil
     localtime_r(&now, &tm_buf);
     snprintf(month_pat, sizeof(month_pat), "%04d-%02d%%", tm_buf.tm_year + 1900, tm_buf.tm_mon + 1);
 
-    char uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)ctx->user_id);
-    const char*   p_exp[] = {uid_str, month_pat, uid_str, uid_str, NULL};
-    csilk_json_t* exp_res = csilk_db_query_param_json(
-        ctx->pool,
-        "SELECT COALESCE(SUM(de.amount), 0) as total FROM daily_expenses de "
-        "LEFT JOIN assets _ra ON de.asset_id = _ra.id "
-        "WHERE de.user_id=? AND de.expense_type='expense' "
-        "AND CAST(de.expense_date AS TEXT) LIKE ? AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra"),
-        p_exp);
-    double cur_expense = 0.0;
-    if (exp_res && csilk_json_array_size(exp_res) > 0) {
-        cur_expense = db_get_num(csilk_json_array_get(exp_res, 0), "total");
+    double        cur_expense = 0.0;
+    double        cur_income = 0.0;
+    csilk_json_t* tot_res = mf_ai_repo_daily_expense_monthly_totals_ledger(
+        ctx->pool, ctx->user_id, ledger_id, month_pat);
+    if (tot_res && csilk_json_array_size(tot_res) > 0) {
+        const csilk_json_t* row = csilk_json_array_get(tot_res, 0);
+        cur_income = db_get_num(row, "total_income");
+        cur_expense = db_get_num(row, "total_expense");
     }
-    if (exp_res) {
-        csilk_json_free(exp_res);
-    }
-
-    csilk_json_t* inc_res = csilk_db_query_param_json(
-        ctx->pool,
-        "SELECT COALESCE(SUM(de.amount), 0) as total FROM daily_expenses de "
-        "LEFT JOIN assets _ra ON de.asset_id = _ra.id "
-        "WHERE de.user_id=? AND de.expense_type='income' "
-        "AND CAST(de.expense_date AS TEXT) LIKE ? AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra"),
-        p_exp);
-    double cur_income = 0.0;
-    if (inc_res && csilk_json_array_size(inc_res) > 0) {
-        cur_income = db_get_num(csilk_json_array_get(inc_res, 0), "total");
-    }
-    if (inc_res) {
-        csilk_json_free(inc_res);
+    if (tot_res) {
+        csilk_json_free(tot_res);
     }
 
     double net_worth = total_assets - total_liabilities;
@@ -130,18 +112,14 @@ exec_get_exchange_rate(const ai_tool_t*         tool,
         target = "CNY";
     }
 
-    double rate = 7.20;
-    if (strcmp(base, "USD") == 0 && strcmp(target, "CNY") == 0) {
-        rate = 7.25;
-    } else if (strcmp(base, "CNY") == 0 && strcmp(target, "USD") == 0) {
-        rate = 1.0 / 7.25;
-    } else if (strcmp(base, "HKD") == 0 && strcmp(target, "CNY") == 0) {
-        rate = 0.92;
-    } else if (strcmp(base, target) == 0) {
+    double rate = 0.0;
+    bool   found = false;
+    if (strcasecmp(base, target) == 0) {
         rate = 1.0;
+        found = true;
     }
 
-    if (ctx && ctx->pool) {
+    if (!found && ctx && ctx->pool) {
         const char*   p[] = {base, target, NULL};
         csilk_json_t* q =
             csilk_db_query_param_json(ctx->pool,
@@ -152,11 +130,44 @@ exec_get_exchange_rate(const ai_tool_t*         tool,
             double db_r = db_get_num(csilk_json_array_get(q, 0), "rate");
             if (db_r > 0.0) {
                 rate = db_r;
+                found = true;
             }
         }
         if (q) {
             csilk_json_free(q);
         }
+
+        if (!found) {
+            const char*   p_inv[] = {target, base, NULL};
+            csilk_json_t* q_inv = csilk_db_query_param_json(
+                ctx->pool,
+                "SELECT rate FROM exchange_rates WHERE base_currency=? AND "
+                "target_currency=? ORDER BY id DESC LIMIT 1",
+                p_inv);
+            if (q_inv && csilk_json_array_size(q_inv) > 0) {
+                double inv_r = db_get_num(csilk_json_array_get(q_inv, 0), "rate");
+                if (inv_r > 0.0) {
+                    rate = 1.0 / inv_r;
+                    found = true;
+                }
+            }
+            if (q_inv) {
+                csilk_json_free(q_inv);
+            }
+        }
+    }
+
+    if (!found) {
+        double r_base = 0.0, r_target = 0.0;
+        if (exchange_rate_get_to_cny_safe(base, &r_base) == 0 &&
+            exchange_rate_get_to_cny_safe(target, &r_target) == 0 && r_target > 0.0) {
+            rate = r_base / r_target;
+            found = true;
+        }
+    }
+
+    if (!found) {
+        return ai_tool_json_error("unsupported or unknown currency pair", 1002);
     }
 
     csilk_json_t* res = csilk_json_object();
@@ -173,6 +184,10 @@ static const ai_tool_spec_t s_cashflow_tool_specs[] = {
         .permission = AI_PERM_READ,
         .risk = AI_RISK_LOW,
         .execute = exec_get_summary,
+        .param_count = 1,
+        .params = {
+            AI_TOOL_PARAM("ledger_id", "number", "可选账本 ID，不传则使用当前默认或会话账本"),
+        },
     },
     {
         .name = "get_exchange_rate",

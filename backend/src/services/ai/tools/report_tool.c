@@ -83,15 +83,23 @@ exec_calculate_date_range(const ai_tool_t*         tool,
                  tm_buf.tm_mon + 1,
                  tm_buf.tm_mday);
     } else if (strcmp(range_type, "last_month") == 0) {
+        tm_buf.tm_mday = 1;
+        tm_buf.tm_isdst = -1;
         tm_buf.tm_mon -= 1;
         mktime(&tm_buf);
-        snprintf(start_date,
-                 sizeof(start_date),
-                 "%04d-%02d-01",
-                 tm_buf.tm_year + 1900,
-                 tm_buf.tm_mon + 1);
-        snprintf(
-            end_date, sizeof(end_date), "%04d-%02d-28", tm_buf.tm_year + 1900, tm_buf.tm_mon + 1);
+        int              y = tm_buf.tm_year + 1900;
+        int              m = tm_buf.tm_mon + 1;
+        static const int mdays[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+        int              last_day = (m >= 1 && m <= 12) ? mdays[m - 1] : 30;
+        if (m == 2 && ((y % 4 == 0 && y % 100 != 0) || (y % 400 == 0))) {
+            last_day = 29;
+        }
+        snprintf(start_date, sizeof(start_date), "%04d-%02d-01", y, m);
+        snprintf(end_date, sizeof(end_date), "%04d-%02d-%02d", y, m, last_day);
+    } else if (strcmp(range_type, "last_year") == 0) {
+        int last_y = tm_buf.tm_year + 1900 - 1;
+        snprintf(start_date, sizeof(start_date), "%04d-01-01", last_y);
+        snprintf(end_date, sizeof(end_date), "%04d-12-31", last_y);
     } else if (strcmp(range_type, "this_year") == 0) {
         snprintf(start_date, sizeof(start_date), "%04d-01-01", tm_buf.tm_year + 1900);
         snprintf(end_date,

@@ -92,13 +92,15 @@ exec_get_expense_trend(const ai_tool_t*         tool,
     }
 
     int64_t ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
-    char    uid_str[32], lid_str[32];
+    int     sql_lim = (months < 24) ? (months + 1) : 24;
+    char    uid_str[32], lid_str[32], lim_str[16];
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)ctx->user_id);
+    snprintf(lim_str, sizeof(lim_str), "%d", sql_lim);
 
     csilk_json_t* trend = NULL;
     if (ledger_id > 0) {
         snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-        const char* p[] = {lid_str, uid_str, uid_str, uid_str, uid_str, uid_str, NULL};
+        const char* p[] = {lid_str, uid_str, uid_str, uid_str, uid_str, uid_str, lim_str, NULL};
         trend = csilk_db_query_param_json(
             ctx->pool,
             "SELECT substr(CAST(de.expense_date AS TEXT), 1, 7) as month, "
@@ -107,10 +109,10 @@ exec_get_expense_trend(const ai_tool_t*         tool,
             "FROM daily_expenses de LEFT JOIN assets _ra ON de.asset_id = _ra.id "
             "WHERE " MF_LEDGER_SHARED_ACCESS_SQL("de") " AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra") " "
             "GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 7) "
-            "ORDER BY month DESC LIMIT 24",
+            "ORDER BY month DESC LIMIT ?",
             p);
     } else {
-        const char* p[] = {uid_str, uid_str, uid_str, NULL};
+        const char* p[] = {uid_str, uid_str, uid_str, lim_str, NULL};
         trend = csilk_db_query_param_json(
             ctx->pool,
             "SELECT substr(CAST(de.expense_date AS TEXT), 1, 7) as month, "
@@ -120,7 +122,7 @@ exec_get_expense_trend(const ai_tool_t*         tool,
             "WHERE de.user_id=? AND " MF_RBAC_ASSET_UNMASKED_SQL(
                 "_ra") " "
                        "GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 7) "
-                       "ORDER BY month DESC LIMIT 24",
+                       "ORDER BY month DESC LIMIT ?",
             p);
     }
 
@@ -169,9 +171,19 @@ exec_get_expense_trend(const ai_tool_t*         tool,
         return ai_tool_json_serialize_free(res);
     }
 
+    csilk_json_t* out_trend = csilk_json_array();
+    if (trend && csilk_json_is_array(trend)) {
+        size_t n = csilk_json_array_size(trend);
+        size_t lim = n > (size_t)months ? (size_t)months : n;
+        for (size_t i = 0; i < lim; i++) {
+            csilk_json_array_append(out_trend, csilk_json_copy(csilk_json_array_get(trend, i)));
+        }
+        csilk_json_free(trend);
+    }
+
     csilk_json_t* res = csilk_json_object();
     csilk_json_add_number(res, "months", (double)months);
-    csilk_json_add_array(res, "trend", trend ? trend : csilk_json_array());
+    csilk_json_add_array(res, "trend", out_trend);
     return ai_tool_json_serialize_free(res);
 }
 
