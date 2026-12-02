@@ -26,7 +26,18 @@
         </div>
       </div>
       <template v-else>
-        <div class="message-content">{{ msg.content }}</div>
+        <div class="message-content">
+          <div v-if="msg.images?.length" class="user-msg-images">
+            <img
+              v-for="(imgSrc, imgIdx) in msg.images"
+              :key="imgIdx"
+              :src="imgSrc"
+              :alt="`附件图片 ${imgIdx + 1}`"
+              class="user-msg-thumb"
+            />
+          </div>
+          <div v-if="msg.content">{{ msg.content }}</div>
+        </div>
         <div v-if="!isGlobalStreaming" class="message-actions user-actions">
           <button
             class="msg-action-btn"

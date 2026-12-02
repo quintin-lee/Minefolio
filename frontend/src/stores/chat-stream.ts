@@ -212,6 +212,13 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
     ctx.messages.value[targetIdx]!.content = trimmed
 
     const assistantMsg = pushAssistantPlaceholder()
+    let activeLedgerId: number | null = null
+    try {
+      activeLedgerId = useLedgerStore().currentLedgerId
+    } catch {
+      activeLedgerId = null
+    }
+    const targetImages = target.images && target.images.length > 0 ? target.images : undefined
     await consumeChatStream(assistantMsg, (signal) =>
       chatStream(
         {
@@ -222,6 +229,8 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
           enable_thinking: ctx.enableThinking.value,
           privacy_mode: ctx.effectivePrivacyMode.value,
           truncate_from_id: target.server_id ?? target.id,
+          ...(activeLedgerId ? { ledger_id: activeLedgerId } : {}),
+          ...(targetImages ? { images: targetImages } : {}),
         },
         signal,
       ),
@@ -246,6 +255,13 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
     ctx.messages.value = ctx.messages.value.slice(0, lastUserIdx + 1)
 
     const assistantMsg = pushAssistantPlaceholder()
+    let activeLedgerId: number | null = null
+    try {
+      activeLedgerId = useLedgerStore().currentLedgerId
+    } catch {
+      activeLedgerId = null
+    }
+    const userImages = userMsg.images && userMsg.images.length > 0 ? userMsg.images : undefined
     await consumeChatStream(assistantMsg, (signal) =>
       chatStream(
         {
@@ -256,6 +272,8 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
           regenerate: true,
           enable_thinking: ctx.enableThinking.value,
           privacy_mode: ctx.effectivePrivacyMode.value,
+          ...(activeLedgerId ? { ledger_id: activeLedgerId } : {}),
+          ...(userImages ? { images: userImages } : {}),
         },
         signal,
       ),

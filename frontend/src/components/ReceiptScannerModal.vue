@@ -173,6 +173,7 @@ import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { UploadFilled, Camera, Loading } from '@element-plus/icons-vue'
 import { receiptsApi } from '@/api/receipts'
+import { TaskCancelledError } from '@/api/tasks'
 import { dailyExpensesApi } from '@/api/daily_expenses'
 import { assetsApi } from '@/api/assets'
 import { getSettings } from '@/api/ai'
@@ -290,9 +291,14 @@ let isUnmounted = false
 let scanSeq = 0
 let loadDataSeq = 0
 let activeReader: FileReader | null = null
+let activeScanAbortController: AbortController | null = null
 
 function cancelPendingScan() {
   scanSeq++
+  if (activeScanAbortController) {
+    activeScanAbortController.abort()
+    activeScanAbortController = null
+  }
   if (activeReader && activeReader.readyState === 1) {
     try {
       activeReader.abort()
@@ -369,15 +375,23 @@ function compressImageFile(
 
 async function processImageBase64(base64: string, seq = ++scanSeq) {
   if (isUnmounted || seq !== scanSeq) return
+  if (activeScanAbortController) {
+    activeScanAbortController.abort()
+  }
+  const controller = new AbortController()
+  activeScanAbortController = controller
   imagePreview.value = base64
   scanning.value = true
 
   try {
-    const res = await receiptsApi.scan({
-      image: base64,
-      model: selectedModel.value || undefined,
-      provider: selectedProvider.value || undefined,
-    })
+    const res = await receiptsApi.scan(
+      {
+        image: base64,
+        model: selectedModel.value || undefined,
+        provider: selectedProvider.value || undefined,
+      },
+      { signal: controller.signal },
+    )
     if (isUnmounted || seq !== scanSeq) return
     if (res) {
       form.amount = Number(res.amount) || 0
@@ -407,13 +421,25 @@ async function processImageBase64(base64: string, seq = ++scanSeq) {
       ElMessage.success('票据识别成功')
     }
   } catch (err: any) {
-    if (isUnmounted || seq !== scanSeq) return
+    if (
+      isUnmounted ||
+      seq !== scanSeq ||
+      err instanceof TaskCancelledError ||
+      err?.name === 'AbortError' ||
+      err?.name === 'CanceledError' ||
+      err?.code === 'ERR_CANCELED'
+    ) {
+      return
+    }
     const msg = err.response?.data?.message || err.message || 'AI 识别失败，请手动填写记账信息'
     ElMessage.warning(msg)
     if (!form.asset_id && assets.value.length > 0 && assets.value[0]) {
       form.asset_id = assets.value[0].id
     }
   } finally {
+    if (activeScanAbortController === controller) {
+      activeScanAbortController = null
+    }
     if (!isUnmounted && seq === scanSeq) {
       scanning.value = false
     }

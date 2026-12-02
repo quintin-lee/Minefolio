@@ -53,8 +53,15 @@ export const receiptsApi = {
    * @param data 扫描请求载荷 (包含图片 Base64 与可选模型配置)
    * @returns 结构化解析识别结果
    */
-  scan: async (data: ReceiptScanPayload) => {
-    const res = await http.post<ReceiptScanResult | AsyncTaskSubmission>('/receipts/scan', data)
-    return resolveMaybeAsync<ReceiptScanResult>(res, { timeoutMs: 90000 })
+  scan: async (data: ReceiptScanPayload, options?: { signal?: AbortSignal }) => {
+    const res = options?.signal
+      ? await http.post<ReceiptScanResult | AsyncTaskSubmission>('/receipts/scan', data, {
+          signal: options.signal,
+        })
+      : await http.post<ReceiptScanResult | AsyncTaskSubmission>('/receipts/scan', data)
+    return resolveMaybeAsync<ReceiptScanResult>(res, {
+      timeoutMs: 90000,
+      ...(options?.signal ? { signal: options.signal } : {}),
+    })
   },
 }

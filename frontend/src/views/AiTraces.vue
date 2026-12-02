@@ -44,7 +44,7 @@
           />
         </el-form-item>
         <el-form-item class="filter-actions">
-          <el-button type="primary" class="search-btn" @click="loadData">查询</el-button>
+          <el-button type="primary" class="search-btn" @click="handleSearch">查询</el-button>
           <el-button class="reset-btn" @click="resetFilters">重置</el-button>
         </el-form-item>
       </el-form>
@@ -213,6 +213,11 @@ async function loadData() {
 }
 
 function handleSizeChange() {
+  page.value = 1
+  loadData()
+}
+
+function handleSearch() {
   page.value = 1
   loadData()
 }

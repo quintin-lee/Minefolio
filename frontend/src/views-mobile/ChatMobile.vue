@@ -15,6 +15,15 @@
           class="message-row"
           :class="msg.role"
         >
+          <div v-if="msg.role === 'user' && msg.images?.length" class="mobile-user-images">
+            <img
+              v-for="(imgSrc, imgIdx) in msg.images"
+              :key="imgIdx"
+              :src="imgSrc"
+              :alt="`附件图片 ${imgIdx + 1}`"
+              class="mobile-user-thumb"
+            />
+          </div>
           <ChatMessageContent
             :message-id="msg.id"
             :content="msg.content"
@@ -470,6 +479,20 @@ onBeforeUnmount(() => {
 }
 .message-row.user {
   padding-left: 14%;
+}
+.mobile-user-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+  justify-content: flex-end;
+}
+.mobile-user-thumb {
+  max-width: 140px;
+  max-height: 140px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid var(--mf-border);
 }
 .message-row.assistant {
   padding-right: 4%;

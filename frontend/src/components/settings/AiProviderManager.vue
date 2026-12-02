@@ -368,9 +368,6 @@ async function handleTestConnection(index: number) {
     })
     p.testResult = res
     if (res.success) {
-      if (p.api_key && p.api_key.trim()) {
-        p.has_api_key = true
-      }
       ElMessage.success(t('settings.aiTestSuccess', { ms: res.latency_ms }))
     } else {
       ElMessage.error(t('settings.aiTestFailedDetail', { message: res.message }))
@@ -402,9 +399,6 @@ async function handleFetchModels(index: number) {
     })
     if (models && models.length > 0) {
       p.modelsStr = models.join(', ')
-      if (p.api_key && p.api_key.trim()) {
-        p.has_api_key = true
-      }
       ElMessage.success(t('settings.aiFetchSuccess', { n: models.length }))
     } else {
       ElMessage.warning(t('settings.aiFetchEmpty'))

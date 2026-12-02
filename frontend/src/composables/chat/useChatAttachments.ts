@@ -22,10 +22,81 @@ export interface UseChatAttachmentsOptions {
   scanReceipt: (payload: { image: string }) => Promise<ReceiptScanPayload | null | undefined>
 }
 
+const ALLOWED_ATTACHMENT_MIME = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+
 export function formatAttachmentSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function estimateDataUrlBytes(dataUrl: string): number {
+  const comma = dataUrl.indexOf(',')
+  if (comma < 0) return dataUrl.length
+  return Math.floor(((dataUrl.length - comma - 1) * 3) / 4)
+}
+
+function compressOversizedImageDataUrl(
+  dataUrl: string,
+  maxDimension = 1600,
+  quality = 0.85,
+): Promise<string> {
+  if (
+    estimateDataUrlBytes(dataUrl) <= 1024 * 1024 ||
+    typeof Image === 'undefined' ||
+    typeof document === 'undefined'
+  ) {
+    return Promise.resolve(dataUrl)
+  }
+  return new Promise((resolve) => {
+    let settled = false
+    const done = (val: string) => {
+      if (!settled) {
+        settled = true
+        clearTimeout(guardTimer)
+        resolve(val)
+      }
+    }
+    const guardTimer = setTimeout(() => done(dataUrl), 2000)
+    try {
+      const img = new Image()
+      img.onload = () => {
+        try {
+          let { width, height } = img
+          if (!width || !height) {
+            done(dataUrl)
+            return
+          }
+          if (width > maxDimension || height > maxDimension) {
+            if (width > height) {
+              height = Math.round((height * maxDimension) / width)
+              width = maxDimension
+            } else {
+              width = Math.round((width * maxDimension) / height)
+              height = maxDimension
+            }
+          }
+          const canvas = document.createElement('canvas')
+          canvas.width = width
+          canvas.height = height
+          const ctx = canvas.getContext('2d')
+          if (!ctx) {
+            done(dataUrl)
+            return
+          }
+          ctx.drawImage(img, 0, 0, width, height)
+          const compressed = canvas.toDataURL('image/jpeg', quality)
+          done(compressed && compressed.length < dataUrl.length ? compressed : dataUrl)
+        } catch {
+          done(dataUrl)
+        }
+      }
+      img.onerror = () => done(dataUrl)
+      img.src = dataUrl
+    } catch {
+      done(dataUrl)
+    }
+  })
 }
 
 /**
@@ -37,8 +108,8 @@ export function useChatAttachments(options: UseChatAttachmentsOptions) {
   const isScanningReceipt = ref(false)
 
   function processImageFile(file: File) {
-    if (!file.type.startsWith('image/')) {
-      ElMessage.warning('仅支持上传图片格式（如 JPG, PNG, WebP）')
+    if (!ALLOWED_ATTACHMENT_MIME.has(file.type)) {
+      ElMessage.warning('仅支持 PNG、JPEG、WebP、GIF 格式图片')
       return
     }
     if (file.size > 10 * 1024 * 1024) {
@@ -46,14 +117,15 @@ export function useChatAttachments(options: UseChatAttachmentsOptions) {
       return
     }
     const reader = new FileReader()
-    reader.onload = (e) => {
-      const dataUrl = e.target?.result as string
-      if (dataUrl) {
+    reader.onload = async (e) => {
+      const rawDataUrl = e.target?.result as string
+      if (rawDataUrl) {
+        const dataUrl = await compressOversizedImageDataUrl(rawDataUrl)
         attachedImage.value = {
           file,
           dataUrl,
           name: file.name || `screenshot_${Date.now()}.png`,
-          sizeText: formatAttachmentSize(file.size),
+          sizeText: formatAttachmentSize(estimateDataUrlBytes(dataUrl)),
         }
         ElMessage.success('已添加图片附件，发送时将由 AI 多模态视觉直接解析')
       }
@@ -82,6 +154,8 @@ export function useChatAttachments(options: UseChatAttachmentsOptions) {
     const file = e.dataTransfer.files[0]!
     if (file.type.startsWith('image/')) {
       processImageFile(file)
+    } else {
+      ElMessage.warning('仅支持 PNG、JPEG、WebP、GIF 格式图片')
     }
   }
 

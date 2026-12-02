@@ -145,6 +145,7 @@ import { Icon } from '@iconify/vue'
 import { renderSafeMarkdown } from '@/utils/markdown'
 import type { AiNewsReport } from '@/types'
 import { listNewsReports, triggerNewsAnalysis, getNewsReportByDate } from '@/api/ai-news'
+import { useLedgerStore } from '@/stores/ledger'
 import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
 
@@ -157,9 +158,18 @@ const total = ref(0)
 const reports = ref<AiNewsReport[]>([])
 const expandedId = ref<number>(-1)
 
-/** 展开时按需拉取的正文缓存 (report_date -> 完整 markdown), 避免重复请求与重复渲染 */
+function currentLedgerKey(): number {
+  try {
+    return useLedgerStore().currentLedgerId ?? 0
+  } catch {
+    return 0
+  }
+}
+
+/** 展开时按需拉取的正文缓存 (`${ledgerId}:${report_date}` -> 完整 markdown), 避免串账本/重复请求 */
 const analysisCache = ref<Map<string, string>>(new Map())
 const fetchingId = ref<number>(-1)
+let expandSeq = 0
 
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
@@ -180,33 +190,40 @@ async function expandReport(report: AiNewsReport) {
   }
   if (expandedId.value === report.id) {
     expandedId.value = -1
+    expandSeq++
+    fetchingId.value = -1
     return
   }
   expandedId.value = report.id
-  const cached = analysisCache.value.get(report.report_date)
+  const cacheKey = `${currentLedgerKey()}:${report.report_date}`
+  const cached = analysisCache.value.get(cacheKey)
   if (cached !== undefined) {
+    expandSeq++
+    fetchingId.value = -1
     report.analysis = cached
     return
   }
   if (report.analysis && report.analysis.length > 0) {
-    analysisCache.value.set(report.report_date, report.analysis)
+    expandSeq++
+    fetchingId.value = -1
+    analysisCache.value.set(cacheKey, report.analysis)
     return
   }
-  if (fetchingId.value !== -1) return
+  const seq = ++expandSeq
   fetchingId.value = report.id
   try {
     const full = await getNewsReportByDate(report.report_date)
     const body = full.analysis || ''
-    analysisCache.value.set(report.report_date, body)
-    if (expandedId.value === report.id) {
+    analysisCache.value.set(cacheKey, body)
+    if (!isUnmounted && seq === expandSeq && expandedId.value === report.id) {
       report.analysis = body
     }
   } catch {
-    if (expandedId.value === report.id) {
+    if (!isUnmounted && seq === expandSeq && expandedId.value === report.id) {
       report.analysis = ''
     }
   } finally {
-    if (fetchingId.value === report.id) {
+    if (!isUnmounted && seq === expandSeq) {
       fetchingId.value = -1
     }
   }
@@ -343,10 +360,21 @@ function handleOffline() {
   isOnline.value = false
 }
 
+function handleLedgerChanged() {
+  expandedId.value = -1
+  expandSeq++
+  fetchingId.value = -1
+  currentPage.value = 1
+  analysisCache.value.clear()
+  renderedMdCache.clear()
+  loadReports()
+}
+
 onMounted(() => {
   isUnmounted = false
   window.addEventListener('online', handleOnline)
   window.addEventListener('offline', handleOffline)
+  window.addEventListener('minefolio:ledger-changed', handleLedgerChanged)
   loadReports()
 })
 
@@ -354,6 +382,7 @@ onUnmounted(() => {
   isUnmounted = true
   window.removeEventListener('online', handleOnline)
   window.removeEventListener('offline', handleOffline)
+  window.removeEventListener('minefolio:ledger-changed', handleLedgerChanged)
   stopPolling()
 })
 </script>

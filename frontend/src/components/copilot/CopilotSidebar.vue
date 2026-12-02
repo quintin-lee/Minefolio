@@ -103,7 +103,16 @@
           :class="`is-${msg.role}`"
         >
           <div v-if="msg.role === 'user'" class="user-bubble">
-            {{ msg.content }}
+            <div v-if="msg.images?.length" class="copilot-user-images">
+              <img
+                v-for="(imgSrc, imgIdx) in msg.images"
+                :key="imgIdx"
+                :src="imgSrc"
+                :alt="`附件图片 ${imgIdx + 1}`"
+                class="copilot-user-thumb"
+              />
+            </div>
+            <span v-if="msg.content">{{ msg.content }}</span>
           </div>
           <div v-else class="assistant-bubble">
             <ChatMessageContent
@@ -375,6 +384,18 @@ onBeforeUnmount(() => {
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
+}
+.copilot-user-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.copilot-user-thumb {
+  max-width: 130px;
+  max-height: 130px;
+  border-radius: 8px;
+  object-fit: cover;
 }
 
 .assistant-bubble {

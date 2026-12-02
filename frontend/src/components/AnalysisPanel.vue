@@ -103,6 +103,8 @@
               <div
                 v-else-if="item.type === 'markdown'"
                 class="markdown-part panel-markdown"
+                @click="handleMarkdownClick"
+                @keydown.enter="handleMarkdownKeydown"
                 v-html="renderedMarkdownMap.get(item.id) || ''"
               ></div>
               <!-- eslint-enable vue/no-v-html -->
@@ -116,7 +118,9 @@
 
 <script setup lang="ts">
 import { computed, defineAsyncComponent } from 'vue'
+import { useRouter } from 'vue-router'
 import { renderSafeMarkdown } from '@/utils/markdown'
+import { resolveInternalLink } from '@/utils/copilot-links'
 import { Icon } from '@iconify/vue'
 import ActionCard from '@/components/ActionCard.vue'
 import WorkflowProgressCard from '@/components/WorkflowProgressCard.vue'
@@ -125,6 +129,31 @@ import type { PanelItem } from '@/types/chat-panel'
 
 const MermaidBlock = defineAsyncComponent(() => import('@/components/MermaidBlock.vue'))
 const CodeBlock = defineAsyncComponent(() => import('@/components/CodeBlock.vue'))
+const router = useRouter()
+
+function navigateInternalChip(el: HTMLElement | null): boolean {
+  const linkEl = el?.closest('.mf-copilot-link') as HTMLElement | null
+  if (!linkEl) return false
+  const href = linkEl.getAttribute('data-copilot-href') || ''
+  const target = resolveInternalLink(href)
+  if (target && router) {
+    void router.push(target)
+    return true
+  }
+  return false
+}
+
+function handleMarkdownClick(e: MouseEvent) {
+  if (navigateInternalChip(e.target as HTMLElement | null)) {
+    e.preventDefault()
+  }
+}
+
+function handleMarkdownKeydown(e: KeyboardEvent) {
+  if (navigateInternalChip(e.target as HTMLElement | null)) {
+    e.preventDefault()
+  }
+}
 
 const props = withDefaults(
   defineProps<{

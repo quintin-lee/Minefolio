@@ -74,18 +74,19 @@
                   msg.content,
                   msg.thinking_content || '',
                   msg.role,
+                  msg.images?.length || 0,
                   idx === chat.messages.length - 1 ? 1 : 0,
-                  chat.isStreaming && idx === chat.messages.length - 1 ? 1 : 0,
+                  chat.isStreaming ? 1 : 0,
                   editingUserIdx === idx ? editDraft : null,
                   msg.workflowData?.status || '',
                   msg.workflowData?.progress ?? -1,
                   msg.workflowData?.steps?.map((s) => s.status).join(',') || '',
                   msg.tool_calls?.length || 0,
-                  msg.tool_calls?.[msg.tool_calls.length - 1]?.result?.length || 0,
+                  msg.tool_calls?.map((tc) => tc.result?.length || 0).join(',') || '',
                   msg.workflowConfig ? 1 : 0,
                   msg.error || '',
                   msg.usage?.total_tokens ?? -1,
-                  extractedSegmentIdMap[msg.id]?.length ?? 0,
+                  extractedSegmentIdMap[msg.id]?.join(',') || '',
                   idx === chat.messages.length - 1 ? followUpSuggestions.length : 0,
                 ]"
                 class="message-row"
@@ -718,16 +719,18 @@ onMounted(async () => {
   loadEntities()
   await Promise.allSettled([fetchSessions(), fetchSettings(), fetchModels()])
   if (isUnmounted) return
-  if (chat.settings?.default_provider) {
-    chat.setModel(chat.currentModel, chat.settings.default_provider)
-  }
-  if (chat.settings?.default_model) {
-    chat.setModel(chat.settings.default_model, chat.currentProvider)
-  } else if (!chat.currentModel && chat.availableModels.length > 0) {
-    const firstProvider = chat.availableModels[0]!
-    const firstModel = firstProvider.models?.[0]
-    if (firstModel) {
-      chat.setModel(firstModel, firstProvider.provider_id)
+  if (!chat.currentModel) {
+    if (chat.settings?.default_provider) {
+      chat.setModel(chat.currentModel, chat.settings.default_provider)
+    }
+    if (chat.settings?.default_model) {
+      chat.setModel(chat.settings.default_model, chat.currentProvider)
+    } else if (chat.availableModels.length > 0) {
+      const firstProvider = chat.availableModels[0]!
+      const firstModel = firstProvider.models?.[0]
+      if (firstModel) {
+        chat.setModel(firstModel, firstProvider.provider_id)
+      }
     }
   }
   if (!chat.currentSessionId) handleNewChat()

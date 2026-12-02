@@ -307,7 +307,9 @@ watch(
     } else {
       if (streamDebounceTimer) clearTimeout(streamDebounceTimer)
       const key = cacheKeyForRender(props.code, curveMode.value, currentTheme)
-      if (mermaidSvgCache.has(key) && svgContent.value) {
+      if (mermaidSvgCache.has(key)) {
+        svgContent.value = mermaidSvgCache.get(key)!
+        renderError.value = ''
         return
       }
       renderDiagram(false)

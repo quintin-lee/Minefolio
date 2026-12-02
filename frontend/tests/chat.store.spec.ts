@@ -461,4 +461,54 @@ describe('chat store session pinning', () => {
     expect(store.messages[1]?.role).toBe('user')
     expect(store.messages[1]?.server_id).toBe(8888)
   })
+
+  it('preserves user images on regenerateLastMessage and editAndResend', async () => {
+    ;(chatStream as any).mockImplementation(async function* () {
+      yield { type: 'delta', content: 'ok' }
+      yield { type: 'done', prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }
+    })
+
+    const store = useChatStore()
+    store.currentSessionId = 77
+    store.messages = [
+      {
+        id: 1,
+        server_id: 101,
+        session_id: 77,
+        role: 'user',
+        content: '原提问',
+        images: ['data:image/jpeg;base64,imgA'],
+        created_at: '',
+      },
+      {
+        id: 2,
+        server_id: 102,
+        session_id: 77,
+        role: 'assistant',
+        content: '原回答',
+        created_at: '',
+      },
+    ]
+
+    await store.regenerateLastMessage()
+    expect(chatStream).toHaveBeenCalledWith(
+      expect.objectContaining({
+        session_id: 77,
+        regenerate: true,
+        images: ['data:image/jpeg;base64,imgA'],
+      }),
+      expect.any(AbortSignal),
+    )
+
+    await store.editAndResend(0, '编辑后的提问')
+    expect(chatStream).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        session_id: 77,
+        content: '编辑后的提问',
+        truncate_from_id: 101,
+        images: ['data:image/jpeg;base64,imgA'],
+      }),
+      expect.any(AbortSignal),
+    )
+  })
 })
