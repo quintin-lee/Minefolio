@@ -327,13 +327,13 @@ mf_insight_repo_budget_stats(void*                         pool,
     {
         csilk_json_t* rows = csilk_db_query_param_json(
             db,
-            "SELECT SUBSTR(de.expense_date, 1, 7) AS ym, COALESCE(SUM(de.amount), 0) AS total "
+            "SELECT SUBSTR(CAST(de.expense_date AS TEXT), 1, 7) AS ym, COALESCE(SUM(de.amount), 0) AS total "
             "FROM daily_expenses de "
             "LEFT JOIN assets a ON a.id = de.asset_id "
             "WHERE de.ledger_id = ? AND de.expense_type = 'expense' "
             "AND de.expense_date >= ? AND de.expense_date < ? "
             "AND " MF_RBAC_ASSET_UNMASKED_SQL("a") " "
-            "GROUP BY SUBSTR(de.expense_date, 1, 7)",
+            "GROUP BY SUBSTR(CAST(de.expense_date AS TEXT), 1, 7)",
             (const char*[]){lid_s, hist_start_date, cur_month_start, uid_s, uid_s, NULL});
         if (!rows) {
             return -1;
@@ -362,7 +362,7 @@ mf_insight_repo_budget_stats(void*                         pool,
             "FROM daily_expenses de "
             "LEFT JOIN assets a ON a.id = de.asset_id "
             "WHERE de.ledger_id = ? AND de.expense_type = 'expense' "
-            "AND de.expense_date LIKE ? "
+            "AND CAST(de.expense_date AS TEXT) LIKE ? "
             "AND " MF_RBAC_ASSET_UNMASKED_SQL("a"),
             (const char*[]){lid_s, like_pat, uid_s, uid_s, NULL});
         if (!rows) {
@@ -379,7 +379,7 @@ mf_insight_repo_budget_stats(void*                         pool,
         csilk_json_t* rows = csilk_db_query_param_json(
             db,
             "SELECT de.category_id, COALESCE(c.name, '未分类') AS category_name, "
-            "COALESCE(SUM(CASE WHEN de.expense_date LIKE ? THEN de.amount ELSE 0 END), 0) AS cur_amt, "
+            "COALESCE(SUM(CASE WHEN CAST(de.expense_date AS TEXT) LIKE ? THEN de.amount ELSE 0 END), 0) AS cur_amt, "
             "COALESCE(SUM(CASE WHEN de.expense_date >= ? AND de.expense_date < ? THEN de.amount ELSE 0 END), 0) AS hist_amt "
             "FROM daily_expenses de "
             "LEFT JOIN categories c ON c.id = de.category_id "
@@ -662,7 +662,7 @@ mf_insight_repo_monthly_hygiene(void*                       pool,
         "FROM daily_expenses de "
         "LEFT JOIN categories c ON c.id = de.category_id "
         "LEFT JOIN assets a ON a.id = de.asset_id "
-        "WHERE de.ledger_id = ? AND de.expense_type = 'expense' AND de.expense_date LIKE ? "
+        "WHERE de.ledger_id = ? AND de.expense_type = 'expense' AND CAST(de.expense_date AS TEXT) LIKE ? "
         "AND " MF_RBAC_ASSET_UNMASKED_SQL("a"),
         (const char*[]){lid_s, like_pat, uid_s, uid_s, NULL});
     if (!rows) {

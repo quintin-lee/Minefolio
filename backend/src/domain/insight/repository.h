@@ -22,7 +22,7 @@ typedef struct {
     int64_t category_id;
     char    category_name[64];
     double  amount;
-    char    expense_date[16];
+    char    expense_date[24];
     char    note[128];
     double  cat_avg_90d;
     int     cat_samples_90d;

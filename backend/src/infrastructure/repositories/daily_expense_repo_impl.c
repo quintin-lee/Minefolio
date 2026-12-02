@@ -98,7 +98,7 @@ mf_daily_expense_repo_list(void*          db_pool,
     }
     if (end_date && end_date[0]) {
         mf_sql_clause_append(&where, " AND de.expense_date <= ?");
-        mf_sql_clause_bind_str(&where, end_date);
+        mf_sql_clause_bind_end_of_day(&where, end_date);
     }
     if (!mf_sql_clause_ok(&where)) {
         return -1;
@@ -134,7 +134,7 @@ mf_daily_expense_repo_list(void*          db_pool,
     mf_sql_bind_i64(&list_qb, user_id);
     mf_sql_bind_i64(&list_qb, user_id);
     mf_sql_append_clause(&list_qb, &where);
-    mf_sql_append(&list_qb, " ORDER BY de.expense_date DESC LIMIT ? OFFSET ?");
+    mf_sql_append(&list_qb, " ORDER BY de.expense_date DESC, de.id DESC LIMIT ? OFFSET ?");
     mf_sql_bind_i64(&list_qb, page_size);
     mf_sql_bind_i64(&list_qb, (page - 1) * page_size);
 
@@ -354,7 +354,8 @@ mf_daily_expense_repo_monthly_daily(void*       db_pool,
     if (ledger_id > 0) {
         return csilk_db_query_param_json(
             (csilk_db_pool_t*)db_pool,
-            "SELECT de.expense_date, de.expense_type, de.currency, SUM(de.amount) as amount "
+            "SELECT substr(CAST(de.expense_date AS TEXT), 1, 10) as expense_date, "
+            "de.expense_type, de.currency, SUM(de.amount) as amount "
             "FROM daily_expenses de LEFT JOIN assets a ON de.asset_id=a.id "
             "WHERE de.ledger_id=? AND (de.user_id=? OR EXISTS (SELECT 1 FROM ledgers _l WHERE "
             "_l.id=de.ledger_id AND _l.owner_id=?) OR EXISTS (SELECT 1 FROM ledger_members lm "
@@ -362,19 +363,22 @@ mf_daily_expense_repo_monthly_daily(void*       db_pool,
             "lm.ledger_id=de.ledger_id AND lm.user_id=?)) AND CAST(de.expense_date AS TEXT) LIKE ? "
             "AND " MF_RBAC_ASSET_UNMASKED_SQL(
                 "a") " "
-                     "GROUP BY de.expense_date, de.expense_type, de.currency "
-                     "ORDER BY de.expense_date",
+                     "GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 10), "
+                     "de.expense_type, de.currency "
+                     "ORDER BY substr(CAST(de.expense_date AS TEXT), 1, 10)",
             (const char*[]){lid, uid, uid, uid, pattern, uid, uid, NULL});
     } else {
         return csilk_db_query_param_json(
             (csilk_db_pool_t*)db_pool,
-            "SELECT de.expense_date, de.expense_type, de.currency, SUM(de.amount) as amount "
+            "SELECT substr(CAST(de.expense_date AS TEXT), 1, 10) as expense_date, "
+            "de.expense_type, de.currency, SUM(de.amount) as amount "
             "FROM daily_expenses de LEFT JOIN assets a ON de.asset_id=a.id "
             "WHERE de.user_id=? AND CAST(de.expense_date AS TEXT) LIKE ? "
             "AND " MF_RBAC_ASSET_UNMASKED_SQL(
                 "a") " "
-                     "GROUP BY de.expense_date, de.expense_type, de.currency "
-                     "ORDER BY de.expense_date",
+                     "GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 10), "
+                     "de.expense_type, de.currency "
+                     "ORDER BY substr(CAST(de.expense_date AS TEXT), 1, 10)",
             (const char*[]){uid, pattern, uid, uid, NULL});
     }
 }
@@ -479,7 +483,7 @@ mf_daily_expense_repo_get_snapshot(
     out->asset_id = (int64_t)db_get_int(r, "asset_id");
     const char* ed = csilk_json_get_string(r, "expense_date");
     if (ed) {
-        snprintf(out->expense_date, sizeof(out->expense_date), "%.10s", ed);
+        snprintf(out->expense_date, sizeof(out->expense_date), "%s", ed);
     }
     const char* nt = csilk_json_get_string(r, "note");
     strncpy(out->note, nt ? nt : "", sizeof(out->note) - 1);

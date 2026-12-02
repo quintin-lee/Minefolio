@@ -180,16 +180,19 @@ report_expense_monthly(void* pool, const report_query_t* q, report_result_t* out
             }
 
             if (dt) {
+                /* Daily breakdown is day-grained even when records carry a time. */
+                char day[16];
+                snprintf(day, sizeof(day), "%.10s", dt);
                 int d_idx = -1;
                 for (int d = 0; d < daily_count; d++) {
-                    if (strcmp(daily_items[d].date, dt) == 0) {
+                    if (strcmp(daily_items[d].date, day) == 0) {
                         d_idx = d;
                         break;
                     }
                 }
                 if (d_idx < 0 && daily_count < 64) {
                     d_idx = daily_count++;
-                    strncpy(daily_items[d_idx].date, dt, sizeof(daily_items[0].date) - 1);
+                    strncpy(daily_items[d_idx].date, day, sizeof(daily_items[0].date) - 1);
                     daily_items[d_idx].date[sizeof(daily_items[0].date) - 1] = '\0';
                     daily_items[d_idx].income = money_zero(base_cur);
                     daily_items[d_idx].expense = money_zero(base_cur);

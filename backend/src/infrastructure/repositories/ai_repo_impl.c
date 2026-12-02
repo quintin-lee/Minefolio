@@ -106,7 +106,7 @@ mf_ai_repo_daily_expense_list_ledger(void*       pool,
     }
     if (date_to && date_to[0]) {
         mf_sql_clause_append(&where, " AND de.expense_date <= ?");
-        mf_sql_clause_bind_str(&where, date_to);
+        mf_sql_clause_bind_end_of_day(&where, date_to);
     }
     if (!mf_sql_clause_ok(&where)) {
         return NULL;
@@ -139,7 +139,7 @@ mf_ai_repo_daily_expense_list_ledger(void*       pool,
     mf_sql_bind_i64(&list_qb, user_id);
     mf_sql_bind_i64(&list_qb, user_id);
     mf_sql_append_clause(&list_qb, &where);
-    mf_sql_append(&list_qb, " ORDER BY de.expense_date DESC LIMIT ? OFFSET ?");
+    mf_sql_append(&list_qb, " ORDER BY de.expense_date DESC, de.id DESC LIMIT ? OFFSET ?");
     mf_sql_bind_i64(&list_qb, page_size);
     mf_sql_bind_i64(&list_qb, (page - 1) * page_size);
 

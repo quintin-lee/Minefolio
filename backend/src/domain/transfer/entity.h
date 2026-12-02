@@ -18,7 +18,7 @@ typedef struct {
     double  amount;            /**< 划转金额 */
     char    amount_str[64];    /**< 划转金额十进制字符串 */
     char    currency[8];       /**< 货币代码 */
-    char    transfer_date[16]; /**< 转账日期 (YYYY-MM-DD) */
+    char    transfer_date[24]; /**< 转账时间 (YYYY-MM-DD 或 YYYY-MM-DD HH:MM:SS) */
     char    note[256];         /**< 备注 */
     int64_t ledger_id;         /**< 账本 ID */
     int64_t from_tx_id;        /**< 关联 transfer_out 交易 ID */

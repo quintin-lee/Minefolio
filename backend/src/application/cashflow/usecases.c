@@ -535,7 +535,8 @@ cashflow_usecase_confirm_income(void*                         pool,
 
     decimal_t amt_d = decimal_zero();
     mf_parse_decimal_str_or_double(cmd->amount_str, cmd->amount, 2, &amt_d);
-    if (cmd->target_asset_id <= 0 || !decimal_is_positive(amt_d) || !cmd->date || !cmd->date[0]) {
+    if (cmd->target_asset_id <= 0 || !decimal_is_positive(amt_d) || !cmd->date ||
+        strlen(cmd->date) < 10) {
         out_res->code = 1002;
         snprintf(out_res->message,
                  sizeof(out_res->message),
@@ -576,7 +577,12 @@ cashflow_usecase_confirm_income(void*                         pool,
              cmd->note && cmd->note[0] ? cmd->note : "");
 
     char full_date[32];
-    snprintf(full_date, sizeof(full_date), "%s 10:00:00", cmd->date);
+    if (cmd->date && strlen(cmd->date) > 10) {
+        /* Caller supplied an explicit time; do not append a second one. */
+        snprintf(full_date, sizeof(full_date), "%s", cmd->date);
+    } else {
+        snprintf(full_date, sizeof(full_date), "%s 10:00:00", cmd->date ? cmd->date : "");
+    }
 
     csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
     db_tx_scope_t    scope;

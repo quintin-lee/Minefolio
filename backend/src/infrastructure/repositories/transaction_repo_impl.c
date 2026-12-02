@@ -503,7 +503,7 @@ tx_list(csilk_db_pool_t* pool,
     }
     if (end_date && end_date[0]) {
         mf_sql_clause_append(&where, " AND t.transaction_date <= ?");
-        mf_sql_clause_bind_str(&where, end_date);
+        mf_sql_clause_bind_end_of_day(&where, end_date);
     }
     if (!mf_sql_clause_ok(&where)) {
         if (total) {

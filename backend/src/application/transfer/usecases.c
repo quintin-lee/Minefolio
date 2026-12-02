@@ -174,7 +174,7 @@ transfer_usecase_create(void*                        pool,
     transfer.from_tx_id = out_tx_id;
     transfer.to_tx_id = in_tx_id;
     strncpy(transfer.currency, cur, sizeof(transfer.currency) - 1);
-    strncpy(transfer.transfer_date, cmd->transfer_date, sizeof(transfer.transfer_date) - 1);
+    snprintf(transfer.transfer_date, sizeof(transfer.transfer_date), "%s", cmd->transfer_date);
     if (cmd->note) {
         strncpy(transfer.note, cmd->note, sizeof(transfer.note) - 1);
     }

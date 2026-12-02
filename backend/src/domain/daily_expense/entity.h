@@ -20,7 +20,7 @@ typedef struct {
     char    expense_type[16]; /**< 收支类型 ("income", "expense") */
     double  amount;           /**< 金额 */
     char    currency[8];      /**< 货币代码 */
-    char    expense_date[16]; /**< 记账日期 (YYYY-MM-DD) */
+    char    expense_date[24]; /**< 记账时间 YYYY-MM-DD 或 YYYY-MM-DD HH:MM:SS */
     char    note[256];        /**< 备注 */
     char    created_at[32];   /**< 创建时间 */
     char    updated_at[32];   /**< 更新时间 */
@@ -34,6 +34,6 @@ typedef struct {
     char    expense_type[16];
     char    currency[8];
     int64_t asset_id;
-    char    expense_date[16];
+    char    expense_date[24]; /**< 业务时间，传给快照失效逻辑时内部按天截断 */
     char    note[256];
 } mf_daily_expense_snapshot_t;
