@@ -22,6 +22,27 @@ test('定时任务页展示 iLink 通道并能打开配置', async ({ page }) =>
 
 test('通道配置弹窗发送测试消息闭环（mock）', async ({ page }) => {
   let tested = false
+  // 全新部署的通道尚未配置：弹窗默认 serverchan 且无 SendKey，
+  // handleTest 的前置校验会直接拦下点击。mock GET 返回一个"已配置密钥"的通道，
+  // 使校验通过；同时 mock PUT，避免 handleTest 的自动保存打到真实 API。
+  await page.route('**/api/scheduler/channel', (route) => {
+    const configured = {
+      code: 0,
+      message: 'ok',
+      data: {
+        channel_type: 'serverchan',
+        channel_name: 'E2E 测试通道',
+        secret_key_masked: 'SCT********E2E',
+        is_active: 1,
+      },
+    }
+    const saved = { code: 0, message: 'ok', data: { message: '配置已保存' } }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(route.request().method() === 'PUT' ? saved : configured),
+    })
+  })
   await page.route('**/api/scheduler/channel/test', (route) => {
     tested = true
     return route.fulfill({
