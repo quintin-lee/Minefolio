@@ -19,6 +19,7 @@ vi.mock('@/utils/http', () => ({
 }))
 
 import JobDialog from '@/components/scheduler/JobDialog.vue'
+import { schedulerApi, toSchedulerFlag } from '@/api/scheduler'
 import { parseCronExpr, formatTriggerConfig } from '@/composables/useSchedulerPage'
 import type { ScheduledJob } from '@/types'
 
@@ -141,6 +142,86 @@ describe('scheduler cron trigger_config format', () => {
         trigger_config: '{"cron":"0 9 * * 1"}',
       }),
     )
+
+    wrapper.unmount()
+  })
+
+  it('normalizes stringified is_builtin/enabled flags and never treats "0" as builtin', async () => {
+    expect(toSchedulerFlag(0)).toBe(false)
+    expect(toSchedulerFlag('0')).toBe(false)
+    expect(toSchedulerFlag(false)).toBe(false)
+    expect(toSchedulerFlag('false')).toBe(false)
+    expect(toSchedulerFlag(null)).toBe(false)
+    expect(toSchedulerFlag(undefined)).toBe(false)
+    expect(toSchedulerFlag(1)).toBe(true)
+    expect(toSchedulerFlag('1')).toBe(true)
+    expect(toSchedulerFlag(true)).toBe(true)
+    expect(toSchedulerFlag('true')).toBe(true)
+
+    getMock.mockResolvedValueOnce({
+      items: [
+        {
+          ...makeJob({
+            id: '9' as any,
+            user_id: '1' as any,
+            is_builtin: '0' as any,
+            enabled: '0' as any,
+          }),
+        },
+        {
+          ...makeJob({
+            id: '1' as any,
+            user_id: '0' as any,
+            is_builtin: '1' as any,
+            enabled: '1' as any,
+          }),
+        },
+      ],
+      total: '2',
+      page: '1',
+      page_size: '20',
+    })
+
+    const listed = await schedulerApi.listJobs()
+    expect(listed.total).toBe(2)
+    expect(listed.items[0].id).toBe(9)
+    expect(listed.items[0].is_builtin).toBe(false)
+    expect(listed.items[0].enabled).toBe(false)
+    expect(listed.items[1].is_builtin).toBe(true)
+    expect(listed.items[1].enabled).toBe(true)
+
+    postMock.mockResolvedValueOnce(
+      makeJob({
+        id: '12' as any,
+        user_id: '1' as any,
+        is_builtin: '0' as any,
+        enabled: '1' as any,
+      }),
+    )
+    const created = await schedulerApi.createJob({
+      name: '黄金行情',
+      job_type: 'ai_prompt',
+      trigger_type: 'cron',
+      trigger_config: '{"cron":"0 18 * * 1-5"}',
+    })
+    expect(created.id).toBe(12)
+    expect(created.is_builtin).toBe(false)
+    expect(created.enabled).toBe(true)
+
+    const wrapper = mount(JobDialog, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          Icon: true,
+          'el-dialog': { template: '<div><slot /><slot name="footer" /></div>' },
+        },
+      },
+    })
+
+    ;(wrapper.vm as any).open(makeJob({ is_builtin: '0' as any }))
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('系统内置任务：支持启停和修改执行计划与推送配置')
+    expect(wrapper.text()).toContain('AI 提示词 (Prompt)')
 
     wrapper.unmount()
   })

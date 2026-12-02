@@ -280,7 +280,7 @@
 import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { Icon } from '@iconify/vue'
-import { schedulerApi } from '@/api/scheduler'
+import { schedulerApi, toSchedulerFlag } from '@/api/scheduler'
 import type { ScheduledJob, JobType, TriggerType, DeliveryChannel } from '@/types'
 
 const emit = defineEmits<{
@@ -429,7 +429,7 @@ const open = (job?: ScheduledJob) => {
   visible.value = true
   if (job) {
     editingJobId.value = job.id
-    isBuiltin.value = Boolean(job.is_builtin)
+    isBuiltin.value = toSchedulerFlag(job.is_builtin)
     existingPayloadConfig.value = job.payload_config || '{}'
     activeTab.value = (job.job_type === 'system_builtin' ? 'ai_prompt' : job.job_type) as JobType
     form.name = job.name
