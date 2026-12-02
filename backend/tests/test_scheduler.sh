@@ -275,4 +275,52 @@ test "$(echo "$DEL_RES" | jq -r '.code')" = "0"
 CHECK_DEL=$(curl -s -X GET "$BASE/scheduler/jobs/$JOB_ID" -H "Authorization: Bearer $TOKEN_A")
 test "$(echo "$CHECK_DEL" | jq -r '.code')" = "1003"
 
+# 14. Regression: cron_expr compatibility & accurate 1002 error messages
+echo "Testing cron_expr compatibility and 1002 error differentiation..."
+COMPAT_CREATE=$(curl -s -X POST "$BASE/scheduler/jobs" \
+  -H "Authorization: Bearer $TOKEN_A" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "黄金行情",
+    "description": "",
+    "job_type": "ai_prompt",
+    "trigger_type": "cron",
+    "trigger_config": "{\"cron_expr\":\"0 18 * * 1-5\"}",
+    "payload_config": "{\"prompt\":\"获取最新的黄金行情\",\"with_holdings\":false,\"with_web_search\":true}",
+    "delivery_channel": "user_default",
+    "delivery_config": "{}"
+  }')
+echo "$COMPAT_CREATE" | jq .
+test "$(echo "$COMPAT_CREATE" | jq -r '.code')" = "0"
+COMPAT_JOB_ID=$(echo "$COMPAT_CREATE" | jq -r 'if (.data.id|type) == "string" then .data.id|tonumber else .data.id end')
+test -n "$COMPAT_JOB_ID" && test "$COMPAT_JOB_ID" != "0" && test "$COMPAT_JOB_ID" != "null"
+COMPAT_NEXT_RUN=$(echo "$COMPAT_CREATE" | jq -r '.data.next_run_at // ""')
+test -n "$COMPAT_NEXT_RUN"
+curl -s -X DELETE "$BASE/scheduler/jobs/$COMPAT_JOB_ID" -H "Authorization: Bearer $TOKEN_A" > /dev/null
+
+BAD_CRON_RES=$(curl -s -X POST "$BASE/scheduler/jobs" \
+  -H "Authorization: Bearer $TOKEN_A" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Bad Cron",
+    "job_type": "ai_prompt",
+    "trigger_type": "cron",
+    "trigger_config": "{}",
+    "payload_config": "{\"prompt\":\"test\"}"
+  }')
+test "$(echo "$BAD_CRON_RES" | jq -r '.code')" = "1002"
+test "$(echo "$BAD_CRON_RES" | jq -r '.message')" = "Invalid trigger_config or cron expression"
+
+BAD_TYPE_RES=$(curl -s -X POST "$BASE/scheduler/jobs" \
+  -H "Authorization: Bearer $TOKEN_A" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Bad Type",
+    "job_type": "invalid_type",
+    "trigger_type": "cron",
+    "trigger_config": "{\"cron\":\"0 8 * * *\"}"
+  }')
+test "$(echo "$BAD_TYPE_RES" | jq -r '.code')" = "1002"
+test "$(echo "$BAD_TYPE_RES" | jq -r '.message')" = "Invalid job_type"
+
 echo "=== All Scheduler REST API Assertions Passed! ==="

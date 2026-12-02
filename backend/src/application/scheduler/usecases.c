@@ -198,6 +198,20 @@ scheduler_usecase_job_get(
     return 0;
 }
 
+static const char*
+extract_cron_expr(const csilk_json_t* tjson)
+{
+    if (!tjson) {
+        return NULL;
+    }
+    const char* cron_s = csilk_json_get_string(tjson, "cron");
+    if (cron_s && *cron_s) {
+        return cron_s;
+    }
+    cron_s = csilk_json_get_string(tjson, "cron_expr");
+    return (cron_s && *cron_s) ? cron_s : NULL;
+}
+
 static int
 scheduler_validate_cron_next(const char* trigger_type,
                              const char* trigger_config,
@@ -215,7 +229,7 @@ scheduler_validate_cron_next(const char* trigger_type,
     if (!tjson) {
         return 1002;
     }
-    const char* cron_s = csilk_json_get_string(tjson, "cron");
+    const char* cron_s = extract_cron_expr(tjson);
     cron_expr_t parsed;
     if (!cron_s || !*cron_s || cron_parse_expr(cron_s, &parsed) != 0) {
         csilk_json_free(tjson);

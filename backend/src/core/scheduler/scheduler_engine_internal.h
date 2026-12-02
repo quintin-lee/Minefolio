@@ -63,6 +63,8 @@ typedef struct {
 
 /** 以可移植的 SQL datetime 格式写入当前时间字符串 */
 void mf_sched_get_now_str(char* buf, size_t len);
+/** 从 trigger_config JSON 提取 cron 表达式（优先读取 "cron"，兼容旧字段 "cron_expr"） */
+const char* mf_sched_extract_cron_expr(const csilk_json_t* tjson);
 /** 获取推送钩子表（微信推送等），未配置时返回 NULL */
 const scheduler_push_hooks_t* mf_sched_get_push_hooks(void);
 /** 返回当前正在运行的 AI 任务计数器（原子量），用于并发控制 */

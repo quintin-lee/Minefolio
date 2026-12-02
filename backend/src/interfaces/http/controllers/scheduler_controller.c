@@ -165,7 +165,13 @@ api_scheduler_jobs_create(csilk_ctx_t* c)
         return;
     }
     if (rc == 1002) {
-        respond_bad_request(c, "Invalid job_type");
+        bool valid_job_type = (strcmp(dto.job_type, "ai_prompt") == 0 ||
+                               strcmp(dto.job_type, "structured_report") == 0 ||
+                               strcmp(dto.job_type, "system_builtin") == 0);
+        respond_bad_request(c,
+                            valid_job_type
+                                ? "Invalid trigger_config or cron expression"
+                                : "Invalid job_type");
         return;
     }
     if (rc != 0 || !new_job) {

@@ -872,7 +872,7 @@ mf_sched_run_job_task(void* arg)
         if (strcmp(ctx->reason, "cron_tick") != 0) {
             csilk_json_t* tjson = csilk_json_parse(trigger_cfg);
             if (tjson) {
-                const char* cron_s = csilk_json_get_string(tjson, "cron");
+                const char* cron_s = mf_sched_extract_cron_expr(tjson);
                 if (cron_s && *cron_s) {
                     cron_format_next_str(cron_s, time(NULL), next_run_buf, sizeof(next_run_buf));
                 }

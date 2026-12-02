@@ -511,6 +511,52 @@ main(void)
         csilk_json_free(after_partial);
     }
 
+    /* 8. Test cron_expr compatibility and invalid cron validation */
+    {
+        int64_t uid = u_ids[0];
+        job_create_dto_t cron_expr_dto;
+        memset(&cron_expr_dto, 0, sizeof(cron_expr_dto));
+        snprintf(cron_expr_dto.name, sizeof(cron_expr_dto.name), "Gold Price Brief");
+        snprintf(cron_expr_dto.job_type, sizeof(cron_expr_dto.job_type), "ai_prompt");
+        snprintf(cron_expr_dto.trigger_type, sizeof(cron_expr_dto.trigger_type), "cron");
+        snprintf(cron_expr_dto.trigger_config,
+                 sizeof(cron_expr_dto.trigger_config),
+                 "{\"cron_expr\":\"0 18 * * 1-5\"}");
+        snprintf(cron_expr_dto.payload_config,
+                 sizeof(cron_expr_dto.payload_config),
+                 "{\"prompt\":\"Gold brief\",\"with_holdings\":false,\"with_web_search\":true}");
+        snprintf(cron_expr_dto.delivery_channel, sizeof(cron_expr_dto.delivery_channel), "user_default");
+        snprintf(cron_expr_dto.delivery_config, sizeof(cron_expr_dto.delivery_config), "{}");
+
+        csilk_json_t* created = NULL;
+        assert(scheduler_usecase_job_create(pool, uid, false, &cron_expr_dto, &created) == 0);
+        assert(created != NULL);
+        int64_t     compat_job_id = db_get_int(created, "id");
+        const char* next_run = csilk_json_get_string(created, "next_run_at");
+        assert(compat_job_id > 0);
+        assert(next_run != NULL && next_run[0] != '\0');
+        csilk_json_free(created);
+
+        job_update_dto_t upd_cron_expr;
+        memset(&upd_cron_expr, 0, sizeof(upd_cron_expr));
+        upd_cron_expr.has_trigger_config = true;
+        snprintf(upd_cron_expr.trigger_config,
+                 sizeof(upd_cron_expr.trigger_config),
+                 "{\"cron_expr\":\"0 9 * * 1-5\"}");
+        assert(scheduler_usecase_job_update(pool, uid, false, compat_job_id, &upd_cron_expr) == 0);
+
+        /* Invalid or empty cron trigger_config is rejected with 1002 */
+        job_create_dto_t bad_cron_dto = cron_expr_dto;
+        csilk_json_t*    bad_job = NULL;
+        snprintf(bad_cron_dto.trigger_config, sizeof(bad_cron_dto.trigger_config), "{\"cron_expr\":\"invalid\"}");
+        assert(scheduler_usecase_job_create(pool, uid, false, &bad_cron_dto, &bad_job) == 1002);
+        assert(bad_job == NULL);
+
+        snprintf(bad_cron_dto.trigger_config, sizeof(bad_cron_dto.trigger_config), "{}");
+        assert(scheduler_usecase_job_create(pool, uid, false, &bad_cron_dto, &bad_job) == 1002);
+        assert(bad_job == NULL);
+    }
+
     csilk_db_pool_free(pool);
     printf("=== Scheduler Engine Unit Tests Passed! ===\n");
     return 0;

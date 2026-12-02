@@ -121,6 +121,20 @@ mf_sched_get_now_str(char* buf, size_t len)
     strftime(buf, len, "%Y-%m-%d %H:%M:%S", &tm_now);
 }
 
+const char*
+mf_sched_extract_cron_expr(const csilk_json_t* tjson)
+{
+    if (!tjson) {
+        return NULL;
+    }
+    const char* cron_s = csilk_json_get_string(tjson, "cron");
+    if (cron_s && *cron_s) {
+        return cron_s;
+    }
+    cron_s = csilk_json_get_string(tjson, "cron_expr");
+    return (cron_s && *cron_s) ? cron_s : NULL;
+}
+
 /**
  * @brief 立即把指定任务投递到工作线程池执行
  *
@@ -310,7 +324,7 @@ scheduler_engine_thread(void* arg)
                         if (tcfg_s && *tcfg_s) {
                             csilk_json_t* tjson = csilk_json_parse(tcfg_s);
                             if (tjson) {
-                                const char* cron_s = csilk_json_get_string(tjson, "cron");
+                                const char* cron_s = mf_sched_extract_cron_expr(tjson);
                                 if (cron_s && *cron_s) {
                                     char next_buf[64];
                                     if (cron_format_next_str(
@@ -333,7 +347,7 @@ scheduler_engine_thread(void* arg)
                         if (tcfg_s && *tcfg_s) {
                             csilk_json_t* tjson = csilk_json_parse(tcfg_s);
                             if (tjson) {
-                                const char* cron_s = csilk_json_get_string(tjson, "cron");
+                                const char* cron_s = mf_sched_extract_cron_expr(tjson);
                                 if (cron_s && *cron_s) {
                                     cron_format_next_str(
                                         cron_s, now_sec, next_buf, sizeof(next_buf));
