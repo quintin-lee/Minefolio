@@ -195,6 +195,35 @@ test_analyze_guardrails_no_network(void)
     assert(strstr(res.error, "SSRF") != NULL);
 }
 
+static void
+test_vision_privacy_mode_redaction_and_prompts(void)
+{
+    ai_vision_image_t img;
+    assert(ai_vision_parse_data_url("data:image/png;base64,iVBORw0KGgo=", &img) == 0);
+
+    char* qjson = ai_vision_build_request_json_ex(
+        "openai", "gpt-4o", "分析截图", &img, 1, AI_PRIVACY_RATIO_ONLY, NULL);
+    assert(qjson != NULL);
+    assert(strstr(qjson, "RATIO_ONLY") != NULL);
+    free(qjson);
+
+    char* masked_full =
+        ai_vision_sanitize_output_text("卡号 6222021234567890123 消费 ¥128.50", AI_PRIVACY_FULL);
+    assert(masked_full != NULL);
+    assert(strstr(masked_full, "6222021234567890123") == NULL);
+    assert(strstr(masked_full, "128.50") != NULL);
+    free(masked_full);
+
+    char* masked_ratio = ai_vision_sanitize_output_text(
+        "2026-12-01 星巴克消费 ¥128.50，占比 15.5%，余额 CNY 9,800", AI_PRIVACY_RATIO_ONLY);
+    assert(masked_ratio != NULL);
+    assert(strstr(masked_ratio, "128.50") == NULL);
+    assert(strstr(masked_ratio, "9,800") == NULL);
+    assert(strstr(masked_ratio, "2026-12-01") != NULL);
+    assert(strstr(masked_ratio, "15.5%") != NULL);
+    free(masked_ratio);
+}
+
 int
 main(void)
 {
@@ -204,6 +233,7 @@ main(void)
     test_build_request_anthropic();
     test_extract_response_text();
     test_analyze_guardrails_no_network();
+    test_vision_privacy_mode_redaction_and_prompts();
     printf("test_ai_vision: all assertions passed\n");
     return 0;
 }

@@ -17,7 +17,9 @@
 #include "application/ai/config_provider.h"
 #include "services/ai/runtime/loop.h"
 #include "services/ai/runtime/context.h"
+#include "services/ai/tools/mask.h"
 #include "services/ai/tools/registry.h"
+#include <math.h>
 #include "services/ai/memory/memory.h"
 #include "services/ai/trace/trace.h"
 #include "infrastructure/repositories/ai_trace_repo_impl.h"

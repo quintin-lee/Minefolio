@@ -215,7 +215,13 @@ mf_sched_run_job_task(void* arg)
                 }
             }
 
-            /* 按需注入用户持仓上下文（最多 50 项，带缓冲区边界检查） */
+            ai_config_t*      cfg = ai_config_acquire();
+            ai_privacy_mode_t eff_mode = ai_privacy_mode_effective(
+                ai_privacy_mode_from_env(),
+                ai_privacy_mode_parse(cfg ? cfg->privacy_mode : NULL),
+                AI_PRIVACY_FULL);
+
+            /* 按需注入用户持仓上下文（最多 50 项，严格遵循 privacy_mode + PII 脱敏） */
             char holdings_ctx[4096];
             holdings_ctx[0] = '\0';
             if (with_holdings && ctx->user_id > 0) {
@@ -224,6 +230,20 @@ mf_sched_run_job_task(void* arg)
                     (csilk_db_pool_t*)ctx->pool, ctx->user_id, 1, 50, NULL, &tot_assets);
                 if (alist) {
                     size_t n = csilk_json_array_size(alist);
+                    double total_pos = 0.0;
+                    if (eff_mode == AI_PRIVACY_RATIO_ONLY) {
+                        for (size_t i = 0; i < n; i++) {
+                            csilk_json_t* a = csilk_json_array_get(alist, i);
+                            double        v = db_get_num(a, "current_value");
+                            if (v == 0.0) {
+                                v = db_get_num(a, "balance");
+                            }
+                            if (v > 0.0) {
+                                total_pos += v;
+                            }
+                        }
+                    }
+
                     size_t h_offset = 0;
                     h_offset += snprintf(holdings_ctx + h_offset,
                                          sizeof(holdings_ctx) - h_offset,
@@ -234,20 +254,58 @@ mf_sched_run_job_task(void* arg)
                         const char*   name = csilk_json_get_string(a, "name");
                         const char*   type = csilk_json_get_string(a, "asset_type");
                         const char*   ccy = csilk_json_get_string(a, "currency");
-                        double        val = db_get_num(a, "current_value");
+                        char          safe_name[128] = {0};
+                        ai_mask_pii_text(
+                            (name && name[0]) ? name : "未命名", safe_name, sizeof(safe_name));
+                        double val = db_get_num(a, "current_value");
                         if (val == 0.0) {
                             val = db_get_num(a, "balance");
                         }
                         double cost = db_get_num(a, "cost_basis");
-                        h_offset +=
-                            snprintf(holdings_ctx + h_offset,
-                                     sizeof(holdings_ctx) - h_offset,
-                                     "- %s (%s, 计价币种:%s): 当前估值/余额 %.2f, 成本 %.2f\n",
-                                     name ? name : "未命名",
-                                     type ? type : "other",
-                                     ccy ? ccy : "CNY",
-                                     val,
-                                     cost);
+
+                        if (eff_mode == AI_PRIVACY_RATIO_ONLY) {
+                            double pct =
+                                (total_pos > 0.0 && val > 0.0) ? (val * 100.0 / total_pos) : 0.0;
+                            h_offset += snprintf(holdings_ctx + h_offset,
+                                                 sizeof(holdings_ctx) - h_offset,
+                                                 "- %s (%s, 计价币种:%s): 持仓占比 %.1f%%\n",
+                                                 safe_name,
+                                                 type ? type : "other",
+                                                 ccy ? ccy : "CNY",
+                                                 pct);
+                        } else if (eff_mode == AI_PRIVACY_QUANTIZED) {
+                            double q_val = 0.0;
+                            if (isfinite(val) && val != 0.0) {
+                                double pv = pow(10.0, floor(log10(fabs(val))));
+                                double av = round(fabs(val) / pv) * pv;
+                                q_val = (val < 0.0) ? -av : av;
+                            }
+                            double q_cost = 0.0;
+                            if (isfinite(cost) && cost != 0.0) {
+                                double pc = pow(10.0, floor(log10(fabs(cost))));
+                                double ac = round(fabs(cost) / pc) * pc;
+                                q_cost = (cost < 0.0) ? -ac : ac;
+                            }
+                            h_offset +=
+                                snprintf(holdings_ctx + h_offset,
+                                         sizeof(holdings_ctx) - h_offset,
+                                         "- %s (%s, 计价币种:%s): 当前估值/余额 ~%.0f, 成本 ~%.0f\n",
+                                         safe_name,
+                                         type ? type : "other",
+                                         ccy ? ccy : "CNY",
+                                         q_val,
+                                         q_cost);
+                        } else {
+                            h_offset += snprintf(
+                                holdings_ctx + h_offset,
+                                sizeof(holdings_ctx) - h_offset,
+                                "- %s (%s, 计价币种:%s): 当前估值/余额 %.2f, 成本 %.2f\n",
+                                safe_name,
+                                type ? type : "other",
+                                ccy ? ccy : "CNY",
+                                val,
+                                cost);
+                        }
                     }
                     csilk_json_free(alist);
                 }
@@ -256,7 +314,6 @@ mf_sched_run_job_task(void* arg)
             /* 调用真实 AI Runtime：构造上下文（温度 0.5、最多 4 轮迭代）、
              * 仅开放只读工具白名单，并保存 AI 追踪记录 */
             bool           ai_ran_ok = false;
-            ai_config_t*   cfg = ai_config_acquire();
             ai_provider_t* prov = cfg ? ai_config_default_provider(cfg) : NULL;
             if (prov && prov->api_key[0] != '\0') {
                 const char* model_sel = (cfg->default_model[0]) ? cfg->default_model : "default";
@@ -265,6 +322,8 @@ mf_sched_run_job_task(void* arg)
                 ai_runtime_context_init(&rctx);
                 rctx.user_id = ctx->user_id;
                 rctx.session_id = 0;
+                csilk_json_add_string(
+                    rctx.metadata, "privacy_mode", ai_privacy_mode_to_string(eff_mode));
                 snprintf(rctx.model_name, sizeof(rctx.model_name), "%s", model_sel);
                 rctx.temperature = 0.5;
                 rctx.max_tokens = 2048;

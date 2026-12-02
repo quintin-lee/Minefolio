@@ -184,7 +184,7 @@ watch(
   async (visible) => {
     if (visible && !hasBootstrapped.value) {
       hasBootstrapped.value = true
-      await Promise.allSettled([chat.fetchModels(), chat.fetchSessions()])
+      await Promise.allSettled([chat.fetchModels(), chat.fetchSessions(), chat.fetchSettings?.()])
     }
   },
   { immediate: true },

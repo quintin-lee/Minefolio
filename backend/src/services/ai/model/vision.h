@@ -48,6 +48,16 @@ char* ai_vision_build_request_json(const char*              driver,
                                    int                      image_count,
                                    size_t*                  out_len);
 
+char* ai_vision_build_request_json_ex(const char*              driver,
+                                      const char*              model,
+                                      const char*              user_prompt,
+                                      const ai_vision_image_t* images,
+                                      int                      image_count,
+                                      ai_privacy_mode_t        privacy_mode,
+                                      size_t*                  out_len);
+
+char* ai_vision_sanitize_output_text(const char* raw_text, ai_privacy_mode_t privacy_mode);
+
 /**
  * Pure response text extractor (unit-testable without network).
  * - driver == "anthropic": joins `content[].text` where `type == "text"`.

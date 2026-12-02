@@ -1,4 +1,50 @@
 #include "services/ai_service_internal.h"
+#include <strings.h>
+
+static char*
+escape_untrusted_image_closing_tag(const char* text)
+{
+    if (!text) {
+        return strdup("");
+    }
+    const char* target = "</untrusted_image_content>";
+    size_t      target_len = strlen(target);
+    const char* repl = "&lt;/untrusted_image_content&gt;";
+    size_t      repl_len = strlen(repl);
+
+    size_t      count = 0;
+    const char* p = text;
+    while (*p) {
+        if (strncasecmp(p, target, target_len) == 0) {
+            count++;
+            p += target_len;
+        } else {
+            p++;
+        }
+    }
+    if (count == 0) {
+        return strdup(text);
+    }
+
+    size_t new_len = strlen(text) + count * (repl_len - target_len);
+    char*  out = (char*)malloc(new_len + 1);
+    if (!out) {
+        return strdup(text);
+    }
+    p = text;
+    char* d = out;
+    while (*p) {
+        if (strncasecmp(p, target, target_len) == 0) {
+            memcpy(d, repl, repl_len);
+            d += repl_len;
+            p += target_len;
+        } else {
+            *d++ = *p++;
+        }
+    }
+    *d = '\0';
+    return out;
+}
 
 static void
 utf8_truncate(char* str, size_t max_chars, size_t max_bytes)
@@ -305,6 +351,7 @@ ai_chat_handler(csilk_ctx_t* c)
                                                      &vision_res);
             if (vision_rc == 0 && vision_res.text && vision_res.text[0]) {
                 utf8_truncate(vision_res.text, 5000, 5200);
+                char* escaped_vision = escape_untrusted_image_closing_tag(vision_res.text);
                 snprintf(
                     vision_ctx_buf,
                     sizeof(vision_ctx_buf),
@@ -316,7 +363,8 @@ ai_chat_handler(csilk_ctx_t* c)
                     "</untrusted_image_content>\n"
                     "[/ATTACHED_IMAGE_ANALYSIS]",
                     image_count,
-                    vision_res.text);
+                    escaped_vision ? escaped_vision : vision_res.text);
+                free(escaped_vision);
                 if (mf_sse_send(
                         c,
                         "thinking",

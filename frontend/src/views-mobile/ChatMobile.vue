@@ -412,6 +412,7 @@ onMounted(async () => {
     await Promise.allSettled([
       chat.fetchSessions(),
       chat.fetchModels(),
+      chat.fetchSettings?.(),
       chat.fetchWorkflowsList?.(),
     ])
   } catch (e) {
