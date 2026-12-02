@@ -84,8 +84,8 @@
       <el-form-item label="日期">
         <el-date-picker
           v-model="form.transaction_date"
-          type="date"
-          value-format="YYYY-MM-DD"
+          type="datetime"
+          value-format="YYYY-MM-DD HH:mm:ss"
           :editable="false"
           style="width: 100%"
         />
@@ -112,7 +112,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { offlineApi } from '@/utils/offline-http'
 import { isOpeningPriceDeviation } from '@/utils/daily-pnl-display'
-import { localToday } from '@/utils/format'
+import { localNow, normalizeDateTime } from '@/utils/format'
 import type { Transaction, Asset, Category, TransactionType } from '@/types'
 
 const props = defineProps<{
@@ -152,7 +152,7 @@ function makeForm() {
     quantity: 0,
     fee: 0,
     currency: '',
-    transaction_date: localToday(),
+    transaction_date: localNow(),
     source_type: '' as 'income' | 'expense' | '',
     is_opening: false,
     note: '',
@@ -182,7 +182,7 @@ watch(
     form.quantity = Number(r.quantity ?? 0)
     form.fee = Number(r.fee ?? 0)
     form.currency = r.currency ?? ''
-    form.transaction_date = r.transaction_date
+    form.transaction_date = normalizeDateTime(r.transaction_date, localNow())
     form.is_opening = Boolean(r.is_opening)
     form.note = r.note ?? ''
   },

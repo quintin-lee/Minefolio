@@ -41,7 +41,7 @@ export function aggregateMonthlyReport(year: number, month: number): ExpenseMont
     cat.amount += amount
     categoryMap.set(catId, cat)
 
-    const date = String(r.expense_date ?? '')
+    const date = String(r.expense_date ?? '').slice(0, 10)
     const day = dayMap.get(date) ?? { income: 0, expense: 0 }
     if (type === 'income') day.income += amount
     else day.expense += amount

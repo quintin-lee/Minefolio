@@ -70,8 +70,8 @@
         <el-form-item label="日期">
           <el-date-picker
             v-model="form.expense_date"
-            type="date"
-            value-format="YYYY-MM-DD"
+            type="datetime"
+            value-format="YYYY-MM-DD HH:mm:ss"
             :editable="false"
             style="width: 100%"
           />
@@ -101,7 +101,7 @@ import { assetsApi } from '@/api/assets'
 import { offlineApi } from '@/utils/offline-http'
 import { receiptsApi } from '@/api/receipts'
 import { query, rowsFrom } from '@/db/local'
-import { localToday, assetLabel } from '@/utils/format'
+import { localNow, assetLabel, normalizeDateTime } from '@/utils/format'
 import { prepareCategoryTree, isIdInTree, findCategoryByName } from '@/utils/category-tree'
 import TagPicker, { type PickedTag } from '@/components/TagPicker.vue'
 import type { DailyExpense, Category, Asset } from '@/types'
@@ -128,7 +128,7 @@ const form = reactive({
   category_id: null as number | null,
   asset_id: null as number | null,
   amount: '' as string | number,
-  expense_date: localToday(),
+  expense_date: localNow(),
   note: '',
   tags: [] as PickedTag[],
 })
@@ -203,7 +203,7 @@ async function onFileSelected(e: Event) {
       const res = await receiptsApi.scan({ image: base64 })
       if (res) {
         if (res.amount > 0) form.amount = res.amount
-        if (res.date) form.expense_date = res.date
+        if (res.date) form.expense_date = normalizeDateTime(res.date, localNow())
         if (res.type) form.expense_type = res.type
         if (res.category_id && isIdInTree(categoryTree.value, Number(res.category_id))) {
           form.category_id = Number(res.category_id)
@@ -264,7 +264,7 @@ function populateForm() {
     form.category_id = Number(props.record.category_id)
     form.asset_id = Number(props.record.asset_id)
     form.amount = props.record.amount
-    form.expense_date = props.record.expense_date
+    form.expense_date = normalizeDateTime(props.record.expense_date, localNow())
     form.note = props.record.note ?? ''
     form.tags = normalizeTags(props.record.tags)
   } else {
@@ -272,7 +272,7 @@ function populateForm() {
     form.category_id = null
     form.asset_id = null
     form.amount = ''
-    form.expense_date = localToday()
+    form.expense_date = localNow()
     form.note = ''
     form.tags = []
   }

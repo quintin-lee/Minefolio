@@ -162,7 +162,13 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { transactionsApi } from '@/api/transactions'
 import { assetsApi } from '@/api/assets'
 import { useLedgerStore } from '@/stores/ledger'
-import { formatCurrency, isIncomeTransaction, localThisMonth, assetLabel } from '@/utils/format'
+import {
+  formatCurrency,
+  isIncomeTransaction,
+  localThisMonth,
+  assetLabel,
+  endOfDayBound,
+} from '@/utils/format'
 import { t } from '@/utils/locale'
 import { query, rowsFrom } from '@/db/local'
 import { offlineApi } from '@/utils/offline-http'
@@ -328,7 +334,7 @@ function loadLocalList(reset: boolean) {
   }
   if (filters.end_date) {
     where.push('t.transaction_date <= ?')
-    params.push(filters.end_date)
+    params.push(endOfDayBound(filters.end_date))
   }
   params.push(PAGE_SIZE, offset)
 

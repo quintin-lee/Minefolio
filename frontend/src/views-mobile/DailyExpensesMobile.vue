@@ -164,7 +164,7 @@ import { tagsApi } from '@/api/tags'
 import { useLedgerStore } from '@/stores/ledger'
 import { useCategoryStore } from '@/stores/category'
 import { query, rowsFrom } from '@/db/local'
-import { formatCurrency, localThisMonth } from '@/utils/format'
+import { formatCurrency, localThisMonth, endOfDayBound } from '@/utils/format'
 import { fetchAllPages } from '@/utils/pagination'
 import { t } from '@/utils/locale'
 import type { DailyExpense, ExpenseMonthly, Tag, Category } from '@/types'
@@ -297,7 +297,7 @@ function loadLocalList(reset: boolean): void {
   const { start, end } = monthRange(filters.month)
   if (start && end) {
     where.push('e.expense_date >= ? AND e.expense_date <= ?')
-    params.push(start, end)
+    params.push(start, endOfDayBound(end))
   }
   if (filters.keyword.trim()) {
     where.push("LOWER(COALESCE(e.note, '')) LIKE ?")

@@ -95,6 +95,25 @@ describe('local-first views', () => {
     ])
   })
 
+  it('groups same-day timed expense_date rows into a single daily breakdown bucket', () => {
+    seedCategories()
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, ledger_id) VALUES (?,?,?,?,?,?,?,?)',
+      [1, 10, 1, 'expense', 18, 'CNY', '2026-11-30 08:15:00', 1],
+    )
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, ledger_id) VALUES (?,?,?,?,?,?,?,?)',
+      [2, 10, 1, 'expense', 32, 'CNY', '2026-11-30 21:45:10', 1],
+    )
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, ledger_id) VALUES (?,?,?,?,?,?,?,?)',
+      [3, 11, 1, 'income', 50, 'CNY', '2026-11-30', 1],
+    )
+
+    const report = aggregateMonthlyReport(2026, 11)
+    expect(report.daily_breakdown).toEqual([{ date: '2026-11-30', income: 50, expense: 50 }])
+  })
+
   it('derives only investment holdings with approximate current value', () => {
     seedCategories()
     run(
