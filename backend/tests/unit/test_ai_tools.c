@@ -1141,6 +1141,77 @@ main(void)
         printf("[Test 14] PASS: asset_type filter and multi-ledger isolation verified\n");
     }
 
+    /* 15. Omit current_value in update_asset + Standard user confirm_proposed_transfer */
+    printf("[Test 15] Testing update_asset omitted current_value & standard user transfer...\n");
+    {
+        csilk_json_t* before_a = asset_get_raw(pool, user_id, 101);
+        assert(before_a != NULL && csilk_json_array_size(before_a) > 0);
+        double expected_val = db_get_num(csilk_json_array_get(before_a, 0), "current_value");
+        assert(expected_val > 0.0);
+        csilk_json_free(before_a);
+
+        char* prop_upd = ai_tool_dispatch(
+            ctx, "propose_update_asset", "{\"asset_id\":101,\"note\":\"仅改备注不改估值\"}");
+        assert(prop_upd != NULL && strstr(prop_upd, "\"propose_success\":true") != NULL);
+        csilk_json_t* upd_json = csilk_json_parse(prop_upd);
+        assert(upd_json != NULL);
+        const char* upd_tok = csilk_json_get_string(upd_json, "draft_token");
+        const char* upd_dargs = csilk_json_get_string(upd_json, "draft_args_json");
+        assert(upd_tok && upd_tok[0] && upd_dargs && upd_dargs[0]);
+        assert(strstr(upd_dargs, "\"current_value\"") == NULL);
+        char* conf_upd_str = make_confirm_json(upd_dargs, upd_tok, NULL, NULL);
+        free(prop_upd);
+        csilk_json_free(upd_json);
+
+        char* upd_ok = ai_tool_dispatch(ctx, "confirm_proposed_update_asset", conf_upd_str);
+        free(conf_upd_str);
+        assert(upd_ok != NULL && strstr(upd_ok, "\"success\":true") != NULL);
+        free(upd_ok);
+
+        csilk_json_t* after_a = asset_get_raw(pool, user_id, 101);
+        assert(after_a != NULL && csilk_json_array_size(after_a) > 0);
+        assert(db_get_num(csilk_json_array_get(after_a, 0), "current_value") == expected_val);
+        csilk_json_free(after_a);
+
+        /* Standard (non-admin) user transfer confirm must be allowed */
+        assert(ai_permission_get_level("confirm_proposed_transfer") == AI_PERM_WRITE);
+        assert(csilk_db_exec(pool, "INSERT INTO ledgers (id, name, owner_id) VALUES (10, '普通账本', 2)") == 0);
+        assert(csilk_db_exec(pool, "INSERT INTO categories (id, user_id, name, type, asset_type) VALUES (220, 2, '现金', 'asset', 'cash')") == 0);
+        assert(csilk_db_exec(pool, "INSERT INTO assets (id, user_id, category_id, name, current_value, currency, ledger_id) VALUES (201, 2, 220, '普通卡A', 1000.0, 'CNY', 10)") == 0);
+        assert(csilk_db_exec(pool, "INSERT INTO assets (id, user_id, category_id, name, current_value, currency, ledger_id) VALUES (202, 2, 220, '普通卡B', 200.0, 'CNY', 10)") == 0);
+
+        ai_tool_context_t* std_ctx = ai_tool_context_create(pool, 2, 22, "std_transfer_trace");
+        assert(std_ctx != NULL);
+        char* std_prop = ai_tool_dispatch(
+            std_ctx,
+            "propose_transfer",
+            "{\"amount\":250.0,\"from_asset_name\":\"普通卡A\",\"to_asset_name\":\"普通卡B\"}");
+        assert(std_prop != NULL && strstr(std_prop, "\"propose_success\":true") != NULL);
+        csilk_json_t* std_pobj = csilk_json_parse(std_prop);
+        assert(std_pobj != NULL);
+        const char* std_tok = csilk_json_get_string(std_pobj, "draft_token");
+        const char* std_dargs = csilk_json_get_string(std_pobj, "draft_args_json");
+        assert(std_tok && std_tok[0] && std_dargs && std_dargs[0]);
+        char* std_conf = make_confirm_json(std_dargs, std_tok, NULL, NULL);
+        free(std_prop);
+        csilk_json_free(std_pobj);
+
+        char* std_res = ai_tool_dispatch(std_ctx, "confirm_proposed_transfer", std_conf);
+        free(std_conf);
+        assert(std_res != NULL && strstr(std_res, "\"success\":true") != NULL);
+        free(std_res);
+        ai_tool_context_free(std_ctx);
+
+        csilk_json_t* s201 = asset_get_raw(pool, 2, 201);
+        csilk_json_t* s202 = asset_get_raw(pool, 2, 202);
+        assert(db_get_num(csilk_json_array_get(s201, 0), "current_value") == 750.0);
+        assert(db_get_num(csilk_json_array_get(s202, 0), "current_value") == 450.0);
+        csilk_json_free(s201);
+        csilk_json_free(s202);
+
+        printf("[Test 15] PASS: update_asset preserves omitted current_value & standard user transfer allowed\n");
+    }
+
     ai_tool_context_free(ctx);
     unlink(db_file);
 

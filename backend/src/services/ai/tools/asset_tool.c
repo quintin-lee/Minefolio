@@ -643,7 +643,9 @@ exec_propose_update_asset(const ai_tool_t*         tool,
     csilk_json_t* proposed_args = csilk_json_object();
     csilk_json_add_number(proposed_args, "id", (double)asset_id);
     csilk_json_add_string(proposed_args, "name", new_name);
-    csilk_json_add_number(proposed_args, "current_value", has_val ? new_val : 0.0);
+    if (has_val) {
+        csilk_json_add_number(proposed_args, "current_value", new_val);
+    }
     csilk_json_add_string(proposed_args, "currency", new_cur);
     csilk_json_add_string(proposed_args, "symbol", new_sym);
     csilk_json_add_string(proposed_args, "note", new_note);
@@ -682,13 +684,15 @@ exec_confirm_proposed_update_asset(const ai_tool_t*         tool,
         return verr;
     }
 
-    char               cv_buf[64], q_buf[64], cb_buf[64], uc_buf[64], nv_buf[64];
+    bool               has_val = (args && csilk_json_get(args, "current_value") != NULL);
+    char               cv_buf[64] = {0}, q_buf[64], cb_buf[64], uc_buf[64], nv_buf[64];
     update_asset_cmd_t cmd = {
         .user_id = ctx->user_id,
         .id = db_get_int(args, "id"),
         .name = csilk_json_get_string(args, "name"),
-        .current_value = db_get_num(args, "current_value"),
-        .current_value_str = db_get_decimal_str(args, "current_value", cv_buf, sizeof(cv_buf)),
+        .current_value = has_val ? db_get_num(args, "current_value") : 0.0,
+        .current_value_str =
+            has_val ? db_get_decimal_str(args, "current_value", cv_buf, sizeof(cv_buf)) : NULL,
         .currency = csilk_json_get_string(args, "currency"),
         .symbol = csilk_json_get_string(args, "symbol"),
         .note = csilk_json_get_string(args, "note"),
