@@ -54,12 +54,35 @@ ai_memory_build_messages_budgeted(const char*         system_prompt,
 
     /* 3. 历史摘要 system 消息（滑动窗口之前注入） */
     if (summary_text && summary_text[0]) {
+        char safe_summary[3840];
+        size_t slen = strlen(summary_text);
+        if (slen >= sizeof(safe_summary)) {
+            slen = sizeof(safe_summary) - 1;
+            size_t i = slen;
+            while (i > 0 && ((unsigned char)summary_text[i - 1] & 0xC0) == 0x80) {
+                i--;
+            }
+            if (i < slen && i > 0) {
+                unsigned char lead = (unsigned char)summary_text[i - 1];
+                size_t        expected = ((lead & 0xE0) == 0xC0)
+                                             ? 2
+                                             : (((lead & 0xF0) == 0xE0) ? 3 : (((lead & 0xF8) == 0xF0) ? 4 : 1));
+                if (slen - (i - 1) < expected) {
+                    slen = i - 1;
+                }
+            } else if (i == slen && (unsigned char)summary_text[slen - 1] >= 0xC0) {
+                slen--;
+            }
+        }
+        memcpy(safe_summary, summary_text, slen);
+        safe_summary[slen] = '\0';
+
         char          combined[4096];
         csilk_json_t* sum_msg = csilk_json_object();
         snprintf(combined,
                  sizeof(combined),
                  "[历史对话摘要]\n%s\n[摘要结束]\n请结合以上摘要与后续对话上下文回答。",
-                 summary_text);
+                 safe_summary);
         csilk_json_add_string(sum_msg, "role", "system");
         csilk_json_add_string(sum_msg, "content", combined);
         csilk_json_array_append(messages, sum_msg);

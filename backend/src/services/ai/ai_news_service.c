@@ -321,6 +321,83 @@ static int ai_news_execute_analysis(csilk_db_pool_t* pool,
                                     int64_t          report_id);
 void*      ai_news_execute_analysis_wrapper(void* p);
 
+static void
+ai_news_build_summary(const char* markdown, char* out, size_t cap)
+{
+    if (!out || cap == 0) {
+        return;
+    }
+    out[0] = '\0';
+    if (!markdown || !markdown[0]) {
+        return;
+    }
+    const char* p = markdown;
+    while (*p == '#' || *p == '*' || *p == '>' || *p == '-' || *p == ' ' || *p == '\t' ||
+           *p == '\r' || *p == '\n') {
+        p++;
+    }
+    size_t j = 0;
+    size_t max_bytes = (cap > 4) ? (cap - 4) : 0;
+    bool   last_space = false;
+    bool   truncated = false;
+    while (*p != '\0') {
+        unsigned char c = (unsigned char)*p;
+        if (c == '\r' || c == '\n' || c == '\t' || c == ' ') {
+            if (!last_space && j > 0) {
+                if (j + 1 > max_bytes) {
+                    truncated = true;
+                    break;
+                }
+                out[j++] = ' ';
+                last_space = true;
+            }
+            p++;
+            continue;
+        }
+        if ((c == '#' || c == '*') && (last_space || j == 0)) {
+            p++;
+            continue;
+        }
+        size_t clen = 1;
+        if ((c & 0x80) == 0) {
+            clen = 1;
+        } else if ((c & 0xE0) == 0xC0) {
+            clen = 2;
+        } else if ((c & 0xF0) == 0xE0) {
+            clen = 3;
+        } else if ((c & 0xF8) == 0xF0) {
+            clen = 4;
+        }
+        bool ok = true;
+        for (size_t k = 1; k < clen; k++) {
+            if (p[k] == '\0' || ((unsigned char)p[k] & 0xC0) != 0x80) {
+                ok = false;
+                break;
+            }
+        }
+        if (!ok) {
+            p++;
+            continue;
+        }
+        if (j + clen > max_bytes) {
+            truncated = true;
+            break;
+        }
+        memcpy(out + j, p, clen);
+        j += clen;
+        p += clen;
+        last_space = false;
+    }
+    while (j > 0 && out[j - 1] == ' ') {
+        j--;
+    }
+    if (truncated && j + 3 < cap) {
+        memcpy(out + j, "...", 3);
+        j += 3;
+    }
+    out[j] = '\0';
+}
+
 /**
  * @brief 执行单次用户持仓脱敏分析并更新报告状态 (Stage 2)
  */
@@ -394,9 +471,24 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
     ai_news_mask_portfolio(raw_assets, &masked_portfolio, &total_val);
 
     char* holdings_snapshot_str = NULL;
+    char* affected_assets_str = NULL;
     if (masked_portfolio && csilk_json_array_size(masked_portfolio) > 0) {
         size_t hlen = 0;
         holdings_snapshot_str = csilk_json_serialize(masked_portfolio, &hlen);
+
+        csilk_json_t* affected_arr = csilk_json_array();
+        if (affected_arr) {
+            size_t mn = csilk_json_array_size(masked_portfolio);
+            for (size_t i = 0; i < mn; i++) {
+                const csilk_json_t* item = csilk_json_array_get(masked_portfolio, i);
+                const char*         aname = item ? csilk_json_get_string(item, "name") : NULL;
+                if (aname && aname[0]) {
+                    csilk_json_array_append(affected_arr, csilk_json_string_new(aname));
+                }
+            }
+            affected_assets_str = csilk_json_serialize(affected_arr, NULL);
+            csilk_json_free(affected_arr);
+        }
     }
 
     /* 4. 构建 Prompt：仅传入宏观资讯与已脱敏的持仓百分比 */
@@ -437,10 +529,16 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
     ctx.temperature = 0.3;
     ctx.max_tokens = 2048;
 
+    char model_used[128] = {0};
     {
         ai_config_t* acfg = ai_config_acquire();
         if (acfg && acfg->default_model[0]) {
             snprintf(ctx.model_name, sizeof(ctx.model_name), "%s", acfg->default_model);
+            snprintf(model_used,
+                     sizeof(model_used),
+                     "%.*s",
+                     (int)(sizeof(model_used) - 1),
+                     acfg->default_model);
         }
         if (acfg) {
             ai_config_release(acfg);
@@ -463,11 +561,16 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
     ai_runtime_result_t res = ai_runtime_execute(pool, &ctx, &trace);
     ai_runtime_context_free(&ctx);
 
+    if (trace && trace->model[0]) {
+        snprintf(model_used, sizeof(model_used), "%.*s", (int)(sizeof(model_used) - 1), trace->model);
+    }
+
     char id_str[32];
     snprintf(id_str, sizeof(id_str), "%lld", (long long)report_id);
     char did_str[32];
     snprintf(did_str, sizeof(did_str), "%lld", (long long)digest_id);
     const char* snapshot_to_save = holdings_snapshot_str ? holdings_snapshot_str : "[]";
+    const char* affected_to_save = affected_assets_str ? affected_assets_str : "[]";
 
     if (res.status.code != AI_RUNTIME_ERR_OK || !res.final_content) {
         const char* err_msg = res.status.detail[0] ? res.status.detail : res.status.message;
@@ -478,26 +581,47 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
             (const char*[]){err_msg, snapshot_to_save, did_str, id_str, uid_str, NULL});
         free(res.final_content);
         free(holdings_snapshot_str);
+        free(affected_assets_str);
         if (trace) {
             ai_trace_destroy(trace);
         }
         return -1;
     }
 
-    /* 5. 更新用户报告为 done 并持久化 holdings_snapshot 和 digest_id */
+    /* 5. 更新用户报告为 done 并持久化元数据、holdings_snapshot、affected_assets 和 digest_id */
     char title_buf[128];
     snprintf(title_buf, sizeof(title_buf), "每日市场脉搏 — %s", date_str);
 
+    char summary_buf[168];
+    ai_news_build_summary(res.final_content, summary_buf, sizeof(summary_buf));
+
+    char   cost_buf[32] = "0.0";
+    double cost_val =
+        (res.stats.total_cost > 0.0) ? res.stats.total_cost : (trace ? trace->cost_usd : 0.0);
+    if (cost_val > 0.0) {
+        snprintf(cost_buf, sizeof(cost_buf), "%.6f", cost_val);
+    }
+
     csilk_db_exec_param(
         pool,
-        "UPDATE ai_news_reports SET title=?, analysis=?, holdings_snapshot=?, digest_id=?, "
-        "status='done' "
+        "UPDATE ai_news_reports SET title=?, summary=?, analysis=?, holdings_snapshot=?, "
+        "affected_assets=?, digest_id=?, model_used=?, token_cost=?, status='done' "
         "WHERE id=? AND user_id=?",
-        (const char*[]){
-            title_buf, res.final_content, snapshot_to_save, did_str, id_str, uid_str, NULL});
+        (const char*[]){title_buf,
+                        summary_buf,
+                        res.final_content,
+                        snapshot_to_save,
+                        affected_to_save,
+                        did_str,
+                        model_used,
+                        cost_buf,
+                        id_str,
+                        uid_str,
+                        NULL});
 
     free(res.final_content);
     free(holdings_snapshot_str);
+    free(affected_assets_str);
     if (trace) {
         ai_trace_destroy(trace);
     }

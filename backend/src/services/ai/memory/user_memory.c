@@ -81,6 +81,44 @@ ai_user_memory_normalize_key(const char* raw_key,
     }
 }
 
+static size_t
+utf8_safe_prefix_len(const char* buf, size_t len)
+{
+    if (!buf || len == 0) {
+        return 0;
+    }
+    size_t i = len;
+    /* 回退尾部所有 UTF-8 延续字节 (10xxxxxx) */
+    while (i > 0 && ((unsigned char)buf[i - 1] & 0xC0) == 0x80) {
+        i--;
+    }
+    if (i < len) {
+        /* 存在截断位置前面的首字节，检查其声明的多字节长度是否完整 */
+        if (i == 0) {
+            return 0;
+        }
+        unsigned char lead = (unsigned char)buf[i - 1];
+        size_t        expected = 1;
+        if ((lead & 0xE0) == 0xC0) {
+            expected = 2;
+        } else if ((lead & 0xF0) == 0xE0) {
+            expected = 3;
+        } else if ((lead & 0xF8) == 0xF0) {
+            expected = 4;
+        }
+        if (len - (i - 1) < expected) {
+            return i - 1;
+        }
+        return len;
+    }
+    /* 无尾随延续字节时，仍需检查最后一个字节是否为孤立的多字节首字节 (>= 0xC0) */
+    unsigned char last = (unsigned char)buf[len - 1];
+    if (last >= 0xC0) {
+        return len - 1;
+    }
+    return len;
+}
+
 void
 ai_user_memory_sanitize_text(const char* in, char* out, size_t out_sz)
 {
@@ -125,6 +163,7 @@ ai_user_memory_sanitize_text(const char* in, char* out, size_t out_sz)
         buf[j++] = (char)c;
         prev_space = false;
     }
+    j = utf8_safe_prefix_len(buf, j);
     while (j > 0 && buf[j - 1] == ' ') {
         j--;
     }

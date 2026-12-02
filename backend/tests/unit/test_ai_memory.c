@@ -410,6 +410,60 @@ test_budgeted_history_and_topk_memory(csilk_db_pool_t* pool)
     printf("  [OK] budgeted history pruning & Top-K memory retrieval passed\n");
 }
 
+static bool
+is_valid_utf8(const char* s)
+{
+    const unsigned char* p = (const unsigned char*)s;
+    while (*p) {
+        if (*p < 0x80) {
+            p += 1;
+        } else if ((*p & 0xE0) == 0xC0) {
+            if ((p[1] & 0xC0) != 0x80) return false;
+            p += 2;
+        } else if ((*p & 0xF0) == 0xE0) {
+            if ((p[1] & 0xC0) != 0x80 || (p[2] & 0xC0) != 0x80) return false;
+            p += 3;
+        } else if ((*p & 0xF8) == 0xF0) {
+            if ((p[1] & 0xC0) != 0x80 || (p[2] & 0xC0) != 0x80 || (p[3] & 0xC0) != 0x80) return false;
+            p += 4;
+        } else {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void
+test_utf8_safe_truncation(void)
+{
+    printf("Testing UTF-8 safe truncation in user_memory and memory summary...\n");
+    const char* cjk = "中文财务偏好设置与风险控制规则";
+    for (size_t sz = 2; sz <= 20; sz++) {
+        char buf[32];
+        memset(buf, 'X', sizeof(buf));
+        ai_user_memory_sanitize_text(cjk, buf, sz);
+        assert(strlen(buf) < sz);
+        assert(is_valid_utf8(buf));
+    }
+
+    /* Huge UTF-8 summary should produce valid JSON string inside ai_memory_build_messages_budgeted */
+    char huge_sum[4050];
+    size_t off = 0;
+    while (off + 3 < sizeof(huge_sum) - 1) {
+        memcpy(huge_sum + off, "财", 3);
+        off += 3;
+    }
+    huge_sum[off] = '\0';
+    csilk_json_t* msgs = ai_memory_build_messages_budgeted("sys", NULL, "hi", 10, 4096, huge_sum, NULL);
+    assert(msgs != NULL && csilk_json_array_size(msgs) >= 2);
+    const csilk_json_t* sum_msg = csilk_json_array_get(msgs, 1);
+    const char*         sum_txt = csilk_json_get_string(sum_msg, "content");
+    assert(sum_txt != NULL && is_valid_utf8(sum_txt));
+    assert(strstr(sum_txt, "[摘要结束]") != NULL);
+    csilk_json_free(msgs);
+    printf("  [OK] UTF-8 safe memory truncation passed\n");
+}
+
 int
 main(void)
 {
@@ -420,6 +474,7 @@ main(void)
     test_memory_tools(pool);
     test_budgets_and_insight_linkage(pool);
     test_budgeted_history_and_topk_memory(pool);
+    test_utf8_safe_truncation();
 
     csilk_db_pool_free(pool);
     unlink(TEST_DB_PATH);
