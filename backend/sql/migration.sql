@@ -163,7 +163,7 @@ CREATE TABLE IF NOT EXISTS daily_expenses (
     expense_type TEXT NOT NULL CHECK(expense_type IN ('expense', 'income')),
     amount       DECIMAL(18,2) NOT NULL,
     currency     TEXT DEFAULT 'CNY',
-    expense_date DATE NOT NULL,
+    expense_date TIMESTAMP NOT NULL,
     note         TEXT,
     created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
