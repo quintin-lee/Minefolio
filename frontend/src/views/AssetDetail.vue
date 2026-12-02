@@ -143,7 +143,7 @@
             max-height="400"
             style="width: 100%; min-width: 540px"
           >
-            <el-table-column prop="transaction_date" label="日期" width="104" />
+            <el-table-column prop="transaction_date" label="日期" width="160" />
             <el-table-column prop="transaction_type" label="类型" width="108">
               <template #default="{ row }">
                 <span>{{ row.transaction_type }}</span>

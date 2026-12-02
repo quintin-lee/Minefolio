@@ -75,7 +75,7 @@ import { assetsApi } from '@/api/assets'
 import { confirmAction as confirmAiAction } from '@/api/ai'
 import { useCategoryStore } from '@/stores/category'
 import { useChatStore } from '@/stores/chat'
-import { localToday } from '@/utils/format'
+import { localNow, normalizeDateTime } from '@/utils/format'
 import { emitDataUpdated, mapActionTypeToDomains } from '@/utils/data-events'
 import { ACTION_UI_META, type ActionType } from '@/utils/normalize-action'
 import ActionCardDiffSection from '@/components/chat/ActionCardDiffSection.vue'
@@ -197,7 +197,7 @@ const form = reactive({
   asset_id: Number(props.actionData.data.asset_id) || undefined,
   from_asset_id: Number(props.actionData.data.from_asset_id) || undefined,
   to_asset_id: Number(props.actionData.data.to_asset_id) || undefined,
-  date: props.actionData.data.date || localToday(),
+  date: normalizeDateTime(props.actionData.data.date, localNow()),
   fee: Number(props.actionData.data.fee) || 0,
   note: props.actionData.data.note || '',
 })

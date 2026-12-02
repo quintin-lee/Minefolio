@@ -4,7 +4,10 @@ import {
   formatSigned,
   formatDate,
   localToday,
+  localNow,
   localThisMonth,
+  normalizeDateTime,
+  endOfDayBound,
 } from '@/utils/format'
 import i18n from '@/composables/useI18n'
 
@@ -72,6 +75,20 @@ describe('local date helpers', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date(2026, 8, 7, 0, 30))
     expect(localToday()).toBe('2026-09-07')
+    expect(localNow()).toBe('2026-09-07 00:30:00')
     expect(localThisMonth()).toBe('2026-09')
+  })
+
+  it('normalizes date-only, ISO T, and empty values for datetime pickers', () => {
+    expect(normalizeDateTime('2026-10-01', 'fallback')).toBe('2026-10-01 00:00:00')
+    expect(normalizeDateTime('2026-10-01T14:35:20Z', 'fallback')).toBe('2026-10-01 14:35:20')
+    expect(normalizeDateTime('2026-10-01 09:05:00', 'fallback')).toBe('2026-10-01 09:05:00')
+    expect(normalizeDateTime('', 'fallback')).toBe('fallback')
+    expect(normalizeDateTime(null, 'fallback')).toBe('fallback')
+  })
+
+  it('normalizes inclusive end-of-day bounds for offline SQLite queries', () => {
+    expect(endOfDayBound('2026-10-31')).toBe('2026-10-31 23:59:59')
+    expect(endOfDayBound('2026-10-31 12:00:00')).toBe('2026-10-31 12:00:00')
   })
 })

@@ -112,8 +112,8 @@
           <el-form-item label="记账日期" prop="expense_date">
             <el-date-picker
               v-model="form.expense_date"
-              type="date"
-              value-format="YYYY-MM-DD"
+              type="datetime"
+              value-format="YYYY-MM-DD HH:mm:ss"
               placeholder="选择记账日期"
               style="width: 100%"
             />
@@ -177,7 +177,7 @@ import { dailyExpensesApi } from '@/api/daily_expenses'
 import { assetsApi } from '@/api/assets'
 import { getSettings } from '@/api/ai'
 import { useCategoryStore } from '@/stores/category'
-import { localToday, assetLabel } from '@/utils/format'
+import { localNow, assetLabel, normalizeDateTime } from '@/utils/format'
 import { isMobileMode } from '@/utils/http'
 import type { Category, Asset } from '@/types'
 import type { FormInstance, FormRules } from 'element-plus'
@@ -213,7 +213,7 @@ const formRef = ref<FormInstance>()
 const form = reactive({
   expense_type: 'expense' as 'expense' | 'income',
   amount: 0,
-  expense_date: localToday(),
+  expense_date: localNow(),
   category_id: null as number | null,
   asset_id: null as number | null,
   counterparty: '',
@@ -381,7 +381,7 @@ async function processImageBase64(base64: string, seq = ++scanSeq) {
     if (isUnmounted || seq !== scanSeq) return
     if (res) {
       form.amount = Number(res.amount) || 0
-      form.expense_date = res.date || localToday()
+      form.expense_date = normalizeDateTime(res.date, localNow())
       form.expense_type = res.type === 'income' ? 'income' : 'expense'
       form.counterparty = res.counterparty || ''
       form.note = [res.counterparty, res.description].filter(Boolean).join(' - ')
@@ -545,7 +545,7 @@ async function loadData() {
 function resetFormState() {
   form.expense_type = 'expense'
   form.amount = 0
-  form.expense_date = localToday()
+  form.expense_date = localNow()
   form.category_id = null
   form.asset_id = null
   form.counterparty = ''

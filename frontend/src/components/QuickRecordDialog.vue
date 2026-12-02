@@ -89,9 +89,9 @@
       <el-form-item label="日期" prop="date">
         <el-date-picker
           v-model="form.date"
-          type="date"
+          type="datetime"
           placeholder="选择日期"
-          value-format="YYYY-MM-DD"
+          value-format="YYYY-MM-DD HH:mm:ss"
           style="width: 100%"
         />
       </el-form-item>
@@ -122,7 +122,7 @@ import { assetsApi } from '@/api/assets'
 import { dailyExpensesApi } from '@/api/daily_expenses'
 import { transactionsApi } from '@/api/transactions'
 import { useCategoryStore } from '@/stores/category'
-import { formatCurrency, localToday, assetLabel } from '@/utils/format'
+import { formatCurrency, localNow, assetLabel } from '@/utils/format'
 import { emitDataUpdated } from '@/utils/data-events'
 import { maskAmountText } from '@/stores/display-settings'
 import type { Asset } from '@/types'
@@ -152,14 +152,14 @@ const form = reactive({
   asset_id: undefined as number | undefined,
   target_asset_id: undefined as number | undefined,
   category_id: undefined as number | undefined,
-  date: localToday(),
+  date: localNow(),
   note: '',
 })
 
 // 该对话框常驻在 Layout 中（非 v-if），打开时刷新日期和资产列表，避免余额与日期过期。
 watch(visible, (val) => {
   if (val) {
-    form.date = localToday()
+    form.date = localNow()
     loadAssets()
   }
 })
@@ -222,7 +222,7 @@ async function handleSubmit() {
           linked_asset_id: form.target_asset_id,
           transaction_type: 'transfer_out',
           amount: form.amount!,
-          transaction_date: `${form.date} 12:00:00`,
+          transaction_date: form.date.length === 10 ? `${form.date} 12:00:00` : form.date,
           currency: selectedAsset?.currency || 'CNY',
           category_id: 0,
           note: form.note || '账户间转账',

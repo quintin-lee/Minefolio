@@ -79,8 +79,8 @@
       <el-form-item label="日期" prop="expense_date">
         <el-date-picker
           :model-value="form.expense_date"
-          type="date"
-          value-format="YYYY-MM-DD"
+          type="datetime"
+          value-format="YYYY-MM-DD HH:mm:ss"
           style="width: 100%"
           @update:model-value="emit('update-field', 'expense_date', $event || '')"
         />

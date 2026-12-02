@@ -51,7 +51,7 @@ export const dailyExpensesApi = {
    * @param data.expense_type 类型 ('expense' | 'income')
    * @param data.category_id 分类 ID
    * @param data.asset_id 扣款/入账资产账户 ID (可选)
-   * @param data.expense_date 发生日期 (YYYY-MM-DD)
+   * @param data.expense_date 发生时间 (YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss)
    * @param data.currency 币种代码 (默认 CNY)
    * @param data.note 备注说明 (可选)
    * @param data.tags 关联标签列表 (可选)

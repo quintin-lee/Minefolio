@@ -4,7 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { dailyExpensesApi } from '@/api/daily_expenses'
 import { assetsApi } from '@/api/assets'
 import { useCategoryStore } from '@/stores/category'
-import { localThisMonth, localToday } from '@/utils/format'
+import { localThisMonth, localToday, localNow, normalizeDateTime } from '@/utils/format'
 import { findCategoryPath, isIdInTree, prepareCategoryTree } from '@/utils/category-tree'
 import { usePageCopilotContext } from '@/composables/usePageCopilotContext'
 import { useDataRefresh } from '@/composables/useDataRefresh'
@@ -233,7 +233,7 @@ export function useDailyExpensesPage(options: { tableRef: Ref<any> }) {
             category_id: catId,
             asset_id: Number(expense.asset_id),
             amount: Number(expense.amount),
-            expense_date: expense.expense_date,
+            expense_date: normalizeDateTime(expense.expense_date, localNow()),
             note: expense.note,
             tags: normalizeExpenseTags(expense.tags),
             _catPath: catPath.length ? catPath : catId ? [catId] : [],
@@ -243,7 +243,7 @@ export function useDailyExpensesPage(options: { tableRef: Ref<any> }) {
             category_id: null,
             asset_id: null,
             amount: 0,
-            expense_date: localToday(),
+            expense_date: localNow(),
             note: '',
             tags: [],
             _catPath: [],

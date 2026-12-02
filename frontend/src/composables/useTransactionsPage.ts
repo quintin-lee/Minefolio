@@ -4,7 +4,14 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { transactionsApi } from '@/api/transactions'
 import { assetsApi } from '@/api/assets'
 import { useCategoryStore } from '@/stores/category'
-import { assetLabel, formatCurrency, localThisMonth, localToday } from '@/utils/format'
+import {
+  assetLabel,
+  formatCurrency,
+  localThisMonth,
+  localToday,
+  localNow,
+  normalizeDateTime,
+} from '@/utils/format'
 import { maskAmountText } from '@/stores/display-settings'
 import { findCategoryPath, prepareCategoryTree } from '@/utils/category-tree'
 import { exportChartCsv } from '@/utils/chart-export'
@@ -120,7 +127,7 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
     quantity: 0,
     price_per_unit: 0,
     fee: 0,
-    transaction_date: localToday(),
+    transaction_date: localNow(),
     note: '',
     category_id: null,
     currency: 'CNY',
@@ -399,7 +406,7 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
             quantity: Number(txn.quantity) || 0,
             price_per_unit: Number(txn.price_per_unit) || 0,
             fee: Number(txn.fee) || 0,
-            transaction_date: txn.transaction_date || localToday(),
+            transaction_date: normalizeDateTime(txn.transaction_date, localNow()),
             note: txn.note || '',
             category_id: parsedCatId,
             currency: cur,
@@ -414,7 +421,7 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
             quantity: 0,
             price_per_unit: 0,
             fee: 0,
-            transaction_date: localToday(),
+            transaction_date: localNow(),
             note: '',
             category_id: null,
             currency: 'CNY',

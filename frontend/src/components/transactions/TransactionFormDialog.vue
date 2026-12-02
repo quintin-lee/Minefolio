@@ -258,8 +258,8 @@
             <el-form-item label="交易日期" prop="transaction_date">
               <el-date-picker
                 :model-value="form.transaction_date"
-                type="date"
-                value-format="YYYY-MM-DD"
+                type="datetime"
+                value-format="YYYY-MM-DD HH:mm:ss"
                 style="width: 100%"
                 placeholder="选择日期"
                 @update:model-value="emit('update-field', 'transaction_date', $event || '')"

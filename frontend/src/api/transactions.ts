@@ -61,7 +61,7 @@ export const transactionsApi = {
    * @param data.price_per_unit 成交单价 (可选)
    * @param data.quantity 交易份额/数量 (可选)
    * @param data.fee 手续费金额 (可选，若大于 0 则自动插入子关联交易并扣减资金账户)
-   * @param data.transaction_date 交易发生时间 (YYYY-MM-DD)
+   * @param data.transaction_date 交易发生时间 (YYYY-MM-DD 或 YYYY-MM-DD HH:mm:ss)
    * @param data.note 备注说明 (可选)
    * @returns 空响应
    */

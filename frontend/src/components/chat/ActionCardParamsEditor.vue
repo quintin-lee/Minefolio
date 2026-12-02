@@ -70,8 +70,8 @@
       <label>日期</label>
       <el-date-picker
         :model-value="form.date"
-        type="date"
-        value-format="YYYY-MM-DD"
+        type="datetime"
+        value-format="YYYY-MM-DD HH:mm:ss"
         :disabled="isReadonly"
         class="full-width"
         placeholder="日期"
@@ -148,8 +148,8 @@
       <label>转账日期</label>
       <el-date-picker
         :model-value="form.date"
-        type="date"
-        value-format="YYYY-MM-DD"
+        type="datetime"
+        value-format="YYYY-MM-DD HH:mm:ss"
         :disabled="isReadonly"
         class="full-width"
         @update:model-value="updateField('date', $event || '')"

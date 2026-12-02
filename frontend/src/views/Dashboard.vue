@@ -148,7 +148,7 @@
             </template>
             <div class="stream-table-wrap">
               <el-table :data="recentExpenses" size="small" height="100%" class="stream-table">
-                <el-table-column prop="expense_date" label="日期" width="100" />
+                <el-table-column prop="expense_date" label="日期" width="160" />
                 <el-table-column prop="category_name" label="分类" width="110">
                   <template #default="{ row }">
                     <span class="stream-category-pill">{{ row.category_name || '未分类' }}</span>

@@ -112,6 +112,39 @@ export function localToday(): string {
 }
 
 /**
+ * 取本地时区的当前时间字符串 (YYYY-MM-DD HH:mm:ss)。
+ *
+ * 与 localToday() 一样基于本地时间构造，避免 toISOString() 的 UTC 偏移问题。
+ * 用于新建记账记录的默认业务时间；后端按前 10 位做按天分组/筛选。
+ * @example localNow() // "2026-09-07 14:35:20"（本地时区）
+ */
+export function localNow(): string {
+  const d = new Date()
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+
+/**
+ * 将历史 YYYY-MM-DD、ISO T 分隔或空日期归一化为 YYYY-MM-DD HH:mm:ss，
+ * 确保 Element Plus `<el-date-picker type="datetime" value-format="YYYY-MM-DD HH:mm:ss">`
+ * 能正确解析历史无时间字段与 OCR/AI 返回的日期字符串。
+ */
+export function normalizeDateTime(val?: string | null, fallback = localNow()): string {
+  const s = (val ?? '').trim()
+  if (!s) return fallback
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return `${s} 00:00:00`
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(s)) return s.slice(0, 19).replace('T', ' ')
+  return s
+}
+
+/**
+ * 为闭区间日期筛选上界补齐当日结束时间 `23:59:59`，避免离线 sql.js 查询漏掉当日带时分秒的记录。
+ */
+export function endOfDayBound(date: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) ? `${date} 23:59:59` : date
+}
+
+/**
  * 取本地时区的“本月”前缀 (YYYY-MM)。
  * @example localThisMonth() // "2026-09"（本地时区）
  */

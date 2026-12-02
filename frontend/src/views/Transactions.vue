@@ -97,7 +97,7 @@
             @selection-change="handleSelectionChange"
           >
             <el-table-column type="selection" width="42" align="center" />
-            <el-table-column prop="transaction_date" label="日期" width="104" />
+            <el-table-column prop="transaction_date" label="日期" width="160" />
             <el-table-column
               prop="asset_name"
               label="账户资产"
