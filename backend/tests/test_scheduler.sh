@@ -8,6 +8,7 @@ PORT=${MINEFOLIO_PORT:-18099}
 db_init_context "$PORT" "scheduler"
 BASE="http://127.0.0.1:${PORT}/api"
 TMP_DIR=$(mktemp -d)
+export AI_CONFIG="$TMP_DIR/ai_empty.json"
 DB_PATH="$DB_FILE"
 export MINEFOLIO_JWT_SECRET="test_secret_for_scheduler_suite"
 export TEST_JWT_SECRET="$MINEFOLIO_JWT_SECRET"

@@ -71,3 +71,53 @@ const scheduler_push_hooks_t* mf_sched_get_push_hooks(void);
 atomic_int* mf_sched_ai_jobs_running_ptr(void);
 /** AI 任务入口：由线程池工作线程调用，完整执行一次定时任务 */
 void mf_sched_run_job_task(void* arg);
+
+/** 构建结构化周期报表的真实 Markdown 内容与摘要（读取持仓总览、前十大持仓、本月/近7日收支） */
+void mf_sched_build_structured_report(void*       pool,
+                                      int64_t     user_id,
+                                      const char* job_name,
+                                      const char* trigger_reason,
+                                      const char* now_str,
+                                      const char* payload_cfg,
+                                      char*       out_md,
+                                      size_t      md_cap,
+                                      char*       out_summary,
+                                      size_t      summary_cap);
+
+/** 执行系统内置 handler 并输出包含真实业务结果的 Markdown 内容与摘要 */
+void mf_sched_build_builtin_result(void*       pool,
+                                   const char* handler,
+                                   int64_t     user_id,
+                                   const char* trigger_reason,
+                                   const char* now_str,
+                                   char*       out_md,
+                                   size_t      md_cap,
+                                   char*       out_summary,
+                                   size_t      summary_cap);
+
+/** 为系统级广播任务中的单个接收用户生成租户隔离的明细附注（如行情同步/定投计划）；返回 true 表示已写入 out_md */
+bool mf_sched_build_builtin_user_result(void*       pool,
+                                        const char* handler,
+                                        int64_t     target_user_id,
+                                        const char* base_markdown,
+                                        char*       out_md,
+                                        size_t      md_cap);
+
+/** 从数据库读取全球大盘指数并追加为 Markdown 表格与摘要（纯 DB 读取，供测试与内置任务复用） */
+int mf_sched_format_indices_markdown(void*       pool,
+                                     const char* trigger_reason,
+                                     const char* now_str,
+                                     int         synced_hint,
+                                     char*       out_md,
+                                     size_t      md_cap,
+                                     char*       out_summary,
+                                     size_t      summary_cap);
+
+/** 从数据库/缓存读取实时外汇牌价并追加为 Markdown 表格与摘要（纯只读，供测试与内置任务复用） */
+int mf_sched_format_forex_markdown(void*       pool,
+                                   const char* trigger_reason,
+                                   const char* now_str,
+                                   char*       out_md,
+                                   size_t      md_cap,
+                                   char*       out_summary,
+                                   size_t      summary_cap);

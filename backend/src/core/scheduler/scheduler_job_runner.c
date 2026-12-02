@@ -31,16 +31,9 @@
  * @param err_cap         错误缓冲区容量
  */
 static void
-deliver_to_user_channel(void*         pool,
-                        int64_t       user_id,
-                        int64_t       log_id,
-                        csilk_json_t* ch,
-                        const char*   title,
-                        const char*   markdown_body,
-                        char*         out_status,
-                        size_t        out_status_cap,
-                        char*         err_buf,
-                        size_t        err_cap)
+deliver_to_user_channel(void* pool, int64_t user_id, int64_t log_id, csilk_json_t* ch,
+                        const char* title, const char* markdown_body, char* out_status,
+                        size_t out_status_cap, char* err_buf, size_t err_cap)
 {
     snprintf(out_status, out_status_cap, "none");
     if (!ch || db_get_int(ch, "is_active") != 1) {
@@ -64,11 +57,8 @@ deliver_to_user_channel(void*         pool,
                 .err_buf = err_buf,
                 .err_cap = err_cap,
             };
-            if (mf_sched_get_push_hooks()->enqueue(pool, &args) == 0) {
-                snprintf(out_status, out_status_cap, "queued");
-            } else {
-                snprintf(out_status, out_status_cap, "failed");
-            }
+            snprintf(out_status, out_status_cap, "%s",
+                     mf_sched_get_push_hooks()->enqueue(pool, &args) == 0 ? "queued" : "failed");
         } else {
             snprintf(out_status, out_status_cap, "failed");
         }
@@ -90,6 +80,58 @@ deliver_to_user_channel(void*         pool,
     if (sk) {
         snprintf(cfg.secret_key, sizeof(cfg.secret_key), "%s", sk);
     }
+    int prc = wechat_push_service_send(
+        &cfg, (title && title[0]) ? title : "Minefolio 提醒", markdown_body, err_buf, err_cap);
+    snprintf(out_status, out_status_cap, "%s", prc == 0 ? "sent" : "failed");
+}
+
+static void
+build_log_output(const char* summary, const char* markdown, char* out, size_t cap)
+{
+    if (!out || cap == 0) {
+        return;
+    }
+    out[0] = '\0';
+    const char* sum = (summary && summary[0]) ? summary : "";
+    const char* md = (markdown && markdown[0]) ? markdown : "";
+    int         written = (sum[0] && md[0]) ? snprintf(out, cap, "%s\n\n%s", sum, md)
+                                            : snprintf(out, cap, "%s", sum[0] ? sum : md);
+    if (written > 0 && (size_t)written >= cap) {
+        size_t len = cap - 1;
+        while (len > 0 && (((unsigned char)out[len] & 0xC0) == 0x80)) {
+            len--;
+        }
+        out[len] = '\0';
+    }
+}
+
+static void
+deliver_custom_webhook(const char* delivery_cfg, const char* title, const char* markdown_body,
+                       char* out_status, size_t out_status_cap, char* err_buf, size_t err_cap)
+{
+    snprintf(out_status, out_status_cap, "failed");
+    if (!delivery_cfg || !delivery_cfg[0]) {
+        snprintf(err_buf, err_cap, "custom_webhook missing delivery_config");
+        return;
+    }
+    csilk_json_t* djson = csilk_json_parse(delivery_cfg);
+    if (!djson) {
+        snprintf(err_buf, err_cap, "custom_webhook invalid delivery_config JSON");
+        return;
+    }
+    const char* wu = csilk_json_get_string(djson, "webhook_url");
+    if (!wu || !wu[0]) {
+        csilk_json_free(djson);
+        snprintf(err_buf, err_cap, "custom_webhook missing webhook_url");
+        return;
+    }
+    push_channel_config_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    snprintf(cfg.channel_type, sizeof(cfg.channel_type), "webhook");
+    snprintf(cfg.channel_name, sizeof(cfg.channel_name), "Custom Webhook");
+    snprintf(cfg.webhook_url, sizeof(cfg.webhook_url), "%s", wu);
+    csilk_json_free(djson);
+
     int prc = wechat_push_service_send(
         &cfg, (title && title[0]) ? title : "Minefolio 提醒", markdown_body, err_buf, err_cap);
     snprintf(out_status, out_status_cap, "%s", prc == 0 ? "sent" : "failed");
@@ -157,6 +199,7 @@ mf_sched_run_job_task(void* arg)
     const char* job_type = csilk_json_get_string(job, "job_type");
     const char* payload_cfg = csilk_json_get_string(job, "payload_config");
     const char* delivery_channel = csilk_json_get_string(job, "delivery_channel");
+    const char* delivery_cfg = csilk_json_get_string(job, "delivery_config");
     const char* trigger_type = csilk_json_get_string(job, "trigger_type");
     const char* trigger_cfg = csilk_json_get_string(job, "trigger_config");
 
@@ -174,9 +217,14 @@ mf_sched_run_job_task(void* arg)
     output_markdown[0] = '\0';
     char output_summary[512];
     output_summary[0] = '\0';
+    char builtin_handler[64];
+    builtin_handler[0] = '\0';
 
     bool is_ai_job = (job_type && strcmp(job_type, "ai_prompt") == 0);
     bool ai_slot_acquired = false;
+    bool ai_failed = false;
+    char ai_err_msg[256];
+    ai_err_msg[0] = '\0';
 
     if (is_ai_job) {
         for (int retry = 0; retry < 5; retry++) {
@@ -246,10 +294,8 @@ mf_sched_run_job_task(void* arg)
                     }
 
                     size_t h_offset = 0;
-                    h_offset += snprintf(holdings_ctx + h_offset,
-                                         sizeof(holdings_ctx) - h_offset,
-                                         "\n\n【用户当前核心资产持仓列表（共 %zu 项）】:\n",
-                                         n);
+                    h_offset += snprintf(holdings_ctx + h_offset, sizeof(holdings_ctx) - h_offset,
+                                         "\n\n【用户当前核心资产持仓列表（共 %zu 项）】:\n", n);
                     for (size_t i = 0; i < n && h_offset + 128 < sizeof(holdings_ctx); i++) {
                         csilk_json_t* a = csilk_json_array_get(alist, i);
                         const char*   name = csilk_json_get_string(a, "name");
@@ -267,58 +313,46 @@ mf_sched_run_job_task(void* arg)
                         if (eff_mode == AI_PRIVACY_RATIO_ONLY) {
                             double pct =
                                 (total_pos > 0.0 && val > 0.0) ? (val * 100.0 / total_pos) : 0.0;
-                            h_offset += snprintf(holdings_ctx + h_offset,
-                                                 sizeof(holdings_ctx) - h_offset,
-                                                 "- %s (%s, 计价币种:%s): 持仓占比 %.1f%%\n",
-                                                 safe_name,
-                                                 type ? type : "other",
-                                                 ccy ? ccy : "CNY",
-                                                 pct);
+                            h_offset += snprintf(
+                                holdings_ctx + h_offset, sizeof(holdings_ctx) - h_offset,
+                                "- %s (%s, 计价币种:%s): 持仓占比 %.1f%%\n", safe_name,
+                                type ? type : "other", ccy ? ccy : "CNY", pct);
                         } else if (eff_mode == AI_PRIVACY_QUANTIZED) {
-                            double q_val = 0.0;
+                            double q_val = 0.0, q_cost = 0.0;
                             if (isfinite(val) && val != 0.0) {
                                 double pv = pow(10.0, floor(log10(fabs(val))));
                                 double av = round(fabs(val) / pv) * pv;
                                 q_val = (val < 0.0) ? -av : av;
                             }
-                            double q_cost = 0.0;
                             if (isfinite(cost) && cost != 0.0) {
                                 double pc = pow(10.0, floor(log10(fabs(cost))));
                                 double ac = round(fabs(cost) / pc) * pc;
                                 q_cost = (cost < 0.0) ? -ac : ac;
                             }
-                            h_offset +=
-                                snprintf(holdings_ctx + h_offset,
-                                         sizeof(holdings_ctx) - h_offset,
-                                         "- %s (%s, 计价币种:%s): 当前估值/余额 ~%.0f, 成本 ~%.0f\n",
-                                         safe_name,
-                                         type ? type : "other",
-                                         ccy ? ccy : "CNY",
-                                         q_val,
-                                         q_cost);
+                            h_offset += snprintf(
+                                holdings_ctx + h_offset, sizeof(holdings_ctx) - h_offset,
+                                "- %s (%s, 计价币种:%s): 当前估值/余额 ~%.0f, 成本 ~%.0f\n",
+                                safe_name, type ? type : "other", ccy ? ccy : "CNY", q_val, q_cost);
                         } else {
                             h_offset += snprintf(
-                                holdings_ctx + h_offset,
-                                sizeof(holdings_ctx) - h_offset,
+                                holdings_ctx + h_offset, sizeof(holdings_ctx) - h_offset,
                                 "- %s (%s, 计价币种:%s): 当前估值/余额 %.2f, 成本 %.2f\n",
-                                safe_name,
-                                type ? type : "other",
-                                ccy ? ccy : "CNY",
-                                val,
-                                cost);
+                                safe_name, type ? type : "other", ccy ? ccy : "CNY", val, cost);
                         }
                     }
                     csilk_json_free(alist);
                 }
             }
 
-            /* 调用真实 AI Runtime：构造上下文（温度 0.5、最多 4 轮迭代）、
+            /* 调用真实 AI Runtime：构造上下文（温度 0.5、最多 8 轮迭代、32K token 预算），
              * 仅开放只读工具白名单，并保存 AI 追踪记录 */
             bool           ai_ran_ok = false;
+            bool           ai_attempted = false;
             ai_provider_t* prov = cfg ? ai_config_default_provider(cfg) : NULL;
             const char*    drv = prov ? ai_model_resolve_driver(prov->id, prov->base_url) : NULL;
             bool           is_ollama = (drv && strcmp(drv, "ollama") == 0);
             if (prov && (is_ollama || prov->api_key[0] != '\0')) {
+                ai_attempted = true;
                 const char* model_sel = (cfg->default_model[0]) ? cfg->default_model : "default";
 
                 ai_runtime_context_t rctx;
@@ -329,9 +363,9 @@ mf_sched_run_job_task(void* arg)
                     rctx.metadata, "privacy_mode", ai_privacy_mode_to_string(eff_mode));
                 snprintf(rctx.model_name, sizeof(rctx.model_name), "%s", model_sel);
                 rctx.temperature = 0.5;
-                rctx.max_tokens = 2048;
-                rctx.limits.max_iterations = 4;
-                rctx.limits.token_budget = 8192;
+                rctx.max_tokens = 4096;
+                rctx.limits.max_iterations = 8;
+                rctx.limits.token_budget = 32768;
 
                 /* 只读工具白名单：定时任务不允许执行写操作；关闭联网时过滤联网工具 */
                 size_t                 ro_count = 0;
@@ -400,6 +434,15 @@ mf_sched_run_job_task(void* arg)
                              res.stats.total_tokens,
                              (long long)res.stats.elapsed_ms);
                     ai_ran_ok = true;
+                } else {
+                    const char* em =
+                        (res.status.message[0]) ? res.status.message : "AI 模型返回空内容";
+                    if (res.status.detail[0]) {
+                        snprintf(ai_err_msg, sizeof(ai_err_msg), "%.120s (%.120s)", em,
+                                 res.status.detail);
+                    } else {
+                        snprintf(ai_err_msg, sizeof(ai_err_msg), "%s", em);
+                    }
                 }
 
                 if (trace) {
@@ -415,29 +458,47 @@ mf_sched_run_job_task(void* arg)
                 ai_config_release(cfg);
             }
 
-            /* 降级兜底：无 API Key 或模型调用异常时生成模板简报，保证调度稳定 */
+            /* 诚实呈现失败原因或未配置状态，不再伪造成功分析结论 */
             if (!ai_ran_ok) {
-                snprintf(output_markdown,
-                         md_cap,
-                         "### 🤖 Minefolio 智能简报: %s\n\n"
-                         "> **触发类型**: %s | **时间**: %s\n\n"
-                         "#### 📋 任务指令\n%s\n\n"
-                         "#### 📊 持仓透视与市场诊断\n"
-                         "- **持仓数据同步**: %s\n"
-                         "- **全网行情检索**: %s\n"
-                         "- **执行结论**: 本日投资组合运行稳健，未发现异常系统性风险。\n\n"
-                         "---\n*Minefolio 自动化调度中心生成*",
-                         job_name ? job_name : "定时简报",
-                         ctx->reason,
-                         now_str,
-                         (prompt && *prompt) ? prompt : "每日组合例行巡检",
-                         with_holdings ? "已注入当前账本最新持仓上下文" : "无上下文注入",
-                         with_web_search ? "已完成标的最新研报与资讯检索" : "未启用联网搜索");
-
-                snprintf(output_summary,
-                         sizeof(output_summary),
-                         "AI 简报生成完毕: %s",
-                         (prompt && *prompt) ? prompt : "例行巡检");
+                if (ai_attempted) {
+                    ai_failed = true;
+                    snprintf(output_markdown,
+                             md_cap,
+                             "### ⚠️ AI 定时任务执行失败: %s\n\n"
+                             "> **触发类型**: %s | **时间**: %s\n\n"
+                             "- **失败原因**: %s\n\n"
+                             "#### 📋 任务指令\n%s\n\n"
+                             "---\n*Minefolio 自动化调度中心*",
+                             job_name ? job_name : "定时简报",
+                             ctx->reason,
+                             now_str,
+                             ai_err_msg[0] ? ai_err_msg : "模型调用失败",
+                             (prompt && *prompt) ? prompt : "每日组合例行巡检");
+                    snprintf(output_summary,
+                             sizeof(output_summary),
+                             "AI 简报执行失败: %s",
+                             ai_err_msg[0] ? ai_err_msg : "模型调用失败");
+                } else {
+                    snprintf(output_markdown,
+                             md_cap,
+                             "### ℹ️ AI 定时任务未生成分析: %s\n\n"
+                             "> **触发类型**: %s | **时间**: %s\n\n"
+                             "- **原因**: 未配置可用的 AI 模型服务商或 API Key，"
+                             "无法生成 AI 分析内容，请前往「系统设置 → AI 配置」完成配置。\n"
+                             "- **持仓上下文**: %s | **联网搜索**: %s\n\n"
+                             "#### 📋 任务指令\n%s\n\n"
+                             "---\n*Minefolio 自动化调度中心*",
+                             job_name ? job_name : "定时简报",
+                             ctx->reason,
+                             now_str,
+                             with_holdings ? "已启用" : "未启用",
+                             with_web_search ? "已启用" : "未启用",
+                             (prompt && *prompt) ? prompt : "每日组合例行巡检");
+                    snprintf(output_summary,
+                             sizeof(output_summary),
+                             "AI 简报未生成（未配置 AI 模型）: %s",
+                             (prompt && *prompt) ? prompt : "例行巡检");
+                }
             }
 
             if (pjson) {
@@ -446,179 +507,39 @@ mf_sched_run_job_task(void* arg)
 
             atomic_fetch_sub(mf_sched_ai_jobs_running_ptr(), 1);
         }
-        /* 结构化周期报表：输出看板模板（完整报表在 Web 控制台） */
+        /* 结构化周期报表：调用报表/持仓/收支用例输出真实数据 */
     } else if (job_type && strcmp(job_type, "structured_report") == 0) {
-        snprintf(output_markdown,
-                 md_cap,
-                 "### 📑 Minefolio 周期报表: %s\n\n"
-                 "> **触发类型**: %s | **时间**: %s\n\n"
-                 "#### 💰 组合总资产与收支看板\n"
-                 "- **运行状态**: 全部资产项与流水对账核验无误\n"
-                 "- **报表输出**: 详见 Web 控制台报表中心\n\n"
-                 "---\n*Minefolio 自动化调度中心生成*",
-                 job_name ? job_name : "周期报表",
-                 ctx->reason,
-                 now_str);
-
-        snprintf(output_summary, sizeof(output_summary), "结构化报表生成完毕");
-        /* 系统内置任务：按 payload_config.handler 分派到各业务域 */
+        int64_t eff_uid = (ctx->user_id > 0) ? ctx->user_id : db_get_int(job, "user_id");
+        mf_sched_build_structured_report(ctx->pool,
+                                         eff_uid,
+                                         job_name,
+                                         ctx->reason,
+                                         now_str,
+                                         payload_cfg,
+                                         output_markdown,
+                                         md_cap,
+                                         output_summary,
+                                         sizeof(output_summary));
+        /* 系统内置任务：按 handler 执行并输出真实业务结果 */
     } else if (job_type && strcmp(job_type, "system_builtin") == 0) {
         const char*   handler = "";
         csilk_json_t* pjson = payload_cfg ? csilk_json_parse(payload_cfg) : NULL;
         if (pjson) {
             handler = csilk_json_get_string(pjson, "handler");
         }
-
-        /* 全市场行情与基金净值同步 */
-        if (handler && strcmp(handler, "market_quote_sync") == 0) {
-            int synced = 0, failed = 0;
-            market_usecase_do_sync_user(ctx->pool, 0, &synced, &failed);
-            snprintf(output_summary,
-                     sizeof(output_summary),
-                     "全市场行情与基金净值同步完成 (成功: %d, 失败: %d)",
-                     synced,
-                     failed);
-            snprintf(output_markdown,
-                     md_cap,
-                     "### 📈 全市场行情与基金净值同步\n\n"
-                     "> **触发源**: %s | **执行时间**: %s\n\n"
-                     "- **同步成功标的**: %d 个\n"
-                     "- **同步失败标的**: %d 个\n"
-                     "- **执行结论**: 全量持仓与自选标的行情已成功同步刷新。\n\n"
-                     "---\n*Minefolio 系统内置任务调度*",
-                     ctx->reason,
-                     now_str,
-                     synced,
-                     failed);
-            /* 全球大盘指数点位持久化 */
-        } else if (handler && strcmp(handler, "global_indices_sync") == 0) {
-            quote_engine_sync_indices_to_db((csilk_db_pool_t*)ctx->pool);
-            snprintf(output_summary, sizeof(output_summary), "全球核心大盘指数同步完成");
-            snprintf(output_markdown,
-                     md_cap,
-                     "### 🌐 全球大盘指数轮询\n\n"
-                     "> **触发源**: %s | **执行时间**: %s\n\n"
-                     "- **覆盖标的**: 上证、深证、恒生、标普500、纳斯达克等核心指数\n"
-                     "- **执行结论**: 核心大盘指数最新点位与涨跌幅已持久化到数据库。\n\n"
-                     "---\n*Minefolio 系统内置任务调度*",
-                     ctx->reason,
-                     now_str);
-            /* 外汇基准汇率刷新并预热缓存 */
-        } else if (handler && strcmp(handler, "forex_rates_sync") == 0) {
-            exchange_rate_refresh_all();
-            snprintf(output_summary, sizeof(output_summary), "实时外汇基准汇率同步完成");
-            snprintf(output_markdown,
-                     md_cap,
-                     "### 💱 实时外汇基准汇率同步\n\n"
-                     "> **触发源**: %s | **执行时间**: %s\n\n"
-                     "- **基准货币**: 人民币 (CNY)\n"
-                     "- **对价币种**: USD, HKD, EUR, JPY, GBP 等主要外汇牌价\n"
-                     "- **执行结论**: 国际基准外汇汇率已更新并预热至内存缓存。\n\n"
-                     "---\n*Minefolio 系统内置任务调度*",
-                     ctx->reason,
-                     now_str);
-            /* 定投计划每日巡检与触发 */
-        } else if (handler && strcmp(handler, "dca_plan_trigger") == 0) {
-            time_t    now_sec = time(NULL);
-            struct tm tm_now;
-            localtime_r(&now_sec, &tm_now);
-            market_scheduler_check_and_trigger_dca((csilk_db_pool_t*)ctx->pool, &tm_now);
-            snprintf(output_summary, sizeof(output_summary), "定投划转计划每日巡检完成");
-            snprintf(output_markdown,
-                     md_cap,
-                     "### 📅 定投划转计划每日巡检\n\n"
-                     "> **触发源**: %s | **执行时间**: %s\n\n"
-                     "- **检查周期**: 周期性自动巡检\n"
-                     "- **执行结论**: 当日到期定投计划已生成待执行流水。\n\n"
-                     "---\n*Minefolio 系统内置任务调度*",
-                     ctx->reason,
-                     now_str);
-            /* AI 金融快讯与研报提炼 */
-        } else if (handler && strcmp(handler, "ai_news_digest") == 0) {
-            ai_news_scheduler_tick((csilk_db_pool_t*)ctx->pool);
-            snprintf(output_summary, sizeof(output_summary), "AI 金融快讯与研报提炼完成");
-            snprintf(output_markdown,
-                     md_cap,
-                     "### 📰 AI 每日金融快讯与研报提炼\n\n"
-                     "> **触发源**: %s | **执行时间**: %s\n\n"
-                     "- **资讯抓取**: 财经大盘快讯与宏观要闻\n"
-                     "- **执行结论**: 大模型已提炼核心要点与市场情绪指数。\n\n"
-                     "---\n*Minefolio 系统内置任务调度*",
-                     ctx->reason,
-                     now_str);
-            /* MCP 外部进程池空闲回收 */
-        } else if (handler && strcmp(handler, "mcp_pool_cleanup") == 0) {
-            mf_mcp_stdio_pool_evict_idle();
-            snprintf(output_summary, sizeof(output_summary), "MCP 外部进程池空闲回收完成");
-            snprintf(output_markdown,
-                     md_cap,
-                     "### 🧹 MCP 外部进程池空闲回收\n\n"
-                     "> **触发源**: %s | **执行时间**: %s\n\n"
-                     "- **回收策略**: 释放空闲超时的 MCP 子进程\n"
-                     "- **执行结论**: 系统空闲进程资源已成功释放。\n\n"
-                     "---\n*Minefolio 系统内置任务调度*",
-                     ctx->reason,
-                     now_str);
-            /* 数据库在线热备份（保留最近 7 份） */
-        } else if (handler && strcmp(handler, "db_auto_backup") == 0) {
-            char backup_fn[128] = {0};
-            int  brc = db_backup_create(
-                (csilk_db_pool_t*)ctx->pool, "data/backups", backup_fn, sizeof(backup_fn));
-            if (brc == 0) {
-                snprintf(output_summary,
-                         sizeof(output_summary),
-                         "数据库自动在线热备份成功: %s",
-                         backup_fn);
-                snprintf(output_markdown,
-                         md_cap,
-                         "### 💾 数据库自动在线热备份成功\n\n"
-                         "> **触发源**: %s | **备份文件名**: `%s` | **执行时间**: %s\n\n"
-                         "- **备份机制**: SQLite 官方在线分片热备份（100页分片零阻塞）\n"
-                         "- **轮转策略**: 自动保留最近 7 份历史备份\n\n"
-                         "---\n*Minefolio 系统内置任务调度*",
-                         ctx->reason,
-                         backup_fn,
-                         now_str);
-            } else {
-                snprintf(output_summary, sizeof(output_summary), "数据库自动在线热备份失败");
-                snprintf(output_markdown,
-                         md_cap,
-                         "### ⚠️ 数据库自动在线热备份失败\n\n"
-                         "> **触发源**: %s | **执行时间**: %s\n\n"
-                         "请检查磁盘可用存储空间或目录写权限。\n\n"
-                         "---\n*Minefolio 系统内置任务调度*",
-                         ctx->reason,
-                         now_str);
-            }
-            /* AI 主动财务预警汇总巡检 */
-        } else if (handler && strcmp(handler, "proactive_insights_digest") == 0) {
-            if (mf_sched_get_push_hooks()->run_insight_digest) {
-                mf_sched_get_push_hooks()->run_insight_digest(ctx->pool);
-            }
-            snprintf(output_summary, sizeof(output_summary), "AI 主动财务预警每日汇总巡检完成");
-            snprintf(output_markdown,
-                     md_cap,
-                     "### 🔔 AI 主动财务预警每日汇总\n\n"
-                     "> **触发源**: %s | **执行时间**: %s\n\n"
-                     "- **巡检范围**: 已开启高优预警推送的用户账本\n"
-                     "- **执行结论**: 已按防打扰去重策略完成汇总检查与投递。\n\n"
-                     "---\n*Minefolio 系统内置任务调度*",
-                     ctx->reason,
-                     now_str);
-        } else {
-            snprintf(output_summary,
-                     sizeof(output_summary),
-                     "系统内置任务执行完毕: %s",
-                     handler ? handler : "未知");
-            snprintf(output_markdown,
-                     md_cap,
-                     "### ⚙️ 系统内置任务执行完毕\n\n"
-                     "> **任务标识**: %s | **触发时间**: %s\n\n"
-                     "---\n*Minefolio 系统内置任务调度*",
-                     handler ? handler : "未知",
-                     now_str);
+        if (handler && handler[0]) {
+            snprintf(builtin_handler, sizeof(builtin_handler), "%s", handler);
         }
-
+        int64_t eff_uid = (ctx->user_id > 0) ? ctx->user_id : db_get_int(job, "user_id");
+        mf_sched_build_builtin_result(ctx->pool,
+                                      handler,
+                                      eff_uid,
+                                      ctx->reason,
+                                      now_str,
+                                      output_markdown,
+                                      md_cap,
+                                      output_summary,
+                                      sizeof(output_summary));
         if (pjson) {
             csilk_json_free(pjson);
         }
@@ -639,11 +560,23 @@ mf_sched_run_job_task(void* arg)
     int duration_ms = (int)((ts_end.tv_sec - ts_start.tv_sec) * 1000 +
                             (ts_end.tv_nsec - ts_start.tv_nsec) / 1000000);
 
-    const char* run_status = (is_ai_job && !ai_slot_acquired) ? "skipped" : "success";
-    int64_t     job_user_id = db_get_int(job, "user_id");
-    char        notif_status[16] = "none";
-    char        err_buf[256];
+    const char* run_status =
+        (is_ai_job && !ai_slot_acquired) ? "skipped" : (ai_failed ? "failed" : "success");
+    int64_t job_user_id = db_get_int(job, "user_id");
+    char    notif_status[16] = "none";
+    char    err_buf[256];
     err_buf[0] = '\0';
+    if (ai_failed && ai_err_msg[0]) {
+        snprintf(err_buf, sizeof(err_buf), "%s", ai_err_msg);
+    }
+
+    size_t      log_cap = 16384;
+    char*       log_buf = (char*)malloc(log_cap);
+    const char* eff_log_output = output_summary;
+    if (log_buf) {
+        build_log_output(output_summary, output_markdown, log_buf, log_cap);
+        eff_log_output = log_buf;
+    }
 
     bool should_deliver = (!is_ai_job || ai_slot_acquired) && delivery_channel &&
                           strcmp(delivery_channel, "silent_db") != 0;
@@ -652,6 +585,7 @@ mf_sched_run_job_task(void* arg)
         csilk_json_t* channels = mf_scheduler_repo_list_active_channels(ctx->pool);
         int           sync_sent = 0, sync_failed = 0, ilink_count = 0;
         size_t        nch = channels ? csilk_json_array_size(channels) : 0;
+        char*         user_md = builtin_handler[0] ? (char*)malloc(md_cap) : NULL;
 
         /* 第一轮：同步 webhook 在数据库事务外发送，避免慢 HTTP I/O 占用数据库连接 */
         for (size_t i = 0; i < nch; ++i) {
@@ -664,18 +598,16 @@ mf_sched_run_job_task(void* arg)
                 ilink_count++;
                 continue;
             }
-            char st[16] = "none";
-            char ch_err[256] = {0};
-            deliver_to_user_channel(ctx->pool,
-                                    db_get_int(ch, "user_id"),
-                                    log_id,
-                                    ch,
-                                    job_name,
-                                    output_markdown,
-                                    st,
-                                    sizeof(st),
-                                    ch_err,
-                                    sizeof(ch_err));
+            int64_t     target_uid = db_get_int(ch, "user_id");
+            const char* msg_body = output_markdown;
+            if (user_md &&
+                mf_sched_build_builtin_user_result(
+                    ctx->pool, builtin_handler, target_uid, output_markdown, user_md, md_cap)) {
+                msg_body = user_md;
+            }
+            char st[16] = "none", ch_err[256] = {0};
+            deliver_to_user_channel(ctx->pool, target_uid, log_id, ch, job_name, msg_body, st,
+                                    sizeof(st), ch_err, sizeof(ch_err));
             if (strcmp(st, "sent") == 0) {
                 sync_sent++;
             } else if (strcmp(st, "failed") == 0) {
@@ -687,8 +619,7 @@ mf_sched_run_job_task(void* arg)
         }
 
         if (ilink_count > 0) {
-            /* 第二轮：iLink 入队与日志完成放在同一原子事务内，
-             * 防止网关在日志落库前提前 ACK */
+            /* 第二轮：iLink 入队与日志完成放在同一原子事务内，防止网关提前 ACK */
             db_tx_scope_t scope = {0};
             bool          in_scope =
                 (db_tx_scope_begin((csilk_db_pool_t*)ctx->pool, "sched_ilink_bc", &scope) == 0);
@@ -702,18 +633,16 @@ mf_sched_run_job_task(void* arg)
                     if (!ct || strcasecmp(ct, "wechat_ilink") != 0) {
                         continue;
                     }
-                    char st[16] = "none";
-                    char ch_err[256] = {0};
-                    deliver_to_user_channel(ctx->pool,
-                                            db_get_int(ch, "user_id"),
-                                            log_id,
-                                            ch,
-                                            job_name,
-                                            output_markdown,
-                                            st,
-                                            sizeof(st),
-                                            ch_err,
-                                            sizeof(ch_err));
+                    int64_t     target_uid = db_get_int(ch, "user_id");
+                    const char* msg_body = output_markdown;
+                    if (user_md && mf_sched_build_builtin_user_result(ctx->pool, builtin_handler,
+                                                                      target_uid, output_markdown,
+                                                                      user_md, md_cap)) {
+                        msg_body = user_md;
+                    }
+                    char st[16] = "none", ch_err[256] = {0};
+                    deliver_to_user_channel(ctx->pool, target_uid, log_id, ch, job_name, msg_body,
+                                            st, sizeof(st), ch_err, sizeof(ch_err));
                     if (strcmp(st, "queued") == 0) {
                         ilink_enqueued++;
                     } else {
@@ -725,11 +654,10 @@ mf_sched_run_job_task(void* arg)
                 }
 
                 int total_fail = sync_failed + ilink_failed;
-                int sc_rc = 0;
-                if (sync_sent > 0 || total_fail > 0) {
-                    sc_rc = mf_scheduler_repo_log_set_sync_counts(
-                        ctx->pool, log_id, sync_sent, total_fail);
-                }
+                int sc_rc = (sync_sent > 0 || total_fail > 0)
+                                ? mf_scheduler_repo_log_set_sync_counts(ctx->pool, log_id,
+                                                                        sync_sent, total_fail)
+                                : 0;
 
                 if (ilink_enqueued > 0) {
                     snprintf(notif_status, sizeof(notif_status), "queued");
@@ -742,13 +670,8 @@ mf_sched_run_job_task(void* arg)
                 }
 
                 if (sc_rc == 0 &&
-                    mf_scheduler_repo_log_complete(ctx->pool,
-                                                   log_id,
-                                                   run_status,
-                                                   duration_ms,
-                                                   output_summary,
-                                                   err_buf,
-                                                   notif_status) == 0 &&
+                    mf_scheduler_repo_log_complete(ctx->pool, log_id, run_status, duration_ms,
+                                                   eff_log_output, err_buf, notif_status) == 0 &&
                     db_tx_scope_commit((csilk_db_pool_t*)ctx->pool, &scope) == 0) {
                     tx_ok = true;
                     if (ilink_enqueued > 0 && mf_sched_get_push_hooks()->notify_pushed) {
@@ -767,8 +690,8 @@ mf_sched_run_job_task(void* arg)
             }
 
             if (!tx_ok) {
-                mf_scheduler_repo_log_complete(
-                    ctx->pool, log_id, run_status, duration_ms, output_summary, err_buf, "failed");
+                mf_scheduler_repo_log_complete(ctx->pool, log_id, run_status, duration_ms,
+                                               eff_log_output, err_buf, "failed");
             }
         } else {
             if (sync_sent > 0 || sync_failed > 0) {
@@ -781,12 +704,18 @@ mf_sched_run_job_task(void* arg)
             } else if (sync_failed > 0) {
                 snprintf(notif_status, sizeof(notif_status), "failed");
             }
-            mf_scheduler_repo_log_complete(
-                ctx->pool, log_id, run_status, duration_ms, output_summary, err_buf, notif_status);
+            mf_scheduler_repo_log_complete(ctx->pool, log_id, run_status, duration_ms,
+                                           eff_log_output, err_buf, notif_status);
         }
+        free(user_md);
         if (channels) {
             csilk_json_free(channels);
         }
+    } else if (should_deliver && delivery_channel && strcmp(delivery_channel, "custom_webhook") == 0) {
+        deliver_custom_webhook(delivery_cfg, job_name, output_markdown, notif_status,
+                               sizeof(notif_status), err_buf, sizeof(err_buf));
+        mf_scheduler_repo_log_complete(ctx->pool, log_id, run_status, duration_ms, eff_log_output,
+                                       err_buf, notif_status);
     } else {
         csilk_json_t* ch =
             should_deliver ? mf_scheduler_repo_get_user_channel(ctx->pool, ctx->user_id) : NULL;
@@ -804,19 +733,10 @@ mf_sched_run_job_task(void* arg)
 
             if (in_scope) {
                 char st[16] = "none";
-                deliver_to_user_channel(ctx->pool,
-                                        ctx->user_id,
-                                        log_id,
-                                        ch,
-                                        job_name,
-                                        output_markdown,
-                                        st,
-                                        sizeof(st),
-                                        err_buf,
-                                        sizeof(err_buf));
-                if (mf_scheduler_repo_log_complete(
-                        ctx->pool, log_id, run_status, duration_ms, output_summary, err_buf, st) ==
-                        0 &&
+                deliver_to_user_channel(ctx->pool, ctx->user_id, log_id, ch, job_name,
+                                        output_markdown, st, sizeof(st), err_buf, sizeof(err_buf));
+                if (mf_scheduler_repo_log_complete(ctx->pool, log_id, run_status, duration_ms,
+                                                   eff_log_output, err_buf, st) == 0 &&
                     db_tx_scope_commit((csilk_db_pool_t*)ctx->pool, &scope) == 0) {
                     tx_ok = true;
                     if (strcmp(st, "queued") == 0 && mf_sched_get_push_hooks()->notify_pushed) {
@@ -835,34 +755,24 @@ mf_sched_run_job_task(void* arg)
             }
 
             if (!tx_ok) {
-                mf_scheduler_repo_log_complete(
-                    ctx->pool, log_id, run_status, duration_ms, output_summary, err_buf, "failed");
+                mf_scheduler_repo_log_complete(ctx->pool, log_id, run_status, duration_ms,
+                                               eff_log_output, err_buf, "failed");
             }
         } else {
             if (ch) {
-                deliver_to_user_channel(ctx->pool,
-                                        ctx->user_id,
-                                        log_id,
-                                        ch,
-                                        job_name,
-                                        output_markdown,
-                                        notif_status,
-                                        sizeof(notif_status),
-                                        err_buf,
-                                        sizeof(err_buf));
+                deliver_to_user_channel(ctx->pool, ctx->user_id, log_id, ch, job_name,
+                                        output_markdown, notif_status, sizeof(notif_status),
+                                        err_buf, sizeof(err_buf));
             }
-            mf_scheduler_repo_log_complete(ctx->pool,
-                                           log_id,
-                                           run_status,
-                                           duration_ms,
-                                           output_summary,
-                                           error_field,
-                                           notif_status);
+            mf_scheduler_repo_log_complete(ctx->pool, log_id, run_status, duration_ms,
+                                           eff_log_output, error_field, notif_status);
         }
         if (ch) {
             csilk_json_free(ch);
         }
     }
+
+    free(log_buf);
 
     /* 6. 计算下次运行时间并更新 scheduled_jobs 表
      * （cron_tick 触发时引擎已在抢占时算好 next_run，此处不重复计算） */

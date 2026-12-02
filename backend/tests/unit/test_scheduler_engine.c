@@ -10,8 +10,11 @@
 #include "application/scheduler/dtos.h"
 #include "application/scheduler/usecases.h"
 #include "common/db.h"
+#include "common/ledger_utils.h"
 #include "core/scheduler/scheduler_engine.h"
+#include "core/scheduler/scheduler_engine_internal.h"
 #include "core/scheduler/scheduler_events.h"
+#include "infrastructure/repositories/market_repo_impl.h"
 #include "csilk/csilk.h"
 #include "csilk/drivers/db.h"
 #include "csilk/drivers/db/migration.h"
@@ -555,6 +558,302 @@ main(void)
         snprintf(bad_cron_dto.trigger_config, sizeof(bad_cron_dto.trigger_config), "{}");
         assert(scheduler_usecase_job_create(pool, uid, false, &bad_cron_dto, &bad_job) == 1002);
         assert(bad_job == NULL);
+    }
+
+    /* 9. Test concrete result payloads for builtin, structured_report, and ai_prompt */
+    {
+        assert(scheduler_engine_start(pool) == 0);
+        /* 9a. Seed user with investment asset, monthly expense, and DCA plan */
+        assert(csilk_db_exec_param(pool,
+                                   "INSERT INTO users (username, password) VALUES (?, 'hash')",
+                                   (const char*[]){"res_user", NULL}) == 0);
+        csilk_json_t* ures = csilk_db_query_param_json(
+            pool, "SELECT id FROM users WHERE username=? LIMIT 1", (const char*[]){"res_user", NULL});
+        assert(ures && csilk_json_array_size(ures) == 1);
+        int64_t ruid = db_get_int(csilk_json_array_get(ures, 0), "id");
+        csilk_json_free(ures);
+
+        int64_t rlid = ledger_get_default(pool, ruid);
+        assert(rlid > 0);
+        char ruid_s[32], rlid_s[32];
+        snprintf(ruid_s, sizeof(ruid_s), "%lld", (long long)ruid);
+        snprintf(rlid_s, sizeof(rlid_s), "%lld", (long long)rlid);
+
+        assert(csilk_db_exec_param(
+                   pool,
+                   "INSERT INTO categories (user_id, ledger_id, name, type, asset_type) "
+                   "VALUES (?, ?, '基金股票', 'asset', 'fund')",
+                   (const char*[]){ruid_s, rlid_s, NULL}) == 0);
+        assert(csilk_db_exec_param(
+                   pool,
+                   "INSERT INTO categories (user_id, ledger_id, name, type) "
+                   "VALUES (?, ?, '餐饮美食', 'expense')",
+                   (const char*[]){ruid_s, rlid_s, NULL}) == 0);
+
+        csilk_json_t* cat_f = csilk_db_query_param_json(
+            pool,
+            "SELECT id FROM categories WHERE user_id=? AND name='基金股票' LIMIT 1",
+            (const char*[]){ruid_s, NULL});
+        csilk_json_t* cat_e = csilk_db_query_param_json(
+            pool,
+            "SELECT id FROM categories WHERE user_id=? AND name='餐饮美食' LIMIT 1",
+            (const char*[]){ruid_s, NULL});
+        int64_t cat_fund_id = db_get_int(csilk_json_array_get(cat_f, 0), "id");
+        int64_t cat_exp_id = db_get_int(csilk_json_array_get(cat_e, 0), "id");
+        csilk_json_free(cat_f);
+        csilk_json_free(cat_e);
+
+        char cf_s[32], ce_s[32];
+        snprintf(cf_s, sizeof(cf_s), "%lld", (long long)cat_fund_id);
+        snprintf(ce_s, sizeof(ce_s), "%lld", (long long)cat_exp_id);
+
+        assert(csilk_db_exec_param(
+                   pool,
+                   "INSERT INTO assets (user_id, ledger_id, category_id, name, symbol, currency, "
+                   "quantity, cost_basis, net_value, current_value) "
+                   "VALUES (?, ?, ?, '沪深300ETF', '510300', 'CNY', 10000.0, 45000.0, 5.0, 50000.0)",
+                   (const char*[]){ruid_s, rlid_s, cf_s, NULL}) == 0);
+
+        csilk_json_t* ares = csilk_db_query_param_json(
+            pool,
+            "SELECT id FROM assets WHERE user_id=? AND name='沪深300ETF' LIMIT 1",
+            (const char*[]){ruid_s, NULL});
+        assert(ares && csilk_json_array_size(ares) == 1);
+        int64_t raid = db_get_int(csilk_json_array_get(ares, 0), "id");
+        csilk_json_free(ares);
+        char raid_s[32];
+        snprintf(raid_s, sizeof(raid_s), "%lld", (long long)raid);
+
+        time_t    now_t = time(NULL);
+        struct tm tm_now;
+        localtime_r(&now_t, &tm_now);
+        char today_ymd[16];
+        strftime(today_ymd, sizeof(today_ymd), "%Y-%m-%d", &tm_now);
+
+        assert(csilk_db_exec_param(
+                   pool,
+                   "INSERT INTO daily_expenses (user_id, ledger_id, category_id, asset_id, "
+                   "expense_type, amount, currency, expense_date) "
+                   "VALUES (?, ?, ?, ?, 'expense', 320.50, 'CNY', ?)",
+                   (const char*[]){ruid_s, rlid_s, ce_s, raid_s, today_ymd, NULL}) == 0);
+
+        /* Activate wechat_ilink channel for res_user to capture actual outbox push content */
+        int64_t rinst = mf_im_bot_instance_create(pool, ruid, "wechat", "ilink");
+        assert(rinst > 0);
+        char rierr[128] = {0};
+        assert(mf_im_bot_instance_activate(pool, rinst, "bot_res", "wx_res", rierr, sizeof(rierr)) ==
+               0);
+        channel_save_dto_t rcdto;
+        memset(&rcdto, 0, sizeof(rcdto));
+        snprintf(rcdto.channel_type, sizeof(rcdto.channel_type), "wechat_ilink");
+        snprintf(rcdto.channel_name, sizeof(rcdto.channel_name), "微信 iLink");
+        assert(scheduler_usecase_save_channel(pool, ruid, &rcdto) == 0);
+
+        /* 9b. ai_news_digest pushes actual market_news_digests title, macro_summary & sectors */
+        assert(csilk_db_exec_param(
+                   pool,
+                   "INSERT INTO market_news_digests (digest_date, title, macro_summary, "
+                   "sector_impacts, sources, model_used, token_cost) "
+                   "VALUES (?, '每日市场脉搏 — 测试', '## 市场宏观主线\n黄金与科技板块共振走强', "
+                   "'[{\"sector\":\"黄金/贵金属\",\"trend\":\"利好\",\"reason\":\"国际金价创历史新高\"}]', "
+                   "'[]', 'test', 0.0)",
+                   (const char*[]){today_ymd, NULL}) == 0);
+
+        int64_t news_job_id = mf_scheduler_repo_job_create(
+            pool,
+            ruid,
+            "AI 每日金融快讯测试",
+            "",
+            "system_builtin",
+            "cron",
+            "{\"cron\":\"0 8 * * *\"}",
+            "{\"handler\":\"ai_news_digest\"}",
+            "user_default",
+            "{}",
+            "");
+        assert(news_job_id > 0);
+        assert(scheduler_engine_trigger_job_now(news_job_id, ruid, "manual_invoke") == 0);
+
+        csilk_json_t* news_items = NULL;
+        for (int w = 0; w < 100; ++w) {
+            int  code = 0;
+            char err[128] = {0};
+            if (im_push_usecase_gateway_claim(
+                    pool, rinst, true, "2026-12-02T17:00:00Z", 5, &news_items, &code, err,
+                    sizeof(err)) == 0 &&
+                news_items && csilk_json_array_size(news_items) > 0) {
+                break;
+            }
+            if (news_items) {
+                csilk_json_free(news_items);
+                news_items = NULL;
+            }
+            usleep(20000);
+        }
+        assert(news_items && csilk_json_array_size(news_items) == 1);
+        csilk_json_t* n0 = csilk_json_array_get(news_items, 0);
+        const char*   ncontent = csilk_json_get_string(n0, "content");
+        int64_t       npid = db_get_int(n0, "id");
+        assert(ncontent != NULL);
+        assert(strstr(ncontent, "黄金与科技板块共振走强") != NULL);
+        assert(strstr(ncontent, "黄金/贵金属") != NULL);
+        assert(strstr(ncontent, "大模型已提炼核心要点与市场情绪指数") == NULL);
+        csilk_json_free(news_items);
+        {
+            int  code = 0;
+            char err[128] = {0};
+            assert(im_push_usecase_gateway_ack(
+                       pool, rinst, npid, "sent", "", 0, &code, err, sizeof(err)) == 0);
+        }
+
+        int64_t       nlt = 0;
+        csilk_json_t* nlogs = mf_scheduler_repo_log_list(pool, ruid, false, news_job_id, 1, 10, &nlt);
+        assert(nlogs && csilk_json_array_size(nlogs) >= 1);
+        const char* nlog_sum = csilk_json_get_string(csilk_json_array_get(nlogs, 0), "output_summary");
+        assert(nlog_sum && strstr(nlog_sum, "黄金与科技板块共振走强") != NULL);
+        csilk_json_free(nlogs);
+
+        /* 9c. structured_report pushes actual holdings and monthly cashflow figures */
+        int64_t sr_job_id = mf_scheduler_repo_job_create(
+            pool,
+            ruid,
+            "盘后资产报表测试",
+            "",
+            "structured_report",
+            "cron",
+            "{\"cron\":\"0 18 * * 1-5\"}",
+            "{\"report_type\":\"daily_closing_report\",\"include_positions\":true,"
+            "\"include_cashflow\":true}",
+            "user_default",
+            "{}",
+            "");
+        assert(sr_job_id > 0);
+        assert(scheduler_engine_trigger_job_now(sr_job_id, ruid, "manual_invoke") == 0);
+
+        csilk_json_t* sr_items = NULL;
+        for (int w = 0; w < 100; ++w) {
+            int  code = 0;
+            char err[128] = {0};
+            if (im_push_usecase_gateway_claim(
+                    pool, rinst, true, "2026-12-02T17:01:00Z", 5, &sr_items, &code, err,
+                    sizeof(err)) == 0 &&
+                sr_items && csilk_json_array_size(sr_items) > 0) {
+                break;
+            }
+            if (sr_items) {
+                csilk_json_free(sr_items);
+                sr_items = NULL;
+            }
+            usleep(20000);
+        }
+        assert(sr_items && csilk_json_array_size(sr_items) == 1);
+        csilk_json_t* s0 = csilk_json_array_get(sr_items, 0);
+        const char*   scontent = csilk_json_get_string(s0, "content");
+        int64_t       spid = db_get_int(s0, "id");
+        assert(scontent != NULL);
+        assert(strstr(scontent, "沪深300ETF") != NULL);
+        assert(strstr(scontent, "50000.00") != NULL);
+        assert(strstr(scontent, "320.50") != NULL);
+        assert(strstr(scontent, "详见 Web 控制台报表中心") == NULL);
+        csilk_json_free(sr_items);
+        {
+            int  code = 0;
+            char err[128] = {0};
+            assert(im_push_usecase_gateway_ack(
+                       pool, rinst, spid, "sent", "", 0, &code, err, sizeof(err)) == 0);
+        }
+
+        /* 9d. global_indices_sync & forex_rates_sync pure-DB formatters include real quotes */
+        assert(mf_market_repo_upsert_index(pool, "000001.SS", "上证指数", "cn", "🇨🇳", 3250.12,
+                                           43.25, 1.35, 3206.87, 3210.0, 3255.0, 3205.0, "CNY",
+                                           "2026-12-02 15:00:00", "[]") == 0);
+        assert(csilk_db_exec_param(
+                   pool,
+                   "INSERT OR REPLACE INTO exchange_rate_history "
+                   "(base_currency, target_currency, rate_date, rate) "
+                   "VALUES ('CNY', 'USD', '2026-12-02', 7.2450)",
+                   (const char*[]){NULL}) == 0);
+
+        char fmt_md[4096];
+        char fmt_sum[512];
+        assert(mf_sched_format_indices_markdown(
+                   pool, "manual_invoke", "2026-12-02 15:00:00", 1, fmt_md, sizeof(fmt_md), fmt_sum,
+                   sizeof(fmt_sum)) >= 1);
+        assert(strstr(fmt_md, "上证指数") != NULL);
+        assert(strstr(fmt_md, "3250.12") != NULL);
+        assert(strstr(fmt_md, "+1.35%") != NULL);
+
+        assert(mf_sched_format_forex_markdown(
+                   pool, "manual_invoke", "2026-12-02 15:00:00", fmt_md, sizeof(fmt_md), fmt_sum,
+                   sizeof(fmt_sum)) >= 1);
+        assert(strstr(fmt_md, "USD/CNY") != NULL);
+        assert(strstr(fmt_md, "7.2450") != NULL);
+
+        /* 9e. dca_plan_trigger renders due pending DCA plan details */
+        assert(csilk_db_exec_param(
+                   pool,
+                   "INSERT INTO dca_plans (user_id, ledger_id, name, target_asset_id, "
+                   "funding_asset_id, amount, frequency, day_of_period, status) "
+                   "VALUES (?, ?, '宽基定投计划', ?, ?, 1000.0, 'monthly', ?, 'active')",
+                   (const char*[]){ruid_s, rlid_s, raid_s, raid_s, "1", NULL}) == 0);
+        csilk_json_t* dpres = csilk_db_query_param_json(
+            pool, "SELECT id FROM dca_plans WHERE user_id=? LIMIT 1", (const char*[]){ruid_s, NULL});
+        assert(dpres && csilk_json_array_size(dpres) == 1);
+        char dpid_s[32];
+        snprintf(dpid_s, sizeof(dpid_s), "%lld",
+                 (long long)db_get_int(csilk_json_array_get(dpres, 0), "id"));
+        csilk_json_free(dpres);
+        assert(csilk_db_exec_param(
+                   pool,
+                   "INSERT INTO dca_executions (plan_id, user_id, period_date, planned_amount, status) "
+                   "VALUES (?, ?, ?, 1000.0, 'pending')",
+                   (const char*[]){dpid_s, ruid_s, today_ymd, NULL}) == 0);
+
+        mf_sched_build_builtin_result(pool, "dca_plan_trigger", ruid, "manual_invoke",
+                                      "2026-12-02 00:00:00", fmt_md, sizeof(fmt_md), fmt_sum,
+                                      sizeof(fmt_sum));
+        assert(strstr(fmt_md, "宽基定投计划") != NULL);
+        assert(strstr(fmt_md, "1000.00") != NULL);
+
+        /* 9f. Unconfigured ai_prompt must not fabricate fake healthy conclusion */
+        int64_t ai_unconf_id = mf_scheduler_repo_job_create(
+            pool,
+            ruid,
+            "AI 未配置诚实提示测试",
+            "",
+            "ai_prompt",
+            "cron",
+            "{\"cron\":\"0 9 * * *\"}",
+            "{\"prompt\":\"获取最新黄金行情\",\"with_holdings\":false,\"with_web_search\":false}",
+            "user_default",
+            "{}",
+            "");
+        assert(ai_unconf_id > 0);
+        assert(scheduler_engine_trigger_job_now(ai_unconf_id, ruid, "manual_invoke") == 0);
+
+        csilk_json_t* ai_items = NULL;
+        for (int w = 0; w < 100; ++w) {
+            int  code = 0;
+            char err[128] = {0};
+            if (im_push_usecase_gateway_claim(
+                    pool, rinst, true, "2026-12-02T17:02:00Z", 5, &ai_items, &code, err,
+                    sizeof(err)) == 0 &&
+                ai_items && csilk_json_array_size(ai_items) > 0) {
+                break;
+            }
+            if (ai_items) {
+                csilk_json_free(ai_items);
+                ai_items = NULL;
+            }
+            usleep(20000);
+        }
+        assert(ai_items && csilk_json_array_size(ai_items) == 1);
+        const char* aicontent = csilk_json_get_string(csilk_json_array_get(ai_items, 0), "content");
+        assert(aicontent != NULL);
+        assert(strstr(aicontent, "未配置可用的 AI 模型服务商或 API Key") != NULL);
+        assert(strstr(aicontent, "未发现异常系统性风险") == NULL);
+        csilk_json_free(ai_items);
+        scheduler_engine_stop();
     }
 
     csilk_db_pool_free(pool);
