@@ -14,6 +14,11 @@ extern "C" {
 const ai_provider_t* ai_model_find_provider(const ai_config_t* cfg, const char* provider_id);
 
 /**
+ * @brief 根据 provider_id 与 base_url 解析底层 csilk AI 驱动名称 ("ollama" / "anthropic" / "openai")
+ */
+const char* ai_model_resolve_driver(const char* provider_id, const char* base_url);
+
+/**
  * @brief 构建指定服务商的聊天补全端点 URL
  */
 int ai_model_build_chat_url(const ai_provider_t* provider, char* out_url, size_t sz);

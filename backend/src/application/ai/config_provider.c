@@ -1,5 +1,6 @@
 #include "application/ai/config_provider.h"
 #include "infrastructure/repositories/ai_settings_repo_impl.h"
+#include "services/ai/model/provider.h"
 #include "config/secret.h"
 #include "common/db.h"
 #include <stdio.h>
@@ -23,15 +24,6 @@ typedef struct ai_config_snapshot_s {
 
 static ai_config_snapshot_t* volatile g_snapshot = NULL;
 static pthread_mutex_t g_snapshot_lock = PTHREAD_MUTEX_INITIALIZER;
-
-static const char*
-get_driver_name(const char* prov_id)
-{
-    if (prov_id && strcmp(prov_id, "ollama") == 0) {
-        return "ollama";
-    }
-    return "openai";
-}
 
 static ai_config_snapshot_t*
 make_snapshot(ai_config_t* config_src, csilk_ai_t* instance)
@@ -133,7 +125,7 @@ ai_config_provider_reload(void* pool)
         const char* key = (sec_key && sec_key[0])      ? sec_key
                           : (prov->api_key[0] != '\0') ? prov->api_key
                                                        : "";
-        const char* dname = get_driver_name(prov->id);
+        const char* dname = ai_model_resolve_driver(prov->id, prov->base_url);
         new_inst = csilk_ai_new(dname, key, prov->base_url[0] ? prov->base_url : NULL);
         explicit_bzero(api_key_buf, sizeof(api_key_buf));
         if (!new_inst) {

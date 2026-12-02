@@ -60,6 +60,9 @@ typedef struct {
     csilk_ai_t*            ai_inst;
     const csilk_ai_tool_t* tools;
     size_t                 tool_count;
+    const csilk_ai_tool_t* merged_tools;
+    size_t                 merged_tool_count;
+    csilk_ai_tool_t*       routed_tools;
     int                    mcp_merged;
     csilk_ai_message_t*    msgs;
     size_t                 mc;

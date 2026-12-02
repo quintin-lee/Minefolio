@@ -518,6 +518,8 @@ add_minefolio_unit_test(test_sql_builder tests/unit/test_sql_builder.c)
 add_minefolio_unit_test(test_ai_workflow_repo tests/unit/test_ai_workflow_repo.c)
 add_dependencies(test_ai_workflow_repo copy_assets)
 
+add_minefolio_unit_test(test_ai_tool_router tests/unit/test_ai_tool_router.c)
+
 add_executable(test_user_purge
     tests/unit/test_user_purge.c
     src/common/user_purge.c

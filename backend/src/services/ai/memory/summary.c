@@ -1,4 +1,5 @@
 #include "services/ai/memory/summary.h"
+#include "services/ai/model/provider.h"
 #include "common/ai_config.h"
 #include "infrastructure/repositories/ai_session_repo_impl.h"
 #include "services/ai_service.h"
@@ -520,7 +521,7 @@ ai_summary_maybe_trigger(csilk_db_pool_t* pool, ai_runtime_context_t* ctx)
             snprintf(task->dname,
                      sizeof(task->dname),
                      "%s",
-                     strcmp(prov->id, "ollama") == 0 ? "ollama" : "openai");
+                     ai_model_resolve_driver(prov->id, prov->base_url));
             snprintf(
                 task->api_key, sizeof(task->api_key), "%s", prov->api_key[0] ? prov->api_key : "");
             snprintf(task->base_url,

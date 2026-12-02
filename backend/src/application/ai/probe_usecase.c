@@ -1,5 +1,6 @@
 #include "application/ai/probe_usecase.h"
 #include "application/ai/config_provider.h"
+#include "services/ai/model/provider.h"
 #include "common/http_safety.h"
 #include "config/key_manager.h"
 #include "csilk/drivers/ai.h"
@@ -8,15 +9,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-static const char*
-get_driver_name(const char* prov_id)
-{
-    if (prov_id && strcmp(prov_id, "ollama") == 0) {
-        return "ollama";
-    }
-    return "openai";
-}
 
 static void
 format_friendly_error(const char* raw_err, char* out_buf, size_t out_cap)
@@ -97,9 +89,9 @@ ai_usecase_test_connection(const csilk_json_t*  body,
         }
     }
 
-    const char* dname = get_driver_name(id);
+    const char* dname = ai_model_resolve_driver(id, base_url);
     if (base_url && base_url[0]) {
-        bool allow_local = (strcmp(id, "ollama") == 0);
+        bool allow_local = (strcmp(dname, "ollama") == 0);
         if (mf_http_validate_and_resolve_url(base_url, 512, allow_local, false, NULL, 0) != 0) {
             explicit_bzero(key_buf, sizeof(key_buf));
             ai_config_release(cfg);
@@ -230,6 +222,9 @@ ai_usecase_fetch_models(const csilk_json_t*  body,
         }
     }
 
+    const char* dname = ai_model_resolve_driver(id, base_url);
+    bool        is_anthropic = (strcmp(dname, "anthropic") == 0);
+
     char url[512];
     if (base_url && base_url[0]) {
         size_t blen = strlen(base_url);
@@ -239,11 +234,15 @@ ai_usecase_fetch_models(const csilk_json_t*  body,
             snprintf(url, sizeof(url), "%s/models", base_url);
         }
     } else {
-        snprintf(url, sizeof(url), "https://api.openai.com/v1/models");
+        snprintf(url,
+                 sizeof(url),
+                 "%s",
+                 is_anthropic ? "https://api.anthropic.com/v1/models"
+                              : "https://api.openai.com/v1/models");
     }
 
     char resolve_entry[320] = {0};
-    bool allow_local = (strcmp(id, "ollama") == 0);
+    bool allow_local = (strcmp(dname, "ollama") == 0);
     if (mf_http_validate_and_resolve_url(
             url, sizeof(url), allow_local, false, resolve_entry, sizeof(resolve_entry)) != 0) {
         explicit_bzero(key_buf, sizeof(key_buf));
@@ -269,10 +268,18 @@ ai_usecase_fetch_models(const csilk_json_t*  body,
 
     struct curl_slist* headers = NULL;
     char               auth_hdr[512];
-    snprintf(auth_hdr, sizeof(auth_hdr), "Authorization: Bearer %s", key_buf);
-    explicit_bzero(key_buf, sizeof(key_buf));
-    headers = curl_slist_append(headers, auth_hdr);
-    explicit_bzero(auth_hdr, sizeof(auth_hdr));
+    if (is_anthropic) {
+        snprintf(auth_hdr, sizeof(auth_hdr), "x-api-key: %s", key_buf);
+        explicit_bzero(key_buf, sizeof(key_buf));
+        headers = curl_slist_append(headers, auth_hdr);
+        explicit_bzero(auth_hdr, sizeof(auth_hdr));
+        headers = curl_slist_append(headers, "anthropic-version: 2023-06-01");
+    } else {
+        snprintf(auth_hdr, sizeof(auth_hdr), "Authorization: Bearer %s", key_buf);
+        explicit_bzero(key_buf, sizeof(key_buf));
+        headers = curl_slist_append(headers, auth_hdr);
+        explicit_bzero(auth_hdr, sizeof(auth_hdr));
+    }
 
     struct curl_slist* resolve_list = mf_http_curl_apply_security(curl, resolve_entry, NULL, false);
     curl_easy_setopt(curl, CURLOPT_URL, url);

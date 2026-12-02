@@ -1,6 +1,51 @@
 #include "services/ai/model/provider.h"
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
+
+static bool
+starts_with_ci(const char* s, const char* prefix)
+{
+    size_t plen = strlen(prefix);
+    return s && strncasecmp(s, prefix, plen) == 0;
+}
+
+static bool
+contains_ci(const char* haystack, const char* needle)
+{
+    if (!haystack || !needle || !needle[0]) {
+        return false;
+    }
+    size_t nlen = strlen(needle);
+    for (const char* p = haystack; *p; p++) {
+        if (strncasecmp(p, needle, nlen) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+const char*
+ai_model_resolve_driver(const char* provider_id, const char* base_url)
+{
+    if (provider_id && provider_id[0]) {
+        if (strcasecmp(provider_id, "ollama") == 0 || starts_with_ci(provider_id, "ollama-") ||
+            starts_with_ci(provider_id, "ollama_")) {
+            return "ollama";
+        }
+        if (strcasecmp(provider_id, "anthropic") == 0 || strcasecmp(provider_id, "claude") == 0 ||
+            starts_with_ci(provider_id, "anthropic-") ||
+            starts_with_ci(provider_id, "anthropic_") || starts_with_ci(provider_id, "claude-") ||
+            starts_with_ci(provider_id, "claude_")) {
+            return "anthropic";
+        }
+    }
+    if (base_url && base_url[0] && contains_ci(base_url, "api.anthropic.com")) {
+        return "anthropic";
+    }
+    return "openai";
+}
 
 const ai_provider_t*
 ai_model_find_provider(const ai_config_t* cfg, const char* provider_id)
@@ -23,16 +68,19 @@ ai_model_build_chat_url(const ai_provider_t* provider, char* out_url, size_t sz)
     if (!provider || !out_url || sz == 0) {
         return -1;
     }
+    const char* dname = ai_model_resolve_driver(provider->id, provider->base_url);
+    bool        is_anthropic = (strcmp(dname, "anthropic") == 0);
     const char* base = provider->base_url;
     if (!base || !base[0]) {
-        base = "https://api.openai.com/v1";
+        base = is_anthropic ? "https://api.anthropic.com/v1" : "https://api.openai.com/v1";
     }
 
-    size_t len = strlen(base);
+    const char* endpoint = is_anthropic ? "messages" : "chat/completions";
+    size_t      len = strlen(base);
     if (len > 0 && base[len - 1] == '/') {
-        snprintf(out_url, sz, "%schat/completions", base);
+        snprintf(out_url, sz, "%s%s", base, endpoint);
     } else {
-        snprintf(out_url, sz, "%s/chat/completions", base);
+        snprintf(out_url, sz, "%s/%s", base, endpoint);
     }
     return 0;
 }

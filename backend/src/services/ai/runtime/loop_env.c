@@ -9,9 +9,11 @@
 #include "services/ai/runtime/session.h"
 #include "services/ai/memory/memory.h"
 #include "services/ai/memory/summary.h"
+#include "services/ai/model/provider.h"
 #include "services/ai/policy/policy.h"
 #include "services/ai/tools/dispatcher.h"
 #include "services/ai/tools/registry.h"
+#include "services/ai/tools/tool_router.h"
 #include "services/ai_tools.h"
 #include "domain/ai/rules.h"
 #include "infrastructure/repositories/ai_session_repo_impl.h"
@@ -454,7 +456,7 @@ loop_prepare_env(ai_runtime_context_t*         ctx,
                             &env->eff_price_out);
 
     /* 3. 构造 AI 驱动实例 */
-    const char* dname = (strcmp(env->prov->id, "ollama") == 0) ? "ollama" : "openai";
+    const char* dname = ai_model_resolve_driver(env->prov->id, env->prov->base_url);
     const char* key = (env->prov->api_key[0] != '\0') ? env->prov->api_key : "dummy";
     env->ai_inst = csilk_ai_new(dname, key, env->prov->base_url[0] ? env->prov->base_url : NULL);
     if (!env->ai_inst) {
@@ -470,12 +472,42 @@ loop_prepare_env(ai_runtime_context_t*         ctx,
         return status;
     }
 
-    /* 4. 解析可用工具集 */
+    /* 4. 解析可用工具集（全量合并 MCP 工具后按意图动态筛选子集） */
     env->tool_count = ctx->tool_count;
     env->tools = ctx->tools;
     if (!env->tools && env->tool_count == 0) {
-        env->tools = mcp_bridge_merge_tools(db_get_pool(), ctx->user_id, &env->tool_count);
-        env->mcp_merged = (env->tools != NULL);
+        env->merged_tools = mcp_bridge_merge_tools(db_get_pool(), ctx->user_id, &env->merged_tool_count);
+        env->mcp_merged = (env->merged_tools != NULL);
+
+        const char* last_user_msg = NULL;
+        const char* rt_ctx_msg = NULL;
+        if (ctx->messages && csilk_json_is_array(ctx->messages)) {
+            size_t mcnt = csilk_json_array_size(ctx->messages);
+            for (size_t i = 0; i < mcnt; i++) {
+                csilk_json_t* item = csilk_json_array_get(ctx->messages, i);
+                const char*   role = item ? csilk_json_get_string(item, "role") : NULL;
+                const char*   content = item ? csilk_json_get_string(item, "content") : NULL;
+                if (!role || !content) {
+                    continue;
+                }
+                if (strcmp(role, "user") == 0) {
+                    last_user_msg = content;
+                } else if (i > 0 && strcmp(role, "system") == 0 && !rt_ctx_msg) {
+                    rt_ctx_msg = content;
+                }
+            }
+        }
+
+        size_t routed_cnt = 0;
+        env->routed_tools = ai_tool_router_select(
+            env->merged_tools, env->merged_tool_count, last_user_msg, rt_ctx_msg, &routed_cnt);
+        if (env->routed_tools && routed_cnt > 0) {
+            env->tools = env->routed_tools;
+            env->tool_count = routed_cnt;
+        } else {
+            env->tools = env->merged_tools;
+            env->tool_count = env->merged_tool_count;
+        }
     }
 
     /* 5. 组装初始消息结构数组 */
@@ -570,8 +602,14 @@ loop_cleanup_env(loop_exec_env_t* env)
         csilk_ai_free(env->ai_inst);
         env->ai_inst = NULL;
     }
-    if (env->mcp_merged && env->tools) {
-        mcp_bridge_free_merged(env->tools, env->tool_count);
+    if (env->routed_tools) {
+        free(env->routed_tools);
+        env->routed_tools = NULL;
+    }
+    if (env->mcp_merged && env->merged_tools) {
+        mcp_bridge_free_merged(env->merged_tools, env->merged_tool_count);
+        env->merged_tools = NULL;
+        env->merged_tool_count = 0;
         env->tools = NULL;
     }
     if (env->msgs) {
