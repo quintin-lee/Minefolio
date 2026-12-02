@@ -38,6 +38,7 @@ typedef struct {
     double top_p;
     bool   has_enable_thinking;
     bool   enable_thinking;
+    bool   disable_stream;
 
     /* 6. 限制、统计与取消 */
     ai_runtime_limits_t limits;

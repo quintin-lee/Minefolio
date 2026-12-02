@@ -446,6 +446,7 @@ loop_prepare_env(ai_runtime_context_t*         ctx,
          ai_provider_resolve_api_key(env->prov, resolved_key, sizeof(resolved_key)) == 0);
     const char* dname = env->prov ? ai_model_resolve_driver(env->prov->id, env->prov->base_url) : "";
     bool        is_ollama = (strcmp(dname, "ollama") == 0);
+    env->is_openai_driver = (strcmp(dname, "openai") == 0);
     if (!env->prov || (!has_resolved_key && !is_ollama)) {
         explicit_bzero(resolved_key, sizeof(resolved_key));
         ai_runtime_status_set(&status,

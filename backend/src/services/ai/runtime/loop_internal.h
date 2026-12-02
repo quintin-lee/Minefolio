@@ -55,6 +55,7 @@ typedef struct {
     ai_config_t*           cfg;
     ai_provider_t*         prov;
     const char*            model;
+    bool                   is_openai_driver;
     double                 eff_price_in;
     double                 eff_price_out;
     csilk_ai_t*            ai_inst;
@@ -169,10 +170,13 @@ void loop_dispatch_sequential_tools(csilk_db_pool_t*              pool,
 /* loop_convergence.c 导出                                                    */
 /* -------------------------------------------------------------------------- */
 
+int loop_effective_max_tokens(bool is_openai_driver, int requested_max_tokens);
+
 bool loop_execute_budget_wrap(csilk_db_pool_t*              pool,
                               ai_runtime_context_t*         ctx,
                               csilk_ai_t*                   ai_inst,
                               const char*                   model,
+                              bool                          is_openai_driver,
                               csilk_ai_message_t*           msgs,
                               size_t                        mc,
                               int                           http_timeout_ms,

@@ -294,8 +294,17 @@ mf_sched_run_job_task(void* arg)
                     }
 
                     size_t h_offset = 0;
-                    h_offset += snprintf(holdings_ctx + h_offset, sizeof(holdings_ctx) - h_offset,
-                                         "\n\n【用户当前核心资产持仓列表（共 %zu 项）】:\n", n);
+                    {
+                        int w = snprintf(holdings_ctx + h_offset,
+                                         sizeof(holdings_ctx) - h_offset,
+                                         "\n\n【用户当前核心资产持仓列表（共 %zu 项）】:\n",
+                                         n);
+                        if (w > 0 && h_offset + (size_t)w < sizeof(holdings_ctx)) {
+                            h_offset += (size_t)w;
+                        } else if (w > 0) {
+                            h_offset = sizeof(holdings_ctx) - 1;
+                        }
+                    }
                     for (size_t i = 0; i < n && h_offset + 128 < sizeof(holdings_ctx); i++) {
                         csilk_json_t* a = csilk_json_array_get(alist, i);
                         const char*   name = csilk_json_get_string(a, "name");
@@ -310,13 +319,17 @@ mf_sched_run_job_task(void* arg)
                         }
                         double cost = db_get_num(a, "cost_basis");
 
+                        int w = 0;
                         if (eff_mode == AI_PRIVACY_RATIO_ONLY) {
                             double pct =
                                 (total_pos > 0.0 && val > 0.0) ? (val * 100.0 / total_pos) : 0.0;
-                            h_offset += snprintf(
-                                holdings_ctx + h_offset, sizeof(holdings_ctx) - h_offset,
-                                "- %s (%s, 计价币种:%s): 持仓占比 %.1f%%\n", safe_name,
-                                type ? type : "other", ccy ? ccy : "CNY", pct);
+                            w = snprintf(holdings_ctx + h_offset,
+                                         sizeof(holdings_ctx) - h_offset,
+                                         "- %s (%s, 计价币种:%s): 持仓占比 %.1f%%\n",
+                                         safe_name,
+                                         type ? type : "other",
+                                         ccy ? ccy : "CNY",
+                                         pct);
                         } else if (eff_mode == AI_PRIVACY_QUANTIZED) {
                             double q_val = 0.0, q_cost = 0.0;
                             if (isfinite(val) && val != 0.0) {
@@ -329,15 +342,29 @@ mf_sched_run_job_task(void* arg)
                                 double ac = round(fabs(cost) / pc) * pc;
                                 q_cost = (cost < 0.0) ? -ac : ac;
                             }
-                            h_offset += snprintf(
-                                holdings_ctx + h_offset, sizeof(holdings_ctx) - h_offset,
-                                "- %s (%s, 计价币种:%s): 当前估值/余额 ~%.0f, 成本 ~%.0f\n",
-                                safe_name, type ? type : "other", ccy ? ccy : "CNY", q_val, q_cost);
+                            w = snprintf(holdings_ctx + h_offset,
+                                         sizeof(holdings_ctx) - h_offset,
+                                         "- %s (%s, 计价币种:%s): 当前估值/余额 ~%.0f, 成本 ~%.0f\n",
+                                         safe_name,
+                                         type ? type : "other",
+                                         ccy ? ccy : "CNY",
+                                         q_val,
+                                         q_cost);
                         } else {
-                            h_offset += snprintf(
-                                holdings_ctx + h_offset, sizeof(holdings_ctx) - h_offset,
-                                "- %s (%s, 计价币种:%s): 当前估值/余额 %.2f, 成本 %.2f\n",
-                                safe_name, type ? type : "other", ccy ? ccy : "CNY", val, cost);
+                            w = snprintf(holdings_ctx + h_offset,
+                                         sizeof(holdings_ctx) - h_offset,
+                                         "- %s (%s, 计价币种:%s): 当前估值/余额 %.2f, 成本 %.2f\n",
+                                         safe_name,
+                                         type ? type : "other",
+                                         ccy ? ccy : "CNY",
+                                         val,
+                                         cost);
+                        }
+                        if (w > 0 && h_offset + (size_t)w < sizeof(holdings_ctx)) {
+                            h_offset += (size_t)w;
+                        } else if (w > 0) {
+                            h_offset = sizeof(holdings_ctx) - 1;
+                            break;
                         }
                     }
                     csilk_json_free(alist);
@@ -353,7 +380,13 @@ mf_sched_run_job_task(void* arg)
             bool           is_ollama = (drv && strcmp(drv, "ollama") == 0);
             if (prov && (is_ollama || prov->api_key[0] != '\0')) {
                 ai_attempted = true;
-                const char* model_sel = (cfg->default_model[0]) ? cfg->default_model : "default";
+                const char* model_sel =
+                    (cfg->default_model[0])
+                        ? cfg->default_model
+                        : ((prov->models && prov->model_count > 0 && prov->models[0] &&
+                            prov->models[0][0])
+                               ? prov->models[0]
+                               : "default");
 
                 ai_runtime_context_t rctx;
                 ai_runtime_context_init(&rctx);
@@ -361,9 +394,11 @@ mf_sched_run_job_task(void* arg)
                 rctx.session_id = 0;
                 csilk_json_add_string(
                     rctx.metadata, "privacy_mode", ai_privacy_mode_to_string(eff_mode));
+                snprintf(rctx.provider_id, sizeof(rctx.provider_id), "%s", prov->id);
                 snprintf(rctx.model_name, sizeof(rctx.model_name), "%s", model_sel);
                 rctx.temperature = 0.5;
                 rctx.max_tokens = 4096;
+                rctx.disable_stream = true;
                 rctx.limits.max_iterations = 8;
                 rctx.limits.token_budget = 32768;
 

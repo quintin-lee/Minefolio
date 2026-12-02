@@ -3,8 +3,15 @@
 #include <string.h>
 #include <assert.h>
 #include <stdbool.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <pthread.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #include "services/ai/runtime/error.h"
 #include "services/ai/runtime/loop_internal.h"
+#include "application/ai/config_provider.h"
+#include "config/secret.h"
 
 static void test_runtime_error_taxonomy(void) {
     assert(strcmp(ai_runtime_error_name(AI_RUNTIME_ERR_OK), "OK") == 0);
@@ -467,6 +474,200 @@ test_loop_finalize_trace_preserves_detail(void)
     printf("PASS: test_loop_finalize_trace_preserves_detail\n");
 }
 
+static void
+test_loop_effective_max_tokens_openai_workaround(void)
+{
+    assert(loop_effective_max_tokens(true, 4096) == 0);
+    assert(loop_effective_max_tokens(false, 4096) == 4096);
+    assert(loop_effective_max_tokens(false, 0) == 0);
+    printf("PASS: test_loop_effective_max_tokens_openai_workaround\n");
+}
+
+typedef struct {
+    int  listen_fd;
+    char bodies[2][4096];
+} mock_openai_srv_t;
+
+static void*
+mock_openai_srv_thread(void* arg)
+{
+    mock_openai_srv_t* srv = (mock_openai_srv_t*)arg;
+    static const char* resp_bodies[2] = {
+        "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"黄金价格 620 "
+        "元/克\"}}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":8,\"total_tokens\":18}}",
+        "{\"error\":{\"message\":\"invalid model param\"}}",
+    };
+    static const int resp_codes[2] = {200, 400};
+    static const char* resp_status[2] = {"200 OK", "400 Bad Request"};
+
+    for (int r = 0; r < 2; r++) {
+        int cfd = accept(srv->listen_fd, NULL, NULL);
+        if (cfd < 0) {
+            break;
+        }
+        char   buf[8192];
+        size_t total = 0;
+        size_t header_end = 0;
+        size_t content_len = 0;
+        while (total < sizeof(buf) - 1) {
+            ssize_t n = recv(cfd, buf + total, sizeof(buf) - 1 - total, 0);
+            if (n <= 0) {
+                break;
+            }
+            total += (size_t)n;
+            buf[total] = '\0';
+            if (header_end == 0) {
+                char* sep = strstr(buf, "\r\n\r\n");
+                if (sep) {
+                    header_end = (size_t)(sep - buf) + 4;
+                    char* cl = strcasestr(buf, "Content-Length:");
+                    if (cl && cl < sep) {
+                        content_len = (size_t)atol(cl + 15);
+                    }
+                }
+            }
+            if (header_end > 0 && total >= header_end + content_len) {
+                break;
+            }
+        }
+        if (header_end > 0 && total >= header_end) {
+            size_t body_have = total - header_end;
+            if (body_have >= sizeof(srv->bodies[r])) {
+                body_have = sizeof(srv->bodies[r]) - 1;
+            }
+            memcpy(srv->bodies[r], buf + header_end, body_have);
+            srv->bodies[r][body_have] = '\0';
+        }
+
+        const char* body_out = resp_bodies[r];
+        char        http_resp[1024];
+        int         rlen = snprintf(http_resp,
+                            sizeof(http_resp),
+                            "HTTP/1.1 %s\r\n"
+                            "Content-Type: application/json\r\n"
+                            "Content-Length: %zu\r\n"
+                            "Connection: close\r\n\r\n%s",
+                            resp_status[r],
+                            strlen(body_out),
+                            body_out);
+        (void)resp_codes[r];
+        if (rlen > 0) {
+            size_t sent = 0;
+            while (sent < (size_t)rlen) {
+                ssize_t w = send(cfd, http_resp + sent, (size_t)rlen - sent, 0);
+                if (w <= 0) {
+                    break;
+                }
+                sent += (size_t)w;
+            }
+        }
+        close(cfd);
+    }
+    close(srv->listen_fd);
+    srv->listen_fd = -1;
+    return NULL;
+}
+
+static void
+test_runtime_non_stream_openai_loopback(void)
+{
+    int lfd = socket(AF_INET, SOCK_STREAM, 0);
+    assert(lfd >= 0);
+    int opt = 1;
+    setsockopt(lfd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+
+    struct sockaddr_in addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = 0;
+    assert(bind(lfd, (struct sockaddr*)&addr, sizeof(addr)) == 0);
+    assert(listen(lfd, 4) == 0);
+
+    socklen_t alen = sizeof(addr);
+    assert(getsockname(lfd, (struct sockaddr*)&addr, &alen) == 0);
+    unsigned short port = ntohs(addr.sin_port);
+
+    mock_openai_srv_t srv;
+    memset(&srv, 0, sizeof(srv));
+    srv.listen_fd = lfd;
+
+    pthread_t tid;
+    assert(pthread_create(&tid, NULL, mock_openai_srv_thread, &srv) == 0);
+
+    char cfg_path[256];
+    snprintf(cfg_path, sizeof(cfg_path), "/tmp/mf_test_rt_cfg_%d.json", (int)getpid());
+    FILE* f = fopen(cfg_path, "w");
+    assert(f != NULL);
+    fprintf(f,
+            "{\"providers\":[{\"id\":\"openai\",\"name\":\"Mock OpenAI\","
+            "\"api_key\":\"sk-test\",\"base_url\":\"http://127.0.0.1:%hu/v1\","
+            "\"models\":[\"test-model\"]}],\"default_provider\":\"openai\","
+            "\"default_model\":\"test-model\",\"context_size\":20,"
+            "\"system_prompt\":\"test system prompt\"}",
+            port);
+    fclose(f);
+
+    config_secret_set_test_override("AI_CONFIG", cfg_path);
+    config_secret_set_test_override("MINEFOLIO_AI_ALLOW_LOCAL", "1");
+    ai_config_provider_init(NULL);
+
+    /* Request 1: 200 OK non-stream JSON with max_tokens=4096 omitted */
+    ai_runtime_context_t ctx1;
+    ai_runtime_context_init(&ctx1);
+    ctx1.user_id = 1;
+    ctx1.disable_tools = true;
+    ctx1.disable_stream = true;
+    ctx1.max_tokens = 4096;
+    snprintf(ctx1.provider_id, sizeof(ctx1.provider_id), "openai");
+    snprintf(ctx1.model_name, sizeof(ctx1.model_name), "test-model");
+    csilk_json_t* s1 = csilk_json_object();
+    csilk_json_add_string(s1, "role", "system");
+    csilk_json_add_string(s1, "content", "You are helpful.");
+    csilk_json_array_append(ctx1.messages, s1);
+    csilk_json_t* u1 = csilk_json_object();
+    csilk_json_add_string(u1, "role", "user");
+    csilk_json_add_string(u1, "content", "今日金价");
+    csilk_json_array_append(ctx1.messages, u1);
+
+    ai_runtime_result_t r1 = ai_runtime_execute(NULL, &ctx1, NULL);
+    assert(r1.status.code == AI_RUNTIME_ERR_OK);
+    assert(r1.final_content != NULL);
+    assert(strstr(r1.final_content, "黄金价格 620 元/克") != NULL);
+    assert(strstr(srv.bodies[0], "4096.0") == NULL);
+    assert(strstr(srv.bodies[0], "\"max_tokens\"") == NULL);
+    assert(strstr(srv.bodies[0], "\"stream\":true") == NULL);
+    free(r1.final_content);
+    ai_runtime_context_free(&ctx1);
+
+    /* Request 2: 400 error preserves actual response body instead of "(no response body)" */
+    ai_runtime_context_t ctx2;
+    ai_runtime_context_init(&ctx2);
+    ctx2.user_id = 1;
+    ctx2.disable_tools = true;
+    ctx2.disable_stream = true;
+    snprintf(ctx2.provider_id, sizeof(ctx2.provider_id), "openai");
+    snprintf(ctx2.model_name, sizeof(ctx2.model_name), "test-model");
+    csilk_json_t* u2 = csilk_json_object();
+    csilk_json_add_string(u2, "role", "user");
+    csilk_json_add_string(u2, "content", "今日金价");
+    csilk_json_array_append(ctx2.messages, u2);
+
+    ai_runtime_result_t r2 = ai_runtime_execute(NULL, &ctx2, NULL);
+    assert(r2.status.code == AI_RUNTIME_ERR_MODEL);
+    assert(strstr(r2.status.detail, "invalid model param") != NULL);
+    assert(strstr(r2.status.detail, "(no response body)") == NULL);
+    free(r2.final_content);
+    ai_runtime_context_free(&ctx2);
+
+    pthread_join(tid, NULL);
+    ai_config_provider_shutdown();
+    config_secret_set_test_override("MINEFOLIO_AI_ALLOW_LOCAL", NULL);
+    config_secret_set_test_override("AI_CONFIG", NULL);
+    unlink(cfg_path);
+    printf("PASS: test_runtime_non_stream_openai_loopback\n");
+}
+
 int main(void) {
     test_runtime_error_taxonomy();
     test_runtime_limits_and_budgets();
@@ -484,6 +685,8 @@ int main(void) {
     test_loop_stream_large_first_chunk();
     test_runtime_disable_tools_context();
     test_loop_finalize_trace_preserves_detail();
+    test_loop_effective_max_tokens_openai_workaround();
+    test_runtime_non_stream_openai_loopback();
     printf("All runtime unit and edge tests passed!\n");
     return 0;
 }

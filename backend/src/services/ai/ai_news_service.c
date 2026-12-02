@@ -221,6 +221,7 @@ ai_news_get_or_create_digest_for_user(csilk_db_pool_t* pool,
         ctx.user_id = digest_uid;
         ctx.session_id = 0;
         ctx.disable_tools = true;
+        ctx.disable_stream = true;
         ctx.limits.max_iterations = 1;
         ctx.limits.token_budget = 8192;
         ctx.temperature = 0.3;
@@ -554,6 +555,7 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
     ctx.user_id = user_id;
     ctx.session_id = 0;
     ctx.disable_tools = true;
+    ctx.disable_stream = true;
     ctx.limits.max_iterations = 1;
     ctx.limits.token_budget = 16384;
     ctx.temperature = 0.3;

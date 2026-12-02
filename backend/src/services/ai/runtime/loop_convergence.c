@@ -29,11 +29,25 @@
 /* 预算收敛调用                                                                 */
 /* -------------------------------------------------------------------------- */
 
+int
+loop_effective_max_tokens(bool is_openai_driver, int requested_max_tokens)
+{
+    /* csilk v1.4.0 openai.c serializes max_tokens via csilk_json_add_number()
+     * (yyjson double -> e.g. "4096.0"), which strict OpenAI-compatible gateways/APIs
+     * reject with HTTP 400. Omit max_tokens for the openai driver while keeping it for
+     * anthropic (uses csilk_json_add_int) and other drivers. */
+    if (is_openai_driver) {
+        return 0;
+    }
+    return requested_max_tokens;
+}
+
 bool
 loop_execute_budget_wrap(csilk_db_pool_t*              pool,
                          ai_runtime_context_t*         ctx,
                          csilk_ai_t*                   ai_inst,
                          const char*                   model,
+                         bool                          is_openai_driver,
                          csilk_ai_message_t*           msgs,
                          size_t                        mc,
                          int                           http_timeout_ms,
@@ -55,8 +69,8 @@ loop_execute_budget_wrap(csilk_db_pool_t*              pool,
         .message_count = mc,
         .temperature = ctx->temperature,
         .top_p = ctx->top_p,
-        .max_tokens = ctx->max_tokens,
-        .stream = (cbs && cbs->on_text_chunk) ? 1 : 0,
+        .max_tokens = loop_effective_max_tokens(is_openai_driver, ctx->max_tokens),
+        .stream = (!ctx->disable_stream && cbs && cbs->on_text_chunk) ? 1 : 0,
         .on_chunk = loop_stream_on_text_chunk,
         .on_reasoning_chunk = loop_stream_on_thinking_chunk,
         .user_data = bridge,
@@ -80,6 +94,9 @@ loop_execute_budget_wrap(csilk_db_pool_t*              pool,
     const char* wrap_text = wrap_res.content ? wrap_res.content : bridge->accumulated;
     bool        success = false;
     if (wrap_rc == 0 && wrap_text && wrap_text[0]) {
+        if (!wrap_req.stream && cbs && cbs->on_text_chunk) {
+            cbs->on_text_chunk(wrap_text, user_data);
+        }
         snprintf(ctx->stats.finish_reason, sizeof(ctx->stats.finish_reason), "budget");
         ai_runtime_status_set(status, AI_RUNTIME_ERR_OK, "OK", NULL);
         loop_persist_assistant_message(
@@ -172,8 +189,8 @@ ai_runtime_execute_stream(csilk_db_pool_t*              pool,
             .message_count = env.mc,
             .temperature = ctx->temperature,
             .top_p = ctx->top_p,
-            .max_tokens = ctx->max_tokens,
-            .stream = (cbs && cbs->on_text_chunk) ? 1 : 0,
+            .max_tokens = loop_effective_max_tokens(env.is_openai_driver, ctx->max_tokens),
+            .stream = (!ctx->disable_stream && cbs && cbs->on_text_chunk) ? 1 : 0,
             .on_chunk = loop_stream_on_text_chunk,
             .on_reasoning_chunk = loop_stream_on_thinking_chunk,
             .user_data = &bridge,
@@ -254,6 +271,14 @@ ai_runtime_execute_stream(csilk_db_pool_t*              pool,
                 (bridge.thinking_accumulated && bridge.thinking_accumulated[0])
                     ? bridge.thinking_accumulated
                     : (ai_res.reasoning_content ? ai_res.reasoning_content : NULL);
+            if (!req.stream && cbs) {
+                if (final_thinking && final_thinking[0] && cbs->on_thinking_chunk) {
+                    cbs->on_thinking_chunk(final_thinking, user_data);
+                }
+                if (final_text && final_text[0] && cbs->on_text_chunk) {
+                    cbs->on_text_chunk(final_text, user_data);
+                }
+            }
             loop_persist_assistant_message(pool,
                                            ctx->session_id,
                                            env.model,
@@ -343,6 +368,7 @@ ai_runtime_execute_stream(csilk_db_pool_t*              pool,
                                      ctx,
                                      env.ai_inst,
                                      env.model,
+                                     env.is_openai_driver,
                                      env.msgs,
                                      env.mc,
                                      env.http_timeout_ms,
