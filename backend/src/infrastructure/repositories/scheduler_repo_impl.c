@@ -15,6 +15,65 @@ get_now_str(char* buf, size_t len)
     strftime(buf, len, "%Y-%m-%d %H:%M:%S", &tm_now);
 }
 
+static const char* const k_job_int_keys[] = {
+    "id", "user_id", "enabled", "is_builtin", "last_run_duration_ms"};
+static const char* const k_job_str_keys[] = {
+    "name",          "description",   "job_type",        "trigger_type",    "trigger_config",
+    "payload_config", "delivery_channel", "delivery_config", "last_run_at",    "last_run_status",
+    "next_run_at",   "created_at",    "updated_at"};
+static const char* const k_log_int_keys[] = {
+    "id", "job_id", "user_id", "duration_ms", "notif_sync_sent", "notif_sync_failed"};
+static const char* const k_log_str_keys[] = {
+    "started_at", "completed_at", "status", "trigger_reason",
+    "output_summary", "error_message", "notification_status"};
+
+static csilk_json_t*
+normalize_row(const csilk_json_t* row, const char* const* int_keys, size_t n_int,
+              const char* const* str_keys, size_t n_str)
+{
+    if (!row) {
+        return NULL;
+    }
+    csilk_json_t* obj = csilk_json_object();
+    if (!obj) {
+        return NULL;
+    }
+    for (size_t i = 0; i < n_int; ++i) {
+        csilk_json_add_int(obj, int_keys[i], db_get_int(row, int_keys[i]));
+    }
+    for (size_t i = 0; i < n_str; ++i) {
+        const char* v = csilk_json_get_string(row, str_keys[i]);
+        csilk_json_add_string(obj, str_keys[i], v ? v : "");
+    }
+    return obj;
+}
+
+static csilk_json_t*
+normalize_row_array(csilk_json_t* raw, const char* const* int_keys, size_t n_int,
+                    const char* const* str_keys, size_t n_str)
+{
+    if (!raw) {
+        return NULL;
+    }
+    csilk_json_t* out = csilk_json_array();
+    if (!out) {
+        csilk_json_free(raw);
+        return NULL;
+    }
+    if (csilk_json_is_array(raw)) {
+        size_t n = csilk_json_array_size(raw);
+        for (size_t i = 0; i < n; ++i) {
+            csilk_json_t* item =
+                normalize_row(csilk_json_array_get(raw, i), int_keys, n_int, str_keys, n_str);
+            if (item) {
+                csilk_json_array_append(out, item);
+            }
+        }
+    }
+    csilk_json_free(raw);
+    return out;
+}
+
 csilk_json_t*
 mf_scheduler_repo_job_list(
     void* pool, int64_t user_id, bool is_admin, int64_t page, int64_t page_size, int64_t* out_total)
@@ -61,10 +120,14 @@ mf_scheduler_repo_job_list(
         }
     }
 
-    return is_admin ? csilk_db_query_param_json(
-                          db_pool, list_sql, (const char*[]){limit_str, offset_str, NULL})
-                    : csilk_db_query_param_json(
-                          db_pool, list_sql, (const char*[]){uid_str, limit_str, offset_str, NULL});
+    csilk_json_t* raw =
+        is_admin ? csilk_db_query_param_json(
+                       db_pool, list_sql, (const char*[]){limit_str, offset_str, NULL})
+                 : csilk_db_query_param_json(
+                       db_pool, list_sql, (const char*[]){uid_str, limit_str, offset_str, NULL});
+    return normalize_row_array(
+        raw, k_job_int_keys, sizeof(k_job_int_keys) / sizeof(k_job_int_keys[0]),
+        k_job_str_keys, sizeof(k_job_str_keys) / sizeof(k_job_str_keys[0]));
 }
 
 csilk_json_t*
@@ -98,7 +161,9 @@ mf_scheduler_repo_job_get(void* pool, int64_t user_id, bool is_admin, int64_t jo
     }
 
     csilk_json_t* row = csilk_json_array_get(res, 0);
-    csilk_json_t* item = csilk_json_copy(row);
+    csilk_json_t* item = normalize_row(
+        row, k_job_int_keys, sizeof(k_job_int_keys) / sizeof(k_job_int_keys[0]),
+        k_job_str_keys, sizeof(k_job_str_keys) / sizeof(k_job_str_keys[0]));
     csilk_json_free(res);
     return item;
 }
@@ -126,8 +191,8 @@ mf_scheduler_repo_job_create(void*       pool,
 
     const char* sql =
         "INSERT INTO scheduled_jobs (user_id, name, description, job_type, trigger_type, "
-        "trigger_config, payload_config, delivery_channel, delivery_config, next_run_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id";
+        "trigger_config, payload_config, delivery_channel, delivery_config, enabled, is_builtin, "
+        "next_run_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?) RETURNING id";
 
     csilk_json_t* res = csilk_db_query_param_json(
         db_pool,
@@ -699,7 +764,11 @@ mf_scheduler_repo_log_list(void*    pool,
         return NULL;
     }
 
-    return csilk_db_query_param_json(db_pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb));
+    csilk_json_t* raw =
+        csilk_db_query_param_json(db_pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb));
+    return normalize_row_array(
+        raw, k_log_int_keys, sizeof(k_log_int_keys) / sizeof(k_log_int_keys[0]),
+        k_log_str_keys, sizeof(k_log_str_keys) / sizeof(k_log_str_keys[0]));
 }
 
 int64_t

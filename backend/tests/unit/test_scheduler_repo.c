@@ -52,12 +52,17 @@ main(void)
         "2026-11-19 05:00:00");
     assert(job_id > 0);
 
-    /* 2. Test Job Get */
+    /* 2. Test Job Get (verify numeric JSON typing for flags & IDs) */
     csilk_json_t* job = mf_scheduler_repo_job_get(pool, 1, false, job_id);
     assert(job != NULL);
     assert(strcmp(csilk_json_get_string(job, "name"), "AI Daily Digest") == 0);
     assert(strcmp(csilk_json_get_string(job, "job_type"), "ai_prompt") == 0);
+    assert(!csilk_json_is_string(csilk_json_get(job, "id")));
+    assert(!csilk_json_is_string(csilk_json_get(job, "user_id")));
+    assert(!csilk_json_is_string(csilk_json_get(job, "enabled")));
+    assert(!csilk_json_is_string(csilk_json_get(job, "is_builtin")));
     assert(db_get_int(job, "enabled") == 1);
+    assert(db_get_int(job, "is_builtin") == 0);
     csilk_json_free(job);
 
     /* 3. Test Multi-tenancy Isolation: User 2 cannot access user 1's job */
@@ -70,7 +75,31 @@ main(void)
     assert(list != NULL);
     assert(total == 1);
     assert(csilk_json_array_size(list) == 1);
+    csilk_json_t* list0 = csilk_json_array_get(list, 0);
+    assert(!csilk_json_is_string(csilk_json_get(list0, "is_builtin")));
+    assert(db_get_int(list0, "is_builtin") == 0);
+    assert(!csilk_json_is_string(csilk_json_get(list0, "enabled")));
+    assert(db_get_int(list0, "enabled") == 1);
     csilk_json_free(list);
+
+    /* 4b. Test Builtin Job Create returns numeric is_builtin == 1 */
+    int64_t builtin_id = mf_scheduler_repo_job_create_builtin(
+        pool,
+        "Builtin Type Check",
+        "Check numeric is_builtin",
+        "system_builtin",
+        "cron",
+        "{\"cron\":\"0 8 * * *\"}",
+        "{\"handler\":\"mcp_pool_cleanup\"}",
+        "silent_db",
+        "{}",
+        "");
+    assert(builtin_id > 0);
+    csilk_json_t* bi_job = mf_scheduler_repo_job_get(pool, 1, false, builtin_id);
+    assert(bi_job != NULL);
+    assert(!csilk_json_is_string(csilk_json_get(bi_job, "is_builtin")));
+    assert(db_get_int(bi_job, "is_builtin") == 1);
+    csilk_json_free(bi_job);
 
     /* 5. Test Job Update */
     int rc = mf_scheduler_repo_job_update(
@@ -182,6 +211,10 @@ main(void)
     assert(log_total == 1);
     assert(csilk_json_array_size(logs) == 1);
     csilk_json_t* l0 = csilk_json_array_get(logs, 0);
+    assert(!csilk_json_is_string(csilk_json_get(l0, "id")));
+    assert(!csilk_json_is_string(csilk_json_get(l0, "job_id")));
+    assert(!csilk_json_is_string(csilk_json_get(l0, "duration_ms")));
+    assert(db_get_int(l0, "duration_ms") == 280);
     assert(strcmp(csilk_json_get_string(l0, "status"), "success") == 0);
     assert(strcmp(csilk_json_get_string(l0, "output_summary"), "Brief generated OK") == 0);
     assert(strcmp(csilk_json_get_string(l0, "notification_status"), "sent") == 0);
