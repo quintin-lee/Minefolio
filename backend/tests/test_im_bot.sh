@@ -105,8 +105,11 @@ grep_check "bind: 绑定成功文案" "绑定成功" "$BIND_RES"
 DB_ROW=$(db_query "SELECT scope FROM im_bot_bindings WHERE platform='qq' AND im_user_id='qq_user_001';" 2>/dev/null)
 check "bind: 行落库 scope=readonly" "$DB_ROW" "readonly"
 
-# --- Case 5: 幂等 upsert (重复 bind 不增行) ---
-req POST /im/qq/bind '{"im_user_id":"qq_user_001"}' "$BIND_TOKEN" > /dev/null
+# --- Case 5: 一次性防重放 + 新绑定码幂等 upsert (重复 bind 不增行) ---
+REPLAY_BIND=$(req POST /im/qq/bind '{"im_user_id":"qq_user_001"}' "$BIND_TOKEN")
+grep_check "bind: 绑定码一次性防重放 (1004)" '"code":1004' "$REPLAY_BIND"
+BIND_TOKEN2=$(req POST /im/bindings/token "" "$TOKEN" | jq -r '.data.bind_token')
+req POST /im/qq/bind '{"im_user_id":"qq_user_001"}' "$BIND_TOKEN2" > /dev/null
 DUP=$(db_query "SELECT count(*) FROM im_bot_bindings WHERE platform='qq' AND im_user_id='qq_user_001';" 2>/dev/null)
 check "bind: 幂等单行" "$DUP" "1"
 
@@ -127,7 +130,10 @@ check "unbind: 行已删除" "$DB_ROW2" "0"
 
 # --- Case 9: 抢占防护 (防他人绑定码改写本 im_user_id 的归属) ---
 # 第一用户重新绑定 qq_user_001
-req POST /im/qq/bind '{"im_user_id":"qq_user_001"}' "$BIND_TOKEN" > /dev/null
+BIND_TOKEN3=$(req POST /im/bindings/token "" "$TOKEN" | jq -r '.data.bind_token')
+REBIND_RES=$(req POST /im/qq/bind '{"im_user_id":"qq_user_001"}' "$BIND_TOKEN3")
+grep_check "rebind: 重新绑定成功" "绑定成功" "$REBIND_RES"
+CHAT_TOKEN=$(echo "$REBIND_RES" | jq -r '.data.bind_token // empty')
 # 第二用户: register (RSA 加密密码) + login + 绑定码
 OTHER_PUB=$(rsa_encrypt "other1234")
 REG=$(req POST /auth/register "{\"username\":\"imbot2\",\"password_enc\":\"$OTHER_PUB\"}")
@@ -145,10 +151,10 @@ grep_check "抢占防护: 他人绑定码被拒 (1004)" '"code":1004' "$STEAL"
 check "抢占防护: 归属未改写 (仍 1 行)" "$(db_query "SELECT count(*) FROM im_bot_bindings WHERE platform='qq' AND im_user_id='qq_user_001';" 2>/dev/null)" "1"
 
 # --- Case 10: 已绑定 chat 返回异步 task_id 并可通过 /api/im/tasks/:id 轮询 ---
-CHAT_BOUND_SUB=$(req POST /im/qq/chat '{"im_user_id":"qq_user_001","message":"查持仓"}' "$BIND_TOKEN")
+CHAT_BOUND_SUB=$(req POST /im/qq/chat '{"im_user_id":"qq_user_001","message":"查持仓"}' "$CHAT_TOKEN")
 grep_check "chat: bound → 返回异步 task_id" '"task_id":' "$CHAT_BOUND_SUB"
 grep_check "chat: bound → task_type=im_chat" '"task_type":"im_chat"' "$CHAT_BOUND_SUB"
-CHAT_BOUND_RES=$(db_poll_task "http://127.0.0.1:${PORT}" "Authorization: Bearer $BIND_TOKEN" "$CHAT_BOUND_SUB" 120 "/api/im/tasks")
+CHAT_BOUND_RES=$(db_poll_task "http://127.0.0.1:${PORT}" "Authorization: Bearer $CHAT_TOKEN" "$CHAT_BOUND_SUB" 120 "/api/im/tasks")
 grep_check "chat: bound 轮询完成包含 reply" '"reply":' "$CHAT_BOUND_RES"
 grep_check "chat: bound 轮询完成 bound=1" '"bound":1' "$CHAT_BOUND_RES"
 

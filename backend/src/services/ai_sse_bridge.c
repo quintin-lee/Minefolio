@@ -585,7 +585,6 @@ ai_service_stream_report_ex(csilk_ctx_t* c,
     csilk_json_t* usr_msg = csilk_json_object();
     csilk_json_add_string(usr_msg, "role", "user");
     csilk_json_add_string(usr_msg, "content", llm_prompt);
-    free(llm_prompt);
     csilk_json_array_append(input_arr, usr_msg);
     ai_trace_serialize_messages(&trace, input_arr);
     csilk_json_free(input_arr);
@@ -655,6 +654,7 @@ ai_service_stream_report_ex(csilk_ctx_t* c,
     }
     csilk_json_free(rctx.messages);
     rctx.messages = ai_memory_build_messages(sys_prompt, NULL, llm_prompt, 1, NULL);
+    free(llm_prompt);
     rctx.trace = &trace;
     rctx.cancel_token = &client_gone;
 
