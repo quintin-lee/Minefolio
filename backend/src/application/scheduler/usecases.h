@@ -25,6 +25,7 @@ int scheduler_usecase_job_get(
 
 int scheduler_usecase_job_create(void*                   pool,
                                  int64_t                 user_id,
+                                 bool                    is_admin,
                                  const job_create_dto_t* dto,
                                  csilk_json_t**          out_job);
 

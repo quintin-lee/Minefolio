@@ -452,6 +452,51 @@ main(void)
         assert(scheduler_engine_get_ai_jobs_running() == 0);
     }
 
+    /* 7. Test system_builtin Admin Privilege Enforcement */
+    {
+        int64_t non_admin_uid = u_ids[0];
+        job_create_dto_t sys_dto;
+        memset(&sys_dto, 0, sizeof(sys_dto));
+        snprintf(sys_dto.name, sizeof(sys_dto.name), "Unauthorized Builtin");
+        snprintf(sys_dto.job_type, sizeof(sys_dto.job_type), "system_builtin");
+        snprintf(sys_dto.trigger_type, sizeof(sys_dto.trigger_type), "cron");
+        snprintf(sys_dto.trigger_config, sizeof(sys_dto.trigger_config), "{\"cron\":\"0 9 * * *\"}");
+        snprintf(sys_dto.payload_config, sizeof(sys_dto.payload_config), "{\"handler\":\"mcp_pool_cleanup\"}");
+        snprintf(sys_dto.delivery_channel, sizeof(sys_dto.delivery_channel), "user_default");
+        snprintf(sys_dto.delivery_config, sizeof(sys_dto.delivery_config), "{}");
+
+        csilk_json_t* denied_job = NULL;
+        assert(scheduler_usecase_job_create(pool, non_admin_uid, false, &sys_dto, &denied_job) == 1004);
+        assert(denied_job == NULL);
+
+        /* Invalid job_type is rejected with 1002 */
+        job_create_dto_t bad_dto = sys_dto;
+        snprintf(bad_dto.job_type, sizeof(bad_dto.job_type), "arbitrary_exec");
+        assert(scheduler_usecase_job_create(pool, non_admin_uid, true, &bad_dto, &denied_job) == 1002);
+
+        /* Admin can create, update, toggle, and run_now system_builtin job */
+        csilk_json_t* admin_job = NULL;
+        assert(scheduler_usecase_job_create(pool, non_admin_uid, true, &sys_dto, &admin_job) == 0);
+        assert(admin_job != NULL);
+        int64_t admin_sys_job_id = db_get_int(admin_job, "id");
+        assert(admin_sys_job_id > 0);
+        csilk_json_free(admin_job);
+
+        /* Non-admin owner cannot update, toggle, run_now, or delete a system_builtin job */
+        job_update_dto_t up_dto;
+        memset(&up_dto, 0, sizeof(up_dto));
+        snprintf(up_dto.name, sizeof(up_dto.name), "Hijacked");
+        snprintf(up_dto.trigger_type, sizeof(up_dto.trigger_type), "cron");
+        assert(scheduler_usecase_job_update(pool, non_admin_uid, false, admin_sys_job_id, &up_dto) == 1004);
+        assert(scheduler_usecase_job_toggle(pool, non_admin_uid, false, admin_sys_job_id, false) == 1004);
+        assert(scheduler_usecase_job_run_now(pool, non_admin_uid, false, admin_sys_job_id) == 1004);
+        assert(scheduler_usecase_job_delete(pool, non_admin_uid, admin_sys_job_id) == 1004);
+
+        /* Admin can update and toggle the system_builtin job */
+        assert(scheduler_usecase_job_update(pool, non_admin_uid, true, admin_sys_job_id, &up_dto) == 0);
+        assert(scheduler_usecase_job_toggle(pool, non_admin_uid, true, admin_sys_job_id, false) == 0);
+    }
+
     csilk_db_pool_free(pool);
     printf("=== Scheduler Engine Unit Tests Passed! ===\n");
     return 0;

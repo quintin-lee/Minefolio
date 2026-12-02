@@ -157,8 +157,17 @@ api_scheduler_jobs_create(csilk_ctx_t* c)
 
     csilk_json_free(body);
 
+    bool          is_admin = is_current_user_admin(user_id);
     csilk_json_t* new_job = NULL;
-    int           rc = scheduler_usecase_job_create(db_get_pool(), user_id, &dto, &new_job);
+    int rc = scheduler_usecase_job_create(db_get_pool(), user_id, is_admin, &dto, &new_job);
+    if (rc == 1004) {
+        respond_error(c, 1004, "Forbidden: admin privileges required for system_builtin jobs");
+        return;
+    }
+    if (rc == 1002) {
+        respond_bad_request(c, "Invalid job_type");
+        return;
+    }
     if (rc != 0 || !new_job) {
         respond_error(c, 500, "Failed to create scheduled job");
         return;

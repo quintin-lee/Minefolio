@@ -201,11 +201,22 @@ scheduler_usecase_job_get(
 int
 scheduler_usecase_job_create(void*                   pool,
                              int64_t                 user_id,
+                             bool                    is_admin,
                              const job_create_dto_t* dto,
                              csilk_json_t**          out_job)
 {
     if (!pool || !dto || !dto->name[0] || !dto->job_type[0] || !dto->trigger_type[0]) {
         return -1;
+    }
+
+    bool is_ai_prompt = (strcmp(dto->job_type, "ai_prompt") == 0);
+    bool is_report = (strcmp(dto->job_type, "structured_report") == 0);
+    bool is_sys_builtin = (strcmp(dto->job_type, "system_builtin") == 0);
+    if (!is_ai_prompt && !is_report && !is_sys_builtin) {
+        return 1002;
+    }
+    if (is_sys_builtin && !is_admin) {
+        return 1004;
     }
 
     char next_run_buf[64];
@@ -240,7 +251,7 @@ scheduler_usecase_job_create(void*                   pool,
     scheduler_engine_notify_reload();
 
     if (out_job) {
-        *out_job = mf_scheduler_repo_job_get(pool, user_id, false, new_id);
+        *out_job = mf_scheduler_repo_job_get(pool, user_id, is_admin, new_id);
     }
     return 0;
 }
@@ -258,11 +269,14 @@ scheduler_usecase_job_update(
         return 1004; /* Forbidden / Not owner */
     }
 
-    int64_t job_user_id = db_get_int(existing, "user_id");
+    int         is_builtin = (int)db_get_int(existing, "is_builtin");
+    int64_t     job_user_id = db_get_int(existing, "user_id");
+    const char* job_type = csilk_json_get_string(existing, "job_type");
+    bool        is_sys_builtin = (job_type && strcmp(job_type, "system_builtin") == 0);
     csilk_json_free(existing);
 
-    if (job_user_id == 0 && !is_admin) {
-        return 1004; /* Built-in jobs can only be updated by admin */
+    if ((is_builtin || job_user_id == 0 || is_sys_builtin) && !is_admin) {
+        return 1004; /* Built-in / system_builtin jobs can only be updated by admin */
     }
 
     char next_run_buf[64];
@@ -311,11 +325,13 @@ scheduler_usecase_job_delete(void* pool, int64_t user_id, int64_t job_id)
         return 1004;
     }
 
-    int     is_builtin = db_get_int(existing, "is_builtin");
-    int64_t job_user_id = db_get_int(existing, "user_id");
+    int         is_builtin = db_get_int(existing, "is_builtin");
+    int64_t     job_user_id = db_get_int(existing, "user_id");
+    const char* job_type = csilk_json_get_string(existing, "job_type");
+    bool        is_sys_builtin = (job_type && strcmp(job_type, "system_builtin") == 0);
     csilk_json_free(existing);
 
-    if (is_builtin || job_user_id == 0) {
+    if (is_builtin || job_user_id == 0 || is_sys_builtin) {
         return 1004; /* Built-in tasks cannot be deleted */
     }
     if (job_user_id != user_id) {
@@ -344,12 +360,14 @@ scheduler_usecase_job_toggle(
         return 1004;
     }
 
-    int     is_builtin = db_get_int(existing, "is_builtin");
-    int64_t job_user_id = db_get_int(existing, "user_id");
+    int         is_builtin = db_get_int(existing, "is_builtin");
+    int64_t     job_user_id = db_get_int(existing, "user_id");
+    const char* job_type = csilk_json_get_string(existing, "job_type");
+    bool        is_sys_builtin = (job_type && strcmp(job_type, "system_builtin") == 0);
     csilk_json_free(existing);
 
     /* Built-in global tasks and non-owned tasks require admin privileges to toggle */
-    if ((is_builtin || job_user_id == 0 || job_user_id != user_id) && !is_admin) {
+    if ((is_builtin || job_user_id == 0 || is_sys_builtin || job_user_id != user_id) && !is_admin) {
         return 1004;
     }
 
@@ -373,7 +391,15 @@ scheduler_usecase_job_run_now(void* pool, int64_t user_id, bool is_admin, int64_
     if (!existing) {
         return 1004;
     }
+    int         is_builtin = (int)db_get_int(existing, "is_builtin");
+    int64_t     job_user_id = db_get_int(existing, "user_id");
+    const char* job_type = csilk_json_get_string(existing, "job_type");
+    bool        is_sys_builtin = (job_type && strcmp(job_type, "system_builtin") == 0);
     csilk_json_free(existing);
+
+    if ((is_builtin || job_user_id == 0 || is_sys_builtin || job_user_id != user_id) && !is_admin) {
+        return 1004;
+    }
 
     return scheduler_engine_trigger_job_now(job_id, user_id, "manual_invoke");
 }
