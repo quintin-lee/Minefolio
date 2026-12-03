@@ -26,6 +26,15 @@ services:
       MINEFOLIO_GATEWAY_TOKEN: "${MINEFOLIO_GATEWAY_TOKEN:-}"
       MINEFOLIO_DB_DRIVER: ${MINEFOLIO_DB_DRIVER:-sqlite}
       MINEFOLIO_DB_DSN: ${MINEFOLIO_DB_DSN:-/app/data/minefolio.db}
+      MINEFOLIO_VECTOR_DRIVER: ${MINEFOLIO_VECTOR_DRIVER:-none}
+      MINEFOLIO_VECTOR_ENDPOINT: ${MINEFOLIO_VECTOR_ENDPOINT:-}
+      MINEFOLIO_VECTOR_API_KEY: ${MINEFOLIO_VECTOR_API_KEY:-}
+      MINEFOLIO_VECTOR_COLLECTION: ${MINEFOLIO_VECTOR_COLLECTION:-minefolio_memories}
+      MINEFOLIO_EMBEDDING_PROVIDER: ${MINEFOLIO_EMBEDDING_PROVIDER:-}
+      MINEFOLIO_EMBEDDING_BASE_URL: ${MINEFOLIO_EMBEDDING_BASE_URL:-}
+      MINEFOLIO_EMBEDDING_API_KEY: ${MINEFOLIO_EMBEDDING_API_KEY:-}
+      MINEFOLIO_EMBEDDING_MODEL: ${MINEFOLIO_EMBEDDING_MODEL:-}
+      MINEFOLIO_EMBEDDING_DIM: ${MINEFOLIO_EMBEDDING_DIM:-0}
       # 供 db-wait.sh 在 DRIVER=postgres 且未显式指定 DSN 时推导连接串;
       # sqlite 模式留空即可, 用 :- 而不用 :? 以免破坏默认 SQLite 启动。
       MINEFOLIO_DB_PASSWORD: ${MINEFOLIO_DB_PASSWORD:-}
@@ -188,9 +197,28 @@ services:
     cpus: 1.0
     restart: unless-stopped
 
+  # 可选 Qdrant 向量数据库 —— 仅当 vector profile 激活时创建（默认关闭）。
+  qdrant:
+    image: qdrant/qdrant:${QDRANT_VERSION:-v1.13.4}
+    container_name: minefolio-qdrant
+    profiles:
+      - vector
+    volumes:
+      - minefolio-qdrant:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333 && echo -e \"GET /healthz HTTP/1.1\\r\\nHost: localhost\\r\\n\\r\\n\" >&3 && grep -q \"200 OK\" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    mem_limit: 512m
+    cpus: 1.0
+    restart: unless-stopped
+
 volumes:
   minefolio-data:
   minefolio-pgdata:
+  minefolio-qdrant:
   napcat-qq:
   napcat-config:
   napcat-plugins:
