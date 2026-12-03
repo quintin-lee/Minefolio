@@ -303,7 +303,11 @@ auth_usecase_2fa_setup(void*                  pool,
         return -1;
     }
 
-    mf_auth_repo_set_totp_secret(pool, user_id, secret);
+    if (mf_auth_repo_set_totp_secret(pool, user_id, secret) != 0) {
+        out_res->code = 500;
+        snprintf(out_res->message, sizeof(out_res->message), "保存 2FA 密钥失败");
+        return -1;
+    }
 
     mf_user_t   user = {0};
     const char* uname = "user";
@@ -379,7 +383,15 @@ auth_usecase_2fa_enable(void*                   pool,
     size_t slen = 0;
     char*  codes_json = csilk_json_serialize(codes_arr, &slen);
 
-    mf_auth_repo_enable_totp(pool, cmd->user_id, codes_json ? codes_json : "[]");
+    if (mf_auth_repo_enable_totp(pool, cmd->user_id, codes_json ? codes_json : "[]") != 0) {
+        if (codes_json) {
+            free(codes_json);
+        }
+        csilk_json_free(codes_arr);
+        out_res->code = 500;
+        snprintf(out_res->message, sizeof(out_res->message), "启用 2FA 失败");
+        return -1;
+    }
     mf_auth_totp_replay_clear_user(cmd->user_id);
     if (codes_json) {
         free(codes_json);

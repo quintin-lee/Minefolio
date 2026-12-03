@@ -182,13 +182,15 @@ mf_auth_repo_set_totp_secret(void* pool, int64_t user_id, const char* secret)
     }
     char uid[32];
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    csilk_json_t* res = csilk_db_query_param_json((csilk_db_pool_t*)pool,
-                                                  "UPDATE users SET totp_secret = ? WHERE id = ?",
-                                                  (const char*[]){secret, uid, NULL});
+    csilk_json_t* res = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "UPDATE users SET totp_secret = ? WHERE id = ? RETURNING id",
+        (const char*[]){secret, uid, NULL});
+    int rc = (res && csilk_json_array_size(res) > 0) ? 0 : -1;
     if (res) {
         csilk_json_free(res);
     }
-    return 0;
+    return rc;
 }
 
 int
@@ -201,12 +203,13 @@ mf_auth_repo_enable_totp(void* pool, int64_t user_id, const char* backup_codes_j
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
     csilk_json_t* res = csilk_db_query_param_json(
         (csilk_db_pool_t*)pool,
-        "UPDATE users SET totp_enabled = TRUE, totp_backup_codes = ? WHERE id = ?",
+        "UPDATE users SET totp_enabled = TRUE, totp_backup_codes = ? WHERE id = ? RETURNING id",
         (const char*[]){backup_codes_json, uid, NULL});
+    int rc = (res && csilk_json_array_size(res) > 0) ? 0 : -1;
     if (res) {
         csilk_json_free(res);
     }
-    return 0;
+    return rc;
 }
 
 int
