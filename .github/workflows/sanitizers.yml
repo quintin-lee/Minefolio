@@ -91,26 +91,12 @@ jobs:
           MINEFOLIO_TEST_MEM_MAX: "8G"
         run: |
           cd backend
-          ./tests/test_link.sh
-          ./tests/test_2fa.sh
-          ./tests/test_dca_cashflow.sh
-          ./tests/test_ai_trace.sh
-          ./tests/test_ai_tool_call.sh
-          ./tests/test_market_sync.sh
-          ./tests/test_ledgers.sh
-          ./tests/test_fx_oauth.sh
+          while read -r suite; do
+            echo "== $suite =="
+            ./tests/"$suite" || exit 1
+          done < <(../scripts/test.sh list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//')
+          # Deliberately slow suite: keep it out of the local fast list.
           ./tests/test_ai_loop_hardening.sh
-          ./tests/test_ai_truncate.sh
-          ./tests/test_mcp.sh
-          ./tests/test_mcp_server.sh
-          ./tests/test_report_isolation.sh
-          ./tests/test_ai_news_isolation.sh
-          ./tests/test_scheduler.sh
-          ./tests/test_im_bot.sh
-          ./tests/test_im_bind_auth.sh
-          ./tests/test_gateway.sh
-          ./tests/test_ilink_scheduler_push.sh
-          ./tests/test_im_bot_instance.sh
 
   backend-sanitizers-postgres:
     name: Backend ASan & UBSan Tests (PostgreSQL)
@@ -175,23 +161,9 @@ jobs:
           PGDATABASE: minefolio_test
         run: |
           cd backend
-          ./tests/test_link.sh
-          ./tests/test_2fa.sh
-          ./tests/test_dca_cashflow.sh
-          ./tests/test_ai_trace.sh
-          ./tests/test_ai_tool_call.sh
-          ./tests/test_market_sync.sh
-          ./tests/test_ledgers.sh
-          ./tests/test_fx_oauth.sh
+          while read -r suite; do
+            echo "== $suite =="
+            ./tests/"$suite" || exit 1
+          done < <(../scripts/test.sh list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//')
+          # Deliberately slow suite: keep it out of the local fast list.
           ./tests/test_ai_loop_hardening.sh
-          ./tests/test_ai_truncate.sh
-          ./tests/test_mcp.sh
-          ./tests/test_mcp_server.sh
-          ./tests/test_report_isolation.sh
-          ./tests/test_ai_news_isolation.sh
-          ./tests/test_scheduler.sh
-          ./tests/test_im_bot.sh
-          ./tests/test_im_bind_auth.sh
-          ./tests/test_gateway.sh
-          ./tests/test_ilink_scheduler_push.sh
-          ./tests/test_im_bot_instance.sh

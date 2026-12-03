@@ -13,8 +13,40 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
 
 jobs:
+  preflight:
+    name: Preflight Contracts
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify DB JSON Contract
+        run: ./scripts/check_db_contract.sh
+
+      - name: Verify Migration Version Contract
+        run: ./scripts/check_migration_versions.sh
+
+      - name: Verify Integration Test Manifest
+        run: ./scripts/check_test_manifest.sh
+
+      - name: Verify YAML and shell syntax
+        run: |
+          python3 - <<'PY'
+          import glob
+          import yaml
+          paths = glob.glob('.github/workflows/*.yml') + glob.glob('.gitea/workflows/*.yml')
+          paths += ['docker-compose.yml', 'docker-compose.im.yml', 'backend/config/minefolio.yaml']
+          for path in paths:
+              with open(path) as fh:
+                  yaml.safe_load(fh)
+          print('YAML OK')
+          PY
+          for f in $(git ls-files '*.sh'); do bash -n "$f" || exit 1; done
+          echo "shell syntax OK"
+
   backend:
     name: Backend Build & Test
+    needs: [preflight]
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -32,14 +64,6 @@ jobs:
             build-essential gcc-14 g++-14 cmake pkg-config \
             libuv1-dev libyaml-dev libsqlite3-dev libssl-dev \
             libcurl4-openssl-dev zlib1g-dev sqlite3 curl python3 nodejs jq
-
-      - name: Verify DB JSON Contract
-        run: |
-          ./scripts/check_db_contract.sh
-
-      - name: Verify Migration Version Contract
-        run: |
-          ./scripts/check_migration_versions.sh
 
       - name: Build backend
         run: |
@@ -60,27 +84,14 @@ jobs:
           # (see tests/memory_guard.sh / db_helper.sh) so a leak in one suite
           # cannot exhaust runner memory and restart the host.
           export MINEFOLIO_SERVER_MEM_LIMIT="${MINEFOLIO_SERVER_MEM_LIMIT:-4096M}"
-          ./tests/test_link.sh
-          ./tests/test_2fa.sh
-          ./tests/test_dca_cashflow.sh
-          ./tests/test_ai_trace.sh
-          ./tests/test_ai_tool_call.sh
-          ./tests/test_ai_truncate.sh
+          # Canonical fast list lives in scripts/test.sh; check_test_manifest.sh
+          # guards against drift so new suites cannot silently skip CI.
+          while read -r suite; do
+            echo "== $suite =="
+            ./tests/"$suite" || exit 1
+          done < <(../scripts/test.sh list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//')
+          # Deliberately slow suite: keep it out of the local fast list.
           ./tests/test_ai_loop_hardening.sh
-          ./tests/test_market_sync.sh
-          ./tests/test_ledgers.sh
-          ./tests/test_fx_oauth.sh
-          ./tests/test_mcp.sh
-          ./tests/test_mcp_server.sh
-          ./tests/test_report_isolation.sh
-          ./tests/test_ai_news_isolation.sh
-          ./tests/test_scheduler.sh
-          ./tests/test_im_bot.sh
-          ./tests/test_im_bind_auth.sh
-          ./tests/test_gateway.sh
-          ./tests/test_ilink_scheduler_push.sh
-          ./tests/test_im_bot_instance.sh
-          ./tests/test_notifications.sh
 
       - name: Package Linux Binary Archive
         if: startsWith(github.ref, 'refs/tags/v')
@@ -99,6 +110,7 @@ jobs:
 
   backend-postgres:
     name: Backend PostgreSQL Integration Tests
+    needs: [preflight]
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -155,30 +167,15 @@ jobs:
           PGDATABASE: minefolio_test
         run: |
           cd backend
-          ./tests/test_link.sh
-          ./tests/test_2fa.sh
-          ./tests/test_dca_cashflow.sh
-          ./tests/test_ai_trace.sh
-          ./tests/test_ai_tool_call.sh
-          ./tests/test_ai_truncate.sh
+          while read -r suite; do
+            echo "== $suite =="
+            ./tests/"$suite" || exit 1
+          done < <(../scripts/test.sh list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//')
           ./tests/test_ai_loop_hardening.sh
-          ./tests/test_market_sync.sh
-          ./tests/test_ledgers.sh
-          ./tests/test_fx_oauth.sh
-          ./tests/test_mcp.sh
-          ./tests/test_mcp_server.sh
-          ./tests/test_report_isolation.sh
-          ./tests/test_ai_news_isolation.sh
-          ./tests/test_scheduler.sh
-          ./tests/test_im_bot.sh
-          ./tests/test_im_bind_auth.sh
-          ./tests/test_gateway.sh
-          ./tests/test_ilink_scheduler_push.sh
-          ./tests/test_im_bot_instance.sh
-          ./tests/test_notifications.sh
 
   backend-asan:
     name: Backend ASan + UBSan Unit Tests
+    needs: [preflight]
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -215,6 +212,7 @@ jobs:
 
   backend-coverage:
     name: Backend Unit Coverage
+    needs: [preflight]
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
@@ -278,6 +276,7 @@ jobs:
 
   gateway-test:
     name: Gateway Adapter and iLink Tests
+    needs: [preflight]
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -296,6 +295,7 @@ jobs:
 
   frontend:
     name: Frontend Typecheck, Build & Test
+    needs: [preflight]
     runs-on: ubuntu-24.04
     defaults:
       run:
