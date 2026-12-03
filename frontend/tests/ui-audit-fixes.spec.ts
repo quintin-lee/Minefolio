@@ -96,6 +96,11 @@ describe('UI audit & responsive layout fixes', () => {
 
     const scheduler = read('src/views/Scheduler.vue')
     expect(scheduler).toContain("const COMPACT_TABLE_QUERY = '(max-width: 1360px)'")
+    const actionColMatch = scheduler.match(
+      /<el-table-column label="操作" width="(\d+)" fixed="right">/,
+    )
+    expect(actionColMatch).not.toBeNull()
+    expect(Number(actionColMatch![1])).toBeGreaterThanOrEqual(190)
   })
 
   it('fixes mobile KPI hero grid, removes size="small" buttons on mobile, and compacts PromptStarters', () => {

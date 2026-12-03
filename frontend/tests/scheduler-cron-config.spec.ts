@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import ElementPlus, { ElMessage } from 'element-plus'
 
 const { postMock, putMock, getMock } = vi.hoisted(() => ({
@@ -19,11 +20,14 @@ vi.mock('@/utils/http', () => ({
 }))
 
 import JobDialog from '@/components/scheduler/JobDialog.vue'
+import Scheduler from '@/views/Scheduler.vue'
 import { schedulerApi, toSchedulerFlag } from '@/api/scheduler'
 import {
   parseCronExpr,
   formatTriggerConfig,
+  isBuiltinScheduledJob,
   canOperateScheduledJob,
+  canDeleteScheduledJob,
 } from '@/composables/useSchedulerPage'
 import type { ScheduledJob } from '@/types'
 
@@ -47,6 +51,7 @@ const makeJob = (overrides: Partial<ScheduledJob> = {}): ScheduledJob => ({
 
 describe('scheduler cron trigger_config format', () => {
   beforeEach(() => {
+    setActivePinia(createPinia())
     postMock.mockReset()
     putMock.mockReset()
     getMock.mockReset()
@@ -231,14 +236,98 @@ describe('scheduler cron trigger_config format', () => {
   })
 
   it('allows built-in scheduled jobs only for admin users', () => {
+    expect(isBuiltinScheduledJob({ is_builtin: 0, job_type: 'ai_prompt' })).toBe(false)
+    expect(isBuiltinScheduledJob({ is_builtin: '0' as any, job_type: 'ai_prompt' })).toBe(false)
+    expect(isBuiltinScheduledJob({ is_builtin: false, job_type: 'structured_report' })).toBe(false)
+    expect(isBuiltinScheduledJob({ is_builtin: 1, job_type: 'ai_prompt' })).toBe(true)
+    expect(isBuiltinScheduledJob({ is_builtin: '1' as any, job_type: 'ai_prompt' })).toBe(true)
+    expect(isBuiltinScheduledJob({ is_builtin: 0, job_type: 'system_builtin' })).toBe(true)
+
+    expect(canDeleteScheduledJob({ is_builtin: 0, job_type: 'ai_prompt' })).toBe(true)
+    expect(canDeleteScheduledJob({ is_builtin: '0' as any, job_type: 'structured_report' })).toBe(
+      true,
+    )
+    expect(canDeleteScheduledJob({ is_builtin: 1, job_type: 'ai_prompt' })).toBe(false)
+    expect(canDeleteScheduledJob({ is_builtin: 0, job_type: 'system_builtin' })).toBe(false)
+
     expect(canOperateScheduledJob({ is_builtin: 1, job_type: 'system_builtin' }, false)).toBe(false)
     expect(canOperateScheduledJob({ is_builtin: 0, job_type: 'system_builtin' }, false)).toBe(false)
     expect(canOperateScheduledJob({ is_builtin: 1, job_type: 'ai_prompt' }, false)).toBe(false)
+    expect(canOperateScheduledJob({ is_builtin: '0' as any, job_type: 'ai_prompt' }, false)).toBe(
+      true,
+    )
     expect(canOperateScheduledJob({ is_builtin: 0, job_type: 'ai_prompt' }, false)).toBe(true)
 
     expect(canOperateScheduledJob({ is_builtin: 1, job_type: 'system_builtin' }, true)).toBe(true)
     expect(canOperateScheduledJob({ is_builtin: 0, job_type: 'system_builtin' }, true)).toBe(true)
     expect(canOperateScheduledJob({ is_builtin: 1, job_type: 'ai_prompt' }, true)).toBe(true)
     expect(canOperateScheduledJob({ is_builtin: 0, job_type: 'ai_prompt' }, true)).toBe(true)
+  })
+
+  it('renders delete button for self-created jobs with sufficient action column width', async () => {
+    getMock.mockImplementation(async (url: string) => {
+      if (url === '/scheduler/dashboard') {
+        return {
+          active_jobs: 2,
+          today_runs: 0,
+          next_run_job: { name: '', next_run_at: '' },
+          push_channel: { channel_type: 'none', channel_name: '', is_active: 0 },
+        }
+      }
+      if (url === '/scheduler/jobs') {
+        return {
+          items: [
+            makeJob({
+              id: 1,
+              user_id: 0,
+              name: '每日行情同步',
+              job_type: 'system_builtin',
+              is_builtin: 1,
+            }),
+            makeJob({
+              id: 2,
+              user_id: 1,
+              name: '自建黄金提醒',
+              job_type: 'ai_prompt',
+              is_builtin: '0' as any,
+            }),
+          ],
+          total: 2,
+          page: 1,
+          page_size: 20,
+        }
+      }
+      return {}
+    })
+
+    const wrapper = mount(Scheduler, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          Icon: true,
+          ChannelConfigDialog: true,
+          JobDialog: true,
+          JobLogDrawer: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    const actionCol = wrapper
+      .findAllComponents({ name: 'ElTableColumn' })
+      .find((col) => col.props('label') === '操作')
+    expect(actionCol).toBeDefined()
+    expect(Number(actionCol!.props('width'))).toBeGreaterThanOrEqual(190)
+
+    const rows = wrapper.findAll('.el-table__body-wrapper tbody tr')
+    expect(rows).toHaveLength(2)
+
+    const builtinRowButtons = rows[0].findAll('.row-actions button').map((b) => b.text().trim())
+    expect(builtinRowButtons).toEqual(['立即执行', '日志', '编辑'])
+
+    const customRowButtons = rows[1].findAll('.row-actions button').map((b) => b.text().trim())
+    expect(customRowButtons).toEqual(['立即执行', '日志', '编辑', '删除'])
+
+    wrapper.unmount()
   })
 })

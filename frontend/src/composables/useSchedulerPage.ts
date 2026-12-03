@@ -88,17 +88,24 @@ export const getDeliveryTagType = (ch: DeliveryChannel) => {
   }
 }
 
+const isTruthySchedulerFlag = (value: unknown): boolean =>
+  value === true || value === 1 || value === '1' || value === 'true'
+
+export const isBuiltinScheduledJob = (job: Pick<ScheduledJob, 'is_builtin' | 'job_type'>) =>
+  isTruthySchedulerFlag(job.is_builtin) || job.job_type === 'system_builtin'
+
 export const canOperateScheduledJob = (
   job: Pick<ScheduledJob, 'is_builtin' | 'job_type'>,
   isAdmin: boolean,
-) => {
-  const isBuiltin = Boolean(job.is_builtin) || job.job_type === 'system_builtin'
-  return !isBuiltin || isAdmin
-}
+) => !isBuiltinScheduledJob(job) || isAdmin
+
+export const canDeleteScheduledJob = (job: Pick<ScheduledJob, 'is_builtin' | 'job_type'>) =>
+  !isBuiltinScheduledJob(job)
 
 export function useSchedulerPage() {
   const isAdmin = computed(() => (getActivePinia() ? useAuthStore().isAdmin : false))
   const canOperateJob = (job: ScheduledJob) => canOperateScheduledJob(job, isAdmin.value)
+  const canDeleteJob = (job: ScheduledJob) => canDeleteScheduledJob(job)
   const loading = ref(false)
   const refreshing = ref(false)
   const dashboard = ref<SchedulerDashboard | null>(null)
@@ -152,13 +159,13 @@ export function useSchedulerPage() {
     return jobs.value.filter((job) => {
       if (enabledOnly.value && !job.enabled) return false
       if (selectedType.value === 'system_builtin') {
-        if (!job.is_builtin) return false
+        if (!isBuiltinScheduledJob(job)) return false
       } else if (selectedType.value === 'custom') {
-        if (job.is_builtin) return false
+        if (isBuiltinScheduledJob(job)) return false
       } else if (selectedType.value === 'ai_prompt') {
-        if (job.job_type !== 'ai_prompt' || job.is_builtin) return false
+        if (job.job_type !== 'ai_prompt' || isBuiltinScheduledJob(job)) return false
       } else if (selectedType.value === 'structured_report') {
-        if (job.job_type !== 'structured_report' || job.is_builtin) return false
+        if (job.job_type !== 'structured_report' || isBuiltinScheduledJob(job)) return false
       }
       if (searchQuery.value.trim()) {
         const q = searchQuery.value.trim().toLowerCase()
@@ -172,8 +179,8 @@ export function useSchedulerPage() {
   })
 
   const enabledJobsCount = computed(() => jobs.value.filter((j) => Boolean(j.enabled)).length)
-  const builtinJobsCount = computed(() => jobs.value.filter((j) => Boolean(j.is_builtin)).length)
-  const customJobsCount = computed(() => jobs.value.filter((j) => !j.is_builtin).length)
+  const builtinJobsCount = computed(() => jobs.value.filter((j) => isBuiltinScheduledJob(j)).length)
+  const customJobsCount = computed(() => jobs.value.filter((j) => !isBuiltinScheduledJob(j)).length)
 
   const fetchDashboard = async () => {
     try {
@@ -288,7 +295,7 @@ export function useSchedulerPage() {
 
   const handleDelete = async (job: ScheduledJob) => {
     if (deletingIds.has(job.id)) return
-    if (job.is_builtin) {
+    if (isBuiltinScheduledJob(job)) {
       ElMessage.warning('系统内置任务不可删除，如不需要可将其停用')
       return
     }
@@ -336,6 +343,7 @@ export function useSchedulerPage() {
     refreshing,
     isAdmin,
     canOperateJob,
+    canDeleteJob,
     dashboard,
     searchQuery,
     selectedType,
@@ -345,6 +353,7 @@ export function useSchedulerPage() {
     jobsTotal,
     togglingIds,
     runningIds,
+    deletingIds,
     channelDialogRef,
     jobDialogRef,
     logDrawerRef,

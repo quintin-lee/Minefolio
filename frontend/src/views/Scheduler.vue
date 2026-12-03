@@ -199,7 +199,7 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="144" fixed="right">
+          <el-table-column label="操作" width="200" fixed="right">
             <template #default="{ row }">
               <div class="row-actions">
                 <el-tooltip
@@ -207,7 +207,7 @@
                   :disabled="canOperateJob(row as any)"
                   placement="top"
                 >
-                  <span>
+                  <span class="action-trigger">
                     <el-button
                       type="primary"
                       link
@@ -228,7 +228,7 @@
                   :disabled="canOperateJob(row as any)"
                   placement="top"
                 >
-                  <span>
+                  <span class="action-trigger">
                     <el-button
                       type="primary"
                       link
@@ -241,10 +241,11 @@
                   </span>
                 </el-tooltip>
                 <el-button
-                  v-if="!row.is_builtin"
+                  v-if="canDeleteJob(row as any)"
                   type="danger"
                   link
                   size="small"
+                  :loading="deletingIds.has(row.id)"
                   @click="handleDelete(row as any)"
                 >
                   删除
@@ -350,6 +351,7 @@ const {
   loading,
   refreshing,
   canOperateJob,
+  canDeleteJob,
   dashboard,
   searchQuery,
   selectedType,
@@ -359,6 +361,7 @@ const {
   jobsTotal,
   togglingIds,
   runningIds,
+  deletingIds,
   channelDialogRef,
   jobDialogRef,
   logDrawerRef,
@@ -634,8 +637,14 @@ defineExpose({ fetchDashboard })
   flex-wrap: nowrap;
 }
 
-.row-actions :deep(.el-button + .el-button) {
+.row-actions > .action-trigger {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.row-actions :deep(.el-button) {
   margin-left: 0;
+  flex-shrink: 0;
 }
 
 .empty-state {
