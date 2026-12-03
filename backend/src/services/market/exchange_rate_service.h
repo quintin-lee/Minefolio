@@ -62,6 +62,9 @@ double exchange_rate_convert(double amount, const char* from_currency, const cha
 
 /**
  * @brief 使用高精度定点数设置或覆盖某一币种对 CNY 的基准汇率，并自动记录历史快照。
+ *
+ * 对未注册在静态汇率表中的币种（如 BTC）同样会写入 exchange_rate_history，
+ * 保证后续账本交易能查询到手动维护的汇率。
  */
 int exchange_rate_set_decimal(const char* currency, decimal_t rate_to_cny);
 

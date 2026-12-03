@@ -309,6 +309,14 @@ test_ledger_apply_tx_rejects_unknown_currency(void)
     assert(tx_cnt && db_get_int(csilk_json_array_get(tx_cnt, 0), "cnt") == 0);
     csilk_json_free(tx_cnt);
 
+    /* Pin explicit historical rates for KRW/TWD so expectations don't depend on
+     * the static g_rates defaults (10000*0.005 + 1000*0.2 on top of 1000). */
+    assert(csilk_db_exec(
+               pool,
+               "INSERT INTO exchange_rate_history (rate_date, base_currency, target_currency, rate) "
+               "VALUES ('2026-10-14', 'CNY', 'KRW', 0.005000), "
+               "       ('2026-10-14', 'CNY', 'TWD', 0.200000)") == 0);
+
     /* KRW & TWD are registered fiat currencies and convert using their FX rates (not 1.0) */
     currency_t krw = currency_from_str("KRW");
     currency_t twd = currency_from_str("TWD");
@@ -328,7 +336,7 @@ test_ledger_apply_tx_rejects_unknown_currency(void)
                           .fee = money_zero(krw),
                           .tx_date = "2026-10-15 12:00:00"};
     assert(ledger_apply_tx(pool, &krw_tx) == 0);
-    assert(fabs(query_asset_balance(pool, bank_id) - 1052.0) < 1e-2);
+    assert(fabs(query_asset_balance(pool, bank_id) - 1050.0) < 1e-2);
 
     ledger_tx_t twd_tx = {.user_id = user_id,
                           .ledger_id = ledger_id,
@@ -342,7 +350,7 @@ test_ledger_apply_tx_rejects_unknown_currency(void)
                           .fee = money_zero(twd),
                           .tx_date = "2026-10-15 12:00:00"};
     assert(ledger_apply_tx(pool, &twd_tx) == 0);
-    assert(fabs(query_asset_balance(pool, bank_id) - 1277.0) < 1e-2);
+    assert(fabs(query_asset_balance(pool, bank_id) - 1250.0) < 1e-2);
 
     /* BTC without historical rate fails closed with explicit FX error message at usecase */
     currency_t btc = currency_from_str("BTC");
@@ -378,13 +386,13 @@ test_ledger_apply_tx_rejects_unknown_currency(void)
     assert(btc_res.code == 1002);
     assert(strstr(btc_res.message, "缺少可用汇率") != NULL);
 
-    /* Once BTC historical rate exists in exchange_rate_history, deposit succeeds accurately */
-    assert(csilk_db_exec(
-               pool,
-               "INSERT INTO exchange_rate_history (rate_date, base_currency, target_currency, rate) "
-               "VALUES ('2026-10-15', 'CNY', 'BTC', 500000.000000)") == 0);
+    /* Manual FX maintenance must also work for unregistered currencies (BTC):
+     * exchange_rate_set persists via exchange_rate_set_decimal into history. */
+    assert(exchange_rate_set("BTC", 500000.0) == 0);
+    double btc_rate = 0.0;
+    assert(exchange_rate_get_to_cny_safe("BTC", &btc_rate) == 0 && btc_rate > 0.0);
     assert(ledger_apply_tx(pool, &btc_tx) == 0);
-    assert(fabs(query_asset_balance(pool, bank_id) - 51277.0) < 1e-2);
+    assert(fabs(query_asset_balance(pool, bank_id) - 51250.0) < 1e-2);
 
     csilk_db_pool_free(pool);
     config_secret_clear_test_overrides();

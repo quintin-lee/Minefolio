@@ -316,30 +316,34 @@ exchange_rate_set_decimal(const char* currency, decimal_t rate_to_cny)
 
     double rate_d = decimal_to_double(rate_to_cny);
     pthread_mutex_lock(&g_rate_mutex);
-    int found = 0;
+    bool found = false;
     for (int i = 0; g_rates[i].currency[0] != '\0'; i++) {
         if (strcmp(g_rates[i].currency, cur_upper) == 0) {
             g_rates[i].rate_dec = rate_to_cny;
             g_rates[i].dec_init = true;
             g_rates[i].rate_to_cny = rate_d;
             g_rates[i].last_updated = time(NULL);
-            found = 1;
+            found = true;
             break;
         }
     }
     pthread_mutex_unlock(&g_rate_mutex);
 
-    if (found) {
-        csilk_db_pool_t* pool = db_get_pool();
-        if (pool) {
-            char rate_str[64];
-            decimal_to_string_fixed(rate_to_cny, 6, rate_str, sizeof(rate_str));
-            csilk_db_exec_param(
-                pool, exchange_rate_upsert_sql(), (const char*[]){cur_upper, rate_str, NULL});
-        }
+    csilk_db_pool_t* pool = db_get_pool();
+    if (!pool) {
+        return found ? 0 : -1;
     }
 
-    return found ? 0 : -1;
+    /* Persist for registry AND non-registry codes (e.g. BTC): the ledger resolves
+     * currencies outside g_rates only through exchange_rate_history, so writing
+     * exchange_rates alone would leave manual rates invisible to transactions. */
+    char rate_str[64];
+    decimal_to_string_fixed(rate_to_cny, 6, rate_str, sizeof(rate_str));
+    if (csilk_db_exec_param(
+            pool, exchange_rate_upsert_sql(), (const char*[]){cur_upper, rate_str, NULL}) != 0) {
+        return -1;
+    }
+    return 0;
 }
 
 int
@@ -410,10 +414,7 @@ exchange_rate_fallback_frankfurter(char             failed[][16],
         &len);
     if (!body || len == 0) {
         for (int i = 0; i < n_failed; i++) {
-            CSILK_LOG_W(
-                "Exchange rate %s: yahoo/batch unreachable and frankfurter fallback failed, "
-                "keeping stale value",
-                failed[i]);
+            CSILK_LOG_I("Exchange rate %s: frankfurter unavailable, deferring to yahoo", failed[i]);
         }
         return;
     }
@@ -424,7 +425,7 @@ exchange_rate_fallback_frankfurter(char             failed[][16],
     decimal_t     cny_per_eur_d = rates ? db_get_decimal(rates, "CNY") : decimal_zero();
     if (!rates || !decimal_is_positive(cny_per_eur_d)) {
         for (int i = 0; i < n_failed; i++) {
-            CSILK_LOG_W("Exchange rate %s: frankfurter response invalid, keeping stale value",
+            CSILK_LOG_I("Exchange rate %s: frankfurter response invalid, deferring to yahoo",
                         failed[i]);
         }
         if (root) {
@@ -443,7 +444,7 @@ exchange_rate_fallback_frankfurter(char             failed[][16],
             decimal_is_positive(cross_d)) {
             exchange_rate_store_dec(failed[i], cross_d, now, pool, "frankfurter");
         } else {
-            CSILK_LOG_W("Exchange rate %s: no frankfurter cross rate, keeping stale value",
+            CSILK_LOG_I("Exchange rate %s: no frankfurter cross rate, deferring to yahoo",
                         failed[i]);
         }
     }
@@ -457,9 +458,10 @@ exchange_rate_refresh_fast_batch(time_t           now,
                                  int*             out_n_failed)
 {
     size_t len = 0;
+    /* Tencent 无 KRW 对；KRW 每轮由 Frankfurter 兜底刷新。 */
     char*  body = quote_engine_http_get(
         "https://qt.gtimg.cn/"
-         "q=whUSDCNY,whEURCNY,whHKDCNY,whGBPCNY,whSGDCNY,whAUDCNY,whCADCNY,whCNYJPY",
+        "q=whUSDCNY,whEURCNY,whHKDCNY,whGBPCNY,whSGDCNY,whAUDCNY,whCADCNY,whCNYJPY,whTWDCNY",
         NULL,
         4,
         &len);
@@ -512,6 +514,8 @@ exchange_rate_refresh_fast_batch(time_t           now,
                             exchange_rate_store("AUD", rate, now, pool, "tencent");
                         } else if (strstr(line, "whCADCNY")) {
                             exchange_rate_store("CAD", rate, now, pool, "tencent");
+                        } else if (strstr(line, "whTWDCNY")) {
+                            exchange_rate_store("TWD", rate, now, pool, "tencent");
                         } else if (strstr(line, "whCNYJPY")) {
                             exchange_rate_store("JPY", 1.0 / rate, now, pool, "tencent");
                         }
@@ -592,6 +596,25 @@ exchange_rate_refresh_all(void)
                     break;
                 }
             }
+        }
+
+        /* Only report a stale-rate warning once every source has been exhausted. */
+        char stale[16][16];
+        int  n_stale = 0;
+        pthread_mutex_lock(&g_rate_mutex);
+        for (int i = 0; i < n_still_failed; i++) {
+            for (int j = 0; g_rates[j].currency[0] != '\0'; j++) {
+                if (strcmp(g_rates[j].currency, still_failed[i]) == 0) {
+                    if (g_rates[j].last_updated < now - 5 && n_stale < 16) {
+                        snprintf(stale[n_stale++], sizeof(stale[0]), "%.15s", still_failed[i]);
+                    }
+                    break;
+                }
+            }
+        }
+        pthread_mutex_unlock(&g_rate_mutex);
+        for (int i = 0; i < n_stale; i++) {
+            CSILK_LOG_W("Exchange rate %s: all fx sources failed, keeping stale value", stale[i]);
         }
     }
 }
