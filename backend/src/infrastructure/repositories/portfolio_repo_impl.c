@@ -61,7 +61,7 @@ mf_portfolio_repo_get_holdings(void*               db_pool,
                   "FROM assets a JOIN categories c ON a.category_id = c.id WHERE ");
     append_asset_scope(&qb, user_id, ledger_id);
     mf_sql_append(&qb,
-                  " AND c.asset_type IN ('stock','fund','bond','crypto') "
+                  " AND " MF_PNL_HOLDING_ASSET_SQL("a", "c") " "
                   "AND " MF_RBAC_ASSET_UNMASKED_SQL("a") " ORDER BY a.id ASC");
     mf_sql_bind_i64(&qb, user_id);
     mf_sql_bind_i64(&qb, user_id);
@@ -442,7 +442,7 @@ portfolio_repo_get_holdings_raw(void* pool, int64_t user_id, int64_t ledger_id)
                   "FROM assets a JOIN categories c ON a.category_id=c.id WHERE ");
     append_asset_scope(&qb, user_id, ledger_id);
     mf_sql_append(&qb,
-                  " AND c.asset_type IN ('stock','fund','bond','crypto') "
+                  " AND " MF_PNL_HOLDING_ASSET_SQL("a", "c") " "
                   "AND " MF_RBAC_ASSET_UNMASKED_SQL("a"));
     mf_sql_bind_i64(&qb, user_id);
     mf_sql_bind_i64(&qb, user_id);
@@ -475,7 +475,7 @@ portfolio_repo_get_latest_nav_pairs(void* pool, int64_t user_id, int64_t ledger_
                   "  WHERE ");
     append_asset_scope(&qb, user_id, ledger_id);
     mf_sql_append(&qb,
-                  " AND c.asset_type IN ('stock','fund','bond','crypto') "
+                  " AND " MF_PNL_HOLDING_ASSET_SQL("a", "c") " "
                   "AND " MF_RBAC_ASSET_UNMASKED_SQL(
                       "a") ") SELECT asset_id, price_date, price, prev_price, is_estimated, rn "
                            "FROM ranked WHERE rn <= 2 ORDER BY asset_id ASC, rn ASC");

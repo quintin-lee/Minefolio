@@ -19,7 +19,13 @@ export function deriveLocalHoldings(): LocalHoldingsResult {
      FROM assets a
      JOIN categories c ON c.id = a.category_id
      WHERE a.__deleted = 0 AND c.__deleted = 0
-       AND c.asset_type IN ('stock', 'fund', 'bond', 'crypto')
+       AND (c.asset_type IN ('stock', 'fund', 'bond', 'crypto')
+         OR (c.asset_type NOT IN ('cash', 'loan', 'credit_card', 'other_liability')
+           AND (LOWER(COALESCE(a.quote_source, '')) IN ('commodity_cn', 'gold_cn')
+             OR UPPER(COALESCE(a.symbol, '')) LIKE 'AU99%'
+             OR UPPER(COALESCE(a.symbol, '')) LIKE 'AUTD%'
+             OR UPPER(COALESCE(a.symbol, '')) LIKE '118.%'
+             OR UPPER(COALESCE(a.symbol, '')) LIKE 'SGE.%')))
        AND (a.ledger_id = ? OR a.ledger_id = 0)
      ORDER BY a.id ASC`,
       [activeLedgerId],

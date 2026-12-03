@@ -516,7 +516,7 @@ mf_insight_repo_investment_holdings(void*                      pool,
         "LEFT JOIN exchange_rates er ON er.base_currency = COALESCE(a.currency, 'CNY') "
         "  AND er.target_currency = 'CNY' "
         "WHERE a.ledger_id = ? AND a.quantity > 0 "
-        "AND c.asset_type IN ('stock', 'fund', 'bond', 'crypto') "
+        "AND " MF_PNL_HOLDING_ASSET_SQL("a", "c") " "
         "AND " MF_RBAC_ASSET_UNMASKED_SQL("a"),
         (const char*[]){lid_s, uid_s, uid_s, NULL});
     if (!rows) {

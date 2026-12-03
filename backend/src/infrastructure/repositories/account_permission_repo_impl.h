@@ -34,6 +34,24 @@
     "0)))"
 
 /**
+ * @brief 参与投资持仓盈亏计算的资产谓词（基金/股票/债券/加密货币 + 黄金）。
+ *
+ * 标准投资类型 (stock/fund/bond/crypto) 无条件纳入；黄金等贵金属标的不存在独立 asset_type，
+ * 通过行情源 (commodity_cn/gold_cn) 或上金所代码前缀 (AU99 / AUTD / 118. / SGE.) 识别，
+ * 并显式排除现金/负债类分类，避免把资金账户误判为可计算盈亏的投资标的。
+ *
+ * 需要 asset 别名 (asset_alias) 与 category 别名 (cat_alias)，无需额外绑定参数。
+ */
+#define MF_PNL_HOLDING_ASSET_SQL(asset_alias, cat_alias)                                           \
+    "(" cat_alias ".asset_type IN ('stock','fund','bond','crypto') "                               \
+    "OR (" cat_alias ".asset_type NOT IN ('cash','loan','credit_card','other_liability') "         \
+    "AND (LOWER(COALESCE(" asset_alias ".quote_source,'')) IN ('commodity_cn','gold_cn') "         \
+    "OR UPPER(COALESCE(" asset_alias ".symbol,'')) LIKE 'AU99%' "                                  \
+    "OR UPPER(COALESCE(" asset_alias ".symbol,'')) LIKE 'AUTD%' "                                  \
+    "OR UPPER(COALESCE(" asset_alias ".symbol,'')) LIKE '118.%' "                                  \
+    "OR UPPER(COALESCE(" asset_alias ".symbol,'')) LIKE 'SGE.%')))"
+
+/**
  * @brief 共享账本成员资产归属可见性谓词（需要绑定 4 个参数：[ledger_id, user_id, user_id, user_id]）
  */
 #define MF_LEDGER_SHARED_ACCESS_SQL(alias)                                                         \

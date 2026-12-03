@@ -141,6 +141,41 @@ describe('local-first views', () => {
     expect(report.summary.total_realized_pnl).toBe(0)
   })
 
+  it('derives gold holdings by quote source and symbol while excluding cash/liability', () => {
+    seedCategories()
+    run('INSERT INTO categories (id, name, type, asset_type, currency) VALUES (?,?,?,?,?)', [
+      14,
+      '黄金',
+      'asset',
+      'other_asset',
+      'CNY',
+    ])
+    run('INSERT INTO categories (id, name, type, asset_type, currency) VALUES (?,?,?,?,?)', [
+      15,
+      '贷款',
+      'asset',
+      'loan',
+      'CNY',
+    ])
+    run(
+      'INSERT INTO assets (id, category_id, name, currency, quantity, net_value, cost_basis, ledger_id, symbol, quote_source) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      [1, 14, '黄金9999', 'CNY', 5, 600, 3000, 1, 'AU9999', 'commodity_cn'],
+    )
+    run(
+      'INSERT INTO assets (id, category_id, name, currency, quantity, net_value, cost_basis, ledger_id, symbol, quote_source) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      [2, 14, '黄金T+D', 'CNY', 2, 550, 1100, 1, 'AUTD', ''],
+    )
+    run(
+      'INSERT INTO assets (id, category_id, name, currency, quantity, net_value, cost_basis, ledger_id, symbol, quote_source) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      [3, 15, '黄金贷', 'CNY', 1, 1, 1, 1, 'AU9999', 'commodity_cn'],
+    )
+
+    const { report } = deriveLocalHoldings()
+    expect(report.holdings.length).toBe(2)
+    expect(report.holdings.map((h) => h.name)).toEqual(['黄金9999', '黄金T+D'])
+    expect(report.holdings[0].current_value).toBe(3000)
+  })
+
   it('clears offline badges when remote data succeeds', () => {
     const reports = readFileSync(
       resolve(process.cwd(), 'src/views-mobile/ReportsMobile.vue'),
