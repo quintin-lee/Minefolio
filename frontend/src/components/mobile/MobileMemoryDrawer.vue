@@ -275,11 +275,7 @@ async function handleCheckStale() {
 }
 
 async function handleArchiveCold() {
-  if (
-    archivingCold.value ||
-    !staleResult.value ||
-    staleResult.value.cold_memory_ids.length === 0
-  ) {
+  if (archivingCold.value || !staleResult.value || staleResult.value.cold_memory_ids.length === 0) {
     return
   }
   archivingCold.value = true
