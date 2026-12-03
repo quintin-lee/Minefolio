@@ -289,6 +289,17 @@ mf_memory_usecase_save(void*                       pool,
                                    &existing,
                                    &dedup_merged,
                                    &similar_arr);
+        if (!existing && (!similar_arr || csilk_json_array_size(similar_arr) == 0)) {
+            mf_memory_lexical_try_dedup(pool,
+                                        cmd,
+                                        clean_title,
+                                        clean_content,
+                                        norm_key,
+                                        sizeof(norm_key),
+                                        &existing,
+                                        &dedup_merged,
+                                        &similar_arr);
+        }
     }
 
     if (existing && from_ai) {

@@ -229,6 +229,13 @@ test_export_import_and_distill(csilk_db_pool_t* pool)
     assert(csilk_json_get_bool(dist_res, "queued") == true);
     csilk_json_free(dist_res);
 
+    /* Auto-trigger check: >=4 msgs + signal words executes without crash or leak */
+    assert(mf_ai_message_insert(pool, sid, "assistant", "好的，已记录发薪日", "mock-model", NULL, NULL) > 0);
+    assert(mf_ai_message_insert(pool, sid, "user", "以后定投规则按每月16号自动执行", "mock-model", NULL, NULL) > 0);
+    assert(mf_ai_message_insert(pool, sid, "assistant", "明白了", "mock-model", NULL, NULL) > 0);
+    ai_memory_distill_reset_throttle();
+    ai_memory_distill_maybe_trigger(pool, 1, sid, 1);
+
     printf("  [OK] export, import & session distill passed\n");
 }
 

@@ -1,10 +1,12 @@
 #include "services/ai/memory/memory_distill.h"
+#include "services/ai/memory/memory_distill_internal.h"
 #include "application/ai/config_provider.h"
 #include "common/ai_config.h"
 #include "common/db.h"
 #include "common/http_safety.h"
 #include "infrastructure/repositories/ai_memory_repo_impl.h"
 #include "infrastructure/repositories/ai_session_repo_impl.h"
+#include "services/ai/memory/memory_ranker.h"
 #include "services/ai/memory/user_memory.h"
 #include "services/ai/model/provider.h"
 #include "services/ai/tools/mask.h"
@@ -12,10 +14,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define DISTILL_QUEUE_CAP 32
 #define DISTILL_PENDING_CAP 32
 #define DISTILL_INFLIGHT_CAP 64
+#define DISTILL_THROTTLE_CAP 64
 
 typedef struct {
     int64_t user_id;
@@ -55,6 +59,15 @@ static distill_pending_t s_pending[DISTILL_PENDING_CAP];
 static pthread_mutex_t   s_pending_lock = PTHREAD_MUTEX_INITIALIZER;
 static int64_t           s_inflight[DISTILL_INFLIGHT_CAP];
 static pthread_mutex_t   s_inflight_lock = PTHREAD_MUTEX_INITIALIZER;
+
+typedef struct {
+    int64_t session_id;
+    int64_t last_msg_count;
+    time_t  last_ts;
+} distill_throttle_t;
+
+static distill_throttle_t s_throttle[DISTILL_THROTTLE_CAP];
+static pthread_mutex_t    s_throttle_lock = PTHREAD_MUTEX_INITIALIZER;
 
 static bool
 inflight_acquire(int64_t session_id)
@@ -106,77 +119,6 @@ distill_task_destroy(distill_task_t* t)
     free(t);
 }
 
-csilk_json_t*
-ai_memory_distill_parse_response(const char* raw_text)
-{
-    if (!raw_text || !raw_text[0]) {
-        return NULL;
-    }
-    const char* lb = strchr(raw_text, '[');
-    const char* rb = strrchr(raw_text, ']');
-    if (!lb || !rb || rb <= lb) {
-        return NULL;
-    }
-    size_t len = (size_t)(rb - lb + 1);
-    if (len > 16384) {
-        return NULL;
-    }
-    char* slice = (char*)malloc(len + 1);
-    if (!slice) {
-        return NULL;
-    }
-    memcpy(slice, lb, len);
-    slice[len] = '\0';
-
-    csilk_json_t* parsed = csilk_json_parse(slice);
-    free(slice);
-    if (!parsed || !csilk_json_is_array(parsed)) {
-        if (parsed) {
-            csilk_json_free(parsed);
-        }
-        return NULL;
-    }
-
-    csilk_json_t* out = csilk_json_array();
-    size_t        n = csilk_json_array_size(parsed);
-    for (size_t i = 0; i < n && csilk_json_array_size(out) < 3; i++) {
-        const csilk_json_t* it = csilk_json_array_get(parsed, i);
-        if (!it || !csilk_json_is_object(it)) {
-            continue;
-        }
-        const char* kind = csilk_json_get_string(it, "kind");
-        const char* content = csilk_json_get_string(it, "content");
-        const char* title = csilk_json_get_string(it, "title");
-        const char* mkey = csilk_json_get_string(it, "memory_key");
-        const char* exp = csilk_json_get_string(it, "expires_at");
-        if (!ai_user_memory_validate_kind(kind) || !content || !content[0]) {
-            continue;
-        }
-        char clean_content[960], clean_title[200], norm_key[72];
-        ai_user_memory_sanitize_text(content, clean_content, sizeof(clean_content));
-        if (!clean_content[0]) {
-            continue;
-        }
-        ai_user_memory_sanitize_text(title ? title : "", clean_title, sizeof(clean_title));
-        ai_user_memory_normalize_key(
-            mkey, clean_title[0] ? clean_title : clean_content, norm_key, sizeof(norm_key));
-
-        csilk_json_t* obj = csilk_json_object();
-        csilk_json_add_string(obj, "kind", kind);
-        csilk_json_add_string(obj, "memory_key", norm_key);
-        csilk_json_add_string(obj, "title", clean_title);
-        csilk_json_add_string(obj, "content", clean_content);
-        csilk_json_add_string(obj, "expires_at", (exp && strlen(exp) >= 10) ? exp : "");
-        csilk_json_array_append(out, obj);
-    }
-    csilk_json_free(parsed);
-    if (csilk_json_array_size(out) == 0) {
-        csilk_json_free(out);
-        return NULL;
-    }
-    return out;
-}
-
 static void
 stage_distill_result(int64_t user_id, int64_t session_id, int64_t ledger_id, csilk_json_t* items)
 {
@@ -223,9 +165,12 @@ run_distill_task(distill_task_t* t)
         {.role = "system",
          .content =
              "你是个人财务长期记忆提炼器。仅从对话中抽取稳定、跨会话可复用的用户画像、偏好、"
-             "风控规则或长期事实（绝不记录单次交易流水或临时闲聊）。输出纯 JSON 数组，最多 3 "
+             "风控规则或长期事实（绝不记录单次交易流水或临时闲聊）。请对比[已有长期记忆]："
+             "若完全重复则不输出；若属于已有记忆的修订或冲突，输出 op:\"update\" 或 "
+             "op:\"conflict\" 并复用其 key；全新内容输出 op:\"create\"。输出纯 JSON 数组，最多 3 "
              "条，无任何额外解释；若无可提炼项输出 []。字段：kind(profile|preference|rule|fact),"
-             "memory_key(英文slug),title,content(<=200字),expires_at(可选YYYY-MM-DD或空串)。"},
+             "op(create|update|conflict),memory_key(英文slug),title,content(<=200字),"
+             "confidence(0~1),evidence(<=60字一句话依据),expires_at(可选YYYY-MM-DD或空串)。"},
         {.role = "user", .content = t->user_prompt},
     };
     csilk_ai_chat_request_t req = {
@@ -350,49 +295,8 @@ ai_memory_distill_flush_pending(void* pool)
     pthread_mutex_unlock(&s_pending_lock);
 
     for (size_t i = 0; i < cnt; i++) {
-        csilk_json_t* cur_cands = mf_ai_memory_repo_list_ex(
-            pool, local[i].user_id, 0, true, true, NULL, "candidate", NULL);
-        size_t cand_cnt = cur_cands ? csilk_json_array_size(cur_cands) : 0;
-        if (cur_cands) {
-            csilk_json_free(cur_cands);
-        }
-
-        size_t n = local[i].items ? csilk_json_array_size(local[i].items) : 0;
-        for (size_t k = 0; k < n && cand_cnt < MF_AI_MEMORY_MAX_CANDIDATES_PER_USER; k++) {
-            const csilk_json_t* it = csilk_json_array_get(local[i].items, k);
-            const char*         mkey = it ? csilk_json_get_string(it, "memory_key") : NULL;
-            if (!mkey || !mkey[0]) {
-                continue;
-            }
-            csilk_json_t* dup = mf_ai_memory_repo_find_by_key(
-                pool, local[i].user_id, local[i].ledger_id, mkey);
-            if (!dup && local[i].ledger_id > 0) {
-                dup = mf_ai_memory_repo_find_by_key(pool, local[i].user_id, 0, mkey);
-            }
-            if (dup) {
-                csilk_json_free(dup);
-                continue;
-            }
-            int64_t new_id = 0;
-            if (mf_ai_memory_repo_upsert_ex(pool,
-                                            local[i].user_id,
-                                            local[i].ledger_id,
-                                            csilk_json_get_string(it, "kind"),
-                                            mkey,
-                                            csilk_json_get_string(it, "title"),
-                                            csilk_json_get_string(it, "content"),
-                                            "ai",
-                                            0,
-                                            1,
-                                            "candidate",
-                                            0,
-                                            csilk_json_get_string(it, "expires_at"),
-                                            local[i].session_id,
-                                            &new_id) == 0 &&
-                new_id > 0) {
-                cand_cnt++;
-            }
-        }
+        mf_memory_distill_flush_items(
+            pool, local[i].user_id, local[i].session_id, local[i].ledger_id, local[i].items);
         csilk_json_free(local[i].items);
     }
 }
@@ -473,15 +377,58 @@ ai_memory_distill_enqueue_session(void* pool, int64_t user_id, int64_t session_i
         return 0;
     }
 
-    size_t cap = 8192;
+    csilk_json_t* active = mf_ai_memory_repo_list_ex(
+        pool, user_id, t->ledger_id, false, false, NULL, "active", NULL);
+
+    size_t cap = 12288;
     char*  prompt = (char*)malloc(cap);
     if (!prompt) {
+        if (active) {
+            csilk_json_free(active);
+        }
         csilk_json_free(msgs);
         inflight_release(session_id);
         distill_task_destroy(t);
         return -1;
     }
-    size_t off = (size_t)snprintf(prompt, cap, "对话记录：\n");
+    size_t off = 0;
+    if (active && csilk_json_is_array(active) && csilk_json_array_size(active) > 0) {
+        off += (size_t)snprintf(prompt + off, cap - off, "[已有长期记忆]\n");
+        size_t an = csilk_json_array_size(active);
+        for (size_t i = 0; i < an && i < 25 && off + 256 < cap; i++) {
+            const csilk_json_t* row = csilk_json_array_get(active, i);
+            const char*         rk = row ? csilk_json_get_string(row, "memory_key") : NULL;
+            const char*         rkind = row ? csilk_json_get_string(row, "kind") : NULL;
+            const char*         rtitle = row ? csilk_json_get_string(row, "title") : NULL;
+            const char*         rcnt = row ? csilk_json_get_string(row, "content") : NULL;
+            if (!rk || !rcnt || !rcnt[0]) {
+                continue;
+            }
+            char stitle[88], scontent[88];
+            mf_memory_distill_utf8_copy_safe(stitle, sizeof(stitle), rtitle ? rtitle : "", 80);
+            mf_memory_distill_utf8_copy_safe(scontent, sizeof(scontent), rcnt, 80);
+            int w = snprintf(prompt + off,
+                             cap - off,
+                             "- key=%s kind=%s title=%s: %s\n",
+                             rk,
+                             rkind ? rkind : "fact",
+                             stitle,
+                             scontent);
+            if (w > 0 && (size_t)w < cap - off) {
+                off += (size_t)w;
+            }
+        }
+        if (off + 32 < cap) {
+            off += (size_t)snprintf(prompt + off, cap - off, "\n");
+        }
+    }
+    if (active) {
+        csilk_json_free(active);
+    }
+
+    if (off + 32 < cap) {
+        off += (size_t)snprintf(prompt + off, cap - off, "对话记录：\n");
+    }
     for (size_t i = 0; i < csilk_json_array_size(msgs) && off + 64 < cap; i++) {
         const csilk_json_t* m = csilk_json_array_get(msgs, i);
         const char*         role = m ? csilk_json_get_string(m, "role") : NULL;
@@ -489,7 +436,9 @@ ai_memory_distill_enqueue_session(void* pool, int64_t user_id, int64_t session_i
         if (!role || !cnt || !cnt[0]) {
             continue;
         }
-        int w = snprintf(prompt + off, cap - off, "%s: %.600s\n", role, cnt);
+        char snippet[608];
+        mf_memory_distill_utf8_copy_safe(snippet, sizeof(snippet), cnt, 600);
+        int w = snprintf(prompt + off, cap - off, "%s: %s\n", role, snippet);
         if (w > 0 && (size_t)w < cap - off) {
             off += (size_t)w;
         }
@@ -511,4 +460,116 @@ ai_memory_distill_enqueue_session(void* pool, int64_t user_id, int64_t session_i
     pthread_cond_signal(&s_pool.not_empty);
     pthread_mutex_unlock(&s_pool.lock);
     return 0;
+}
+
+static bool
+has_memory_signal_in_recent(const csilk_json_t* msgs)
+{
+    static const char* const kSignals[] = {
+        "以后", "默认", "总是", "不要", "偏好", "习惯", "规则", "止损", "仓位", "目标",
+        "定投", "备用金", "保守", "稳健", "激进", "记住", "预算", "房贷", "家庭",
+    };
+    if (!msgs || !csilk_json_is_array(msgs)) {
+        return false;
+    }
+    size_t n = csilk_json_array_size(msgs);
+    for (size_t i = 0; i < n; i++) {
+        const csilk_json_t* m = csilk_json_array_get(msgs, i);
+        const char*         role = m ? csilk_json_get_string(m, "role") : NULL;
+        const char*         cnt = m ? csilk_json_get_string(m, "content") : NULL;
+        if (!role || strcmp(role, "user") != 0 || !cnt || !cnt[0]) {
+            continue;
+        }
+        for (size_t k = 0; k < sizeof(kSignals) / sizeof(kSignals[0]); k++) {
+            if (strstr(cnt, kSignals[k]) != NULL) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void
+ai_memory_distill_reset_throttle(void)
+{
+    pthread_mutex_lock(&s_throttle_lock);
+    memset(s_throttle, 0, sizeof(s_throttle));
+    pthread_mutex_unlock(&s_throttle_lock);
+}
+
+void
+ai_memory_distill_stage_test_items(int64_t       user_id,
+                                   int64_t       session_id,
+                                   int64_t       ledger_id,
+                                   csilk_json_t* items)
+{
+    stage_distill_result(user_id, session_id, ledger_id, items);
+}
+
+void
+ai_memory_distill_maybe_trigger(void* pool, int64_t user_id, int64_t session_id, int64_t ledger_id)
+{
+    if (!pool || user_id <= 0 || session_id <= 0) {
+        return;
+    }
+    pthread_mutex_lock(&s_pool.lock);
+    bool ready = s_pool.initialized && !s_pool.shutdown;
+    pthread_mutex_unlock(&s_pool.lock);
+    if (!ready) {
+        return;
+    }
+
+    int64_t       total_msgs = 0;
+    csilk_json_t* first_page = mf_ai_message_list((csilk_db_pool_t*)pool, session_id, 1, 1, &total_msgs);
+    if (first_page) {
+        csilk_json_free(first_page);
+    }
+    if (total_msgs < 4) {
+        return;
+    }
+
+    time_t now = time(NULL);
+    pthread_mutex_lock(&s_throttle_lock);
+    ssize_t slot = -1;
+    ssize_t free_slot = -1;
+    ssize_t oldest_slot = 0;
+    for (size_t i = 0; i < DISTILL_THROTTLE_CAP; i++) {
+        if (s_throttle[i].session_id == session_id) {
+            slot = (ssize_t)i;
+            break;
+        }
+        if (s_throttle[i].session_id == 0 && free_slot < 0) {
+            free_slot = (ssize_t)i;
+        }
+        if (s_throttle[i].last_ts < s_throttle[oldest_slot].last_ts) {
+            oldest_slot = (ssize_t)i;
+        }
+    }
+    if (slot >= 0) {
+        bool enough_new = (total_msgs - s_throttle[slot].last_msg_count) >= 4;
+        bool enough_time = (now - s_throttle[slot].last_ts) >= 120;
+        if (!enough_new || !enough_time) {
+            pthread_mutex_unlock(&s_throttle_lock);
+            return;
+        }
+    }
+    pthread_mutex_unlock(&s_throttle_lock);
+
+    csilk_json_t* recent = mf_ai_message_recent((csilk_db_pool_t*)pool, session_id, 6);
+    bool          signal = has_memory_signal_in_recent(recent);
+    if (recent) {
+        csilk_json_free(recent);
+    }
+    if (!signal) {
+        return;
+    }
+
+    if (ai_memory_distill_enqueue_session(pool, user_id, session_id, ledger_id) == 0) {
+        pthread_mutex_lock(&s_throttle_lock);
+        ssize_t target = (slot >= 0) ? slot : ((free_slot >= 0) ? free_slot : oldest_slot);
+        s_throttle[target].session_id = session_id;
+        s_throttle[target].last_msg_count = total_msgs;
+        s_throttle[target].last_ts = now;
+        pthread_mutex_unlock(&s_throttle_lock);
+    }
 }

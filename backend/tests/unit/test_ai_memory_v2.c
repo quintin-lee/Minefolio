@@ -562,8 +562,21 @@ test_distill_parse_and_episodic_session_search(csilk_db_pool_t* pool)
     assert(parsed && csilk_json_array_size(parsed) == 3);
     assert(strcmp(csilk_json_get_string(csilk_json_array_get(parsed, 0), "memory_key"),
                   "rule_max_loss") == 0);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(parsed, 0), "op"), "create") == 0);
     csilk_json_free(parsed);
     assert(ai_memory_distill_parse_response("无可提炼内容 []") == NULL);
+
+    /* Confidence filtering + op/evidence parsing */
+    const char* with_conf =
+        "[{\"kind\":\"rule\",\"op\":\"update\",\"memory_key\":\"rule.dca\",\"title\":\"定投金额\","
+        "\"content\":\"每月定投从3000元提高到5000元\",\"confidence\":0.92,\"evidence\":\"用户明确表示加码\"},"
+        "{\"kind\":\"fact\",\"title\":\"低置信噪音\",\"content\":\"可能是猜测\",\"confidence\":0.25}]";
+    csilk_json_t* parsed2 = ai_memory_distill_parse_response(with_conf);
+    assert(parsed2 && csilk_json_array_size(parsed2) == 1);
+    const csilk_json_t* p0 = csilk_json_array_get(parsed2, 0);
+    assert(strcmp(csilk_json_get_string(p0, "op"), "update") == 0);
+    assert(strcmp(csilk_json_get_string(p0, "evidence"), "用户明确表示加码") == 0);
+    csilk_json_free(parsed2);
 
     /* Episodic session summaries + tenant isolation + ratio_only */
     int64_t s1 = mf_ai_session_insert(pool, 1, "房贷提前还款测算", "deepseek-chat", "deepseek");
@@ -661,6 +674,76 @@ test_embedding_url_nvidia_and_http_error(void)
     printf("  [OK] embedding URL normalization, NVIDIA detection & HTTP error format passed\n");
 }
 
+static void
+test_lexical_dedup_fallback_and_conflict_distill(csilk_db_pool_t* pool)
+{
+    printf("Testing no-vector lexical dedup fallback & conflict-safe distill flush...\n");
+    unsetenv("MINEFOLIO_VECTOR_DRIVER");
+    unsetenv("MINEFOLIO_VECTOR_ENDPOINT");
+
+    /* 1. AI saves two highly similar preferences without vector store -> lexical merge */
+    mf_memory_save_cmd_t c1 = {
+        .user_id = 1,
+        .ledger_id = 1,
+        .kind = "preference",
+        .memory_key = "dining_cmb_pref",
+        .title = "餐饮支付银行卡",
+        .content = "日常餐饮消费优先使用招商银行信用卡支付",
+        .source = "ai",
+        .enabled = 1,
+    };
+    csilk_json_t* s1 = NULL;
+    int           code = 0;
+    char          msg[128] = {0};
+    assert(mf_memory_usecase_save(pool, &c1, &s1, &code, msg, sizeof(msg)) == 0);
+    int64_t id1 = db_get_int(s1, "id");
+    csilk_json_free(s1);
+
+    mf_memory_save_cmd_t c2 = {
+        .user_id = 1,
+        .ledger_id = 1,
+        .kind = "preference",
+        .memory_key = NULL,
+        .title = "餐饮支付银行卡",
+        .content = "平时餐饮消费优先使用招商银行信用卡",
+        .source = "ai",
+        .enabled = 1,
+    };
+    csilk_json_t* s2 = NULL;
+    assert(mf_memory_usecase_save(pool, &c2, &s2, &code, msg, sizeof(msg)) == 0);
+    assert(db_get_int(s2, "id") == id1);
+    assert(strcmp(csilk_json_get_string(s2, "action"), "updated") == 0);
+    assert(csilk_json_get_bool(s2, "dedup_merged") == true);
+    csilk_json_free(s2);
+
+    /* 2. Distill update proposal does NOT overwrite active memory; creates upd_* candidate */
+    const char* upd_json =
+        "[{\"kind\":\"preference\",\"op\":\"update\",\"memory_key\":\"dining_cmb_pref\","
+        "\"title\":\"餐饮支付银行卡\",\"content\":\"改用工商银行借记卡支付日常餐饮\","
+        "\"confidence\":0.9,\"evidence\":\"用户改用工行卡\"}]";
+    csilk_json_t* staged = ai_memory_distill_parse_response(upd_json);
+    assert(staged != NULL);
+    ai_memory_distill_stage_test_items(1, 777, 1, staged);
+    assert(ai_memory_sync_maintenance(pool) >= 0); /* also flushes pending distill items */
+
+    csilk_json_t* orig = mf_ai_memory_repo_get(pool, 1, id1);
+    assert(orig && strcmp(csilk_json_get_string(orig, "status"), "active") == 0);
+    assert(strstr(csilk_json_get_string(orig, "content"), "招商银行") != NULL);
+    csilk_json_free(orig);
+
+    csilk_json_t* cand = mf_ai_memory_repo_find_by_key(pool, 1, 1, "upd_dining_cmb_pref");
+    assert(cand != NULL);
+    assert(strcmp(csilk_json_get_string(cand, "status"), "candidate") == 0);
+    assert(strstr(csilk_json_get_string(cand, "title"), "[更新建议]") != NULL);
+    assert(strstr(csilk_json_get_string(cand, "content"), "用户改用工行卡") != NULL);
+    int64_t cand_id = db_get_int(cand, "id");
+    csilk_json_free(cand);
+
+    assert(mf_ai_memory_repo_delete(pool, 1, cand_id) == 0);
+    assert(mf_ai_memory_repo_delete(pool, 1, id1) == 0);
+    printf("  [OK] lexical dedup fallback & conflict-safe distill flush passed\n");
+}
+
 int
 main(void)
 {
@@ -675,6 +758,7 @@ main(void)
     test_v054_memory_refs_persistence(pool);
     test_distill_parse_and_episodic_session_search(pool);
     test_embedding_url_nvidia_and_http_error();
+    test_lexical_dedup_fallback_and_conflict_distill(pool);
 
     csilk_db_pool_free(pool);
     unlink(TEST_DB_PATH);

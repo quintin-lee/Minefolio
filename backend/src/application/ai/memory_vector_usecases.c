@@ -5,6 +5,7 @@
 #include "config/key_manager.h"
 #include "infrastructure/repositories/ai_memory_repo_impl.h"
 #include "services/ai/memory/embedding_client.h"
+#include "services/ai/memory/memory_ranker.h"
 #include "services/ai/memory/memory_sync.h"
 #include "services/ai/memory/vector_store.h"
 #include "services/ai/model/provider.h"
@@ -493,4 +494,71 @@ mf_memory_vector_try_dedup(void*                       pool,
     free(vec);
     explicit_bzero(&vcfg, sizeof(vcfg));
     ai_embedding_endpoint_clear(&ep);
+}
+
+void
+mf_memory_lexical_try_dedup(void*                       pool,
+                            const mf_memory_save_cmd_t* cmd,
+                            const char*                 clean_title,
+                            const char*                 clean_content,
+                            char*                       norm_key,
+                            size_t                      norm_key_sz,
+                            csilk_json_t**              io_existing,
+                            bool*                       out_dedup_merged,
+                            csilk_json_t**              out_similar_arr)
+{
+    if (!pool || !cmd || !io_existing || *io_existing || !clean_content || !clean_content[0]) {
+        return;
+    }
+    csilk_json_t* list = mf_ai_memory_repo_list_ex(
+        pool, cmd->user_id, cmd->ledger_id, false, false, cmd->kind, "active", NULL);
+    if (!list || !csilk_json_is_array(list)) {
+        if (list) {
+            csilk_json_free(list);
+        }
+        return;
+    }
+
+    char cand_text[1200];
+    snprintf(cand_text, sizeof(cand_text), "%s %s", clean_title ? clean_title : "", clean_content);
+
+    size_t n = csilk_json_array_size(list);
+    for (size_t i = 0; i < n; i++) {
+        const csilk_json_t* cand = csilk_json_array_get(list, i);
+        if (!cand || db_get_int(cand, "ledger_id") != cmd->ledger_id) {
+            continue;
+        }
+        const char* ct = csilk_json_get_string(cand, "title");
+        const char* cc = csilk_json_get_string(cand, "content");
+        const char* ck = csilk_json_get_string(cand, "memory_key");
+        if (!ck || !ck[0] || !cc || !cc[0]) {
+            continue;
+        }
+        char row_text[1200];
+        snprintf(row_text, sizeof(row_text), "%s %s", ct ? ct : "", cc);
+        double sim = ai_memory_lexical_overlap(cand_text, row_text);
+        if (sim >= 0.85 && db_get_int(cand, "locked") == 0 && db_get_int(cand, "enabled") == 1 &&
+            !*io_existing) {
+            snprintf(norm_key, norm_key_sz, "%s", ck);
+            *io_existing = csilk_json_copy(cand);
+            if (out_dedup_merged) {
+                *out_dedup_merged = true;
+            }
+            break;
+        }
+        if (sim >= 0.60 && out_similar_arr) {
+            if (!*out_similar_arr) {
+                *out_similar_arr = csilk_json_array();
+            }
+            if (csilk_json_array_size(*out_similar_arr) < 3) {
+                csilk_json_t* s = csilk_json_object();
+                csilk_json_add_int(s, "id", db_get_int(cand, "id"));
+                csilk_json_add_string(s, "memory_key", ck);
+                csilk_json_add_string(s, "title", ct ? ct : "");
+                csilk_json_add_number(s, "score", sim);
+                csilk_json_array_append(*out_similar_arr, s);
+            }
+        }
+    }
+    csilk_json_free(list);
 }

@@ -3,6 +3,7 @@
 #include "services/ai/model/provider.h"
 #include "services/ai/tools/mask.h"
 #include "common/ai_config.h"
+#include "common/db.h"
 #include "common/http_safety.h"
 #include "infrastructure/repositories/ai_session_repo_impl.h"
 #include "services/ai_service.h"
@@ -24,6 +25,7 @@
 typedef struct {
     int64_t user_id;
     int64_t session_id;
+    int64_t ledger_id;
     /* Provider 配置快照：在 trigger 线程（g_config 有效时）深拷贝，detached worker 只读本地副本，
      * 与 g_config 生命周期解耦，消除 UAF。 */
     char   dname[16];
@@ -38,6 +40,7 @@ typedef struct {
 typedef struct {
     int64_t session_id;
     int64_t user_id;
+    int64_t ledger_id;
     char*   text;
     int     completion_tokens;
     time_t  created_at; /* 用于 LRU 替换最旧的一项 */
@@ -115,7 +118,8 @@ inflight_release(size_t idx)
 /* worker 线程：暂存生成的摘要。不触库——与请求线程共享的 csilk 单连接 SQLite
  * 池无法跨线程安全读写，落库职责统一交回主线程（ai_summary_flush_pending）。 */
 static void
-summary_stage_result(int64_t session_id, int64_t user_id, const char* text, int completion_tokens)
+summary_stage_result(
+    int64_t session_id, int64_t user_id, int64_t ledger_id, const char* text, int completion_tokens)
 {
     if (!text || !text[0]) {
         return;
@@ -156,6 +160,7 @@ summary_stage_result(int64_t session_id, int64_t user_id, const char* text, int 
     }
     s_pending[slot].session_id = session_id;
     s_pending[slot].user_id = user_id;
+    s_pending[slot].ledger_id = ledger_id;
     s_pending[slot].text = copy;
     s_pending[slot].completion_tokens = completion_tokens;
     s_pending[slot].created_at = time(NULL);
@@ -171,15 +176,18 @@ ai_summary_flush_pending(csilk_db_pool_t* pool, int64_t session_id)
     }
     char*   text = NULL;
     int64_t user_id = 0;
+    int64_t ledger_id = 0;
     int     tokens = 0;
     pthread_mutex_lock(&s_pending_lock);
     for (size_t i = 0; i < SUMMARY_PENDING_SLOTS; i++) {
         if (s_pending[i].text && s_pending[i].session_id == session_id) {
             text = s_pending[i].text;
             user_id = s_pending[i].user_id;
+            ledger_id = s_pending[i].ledger_id;
             tokens = s_pending[i].completion_tokens;
             s_pending[i].text = NULL;
             s_pending[i].session_id = 0;
+            s_pending[i].ledger_id = 0;
             break;
         }
     }
@@ -188,7 +196,7 @@ ai_summary_flush_pending(csilk_db_pool_t* pool, int64_t session_id)
         mf_ai_summary_upsert(pool, session_id, user_id, text, tokens);
         free(text);
         if (user_id > 0) {
-            (void)ai_memory_distill_enqueue_session(pool, user_id, session_id, 0);
+            (void)ai_memory_distill_enqueue_session(pool, user_id, session_id, ledger_id);
         }
     }
 }
@@ -279,7 +287,8 @@ summary_worker(summary_task_t* task)
 
     if (rc == 0 && res.content && res.content[0]) {
         /* 不在此触库（与请求线程共享 csilk 单连接）：暂存结果待主线程落库 */
-        summary_stage_result(task->session_id, task->user_id, res.content, res.completion_tokens);
+        summary_stage_result(
+            task->session_id, task->user_id, task->ledger_id, res.content, res.completion_tokens);
     } else if (res.error_message && res.error_message[0]) {
         fprintf(stderr,
                 "[ai-summary] session=%ld summary failed: %s\n",
@@ -424,7 +433,7 @@ ai_summary_pool_enqueue_test_task(int64_t session_id, int64_t user_id, const cha
     }
     if (s_pool.count >= SUMMARY_QUEUE_CAP) {
         pthread_mutex_unlock(&s_pool.lock);
-        summary_stage_result(session_id, user_id, prompt, 10);
+        summary_stage_result(session_id, user_id, 0, prompt, 10);
         return 0;
     }
     int    found = 0;
@@ -447,7 +456,7 @@ ai_summary_pool_enqueue_test_task(int64_t session_id, int64_t user_id, const cha
     pthread_cond_signal(&s_pool.not_empty);
     pthread_mutex_unlock(&s_pool.lock);
 
-    summary_stage_result(session_id, user_id, prompt, 10);
+    summary_stage_result(session_id, user_id, 0, prompt, 10);
     return 0;
 }
 
@@ -545,6 +554,7 @@ ai_summary_maybe_trigger(csilk_db_pool_t* pool, ai_runtime_context_t* ctx)
     }
     task->user_id = ctx->user_id;
     task->session_id = ctx->session_id;
+    task->ledger_id = ctx->metadata ? db_get_int(ctx->metadata, "ledger_id") : 0;
     task->inflight_idx = idx;
     task->user_prompt = user_prompt;
 

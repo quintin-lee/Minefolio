@@ -149,6 +149,19 @@ void mf_memory_vector_try_dedup(void*                       pool,
                                 csilk_json_t**              out_similar_arr);
 
 /**
+ * @brief 无向量库时的词法相似度去重兜底（仅匹配同用户同账本同 kind 的 active 未过期记忆）
+ */
+void mf_memory_lexical_try_dedup(void*                       pool,
+                                 const mf_memory_save_cmd_t* cmd,
+                                 const char*                 clean_title,
+                                 const char*                 clean_content,
+                                 char*                       norm_key,
+                                 size_t                      norm_key_sz,
+                                 csilk_json_t**              io_existing,
+                                 bool*                       out_dedup_merged,
+                                 csilk_json_t**              out_similar_arr);
+
+/**
  * @brief 将 ai_config_t.vector 脱敏序列化为前端展示 JSON（供 GET /api/settings/ai 调用）
  */
 csilk_json_t* mf_memory_usecase_vector_settings_json(const ai_config_t* cfg);

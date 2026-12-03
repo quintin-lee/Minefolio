@@ -9,6 +9,7 @@
 #include "services/ai/runtime/fast_json.h"
 #include "services/ai/runtime/session.h"
 #include "services/ai/memory/memory.h"
+#include "services/ai/memory/memory_distill.h"
 #include "services/ai/memory/summary.h"
 #include "services/ai/policy/policy.h"
 #include "services/ai/tools/dispatcher.h"
@@ -293,6 +294,10 @@ ai_runtime_execute_stream(csilk_db_pool_t*              pool,
                                            mem_refs_s,
                                            cbs,
                                            user_data);
+            if (pool && ctx->user_id > 0 && ctx->session_id > 0) {
+                int64_t lid = ctx->metadata ? db_get_int(ctx->metadata, "ledger_id") : 0;
+                ai_memory_distill_maybe_trigger(pool, ctx->user_id, ctx->session_id, lid);
+            }
             ai_runtime_status_set(&status, AI_RUNTIME_ERR_OK, "OK", NULL);
             csilk_ai_chat_response_free(&ai_res);
             got_text = 1;
