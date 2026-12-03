@@ -43,19 +43,33 @@ mf_memory_usecase_vector_status(void*          pool,
     ai_embedding_endpoint_t ep;
     ai_vector_config_resolve_effective(cfg ? &cfg->vector : NULL, &vcfg);
     ai_embedding_resolve_endpoint(cfg, &vcfg, &ep);
+    ai_privacy_mode_t pm =
+        ai_privacy_mode_effective(ai_privacy_mode_from_env(),
+                                  ai_privacy_mode_parse(cfg ? cfg->privacy_mode : NULL),
+                                  AI_PRIVACY_FULL);
     if (cfg) {
         ai_config_release(cfg);
     }
 
-    int64_t active_cnt = 0, indexed_cnt = 0, pending_cnt = 0;
-    (void)mf_ai_memory_repo_vector_stats(pool, user_id, &active_cnt, &indexed_cnt, &pending_cnt);
+    int64_t active_cnt = 0, indexed_cnt = 0, pending_cnt = 0, failed_cnt = 0;
+    (void)mf_ai_memory_repo_vector_stats_ex(
+        pool, user_id, &active_cnt, &indexed_cnt, &pending_cnt, &failed_cnt);
 
-    bool enabled = mf_vector_store_is_enabled(&vcfg);
-    bool healthy = false;
-    char health_err[256] = {0};
+    bool   enabled = mf_vector_store_is_enabled(&vcfg);
+    bool   healthy = false;
+    char   health_err[256] = {0};
+    size_t col_dim = 0;
     if (enabled) {
         healthy = (mf_vector_store_health_check(&vcfg, health_err, sizeof(health_err)) == 0);
+        if (healthy) {
+            (void)mf_vector_store_get_collection_dim(&vcfg, &col_dim, NULL, 0);
+        }
     }
+    bool privacy_blocked =
+        enabled && ep.configured && !ai_embedding_allowed_for_privacy(pm, &ep);
+    int  last_dim = mf_ai_memory_repo_last_embedded_dim(pool, user_id);
+    int  expected_dim = (vcfg.embedding_dim > 0) ? vcfg.embedding_dim : last_dim;
+    bool dimension_mismatch = (col_dim > 0 && expected_dim > 0 && col_dim != (size_t)expected_dim);
 
     csilk_json_t* res = csilk_json_object();
     csilk_json_add_bool(res, "enabled", enabled);
@@ -69,6 +83,10 @@ mf_memory_usecase_vector_status(void*          pool,
     csilk_json_add_number(res, "active_memories", (double)active_cnt);
     csilk_json_add_number(res, "indexed_memories", (double)indexed_cnt);
     csilk_json_add_number(res, "pending_outbox", (double)pending_cnt);
+    csilk_json_add_number(res, "failed_outbox", (double)failed_cnt);
+    csilk_json_add_bool(res, "privacy_blocked", privacy_blocked);
+    csilk_json_add_bool(res, "dimension_mismatch", dimension_mismatch);
+    csilk_json_add_number(res, "collection_dim", (double)col_dim);
 
     explicit_bzero(&vcfg, sizeof(vcfg));
     ai_embedding_endpoint_clear(&ep);

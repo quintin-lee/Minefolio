@@ -1,0 +1,349 @@
+#include "services/ai/memory/memory_ranker.h"
+#include "services/ai/memory/user_memory.h"
+#include <ctype.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include <strings.h>
+#include <time.h>
+
+static size_t
+utf8_char_byte_len(const unsigned char* s)
+{
+    unsigned char c = s[0];
+    if (c < 0x80) {
+        return 1;
+    }
+    size_t len = 1;
+    if ((c & 0xE0) == 0xC0) {
+        len = 2;
+    } else if ((c & 0xF0) == 0xE0) {
+        len = 3;
+    } else if ((c & 0xF8) == 0xF0) {
+        len = 4;
+    }
+    for (size_t i = 1; i < len; i++) {
+        if (s[i] == '\0' || (s[i] & 0xC0) != 0x80) {
+            return 1;
+        }
+    }
+    return len;
+}
+
+static bool
+contains_ci_local(const char* haystack, const char* needle)
+{
+    if (!haystack || !needle || !needle[0]) {
+        return false;
+    }
+    size_t nlen = strlen(needle);
+    for (const char* p = haystack; *p; p++) {
+        if (strncasecmp(p, needle, nlen) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool
+is_stopword_token(const char* tok)
+{
+    static const char* const kStops[] = {
+        "帮我", "一下", "这个", "那个", "什么", "怎么", "如何", "是否", "可以", "请问", "现在",
+        "目前", "已经", "以及", "我们", "我的", "看看", "计算", "分析", "最近", "今天", "刚才",
+        "the",  "and",  "for",  "with", "this", "that", "what", "how",
+    };
+    for (size_t i = 0; i < sizeof(kStops) / sizeof(kStops[0]); i++) {
+        if (strcmp(tok, kStops[i]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void
+push_unique_token(mem_query_token_t* out, size_t* count, const char* tok)
+{
+    if (!tok || !tok[0] || *count >= MEM_MAX_QUERY_TOKENS || is_stopword_token(tok)) {
+        return;
+    }
+    for (size_t i = 0; i < *count; i++) {
+        if (strcmp(out[i].tok, tok) == 0) {
+            return;
+        }
+    }
+    snprintf(out[*count].tok, sizeof(out[*count].tok), "%s", tok);
+    (*count)++;
+}
+
+void
+ai_memory_tokenize(const char* text, mem_query_token_t* out, size_t* count)
+{
+    if (!text || !text[0] || !out || !count) {
+        return;
+    }
+    const unsigned char* p = (const unsigned char*)text;
+    while (*p && *count < MEM_MAX_QUERY_TOKENS) {
+        if (isalnum(*p)) {
+            char   wbuf[24];
+            size_t wi = 0;
+            while (*p && isalnum(*p)) {
+                if (wi + 1 < sizeof(wbuf)) {
+                    wbuf[wi++] = (char)tolower(*p);
+                }
+                p++;
+            }
+            wbuf[wi] = '\0';
+            if (wi >= 2) {
+                push_unique_token(out, count, wbuf);
+            }
+            continue;
+        }
+        if (*p >= 0xC0) {
+            size_t len1 = utf8_char_byte_len(p);
+            if (len1 >= 2 && p[len1] >= 0xC0) {
+                size_t len2 = utf8_char_byte_len(p + len1);
+                if (len2 >= 2 && len1 + len2 < sizeof(out[0].tok)) {
+                    char bg[24];
+                    memcpy(bg, p, len1 + len2);
+                    bg[len1 + len2] = '\0';
+                    push_unique_token(out, count, bg);
+                }
+            }
+            p += len1;
+            continue;
+        }
+        p++;
+    }
+}
+
+void
+ai_memory_normalize_page_hint(const char* page_hint, char* out, size_t out_sz)
+{
+    if (!out || out_sz == 0) {
+        return;
+    }
+    out[0] = '\0';
+    if (!page_hint || !page_hint[0]) {
+        return;
+    }
+    if (strcmp(page_hint, "im_chat") == 0 || strcmp(page_hint, "workflow_report") == 0) {
+        return;
+    }
+    if (contains_ci_local(page_hint, "expense") || contains_ci_local(page_hint, "daily")) {
+        snprintf(out, out_sz, "日常收支 餐饮 消费 账户偏好");
+    } else if (contains_ci_local(page_hint, "transaction") || contains_ci_local(page_hint, "tx")) {
+        snprintf(out, out_sz, "交易记录 投资 买卖 持仓");
+    } else if (contains_ci_local(page_hint, "holding") || contains_ci_local(page_hint, "asset") ||
+               contains_ci_local(page_hint, "portfolio")) {
+        snprintf(out, out_sz, "资产持仓 投资组合 仓位 风控");
+    } else if (contains_ci_local(page_hint, "budget")) {
+        snprintf(out, out_sz, "月度预算 上限 预警 消费");
+    } else if (contains_ci_local(page_hint, "dca") || contains_ci_local(page_hint, "plan")) {
+        snprintf(out, out_sz, "定投计划 储蓄 目标");
+    } else if (page_hint[0] != '/') {
+        snprintf(out, out_sz, "%s", page_hint);
+    }
+}
+
+typedef struct {
+    const char* triggers[6];
+    const char* expanded;
+} domain_synonym_group_t;
+
+static const domain_synonym_group_t kDomainSynonyms[] = {
+    {{"etf", "纳指", "标普", "美股", "港股", "a股"}, "投资 股票 基金 仓位 定投 权益 风控"},
+    {{"股票", "基金", "加仓", "减仓", "仓位", "黄金"}, "投资 持仓 风险 风控 止损 再平衡"},
+    {{"定投", "dca", "储蓄", "应急", "备用金", "存款"}, "储蓄 目标 计划 现金 流动性 活期"},
+    {{"午饭", "咖啡", "外卖", "餐饮", "记一笔", "消费"}, "餐饮 支出 日常 账户 偏好"},
+    {{"信用卡", "花呗", "白条", "账单", "还款日", "免息"}, "信用卡 账单 还款 负债 消费"},
+    {{"房贷", "月供", "贷款", "按揭", "lpr", "利率"}, "房贷 利率 负债 还款 提前还款"},
+    {{"个税", "社保", "公积金", "报税", "抵扣", "税务"}, "税务 公积金 社保 工资 收入"},
+    {{"退休", "fire", "财务自由", "养老", "现金流", NULL}, "退休 目标 被动收入 现金流 配置"},
+    {{"保险", "保单", "重疾", "医疗险", "意外险", NULL}, "保险 保障 保费 家庭 风控"},
+    {{"外汇", "美元", "汇率", "换汇", "港币", "日元"}, "汇率 外汇 币种 多币种"},
+};
+
+void
+ai_memory_append_domain_tokens(const char*        query,
+                               const char*        page_hint,
+                               mem_query_token_t* out,
+                               size_t*            cnt)
+{
+    char norm_hint[128];
+    ai_memory_normalize_page_hint(page_hint, norm_hint, sizeof(norm_hint));
+    if (norm_hint[0]) {
+        ai_memory_tokenize(norm_hint, out, cnt);
+    }
+    if (!query || !query[0]) {
+        return;
+    }
+    for (size_t g = 0; g < sizeof(kDomainSynonyms) / sizeof(kDomainSynonyms[0]); g++) {
+        bool matched = false;
+        for (size_t k = 0; k < 6 && kDomainSynonyms[g].triggers[k]; k++) {
+            if (contains_ci_local(query, kDomainSynonyms[g].triggers[k])) {
+                matched = true;
+                break;
+            }
+        }
+        if (matched) {
+            ai_memory_tokenize(kDomainSynonyms[g].expanded, out, cnt);
+        }
+    }
+}
+
+bool
+ai_memory_should_skip_vector(const char* query, size_t active_count, size_t limit)
+{
+    if (active_count < limit || !query || !query[0]) {
+        return true;
+    }
+    while (*query && isspace((unsigned char)*query)) {
+        query++;
+    }
+    size_t len = strlen(query);
+    while (len > 0 && isspace((unsigned char)query[len - 1])) {
+        len--;
+    }
+    if (len == 0) {
+        return true;
+    }
+    static const char* const kGreetings[] = {
+        "你好", "您好", "谢谢", "感谢", "好的", "收到", "明白", "嗯", "ok", "hi", "hello", "thanks",
+    };
+    for (size_t i = 0; i < sizeof(kGreetings) / sizeof(kGreetings[0]); i++) {
+        if (strlen(kGreetings[i]) == len && strncasecmp(query, kGreetings[i], len) == 0) {
+            return true;
+        }
+    }
+    if (len <= 4) {
+        return true;
+    }
+    return false;
+}
+
+int
+ai_memory_days_since(const char* ts)
+{
+    if (!ts || strlen(ts) < 10) {
+        return 0;
+    }
+    int y = 0, m = 0, d = 0;
+    if (sscanf(ts, "%d-%d-%d", &y, &m, &d) != 3) {
+        return 0;
+    }
+    struct tm tmv = {0};
+    tmv.tm_year = y - 1900;
+    tmv.tm_mon = m - 1;
+    tmv.tm_mday = d;
+    time_t t = mktime(&tmv);
+    if (t == (time_t)-1) {
+        return 0;
+    }
+    double diff = difftime(time(NULL), t);
+    return diff > 0 ? (int)(diff / 86400.0) : 0;
+}
+
+int64_t
+ai_memory_parse_expires_ts(const char* expires_at)
+{
+    if (!expires_at || strlen(expires_at) < 10) {
+        return 0;
+    }
+    int y = 0, m = 0, d = 0;
+    if (sscanf(expires_at, "%d-%d-%d", &y, &m, &d) != 3) {
+        return 0;
+    }
+    struct tm tmv = {0};
+    tmv.tm_year = y - 1900;
+    tmv.tm_mon = m - 1;
+    tmv.tm_mday = d;
+    tmv.tm_hour = 23;
+    tmv.tm_min = 59;
+    tmv.tm_sec = 59;
+    tmv.tm_isdst = -1;
+    time_t t = mktime(&tmv);
+    return (t > 0) ? (int64_t)t : 0;
+}
+
+void
+ai_memory_compute_idf(const csilk_json_t*      list,
+                      const mem_query_token_t* qtoks,
+                      size_t                   qtok_cnt,
+                      double*                  out_idf)
+{
+    if (!out_idf || qtok_cnt == 0) {
+        return;
+    }
+    size_t n = (list && csilk_json_is_array(list)) ? csilk_json_array_size(list) : 0;
+    for (size_t t = 0; t < qtok_cnt; t++) {
+        out_idf[t] = 1.0;
+    }
+    if (n == 0) {
+        return;
+    }
+    size_t df[MEM_MAX_QUERY_TOKENS] = {0};
+    for (size_t i = 0; i < n; i++) {
+        const csilk_json_t* item = csilk_json_array_get(list, i);
+        if (!item) {
+            continue;
+        }
+        const char* title = csilk_json_get_string(item, "title");
+        const char* key = csilk_json_get_string(item, "memory_key");
+        const char* content = csilk_json_get_string(item, "content");
+        for (size_t t = 0; t < qtok_cnt && t < MEM_MAX_QUERY_TOKENS; t++) {
+            if (contains_ci_local(title, qtoks[t].tok) || contains_ci_local(key, qtoks[t].tok) ||
+                contains_ci_local(content, qtoks[t].tok)) {
+                df[t]++;
+            }
+        }
+    }
+    for (size_t t = 0; t < qtok_cnt && t < MEM_MAX_QUERY_TOKENS; t++) {
+        double raw = log(((double)n - (double)df[t] + 0.5) / ((double)df[t] + 0.5) + 1.0);
+        out_idf[t] = raw > 0.4 ? raw : 0.4;
+    }
+}
+
+int
+ai_memory_score_lexical(const char*              safe_title,
+                        const char*              safe_key,
+                        const char*              safe_content,
+                        const mem_query_token_t* qtoks,
+                        const double*            idf,
+                        size_t                   qtok_cnt,
+                        bool*                    out_lex_hit)
+{
+    if (out_lex_hit) {
+        *out_lex_hit = false;
+    }
+    if (!qtoks || qtok_cnt == 0) {
+        return 0;
+    }
+    double title_sum = 0.0;
+    double content_sum = 0.0;
+    for (size_t t = 0; t < qtok_cnt; t++) {
+        double w = idf ? idf[t] : 1.0;
+        if (contains_ci_local(safe_title, qtoks[t].tok) ||
+            contains_ci_local(safe_key, qtoks[t].tok)) {
+            if (title_sum < 90.0) {
+                title_sum += 20.0 * w;
+            }
+        }
+        if (contains_ci_local(safe_content, qtoks[t].tok)) {
+            if (content_sum < 75.0) {
+                content_sum += 12.0 * w;
+            }
+        }
+    }
+    if (title_sum > 0.0 || content_sum > 0.0) {
+        if (out_lex_hit) {
+            *out_lex_hit = true;
+        }
+    }
+    size_t clen = safe_content ? strlen(safe_content) : 0;
+    double len_norm = 1.0;
+    if (clen > 180) {
+        len_norm = 1.0 / (1.0 + 0.15 * ((double)(clen - 180) / 180.0));
+    }
+    return (int)((title_sum + content_sum) * len_norm);
+}

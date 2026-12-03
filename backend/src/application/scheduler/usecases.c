@@ -13,6 +13,7 @@
 #include "core/scheduler/cron_parser.h"
 #include "core/scheduler/scheduler_engine.h"
 #include "infrastructure/repositories/scheduler_repo_impl.h"
+#include "services/ai/memory/memory_sync.h"
 #include "services/notification/wechat_push_service.h"
 
 static void
@@ -102,6 +103,12 @@ scheduler_engine_emit_notification_hook(void*       pool,
     return notification_usecase_emit_admins(pool, &cmd);
 }
 
+static int
+scheduler_engine_memory_maintenance_hook(void* pool)
+{
+    return ai_memory_sync_maintenance(pool);
+}
+
 void
 scheduler_application_register_push_hooks(void)
 {
@@ -112,6 +119,7 @@ scheduler_application_register_push_hooks(void)
         .run_insight_digest = scheduler_engine_insight_digest_hook,
         .notify_pushed = scheduler_engine_notify_pushed_hook,
         .emit_notification = scheduler_engine_emit_notification_hook,
+        .memory_maintenance = scheduler_engine_memory_maintenance_hook,
     };
     scheduler_engine_register_push_hooks(&hooks);
 }

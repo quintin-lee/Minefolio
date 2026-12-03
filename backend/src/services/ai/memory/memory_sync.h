@@ -37,6 +37,11 @@ void ai_memory_sync_kick(void* pool);
 int ai_memory_sync_process_pending_sync(void* pool);
 
 /**
+ * @brief 周期维护：归档已过期记忆并触发 Outbox 同步（主线程/调度线程调用）
+ */
+int ai_memory_sync_maintenance(void* pool);
+
+/**
  * @brief 用户被级联删除后，清理其外部向量库中的残留点（尽力而为，不阻断删除）
  */
 void ai_memory_sync_on_user_purged(int64_t user_id);

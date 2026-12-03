@@ -102,6 +102,7 @@ ai_init(csilk_db_pool_t* pool)
     ai_config_provider_init(pool);
     ai_summary_pool_init();
     ai_memory_sync_init();
+    ai_memory_sync_kick(pool);
 }
 
 void

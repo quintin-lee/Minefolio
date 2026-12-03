@@ -58,6 +58,8 @@ typedef struct {
                              const char* content,
                              const char* action_url,
                              const char* dedup_key);
+    /** 长期记忆周期维护（过期自动归档 + Outbox 异步同步驱动） */
+    int (*memory_maintenance)(void* pool);
 } scheduler_push_hooks_t;
 
 /**

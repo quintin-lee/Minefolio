@@ -11,9 +11,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
-#define SYNC_QUEUE_CAP 128
-#define SYNC_COMPLETION_CAP 128
+#define SYNC_QUEUE_CAP 256
+#define SYNC_COMPLETION_CAP 256
 #define SYNC_INFLIGHT_CAP 256
 
 typedef struct {
@@ -398,6 +399,35 @@ build_task_from_row(const csilk_json_t*            row,
     return t;
 }
 
+static bool
+outbox_backoff_ready(int64_t attempts, const char* updated_at)
+{
+    if (attempts <= 0) {
+        return true;
+    }
+    if (!updated_at || strlen(updated_at) < 19) {
+        return true;
+    }
+    int y = 0, m = 0, d = 0, H = 0, M = 0, S = 0;
+    if (sscanf(updated_at, "%d-%d-%d %d:%d:%d", &y, &m, &d, &H, &M, &S) != 6) {
+        return true;
+    }
+    struct tm tmv = {0};
+    tmv.tm_year = y - 1900;
+    tmv.tm_mon = m - 1;
+    tmv.tm_mday = d;
+    tmv.tm_hour = H;
+    tmv.tm_min = M;
+    tmv.tm_sec = S;
+    time_t ts = timegm(&tmv);
+    if (ts <= 0) {
+        return true;
+    }
+    static const int kDelays[] = {0, 10, 60, 300, 900};
+    int              delay = (attempts < 5) ? kDelays[attempts] : 900;
+    return (time(NULL) - ts) >= delay;
+}
+
 void
 ai_memory_sync_kick(void* pool)
 {
@@ -415,7 +445,7 @@ ai_memory_sync_kick(void* pool)
         return;
     }
 
-    csilk_json_t* rows = mf_ai_memory_outbox_fetch_pending(pool, 16);
+    csilk_json_t* rows = mf_ai_memory_outbox_fetch_pending(pool, 128);
     if (!rows || !csilk_json_is_array(rows)) {
         if (rows) {
             csilk_json_free(rows);
@@ -429,7 +459,9 @@ ai_memory_sync_kick(void* pool)
     for (size_t i = 0; i < n; i++) {
         const csilk_json_t* row = csilk_json_array_get(rows, i);
         int64_t             oid = row ? db_get_int(row, "id") : 0;
-        if (oid <= 0 || !inflight_try_acquire(oid)) {
+        int64_t             attempts = row ? db_get_int(row, "attempts") : 0;
+        const char*         upd = row ? csilk_json_get_string(row, "updated_at") : NULL;
+        if (oid <= 0 || !outbox_backoff_ready(attempts, upd) || !inflight_try_acquire(oid)) {
             continue;
         }
         sync_task_t* t = build_task_from_row(row, &vcfg, &ep, pm);
@@ -474,37 +506,69 @@ ai_memory_sync_process_pending_sync(void* pool)
         return 0;
     }
 
-    csilk_json_t* rows = mf_ai_memory_outbox_fetch_pending(pool, 16);
-    if (!rows || !csilk_json_is_array(rows)) {
-        if (rows) {
+    int total_processed = 0;
+    for (int batch = 0; batch < 8; batch++) {
+        csilk_json_t* rows = mf_ai_memory_outbox_fetch_pending(pool, 64);
+        if (!rows || !csilk_json_is_array(rows)) {
+            if (rows) {
+                csilk_json_free(rows);
+            }
+            if (batch == 0) {
+                explicit_bzero(&vcfg, sizeof(vcfg));
+                ai_embedding_endpoint_clear(&ep);
+                return -1;
+            }
+            break;
+        }
+        size_t n = csilk_json_array_size(rows);
+        if (n == 0) {
             csilk_json_free(rows);
+            break;
         }
-        explicit_bzero(&vcfg, sizeof(vcfg));
-        ai_embedding_endpoint_clear(&ep);
-        return -1;
+        int batch_ok = 0;
+        for (size_t i = 0; i < n; i++) {
+            const csilk_json_t* row = csilk_json_array_get(rows, i);
+            sync_task_t*        t = row ? build_task_from_row(row, &vcfg, &ep, pm) : NULL;
+            if (!t) {
+                continue;
+            }
+            sync_completion_t comp;
+            execute_task_http_only(t, &comp);
+            apply_completion_to_db(pool, &comp);
+            if (comp.success) {
+                batch_ok++;
+                total_processed++;
+            }
+            task_destroy(t);
+        }
+        csilk_json_free(rows);
+        if (batch_ok == 0 || n < 64) {
+            break;
+        }
     }
 
-    int    processed = 0;
-    size_t n = csilk_json_array_size(rows);
-    for (size_t i = 0; i < n; i++) {
-        const csilk_json_t* row = csilk_json_array_get(rows, i);
-        sync_task_t*        t = row ? build_task_from_row(row, &vcfg, &ep, pm) : NULL;
-        if (!t) {
-            continue;
-        }
-        sync_completion_t comp;
-        execute_task_http_only(t, &comp);
-        apply_completion_to_db(pool, &comp);
-        if (comp.success) {
-            processed++;
-        }
-        task_destroy(t);
-    }
-
-    csilk_json_free(rows);
     explicit_bzero(&vcfg, sizeof(vcfg));
     ai_embedding_endpoint_clear(&ep);
-    return processed;
+    return total_processed;
+}
+
+int
+ai_memory_sync_maintenance(void* pool)
+{
+    if (!pool) {
+        return -1;
+    }
+    ai_memory_sync_flush_completions(pool);
+    int64_t uids[64] = {0};
+    int64_t mids[64] = {0};
+    size_t  archived = 0;
+    if (mf_ai_memory_repo_archive_expired(pool, uids, mids, 64, &archived) == 0 && archived > 0) {
+        for (size_t i = 0; i < archived; i++) {
+            (void)mf_ai_memory_outbox_enqueue(pool, uids[i], mids[i], "delete", "{}");
+        }
+    }
+    ai_memory_sync_kick(pool);
+    return (int)archived;
 }
 
 void

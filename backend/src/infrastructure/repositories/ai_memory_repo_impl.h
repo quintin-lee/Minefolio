@@ -149,6 +149,21 @@ int mf_ai_memory_repo_vector_stats(void*    pool,
                                    int64_t* out_indexed,
                                    int64_t* out_pending_outbox);
 
+int mf_ai_memory_repo_vector_stats_ex(void*    pool,
+                                      int64_t  user_id,
+                                      int64_t* out_active,
+                                      int64_t* out_indexed,
+                                      int64_t* out_pending_outbox,
+                                      int64_t* out_failed_outbox);
+
+int mf_ai_memory_repo_last_embedded_dim(void* pool, int64_t user_id);
+
+int mf_ai_memory_repo_archive_expired(void*    pool,
+                                      int64_t* out_user_ids,
+                                      int64_t* out_mem_ids,
+                                      size_t   max_rows,
+                                      size_t*  out_cnt);
+
 /**
  * @brief 写入一条向量同步 Outbox 任务（op: upsert / delete / purge_user）
  */

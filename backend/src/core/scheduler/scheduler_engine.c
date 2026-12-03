@@ -382,6 +382,9 @@ scheduler_engine_thread(void* arg)
             if (s_push_hooks.expire_stale) {
                 s_push_hooks.expire_stale(db_pool);
             }
+            if (s_push_hooks.memory_maintenance) {
+                s_push_hooks.memory_maintenance(db_pool);
+            }
         }
 
         /* 2. 动态计算休眠间隔（上限 60 秒，兼顾时钟偏差与安全） */

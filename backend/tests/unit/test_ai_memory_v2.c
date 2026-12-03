@@ -298,6 +298,229 @@ test_dedup_ignores_expired_candidates(csilk_db_pool_t* pool)
     printf("  [OK] expired candidate ignored during vector dedup\n");
 }
 
+static int s_embed_call_count = 0;
+
+static int
+mock_embed_counted(const char* text, float** out_vec, size_t* out_dim, void* ud)
+{
+    (void)text;
+    (void)ud;
+    s_embed_call_count++;
+    float* v = (float*)calloc(4, sizeof(float));
+    if (!v) {
+        return -1;
+    }
+    v[0] = 1.0f;
+    *out_vec = v;
+    *out_dim = 4;
+    return 0;
+}
+
+static int
+mock_vec_health_ok(const ai_vector_config_t* cfg, char* err, size_t sz)
+{
+    (void)cfg;
+    (void)err;
+    (void)sz;
+    return 0;
+}
+
+static int
+mock_vec_upsert_ok(const ai_vector_config_t* cfg,
+                   int64_t                   pid,
+                   const float*              vec,
+                   size_t                    dim,
+                   const csilk_json_t*       payload,
+                   char*                     err,
+                   size_t                    sz)
+{
+    (void)cfg;
+    (void)pid;
+    (void)vec;
+    (void)dim;
+    (void)payload;
+    (void)err;
+    (void)sz;
+    return 0;
+}
+
+static int
+mock_vec_del_ok(const ai_vector_config_t* cfg, int64_t pid, char* err, size_t sz)
+{
+    (void)cfg;
+    (void)pid;
+    (void)err;
+    (void)sz;
+    return 0;
+}
+
+static int
+mock_vec_col_dim_1536(const ai_vector_config_t* cfg, size_t* out_dim, char* err, size_t sz)
+{
+    (void)cfg;
+    (void)err;
+    (void)sz;
+    *out_dim = 1536;
+    return 0;
+}
+
+static const mf_vector_store_ops_t s_mock_stage2_ops = {
+    .health_check = mock_vec_health_ok,
+    .upsert_point = mock_vec_upsert_ok,
+    .delete_point = mock_vec_del_ok,
+    .search_filtered = mock_vec_search_expired,
+    .get_collection_dim = mock_vec_col_dim_1536,
+};
+
+static void
+test_short_circuit_bm25_and_threshold(csilk_db_pool_t* pool)
+{
+    printf("Testing retrieval short-circuit, BM25 synonyms, and hit threshold...\n");
+    s_expired_cand_id = 0;
+    s_embed_call_count = 0;
+    setenv("MINEFOLIO_VECTOR_DRIVER", "qdrant", 1);
+    setenv("MINEFOLIO_VECTOR_ENDPOINT", "http://127.0.0.1:6333", 1);
+    setenv("MINEFOLIO_EMBEDDING_BASE_URL", "http://127.0.0.1:11434/v1", 1);
+    setenv("MINEFOLIO_EMBEDDING_MODEL", "bge-m3", 1);
+    ai_embedding_set_test_fn(mock_embed_counted, NULL);
+    mf_vector_store_set_mock(&s_mock_stage2_ops);
+
+    int64_t ids[5] = {0};
+    assert(mf_ai_memory_repo_upsert(pool, 1, 0, "fact", "hobby_photo", "摄影爱好",
+                                    "喜欢购买微单相机镜头", "user", 0, 1, &ids[0]) == 0);
+    assert(mf_ai_memory_repo_upsert(pool, 1, 0, "fact", "hobby_coffee", "咖啡偏好",
+                                    "每天早晨喝美式黑咖啡", "user", 0, 1, &ids[1]) == 0);
+    assert(mf_ai_memory_repo_upsert(pool, 1, 0, "fact", "hobby_travel", "旅行意愿",
+                                    "秋天想去京都看红叶", "user", 0, 1, &ids[2]) == 0);
+    assert(mf_ai_memory_repo_upsert(pool, 1, 0, "preference", "etf_pos_pref", "投资仓位",
+                                    "持有美股标普ETF基金，仓位上限30%", "user", 0, 1, &ids[3]) == 0);
+    assert(mf_ai_memory_repo_upsert(pool, 1, 0, "fact", "hobby_pet", "宠物开销",
+                                    "家里养了一只橘猫", "user", 0, 1, &ids[4]) == 0);
+
+    /* 1. Active <= limit -> short-circuit skips embedding */
+    char buf1[2048] = {0};
+    ai_user_memory_retrieve_prompt(
+        pool, 1, 1, "纳指最近适合加仓吗", NULL, AI_PRIVACY_FULL, 10, buf1, sizeof(buf1), NULL);
+    assert(s_embed_call_count == 0);
+
+    /* 2. Greeting query -> short-circuit skips embedding even when active > limit */
+    ai_user_memory_retrieve_prompt(
+        pool, 1, 1, "你好", NULL, AI_PRIVACY_FULL, 2, buf1, sizeof(buf1), NULL);
+    assert(s_embed_call_count == 0);
+
+    /* 3. Synonym query with active > limit -> hits etf_pos_pref, excludes hobby_photo, no hit_count inflation on misses */
+    char buf2[2048] = {0};
+    size_t len2 = ai_user_memory_retrieve_prompt(
+        pool, 1, 1, "纳指最近适合加仓吗", NULL, AI_PRIVACY_FULL, 2, buf2, sizeof(buf2), NULL);
+    assert(len2 > 0);
+    assert(s_embed_call_count == 1);
+    assert(strstr(buf2, "美股标普ETF基金") != NULL);
+    assert(strstr(buf2, "微单相机") == NULL);
+
+    csilk_json_t* photo = mf_ai_memory_repo_get(pool, 1, ids[0]);
+    assert(photo && db_get_int(photo, "hit_count") == 0);
+    csilk_json_free(photo);
+
+    for (int i = 0; i < 5; i++) {
+        assert(mf_ai_memory_repo_delete(pool, 1, ids[i]) == 0);
+    }
+    ai_embedding_set_test_fn(NULL, NULL);
+    mf_vector_store_set_mock(NULL);
+    unsetenv("MINEFOLIO_VECTOR_DRIVER");
+    unsetenv("MINEFOLIO_VECTOR_ENDPOINT");
+    unsetenv("MINEFOLIO_EMBEDDING_BASE_URL");
+    unsetenv("MINEFOLIO_EMBEDDING_MODEL");
+    printf("  [OK] short-circuit, BM25 synonyms & hit threshold passed\n");
+}
+
+static void
+test_outbox_coalescing_bulk_reindex_and_archive_expired(csilk_db_pool_t* pool)
+{
+    printf("Testing outbox coalescing, >20 bulk reindex, expiry archive & status flags...\n");
+    setenv("MINEFOLIO_VECTOR_DRIVER", "qdrant", 1);
+    setenv("MINEFOLIO_VECTOR_ENDPOINT", "http://127.0.0.1:6333", 1);
+    setenv("MINEFOLIO_EMBEDDING_BASE_URL", "http://127.0.0.1:11434/v1", 1);
+    setenv("MINEFOLIO_EMBEDDING_MODEL", "bge-m3", 1);
+    setenv("MINEFOLIO_EMBEDDING_DIM", "1024", 1);
+    ai_embedding_set_test_fn(mock_embed_counted, NULL);
+    mf_vector_store_set_mock(&s_mock_stage2_ops);
+
+    /* Coalescing: multiple outbox enqueues for same memory_id keep only 1 row */
+    assert(mf_ai_memory_outbox_enqueue(pool, 1, 9001, "upsert", "{\"v\":1}") == 0);
+    assert(mf_ai_memory_outbox_enqueue(pool, 1, 9001, "upsert", "{\"v\":2}") == 0);
+    assert(mf_ai_memory_outbox_enqueue(pool, 1, 9001, "delete", "{}") == 0);
+    csilk_json_t* pend = mf_ai_memory_outbox_fetch_pending(pool, 64);
+    int           cnt9001 = 0;
+    for (size_t i = 0; pend && i < csilk_json_array_size(pend); i++) {
+        const csilk_json_t* r = csilk_json_array_get(pend, i);
+        if (db_get_int(r, "memory_id") == 9001) {
+            cnt9001++;
+            assert(strcmp(csilk_json_get_string(r, "op"), "delete") == 0);
+        }
+    }
+    if (pend) {
+        csilk_json_free(pend);
+    }
+    assert(cnt9001 == 1);
+    assert(ai_memory_sync_process_pending_sync(pool) >= 1);
+
+    /* Bulk > 20 active memories reindex drains all without 16-item cap */
+    int64_t bulk_ids[22] = {0};
+    for (int i = 0; i < 22; i++) {
+        char k[32], c[64];
+        snprintf(k, sizeof(k), "bulk_mem_%d", i);
+        snprintf(c, sizeof(c), "批量向量重建测试条目 #%d", i);
+        assert(mf_ai_memory_repo_upsert(pool, 1, 0, "fact", k, "批量测试", c, "user", 0, 1,
+                                        &bulk_ids[i]) == 0);
+    }
+    csilk_json_t* reidx = NULL;
+    int           code = 0;
+    char          msg[128] = {0};
+    assert(mf_memory_usecase_vector_reindex(pool, 1, &reidx, &code, msg, sizeof(msg)) == 0);
+    assert(reidx && db_get_int(reidx, "queued") >= 22);
+    csilk_json_free(reidx);
+
+    int drained = ai_memory_sync_process_pending_sync(pool);
+    assert(drained >= 22);
+
+    int64_t act = 0, idx = 0, pnd = 0, fail = 0;
+    assert(mf_ai_memory_repo_vector_stats_ex(pool, 1, &act, &idx, &pnd, &fail) == 0);
+    assert(idx >= 22 && pnd == 0);
+
+    /* Expired memory auto-archived by maintenance */
+    int64_t exp_mid = 0;
+    assert(mf_ai_memory_repo_upsert_ex(pool, 1, 0, "fact", "maint_exp", "过期条目",
+                                       "即将被自动归档", "ai", 0, 1, "active", 0,
+                                       "2020-01-01", 0, &exp_mid) == 0);
+    assert(ai_memory_sync_maintenance(pool) >= 1);
+    csilk_json_t* exp_row = mf_ai_memory_repo_get(pool, 1, exp_mid);
+    assert(exp_row && strcmp(csilk_json_get_string(exp_row, "status"), "archived") == 0);
+    csilk_json_free(exp_row);
+    (void)ai_memory_sync_process_pending_sync(pool);
+
+    /* Vector status reports dimension_mismatch when collection_dim (1536) != configured (1024) */
+    csilk_json_t* st = NULL;
+    assert(mf_memory_usecase_vector_status(pool, 1, &st, &code, msg, sizeof(msg)) == 0);
+    assert(st && csilk_json_get_bool(st, "dimension_mismatch") == true);
+    assert(db_get_int(st, "collection_dim") == 1536);
+    assert(csilk_json_get(st, "failed_outbox") != NULL);
+    assert(csilk_json_get(st, "privacy_blocked") != NULL);
+    csilk_json_free(st);
+
+    assert(mf_ai_memory_repo_delete(pool, 1, exp_mid) == 0);
+    for (int i = 0; i < 22; i++) {
+        assert(mf_ai_memory_repo_delete(pool, 1, bulk_ids[i]) == 0);
+    }
+    ai_embedding_set_test_fn(NULL, NULL);
+    mf_vector_store_set_mock(NULL);
+    unsetenv("MINEFOLIO_VECTOR_DRIVER");
+    unsetenv("MINEFOLIO_VECTOR_ENDPOINT");
+    unsetenv("MINEFOLIO_EMBEDDING_BASE_URL");
+    unsetenv("MINEFOLIO_EMBEDDING_MODEL");
+    unsetenv("MINEFOLIO_EMBEDDING_DIM");
+    printf("  [OK] outbox coalescing, >20 bulk reindex & expiry maintenance passed\n");
+}
+
 int
 main(void)
 {
@@ -307,6 +530,8 @@ main(void)
     test_ai_delete_lock_and_undo_snapshot(pool);
     test_long_utf8_memory_and_field_level_privacy(pool);
     test_dedup_ignores_expired_candidates(pool);
+    test_short_circuit_bm25_and_threshold(pool);
+    test_outbox_coalescing_bulk_reindex_and_archive_expired(pool);
 
     csilk_db_pool_free(pool);
     unlink(TEST_DB_PATH);

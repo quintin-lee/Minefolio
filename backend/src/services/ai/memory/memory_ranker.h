@@ -1,0 +1,45 @@
+/**
+ * @file memory_ranker.h
+ * @brief 长期记忆词法分词、金融领域同义词扩展、BM25/IDF 评分与检索短回路判定
+ */
+#pragma once
+
+#include "csilk/csilk.h"
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define MEM_MAX_QUERY_TOKENS 64
+
+typedef struct {
+    char tok[24];
+} mem_query_token_t;
+
+void    ai_memory_tokenize(const char* text, mem_query_token_t* out, size_t* count);
+void    ai_memory_append_domain_tokens(const char*        query,
+                                       const char*        page_hint,
+                                       mem_query_token_t* out,
+                                       size_t*            cnt);
+void    ai_memory_normalize_page_hint(const char* page_hint, char* out, size_t out_sz);
+bool    ai_memory_should_skip_vector(const char* query, size_t active_count, size_t limit);
+int     ai_memory_days_since(const char* ts);
+int64_t ai_memory_parse_expires_ts(const char* expires_at);
+void    ai_memory_compute_idf(const csilk_json_t*      list,
+                              const mem_query_token_t* qtoks,
+                              size_t                   qtok_cnt,
+                              double*                  out_idf);
+int     ai_memory_score_lexical(const char*              safe_title,
+                                const char*              safe_key,
+                                const char*              safe_content,
+                                const mem_query_token_t* qtoks,
+                                const double*            idf,
+                                size_t                   qtok_cnt,
+                                bool*                    out_lex_hit);
+
+#ifdef __cplusplus
+}
+#endif

@@ -1,0 +1,162 @@
+#include "infrastructure/repositories/ai_memory_repo_impl.h"
+#include "common/db.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+static void
+fmt_i64(int64_t v, char out[static 32])
+{
+    snprintf(out, 32, "%lld", (long long)v);
+}
+
+static bool
+is_valid_outbox_op(const char* op)
+{
+    return op && (strcmp(op, "upsert") == 0 || strcmp(op, "delete") == 0 ||
+                  strcmp(op, "purge_user") == 0);
+}
+
+static int64_t
+parse_expires_ts_local(const char* expires_at)
+{
+    if (!expires_at || strlen(expires_at) < 10) {
+        return 0;
+    }
+    int y = 0, m = 0, d = 0;
+    if (sscanf(expires_at, "%d-%d-%d", &y, &m, &d) != 3) {
+        return 0;
+    }
+    struct tm tmv = {0};
+    tmv.tm_year = y - 1900;
+    tmv.tm_mon = m - 1;
+    tmv.tm_mday = d;
+    tmv.tm_hour = 23;
+    tmv.tm_min = 59;
+    tmv.tm_sec = 59;
+    tmv.tm_isdst = -1;
+    time_t t = mktime(&tmv);
+    return (t > 0) ? (int64_t)t : 0;
+}
+
+int
+mf_ai_memory_outbox_enqueue(
+    void* pool, int64_t user_id, int64_t memory_id, const char* op, const char* payload_json)
+{
+    if (!pool || user_id <= 0 || !is_valid_outbox_op(op)) {
+        return -1;
+    }
+    char uid_s[32], mid_s[32];
+    fmt_i64(user_id, uid_s);
+    fmt_i64(memory_id > 0 ? memory_id : 0, mid_s);
+    if (memory_id > 0 && (strcmp(op, "upsert") == 0 || strcmp(op, "delete") == 0)) {
+        (void)csilk_db_exec_param(
+            (csilk_db_pool_t*)pool,
+            "DELETE FROM ai_memory_sync_outbox "
+            "WHERE user_id = ? AND memory_id = ? AND op IN ('upsert', 'delete')",
+            (const char*[]){uid_s, mid_s, NULL});
+    }
+    return csilk_db_exec_param(
+        (csilk_db_pool_t*)pool,
+        "INSERT INTO ai_memory_sync_outbox (user_id, memory_id, op, payload_json) "
+        "VALUES (?, ?, ?, ?)",
+        (const char*[]){uid_s, mid_s, op, payload_json ? payload_json : "", NULL});
+}
+
+csilk_json_t*
+mf_ai_memory_outbox_fetch_pending(void* pool, int limit)
+{
+    if (!pool) {
+        return NULL;
+    }
+    if (limit <= 0 || limit > 128) {
+        limit = 64;
+    }
+    char lim_s[16];
+    snprintf(lim_s, sizeof(lim_s), "%d", limit);
+    return csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "SELECT id, user_id, memory_id, op, payload_json, attempts, updated_at "
+        "FROM ai_memory_sync_outbox WHERE attempts < 5 ORDER BY id ASC LIMIT ?",
+        (const char*[]){lim_s, NULL});
+}
+
+int
+mf_ai_memory_outbox_delete(void* pool, int64_t outbox_id)
+{
+    if (!pool || outbox_id <= 0) {
+        return -1;
+    }
+    char id_s[32];
+    fmt_i64(outbox_id, id_s);
+    return csilk_db_exec_param((csilk_db_pool_t*)pool,
+                               "DELETE FROM ai_memory_sync_outbox WHERE id = ?",
+                               (const char*[]){id_s, NULL});
+}
+
+int
+mf_ai_memory_outbox_mark_failed(void* pool, int64_t outbox_id, const char* err_msg)
+{
+    if (!pool || outbox_id <= 0) {
+        return -1;
+    }
+    char id_s[32];
+    fmt_i64(outbox_id, id_s);
+    char safe_err[256] = {0};
+    if (err_msg && err_msg[0]) {
+        snprintf(safe_err, sizeof(safe_err), "%.240s", err_msg);
+    }
+    return csilk_db_exec_param((csilk_db_pool_t*)pool,
+                               "UPDATE ai_memory_sync_outbox SET attempts = attempts + 1, "
+                               "last_error = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                               (const char*[]){safe_err, id_s, NULL});
+}
+
+int
+mf_ai_memory_outbox_enqueue_reindex_user(void* pool, int64_t user_id)
+{
+    if (!pool || user_id <= 0) {
+        return -1;
+    }
+    csilk_json_t* list =
+        mf_ai_memory_repo_list_ex(pool, user_id, 0, false, false, NULL, "active", NULL);
+    if (!list || !csilk_json_is_array(list)) {
+        if (list) {
+            csilk_json_free(list);
+        }
+        return -1;
+    }
+    size_t n = csilk_json_array_size(list);
+    int    queued = 0;
+    for (size_t i = 0; i < n; i++) {
+        const csilk_json_t* row = csilk_json_array_get(list, i);
+        int64_t             mid = db_get_int(row, "id");
+        if (mid <= 0) {
+            continue;
+        }
+        csilk_json_t* payload = csilk_json_object();
+        csilk_json_add_int(payload, "id", mid);
+        csilk_json_add_int(payload, "user_id", user_id);
+        csilk_json_add_int(payload, "ledger_id", db_get_int(row, "ledger_id"));
+        csilk_json_add_string(payload, "kind", csilk_json_get_string(row, "kind"));
+        csilk_json_add_string(payload, "memory_key", csilk_json_get_string(row, "memory_key"));
+        csilk_json_add_string(payload, "title", csilk_json_get_string(row, "title"));
+        csilk_json_add_string(payload, "content", csilk_json_get_string(row, "content"));
+        csilk_json_add_string(payload, "status", "active");
+        csilk_json_add_int(payload, "pinned", db_get_int(row, "pinned"));
+        csilk_json_add_int(
+            payload, "expires_ts", parse_expires_ts_local(csilk_json_get_string(row, "expires_at")));
+        size_t slen = 0;
+        char*  pstr = csilk_json_serialize(payload, &slen);
+        csilk_json_free(payload);
+        if (pstr) {
+            if (mf_ai_memory_outbox_enqueue(pool, user_id, mid, "upsert", pstr) == 0) {
+                queued++;
+            }
+            free(pstr);
+        }
+    }
+    csilk_json_free(list);
+    return queued;
+}

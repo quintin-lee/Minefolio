@@ -2,6 +2,7 @@
 #include "common/db.h"
 #include "common/ledger_utils.h"
 #include "infrastructure/repositories/ai_memory_repo_impl.h"
+#include "services/ai/memory/memory_ranker.h"
 #include "services/ai/memory/memory_sync.h"
 #include "services/ai/memory/user_memory.h"
 #include <ctype.h>
@@ -95,7 +96,8 @@ serialize_outbox_payload(int64_t     id,
                          const char* title,
                          const char* content,
                          const char* status,
-                         int         pinned)
+                         int         pinned,
+                         const char* expires_at)
 {
     csilk_json_t* obj = csilk_json_object();
     csilk_json_add_int(obj, "id", id);
@@ -107,6 +109,7 @@ serialize_outbox_payload(int64_t     id,
     csilk_json_add_string(obj, "content", content ? content : "");
     csilk_json_add_string(obj, "status", status ? status : "active");
     csilk_json_add_int(obj, "pinned", pinned ? 1 : 0);
+    csilk_json_add_int(obj, "expires_ts", ai_memory_parse_expires_ts(expires_at));
     size_t slen = 0;
     char*  str = csilk_json_serialize(obj, &slen);
     csilk_json_free(obj);
@@ -132,7 +135,8 @@ enqueue_memory_sync_in_tx(void* pool, int64_t user_id, const csilk_json_t* row)
                                               csilk_json_get_string(row, "title"),
                                               csilk_json_get_string(row, "content"),
                                               status ? status : "active",
-                                              (int)db_get_int(row, "pinned"));
+                                              (int)db_get_int(row, "pinned"),
+                                              csilk_json_get_string(row, "expires_at"));
         if (pstr) {
             (void)mf_ai_memory_outbox_enqueue(pool, user_id, mid, "upsert", pstr);
             free(pstr);

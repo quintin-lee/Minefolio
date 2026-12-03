@@ -3,15 +3,13 @@
 #include "common/db.h"
 #include "infrastructure/repositories/ai_memory_repo_impl.h"
 #include "services/ai/memory/embedding_client.h"
+#include "services/ai/memory/memory_ranker.h"
 #include "services/ai/memory/memory_sync.h"
 #include "services/ai/memory/vector_store.h"
 #include "services/ai/model/vision.h"
-#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <time.h>
 
 static uint64_t
 fnv1a_64(const char* s)
@@ -172,12 +170,6 @@ ai_user_memory_sanitize_text(const char* in, char* out, size_t out_sz)
     buf[j] = '\0';
 }
 
-#define MEM_MAX_QUERY_TOKENS 64
-
-typedef struct {
-    char tok[16];
-} mem_query_token_t;
-
 typedef struct {
     size_t orig_idx;
     int    pinned;
@@ -187,175 +179,6 @@ typedef struct {
     double final_score;
     char   match_mode[16];
 } mem_rank_entry_t;
-
-static size_t
-utf8_char_byte_len(const unsigned char* s)
-{
-    unsigned char c = s[0];
-    if (c < 0x80) {
-        return 1;
-    }
-    size_t len = 1;
-    if ((c & 0xE0) == 0xC0) {
-        len = 2;
-    } else if ((c & 0xF0) == 0xE0) {
-        len = 3;
-    } else if ((c & 0xF8) == 0xF0) {
-        len = 4;
-    }
-    for (size_t i = 1; i < len; i++) {
-        if (s[i] == '\0' || (s[i] & 0xC0) != 0x80) {
-            return 1;
-        }
-    }
-    return len;
-}
-
-static bool
-contains_ci_local(const char* haystack, const char* needle)
-{
-    if (!haystack || !needle || !needle[0]) {
-        return false;
-    }
-    size_t nlen = strlen(needle);
-    for (const char* p = haystack; *p; p++) {
-        if (strncasecmp(p, needle, nlen) == 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static bool
-is_stopword_token(const char* tok)
-{
-    static const char* const kStops[] = {
-        "帮我", "一下", "这个", "那个", "什么", "怎么", "如何", "是否", "可以",
-        "请问", "现在", "目前", "已经", "以及", "我们", "我的", "看看", "计算",
-        "分析", "一下", "最近", "今天", "刚才", "the",  "and",  "for",  "with",
-        "this", "that", "what", "how",
-    };
-    for (size_t i = 0; i < sizeof(kStops) / sizeof(kStops[0]); i++) {
-        if (strcmp(tok, kStops[i]) == 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static void
-push_unique_token(mem_query_token_t* out, size_t* count, const char* tok)
-{
-    if (!tok || !tok[0] || *count >= MEM_MAX_QUERY_TOKENS || is_stopword_token(tok)) {
-        return;
-    }
-    for (size_t i = 0; i < *count; i++) {
-        if (strcmp(out[i].tok, tok) == 0) {
-            return;
-        }
-    }
-    snprintf(out[*count].tok, sizeof(out[*count].tok), "%s", tok);
-    (*count)++;
-}
-
-static void
-tokenize_into(const char* text, mem_query_token_t* out, size_t* count)
-{
-    if (!text || !text[0]) {
-        return;
-    }
-    const unsigned char* p = (const unsigned char*)text;
-    while (*p && *count < MEM_MAX_QUERY_TOKENS) {
-        if (isalnum(*p)) {
-            char   wbuf[16];
-            size_t wi = 0;
-            while (*p && isalnum(*p)) {
-                if (wi + 1 < sizeof(wbuf)) {
-                    wbuf[wi++] = (char)tolower(*p);
-                }
-                p++;
-            }
-            wbuf[wi] = '\0';
-            if (wi >= 2) {
-                push_unique_token(out, count, wbuf);
-            }
-            continue;
-        }
-        if (*p >= 0xC0) {
-            size_t len1 = utf8_char_byte_len(p);
-            if (len1 >= 2 && p[len1] >= 0xC0) {
-                size_t len2 = utf8_char_byte_len(p + len1);
-                if (len2 >= 2 && len1 + len2 < sizeof(out[0].tok)) {
-                    char bg[16];
-                    memcpy(bg, p, len1 + len2);
-                    bg[len1 + len2] = '\0';
-                    push_unique_token(out, count, bg);
-                }
-            }
-            p += len1;
-            continue;
-        }
-        p++;
-    }
-}
-
-static void
-append_domain_tokens(const char* query, const char* page_hint, mem_query_token_t* out, size_t* cnt)
-{
-    if (page_hint && page_hint[0]) {
-        if (contains_ci_local(page_hint, "expense") || contains_ci_local(page_hint, "daily")) {
-            tokenize_into("餐饮 日常 消费 支出 账户 偏好", out, cnt);
-        }
-        if (contains_ci_local(page_hint, "holding") || contains_ci_local(page_hint, "asset") ||
-            contains_ci_local(page_hint, "portfolio") || contains_ci_local(page_hint, "tx")) {
-            tokenize_into("持仓 资产 投资 基金 股票 仓位 风控", out, cnt);
-        }
-        if (contains_ci_local(page_hint, "budget")) {
-            tokenize_into("预算 上限 预警 消费", out, cnt);
-        }
-        if (contains_ci_local(page_hint, "plan") || contains_ci_local(page_hint, "dca")) {
-            tokenize_into("定投 储蓄 目标 计划", out, cnt);
-        }
-    }
-    if (query && query[0]) {
-        if (contains_ci_local(query, "etf") || contains_ci_local(query, "纳指") ||
-            contains_ci_local(query, "股票") || contains_ci_local(query, "基金") ||
-            contains_ci_local(query, "加仓") || contains_ci_local(query, "仓位")) {
-            tokenize_into("投资 仓位 风控 风险 定投", out, cnt);
-        }
-        if (contains_ci_local(query, "午饭") || contains_ci_local(query, "咖啡") ||
-            contains_ci_local(query, "外卖") || contains_ci_local(query, "餐饮") ||
-            contains_ci_local(query, "记一笔")) {
-            tokenize_into("餐饮 支出 账户 偏好", out, cnt);
-        }
-        if (contains_ci_local(query, "房贷") || contains_ci_local(query, "月供") ||
-            contains_ci_local(query, "贷款")) {
-            tokenize_into("房贷 利率 负债 还款", out, cnt);
-        }
-    }
-}
-
-static int
-days_since_timestamp(const char* ts)
-{
-    if (!ts || strlen(ts) < 10) {
-        return 0;
-    }
-    int y = 0, m = 0, d = 0;
-    if (sscanf(ts, "%d-%d-%d", &y, &m, &d) != 3) {
-        return 0;
-    }
-    struct tm tmv = {0};
-    tmv.tm_year = y - 1900;
-    tmv.tm_mon = m - 1;
-    tmv.tm_mday = d;
-    time_t t = mktime(&tmv);
-    if (t == (time_t)-1) {
-        return 0;
-    }
-    double diff = difftime(time(NULL), t);
-    return diff > 0 ? (int)(diff / 86400.0) : 0;
-}
 
 static int
 cmp_lex_desc(const void* a, const void* b)
@@ -437,13 +260,16 @@ ai_user_memory_retrieve_prompt(void*             pool,
     bool              has_query = (query && query[0] != '\0') ||
                                   (page_context_hint && page_context_hint[0] != '\0');
     mem_query_token_t qtoks[MEM_MAX_QUERY_TOKENS];
+    double            qidf[MEM_MAX_QUERY_TOKENS];
     size_t            qtok_cnt = 0;
     if (has_query) {
-        tokenize_into(query, qtoks, &qtok_cnt);
-        append_domain_tokens(query, page_context_hint, qtoks, &qtok_cnt);
+        ai_memory_tokenize(query, qtoks, &qtok_cnt);
+        ai_memory_append_domain_tokens(query, page_context_hint, qtoks, &qtok_cnt);
+        ai_memory_compute_idf(list, qtoks, qtok_cnt, qidf);
     }
 
     size_t            n = csilk_json_array_size(list);
+    size_t            limit = (max_items > 0) ? max_items : (has_query ? 12 : 30);
     mem_rank_entry_t* order = (mem_rank_entry_t*)calloc(n, sizeof(mem_rank_entry_t));
     if (!order) {
         csilk_json_free(list);
@@ -484,11 +310,16 @@ ai_user_memory_retrieve_prompt(void*             pool,
         if (ledger_id > 0 && mlid == ledger_id) {
             score += 25;
         }
-        if (hits > 0) {
-            score += (hits > 10) ? 10 : (int)hits;
+        /* 对数封顶命中加分，打破 hit_count 马太效应 */
+        if (hits >= 20) {
+            score += 5;
+        } else if (hits >= 5) {
+            score += 3;
+        } else if (hits >= 1) {
+            score += 1;
         }
         if (kind && strcmp(kind, "fact") == 0) {
-            int age = days_since_timestamp(updated_at);
+            int age = ai_memory_days_since(updated_at);
             if (age <= 14) {
                 score += 8;
             } else if (age > 90) {
@@ -503,35 +334,23 @@ ai_user_memory_retrieve_prompt(void*             pool,
                 raw_content ? raw_content : "", safe_content, sizeof(safe_content));
             ai_user_memory_sanitize_text(key ? key : "", safe_key, sizeof(safe_key));
 
-            int title_bonus = 0;
-            int content_bonus = 0;
-            for (size_t t = 0; t < qtok_cnt; t++) {
-                if (contains_ci_local(safe_title, qtoks[t].tok) ||
-                    contains_ci_local(safe_key, qtoks[t].tok)) {
-                    if (title_bonus < 80) {
-                        title_bonus += 20;
-                    }
-                }
-                if (contains_ci_local(safe_content, qtoks[t].tok)) {
-                    if (content_bonus < 60) {
-                        content_bonus += 12;
-                    }
-                }
-            }
-            if (title_bonus > 0 || content_bonus > 0) {
+            bool lex_hit = false;
+            int  bm25 = ai_memory_score_lexical(
+                safe_title, safe_key, safe_content, qtoks, qidf, qtok_cnt, &lex_hit);
+            if (lex_hit) {
                 order[i].lex_hit = true;
                 if (!order[i].pinned) {
                     snprintf(order[i].match_mode, sizeof(order[i].match_mode), "lexical");
                 }
             }
-            score += title_bonus + content_bonus;
+            score += bm25;
         }
         order[i].lex_score = score;
         order[i].final_score = (double)score;
     }
 
-    /* 可选 Qdrant 语义检索 + RRF 混合融合 */
-    if (has_query && n > 0) {
+    /* 可选 Qdrant 语义检索 + RRF 混合融合（带短回路跳过优化） */
+    if (has_query && !ai_memory_should_skip_vector(query, n, limit)) {
         ai_config_t*            cfg = ai_config_acquire();
         ai_vector_config_t      vcfg;
         ai_embedding_endpoint_t ep;
@@ -543,19 +362,19 @@ ai_user_memory_retrieve_prompt(void*             pool,
 
         if (mf_vector_store_is_enabled(&vcfg) &&
             ai_embedding_allowed_for_privacy(privacy_mode, &ep)) {
+            char norm_hint[128];
+            ai_memory_normalize_page_hint(page_context_hint, norm_hint, sizeof(norm_hint));
             char qcomb[768];
-            if (query && query[0] && page_context_hint && page_context_hint[0]) {
-                snprintf(qcomb, sizeof(qcomb), "%s (%s)", query, page_context_hint);
+            if (query && query[0] && norm_hint[0]) {
+                snprintf(qcomb, sizeof(qcomb), "%s (%s)", query, norm_hint);
             } else {
-                snprintf(qcomb,
-                         sizeof(qcomb),
-                         "%s",
-                         (query && query[0]) ? query : page_context_hint);
+                snprintf(qcomb, sizeof(qcomb), "%s", (query && query[0]) ? query : norm_hint);
             }
             float* qvec = NULL;
             size_t qdim = 0;
             char   err[128] = {0};
-            if (ai_embedding_generate(&ep, qcomb, 1500, &qvec, &qdim, err, sizeof(err)) == 0 &&
+            if (qcomb[0] &&
+                ai_embedding_generate(&ep, qcomb, 1500, &qvec, &qdim, err, sizeof(err)) == 0 &&
                 qvec && qdim > 0) {
                 mf_vector_hit_t vhits[20];
                 size_t          vhcnt = 0;
@@ -565,7 +384,7 @@ ai_user_memory_retrieve_prompt(void*             pool,
                                                     user_id,
                                                     ledger_id,
                                                     20,
-                                                    0.25f,
+                                                    0.32f,
                                                     vhits,
                                                     20,
                                                     &vhcnt,
@@ -612,10 +431,11 @@ ai_user_memory_retrieve_prompt(void*             pool,
         qsort(order, n, sizeof(mem_rank_entry_t), cmp_final_desc);
     }
 
-    size_t limit = (max_items > 0) ? max_items : (has_query ? 12 : 30);
     size_t off = (size_t)snprintf(out_buf, out_sz, "%s", kHeader);
     size_t max_body = out_sz - sizeof(kFooter) - 1;
     size_t injected = 0;
+    bool   apply_threshold = (has_query && qtok_cnt > 0 && n > limit);
+    size_t fallback_base_cnt = 0;
 
     int64_t       injected_ids[32];
     size_t        injected_id_cnt = 0;
@@ -626,8 +446,17 @@ ai_user_memory_retrieve_prompt(void*             pool,
         if (!item) {
             continue;
         }
-        int64_t     mid = db_get_int(item, "id");
         const char* kind = csilk_json_get_string(item, "kind");
+        bool        matched = order[idx].pinned || order[idx].lex_hit || order[idx].vec_rank >= 0;
+        if (apply_threshold && !matched) {
+            bool is_base_kind =
+                kind && (strcmp(kind, "rule") == 0 || strcmp(kind, "profile") == 0);
+            if (!is_base_kind || fallback_base_cnt >= 2) {
+                continue;
+            }
+            fallback_base_cnt++;
+        }
+        int64_t     mid = db_get_int(item, "id");
         const char* key = csilk_json_get_string(item, "memory_key");
         const char* raw_title = csilk_json_get_string(item, "title");
         const char* raw_content = csilk_json_get_string(item, "content");
@@ -700,7 +529,7 @@ ai_user_memory_retrieve_prompt(void*             pool,
         out_buf[off] = '\0';
         injected++;
 
-        if (mid > 0 && injected_id_cnt < 32) {
+        if (mid > 0 && matched && injected_id_cnt < 32) {
             injected_ids[injected_id_cnt++] = mid;
         }
         if (refs) {
