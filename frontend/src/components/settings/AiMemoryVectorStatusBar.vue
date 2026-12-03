@@ -97,6 +97,7 @@ const isAdmin = computed(() => Boolean(authStore?.isAdmin))
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: 10px;
   padding: 8px 12px;
   margin-bottom: 10px;
