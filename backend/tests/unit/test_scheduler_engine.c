@@ -54,6 +54,53 @@ event_race_publisher_thread(void* arg)
     return NULL;
 }
 
+static void
+wait_job_last_run_success(csilk_db_pool_t* pool,
+                          int64_t          user_id,
+                          bool             is_admin,
+                          int64_t          job_id,
+                          int              timeout_ms)
+{
+    for (int waited_ms = 0; waited_ms < timeout_ms; waited_ms += 20) {
+        csilk_json_t* job = mf_scheduler_repo_job_get(pool, user_id, is_admin, job_id);
+        if (job) {
+            const char* st = csilk_json_get_string(job, "last_run_status");
+            if (st && strcmp(st, "success") == 0 && scheduler_engine_get_ai_jobs_running() == 0) {
+                csilk_json_free(job);
+                return;
+            }
+            csilk_json_free(job);
+        }
+        usleep(20000);
+    }
+}
+
+static void
+wait_job_log_success(csilk_db_pool_t* pool,
+                     int64_t          user_id,
+                     bool             is_admin,
+                     int64_t          job_id,
+                     int              timeout_ms)
+{
+    for (int waited_ms = 0; waited_ms < timeout_ms; waited_ms += 20) {
+        int64_t       total_logs = 0;
+        csilk_json_t* logs =
+            mf_scheduler_repo_log_list(pool, user_id, is_admin, job_id, 1, 10, &total_logs);
+        if (logs) {
+            if (csilk_json_array_size(logs) > 0) {
+                const char* st = csilk_json_get_string(csilk_json_array_get(logs, 0), "status");
+                if (st && strcmp(st, "success") == 0 &&
+                    scheduler_engine_get_ai_jobs_running() == 0) {
+                    csilk_json_free(logs);
+                    return;
+                }
+            }
+            csilk_json_free(logs);
+        }
+        usleep(20000);
+    }
+}
+
 int
 main(void)
 {
@@ -92,21 +139,8 @@ main(void)
 
     assert(scheduler_engine_trigger_job_now(job_id, 1, "manual_invoke") == 0);
 
-    /* Wait for worker thread to execute */
-    int waited_ms = 0;
-    while (waited_ms < 2000) {
-        csilk_json_t* job = mf_scheduler_repo_job_get(pool, 1, false, job_id);
-        if (job) {
-            const char* st = csilk_json_get_string(job, "last_run_status");
-            if (st && strcmp(st, "success") == 0) {
-                csilk_json_free(job);
-                break;
-            }
-            csilk_json_free(job);
-        }
-        usleep(20000);
-        waited_ms += 20;
-    }
+    /* Wait for worker thread to finish updating both run log and job last_run_status */
+    wait_job_last_run_success(pool, 1, false, job_id, 10000);
 
     /* Verify run log */
     int64_t       total_logs = 0;
@@ -151,21 +185,7 @@ main(void)
     scheduler_event_publish_price_spike(1001, "NVDA", 8.2);
 
     /* Wait for event handling and worker thread execution */
-    waited_ms = 0;
-    while (waited_ms < 2000) {
-        total_logs = 0;
-        csilk_json_t* check_logs =
-            mf_scheduler_repo_log_list(pool, 1, false, mkt_job_id, 1, 10, &total_logs);
-        if (check_logs) {
-            if (total_logs >= 1) {
-                csilk_json_free(check_logs);
-                break;
-            }
-            csilk_json_free(check_logs);
-        }
-        usleep(20000);
-        waited_ms += 20;
-    }
+    wait_job_log_success(pool, 1, false, mkt_job_id, 10000);
 
     total_logs = 0;
     csilk_json_t* mkt_logs =
@@ -202,21 +222,7 @@ main(void)
                                                               "");
     assert(str_thresh_job_id > 0 && zero_thresh_job_id > 0);
     scheduler_event_publish_price_spike(1002, "MSFT", 4.0);
-    waited_ms = 0;
-    while (waited_ms < 2000) {
-        total_logs = 0;
-        csilk_json_t* check_logs =
-            mf_scheduler_repo_log_list(pool, 1, false, str_thresh_job_id, 1, 10, &total_logs);
-        if (check_logs) {
-            if (total_logs >= 1) {
-                csilk_json_free(check_logs);
-                break;
-            }
-            csilk_json_free(check_logs);
-        }
-        usleep(20000);
-        waited_ms += 20;
-    }
+    wait_job_log_success(pool, 1, false, str_thresh_job_id, 10000);
     total_logs = 0;
     csilk_json_t* st_logs =
         mf_scheduler_repo_log_list(pool, 1, false, str_thresh_job_id, 1, 10, &total_logs);
@@ -276,8 +282,8 @@ main(void)
     assert(scheduler_engine_trigger_job_now(bi_job_id, 0, "cron_tick") == 0);
 
     int64_t bi_log_id = 0;
-    waited_ms = 0;
-    while (waited_ms < 2000) {
+    int     waited_ms = 0;
+    while (waited_ms < 10000) {
         total_logs = 0;
         csilk_json_t* bi_logs =
             mf_scheduler_repo_log_list(pool, 0, true, bi_job_id, 1, 10, &total_logs);
@@ -356,7 +362,7 @@ main(void)
     assert(scheduler_engine_trigger_job_now(bi_job_id, 0, "cron_tick") == 0);
     int64_t bi_log2_id = 0;
     waited_ms = 0;
-    while (waited_ms < 2000) {
+    while (waited_ms < 10000) {
         total_logs = 0;
         csilk_json_t* bi_logs2 =
             mf_scheduler_repo_log_list(pool, 0, true, bi_job_id, 1, 10, &total_logs);
@@ -675,7 +681,7 @@ main(void)
         assert(scheduler_engine_trigger_job_now(news_job_id, ruid, "manual_invoke") == 0);
 
         csilk_json_t* news_items = NULL;
-        for (int w = 0; w < 100; ++w) {
+        for (int w = 0; w < 500; ++w) {
             int  code = 0;
             char err[128] = {0};
             if (im_push_usecase_gateway_claim(
@@ -731,7 +737,7 @@ main(void)
         assert(scheduler_engine_trigger_job_now(sr_job_id, ruid, "manual_invoke") == 0);
 
         csilk_json_t* sr_items = NULL;
-        for (int w = 0; w < 100; ++w) {
+        for (int w = 0; w < 500; ++w) {
             int  code = 0;
             char err[128] = {0};
             if (im_push_usecase_gateway_claim(
@@ -832,7 +838,7 @@ main(void)
         assert(scheduler_engine_trigger_job_now(ai_unconf_id, ruid, "manual_invoke") == 0);
 
         csilk_json_t* ai_items = NULL;
-        for (int w = 0; w < 100; ++w) {
+        for (int w = 0; w < 500; ++w) {
             int  code = 0;
             char err[128] = {0};
             if (im_push_usecase_gateway_claim(
