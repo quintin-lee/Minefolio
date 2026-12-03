@@ -547,12 +547,13 @@ main(void)
     char req[1024];
     char resp[8192];
 
-    /* 5a. GET /api/notifications/unread-count */
+    /* 5a. GET /api/notifications/unread-count（即使携带隐式 X-Ledger-Id 也应返回全账本未读数） */
     snprintf(req,
              sizeof(req),
              "GET /api/notifications/unread-count HTTP/1.1\r\n"
-             "Host: localhost\r\nAuthorization: Bearer %s\r\nConnection: close\r\n\r\n",
-             jwt_a);
+             "Host: localhost\r\nAuthorization: Bearer %s\r\nX-Ledger-Id: %lld\r\nConnection: close\r\n\r\n",
+             jwt_a,
+             (long long)alice_lid);
     memset(resp, 0, sizeof(resp));
     assert(http_exchange(h.port, req, resp, sizeof(resp)) > 0);
     assert(strstr(resp, "\"code\":0") != NULL);

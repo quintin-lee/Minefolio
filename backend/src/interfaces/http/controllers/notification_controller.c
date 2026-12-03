@@ -28,19 +28,12 @@ parse_optional_ledger_scope(csilk_ctx_t*     c,
     *out_ledger_id = 0;
     int64_t     lid = 0;
     const char* lid_query = csilk_get_query(c, "ledger_id");
-    const char* lid_header = csilk_get_header(c, "X-Ledger-Id");
     if (body_ledger_id > 0) {
         lid = body_ledger_id;
     } else if (lid_query && lid_query[0]) {
         lid = parse_query_int_strict(lid_query, -1);
         if (lid < 0) {
             respond_bad_request(c, "Invalid ledger_id");
-            return false;
-        }
-    } else if (lid_header && lid_header[0]) {
-        lid = parse_query_int_strict(lid_header, -1);
-        if (lid < 0) {
-            respond_bad_request(c, "Invalid X-Ledger-Id");
             return false;
         }
     }
