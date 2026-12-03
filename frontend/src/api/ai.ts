@@ -665,10 +665,13 @@ export interface WorkflowStreamChunk {
     | 'step_compensated'
     | 'workflow_cancelled'
     | 'delta'
+    | 'memory_context'
     | 'workflow_complete'
     | 'error'
     | 'user_message_id'
     | 'assistant_message_id'
+  /** 本轮参考的长期记忆列表 (当 type 为 'memory_context' 时) */
+  items?: AiMemoryRefItem[]
   /** 服务端消息 ID (当 type 为 'user_message_id' 或 'assistant_message_id' 时) */
   id?: number | string
   /** 工作流唯一标识 ID */
@@ -732,6 +735,11 @@ export async function* runWorkflowStream(
       status: typeof parsed.status === 'string' ? parsed.status : undefined,
       summary: typeof parsed.summary === 'string' ? parsed.summary : undefined,
       content: typeof parsed.content === 'string' ? parsed.content : undefined,
+      items: Array.isArray(parsed.items)
+        ? (parsed.items as AiMemoryRefItem[])
+        : Array.isArray(parsed.memory_refs)
+          ? (parsed.memory_refs as AiMemoryRefItem[])
+          : undefined,
       session_id: typeof parsed.session_id === 'number' ? parsed.session_id : undefined,
       message: typeof parsed.message === 'string' ? parsed.message : undefined,
     }

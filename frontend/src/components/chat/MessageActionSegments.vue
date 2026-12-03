@@ -1,19 +1,5 @@
 <template>
-  <!-- 本轮参考的长期财务记忆溯源胶囊 -->
-  <div v-if="memoryRefs && memoryRefs.length > 0" class="memory-refs-wrap">
-    <button type="button" class="memory-refs-trigger" @click="refsExpanded = !refsExpanded">
-      <Icon icon="ph:brain" class="memory-pill-icon" />
-      <span>本轮参考了 {{ memoryRefs.length }} 条长期记忆</span>
-      <Icon :icon="refsExpanded ? 'ph:caret-up-bold' : 'ph:caret-down-bold'" class="toggle-caret" />
-    </button>
-    <div v-if="refsExpanded" class="memory-refs-list">
-      <div v-for="refItem in memoryRefs" :key="refItem.id" class="memory-ref-row">
-        <span class="ref-kind-tag">{{ memoryKindLabel(refItem.kind) }}</span>
-        <span class="ref-title">{{ refItem.title || refItem.memory_key }}</span>
-        <span class="ref-mode-tag">{{ matchModeLabel(refItem.match_mode, refItem.pinned) }}</span>
-      </div>
-    </div>
-  </div>
+  <MessageMemoryBanner :message-id="messageId" :memory-refs="memoryRefs" :tool-calls="toolCalls" />
 
   <!-- Tool Calls Collapsible Card -->
   <div v-if="toolCalls && toolCalls.length" class="tool-card">
@@ -104,46 +90,13 @@
       </div>
     </div>
   </div>
-
-  <!-- 长期财务记忆保存反馈胶囊 -->
-  <div v-if="savedMemoryItems.length > 0" class="memory-saved-list">
-    <div
-      v-for="mem in savedMemoryItems"
-      :key="mem.id"
-      class="memory-saved-pill"
-      :class="{ 'is-undone': undoneMemoryIds.has(mem.id) }"
-    >
-      <Icon icon="ph:brain-bold" class="memory-pill-icon" />
-      <span class="memory-pill-text">
-        {{
-          undoneMemoryIds.has(mem.id)
-            ? `已撤销记忆：${mem.summary}`
-            : mem.action === 'updated'
-              ? `已更新记忆：${mem.summary}`
-              : `已记住：${mem.summary}`
-        }}
-      </span>
-      <el-button
-        v-if="!undoneMemoryIds.has(mem.id)"
-        link
-        type="primary"
-        size="small"
-        :loading="undoingMemoryId === mem.id"
-        @click="handleUndoMemory(mem)"
-      >
-        撤销
-      </el-button>
-    </div>
-  </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
-import { ElMessage } from 'element-plus'
-import { aiMemoryApi, type AiMemoryKind } from '@/api/ai-memory'
 import type { AiMemoryRefItem } from '@/api/ai'
-import { emitDataUpdated } from '@/utils/data-events'
+import MessageMemoryBanner from '@/components/chat/MessageMemoryBanner.vue'
 import {
   getToolLabel,
   getToolIcon,
@@ -157,108 +110,6 @@ const props = defineProps<{
   toolCalls?: { id: string; name: string; args?: string; result?: string }[]
   memoryRefs?: AiMemoryRefItem[]
 }>()
-
-interface SavedMemoryPrevious {
-  kind: AiMemoryKind
-  title: string
-  content: string
-  pinned: boolean
-  enabled: boolean
-  expires_at?: string
-}
-
-interface SavedMemoryFeedback {
-  id: number
-  summary: string
-  action: 'created' | 'updated'
-  previous?: SavedMemoryPrevious
-}
-
-const refsExpanded = ref(false)
-const undoneMemoryIds = ref<Set<number>>(new Set())
-const undoingMemoryId = ref<number | null>(null)
-
-function memoryKindLabel(kind: string): string {
-  switch (kind) {
-    case 'profile':
-      return '画像'
-    case 'preference':
-      return '偏好'
-    case 'rule':
-      return '规则'
-    default:
-      return '事实'
-  }
-}
-
-function matchModeLabel(mode: string, pinned: boolean): string {
-  if (pinned || mode === 'pinned') return '置顶'
-  if (mode === 'hybrid') return '语义混合'
-  if (mode === 'vector') return '语义'
-  if (mode === 'lexical') return '关键词'
-  return '默认'
-}
-
-const savedMemoryItems = computed<SavedMemoryFeedback[]>(() => {
-  if (!props.toolCalls || props.toolCalls.length === 0) return []
-  const items: SavedMemoryFeedback[] = []
-  const seenIds = new Set<number>()
-  for (const tc of props.toolCalls) {
-    if (tc.name !== 'save_user_memory' || !tc.result) continue
-    try {
-      const parsed = typeof tc.result === 'string' ? JSON.parse(tc.result) : tc.result
-      if (parsed && parsed.memory_saved === true && Number(parsed.id) > 0) {
-        const id = Number(parsed.id)
-        if (seenIds.has(id)) continue
-        seenIds.add(id)
-        const rawSummary = String(
-          parsed.title || parsed.content || parsed.memory_key || `记忆 #${id}`,
-        ).trim()
-        const summary = rawSummary.length > 48 ? `${rawSummary.slice(0, 48)}…` : rawSummary
-        const action = parsed.action === 'updated' ? 'updated' : 'created'
-        const previous =
-          action === 'updated' && parsed.previous && typeof parsed.previous === 'object'
-            ? (parsed.previous as SavedMemoryPrevious)
-            : undefined
-        items.push({ id, summary, action, previous })
-      }
-    } catch {
-      // ignore non-JSON tool result
-    }
-  }
-  return items
-})
-
-async function handleUndoMemory(mem: SavedMemoryFeedback) {
-  const id = mem.id
-  if (undoingMemoryId.value === id || undoneMemoryIds.value.has(id)) return
-  undoingMemoryId.value = id
-  try {
-    if (mem.action === 'updated' && mem.previous) {
-      await aiMemoryApi.updateMemory(id, {
-        kind: mem.previous.kind,
-        title: mem.previous.title ?? '',
-        content: mem.previous.content,
-        pinned: Boolean(mem.previous.pinned),
-        enabled: mem.previous.enabled !== false,
-        expires_at: mem.previous.expires_at ? mem.previous.expires_at : null,
-      })
-      ElMessage.success('已恢复原记忆')
-    } else {
-      await aiMemoryApi.deleteMemory(id)
-      ElMessage.success('已撤销该条长期记忆')
-    }
-    const next = new Set(undoneMemoryIds.value)
-    next.add(id)
-    undoneMemoryIds.value = next
-    emitDataUpdated(['ai_memory'], 'system')
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '撤销记忆失败'
-    ElMessage.error(msg)
-  } finally {
-    undoingMemoryId.value = null
-  }
-}
 
 const toolsManualExpanded = ref<boolean | null>(null)
 const expandedStepIndices = ref(new Set<number>())
@@ -300,7 +151,6 @@ function toggleTools() {
 watch(
   () => props.messageId,
   () => {
-    refsExpanded.value = false
     toolsManualExpanded.value = null
     expandedStepIndices.value = new Set()
   },
@@ -595,107 +445,5 @@ watch(
 
 .tool-call-result {
   color: var(--mf-text-main);
-}
-
-.memory-saved-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 10px;
-}
-
-.memory-saved-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 999px;
-  background: var(--el-color-primary-light-9);
-  border: 1px solid var(--el-color-primary-light-7);
-  color: var(--el-color-primary);
-  font-size: 12px;
-  width: fit-content;
-  max-width: 100%;
-}
-
-.memory-saved-pill.is-undone {
-  background: var(--mf-surface-muted);
-  border-color: var(--mf-border);
-  color: var(--mf-text-secondary);
-}
-
-.memory-pill-icon {
-  font-size: 14px;
-  flex-shrink: 0;
-}
-
-.memory-pill-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.memory-refs-wrap {
-  margin-bottom: 8px;
-}
-
-.memory-refs-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--mf-border);
-  background: var(--mf-surface-muted, rgba(148, 163, 184, 0.08));
-  color: var(--mf-text-secondary);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.memory-refs-trigger:hover {
-  border-color: var(--el-color-primary-light-5);
-  color: var(--el-color-primary);
-}
-
-.memory-refs-list {
-  margin-top: 6px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--mf-border);
-  background: var(--mf-surface-card, var(--el-bg-color));
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.memory-ref-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-}
-
-.ref-kind-tag {
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--el-color-info-light-9);
-  color: var(--el-color-info);
-  font-size: 11px;
-  flex-shrink: 0;
-}
-
-.ref-title {
-  color: var(--mf-text-main);
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ref-mode-tag {
-  font-size: 11px;
-  color: var(--mf-text-muted);
-  flex-shrink: 0;
 }
 </style>

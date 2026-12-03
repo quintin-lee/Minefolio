@@ -404,6 +404,8 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
       for await (const chunk of streamFactory(signal)) {
         if (chunk.type === 'user_message_id' || chunk.type === 'assistant_message_id') {
           adoptServerMessageId(chunk)
+        } else if (chunk.type === 'memory_context' && Array.isArray(chunk.items)) {
+          activeMsg.memory_refs = chunk.items as AiMemoryRefItem[]
         } else if (chunk.type === 'workflow_start') {
           if (chunk.title) wfState.title = chunk.title
           if (chunk.total_steps) wfState.total_steps = chunk.total_steps

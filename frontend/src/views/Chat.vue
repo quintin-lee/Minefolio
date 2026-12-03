@@ -725,7 +725,18 @@ onMounted(async () => {
       }
     }
   }
-  if (!chat.currentSessionId) handleNewChat()
+  const rawQuerySid =
+    router.currentRoute?.value?.query?.session ??
+    (typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('session')
+      : null)
+  const querySid = Number(rawQuerySid)
+  if (querySid > 0) {
+    await selectSession(querySid)
+    if (isUnmounted) return
+  } else if (!chat.currentSessionId) {
+    handleNewChat()
+  }
   loadDraft()
   nextTick(() => {
     if (isUnmounted) return

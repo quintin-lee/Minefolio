@@ -10,6 +10,7 @@ import {
 } from '@/api/ai'
 import type {
   AiMessage,
+  AiMemoryRefItem,
   AiSession,
   AiModelOption,
   AiSettings,
@@ -42,7 +43,38 @@ export function parseToolCalls(raw: unknown): ToolCallInfo[] | undefined {
   return out.length ? out : undefined
 }
 
-function mapRawMessages(rawList: Record<string, unknown>[]): AiMessage[] {
+export function parseMemoryRefs(raw: unknown): AiMemoryRefItem[] | undefined {
+  if (!raw) return undefined
+  let arr: unknown = raw
+  if (typeof raw === 'string') {
+    if (!raw.trim()) return undefined
+    try {
+      arr = JSON.parse(raw)
+    } catch {
+      return undefined
+    }
+  }
+  if (!Array.isArray(arr)) return undefined
+  const out = (arr as Record<string, unknown>[])
+    .filter((r) => r && (Number(r.id) > 0 || String(r.memory_key || '').trim() !== ''))
+    .map((r) => ({
+      id: Number(r.id || 0),
+      ledger_id: Number(r.ledger_id || 0),
+      kind: (r.kind === 'profile' ||
+      r.kind === 'preference' ||
+      r.kind === 'rule' ||
+      r.kind === 'fact'
+        ? r.kind
+        : 'fact') as AiMemoryRefItem['kind'],
+      memory_key: String(r.memory_key || ''),
+      title: String(r.title || ''),
+      pinned: Boolean(r.pinned),
+      match_mode: String(r.match_mode || 'default'),
+    }))
+  return out.length ? out : undefined
+}
+
+export function mapRawMessages(rawList: Record<string, unknown>[]): AiMessage[] {
   return rawList.map((m) => ({
     id: Number(m.id),
     server_id: Number(m.id),
@@ -51,6 +83,7 @@ function mapRawMessages(rawList: Record<string, unknown>[]): AiMessage[] {
     content: String(m.content || ''),
     thinking_content: m.thinking_content ? String(m.thinking_content) : undefined,
     tool_calls: parseToolCalls(m.tool_calls),
+    memory_refs: parseMemoryRefs(m.memory_refs),
     created_at: String(m.created_at || ''),
   }))
 }
