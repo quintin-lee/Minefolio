@@ -174,9 +174,13 @@ ai_user_memory_sanitize_text(const char* in, char* out, size_t out_sz)
 typedef struct {
     size_t orig_idx;
     int    pinned;
-    int    lex_score;
+    int    prior_score;
+    int    bm25_score;
+    int    lex_rank; /* -1 = miss */
     bool   lex_hit;
     int    vec_rank; /* -1 = miss */
+    float  vec_score;
+    bool   is_stale;
     double final_score;
     char   match_mode[16];
 } mem_rank_entry_t;
@@ -186,8 +190,11 @@ cmp_lex_desc(const void* a, const void* b)
 {
     const mem_rank_entry_t* ea = (const mem_rank_entry_t*)a;
     const mem_rank_entry_t* eb = (const mem_rank_entry_t*)b;
-    if (eb->lex_score != ea->lex_score) {
-        return (eb->lex_score > ea->lex_score) ? 1 : -1;
+    if (eb->bm25_score != ea->bm25_score) {
+        return (eb->bm25_score > ea->bm25_score) ? 1 : -1;
+    }
+    if (eb->prior_score != ea->prior_score) {
+        return (eb->prior_score > ea->prior_score) ? 1 : -1;
     }
     return (ea->orig_idx > eb->orig_idx) - (ea->orig_idx < eb->orig_idx);
 }
@@ -282,14 +289,26 @@ ai_user_memory_retrieve_prompt(void*             pool,
         const csilk_json_t* item = csilk_json_array_get(list, i);
         order[i].orig_idx = i;
         order[i].pinned = item && db_get_int(item, "pinned") ? 1 : 0;
+        order[i].lex_rank = -1;
         order[i].vec_rank = -1;
+        order[i].vec_score = 0.0f;
+        order[i].is_stale = false;
         snprintf(order[i].match_mode,
                  sizeof(order[i].match_mode),
                  "%s",
                  order[i].pinned ? "pinned" : "default");
 
-        if (!item || !has_query) {
+        if (!item) {
             order[i].final_score = 0.0;
+            continue;
+        }
+        const char* stale_reason = csilk_json_get_string(item, "stale_reason");
+        if (stale_reason && stale_reason[0]) {
+            order[i].is_stale = true;
+        }
+        if (!has_query) {
+            order[i].prior_score = order[i].is_stale ? -35 : 0;
+            order[i].final_score = (double)order[i].prior_score;
             continue;
         }
 
@@ -301,34 +320,38 @@ ai_user_memory_retrieve_prompt(void*             pool,
         int64_t     mlid = db_get_int(item, "ledger_id");
         int64_t     hits = db_get_int(item, "hit_count");
 
-        int score = 10;
+        int prior = 10;
         if (kind && strcmp(kind, "rule") == 0) {
-            score = 40;
+            prior = 40;
         } else if (kind && strcmp(kind, "profile") == 0) {
-            score = 30;
+            prior = 30;
         } else if (kind && strcmp(kind, "preference") == 0) {
-            score = 15;
+            prior = 15;
         }
         if (ledger_id > 0 && mlid == ledger_id) {
-            score += 25;
+            prior += 25;
         }
         /* 对数封顶命中加分，打破 hit_count 马太效应 */
         if (hits >= 20) {
-            score += 5;
+            prior += 5;
         } else if (hits >= 5) {
-            score += 3;
+            prior += 3;
         } else if (hits >= 1) {
-            score += 1;
+            prior += 1;
         }
         if (kind && strcmp(kind, "fact") == 0) {
             int age = ai_memory_days_since(updated_at);
             if (age <= 14) {
-                score += 8;
+                prior += 8;
             } else if (age > 90) {
-                score -= 8;
+                prior -= 8;
             }
         }
+        if (order[i].is_stale) {
+            prior -= 35;
+        }
 
+        int bm25 = 0;
         if (qtok_cnt > 0) {
             char safe_title[200], safe_content[960], safe_key[72];
             ai_user_memory_sanitize_text(raw_title ? raw_title : "", safe_title, sizeof(safe_title));
@@ -337,7 +360,7 @@ ai_user_memory_retrieve_prompt(void*             pool,
             ai_user_memory_sanitize_text(key ? key : "", safe_key, sizeof(safe_key));
 
             bool lex_hit = false;
-            int  bm25 = ai_memory_score_lexical(
+            bm25 = ai_memory_score_lexical(
                 safe_title, safe_key, safe_content, qtoks, qidf, qtok_cnt, &lex_hit);
             if (lex_hit) {
                 order[i].lex_hit = true;
@@ -345,10 +368,10 @@ ai_user_memory_retrieve_prompt(void*             pool,
                     snprintf(order[i].match_mode, sizeof(order[i].match_mode), "lexical");
                 }
             }
-            score += bm25;
         }
-        order[i].lex_score = score;
-        order[i].final_score = (double)score;
+        order[i].prior_score = prior;
+        order[i].bm25_score = bm25;
+        order[i].final_score = (double)(prior + bm25);
     }
 
     /* 可选 Qdrant 语义检索 + RRF 混合融合（带短回路跳过优化） */
@@ -395,33 +418,40 @@ ai_user_memory_retrieve_prompt(void*             pool,
                                                     err,
                                                     sizeof(err)) == 0 &&
                     vhcnt > 0) {
-                    /* 先给词法排序定位 rank */
+                    /* 先按纯 BM25 分排词法榜，仅为实际命中条目分配连续 lex_rank */
                     qsort(order, n, sizeof(mem_rank_entry_t), cmp_lex_desc);
+                    int next_lex_rank = 0;
                     for (size_t i = 0; i < n; i++) {
+                        if (order[i].lex_hit) {
+                            order[i].lex_rank = next_lex_rank++;
+                        }
                         const csilk_json_t* item = csilk_json_array_get(list, order[i].orig_idx);
                         int64_t             mid = item ? db_get_int(item, "id") : 0;
                         int                 vrank = -1;
+                        float               vscore = 0.0f;
                         for (size_t k = 0; k < vhcnt; k++) {
                             if (vhits[k].id == mid) {
                                 vrank = (int)k;
+                                vscore = vhits[k].score;
                                 break;
                             }
                         }
                         order[i].vec_rank = vrank;
-                        double rrf = 0.0;
-                        if (order[i].lex_hit) {
-                            rrf += 1.0 / (60.0 + (double)i);
+                        order[i].vec_score = vscore;
+                        double lex_rrf = (order[i].lex_rank >= 0)
+                                             ? (1.0 / (20.0 + (double)order[i].lex_rank))
+                                             : 0.0;
+                        double vec_rrf = (vrank >= 0) ? (1.3 / (20.0 + (double)vrank)) : 0.0;
+                        double vec_sim_bonus = (vrank >= 0) ? ((double)vscore * 120.0) : 0.0;
+                        if (vrank >= 0 && !order[i].pinned) {
+                            snprintf(order[i].match_mode,
+                                     sizeof(order[i].match_mode),
+                                     "%s",
+                                     order[i].lex_hit ? "hybrid" : "vector");
                         }
-                        if (vrank >= 0) {
-                            rrf += 1.5 / (60.0 + (double)vrank);
-                            if (!order[i].pinned) {
-                                snprintf(order[i].match_mode,
-                                         sizeof(order[i].match_mode),
-                                         "%s",
-                                         order[i].lex_hit ? "hybrid" : "vector");
-                            }
-                        }
-                        order[i].final_score = (double)order[i].lex_score + rrf * 10000.0;
+                        order[i].final_score = (double)order[i].prior_score +
+                                               (double)order[i].bm25_score +
+                                               (lex_rrf + vec_rrf) * 2000.0 + vec_sim_bonus;
                     }
                 }
             }
@@ -494,6 +524,15 @@ ai_user_memory_retrieve_prompt(void*             pool,
                 ai_mask_pii_text(safe_content, safe_content, sizeof(safe_content));
             }
         }
+        if (order[idx].is_stale) {
+            static const char kStaleSuffix[] = " [关联实体已变更，使用前请核实]";
+            size_t            cur_len = strlen(safe_content);
+            size_t            suf_len = sizeof(kStaleSuffix) - 1;
+            if (cur_len + suf_len >= sizeof(safe_content)) {
+                cur_len = utf8_safe_prefix_len(safe_content, sizeof(safe_content) - 1 - suf_len);
+            }
+            memcpy(safe_content + cur_len, kStaleSuffix, suf_len + 1);
+        }
 
         char line[1400];
         int  w = 0;
@@ -525,11 +564,25 @@ ai_user_memory_retrieve_prompt(void*             pool,
                          safe_key);
         }
 
+        const char* write_ptr = line;
+        int         write_len = w;
+        char        compact[320];
         if (w <= 0 || off + (size_t)w >= max_body) {
-            break;
+            const char* label = safe_title[0] ? safe_title : safe_key;
+            int         cw = snprintf(compact,
+                                      sizeof(compact),
+                                      "- (%s) %s (key=%s) [内容已略，可调 list_user_memories 查看]\n",
+                                      kind ? kind : "fact",
+                                      label,
+                                      safe_key);
+            if (cw <= 0 || off + (size_t)cw >= max_body) {
+                break;
+            }
+            write_ptr = compact;
+            write_len = cw;
         }
-        memcpy(out_buf + off, line, (size_t)w);
-        off += (size_t)w;
+        memcpy(out_buf + off, write_ptr, (size_t)write_len);
+        off += (size_t)write_len;
         out_buf[off] = '\0';
         injected++;
 
@@ -545,6 +598,9 @@ ai_user_memory_retrieve_prompt(void*             pool,
             csilk_json_add_int(r, "ledger_id", mlid);
             csilk_json_add_bool(r, "pinned", order[idx].pinned != 0);
             csilk_json_add_string(r, "match_mode", order[idx].match_mode);
+            if (order[idx].is_stale) {
+                csilk_json_add_bool(r, "stale", true);
+            }
             csilk_json_array_append(refs, r);
         }
     }
@@ -599,4 +655,54 @@ ai_user_memory_format_prompt(
 {
     return ai_user_memory_format_prompt_for_query(
         pool, user_id, ledger_id, NULL, 30, out_buf, out_sz);
+}
+
+void
+ai_user_memory_build_multiturn_query(const csilk_json_t* history,
+                                     const char*         current_query,
+                                     char*               out,
+                                     size_t              out_sz)
+{
+    if (!out || out_sz == 0) {
+        return;
+    }
+    out[0] = '\0';
+    if (!current_query || !current_query[0]) {
+        return;
+    }
+    size_t qlen = strlen(current_query);
+    bool   need_ctx = (qlen <= 96) || strstr(current_query, "这") != NULL ||
+                      strstr(current_query, "那") != NULL || strstr(current_query, "刚才") != NULL ||
+                      strstr(current_query, "之前") != NULL || strstr(current_query, "上面") != NULL ||
+                      strstr(current_query, "按规则") != NULL || strstr(current_query, "继续") != NULL;
+
+    if (need_ctx && history && csilk_json_is_array(history)) {
+        size_t hsz = csilk_json_array_size(history);
+        for (size_t i = hsz; i > 0; i--) {
+            const csilk_json_t* item = csilk_json_array_get(history, i - 1);
+            if (!item) {
+                continue;
+            }
+            const char* role = csilk_json_get_string(item, "role");
+            const char* content = csilk_json_get_string(item, "content");
+            if (!role || strcmp(role, "user") != 0 || !content || !content[0]) {
+                continue;
+            }
+            if (strcmp(content, current_query) == 0) {
+                continue;
+            }
+            char prev_buf[121];
+            ai_user_memory_sanitize_text(content, prev_buf, sizeof(prev_buf));
+            if (prev_buf[0]) {
+                snprintf(out, out_sz, "%s %s", current_query, prev_buf);
+                size_t len = utf8_safe_prefix_len(out, strlen(out));
+                out[len] = '\0';
+                return;
+            }
+        }
+    }
+
+    snprintf(out, out_sz, "%s", current_query);
+    size_t len = utf8_safe_prefix_len(out, strlen(out));
+    out[len] = '\0';
 }

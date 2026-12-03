@@ -62,9 +62,10 @@ is_stopword_token(const char* tok)
 }
 
 static void
-push_unique_token(mem_query_token_t* out, size_t* count, const char* tok)
+push_unique_token_capped(mem_query_token_t* out, size_t* count, size_t cap, const char* tok)
 {
-    if (!tok || !tok[0] || *count >= MEM_MAX_QUERY_TOKENS || is_stopword_token(tok)) {
+    if (!tok || !tok[0] || *count >= cap || *count >= MEM_MAX_QUERY_TOKENS ||
+        is_stopword_token(tok)) {
         return;
     }
     for (size_t i = 0; i < *count; i++) {
@@ -76,14 +77,31 @@ push_unique_token(mem_query_token_t* out, size_t* count, const char* tok)
     (*count)++;
 }
 
-void
-ai_memory_tokenize(const char* text, mem_query_token_t* out, size_t* count)
+static bool
+is_finance_cjk_stem(const unsigned char* p, size_t len)
+{
+    static const char* const kStems[] = {"股", "债", "房", "车", "税", "金", "卡", "险", "汇"};
+    if (len != 3) {
+        return false;
+    }
+    for (size_t i = 0; i < sizeof(kStems) / sizeof(kStems[0]); i++) {
+        if (memcmp(p, kStems[i], 3) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void
+tokenize_with_cap(const char* text, mem_query_token_t* out, size_t* count, size_t cap)
 {
     if (!text || !text[0] || !out || !count) {
         return;
     }
+    size_t tlen = strlen(text);
+    bool   short_query = (tlen <= 18);
     const unsigned char* p = (const unsigned char*)text;
-    while (*p && *count < MEM_MAX_QUERY_TOKENS) {
+    while (*p && *count < cap && *count < MEM_MAX_QUERY_TOKENS) {
         if (isalnum(*p)) {
             char   wbuf[24];
             size_t wi = 0;
@@ -95,19 +113,25 @@ ai_memory_tokenize(const char* text, mem_query_token_t* out, size_t* count)
             }
             wbuf[wi] = '\0';
             if (wi >= 2) {
-                push_unique_token(out, count, wbuf);
+                push_unique_token_capped(out, count, cap, wbuf);
             }
             continue;
         }
         if (*p >= 0xC0) {
             size_t len1 = utf8_char_byte_len(p);
+            if (short_query && is_finance_cjk_stem(p, len1)) {
+                char stem[8];
+                memcpy(stem, p, len1);
+                stem[len1] = '\0';
+                push_unique_token_capped(out, count, cap, stem);
+            }
             if (len1 >= 2 && p[len1] >= 0xC0) {
                 size_t len2 = utf8_char_byte_len(p + len1);
                 if (len2 >= 2 && len1 + len2 < sizeof(out[0].tok)) {
                     char bg[24];
                     memcpy(bg, p, len1 + len2);
                     bg[len1 + len2] = '\0';
-                    push_unique_token(out, count, bg);
+                    push_unique_token_capped(out, count, cap, bg);
                 }
             }
             p += len1;
@@ -115,6 +139,12 @@ ai_memory_tokenize(const char* text, mem_query_token_t* out, size_t* count)
         }
         p++;
     }
+}
+
+void
+ai_memory_tokenize(const char* text, mem_query_token_t* out, size_t* count)
+{
+    tokenize_with_cap(text, out, count, 40);
 }
 
 void
@@ -173,7 +203,7 @@ ai_memory_append_domain_tokens(const char*        query,
     char norm_hint[128];
     ai_memory_normalize_page_hint(page_hint, norm_hint, sizeof(norm_hint));
     if (norm_hint[0]) {
-        ai_memory_tokenize(norm_hint, out, cnt);
+        tokenize_with_cap(norm_hint, out, cnt, MEM_MAX_QUERY_TOKENS);
     }
     if (!query || !query[0]) {
         return;
@@ -187,7 +217,7 @@ ai_memory_append_domain_tokens(const char*        query,
             }
         }
         if (matched) {
-            ai_memory_tokenize(kDomainSynonyms[g].expanded, out, cnt);
+            tokenize_with_cap(kDomainSynonyms[g].expanded, out, cnt, MEM_MAX_QUERY_TOKENS);
         }
     }
 }
@@ -205,21 +235,54 @@ ai_memory_should_skip_vector(const char* query, size_t active_count, size_t limi
     while (len > 0 && isspace((unsigned char)query[len - 1])) {
         len--;
     }
-    if (len == 0) {
+    if (len < 2) {
         return true;
     }
     static const char* const kGreetings[] = {
-        "你好", "您好", "谢谢", "感谢", "好的", "收到", "明白", "嗯", "ok", "hi", "hello", "thanks",
+        "你好", "您好", "谢谢", "感谢", "好的", "收到", "明白", "嗯",   "嗯嗯",
+        "好的呢", "ok",  "hi",   "hello", "thanks", "thx", "bye",
     };
     for (size_t i = 0; i < sizeof(kGreetings) / sizeof(kGreetings[0]); i++) {
         if (strlen(kGreetings[i]) == len && strncasecmp(query, kGreetings[i], len) == 0) {
             return true;
         }
     }
-    if (len <= 4) {
-        return true;
+    bool has_semantic_char = false;
+    for (size_t i = 0; i < len; i++) {
+        unsigned char c = (unsigned char)query[i];
+        if (isalnum(c) || c >= 0x80) {
+            has_semantic_char = true;
+            break;
+        }
     }
-    return false;
+    return !has_semantic_char;
+}
+
+double
+ai_memory_lexical_overlap(const char* text_a, const char* text_b)
+{
+    if (!text_a || !text_a[0] || !text_b || !text_b[0]) {
+        return 0.0;
+    }
+    mem_query_token_t toks_a[MEM_MAX_QUERY_TOKENS];
+    mem_query_token_t toks_b[MEM_MAX_QUERY_TOKENS];
+    size_t            cnt_a = 0;
+    size_t            cnt_b = 0;
+    tokenize_with_cap(text_a, toks_a, &cnt_a, MEM_MAX_QUERY_TOKENS);
+    tokenize_with_cap(text_b, toks_b, &cnt_b, MEM_MAX_QUERY_TOKENS);
+    if (cnt_a == 0 || cnt_b == 0) {
+        return 0.0;
+    }
+    size_t inter = 0;
+    for (size_t i = 0; i < cnt_a; i++) {
+        for (size_t j = 0; j < cnt_b; j++) {
+            if (strcmp(toks_a[i].tok, toks_b[j].tok) == 0) {
+                inter++;
+                break;
+            }
+        }
+    }
+    return (2.0 * (double)inter) / (double)(cnt_a + cnt_b);
 }
 
 int

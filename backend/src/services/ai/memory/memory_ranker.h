@@ -26,6 +26,7 @@ void    ai_memory_append_domain_tokens(const char*        query,
                                        size_t*            cnt);
 void    ai_memory_normalize_page_hint(const char* page_hint, char* out, size_t out_sz);
 bool    ai_memory_should_skip_vector(const char* query, size_t active_count, size_t limit);
+double  ai_memory_lexical_overlap(const char* text_a, const char* text_b);
 int     ai_memory_days_since(const char* ts);
 int64_t ai_memory_parse_expires_ts(const char* expires_at);
 void    ai_memory_compute_idf(const csilk_json_t*      list,

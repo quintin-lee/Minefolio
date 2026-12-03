@@ -323,11 +323,14 @@ im_chat_task_fn(void*   pool,
             extra_user_prompt = NULL;
         }
     }
+    char im_mem_query[640] = {0};
+    ai_user_memory_build_multiturn_query(history, targ->message, im_mem_query, sizeof(im_mem_query));
+
     char im_mem_buf[3072] = {0};
     ai_user_memory_retrieve_prompt(db_pool,
                                    user_id,
                                    ledger_id,
-                                   targ->message,
+                                   im_mem_query[0] ? im_mem_query : targ->message,
                                    "im_chat",
                                    effective_mode,
                                    8,

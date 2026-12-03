@@ -65,6 +65,14 @@ size_t ai_user_memory_retrieve_prompt(void*             pool,
                                       size_t            out_sz,
                                       csilk_json_t**    out_injected_items);
 
+/**
+ * @brief 结合近期历史用户消息构建多轮记忆检索查询（补全短句/指代上下文）
+ */
+void ai_user_memory_build_multiturn_query(const csilk_json_t* history,
+                                          const char*         current_query,
+                                          char*               out,
+                                          size_t              out_sz);
+
 #ifdef __cplusplus
 }
 #endif

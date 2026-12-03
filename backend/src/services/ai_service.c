@@ -446,12 +446,15 @@ ai_chat_handler(csilk_ctx_t* c)
         }
     }
 
+    char          mem_query[640] = {0};
+    ai_user_memory_build_multiturn_query(history, effective_content, mem_query, sizeof(mem_query));
+
     char          user_mem_buf[4096] = {0};
     csilk_json_t* injected_mem_refs = NULL;
     ai_user_memory_retrieve_prompt(pool,
                                    user_id,
                                    ledger_id,
-                                   effective_content,
+                                   mem_query[0] ? mem_query : effective_content,
                                    page_hint[0] ? page_hint : NULL,
                                    effective_mode,
                                    12,
