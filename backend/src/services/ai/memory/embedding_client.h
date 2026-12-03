@@ -98,6 +98,23 @@ int ai_embedding_generate(const ai_embedding_endpoint_t* ep,
  */
 void ai_embedding_endpoint_clear(ai_embedding_endpoint_t* ep);
 
+/**
+ * @brief 批量生成文本向量（单次 HTTP POST，按 data[].index 对齐；调用方释放 (*out_vecs)[i] 及 *out_vecs）
+ * @return 0 成功，-1 失败（err_buf 写入原因）
+ */
+int ai_embedding_generate_batch(const ai_embedding_endpoint_t* ep,
+                                const char* const*             texts,
+                                size_t                         count,
+                                const char*                    input_type,
+                                int                            timeout_ms,
+                                float***                       out_vecs,
+                                size_t*                        out_dim,
+                                char*                          err_buf,
+                                size_t                         err_sz);
+
+void ai_embedding_thread_curl_init(void);
+void ai_embedding_thread_curl_cleanup(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -212,6 +212,14 @@ int mf_ai_memory_outbox_mark_failed(void* pool, int64_t outbox_id, const char* e
  */
 int mf_ai_memory_outbox_enqueue_reindex_user(void* pool, int64_t user_id);
 
+int mf_ai_memory_outbox_retry_failed(void* pool, int64_t user_id);
+
+int64_t mf_ai_memory_repo_count_stale_model(void*       pool,
+                                            int64_t     user_id,
+                                            const char* current_model);
+
+int mf_ai_memory_repo_clear_embedded_all(void* pool);
+
 #ifdef __cplusplus
 }
 #endif

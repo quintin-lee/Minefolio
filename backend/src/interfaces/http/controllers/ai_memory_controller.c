@@ -305,6 +305,46 @@ api_ai_memories_vector_test_handler(csilk_ctx_t* c)
 }
 
 static void
+api_ai_memories_vector_retry_failed_handler(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id < 0) {
+        return;
+    }
+    csilk_json_t* resp = NULL;
+    int           code = 0;
+    char          msg[256] = {0};
+    if (mf_memory_usecase_vector_retry_failed(db_get_pool(), user_id, &resp, &code, msg, sizeof(msg)) !=
+        0) {
+        respond_usecase_err(c, code, msg);
+        return;
+    }
+    respond_ok(c, resp);
+}
+
+static void
+api_ai_memories_vector_reset_collection_handler(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id < 0) {
+        return;
+    }
+    if (!auth_usecase_is_instance_admin(db_get_pool(), user_id)) {
+        respond_error(c, 1004, "仅实例管理员可重建向量集合");
+        return;
+    }
+    csilk_json_t* resp = NULL;
+    int           code = 0;
+    char          msg[256] = {0};
+    if (mf_memory_usecase_vector_reset_collection(db_get_pool(), &resp, &code, msg, sizeof(msg)) !=
+        0) {
+        respond_usecase_err(c, code, msg);
+        return;
+    }
+    respond_ok(c, resp);
+}
+
+static void
 api_budgets_list_handler(csilk_ctx_t* c)
 {
     int64_t user_id = ctx_user_id(c);
@@ -675,6 +715,20 @@ register_ai_memory_routes(csilk_app_t* app)
                        NULL,
                        "Test AI vector & embedding connectivity",
                        "Probes Qdrant health and embedding endpoint");
+    csilk_app_post_ext(app,
+                       "/api/ai/memories/vector/retry-failed",
+                       api_ai_memories_vector_retry_failed_handler,
+                       NULL,
+                       NULL,
+                       "Retry failed vector sync outbox items",
+                       "Resets attempts on failed outbox items and kicks sync");
+    csilk_app_post_ext(app,
+                       "/api/ai/memories/vector/reset-collection",
+                       api_ai_memories_vector_reset_collection_handler,
+                       NULL,
+                       NULL,
+                       "Reset Qdrant vector collection",
+                       "Admin-only: deletes collection, clears embedded metadata, and reindexes");
     csilk_app_post_ext(app,
                        "/api/ai/memories/:id/approve",
                        api_ai_memories_approve_handler,

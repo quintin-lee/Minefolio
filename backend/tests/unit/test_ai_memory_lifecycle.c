@@ -4,8 +4,11 @@
 #include "csilk/csilk.h"
 #include "infrastructure/repositories/ai_memory_repo_impl.h"
 #include "infrastructure/repositories/ai_session_repo_impl.h"
+#include "services/ai/memory/embedding_cache.h"
+#include "services/ai/memory/embedding_client.h"
 #include "services/ai/memory/memory_distill.h"
 #include "services/ai/memory/memory_sync.h"
+#include "services/ai/memory/vector_store.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -319,6 +322,212 @@ test_stale_entities_and_cold_facts(csilk_db_pool_t* pool)
     printf("  [OK] stale entity checks and cold fact detection passed\n");
 }
 
+static bool s_mock_del_col_called = false;
+static int  s_mock_batch_calls = 0;
+
+static int
+mock_vec_health_ok(const ai_vector_config_t* cfg, char* err, size_t sz)
+{
+    (void)cfg;
+    (void)err;
+    (void)sz;
+    return 0;
+}
+
+static int
+mock_vec_upsert_ok(const ai_vector_config_t* cfg,
+                   int64_t                   pid,
+                   const float*              vec,
+                   size_t                    dim,
+                   const csilk_json_t*       payload,
+                   char*                     err,
+                   size_t                    sz)
+{
+    (void)cfg;
+    (void)pid;
+    (void)vec;
+    (void)dim;
+    (void)payload;
+    (void)err;
+    (void)sz;
+    return 0;
+}
+
+static int
+mock_vec_upsert_batch_ok(const ai_vector_config_t*  cfg,
+                         const int64_t*             pids,
+                         const float* const*        vecs,
+                         size_t                     cnt,
+                         size_t                     dim,
+                         const csilk_json_t* const* pls,
+                         char*                      err,
+                         size_t                     sz)
+{
+    (void)cfg;
+    (void)pids;
+    (void)vecs;
+    (void)cnt;
+    (void)dim;
+    (void)pls;
+    (void)err;
+    (void)sz;
+    s_mock_batch_calls++;
+    return 0;
+}
+
+static int
+mock_vec_del_col_ok(const ai_vector_config_t* cfg, char* err, size_t sz)
+{
+    (void)cfg;
+    (void)err;
+    (void)sz;
+    s_mock_del_col_called = true;
+    return 0;
+}
+
+static int
+mock_vec_col_dim_1024(const ai_vector_config_t* cfg, size_t* out_dim, char* err, size_t sz)
+{
+    (void)cfg;
+    (void)err;
+    (void)sz;
+    *out_dim = 1024;
+    return 0;
+}
+
+static const mf_vector_store_ops_t s_mock_stage3_ops = {
+    .health_check = mock_vec_health_ok,
+    .upsert_point = mock_vec_upsert_ok,
+    .upsert_points_batch = mock_vec_upsert_batch_ok,
+    .delete_collection = mock_vec_del_col_ok,
+    .get_collection_dim = mock_vec_col_dim_1024,
+};
+
+static int
+mock_embed_4d(const char* text, float** out_vec, size_t* out_dim, void* ud)
+{
+    (void)text;
+    (void)ud;
+    float* v = (float*)calloc(4, sizeof(float));
+    if (!v) {
+        return -1;
+    }
+    v[0] = 0.5f;
+    v[1] = 0.5f;
+    *out_vec = v;
+    *out_dim = 4;
+    return 0;
+}
+
+static void
+test_embedding_cache_circuit_breaker_and_recovery(csilk_db_pool_t* pool)
+{
+    printf("Testing embedding LRU cache, circuit breaker, batch sync & vector recovery...\n");
+    ai_embedding_cache_reset();
+
+    ai_embedding_endpoint_t ep = {
+        .base_url = "https://api.example.com/v1",
+        .model = "bge-m3",
+        .configured = true,
+    };
+    float  v_in[4] = {1.0f, 2.0f, 3.0f, 4.0f};
+    float* v_out = NULL;
+    size_t dim = 0;
+
+    ai_embedding_cache_store(&ep, "query", "hello_0", v_in, 4);
+    assert(ai_embedding_cache_lookup(&ep, "query", "hello_0", &v_out, &dim) == true);
+    assert(dim == 4 && v_out[2] == 3.0f);
+    free(v_out);
+
+    /* Fill 260 entries -> hello_0 evicted by 256-slot LRU */
+    for (int i = 1; i <= 260; i++) {
+        char k[32];
+        snprintf(k, sizeof(k), "hello_%d", i);
+        v_in[0] = (float)i;
+        ai_embedding_cache_store(&ep, "query", k, v_in, 4);
+    }
+    assert(ai_embedding_cache_lookup(&ep, "query", "hello_0", &v_out, &dim) == false);
+    assert(ai_embedding_cache_lookup(&ep, "query", "hello_260", &v_out, &dim) == true);
+    assert(v_out[0] == 260.0f);
+    free(v_out);
+
+    /* Circuit breaker: 3 failures open breaker; success resets */
+    assert(ai_embedding_cb_allow(&ep) == true);
+    ai_embedding_cb_record_failure(&ep);
+    ai_embedding_cb_record_failure(&ep);
+    assert(ai_embedding_cb_allow(&ep) == true);
+    ai_embedding_cb_record_failure(&ep);
+    assert(ai_embedding_cb_allow(&ep) == false);
+    ai_embedding_cb_record_success(&ep);
+    assert(ai_embedding_cb_allow(&ep) == true);
+    ai_embedding_cache_reset();
+
+    /* Batch sync + partial bad outbox isolation + stale_model_count + retry_failed + reset_collection */
+    setenv("MINEFOLIO_VECTOR_DRIVER", "qdrant", 1);
+    setenv("MINEFOLIO_VECTOR_ENDPOINT", "http://127.0.0.1:6333", 1);
+    setenv("MINEFOLIO_EMBEDDING_BASE_URL", "http://127.0.0.1:11434/v1", 1);
+    setenv("MINEFOLIO_EMBEDDING_MODEL", "bge-m3", 1);
+    ai_embedding_set_test_fn(mock_embed_4d, NULL);
+    mf_vector_store_set_mock(&s_mock_stage3_ops);
+    s_mock_batch_calls = 0;
+    s_mock_del_col_called = false;
+
+    int64_t m1 = 0, m2 = 0, m3 = 0;
+    assert(mf_ai_memory_repo_upsert(pool, 1, 0, "rule", "b_sync_1", "批量1", "控制单股仓位", "user", 0, 1, &m1) == 0);
+    assert(mf_ai_memory_repo_upsert(pool, 1, 0, "rule", "b_sync_2", "批量2", "保持备用金", "user", 0, 1, &m2) == 0);
+    assert(mf_ai_memory_repo_upsert(pool, 1, 0, "rule", "b_sync_3", "批量3", "每月定投指数", "user", 0, 1, &m3) == 0);
+    assert(mf_ai_memory_outbox_enqueue(pool, 1, m1, "upsert", "{\"id\":1,\"kind\":\"rule\",\"title\":\"批量1\",\"content\":\"控制单股仓位\"}") == 0);
+    assert(mf_ai_memory_outbox_enqueue(pool, 1, m2, "upsert", "{\"id\":2,\"kind\":\"rule\",\"title\":\"批量2\",\"content\":\"保持备用金\"}") == 0);
+    assert(mf_ai_memory_outbox_enqueue(pool, 1, m3, "upsert", "{\"id\":3,\"kind\":\"rule\",\"title\":\"批量3\",\"content\":\"每月定投指数\"}") == 0);
+    /* Invalid empty-content outbox row should fail individually while the 3 valid ones succeed */
+    assert(mf_ai_memory_outbox_enqueue(pool, 1, 99999, "upsert", "{\"id\":99999,\"kind\":\"fact\",\"content\":\"\"}") == 0);
+
+    int proc = ai_memory_sync_process_pending_sync(pool);
+    assert(proc >= 3);
+    assert(s_mock_batch_calls >= 1);
+
+    /* Simulate dead-letter attempts=5 and verify retry_failed resets it */
+    assert(csilk_db_exec(pool, "UPDATE ai_memory_sync_outbox SET attempts = 5 WHERE memory_id = 99999") == 0);
+    csilk_json_t* retry_res = NULL;
+    int           code = 0;
+    char          msg[128] = {0};
+    assert(mf_memory_usecase_vector_retry_failed(pool, 1, &retry_res, &code, msg, sizeof(msg)) == 0);
+    assert(db_get_int(retry_res, "retried") == 1);
+    csilk_json_free(retry_res);
+    assert(csilk_db_exec(pool, "DELETE FROM ai_memory_sync_outbox WHERE memory_id = 99999") == 0);
+
+    /* Model drift detection: switch configured model -> stale_model_count >= 3 */
+    setenv("MINEFOLIO_EMBEDDING_MODEL", "text-embedding-3-small", 1);
+    csilk_json_t* st = NULL;
+    assert(mf_memory_usecase_vector_status(pool, 1, &st, &code, msg, sizeof(msg)) == 0);
+    assert(db_get_int(st, "stale_model_count") >= 3);
+    csilk_json_free(st);
+
+    /* Reset collection deletes collection, clears embedded metadata, and queues reindex */
+    csilk_json_t* rst = NULL;
+    assert(mf_memory_usecase_vector_reset_collection(pool, &rst, &code, msg, sizeof(msg)) == 0);
+    assert(s_mock_del_col_called == true);
+    assert(csilk_json_get_bool(rst, "reset") == true);
+    assert(db_get_int(rst, "queued") >= 3);
+    csilk_json_free(rst);
+
+    csilk_json_t* r1 = mf_ai_memory_repo_get(pool, 1, m1);
+    assert(r1 && db_get_int(r1, "embedding_dim") == 0);
+    csilk_json_free(r1);
+    (void)ai_memory_sync_process_pending_sync(pool);
+
+    assert(mf_ai_memory_repo_delete(pool, 1, m1) == 0);
+    assert(mf_ai_memory_repo_delete(pool, 1, m2) == 0);
+    assert(mf_ai_memory_repo_delete(pool, 1, m3) == 0);
+    ai_embedding_set_test_fn(NULL, NULL);
+    mf_vector_store_set_mock(NULL);
+    unsetenv("MINEFOLIO_VECTOR_DRIVER");
+    unsetenv("MINEFOLIO_VECTOR_ENDPOINT");
+    unsetenv("MINEFOLIO_EMBEDDING_BASE_URL");
+    unsetenv("MINEFOLIO_EMBEDDING_MODEL");
+    printf("  [OK] embedding LRU cache, circuit breaker, batch sync & vector recovery passed\n");
+}
+
 int
 main(void)
 {
@@ -331,6 +540,7 @@ main(void)
     test_approve_restore_counts_and_batch(pool);
     test_export_import_and_distill(pool);
     test_stale_entities_and_cold_facts(pool);
+    test_embedding_cache_circuit_breaker_and_recovery(pool);
 
     ai_memory_distill_pool_shutdown();
     ai_memory_sync_shutdown();

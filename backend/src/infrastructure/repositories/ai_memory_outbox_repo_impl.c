@@ -160,3 +160,83 @@ mf_ai_memory_outbox_enqueue_reindex_user(void* pool, int64_t user_id)
     csilk_json_free(list);
     return queued;
 }
+
+int
+mf_ai_memory_outbox_retry_failed(void* pool, int64_t user_id)
+{
+    if (!pool || user_id <= 0) {
+        return -1;
+    }
+    char uid_s[32];
+    fmt_i64(user_id, uid_s);
+    csilk_json_t* res = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "UPDATE ai_memory_sync_outbox SET attempts = 0, last_error = '', "
+        "updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND attempts >= 5 RETURNING id",
+        (const char*[]){uid_s, NULL});
+    if (!res) {
+        return -1;
+    }
+    int cnt = (int)csilk_json_array_size(res);
+    csilk_json_free(res);
+    return cnt;
+}
+
+int64_t
+mf_ai_memory_repo_count_stale_model(void* pool, int64_t user_id, const char* current_model)
+{
+    if (!pool || user_id <= 0 || !current_model || !current_model[0]) {
+        return 0;
+    }
+    char uid_s[32];
+    fmt_i64(user_id, uid_s);
+    csilk_json_t* rows = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "SELECT COUNT(*) AS cnt FROM ai_user_memories "
+        "WHERE user_id = ? AND enabled = 1 AND status = 'active' "
+        "AND embedding_dim > 0 AND embedding_model != ?",
+        (const char*[]){uid_s, current_model, NULL});
+    if (!rows) {
+        return 0;
+    }
+    int64_t cnt = 0;
+    if (csilk_json_array_size(rows) > 0) {
+        cnt = db_get_int(csilk_json_array_get(rows, 0), "cnt");
+    }
+    csilk_json_free(rows);
+    return cnt;
+}
+
+int
+mf_ai_memory_repo_clear_embedded_all(void* pool)
+{
+    if (!pool) {
+        return -1;
+    }
+    if (csilk_db_exec((csilk_db_pool_t*)pool,
+                      "UPDATE ai_user_memories SET embedding_model = '', embedding_dim = 0") != 0) {
+        return -1;
+    }
+    csilk_json_t* users = csilk_db_query_json(
+        (csilk_db_pool_t*)pool,
+        "SELECT DISTINCT user_id FROM ai_user_memories WHERE enabled = 1 AND status = 'active'");
+    if (!users || !csilk_json_is_array(users)) {
+        if (users) {
+            csilk_json_free(users);
+        }
+        return 0;
+    }
+    int    queued = 0;
+    size_t n = csilk_json_array_size(users);
+    for (size_t i = 0; i < n; i++) {
+        int64_t uid = db_get_int(csilk_json_array_get(users, i), "user_id");
+        if (uid > 0) {
+            int q = mf_ai_memory_outbox_enqueue_reindex_user(pool, uid);
+            if (q > 0) {
+                queued += q;
+            }
+        }
+    }
+    csilk_json_free(users);
+    return queued;
+}

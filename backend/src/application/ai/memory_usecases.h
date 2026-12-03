@@ -135,6 +135,19 @@ int mf_memory_usecase_vector_test(const csilk_json_t* body,
                                   char*               out_msg,
                                   size_t              msg_sz);
 
+int mf_memory_usecase_vector_retry_failed(void*          pool,
+                                          int64_t        user_id,
+                                          csilk_json_t** out_data,
+                                          int*           out_code,
+                                          char*          out_msg,
+                                          size_t         msg_sz);
+
+int mf_memory_usecase_vector_reset_collection(void*          pool,
+                                              csilk_json_t** out_data,
+                                              int*           out_code,
+                                              char*          out_msg,
+                                              size_t         msg_sz);
+
 /**
  * @brief AI 写入记忆时的向量语义去重（仅匹配 active 且未过期记忆）
  */

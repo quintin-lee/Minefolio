@@ -71,6 +71,10 @@ mf_memory_usecase_vector_status(void*          pool,
     int  last_dim = mf_ai_memory_repo_last_embedded_dim(pool, user_id);
     int  expected_dim = (vcfg.embedding_dim > 0) ? vcfg.embedding_dim : last_dim;
     bool dimension_mismatch = (col_dim > 0 && expected_dim > 0 && col_dim != (size_t)expected_dim);
+    int64_t stale_model_count =
+        (ep.configured && ep.model[0])
+            ? mf_ai_memory_repo_count_stale_model(pool, user_id, ep.model)
+            : 0;
 
     csilk_json_t* res = csilk_json_object();
     csilk_json_add_bool(res, "enabled", enabled);
@@ -88,6 +92,8 @@ mf_memory_usecase_vector_status(void*          pool,
     csilk_json_add_bool(res, "privacy_blocked", privacy_blocked);
     csilk_json_add_bool(res, "dimension_mismatch", dimension_mismatch);
     csilk_json_add_number(res, "collection_dim", (double)col_dim);
+    csilk_json_add_number(res, "expected_dim", (double)expected_dim);
+    csilk_json_add_number(res, "stale_model_count", (double)stale_model_count);
 
     explicit_bzero(&vcfg, sizeof(vcfg));
     ai_embedding_endpoint_clear(&ep);
@@ -203,6 +209,81 @@ mf_memory_usecase_vector_test(const csilk_json_t* body,
     explicit_bzero(&vcfg, sizeof(vcfg));
     ai_embedding_endpoint_clear(&ep);
 
+    *out_data = res;
+    set_err_out(out_code, out_msg, msg_sz, 0, "ok");
+    return 0;
+}
+
+int
+mf_memory_usecase_vector_retry_failed(void*          pool,
+                                      int64_t        user_id,
+                                      csilk_json_t** out_data,
+                                      int*           out_code,
+                                      char*          out_msg,
+                                      size_t         msg_sz)
+{
+    if (!pool || user_id <= 0 || !out_data) {
+        set_err_out(out_code, out_msg, msg_sz, 1002, "参数错误");
+        return -1;
+    }
+    ai_memory_sync_flush_completions(pool);
+    int retried = mf_ai_memory_outbox_retry_failed(pool, user_id);
+    if (retried < 0) {
+        set_err_out(out_code, out_msg, msg_sz, 500, "重试失败队列出错");
+        return -1;
+    }
+    if (retried > 0) {
+        ai_memory_sync_kick(pool);
+    }
+    csilk_json_t* res = csilk_json_object();
+    csilk_json_add_number(res, "retried", (double)retried);
+    *out_data = res;
+    set_err_out(out_code, out_msg, msg_sz, 0, "ok");
+    return 0;
+}
+
+int
+mf_memory_usecase_vector_reset_collection(void*          pool,
+                                          csilk_json_t** out_data,
+                                          int*           out_code,
+                                          char*          out_msg,
+                                          size_t         msg_sz)
+{
+    if (!pool || !out_data) {
+        set_err_out(out_code, out_msg, msg_sz, 1002, "参数错误");
+        return -1;
+    }
+    ai_memory_sync_flush_completions(pool);
+
+    ai_config_t*       cfg = ai_config_acquire();
+    ai_vector_config_t vcfg;
+    ai_vector_config_resolve_effective(cfg ? &cfg->vector : NULL, &vcfg);
+    if (cfg) {
+        ai_config_release(cfg);
+    }
+
+    if (!mf_vector_store_is_enabled(&vcfg)) {
+        explicit_bzero(&vcfg, sizeof(vcfg));
+        set_err_out(out_code, out_msg, msg_sz, 1004, "向量索引未启用");
+        return -1;
+    }
+    char derr[256] = {0};
+    int  drc = mf_vector_store_delete_collection(&vcfg, derr, sizeof(derr));
+    explicit_bzero(&vcfg, sizeof(vcfg));
+    if (drc != 0) {
+        set_err_out(out_code, out_msg, msg_sz, 500, derr[0] ? derr : "删除向量集合失败");
+        return -1;
+    }
+    int queued = mf_ai_memory_repo_clear_embedded_all(pool);
+    if (queued < 0) {
+        set_err_out(out_code, out_msg, msg_sz, 500, "重置索引状态失败");
+        return -1;
+    }
+    ai_memory_sync_kick(pool);
+
+    csilk_json_t* res = csilk_json_object();
+    csilk_json_add_bool(res, "reset", true);
+    csilk_json_add_number(res, "queued", (double)queued);
     *out_data = res;
     set_err_out(out_code, out_msg, msg_sz, 0, "ok");
     return 0;

@@ -59,6 +59,15 @@ typedef struct {
                               size_t*                   out_dim,
                               char*                     err_buf,
                               size_t                    err_sz);
+    int (*upsert_points_batch)(const ai_vector_config_t*  cfg,
+                               const int64_t*             point_ids,
+                               const float* const*        vecs,
+                               size_t                     count,
+                               size_t                     dim,
+                               const csilk_json_t* const* payloads,
+                               char*                      err_buf,
+                               size_t                     err_sz);
+    int (*delete_collection)(const ai_vector_config_t* cfg, char* err_buf, size_t err_sz);
 } mf_vector_store_ops_t;
 
 /**
@@ -113,6 +122,20 @@ int mf_vector_store_get_collection_dim(const ai_vector_config_t* cfg,
                                        size_t*                   out_dim,
                                        char*                     err_buf,
                                        size_t                    err_sz);
+
+int mf_vector_store_upsert_points_batch(const ai_vector_config_t*  cfg,
+                                        const int64_t*             point_ids,
+                                        const float* const*        vecs,
+                                        size_t                     count,
+                                        size_t                     dim,
+                                        const csilk_json_t* const* payloads,
+                                        char*                      err_buf,
+                                        size_t                     err_sz);
+
+int mf_vector_store_delete_collection(const ai_vector_config_t* cfg, char* err_buf, size_t err_sz);
+
+void mf_vector_store_thread_curl_init(void);
+void mf_vector_store_thread_curl_cleanup(void);
 
 #ifdef __cplusplus
 }
