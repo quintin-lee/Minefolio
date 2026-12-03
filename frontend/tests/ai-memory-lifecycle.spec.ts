@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
-import ElementPlus from 'element-plus'
+import ElementPlus, { ElMessageBox } from 'element-plus'
 
 const mockPush = vi.fn()
 vi.mock('vue-router', () => ({
@@ -11,6 +11,13 @@ vi.mock('@/stores/ledger', () => ({
   useLedgerStore: () => ({
     currentLedgerId: 1,
     ledgers: [{ id: 1, name: '家庭账本' }],
+  }),
+}))
+
+vi.mock('@/stores/auth', () => ({
+  useAuthStore: () => ({
+    isAdmin: true,
+    user: { role: 'admin' },
   }),
 }))
 
@@ -33,6 +40,9 @@ const restoreMemoryMock = vi.fn()
 const batchMemoriesMock = vi.fn()
 const checkStaleMemoriesMock = vi.fn()
 const getVectorStatusMock = vi.fn()
+const triggerVectorReindexMock = vi.fn()
+const retryFailedVectorOutboxMock = vi.fn()
+const resetVectorCollectionMock = vi.fn()
 
 vi.mock('@/api/ai-memory', () => ({
   aiMemoryApi: {
@@ -46,6 +56,9 @@ vi.mock('@/api/ai-memory', () => ({
     batchMemories: (...args: unknown[]) => batchMemoriesMock(...args),
     checkStaleMemories: (...args: unknown[]) => checkStaleMemoriesMock(...args),
     getVectorStatus: (...args: unknown[]) => getVectorStatusMock(...args),
+    triggerVectorReindex: (...args: unknown[]) => triggerVectorReindexMock(...args),
+    retryFailedVectorOutbox: (...args: unknown[]) => retryFailedVectorOutboxMock(...args),
+    resetVectorCollection: (...args: unknown[]) => resetVectorCollectionMock(...args),
   },
 }))
 
@@ -75,7 +88,11 @@ describe('AI long-term memory Stage 5/6 lifecycle', () => {
       dimension_mismatch: true,
       collection_dim: 1536,
       expected_dim: 1024,
+      stale_model_count: 2,
     })
+    triggerVectorReindexMock.mockResolvedValue({ queued: 3 })
+    retryFailedVectorOutboxMock.mockResolvedValue({ retried: 2 })
+    resetVectorCollectionMock.mockResolvedValue({ reset: true, queued: 5 })
   })
 
   it('parseMemoryRefs & mapRawMessages parse both JSON strings and arrays', () => {
@@ -260,8 +277,28 @@ describe('AI long-term memory Stage 5/6 lifecycle', () => {
     // Vector alerts rendered
     expect(wrapper.text()).toContain('维度不匹配')
     expect(wrapper.text()).toContain('失败 2 条')
+    expect(wrapper.text()).toContain('模型变更待重算 2 条')
     expect(wrapper.text()).toContain('禁用外置向量')
     expect(wrapper.text()).toContain('待审核 (3)')
+    expect(wrapper.text()).toContain('重试失败队列')
+    expect(wrapper.text()).toContain('重建集合')
+
+    // Retry failed vector outbox button works
+    const retryBtn = wrapper.findAll('button').find((b) => b.text().includes('重试失败队列'))!
+    await retryBtn.trigger('click')
+    await flushPromises()
+    expect(retryFailedVectorOutboxMock).toHaveBeenCalledTimes(1)
+
+    // Reset vector collection button (admin-only on dimension mismatch) confirms & invokes API
+    const confirmSpy = vi
+      .spyOn(ElMessageBox, 'confirm')
+      .mockResolvedValue('confirm' as unknown as Awaited<ReturnType<typeof ElMessageBox.confirm>>)
+    const resetBtn = wrapper.findAll('button').find((b) => b.text().includes('重建集合'))!
+    await resetBtn.trigger('click')
+    await flushPromises()
+    expect(confirmSpy).toHaveBeenCalledTimes(1)
+    expect(resetVectorCollectionMock).toHaveBeenCalledTimes(1)
+    confirmSpy.mockRestore()
 
     // Approve button works
     const approveBtn = wrapper.findAll('button').find((b) => b.text().includes('采纳'))!

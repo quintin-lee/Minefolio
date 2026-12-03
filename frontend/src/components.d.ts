@@ -16,6 +16,7 @@ declare module 'vue' {
     AiMemoryCard: typeof import('./components/settings/AiMemoryCard.vue')['default']
     AiMemoryFormDialog: typeof import('./components/settings/AiMemoryFormDialog.vue')['default']
     AiMemoryManager: typeof import('./components/settings/AiMemoryManager.vue')['default']
+    AiMemoryVectorStatusBar: typeof import('./components/settings/AiMemoryVectorStatusBar.vue')['default']
     AiProviderManager: typeof import('./components/settings/AiProviderManager.vue')['default']
     AiVectorSettingsSection: typeof import('./components/settings/AiVectorSettingsSection.vue')['default']
     AmountMaskToggle: typeof import('./components/AmountMaskToggle.vue')['default']

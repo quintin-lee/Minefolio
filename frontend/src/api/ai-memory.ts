@@ -115,6 +115,7 @@ export interface AiMemoryVectorStatus {
   dimension_mismatch?: boolean
   collection_dim?: number
   expected_dim?: number
+  stale_model_count?: number
 }
 
 export interface AiMemoryVectorTestResult {
@@ -209,6 +210,12 @@ export const aiMemoryApi = {
   getVectorStatus: () => http.get<AiMemoryVectorStatus>('/ai/memories/vector/status'),
 
   triggerVectorReindex: () => http.post<{ queued: number }>('/ai/memories/vector/reindex', {}),
+
+  retryFailedVectorOutbox: () =>
+    http.post<{ retried: number }>('/ai/memories/vector/retry-failed', {}),
+
+  resetVectorCollection: () =>
+    http.post<{ reset: boolean; queued: number }>('/ai/memories/vector/reset-collection', {}),
 
   testVectorConnection: (vector?: Record<string, unknown>) =>
     http.post<AiMemoryVectorTestResult>('/ai/memories/vector/test', vector ? { vector } : {}, {
