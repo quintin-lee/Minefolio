@@ -21,7 +21,14 @@ export interface ApiEnvelope<T = unknown> {
  * 仅在 data 字段缺失或为 undefined 时回退返回信封整体。
  */
 export function unwrapEnvelope<T>(body: unknown): T {
-  if (body && typeof body === 'object' && 'data' in body) {
+  if (
+    body &&
+    typeof body === 'object' &&
+    !Array.isArray(body) &&
+    typeof (body as Record<string, unknown>).code === 'number' &&
+    typeof (body as Record<string, unknown>).message === 'string' &&
+    'data' in body
+  ) {
     const data = (body as { data?: unknown }).data
     if (data !== undefined) {
       return data as T
