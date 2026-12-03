@@ -399,6 +399,67 @@ describe('gateway hardening: Stage 7 /bind precedence, supervisor error, monitor
     }
   });
 
+  test('code 1001 evicts cached token, persists cache, refreshes bind token, and retries once', async () => {
+    const seenCalls = [];
+    let failFreshOnce = false;
+    const srv = http.createServer((req, res) => {
+      seenCalls.push({ url: req.url, auth: req.headers.authorization || '' });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      if (req.url === '/api/im/bindings/token') {
+        assert.strictEqual(req.headers.authorization, 'Bearer APP_MASTER_TOK');
+        res.end(
+          JSON.stringify({
+            code: 0,
+            data: { bind_token: failFreshOnce ? 'STILL_BAD_TOK' : 'FRESH_BIND_TOK' },
+          })
+        );
+        return;
+      }
+      if (req.url === '/api/im/qq/chat') {
+        if (req.headers.authorization === 'Bearer FRESH_BIND_TOK') {
+          res.end(JSON.stringify({ code: 0, data: { reply: 'refreshed-ok' } }));
+          return;
+        }
+        res.end(JSON.stringify({ code: 1001, message: 'token expired' }));
+        return;
+      }
+      res.end(JSON.stringify({ code: 0, data: {} }));
+    });
+    await new Promise((r) => srv.listen(0, r));
+    const prevApi = process.env.MINEFOLIO_API;
+    process.env.MINEFOLIO_API = `http://127.0.0.1:${srv.address().port}`;
+    try {
+      const gw = require('../index.js');
+      gw.TOKEN_CACHE.clear();
+      gw.setCachedToken('qq:u_refresh_ok', 'STALE_TOK');
+
+      const reply = await gw.handleImMessage('qq', 'u_refresh_ok', '查持仓', 'FALLBACK_TOK', {
+        appToken: 'APP_MASTER_TOK',
+      });
+      assert.strictEqual(reply, 'refreshed-ok');
+      assert.strictEqual(gw.getCachedToken('qq:u_refresh_ok'), 'FRESH_BIND_TOK');
+      assert.deepStrictEqual(seenCalls, [
+        { url: '/api/im/qq/chat', auth: 'Bearer STALE_TOK' },
+        { url: '/api/im/bindings/token', auth: 'Bearer APP_MASTER_TOK' },
+        { url: '/api/im/qq/chat', auth: 'Bearer FRESH_BIND_TOK' },
+      ]);
+
+      // Double 1001 evicts the newly fetched token as well without looping
+      failFreshOnce = true;
+      gw.TOKEN_CACHE.clear();
+      gw.setCachedToken('qq:u_refresh_fail', 'STALE_TOK_2');
+      const failReply = await gw.handleImMessage('qq', 'u_refresh_fail', '查持仓', '', {
+        appToken: 'APP_MASTER_TOK',
+      });
+      assert.match(failReply, /绑定码已失效/);
+      assert.strictEqual(gw.TOKEN_CACHE.has('qq:u_refresh_fail'), false);
+    } finally {
+      if (prevApi === undefined) delete process.env.MINEFOLIO_API;
+      else process.env.MINEFOLIO_API = prevApi;
+      srv.close();
+    }
+  });
+
   test('supervisor attaches child error listener, resolves exit once, and avoids double crash counts', async () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mf-sup-err-'));
     try {

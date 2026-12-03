@@ -307,6 +307,59 @@ async function pollImTask(taskId, bearer, opts) {
   }
 }
 
+function evictCachedToken(key, failedToken) {
+  if (!TOKEN_CACHE.has(key)) {
+    return;
+  }
+  const entry = TOKEN_CACHE.get(key);
+  const cachedVal = typeof entry === 'string' ? entry : entry && entry.token;
+  if (!failedToken || cachedVal === failedToken) {
+    TOKEN_CACHE.delete(key);
+    saveCache();
+  }
+}
+
+async function fetchFreshToken(opts) {
+  if (opts && typeof opts.refreshToken === 'function') {
+    return await opts.refreshToken();
+  }
+  const appToken = (opts && opts.appToken) || process.env.MINEFOLIO_APP_TOKEN;
+  if (appToken) {
+    return await refreshBindToken(appToken);
+  }
+  return null;
+}
+
+async function executeImChat(platform, imUserId, message, token) {
+  const r = await callImApi(platform, 'chat', { im_user_id: imUserId, message }, token);
+  if (r.code === 0) {
+    if (r.data && typeof r.data.reply === 'string') {
+      return { ok: true, authFailed: false, reply: r.data.reply || '（无回复）' };
+    }
+    if (r.data && Number(r.data.task_id) > 0) {
+      const polled = await pollImTask(Number(r.data.task_id), token);
+      if (polled.code === 0) {
+        return {
+          ok: true,
+          authFailed: false,
+          reply: (polled.data && polled.data.reply) || '（无回复）',
+        };
+      }
+      return {
+        ok: false,
+        authFailed: polled.http === 401 || polled.code === 1001,
+        errorMsg: `查询失败: ${polled.message || ('HTTP ' + polled.http)}`,
+      };
+    }
+    return { ok: true, authFailed: false, reply: '（无回复）' };
+  }
+  return {
+    ok: false,
+    authFailed: r.http === 401 || r.code === 1001,
+    errorMsg: `查询失败: ${r.message || ('HTTP ' + r.http)}`,
+  };
+}
+
 /**
  * Handle an incoming IM message and return the reply string.
  *
@@ -317,9 +370,10 @@ async function pollImTask(taskId, bearer, opts) {
  * @param {string} imUserId  the IM account id (QQ uid / wechat user)
  * @param {string} text      incoming message text
  * @param {string} bindToken bearer for /chat (must own imUserId on the backend)
+ * @param {{appToken?:string, refreshToken?:()=>Promise<string|null>}} [opts]
  * @returns {Promise<string>} reply to send back to the IM user
  */
-async function handleImMessage(platform, imUserId, text, bindToken) {
+async function handleImMessage(platform, imUserId, text, bindToken, opts) {
   if (!isValidPlatform(platform)) {
     return '不支持的 IM 平台';
   }
@@ -364,39 +418,35 @@ async function handleImMessage(platform, imUserId, text, bindToken) {
   }
 
   // Read-only query: per-user /bind cached token takes precedence over static fallback.
-  const cachedToken = getCachedToken(`${platform}:${imUserId}`);
+  const key = `${platform}:${imUserId}`;
+  const cachedToken = getCachedToken(key);
   const activeToken = cachedToken || bindToken;
   if (!activeToken) {
     return '尚未绑定。请先到 App「IM 机器人」生成绑定码，发送 /bind <码> 完成绑定，或发送 /bind <用户名> <密码>。';
   }
-  const r = await callImApi(platform, 'chat', { im_user_id: imUserId, message: trimmed }, activeToken);
-  if (r.code === 0) {
-    if (r.data && typeof r.data.reply === 'string') {
-      return r.data.reply || '（无回复）';
-    }
-    if (r.data && Number(r.data.task_id) > 0) {
-      const polled = await pollImTask(Number(r.data.task_id), activeToken);
-      if (polled.code === 0) {
-        return (polled.data && polled.data.reply) || '（无回复）';
-      }
-      if ((polled.http === 401 || polled.code === 1001) && cachedToken && activeToken === cachedToken) {
-        TOKEN_CACHE.delete(`${platform}:${imUserId}`);
-        saveCache();
-        return '绑定码已失效，请重新在 App 生成绑定码并 /bind，或发送 /bind <用户名> <密码>。';
-      }
-      return `查询失败: ${polled.message || ('HTTP ' + polled.http)}`;
-    }
-    return '（无回复）';
+  const res = await executeImChat(platform, imUserId, trimmed, activeToken);
+  if (res.ok) {
+    return res.reply;
   }
   // Backend-level guidance (unbound / forbidden) vs transport error.
-  if (r.http === 401 || r.code === 1001) {
-    if (cachedToken && activeToken === cachedToken) {
-      TOKEN_CACHE.delete(`${platform}:${imUserId}`);
-      saveCache();
+  if (res.authFailed) {
+    evictCachedToken(key, activeToken);
+    const freshToken = await fetchFreshToken(opts);
+    if (freshToken && freshToken !== activeToken) {
+      setCachedToken(key, freshToken);
+      const retryRes = await executeImChat(platform, imUserId, trimmed, freshToken);
+      if (retryRes.ok) {
+        return retryRes.reply;
+      }
+      if (retryRes.authFailed) {
+        evictCachedToken(key, freshToken);
+        return '绑定码已失效，请重新在 App 生成绑定码并 /bind，或发送 /bind <用户名> <密码>。';
+      }
+      return retryRes.errorMsg;
     }
     return '绑定码已失效，请重新在 App 生成绑定码并 /bind，或发送 /bind <用户名> <密码>。';
   }
-  return `查询失败: ${r.message || ('HTTP ' + r.http)}`;
+  return res.errorMsg;
 }
 
 /**
