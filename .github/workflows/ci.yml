@@ -278,7 +278,7 @@ jobs:
 
   gateway-test:
     name: Gateway Adapter and iLink Tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: gateway
@@ -296,7 +296,7 @@ jobs:
 
   frontend:
     name: Frontend Typecheck, Build & Test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -331,6 +331,9 @@ jobs:
           path: frontend/coverage/
 
       - name: Install Playwright browser
+        env:
+          DEBIAN_FRONTEND: noninteractive
+          NEEDRESTART_MODE: l
         run: |
           for f in /etc/apt/sources.list.d/*; do
             if [ -f "$f" ] && grep -q "packages.microsoft.com" "$f"; then
@@ -609,7 +612,7 @@ jobs:
   android-build:
     name: Build Android APK
     needs: [frontend]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
@@ -735,7 +738,7 @@ jobs:
     name: Publish GitHub Release & Assets
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [backend, frontend, docker-build, docker-build-frontend, docker-build-gateway, android-build, ios-build]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
