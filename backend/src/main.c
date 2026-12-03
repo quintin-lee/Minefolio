@@ -27,6 +27,7 @@
 #include "interfaces/http/controllers/ledger_controller.h"
 #include "interfaces/http/controllers/import_rule_controller.h"
 #include "interfaces/http/controllers/receipt_controller.h"
+#include "interfaces/http/controllers/holding_import_controller.h"
 #include "interfaces/http/controllers/ai_mcp_controller.h"
 #include "interfaces/http/controllers/ai_news_controller.h"
 #include "interfaces/http/controllers/im_bot_controller.h"
@@ -307,6 +308,7 @@ main(int argc, char** argv)
     register_ledger_routes(app);
     register_import_rule_routes(app);
     register_receipt_routes(app);
+    register_holding_import_routes(app);
     register_ai_mcp_routes(app);
     register_mcp_server_routes(app);
     register_skill_routes(app);

@@ -438,6 +438,12 @@ target_compile_options(test_domain_insight PRIVATE -UNDEBUG)
 target_link_libraries(test_domain_insight PRIVATE m)
 add_test(NAME test_domain_insight COMMAND test_domain_insight)
 
+add_executable(test_domain_holding_import tests/unit/test_domain_holding_import.c ${FINANCIAL_CORE_SOURCES} src/domain/holding_import/rules.c)
+target_include_directories(test_domain_holding_import PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_options(test_domain_holding_import PRIVATE -UNDEBUG)
+target_link_libraries(test_domain_holding_import PRIVATE m)
+add_test(NAME test_domain_holding_import COMMAND test_domain_holding_import)
+
 add_minefolio_unit_test(test_account_usecases tests/unit/test_account_usecases.c)
 add_dependencies(test_account_usecases copy_assets)
 
@@ -525,6 +531,8 @@ add_dependencies(test_notification_usecases copy_assets)
 
 add_minefolio_unit_test(test_ai_tool_router tests/unit/test_ai_tool_router.c)
 add_minefolio_unit_test(test_ai_vision tests/unit/test_ai_vision.c)
+add_minefolio_unit_test(test_holding_import_usecases tests/unit/test_holding_import_usecases.c pthread)
+add_dependencies(test_holding_import_usecases copy_assets)
 
 add_executable(test_user_purge
     tests/unit/test_user_purge.c
