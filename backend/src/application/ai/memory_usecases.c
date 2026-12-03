@@ -51,6 +51,13 @@ is_valid_status_val(const char* status)
                       strcmp(status, "archived") == 0);
 }
 
+static bool
+is_valid_entity_type(const char* t)
+{
+    return !t || !t[0] || strcmp(t, "asset") == 0 || strcmp(t, "account") == 0 ||
+           strcmp(t, "category") == 0 || strcmp(t, "ledger") == 0;
+}
+
 static csilk_json_t*
 build_memory_snapshot(const csilk_json_t* row)
 {
@@ -117,8 +124,8 @@ serialize_outbox_payload(int64_t     id,
     return str;
 }
 
-static void
-enqueue_memory_sync_in_tx(void* pool, int64_t user_id, const csilk_json_t* row)
+void
+mf_memory_usecase_enqueue_sync_in_tx(void* pool, int64_t user_id, const csilk_json_t* row)
 {
     if (!row) {
         return;
@@ -145,6 +152,12 @@ enqueue_memory_sync_in_tx(void* pool, int64_t user_id, const csilk_json_t* row)
     } else {
         (void)mf_ai_memory_outbox_enqueue(pool, user_id, mid, "delete", "{}");
     }
+}
+
+static void
+enqueue_memory_sync_in_tx(void* pool, int64_t user_id, const csilk_json_t* row)
+{
+    mf_memory_usecase_enqueue_sync_in_tx(pool, user_id, row);
 }
 
 int
@@ -178,7 +191,7 @@ mf_memory_usecase_list(void*          pool,
         return -1;
     }
     const char* eff_status = (status && status[0]) ? status : "active";
-    if (!is_valid_status_val(eff_status)) {
+    if (strcmp(eff_status, "all") != 0 && !is_valid_status_val(eff_status)) {
         set_err_out(out_code, out_msg, msg_sz, 1002, "invalid status");
         return -1;
     }
@@ -195,8 +208,18 @@ mf_memory_usecase_list(void*          pool,
         set_err_out(out_code, out_msg, msg_sz, 500, "查询长期记忆失败");
         return -1;
     }
+    int64_t active_cnt = 0, candidate_cnt = 0, archived_cnt = 0;
+    (void)mf_ai_memory_repo_status_counts(
+        pool, user_id, ledger_id, &active_cnt, &candidate_cnt, &archived_cnt);
+
+    csilk_json_t* counts = csilk_json_object();
+    csilk_json_add_number(counts, "active", (double)active_cnt);
+    csilk_json_add_number(counts, "candidate", (double)candidate_cnt);
+    csilk_json_add_number(counts, "archived", (double)archived_cnt);
+
     csilk_json_t* resp = csilk_json_object();
     csilk_json_add_number(resp, "total", (double)csilk_json_array_size(list));
+    csilk_json_add_object(resp, "counts", counts);
     csilk_json_add_array(resp, "memories", list);
     *out_data = resp;
     set_err_out(out_code, out_msg, msg_sz, 0, "ok");
@@ -229,6 +252,10 @@ mf_memory_usecase_save(void*                       pool,
     }
     if (!is_valid_date_prefix(cmd->expires_at)) {
         set_err_out(out_code, out_msg, msg_sz, 1002, "expires_at 日期格式必须为 YYYY-MM-DD");
+        return -1;
+    }
+    if (!is_valid_entity_type(cmd->linked_entity_type)) {
+        set_err_out(out_code, out_msg, msg_sz, 1002, "invalid linked_entity_type");
         return -1;
     }
 
@@ -376,6 +403,16 @@ mf_memory_usecase_save(void*                       pool,
         return -1;
     }
 
+    bool update_link = (cmd->linked_entity_type != NULL);
+    (void)mf_ai_memory_repo_update_link_stale(pool,
+                                              cmd->user_id,
+                                              mem_id,
+                                              update_link,
+                                              cmd->linked_entity_type,
+                                              cmd->linked_entity_id,
+                                              true,
+                                              "");
+
     csilk_json_t* saved = mf_ai_memory_repo_get(pool, cmd->user_id, mem_id);
     if (saved) {
         enqueue_memory_sync_in_tx(pool, cmd->user_id, saved);
@@ -455,6 +492,10 @@ mf_memory_usecase_update(void*                         pool,
         set_err_out(out_code, out_msg, msg_sz, 1002, "expires_at 日期格式必须为 YYYY-MM-DD");
         return -1;
     }
+    if (!cmd->clear_link && cmd->linked_entity_type && !is_valid_entity_type(cmd->linked_entity_type)) {
+        set_err_out(out_code, out_msg, msg_sz, 1002, "invalid linked_entity_type");
+        return -1;
+    }
     if (cmd->ledger_id > 0 && check_ledger_perm(pool, cmd->user_id, cmd->ledger_id, true) != 0) {
         set_err_out(out_code, out_msg, msg_sz, 1004, "Forbidden: editor permission required");
         return -1;
@@ -518,6 +559,15 @@ mf_memory_usecase_update(void*                         pool,
         db_tx_scope_rollback(db, &scope);
         set_err_out(out_code, out_msg, msg_sz, 1003, "更新记忆失败");
         return -1;
+    }
+
+    bool update_link = cmd->clear_link || (cmd->linked_entity_type != NULL);
+    bool clear_stale = (content_arg != NULL) || update_link;
+    if (update_link || clear_stale) {
+        const char* lt = cmd->clear_link ? "" : cmd->linked_entity_type;
+        int64_t     lid = cmd->clear_link ? 0 : cmd->linked_entity_id;
+        (void)mf_ai_memory_repo_update_link_stale(
+            pool, cmd->user_id, cmd->id, update_link, lt, lid, clear_stale, "");
     }
 
     csilk_json_t* updated = mf_ai_memory_repo_get(pool, cmd->user_id, cmd->id);

@@ -462,6 +462,9 @@ add_dependencies(test_ai_memory copy_assets)
 add_minefolio_unit_test(test_ai_memory_v2 tests/unit/test_ai_memory_v2.c)
 add_dependencies(test_ai_memory_v2 copy_assets)
 
+add_minefolio_unit_test(test_ai_memory_lifecycle tests/unit/test_ai_memory_lifecycle.c)
+add_dependencies(test_ai_memory_lifecycle copy_assets)
+
 add_minefolio_unit_test(test_ai_write_tools tests/unit/test_ai_write_tools.c)
 add_dependencies(test_ai_write_tools copy_assets)
 

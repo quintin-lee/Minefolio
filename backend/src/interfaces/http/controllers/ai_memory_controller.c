@@ -117,6 +117,8 @@ api_ai_memories_create_handler(csilk_ctx_t* c)
                      ? (csilk_json_get_bool(body, "locked") || db_get_int(body, "locked") ? 1 : 0)
                      : 0;
     cmd.expires_at = csilk_json_get_string(body, "expires_at");
+    cmd.linked_entity_type = csilk_json_get_string(body, "linked_entity_type");
+    cmd.linked_entity_id = db_get_int(body, "linked_entity_id");
 
     csilk_json_t* resp = NULL;
     int           code = 0;
@@ -188,6 +190,19 @@ api_ai_memories_update_handler(csilk_ctx_t* c)
             } else {
                 cmd.expires_at = es;
             }
+        }
+    }
+    const csilk_json_t* link_type_node = csilk_json_get(body, "linked_entity_type");
+    if (link_type_node) {
+        const char* lt = csilk_json_is_null(link_type_node)
+                             ? NULL
+                             : csilk_json_get_string(body, "linked_entity_type");
+        int64_t     lid = db_get_int(body, "linked_entity_id");
+        if (!lt || !lt[0] || lid <= 0) {
+            cmd.clear_link = true;
+        } else {
+            cmd.linked_entity_type = lt;
+            cmd.linked_entity_id = lid;
         }
     }
 
@@ -423,6 +438,170 @@ api_budgets_delete_handler(csilk_ctx_t* c)
     respond_ok(c, resp);
 }
 
+static void
+handle_memory_id_transition(csilk_ctx_t* c, bool is_approve)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id < 0) {
+        return;
+    }
+    int64_t mem_id = parse_id_strict(csilk_get_param(c, "id"));
+    if (mem_id <= 0) {
+        respond_bad_request(c, "无效的记忆 ID");
+        return;
+    }
+    csilk_json_t* resp = NULL;
+    int           code = 0;
+    char          msg[256] = {0};
+    int           rc = is_approve
+                           ? mf_memory_usecase_approve(
+                                 db_get_pool(), user_id, mem_id, &resp, &code, msg, sizeof(msg))
+                           : mf_memory_usecase_restore(
+                                 db_get_pool(), user_id, mem_id, &resp, &code, msg, sizeof(msg));
+    if (rc != 0) {
+        respond_usecase_err(c, code, msg);
+        return;
+    }
+    respond_ok(c, resp);
+}
+
+static void
+api_ai_memories_approve_handler(csilk_ctx_t* c)
+{
+    handle_memory_id_transition(c, true);
+}
+
+static void
+api_ai_memories_restore_handler(csilk_ctx_t* c)
+{
+    handle_memory_id_transition(c, false);
+}
+
+static void
+api_ai_memories_batch_handler(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id < 0) {
+        return;
+    }
+    csilk_json_t* body = csilk_bind_json(c);
+    if (!body) {
+        respond_bad_request(c, "请求体必须为 JSON");
+        return;
+    }
+    const csilk_json_t* ids = csilk_json_get(body, "ids");
+    const char*         action = csilk_json_get_string(body, "action");
+    csilk_json_t*       resp = NULL;
+    int                 code = 0;
+    char                msg[256] = {0};
+    int rc = mf_memory_usecase_batch(db_get_pool(), user_id, ids, action, &resp, &code, msg, sizeof(msg));
+    csilk_json_free(body);
+    if (rc != 0) {
+        respond_usecase_err(c, code, msg);
+        return;
+    }
+    respond_ok(c, resp);
+}
+
+static void
+api_ai_memories_export_handler(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id < 0) {
+        return;
+    }
+    const char*   fmt = csilk_get_query(c, "format");
+    csilk_json_t* json_doc = NULL;
+    char*         md_str = NULL;
+    int           code = 0;
+    char          msg[256] = {0};
+    if (mf_memory_usecase_export(
+            db_get_pool(), user_id, fmt, &json_doc, &md_str, &code, msg, sizeof(msg)) != 0) {
+        respond_usecase_err(c, code, msg);
+        return;
+    }
+    if (md_str) {
+        csilk_status(c, CSILK_STATUS_OK);
+        csilk_set_header(c, "Content-Type", "text/markdown; charset=utf-8");
+        csilk_set_header(
+            c, "Content-Disposition", "attachment; filename=\"minefolio-memories.md\"");
+        (void)csilk_response_write(c, md_str, strlen(md_str));
+        csilk_response_end(c);
+        free(md_str);
+        return;
+    }
+    respond_ok(c, json_doc);
+}
+
+static void
+api_ai_memories_import_handler(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id < 0) {
+        return;
+    }
+    csilk_json_t* body = csilk_bind_json(c);
+    if (!body) {
+        respond_bad_request(c, "请求体必须为 JSON");
+        return;
+    }
+    const csilk_json_t* arr = csilk_json_is_array(body) ? body : csilk_json_get(body, "memories");
+    const char*         mode =
+        csilk_json_is_object(body) ? csilk_json_get_string(body, "conflict_mode") : NULL;
+    csilk_json_t* resp = NULL;
+    int           code = 0;
+    char          msg[256] = {0};
+    int rc = mf_memory_usecase_import(db_get_pool(), user_id, arr, mode, &resp, &code, msg, sizeof(msg));
+    csilk_json_free(body);
+    if (rc != 0) {
+        respond_usecase_err(c, code, msg);
+        return;
+    }
+    respond_ok(c, resp);
+}
+
+static void
+api_ai_memories_distill_handler(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id < 0) {
+        return;
+    }
+    csilk_json_t* body = csilk_bind_json(c);
+    if (!body) {
+        respond_bad_request(c, "请求体必须为 JSON");
+        return;
+    }
+    int64_t       sid = db_get_int(body, "session_id");
+    csilk_json_t* resp = NULL;
+    int           code = 0;
+    char          msg[256] = {0};
+    int rc = mf_memory_usecase_distill_session(db_get_pool(), user_id, sid, &resp, &code, msg, sizeof(msg));
+    csilk_json_free(body);
+    if (rc != 0) {
+        respond_usecase_err(c, code, msg);
+        return;
+    }
+    respond_ok(c, resp);
+}
+
+static void
+api_ai_memories_check_stale_handler(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id < 0) {
+        return;
+    }
+    csilk_json_t* resp = NULL;
+    int           code = 0;
+    char          msg[256] = {0};
+    if (mf_memory_usecase_check_stale(db_get_pool(), user_id, &resp, &code, msg, sizeof(msg)) != 0) {
+        respond_usecase_err(c, code, msg);
+        return;
+    }
+    respond_ok(c, resp);
+}
+
 void
 register_ai_memory_routes(csilk_app_t* app)
 {
@@ -440,20 +619,41 @@ register_ai_memory_routes(csilk_app_t* app)
                        NULL,
                        "Create or upsert AI user memory",
                        "Creates or idempotently updates a long-term financial memory");
-    csilk_app_put_ext(app,
-                      "/api/ai/memories/:id",
-                      api_ai_memories_update_handler,
+    csilk_app_post_ext(app,
+                       "/api/ai/memories/batch",
+                       api_ai_memories_batch_handler,
+                       NULL,
+                       NULL,
+                       "Batch update AI user memories",
+                       "Applies approve/restore/archive/delete/enable/disable/lock/unlock to IDs");
+    csilk_app_get_ext(app,
+                      "/api/ai/memories/export",
+                      api_ai_memories_export_handler,
                       NULL,
                       NULL,
-                      "Update AI user memory",
-                      "Updates a saved memory entry");
-    csilk_app_delete_ext(app,
-                         "/api/ai/memories/:id",
-                         api_ai_memories_delete_handler,
-                         NULL,
-                         NULL,
-                         "Delete AI user memory",
-                         "Deletes a saved memory entry");
+                      "Export AI user memories",
+                      "Exports user memories as JSON or Markdown");
+    csilk_app_post_ext(app,
+                       "/api/ai/memories/import",
+                       api_ai_memories_import_handler,
+                       NULL,
+                       NULL,
+                       "Import AI user memories",
+                       "Imports user memories with skip/overwrite conflict handling");
+    csilk_app_post_ext(app,
+                       "/api/ai/memories/distill",
+                       api_ai_memories_distill_handler,
+                       NULL,
+                       NULL,
+                       "Distill session candidate memories",
+                       "Enqueues background candidate memory distillation for a chat session");
+    csilk_app_post_ext(app,
+                       "/api/ai/memories/check-stale",
+                       api_ai_memories_check_stale_handler,
+                       NULL,
+                       NULL,
+                       "Check stale and cold memories",
+                       "Verifies linked entities and identifies unhit old fact memories");
     csilk_app_get_ext(app,
                       "/api/ai/memories/vector/status",
                       api_ai_memories_vector_status_handler,
@@ -475,6 +675,34 @@ register_ai_memory_routes(csilk_app_t* app)
                        NULL,
                        "Test AI vector & embedding connectivity",
                        "Probes Qdrant health and embedding endpoint");
+    csilk_app_post_ext(app,
+                       "/api/ai/memories/:id/approve",
+                       api_ai_memories_approve_handler,
+                       NULL,
+                       NULL,
+                       "Approve candidate AI memory",
+                       "Promotes a candidate memory to active status");
+    csilk_app_post_ext(app,
+                       "/api/ai/memories/:id/restore",
+                       api_ai_memories_restore_handler,
+                       NULL,
+                       NULL,
+                       "Restore archived AI memory",
+                       "Restores an archived memory to active status");
+    csilk_app_put_ext(app,
+                      "/api/ai/memories/:id",
+                      api_ai_memories_update_handler,
+                      NULL,
+                      NULL,
+                      "Update AI user memory",
+                      "Updates a saved memory entry");
+    csilk_app_delete_ext(app,
+                         "/api/ai/memories/:id",
+                         api_ai_memories_delete_handler,
+                         NULL,
+                         NULL,
+                         "Delete AI user memory",
+                         "Deletes a saved memory entry");
 
     csilk_app_get_ext(app,
                       "/api/budgets",

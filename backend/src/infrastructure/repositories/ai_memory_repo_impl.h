@@ -165,6 +165,28 @@ int mf_ai_memory_repo_archive_expired(void*    pool,
                                       size_t*  out_cnt);
 
 /**
+ * @brief 统计用户各生命周期状态（active / candidate / archived）的记忆条数
+ */
+int mf_ai_memory_repo_status_counts(void*    pool,
+                                    int64_t  user_id,
+                                    int64_t  ledger_id,
+                                    int64_t* out_active,
+                                    int64_t* out_candidate,
+                                    int64_t* out_archived);
+
+/**
+ * @brief 更新记忆条目的关联业务实体及失效原因标记
+ */
+int mf_ai_memory_repo_update_link_stale(void*       pool,
+                                        int64_t     user_id,
+                                        int64_t     id,
+                                        bool        update_link,
+                                        const char* entity_type,
+                                        int64_t     entity_id,
+                                        bool        update_stale,
+                                        const char* stale_reason);
+
+/**
  * @brief 写入一条向量同步 Outbox 任务（op: upsert / delete / purge_user）
  */
 int mf_ai_memory_outbox_enqueue(

@@ -30,6 +30,8 @@ typedef struct {
     const char* expires_at;        /**< 可选 YYYY-MM-DD */
     int64_t     source_session_id; /**< 可选来源会话 ID */
     int         privacy_mode;      /**< ai_privacy_mode_t */
+    const char* linked_entity_type; /**< 可选: asset | account | category | ledger */
+    int64_t     linked_entity_id;   /**< >0 时绑定业务实体 */
 } mf_memory_save_cmd_t;
 
 typedef struct {
@@ -45,6 +47,9 @@ typedef struct {
     const char* status;           /**< NULL 保持原值 */
     const char* expires_at;       /**< NULL 保持原值, "" 配合 clear_expires_at 清空 */
     bool        clear_expires_at; /**< true 时清空 expires_at */
+    const char* linked_entity_type; /**< NULL 保持原值 */
+    int64_t     linked_entity_id;   /**< >0 且 type 非空时更新 */
+    bool        clear_link;         /**< true 时清空实体关联 */
 } mf_memory_update_cmd_t;
 
 int mf_memory_usecase_list(void*          pool,
@@ -160,6 +165,69 @@ int mf_memory_usecase_vector_settings_apply(ai_config_t*        cfg,
                                             const csilk_json_t* body,
                                             char*               out_err,
                                             size_t              err_sz);
+
+/**
+ * @brief 在已开启的记忆事务内同步写入 Outbox（供 lifecycle 用例复用）
+ */
+void mf_memory_usecase_enqueue_sync_in_tx(void* pool, int64_t user_id, const csilk_json_t* row);
+
+int mf_memory_usecase_approve(void*          pool,
+                              int64_t        user_id,
+                              int64_t        id,
+                              csilk_json_t** out_data,
+                              int*           out_code,
+                              char*          out_msg,
+                              size_t         msg_sz);
+
+int mf_memory_usecase_restore(void*          pool,
+                              int64_t        user_id,
+                              int64_t        id,
+                              csilk_json_t** out_data,
+                              int*           out_code,
+                              char*          out_msg,
+                              size_t         msg_sz);
+
+int mf_memory_usecase_batch(void*               pool,
+                            int64_t             user_id,
+                            const csilk_json_t* ids_arr,
+                            const char*         action,
+                            csilk_json_t**      out_data,
+                            int*                out_code,
+                            char*               out_msg,
+                            size_t              msg_sz);
+
+int mf_memory_usecase_export(void*          pool,
+                             int64_t        user_id,
+                             const char*    format,
+                             csilk_json_t** out_json,
+                             char**         out_markdown,
+                             int*           out_code,
+                             char*          out_msg,
+                             size_t         msg_sz);
+
+int mf_memory_usecase_import(void*               pool,
+                             int64_t             user_id,
+                             const csilk_json_t* memories_arr,
+                             const char*         conflict_mode,
+                             csilk_json_t**      out_data,
+                             int*                out_code,
+                             char*               out_msg,
+                             size_t              msg_sz);
+
+int mf_memory_usecase_distill_session(void*          pool,
+                                      int64_t        user_id,
+                                      int64_t        session_id,
+                                      csilk_json_t** out_data,
+                                      int*           out_code,
+                                      char*          out_msg,
+                                      size_t         msg_sz);
+
+int mf_memory_usecase_check_stale(void*          pool,
+                                  int64_t        user_id,
+                                  csilk_json_t** out_data,
+                                  int*           out_code,
+                                  char*          out_msg,
+                                  size_t         msg_sz);
 
 #ifdef __cplusplus
 }

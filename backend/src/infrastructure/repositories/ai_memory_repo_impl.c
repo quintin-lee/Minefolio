@@ -9,7 +9,8 @@
 #define MEMORY_SELECT_COLS                                                                         \
     "SELECT id, user_id, ledger_id, kind, memory_key, title, content, source, "                    \
     "pinned, enabled, status, locked, expires_at, source_session_id, hit_count, "                  \
-    "last_hit_at, embedding_model, embedding_dim, created_at, updated_at "
+    "last_hit_at, embedding_model, embedding_dim, linked_entity_type, linked_entity_id, "          \
+    "stale_reason, created_at, updated_at "
 
 static void
 fmt_i64(int64_t v, char out[static 32])
@@ -82,7 +83,8 @@ mf_ai_memory_repo_list_ex(void*       pool,
         mf_sql_append(&qb, "AND kind = ? ");
         mf_sql_bind_str(&qb, kind_filter);
     }
-    if (status_filter && status_filter[0] && is_valid_status(status_filter)) {
+    if (status_filter && status_filter[0] && strcmp(status_filter, "all") != 0 &&
+        is_valid_status(status_filter)) {
         mf_sql_append(&qb, "AND status = ? ");
         mf_sql_bind_str(&qb, status_filter);
     }
@@ -678,4 +680,117 @@ mf_ai_memory_repo_archive_expired(void*    pool,
         *out_cnt = cnt;
     }
     return 0;
+}
+
+int
+mf_ai_memory_repo_status_counts(void*    pool,
+                                int64_t  user_id,
+                                int64_t  ledger_id,
+                                int64_t* out_active,
+                                int64_t* out_candidate,
+                                int64_t* out_archived)
+{
+    if (out_active) {
+        *out_active = 0;
+    }
+    if (out_candidate) {
+        *out_candidate = 0;
+    }
+    if (out_archived) {
+        *out_archived = 0;
+    }
+    if (!pool || user_id <= 0) {
+        return -1;
+    }
+
+    char             sql[512];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb,
+                  "SELECT "
+                  "COALESCE(SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END), 0) AS active_cnt, "
+                  "COALESCE(SUM(CASE WHEN status = 'candidate' THEN 1 ELSE 0 END), 0) AS "
+                  "candidate_cnt, "
+                  "COALESCE(SUM(CASE WHEN status = 'archived' THEN 1 ELSE 0 END), 0) AS "
+                  "archived_cnt "
+                  "FROM ai_user_memories WHERE user_id = ? ");
+    mf_sql_bind_i64(&qb, user_id);
+    if (ledger_id > 0) {
+        mf_sql_append(&qb, "AND ledger_id IN (0, ?) ");
+        mf_sql_bind_i64(&qb, ledger_id);
+    }
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
+
+    csilk_json_t* rows =
+        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    if (!rows) {
+        return -1;
+    }
+    if (csilk_json_array_size(rows) > 0) {
+        const csilk_json_t* row = csilk_json_array_get(rows, 0);
+        if (out_active) {
+            *out_active = db_get_int(row, "active_cnt");
+        }
+        if (out_candidate) {
+            *out_candidate = db_get_int(row, "candidate_cnt");
+        }
+        if (out_archived) {
+            *out_archived = db_get_int(row, "archived_cnt");
+        }
+    }
+    csilk_json_free(rows);
+    return 0;
+}
+
+int
+mf_ai_memory_repo_update_link_stale(void*       pool,
+                                    int64_t     user_id,
+                                    int64_t     id,
+                                    bool        update_link,
+                                    const char* entity_type,
+                                    int64_t     entity_id,
+                                    bool        update_stale,
+                                    const char* stale_reason)
+{
+    if (!pool || user_id <= 0 || id <= 0) {
+        return -1;
+    }
+    if (!update_link && !update_stale) {
+        return 0;
+    }
+
+    char             sql[512];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb, "UPDATE ai_user_memories SET ");
+
+    bool first = true;
+    if (update_link) {
+        const char* et = (entity_type && entity_type[0] && entity_id > 0) ? entity_type : "";
+        int64_t     eid = (entity_type && entity_type[0] && entity_id > 0) ? entity_id : 0;
+        mf_sql_append(&qb, "linked_entity_type = ?, linked_entity_id = ?");
+        mf_sql_bind_str(&qb, et);
+        mf_sql_bind_i64(&qb, eid);
+        first = false;
+    }
+    if (update_stale) {
+        if (!first) {
+            mf_sql_append(&qb, ", ");
+        }
+        mf_sql_append(&qb, "stale_reason = ?");
+        mf_sql_bind_str(&qb, stale_reason ? stale_reason : "");
+        first = false;
+    }
+    if (first) {
+        return 0;
+    }
+    mf_sql_append(&qb, ", updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?");
+    mf_sql_bind_i64(&qb, id);
+    mf_sql_bind_i64(&qb, user_id);
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
+    return csilk_db_exec_param((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
