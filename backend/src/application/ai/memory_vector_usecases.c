@@ -177,7 +177,7 @@ mf_memory_usecase_vector_test(const csilk_json_t* body,
     bool   emb_ok = false;
     if (ep.configured) {
         if (ai_embedding_generate_ex(
-                &ep, "minefolio vector probe", "query", 3000, &vec, &dim, eerr, sizeof(eerr)) ==
+                &ep, "minefolio vector probe", "query", 15000, &vec, &dim, eerr, sizeof(eerr)) ==
                 0 &&
             vec && dim > 0) {
             emb_ok = true;
@@ -430,7 +430,8 @@ mf_memory_vector_try_dedup(void*                       pool,
     float* vec = NULL;
     size_t dim = 0;
     char   err[128] = {0};
-    if (ai_embedding_generate_ex(&ep, qtext, "query", 1500, &vec, &dim, err, sizeof(err)) == 0 &&
+    if (ai_embedding_generate_ex(
+            &ep, qtext, "query", ep.is_local ? 2000 : 5000, &vec, &dim, err, sizeof(err)) == 0 &&
         vec && dim > 0) {
         mf_vector_hit_t hits[5];
         size_t          hcnt = 0;

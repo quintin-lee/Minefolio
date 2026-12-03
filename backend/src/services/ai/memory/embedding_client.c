@@ -384,10 +384,25 @@ ai_embedding_generate_ex(const ai_embedding_endpoint_t* ep,
         return -1;
     }
 
+    const char* env_proxy = NULL;
+    if (!ep->is_local) {
+        env_proxy = getenv("https_proxy");
+        if (!env_proxy || !env_proxy[0]) {
+            env_proxy = getenv("HTTPS_PROXY");
+        }
+        if (!env_proxy || !env_proxy[0]) {
+            env_proxy = getenv("http_proxy");
+        }
+        if (!env_proxy || !env_proxy[0]) {
+            env_proxy = getenv("HTTP_PROXY");
+        }
+    }
+    bool has_proxy = (env_proxy && env_proxy[0]);
+
     bool allow_local = ep->is_local || ai_provider_allow_local(ep->provider_id);
     char resolve_entry[320] = {0};
     if (mf_http_validate_and_resolve_url(
-            url, sizeof(url), allow_local, false, resolve_entry, sizeof(resolve_entry)) != 0) {
+            url, sizeof(url), allow_local, has_proxy, resolve_entry, sizeof(resolve_entry)) != 0) {
         if (err_buf && err_sz > 0) {
             snprintf(err_buf, err_sz, "embedding URL blocked by SSRF policy");
         }
@@ -434,8 +449,11 @@ ai_embedding_generate_ex(const ai_embedding_endpoint_t* ep,
         explicit_bzero(auth_hdr, sizeof(auth_hdr));
     }
 
-    mf_curl_buf_t resp_buf = {.data = NULL, .size = 0, .cap = 0, .max_bytes = MF_CURL_MAX_4MB};
-    struct curl_slist* resolve_list = mf_http_curl_apply_security(curl, resolve_entry, NULL, false);
+    mf_curl_buf_t      resp_buf = {.data = NULL, .size = 0, .cap = 0, .max_bytes = MF_CURL_MAX_4MB};
+    struct curl_slist* resolve_list =
+        mf_http_curl_apply_security(curl, resolve_entry, env_proxy, false);
+    long total_ms = timeout_ms > 0 ? (long)timeout_ms : 10000L;
+    long conn_ms = total_ms < 5000L ? total_ms : 5000L;
     curl_easy_setopt(curl, CURLOPT_URL, url);
     curl_easy_setopt(curl, CURLOPT_POST, 1L);
     curl_easy_setopt(curl, CURLOPT_POSTFIELDS, req_json);
@@ -443,8 +461,8 @@ ai_embedding_generate_ex(const ai_embedding_endpoint_t* ep,
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, mf_curl_bounded_write_cb);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &resp_buf);
-    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 2000L);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, (long)(timeout_ms > 0 ? timeout_ms : 3000));
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, conn_ms);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, total_ms);
 
     CURLcode crc = curl_easy_perform(curl);
     long     http_code = 0;
@@ -467,7 +485,11 @@ ai_embedding_generate_ex(const ai_embedding_endpoint_t* ep,
         } else {
             ai_embedding_format_http_error(http_code, resp_buf.data, log_err, sizeof(log_err));
         }
-        CSILK_LOG_W("ai_embedding: POST %s model=%s failed (%s)", url, ep->model, log_err);
+        CSILK_LOG_W("ai_embedding: POST %s model=%s timeout=%ldms failed (%s)",
+                    url,
+                    ep->model,
+                    total_ms,
+                    log_err);
         if (err_buf && err_sz > 0) {
             snprintf(err_buf, err_sz, "%s", log_err);
         }

@@ -199,7 +199,7 @@ execute_task_http_only(const sync_task_t* t, sync_completion_t* out_comp)
 
     float* vec = NULL;
     size_t dim = 0;
-    if (ai_embedding_generate(&t->ep, embed_text, 3000, &vec, &dim, err, sizeof(err)) != 0 ||
+    if (ai_embedding_generate(&t->ep, embed_text, 15000, &vec, &dim, err, sizeof(err)) != 0 ||
         !vec || dim == 0) {
         free(vec);
         csilk_json_free(pjson);

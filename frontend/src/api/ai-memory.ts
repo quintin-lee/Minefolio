@@ -211,7 +211,9 @@ export const aiMemoryApi = {
   triggerVectorReindex: () => http.post<{ queued: number }>('/ai/memories/vector/reindex', {}),
 
   testVectorConnection: (vector?: Record<string, unknown>) =>
-    http.post<AiMemoryVectorTestResult>('/ai/memories/vector/test', vector ? { vector } : {}),
+    http.post<AiMemoryVectorTestResult>('/ai/memories/vector/test', vector ? { vector } : {}, {
+      timeout: 25000,
+    }),
 
   listBudgets: (ledgerId?: number) =>
     http.get<{ ledger_id: number; budgets: MonthlyBudget[] }>('/budgets', {

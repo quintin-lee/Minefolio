@@ -376,7 +376,8 @@ ai_user_memory_retrieve_prompt(void*             pool,
             size_t qdim = 0;
             char   err[128] = {0};
             if (qcomb[0] &&
-                ai_embedding_generate_ex(&ep, qcomb, "query", 1500, &qvec, &qdim, err, sizeof(err)) ==
+                ai_embedding_generate_ex(
+                    &ep, qcomb, "query", ep.is_local ? 2000 : 4000, &qvec, &qdim, err, sizeof(err)) ==
                     0 &&
                 qvec && qdim > 0) {
                 mf_vector_hit_t vhits[20];
