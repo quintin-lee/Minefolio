@@ -127,6 +127,24 @@ describe('Notification Center', () => {
     expect(resolveNotificationActionPath('/assets/42', true)).toBe('/m/assets/42')
     expect(resolveNotificationActionPath('//evil.example', false)).toBe('')
 
+    /* syncUnreadCount 递增 unreadSeq，阻断在途旧轮询结果回写覆盖 */
+    let resolveStalePoll: ((v: { unread_count: number }) => void) | null = null
+    getUnreadCountMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveStalePoll = resolve
+        }),
+    )
+    const inflightPoll = store.fetchUnreadCount()
+    store.syncUnreadCount(7)
+    expect(store.unreadCount).toBe(7)
+    resolveStalePoll!({ unread_count: 99 })
+    await inflightPoll
+    expect(store.unreadCount).toBe(7)
+
+    store.syncUnreadCount(-5)
+    expect(store.unreadCount).toBe(0)
+
     store.reset()
     expect(store.unreadCount).toBe(0)
     expect(store.recentItems).toHaveLength(0)

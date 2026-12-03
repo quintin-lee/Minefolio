@@ -76,6 +76,11 @@ export const useNotificationStore = defineStore('notification', () => {
     return true
   }
 
+  function syncUnreadCount(count: number) {
+    unreadSeq++
+    unreadCount.value = Math.max(0, Number(count) || 0)
+  }
+
   async function fetchUnreadCount() {
     if (!isAuthenticatedOnline()) return
     const seq = ++unreadSeq
@@ -263,6 +268,7 @@ export const useNotificationStore = defineStore('notification', () => {
     recentItems,
     loadingRecent,
     drawerOpen,
+    syncUnreadCount,
     fetchUnreadCount,
     fetchRecent,
     startPolling,

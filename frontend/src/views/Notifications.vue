@@ -244,7 +244,7 @@ async function loadNotifications() {
     total.value = res.total
     unreadCount.value = res.unread_count
     if (!currentLedgerOnly.value) {
-      notificationStore.unreadCount = res.unread_count
+      notificationStore.syncUnreadCount(res.unread_count)
     }
   } catch (err: unknown) {
     if (isUnmounted || seq !== reqSeq) return
