@@ -240,3 +240,21 @@ mf_ai_memory_repo_clear_embedded_all(void* pool)
     csilk_json_free(users);
     return queued;
 }
+
+csilk_json_t*
+mf_ai_memory_repo_list_users_with_links(void* pool, int limit)
+{
+    if (!pool) {
+        return NULL;
+    }
+    if (limit <= 0 || limit > 64) {
+        limit = 32;
+    }
+    char lim_s[16];
+    snprintf(lim_s, sizeof(lim_s), "%d", limit);
+    return csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "SELECT DISTINCT user_id FROM ai_user_memories "
+        "WHERE status = 'active' AND linked_entity_id > 0 LIMIT ?",
+        (const char*[]){lim_s, NULL});
+}

@@ -13,6 +13,8 @@
 #include "services/ai/tools/mask.h"
 #include "services/ai/tools/tool_router.h"
 #include "services/ai/memory/memory.h"
+#include "services/ai/memory/memory_distill.h"
+#include "services/ai/memory/summary.h"
 #include "services/ai/memory/user_memory.h"
 #include "common/db.h"
 #include "common/jwt.h"
@@ -345,14 +347,17 @@ im_chat_task_fn(void*   pool,
     } else if (effective_mode == AI_PRIVACY_RATIO_ONLY) {
         snprintf(im_runtime_ctx, sizeof(im_runtime_ctx), "%s", kIlinkRatioOnlyBlock);
     }
+    ai_summary_flush_pending(db_pool, targ->session_id);
+    char* im_summary = mf_ai_summary_get(db_pool, targ->session_id);
     csilk_json_free(rctx.messages);
     rctx.messages = ai_memory_build_messages_budgeted(sys_prompt,
                                                       history,
                                                       extra_user_prompt,
                                                       ctx_size,
                                                       rctx.limits.token_budget * 3 / 4,
-                                                      NULL,
+                                                      im_summary,
                                                       im_runtime_ctx[0] ? im_runtime_ctx : NULL);
+    free(im_summary);
     ai_trace_t* trace = ai_trace_create(user_id, targ->session_id);
     if (trace) {
         ai_trace_set_system_prompt(trace, sys_prompt ? sys_prompt : "");
@@ -368,6 +373,7 @@ im_chat_task_fn(void*   pool,
     cbs.on_message_persisted = im_on_message_persisted;
     ai_runtime_result_t res =
         ai_runtime_execute_with_callbacks(db_pool, &rctx, &cbs, &capture, NULL);
+    ai_memory_distill_maybe_trigger(db_pool, user_id, targ->session_id, ledger_id);
     ai_runtime_context_free(&rctx);
     free(routed_tools);
 

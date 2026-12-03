@@ -1,5 +1,6 @@
 #include "services/ai/memory/memory_sync.h"
 #include "application/ai/config_provider.h"
+#include "application/ai/memory_usecases.h"
 #include "common/ai_config.h"
 #include "common/db.h"
 #include "infrastructure/repositories/ai_memory_repo_impl.h"
@@ -212,8 +213,22 @@ execute_task_http_only(const sync_task_t* t, sync_completion_t* out_comp)
         return;
     }
 
-    int urc = mf_vector_store_upsert_point(
-        &t->vcfg, t->memory_id, vec, dim, pjson, err, sizeof(err));
+    int64_t point_id = t->memory_id;
+    if (point_id <= 0) {
+        const char* dt = csilk_json_get_string(pjson, "doc_type");
+        if (dt && strcmp(dt, "session_summary") == 0) {
+            point_id = db_get_int(pjson, "point_id");
+        }
+    }
+    if (point_id <= 0) {
+        free(vec);
+        csilk_json_free(pjson);
+        snprintf(out_comp->error_msg, sizeof(out_comp->error_msg), "invalid point_id");
+        return;
+    }
+
+    int urc =
+        mf_vector_store_upsert_point(&t->vcfg, point_id, vec, dim, pjson, err, sizeof(err));
     free(vec);
     csilk_json_free(pjson);
 
@@ -721,6 +736,35 @@ ai_memory_sync_maintenance(void* pool)
         }
     }
     ai_memory_sync_kick(pool);
+
+    static pthread_mutex_t s_stale_lock = PTHREAD_MUTEX_INITIALIZER;
+    static time_t          s_last_stale_sweep = 0;
+    time_t                 now = time(NULL);
+    bool                   do_sweep = false;
+    pthread_mutex_lock(&s_stale_lock);
+    if (s_last_stale_sweep == 0 || (now - s_last_stale_sweep) >= 21600) {
+        s_last_stale_sweep = now;
+        do_sweep = true;
+    }
+    pthread_mutex_unlock(&s_stale_lock);
+    if (do_sweep) {
+        csilk_json_t* users = mf_ai_memory_repo_list_users_with_links(pool, 32);
+        if (users && csilk_json_is_array(users)) {
+            size_t un = csilk_json_array_size(users);
+            for (size_t i = 0; i < un; i++) {
+                int64_t uid = db_get_int(csilk_json_array_get(users, i), "user_id");
+                if (uid > 0) {
+                    csilk_json_t* sr = NULL;
+                    if (mf_memory_usecase_check_stale(pool, uid, &sr, NULL, NULL, 0) == 0 && sr) {
+                        csilk_json_free(sr);
+                    }
+                }
+            }
+        }
+        if (users) {
+            csilk_json_free(users);
+        }
+    }
     return (int)archived;
 }
 

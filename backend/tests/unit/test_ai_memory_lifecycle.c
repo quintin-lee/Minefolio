@@ -8,7 +8,12 @@
 #include "services/ai/memory/embedding_client.h"
 #include "services/ai/memory/memory_distill.h"
 #include "services/ai/memory/memory_sync.h"
+#include "services/ai/memory/summary.h"
 #include "services/ai/memory/vector_store.h"
+#include "services/ai/policy/policy.h"
+#include "services/ai/tools/context.h"
+#include "services/ai/tools/dispatcher.h"
+#include "services/ai/tools/registry.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -322,8 +327,11 @@ test_stale_entities_and_cold_facts(csilk_db_pool_t* pool)
     printf("  [OK] stale entity checks and cold fact detection passed\n");
 }
 
-static bool s_mock_del_col_called = false;
-static int  s_mock_batch_calls = 0;
+static bool    s_mock_del_col_called = false;
+static int     s_mock_batch_calls = 0;
+static int64_t s_mock_last_upsert_pid = 0;
+static int64_t s_mock_sess_hit_sid = 0;
+static int64_t s_mock_sess_search_uid = 0;
 
 static int
 mock_vec_health_ok(const ai_vector_config_t* cfg, char* err, size_t sz)
@@ -344,12 +352,12 @@ mock_vec_upsert_ok(const ai_vector_config_t* cfg,
                    size_t                    sz)
 {
     (void)cfg;
-    (void)pid;
     (void)vec;
     (void)dim;
     (void)payload;
     (void)err;
     (void)sz;
+    s_mock_last_upsert_pid = pid;
     return 0;
 }
 
@@ -395,12 +403,47 @@ mock_vec_col_dim_1024(const ai_vector_config_t* cfg, size_t* out_dim, char* err,
     return 0;
 }
 
+static int
+mock_vec_search_sessions(const ai_vector_config_t* cfg,
+                         const float*              vec,
+                         size_t                    dim,
+                         int64_t                   uid,
+                         int64_t                   exclude_sid,
+                         int                       limit,
+                         float                     min_score,
+                         mf_vector_hit_t*          out_hits,
+                         size_t                    max_hits,
+                         size_t*                   out_cnt,
+                         char*                     err,
+                         size_t                    sz)
+{
+    (void)cfg;
+    (void)vec;
+    (void)dim;
+    (void)exclude_sid;
+    (void)limit;
+    (void)min_score;
+    (void)err;
+    (void)sz;
+    s_mock_sess_search_uid = uid;
+    *out_cnt = 0;
+    if (uid == 1 && s_mock_sess_hit_sid > 0 && max_hits >= 1) {
+        memset(&out_hits[0], 0, sizeof(out_hits[0]));
+        out_hits[0].id = 1000000000000LL + s_mock_sess_hit_sid;
+        out_hits[0].session_id = s_mock_sess_hit_sid;
+        out_hits[0].score = 0.91f;
+        *out_cnt = 1;
+    }
+    return 0;
+}
+
 static const mf_vector_store_ops_t s_mock_stage3_ops = {
     .health_check = mock_vec_health_ok,
     .upsert_point = mock_vec_upsert_ok,
     .upsert_points_batch = mock_vec_upsert_batch_ok,
     .delete_collection = mock_vec_del_col_ok,
     .get_collection_dim = mock_vec_col_dim_1024,
+    .search_sessions = mock_vec_search_sessions,
 };
 
 static int
@@ -528,6 +571,94 @@ test_embedding_cache_circuit_breaker_and_recovery(csilk_db_pool_t* pool)
     printf("  [OK] embedding LRU cache, circuit breaker, batch sync & vector recovery passed\n");
 }
 
+static void
+test_tool_entity_link_episodic_vector_and_maint_sweep(csilk_db_pool_t* pool)
+{
+    printf("Testing save_user_memory entity link, episodic vector search & maint sweep...\n");
+    ai_tool_registry_init();
+    ai_policy_reset_frequency_limits();
+
+    ai_tool_context_t* ctx = ai_tool_context_create(pool, 1, 888, NULL);
+    assert(ctx != NULL);
+    csilk_json_add_int(ctx->metadata, "ledger_id", 1);
+
+    /* 1. save_user_memory accepts linked_entity_type & linked_entity_id */
+    csilk_json_t* sa = csilk_json_object();
+    csilk_json_add_string(sa, "kind", "preference");
+    csilk_json_add_string(sa, "memory_key", "tool_linked_acc10");
+    csilk_json_add_string(sa, "title", "招行储蓄卡偏好");
+    csilk_json_add_string(sa, "content", "发薪后固定使用招行储蓄卡购买稳健理财");
+    csilk_json_add_string(sa, "linked_entity_type", "account");
+    csilk_json_add_number(sa, "linked_entity_id", 10);
+    char* so = ai_tool_dispatch_parsed(ctx, "save_user_memory", sa);
+    csilk_json_free(sa);
+    assert(so != NULL);
+    csilk_json_t* sj = csilk_json_parse(so);
+    free(so);
+    assert(sj && csilk_json_get_bool(sj, "success"));
+    int64_t linked_mid = db_get_int(sj, "id");
+    assert(linked_mid > 0);
+    assert(strcmp(csilk_json_get_string(sj, "linked_entity_type"), "account") == 0);
+    assert(db_get_int(sj, "linked_entity_id") == 10);
+    csilk_json_free(sj);
+
+    /* 2. Maintenance sweep checks stale entities (account 10 was archived earlier) */
+    assert(ai_memory_sync_maintenance(pool) >= 0);
+    csilk_json_t* checked = mf_ai_memory_repo_get(pool, 1, linked_mid);
+    assert(checked && strstr(csilk_json_get_string(checked, "stale_reason"), "已归档") != NULL);
+    csilk_json_free(checked);
+    assert(mf_ai_memory_repo_delete(pool, 1, linked_mid) == 0);
+
+    /* 3. Summary flush enqueues session_summary into outbox -> syncs with 1e12+sid point_id */
+    ai_memory_sync_shutdown(); /* run deterministic synchronous outbox drain below */
+    setenv("MINEFOLIO_VECTOR_DRIVER", "qdrant", 1);
+    setenv("MINEFOLIO_VECTOR_ENDPOINT", "http://127.0.0.1:6333", 1);
+    setenv("MINEFOLIO_EMBEDDING_BASE_URL", "http://127.0.0.1:11434/v1", 1);
+    setenv("MINEFOLIO_EMBEDDING_MODEL", "bge-m3", 1);
+    ai_embedding_set_test_fn(mock_embed_4d, NULL);
+    mf_vector_store_set_mock(&s_mock_stage3_ops);
+
+    int64_t ep_s1 = mf_ai_session_insert(pool, 1, "退休现金流测算", "deepseek-chat", "deepseek");
+    int64_t ep_s2 = mf_ai_session_insert(pool, 2, "Bob秘密规划", "deepseek-chat", "deepseek");
+    assert(ep_s1 > 0 && ep_s2 > 0);
+    ai_summary_pool_init();
+    assert(ai_summary_pool_enqueue_test_task(
+               ep_s1, 1, "测算了45岁依靠股息与债券利息覆盖家庭日常开支的可行性") == 0);
+    ai_summary_flush_pending(pool, ep_s1);
+    ai_summary_pool_shutdown();
+
+    s_mock_last_upsert_pid = 0;
+    assert(ai_memory_sync_process_pending_sync(pool) >= 1);
+    assert(s_mock_last_upsert_pid == (1000000000000LL + ep_s1));
+
+    /* 4. search_past_sessions retrieves ep_s1 semantically with zero lexical overlap */
+    assert(mf_ai_summary_upsert(pool, ep_s2, 2, "Bob的二十年后的生活费来源", 30) == 1);
+    s_mock_sess_hit_sid = ep_s1;
+    s_mock_sess_search_uid = 0;
+
+    csilk_json_t* qargs = csilk_json_object();
+    csilk_json_add_string(qargs, "query", "二十年后的生活费来源");
+    char* qout = ai_tool_dispatch_parsed(ctx, "search_past_sessions", qargs);
+    csilk_json_free(qargs);
+    assert(qout != NULL);
+    assert(s_mock_sess_search_uid == 1);
+    assert(strstr(qout, "退休现金流测算") != NULL);
+    assert(strstr(qout, "\"vector\"") != NULL);
+    assert(strstr(qout, "Bob") == NULL);
+    free(qout);
+
+    assert(mf_ai_session_delete(pool, 1, ep_s1) == 1);
+    assert(mf_ai_session_delete(pool, 2, ep_s2) == 1);
+    ai_tool_context_free(ctx);
+    ai_embedding_set_test_fn(NULL, NULL);
+    mf_vector_store_set_mock(NULL);
+    unsetenv("MINEFOLIO_VECTOR_DRIVER");
+    unsetenv("MINEFOLIO_VECTOR_ENDPOINT");
+    unsetenv("MINEFOLIO_EMBEDDING_BASE_URL");
+    unsetenv("MINEFOLIO_EMBEDDING_MODEL");
+    printf("  [OK] tool entity link, episodic vector search & maint sweep passed\n");
+}
+
 int
 main(void)
 {
@@ -541,6 +672,7 @@ main(void)
     test_export_import_and_distill(pool);
     test_stale_entities_and_cold_facts(pool);
     test_embedding_cache_circuit_breaker_and_recovery(pool);
+    test_tool_entity_link_episodic_vector_and_maint_sweep(pool);
 
     ai_memory_distill_pool_shutdown();
     ai_memory_sync_shutdown();

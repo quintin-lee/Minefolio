@@ -220,6 +220,8 @@ int64_t mf_ai_memory_repo_count_stale_model(void*       pool,
 
 int mf_ai_memory_repo_clear_embedded_all(void* pool);
 
+csilk_json_t* mf_ai_memory_repo_list_users_with_links(void* pool, int limit);
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,10 +1,12 @@
 #include "services/ai/memory/summary.h"
 #include "services/ai/memory/memory_distill.h"
+#include "services/ai/memory/memory_sync.h"
 #include "services/ai/model/provider.h"
 #include "services/ai/tools/mask.h"
 #include "common/ai_config.h"
 #include "common/db.h"
 #include "common/http_safety.h"
+#include "infrastructure/repositories/ai_memory_repo_impl.h"
 #include "infrastructure/repositories/ai_session_repo_impl.h"
 #include "services/ai_service.h"
 #include <pthread.h>
@@ -194,10 +196,35 @@ ai_summary_flush_pending(csilk_db_pool_t* pool, int64_t session_id)
     pthread_mutex_unlock(&s_pending_lock);
     if (text) {
         mf_ai_summary_upsert(pool, session_id, user_id, text, tokens);
-        free(text);
         if (user_id > 0) {
+            csilk_json_t* sess = mf_ai_session_get(pool, user_id, session_id);
+            const char*   stitle = sess ? csilk_json_get_string(sess, "title") : NULL;
+            csilk_json_t* sp = csilk_json_object();
+            int64_t       pid = 1000000000000LL + session_id;
+            csilk_json_add_int(sp, "point_id", pid);
+            csilk_json_add_int(sp, "id", pid);
+            csilk_json_add_int(sp, "user_id", user_id);
+            csilk_json_add_int(sp, "session_id", session_id);
+            csilk_json_add_int(sp, "ledger_id", ledger_id);
+            csilk_json_add_string(sp, "doc_type", "session_summary");
+            csilk_json_add_string(sp, "kind", "fact");
+            csilk_json_add_string(sp, "status", "active");
+            csilk_json_add_string(sp, "title", stitle ? stitle : "");
+            csilk_json_add_string(sp, "content", text);
+            size_t slen = 0;
+            char*  pstr = csilk_json_serialize(sp, &slen);
+            csilk_json_free(sp);
+            if (sess) {
+                csilk_json_free(sess);
+            }
+            if (pstr) {
+                (void)mf_ai_memory_outbox_enqueue(pool, user_id, 0, "upsert", pstr);
+                free(pstr);
+                ai_memory_sync_kick(pool);
+            }
             (void)ai_memory_distill_enqueue_session(pool, user_id, session_id, ledger_id);
         }
+        free(text);
     }
 }
 

@@ -191,6 +191,8 @@ qdrant_ensure_collection(const ai_vector_config_t* cfg, size_t dim, char* err_bu
     qdrant_create_payload_index(cfg, col, "status", "keyword");
     qdrant_create_payload_index(cfg, col, "kind", "keyword");
     qdrant_create_payload_index(cfg, col, "expires_ts", "integer");
+    qdrant_create_payload_index(cfg, col, "doc_type", "keyword");
+    qdrant_create_payload_index(cfg, col, "session_id", "integer");
     qdrant_col_cache_store(cfg, col, dim);
     return 0;
 }
@@ -372,87 +374,14 @@ qdrant_delete_collection(const ai_vector_config_t* cfg, char* err_buf, size_t er
 }
 
 static int
-qdrant_search_filtered(const ai_vector_config_t* cfg,
-                       const float*              vec,
-                       size_t                    dim,
-                       int64_t                   user_id,
-                       int64_t                   ledger_id,
-                       int                       limit,
-                       float                     min_score,
-                       mf_vector_hit_t*          out_hits,
-                       size_t                    max_hits,
-                       size_t*                   out_count,
-                       char*                     err_buf,
-                       size_t                    err_sz)
+qdrant_execute_search_query(const ai_vector_config_t* cfg,
+                            csilk_json_t*             root,
+                            mf_vector_hit_t*          out_hits,
+                            size_t                    max_hits,
+                            size_t*                   out_count,
+                            char*                     err_buf,
+                            size_t                    err_sz)
 {
-    if (out_count) {
-        *out_count = 0;
-    }
-    if (!cfg || !vec || dim == 0 || user_id <= 0 || !out_hits || max_hits == 0 || !out_count) {
-        qdrant_set_err(err_buf, err_sz, "invalid search arguments");
-        return -1;
-    }
-    if (limit <= 0) {
-        limit = (int)max_hits;
-    }
-    if ((size_t)limit > max_hits) {
-        limit = (int)max_hits;
-    }
-
-    csilk_json_t* root = csilk_json_object();
-    csilk_json_add_array(root, "vector", qdrant_float_vec_to_json(vec, dim));
-    csilk_json_add_int(root, "limit", limit);
-    csilk_json_add_bool(root, "with_payload", true);
-    if (min_score > 0.0f) {
-        csilk_json_add_number(root, "score_threshold", (double)min_score);
-    }
-
-    csilk_json_t* filter = csilk_json_object();
-    csilk_json_t* must = csilk_json_array();
-
-    /* 强租户隔离与仅检索 active 条目 */
-    qdrant_append_match_int(must, "user_id", user_id);
-    qdrant_append_match_str(must, "status", "active");
-
-    if (ledger_id > 0) {
-        csilk_json_t* c_lid = csilk_json_object();
-        csilk_json_t* m_lid = csilk_json_object();
-        csilk_json_t* any_arr = csilk_json_array();
-        csilk_json_array_append(any_arr, csilk_json_int(0));
-        csilk_json_array_append(any_arr, csilk_json_int(ledger_id));
-        csilk_json_add_array(m_lid, "any", any_arr);
-        csilk_json_add_string(c_lid, "key", "ledger_id");
-        csilk_json_add_object(c_lid, "match", m_lid);
-        csilk_json_array_append(must, c_lid);
-    }
-
-    /* 过滤已过期记忆（兼容无 expires_ts 字段的旧点、0 表示永不过期、以及 >= 当前时间） */
-    {
-        csilk_json_t* c_exp = csilk_json_object();
-        csilk_json_t* exp_should = csilk_json_array();
-
-        csilk_json_t* s1 = csilk_json_object();
-        csilk_json_t* ie1 = csilk_json_object();
-        csilk_json_add_string(ie1, "key", "expires_ts");
-        csilk_json_add_object(s1, "is_empty", ie1);
-        csilk_json_array_append(exp_should, s1);
-
-        qdrant_append_match_int(exp_should, "expires_ts", 0);
-
-        csilk_json_t* s3 = csilk_json_object();
-        csilk_json_t* r3 = csilk_json_object();
-        csilk_json_add_int(r3, "gte", (int64_t)time(NULL));
-        csilk_json_add_string(s3, "key", "expires_ts");
-        csilk_json_add_object(s3, "range", r3);
-        csilk_json_array_append(exp_should, s3);
-
-        csilk_json_add_array(c_exp, "should", exp_should);
-        csilk_json_array_append(must, c_exp);
-    }
-
-    csilk_json_add_array(filter, "must", must);
-    csilk_json_add_object(root, "filter", filter);
-
     size_t slen = 0;
     char*  s = csilk_json_serialize(root, &slen);
     csilk_json_free(root);
@@ -527,6 +456,7 @@ qdrant_search_filtered(const ai_vector_config_t* cfg,
                         out_hits[cnt].memory_key, sizeof(out_hits[cnt].memory_key), "%s", mk);
                 }
                 out_hits[cnt].ledger_id = db_get_int(pl, "ledger_id");
+                out_hits[cnt].session_id = db_get_int(pl, "session_id");
             }
             cnt++;
         }
@@ -534,6 +464,140 @@ qdrant_search_filtered(const ai_vector_config_t* cfg,
     csilk_json_free(rjson);
     *out_count = cnt;
     return 0;
+}
+
+static int
+qdrant_search_filtered(const ai_vector_config_t* cfg,
+                       const float*              vec,
+                       size_t                    dim,
+                       int64_t                   user_id,
+                       int64_t                   ledger_id,
+                       int                       limit,
+                       float                     min_score,
+                       mf_vector_hit_t*          out_hits,
+                       size_t                    max_hits,
+                       size_t*                   out_count,
+                       char*                     err_buf,
+                       size_t                    err_sz)
+{
+    if (out_count) {
+        *out_count = 0;
+    }
+    if (!cfg || !vec || dim == 0 || user_id <= 0 || !out_hits || max_hits == 0 || !out_count) {
+        qdrant_set_err(err_buf, err_sz, "invalid search arguments");
+        return -1;
+    }
+    if (limit <= 0) {
+        limit = (int)max_hits;
+    }
+    if ((size_t)limit > max_hits) {
+        limit = (int)max_hits;
+    }
+
+    csilk_json_t* root = csilk_json_object();
+    csilk_json_add_array(root, "vector", qdrant_float_vec_to_json(vec, dim));
+    csilk_json_add_int(root, "limit", limit);
+    csilk_json_add_bool(root, "with_payload", true);
+    if (min_score > 0.0f) {
+        csilk_json_add_number(root, "score_threshold", (double)min_score);
+    }
+
+    csilk_json_t* filter = csilk_json_object();
+    csilk_json_t* must = csilk_json_array();
+    csilk_json_t* must_not = csilk_json_array();
+
+    /* 强租户隔离与仅检索 active 条目，排除情景摘要点 */
+    qdrant_append_match_int(must, "user_id", user_id);
+    qdrant_append_match_str(must, "status", "active");
+    qdrant_append_match_str(must_not, "doc_type", "session_summary");
+
+    if (ledger_id > 0) {
+        csilk_json_t* c_lid = csilk_json_object();
+        csilk_json_t* m_lid = csilk_json_object();
+        csilk_json_t* any_arr = csilk_json_array();
+        csilk_json_array_append(any_arr, csilk_json_int(0));
+        csilk_json_array_append(any_arr, csilk_json_int(ledger_id));
+        csilk_json_add_array(m_lid, "any", any_arr);
+        csilk_json_add_string(c_lid, "key", "ledger_id");
+        csilk_json_add_object(c_lid, "match", m_lid);
+        csilk_json_array_append(must, c_lid);
+    }
+
+    /* 过滤已过期记忆（兼容无 expires_ts 字段的旧点、0 表示永不过期、以及 >= 当前时间） */
+    {
+        csilk_json_t* c_exp = csilk_json_object();
+        csilk_json_t* exp_should = csilk_json_array();
+
+        csilk_json_t* s1 = csilk_json_object();
+        csilk_json_t* ie1 = csilk_json_object();
+        csilk_json_add_string(ie1, "key", "expires_ts");
+        csilk_json_add_object(s1, "is_empty", ie1);
+        csilk_json_array_append(exp_should, s1);
+
+        qdrant_append_match_int(exp_should, "expires_ts", 0);
+
+        csilk_json_t* s3 = csilk_json_object();
+        csilk_json_t* r3 = csilk_json_object();
+        csilk_json_add_int(r3, "gte", (int64_t)time(NULL));
+        csilk_json_add_string(s3, "key", "expires_ts");
+        csilk_json_add_object(s3, "range", r3);
+        csilk_json_array_append(exp_should, s3);
+
+        csilk_json_add_array(c_exp, "should", exp_should);
+        csilk_json_array_append(must, c_exp);
+    }
+
+    csilk_json_add_array(filter, "must", must);
+    csilk_json_add_array(filter, "must_not", must_not);
+    csilk_json_add_object(root, "filter", filter);
+    return qdrant_execute_search_query(cfg, root, out_hits, max_hits, out_count, err_buf, err_sz);
+}
+
+static int
+qdrant_search_sessions(const ai_vector_config_t* cfg,
+                       const float*              vec,
+                       size_t                    dim,
+                       int64_t                   user_id,
+                       int64_t                   exclude_session_id,
+                       int                       limit,
+                       float                     min_score,
+                       mf_vector_hit_t*          out_hits,
+                       size_t                    max_hits,
+                       size_t*                   out_count,
+                       char*                     err_buf,
+                       size_t                    err_sz)
+{
+    if (out_count) {
+        *out_count = 0;
+    }
+    if (!cfg || !vec || dim == 0 || user_id <= 0 || !out_hits || max_hits == 0 || !out_count) {
+        qdrant_set_err(err_buf, err_sz, "invalid session search arguments");
+        return -1;
+    }
+    if (limit <= 0 || (size_t)limit > max_hits) {
+        limit = (int)max_hits;
+    }
+
+    csilk_json_t* root = csilk_json_object();
+    csilk_json_add_array(root, "vector", qdrant_float_vec_to_json(vec, dim));
+    csilk_json_add_int(root, "limit", limit);
+    csilk_json_add_bool(root, "with_payload", true);
+    if (min_score > 0.0f) {
+        csilk_json_add_number(root, "score_threshold", (double)min_score);
+    }
+
+    csilk_json_t* filter = csilk_json_object();
+    csilk_json_t* must = csilk_json_array();
+    qdrant_append_match_int(must, "user_id", user_id);
+    qdrant_append_match_str(must, "doc_type", "session_summary");
+    csilk_json_add_array(filter, "must", must);
+    if (exclude_session_id > 0) {
+        csilk_json_t* must_not = csilk_json_array();
+        qdrant_append_match_int(must_not, "session_id", exclude_session_id);
+        csilk_json_add_array(filter, "must_not", must_not);
+    }
+    csilk_json_add_object(root, "filter", filter);
+    return qdrant_execute_search_query(cfg, root, out_hits, max_hits, out_count, err_buf, err_sz);
 }
 
 static const mf_vector_store_ops_t s_qdrant_ops = {
@@ -546,6 +610,7 @@ static const mf_vector_store_ops_t s_qdrant_ops = {
     .get_collection_dim = qdrant_get_collection_dim,
     .upsert_points_batch = qdrant_upsert_points_batch,
     .delete_collection = qdrant_delete_collection,
+    .search_sessions = qdrant_search_sessions,
 };
 
 static const mf_vector_store_ops_t*
@@ -633,4 +698,13 @@ int mf_vector_store_upsert_points_batch(const ai_vector_config_t* cfg, const int
 int mf_vector_store_delete_collection(const ai_vector_config_t* cfg, char* err_buf, size_t err_sz) {
     VEC_DISPATCH(ops, delete_collection, err_buf, err_sz);
     return ops->delete_collection(cfg, err_buf, err_sz);
+}
+
+int mf_vector_store_search_sessions(const ai_vector_config_t* cfg, const float* vec, size_t dim,
+                                    int64_t user_id, int64_t exclude_session_id, int limit,
+                                    float min_score, mf_vector_hit_t* out_hits, size_t max_hits,
+                                    size_t* out_count, char* err_buf, size_t err_sz) {
+    VEC_DISPATCH(ops, search_sessions, err_buf, err_sz);
+    return ops->search_sessions(
+        cfg, vec, dim, user_id, exclude_session_id, limit, min_score, out_hits, max_hits, out_count, err_buf, err_sz);
 }

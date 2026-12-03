@@ -354,6 +354,9 @@ ai_memory_compute_idf(const csilk_json_t*      list,
         const char* title = csilk_json_get_string(item, "title");
         const char* key = csilk_json_get_string(item, "memory_key");
         const char* content = csilk_json_get_string(item, "content");
+        if (!content) {
+            content = csilk_json_get_string(item, "summary_text");
+        }
         for (size_t t = 0; t < qtok_cnt && t < MEM_MAX_QUERY_TOKENS; t++) {
             if (contains_ci_local(title, qtoks[t].tok) || contains_ci_local(key, qtoks[t].tok) ||
                 contains_ci_local(content, qtoks[t].tok)) {
