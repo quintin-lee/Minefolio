@@ -62,15 +62,60 @@ start_mock() {
     wait "$MOCK_PID" 2>/dev/null || true
     MOCK_PID=""
   fi
+  for _ in $(seq 1 30); do
+    curl -sf -o /dev/null "http://127.0.0.1:$MOCK_PORT/v1/models" 2>/dev/null || break
+    sleep 0.1
+  done
   : > "$MOCK_LOG"
   env MOCK_PORT="$MOCK_PORT" "$@" \
     node "$SCRIPT_DIR/mock_ai_tool_server.js" > "$MOCK_LOG" 2>&1 &
   MOCK_PID=$!
-  for _ in $(seq 1 20); do
-    curl -sf -o /dev/null "http://127.0.0.1:$MOCK_PORT/v1/models" && break
+  local ready=0
+  for _ in $(seq 1 50); do
+    if ! kill -0 "$MOCK_PID" 2>/dev/null; then
+      echo "❌ mock server exited early"; cat "$MOCK_LOG"; exit 1
+    fi
+    if curl -sf -o /dev/null "http://127.0.0.1:$MOCK_PORT/v1/models"; then
+      ready=1
+      break
+    fi
     sleep 0.2
   done
+  if [ "$ready" -ne 1 ]; then
+    echo "❌ mock server failed to start on port $MOCK_PORT"; cat "$MOCK_LOG"; exit 1
+  fi
   echo "  mock up ($*)"
+}
+
+stop_server() {
+  if [ -n "${SERVER_PID:-}" ]; then
+    kill -INT "$SERVER_PID" 2>/dev/null || true
+    for _ in $(seq 1 50); do
+      kill -0 "$SERVER_PID" 2>/dev/null || break
+      sleep 0.1
+    done
+    if kill -0 "$SERVER_PID" 2>/dev/null; then
+      kill -9 "$SERVER_PID" 2>/dev/null || true
+    fi
+    wait "$SERVER_PID" 2>/dev/null || true
+    SERVER_PID=""
+  fi
+  for _ in $(seq 1 40); do
+    curl -sf "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1 || return 0
+    sleep 0.1
+  done
+  echo "❌ old backend still listening on port $PORT"; exit 1
+}
+
+wait_server_ready() {
+  for _ in $(seq 1 60); do
+    if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+      echo "❌ backend exited early"; tail -n 30 "$SERVER_LOG"; exit 1
+    fi
+    curl -sf "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1 && return 0
+    sleep 0.25
+  done
+  echo "❌ backend failed to become ready on port $PORT"; tail -n 30 "$SERVER_LOG"; exit 1
 }
 
 # --- backend ----------------------------------------------------------------
@@ -89,13 +134,7 @@ export TEST_JWT_SECRET="test-jwt-secret-for-ai-loop-hardening-1234567890"
 ) &
 SERVER_PID=$!
 
-for _ in $(seq 1 40); do
-  curl -sf "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1 && break
-  sleep 0.25
-done
-if ! kill -0 "$SERVER_PID" 2>/dev/null; then
-  echo "❌ backend failed to start"; tail -20 "$SERVER_LOG"; exit 1
-fi
+wait_server_ready
 
 rsa_encrypt() {
   node -e "
@@ -143,10 +182,11 @@ run_chat() {
     -H "X-CSRF-Token: $CSRF" \
     -d "$CHAT_BODY" > "$body_file" 2>/dev/null &
   local cpid=$!
-  for _ in $(seq 1 120); do
-    if grep -q -E 'event: (done|error)' "$body_file" 2>/dev/null; then
+  for _ in $(seq 1 160); do
+    if awk '/^event: (done|error)/{seen=1; next} seen && /^data:/{found=1; exit 0} END{exit !found}' "$body_file" 2>/dev/null; then
       break
     fi
+    kill -0 "$cpid" 2>/dev/null || break
     sleep 0.25
   done
   kill -9 "$cpid" 2>/dev/null || true
@@ -215,8 +255,7 @@ check "stream-death: partial text persisted"    "1" "$([ "${LEN3:-0}" -gt 0 ] &&
 
 echo "=== Scenario 4: stalled upstream is bounded by the HTTP timeout ==="
 # 重启后端并启用毫秒级超时（其余场景的慢流需要更长的传输预算，短超时仅本场景需要）
-kill "$SERVER_PID" 2>/dev/null || true
-wait "$SERVER_PID" 2>/dev/null || true
+stop_server
 (
   cd "$BUILD_DIR"
   MINEFOLIO_PORT="$PORT" MINEFOLIO_DB_DRIVER=sqlite MINEFOLIO_DB_DSN="$DB" \
@@ -225,10 +264,7 @@ wait "$SERVER_PID" 2>/dev/null || true
     mf_exec_isolated ./minefolio > "$SERVER_LOG" 2>&1
 ) &
 SERVER_PID=$!
-for _ in $(seq 1 40); do
-  curl -sf "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1 && break
-  sleep 0.25
-done
+wait_server_ready
 start_mock MOCK_TEXT_ONLY=1 MOCK_HANG=1
 SSE4="$TMP_DIR/sse_4.txt"
 T4_START=$(date +%s)
