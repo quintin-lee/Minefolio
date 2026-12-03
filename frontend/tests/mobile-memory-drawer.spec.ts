@@ -214,4 +214,74 @@ describe('MobileMemoryDrawer.vue', () => {
 
     wrapper.unmount()
   })
+
+  async function openDrawer() {
+    listMemoriesMock.mockResolvedValue({
+      total: 0,
+      counts: { active: 0, candidate: 0, archived: 0 },
+      memories: [],
+    })
+    const wrapper = mount(MobileMemoryDrawer, {
+      props: { modelValue: false, sessionId: 7 },
+      global: { plugins: [ElementPlus], stubs: { Icon: true } },
+    })
+    await wrapper.setProps({ modelValue: true })
+    await flushPromises()
+    return wrapper
+  }
+
+  function archiveButton(wrapper: ReturnType<typeof mount>) {
+    return wrapper.findAll('button').find((b) => b.text().includes('一键归档冷事实'))
+  }
+
+  it('does not offer cold-fact archive before a health check', async () => {
+    const wrapper = await openDrawer()
+    expect(archiveButton(wrapper)).toBeUndefined()
+    expect(batchMemoriesMock).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('does not archive when the health check reports no cold-fact ids', async () => {
+    checkStaleMemoriesMock.mockResolvedValueOnce({
+      checked_count: 2,
+      stale_count: 0,
+      stale_memories: [],
+      cold_count: 0,
+      cold_memory_ids: [],
+      cold_memories: [],
+    })
+    const wrapper = await openDrawer()
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('健康检查'))!
+      .trigger('click')
+    await flushPromises()
+    expect(archiveButton(wrapper)).toBeUndefined()
+    expect(batchMemoriesMock).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('ignores repeated archive clicks while an archive is in flight', async () => {
+    let resolveBatch!: (value: unknown) => void
+    batchMemoriesMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveBatch = resolve
+        }),
+    )
+    const wrapper = await openDrawer()
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('健康检查'))!
+      .trigger('click')
+    await flushPromises()
+    const button = archiveButton(wrapper)!
+    await button.trigger('click')
+    await button.trigger('click')
+    expect(batchMemoriesMock).toHaveBeenCalledTimes(1)
+    expect(batchMemoriesMock).toHaveBeenCalledWith([41], 'archive')
+    resolveBatch({ action: 'archive', succeeded: 1, failed: 0, failed_ids: [] })
+    await flushPromises()
+    wrapper.unmount()
+  })
 })
