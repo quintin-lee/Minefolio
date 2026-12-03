@@ -397,6 +397,110 @@ test_producer_hooks(csilk_db_pool_t* pool,
     printf("PASS: test_producer_hooks\n");
 }
 
+static void
+test_scoped_mutations_and_purge_retention(csilk_db_pool_t* pool,
+                                          int64_t          alice_id,
+                                          int64_t          alice_lid,
+                                          int64_t          alice_lid2)
+{
+    assert(csilk_db_exec(pool, "DELETE FROM notifications;") == 0);
+
+    int64_t s1 = 0, s2 = 0, s3 = 0, s_global = 0;
+    assert(notification_usecase_emit(pool,
+                                     &(notification_emit_cmd_t){.user_id = alice_id,
+                                                                .ledger_id = alice_lid,
+                                                                .category = "dca",
+                                                                .severity = "info",
+                                                                .title = "lid1 dca"},
+                                     &s1) == 0);
+    assert(notification_usecase_emit(pool,
+                                     &(notification_emit_cmd_t){.user_id = alice_id,
+                                                                .ledger_id = alice_lid,
+                                                                .category = "market_pulse",
+                                                                .severity = "info",
+                                                                .title = "lid1 pulse"},
+                                     &s2) == 0);
+    assert(notification_usecase_emit(pool,
+                                     &(notification_emit_cmd_t){.user_id = alice_id,
+                                                                .ledger_id = alice_lid2,
+                                                                .category = "dca",
+                                                                .severity = "info",
+                                                                .title = "lid2 dca"},
+                                     &s3) == 0);
+    assert(notification_usecase_emit(pool,
+                                     &(notification_emit_cmd_t){.user_id = alice_id,
+                                                                .ledger_id = 0,
+                                                                .category = "dca",
+                                                                .severity = "info",
+                                                                .title = "global dca"},
+                                     &s_global) == 0);
+
+    /* ledger_id > 0 + category：同时命中 lid1 与 ledger_id = 0 全局同分类消息 */
+    int64_t affected = -1;
+    assert(notification_usecase_mark_all_read(pool, alice_id, alice_lid, "dca", &affected) == 0);
+    assert(affected == 2);
+
+    /* 再次执行同一条件应返回 0 */
+    assert(notification_usecase_mark_all_read(pool, alice_id, alice_lid, "dca", &affected) == 0);
+    assert(affected == 0);
+
+    /* 仅按 ledger_id > 0（不限分类）：仅剩 lid1 的 market_pulse 未读 */
+    assert(notification_usecase_mark_all_read(pool, alice_id, alice_lid, NULL, &affected) == 0);
+    assert(affected == 1);
+
+    /* 仅按 user_id（ledger_id=0, category=NULL）：仅剩 lid2 的 dca 未读 */
+    assert(notification_usecase_mark_all_read(pool, alice_id, 0, NULL, &affected) == 0);
+    assert(affected == 1);
+
+    /* clear_read 覆盖 ledger+category / ledger / user 三种绑定组合 */
+    assert(notification_usecase_clear_read(pool, alice_id, alice_lid, "dca", &affected) == 0);
+    assert(affected == 2);
+    assert(notification_usecase_clear_read(pool, alice_id, alice_lid, NULL, &affected) == 0);
+    assert(affected == 1);
+    assert(notification_usecase_clear_read(pool, alice_id, 0, NULL, &affected) == 0);
+    assert(affected == 1);
+    assert(notification_usecase_clear_read(pool, alice_id, 0, NULL, &affected) == 0);
+    assert(affected == 0);
+
+    /* 验证 purge_expired 保留近期已读/未读消息，仅清理超期消息 */
+    char a_s[32];
+    snprintf(a_s, sizeof(a_s), "%lld", (long long)alice_id);
+    assert(csilk_db_exec_param(
+               pool,
+               "INSERT INTO notifications (user_id, ledger_id, category, severity, title, "
+               "is_read, created_at) VALUES (?, 0, 'system', 'info', 'expired_read', 1, '2020-01-01 00:00:00')",
+               (const char*[]){a_s, NULL}) == 0);
+    assert(csilk_db_exec_param(
+               pool,
+               "INSERT INTO notifications (user_id, ledger_id, category, severity, title, "
+               "is_read, created_at) VALUES (?, 0, 'system', 'info', 'expired_unread', 0, '2020-01-01 00:00:00')",
+               (const char*[]){a_s, NULL}) == 0);
+    assert(notification_usecase_emit(pool,
+                                     &(notification_emit_cmd_t){.user_id = alice_id,
+                                                                .ledger_id = 0,
+                                                                .category = "system",
+                                                                .severity = "info",
+                                                                .title = "fresh_unread"},
+                                     NULL) == 0);
+    int64_t fresh_read_id = 0;
+    assert(notification_usecase_emit(pool,
+                                     &(notification_emit_cmd_t){.user_id = alice_id,
+                                                                .ledger_id = 0,
+                                                                .category = "system",
+                                                                .severity = "info",
+                                                                .title = "fresh_read"},
+                                     &fresh_read_id) == 0);
+    assert(notification_usecase_mark_read(pool, alice_id, fresh_read_id) == 0);
+
+    assert(notification_usecase_purge_expired(pool, 30, 90) == 0);
+
+    csilk_json_t* left = NULL;
+    assert(notification_usecase_list(pool, alice_id, 0, NULL, false, 1, 20, &left) == 0);
+    assert(db_get_int(left, "total") == 2);
+    csilk_json_free(left);
+    printf("PASS: test_scoped_mutations_and_purge_retention\n");
+}
+
 int
 main(void)
 {
@@ -633,6 +737,7 @@ main(void)
     free(jwt_b);
 
     test_producer_hooks(pool, alice_id, alice_lid, bob_id);
+    test_scoped_mutations_and_purge_retention(pool, alice_id, alice_lid, alice_lid2);
 
     csilk_db_pool_free(pool);
     unlink_db();

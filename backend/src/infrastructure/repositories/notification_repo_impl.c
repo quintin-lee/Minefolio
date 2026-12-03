@@ -11,6 +11,14 @@ fmt_i64(int64_t v, char out[static 32])
     snprintf(out, 32, "%lld", (long long)v);
 }
 
+/*
+ * 通知作用域过滤约定：
+ *   - 始终按 user_id 隔离。
+ *   - ledger_id > 0 时故意使用 `(ledger_id = ? OR ledger_id = 0)`：ledger_id = 0 代表跨账本
+ *     全局消息（如系统公告、全局任务/调度通知），在用户切到具体账本作用域或对单个账本
+ *     执行全部已读/清空已读时均应保持可见与可操作，切勿收窄为严格 `ledger_id = ?`。
+ *   - ledger_id <= 0 时不限制账本（查询/操作该用户全部消息）。
+ */
 static void
 append_scope_filters(mf_sql_builder_t* qb,
                      int64_t           user_id,
@@ -269,6 +277,57 @@ mf_notification_repo_mark_read(void* pool, int64_t user_id, int64_t id)
     return (rc == 0) ? 0 : -1;
 }
 
+static int
+exec_scoped_mutation(csilk_db_pool_t* db,
+                     const char*      sql_prefix,
+                     const char*      sql_suffix,
+                     int64_t          user_id,
+                     int64_t          ledger_id,
+                     const char*      category,
+                     int64_t*         out_affected)
+{
+    char             sql[512];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb, sql_prefix);
+    append_scope_filters(&qb, user_id, ledger_id, category, "");
+    mf_sql_append(&qb, sql_suffix);
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
+
+    csilk_stmt_t* stmt = NULL;
+    if (csilk_stmt_prepare(db, mf_sql_str(&qb), &stmt) != 0 || !stmt) {
+        return -1;
+    }
+
+    /* 参数绑定顺序必须与 append_scope_filters() 占位符保持严格一致 */
+    int idx = 1;
+    if (csilk_stmt_bind_int64(stmt, idx++, user_id) != 0) {
+        csilk_stmt_close(stmt);
+        return -1;
+    }
+    if (ledger_id > 0 && csilk_stmt_bind_int64(stmt, idx++, ledger_id) != 0) {
+        csilk_stmt_close(stmt);
+        return -1;
+    }
+    if (category && category[0] && csilk_stmt_bind_text(stmt, idx++, category) != 0) {
+        csilk_stmt_close(stmt);
+        return -1;
+    }
+
+    int64_t affected = 0;
+    int     rc = csilk_stmt_execute(stmt, &affected);
+    csilk_stmt_close(stmt);
+    if (rc != 0) {
+        return -1;
+    }
+    if (out_affected) {
+        *out_affected = affected;
+    }
+    return 0;
+}
+
 int
 mf_notification_repo_mark_all_read(
     void* pool, int64_t user_id, int64_t ledger_id, const char* category, int64_t* out_affected)
@@ -279,27 +338,13 @@ mf_notification_repo_mark_all_read(
     if (!pool || user_id <= 0) {
         return -1;
     }
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
-    char             sql[512];
-    mf_sql_builder_t qb;
-    mf_sql_init(&qb, sql, sizeof(sql));
-    mf_sql_append(
-        &qb, "UPDATE notifications SET is_read = 1, read_at = CURRENT_TIMESTAMP WHERE");
-    append_scope_filters(&qb, user_id, ledger_id, category, "");
-    mf_sql_append(&qb, " AND is_read = 0 RETURNING id");
-    if (!mf_sql_ok(&qb)) {
-        return -1;
-    }
-
-    csilk_json_t* res = csilk_db_query_param_json(db, mf_sql_str(&qb), mf_sql_params(&qb));
-    if (!res) {
-        return -1;
-    }
-    if (out_affected) {
-        *out_affected = (int64_t)csilk_json_array_size(res);
-    }
-    csilk_json_free(res);
-    return 0;
+    return exec_scoped_mutation((csilk_db_pool_t*)pool,
+                                "UPDATE notifications SET is_read = 1, read_at = CURRENT_TIMESTAMP WHERE",
+                                " AND is_read = 0",
+                                user_id,
+                                ledger_id,
+                                category,
+                                out_affected);
 }
 
 int
@@ -335,26 +380,13 @@ mf_notification_repo_delete_read(
     if (!pool || user_id <= 0) {
         return -1;
     }
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
-    char             sql[512];
-    mf_sql_builder_t qb;
-    mf_sql_init(&qb, sql, sizeof(sql));
-    mf_sql_append(&qb, "DELETE FROM notifications WHERE");
-    append_scope_filters(&qb, user_id, ledger_id, category, "");
-    mf_sql_append(&qb, " AND is_read = 1 RETURNING id");
-    if (!mf_sql_ok(&qb)) {
-        return -1;
-    }
-
-    csilk_json_t* res = csilk_db_query_param_json(db, mf_sql_str(&qb), mf_sql_params(&qb));
-    if (!res) {
-        return -1;
-    }
-    if (out_affected) {
-        *out_affected = (int64_t)csilk_json_array_size(res);
-    }
-    csilk_json_free(res);
-    return 0;
+    return exec_scoped_mutation((csilk_db_pool_t*)pool,
+                                "DELETE FROM notifications WHERE",
+                                " AND is_read = 1",
+                                user_id,
+                                ledger_id,
+                                category,
+                                out_affected);
 }
 
 int
@@ -381,11 +413,16 @@ mf_notification_repo_purge_expired(void* pool, int read_days, int unread_days)
     strftime(read_cutoff, sizeof(read_cutoff), "%Y-%m-%d %H:%M:%S", &read_tm);
     strftime(unread_cutoff, sizeof(unread_cutoff), "%Y-%m-%d %H:%M:%S", &unread_tm);
 
+    const char* sql =
+        db_is_postgres()
+            ? "DELETE FROM notifications WHERE "
+              "(is_read = 1 AND created_at < (CAST(? AS timestamp) AT TIME ZONE 'UTC')) OR "
+              "(is_read = 0 AND created_at < (CAST(? AS timestamp) AT TIME ZONE 'UTC'))"
+            : "DELETE FROM notifications WHERE (is_read = 1 AND created_at < ?) OR "
+              "(is_read = 0 AND created_at < ?)";
+
     return csilk_db_exec_param(
-        (csilk_db_pool_t*)pool,
-        "DELETE FROM notifications WHERE (is_read = 1 AND created_at < ?) OR "
-        "(is_read = 0 AND created_at < ?)",
-        (const char*[]){read_cutoff, unread_cutoff, NULL});
+        (csilk_db_pool_t*)pool, sql, (const char*[]){read_cutoff, unread_cutoff, NULL});
 }
 
 void*
