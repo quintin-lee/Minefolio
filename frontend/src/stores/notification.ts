@@ -102,7 +102,7 @@ export const useNotificationStore = defineStore('notification', () => {
       const res = await listNotifications({ page: 1, pageSize: 12, unreadOnly })
       if (seq === recentSeq) {
         recentItems.value = res.list
-        unreadCount.value = Math.max(0, Number(res.unread_count) || 0)
+        syncUnreadCount(res.unread_count)
       }
     } finally {
       if (seq === recentSeq) {
@@ -151,15 +151,16 @@ export const useNotificationStore = defineStore('notification', () => {
     }
   }
 
-  async function markRead(id: number) {
-    const target = recentItems.value.find((item) => item.id === id)
-    const wasUnread = target ? !target.is_read : false
+  async function markRead(id: number, knownUnread = true) {
+    const target = recentItems.value.find((item) => Number(item.id) === Number(id))
+    const wasUnread = target ? !target.is_read : knownUnread
     const prevUnread = unreadCount.value
 
     if (target) {
       target.is_read = 1
     }
     if (wasUnread && unreadCount.value > 0) {
+      unreadSeq++
       unreadCount.value -= 1
     }
 
@@ -169,6 +170,7 @@ export const useNotificationStore = defineStore('notification', () => {
       if (target && wasUnread) {
         target.is_read = 0
       }
+      unreadSeq++
       unreadCount.value = prevUnread
       throw err
     }
@@ -182,6 +184,7 @@ export const useNotificationStore = defineStore('notification', () => {
       recentItems.value.forEach((it) => {
         it.is_read = 1
       })
+      unreadSeq++
       unreadCount.value = 0
     }
 
@@ -191,20 +194,23 @@ export const useNotificationStore = defineStore('notification', () => {
       return res
     } catch (err) {
       recentItems.value = prevItems
+      unreadSeq++
       unreadCount.value = prevUnread
       throw err
     }
   }
 
-  async function remove(id: number) {
-    const idx = recentItems.value.findIndex((item) => item.id === id)
+  async function remove(id: number, knownUnread = false) {
+    const idx = recentItems.value.findIndex((item) => Number(item.id) === Number(id))
     const removed = idx >= 0 ? recentItems.value[idx] : undefined
+    const wasUnread = removed ? !removed.is_read : knownUnread
     const prevUnread = unreadCount.value
 
     if (idx >= 0) {
       recentItems.value.splice(idx, 1)
     }
-    if (removed && !removed.is_read && unreadCount.value > 0) {
+    if (wasUnread && unreadCount.value > 0) {
+      unreadSeq++
       unreadCount.value -= 1
     }
 
@@ -214,6 +220,7 @@ export const useNotificationStore = defineStore('notification', () => {
       if (removed && idx >= 0) {
         recentItems.value.splice(idx, 0, removed)
       }
+      unreadSeq++
       unreadCount.value = prevUnread
       throw err
     }
@@ -229,7 +236,8 @@ export const useNotificationStore = defineStore('notification', () => {
   async function openAndNavigate(item: NotificationItem, router: Router, isMobile = false) {
     if (!item.is_read) {
       try {
-        await markRead(item.id)
+        await markRead(item.id, true)
+        item.is_read = 1
       } catch {
         // non-blocking
       }

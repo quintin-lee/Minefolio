@@ -286,14 +286,17 @@ async function toggleExpand(item: NotificationItem) {
 
 async function handleMarkRead(item: NotificationItem, silent = false) {
   if (item.is_read) return
+  const prevLocalUnread = unreadCount.value
+  item.is_read = 1
+  if (unreadCount.value > 0) unreadCount.value -= 1
   try {
-    await notificationStore.markRead(item.id)
-    item.is_read = 1
-    if (unreadCount.value > 0) unreadCount.value -= 1
+    await notificationStore.markRead(item.id, true)
     if (!silent) {
       ElMessage.success('已标为已读')
     }
   } catch (err: unknown) {
+    item.is_read = 0
+    unreadCount.value = prevLocalUnread
     if (!silent) {
       const e = err as { response?: { data?: { message?: string } }; message?: string }
       ElMessage.error(e?.response?.data?.message || e?.message || '操作失败')
@@ -347,7 +350,7 @@ async function handleDelete(item: NotificationItem) {
   if (deletingId.value === item.id) return
   deletingId.value = item.id
   try {
-    await notificationStore.remove(item.id)
+    await notificationStore.remove(item.id, !item.is_read)
     if (isUnmounted) return
     if (expandedId.value === item.id) {
       expandedId.value = -1
@@ -369,7 +372,11 @@ async function handleDelete(item: NotificationItem) {
 }
 
 async function handleNavigate(item: NotificationItem) {
+  const wasUnread = !item.is_read
   await notificationStore.openAndNavigate(item, router, isMobileRoute.value)
+  if (wasUnread && item.is_read && unreadCount.value > 0) {
+    unreadCount.value -= 1
+  }
 }
 
 function handleOnline() {

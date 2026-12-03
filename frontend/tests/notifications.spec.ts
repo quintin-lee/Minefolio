@@ -145,6 +145,24 @@ describe('Notification Center', () => {
     store.syncUnreadCount(-5)
     expect(store.unreadCount).toBe(0)
 
+    /* recentItems 为空时 markRead 仍能扣减 unreadCount，并阻断在途轮询回写 */
+    store.recentItems = []
+    store.unreadCount = 3
+    let resolveStaleMarkPoll: ((v: { unread_count: number }) => void) | null = null
+    getUnreadCountMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveStaleMarkPoll = resolve
+        }),
+    )
+    const inflightMarkPoll = store.fetchUnreadCount()
+    markNotificationReadMock.mockResolvedValueOnce({ id: 99, is_read: 1 })
+    await store.markRead(99)
+    expect(store.unreadCount).toBe(2)
+    resolveStaleMarkPoll!({ unread_count: 88 })
+    await inflightMarkPoll
+    expect(store.unreadCount).toBe(2)
+
     store.reset()
     expect(store.unreadCount).toBe(0)
     expect(store.recentItems).toHaveLength(0)
@@ -194,12 +212,63 @@ describe('Notification Center', () => {
     mobileWrapper.unmount()
   })
 
+  it('normalizeNotificationItem normalizes PostgreSQL stringified fields', async () => {
+    const { normalizeNotificationItem, parseNotificationIsRead } =
+      await vi.importActual<typeof import('@/api/notifications')>('@/api/notifications')
+
+    expect(parseNotificationIsRead('0')).toBe(0)
+    expect(parseNotificationIsRead('false')).toBe(0)
+    expect(parseNotificationIsRead('1')).toBe(1)
+    expect(parseNotificationIsRead('true')).toBe(1)
+
+    const unreadItem = normalizeNotificationItem({
+      id: '42',
+      user_id: '7',
+      ledger_id: '3',
+      ledger_name: '默认账本',
+      category: 'dca',
+      severity: 'info',
+      title: 'PG 字符串行',
+      content: '正文',
+      action_url: '/plans',
+      is_read: '0',
+      read_at: null,
+      created_at: '2026-12-03 08:00:00',
+    })
+    expect(unreadItem.id).toBe(42)
+    expect(unreadItem.user_id).toBe(7)
+    expect(unreadItem.ledger_id).toBe(3)
+    expect(unreadItem.is_read).toBe(0)
+    expect(!unreadItem.is_read).toBe(true)
+
+    const readItem = normalizeNotificationItem({
+      id: '43',
+      is_read: '1',
+      read_at: '2026-12-03 08:05:00',
+    })
+    expect(readItem.is_read).toBe(1)
+    expect(readItem.read_at).toBe('2026-12-03 08:05:00')
+  })
+
   it('Notifications.vue filters, expands safe markdown, clears read, and handles page-2 last delete', async () => {
     const p1 = makeItem({ id: 1, title: 'P1 消息', content: '**粗体正文**', is_read: 0 })
+    const p1Nav = makeItem({
+      id: 2,
+      title: 'P1 跳转消息',
+      content: '跳转正文',
+      action_url: '/news',
+      is_read: 0,
+    })
     const p2 = makeItem({ id: 11, title: 'P2 消息', content: '第二页内容', is_read: 1 })
     listNotificationsMock
-      .mockResolvedValueOnce({ list: [p1], total: 11, page: 1, page_size: 20, unread_count: 1 })
-      .mockResolvedValueOnce({ list: [p1], total: 11, page: 1, page_size: 20, unread_count: 1 })
+      .mockResolvedValueOnce({
+        list: [p1, p1Nav],
+        total: 11,
+        page: 1,
+        page_size: 20,
+        unread_count: 2,
+      })
+      .mockResolvedValueOnce({ list: [p1], total: 11, page: 1, page_size: 20, unread_count: 0 })
       .mockResolvedValueOnce({ list: [p2], total: 11, page: 2, page_size: 20, unread_count: 0 })
       .mockResolvedValueOnce({ list: [p1], total: 10, page: 1, page_size: 20, unread_count: 0 })
       .mockResolvedValueOnce({ list: [p1], total: 1, page: 1, page_size: 20, unread_count: 0 })
@@ -210,17 +279,35 @@ describe('Notification Center', () => {
     vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue('confirm' as any)
     vi.spyOn(ElMessage, 'success').mockImplementation(() => ({}) as any)
 
+    const store = useNotificationStore()
+    store.recentItems = []
     const wrapper = mount(Notifications, {
       global: { plugins: [ElementPlus], stubs: { Icon: true } },
     })
     await flushPromises()
     expect(wrapper.text()).toContain('P1 消息')
+    expect(store.unreadCount).toBe(2)
 
-    /* 点击展开第一条消息：渲染 Markdown 并自动标已读 */
+    /* 点击展开第一条消息：渲染 Markdown 并自动标已读（即使 recentItems 为空也同步扣减 store.unreadCount） */
     await wrapper.find('.notif-card').trigger('click')
     await flushPromises()
     expect(markNotificationReadMock).toHaveBeenCalledWith(1)
     expect(wrapper.find('.notif-body strong').text()).toBe('粗体正文')
+    expect(wrapper.findAll('.notif-card')[0]!.classes()).not.toContain('is-unread')
+    expect(store.unreadCount).toBe(1)
+
+    /* 点击第二条消息的"前往查看"：自动标已读并扣减 store.unreadCount */
+    const navBtn = wrapper
+      .findAll('.notif-card')[1]!
+      .findAll('button')
+      .find((b) => b.text().includes('前往查看'))
+    expect(navBtn).toBeTruthy()
+    await navBtn!.trigger('click')
+    await flushPromises()
+    expect(markNotificationReadMock).toHaveBeenCalledWith(2)
+    expect(wrapper.findAll('.notif-card')[1]!.classes()).not.toContain('is-unread')
+    expect(store.unreadCount).toBe(0)
+    expect(routerPushMock).toHaveBeenCalledWith('/news')
 
     /* 按分类筛选 */
     const marketChip = wrapper.findAll('.cat-chip').find((b) => b.text().includes('市场脉搏'))
