@@ -679,6 +679,99 @@ main(void)
     memset(&tx_res, 0, sizeof(tx_res));
     assert(tx_usecase_update(pool, &upd_cross_pair, &tx_res) != 0 && tx_res.code == 1002);
 
+    /* -------------------------------------------------------------
+     * Test 9: ledger_reverse_position_fallback buy/sell fallback branches
+     * ------------------------------------------------------------- */
+    printf("Test 9: Reversing position via manual fallback (buy & sell branches)...\n");
+    csilk_db_exec(pool,
+                  "INSERT OR REPLACE INTO assets (id, user_id, ledger_id, category_id, name, "
+                  "currency, current_value, quantity, cost_basis, net_value) VALUES "
+                  "(150, 1, 1, 10, 'Fallback Cash', 'CNY', 50000.0, 0, 0, 0), "
+                  "(250, 1, 1, 20, 'Fallback Stock A', 'CNY', 0, 0, 0, 0), "
+                  "(251, 1, 1, 20, 'Fallback Stock B', 'CNY', 500.0, 50.0, 500.0, 10.0)");
+
+    money_t    fb_amt1, fb_fee1, fb_s_amt, fb_s_fee, fb_amt2, fb_zero_fee;
+    price_t    fb_p10, fb_p12;
+    quantity_t fb_q40, fb_q30, fb_q50;
+    assert(money_from_double(400.0, CURRENCY_CNY, &fb_amt1) == DECIMAL_OK);
+    assert(money_from_double(2.0, CURRENCY_CNY, &fb_fee1) == DECIMAL_OK);
+    assert(money_from_double(360.0, CURRENCY_CNY, &fb_s_amt) == DECIMAL_OK);
+    assert(money_from_double(1.0, CURRENCY_CNY, &fb_s_fee) == DECIMAL_OK);
+    assert(money_from_double(500.0, CURRENCY_CNY, &fb_amt2) == DECIMAL_OK);
+    assert(money_from_double(0.0, CURRENCY_CNY, &fb_zero_fee) == DECIMAL_OK);
+    assert(price_from_double(10.0, 2, CURRENCY_CNY, &fb_p10) == DECIMAL_OK);
+    assert(price_from_double(12.0, 2, CURRENCY_CNY, &fb_p12) == DECIMAL_OK);
+    assert(quantity_from_double(40.0, 0, &fb_q40) == DECIMAL_OK);
+    assert(quantity_from_double(30.0, 0, &fb_q30) == DECIMAL_OK);
+    assert(quantity_from_double(50.0, 0, &fb_q50) == DECIMAL_OK);
+
+    ledger_tx_t fb_buy1 = {.user_id = user_id, .ledger_id = 1, .asset_id = 250, .linked_asset_id = 150,
+                           .category_id = 20, .type = LEDGER_TX_BUY, .type_str = "buy",
+                           .amount = fb_amt1, .price = fb_p10, .quantity = fb_q40, .fee = fb_fee1,
+                           .tx_date = "2026-09-01 10:00:00", .note = "fb buy1"};
+    ledger_tx_t fb_sell1 = {.user_id = user_id, .ledger_id = 1, .asset_id = 250, .linked_asset_id = 150,
+                            .category_id = 20, .type = LEDGER_TX_SELL, .type_str = "sell",
+                            .amount = fb_s_amt, .price = fb_p12, .quantity = fb_q30, .fee = fb_s_fee,
+                            .tx_date = "2026-09-02 10:00:00", .note = "fb sell1"};
+    ledger_tx_t fb_buy2 = {.user_id = user_id, .ledger_id = 1, .asset_id = 250, .linked_asset_id = 150,
+                           .category_id = 20, .type = LEDGER_TX_BUY, .type_str = "buy",
+                           .amount = fb_amt2, .price = fb_p10, .quantity = fb_q50, .fee = fb_zero_fee,
+                           .tx_date = "2026-09-03 10:00:00", .note = "fb buy2"};
+    assert(ledger_apply_tx(pool, &fb_buy1) == 0);
+    assert(ledger_apply_tx(pool, &fb_sell1) == 0);
+    assert(ledger_apply_tx(pool, &fb_buy2) == 0);
+
+    // Reversing buy1 leaves sell1 unbacked -> triggers buy fallback (old_qty=60 > qty=40)
+    assert(ledger_reverse_tx(pool, user_id, fb_buy1.id) == 0);
+    char fb_id_buf[32];
+    snprintf(fb_id_buf, sizeof(fb_id_buf), "%lld", (long long)fb_buy1.id);
+    assert(csilk_db_exec_param(pool, "DELETE FROM transactions WHERE id=?", (const char*[]){fb_id_buf, NULL}) == 0);
+    csilk_json_t* fb_r = csilk_db_query_param_json(
+        pool, "SELECT quantity, cost_basis FROM assets WHERE id=250", (const char*[]){NULL});
+    assert(fb_r && csilk_json_array_size(fb_r) == 1);
+    assert(fabs(db_get_num(csilk_json_array_get(fb_r, 0), "quantity") - 20.0) < 1e-6);
+    csilk_json_free(fb_r);
+
+    // Reversing buy2 still leaves sell1 unbacked -> triggers buy fallback (old_qty=20 <= qty=50)
+    assert(ledger_reverse_tx(pool, user_id, fb_buy2.id) == 0);
+    fb_r = csilk_db_query_param_json(
+        pool, "SELECT quantity, cost_basis FROM assets WHERE id=250", (const char*[]){NULL});
+    assert(fb_r && csilk_json_array_size(fb_r) == 1);
+    assert(fabs(db_get_num(csilk_json_array_get(fb_r, 0), "quantity")) < 1e-6);
+    assert(fabs(db_get_num(csilk_json_array_get(fb_r, 0), "cost_basis")) < 1e-6);
+    csilk_json_free(fb_r);
+
+    // Sell fallback: old_qty > 0 (covers decimal_div ratio) and old_qty == 0 branches
+    assert(csilk_db_exec(
+               pool,
+               "INSERT INTO transactions (id, user_id, ledger_id, asset_id, category_id, "
+               "transaction_type, amount, fee, price_per_unit, quantity, currency, transaction_date) "
+               "VALUES "
+               "(9501, 1, 1, 251, 20, 'sell', '250.00', '0.00', '10.00', '25.00000000', 'CNY', '2026-09-04 10:00:00'), "
+               "(9502, 1, 1, 251, 20, 'sell', '250.00', '0.00', '10.00', '25.00000000', 'CNY', '2026-09-05 10:00:00')") == 0);
+    assert(ledger_reverse_tx(pool, user_id, 9501) == 0);
+    assert(csilk_db_exec(pool, "DELETE FROM transactions WHERE id=9501") == 0);
+    fb_r = csilk_db_query_param_json(
+        pool, "SELECT quantity, cost_basis FROM assets WHERE id=251", (const char*[]){NULL});
+    assert(fb_r && csilk_json_array_size(fb_r) == 1);
+    assert(fabs(db_get_num(csilk_json_array_get(fb_r, 0), "quantity") - 75.0) < 1e-6);
+    assert(fabs(db_get_num(csilk_json_array_get(fb_r, 0), "cost_basis") - 750.0) < 1e-4);
+    csilk_json_free(fb_r);
+
+    assert(csilk_db_exec(pool, "UPDATE assets SET quantity='0', cost_basis='0', current_value='0' WHERE id=251") == 0);
+    assert(csilk_db_exec(
+               pool,
+               "INSERT INTO transactions (id, user_id, ledger_id, asset_id, category_id, "
+               "transaction_type, amount, fee, price_per_unit, quantity, currency, transaction_date) "
+               "VALUES (9503, 1, 1, 251, 20, 'sell', '100.00', '0.00', '10.00', '10.00000000', 'CNY', '2026-09-06 10:00:00')") == 0);
+    assert(ledger_reverse_tx(pool, user_id, 9502) == 0);
+    fb_r = csilk_db_query_param_json(
+        pool, "SELECT quantity, cost_basis FROM assets WHERE id=251", (const char*[]){NULL});
+    assert(fb_r && csilk_json_array_size(fb_r) == 1);
+    assert(fabs(db_get_num(csilk_json_array_get(fb_r, 0), "quantity") - 25.0) < 1e-6);
+    assert(fabs(db_get_num(csilk_json_array_get(fb_r, 0), "cost_basis") - 250.0) < 1e-4);
+    csilk_json_free(fb_r);
+
     printf("=== All Ledger Rebuild Checkpoint Tests Passed! ===\n");
     return 0;
 }
