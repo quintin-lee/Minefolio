@@ -711,8 +711,13 @@ market_usecase_update_exchange_rate(void*                             pool,
 
     char rate_str[64];
     decimal_to_string_fixed(rate_d, 6, rate_str, sizeof(rate_str));
-    exchange_rate_set_decimal(cmd->currency, rate_d);
-    mf_market_repo_save_exchange_rate_str(pool, cmd->currency, rate_str);
+    int history_rc = exchange_rate_set_decimal(cmd->currency, rate_d);
+    int override_rc = mf_market_repo_save_exchange_rate_str(pool, cmd->currency, rate_str);
+    if (history_rc != 0 || override_rc != 0) {
+        out_res->code = 500;
+        snprintf(out_res->message, sizeof(out_res->message), "保存汇率失败");
+        return -1;
+    }
 
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "ok");
