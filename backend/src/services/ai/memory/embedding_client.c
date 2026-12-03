@@ -2,6 +2,7 @@
 #include "common/http_safety.h"
 #include "services/ai/model/provider.h"
 #include "csilk/csilk.h"
+#include <ctype.h>
 #include <curl/curl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -177,14 +178,171 @@ ends_with_str(const char* s, const char* suffix)
     return sl >= su && strcmp(s + sl - su, suffix) == 0;
 }
 
+static bool
+contains_ci(const char* hay, const char* needle)
+{
+    if (!hay || !needle || !needle[0]) {
+        return false;
+    }
+    size_t nlen = strlen(needle);
+    for (const char* p = hay; *p; p++) {
+        size_t i = 0;
+        while (i < nlen && p[i] &&
+               tolower((unsigned char)p[i]) == tolower((unsigned char)needle[i])) {
+            i++;
+        }
+        if (i == nlen) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void
+ai_embedding_build_url(const char* base_url, char* url_out, size_t url_cap)
+{
+    if (!url_out || url_cap == 0) {
+        return;
+    }
+    url_out[0] = '\0';
+    if (!base_url || !base_url[0]) {
+        return;
+    }
+
+    char base[512];
+    snprintf(base, sizeof(base), "%s", base_url);
+    size_t blen = strlen(base);
+    while (blen > 0 && base[blen - 1] == '/') {
+        base[--blen] = '\0';
+    }
+    if (blen == 0) {
+        return;
+    }
+
+    if (ends_with_str(base, "/embeddings")) {
+        snprintf(url_out, url_cap, "%s", base);
+        return;
+    }
+    if (ends_with_str(base, "/chat/completions")) {
+        blen -= strlen("/chat/completions");
+        base[blen] = '\0';
+    } else if (ends_with_str(base, "/messages")) {
+        blen -= strlen("/messages");
+        base[blen] = '\0';
+    }
+
+    const char* scheme = strstr(base, "://");
+    if (scheme && !strchr(scheme + 3, '/')) {
+        snprintf(url_out, url_cap, "%s/v1/embeddings", base);
+    } else {
+        snprintf(url_out, url_cap, "%s/embeddings", base);
+    }
+}
+
+bool
+ai_embedding_needs_nvidia_input_type(const char* base_url, const char* model)
+{
+    if (!model || !model[0]) {
+        return false;
+    }
+    if (strncasecmp(model, "nvidia/", 7) == 0) {
+        return true;
+    }
+    if ((contains_ci(model, "nv-embed") || contains_ci(model, "nemotron")) &&
+        contains_ci(base_url, "nvidia.com")) {
+        return true;
+    }
+    return false;
+}
+
+static void
+sanitize_error_snippet(const char* src, char* dst, size_t dst_cap)
+{
+    if (!dst || dst_cap == 0) {
+        return;
+    }
+    dst[0] = '\0';
+    if (!src) {
+        return;
+    }
+    while (*src && (*src == ' ' || *src == '\t' || *src == '\r' || *src == '\n')) {
+        src++;
+    }
+    size_t out_i = 0;
+    bool   prev_space = false;
+    for (const char* p = src; *p && out_i + 1 < dst_cap; p++) {
+        unsigned char c = (unsigned char)*p;
+        if (c == '\r' || c == '\n' || c == '\t' || c == ' ') {
+            if (!prev_space && out_i > 0) {
+                dst[out_i++] = ' ';
+                prev_space = true;
+            }
+        } else if (c >= 0x20 && c != 0x7f) {
+            dst[out_i++] = (char)c;
+            prev_space = false;
+        }
+    }
+    while (out_i > 0 && dst[out_i - 1] == ' ') {
+        out_i--;
+    }
+    dst[out_i] = '\0';
+}
+
+void
+ai_embedding_format_http_error(long        http_code,
+                               const char* resp_body,
+                               char*       err_buf,
+                               size_t      err_sz)
+{
+    if (!err_buf || err_sz == 0) {
+        return;
+    }
+    char detail[144] = {0};
+    if (resp_body && resp_body[0]) {
+        csilk_json_t* err_json = csilk_json_parse(resp_body);
+        if (err_json) {
+            const char*         msg = NULL;
+            const csilk_json_t* err_obj = csilk_json_get(err_json, "error");
+            if (err_obj && csilk_json_is_object(err_obj)) {
+                msg = csilk_json_get_string(err_obj, "message");
+            }
+            if (!msg || !msg[0]) {
+                msg = csilk_json_get_string(err_json, "error");
+            }
+            if (!msg || !msg[0]) {
+                msg = csilk_json_get_string(err_json, "detail");
+            }
+            if (!msg || !msg[0]) {
+                msg = csilk_json_get_string(err_json, "message");
+            }
+            if (!msg || !msg[0]) {
+                msg = csilk_json_get_string(err_json, "title");
+            }
+            if (msg && msg[0]) {
+                sanitize_error_snippet(msg, detail, sizeof(detail));
+            }
+            csilk_json_free(err_json);
+        }
+        if (!detail[0]) {
+            sanitize_error_snippet(resp_body, detail, sizeof(detail));
+        }
+    }
+    if (detail[0]) {
+        snprintf(err_buf, err_sz, "embedding HTTP %ld: %s", http_code, detail);
+    } else {
+        snprintf(err_buf, err_sz, "embedding HTTP %ld", http_code);
+    }
+}
+
 int
-ai_embedding_generate(const ai_embedding_endpoint_t* ep,
-                      const char*                    text,
-                      int                            timeout_ms,
-                      float**                        out_vec,
-                      size_t*                        out_dim,
-                      char*                          err_buf,
-                      size_t                         err_sz)
+ai_embedding_generate_ex(const ai_embedding_endpoint_t* ep,
+                         const char*                    text,
+                         const char*                    input_type,
+                         int                            timeout_ms,
+                         float**                        out_vec,
+                         size_t*                        out_dim,
+                         char*                          err_buf,
+                         size_t                         err_sz)
 {
     if (out_vec) {
         *out_vec = NULL;
@@ -217,17 +375,13 @@ ai_embedding_generate(const ai_embedding_endpoint_t* ep,
         return -1;
     }
 
-    char base[512];
-    snprintf(base, sizeof(base), "%s", ep->base_url);
-    size_t blen = strlen(base);
-    while (blen > 0 && base[blen - 1] == '/') {
-        base[--blen] = '\0';
-    }
     char url[640];
-    if (ends_with_str(base, "/embeddings")) {
-        snprintf(url, sizeof(url), "%s", base);
-    } else {
-        snprintf(url, sizeof(url), "%s/embeddings", base);
+    ai_embedding_build_url(ep->base_url, url, sizeof(url));
+    if (!url[0]) {
+        if (err_buf && err_sz > 0) {
+            snprintf(err_buf, err_sz, "embedding base URL empty");
+        }
+        return -1;
     }
 
     bool allow_local = ep->is_local || ai_provider_allow_local(ep->provider_id);
@@ -242,7 +396,17 @@ ai_embedding_generate(const ai_embedding_endpoint_t* ep,
 
     csilk_json_t* req = csilk_json_object();
     csilk_json_add_string(req, "model", ep->model);
-    csilk_json_add_string(req, "input", text);
+    if (ai_embedding_needs_nvidia_input_type(ep->base_url, ep->model)) {
+        csilk_json_t* inp = csilk_json_array();
+        csilk_json_array_append(inp, csilk_json_string_new(text));
+        csilk_json_add_array(req, "input", inp);
+        csilk_json_add_string(
+            req, "input_type", (input_type && input_type[0]) ? input_type : "passage");
+        csilk_json_add_string(req, "encoding_format", "float");
+        csilk_json_add_string(req, "truncate", "END");
+    } else {
+        csilk_json_add_string(req, "input", text);
+    }
     size_t req_len = 0;
     char*  req_json = csilk_json_serialize(req, &req_len);
     csilk_json_free(req);
@@ -295,14 +459,17 @@ ai_embedding_generate(const ai_embedding_endpoint_t* ep,
 
     if (crc != CURLE_OK || resp_buf.overflow || http_code < 200 || http_code >= 300 ||
         !resp_buf.data) {
+        char log_err[256] = {0};
+        if (crc != CURLE_OK) {
+            snprintf(log_err, sizeof(log_err), "embedding curl error: %s", curl_easy_strerror(crc));
+        } else if (resp_buf.overflow) {
+            snprintf(log_err, sizeof(log_err), "embedding response exceeded limit");
+        } else {
+            ai_embedding_format_http_error(http_code, resp_buf.data, log_err, sizeof(log_err));
+        }
+        CSILK_LOG_W("ai_embedding: POST %s model=%s failed (%s)", url, ep->model, log_err);
         if (err_buf && err_sz > 0) {
-            if (crc != CURLE_OK) {
-                snprintf(err_buf, err_sz, "embedding curl error: %s", curl_easy_strerror(crc));
-            } else if (resp_buf.overflow) {
-                snprintf(err_buf, err_sz, "embedding response exceeded limit");
-            } else {
-                snprintf(err_buf, err_sz, "embedding HTTP %ld", http_code);
-            }
+            snprintf(err_buf, err_sz, "%s", log_err);
         }
         free(resp_buf.data);
         return -1;
@@ -353,4 +520,17 @@ ai_embedding_generate(const ai_embedding_endpoint_t* ep,
     *out_vec = vec;
     *out_dim = dim;
     return 0;
+}
+
+int
+ai_embedding_generate(const ai_embedding_endpoint_t* ep,
+                      const char*                    text,
+                      int                            timeout_ms,
+                      float**                        out_vec,
+                      size_t*                        out_dim,
+                      char*                          err_buf,
+                      size_t                         err_sz)
+{
+    return ai_embedding_generate_ex(
+        ep, text, "passage", timeout_ms, out_vec, out_dim, err_buf, err_sz);
 }

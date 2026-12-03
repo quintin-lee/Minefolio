@@ -604,6 +604,63 @@ test_distill_parse_and_episodic_session_search(csilk_db_pool_t* pool)
     printf("  [OK] distill parsing & search_past_sessions passed\n");
 }
 
+static void
+test_embedding_url_nvidia_and_http_error(void)
+{
+    char url[640];
+    ai_embedding_build_url("https://integrate.api.nvidia.com/v1", url, sizeof(url));
+    assert(strcmp(url, "https://integrate.api.nvidia.com/v1/embeddings") == 0);
+
+    ai_embedding_build_url("https://integrate.api.nvidia.com/v1/", url, sizeof(url));
+    assert(strcmp(url, "https://integrate.api.nvidia.com/v1/embeddings") == 0);
+
+    ai_embedding_build_url("https://integrate.api.nvidia.com", url, sizeof(url));
+    assert(strcmp(url, "https://integrate.api.nvidia.com/v1/embeddings") == 0);
+
+    ai_embedding_build_url("https://api.example.com/v1/chat/completions", url, sizeof(url));
+    assert(strcmp(url, "https://api.example.com/v1/embeddings") == 0);
+
+    ai_embedding_build_url("https://api.example.com/v1/messages", url, sizeof(url));
+    assert(strcmp(url, "https://api.example.com/v1/embeddings") == 0);
+
+    ai_embedding_build_url("https://api.example.com/v1/embeddings", url, sizeof(url));
+    assert(strcmp(url, "https://api.example.com/v1/embeddings") == 0);
+
+    ai_embedding_build_url("https://ark.cn-beijing.volces.com/api/v3", url, sizeof(url));
+    assert(strcmp(url, "https://ark.cn-beijing.volces.com/api/v3/embeddings") == 0);
+
+    assert(ai_embedding_needs_nvidia_input_type("https://integrate.api.nvidia.com/v1",
+                                                "nvidia/nemotron-3.5-embed-8b") == true);
+    assert(ai_embedding_needs_nvidia_input_type("https://integrate.api.nvidia.com/v1",
+                                                "nvidia/nv-embedqa-e5-v5") == true);
+    assert(ai_embedding_needs_nvidia_input_type("https://integrate.api.nvidia.com/v1",
+                                                "nvidia/llama-3.2-nv-embedqa-1b-v2") == true);
+    assert(ai_embedding_needs_nvidia_input_type("https://integrate.api.nvidia.com/v1",
+                                                "baai/bge-m3") == false);
+    assert(ai_embedding_needs_nvidia_input_type("https://api.openai.com/v1",
+                                                "text-embedding-3-small") == false);
+    assert(ai_embedding_needs_nvidia_input_type("http://127.0.0.1:11434/v1", "bge-m3") == false);
+
+    char err[256];
+    ai_embedding_format_http_error(
+        404, "{\"error\":{\"message\":\"Function not found\"}}", err, sizeof(err));
+    assert(strstr(err, "embedding HTTP 404: Function not found") != NULL);
+
+    ai_embedding_format_http_error(404, "{\"detail\":\"Not Found\"}", err, sizeof(err));
+    assert(strstr(err, "embedding HTTP 404: Not Found") != NULL);
+
+    ai_embedding_format_http_error(400, "{\"title\":\"Bad Request\"}", err, sizeof(err));
+    assert(strstr(err, "embedding HTTP 400: Bad Request") != NULL);
+
+    ai_embedding_format_http_error(502, "Bad\nGateway", err, sizeof(err));
+    assert(strstr(err, "embedding HTTP 502: Bad Gateway") != NULL);
+
+    ai_embedding_format_http_error(404, NULL, err, sizeof(err));
+    assert(strcmp(err, "embedding HTTP 404") == 0);
+
+    printf("  [OK] embedding URL normalization, NVIDIA detection & HTTP error format passed\n");
+}
+
 int
 main(void)
 {
@@ -617,6 +674,7 @@ main(void)
     test_outbox_coalescing_bulk_reindex_and_archive_expired(pool);
     test_v054_memory_refs_persistence(pool);
     test_distill_parse_and_episodic_session_search(pool);
+    test_embedding_url_nvidia_and_http_error();
 
     csilk_db_pool_free(pool);
     unlink(TEST_DB_PATH);

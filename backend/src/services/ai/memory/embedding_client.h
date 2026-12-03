@@ -51,7 +51,38 @@ bool ai_embedding_allowed_for_privacy(ai_privacy_mode_t              mode,
                                       const ai_embedding_endpoint_t* ep);
 
 /**
- * @brief 生成单段文本的向量表示（调用方负责 free(*out_vec)）
+ * @brief 规范化 Embedding 请求 URL（补全缺少的 /v1、剥离 /chat/completions 或 /messages 后缀并拼接 /embeddings）
+ */
+void ai_embedding_build_url(const char* base_url, char* url_out, size_t url_cap);
+
+/**
+ * @brief 判断给定端点/模型是否需要 NVIDIA NIM 非对称检索字段 (input_type / truncate)
+ */
+bool ai_embedding_needs_nvidia_input_type(const char* base_url, const char* model);
+
+/**
+ * @brief 格式化上游 HTTP 错误（提取 JSON 中的 error.message / detail / message / title，截断并清洗换行）
+ */
+void ai_embedding_format_http_error(long        http_code,
+                                    const char* resp_body,
+                                    char*       err_buf,
+                                    size_t      err_sz);
+
+/**
+ * @brief 生成单段文本的向量表示，支持显式指定 input_type（"query" / "passage"，调用方负责 free(*out_vec)）
+ * @return 0 成功，-1 失败（err_buf 写入原因）
+ */
+int ai_embedding_generate_ex(const ai_embedding_endpoint_t* ep,
+                             const char*                    text,
+                             const char*                    input_type,
+                             int                            timeout_ms,
+                             float**                        out_vec,
+                             size_t*                        out_dim,
+                             char*                          err_buf,
+                             size_t                         err_sz);
+
+/**
+ * @brief 生成单段文本的向量表示（默认 input_type = "passage"，调用方负责 free(*out_vec)）
  * @return 0 成功，-1 失败（err_buf 写入原因）
  */
 int ai_embedding_generate(const ai_embedding_endpoint_t* ep,
