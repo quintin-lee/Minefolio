@@ -102,7 +102,10 @@ describe('sync payload parsing', () => {
 
     await engine().syncNow()
 
-    expect(dailyExpensesApi.create).toHaveBeenCalledWith({})
+    expect(dailyExpensesApi.create).toHaveBeenCalledWith(
+      {},
+      { headers: { 'Idempotency-Key': 'sync:daily_expenses:1' } },
+    )
   })
 
   it('tolerates malformed, empty and null remote_payload values on load', () => {

@@ -54,6 +54,7 @@ const CONFLICT_CODE = 1004
 /** 不标冲突、直接放弃队列项并提示用户的校验/权限类业务码 */
 const VALIDATION_CODES = new Set([1002, 1003, 2001])
 const SYNC_STATE_EVENT = 'minefolio:sync-state-changed'
+const SYNC_OWNER_KEY = 'minefolio_sync_owner_id'
 
 // 各 API 模块的 create/update 入参是具体 Input 类型，运行时接收宽松 payload；
 // 这里保持 any 映射，避免把具体 DTO 类型强行收窄成 SyncApi 造成类型不兼容。
@@ -309,6 +310,16 @@ export class SyncEngine {
     this.pushErrors = []
     resetLocalDb()
     this.emitStateChanged()
+  }
+
+  /** 本地离线库归属用户；切换账号时清空旧账号数据，避免未同步队列跨账号推送 */
+  adoptOwner(userId: number): void {
+    if (!userId || typeof localStorage === 'undefined') return
+    const prev = Number(localStorage.getItem(SYNC_OWNER_KEY) || 0)
+    if (prev > 0 && prev !== userId) {
+      this.reset()
+    }
+    localStorage.setItem(SYNC_OWNER_KEY, String(userId))
   }
 
   getState(): SyncStateSnapshot {
@@ -581,8 +592,13 @@ export class SyncEngine {
       const itemLedgerId = Number(fresh.ledger_id || item.ledger_id || 0)
       const payload = parsePayload(fresh.payload)
       // 账本为入队时快照，不读取当前活跃账本
-      const config =
-        itemLedgerId > 0 ? { headers: { 'X-Ledger-Id': String(itemLedgerId) } } : undefined
+      const headers: Record<string, string> = {}
+      if (itemLedgerId > 0) headers['X-Ledger-Id'] = String(itemLedgerId)
+      // 稳定幂等键：队列项 id 在重试间不变，服务端据此去重已落库但响应丢失的创建请求
+      if (operation === 'create') {
+        headers['Idempotency-Key'] = `sync:${item.table_name}:${item.id}`
+      }
+      const config = Object.keys(headers).length > 0 ? { headers } : undefined
       try {
         let effectiveId = recordId
         if (operation === 'create') {

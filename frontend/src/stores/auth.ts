@@ -191,6 +191,15 @@ export const useAuthStore = defineStore('auth', () => {
   async function fetchUser() {
     const res = await authApi.me()
     user.value = res
+    if (__IS_MOBILE__) {
+      try {
+        // 本地离线库跟随账号归属：同账号登录保留未同步队列，切换账号时才清空
+        const { useSyncStore } = await import('./sync')
+        useSyncStore().adoptOwner(res.id)
+      } catch {
+        // 同步模块不可用不影响在线登录
+      }
+    }
   }
 
   /**
@@ -279,7 +288,6 @@ export const useAuthStore = defineStore('auth', () => {
         { useMarketStore },
         { useNotificationStore },
         { resetFinancialEntities },
-        syncMod,
       ] = await Promise.all([
         import('./chat'),
         import('./ledger'),
@@ -287,7 +295,6 @@ export const useAuthStore = defineStore('auth', () => {
         import('./market'),
         import('./notification'),
         import('@/composables/useFinancialEntities'),
-        __IS_MOBILE__ ? import('./sync') : Promise.resolve(null),
       ])
       if (logoutEpoch !== authSessionEpoch) return
       useChatStore().resetState()
@@ -296,7 +303,8 @@ export const useAuthStore = defineStore('auth', () => {
       useMarketStore().reset()
       useNotificationStore().reset()
       resetFinancialEntities()
-      syncMod?.useSyncStore().reset()
+      // 不在此处删除本地离线库：其中可能包含尚未同步的队列；
+      // 同账号重新登录会保留并继续推送，切换账号由 adoptOwner() 负责清空
     } catch {
       // 清理失败不影响登出主流程
     }

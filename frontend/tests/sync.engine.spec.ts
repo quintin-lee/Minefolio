@@ -151,7 +151,7 @@ describe('SyncEngine', () => {
     ;(dailyExpensesApi.create as any).mockResolvedValueOnce({ id: 104 })
     await engine().syncNow()
     expect(dailyExpensesApi.create).toHaveBeenCalledWith(expect.objectContaining({ amount: 10 }), {
-      headers: { 'X-Ledger-Id': '2' },
+      headers: { 'X-Ledger-Id': '2', 'Idempotency-Key': 'sync:daily_expenses:1' },
     })
   })
 
@@ -206,7 +206,10 @@ describe('SyncEngine', () => {
 
     expect(rowsFrom(query('SELECT id FROM assets WHERE id = 88')).length).toBe(1)
     expect(rowsFrom(query('SELECT id FROM daily_expenses WHERE asset_id = 88')).length).toBe(1)
-    expect(dailyExpensesApi.create).toHaveBeenCalledWith(expect.objectContaining({ asset_id: 88 }))
+    expect(dailyExpensesApi.create).toHaveBeenCalledWith(
+      expect.objectContaining({ asset_id: 88 }),
+      { headers: { 'Idempotency-Key': 'sync:daily_expenses:3' } },
+    )
     const earlier = rowsFrom(
       query('SELECT payload FROM sync_queue WHERE conflict = 1 AND record_id = 1'),
     )
@@ -263,7 +266,9 @@ describe('SyncEngine', () => {
     expect(rowsFrom(query('SELECT category_id FROM assets WHERE id = 9003'))[0].category_id).toBe(
       123,
     )
-    expect(assetsApi.create).toHaveBeenCalledWith(expect.objectContaining({ category_id: 123 }))
+    expect(assetsApi.create).toHaveBeenCalledWith(expect.objectContaining({ category_id: 123 }), {
+      headers: { 'Idempotency-Key': 'sync:assets:3' },
+    })
     const earlier = rowsFrom(
       query('SELECT payload FROM sync_queue WHERE conflict = 1 AND record_id = 1'),
     )
@@ -284,6 +289,7 @@ describe('SyncEngine', () => {
 
     expect(dailyExpensesApi.create).toHaveBeenCalledWith(
       expect.objectContaining({ tags: [456, 7] }),
+      { headers: { 'Idempotency-Key': 'sync:daily_expenses:2' } },
     )
     expect(rowsFrom(query('SELECT id FROM tags WHERE id = 456')).length).toBe(1)
   })
@@ -326,6 +332,7 @@ describe('SyncEngine', () => {
           { id: 7, name: '已有标签', color: '#3b82f6' },
         ],
       }),
+      { headers: { 'Idempotency-Key': 'sync:daily_expenses:2' } },
     )
   })
 })

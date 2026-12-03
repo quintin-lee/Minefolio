@@ -105,6 +105,11 @@ export const useSyncStore = defineStore('sync', () => {
     syncFromEngine()
   }
 
+  function adoptOwner(userId: number): void {
+    engine.adoptOwner(userId)
+    syncFromEngine()
+  }
+
   return {
     queue,
     syncing,
@@ -123,5 +128,6 @@ export const useSyncStore = defineStore('sync', () => {
     subscribeSyncEngine,
     clearPushErrors,
     reset,
+    adoptOwner,
   }
 })
