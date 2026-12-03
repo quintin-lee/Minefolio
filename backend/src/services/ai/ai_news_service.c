@@ -14,6 +14,7 @@
 #include "services/ai/trace/trace.h"
 #include "services/ai_service.h"
 #include "application/ai/config_provider.h"
+#include "application/notification/usecases.h"
 #include "common/db.h"
 #include "domain/ai/rules.h"
 #include <stdatomic.h>
@@ -666,6 +667,26 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
                         id_str,
                         uid_str,
                         NULL});
+
+    {
+        char dedup_key[96];
+        snprintf(dedup_key,
+                 sizeof(dedup_key),
+                 "market_pulse:%lld:%s",
+                 (long long)(ledger_id > 0 ? ledger_id : 0),
+                 date_str);
+        notification_emit_cmd_t ncmd = {
+            .user_id = user_id,
+            .ledger_id = ledger_id,
+            .category = "market_pulse",
+            .severity = "info",
+            .title = title_buf,
+            .content = summary_buf[0] ? summary_buf : "今日市场脉搏分析报告已生成，点击查看详情。",
+            .action_url = "/news",
+            .dedup_key = dedup_key,
+        };
+        notification_usecase_emit(pool, &ncmd, NULL);
+    }
 
     free(res.final_content);
     free(holdings_snapshot_str);

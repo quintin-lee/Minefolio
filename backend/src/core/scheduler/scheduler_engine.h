@@ -48,6 +48,16 @@ typedef struct {
     int (*run_insight_digest)(void* pool);
     /** outbox 提交后通知长轮询网关等待者 */
     void (*notify_pushed)(void);
+    /** 发射站内消息（user_id>0 发给指定用户；user_id<=0 发给所有活跃管理员） */
+    int (*emit_notification)(void*       pool,
+                             int64_t     user_id,
+                             int64_t     ledger_id,
+                             const char* category,
+                             const char* severity,
+                             const char* title,
+                             const char* content,
+                             const char* action_url,
+                             const char* dedup_key);
 } scheduler_push_hooks_t;
 
 /**

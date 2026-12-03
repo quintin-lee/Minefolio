@@ -1,5 +1,6 @@
 #include "services/market/market_scheduler.h"
 #include "application/market/usecases.h"
+#include "application/notification/usecases.h"
 #include "services/market/exchange_rate_service.h"
 #include "services/market/quote_engine.h"
 #include "services/ai/tools/mcp/mcp_stdio_pool.h"
@@ -87,6 +88,8 @@ check_and_trigger_dca_plans(csilk_db_pool_t* pool, struct tm* tm_now)
         csilk_json_t* plan = csilk_json_array_get(plans, i);
         int64_t       plan_id = (int64_t)db_get_int(plan, "id");
         int64_t       user_id = (int64_t)db_get_int(plan, "user_id");
+        int64_t       ledger_id = (int64_t)db_get_int(plan, "ledger_id");
+        const char*   plan_name = csilk_json_get_string(plan, "name");
         const char*   freq = csilk_json_get_string(plan, "frequency");
         int           dop = (int)db_get_int(plan, "day_of_period");
         double        amount = db_get_num(plan, "amount");
@@ -115,6 +118,26 @@ check_and_trigger_dca_plans(csilk_db_pool_t* pool, struct tm* tm_now)
                     (long long)new_exec_id,
                     (long long)plan_id,
                     today_str);
+
+                char content[384];
+                snprintf(content,
+                         sizeof(content),
+                         "定投计划「%s」今日到期，计划投入 ¥%.2f，请前往定投计划确认执行。",
+                         (plan_name && plan_name[0]) ? plan_name : "未命名定投计划",
+                         amount);
+                char dedup_key[96];
+                snprintf(dedup_key, sizeof(dedup_key), "dca:%lld:%s", (long long)plan_id, today_str);
+                notification_emit_cmd_t ncmd = {
+                    .user_id = user_id,
+                    .ledger_id = ledger_id,
+                    .category = "dca",
+                    .severity = "info",
+                    .title = "定投计划今日到期",
+                    .content = content,
+                    .action_url = "/plans",
+                    .dedup_key = dedup_key,
+                };
+                notification_usecase_emit(pool, &ncmd, NULL);
             }
         }
     }
@@ -226,6 +249,7 @@ scheduler_loop(void* arg)
     time_t last_nightly_time = 0;
     int    last_dca_check_day = -1;
     int    last_news_check_day = -1;
+    int    last_notif_purge_day = -1;
     time_t last_indices_sync = 0;
     time_t last_fx_sync = 0;
 
@@ -250,6 +274,18 @@ scheduler_loop(void* arg)
                     break;
                 }
             } else if (stopped) {
+                break;
+            }
+        }
+
+        /* 每日自动清理过期站内消息（已读超 30 天 / 未读超 90 天） */
+        if (g_pool && tm_now.tm_yday != last_notif_purge_day) {
+            last_notif_purge_day = tm_now.tm_yday;
+            csilk_db_pool_t* pool = g_pool;
+            pthread_mutex_unlock(&g_sched_mutex);
+            notification_usecase_purge_expired(pool, 30, 90);
+            pthread_mutex_lock(&g_sched_mutex);
+            if (!g_sched_running) {
                 break;
             }
         }

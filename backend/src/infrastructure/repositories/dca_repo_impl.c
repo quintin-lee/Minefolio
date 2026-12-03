@@ -507,7 +507,8 @@ mf_dca_repo_plan_delete(void* db_pool, int64_t user_id, int64_t ledger_id, int64
 csilk_json_t*
 mf_dca_repo_plan_list_all_active(void* db_pool)
 {
-    const char* sql = "SELECT id, user_id, target_asset_id, funding_asset_id, name, "
+    const char* sql = "SELECT id, user_id, COALESCE(ledger_id, 0) AS ledger_id, "
+                      "       target_asset_id, funding_asset_id, name, "
                       "       frequency, day_of_period, amount, target_profit_rate, "
                       "       target_total_amount, target_total_periods, status "
                       "FROM dca_plans "

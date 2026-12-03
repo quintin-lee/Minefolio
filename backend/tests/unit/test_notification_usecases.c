@@ -14,6 +14,9 @@
 #include <unistd.h>
 
 #include "application/notification/usecases.h"
+#include "application/account/usecases.h"
+#include "application/ledger/usecases.h"
+#include "application/task/async_task_manager.h"
 #include "common/db.h"
 #include "common/jwt.h"
 #include "common/ledger_utils.h"
@@ -23,8 +26,10 @@
 #include "csilk/csilk.h"
 #include "domain/auth/repository.h"
 #include "domain/notification/rules.h"
+#include "infrastructure/repositories/account_repo_impl.h"
 #include "interfaces/http/controllers/notification_controller.h"
 #include "middlewares/jwt_middleware.h"
+#include "services/market/market_scheduler.h"
 
 static const char* TEST_DB_PATH = "/tmp/test_mf_notifications.db";
 
@@ -218,6 +223,178 @@ test_domain_rules(void)
     mf_notification_rule_sanitize_text("中文测试", out, sizeof(out), 7);
     assert(strcmp(out, "中文") == 0);
     printf("PASS: test_domain_rules\n");
+}
+
+static int
+mock_async_ok_fn(void*   pool,
+                 int64_t task_id,
+                 int64_t user_id,
+                 int64_t ledger_id,
+                 void*   arg,
+                 char**  out_result_json,
+                 char*   err_buf,
+                 size_t  err_cap)
+{
+    (void)pool;
+    (void)task_id;
+    (void)user_id;
+    (void)ledger_id;
+    (void)err_buf;
+    (void)err_cap;
+    int fail = arg ? *(int*)arg : 0;
+    if (fail) {
+        snprintf(err_buf, err_cap, "同步行情超时");
+        return -1;
+    }
+    *out_result_json = strdup("{\"ok\":true}");
+    return 0;
+}
+
+static void
+test_producer_hooks(csilk_db_pool_t* pool,
+                    int64_t          alice_id,
+                    int64_t          alice_lid,
+                    int64_t          bob_id)
+{
+    assert(csilk_db_exec(pool, "DELETE FROM notifications;") == 0);
+
+    /* 1. 共享账本协作：添加成员、修改角色、账户权限变更、移出成员 */
+    ledger_usecase_result_t lres = {0};
+    add_member_cmd_t        add_cmd = {
+               .ledger_id = alice_lid, .user_id = alice_id, .username = "notif_bob", .role = "editor"};
+    assert(ledger_usecase_add_member(pool, &add_cmd, &lres) == 0);
+
+    update_member_cmd_t upd_cmd = {
+        .ledger_id = alice_lid, .user_id = alice_id, .target_user_id = bob_id, .new_role = "viewer"};
+    assert(ledger_usecase_update_member(pool, &upd_cmd, &lres) == 0);
+
+    int64_t def_acc_id = account_find_default(pool, alice_id, alice_lid);
+    if (def_acc_id <= 0) {
+        def_acc_id = account_create_default(pool, alice_id, alice_lid);
+    }
+    assert(def_acc_id > 0);
+    {
+        account_usecase_result_t ares = {0};
+        assert(account_permission_usecase_set(
+                   pool, alice_id, alice_lid, def_acc_id, bob_id, "viewer", 1, 0, &ares) == 0);
+    }
+
+    remove_member_cmd_t rm_cmd = {
+        .ledger_id = alice_lid, .caller_user_id = alice_id, .target_user_id = bob_id};
+    assert(ledger_usecase_remove_member(pool, &rm_cmd, &lres) == 0);
+
+    /* Bob 应收到 3~4 条 ledger 类消息 */
+    csilk_json_t* bob_notifs = NULL;
+    assert(notification_usecase_list(pool, bob_id, 0, "ledger", true, 1, 20, &bob_notifs) == 0);
+    assert(db_get_int(bob_notifs, "total") >= 3);
+    csilk_json_free(bob_notifs);
+
+    /* 2. 定投计划到期提醒 */
+    char a_s[32], al_s[32];
+    snprintf(a_s, sizeof(a_s), "%lld", (long long)alice_id);
+    snprintf(al_s, sizeof(al_s), "%lld", (long long)alice_lid);
+    assert(csilk_db_exec_param(
+               pool,
+               "INSERT INTO categories (user_id, ledger_id, name, type, asset_type) "
+               "VALUES (?, ?, '定投股票', 'asset', 'stock')",
+               (const char*[]){a_s, al_s, NULL}) == 0);
+    csilk_json_t* c_r = csilk_db_query_param_json(
+        pool,
+        "SELECT id FROM categories WHERE user_id = ? AND name = '定投股票' LIMIT 1",
+        (const char*[]){a_s, NULL});
+    char cid_s[32];
+    snprintf(cid_s, sizeof(cid_s), "%lld", (long long)db_get_int(csilk_json_array_get(c_r, 0), "id"));
+    csilk_json_free(c_r);
+
+    assert(csilk_db_exec_param(
+               pool,
+               "INSERT INTO assets (user_id, ledger_id, category_id, name, current_value) "
+               "VALUES (?, ?, ?, '标普ETF', 1000)",
+               (const char*[]){a_s, al_s, cid_s, NULL}) == 0);
+    assert(csilk_db_exec_param(
+               pool,
+               "INSERT INTO assets (user_id, ledger_id, category_id, name, current_value) "
+               "VALUES (?, ?, ?, '招商银行卡', 5000)",
+               (const char*[]){a_s, al_s, cid_s, NULL}) == 0);
+    csilk_json_t* a1r = csilk_db_query_param_json(
+        pool, "SELECT id FROM assets WHERE user_id=? AND name='标普ETF' LIMIT 1", (const char*[]){a_s, NULL});
+    csilk_json_t* a2r = csilk_db_query_param_json(
+        pool, "SELECT id FROM assets WHERE user_id=? AND name='招商银行卡' LIMIT 1", (const char*[]){a_s, NULL});
+    char a1_s[32], a2_s[32];
+    snprintf(a1_s, sizeof(a1_s), "%lld", (long long)db_get_int(csilk_json_array_get(a1r, 0), "id"));
+    snprintf(a2_s, sizeof(a2_s), "%lld", (long long)db_get_int(csilk_json_array_get(a2r, 0), "id"));
+    csilk_json_free(a1r);
+    csilk_json_free(a2r);
+
+    time_t    now = time(NULL);
+    struct tm tm_now;
+    localtime_r(&now, &tm_now);
+    char mday_s[16];
+    snprintf(mday_s, sizeof(mday_s), "%d", tm_now.tm_mday);
+    assert(csilk_db_exec_param(
+               pool,
+               "INSERT INTO dca_plans (user_id, target_asset_id, funding_asset_id, ledger_id, "
+               "name, frequency, day_of_period, amount, status) "
+               "VALUES (?, ?, ?, ?, '每周定投标普', 'monthly', ?, 1000, 'active')",
+               (const char*[]){a_s, a1_s, a2_s, al_s, mday_s, NULL}) == 0);
+
+    market_scheduler_check_and_trigger_dca(pool, &tm_now);
+    csilk_json_t* dca_notifs = NULL;
+    assert(notification_usecase_list(pool, alice_id, 0, "dca", true, 1, 10, &dca_notifs) == 0);
+    assert(db_get_int(dca_notifs, "total") == 1);
+    csilk_json_free(dca_notifs);
+
+    /* 3. 异步长任务完成/失败通知（且跳过 im_chat） */
+    assert(mf_async_task_manager_init(pool, 2) == 0);
+    int fail_0 = 0, fail_1 = 1;
+    assert(mf_async_task_submit(pool,
+                                alice_id,
+                                alice_lid,
+                                "asset_sync_all",
+                                "test:sync:ok",
+                                "同步",
+                                mock_async_ok_fn,
+                                &fail_0,
+                                NULL,
+                                NULL) > 0);
+    assert(mf_async_task_submit(pool,
+                                alice_id,
+                                alice_lid,
+                                "import_csv",
+                                "test:imp:fail",
+                                "导入",
+                                mock_async_ok_fn,
+                                &fail_1,
+                                NULL,
+                                NULL) > 0);
+    assert(mf_async_task_submit(pool,
+                                alice_id,
+                                0,
+                                "im_chat",
+                                "test:im:skip",
+                                "chat",
+                                mock_async_ok_fn,
+                                &fail_0,
+                                NULL,
+                                NULL) > 0);
+
+    for (int i = 0; i < 60; i++) {
+        csilk_json_t* t_chk = NULL;
+        assert(notification_usecase_list(pool, alice_id, 0, "task", false, 1, 10, &t_chk) == 0);
+        int64_t cnt = db_get_int(t_chk, "total");
+        csilk_json_free(t_chk);
+        if (cnt >= 2) {
+            break;
+        }
+        usleep(20000);
+    }
+    mf_async_task_manager_shutdown();
+
+    csilk_json_t* task_notifs = NULL;
+    assert(notification_usecase_list(pool, alice_id, 0, "task", false, 1, 10, &task_notifs) == 0);
+    assert(db_get_int(task_notifs, "total") == 2);
+    csilk_json_free(task_notifs);
+    printf("PASS: test_producer_hooks\n");
 }
 
 int
@@ -453,6 +630,9 @@ main(void)
     stop_http_srv(&h);
     free(jwt_a);
     free(jwt_b);
+
+    test_producer_hooks(pool, alice_id, alice_lid, bob_id);
+
     csilk_db_pool_free(pool);
     unlink_db();
 

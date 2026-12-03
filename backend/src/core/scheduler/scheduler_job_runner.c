@@ -809,6 +809,59 @@ mf_sched_run_job_task(void* arg)
 
     free(log_buf);
 
+    /* 5.5 同步写入站内消息中心（智能默认策略）：
+     * - 用户自定义任务（非 silent_db 且未跳过）：发给任务所属用户；
+     * - 系统内置任务：db_auto_backup 无论成功/失败发给管理员；其余高频静默任务仅失败时告警管理员。 */
+    if (mf_sched_get_push_hooks()->emit_notification && strcmp(run_status, "skipped") != 0) {
+        bool is_sys_builtin = (job_type && strcmp(job_type, "system_builtin") == 0);
+        char dedup_buf[64] = {0};
+        if (log_id > 0) {
+            snprintf(dedup_buf, sizeof(dedup_buf), "sched_log:%lld", (long long)log_id);
+        }
+        if (is_sys_builtin) {
+            bool is_backup = (strcmp(builtin_handler, "db_auto_backup") == 0);
+            bool backup_fail = (is_backup && strstr(output_summary, "失败") != NULL);
+            bool is_failed = (strcmp(run_status, "failed") == 0) || backup_fail;
+            if (is_backup || is_failed) {
+                char ntitle[256];
+                snprintf(ntitle,
+                         sizeof(ntitle),
+                         "%s%s",
+                         (job_name && job_name[0]) ? job_name : "系统内置任务",
+                         is_failed ? "执行失败" : "执行完成");
+                mf_sched_get_push_hooks()->emit_notification(ctx->pool,
+                                                             0,
+                                                             0,
+                                                             "scheduler",
+                                                             is_failed ? "error" : "success",
+                                                             ntitle,
+                                                             output_markdown,
+                                                             is_backup ? "/settings" : "/scheduler",
+                                                             dedup_buf);
+            }
+        } else if (!delivery_channel || strcmp(delivery_channel, "silent_db") != 0) {
+            int64_t target_uid = (ctx->user_id > 0) ? ctx->user_id : job_user_id;
+            if (target_uid > 0) {
+                bool is_failed = (strcmp(run_status, "failed") == 0);
+                char ntitle[256];
+                snprintf(ntitle,
+                         sizeof(ntitle),
+                         "%s%s",
+                         (job_name && job_name[0]) ? job_name : "定时任务",
+                         is_failed ? "执行失败" : "执行完成");
+                mf_sched_get_push_hooks()->emit_notification(ctx->pool,
+                                                             target_uid,
+                                                             0,
+                                                             "scheduler",
+                                                             is_failed ? "error" : "success",
+                                                             ntitle,
+                                                             output_markdown,
+                                                             "/scheduler",
+                                                             dedup_buf);
+            }
+        }
+    }
+
     /* 6. 计算下次运行时间并更新 scheduled_jobs 表
      * （cron_tick 触发时引擎已在抢占时算好 next_run，此处不重复计算） */
     char next_run_buf[64];

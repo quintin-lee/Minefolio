@@ -4,6 +4,7 @@
  */
 
 #include "application/ledger/usecases.h"
+#include "application/notification/usecases.h"
 #include "domain/ledger/rules.h"
 #include "domain/ledger/repository.h"
 #include "infrastructure/repositories/ledger_repo_impl.h"
@@ -313,6 +314,27 @@ ledger_usecase_add_member(void* pool, const add_member_cmd_t* cmd, ledger_usecas
         snprintf(out_res->message,
                  sizeof(out_res->message),
                  "Failed to add member (user may already be in this ledger)");
+    } else if (target_uid != cmd->user_id) {
+        mf_ledger_t ledger = {0};
+        const char* lname = (mf_ledger_repo_get(pool, cmd->ledger_id, &ledger) == 0 && ledger.name[0])
+                                ? ledger.name
+                                : "共享账本";
+        char content[256];
+        snprintf(content,
+                 sizeof(content),
+                 "您已被邀请加入账本「%s」（角色：%s）。",
+                 lname,
+                 target_role);
+        notification_emit_cmd_t ncmd = {
+            .user_id = target_uid,
+            .ledger_id = cmd->ledger_id,
+            .category = "ledger",
+            .severity = "info",
+            .title = "已加入共享账本",
+            .content = content,
+            .action_url = "/dashboard",
+        };
+        notification_usecase_emit(pool, &ncmd, NULL);
     }
     return rc;
 }
@@ -343,6 +365,27 @@ ledger_usecase_update_member(void*                      pool,
     if (rc != 0) {
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "Failed to update member role");
+    } else if (cmd->target_user_id != cmd->user_id) {
+        mf_ledger_t ledger = {0};
+        const char* lname = (mf_ledger_repo_get(pool, cmd->ledger_id, &ledger) == 0 && ledger.name[0])
+                                ? ledger.name
+                                : "共享账本";
+        char content[256];
+        snprintf(content,
+                 sizeof(content),
+                 "您在账本「%s」中的成员角色已变更为 %s。",
+                 lname,
+                 cmd->new_role);
+        notification_emit_cmd_t ncmd = {
+            .user_id = cmd->target_user_id,
+            .ledger_id = cmd->ledger_id,
+            .category = "ledger",
+            .severity = "info",
+            .title = "账本成员角色已更新",
+            .content = content,
+            .action_url = "/dashboard",
+        };
+        notification_usecase_emit(pool, &ncmd, NULL);
     }
     return rc;
 }
@@ -381,6 +424,23 @@ ledger_usecase_remove_member(void*                      pool,
     if (rc != 0) {
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "Failed to remove member");
+    } else if (!is_self) {
+        mf_ledger_t ledger = {0};
+        const char* lname = (mf_ledger_repo_get(pool, cmd->ledger_id, &ledger) == 0 && ledger.name[0])
+                                ? ledger.name
+                                : "共享账本";
+        char content[256];
+        snprintf(content, sizeof(content), "您已被移出账本「%s」。", lname);
+        notification_emit_cmd_t ncmd = {
+            .user_id = cmd->target_user_id,
+            .ledger_id = 0,
+            .category = "ledger",
+            .severity = "warning",
+            .title = "已移出共享账本",
+            .content = content,
+            .action_url = "/dashboard",
+        };
+        notification_usecase_emit(pool, &ncmd, NULL);
     }
     return rc;
 }
@@ -476,6 +536,23 @@ ledger_usecase_join_by_invite(void*                    pool,
         snprintf(out_res->name, sizeof(out_res->name), "%s", ledger.name);
         if (out_ledger_id) {
             *out_ledger_id = ledger.id;
+        }
+        if (ledger.owner_id > 0 && ledger.owner_id != cmd->user_id) {
+            char content[256];
+            snprintf(content,
+                     sizeof(content),
+                     "有新成员通过邀请码加入了账本「%s」，请前往设置确认成员权限。",
+                     ledger.name[0] ? ledger.name : "共享账本");
+            notification_emit_cmd_t ncmd = {
+                .user_id = ledger.owner_id,
+                .ledger_id = ledger.id,
+                .category = "ledger",
+                .severity = "info",
+                .title = "新成员加入账本",
+                .content = content,
+                .action_url = "/settings",
+            };
+            notification_usecase_emit(pool, &ncmd, NULL);
         }
     }
     return rc;

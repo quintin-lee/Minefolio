@@ -1,4 +1,5 @@
 #include "application/task/async_task_manager.h"
+#include "application/notification/usecases.h"
 #include "infrastructure/repositories/async_task_repo_impl.h"
 #include "core/scheduler/scheduler_worker_pool.h"
 #include "common/db.h"
@@ -13,6 +14,7 @@ typedef struct {
     int64_t                    task_id;
     int64_t                    user_id;
     int64_t                    ledger_id;
+    char                       task_type[64];
     mf_async_task_fn_t         fn;
     void*                      arg;
     mf_async_task_cleanup_fn_t cleanup;
@@ -52,6 +54,49 @@ execute_task_worker(void* raw)
     } else {
         mf_async_task_repo_mark_failed(
             item->pool, item->task_id, err_buf[0] ? err_buf : "后台任务执行失败");
+    }
+
+    if (item->user_id > 0 && item->task_type[0] &&
+        strcmp(item->task_type, "im_chat") != 0 &&
+        strcmp(item->task_type, "skill_test") != 0) {
+        const char* label = "后台任务";
+        const char* action_url = "/settings";
+        if (strcmp(item->task_type, "system_backup_create") == 0) {
+            label = "数据库热备份";
+            action_url = "/settings";
+        } else if (strncmp(item->task_type, "asset_sync", 10) == 0 ||
+                   strncmp(item->task_type, "market_", 7) == 0) {
+            label = "行情同步";
+            action_url = "/assets";
+        } else if (strncmp(item->task_type, "import_", 7) == 0 ||
+                   strcmp(item->task_type, "file_parse") == 0) {
+            label = "数据导入";
+            action_url = "/transactions";
+        } else if (strcmp(item->task_type, "receipt_scan") == 0) {
+            label = "小票识别";
+            action_url = "/daily-expenses";
+        } else if (strcmp(item->task_type, "mcp_server_refresh") == 0) {
+            label = "MCP 工具同步";
+            action_url = "/mcp";
+        }
+
+        char title[128];
+        snprintf(title, sizeof(title), "%s%s", label, rc == 0 ? "已完成" : "失败");
+        const char* content =
+            (rc == 0) ? "后台异步任务已处理完成。" : (err_buf[0] ? err_buf : "后台任务执行失败");
+        char dedup_key[64];
+        snprintf(dedup_key, sizeof(dedup_key), "task:%lld", (long long)item->task_id);
+        notification_emit_cmd_t ncmd = {
+            .user_id = item->user_id,
+            .ledger_id = item->ledger_id,
+            .category = "task",
+            .severity = (rc == 0) ? "success" : "error",
+            .title = title,
+            .content = content,
+            .action_url = action_url,
+            .dedup_key = dedup_key,
+        };
+        notification_usecase_emit(item->pool, &ncmd, NULL);
     }
 
     free(result_json);
@@ -178,6 +223,7 @@ mf_async_task_submit(void*                      pool,
     item->task_id = task_id;
     item->user_id = user_id;
     item->ledger_id = ledger_id;
+    snprintf(item->task_type, sizeof(item->task_type), "%s", task_type);
     item->fn = fn;
     item->arg = arg;
     item->cleanup = cleanup;

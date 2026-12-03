@@ -888,6 +888,14 @@ int main(void) {
         assert(rem_dig && db_get_int(csilk_json_array_get(rem_dig, 0), "cnt") == 1);
         csilk_json_free(rem_dig);
 
+        /* 验证每日自动生成同步向 Alice 发射了 2 条 market_pulse 站内消息 */
+        csilk_json_t* notif_cnt = csilk_db_query_param_json(
+            pool,
+            "SELECT COUNT(*) AS cnt FROM notifications WHERE user_id=? AND category='market_pulse'",
+            (const char*[]){ua_s, NULL});
+        assert(notif_cnt && db_get_int(csilk_json_array_get(notif_cnt, 0), "cnt") == 2);
+        csilk_json_free(notif_cnt);
+
         atomic_store(&msrv.stop, 1);
         pthread_join(mtid, NULL);
         ai_config_provider_shutdown();

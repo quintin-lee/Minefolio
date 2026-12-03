@@ -1,4 +1,5 @@
 #include "application/insight/insight_internal.h"
+#include "application/notification/usecases.h"
 
 int
 insight_usecase_evaluate(void*                     pool,
@@ -274,6 +275,24 @@ insight_usecase_run_daily_digest(void* pool, insight_push_enqueue_fn enqueue_fn,
                                 ? mf_insight_days_between_dates(p->last_push_date, today_ymd)
                                 : 9999;
             if (!same_fp || age_days >= 3) {
+                char dedup_key[96];
+                snprintf(dedup_key,
+                         sizeof(dedup_key),
+                         "insight:digest:%lld:%s:%s",
+                         (long long)p->ledger_id,
+                         today_ymd,
+                         fp_hash);
+                notification_emit_cmd_t ncmd = {
+                    .user_id = p->user_id,
+                    .ledger_id = p->ledger_id,
+                    .category = "insight",
+                    .severity = "warning",
+                    .title = "每日财务预警汇总",
+                    .content = body,
+                    .action_url = "/dashboard",
+                    .dedup_key = dedup_key,
+                };
+                notification_usecase_emit(pool, &ncmd, NULL);
                 if (enqueue_fn(pool, p->user_id, "【Minefolio 财务预警汇总】", body, udata) == 0) {
                     mf_insight_repo_mark_pushed(pool, p->user_id, p->ledger_id, today_ymd, fp_hash);
                 }
@@ -315,10 +334,29 @@ insight_usecase_notify_realtime(
                                             fp_hash,
                                             sizeof(fp_hash));
     if (matched_n > 0 && strcmp(fp_hash, pref.last_fingerprints_hash) != 0) {
+        char today_ymd[16];
+        mf_insight_format_date_offset(time(NULL), 0, today_ymd, sizeof(today_ymd));
+        char dedup_key[96];
+        snprintf(dedup_key,
+                 sizeof(dedup_key),
+                 "insight:rt:%lld:%s:%s",
+                 (long long)ledger_id,
+                 today_ymd,
+                 fp_hash);
+        notification_emit_cmd_t ncmd = {
+            .user_id = user_id,
+            .ledger_id = ledger_id,
+            .category = "insight",
+            .severity = "warning",
+            .title = "实时财务异动预警",
+            .content = body,
+            .action_url = "/dashboard",
+            .dedup_key = dedup_key,
+        };
+        notification_usecase_emit(pool, &ncmd, NULL);
+
         insight_push_enqueue_fn eff_enqueue = enqueue_fn ? enqueue_fn : default_realtime_enqueue_fn;
         if (eff_enqueue(pool, user_id, "【Minefolio 实时财务预警】", body, udata) == 0) {
-            char today_ymd[16];
-            mf_insight_format_date_offset(time(NULL), 0, today_ymd, sizeof(today_ymd));
             mf_insight_repo_mark_pushed(pool, user_id, ledger_id, today_ymd, fp_hash);
         }
     }

@@ -1,4 +1,5 @@
 #include "application/account/usecases.h"
+#include "application/notification/usecases.h"
 #include "domain/account/rules.h"
 #include "domain/account/entity.h"
 #include "infrastructure/repositories/account_repo_impl.h"
@@ -755,6 +756,25 @@ account_permission_usecase_list_by_user(void*                     pool,
     return 0;
 }
 
+static void
+notify_account_permission_changed(
+    void* pool, int64_t actor_user_id, int64_t target_user_id, int64_t ledger_id)
+{
+    if (!pool || target_user_id <= 0 || target_user_id == actor_user_id) {
+        return;
+    }
+    notification_emit_cmd_t ncmd = {
+        .user_id = target_user_id,
+        .ledger_id = ledger_id,
+        .category = "ledger",
+        .severity = "info",
+        .title = "账户访问权限已更新",
+        .content = "账本所有者调整了您在共享账本下的账户可见性或脱敏权限配置。",
+        .action_url = "/assets",
+    };
+    notification_usecase_emit(pool, &ncmd, NULL);
+}
+
 int
 account_permission_usecase_set(void*                     pool,
                                int64_t                   user_id,
@@ -782,6 +802,7 @@ account_permission_usecase_set(void*                     pool,
     if (lvl == MF_ACCOUNT_PERM_INHERIT) {
         /* 当设置为 inherit 时，直接删除显式覆盖规则 */
         account_perm_delete(db_pool, ledger_id, account_id, target_user_id);
+        notify_account_permission_changed(db_pool, user_id, target_user_id, ledger_id);
         out_res->code = 0;
         snprintf(out_res->message, sizeof(out_res->message), "ok");
         return 0;
@@ -800,6 +821,7 @@ account_permission_usecase_set(void*                     pool,
         return -1;
     }
 
+    notify_account_permission_changed(db_pool, user_id, target_user_id, ledger_id);
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "ok");
     return 0;
@@ -830,7 +852,9 @@ account_permission_usecase_batch_set(void*                     pool,
         return -1;
     }
 
-    size_t count = csilk_json_array_size(rules_arr);
+    int64_t notified_uids[64] = {0};
+    size_t  notified_cnt = 0;
+    size_t  count = csilk_json_array_size(rules_arr);
     for (size_t i = 0; i < count; i++) {
         const csilk_json_t* rule = csilk_json_array_get(rules_arr, i);
         int64_t             target_uid = db_get_int(rule, "user_id");
@@ -855,6 +879,19 @@ account_permission_usecase_batch_set(void*                     pool,
                                 mask_bal,
                                 mask_acc);
         }
+        bool seen = false;
+        for (size_t k = 0; k < notified_cnt; k++) {
+            if (notified_uids[k] == target_uid) {
+                seen = true;
+                break;
+            }
+        }
+        if (!seen && notified_cnt < 64) {
+            notified_uids[notified_cnt++] = target_uid;
+        }
+    }
+    for (size_t k = 0; k < notified_cnt; k++) {
+        notify_account_permission_changed(db_pool, user_id, notified_uids[k], ledger_id);
     }
 
     out_res->code = 0;
@@ -911,6 +948,10 @@ account_permission_usecase_batch_set_for_user(void*                     pool,
                                 mask_bal,
                                 mask_acc);
         }
+    }
+
+    if (count > 0) {
+        notify_account_permission_changed(db_pool, user_id, target_user_id, ledger_id);
     }
 
     out_res->code = 0;

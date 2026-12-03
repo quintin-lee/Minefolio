@@ -8,6 +8,7 @@
 
 #include "application/ai/im_push_usecases.h"
 #include "application/insight/usecases.h"
+#include "application/notification/usecases.h"
 #include "common/db.h"
 #include "core/scheduler/cron_parser.h"
 #include "core/scheduler/scheduler_engine.h"
@@ -74,6 +75,33 @@ scheduler_engine_notify_pushed_hook(void)
     im_push_usecase_notify_wakeup(0);
 }
 
+static int
+scheduler_engine_emit_notification_hook(void*       pool,
+                                        int64_t     user_id,
+                                        int64_t     ledger_id,
+                                        const char* category,
+                                        const char* severity,
+                                        const char* title,
+                                        const char* content,
+                                        const char* action_url,
+                                        const char* dedup_key)
+{
+    notification_emit_cmd_t cmd = {
+        .user_id = user_id,
+        .ledger_id = ledger_id,
+        .category = category,
+        .severity = severity,
+        .title = title,
+        .content = content,
+        .action_url = action_url,
+        .dedup_key = dedup_key,
+    };
+    if (user_id > 0) {
+        return notification_usecase_emit(pool, &cmd, NULL);
+    }
+    return notification_usecase_emit_admins(pool, &cmd);
+}
+
 void
 scheduler_application_register_push_hooks(void)
 {
@@ -83,6 +111,7 @@ scheduler_application_register_push_hooks(void)
         .seed_builtin_jobs = scheduler_engine_seed_builtin_hook,
         .run_insight_digest = scheduler_engine_insight_digest_hook,
         .notify_pushed = scheduler_engine_notify_pushed_hook,
+        .emit_notification = scheduler_engine_emit_notification_hook,
     };
     scheduler_engine_register_push_hooks(&hooks);
 }
