@@ -130,6 +130,57 @@ ai_config_parse_root(const csilk_json_t* root, ai_config_t* out)
     }
     const char* pm = csilk_json_get_string(root, "privacy_mode");
     snprintf(out->privacy_mode, sizeof(out->privacy_mode), "%s", (pm && pm[0]) ? pm : "full");
+
+    snprintf(out->vector.driver, sizeof(out->vector.driver), "%s", "none");
+    snprintf(out->vector.collection, sizeof(out->vector.collection), "%s", "minefolio_memories");
+    const csilk_json_t* vec = csilk_json_get(root, "vector");
+    if (vec && csilk_json_is_object(vec)) {
+        const char* vdrv = csilk_json_get_string(vec, "driver");
+        const char* vep = csilk_json_get_string(vec, "endpoint");
+        const char* vak = csilk_json_get_string(vec, "api_key");
+        const char* vcol = csilk_json_get_string(vec, "collection");
+        const char* epv = csilk_json_get_string(vec, "embedding_provider");
+        const char* ebu = csilk_json_get_string(vec, "embedding_base_url");
+        const char* eak = csilk_json_get_string(vec, "embedding_api_key");
+        const char* emd = csilk_json_get_string(vec, "embedding_model");
+        const csilk_json_t* edim = csilk_json_get(vec, "embedding_dim");
+
+        if (vdrv && (strcmp(vdrv, "qdrant") == 0 || strcmp(vdrv, "none") == 0)) {
+            snprintf(out->vector.driver, sizeof(out->vector.driver), "%s", vdrv);
+        }
+        if (vep) {
+            snprintf(out->vector.endpoint, sizeof(out->vector.endpoint), "%s", vep);
+        }
+        if (vak) {
+            snprintf(out->vector.api_key, sizeof(out->vector.api_key), "%s", vak);
+        }
+        if (vcol && vcol[0]) {
+            snprintf(out->vector.collection, sizeof(out->vector.collection), "%s", vcol);
+        }
+        if (epv) {
+            snprintf(out->vector.embedding_provider,
+                     sizeof(out->vector.embedding_provider),
+                     "%s",
+                     epv);
+        }
+        if (ebu) {
+            snprintf(out->vector.embedding_base_url,
+                     sizeof(out->vector.embedding_base_url),
+                     "%s",
+                     ebu);
+        }
+        if (eak) {
+            snprintf(
+                out->vector.embedding_api_key, sizeof(out->vector.embedding_api_key), "%s", eak);
+        }
+        if (emd) {
+            snprintf(out->vector.embedding_model, sizeof(out->vector.embedding_model), "%s", emd);
+        }
+        if (edim && csilk_json_is_number(edim)) {
+            int d = (int)csilk_json_number_value(edim);
+            out->vector.embedding_dim = d > 0 ? d : 0;
+        }
+    }
     return 0;
 }
 
@@ -220,6 +271,21 @@ ai_config_save(const char* path, const ai_config_t* cfg)
     csilk_json_add_string(root, "system_prompt", cfg->system_prompt);
     csilk_json_add_string(
         root, "privacy_mode", cfg->privacy_mode[0] ? cfg->privacy_mode : "full");
+    csilk_json_t* vec_obj = csilk_json_object();
+    csilk_json_add_string(
+        vec_obj, "driver", cfg->vector.driver[0] ? cfg->vector.driver : "none");
+    csilk_json_add_string(vec_obj, "endpoint", cfg->vector.endpoint);
+    csilk_json_add_string(vec_obj, "api_key", cfg->vector.api_key);
+    csilk_json_add_string(
+        vec_obj,
+        "collection",
+        cfg->vector.collection[0] ? cfg->vector.collection : "minefolio_memories");
+    csilk_json_add_string(vec_obj, "embedding_provider", cfg->vector.embedding_provider);
+    csilk_json_add_string(vec_obj, "embedding_base_url", cfg->vector.embedding_base_url);
+    csilk_json_add_string(vec_obj, "embedding_api_key", cfg->vector.embedding_api_key);
+    csilk_json_add_string(vec_obj, "embedding_model", cfg->vector.embedding_model);
+    csilk_json_add_int(vec_obj, "embedding_dim", cfg->vector.embedding_dim);
+    csilk_json_add_object(root, "vector", vec_obj);
 
     size_t slen = 0;
     char*  json = csilk_json_serialize(root, &slen);
@@ -290,6 +356,8 @@ ai_config_free(ai_config_t* cfg)
     if (!cfg) {
         return;
     }
+    explicit_bzero(cfg->vector.api_key, sizeof(cfg->vector.api_key));
+    explicit_bzero(cfg->vector.embedding_api_key, sizeof(cfg->vector.embedding_api_key));
     if (cfg->providers) {
         for (int i = 0; i < cfg->provider_count; i++) {
             explicit_bzero(cfg->providers[i].api_key, sizeof(cfg->providers[i].api_key));
@@ -335,4 +403,63 @@ ai_config_default_provider(const ai_config_t* cfg)
         return NULL;
     }
     return ai_config_find_provider(cfg, cfg->default_provider);
+}
+
+void
+ai_vector_config_resolve_effective(const ai_vector_config_t* base, ai_vector_config_t* out)
+{
+    if (!out) {
+        return;
+    }
+    if (base) {
+        *out = *base;
+    } else {
+        memset(out, 0, sizeof(*out));
+    }
+    if (!out->driver[0]) {
+        snprintf(out->driver, sizeof(out->driver), "%s", "none");
+    }
+    if (!out->collection[0]) {
+        snprintf(out->collection, sizeof(out->collection), "%s", "minefolio_memories");
+    }
+
+    const char* env_drv = getenv("MINEFOLIO_VECTOR_DRIVER");
+    if (env_drv && env_drv[0]) {
+        snprintf(out->driver, sizeof(out->driver), "%s", env_drv);
+    }
+    const char* env_ep = getenv("MINEFOLIO_VECTOR_ENDPOINT");
+    if (env_ep && env_ep[0]) {
+        snprintf(out->endpoint, sizeof(out->endpoint), "%s", env_ep);
+    }
+    const char* env_ak = getenv("MINEFOLIO_VECTOR_API_KEY");
+    if (env_ak && env_ak[0]) {
+        snprintf(out->api_key, sizeof(out->api_key), "%s", env_ak);
+    }
+    const char* env_col = getenv("MINEFOLIO_VECTOR_COLLECTION");
+    if (env_col && env_col[0]) {
+        snprintf(out->collection, sizeof(out->collection), "%s", env_col);
+    }
+    const char* env_epv = getenv("MINEFOLIO_EMBEDDING_PROVIDER");
+    if (env_epv && env_epv[0]) {
+        snprintf(out->embedding_provider, sizeof(out->embedding_provider), "%s", env_epv);
+    }
+    const char* env_ebu = getenv("MINEFOLIO_EMBEDDING_BASE_URL");
+    if (env_ebu && env_ebu[0]) {
+        snprintf(out->embedding_base_url, sizeof(out->embedding_base_url), "%s", env_ebu);
+    }
+    const char* env_eak = getenv("MINEFOLIO_EMBEDDING_API_KEY");
+    if (env_eak && env_eak[0]) {
+        snprintf(out->embedding_api_key, sizeof(out->embedding_api_key), "%s", env_eak);
+    }
+    const char* env_emd = getenv("MINEFOLIO_EMBEDDING_MODEL");
+    if (env_emd && env_emd[0]) {
+        snprintf(out->embedding_model, sizeof(out->embedding_model), "%s", env_emd);
+    }
+    const char* env_edim = getenv("MINEFOLIO_EMBEDDING_DIM");
+    if (env_edim && env_edim[0]) {
+        int d = atoi(env_edim);
+        if (d > 0) {
+            out->embedding_dim = d;
+        }
+    }
 }

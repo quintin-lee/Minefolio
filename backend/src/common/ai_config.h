@@ -29,18 +29,40 @@ typedef struct {
 } ai_provider_t;
 
 /**
+ * @struct ai_vector_config_t
+ * @brief 外部向量数据库与 Embedding 嵌入服务配置
+ */
+typedef struct {
+    char driver[32];              /**< 向量引擎驱动："none"（默认关闭）或 "qdrant" */
+    char endpoint[512];           /**< 向量服务地址（如 "http://qdrant:6333"） */
+    char api_key[512];            /**< 向量服务 API Key（可选） */
+    char collection[128];         /**< 向量集合名称（默认 "minefolio_memories"） */
+    char embedding_provider[64];  /**< 复用已有服务商 ID（如 "ollama" / "openai"，可选） */
+    char embedding_base_url[512]; /**< 自定义 Embedding 服务 Base URL（如 http://ollama:11434/v1） */
+    char embedding_api_key[512];  /**< 自定义 Embedding API Key（可选） */
+    char embedding_model[128];    /**< Embedding 模型名称（如 bge-m3 / text-embedding-3-small） */
+    int  embedding_dim;           /**< 向量维度（0 表示按首条返回自动探测） */
+} ai_vector_config_t;
+
+/**
  * @struct ai_config_t
  * @brief 全局 AI 模块配置模型
  */
 typedef struct {
-    ai_provider_t* providers;            /**< 动态数组：已配置的 AI 服务商列表 */
-    int            provider_count;       /**< 服务商总数量 */
-    char           default_provider[64]; /**< 默认选用的服务商 ID */
-    char           default_model[128];   /**< 默认选用的模型标识 */
-    int            context_size;         /**< 上下文对话历史携带的最大消息条数（默认 20） */
-    char           system_prompt[2048];  /**< 全局系统提示词预设 */
-    char           privacy_mode[32];     /**< 数据隐私脱敏模式：full / quantized / ratio_only */
+    ai_provider_t*     providers;            /**< 动态数组：已配置的 AI 服务商列表 */
+    int                provider_count;       /**< 服务商总数量 */
+    char               default_provider[64]; /**< 默认选用的服务商 ID */
+    char               default_model[128];   /**< 默认选用的模型标识 */
+    int                context_size;         /**< 上下文对话历史携带的最大消息条数（默认 20） */
+    char               system_prompt[2048];  /**< 全局系统提示词预设 */
+    char               privacy_mode[32];     /**< 数据隐私脱敏模式：full / quantized / ratio_only */
+    ai_vector_config_t vector;               /**< 外部向量库与 Embedding 配置 */
 } ai_config_t;
+
+/**
+ * @brief 结合环境变量（MINEFOLIO_VECTOR_* / MINEFOLIO_EMBEDDING_*）计算生效的向量配置
+ */
+void ai_vector_config_resolve_effective(const ai_vector_config_t* base, ai_vector_config_t* out);
 
 /**
  * @brief 从 JSON 字符串中反序列化加载 AI 配置

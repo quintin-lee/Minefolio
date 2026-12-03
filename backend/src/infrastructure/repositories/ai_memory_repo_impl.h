@@ -1,11 +1,12 @@
 /**
  * @file ai_memory_repo_impl.h
- * @brief AI 长期个人财务记忆仓储接口
+ * @brief AI 长期个人财务记忆与向量同步 Outbox 仓储接口
  */
 #pragma once
 
 #include "csilk/csilk.h"
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -23,9 +24,29 @@ csilk_json_t* mf_ai_memory_repo_list(void*       pool,
                                      const char* kind_filter);
 
 /**
+ * @brief 扩展列出用户记忆条目（支持状态、来源、过期过滤）
+ */
+csilk_json_t* mf_ai_memory_repo_list_ex(void*       pool,
+                                        int64_t     user_id,
+                                        int64_t     ledger_id,
+                                        bool        include_disabled,
+                                        bool        include_expired,
+                                        const char* kind_filter,
+                                        const char* status_filter,
+                                        const char* source_filter);
+
+/**
  * @brief 按 ID 查询单条记忆（校验 user_id 归属）
  */
 csilk_json_t* mf_ai_memory_repo_get(void* pool, int64_t user_id, int64_t id);
+
+/**
+ * @brief 按 (user_id, ledger_id, memory_key) 查询单条记忆
+ */
+csilk_json_t* mf_ai_memory_repo_find_by_key(void*       pool,
+                                            int64_t     user_id,
+                                            int64_t     ledger_id,
+                                            const char* memory_key);
 
 /**
  * @brief 创建或按 (user_id, ledger_id, memory_key) 幂等覆盖更新记忆
@@ -43,6 +64,25 @@ int mf_ai_memory_repo_upsert(void*       pool,
                              int64_t*    out_id);
 
 /**
+ * @brief 扩展 Upsert（支持生命周期字段及 pinned < 0 时在冲突更新时保留原值）
+ */
+int mf_ai_memory_repo_upsert_ex(void*       pool,
+                                int64_t     user_id,
+                                int64_t     ledger_id,
+                                const char* kind,
+                                const char* memory_key,
+                                const char* title,
+                                const char* content,
+                                const char* source,
+                                int         pinned,
+                                int         enabled,
+                                const char* status,
+                                int         locked,
+                                const char* expires_at,
+                                int64_t     source_session_id,
+                                int64_t*    out_id);
+
+/**
  * @brief 按 ID 部分或全量更新已有记忆（NULL 参数保持原值，pinned/enabled < 0 保持原值）
  */
 int mf_ai_memory_repo_update(void*       pool,
@@ -53,6 +93,23 @@ int mf_ai_memory_repo_update(void*       pool,
                              const char* content,
                              int         pinned,
                              int         enabled);
+
+/**
+ * @brief 扩展更新已有记忆（支持账本作用域、锁定、状态、过期时间）
+ */
+int mf_ai_memory_repo_update_ex(void*       pool,
+                                int64_t     user_id,
+                                int64_t     id,
+                                int64_t     ledger_id,
+                                const char* kind,
+                                const char* title,
+                                const char* content,
+                                int         pinned,
+                                int         enabled,
+                                int         locked,
+                                const char* status,
+                                const char* expires_at,
+                                bool        clear_expires_at);
 
 /**
  * @brief 按 ID 删除记忆
@@ -69,9 +126,54 @@ int mf_ai_memory_repo_delete_by_key(void*       pool,
                                     int64_t*    out_deleted_id);
 
 /**
- * @brief 统计用户记忆总条数
+ * @brief 统计用户未归档记忆总条数
  */
 int64_t mf_ai_memory_repo_count(void* pool, int64_t user_id);
+
+/**
+ * @brief 批量累加注入命中次数与最近命中时间
+ */
+int mf_ai_memory_repo_record_hits(void* pool, int64_t user_id, const int64_t* ids, size_t count);
+
+/**
+ * @brief 更新记忆条目的最近向量化模型与维度
+ */
+int mf_ai_memory_repo_mark_embedded(void* pool, int64_t memory_id, const char* model, int dim);
+
+/**
+ * @brief 查询用户记忆向量索引统计（总启用数、已向量化数、待同步 Outbox 数）
+ */
+int mf_ai_memory_repo_vector_stats(void*    pool,
+                                   int64_t  user_id,
+                                   int64_t* out_active,
+                                   int64_t* out_indexed,
+                                   int64_t* out_pending_outbox);
+
+/**
+ * @brief 写入一条向量同步 Outbox 任务（op: upsert / delete / purge_user）
+ */
+int mf_ai_memory_outbox_enqueue(
+    void* pool, int64_t user_id, int64_t memory_id, const char* op, const char* payload_json);
+
+/**
+ * @brief 拉取待处理的 Outbox 任务（attempts < 5）
+ */
+csilk_json_t* mf_ai_memory_outbox_fetch_pending(void* pool, int limit);
+
+/**
+ * @brief 删除已成功处理的 Outbox 任务
+ */
+int mf_ai_memory_outbox_delete(void* pool, int64_t outbox_id);
+
+/**
+ * @brief 记录 Outbox 失败次数与错误信息
+ */
+int mf_ai_memory_outbox_mark_failed(void* pool, int64_t outbox_id, const char* err_msg);
+
+/**
+ * @brief 将用户全部 active 启用记忆重新入队同步向量索引
+ */
+int mf_ai_memory_outbox_enqueue_reindex_user(void* pool, int64_t user_id);
 
 #ifdef __cplusplus
 }
