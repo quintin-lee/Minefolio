@@ -35,7 +35,7 @@ test('断网新增资产/分类/标签/交易 → 恢复后按序推送并使用
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ code: 0, data: { list: [], total: 0 } }),
+        body: JSON.stringify({ code: 0, message: 'ok', data: { list: [], total: 0 } }),
       }),
   )
   await page.route(
@@ -44,7 +44,7 @@ test('断网新增资产/分类/标签/交易 → 恢复后按序推送并使用
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ code: 0, data: { initialized: true } }),
+        body: JSON.stringify({ code: 0, message: 'ok', data: { initialized: true } }),
       }),
   )
   await page.route(
@@ -53,7 +53,11 @@ test('断网新增资产/分类/标签/交易 → 恢复后按序推送并使用
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ code: 0, data: { id: 1, username: 'e2e-user', role: 'user' } }),
+        body: JSON.stringify({
+          code: 0,
+          message: 'ok',
+          data: { id: 1, username: 'e2e-user', role: 'user' },
+        }),
       }),
   )
 
@@ -67,13 +71,13 @@ test('断网新增资产/分类/标签/交易 → 恢复后按序推送并使用
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ code: 0, data: { id: createdIds[path] } }),
+        body: JSON.stringify({ code: 0, message: 'ok', data: { id: createdIds[path] } }),
       })
     }
     return route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ code: 0, data: { list: [], total: 0 } }),
+      body: JSON.stringify({ code: 0, message: 'ok', data: { list: [], total: 0 } }),
     })
   })
 

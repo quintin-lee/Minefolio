@@ -41,7 +41,7 @@ test('断网写入 → 恢复推送 → 409 类业务码冲突 → 保留本地'
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ code: 0, data: { list: [], total: 0 } }),
+        body: JSON.stringify({ code: 0, message: 'ok', data: { list: [], total: 0 } }),
       }),
   )
   await page.route(
@@ -50,7 +50,7 @@ test('断网写入 → 恢复推送 → 409 类业务码冲突 → 保留本地'
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ code: 0, data: { initialized: true } }),
+        body: JSON.stringify({ code: 0, message: 'ok', data: { initialized: true } }),
       }),
   )
   await page.route(
@@ -59,7 +59,11 @@ test('断网写入 → 恢复推送 → 409 类业务码冲突 → 保留本地'
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ code: 0, data: { id: 1, username: 'e2e-user', role: 'user' } }),
+        body: JSON.stringify({
+          code: 0,
+          message: 'ok',
+          data: { id: 1, username: 'e2e-user', role: 'user' },
+        }),
       }),
   )
 
@@ -77,7 +81,7 @@ test('断网写入 → 恢复推送 → 409 类业务码冲突 → 保留本地'
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ code: 0, data: { id: 9001 } }),
+        body: JSON.stringify({ code: 0, message: 'ok', data: { id: 9001 } }),
       })
     },
   )

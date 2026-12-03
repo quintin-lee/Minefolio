@@ -14,7 +14,7 @@ test('本地报表聚合、持仓派生与视图缓存在浏览器中可用', as
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ code: 0, data: { list: [], total: 0 } }),
+        body: JSON.stringify({ code: 0, message: 'ok', data: { list: [], total: 0 } }),
       }),
   )
   await page.route(
@@ -23,7 +23,7 @@ test('本地报表聚合、持仓派生与视图缓存在浏览器中可用', as
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ code: 0, data: { initialized: true } }),
+        body: JSON.stringify({ code: 0, message: 'ok', data: { initialized: true } }),
       }),
   )
   await page.route(
@@ -32,7 +32,11 @@ test('本地报表聚合、持仓派生与视图缓存在浏览器中可用', as
       route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ code: 0, data: { id: 1, username: 'e2e-user', role: 'user' } }),
+        body: JSON.stringify({
+          code: 0,
+          message: 'ok',
+          data: { id: 1, username: 'e2e-user', role: 'user' },
+        }),
       }),
   )
 
