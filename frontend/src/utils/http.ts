@@ -17,8 +17,8 @@ export interface ApiEnvelope<T = unknown> {
 /**
  * 解包后端响应信封 ({ code, message, data } -> data)。
  * 全站唯一的网络边界类型断点：调用方以 http.get<T>/post<T>/put<T>/delete<T> 声明解包后载荷类型，
- * 此处 unknown -> T 断言承载该约定。当存在显式 data 字段（包括 null、0、false、""）时返回 data，
- * 仅在 data 字段缺失或为 undefined 时回退返回信封整体。
+ * 此处 unknown -> T 断言承载该约定。仅当 body 形状匹配 {code:number, message:string, data?}（非数组）
+ * 且 data 不为 undefined（包括 null、0、false、""）时解包；domain payload 恰含 data 字段时原样返回。
  */
 export function unwrapEnvelope<T>(body: unknown): T {
   if (
