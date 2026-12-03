@@ -48,14 +48,14 @@
           @update:model-value="updateField('embedding_provider', $event ?? '')"
         >
           <el-option
-            v-for="p in providers"
+            v-for="p in validProviders"
             :key="p.id"
             :label="`${p.name || p.id} (${p.id})`"
             :value="p.id"
           />
         </el-select>
       </el-form-item>
-      <el-form-item label="自定义 Embedding Base URL">
+      <el-form-item label="Embedding Base URL">
         <el-input
           :model-value="modelValue.embedding_base_url"
           placeholder="例如 http://127.0.0.1:11434/v1（留空则继承所选服务商）"
@@ -93,17 +93,19 @@
         <span class="dim-hint">0 表示按首条向量自动探测</span>
       </el-form-item>
       <el-form-item>
-        <div class="vec-test-row">
-          <el-button size="small" :loading="testing" @click="runTest"
-            >测试向量库与 Embedding 连通性</el-button
-          >
-          <span v-if="testSummary" class="vec-test-msg" :class="{ 'is-ok': testOk }">
-            {{ testSummary }}
-          </span>
-        </div>
-        <div class="vec-privacy-hint">
-          隐私保护：当开启「纯比例模式 (ratio_only)」时，系统自动禁止向云端 Embedding
-          发送原文，仅允许本地 Ollama / TEI 或自动回退关键词检索。
+        <div class="vec-test-block">
+          <div class="vec-test-row">
+            <el-button size="small" :loading="testing" @click="runTest"
+              >测试向量库与 Embedding 连通性</el-button
+            >
+            <span v-if="testSummary" class="vec-test-msg" :class="{ 'is-ok': testOk }">
+              {{ testSummary }}
+            </span>
+          </div>
+          <div class="vec-privacy-hint">
+            隐私保护：当开启「纯比例模式 (ratio_only)」时，系统自动禁止向云端 Embedding
+            发送原文，仅允许本地 Ollama / TEI 或自动回退关键词检索。
+          </div>
         </div>
       </el-form-item>
     </template>
@@ -111,7 +113,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { AiVectorSettings } from '@/api/ai'
 import { aiMemoryApi } from '@/api/ai-memory'
 import { encryptText } from '@/utils/crypto'
@@ -124,6 +126,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [value: AiVectorSettings]
 }>()
+
+const validProviders = computed(() => props.providers.filter((p) => p.id?.trim()))
 
 function updateField<K extends keyof AiVectorSettings>(key: K, value: AiVectorSettings[K]) {
   emit('update:modelValue', {
@@ -170,10 +174,24 @@ async function runTest() {
 </script>
 
 <style scoped>
+.vector-settings-section :deep(.el-form-item__label) {
+  height: auto;
+  min-height: 32px;
+  line-height: 1.4;
+  align-items: center;
+}
+
 .dim-hint {
   margin-left: 10px;
   font-size: 12px;
   color: var(--mf-text-muted);
+}
+
+.vec-test-block {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .vec-test-row {
@@ -193,7 +211,7 @@ async function runTest() {
 }
 
 .vec-privacy-hint {
-  margin-top: 6px;
+  margin-top: 0;
   font-size: 12px;
   color: var(--mf-text-secondary);
   line-height: 1.45;

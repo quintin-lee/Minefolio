@@ -164,7 +164,7 @@
 
     <el-form
       :model="aiForm"
-      label-width="120px"
+      label-width="150px"
       :label-position="labelPosition"
       class="premium-form"
     >
@@ -264,7 +264,7 @@ const aiForm = reactive({
   privacy_mode: 'full' as AiPrivacyMode,
 })
 
-const vectorForm = reactive<AiVectorSettings>({
+const vectorForm = ref<AiVectorSettings>({
   driver: 'none',
   endpoint: '',
   api_key: '',
@@ -306,17 +306,19 @@ async function loadAiSettings() {
       chatStore.setServerPrivacyMode(effectivePrivacyMode.value)
 
       if (settings.vector) {
-        vectorForm.driver = settings.vector.driver || 'none'
-        vectorForm.endpoint = settings.vector.endpoint || ''
-        vectorForm.api_key = ''
-        vectorForm.has_api_key = !!settings.vector.has_api_key
-        vectorForm.collection = settings.vector.collection || 'minefolio_memories'
-        vectorForm.embedding_provider = settings.vector.embedding_provider || ''
-        vectorForm.embedding_base_url = settings.vector.embedding_base_url || ''
-        vectorForm.embedding_api_key = ''
-        vectorForm.has_embedding_api_key = !!settings.vector.has_embedding_api_key
-        vectorForm.embedding_model = settings.vector.embedding_model || ''
-        vectorForm.embedding_dim = settings.vector.embedding_dim || 0
+        vectorForm.value = {
+          driver: settings.vector.driver || 'none',
+          endpoint: settings.vector.endpoint || '',
+          api_key: '',
+          has_api_key: !!settings.vector.has_api_key,
+          collection: settings.vector.collection || 'minefolio_memories',
+          embedding_provider: settings.vector.embedding_provider || '',
+          embedding_base_url: settings.vector.embedding_base_url || '',
+          embedding_api_key: '',
+          has_embedding_api_key: !!settings.vector.has_embedding_api_key,
+          embedding_model: settings.vector.embedding_model || '',
+          embedding_dim: settings.vector.embedding_dim || 0,
+        }
       }
 
       providerList.value = (settings.providers ?? []).map((p) => ({
@@ -485,26 +487,25 @@ async function saveAiSettings() {
       }),
     )
 
+    const vec = vectorForm.value
     const vectorPayload: Record<string, unknown> = {
-      driver: vectorForm.driver,
-      endpoint: vectorForm.endpoint.trim(),
-      collection: vectorForm.collection.trim() || 'minefolio_memories',
-      embedding_provider: vectorForm.embedding_provider,
-      embedding_base_url: vectorForm.embedding_base_url.trim(),
-      embedding_model: vectorForm.embedding_model.trim(),
-      embedding_dim: vectorForm.embedding_dim || 0,
+      driver: vec.driver,
+      endpoint: vec.endpoint.trim(),
+      collection: vec.collection.trim() || 'minefolio_memories',
+      embedding_provider: vec.embedding_provider,
+      embedding_base_url: vec.embedding_base_url.trim(),
+      embedding_model: vec.embedding_model.trim(),
+      embedding_dim: vec.embedding_dim || 0,
     }
-    if (vectorForm.api_key?.trim()) {
+    if (vec.api_key?.trim()) {
       vectorPayload.api_key_enc =
-        vectorForm.api_key.trim() === '__CLEAR__'
-          ? '__CLEAR__'
-          : await encryptText(vectorForm.api_key.trim())
+        vec.api_key.trim() === '__CLEAR__' ? '__CLEAR__' : await encryptText(vec.api_key.trim())
     }
-    if (vectorForm.embedding_api_key?.trim()) {
+    if (vec.embedding_api_key?.trim()) {
       vectorPayload.embedding_api_key_enc =
-        vectorForm.embedding_api_key.trim() === '__CLEAR__'
+        vec.embedding_api_key.trim() === '__CLEAR__'
           ? '__CLEAR__'
-          : await encryptText(vectorForm.embedding_api_key.trim())
+          : await encryptText(vec.embedding_api_key.trim())
     }
 
     await updateSettings({
