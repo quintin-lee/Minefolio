@@ -61,4 +61,8 @@ gateway/.ilink-state/
 .jeikcode/codegraph/
 
 # AGENTS.md is ignored by the global gitignore; keep repo guidance files tracked
+# (negative patterns match the full path, so each level needs its own ! entry)
 !AGENTS.md
+!backend/AGENTS.md
+!frontend/AGENTS.md
+!gateway/AGENTS.md

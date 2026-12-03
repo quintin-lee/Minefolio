@@ -2,7 +2,7 @@
 
 ## Dual-Engine Integration Testing (`db_helper.sh`)
 
-所有集成脚本都 source `db_helper.sh` 并同时支持 SQLite 与 PostgreSQL（`test_link.sh`、`test_2fa.sh`、`test_dca_cashflow.sh`、`test_ai_trace.sh`、`test_ai_tool_call.sh`、`test_market_sync.sh`、`test_ledgers.sh`、`test_fx_oauth.sh`、`test_scheduler.sh`、`test_ilink_scheduler_push.sh`、`test_im_bot.sh`、`test_im_bot_instance.sh`、`test_im_bind_auth.sh`、`test_gateway.sh`、`test_db_helper.sh`）。
+所有集成脚本都 source `db_helper.sh` 并同时支持 SQLite 与 PostgreSQL（`test_link.sh`、`test_2fa.sh`、`test_dca_cashflow.sh`、`test_ai_trace.sh`、`test_ai_tool_call.sh`、`test_market_sync.sh`、`test_ledgers.sh`、`test_fx_oauth.sh`、`test_scheduler.sh`、`test_ilink_scheduler_push.sh`、`test_im_bot.sh`、`test_im_bot_instance.sh`、`test_im_bind_auth.sh`、`test_gateway.sh`、`test_notifications.sh`、`test_db_helper.sh`）。
 
 To run tests against PostgreSQL locally:
 
@@ -40,6 +40,7 @@ cd backend
 ./tests/test_gateway.sh          # End-to-end IM gateway CLI -> backend read-only query & write convergence
 ./tests/test_ilink_scheduler_push.sh # iLink scheduler push/outbox lifecycle
 ./tests/test_im_bot_instance.sh  # IM bot instance relogin/epoch and binding lifecycle
+./tests/test_notifications.sh    # Notification center REST API, producers, user/ledger isolation
 ```
 
 Additional scripts: `test_db_helper.sh` (helper self-test), `test_full.sh`, and `test_link_nocleanup.sh`. For gateway tests run `npm --prefix gateway test` (adapters + iLink).
