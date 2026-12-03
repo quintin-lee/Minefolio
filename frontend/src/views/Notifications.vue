@@ -44,11 +44,7 @@
       </div>
 
       <div class="filter-toggles">
-        <el-switch
-          v-model="unreadOnly"
-          active-text="仅未读"
-          @change="handleFilterChange"
-        />
+        <el-switch v-model="unreadOnly" active-text="仅未读" @change="handleFilterChange" />
         <el-switch
           v-if="(ledgerStore?.currentLedgerId ?? 0) > 0"
           v-model="currentLedgerOnly"
@@ -92,12 +88,7 @@
                 >
                   标为已读
                 </el-button>
-                <el-button
-                  v-if="item.action_url"
-                  text
-                  type="primary"
-                  @click="handleNavigate(item)"
-                >
+                <el-button v-if="item.action_url" text type="primary" @click="handleNavigate(item)">
                   前往查看
                 </el-button>
                 <el-button
@@ -203,7 +194,9 @@ function categoryLabel(cat: NotificationCategory | string): string {
   return categoryOptions.find((o) => o.value === cat)?.label || '系统通知'
 }
 
-function severityTagType(sev: NotificationSeverity | string): 'info' | 'success' | 'warning' | 'danger' {
+function severityTagType(
+  sev: NotificationSeverity | string,
+): 'info' | 'success' | 'warning' | 'danger' {
   if (sev === 'success') return 'success'
   if (sev === 'warning') return 'warning'
   if (sev === 'error') return 'danger'
@@ -324,11 +317,15 @@ async function handleMarkAllRead() {
 
 async function handleClearRead() {
   try {
-    await ElMessageBox.confirm('确定清空当前筛选范围内的全部已读消息吗？此操作不可撤销。', '清空已读消息', {
-      type: 'warning',
-      confirmButtonText: '清空',
-      cancelButtonText: '取消',
-    })
+    await ElMessageBox.confirm(
+      '确定清空当前筛选范围内的全部已读消息吗？此操作不可撤销。',
+      '清空已读消息',
+      {
+        type: 'warning',
+        confirmButtonText: '清空',
+        cancelButtonText: '取消',
+      },
+    )
   } catch {
     return
   }

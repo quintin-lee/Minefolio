@@ -169,10 +169,7 @@ export const useNotificationStore = defineStore('notification', () => {
     }
   }
 
-  async function markAllRead(params?: {
-    category?: NotificationCategory | ''
-    ledgerId?: number
-  }) {
+  async function markAllRead(params?: { category?: NotificationCategory | ''; ledgerId?: number }) {
     const prevItems = recentItems.value.map((it) => ({ ...it }))
     const prevUnread = unreadCount.value
 

@@ -82,7 +82,11 @@ const router = createRouter({
         { path: 'skills', name: 'Skills', component: () => import('@/views/Skills.vue') },
         { path: 'mcp', name: 'Mcp', component: () => import('@/views/Mcp.vue') },
         { path: 'news', name: 'News', component: () => import('@/views/NewsPulse.vue') },
-        { path: 'notifications', name: 'Notifications', component: () => import('@/views/Notifications.vue') },
+        {
+          path: 'notifications',
+          name: 'Notifications',
+          component: () => import('@/views/Notifications.vue'),
+        },
         { path: 'ai-traces', name: 'AiTraces', component: () => import('@/views/AiTraces.vue') },
       ],
     },

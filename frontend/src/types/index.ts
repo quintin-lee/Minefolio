@@ -1009,13 +1009,7 @@ export * from './skill'
 export * from './scheduler'
 
 export type NotificationCategory =
-  | 'scheduler'
-  | 'market_pulse'
-  | 'insight'
-  | 'dca'
-  | 'task'
-  | 'ledger'
-  | 'system'
+  'scheduler' | 'market_pulse' | 'insight' | 'dca' | 'task' | 'ledger' | 'system'
 
 export type NotificationSeverity = 'info' | 'success' | 'warning' | 'error'
 

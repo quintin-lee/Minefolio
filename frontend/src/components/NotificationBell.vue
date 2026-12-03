@@ -1,12 +1,12 @@
 <template>
   <div class="notification-bell-wrap">
-    <el-tooltip content="消息中心" placement="bottom" :show-after="300" :disabled="mode === 'mobile'">
-      <button
-        type="button"
-        class="bell-trigger"
-        aria-label="消息中心"
-        @click="handleBellClick"
-      >
+    <el-tooltip
+      content="消息中心"
+      placement="bottom"
+      :show-after="300"
+      :disabled="mode === 'mobile'"
+    >
+      <button type="button" class="bell-trigger" aria-label="消息中心" @click="handleBellClick">
         <el-badge
           :value="notificationStore.unreadCount"
           :max="99"
@@ -139,7 +139,9 @@ function categoryLabel(cat: NotificationCategory | string): string {
   return CATEGORY_LABELS[cat as NotificationCategory] || '系统通知'
 }
 
-function severityTagType(sev: NotificationSeverity | string): 'info' | 'success' | 'warning' | 'danger' {
+function severityTagType(
+  sev: NotificationSeverity | string,
+): 'info' | 'success' | 'warning' | 'danger' {
   if (sev === 'success') return 'success'
   if (sev === 'warning') return 'warning'
   if (sev === 'error') return 'danger'
@@ -308,7 +310,9 @@ onBeforeUnmount(() => {
   border: 1px solid var(--el-border-color-lighter);
   background: var(--el-bg-color);
   cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
 }
 
 .drawer-item:hover {
