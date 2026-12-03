@@ -281,13 +281,14 @@ balance_verify_asset_write(csilk_db_pool_t* pool,
     }
     const char* role = csilk_json_get_string(csilk_json_array_get(mem_row, 0), "role");
     int         can_write = (role && (strcmp(role, "owner") == 0 || strcmp(role, "editor") == 0));
-    csilk_json_free(mem_row);
     if (!can_write) {
         CSILK_LOG_W("balance: permission denied (user_id=%lld has role '%s')",
                     (long long)user_id,
                     role ? role : "unknown");
+        csilk_json_free(mem_row);
         return -1;
     }
+    csilk_json_free(mem_row);
     return 0;
 }
 
