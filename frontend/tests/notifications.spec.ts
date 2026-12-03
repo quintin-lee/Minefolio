@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { mount, flushPromises } from '@vue/test-utils'
-import { ref } from 'vue'
 import ElementPlus, { ElMessage, ElMessageBox } from 'element-plus'
 import type { NotificationItem } from '@/types'
 
@@ -147,7 +146,16 @@ describe('Notification Center', () => {
 
     const wrapper = mount(NotificationBell, {
       props: { mode: 'desktop' },
-      global: { plugins: [ElementPlus], stubs: { Icon: true, ElDrawer: { template: '<div><slot /><slot name="footer" /></div>', props: ['modelValue'] } } },
+      global: {
+        plugins: [ElementPlus],
+        stubs: {
+          Icon: true,
+          ElDrawer: {
+            template: '<div><slot /><slot name="footer" /></div>',
+            props: ['modelValue'],
+          },
+        },
+      },
     })
     await flushPromises()
     expect(wrapper.text()).toContain('99+')
