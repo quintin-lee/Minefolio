@@ -857,25 +857,36 @@ CREATE TABLE IF NOT EXISTS ai_insight_push_prefs (
     PRIMARY KEY(user_id, ledger_id)
 );
 
--- V044: 长期个人财务记忆与持久化月度预算上限 (PostgreSQL)
+-- V044 + V053: 长期个人财务记忆与向量同步 Outbox 队列 (PostgreSQL)
 CREATE TABLE IF NOT EXISTS ai_user_memories (
-    id         BIGSERIAL PRIMARY KEY,
-    user_id    BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    ledger_id  BIGINT NOT NULL DEFAULT 0,
-    kind       TEXT NOT NULL CHECK (kind IN ('profile', 'preference', 'rule', 'fact')),
-    memory_key TEXT NOT NULL,
-    title      TEXT NOT NULL DEFAULT '',
-    content    TEXT NOT NULL,
-    source     TEXT NOT NULL DEFAULT 'user' CHECK (source IN ('user', 'ai')),
-    pinned     INTEGER NOT NULL DEFAULT 0,
-    enabled    INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    id                BIGSERIAL PRIMARY KEY,
+    user_id           BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    ledger_id         BIGINT NOT NULL DEFAULT 0,
+    kind              TEXT NOT NULL CHECK (kind IN ('profile', 'preference', 'rule', 'fact')),
+    memory_key        TEXT NOT NULL,
+    title             TEXT NOT NULL DEFAULT '',
+    content           TEXT NOT NULL,
+    source            TEXT NOT NULL DEFAULT 'user' CHECK (source IN ('user', 'ai')),
+    pinned            INTEGER NOT NULL DEFAULT 0,
+    enabled           INTEGER NOT NULL DEFAULT 1,
+    status            TEXT NOT NULL DEFAULT 'active',
+    locked            INTEGER NOT NULL DEFAULT 0,
+    expires_at        TEXT,
+    source_session_id BIGINT NOT NULL DEFAULT 0,
+    hit_count         BIGINT NOT NULL DEFAULT 0,
+    last_hit_at       TEXT,
+    embedding_model   TEXT NOT NULL DEFAULT '',
+    embedding_dim     INTEGER NOT NULL DEFAULT 0,
+    created_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(user_id, ledger_id, memory_key)
 );
 
 CREATE INDEX IF NOT EXISTS idx_ai_user_memories_lookup
     ON ai_user_memories(user_id, ledger_id, enabled, pinned, updated_at);
+
+CREATE INDEX IF NOT EXISTS idx_ai_user_memories_status_exp
+    ON ai_user_memories(user_id, status, enabled, pinned, updated_at);
 
 CREATE TABLE IF NOT EXISTS budgets (
     id                  BIGSERIAL PRIMARY KEY,
@@ -946,3 +957,22 @@ CREATE INDEX IF NOT EXISTS idx_notifications_user_category_created
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_user_dedup
     ON notifications(user_id, dedup_key) WHERE dedup_key != '';
+
+-- V053: AI 长期记忆向量同步 Outbox 队列 (PostgreSQL)
+CREATE TABLE IF NOT EXISTS ai_memory_sync_outbox (
+    id           BIGSERIAL PRIMARY KEY,
+    user_id      BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    memory_id    BIGINT NOT NULL DEFAULT 0,
+    op           TEXT NOT NULL CHECK (op IN ('upsert', 'delete', 'purge_user')),
+    payload_json TEXT NOT NULL DEFAULT '',
+    attempts     INTEGER NOT NULL DEFAULT 0,
+    last_error   TEXT NOT NULL DEFAULT '',
+    created_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_memory_outbox_pending
+    ON ai_memory_sync_outbox(attempts, id);
+
+CREATE INDEX IF NOT EXISTS idx_ai_memory_outbox_user
+    ON ai_memory_sync_outbox(user_id);
