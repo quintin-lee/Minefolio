@@ -141,7 +141,12 @@ docker compose ps
   MINEFOLIO_DB_DRIVER=postgres
   MINEFOLIO_DB_DSN=host=your-pg-host port=5432 user=minefolio password=your-db-pass dbname=minefolio sslmode=disable
   ```
-  同样需要镜像带 libpq（`Dockerfile` 默认已包含）。原生 C 数据库迁移引擎会在启动时自动完成版本化迁移（`V001`~`V045`）。
+  同样需要镜像带 libpq（`Dockerfile` 默认已包含）。原生 C 数据库迁移引擎会在启动时自动完成版本化迁移（`V001`~`V053`）。
+* **启用 AI 长期记忆向量数据库（Qdrant，可选）**：
+  默认关闭（仅使用本地关键词 + 置顶优先 + 领域词扩展检索，无需额外容器）。如需开启跨词语义召回与近似记忆去重：
+  1. 在 `.env` 中启用 `vector` profile（如 `COMPOSE_PROFILES=vector` 或 `COMPOSE_PROFILES=postgres,vector`），执行 `docker compose up -d` 拉起内置 `qdrant` 服务（或连接外部 Qdrant）。
+  2. 进入前端 **「设置 → AI 设置 → 长期记忆外部向量索引」** 选择 `Qdrant`（Docker 内置地址填 `http://qdrant:6333`）与 Embedding 服务（本地 Ollama / TEI 或云端 OpenAI 兼容 `/embeddings`），测试连通性并保存（也可通过 `.env` 环境变量配置）。
+  3. 进入 **「设置 → AI 长期记忆」** 点击 **「重建向量索引」** 回填存量记忆。完整步骤、维度切换与 `ratio_only` 隐私限制见 [AI 长期记忆向量数据库启用指南](docs/ops/vector-memory-guide.md)。
 
 ### 方式 2：本地源码编译与开发
 
@@ -330,6 +335,7 @@ Minefolio/
 | `POST` | `/api/ai/chat` | JWT | 与 AI 财务分析助理多轮上下文对话（支持 73 个工具注册项，其中 53 个对 LLM 可见 + MCP 工具调用） |
 | `POST` | `/api/ai/actions/confirm` / `confirm-batch` | JWT | 二次确认并原子执行高风险/批量拟记账提案（HMAC + Nonce 防重放） |
 | `GET/POST` | `/api/ai/skills*` | JWT | Agent Skills 技能管理（列表、导入/导出 Markdown、启用/测试） |
+| `GET/POST/PUT/DELETE` | `/api/ai/memories*` | JWT | AI 长期财务记忆 CRUD、向量索引状态 `/vector/status`、连通性测试 `/vector/test` 与重建 `/vector/reindex` |
 | `GET/POST` | `/api/ai/news*` | JWT | Market Pulse 每日财经早报两阶段摘要列表、详情与手动触发 |
 | `GET` | `/api/ai/mcp/*` / `POST /mcp` | JWT | 管理外部 MCP Server/脚本，以及对外暴露 JSON-RPC `/mcp` 服务端点 |
 | `GET` | `/api/ai/traces*` | JWT | 查询 AI 会话的全链路耗时、Token 消耗与调用 Spans |
@@ -357,6 +363,13 @@ Minefolio/
 | `MINEFOLIO_AI_API_KEY` | 字符串 | 否 | - | 模型 API Key（为空时回退读取 `config/ai.json`） |
 | `MINEFOLIO_TRACE_RETENTION_ROWS` | 整数 | 否 | `0` | 每个用户保留的最新 `ai_traces` 行数上限（`0` 为不清理） |
 | `MINEFOLIO_MCP_CACHE_TTL` | 整数 | 否 | `1800` | MCP stdio 子进程池空闲回收 TTL（秒） |
+| `MINEFOLIO_VECTOR_DRIVER` | 字符串 | 否 | `none` | 长期记忆向量检索引擎：`none` 或 `qdrant`（非空会覆盖界面设置，详见 [vector-memory-guide.md](docs/ops/vector-memory-guide.md)） |
+| `MINEFOLIO_VECTOR_ENDPOINT` | 字符串 | 否 | - | Qdrant HTTP 服务地址（内置 Compose 为 `http://qdrant:6333`） |
+| `MINEFOLIO_VECTOR_COLLECTION` | 字符串 | 否 | `minefolio_memories` | Qdrant Collection 名称 |
+| `MINEFOLIO_EMBEDDING_PROVIDER` | 字符串 | 否 | - | 复用已配置的 AI 服务商 ID（如 `ollama`、`openai`） |
+| `MINEFOLIO_EMBEDDING_BASE_URL` | 字符串 | 否 | - | 自定义 OpenAI 兼容 `/embeddings` Base URL |
+| `MINEFOLIO_EMBEDDING_MODEL` | 字符串 | 否 | - | Embedding 模型名（如 `bge-m3`、`text-embedding-3-small`） |
+| `MINEFOLIO_EMBEDDING_DIM` | 整数 | 否 | `0` | 向量维度（`0` 表示按首条响应自动探测） |
 
 ---
 
