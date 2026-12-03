@@ -217,6 +217,59 @@ let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{
   console.log('✓ Calendar reflects dividend transaction in actual confirmed total:', j.data.actual_total);
 });"
 
+# 6. Regression: DCA Confirm Must Reject Missing/Zero Price Instead of Falling Back to 1.0
+echo "6. Testing DCA Confirm rejects missing/zero price (no 1.0 fallback)..."
+curl -s -X POST "${BASE}/assets" -H "$AUTH_HEADER" -H "Content-Type: application/json" \
+  -d "{\"category_id\":$CAT_FUND_ID,\"name\":\"无净值基金\",\"symbol\":\"000001.OF\",\"quote_source\":\"eastmoney\",\"current_value\":0,\"quantity\":0,\"net_value\":0,\"currency\":\"CNY\"}" >/dev/null
+ZERO_NV_ASSET_ID=$(sqlite3 "$DB_PATH" "SELECT id FROM assets WHERE name='无净值基金' LIMIT 1")
+ZERO_PLAN_RES=$(curl -s -X POST "${BASE}/dca/plans" -H "$AUTH_HEADER" -H "Content-Type: application/json" \
+  -d "{\"name\":\"无净值定投\",\"target_asset_id\":$ZERO_NV_ASSET_ID,\"funding_asset_id\":$BANK_ASSET_ID,\"frequency\":\"weekly\",\"day_of_period\":4,\"amount\":1000}")
+ZERO_PLAN_ID=$(echo "$ZERO_PLAN_RES" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{console.log(JSON.parse(d).data.id);});")
+sqlite3 "$DB_PATH" "INSERT INTO dca_executions (plan_id, user_id, period_date, planned_amount, status) VALUES ($ZERO_PLAN_ID, 1, '2026-08-29', 1000.0, 'pending');"
+ZERO_EXEC_ID=$(sqlite3 "$DB_PATH" "SELECT id FROM dca_executions WHERE plan_id=$ZERO_PLAN_ID AND status='pending' ORDER BY id DESC LIMIT 1")
+
+CONF_MISSING=$(curl -s -X POST "${BASE}/dca/executions/$ZERO_EXEC_ID/confirm" -H "$AUTH_HEADER" -H "Content-Type: application/json" -d '{}')
+echo "Confirm without price response: $CONF_MISSING"
+echo "$CONF_MISSING" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const j=JSON.parse(d); if(j.code!==1002){process.exit(1);}});"
+
+CONF_ZERO=$(curl -s -X POST "${BASE}/dca/executions/$ZERO_EXEC_ID/confirm" -H "$AUTH_HEADER" -H "Content-Type: application/json" -d '{"executed_price":0}')
+echo "Confirm with zero price response: $CONF_ZERO"
+echo "$CONF_ZERO" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const j=JSON.parse(d); if(j.code!==1002){process.exit(1);}});"
+
+CONF_NEG_AMT=$(curl -s -X POST "${BASE}/dca/executions/$ZERO_EXEC_ID/confirm" -H "$AUTH_HEADER" -H "Content-Type: application/json" -d '{"actual_amount":-1,"executed_price":50.0}')
+echo "Confirm with negative amount response: $CONF_NEG_AMT"
+echo "$CONF_NEG_AMT" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const j=JSON.parse(d); if(j.code!==1002){process.exit(1);}});"
+
+CONF_BAD_AMT=$(curl -s -X POST "${BASE}/dca/executions/$ZERO_EXEC_ID/confirm" -H "$AUTH_HEADER" -H "Content-Type: application/json" -d '{"actual_amount":"abc","executed_price":50.0}')
+echo "Confirm with non-numeric amount response: $CONF_BAD_AMT"
+echo "$CONF_BAD_AMT" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const j=JSON.parse(d); if(j.code!==1002){process.exit(1);}});"
+
+sqlite3 "$DB_PATH" "INSERT INTO dca_executions (plan_id, user_id, period_date, planned_amount, status) VALUES ($ZERO_PLAN_ID, 1, '2026-08-30', 0.0, 'pending');"
+ZERO_AMT_EXEC_ID=$(sqlite3 "$DB_PATH" "SELECT id FROM dca_executions WHERE plan_id=$ZERO_PLAN_ID AND period_date='2026-08-30' ORDER BY id DESC LIMIT 1")
+CONF_ZERO_PLANNED=$(curl -s -X POST "${BASE}/dca/executions/$ZERO_AMT_EXEC_ID/confirm" -H "$AUTH_HEADER" -H "Content-Type: application/json" -d '{"executed_price":50.0}')
+echo "Confirm with zero planned_amount response: $CONF_ZERO_PLANNED"
+echo "$CONF_ZERO_PLANNED" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const j=JSON.parse(d); if(j.code!==1002){process.exit(1);}});"
+
+BANK_STILL=$(sqlite3 "$DB_PATH" "SELECT current_value FROM assets WHERE id=$BANK_ASSET_ID;")
+ZERO_QTY=$(sqlite3 "$DB_PATH" "SELECT quantity FROM assets WHERE id=$ZERO_NV_ASSET_ID;")
+ZERO_STATUS=$(sqlite3 "$DB_PATH" "SELECT status FROM dca_executions WHERE id=$ZERO_EXEC_ID;")
+ZERO_AMT_STATUS=$(sqlite3 "$DB_PATH" "SELECT status FROM dca_executions WHERE id=$ZERO_AMT_EXEC_ID;")
+if (( $(echo "$BANK_STILL != 9200" | bc -l) )) || (( $(echo "$ZERO_QTY != 0" | bc -l) )) || [ "$ZERO_STATUS" != "pending" ] || [ "$ZERO_AMT_STATUS" != "pending" ]; then
+  echo "Rejected DCA confirm mutated state! bank=$BANK_STILL qty=$ZERO_QTY status=$ZERO_STATUS zero_amt_status=$ZERO_AMT_STATUS"
+  exit 1
+fi
+echo "✓ Missing/zero price and invalid/non-positive amount rejected cleanly with code 1002 and zero state mutation."
+
+CONF_VALID=$(curl -s -X POST "${BASE}/dca/executions/$ZERO_EXEC_ID/confirm" -H "$AUTH_HEADER" -H "Content-Type: application/json" -d '{"executed_price":50.0}')
+echo "$CONF_VALID" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const j=JSON.parse(d); if(j.code!==0 || Math.abs(j.data.executed_quantity-20)>1e-4){console.error(d);process.exit(1);}});"
+BANK_AFTER_VALID=$(sqlite3 "$DB_PATH" "SELECT current_value FROM assets WHERE id=$BANK_ASSET_ID;")
+ZERO_QTY_AFTER=$(sqlite3 "$DB_PATH" "SELECT quantity FROM assets WHERE id=$ZERO_NV_ASSET_ID;")
+if (( $(echo "$BANK_AFTER_VALID != 8200" | bc -l) )) || (( $(echo "$ZERO_QTY_AFTER != 20" | bc -l) )); then
+  echo "Valid DCA confirm failed! bank=$BANK_AFTER_VALID qty=$ZERO_QTY_AFTER"
+  exit 1
+fi
+echo "✓ Valid executed_price=50.0 confirmed (qty=20, bank=8200)."
+
 echo "================================================="
 echo "🎉 ALL DCA & CASHFLOW INTEGRATION TESTS PASSED!"
 echo "================================================="

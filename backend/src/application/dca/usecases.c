@@ -386,30 +386,75 @@ dca_usecase_confirm_execution(void*                              pool,
 
     /* Calculate quantity */
     money_t actual_m = planned_m;
-    if ((cmd->actual_amount_str && cmd->actual_amount_str[0]) || cmd->actual_amount > 0.0) {
+    if (cmd->actual_amount_str && cmd->actual_amount_str[0]) {
         money_t parsed_m = money_zero(target_cur);
-        if (mf_parse_money_str_or_double(
-                cmd->actual_amount_str, cmd->actual_amount, target_cur, &parsed_m) == DECIMAL_OK &&
-            money_is_positive(parsed_m)) {
-            actual_m = parsed_m;
+        if (money_from_string(cmd->actual_amount_str, target_cur, &parsed_m) != DECIMAL_OK ||
+            !money_is_positive(parsed_m)) {
+            csilk_json_free(exec_arr);
+            out_res->code = 1002;
+            snprintf(out_res->message, sizeof(out_res->message), "定投金额必须大于 0");
+            return -1;
         }
+        actual_m = parsed_m;
+    } else if (cmd->actual_amount < 0.0 || cmd->actual_amount > 0.0) {
+        money_t parsed_m = money_zero(target_cur);
+        if (money_from_double(cmd->actual_amount, target_cur, &parsed_m) != DECIMAL_OK ||
+            !money_is_positive(parsed_m)) {
+            csilk_json_free(exec_arr);
+            out_res->code = 1002;
+            snprintf(out_res->message, sizeof(out_res->message), "定投金额必须大于 0");
+            return -1;
+        }
+        actual_m = parsed_m;
     }
+    if (!money_is_positive(actual_m)) {
+        csilk_json_free(exec_arr);
+        out_res->code = 1002;
+        snprintf(out_res->message, sizeof(out_res->message), "定投金额必须大于 0");
+        return -1;
+    }
+
     price_t price_p =
         decimal_is_positive(target_nv_p.unit_price) ? target_nv_p : price_zero(target_cur);
-    if ((cmd->executed_price_str && cmd->executed_price_str[0]) || cmd->executed_price > 0.0) {
+    if (cmd->executed_price_str && cmd->executed_price_str[0]) {
         price_t parsed_p = price_zero(target_cur);
-        if (mf_parse_price_str_or_double(
-                cmd->executed_price_str, cmd->executed_price, target_cur, &parsed_p) ==
-                DECIMAL_OK &&
-            decimal_is_positive(parsed_p.unit_price)) {
-            price_p = parsed_p;
+        if (price_from_string(cmd->executed_price_str, target_cur, &parsed_p) != DECIMAL_OK ||
+            !decimal_is_positive(parsed_p.unit_price)) {
+            csilk_json_free(exec_arr);
+            out_res->code = 1002;
+            snprintf(out_res->message, sizeof(out_res->message), "成交价格必须大于 0");
+            return -1;
         }
+        price_p = parsed_p;
+    } else if (cmd->executed_price < 0.0 || cmd->executed_price > 0.0) {
+        price_t parsed_p = price_zero(target_cur);
+        if (price_from_double(cmd->executed_price, 8, target_cur, &parsed_p) != DECIMAL_OK ||
+            !decimal_is_positive(parsed_p.unit_price)) {
+            csilk_json_free(exec_arr);
+            out_res->code = 1002;
+            snprintf(out_res->message, sizeof(out_res->message), "成交价格必须大于 0");
+            return -1;
+        }
+        price_p = parsed_p;
     }
     if (!decimal_is_positive(price_p.unit_price)) {
-        price_from_string("1", target_cur, &price_p);
+        csilk_json_free(exec_arr);
+        out_res->code = 1002;
+        snprintf(out_res->message,
+                 sizeof(out_res->message),
+                 "缺少有效成交价格，请填写成交价格或先同步标的净值");
+        return -1;
     }
     quantity_t qty_q;
-    money_div_price(actual_m, price_p, 8, ROUND_HALF_UP, &qty_q);
+    if (money_div_price(actual_m, price_p, 8, ROUND_HALF_UP, &qty_q) != DECIMAL_OK ||
+        !quantity_is_positive(qty_q)) {
+        csilk_json_free(exec_arr);
+        out_res->code = 1002;
+        snprintf(out_res->message,
+                 sizeof(out_res->message),
+                 "计算成交份额失败，请检查金额与成交价格");
+        return -1;
+    }
     double actual_amount = money_to_double(actual_m);
     double executed_price = price_to_double(price_p);
     double executed_quantity = quantity_to_double(qty_q);
@@ -449,11 +494,19 @@ dca_usecase_confirm_execution(void*                              pool,
                        .note = "定投计划自动买入",
                        .parent_tx_id = 0};
 
-    if (ledger_apply_tx(pool, &ltx) != 0) {
+    int apply_rc = ledger_apply_tx(pool, &ltx);
+    if (apply_rc != 0) {
         db_tx_scope_rollback(pool, &scope);
         csilk_json_free(exec_arr);
         out_res->code = 1002;
-        snprintf(out_res->message, sizeof(out_res->message), "定投执行失败");
+        if (apply_rc == LEDGER_ERR_FX_UNAVAILABLE) {
+            snprintf(out_res->message,
+                     sizeof(out_res->message),
+                     "币种 %s 缺少可用汇率，请先同步或维护该币种汇率",
+                     currency_code(&target_cur));
+        } else {
+            snprintf(out_res->message, sizeof(out_res->message), "定投执行失败");
+        }
         return -1;
     }
 
