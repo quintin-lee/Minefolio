@@ -98,6 +98,18 @@ When implementing a multi-task plan (e.g. `docs/superpowers/plans/*.md`):
 
 Run the checks matching the files you touched, then confirm the staged set. A task is not finished until its checks pass; never commit unverified or partially working changes.
 
+**One-command verification (recommended):**
+
+```bash
+./scripts/verify.sh                 # staged changes only — fast checks used by the pre-commit hook
+./scripts/verify.sh --all           # full suite: CTest, coverage, both builds, E2E
+./scripts/verify.sh --list          # dry-run — print planned checks without executing
+```
+
+The fast mode enforces `git diff --check`, the `< 800` line limit on handwritten files, `bash -n` / YAML syntax on changed scripts, plus lint / format / typecheck / unit tests for the touched area. Heavy checks (CTest, coverage, builds) stay in CI. Optionally install the hook with `./scripts/install-hooks.sh` (writes a shim into `.git/hooks/`, does **not** change `git config`); bypass a single commit with `MINEFOLIO_VERIFY_SKIP=1 git commit ...`.
+
+When the helper is unavailable, fall back to the manual checklist below.
+
 1. **Pick the checks for the touched area:**
    - Backend C (`backend/src/**`, `backend/tools/**`, `backend/tests/**`): run `./scripts/check_db_contract.sh` and `./scripts/check_migration_versions.sh`; check `wc -l` on new/modified C/H files (`< 800` lines); rebuild and run CTest through `backend/tests/run_isolated.sh` (e.g. `-m 4G -j 4 build <build-dir>`, then `-m 4G -j 1 unit <build-dir>`); run affected integration scripts (e.g. `cd backend && ./tests/test_link.sh`). Never run bare `ctest` or uncapped `cmake --build` locally — see the memory-isolation rule in the root `AGENTS.md`.
    - Frontend (`frontend/**`): `cd frontend && npm run lint && npm run format:check && npm run typecheck && npm test`, plus `npm run build` / `npm run build:mobile` when bundling or generated declarations may change. Check `wc -l` on new/modified TS/Vue files (`< 800` lines). Use `npm run test:coverage` when changing tests to exercise the coverage gate.

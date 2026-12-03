@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Tracked pre-commit hook. Installed by scripts/install-hooks.sh.
+# Fast checks only; heavy verification (CTest, coverage, builds) stays in CI.
+set -uo pipefail
+
+ROOT_DIR="$(git rev-parse --show-toplevel)" || exit 1
+exec "$ROOT_DIR/scripts/verify.sh" --staged "$@"
