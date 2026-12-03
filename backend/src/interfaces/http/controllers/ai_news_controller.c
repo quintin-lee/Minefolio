@@ -19,6 +19,43 @@
 #include <string.h>
 
 static void
+add_str_field(csilk_json_t* obj, const csilk_json_t* row, const char* key)
+{
+    const char* v = csilk_json_get_string(row, key);
+    csilk_json_add_string(obj, key, v ? v : "");
+}
+
+static csilk_json_t*
+format_news_report_dto(const csilk_json_t* row, bool include_detail)
+{
+    csilk_json_t* dto = csilk_json_object();
+    if (!dto || !row) {
+        return dto;
+    }
+    csilk_json_add_int(dto, "id", db_get_int(row, "id"));
+    csilk_json_add_int(dto, "user_id", db_get_int(row, "user_id"));
+    csilk_json_add_int(dto, "ledger_id", db_get_int(row, "ledger_id"));
+    csilk_json_add_int(dto, "digest_id", db_get_int(row, "digest_id"));
+    add_str_field(dto, row, "report_date");
+    add_str_field(dto, row, "title");
+    add_str_field(dto, row, "summary");
+    if (include_detail) {
+        add_str_field(dto, row, "analysis");
+    }
+    add_str_field(dto, row, "holdings_snapshot");
+    add_str_field(dto, row, "affected_assets");
+    if (include_detail) {
+        add_str_field(dto, row, "sources");
+    }
+    add_str_field(dto, row, "model_used");
+    csilk_json_add_number(dto, "token_cost", db_get_num(row, "token_cost"));
+    add_str_field(dto, row, "status");
+    add_str_field(dto, row, "error_msg");
+    add_str_field(dto, row, "created_at");
+    return dto;
+}
+
+static void
 api_ai_news_list(csilk_ctx_t* c)
 {
     int64_t user_id = ctx_user_id(c);
@@ -73,14 +110,25 @@ api_ai_news_list(csilk_ctx_t* c)
     csilk_db_pool_t* pool = db_get_pool();
     int64_t          total = 0;
     int              has_more = 0;
-    csilk_json_t*    result =
+    csilk_json_t*    raw =
         ai_news_list_ledger_paged(pool, user_id, ledger_id, limit, offset, &total, &has_more);
-    if (!result) {
-        result = csilk_json_array();
+    csilk_json_t* list = csilk_json_array();
+    if (raw && csilk_json_is_array(raw)) {
+        size_t n = csilk_json_array_size(raw);
+        for (size_t i = 0; i < n; i++) {
+            const csilk_json_t* row = csilk_json_array_get(raw, i);
+            csilk_json_t*       dto = row ? format_news_report_dto(row, false) : NULL;
+            if (dto) {
+                csilk_json_array_append(list, dto);
+            }
+        }
+    }
+    if (raw) {
+        csilk_json_free(raw);
     }
     /* 包一层信封: { list, total, page, page_size, has_more } */
     csilk_json_t* envelope = csilk_json_object();
-    csilk_json_add_array(envelope, "list", result);
+    csilk_json_add_array(envelope, "list", list);
     csilk_json_add_number(envelope, "total", (double)total);
     csilk_json_add_number(envelope, "page", (double)page);
     csilk_json_add_number(envelope, "page_size", (double)page_size);
@@ -114,7 +162,7 @@ api_ai_news_get_date(csilk_ctx_t* c)
         csilk_json_free(result);
         return;
     }
-    csilk_json_t* first = csilk_json_copy(csilk_json_array_get(result, 0));
+    csilk_json_t* first = format_news_report_dto(csilk_json_array_get(result, 0), true);
     csilk_json_free(result);
     respond_ok(c, first);
 }

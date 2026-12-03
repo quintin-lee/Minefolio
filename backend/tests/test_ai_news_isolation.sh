@@ -138,6 +138,16 @@ if [ "$L2_CNT" != "0" ]; then
 fi
 echo "PASS: Ledger A2 has 0 reports (isolated from Ledger A1)"
 
+# 7b. 数值字段 DTO 类型校验（token_cost / id 必须为 JSON number，而非 SQLite 字符串）
+ALICE_L1_LIST=$(curl -s "$BASE/ai/news?ledger_id=$LEDGER_A1" -H "Authorization: Bearer $TOKEN_A")
+TOKEN_COST_TYPE=$(echo "$ALICE_L1_LIST" | jq -r '.data.list[0].token_cost | type')
+NEWS_ID_TYPE=$(echo "$ALICE_L1_LIST" | jq -r '.data.list[0].id | type')
+if [ "$TOKEN_COST_TYPE" != "number" ] || [ "$NEWS_ID_TYPE" != "number" ]; then
+  echo "FAIL: Expected numeric DTO fields (id=$NEWS_ID_TYPE, token_cost=$TOKEN_COST_TYPE): $ALICE_L1_LIST"
+  exit 1
+fi
+echo "PASS: AI News DTO numeric types verified (id=number, token_cost=number)"
+
 # 8. 持仓数据隐私脱敏验证 (Zero-Knowledge Data Masking)
 HOLDINGS_SNAPSHOT=$(sqlite3 "$DB_PATH" "SELECT holdings_snapshot FROM ai_news_reports WHERE id=$REPORT_ID;")
 echo "Holdings snapshot in DB: $HOLDINGS_SNAPSHOT"

@@ -198,4 +198,26 @@ describe('NewsPulse delete functionality', () => {
     expect(listNewsReportsMock).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
+
+  it('safely formats string-encoded or missing token_cost without crashing', async () => {
+    const r = makeReport({
+      id: 301,
+      token_cost: '0.0123' as unknown as number,
+    })
+    listNewsReportsMock.mockResolvedValueOnce({
+      list: [r],
+      total: 1,
+      page: 1,
+      page_size: 10,
+      has_more: false,
+    })
+
+    const wrapper = mount(NewsPulse, {
+      global: { plugins: [ElementPlus], stubs: { Icon: true } },
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('$0.0123')
+    wrapper.unmount()
+  })
 })
