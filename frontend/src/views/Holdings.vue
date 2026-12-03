@@ -5,6 +5,9 @@
         <el-button size="small" type="primary" plain :loading="syncing" @click="syncQuotes">
           <Icon v-if="!syncing" icon="ph:arrows-clockwise" style="margin-right: 4px" /> 同步净值
         </el-button>
+        <el-button size="small" plain @click="screenshotSyncOpen = true">
+          <Icon icon="ph:camera-duotone" style="margin-right: 4px" /> 截图同步
+        </el-button>
         <el-button
           size="small"
           plain
@@ -310,6 +313,7 @@
         />
       </div>
     </div>
+    <HoldingScreenshotSyncDialog v-model:visible="screenshotSyncOpen" @committed="load" />
   </div>
 </template>
 
@@ -323,6 +327,7 @@ import { marketApi } from '@/api/market'
 import HoldingsTypePie from '@/components/HoldingsTypePie.vue'
 import HoldingsCostBar from '@/components/HoldingsCostBar.vue'
 import HoldingsDailyPnlPanel from '@/components/HoldingsDailyPnlPanel.vue'
+import HoldingScreenshotSyncDialog from '@/components/holdings/HoldingScreenshotSyncDialog.vue'
 import SummaryCard from '@/components/SummaryCard.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import { formatCurrency, formatSigned } from '@/utils/format'
@@ -346,6 +351,7 @@ const handleCompactTableChange = (e: MediaQueryListEvent) => {
 const report = ref<HoldingsReport | null>(null)
 const exchangeRates = ref<Record<string, number>>({})
 const syncing = ref(false)
+const screenshotSyncOpen = ref(false)
 const pnlRefreshKey = ref(0)
 
 const page = ref(1)

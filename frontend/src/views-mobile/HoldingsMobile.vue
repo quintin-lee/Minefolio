@@ -21,6 +21,9 @@
         >
           同步
         </el-button>
+        <el-button size="small" plain :disabled="!isOnline" @click="screenshotSyncOpen = true">
+          识图
+        </el-button>
         <el-button :icon="Refresh" circle aria-label="刷新持仓" @click="load" />
       </div>
     </div>
@@ -176,6 +179,11 @@
         </span>
       </div>
     </div>
+    <HoldingScreenshotSyncDialog
+      v-model:visible="screenshotSyncOpen"
+      :is-mobile="true"
+      @committed="load"
+    />
   </div>
 </template>
 
@@ -201,10 +209,12 @@ import ConcentrationBadge from '@/components/ConcentrationBadge.vue'
 import HoldingsTypePie from '@/components/HoldingsTypePie.vue'
 import HoldingsCostBar from '@/components/HoldingsCostBar.vue'
 import HoldingsDailyPnlPanel from '@/components/HoldingsDailyPnlPanel.vue'
+import HoldingScreenshotSyncDialog from '@/components/holdings/HoldingScreenshotSyncDialog.vue'
 
 const report = ref<HoldingsReport | null>(null)
 const loading = ref(false)
 const syncing = ref(false)
+const screenshotSyncOpen = ref(false)
 const pnlRefreshKey = ref(0)
 const { isOnline } = useOnlineStatus()
 const loadError = ref(false)
