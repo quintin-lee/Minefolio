@@ -1007,3 +1007,37 @@ export interface ImBotInstance {
 export * from './chat-panel'
 export * from './skill'
 export * from './scheduler'
+
+export type NotificationCategory =
+  | 'scheduler'
+  | 'market_pulse'
+  | 'insight'
+  | 'dca'
+  | 'task'
+  | 'ledger'
+  | 'system'
+
+export type NotificationSeverity = 'info' | 'success' | 'warning' | 'error'
+
+export interface NotificationItem {
+  id: number
+  user_id: number
+  ledger_id: number
+  ledger_name: string
+  category: NotificationCategory
+  severity: NotificationSeverity
+  title: string
+  content: string
+  action_url: string
+  is_read: number | boolean
+  read_at: string | null
+  created_at: string
+}
+
+export interface NotificationListResponse {
+  list: NotificationItem[]
+  total: number
+  page: number
+  page_size: number
+  unread_count: number
+}

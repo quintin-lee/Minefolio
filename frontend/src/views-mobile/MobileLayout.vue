@@ -10,6 +10,7 @@
           :syncing="syncStore.syncing"
           @click="syncStore.syncNow()"
         />
+        <NotificationBell mode="mobile" />
         <AmountMaskToggle />
       </div>
     </header>
@@ -41,6 +42,7 @@ import { useSyncStore } from '@/stores/sync'
 import { resetFinancialEntities } from '@/composables/useFinancialEntities'
 import { t } from '@/utils/locale'
 import AmountMaskToggle from '@/components/AmountMaskToggle.vue'
+import NotificationBell from '@/components/NotificationBell.vue'
 import SyncStatusBanner from '@/components/mobile/SyncStatusBanner.vue'
 
 const route = useRoute()
@@ -117,7 +119,10 @@ function isTabActive(prefix: string): boolean {
     return true
   if (
     prefix === '/m/settings' &&
-    (path.startsWith('/m/plans') || path.startsWith('/m/categories') || path.startsWith('/m/news'))
+    (path.startsWith('/m/plans') ||
+      path.startsWith('/m/categories') ||
+      path.startsWith('/m/news') ||
+      path.startsWith('/m/notifications'))
   )
     return true
   return false

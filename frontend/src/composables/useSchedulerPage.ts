@@ -3,6 +3,7 @@ import { getActivePinia } from 'pinia'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { schedulerApi } from '@/api/scheduler'
 import { useAuthStore } from '@/stores/auth'
+import { useNotificationStore } from '@/stores/notification'
 import { classifyIlinkChannelStatus, getIlinkStatusLabel } from '@/utils/ilink-channel'
 import type { ScheduledJob, SchedulerDashboard, ChannelType, DeliveryChannel } from '@/types'
 import type ChannelConfigDialog from '@/components/scheduler/ChannelConfigDialog.vue'
@@ -269,7 +270,14 @@ export function useSchedulerPage() {
       ElMessage.success(res?.message || `任务「${job.name}」已触发后台执行，稍后可在日志中查收结果`)
       if (runRefreshTimer) clearTimeout(runRefreshTimer)
       runRefreshTimer = setTimeout(() => {
-        if (!isUnmounted) refreshAll()
+        if (!isUnmounted) {
+          refreshAll()
+          try {
+            void useNotificationStore().fetchUnreadCount()
+          } catch {
+            // ignore if Pinia is inactive in unit tests
+          }
+        }
       }, 1500)
     } catch (err: any) {
       ElMessage.error(err.message || '触发任务失败')

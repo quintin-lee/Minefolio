@@ -24,6 +24,7 @@ export const enUS = {
     quickAdd: 'Record',
     quickAddHint: 'Quick record (press N)',
     market: 'Market Hub',
+    notifications: 'Notifications',
   },
   navGroups: {
     assetsOverview: 'Assets',

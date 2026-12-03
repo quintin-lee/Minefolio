@@ -85,6 +85,11 @@ const router = createRouter({
         },
         { path: 'market', name: 'MobileMarket', component: () => import('@/views/Market.vue') },
         { path: 'news', name: 'MobileNews', component: () => import('@/views/NewsPulse.vue') },
+        {
+          path: 'notifications',
+          name: 'MobileNotifications',
+          component: () => import('@/views/Notifications.vue'),
+        },
       ],
     },
     {

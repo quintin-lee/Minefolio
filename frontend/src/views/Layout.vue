@@ -184,6 +184,7 @@
             </el-button>
           </el-tooltip>
           <LedgerSelector />
+          <NotificationBell />
           <AmountMaskToggle />
           <ThemeToggle />
           <el-dropdown trigger="click" @command="handleCommand">
@@ -254,6 +255,7 @@ import { useCopilotStore, type CopilotPageKey } from '@/stores/copilot'
 import { resetFinancialEntities } from '@/composables/useFinancialEntities'
 import { t } from '@/utils/locale'
 import LedgerSelector from '@/components/LedgerSelector.vue'
+import NotificationBell from '@/components/NotificationBell.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import AmountMaskToggle from '@/components/AmountMaskToggle.vue'
 import QuickRecordDialog from '@/components/QuickRecordDialog.vue'
@@ -420,6 +422,7 @@ const routeMetaMap = computed<Record<string, { title: string; group: string }>>(
   '/news': { title: t('nav.news'), group: t('navGroups.aiSpace') },
   '/ai-traces': { title: t('nav.aiTraces'), group: t('navGroups.aiSpace') },
   '/scheduler': { title: t('nav.scheduler'), group: t('navGroups.system') },
+  '/notifications': { title: t('nav.notifications'), group: t('navGroups.system') },
   '/audit-logs': { title: t('nav.auditLogs'), group: t('navGroups.system') },
   '/settings': { title: t('nav.settings'), group: t('navGroups.system') },
 }))

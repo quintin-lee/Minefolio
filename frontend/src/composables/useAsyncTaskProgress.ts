@@ -1,5 +1,6 @@
 import { ref, onBeforeUnmount, getCurrentInstance } from 'vue'
 import { TaskCancelledError, type AsyncTask, type PollTaskOptions } from '@/api/tasks'
+import { useNotificationStore } from '@/stores/notification'
 
 /**
  * 为视图/弹窗提供可取消的异步任务实时进度跟踪状态，并在组件卸载时自动中止轮询
@@ -46,6 +47,11 @@ export function useAsyncTaskProgress() {
       if (activeController === controller) {
         activeController = null
         running.value = false
+      }
+      try {
+        void useNotificationStore().fetchUnreadCount()
+      } catch {
+        // ignore if Pinia is inactive in unit tests
       }
     }
   }

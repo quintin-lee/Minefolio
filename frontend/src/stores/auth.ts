@@ -277,6 +277,7 @@ export const useAuthStore = defineStore('auth', () => {
         { useLedgerStore },
         { useCategoryStore },
         { useMarketStore },
+        { useNotificationStore },
         { resetFinancialEntities },
         syncMod,
       ] = await Promise.all([
@@ -284,6 +285,7 @@ export const useAuthStore = defineStore('auth', () => {
         import('./ledger'),
         import('./category'),
         import('./market'),
+        import('./notification'),
         import('@/composables/useFinancialEntities'),
         __IS_MOBILE__ ? import('./sync') : Promise.resolve(null),
       ])
@@ -292,6 +294,7 @@ export const useAuthStore = defineStore('auth', () => {
       useLedgerStore().reset()
       useCategoryStore().reset()
       useMarketStore().reset()
+      useNotificationStore().reset()
       resetFinancialEntities()
       syncMod?.useSyncStore().reset()
     } catch {

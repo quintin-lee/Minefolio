@@ -24,6 +24,7 @@ export const zhCN = {
     quickAdd: '记账',
     quickAddHint: '快捷记账 (按快捷键 N)',
     market: '行情中心',
+    notifications: '消息中心',
   },
   navGroups: {
     assetsOverview: '资产全景',
