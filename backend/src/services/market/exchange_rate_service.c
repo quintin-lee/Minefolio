@@ -31,9 +31,11 @@ static exchange_rate_item_t g_rates[] = {
     {"JPY",  "JPYCNY=X", 0.048, "0.048", {0, 0}, false, 0},
     {"GBP",  "GBPCNY=X", 9.25,  "9.25",  {0, 0}, false, 0},
     {"SGD",  "SGDCNY=X", 5.45,  "5.45",  {0, 0}, false, 0},
-    {"AUD",  "AUDCNY=X", 4.75,  "4.75",  {0, 0}, false, 0},
-    {"CAD",  "CADCNY=X", 5.25,  "5.25",  {0, 0}, false, 0},
-    {"",     "",         0.0,   "",      {0, 0}, false, 0}
+    {"AUD",  "AUDCNY=X", 4.75,   "4.75",   {0, 0}, false, 0},
+    {"CAD",  "CADCNY=X", 5.25,   "5.25",   {0, 0}, false, 0},
+    {"KRW",  "KRWCNY=X", 0.0052, "0.0052", {0, 0}, false, 0},
+    {"TWD",  "TWDCNY=X", 0.225,  "0.225",  {0, 0}, false, 0},
+    {"",     "",         0.0,    "",       {0, 0}, false, 0}
 };
 
 static pthread_mutex_t g_rate_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -402,7 +404,7 @@ exchange_rate_fallback_frankfurter(char             failed[][16],
 {
     size_t len = 0;
     char*  body = quote_engine_http_get(
-        "https://api.frankfurter.dev/v1/latest?from=EUR&to=USD,CNY,HKD,JPY,GBP,SGD,AUD,CAD",
+        "https://api.frankfurter.dev/v1/latest?from=EUR&to=USD,CNY,HKD,JPY,GBP,SGD,AUD,CAD,KRW",
         NULL,
         4,
         &len);

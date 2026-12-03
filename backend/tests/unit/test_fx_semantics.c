@@ -183,6 +183,216 @@ test_cross_currency_transfer_fx_and_reversal(void)
     unlink(test_db);
 }
 
+static void
+test_ledger_apply_tx_rejects_unknown_currency(void)
+{
+    printf("--- Running Ledger Unknown Currency Fail-Closed Tests ---\n");
+    const char* test_db = "/tmp/test_fx_unknown_ledger.db";
+    unlink(test_db);
+    char shm[256], wal[256];
+    snprintf(shm, sizeof(shm), "%s-shm", test_db);
+    snprintf(wal, sizeof(wal), "%s-wal", test_db);
+    unlink(shm);
+    unlink(wal);
+
+    config_secret_set_test_mode(true);
+    config_secret_set_test_override("DB_DRIVER", "sqlite");
+    config_secret_set_test_override("DB_DSN", test_db);
+    config_secret_set_test_override("JWT_SECRET", "test_jwt_secret_fx_semantics_32bytes_long!");
+
+    csilk_db_pool_t* pool = NULL;
+    assert(db_init(&pool) == 0 && pool != NULL);
+    assert(db_run_migrations(pool) == 0);
+
+    int64_t user_id = 0;
+    assert(mf_auth_repo_create(pool, "fx_unknown_user", "hash_123", &user_id) == 0 &&
+           user_id > 0);
+    char uid_str[32];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+
+    csilk_json_t* led_res = csilk_db_query_param_json(
+        pool,
+        "INSERT INTO ledgers (owner_id, name, currency, is_default) "
+        "VALUES (?, 'Unknown FX Ledger', 'CNY', 1) RETURNING id",
+        (const char*[]){uid_str, NULL});
+    assert(led_res && csilk_json_array_size(led_res) > 0);
+    int64_t ledger_id = db_get_int(csilk_json_array_get(led_res, 0), "id");
+    csilk_json_free(led_res);
+
+    char lid_str[32];
+    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
+    assert(csilk_db_exec_param(
+               pool,
+               "INSERT INTO ledger_members (ledger_id, user_id, role) VALUES (?, ?, 'owner')",
+               (const char*[]){lid_str, uid_str, NULL}) == 0);
+
+    csilk_json_t* cash_cat = csilk_db_query_param_json(
+        pool,
+        "INSERT INTO categories (user_id, name, type, asset_type, currency, ledger_id) "
+        "VALUES (?, 'Cash', 'asset', 'cash', 'CNY', ?) RETURNING id",
+        (const char*[]){uid_str, lid_str, NULL});
+    int64_t cash_cid = db_get_int(csilk_json_array_get(cash_cat, 0), "id");
+    csilk_json_free(cash_cat);
+
+    csilk_json_t* stk_cat = csilk_db_query_param_json(
+        pool,
+        "INSERT INTO categories (user_id, name, type, asset_type, currency, ledger_id) "
+        "VALUES (?, 'Stock', 'asset', 'stock', 'CNY', ?) RETURNING id",
+        (const char*[]){uid_str, lid_str, NULL});
+    int64_t stk_cid = db_get_int(csilk_json_array_get(stk_cat, 0), "id");
+    csilk_json_free(stk_cat);
+
+    char ccid_s[32], scid_s[32];
+    snprintf(ccid_s, sizeof(ccid_s), "%lld", (long long)cash_cid);
+    snprintf(scid_s, sizeof(scid_s), "%lld", (long long)stk_cid);
+
+    csilk_json_t* bank_res = csilk_db_query_param_json(
+        pool,
+        "INSERT INTO assets (user_id, category_id, name, current_value, currency, ledger_id) "
+        "VALUES (?, ?, 'CNY Bank', 1000.0, 'CNY', ?) RETURNING id",
+        (const char*[]){uid_str, ccid_s, lid_str, NULL});
+    int64_t bank_id = db_get_int(csilk_json_array_get(bank_res, 0), "id");
+    csilk_json_free(bank_res);
+
+    csilk_json_t* stk_res = csilk_db_query_param_json(
+        pool,
+        "INSERT INTO assets (user_id, category_id, name, current_value, quantity, net_value, "
+        "cost_basis, currency, ledger_id) VALUES (?, ?, 'CNY Stock', 0.0, 0.0, 10.0, 0.0, 'CNY', ?) "
+        "RETURNING id",
+        (const char*[]){uid_str, scid_s, lid_str, NULL});
+    int64_t stk_id = db_get_int(csilk_json_array_get(stk_res, 0), "id");
+    csilk_json_free(stk_res);
+
+    currency_t unk = currency_from_str("ZZZ");
+    money_t    unk_amt, unk_fee;
+    assert(money_from_double(100.0, unk, &unk_amt) == DECIMAL_OK);
+    unk_fee = money_zero(unk);
+
+    ledger_tx_t dep_tx = {.user_id = user_id,
+                          .ledger_id = ledger_id,
+                          .asset_id = bank_id,
+                          .category_id = cash_cid,
+                          .type = LEDGER_TX_DEPOSIT,
+                          .type_str = "deposit",
+                          .amount = unk_amt,
+                          .price = price_zero(unk),
+                          .quantity = quantity_zero(),
+                          .fee = unk_fee,
+                          .tx_date = "2026-10-15 12:00:00"};
+    assert(ledger_apply_tx(pool, &dep_tx) == LEDGER_ERR_FX_UNAVAILABLE);
+    assert(dep_tx.id == 0);
+    assert(fabs(query_asset_balance(pool, bank_id) - 1000.0) < 1e-4);
+
+    price_t    unk_price;
+    quantity_t unk_qty;
+    assert(price_from_double(10.0, 2, unk, &unk_price) == DECIMAL_OK);
+    assert(quantity_from_double(10.0, 4, &unk_qty) == DECIMAL_OK);
+    ledger_tx_t buy_tx = {.user_id = user_id,
+                          .ledger_id = ledger_id,
+                          .asset_id = stk_id,
+                          .linked_asset_id = bank_id,
+                          .category_id = stk_cid,
+                          .type = LEDGER_TX_BUY,
+                          .type_str = "buy",
+                          .amount = unk_amt,
+                          .price = unk_price,
+                          .quantity = unk_qty,
+                          .fee = unk_fee,
+                          .tx_date = "2026-10-15 12:00:00"};
+    assert(ledger_apply_tx(pool, &buy_tx) == LEDGER_ERR_FX_UNAVAILABLE);
+    assert(buy_tx.id == 0);
+    assert(fabs(query_asset_balance(pool, bank_id) - 1000.0) < 1e-4);
+    assert(fabs(query_asset_balance(pool, stk_id) - 0.0) < 1e-4);
+
+    csilk_json_t* tx_cnt = csilk_db_query_param_json(
+        pool, "SELECT COUNT(*) AS cnt FROM transactions WHERE user_id=?", (const char*[]){uid_str, NULL});
+    assert(tx_cnt && db_get_int(csilk_json_array_get(tx_cnt, 0), "cnt") == 0);
+    csilk_json_free(tx_cnt);
+
+    /* KRW & TWD are registered fiat currencies and convert using their FX rates (not 1.0) */
+    currency_t krw = currency_from_str("KRW");
+    currency_t twd = currency_from_str("TWD");
+    money_t    krw_amt, twd_amt;
+    assert(money_from_double(10000.0, krw, &krw_amt) == DECIMAL_OK);
+    assert(money_from_double(1000.0, twd, &twd_amt) == DECIMAL_OK);
+
+    ledger_tx_t krw_tx = {.user_id = user_id,
+                          .ledger_id = ledger_id,
+                          .asset_id = bank_id,
+                          .category_id = cash_cid,
+                          .type = LEDGER_TX_DEPOSIT,
+                          .type_str = "deposit",
+                          .amount = krw_amt,
+                          .price = price_zero(krw),
+                          .quantity = quantity_zero(),
+                          .fee = money_zero(krw),
+                          .tx_date = "2026-10-15 12:00:00"};
+    assert(ledger_apply_tx(pool, &krw_tx) == 0);
+    assert(fabs(query_asset_balance(pool, bank_id) - 1052.0) < 1e-2);
+
+    ledger_tx_t twd_tx = {.user_id = user_id,
+                          .ledger_id = ledger_id,
+                          .asset_id = bank_id,
+                          .category_id = cash_cid,
+                          .type = LEDGER_TX_DEPOSIT,
+                          .type_str = "deposit",
+                          .amount = twd_amt,
+                          .price = price_zero(twd),
+                          .quantity = quantity_zero(),
+                          .fee = money_zero(twd),
+                          .tx_date = "2026-10-15 12:00:00"};
+    assert(ledger_apply_tx(pool, &twd_tx) == 0);
+    assert(fabs(query_asset_balance(pool, bank_id) - 1277.0) < 1e-2);
+
+    /* BTC without historical rate fails closed with explicit FX error message at usecase */
+    currency_t btc = currency_from_str("BTC");
+    money_t    btc_amt;
+    assert(money_from_double(0.1, btc, &btc_amt) == DECIMAL_OK);
+    ledger_tx_t btc_tx = {.user_id = user_id,
+                          .ledger_id = ledger_id,
+                          .asset_id = bank_id,
+                          .category_id = cash_cid,
+                          .type = LEDGER_TX_DEPOSIT,
+                          .type_str = "deposit",
+                          .amount = btc_amt,
+                          .price = price_zero(btc),
+                          .quantity = quantity_zero(),
+                          .fee = money_zero(btc),
+                          .tx_date = "2026-10-15 12:00:00"};
+    assert(ledger_apply_tx(pool, &btc_tx) == LEDGER_ERR_FX_UNAVAILABLE);
+
+    create_tx_cmd_t btc_cmd = {.user_id = user_id,
+                               .ledger_id = ledger_id,
+                               .asset_id = bank_id,
+                               .category_id = cash_cid,
+                               .type = "deposit",
+                               .amount_str = "0.1",
+                               .price_str = "0",
+                               .quantity_str = "0",
+                               .fee_str = "0",
+                               .currency = "BTC",
+                               .note = "btc no rate",
+                               .date = "2026-10-15 12:00:00"};
+    tx_usecase_result_t btc_res = {0};
+    assert(tx_usecase_create(pool, &btc_cmd, &btc_res) != 0);
+    assert(btc_res.code == 1002);
+    assert(strstr(btc_res.message, "缺少可用汇率") != NULL);
+
+    /* Once BTC historical rate exists in exchange_rate_history, deposit succeeds accurately */
+    assert(csilk_db_exec(
+               pool,
+               "INSERT INTO exchange_rate_history (rate_date, base_currency, target_currency, rate) "
+               "VALUES ('2026-10-15', 'CNY', 'BTC', 500000.000000)") == 0);
+    assert(ledger_apply_tx(pool, &btc_tx) == 0);
+    assert(fabs(query_asset_balance(pool, bank_id) - 51277.0) < 1e-2);
+
+    csilk_db_pool_free(pool);
+    config_secret_clear_test_overrides();
+    unlink(test_db);
+    unlink(shm);
+    unlink(wal);
+}
+
 int main(void) {
     ledger_register_balance_hooks();
     // 1. Known currencies must succeed with code 0
@@ -194,6 +404,12 @@ int main(void) {
     assert(rc == 0 && rate > 0.0);
 
     rc = exchange_rate_get_to_cny_safe("HKD", &rate);
+    assert(rc == 0 && rate > 0.0);
+
+    rc = exchange_rate_get_to_cny_safe("KRW", &rate);
+    assert(rc == 0 && rate > 0.0);
+
+    rc = exchange_rate_get_to_cny_safe("TWD", &rate);
     assert(rc == 0 && rate > 0.0);
 
     // 2. Unknown currency must return -1 in safe mode
@@ -289,6 +505,7 @@ int main(void) {
     unlink(test_db);
 
     test_cross_currency_transfer_fx_and_reversal();
+    test_ledger_apply_tx_rejects_unknown_currency();
 
     printf("PASS: test_fx_semantics\n");
     return 0;

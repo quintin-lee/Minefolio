@@ -103,13 +103,15 @@ int ledger_calc_unrealized_pnl(quantity_t qty,
  * 2. 数据库事务操作算子 (Database Transaction Operators)
  * ========================================================================= */
 
+#define LEDGER_ERR_FX_UNAVAILABLE (-3)
+
 /**
  * @brief 应用交易事实到账本引擎（原子更新标的持仓/余额、资金账户、记录手续费子记录并生成审计日志）
  * 必须处于活跃的数据库事务中（BEGIN TRANSACTION ... COMMIT/ROLLBACK）。
  *
  * @param pool 数据库连接池
  * @param tx   交易事件描述符（若 tx->id == 0，将自动执行 INSERT 并填充 tx->id）
- * @return 0 成功；< 0 失败
+ * @return 0 成功；LEDGER_ERR_FX_UNAVAILABLE 缺少可用汇率；其它 < 0 失败
  */
 int ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx);
 

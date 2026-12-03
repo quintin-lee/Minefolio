@@ -604,6 +604,7 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
         return -1;
     }
     int64_t orig_tx_id = tx->id;
+    int     fail_rc = -1;
 
     char uid_str[32], ast_str[32], last_str[32], cat_str[32], lid_str[32];
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)tx->user_id);
@@ -620,15 +621,27 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
 
     /* 历史汇率：把业务时点的 CNY 汇率 stamp 到交易行，并在后续所有余额/持仓
      * 换算中复用同一汇率，确保跨币种交易不会随今日牌价漂移。 */
-    decimal_t fx_dec = decimal_one();
+    decimal_t fx_dec = decimal_zero();
     if (exchange_rate_get_historical_or_latest_dec(
             pool, tx->amount.currency, effective_date, &fx_dec) != 0 ||
         !decimal_is_positive(fx_dec)) {
-        fx_dec = decimal_one();
+        CSILK_LOG_W("ledger_apply_tx: unknown or missing FX rate for currency '%s' "
+                    "(user_id=%lld, asset_id=%lld)",
+                    currency_code(&tx->amount.currency),
+                    (long long)tx->user_id,
+                    (long long)tx->asset_id);
+        fail_rc = LEDGER_ERR_FX_UNAVAILABLE;
+        goto fail_rollback;
     }
     double fx_rate = decimal_to_double(fx_dec);
     if (!isfinite(fx_rate) || fx_rate <= 0.0) {
-        fx_rate = 0.0;
+        CSILK_LOG_W("ledger_apply_tx: invalid FX rate for currency '%s' "
+                    "(user_id=%lld, asset_id=%lld)",
+                    currency_code(&tx->amount.currency),
+                    (long long)tx->user_id,
+                    (long long)tx->asset_id);
+        fail_rc = LEDGER_ERR_FX_UNAVAILABLE;
+        goto fail_rollback;
     }
     char fx_buf[64];
     decimal_to_string_fixed(fx_dec, 6, fx_buf, sizeof(fx_buf));
@@ -785,7 +798,7 @@ fail_rollback:
         tx->id = 0;
     }
     db_tx_scope_rollback(pool, &scope);
-    return -1;
+    return fail_rc;
 }
 
 /**

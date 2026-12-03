@@ -292,10 +292,18 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
         .is_opening = (strcmp(cmd->type, "buy") == 0) ? cmd->is_opening : false,
     };
 
-    if (ledger_apply_tx(pool, &ltx) != 0) {
+    int apply_rc = ledger_apply_tx(pool, &ltx);
+    if (apply_rc != 0) {
         db_tx_scope_rollback(pool, &scope);
         out_res->code = 1002;
-        snprintf(out_res->message, sizeof(out_res->message), "持有份额不足或资产处理失败");
+        if (apply_rc == LEDGER_ERR_FX_UNAVAILABLE) {
+            snprintf(out_res->message,
+                     sizeof(out_res->message),
+                     "币种 %s 缺少可用汇率，请先同步或维护该币种汇率",
+                     currency_code(&cur));
+        } else {
+            snprintf(out_res->message, sizeof(out_res->message), "持有份额不足或资产处理失败");
+        }
         return -1;
     }
 
@@ -682,11 +690,20 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
         .is_opening = target_is_opening,
     };
 
-    if (ledger_apply_tx((csilk_db_pool_t*)pool, &ltx) != 0) {
+    int apply_rc = ledger_apply_tx((csilk_db_pool_t*)pool, &ltx);
+    if (apply_rc != 0) {
         db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
         csilk_json_free(old_rows);
         out_res->code = 1002;
-        snprintf(out_res->message, sizeof(out_res->message), "新交易处理失败或持有份额不足");
+        if (apply_rc == LEDGER_ERR_FX_UNAVAILABLE) {
+            snprintf(out_res->message,
+                     sizeof(out_res->message),
+                     "币种 %s 缺少可用汇率，请先同步或维护该币种汇率",
+                     currency_code(&cur));
+        } else {
+            snprintf(
+                out_res->message, sizeof(out_res->message), "新交易处理失败或持有份额不足");
+        }
         return -1;
     }
 

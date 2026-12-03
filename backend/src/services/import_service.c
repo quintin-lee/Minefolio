@@ -590,10 +590,21 @@ import_transactions_csv_execute(csilk_db_pool_t* pool,
             .ledger_id = ledger_id,
         };
 
-        if (ledger_apply_tx(pool, &ltx) != 0) {
+        int apply_rc = ledger_apply_tx(pool, &ltx);
+        if (apply_rc != 0) {
             errors++;
-            append_import_error(
-                errors_detail, sizeof(errors_detail), "第%d行: 导入失败或持有份额不足\n", line_num);
+            if (apply_rc == LEDGER_ERR_FX_UNAVAILABLE) {
+                append_import_error(errors_detail,
+                                    sizeof(errors_detail),
+                                    "第%d行: 币种 %s 缺少可用汇率\n",
+                                    line_num,
+                                    currency_code(&ltx.amount.currency));
+            } else {
+                append_import_error(errors_detail,
+                                    sizeof(errors_detail),
+                                    "第%d行: 导入失败或持有份额不足\n",
+                                    line_num);
+            }
             line_start = next_line;
             continue;
         }
