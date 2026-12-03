@@ -9,7 +9,7 @@ Minefolio 的 AI 长期记忆系统默认使用内建本地检索（置顶记忆
 ## 兼容性与自动迁移
 
 - **双数据库兼容**：同时支持 SQLite 与 PostgreSQL，后端启动时自动执行 `V053` 与 `V054` 迁移（`V053` 补充生命周期字段与 `ai_memory_sync_outbox` 异步队列；`V054` 新增 `ai_messages.memory_refs` 持久化溯源列及 `ai_user_memories` 的 `linked_entity_type` / `linked_entity_id` / `stale_reason`）。
-- **零侵入回退**：当未配置 Qdrant、Qdrant 服务不可达或 Embedding 请求失败时，对话链路自动回退为本地 BM25/同义词混合检索，记忆写入仍先落主库并进入 Outbox 重试（支持合并去重、指数退避、128 条单次批处理及过期记忆自动归档维护），不会阻塞聊天。
+- **零侵入回退**：当未配置 Qdrant、Qdrant 服务不可达或 Embedding 请求失败时（触发 3 次连续失败 / 60 秒熔断器保护），对话链路自动回退为本地 BM25/同义词混合检索，记忆写入仍先落主库并进入 Outbox 重试（支持合并去重、指数退避、最多 16 条批量 Embedding/Upsert 及 CURL 连接复用），不会阻塞聊天。
 - **独立持久化**：Qdrant 容器数据挂载于 `minefolio-qdrant` 卷；主库（SQLite / PostgreSQL）始终为唯一权威数据源，Qdrant 数据随时可通过「重建向量索引」恢复。
 
 ---
@@ -119,12 +119,13 @@ MINEFOLIO_EMBEDDING_DIM=0
 
 在首次启用 Qdrant 之前创建的记忆不会自动全量发送向量化：
 
-1. 进入 **设置 → AI 长期记忆**。
-2. 顶部状态栏会显示当前 `driver`、是否启用、以及 **已索引 / 启用总数 / 待同步队列数**。
-3. 点击 **「重建向量索引」**，后端会将当前用户所有处于 `active` 且启用的长期记忆重新写入 `ai_memory_sync_outbox`，由后台异步线程逐条调用 Embedding 并写入 Qdrant。
+1. 进入 **设置 → AI 长期记忆**（或在移动端对话抽屉打开 **AI 长期记忆**）。
+2. 顶部状态栏（`AiMemoryVectorStatusBar`）会显示当前 `driver`、健康状态、**已向量化 / 启用总数 / 队列数**，以及异常告警（`failed_outbox`、`stale_model_count`、`dimension_mismatch`、`privacy_blocked`）。
+3. 点击 **「重建索引」**，后端会将当前用户所有处于 `active` 且启用的长期记忆重新写入 `ai_memory_sync_outbox`，由后台异步线程批量调用 Embedding 并同步至 Qdrant。
+4. 若状态栏提示 **「失败 N 条」**，可直接点击 **「重试失败队列」**（`POST /api/ai/memories/vector/retry-failed`）重新唤醒死信任务；若切换模型导致 **「模型变更待重算 N 条」**，点击 **「重建索引」** 即可逐批重算刷新。
 
 > [!WARNING]
-> **更换 Embedding 模型且维度发生变化时**：Qdrant Collection 一旦按固定维度创建便不可直接写入不同维度的向量。请修改为新的 **Collection 名称**（例如 `minefolio_memories_v2`）或在 Qdrant 中删除旧 Collection，再点击「重建向量索引」。
+> **更换 Embedding 模型且维度发生变化时**：Qdrant Collection 一旦按固定维度创建便不可直接写入不同维度的向量。当状态栏提示 `dimension_mismatch`（显示当前集合维度与 `expected_dim` 对比）时，系统管理员可在状态栏直接点击 **「重建集合」**（二次确认后调用 `POST /api/ai/memories/vector/reset-collection` 删除旧集合并全量重新入队），或修改为新的 **Collection 名称** 后再执行「重建索引」。
 
 ---
 
@@ -140,10 +141,10 @@ MINEFOLIO_EMBEDDING_DIM=0
 
 ## 5. 混合召回、候选提炼与生命周期管理
 
-- **BM25 + 财务同义词扩展 + 短路优化**：内建 10 组财务同义词扩展与页面上下文提示（`page_context_hint`）加权、对数 `hit_count` 激励，以及活跃记忆少且命中率低时的向量查询短路机制；Qdrant 侧默认写入 `expires_ts` payload 索引并在查询时服务端过滤已过期记录。
-- **后台候选记忆提炼（`candidate` → `active`）**：每当对话摘要更新或用户手动触发提炼时，后台 worker 从近期会话提炼高价值偏好/规则，写入 `status='candidate'` 待审核区（不直接污染生效记忆）；用户在 Web 或移动端点击「采纳」后转为 `active` 并触发向量入队。
-- **情景记忆检索工具（`search_past_sessions`）**：AI 可按关键词跨历史会话摘要回溯过往决策原因与讨论结论。
-- **持久化溯源与内联保护**：每次对话和工作流报告注入的 `memory_refs` 都会在前端流式事件（`memory_context`）与 `ai_messages.memory_refs` 中双端保存；对话气泡提供一键「停用 / 锁定 / 撤销删除 / 相似合并」操作，且 `locked=1` 记忆禁止 AI 工具自动覆盖或删除。
+- **RRF 校准检索 + 短缩写保护 + 分层注入**：将纯相关性（BM25 仅对命中词计算 rank + 向量结合 RRF 与相似度绝对分）与业务先验分开融合；保留 `ETF` / `DCA` / `LPR` 等金融短缩写词召回并结合近期多轮对话构建增强查询（配合 256 槽 query embedding LRU 缓存降低重复延迟）；当高相关记忆超出 token 预算时，保留 Top-K 全文并以紧凑索引行展示其余关联标题（失效实体自动降权并附确认提示）。
+- **后台候选记忆提炼（`candidate` → `active`）**：采用节流自动触发及摘要联动机制，注入已有活跃记忆供去重参考，解析 `op`（`create`/`update`/`conflict`）、`confidence` 与 `evidence`；冲突更新自动暂存为 `upd_*` 候选避免静默覆盖，无向量配置时启用词法近似去重 fallback；Web 与移动端均支持「采纳 / 归档 / 恢复」与「健康检查 / 一键归档冷事实」。
+- **中短会话主题摘要 + 情景记忆混合检索（`search_past_sessions`）**：不仅长对话触发完整摘要，≥4 轮（≥8 条消息）的中短会话也会节流生成 1–2 句轻量主题摘要并经周期维护统一落库、以 `doc_type="session_summary"` 同步至 Qdrant，支持跨历史会话 IDF + 向量混合检索（IM 渠道同步对齐）。
+- **周期维护与持久化溯源**：后台维护任务每隔 6 小时执行一次失效实体巡检并自动清理过期记忆向量；每次对话和工作流报告注入的 `memory_refs` 都会在前端流式事件（`memory_context`）与 `ai_messages.memory_refs` 中双端保存，支持一键「停用 / 锁定 / 撤销删除 / 相似合并」，`locked=1` 记忆禁止 AI 工具自动修改或删除。
 
 ---
 
@@ -159,13 +160,16 @@ MINEFOLIO_EMBEDDING_DIM=0
 | `POST /api/ai/memories/import` | 导入 JSON 记忆数组（支持 `conflict_mode=skip\|overwrite`） |
 | `POST /api/ai/memories/distill` | 手动触发指定会话（`session_id`）的候选记忆后台提炼 |
 | `POST /api/ai/memories/check-stale` | 检查关联实体（账户/资产/分类/账本）是否删除/归档，并识别 >120 天零命中的冷事实 |
-| `GET /api/ai/memories/vector/status` | 查询向量引擎配置、索引进度及 `failed_outbox` / `privacy_blocked` / `dimension_mismatch` / `collection_dim` |
+| `GET /api/ai/memories/vector/status` | 查询向量引擎配置、索引进度及 `failed_outbox` / `stale_model_count` / `privacy_blocked` / `dimension_mismatch` / `collection_dim` / `expected_dim` |
 | `POST /api/ai/memories/vector/test` | 测试 Qdrant 与 Embedding 连通性及返回维度（仅管理员） |
 | `POST /api/ai/memories/vector/reindex` | 将当前用户全部 `active` 启用记忆重新入队同步至 Qdrant |
+| `POST /api/ai/memories/vector/retry-failed` | 重新入队当前用户已达最大重试次数的 `failed_outbox` 失败任务 |
+| `POST /api/ai/memories/vector/reset-collection` | 删除当前 Qdrant 集合并重置全部向量索引状态重新入队（仅管理员） |
 
 **常见问题排查**：
 
 - **界面修改 Qdrant 配置不生效**：检查 `.env` 是否设置了非空 `MINEFOLIO_VECTOR_DRIVER` / `MINEFOLIO_EMBEDDING_*` 覆盖了数据库配置。
-- **状态页显示「维度不匹配 (`dimension_mismatch`)」**：说明当前 Embedding 输出维度与 Qdrant 已有 Collection 维度不一致，请更换新 Collection 名称或清理旧 Collection 后执行「重建向量索引」。
-- **状态页显示「已启用」但检索无向量命中**：检查是否被 `privacy_blocked`（`ratio_only` + 云端 Embedding）拦截，或是否尚未执行「重建向量索引」。
-- **Outbox 一直处于待同步或停止重试**：单个 Outbox 任务采用指数退避重试，连续失败达到 5 次后会记为 `failed_outbox`，修复连通性或维度配置后点击「重建向量索引」即可重新入队。
+- **状态页显示「维度不匹配 (`dimension_mismatch`)」**：说明当前 Embedding 输出维度与 Qdrant 已有 Collection 维度不一致，管理员可直接点击状态栏 **「重建集合」**，或更换新 Collection 名称后执行「重建索引」。
+- **状态页显示「模型变更待重算」**：说明已更换同维度的 Embedding 模型，点击 **「重建索引」** 即可用新模型覆盖旧向量。
+- **状态页显示「已启用」但检索无向量命中**：检查是否被 `privacy_blocked`（`ratio_only` + 云端 Embedding）拦截，或是否尚未执行「重建索引」。
+- **Outbox 一直处于待同步或出现 `failed_outbox`**：单个 Outbox 任务采用指数退避重试，连续失败达到 5 次后会记为 `failed_outbox`；修复连通性或凭证后点击 **「重试失败队列」** 即可恢复同步。
