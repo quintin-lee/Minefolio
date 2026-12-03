@@ -27,6 +27,9 @@ if [ "${MINEFOLIO_TEST_LIVE_MARKET:-0}" = "1" ]; then
     echo "(live market mode: MINEFOLIO_TEST_LIVE_MARKET=1)"
 else
     export MINEFOLIO_MARKET_MOCK=1
+    # mock 昨收价 1680：验证无 prev_nav_date 时同步合成上一日 quote_prev bar，
+    # 使今日 bar 的 prev_price>0，持仓（无交易事件）当日盈亏即可算出 (1700-1680)*10=200
+    export MINEFOLIO_MARKET_MOCK_PREV_CLOSE=1680
 fi
 
 db_clean
@@ -180,5 +183,60 @@ if ! echo "$INDICES_RES" | grep -q '"market_clocks":' || ! echo "$INDICES_RES" |
     echo "FATAL: Indices API missing market_clocks or indices"
     exit 1
 fi
+
+echo "=== 10. Test first-day quote_prev bar synthesis and holdings daily PnL ==="
+# mock 昨收 1680 / 净值日 = 今天：无 prev_nav_date 时应合成昨日的 quote_prev bar，
+# 使今日 bar 的 prev_price>0，持仓（无交易事件）当日盈亏即可算出 (1700-1680)*10=200
+TODAY=$(date +%F)
+YDAY=$(date -d yesterday +%F)
+HIST_RES2=$(curl -s -H "$AUTH_HEADER" "${BASE_URL}/api/market/history/${ASSET_ID}?limit=30")
+echo "$HIST_RES2" | TODAY="$TODAY" YDAY="$YDAY" node -e "
+let d = '';
+process.stdin.on('data', (c) => (d += c));
+process.stdin.on('end', () => {
+  const today = process.env.TODAY;
+  const yday = process.env.YDAY;
+  const j = JSON.parse(d);
+  if (j.code !== 0) {
+    console.error('FATAL: price history code=' + j.code);
+    process.exit(1);
+  }
+  const bars = j.data || [];
+  const prev = bars.find((b) => b.price_date === yday);
+  if (!prev || prev.price !== 1680) {
+    console.error('FATAL: synthesized ' + yday + ' quote_prev bar missing', JSON.stringify(bars));
+    process.exit(1);
+  }
+  const cur = bars.find((b) => b.price_date === today);
+  if (!cur || cur.prev_price !== 1680) {
+    console.error('FATAL: ' + today + ' bar prev_price not set', JSON.stringify(cur));
+    process.exit(1);
+  }
+  console.log('Synthetic quote_prev bar OK: ' + yday + ' @1680, ' + today + ' prev_price=1680');
+});
+"
+HOLDS_RES=$(curl -s -H "$AUTH_HEADER" "${BASE_URL}/api/reports/holdings")
+echo "$HOLDS_RES" | node -e "
+let d = '';
+process.stdin.on('data', (c) => (d += c));
+process.stdin.on('end', () => {
+  const j = JSON.parse(d);
+  if (j.code !== 0) {
+    console.error('FATAL: holdings code=' + j.code);
+    process.exit(1);
+  }
+  const holdings = (j.data && (j.data.holdings || j.data.list)) || [];
+  const h = holdings.find((x) => x.symbol === 'sh600519') || holdings[0];
+  if (!h || h.has_daily_pnl !== true) {
+    console.error('FATAL: holdings has_daily_pnl not true', JSON.stringify(h));
+    process.exit(1);
+  }
+  if (Math.abs(Number(h.daily_pnl) - 200) > 0.01) {
+    console.error('FATAL: daily_pnl expected 200', JSON.stringify(h));
+    process.exit(1);
+  }
+  console.log('Holdings daily PnL OK: ' + h.daily_pnl + ' (' + h.daily_pnl_pct + '%)');
+});
+"
 
 echo "=== ALL MARKET INTEGRATION TESTS PASSED SUCCESSFULLY! ==="

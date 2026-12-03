@@ -362,54 +362,6 @@ driver_matches_source(const quote_driver_t* drv, const char* source_type)
     return false;
 }
 
-int
-quote_engine_fetch_quote(const char* symbol, const char* source_type, market_quote_t* out_quote)
-{
-    if (!symbol || !symbol[0] || !out_quote) {
-        return -1;
-    }
-
-    if (atomic_load(&g_quote_stop)) {
-        return -1;
-    }
-
-    if (market_mock_enabled()) {
-        return market_mock_fetch_single(symbol, out_quote);
-    }
-
-    quote_driver_t* drivers[] = {get_eastmoney_driver(),
-                                 get_tencent_driver(),
-                                 get_crypto_driver(),
-                                 get_yahoo_driver(),
-                                 NULL};
-
-    /* 1. If explicit source_type provided, try that driver first */
-    if (source_type && source_type[0]) {
-        for (int d = 0; drivers[d] != NULL; d++) {
-            if (driver_matches_source(drivers[d], source_type)) {
-                if (drivers[d]->fetch_single && drivers[d]->fetch_single(symbol, out_quote) == 0) {
-                    if (out_quote->change_percent >= 5.0 || out_quote->change_percent <= -5.0) {
-                        scheduler_event_publish_price_spike(0, symbol, out_quote->change_percent);
-                    }
-                    return 0;
-                }
-            }
-        }
-    }
-
-    /* 2. Fallback: try all drivers in order */
-    for (int d = 0; drivers[d] != NULL; d++) {
-        if (drivers[d]->fetch_single && drivers[d]->fetch_single(symbol, out_quote) == 0) {
-            if (out_quote->change_percent >= 5.0 || out_quote->change_percent <= -5.0) {
-                scheduler_event_publish_price_spike(0, symbol, out_quote->change_percent);
-            }
-            return 0;
-        }
-    }
-
-    return -1;
-}
-
 static bool
 symbol_looks_sge_gold(const char* sym)
 {
@@ -432,6 +384,94 @@ symbol_looks_pure_6digits(const char* sym)
         }
     }
     return true;
+}
+
+int
+quote_engine_fetch_quote(const char* symbol, const char* source_type, market_quote_t* out_quote)
+{
+    if (!symbol || !symbol[0] || !out_quote) {
+        return -1;
+    }
+
+    if (atomic_load(&g_quote_stop)) {
+        return -1;
+    }
+
+    if (market_mock_enabled()) {
+        return market_mock_fetch_single(symbol, out_quote);
+    }
+
+    quote_driver_t* em = get_eastmoney_driver();
+    quote_driver_t* tc = get_tencent_driver();
+    quote_driver_t* cr = get_crypto_driver();
+    quote_driver_t* yh = get_yahoo_driver();
+
+    quote_driver_t* order[8] = {NULL};
+    int             n_order = 0;
+    bool            sge_gold = symbol_looks_sge_gold(symbol);
+
+    /* 按品种特性区分路由：黄金只走 SGE K线（em 内含 sina 兜底），
+     * 6位纯数字按来源区分基金/股票，避免 6位股票代码被 fundgz/jj 错误吞掉 */
+    if (sge_gold) {
+        order[n_order++] = em;
+    } else if (symbol_looks_pure_6digits(symbol)) {
+        if (source_type && source_type[0] && driver_matches_source(tc, source_type)) {
+            order[n_order++] = tc;
+            order[n_order++] = em;
+        } else {
+            order[n_order++] = em;
+            order[n_order++] = tc;
+        }
+    } else if (source_type && source_type[0]) {
+        quote_driver_t* candidates[4] = {em, tc, cr, yh};
+        for (int d = 0; d < 4; d++) {
+            if (driver_matches_source(candidates[d], source_type)) {
+                order[n_order++] = candidates[d];
+            }
+        }
+        if (n_order == 0) {
+            /* 未知来源：保持旧的默认顺序 */
+            order[n_order++] = em;
+            order[n_order++] = tc;
+            order[n_order++] = cr;
+            order[n_order++] = yh;
+        }
+    } else {
+        order[n_order++] = em;
+        order[n_order++] = tc;
+        order[n_order++] = cr;
+        order[n_order++] = yh;
+    }
+
+    /* 兜底补全：主顺序失败后再试未列出的驱动（去重，避免重复 HTTP） */
+    quote_driver_t* fallback[4] = {em, tc, cr, yh};
+    for (int d = 0; d < 4; d++) {
+        if (d == 0 && sge_gold) {
+            continue; /* 黄金不兜底：tencent/crypto/yahoo 无 SGE 行情 */
+        }
+        bool listed = false;
+        for (int i = 0; i < n_order; i++) {
+            if (order[i] == fallback[d]) {
+                listed = true;
+                break;
+            }
+        }
+        if (!listed) {
+            order[n_order++] = fallback[d];
+        }
+    }
+
+    for (int i = 0; i < n_order; i++) {
+        quote_driver_t* drv = order[i];
+        if (drv && drv->fetch_single && drv->fetch_single(symbol, out_quote) == 0) {
+            if (out_quote->change_percent >= 5.0 || out_quote->change_percent <= -5.0) {
+                scheduler_event_publish_price_spike(0, symbol, out_quote->change_percent);
+            }
+            return 0;
+        }
+    }
+
+    return -1;
 }
 
 int

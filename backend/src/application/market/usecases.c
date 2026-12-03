@@ -202,6 +202,30 @@ market_apply_quote_tx(void*                    pool,
         mf_market_repo_get_prev_price(pool, asset_id, nav_date, &p_prev, NULL, 0);
     }
 
+    /* 行情无 prev_nav_date（A股/加密货币常见）时，用上一交易日 bar 兜底：
+     * 若 nav_date 前一天已有 bar（周五收盘等）则为 no-op（ON CONFLICT DO NOTHING，
+     * 可安全重跑）；缺失时补一条 quote_prev bar，保证首日同步后持仓当日盈亏即有昨收基准 */
+    if (q->prev_close > 0.0 && q->prev_nav_date[0] == '\0' &&
+        decimal_is_positive(p_prev.unit_price)) {
+        struct tm tmv;
+        int         y = 0, m = 0, d = 0;
+        if (sscanf(nav_date, "%4d-%2d-%2d", &y, &m, &d) == 3) {
+            tmv.tm_year = y - 1900;
+            tmv.tm_mon = m - 1;
+            tmv.tm_mday = d;
+            time_t    t0 = timegm(&tmv);
+            time_t    t_prev = t0 - 86400;
+            struct tm tm_prev = {0};
+            gmtime_r(&t_prev, &tm_prev);
+            char prev_day[16] = {0};
+            strftime(prev_day, sizeof(prev_day), "%Y-%m-%d", &tm_prev);
+            if (prev_day[0]) {
+                mf_market_repo_record_price_history_if_missing(
+                    pool, asset_id, prev_day, p_prev, asset_cur, "quote_prev");
+            }
+        }
+    }
+
     if (mf_market_repo_update_asset_quote(pool, user_id, asset_id, p_new) != 0) {
         db_tx_scope_rollback(db_pool, &scope);
         if (out_res) {
