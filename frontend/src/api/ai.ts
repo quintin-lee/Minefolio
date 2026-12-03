@@ -73,6 +73,8 @@ export interface AiMessage {
   thinking_content?: string
   /** 工具调用记录 (AI 调用的工具及结果) */
   tool_calls?: ToolCallInfo[]
+  /** 本轮回答注入参考的长期记忆溯源列表 */
+  memory_refs?: AiMemoryRefItem[]
   /** 生成该回答的模型名称 (可选) */
   model?: string
   /** 消息生成时间 (ISO 8601 字符串) */
@@ -120,6 +122,36 @@ export interface AiProviderConfig {
 
 export type AiPrivacyMode = 'full' | 'quantized' | 'ratio_only'
 
+export interface AiMemoryRefItem {
+  id: number
+  kind: 'profile' | 'preference' | 'rule' | 'fact'
+  title: string
+  memory_key: string
+  ledger_id: number
+  pinned: boolean
+  match_mode: string
+}
+
+export interface AiVectorSettings {
+  driver: 'none' | 'qdrant'
+  endpoint: string
+  api_key?: string
+  api_key_enc?: string
+  has_api_key?: boolean
+  collection: string
+  embedding_provider: string
+  embedding_base_url: string
+  embedding_api_key?: string
+  embedding_api_key_enc?: string
+  has_embedding_api_key?: boolean
+  embedding_model: string
+  embedding_dim: number
+  effective_driver?: string
+  effective_endpoint?: string
+  effective_collection?: string
+  effective_embedding_model?: string
+}
+
 /**
  * AI 系统全局设置
  */
@@ -138,6 +170,8 @@ export interface AiSettings {
   privacy_mode?: AiPrivacyMode
   /** 服务端实际生效的隐私模式（受环境变量与配置单调取严） */
   effective_privacy_mode?: AiPrivacyMode
+  /** 外部向量库与 Embedding 混合检索配置 */
+  vector?: AiVectorSettings
 }
 
 /**
@@ -236,12 +270,15 @@ export interface ChatStreamChunk {
     | 'thinking'
     | 'tool_call'
     | 'tool_result'
+    | 'memory_context'
     | 'done'
     | 'error'
     | 'user_message_id'
     | 'assistant_message_id'
   /** 增量文本内容 (当 type 为 'delta' 或 'thinking' 时) */
   content?: string
+  /** 本轮参考的长期记忆列表 (当 type 为 'memory_context' 时) */
+  items?: AiMemoryRefItem[]
   /** 工具调用 ID (当 type 为 'tool_call' / 'tool_result' 时) */
   id?: string
   /** 工具名称 (当 type 为 'tool_call' / 'tool_result' 时) */
@@ -448,6 +485,7 @@ export async function* chatStream(
     yield {
       type: event as ChatStreamChunk['type'],
       content: typeof parsed.content === 'string' ? parsed.content : undefined,
+      items: Array.isArray(parsed.items) ? (parsed.items as AiMemoryRefItem[]) : undefined,
       id:
         typeof parsed.id === 'string'
           ? parsed.id

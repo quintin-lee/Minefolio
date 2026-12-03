@@ -210,6 +210,7 @@
           }}）。
         </div>
       </el-form-item>
+      <AiVectorSettingsSection v-model="vectorForm" :providers="providerList" />
       <el-form-item>
         <el-button type="primary" :loading="aiSaving" @click="saveAiSettings">
           {{ aiSaving ? t('settings.aiSaving') : t('settings.aiSave') }}
@@ -225,7 +226,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import { Edit, Delete, Plus } from '@element-plus/icons-vue'
 import { getSettings, updateSettings, testAiConnection, fetchAiModels } from '@/api/ai'
-import type { AiPrivacyMode, AiSettings, AiTestConnectionResult } from '@/api/ai'
+import type { AiPrivacyMode, AiSettings, AiTestConnectionResult, AiVectorSettings } from '@/api/ai'
+import AiVectorSettingsSection from '@/components/settings/AiVectorSettingsSection.vue'
 import { useChatStore } from '@/stores/chat'
 import { encryptText } from '@/utils/crypto'
 import { t } from '@/utils/locale'
@@ -262,6 +264,20 @@ const aiForm = reactive({
   privacy_mode: 'full' as AiPrivacyMode,
 })
 
+const vectorForm = reactive<AiVectorSettings>({
+  driver: 'none',
+  endpoint: '',
+  api_key: '',
+  has_api_key: false,
+  collection: 'minefolio_memories',
+  embedding_provider: '',
+  embedding_base_url: '',
+  embedding_api_key: '',
+  has_embedding_api_key: false,
+  embedding_model: '',
+  embedding_dim: 0,
+})
+
 const allModels = computed(() => {
   const models = new Set<string>()
   providerList.value.forEach((p) => {
@@ -288,6 +304,20 @@ async function loadAiSettings() {
       aiForm.privacy_mode = settings.privacy_mode || 'full'
       effectivePrivacyMode.value = settings.effective_privacy_mode || aiForm.privacy_mode
       chatStore.setServerPrivacyMode(effectivePrivacyMode.value)
+
+      if (settings.vector) {
+        vectorForm.driver = settings.vector.driver || 'none'
+        vectorForm.endpoint = settings.vector.endpoint || ''
+        vectorForm.api_key = ''
+        vectorForm.has_api_key = !!settings.vector.has_api_key
+        vectorForm.collection = settings.vector.collection || 'minefolio_memories'
+        vectorForm.embedding_provider = settings.vector.embedding_provider || ''
+        vectorForm.embedding_base_url = settings.vector.embedding_base_url || ''
+        vectorForm.embedding_api_key = ''
+        vectorForm.has_embedding_api_key = !!settings.vector.has_embedding_api_key
+        vectorForm.embedding_model = settings.vector.embedding_model || ''
+        vectorForm.embedding_dim = settings.vector.embedding_dim || 0
+      }
 
       providerList.value = (settings.providers ?? []).map((p) => ({
         _uid: nextProviderUid++,
@@ -455,9 +485,32 @@ async function saveAiSettings() {
       }),
     )
 
+    const vectorPayload: Record<string, unknown> = {
+      driver: vectorForm.driver,
+      endpoint: vectorForm.endpoint.trim(),
+      collection: vectorForm.collection.trim() || 'minefolio_memories',
+      embedding_provider: vectorForm.embedding_provider,
+      embedding_base_url: vectorForm.embedding_base_url.trim(),
+      embedding_model: vectorForm.embedding_model.trim(),
+      embedding_dim: vectorForm.embedding_dim || 0,
+    }
+    if (vectorForm.api_key?.trim()) {
+      vectorPayload.api_key_enc =
+        vectorForm.api_key.trim() === '__CLEAR__'
+          ? '__CLEAR__'
+          : await encryptText(vectorForm.api_key.trim())
+    }
+    if (vectorForm.embedding_api_key?.trim()) {
+      vectorPayload.embedding_api_key_enc =
+        vectorForm.embedding_api_key.trim() === '__CLEAR__'
+          ? '__CLEAR__'
+          : await encryptText(vectorForm.embedding_api_key.trim())
+    }
+
     await updateSettings({
       ...aiForm,
       providers,
+      vector: vectorPayload as unknown as AiVectorSettings,
     })
     chatStore.setServerPrivacyMode(aiForm.privacy_mode)
     effectivePrivacyMode.value = aiForm.privacy_mode

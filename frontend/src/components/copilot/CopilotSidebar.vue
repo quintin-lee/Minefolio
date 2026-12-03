@@ -121,6 +121,7 @@
               :thinking-content="msg.thinking_content"
               :is-streaming="chat.isStreaming && msg.id === lastAssistantId"
               :tool-calls="msg.tool_calls"
+              :memory-refs="msg.memory_refs"
               :workflow-data="msg.workflowData"
               :workflow-config="msg.workflowConfig"
               :compact="true"

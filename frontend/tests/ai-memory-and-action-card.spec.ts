@@ -15,6 +15,8 @@ const {
   listBudgetsMock,
   upsertBudgetMock,
   deleteBudgetMock,
+  getVectorStatusMock,
+  triggerVectorReindexMock,
 } = vi.hoisted(() => ({
   confirmActionMock: vi.fn(),
   confirmBatchActionsMock: vi.fn(),
@@ -26,6 +28,8 @@ const {
   listBudgetsMock: vi.fn(),
   upsertBudgetMock: vi.fn(),
   deleteBudgetMock: vi.fn(),
+  getVectorStatusMock: vi.fn(),
+  triggerVectorReindexMock: vi.fn(),
 }))
 
 vi.mock('@/api/ai', async (importOriginal) => {
@@ -52,6 +56,8 @@ vi.mock('@/api/ai-memory', () => ({
     listBudgets: listBudgetsMock,
     upsertBudget: upsertBudgetMock,
     deleteBudget: deleteBudgetMock,
+    getVectorStatus: getVectorStatusMock,
+    triggerVectorReindex: triggerVectorReindexMock,
   },
 }))
 
@@ -68,6 +74,7 @@ import {
 import { mapActionTypeToDomains } from '@/utils/data-events'
 import { extractPanelItems } from '@/utils/chat-panel-extractor'
 import { useCategoryStore } from '@/stores/category'
+import { useLedgerStore } from '@/stores/ledger'
 import { useChatStore } from '@/stores/chat'
 
 const baseCardStubs = {
@@ -144,6 +151,30 @@ describe('ActionCard.vue Diff & Danger rendering + canonical submit', () => {
     confirmActionMock.mockResolvedValue({ success: true })
     const catStore = useCategoryStore()
     vi.spyOn(catStore, 'loadCategories').mockResolvedValue(undefined)
+    const ledgerStore = useLedgerStore()
+    ledgerStore.ledgers = [
+      {
+        id: 1,
+        name: '家庭主账本',
+        owner_id: 1,
+        currency: 'CNY',
+        is_default: 1,
+        my_role: 'owner',
+      } as any,
+    ]
+    getVectorStatusMock.mockResolvedValue({
+      enabled: true,
+      driver: 'qdrant',
+      collection: 'minefolio_memories',
+      healthy: true,
+      health_error: '',
+      embedding_configured: true,
+      embedding_is_local: true,
+      embedding_model: 'bge-m3',
+      active_memories: 1,
+      indexed_memories: 1,
+      pending_outbox: 0,
+    })
     vi.spyOn(catStore, 'invalidate').mockImplementation(() => {})
     const chatStore = useChatStore()
     chatStore.currentSessionId = 99
@@ -371,6 +402,90 @@ describe('ChatMessageContent.vue memory-saved undo pill', () => {
     expect(pill.classes()).toContain('is-undone')
     expect(pill.text()).toContain('已撤销记忆：默认餐饮账户')
   })
+
+  it('restores previous snapshot when undoing an updated memory and renders memoryRefs provenance', async () => {
+    updateMemoryMock.mockResolvedValue({ id: 42 })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: { template: '<div />' } }],
+    })
+    await router.push('/')
+    await router.isReady()
+
+    const wrapper = mount(ChatMessageContent, {
+      props: {
+        messageId: 11,
+        content: '已为您更新餐饮偏好。',
+        memoryRefs: [
+          {
+            id: 42,
+            kind: 'preference',
+            title: '默认餐饮账户',
+            memory_key: 'default_food',
+            ledger_id: 0,
+            pinned: false,
+            match_mode: 'hybrid',
+          },
+        ],
+        toolCalls: [
+          {
+            id: 'tc_mem_2',
+            name: 'save_user_memory',
+            result: JSON.stringify({
+              success: true,
+              memory_saved: true,
+              action: 'updated',
+              id: 42,
+              title: '默认餐饮账户',
+              content: '改用微信零钱',
+              previous: {
+                kind: 'preference',
+                title: '默认餐饮账户',
+                content: '优先招商卡',
+                pinned: true,
+                enabled: true,
+                expires_at: '',
+              },
+            }),
+          },
+        ],
+        isStreaming: false,
+      },
+      global: {
+        plugins: [ElementPlus, router],
+        stubs: {
+          MermaidBlock: true,
+          CodeBlock: true,
+          ActionCard: true,
+          WorkflowConfigCard: true,
+          WorkflowProgressCard: true,
+          BatchActionCard: true,
+          Icon: true,
+        },
+      },
+    })
+
+    const refsTrigger = wrapper.find('.memory-refs-trigger')
+    expect(refsTrigger.exists()).toBe(true)
+    expect(refsTrigger.text()).toContain('本轮参考了 1 条长期记忆')
+    await refsTrigger.trigger('click')
+    expect(wrapper.find('.memory-refs-list').text()).toContain('语义混合')
+
+    const pill = wrapper.find('.memory-saved-pill')
+    expect(pill.text()).toContain('已更新记忆：默认餐饮账户')
+    await pill.find('button').trigger('click')
+    await flushPromises()
+
+    expect(updateMemoryMock).toHaveBeenCalledWith(42, {
+      kind: 'preference',
+      title: '默认餐饮账户',
+      content: '优先招商卡',
+      pinned: true,
+      enabled: true,
+      expires_at: null,
+    })
+    expect(deleteMemoryMock).not.toHaveBeenCalled()
+  })
 })
 
 describe('AiMemoryManager.vue memory & budget management', () => {
@@ -380,6 +495,30 @@ describe('AiMemoryManager.vue memory & budget management', () => {
 
     const catStore = useCategoryStore()
     vi.spyOn(catStore, 'loadCategories').mockResolvedValue(undefined)
+    const ledgerStore = useLedgerStore()
+    ledgerStore.ledgers = [
+      {
+        id: 1,
+        name: '家庭主账本',
+        owner_id: 1,
+        currency: 'CNY',
+        is_default: 1,
+        my_role: 'owner',
+      } as any,
+    ]
+    getVectorStatusMock.mockResolvedValue({
+      enabled: true,
+      driver: 'qdrant',
+      collection: 'minefolio_memories',
+      healthy: true,
+      health_error: '',
+      embedding_configured: true,
+      embedding_is_local: true,
+      embedding_model: 'bge-m3',
+      active_memories: 1,
+      indexed_memories: 1,
+      pending_outbox: 0,
+    })
 
     listMemoriesMock.mockResolvedValue({
       total: 1,
@@ -474,5 +613,12 @@ describe('AiMemoryManager.vue memory & budget management', () => {
     await flushPromises()
     expect(confirmSpy).toHaveBeenCalled()
     expect(deleteMemoryMock).toHaveBeenCalledWith(7)
+    expect(wrapper.text()).toContain('Qdrant 混合检索在线')
+
+    // Lock toggle
+    const lockBtn = wrapper.find('.lock-chip-btn')
+    await lockBtn.trigger('click')
+    await flushPromises()
+    expect(updateMemoryMock).toHaveBeenCalledWith(7, { locked: true })
   })
 })

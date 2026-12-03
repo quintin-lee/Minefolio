@@ -1,5 +1,13 @@
 export type DataDomain =
-  'expenses' | 'transactions' | 'assets' | 'accounts' | 'plans' | 'categories' | 'tags' | 'reports'
+  | 'expenses'
+  | 'transactions'
+  | 'assets'
+  | 'accounts'
+  | 'plans'
+  | 'categories'
+  | 'tags'
+  | 'reports'
+  | 'ai_memory'
 
 export type DataUpdateSource = 'copilot' | 'quick-record' | 'system'
 

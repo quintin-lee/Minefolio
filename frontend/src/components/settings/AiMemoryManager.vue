@@ -6,50 +6,111 @@
 
     <!-- Section 1: Long-Term Financial Memory -->
     <div v-if="activeSection === 'memories'" class="section-body">
+      <div v-if="vectorStatus && vectorStatus.enabled" class="vector-status-bar">
+        <div class="vector-status-info">
+          <Icon
+            :icon="vectorStatus.healthy ? 'ph:check-circle-bold' : 'ph:warning-circle-bold'"
+            :class="vectorStatus.healthy ? 'vec-ok' : 'vec-err'"
+          />
+          <span>
+            Qdrant 混合检索{{ vectorStatus.healthy ? '在线' : '异常' }} · 已索引
+            {{ vectorStatus.indexed_memories }}/{{ vectorStatus.active_memories }} 条
+            <template v-if="vectorStatus.pending_outbox > 0">
+              （待同步 {{ vectorStatus.pending_outbox }}）
+            </template>
+          </span>
+        </div>
+        <el-button size="small" :loading="reindexing" @click="handleReindex">重建索引</el-button>
+      </div>
+
       <div class="toolbar-row">
         <div class="filter-group">
-          <el-select v-model="kindFilter" size="small" style="width: 130px" @change="loadMemories">
+          <el-select v-model="kindFilter" size="small" style="width: 118px" @change="loadMemories">
             <el-option label="全部类型" value="" />
             <el-option label="财务画像" value="profile" />
             <el-option label="记账偏好" value="preference" />
             <el-option label="风控规则" value="rule" />
             <el-option label="长期事实" value="fact" />
           </el-select>
+          <el-select
+            v-model="sourceFilter"
+            size="small"
+            style="width: 110px"
+            @change="loadMemories"
+          >
+            <el-option label="全部来源" value="" />
+            <el-option label="AI 记忆" value="ai" />
+            <el-option label="手动维护" value="user" />
+          </el-select>
+          <el-select v-model="scopeFilter" size="small" style="width: 110px">
+            <el-option label="全部范围" value="all" />
+            <el-option label="仅全局" value="global" />
+            <el-option label="当前账本" value="ledger" />
+          </el-select>
           <el-input
             v-model="keyword"
             size="small"
             clearable
             placeholder="搜索标题/内容/键..."
-            style="width: 200px"
+            style="width: 180px"
           />
         </div>
-        <el-button type="primary" size="small" @click="openCreateMemory">
-          <Icon icon="ph:plus-bold" class="btn-ic" />
-          新增记忆
-        </el-button>
+        <div class="toolbar-right">
+          <span class="quota-pill">{{ memories.length }} / 100</span>
+          <el-button type="primary" size="small" @click="openCreateMemory">
+            <Icon icon="ph:plus-bold" class="btn-ic" />
+            新增记忆
+          </el-button>
+        </div>
       </div>
 
       <div v-loading="loadingMemories" class="list-wrap">
         <div v-if="filteredMemories.length === 0" class="empty-tip">
-          暂无长期财务记忆。可在下方点击「新增记忆」，或在对话中告诉 AI
+          暂无长期财务记忆。可在右上方点击「新增记忆」，或在对话中告诉 AI
           你的偏好（如“餐饮支出默认记在招商卡”）。
         </div>
         <div
           v-for="m in filteredMemories"
           :key="m.id"
           class="memory-card"
-          :class="{ 'is-disabled': !isBool(m.enabled), 'is-pinned': isBool(m.pinned) }"
+          :class="{
+            'is-disabled': !isBool(m.enabled) || isExpired(m.expires_at),
+            'is-pinned': isBool(m.pinned),
+          }"
         >
           <div class="memory-main">
             <div class="memory-meta">
               <el-tag size="small" effect="plain">{{ kindLabel(m.kind) }}</el-tag>
               <span v-if="m.title" class="memory-title">{{ m.title }}</span>
               <span class="memory-key">{{ m.memory_key }}</span>
-              <el-tag v-if="m.ledger_id > 0" size="small" type="info"
-                >账本 #{{ m.ledger_id }}</el-tag
-              >
+              <el-tag v-if="m.ledger_id > 0" size="small" type="info">{{
+                ledgerName(m.ledger_id)
+              }}</el-tag>
               <el-tag v-else size="small" type="success" effect="light">全局</el-tag>
               <span class="memory-source">{{ m.source === 'ai' ? 'AI 记忆' : '手动维护' }}</span>
+              <button
+                type="button"
+                class="lock-chip-btn"
+                :class="{ 'is-locked': isBool(m.locked) }"
+                :title="isBool(m.locked) ? '已锁定（点击解锁）' : '点击锁定（禁止 AI 自动覆盖）'"
+                @click="toggleMemoryLock(m)"
+              >
+                <Icon :icon="isBool(m.locked) ? 'ph:lock-simple-fill' : 'ph:lock-simple-open'" />
+                <span>{{ isBool(m.locked) ? '已锁定' : '未锁' }}</span>
+              </button>
+              <el-tag
+                v-if="m.expires_at"
+                size="small"
+                :type="isExpired(m.expires_at) ? 'danger' : 'warning'"
+                effect="plain"
+              >
+                {{
+                  isExpired(m.expires_at) ? `已过期 ${m.expires_at}` : `有效期至 ${m.expires_at}`
+                }}
+              </el-tag>
+              <span v-if="Number(m.hit_count) > 0" class="memory-source"
+                >命中 {{ Number(m.hit_count) }} 次</span
+              >
             </div>
             <div class="memory-content">{{ m.content }}</div>
           </div>
@@ -125,51 +186,13 @@
     </div>
 
     <!-- Memory Create/Edit Dialog -->
-    <el-dialog
+    <AiMemoryFormDialog
       v-model="memDialogVisible"
-      :title="editingMemId ? '编辑长期记忆' : '新增长期财务记忆'"
-      width="460px"
-      append-to-body
-    >
-      <el-form label-position="top" size="small">
-        <el-form-item label="记忆类型">
-          <el-select v-model="memForm.kind" style="width: 100%">
-            <el-option label="财务画像 (profile)" value="profile" />
-            <el-option label="记账偏好 (preference)" value="preference" />
-            <el-option label="风控/预算规则 (rule)" value="rule" />
-            <el-option label="长期事实 (fact)" value="fact" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="标题">
-          <el-input v-model="memForm.title" placeholder="例如：默认餐饮账户" maxlength="60" />
-        </el-form-item>
-        <el-form-item v-if="!editingMemId" label="作用域">
-          <el-radio-group v-model="memForm.scope">
-            <el-radio value="global">全局（跨账本生效）</el-radio>
-            <el-radio value="ledger">仅当前账本</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="规则/内容">
-          <el-input
-            v-model="memForm.content"
-            type="textarea"
-            :rows="3"
-            maxlength="300"
-            show-word-limit
-            placeholder="例如：日常餐饮支出默认使用招商银行储蓄卡"
-          />
-        </el-form-item>
-        <el-form-item>
-          <el-checkbox v-model="memForm.pinned">置顶优先注入 AI 上下文</el-checkbox>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button size="small" @click="memDialogVisible = false">取消</el-button>
-        <el-button type="primary" size="small" :loading="savingMem" @click="submitMemory"
-          >保存</el-button
-        >
-      </template>
-    </el-dialog>
+      :saving="savingMem"
+      :editing-memory="editingMemory"
+      :current-ledger-id="ledgerStore.currentLedgerId ?? null"
+      @submit="submitMemory"
+    />
 
     <!-- Budget Upsert Dialog -->
     <el-dialog v-model="budgetDialogVisible" title="设置月度预算上限" width="420px" append-to-body>
@@ -224,12 +247,15 @@ import { Icon } from '@iconify/vue'
 import {
   aiMemoryApi,
   type AiMemoryKind,
+  type AiMemoryVectorStatus,
   type AiUserMemory,
   type MonthlyBudget,
 } from '@/api/ai-memory'
+import AiMemoryFormDialog from '@/components/settings/AiMemoryFormDialog.vue'
 import { useCategoryStore } from '@/stores/category'
 import { useLedgerStore } from '@/stores/ledger'
-import { emitDataUpdated } from '@/utils/data-events'
+import { DATA_UPDATED_EVENT, emitDataUpdated, type DataUpdatedDetail } from '@/utils/data-events'
+import { localToday } from '@/utils/format'
 
 const categoryStore = useCategoryStore()
 const ledgerStore = useLedgerStore()
@@ -243,15 +269,30 @@ const sectionOptions = [
 const memories = ref<AiUserMemory[]>([])
 const loadingMemories = ref(false)
 const kindFilter = ref<'' | AiMemoryKind>('')
+const sourceFilter = ref<'' | 'ai' | 'user'>('')
+const scopeFilter = ref<'all' | 'global' | 'ledger'>('all')
 const keyword = ref('')
+
+const vectorStatus = ref<AiMemoryVectorStatus | null>(null)
+const reindexing = ref(false)
 
 const budgets = ref<MonthlyBudget[]>([])
 const loadingBudgets = ref(false)
 
 const expenseCategories = computed(() => categoryStore.expenseCategories)
 
-function isBool(v: number | boolean): boolean {
+function isBool(v: number | boolean | undefined): boolean {
   return v === true || Number(v) === 1
+}
+
+function isExpired(expiresAt?: string | null): boolean {
+  if (!expiresAt) return false
+  return expiresAt.slice(0, 10) < localToday()
+}
+
+function ledgerName(ledgerId: number): string {
+  const found = ledgerStore.ledgers.find((l) => l.id === ledgerId)
+  return found ? found.name : `账本 #${ledgerId}`
 }
 
 function kindLabel(kind: AiMemoryKind): string {
@@ -269,23 +310,37 @@ function kindLabel(kind: AiMemoryKind): string {
 
 const filteredMemories = computed(() => {
   const kw = keyword.value.trim().toLowerCase()
-  if (!kw) return memories.value
-  return memories.value.filter(
-    (m) =>
+  return memories.value.filter((m) => {
+    if (scopeFilter.value === 'global' && m.ledger_id > 0) return false
+    if (scopeFilter.value === 'ledger' && m.ledger_id <= 0) return false
+    if (!kw) return true
+    return (
       (m.title || '').toLowerCase().includes(kw) ||
       (m.content || '').toLowerCase().includes(kw) ||
-      (m.memory_key || '').toLowerCase().includes(kw),
-  )
+      (m.memory_key || '').toLowerCase().includes(kw)
+    )
+  })
 })
 
 let memReqSeq = 0
 let budgetReqSeq = 0
 let isUnmounted = false
 
+function onDataUpdated(ev: Event) {
+  const detail = (ev as CustomEvent<DataUpdatedDetail>).detail
+  if (detail?.domains?.includes('ai_memory')) {
+    void loadMemories()
+    void loadVectorStatus()
+  }
+}
+
 onUnmounted(() => {
   isUnmounted = true
   memReqSeq++
   budgetReqSeq++
+  if (typeof window !== 'undefined') {
+    window.removeEventListener(DATA_UPDATED_EVENT, onDataUpdated)
+  }
 })
 
 watch(
@@ -298,6 +353,31 @@ watch(
   },
 )
 
+async function loadVectorStatus() {
+  if (typeof aiMemoryApi.getVectorStatus !== 'function') return
+  try {
+    const st = await aiMemoryApi.getVectorStatus()
+    if (!isUnmounted) {
+      vectorStatus.value = st
+    }
+  } catch {
+    // 向量状态非关键路径，失败静默忽略
+  }
+}
+
+async function handleReindex() {
+  reindexing.value = true
+  try {
+    const res = await aiMemoryApi.triggerVectorReindex()
+    ElMessage.success(`已入队重建 ${res?.queued ?? 0} 条记忆向量索引`)
+    await loadVectorStatus()
+  } catch {
+    ElMessage.error('触发重建索引失败')
+  } finally {
+    reindexing.value = false
+  }
+}
+
 async function loadMemories() {
   const seq = ++memReqSeq
   loadingMemories.value = true
@@ -305,7 +385,9 @@ async function loadMemories() {
     const res = await aiMemoryApi.listMemories({
       ledger_id: ledgerStore.currentLedgerId ?? undefined,
       kind: kindFilter.value || undefined,
+      source: sourceFilter.value || undefined,
       include_disabled: true,
+      include_expired: true,
     })
     if (isUnmounted || seq !== memReqSeq) return
     memories.value = Array.isArray(res?.memories) ? res.memories : []
@@ -340,68 +422,55 @@ async function loadBudgets() {
 
 const memDialogVisible = ref(false)
 const savingMem = ref(false)
-const editingMemId = ref<number | null>(null)
-const memForm = reactive<{
+const editingMemory = ref<AiUserMemory | null>(null)
+
+function openCreateMemory() {
+  editingMemory.value = null
+  memDialogVisible.value = true
+}
+
+function openEditMemory(m: AiUserMemory) {
+  editingMemory.value = m
+  memDialogVisible.value = true
+}
+
+async function submitMemory(payload: {
   kind: AiMemoryKind
   title: string
   content: string
   scope: 'global' | 'ledger'
   pinned: boolean
-}>({
-  kind: 'preference',
-  title: '',
-  content: '',
-  scope: 'global',
-  pinned: false,
-})
-
-function openCreateMemory() {
-  editingMemId.value = null
-  memForm.kind = 'preference'
-  memForm.title = ''
-  memForm.content = ''
-  memForm.scope = 'global'
-  memForm.pinned = false
-  memDialogVisible.value = true
-}
-
-function openEditMemory(m: AiUserMemory) {
-  editingMemId.value = m.id
-  memForm.kind = m.kind
-  memForm.title = m.title || ''
-  memForm.content = m.content || ''
-  memForm.scope = m.ledger_id > 0 ? 'ledger' : 'global'
-  memForm.pinned = isBool(m.pinned)
-  memDialogVisible.value = true
-}
-
-async function submitMemory() {
-  if (!memForm.content.trim()) {
-    ElMessage.warning('请填写记忆内容')
-    return
-  }
+  locked: boolean
+  expires_at: string
+}) {
   savingMem.value = true
   try {
-    if (editingMemId.value) {
-      await aiMemoryApi.updateMemory(editingMemId.value, {
-        kind: memForm.kind,
-        title: memForm.title.trim(),
-        content: memForm.content.trim(),
-        pinned: memForm.pinned,
+    const targetLid = payload.scope === 'ledger' ? (ledgerStore.currentLedgerId ?? 0) : 0
+    if (editingMemory.value) {
+      await aiMemoryApi.updateMemory(editingMemory.value.id, {
+        ledger_id: targetLid,
+        kind: payload.kind,
+        title: payload.title,
+        content: payload.content,
+        pinned: payload.pinned,
+        locked: payload.locked,
+        expires_at: payload.expires_at ? payload.expires_at : null,
       })
       ElMessage.success('记忆已更新')
     } else {
       await aiMemoryApi.createMemory({
-        kind: memForm.kind,
-        title: memForm.title.trim(),
-        content: memForm.content.trim(),
-        ledger_id: memForm.scope === 'ledger' ? (ledgerStore.currentLedgerId ?? 0) : 0,
-        pinned: memForm.pinned,
+        kind: payload.kind,
+        title: payload.title,
+        content: payload.content,
+        ledger_id: targetLid,
+        pinned: payload.pinned,
+        locked: payload.locked,
+        expires_at: payload.expires_at ? payload.expires_at : undefined,
       })
       ElMessage.success('记忆已保存')
     }
     memDialogVisible.value = false
-    await loadMemories()
+    await Promise.allSettled([loadMemories(), loadVectorStatus()])
   } catch {
     ElMessage.error('保存记忆失败')
   } finally {
@@ -415,6 +484,17 @@ async function toggleMemoryPin(m: AiUserMemory) {
     await loadMemories()
   } catch {
     ElMessage.error('更新置顶状态失败')
+  }
+}
+
+async function toggleMemoryLock(m: AiUserMemory) {
+  try {
+    const nextLocked = !isBool(m.locked)
+    await aiMemoryApi.updateMemory(m.id, { locked: nextLocked })
+    m.locked = nextLocked
+    ElMessage.success(nextLocked ? '已锁定，AI 将不会自动修改此条记忆' : '已解锁')
+  } catch {
+    ElMessage.error('更新锁定状态失败')
   }
 }
 
@@ -440,7 +520,7 @@ async function handleDeleteMemory(m: AiUserMemory) {
   try {
     await aiMemoryApi.deleteMemory(m.id)
     ElMessage.success('已删除')
-    await loadMemories()
+    await Promise.allSettled([loadMemories(), loadVectorStatus()])
   } catch {
     ElMessage.error('删除记忆失败')
   }
@@ -509,10 +589,13 @@ async function handleDeleteBudget(b: MonthlyBudget) {
 }
 
 onMounted(async () => {
+  if (typeof window !== 'undefined') {
+    window.addEventListener(DATA_UPDATED_EVENT, onDataUpdated)
+  }
   if (!categoryStore.loaded && categoryStore.allNodes.length === 0) {
     categoryStore.loadCategories().catch(() => {})
   }
-  await Promise.allSettled([loadMemories(), loadBudgets()])
+  await Promise.allSettled([loadMemories(), loadBudgets(), loadVectorStatus()])
 })
 </script>
 
@@ -521,6 +604,33 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.vector-status-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--mf-border);
+  background: var(--mf-surface-muted, rgba(148, 163, 184, 0.08));
+  font-size: 12.5px;
+}
+
+.vector-status-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vec-ok {
+  color: var(--el-color-success);
+}
+
+.vec-err {
+  color: var(--el-color-danger);
 }
 
 .toolbar-row {
@@ -537,6 +647,18 @@ onMounted(async () => {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.quota-pill {
+  font-size: 12px;
+  color: var(--mf-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .budget-hint {
@@ -606,6 +728,25 @@ onMounted(async () => {
 .memory-source {
   font-size: 11.5px;
   color: var(--mf-text-muted);
+}
+
+.lock-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--mf-border);
+  background: transparent;
+  color: var(--mf-text-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.lock-chip-btn.is-locked {
+  border-color: var(--el-color-warning-light-5);
+  color: var(--el-color-warning);
+  background: var(--el-color-warning-light-9);
 }
 
 .memory-content {

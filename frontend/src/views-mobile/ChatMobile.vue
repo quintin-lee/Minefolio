@@ -29,6 +29,7 @@
             :content="msg.content"
             :thinking-content="msg.thinking_content"
             :tool-calls="msg.tool_calls"
+            :memory-refs="msg.memory_refs"
             :workflow-data="msg.workflowData"
             :workflow-config="msg.workflowConfig"
             :is-streaming="

@@ -58,6 +58,7 @@
       :message-id="messageId"
       :is-streaming="isStreaming"
       :tool-calls="toolCalls"
+      :memory-refs="memoryRefs"
     />
 
     <template v-for="seg in segments" :key="seg.id">
@@ -158,6 +159,7 @@ import WorkflowProgressCard from '@/components/WorkflowProgressCard.vue'
 import WorkflowConfigCard from '@/components/WorkflowConfigCard.vue'
 import MessageThinkingPanel from '@/components/chat/MessageThinkingPanel.vue'
 import MessageActionSegments from '@/components/chat/MessageActionSegments.vue'
+import type { AiMemoryRefItem } from '@/api/ai'
 import type { WorkflowRunState, WorkflowConfigState } from '@/types'
 
 const MermaidBlock = defineAsyncComponent(() => import('@/components/MermaidBlock.vue'))
@@ -172,6 +174,7 @@ const props = defineProps<{
   thinkingContent?: string
   isStreaming?: boolean
   toolCalls?: { id: string; name: string; args?: string; result?: string }[]
+  memoryRefs?: AiMemoryRefItem[]
   workflowData?: WorkflowRunState
   workflowConfig?: WorkflowConfigState
   enableBuffer?: boolean

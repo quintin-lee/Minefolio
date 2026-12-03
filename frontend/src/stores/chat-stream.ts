@@ -3,6 +3,7 @@ import type { ComputedRef, Ref } from 'vue'
 import { getSession, chatStream, getWorkflows, runWorkflowStream } from '@/api/ai'
 import type {
   AiMessage,
+  AiMemoryRefItem,
   AiSession,
   AiPrivacyMode,
   ChatStreamChunk,
@@ -10,6 +11,7 @@ import type {
 } from '@/api/ai'
 import type { WorkflowDef, WorkflowRunState, WorkflowStepState } from '@/types'
 import { SmoothStreamWriter } from '@/utils/typewriter'
+import { emitDataUpdated } from '@/utils/data-events'
 import { useLedgerStore } from '@/stores/ledger'
 import type { AiPageContext } from '@/stores/copilot'
 
@@ -129,6 +131,8 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
       for await (const chunk of streamFactory(signal)) {
         if (chunk.type === 'user_message_id' || chunk.type === 'assistant_message_id') {
           adoptServerMessageId(chunk)
+        } else if (chunk.type === 'memory_context' && Array.isArray(chunk.items)) {
+          assistantMsg.memory_refs = chunk.items as AiMemoryRefItem[]
         } else if (chunk.type === 'thinking' && chunk.content) {
           if (!assistantMsg.thinking_content) {
             assistantMsg.thinking_content = ''
@@ -146,7 +150,12 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
           const tc =
             assistantMsg.tool_calls.find((t) => t.id === chunk.id) ||
             assistantMsg.tool_calls[assistantMsg.tool_calls.length - 1]
-          if (tc) tc.result = chunk.result
+          if (tc) {
+            tc.result = chunk.result
+            if (tc.name === 'save_user_memory' || tc.name === 'delete_user_memory') {
+              emitDataUpdated(['ai_memory'], 'copilot')
+            }
+          }
         } else if (chunk.type === 'delta' && chunk.content) {
           writer.push(chunk.content)
         } else if (chunk.type === 'done') {
