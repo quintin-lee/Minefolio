@@ -64,7 +64,7 @@
               <div class="report-meta-actions">
                 <span v-if="report.status === 'done'" class="model-hint">
                   {{ report.model_used || 'AI' }} ·
-                  {{ report.token_cost > 0 ? `$${report.token_cost.toFixed(4)}` : '免费' }}
+                  {{ formatTokenCost(report.token_cost) }}
                 </span>
                 <el-button
                   text
@@ -264,6 +264,11 @@ async function expandReport(report: AiNewsReport) {
 }
 
 type HoldingSnapshotItem = { name: string; category: string; weight: string }
+
+function formatTokenCost(cost: number | string | null | undefined): string {
+  const n = Number(cost)
+  return Number.isFinite(n) && n > 0 ? `$${n.toFixed(4)}` : '免费'
+}
 
 function parseHoldings(snapshotStr?: string): HoldingSnapshotItem[] {
   if (!snapshotStr || snapshotStr === '[]') return []
