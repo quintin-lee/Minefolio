@@ -122,6 +122,7 @@ case "$MODE" in
       test_scheduler.sh
       test_ilink_scheduler_push.sh
       test_im_bot_instance.sh
+      test_notifications.sh
     )
     for s in "${SUITES[@]}"; do
       echo ">>> Running $s (isolated MemoryMax=$MINEFOLIO_TEST_MEM_MAX, MemorySwapMax=$MINEFOLIO_TEST_SWAP_MAX)..."
