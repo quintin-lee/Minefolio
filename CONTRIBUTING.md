@@ -115,7 +115,7 @@ When the helper is unavailable, fall back to the manual checklist below.
    - Frontend (`frontend/**`): `cd frontend && npm run lint && npm run format:check && npm run typecheck && npm test`, plus `npm run build` / `npm run build:mobile` when bundling or generated declarations may change. Check `wc -l` on new/modified TS/Vue files (`< 800` lines). Use `npm run test:coverage` when changing tests to exercise the coverage gate.
    - Mobile offline sync / E2E (`frontend/src/sync/**`, `frontend/e2e/**`): targeted `npx vitest run --config vite.config.mobile.ts tests/<spec>.ts` plus `npm run test:e2e`.
    - Gateway (`gateway/**`): `npm --prefix gateway test`.
-   - CI / build config (`.github/**`, `.gitea/**`, `*.gradle`, `*.yml`): parse YAML (`python3 -c "import yaml; yaml.safe_load(open('<file>'))"`) and syntax-check changed shell scripts (`bash -n <file>`).
+   - CI / build config (`.github/**`, `.gitea/**`, `*.gradle`, `*.yml`): run `./scripts/check_test_manifest.sh` when integration test lists or `scripts/test.sh` change; parse YAML (`python3 -c "import yaml; yaml.safe_load(open('<file>'))"`) and syntax-check changed shell scripts (`bash -n <file>`).
    - Every change: `git diff --check` to catch whitespace errors.
 2. **Review the working tree:** `git status --short` and `git diff --stat`. Revert incidental generated churn (`components.d.ts`, `components.mobile.d.ts`, build outputs) and unrelated `clang-format` diffs on untouched `backend/src/` files unless regenerating them is part of the task.
 3. **Stage explicit paths:** `git add <path> ...` — never `git add -A` or `git add .`. Confirm scope with `git diff --cached --stat` before committing.

@@ -47,6 +47,40 @@ Additional scripts: `test_db_helper.sh` (helper self-test), `test_full.sh`, and 
 
 Tests start real servers with temp SQLite DBs, exercise all API endpoints via curl/JSON, and verify database state directly with `sqlite3`. `test_ai_tool_call.sh`, `test_ai_truncate.sh` and `test_ai_loop_hardening.sh` also start `mock_ai_tool_server.js` (node) as their AI provider. Run before committing any changes.
 
+## Test Layers — Which One to Add
+
+| Layer | Where | Use when | Example |
+|-------|-------|----------|---------|
+| Unit (CTest) | `tests/unit/test_*.c` | Pure business rules, financial arithmetic, a single use case with mocked infra; no HTTP or DB server needed | `test_money.c`, `test_ai_policy.c` |
+| Integration | `tests/test_*.sh` | Cross-layer behavior: HTTP endpoints, persistence, auth/RBAC, background jobs, dual-engine (SQLite + PostgreSQL) semantics | `test_link.sh`, `test_ledgers.sh` |
+| Frontend unit | `frontend/tests/*.spec.ts` | Component/store/composable behavior, offline sync and WASM DB paths | `sync.engine.spec.ts`, `mobile-memory-drawer.spec.ts` |
+| E2E | `frontend/e2e/*.spec.ts` | Full user journeys in a browser (mobile offline project runs in CI) | `mobile-offline-sync.spec.ts` |
+
+Prefer the lowest layer that proves the behavior. Add an integration test only when the bug depends on HTTP, SQL, or process boundaries — and remember it runs twice (SQLite + PostgreSQL). Keep integration scripts deterministic: isolated temp DB, fixed ports/mocks, no reliance on wall-clock ordering.
+
+## Unified Runners
+
+```bash
+./scripts/test.sh list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//'  # canonical fast suite names
+./scripts/test.sh fast                       # run all fast integration suites locally
+./scripts/test.sh test_2fa.sh                # run a single suite (log written under backend/build/test-logs)
+./scripts/verify.sh                          # staged-change pre-commit checks (lint/format/typecheck/unit + contracts)
+./scripts/verify.sh --all                    # full local verification, including isolated CTest and both builds
+./scripts/check_test_manifest.sh --self-test # prove the manifest guard catches an orphan test script
+```
+
+`scripts/test.sh` owns the canonical `fast` list; `slow` (`test_full.sh`, `test_ai_loop_hardening.sh`, `test_link_nocleanup.sh`) and helper self-tests are excluded. CI consumes `scripts/test.sh list fast` instead of a hardcoded copy, so a newly added suite runs in CI as soon as it is classified here.
+
+## Integration Test Manifest Contract
+
+`scripts/check_test_manifest.sh` runs in the CI preflight job and fails when:
+
+- a `test_*.sh` exists on disk but is neither in the canonical `fast` list nor classified as slow/excluded in `scripts/test.sh`;
+- a canonical script is missing on disk;
+- a workflow hardcodes a non-slow test script, or stops consuming the canonical list.
+
+When adding a suite, decide its group in `scripts/test.sh`, then run `./scripts/check_test_manifest.sh` before committing. Deliberately slow suites may stay explicit in workflows (they are allowlisted via `SLOW_LIST`).
+
 ## Unit Tests (CTest)
 
 Unit/CLI targets are declared in `backend/CMakeLists.txt` and cover financial core, ledger engine + checkpoint rebuild, domain rules, SQL builder, user purge, CLI, migration engine, AI runtime/policy/nonces/batch confirmation, MCP client/pool/risk, FX semantics, portfolio PnL alignment, scheduler, RBAC, async tasks, and backup. Always run them through the isolated runner (see below), never bare `ctest`.
