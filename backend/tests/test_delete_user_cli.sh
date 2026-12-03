@@ -1,8 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BIN="${1:-./backend/build/delete-user}"
-SQL_DIR="${2:-./backend/sql}"
+# Resolve paths from the script location so the suite works both from the repo
+# root and from backend/ (CI runs integration scripts with cwd=backend).
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+BUILD_DIR="${MINEFOLIO_BUILD_DIR:-$REPO_ROOT/backend/build}"
+case "$BUILD_DIR" in
+  /*) ;;
+  *) BUILD_DIR="$REPO_ROOT/backend/$BUILD_DIR" ;;
+esac
+BIN="${1:-$BUILD_DIR/delete-user}"
+SQL_DIR="${2:-$REPO_ROOT/backend/sql}"
 TMP_DIR="$(mktemp -d /tmp/mf_del_user_test.XXXXXX)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
