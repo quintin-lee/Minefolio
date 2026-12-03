@@ -315,6 +315,10 @@ seed_user_all_42_tables(csilk_db_pool_t* pool,
     exec_ok(pool,
             "INSERT INTO async_tasks (user_id, ledger_id, task_type, status) VALUES (?, ?, 'backup', 'completed')",
             (const char*[]){u, ls, NULL});
+    exec_ok(pool,
+            "INSERT INTO notifications (user_id, ledger_id, category, severity, title, content) "
+            "VALUES (?, ?, 'system', 'info', 'notif_' || ?, 'body')",
+            (const char*[]){u, ls, u, NULL});
 
     exec_ok(pool,
             "INSERT INTO im_bot_bindings (platform, im_user_id, mf_user_id) VALUES ('wechat', 'im_' || ?, ?)",
@@ -420,6 +424,7 @@ test_purge_inspect_and_execute_full_42_tables(void)
         "SELECT COUNT(*) AS v FROM scheduled_jobs WHERE user_id = ?",
         "SELECT COUNT(*) AS v FROM user_notification_channels WHERE user_id = ?",
         "SELECT COUNT(*) AS v FROM async_tasks WHERE user_id = ?",
+        "SELECT COUNT(*) AS v FROM notifications WHERE user_id = ?",
         "SELECT COUNT(*) AS v FROM ledger_members WHERE user_id = ?",
         "SELECT COUNT(*) AS v FROM ledgers WHERE owner_id = ?",
         NULL};
