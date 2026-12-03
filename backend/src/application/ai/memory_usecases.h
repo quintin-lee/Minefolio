@@ -1,0 +1,133 @@
+/**
+ * @file memory_usecases.h
+ * @brief AI 长期记忆与向量索引应用层用例（统一收口 HTTP 与 AI Tool 权限、校验、去重与 Outbox）
+ */
+#pragma once
+
+#include "common/ai_config.h"
+#include "csilk/csilk.h"
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define MF_AI_MEMORY_MAX_PER_USER 100
+
+typedef struct {
+    int64_t     user_id;
+    int64_t     ledger_id;
+    const char* kind;
+    const char* memory_key;
+    const char* title;
+    const char* content;
+    const char* source;            /**< "user" | "ai" */
+    int         pinned;            /**< -1=保留/默认0, 0=否, 1=是 */
+    int         enabled;           /**< -1=保留/默认1, 0=否, 1=是 */
+    int         locked;            /**< -1=保留/默认0, 0=否, 1=是 */
+    const char* expires_at;        /**< 可选 YYYY-MM-DD */
+    int64_t     source_session_id; /**< 可选来源会话 ID */
+    int         privacy_mode;      /**< ai_privacy_mode_t */
+} mf_memory_save_cmd_t;
+
+typedef struct {
+    int64_t     user_id;
+    int64_t     id;
+    int64_t     ledger_id;        /**< <0 保持原值, >=0 更新 */
+    const char* kind;             /**< NULL 保持原值 */
+    const char* title;            /**< NULL 保持原值 */
+    const char* content;          /**< NULL 保持原值 */
+    int         pinned;           /**< <0 保持原值 */
+    int         enabled;          /**< <0 保持原值 */
+    int         locked;           /**< <0 保持原值 */
+    const char* status;           /**< NULL 保持原值 */
+    const char* expires_at;       /**< NULL 保持原值, "" 配合 clear_expires_at 清空 */
+    bool        clear_expires_at; /**< true 时清空 expires_at */
+} mf_memory_update_cmd_t;
+
+int mf_memory_usecase_list(void*          pool,
+                           int64_t        user_id,
+                           int64_t        ledger_id,
+                           const char*    kind,
+                           const char*    status,
+                           const char*    source,
+                           bool           include_disabled,
+                           bool           include_expired,
+                           csilk_json_t** out_data,
+                           int*           out_code,
+                           char*          out_msg,
+                           size_t         msg_sz);
+
+int mf_memory_usecase_save(void*                       pool,
+                           const mf_memory_save_cmd_t* cmd,
+                           csilk_json_t**              out_data,
+                           int*                        out_code,
+                           char*                       out_msg,
+                           size_t                      msg_sz);
+
+int mf_memory_usecase_update(void*                         pool,
+                             const mf_memory_update_cmd_t* cmd,
+                             csilk_json_t**                out_data,
+                             int*                          out_code,
+                             char*                         out_msg,
+                             size_t                        msg_sz);
+
+int mf_memory_usecase_delete(void*   pool,
+                             int64_t user_id,
+                             int64_t id,
+                             int*    out_code,
+                             char*   out_msg,
+                             size_t  msg_sz);
+
+int mf_memory_usecase_delete_by_key(void*       pool,
+                                    int64_t     user_id,
+                                    int64_t     ledger_id,
+                                    const char* memory_key,
+                                    int64_t*    out_deleted_id,
+                                    int*        out_code,
+                                    char*       out_msg,
+                                    size_t      msg_sz);
+
+int mf_memory_usecase_vector_status(void*          pool,
+                                    int64_t        user_id,
+                                    csilk_json_t** out_data,
+                                    int*           out_code,
+                                    char*          out_msg,
+                                    size_t         msg_sz);
+
+int mf_memory_usecase_vector_reindex(void*          pool,
+                                     int64_t        user_id,
+                                     csilk_json_t** out_data,
+                                     int*           out_code,
+                                     char*          out_msg,
+                                     size_t         msg_sz);
+
+int mf_memory_usecase_vector_test(const csilk_json_t* body,
+                                  csilk_json_t**      out_data,
+                                  int*                out_code,
+                                  char*               out_msg,
+                                  size_t              msg_sz);
+
+/**
+ * @brief 将 ai_config_t.vector 脱敏序列化为前端展示 JSON（供 GET /api/settings/ai 调用）
+ */
+csilk_json_t* mf_memory_usecase_vector_settings_json(const ai_config_t* cfg);
+
+/**
+ * @brief 将 ai_config_t.vector 完整序列化为持久化 JSON 对象（含密钥，仅用于内部落库）
+ */
+csilk_json_t* mf_memory_usecase_vector_serialize_raw(const ai_config_t* cfg);
+
+/**
+ * @brief 从 PUT /api/settings/ai 请求体解析并校验 vector 配置（保留未修改密钥）
+ */
+int mf_memory_usecase_vector_settings_apply(ai_config_t*        cfg,
+                                            const csilk_json_t* body,
+                                            char*               out_err,
+                                            size_t              err_sz);
+
+#ifdef __cplusplus
+}
+#endif

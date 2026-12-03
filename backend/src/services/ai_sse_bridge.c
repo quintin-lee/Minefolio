@@ -1,4 +1,5 @@
 #include "services/ai_service_internal.h"
+#include "services/ai/memory/user_memory.h"
 #include "services/ai/model/provider.h"
 #include "common/http_safety.h"
 
@@ -652,8 +653,22 @@ ai_service_stream_report_ex(csilk_ctx_t* c,
         rctx.has_enable_thinking = true;
         rctx.enable_thinking = true;
     }
+    char wf_mem_buf[2048] = {0};
+    if (pool && user_id > 0) {
+        ai_user_memory_retrieve_prompt(pool,
+                                       user_id,
+                                       ledger_id,
+                                       workflow_title,
+                                       "workflow_report",
+                                       effective_mode,
+                                       8,
+                                       wf_mem_buf,
+                                       sizeof(wf_mem_buf),
+                                       NULL);
+    }
     csilk_json_free(rctx.messages);
-    rctx.messages = ai_memory_build_messages(sys_prompt, NULL, llm_prompt, 1, NULL);
+    rctx.messages = ai_memory_build_messages_with_context(
+        sys_prompt, NULL, llm_prompt, 1, NULL, wf_mem_buf[0] ? wf_mem_buf : NULL);
     free(llm_prompt);
     rctx.trace = &trace;
     rctx.cancel_token = &client_gone;

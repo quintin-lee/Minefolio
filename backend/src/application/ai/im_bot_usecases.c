@@ -13,6 +13,7 @@
 #include "services/ai/tools/mask.h"
 #include "services/ai/tools/tool_router.h"
 #include "services/ai/memory/memory.h"
+#include "services/ai/memory/user_memory.h"
 #include "common/db.h"
 #include "common/jwt.h"
 #include "common/ledger_utils.h"
@@ -322,8 +323,25 @@ im_chat_task_fn(void*   pool,
             extra_user_prompt = NULL;
         }
     }
-    const char* ratio_ctx =
-        (effective_mode == AI_PRIVACY_RATIO_ONLY) ? kIlinkRatioOnlyBlock : NULL;
+    char im_mem_buf[2048] = {0};
+    ai_user_memory_retrieve_prompt(db_pool,
+                                   user_id,
+                                   ledger_id,
+                                   targ->message,
+                                   "im_chat",
+                                   effective_mode,
+                                   8,
+                                   im_mem_buf,
+                                   sizeof(im_mem_buf),
+                                   NULL);
+    char im_runtime_ctx[3200] = {0};
+    if (im_mem_buf[0] && effective_mode == AI_PRIVACY_RATIO_ONLY) {
+        snprintf(im_runtime_ctx, sizeof(im_runtime_ctx), "%s\n\n%s", im_mem_buf, kIlinkRatioOnlyBlock);
+    } else if (im_mem_buf[0]) {
+        snprintf(im_runtime_ctx, sizeof(im_runtime_ctx), "%s", im_mem_buf);
+    } else if (effective_mode == AI_PRIVACY_RATIO_ONLY) {
+        snprintf(im_runtime_ctx, sizeof(im_runtime_ctx), "%s", kIlinkRatioOnlyBlock);
+    }
     csilk_json_free(rctx.messages);
     rctx.messages = ai_memory_build_messages_budgeted(sys_prompt,
                                                       history,
@@ -331,7 +349,7 @@ im_chat_task_fn(void*   pool,
                                                       ctx_size,
                                                       rctx.limits.token_budget * 3 / 4,
                                                       NULL,
-                                                      ratio_ctx);
+                                                      im_runtime_ctx[0] ? im_runtime_ctx : NULL);
     ai_trace_t* trace = ai_trace_create(user_id, targ->session_id);
     if (trace) {
         ai_trace_set_system_prompt(trace, sys_prompt ? sys_prompt : "");

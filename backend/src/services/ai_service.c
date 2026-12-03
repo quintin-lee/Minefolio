@@ -1,4 +1,5 @@
 #include "services/ai_service_internal.h"
+#include "services/ai/memory/memory_sync.h"
 #include <strings.h>
 
 static char*
@@ -100,11 +101,13 @@ ai_init(csilk_db_pool_t* pool)
 {
     ai_config_provider_init(pool);
     ai_summary_pool_init();
+    ai_memory_sync_init();
 }
 
 void
 ai_shutdown(void)
 {
+    ai_memory_sync_shutdown();
     ai_summary_pool_shutdown();
     /* 先关 MCP stdio 子进程池（SIGTERM→SIGKILL），避免遗留孤儿进程 */
     int killed = mf_mcp_stdio_pool_shutdown();
@@ -426,22 +429,51 @@ ai_chat_handler(csilk_ctx_t* c)
     rctx.has_enable_thinking = has_enable_thinking;
     rctx.enable_thinking = enable_thinking;
 
-    /* 解析长期财务记忆（按当前提问相关性排序 Top-12）与可选结构化 page_context（仅作为非持久化 system 上下文注入） */
-    char user_mem_buf[2600] = {0};
-    ai_user_memory_format_prompt_for_query(
-        pool, user_id, ledger_id, effective_content, 12, user_mem_buf, sizeof(user_mem_buf));
-    if (effective_mode == AI_PRIVACY_RATIO_ONLY && user_mem_buf[0]) {
-        char* scrubbed_mem = ai_vision_sanitize_output_text(user_mem_buf, AI_PRIVACY_RATIO_ONLY);
-        if (scrubbed_mem) {
-            snprintf(user_mem_buf, sizeof(user_mem_buf), "%s", scrubbed_mem);
-            free(scrubbed_mem);
-        } else {
-            ai_mask_pii_text(user_mem_buf, user_mem_buf, sizeof(user_mem_buf));
+    /* 解析长期财务记忆（置顶保底 + 混合检索 Top-12）与可选结构化 page_context（仅作为非持久化 system 上下文注入） */
+    csilk_json_t* raw_page_ctx = csilk_json_get(body, "page_context");
+    char          page_hint[128] = {0};
+    if (raw_page_ctx && csilk_json_is_object(raw_page_ctx)) {
+        const char* route = csilk_json_get_string(raw_page_ctx, "route");
+        const char* ptitle = csilk_json_get_string(raw_page_ctx, "title");
+        if (route && route[0]) {
+            snprintf(page_hint, sizeof(page_hint), "%s", route);
+        } else if (ptitle && ptitle[0]) {
+            snprintf(page_hint, sizeof(page_hint), "%s", ptitle);
         }
     }
 
-    char          page_ctx_buf[1536] = {0};
-    csilk_json_t* raw_page_ctx = csilk_json_get(body, "page_context");
+    char          user_mem_buf[2600] = {0};
+    csilk_json_t* injected_mem_refs = NULL;
+    ai_user_memory_retrieve_prompt(pool,
+                                   user_id,
+                                   ledger_id,
+                                   effective_content,
+                                   page_hint[0] ? page_hint : NULL,
+                                   effective_mode,
+                                   12,
+                                   user_mem_buf,
+                                   sizeof(user_mem_buf),
+                                   &injected_mem_refs);
+    if (injected_mem_refs) {
+        if (!client_gone && csilk_json_array_size(injected_mem_refs) > 0) {
+            csilk_json_t* mem_ev = csilk_json_object();
+            csilk_json_add_array(mem_ev, "items", injected_mem_refs);
+            size_t mlen = 0;
+            char*  mstr = csilk_json_serialize(mem_ev, &mlen);
+            csilk_json_free(mem_ev);
+            if (mstr) {
+                if (mf_sse_send(c, "memory_context", mstr) < 0) {
+                    client_gone = true;
+                }
+                free(mstr);
+            }
+        } else {
+            csilk_json_free(injected_mem_refs);
+        }
+        injected_mem_refs = NULL;
+    }
+
+    char page_ctx_buf[1536] = {0};
     if (raw_page_ctx) {
         mf_ledger_t ledger_info;
         memset(&ledger_info, 0, sizeof(ledger_info));

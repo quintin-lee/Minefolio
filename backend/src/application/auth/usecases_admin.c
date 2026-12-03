@@ -1,4 +1,5 @@
 #include "application/auth/auth_internal.h"
+#include "services/ai/memory/memory_sync.h"
 
 int
 auth_usecase_is_instance_admin(void* pool, int64_t user_id)
@@ -645,6 +646,7 @@ auth_usecase_admin_delete_user(void*                  pool,
 
     mf_auth_invalidate_user_jwt(target_user_id);
     mf_auth_totp_replay_clear_user(target_user_id);
+    ai_memory_sync_on_user_purged(target_user_id);
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "用户已删除");
     return 0;

@@ -2,9 +2,10 @@
  * @file loop_internal.h
  * @brief loop.c 拆分后的内部共享类型与跨模块函数声明。
  *
- * 三个实现文件：
- *   loop_env.c       — 环境准备/清理、技能 L1 prompt、消息组装、trace 结算
- *   loop_dispatch.c  — 并行/串行工具调度、policy 评估、去重、结果裁剪
+ * 四个实现文件：
+ *   loop_env.c         — 环境准备/清理、技能 L1 prompt、消息组装、trace 结算
+ *   loop_safety.c      — 工具结果裁剪、不受信任内容隔离、Markdown 图片剥离与安全指令
+ *   loop_dispatch.c    — 并行/串行工具调度、policy 评估、去重
  *   loop_convergence.c — 预算收敛调用、部分文本持久化、终态通知、主循环
  *
  * 本头仅在同一目录内使用，不对外暴露。

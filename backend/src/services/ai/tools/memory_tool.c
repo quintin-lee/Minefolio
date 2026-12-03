@@ -1,13 +1,108 @@
 #include "services/ai/tools/memory_tool.h"
-#include "services/ai/tools/tool_spec.h"
-#include "services/ai/tools/tool_helpers.h"
-#include "services/ai/memory/user_memory.h"
-#include "infrastructure/repositories/ai_memory_repo_impl.h"
+#include "application/ai/memory_usecases.h"
 #include "common/db.h"
+#include "services/ai/memory/user_memory.h"
+#include "services/ai/model/vision.h"
+#include "services/ai/tools/mask.h"
+#include "services/ai/tools/tool_helpers.h"
+#include "services/ai/tools/tool_spec.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
-#define AI_USER_MEMORY_MAX_PER_USER 100
+static csilk_json_t*
+clone_scrubbed_value(const csilk_json_t* src)
+{
+    if (!src) {
+        return NULL;
+    }
+    if (csilk_json_is_array(src)) {
+        csilk_json_t* arr = csilk_json_array();
+        if (!arr) {
+            return NULL;
+        }
+        size_t n = csilk_json_array_size(src);
+        for (size_t i = 0; i < n; i++) {
+            const csilk_json_t* item = csilk_json_array_get(src, i);
+            csilk_json_t* child = (csilk_json_is_object(item) || csilk_json_is_array(item))
+                                      ? clone_scrubbed_value(item)
+                                      : csilk_json_copy(item);
+            if (child) {
+                csilk_json_array_append(arr, child);
+            }
+        }
+        return arr;
+    }
+    if (!csilk_json_is_object(src)) {
+        return csilk_json_copy(src);
+    }
+
+    csilk_json_t* obj = csilk_json_object();
+    if (!obj) {
+        return NULL;
+    }
+    size_t n = csilk_json_object_size(src);
+    for (size_t i = 0; i < n; i++) {
+        const char*         k = csilk_json_object_key(src, i);
+        const csilk_json_t* v = csilk_json_object_val(src, i);
+        if (!k || !v) {
+            continue;
+        }
+        if (csilk_json_is_object(v)) {
+            csilk_json_t* child = clone_scrubbed_value(v);
+            if (child) {
+                csilk_json_add_object(obj, k, child);
+            }
+        } else if (csilk_json_is_array(v)) {
+            csilk_json_t* child = clone_scrubbed_value(v);
+            if (child) {
+                csilk_json_add_array(obj, k, child);
+            }
+        } else if (csilk_json_is_string(v)) {
+            const char* raw = csilk_json_string_value(v);
+            if (raw && raw[0] && (strcmp(k, "title") == 0 || strcmp(k, "content") == 0)) {
+                char* scrubbed = ai_vision_sanitize_output_text(raw, AI_PRIVACY_RATIO_ONLY);
+                if (scrubbed) {
+                    csilk_json_add_string(obj, k, scrubbed);
+                    free(scrubbed);
+                } else {
+                    char buf[512];
+                    ai_mask_pii_text(raw, buf, sizeof(buf));
+                    csilk_json_add_string(obj, k, buf);
+                }
+            } else {
+                csilk_json_add_string(obj, k, raw ? raw : "");
+            }
+        } else if (csilk_json_is_bool(v)) {
+            csilk_json_add_bool(obj, k, csilk_json_bool_value(v));
+        } else if (csilk_json_is_number(v)) {
+            double  d = csilk_json_number_value(v);
+            int64_t iv = csilk_json_int_value(v);
+            if ((double)iv == d) {
+                csilk_json_add_int(obj, k, iv);
+            } else {
+                csilk_json_add_number(obj, k, d);
+            }
+        } else if (csilk_json_is_null(v)) {
+            csilk_json_add_null(obj, k);
+        }
+    }
+    return obj;
+}
+
+static char*
+serialize_with_privacy(csilk_json_t* obj, ai_privacy_mode_t mode)
+{
+    if (!obj) {
+        return ai_tool_json_error("internal error", 0);
+    }
+    if (mode != AI_PRIVACY_RATIO_ONLY) {
+        return ai_tool_json_serialize_free(obj);
+    }
+    csilk_json_t* scrubbed = clone_scrubbed_value(obj);
+    csilk_json_free(obj);
+    return ai_tool_json_serialize_free(scrubbed);
+}
 
 static char*
 exec_list_user_memories(const ai_tool_t*         tool,
@@ -23,20 +118,28 @@ exec_list_user_memories(const ai_tool_t*         tool,
     if (kind && !kind[0]) {
         kind = NULL;
     }
-    if (kind && !ai_user_memory_validate_kind(kind)) {
-        return ai_tool_json_error("invalid kind, expected profile|preference|rule|fact", 1002);
-    }
 
     int64_t       ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
-    csilk_json_t* rows = mf_ai_memory_repo_list(ctx->pool, ctx->user_id, ledger_id, false, kind);
-    if (!rows) {
-        return ai_tool_json_error("查询用户长期记忆失败", 500);
+    csilk_json_t* res = NULL;
+    int           code = 0;
+    char          msg[256] = {0};
+    if (mf_memory_usecase_list(ctx->pool,
+                               ctx->user_id,
+                               ledger_id,
+                               kind,
+                               "active",
+                               NULL,
+                               false,
+                               false,
+                               &res,
+                               &code,
+                               msg,
+                               sizeof(msg)) != 0) {
+        return ai_tool_json_error(msg[0] ? msg : "查询用户长期记忆失败", code);
     }
 
-    csilk_json_t* res = csilk_json_object();
-    csilk_json_add_number(res, "total", (double)csilk_json_array_size(rows));
-    csilk_json_add_array(res, "memories", rows);
-    return ai_tool_json_serialize_free(res);
+    ai_privacy_mode_t mode = ai_tool_effective_privacy_mode(ctx);
+    return serialize_with_privacy(res, mode);
 }
 
 static char*
@@ -52,25 +155,12 @@ exec_save_user_memory(const ai_tool_t* tool, const ai_tool_context_t* ctx, const
     const char* raw_title = args ? csilk_json_get_string(args, "title") : NULL;
     const char* raw_key = args ? csilk_json_get_string(args, "memory_key") : NULL;
     const char* scope = args ? csilk_json_get_string(args, "scope") : NULL;
-    bool        pinned = args ? csilk_json_get_bool(args, "pinned") : false;
+    const char* expires_at = args ? csilk_json_get_string(args, "expires_at") : NULL;
 
-    if (!kind || !ai_user_memory_validate_kind(kind)) {
-        return ai_tool_json_error("kind must be profile, preference, rule, or fact", 1002);
+    int pinned = -1;
+    if (args && csilk_json_get(args, "pinned")) {
+        pinned = csilk_json_get_bool(args, "pinned") ? 1 : 0;
     }
-
-    char clean_content[512];
-    ai_user_memory_sanitize_text(
-        raw_content ? raw_content : "", clean_content, sizeof(clean_content));
-    if (!clean_content[0]) {
-        return ai_tool_json_error("content cannot be empty", 1002);
-    }
-
-    char clean_title[128];
-    ai_user_memory_sanitize_text(raw_title ? raw_title : "", clean_title, sizeof(clean_title));
-
-    char norm_key[72];
-    ai_user_memory_normalize_key(
-        raw_key, clean_title[0] ? clean_title : clean_content, norm_key, sizeof(norm_key));
 
     int64_t eff_ledger_id = 0;
     if (scope && strcmp(scope, "ledger") == 0) {
@@ -79,59 +169,36 @@ exec_save_user_memory(const ai_tool_t* tool, const ai_tool_context_t* ctx, const
         eff_ledger_id = db_get_int(args, "ledger_id");
     }
 
-    /* 检查新增数量上限（按相同 memory_key 覆盖更新不受限制） */
-    csilk_json_t* existing =
-        mf_ai_memory_repo_list(ctx->pool, ctx->user_id, eff_ledger_id, true, NULL);
-    bool will_update = false;
-    if (existing && csilk_json_is_array(existing)) {
-        size_t n = csilk_json_array_size(existing);
-        for (size_t i = 0; i < n; i++) {
-            const csilk_json_t* row = csilk_json_array_get(existing, i);
-            const char*         ek = csilk_json_get_string(row, "memory_key");
-            int64_t             elid = db_get_int(row, "ledger_id");
-            if (elid == eff_ledger_id && ek && strcmp(ek, norm_key) == 0) {
-                will_update = true;
-                break;
-            }
-        }
-        csilk_json_free(existing);
-    } else if (existing) {
-        csilk_json_free(existing);
+    ai_privacy_mode_t mode = ai_tool_effective_privacy_mode(ctx);
+
+    mf_memory_save_cmd_t cmd = {
+        .user_id = ctx->user_id,
+        .ledger_id = eff_ledger_id,
+        .kind = kind,
+        .memory_key = raw_key,
+        .title = raw_title,
+        .content = raw_content,
+        .source = "ai",
+        .pinned = pinned,
+        .enabled = 1,
+        .locked = 0,
+        .expires_at = expires_at,
+        .source_session_id = ctx->session_id,
+        .privacy_mode = (int)mode,
+    };
+
+    csilk_json_t* saved = NULL;
+    int           code = 0;
+    char          msg[256] = {0};
+    if (mf_memory_usecase_save(ctx->pool, &cmd, &saved, &code, msg, sizeof(msg)) != 0) {
+        return ai_tool_json_error(msg[0] ? msg : "保存长期记忆失败", code);
     }
 
-    if (!will_update &&
-        mf_ai_memory_repo_count(ctx->pool, ctx->user_id) >= AI_USER_MEMORY_MAX_PER_USER) {
-        return ai_tool_json_error("用户长期记忆数量已达上限（100条），请先清理旧记忆", 1004);
-    }
-
-    int64_t mem_id = 0;
-    if (mf_ai_memory_repo_upsert(ctx->pool,
-                                 ctx->user_id,
-                                 eff_ledger_id,
-                                 kind,
-                                 norm_key,
-                                 clean_title,
-                                 clean_content,
-                                 "ai",
-                                 pinned ? 1 : 0,
-                                 1,
-                                 &mem_id) != 0 ||
-        mem_id <= 0) {
-        return ai_tool_json_error("保存长期记忆失败", 500);
-    }
-
-    csilk_json_t* res = csilk_json_object();
-    csilk_json_add_bool(res, "success", true);
-    csilk_json_add_bool(res, "memory_saved", true);
-    csilk_json_add_bool(res, "undoable", true);
-    csilk_json_add_number(res, "id", (double)mem_id);
-    csilk_json_add_number(res, "ledger_id", (double)eff_ledger_id);
-    csilk_json_add_string(res, "kind", kind);
-    csilk_json_add_string(res, "memory_key", norm_key);
-    csilk_json_add_string(res, "title", clean_title);
-    csilk_json_add_string(res, "content", clean_content);
-    csilk_json_add_string(res, "message", "已记住该财务偏好，后续对话将自动生效");
-    return ai_tool_json_serialize_free(res);
+    csilk_json_add_bool(saved, "success", true);
+    csilk_json_add_bool(saved, "memory_saved", true);
+    csilk_json_add_bool(saved, "undoable", true);
+    csilk_json_add_string(saved, "message", "已记住该财务偏好，后续对话将自动生效");
+    return serialize_with_privacy(saved, mode);
 }
 
 static char*
@@ -147,23 +214,25 @@ exec_delete_user_memory(const ai_tool_t*         tool,
     int64_t     mem_id = args ? db_get_int(args, "memory_id") : 0;
     const char* raw_key = args ? csilk_json_get_string(args, "memory_key") : NULL;
     int64_t     ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
+    int         code = 0;
+    char        msg[256] = {0};
 
     if (mem_id > 0) {
-        if (mf_ai_memory_repo_delete(ctx->pool, ctx->user_id, mem_id) != 0) {
-            return ai_tool_json_error("记忆条目不存在或无权限", 1003);
+        if (mf_memory_usecase_delete(ctx->pool, ctx->user_id, mem_id, &code, msg, sizeof(msg)) !=
+            0) {
+            return ai_tool_json_error(msg[0] ? msg : "记忆条目不存在或无权限", code);
         }
     } else if (raw_key && raw_key[0]) {
-        char norm_key[72];
-        ai_user_memory_normalize_key(raw_key, NULL, norm_key, sizeof(norm_key));
-        int64_t did = 0;
-        if (mf_ai_memory_repo_delete_by_key(ctx->pool, ctx->user_id, ledger_id, norm_key, &did) !=
-            0) {
-            if (ledger_id <= 0 ||
-                mf_ai_memory_repo_delete_by_key(ctx->pool, ctx->user_id, 0, norm_key, &did) != 0) {
-                return ai_tool_json_error("未找到对应的 memory_key", 1003);
-            }
+        if (mf_memory_usecase_delete_by_key(ctx->pool,
+                                            ctx->user_id,
+                                            ledger_id,
+                                            raw_key,
+                                            &mem_id,
+                                            &code,
+                                            msg,
+                                            sizeof(msg)) != 0) {
+            return ai_tool_json_error(msg[0] ? msg : "未找到对应的 memory_key", code);
         }
-        mem_id = did;
     } else {
         return ai_tool_json_error("请提供 memory_id 或 memory_key", 1002);
     }
@@ -207,7 +276,7 @@ static const ai_tool_spec_t s_memory_tool_specs[] = {
      .ratio_only_allowed = true,
      .requires_id = false,
      .execute = exec_save_user_memory,
-     .param_count = 6,
+     .param_count = 7,
      .params =
             {
                 AI_TOOL_PARAM_ENUM(
@@ -222,13 +291,18 @@ static const ai_tool_spec_t s_memory_tool_specs[] = {
                     "content", "string", "具体规则或偏好内容（简洁明确，不超过 200 字）"),
                 AI_TOOL_PARAM("title", "string", "简短标题（如 默认餐饮账户、保守风控偏好）"),
                 AI_TOOL_PARAM(
-                    "memory_key", "string", "可选幂等键（英文 slug，如 default_food_account）"),
+                    "memory_key",
+                    "string",
+                    "可选幂等键（建议用 profile.*/pref.*/rule.*/fact.*；更新旧记忆时复用已有 key）"),
                 AI_TOOL_PARAM_ENUM("scope",
                                    "作用域：global(全局, 默认) 或 ledger(当前账本)",
                                    false,
                                    "global",
                                    "ledger"),
                 AI_TOOL_PARAM("pinned", "boolean", "是否置顶优先注入，默认 false"),
+                AI_TOOL_PARAM("expires_at",
+                              "string",
+                              "可选过期日期（YYYY-MM-DD，仅用于阶段性事实或临时计划）"),
             }, },
     {
      .name = "delete_user_memory",

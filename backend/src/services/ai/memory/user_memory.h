@@ -1,9 +1,11 @@
 /**
  * @file user_memory.h
- * @brief 长期个人财务记忆净化、键名规范化与运行时上下文格式化
+ * @brief 长期个人财务记忆净化、键名规范化与混合检索引擎
  */
 #pragma once
 
+#include "csilk/csilk.h"
+#include "services/ai/tools/mask.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -38,7 +40,7 @@ size_t ai_user_memory_format_prompt(
     void* pool, int64_t user_id, int64_t ledger_id, char* out_buf, size_t out_sz);
 
 /**
- * @brief 基于当前查询词相关性排序（rule/profile/账本权重 + 关键词重合）并截取 Top-K 长期记忆
+ * @brief 基于当前查询词相关性排序（置顶保底 + 规则/画像/账本权重 + 关键词重合）并截取 Top-K 长期记忆
  */
 size_t ai_user_memory_format_prompt_for_query(void*       pool,
                                               int64_t     user_id,
@@ -47,6 +49,21 @@ size_t ai_user_memory_format_prompt_for_query(void*       pool,
                                               size_t      max_items,
                                               char*       out_buf,
                                               size_t      out_sz);
+
+/**
+ * @brief 完整混合检索入口（置顶保底 + 停用词/领域意图扩展 + Qdrant RRF 融合 + 隐私脱敏 + 命中统计）
+ * @param out_injected_items 可选输出注入项元数据数组（调用方 csilk_json_free）
+ */
+size_t ai_user_memory_retrieve_prompt(void*             pool,
+                                      int64_t           user_id,
+                                      int64_t           ledger_id,
+                                      const char*       query,
+                                      const char*       page_context_hint,
+                                      ai_privacy_mode_t privacy_mode,
+                                      size_t            max_items,
+                                      char*             out_buf,
+                                      size_t            out_sz,
+                                      csilk_json_t**    out_injected_items);
 
 #ifdef __cplusplus
 }
