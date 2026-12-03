@@ -8,8 +8,36 @@ import { test, expect } from '@playwright/test'
 const BASE = 'http://localhost:5173'
 
 test('本地报表聚合、持仓派生与视图缓存在浏览器中可用', async ({ page }) => {
+  await page.route(
+    (url) => url.pathname.startsWith('/api/'),
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 0, data: { list: [], total: 0 } }),
+      }),
+  )
+  await page.route(
+    (url) => url.pathname === '/api/system/status',
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 0, data: { initialized: true } }),
+      }),
+  )
+  await page.route(
+    (url) => url.pathname === '/api/auth/me',
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 0, data: { id: 1, username: 'e2e-user', role: 'user' } }),
+      }),
+  )
+
   await page.goto(`${BASE}/index.mobile.html`)
-  await page.waitForTimeout(4000)
+  await page.locator('#mf-boot-splash').waitFor({ state: 'detached', timeout: 30_000 })
 
   const result = await page.evaluate(async () => {
     const { initLocalDb, run, persist, flushPersist } = await import('/src/db/local.ts')
