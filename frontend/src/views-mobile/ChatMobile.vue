@@ -3,7 +3,10 @@
     <header class="chat-header">
       <el-button text @click="sessionDrawer = true">会话</el-button>
       <span class="chat-title">{{ currentSession?.title || 'AI 助手' }}</span>
-      <el-button text type="primary" @click="newSession">新建</el-button>
+      <div class="chat-head-right">
+        <el-button text @click="memoryDrawer = true">记忆</el-button>
+        <el-button text type="primary" @click="newSession">新建</el-button>
+      </div>
     </header>
 
     <div ref="listRef" class="message-list">
@@ -177,6 +180,8 @@
       </div>
       <div v-if="chat.sessions.length === 0" class="session-empty">暂无历史会话</div>
     </el-drawer>
+
+    <MobileMemoryDrawer v-model="memoryDrawer" :session-id="chat.currentSessionId" />
   </div>
 </template>
 
@@ -193,6 +198,7 @@ import { markMessageActionExecuted } from '@/utils/chat-action-state'
 import ChatMessageContent from '@/components/ChatMessageContent.vue'
 import PromptStarters from '@/components/PromptStarters.vue'
 import WorkflowBar from '@/components/WorkflowBar.vue'
+import MobileMemoryDrawer from '@/components/mobile/MobileMemoryDrawer.vue'
 
 const chat = useChatStore()
 const currentScopeKey = computed(() =>
@@ -202,6 +208,7 @@ const inputText = ref(loadDraft('new'))
 let draftTimer: ReturnType<typeof setTimeout> | null = null
 let isUnmounted = false
 const sessionDrawer = ref(false)
+const memoryDrawer = ref(false)
 const { isOnline } = useOnlineStatus()
 const listRef = ref<HTMLElement | null>(null)
 const textareaRef = ref<HTMLTextAreaElement | null>(null)

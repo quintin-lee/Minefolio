@@ -155,6 +155,7 @@ declare module 'vue' {
     MessageActionSegments: typeof import('./components/chat/MessageActionSegments.vue')['default']
     MessageMemoryBanner: typeof import('./components/chat/MessageMemoryBanner.vue')['default']
     MessageThinkingPanel: typeof import('./components/chat/MessageThinkingPanel.vue')['default']
+    MobileMemoryDrawer: typeof import('./components/mobile/MobileMemoryDrawer.vue')['default']
     MonthlyChart: typeof import('./components/MonthlyChart.vue')['default']
     NetWorthChart: typeof import('./components/NetWorthChart.vue')['default']
     NotificationBell: typeof import('./components/NotificationBell.vue')['default']

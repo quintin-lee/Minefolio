@@ -230,6 +230,7 @@ CREATE TABLE IF NOT EXISTS ai_messages (
     content TEXT NOT NULL,
     thinking_content TEXT DEFAULT '',
     tool_calls TEXT DEFAULT '',
+    memory_refs TEXT NOT NULL DEFAULT '',
     model TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -877,6 +878,9 @@ CREATE TABLE IF NOT EXISTS ai_user_memories (
     last_hit_at       TEXT,
     embedding_model   TEXT NOT NULL DEFAULT '',
     embedding_dim     INTEGER NOT NULL DEFAULT 0,
+    linked_entity_type TEXT NOT NULL DEFAULT '',
+    linked_entity_id  BIGINT NOT NULL DEFAULT 0,
+    stale_reason      TEXT NOT NULL DEFAULT '',
     created_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE(user_id, ledger_id, memory_key)

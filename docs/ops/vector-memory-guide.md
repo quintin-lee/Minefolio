@@ -8,8 +8,8 @@ Minefolio 的 AI 长期记忆系统默认使用内建本地检索（置顶记忆
 
 ## 兼容性与自动迁移
 
-- **双数据库兼容**：同时支持 SQLite 与 PostgreSQL，后端启动时自动执行 `V053` 迁移（为 `ai_user_memories` 补充生命周期字段并创建 `ai_memory_sync_outbox` 异步同步队列）。
-- **零侵入回退**：当未配置 Qdrant、Qdrant 服务不可达或 Embedding 请求失败时，对话链路自动回退为本地关键词检索，记忆写入仍先落主库并进入 Outbox 重试，不会阻塞聊天。
+- **双数据库兼容**：同时支持 SQLite 与 PostgreSQL，后端启动时自动执行 `V053` 与 `V054` 迁移（`V053` 补充生命周期字段与 `ai_memory_sync_outbox` 异步队列；`V054` 新增 `ai_messages.memory_refs` 持久化溯源列及 `ai_user_memories` 的 `linked_entity_type` / `linked_entity_id` / `stale_reason`）。
+- **零侵入回退**：当未配置 Qdrant、Qdrant 服务不可达或 Embedding 请求失败时，对话链路自动回退为本地 BM25/同义词混合检索，记忆写入仍先落主库并进入 Outbox 重试（支持合并去重、指数退避、128 条单次批处理及过期记忆自动归档维护），不会阻塞聊天。
 - **独立持久化**：Qdrant 容器数据挂载于 `minefolio-qdrant` 卷；主库（SQLite / PostgreSQL）始终为唯一权威数据源，Qdrant 数据随时可通过「重建向量索引」恢复。
 
 ---
@@ -132,22 +132,40 @@ MINEFOLIO_EMBEDDING_DIM=0
 
 当用户或系统开启 **「纯比例模式 (`ratio_only`)」** 时：
 
-- 系统严格禁止将未脱敏的记忆原文发送至云端 Embedding 服务（即使已配置云端 `embedding_base_url` 或 `openai` 服务商）。
-- 仅本地/内网 Embedding 端点（`ollama` 驱动、回环/私网 IP、或 Docker 内部单标签服务名如 `http://ollama:11434/v1`、`http://tei:8080/v1`）允许在 `ratio_only` 模式下执行向量化与语义检索。
-- 若当前为 `ratio_only` 且配置的是云端 Embedding，系统会自动跳过外部向量检索并回退本地关键词检索。
+- **字段级金额脱敏**：记忆读/搜/列表返回（`list_user_memories`、`search_past_sessions` 等）以及注入给模型的提示词文本都会经过金融敏感金额词干与数字区间清洗，仅保留偏好/比例语义。
+- **云端向量严格隔离**：系统禁止将记忆原文发送至云端 Embedding 服务（即使已配置云端 `embedding_base_url` 或 `openai` 服务商），状态接口会标记 `privacy_blocked=true`；仅本地/内网端点（`ollama`、回环/私网 IP、Docker 内部单标签服务名）可执行向量化与语义检索。
+- **管理员探测权限**：`POST /api/ai/memories/vector/test` 仅限管理员调用，防止普通用户利用连通性探测接口进行内网 SSRF 探测。
 
 ---
 
-## 5. 相关 API 与排查参考
+## 5. 混合召回、候选提炼与生命周期管理
+
+- **BM25 + 财务同义词扩展 + 短路优化**：内建 10 组财务同义词扩展与页面上下文提示（`page_context_hint`）加权、对数 `hit_count` 激励，以及活跃记忆少且命中率低时的向量查询短路机制；Qdrant 侧默认写入 `expires_ts` payload 索引并在查询时服务端过滤已过期记录。
+- **后台候选记忆提炼（`candidate` → `active`）**：每当对话摘要更新或用户手动触发提炼时，后台 worker 从近期会话提炼高价值偏好/规则，写入 `status='candidate'` 待审核区（不直接污染生效记忆）；用户在 Web 或移动端点击「采纳」后转为 `active` 并触发向量入队。
+- **情景记忆检索工具（`search_past_sessions`）**：AI 可按关键词跨历史会话摘要回溯过往决策原因与讨论结论。
+- **持久化溯源与内联保护**：每次对话和工作流报告注入的 `memory_refs` 都会在前端流式事件（`memory_context`）与 `ai_messages.memory_refs` 中双端保存；对话气泡提供一键「停用 / 锁定 / 撤销删除 / 相似合并」操作，且 `locked=1` 记忆禁止 AI 工具自动覆盖或删除。
+
+---
+
+## 6. 相关 API 与排查参考
 
 | 接口 | 说明 |
 | :--- | :--- |
-| `GET /api/ai/memories/vector/status` | 查询当前生效向量引擎配置、启用记忆数、已向量化数与 Outbox 待同步数 |
-| `POST /api/ai/memories/vector/test` | 测试传入（或当前）Qdrant 健康状态与 Embedding 端点连通性、返回探测维度与本地判定 |
+| `GET /api/ai/memories` | 列表查询（支持 `status=active\|candidate\|archived\|all`，返回各状态计数 `counts`） |
+| `POST /api/ai/memories/:id/approve` | 将 `candidate` 候选记忆审核采纳为 `active` |
+| `POST /api/ai/memories/:id/restore` | 将 `archived` 记忆恢复为 `active`（自动清除已过期的 `expires_at`） |
+| `POST /api/ai/memories/batch` | 批量操作（`approve` / `restore` / `archive` / `delete` / `enable` / `disable` / `lock` / `unlock`） |
+| `GET /api/ai/memories/export` | 导出全量记忆（`format=json` 或 `format=markdown`） |
+| `POST /api/ai/memories/import` | 导入 JSON 记忆数组（支持 `conflict_mode=skip\|overwrite`） |
+| `POST /api/ai/memories/distill` | 手动触发指定会话（`session_id`）的候选记忆后台提炼 |
+| `POST /api/ai/memories/check-stale` | 检查关联实体（账户/资产/分类/账本）是否删除/归档，并识别 >120 天零命中的冷事实 |
+| `GET /api/ai/memories/vector/status` | 查询向量引擎配置、索引进度及 `failed_outbox` / `privacy_blocked` / `dimension_mismatch` / `collection_dim` |
+| `POST /api/ai/memories/vector/test` | 测试 Qdrant 与 Embedding 连通性及返回维度（仅管理员） |
 | `POST /api/ai/memories/vector/reindex` | 将当前用户全部 `active` 启用记忆重新入队同步至 Qdrant |
 
 **常见问题排查**：
 
 - **界面修改 Qdrant 配置不生效**：检查 `.env` 是否设置了非空 `MINEFOLIO_VECTOR_DRIVER` / `MINEFOLIO_EMBEDDING_*` 覆盖了数据库配置。
-- **状态页显示「已启用」但检索无向量命中**：检查「设置 → AI 长期记忆」是否已点击过「重建向量索引」，以及 Qdrant 日志与后端日志中是否存在 Embedding URL 不可达或 SSRF 校验拦截提示。
-- **Outbox 一直处于待同步或停止重试**：单个 Outbox 任务连续失败达到 5 次后会停止自动重试，修复连通性或维度配置后点击「重建向量索引」即可重新入队。
+- **状态页显示「维度不匹配 (`dimension_mismatch`)」**：说明当前 Embedding 输出维度与 Qdrant 已有 Collection 维度不一致，请更换新 Collection 名称或清理旧 Collection 后执行「重建向量索引」。
+- **状态页显示「已启用」但检索无向量命中**：检查是否被 `privacy_blocked`（`ratio_only` + 云端 Embedding）拦截，或是否尚未执行「重建向量索引」。
+- **Outbox 一直处于待同步或停止重试**：单个 Outbox 任务采用指数退避重试，连续失败达到 5 次后会记为 `failed_outbox`，修复连通性或维度配置后点击「重建向量索引」即可重新入队。
