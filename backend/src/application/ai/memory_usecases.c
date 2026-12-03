@@ -2,6 +2,7 @@
 #include "common/db.h"
 #include "common/ledger_utils.h"
 #include "infrastructure/repositories/ai_memory_repo_impl.h"
+#include "services/ai/memory/memory_distill.h"
 #include "services/ai/memory/memory_ranker.h"
 #include "services/ai/memory/memory_sync.h"
 #include "services/ai/memory/user_memory.h"
@@ -165,6 +166,7 @@ mf_memory_usecase_list(void*          pool,
         return -1;
     }
     ai_memory_sync_flush_completions(pool);
+    ai_memory_distill_flush_pending(pool);
 
     if (ledger_id > 0 && check_ledger_perm(pool, user_id, ledger_id, false) != 0) {
         set_err_out(out_code, out_msg, msg_sz, 1004, "Forbidden: no access to ledger");

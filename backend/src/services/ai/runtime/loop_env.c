@@ -514,6 +514,7 @@ loop_persist_assistant_message(csilk_db_pool_t*              pool,
                                const char*                   content,
                                const char*                   thinking,
                                csilk_json_t*                 tc_record,
+                               const char*                   memory_refs_json,
                                const ai_runtime_callbacks_t* cbs,
                                void*                         user_data)
 {
@@ -528,8 +529,8 @@ loop_persist_assistant_message(csilk_db_pool_t*              pool,
     size_t      tcj_len = 0;
     char*       tcj_str =
         csilk_json_array_size(tc_record) > 0 ? csilk_json_serialize(tc_record, &tcj_len) : NULL;
-    int64_t persisted_id = mf_ai_message_insert(
-        pool, session_id, "assistant", final_content, model, thinking, tcj_str);
+    int64_t persisted_id = mf_ai_message_insert_ex(
+        pool, session_id, "assistant", final_content, model, thinking, tcj_str, memory_refs_json);
     if (persisted_id > 0 && cbs && cbs->on_message_persisted) {
         cbs->on_message_persisted("assistant", persisted_id, user_data);
     }

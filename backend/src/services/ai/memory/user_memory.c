@@ -3,6 +3,7 @@
 #include "common/db.h"
 #include "infrastructure/repositories/ai_memory_repo_impl.h"
 #include "services/ai/memory/embedding_client.h"
+#include "services/ai/memory/memory_distill.h"
 #include "services/ai/memory/memory_ranker.h"
 #include "services/ai/memory/memory_sync.h"
 #include "services/ai/memory/vector_store.h"
@@ -236,6 +237,7 @@ ai_user_memory_retrieve_prompt(void*             pool,
     }
 
     ai_memory_sync_flush_completions(pool);
+    ai_memory_distill_flush_pending(pool);
 
     csilk_json_t* list =
         mf_ai_memory_repo_list_ex(pool, user_id, ledger_id, false, false, NULL, "active", NULL);

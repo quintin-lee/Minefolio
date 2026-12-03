@@ -1,4 +1,5 @@
 #include "services/ai/memory/summary.h"
+#include "services/ai/memory/memory_distill.h"
 #include "services/ai/model/provider.h"
 #include "services/ai/tools/mask.h"
 #include "common/ai_config.h"
@@ -186,6 +187,9 @@ ai_summary_flush_pending(csilk_db_pool_t* pool, int64_t session_id)
     if (text) {
         mf_ai_summary_upsert(pool, session_id, user_id, text, tokens);
         free(text);
+        if (user_id > 0) {
+            (void)ai_memory_distill_enqueue_session(pool, user_id, session_id, 0);
+        }
     }
 }
 

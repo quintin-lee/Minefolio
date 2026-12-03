@@ -112,6 +112,7 @@ void loop_persist_assistant_message(csilk_db_pool_t*              pool,
                                     const char*                   content,
                                     const char*                   thinking,
                                     csilk_json_t*                 tc_record,
+                                    const char*                   memory_refs_json,
                                     const ai_runtime_callbacks_t* cbs,
                                     void*                         user_data);
 

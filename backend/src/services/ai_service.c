@@ -1,4 +1,5 @@
 #include "services/ai_service_internal.h"
+#include "services/ai/memory/memory_distill.h"
 #include "services/ai/memory/memory_sync.h"
 #include <strings.h>
 
@@ -102,12 +103,14 @@ ai_init(csilk_db_pool_t* pool)
     ai_config_provider_init(pool);
     ai_summary_pool_init();
     ai_memory_sync_init();
+    ai_memory_distill_pool_init();
     ai_memory_sync_kick(pool);
 }
 
 void
 ai_shutdown(void)
 {
+    ai_memory_distill_pool_shutdown();
     ai_memory_sync_shutdown();
     ai_summary_pool_shutdown();
     /* 先关 MCP stdio 子进程池（SIGTERM→SIGKILL），避免遗留孤儿进程 */
@@ -456,17 +459,27 @@ ai_chat_handler(csilk_ctx_t* c)
                                    sizeof(user_mem_buf),
                                    &injected_mem_refs);
     if (injected_mem_refs) {
-        if (!client_gone && csilk_json_array_size(injected_mem_refs) > 0) {
-            csilk_json_t* mem_ev = csilk_json_object();
-            csilk_json_add_array(mem_ev, "items", injected_mem_refs);
-            size_t mlen = 0;
-            char*  mstr = csilk_json_serialize(mem_ev, &mlen);
-            csilk_json_free(mem_ev);
-            if (mstr) {
-                if (mf_sse_send(c, "memory_context", mstr) < 0) {
-                    client_gone = true;
+        if (csilk_json_array_size(injected_mem_refs) > 0) {
+            size_t rlen = 0;
+            char*  rstr = csilk_json_serialize(injected_mem_refs, &rlen);
+            if (rstr) {
+                csilk_json_add_string(rctx.metadata, "_memory_refs_json", rstr);
+                free(rstr);
+            }
+            if (!client_gone) {
+                csilk_json_t* mem_ev = csilk_json_object();
+                csilk_json_add_array(mem_ev, "items", injected_mem_refs);
+                size_t mlen = 0;
+                char*  mstr = csilk_json_serialize(mem_ev, &mlen);
+                csilk_json_free(mem_ev);
+                if (mstr) {
+                    if (mf_sse_send(c, "memory_context", mstr) < 0) {
+                        client_gone = true;
+                    }
+                    free(mstr);
                 }
-                free(mstr);
+            } else {
+                csilk_json_free(injected_mem_refs);
             }
         } else {
             csilk_json_free(injected_mem_refs);

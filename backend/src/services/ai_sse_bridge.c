@@ -653,7 +653,8 @@ ai_service_stream_report_ex(csilk_ctx_t* c,
         rctx.has_enable_thinking = true;
         rctx.enable_thinking = true;
     }
-    char wf_mem_buf[3072] = {0};
+    char          wf_mem_buf[3072] = {0};
+    csilk_json_t* wf_mem_refs = NULL;
     if (pool && user_id > 0) {
         ai_user_memory_retrieve_prompt(pool,
                                        user_id,
@@ -664,7 +665,35 @@ ai_service_stream_report_ex(csilk_ctx_t* c,
                                        8,
                                        wf_mem_buf,
                                        sizeof(wf_mem_buf),
-                                       NULL);
+                                       &wf_mem_refs);
+    }
+    if (wf_mem_refs) {
+        if (csilk_json_array_size(wf_mem_refs) > 0) {
+            size_t rlen = 0;
+            char*  rstr = csilk_json_serialize(wf_mem_refs, &rlen);
+            if (rstr) {
+                csilk_json_add_string(rctx.metadata, "_memory_refs_json", rstr);
+                free(rstr);
+            }
+            if (!client_gone) {
+                csilk_json_t* mem_ev = csilk_json_object();
+                csilk_json_add_array(mem_ev, "items", wf_mem_refs);
+                size_t mlen = 0;
+                char*  mstr = csilk_json_serialize(mem_ev, &mlen);
+                csilk_json_free(mem_ev);
+                if (mstr) {
+                    if (mf_sse_send(c, "memory_context", mstr) < 0) {
+                        client_gone = true;
+                    }
+                    free(mstr);
+                }
+            } else {
+                csilk_json_free(wf_mem_refs);
+            }
+        } else {
+            csilk_json_free(wf_mem_refs);
+        }
+        wf_mem_refs = NULL;
     }
     csilk_json_free(rctx.messages);
     rctx.messages = ai_memory_build_messages_with_context(

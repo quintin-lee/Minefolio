@@ -222,9 +222,9 @@ mf_ai_message_list(
 
     return csilk_db_query_param_json(
         pool,
-        "SELECT id, session_id, role, content, thinking_content, tool_calls, model, created_at "
+        "SELECT id, session_id, role, content, thinking_content, tool_calls, memory_refs, model, created_at "
         "FROM ("
-        "  SELECT id, session_id, role, content, thinking_content, tool_calls, model, created_at "
+        "  SELECT id, session_id, role, content, thinking_content, tool_calls, memory_refs, model, created_at "
         "  FROM ai_messages WHERE session_id=? ORDER BY id DESC LIMIT ? OFFSET ?"
         ") t ORDER BY id ASC",
         (const char*[]){sid, lim, off, NULL});
@@ -247,6 +247,37 @@ mf_ai_message_recent(csilk_db_pool_t* pool, int64_t session_id, int limit)
 }
 
 int64_t
+mf_ai_message_insert_ex(csilk_db_pool_t* pool,
+                        int64_t          session_id,
+                        const char*      role,
+                        const char*      content,
+                        const char*      model,
+                        const char*      thinking_content,
+                        const char*      tool_calls_json,
+                        const char*      memory_refs_json)
+{
+    char sid[32], m[128];
+    sid_str(session_id, sid);
+    strncpy(m, model ? model : "", sizeof(m) - 1);
+    m[sizeof(m) - 1] = '\0';
+    const char*   tc = thinking_content ? thinking_content : "";
+    const char*   tj = tool_calls_json ? tool_calls_json : "";
+    const char*   mr = memory_refs_json ? memory_refs_json : "";
+    csilk_json_t* r = csilk_db_query_param_json(
+        pool,
+        "INSERT INTO ai_messages (session_id, role, "
+        "content, model, thinking_content, tool_calls, memory_refs) VALUES (?, ?, ?, ?, ?, ?, ?) "
+        "RETURNING id",
+        (const char*[]){sid, role, content, m, tc, tj, mr, NULL});
+    int64_t id = 0;
+    if (r && csilk_json_array_size(r) > 0) {
+        id = db_get_int(csilk_json_array_get(r, 0), "id");
+    }
+    csilk_json_free(r);
+    return id;
+}
+
+int64_t
 mf_ai_message_insert(csilk_db_pool_t* pool,
                      int64_t          session_id,
                      const char*      role,
@@ -255,23 +286,8 @@ mf_ai_message_insert(csilk_db_pool_t* pool,
                      const char*      thinking_content,
                      const char*      tool_calls_json)
 {
-    char sid[32], m[128];
-    sid_str(session_id, sid);
-    strncpy(m, model ? model : "", sizeof(m) - 1);
-    m[sizeof(m) - 1] = '\0';
-    const char*   tc = thinking_content ? thinking_content : "";
-    const char*   tj = tool_calls_json ? tool_calls_json : "";
-    csilk_json_t* r = csilk_db_query_param_json(
-        pool,
-        "INSERT INTO ai_messages (session_id, role, "
-        "content, model, thinking_content, tool_calls) VALUES (?, ?, ?, ?, ?, ?) RETURNING id",
-        (const char*[]){sid, role, content, m, tc, tj, NULL});
-    int64_t id = 0;
-    if (r && csilk_json_array_size(r) > 0) {
-        id = db_get_int(csilk_json_array_get(r, 0), "id");
-    }
-    csilk_json_free(r);
-    return id;
+    return mf_ai_message_insert_ex(
+        pool, session_id, role, content, model, thinking_content, tool_calls_json, NULL);
 }
 
 char*
@@ -317,4 +333,30 @@ mf_ai_summary_upsert(csilk_db_pool_t* pool,
     int affected = r ? (int)csilk_json_array_size(r) : 0;
     csilk_json_free(r);
     return affected > 0;
+}
+
+csilk_json_t*
+mf_ai_summary_list_recent(csilk_db_pool_t* pool,
+                          int64_t          user_id,
+                          int64_t          exclude_session_id,
+                          int              limit)
+{
+    if (!pool || user_id <= 0) {
+        return NULL;
+    }
+    if (limit <= 0 || limit > 100) {
+        limit = 60;
+    }
+    char uid[32], ex_sid[32], lim[16];
+    uid_str(user_id, uid);
+    sid_str(exclude_session_id > 0 ? exclude_session_id : 0, ex_sid);
+    snprintf(lim, sizeof(lim), "%d", limit);
+    return csilk_db_query_param_json(
+        pool,
+        "SELECT s.session_id, COALESCE(sess.title, '') AS title, s.summary_text, s.updated_at "
+        "FROM ai_session_summaries s "
+        "JOIN ai_sessions sess ON sess.id = s.session_id "
+        "WHERE s.user_id = ? AND sess.user_id = ? AND s.session_id != ? "
+        "ORDER BY s.updated_at DESC, s.id DESC LIMIT ?",
+        (const char*[]){uid, uid, ex_sid, lim, NULL});
 }

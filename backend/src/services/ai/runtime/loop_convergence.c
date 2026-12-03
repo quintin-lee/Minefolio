@@ -99,6 +99,8 @@ loop_execute_budget_wrap(csilk_db_pool_t*              pool,
         }
         snprintf(ctx->stats.finish_reason, sizeof(ctx->stats.finish_reason), "budget");
         ai_runtime_status_set(status, AI_RUNTIME_ERR_OK, "OK", NULL);
+        const char* mem_refs_s =
+            ctx->metadata ? csilk_json_get_string(ctx->metadata, "_memory_refs_json") : NULL;
         loop_persist_assistant_message(
             pool,
             ctx->session_id,
@@ -108,6 +110,7 @@ loop_execute_budget_wrap(csilk_db_pool_t*              pool,
                 ? bridge->thinking_accumulated
                 : NULL,
             tc_record,
+            mem_refs_s,
             cbs,
             user_data);
         success = true;
@@ -279,12 +282,15 @@ ai_runtime_execute_stream(csilk_db_pool_t*              pool,
                     cbs->on_text_chunk(final_text, user_data);
                 }
             }
+            const char* mem_refs_s =
+                ctx->metadata ? csilk_json_get_string(ctx->metadata, "_memory_refs_json") : NULL;
             loop_persist_assistant_message(pool,
                                            ctx->session_id,
                                            env.model,
                                            final_text,
                                            final_thinking,
                                            tc_record,
+                                           mem_refs_s,
                                            cbs,
                                            user_data);
             ai_runtime_status_set(&status, AI_RUNTIME_ERR_OK, "OK", NULL);
@@ -390,12 +396,15 @@ ai_runtime_execute_stream(csilk_db_pool_t*              pool,
         (status.code != AI_RUNTIME_ERR_MODEL || (bridge.accumulated && bridge.accumulated[0]))) {
         const char* final_text =
             (bridge.accumulated && bridge.accumulated[0]) ? bridge.accumulated : "[思考已中断]";
+        const char* mem_refs_s =
+            ctx->metadata ? csilk_json_get_string(ctx->metadata, "_memory_refs_json") : NULL;
         loop_persist_assistant_message(pool,
                                        ctx->session_id,
                                        env.model,
                                        final_text,
                                        bridge.thinking_accumulated,
                                        tc_record,
+                                       mem_refs_s,
                                        cbs,
                                        user_data);
         got_text = 1;

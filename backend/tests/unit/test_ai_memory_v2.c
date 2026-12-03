@@ -3,7 +3,9 @@
 #include "config/secret.h"
 #include "csilk/csilk.h"
 #include "infrastructure/repositories/ai_memory_repo_impl.h"
+#include "infrastructure/repositories/ai_session_repo_impl.h"
 #include "services/ai/memory/embedding_client.h"
+#include "services/ai/memory/memory_distill.h"
 #include "services/ai/memory/memory_sync.h"
 #include "services/ai/memory/user_memory.h"
 #include "services/ai/memory/vector_store.h"
@@ -521,6 +523,87 @@ test_outbox_coalescing_bulk_reindex_and_archive_expired(csilk_db_pool_t* pool)
     printf("  [OK] outbox coalescing, >20 bulk reindex & expiry maintenance passed\n");
 }
 
+static void
+test_v054_memory_refs_persistence(csilk_db_pool_t* pool)
+{
+    printf("Testing V054 memory_refs persistence on ai_messages...\n");
+    int64_t sid = mf_ai_session_insert(pool, 1, "溯源持久化测试", "deepseek-chat", "deepseek");
+    assert(sid > 0);
+    const char* refs_json = "[{\"id\":1,\"kind\":\"rule\",\"title\":\"仓位控制\",\"match_mode\":\"hybrid\"}]";
+    int64_t     mid = mf_ai_message_insert_ex(
+        pool, sid, "assistant", "已参考您的仓位控制规则。", "deepseek-chat", NULL, NULL, refs_json);
+    assert(mid > 0);
+
+    int64_t       total = 0;
+    csilk_json_t* list = mf_ai_message_list(pool, sid, 1, 20, &total);
+    assert(list && total == 1 && csilk_json_array_size(list) == 1);
+    const csilk_json_t* row = csilk_json_array_get(list, 0);
+    const char*         got_refs = csilk_json_get_string(row, "memory_refs");
+    assert(got_refs && strcmp(got_refs, refs_json) == 0);
+    csilk_json_free(list);
+    assert(mf_ai_session_delete(pool, 1, sid) == 1);
+    printf("  [OK] V054 memory_refs persistence passed\n");
+}
+
+static void
+test_distill_parse_and_episodic_session_search(csilk_db_pool_t* pool)
+{
+    printf("Testing distill JSON parsing and search_past_sessions episodic retrieval...\n");
+
+    const char* fenced =
+        "这是提炼结果：\n```json\n[\n"
+        "  {\"kind\":\"rule\",\"memory_key\":\"rule.max_loss\",\"title\":\"止损线\",\"content\":\"单笔亏损超过8%止损\"},\n"
+        "  {\"kind\":\"invalid_kind\",\"content\":\"ignore\"},\n"
+        "  {\"kind\":\"preference\",\"title\":\"咖啡\",\"content\":\"每天一杯美式\"},\n"
+        "  {\"kind\":\"fact\",\"title\":\"备用金\",\"content\":\"保留六个月现金\"},\n"
+        "  {\"kind\":\"fact\",\"title\":\"多余第四条\",\"content\":\"应被截断\"}\n"
+        "]\n```";
+    csilk_json_t* parsed = ai_memory_distill_parse_response(fenced);
+    assert(parsed && csilk_json_array_size(parsed) == 3);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(parsed, 0), "memory_key"),
+                  "rule_max_loss") == 0);
+    csilk_json_free(parsed);
+    assert(ai_memory_distill_parse_response("无可提炼内容 []") == NULL);
+
+    /* Episodic session summaries + tenant isolation + ratio_only */
+    int64_t s1 = mf_ai_session_insert(pool, 1, "房贷提前还款测算", "deepseek-chat", "deepseek");
+    int64_t s2 = mf_ai_session_insert(pool, 2, "Bob秘密会话", "deepseek-chat", "deepseek");
+    assert(s1 > 0 && s2 > 0);
+    assert(mf_ai_summary_upsert(pool,
+                                s1,
+                                1,
+                                "讨论了商业房贷提前还款 200000 元方案，缩短年限可节省利息 65000 元",
+                                120) == 1);
+    assert(mf_ai_summary_upsert(pool, s2, 2, "Bob的商业房贷提前还款机密", 50) == 1);
+
+    ai_tool_context_t* ctx = ai_tool_context_create(pool, 1, 999, NULL);
+    csilk_json_t*      args = csilk_json_object();
+    csilk_json_add_string(args, "query", "房贷提前还款");
+    char* out = ai_tool_dispatch_parsed(ctx, "search_past_sessions", args);
+    csilk_json_free(args);
+    assert(out != NULL);
+    assert(strstr(out, "缩短年限") != NULL);
+    assert(strstr(out, "Bob") == NULL);
+    free(out);
+
+    /* RATIO_ONLY scrubs absolute amounts in past session summaries */
+    csilk_json_add_string(ctx->metadata, "privacy_mode", "ratio_only");
+    csilk_json_t* args2 = csilk_json_object();
+    csilk_json_add_string(args2, "query", "房贷");
+    char* out_ro = ai_tool_dispatch_parsed(ctx, "search_past_sessions", args2);
+    csilk_json_free(args2);
+    assert(out_ro != NULL);
+    assert(strstr(out_ro, "200000") == NULL);
+    assert(strstr(out_ro, "65000") == NULL);
+    assert(strstr(out_ro, "缩短年限") != NULL);
+    free(out_ro);
+
+    ai_tool_context_free(ctx);
+    assert(mf_ai_session_delete(pool, 1, s1) == 1);
+    assert(mf_ai_session_delete(pool, 2, s2) == 1);
+    printf("  [OK] distill parsing & search_past_sessions passed\n");
+}
+
 int
 main(void)
 {
@@ -532,6 +615,8 @@ main(void)
     test_dedup_ignores_expired_candidates(pool);
     test_short_circuit_bm25_and_threshold(pool);
     test_outbox_coalescing_bulk_reindex_and_archive_expired(pool);
+    test_v054_memory_refs_persistence(pool);
+    test_distill_parse_and_episodic_session_search(pool);
 
     csilk_db_pool_free(pool);
     unlink(TEST_DB_PATH);

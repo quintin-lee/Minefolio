@@ -30,6 +30,7 @@ static const tool_group_entry_t s_tool_groups[] = {
     {"list_user_memories", AI_TOOL_GROUP_CORE},
     {"save_user_memory", AI_TOOL_GROUP_CORE},
     {"delete_user_memory", AI_TOOL_GROUP_CORE},
+    {"search_past_sessions", AI_TOOL_GROUP_CORE},
     {"list_skills", AI_TOOL_GROUP_CORE},
     {"use_skill", AI_TOOL_GROUP_CORE},
 
