@@ -288,7 +288,10 @@ ledger_reverse_position_fallback(csilk_db_pool_t* pool,
         money_t restored_cost;
         if (!quantity_is_zero(old_qty)) {
             decimal_t ratio;
-            decimal_div(qty.units, old_qty.units, 12, ROUND_HALF_UP, &ratio);
+            if (decimal_div(qty.units, old_qty.units, 12, ROUND_HALF_UP, &ratio) != DECIMAL_OK) {
+                csilk_json_free(pos);
+                return 0;
+            }
             decimal_t rest_dec;
             decimal_mul(old_cost.amount, ratio, &rest_dec);
             uint8_t prec = currency_precision(cur);

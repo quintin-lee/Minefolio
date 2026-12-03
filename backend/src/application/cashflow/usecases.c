@@ -464,21 +464,33 @@ cashflow_usecase_get_calendar(void*                       pool,
 
             double factor = 12.0;
             mf_cashflow_rule_annual_factor(sch->frequency, &factor);
-            money_t   annual_add;
             decimal_t annual_factor_d, annual_amt_d;
             decimal_from_double(factor, 4, &annual_factor_d);
-            decimal_mul(sch->expected_amount.amount, annual_factor_d, &annual_amt_d);
-            annual_add = money_from_decimal(annual_amt_d, cny_cur);
-            money_t acc;
-            if (money_add(annual_projected_total, annual_add, &acc) == DECIMAL_OK) {
-                annual_projected_total = acc;
+            decimal_err_t mul_rc =
+                decimal_mul(sch->expected_amount.amount, annual_factor_d, &annual_amt_d);
+            if (mul_rc == DECIMAL_OK) {
+                money_t annual_add = money_from_decimal(annual_amt_d, cny_cur);
+                money_t acc;
+                if (money_add(annual_projected_total, annual_add, &acc) == DECIMAL_OK) {
+                    annual_projected_total = acc;
+                }
+            } else if (mul_rc == DECIMAL_ERR_OVERFLOW) {
+                CSILK_LOG_W("cashflow: annual projection overflow for schedule_id=%lld, skipping "
+                            "annual accumulation",
+                            (long long)sch->id);
+            } else {
+                CSILK_LOG_W("cashflow: annual projection mul failed (rc=%d) for schedule_id=%lld, "
+                            "skipping annual accumulation",
+                            (int)mul_rc,
+                            (long long)sch->id);
             }
 
             int target_day = 0;
             if (mf_cashflow_rule_matches_month(
                     sch->frequency, sch->start_date, sch->end_date, year, month, &target_day)) {
-                if (money_add(projected_total, sch->expected_amount, &acc) == DECIMAL_OK) {
-                    projected_total = acc;
+                money_t proj_acc;
+                if (money_add(projected_total, sch->expected_amount, &proj_acc) == DECIMAL_OK) {
+                    projected_total = proj_acc;
                 }
                 char pdate[64];
                 snprintf(pdate, sizeof(pdate), "%s-%02d", ym, target_day);
