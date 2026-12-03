@@ -111,6 +111,25 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
         return -1;
     }
 
+    char        idem_buf[128] = {0};
+    const char* idem_key = NULL;
+    if (cmd->idempotency_key && cmd->idempotency_key[0]) {
+        if (strlen(cmd->idempotency_key) >= sizeof(idem_buf)) {
+            out_res->code = 1002;
+            snprintf(out_res->message, sizeof(out_res->message), "Idempotency-Key 过长");
+            return -1;
+        }
+        snprintf(idem_buf, sizeof(idem_buf), "%s", cmd->idempotency_key);
+        idem_key = idem_buf;
+        int64_t existing_id = tx_find_id_by_idempotency_key(pool, cmd->user_id, idem_key);
+        if (existing_id > 0) {
+            out_res->code = 0;
+            out_res->created_id = existing_id;
+            snprintf(out_res->message, sizeof(out_res->message), "OK");
+            return 0;
+        }
+    }
+
     const char* currency = (cmd->currency && cmd->currency[0]) ? cmd->currency : "CNY";
     currency_t  cur = currency_from_str(currency);
     money_t     amt_m = money_zero(cur);
@@ -287,12 +306,22 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
         .tx_date = cmd->date,
         .note = cmd->note,
         .parent_tx_id = 0,
+        .idempotency_key = idem_key,
         .is_opening = (strcmp(cmd->type, "buy") == 0) ? cmd->is_opening : false,
     };
 
     int apply_rc = ledger_apply_tx(pool, &ltx);
     if (apply_rc != 0) {
         db_tx_scope_rollback(pool, &scope);
+        if (idem_key) {
+            int64_t existing_id = tx_find_id_by_idempotency_key(pool, cmd->user_id, idem_key);
+            if (existing_id > 0) {
+                out_res->code = 0;
+                out_res->created_id = existing_id;
+                snprintf(out_res->message, sizeof(out_res->message), "OK");
+                return 0;
+            }
+        }
         out_res->code = 1002;
         if (apply_rc == LEDGER_ERR_FX_UNAVAILABLE) {
             snprintf(out_res->message,

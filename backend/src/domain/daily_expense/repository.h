@@ -74,6 +74,30 @@ int64_t mf_daily_expense_repo_insert_str(void*       pool,
                                          const char* date,
                                          const char* note);
 
+/**
+ * @brief 创建日常收支记录并写入客户端幂等键
+ * @return 新记录 ID，失败返回 0
+ */
+int64_t mf_daily_expense_repo_insert_str_key(void*       pool,
+                                             int64_t     user_id,
+                                             int64_t     ledger_id,
+                                             int64_t     category_id,
+                                             int64_t     asset_id,
+                                             const char* expense_type,
+                                             const char* amount_str,
+                                             const char* currency,
+                                             const char* date,
+                                             const char* note,
+                                             const char* idempotency_key);
+
+/**
+ * @brief 按 (user_id, idempotency_key) 查询日常收支记录 ID
+ * @return 记录 ID；不存在返回 0
+ */
+int64_t mf_daily_expense_repo_find_id_by_idempotency_key(void*       pool,
+                                                         int64_t     user_id,
+                                                         const char* idempotency_key);
+
 int64_t mf_daily_expense_repo_insert(void*       pool,
                                      int64_t     user_id,
                                      int64_t     ledger_id,

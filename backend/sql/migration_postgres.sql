@@ -118,6 +118,7 @@ CREATE TABLE IF NOT EXISTS transactions (
     transaction_date TIMESTAMP NOT NULL,
     note             TEXT,
     is_opening       INTEGER NOT NULL DEFAULT 0,
+    idempotency_key  TEXT,
     created_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -163,7 +164,8 @@ CREATE TABLE IF NOT EXISTS daily_expenses (
     expense_date TIMESTAMP NOT NULL,
     note         TEXT,
     created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updated_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    updated_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    idempotency_key TEXT
 );
 
 CREATE TABLE IF NOT EXISTS expense_tags (
@@ -592,8 +594,10 @@ CREATE INDEX IF NOT EXISTS idx_ai_skills_category ON ai_skills(user_id, category
 -- Reporting & FX Query Indices (V023)
 CREATE INDEX IF NOT EXISTS idx_fx_history_currency_date ON exchange_rate_history(target_currency, rate_date DESC);
 CREATE INDEX IF NOT EXISTS idx_transactions_asset_date ON transactions(asset_id, transaction_date);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_user_idempotency ON transactions(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_balance_logs_user_date ON asset_balance_logs(user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_daily_expenses_user_date ON daily_expenses(user_id, expense_date);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_daily_expenses_user_idempotency ON daily_expenses(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
 
 -- AI 每日金融资讯与持仓隔离 (V024, V028)
 CREATE TABLE IF NOT EXISTS market_news_digests (

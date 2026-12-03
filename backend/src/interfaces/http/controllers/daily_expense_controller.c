@@ -134,6 +134,7 @@ daily_expenses_create(csilk_ctx_t* c)
         .currency = csilk_json_get_string(body, "currency"),
         .expense_date = csilk_json_get_string(body, "expense_date"),
         .note = csilk_json_get_string(body, "note"),
+        .idempotency_key = csilk_get_header(c, "Idempotency-Key"),
     };
 
     const csilk_json_t* tags = csilk_json_get(body, "tags");

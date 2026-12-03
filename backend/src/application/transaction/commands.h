@@ -21,6 +21,7 @@ typedef struct create_tx_cmd {
     const char* note;
     const char* date;
     const char* source_type;
+    const char* idempotency_key;
     bool        is_opening;
 } create_tx_cmd_t;
 

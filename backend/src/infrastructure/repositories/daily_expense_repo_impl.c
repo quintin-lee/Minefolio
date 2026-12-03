@@ -384,16 +384,17 @@ mf_daily_expense_repo_monthly_daily(void*       db_pool,
 }
 
 int64_t
-mf_daily_expense_repo_insert_str(void*       db_pool,
-                                 int64_t     user_id,
-                                 int64_t     ledger_id,
-                                 int64_t     category_id,
-                                 int64_t     asset_id,
-                                 const char* expense_type,
-                                 const char* amount_str,
-                                 const char* currency,
-                                 const char* date,
-                                 const char* note)
+mf_daily_expense_repo_insert_str_key(void*       db_pool,
+                                     int64_t     user_id,
+                                     int64_t     ledger_id,
+                                     int64_t     category_id,
+                                     int64_t     asset_id,
+                                     const char* expense_type,
+                                     const char* amount_str,
+                                     const char* currency,
+                                     const char* date,
+                                     const char* note,
+                                     const char* idempotency_key)
 {
     char uid[32], lid[32], cat[32], ast[32];
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
@@ -405,7 +406,8 @@ mf_daily_expense_repo_insert_str(void*       db_pool,
         (csilk_db_pool_t*)db_pool,
         "INSERT INTO daily_expenses "
         "(user_id,ledger_id,category_id,asset_id,expense_type,amount,currency,"
-        "expense_date,note) VALUES (?,?,?,?,?,?,?,?,?) RETURNING id",
+        "expense_date,note,idempotency_key) "
+        "VALUES (?,?,?,?,?,?,?,?,?,NULLIF(?,'')) RETURNING id",
         (const char*[]){uid,
                         lid,
                         cat,
@@ -415,6 +417,7 @@ mf_daily_expense_repo_insert_str(void*       db_pool,
                         currency ? currency : "CNY",
                         date,
                         note ? note : "",
+                        idempotency_key ? idempotency_key : "",
                         NULL});
     int64_t id = 0;
     if (res && csilk_json_array_size(res) > 0) {
@@ -423,6 +426,57 @@ mf_daily_expense_repo_insert_str(void*       db_pool,
     if (res) {
         csilk_json_free(res);
     }
+    return id;
+}
+
+int64_t
+mf_daily_expense_repo_insert_str(void*       db_pool,
+                                 int64_t     user_id,
+                                 int64_t     ledger_id,
+                                 int64_t     category_id,
+                                 int64_t     asset_id,
+                                 const char* expense_type,
+                                 const char* amount_str,
+                                 const char* currency,
+                                 const char* date,
+                                 const char* note)
+{
+    return mf_daily_expense_repo_insert_str_key(db_pool,
+                                                user_id,
+                                                ledger_id,
+                                                category_id,
+                                                asset_id,
+                                                expense_type,
+                                                amount_str,
+                                                currency,
+                                                date,
+                                                note,
+                                                NULL);
+}
+
+int64_t
+mf_daily_expense_repo_find_id_by_idempotency_key(void*       db_pool,
+                                                 int64_t     user_id,
+                                                 const char* idempotency_key)
+{
+    if (!db_pool || user_id <= 0 || !idempotency_key || !idempotency_key[0]) {
+        return 0;
+    }
+    char uid[32];
+    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
+    csilk_json_t* rows = csilk_db_query_param_json(
+        (csilk_db_pool_t*)db_pool,
+        "SELECT id FROM daily_expenses WHERE user_id = ? AND idempotency_key = ? "
+        "ORDER BY id LIMIT 1",
+        (const char*[]){uid, idempotency_key, NULL});
+    if (!rows) {
+        return 0;
+    }
+    int64_t id = 0;
+    if (csilk_json_is_array(rows) && csilk_json_array_size(rows) > 0) {
+        id = db_get_int(csilk_json_array_get(rows, 0), "id");
+    }
+    csilk_json_free(rows);
     return id;
 }
 

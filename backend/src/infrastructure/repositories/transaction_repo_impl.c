@@ -738,6 +738,30 @@ tx_update_fx_rate(void* pool, int64_t user_id, int64_t tx_id, double fx_rate)
     return 0;
 }
 
+int64_t
+tx_find_id_by_idempotency_key(void* pool, int64_t user_id, const char* key)
+{
+    if (!pool || user_id <= 0 || !key || !key[0]) {
+        return 0;
+    }
+    char uid_str[32];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    csilk_json_t* rows = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "SELECT id FROM transactions WHERE user_id = ? AND idempotency_key = ? "
+        "ORDER BY id LIMIT 1",
+        (const char*[]){uid_str, key, NULL});
+    if (!rows) {
+        return 0;
+    }
+    int64_t id = 0;
+    if (csilk_json_is_array(rows) && csilk_json_array_size(rows) > 0) {
+        id = db_get_int(csilk_json_array_get(rows, 0), "id");
+    }
+    csilk_json_free(rows);
+    return id;
+}
+
 csilk_json_t*
 tx_get_raw(void* pool, int64_t user_id, int64_t id)
 {

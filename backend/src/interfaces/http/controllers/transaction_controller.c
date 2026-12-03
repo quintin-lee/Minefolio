@@ -58,6 +58,7 @@ api_transactions_create(csilk_ctx_t* c)
         .note = csilk_json_get_string(body, "note"),
         .date = csilk_json_get_string(body, "transaction_date"),
         .source_type = src_type,
+        .idempotency_key = csilk_get_header(c, "Idempotency-Key"),
         .is_opening =
             (csilk_json_get_bool(body, "is_opening") || db_get_int(body, "is_opening") != 0),
     };

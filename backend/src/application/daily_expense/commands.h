@@ -21,6 +21,7 @@ typedef struct {
     const char* currency;
     const char* expense_date;
     const char* note;
+    const char* idempotency_key;
     /* tags array will be passed separately */
 } create_daily_expense_cmd_t;
 

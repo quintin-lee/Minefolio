@@ -81,6 +81,7 @@ int           tx_asset_exists(csilk_db_pool_t* pool, int64_t user_id, int64_t as
 int           tx_asset_get_type(
               csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id, char* out_type, size_t cap);
 int           tx_update_fx_rate(void* pool, int64_t user_id, int64_t tx_id, double fx_rate);
+int64_t       tx_find_id_by_idempotency_key(void* pool, int64_t user_id, const char* key);
 csilk_json_t* tx_get_raw(void* pool, int64_t user_id, int64_t id);
 int           tx_delete_transfer_in_by_parent(void*   pool,
                                               int64_t user_id,

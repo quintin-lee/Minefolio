@@ -308,6 +308,7 @@ upsert_parent_tx_row(csilk_db_pool_t* pool,
                                     lid_str,
                                     ast_str,
                                     uid_str,
+                                    tx->idempotency_key ? tx->idempotency_key : "",
                                     NULL};
 
         csilk_json_t* ins_res = csilk_db_query_param_json(
@@ -315,14 +316,15 @@ upsert_parent_tx_row(csilk_db_pool_t* pool,
             "INSERT INTO transactions (user_id, asset_id, linked_asset_id, category_id, "
             "source_type, transaction_type, direction, linked_direction, "
             "amount, price_per_unit, quantity, fee, currency, fx_rate_to_cny, "
-            "transaction_date, note, parent_tx_id, is_opening, ledger_id) "
+            "transaction_date, note, parent_tx_id, is_opening, ledger_id, idempotency_key) "
             "VALUES (?, ?, NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), NULLIF(CAST(NULLIF(?, '') AS "
             "BIGINT), 0), ?, ?, "
             "?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, "
             "?, ?, NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), ?, "
             "COALESCE(NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), (SELECT ledger_id FROM assets "
             "WHERE id = ?), "
-            "(SELECT id FROM ledgers WHERE owner_id = ? AND is_default = 1))) "
+            "(SELECT id FROM ledgers WHERE owner_id = ? AND is_default = 1)), "
+            "NULLIF(?, '')) "
             "RETURNING id",
             ins_params);
 

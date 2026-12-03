@@ -436,6 +436,26 @@ daily_expense_usecase_create(void*                             pool,
         }
     }
 
+    char        idem_buf[128] = {0};
+    const char* idem_key = NULL;
+    if (cmd->idempotency_key && cmd->idempotency_key[0]) {
+        if (strlen(cmd->idempotency_key) >= sizeof(idem_buf)) {
+            out_res->code = 1002;
+            snprintf(out_res->message, sizeof(out_res->message), "Idempotency-Key 过长");
+            return -1;
+        }
+        snprintf(idem_buf, sizeof(idem_buf), "%s", cmd->idempotency_key);
+        idem_key = idem_buf;
+        int64_t existing_id =
+            mf_daily_expense_repo_find_id_by_idempotency_key(pool, cmd->user_id, idem_key);
+        if (existing_id > 0) {
+            out_res->code = 0;
+            out_res->id = existing_id;
+            snprintf(out_res->message, sizeof(out_res->message), "OK");
+            return 0;
+        }
+    }
+
     db_tx_scope_t scope;
     if (db_tx_scope_begin(pool, "mf_expense_create", &scope) != 0) {
         out_res->code = 500;
@@ -446,18 +466,29 @@ daily_expense_usecase_create(void*                             pool,
     char amt_str[64];
     money_to_string(amt_m, amt_str, sizeof(amt_str));
 
-    int64_t expense_id = mf_daily_expense_repo_insert_str(pool,
-                                                          cmd->user_id,
-                                                          cmd->ledger_id,
-                                                          cmd->category_id,
-                                                          cmd->asset_id,
-                                                          cmd->expense_type,
-                                                          amt_str,
-                                                          cmd->currency,
-                                                          cmd->expense_date,
-                                                          cmd->note);
+    int64_t expense_id = mf_daily_expense_repo_insert_str_key(pool,
+                                                              cmd->user_id,
+                                                              cmd->ledger_id,
+                                                              cmd->category_id,
+                                                              cmd->asset_id,
+                                                              cmd->expense_type,
+                                                              amt_str,
+                                                              cmd->currency,
+                                                              cmd->expense_date,
+                                                              cmd->note,
+                                                              idem_key);
     if (expense_id <= 0) {
         db_tx_scope_rollback(pool, &scope);
+        if (idem_key) {
+            int64_t existing_id =
+                mf_daily_expense_repo_find_id_by_idempotency_key(pool, cmd->user_id, idem_key);
+            if (existing_id > 0) {
+                out_res->code = 0;
+                out_res->id = existing_id;
+                snprintf(out_res->message, sizeof(out_res->message), "OK");
+                return 0;
+            }
+        }
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "创建失败");
         return -1;
