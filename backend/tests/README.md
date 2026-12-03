@@ -1,0 +1,69 @@
+# Backend Tests
+
+## Dual-Engine Integration Testing (`db_helper.sh`)
+
+所有集成脚本都 source `db_helper.sh` 并同时支持 SQLite 与 PostgreSQL（`test_link.sh`、`test_2fa.sh`、`test_dca_cashflow.sh`、`test_ai_trace.sh`、`test_ai_tool_call.sh`、`test_market_sync.sh`、`test_ledgers.sh`、`test_fx_oauth.sh`、`test_scheduler.sh`、`test_ilink_scheduler_push.sh`、`test_im_bot.sh`、`test_im_bot_instance.sh`、`test_im_bind_auth.sh`、`test_gateway.sh`、`test_db_helper.sh`）。
+
+To run tests against PostgreSQL locally:
+
+```bash
+export MINEFOLIO_DB_DRIVER=postgres
+export MINEFOLIO_DB_DSN="host=localhost port=5432 user=postgres password=postgres_password dbname=minefolio_test sslmode=disable"
+export PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres_password PGDATABASE=minefolio_test
+./tests/test_db_helper.sh            # helper self-test
+./tests/test_link.sh                 # core integration test suite
+```
+
+CI runs dual-engine verification automatically: `.github/workflows/ci.yml` executes `backend` (SQLite) and `backend-postgres` (PostgreSQL 16 Alpine container) in parallel.
+
+## Integration Scripts
+
+```bash
+cd backend
+./tests/test_link.sh             # auth, accounts dimension, CRUD, balance联动, PnL, CSV, pagination, ledger rebuild, backup, AI trace/workflow/skills
+./tests/test_ledgers.sh          # multi-ledger spaces, member & account/field RBAC
+./tests/test_2fa.sh              # TOTP 2FA secret gen, QR code, enable/disable, login verification
+./tests/test_dca_cashflow.sh     # DCA periodic purchase execution, cashflow calendar projection
+./tests/test_ai_trace.sh         # AI conversation traces, token usage, tool spans
+./tests/test_ai_tool_call.sh     # AI tool-call loop vs mock OpenAI server
+./tests/test_ai_truncate.sh      # edit-resend server history truncation, SSE message-id events, regenerate semantics
+./tests/test_ai_loop_hardening.sh # transient retry, budget wrap-up, duplicate-call guard, timeout, confirmation enforcement
+./tests/test_market_sync.sh      # Multi-source market quotes, caching, bulk sync
+./tests/test_fx_oauth.sh         # Exchange rates, FX gain/loss PnL, receipt OCR, OAuth2/OIDC SSO
+./tests/test_mcp.sh              # MCP stdio/HTTP server config + chat tool-call dispatch routing
+./tests/test_mcp_server.sh       # external POST /mcp JSON-RPC protocol & unauth/internal_only guards
+./tests/test_report_isolation.sh # Expense monthly/report isolation regression (user_id + ledger_id)
+./tests/test_ai_news_isolation.sh # AI news digest isolation & holdings snapshot privacy masking
+./tests/test_scheduler.sh        # Scheduled jobs CRUD, built-in tasks, toggle, run logs, notification channels
+./tests/test_im_bot.sh           # IM bot bindings, bind tokens, /im/*/chat & path whitelist
+./tests/test_im_bind_auth.sh     # IM credential bind-auth endpoint & hijack protection
+./tests/test_gateway.sh          # End-to-end IM gateway CLI -> backend read-only query & write convergence
+./tests/test_ilink_scheduler_push.sh # iLink scheduler push/outbox lifecycle
+./tests/test_im_bot_instance.sh  # IM bot instance relogin/epoch and binding lifecycle
+```
+
+Additional scripts: `test_db_helper.sh` (helper self-test), `test_full.sh`, and `test_link_nocleanup.sh`. For gateway tests run `npm --prefix gateway test` (adapters + iLink).
+
+Tests start real servers with temp SQLite DBs, exercise all API endpoints via curl/JSON, and verify database state directly with `sqlite3`. `test_ai_tool_call.sh`, `test_ai_truncate.sh` and `test_ai_loop_hardening.sh` also start `mock_ai_tool_server.js` (node) as their AI provider. Run before committing any changes.
+
+## Unit Tests (CTest)
+
+Unit/CLI targets are declared in `backend/CMakeLists.txt` and cover financial core, ledger engine + checkpoint rebuild, domain rules, SQL builder, user purge, CLI, migration engine, AI runtime/policy/nonces/batch confirmation, MCP client/pool/risk, FX semantics, portfolio PnL alignment, scheduler, RBAC, async tasks, and backup. Always run them through the isolated runner (see below), never bare `ctest`.
+
+## Memory-Isolated Build & Testing (MANDATORY Locally)
+
+**Rule: 本机编译与测试必须通过 `backend/tests/run_isolated.sh` 执行（cgroups v2 `systemd-run` 内存隔离 + ASan RSS 上限），禁止裸跑 `cmake --build ... --parallel` / `ctest` 不限并行、不限内存**——本机构建/ASan 测试曾导致主机内存不足。若环境不支持 cgroups v2（helper 自动降级为 `none`），至少显式限制并行度（`-j 4`）。
+
+To prevent ASan/UBSan builds or runaway allocations in tests from exhausting host RAM or swap:
+
+- **CMake Sanitizer Build**: `-DMINEFOLIO_SANITIZE=ON` enables `-fsanitize=address,undefined -fno-omit-frame-pointer -g` and generates `CTestCustom.cmake` with default `ASAN_OPTIONS="hard_rss_limit_mb=2048:detect_leaks=1:abort_on_error=1"`, `UBSAN_OPTIONS`, and `LSAN_OPTIONS` (`.lsan-suppressions`).
+- **cgroups v2 Isolation (`systemd-run`)**: `backend/tests/cgroup_helper.sh` wraps `./minefolio` test server launches via `systemd-run --user --scope -p MemoryMax=2G -p MemorySwapMax=0` (when systemd cgroups v2 is available; disabled via `MINEFOLIO_ISOLATE_CGROUP=0`). Use `backend/tests/run_isolated.sh` for safe builds and test runs:
+
+  ```bash
+  ./backend/tests/run_isolated.sh build backend/build-asan     # capped parallel jobs & memory
+  ./backend/tests/run_isolated.sh unit backend/build-asan      # ctest inside MemoryMax=4G, MemorySwapMax=0
+  ./backend/tests/run_isolated.sh integration backend/build-asan
+  ./backend/tests/run_isolated.sh -- ./backend/build-asan/test_ai_tools
+  ```
+
+  Tunables: `-m/--mem <limit>` (cgroups MemoryMax, e.g. `2G`/`4G`), `-j/--jobs <N>` (default 4 on 32-core hosts), `--rss <MB>` (ASan `hard_rss_limit_mb`, default 2048); env `MINEFOLIO_TEST_MEM_MAX` / `MINEFOLIO_TEST_SWAP_MAX` override the scope limits.
