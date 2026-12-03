@@ -57,18 +57,32 @@ int
 notification_usecase_emit(void* pool, const notification_emit_cmd_t* cmd, int64_t* out_id)
 {
     if (!pool || !cmd) {
+        CSILK_LOG_W("notification_usecase_emit: missing pool or cmd");
         return -1;
     }
     char* content_buf = (char*)malloc(MF_NOTIFICATION_CONTENT_CAP);
     if (!content_buf) {
+        CSILK_LOG_W("notification_usecase_emit: failed to allocate content buffer (user_id=%lld)",
+                    (long long)cmd->user_id);
         return -1;
     }
     mf_notification_t entity;
     if (build_entity_from_cmd(cmd, &entity, content_buf, MF_NOTIFICATION_CONTENT_CAP) != 0) {
+        CSILK_LOG_W("notification_usecase_emit: invalid command (user_id=%lld, category=%s)",
+                    (long long)cmd->user_id,
+                    cmd->category ? cmd->category : "");
         free(content_buf);
         return -1;
     }
     int rc = mf_notification_repo_create(pool, &entity, out_id);
+    if (rc < 0) {
+        CSILK_LOG_W("notification_usecase_emit: repo create failed "
+                    "(user_id=%lld, ledger_id=%lld, category=%s, dedup_key=%s)",
+                    (long long)entity.user_id,
+                    (long long)entity.ledger_id,
+                    entity.category,
+                    entity.dedup_key);
+    }
     free(content_buf);
     return rc;
 }

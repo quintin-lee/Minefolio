@@ -84,6 +84,7 @@ execute_task_worker(void* raw)
         snprintf(title, sizeof(title), "%s%s", label, rc == 0 ? "已完成" : "失败");
         const char* content =
             (rc == 0) ? "后台异步任务已处理完成。" : (err_buf[0] ? err_buf : "后台任务执行失败");
+        /* task_id 为 async_tasks 自增主键，保证单次任务终态至多发一次通知，且不抑制后续重新提交 */
         char dedup_key[64];
         snprintf(dedup_key, sizeof(dedup_key), "task:%lld", (long long)item->task_id);
         notification_emit_cmd_t ncmd = {
