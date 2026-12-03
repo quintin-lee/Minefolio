@@ -114,6 +114,44 @@ notification_usecase_emit_admins(void* pool, const notification_emit_cmd_t* cmd)
     return sent > 0 ? 0 : -1;
 }
 
+static const char*
+json_str_or(const csilk_json_t* row, const char* key, const char* fallback)
+{
+    const char* s = csilk_json_get_string(row, key);
+    return s ? s : fallback;
+}
+
+csilk_json_t*
+notification_usecase_format_row(const csilk_json_t* row)
+{
+    if (!row) {
+        return NULL;
+    }
+    csilk_json_t* obj = csilk_json_object();
+    if (!obj) {
+        return NULL;
+    }
+    csilk_json_add_int(obj, "id", db_get_int(row, "id"));
+    csilk_json_add_int(obj, "user_id", db_get_int(row, "user_id"));
+    csilk_json_add_int(obj, "ledger_id", db_get_int(row, "ledger_id"));
+    csilk_json_add_string(obj, "ledger_name", json_str_or(row, "ledger_name", ""));
+    csilk_json_add_string(obj, "category", json_str_or(row, "category", "system"));
+    csilk_json_add_string(obj, "severity", json_str_or(row, "severity", "info"));
+    csilk_json_add_string(obj, "title", json_str_or(row, "title", ""));
+    csilk_json_add_string(obj, "content", json_str_or(row, "content", ""));
+    csilk_json_add_string(obj, "action_url", json_str_or(row, "action_url", ""));
+    csilk_json_add_int(obj, "is_read", db_get_int(row, "is_read") != 0 ? 1 : 0);
+
+    const char* read_at = csilk_json_get_string(row, "read_at");
+    if (read_at && read_at[0]) {
+        csilk_json_add_string(obj, "read_at", read_at);
+    } else {
+        csilk_json_add_null(obj, "read_at");
+    }
+    csilk_json_add_string(obj, "created_at", json_str_or(row, "created_at", ""));
+    return obj;
+}
+
 int
 notification_usecase_list(void*          pool,
                           int64_t        user_id,
@@ -140,16 +178,28 @@ notification_usecase_list(void*          pool,
         (category && category[0] && mf_notification_rule_valid_category(category)) ? category : NULL;
 
     int64_t       total = 0;
-    csilk_json_t* list = (csilk_json_t*)mf_notification_repo_list_paged(
+    csilk_json_t* raw_list = (csilk_json_t*)mf_notification_repo_list_paged(
         pool, user_id, ledger_id, eff_cat, unread_only, page, page_size, &total);
     int64_t unread_count = mf_notification_repo_unread_count(pool, user_id, ledger_id);
 
+    csilk_json_t* formatted = csilk_json_array();
+    if (raw_list) {
+        size_t n = csilk_json_array_size(raw_list);
+        for (size_t i = 0; i < n; i++) {
+            csilk_json_t* item = notification_usecase_format_row(csilk_json_array_get(raw_list, i));
+            if (item) {
+                csilk_json_array_append(formatted, item);
+            }
+        }
+        csilk_json_free(raw_list);
+    }
+
     csilk_json_t* resp = csilk_json_object();
-    csilk_json_add_array(resp, "list", list ? list : csilk_json_array());
-    csilk_json_add_number(resp, "total", (double)total);
-    csilk_json_add_number(resp, "page", (double)page);
-    csilk_json_add_number(resp, "page_size", (double)page_size);
-    csilk_json_add_number(resp, "unread_count", (double)unread_count);
+    csilk_json_add_array(resp, "list", formatted);
+    csilk_json_add_int(resp, "total", total);
+    csilk_json_add_int(resp, "page", page);
+    csilk_json_add_int(resp, "page_size", page_size);
+    csilk_json_add_int(resp, "unread_count", unread_count);
     *out_resp = resp;
     return 0;
 }

@@ -102,7 +102,7 @@ api_notifications_unread_count(csilk_ctx_t* c)
     }
     int64_t       cnt = notification_usecase_unread_count(pool, user_id, ledger_id);
     csilk_json_t* resp = csilk_json_object();
-    csilk_json_add_number(resp, "unread_count", (double)cnt);
+    csilk_json_add_int(resp, "unread_count", cnt);
     respond_ok(c, resp);
 }
 
@@ -177,7 +177,7 @@ api_notifications_mark_all_read(csilk_ctx_t* c)
         return;
     }
     csilk_json_t* resp = csilk_json_object();
-    csilk_json_add_number(resp, "updated", (double)updated);
+    csilk_json_add_int(resp, "updated", updated);
     respond_ok(c, resp);
 }
 
@@ -235,7 +235,7 @@ api_notifications_clear_read(csilk_ctx_t* c)
         return;
     }
     csilk_json_t* resp = csilk_json_object();
-    csilk_json_add_number(resp, "deleted", (double)deleted);
+    csilk_json_add_int(resp, "deleted", deleted);
     respond_ok(c, resp);
 }
 

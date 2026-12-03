@@ -501,11 +501,53 @@ test_scoped_mutations_and_purge_retention(csilk_db_pool_t* pool,
     printf("PASS: test_scoped_mutations_and_purge_retention\n");
 }
 
+static void
+test_format_row_pg_strings(void)
+{
+    csilk_json_t* raw_unread = csilk_json_object();
+    csilk_json_add_string(raw_unread, "id", "42");
+    csilk_json_add_string(raw_unread, "user_id", "7");
+    csilk_json_add_string(raw_unread, "ledger_id", "3");
+    csilk_json_add_string(raw_unread, "ledger_name", "");
+    csilk_json_add_string(raw_unread, "category", "dca");
+    csilk_json_add_string(raw_unread, "severity", "info");
+    csilk_json_add_string(raw_unread, "title", "PG未读");
+    csilk_json_add_string(raw_unread, "content", "正文");
+    csilk_json_add_string(raw_unread, "action_url", "/plans");
+    csilk_json_add_string(raw_unread, "is_read", "0");
+    csilk_json_add_null(raw_unread, "read_at");
+    csilk_json_add_string(raw_unread, "created_at", "2026-12-03 08:00:00");
+
+    csilk_json_t* fmt = notification_usecase_format_row(raw_unread);
+    assert(fmt != NULL);
+    assert(csilk_json_is_number(csilk_json_get(fmt, "id")) && csilk_json_get_int(fmt, "id") == 42);
+    assert(csilk_json_get_int(fmt, "user_id") == 7 && csilk_json_get_int(fmt, "ledger_id") == 3);
+    assert(csilk_json_is_number(csilk_json_get(fmt, "is_read")) && csilk_json_get_int(fmt, "is_read") == 0);
+    assert(csilk_json_is_null(csilk_json_get(fmt, "read_at")));
+    csilk_json_free(fmt);
+    csilk_json_free(raw_unread);
+
+    csilk_json_t* raw_read = csilk_json_object();
+    csilk_json_add_string(raw_read, "id", "43");
+    csilk_json_add_string(raw_read, "user_id", "7");
+    csilk_json_add_string(raw_read, "ledger_id", "0");
+    csilk_json_add_string(raw_read, "is_read", "1");
+    csilk_json_add_string(raw_read, "read_at", "2026-12-03 08:00:00");
+    fmt = notification_usecase_format_row(raw_read);
+    assert(fmt != NULL);
+    assert(csilk_json_is_number(csilk_json_get(fmt, "is_read")) && csilk_json_get_int(fmt, "is_read") == 1);
+    assert(strcmp(csilk_json_get_string(fmt, "read_at"), "2026-12-03 08:00:00") == 0);
+    csilk_json_free(fmt);
+    csilk_json_free(raw_read);
+    printf("PASS: test_format_row_pg_strings\n");
+}
+
 int
 main(void)
 {
     printf("Running test_notification_usecases...\n");
     test_domain_rules();
+    test_format_row_pg_strings();
 
     csilk_db_pool_t* pool = setup_db();
 
@@ -595,7 +637,9 @@ main(void)
     /* 检查 id2 对应项的 ledger_name 与清理后的 action_url */
     bool found_l2 = false;
     for (size_t i = 0; i < csilk_json_array_size((csilk_json_t*)arr); i++) {
-        csilk_json_t* item = csilk_json_array_get((csilk_json_t*)arr, i);
+        csilk_json_t*       item = csilk_json_array_get((csilk_json_t*)arr, i);
+        const csilk_json_t* ir = csilk_json_get(item, "is_read");
+        assert(ir && csilk_json_is_number(ir) && !csilk_json_is_string(ir));
         if (db_get_int(item, "id") == id2) {
             found_l2 = true;
             assert(strcmp(csilk_json_get_string(item, "ledger_name"), "美股账本") == 0);

@@ -20,6 +20,8 @@ int notification_usecase_emit(void* pool, const notification_emit_cmd_t* cmd, in
  */
 int notification_usecase_emit_admins(void* pool, const notification_emit_cmd_t* cmd);
 
+csilk_json_t* notification_usecase_format_row(const csilk_json_t* row);
+
 int notification_usecase_list(void*          pool,
                               int64_t        user_id,
                               int64_t        ledger_id,
