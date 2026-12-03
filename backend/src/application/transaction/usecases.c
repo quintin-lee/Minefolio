@@ -33,7 +33,6 @@ static int
 validate_tx_asset_compatibility(void*       pool,
                                 int64_t     user_id,
                                 const char* type,
-                                double      quantity,
                                 int64_t     asset_id,
                                 int64_t     linked_asset_id,
                                 char*       err_buf,
@@ -43,7 +42,7 @@ validate_tx_asset_compatibility(void*       pool,
         return 0;
     }
     bool require_investment_target =
-        (strcmp(type, "sell") == 0) || (strcmp(type, "buy") == 0 && quantity > 0.0);
+        (strcmp(type, "sell") == 0) || (strcmp(type, "buy") == 0);
     if (!require_investment_target) {
         return 0;
     }
@@ -225,7 +224,6 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
         if (validate_tx_asset_compatibility(pool,
                                             cmd->user_id,
                                             cmd->type,
-                                            quantity_to_double(qty_q),
                                             cmd->asset_id,
                                             cmd->linked_asset_id,
                                             compat_err,
@@ -583,7 +581,6 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
         if (validate_tx_asset_compatibility(pool,
                                             cmd->user_id,
                                             type,
-                                            quantity_to_double(qty_q),
                                             target_asset_id,
                                             target_linked_id,
                                             compat_err,

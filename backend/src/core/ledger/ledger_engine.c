@@ -592,6 +592,15 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
     if (tx->type == LEDGER_TX_UNKNOWN) {
         return -1;
     }
+    if ((tx->type == LEDGER_TX_BUY || tx->type == LEDGER_TX_SELL) &&
+        (!quantity_is_positive(tx->quantity) ||
+         !decimal_is_positive(tx->price.unit_price))) {
+        CSILK_LOG_W("ledger_apply_tx: buy/sell requires positive quantity and price "
+                    "user_id=%lld asset_id=%lld",
+                    (long long)tx->user_id,
+                    (long long)tx->asset_id);
+        return -1;
+    }
     if (money_is_negative(tx->fee)) {
         CSILK_LOG_W("ledger_apply_tx: negative fee rejected user_id=%lld asset_id=%lld",
                     (long long)tx->user_id,

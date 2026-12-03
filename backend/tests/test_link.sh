@@ -197,9 +197,17 @@ check "B 信用卡应用 -800（负债反转）" "-900.0" "$BAL_B"
 check "切换产生 2 条审计" "$((LOG_CNT_BEFORE + 2))" "$LOG_CNT_AFTER"
 
 echo "== 14. 交易买入联动扣除关联资金账户 =="
-curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/transactions" -d "{\"asset_id\":$CC_ID,\"linked_asset_id\":$WALLET_ID,\"category_id\":$ASSET_CAT,\"transaction_type\":\"buy\",\"amount\":500,\"currency\":\"CNY\",\"transaction_date\":\"2026-08-09\"}" >/dev/null
+# 买入要求正数量且目标为投资资产（零数量买卖被 rules 统一拒绝，见 C1 修复）
+# 创建专用基金资产并买入 1 份 @ 500，联动钱包资金账户扣款 500
+curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/categories" -d '{"name":"买入测试基金类","type":"asset","asset_type":"fund","currency":"CNY"}' >/dev/null
+LINK_FUND_CAT=$(sqlite3 "$DB" "SELECT id FROM categories WHERE name='买入测试基金类' AND type='asset' LIMIT 1")
+curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/assets" -d "{\"name\":\"买入测试基金\",\"category_id\":$LINK_FUND_CAT,\"current_value\":0,\"currency\":\"CNY\"}" >/dev/null
+LINK_FUND_ID=$(sqlite3 "$DB" "SELECT id FROM assets WHERE name='买入测试基金' LIMIT 1")
+ZQ_CODE=$(curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/transactions" -d "{\"asset_id\":$LINK_FUND_ID,\"linked_asset_id\":$WALLET_ID,\"category_id\":$LINK_FUND_CAT,\"transaction_type\":\"buy\",\"amount\":500,\"currency\":\"CNY\",\"transaction_date\":\"2026-08-09\"}" | jq -r '.code | floor')
+check "零数量买入拒绝 code=1002" "1002" "$ZQ_CODE"
+curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/transactions" -d "{\"asset_id\":$LINK_FUND_ID,\"linked_asset_id\":$WALLET_ID,\"category_id\":$LINK_FUND_CAT,\"transaction_type\":\"buy\",\"amount\":500,\"quantity\":1,\"price_per_unit\":500,\"currency\":\"CNY\",\"transaction_date\":\"2026-08-09\"}" >/dev/null
 BAL_WALLET=$(sqlite3 "$DB" "SELECT printf('%.1f', current_value) FROM assets WHERE id=$WALLET_ID")
-LINKED_NAME=$(sqlite3 "$DB" "SELECT la.name FROM transactions t JOIN assets la ON t.linked_asset_id=la.id WHERE t.asset_id=$CC_ID AND t.transaction_type='buy' LIMIT 1")
+LINKED_NAME=$(sqlite3 "$DB" "SELECT la.name FROM transactions t JOIN assets la ON t.linked_asset_id=la.id WHERE t.asset_id=$LINK_FUND_ID AND t.transaction_type='buy' LIMIT 1")
 check "买入从钱包扣款 -500" "-9600.0" "$BAL_WALLET"
 check "关联资金账户名称查出" "钱包" "$LINKED_NAME"
 
@@ -530,7 +538,7 @@ H4_MARKET=$(echo "$H4" | jq -r '.data.summary.total_market_value | floor')
 H4_COST=$(echo "$H4" | jq -r '.data.summary.total_cost_basis | floor')
 H4_FLOAT=$(echo "$H4" | jq -r '.data.summary.total_floating_pnl | floor')
 H4_REAL=$(echo "$H4" | jq -r '.data.summary.total_realized_pnl | floor')
-check "H4 持仓行数=4（基金二号/三号/四号/XX基金）" "4" "$H4_COUNT"
+check "H4 持仓行数=5（基金二号/三号/四号/XX基金/买入测试基金）" "5" "$H4_COUNT"
 check "H4 summary.total_market_value == Σcurrent_value" "$H4_SUM_MARKET" "$H4_MARKET"
 check "H4 summary.total_cost_basis == Σcost_basis" "$H4_SUM_COST" "$H4_COST"
 check "H4 summary.total_floating_pnl == Σfloating_pnl" "$H4_SUM_FLOAT" "$H4_FLOAT"
