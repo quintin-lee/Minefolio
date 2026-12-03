@@ -23,6 +23,14 @@
 void ai_summary_maybe_trigger(csilk_db_pool_t* pool, ai_runtime_context_t* ctx);
 
 /**
+ * @brief 在中短会话（>=4 轮对话 / >=8 条消息）后节流触发轻量 1–2 句主题摘要。
+ *
+ * 摘要结果同样落入 ai_session_summaries 并入队 Qdrant `session_summary` 向量索引，
+ * 使中短会话也可被 `search_past_sessions` 混合召回。不重复触发记忆蒸馏。
+ */
+void ai_summary_maybe_trigger_topic(csilk_db_pool_t* pool, ai_runtime_context_t* ctx);
+
+/**
  * @brief 把该会话暂存的异步摘要串行落库（主线程调用）
  *
  * 应在每次读取会话摘要（注入上下文）或触发新摘要之前调用，保证摘要的
@@ -32,6 +40,11 @@ void ai_summary_maybe_trigger(csilk_db_pool_t* pool, ai_runtime_context_t* ctx);
  * @param session_id 会话 ID（<=0 时跳过）
  */
 void ai_summary_flush_pending(csilk_db_pool_t* pool, int64_t session_id);
+
+/**
+ * @brief 周期性维护时刷出所有会话暂存的异步摘要（主线程调用）
+ */
+void ai_summary_flush_all_pending(csilk_db_pool_t* pool);
 
 /**
  * @brief 初始化异步摘要 Worker 线程池（常驻 2 个线程）

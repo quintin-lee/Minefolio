@@ -7,6 +7,7 @@
 #include "services/ai/memory/embedding_cache.h"
 #include "services/ai/memory/embedding_client.h"
 #include "services/ai/memory/memory_distill.h"
+#include "services/ai/memory/summary.h"
 #include "services/ai/memory/user_memory.h"
 #include "services/ai/memory/vector_store.h"
 #include "services/ai/tools/mask.h"
@@ -726,6 +727,7 @@ ai_memory_sync_maintenance(void* pool)
         return -1;
     }
     ai_memory_distill_flush_pending(pool);
+    ai_summary_flush_all_pending((csilk_db_pool_t*)pool);
     ai_memory_sync_flush_completions(pool);
     int64_t uids[64] = {0};
     int64_t mids[64] = {0};

@@ -649,6 +649,34 @@ test_tool_entity_link_episodic_vector_and_maint_sweep(csilk_db_pool_t* pool)
 
     assert(mf_ai_session_delete(pool, 1, ep_s1) == 1);
     assert(mf_ai_session_delete(pool, 2, ep_s2) == 1);
+
+    /* 5. Maintenance flushes all staged summaries across sessions & topic trigger safety guards */
+    int64_t ep_s3 = mf_ai_session_insert(pool, 1, "房贷提前还款评估", "deepseek-chat", "deepseek");
+    assert(ep_s3 > 0);
+    ai_summary_pool_init();
+    assert(ai_summary_pool_enqueue_test_task(
+               ep_s3, 1, "讨论了公积金贷款与商贷利差，暂定年底提前还款10万") == 0);
+    s_mock_last_upsert_pid = 0;
+    assert(ai_memory_sync_maintenance(pool) >= 0);
+    char* ep_s3_sum = mf_ai_summary_get(pool, ep_s3);
+    assert(ep_s3_sum && strstr(ep_s3_sum, "提前还款") != NULL);
+    free(ep_s3_sum);
+    assert(ai_memory_sync_process_pending_sync(pool) >= 1);
+    assert(s_mock_last_upsert_pid == (1000000000000LL + ep_s3));
+
+    for (int m = 0; m < 4; m++) {
+        assert(mf_ai_message_insert(
+                   pool, ep_s3, "user", "房贷提前还款怎么算最划算", NULL, NULL, NULL) > 0);
+        assert(mf_ai_message_insert(
+                   pool, ep_s3, "assistant", "建议优先核对违约金条款", NULL, NULL, NULL) > 0);
+    }
+    ai_runtime_context_t tctx = {0};
+    tctx.user_id = 1;
+    tctx.session_id = ep_s3;
+    ai_summary_maybe_trigger_topic(pool, &tctx); /* existing summary (<16 msgs) or no key -> safe */
+    ai_summary_pool_shutdown();
+    assert(mf_ai_session_delete(pool, 1, ep_s3) == 1);
+
     ai_tool_context_free(ctx);
     ai_embedding_set_test_fn(NULL, NULL);
     mf_vector_store_set_mock(NULL);

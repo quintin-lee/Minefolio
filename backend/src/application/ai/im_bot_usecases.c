@@ -374,6 +374,7 @@ im_chat_task_fn(void*   pool,
     ai_runtime_result_t res =
         ai_runtime_execute_with_callbacks(db_pool, &rctx, &cbs, &capture, NULL);
     ai_memory_distill_maybe_trigger(db_pool, user_id, targ->session_id, ledger_id);
+    ai_summary_maybe_trigger_topic(db_pool, &rctx);
     ai_runtime_context_free(&rctx);
     free(routed_tools);
 
