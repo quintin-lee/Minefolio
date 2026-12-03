@@ -50,6 +50,7 @@ CI enforces both `npm run lint` (`eslint . --max-warnings 0`) and `npm run forma
 - **UTC date drift lint ban**: `no-restricted-syntax` blocks `.toISOString().slice(...)` at lint time — use `localToday()` / `localThisMonth()` from `@/utils/format`.
 - **`any` policy**: `@typescript-eslint/no-explicit-any` is currently suppressed only for legacy occurrences; do not introduce unnecessary new `any` types.
 - **Prettier baseline (`frontend/.prettierrc.json`)**: `semi: false`, `singleQuote: true`, `trailingComma: "all"`, `printWidth: 100`, `tabWidth: 2`, `endOfLine: "lf"`. Always run `npm run format` / `npm run format:check` across `frontend/` before committing.
+- **Never hand-wrap lines**: Let Prettier decide line breaking (`printWidth: 100`). Do not manually split a long expression/condition into multiple lines just to fit visually — if Prettier would collapse it to a single line, `prettier --check .` fails and CI blocks. This caused a real CI failure in `MobileMemoryDrawer.vue` (`handleArchiveCold()` `if` condition). Run `npm run format` across `frontend/` (or at minimum `npx prettier --check <changed files>`) before every commit.
 
 ### Local Date Helpers (STRICT)
 

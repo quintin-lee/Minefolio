@@ -137,6 +137,7 @@ cmake --build backend/build --parallel && npm --prefix frontend run build
 - 分类变更后调用 `category.invalidate()`
 - 新增按账户隔离的 store 必须实现 `reset()` 并从 `auth.logout()` 调用
 - `npm run lint` 与 `npm run format:check` 必须零告警；prettier 基线为 `semi: false`、单引号、`printWidth: 100`
+- **提交前必须格式化**：在 `frontend/` 运行 `npm run format`（或至少对改动文件执行 `npx prettier --check <file>`）；禁止手写折行去迁就视觉宽度——折行由 Prettier 按 `printWidth: 100` 决定，手工拆成多行的表达式/条件若本可压成单行，会被 CI 的 `format:check` 判为不合规而阻断构建
 
 ### Both
 
