@@ -1,5 +1,6 @@
 #include "interfaces/http/controllers/ai_memory_controller.h"
 #include "application/ai/memory_usecases.h"
+#include "application/auth/usecases.h"
 #include "common/ctx.h"
 #include "common/db.h"
 #include "common/ledger_utils.h"
@@ -267,6 +268,10 @@ api_ai_memories_vector_test_handler(csilk_ctx_t* c)
 {
     int64_t user_id = ctx_user_id(c);
     if (user_id < 0) {
+        return;
+    }
+    if (!auth_usecase_is_instance_admin(db_get_pool(), user_id)) {
+        respond_error(c, 1004, "仅实例管理员可测试向量服务配置");
         return;
     }
     csilk_json_t* body = csilk_bind_json(c);

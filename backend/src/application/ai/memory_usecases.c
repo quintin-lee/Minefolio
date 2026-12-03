@@ -1,13 +1,9 @@
 #include "application/ai/memory_usecases.h"
-#include "application/ai/config_provider.h"
 #include "common/db.h"
 #include "common/ledger_utils.h"
 #include "infrastructure/repositories/ai_memory_repo_impl.h"
-#include "services/ai/memory/embedding_client.h"
 #include "services/ai/memory/memory_sync.h"
 #include "services/ai/memory/user_memory.h"
-#include "services/ai/memory/vector_store.h"
-#include "services/ai/tools/mask.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,6 +47,27 @@ is_valid_status_val(const char* status)
 {
     return status && (strcmp(status, "active") == 0 || strcmp(status, "candidate") == 0 ||
                       strcmp(status, "archived") == 0);
+}
+
+static csilk_json_t*
+build_memory_snapshot(const csilk_json_t* row)
+{
+    if (!row) {
+        return NULL;
+    }
+    csilk_json_t* snap = csilk_json_object();
+    csilk_json_add_int(snap, "id", db_get_int(row, "id"));
+    csilk_json_add_int(snap, "ledger_id", db_get_int(row, "ledger_id"));
+    csilk_json_add_string(snap, "kind", csilk_json_get_string(row, "kind"));
+    csilk_json_add_string(snap, "memory_key", csilk_json_get_string(row, "memory_key"));
+    csilk_json_add_string(snap, "title", csilk_json_get_string(row, "title"));
+    csilk_json_add_string(snap, "content", csilk_json_get_string(row, "content"));
+    csilk_json_add_bool(snap, "pinned", db_get_int(row, "pinned") != 0);
+    csilk_json_add_bool(snap, "enabled", db_get_int(row, "enabled") != 0);
+    csilk_json_add_bool(snap, "locked", db_get_int(row, "locked") != 0);
+    const char* prev_exp = csilk_json_get_string(row, "expires_at");
+    csilk_json_add_string(snap, "expires_at", prev_exp ? prev_exp : "");
+    return snap;
 }
 
 static int
@@ -180,107 +197,6 @@ mf_memory_usecase_list(void*          pool,
     return 0;
 }
 
-static void
-try_vector_dedup(void*               pool,
-                 const mf_memory_save_cmd_t* cmd,
-                 const char*         clean_title,
-                 const char*         clean_content,
-                 char*               norm_key,
-                 size_t              norm_key_sz,
-                 csilk_json_t**      io_existing,
-                 bool*               out_dedup_merged,
-                 csilk_json_t**      out_similar_arr)
-{
-    *out_dedup_merged = false;
-    *out_similar_arr = NULL;
-    if (*io_existing) {
-        return;
-    }
-
-    ai_config_t*            cfg = ai_config_acquire();
-    ai_vector_config_t      vcfg;
-    ai_embedding_endpoint_t ep;
-    ai_vector_config_resolve_effective(cfg ? &cfg->vector : NULL, &vcfg);
-    ai_embedding_resolve_endpoint(cfg, &vcfg, &ep);
-    if (cfg) {
-        ai_config_release(cfg);
-    }
-
-    if (!mf_vector_store_is_enabled(&vcfg) ||
-        !ai_embedding_allowed_for_privacy((ai_privacy_mode_t)cmd->privacy_mode, &ep)) {
-        explicit_bzero(&vcfg, sizeof(vcfg));
-        ai_embedding_endpoint_clear(&ep);
-        return;
-    }
-
-    char qtext[768];
-    if (clean_title[0]) {
-        snprintf(qtext, sizeof(qtext), "[%s] %s: %s", cmd->kind, clean_title, clean_content);
-    } else {
-        snprintf(qtext, sizeof(qtext), "[%s] %s", cmd->kind, clean_content);
-    }
-
-    float* vec = NULL;
-    size_t dim = 0;
-    char   err[128] = {0};
-    if (ai_embedding_generate(&ep, qtext, 1500, &vec, &dim, err, sizeof(err)) == 0 && vec &&
-        dim > 0) {
-        mf_vector_hit_t hits[5];
-        size_t          hcnt = 0;
-        if (mf_vector_store_search_filtered(&vcfg,
-                                            vec,
-                                            dim,
-                                            cmd->user_id,
-                                            cmd->ledger_id,
-                                            3,
-                                            0.85f,
-                                            hits,
-                                            5,
-                                            &hcnt,
-                                            err,
-                                            sizeof(err)) == 0 &&
-            hcnt > 0) {
-            for (size_t i = 0; i < hcnt; i++) {
-                if (hits[i].id <= 0) {
-                    continue;
-                }
-                csilk_json_t* cand = mf_ai_memory_repo_get(pool, cmd->user_id, hits[i].id);
-                if (!cand) {
-                    continue;
-                }
-                if (hits[i].score >= 0.92f && !*io_existing &&
-                    db_get_int(cand, "ledger_id") == cmd->ledger_id &&
-                    db_get_int(cand, "locked") == 0 && db_get_int(cand, "enabled") == 1 &&
-                    strcmp(csilk_json_get_string(cand, "kind") ? csilk_json_get_string(cand, "kind")
-                                                               : "",
-                           cmd->kind) == 0) {
-                    const char* ck = csilk_json_get_string(cand, "memory_key");
-                    if (ck && ck[0]) {
-                        snprintf(norm_key, norm_key_sz, "%s", ck);
-                        *io_existing = cand;
-                        *out_dedup_merged = true;
-                        break;
-                    }
-                }
-                if (!*out_similar_arr) {
-                    *out_similar_arr = csilk_json_array();
-                }
-                csilk_json_t* sim = csilk_json_object();
-                csilk_json_add_int(sim, "id", hits[i].id);
-                csilk_json_add_string(
-                    sim, "memory_key", csilk_json_get_string(cand, "memory_key"));
-                csilk_json_add_string(sim, "title", csilk_json_get_string(cand, "title"));
-                csilk_json_add_number(sim, "score", (double)hits[i].score);
-                csilk_json_array_append(*out_similar_arr, sim);
-                csilk_json_free(cand);
-            }
-        }
-    }
-    free(vec);
-    explicit_bzero(&vcfg, sizeof(vcfg));
-    ai_embedding_endpoint_clear(&ep);
-}
-
 int
 mf_memory_usecase_save(void*                       pool,
                        const mf_memory_save_cmd_t* cmd,
@@ -310,14 +226,14 @@ mf_memory_usecase_save(void*                       pool,
         return -1;
     }
 
-    char clean_content[512];
+    char clean_content[960];
     ai_user_memory_sanitize_text(
         cmd->content ? cmd->content : "", clean_content, sizeof(clean_content));
     if (!clean_content[0]) {
         set_err_out(out_code, out_msg, msg_sz, 1002, "记忆内容不能为空");
         return -1;
     }
-    char clean_title[128];
+    char clean_title[200];
     ai_user_memory_sanitize_text(cmd->title ? cmd->title : "", clean_title, sizeof(clean_title));
 
     char norm_key[72];
@@ -331,15 +247,15 @@ mf_memory_usecase_save(void*                       pool,
     csilk_json_t* similar_arr = NULL;
 
     if (from_ai && !existing) {
-        try_vector_dedup(pool,
-                         cmd,
-                         clean_title,
-                         clean_content,
-                         norm_key,
-                         sizeof(norm_key),
-                         &existing,
-                         &dedup_merged,
-                         &similar_arr);
+        mf_memory_vector_try_dedup(pool,
+                                   cmd,
+                                   clean_title,
+                                   clean_content,
+                                   norm_key,
+                                   sizeof(norm_key),
+                                   &existing,
+                                   &dedup_merged,
+                                   &similar_arr);
     }
 
     if (existing && from_ai) {
@@ -390,18 +306,7 @@ mf_memory_usecase_save(void*                       pool,
     int           eff_enabled = 1;
     int           eff_locked = 0;
     if (existing) {
-        prev_snapshot = csilk_json_object();
-        csilk_json_add_int(prev_snapshot, "id", db_get_int(existing, "id"));
-        csilk_json_add_int(prev_snapshot, "ledger_id", db_get_int(existing, "ledger_id"));
-        csilk_json_add_string(prev_snapshot, "kind", csilk_json_get_string(existing, "kind"));
-        csilk_json_add_string(prev_snapshot, "title", csilk_json_get_string(existing, "title"));
-        csilk_json_add_string(
-            prev_snapshot, "content", csilk_json_get_string(existing, "content"));
-        csilk_json_add_bool(prev_snapshot, "pinned", db_get_int(existing, "pinned") != 0);
-        csilk_json_add_bool(prev_snapshot, "enabled", db_get_int(existing, "enabled") != 0);
-        csilk_json_add_bool(prev_snapshot, "locked", db_get_int(existing, "locked") != 0);
-        const char* prev_exp = csilk_json_get_string(existing, "expires_at");
-        csilk_json_add_string(prev_snapshot, "expires_at", prev_exp ? prev_exp : "");
+        prev_snapshot = build_memory_snapshot(existing);
 
         if (cmd->pinned >= 0) {
             eff_pinned = cmd->pinned ? 1 : 0;
@@ -549,13 +454,13 @@ mf_memory_usecase_update(void*                         pool,
         return -1;
     }
 
-    char        clean_title[128];
+    char        clean_title[200];
     const char* title_arg = NULL;
     if (cmd->title) {
         ai_user_memory_sanitize_text(cmd->title, clean_title, sizeof(clean_title));
         title_arg = clean_title;
     }
-    char        clean_content[512];
+    char        clean_content[960];
     const char* content_arg = NULL;
     if (cmd->content) {
         ai_user_memory_sanitize_text(cmd->content, clean_content, sizeof(clean_content));
@@ -630,31 +535,158 @@ mf_memory_usecase_update(void*                         pool,
 }
 
 int
-mf_memory_usecase_delete(
-    void* pool, int64_t user_id, int64_t id, int* out_code, char* out_msg, size_t msg_sz)
+mf_memory_usecase_delete_ex(void*          pool,
+                            int64_t        user_id,
+                            int64_t        id,
+                            bool           from_ai,
+                            csilk_json_t** out_previous,
+                            int*           out_code,
+                            char*          out_msg,
+                            size_t         msg_sz)
 {
+    if (out_previous) {
+        *out_previous = NULL;
+    }
     if (!pool || user_id <= 0 || id <= 0) {
         set_err_out(out_code, out_msg, msg_sz, 1002, "无效的记忆 ID");
         return -1;
     }
     ai_memory_sync_flush_completions(pool);
 
+    csilk_json_t* existing = mf_ai_memory_repo_get(pool, user_id, id);
+    if (!existing) {
+        set_err_out(out_code, out_msg, msg_sz, 1003, "记忆条目不存在或无权限");
+        return -1;
+    }
+    if (from_ai && db_get_int(existing, "locked") == 1) {
+        csilk_json_free(existing);
+        set_err_out(out_code, out_msg, msg_sz, 1004, "该记忆已被用户锁定，AI 无法删除");
+        return -1;
+    }
+    csilk_json_t* prev_snap = out_previous ? build_memory_snapshot(existing) : NULL;
+    csilk_json_free(existing);
+
     csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
     db_tx_scope_t    scope;
     if (db_tx_scope_begin(db, "memory_usecase_delete", &scope) != 0) {
+        if (prev_snap) {
+            csilk_json_free(prev_snap);
+        }
         set_err_out(out_code, out_msg, msg_sz, 500, "开启事务失败");
         return -1;
     }
     if (mf_ai_memory_repo_delete(pool, user_id, id) != 0) {
         db_tx_scope_rollback(db, &scope);
+        if (prev_snap) {
+            csilk_json_free(prev_snap);
+        }
         set_err_out(out_code, out_msg, msg_sz, 1003, "记忆条目不存在或无权限");
         return -1;
     }
     (void)mf_ai_memory_outbox_enqueue(pool, user_id, id, "delete", "{}");
     if (db_tx_scope_commit(db, &scope) != 0) {
         db_tx_scope_rollback(db, &scope);
+        if (prev_snap) {
+            csilk_json_free(prev_snap);
+        }
         set_err_out(out_code, out_msg, msg_sz, 500, "提交删除事务失败");
         return -1;
+    }
+    ai_memory_sync_kick(pool);
+    if (out_previous) {
+        *out_previous = prev_snap;
+    }
+    set_err_out(out_code, out_msg, msg_sz, 0, "ok");
+    return 0;
+}
+
+int
+mf_memory_usecase_delete(
+    void* pool, int64_t user_id, int64_t id, int* out_code, char* out_msg, size_t msg_sz)
+{
+    return mf_memory_usecase_delete_ex(
+        pool, user_id, id, false, NULL, out_code, out_msg, msg_sz);
+}
+
+int
+mf_memory_usecase_delete_by_key_ex(void*          pool,
+                                   int64_t        user_id,
+                                   int64_t        ledger_id,
+                                   const char*    memory_key,
+                                   bool           from_ai,
+                                   int64_t*       out_deleted_id,
+                                   csilk_json_t** out_previous,
+                                   int*           out_code,
+                                   char*          out_msg,
+                                   size_t         msg_sz)
+{
+    if (out_previous) {
+        *out_previous = NULL;
+    }
+    if (!pool || user_id <= 0 || !memory_key || !memory_key[0]) {
+        set_err_out(out_code, out_msg, msg_sz, 1002, "请提供有效的 memory_key");
+        return -1;
+    }
+    if (ledger_id > 0 && check_ledger_perm(pool, user_id, ledger_id, true) != 0) {
+        set_err_out(out_code, out_msg, msg_sz, 1004, "Forbidden: editor permission required");
+        return -1;
+    }
+    ai_memory_sync_flush_completions(pool);
+
+    char norm_key[72];
+    ai_user_memory_normalize_key(memory_key, NULL, norm_key, sizeof(norm_key));
+
+    int64_t       target_lid = (ledger_id > 0) ? ledger_id : 0;
+    csilk_json_t* existing =
+        mf_ai_memory_repo_find_by_key(pool, user_id, target_lid, norm_key);
+    if (!existing && target_lid > 0) {
+        target_lid = 0;
+        existing = mf_ai_memory_repo_find_by_key(pool, user_id, 0, norm_key);
+    }
+    if (!existing) {
+        set_err_out(out_code, out_msg, msg_sz, 1003, "未找到对应的 memory_key");
+        return -1;
+    }
+    if (from_ai && db_get_int(existing, "locked") == 1) {
+        csilk_json_free(existing);
+        set_err_out(out_code, out_msg, msg_sz, 1004, "该记忆已被用户锁定，AI 无法删除");
+        return -1;
+    }
+    int64_t       did = db_get_int(existing, "id");
+    csilk_json_t* prev_snap = out_previous ? build_memory_snapshot(existing) : NULL;
+    csilk_json_free(existing);
+
+    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+    db_tx_scope_t    scope;
+    if (db_tx_scope_begin(db, "memory_usecase_del_key", &scope) != 0) {
+        if (prev_snap) {
+            csilk_json_free(prev_snap);
+        }
+        set_err_out(out_code, out_msg, msg_sz, 500, "开启事务失败");
+        return -1;
+    }
+    if (mf_ai_memory_repo_delete(pool, user_id, did) != 0) {
+        db_tx_scope_rollback(db, &scope);
+        if (prev_snap) {
+            csilk_json_free(prev_snap);
+        }
+        set_err_out(out_code, out_msg, msg_sz, 1003, "未找到对应的 memory_key");
+        return -1;
+    }
+    (void)mf_ai_memory_outbox_enqueue(pool, user_id, did, "delete", "{}");
+    if (db_tx_scope_commit(db, &scope) != 0) {
+        db_tx_scope_rollback(db, &scope);
+        if (prev_snap) {
+            csilk_json_free(prev_snap);
+        }
+        set_err_out(out_code, out_msg, msg_sz, 500, "提交删除事务失败");
+        return -1;
+    }
+    if (out_deleted_id) {
+        *out_deleted_id = did;
+    }
+    if (out_previous) {
+        *out_previous = prev_snap;
     }
     ai_memory_sync_kick(pool);
     set_err_out(out_code, out_msg, msg_sz, 0, "ok");
@@ -671,44 +703,14 @@ mf_memory_usecase_delete_by_key(void*       pool,
                                 char*       out_msg,
                                 size_t      msg_sz)
 {
-    if (!pool || user_id <= 0 || !memory_key || !memory_key[0]) {
-        set_err_out(out_code, out_msg, msg_sz, 1002, "请提供有效的 memory_key");
-        return -1;
-    }
-    if (ledger_id > 0 && check_ledger_perm(pool, user_id, ledger_id, true) != 0) {
-        set_err_out(out_code, out_msg, msg_sz, 1004, "Forbidden: editor permission required");
-        return -1;
-    }
-    ai_memory_sync_flush_completions(pool);
-
-    char norm_key[72];
-    ai_user_memory_normalize_key(memory_key, NULL, norm_key, sizeof(norm_key));
-
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
-    db_tx_scope_t    scope;
-    if (db_tx_scope_begin(db, "memory_usecase_del_key", &scope) != 0) {
-        set_err_out(out_code, out_msg, msg_sz, 500, "开启事务失败");
-        return -1;
-    }
-    int64_t did = 0;
-    if (mf_ai_memory_repo_delete_by_key(pool, user_id, ledger_id, norm_key, &did) != 0) {
-        if (ledger_id <= 0 ||
-            mf_ai_memory_repo_delete_by_key(pool, user_id, 0, norm_key, &did) != 0) {
-            db_tx_scope_rollback(db, &scope);
-            set_err_out(out_code, out_msg, msg_sz, 1003, "未找到对应的 memory_key");
-            return -1;
-        }
-    }
-    (void)mf_ai_memory_outbox_enqueue(pool, user_id, did, "delete", "{}");
-    if (db_tx_scope_commit(db, &scope) != 0) {
-        db_tx_scope_rollback(db, &scope);
-        set_err_out(out_code, out_msg, msg_sz, 500, "提交删除事务失败");
-        return -1;
-    }
-    if (out_deleted_id) {
-        *out_deleted_id = did;
-    }
-    ai_memory_sync_kick(pool);
-    set_err_out(out_code, out_msg, msg_sz, 0, "ok");
-    return 0;
+    return mf_memory_usecase_delete_by_key_ex(pool,
+                                              user_id,
+                                              ledger_id,
+                                              memory_key,
+                                              false,
+                                              out_deleted_id,
+                                              NULL,
+                                              out_code,
+                                              out_msg,
+                                              msg_sz);
 }

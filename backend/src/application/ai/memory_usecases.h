@@ -81,6 +81,15 @@ int mf_memory_usecase_delete(void*   pool,
                              char*   out_msg,
                              size_t  msg_sz);
 
+int mf_memory_usecase_delete_ex(void*          pool,
+                                int64_t        user_id,
+                                int64_t        id,
+                                bool           from_ai,
+                                csilk_json_t** out_previous,
+                                int*           out_code,
+                                char*          out_msg,
+                                size_t         msg_sz);
+
 int mf_memory_usecase_delete_by_key(void*       pool,
                                     int64_t     user_id,
                                     int64_t     ledger_id,
@@ -89,6 +98,17 @@ int mf_memory_usecase_delete_by_key(void*       pool,
                                     int*        out_code,
                                     char*       out_msg,
                                     size_t      msg_sz);
+
+int mf_memory_usecase_delete_by_key_ex(void*          pool,
+                                       int64_t        user_id,
+                                       int64_t        ledger_id,
+                                       const char*    memory_key,
+                                       bool           from_ai,
+                                       int64_t*       out_deleted_id,
+                                       csilk_json_t** out_previous,
+                                       int*           out_code,
+                                       char*          out_msg,
+                                       size_t         msg_sz);
 
 int mf_memory_usecase_vector_status(void*          pool,
                                     int64_t        user_id,
@@ -109,6 +129,19 @@ int mf_memory_usecase_vector_test(const csilk_json_t* body,
                                   int*                out_code,
                                   char*               out_msg,
                                   size_t              msg_sz);
+
+/**
+ * @brief AI 写入记忆时的向量语义去重（仅匹配 active 且未过期记忆）
+ */
+void mf_memory_vector_try_dedup(void*                       pool,
+                                const mf_memory_save_cmd_t* cmd,
+                                const char*                 clean_title,
+                                const char*                 clean_content,
+                                char*                       norm_key,
+                                size_t                      norm_key_sz,
+                                csilk_json_t**              io_existing,
+                                bool*                       out_dedup_merged,
+                                csilk_json_t**              out_similar_arr);
 
 /**
  * @brief 将 ai_config_t.vector 脱敏序列化为前端展示 JSON（供 GET /api/settings/ai 调用）

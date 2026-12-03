@@ -497,7 +497,7 @@ ai_user_memory_retrieve_prompt(void*             pool,
         }
 
         if (qtok_cnt > 0) {
-            char safe_title[96], safe_content[260], safe_key[72];
+            char safe_title[200], safe_content[960], safe_key[72];
             ai_user_memory_sanitize_text(raw_title ? raw_title : "", safe_title, sizeof(safe_title));
             ai_user_memory_sanitize_text(
                 raw_content ? raw_content : "", safe_content, sizeof(safe_content));
@@ -633,8 +633,8 @@ ai_user_memory_retrieve_prompt(void*             pool,
         const char* raw_content = csilk_json_get_string(item, "content");
         int64_t     mlid = db_get_int(item, "ledger_id");
 
-        char safe_title[96];
-        char safe_content[260];
+        char safe_title[200];
+        char safe_content[960];
         char safe_key[72];
         ai_user_memory_sanitize_text(raw_title ? raw_title : "", safe_title, sizeof(safe_title));
         ai_user_memory_sanitize_text(
@@ -643,8 +643,26 @@ ai_user_memory_retrieve_prompt(void*             pool,
         if (!safe_content[0]) {
             continue;
         }
+        if (privacy_mode == AI_PRIVACY_RATIO_ONLY) {
+            if (safe_title[0]) {
+                char* sc_t = ai_vision_sanitize_output_text(safe_title, AI_PRIVACY_RATIO_ONLY);
+                if (sc_t) {
+                    snprintf(safe_title, sizeof(safe_title), "%s", sc_t);
+                    free(sc_t);
+                } else {
+                    ai_mask_pii_text(safe_title, safe_title, sizeof(safe_title));
+                }
+            }
+            char* sc_c = ai_vision_sanitize_output_text(safe_content, AI_PRIVACY_RATIO_ONLY);
+            if (sc_c) {
+                snprintf(safe_content, sizeof(safe_content), "%s", sc_c);
+                free(sc_c);
+            } else {
+                ai_mask_pii_text(safe_content, safe_content, sizeof(safe_content));
+            }
+        }
 
-        char line[512];
+        char line[1400];
         int  w = 0;
         if (safe_title[0]) {
             if (mlid > 0) {
@@ -689,13 +707,7 @@ ai_user_memory_retrieve_prompt(void*             pool,
             csilk_json_t* r = csilk_json_object();
             csilk_json_add_int(r, "id", mid);
             csilk_json_add_string(r, "kind", kind ? kind : "fact");
-            if (privacy_mode == AI_PRIVACY_RATIO_ONLY && safe_title[0]) {
-                char* sc_title = ai_vision_sanitize_output_text(safe_title, AI_PRIVACY_RATIO_ONLY);
-                csilk_json_add_string(r, "title", sc_title ? sc_title : safe_title);
-                free(sc_title);
-            } else {
-                csilk_json_add_string(r, "title", safe_title);
-            }
+            csilk_json_add_string(r, "title", safe_title);
             csilk_json_add_string(r, "memory_key", safe_key);
             csilk_json_add_int(r, "ledger_id", mlid);
             csilk_json_add_bool(r, "pinned", order[idx].pinned != 0);
@@ -716,18 +728,6 @@ ai_user_memory_retrieve_prompt(void*             pool,
     }
 
     off += (size_t)snprintf(out_buf + off, out_sz - off, "%s", kFooter);
-
-    if (privacy_mode == AI_PRIVACY_RATIO_ONLY) {
-        char* scrubbed = ai_vision_sanitize_output_text(out_buf, AI_PRIVACY_RATIO_ONLY);
-        if (scrubbed) {
-            snprintf(out_buf, out_sz, "%s", scrubbed);
-            free(scrubbed);
-            off = strlen(out_buf);
-        } else {
-            ai_mask_pii_text(out_buf, out_buf, out_sz);
-            off = strlen(out_buf);
-        }
-    }
 
     if (injected_id_cnt > 0) {
         (void)mf_ai_memory_repo_record_hits(pool, user_id, injected_ids, injected_id_cnt);

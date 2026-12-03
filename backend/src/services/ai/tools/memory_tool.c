@@ -211,26 +211,35 @@ exec_delete_user_memory(const ai_tool_t*         tool,
         return ai_tool_json_error("invalid context", 0);
     }
 
-    int64_t     mem_id = args ? db_get_int(args, "memory_id") : 0;
-    const char* raw_key = args ? csilk_json_get_string(args, "memory_key") : NULL;
-    int64_t     ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
-    int         code = 0;
-    char        msg[256] = {0};
+    int64_t       mem_id = args ? db_get_int(args, "memory_id") : 0;
+    const char*   raw_key = args ? csilk_json_get_string(args, "memory_key") : NULL;
+    int64_t       ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
+    int           code = 0;
+    char          msg[256] = {0};
+    csilk_json_t* prev_snapshot = NULL;
 
     if (mem_id > 0) {
-        if (mf_memory_usecase_delete(ctx->pool, ctx->user_id, mem_id, &code, msg, sizeof(msg)) !=
-            0) {
+        if (mf_memory_usecase_delete_ex(ctx->pool,
+                                        ctx->user_id,
+                                        mem_id,
+                                        true,
+                                        &prev_snapshot,
+                                        &code,
+                                        msg,
+                                        sizeof(msg)) != 0) {
             return ai_tool_json_error(msg[0] ? msg : "记忆条目不存在或无权限", code);
         }
     } else if (raw_key && raw_key[0]) {
-        if (mf_memory_usecase_delete_by_key(ctx->pool,
-                                            ctx->user_id,
-                                            ledger_id,
-                                            raw_key,
-                                            &mem_id,
-                                            &code,
-                                            msg,
-                                            sizeof(msg)) != 0) {
+        if (mf_memory_usecase_delete_by_key_ex(ctx->pool,
+                                               ctx->user_id,
+                                               ledger_id,
+                                               raw_key,
+                                               true,
+                                               &mem_id,
+                                               &prev_snapshot,
+                                               &code,
+                                               msg,
+                                               sizeof(msg)) != 0) {
             return ai_tool_json_error(msg[0] ? msg : "未找到对应的 memory_key", code);
         }
     } else {
@@ -240,9 +249,13 @@ exec_delete_user_memory(const ai_tool_t*         tool,
     csilk_json_t* res = csilk_json_object();
     csilk_json_add_bool(res, "success", true);
     csilk_json_add_bool(res, "memory_deleted", true);
+    csilk_json_add_bool(res, "undoable", true);
     csilk_json_add_number(res, "id", (double)mem_id);
     csilk_json_add_string(res, "message", "已删除该条财务记忆");
-    return ai_tool_json_serialize_free(res);
+    if (prev_snapshot) {
+        csilk_json_add_object(res, "previous", prev_snapshot);
+    }
+    return serialize_with_privacy(res, ai_tool_effective_privacy_mode(ctx));
 }
 
 static const ai_tool_spec_t s_memory_tool_specs[] = {

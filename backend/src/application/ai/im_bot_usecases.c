@@ -323,7 +323,7 @@ im_chat_task_fn(void*   pool,
             extra_user_prompt = NULL;
         }
     }
-    char im_mem_buf[2048] = {0};
+    char im_mem_buf[3072] = {0};
     ai_user_memory_retrieve_prompt(db_pool,
                                    user_id,
                                    ledger_id,
@@ -334,7 +334,7 @@ im_chat_task_fn(void*   pool,
                                    im_mem_buf,
                                    sizeof(im_mem_buf),
                                    NULL);
-    char im_runtime_ctx[3200] = {0};
+    char im_runtime_ctx[4200] = {0};
     if (im_mem_buf[0] && effective_mode == AI_PRIVACY_RATIO_ONLY) {
         snprintf(im_runtime_ctx, sizeof(im_runtime_ctx), "%s\n\n%s", im_mem_buf, kIlinkRatioOnlyBlock);
     } else if (im_mem_buf[0]) {

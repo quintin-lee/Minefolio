@@ -442,7 +442,7 @@ ai_chat_handler(csilk_ctx_t* c)
         }
     }
 
-    char          user_mem_buf[2600] = {0};
+    char          user_mem_buf[4096] = {0};
     csilk_json_t* injected_mem_refs = NULL;
     ai_user_memory_retrieve_prompt(pool,
                                    user_id,

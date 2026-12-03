@@ -1,5 +1,6 @@
 #include "application/ai/memory_usecases.h"
 #include "application/ai/config_provider.h"
+#include "common/db.h"
 #include "common/http_safety.h"
 #include "config/key_manager.h"
 #include "infrastructure/repositories/ai_memory_repo_impl.h"
@@ -10,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 static void
 set_err_out(int* out_code, char* out_msg, size_t msg_sz, int code, const char* msg)
@@ -350,4 +352,125 @@ mf_memory_usecase_vector_settings_apply(ai_config_t*        cfg,
         cfg->vector.embedding_dim = d > 0 ? d : 0;
     }
     return 0;
+}
+
+static bool
+vec_is_expired_date(const char* expires_at)
+{
+    if (!expires_at || !expires_at[0]) {
+        return false;
+    }
+    time_t    now = time(NULL);
+    struct tm tm_now;
+    localtime_r(&now, &tm_now);
+    char today[16];
+    strftime(today, sizeof(today), "%Y-%m-%d", &tm_now);
+    return strncmp(expires_at, today, 10) < 0;
+}
+
+void
+mf_memory_vector_try_dedup(void*                       pool,
+                           const mf_memory_save_cmd_t* cmd,
+                           const char*                 clean_title,
+                           const char*                 clean_content,
+                           char*                       norm_key,
+                           size_t                      norm_key_sz,
+                           csilk_json_t**              io_existing,
+                           bool*                       out_dedup_merged,
+                           csilk_json_t**              out_similar_arr)
+{
+    *out_dedup_merged = false;
+    *out_similar_arr = NULL;
+    if (*io_existing) {
+        return;
+    }
+
+    ai_config_t*            cfg = ai_config_acquire();
+    ai_vector_config_t      vcfg;
+    ai_embedding_endpoint_t ep;
+    ai_vector_config_resolve_effective(cfg ? &cfg->vector : NULL, &vcfg);
+    ai_embedding_resolve_endpoint(cfg, &vcfg, &ep);
+    if (cfg) {
+        ai_config_release(cfg);
+    }
+
+    if (!mf_vector_store_is_enabled(&vcfg) ||
+        !ai_embedding_allowed_for_privacy((ai_privacy_mode_t)cmd->privacy_mode, &ep)) {
+        explicit_bzero(&vcfg, sizeof(vcfg));
+        ai_embedding_endpoint_clear(&ep);
+        return;
+    }
+
+    char qtext[1200];
+    if (clean_title[0]) {
+        snprintf(qtext, sizeof(qtext), "[%s] %s: %s", cmd->kind, clean_title, clean_content);
+    } else {
+        snprintf(qtext, sizeof(qtext), "[%s] %s", cmd->kind, clean_content);
+    }
+
+    float* vec = NULL;
+    size_t dim = 0;
+    char   err[128] = {0};
+    if (ai_embedding_generate(&ep, qtext, 1500, &vec, &dim, err, sizeof(err)) == 0 && vec &&
+        dim > 0) {
+        mf_vector_hit_t hits[5];
+        size_t          hcnt = 0;
+        if (mf_vector_store_search_filtered(&vcfg,
+                                            vec,
+                                            dim,
+                                            cmd->user_id,
+                                            cmd->ledger_id,
+                                            3,
+                                            0.85f,
+                                            hits,
+                                            5,
+                                            &hcnt,
+                                            err,
+                                            sizeof(err)) == 0 &&
+            hcnt > 0) {
+            for (size_t i = 0; i < hcnt; i++) {
+                if (hits[i].id <= 0) {
+                    continue;
+                }
+                csilk_json_t* cand = mf_ai_memory_repo_get(pool, cmd->user_id, hits[i].id);
+                if (!cand) {
+                    continue;
+                }
+                const char* cst = csilk_json_get_string(cand, "status");
+                const char* cexp = csilk_json_get_string(cand, "expires_at");
+                if ((cst && cst[0] && strcmp(cst, "active") != 0) || vec_is_expired_date(cexp)) {
+                    csilk_json_free(cand);
+                    continue;
+                }
+                if (hits[i].score >= 0.92f && !*io_existing &&
+                    db_get_int(cand, "ledger_id") == cmd->ledger_id &&
+                    db_get_int(cand, "locked") == 0 && db_get_int(cand, "enabled") == 1 &&
+                    strcmp(csilk_json_get_string(cand, "kind") ? csilk_json_get_string(cand, "kind")
+                                                               : "",
+                           cmd->kind) == 0) {
+                    const char* ck = csilk_json_get_string(cand, "memory_key");
+                    if (ck && ck[0]) {
+                        snprintf(norm_key, norm_key_sz, "%s", ck);
+                        *io_existing = cand;
+                        *out_dedup_merged = true;
+                        break;
+                    }
+                }
+                if (!*out_similar_arr) {
+                    *out_similar_arr = csilk_json_array();
+                }
+                csilk_json_t* sim = csilk_json_object();
+                csilk_json_add_int(sim, "id", hits[i].id);
+                csilk_json_add_string(
+                    sim, "memory_key", csilk_json_get_string(cand, "memory_key"));
+                csilk_json_add_string(sim, "title", csilk_json_get_string(cand, "title"));
+                csilk_json_add_number(sim, "score", (double)hits[i].score);
+                csilk_json_array_append(*out_similar_arr, sim);
+                csilk_json_free(cand);
+            }
+        }
+    }
+    free(vec);
+    explicit_bzero(&vcfg, sizeof(vcfg));
+    ai_embedding_endpoint_clear(&ep);
 }

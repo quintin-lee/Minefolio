@@ -653,7 +653,7 @@ ai_service_stream_report_ex(csilk_ctx_t* c,
         rctx.has_enable_thinking = true;
         rctx.enable_thinking = true;
     }
-    char wf_mem_buf[2048] = {0};
+    char wf_mem_buf[3072] = {0};
     if (pool && user_id > 0) {
         ai_user_memory_retrieve_prompt(pool,
                                        user_id,
