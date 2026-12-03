@@ -25,6 +25,7 @@ const API_BASE = process.env.MINEFOLIO_API || 'http://localhost:8080';
 const TOKEN_CACHE = new Map(); // `${platform}:${imUserId}` -> { token, expiresAt }
 const DEFAULT_TOKEN_CACHE_MAX = 2000;
 const DEFAULT_TOKEN_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const LONG_BIND_TOKEN_TTL_MS = 365 * 86400 * 1000;
 const PLATFORM_RE = /^(qq|wechat)$/;
 const DEFAULT_HTTP_TIMEOUT_MS = 15000;
 const CACHE_FILE = process.env.MINEFOLIO_IM_CACHE_FILE || path.join(__dirname, 'im_bindings.json');
@@ -319,13 +320,25 @@ function evictCachedToken(key, failedToken) {
   }
 }
 
-async function fetchFreshToken(opts) {
+async function fetchFreshToken(platform, imUserId, opts) {
   if (opts && typeof opts.refreshToken === 'function') {
-    return await opts.refreshToken();
+    const res = await opts.refreshToken(platform, imUserId);
+    if (typeof res === 'string' && res) {
+      return { token: res, ttlMs: LONG_BIND_TOKEN_TTL_MS, cacheable: true };
+    }
+    if (res && typeof res === 'object' && typeof res.token === 'string' && res.token) {
+      const ttlMs =
+        typeof res.ttlMs === 'number' && res.ttlMs > 0 ? res.ttlMs : LONG_BIND_TOKEN_TTL_MS;
+      return { token: res.token, ttlMs, cacheable: true };
+    }
+    return null;
   }
-  const appToken = (opts && opts.appToken) || process.env.MINEFOLIO_APP_TOKEN;
-  if (appToken) {
-    return await refreshBindToken(appToken);
+  if (opts && opts.appToken) {
+    const token = await refreshBindToken(opts.appToken);
+    if (token) {
+      // One-shot retry for explicit caller appToken only; never cache into per-user bindings.
+      return { token, ttlMs: 0, cacheable: false };
+    }
   }
   return null;
 }
@@ -370,7 +383,9 @@ async function executeImChat(platform, imUserId, message, token) {
  * @param {string} imUserId  the IM account id (QQ uid / wechat user)
  * @param {string} text      incoming message text
  * @param {string} bindToken bearer for /chat (must own imUserId on the backend)
- * @param {{appToken?:string, refreshToken?:()=>Promise<string|null>}} [opts]
+ * @param {object} [opts]
+ * @param {(platform:string, imUserId:string)=>Promise<string|{token:string, ttlMs?:number}|null>} [opts.refreshToken]
+ * @param {string} [opts.appToken]  per-call App token for a one-shot retry (never cached per user)
  * @returns {Promise<string>} reply to send back to the IM user
  */
 async function handleImMessage(platform, imUserId, text, bindToken, opts) {
@@ -409,7 +424,7 @@ async function handleImMessage(platform, imUserId, text, bindToken, opts) {
 
     if (r.code === 0) {
       if (savedToken) {
-        const ttl = (r.data && r.data.bind_token) ? 365 * 86400 * 1000 : getTokenCacheTtlMs();
+        const ttl = (r.data && r.data.bind_token) ? LONG_BIND_TOKEN_TTL_MS : getTokenCacheTtlMs();
         setCachedToken(`${platform}:${imUserId}`, savedToken, ttl);
       }
       return r.data && r.data.message ? r.data.message : '绑定成功，现在可以问我持仓/汇率了';
@@ -431,15 +446,16 @@ async function handleImMessage(platform, imUserId, text, bindToken, opts) {
   // Backend-level guidance (unbound / forbidden) vs transport error.
   if (res.authFailed) {
     evictCachedToken(key, activeToken);
-    const freshToken = await fetchFreshToken(opts);
-    if (freshToken && freshToken !== activeToken) {
-      setCachedToken(key, freshToken);
-      const retryRes = await executeImChat(platform, imUserId, trimmed, freshToken);
+    const refreshed = await fetchFreshToken(platform, imUserId, opts);
+    if (refreshed && refreshed.token && refreshed.token !== activeToken) {
+      const retryRes = await executeImChat(platform, imUserId, trimmed, refreshed.token);
       if (retryRes.ok) {
+        if (refreshed.cacheable) {
+          setCachedToken(key, refreshed.token, refreshed.ttlMs);
+        }
         return retryRes.reply;
       }
       if (retryRes.authFailed) {
-        evictCachedToken(key, freshToken);
         return '绑定码已失效，请重新在 App 生成绑定码并 /bind，或发送 /bind <用户名> <密码>。';
       }
       return retryRes.errorMsg;

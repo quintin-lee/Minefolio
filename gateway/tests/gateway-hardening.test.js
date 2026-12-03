@@ -399,25 +399,22 @@ describe('gateway hardening: Stage 7 /bind precedence, supervisor error, monitor
     }
   });
 
-  test('code 1001 evicts cached token, persists cache, refreshes bind token, and retries once', async () => {
+  test('code 1001 evicts cached token, refreshes via per-user refreshToken with 365d TTL, and isolates env/appToken', async () => {
     const seenCalls = [];
-    let failFreshOnce = false;
     const srv = http.createServer((req, res) => {
       seenCalls.push({ url: req.url, auth: req.headers.authorization || '' });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       if (req.url === '/api/im/bindings/token') {
         assert.strictEqual(req.headers.authorization, 'Bearer APP_MASTER_TOK');
-        res.end(
-          JSON.stringify({
-            code: 0,
-            data: { bind_token: failFreshOnce ? 'STILL_BAD_TOK' : 'FRESH_BIND_TOK' },
-          })
-        );
+        res.end(JSON.stringify({ code: 0, data: { bind_token: 'ONESHOT_APP_TOK' } }));
         return;
       }
       if (req.url === '/api/im/qq/chat') {
-        if (req.headers.authorization === 'Bearer FRESH_BIND_TOK') {
-          res.end(JSON.stringify({ code: 0, data: { reply: 'refreshed-ok' } }));
+        if (
+          req.headers.authorization === 'Bearer FRESH_USER_TOK' ||
+          req.headers.authorization === 'Bearer ONESHOT_APP_TOK'
+        ) {
+          res.end(JSON.stringify({ code: 0, data: { reply: `ok:${req.headers.authorization}` } }));
           return;
         }
         res.end(JSON.stringify({ code: 1001, message: 'token expired' }));
@@ -427,35 +424,67 @@ describe('gateway hardening: Stage 7 /bind precedence, supervisor error, monitor
     });
     await new Promise((r) => srv.listen(0, r));
     const prevApi = process.env.MINEFOLIO_API;
+    const prevEnvAppToken = process.env.MINEFOLIO_APP_TOKEN;
     process.env.MINEFOLIO_API = `http://127.0.0.1:${srv.address().port}`;
+    process.env.MINEFOLIO_APP_TOKEN = 'GLOBAL_ENV_APP_TOK';
     try {
       const gw = require('../index.js');
-      gw.TOKEN_CACHE.clear();
-      gw.setCachedToken('qq:u_refresh_ok', 'STALE_TOK');
 
-      const reply = await gw.handleImMessage('qq', 'u_refresh_ok', '查持仓', 'FALLBACK_TOK', {
-        appToken: 'APP_MASTER_TOK',
-      });
-      assert.strictEqual(reply, 'refreshed-ok');
-      assert.strictEqual(gw.getCachedToken('qq:u_refresh_ok'), 'FRESH_BIND_TOK');
+      // 1. Global MINEFOLIO_APP_TOKEN must NOT silently refresh or overwrite per-user /bind cache
+      gw.TOKEN_CACHE.clear();
+      gw.setCachedToken('qq:u_env_isolated', 'STALE_USER_TOK');
+      const envIsolatedReply = await gw.handleImMessage('qq', 'u_env_isolated', '查持仓');
+      assert.match(envIsolatedReply, /绑定码已失效/);
+      assert.strictEqual(gw.TOKEN_CACHE.has('qq:u_env_isolated'), false);
       assert.deepStrictEqual(seenCalls, [
-        { url: '/api/im/qq/chat', auth: 'Bearer STALE_TOK' },
-        { url: '/api/im/bindings/token', auth: 'Bearer APP_MASTER_TOK' },
-        { url: '/api/im/qq/chat', auth: 'Bearer FRESH_BIND_TOK' },
+        { url: '/api/im/qq/chat', auth: 'Bearer STALE_USER_TOK' },
       ]);
 
-      // Double 1001 evicts the newly fetched token as well without looping
-      failFreshOnce = true;
+      // 2. Adapter-supplied refreshToken refreshes per-user token and caches it with 365-day TTL
+      seenCalls.length = 0;
+      gw.TOKEN_CACHE.clear();
+      gw.setCachedToken('qq:u_refresh_ok', 'STALE_TOK');
+      const refreshCalls = [];
+      const reply = await gw.handleImMessage('qq', 'u_refresh_ok', '查持仓', '', {
+        refreshToken: async (plat, uid) => {
+          refreshCalls.push({ plat, uid });
+          return 'FRESH_USER_TOK';
+        },
+      });
+      assert.strictEqual(reply, 'ok:Bearer FRESH_USER_TOK');
+      assert.deepStrictEqual(refreshCalls, [{ plat: 'qq', uid: 'u_refresh_ok' }]);
+      assert.strictEqual(gw.getCachedToken('qq:u_refresh_ok'), 'FRESH_USER_TOK');
+      const cachedEntry = gw.TOKEN_CACHE.get('qq:u_refresh_ok');
+      assert.ok(cachedEntry && cachedEntry.expiresAt - Date.now() > 360 * 86400 * 1000);
+      assert.deepStrictEqual(seenCalls, [
+        { url: '/api/im/qq/chat', auth: 'Bearer STALE_TOK' },
+        { url: '/api/im/qq/chat', auth: 'Bearer FRESH_USER_TOK' },
+      ]);
+
+      // 3. Double 1001 from refreshToken does not cache bad token and does not loop
+      seenCalls.length = 0;
       gw.TOKEN_CACHE.clear();
       gw.setCachedToken('qq:u_refresh_fail', 'STALE_TOK_2');
       const failReply = await gw.handleImMessage('qq', 'u_refresh_fail', '查持仓', '', {
-        appToken: 'APP_MASTER_TOK',
+        refreshToken: async () => 'STILL_BAD_TOK',
       });
       assert.match(failReply, /绑定码已失效/);
       assert.strictEqual(gw.TOKEN_CACHE.has('qq:u_refresh_fail'), false);
+
+      // 4. Explicit opts.appToken only retries once without polluting per-user TOKEN_CACHE
+      seenCalls.length = 0;
+      gw.TOKEN_CACHE.clear();
+      gw.setCachedToken('qq:u_oneshot_app', 'STALE_TOK_3');
+      const oneShotReply = await gw.handleImMessage('qq', 'u_oneshot_app', '查持仓', '', {
+        appToken: 'APP_MASTER_TOK',
+      });
+      assert.strictEqual(oneShotReply, 'ok:Bearer ONESHOT_APP_TOK');
+      assert.strictEqual(gw.TOKEN_CACHE.has('qq:u_oneshot_app'), false);
     } finally {
       if (prevApi === undefined) delete process.env.MINEFOLIO_API;
       else process.env.MINEFOLIO_API = prevApi;
+      if (prevEnvAppToken === undefined) delete process.env.MINEFOLIO_APP_TOKEN;
+      else process.env.MINEFOLIO_APP_TOKEN = prevEnvAppToken;
       srv.close();
     }
   });
