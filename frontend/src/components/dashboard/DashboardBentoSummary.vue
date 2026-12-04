@@ -32,7 +32,7 @@
                 :class="
                   displayNetWorth < 0 ? 'expense-text' : displayNetWorth === 0 ? 'zero-text' : ''
                 "
-                >{{ splitCurrency(displayNetWorth, selectedCurrency).value }}</span
+                >{{ splitCurrency(animNetWorth, selectedCurrency).value }}</span
               >
             </div>
             <div class="hero-quick-actions">
@@ -113,7 +113,7 @@
             class="sub-val mf-amount-mask tabular-nums"
             :class="positiveAmountClass(displayTotalAssets, 'asset-text')"
           >
-            {{ formatCurrencyValue(displayTotalAssets, selectedCurrency) }}
+            {{ formatCurrencyValue(animAssets, selectedCurrency) }}
           </div>
         </div>
 
@@ -136,7 +136,7 @@
             class="sub-val mf-amount-mask tabular-nums"
             :class="positiveAmountClass(Math.abs(displayTotalLiabilities), 'liability-text')"
           >
-            {{ formatCurrencyValue(Math.abs(displayTotalLiabilities), selectedCurrency) }}
+            {{ formatCurrencyValue(animLiabilities, selectedCurrency) }}
           </div>
         </div>
 
@@ -155,7 +155,7 @@
             class="sub-val mf-amount-mask tabular-nums"
             :class="amountClass(currentMonthBalance ?? 0)"
           >
-            {{ formatCurrencyValue(currentMonthBalance ?? 0, 'CNY') }}
+            {{ formatCurrencyValue(animMonthBalance, 'CNY') }}
           </div>
         </div>
 
@@ -181,7 +181,7 @@
             class="sub-val mf-amount-mask tabular-nums"
             :class="amountClass(dailyPnl, 'gain-text', 'loss-text')"
           >
-            {{ dailyPnl > 0 ? '+' : '' }}{{ formatCurrencyValue(dailyPnl, 'CNY') }}
+            {{ dailyPnl > 0 ? '+' : '' }}{{ formatCurrencyValue(animDailyPnl, 'CNY') }}
           </div>
           <div v-if="dailyDateLabel" class="daily-date-sub">净值日期 {{ dailyDateLabel }}</div>
         </div>
@@ -196,6 +196,7 @@ import { Icon } from '@iconify/vue'
 import type { MultiCurrencySummary } from '@/types'
 import { amountClass, localToday, positiveAmountClass } from '@/utils/format'
 import { formatCurrencyValue, splitCurrency } from '@/composables/useDashboardData'
+import { useCountUp } from '@/composables/useCountUp'
 
 const fxColors = [
   'var(--mf-chart-1)',
@@ -219,6 +220,13 @@ const props = defineProps<{
   dailyPnlDate?: string
   netWorthChange: { diff: number; pct: string; isPositive: boolean } | null
 }>()
+
+// Count-up animation for headline figures (instant under prefers-reduced-motion)
+const animNetWorth = useCountUp(() => props.displayNetWorth)
+const animAssets = useCountUp(() => props.displayTotalAssets)
+const animLiabilities = useCountUp(() => Math.abs(props.displayTotalLiabilities))
+const animMonthBalance = useCountUp(() => props.currentMonthBalance ?? 0)
+const animDailyPnl = useCountUp(() => props.dailyPnl)
 
 const dailyDateLabel = computed(() => {
   if (!props.dailyPnlDate) return ''

@@ -216,7 +216,7 @@
 
       <el-main class="main" :class="{ 'is-full-bleed': route.meta.fullBleed }">
         <router-view v-slot="{ Component, route: viewRoute }">
-          <transition name="fade-transform" mode="out-in">
+          <transition name="mf-page" mode="out-in">
             <KeepAlive :key="routerViewKey" :include="['Categories']">
               <component :is="Component" :key="viewRoute.fullPath" />
             </KeepAlive>
@@ -818,24 +818,6 @@ async function handleCommand(cmd: string) {
 .main.is-full-bleed {
   padding: 0;
   overflow: hidden;
-}
-.fade-transform-enter-active {
-  transition:
-    opacity 0.12s ease,
-    transform 0.12s ease;
-}
-.fade-transform-leave-active {
-  transition:
-    opacity 0.08s ease,
-    transform 0.08s ease;
-}
-.fade-transform-enter-from {
-  opacity: 0;
-  transform: translateY(4px);
-}
-.fade-transform-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
 }
 
 .hamburger {

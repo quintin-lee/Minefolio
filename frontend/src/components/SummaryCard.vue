@@ -10,7 +10,7 @@
       </div>
     </div>
     <div class="summary-value tabular-nums" :class="[valueClass, { 'mf-amount-mask': maskable }]">
-      {{ value }}
+      {{ animatedValue }}
     </div>
     <div v-if="subtext" class="summary-subtext">{{ subtext }}</div>
   </div>
@@ -18,6 +18,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useAnimatedText } from '@/composables/useCountUp'
 
 const props = withDefaults(
   defineProps<{
@@ -34,6 +35,8 @@ const props = withDefaults(
     maskable: true,
   },
 )
+
+const animatedValue = useAnimatedText(() => props.value)
 
 const typeClass = computed(() => {
   const map: Record<string, string> = {

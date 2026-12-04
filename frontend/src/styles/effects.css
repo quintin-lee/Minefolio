@@ -291,3 +291,41 @@ html.light .mf-skeleton-block {
 .group-subtotal {
   transition: filter 0.3s ease;
 }
+
+/* =========================================================================
+   Route Transition (Layout.vue <transition name="mf-page" mode="out-in">)
+   Quick fade-out, then a soft rise-in with an expo-out curve.
+   ========================================================================= */
+.mf-page-enter-active {
+  transition:
+    opacity 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mf-page-leave-active {
+  transition:
+    opacity 0.12s ease-in,
+    transform 0.12s ease-in;
+}
+
+.mf-page-enter-from {
+  opacity: 0;
+  transform: translateY(10px) scale(0.995);
+}
+
+.mf-page-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mf-page-enter-active,
+  .mf-page-leave-active {
+    transition: opacity 0.12s linear;
+  }
+
+  .mf-page-enter-from,
+  .mf-page-leave-to {
+    transform: none;
+  }
+}
