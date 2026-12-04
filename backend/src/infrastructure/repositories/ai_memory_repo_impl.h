@@ -17,11 +17,8 @@ extern "C" {
  * @brief 列出用户记忆条目（按 pinned DESC, updated_at DESC, id DESC 排序）
  * @param ledger_id >0 时同时返回全局 (0) 与该账本记忆；<=0 时返回全部
  */
-csilk_json_t* mf_ai_memory_repo_list(void*       pool,
-                                     int64_t     user_id,
-                                     int64_t     ledger_id,
-                                     bool        include_disabled,
-                                     const char* kind_filter);
+csilk_json_t* mf_ai_memory_repo_list(
+    void* pool, int64_t user_id, int64_t ledger_id, bool include_disabled, const char* kind_filter);
 
 /**
  * @brief 扩展列出用户记忆条目（支持状态、来源、过期过滤）
@@ -158,11 +155,8 @@ int mf_ai_memory_repo_vector_stats_ex(void*    pool,
 
 int mf_ai_memory_repo_last_embedded_dim(void* pool, int64_t user_id);
 
-int mf_ai_memory_repo_archive_expired(void*    pool,
-                                      int64_t* out_user_ids,
-                                      int64_t* out_mem_ids,
-                                      size_t   max_rows,
-                                      size_t*  out_cnt);
+int mf_ai_memory_repo_archive_expired(
+    void* pool, int64_t* out_user_ids, int64_t* out_mem_ids, size_t max_rows, size_t* out_cnt);
 
 /**
  * @brief 统计用户各生命周期状态（active / candidate / archived）的记忆条数
@@ -214,13 +208,32 @@ int mf_ai_memory_outbox_enqueue_reindex_user(void* pool, int64_t user_id);
 
 int mf_ai_memory_outbox_retry_failed(void* pool, int64_t user_id);
 
-int64_t mf_ai_memory_repo_count_stale_model(void*       pool,
-                                            int64_t     user_id,
-                                            const char* current_model);
+int64_t mf_ai_memory_repo_count_stale_model(void* pool, int64_t user_id, const char* current_model);
 
 int mf_ai_memory_repo_clear_embedded_all(void* pool);
 
 csilk_json_t* mf_ai_memory_repo_list_users_with_links(void* pool, int limit);
+
+/**
+ * @brief 将记忆归档并记录归档原因与合并目标 ID
+ */
+int mf_ai_memory_repo_archive_with_meta(
+    void* pool, int64_t user_id, int64_t id, const char* archive_reason, int64_t merged_into_id);
+
+/**
+ * @brief 清空归档原因与合并目标 ID（恢复激活时调用）
+ */
+int mf_ai_memory_repo_clear_archive_meta(void* pool, int64_t user_id, int64_t id);
+
+/**
+ * @brief 累加记忆命中次数（合并从条目热度到主条目时调用）
+ */
+int mf_ai_memory_repo_add_hits(void* pool, int64_t user_id, int64_t id, int64_t delta_hits);
+
+/**
+ * @brief 列出存在 active 或 candidate 记忆的用户 ID 列表（供周期衰减与合并巡检）
+ */
+csilk_json_t* mf_ai_memory_repo_list_consolidation_users(void* pool, int limit);
 
 #ifdef __cplusplus
 }

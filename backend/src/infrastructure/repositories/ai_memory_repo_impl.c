@@ -182,6 +182,7 @@ mf_ai_memory_repo_upsert_ex(void*       pool,
         "expires_at = EXCLUDED.expires_at, "
         "source_session_id = CASE WHEN EXCLUDED.source_session_id > 0 "
         "THEN EXCLUDED.source_session_id ELSE ai_user_memories.source_session_id END, "
+        "archive_reason = '', merged_into_id = 0, "
         "updated_at = CURRENT_TIMESTAMP "
         "RETURNING id",
         (const char*[]){uid_s,

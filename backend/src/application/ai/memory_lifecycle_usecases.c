@@ -36,12 +36,7 @@ local_today_s(char out[static 32])
     time_t    now = time(NULL);
     struct tm tm_now;
     localtime_r(&now, &tm_now);
-    snprintf(out,
-             32,
-             "%04d-%02d-%02d",
-             tm_now.tm_year + 1900,
-             tm_now.tm_mon + 1,
-             tm_now.tm_mday);
+    snprintf(out, 32, "%04d-%02d-%02d", tm_now.tm_year + 1900, tm_now.tm_mon + 1, tm_now.tm_mday);
 }
 
 static int
@@ -121,24 +116,14 @@ transition_status(void*          pool,
         set_err(out_code, out_msg, msg_sz, 500, "开启事务失败");
         return -1;
     }
-    if (mf_ai_memory_repo_update_ex(pool,
-                                    user_id,
-                                    id,
-                                    -1,
-                                    NULL,
-                                    NULL,
-                                    NULL,
-                                    -1,
-                                    1,
-                                    -1,
-                                    "active",
-                                    NULL,
-                                    clear_exp) != 0) {
+    if (mf_ai_memory_repo_update_ex(
+            pool, user_id, id, -1, NULL, NULL, NULL, -1, 1, -1, "active", NULL, clear_exp) != 0) {
         db_tx_scope_rollback(db, &scope);
         set_err(out_code, out_msg, msg_sz, 500, "更新记忆状态失败");
         return -1;
     }
     (void)mf_ai_memory_repo_update_link_stale(pool, user_id, id, false, NULL, 0, true, "");
+    (void)mf_ai_memory_repo_clear_archive_meta(pool, user_id, id);
     csilk_json_t* updated = mf_ai_memory_repo_get(pool, user_id, id);
     if (updated) {
         mf_memory_usecase_enqueue_sync_in_tx(pool, user_id, updated);
@@ -236,8 +221,8 @@ mf_memory_usecase_batch(void*               pool,
                         char*               out_msg,
                         size_t              msg_sz)
 {
-    if (!pool || user_id <= 0 || !ids_arr || !csilk_json_is_array(ids_arr) || !action || !action[0] ||
-        !out_data) {
+    if (!pool || user_id <= 0 || !ids_arr || !csilk_json_is_array(ids_arr) || !action ||
+        !action[0] || !out_data) {
         set_err(out_code, out_msg, msg_sz, 1002, "参数错误");
         return -1;
     }
@@ -344,8 +329,7 @@ mf_memory_usecase_export(void*          pool,
     }
 
     ai_memory_distill_flush_pending(pool);
-    csilk_json_t* list =
-        mf_ai_memory_repo_list_ex(pool, user_id, 0, true, true, NULL, "all", NULL);
+    csilk_json_t* list = mf_ai_memory_repo_list_ex(pool, user_id, 0, true, true, NULL, "all", NULL);
     if (!list) {
         set_err(out_code, out_msg, msg_sz, 500, "导出记忆失败");
         return -1;
@@ -358,11 +342,8 @@ mf_memory_usecase_export(void*          pool,
     if (strcmp(fmt, "markdown") == 0) {
         md_buf_t md = {0};
         char     hdr[128];
-        snprintf(hdr,
-                 sizeof(hdr),
-                 "# Minefolio AI 长期记忆导出 (%s)\n\n共 %zu 条记忆\n\n",
-                 today,
-                 cnt);
+        snprintf(
+            hdr, sizeof(hdr), "# Minefolio AI 长期记忆导出 (%s)\n\n共 %zu 条记忆\n\n", today, cnt);
         if (md_append(&md, hdr) != 0) {
             csilk_json_free(list);
             free(md.data);
@@ -498,16 +479,18 @@ mf_memory_usecase_import(void*               pool,
         cmd.title = title;
         cmd.content = content;
         cmd.source = "user";
-        cmd.pinned = csilk_json_get(item, "pinned")
-                         ? (csilk_json_get_bool(item, "pinned") || db_get_int(item, "pinned") ? 1 : 0)
-                         : 0;
+        cmd.pinned =
+            csilk_json_get(item, "pinned")
+                ? (csilk_json_get_bool(item, "pinned") || db_get_int(item, "pinned") ? 1 : 0)
+                : 0;
         cmd.enabled =
             csilk_json_get(item, "enabled")
                 ? (csilk_json_get_bool(item, "enabled") || db_get_int(item, "enabled") ? 1 : 0)
                 : 1;
-        cmd.locked = csilk_json_get(item, "locked")
-                         ? (csilk_json_get_bool(item, "locked") || db_get_int(item, "locked") ? 1 : 0)
-                         : 0;
+        cmd.locked =
+            csilk_json_get(item, "locked")
+                ? (csilk_json_get_bool(item, "locked") || db_get_int(item, "locked") ? 1 : 0)
+                : 0;
         cmd.expires_at = (exp && exp[0]) ? exp : NULL;
         cmd.linked_entity_type = (ent_type && ent_type[0]) ? ent_type : NULL;
         cmd.linked_entity_id = ent_id;
@@ -527,7 +510,8 @@ mf_memory_usecase_import(void*               pool,
         } else {
             created++;
         }
-        if (req_status && (strcmp(req_status, "archived") == 0 || strcmp(req_status, "candidate") == 0) &&
+        if (req_status &&
+            (strcmp(req_status, "archived") == 0 || strcmp(req_status, "candidate") == 0) &&
             mid > 0) {
             mf_memory_update_cmd_t ucmd = {0};
             ucmd.user_id = user_id;
@@ -626,8 +610,9 @@ evaluate_entity_stale(void*       pool,
             csilk_json_free(r);
         }
     } else if (strcmp(ent_type, "category") == 0) {
-        int64_t check_lid = (mem_lid > 0) ? mem_lid : ledger_get_default((csilk_db_pool_t*)pool, user_id);
-        int     exists = mf_category_repo_exists(pool, user_id, check_lid, ent_id);
+        int64_t check_lid =
+            (mem_lid > 0) ? mem_lid : ledger_get_default((csilk_db_pool_t*)pool, user_id);
+        int exists = mf_category_repo_exists(pool, user_id, check_lid, ent_id);
         if (!exists && check_lid > 0) {
             exists = mf_category_repo_exists(pool, user_id, 0, ent_id);
         }

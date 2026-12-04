@@ -12,7 +12,7 @@
     "SELECT id, user_id, ledger_id, kind, memory_key, title, content, source, "                    \
     "pinned, enabled, status, locked, expires_at, source_session_id, hit_count, "                  \
     "last_hit_at, embedding_model, embedding_dim, linked_entity_type, linked_entity_id, "          \
-    "stale_reason, created_at, updated_at "
+    "stale_reason, archive_reason, merged_into_id, created_at, updated_at "
 
 static inline void
 mf_ai_mem_fmt_i64(int64_t v, char out[static 32])
