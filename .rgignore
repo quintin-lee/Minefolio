@@ -1,0 +1,21 @@
+# Exclude generated / large / historical files from ripgrep & batch_search
+# (Does not affect Git; override ad-hoc with `rg --no-ignore` or read_file)
+
+# Auto-generated & oversized assets
+frontend/src/db/generated/
+frontend/components*.d.ts
+frontend/auto-imports*.d.ts
+frontend/package-lock.json
+docs/architecture/
+
+# Historical plans, audits & changelogs (high search noise)
+docs/superpowers/
+docs/codebase-analysis-*.md
+docs/code-review-*.md
+docs/review/
+CHANGELOG.md
+
+# Benchmarks & native mobile wrapper
+docs/benchmarks/
+backend/benchmarks/
+frontend/android/
