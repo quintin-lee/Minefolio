@@ -28,6 +28,9 @@ get_today_str(char* out, size_t cap)
     strftime(out, cap, "%Y-%m-%d", &tm_now);
 }
 
+/* 历史价格回补时，单日价格涨跌幅异常阈值（超过此比例视为错误数据，予以跳过） */
+#define MF_BACKFILL_PRICE_JUMP_MAX 0.50  /* 50% */
+
 int
 market_usecase_search(const search_market_cmd_t* cmd,
                       csilk_json_t**             out_list,
@@ -321,6 +324,7 @@ static int backfill_single_asset_internal(void*                    pool,
                                           const char*              end_date,
                                           int                      days,
                                           bool                     sync_fx,
+                                          bool                     force_correct,
                                           int*                     out_bars_fetched,
                                           int*                     out_days_rebuilt,
                                           char                     out_symbol[64],
@@ -366,7 +370,7 @@ market_usecase_do_sync_user(void* pool, int64_t user_id, int* out_synced, int* o
                 if ((!market_mock_enabled() || getenv("MINEFOLIO_MARKET_MOCK_HISTORY") != NULL) &&
                     portfolio_repo_count_asset_daily_pnl(pool, uid, aid) < 2) {
                     backfill_single_asset_internal(
-                        pool, uid, aid, NULL, NULL, 365, false, NULL, NULL, NULL, NULL, NULL, NULL);
+                        pool, uid, aid, NULL, NULL, 365, false, false, NULL, NULL, NULL, NULL, NULL, NULL);
                 }
             } else {
                 failed++;
@@ -932,6 +936,7 @@ backfill_single_asset_internal(void*                    pool,
                                const char*              end_date,
                                int                      days,
                                bool                     sync_fx,
+                               bool                     force_correct,
                                int*                     out_bars_fetched,
                                int*                     out_days_rebuilt,
                                char                     out_symbol[64],
@@ -1079,9 +1084,29 @@ backfill_single_asset_internal(void*                    pool,
                 return -1;
             }
 
+            /* 追踪前一条已写入的有效价格，用于单日涨跌幅异常校验 */
+            char    prev_bar_date[16] = {0};
+            price_t prev_bar_price = price_zero(asset_cur);
+            bool    has_prev_bar = false;
+
             for (int i = 0; i < cnt; i++) {
                 if (bars[i].close_price <= 0.0 || strlen(bars[i].date) < 10) {
                     continue;
+                }
+                /* 校验：单日价格涨跌幅不能超过阈值，防止错误历史数据写入 */
+                double cur_val = bars[i].close_price;
+                if (has_prev_bar && strcmp(bars[i].date, prev_bar_date) >= 0) {
+                    double prev_val = price_to_double(prev_bar_price);
+                    if (prev_val > 0.0) {
+                        double change = (cur_val - prev_val) / prev_val;
+                        if (change < -MF_BACKFILL_PRICE_JUMP_MAX ||
+                            change > MF_BACKFILL_PRICE_JUMP_MAX) {
+                            if (!force_correct) {
+                                continue; /* 普通回补：跳过异常跳变的价格点 */
+                            }
+                            /* 强制校正模式：不跳过，以行情源数据为准覆盖已有错误记录 */
+                        }
+                    }
                 }
                 currency_t bcur = currency_from_str(
                     bars[i].currency[0] ? bars[i].currency : currency_code(&asset_cur));
@@ -1125,6 +1150,10 @@ backfill_single_asset_internal(void*                    pool,
                         snprintf(latest_bar_date, sizeof(latest_bar_date), "%.10s", bars[i].date);
                         latest_bar_price = p_new;
                     }
+                    /* 更新前一条有效价格，用于后续涨跌幅异常校验 */
+                    snprintf(prev_bar_date, sizeof(prev_bar_date), "%.10s", bars[i].date);
+                    prev_bar_price = p_new;
+                    has_prev_bar = true;
                 }
             }
 
@@ -1193,6 +1222,7 @@ market_usecase_backfill_asset_history(void*                    pool,
                                       const char*              start_date,
                                       const char*              end_date,
                                       int                      days,
+                                      bool                     force_correct,
                                       csilk_json_t**           out_data,
                                       market_usecase_result_t* out_res)
 {
@@ -1218,6 +1248,7 @@ market_usecase_backfill_asset_history(void*                    pool,
                                        end_date,
                                        days,
                                        true,
+                                       force_correct,
                                        &bars_fetched,
                                        &days_rebuilt,
                                        sym,
@@ -1238,6 +1269,21 @@ market_usecase_backfill_asset_history(void*                    pool,
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "ok");
     return 0;
+}
+
+/* 强制校正已有历史价格数据：忽略涨跌幅异常限制，以行情源数据覆盖已有错误记录 */
+int
+market_usecase_correct_price_history(void*                    pool,
+                                     int64_t                  user_id,
+                                     int64_t                  asset_id,
+                                     const char*              start_date,
+                                     const char*              end_date,
+                                     csilk_json_t**           out_data,
+                                     market_usecase_result_t* out_res)
+{
+    /* days = 0 表示使用 start_date/end_date 范围；force_correct = true 强制覆盖已有错误数据 */
+    return market_usecase_backfill_asset_history(
+        pool, user_id, asset_id, start_date, end_date, 0, true, out_data, out_res);
 }
 
 int
@@ -1327,6 +1373,7 @@ market_usecase_backfill_all_history(void*                    pool,
                                            start_date,
                                            end_date,
                                            days,
+                                           false,
                                            false,
                                            &bf,
                                            &dr,

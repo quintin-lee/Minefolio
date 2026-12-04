@@ -624,7 +624,7 @@ int main(void) {
         csilk_json_t*           bf_res = NULL;
         market_usecase_result_t mres = {0};
         assert(market_usecase_backfill_asset_history(
-                   pool, uid, aid, "2026-03-02", "2026-03-05", 0, &bf_res, &mres) == 0);
+                   pool, uid, aid, "2026-03-02", "2026-03-05", 0, false, &bf_res, &mres) == 0);
         assert(db_get_int(bf_res, "bars_fetched") >= 4);
         assert(db_get_int(bf_res, "days_rebuilt") == 4);
         csilk_json_free(bf_res);

@@ -216,4 +216,20 @@ export const marketApi = {
     )
     return resolveMaybeAsync<MarketBackfillSingleResult>(res, { timeoutMs: 120000, ...options })
   },
+
+  /**
+   * 强制校正指定资产历史价格：忽略涨跌幅异常限制，以行情源数据覆盖已有错误记录，
+   * 并重算历史每日盈亏。用于修正数据库中已有的错误历史价格数据。
+   * @route POST /api/market/history/:assetId/correct
+   */
+  correctHistorySingle: async (
+    assetId: number,
+    params?: MarketBackfillParams,
+  ) => {
+    const res = await http.post<MarketBackfillSingleResult>(
+      `/market/history/${assetId}/correct`,
+      params ?? {},
+    )
+    return res
+  },
 }
