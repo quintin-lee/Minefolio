@@ -970,21 +970,6 @@ market_usecase_backfill_asset_history(void*                    pool,
     return 0;
 }
 
-/* 强制校正已有历史价格数据：忽略涨跌幅异常限制，以行情源数据覆盖已有错误记录 */
-int
-market_usecase_correct_price_history(void*                    pool,
-                                     int64_t                  user_id,
-                                     int64_t                  asset_id,
-                                     const char*              start_date,
-                                     const char*              end_date,
-                                     csilk_json_t**           out_data,
-                                     market_usecase_result_t* out_res)
-{
-    /* days = 0 表示使用 start_date/end_date 范围；force_correct = true 强制覆盖已有错误数据 */
-    return market_usecase_backfill_asset_history(
-        pool, user_id, asset_id, start_date, end_date, 0, true, out_data, out_res);
-}
-
 int
 market_usecase_backfill_all_history(void*                    pool,
                                     int64_t                  user_id,
