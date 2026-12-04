@@ -439,6 +439,7 @@ add_minefolio_unit_test(test_domain_repositories tests/unit/test_domain_reposito
 add_minefolio_unit_test(test_market_indices tests/unit/test_market_indices.c)
 add_minefolio_unit_test(test_fx_semantics tests/unit/test_fx_semantics.c)
 add_minefolio_unit_test(test_portfolio_pnl_alignment tests/unit/test_portfolio_pnl_alignment.c)
+add_minefolio_unit_test(test_market_price_correction tests/unit/test_market_price_correction.c)
 add_minefolio_unit_test(test_gold_holding_filter tests/unit/test_gold_holding_filter.c)
 add_dependencies(test_gold_holding_filter copy_assets)
 add_minefolio_unit_test(test_mcp_client_io tests/unit/test_mcp_client_io.c)

@@ -16,18 +16,29 @@ int market_usecase_correct_price_history(void*                    pool,
                                          csilk_json_t**           out_data,
                                          market_usecase_result_t* out_res);
 
+typedef struct {
+    const char* start_date;
+    const char* end_date;
+    int         days;
+    bool        sync_fx;
+    bool        force_correct;
+} mf_price_backfill_opts_t;
+
+typedef struct {
+    int   bars_fetched;
+    int   days_rebuilt;
+    int   stale_removed;
+    int   stale_preserved;
+    int   prev_realigned;
+    char  symbol[64];
+    char  start[16];
+    char  end[16];
+} mf_price_backfill_result_t;
+
 /* 内部：按 force_correct 策略回补单资产历史价格并重算 daily_pnl */
-int mf_price_validation_backfill_asset(void*                    pool,
-                                       int64_t                  user_id,
-                                       int64_t                  asset_id,
-                                       const char*              start_date,
-                                       const char*              end_date,
-                                       int                      days,
-                                       bool                     sync_fx,
-                                       bool                     force_correct,
-                                       int*                     out_bars_fetched,
-                                       int*                     out_days_rebuilt,
-                                       char                     out_symbol[64],
-                                       char                     out_start[16],
-                                       char                     out_end[16],
-                                       market_usecase_result_t* out_res);
+int mf_price_validation_backfill_asset(void*                          pool,
+                                       int64_t                        user_id,
+                                       int64_t                        asset_id,
+                                       const mf_price_backfill_opts_t* opts,
+                                       mf_price_backfill_result_t*     out,
+                                       market_usecase_result_t*        out_res);

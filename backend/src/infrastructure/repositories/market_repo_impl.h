@@ -13,7 +13,7 @@ mf_market_repo_price_history_list(void* pool, int64_t user_id, int64_t asset_id,
 
 /**
  * @brief 查询指定资产在 [start_date, end_date] 区间内的完整价格序列（升序）
- * @return csilk_json_t* JSON 数组，每项含 price_date / price / currency
+ * @return csilk_json_t* JSON 数组，每项含 price_date / price / prev_price / price_source / currency
  */
 csilk_json_t* mf_market_repo_price_history_range(
     void* pool, int64_t user_id, int64_t asset_id, const char* start_date, const char* end_date);

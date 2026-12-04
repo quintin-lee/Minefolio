@@ -48,6 +48,34 @@ int mf_market_repo_record_price_history_if_missing(void*       pool,
                                                    const char* price_source);
 
 /**
+ * @brief 强制校正模式写入价格历史：以行情源数据覆盖，但保留人工录入(price_source='manual')记录
+ */
+int mf_market_repo_correct_price_history(void*       pool,
+                                         int64_t     asset_id,
+                                         const char* date,
+                                         price_t     price,
+                                         price_t     prev_price,
+                                         currency_t  cur,
+                                         const char* price_source);
+
+/**
+ * @brief 删除指定日期的自动来源价格历史记录（保留 initial/manual/未知来源）
+ */
+int mf_market_repo_delete_price_history_at(void*       pool,
+                                           int64_t     user_id,
+                                           int64_t     asset_id,
+                                           const char* date);
+
+/**
+ * @brief 更新指定日期记录的前收价（校正人工记录后的 daily_pnl 基准）
+ */
+int mf_market_repo_update_price_history_prev(void*       pool,
+                                             int64_t     user_id,
+                                             int64_t     asset_id,
+                                             const char* date,
+                                             price_t     prev_price);
+
+/**
  * @brief 获取严格早于 before_date 的最近一条有效净值记录
  */
 int mf_market_repo_get_prev_price(void*       pool,

@@ -44,29 +44,39 @@ shift_ymd(const char* ymd, int delta_days, char out[16])
     strftime(out, 16, "%Y-%m-%d", &t);
 }
 
+/* 可清理的自动来源；必须与 market_repo_impl.c 的 MF_CORRECTABLE_PRICE_SOURCES 保持一致 */
+static bool
+mf_price_source_is_auto(const char* source)
+{
+    return source &&
+           (strcmp(source, "history_backfill") == 0 || strcmp(source, "quote") == 0 ||
+            strcmp(source, "quote_prev") == 0);
+}
+
 /* 内部：按 force_correct 策略回补单资产历史价格并重算 daily_pnl */
 int
-mf_price_validation_backfill_asset(void*                    pool,
-                                   int64_t                  user_id,
-                                   int64_t                  asset_id,
-                                   const char*              start_date,
-                                   const char*              end_date,
-                                   int                      days,
-                                   bool                     sync_fx,
-                                   bool                     force_correct,
-                                   int*                     out_bars_fetched,
-                                   int*                     out_days_rebuilt,
-                                   char                     out_symbol[64],
-                                   char                     out_start[16],
-                                   char                     out_end[16],
-                                   market_usecase_result_t* out_res)
+mf_price_validation_backfill_asset(void*                          pool,
+                                   int64_t                        user_id,
+                                   int64_t                        asset_id,
+                                   const mf_price_backfill_opts_t* opts,
+                                   mf_price_backfill_result_t*     out,
+                                   market_usecase_result_t*        out_res)
 {
-    if (out_bars_fetched) {
-        *out_bars_fetched = 0;
+    if (out) {
+        memset(out, 0, sizeof(*out));
     }
-    if (out_days_rebuilt) {
-        *out_days_rebuilt = 0;
-    }
+    const char* start_date = opts ? opts->start_date : NULL;
+    const char* end_date = opts ? opts->end_date : NULL;
+    int         days = opts ? opts->days : 0;
+    bool        sync_fx = opts ? opts->sync_fx : false;
+    bool        force_correct = opts ? opts->force_correct : false;
+    char*       out_symbol = out ? out->symbol : NULL;
+    char*       out_start = out ? out->start : NULL;
+    char*       out_end = out ? out->end : NULL;
+    int         stale_removed_total = 0;
+    int         stale_preserved_total = 0;
+    int         prev_realigned_total = 0;
+
     if (!pool || user_id <= 0 || asset_id <= 0) {
         if (out_res) {
             out_res->code = 1002;
@@ -108,6 +118,16 @@ mf_price_validation_backfill_asset(void*                    pool,
     mf_extract_ymd(cre_p, created_ymd);
     csilk_json_free(asset_rows);
 
+    if (force_correct && !sym[0]) {
+        if (out_res) {
+            out_res->code = 1002;
+            snprintf(out_res->message,
+                     sizeof(out_res->message),
+                     "资产未配置行情代码，无法校正历史价格");
+        }
+        return -1;
+    }
+
     char eff_end[16] = {0};
     if (end_date && mf_extract_ymd(end_date, eff_end)) {
         /* use explicit end_date */
@@ -135,8 +155,26 @@ mf_price_validation_backfill_asset(void*                    pool,
             csilk_json_free(trades);
         }
 
+        /* 强制校正：默认起点取最早已有价格记录，确保历史错误数据不被遗漏。
+           受 1200 根 K 线抓取容量约束，仍向后留出安全边界。 */
+        if (force_correct) {
+            csilk_json_t* dates = mf_market_repo_price_history_range(
+                (csilk_db_pool_t*)pool, user_id, asset_id, "1970-01-01", eff_end);
+            if (dates && csilk_json_array_size(dates) > 0) {
+                const char* pd = csilk_json_get_string(csilk_json_array_get(dates, 0), "price_date");
+                char        px_day[16] = {0};
+                if (pd && mf_extract_ymd(pd, px_day) &&
+                    (!earliest_tx[0] || strcmp(px_day, earliest_tx) < 0)) {
+                    snprintf(earliest_tx, sizeof(earliest_tx), "%s", px_day);
+                }
+            }
+            if (dates) {
+                csilk_json_free(dates);
+            }
+        }
+
         char min_bound[16];
-        shift_ymd(eff_end, -1094, min_bound);
+        shift_ymd(eff_end, force_correct ? -1190 : -1094, min_bound);
         if (earliest_tx[0]) {
             snprintf(eff_start,
                      sizeof(eff_start),
@@ -201,29 +239,71 @@ mf_price_validation_backfill_asset(void*                    pool,
                 return -1;
             }
 
-            /* 追踪前一条已写入的有效价格，用于单日涨跌幅异常校验 */
-            char    prev_bar_date[16] = {0};
-            price_t prev_bar_price = price_zero(asset_cur);
-            bool    has_prev_bar = false;
+            /* 涨跌幅基准使用行情源原始报价，且只跟随已写入的点推进。
+               单次跳变先挂起，待下一根仍处于新量级才确认新基准：
+               既避免一次合理跳变导致后续全部跳过，也避免持续错误量级被静默接受。 */
+            char   prev_src_date[16] = {0};
+            double prev_src_price = 0.0;
+            bool   has_prev_src = false;
+            bool   pending_jump = false;
+            double pending_price = 0.0;
+
+            /* 强制校正：记录本次实际写入的日期，用于识别并清理源端不存在的残留错误记录。 */
+            char (*kept_dates)[16] = NULL;
+            int   kept_count = 0;
+            int   stale_removed = 0;
+            int   stale_preserved = 0;
+            int   prev_realigned = 0;
+            if (force_correct) {
+                kept_dates = calloc(1200, 16);
+                if (!kept_dates) {
+                    db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+                    free(bars);
+                    if (out_res) {
+                        out_res->code = 500;
+                        snprintf(out_res->message, sizeof(out_res->message), "内存不足");
+                    }
+                    return -1;
+                }
+            }
 
             for (int i = 0; i < cnt; i++) {
                 if (bars[i].close_price <= 0.0 || strlen(bars[i].date) < 10) {
                     continue;
                 }
-                /* 校验：单日价格涨跌幅不能超过阈值，防止错误历史数据写入 */
+                /* 校验：单日价格涨跌幅不能超过阈值，防止错误历史数据写入。
+                   强制校正模式忽略该限制，始终以行情源数据覆盖。 */
                 double cur_val = bars[i].close_price;
-                if (has_prev_bar && strcmp(bars[i].date, prev_bar_date) >= 0) {
-                    double prev_val = price_to_double(prev_bar_price);
-                    if (prev_val > 0.0) {
-                        double change = (cur_val - prev_val) / prev_val;
-                        if (change < -MF_BACKFILL_PRICE_JUMP_MAX ||
-                            change > MF_BACKFILL_PRICE_JUMP_MAX) {
-                            if (!force_correct) {
-                                continue; /* 普通回补：跳过异常跳变的价格点 */
+                bool   jump = false;
+                if (!force_correct && has_prev_src &&
+                    strcmp(bars[i].date, prev_src_date) >= 0 && prev_src_price > 0.0) {
+                    double change = (cur_val - prev_src_price) / prev_src_price;
+                    if (change < -MF_BACKFILL_PRICE_JUMP_MAX ||
+                        change > MF_BACKFILL_PRICE_JUMP_MAX) {
+                        if (pending_jump && pending_price > 0.0) {
+                            double confirm = (cur_val - pending_price) / pending_price;
+                            if (confirm >= -MF_BACKFILL_PRICE_JUMP_MAX &&
+                                confirm <= MF_BACKFILL_PRICE_JUMP_MAX) {
+                                /* 连续两根同量级：确认新基准并写入当前点 */
+                                pending_jump = false;
+                                pending_price = 0.0;
+                            } else {
+                                jump = true; /* 量级再次漂移，继续挂起 */
+                                pending_price = cur_val;
                             }
-                            /* 强制校正模式：不跳过，以行情源数据为准覆盖已有错误记录 */
+                        } else {
+                            /* 首根跳变：跳过且不推进基准 */
+                            jump = true;
+                            pending_jump = true;
+                            pending_price = cur_val;
                         }
+                    } else {
+                        pending_jump = false; /* 价格回到原量级，异常点被跳过 */
+                        pending_price = 0.0;
                     }
+                }
+                if (jump) {
+                    continue;
                 }
                 currency_t bcur = currency_from_str(
                     bars[i].currency[0] ? bars[i].currency : currency_code(&asset_cur));
@@ -254,24 +334,108 @@ mf_price_validation_backfill_asset(void*                    pool,
                         }
                     }
                 }
-                if (mf_market_repo_record_price_history_ex(pool,
-                                                           asset_id,
-                                                           bars[i].date,
-                                                           p_new,
-                                                           p_prev,
-                                                           asset_cur,
-                                                           false,
-                                                           "history_backfill") == 0) {
+                int write_rc = force_correct
+                                   ? mf_market_repo_correct_price_history(pool,
+                                                                          asset_id,
+                                                                          bars[i].date,
+                                                                          p_new,
+                                                                          p_prev,
+                                                                          asset_cur,
+                                                                          "history_backfill")
+                                   : mf_market_repo_record_price_history_ex(pool,
+                                                                            asset_id,
+                                                                            bars[i].date,
+                                                                            p_new,
+                                                                            p_prev,
+                                                                            asset_cur,
+                                                                            false,
+                                                                            "history_backfill");
+                if (write_rc == 0) {
                     bars_fetched++;
+                    /* 只有成功写入的点才推进涨跌幅基准 */
+                    snprintf(prev_src_date, sizeof(prev_src_date), "%.10s", bars[i].date);
+                    prev_src_price = cur_val;
+                    has_prev_src = true;
+                    if (kept_dates && kept_count < 1200) {
+                        snprintf(kept_dates[kept_count++], 16, "%.10s", bars[i].date);
+                    }
                     if (!latest_bar_date[0] || strncmp(bars[i].date, latest_bar_date, 10) >= 0) {
                         snprintf(latest_bar_date, sizeof(latest_bar_date), "%.10s", bars[i].date);
                         latest_bar_price = p_new;
                     }
-                    /* 更新前一条有效价格，用于后续涨跌幅异常校验 */
-                    snprintf(prev_bar_date, sizeof(prev_bar_date), "%.10s", bars[i].date);
-                    prev_bar_price = p_new;
-                    has_prev_bar = true;
                 }
+            }
+
+            if (force_correct && kept_count > 0) {
+                /* 源端不存在的自动来源记录属于错误/脏数据，在校正区间内清除；
+                   initial/manual/未知来源保留并计入 stale_preserved。
+                   若本次没有任何成功写入，则不清理，避免误删全部已有记录。 */
+                csilk_json_t* stored = mf_market_repo_price_history_range(
+                    (csilk_db_pool_t*)pool, user_id, asset_id, eff_start, eff_end);
+                if (stored) {
+                    size_t n = csilk_json_array_size(stored);
+                    for (size_t k = 0; k < n; k++) {
+                        const csilk_json_t* row = csilk_json_array_get(stored, k);
+                        const char*         pd = csilk_json_get_string(row, "price_date");
+                        if (!pd) {
+                            continue;
+                        }
+                        char day[16] = {0};
+                        mf_extract_ymd(pd, day);
+                        bool keep = false;
+                        for (int j = 0; j < kept_count; j++) {
+                            if (strcmp(kept_dates[j], day) == 0) {
+                                keep = true;
+                                break;
+                            }
+                        }
+                        if (keep) {
+                            continue;
+                        }
+                        const char* psrc = csilk_json_get_string(row, "price_source");
+                        if (mf_price_source_is_auto(psrc)) {
+                            if (mf_market_repo_delete_price_history_at(
+                                    (csilk_db_pool_t*)pool, user_id, asset_id, pd) == 0) {
+                                stale_removed++;
+                            }
+                        } else {
+                            stale_preserved++;
+                        }
+                    }
+
+                    /* 人工修订价可能不同于行情源，行情源的 prev_close 链不再适用；
+                       将人工记录次日的 prev_price 重设为上一根实际存储价。 */
+                    for (size_t k = 0; k + 1 < n; k++) {
+                        const csilk_json_t* row = csilk_json_array_get(stored, k);
+                        const char*         psrc = csilk_json_get_string(row, "price_source");
+                        if (!psrc || strcmp(psrc, "manual") != 0) {
+                            continue;
+                        }
+                        const csilk_json_t* next = csilk_json_array_get(stored, k + 1);
+                        const char* next_psrc = csilk_json_get_string(next, "price_source");
+                        if (next_psrc && strcmp(next_psrc, "manual") == 0) {
+                            continue;
+                        }
+                        const char* next_pd = csilk_json_get_string(next, "price_date");
+                        price_t     manual_px = db_get_price(row, "price", asset_cur);
+                        if (next_pd && decimal_is_positive(manual_px.unit_price) &&
+                            mf_market_repo_update_price_history_prev(
+                                (csilk_db_pool_t*)pool,
+                                user_id,
+                                asset_id,
+                                next_pd,
+                                manual_px) == 0) {
+                            prev_realigned++;
+                        }
+                    }
+                    csilk_json_free(stored);
+                }
+            }
+            if (force_correct) {
+                free(kept_dates);
+                stale_removed_total = stale_removed;
+                stale_preserved_total = stale_preserved;
+                prev_realigned_total = prev_realigned;
             }
 
             if (db_tx_scope_commit((csilk_db_pool_t*)pool, &scope) != 0) {
@@ -287,8 +451,11 @@ mf_price_validation_backfill_asset(void*                    pool,
         free(bars);
     }
 
+    /* 强制校正若覆盖的就是当前最新日期，也要同步资产净值，避免
+       net_value/current_value 仍保留旧错误值。 */
+    int latest_cmp = prev_latest_date[0] ? strcmp(latest_bar_date, prev_latest_date) : 1;
     if (latest_bar_date[0] && decimal_is_positive(latest_bar_price.unit_price) &&
-        (prev_latest_date[0] == '\0' || strcmp(latest_bar_date, prev_latest_date) > 0 ||
+        (latest_cmp > 0 || (force_correct && latest_cmp == 0) ||
          !decimal_is_positive(p_old.unit_price))) {
         db_tx_scope_t nv_scope;
         if (db_tx_scope_begin((csilk_db_pool_t*)pool, "mf_backfill_align_nv", &nv_scope) == 0) {
@@ -323,11 +490,12 @@ mf_price_validation_backfill_asset(void*                    pool,
         return -1;
     }
 
-    if (out_bars_fetched) {
-        *out_bars_fetched = bars_fetched;
-    }
-    if (out_days_rebuilt) {
-        *out_days_rebuilt = days_rebuilt;
+    if (out) {
+        out->bars_fetched = bars_fetched;
+        out->days_rebuilt = days_rebuilt;
+        out->stale_removed = stale_removed_total;
+        out->stale_preserved = stale_preserved_total;
+        out->prev_realigned = prev_realigned_total;
     }
     return 0;
 }
@@ -353,35 +521,23 @@ market_usecase_correct_price_history(void*                    pool,
     }
 
     /* days = 0 表示使用 start_date/end_date 范围；force_correct = true 强制覆盖已有错误数据 */
-    int  bars_fetched = 0;
-    int  days_rebuilt = 0;
-    char sym[64] = {0};
-    char eff_start[16] = {0};
-    char eff_end[16] = {0};
-    if (mf_price_validation_backfill_asset(pool,
-                                           user_id,
-                                           asset_id,
-                                           start_date,
-                                           end_date,
-                                           0,
-                                           true,
-                                           true,
-                                           &bars_fetched,
-                                           &days_rebuilt,
-                                           sym,
-                                           eff_start,
-                                           eff_end,
-                                           out_res) != 0) {
+    mf_price_backfill_opts_t   opts = {
+           .start_date = start_date, .end_date = end_date, .sync_fx = true, .force_correct = true};
+    mf_price_backfill_result_t result = {0};
+    if (mf_price_validation_backfill_asset(pool, user_id, asset_id, &opts, &result, out_res) != 0) {
         return -1;
     }
 
     csilk_json_t* obj = csilk_json_object();
     csilk_json_add_number(obj, "asset_id", (double)asset_id);
-    csilk_json_add_string(obj, "symbol", sym);
-    csilk_json_add_string(obj, "start_date", eff_start);
-    csilk_json_add_string(obj, "end_date", eff_end);
-    csilk_json_add_number(obj, "bars_fetched", bars_fetched);
-    csilk_json_add_number(obj, "days_rebuilt", days_rebuilt);
+    csilk_json_add_string(obj, "symbol", result.symbol);
+    csilk_json_add_string(obj, "start_date", result.start);
+    csilk_json_add_string(obj, "end_date", result.end);
+    csilk_json_add_number(obj, "bars_fetched", result.bars_fetched);
+    csilk_json_add_number(obj, "days_rebuilt", result.days_rebuilt);
+    csilk_json_add_number(obj, "stale_removed", result.stale_removed);
+    csilk_json_add_number(obj, "stale_preserved", result.stale_preserved);
+    csilk_json_add_number(obj, "prev_realigned", result.prev_realigned);
     *out_data = obj;
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "ok");

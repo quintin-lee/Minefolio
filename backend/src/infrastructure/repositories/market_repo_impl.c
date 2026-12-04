@@ -5,6 +5,7 @@
 #include "infrastructure/repositories/market_repo_impl.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "common/db.h"
+#include "common/sql_builder.h"
 #include "csilk/csilk.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -84,6 +85,94 @@ mf_market_repo_record_price_history_ex(void*       pool,
         (csilk_db_pool_t*)pool,
         sql,
         (const char*[]){aid_str, date, price_str, currency, prev_str, est_str, src, NULL});
+}
+
+int
+mf_market_repo_correct_price_history(void*       pool,
+                                     int64_t     asset_id,
+                                     const char* date,
+                                     price_t     price,
+                                     price_t     prev_price,
+                                     currency_t  cur,
+                                     const char* price_source)
+{
+    if (!pool || asset_id <= 0 || !date || !date[0]) {
+        return -1;
+    }
+    char aid_str[32], price_str[64], prev_str[64];
+    snprintf(aid_str, sizeof(aid_str), "%lld", (long long)asset_id);
+    price_to_string_fixed(price, 8, price_str, sizeof(price_str));
+    price_to_string_fixed(prev_price, 8, prev_str, sizeof(prev_str));
+    const char* currency = currency_code(&cur);
+    const char* src = (price_source && price_source[0]) ? price_source : "history_backfill";
+
+    /* 强制校正：覆盖自动来源记录，但完整保留用户手工修订的净值（price_source='manual'）。 */
+    const char* sql =
+        "INSERT INTO asset_price_history "
+        "(asset_id, price_date, price, currency, prev_price, is_estimated, price_source) "
+        "VALUES (?, ?, ?, ?, ?, 0, ?) "
+        "ON CONFLICT(asset_id, price_date) DO UPDATE SET "
+        "price = CASE WHEN asset_price_history.price_source = 'manual' "
+        "THEN asset_price_history.price ELSE EXCLUDED.price END, "
+        "prev_price = CASE WHEN asset_price_history.price_source = 'manual' "
+        "THEN asset_price_history.prev_price "
+        "WHEN EXCLUDED.prev_price > 0 THEN EXCLUDED.prev_price "
+        "ELSE asset_price_history.prev_price END, "
+        "currency = CASE WHEN asset_price_history.price_source = 'manual' "
+        "THEN asset_price_history.currency ELSE EXCLUDED.currency END, "
+        "is_estimated = asset_price_history.is_estimated, "
+        "price_source = CASE WHEN asset_price_history.price_source = 'manual' "
+        "THEN asset_price_history.price_source ELSE EXCLUDED.price_source END";
+    return csilk_db_exec_param(
+        (csilk_db_pool_t*)pool,
+        sql,
+        (const char*[]){aid_str, date, price_str, currency, prev_str, src, NULL});
+}
+
+/* 仅这些自动来源的历史记录可被强制校正清理；initial/manual/未知来源保留。 */
+#define MF_CORRECTABLE_PRICE_SOURCES "'history_backfill', 'quote', 'quote_prev'"
+
+int
+mf_market_repo_delete_price_history_at(void*       pool,
+                                       int64_t     user_id,
+                                       int64_t     asset_id,
+                                       const char* date)
+{
+    if (!pool || user_id <= 0 || asset_id <= 0 || !date || !date[0]) {
+        return -1;
+    }
+    char aid_str[32], uid_str[32];
+    snprintf(aid_str, sizeof(aid_str), "%lld", (long long)asset_id);
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    return csilk_db_exec_param(
+        (csilk_db_pool_t*)pool,
+        "DELETE FROM asset_price_history WHERE asset_id = ? "
+        "AND CAST(price_date AS TEXT) = ? "
+        "AND COALESCE(price_source, '') IN (" MF_CORRECTABLE_PRICE_SOURCES ") "
+        "AND asset_id IN (SELECT id FROM assets WHERE id = ? AND user_id = ?)",
+        (const char*[]){aid_str, date, aid_str, uid_str, NULL});
+}
+
+int
+mf_market_repo_update_price_history_prev(void*       pool,
+                                         int64_t     user_id,
+                                         int64_t     asset_id,
+                                         const char* date,
+                                         price_t     prev_price)
+{
+    if (!pool || user_id <= 0 || asset_id <= 0 || !date || !date[0]) {
+        return -1;
+    }
+    char aid_str[32], uid_str[32], prev_str[64];
+    snprintf(aid_str, sizeof(aid_str), "%lld", (long long)asset_id);
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    price_to_string_fixed(prev_price, 8, prev_str, sizeof(prev_str));
+    return csilk_db_exec_param(
+        (csilk_db_pool_t*)pool,
+        "UPDATE asset_price_history SET prev_price = ? "
+        "WHERE asset_id = ? AND CAST(price_date AS TEXT) = ? "
+        "AND asset_id IN (SELECT id FROM assets WHERE id = ? AND user_id = ?)",
+        (const char*[]){prev_str, aid_str, date, aid_str, uid_str, NULL});
 }
 
 int
@@ -284,6 +373,7 @@ mf_market_repo_price_history_range(
         "COALESCE(CAST(h.price AS TEXT), '0') as price, "
         "COALESCE(CAST(h.prev_price AS TEXT), '0') as prev_price, "
         "COALESCE(h.is_estimated, 0) as is_estimated, "
+        "COALESCE(h.price_source, '') as price_source, "
         "h.currency, "
         "CAST(h.created_at AS TEXT) as created_at "
         "FROM asset_price_history h "

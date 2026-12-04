@@ -1,4 +1,4 @@
-#include "csilk/csilk.h"
+#include "interfaces/http/controllers/price_validation_controller.h"
 #include "application/market/usecases.h"
 #include "common/ctx.h"
 #include "common/db.h"
@@ -21,7 +21,11 @@ api_market_correct_price_single(csilk_ctx_t* c)
     csilk_db_pool_t* pool = db_get_pool();
     market_usecase_result_t res = {0};
     if (market_usecase_validate_backfill_asset(pool, user_id, aid, &res) != 0) {
-        respond_error(c, res.code == 1003 ? 404 : (res.code ? res.code : 1002), res.message);
+        if (res.code == 1003) {
+            respond_not_found(c);
+        } else {
+            respond_error(c, res.code ? res.code : 1002, res.message);
+        }
         return;
     }
 

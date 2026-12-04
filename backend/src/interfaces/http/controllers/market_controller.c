@@ -1,4 +1,5 @@
 #include "interfaces/http/controllers/market_controller.h"
+#include "interfaces/http/controllers/price_validation_controller.h"
 #include "application/auth/usecases.h"
 #include "application/market/usecases.h"
 #include "application/task/async_task_manager.h"
@@ -440,8 +441,6 @@ api_market_backfill_single(csilk_ctx_t* c)
 
     mf_async_task_respond_submitted(c, task_id, "market_backfill_single", deduplicated, NULL);
 }
-
-extern void api_market_correct_price_single(csilk_ctx_t* c);
 
 void
 api_market_get_settings(csilk_ctx_t* c)

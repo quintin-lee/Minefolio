@@ -355,8 +355,9 @@ market_usecase_do_sync_user(void* pool, int64_t user_id, int* out_synced, int* o
                 synced++;
                 if ((!market_mock_enabled() || getenv("MINEFOLIO_MARKET_MOCK_HISTORY") != NULL) &&
                     portfolio_repo_count_asset_daily_pnl(pool, uid, aid) < 2) {
-                    mf_price_validation_backfill_asset(
-                        pool, uid, aid, NULL, NULL, 365, false, false, NULL, NULL, NULL, NULL, NULL, NULL);
+                    mf_price_backfill_opts_t opts = {
+                        .days = 365, .sync_fx = false, .force_correct = false};
+                    mf_price_validation_backfill_asset(pool, uid, aid, &opts, NULL, NULL);
                 }
             } else {
                 failed++;
@@ -940,22 +941,20 @@ market_usecase_backfill_asset_history(void*                    pool,
     char sym[64] = {0};
     char eff_start[16] = {0};
     char eff_end[16] = {0};
-    if (mf_price_validation_backfill_asset(pool,
-                                           user_id,
-                                           asset_id,
-                                           start_date,
-                                           end_date,
-                                           days,
-                                           true,
-                                           force_correct,
-                                           &bars_fetched,
-                                           &days_rebuilt,
-                                           sym,
-                                           eff_start,
-                                           eff_end,
-                                           out_res) != 0) {
+    mf_price_backfill_opts_t opts = {.start_date = start_date,
+                                     .end_date = end_date,
+                                     .days = days,
+                                     .sync_fx = true,
+                                     .force_correct = force_correct};
+    mf_price_backfill_result_t result = {0};
+    if (mf_price_validation_backfill_asset(pool, user_id, asset_id, &opts, &result, out_res) != 0) {
         return -1;
     }
+    bars_fetched = result.bars_fetched;
+    days_rebuilt = result.days_rebuilt;
+    snprintf(sym, sizeof(sym), "%s", result.symbol);
+    snprintf(eff_start, sizeof(eff_start), "%s", result.start);
+    snprintf(eff_end, sizeof(eff_end), "%s", result.end);
 
     csilk_json_t* obj = csilk_json_object();
     csilk_json_add_number(obj, "asset_id", (double)asset_id);
@@ -1049,25 +1048,18 @@ market_usecase_backfill_all_history(void*                    pool,
             mf_async_task_update_progress(pool, task_id, pct, msg);
         }
 
-        int                     bf = 0, dr = 0;
         market_usecase_result_t sub_res = {0};
-        if (mf_price_validation_backfill_asset(pool,
-                                               user_id,
-                                               aid,
-                                               start_date,
-                                               end_date,
-                                               days,
-                                               false,
-                                               false,
-                                               &bf,
-                                               &dr,
-                                               NULL,
-                                               NULL,
-                                               NULL,
-                                               &sub_res) == 0) {
+        mf_price_backfill_opts_t sub_opts = {.start_date = start_date,
+                                             .end_date = end_date,
+                                             .days = days,
+                                             .sync_fx = false,
+                                             .force_correct = false};
+        mf_price_backfill_result_t sub_result = {0};
+        if (mf_price_validation_backfill_asset(
+                pool, user_id, aid, &sub_opts, &sub_result, &sub_res) == 0) {
             processed++;
-            total_bars += bf;
-            total_days += dr;
+            total_bars += sub_result.bars_fetched;
+            total_days += sub_result.days_rebuilt;
         } else {
             failed++;
         }
