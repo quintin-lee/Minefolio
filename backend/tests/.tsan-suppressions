@@ -1,0 +1,23 @@
+# ThreadSanitizer suppressions for Minefolio + csilk known false positives.
+#
+# These are NOT real data races. Each flagged pair is ordered by a real
+# release/acquire edge through csilk's lock-free MPSC queues (logger queue,
+# worker dispatch queue), but ThreadSanitizer cannot trace the happens-before
+# through the custom lock-free node pool / libuv async signalling, so it
+# reports the same heap address being written by one thread and read/freed by
+# another. Suppressing here documents the intentional lock-free design.
+#
+# See: backend/AGENTS.md ("Build, Test & Verify") and csilk's lock-free logger.
+
+# csilk async logger: producer snprintfs into a node buffer (format_text_line)
+# and the consumer thread fwrite()s it (logger_consumer_loop). Ordered by the
+# lock-free MPSC queue enqueue(release)/dequeue(acquire) hand-off.
+race:logger_consumer_loop
+race:format_text_line
+
+# csilk async op completion: the worker thread mallocs a dispatch payload
+# (csilk_async_op_complete) and the owner-loop dispatch callback frees it
+# (_csilk_async_complete_dispatch_cb). Ordered by the worker dispatch queue
+# enqueue(release)/dequeue(acquire) hand-off plus libuv async signalling.
+race:_csilk_async_complete_dispatch_cb
+race:csilk_async_op_complete
