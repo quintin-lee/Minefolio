@@ -167,3 +167,39 @@ jobs:
           done < <(../scripts/test.sh list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//')
           # Deliberately slow suite: keep it out of the local fast list.
           ./tests/test_ai_loop_hardening.sh
+
+  backend-tsan:
+    name: Backend ThreadSanitizer Concurrency Tests
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          for f in /etc/apt/sources.list.d/*; do
+            if [ -f "$f" ] && grep -q "packages.microsoft.com" "$f"; then
+              sudo rm -f "$f"
+            fi
+          done
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends \
+            build-essential gcc-14 g++-14 cmake pkg-config \
+            libuv1-dev libyaml-dev libsqlite3-dev libssl-dev \
+            libcurl4-openssl-dev zlib1g-dev sqlite3 curl python3 nodejs jq libcmocka-dev
+
+      - name: Build backend with ThreadSanitizer
+        run: |
+          cd backend
+          CC=gcc-14 CXX=g++-14 cmake -B build-tsan -G "Unix Makefiles" \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMINEFOLIO_TSAN=ON
+          JOBS=$(($(nproc) / 2)); [ "$JOBS" -lt 1 ] && JOBS=1
+          cmake --build build-tsan --parallel "$JOBS"
+
+      - name: Run multithreaded CTest unit suites under TSan
+        env:
+          TSAN_OPTIONS: "halt_on_error=1:second_deadlock_stack=1"
+        run: |
+          ctest --test-dir backend/build-tsan --output-on-failure -j2 \
+            -R "^(test_token_version_cache|test_async_task_manager|test_scheduler_engine|test_scheduler_idle_sleep|test_scheduler_channel|test_im_push_outbox|test_summary_worker_pool|test_ai_parallel_tools|test_wal_checkpoint|test_db_backup|test_tx_scope_nesting)$"

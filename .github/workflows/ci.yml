@@ -29,6 +29,9 @@ jobs:
       - name: Verify Integration Test Manifest
         run: ./scripts/check_test_manifest.sh
 
+      - name: Verify 800-Line Ratchet
+        run: ./scripts/check_line_limits.sh
+
       - name: Verify YAML and shell syntax
         run: |
           python3 - <<'PY'

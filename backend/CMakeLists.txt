@@ -42,6 +42,7 @@ FetchContent_MakeAvailable(csilk)
 # Opt-in sanitizer build for dev (default flags untouched):
 #   cmake -S backend -B backend/build-asan -DMINEFOLIO_SANITIZE=ON
 option(MINEFOLIO_SANITIZE "Build with AddressSanitizer + UBSan" OFF)
+option(MINEFOLIO_TSAN "Build with ThreadSanitizer" OFF)
 option(MINEFOLIO_COVERAGE "Build with gcov line/branch coverage instrumentation" OFF)
 set(MINEFOLIO_ASAN_RSS_LIMIT_MB "2048" CACHE STRING "Hard RSS limit (MB) for ASan test binaries")
 
@@ -68,6 +69,9 @@ if(MINEFOLIO_COVERAGE)
     add_compile_options(-O0 -g --coverage)
     add_link_options(--coverage)
 endif()
+if(MINEFOLIO_SANITIZE AND MINEFOLIO_TSAN)
+    message(FATAL_ERROR "MINEFOLIO_SANITIZE and MINEFOLIO_TSAN cannot be enabled simultaneously")
+endif()
 if(MINEFOLIO_SANITIZE)
     add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -g)
     add_link_options(-fsanitize=address,undefined)
@@ -78,6 +82,10 @@ if(MINEFOLIO_SANITIZE)
     )
 else()
     file(REMOVE "${CMAKE_BINARY_DIR}/CTestCustom.cmake")
+endif()
+if(MINEFOLIO_TSAN)
+    add_compile_options(-fsanitize=thread -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=thread)
 endif()
 
 # Find libpq for PostgreSQL support
@@ -596,6 +604,9 @@ add_dependencies(test_tx_transfer_usecases copy_assets)
 
 add_minefolio_unit_test(test_core_repositories tests/unit/test_core_repositories.c test_db_setup)
 add_dependencies(test_core_repositories copy_assets)
+
+add_minefolio_unit_test(test_migration_upgrade_path tests/unit/test_migration_upgrade_path.c)
+add_dependencies(test_migration_upgrade_path copy_assets)
 
 add_executable(test_user_purge
     tests/unit/test_user_purge.c
