@@ -254,6 +254,13 @@ register_ai_memory_routes(csilk_app_t* app)
                        NULL,
                        "Check stale and cold memories",
                        "Verifies linked entities and identifies unhit old fact memories");
+    csilk_app_post_ext(app,
+                       "/api/ai/memories/consolidate",
+                       api_ai_memories_consolidate_handler,
+                       NULL,
+                       NULL,
+                       "Consolidate AI user memories",
+                       "Runs time-decay archival, candidate expiry cleanup, and duplicate merging");
     csilk_app_get_ext(app,
                       "/api/ai/memories/vector/status",
                       api_ai_memories_vector_status_handler,

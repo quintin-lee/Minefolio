@@ -47,6 +47,7 @@ void api_ai_memories_export_handler(csilk_ctx_t* c);
 void api_ai_memories_import_handler(csilk_ctx_t* c);
 void api_ai_memories_distill_handler(csilk_ctx_t* c);
 void api_ai_memories_check_stale_handler(csilk_ctx_t* c);
+void api_ai_memories_consolidate_handler(csilk_ctx_t* c);
 
 void api_budgets_list_handler(csilk_ctx_t* c);
 void api_budgets_upsert_handler(csilk_ctx_t* c);

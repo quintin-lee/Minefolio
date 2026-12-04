@@ -256,6 +256,11 @@ int mf_memory_usecase_consolidate(void*          pool,
                                   char*          out_msg,
                                   size_t         msg_sz);
 
+/**
+ * @brief 后台周期维护入口：每 24 小时节流扫描活跃/候选用户并执行一次衰减与合并
+ */
+void mf_memory_usecase_run_scheduled_consolidation(void* pool);
+
 #ifdef __cplusplus
 }
 #endif

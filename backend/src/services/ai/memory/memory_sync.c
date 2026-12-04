@@ -228,8 +228,7 @@ execute_task_http_only(const sync_task_t* t, sync_completion_t* out_comp)
         return;
     }
 
-    int urc =
-        mf_vector_store_upsert_point(&t->vcfg, point_id, vec, dim, pjson, err, sizeof(err));
+    int urc = mf_vector_store_upsert_point(&t->vcfg, point_id, vec, dim, pjson, err, sizeof(err));
     free(vec);
     csilk_json_free(pjson);
 
@@ -249,12 +248,10 @@ execute_task_http_only(const sync_task_t* t, sync_completion_t* out_comp)
 static bool
 tasks_batch_compatible(const sync_task_t* a, const sync_task_t* b)
 {
-    return a && b && a->memory_id > 0 && b->memory_id > 0 &&
-           strcmp(a->op, "upsert") == 0 && strcmp(b->op, "upsert") == 0 &&
-           strcmp(a->vcfg.endpoint, b->vcfg.endpoint) == 0 &&
+    return a && b && a->memory_id > 0 && b->memory_id > 0 && strcmp(a->op, "upsert") == 0 &&
+           strcmp(b->op, "upsert") == 0 && strcmp(a->vcfg.endpoint, b->vcfg.endpoint) == 0 &&
            strcmp(a->vcfg.collection, b->vcfg.collection) == 0 &&
-           strcmp(a->ep.base_url, b->ep.base_url) == 0 &&
-           strcmp(a->ep.model, b->ep.model) == 0;
+           strcmp(a->ep.base_url, b->ep.base_url) == 0 && strcmp(a->ep.model, b->ep.model) == 0;
 }
 
 static void
@@ -286,7 +283,8 @@ execute_upsert_batch(sync_task_t* const* batch, size_t count, sync_completion_t*
             if (pjson) {
                 csilk_json_free(pjson);
             }
-            snprintf(out_comps[i].error_msg, sizeof(out_comps[i].error_msg), "invalid outbox payload");
+            snprintf(
+                out_comps[i].error_msg, sizeof(out_comps[i].error_msg), "invalid outbox payload");
             continue;
         }
         const char* raw_title = csilk_json_get_string(pjson, "title");
@@ -298,7 +296,8 @@ execute_upsert_batch(sync_task_t* const* batch, size_t count, sync_completion_t*
             raw_content ? raw_content : "", safe_content, sizeof(safe_content));
         if (!safe_content[0]) {
             csilk_json_free(pjson);
-            snprintf(out_comps[i].error_msg, sizeof(out_comps[i].error_msg), "empty memory content");
+            snprintf(
+                out_comps[i].error_msg, sizeof(out_comps[i].error_msg), "empty memory content");
             continue;
         }
         char embed_text[768];
@@ -359,7 +358,8 @@ execute_upsert_batch(sync_task_t* const* batch, size_t count, sync_completion_t*
             for (size_t k = 0; k < vcnt; k++) {
                 size_t idx = valid_map[k];
                 out_comps[idx].success = true;
-                snprintf(out_comps[idx].model, sizeof(out_comps[idx].model), "%s", batch[0]->ep.model);
+                snprintf(
+                    out_comps[idx].model, sizeof(out_comps[idx].model), "%s", batch[0]->ep.model);
                 out_comps[idx].dim = (int)dim;
             }
         } else {
@@ -767,6 +767,7 @@ ai_memory_sync_maintenance(void* pool)
             csilk_json_free(users);
         }
     }
+    mf_memory_usecase_run_scheduled_consolidation(pool);
     return (int)archived;
 }
 

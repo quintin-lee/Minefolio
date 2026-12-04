@@ -5,9 +5,11 @@
 #include "services/ai/memory/memory_merge.h"
 #include "services/ai/memory/memory_ranker.h"
 #include "services/ai/memory/memory_sync.h"
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define FACT_DECAY_ARCHIVE_DAYS 90.0
 #define PREF_DECAY_ARCHIVE_DAYS 180.0
@@ -243,4 +245,44 @@ mf_memory_usecase_consolidate(void*          pool,
     *out_data = resp;
     set_err(out_code, out_msg, msg_sz, 0, "ok");
     return 0;
+}
+
+void
+mf_memory_usecase_run_scheduled_consolidation(void* pool)
+{
+    if (!pool) {
+        return;
+    }
+    static pthread_mutex_t s_consolidate_lock = PTHREAD_MUTEX_INITIALIZER;
+    static time_t          s_last_consolidate_sweep = 0;
+    time_t                 now = time(NULL);
+    bool                   do_sweep = false;
+
+    pthread_mutex_lock(&s_consolidate_lock);
+    if (s_last_consolidate_sweep == 0 || (now - s_last_consolidate_sweep) >= 86400) {
+        s_last_consolidate_sweep = now;
+        do_sweep = true;
+    }
+    pthread_mutex_unlock(&s_consolidate_lock);
+    if (!do_sweep) {
+        return;
+    }
+
+    csilk_json_t* users = mf_ai_memory_repo_list_consolidation_users(pool, 32);
+    if (users && csilk_json_is_array(users)) {
+        size_t un = csilk_json_array_size(users);
+        for (size_t i = 0; i < un; i++) {
+            int64_t uid = db_get_int(csilk_json_array_get(users, i), "user_id");
+            if (uid > 0) {
+                csilk_json_t* cr = NULL;
+                if (mf_memory_usecase_consolidate(pool, uid, false, &cr, NULL, NULL, 0) == 0 &&
+                    cr) {
+                    csilk_json_free(cr);
+                }
+            }
+        }
+    }
+    if (users) {
+        csilk_json_free(users);
+    }
 }

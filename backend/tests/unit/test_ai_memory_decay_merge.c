@@ -532,6 +532,106 @@ test_decay_and_candidate_archival(csilk_db_pool_t* pool)
     csilk_json_free(ob);
 }
 
+static void
+test_maintenance_consolidation_and_dry_run(csilk_db_pool_t* pool)
+{
+    printf("Testing maintenance 24h consolidation & dry_run isolation...\n");
+
+    assert(csilk_db_exec(pool,
+                         "INSERT INTO users (id, username, password, role) "
+                         "VALUES (4, 'dave', 'h', 'user')") == 0);
+    int64_t f_old = 0, p_a = 0, p_b = 0;
+    assert(mf_ai_memory_repo_upsert_ex(pool,
+                                       4,
+                                       0,
+                                       "fact",
+                                       "m_maint_old",
+                                       "陈旧事实",
+                                       "一百天前的单次消费备注记录",
+                                       "ai",
+                                       0,
+                                       1,
+                                       "active",
+                                       0,
+                                       NULL,
+                                       0,
+                                       &f_old) == 0);
+    set_mem_age_and_hits(pool, f_old, 100, 0);
+    assert(mf_ai_memory_repo_upsert_ex(pool,
+                                       4,
+                                       0,
+                                       "preference",
+                                       "m_maint_pa",
+                                       "记账习惯一",
+                                       "默认记录消费时备注商家名称",
+                                       "ai",
+                                       0,
+                                       1,
+                                       "active",
+                                       0,
+                                       NULL,
+                                       0,
+                                       &p_a) == 0);
+    assert(mf_ai_memory_repo_upsert_ex(pool,
+                                       4,
+                                       0,
+                                       "preference",
+                                       "m_maint_pb",
+                                       "记账习惯二",
+                                       "默认记录消费时备注商家名称与地点",
+                                       "ai",
+                                       0,
+                                       1,
+                                       "active",
+                                       0,
+                                       NULL,
+                                       0,
+                                       &p_b) == 0);
+
+    csilk_json_t* ob_before = mf_ai_memory_outbox_fetch_pending(pool, 128);
+    size_t        ob_cnt_before = ob_before ? csilk_json_array_size(ob_before) : 0;
+    if (ob_before) {
+        csilk_json_free(ob_before);
+    }
+
+    csilk_json_t* dry_resp = NULL;
+    int           code = 0;
+    char          msg[128] = {0};
+    assert(mf_memory_usecase_consolidate(pool, 4, true, &dry_resp, &code, msg, sizeof(msg)) == 0);
+    assert(dry_resp != NULL);
+    assert(db_get_int(dry_resp, "decayed_count") == 1);
+    assert(db_get_int(dry_resp, "merged_clusters") == 1);
+    csilk_json_free(dry_resp);
+
+    csilk_json_t* r_fold = mf_ai_memory_repo_get(pool, 4, f_old);
+    csilk_json_t* r_pa = mf_ai_memory_repo_get(pool, 4, p_a);
+    assert(r_fold && strcmp(csilk_json_get_string(r_fold, "status"), "active") == 0);
+    assert(r_pa && strcmp(csilk_json_get_string(r_pa, "status"), "active") == 0);
+    csilk_json_free(r_fold);
+    csilk_json_free(r_pa);
+
+    csilk_json_t* ob_after_dry = mf_ai_memory_outbox_fetch_pending(pool, 128);
+    size_t        ob_cnt_dry = ob_after_dry ? csilk_json_array_size(ob_after_dry) : 0;
+    if (ob_after_dry) {
+        csilk_json_free(ob_after_dry);
+    }
+    assert(ob_cnt_dry == ob_cnt_before);
+
+    assert(ai_memory_sync_maintenance(pool) >= 0);
+
+    r_fold = mf_ai_memory_repo_get(pool, 4, f_old);
+    r_pa = mf_ai_memory_repo_get(pool, 4, p_a);
+    csilk_json_t* r_pb = mf_ai_memory_repo_get(pool, 4, p_b);
+    assert(r_fold && strcmp(csilk_json_get_string(r_fold, "status"), "archived") == 0);
+    assert(strcmp(csilk_json_get_string(r_fold, "archive_reason"), "decay_unused") == 0);
+    assert(r_pa && strcmp(csilk_json_get_string(r_pa, "status"), "archived") == 0);
+    assert(strcmp(csilk_json_get_string(r_pa, "archive_reason"), "merged_duplicate") == 0);
+    assert(r_pb && strcmp(csilk_json_get_string(r_pb, "status"), "active") == 0);
+    csilk_json_free(r_fold);
+    csilk_json_free(r_pa);
+    csilk_json_free(r_pb);
+}
+
 int
 main(void)
 {
@@ -543,6 +643,7 @@ main(void)
     test_repo_archive_meta_and_restore(pool);
     test_continuous_decay_scoring(pool);
     test_decay_and_candidate_archival(pool);
+    test_maintenance_consolidation_and_dry_run(pool);
 
     ai_memory_distill_pool_shutdown();
     ai_memory_sync_shutdown();
