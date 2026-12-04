@@ -85,6 +85,12 @@ When adding a suite, decide its group in `scripts/test.sh`, then run `./scripts/
 
 Unit/CLI targets are declared in `backend/CMakeLists.txt` and cover financial core, ledger engine + checkpoint rebuild, domain rules, SQL builder, user purge, CLI, migration engine, AI runtime/policy/nonces/batch confirmation, MCP client/pool/risk, FX semantics, portfolio PnL alignment, scheduler, RBAC, async tasks, and backup. Always run them through the isolated runner (see below), never bare `ctest`.
 
+### cmocka-backed unit tests
+
+New unit tests — and existing tests being migrated, starting with `infrastructure/repositories/` coverage — use the lightweight [cmocka](https://cmocka.org/) framework (Apache-2.0; CI installs `libcmocka-dev`). Include `tests/unit/cmocka_compat.h` for the named assertions (`CHECK`, `CHECK_INT_EQUALS`, `CHECK_STRING_EQUAL`, `CHECK_NOT_NULL`, …) and register the target with `add_cmocka_test()` instead of a bare `add_test()`. A failing assertion prints the case name, file and line, unwinds only the current case, and still runs the rest of the group; CTest sees a non-zero exit code.
+
+`MINEFOLIO_CMOCKA` controls discovery: `AUTO` (default) enables cmocka tests when pkg-config finds the library and skips them otherwise; `ON` makes it a hard requirement; `OFF` skips them. The fallback keeps builds without the dev package unchanged. `add_cmocka_test()` is ASan-compatible — the same targets run in the sanitizer workflow.
+
 ## Memory-Isolated Build & Testing (MANDATORY Locally)
 
 **Rule: 本机编译与测试必须通过 `backend/tests/run_isolated.sh` 执行（cgroups v2 `systemd-run` 内存隔离 + ASan RSS 上限），禁止裸跑 `cmake --build ... --parallel` / `ctest` 不限并行、不限内存**——本机构建/ASan 测试曾导致主机内存不足。若环境不支持 cgroups v2（helper 自动降级为 `none`），至少显式限制并行度（`-j 4`）。

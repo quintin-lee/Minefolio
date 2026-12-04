@@ -35,7 +35,7 @@ jobs:
           sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends \
             build-essential gcc-14 g++-14 cmake pkg-config \
             libuv1-dev libyaml-dev libsqlite3-dev libssl-dev \
-            libcurl4-openssl-dev zlib1g-dev sqlite3 curl python3 nodejs jq
+            libcurl4-openssl-dev zlib1g-dev sqlite3 curl python3 nodejs jq libcmocka-dev
 
       - name: Build backend with ASan & UBSan
         env:
@@ -131,7 +131,7 @@ jobs:
             build-essential gcc-14 g++-14 cmake pkg-config \
             libuv1-dev libyaml-dev libsqlite3-dev libssl-dev \
             libcurl4-openssl-dev zlib1g-dev sqlite3 curl python3 \
-            libpq-dev postgresql-client nodejs jq
+            libpq-dev postgresql-client nodejs jq libcmocka-dev
 
       - name: Build backend with PostgreSQL support & ASan + UBSan
         env:

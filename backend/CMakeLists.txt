@@ -44,6 +44,26 @@ FetchContent_MakeAvailable(csilk)
 option(MINEFOLIO_SANITIZE "Build with AddressSanitizer + UBSan" OFF)
 option(MINEFOLIO_COVERAGE "Build with gcov line/branch coverage instrumentation" OFF)
 set(MINEFOLIO_ASAN_RSS_LIMIT_MB "2048" CACHE STRING "Hard RSS limit (MB) for ASan test binaries")
+
+# cmocka-backed unit tests. AUTO uses cmocka when pkg-config finds it (CI
+# installs libcmocka-dev); ON makes it mandatory; OFF skips those targets so
+# builds without the dependency stay unchanged.
+set(MINEFOLIO_CMOCKA "AUTO" CACHE STRING "cmocka unit tests: AUTO / ON / OFF")
+set_property(CACHE MINEFOLIO_CMOCKA PROPERTY STRINGS AUTO ON OFF)
+set(MINEFOLIO_HAVE_CMOCKA OFF)
+if(NOT MINEFOLIO_CMOCKA STREQUAL "OFF")
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(CMOCKA QUIET cmocka)
+    endif()
+    if(CMOCKA_FOUND)
+        set(MINEFOLIO_HAVE_CMOCKA ON)
+    elseif(MINEFOLIO_CMOCKA STREQUAL "ON")
+        message(FATAL_ERROR "MINEFOLIO_CMOCKA=ON but cmocka was not found via pkg-config")
+    else()
+        message(STATUS "cmocka not found — skipping cmocka-backed unit tests (AUTO)")
+    endif()
+endif()
 if(MINEFOLIO_COVERAGE)
     add_compile_options(-O0 -g --coverage)
     add_link_options(--coverage)
@@ -241,6 +261,28 @@ function(add_financial_unit_test test_target test_source)
     add_minefolio_unit_test(${test_target} ${test_source})
 endfunction()
 
+# cmocka-based unit test with the same CTest failure semantics as other suites:
+# a non-zero cmocka_run_group_tests() result fails the ctest entry. Skipped
+# entirely when cmocka is unavailable (MINEFOLIO_CMOCKA=AUTO/OFF).
+function(add_cmocka_test test_target test_source)
+    if(NOT MINEFOLIO_HAVE_CMOCKA)
+        return()
+    endif()
+    add_executable(${test_target} ${test_source})
+    target_compile_options(${test_target} PRIVATE -UNDEBUG)
+    target_include_directories(${test_target} PRIVATE
+        ${CMOCKA_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit
+    )
+    target_link_directories(${test_target} PRIVATE ${CMOCKA_LIBRARY_DIRS})
+    target_link_libraries(${test_target} PRIVATE minefolio_core ${CMOCKA_LIBRARIES} ${ARGN})
+    set_target_properties(${test_target} PROPERTIES
+        BUILD_RPATH "${CMOCKA_LIBRARY_DIRS}"
+    )
+    add_test(NAME ${test_target} COMMAND ${test_target}
+             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+endfunction()
+
 add_financial_unit_test(test_currency tests/unit/test_currency.c)
 add_financial_unit_test(test_decimal tests/unit/test_decimal.c)
 add_financial_unit_test(test_money tests/unit/test_money.c)
@@ -372,7 +414,8 @@ target_compile_options(test_domain_multi_currency PRIVATE -UNDEBUG)
 target_link_libraries(test_domain_multi_currency PRIVATE m)
 add_test(NAME test_domain_multi_currency COMMAND test_domain_multi_currency)
 
-add_minefolio_unit_test(test_database_repository tests/unit/test_database_repository.c)
+add_cmocka_test(test_database_repository tests/unit/test_database_repository.c)
+add_cmocka_test(test_cmocka_smoke tests/unit/test_cmocka_smoke.c)
 
 add_minefolio_unit_test(test_skill_repository tests/unit/test_skill_repository.c)
 add_dependencies(test_skill_repository copy_assets)
