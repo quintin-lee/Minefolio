@@ -1,5 +1,8 @@
 <template>
-  <div v-loading="loading" class="dashboard-mobile">
+  <div
+    v-loading="loading && (summary.total_assets !== 0 || recent.length > 0)"
+    class="dashboard-mobile"
+  >
     <div class="page-header">
       <div class="brand-title">
         <AppLogo :size="24" :with-text="false" />
@@ -43,33 +46,48 @@
       </button>
     </div>
 
-    <div class="kpi-row">
-      <div class="kpi-card green hero-kpi">
-        <span>净资产</span><b class="mf-amount-mask">{{ formatCurrency(summary.net_worth) }}</b>
+    <CardGridSkeleton
+      v-if="
+        loading &&
+        recent.length === 0 &&
+        summary.total_assets === 0 &&
+        summary.total_liabilities === 0
+      "
+      variant="metrics"
+      :count="4"
+    />
+    <template v-else>
+      <div class="kpi-row">
+        <div class="kpi-card green hero-kpi">
+          <span>净资产</span
+          ><b class="mf-amount-mask tabular-nums">{{ formatCurrency(animNetWorth) }}</b>
+        </div>
+        <div class="kpi-card cyan">
+          <span>总资产</span
+          ><b class="mf-amount-mask tabular-nums">{{ formatCurrency(animTotalAssets) }}</b>
+        </div>
+        <div class="kpi-card red">
+          <span>总负债</span
+          ><b class="mf-amount-mask tabular-nums">{{ formatCurrency(animTotalLiabilities) }}</b>
+        </div>
       </div>
-      <div class="kpi-card cyan">
-        <span>总资产</span><b class="mf-amount-mask">{{ formatCurrency(summary.total_assets) }}</b>
-      </div>
-      <div class="kpi-card red">
-        <span>总负债</span
-        ><b class="mf-amount-mask">{{ formatCurrency(Math.abs(summary.total_liabilities)) }}</b>
-      </div>
-    </div>
 
-    <h3 class="section-title">本月收支</h3>
-    <div class="mini-row">
-      <div>
-        <span>收入</span
-        ><b class="income mf-amount-mask">{{ formatCurrency(month?.total_income ?? 0) }}</b>
+      <h3 class="section-title">本月收支</h3>
+      <div class="mini-row">
+        <div>
+          <span>收入</span
+          ><b class="income mf-amount-mask tabular-nums">{{ formatCurrency(animMonthIncome) }}</b>
+        </div>
+        <div>
+          <span>支出</span
+          ><b class="expense mf-amount-mask tabular-nums">{{ formatCurrency(animMonthExpense) }}</b>
+        </div>
+        <div>
+          <span>结余</span
+          ><b class="mf-amount-mask tabular-nums">{{ formatCurrency(animMonthBalance) }}</b>
+        </div>
       </div>
-      <div>
-        <span>支出</span
-        ><b class="expense mf-amount-mask">{{ formatCurrency(month?.total_expense ?? 0) }}</b>
-      </div>
-      <div>
-        <span>结余</span><b class="mf-amount-mask">{{ formatCurrency(month?.balance ?? 0) }}</b>
-      </div>
-    </div>
+    </template>
 
     <div v-if="assetTrend?.labels?.length" class="chart-card">
       <div class="chart-card-head">
@@ -90,7 +108,13 @@
     </div>
 
     <h3 class="section-title">最近记录</h3>
-    <div v-if="recent.length === 0 && !loading" class="empty-state">暂无交易记录</div>
+    <EmptyState
+      v-if="recent.length === 0 && !loading"
+      compact
+      icon="ph:receipt-duotone"
+      title="暂无交易记录"
+      description="点击上方扫票记账或前往收支页记录第一笔账单"
+    />
     <div v-for="e in recent" :key="e.id" class="record-card" @click="$router.push('/m/expenses')">
       <span class="cat">{{ e.category_name || '未分类' }}</span>
       <span :class="[e.expense_type === 'income' ? 'income' : 'expense', 'mf-amount-mask']">
@@ -115,9 +139,12 @@ import { query, rowsFrom } from '@/db/local'
 import { loadViewCache, saveViewCache } from '@/composables/mobile/useViewCache'
 import { formatCurrency } from '@/utils/format'
 import AppLogo from '@/components/AppLogo.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 import AssetTrendLine from '@/components/AssetTrendLine.vue'
 import AssetBreakdownPie from '@/components/AssetBreakdownPie.vue'
 import ReceiptScannerModal from '@/components/ReceiptScannerModal.vue'
+import { useCountUp } from '@/composables/useCountUp'
 import type { Summary, DailyExpense, ExpenseMonthly } from '@/types'
 
 const ledgerStore = useLedgerStore()
@@ -134,6 +161,13 @@ const pendingDcaCount = ref(0)
 const assetTrend = ref<AssetTrend | null>(null)
 const loading = ref(false)
 const scannerOpen = ref(false)
+
+const animNetWorth = useCountUp(() => summary.value.net_worth)
+const animTotalAssets = useCountUp(() => summary.value.total_assets)
+const animTotalLiabilities = useCountUp(() => Math.abs(summary.value.total_liabilities))
+const animMonthIncome = useCountUp(() => month.value?.total_income ?? 0)
+const animMonthExpense = useCountUp(() => month.value?.total_expense ?? 0)
+const animMonthBalance = useCountUp(() => month.value?.balance ?? 0)
 
 const assetBreakdownData = computed(() => {
   const rows = (summary.value.category_breakdown ?? []).filter((r) => Number(r.value) > 0)
@@ -465,11 +499,5 @@ onMounted(loadDashboard)
 }
 .expense {
   color: var(--mf-expense);
-}
-.empty-state {
-  text-align: center;
-  color: var(--mf-text-muted);
-  padding: 20px 0;
-  font-size: 13px;
 }
 </style>

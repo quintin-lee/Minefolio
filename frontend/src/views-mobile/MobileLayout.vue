@@ -15,7 +15,11 @@
       </div>
     </header>
     <main class="mobile-content" :class="{ 'full-bleed': route.meta.fullBleed }">
-      <router-view :key="routerViewKey" />
+      <router-view v-slot="{ Component, route: viewRoute }">
+        <transition name="mf-page" mode="out-in">
+          <component :is="Component" :key="`${routerViewKey}-${viewRoute.fullPath}`" />
+        </transition>
+      </router-view>
     </main>
     <nav class="tab-bar">
       <button
@@ -151,6 +155,8 @@ function go(tab: { prefix: string }) {
   padding-left: calc(14px + env(safe-area-inset-left));
   padding-right: calc(14px + env(safe-area-inset-right));
   background: var(--mf-surface);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--mf-border);
   flex-shrink: 0;
   z-index: var(--mf-z-header, 20);
@@ -207,6 +213,8 @@ function go(tab: { prefix: string }) {
   height: calc(56px + env(safe-area-inset-bottom));
   display: flex;
   background: var(--mf-surface);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border-top: 1px solid var(--mf-border);
   padding-bottom: env(safe-area-inset-bottom);
   padding-left: env(safe-area-inset-left);
@@ -214,6 +222,7 @@ function go(tab: { prefix: string }) {
   box-sizing: border-box;
 }
 .tab-item {
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 44px;
@@ -247,8 +256,22 @@ function go(tab: { prefix: string }) {
 .tab-item.active {
   color: var(--mf-primary);
 }
+.tab-item.active::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 24px;
+  height: 2.5px;
+  border-radius: 0 0 2px 2px;
+  background: linear-gradient(90deg, var(--mf-primary), var(--mf-accent));
+}
 .tab-item.active .tab-icon {
   transform: scale(1.12);
   filter: drop-shadow(0 0 5px var(--mf-primary-light));
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-item.active .tab-icon {
+    transform: none;
+  }
 }
 </style>
