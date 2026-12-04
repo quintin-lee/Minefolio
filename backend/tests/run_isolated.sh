@@ -28,6 +28,9 @@ usage() {
   -j, --jobs <N>           覆盖构建/CTest 并行度 (默认 4，避免 32 核并发拉爆内存)
   --rss <MB>               覆盖 ASAN hard_rss_limit_mb (默认 2048)
   -h, --help               显示帮助
+
+环境变量:
+  SINGLE_SUITE_TIMEOUT_SECS  integration 模式下单个测试脚本超时秒数 (默认 180)
 EOF
 }
 
@@ -103,7 +106,12 @@ case "$MODE" in
     export MINEFOLIO_BUILD_DIR="$BUILD_DIR"
     export MINEFOLIO_TEST_MEM_MAX="${MEM_OVERRIDE:-${MINEFOLIO_TEST_MEM_MAX:-2G}}"
     export MINEFOLIO_TEST_SWAP_MAX="${MINEFOLIO_TEST_SWAP_MAX:-0}"
-    echo "== [Isolated Integration] build=$BUILD_DIR mem=$MINEFOLIO_TEST_MEM_MAX swap=$MINEFOLIO_TEST_SWAP_MAX rss=${MINEFOLIO_ASAN_RSS_LIMIT_MB:-2048}MB =="
+    SINGLE_SUITE_TIMEOUT_SECS="${SINGLE_SUITE_TIMEOUT_SECS:-180}"
+    case "$SINGLE_SUITE_TIMEOUT_SECS" in
+      ''|*[!0-9]*) echo "[integration] invalid SINGLE_SUITE_TIMEOUT_SECS; using 180" >&2; SINGLE_SUITE_TIMEOUT_SECS=180 ;;
+    esac
+    [ "$SINGLE_SUITE_TIMEOUT_SECS" -gt 0 ] || SINGLE_SUITE_TIMEOUT_SECS=180
+    echo "== [Isolated Integration] build=$BUILD_DIR mem=$MINEFOLIO_TEST_MEM_MAX swap=$MINEFOLIO_TEST_SWAP_MAX rss=${MINEFOLIO_ASAN_RSS_LIMIT_MB:-2048}MB timeout=${SINGLE_SUITE_TIMEOUT_SECS}s =="
     SUITES=(
       test_link.sh
       test_2fa.sh
@@ -124,10 +132,28 @@ case "$MODE" in
       test_im_bot_instance.sh
       test_notifications.sh
     )
+    FAILURES=0
+    FAILED_SUITES=()
     for s in "${SUITES[@]}"; do
-      echo ">>> Running $s (isolated MemoryMax=$MINEFOLIO_TEST_MEM_MAX, MemorySwapMax=$MINEFOLIO_TEST_SWAP_MAX)..."
-      mf_run_isolated bash "$SCRIPT_DIR/$s"
+      echo ">>> Running $s (isolated MemoryMax=$MINEFOLIO_TEST_MEM_MAX, MemorySwapMax=$MINEFOLIO_TEST_SWAP_MAX, timeout=${SINGLE_SUITE_TIMEOUT_SECS}s)..."
+      if mf_run_isolated timeout -k 10s "$SINGLE_SUITE_TIMEOUT_SECS" bash "$SCRIPT_DIR/$s"; then
+        echo "<<< PASS $s"
+      else
+        rc=$?
+        if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+          echo "<<< TIMEOUT $s (rc=$rc, limit=${SINGLE_SUITE_TIMEOUT_SECS}s)" >&2
+        else
+          echo "<<< FAIL $s (rc=$rc)" >&2
+        fi
+        FAILED_SUITES+=("$s")
+        FAILURES=$((FAILURES + 1))
+      fi
     done
+    printf '\n[integration] %d suites, %d failed\n' "${#SUITES[@]}" "$FAILURES"
+    if [ "$FAILURES" -gt 0 ]; then
+      printf '[integration] failed suites: %s\n' "${FAILED_SUITES[*]}" >&2
+      exit 1
+    fi
     ;;
 
   *)

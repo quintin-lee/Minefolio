@@ -112,3 +112,4 @@ To prevent ASan/UBSan builds or runaway allocations in tests from exhausting hos
   ```
 
   Tunables: `-m/--mem <limit>` (cgroups MemoryMax, e.g. `2G`/`4G`), `-j/--jobs <N>` (default 4 on 32-core hosts), `--rss <MB>` (ASan `hard_rss_limit_mb`, default 2048); env `MINEFOLIO_TEST_MEM_MAX` / `MINEFOLIO_TEST_SWAP_MAX` override the scope limits.
+  `integration` mode wraps every suite in `timeout -k 10s $SINGLE_SUITE_TIMEOUT_SECS` (default `180`s). A timed-out or failed suite is marked `TIMEOUT`/`FAIL`, the remaining suites still run, and the command exits 1 if any suite failed — one hung script cannot block the whole mode.
