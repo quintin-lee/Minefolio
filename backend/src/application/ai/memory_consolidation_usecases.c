@@ -2,6 +2,7 @@
 #include "common/db.h"
 #include "infrastructure/repositories/ai_memory_repo_impl.h"
 #include "services/ai/memory/memory_distill.h"
+#include "services/ai/memory/memory_merge.h"
 #include "services/ai/memory/memory_ranker.h"
 #include "services/ai/memory/memory_sync.h"
 #include <stdio.h>
@@ -214,7 +215,20 @@ mf_memory_usecase_consolidate(void*          pool,
         return -1;
     }
 
-    if (!dry_run && decayed_count > 0) {
+    if (mf_memory_merge_run_for_user(pool,
+                                     user_id,
+                                     dry_run,
+                                     &merged_clusters,
+                                     &merged_archived_count,
+                                     archived_ids,
+                                     merges_arr) != 0) {
+        csilk_json_free(archived_ids);
+        csilk_json_free(merges_arr);
+        set_err(out_code, out_msg, msg_sz, 500, "相似记忆自动合并失败");
+        return -1;
+    }
+
+    if (!dry_run && (decayed_count > 0 || merged_archived_count > 0)) {
         ai_memory_sync_kick(pool);
     }
 

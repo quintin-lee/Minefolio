@@ -528,6 +528,9 @@ add_dependencies(test_ai_memory_retrieval_eval copy_assets)
 add_minefolio_unit_test(test_ai_memory_decay_merge tests/unit/test_ai_memory_decay_merge.c)
 add_dependencies(test_ai_memory_decay_merge copy_assets)
 
+add_minefolio_unit_test(test_ai_memory_auto_merge tests/unit/test_ai_memory_auto_merge.c)
+add_dependencies(test_ai_memory_auto_merge copy_assets)
+
 add_minefolio_unit_test(test_ai_write_tools tests/unit/test_ai_write_tools.c)
 add_dependencies(test_ai_write_tools copy_assets)
 
