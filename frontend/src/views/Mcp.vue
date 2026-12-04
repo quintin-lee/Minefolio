@@ -65,9 +65,14 @@
     </div>
 
     <!-- MCP Services Gallery -->
-    <div v-loading="loading" class="mcp-grid-container">
+    <div v-loading="loading && filteredServers.length > 0" class="mcp-grid-container">
       <div class="grid-scroll-area">
-        <div v-if="filteredServers.length > 0" class="mcp-grid">
+        <CardGridSkeleton
+          v-if="loading && filteredServers.length === 0"
+          variant="grid"
+          :count="6"
+        />
+        <div v-else-if="filteredServers.length > 0" class="mcp-grid">
           <McpCard
             v-for="server in filteredServers"
             :key="server.id"
@@ -84,11 +89,14 @@
           />
         </div>
 
-        <el-empty v-else-if="!loading" description="未检索到匹配的 MCP 服务" class="empty-state">
-          <template #extra>
-            <el-button type="primary" plain @click="openCreate">新建第一个 MCP 服务</el-button>
-          </template>
-        </el-empty>
+        <EmptyState
+          v-else-if="!loading"
+          icon="ph:plugs-connected-duotone"
+          title="未检索到匹配的 MCP 服务"
+          description="接入外部工具或数据源，让 AI 助手能够直接查询与执行操作"
+        >
+          <el-button type="primary" plain @click="openCreate">新建第一个 MCP 服务</el-button>
+        </EmptyState>
       </div>
 
       <div v-if="total > 0" class="pagination-bar">
@@ -126,6 +134,8 @@ import {
 } from '@/api/ai-mcp'
 import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 import McpCard from '@/components/mcp/McpCard.vue'
 import McpDialog from '@/components/mcp/McpDialog.vue'
 import McpToolsDrawer from '@/components/mcp/McpToolsDrawer.vue'

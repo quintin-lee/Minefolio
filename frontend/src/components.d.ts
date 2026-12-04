@@ -31,6 +31,7 @@ declare module 'vue' {
     AssetSheet: typeof import('./components/mobile/AssetSheet.vue')['default']
     AssetTrendLine: typeof import('./components/AssetTrendLine.vue')['default']
     BatchActionCard: typeof import('./components/BatchActionCard.vue')['default']
+    CardGridSkeleton: typeof import('./components/CardGridSkeleton.vue')['default']
     CashflowCalendar: typeof import('./components/CashflowCalendar.vue')['default']
     CashflowScheduleDialog: typeof import('./components/CashflowScheduleDialog.vue')['default']
     CategoryEditDialog: typeof import('./components/categories/CategoryEditDialog.vue')['default']

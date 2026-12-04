@@ -161,7 +161,12 @@
                     </template>
                   </el-table-column>
                   <template #empty>
-                    <el-empty description="暂无分类数据" :image-size="72" />
+                    <EmptyState
+                      compact
+                      icon="ph:folders-duotone"
+                      title="暂无分类数据"
+                      description="在左侧切换收支或资产维度，或点击右上角新增分类"
+                    />
                   </template>
                 </el-table>
               </div>
@@ -173,7 +178,7 @@
                   :page-sizes="[20, 50, 100]"
                   layout="total, sizes, prev, pager, next"
                   background
-                  small
+                  size="small"
                   @current-change="loadPageCategories"
                   @size-change="handlePageSizeChange"
                 />
@@ -207,6 +212,7 @@
 import { nextTick, ref } from 'vue'
 import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import TagManagerSection from '@/components/categories/TagManagerSection.vue'
 import CategoryEditDialog from '@/components/categories/CategoryEditDialog.vue'
 import { assetTypeLabel, categoryTypeLabel, defaultCategoryIcon } from '@/utils/category-icons'

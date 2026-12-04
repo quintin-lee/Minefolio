@@ -73,9 +73,10 @@
     </div>
 
     <!-- Skills Gallery -->
-    <div v-loading="loading" class="skills-grid-container">
+    <div v-loading="loading && filteredSkills.length > 0" class="skills-grid-container">
       <div class="grid-scroll-area">
-        <div v-if="filteredSkills.length > 0" class="skills-grid">
+        <CardGridSkeleton v-if="loading && filteredSkills.length === 0" variant="grid" :count="6" />
+        <div v-else-if="filteredSkills.length > 0" class="skills-grid">
           <SkillCard
             v-for="skill in filteredSkills"
             :key="skill.id"
@@ -88,12 +89,15 @@
           />
         </div>
 
-        <el-empty v-else-if="!loading" description="未检索到匹配的 AI 专属技能" class="empty-state">
-          <template #extra>
-            <el-button type="primary" plain @click="openCreate">新建第一个技能</el-button>
-            <el-button plain @click="handleResetDefaults">恢复预置金融技能</el-button>
-          </template>
-        </el-empty>
+        <EmptyState
+          v-else-if="!loading"
+          icon="ph:sparkle-duotone"
+          title="未检索到匹配的 AI 专属技能"
+          description="自定义或恢复预置金融分析技能，扩展 AI 助手的专业能力"
+        >
+          <el-button type="primary" plain @click="openCreate">新建第一个技能</el-button>
+          <el-button plain @click="handleResetDefaults">恢复预置金融技能</el-button>
+        </EmptyState>
       </div>
 
       <div v-if="total > 0" class="pagination-bar">
@@ -125,6 +129,8 @@ import type { AiSkill } from '@/types'
 import { listSkills, deleteSkill, exportSkillMarkdown, resetDefaultSkills } from '@/api/skills'
 import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 import SkillCard from '@/components/skills/SkillCard.vue'
 import SkillDialog from '@/components/skills/SkillDialog.vue'
 import SkillImportDialog from '@/components/skills/SkillImportDialog.vue'

@@ -54,9 +54,10 @@
       </div>
     </div>
 
-    <div v-loading="loading" class="notifications-list-container">
+    <div v-loading="loading && items.length > 0" class="notifications-list-container">
       <div class="notifications-scroll-area">
-        <div v-if="items.length > 0" class="notifications-list">
+        <CardGridSkeleton v-if="loading && items.length === 0" variant="list" :count="4" />
+        <div v-else-if="items.length > 0" class="notifications-list">
           <div
             v-for="item in items"
             :key="item.id"
@@ -121,7 +122,12 @@
           </div>
         </div>
 
-        <el-empty v-else-if="!loading" description="暂无符合条件的消息通知" />
+        <EmptyState
+          v-else-if="!loading"
+          icon="ph:bell-slash-duotone"
+          title="暂无符合条件的消息通知"
+          description="当定时任务、定投提醒或财务预警触发时，消息会集中显示在这里"
+        />
       </div>
 
       <div v-if="total > 0" class="pagination-bar">
@@ -152,6 +158,8 @@ import { useLedgerStore } from '@/stores/ledger'
 import { renderSafeMarkdown } from '@/utils/markdown'
 import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 
 const route = useRoute()
 const router = useRouter()

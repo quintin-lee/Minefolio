@@ -44,8 +44,9 @@
     />
 
     <!-- Tasks Table -->
-    <div v-loading="loading" class="table-container">
-      <div v-if="filteredJobs.length > 0" class="table-scroll-x">
+    <div v-loading="loading && filteredJobs.length > 0" class="table-container">
+      <TableSkeleton v-if="loading && filteredJobs.length === 0" :columns="6" />
+      <div v-else-if="filteredJobs.length > 0" class="table-scroll-x">
         <el-table
           :data="filteredJobs"
           class="premium-table jobs-table"
@@ -256,15 +257,14 @@
         </el-table>
       </div>
 
-      <el-empty
+      <EmptyState
         v-else-if="!loading"
-        description="暂无定时任务，点击右上方按钮新建任务"
-        class="empty-state"
+        icon="ph:clock-duotone"
+        title="暂无定时任务"
+        description="配置定时行情同步、定期报告推送或自定义 AI 巡检任务"
       >
-        <template #extra>
-          <el-button type="primary" plain @click="openCreateJob">新建第一个定时任务</el-button>
-        </template>
-      </el-empty>
+        <el-button type="primary" plain @click="openCreateJob">新建第一个定时任务</el-button>
+      </EmptyState>
 
       <!-- Pagination -->
       <div v-if="jobsTotal > 0" class="table-pagination">
@@ -294,6 +294,8 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { Icon } from '@iconify/vue'
 import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import TableSkeleton from '@/components/TableSkeleton.vue'
 import SchedulerStatusCards from '@/components/scheduler/SchedulerStatusCards.vue'
 import SchedulerFilterToolbar from '@/components/scheduler/SchedulerFilterToolbar.vue'
 import ChannelConfigDialog from '@/components/scheduler/ChannelConfigDialog.vue'

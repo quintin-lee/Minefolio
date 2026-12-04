@@ -55,7 +55,12 @@
                 </template>
               </el-table-column>
               <template #empty>
-                <el-empty description="暂无标签数据" :image-size="72" />
+                <EmptyState
+                  compact
+                  icon="ph:tag-duotone"
+                  title="暂无标签数据"
+                  description="创建标签用于精细化标记日常开销或投资交易"
+                />
               </template>
             </el-table>
           </div>
@@ -67,7 +72,7 @@
               :page-sizes="[20, 50, 100]"
               layout="total, sizes, prev, pager, next"
               background
-              small
+              size="small"
               @current-change="loadTags"
               @size-change="handleTagPageSizeChange"
             />
@@ -116,6 +121,7 @@
 <script setup lang="ts">
 import { onActivated, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import EmptyState from '@/components/EmptyState.vue'
 import { tagsApi } from '@/api/tags'
 import type { Tag } from '@/types'
 

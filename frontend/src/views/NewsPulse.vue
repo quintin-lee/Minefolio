@@ -27,9 +27,10 @@
     />
 
     <!-- Reports Timeline -->
-    <div v-loading="loading" class="reports-timeline">
+    <div v-loading="loading && reports.length > 0" class="reports-timeline">
       <div class="reports-scroll-area">
-        <div v-if="reports.length > 0" class="reports-list">
+        <CardGridSkeleton v-if="loading && reports.length === 0" variant="list" :count="3" />
+        <div v-else-if="reports.length > 0" class="reports-list">
           <div
             v-for="report in reports"
             :key="report.id"
@@ -124,14 +125,14 @@
           </div>
         </div>
 
-        <el-empty
+        <EmptyState
           v-else-if="!loading"
-          description="暂无 AI 分析报告，点击上方「立即生成」获取今日市场脉搏"
+          icon="ph:newspaper-clipping-duotone"
+          title="暂无 AI 分析报告"
+          description="点击下方按钮或右上角「立即生成」获取今日市场脉搏"
         >
-          <template #extra>
-            <el-button type="primary" plain @click="handleTrigger">生成今日报告</el-button>
-          </template>
-        </el-empty>
+          <el-button type="primary" plain @click="handleTrigger">生成今日报告</el-button>
+        </EmptyState>
       </div>
 
       <!-- 服务端分页 -->
@@ -167,6 +168,8 @@ import {
 import { useLedgerStore } from '@/stores/ledger'
 import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 
 const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true)
 const loading = ref(false)

@@ -92,7 +92,13 @@
             <div v-if="item.content" class="item-preview">{{ stripPreview(item.content) }}</div>
           </div>
         </div>
-        <el-empty v-else description="暂无消息通知" :image-size="72" />
+        <EmptyState
+          v-else
+          compact
+          icon="ph:bell-duotone"
+          title="暂无消息通知"
+          description="有新的定时提醒或任务通知时会显示在这里"
+        />
       </div>
 
       <template #footer>
@@ -111,6 +117,7 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import { ElMessage } from 'element-plus'
+import EmptyState from '@/components/EmptyState.vue'
 import type { NotificationCategory, NotificationItem, NotificationSeverity } from '@/types'
 import { useNotificationStore } from '@/stores/notification'
 
