@@ -270,6 +270,268 @@ test_continuous_decay_scoring(csilk_db_pool_t* pool)
     csilk_json_free(refs);
 }
 
+static void
+set_mem_age_and_hits(csilk_db_pool_t* pool, int64_t id, int days_ago, int64_t hits)
+{
+    char ts[32], sql[256];
+    format_days_ago(days_ago, ts);
+    snprintf(sql,
+             sizeof(sql),
+             "UPDATE ai_user_memories SET updated_at = '%s', created_at = '%s', "
+             "last_hit_at = NULL, hit_count = %lld WHERE id = %lld",
+             ts,
+             ts,
+             (long long)hits,
+             (long long)id);
+    assert(csilk_db_exec(pool, sql) == 0);
+}
+
+static void
+test_decay_and_candidate_archival(csilk_db_pool_t* pool)
+{
+    printf("Testing automatic decay archival & stale candidate cleanup...\n");
+
+    int64_t ai_fact_old = 0, ai_fact_hot = 0, ai_pref_old = 0, ai_rule_old = 0, ai_prof_old = 0;
+    int64_t usr_fact_old = 0, pin_fact_old = 0, lock_fact_old = 0;
+    int64_t cand_old = 0, cand_fresh = 0, cand_usr_old = 0;
+
+    assert(mf_ai_memory_repo_upsert_ex(pool,
+                                       2,
+                                       0,
+                                       "fact",
+                                       "d_ai_fact_old",
+                                       "旧AI事实",
+                                       "100天未用临时偏好数据",
+                                       "ai",
+                                       0,
+                                       1,
+                                       "active",
+                                       0,
+                                       NULL,
+                                       0,
+                                       &ai_fact_old) == 0);
+    assert(mf_ai_memory_repo_upsert_ex(pool,
+                                       2,
+                                       0,
+                                       "fact",
+                                       "d_ai_fact_hot",
+                                       "高命中AI事实",
+                                       "常用基金账户信息",
+                                       "ai",
+                                       0,
+                                       1,
+                                       "active",
+                                       0,
+                                       NULL,
+                                       0,
+                                       &ai_fact_hot) == 0);
+    assert(mf_ai_memory_repo_upsert_ex(pool,
+                                       2,
+                                       0,
+                                       "preference",
+                                       "d_ai_pref_old",
+                                       "旧AI偏好",
+                                       "喜欢短周期图表",
+                                       "ai",
+                                       0,
+                                       1,
+                                       "active",
+                                       0,
+                                       NULL,
+                                       0,
+                                       &ai_pref_old) == 0);
+    assert(mf_ai_memory_repo_upsert_ex(pool,
+                                       2,
+                                       0,
+                                       "rule",
+                                       "d_ai_rule_old",
+                                       "长期规则",
+                                       "单笔风控上限10%",
+                                       "ai",
+                                       0,
+                                       1,
+                                       "active",
+                                       0,
+                                       NULL,
+                                       0,
+                                       &ai_rule_old) == 0);
+    assert(mf_ai_memory_repo_upsert_ex(pool,
+                                       2,
+                                       0,
+                                       "profile",
+                                       "d_ai_prof_old",
+                                       "长期画像",
+                                       "稳健平衡型投资者",
+                                       "ai",
+                                       0,
+                                       1,
+                                       "active",
+                                       0,
+                                       NULL,
+                                       0,
+                                       &ai_prof_old) == 0);
+    assert(mf_ai_memory_repo_upsert_ex(pool,
+                                       2,
+                                       0,
+                                       "fact",
+                                       "d_usr_fact_old",
+                                       "手动事实",
+                                       "房贷合同编号12345",
+                                       "user",
+                                       0,
+                                       1,
+                                       "active",
+                                       0,
+                                       NULL,
+                                       0,
+                                       &usr_fact_old) == 0);
+    assert(mf_ai_memory_repo_upsert_ex(pool,
+                                       2,
+                                       0,
+                                       "fact",
+                                       "d_pin_fact_old",
+                                       "置顶事实",
+                                       "家庭备用金基线30万",
+                                       "ai",
+                                       1,
+                                       1,
+                                       "active",
+                                       0,
+                                       NULL,
+                                       0,
+                                       &pin_fact_old) == 0);
+    assert(mf_ai_memory_repo_upsert_ex(pool,
+                                       2,
+                                       0,
+                                       "fact",
+                                       "d_lock_fact_old",
+                                       "锁定事实",
+                                       "税号与报销主体",
+                                       "ai",
+                                       0,
+                                       1,
+                                       "active",
+                                       1,
+                                       NULL,
+                                       0,
+                                       &lock_fact_old) == 0);
+
+    assert(mf_ai_memory_repo_upsert_ex(pool,
+                                       2,
+                                       0,
+                                       "fact",
+                                       "d_cand_old",
+                                       "旧候选",
+                                       "候选久未审核",
+                                       "ai",
+                                       0,
+                                       1,
+                                       "candidate",
+                                       0,
+                                       NULL,
+                                       0,
+                                       &cand_old) == 0);
+    assert(mf_ai_memory_repo_upsert_ex(pool,
+                                       2,
+                                       0,
+                                       "fact",
+                                       "d_cand_fresh",
+                                       "新候选",
+                                       "近期新提炼候选",
+                                       "ai",
+                                       0,
+                                       1,
+                                       "candidate",
+                                       0,
+                                       NULL,
+                                       0,
+                                       &cand_fresh) == 0);
+    assert(mf_ai_memory_repo_upsert_ex(pool,
+                                       2,
+                                       0,
+                                       "fact",
+                                       "d_cand_usr_old",
+                                       "导入候选",
+                                       "用户手动导入候选",
+                                       "user",
+                                       0,
+                                       1,
+                                       "candidate",
+                                       0,
+                                       NULL,
+                                       0,
+                                       &cand_usr_old) == 0);
+
+    set_mem_age_and_hits(pool, ai_fact_old, 100, 0);
+    set_mem_age_and_hits(pool, ai_fact_hot, 100, 20);
+    set_mem_age_and_hits(pool, ai_pref_old, 200, 0);
+    set_mem_age_and_hits(pool, ai_rule_old, 365, 0);
+    set_mem_age_and_hits(pool, ai_prof_old, 365, 0);
+    set_mem_age_and_hits(pool, usr_fact_old, 200, 0);
+    set_mem_age_and_hits(pool, pin_fact_old, 200, 0);
+    set_mem_age_and_hits(pool, lock_fact_old, 200, 0);
+    set_mem_age_and_hits(pool, cand_old, 35, 0);
+    set_mem_age_and_hits(pool, cand_fresh, 10, 0);
+    set_mem_age_and_hits(pool, cand_usr_old, 35, 0);
+
+    csilk_json_t* dry_res = NULL;
+    int           code = 0;
+    char          msg[128] = {0};
+    assert(mf_memory_usecase_consolidate(pool, 2, true, &dry_res, &code, msg, sizeof(msg)) == 0);
+    assert(dry_res != NULL);
+    assert(db_get_int(dry_res, "decayed_count") == 2);
+    assert(db_get_int(dry_res, "candidate_expired_count") == 1);
+    csilk_json_free(dry_res);
+
+    /* dry_run must not mutate DB */
+    csilk_json_t* check_dry = mf_ai_memory_repo_get(pool, 2, ai_fact_old);
+    assert(check_dry != NULL && strcmp(csilk_json_get_string(check_dry, "status"), "active") == 0);
+    csilk_json_free(check_dry);
+
+    csilk_json_t* run_res = NULL;
+    assert(mf_memory_usecase_consolidate(pool, 2, false, &run_res, &code, msg, sizeof(msg)) == 0);
+    assert(run_res != NULL);
+    assert(db_get_int(run_res, "decayed_count") == 2);
+    assert(db_get_int(run_res, "candidate_expired_count") == 1);
+    csilk_json_free(run_res);
+
+    const int64_t should_decay[2] = {ai_fact_old, ai_pref_old};
+    for (int i = 0; i < 2; i++) {
+        csilk_json_t* r = mf_ai_memory_repo_get(pool, 2, should_decay[i]);
+        assert(r && strcmp(csilk_json_get_string(r, "status"), "archived") == 0);
+        assert(strcmp(csilk_json_get_string(r, "archive_reason"), "decay_unused") == 0);
+        csilk_json_free(r);
+    }
+    const int64_t should_stay_active[5] = {
+        ai_fact_hot, ai_rule_old, ai_prof_old, usr_fact_old, pin_fact_old};
+    for (int i = 0; i < 5; i++) {
+        csilk_json_t* r = mf_ai_memory_repo_get(pool, 2, should_stay_active[i]);
+        assert(r && strcmp(csilk_json_get_string(r, "status"), "active") == 0);
+        csilk_json_free(r);
+    }
+    csilk_json_t* r_lock = mf_ai_memory_repo_get(pool, 2, lock_fact_old);
+    assert(r_lock && strcmp(csilk_json_get_string(r_lock, "status"), "active") == 0);
+    csilk_json_free(r_lock);
+
+    csilk_json_t* r_cand_old = mf_ai_memory_repo_get(pool, 2, cand_old);
+    assert(r_cand_old && strcmp(csilk_json_get_string(r_cand_old, "status"), "archived") == 0);
+    assert(strcmp(csilk_json_get_string(r_cand_old, "archive_reason"), "candidate_expired") == 0);
+    csilk_json_free(r_cand_old);
+
+    csilk_json_t* r_cand_fresh = mf_ai_memory_repo_get(pool, 2, cand_fresh);
+    assert(r_cand_fresh && strcmp(csilk_json_get_string(r_cand_fresh, "status"), "candidate") == 0);
+    csilk_json_free(r_cand_fresh);
+
+    csilk_json_t* r_cand_usr = mf_ai_memory_repo_get(pool, 2, cand_usr_old);
+    assert(r_cand_usr && strcmp(csilk_json_get_string(r_cand_usr, "status"), "candidate") == 0);
+    csilk_json_free(r_cand_usr);
+
+    /* Verify outbox delete enqueued for archived active items */
+    csilk_json_t* ob = mf_ai_memory_outbox_fetch_pending(pool, 32);
+    assert(ob != NULL && csilk_json_array_size(ob) >= 2);
+    csilk_json_free(ob);
+}
+
 int
 main(void)
 {
@@ -280,6 +542,7 @@ main(void)
     seed_base_data(pool);
     test_repo_archive_meta_and_restore(pool);
     test_continuous_decay_scoring(pool);
+    test_decay_and_candidate_archival(pool);
 
     ai_memory_distill_pool_shutdown();
     ai_memory_sync_shutdown();

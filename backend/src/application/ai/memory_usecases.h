@@ -23,13 +23,13 @@ typedef struct {
     const char* memory_key;
     const char* title;
     const char* content;
-    const char* source;            /**< "user" | "ai" */
-    int         pinned;            /**< -1=保留/默认0, 0=否, 1=是 */
-    int         enabled;           /**< -1=保留/默认1, 0=否, 1=是 */
-    int         locked;            /**< -1=保留/默认0, 0=否, 1=是 */
-    const char* expires_at;        /**< 可选 YYYY-MM-DD */
-    int64_t     source_session_id; /**< 可选来源会话 ID */
-    int         privacy_mode;      /**< ai_privacy_mode_t */
+    const char* source;             /**< "user" | "ai" */
+    int         pinned;             /**< -1=保留/默认0, 0=否, 1=是 */
+    int         enabled;            /**< -1=保留/默认1, 0=否, 1=是 */
+    int         locked;             /**< -1=保留/默认0, 0=否, 1=是 */
+    const char* expires_at;         /**< 可选 YYYY-MM-DD */
+    int64_t     source_session_id;  /**< 可选来源会话 ID */
+    int         privacy_mode;       /**< ai_privacy_mode_t */
     const char* linked_entity_type; /**< 可选: asset | account | category | ledger */
     int64_t     linked_entity_id;   /**< >0 时绑定业务实体 */
 } mf_memory_save_cmd_t;
@@ -37,16 +37,16 @@ typedef struct {
 typedef struct {
     int64_t     user_id;
     int64_t     id;
-    int64_t     ledger_id;        /**< <0 保持原值, >=0 更新 */
-    const char* kind;             /**< NULL 保持原值 */
-    const char* title;            /**< NULL 保持原值 */
-    const char* content;          /**< NULL 保持原值 */
-    int         pinned;           /**< <0 保持原值 */
-    int         enabled;          /**< <0 保持原值 */
-    int         locked;           /**< <0 保持原值 */
-    const char* status;           /**< NULL 保持原值 */
-    const char* expires_at;       /**< NULL 保持原值, "" 配合 clear_expires_at 清空 */
-    bool        clear_expires_at; /**< true 时清空 expires_at */
+    int64_t     ledger_id;          /**< <0 保持原值, >=0 更新 */
+    const char* kind;               /**< NULL 保持原值 */
+    const char* title;              /**< NULL 保持原值 */
+    const char* content;            /**< NULL 保持原值 */
+    int         pinned;             /**< <0 保持原值 */
+    int         enabled;            /**< <0 保持原值 */
+    int         locked;             /**< <0 保持原值 */
+    const char* status;             /**< NULL 保持原值 */
+    const char* expires_at;         /**< NULL 保持原值, "" 配合 clear_expires_at 清空 */
+    bool        clear_expires_at;   /**< true 时清空 expires_at */
     const char* linked_entity_type; /**< NULL 保持原值 */
     int64_t     linked_entity_id;   /**< >0 且 type 非空时更新 */
     bool        clear_link;         /**< true 时清空实体关联 */
@@ -79,12 +79,8 @@ int mf_memory_usecase_update(void*                         pool,
                              char*                         out_msg,
                              size_t                        msg_sz);
 
-int mf_memory_usecase_delete(void*   pool,
-                             int64_t user_id,
-                             int64_t id,
-                             int*    out_code,
-                             char*   out_msg,
-                             size_t  msg_sz);
+int mf_memory_usecase_delete(
+    void* pool, int64_t user_id, int64_t id, int* out_code, char* out_msg, size_t msg_sz);
 
 int mf_memory_usecase_delete_ex(void*          pool,
                                 int64_t        user_id,
@@ -129,11 +125,8 @@ int mf_memory_usecase_vector_reindex(void*          pool,
                                      char*          out_msg,
                                      size_t         msg_sz);
 
-int mf_memory_usecase_vector_test(const csilk_json_t* body,
-                                  csilk_json_t**      out_data,
-                                  int*                out_code,
-                                  char*               out_msg,
-                                  size_t              msg_sz);
+int mf_memory_usecase_vector_test(
+    const csilk_json_t* body, csilk_json_t** out_data, int* out_code, char* out_msg, size_t msg_sz);
 
 int mf_memory_usecase_vector_retry_failed(void*          pool,
                                           int64_t        user_id,
@@ -142,11 +135,8 @@ int mf_memory_usecase_vector_retry_failed(void*          pool,
                                           char*          out_msg,
                                           size_t         msg_sz);
 
-int mf_memory_usecase_vector_reset_collection(void*          pool,
-                                              csilk_json_t** out_data,
-                                              int*           out_code,
-                                              char*          out_msg,
-                                              size_t         msg_sz);
+int mf_memory_usecase_vector_reset_collection(
+    void* pool, csilk_json_t** out_data, int* out_code, char* out_msg, size_t msg_sz);
 
 /**
  * @brief AI 写入记忆时的向量语义去重（仅匹配 active 且未过期记忆）
@@ -250,6 +240,17 @@ int mf_memory_usecase_distill_session(void*          pool,
 
 int mf_memory_usecase_check_stale(void*          pool,
                                   int64_t        user_id,
+                                  csilk_json_t** out_data,
+                                  int*           out_code,
+                                  char*          out_msg,
+                                  size_t         msg_sz);
+
+/**
+ * @brief 执行用户长期记忆衰减归档、超时候选清理与相似记忆自动合并
+ */
+int mf_memory_usecase_consolidate(void*          pool,
+                                  int64_t        user_id,
+                                  bool           dry_run,
                                   csilk_json_t** out_data,
                                   int*           out_code,
                                   char*          out_msg,
