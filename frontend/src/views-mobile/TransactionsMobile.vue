@@ -1,5 +1,5 @@
 <template>
-  <div v-loading="loading" class="tx-mobile">
+  <div v-loading="loading && list.length > 0" class="tx-mobile">
     <div class="page-header">
       <div class="mobile-segmented">
         <button class="segmented-item" @click="$router.push('/m/expenses')">
@@ -53,9 +53,16 @@
       </el-button>
     </div>
 
-    <el-empty v-if="list.length === 0 && !loading" description="暂无交易记录" :image-size="72">
+    <CardGridSkeleton v-if="loading && list.length === 0" variant="list" :count="4" />
+    <EmptyState
+      v-else-if="list.length === 0"
+      compact
+      icon="ph:arrows-left-right-duotone"
+      title="暂无交易记录"
+      description="记录买入、卖出或调账后，持仓与余额将自动更新"
+    >
       <el-button type="primary" @click="openTransaction()">记一笔交易</el-button>
-    </el-empty>
+    </EmptyState>
     <div v-for="item in list" :key="item.id" class="tx-card">
       <div class="top">
         <span>{{ item.category_name || typeLabel(item.transaction_type) }}</span>
@@ -172,6 +179,8 @@ import {
 import { t } from '@/utils/locale'
 import { query, rowsFrom } from '@/db/local'
 import { offlineApi } from '@/utils/offline-http'
+import EmptyState from '@/components/EmptyState.vue'
+import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 import TransactionSheet from '@/components/mobile/TransactionSheet.vue'
 import type { Transaction, TransactionMonthly, Asset, Category } from '@/types'
 
@@ -447,7 +456,8 @@ onBeforeUnmount(() => {
   color: var(--mf-text-muted);
 }
 .strip-val {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mf-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 13px;
   font-weight: 600;
   color: var(--mf-text-main);

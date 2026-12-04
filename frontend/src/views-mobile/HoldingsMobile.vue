@@ -1,5 +1,5 @@
 <template>
-  <div v-loading="loading" class="holdings-mobile">
+  <div v-loading="loading && holdings.length > 0" class="holdings-mobile">
     <div class="page-header">
       <div class="mobile-segmented">
         <button class="segmented-item" @click="$router.push('/m/assets')">
@@ -107,10 +107,13 @@
       show-icon
       style="margin-bottom: 12px"
     />
-    <el-empty
-      v-if="holdings.length === 0 && !loading && !loadError"
-      description="暂无持仓数据"
-      :image-size="72"
+    <CardGridSkeleton v-if="loading && holdings.length === 0" variant="list" :count="4" />
+    <EmptyState
+      v-else-if="holdings.length === 0 && !loadError"
+      compact
+      icon="ph:chart-line-up-duotone"
+      title="暂无持仓数据"
+      description="录入买入交易后，这里会自动计算成本、市值与当日盈亏"
     />
     <div
       v-for="h in holdings"
@@ -191,6 +194,8 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
+import EmptyState from '@/components/EmptyState.vue'
+import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 import {
   reportsApi,
   type HoldingsItem,
@@ -428,7 +433,8 @@ onBeforeUnmount(() => {
 .kpi-card .sub-meta {
   font-size: 10px;
   color: var(--mf-text-muted);
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mf-font-mono);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -473,7 +479,8 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 .kpi-card .value {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mf-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: clamp(12px, 3.4vw, 14px);
   white-space: nowrap;
   overflow: hidden;
@@ -596,18 +603,21 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 .value-group .value {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mf-font-mono);
+  font-variant-numeric: tabular-nums;
   font-weight: 500;
 }
 .value-group .cny-hint {
   font-size: 11px;
   color: var(--mf-text-muted);
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mf-font-mono);
+  font-variant-numeric: tabular-nums;
 }
 .pnl {
   white-space: nowrap;
   font-size: 12px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mf-font-mono);
+  font-variant-numeric: tabular-nums;
 }
 .pnl.gain {
   color: var(--mf-gain);
@@ -619,15 +629,9 @@ onBeforeUnmount(() => {
   font-size: 10px;
   padding: 0 4px;
   border-radius: 3px;
-  background: rgba(59, 130, 246, 0.14);
-  color: #2563eb;
+  background: var(--mf-primary-light);
+  color: var(--mf-primary);
   font-weight: 600;
   margin-left: 4px;
-}
-.empty-state {
-  text-align: center;
-  color: var(--mf-text-muted);
-  padding: 40px 0;
-  font-size: 14px;
 }
 </style>

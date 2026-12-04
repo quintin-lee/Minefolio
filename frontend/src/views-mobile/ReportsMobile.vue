@@ -85,7 +85,12 @@
         <div v-if="trend?.labels?.length" class="trend-wrap">
           <ExpenseTrendBar :data="trend" />
         </div>
-        <el-empty v-else-if="!tabLoading" description="暂无近 6 个月趋势数据" :image-size="64" />
+        <EmptyState
+          v-else-if="!tabLoading"
+          compact
+          icon="ph:chart-bar-duotone"
+          title="暂无近 6 个月趋势数据"
+        />
       </div>
     </template>
 
@@ -105,7 +110,12 @@
         <div v-if="yearly?.labels?.length" class="yearly-wrap">
           <YearlyChart :data="yearly" min-height="250px" />
         </div>
-        <el-empty v-else-if="!tabLoading" description="暂无年度对比数据" :image-size="64" />
+        <EmptyState
+          v-else-if="!tabLoading"
+          compact
+          icon="ph:chart-bar-duotone"
+          title="暂无年度对比数据"
+        />
       </div>
     </template>
 
@@ -150,7 +160,12 @@
         <div v-if="assetTrend?.labels?.length" class="asset-chart-wrap">
           <AssetTrendLine :data="assetTrend" />
         </div>
-        <el-empty v-else-if="!tabLoading" description="暂无净资产趋势数据" :image-size="64" />
+        <EmptyState
+          v-else-if="!tabLoading"
+          compact
+          icon="ph:chart-line-duotone"
+          title="暂无净资产趋势数据"
+        />
       </div>
 
       <div v-loading="tabLoading" class="chart-block">
@@ -158,7 +173,12 @@
         <div v-if="assetPieData.length > 0" class="asset-chart-wrap">
           <AssetBreakdownPie :data="assetPieData" />
         </div>
-        <el-empty v-else-if="!tabLoading" description="暂无资产分布数据" :image-size="64" />
+        <EmptyState
+          v-else-if="!tabLoading"
+          compact
+          icon="ph:chart-pie-duotone"
+          title="暂无资产分布数据"
+        />
       </div>
     </template>
   </div>
@@ -175,6 +195,7 @@ import {
   type AssetBreakdown,
 } from '@/api/reports'
 import { useLedgerStore } from '@/stores/ledger'
+import EmptyState from '@/components/EmptyState.vue'
 import ExpenseCategoryPie from '@/components/ExpenseCategoryPie.vue'
 import MonthlyChart from '@/components/MonthlyChart.vue'
 import ExpenseTrendBar from '@/components/ExpenseTrendBar.vue'
@@ -449,7 +470,8 @@ onMounted(() => {
   color: var(--mf-text-muted);
 }
 .strip-val {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mf-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 13px;
   font-weight: 600;
   color: var(--mf-text-main);
@@ -505,7 +527,8 @@ onMounted(() => {
   font-size: 13px;
 }
 .tag-amt {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mf-font-mono);
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
 .period-row {

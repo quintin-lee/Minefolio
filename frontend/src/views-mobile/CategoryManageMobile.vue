@@ -14,7 +14,12 @@
 
     <template v-if="tab === 'categories'">
       <el-button type="primary" plain class="add-btn" @click="openCategory()">新增分类</el-button>
-      <el-empty v-if="categories.length === 0" description="暂无分类数据" :image-size="64" />
+      <EmptyState
+        v-if="categories.length === 0"
+        compact
+        icon="ph:folders-duotone"
+        title="暂无分类数据"
+      />
       <div
         v-for="c in categories"
         :key="c.id"
@@ -41,7 +46,7 @@
 
     <template v-else>
       <el-button type="primary" plain class="add-btn" @click="openTag()">新增标签</el-button>
-      <el-empty v-if="tags.length === 0" description="暂无标签数据" :image-size="64" />
+      <EmptyState v-if="tags.length === 0" compact icon="ph:tag-duotone" title="暂无标签数据" />
       <div v-for="tag in tags" :key="tag.id" class="manage-row">
         <span class="row-main"
           ><i class="dot" :style="{ background: tag.color || '#888' }" />{{ tag.name }}</span
@@ -83,6 +88,7 @@ import { categoriesApi } from '@/api/categories'
 import { tagsApi } from '@/api/tags'
 import { useCategoryStore } from '@/stores/category'
 import { offlineApi } from '@/utils/offline-http'
+import EmptyState from '@/components/EmptyState.vue'
 import CategorySheet from '@/components/mobile/CategorySheet.vue'
 import TagSheet from '@/components/mobile/TagSheet.vue'
 import { fetchAllPages } from '@/utils/pagination'

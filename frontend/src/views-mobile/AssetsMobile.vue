@@ -1,5 +1,5 @@
 <template>
-  <div v-loading="loading" class="assets-mobile">
+  <div v-loading="loading && groups.length > 0" class="assets-mobile">
     <div class="page-header">
       <div class="mobile-segmented">
         <button class="segmented-item active">{{ t('nav.assets') }}</button>
@@ -15,6 +15,7 @@
       <el-button plain @click="openAccount()">新增账户</el-button>
       <el-button type="primary" @click="openAsset()">新增资产</el-button>
     </div>
+    <CardGridSkeleton v-if="loading && groups.length === 0" variant="list" :count="4" />
     <div v-for="group in groups" :key="group.key" class="account-group">
       <div class="account-header" @click="toggle(group.key)">
         <span class="account-avatar"><Icon :icon="group.icon" /></span>
@@ -72,17 +73,21 @@
           </div>
           <el-icon class="card-chevron"><ArrowRight /></el-icon>
         </div>
-        <el-empty
+        <EmptyState
           v-if="group.assets.length === 0"
-          description="暂无资产，点击上方“新增资产”添加"
-          :image-size="56"
+          compact
+          icon="ph:wallet-duotone"
+          title="暂无资产"
+          description="点击上方「新增资产」添加"
         />
       </div>
     </div>
-    <el-empty
+    <EmptyState
       v-if="groups.length === 0 && !loading"
-      description="暂无账户与资产数据"
-      :image-size="72"
+      compact
+      icon="ph:wallet-duotone"
+      title="暂无账户与资产数据"
+      description="先创建一个现金、银行卡或投资账户"
     />
     <div v-if="accountTotal > accountPageSize" class="mobile-pager">
       <el-button :disabled="accountPage <= 1" @click="changeAccountPage(accountPage - 1)"
@@ -122,6 +127,8 @@ import { query, rowsFrom } from '@/db/local'
 import { offlineApi } from '@/utils/offline-http'
 import { formatCurrency } from '@/utils/format'
 import { t } from '@/utils/locale'
+import EmptyState from '@/components/EmptyState.vue'
+import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 import AssetSheet from '@/components/mobile/AssetSheet.vue'
 import AccountSheet from '@/components/mobile/AccountSheet.vue'
 import { fetchAllPages } from '@/utils/pagination'
@@ -466,19 +473,15 @@ onMounted(load)
   gap: 2px;
 }
 .value {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mf-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 15px;
 }
 .cny-hint {
   font-size: 11px;
   color: var(--mf-text-muted);
-  font-family: 'JetBrains Mono', monospace;
-}
-.empty-state {
-  text-align: center;
-  color: var(--mf-text-muted);
-  padding: 40px 0;
-  font-size: 14px;
+  font-family: var(--mf-font-mono);
+  font-variant-numeric: tabular-nums;
 }
 .mobile-pager {
   display: flex;

@@ -422,7 +422,8 @@ onMounted(loadDashboard)
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mf-font-mono);
+  font-variant-numeric: tabular-nums;
 }
 .kpi-card.hero-kpi b {
   font-size: clamp(20px, 5.5vw, 24px);
@@ -449,7 +450,8 @@ onMounted(loadDashboard)
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mf-font-mono);
+  font-variant-numeric: tabular-nums;
 }
 .chart-card {
   background: var(--mf-surface);

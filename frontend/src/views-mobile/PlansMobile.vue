@@ -59,10 +59,14 @@
     </div>
 
     <!-- DCA 定投卡片列表 -->
-    <div v-if="activeTab === 'dca'" v-loading="loading" class="card-list">
-      <el-empty
-        v-if="dcaPlans.length === 0 && !loading"
-        description="暂无定投计划，点击右上角新增"
+    <div v-if="activeTab === 'dca'" v-loading="loading && dcaPlans.length > 0" class="card-list">
+      <CardGridSkeleton v-if="loading && dcaPlans.length === 0" variant="list" :count="3" />
+      <EmptyState
+        v-else-if="dcaPlans.length === 0"
+        compact
+        icon="ph:calendar-check-duotone"
+        title="暂无定投计划"
+        description="点击右上角新增周期定投计划"
       />
 
       <div v-for="plan in dcaPlans" :key="plan.id" class="plan-card">
@@ -106,7 +110,7 @@
     </div>
 
     <!-- 现金流日历卡片列表 -->
-    <div v-else v-loading="loading" class="card-list">
+    <div v-else v-loading="loading && calendarEvents.length > 0" class="card-list">
       <!-- 月度预测汇总 -->
       <div v-if="cashflowSummary" class="cashflow-summary-card">
         <div class="s-title">{{ cashflowSummary.year_month }} 现金流预测</div>
@@ -126,7 +130,13 @@
         </div>
       </div>
 
-      <el-empty v-if="calendarEvents.length === 0 && !loading" description="本月暂无现金流计划" />
+      <CardGridSkeleton v-if="loading && calendarEvents.length === 0" variant="list" :count="3" />
+      <EmptyState
+        v-else-if="calendarEvents.length === 0"
+        compact
+        icon="ph:repeat-duotone"
+        title="本月暂无现金流计划"
+      />
 
       <div v-for="evt in calendarEvents" :key="`${evt.schedule_id}-${evt.date}`" class="plan-card">
         <div class="card-top">
@@ -213,6 +223,8 @@ import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import EmptyState from '@/components/EmptyState.vue'
+import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 import { dcaApi } from '@/api/dca'
 import { cashflowApi } from '@/api/cashflow'
 import { assetsApi } from '@/api/assets'

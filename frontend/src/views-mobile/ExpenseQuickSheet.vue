@@ -448,7 +448,8 @@ async function save() {
   border-bottom: 2px solid var(--mf-border);
   color: var(--mf-text-main);
   font-size: 32px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mf-font-mono);
+  font-variant-numeric: tabular-nums;
   outline: none;
   text-align: right;
 }

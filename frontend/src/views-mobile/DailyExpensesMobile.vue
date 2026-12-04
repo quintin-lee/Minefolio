@@ -64,9 +64,16 @@
       </el-button>
     </div>
 
-    <el-empty v-if="!loading && list.length === 0" description="暂无收支记录" :image-size="72">
+    <CardGridSkeleton v-if="loading && list.length === 0" variant="list" :count="4" />
+    <EmptyState
+      v-else-if="list.length === 0"
+      compact
+      icon="ph:receipt-duotone"
+      title="暂无收支记录"
+      description="点击下方按钮或右上角扫票快速记一笔"
+    >
       <el-button type="primary" @click="create">记一笔</el-button>
-    </el-empty>
+    </EmptyState>
     <div v-for="e in list" :key="e.id" class="expense-card" @click="edit(e)">
       <div class="top">
         <span class="cat">{{ e.category_name || '未分类' }}</span>
@@ -169,6 +176,8 @@ import { fetchAllPages } from '@/utils/pagination'
 import { t } from '@/utils/locale'
 import type { DailyExpense, ExpenseMonthly, Tag, Category } from '@/types'
 import ExpenseQuickSheet from './ExpenseQuickSheet.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 import ReceiptScannerModal from '@/components/ReceiptScannerModal.vue'
 
 const PAGE_SIZE = 20
@@ -570,7 +579,8 @@ onBeforeUnmount(() => {
   color: var(--mf-text-muted);
 }
 .strip-val {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mf-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 13px;
   font-weight: 600;
   color: var(--mf-text-main);
