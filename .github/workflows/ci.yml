@@ -360,6 +360,9 @@ jobs:
       - name: Run unit tests with coverage gate
         run: npm run test:coverage
 
+      - name: Run desktop-mode unit tests
+        run: npm run test:desktop
+
       - name: Install diff-cover
         run: python3 -m pip install --quiet --user diff-cover
 

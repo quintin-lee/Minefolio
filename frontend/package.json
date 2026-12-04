@@ -16,6 +16,7 @@
     "format:check": "prettier --check .",
     "check": "vue-tsc -b && vitest run --config vite.config.mobile.ts",
     "test": "vitest run --config vite.config.mobile.ts",
+    "test:desktop": "vitest run --config vitest.config.desktop.ts",
     "test:isolated": "vitest run --config vite.config.mobile.ts --pool=forks --poolOptions.forks.maxForks=2 --poolOptions.forks.minForks=1",
     "test:e2e": "playwright test",
     "test:coverage": "vitest run --config vite.config.mobile.ts --coverage"

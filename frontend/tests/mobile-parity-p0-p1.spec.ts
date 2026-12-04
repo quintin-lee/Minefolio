@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { mount, flushPromises } from '@vue/test-utils'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { ElMessageBox } from 'element-plus'
 import { initLocalDb, resetLocalDb, run } from '@/db/local'
@@ -40,6 +40,14 @@ vi.mock('@/api/tags', () => ({
 
 vi.mock('@/api/assets', () => ({
   assetsApi: { list: vi.fn().mockResolvedValue({ list: [], total: 0 }) },
+}))
+
+vi.mock('@/api/categories', () => ({
+  categoriesApi: { list: vi.fn().mockResolvedValue({ list: [], total: 0 }) },
+}))
+
+vi.mock('@/api/ledgers', () => ({
+  ledgersApi: { list: vi.fn().mockResolvedValue({ list: [], total: 0 }) },
 }))
 
 vi.mock('@/api/reports', () => ({
@@ -145,6 +153,8 @@ const stubs = {
 }
 
 describe('Mobile P0+P1 Parity', () => {
+  const mountedWrappers: VueWrapper[] = []
+
   beforeEach(async () => {
     vi.clearAllMocks()
     localStorage.clear()
@@ -152,6 +162,13 @@ describe('Mobile P0+P1 Parity', () => {
     setActivePinia(createPinia())
     resetLocalDb()
     await initLocalDb()
+  })
+
+  afterEach(async () => {
+    while (mountedWrappers.length > 0) {
+      mountedWrappers.pop()?.unmount()
+    }
+    await flushPromises()
   })
 
   it('resolves new mobile routes (/m/assets/:id, /m/market, /m/news) and desktop redirects', async () => {
@@ -188,6 +205,7 @@ describe('Mobile P0+P1 Parity', () => {
     const wrapper = mount(ChatMobile, {
       global: { stubs },
     })
+    mountedWrappers.push(wrapper)
     await flushPromises()
 
     expect(mockChatStore.fetchWorkflowsList).toHaveBeenCalledTimes(1)
@@ -227,6 +245,7 @@ describe('Mobile P0+P1 Parity', () => {
     const wrapper = mount(DailyExpensesMobile, {
       global: { stubs, mocks: { $router: { push: vi.fn() } } },
     })
+    mountedWrappers.push(wrapper)
     await flushPromises()
 
     const expenseChip = wrapper.findAll('.filter-chip').find((b) => b.text() === '支出')!
@@ -275,6 +294,7 @@ describe('Mobile P0+P1 Parity', () => {
     const wrapper = mount(TransactionsMobile, {
       global: { stubs, mocks: { $router: { push: vi.fn() } } },
     })
+    mountedWrappers.push(wrapper)
     await flushPromises()
 
     const buyChip = wrapper.findAll('.filter-chip').find((b) => b.text() === '买入')!
@@ -331,6 +351,7 @@ describe('Mobile P0+P1 Parity', () => {
     const wrapper = mount(HoldingsMobile, {
       global: { stubs, mocks: { $router: { push } } },
     })
+    mountedWrappers.push(wrapper)
     await flushPromises()
 
     expect(wrapper.find('.hhi-stub').text()).toBe('1.00')
@@ -382,6 +403,7 @@ describe('Mobile P0+P1 Parity', () => {
     })
 
     const wrapper = mount(ReportsMobile, { global: { stubs } })
+    mountedWrappers.push(wrapper)
     await flushPromises()
 
     expect(reportsApi.expenseTrend).not.toHaveBeenCalled()

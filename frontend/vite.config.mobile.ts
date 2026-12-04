@@ -87,6 +87,7 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     include: ['tests/**/*.spec.ts'],
+    exclude: ['tests/desktop/**'],
     setupFiles: ['tests/setup.ts'],
     testTimeout: 10000,
     coverage: {
