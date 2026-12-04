@@ -1,42 +1,6 @@
-#include "interfaces/http/controllers/ai_memory_controller.h"
+#include "interfaces/http/controllers/ai_memory_controller_internal.h"
 #include "application/ai/memory_usecases.h"
-#include "application/auth/usecases.h"
-#include "common/ctx.h"
-#include "common/db.h"
-#include "common/ledger_utils.h"
-#include "common/response.h"
-#include "domain/category/repository.h"
-#include "infrastructure/repositories/budget_repo_impl.h"
-#include "services/ai/memory/user_memory.h"
-#include <math.h>
-#include <stdlib.h>
 #include <string.h>
-
-static int64_t
-parse_id_strict(const char* s)
-{
-    if (!s || !s[0]) {
-        return -1;
-    }
-    char*   end = NULL;
-    int64_t val = strtoll(s, &end, 10);
-    if (!end || *end != '\0' || val <= 0) {
-        return -1;
-    }
-    return val;
-}
-
-static void
-respond_usecase_err(csilk_ctx_t* c, int code, const char* msg)
-{
-    if (code == 1002) {
-        respond_bad_request(c, msg);
-    } else if (code == 1001) {
-        respond_unauthorized(c);
-    } else {
-        respond_error(c, code > 0 ? code : 500, msg);
-    }
-}
 
 static void
 api_ai_memories_list_handler(csilk_ctx_t* c)
@@ -49,7 +13,7 @@ api_ai_memories_list_handler(csilk_ctx_t* c)
     const char* q_lid = csilk_get_query(c, "ledger_id");
     int64_t     ledger_id = 0;
     if (q_lid && q_lid[0]) {
-        ledger_id = parse_id_strict(q_lid);
+        ledger_id = mf_ai_mem_parse_id_strict(q_lid);
         if (ledger_id <= 0) {
             ledger_id = 0;
         }
@@ -78,7 +42,7 @@ api_ai_memories_list_handler(csilk_ctx_t* c)
                                &code,
                                msg,
                                sizeof(msg)) != 0) {
-        respond_usecase_err(c, code, msg);
+        mf_ai_mem_respond_usecase_err(c, code, msg);
         return;
     }
     respond_ok(c, resp);
@@ -123,11 +87,10 @@ api_ai_memories_create_handler(csilk_ctx_t* c)
     csilk_json_t* resp = NULL;
     int           code = 0;
     char          msg[256] = {0};
-    int           rc =
-        mf_memory_usecase_save(db_get_pool(), &cmd, &resp, &code, msg, sizeof(msg));
+    int           rc = mf_memory_usecase_save(db_get_pool(), &cmd, &resp, &code, msg, sizeof(msg));
     csilk_json_free(body);
     if (rc != 0) {
-        respond_usecase_err(c, code, msg);
+        mf_ai_mem_respond_usecase_err(c, code, msg);
         return;
     }
     respond_ok(c, resp);
@@ -140,7 +103,7 @@ api_ai_memories_update_handler(csilk_ctx_t* c)
     if (user_id < 0) {
         return;
     }
-    int64_t mem_id = parse_id_strict(csilk_get_param(c, "id"));
+    int64_t mem_id = mf_ai_mem_parse_id_strict(csilk_get_param(c, "id"));
     if (mem_id <= 0) {
         respond_bad_request(c, "无效的记忆 ID");
         return;
@@ -157,26 +120,24 @@ api_ai_memories_update_handler(csilk_ctx_t* c)
     cmd.id = mem_id;
     cmd.ledger_id = csilk_json_get(body, "ledger_id") ? db_get_int(body, "ledger_id") : -1;
     cmd.kind = csilk_json_get_string(body, "kind");
-    cmd.title = csilk_json_get(body, "title")
-                    ? (csilk_json_get_string(body, "title") ? csilk_json_get_string(body, "title") : "")
-                    : NULL;
-    cmd.content = csilk_json_get(body, "content")
-                      ? (csilk_json_get_string(body, "content")
-                             ? csilk_json_get_string(body, "content")
-                             : "")
-                      : NULL;
-    cmd.pinned =
-        csilk_json_get(body, "pinned")
-            ? (csilk_json_get_bool(body, "pinned") || db_get_int(body, "pinned") ? 1 : 0)
-            : -1;
+    cmd.title =
+        csilk_json_get(body, "title")
+            ? (csilk_json_get_string(body, "title") ? csilk_json_get_string(body, "title") : "")
+            : NULL;
+    cmd.content =
+        csilk_json_get(body, "content")
+            ? (csilk_json_get_string(body, "content") ? csilk_json_get_string(body, "content") : "")
+            : NULL;
+    cmd.pinned = csilk_json_get(body, "pinned")
+                     ? (csilk_json_get_bool(body, "pinned") || db_get_int(body, "pinned") ? 1 : 0)
+                     : -1;
     cmd.enabled =
         csilk_json_get(body, "enabled")
             ? (csilk_json_get_bool(body, "enabled") || db_get_int(body, "enabled") ? 1 : 0)
             : -1;
-    cmd.locked =
-        csilk_json_get(body, "locked")
-            ? (csilk_json_get_bool(body, "locked") || db_get_int(body, "locked") ? 1 : 0)
-            : -1;
+    cmd.locked = csilk_json_get(body, "locked")
+                     ? (csilk_json_get_bool(body, "locked") || db_get_int(body, "locked") ? 1 : 0)
+                     : -1;
     cmd.status = csilk_json_get_string(body, "status");
 
     const csilk_json_t* exp_node = csilk_json_get(body, "expires_at");
@@ -209,11 +170,10 @@ api_ai_memories_update_handler(csilk_ctx_t* c)
     csilk_json_t* updated = NULL;
     int           code = 0;
     char          msg[256] = {0};
-    int           rc =
-        mf_memory_usecase_update(db_get_pool(), &cmd, &updated, &code, msg, sizeof(msg));
+    int rc = mf_memory_usecase_update(db_get_pool(), &cmd, &updated, &code, msg, sizeof(msg));
     csilk_json_free(body);
     if (rc != 0) {
-        respond_usecase_err(c, code, msg);
+        mf_ai_mem_respond_usecase_err(c, code, msg);
         return;
     }
     respond_ok(c, updated);
@@ -226,7 +186,7 @@ api_ai_memories_delete_handler(csilk_ctx_t* c)
     if (user_id < 0) {
         return;
     }
-    int64_t mem_id = parse_id_strict(csilk_get_param(c, "id"));
+    int64_t mem_id = mf_ai_mem_parse_id_strict(csilk_get_param(c, "id"));
     if (mem_id <= 0) {
         respond_bad_request(c, "无效的记忆 ID");
         return;
@@ -234,411 +194,11 @@ api_ai_memories_delete_handler(csilk_ctx_t* c)
     int  code = 0;
     char msg[256] = {0};
     if (mf_memory_usecase_delete(db_get_pool(), user_id, mem_id, &code, msg, sizeof(msg)) != 0) {
-        respond_usecase_err(c, code, msg);
+        mf_ai_mem_respond_usecase_err(c, code, msg);
         return;
     }
     csilk_json_t* resp = csilk_json_object();
     csilk_json_add_number(resp, "deleted", (double)mem_id);
-    respond_ok(c, resp);
-}
-
-static void
-api_ai_memories_vector_status_handler(csilk_ctx_t* c)
-{
-    int64_t user_id = ctx_user_id(c);
-    if (user_id < 0) {
-        return;
-    }
-    csilk_json_t* resp = NULL;
-    int           code = 0;
-    char          msg[256] = {0};
-    if (mf_memory_usecase_vector_status(db_get_pool(), user_id, &resp, &code, msg, sizeof(msg)) !=
-        0) {
-        respond_usecase_err(c, code, msg);
-        return;
-    }
-    respond_ok(c, resp);
-}
-
-static void
-api_ai_memories_vector_reindex_handler(csilk_ctx_t* c)
-{
-    int64_t user_id = ctx_user_id(c);
-    if (user_id < 0) {
-        return;
-    }
-    csilk_json_t* resp = NULL;
-    int           code = 0;
-    char          msg[256] = {0};
-    if (mf_memory_usecase_vector_reindex(db_get_pool(), user_id, &resp, &code, msg, sizeof(msg)) !=
-        0) {
-        respond_usecase_err(c, code, msg);
-        return;
-    }
-    respond_ok(c, resp);
-}
-
-static void
-api_ai_memories_vector_test_handler(csilk_ctx_t* c)
-{
-    int64_t user_id = ctx_user_id(c);
-    if (user_id < 0) {
-        return;
-    }
-    if (!auth_usecase_is_instance_admin(db_get_pool(), user_id)) {
-        respond_error(c, 1004, "仅实例管理员可测试向量服务配置");
-        return;
-    }
-    csilk_json_t* body = csilk_bind_json(c);
-    csilk_json_t* resp = NULL;
-    int           code = 0;
-    char          msg[256] = {0};
-    int           rc = mf_memory_usecase_vector_test(body, &resp, &code, msg, sizeof(msg));
-    if (body) {
-        csilk_json_free(body);
-    }
-    if (rc != 0) {
-        respond_usecase_err(c, code, msg);
-        return;
-    }
-    respond_ok(c, resp);
-}
-
-static void
-api_ai_memories_vector_retry_failed_handler(csilk_ctx_t* c)
-{
-    int64_t user_id = ctx_user_id(c);
-    if (user_id < 0) {
-        return;
-    }
-    csilk_json_t* resp = NULL;
-    int           code = 0;
-    char          msg[256] = {0};
-    if (mf_memory_usecase_vector_retry_failed(db_get_pool(), user_id, &resp, &code, msg, sizeof(msg)) !=
-        0) {
-        respond_usecase_err(c, code, msg);
-        return;
-    }
-    respond_ok(c, resp);
-}
-
-static void
-api_ai_memories_vector_reset_collection_handler(csilk_ctx_t* c)
-{
-    int64_t user_id = ctx_user_id(c);
-    if (user_id < 0) {
-        return;
-    }
-    if (!auth_usecase_is_instance_admin(db_get_pool(), user_id)) {
-        respond_error(c, 1004, "仅实例管理员可重建向量集合");
-        return;
-    }
-    csilk_json_t* resp = NULL;
-    int           code = 0;
-    char          msg[256] = {0};
-    if (mf_memory_usecase_vector_reset_collection(db_get_pool(), &resp, &code, msg, sizeof(msg)) !=
-        0) {
-        respond_usecase_err(c, code, msg);
-        return;
-    }
-    respond_ok(c, resp);
-}
-
-static void
-api_budgets_list_handler(csilk_ctx_t* c)
-{
-    int64_t user_id = ctx_user_id(c);
-    if (user_id < 0) {
-        return;
-    }
-    int64_t ledger_id = ctx_ledger_id(c, user_id, "viewer");
-    if (ledger_id < 0) {
-        return;
-    }
-
-    csilk_json_t* list = mf_budget_repo_list(db_get_pool(), user_id, ledger_id);
-    csilk_json_t* resp = csilk_json_object();
-    csilk_json_add_number(resp, "ledger_id", (double)ledger_id);
-    csilk_json_add_array(resp, "budgets", list ? list : csilk_json_array());
-    respond_ok(c, resp);
-}
-
-static void
-api_budgets_upsert_handler(csilk_ctx_t* c)
-{
-    int64_t user_id = ctx_user_id(c);
-    if (user_id < 0) {
-        return;
-    }
-    int64_t ledger_id = ctx_ledger_id(c, user_id, "editor");
-    if (ledger_id < 0) {
-        return;
-    }
-
-    csilk_json_t* body = csilk_bind_json(c);
-    if (!body) {
-        respond_bad_request(c, "请求体必须为 JSON");
-        return;
-    }
-
-    int64_t body_lid = db_get_int(body, "ledger_id");
-    if (body_lid > 0) {
-        char role[32] = {0};
-        if (!ledger_get_user_role(db_get_pool(), body_lid, user_id, role, sizeof(role)) ||
-            (strcmp(role, "owner") != 0 && strcmp(role, "editor") != 0)) {
-            csilk_json_free(body);
-            respond_error(c, 1004, "Forbidden: editor permission required");
-            return;
-        }
-        ledger_id = body_lid;
-    }
-
-    int64_t     category_id = db_get_int(body, "category_id");
-    double      monthly_limit = db_get_num(body, "monthly_limit");
-    double      threshold = csilk_json_get(body, "alert_threshold_pct")
-                                ? db_get_num(body, "alert_threshold_pct")
-                                : 80.0;
-    const char* note = csilk_json_get_string(body, "note");
-
-    if (category_id < 0) {
-        csilk_json_free(body);
-        respond_bad_request(c, "category_id 不能为负数");
-        return;
-    }
-    if (!isfinite(monthly_limit) || monthly_limit <= 0.0) {
-        csilk_json_free(body);
-        respond_bad_request(c, "monthly_limit 必须大于 0");
-        return;
-    }
-    if (category_id > 0 &&
-        mf_category_repo_exists(db_get_pool(), user_id, ledger_id, category_id) <= 0) {
-        csilk_json_free(body);
-        respond_error(c, 1003, "指定分类不存在");
-        return;
-    }
-
-    char clean_note[256];
-    ai_user_memory_sanitize_text(note ? note : "", clean_note, sizeof(clean_note));
-    csilk_json_free(body);
-
-    int64_t out_id = 0;
-    if (mf_budget_repo_upsert(db_get_pool(),
-                              user_id,
-                              ledger_id,
-                              category_id,
-                              monthly_limit,
-                              threshold,
-                              clean_note,
-                              &out_id) != 0 ||
-        out_id <= 0) {
-        respond_error(c, 500, "保存预算失败");
-        return;
-    }
-
-    csilk_json_t* saved = mf_budget_repo_get_by_id(db_get_pool(), user_id, out_id);
-    respond_ok(c, saved ? saved : csilk_json_object());
-}
-
-static void
-api_budgets_delete_handler(csilk_ctx_t* c)
-{
-    int64_t user_id = ctx_user_id(c);
-    if (user_id < 0) {
-        return;
-    }
-    int64_t budget_id = parse_id_strict(csilk_get_param(c, "id"));
-    if (budget_id <= 0) {
-        respond_bad_request(c, "无效的预算 ID");
-        return;
-    }
-
-    csilk_json_t* cur = mf_budget_repo_get_by_id(db_get_pool(), user_id, budget_id);
-    if (!cur) {
-        respond_error(c, 1003, "预算条目不存在或无权限");
-        return;
-    }
-    int64_t b_lid = db_get_int(cur, "ledger_id");
-    csilk_json_free(cur);
-
-    if (b_lid > 0) {
-        char role[32] = {0};
-        if (!ledger_get_user_role(db_get_pool(), b_lid, user_id, role, sizeof(role)) ||
-            (strcmp(role, "owner") != 0 && strcmp(role, "editor") != 0)) {
-            respond_error(c, 1004, "Forbidden: editor permission required");
-            return;
-        }
-    }
-
-    if (mf_budget_repo_delete_by_id(db_get_pool(), user_id, budget_id) != 0) {
-        respond_error(c, 1003, "预算条目不存在或无权限");
-        return;
-    }
-    csilk_json_t* resp = csilk_json_object();
-    csilk_json_add_number(resp, "deleted", (double)budget_id);
-    respond_ok(c, resp);
-}
-
-static void
-handle_memory_id_transition(csilk_ctx_t* c, bool is_approve)
-{
-    int64_t user_id = ctx_user_id(c);
-    if (user_id < 0) {
-        return;
-    }
-    int64_t mem_id = parse_id_strict(csilk_get_param(c, "id"));
-    if (mem_id <= 0) {
-        respond_bad_request(c, "无效的记忆 ID");
-        return;
-    }
-    csilk_json_t* resp = NULL;
-    int           code = 0;
-    char          msg[256] = {0};
-    int           rc = is_approve
-                           ? mf_memory_usecase_approve(
-                                 db_get_pool(), user_id, mem_id, &resp, &code, msg, sizeof(msg))
-                           : mf_memory_usecase_restore(
-                                 db_get_pool(), user_id, mem_id, &resp, &code, msg, sizeof(msg));
-    if (rc != 0) {
-        respond_usecase_err(c, code, msg);
-        return;
-    }
-    respond_ok(c, resp);
-}
-
-static void
-api_ai_memories_approve_handler(csilk_ctx_t* c)
-{
-    handle_memory_id_transition(c, true);
-}
-
-static void
-api_ai_memories_restore_handler(csilk_ctx_t* c)
-{
-    handle_memory_id_transition(c, false);
-}
-
-static void
-api_ai_memories_batch_handler(csilk_ctx_t* c)
-{
-    int64_t user_id = ctx_user_id(c);
-    if (user_id < 0) {
-        return;
-    }
-    csilk_json_t* body = csilk_bind_json(c);
-    if (!body) {
-        respond_bad_request(c, "请求体必须为 JSON");
-        return;
-    }
-    const csilk_json_t* ids = csilk_json_get(body, "ids");
-    const char*         action = csilk_json_get_string(body, "action");
-    csilk_json_t*       resp = NULL;
-    int                 code = 0;
-    char                msg[256] = {0};
-    int rc = mf_memory_usecase_batch(db_get_pool(), user_id, ids, action, &resp, &code, msg, sizeof(msg));
-    csilk_json_free(body);
-    if (rc != 0) {
-        respond_usecase_err(c, code, msg);
-        return;
-    }
-    respond_ok(c, resp);
-}
-
-static void
-api_ai_memories_export_handler(csilk_ctx_t* c)
-{
-    int64_t user_id = ctx_user_id(c);
-    if (user_id < 0) {
-        return;
-    }
-    const char*   fmt = csilk_get_query(c, "format");
-    csilk_json_t* json_doc = NULL;
-    char*         md_str = NULL;
-    int           code = 0;
-    char          msg[256] = {0};
-    if (mf_memory_usecase_export(
-            db_get_pool(), user_id, fmt, &json_doc, &md_str, &code, msg, sizeof(msg)) != 0) {
-        respond_usecase_err(c, code, msg);
-        return;
-    }
-    if (md_str) {
-        csilk_status(c, CSILK_STATUS_OK);
-        csilk_set_header(c, "Content-Type", "text/markdown; charset=utf-8");
-        csilk_set_header(
-            c, "Content-Disposition", "attachment; filename=\"minefolio-memories.md\"");
-        (void)csilk_response_write(c, md_str, strlen(md_str));
-        csilk_response_end(c);
-        free(md_str);
-        return;
-    }
-    respond_ok(c, json_doc);
-}
-
-static void
-api_ai_memories_import_handler(csilk_ctx_t* c)
-{
-    int64_t user_id = ctx_user_id(c);
-    if (user_id < 0) {
-        return;
-    }
-    csilk_json_t* body = csilk_bind_json(c);
-    if (!body) {
-        respond_bad_request(c, "请求体必须为 JSON");
-        return;
-    }
-    const csilk_json_t* arr = csilk_json_is_array(body) ? body : csilk_json_get(body, "memories");
-    const char*         mode =
-        csilk_json_is_object(body) ? csilk_json_get_string(body, "conflict_mode") : NULL;
-    csilk_json_t* resp = NULL;
-    int           code = 0;
-    char          msg[256] = {0};
-    int rc = mf_memory_usecase_import(db_get_pool(), user_id, arr, mode, &resp, &code, msg, sizeof(msg));
-    csilk_json_free(body);
-    if (rc != 0) {
-        respond_usecase_err(c, code, msg);
-        return;
-    }
-    respond_ok(c, resp);
-}
-
-static void
-api_ai_memories_distill_handler(csilk_ctx_t* c)
-{
-    int64_t user_id = ctx_user_id(c);
-    if (user_id < 0) {
-        return;
-    }
-    csilk_json_t* body = csilk_bind_json(c);
-    if (!body) {
-        respond_bad_request(c, "请求体必须为 JSON");
-        return;
-    }
-    int64_t       sid = db_get_int(body, "session_id");
-    csilk_json_t* resp = NULL;
-    int           code = 0;
-    char          msg[256] = {0};
-    int rc = mf_memory_usecase_distill_session(db_get_pool(), user_id, sid, &resp, &code, msg, sizeof(msg));
-    csilk_json_free(body);
-    if (rc != 0) {
-        respond_usecase_err(c, code, msg);
-        return;
-    }
-    respond_ok(c, resp);
-}
-
-static void
-api_ai_memories_check_stale_handler(csilk_ctx_t* c)
-{
-    int64_t user_id = ctx_user_id(c);
-    if (user_id < 0) {
-        return;
-    }
-    csilk_json_t* resp = NULL;
-    int           code = 0;
-    char          msg[256] = {0};
-    if (mf_memory_usecase_check_stale(db_get_pool(), user_id, &resp, &code, msg, sizeof(msg)) != 0) {
-        respond_usecase_err(c, code, msg);
-        return;
-    }
     respond_ok(c, resp);
 }
 
