@@ -177,6 +177,12 @@ html.light body {
   color: var(--mf-text-placeholder) !important;
 }
 
+/* First-load skeleton rendered through the el-table #empty slot spans the full body */
+.el-table__empty-text:has(.mf-table-skeleton) {
+  width: 100%;
+  line-height: normal;
+}
+
 .el-empty {
   padding: 28px 16px;
 }
@@ -202,4 +208,3 @@ html.light body {
 [data-theme='dark'] .el-empty__image svg {
   opacity: 0.78;
 }
-

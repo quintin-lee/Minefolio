@@ -92,7 +92,7 @@
             <div class="table-scroll-x">
               <el-table
                 ref="tableRef"
-                v-loading="loading"
+                v-loading="loading && expenses.length > 0"
                 :data="expenses"
                 class="premium-table stream-table"
                 row-class-name="premium-row"
@@ -189,7 +189,8 @@
                   </template>
                 </el-table-column>
                 <template #empty>
-                  <el-empty description="暂无收支记录">
+                  <TableSkeleton v-if="loading" :columns="5" />
+                  <el-empty v-else description="暂无收支记录">
                     <el-button type="primary" :icon="Plus" @click="openDialog()">记一笔</el-button>
                   </el-empty>
                 </template>

@@ -50,7 +50,7 @@
       </el-form>
     </div>
 
-    <div v-loading="loading" class="table-container">
+    <div v-loading="loading && traces.length > 0" class="table-container">
       <div class="table-scroll-area">
         <el-table
           :data="traces"
@@ -112,7 +112,8 @@
             </template>
           </el-table-column>
           <template #empty>
-            <el-empty description="暂无 AI 对话追踪记录" :image-size="72" />
+            <TableSkeleton v-if="loading" :columns="6" />
+            <el-empty v-else description="暂无 AI 对话追踪记录" :image-size="72" />
           </template>
         </el-table>
       </div>

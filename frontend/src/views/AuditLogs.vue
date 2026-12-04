@@ -21,7 +21,7 @@
     <div class="table-container">
       <div class="table-scroll-area">
         <el-table
-          v-loading="loading"
+          v-loading="loading && logs.length > 0"
           :data="logs"
           height="100%"
           class="premium-table"
@@ -78,7 +78,8 @@
             </template>
           </el-table-column>
           <template #empty>
-            <el-empty description="暂无资产变动日志" :image-size="72" />
+            <TableSkeleton v-if="loading" :columns="6" />
+            <el-empty v-else description="暂无资产变动日志" :image-size="72" />
           </template>
         </el-table>
       </div>

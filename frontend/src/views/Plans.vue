@@ -109,7 +109,7 @@
 
           <div class="table-scroll-x">
             <el-table
-              v-loading="loading"
+              v-loading="loading && dcaPlans.length > 0"
               :data="dcaPlans"
               class="premium-table"
               row-class-name="premium-row"
@@ -239,7 +239,8 @@
                 </template>
               </el-table-column>
               <template #empty>
-                <el-empty description="暂无定投计划">
+                <TableSkeleton v-if="loading" :columns="5" />
+                <el-empty v-else description="暂无定投计划">
                   <el-button type="primary" :icon="Plus" @click="openDcaDialog()"
                     >新建定投计划</el-button
                   >

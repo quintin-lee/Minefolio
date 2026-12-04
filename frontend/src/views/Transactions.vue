@@ -89,7 +89,7 @@
         <div class="table-scroll-x">
           <el-table
             ref="tableRef"
-            v-loading="loading"
+            v-loading="loading && transactions.length > 0"
             :data="transactions"
             class="premium-table stream-table"
             row-class-name="premium-row"
@@ -264,7 +264,8 @@
               </template>
             </el-table-column>
             <template #empty>
-              <el-empty description="暂无交易记录">
+              <TableSkeleton v-if="loading" :columns="6" />
+              <el-empty v-else description="暂无交易记录">
                 <el-button type="primary" :icon="Plus" @click="openDialog()">记一笔交易</el-button>
               </el-empty>
             </template>
