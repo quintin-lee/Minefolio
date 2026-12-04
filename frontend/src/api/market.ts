@@ -222,10 +222,7 @@ export const marketApi = {
    * 并重算历史每日盈亏。用于修正数据库中已有的错误历史价格数据。
    * @route POST /api/market/history/:assetId/correct
    */
-  correctHistorySingle: async (
-    assetId: number,
-    params?: MarketBackfillParams,
-  ) => {
+  correctHistorySingle: async (assetId: number, params?: MarketBackfillParams) => {
     const res = await http.post<MarketBackfillSingleResult>(
       `/market/history/${assetId}/correct`,
       params ?? {},
