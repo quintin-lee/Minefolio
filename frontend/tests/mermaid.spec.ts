@@ -49,18 +49,18 @@ describe('Mermaid utilities & theming', () => {
     it('provides high contrast theme variables for dark mode', () => {
       const darkVars = getMermaidThemeVariables('dark')
       expect(darkVars.darkMode).toBe(true)
-      expect(darkVars.textColor).toBe('#f8fafc')
-      expect(darkVars.nodeTextColor).toBe('#f8fafc')
+      expect(darkVars.textColor).toBe('#f5f2ec')
+      expect(darkVars.nodeTextColor).toBe('#f5f2ec')
       expect(darkVars.pieSectionTextColor).toBe('#ffffff')
-      expect(darkVars.pieLegendTextColor).toBe('#f8fafc')
+      expect(darkVars.pieLegendTextColor).toBe('#f5f2ec')
     })
 
     it('provides high contrast theme variables for light mode', () => {
       const lightVars = getMermaidThemeVariables('light')
       expect(lightVars.darkMode).toBe(false)
-      expect(lightVars.textColor).toBe('#0f172a')
-      expect(lightVars.nodeTextColor).toBe('#0f172a')
-      expect(lightVars.pieLegendTextColor).toBe('#0f172a')
+      expect(lightVars.textColor).toBe('#1a1815')
+      expect(lightVars.nodeTextColor).toBe('#1a1815')
+      expect(lightVars.pieLegendTextColor).toBe('#1a1815')
       expect(lightVars.mainBkg).toBe('#ffffff')
     })
   })
@@ -99,7 +99,7 @@ describe('Mermaid utilities & theming', () => {
       const closeCount = (lightCss.match(/\}/g) || []).length
       expect(openCount).toBe(closeCount)
 
-      expect(lightCss).toContain('#0f172a')
+      expect(lightCss).toContain('#1a1815')
       expect(lightCss).toContain('paint-order: stroke fill')
       expect(lightCss).toContain('.classGroup rect')
       expect(lightCss).toContain('.statediagram-state rect')

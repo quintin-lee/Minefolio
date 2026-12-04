@@ -47,44 +47,44 @@ export interface MfChartPalette {
   series: string[]
 }
 
-/** Last-resort fallbacks (dark palette) used when a token is missing. */
+/** Last-resort fallbacks (dark Warm Charcoal + Champagne Gold palette) used when a token is missing. */
 const DEFAULTS: Omit<MfChartPalette, 'isLight'> = {
-  primary: '#3b82f6',
-  primaryHover: '#2563eb',
-  primaryLight: 'rgba(59, 130, 246, 0.12)',
-  primaryBorder: 'rgba(59, 130, 246, 0.28)',
-  accent: '#6366f1',
-  surfaceCard: '#0f172a',
-  surfaceMuted: 'rgba(23, 34, 54, 0.72)',
-  surfaceHover: '#172236',
-  textMain: '#f8fafc',
-  textRegular: '#cbd5e1',
-  textMuted: '#94a3b8',
-  textPlaceholder: '#64748b',
-  border: 'rgba(148, 163, 184, 0.14)',
-  borderSubtle: 'rgba(148, 163, 184, 0.08)',
-  borderHover: 'rgba(59, 130, 246, 0.36)',
-  success: '#10b981',
-  danger: '#f43f5e',
-  warning: '#f59e0b',
-  income: '#10b981',
-  expense: '#f43f5e',
-  asset: '#06b6d4',
-  liability: '#f59e0b',
-  gain: '#f43f5e',
-  loss: '#10b981',
-  grid: 'rgba(255, 255, 255, 0.05)',
+  primary: '#c8a46b',
+  primaryHover: '#d6b680',
+  primaryLight: 'rgba(200, 164, 107, 0.12)',
+  primaryBorder: 'rgba(200, 164, 107, 0.30)',
+  accent: '#a68452',
+  surfaceCard: '#181614',
+  surfaceMuted: 'rgba(29, 27, 24, 0.78)',
+  surfaceHover: '#211e1b',
+  textMain: '#f5f2ec',
+  textRegular: '#cfc9be',
+  textMuted: '#8e877b',
+  textPlaceholder: '#635e55',
+  border: 'rgba(232, 223, 206, 0.10)',
+  borderSubtle: 'rgba(232, 223, 206, 0.06)',
+  borderHover: 'rgba(200, 164, 107, 0.36)',
+  success: '#3fa37c',
+  danger: '#e05a66',
+  warning: '#d97b43',
+  income: '#3fa37c',
+  expense: '#e05a66',
+  asset: '#5b9aa9',
+  liability: '#d97b43',
+  gain: '#e05a66',
+  loss: '#3fa37c',
+  grid: 'rgba(245, 242, 236, 0.06)',
   series: [
-    '#3b82f6',
-    '#10b981',
-    '#f59e0b',
-    '#6366f1',
-    '#ec4899',
-    '#14b8a6',
-    '#8b5cf6',
-    '#0ea5e9',
-    '#fb923c',
-    '#94a3b8',
+    '#c8a46b',
+    '#3fa37c',
+    '#5b9aa9',
+    '#d97b43',
+    '#9b86b8',
+    '#e05a66',
+    '#9ea35b',
+    '#6e8fa8',
+    '#b87d84',
+    '#8e877b',
   ],
 }
 
@@ -244,18 +244,22 @@ export function makeAreaGradient(colorRgbOrHex: string, topAlpha = 0.28, bottomA
 }
 
 /**
- * Return a modern dark/light glassmorphic Tooltip configuration for ECharts.
+ * Return a warm dark/light editorial Tooltip configuration for ECharts.
  */
 export function modernTooltipConfig(palette: MfChartPalette) {
   return {
     trigger: 'axis' as const,
-    backgroundColor: palette.isLight ? 'rgba(255, 255, 255, 0.98)' : 'rgba(12, 19, 34, 0.96)',
+    backgroundColor: palette.isLight ? 'rgba(250, 248, 244, 0.98)' : 'rgba(24, 22, 20, 0.96)',
     borderColor: palette.border,
     borderWidth: 1,
-    textStyle: { color: palette.textMain, fontSize: 13 },
+    textStyle: {
+      color: palette.textMain,
+      fontSize: 13,
+      fontFamily: "'Inter', 'PingFang SC', sans-serif",
+    },
     padding: [10, 14],
     extraCssText: palette.isLight
-      ? 'box-shadow: 0 10px 26px -4px rgba(15, 23, 42, 0.12); border-radius: 10px;'
-      : 'box-shadow: 0 12px 32px rgba(2, 6, 23, 0.55); border-radius: 10px;',
+      ? 'box-shadow: 0 10px 26px -4px rgba(26, 24, 21, 0.12); border-radius: 10px; font-variant-numeric: tabular-nums;'
+      : 'box-shadow: 0 12px 32px rgba(0, 0, 0, 0.58); border-radius: 10px; font-variant-numeric: tabular-nums;',
   }
 }

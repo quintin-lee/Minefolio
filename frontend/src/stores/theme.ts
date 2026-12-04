@@ -8,8 +8,8 @@ import { ref } from 'vue'
 
 /**
  * 主题偏好模式类型
- * - 'dark': 强制深色赛博科技主题
- * - 'light': 浅色明亮主题
+ * - 'dark': 强制深墨炭黑主题
+ * - 'light': 暖象牙浅色主题
  * - 'auto': 跟随操作系统媒体查询 (prefers-color-scheme)
  */
 export type ThemeMode = 'dark' | 'light' | 'auto'
@@ -18,8 +18,8 @@ export type ThemeMode = 'dark' | 'light' | 'auto'
  * 主题设置 Pinia Store
  */
 export const useThemeStore = defineStore('theme', () => {
-  /** 从本地持久化读取的主题偏好 (默认 'dark') */
-  const savedMode = (localStorage.getItem('minefolio_theme') as ThemeMode) || 'dark'
+  /** 从本地持久化读取的主题偏好 (默认 'auto' 跟随系统) */
+  const savedMode = (localStorage.getItem('minefolio_theme') as ThemeMode) || 'auto'
   /** 当前用户设定的主题模式 */
   const mode = ref<ThemeMode>(savedMode)
   /** 最终解析生效的实际主题 ('dark' | 'light') */

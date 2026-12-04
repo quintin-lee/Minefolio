@@ -8,17 +8,44 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="shortcut icon" href="/favicon.ico" />
     <link rel="manifest" href="/site.webmanifest" />
-    <meta name="theme-color" content="#060B18" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#060B18" />
+    <meta name="theme-color" content="#0c0b0a" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f6f3ed" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c0b0a" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Minefolio - 个人资产管理</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <script>
+      ;(function () {
+        try {
+          var mode = localStorage.getItem('minefolio_theme')
+          if (!mode || (mode !== 'light' && mode !== 'dark' && mode !== 'auto')) {
+            mode = 'auto'
+          }
+          var resolved =
+            mode === 'auto'
+              ? window.matchMedia('(prefers-color-scheme: light)').matches
+                ? 'light'
+                : 'dark'
+              : mode
+          var root = document.documentElement
+          root.setAttribute('data-theme', resolved)
+          root.classList.add(resolved)
+        } catch (e) {
+          /* storage unavailable: leave CSS :root default */
+        }
+      })()
+    </script>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: #0c0b0a;
+      }
+      html[data-theme='light'],
+      html[data-theme='light'] body {
+        background: #f6f3ed;
+      }
+    </style>
   </head>
   <body>
     <div id="app"></div>

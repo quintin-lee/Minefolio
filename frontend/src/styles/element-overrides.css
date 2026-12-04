@@ -1,5 +1,5 @@
 /* =========================================================================
-   Buttons — Comprehensive Theme Overrides (No White Outlines)
+   Buttons — Comprehensive Theme Overrides (Editorial Matte & Hairline)
    ========================================================================= */
 .el-button {
   transition: var(--mf-transition);
@@ -24,16 +24,17 @@
 .el-button--primary:not(.is-plain):not(.is-link):not(.is-text) {
   background: var(--mf-primary) !important;
   border-color: transparent !important;
-  color: #ffffff !important;
+  color: var(--mf-on-primary) !important;
+  font-weight: 600;
   box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    0 1px 2px rgba(0, 0, 0, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 .el-button--primary:not(.is-plain):not(.is-link):not(.is-text):hover {
   background: var(--mf-primary-hover) !important;
   border-color: transparent !important;
-  color: #ffffff !important;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+  color: var(--mf-on-primary) !important;
+  box-shadow: 0 4px 12px rgba(var(--mf-primary-rgb), 0.24);
   transform: translateY(-1px);
 }
 .el-button--primary:not(.is-plain):not(.is-link):not(.is-text):active {
@@ -46,14 +47,15 @@
   border-color: transparent !important;
   color: #ffffff !important;
   box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    0 1px 2px rgba(0, 0, 0, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 .el-button--success:not(.is-plain):not(.is-link):not(.is-text):hover {
-  background: #059669 !important;
+  background: var(--mf-success) !important;
+  filter: brightness(0.92);
   border-color: transparent !important;
   color: #ffffff !important;
-  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.24);
+  box-shadow: 0 4px 12px rgba(var(--mf-success-rgb), 0.22);
   transform: translateY(-1px);
 }
 
@@ -63,14 +65,15 @@
   border-color: transparent !important;
   color: #ffffff !important;
   box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    0 1px 2px rgba(0, 0, 0, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 .el-button--danger:not(.is-plain):not(.is-link):not(.is-text):hover {
-  background: #e11d48 !important;
+  background: var(--mf-danger) !important;
+  filter: brightness(0.92);
   border-color: transparent !important;
   color: #ffffff !important;
-  box-shadow: 0 4px 12px rgba(244, 63, 94, 0.24);
+  box-shadow: 0 4px 12px rgba(var(--mf-danger-rgb), 0.22);
   transform: translateY(-1px);
 }
 
@@ -88,7 +91,7 @@
 .el-button--primary.is-plain:hover {
   background-color: var(--mf-primary) !important;
   border-color: var(--mf-primary) !important;
-  color: #ffffff !important;
+  color: var(--mf-on-primary) !important;
   box-shadow: var(--mf-shadow-glow);
 }
 .el-button--success.is-plain {
@@ -148,7 +151,7 @@
 }
 
 /* =========================================================================
-   Tags & Badges — Comprehensive Theme Overrides (No White Outlines)
+   Tags & Badges — Comprehensive Theme Overrides
    ========================================================================= */
 .el-tag {
   border-radius: var(--mf-radius-pill) !important;
@@ -226,7 +229,7 @@
 .el-tag.el-tag--dark.el-tag--primary {
   background-color: var(--mf-primary) !important;
   border-color: transparent !important;
-  color: #ffffff !important;
+  color: var(--mf-on-primary) !important;
 }
 .el-tag.el-tag--dark.el-tag--success {
   background-color: var(--mf-success) !important;
@@ -296,11 +299,11 @@
 .el-overlay {
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
-  background-color: rgba(2, 6, 23, 0.56);
+  background-color: rgba(8, 7, 6, 0.62);
 }
 [data-theme='light'] .el-overlay,
 html.light .el-overlay {
-  background-color: rgba(15, 23, 42, 0.28);
+  background-color: rgba(26, 24, 21, 0.28);
 }
 .el-loading-mask {
   backdrop-filter: blur(4px);
@@ -309,11 +312,11 @@ html.light .el-overlay {
 }
 [data-theme='light'] .el-loading-mask,
 html.light .el-loading-mask {
-  background-color: rgba(255, 255, 255, 0.82) !important;
+  background-color: rgba(246, 243, 237, 0.84) !important;
 }
 [data-theme='dark'] .el-loading-mask,
 html.dark .el-loading-mask {
-  background-color: rgba(9, 13, 22, 0.78) !important;
+  background-color: rgba(12, 11, 10, 0.78) !important;
 }
 .el-dialog {
   max-width: calc(100vw - 24px) !important;
@@ -325,6 +328,8 @@ html.dark .el-loading-mask {
   box-shadow: var(--mf-shadow-lg) !important;
 }
 .el-dialog__title {
+  font-family: var(--mf-font-serif);
+  font-size: 18px;
   color: var(--mf-text-main);
   font-weight: 600;
 }
@@ -364,6 +369,8 @@ html.dark .el-loading-mask {
   color: var(--mf-text-main) !important;
 }
 .el-drawer__title {
+  font-family: var(--mf-font-serif);
+  font-size: 18px;
   color: var(--mf-text-main) !important;
   font-weight: 600;
 }
@@ -381,6 +388,7 @@ html.dark .el-loading-mask {
   box-shadow: var(--mf-shadow-lg) !important;
 }
 .el-message-box__title {
+  font-family: var(--mf-font-serif);
   color: var(--mf-text-main) !important;
   font-weight: 600;
 }
@@ -419,9 +427,9 @@ html.dark .el-loading-mask {
 /* Tooltip Floating Hints (ElTooltip & Table Overflow Tooltips) */
 .el-popper.is-dark,
 .el-popper.el-tooltip {
-  background: #0f172a !important;
-  color: #f8fafc !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background: #211e1b !important;
+  color: #f5f2ec !important;
+  border: 1px solid rgba(232, 223, 206, 0.14) !important;
   box-shadow: 0 4px 14px -1px rgba(0, 0, 0, 0.45) !important;
   border-radius: var(--mf-radius-sm) !important;
   padding: 5px 10px !important;
@@ -435,8 +443,8 @@ html.dark .el-loading-mask {
 
 .el-popper.is-dark .el-popper__arrow::before,
 .el-popper.el-tooltip .el-popper__arrow::before {
-  background: #0f172a !important;
-  border-color: rgba(255, 255, 255, 0.14);
+  background: #211e1b !important;
+  border-color: rgba(232, 223, 206, 0.14);
 }
 
 [data-theme='light'] .el-popper.is-dark,
@@ -468,9 +476,9 @@ html.light .el-popper.el-tooltip * {
 [data-theme='dark'] .el-popper.el-tooltip,
 html.dark .el-popper.is-dark,
 html.dark .el-popper.el-tooltip {
-  background: #1e293b !important;
-  color: #f8fafc !important;
-  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  background: #211e1b !important;
+  color: #f5f2ec !important;
+  border: 1px solid rgba(232, 223, 206, 0.14) !important;
   box-shadow: 0 6px 20px -2px rgba(0, 0, 0, 0.5) !important;
 }
 
@@ -478,8 +486,8 @@ html.dark .el-popper.el-tooltip {
 [data-theme='dark'] .el-popper.el-tooltip .el-popper__arrow::before,
 html.dark .el-popper.is-dark .el-popper__arrow::before,
 html.dark .el-popper.el-tooltip .el-popper__arrow::before {
-  background: #1e293b !important;
-  border-color: rgba(255, 255, 255, 0.14);
+  background: #211e1b !important;
+  border-color: rgba(232, 223, 206, 0.14);
 }
 
 .el-popper.is-light:not(.el-popover) {
@@ -526,7 +534,7 @@ html.dark .el-popper.el-tooltip .el-popper__arrow::before {
 }
 .el-date-table td.current:not(.disabled) span {
   background: var(--mf-primary) !important;
-  color: #ffffff !important;
+  color: var(--mf-on-primary) !important;
 }
 .el-date-table td.in-range .el-date-table-cell {
   background-color: var(--mf-primary-light) !important;
@@ -534,7 +542,7 @@ html.dark .el-popper.el-tooltip .el-popper__arrow::before {
 .el-date-table td.start-date .el-date-table-cell span,
 .el-date-table td.end-date .el-date-table-cell span {
   background: var(--mf-primary) !important;
-  color: #ffffff !important;
+  color: var(--mf-on-primary) !important;
 }
 .el-date-picker__header-label {
   color: var(--mf-text-main) !important;
@@ -587,7 +595,7 @@ html.dark .el-popper.el-tooltip .el-popper__arrow::before {
   font-weight: 600;
 }
 .el-tabs__active-bar {
-  height: 2.5px !important;
+  height: 2px !important;
   background: linear-gradient(90deg, var(--mf-primary), var(--mf-accent)) !important;
   border-radius: 2px;
 }
@@ -635,7 +643,7 @@ html.dark .el-popper.el-tooltip .el-popper__arrow::before {
 .el-radio-button__original-radio:checked + .el-radio-button__inner {
   background: var(--mf-primary) !important;
   border-color: var(--mf-primary) !important;
-  color: #ffffff !important;
+  color: var(--mf-on-primary) !important;
   box-shadow: none !important;
 }
 
@@ -667,8 +675,8 @@ html.dark .el-popper.el-tooltip .el-popper__arrow::before {
 .el-pagination.is-background .el-pager li.is-active {
   background-color: var(--mf-primary) !important;
   border-color: var(--mf-primary) !important;
-  color: #ffffff !important;
-  box-shadow: 0 2px 6px rgba(59, 130, 246, 0.3);
+  color: var(--mf-on-primary) !important;
+  box-shadow: 0 2px 6px rgba(var(--mf-primary-rgb), 0.25);
 }
 .el-pagination__total,
 .el-pagination__jump {

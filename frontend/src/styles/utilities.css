@@ -210,16 +210,16 @@
 }
 
 .stat-card.assets::before {
-  background: linear-gradient(90deg, #3b82f6, #60a5fa);
+  background: linear-gradient(90deg, var(--mf-asset), var(--mf-primary));
 }
 .stat-card.liabilities::before {
-  background: linear-gradient(90deg, #f43f5e, #fb7185);
+  background: linear-gradient(90deg, var(--mf-liability), var(--mf-warning));
 }
 .stat-card.networth::before {
-  background: linear-gradient(90deg, #10b981, #34d399);
+  background: linear-gradient(90deg, var(--mf-primary), var(--mf-accent));
 }
 .stat-card.monthly::before {
-  background: linear-gradient(90deg, #f59e0b, #fbbf24);
+  background: linear-gradient(90deg, var(--mf-income), var(--mf-success));
 }
 
 /* Page Header Accent */
@@ -232,10 +232,11 @@
 
 .page-header h2 {
   margin: 0;
-  font-size: 20px;
+  font-family: var(--mf-font-serif);
+  font-size: 22px;
   color: var(--mf-text-main);
   font-weight: 600;
-  letter-spacing: 0.3px;
+  letter-spacing: -0.015em;
 }
 
 .header-title {
@@ -245,7 +246,7 @@
 }
 
 .title-accent {
-  width: 4px;
+  width: 3px;
   height: 18px;
   background: linear-gradient(180deg, var(--mf-primary), var(--mf-accent));
   border-radius: 2px;

@@ -3,39 +3,39 @@
     <div class="app-logo-icon" :style="{ width: `${parsedSize}px`, height: `${parsedSize}px` }">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" class="logo-svg" fill="none">
         <defs>
-          <!-- Background shield gradient -->
+          <!-- Background shield gradient (Obsidian) -->
           <radialGradient id="mfLogoBg" cx="50%" cy="25%" r="80%">
-            <stop offset="0%" stop-color="#0e1b33" />
-            <stop offset="100%" stop-color="#060b18" />
+            <stop offset="0%" stop-color="#1f1b16" />
+            <stop offset="100%" stop-color="#0c0b0a" />
           </radialGradient>
 
-          <!-- Left pillar gradient: Solid asset base (Indigo to Violet) -->
+          <!-- Left pillar gradient: Warm Brushed Bronze -->
           <linearGradient id="mfLeftPillar" x1="0%" y1="100%" x2="0%" y2="0%">
-            <stop offset="0%" stop-color="#4338ca" />
-            <stop offset="50%" stop-color="#6366f1" />
-            <stop offset="100%" stop-color="#818cf8" />
+            <stop offset="0%" stop-color="#6e5633" />
+            <stop offset="50%" stop-color="#a68452" />
+            <stop offset="100%" stop-color="#c8a46b" />
           </linearGradient>
 
           <!-- Left bevel / inner depth -->
           <linearGradient id="mfLeftInner" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="#312e81" />
-            <stop offset="100%" stop-color="#1e1b4b" />
+            <stop offset="0%" stop-color="#3d301d" />
+            <stop offset="100%" stop-color="#241c11" />
           </linearGradient>
 
-          <!-- Right momentum trendline: Aurora Cyan to Sky Blue -->
+          <!-- Right momentum trendline: Champagne Gold -->
           <linearGradient id="mfRightSurge" x1="0%" y1="100%" x2="100%" y2="0%">
-            <stop offset="0%" stop-color="#0284c7" />
-            <stop offset="45%" stop-color="#00d4ff" />
-            <stop offset="100%" stop-color="#38bdf8" />
+            <stop offset="0%" stop-color="#b48e54" />
+            <stop offset="45%" stop-color="#dcc08a" />
+            <stop offset="100%" stop-color="#f0dcb3" />
           </linearGradient>
 
           <!-- Right inner bevel -->
           <linearGradient id="mfRightInner" x1="100%" y1="100%" x2="0%" y2="0%">
-            <stop offset="0%" stop-color="#0369a1" />
-            <stop offset="100%" stop-color="#082f49" />
+            <stop offset="0%" stop-color="#75592e" />
+            <stop offset="100%" stop-color="#3a2c16" />
           </linearGradient>
 
-          <!-- Peak glow filter -->
+          <!-- Subtle warm gold sheen filter -->
           <filter id="mfGlow" x="-20%" y="-20%" width="140%" height="140%">
             <feGaussianBlur stdDeviation="8" result="blur" />
             <feComposite in="SourceGraphic" in2="blur" operator="over" />
@@ -51,13 +51,13 @@
           height="464"
           rx="112"
           fill="none"
-          stroke="rgba(0, 212, 255, 0.25)"
+          stroke="rgba(200, 164, 107, 0.34)"
           stroke-width="6"
         />
 
-        <!-- Ambient glow inside shield -->
-        <circle cx="360" cy="180" r="90" fill="#00d4ff" opacity="0.12" filter="url(#mfGlow)" />
-        <circle cx="160" cy="340" r="100" fill="#6366f1" opacity="0.15" filter="url(#mfGlow)" />
+        <!-- Subtle ambient warmth inside shield -->
+        <circle cx="360" cy="180" r="90" fill="#c8a46b" opacity="0.1" filter="url(#mfGlow)" />
+        <circle cx="160" cy="340" r="100" fill="#a68452" opacity="0.1" filter="url(#mfGlow)" />
 
         <!-- 3D Geometric Faceted "M" -->
         <!-- Left Pillar Face -->
@@ -67,11 +67,11 @@
         <path
           d="M164 136 L248 296 L220 336 L164 230 V376 H164 Z"
           fill="url(#mfLeftInner)"
-          opacity="0.9"
+          opacity="0.92"
         />
 
         <!-- Center V-Peak reflection -->
-        <path d="M164 136 L248 296 L276 244 L196 116 Z" fill="#818cf8" opacity="0.8" />
+        <path d="M164 136 L248 296 L276 244 L196 116 Z" fill="#c8a46b" opacity="0.72" />
 
         <!-- Right Rising Momentum Diagonal (Center valley to peak) -->
         <path d="M248 296 L364 120 L404 146 L276 348 Z" fill="url(#mfRightSurge)" />
@@ -86,7 +86,7 @@
         <g filter="url(#mfGlow)">
           <path
             d="M380 108 L436 104 L432 160 L408 136 L366 182 L344 160 L386 114 Z"
-            fill="#38bdf8"
+            fill="#e8cf9d"
           />
         </g>
       </svg>
@@ -144,15 +144,15 @@ const parsedSize = computed(() => {
 }
 
 .logo-title {
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-family: var(--mf-font-serif);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--mf-text-main);
-  font-family: inherit;
 }
 
 .app-logo.is-animated:hover .app-logo-icon {
   transform: translateY(-1px) scale(1.04);
-  filter: drop-shadow(0 4px 10px rgba(59, 130, 246, 0.22));
+  filter: drop-shadow(0 4px 10px rgba(200, 164, 107, 0.24));
 }
 </style>

@@ -20,7 +20,7 @@ describe('chart palette tokens', () => {
     const p = resolveChartPalette()
     expect(p.series).toHaveLength(10)
     expect(p.series[0]).toBe('#123456')
-    expect(p.series[1]).toBe('#10b981')
+    expect(p.series[1]).toBe('#3fa37c')
     expect(p.grid).toBe('rgba(1, 2, 3, 0.1)')
   })
 
