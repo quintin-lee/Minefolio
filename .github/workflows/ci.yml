@@ -262,6 +262,9 @@ jobs:
             libuv1-dev libyaml-dev libsqlite3-dev libssl-dev \
             libcurl4-openssl-dev zlib1g-dev sqlite3 curl python3 nodejs jq libcmocka-dev
 
+      - name: Install diff-cover
+        run: python3 -m pip install --quiet --user diff-cover
+
       - name: Build backend with coverage
         run: |
           cd backend
@@ -295,6 +298,9 @@ jobs:
             --gcov-ignore-parse-errors negative_hits.warn_once_per_file \
             --txt --txt-summary \
             --fail-under-line 75 --fail-under-function 90 --fail-under-branch 60
+
+      - name: Enforce diff coverage on changed lines
+        run: ./scripts/diff_coverage_gate.sh backend/coverage.xml
 
       - name: Upload backend coverage
         if: always()
@@ -353,6 +359,12 @@ jobs:
 
       - name: Run unit tests with coverage gate
         run: npm run test:coverage
+
+      - name: Install diff-cover
+        run: python3 -m pip install --quiet --user diff-cover
+
+      - name: Enforce diff coverage on changed lines
+        run: ./scripts/diff_coverage_gate.sh frontend/coverage/lcov.info
 
       - name: Upload frontend coverage
         if: always()
