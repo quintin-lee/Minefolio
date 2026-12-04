@@ -93,8 +93,6 @@ const badgeArrow = computed(() => {
   position: relative;
   overflow: hidden;
   background: var(--mf-surface-card);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   border-radius: var(--mf-radius-lg);
   padding: 20px 24px;
   box-shadow: var(--mf-shadow-sm);
@@ -108,7 +106,7 @@ const badgeArrow = computed(() => {
 .summary-card:hover {
   transform: translateY(-2px);
   border-color: var(--mf-border-hover);
-  box-shadow: var(--mf-shadow-glow);
+  box-shadow: var(--mf-shadow-md);
 }
 
 .card-glow-mesh {
@@ -120,12 +118,22 @@ const badgeArrow = computed(() => {
   border-radius: 50%;
   filter: blur(36px);
   pointer-events: none;
-  opacity: 0.35;
+  opacity: 0.16;
   transition: opacity 0.25s ease;
 }
 
 .summary-card:hover .card-glow-mesh {
-  opacity: 0.6;
+  opacity: 0.28;
+}
+
+[data-theme='light'] .card-glow-mesh,
+html.light .card-glow-mesh {
+  opacity: 0.1;
+}
+
+[data-theme='light'] .summary-card:hover .card-glow-mesh,
+html.light .summary-card:hover .card-glow-mesh {
+  opacity: 0.18;
 }
 
 .glow-neutral {
@@ -267,34 +275,6 @@ const badgeArrow = computed(() => {
 
 .highlight-text {
   color: var(--mf-primary);
-}
-
-[data-theme='dark'] .income-text {
-  text-shadow: 0 0 12px var(--mf-income-light);
-}
-
-[data-theme='dark'] .expense-text {
-  text-shadow: 0 0 12px var(--mf-expense-light);
-}
-
-[data-theme='dark'] .asset-text {
-  text-shadow: 0 0 12px var(--mf-asset-light);
-}
-
-[data-theme='dark'] .liability-text {
-  text-shadow: 0 0 12px var(--mf-liability-light);
-}
-
-[data-theme='dark'] .gain-text {
-  text-shadow: 0 0 12px var(--mf-gain-light);
-}
-
-[data-theme='dark'] .loss-text {
-  text-shadow: 0 0 12px var(--mf-loss-light);
-}
-
-[data-theme='dark'] .highlight-text {
-  text-shadow: 0 0 12px var(--mf-primary-light);
 }
 
 .highlight-card {
