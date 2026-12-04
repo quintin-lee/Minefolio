@@ -294,6 +294,9 @@ function createHttp(): AxiosInstance {
 
 const httpInstance: AxiosInstance = createHttp()
 
+// Exposed so interceptor tests can attach axios-mock-adapter to this exact instance.
+export { httpInstance }
+
 // 当服务端地址发生变更时自动更新 Axios 实例的默认 baseURL
 onServerUrlChange(() => {
   httpInstance.defaults.baseURL = getAxiosBaseUrl()
