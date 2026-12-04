@@ -370,6 +370,9 @@ jobs:
         run: python3 -m pip install --quiet --user diff-cover
 
       - name: Enforce diff coverage on changed lines
+        # Job default working-directory is frontend/; this script lives at repo
+        # root and expects the report path relative to it, so run from repo root.
+        working-directory: .
         run: ./scripts/diff_coverage_gate.sh frontend/coverage/lcov.info
 
       - name: Upload frontend coverage
