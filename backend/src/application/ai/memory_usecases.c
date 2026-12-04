@@ -572,6 +572,13 @@ mf_memory_usecase_update(void*                         pool,
         return -1;
     }
 
+    if (cmd->status && strcmp(cmd->status, "active") == 0 &&
+        mf_ai_memory_repo_clear_archive_meta(pool, cmd->user_id, cmd->id) != 0) {
+        db_tx_scope_rollback(db, &scope);
+        set_err_out(out_code, out_msg, msg_sz, 500, "清理归档标记失败");
+        return -1;
+    }
+
     bool update_link = cmd->clear_link || (cmd->linked_entity_type != NULL);
     bool clear_stale = (content_arg != NULL) || update_link;
     if (update_link || clear_stale) {

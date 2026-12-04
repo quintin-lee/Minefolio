@@ -12,6 +12,13 @@
 extern "C" {
 #endif
 
+typedef int (*mf_memory_merge_llm_test_fn_t)(const char* prompt,
+                                             char*       out_json,
+                                             size_t      out_json_sz,
+                                             void*       user_data);
+
+void mf_memory_merge_set_llm_test_fn(mf_memory_merge_llm_test_fn_t fn, void* user_data);
+
 /**
  * @brief 对用户活跃且未锁定的存量记忆按桶做相似聚类并分级自动合并
  * @param pool             数据库连接池

@@ -14,6 +14,48 @@
 #define FACT_DECAY_ARCHIVE_DAYS 90.0
 #define PREF_DECAY_ARCHIVE_DAYS 180.0
 #define CANDIDATE_EXPIRE_DAYS 30
+#define MAX_CONSOLIDATE_USER_LOCKS 64
+
+static pthread_mutex_t s_user_lock_mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t  s_user_lock_cv = PTHREAD_COND_INITIALIZER;
+static int64_t         s_active_user_locks[MAX_CONSOLIDATE_USER_LOCKS];
+static size_t          s_active_user_lock_cnt = 0;
+
+static void
+acquire_user_consolidation_lock(int64_t user_id)
+{
+    pthread_mutex_lock(&s_user_lock_mu);
+    for (;;) {
+        bool busy = false;
+        for (size_t i = 0; i < s_active_user_lock_cnt; i++) {
+            if (s_active_user_locks[i] == user_id) {
+                busy = true;
+                break;
+            }
+        }
+        if (!busy && s_active_user_lock_cnt < MAX_CONSOLIDATE_USER_LOCKS) {
+            s_active_user_locks[s_active_user_lock_cnt++] = user_id;
+            pthread_mutex_unlock(&s_user_lock_mu);
+            return;
+        }
+        pthread_cond_wait(&s_user_lock_cv, &s_user_lock_mu);
+    }
+}
+
+static void
+release_user_consolidation_lock(int64_t user_id)
+{
+    pthread_mutex_lock(&s_user_lock_mu);
+    for (size_t i = 0; i < s_active_user_lock_cnt; i++) {
+        if (s_active_user_locks[i] == user_id) {
+            s_active_user_locks[i] = s_active_user_locks[--s_active_user_lock_cnt];
+            s_active_user_locks[s_active_user_lock_cnt] = 0;
+            break;
+        }
+    }
+    pthread_cond_broadcast(&s_user_lock_cv);
+    pthread_mutex_unlock(&s_user_lock_mu);
+}
 
 static void
 set_err(int* out_code, char* out_msg, size_t msg_sz, int code, const char* msg)
@@ -137,8 +179,10 @@ archive_rows_with_reason(void*               pool,
             db_tx_scope_rollback(db, &scope);
             return -1;
         }
-        if (!is_candidate) {
-            (void)mf_ai_memory_outbox_enqueue(pool, user_id, mid, "delete", "{}");
+        if (!is_candidate &&
+            mf_ai_memory_outbox_enqueue(pool, user_id, mid, "delete", "{}") != 0) {
+            db_tx_scope_rollback(db, &scope);
+            return -1;
         }
         csilk_json_array_append(archived_ids, csilk_json_number((double)mid));
         cnt++;
@@ -165,17 +209,41 @@ mf_memory_usecase_consolidate(void*          pool,
         set_err(out_code, out_msg, msg_sz, 1002, "参数错误");
         return -1;
     }
+    if (!dry_run) {
+        acquire_user_consolidation_lock(user_id);
+    }
     ai_memory_sync_flush_completions(pool);
     ai_memory_distill_flush_pending(pool);
 
+    size_t expired = 0;
     if (!dry_run) {
-        int64_t uids[64] = {0};
+        csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+        db_tx_scope_t    scope;
+        if (db_tx_scope_begin(db, "memory_consolidate_expired", &scope) != 0) {
+            release_user_consolidation_lock(user_id);
+            set_err(out_code, out_msg, msg_sz, 500, "开启事务失败");
+            return -1;
+        }
         int64_t mids[64] = {0};
-        size_t  expired = 0;
-        if (mf_ai_memory_repo_archive_expired(pool, uids, mids, 64, &expired) == 0 && expired > 0) {
-            for (size_t i = 0; i < expired; i++) {
-                (void)mf_ai_memory_outbox_enqueue(pool, uids[i], mids[i], "delete", "{}");
+        if (mf_ai_memory_repo_archive_expired_for_user(pool, user_id, mids, 64, &expired) != 0) {
+            db_tx_scope_rollback(db, &scope);
+            release_user_consolidation_lock(user_id);
+            set_err(out_code, out_msg, msg_sz, 500, "过期记忆清理失败");
+            return -1;
+        }
+        for (size_t i = 0; i < expired; i++) {
+            if (mf_ai_memory_outbox_enqueue(pool, user_id, mids[i], "delete", "{}") != 0) {
+                db_tx_scope_rollback(db, &scope);
+                release_user_consolidation_lock(user_id);
+                set_err(out_code, out_msg, msg_sz, 500, "过期记忆同步入队失败");
+                return -1;
             }
+        }
+        if (db_tx_scope_commit(db, &scope) != 0) {
+            db_tx_scope_rollback(db, &scope);
+            release_user_consolidation_lock(user_id);
+            set_err(out_code, out_msg, msg_sz, 500, "提交过期记忆事务失败");
+            return -1;
         }
     }
 
@@ -189,6 +257,9 @@ mf_memory_usecase_consolidate(void*          pool,
         }
         if (cand_list) {
             csilk_json_free(cand_list);
+        }
+        if (!dry_run) {
+            release_user_consolidation_lock(user_id);
         }
         set_err(out_code, out_msg, msg_sz, 500, "查询长期记忆失败");
         return -1;
@@ -213,6 +284,9 @@ mf_memory_usecase_consolidate(void*          pool,
     if (rc1 != 0 || rc2 != 0) {
         csilk_json_free(archived_ids);
         csilk_json_free(merges_arr);
+        if (!dry_run) {
+            release_user_consolidation_lock(user_id);
+        }
         set_err(out_code, out_msg, msg_sz, 500, "记忆衰减归档失败");
         return -1;
     }
@@ -226,12 +300,18 @@ mf_memory_usecase_consolidate(void*          pool,
                                      merges_arr) != 0) {
         csilk_json_free(archived_ids);
         csilk_json_free(merges_arr);
+        if (!dry_run) {
+            release_user_consolidation_lock(user_id);
+        }
         set_err(out_code, out_msg, msg_sz, 500, "相似记忆自动合并失败");
         return -1;
     }
 
-    if (!dry_run && (decayed_count > 0 || merged_archived_count > 0)) {
-        ai_memory_sync_kick(pool);
+    if (!dry_run) {
+        if (expired > 0 || decayed_count > 0 || merged_archived_count > 0) {
+            ai_memory_sync_kick(pool);
+        }
+        release_user_consolidation_lock(user_id);
     }
 
     csilk_json_t* resp = csilk_json_object();

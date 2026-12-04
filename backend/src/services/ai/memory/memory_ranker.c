@@ -319,8 +319,7 @@ parse_activity_ts(const char* ts, time_t* out_t)
         tmv.tm_min = M;
         tmv.tm_sec = S;
     }
-    tmv.tm_isdst = -1;
-    time_t t = mktime(&tmv);
+    time_t t = timegm(&tmv);
     if (t == (time_t)-1) {
         return false;
     }

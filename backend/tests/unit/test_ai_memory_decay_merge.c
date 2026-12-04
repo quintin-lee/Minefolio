@@ -632,6 +632,58 @@ test_maintenance_consolidation_and_dry_run(csilk_db_pool_t* pool)
     csilk_json_free(r_pb);
 }
 
+static void
+test_user_scoped_expired_cleanup(csilk_db_pool_t* pool)
+{
+    printf("Testing user-scoped archive_expired during consolidate...\n");
+
+    int64_t u1_exp = 0, u2_exp = 0;
+    assert(mf_ai_memory_repo_upsert_ex(pool,
+                                       1,
+                                       0,
+                                       "fact",
+                                       "u1_exp_k",
+                                       "用户1已过期",
+                                       "仅本周有效临时提醒",
+                                       "ai",
+                                       0,
+                                       1,
+                                       "active",
+                                       0,
+                                       "2020-01-01",
+                                       0,
+                                       &u1_exp) == 0);
+    assert(mf_ai_memory_repo_upsert_ex(pool,
+                                       2,
+                                       0,
+                                       "fact",
+                                       "u2_exp_k",
+                                       "用户2已过期",
+                                       "用户2的过期事实不应被用户1归档",
+                                       "ai",
+                                       0,
+                                       1,
+                                       "active",
+                                       0,
+                                       "2020-01-01",
+                                       0,
+                                       &u2_exp) == 0);
+
+    csilk_json_t* res = NULL;
+    int           code = 0;
+    char          msg[128] = {0};
+    assert(mf_memory_usecase_consolidate(pool, 1, false, &res, &code, msg, sizeof(msg)) == 0);
+    csilk_json_free(res);
+
+    csilk_json_t* r1 = mf_ai_memory_repo_get(pool, 1, u1_exp);
+    csilk_json_t* r2 = mf_ai_memory_repo_get(pool, 2, u2_exp);
+    assert(r1 && strcmp(csilk_json_get_string(r1, "status"), "archived") == 0);
+    /* User 1 consolidate must NOT mutate User 2's expired memory */
+    assert(r2 && strcmp(csilk_json_get_string(r2, "status"), "active") == 0);
+    csilk_json_free(r1);
+    csilk_json_free(r2);
+}
+
 int
 main(void)
 {
@@ -644,6 +696,7 @@ main(void)
     test_continuous_decay_scoring(pool);
     test_decay_and_candidate_archival(pool);
     test_maintenance_consolidation_and_dry_run(pool);
+    test_user_scoped_expired_cleanup(pool);
 
     ai_memory_distill_pool_shutdown();
     ai_memory_sync_shutdown();

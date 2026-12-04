@@ -101,6 +101,16 @@ is_better_primary(const merge_item_t* cand, const merge_item_t* cur)
     return cand->id < cur->id;
 }
 
+static mf_memory_merge_llm_test_fn_t s_llm_test_fn = NULL;
+static void*                         s_llm_test_ud = NULL;
+
+void
+mf_memory_merge_set_llm_test_fn(mf_memory_merge_llm_test_fn_t fn, void* user_data)
+{
+    s_llm_test_fn = fn;
+    s_llm_test_ud = user_data;
+}
+
 static bool
 cluster_is_rule_only(const merge_item_t* items, const int* members, int mcnt, int primary_idx)
 {
@@ -114,7 +124,7 @@ cluster_is_rule_only(const merge_item_t* items, const int* members, int mcnt, in
             continue;
         }
         const char* sc = items[idx].content;
-        bool        contained = (strstr(pc, sc) != NULL) || (strstr(sc, pc) != NULL);
+        bool        contained = (strstr(pc, sc) != NULL);
         if (!contained &&
             ai_memory_lexical_overlap(items[primary_idx].embed_text, items[idx].embed_text) <
                 MERGE_LEX_RULE_ONLY_THRESHOLD) {
@@ -148,7 +158,9 @@ resolve_llm_for_merge(char*  dname,
     }
     const char* resolved_drv = ai_model_resolve_driver(prov->id, prov->base_url);
     bool        is_ollama = (strcmp(resolved_drv, "ollama") == 0);
-    if (pm != AI_PRIVACY_FULL && !is_ollama) {
+    bool        is_local_ollama =
+        is_ollama && (!prov->base_url[0] || ai_embedding_is_local_endpoint(prov->base_url, NULL));
+    if (pm != AI_PRIVACY_FULL && !is_local_ollama) {
         ai_config_release(cfg);
         return false;
     }
@@ -242,23 +254,57 @@ try_llm_synthesize(const merge_item_t* items,
                                sizeof(model))) {
         return false;
     }
-    char prompt[4096];
-    int  off =
-        snprintf(prompt, sizeof(prompt), "请将以下同一主题的长期财务记忆合并为一条精炼记忆：\n");
-    for (int i = 0; i < mcnt && off > 0 && (size_t)off + 128 < sizeof(prompt); i++) {
+    size_t need = 128;
+    for (int i = 0; i < mcnt; i++) {
         const merge_item_t* it = &items[members[i]];
-        off += snprintf(prompt + off,
-                        sizeof(prompt) - (size_t)off,
-                        "%d. 标题:%s | 内容:%s\n",
-                        i + 1,
-                        it->title,
-                        it->content);
+        need += strlen(it->title) + strlen(it->content) + 48;
     }
-    ai_mask_pii_text(prompt, prompt, strlen(prompt) + 1);
+    if (need > 262144) {
+        explicit_bzero(api_key, sizeof(api_key));
+        return false;
+    }
+    char* prompt = (char*)malloc(need);
+    if (!prompt) {
+        explicit_bzero(api_key, sizeof(api_key));
+        return false;
+    }
+    int w = snprintf(prompt, need, "请将以下同一主题的长期财务记忆合并为一条精炼记忆：\n");
+    if (w < 0 || (size_t)w >= need) {
+        free(prompt);
+        explicit_bzero(api_key, sizeof(api_key));
+        return false;
+    }
+    size_t off = (size_t)w;
+    for (int i = 0; i < mcnt; i++) {
+        const merge_item_t* it = &items[members[i]];
+        w = snprintf(prompt + off,
+                     need - off,
+                     "%d. 标题:%s | 内容:%s\n",
+                     i + 1,
+                     it->title,
+                     it->content);
+        if (w < 0 || (size_t)w >= (need - off)) {
+            free(prompt);
+            explicit_bzero(api_key, sizeof(api_key));
+            return false;
+        }
+        off += (size_t)w;
+    }
+    ai_mask_pii_text(prompt, prompt, off + 1);
+
+    if (s_llm_test_fn) {
+        char mock_resp[4096] = {0};
+        int  trc = s_llm_test_fn(prompt, mock_resp, sizeof(mock_resp), s_llm_test_ud);
+        free(prompt);
+        explicit_bzero(api_key, sizeof(api_key));
+        return (trc == 0 && mock_resp[0] &&
+                parse_merged_json(mock_resp, out_title, t_sz, out_content, c_sz));
+    }
 
     csilk_ai_t* inst = csilk_ai_new(dname, api_key, base_url[0] ? base_url : NULL);
     explicit_bzero(api_key, sizeof(api_key));
     if (!inst) {
+        free(prompt);
         return false;
     }
     csilk_ai_message_t msgs[2] = {
@@ -283,6 +329,7 @@ try_llm_synthesize(const merge_item_t* items,
                parse_merged_json(res.content, out_title, t_sz, out_content, c_sz));
     csilk_ai_chat_response_free(&res);
     csilk_ai_free(inst);
+    free(prompt);
     return ok;
 }
 
@@ -359,10 +406,33 @@ commit_cluster_merge(void*               pool,
         return -1;
     }
 
+    csilk_json_t* pri_row = mf_ai_memory_repo_get(pool, user_id, primary_id);
+    bool          pri_active =
+        (pri_row && csilk_json_get_string(pri_row, "status") &&
+         strcmp(csilk_json_get_string(pri_row, "status"), "active") == 0);
+    if (pri_row) {
+        csilk_json_free(pri_row);
+    }
+    if (!pri_active) {
+        db_tx_scope_rollback(db, &scope);
+        return -1;
+    }
+
+    bool    sec_active[MERGE_MAX_ITEMS] = {false};
     int64_t delta_hits = 0;
     for (int i = 0; i < mcnt; i++) {
-        if (members[i] != primary_idx && items[members[i]].hit_count > 0) {
-            delta_hits += items[members[i]].hit_count;
+        int idx = members[i];
+        if (idx == primary_idx) {
+            continue;
+        }
+        csilk_json_t* srow = mf_ai_memory_repo_get(pool, user_id, items[idx].id);
+        sec_active[i] = (srow && csilk_json_get_string(srow, "status") &&
+                         strcmp(csilk_json_get_string(srow, "status"), "active") == 0);
+        if (srow) {
+            csilk_json_free(srow);
+        }
+        if (sec_active[i] && items[idx].hit_count > 0) {
+            delta_hits += items[idx].hit_count;
         }
     }
     if (delta_hits > 0 && mf_ai_memory_repo_add_hits(pool, user_id, primary_id, delta_hits) != 0) {
@@ -396,7 +466,7 @@ commit_cluster_merge(void*               pool,
 
     for (int i = 0; i < mcnt; i++) {
         int idx = members[i];
-        if (idx == primary_idx) {
+        if (idx == primary_idx || !sec_active[i]) {
             continue;
         }
         if (mf_ai_memory_repo_archive_with_meta(pool, user_id, items[idx].id, mode, primary_id) !=
@@ -404,7 +474,10 @@ commit_cluster_merge(void*               pool,
             db_tx_scope_rollback(db, &scope);
             return -1;
         }
-        (void)mf_ai_memory_outbox_enqueue(pool, user_id, items[idx].id, "delete", "{}");
+        if (mf_ai_memory_outbox_enqueue(pool, user_id, items[idx].id, "delete", "{}") != 0) {
+            db_tx_scope_rollback(db, &scope);
+            return -1;
+        }
     }
 
     if (need_text_upd || need_exp_upd) {
@@ -630,6 +703,7 @@ mf_memory_merge_run_for_user(void*         pool,
                                              upd_title,
                                              upd_content,
                                              best_exp) != 0) {
+            ai_embedding_endpoint_clear(&ep);
             free(items);
             return -1;
         }
@@ -649,7 +723,8 @@ mf_memory_merge_run_for_user(void*         pool,
         if (merges_arr) {
             csilk_json_t* mobj = csilk_json_object();
             csilk_json_add_int(mobj, "primary_id", items[primary_idx].id);
-            csilk_json_add_string(mobj, "primary_title", items[primary_idx].title);
+            csilk_json_add_string(
+                mobj, "primary_title", upd_title ? upd_title : items[primary_idx].title);
             csilk_json_add_array(mobj, "archived_ids", c_arch);
             csilk_json_add_string(mobj, "mode", mode);
             csilk_json_array_append(merges_arr, mobj);
@@ -659,6 +734,7 @@ mf_memory_merge_run_for_user(void*         pool,
         clusters++;
     }
 
+    ai_embedding_endpoint_clear(&ep);
     free(items);
     if (!dry_run && archived_cnt > 0) {
         ai_memory_sync_kick(pool);

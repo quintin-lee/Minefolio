@@ -1,3 +1,4 @@
+#include "application/ai/config_provider.h"
 #include "application/ai/memory_usecases.h"
 #include "common/db.h"
 #include "config/secret.h"
@@ -423,6 +424,212 @@ test_dual_channel_auto_merge(csilk_db_pool_t* pool)
     unsetenv("MINEFOLIO_AI_PRIVACY_MODE");
 }
 
+typedef struct {
+    int  calls;
+    bool check_multi_member_prompt;
+    int  expected_prompt_entries;
+} mock_llm_ctx_t;
+
+static int
+mock_llm_merge_fn(const char* prompt, char* out_json, size_t out_json_sz, void* user_data)
+{
+    mock_llm_ctx_t* ctx = (mock_llm_ctx_t*)user_data;
+    if (ctx) {
+        ctx->calls++;
+        if (ctx->check_multi_member_prompt && prompt) {
+            for (int i = 1; i <= ctx->expected_prompt_entries; i++) {
+                char marker[32];
+                snprintf(marker, sizeof(marker), "%d. 标题:", i);
+                assert(strstr(prompt, marker) != NULL);
+            }
+        }
+    }
+    snprintf(out_json,
+             out_json_sz,
+             "{\"title\":\"融合后消费预算规则\",\"content\":"
+             "\"每月餐饮预算3000元且严格不超支，月底前完成复盘并记录超支原因\"}");
+    return 0;
+}
+
+static int
+count_embed_fn(const char* text, float** out_vec, size_t* out_dim, void* user_data)
+{
+    int* calls = (int*)user_data;
+    if (calls) {
+        (*calls)++;
+    }
+    return mock_embed_fn(text, out_vec, out_dim, NULL);
+}
+
+static void
+test_llm_merge_reverse_containment_and_privacy(csilk_db_pool_t* pool)
+{
+    printf("Testing reverse containment, merged_llm, privacy gates & >4KB prompt...\n");
+
+    char cfg_path[256];
+    snprintf(cfg_path, sizeof(cfg_path), "/tmp/mf_test_auto_merge_ai_%d.json", (int)getpid());
+    FILE* f = fopen(cfg_path, "w");
+    assert(f != NULL);
+    const char* cfg_json =
+        "{\"providers\":[{\"id\":\"openai\",\"name\":\"Test OpenAI\",\"api_key\":\"sk-test-123\","
+        "\"base_url\":\"\",\"models\":[\"gpt-4o-mini\"]}],\"default_provider\":\"openai\","
+        "\"default_model\":\"gpt-4o-mini\",\"context_size\":20,\"system_prompt\":\"test\"}";
+    assert(fwrite(cfg_json, 1, strlen(cfg_json), f) == strlen(cfg_json));
+    assert(fclose(f) == 0);
+
+    config_secret_set_test_override("AI_CONFIG", cfg_path);
+    ai_config_provider_init(NULL);
+
+    /* Separate user 10 to isolate this test from user 3's items */
+    assert(csilk_db_exec(pool,
+                         "INSERT INTO users (id, username, password, role) VALUES "
+                         "(10, 'dave', 'h', 'user')") == 0);
+
+    /* Case A: short primary (higher hit_count) is substring of longer secondary -> must NOT
+     * silently drop secondary's extra detail via rule-only; should trigger merged_llm */
+    int64_t r_pri = 0, r_sec = 0;
+    assert(mf_ai_memory_repo_upsert_ex(pool,
+                                       10,
+                                       0,
+                                       "rule",
+                                       "rev_pri",
+                                       "餐饮预算",
+                                       "每月餐饮预算3000元",
+                                       "ai",
+                                       0,
+                                       1,
+                                       "active",
+                                       0,
+                                       NULL,
+                                       0,
+                                       &r_pri) == 0);
+    assert(mf_ai_memory_repo_add_hits(pool, 10, r_pri, 8) == 0);
+    assert(mf_ai_memory_repo_upsert_ex(pool,
+                                       10,
+                                       0,
+                                       "rule",
+                                       "rev_sec",
+                                       "餐饮预算补充条款",
+                                       "每月餐饮预算3000元，月底前必须完成复盘并标注超支明细",
+                                       "ai",
+                                       0,
+                                       1,
+                                       "active",
+                                       0,
+                                       NULL,
+                                       0,
+                                       &r_sec) == 0);
+
+    setenv("MINEFOLIO_EMBEDDING_BASE_URL", "https://api.openai.com/v1", 1);
+    setenv("MINEFOLIO_EMBEDDING_MODEL", "text-embedding-3-small", 1);
+    setenv("MINEFOLIO_AI_PRIVACY_MODE", "full", 1);
+
+    mock_llm_ctx_t llm_ctx = {0};
+    mf_memory_merge_set_llm_test_fn(mock_llm_merge_fn, &llm_ctx);
+    int emb_calls = 0;
+    ai_embedding_set_test_fn(count_embed_fn, &emb_calls);
+
+    /* dry_run=true under AI_PRIVACY_FULL previews merged_llm with ZERO LLM calls */
+    csilk_json_t* dry_res = NULL;
+    int           code = 0;
+    char          msg[128] = {0};
+    assert(mf_memory_usecase_consolidate(pool, 10, true, &dry_res, &code, msg, sizeof(msg)) == 0);
+    assert(llm_ctx.calls == 0);
+    assert(db_get_int(dry_res, "merged_clusters") == 1);
+    const csilk_json_t* dry_merges = csilk_json_get_array(dry_res, "merges");
+    assert(dry_merges && csilk_json_array_size(dry_merges) == 1);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(dry_merges, 0), "mode"),
+                  "merged_llm") == 0);
+    csilk_json_free(dry_res);
+
+    /* AI_PRIVACY_RATIO_ONLY must block cloud embedding endpoint and keep emb_calls unchanged,
+     * and must also block cloud LLM synthesis (llm_ctx.calls stays 0) */
+    setenv("MINEFOLIO_AI_PRIVACY_MODE", "ratio_only", 1);
+    int emb_before_ratio = emb_calls;
+    csilk_json_t* ratio_dry = NULL;
+    assert(mf_memory_usecase_consolidate(pool, 10, true, &ratio_dry, &code, msg, sizeof(msg)) ==
+           0);
+    assert(emb_calls == emb_before_ratio);
+    assert(llm_ctx.calls == 0);
+    csilk_json_free(ratio_dry);
+
+    /* AI_PRIVACY_QUANTIZED allows cloud embedding but MUST block cloud LLM synthesis */
+    setenv("MINEFOLIO_AI_PRIVACY_MODE", "quantized", 1);
+    int emb_before_q = emb_calls;
+    csilk_json_t* q_dry = NULL;
+    assert(mf_memory_usecase_consolidate(pool, 10, true, &q_dry, &code, msg, sizeof(msg)) == 0);
+    assert(emb_calls > emb_before_q);
+    assert(llm_ctx.calls == 0);
+    const csilk_json_t* q_merges = csilk_json_get_array(q_dry, "merges");
+    assert(q_merges && csilk_json_array_size(q_merges) == 1);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(q_merges, 0), "mode"),
+                  "merged_duplicate") == 0);
+    csilk_json_free(q_dry);
+
+    /* Real consolidate under AI_PRIVACY_FULL executes merged_llm and updates primary_title */
+    setenv("MINEFOLIO_AI_PRIVACY_MODE", "full", 1);
+    csilk_json_t* real_res = NULL;
+    assert(mf_memory_usecase_consolidate(pool, 10, false, &real_res, &code, msg, sizeof(msg)) ==
+           0);
+    assert(llm_ctx.calls == 1);
+    assert(db_get_int(real_res, "merged_clusters") == 1);
+    const csilk_json_t* real_merges = csilk_json_get_array(real_res, "merges");
+    assert(real_merges && csilk_json_array_size(real_merges) == 1);
+    const csilk_json_t* m0 = csilk_json_array_get(real_merges, 0);
+    assert(strcmp(csilk_json_get_string(m0, "mode"), "merged_llm") == 0);
+    assert(strcmp(csilk_json_get_string(m0, "primary_title"), "融合后消费预算规则") == 0);
+    csilk_json_free(real_res);
+
+    csilk_json_t* rp = mf_ai_memory_repo_get(pool, 10, r_pri);
+    csilk_json_t* rs = mf_ai_memory_repo_get(pool, 10, r_sec);
+    assert(rp && strcmp(csilk_json_get_string(rp, "status"), "active") == 0);
+    assert(strcmp(csilk_json_get_string(rp, "title"), "融合后消费预算规则") == 0);
+    assert(rs && strcmp(csilk_json_get_string(rs, "status"), "archived") == 0);
+    assert(strcmp(csilk_json_get_string(rs, "archive_reason"), "merged_llm") == 0);
+    assert(db_get_int(rs, "merged_into_id") == r_pri);
+    csilk_json_free(rp);
+    csilk_json_free(rs);
+
+    /* Case B: large cluster (>4KB total text) passes ALL 6 items to LLM prompt without truncation */
+    assert(csilk_db_exec(pool,
+                         "INSERT INTO users (id, username, password, role) VALUES "
+                         "(11, 'eve', 'h', 'user')") == 0);
+    for (int i = 0; i < 6; i++) {
+        char pad[820];
+        for (size_t j = 0; j + 1 < sizeof(pad); j++) {
+            pad[j] = (char)('a' + (((int)j * (i + 3) + i * 5) % 26));
+            if (j % 9 == 8) {
+                pad[j] = ' ';
+            }
+        }
+        pad[sizeof(pad) - 1] = '\0';
+        char    key[32], title[64], content[950];
+        int64_t mid = 0;
+        snprintf(key, sizeof(key), "big_%d", i);
+        snprintf(title, sizeof(title), "美股科技配置第%d条", i + 1);
+        snprintf(content, sizeof(content), "纳斯达克指数权重第%d阶段_%s", i + 1, pad);
+        assert(mf_ai_memory_repo_upsert_ex(
+                   pool, 11, 0, "fact", key, title, content, "ai", 0, 1, "active", 0, NULL, 0, &mid) ==
+               0);
+    }
+    mock_llm_ctx_t big_ctx = {.calls = 0, .check_multi_member_prompt = true, .expected_prompt_entries = 6};
+    mf_memory_merge_set_llm_test_fn(mock_llm_merge_fn, &big_ctx);
+    csilk_json_t* big_res = NULL;
+    assert(mf_memory_usecase_consolidate(pool, 11, false, &big_res, &code, msg, sizeof(msg)) == 0);
+    assert(big_ctx.calls == 1);
+    assert(db_get_int(big_res, "merged_archived_count") == 5);
+    csilk_json_free(big_res);
+
+    mf_memory_merge_set_llm_test_fn(NULL, NULL);
+    ai_embedding_set_test_fn(NULL, NULL);
+    unsetenv("MINEFOLIO_EMBEDDING_BASE_URL");
+    unsetenv("MINEFOLIO_EMBEDDING_MODEL");
+    unsetenv("MINEFOLIO_AI_PRIVACY_MODE");
+    ai_config_provider_shutdown();
+    config_secret_set_test_override("AI_CONFIG", NULL);
+    unlink(cfg_path);
+}
+
 int
 main(void)
 {
@@ -432,6 +639,7 @@ main(void)
     csilk_db_pool_t* pool = setup_db();
     seed_base_data(pool);
     test_dual_channel_auto_merge(pool);
+    test_llm_merge_reverse_containment_and_privacy(pool);
 
     ai_memory_distill_pool_shutdown();
     ai_memory_sync_shutdown();

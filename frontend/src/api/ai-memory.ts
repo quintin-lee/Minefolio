@@ -225,7 +225,11 @@ export const aiMemoryApi = {
   checkStaleMemories: () => http.post<AiMemoryStaleResult>('/ai/memories/check-stale', {}),
 
   consolidateMemories: (dryRun = false) =>
-    http.post<AiMemoryConsolidateResult>('/ai/memories/consolidate', { dry_run: dryRun }),
+    http.post<AiMemoryConsolidateResult>(
+      '/ai/memories/consolidate',
+      { dry_run: dryRun },
+      { timeout: 60000 },
+    ),
 
   getVectorStatus: () => http.get<AiMemoryVectorStatus>('/ai/memories/vector/status'),
 

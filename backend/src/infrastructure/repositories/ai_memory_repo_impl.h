@@ -158,6 +158,9 @@ int mf_ai_memory_repo_last_embedded_dim(void* pool, int64_t user_id);
 int mf_ai_memory_repo_archive_expired(
     void* pool, int64_t* out_user_ids, int64_t* out_mem_ids, size_t max_rows, size_t* out_cnt);
 
+int mf_ai_memory_repo_archive_expired_for_user(
+    void* pool, int64_t user_id, int64_t* out_mem_ids, size_t max_rows, size_t* out_cnt);
+
 /**
  * @brief 统计用户各生命周期状态（active / candidate / archived）的记忆条数
  */

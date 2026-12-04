@@ -16,7 +16,12 @@
             <Icon icon="ph:heartbeat" class="btn-ic" />
             健康检查
           </el-button>
-          <el-button size="small" :loading="consolidating" @click="handleConsolidate">
+          <el-button
+            size="small"
+            :loading="consolidating"
+            title="自动衰减长期未命中条目、清理超时候选、合并相似记忆"
+            @click="handleConsolidate"
+          >
             <Icon icon="ph:broom" class="btn-ic" />
             记忆整理
           </el-button>
@@ -283,8 +288,10 @@ const displayedMemories = computed(() => {
 let memReqSeq = 0
 let budgetReqSeq = 0
 let isUnmounted = false
+let suppressSelfDataEvent = false
 
 function onDataUpdated(ev: Event) {
+  if (suppressSelfDataEvent) return
   const detail = (ev as CustomEvent<DataUpdatedDetail>).detail
   if (detail?.domains?.includes('ai_memory')) {
     void loadMemories()
@@ -446,9 +453,16 @@ async function handleConsolidate() {
   if (consolidating.value || typeof aiMemoryApi.consolidateMemories !== 'function') return
   consolidating.value = true
   try {
-    consolidateResult.value = await aiMemoryApi.consolidateMemories(false)
+    const res = await aiMemoryApi.consolidateMemories(false)
+    if (isUnmounted) return
+    consolidateResult.value = res
     await Promise.allSettled([loadMemories(), loadVectorStatus()])
-    emitDataUpdated(['ai_memory'], 'system')
+    suppressSelfDataEvent = true
+    try {
+      emitDataUpdated(['ai_memory'], 'system')
+    } finally {
+      suppressSelfDataEvent = false
+    }
   } catch {
     ElMessage.error('记忆整理失败')
   } finally {
