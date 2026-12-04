@@ -591,6 +591,12 @@ add_minefolio_unit_test(test_ai_vision tests/unit/test_ai_vision.c)
 add_minefolio_unit_test(test_holding_import_usecases tests/unit/test_holding_import_usecases.c pthread)
 add_dependencies(test_holding_import_usecases copy_assets)
 
+add_minefolio_unit_test(test_tx_transfer_usecases tests/unit/test_tx_transfer_usecases.c test_db_setup)
+add_dependencies(test_tx_transfer_usecases copy_assets)
+
+add_minefolio_unit_test(test_core_repositories tests/unit/test_core_repositories.c test_db_setup)
+add_dependencies(test_core_repositories copy_assets)
+
 add_executable(test_user_purge
     tests/unit/test_user_purge.c
     src/common/user_purge.c
