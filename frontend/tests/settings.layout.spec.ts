@@ -24,6 +24,10 @@ describe('Settings layout', () => {
 })
 
 describe('Admin-only settings tabs', () => {
+  it('hides the AI configuration tab from non-admin users', () => {
+    expect(settingsSource).toContain('<el-tab-pane v-if="auth.isAdmin" name="ai" lazy>')
+  })
+
   it('hides the database backup tab from non-admin users', () => {
     expect(settingsSource).toContain('<el-tab-pane v-if="auth.isAdmin" name="backup" lazy>')
   })
@@ -33,8 +37,8 @@ describe('Admin-only settings tabs', () => {
   })
 
   it('guards admin tabs on deep links and on role revocation', () => {
-    // 非管理员通过 ?tab=backup / ?tab=users 深链接进入时回退到 profile
-    expect(settingsSource).toContain("new Set(['users', 'backup'])")
+    // 非管理员通过 ?tab=ai / ?tab=backup / ?tab=users 深链接进入时回退到 profile
+    expect(settingsSource).toContain("new Set(['ai', 'users', 'backup'])")
     expect(settingsSource).toContain('!ADMIN_TABS.has(rawTab) || auth.isAdmin')
     // 会话中角色被撤销时离开已隐藏的 tab，避免空白内容
     expect(settingsSource).toMatch(/watch\(\s*\(\) => auth\.isAdmin/)

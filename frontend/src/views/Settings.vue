@@ -48,7 +48,7 @@
         <ImportRulesManager />
       </el-tab-pane>
 
-      <el-tab-pane name="ai" lazy>
+      <el-tab-pane v-if="auth.isAdmin" name="ai" lazy>
         <template #label>
           <Icon icon="ph:brain" width="16" />
           <span class="tab-label">{{ t('settings.tabAi') }}</span>
@@ -144,8 +144,8 @@ const ALLOWED_TABS = new Set([
   'users',
   'appearance',
 ])
-// 仅实例管理员可用的设置项（后端 /api/system/backup/* 与 /api/admin/* 均已做 admin 校验）
-const ADMIN_TABS = new Set(['users', 'backup'])
+// 仅实例管理员可用的设置项（后端 /api/settings/ai 写接口、/api/system/backup/* 与 /api/admin/* 均已做 admin 校验）
+const ADMIN_TABS = new Set(['ai', 'users', 'backup'])
 const rawTab = typeof route?.query?.tab === 'string' ? route.query.tab : ''
 const initialTab =
   ALLOWED_TABS.has(rawTab) && (!ADMIN_TABS.has(rawTab) || auth.isAdmin) ? rawTab : 'profile'

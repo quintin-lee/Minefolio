@@ -172,5 +172,39 @@ describe('Settings.vue AI Tab & MCP Gallery Components', () => {
     if (capturedErrors.length > 0) {
       console.error('CAPTURED ERRORS IN TEST:', capturedErrors)
     }
+    expect(wrapper.findComponent(AiProviderManager).exists()).toBe(true)
+  })
+
+  it('hides AI configuration tab for non-admin users and falls back when role is revoked', async () => {
+    setActivePinia(createPinia())
+    const auth = useAuthStore()
+    auth.token = 'test-token'
+    auth.user = { id: 2, username: 'member', created_at: '2026-01-01', role: 'user' } as any
+
+    const wrapper = mount(Settings, {
+      global: {
+        plugins: [ElementPlus],
+      },
+    })
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).not.toContain('AI 配置')
+    expect(wrapper.findComponent(AiProviderManager).exists()).toBe(false)
+
+    // Promote to admin -> AI tab becomes visible
+    auth.user = { id: 2, username: 'member', created_at: '2026-01-01', role: 'admin' } as any
+    await wrapper.vm.$nextTick()
+    expect(wrapper.text()).toContain('AI 配置')
+
+    ;(wrapper.vm as any).activeTab = 'ai'
+    await wrapper.vm.$nextTick()
+    expect(wrapper.findComponent(AiProviderManager).exists()).toBe(true)
+
+    // Revoke admin role while on AI tab -> falls back to profile and unmounts AI config
+    auth.user = { id: 2, username: 'member', created_at: '2026-01-01', role: 'user' } as any
+    await wrapper.vm.$nextTick()
+    expect((wrapper.vm as any).activeTab).toBe('profile')
+    expect(wrapper.text()).not.toContain('AI 配置')
+    expect(wrapper.findComponent(AiProviderManager).exists()).toBe(false)
   })
 })
