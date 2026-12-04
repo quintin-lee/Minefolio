@@ -272,7 +272,7 @@ onMounted(() => {
 
 <style scoped>
 .proactive-insights-wrap {
-  margin-bottom: 16px;
+  margin-bottom: 0;
 }
 
 .insights-healthy-strip,
@@ -281,9 +281,9 @@ onMounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
-  border-radius: 12px;
-  background: var(--mf-surface-card, var(--el-bg-color));
+  padding: 10px 16px;
+  border-radius: var(--mf-radius-lg);
+  background: var(--mf-surface-card);
   border: 1px solid var(--mf-border);
   font-size: 13px;
 }
@@ -306,10 +306,11 @@ onMounted(() => {
 }
 
 .insights-panel {
-  border-radius: 14px;
-  padding: 14px;
-  background: var(--mf-surface-card, var(--el-bg-color));
+  border-radius: var(--mf-radius-lg);
+  padding: 16px;
+  background: var(--mf-surface-card);
   border: 1px solid var(--mf-border);
+  box-shadow: var(--mf-shadow-sm);
 }
 
 .insights-header {
@@ -363,14 +364,19 @@ onMounted(() => {
 
 .insight-item-card {
   position: relative;
-  border-radius: 10px;
-  padding: 12px 12px 12px 14px;
-  border: 1px solid var(--mf-border);
-  border-left-width: 4px;
-  background: var(--mf-background, var(--el-fill-color-blank));
+  border-radius: var(--mf-radius-md);
+  padding: 12px 14px;
+  border: 1px solid var(--mf-border-subtle);
+  border-left-width: 3px;
+  background: var(--mf-surface-muted);
   display: flex;
   flex-direction: column;
   gap: 8px;
+  transition: var(--mf-transition);
+}
+.insight-item-card:hover {
+  border-color: var(--mf-border-hover);
+  background: var(--mf-surface-hover);
 }
 
 .insight-item-card.sev-critical {

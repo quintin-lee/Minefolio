@@ -271,11 +271,19 @@ const {
   font-weight: 500;
 }
 
-.header-currency-selector :deep(.el-radio-button__inner) {
+.header-currency-selector :deep(.el-radio-group) {
   background: var(--mf-surface-muted);
-  border-color: var(--mf-border);
+  padding: 2px;
+  border-radius: var(--mf-radius-md);
+  border: 1px solid var(--mf-border-subtle);
+}
+
+.header-currency-selector :deep(.el-radio-button__inner) {
+  background: transparent;
+  border-color: transparent;
   color: var(--mf-text-muted);
   font-size: 12px;
+  border-radius: 7px;
   transition: var(--mf-transition);
 }
 
@@ -290,7 +298,7 @@ const {
   background: var(--mf-primary) !important;
   border-color: var(--mf-primary) !important;
   color: #ffffff !important;
-  box-shadow: 0 0 10px rgba(59, 130, 246, 0.3);
+  box-shadow: none !important;
 }
 
 /* 图表与通用卡片 */
@@ -311,15 +319,13 @@ const {
   border-radius: var(--mf-radius-lg);
   border: 1px solid var(--mf-border);
   background: var(--mf-surface-card);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   box-shadow: var(--mf-shadow-sm);
   transition: var(--mf-transition);
 }
 
 .chart-card:hover {
   border-color: var(--mf-border-hover);
-  box-shadow: var(--mf-shadow-glow);
+  box-shadow: var(--mf-shadow-md);
 }
 
 .chart-card :deep(.el-card__body) {
@@ -330,9 +336,9 @@ const {
 }
 
 :deep(.el-card__header) {
-  padding: 12px 18px;
+  padding: 14px 20px;
   border-bottom: 1px solid var(--mf-border-subtle);
-  background: var(--mf-surface);
+  background: transparent;
   flex-shrink: 0;
 }
 
@@ -396,8 +402,8 @@ const {
 .stream-category-pill {
   font-size: 11px;
   font-weight: 500;
-  padding: 2px 8px;
-  border-radius: 4px;
+  padding: 2px 9px;
+  border-radius: var(--mf-radius-pill);
   background: var(--mf-primary-light);
   color: var(--mf-primary);
   border: 1px solid var(--mf-primary-border);

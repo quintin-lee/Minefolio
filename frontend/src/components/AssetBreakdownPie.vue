@@ -41,13 +41,13 @@ let lastH = 0
 
 const colors = [
   '#3b82f6',
-  '#8b5cf6',
-  '#10b981',
-  '#f59e0b',
-  '#ec4899',
-  '#06b6d4',
   '#6366f1',
   '#14b8a6',
+  '#f59e0b',
+  '#ec4899',
+  '#0ea5e9',
+  '#8b5cf6',
+  '#10b981',
 ]
 
 const totalValue = computed(() => {
@@ -207,10 +207,10 @@ function updateChart() {
         labelLine: { show: false },
         emphasis: {
           scale: true,
-          scaleSize: 6,
+          scaleSize: 4,
           itemStyle: {
-            shadowBlur: 14,
-            shadowColor: 'rgba(0, 0, 0, 0.4)',
+            shadowBlur: 10,
+            shadowColor: 'rgba(2, 6, 23, 0.22)',
           },
         },
         data: props.data.map((d, i) => ({

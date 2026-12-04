@@ -50,16 +50,16 @@ const DEFAULTS: Omit<MfChartPalette, 'isLight'> = {
   primaryLight: 'rgba(59, 130, 246, 0.12)',
   primaryBorder: 'rgba(59, 130, 246, 0.28)',
   accent: '#6366f1',
-  surfaceCard: 'rgba(15, 23, 42, 0.78)',
-  surfaceMuted: 'rgba(30, 41, 59, 0.55)',
-  surfaceHover: 'rgba(30, 41, 59, 0.85)',
+  surfaceCard: '#0f172a',
+  surfaceMuted: 'rgba(23, 34, 54, 0.72)',
+  surfaceHover: '#172236',
   textMain: '#f8fafc',
   textRegular: '#cbd5e1',
   textMuted: '#94a3b8',
   textPlaceholder: '#64748b',
-  border: 'rgba(59, 130, 246, 0.15)',
-  borderSubtle: 'rgba(255, 255, 255, 0.07)',
-  borderHover: 'rgba(59, 130, 246, 0.45)',
+  border: 'rgba(148, 163, 184, 0.14)',
+  borderSubtle: 'rgba(148, 163, 184, 0.08)',
+  borderHover: 'rgba(59, 130, 246, 0.36)',
   success: '#10b981',
   danger: '#f43f5e',
   warning: '#f59e0b',
@@ -223,13 +223,13 @@ export function makeAreaGradient(colorRgbOrHex: string, topAlpha = 0.28, bottomA
 export function modernTooltipConfig(palette: MfChartPalette) {
   return {
     trigger: 'axis' as const,
-    backgroundColor: palette.isLight ? 'rgba(255, 255, 255, 0.96)' : 'rgba(15, 23, 42, 0.92)',
-    borderColor: palette.isLight ? palette.border : palette.borderSubtle,
+    backgroundColor: palette.isLight ? 'rgba(255, 255, 255, 0.98)' : 'rgba(12, 19, 34, 0.96)',
+    borderColor: palette.border,
     borderWidth: 1,
     textStyle: { color: palette.textMain, fontSize: 13 },
     padding: [10, 14],
     extraCssText: palette.isLight
-      ? 'box-shadow: 0 8px 24px -4px rgba(15, 23, 42, 0.12); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: 8px;'
-      : 'box-shadow: 0 8px 32px rgba(0, 0, 0, 0.36); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-radius: 8px;',
+      ? 'box-shadow: 0 10px 26px -4px rgba(15, 23, 42, 0.12); border-radius: 10px;'
+      : 'box-shadow: 0 12px 32px rgba(2, 6, 23, 0.55); border-radius: 10px;',
   }
 }

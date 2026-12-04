@@ -166,8 +166,9 @@
   box-sizing: border-box;
   width: 100%;
   height: 100%;
-  padding: 22px 24px;
+  padding: 24px 26px;
   min-height: 212px;
+  border-radius: var(--mf-radius-xl);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -219,7 +220,8 @@
 
 .secondary-skeleton-card {
   box-sizing: border-box;
-  padding: 16px 18px;
+  padding: 18px 20px;
+  border-radius: var(--mf-radius-lg);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -237,6 +239,7 @@
   height: 100%;
   padding: 16px 20px;
   min-height: 340px;
+  border-radius: var(--mf-radius-lg);
   display: flex;
   flex-direction: column;
 }

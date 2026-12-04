@@ -196,17 +196,15 @@ function updateChart() {
         symbolSize: 6,
         showSymbol: false,
         areaStyle: {
-          color: makeAreaGradient(P.primary, 0.25, 0.0),
+          color: makeAreaGradient(P.primary, 0.18, 0.0),
         },
-        itemStyle: { color: P.accent, borderWidth: 2 },
+        itemStyle: { color: P.primary, borderWidth: 2 },
         lineStyle: {
-          width: 3,
+          width: 2.5,
           color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
             { offset: 0, color: P.primary },
             { offset: 1, color: P.accent },
           ]),
-          shadowColor: withAlpha(P.accent, 0.45),
-          shadowBlur: 14,
         },
       },
     ],
@@ -294,6 +292,6 @@ function handleExport(cmd: string) {
   background: var(--mf-primary) !important;
   border-color: var(--mf-primary) !important;
   color: #ffffff !important;
-  box-shadow: 0 0 10px rgba(59, 130, 246, 0.35);
+  box-shadow: none !important;
 }
 </style>

@@ -197,7 +197,7 @@ import type { MultiCurrencySummary } from '@/types'
 import { amountClass, localToday, positiveAmountClass } from '@/utils/format'
 import { formatCurrencyValue, splitCurrency } from '@/composables/useDashboardData'
 
-const fxColors = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#ec4899', '#06b6d4']
+const fxColors = ['#3b82f6', '#6366f1', '#14b8a6', '#f59e0b', '#ec4899', '#0ea5e9']
 
 const props = defineProps<{
   selectedCurrency: string
@@ -242,7 +242,7 @@ const emit = defineEmits<{
   width: 100%;
   height: 100%;
   min-height: 212px;
-  padding: 22px 24px;
+  padding: 24px 26px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -330,9 +330,9 @@ const emit = defineEmits<{
 }
 
 .hero-main-val {
-  font-size: clamp(26px, 2.4vw, 34px);
+  font-size: clamp(28px, 2.5vw, 36px);
   font-weight: 800;
-  letter-spacing: -0.8px;
+  letter-spacing: -0.03em;
   line-height: 1.1;
   color: var(--mf-text-main);
   white-space: nowrap;
@@ -383,14 +383,16 @@ const emit = defineEmits<{
 
 .mini-fx-bar {
   display: flex;
-  height: 4px;
-  border-radius: 2px;
+  height: 6px;
+  gap: 2px;
+  border-radius: var(--mf-radius-pill);
   overflow: hidden;
-  background: var(--mf-border);
+  background: var(--mf-surface-muted);
 }
 
 .mini-fx-segment {
   height: 100%;
+  border-radius: var(--mf-radius-pill);
   transition: width 0.3s ease;
 }
 
@@ -448,12 +450,10 @@ const emit = defineEmits<{
 .bento-sub-card {
   box-sizing: border-box;
   min-width: 0;
-  padding: 16px 18px;
+  padding: 18px 20px;
   border-radius: var(--mf-radius-lg);
   border: 1px solid var(--mf-border);
   background: var(--mf-surface-card);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   box-shadow: var(--mf-shadow-sm);
   transition: var(--mf-transition);
   display: flex;
@@ -502,13 +502,13 @@ const emit = defineEmits<{
 }
 
 .sub-icon-wrap {
-  width: 26px;
-  height: 26px;
-  border-radius: var(--mf-radius-sm);
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .sub-icon-wrap.assets {
@@ -542,9 +542,9 @@ const emit = defineEmits<{
 }
 
 .sub-val {
-  font-size: clamp(17px, 1.4vw, 20px);
+  font-size: clamp(18px, 1.5vw, 22px);
   font-weight: 700;
-  letter-spacing: -0.3px;
+  letter-spacing: -0.02em;
   line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;

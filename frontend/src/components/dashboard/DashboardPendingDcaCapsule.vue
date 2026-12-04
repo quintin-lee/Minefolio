@@ -30,11 +30,11 @@ const emit = defineEmits<{
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(245, 158, 11, 0.05));
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.1), rgba(245, 158, 11, 0.04));
   border: 1px solid var(--mf-warning-border);
   border-radius: var(--mf-radius-pill);
-  padding: 6px 16px;
-  margin-bottom: 4px;
+  padding: 7px 16px;
+  margin-bottom: 0;
   box-shadow: var(--mf-shadow-sm);
 }
 
@@ -55,8 +55,7 @@ const emit = defineEmits<{
   height: 8px;
   border-radius: 50%;
   background: var(--mf-warning);
-  box-shadow: 0 0 8px var(--mf-warning);
-  animation: pulse-glow 2s infinite ease-in-out;
+  animation: pulse-glow 2.4s infinite ease-in-out;
 }
 
 .capsule-btn {

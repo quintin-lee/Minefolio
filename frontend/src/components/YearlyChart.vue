@@ -13,7 +13,6 @@ import {
   useChartThemeSync,
   modernTooltipConfig,
   shade,
-  withAlpha,
 } from '@/utils/echarts-theme'
 import { useDisplaySettingsStore } from '@/stores/display-settings'
 
@@ -135,16 +134,15 @@ function updateChart() {
         barMaxWidth: 18,
         data: income,
         itemStyle: {
-          borderRadius: [4, 4, 0, 0],
+          borderRadius: [5, 5, 0, 0],
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: P.income },
-            { offset: 1, color: shade(P.income, 0.78) },
+            { offset: 1, color: shade(P.income, 0.84) },
           ]),
         },
         emphasis: {
           itemStyle: {
-            shadowBlur: 10,
-            shadowColor: withAlpha(P.income, 0.4),
+            opacity: 0.9,
           },
         },
       },
@@ -154,16 +152,15 @@ function updateChart() {
         barMaxWidth: 18,
         data: expense,
         itemStyle: {
-          borderRadius: [4, 4, 0, 0],
+          borderRadius: [5, 5, 0, 0],
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: P.expense },
-            { offset: 1, color: shade(P.expense, 0.78) },
+            { offset: 1, color: shade(P.expense, 0.84) },
           ]),
         },
         emphasis: {
           itemStyle: {
-            shadowBlur: 10,
-            shadowColor: withAlpha(P.expense, 0.4),
+            opacity: 0.9,
           },
         },
       },
