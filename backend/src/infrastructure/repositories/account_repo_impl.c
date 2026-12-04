@@ -155,26 +155,25 @@ account_insert(void*       pool,
                const char* note,
                int64_t     sort_order)
 {
-    char uid[32], lid[32], sort[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(sort, sizeof(sort), "%lld", (long long)sort_order);
+    const csilk_db_param_t params[] = {
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = ledger_id},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = name ? name : ""},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = institution ? institution : "other"},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = account_no ? account_no : ""},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = currency ? currency : "CNY"},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = icon ? icon : ""},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = note ? note : ""},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = sort_order},
+        csilk_db_params_end(),
+    };
 
-    csilk_json_t* res = csilk_db_query_param_json(
+    csilk_json_t* res = csilk_db_query_param_json_typed(
         pool,
         "INSERT INTO accounts "
         "(user_id, ledger_id, name, institution, account_no, currency, icon, note, sort_order) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-        (const char*[]){uid,
-                        lid,
-                        name ? name : "",
-                        institution ? institution : "other",
-                        account_no ? account_no : "",
-                        currency ? currency : "CNY",
-                        icon ? icon : "",
-                        note ? note : "",
-                        sort,
-                        NULL});
+        params);
     int64_t id = 0;
     if (res && csilk_json_array_size(res) > 0) {
         id = db_get_int(csilk_json_array_get(res, 0), "id");
@@ -225,7 +224,8 @@ account_update(void*       pool,
         return -1;
     }
 
-    csilk_json_t* res = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    csilk_json_t* res =
+        csilk_db_query_param_json_typed(pool, mf_sql_str(&qb), mf_sql_typed_params(&qb));
     int           ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);

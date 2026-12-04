@@ -421,15 +421,6 @@ mf_market_repo_upsert_index(void*       pool,
         return -1;
     }
 
-    char cp_s[32], ca_s[32], c_pct_s[32], pc_s[32], op_s[32], hp_s[32], lp_s[32];
-    snprintf(cp_s, sizeof(cp_s), "%.4f", current_price);
-    snprintf(ca_s, sizeof(ca_s), "%.4f", change_amount);
-    snprintf(c_pct_s, sizeof(c_pct_s), "%.4f", change_percent);
-    snprintf(pc_s, sizeof(pc_s), "%.4f", prev_close);
-    snprintf(op_s, sizeof(op_s), "%.4f", open_price);
-    snprintf(hp_s, sizeof(hp_s), "%.4f", high_price);
-    snprintf(lp_s, sizeof(lp_s), "%.4f", low_price);
-
     const char* sql =
         "INSERT INTO market_indices ("
         "symbol, name, category, region_flag, current_price, change_amount, change_percent, "
@@ -445,23 +436,25 @@ mf_market_repo_upsert_index(void*       pool,
         "currency=excluded.currency, quote_time=excluded.quote_time, sparkline=excluded.sparkline, "
         "updated_at=CURRENT_TIMESTAMP";
 
-    const char* params[] = {symbol,
-                            name ? name : "",
-                            category ? category : "cn",
-                            region_flag ? region_flag : "",
-                            cp_s,
-                            ca_s,
-                            c_pct_s,
-                            pc_s,
-                            op_s,
-                            hp_s,
-                            lp_s,
-                            currency ? currency : "CNY",
-                            quote_time ? quote_time : "",
-                            sparkline_json ? sparkline_json : "[]",
-                            NULL};
+    const csilk_db_param_t params[] = {
+        {.kind = CSILK_DB_PARAM_TEXT,   .text_val = symbol},
+        {.kind = CSILK_DB_PARAM_TEXT,   .text_val = name ? name : ""},
+        {.kind = CSILK_DB_PARAM_TEXT,   .text_val = category ? category : "cn"},
+        {.kind = CSILK_DB_PARAM_TEXT,   .text_val = region_flag ? region_flag : ""},
+        {.kind = CSILK_DB_PARAM_DOUBLE, .double_val = current_price},
+        {.kind = CSILK_DB_PARAM_DOUBLE, .double_val = change_amount},
+        {.kind = CSILK_DB_PARAM_DOUBLE, .double_val = change_percent},
+        {.kind = CSILK_DB_PARAM_DOUBLE, .double_val = prev_close},
+        {.kind = CSILK_DB_PARAM_DOUBLE, .double_val = open_price},
+        {.kind = CSILK_DB_PARAM_DOUBLE, .double_val = high_price},
+        {.kind = CSILK_DB_PARAM_DOUBLE, .double_val = low_price},
+        {.kind = CSILK_DB_PARAM_TEXT,   .text_val = currency ? currency : "CNY"},
+        {.kind = CSILK_DB_PARAM_TEXT,   .text_val = quote_time ? quote_time : ""},
+        {.kind = CSILK_DB_PARAM_TEXT,   .text_val = sparkline_json ? sparkline_json : "[]"},
+        csilk_db_params_end(),
+    };
 
-    return csilk_db_exec_param((csilk_db_pool_t*)pool, sql, params);
+    return csilk_db_exec_param_typed((csilk_db_pool_t*)pool, sql, params);
 }
 
 csilk_json_t*

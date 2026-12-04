@@ -9,6 +9,7 @@
  * detection so truncated SQL or misaligned parameter arrays fail closed.
  */
 
+#include "csilk/drivers/db.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -18,31 +19,34 @@
 #define MF_SQL_CLAUSE_CAP 2048
 
 typedef struct {
-    char*       buf;
-    size_t      cap;
-    size_t      len;
-    const char* params[MF_SQL_MAX_PARAMS + 1];
-    int         param_count;
-    char        arena[MF_SQL_ARENA_CAP];
-    size_t      arena_used;
-    bool        overflow;
+    char*            buf;
+    size_t           cap;
+    size_t           len;
+    const char*      params[MF_SQL_MAX_PARAMS + 1];
+    csilk_db_param_t typed_params[MF_SQL_MAX_PARAMS + 1];
+    int              param_count;
+    char             arena[MF_SQL_ARENA_CAP];
+    size_t           arena_used;
+    bool             overflow;
 } mf_sql_builder_t;
 
 typedef struct {
-    char        buf[MF_SQL_CLAUSE_CAP];
-    size_t      len;
-    const char* params[MF_SQL_MAX_PARAMS + 1];
-    int         param_count;
-    char        arena[MF_SQL_ARENA_CAP];
-    size_t      arena_used;
-    bool        overflow;
+    char             buf[MF_SQL_CLAUSE_CAP];
+    size_t           len;
+    const char*      params[MF_SQL_MAX_PARAMS + 1];
+    csilk_db_param_t typed_params[MF_SQL_MAX_PARAMS + 1];
+    int              param_count;
+    char             arena[MF_SQL_ARENA_CAP];
+    size_t           arena_used;
+    bool             overflow;
 } mf_sql_clause_t;
 
-void         mf_sql_init(mf_sql_builder_t* b, char* buf, size_t cap);
-bool         mf_sql_ok(const mf_sql_builder_t* b);
-const char*  mf_sql_str(const mf_sql_builder_t* b);
-const char** mf_sql_params(mf_sql_builder_t* b);
-int          mf_sql_param_count(const mf_sql_builder_t* b);
+void                    mf_sql_init(mf_sql_builder_t* b, char* buf, size_t cap);
+bool                    mf_sql_ok(const mf_sql_builder_t* b);
+const char*             mf_sql_str(const mf_sql_builder_t* b);
+const char**            mf_sql_params(mf_sql_builder_t* b);
+const csilk_db_param_t* mf_sql_typed_params(mf_sql_builder_t* b);
+int                     mf_sql_param_count(const mf_sql_builder_t* b);
 
 void mf_sql_append(mf_sql_builder_t* b, const char* literal);
 void mf_sql_appendf(mf_sql_builder_t* b, const char* fmt, ...)

@@ -5,15 +5,16 @@
 #include <string.h>
 
 typedef struct {
-    char*        buf;
-    size_t       cap;
-    size_t*      len;
-    const char** params;
-    int*         param_count;
-    char*        arena;
-    size_t       arena_cap;
-    size_t*      arena_used;
-    bool*        overflow;
+    char*             buf;
+    size_t            cap;
+    size_t*           len;
+    const char**      params;
+    csilk_db_param_t* typed_params;
+    int*              param_count;
+    char*             arena;
+    size_t            arena_cap;
+    size_t*           arena_used;
+    bool*             overflow;
 } sql_core_t;
 
 static sql_core_t
@@ -24,6 +25,7 @@ builder_core(mf_sql_builder_t* b)
         .cap = b->cap,
         .len = &b->len,
         .params = b->params,
+        .typed_params = b->typed_params,
         .param_count = &b->param_count,
         .arena = b->arena,
         .arena_cap = sizeof(b->arena),
@@ -41,6 +43,7 @@ clause_core(mf_sql_clause_t* cl)
         .cap = sizeof(cl->buf),
         .len = &cl->len,
         .params = cl->params,
+        .typed_params = cl->typed_params,
         .param_count = &cl->param_count,
         .arena = cl->arena,
         .arena_cap = sizeof(cl->arena),
@@ -85,7 +88,7 @@ core_vappendf(sql_core_t* c, const char* fmt, va_list ap)
 }
 
 static void
-core_bind_str(sql_core_t* c, const char* val)
+core_bind_typed(sql_core_t* c, const char* str_val, csilk_db_param_t typed_val)
 {
     if (*c->overflow) {
         return;
@@ -94,44 +97,81 @@ core_bind_str(sql_core_t* c, const char* val)
         *c->overflow = true;
         return;
     }
-    c->params[(*c->param_count)++] = val ? val : "";
+    int idx = (*c->param_count)++;
+    c->params[idx] = str_val ? str_val : "";
     c->params[*c->param_count] = NULL;
+    c->typed_params[idx] = typed_val;
+    c->typed_params[*c->param_count] = csilk_db_params_end();
+}
+
+static void
+core_bind_str(sql_core_t* c, const char* val)
+{
+    const char* s = val ? val : "";
+    core_bind_typed(c, s, (csilk_db_param_t){.kind = CSILK_DB_PARAM_TEXT, .text_val = s});
+}
+
+static const char*
+core_arena_copy_n(sql_core_t* c, const char* src, size_t need)
+{
+    if (*c->overflow) {
+        return NULL;
+    }
+    if (*c->arena_used + need > c->arena_cap) {
+        *c->overflow = true;
+        return NULL;
+    }
+    char* dst = c->arena + *c->arena_used;
+    memcpy(dst, src, need);
+    *c->arena_used += need;
+    return dst;
 }
 
 static void
 core_bind_str_copy(sql_core_t* c, const char* val)
 {
-    if (*c->overflow) {
-        return;
-    }
     const char* src = val ? val : "";
-    size_t      need = strlen(src) + 1;
-    if (*c->arena_used + need > c->arena_cap) {
-        *c->overflow = true;
-        return;
+    const char* dst = core_arena_copy_n(c, src, strlen(src) + 1);
+    if (dst) {
+        core_bind_str(c, dst);
     }
-    char* dst = c->arena + *c->arena_used;
-    memcpy(dst, src, need);
-    *c->arena_used += need;
-    core_bind_str(c, dst);
 }
 
 static void
-core_bind_f64_or_i64(sql_core_t* c, const char* fmt, ...)
+core_bind_i64(sql_core_t* c, const char* fmt, int64_t val)
 {
     if (*c->overflow) {
         return;
     }
-    char    tmp[64];
-    va_list ap;
-    va_start(ap, fmt);
-    int n = vsnprintf(tmp, sizeof(tmp), fmt, ap);
-    va_end(ap);
+    char tmp[64];
+    int  n = snprintf(tmp, sizeof(tmp), fmt, (long long)val);
     if (n < 0 || (size_t)n >= sizeof(tmp)) {
         *c->overflow = true;
         return;
     }
-    core_bind_str_copy(c, tmp);
+    const char* dst = core_arena_copy_n(c, tmp, (size_t)n + 1);
+    if (dst) {
+        core_bind_typed(c, dst, (csilk_db_param_t){.kind = CSILK_DB_PARAM_INT64, .int64_val = val});
+    }
+}
+
+static void
+core_bind_f64(sql_core_t* c, const char* fmt, double val)
+{
+    if (*c->overflow) {
+        return;
+    }
+    char tmp[64];
+    int  n = snprintf(tmp, sizeof(tmp), fmt, val);
+    if (n < 0 || (size_t)n >= sizeof(tmp)) {
+        *c->overflow = true;
+        return;
+    }
+    const char* dst = core_arena_copy_n(c, tmp, (size_t)n + 1);
+    if (dst) {
+        core_bind_typed(
+            c, dst, (csilk_db_param_t){.kind = CSILK_DB_PARAM_DOUBLE, .double_val = val});
+    }
 }
 
 static void
@@ -147,7 +187,7 @@ core_append_in_i64(sql_core_t* c, const int64_t* ids, int count)
     core_append_n(c, "(", 1);
     for (int i = 0; i < count; i++) {
         core_append_n(c, i == 0 ? "?" : ",?", i == 0 ? 1 : 2);
-        core_bind_f64_or_i64(c, "%lld", (long long)ids[i]);
+        core_bind_i64(c, "%lld", ids[i]);
     }
     core_append_n(c, ")", 1);
 }
@@ -207,6 +247,18 @@ mf_sql_params(mf_sql_builder_t* b)
     }
     b->params[b->param_count] = NULL;
     return b->params;
+}
+
+const csilk_db_param_t*
+mf_sql_typed_params(mf_sql_builder_t* b)
+{
+    static csilk_db_param_t empty[1];
+    empty[0] = csilk_db_params_end();
+    if (!b || b->overflow) {
+        return empty;
+    }
+    b->typed_params[b->param_count] = csilk_db_params_end();
+    return b->typed_params;
 }
 
 int
@@ -276,7 +328,7 @@ mf_sql_bind_i64(mf_sql_builder_t* b, int64_t val)
         return;
     }
     sql_core_t c = builder_core(b);
-    core_bind_f64_or_i64(&c, "%lld", (long long)val);
+    core_bind_i64(&c, "%lld", val);
 }
 
 void
@@ -286,7 +338,7 @@ mf_sql_bind_int(mf_sql_builder_t* b, int val)
         return;
     }
     sql_core_t c = builder_core(b);
-    core_bind_f64_or_i64(&c, "%d", val);
+    core_bind_i64(&c, "%d", (int64_t)val);
 }
 
 void
@@ -299,7 +351,7 @@ mf_sql_bind_f64(mf_sql_builder_t* b, const char* fmt, double val)
         return;
     }
     sql_core_t c = builder_core(b);
-    core_bind_f64_or_i64(&c, fmt, val);
+    core_bind_f64(&c, fmt, val);
 }
 
 void
@@ -449,7 +501,7 @@ mf_sql_clause_bind_i64(mf_sql_clause_t* cl, int64_t val)
         return;
     }
     sql_core_t c = clause_core(cl);
-    core_bind_f64_or_i64(&c, "%lld", (long long)val);
+    core_bind_i64(&c, "%lld", val);
 }
 
 void
@@ -459,7 +511,7 @@ mf_sql_clause_bind_int(mf_sql_clause_t* cl, int val)
         return;
     }
     sql_core_t c = clause_core(cl);
-    core_bind_f64_or_i64(&c, "%d", val);
+    core_bind_i64(&c, "%d", (int64_t)val);
 }
 
 void
@@ -472,7 +524,7 @@ mf_sql_clause_bind_f64(mf_sql_clause_t* cl, const char* fmt, double val)
         return;
     }
     sql_core_t c = clause_core(cl);
-    core_bind_f64_or_i64(&c, fmt, val);
+    core_bind_f64(&c, fmt, val);
 }
 
 void
@@ -511,11 +563,22 @@ mf_sql_append_clause(mf_sql_builder_t* b, const mf_sql_clause_t* cl)
     sql_core_t bc = builder_core(b);
     core_append_n(&bc, cl->buf, cl->len);
     for (int i = 0; i < cl->param_count && !b->overflow; i++) {
-        const char* p = cl->params[i];
-        if (p >= cl->arena && p < cl->arena + cl->arena_used) {
-            core_bind_str_copy(&bc, p);
+        const char*      p = cl->params[i];
+        csilk_db_param_t tp = cl->typed_params[i];
+        if (tp.kind == CSILK_DB_PARAM_TEXT) {
+            if (p >= cl->arena && p < cl->arena + cl->arena_used) {
+                core_bind_str_copy(&bc, p);
+            } else {
+                core_bind_str(&bc, p);
+            }
         } else {
-            core_bind_str(&bc, p);
+            const char* copied =
+                (p && p >= cl->arena && p < cl->arena + cl->arena_used)
+                    ? core_arena_copy_n(&bc, p, strlen(p) + 1)
+                    : p;
+            if (!*bc.overflow) {
+                core_bind_typed(&bc, copied, tp);
+            }
         }
     }
 }

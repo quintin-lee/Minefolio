@@ -1,4 +1,5 @@
 #include "application/account/usecases.h"
+#include "application/asset/usecases.h"
 #include "application/category/usecases.h"
 #include "application/ledger/usecases.h"
 #include "common/db.h"
@@ -174,6 +175,101 @@ test_asset_repo_crud_precision_and_rbac(csilk_db_pool_t* pool,
     assert(fabs(db_get_num(updated, "quantity") - 120.0) < 0.0001);
     assert(fabs(db_get_num(updated, "cost_basis") - 5800.0) < 0.0001);
     csilk_json_free(upd_rows);
+
+    // Leading-zero preservation on fund/stock symbol, account_no, and asset name
+    int64_t fund_id = asset_insert_str(pool,
+                                       owner_id,
+                                       stock_cat,
+                                       visible_acct_id,
+                                       "005827",
+                                       "001234",
+                                       "1000.00",
+                                       "CNY",
+                                       "000999",
+                                       "500.0000",
+                                       "1000.00",
+                                       "2.0000",
+                                       "005827",
+                                       "fund_cn",
+                                       "weighted_average");
+    assert(fund_id > 0);
+
+    csilk_json_t* fund_raw = asset_get_raw(pool, owner_id, fund_id);
+    assert(fund_raw != NULL && csilk_json_array_size(fund_raw) == 1);
+    const csilk_json_t* fr = csilk_json_array_get(fund_raw, 0);
+    assert(strcmp(csilk_json_get_string(fr, "symbol"), "005827") == 0);
+    assert(strcmp(csilk_json_get_string(fr, "account_no"), "001234") == 0);
+    assert(strcmp(csilk_json_get_string(fr, "name"), "005827") == 0);
+    assert(strcmp(csilk_json_get_string(fr, "note"), "000999") == 0);
+    csilk_json_free(fund_raw);
+
+    assert(asset_update_basic_str(
+               pool, owner_id, fund_id, "000001", "009876", "1200.00", "CNY", "000111", "000001", "stock_cn") ==
+           1);
+    csilk_json_t* fund_upd = asset_get(pool, owner_id, owner_id, fund_id);
+    assert(fund_upd != NULL && csilk_json_array_size(fund_upd) == 1);
+    const csilk_json_t* fu = csilk_json_array_get(fund_upd, 0);
+    assert(strcmp(csilk_json_get_string(fu, "symbol"), "000001") == 0);
+    assert(strcmp(csilk_json_get_string(fu, "account_no"), "009876") == 0);
+    assert(strcmp(csilk_json_get_string(fu, "name"), "000001") == 0);
+    assert(strcmp(csilk_json_get_string(fu, "note"), "000111") == 0);
+    csilk_json_free(fund_upd);
+
+    // Usecase create/update leading-zero symbol path (HK 5-digit & fund 6-digit)
+    asset_usecase_result_t ures = {0};
+    create_asset_cmd_t     uc_create = {
+            .user_id = owner_id,
+            .ledger_id = ledger_id,
+            .category_id = stock_cat,
+            .account_id = visible_acct_id,
+            .name = "腾讯控股",
+            .currency = "HKD",
+            .quantity_str = "100",
+            .net_value_str = "400",
+            .cost_basis_str = "40000",
+            .symbol = "00700",
+            .quote_source = "stock_hk",
+    };
+    assert(asset_usecase_create(pool, &uc_create, &ures) == 0 && ures.id > 0);
+    int64_t       hk_id = ures.id;
+    csilk_json_t* hk_raw = asset_get_raw(pool, owner_id, hk_id);
+    assert(hk_raw != NULL && csilk_json_array_size(hk_raw) == 1);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(hk_raw, 0), "symbol"), "00700") == 0);
+    csilk_json_free(hk_raw);
+
+    update_asset_cmd_t uc_upd = {
+        .user_id = owner_id,
+        .id = hk_id,
+        .symbol = "000700",
+        .quote_source = "fund_cn",
+    };
+    assert(asset_usecase_update(pool, &uc_upd, &ures) == 0);
+    csilk_json_t* hk_upd = asset_get_raw(pool, owner_id, hk_id);
+    assert(hk_upd != NULL && csilk_json_array_size(hk_upd) == 1);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(hk_upd, 0), "symbol"), "000700") ==
+           0);
+    csilk_json_free(hk_upd);
+
+    // Account leading-zero account_no preservation on insert & update
+    int64_t zero_acct = account_insert(
+        pool, owner_id, ledger_id, "001", "bank_card", "004321", "CNY", "", "0088", 1);
+    assert(zero_acct > 0);
+    csilk_json_t* acct_got = account_get(pool, owner_id, zero_acct);
+    assert(acct_got != NULL && csilk_json_array_size(acct_got) == 1);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(acct_got, 0), "account_no"),
+                  "004321") == 0);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(acct_got, 0), "name"), "001") == 0);
+    csilk_json_free(acct_got);
+
+    assert(account_update(
+               pool, owner_id, zero_acct, "002", "bank_card", "005678", "CNY", "", "0099", 2, 1, 0, 0) ==
+           0);
+    csilk_json_t* acct_upd = account_get(pool, owner_id, zero_acct);
+    assert(acct_upd != NULL && csilk_json_array_size(acct_upd) == 1);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(acct_upd, 0), "account_no"),
+                  "005678") == 0);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(acct_upd, 0), "name"), "002") == 0);
+    csilk_json_free(acct_upd);
 
     printf("  [OK] asset_repo CRUD, decimal boundary, and RBAC filter passed\n");
 }

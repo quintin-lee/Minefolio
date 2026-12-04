@@ -27,6 +27,43 @@ test_basic_build_and_types(void)
     assert(strcmp(params[1], "12.34") == 0);
     assert(strcmp(params[2], "stock") == 0);
     assert(params[3] == NULL);
+
+    const csilk_db_param_t* typed = mf_sql_typed_params(&qb);
+    assert(typed[0].kind == CSILK_DB_PARAM_INT64 && typed[0].int64_val == 42);
+    assert(typed[1].kind == CSILK_DB_PARAM_DOUBLE && typed[1].double_val == 12.34);
+    assert(typed[2].kind == CSILK_DB_PARAM_TEXT && strcmp(typed[2].text_val, "stock") == 0);
+    assert(typed[3].kind > CSILK_DB_PARAM_NULL);
+}
+
+static void
+test_typed_params_preserve_leading_zeros(void)
+{
+    mf_sql_clause_t cl;
+    mf_sql_clause_init(&cl);
+    mf_sql_clause_append(&cl, "symbol=?");
+    {
+        char tmp_sym[16] = "005827";
+        mf_sql_clause_bind_str_copy(&cl, tmp_sym);
+        memset(tmp_sym, 'X', sizeof(tmp_sym) - 1);
+    }
+
+    char             buf[256];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, buf, sizeof(buf));
+    mf_sql_append(&qb, "INSERT INTO assets (user_id, symbol, account_no) VALUES (?,?,?)");
+    mf_sql_bind_i64(&qb, 7);
+    mf_sql_bind_str(&qb, "000001");
+    mf_sql_bind_str(&qb, "001234");
+    mf_sql_append(&qb, " WHERE ");
+    mf_sql_append_clause(&qb, &cl);
+    assert(mf_sql_ok(&qb));
+
+    const csilk_db_param_t* typed = mf_sql_typed_params(&qb);
+    assert(typed[0].kind == CSILK_DB_PARAM_INT64 && typed[0].int64_val == 7);
+    assert(typed[1].kind == CSILK_DB_PARAM_TEXT && strcmp(typed[1].text_val, "000001") == 0);
+    assert(typed[2].kind == CSILK_DB_PARAM_TEXT && strcmp(typed[2].text_val, "001234") == 0);
+    assert(typed[3].kind == CSILK_DB_PARAM_TEXT && strcmp(typed[3].text_val, "005827") == 0);
+    assert(typed[4].kind > CSILK_DB_PARAM_NULL);
 }
 
 static void
@@ -259,6 +296,7 @@ main(void)
     printf("Running test_sql_builder...\n");
     test_end_of_day_bound();
     test_basic_build_and_types();
+    test_typed_params_preserve_leading_zeros();
     test_clause_reuse_with_leading_select_params();
     test_bind_str_copy_loop_isolation();
     test_clause_append_in_str_block_scope_safety();

@@ -281,10 +281,6 @@ asset_insert_str(csilk_db_pool_t* pool,
                  const char*      quote_source,
                  const char*      cost_method)
 {
-    char uid[32], cat[32], acct[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(cat, sizeof(cat), "%lld", (long long)category_id);
-    snprintf(acct, sizeof(acct), "%lld", (long long)account_id);
     const char* val = (current_value_str && current_value_str[0]) ? current_value_str : "0";
     const char* qty = (quantity_str && quantity_str[0]) ? quantity_str : "0";
     const char* cb = (cost_basis_str && cost_basis_str[0]) ? cost_basis_str : "0";
@@ -300,8 +296,8 @@ asset_insert_str(csilk_db_pool_t* pool,
                   "(user_id,category_id,name,account_no,current_value,currency,note,quantity,cost_"
                   "basis,net_value,symbol,quote_source,cost_method,ledger_id,account_id) VALUES "
                   "(?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(");
-    mf_sql_bind_str(&qb, uid);
-    mf_sql_bind_str(&qb, cat);
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, category_id);
     mf_sql_bind_str(&qb, name);
     mf_sql_bind_str(&qb, account_no ? account_no : "");
     mf_sql_bind_str(&qb, val);
@@ -320,8 +316,8 @@ asset_insert_str(csilk_db_pool_t* pool,
     mf_sql_append(&qb,
                   "(SELECT ledger_id FROM categories WHERE id=?), (SELECT id FROM ledgers "
                   "WHERE owner_id=? AND is_default=1)),");
-    mf_sql_bind_str(&qb, cat);
-    mf_sql_bind_str(&qb, uid);
+    mf_sql_bind_i64(&qb, category_id);
+    mf_sql_bind_i64(&qb, user_id);
     if (account_id > 0) {
         mf_sql_append(&qb, "?");
         mf_sql_bind_i64(&qb, account_id);
@@ -333,8 +329,9 @@ asset_insert_str(csilk_db_pool_t* pool,
         return 0;
     }
 
-    csilk_json_t* res = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
-    int64_t       id = 0;
+    csilk_json_t* res =
+        csilk_db_query_param_json_typed(pool, mf_sql_str(&qb), mf_sql_typed_params(&qb));
+    int64_t id = 0;
     if (res && csilk_json_array_size(res) > 0) {
         id = db_get_int(csilk_json_array_get(res, 0), "id");
     }
@@ -345,15 +342,22 @@ asset_insert_str(csilk_db_pool_t* pool,
     /* Record initial balance baseline into asset_balance_logs */
     decimal_t val_dec = decimal_zero();
     if (id > 0 && decimal_from_string(val, &val_dec) == DECIMAL_OK && !decimal_is_zero(val_dec)) {
-        char aid[32];
-        snprintf(aid, sizeof(aid), "%lld", (long long)id);
-        const char*   log_params[] = {aid, uid, val, val, "init", "0", "Initial balance", NULL};
-        csilk_json_t* log_res =
-            csilk_db_query_param_json(pool,
-                                      "INSERT INTO asset_balance_logs (asset_id, user_id, delta, "
-                                      "balance_after, source_type, source_id, note) "
-                                      "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                                      log_params);
+        const csilk_db_param_t log_params[] = {
+            {.kind = CSILK_DB_PARAM_INT64, .int64_val = id},
+            {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
+            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = val},
+            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = val},
+            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = "init"},
+            {.kind = CSILK_DB_PARAM_INT64, .int64_val = 0},
+            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = "Initial balance"},
+            csilk_db_params_end(),
+        };
+        csilk_json_t* log_res = csilk_db_query_param_json_typed(
+            pool,
+            "INSERT INTO asset_balance_logs (asset_id, user_id, delta, "
+            "balance_after, source_type, source_id, note) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            log_params);
         if (log_res) {
             csilk_json_free(log_res);
         }
@@ -413,19 +417,22 @@ asset_update_basic_str(csilk_db_pool_t* pool,
                        const char*      symbol,
                        const char*      quote_source)
 {
-    char uid[32], idstr[32], val[64];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(idstr, sizeof(idstr), "%lld", (long long)id);
+    char val[64];
 
     /* Fetch previous balance before update to detect manual balance adjustments */
-    const char*   eff_cur_s = (currency && currency[0]) ? currency : "CNY";
-    currency_t    cur_t = currency_from_str(eff_cur_s);
-    money_t       prev_val_m = money_zero(cur_t);
-    csilk_json_t* prev_row =
-        csilk_db_query_param_json(pool,
-                                  "SELECT CAST(current_value AS TEXT) AS current_value, currency "
-                                  "FROM assets WHERE id=? AND user_id=?",
-                                  (const char*[]){idstr, uid, NULL});
+    const char*            eff_cur_s = (currency && currency[0]) ? currency : "CNY";
+    currency_t             cur_t = currency_from_str(eff_cur_s);
+    money_t                prev_val_m = money_zero(cur_t);
+    const csilk_db_param_t prev_params[] = {
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
+        csilk_db_params_end(),
+    };
+    csilk_json_t* prev_row = csilk_db_query_param_json_typed(
+        pool,
+        "SELECT CAST(current_value AS TEXT) AS current_value, currency "
+        "FROM assets WHERE id=? AND user_id=?",
+        prev_params);
     if (prev_row && csilk_json_array_size(prev_row) > 0) {
         const csilk_json_t* pr = csilk_json_array_get(prev_row, 0);
         const char*         pcur_s = csilk_json_get_string(pr, "currency");
@@ -443,21 +450,24 @@ asset_update_basic_str(csilk_db_pool_t* pool,
     }
     money_to_string(new_val_m, val, sizeof(val));
 
-    csilk_json_t* res = csilk_db_query_param_json(
+    const csilk_db_param_t upd_params[] = {
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = name ? name : ""},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = account_no ? account_no : ""},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = val},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = currency ? currency : "CNY"},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = note ? note : ""},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = symbol ? symbol : ""},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = quote_source ? quote_source : ""},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
+        csilk_db_params_end(),
+    };
+    csilk_json_t* res = csilk_db_query_param_json_typed(
         pool,
         "UPDATE assets SET "
         "name=?,account_no=?,current_value=?,currency=?,note=?,symbol=?,"
         "quote_source=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? RETURNING id",
-        (const char*[]){name ? name : "",
-                        account_no ? account_no : "",
-                        val,
-                        currency ? currency : "CNY",
-                        note ? note : "",
-                        symbol ? symbol : "",
-                        quote_source ? quote_source : "",
-                        idstr,
-                        uid,
-                        NULL});
+        upd_params);
     int ok = res ? csilk_json_array_size(res) > 0 : 0;
     if (res) {
         csilk_json_free(res);
@@ -468,14 +478,22 @@ asset_update_basic_str(csilk_db_pool_t* pool,
     if (ok && money_sub(new_val_m, prev_val_m, &delta_m) == DECIMAL_OK && !money_is_zero(delta_m)) {
         char delta_str[64];
         money_to_string(delta_m, delta_str, sizeof(delta_str));
-        const char* adj_params[] = {
-            idstr, uid, delta_str, val, "adjustment", "0", "Manual adjustment", NULL};
-        csilk_json_t* adj_res =
-            csilk_db_query_param_json(pool,
-                                      "INSERT INTO asset_balance_logs (asset_id, user_id, delta, "
-                                      "balance_after, source_type, source_id, note) "
-                                      "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                                      adj_params);
+        const csilk_db_param_t adj_params[] = {
+            {.kind = CSILK_DB_PARAM_INT64, .int64_val = id},
+            {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
+            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = delta_str},
+            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = val},
+            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = "adjustment"},
+            {.kind = CSILK_DB_PARAM_INT64, .int64_val = 0},
+            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = "Manual adjustment"},
+            csilk_db_params_end(),
+        };
+        csilk_json_t* adj_res = csilk_db_query_param_json_typed(
+            pool,
+            "INSERT INTO asset_balance_logs (asset_id, user_id, delta, "
+            "balance_after, source_type, source_id, note) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            adj_params);
         if (adj_res) {
             csilk_json_free(adj_res);
         }
