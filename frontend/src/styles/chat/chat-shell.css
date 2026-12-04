@@ -120,7 +120,6 @@
 .session-item.active {
   background: var(--mf-primary-light);
   border-color: var(--mf-border-hover);
-  box-shadow: 0 0 12px rgba(var(--mf-primary-rgb), 0.08);
 }
 
 .session-item.active::before {
@@ -129,10 +128,9 @@
   left: 0;
   top: 6px;
   bottom: 6px;
-  width: 3px;
+  width: 2px;
   background: var(--mf-primary);
-  border-radius: 0 3px 3px 0;
-  box-shadow: 0 0 8px var(--mf-primary);
+  border-radius: 0 2px 2px 0;
 }
 
 .session-item-content {
@@ -141,8 +139,8 @@
 }
 
 .session-item.pinned:not(.active) {
-  background: var(--mf-surface-muted, rgba(248, 250, 252, 0.4));
-  border-color: var(--mf-border-subtle, rgba(226, 232, 240, 0.6));
+  background: var(--mf-surface-muted);
+  border-color: var(--mf-border-subtle);
 }
 
 .pinned-group-label {
@@ -519,7 +517,7 @@
   padding: 1px 5px;
   border-radius: 8px;
   background: var(--mf-primary);
-  color: #ffffff;
+  color: var(--mf-on-primary);
   font-weight: 700;
 }
 
@@ -667,7 +665,7 @@
   height: 8px;
   background: var(--mf-primary);
   border-radius: 50%;
-  box-shadow: 0 0 8px var(--mf-primary);
+  box-shadow: 0 0 0 2px rgba(var(--mf-primary-rgb), 0.25);
   animation: pulse 1.5s infinite;
 }
 

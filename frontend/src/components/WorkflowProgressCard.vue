@@ -841,7 +841,7 @@ onUnmounted(() => {
 .action-pill-btn.primary:hover {
   background: var(--mf-primary);
   border-color: var(--mf-primary);
-  color: #ffffff;
+  color: var(--mf-on-primary);
 }
 
 /* Follow-up Prompts */

@@ -163,7 +163,7 @@ const classicStarters: StarterItem[] = [
     desc: '直连全球外汇市场，获取 USD/EUR/JPY/HKD 汇率',
     tag: 'forex',
     tagLabel: '外汇行情',
-    bg: 'rgba(236, 72, 153, 0.12)',
+    bg: 'rgba(155, 134, 184, 0.14)',
     color: 'var(--mf-chart-5)',
     prompt: '查询今日美元兑人民币、欧元兑人民币、日元兑人民币的实时汇率与换算对比。',
   },
@@ -248,7 +248,7 @@ const dynamicStarters = computed<StarterItem[]>(() => {
     desc: '直连全球外汇市场，获取 USD/EUR/JPY/HKD 汇率',
     tag: 'forex',
     tagLabel: '外汇行情',
-    bg: 'rgba(236, 72, 153, 0.12)',
+    bg: 'rgba(155, 134, 184, 0.14)',
     color: 'var(--mf-chart-5)',
     prompt: '查询今日美元兑人民币、欧元兑人民币、日元兑人民币的实时汇率与换算对比。',
   })
@@ -290,14 +290,15 @@ const dynamicStarters = computed<StarterItem[]>(() => {
 
 .sparkle-icon {
   font-size: 22px;
-  color: #ffffff;
+  color: var(--mf-on-primary);
 }
 
 .starters-title {
-  font-size: 20px;
-  font-weight: 700;
+  font-family: var(--mf-font-serif);
+  font-size: 22px;
+  font-weight: 600;
   color: var(--mf-text-main);
-  letter-spacing: -0.3px;
+  letter-spacing: -0.02em;
   margin-bottom: 6px;
 }
 

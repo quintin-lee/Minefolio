@@ -21,8 +21,8 @@
 }
 
 .input-attach-btn.has-file {
-  background: rgba(99, 102, 241, 0.08);
-  border-color: rgba(99, 102, 241, 0.35);
+  background: var(--mf-primary-light);
+  border-color: var(--mf-primary-border);
   color: var(--mf-primary);
 }
 
@@ -48,10 +48,10 @@
   font-weight: 600;
   border-radius: 10px;
   padding: 7px 18px;
-  background: linear-gradient(135deg, var(--mf-primary), #6366f1) !important;
+  background: var(--mf-primary) !important;
   border: none !important;
-  color: #ffffff !important;
-  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.25);
+  color: var(--mf-on-primary) !important;
+  box-shadow: 0 2px 8px rgba(var(--mf-primary-rgb), 0.22);
   transition: all 0.2s ease;
 }
 
@@ -100,7 +100,7 @@
 
 .scroll-bottom-btn.has-new-stream {
   border-color: var(--mf-primary);
-  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.35);
+  box-shadow: 0 4px 14px rgba(var(--mf-primary-rgb), 0.28);
   animation: bounce-subtle 2s infinite ease-in-out;
 }
 
@@ -186,14 +186,14 @@
   margin-left: 8px;
   padding: 2px 8px;
   font-size: 11px;
-  background: var(--mf-danger-light, rgba(239, 68, 68, 0.12));
-  color: var(--mf-danger, #ef4444);
-  border: 1px solid rgba(239, 68, 68, 0.25);
+  background: var(--mf-danger-light);
+  color: var(--mf-danger);
+  border: 1px solid var(--mf-danger-border);
   border-radius: 12px;
   cursor: pointer;
 }
 .stop-gen-btn:hover {
-  background: rgba(239, 68, 68, 0.18);
+  background: rgba(var(--mf-danger-rgb), 0.2);
 }
 .user-edit-box {
   display: flex;
@@ -232,14 +232,15 @@
   margin-left: 8px;
 }
 .char-count.near {
-  color: #f59e0b;
+  color: var(--mf-warning);
 }
 .char-count.over {
-  color: var(--mf-danger, #ef4444);
+  color: var(--mf-danger);
 }
 .stop-btn {
-  background: var(--mf-danger, #ef4444) !important;
-  border-color: var(--mf-danger, #ef4444) !important;
+  background: var(--mf-danger) !important;
+  border-color: var(--mf-danger) !important;
+  color: #ffffff !important;
 }
 
 /* Session group labels */

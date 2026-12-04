@@ -241,7 +241,7 @@ html.light .code-pre {
 [data-theme='light'] .code-pre :deep(.hljs-selector-tag),
 html.light .code-pre :deep(.hljs-keyword),
 html.light .code-pre :deep(.hljs-selector-tag) {
-  color: #7c3aed;
+  color: #766196;
   font-weight: 600;
 }
 
@@ -249,14 +249,14 @@ html.light .code-pre :deep(.hljs-selector-tag) {
 [data-theme='light'] .code-pre :deep(.hljs-attribute),
 html.light .code-pre :deep(.hljs-string),
 html.light .code-pre :deep(.hljs-attribute) {
-  color: #059669;
+  color: #247d5b;
 }
 
 [data-theme='light'] .code-pre :deep(.hljs-title),
 [data-theme='light'] .code-pre :deep(.hljs-section),
 html.light .code-pre :deep(.hljs-title),
 html.light .code-pre :deep(.hljs-section) {
-  color: #2563eb;
+  color: #8c682f;
   font-weight: 600;
 }
 
@@ -264,12 +264,12 @@ html.light .code-pre :deep(.hljs-section) {
 [data-theme='light'] .code-pre :deep(.hljs-literal),
 html.light .code-pre :deep(.hljs-number),
 html.light .code-pre :deep(.hljs-literal) {
-  color: #d97706;
+  color: #c86428;
 }
 
 [data-theme='light'] .code-pre :deep(.hljs-comment),
 html.light .code-pre :deep(.hljs-comment) {
-  color: #94a3b8;
+  color: #787166;
   font-style: italic;
 }
 

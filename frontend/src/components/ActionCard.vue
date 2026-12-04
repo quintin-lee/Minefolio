@@ -346,7 +346,7 @@ function buildCanonicalArgs(): Record<string, unknown> {
     }
   }
   if (props.actionData.action_type === 'create_tag') {
-    return { name: d.name || '', color: d.color || '#3b82f6' }
+    return { name: d.name || '', color: d.color || '#c8a46b' }
   }
   if (props.actionData.action_type === 'savings_goal') {
     return {
@@ -636,8 +636,8 @@ function handleCancel() {
   background: linear-gradient(135deg, var(--mf-primary), var(--mf-accent)) !important;
   border: none !important;
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(var(--mf-accent-rgb), 0.25);
-  color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(var(--mf-accent-rgb), 0.22);
+  color: var(--mf-on-primary) !important;
 }
 
 .confirm-btn:hover {

@@ -394,7 +394,8 @@ onBeforeUnmount(() => {
 
 .empty-title {
   margin: 0 0 6px;
-  font-size: 14px;
+  font-family: var(--mf-font-serif);
+  font-size: 16px;
   font-weight: 600;
   color: var(--mf-text-main);
 }
@@ -413,8 +414,9 @@ onBeforeUnmount(() => {
 .user-bubble {
   padding: 8px 12px;
   border-radius: 12px 12px 2px 12px;
-  background: var(--el-color-primary);
-  color: #fff;
+  background: var(--mf-surface-hover);
+  border: 1px solid var(--mf-primary-border);
+  color: var(--mf-text-main);
   font-size: 13px;
   line-height: 1.5;
   white-space: pre-wrap;

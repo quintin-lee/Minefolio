@@ -689,7 +689,7 @@ const segments = computed<ChatSegment[]>(() =>
 
 :deep(.mf-entity-badge:hover) {
   background: var(--mf-primary);
-  color: #ffffff;
+  color: var(--mf-on-primary);
 }
 
 :deep(.mf-amount-pill) {

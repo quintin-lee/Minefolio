@@ -197,8 +197,8 @@
     <div class="form-item">
       <label>标签颜色</label>
       <div class="readonly-field tag-color-row">
-        <span class="color-dot" :style="{ backgroundColor: actionData.data.color || '#3b82f6' }" />
-        <span>{{ actionData.data.color || '#3b82f6' }}</span>
+        <span class="color-dot" :style="{ backgroundColor: actionData.data.color || '#c8a46b' }" />
+        <span>{{ actionData.data.color || '#c8a46b' }}</span>
       </div>
     </div>
   </div>

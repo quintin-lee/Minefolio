@@ -457,7 +457,7 @@ onUnmounted(() => {
 }
 
 .text-success {
-  color: var(--mf-success, #10b981) !important;
+  color: var(--mf-success) !important;
 }
 
 /* Body */
