@@ -11,9 +11,6 @@
 #include <time.h>
 #include <math.h>
 
-/* 历史价格回补时，单日价格涨跌幅异常阈值（超过此比例视为错误数据，予以跳过） */
-#define MF_BACKFILL_PRICE_JUMP_MAX 0.50  /* 50% */
-
 typedef struct {
     int64_t   id;
     decimal_t current_value;
@@ -1101,8 +1098,6 @@ portfolio_usecase_rebuild_asset_daily_pnl(
         px_cnt > 0 ? (mf_portfolio_price_point_t*)calloc(px_cnt, sizeof(mf_portfolio_price_point_t))
                    : NULL;
     size_t valid_px = 0;
-    double prev_price_val = 0.0;
-    bool   has_prev_price = false;
     if (price_rows && px_cnt > 0 && prices) {
         for (size_t i = 0; i < px_cnt; i++) {
             const csilk_json_t* r = csilk_json_array_get(price_rows, i);
@@ -1112,17 +1107,6 @@ portfolio_usecase_rebuild_asset_daily_pnl(
             if (!pd || strlen(pd) < 10 || !decimal_is_positive(pv.unit_price)) {
                 continue;
             }
-            /* 校验：相邻价格点单日涨跌幅不能超过阈值，防止历史错误数据污染后续收益重算 */
-            double cur_val = price_to_double(pv);
-            if (has_prev_price && prev_price_val > 0.0) {
-                double change = (cur_val - prev_price_val) / prev_price_val;
-                if (change < -MF_BACKFILL_PRICE_JUMP_MAX || change > MF_BACKFILL_PRICE_JUMP_MAX) {
-                    continue; /* 跳过异常价格点，不参与 daily_pnl 重算 */
-                }
-            }
-            prev_price_val = cur_val;
-            has_prev_price = true;
-
             mf_portfolio_price_point_t* dst = &prices[valid_px++];
             snprintf(dst->price_date, sizeof(dst->price_date), "%.*s", 10, pd);
             dst->price = pv;
