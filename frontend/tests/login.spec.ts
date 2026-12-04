@@ -133,4 +133,38 @@ describe('Login.vue', () => {
     expect(errSpy).not.toHaveBeenCalled()
     expect(assignSpy).toHaveBeenCalledWith('/dashboard')
   })
+
+  it('switches between login and register via segmented tabs and shows confirm password input', async () => {
+    const wrapper = mount(Login, {
+      global: {
+        stubs: {
+          'el-card': { template: '<div class="el-card"><slot name="header" /><slot /></div>' },
+          'el-form': { template: '<form class="el-form"><slot /></form>' },
+          'el-form-item': { template: '<div class="el-form-item"><slot /></div>' },
+          'el-input': {
+            props: ['modelValue', 'type', 'placeholder', 'size', 'prefixIcon', 'showPassword'],
+            emits: ['update:modelValue'],
+            template:
+              '<input :value="modelValue" :type="type" :placeholder="placeholder" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+          },
+          'el-button': { template: '<button><slot /></button>' },
+          'el-icon': { template: '<i><slot /></i>' },
+          ThemeToggle: { template: '<div class="theme-toggle-stub" />' },
+        },
+      },
+    })
+
+    const segmentBtns = wrapper.findAll('button.auth-segment-btn')
+    expect(segmentBtns).toHaveLength(2)
+    expect((wrapper.vm as any).isRegister).toBe(false)
+    expect(wrapper.findAll('input')).toHaveLength(2)
+
+    await segmentBtns[1].trigger('click')
+    expect((wrapper.vm as any).isRegister).toBe(true)
+    expect(wrapper.findAll('input')).toHaveLength(3)
+
+    await segmentBtns[0].trigger('click')
+    expect((wrapper.vm as any).isRegister).toBe(false)
+    expect(wrapper.findAll('input')).toHaveLength(2)
+  })
 })

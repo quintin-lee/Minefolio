@@ -100,6 +100,10 @@ export const enUS = {
     twoFactorCodeRequired: 'Enter the two-step verification code or backup code',
     twoFactorSuccess: 'Two-step verification passed, signed in',
     twoFactorFailed: 'Incorrect two-step verification code',
+    editorialTag: 'Private Wealth Ledger',
+    encryptedNotice: 'Self-Hosted · Encrypted Sign-in',
+    footerEdition: 'MINEFOLIO · PRIVATE LEDGER',
+    footerSecurity: 'RSA-OAEP Transit · Offline-Ready',
   },
   oauth: {
     processing: 'Signing in with a third-party account...',

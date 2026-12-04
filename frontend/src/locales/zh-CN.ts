@@ -99,6 +99,10 @@ export const zhCN = {
     twoFactorCodeRequired: '请输入两步验证动态码或备用码',
     twoFactorSuccess: '两步验证通过，登录成功',
     twoFactorFailed: '两步验证码错误',
+    editorialTag: '私人资产总账',
+    encryptedNotice: '本地自托管 · 端到端加密认证',
+    footerEdition: 'MINEFOLIO · 私人财富账本',
+    footerSecurity: 'RSA-OAEP 加密传输 · 离线可用',
   },
   oauth: {
     processing: '第三方账号登录中...',

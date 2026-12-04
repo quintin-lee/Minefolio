@@ -1,153 +1,168 @@
 <template>
-  <div class="login-container">
-    <div class="login-ambient" aria-hidden="true" />
-    <div class="login-top-bar">
-      <ThemeToggle />
-    </div>
-
-    <div class="auth-shell">
-      <el-card class="login-card mf-animate-in">
-        <template #header>
-          <div class="card-header">
-            <div class="login-brand-header">
-              <AppLogo :size="40" :animated="false" />
-              <h1 class="app-title">Minefolio</h1>
-            </div>
-            <p class="subtitle">{{ t('login.subtitle') }}</p>
-            <div v-if="isTwoFactorStep || isRegister" class="auth-mode-pill">
-              {{ isTwoFactorStep ? t('login.twoFactorCodeLabel') : t('login.submitRegister') }}
-            </div>
+  <AuthEditorialShell class="login-shell-root">
+    <el-card class="login-card">
+      <template #header>
+        <div class="card-header">
+          <div class="brand-emblem">
+            <AppLogo :size="36" :animated="false" />
           </div>
-        </template>
+          <h1 class="app-title">Minefolio</h1>
+          <p class="subtitle">{{ t('login.subtitle') }}</p>
 
-        <div v-if="isTwoFactorStep" class="two-factor-box">
-          <p class="two-factor-hint">{{ t('login.twoFactorHint') }}</p>
-          <el-form label-position="top" class="login-form" @submit.prevent>
-            <el-form-item :label="t('login.twoFactorCodeLabel')">
-              <el-input
-                v-model="twoFactorCode"
-                :placeholder="t('login.twoFactorCodePlaceholder')"
-                prefix-icon="Key"
-                size="large"
-                autofocus
-                @keyup.enter="handle2FaSubmit"
-              />
-            </el-form-item>
-            <el-form-item class="submit-item">
-              <el-button
-                type="primary"
-                size="large"
-                :loading="loading"
-                class="submit-btn"
-                @click="handle2FaSubmit"
-              >
-                {{ t('login.verifyAndLogin') }}
-              </el-button>
-            </el-form-item>
-            <div class="switch-mode">
-              <el-button link type="info" class="switch-btn" @click="handleBackToPassword">
-                {{ t('login.backToPasswordLogin') }}
-              </el-button>
-            </div>
-          </el-form>
+          <div v-if="isTwoFactorStep" class="auth-mode-pill">
+            {{ t('login.twoFactorCodeLabel') }}
+          </div>
+          <div v-else class="auth-segmented" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              class="auth-segment-btn"
+              :class="{ active: !isRegister }"
+              :aria-selected="!isRegister"
+              @click="setAuthMode(false)"
+            >
+              {{ t('login.login') }}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="auth-segment-btn"
+              :class="{ active: isRegister }"
+              :aria-selected="isRegister"
+              @click="setAuthMode(true)"
+            >
+              {{ t('login.register') }}
+            </button>
+          </div>
         </div>
+      </template>
 
-        <el-form
-          v-else
-          ref="formRef"
-          :model="form"
-          :rules="rules"
-          label-position="top"
-          class="login-form"
-        >
-          <el-form-item :label="t('login.username')" prop="username">
+      <div v-if="isTwoFactorStep" class="two-factor-box auth-panel">
+        <p class="two-factor-hint">{{ t('login.twoFactorHint') }}</p>
+        <el-form label-position="top" class="login-form" @submit.prevent>
+          <el-form-item :label="t('login.twoFactorCodeLabel')">
             <el-input
-              v-model="form.username"
-              :placeholder="t('login.usernamePlaceholder')"
-              prefix-icon="User"
+              v-model="twoFactorCode"
+              :placeholder="t('login.twoFactorCodePlaceholder')"
+              prefix-icon="Key"
               size="large"
+              autofocus
+              @keyup.enter="handle2FaSubmit"
             />
           </el-form-item>
-
-          <el-form-item :label="t('login.password')" prop="password">
-            <el-input
-              v-model="form.password"
-              type="password"
-              :placeholder="
-                isRegister
-                  ? t('login.registerPasswordPlaceholder')
-                  : t('login.passwordLoginPlaceholder')
-              "
-              prefix-icon="Lock"
-              show-password
-              size="large"
-              @keyup.enter="handleSubmit"
-            />
-          </el-form-item>
-
-          <el-form-item
-            v-if="isRegister"
-            :label="t('login.confirmPasswordLabel')"
-            prop="confirmPassword"
-          >
-            <el-input
-              v-model="form.confirmPassword"
-              type="password"
-              :placeholder="t('login.confirmPasswordPlaceholder')"
-              prefix-icon="Lock"
-              show-password
-              size="large"
-              @keyup.enter="handleSubmit"
-            />
-          </el-form-item>
-
           <el-form-item class="submit-item">
             <el-button
               type="primary"
               size="large"
               :loading="loading"
               class="submit-btn"
-              @click="handleSubmit"
+              @click="handle2FaSubmit"
             >
-              {{ isRegister ? t('login.submitRegister') : t('login.submitLogin') }}
+              {{ t('login.verifyAndLogin') }}
             </el-button>
           </el-form-item>
-
           <div class="switch-mode">
-            <span>{{ isRegister ? t('login.hasAccount') : t('login.noAccount') }}</span>
-            <el-button link type="primary" class="switch-btn" @click="toggleMode">
-              {{ isRegister ? t('login.backToLogin') : t('login.registerNow') }}
+            <el-button link type="info" class="switch-btn" @click="handleBackToPassword">
+              {{ t('login.backToPasswordLogin') }}
             </el-button>
           </div>
-
-          <div v-if="oauthProviders.length > 0" class="oauth-container">
-            <div class="oauth-divider">
-              <span>{{ t('login.oauthDividerText') }}</span>
-            </div>
-            <div class="oauth-btns">
-              <button
-                v-for="p in oauthProviders"
-                :key="p.id"
-                type="button"
-                class="oauth-btn"
-                @click="handleOAuthLogin(p)"
-              >
-                <el-icon class="oauth-icon"><Key /></el-icon>
-                <span>{{ p.name }}</span>
-              </button>
-            </div>
-          </div>
         </el-form>
-      </el-card>
-    </div>
-  </div>
+      </div>
+
+      <el-form
+        v-else
+        :key="isRegister ? 'register' : 'login'"
+        ref="formRef"
+        :model="form"
+        :rules="rules"
+        label-position="top"
+        class="login-form auth-panel"
+      >
+        <el-form-item :label="t('login.username')" prop="username">
+          <el-input
+            v-model="form.username"
+            :placeholder="t('login.usernamePlaceholder')"
+            prefix-icon="User"
+            size="large"
+          />
+        </el-form-item>
+
+        <el-form-item :label="t('login.password')" prop="password">
+          <el-input
+            v-model="form.password"
+            type="password"
+            :placeholder="
+              isRegister
+                ? t('login.registerPasswordPlaceholder')
+                : t('login.passwordLoginPlaceholder')
+            "
+            prefix-icon="Lock"
+            show-password
+            size="large"
+            @keyup.enter="handleSubmit"
+          />
+        </el-form-item>
+
+        <el-form-item
+          v-if="isRegister"
+          :label="t('login.confirmPasswordLabel')"
+          prop="confirmPassword"
+        >
+          <el-input
+            v-model="form.confirmPassword"
+            type="password"
+            :placeholder="t('login.confirmPasswordPlaceholder')"
+            prefix-icon="Lock"
+            show-password
+            size="large"
+            @keyup.enter="handleSubmit"
+          />
+        </el-form-item>
+
+        <el-form-item class="submit-item">
+          <el-button
+            type="primary"
+            size="large"
+            :loading="loading"
+            class="submit-btn"
+            @click="handleSubmit"
+          >
+            {{ isRegister ? t('login.submitRegister') : t('login.submitLogin') }}
+          </el-button>
+        </el-form-item>
+
+        <div class="card-security-note">
+          <el-icon><Lock /></el-icon>
+          <span>{{ t('login.encryptedNotice') }}</span>
+        </div>
+
+        <div v-if="oauthProviders.length > 0" class="oauth-container">
+          <div class="oauth-divider">
+            <span>{{ t('login.oauthDividerText') }}</span>
+          </div>
+          <div class="oauth-btns">
+            <button
+              v-for="p in oauthProviders"
+              :key="p.id"
+              type="button"
+              class="oauth-btn"
+              @click="handleOAuthLogin(p)"
+            >
+              <el-icon class="oauth-icon"><Key /></el-icon>
+              <span>{{ p.name }}</span>
+            </button>
+          </div>
+        </div>
+      </el-form>
+    </el-card>
+  </AuthEditorialShell>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Key } from '@element-plus/icons-vue'
+import { Key, Lock } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { authApi } from '@/api/auth'
 import type { OAuthProvider } from '@/types'
@@ -160,7 +175,7 @@ import {
   clear2FaTempSession,
 } from '@/utils/two-factor'
 import AppLogo from '@/components/AppLogo.vue'
-import ThemeToggle from '@/components/ThemeToggle.vue'
+import AuthEditorialShell from '@/components/auth/AuthEditorialShell.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -214,7 +229,13 @@ function toggleMode() {
   clear2FaTempSession()
   form.password = ''
   form.confirmPassword = ''
-  formRef.value?.clearValidate()
+  formRef.value?.clearValidate?.()
+}
+
+function setAuthMode(register: boolean) {
+  if (isRegister.value !== register) {
+    toggleMode()
+  }
 }
 
 function handleBackToPassword() {
@@ -334,53 +355,9 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.login-container {
+.login-shell-root {
   min-height: 100vh;
   min-height: 100dvh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px 16px;
-  box-sizing: border-box;
-  position: relative;
-  overflow: hidden;
-  background-color: var(--mf-background);
-}
-
-.login-ambient {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      ellipse 65% 45% at 50% -8%,
-      rgba(var(--mf-primary-rgb), 0.12) 0%,
-      transparent 70%
-    ),
-    radial-gradient(circle at 88% 86%, rgba(var(--mf-accent-rgb), 0.08) 0%, transparent 50%);
-}
-
-:global([data-theme='light']) .login-ambient,
-:global(html.light) .login-ambient {
-  background:
-    radial-gradient(
-      ellipse 65% 45% at 50% -8%,
-      rgba(var(--mf-primary-rgb), 0.07) 0%,
-      transparent 70%
-    ),
-    radial-gradient(circle at 88% 86%, rgba(var(--mf-accent-rgb), 0.05) 0%, transparent 50%);
-}
-
-.login-top-bar {
-  position: fixed;
-  top: 20px;
-  right: 24px;
-  z-index: 10;
-}
-
-.auth-shell {
-  position: relative;
-  z-index: 2;
 }
 
 .login-card {
@@ -406,7 +383,7 @@ onBeforeUnmount(() => {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(var(--mf-primary-rgb), 0.7) 35%,
+    rgba(var(--mf-primary-rgb), 0.72) 35%,
     rgba(var(--mf-accent-rgb), 0.55) 65%,
     transparent 100%
   );
@@ -421,11 +398,17 @@ onBeforeUnmount(() => {
   text-align: center;
 }
 
-.login-brand-header {
-  display: flex;
+.brand-emblem {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--mf-radius-lg);
+  background: var(--mf-primary-light);
+  border: 1px solid var(--mf-primary-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  margin-bottom: 12px;
 }
 
 .app-title {
@@ -435,20 +418,21 @@ onBeforeUnmount(() => {
   font-weight: 600;
   color: var(--mf-text-main);
   letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 
 .subtitle {
-  margin: 8px 0 0;
+  margin: 6px 0 0;
   color: var(--mf-text-muted);
-  font-size: 13.5px;
-  letter-spacing: 0.02em;
+  font-size: 13px;
+  letter-spacing: 0.03em;
 }
 
 .auth-mode-pill {
   display: inline-flex;
   align-items: center;
-  margin-top: 12px;
-  padding: 3px 10px;
+  margin-top: 14px;
+  padding: 4px 12px;
   border-radius: var(--mf-radius-pill);
   font-size: 11px;
   font-weight: 600;
@@ -457,19 +441,77 @@ onBeforeUnmount(() => {
   border: 1px solid var(--mf-primary-border);
 }
 
+.auth-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-top: 16px;
+  padding: 4px;
+  border-radius: var(--mf-radius-md);
+  background: var(--mf-surface-blank);
+  border: 1px solid var(--mf-border-subtle);
+}
+
+.auth-segment-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--mf-text-muted);
+  font-family: var(--mf-font-family);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 12px;
+  border-radius: calc(var(--mf-radius-md) - 3px);
+  cursor: pointer;
+  transition: var(--mf-transition);
+}
+
+.auth-segment-btn:hover {
+  color: var(--mf-text-main);
+}
+
+.auth-segment-btn.active {
+  background: var(--mf-surface-card);
+  color: var(--mf-text-main);
+  font-weight: 600;
+  border-color: var(--mf-primary-border);
+  box-shadow: var(--mf-shadow-sm);
+}
+
+.auth-panel {
+  animation: authPanelIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes authPanelIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .login-form {
-  margin-top: 6px;
+  margin-top: 4px;
 }
 
 :deep(.el-form-item__label) {
   color: var(--mf-text-regular);
   font-weight: 500;
-  font-size: 13px;
+  font-size: 12px;
+  letter-spacing: 0.03em;
 }
 
 :deep(.el-input__wrapper) {
+  min-height: 42px;
   background-color: var(--mf-surface-blank) !important;
   box-shadow: 0 0 0 1px var(--mf-border) inset !important;
+  transition: var(--mf-transition);
+}
+
+:deep(.el-input__wrapper:hover) {
+  box-shadow: 0 0 0 1px var(--mf-border-hover) inset !important;
 }
 
 :deep(.el-input__wrapper.is-focus) {
@@ -490,9 +532,32 @@ onBeforeUnmount(() => {
 .submit-btn {
   width: 100%;
   height: 44px;
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 600;
+  letter-spacing: 0.02em;
   border-radius: var(--mf-radius-md);
+  transition: var(--mf-transition);
+}
+
+.submit-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: var(--mf-shadow-glow-strong);
+}
+
+.card-security-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 18px;
+  color: var(--mf-text-muted);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
+.card-security-note .el-icon {
+  color: var(--mf-primary);
+  font-size: 13px;
 }
 
 .switch-mode {
@@ -500,7 +565,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  margin-top: 20px;
+  margin-top: 18px;
   color: var(--mf-text-muted);
   font-size: 13.5px;
 }
@@ -516,7 +581,7 @@ onBeforeUnmount(() => {
 }
 
 .oauth-container {
-  margin-top: 22px;
+  margin-top: 20px;
 }
 
 .oauth-divider {
@@ -578,5 +643,15 @@ onBeforeUnmount(() => {
   color: var(--mf-text-muted);
   margin: 0 0 16px;
   text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-panel {
+    animation: none;
+  }
+
+  .submit-btn:hover:not(:disabled) {
+    transform: none;
+  }
 }
 </style>
