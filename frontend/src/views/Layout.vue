@@ -234,7 +234,6 @@
       @quick-record="quickRecordVisible = true"
       @open-copilot="copilotStore.open()"
     />
-    />
 
     <!-- 响应式移动端抽屉遮罩 -->
     <div v-if="mobileMenuOpen" class="mobile-backdrop" @click="mobileMenuOpen = false" />
