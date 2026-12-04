@@ -116,6 +116,7 @@ declare module 'vue' {
     ElTooltip: typeof import('element-plus/es')['ElTooltip']
     ElTree: typeof import('element-plus/es')['ElTree']
     ElUpload: typeof import('element-plus/es')['ElUpload']
+    EmptyState: typeof import('./components/EmptyState.vue')['default']
     ExpenseCategoryPie: typeof import('./components/ExpenseCategoryPie.vue')['default']
     ExpenseTrendBar: typeof import('./components/ExpenseTrendBar.vue')['default']
     FinancialEntityPopover: typeof import('./components/FinancialEntityPopover.vue')['default']

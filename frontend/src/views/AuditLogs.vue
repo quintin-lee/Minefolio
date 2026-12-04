@@ -79,7 +79,13 @@
           </el-table-column>
           <template #empty>
             <TableSkeleton v-if="loading" :columns="6" />
-            <el-empty v-else description="暂无资产变动日志" :image-size="72" />
+            <EmptyState
+              v-else
+              compact
+              icon="ph:clock-counter-clockwise-duotone"
+              title="暂无资产变动日志"
+              description="资产余额变更或交易结算后会自动记录审计轨迹"
+            />
           </template>
         </el-table>
       </div>
@@ -107,6 +113,8 @@ import { assetsApi } from '@/api/assets'
 import { formatCurrency } from '@/utils/format'
 import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import TableSkeleton from '@/components/TableSkeleton.vue'
 import type { AssetBalanceLog, Asset } from '@/types'
 
 const logs = ref<AssetBalanceLog[]>([])

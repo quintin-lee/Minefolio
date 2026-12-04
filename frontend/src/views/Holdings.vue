@@ -120,6 +120,7 @@
     <div class="table-card">
       <div class="table-scroll-x">
         <el-table
+          v-loading="loading && pagedHoldings.length > 0"
           :data="pagedHoldings"
           class="premium-table"
           row-class-name="premium-row"
@@ -297,7 +298,17 @@
             </template>
           </el-table-column>
           <template #empty>
-            <el-empty description="暂无持仓数据" :image-size="80" />
+            <TableSkeleton v-if="loading" :columns="6" />
+            <EmptyState
+              v-else
+              icon="ph:chart-line-up-duotone"
+              title="暂无持仓数据"
+              description="录入股票、基金或加密资产买入交易后，这里会自动汇总成本与浮盈"
+            >
+              <el-button type="primary" @click="$router.push('/transactions')"
+                >去记一笔交易</el-button
+              >
+            </EmptyState>
           </template>
         </el-table>
       </div>
@@ -330,6 +341,8 @@ import HoldingsDailyPnlPanel from '@/components/HoldingsDailyPnlPanel.vue'
 import HoldingScreenshotSyncDialog from '@/components/holdings/HoldingScreenshotSyncDialog.vue'
 import SummaryCard from '@/components/SummaryCard.vue'
 import PageHeader from '@/components/PageHeader.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import TableSkeleton from '@/components/TableSkeleton.vue'
 import { formatCurrency, formatSigned } from '@/utils/format'
 import { formatDailyPnlPct, openingDayTooltip } from '@/utils/daily-pnl-display'
 import { t } from '@/utils/locale'
@@ -350,6 +363,7 @@ const handleCompactTableChange = (e: MediaQueryListEvent) => {
 
 const report = ref<HoldingsReport | null>(null)
 const exchangeRates = ref<Record<string, number>>({})
+const loading = ref(false)
 const syncing = ref(false)
 const screenshotSyncOpen = ref(false)
 const pnlRefreshKey = ref(0)
@@ -448,6 +462,7 @@ const barData = computed(() =>
 )
 
 async function load() {
+  loading.value = true
   try {
     const [hRes, rRes] = await Promise.allSettled([
       reportsApi.holdings(),
@@ -461,6 +476,8 @@ async function load() {
     }
   } catch (e) {
     console.error('加载持仓数据失败', e)
+  } finally {
+    loading.value = false
   }
 }
 

@@ -265,9 +265,14 @@
             </el-table-column>
             <template #empty>
               <TableSkeleton v-if="loading" :columns="6" />
-              <el-empty v-else description="暂无交易记录">
+              <EmptyState
+                v-else
+                icon="ph:arrows-left-right-duotone"
+                title="暂无交易记录"
+                description="记录买入、卖出或资金划转后，资产与持仓将自动更新"
+              >
                 <el-button type="primary" :icon="Plus" @click="openDialog()">记一笔交易</el-button>
-              </el-empty>
+              </EmptyState>
             </template>
           </el-table>
         </div>
@@ -353,6 +358,8 @@ import { formatCurrency } from '@/utils/format'
 import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
 import SummaryCard from '@/components/SummaryCard.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import TableSkeleton from '@/components/TableSkeleton.vue'
 import TransactionsFilterBar from '@/components/transactions/TransactionsFilterBar.vue'
 import TransactionFormDialog from '@/components/transactions/TransactionFormDialog.vue'
 import TransactionImportDialog from '@/components/transactions/TransactionImportDialog.vue'

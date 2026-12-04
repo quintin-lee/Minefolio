@@ -1,8 +1,5 @@
 <template>
-  <div v-if="!hasAssetData" class="mf-empty-state">
-    <div class="mf-empty-circle"></div>
-    <p>暂无资产数据，先添加资产账户</p>
-  </div>
+  <EmptyState v-if="!hasAssetData" icon="ph:wallet-duotone" title="暂无资产数据，先添加资产账户" />
   <template v-else>
     <div class="tab-layout">
       <el-row :gutter="16" class="tab-row">
@@ -39,10 +36,7 @@
             </div>
             <div class="chart-container">
               <AssetTrendLine v-if="assetTrend?.labels?.length" :data="assetTrend" />
-              <div v-else class="mf-empty-state mf-empty-sm">
-                <div class="mf-empty-circle"></div>
-                <p>暂无净资产趋势数据</p>
-              </div>
+              <EmptyState v-else compact icon="ph:trend-up-duotone" title="暂无净资产趋势数据" />
             </div>
           </div>
         </el-col>
@@ -90,10 +84,7 @@
 
             <div class="chart-container">
               <AssetBreakdownPie v-if="assetPieData.length > 0" :data="assetPieData" />
-              <div v-else class="mf-empty-state mf-empty-sm">
-                <div class="mf-empty-circle"></div>
-                <p>暂无资产分布明细</p>
-              </div>
+              <EmptyState v-else compact icon="ph:chart-pie-duotone" title="暂无资产分布明细" />
             </div>
           </div>
         </el-col>
@@ -104,6 +95,7 @@
 
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
+import EmptyState from '@/components/EmptyState.vue'
 import AssetTrendLine from '@/components/AssetTrendLine.vue'
 import AssetBreakdownPie from '@/components/AssetBreakdownPie.vue'
 import { formatCurrency, amountClass, positiveAmountClass } from '@/utils/format'

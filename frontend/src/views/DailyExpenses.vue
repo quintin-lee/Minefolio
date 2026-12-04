@@ -190,9 +190,14 @@
                 </el-table-column>
                 <template #empty>
                   <TableSkeleton v-if="loading" :columns="5" />
-                  <el-empty v-else description="暂无收支记录">
+                  <EmptyState
+                    v-else
+                    icon="ph:receipt-duotone"
+                    title="暂无收支记录"
+                    description="随手记一笔日常收入或开销，掌握每月现金流去向"
+                  >
                     <el-button type="primary" :icon="Plus" @click="openDialog()">记一笔</el-button>
-                  </el-empty>
+                  </EmptyState>
                 </template>
               </el-table>
             </div>
@@ -280,6 +285,8 @@ import MonthlyChart from '@/components/MonthlyChart.vue'
 import ExpenseCategoryPie from '@/components/ExpenseCategoryPie.vue'
 import ReceiptScannerModal from '@/components/ReceiptScannerModal.vue'
 import SummaryCard from '@/components/SummaryCard.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import TableSkeleton from '@/components/TableSkeleton.vue'
 import DailyExpenseFormDialog from '@/components/expenses/DailyExpenseFormDialog.vue'
 import DailyExpenseImportDialog from '@/components/expenses/DailyExpenseImportDialog.vue'
 import { formatCurrency } from '@/utils/format'

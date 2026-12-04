@@ -240,11 +240,16 @@
               </el-table-column>
               <template #empty>
                 <TableSkeleton v-if="loading" :columns="5" />
-                <el-empty v-else description="暂无定投计划">
+                <EmptyState
+                  v-else
+                  icon="ph:calendar-check-duotone"
+                  title="暂无定投计划"
+                  description="设置周期定投规则，系统会在到期日自动提醒执行"
+                >
                   <el-button type="primary" :icon="Plus" @click="openDcaDialog()"
                     >新建定投计划</el-button
                   >
-                </el-empty>
+                </EmptyState>
               </template>
             </el-table>
           </div>
@@ -331,11 +336,16 @@
               </template>
             </el-table-column>
             <template #empty>
-              <el-empty description="暂无计划规则">
+              <EmptyState
+                compact
+                icon="ph:repeat-duotone"
+                title="暂无计划规则"
+                description="配置定期分红、房租或薪资入账等被动现金流规则"
+              >
                 <el-button type="primary" :icon="Plus" @click="openScheduleDialog()"
                   >新增计划规则</el-button
                 >
-              </el-empty>
+              </EmptyState>
             </template>
           </el-table>
         </div>
@@ -378,6 +388,8 @@ import {
 import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
 import SummaryCard from '@/components/SummaryCard.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import TableSkeleton from '@/components/TableSkeleton.vue'
 import DcaPlanDialog from '@/components/DcaPlanDialog.vue'
 import CashflowScheduleDialog from '@/components/CashflowScheduleDialog.vue'
 import CashflowCalendar from '@/components/CashflowCalendar.vue'

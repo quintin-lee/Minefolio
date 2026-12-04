@@ -173,11 +173,16 @@
                   </template>
                 </el-table-column>
                 <template #empty>
-                  <el-empty description="暂无最近收支记录" :image-size="64">
+                  <EmptyState
+                    compact
+                    icon="ph:note-pencil-duotone"
+                    title="暂无最近收支记录"
+                    description="记一笔日常收支，马上看到收支动态"
+                  >
                     <el-button type="primary" size="small" @click="quickRecordVisible = true"
                       >记一笔</el-button
                     >
-                  </el-empty>
+                  </EmptyState>
                 </template>
               </el-table>
             </div>
@@ -196,6 +201,7 @@ import { amountClass } from '@/utils/format'
 import { t } from '@/utils/locale'
 import { useDashboardData, formatCurrencyValue } from '@/composables/useDashboardData'
 import PageHeader from '@/components/PageHeader.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import DashboardSkeleton from '@/components/dashboard/DashboardSkeleton.vue'
 import DashboardPendingDcaCapsule from '@/components/dashboard/DashboardPendingDcaCapsule.vue'
 import DashboardBentoSummary from '@/components/dashboard/DashboardBentoSummary.vue'

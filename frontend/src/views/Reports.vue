@@ -22,10 +22,11 @@
 
     <el-tabs class="premium-tabs" type="card">
       <el-tab-pane label="收支分析">
-        <div v-if="!hasExpenseData" class="mf-empty-state">
-          <div class="mf-empty-circle"></div>
-          <p>暂无收支数据，完成第一笔交易后这里会出现图表</p>
-        </div>
+        <EmptyState
+          v-if="!hasExpenseData"
+          icon="ph:chart-pie-slice-duotone"
+          title="暂无收支数据，完成第一笔交易后这里会出现图表"
+        />
         <template v-else>
           <div class="tab-layout">
             <el-row :gutter="16" class="tab-row">
@@ -63,25 +64,28 @@
                     <div class="metric-card">
                       <div class="metric-label">总收入</div>
                       <div
-                        class="metric-value"
+                        class="metric-value tabular-nums mf-amount-mask"
                         :class="positiveAmountClass(monthly?.total_income, 'income-text')"
                       >
-                        {{ formatCurrency(monthly?.total_income ?? 0) }}
+                        {{ formatCurrency(animTotalIncome) }}
                       </div>
                     </div>
                     <div class="metric-card">
                       <div class="metric-label">总支出</div>
                       <div
-                        class="metric-value"
+                        class="metric-value tabular-nums mf-amount-mask"
                         :class="positiveAmountClass(monthly?.total_expense, 'expense-text')"
                       >
-                        {{ formatCurrency(monthly?.total_expense ?? 0) }}
+                        {{ formatCurrency(animTotalExpense) }}
                       </div>
                     </div>
                     <div class="metric-card highlight">
                       <div class="metric-label">结余</div>
-                      <div class="metric-value" :class="amountClass(monthly?.balance)">
-                        {{ formatCurrency(monthly?.balance ?? 0) }}
+                      <div
+                        class="metric-value tabular-nums mf-amount-mask"
+                        :class="amountClass(monthly?.balance)"
+                      >
+                        {{ formatCurrency(animBalance) }}
                       </div>
                     </div>
                   </div>
@@ -91,10 +95,12 @@
                       v-if="hasMonthlyExpenseCategories"
                       :data="monthly?.by_category ?? []"
                     />
-                    <div v-else class="mf-empty-state mf-empty-sm">
-                      <div class="mf-empty-circle"></div>
-                      <p>本月暂无支出分类数据</p>
-                    </div>
+                    <EmptyState
+                      v-else
+                      compact
+                      icon="ph:chart-donut-duotone"
+                      title="本月暂无支出分类数据"
+                    />
                   </div>
                 </div>
               </el-col>
@@ -107,10 +113,12 @@
                   </div>
                   <div class="chart-container">
                     <ExpenseTrendBar v-if="trend?.labels?.length" :data="trend" />
-                    <div v-else class="mf-empty-state mf-empty-sm">
-                      <div class="mf-empty-circle"></div>
-                      <p>近 6 个月暂无收支趋势数据</p>
-                    </div>
+                    <EmptyState
+                      v-else
+                      compact
+                      icon="ph:chart-bar-duotone"
+                      title="近 6 个月暂无收支趋势数据"
+                    />
                   </div>
                 </div>
               </el-col>
@@ -162,10 +170,7 @@
                       </el-table-column>
                       <el-table-column prop="count" label="次数" width="80" align="center" />
                       <template #empty>
-                        <div class="mf-empty-state mf-empty-sm">
-                          <div class="mf-empty-circle"></div>
-                          <p>暂无标签支出数据</p>
-                        </div>
+                        <EmptyState compact icon="ph:tag-duotone" title="暂无标签支出数据" />
                       </template>
                     </el-table>
                   </div>
@@ -280,12 +285,14 @@ import { Icon } from '@iconify/vue'
 import { Printer } from '@element-plus/icons-vue'
 import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import ExpenseCategoryPie from '@/components/ExpenseCategoryPie.vue'
 import ExpenseTrendBar from '@/components/ExpenseTrendBar.vue'
 import ReportsAssetTab from '@/components/reports/ReportsAssetTab.vue'
 import ReportsFxTab from '@/components/reports/ReportsFxTab.vue'
 import { formatCurrency, amountClass, positiveAmountClass } from '@/utils/format'
 import { useReportsPage } from '@/composables/useReportsPage'
+import { useCountUp } from '@/composables/useCountUp'
 import '@/styles/reports-print.css'
 
 const {
@@ -309,6 +316,10 @@ const {
   loadMonthlyReport,
   handlePrint,
 } = useReportsPage()
+
+const animTotalIncome = useCountUp(() => monthly.value?.total_income ?? 0)
+const animTotalExpense = useCountUp(() => monthly.value?.total_expense ?? 0)
+const animBalance = useCountUp(() => monthly.value?.balance ?? 0)
 </script>
 
 <style scoped>
@@ -586,41 +597,6 @@ const {
   width: 100%;
   position: relative;
   overflow: hidden;
-}
-
-.reports-page .mf-empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 48px 24px;
-  gap: 16px;
-}
-
-.reports-page .mf-empty-state.mf-empty-sm {
-  padding: 12px;
-  gap: 8px;
-}
-
-.reports-page .mf-empty-state.mf-empty-sm .mf-empty-circle {
-  width: 56px;
-  height: 56px;
-}
-
-.reports-page .mf-empty-circle {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 30% 30%, var(--mf-primary-light), var(--mf-accent-light));
-  border: 1px solid var(--mf-primary-border);
-  box-shadow: var(--mf-shadow-glow);
-}
-
-.reports-page .mf-empty-state p {
-  color: var(--mf-text-muted);
-  font-size: 13px;
-  text-align: center;
-  margin: 0;
 }
 
 @media (max-width: 1200px) {

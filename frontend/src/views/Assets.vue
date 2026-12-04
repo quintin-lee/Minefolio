@@ -43,10 +43,15 @@
     <!-- 资产列表（按账户分组） -->
     <div class="table-container">
       <div class="account-list-scroll">
-        <div v-if="groupedAccounts.length === 0 && !loading" class="empty-state">
-          <el-empty description="暂无资产数据">
+        <TableSkeleton v-if="loading && groupedAccounts.length === 0" :rows="5" :columns="4" />
+        <div v-else-if="groupedAccounts.length === 0" class="empty-state">
+          <EmptyState
+            icon="ph:wallet-duotone"
+            title="暂无资产账户"
+            description="先添加一个现金、银行卡或投资账户，开始追踪你的净资产变化"
+          >
             <el-button type="primary" :icon="Plus" @click="openDialog()">新增资产</el-button>
-          </el-empty>
+          </EmptyState>
         </div>
         <div
           v-for="group in groupedAccounts"
@@ -259,6 +264,8 @@ import { Icon } from '@iconify/vue'
 import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
 import SummaryCard from '@/components/SummaryCard.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import TableSkeleton from '@/components/TableSkeleton.vue'
 import PriceHistoryChart from '@/components/PriceHistoryChart.vue'
 import AccountDialog from '@/components/AccountDialog.vue'
 import AssetFormDialog from '@/components/assets/AssetFormDialog.vue'

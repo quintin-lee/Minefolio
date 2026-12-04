@@ -113,7 +113,13 @@
           </el-table-column>
           <template #empty>
             <TableSkeleton v-if="loading" :columns="6" />
-            <el-empty v-else description="暂无 AI 对话追踪记录" :image-size="72" />
+            <EmptyState
+              v-else
+              compact
+              icon="ph:sparkle-duotone"
+              title="暂无 AI 对话追踪记录"
+              description="在 AI 助手发起对话或工作流后，可在此查看调用链路与耗时"
+            />
           </template>
         </el-table>
       </div>
@@ -141,6 +147,8 @@ import { listTraces, getTraceStats } from '@/api/ai-trace'
 import type { AiTrace, AiTraceStats } from '@/api/ai-trace'
 import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import TableSkeleton from '@/components/TableSkeleton.vue'
 import AiTraceDetail from './AiTraceDetail.vue'
 
 const traces = ref<AiTrace[]>([])

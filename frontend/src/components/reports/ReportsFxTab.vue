@@ -1,8 +1,10 @@
 <template>
-  <div v-if="!hasFxData" class="mf-empty-state">
-    <div class="mf-empty-circle"></div>
-    <p>暂无外币资产，添加非 CNY 币种（如 USD / HKD / EUR）的资产后查看汇兑损益</p>
-  </div>
+  <EmptyState
+    v-if="!hasFxData"
+    icon="ph:currency-circle-dollar-duotone"
+    title="暂无外币资产"
+    description="添加非 CNY 币种（如 USD / HKD / EUR）的资产后查看汇兑损益"
+  />
   <template v-else-if="fxPnlData">
     <div class="tab-layout">
       <!-- 汇兑指标卡片 -->
@@ -129,6 +131,7 @@
 
 <script setup lang="ts">
 import { formatCurrency, amountClass } from '@/utils/format'
+import EmptyState from '@/components/EmptyState.vue'
 import type { FxPnlReport } from '@/types'
 
 defineProps<{
