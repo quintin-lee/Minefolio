@@ -19,6 +19,9 @@
         <el-tag v-if="memory.stale_reason" size="small" type="danger">
           {{ memory.stale_reason }}
         </el-tag>
+        <el-tag v-if="archiveReasonLabel" size="small" type="info" effect="plain">
+          {{ archiveReasonLabel }}
+        </el-tag>
         <el-tag
           v-if="memory.linked_entity_type && memory.linked_entity_id"
           size="small"
@@ -129,6 +132,23 @@ function isBool(v: number | boolean | undefined): boolean {
 const isExpired = computed(() => {
   if (!props.memory.expires_at) return false
   return props.memory.expires_at.slice(0, 10) < localToday()
+})
+
+const archiveReasonLabel = computed(() => {
+  if (props.memory.status !== 'archived' || !props.memory.archive_reason) return ''
+  switch (props.memory.archive_reason) {
+    case 'decay_unused':
+      return '长期未命中自动衰减'
+    case 'candidate_expired':
+      return '待审核超时归档'
+    case 'merged_duplicate':
+    case 'merged_llm':
+      return props.memory.merged_into_id && props.memory.merged_into_id > 0
+        ? `已合并至 #${props.memory.merged_into_id}`
+        : '相似记忆已合并'
+    default:
+      return props.memory.archive_reason
+  }
 })
 
 function kindLabel(kind: AiMemoryKind): string {

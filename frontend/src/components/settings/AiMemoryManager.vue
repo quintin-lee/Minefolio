@@ -16,6 +16,10 @@
             <Icon icon="ph:heartbeat" class="btn-ic" />
             健康检查
           </el-button>
+          <el-button size="small" :loading="consolidating" @click="handleConsolidate">
+            <Icon icon="ph:broom" class="btn-ic" />
+            记忆整理
+          </el-button>
           <el-button size="small" @click="handleExportJson">导出 JSON</el-button>
           <el-button size="small" @click="handleExportMarkdown">导出 MD</el-button>
           <el-button size="small" :loading="importing" @click="triggerImport">导入 JSON</el-button>
@@ -41,29 +45,15 @@
         @reset-collection="handleResetCollection"
       />
 
-      <!-- Stale / Cold Fact Result Banner -->
-      <div v-if="staleResult" class="stale-banner">
-        <div class="stale-banner-main">
-          <strong>健康检查完成：</strong>
-          <span
-            >失效关联 {{ staleResult.stale_count }} 条，长期未命中冷事实
-            {{ staleResult.cold_count }} 条</span
-          >
-        </div>
-        <div class="stale-banner-actions">
-          <el-button
-            v-if="staleResult.cold_memory_ids.length > 0"
-            size="small"
-            type="warning"
-            plain
-            :loading="batchRunning"
-            @click="archiveColdFacts"
-          >
-            一键归档冷事实 ({{ staleResult.cold_memory_ids.length }})
-          </el-button>
-          <el-button link size="small" @click="staleResult = null">关闭</el-button>
-        </div>
-      </div>
+      <!-- Stale & Consolidation Result Banners -->
+      <AiMemoryHealthBanners
+        :stale-result="staleResult"
+        :consolidate-result="consolidateResult"
+        :batch-running="batchRunning"
+        @archive-cold="archiveColdFacts"
+        @close-stale="staleResult = null"
+        @close-consolidate="consolidateResult = null"
+      />
 
       <div class="toolbar-row">
         <div class="filter-group">
@@ -201,6 +191,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import {
   aiMemoryApi,
+  type AiMemoryConsolidateResult,
   type AiMemoryKind,
   type AiMemoryStaleResult,
   type AiMemoryVectorStatus,
@@ -210,6 +201,7 @@ import {
 import AiBudgetManagerSection from '@/components/settings/AiBudgetManagerSection.vue'
 import AiMemoryCard from '@/components/settings/AiMemoryCard.vue'
 import AiMemoryFormDialog from '@/components/settings/AiMemoryFormDialog.vue'
+import AiMemoryHealthBanners from '@/components/settings/AiMemoryHealthBanners.vue'
 import AiMemoryVectorStatusBar from '@/components/settings/AiMemoryVectorStatusBar.vue'
 import { useLedgerStore } from '@/stores/ledger'
 import { DATA_UPDATED_EVENT, emitDataUpdated, type DataUpdatedDetail } from '@/utils/data-events'
@@ -248,6 +240,8 @@ const budgets = ref<MonthlyBudget[]>([])
 const loadingBudgets = ref(false)
 const checkingStale = ref(false)
 const staleResult = ref<AiMemoryStaleResult | null>(null)
+const consolidating = ref(false)
+const consolidateResult = ref<AiMemoryConsolidateResult | null>(null)
 const batchRunning = ref(false)
 const importing = ref(false)
 const importFileRef = ref<HTMLInputElement | null>(null)
@@ -445,6 +439,20 @@ async function handleCheckStale() {
     ElMessage.error('记忆健康检查失败')
   } finally {
     checkingStale.value = false
+  }
+}
+
+async function handleConsolidate() {
+  if (consolidating.value || typeof aiMemoryApi.consolidateMemories !== 'function') return
+  consolidating.value = true
+  try {
+    consolidateResult.value = await aiMemoryApi.consolidateMemories(false)
+    await Promise.allSettled([loadMemories(), loadVectorStatus()])
+    emitDataUpdated(['ai_memory'], 'system')
+  } catch {
+    ElMessage.error('记忆整理失败')
+  } finally {
+    consolidating.value = false
   }
 }
 
@@ -724,8 +732,7 @@ onMounted(async () => {
 }
 .status-tabs-row,
 .toolbar-row,
-.batch-bar,
-.stale-banner {
+.batch-bar {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -739,20 +746,11 @@ onMounted(async () => {
 .io-actions,
 .filter-group,
 .toolbar-right,
-.batch-btns,
-.stale-banner-actions {
+.batch-btns {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-}
-.stale-banner {
-  padding: 8px 12px;
-  margin-bottom: 10px;
-  border-radius: 8px;
-  background: var(--el-color-warning-light-9);
-  border: 1px solid var(--el-color-warning-light-7);
-  font-size: 12.5px;
 }
 .batch-bar {
   padding: 6px 12px;

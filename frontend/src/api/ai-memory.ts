@@ -24,8 +24,25 @@ export interface AiUserMemory {
   linked_entity_type?: string
   linked_entity_id?: number
   stale_reason?: string
+  archive_reason?: string
+  merged_into_id?: number
   created_at: string
   updated_at: string
+}
+
+export interface AiMemoryConsolidateResult {
+  checked_count: number
+  decayed_count: number
+  candidate_expired_count: number
+  merged_clusters: number
+  merged_archived_count: number
+  archived_ids: number[]
+  merges: {
+    primary_id: number
+    primary_title: string
+    archived_ids: number[]
+    mode: string
+  }[]
 }
 
 export interface AiMemoryStatusCounts {
@@ -206,6 +223,9 @@ export const aiMemoryApi = {
     }),
 
   checkStaleMemories: () => http.post<AiMemoryStaleResult>('/ai/memories/check-stale', {}),
+
+  consolidateMemories: (dryRun = false) =>
+    http.post<AiMemoryConsolidateResult>('/ai/memories/consolidate', { dry_run: dryRun }),
 
   getVectorStatus: () => http.get<AiMemoryVectorStatus>('/ai/memories/vector/status'),
 

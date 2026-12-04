@@ -17,6 +17,7 @@ const {
   deleteBudgetMock,
   getVectorStatusMock,
   triggerVectorReindexMock,
+  consolidateMemoriesMock,
 } = vi.hoisted(() => ({
   confirmActionMock: vi.fn(),
   confirmBatchActionsMock: vi.fn(),
@@ -30,6 +31,7 @@ const {
   deleteBudgetMock: vi.fn(),
   getVectorStatusMock: vi.fn(),
   triggerVectorReindexMock: vi.fn(),
+  consolidateMemoriesMock: vi.fn(),
 }))
 
 vi.mock('@/api/ai', async (importOriginal) => {
@@ -58,12 +60,14 @@ vi.mock('@/api/ai-memory', () => ({
     deleteBudget: deleteBudgetMock,
     getVectorStatus: getVectorStatusMock,
     triggerVectorReindex: triggerVectorReindexMock,
+    consolidateMemories: consolidateMemoriesMock,
   },
 }))
 
 import ActionCard from '@/components/ActionCard.vue'
 import BatchActionCard from '@/components/BatchActionCard.vue'
 import ChatMessageContent from '@/components/ChatMessageContent.vue'
+import AiMemoryCard from '@/components/settings/AiMemoryCard.vue'
 import AiMemoryManager from '@/components/settings/AiMemoryManager.vue'
 import {
   SUPPORTED_ACTION_TYPES,
@@ -559,6 +563,15 @@ describe('AiMemoryManager.vue memory & budget management', () => {
     updateMemoryMock.mockResolvedValue({})
     createMemoryMock.mockResolvedValue({ id: 8 })
     deleteMemoryMock.mockResolvedValue({ deleted: 7 })
+    consolidateMemoriesMock.mockResolvedValue({
+      checked_count: 10,
+      decayed_count: 2,
+      candidate_expired_count: 1,
+      merged_clusters: 1,
+      merged_archived_count: 3,
+      archived_ids: [11, 12, 13],
+      merges: [],
+    })
   })
 
   it('loads memories/budgets and handles toggle, create, and delete actions', async () => {
@@ -620,5 +633,73 @@ describe('AiMemoryManager.vue memory & budget management', () => {
     await lockBtn.trigger('click')
     await flushPromises()
     expect(updateMemoryMock).toHaveBeenCalledWith(7, { locked: true })
+  })
+
+  it('triggers memory consolidation and renders banner summary', async () => {
+    const wrapper = mount(AiMemoryManager, {
+      global: {
+        plugins: [ElementPlus],
+        stubs: { Icon: true },
+      },
+    })
+    await flushPromises()
+    const beforeCalls = listMemoriesMock.mock.calls.length
+
+    const consolidateBtn = wrapper.findAll('button').find((b) => b.text().includes('记忆整理'))
+    expect(consolidateBtn).toBeDefined()
+    await consolidateBtn!.trigger('click')
+    await flushPromises()
+
+    expect(consolidateMemoriesMock).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('衰减归档 2 条，超龄候选 1 条，合并归档 3 条')
+    expect(listMemoriesMock.mock.calls.length).toBeGreaterThan(beforeCalls)
+  })
+
+  it('renders archive reason badges on archived AiMemoryCard items', () => {
+    const baseMem = {
+      id: 1,
+      user_id: 1,
+      ledger_id: 0,
+      kind: 'fact' as const,
+      memory_key: 'k1',
+      title: '测试记忆',
+      content: '内容',
+      source: 'ai' as const,
+      pinned: 0,
+      enabled: 1,
+      status: 'archived',
+      created_at: '2026-01-01 00:00:00',
+      updated_at: '2026-01-01 00:00:00',
+    }
+
+    const wDecay = mount(AiMemoryCard, {
+      props: {
+        memory: { ...baseMem, archive_reason: 'decay_unused' },
+        selected: false,
+        ledgerLabel: '全局',
+      },
+      global: { plugins: [ElementPlus], stubs: { Icon: true } },
+    })
+    expect(wDecay.text()).toContain('长期未命中自动衰减')
+
+    const wMerged = mount(AiMemoryCard, {
+      props: {
+        memory: { ...baseMem, archive_reason: 'merged_llm', merged_into_id: 42 },
+        selected: false,
+        ledgerLabel: '全局',
+      },
+      global: { plugins: [ElementPlus], stubs: { Icon: true } },
+    })
+    expect(wMerged.text()).toContain('已合并至 #42')
+
+    const wCand = mount(AiMemoryCard, {
+      props: {
+        memory: { ...baseMem, archive_reason: 'candidate_expired' },
+        selected: false,
+        ledgerLabel: '全局',
+      },
+      global: { plugins: [ElementPlus], stubs: { Icon: true } },
+    })
+    expect(wCand.text()).toContain('待审核超时归档')
   })
 })
