@@ -28,6 +28,11 @@ void    ai_memory_normalize_page_hint(const char* page_hint, char* out, size_t o
 bool    ai_memory_should_skip_vector(const char* query, size_t active_count, size_t limit);
 double  ai_memory_lexical_overlap(const char* text_a, const char* text_b);
 int     ai_memory_days_since(const char* ts);
+int     ai_memory_days_since_activity(const char* last_hit_at,
+                                      const char* updated_at,
+                                      const char* created_at);
+double  ai_memory_effective_age_days(int raw_days, int64_t hit_count);
+int     ai_memory_decay_prior(const char* kind, int raw_days, int64_t hit_count);
 int64_t ai_memory_parse_expires_ts(const char* expires_at);
 void    ai_memory_compute_idf(const csilk_json_t*      list,
                               const mem_query_token_t* qtoks,

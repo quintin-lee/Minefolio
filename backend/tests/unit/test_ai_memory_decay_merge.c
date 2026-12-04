@@ -4,11 +4,15 @@
 #include "csilk/csilk.h"
 #include "infrastructure/repositories/ai_memory_repo_impl.h"
 #include "services/ai/memory/memory_distill.h"
+#include "services/ai/memory/memory_ranker.h"
 #include "services/ai/memory/memory_sync.h"
+#include "services/ai/memory/user_memory.h"
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 static const char* TEST_DB_PATH = "/tmp/test_mf_ai_memory_decay_merge.db";
@@ -160,6 +164,112 @@ test_repo_archive_meta_and_restore(csilk_db_pool_t* pool)
     csilk_json_free(users);
 }
 
+static void
+format_days_ago(int days_ago, char out[static 32])
+{
+    time_t    t = time(NULL) - (time_t)days_ago * 86400;
+    struct tm tmv;
+    localtime_r(&t, &tmv);
+    strftime(out, 32, "%Y-%m-%d %H:%M:%S", &tmv);
+}
+
+static void
+test_continuous_decay_scoring(csilk_db_pool_t* pool)
+{
+    printf("Testing continuous half-life decay scoring...\n");
+
+    char today_s[32], d100_s[32], d200_s[32];
+    format_days_ago(0, today_s);
+    format_days_ago(100, d100_s);
+    format_days_ago(200, d200_s);
+
+    assert(ai_memory_days_since_activity(today_s, d100_s, d200_s) == 0);
+    assert(ai_memory_days_since_activity(NULL, d100_s, d200_s) >= 99);
+    assert(ai_memory_days_since_activity("", "not-a-date", "2099-12-31 00:00:00") == 0);
+
+    assert(fabs(ai_memory_effective_age_days(90, -5) - 90.0) < 1e-6);
+    assert(ai_memory_effective_age_days(90, 20) < ai_memory_effective_age_days(90, 0));
+
+    assert(ai_memory_decay_prior("fact", 0, 0) == 8);
+    assert(ai_memory_decay_prior("fact", 30, 0) == -3);
+    assert(ai_memory_decay_prior("fact", 120, 0) <= -12);
+    assert(ai_memory_decay_prior("preference", 0, 0) == 0);
+    assert(ai_memory_decay_prior("preference", 180, 0) <= -8);
+    int r_prior = ai_memory_decay_prior("rule", 365, 0);
+    assert(r_prior >= -4 && r_prior <= 0);
+
+    int64_t fresh_hit_id = 0, stale_unhit_id = 0, pin_id = 0;
+    assert(mf_ai_memory_repo_upsert(pool,
+                                    1,
+                                    1,
+                                    "fact",
+                                    "decay_order_old",
+                                    "基金定投历史记录旧",
+                                    "每月15日定投沪深300基金500元",
+                                    "ai",
+                                    0,
+                                    1,
+                                    &stale_unhit_id) == 0);
+    assert(mf_ai_memory_repo_upsert(pool,
+                                    1,
+                                    1,
+                                    "fact",
+                                    "decay_order_fresh",
+                                    "基金定投历史记录新",
+                                    "每月15日定投沪深300基金500元",
+                                    "ai",
+                                    0,
+                                    1,
+                                    &fresh_hit_id) == 0);
+    assert(mf_ai_memory_repo_upsert(pool,
+                                    1,
+                                    1,
+                                    "fact",
+                                    "decay_order_pin",
+                                    "置顶定投事实",
+                                    "沪深300基金置顶",
+                                    "user",
+                                    1,
+                                    1,
+                                    &pin_id) == 0);
+
+    char sql[512];
+    snprintf(sql,
+             sizeof(sql),
+             "UPDATE ai_user_memories SET updated_at = '%s', created_at = '%s', last_hit_at = NULL "
+             "WHERE id IN (%lld, %lld)",
+             d100_s,
+             d100_s,
+             (long long)stale_unhit_id,
+             (long long)fresh_hit_id);
+    assert(csilk_db_exec(pool, sql) == 0);
+    snprintf(sql,
+             sizeof(sql),
+             "UPDATE ai_user_memories SET last_hit_at = '%s', hit_count = 3 WHERE id = %lld",
+             today_s,
+             (long long)fresh_hit_id);
+    assert(csilk_db_exec(pool, sql) == 0);
+
+    char          prompt[4096];
+    csilk_json_t* refs = NULL;
+    size_t        plen = ai_user_memory_retrieve_prompt(
+        pool, 1, 1, "沪深300基金", NULL, AI_PRIVACY_FULL, 10, prompt, sizeof(prompt), &refs);
+    assert(plen > 0 && refs != NULL && csilk_json_array_size(refs) >= 3);
+    assert(db_get_int(csilk_json_array_get(refs, 0), "id") == pin_id);
+
+    int fresh_pos = -1, stale_pos = -1;
+    for (size_t i = 0; i < csilk_json_array_size(refs); i++) {
+        int64_t rid = db_get_int(csilk_json_array_get(refs, i), "id");
+        if (rid == fresh_hit_id) {
+            fresh_pos = (int)i;
+        } else if (rid == stale_unhit_id) {
+            stale_pos = (int)i;
+        }
+    }
+    assert(fresh_pos > 0 && stale_pos > 0 && fresh_pos < stale_pos);
+    csilk_json_free(refs);
+}
+
 int
 main(void)
 {
@@ -169,6 +279,7 @@ main(void)
     csilk_db_pool_t* pool = setup_db();
     seed_base_data(pool);
     test_repo_archive_meta_and_restore(pool);
+    test_continuous_decay_scoring(pool);
 
     ai_memory_distill_pool_shutdown();
     ai_memory_sync_shutdown();

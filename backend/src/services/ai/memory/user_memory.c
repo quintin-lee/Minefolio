@@ -266,8 +266,8 @@ ai_user_memory_retrieve_prompt(void*             pool,
         return 0;
     }
 
-    bool              has_query = (query && query[0] != '\0') ||
-                                  (page_context_hint && page_context_hint[0] != '\0');
+    bool has_query =
+        (query && query[0] != '\0') || (page_context_hint && page_context_hint[0] != '\0');
     mem_query_token_t qtoks[MEM_MAX_QUERY_TOKENS];
     double            qidf[MEM_MAX_QUERY_TOKENS];
     size_t            qtok_cnt = 0;
@@ -306,19 +306,24 @@ ai_user_memory_retrieve_prompt(void*             pool,
         if (stale_reason && stale_reason[0]) {
             order[i].is_stale = true;
         }
+        const char* kind = csilk_json_get_string(item, "kind");
+        const char* last_hit_at = csilk_json_get_string(item, "last_hit_at");
+        const char* updated_at = csilk_json_get_string(item, "updated_at");
+        const char* created_at = csilk_json_get_string(item, "created_at");
+        int64_t     hits = db_get_int(item, "hit_count");
+        int         raw_days = ai_memory_days_since_activity(last_hit_at, updated_at, created_at);
+        int         decay_p = ai_memory_decay_prior(kind, raw_days, hits);
+
         if (!has_query) {
-            order[i].prior_score = order[i].is_stale ? -35 : 0;
+            order[i].prior_score = decay_p + (order[i].is_stale ? -35 : 0);
             order[i].final_score = (double)order[i].prior_score;
             continue;
         }
 
-        const char* kind = csilk_json_get_string(item, "kind");
         const char* key = csilk_json_get_string(item, "memory_key");
         const char* raw_title = csilk_json_get_string(item, "title");
         const char* raw_content = csilk_json_get_string(item, "content");
-        const char* updated_at = csilk_json_get_string(item, "updated_at");
         int64_t     mlid = db_get_int(item, "ledger_id");
-        int64_t     hits = db_get_int(item, "hit_count");
 
         int prior = 10;
         if (kind && strcmp(kind, "rule") == 0) {
@@ -339,14 +344,7 @@ ai_user_memory_retrieve_prompt(void*             pool,
         } else if (hits >= 1) {
             prior += 1;
         }
-        if (kind && strcmp(kind, "fact") == 0) {
-            int age = ai_memory_days_since(updated_at);
-            if (age <= 14) {
-                prior += 8;
-            } else if (age > 90) {
-                prior -= 8;
-            }
-        }
+        prior += decay_p;
         if (order[i].is_stale) {
             prior -= 35;
         }
@@ -354,7 +352,8 @@ ai_user_memory_retrieve_prompt(void*             pool,
         int bm25 = 0;
         if (qtok_cnt > 0) {
             char safe_title[200], safe_content[960], safe_key[72];
-            ai_user_memory_sanitize_text(raw_title ? raw_title : "", safe_title, sizeof(safe_title));
+            ai_user_memory_sanitize_text(
+                raw_title ? raw_title : "", safe_title, sizeof(safe_title));
             ai_user_memory_sanitize_text(
                 raw_content ? raw_content : "", safe_content, sizeof(safe_content));
             ai_user_memory_sanitize_text(key ? key : "", safe_key, sizeof(safe_key));
@@ -399,9 +398,14 @@ ai_user_memory_retrieve_prompt(void*             pool,
             size_t qdim = 0;
             char   err[128] = {0};
             if (qcomb[0] &&
-                ai_embedding_generate_ex(
-                    &ep, qcomb, "query", ep.is_local ? 2000 : 4000, &qvec, &qdim, err, sizeof(err)) ==
-                    0 &&
+                ai_embedding_generate_ex(&ep,
+                                         qcomb,
+                                         "query",
+                                         ep.is_local ? 2000 : 4000,
+                                         &qvec,
+                                         &qdim,
+                                         err,
+                                         sizeof(err)) == 0 &&
                 qvec && qdim > 0) {
                 mf_vector_hit_t vhits[20];
                 size_t          vhcnt = 0;
@@ -483,8 +487,7 @@ ai_user_memory_retrieve_prompt(void*             pool,
         const char* kind = csilk_json_get_string(item, "kind");
         bool        matched = order[idx].pinned || order[idx].lex_hit || order[idx].vec_rank >= 0;
         if (apply_threshold && !matched) {
-            bool is_base_kind =
-                kind && (strcmp(kind, "rule") == 0 || strcmp(kind, "profile") == 0);
+            bool is_base_kind = kind && (strcmp(kind, "rule") == 0 || strcmp(kind, "profile") == 0);
             if (!is_base_kind || fallback_base_cnt >= 2) {
                 continue;
             }
@@ -569,12 +572,12 @@ ai_user_memory_retrieve_prompt(void*             pool,
         char        compact[320];
         if (w <= 0 || off + (size_t)w >= max_body) {
             const char* label = safe_title[0] ? safe_title : safe_key;
-            int         cw = snprintf(compact,
-                                      sizeof(compact),
-                                      "- (%s) %s (key=%s) [内容已略，可调 list_user_memories 查看]\n",
-                                      kind ? kind : "fact",
-                                      label,
-                                      safe_key);
+            int cw = snprintf(compact,
+                              sizeof(compact),
+                              "- (%s) %s (key=%s) [内容已略，可调 list_user_memories 查看]\n",
+                              kind ? kind : "fact",
+                              label,
+                              safe_key);
             if (cw <= 0 || off + (size_t)cw >= max_body) {
                 break;
             }
@@ -637,16 +640,8 @@ ai_user_memory_format_prompt_for_query(void*       pool,
                                        char*       out_buf,
                                        size_t      out_sz)
 {
-    return ai_user_memory_retrieve_prompt(pool,
-                                          user_id,
-                                          ledger_id,
-                                          query,
-                                          NULL,
-                                          AI_PRIVACY_FULL,
-                                          max_items,
-                                          out_buf,
-                                          out_sz,
-                                          NULL);
+    return ai_user_memory_retrieve_prompt(
+        pool, user_id, ledger_id, query, NULL, AI_PRIVACY_FULL, max_items, out_buf, out_sz, NULL);
 }
 
 size_t
@@ -671,10 +666,11 @@ ai_user_memory_build_multiturn_query(const csilk_json_t* history,
         return;
     }
     size_t qlen = strlen(current_query);
-    bool   need_ctx = (qlen <= 96) || strstr(current_query, "这") != NULL ||
-                      strstr(current_query, "那") != NULL || strstr(current_query, "刚才") != NULL ||
-                      strstr(current_query, "之前") != NULL || strstr(current_query, "上面") != NULL ||
-                      strstr(current_query, "按规则") != NULL || strstr(current_query, "继续") != NULL;
+    bool   need_ctx =
+        (qlen <= 96) || strstr(current_query, "这") != NULL ||
+        strstr(current_query, "那") != NULL || strstr(current_query, "刚才") != NULL ||
+        strstr(current_query, "之前") != NULL || strstr(current_query, "上面") != NULL ||
+        strstr(current_query, "按规则") != NULL || strstr(current_query, "继续") != NULL;
 
     if (need_ctx && history && csilk_json_is_array(history)) {
         size_t hsz = csilk_json_array_size(history);

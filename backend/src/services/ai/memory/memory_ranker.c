@@ -49,9 +49,9 @@ static bool
 is_stopword_token(const char* tok)
 {
     static const char* const kStops[] = {
-        "帮我", "一下", "这个", "那个", "什么", "怎么", "如何", "是否", "可以", "请问", "现在",
-        "目前", "已经", "以及", "我们", "我的", "看看", "计算", "分析", "最近", "今天", "刚才",
-        "the",  "and",  "for",  "with", "this", "that", "what", "how",
+        "帮我", "一下", "这个", "那个", "什么", "怎么", "如何", "是否", "可以", "请问",
+        "现在", "目前", "已经", "以及", "我们", "我的", "看看", "计算", "分析", "最近",
+        "今天", "刚才", "the",  "and",  "for",  "with", "this", "that", "what", "how",
     };
     for (size_t i = 0; i < sizeof(kStops) / sizeof(kStops[0]); i++) {
         if (strcmp(tok, kStops[i]) == 0) {
@@ -98,8 +98,8 @@ tokenize_with_cap(const char* text, mem_query_token_t* out, size_t* count, size_
     if (!text || !text[0] || !out || !count) {
         return;
     }
-    size_t tlen = strlen(text);
-    bool   short_query = (tlen <= 18);
+    size_t               tlen = strlen(text);
+    bool                 short_query = (tlen <= 18);
     const unsigned char* p = (const unsigned char*)text;
     while (*p && *count < cap && *count < MEM_MAX_QUERY_TOKENS) {
         if (isalnum(*p)) {
@@ -182,16 +182,16 @@ typedef struct {
 } domain_synonym_group_t;
 
 static const domain_synonym_group_t kDomainSynonyms[] = {
-    {{"etf", "纳指", "标普", "美股", "港股", "a股"}, "投资 股票 基金 仓位 定投 权益 风控"},
-    {{"股票", "基金", "加仓", "减仓", "仓位", "黄金"}, "投资 持仓 风险 风控 止损 再平衡"},
-    {{"定投", "dca", "储蓄", "应急", "备用金", "存款"}, "储蓄 目标 计划 现金 流动性 活期"},
-    {{"午饭", "咖啡", "外卖", "餐饮", "记一笔", "消费"}, "餐饮 支出 日常 账户 偏好"},
-    {{"信用卡", "花呗", "白条", "账单", "还款日", "免息"}, "信用卡 账单 还款 负债 消费"},
-    {{"房贷", "月供", "贷款", "按揭", "lpr", "利率"}, "房贷 利率 负债 还款 提前还款"},
-    {{"个税", "社保", "公积金", "报税", "抵扣", "税务"}, "税务 公积金 社保 工资 收入"},
-    {{"退休", "fire", "财务自由", "养老", "现金流", NULL}, "退休 目标 被动收入 现金流 配置"},
-    {{"保险", "保单", "重疾", "医疗险", "意外险", NULL}, "保险 保障 保费 家庭 风控"},
-    {{"外汇", "美元", "汇率", "换汇", "港币", "日元"}, "汇率 外汇 币种 多币种"},
+    {{"etf", "纳指", "标普", "美股", "港股", "a股"},       "投资 股票 基金 仓位 定投 权益 风控"},
+    {{"股票", "基金", "加仓", "减仓", "仓位", "黄金"},     "投资 持仓 风险 风控 止损 再平衡"   },
+    {{"定投", "dca", "储蓄", "应急", "备用金", "存款"},    "储蓄 目标 计划 现金 流动性 活期"   },
+    {{"午饭", "咖啡", "外卖", "餐饮", "记一笔", "消费"},   "餐饮 支出 日常 账户 偏好"          },
+    {{"信用卡", "花呗", "白条", "账单", "还款日", "免息"}, "信用卡 账单 还款 负债 消费"        },
+    {{"房贷", "月供", "贷款", "按揭", "lpr", "利率"},      "房贷 利率 负债 还款 提前还款"      },
+    {{"个税", "社保", "公积金", "报税", "抵扣", "税务"},   "税务 公积金 社保 工资 收入"        },
+    {{"退休", "fire", "财务自由", "养老", "现金流", NULL}, "退休 目标 被动收入 现金流 配置"    },
+    {{"保险", "保单", "重疾", "医疗险", "意外险", NULL},   "保险 保障 保费 家庭 风控"          },
+    {{"外汇", "美元", "汇率", "换汇", "港币", "日元"},     "汇率 外汇 币种 多币种"             },
 };
 
 void
@@ -239,8 +239,22 @@ ai_memory_should_skip_vector(const char* query, size_t active_count, size_t limi
         return true;
     }
     static const char* const kGreetings[] = {
-        "你好", "您好", "谢谢", "感谢", "好的", "收到", "明白", "嗯",   "嗯嗯",
-        "好的呢", "ok",  "hi",   "hello", "thanks", "thx", "bye",
+        "你好",
+        "您好",
+        "谢谢",
+        "感谢",
+        "好的",
+        "收到",
+        "明白",
+        "嗯",
+        "嗯嗯",
+        "好的呢",
+        "ok",
+        "hi",
+        "hello",
+        "thanks",
+        "thx",
+        "bye",
     };
     for (size_t i = 0; i < sizeof(kGreetings) / sizeof(kGreetings[0]); i++) {
         if (strlen(kGreetings[i]) == len && strncasecmp(query, kGreetings[i], len) == 0) {
@@ -285,26 +299,98 @@ ai_memory_lexical_overlap(const char* text_a, const char* text_b)
     return (2.0 * (double)inter) / (double)(cnt_a + cnt_b);
 }
 
-int
-ai_memory_days_since(const char* ts)
+static bool
+parse_activity_ts(const char* ts, time_t* out_t)
 {
     if (!ts || strlen(ts) < 10) {
-        return 0;
+        return false;
     }
-    int y = 0, m = 0, d = 0;
-    if (sscanf(ts, "%d-%d-%d", &y, &m, &d) != 3) {
-        return 0;
+    int y = 0, m = 0, d = 0, H = 0, M = 0, S = 0;
+    int parsed = sscanf(ts, "%d-%d-%d %d:%d:%d", &y, &m, &d, &H, &M, &S);
+    if (parsed < 3 || y < 1970 || m < 1 || m > 12 || d < 1 || d > 31) {
+        return false;
     }
     struct tm tmv = {0};
     tmv.tm_year = y - 1900;
     tmv.tm_mon = m - 1;
     tmv.tm_mday = d;
+    if (parsed == 6) {
+        tmv.tm_hour = H;
+        tmv.tm_min = M;
+        tmv.tm_sec = S;
+    }
+    tmv.tm_isdst = -1;
     time_t t = mktime(&tmv);
     if (t == (time_t)-1) {
+        return false;
+    }
+    *out_t = t;
+    return true;
+}
+
+int
+ai_memory_days_since(const char* ts)
+{
+    time_t t = 0;
+    if (!parse_activity_ts(ts, &t)) {
         return 0;
     }
     double diff = difftime(time(NULL), t);
     return diff > 0 ? (int)(diff / 86400.0) : 0;
+}
+
+int
+ai_memory_days_since_activity(const char* last_hit_at,
+                              const char* updated_at,
+                              const char* created_at)
+{
+    const char* cands[3] = {last_hit_at, updated_at, created_at};
+    bool        found = false;
+    time_t      max_t = 0;
+    for (int i = 0; i < 3; i++) {
+        time_t t = 0;
+        if (parse_activity_ts(cands[i], &t)) {
+            if (!found || t > max_t) {
+                max_t = t;
+                found = true;
+            }
+        }
+    }
+    if (!found) {
+        return 0;
+    }
+    double diff = difftime(time(NULL), max_t);
+    return diff > 0.0 ? (int)floor(diff / 86400.0) : 0;
+}
+
+double
+ai_memory_effective_age_days(int raw_days, int64_t hit_count)
+{
+    if (raw_days <= 0) {
+        return 0.0;
+    }
+    double hits = hit_count > 0 ? (double)hit_count : 0.0;
+    return (double)raw_days / (1.0 + 0.35 * log1p(hits));
+}
+
+int
+ai_memory_decay_prior(const char* kind, int raw_days, int64_t hit_count)
+{
+    double eff_age = ai_memory_effective_age_days(raw_days, hit_count);
+    double half_life = 180.0;
+    double span = 4.0;
+    double floor_val = -4.0;
+    if (kind && strcmp(kind, "fact") == 0) {
+        half_life = 30.0;
+        span = 22.0;
+        floor_val = -14.0;
+    } else if (kind && strcmp(kind, "preference") == 0) {
+        half_life = 60.0;
+        span = 10.0;
+        floor_val = -10.0;
+    }
+    double d = pow(0.5, eff_age / half_life);
+    return (int)llround(span * d + floor_val);
 }
 
 int64_t
