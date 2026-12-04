@@ -1,6 +1,10 @@
 <template>
   <div class="settings-page">
-    <PageHeader :title="t('nav.settings')" class="settings-page-header" />
+    <PageHeader
+      :title="t('nav.settings')"
+      icon="ph:gear-six-duotone"
+      class="settings-page-header"
+    />
 
     <el-tabs
       v-model="activeTab"
@@ -234,8 +238,23 @@ onErrorCaptured((err, instance, info) => {
   justify-content: flex-start;
   text-align: left;
   padding: 10px 14px;
+  margin: 2px 0;
   border-radius: var(--mf-radius-md);
   height: auto;
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease;
+}
+
+.settings-tabs.el-tabs--left :deep(.el-tabs__item.is-left:hover) {
+  background: var(--mf-surface-hover);
+  color: var(--mf-text-main);
+}
+
+.settings-tabs.el-tabs--left :deep(.el-tabs__item.is-left.is-active) {
+  background: var(--mf-primary-light);
+  color: var(--mf-primary);
+  font-weight: 600;
 }
 
 .settings-tabs.el-tabs--top :deep(.el-tabs__item) {

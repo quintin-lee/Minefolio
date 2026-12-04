@@ -159,6 +159,10 @@ async function handleSubmit() {
   position: relative;
   overflow: hidden;
 }
+[data-theme='light'] .setup-container,
+html.light .setup-container {
+  background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 55%, #eef2ff 100%);
+}
 .setup-overlay {
   position: absolute;
   top: 0;
@@ -171,11 +175,29 @@ async function handleSubmit() {
   pointer-events: none;
 }
 .setup-card {
+  position: relative;
+  overflow: hidden;
   width: min(440px, calc(100vw - 32px));
   max-width: 100%;
   box-sizing: border-box;
   z-index: 1;
   padding: 10px;
+}
+.setup-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(var(--mf-primary-rgb), 0.65),
+    rgba(var(--mf-accent-rgb), 0.45),
+    transparent
+  );
+  pointer-events: none;
 }
 .glass-panel {
   background: var(--mf-surface-card) !important;
