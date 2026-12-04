@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { readGlobalCss } from './support/styles'
 
 const read = (rel: string) => readFileSync(resolve(process.cwd(), rel), 'utf-8')
 
@@ -22,7 +23,7 @@ describe('layout and scrolling audit fixes', () => {
       /\.main\s*\{[\s\S]*?overflow-y:\s*auto;[\s\S]*?scrollbar-gutter:\s*stable;[\s\S]*?scrollbar-width:\s*thin;/,
     )
 
-    const css = read('src/styles/index.css')
+    const css = readGlobalCss()
     expect(css).toMatch(/::-webkit-scrollbar\s*\{[\s\S]*?width:\s*8px;/)
     expect(css).toMatch(/::-webkit-scrollbar-thumb\s*\{[\s\S]*?0\.42/)
   })

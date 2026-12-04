@@ -7,6 +7,7 @@ import { useDisplaySettingsStore, maskAmountText } from '@/stores/display-settin
 import SummaryCard from '@/components/SummaryCard.vue'
 import PromptStarters from '@/components/PromptStarters.vue'
 import { summaryApi } from '@/api/summary'
+import { readGlobalCss } from './support/styles'
 
 vi.mock('@/api/summary', () => ({
   summaryApi: {
@@ -101,7 +102,7 @@ describe('global amount masking', () => {
     const appSrc = readSrc('src/App.vue')
     expect(appSrc).toContain('useDisplaySettingsStore()')
 
-    const css = readSrc('src/styles/index.css')
+    const css = readGlobalCss()
     expect(css).toMatch(/\[data-amount-masked=['"]true['"]\] \.mf-amount-mask/)
     expect(css).toMatch(/\[data-amount-masked=['"]true['"]\] \.mf-amount-pill/)
     expect(css).toMatch(/\[data-amount-masked=['"]true['"]\] \.mf-amount-unmasked/)

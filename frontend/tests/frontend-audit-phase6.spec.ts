@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { zhCN } from '@/locales/zh-CN'
 import { enUS } from '@/locales/en-US'
+import { readGlobalCss, readChatCss } from './support/styles'
 
 describe('frontend audit phase 6 fixes', () => {
   it('defines all previously missing i18n keys in both zhCN and enUS', () => {
@@ -19,14 +18,14 @@ describe('frontend audit phase 6 fixes', () => {
   })
 
   it('keeps :focus-visible outline-only, narrows mermaid error selectors, and uses safe-area toast inset in index.css', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/styles/index.css'), 'utf8')
+    const css = readGlobalCss()
     expect(css).not.toMatch(/:focus-visible\s*\{[^}]*background\s*:/s)
     expect(css).toContain('env(safe-area-inset-bottom)')
     expect(css).not.toContain('body > div[id^="d-"]')
   })
 
   it('removes hardcoded legacy #00d4ff cyan colors in chat-page.css', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/styles/chat-page.css'), 'utf8')
+    const css = readChatCss()
     expect(css).not.toContain('#00d4ff')
     expect(css).not.toMatch(/0,\s*212,\s*255/)
     expect(css).toContain('rgba(0, 0, 0, 0.45)')

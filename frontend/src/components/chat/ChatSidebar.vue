@@ -317,4 +317,6 @@ function formatTime(dateStr?: string): string {
 }
 </script>
 
-<style scoped src="@/styles/chat-page.css"></style>
+<style scoped src="@/styles/chat/chat-shell.css"></style>
+<style scoped src="@/styles/chat/chat-messages.css"></style>
+<style scoped src="@/styles/chat/chat-input.css"></style>

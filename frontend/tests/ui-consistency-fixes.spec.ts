@@ -1,12 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { amountClass, positiveAmountClass } from '@/utils/format'
 import SummaryCard from '@/components/SummaryCard.vue'
 import Reports from '@/views/Reports.vue'
 import Transactions from '@/views/Transactions.vue'
+import { readGlobalCss } from './support/styles'
 
 const reportMocks = vi.hoisted(() => ({
   expenseMonthly: vi.fn(),
@@ -50,10 +49,6 @@ vi.mock('@/stores/category', () => ({
   }),
 }))
 
-function readSrc(relPath: string): string {
-  return readFileSync(resolve(process.cwd(), relPath), 'utf8')
-}
-
 describe('financial semantic tokens and zero-value handling', () => {
   it('returns zero-text for zero, null, and undefined amounts', () => {
     expect(amountClass(0)).toBe('zero-text')
@@ -71,7 +66,7 @@ describe('financial semantic tokens and zero-value handling', () => {
   })
 
   it('defines centralized financial semantic tokens and opaque sticky table tokens in index.css', () => {
-    const css = readSrc('src/styles/index.css')
+    const css = readGlobalCss()
     expect(css).toContain('--mf-income:')
     expect(css).toContain('--mf-expense:')
     expect(css).toContain('--mf-asset:')

@@ -1,0 +1,205 @@
+/* =========================================================================
+   Base Layout & Typography Styles
+   ========================================================================= */
+body {
+  margin: 0;
+  font-family: var(--mf-font-family);
+  background-color: var(--mf-background);
+  background-image: radial-gradient(
+    ellipse 80% 45% at 50% -10%,
+    rgba(59, 130, 246, 0.09) 0%,
+    transparent 70%
+  );
+  background-repeat: no-repeat;
+  color: var(--mf-text-main);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+[data-theme='light'] body,
+html.light body {
+  background-image: radial-gradient(
+    ellipse 80% 45% at 50% -10%,
+    rgba(37, 99, 235, 0.04) 0%,
+    transparent 70%
+  );
+}
+
+/* Tabular numbers for financial metrics */
+.tabular-nums,
+.stat-value,
+.amount-cell,
+.amount-text,
+.pnl-text,
+.balance-text,
+.mono-amount,
+.mf-mono {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+  font-family: var(--mf-font-mono);
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(148, 163, 184, 0.08);
+}
+::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.42);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(148, 163, 184, 0.65);
+}
+
+/* Focus Rings */
+:focus-visible {
+  outline: 2px solid var(--mf-primary);
+  outline-offset: 2px;
+}
+
+/* Header & Titles */
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: var(--mf-spacing-lg);
+}
+
+.header-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.title-accent {
+  width: 4px;
+  height: 18px;
+  background: linear-gradient(180deg, var(--mf-primary) 0%, var(--mf-accent) 100%);
+  border-radius: 2px;
+}
+
+.page-header h2 {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--mf-text-main);
+  margin: 0;
+  letter-spacing: -0.3px;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Cards — Crisp Surface with Subtle Top Highlight */
+.el-card {
+  border: 1px solid var(--mf-border) !important;
+  border-radius: var(--mf-radius-lg) !important;
+  background-color: var(--mf-surface-card) !important;
+  box-shadow: var(--mf-shadow-sm) !important;
+  transition: var(--mf-transition);
+}
+
+.el-card:hover {
+  border-color: var(--mf-border-hover) !important;
+  box-shadow: var(--mf-shadow-md) !important;
+}
+
+.el-card__header {
+  padding: 14px 20px !important;
+  border-bottom: 1px solid var(--mf-border-subtle) !important;
+  background-color: transparent !important;
+}
+
+.el-card__body {
+  padding: 20px !important;
+}
+
+/* Tables */
+.el-table {
+  background-color: transparent !important;
+  --el-table-border-color: var(--mf-border);
+  --el-table-header-bg-color: var(--mf-surface-muted);
+  border-radius: var(--mf-radius-md);
+  overflow: hidden;
+}
+.el-table th.el-table__cell {
+  background-color: var(--mf-surface-muted) !important;
+  border-bottom: 1px solid var(--mf-border) !important;
+  color: var(--mf-text-muted) !important;
+  font-weight: 600;
+  font-size: 12px;
+  letter-spacing: 0.01em;
+  padding: 12px 0;
+}
+.el-table td.el-table__cell {
+  border-bottom: 1px solid var(--mf-border) !important;
+  color: var(--mf-text-main);
+  padding: 13px 0;
+}
+.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+  background-color: var(--mf-surface-muted);
+}
+.el-table__body tr:hover > td.el-table__cell {
+  background-color: var(--mf-surface-hover) !important;
+}
+/* Opaque sticky fixed-right column so scrolling headers/cells never bleed through */
+.el-table th.el-table-fixed-column--right {
+  background-color: var(--mf-table-sticky-header-bg) !important;
+  z-index: 3 !important;
+}
+.el-table td.el-table-fixed-column--right {
+  background-color: var(--mf-table-sticky-bg) !important;
+  z-index: 2 !important;
+}
+.el-table__body tr:hover > td.el-table-fixed-column--right {
+  background-color: var(--mf-table-sticky-hover-bg) !important;
+}
+.el-table.is-scrolling-left th.el-table-fixed-column--right.is-first-column,
+.el-table.is-scrolling-left td.el-table-fixed-column--right.is-first-column,
+.el-table.is-scrolling-middle th.el-table-fixed-column--right.is-first-column,
+.el-table.is-scrolling-middle td.el-table-fixed-column--right.is-first-column {
+  box-shadow: -8px 0 16px -6px rgba(0, 0, 0, 0.35);
+  border-left: 1px solid var(--mf-border-subtle);
+}
+[data-theme='light'] .el-table.is-scrolling-left th.el-table-fixed-column--right.is-first-column,
+[data-theme='light'] .el-table.is-scrolling-left td.el-table-fixed-column--right.is-first-column,
+[data-theme='light'] .el-table.is-scrolling-middle th.el-table-fixed-column--right.is-first-column,
+[data-theme='light'] .el-table.is-scrolling-middle td.el-table-fixed-column--right.is-first-column {
+  box-shadow: -8px 0 16px -6px rgba(15, 23, 42, 0.12);
+}
+.el-table__empty-text {
+  color: var(--mf-text-placeholder) !important;
+}
+
+.el-empty {
+  padding: 28px 16px;
+}
+
+.el-empty__description p {
+  color: var(--mf-text-muted);
+  font-size: 13px;
+}
+
+[data-theme='dark'] .el-empty {
+  --el-empty-fill-color-0: #111827;
+  --el-empty-fill-color-1: #1e293b;
+  --el-empty-fill-color-2: #243247;
+  --el-empty-fill-color-3: #1a2436;
+  --el-empty-fill-color-4: #29384e;
+  --el-empty-fill-color-5: #1f2b3d;
+  --el-empty-fill-color-6: #2e3e56;
+  --el-empty-fill-color-7: #192334;
+  --el-empty-fill-color-8: #334155;
+  --el-empty-fill-color-9: #0f172a;
+}
+
+[data-theme='dark'] .el-empty__image svg {
+  opacity: 0.78;
+}
+

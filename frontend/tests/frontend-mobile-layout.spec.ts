@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { readGlobalCss, readChatCss } from './support/styles'
 
 describe('mobile layout responsiveness & accessibility', () => {
   it('MobileLayout uses a flex footer tab bar so full-bleed chat input is never covered and preserves ledger name', () => {
@@ -12,7 +13,7 @@ describe('mobile layout responsiveness & accessibility', () => {
   })
 
   it('chat-page.css fixes mobile sidebar overlay z-index, valid box-shadow, and touch action visibility', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/styles/chat-page.css'), 'utf8')
+    const css = readChatCss()
     expect(css).toMatch(/\.sidebar-overlay\s*\{[^}]*z-index:\s*199/s)
     expect(css).toContain('z-index: 200;')
     expect(css).toContain('box-shadow: var(--mf-shadow-lg);')
@@ -20,7 +21,7 @@ describe('mobile layout responsiveness & accessibility', () => {
   })
 
   it('index.css constrains dialogs inside mobile viewports and index.mobile.html allows pinch-zoom', () => {
-    const css = readFileSync(resolve(process.cwd(), 'src/styles/index.css'), 'utf8')
+    const css = readGlobalCss()
     expect(css).toMatch(/\.el-dialog\s*\{[^}]*max-width:\s*calc\(100vw - 24px\)/s)
 
     const html = readFileSync(resolve(process.cwd(), 'index.mobile.html'), 'utf8')

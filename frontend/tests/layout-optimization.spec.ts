@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { readGlobalCss, readChatCss } from './support/styles'
 
 function readSrc(relPath: string): string {
   return readFileSync(resolve(process.cwd(), relPath), 'utf8')
@@ -8,7 +9,7 @@ function readSrc(relPath: string): string {
 
 describe('frontend layout optimization', () => {
   it('defines centralized layout and z-index tokens plus overlay viewport guards in index.css', () => {
-    const css = readSrc('src/styles/index.css')
+    const css = readGlobalCss()
     expect(css).toContain('--mf-content-max-width: 1600px;')
     expect(css).toContain('--mf-z-header: 20;')
     expect(css).toContain('--mf-z-backdrop: 90;')
@@ -103,7 +104,7 @@ describe('frontend layout optimization', () => {
     expect(mobileLayout).toMatch(/\.top-bar-actions\s*\{[^}]*flex-shrink:\s*0;/s)
     expect(mobileLayout).toMatch(/\.tab-item\s*\{[^}]*min-height:\s*44px;/s)
 
-    const css = readSrc('src/styles/index.css')
+    const css = readGlobalCss()
     expect(css).toMatch(/\.mobile-segmented\s+\.segmented-item\s*\{[^}]*min-height:\s*32px;/s)
   })
 
@@ -170,7 +171,7 @@ describe('frontend layout optimization', () => {
       /@media\s*\(max-width:\s*1200px\)\s*\{[\s\S]*?\.chart-container\s*\{[^}]*min-height:\s*300px;/s,
     )
 
-    const css = readSrc('src/styles/index.css')
+    const css = readGlobalCss()
     expect(css).toContain('--mf-spacing-xs: 4px;')
     expect(css).toContain('--mf-spacing-sm: 8px;')
     expect(css).toContain('--mf-spacing-xl: 32px;')
@@ -182,7 +183,7 @@ describe('frontend layout optimization', () => {
     ]) {
       expect(readSrc(file)).toContain('var(--mf-z-floating, 120)')
     }
-    const chatCss = readSrc('src/styles/chat-page.css')
+    const chatCss = readChatCss()
     expect(chatCss).toMatch(/\.panel-overlay-backdrop\s*\{[^}]*var\(--mf-z-floating,\s*120\)/s)
   })
 

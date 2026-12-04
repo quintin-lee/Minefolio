@@ -1,0 +1,434 @@
+/* =========================================================================
+   Minefolio Modern FinTech Design System
+   Design Tokens, Dark/Light Themes, Typography & Global Component Overrides
+   ========================================================================= */
+
+:root,
+[data-theme='dark'] {
+  /* Core Brand & Accent Colors (Modern Slate + FinTech Blue & Indigo) */
+  --mf-primary: #3b82f6;
+  --mf-primary-rgb: 59, 130, 246;
+  --mf-primary-hover: #2563eb;
+  --mf-primary-active: #1d4ed8;
+  --mf-primary-light: rgba(59, 130, 246, 0.12);
+  --mf-primary-border: rgba(59, 130, 246, 0.28);
+  --mf-accent: #6366f1;
+  --mf-accent-light: rgba(99, 102, 241, 0.12);
+
+  /* Surface & Background (Deep-Ocean FinTech Slate) */
+  --mf-background: #070b14;
+  --mf-background-elevated: #0c1322;
+  --mf-background-grid: transparent;
+  --mf-surface: rgba(12, 19, 34, 0.88);
+  --mf-surface-card: #0f172a;
+  --mf-surface-hover: #172236;
+  --mf-surface-muted: rgba(23, 34, 54, 0.72);
+  --mf-surface-blank: #0b1220;
+  --mf-card-bg: var(--mf-surface-card);
+  --bg-primary: var(--mf-surface-card);
+
+  /* Text & Typography Colors */
+  --mf-text-main: #f8fafc;
+  --mf-text-primary: var(--mf-text-main);
+  --mf-text-regular: #cbd5e1;
+  --mf-text-secondary: var(--mf-text-regular);
+  --mf-text-muted: #94a3b8;
+  --mf-text-placeholder: #64748b;
+  --text-primary: var(--mf-text-main);
+
+  /* Financial Status & Semantic Colors */
+  --mf-success: #10b981;
+  --mf-success-light: rgba(16, 185, 129, 0.14);
+  --mf-success-border: rgba(16, 185, 129, 0.3);
+  --mf-danger: #f43f5e;
+  --mf-danger-light: rgba(244, 63, 94, 0.14);
+  --mf-danger-border: rgba(244, 63, 94, 0.3);
+  --mf-warning: #f59e0b;
+  --mf-warning-light: rgba(245, 158, 11, 0.14);
+  --mf-warning-border: rgba(245, 158, 11, 0.3);
+  --mf-info: #0284c7;
+  --mf-info-light: rgba(2, 132, 199, 0.14);
+  --mf-info-border: rgba(2, 132, 199, 0.3);
+
+  /* Financial Semantic Tokens (Cashflow, Balance Sheet & Zero State) */
+  --mf-income: #10b981;
+  --mf-income-light: rgba(16, 185, 129, 0.14);
+  --mf-income-border: rgba(16, 185, 129, 0.3);
+  --mf-expense: #f43f5e;
+  --mf-expense-light: rgba(244, 63, 94, 0.14);
+  --mf-expense-border: rgba(244, 63, 94, 0.3);
+  --mf-asset: #06b6d4;
+  --mf-asset-light: rgba(6, 182, 212, 0.14);
+  --mf-asset-border: rgba(6, 182, 212, 0.3);
+  --mf-liability: #f59e0b;
+  --mf-liability-light: rgba(245, 158, 11, 0.14);
+  --mf-liability-border: rgba(245, 158, 11, 0.3);
+  --mf-amount-zero: var(--mf-text-muted);
+
+  /* Opaque Sticky Table Surfaces (prevent bleed-through on horizontal scroll) */
+  --mf-table-sticky-bg: #111827;
+  --mf-table-sticky-header-bg: #172236;
+  --mf-table-sticky-hover-bg: #1e293b;
+
+  /* Investment Return Colors (Red for Positive Returns, Green for Negative Returns) */
+  --mf-gain: #f43f5e;
+  --mf-gain-light: rgba(244, 63, 94, 0.14);
+  --mf-gain-border: rgba(244, 63, 94, 0.3);
+  --mf-loss: #10b981;
+  --mf-loss-light: rgba(16, 185, 129, 0.14);
+  --mf-loss-border: rgba(16, 185, 129, 0.3);
+
+  /* Spacing Scale (theme-independent) */
+  --mf-spacing-xs: 4px;
+  --mf-spacing-sm: 8px;
+  --mf-spacing-md: 16px;
+  --mf-spacing-lg: 24px;
+  --mf-spacing-xl: 32px;
+
+  /* Layout & Layering Tokens */
+  --mf-content-max-width: 1600px;
+  --mf-z-header: 20;
+  --mf-z-backdrop: 90;
+  --mf-z-sidebar: 100;
+  --mf-z-floating: 120;
+  --mf-z-popover: 2500;
+  --mf-z-command: 3000;
+  --mf-z-fullscreen: 3500;
+
+  /* Borders & Dividers */
+  --mf-border: rgba(148, 163, 184, 0.14);
+  --mf-border-subtle: rgba(148, 163, 184, 0.08);
+  --mf-border-hover: rgba(59, 130, 246, 0.36);
+  --mf-border-focus: var(--mf-primary);
+  --border-color: var(--mf-border);
+
+  /* Shadows & Glow */
+  --mf-shadow-sm: 0 1px 2px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --mf-shadow-md: 0 8px 24px -4px rgba(2, 6, 23, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --mf-shadow-lg: 0 18px 42px -8px rgba(2, 6, 23, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --mf-shadow-glow: 0 0 0 3px rgba(59, 130, 246, 0.14);
+  --mf-shadow-glow-strong: 0 10px 28px -6px rgba(37, 99, 235, 0.28);
+
+  /* Radius */
+  --mf-radius-sm: 6px;
+  --mf-radius-md: 10px;
+  --mf-radius-lg: 14px;
+  --mf-radius-xl: 20px;
+  --mf-radius-pill: 9999px;
+
+  /* Typography */
+  --mf-font-family:
+    'Inter', 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', -apple-system, BlinkMacSystemFont,
+    'Segoe UI', Roboto, 'Helvetica Neue', 'Microsoft YaHei', sans-serif;
+  --mf-font-mono:
+    'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-mono: var(--mf-font-mono);
+
+  /* Transitions */
+  --mf-transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  --mf-transition-bounce: all 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Element Plus Variable Overrides (Dark) */
+  --el-color-primary: var(--mf-primary);
+  --el-color-primary-rgb: 59, 130, 246;
+  --el-color-primary-light-3: #2563eb;
+  --el-color-primary-light-5: rgba(59, 130, 246, 0.35);
+  --el-color-primary-light-7: rgba(59, 130, 246, 0.2);
+  --el-color-primary-light-8: rgba(59, 130, 246, 0.12);
+  --el-color-primary-light-9: var(--mf-primary-light);
+  --el-color-primary-dark-2: #1d4ed8;
+
+  --el-color-success: var(--mf-success);
+  --el-color-success-light-3: #059669;
+  --el-color-success-light-5: rgba(16, 185, 129, 0.35);
+  --el-color-success-light-8: rgba(16, 185, 129, 0.15);
+  --el-color-success-light-9: var(--mf-success-light);
+
+  --el-color-danger: var(--mf-danger);
+  --el-color-danger-light-3: #e11d48;
+  --el-color-danger-light-5: rgba(244, 63, 94, 0.35);
+  --el-color-danger-light-8: rgba(244, 63, 94, 0.15);
+  --el-color-danger-light-9: var(--mf-danger-light);
+  --el-color-error: var(--mf-danger);
+
+  --el-color-warning: var(--mf-warning);
+  --el-color-warning-light-3: #d97706;
+  --el-color-warning-light-5: rgba(245, 158, 11, 0.35);
+  --el-color-warning-light-8: rgba(245, 158, 11, 0.15);
+  --el-color-warning-light-9: var(--mf-warning-light);
+
+  --el-color-info: var(--mf-text-muted);
+  --el-color-info-light-3: #475569;
+  --el-color-info-light-5: rgba(100, 116, 139, 0.35);
+  --el-color-info-light-8: rgba(100, 116, 139, 0.15);
+  --el-color-info-light-9: var(--mf-surface-muted);
+
+  --el-bg-color: var(--mf-surface);
+  --el-bg-color-page: var(--mf-background);
+  --el-bg-color-overlay: rgba(17, 24, 39, 0.96);
+  --el-mask-color: rgba(9, 13, 22, 0.75);
+
+  --el-text-color-primary: var(--mf-text-main);
+  --el-text-color-regular: var(--mf-text-regular);
+  --el-text-color-secondary: var(--mf-text-muted);
+  --el-text-color-placeholder: var(--mf-text-placeholder);
+
+  --el-border-color: var(--mf-border);
+  --el-border-color-light: var(--mf-border-subtle);
+  --el-border-color-lighter: var(--mf-border-subtle);
+  --el-border-color-extra-light: rgba(255, 255, 255, 0.04);
+  --el-border-color-hover: var(--mf-border-hover);
+  --el-border-color-darker: var(--mf-border-hover);
+
+  --el-fill-color: rgba(30, 41, 59, 0.65);
+  --el-fill-color-light: rgba(59, 130, 246, 0.08);
+  --el-fill-color-lighter: rgba(59, 130, 246, 0.04);
+  --el-fill-color-dark: rgba(59, 130, 246, 0.15);
+  --el-fill-color-blank: rgba(30, 41, 59, 0.6);
+
+  /* Element Plus Tag & Button Tokens (Dark) */
+  --el-tag-bg-color: var(--mf-surface-muted);
+  --el-tag-border-color: var(--mf-border);
+  --el-tag-text-color: var(--mf-text-main);
+  --el-tag-hover-color: var(--mf-primary);
+
+  --el-button-bg-color: var(--mf-surface-muted);
+  --el-button-border-color: var(--mf-border);
+  --el-button-text-color: var(--mf-text-main);
+  --el-button-hover-bg-color: var(--mf-surface-hover);
+  --el-button-hover-border-color: var(--mf-border-hover);
+  --el-button-hover-text-color: var(--mf-primary);
+  --el-button-active-bg-color: var(--mf-surface-card);
+  --el-button-active-border-color: var(--mf-primary);
+  --el-button-outline-color: var(--mf-primary);
+  --el-button-disabled-bg-color: var(--mf-surface-muted);
+  --el-button-disabled-border-color: var(--mf-border-subtle);
+  --el-button-disabled-text-color: var(--mf-text-placeholder);
+
+  --el-border-radius-base: var(--mf-radius-md);
+  --el-border-radius-round: var(--mf-radius-pill);
+  --el-box-shadow: var(--mf-shadow-md);
+  --el-box-shadow-light: var(--mf-shadow-sm);
+  --el-font-family: var(--mf-font-family);
+
+  --el-menu-bg-color: transparent;
+  --el-menu-text-color: var(--mf-text-muted);
+  --el-menu-active-color: var(--mf-primary);
+  --el-menu-hover-bg-color: rgba(59, 130, 246, 0.08);
+
+  /* Dark-theme Element Plus Empty illustration palette */
+  --el-empty-fill-color-0: #111827;
+  --el-empty-fill-color-1: #1e293b;
+  --el-empty-fill-color-2: #243247;
+  --el-empty-fill-color-3: #1a2436;
+  --el-empty-fill-color-4: #29384e;
+  --el-empty-fill-color-5: #1f2b3d;
+  --el-empty-fill-color-6: #2e3e56;
+  --el-empty-fill-color-7: #192334;
+  --el-empty-fill-color-8: #334155;
+  --el-empty-fill-color-9: #0f172a;
+}
+
+/* =========================================================================
+   Light Theme Tokens
+   ========================================================================= */
+[data-theme='light'] {
+  /* Core Brand & Accent Colors */
+  --mf-primary: #2563eb;
+  --mf-primary-rgb: 37, 99, 235;
+  --mf-primary-hover: #1d4ed8;
+  --mf-primary-active: #1e40af;
+  --mf-primary-light: rgba(37, 99, 235, 0.08);
+  --mf-primary-border: rgba(37, 99, 235, 0.22);
+  --mf-accent: #4f46e5;
+  --mf-accent-light: rgba(79, 70, 229, 0.08);
+
+  /* Surface & Background */
+  --mf-background: #f4f6fa;
+  --mf-background-elevated: #ffffff;
+  --mf-background-grid: transparent;
+  --mf-surface: rgba(255, 255, 255, 0.9);
+  --mf-surface-card: #ffffff;
+  --mf-surface-hover: #eef2f7;
+  --mf-surface-muted: #f1f5f9;
+  --mf-surface-blank: #ffffff;
+  --mf-card-bg: var(--mf-surface-card);
+  --bg-primary: var(--mf-surface-card);
+
+  /* Text & Typography Colors */
+  --mf-text-main: #0f172a;
+  --mf-text-primary: var(--mf-text-main);
+  --mf-text-regular: #334155;
+  --mf-text-secondary: var(--mf-text-regular);
+  --mf-text-muted: #64748b;
+  --mf-text-placeholder: #94a3b8;
+  --text-primary: var(--mf-text-main);
+
+  /* Financial Status & Semantic Colors */
+  --mf-success: #059669;
+  --mf-success-light: rgba(5, 150, 105, 0.1);
+  --mf-success-border: rgba(5, 150, 105, 0.25);
+  --mf-danger: #e11d48;
+  --mf-danger-light: rgba(225, 29, 72, 0.1);
+  --mf-danger-border: rgba(225, 29, 72, 0.25);
+  --mf-warning: #d97706;
+  --mf-warning-light: rgba(217, 119, 6, 0.1);
+  --mf-warning-border: rgba(217, 119, 6, 0.25);
+  --mf-info: #0284c7;
+  --mf-info-light: rgba(2, 132, 199, 0.1);
+  --mf-info-border: rgba(2, 132, 199, 0.25);
+
+  /* Financial Semantic Tokens (Cashflow, Balance Sheet & Zero State) */
+  --mf-income: #059669;
+  --mf-income-light: rgba(5, 150, 105, 0.1);
+  --mf-income-border: rgba(5, 150, 105, 0.25);
+  --mf-expense: #e11d48;
+  --mf-expense-light: rgba(225, 29, 72, 0.1);
+  --mf-expense-border: rgba(225, 29, 72, 0.25);
+  --mf-asset: #0891b2;
+  --mf-asset-light: rgba(8, 145, 178, 0.1);
+  --mf-asset-border: rgba(8, 145, 178, 0.25);
+  --mf-liability: #d97706;
+  --mf-liability-light: rgba(217, 119, 6, 0.1);
+  --mf-liability-border: rgba(217, 119, 6, 0.25);
+  --mf-amount-zero: var(--mf-text-muted);
+
+  /* Opaque Sticky Table Surfaces (prevent bleed-through on horizontal scroll) */
+  --mf-table-sticky-bg: #ffffff;
+  --mf-table-sticky-header-bg: #f1f5f9;
+  --mf-table-sticky-hover-bg: #f1f5f9;
+
+  /* Investment Return Colors (Red for Positive Returns, Green for Negative Returns) */
+  --mf-gain: #e11d48;
+  --mf-gain-light: rgba(225, 29, 72, 0.1);
+  --mf-gain-border: rgba(225, 29, 72, 0.25);
+  --mf-loss: #059669;
+  --mf-loss-light: rgba(5, 150, 105, 0.1);
+  --mf-loss-border: rgba(5, 150, 105, 0.25);
+
+  /* Borders & Dividers */
+  --mf-border: #e2e8f0;
+  --mf-border-subtle: #edf2f7;
+  --mf-border-hover: #bfd3f2;
+  --mf-border-focus: var(--mf-primary);
+  --border-color: var(--mf-border);
+
+  /* Shadows & Glow */
+  --mf-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --mf-shadow-md: 0 6px 20px -4px rgba(15, 23, 42, 0.08);
+  --mf-shadow-lg: 0 16px 36px -6px rgba(15, 23, 42, 0.12);
+  --mf-shadow-glow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+  --mf-shadow-glow-strong: 0 10px 24px -6px rgba(37, 99, 235, 0.18);
+
+  /* Radius */
+  --mf-radius-sm: 6px;
+  --mf-radius-md: 10px;
+  --mf-radius-lg: 14px;
+  --mf-radius-xl: 20px;
+  --mf-radius-pill: 9999px;
+
+  /* Typography */
+  --mf-font-family:
+    'Inter', 'PingFang SC', 'HarmonyOS Sans SC', 'MiSans', -apple-system, BlinkMacSystemFont,
+    'Segoe UI', Roboto, 'Helvetica Neue', 'Microsoft YaHei', sans-serif;
+  --mf-font-mono:
+    'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-mono: var(--mf-font-mono);
+
+  /* Transitions */
+  --mf-transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  --mf-transition-bounce: all 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Element Plus Variable Overrides (Light) */
+  --el-color-primary: var(--mf-primary);
+  --el-color-primary-rgb: 37, 99, 235;
+  --el-color-primary-light-3: #60a5fa;
+  --el-color-primary-light-5: #93c5fd;
+  --el-color-primary-light-7: #bfdbfe;
+  --el-color-primary-light-8: #dbeafe;
+  --el-color-primary-light-9: var(--mf-primary-light);
+  --el-color-primary-dark-2: #1d4ed8;
+
+  --el-color-success: var(--mf-success);
+  --el-color-success-light-3: #34d399;
+  --el-color-success-light-5: #6ee7b7;
+  --el-color-success-light-7: #a7f3d0;
+  --el-color-success-light-8: #d1fae5;
+  --el-color-success-light-9: var(--mf-success-light);
+
+  --el-color-danger: var(--mf-danger);
+  --el-color-danger-light-3: #fb7185;
+  --el-color-danger-light-5: #fda4af;
+  --el-color-danger-light-7: #fecdd3;
+  --el-color-danger-light-8: #ffe4e6;
+  --el-color-danger-light-9: var(--mf-danger-light);
+  --el-color-error: var(--mf-danger);
+
+  --el-color-warning: var(--mf-warning);
+  --el-color-warning-light-3: #fbbf24;
+  --el-color-warning-light-5: #fcd34d;
+  --el-color-warning-light-7: #fde68a;
+  --el-color-warning-light-8: #fef3c7;
+  --el-color-warning-light-9: var(--mf-warning-light);
+
+  --el-color-info: var(--mf-info);
+  --el-color-info-light-3: #38bdf8;
+  --el-color-info-light-5: #7dd3fc;
+  --el-color-info-light-7: #bae6fd;
+  --el-color-info-light-8: #e0f2fe;
+  --el-color-info-light-9: var(--mf-info-light);
+
+  --el-bg-color: var(--mf-surface);
+  --el-bg-color-page: var(--mf-background);
+  --el-bg-color-overlay: var(--mf-background-elevated);
+  --el-mask-color: rgba(15, 23, 42, 0.45);
+
+  --el-text-color-primary: var(--mf-text-main);
+  --el-text-color-regular: var(--mf-text-regular);
+  --el-text-color-secondary: var(--mf-text-muted);
+  --el-text-color-placeholder: var(--mf-text-placeholder);
+
+  --el-border-color: var(--mf-border);
+  --el-border-color-light: var(--mf-border-subtle);
+  --el-border-color-lighter: var(--mf-border-subtle);
+  --el-border-color-extra-light: #f8fafc;
+  --el-border-color-hover: var(--mf-border-hover);
+  --el-border-color-darker: var(--mf-border-hover);
+
+  --el-fill-color: var(--mf-surface-hover);
+  --el-fill-color-light: var(--mf-primary-light);
+  --el-fill-color-lighter: rgba(37, 99, 235, 0.04);
+  --el-fill-color-dark: var(--mf-primary-border);
+  --el-fill-color-darker: var(--mf-border-hover);
+  --el-fill-color-blank: var(--mf-surface-blank);
+
+  --el-tag-bg-color: var(--mf-surface-muted);
+  --el-tag-border-color: var(--mf-border);
+  --el-tag-text-color: var(--mf-text-main);
+  --el-tag-hover-color: var(--mf-primary);
+
+  --el-button-bg-color: var(--mf-surface-blank);
+  --el-button-border-color: var(--mf-border);
+  --el-button-text-color: var(--mf-text-main);
+  --el-button-hover-bg-color: var(--mf-surface-hover);
+  --el-button-hover-border-color: var(--mf-border-hover);
+  --el-button-hover-text-color: var(--mf-primary-hover);
+  --el-button-active-bg-color: var(--mf-primary-light);
+  --el-button-active-border-color: var(--mf-primary);
+  --el-button-outline-color: var(--mf-primary);
+  --el-button-disabled-bg-color: var(--mf-surface-muted);
+  --el-button-disabled-border-color: var(--mf-border-subtle);
+  --el-button-disabled-text-color: var(--mf-text-placeholder);
+
+  --el-border-radius-base: var(--mf-radius-md);
+  --el-border-radius-round: var(--mf-radius-pill);
+  --el-box-shadow: var(--mf-shadow-md);
+  --el-box-shadow-light: var(--mf-shadow-sm);
+  --el-font-family: var(--mf-font-family);
+
+  --el-menu-bg-color: transparent;
+  --el-menu-text-color: var(--mf-text-muted);
+  --el-menu-active-color: var(--mf-primary);
+  --el-menu-hover-bg-color: var(--mf-primary-light);
+}
+
