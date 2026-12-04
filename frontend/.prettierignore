@@ -3,6 +3,7 @@ dist-mobile/
 coverage/
 android/
 node_modules/
+node_modules.broken/
 src/db/generated/
 src/auto-imports.d.ts
 src/auto-imports.mobile.d.ts

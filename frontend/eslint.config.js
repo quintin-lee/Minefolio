@@ -13,6 +13,7 @@ export default [
       'coverage/**',
       'android/**',
       'node_modules/**',
+      'node_modules.broken/**',
       'src/db/generated/**',
       'src/auto-imports*.d.ts',
       'src/components*.d.ts',
