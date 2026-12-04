@@ -262,7 +262,9 @@ onMounted(load)
   margin-bottom: 12px;
 }
 .page-header h2 {
-  font-size: 18px;
+  font-family: var(--mf-font-serif);
+  font-size: 20px;
+  font-weight: 600;
   margin: 0;
 }
 .back-btn {

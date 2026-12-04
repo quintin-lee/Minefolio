@@ -566,8 +566,9 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 .page-header h2 {
-  font-size: 20px;
-  font-weight: 700;
+  font-family: var(--mf-font-serif);
+  font-size: 21px;
+  font-weight: 600;
   color: var(--mf-text-main);
   margin: 0;
 }
@@ -600,7 +601,7 @@ onBeforeUnmount(() => {
 }
 .tab-switch button.active {
   background: var(--mf-primary);
-  color: #fff;
+  color: var(--mf-on-primary);
 }
 .pending-banner {
   background: rgba(245, 158, 11, 0.1);
@@ -657,7 +658,7 @@ onBeforeUnmount(() => {
   gap: 12px;
 }
 .cashflow-summary-card {
-  background: linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(16, 185, 129, 0.1));
+  background: linear-gradient(135deg, var(--mf-primary-light), var(--mf-income-light));
   border: 1px solid var(--mf-border);
   border-radius: 12px;
   padding: 14px;

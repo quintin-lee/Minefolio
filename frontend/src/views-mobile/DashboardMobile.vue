@@ -290,8 +290,9 @@ onMounted(loadDashboard)
 }
 .brand-title h2 {
   margin: 0;
-  font-size: 20px;
-  font-weight: 700;
+  font-family: var(--mf-font-serif);
+  font-size: 22px;
+  font-weight: 600;
   color: var(--mf-text-main);
 }
 .dca-alert-pill {
@@ -328,7 +329,7 @@ onMounted(loadDashboard)
   background: linear-gradient(135deg, var(--mf-primary) 0%, var(--mf-accent) 100%);
   border: none;
   border-radius: 12px;
-  color: #fff;
+  color: var(--mf-on-primary);
   cursor: pointer;
   box-shadow: var(--mf-shadow-sm);
   transition: transform 0.15s ease;
@@ -403,6 +404,12 @@ onMounted(loadDashboard)
 .kpi-card.hero-kpi {
   grid-column: 1 / -1;
   padding: 14px 16px;
+  border-color: var(--mf-primary-border);
+  background: linear-gradient(
+    155deg,
+    rgba(var(--mf-primary-rgb), 0.08) 0%,
+    var(--mf-surface-card) 100%
+  );
 }
 .kpi-card.cyan b {
   color: var(--mf-info);
@@ -474,8 +481,10 @@ onMounted(loadDashboard)
 }
 .section-title {
   margin: 16px 0 8px;
-  font-size: 14px;
-  color: var(--mf-text-muted);
+  font-family: var(--mf-font-serif);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mf-text-regular);
 }
 .record-card {
   display: flex;

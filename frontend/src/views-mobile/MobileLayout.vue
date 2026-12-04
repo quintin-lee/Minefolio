@@ -261,13 +261,12 @@ function go(tab: { prefix: string }) {
   position: absolute;
   top: 0;
   width: 24px;
-  height: 2.5px;
+  height: 2px;
   border-radius: 0 0 2px 2px;
   background: linear-gradient(90deg, var(--mf-primary), var(--mf-accent));
 }
 .tab-item.active .tab-icon {
-  transform: scale(1.12);
-  filter: drop-shadow(0 0 5px var(--mf-primary-light));
+  transform: scale(1.1);
 }
 @media (prefers-reduced-motion: reduce) {
   .tab-item.active .tab-icon {

@@ -3,9 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#060b18" media="(prefers-color-scheme: dark)" />
-    <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#060b18" />
+    <meta name="theme-color" content="#0c0b0a" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f6f3ed" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0c0b0a" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
@@ -44,11 +44,11 @@
       body {
         margin: 0;
         padding: 0;
-        background: #060b18;
+        background: #0c0b0a;
       }
       html[data-theme='light'],
       html[data-theme='light'] body {
-        background: #f8fafc;
+        background: #f6f3ed;
       }
 
       #mf-boot-splash {
@@ -60,9 +60,9 @@
         align-items: center;
         justify-content: center;
         background:
-          radial-gradient(circle at 30% 25%, rgba(99, 102, 241, 0.16), transparent 55%),
-          radial-gradient(circle at 75% 75%, rgba(0, 212, 255, 0.12), transparent 55%), #060b18;
-        color: #f8fafc;
+          radial-gradient(circle at 30% 25%, rgba(200, 164, 107, 0.1), transparent 55%),
+          radial-gradient(circle at 75% 75%, rgba(166, 132, 82, 0.08), transparent 55%), #0c0b0a;
+        color: #f5f2ec;
         font-family:
           -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Hiragino Sans GB',
           'Microsoft YaHei', sans-serif;
@@ -77,9 +77,9 @@
 
       html[data-theme='light'] #mf-boot-splash {
         background:
-          radial-gradient(circle at 30% 25%, rgba(59, 130, 246, 0.1), transparent 55%),
-          radial-gradient(circle at 75% 75%, rgba(99, 102, 241, 0.08), transparent 55%), #f8fafc;
-        color: #0f172a;
+          radial-gradient(circle at 30% 25%, rgba(140, 104, 47, 0.08), transparent 55%),
+          radial-gradient(circle at 75% 75%, rgba(116, 85, 41, 0.06), transparent 55%), #f6f3ed;
+        color: #1a1815;
       }
 
       #mf-boot-splash.is-leaving {
@@ -102,7 +102,11 @@
         position: absolute;
         inset: -14px;
         border-radius: 32px;
-        background: radial-gradient(circle, rgba(56, 189, 248, 0.28) 0%, rgba(99, 102, 241, 0) 72%);
+        background: radial-gradient(
+          circle,
+          rgba(200, 164, 107, 0.22) 0%,
+          rgba(166, 132, 82, 0) 72%
+        );
         animation: mf-boot-pulse 2s ease-in-out infinite;
       }
 
@@ -110,27 +114,29 @@
         position: relative;
         width: 88px;
         height: 88px;
-        filter: drop-shadow(0 12px 28px rgba(37, 99, 235, 0.28));
+        filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.42));
       }
 
       .mf-boot-title {
         margin-top: 20px;
-        font-size: 22px;
-        font-weight: 700;
-        letter-spacing: 0.04em;
+        font-family:
+          'Newsreader', 'Source Han Serif SC', 'Noto Serif SC', 'Songti SC', Georgia, serif;
+        font-size: 24px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
         animation: mf-boot-fade-up 420ms 90ms cubic-bezier(0.22, 1, 0.36, 1) both;
       }
 
       .mf-boot-sub {
         margin-top: 8px;
         font-size: 12px;
-        color: #94a3b8;
+        color: #8e877b;
         letter-spacing: 0.02em;
         animation: mf-boot-fade-up 420ms 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
       }
 
       html[data-theme='light'] .mf-boot-sub {
-        color: #64748b;
+        color: #787166;
       }
 
       .mf-boot-bar {
@@ -139,7 +145,7 @@
         height: 3px;
         border-radius: 999px;
         overflow: hidden;
-        background: rgba(148, 163, 184, 0.2);
+        background: rgba(142, 135, 123, 0.2);
         animation: mf-boot-fade-up 420ms 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
       }
 
@@ -147,7 +153,7 @@
         width: 48%;
         height: 100%;
         border-radius: 999px;
-        background: linear-gradient(90deg, #6366f1, #38bdf8);
+        background: linear-gradient(90deg, #a68452, #dfc28b);
         animation: mf-boot-progress 1.25s ease-in-out infinite;
       }
 
@@ -213,26 +219,26 @@
         <svg class="mf-boot-logo" viewBox="0 0 512 512" aria-hidden="true">
           <defs>
             <radialGradient id="mfBootBg" cx="50%" cy="25%" r="80%">
-              <stop offset="0%" stop-color="#0e1b33" />
-              <stop offset="100%" stop-color="#060b18" />
+              <stop offset="0%" stop-color="#1f1b16" />
+              <stop offset="100%" stop-color="#0c0b0a" />
             </radialGradient>
             <linearGradient id="mfBootLeft" x1="0%" y1="100%" x2="0%" y2="0%">
-              <stop offset="0%" stop-color="#4338ca" />
-              <stop offset="50%" stop-color="#6366f1" />
-              <stop offset="100%" stop-color="#818cf8" />
+              <stop offset="0%" stop-color="#6e5633" />
+              <stop offset="50%" stop-color="#a68452" />
+              <stop offset="100%" stop-color="#c8a46b" />
             </linearGradient>
             <linearGradient id="mfBootLeftIn" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#312e81" />
-              <stop offset="100%" stop-color="#1e1b4b" />
+              <stop offset="0%" stop-color="#3d301d" />
+              <stop offset="100%" stop-color="#241c11" />
             </linearGradient>
             <linearGradient id="mfBootRight" x1="0%" y1="100%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#0284c7" />
-              <stop offset="45%" stop-color="#00d4ff" />
-              <stop offset="100%" stop-color="#38bdf8" />
+              <stop offset="0%" stop-color="#b48e54" />
+              <stop offset="45%" stop-color="#dcc08a" />
+              <stop offset="100%" stop-color="#f0dcb3" />
             </linearGradient>
             <linearGradient id="mfBootRightIn" x1="100%" y1="100%" x2="0%" y2="0%">
-              <stop offset="0%" stop-color="#0369a1" />
-              <stop offset="100%" stop-color="#082f49" />
+              <stop offset="0%" stop-color="#75592e" />
+              <stop offset="100%" stop-color="#3a2c16" />
             </linearGradient>
           </defs>
           <rect x="24" y="24" width="464" height="464" rx="112" fill="url(#mfBootBg)" />
@@ -243,22 +249,22 @@
             height="464"
             rx="112"
             fill="none"
-            stroke="rgba(0, 212, 255, 0.28)"
+            stroke="rgba(200, 164, 107, 0.34)"
             stroke-width="6"
           />
           <path d="M100 376 V176 L164 136 V376 H100 Z" fill="url(#mfBootLeft)" />
           <path
             d="M164 136 L248 296 L220 336 L164 230 V376 H164 Z"
             fill="url(#mfBootLeftIn)"
-            opacity="0.9"
+            opacity="0.92"
           />
-          <path d="M164 136 L248 296 L276 244 L196 116 Z" fill="#818cf8" opacity="0.8" />
+          <path d="M164 136 L248 296 L276 244 L196 116 Z" fill="#c8a46b" opacity="0.72" />
           <path d="M248 296 L364 120 L404 146 L276 348 Z" fill="url(#mfBootRight)" />
           <path d="M276 348 L404 146 L380 376 H330 L310 270 Z" fill="url(#mfBootRightIn)" />
           <path d="M344 376 V224 L408 140 V376 H344 Z" fill="url(#mfBootRight)" />
           <path
             d="M380 108 L436 104 L432 160 L408 136 L366 182 L344 160 L386 114 Z"
-            fill="#38bdf8"
+            fill="#e8cf9d"
           />
         </svg>
       </div>

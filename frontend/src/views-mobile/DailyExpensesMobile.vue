@@ -636,7 +636,8 @@ onBeforeUnmount(() => {
   margin-left: 4px;
   border-radius: 999px;
   background: var(--mf-primary);
-  color: #fff;
+  color: var(--mf-on-primary);
+  font-weight: 600;
   font-size: 10px;
 }
 .expense-card {
