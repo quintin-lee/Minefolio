@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# scripts/run_fullstack_e2e.sh — 启动临时 SQLite 真实 C23 后端 + Vite 桌面端并执行 Playwright 全栈 E2E
+#
+# 用法: ./scripts/run_fullstack_e2e.sh [backend-build-dir]
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+BACKEND_DIR="$ROOT_DIR/backend"
+FRONTEND_DIR="$ROOT_DIR/frontend"
+RAW_BUILD_DIR="${1:-$BACKEND_DIR/build}"
+if [ ! -d "$RAW_BUILD_DIR" ]; then
+  echo "[fullstack-e2e] ERROR: 构建目录不存在: $RAW_BUILD_DIR" >&2
+  exit 1
+fi
+BUILD_DIR="$(cd "$RAW_BUILD_DIR" && pwd)"
+
+if [ ! -x "$BUILD_DIR/minefolio" ]; then
+  echo "[fullstack-e2e] ERROR: 后端二进制不存在: $BUILD_DIR/minefolio" >&2
+  exit 1
+fi
+
+pick_port() {
+  python3 - <<'PY'
+import socket
+s = socket.socket()
+s.bind(('127.0.0.1', 0))
+print(s.getsockname()[1])
+s.close()
+PY
+}
+
+BACKEND_PORT="${E2E_BACKEND_PORT:-$(pick_port)}"
+FRONTEND_PORT="${E2E_FRONTEND_PORT:-$(pick_port)}"
+WORK_DIR="$(mktemp -d /tmp/mf-fullstack-e2e.XXXXXX)"
+BACKEND_PID=""
+FRONTEND_PID=""
+
+cleanup() {
+  local rc=$?
+  [ -n "$FRONTEND_PID" ] && kill "$FRONTEND_PID" 2>/dev/null || true
+  [ -n "$BACKEND_PID" ] && kill "$BACKEND_PID" 2>/dev/null || true
+  wait "$FRONTEND_PID" 2>/dev/null || true
+  wait "$BACKEND_PID" 2>/dev/null || true
+  if [ "$rc" -ne 0 ] && [ -d "$WORK_DIR" ]; then
+    echo "=== backend.log tail ===" >&2
+    tail -n 60 "$WORK_DIR/backend.log" >&2 || true
+    echo "=== frontend.log tail ===" >&2
+    tail -n 40 "$WORK_DIR/frontend.log" >&2 || true
+  fi
+  rm -rf "$WORK_DIR"
+  exit "$rc"
+}
+trap cleanup EXIT
+
+echo "[fullstack-e2e] workdir=$WORK_DIR backend=:$BACKEND_PORT frontend=:$FRONTEND_PORT"
+
+# 在独立工作目录运行后端，避免污染仓库 config/ 或 data/
+mkdir -p "$WORK_DIR/data"
+ln -s "$BACKEND_DIR/sql" "$WORK_DIR/sql"
+if [ -d "$BACKEND_DIR/config" ]; then
+  cp -r "$BACKEND_DIR/config" "$WORK_DIR/config"
+fi
+if [ -d "$BUILD_DIR/share" ]; then
+  ln -s "$BUILD_DIR/share" "$WORK_DIR/share"
+fi
+
+(
+  cd "$WORK_DIR"
+  MINEFOLIO_DB_DRIVER=sqlite \
+  MINEFOLIO_DB_DSN="$WORK_DIR/data/minefolio.db" \
+  MINEFOLIO_JWT_SECRET="e2e_fullstack_jwt_secret_key_32_bytes!" \
+  MINEFOLIO_PORT="$BACKEND_PORT" \
+  PORT="$BACKEND_PORT" \
+  exec "$BUILD_DIR/minefolio"
+) >"$WORK_DIR/backend.log" 2>&1 &
+BACKEND_PID=$!
+
+for _ in $(seq 1 60); do
+  if curl -fsS "http://127.0.0.1:$BACKEND_PORT/api/system/status" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.5
+done
+curl -fsS "http://127.0.0.1:$BACKEND_PORT/api/system/status" >/dev/null || {
+  echo "[fullstack-e2e] ERROR: 后端健康检查超时" >&2
+  exit 1
+}
+
+(
+  cd "$FRONTEND_DIR"
+  VITE_API_URL="/api" \
+  VITE_API_PROXY_TARGET="http://127.0.0.1:$BACKEND_PORT" \
+  exec npm run dev -- --host 127.0.0.1 --port "$FRONTEND_PORT" --strictPort
+) >"$WORK_DIR/frontend.log" 2>&1 &
+FRONTEND_PID=$!
+
+for _ in $(seq 1 60); do
+  if curl -fsS "http://127.0.0.1:$FRONTEND_PORT/" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.5
+done
+curl -fsS "http://127.0.0.1:$FRONTEND_PORT/" >/dev/null || {
+  echo "[fullstack-e2e] ERROR: 前端 Vite 服务启动超时" >&2
+  exit 1
+}
+
+cd "$FRONTEND_DIR"
+E2E_FULLSTACK_URL="http://127.0.0.1:$FRONTEND_PORT" \
+  npx playwright test --config playwright.fullstack.config.ts
