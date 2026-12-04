@@ -1,4 +1,5 @@
 #include "services/ai/memory/summary.h"
+#include "test_db_setup.h"
 #include "services/ai_service.h"
 #include "services/ai/memory/memory.h"
 #include "services/ai/runtime/context.h"
@@ -26,54 +27,12 @@
 static csilk_db_pool_t*
 init_test_db(const char* db_path)
 {
-    unlink(db_path);
     setenv("MINEFOLIO_DB_DRIVER", "sqlite", 1);
     setenv("MINEFOLIO_DB_DSN", db_path, 1);
     setenv("MINEFOLIO_JWT_SECRET", "test_ai_summary_jwt_secret_32bytes_len", 1);
     setenv("MINEFOLIO_AI_ALLOW_LOCAL", "1", 1);
-
-    csilk_db_pool_t* pool = NULL;
-    assert(db_init(&pool) == 0);
+    csilk_db_pool_t* pool = mf_test_db_setup(db_path);
     assert(pool != NULL);
-
-    FILE* f = fopen("sql/migration.sql", "r");
-    if (!f) {
-        f = fopen("../sql/migration.sql", "r");
-    }
-    if (!f) {
-        f = fopen("backend/sql/migration.sql", "r");
-    }
-    assert(f != NULL);
-    fseek(f, 0, SEEK_END);
-    long sz = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    char* sql = (char*)malloc((size_t)sz + 1);
-    assert(sql != NULL);
-    assert(fread(sql, 1, (size_t)sz, f) == (size_t)sz);
-    sql[sz] = '\0';
-    fclose(f);
-    assert(csilk_db_exec(pool, sql) == 0);
-    free(sql);
-
-    /* V010: ai_session_summaries */
-    FILE* f2 = fopen("sql/migrations/sqlite/V010__ai_session_summaries.sql", "r");
-    if (!f2) {
-        f2 = fopen("../sql/migrations/sqlite/V010__ai_session_summaries.sql", "r");
-    }
-    if (!f2) {
-        f2 = fopen("backend/sql/migrations/sqlite/V010__ai_session_summaries.sql", "r");
-    }
-    assert(f2 != NULL);
-    fseek(f2, 0, SEEK_END);
-    long sz2 = ftell(f2);
-    fseek(f2, 0, SEEK_SET);
-    char* sql2 = (char*)malloc((size_t)sz2 + 1);
-    assert(sql2 != NULL);
-    assert(fread(sql2, 1, (size_t)sz2, f2) == (size_t)sz2);
-    sql2[sz2] = '\0';
-    fclose(f2);
-    assert(csilk_db_exec(pool, sql2) == 0);
-    free(sql2);
 
     /* 用户 + 会话 */
     assert(csilk_db_exec(
@@ -99,6 +58,7 @@ init_test_db(const char* db_path)
 
     return pool;
 }
+
 
 /* 检测 127.0.0.1:18081 是否已被外部 mock 占用（可连即复用） */
 static int

@@ -91,6 +91,10 @@ New unit tests — and existing tests being migrated, starting with `infrastruct
 
 `MINEFOLIO_CMOCKA` controls discovery: `AUTO` (default) enables cmocka tests when pkg-config finds the library and skips them otherwise; `ON` makes it a hard requirement; `OFF` skips them. The fallback keeps builds without the dev package unchanged. `add_cmocka_test()` is ASan-compatible — the same targets run in the sanitizer workflow.
 
+### Shared test DB bootstrap
+
+`tests/util/test_db_setup.c` exposes `mf_test_db_setup(db_path)`. Every unit test that needs a real database should call it instead of reading `sql/migration.sql` and hardcoding individual migration versions (e.g. the old `V036__...` in `test_user_purge.c`). It globs `sql/migrations/<dialect>/V*.sql`, applies them in version order via `csilk_db_exec`, and returns the initialized pool (also available through `db_get_pool()`). The dialect follows `MINEFOLIO_DB_DRIVER`; SQLite databases are unlinked first. Do **not** apply `sql/migration.sql` before the migrations — it is a full schema snapshot and re-applying early `ALTER TABLE ... ADD COLUMN` migrations will fail with duplicate columns.
+
 ## Memory-Isolated Build & Testing (MANDATORY Locally)
 
 **Rule: 本机编译与测试必须通过 `backend/tests/run_isolated.sh` 执行（cgroups v2 `systemd-run` 内存隔离 + ASan RSS 上限），禁止裸跑 `cmake --build ... --parallel` / `ctest` 不限并行、不限内存**——本机构建/ASan 测试曾导致主机内存不足。若环境不支持 cgroups v2（helper 自动降级为 `none`），至少显式限制并行度（`-j 4`）。

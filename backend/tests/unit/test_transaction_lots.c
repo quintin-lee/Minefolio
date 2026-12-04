@@ -1,4 +1,5 @@
 #include "infrastructure/repositories/transaction_lot_repo_impl.h"
+#include "test_db_setup.h"
 #include "common/db.h"
 #include "core/financial/quantity.h"
 #include "core/financial/price.h"
@@ -13,38 +14,13 @@
 static void
 init_test_db(const char* db_path)
 {
-    unlink(db_path);
     setenv("MINEFOLIO_DB_DRIVER", "sqlite", 1);
     setenv("MINEFOLIO_DB_DSN", db_path, 1);
     setenv("MINEFOLIO_JWT_SECRET", "test_tx_lots_secret_32bytes_key!", 1);
-
-    csilk_db_pool_t* pool = NULL;
-    int              rc = db_init(&pool);
-    assert(rc == 0);
+    csilk_db_pool_t* pool = mf_test_db_setup(db_path);
     assert(pool != NULL);
-
-    FILE* f = fopen("sql/migration.sql", "r");
-    if (!f) {
-        f = fopen("../sql/migration.sql", "r");
-    }
-    if (!f) {
-        f = fopen("backend/sql/migration.sql", "r");
-    }
-    assert(f != NULL);
-
-    fseek(f, 0, SEEK_END);
-    long sz = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    char* sql = malloc((size_t)sz + 1);
-    assert(sql != NULL);
-    fread(sql, 1, (size_t)sz, f);
-    sql[sz] = '\0';
-    fclose(f);
-
-    rc = csilk_db_exec(pool, sql);
-    assert(rc == 0);
-    free(sql);
 }
+
 
 int
 main(void)

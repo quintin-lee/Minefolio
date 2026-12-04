@@ -1,4 +1,5 @@
 #include <assert.h>
+#include "test_db_setup.h"
 #include <sqlite3.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -11,52 +12,14 @@
 #include <csilk/drivers/db.h>
 #include "common/user_purge.h"
 
-static void
-exec_sql_file_raw(sqlite3* db, const char* rel1, const char* rel2)
-{
-    FILE* f = fopen(rel1, "rb");
-    if (!f && rel2) {
-        f = fopen(rel2, "rb");
-    }
-    assert(f != NULL);
-    fseek(f, 0, SEEK_END);
-    long sz = ftell(f);
-    assert(sz > 0);
-    fseek(f, 0, SEEK_SET);
-    char* buf = (char*)malloc((size_t)sz + 1);
-    assert(buf != NULL);
-    size_t n = fread(buf, 1, (size_t)sz, f);
-    fclose(f);
-    buf[n] = '\0';
-
-    char* errmsg = NULL;
-    int   rc = sqlite3_exec(db, buf, NULL, NULL, &errmsg);
-    if (rc != SQLITE_OK) {
-        fprintf(stderr, "sqlite3_exec failed (%s): %s\n", rel1, errmsg ? errmsg : "unknown");
-        sqlite3_free(errmsg);
-    }
-    assert(rc == SQLITE_OK);
-    free(buf);
-}
-
 static csilk_db_pool_t*
 setup_fresh_db(const char* db_path)
 {
-    unlink(db_path);
-    sqlite3* raw = NULL;
-    assert(sqlite3_open(db_path, &raw) == SQLITE_OK);
-    exec_sql_file_raw(raw, "sql/migration.sql", "backend/sql/migration.sql");
-    exec_sql_file_raw(raw,
-                      "sql/migrations/sqlite/V036__deduplicate_categories_and_unique_index.sql",
-                      "backend/sql/migrations/sqlite/V036__deduplicate_categories_and_unique_index.sql");
-    sqlite3_close(raw);
-
-    csilk_db_init();
-    csilk_db_pool_t* pool = csilk_db_pool_new_ex("sqlite", db_path, 1);
+    csilk_db_pool_t* pool = mf_test_db_setup(db_path);
     assert(pool != NULL);
-    assert(csilk_db_exec_param(pool, "PRAGMA foreign_keys = ON", (const char*[]){NULL}) == 0);
     return pool;
 }
+
 
 static int64_t
 query_int64(csilk_db_pool_t* pool, const char* sql, const char* p1)

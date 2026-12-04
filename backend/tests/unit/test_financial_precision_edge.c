@@ -1,4 +1,5 @@
 #include <assert.h>
+#include "test_db_setup.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,33 +22,13 @@
 static void
 init_precision_test_db(const char* db_path)
 {
-    unlink(db_path);
     setenv("MINEFOLIO_DB_DRIVER", "sqlite", 1);
     setenv("MINEFOLIO_DB_DSN", db_path, 1);
     setenv("MINEFOLIO_JWT_SECRET", "test_fin_precision_secret_32bytes!", 1);
-
-    csilk_db_pool_t* pool = NULL;
-    assert(db_init(&pool) == 0 && pool != NULL);
-
-    FILE* f = fopen("sql/migration.sql", "r");
-    if (!f) {
-        f = fopen("../sql/migration.sql", "r");
-    }
-    if (!f) {
-        f = fopen("backend/sql/migration.sql", "r");
-    }
-    assert(f != NULL);
-    fseek(f, 0, SEEK_END);
-    long sz = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    char* sql = malloc((size_t)sz + 1);
-    assert(sql != NULL);
-    fread(sql, 1, (size_t)sz, f);
-    sql[sz] = '\0';
-    fclose(f);
-    assert(csilk_db_exec(pool, sql) == 0);
-    free(sql);
+    csilk_db_pool_t* pool = mf_test_db_setup(db_path);
+    assert(pool != NULL);
 }
+
 
 int main(void) {
     ledger_register_balance_hooks();
