@@ -142,11 +142,29 @@ html.light body {
   color: var(--mf-text-main);
   padding: 13px 0;
 }
+.el-table__body tr > td.el-table__cell {
+  transition:
+    background-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+.el-table__body tr:nth-child(even) > td.el-table__cell {
+  background-color: rgba(148, 163, 184, 0.024);
+}
+[data-theme='light'] .el-table__body tr:nth-child(even) > td.el-table__cell {
+  background-color: rgba(15, 23, 42, 0.018);
+}
+.el-table .is-right .cell {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
 .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
   background-color: var(--mf-surface-muted);
 }
 .el-table__body tr:hover > td.el-table__cell {
   background-color: var(--mf-surface-hover) !important;
+}
+.el-table__body tr:hover > td.el-table__cell:first-child {
+  box-shadow: inset 2px 0 0 var(--mf-primary);
 }
 /* Opaque sticky fixed-right column so scrolling headers/cells never bleed through */
 .el-table th.el-table-fixed-column--right {

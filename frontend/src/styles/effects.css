@@ -187,8 +187,12 @@ html.light .mf-skeleton-block {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mf-skeleton-block {
+  .mf-skeleton-block,
+  .pulse-dot {
     animation: none;
+  }
+  .bento-hero-card:hover {
+    transform: none;
   }
 }
 

@@ -17,6 +17,9 @@
               :icon="netWorthChange.isPositive ? 'ph:trend-up' : 'ph:trend-down'"
               class="capsule-icon"
             />
+            <span aria-hidden="true" class="dir-tri">{{
+              netWorthChange.isPositive ? '▲' : '▼'
+            }}</span>
             <span>{{ netWorthChange.isPositive ? '+' : '' }}{{ netWorthChange.pct }}%</span>
           </div>
         </div>
@@ -170,6 +173,7 @@
                 class="daily-pct-badge"
                 :class="amountClass(dailyPnl, 'gain-text', 'loss-text')"
               >
+                <span aria-hidden="true" class="dir-tri">{{ dailyPnlPct > 0 ? '▲' : '▼' }}</span>
                 {{ dailyPnlPct > 0 ? '+' : '' }}{{ dailyPnlPct.toFixed(2) }}%
               </span>
             </div>
@@ -302,6 +306,11 @@ const emit = defineEmits<{
   font-family: var(--mf-font-mono);
   padding: 3px 10px;
   border-radius: var(--mf-radius-pill);
+}
+
+.dir-tri {
+  font-size: 9px;
+  line-height: 1;
 }
 
 .trend-up {

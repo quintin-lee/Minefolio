@@ -85,8 +85,8 @@ const badgeClass = computed(() => {
 
 const badgeArrow = computed(() => {
   if (!props.badge) return ''
-  if (props.badge.startsWith('+')) return '↑'
-  if (props.badge.startsWith('-')) return '↓'
+  if (props.badge.startsWith('+')) return '▲'
+  if (props.badge.startsWith('-')) return '▼'
   return ''
 })
 </script>
@@ -182,13 +182,18 @@ html.light .summary-card:hover .card-glow-mesh {
 .trend-badge {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
   font-size: 11px;
   font-weight: 600;
   padding: 2px 7px;
   border-radius: var(--mf-radius-pill);
   font-family: var(--mf-font-mono);
   line-height: 1.2;
+}
+
+.badge-arrow {
+  font-size: 9px;
+  line-height: 1;
 }
 
 .badge-success {
@@ -318,6 +323,12 @@ html.light .summary-card:hover .card-glow-mesh {
   .summary-value {
     font-size: clamp(18px, 2.4vw, 22px);
     overflow-wrap: anywhere;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .summary-card:hover {
+    transform: none;
   }
 }
 </style>

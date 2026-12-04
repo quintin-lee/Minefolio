@@ -307,6 +307,15 @@ html.light .el-loading-mask {
 html.dark .el-loading-mask {
   background-color: rgba(9, 13, 22, 0.78) !important;
 }
+.el-overlay {
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  background-color: rgba(2, 6, 23, 0.56);
+}
+[data-theme='light'] .el-overlay,
+html.light .el-overlay {
+  background-color: rgba(15, 23, 42, 0.28);
+}
 .el-dialog {
   max-width: calc(100vw - 24px) !important;
   box-sizing: border-box;
