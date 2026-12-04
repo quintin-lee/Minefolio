@@ -81,8 +81,9 @@ watch(searchQuery, (val) => {
 }
 .indices-radio-group :deep(.el-radio-button.is-active .el-radio-button__inner) {
   background: var(--mf-primary) !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 10px rgba(var(--mf-primary-rgb), 0.3) !important;
+  color: var(--mf-on-primary) !important;
+  font-weight: 600;
+  box-shadow: none !important;
 }
 .search-input-wrap {
   width: 240px;

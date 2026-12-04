@@ -402,7 +402,7 @@ const {
 .summary-value {
   font-size: 24px;
   font-weight: 700;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-family: var(--mf-font-mono);
   letter-spacing: -0.5px;
 }
 
@@ -472,7 +472,7 @@ const {
 }
 
 :deep(.premium-row:hover > td) {
-  background-color: var(--mf-primary-light) !important;
+  background-color: var(--mf-surface-hover) !important;
 }
 
 .type-badge {
@@ -482,7 +482,7 @@ const {
 }
 
 .mono-amount {
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-family: var(--mf-font-mono);
   font-weight: 600;
   font-size: 15px;
   white-space: nowrap;
@@ -557,7 +557,8 @@ const {
 
 .panel-title {
   margin: 0 0 20px 0;
-  font-size: 16px;
+  font-family: var(--mf-font-serif);
+  font-size: 17px;
   font-weight: 600;
   color: var(--mf-text-main);
 }
@@ -634,7 +635,7 @@ const {
   padding: 0 6px;
   border-radius: 11px;
   background-color: var(--mf-primary);
-  color: #ffffff;
+  color: var(--mf-on-primary);
   font-size: 12px;
   font-weight: 600;
 }

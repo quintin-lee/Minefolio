@@ -630,19 +630,18 @@ onBeforeUnmount(() => {
   border: 1px solid var(--mf-border);
   border-radius: var(--mf-radius-lg);
   padding: 16px;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   box-shadow: var(--mf-shadow-sm);
   transition: var(--mf-transition);
 }
 
 .chart-card:hover {
   border-color: var(--mf-border-hover);
-  box-shadow: var(--mf-shadow-glow);
+  box-shadow: var(--mf-shadow-md);
 }
 
 .chart-title {
-  font-size: 14px;
+  font-family: var(--mf-font-serif);
+  font-size: 15px;
   font-weight: 600;
   color: var(--mf-text-main);
   margin-bottom: 8px;

@@ -4,7 +4,7 @@
       <el-tag
         v-for="t in model"
         :key="t.id || t.name"
-        :color="t.color || '#3b82f6'"
+        :color="t.color || '#c8a46b'"
         closable
         size="small"
         effect="dark"

@@ -474,10 +474,11 @@ onBeforeUnmount(() => {
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
-  background: var(--mf-surface);
+  background: var(--mf-surface-card);
   border: 1px solid var(--mf-border);
   border-radius: var(--mf-radius-lg);
   padding: 16px 20px;
+  box-shadow: var(--mf-shadow-sm);
   box-sizing: border-box;
 }
 
@@ -485,7 +486,8 @@ onBeforeUnmount(() => {
 .chart-card h3,
 .txn-card h3 {
   margin: 0 0 12px;
-  font-size: 14px;
+  font-family: var(--mf-font-serif);
+  font-size: 16px;
   font-weight: 600;
   color: var(--mf-text-main);
 }

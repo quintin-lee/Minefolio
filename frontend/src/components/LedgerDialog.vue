@@ -32,14 +32,14 @@ const iconOptions = [
 ]
 
 const colorOptions = [
-  '#3b82f6',
-  '#10b981',
-  '#8b5cf6',
-  '#f59e0b',
-  '#ef4444',
-  '#06b6d4',
-  '#ec4899',
-  '#64748b',
+  '#c8a46b',
+  '#3fa37c',
+  '#5b9aa9',
+  '#d97b43',
+  '#9b86b8',
+  '#e05a66',
+  '#9ea35b',
+  '#8e877b',
 ]
 
 const form = reactive({
@@ -47,7 +47,7 @@ const form = reactive({
   description: '',
   currency: 'CNY',
   icon: 'ph:wallet',
-  color: '#3b82f6',
+  color: '#c8a46b',
 })
 
 const rules: FormRules = {
@@ -63,13 +63,13 @@ watch(
         form.description = props.ledger.description || ''
         form.currency = props.ledger.currency || 'CNY'
         form.icon = props.ledger.icon || 'ph:wallet'
-        form.color = props.ledger.color || '#3b82f6'
+        form.color = props.ledger.color || '#c8a46b'
       } else {
         form.name = ''
         form.description = ''
         form.currency = 'CNY'
         form.icon = 'ph:wallet'
-        form.color = '#3b82f6'
+        form.color = '#c8a46b'
       }
     }
   },

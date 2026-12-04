@@ -133,7 +133,7 @@ const tagDialogVisible = ref(false)
 const tagEditingId = ref<number | null>(null)
 const tagSaving = ref(false)
 const tagFormRef = ref()
-const tagForm = reactive({ name: '', color: '#3b82f6' })
+const tagForm = reactive({ name: '', color: '#c8a46b' })
 const tagRules = {
   name: [{ required: true, message: '请填写标签名称', trigger: 'blur' }],
 }
@@ -168,7 +168,7 @@ function handleTagPageSizeChange() {
 function openTagDialog(tag?: Tag | null) {
   tagEditingId.value = tag?.id ?? null
   tagForm.name = tag?.name ?? ''
-  tagForm.color = /^#[0-9a-fA-F]{6}$/.test(tag?.color || '') ? (tag!.color as string) : '#3b82f6'
+  tagForm.color = /^#[0-9a-fA-F]{6}$/.test(tag?.color || '') ? (tag!.color as string) : '#c8a46b'
   tagDialogVisible.value = true
 }
 

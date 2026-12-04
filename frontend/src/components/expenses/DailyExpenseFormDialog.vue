@@ -167,7 +167,8 @@ function onCatSelect(val: any) {
 .type-radio-group :deep(.el-radio-button.is-active .el-radio-button__inner) {
   background: linear-gradient(135deg, var(--mf-primary), var(--mf-accent)) !important;
   border-color: var(--mf-primary) !important;
-  color: #ffffff !important;
+  color: var(--mf-on-primary) !important;
+  font-weight: 600;
 }
 
 .premium-form :deep(.el-input__wrapper) {

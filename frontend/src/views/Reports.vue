@@ -414,7 +414,7 @@ const animBalance = useCountUp(() => monthly.value?.balance ?? 0)
 .perf-value {
   font-size: 15px;
   font-weight: 700;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-family: var(--mf-font-mono);
 }
 
 .premium-table-small {
@@ -457,7 +457,7 @@ const animBalance = useCountUp(() => monthly.value?.balance ?? 0)
 }
 
 .mono-text {
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-family: var(--mf-font-mono);
   font-weight: 500;
 }
 
@@ -557,7 +557,8 @@ const animBalance = useCountUp(() => monthly.value?.balance ?? 0)
 
 .reports-page .card-header h3 {
   margin: 0;
-  font-size: 15px;
+  font-family: var(--mf-font-serif);
+  font-size: 16px;
   font-weight: 600;
   color: var(--mf-text-main);
 }
@@ -588,7 +589,7 @@ const animBalance = useCountUp(() => monthly.value?.balance ?? 0)
 .reports-page .metric-value {
   font-size: 16px;
   font-weight: 700;
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-family: var(--mf-font-mono);
 }
 
 .reports-page .chart-container {

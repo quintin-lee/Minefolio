@@ -384,7 +384,8 @@ function onSectionChange() {
 .category-tabs :deep(.el-radio-button.is-active .el-radio-button__inner) {
   background: linear-gradient(135deg, var(--mf-primary), var(--mf-accent)) !important;
   border-color: var(--mf-primary) !important;
-  color: #ffffff !important;
+  color: var(--mf-on-primary) !important;
+  font-weight: 600;
 }
 
 .type-pill,
@@ -693,23 +694,13 @@ function onSectionChange() {
   background-color: var(--mf-danger);
 }
 
-[data-theme='dark'] .status-dot.cash {
-  box-shadow: 0 0 6px rgba(var(--mf-success-rgb), 0.5);
-}
-[data-theme='dark'] .status-dot.stock {
-  box-shadow: 0 0 6px var(--mf-primary-light);
-}
-[data-theme='dark'] .status-dot.fund {
-  box-shadow: 0 0 6px var(--mf-accent-light);
-}
-[data-theme='dark'] .status-dot.crypto {
-  box-shadow: 0 0 6px rgba(var(--mf-warning-rgb), 0.5);
-}
-[data-theme='dark'] .status-dot.loan {
-  box-shadow: 0 0 6px rgba(var(--mf-danger-rgb), 0.5);
-}
+[data-theme='dark'] .status-dot.cash,
+[data-theme='dark'] .status-dot.stock,
+[data-theme='dark'] .status-dot.fund,
+[data-theme='dark'] .status-dot.crypto,
+[data-theme='dark'] .status-dot.loan,
 [data-theme='dark'] .status-dot.credit_card {
-  box-shadow: 0 0 6px rgba(var(--mf-danger-rgb), 0.5);
+  box-shadow: none;
 }
 
 .action-buttons {

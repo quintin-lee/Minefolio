@@ -430,7 +430,7 @@ function handleNavigate() {
 
 .popover-action-btn:hover {
   background: var(--mf-primary);
-  color: #ffffff;
+  color: var(--mf-on-primary);
 }
 
 .popover-close-btn {

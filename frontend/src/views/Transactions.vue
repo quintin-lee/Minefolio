@@ -460,19 +460,15 @@ const {
 }
 .bar-cyan::before {
   background: var(--mf-primary);
-  box-shadow: 0 0 8px var(--mf-primary-light);
 }
 .bar-income::before {
   background: var(--mf-income);
-  box-shadow: 0 0 8px var(--mf-income-light);
 }
 .bar-expense::before {
   background: var(--mf-expense);
-  box-shadow: 0 0 8px var(--mf-expense-light);
 }
 .bar-amber::before {
   background: var(--mf-warning);
-  box-shadow: 0 0 8px var(--mf-warning-light);
 }
 .bar-neutral::before {
   background: var(--mf-border);
@@ -489,7 +485,7 @@ const {
 }
 
 .font-mono {
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-family: var(--mf-font-mono);
 }
 
 .main-panel {
@@ -572,7 +568,6 @@ const {
   bottom: 0;
   width: 2px;
   background: var(--mf-primary);
-  box-shadow: 0 0 8px var(--mf-primary-light);
   border-radius: 0 2px 2px 0;
 }
 
@@ -601,7 +596,7 @@ const {
 }
 
 .mono-amount {
-  font-family: 'JetBrains Mono', 'Fira Code', monospace;
+  font-family: var(--mf-font-mono);
   font-weight: 600;
   font-size: 14px;
   color: var(--mf-text-main);
@@ -691,7 +686,7 @@ const {
   padding: 0 6px;
   border-radius: 11px;
   background-color: var(--mf-primary);
-  color: #ffffff;
+  color: var(--mf-on-primary);
   font-size: 12px;
   font-weight: 600;
 }

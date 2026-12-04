@@ -327,7 +327,7 @@ function downloadBackupCodes() {
   height: 20px;
   border-radius: 50%;
   background: var(--mf-primary);
-  color: #fff;
+  color: var(--mf-on-primary);
   font-size: 12px;
   font-weight: 700;
   display: flex;

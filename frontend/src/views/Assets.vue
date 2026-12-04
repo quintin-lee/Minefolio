@@ -385,7 +385,7 @@ const {
 }
 
 .symbol-tag {
-  font-family: monospace;
+  font-family: var(--mf-font-mono);
   font-size: 11px;
 }
 
@@ -395,7 +395,8 @@ const {
 }
 
 .mono-amount {
-  font-family: monospace;
+  font-family: var(--mf-font-mono);
+  font-variant-numeric: tabular-nums;
   font-weight: 500;
 }
 

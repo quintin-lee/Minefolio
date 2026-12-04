@@ -463,7 +463,7 @@ async function handleRemoveMember(member: LedgerMember) {
 .copy-btn:hover {
   background: var(--mf-primary);
   box-shadow: var(--mf-shadow-glow);
-  color: #ffffff;
+  color: var(--mf-on-primary);
 }
 .glow-button {
   box-shadow: var(--mf-shadow-glow);
@@ -538,7 +538,7 @@ async function handleRemoveMember(member: LedgerMember) {
   height: 32px;
   border-radius: 50%;
   background: linear-gradient(135deg, var(--mf-primary) 0%, var(--mf-accent) 100%);
-  color: #ffffff;
+  color: var(--mf-on-primary);
   display: flex;
   align-items: center;
   justify-content: center;

@@ -99,7 +99,7 @@ async function handleDeleteLedger(ledger: Ledger) {
       <div class="current-ledger-btn">
         <div
           class="ledger-icon-badge"
-          :style="{ backgroundColor: ledgerStore.currentLedger?.color || '#3b82f6' }"
+          :style="{ backgroundColor: ledgerStore.currentLedger?.color || '#c8a46b' }"
         >
           <Icon :icon="ledgerStore.currentLedger?.icon || 'ph:wallet'" width="16" color="#fff" />
         </div>
@@ -139,7 +139,7 @@ async function handleDeleteLedger(ledger: Ledger) {
               @click="handleSelectLedger(l.id)"
             >
               <div class="item-left">
-                <div class="item-icon" :style="{ backgroundColor: l.color || '#3b82f6' }">
+                <div class="item-icon" :style="{ backgroundColor: l.color || '#c8a46b' }">
                   <Icon :icon="l.icon || 'ph:wallet'" width="16" color="#fff" />
                 </div>
                 <div class="item-meta">

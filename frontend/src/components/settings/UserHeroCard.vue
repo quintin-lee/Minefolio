@@ -179,12 +179,13 @@ async function copyUserId() {
   height: 64px;
   border-radius: 50%;
   background: linear-gradient(135deg, var(--mf-primary) 0%, var(--mf-accent) 100%);
+  color: var(--mf-on-primary);
   font-size: 26px;
   font-weight: 700;
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 0 20px rgba(var(--mf-primary-rgb), 0.4);
+  box-shadow: 0 4px 16px rgba(var(--mf-primary-rgb), 0.25);
   border: 2px solid rgba(255, 255, 255, 0.2);
 }
 
@@ -214,10 +215,11 @@ async function copyUserId() {
 }
 
 .user-display-name {
-  font-size: 22px;
-  font-weight: 700;
+  font-family: var(--mf-font-serif);
+  font-size: 24px;
+  font-weight: 600;
   color: var(--mf-text-main);
-  letter-spacing: 0.5px;
+  letter-spacing: -0.015em;
 }
 
 .role-badge {
@@ -362,7 +364,7 @@ async function copyUserId() {
 }
 
 .stat-val.mono {
-  font-family: monospace;
+  font-family: var(--mf-font-mono);
 }
 
 .ledger-name-text {
@@ -380,8 +382,8 @@ async function copyUserId() {
 }
 
 [data-theme='light'] .user-avatar-large {
-  color: #fff;
-  box-shadow: 0 0 20px rgba(var(--mf-primary-rgb), 0.35);
+  color: var(--mf-on-primary);
+  box-shadow: 0 4px 16px rgba(var(--mf-primary-rgb), 0.22);
   border-color: rgba(255, 255, 255, 0.35);
 }
 

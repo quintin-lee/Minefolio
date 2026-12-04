@@ -284,7 +284,8 @@ onUnmounted(() => {
 }
 
 .header-title {
-  font-size: 15px;
+  font-family: var(--mf-font-serif);
+  font-size: 16px;
   font-weight: 600;
   color: var(--el-text-color-primary);
   white-space: nowrap;
@@ -351,8 +352,9 @@ onUnmounted(() => {
 }
 :deep(.el-radio-button.is-active .el-radio-button__inner) {
   background: var(--mf-primary) !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 8px rgba(59, 130, 246, 0.3) !important;
+  color: var(--mf-on-primary) !important;
+  font-weight: 600;
+  box-shadow: none !important;
 }
 
 .trend-body {
