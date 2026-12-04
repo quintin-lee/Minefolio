@@ -32,7 +32,7 @@ describe('Login.vue', () => {
     pushMock.mockResolvedValue(undefined)
   })
 
-  it('renders particle canvas, hud-frame, and form inputs correctly without blocking layout', async () => {
+  it('renders auth-shell, login-card, and form inputs cleanly without legacy HUD canvas', async () => {
     const wrapper = mount(Login, {
       global: {
         stubs: {
@@ -47,17 +47,16 @@ describe('Login.vue', () => {
           },
           'el-button': { template: '<button><slot /></button>' },
           'el-icon': { template: '<i><slot /></i>' },
+          ThemeToggle: { template: '<div class="theme-toggle-stub" />' },
         },
       },
     })
 
-    // Verify canvas exists
-    const canvas = wrapper.find('canvas.particle-canvas')
-    expect(canvas.exists()).toBe(true)
+    expect(wrapper.find('canvas.particle-canvas').exists()).toBe(false)
+    expect(wrapper.find('.hud-frame').exists()).toBe(false)
 
-    // Verify HUD frame and login card exist
-    const hudFrame = wrapper.find('.hud-frame')
-    expect(hudFrame.exists()).toBe(true)
+    const authShell = wrapper.find('.auth-shell')
+    expect(authShell.exists()).toBe(true)
 
     const loginCard = wrapper.find('.login-card')
     expect(loginCard.exists()).toBe(true)
