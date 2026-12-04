@@ -1,12 +1,13 @@
 <template>
   <div class="asset-price-line-wrap">
     <div v-if="hasData" ref="chartRef" class="asset-price-line" />
-    <el-empty v-else description="暂无净值走势数据" :image-size="64" />
+    <EmptyState v-else compact icon="ph:chart-line-duotone" title="暂无净值走势数据" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, ref, onMounted, onBeforeUnmount, watch } from 'vue'
+import EmptyState from '@/components/EmptyState.vue'
 import echarts, { type ECharts } from '@/utils/echarts'
 import { resolveChartPalette, useChartThemeSync, withAlpha } from '@/utils/echarts-theme'
 import { useDisplaySettingsStore } from '@/stores/display-settings'

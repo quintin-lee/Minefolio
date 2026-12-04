@@ -266,6 +266,7 @@
 
 /* Inputs & Form Controls */
 .el-input__wrapper,
+.el-select__wrapper,
 .el-textarea__inner {
   background-color: var(--mf-surface-card) !important;
   box-shadow: 0 0 0 1px var(--mf-border) inset !important;
@@ -274,25 +275,32 @@
   transition: var(--mf-transition);
 }
 .el-input__wrapper:hover,
+.el-select__wrapper:hover,
 .el-textarea__inner:hover {
   box-shadow: 0 0 0 1px var(--mf-border-hover) inset !important;
 }
 .el-input__wrapper.is-focus,
+.el-select__wrapper.is-focused,
 .el-textarea__inner:focus {
   box-shadow:
     0 0 0 1.5px var(--mf-primary) inset,
     var(--mf-shadow-glow) !important;
 }
 .el-input__inner::placeholder,
+.el-select__placeholder.is-transparent,
 .el-textarea__inner::placeholder {
   color: var(--mf-text-placeholder);
 }
 
 /* Dialog & Overlays */
 .el-overlay {
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  background-color: var(--el-mask-color) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  background-color: rgba(2, 6, 23, 0.56);
+}
+[data-theme='light'] .el-overlay,
+html.light .el-overlay {
+  background-color: rgba(15, 23, 42, 0.28);
 }
 .el-loading-mask {
   backdrop-filter: blur(4px);
@@ -306,15 +314,6 @@ html.light .el-loading-mask {
 [data-theme='dark'] .el-loading-mask,
 html.dark .el-loading-mask {
   background-color: rgba(9, 13, 22, 0.78) !important;
-}
-.el-overlay {
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
-  background-color: rgba(2, 6, 23, 0.56);
-}
-[data-theme='light'] .el-overlay,
-html.light .el-overlay {
-  background-color: rgba(15, 23, 42, 0.28);
 }
 .el-dialog {
   max-width: calc(100vw - 24px) !important;
@@ -578,6 +577,10 @@ html.dark .el-popper.el-tooltip .el-popper__arrow::before {
   font-size: 15px;
   font-weight: 500;
   color: var(--mf-text-muted) !important;
+  transition: color 0.18s ease;
+}
+.el-tabs__item:hover {
+  color: var(--mf-text-main) !important;
 }
 .el-tabs__item.is-active {
   color: var(--mf-primary) !important;
@@ -585,8 +588,36 @@ html.dark .el-popper.el-tooltip .el-popper__arrow::before {
 }
 .el-tabs__active-bar {
   height: 2.5px !important;
-  background: var(--mf-primary) !important;
+  background: linear-gradient(90deg, var(--mf-primary), var(--mf-accent)) !important;
   border-radius: 2px;
+}
+
+/* Toasts & Notifications */
+.el-message,
+.el-notification {
+  background: var(--el-bg-color-overlay) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--mf-border) !important;
+  border-radius: var(--mf-radius-lg) !important;
+  box-shadow: var(--mf-shadow-lg) !important;
+}
+.el-message .el-message__content,
+.el-notification__title,
+.el-notification__content {
+  color: var(--mf-text-main) !important;
+}
+.el-message--success {
+  border-color: var(--mf-success-border) !important;
+}
+.el-message--error {
+  border-color: var(--mf-danger-border) !important;
+}
+.el-message--warning {
+  border-color: var(--mf-warning-border) !important;
+}
+.el-message--info {
+  border-color: var(--mf-info-border) !important;
 }
 
 /* Radio Button Group (Pills) */

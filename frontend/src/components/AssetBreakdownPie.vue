@@ -9,12 +9,13 @@
       <div v-if="activeItem" class="center-pct tabular-nums">{{ activeItem.pct.toFixed(1) }}%</div>
       <div v-else class="center-sub muted-text">100%</div>
     </div>
-    <el-empty v-if="!hasData" description="暂无资产配置数据" :image-size="64" />
+    <EmptyState v-if="!hasData" compact icon="ph:chart-pie-duotone" title="暂无资产配置数据" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch, computed, nextTick } from 'vue'
+import EmptyState from '@/components/EmptyState.vue'
 import echarts, { type ECharts } from '@/utils/echarts'
 import {
   resolveChartPalette,

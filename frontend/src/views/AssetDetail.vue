@@ -1,5 +1,5 @@
 <template>
-  <div v-loading="loading" class="asset-detail-page">
+  <div v-loading="loading && Boolean(assetDetail)" class="asset-detail-page">
     <PageHeader :title="assetDetail?.name || '资产详情'">
       <template #actions>
         <el-button
@@ -18,22 +18,26 @@
       </template>
     </PageHeader>
 
+    <CardGridSkeleton v-if="loading && !assetDetail" variant="metrics" :count="8" />
+
     <div v-if="assetDetail" class="detail-content">
       <!-- 核心指标卡片 -->
       <div class="metric-grid">
         <div class="metric-card">
           <div class="metric-label">市值</div>
-          <div class="metric-value">
-            {{ formatCurrency(assetDetail.current_value, assetDetail.currency) }}
+          <div class="metric-value tabular-nums mf-amount-mask">
+            {{ formatCurrency(animCurrentValue, assetDetail.currency) }}
           </div>
         </div>
         <div class="metric-card">
           <div class="metric-label">持有份额</div>
-          <div class="metric-value">{{ assetDetail.quantity?.toFixed(4) }}</div>
+          <div class="metric-value tabular-nums mf-amount-mask">
+            {{ assetDetail.quantity?.toFixed(4) }}
+          </div>
         </div>
         <div class="metric-card">
           <div class="metric-label">摊薄成本</div>
-          <div class="metric-value">
+          <div class="metric-value tabular-nums mf-amount-mask">
             {{
               assetDetail.quantity > 0
                 ? (assetDetail.cost_basis / assetDetail.quantity).toFixed(4)
@@ -43,7 +47,9 @@
         </div>
         <div class="metric-card">
           <div class="metric-label">最新净值</div>
-          <div class="metric-value">{{ assetDetail.net_value?.toFixed(4) }}</div>
+          <div class="metric-value tabular-nums mf-amount-mask">
+            {{ assetDetail.net_value?.toFixed(4) }}
+          </div>
         </div>
       </div>
 
@@ -51,8 +57,8 @@
       <div class="metric-grid">
         <div class="metric-card">
           <div class="metric-label">浮动盈亏</div>
-          <div :class="['metric-value', pnlClass(unrealized)]">
-            {{ formatCurrency(unrealized, assetDetail.currency) }}
+          <div :class="['metric-value tabular-nums mf-amount-mask', pnlClass(unrealized)]">
+            {{ formatCurrency(animUnrealized, assetDetail.currency) }}
           </div>
         </div>
         <div class="metric-card">
@@ -178,7 +184,12 @@
             </el-table-column>
             <el-table-column prop="note" label="备注" min-width="120" show-overflow-tooltip />
             <template #empty>
-              <el-empty description="暂无交易流水" :image-size="64" />
+              <EmptyState
+                compact
+                icon="ph:arrows-left-right-duotone"
+                title="暂无交易流水"
+                description="该资产尚无关联的买入、卖出或调账记录"
+              />
             </template>
           </el-table>
         </div>
@@ -193,10 +204,14 @@
       show-icon
     />
 
-    <div v-else-if="!loading" class="mf-empty-state">
-      <div class="mf-empty-circle"></div>
-      <p>资产不存在</p>
-    </div>
+    <EmptyState
+      v-else-if="!loading"
+      icon="ph:magnifying-glass-duotone"
+      title="资产不存在"
+      description="该资产可能已被删除，或不属于当前账本"
+    >
+      <el-button @click="$router.push('/assets')">返回资产列表</el-button>
+    </EmptyState>
   </div>
 </template>
 
@@ -210,11 +225,14 @@ import { useDataRefresh } from '@/composables/useDataRefresh'
 import { assetsApi } from '@/api/assets'
 import { marketApi } from '@/api/market'
 import PageHeader from '@/components/PageHeader.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 import AssetPriceLine from '@/components/AssetPriceLine.vue'
 import IntervalReturnTabs from '@/components/IntervalReturnTabs.vue'
 import HoldingsDailyPnlPanel from '@/components/HoldingsDailyPnlPanel.vue'
 import { formatCurrency, formatSigned } from '@/utils/format'
 import { formatDailyPnlPct, openingDayTooltip } from '@/utils/daily-pnl-display'
+import { useCountUp } from '@/composables/useCountUp'
 import { isNetworkError } from '@/utils/http'
 import type { AssetDetailResponse, PriceHistoryItem } from '@/types'
 
@@ -231,6 +249,9 @@ const unrealized = computed(() => {
   if (!assetDetail.value) return 0
   return assetDetail.value.current_value - assetDetail.value.cost_basis
 })
+
+const animCurrentValue = useCountUp(() => assetDetail.value?.current_value ?? 0)
+const animUnrealized = useCountUp(() => unrealized.value)
 
 const unrealizedPct = computed(() => {
   if (!assetDetail.value || assetDetail.value.cost_basis <= 0) return 0
@@ -384,11 +405,18 @@ onBeforeUnmount(() => {
 
 .metric-card {
   min-width: 0;
-  background: var(--mf-surface-muted);
+  background: var(--mf-surface-card);
   border: 1px solid var(--mf-border);
-  border-radius: var(--mf-radius-md);
-  padding: 10px 14px;
+  border-radius: var(--mf-radius-lg);
+  padding: 14px 18px;
+  box-shadow: var(--mf-shadow-sm);
   box-sizing: border-box;
+  transition: var(--mf-transition);
+}
+
+.metric-card:hover {
+  border-color: var(--mf-border-hover);
+  box-shadow: var(--mf-shadow-md);
 }
 
 .metric-label {
@@ -400,7 +428,7 @@ onBeforeUnmount(() => {
 .metric-value {
   font-size: 18px;
   font-weight: 700;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--mf-font-mono);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -471,29 +499,6 @@ onBeforeUnmount(() => {
 
 .chart-container {
   height: 220px;
-}
-
-.mf-empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 60px 24px;
-  gap: 16px;
-}
-
-.mf-empty-circle {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 30% 30%, var(--mf-primary-light), var(--mf-accent-light));
-  border: 1px solid var(--mf-primary-border);
-}
-
-.mf-empty-state p {
-  color: var(--mf-text-muted);
-  font-size: 13px;
-  margin: 0;
 }
 
 .txn-table-wrap {

@@ -1,12 +1,13 @@
 <template>
   <div class="holdings-pie-wrap">
     <div v-if="hasData" ref="chartRef" class="holdings-pie-chart" />
-    <el-empty v-else description="暂无资产配置数据" :image-size="64" />
+    <EmptyState v-else compact icon="ph:chart-pie-slice-duotone" title="暂无资产配置数据" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import EmptyState from '@/components/EmptyState.vue'
 import echarts, { type ECharts } from '@/utils/echarts'
 import { resolveChartPalette, useChartThemeSync, seriesColor } from '@/utils/echarts-theme'
 import { useDisplaySettingsStore } from '@/stores/display-settings'

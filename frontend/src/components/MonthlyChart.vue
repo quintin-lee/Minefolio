@@ -6,12 +6,13 @@
       class="chart-canvas"
       :style="{ minHeight: props.minHeight }"
     ></div>
-    <el-empty v-else description="本月暂无收支数据" :image-size="64" />
+    <EmptyState v-else compact icon="ph:chart-bar-duotone" title="本月暂无收支数据" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, ref, onMounted, onUnmounted, watch } from 'vue'
+import EmptyState from '@/components/EmptyState.vue'
 import echarts, { type ECharts } from '@/utils/echarts'
 import { resolveChartPalette, shade, useChartThemeSync } from '@/utils/echarts-theme'
 import { useDisplaySettingsStore } from '@/stores/display-settings'

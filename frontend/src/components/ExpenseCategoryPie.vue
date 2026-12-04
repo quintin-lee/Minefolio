@@ -1,11 +1,12 @@
 <template>
   <div class="expense-pie-wrap">
     <div v-if="hasData" ref="chartRef" style="height: 100%; min-height: 280px; width: 100%"></div>
-    <el-empty v-else description="暂无分类支出数据" :image-size="64" />
+    <EmptyState v-else compact icon="ph:chart-donut-duotone" title="暂无分类支出数据" />
   </div>
 </template>
 <script setup lang="ts">
 import { computed, nextTick, ref, onMounted, onUnmounted, watch } from 'vue'
+import EmptyState from '@/components/EmptyState.vue'
 import echarts, { type ECharts } from '@/utils/echarts'
 import { resolveChartPalette, useChartThemeSync } from '@/utils/echarts-theme'
 import { useDisplaySettingsStore } from '@/stores/display-settings'

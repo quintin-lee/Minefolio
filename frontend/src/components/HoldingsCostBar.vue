@@ -1,12 +1,13 @@
 <template>
   <div class="holdings-bar-wrap">
     <div v-if="hasData" ref="chartRef" class="holdings-bar-chart" />
-    <el-empty v-else description="暂无成本与市值对比数据" :image-size="64" />
+    <EmptyState v-else compact icon="ph:chart-bar-duotone" title="暂无成本与市值对比数据" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import EmptyState from '@/components/EmptyState.vue'
 import echarts, { type ECharts } from '@/utils/echarts'
 import { resolveChartPalette, useChartThemeSync } from '@/utils/echarts-theme'
 import { useDisplaySettingsStore } from '@/stores/display-settings'
