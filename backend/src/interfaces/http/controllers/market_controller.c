@@ -441,6 +441,8 @@ api_market_backfill_single(csilk_ctx_t* c)
     mf_async_task_respond_submitted(c, task_id, "market_backfill_single", deduplicated, NULL);
 }
 
+extern void api_market_correct_price_single(csilk_ctx_t* c);
+
 void
 api_market_correct_price_single(csilk_ctx_t* c)
 {
