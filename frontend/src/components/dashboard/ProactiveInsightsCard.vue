@@ -334,7 +334,8 @@ onMounted(() => {
 }
 
 .panel-title {
-  font-size: 14px;
+  font-family: var(--mf-font-serif);
+  font-size: 15px;
   font-weight: 600;
   color: var(--mf-text-main);
 }
@@ -347,13 +348,15 @@ onMounted(() => {
 }
 
 .sev-pill.is-critical {
-  background: var(--el-color-danger-light-9);
-  color: var(--el-color-danger);
+  background: var(--mf-danger-light);
+  color: var(--mf-danger);
+  border: 1px solid var(--mf-danger-border);
 }
 
 .sev-pill.is-warning {
-  background: var(--el-color-warning-light-9);
-  color: var(--el-color-warning-dark-2);
+  background: var(--mf-warning-light);
+  color: var(--mf-warning);
+  border: 1px solid var(--mf-warning-border);
 }
 
 .insights-grid {

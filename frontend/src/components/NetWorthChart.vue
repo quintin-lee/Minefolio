@@ -291,7 +291,8 @@ function handleExport(cmd: string) {
 :deep(.pill-radio-group .el-radio-button__original-radio:checked + .el-radio-button__inner) {
   background: var(--mf-primary) !important;
   border-color: var(--mf-primary) !important;
-  color: #ffffff !important;
+  color: var(--mf-on-primary) !important;
+  font-weight: 600;
   box-shadow: none !important;
 }
 </style>

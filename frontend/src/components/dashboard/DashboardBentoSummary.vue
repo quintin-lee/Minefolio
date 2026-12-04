@@ -283,7 +283,7 @@ const emit = defineEmits<{
 .hero-badge {
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   padding: 2px 8px;
   border-radius: var(--mf-radius-pill);
   background: var(--mf-primary-light);
@@ -292,9 +292,10 @@ const emit = defineEmits<{
 }
 
 .hero-label {
-  font-size: 14px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: var(--mf-text-regular);
+  letter-spacing: 0.04em;
+  color: var(--mf-text-muted);
 }
 
 .trend-capsule {
@@ -506,6 +507,7 @@ const emit = defineEmits<{
 
 .sub-title {
   font-size: 12px;
+  letter-spacing: 0.02em;
   color: var(--mf-text-muted);
   font-weight: 500;
 }

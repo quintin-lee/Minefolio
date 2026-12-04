@@ -512,7 +512,7 @@ async function handleCommand(cmd: string) {
   font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.6px;
+  letter-spacing: 0.08em;
   color: var(--mf-text-placeholder);
   padding: 10px 12px 4px;
   line-height: 14px;
@@ -564,11 +564,11 @@ async function handleCommand(cmd: string) {
   content: '';
   position: absolute;
   left: 0;
-  top: 20%;
-  height: 60%;
-  width: 3px;
+  top: 22%;
+  height: 56%;
+  width: 2px;
   background: var(--mf-primary);
-  border-radius: 0 3px 3px 0;
+  border-radius: 0 2px 2px 0;
 }
 
 .sidebar-menu.el-menu--collapse {
@@ -653,10 +653,11 @@ async function handleCommand(cmd: string) {
   padding: 0 14px;
   height: 34px;
   background: var(--mf-primary) !important;
+  color: var(--mf-on-primary) !important;
   border: none !important;
   box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+    0 1px 2px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
   transition: var(--mf-transition) !important;
 }
 .quick-add-btn:hover {
@@ -778,13 +779,13 @@ async function handleCommand(cmd: string) {
   height: 30px;
   border-radius: 50%;
   background: linear-gradient(135deg, var(--mf-primary) 0%, var(--mf-accent) 100%);
-  color: white;
+  color: var(--mf-on-primary);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-weight: 600;
+  font-weight: 700;
   font-size: 13px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 .username {
   font-weight: 500;
@@ -806,7 +807,7 @@ async function handleCommand(cmd: string) {
   overflow-y: auto;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+  scrollbar-color: rgba(142, 135, 123, 0.42) transparent;
   display: flex;
   flex-direction: column;
 }

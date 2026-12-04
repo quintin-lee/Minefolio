@@ -38,8 +38,8 @@ function goHome() {
   min-height: 100dvh;
   background-color: var(--mf-background);
   background-image:
-    radial-gradient(circle at 30% 25%, rgba(var(--mf-primary-rgb), 0.14), transparent 50%),
-    radial-gradient(circle at 75% 75%, rgba(var(--mf-accent-rgb), 0.1), transparent 50%);
+    radial-gradient(circle at 30% 25%, rgba(var(--mf-primary-rgb), 0.09), transparent 50%),
+    radial-gradient(circle at 75% 75%, rgba(var(--mf-accent-rgb), 0.06), transparent 50%);
   color: var(--mf-text-main);
   padding: 24px;
 }
@@ -99,7 +99,8 @@ function goHome() {
 }
 
 .error-title {
-  font-size: 20px;
+  font-family: var(--mf-font-serif);
+  font-size: 22px;
   font-weight: 600;
   margin: 0 0 10px;
 }

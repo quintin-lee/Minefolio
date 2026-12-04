@@ -155,13 +155,9 @@ async function handleSubmit() {
   justify-content: center;
   padding: 16px;
   box-sizing: border-box;
-  background: linear-gradient(135deg, #060b18 0%, #0a1628 50%, #0d1f3c 100%);
+  background-color: var(--mf-background);
   position: relative;
   overflow: hidden;
-}
-[data-theme='light'] .setup-container,
-html.light .setup-container {
-  background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 55%, #eef2ff 100%);
 }
 .setup-overlay {
   position: absolute;
@@ -170,9 +166,23 @@ html.light .setup-container {
   width: 100%;
   height: 100%;
   background:
-    radial-gradient(circle at top right, rgba(var(--mf-primary-rgb), 0.1), transparent 40%),
-    radial-gradient(circle at bottom left, var(--mf-violet-light), transparent 40%);
+    radial-gradient(
+      ellipse 65% 45% at 50% -8%,
+      rgba(var(--mf-primary-rgb), 0.12) 0%,
+      transparent 70%
+    ),
+    radial-gradient(circle at 88% 86%, rgba(var(--mf-accent-rgb), 0.08) 0%, transparent 50%);
   pointer-events: none;
+}
+[data-theme='light'] .setup-overlay,
+html.light .setup-overlay {
+  background:
+    radial-gradient(
+      ellipse 65% 45% at 50% -8%,
+      rgba(var(--mf-primary-rgb), 0.07) 0%,
+      transparent 70%
+    ),
+    radial-gradient(circle at 88% 86%, rgba(var(--mf-accent-rgb), 0.05) 0%, transparent 50%);
 }
 .setup-card {
   position: relative;
@@ -241,12 +251,11 @@ html.light .setup-container {
 }
 .app-title {
   margin: 0;
+  font-family: var(--mf-font-serif);
   font-size: 28px;
-  font-weight: 700;
-  background: linear-gradient(to right, var(--mf-primary), var(--mf-accent));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  letter-spacing: 1px;
+  font-weight: 600;
+  color: var(--mf-text-main);
+  letter-spacing: -0.02em;
 }
 .subtitle {
   margin: 8px 0 0;
@@ -257,16 +266,17 @@ html.light .setup-container {
   margin-top: 20px;
 }
 :deep(.el-form-item__label) {
-  color: var(--mf-text-main);
+  color: var(--mf-text-regular);
   font-weight: 500;
+  font-size: 13px;
 }
 :deep(.el-input__wrapper) {
-  background-color: var(--mf-surface-muted) !important;
-  box-shadow: 0 0 0 1px var(--mf-primary-light) inset !important;
+  background-color: var(--mf-surface-blank) !important;
+  box-shadow: 0 0 0 1px var(--mf-border) inset !important;
 }
 :deep(.el-input__wrapper.is-focus) {
   box-shadow:
-    0 0 0 1px var(--mf-primary) inset,
+    0 0 0 1.5px var(--mf-primary) inset,
     var(--mf-shadow-glow) !important;
 }
 :deep(.el-input__inner) {
@@ -279,18 +289,14 @@ html.light .setup-container {
 .submit-btn {
   width: 100%;
   height: 44px;
-  font-size: 16px;
-  border-radius: 8px;
-  letter-spacing: 1px;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: var(--mf-radius-md);
 }
 
 :deep(.el-divider__text) {
   color: var(--mf-text-muted);
   font-size: 13px;
   background: transparent !important;
-}
-:deep(.el-form-item__label) {
-  color: var(--mf-text-regular);
-  font-size: 13px;
 }
 </style>

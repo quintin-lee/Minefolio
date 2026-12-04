@@ -359,7 +359,7 @@ function executeSelected() {
 .command-palette-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(2, 6, 23, 0.56);
+  background: rgba(8, 7, 6, 0.62);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   z-index: var(--mf-z-command, 3000);
@@ -372,7 +372,7 @@ function executeSelected() {
 
 [data-theme='light'] .command-palette-backdrop,
 html.light .command-palette-backdrop {
-  background: rgba(15, 23, 42, 0.28);
+  background: rgba(26, 24, 21, 0.28);
 }
 
 .command-palette-dialog {
@@ -480,7 +480,7 @@ html.light .command-palette-backdrop {
   text-transform: uppercase;
   color: var(--mf-text-muted);
   padding: 6px 10px;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.08em;
 }
 
 .command-item {

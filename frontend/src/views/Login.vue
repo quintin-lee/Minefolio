@@ -354,11 +354,10 @@ onBeforeUnmount(() => {
   background:
     radial-gradient(
       ellipse 65% 45% at 50% -8%,
-      rgba(var(--mf-primary-rgb), 0.18) 0%,
+      rgba(var(--mf-primary-rgb), 0.12) 0%,
       transparent 70%
     ),
-    radial-gradient(circle at 88% 86%, rgba(var(--mf-accent-rgb), 0.12) 0%, transparent 50%),
-    radial-gradient(circle at 12% 82%, var(--mf-info-light) 0%, transparent 45%);
+    radial-gradient(circle at 88% 86%, rgba(var(--mf-accent-rgb), 0.08) 0%, transparent 50%);
 }
 
 :global([data-theme='light']) .login-ambient,
@@ -366,10 +365,10 @@ onBeforeUnmount(() => {
   background:
     radial-gradient(
       ellipse 65% 45% at 50% -8%,
-      rgba(var(--mf-primary-rgb), 0.09) 0%,
+      rgba(var(--mf-primary-rgb), 0.07) 0%,
       transparent 70%
     ),
-    radial-gradient(circle at 88% 86%, rgba(var(--mf-accent-rgb), 0.06) 0%, transparent 50%);
+    radial-gradient(circle at 88% 86%, rgba(var(--mf-accent-rgb), 0.05) 0%, transparent 50%);
 }
 
 .login-top-bar {
@@ -431,8 +430,9 @@ onBeforeUnmount(() => {
 
 .app-title {
   margin: 0;
-  font-size: 26px;
-  font-weight: 700;
+  font-family: var(--mf-font-serif);
+  font-size: 28px;
+  font-weight: 600;
   color: var(--mf-text-main);
   letter-spacing: -0.02em;
 }

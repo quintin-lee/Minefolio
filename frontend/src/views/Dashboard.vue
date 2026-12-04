@@ -303,7 +303,8 @@ const {
   :deep(.el-radio-button__original-radio:checked + .el-radio-button__inner) {
   background: var(--mf-primary) !important;
   border-color: var(--mf-primary) !important;
-  color: #ffffff !important;
+  color: var(--mf-on-primary) !important;
+  font-weight: 600;
   box-shadow: none !important;
 }
 
@@ -363,7 +364,8 @@ const {
 }
 
 .header-title {
-  font-size: 14px;
+  font-family: var(--mf-font-serif);
+  font-size: 16px;
   font-weight: 600;
   color: var(--mf-text-main);
 }

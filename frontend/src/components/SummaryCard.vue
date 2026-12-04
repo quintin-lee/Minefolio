@@ -121,22 +121,22 @@ const badgeArrow = computed(() => {
   border-radius: 50%;
   filter: blur(36px);
   pointer-events: none;
-  opacity: 0.16;
+  opacity: 0.1;
   transition: opacity 0.25s ease;
 }
 
 .summary-card:hover .card-glow-mesh {
-  opacity: 0.28;
+  opacity: 0.18;
 }
 
 [data-theme='light'] .card-glow-mesh,
 html.light .card-glow-mesh {
-  opacity: 0.1;
+  opacity: 0.06;
 }
 
 [data-theme='light'] .summary-card:hover .card-glow-mesh,
 html.light .summary-card:hover .card-glow-mesh {
-  opacity: 0.18;
+  opacity: 0.12;
 }
 
 .glow-neutral {
@@ -173,7 +173,7 @@ html.light .summary-card:hover .card-glow-mesh {
 }
 
 .summary-label {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--mf-text-muted);
   font-weight: 500;
   letter-spacing: 0.02em;

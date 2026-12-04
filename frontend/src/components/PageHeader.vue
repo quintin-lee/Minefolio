@@ -71,11 +71,10 @@ defineProps<{
 }
 
 .title-accent {
-  width: 4px;
+  width: 3px;
   height: 18px;
   background: linear-gradient(180deg, var(--mf-primary) 0%, var(--mf-accent) 100%);
   border-radius: 2px;
-  box-shadow: 0 0 8px rgba(var(--mf-primary-rgb), 0.45);
   flex-shrink: 0;
 }
 
@@ -97,12 +96,13 @@ defineProps<{
 }
 
 .mf-page-title {
-  font-size: 20px;
-  font-weight: 700;
+  font-family: var(--mf-font-serif);
+  font-size: 24px;
+  font-weight: 600;
   color: var(--mf-text-main);
   margin: 0;
-  letter-spacing: -0.3px;
-  line-height: 1.3;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
