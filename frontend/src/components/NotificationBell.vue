@@ -229,18 +229,18 @@ onBeforeUnmount(() => {
   justify-content: center;
   width: 34px;
   height: 34px;
-  border-radius: 8px;
-  border: 1px solid var(--mf-border, var(--el-border-color-lighter));
-  background: var(--mf-surface, var(--el-bg-color));
-  color: var(--el-text-color-regular);
+  border-radius: var(--mf-radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--mf-text-muted);
   cursor: pointer;
-  transition: all 0.18s ease;
+  transition: var(--mf-transition);
 }
 
 .bell-trigger:hover {
-  color: var(--el-color-primary);
-  border-color: var(--el-color-primary-light-5);
-  background: var(--el-color-primary-light-9);
+  color: var(--mf-primary);
+  border-color: var(--mf-border);
+  background: var(--mf-surface-hover);
 }
 
 .bell-icon {

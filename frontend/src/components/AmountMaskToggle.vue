@@ -35,9 +35,9 @@ function toggle() {
   width: 34px;
   height: 34px;
   border-radius: var(--mf-radius-md);
-  background: var(--mf-surface-muted);
-  border: 1px solid var(--mf-border);
-  color: var(--mf-text-regular);
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--mf-text-muted);
   cursor: pointer;
   transition: var(--mf-transition);
   padding: 0;
@@ -46,10 +46,8 @@ function toggle() {
 
 .amount-toggle-btn:hover {
   background: var(--mf-surface-hover);
-  border-color: var(--mf-border-hover);
+  border-color: var(--mf-border);
   color: var(--mf-primary);
-  transform: translateY(-1px);
-  box-shadow: var(--mf-shadow-sm);
 }
 
 .amount-icon {
@@ -58,6 +56,6 @@ function toggle() {
 }
 
 .amount-toggle-btn:hover .amount-icon {
-  transform: scale(1.1);
+  transform: scale(1.06);
 }
 </style>

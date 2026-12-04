@@ -144,17 +144,15 @@ const parsedSize = computed(() => {
 }
 
 .logo-title {
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 700;
-  letter-spacing: 0.8px;
-  background: linear-gradient(135deg, var(--mf-primary, #00d4ff) 0%, #a78bfa 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  letter-spacing: -0.02em;
+  color: var(--mf-text-main);
   font-family: inherit;
 }
 
 .app-logo.is-animated:hover .app-logo-icon {
-  transform: translateY(-2px) scale(1.06);
-  filter: drop-shadow(0 4px 12px rgba(0, 212, 255, 0.35));
+  transform: translateY(-1px) scale(1.04);
+  filter: drop-shadow(0 4px 10px rgba(59, 130, 246, 0.22));
 }
 </style>

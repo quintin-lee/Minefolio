@@ -38,9 +38,9 @@ function toggleTheme() {
   width: 34px;
   height: 34px;
   border-radius: var(--mf-radius-md);
-  background: var(--mf-surface-muted);
-  border: 1px solid var(--mf-border);
-  color: var(--mf-text-regular);
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--mf-text-muted);
   cursor: pointer;
   transition: var(--mf-transition);
   padding: 0;
@@ -49,18 +49,16 @@ function toggleTheme() {
 
 .theme-toggle-btn:hover {
   background: var(--mf-surface-hover);
-  border-color: var(--mf-border-hover);
+  border-color: var(--mf-border);
   color: var(--mf-primary);
-  transform: translateY(-1px);
-  box-shadow: var(--mf-shadow-sm);
 }
 
 .theme-icon {
   font-size: 17px;
-  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .theme-toggle-btn:hover .theme-icon {
-  transform: rotate(15deg) scale(1.1);
+  transform: rotate(12deg) scale(1.06);
 }
 </style>

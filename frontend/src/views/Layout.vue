@@ -184,9 +184,12 @@
             </el-button>
           </el-tooltip>
           <LedgerSelector />
-          <NotificationBell />
-          <AmountMaskToggle />
-          <ThemeToggle />
+          <span class="header-divider" aria-hidden="true" />
+          <div class="header-utility-group">
+            <NotificationBell />
+            <AmountMaskToggle />
+            <ThemeToggle />
+          </div>
           <el-dropdown trigger="click" @command="handleCommand">
             <div class="user-profile">
               <div class="avatar-circle">
@@ -460,15 +463,13 @@ async function handleCommand(cmd: string) {
   --mf-sidebar-width: 64px;
 }
 .aside {
-  background: linear-gradient(
-    180deg,
-    var(--mf-background) 0%,
-    color-mix(in srgb, var(--mf-background) 70%, var(--mf-primary)) 100%
-  );
+  background:
+    radial-gradient(circle at 0% 0%, var(--mf-primary-light), transparent 42%),
+    var(--mf-background-elevated);
+  border-right: 1px solid var(--mf-border);
   height: 100%;
   min-height: 0;
   overflow-y: auto;
-  box-shadow: var(--mf-shadow-md);
   z-index: 10;
   display: flex;
   flex-direction: column;
@@ -498,7 +499,7 @@ async function handleCommand(cmd: string) {
   padding: 0 20px;
   cursor: pointer;
   color: var(--mf-text-main);
-  border-bottom: 1px solid var(--mf-border);
+  border-bottom: 1px solid var(--mf-border-subtle);
   transition: padding 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .sidebar-menu {
@@ -529,10 +530,6 @@ async function handleCommand(cmd: string) {
   font-weight: 500;
   transition: var(--mf-transition);
 }
-.sidebar-menu :deep(.el-menu-item .el-icon) {
-  font-size: 18px;
-  margin-right: 10px;
-}
 .sidebar-menu :deep(.nav-icon) {
   font-size: 19px;
   margin-right: 12px;
@@ -546,13 +543,12 @@ async function handleCommand(cmd: string) {
 }
 .sidebar-menu :deep(.el-menu-item:hover .nav-icon) {
   opacity: 1;
-  transform: scale(1.12);
+  transform: scale(1.05);
   color: var(--mf-primary);
 }
 .sidebar-menu :deep(.el-menu-item.is-active .nav-icon) {
   opacity: 1;
   color: var(--mf-primary);
-  filter: drop-shadow(0 0 6px var(--mf-primary-light));
 }
 .sidebar-menu :deep(.el-menu-item:hover) {
   color: var(--mf-text-main);
@@ -568,11 +564,11 @@ async function handleCommand(cmd: string) {
   content: '';
   position: absolute;
   left: 0;
-  top: 15%;
-  height: 70%;
+  top: 20%;
+  height: 60%;
   width: 3px;
   background: var(--mf-primary);
-  border-radius: 0 2px 2px 0;
+  border-radius: 0 3px 3px 0;
 }
 
 .sidebar-menu.el-menu--collapse {
@@ -586,10 +582,6 @@ async function handleCommand(cmd: string) {
 }
 .sidebar-menu.el-menu--collapse :deep(.nav-icon) {
   margin-right: 0;
-}
-.sidebar-menu.el-menu--collapse :deep(.el-menu-item.is-active::before) {
-  left: 0;
-  width: 3px;
 }
 
 @media (max-height: 780px) {
@@ -624,7 +616,6 @@ async function handleCommand(cmd: string) {
   align-items: center;
   justify-content: space-between;
   padding: 0 28px;
-  box-shadow: var(--mf-shadow-sm);
   border-bottom: 1px solid var(--mf-border);
   z-index: 5;
 }
@@ -635,7 +626,23 @@ async function handleCommand(cmd: string) {
 .header-right {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+}
+.header-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--mf-border);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+.header-utility-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--mf-radius-md);
+  background: var(--mf-surface-muted);
+  border: 1px solid var(--mf-border-subtle);
 }
 .quick-add-btn {
   display: inline-flex;
@@ -645,17 +652,16 @@ async function handleCommand(cmd: string) {
   border-radius: var(--mf-radius-md);
   padding: 0 14px;
   height: 34px;
-  background: linear-gradient(
-    135deg,
-    var(--mf-primary) 0%,
-    var(--mf-primary-hover) 100%
-  ) !important;
+  background: var(--mf-primary) !important;
   border: none !important;
-  box-shadow: 0 2px 10px rgba(59, 130, 246, 0.35) !important;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
   transition: var(--mf-transition) !important;
 }
 .quick-add-btn:hover {
-  box-shadow: 0 4px 16px rgba(59, 130, 246, 0.5) !important;
+  background: var(--mf-primary-hover) !important;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25) !important;
   transform: translateY(-1px);
 }
 .quick-add-btn:active {
@@ -673,15 +679,15 @@ async function handleCommand(cmd: string) {
   border-radius: var(--mf-radius-md);
   cursor: pointer;
   color: var(--mf-text-muted);
-  margin-right: 14px;
+  margin-right: 12px;
   transition: var(--mf-transition);
-  background: var(--mf-surface-muted);
-  border: 1px solid var(--mf-border);
+  background: transparent;
+  border: 1px solid transparent;
 }
 .collapse-btn:hover {
   color: var(--mf-primary);
   background: var(--mf-surface-hover);
-  border-color: var(--mf-border-hover);
+  border-color: var(--mf-border);
 }
 .collapse-icon {
   font-size: 19px;
@@ -715,19 +721,19 @@ async function handleCommand(cmd: string) {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: var(--mf-surface-muted);
-  border: 1px solid var(--mf-border-subtle);
+  background: var(--mf-surface-blank);
+  border: 1px solid var(--mf-border);
   border-radius: var(--mf-radius-md);
-  padding: 5px 10px;
+  padding: 6px 10px;
   cursor: pointer;
   margin-left: 16px;
-  transition: all 0.15s ease;
+  transition: var(--mf-transition);
   user-select: none;
-  min-width: 0;
+  min-width: 168px;
   flex-shrink: 1;
 }
 .search-command-btn:hover {
-  border-color: var(--mf-primary);
+  border-color: var(--mf-border-hover);
   background: var(--mf-surface-hover);
 }
 .search-btn-icon {
@@ -741,15 +747,16 @@ async function handleCommand(cmd: string) {
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+  flex: 1;
 }
 .shortcut-key {
   white-space: nowrap;
   font-size: 10px;
   font-family: var(--mf-font-mono);
   background: var(--mf-surface-card);
-  border: 1px solid var(--mf-border-subtle);
+  border: 1px solid var(--mf-border);
   padding: 1px 5px;
-  border-radius: 3px;
+  border-radius: 4px;
   color: var(--mf-text-muted);
 }
 .user-profile {
@@ -767,8 +774,8 @@ async function handleCommand(cmd: string) {
   border-color: var(--mf-border);
 }
 .avatar-circle {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   background: linear-gradient(135deg, var(--mf-primary) 0%, var(--mf-accent) 100%);
   color: white;
@@ -776,8 +783,8 @@ async function handleCommand(cmd: string) {
   align-items: center;
   justify-content: center;
   font-weight: 600;
-  font-size: 14px;
-  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.35);
+  font-size: 13px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
 }
 .username {
   font-weight: 500;
@@ -792,8 +799,7 @@ async function handleCommand(cmd: string) {
   color: var(--mf-danger);
 }
 .main {
-  padding: 24px 28px;
-  padding-bottom: 28px;
+  padding: 24px 28px 28px;
   background-color: var(--mf-background);
   flex: 1 1 0%;
   min-height: 0;
@@ -815,13 +821,13 @@ async function handleCommand(cmd: string) {
 }
 .fade-transform-enter-active {
   transition:
-    opacity 0.12s cubic-bezier(0.4, 0, 0.2, 1),
-    transform 0.12s cubic-bezier(0.4, 0, 0.2, 1);
+    opacity 0.12s ease,
+    transform 0.12s ease;
 }
 .fade-transform-leave-active {
   transition:
-    opacity 0.08s cubic-bezier(0.4, 0, 0.2, 1),
-    transform 0.08s cubic-bezier(0.4, 0, 0.2, 1);
+    opacity 0.08s ease,
+    transform 0.08s ease;
 }
 .fade-transform-enter-from {
   opacity: 0;
@@ -830,14 +836,6 @@ async function handleCommand(cmd: string) {
 .fade-transform-leave-to {
   opacity: 0;
   transform: translateY(-4px);
-}
-.page-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 200px;
-  color: #64748b;
-  font-size: 14px;
 }
 
 .hamburger {
@@ -865,6 +863,7 @@ async function handleCommand(cmd: string) {
     display: none;
   }
   .search-command-btn {
+    min-width: 0;
     padding: 6px 8px;
     margin-left: 12px;
   }
@@ -875,10 +874,13 @@ async function handleCommand(cmd: string) {
   .layout-container.is-sidebar-collapsed {
     --mf-sidebar-width: 0px;
   }
-  .search-command-btn {
-    display: none;
-  }
-  .quick-add-btn span {
+  .search-command-btn,
+  .quick-add-btn span,
+  .breadcrumb-group,
+  .breadcrumb-sep,
+  .header-divider,
+  .collapse-btn,
+  .username {
     display: none;
   }
   .quick-add-btn {
@@ -890,10 +892,6 @@ async function handleCommand(cmd: string) {
   }
   .header-right {
     gap: 6px;
-  }
-  .breadcrumb-group,
-  .breadcrumb-sep {
-    display: none;
   }
   .page-title {
     font-size: 15px;
@@ -920,9 +918,6 @@ async function handleCommand(cmd: string) {
   .aside.is-open {
     left: 0;
   }
-  .collapse-btn {
-    display: none;
-  }
   .hamburger {
     display: flex;
     align-items: center;
@@ -933,9 +928,6 @@ async function handleCommand(cmd: string) {
   }
   .header {
     padding: 0 16px;
-  }
-  .username {
-    display: none;
   }
 }
 
@@ -949,12 +941,17 @@ async function handleCommand(cmd: string) {
   animation: fadeIn 0.2s ease;
 }
 
-.copilot-toggle-btn.is-active {
-  color: var(--el-color-primary);
-  border-color: var(--el-color-primary-light-5);
-  background: var(--el-color-primary-light-9);
+.copilot-toggle-btn {
+  height: 34px;
+  padding: 0 12px;
+  gap: 5px;
+  background: var(--mf-surface-muted);
 }
-
+.copilot-toggle-btn.is-active {
+  color: var(--mf-primary);
+  border-color: var(--mf-primary-border);
+  background: var(--mf-primary-light);
+}
 .copilot-toggle-btn.is-streaming {
   animation: copilotPulse 1.6s ease-in-out infinite;
 }
