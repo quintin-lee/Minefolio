@@ -40,6 +40,10 @@ export default defineConfig({
     },
   },
   build: {
+    // Hashed bundles live under /static/, NOT Vite's default /assets/: the SPA owns the
+    // /assets and /assets/:id routes, and a real dist/assets/ directory made nginx / csilk
+    // answer page refreshes with 403 (directory) or 404 instead of index.html.
+    assetsDir: 'static',
     rollupOptions: {
       output: {
         manualChunks(id) {
