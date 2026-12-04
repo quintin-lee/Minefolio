@@ -166,7 +166,7 @@ function updateChart() {
       splitLine: {
         lineStyle: {
           type: 'dashed',
-          color: P.isLight ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.04)',
+          color: P.grid,
         },
       },
       axisLabel: {

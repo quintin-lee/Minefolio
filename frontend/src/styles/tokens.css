@@ -78,6 +78,19 @@
   --mf-loss-light: rgba(16, 185, 129, 0.14);
   --mf-loss-border: rgba(16, 185, 129, 0.3);
 
+  /* Chart Tokens (categorical series + grid lines, consumed by echarts-theme.ts) */
+  --mf-chart-1: #3b82f6;
+  --mf-chart-2: #10b981;
+  --mf-chart-3: #f59e0b;
+  --mf-chart-4: #6366f1;
+  --mf-chart-5: #ec4899;
+  --mf-chart-6: #14b8a6;
+  --mf-chart-7: #8b5cf6;
+  --mf-chart-8: #0ea5e9;
+  --mf-chart-9: #fb923c;
+  --mf-chart-10: #94a3b8;
+  --mf-chart-grid: rgba(255, 255, 255, 0.05);
+
   /* Spacing Scale (theme-independent) */
   --mf-spacing-xs: 4px;
   --mf-spacing-sm: 8px;
@@ -306,6 +319,19 @@
   --mf-loss-light: rgba(5, 150, 105, 0.1);
   --mf-loss-border: rgba(5, 150, 105, 0.25);
 
+  /* Chart Tokens (deeper hues for contrast on light surfaces) */
+  --mf-chart-1: #2563eb;
+  --mf-chart-2: #059669;
+  --mf-chart-3: #d97706;
+  --mf-chart-4: #4f46e5;
+  --mf-chart-5: #db2777;
+  --mf-chart-6: #0d9488;
+  --mf-chart-7: #7c3aed;
+  --mf-chart-8: #0284c7;
+  --mf-chart-9: #ea580c;
+  --mf-chart-10: #64748b;
+  --mf-chart-grid: rgba(15, 23, 42, 0.06);
+
   /* Borders & Dividers */
   --mf-border: #e2e8f0;
   --mf-border-subtle: #edf2f7;
@@ -431,4 +457,3 @@
   --el-menu-active-color: var(--mf-primary);
   --el-menu-hover-bg-color: var(--mf-primary-light);
 }
-

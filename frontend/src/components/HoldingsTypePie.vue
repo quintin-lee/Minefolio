@@ -8,7 +8,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import echarts, { type ECharts } from '@/utils/echarts'
-import { resolveChartPalette, useChartThemeSync } from '@/utils/echarts-theme'
+import { resolveChartPalette, useChartThemeSync, seriesColor } from '@/utils/echarts-theme'
 import { useDisplaySettingsStore } from '@/stores/display-settings'
 
 export interface HoldingsPieDatum {
@@ -30,12 +30,8 @@ const TYPE_LABELS: Record<string, string> = {
   bond: '债券',
   crypto: '加密货币',
 }
-const TYPE_COLORS: Record<string, string> = {
-  stock: '#3b82f6',
-  fund: '#10b981',
-  bond: '#f59e0b',
-  crypto: '#f43f5e',
-}
+/** Series slot per raw asset_type, so a type keeps the same color across charts. */
+const TYPE_SERIES_INDEX: Record<string, number> = { stock: 0, fund: 1, bond: 2, crypto: 4 }
 
 function updateChart() {
   if (!chart) return
@@ -61,7 +57,7 @@ function updateChart() {
         data: props.data.map((d) => ({
           name: TYPE_LABELS[d.name] ?? d.name, // 仅展示用本地化
           value: d.value,
-          itemStyle: { color: TYPE_COLORS[d.name] ?? '#94a3b8' }, // 颜色按原始 asset_type
+          itemStyle: { color: seriesColor(P, TYPE_SERIES_INDEX[d.name] ?? 9) }, // 颜色按原始 asset_type
         })),
       },
     ],

@@ -94,7 +94,7 @@ import { useMarketStore } from '@/stores/market'
 import { calculatePeriodStats, computeFxYAxisBounds, formatRate, calcCrossRate } from '@/utils/fx'
 import { localToday } from '@/utils/format'
 import { exportChartPng, exportChartCsv } from '@/utils/chart-export'
-import { resolveChartPalette, useChartThemeSync } from '@/utils/echarts-theme'
+import { resolveChartPalette, useChartThemeSync, makeAreaGradient } from '@/utils/echarts-theme'
 
 const { t } = useI18n()
 const marketStore = useMarketStore()
@@ -163,7 +163,7 @@ function updateChart() {
       max: bounds?.max,
       splitNumber: 4,
       splitLine: {
-        lineStyle: { color: palette.isLight ? 'rgba(0, 0, 0, 0.06)' : 'rgba(255, 255, 255, 0.05)' },
+        lineStyle: { color: palette.grid },
       },
       axisLabel: {
         color: palette.textMuted,
@@ -188,13 +188,8 @@ function updateChart() {
         smooth: true,
         showSymbol: false,
         data: values,
-        lineStyle: { width: 2.5, color: '#409EFF' },
-        areaStyle: {
-          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(64, 158, 255, 0.35)' },
-            { offset: 1, color: 'rgba(64, 158, 255, 0.02)' },
-          ]),
-        },
+        lineStyle: { width: 2.5, color: palette.primary },
+        areaStyle: { color: makeAreaGradient(palette.primary, 0.32, 0.02) },
       },
     ],
   }

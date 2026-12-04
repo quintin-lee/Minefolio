@@ -41,6 +41,10 @@ export interface MfChartPalette {
   liability: string
   gain: string
   loss: string
+  /** Grid / split-line color */
+  grid: string
+  /** Categorical series colors (pies, multi-series bars); index with `seriesColor()` */
+  series: string[]
 }
 
 /** Last-resort fallbacks (dark palette) used when a token is missing. */
@@ -69,6 +73,19 @@ const DEFAULTS: Omit<MfChartPalette, 'isLight'> = {
   liability: '#f59e0b',
   gain: '#f43f5e',
   loss: '#10b981',
+  grid: 'rgba(255, 255, 255, 0.05)',
+  series: [
+    '#3b82f6',
+    '#10b981',
+    '#f59e0b',
+    '#6366f1',
+    '#ec4899',
+    '#14b8a6',
+    '#8b5cf6',
+    '#0ea5e9',
+    '#fb923c',
+    '#94a3b8',
+  ],
 }
 
 /**
@@ -76,7 +93,8 @@ const DEFAULTS: Omit<MfChartPalette, 'isLight'> = {
  * color strings usable by the ECharts canvas renderer.
  */
 export function resolveChartPalette(): MfChartPalette {
-  if (typeof document === 'undefined') return { ...DEFAULTS, isLight: false }
+  if (typeof document === 'undefined')
+    return { ...DEFAULTS, series: [...DEFAULTS.series], isLight: false }
   const cs = getComputedStyle(document.documentElement)
   const get = (name: string, fallback: string): string => {
     const value = cs.getPropertyValue(`--mf-${name}`).trim()
@@ -108,7 +126,15 @@ export function resolveChartPalette(): MfChartPalette {
     liability: get('liability', DEFAULTS.liability),
     gain: get('gain', DEFAULTS.gain),
     loss: get('loss', DEFAULTS.loss),
+    grid: get('chart-grid', DEFAULTS.grid),
+    series: DEFAULTS.series.map((fallback, i) => get(`chart-${i + 1}`, fallback)),
   }
+}
+
+/** Categorical color for the i-th series/slice, cycling through the palette. */
+export function seriesColor(palette: MfChartPalette, index: number): string {
+  const list = palette.series
+  return list[((index % list.length) + list.length) % list.length] ?? palette.primary
 }
 
 /**

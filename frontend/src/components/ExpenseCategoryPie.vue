@@ -40,16 +40,6 @@ const mergedCategories = computed(() => {
 
 const hasData = computed(() => mergedCategories.value.length > 0)
 
-const colors = [
-  '#3b82f6',
-  '#10b981',
-  '#f59e0b',
-  '#f43f5e',
-  '#6366f1',
-  '#fb923c',
-  '#0ea5e9',
-  '#94a3b8',
-]
 function ensureChart() {
   if (!hasData.value || chart || !chartRef.value) return
   const el = chartRef.value
@@ -196,7 +186,7 @@ function update() {
           },
         },
         labelLine: { show: false },
-        color: colors,
+        color: P.series,
       },
     ],
   })

@@ -16,7 +16,12 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch, computed, nextTick } from 'vue'
 import echarts, { type ECharts } from '@/utils/echarts'
-import { resolveChartPalette, useChartThemeSync, modernTooltipConfig } from '@/utils/echarts-theme'
+import {
+  resolveChartPalette,
+  useChartThemeSync,
+  modernTooltipConfig,
+  seriesColor,
+} from '@/utils/echarts-theme'
 import { useDisplaySettingsStore } from '@/stores/display-settings'
 import { formatCurrency } from '@/utils/format'
 
@@ -38,17 +43,6 @@ let chart: ECharts | null = null
 let resizeObserver: ResizeObserver | null = null
 let lastW = 0
 let lastH = 0
-
-const colors = [
-  '#3b82f6',
-  '#6366f1',
-  '#14b8a6',
-  '#f59e0b',
-  '#ec4899',
-  '#0ea5e9',
-  '#8b5cf6',
-  '#10b981',
-]
 
 const totalValue = computed(() => {
   return (props.data || []).reduce((acc, cur) => acc + (cur.value || 0), 0)
@@ -217,7 +211,7 @@ function updateChart() {
           name: d.category_name,
           value: d.value,
           pct: d.pct,
-          itemStyle: { color: colors[i % colors.length] },
+          itemStyle: { color: seriesColor(P, i) },
         })),
       },
     ],
