@@ -78,8 +78,16 @@ driver_tencent_normalize_symbol(const char* raw_in, char* out, size_t out_cap)
             snprintf(out, out_cap, "bj%.*s", code_len, in);
             return;
         } else if (strcasecmp(suffix, "HK") == 0) {
-            int code_num = atoi(in);
-            snprintf(out, out_cap, "hk%05d", code_num);
+            /* tencent 港股代码为 5 位零填充 (hk00700)。按字符串补零，避免 atoi
+             * 整数往返在异常输入下溢出或改动前导零；与相邻 sh/sz/bj/us 分支一致。 */
+            int    pad = (code_len > 5) ? 5 : code_len;
+            char   padded[8];
+            for (int i = 0; i < 5; i++) {
+                int idx = i - (5 - pad);
+                padded[i] = (idx >= 0 && idx < pad) ? in[idx] : '0';
+            }
+            padded[5] = '\0';
+            snprintf(out, out_cap, "hk%s", padded);
             return;
         } else if (strcasecmp(suffix, "US") == 0) {
             snprintf(out, out_cap, "us%.*s", code_len, in);
