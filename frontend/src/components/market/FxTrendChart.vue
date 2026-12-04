@@ -76,10 +76,11 @@
         <!-- Chart Container -->
         <div ref="chartRef" class="chart-canvas" />
       </template>
-      <el-empty
+      <EmptyState
         v-else-if="!marketStore.isLoadingHistory"
-        description="暂无汇率历史走势数据"
-        :image-size="64"
+        compact
+        icon="ph:chart-line-duotone"
+        title="暂无汇率历史走势数据"
       />
     </div>
   </el-card>
@@ -89,6 +90,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
+import EmptyState from '@/components/EmptyState.vue'
 import echarts, { type ECharts, type EChartsOption } from '@/utils/echarts'
 import { useMarketStore } from '@/stores/market'
 import { calculatePeriodStats, computeFxYAxisBounds, formatRate, calcCrossRate } from '@/utils/fx'

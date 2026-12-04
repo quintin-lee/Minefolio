@@ -25,9 +25,11 @@
         />
       </div>
 
-      <el-empty
+      <EmptyState
         v-if="!marketStore.isLoadingIndices && filteredIndices.length === 0"
-        description="未找到匹配的大盘指数"
+        icon="ph:globe-duotone"
+        title="未找到匹配的大盘指数"
+        description="尝试清空搜索关键词或切换筛选市场地区"
       />
     </template>
 
@@ -39,6 +41,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useMarketStore } from '@/stores/market'
+import EmptyState from '@/components/EmptyState.vue'
 import MarketSkeleton from '@/components/market/MarketSkeleton.vue'
 import MarketClocksRibbon from '@/components/market/MarketClocksRibbon.vue'
 import IndicesFilterBar from '@/components/market/IndicesFilterBar.vue'

@@ -64,7 +64,11 @@
 
     <!-- Empty State -->
     <div v-else class="empty-state">
-      <el-empty :description="t('market.holdings.noForeignAssets')" :image-size="60" />
+      <EmptyState
+        compact
+        icon="ph:globe-hemisphere-west-duotone"
+        :title="t('market.holdings.noForeignAssets')"
+      />
     </div>
   </el-card>
 </template>
@@ -72,6 +76,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import EmptyState from '@/components/EmptyState.vue'
 import { useMarketStore } from '@/stores/market'
 import { reportsApi } from '@/api/reports'
 import type { FxPnlReport } from '@/types'

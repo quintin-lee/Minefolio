@@ -3,7 +3,9 @@
     <div class="mf-page-header-left">
       <div class="mf-page-header-heading">
         <div class="header-title">
-          <Icon v-if="icon" :icon="icon" class="title-icon" />
+          <span v-if="icon" class="title-icon-badge" aria-hidden="true">
+            <Icon :icon="icon" class="title-icon" />
+          </span>
           <div v-else class="title-accent"></div>
           <h1 class="mf-page-title">{{ title }}</h1>
         </div>
@@ -73,13 +75,25 @@ defineProps<{
   height: 18px;
   background: linear-gradient(180deg, var(--mf-primary) 0%, var(--mf-accent) 100%);
   border-radius: 2px;
+  box-shadow: 0 0 8px rgba(var(--mf-primary-rgb), 0.45);
+  flex-shrink: 0;
+}
+
+.title-icon-badge {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--mf-radius-md);
+  background: var(--mf-primary-light);
+  border: 1px solid var(--mf-primary-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
 
 .title-icon {
-  font-size: 24px;
+  font-size: 18px;
   color: var(--mf-primary);
-  flex-shrink: 0;
 }
 
 .mf-page-title {

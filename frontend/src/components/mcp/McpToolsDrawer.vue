@@ -83,9 +83,12 @@
         </div>
       </div>
 
-      <el-empty
+      <EmptyState
         v-else-if="!loading"
-        description="未发现可用工具，可点击上方「刷新工具」或进行探活"
+        compact
+        icon="ph:wrench-duotone"
+        title="未发现可用工具"
+        description="可点击上方「刷新工具」或进行探活检测"
         class="empty-drawer"
       />
     </div>
@@ -96,6 +99,7 @@
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Icon } from '@iconify/vue'
+import EmptyState from '@/components/EmptyState.vue'
 import type { McpServer, McpServerTool } from '@/types'
 import { getMcpServerTools, refreshMcpServer } from '@/api/ai-mcp'
 

@@ -359,8 +359,9 @@ function executeSelected() {
 .command-palette-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(6px);
+  background: rgba(2, 6, 23, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   z-index: var(--mf-z-command, 3000);
   display: flex;
   align-items: flex-start;
@@ -369,19 +370,42 @@ function executeSelected() {
   animation: fadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+[data-theme='light'] .command-palette-backdrop,
+html.light .command-palette-backdrop {
+  background: rgba(15, 23, 42, 0.28);
+}
+
 .command-palette-dialog {
+  position: relative;
   width: 580px;
   max-width: 90vw;
-  background: var(--mf-surface-card);
+  background: var(--el-bg-color-overlay);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--mf-border);
-  box-shadow:
-    0 20px 40px -10px rgba(0, 0, 0, 0.35),
-    0 0 0 1px rgba(255, 255, 255, 0.05);
-  border-radius: var(--mf-radius-lg);
+  box-shadow: var(--mf-shadow-lg);
+  border-radius: var(--mf-radius-xl);
   overflow: hidden;
   display: flex;
   flex-direction: column;
   animation: slideDown 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.command-palette-dialog::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(var(--mf-primary-rgb), 0.65),
+    rgba(var(--mf-accent-rgb), 0.45),
+    transparent
+  );
+  pointer-events: none;
 }
 
 .command-input-wrapper {
@@ -584,6 +608,13 @@ function executeSelected() {
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .command-palette-backdrop,
+  .command-palette-dialog {
+    animation: none;
   }
 }
 </style>
