@@ -84,14 +84,30 @@ jobs:
           # (see tests/memory_guard.sh / db_helper.sh) so a leak in one suite
           # cannot exhaust runner memory and restart the host.
           export MINEFOLIO_SERVER_MEM_LIMIT="${MINEFOLIO_SERVER_MEM_LIMIT:-4096M}"
-          # Canonical fast list lives in scripts/test.sh; check_test_manifest.sh
-          # guards against drift so new suites cannot silently skip CI.
-          while read -r suite; do
-            echo "== $suite =="
-            ./tests/"$suite" || exit 1
-          done < <(../scripts/test.sh list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//')
-          # Deliberately slow suite: keep it out of the local fast list.
-          ./tests/test_ai_loop_hardening.sh
+          # Mirror this step's full output into a persistent log so a failing
+          # suite's server.log tail (emitted on cleanup via db_helper.sh)
+          # survives even if GitHub's raw log is truncated; uploaded on failure.
+          LOG_FILE="$PWD/build/test-logs/ci_sqlite_integration.log"
+          mkdir -p "$(dirname "$LOG_FILE")"
+          set -o pipefail
+          run_suites() {
+            # Canonical fast list lives in scripts/test.sh; check_test_manifest.sh
+            # guards against drift so new suites cannot silently skip CI.
+            while read -r suite; do
+              echo "== $suite =="
+              ./tests/"$suite" || exit 1
+            done < <(../scripts/test.sh list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//')
+            # Deliberately slow suite: keep it out of the local fast list.
+            ./tests/test_ai_loop_hardening.sh
+          }
+          run_suites 2>&1 | tee "$LOG_FILE"
+
+      - name: Upload backend SQLite integration logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-sqlite-integration-logs
+          path: backend/build/test-logs/
 
       - name: Package Linux Binary Archive
         if: startsWith(github.ref, 'refs/tags/v')
@@ -167,11 +183,26 @@ jobs:
           PGDATABASE: minefolio_test
         run: |
           cd backend
-          while read -r suite; do
-            echo "== $suite =="
-            ./tests/"$suite" || exit 1
-          done < <(../scripts/test.sh list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//')
-          ./tests/test_ai_loop_hardening.sh
+          # Mirror this step's full output into a persistent log (see SQLite job
+          # for rationale); uploaded on failure for flake diagnosis.
+          LOG_FILE="$PWD/build/test-logs/ci_postgres_integration.log"
+          mkdir -p "$(dirname "$LOG_FILE")"
+          set -o pipefail
+          run_suites() {
+            while read -r suite; do
+              echo "== $suite =="
+              ./tests/"$suite" || exit 1
+            done < <(../scripts/test.sh list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//')
+            ./tests/test_ai_loop_hardening.sh
+          }
+          run_suites 2>&1 | tee "$LOG_FILE"
+
+      - name: Upload backend PostgreSQL integration logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-postgres-integration-logs
+          path: backend/build/test-logs/
 
   backend-asan:
     name: Backend ASan + UBSan Unit Tests
