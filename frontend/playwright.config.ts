@@ -12,6 +12,9 @@ export default defineConfig({
   testIgnore: 'e2e-test.spec.ts',
   timeout: 60_000,
   expect: { timeout: 10_000 },
+  // Retry a flaky test once in CI so a transient hang/retry does not fail the
+  // run; local runs keep retries off to surface failures immediately.
+  retries: process.env.CI ? 1 : 0,
   globalSetup: './e2e/global-setup.ts',
   use: {
     baseURL: MOBILE_URL,

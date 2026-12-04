@@ -394,10 +394,14 @@ jobs:
       - name: Run E2E tests
         # Desktop E2E targets a locally deployed service (127.0.0.1) that CI
         # does not provision; run only the offline mobile project here.
-        run: npm run test:e2e -- --project=chromium-mobile
+        # Bound the step so a hung browser/webserver fails fast instead of
+        # dragging the job to the runner timeout (a prior run hung ~44m).
+        run: timeout -k 30s 15m npm run test:e2e -- --project=chromium-mobile
 
       - name: Upload Playwright traces
-        if: failure()
+        # always() (not failure()) so traces are captured even when the E2E
+        # step is killed/timed out and the following steps are otherwise skipped.
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-traces
