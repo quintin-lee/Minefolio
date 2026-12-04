@@ -634,7 +634,7 @@ onBeforeUnmount(() => {
 }
 
 .settings-link {
-  color: var(--el-color-primary, #6366f1);
+  color: var(--el-color-primary, var(--mf-accent));
   text-decoration: none;
   font-size: 12px;
 }
@@ -706,8 +706,8 @@ onBeforeUnmount(() => {
   left: 0;
   right: 0;
   height: 3px;
-  background: linear-gradient(90deg, transparent, #6366f1, #a855f7, transparent);
-  box-shadow: 0 0 12px #6366f1;
+  background: linear-gradient(90deg, transparent, var(--mf-accent), var(--mf-violet), transparent);
+  box-shadow: 0 0 12px var(--mf-accent);
   animation: laserScan 2s ease-in-out infinite alternate;
 }
 
@@ -724,7 +724,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--mf-text-secondary, #94a3b8);
+  color: var(--mf-text-secondary);
   font-size: 14px;
 }
 
@@ -746,7 +746,7 @@ onBeforeUnmount(() => {
   max-height: 280px;
   object-fit: contain;
   border-radius: 8px;
-  border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
+  border: 1px solid var(--mf-border);
   background: var(--mf-surface-muted);
 }
 

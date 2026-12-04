@@ -184,7 +184,7 @@ async function copyUserId() {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 0 20px rgba(0, 212, 255, 0.4);
+  box-shadow: 0 0 20px rgba(var(--mf-primary-rgb), 0.4);
   border: 2px solid rgba(255, 255, 255, 0.2);
 }
 
@@ -195,9 +195,9 @@ async function copyUserId() {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #10b981;
+  background: var(--mf-success);
   border: 2px solid var(--mf-surface);
-  box-shadow: 0 0 8px #10b981;
+  box-shadow: 0 0 8px var(--mf-success);
 }
 
 .user-info-text {
@@ -225,9 +225,9 @@ async function copyUserId() {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: rgba(16, 185, 129, 0.15) !important;
-  border: 1px solid rgba(16, 185, 129, 0.4) !important;
-  color: #10b981 !important;
+  background: rgba(var(--mf-success-rgb), 0.15) !important;
+  border: 1px solid rgba(var(--mf-success-rgb), 0.4) !important;
+  color: var(--mf-success) !important;
   font-weight: 600;
 }
 
@@ -236,8 +236,8 @@ async function copyUserId() {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: rgba(0, 212, 255, 0.08) !important;
-  border: 1px solid rgba(0, 212, 255, 0.25) !important;
+  background: rgba(var(--mf-primary-rgb), 0.08) !important;
+  border: 1px solid rgba(var(--mf-primary-rgb), 0.25) !important;
   color: var(--mf-primary) !important;
   font-weight: 500;
 }
@@ -255,7 +255,7 @@ async function copyUserId() {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--mf-surface-muted);
   border: 1px solid var(--mf-border);
   padding: 2px 8px;
   border-radius: 6px;
@@ -266,8 +266,8 @@ async function copyUserId() {
 }
 
 .uid-tag:hover {
-  background: rgba(0, 212, 255, 0.08);
-  border-color: rgba(0, 212, 255, 0.3);
+  background: rgba(var(--mf-primary-rgb), 0.08);
+  border-color: rgba(var(--mf-primary-rgb), 0.3);
   color: var(--mf-primary);
 }
 
@@ -298,15 +298,15 @@ async function copyUserId() {
   align-items: center;
   gap: 12px;
   padding: 12px 16px;
-  background: rgba(15, 23, 42, 0.45);
+  background: var(--mf-surface-muted);
   border: 1px solid var(--mf-border);
   border-radius: var(--mf-radius-lg);
   transition: all 0.2s ease;
 }
 
 .stat-pill:hover {
-  border-color: rgba(0, 212, 255, 0.3);
-  background: rgba(0, 212, 255, 0.04);
+  border-color: rgba(var(--mf-primary-rgb), 0.3);
+  background: rgba(var(--mf-primary-rgb), 0.04);
 }
 
 .stat-icon-box {
@@ -326,15 +326,15 @@ async function copyUserId() {
 }
 
 .stat-icon-box.purple {
-  background: rgba(124, 58, 237, 0.1);
-  color: #a78bfa;
-  border: 1px solid rgba(124, 58, 237, 0.25);
+  background: var(--mf-violet-light);
+  color: var(--mf-violet);
+  border: 1px solid var(--mf-violet-border);
 }
 
 .stat-icon-box.green {
-  background: rgba(16, 185, 129, 0.1);
-  color: #34d399;
-  border: 1px solid rgba(16, 185, 129, 0.25);
+  background: rgba(var(--mf-success-rgb), 0.1);
+  color: var(--mf-success);
+  border: 1px solid rgba(var(--mf-success-rgb), 0.25);
 }
 
 .stat-content {
@@ -379,68 +379,13 @@ async function copyUserId() {
   font-weight: 600;
 }
 
-[data-theme='light'] .user-hero-card::before {
-  background: linear-gradient(90deg, #3b82f6 0%, #6366f1 50%, #10b981 100%);
-}
-
 [data-theme='light'] .user-avatar-large {
-  background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%);
   color: #fff;
-  box-shadow: 0 0 20px rgba(59, 130, 246, 0.35);
+  box-shadow: 0 0 20px rgba(var(--mf-primary-rgb), 0.35);
   border-color: rgba(255, 255, 255, 0.35);
 }
 
-[data-theme='light'] .role-badge {
-  background: rgba(16, 185, 129, 0.1) !important;
-  border-color: rgba(16, 185, 129, 0.35) !important;
-  color: #059669 !important;
-}
-
-[data-theme='light'] .self-host-badge {
-  background: rgba(59, 130, 246, 0.08) !important;
-  border-color: rgba(59, 130, 246, 0.25) !important;
-  color: var(--mf-primary) !important;
-}
-
-[data-theme='light'] .uid-tag {
-  background: var(--mf-surface-hover);
-  border-color: var(--mf-border);
-}
-
-[data-theme='light'] .uid-tag:hover {
-  background: rgba(59, 130, 246, 0.08);
-  border-color: rgba(59, 130, 246, 0.3);
-}
-
 [data-theme='light'] .stat-pill {
-  background: rgba(255, 255, 255, 0.75);
-}
-
-[data-theme='light'] .stat-pill:hover {
-  border-color: rgba(59, 130, 246, 0.3);
-  background: rgba(59, 130, 246, 0.05);
-}
-
-[data-theme='light'] .stat-icon-box.cyan {
-  background: rgba(59, 130, 246, 0.1);
-  color: #2563eb;
-  border-color: rgba(59, 130, 246, 0.25);
-}
-
-[data-theme='light'] .stat-icon-box.purple {
-  background: rgba(124, 58, 237, 0.1);
-  color: #6d28d9;
-  border-color: rgba(124, 58, 237, 0.25);
-}
-
-[data-theme='light'] .stat-icon-box.green {
-  background: rgba(16, 185, 129, 0.1);
-  color: #059669;
-  border-color: rgba(16, 185, 129, 0.25);
-}
-
-[data-theme='light'] .ledger-role-pill {
-  background: rgba(59, 130, 246, 0.12);
-  color: #2563eb;
+  background: var(--mf-surface);
 }
 </style>

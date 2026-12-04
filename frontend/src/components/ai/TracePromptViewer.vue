@@ -205,10 +205,10 @@ function copyAllPrompts() {
   font-size: 15px;
 }
 .pane-icon.prompt {
-  color: #8b5cf6;
+  color: var(--mf-violet);
 }
 .pane-icon.output {
-  color: #10b981;
+  color: var(--mf-success);
 }
 
 .count-badge {
@@ -241,7 +241,7 @@ function copyAllPrompts() {
   color: var(--mf-primary);
 }
 .pane-action-btn.primary {
-  background: var(--mf-primary-light, rgba(59, 130, 246, 0.1));
+  background: var(--mf-primary-light);
   border-color: var(--mf-primary);
   color: var(--mf-primary);
 }
@@ -297,16 +297,16 @@ function copyAllPrompts() {
   border-color: var(--mf-border-hover);
 }
 .message-card.system {
-  border-left: 3px solid #8b5cf6;
+  border-left: 3px solid var(--mf-violet);
 }
 .message-card.user {
-  border-left: 3px solid #3b82f6;
+  border-left: 3px solid var(--mf-primary);
 }
 .message-card.assistant {
-  border-left: 3px solid #10b981;
+  border-left: 3px solid var(--mf-success);
 }
 .message-card.tool {
-  border-left: 3px solid #f59e0b;
+  border-left: 3px solid var(--mf-warning);
 }
 
 .card-header {
@@ -324,20 +324,20 @@ function copyAllPrompts() {
   letter-spacing: 0.4px;
 }
 .role-badge.system {
-  background: rgba(139, 92, 246, 0.12);
-  color: #8b5cf6;
+  background: var(--mf-violet-light);
+  color: var(--mf-violet);
 }
 .role-badge.user {
-  background: rgba(59, 130, 246, 0.12);
-  color: #3b82f6;
+  background: rgba(var(--mf-primary-rgb), 0.12);
+  color: var(--mf-primary);
 }
 .role-badge.assistant {
-  background: rgba(16, 185, 129, 0.12);
-  color: #10b981;
+  background: rgba(var(--mf-success-rgb), 0.12);
+  color: var(--mf-success);
 }
 .role-badge.tool {
-  background: rgba(245, 158, 11, 0.12);
-  color: #f59e0b;
+  background: rgba(var(--mf-warning-rgb), 0.12);
+  color: var(--mf-warning);
 }
 
 .seq-tag {

@@ -478,8 +478,12 @@ const {
 
 .pending-banner {
   flex-shrink: 0;
-  background: linear-gradient(135deg, rgba(234, 179, 8, 0.12), rgba(245, 158, 11, 0.05));
-  border: 1px solid rgba(234, 179, 8, 0.35);
+  background: linear-gradient(
+    135deg,
+    rgba(var(--mf-warning-rgb), 0.12),
+    rgba(var(--mf-warning-rgb), 0.05)
+  );
+  border: 1px solid rgba(var(--mf-warning-rgb), 0.35);
   border-radius: var(--mf-radius-md);
   padding: 12px 16px;
   margin-bottom: 16px;

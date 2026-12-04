@@ -85,8 +85,8 @@ const emit = defineEmits<{
   justify-content: space-between;
   align-items: center;
   padding: 14px 18px;
-  background: var(--mf-surface-card, var(--el-bg-color));
-  border: 1px solid var(--mf-border, var(--el-border-color-lighter));
+  background: var(--mf-surface-card);
+  border: 1px solid var(--mf-border);
   border-radius: 8px;
   gap: 16px;
 }
@@ -121,11 +121,11 @@ const emit = defineEmits<{
 }
 
 .stats-pills .pill-item.builtin b {
-  color: #0284c7;
+  color: var(--mf-info);
 }
 
 .stats-pills .pill-item.custom b {
-  color: #8b5cf6;
+  color: var(--mf-violet);
 }
 
 .pill-divider {

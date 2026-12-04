@@ -400,7 +400,7 @@ function downloadBackupCodes() {
 .code-val {
   font-weight: 600;
   color: var(--mf-text-main);
-  background: rgba(0, 212, 255, 0.08);
+  background: var(--mf-primary-light);
   padding: 2px 6px;
   border-radius: 4px;
 }

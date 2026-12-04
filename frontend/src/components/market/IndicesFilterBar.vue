@@ -82,7 +82,7 @@ watch(searchQuery, (val) => {
 .indices-radio-group :deep(.el-radio-button.is-active .el-radio-button__inner) {
   background: var(--mf-primary) !important;
   color: #ffffff !important;
-  box-shadow: 0 0 10px rgba(59, 130, 246, 0.3) !important;
+  box-shadow: 0 0 10px rgba(var(--mf-primary-rgb), 0.3) !important;
 }
 .search-input-wrap {
   width: 240px;

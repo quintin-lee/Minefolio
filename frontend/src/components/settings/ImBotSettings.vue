@@ -231,8 +231,8 @@ const {
 }
 
 .bindings-table-section {
-  background: var(--mf-card-bg, #ffffff);
-  border: 1px solid var(--mf-border, #e5e7eb);
+  background: var(--mf-card-bg);
+  border: 1px solid var(--mf-border);
   border-radius: 12px;
   padding: 18px 20px;
 }

@@ -352,16 +352,24 @@ onBeforeUnmount(() => {
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse 65% 45% at 50% -8%, rgba(59, 130, 246, 0.18) 0%, transparent 70%),
-    radial-gradient(circle at 88% 86%, rgba(99, 102, 241, 0.12) 0%, transparent 50%),
-    radial-gradient(circle at 12% 82%, rgba(14, 165, 233, 0.08) 0%, transparent 45%);
+    radial-gradient(
+      ellipse 65% 45% at 50% -8%,
+      rgba(var(--mf-primary-rgb), 0.18) 0%,
+      transparent 70%
+    ),
+    radial-gradient(circle at 88% 86%, rgba(var(--mf-accent-rgb), 0.12) 0%, transparent 50%),
+    radial-gradient(circle at 12% 82%, var(--mf-info-light) 0%, transparent 45%);
 }
 
 :global([data-theme='light']) .login-ambient,
 :global(html.light) .login-ambient {
   background:
-    radial-gradient(ellipse 65% 45% at 50% -8%, rgba(37, 99, 235, 0.09) 0%, transparent 70%),
-    radial-gradient(circle at 88% 86%, rgba(79, 70, 229, 0.06) 0%, transparent 50%);
+    radial-gradient(
+      ellipse 65% 45% at 50% -8%,
+      rgba(var(--mf-primary-rgb), 0.09) 0%,
+      transparent 70%
+    ),
+    radial-gradient(circle at 88% 86%, rgba(var(--mf-accent-rgb), 0.06) 0%, transparent 50%);
 }
 
 .login-top-bar {
@@ -399,8 +407,8 @@ onBeforeUnmount(() => {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(59, 130, 246, 0.7) 35%,
-    rgba(99, 102, 241, 0.55) 65%,
+    rgba(var(--mf-primary-rgb), 0.7) 35%,
+    rgba(var(--mf-accent-rgb), 0.55) 65%,
     transparent 100%
   );
 }

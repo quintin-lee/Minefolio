@@ -328,12 +328,12 @@ function handleCancel() {
   border-color: var(--mf-border-hover);
   box-shadow:
     var(--mf-shadow-md),
-    0 0 16px rgba(0, 212, 255, 0.06);
+    0 0 16px rgba(var(--mf-primary-rgb), 0.06);
 }
 
 .batch-action-card.executed {
-  border-color: rgba(16, 185, 129, 0.4);
-  background: rgba(16, 185, 129, 0.04);
+  border-color: rgba(var(--mf-success-rgb), 0.4);
+  background: rgba(var(--mf-success-rgb), 0.04);
 }
 
 .batch-action-card.cancelled {
@@ -456,11 +456,11 @@ function handleCancel() {
 }
 
 .amount-expense {
-  color: #ef4444;
+  color: var(--mf-expense);
 }
 
 .amount-income {
-  color: #10b981;
+  color: var(--mf-income);
 }
 
 .amount-transfer {
@@ -514,10 +514,10 @@ function handleCancel() {
   display: flex;
   align-items: center;
   gap: 6px;
-  background: linear-gradient(135deg, var(--mf-primary), #6366f1) !important;
+  background: linear-gradient(135deg, var(--mf-primary), var(--mf-accent)) !important;
   border: none !important;
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(99, 102, 241, 0.25);
+  box-shadow: 0 2px 8px rgba(var(--mf-accent-rgb), 0.25);
 }
 
 .confirm-btn:hover {
@@ -533,15 +533,15 @@ function handleCancel() {
   align-items: center;
   gap: 8px;
   padding: 10px 16px;
-  background: rgba(16, 185, 129, 0.1);
-  color: #10b981;
+  background: rgba(var(--mf-success-rgb), 0.1);
+  color: var(--mf-success);
   font-size: 12.5px;
   font-weight: 500;
-  border-top: 1px solid rgba(16, 185, 129, 0.2);
+  border-top: 1px solid rgba(var(--mf-success-rgb), 0.2);
 }
 
 .success-icon {
   font-size: 18px;
-  color: #10b981;
+  color: var(--mf-success);
 }
 </style>

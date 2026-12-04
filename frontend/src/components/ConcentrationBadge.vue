@@ -35,18 +35,18 @@ const level = computed(() => {
 }
 
 .concentration-badge.low {
-  background: var(--mf-success-light, rgba(52, 211, 153, 0.12));
-  color: var(--mf-success, #10b981);
+  background: var(--mf-success-light);
+  color: var(--mf-success);
 }
 
 .concentration-badge.medium {
-  background: var(--mf-warning-light, rgba(251, 191, 36, 0.12));
-  color: var(--mf-warning, #f59e0b);
+  background: var(--mf-warning-light);
+  color: var(--mf-warning);
 }
 
 .concentration-badge.high {
-  background: var(--mf-danger-light, rgba(244, 63, 94, 0.12));
-  color: var(--mf-danger, #f43f5e);
+  background: var(--mf-danger-light);
+  color: var(--mf-danger);
 }
 
 .badge-label {

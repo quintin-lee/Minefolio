@@ -422,7 +422,7 @@ watch(
   padding: 10px;
   border: 1px solid var(--mf-border);
   border-radius: 8px;
-  background: var(--mf-bg-card);
+  background: var(--mf-surface-card);
 }
 .m-mem-meta {
   display: flex;

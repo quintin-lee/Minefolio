@@ -197,7 +197,14 @@ import type { MultiCurrencySummary } from '@/types'
 import { amountClass, localToday, positiveAmountClass } from '@/utils/format'
 import { formatCurrencyValue, splitCurrency } from '@/composables/useDashboardData'
 
-const fxColors = ['#3b82f6', '#6366f1', '#14b8a6', '#f59e0b', '#ec4899', '#0ea5e9']
+const fxColors = [
+  'var(--mf-chart-1)',
+  'var(--mf-chart-4)',
+  'var(--mf-chart-6)',
+  'var(--mf-chart-3)',
+  'var(--mf-chart-5)',
+  'var(--mf-chart-8)',
+]
 
 const props = defineProps<{
   selectedCurrency: string

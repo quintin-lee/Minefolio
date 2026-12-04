@@ -31,8 +31,8 @@ function goHome() {
   justify-content: center;
   min-height: 100vh;
   min-height: 100dvh;
-  background-color: var(--mf-background, #090d16);
-  color: var(--mf-text-main, #f8fafc);
+  background-color: var(--mf-background);
+  color: var(--mf-text-main);
   padding: 24px;
 }
 
@@ -46,11 +46,7 @@ function goHome() {
   font-weight: 800;
   line-height: 1;
   margin: 0 0 16px;
-  background: linear-gradient(
-    135deg,
-    var(--mf-primary, #3b82f6) 0%,
-    var(--mf-accent, #6366f1) 100%
-  );
+  background: linear-gradient(135deg, var(--mf-primary) 0%, var(--mf-accent) 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -63,7 +59,7 @@ function goHome() {
 
 .error-desc {
   font-size: 14px;
-  color: var(--mf-text-muted, #94a3b8);
+  color: var(--mf-text-muted);
   margin: 0 0 24px;
 }
 

@@ -456,7 +456,7 @@ defineExpose({ reload: loadCalendar })
 }
 
 .day-cell.is-today {
-  background-color: rgba(59, 130, 246, 0.06);
+  background-color: rgba(var(--mf-primary-rgb), 0.06);
 }
 
 .day-number {

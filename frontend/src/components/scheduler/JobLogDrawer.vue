@@ -400,21 +400,21 @@ defineExpose({
 
 .premium-table {
   --el-table-border-color: transparent;
-  --el-table-header-bg-color: var(--mf-primary-light, rgba(59, 130, 246, 0.08));
+  --el-table-header-bg-color: var(--mf-primary-light);
 }
 
 :deep(.premium-header th) {
-  background-color: var(--mf-primary-light, rgba(59, 130, 246, 0.08)) !important;
-  color: var(--mf-text-muted, var(--el-text-color-secondary)) !important;
+  background-color: var(--mf-primary-light) !important;
+  color: var(--mf-text-muted) !important;
   font-weight: 600;
   font-size: 12px;
   letter-spacing: 0.5px;
   padding: 10px 0;
-  border-bottom: 1px solid var(--mf-border, var(--el-border-color-lighter)) !important;
+  border-bottom: 1px solid var(--mf-border) !important;
 }
 
 :deep(.premium-row td) {
-  border-bottom: 1px solid var(--mf-border, var(--el-border-color-lighter));
+  border-bottom: 1px solid var(--mf-border);
   padding: 12px 0;
 }
 
@@ -450,7 +450,7 @@ defineExpose({
   flex-shrink: 0;
   padding-top: 12px;
   margin-top: 8px;
-  border-top: 1px solid var(--mf-border, var(--el-border-color-lighter));
+  border-top: 1px solid var(--mf-border);
   display: flex;
   justify-content: flex-end;
 }
@@ -497,8 +497,8 @@ defineExpose({
 
 .summary-box {
   padding: 12px 14px;
-  background: var(--mf-surface-card, var(--el-bg-color));
-  border: 1px solid var(--mf-border, var(--el-border-color-lighter));
+  background: var(--mf-surface-card);
+  border: 1px solid var(--mf-border);
   border-radius: 6px;
 }
 
@@ -535,7 +535,7 @@ defineExpose({
 
 .markdown-preview :deep(pre) {
   background: var(--mf-surface-card);
-  border: 1px solid var(--mf-border, var(--el-border-color-lighter));
+  border: 1px solid var(--mf-border);
   padding: 12px;
   border-radius: 6px;
   overflow-x: auto;
@@ -551,7 +551,7 @@ defineExpose({
   margin: 8px 0;
   padding: 6px 12px;
   color: var(--el-text-color-secondary);
-  background: var(--mf-primary-light, rgba(59, 130, 246, 0.06));
+  background: var(--mf-primary-light);
   border-radius: 0 4px 4px 0;
 }
 
@@ -563,12 +563,12 @@ defineExpose({
 
 .markdown-preview :deep(th),
 .markdown-preview :deep(td) {
-  border: 1px solid var(--mf-border, var(--el-border-color));
+  border: 1px solid var(--mf-border);
   padding: 6px 10px;
 }
 
 .markdown-preview :deep(th) {
-  background: var(--mf-primary-light, rgba(59, 130, 246, 0.08));
+  background: var(--mf-primary-light);
 }
 
 .empty-detail {

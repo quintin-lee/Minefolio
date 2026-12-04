@@ -279,7 +279,11 @@ html.light .summary-card:hover .card-glow-mesh {
 
 .highlight-card {
   border-color: var(--mf-primary-border);
-  background: linear-gradient(135deg, rgba(59, 130, 246, 0.08) 0%, var(--mf-surface-card) 100%);
+  background: linear-gradient(
+    135deg,
+    rgba(var(--mf-primary-rgb), 0.08) 0%,
+    var(--mf-surface-card) 100%
+  );
 }
 
 .highlight-card::before {

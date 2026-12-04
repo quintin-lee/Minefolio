@@ -580,16 +580,16 @@ function actionLabel(act: HoldingImportAction) {
   border-radius: 4px;
 }
 .status-ok {
-  background: #e8f8ef;
-  color: #15803d;
+  background: var(--mf-success-light);
+  color: var(--mf-success);
 }
 .status-warn {
-  background: #fef3c7;
-  color: #b45309;
+  background: var(--mf-warning-light);
+  color: var(--mf-warning);
 }
 .status-mismatch {
-  background: #fee2e2;
-  color: #b91c1c;
+  background: var(--mf-danger-light);
+  color: var(--mf-danger);
   font-weight: 600;
 }
 .status-unverified {
@@ -601,8 +601,8 @@ function actionLabel(act: HoldingImportAction) {
   color: var(--el-color-primary);
 }
 .warn-chip {
-  background: #fff7ed;
-  color: #c2410c;
+  background: var(--mf-warning-light);
+  color: var(--mf-warning);
 }
 .num-col {
   display: flex;

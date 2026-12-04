@@ -103,7 +103,7 @@ const isAdmin = computed(() => Boolean(authStore?.isAdmin))
   margin-bottom: 10px;
   border-radius: 8px;
   border: 1px solid var(--mf-border);
-  background: var(--mf-surface-muted, rgba(148, 163, 184, 0.08));
+  background: var(--mf-surface-muted);
   font-size: 12.5px;
 }
 .vector-status-info {

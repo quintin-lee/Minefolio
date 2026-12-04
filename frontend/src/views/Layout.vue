@@ -661,7 +661,7 @@ async function handleCommand(cmd: string) {
 }
 .quick-add-btn:hover {
   background: var(--mf-primary-hover) !important;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25) !important;
+  box-shadow: 0 4px 12px rgba(var(--mf-primary-rgb), 0.25) !important;
   transform: translateY(-1px);
 }
 .quick-add-btn:active {
@@ -959,10 +959,10 @@ async function handleCommand(cmd: string) {
 @keyframes copilotPulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.25);
+    box-shadow: 0 0 0 0 rgba(var(--mf-primary-rgb), 0.25);
   }
   50% {
-    box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.12);
+    box-shadow: 0 0 0 4px rgba(var(--mf-primary-rgb), 0.12);
   }
 }
 </style>

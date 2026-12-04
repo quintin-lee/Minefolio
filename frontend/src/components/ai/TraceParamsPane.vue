@@ -176,7 +176,7 @@ const emit = defineEmits<{
   color: var(--mf-primary);
 }
 .pane-action-btn.primary {
-  background: var(--mf-primary-light, rgba(59, 130, 246, 0.1));
+  background: var(--mf-primary-light);
   border-color: var(--mf-primary);
   color: var(--mf-primary);
 }

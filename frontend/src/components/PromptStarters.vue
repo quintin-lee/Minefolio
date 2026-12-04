@@ -121,8 +121,8 @@ const classicStarters: StarterItem[] = [
     desc: '一键诊断应急金月数、储蓄率、资产负债率与投资占比',
     tag: 'health',
     tagLabel: '诊断体检',
-    bg: 'rgba(99, 102, 241, 0.12)',
-    color: '#6366f1',
+    bg: 'var(--mf-accent-light)',
+    color: 'var(--mf-accent)',
     prompt:
       '请对我的财务状况做一次全面的健康体检，计算流动性备用金月数、净储蓄率、资产负债率与生息资产占比，并附上专业优化建议与 Mermaid 结构图。',
   },
@@ -132,8 +132,8 @@ const classicStarters: StarterItem[] = [
     desc: '智能识别金额、分类与账户，生成交互卡片确认入库',
     tag: 'action',
     tagLabel: '智能记账',
-    bg: 'rgba(16, 185, 129, 0.12)',
-    color: '#10b981',
+    bg: 'var(--mf-success-light)',
+    color: 'var(--mf-success)',
     prompt: '今天在超市购物花费 86.5 元，从微信钱包扣款，请帮我生成记账草稿。',
   },
   {
@@ -142,8 +142,8 @@ const classicStarters: StarterItem[] = [
     desc: '深度分析本月支出构成，指出占比最高的三大分类',
     tag: 'insight',
     tagLabel: '收支洞察',
-    bg: 'rgba(245, 158, 11, 0.12)',
-    color: '#f59e0b',
+    bg: 'var(--mf-warning-light)',
+    color: 'var(--mf-warning)',
     prompt: '请分析我本月的收支情况，统计各项支出占比与收支结余，并用 Mermaid 饼图直观展示。',
   },
   {
@@ -152,8 +152,8 @@ const classicStarters: StarterItem[] = [
     desc: '测算每月定投终值、累计本金与复利增长曲线',
     tag: 'calc',
     tagLabel: '理财计算',
-    bg: 'rgba(14, 165, 233, 0.12)',
-    color: '#0ea5e9',
+    bg: 'var(--mf-info-light)',
+    color: 'var(--mf-info)',
     prompt:
       '如果我每月定投 2500 元，年化预期收益率 8%，定投 10 年后的本金与总收益分别是多少？请列出详细年份对照。',
   },
@@ -164,7 +164,7 @@ const classicStarters: StarterItem[] = [
     tag: 'forex',
     tagLabel: '外汇行情',
     bg: 'rgba(236, 72, 153, 0.12)',
-    color: '#ec4899',
+    color: 'var(--mf-chart-5)',
     prompt: '查询今日美元兑人民币、欧元兑人民币、日元兑人民币的实时汇率与换算对比。',
   },
 ]
@@ -183,8 +183,8 @@ const dynamicStarters = computed<StarterItem[]>(() => {
       desc: `当前负债率 ${debtRatio.value.toFixed(1)}% (总负债 ${maskAmountText(formatCurrency(s.total_liabilities))})，诊断利息负担与提前还款`,
       tag: 'debt',
       tagLabel: '负债诊断',
-      bg: 'rgba(239, 68, 68, 0.12)',
-      color: '#ef4444',
+      bg: 'var(--mf-danger-light)',
+      color: 'var(--mf-danger)',
       prompt: `我当前的财务数据为：总资产 ${formatCurrency(s.total_assets)}，总负债 ${formatCurrency(s.total_liabilities)}，净资产 ${formatCurrency(s.net_worth)}，当前资产负债率为 ${debtRatio.value.toFixed(1)}%。请帮我全面评估当前的偿债压力，分析利息支出对现金流的影响，并给出稳健的还款与抗风险建议。`,
     })
   }
@@ -197,8 +197,8 @@ const dynamicStarters = computed<StarterItem[]>(() => {
       desc: `基于当前净资产 ${maskAmountText(formatCurrency(s.net_worth))}，测算资产分布韧性与流动性应急金`,
       tag: 'health',
       tagLabel: '资产诊断',
-      bg: 'rgba(99, 102, 241, 0.12)',
-      color: '#6366f1',
+      bg: 'var(--mf-accent-light)',
+      color: 'var(--mf-accent)',
       prompt: `我目前的总资产为 ${formatCurrency(s.total_assets)}，总负债为 ${formatCurrency(s.total_liabilities)}，净资产为 ${formatCurrency(s.net_worth)}。请帮我进行全景资产配置健康度体检，测算应急流动金月数与生息资产占比，并附上调仓建议与 Mermaid 结构图。`,
     })
   } else {
@@ -209,8 +209,8 @@ const dynamicStarters = computed<StarterItem[]>(() => {
       desc: '从零搭建个人资产负债表与月度收支预算底座',
       tag: 'onboard',
       tagLabel: '快速建档',
-      bg: 'rgba(16, 185, 129, 0.12)',
-      color: '#10b981',
+      bg: 'var(--mf-success-light)',
+      color: 'var(--mf-success)',
       prompt:
         '我是刚开始使用 Minefolio 记录个人财务的新用户，请指导我如何科学搭建第一张个人资产负债表，并梳理合理的储蓄与预算结构。',
     })
@@ -223,8 +223,8 @@ const dynamicStarters = computed<StarterItem[]>(() => {
     desc: '智能识别金额、分类与账户，生成交互卡片确认入库',
     tag: 'action',
     tagLabel: '智能记账',
-    bg: 'rgba(16, 185, 129, 0.12)',
-    color: '#10b981',
+    bg: 'var(--mf-success-light)',
+    color: 'var(--mf-success)',
     prompt: '今天在超市购物花费 86.5 元，从微信钱包扣款，请帮我生成记账草稿。',
   })
 
@@ -235,8 +235,8 @@ const dynamicStarters = computed<StarterItem[]>(() => {
     desc: '测算每月定投终值、累计本金与复利增长曲线',
     tag: 'calc',
     tagLabel: '理财计算',
-    bg: 'rgba(14, 165, 233, 0.12)',
-    color: '#0ea5e9',
+    bg: 'var(--mf-info-light)',
+    color: 'var(--mf-info)',
     prompt:
       '如果我每月定投 2500 元，年化预期收益率 8%，定投 10 年后的本金与总收益分别是多少？请列出详细年份对照。',
   })
@@ -249,7 +249,7 @@ const dynamicStarters = computed<StarterItem[]>(() => {
     tag: 'forex',
     tagLabel: '外汇行情',
     bg: 'rgba(236, 72, 153, 0.12)',
-    color: '#ec4899',
+    color: 'var(--mf-chart-5)',
     prompt: '查询今日美元兑人民币、欧元兑人民币、日元兑人民币的实时汇率与换算对比。',
   })
 
@@ -278,13 +278,13 @@ const dynamicStarters = computed<StarterItem[]>(() => {
   width: 42px;
   height: 42px;
   border-radius: 14px;
-  background: linear-gradient(135deg, var(--mf-primary), #6366f1);
+  background: linear-gradient(135deg, var(--mf-primary), var(--mf-accent));
   display: flex;
   align-items: center;
   justify-content: center;
   margin: 0 auto 10px;
   box-shadow:
-    0 4px 16px rgba(99, 102, 241, 0.25),
+    0 4px 16px rgba(var(--mf-accent-rgb), 0.25),
     var(--mf-shadow-glow);
 }
 
@@ -348,7 +348,7 @@ const dynamicStarters = computed<StarterItem[]>(() => {
 }
 
 .capsule-value.warning-debt {
-  color: var(--mf-danger, #ef4444);
+  color: var(--mf-danger);
 }
 
 .capsule-divider {
@@ -363,7 +363,7 @@ const dynamicStarters = computed<StarterItem[]>(() => {
   gap: 5px;
   padding: 2px 8px;
   border-radius: 12px;
-  background: var(--mf-surface-hover, rgba(0, 0, 0, 0.04));
+  background: var(--mf-surface-hover);
   color: var(--mf-text-secondary);
   font-size: 11px;
 }
@@ -372,8 +372,8 @@ const dynamicStarters = computed<StarterItem[]>(() => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--mf-success, #16a34a);
-  box-shadow: 0 0 6px rgba(22, 163, 74, 0.4);
+  background: var(--mf-success);
+  box-shadow: 0 0 6px rgba(var(--mf-success-rgb), 0.4);
 }
 
 .starters-grid {
@@ -419,7 +419,7 @@ const dynamicStarters = computed<StarterItem[]>(() => {
   border-color: var(--mf-primary);
   box-shadow:
     var(--mf-shadow-md),
-    0 0 20px rgba(0, 212, 255, 0.08);
+    0 0 20px rgba(var(--mf-primary-rgb), 0.08);
 }
 
 .starter-card:hover::before {

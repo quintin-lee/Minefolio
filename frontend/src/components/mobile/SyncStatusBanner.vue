@@ -36,14 +36,14 @@ defineEmits<{ (e: 'click'): void }>()
   white-space: nowrap;
 }
 .net-status-pill.is-offline {
-  background: rgba(239, 68, 68, 0.14);
-  color: #ef4444;
-  border: 1px solid rgba(239, 68, 68, 0.35);
+  background: rgba(var(--mf-danger-rgb), 0.14);
+  color: var(--mf-danger);
+  border: 1px solid rgba(var(--mf-danger-rgb), 0.35);
 }
 .net-status-pill.is-pending {
-  background: rgba(245, 158, 11, 0.14);
-  color: #d97706;
-  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: rgba(var(--mf-warning-rgb), 0.14);
+  color: var(--mf-warning);
+  border: 1px solid rgba(var(--mf-warning-rgb), 0.35);
   cursor: pointer;
 }
 </style>

@@ -14,6 +14,7 @@
   --mf-primary-border: rgba(59, 130, 246, 0.28);
   --mf-accent: #6366f1;
   --mf-accent-light: rgba(99, 102, 241, 0.12);
+  --mf-accent-rgb: 99, 102, 241;
 
   /* Surface & Background (Deep-Ocean FinTech Slate) */
   --mf-background: #070b14;
@@ -38,17 +39,23 @@
 
   /* Financial Status & Semantic Colors */
   --mf-success: #10b981;
+  --mf-success-rgb: 16, 185, 129;
   --mf-success-light: rgba(16, 185, 129, 0.14);
   --mf-success-border: rgba(16, 185, 129, 0.3);
   --mf-danger: #f43f5e;
+  --mf-danger-rgb: 244, 63, 94;
   --mf-danger-light: rgba(244, 63, 94, 0.14);
   --mf-danger-border: rgba(244, 63, 94, 0.3);
   --mf-warning: #f59e0b;
+  --mf-warning-rgb: 245, 158, 11;
   --mf-warning-light: rgba(245, 158, 11, 0.14);
   --mf-warning-border: rgba(245, 158, 11, 0.3);
   --mf-info: #0284c7;
   --mf-info-light: rgba(2, 132, 199, 0.14);
   --mf-info-border: rgba(2, 132, 199, 0.3);
+  --mf-violet: #8b5cf6;
+  --mf-violet-light: rgba(139, 92, 246, 0.14);
+  --mf-violet-border: rgba(139, 92, 246, 0.3);
 
   /* Financial Semantic Tokens (Cashflow, Balance Sheet & Zero State) */
   --mf-income: #10b981;
@@ -255,6 +262,7 @@
   --mf-primary-border: rgba(37, 99, 235, 0.22);
   --mf-accent: #4f46e5;
   --mf-accent-light: rgba(79, 70, 229, 0.08);
+  --mf-accent-rgb: 79, 70, 229;
 
   /* Surface & Background */
   --mf-background: #f4f6fa;
@@ -279,17 +287,23 @@
 
   /* Financial Status & Semantic Colors */
   --mf-success: #059669;
+  --mf-success-rgb: 5, 150, 105;
   --mf-success-light: rgba(5, 150, 105, 0.1);
   --mf-success-border: rgba(5, 150, 105, 0.25);
   --mf-danger: #e11d48;
+  --mf-danger-rgb: 225, 29, 72;
   --mf-danger-light: rgba(225, 29, 72, 0.1);
   --mf-danger-border: rgba(225, 29, 72, 0.25);
   --mf-warning: #d97706;
+  --mf-warning-rgb: 217, 119, 6;
   --mf-warning-light: rgba(217, 119, 6, 0.1);
   --mf-warning-border: rgba(217, 119, 6, 0.25);
   --mf-info: #0284c7;
   --mf-info-light: rgba(2, 132, 199, 0.1);
   --mf-info-border: rgba(2, 132, 199, 0.25);
+  --mf-violet: #7c3aed;
+  --mf-violet-light: rgba(124, 58, 237, 0.1);
+  --mf-violet-border: rgba(124, 58, 237, 0.25);
 
   /* Financial Semantic Tokens (Cashflow, Balance Sheet & Zero State) */
   --mf-income: #059669;

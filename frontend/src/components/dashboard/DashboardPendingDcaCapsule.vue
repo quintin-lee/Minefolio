@@ -30,7 +30,11 @@ const emit = defineEmits<{
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.1), rgba(245, 158, 11, 0.04));
+  background: linear-gradient(
+    135deg,
+    rgba(var(--mf-warning-rgb), 0.1),
+    rgba(var(--mf-warning-rgb), 0.04)
+  );
   border: 1px solid var(--mf-warning-border);
   border-radius: var(--mf-radius-pill);
   padding: 7px 16px;

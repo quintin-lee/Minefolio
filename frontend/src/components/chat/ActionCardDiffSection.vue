@@ -134,9 +134,9 @@ const fallbackDetails = computed<ActionDetailItem[]>(() => {
   padding: 10px 12px;
   margin-bottom: 10px;
   border-radius: 8px;
-  background: rgba(239, 68, 68, 0.1);
-  border: 1px solid rgba(239, 68, 68, 0.28);
-  color: #b91c1c;
+  background: rgba(var(--mf-danger-rgb), 0.1);
+  border: 1px solid rgba(var(--mf-danger-rgb), 0.28);
+  color: var(--mf-danger);
   font-size: 12.5px;
   line-height: 1.45;
 }
@@ -145,7 +145,7 @@ const fallbackDetails = computed<ActionDetailItem[]>(() => {
   font-size: 16px;
   flex-shrink: 0;
   margin-top: 2px;
-  color: #dc2626;
+  color: var(--mf-danger);
 }
 
 .danger-warning-title {
@@ -216,13 +216,13 @@ const fallbackDetails = computed<ActionDetailItem[]>(() => {
 }
 
 .diff-before {
-  color: #9ca3af;
+  color: var(--mf-text-muted);
   text-decoration: line-through;
   word-break: break-word;
 }
 
 .diff-after {
-  color: #10b981;
+  color: var(--mf-success);
   font-weight: 600;
   word-break: break-word;
 }

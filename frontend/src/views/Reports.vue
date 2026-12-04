@@ -442,7 +442,7 @@ const {
 }
 
 .premium-table-small :deep(.el-table__body tr:hover > td) {
-  background-color: rgba(0, 212, 255, 0.04) !important;
+  background-color: rgba(var(--mf-primary-rgb), 0.04) !important;
 }
 
 .mono-text {

@@ -403,7 +403,7 @@ defineExpose({ fetchDashboard })
 }
 
 .wechat-btn-icon {
-  color: #10b981;
+  color: var(--mf-success);
 }
 
 /* Table */
@@ -413,8 +413,8 @@ defineExpose({ fetchDashboard })
   min-width: 0;
   max-width: 100%;
   overflow: visible;
-  background: var(--mf-surface-card, var(--el-bg-color));
-  border: 1px solid var(--mf-border, var(--el-border-color-lighter));
+  background: var(--mf-surface-card);
+  border: 1px solid var(--mf-border);
   border-radius: 8px;
   padding: 14px;
 }
@@ -433,21 +433,21 @@ defineExpose({ fetchDashboard })
 
 .premium-table {
   --el-table-border-color: transparent;
-  --el-table-header-bg-color: var(--mf-primary-light, rgba(59, 130, 246, 0.08));
+  --el-table-header-bg-color: var(--mf-primary-light);
 }
 
 :deep(.premium-header th) {
-  background-color: var(--mf-primary-light, rgba(59, 130, 246, 0.08)) !important;
-  color: var(--mf-text-muted, var(--el-text-color-secondary)) !important;
+  background-color: var(--mf-primary-light) !important;
+  color: var(--mf-text-muted) !important;
   font-weight: 600;
   font-size: 12px;
   letter-spacing: 0.5px;
   padding: 12px 0;
-  border-bottom: 1px solid var(--mf-border, var(--el-border-color-lighter)) !important;
+  border-bottom: 1px solid var(--mf-border) !important;
 }
 
 :deep(.premium-row td) {
-  border-bottom: 1px solid var(--mf-border, var(--el-border-color-lighter));
+  border-bottom: 1px solid var(--mf-border);
   padding: 14px 0;
 }
 
@@ -473,32 +473,24 @@ defineExpose({ fetchDashboard })
 }
 
 .job-icon-wrap.ai_prompt {
-  background: rgba(139, 92, 246, 0.16);
-  color: #a78bfa;
-}
-
-[data-theme='light'] .job-icon-wrap.ai_prompt {
-  color: #7c3aed;
+  background: var(--mf-violet-light);
+  color: var(--mf-violet);
 }
 
 .job-icon-wrap.structured_report {
-  background: rgba(59, 130, 246, 0.16);
-  color: #60a5fa;
-}
-
-[data-theme='light'] .job-icon-wrap.structured_report {
-  color: #2563eb;
+  background: rgba(var(--mf-primary-rgb), 0.16);
+  color: var(--mf-primary);
 }
 
 .job-icon-wrap.system_builtin {
-  background: rgba(14, 165, 233, 0.16);
-  color: #0284c7;
+  background: var(--mf-info-light);
+  color: var(--mf-info);
 }
 
 .job-type-tag.builtin-badge {
-  background: rgba(100, 116, 139, 0.1);
-  color: #475569;
-  border-color: rgba(100, 116, 139, 0.25);
+  background: var(--mf-surface-muted);
+  color: var(--mf-text-muted);
+  border-color: var(--mf-border);
   font-weight: 500;
   display: inline-flex;
   align-items: center;
@@ -658,7 +650,7 @@ defineExpose({ fetchDashboard })
   background: var(--mf-table-sticky-bg);
   margin-top: 12px;
   padding: 12px 0;
-  border-top: 1px solid var(--mf-border, var(--el-border-color-lighter));
+  border-top: 1px solid var(--mf-border);
   flex-shrink: 0;
   display: flex;
   justify-content: flex-end;

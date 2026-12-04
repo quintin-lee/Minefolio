@@ -245,8 +245,8 @@ const emit = defineEmits<{
 }
 
 .ilink-section {
-  background: var(--mf-card-bg, #ffffff);
-  border: 1px solid var(--mf-border, #e5e7eb);
+  background: var(--mf-card-bg);
+  border: 1px solid var(--mf-border);
   border-radius: 12px;
   padding: 18px 20px;
   margin-bottom: 24px;
@@ -301,7 +301,7 @@ const emit = defineEmits<{
 .ilink-qr-wrap {
   padding: 8px;
   background: #ffffff;
-  border: 1px solid var(--mf-border, #e5e7eb);
+  border: 1px solid var(--mf-border);
   border-radius: 10px;
 }
 
@@ -314,7 +314,7 @@ const emit = defineEmits<{
 .ilink-qr-placeholder {
   width: 200px;
   height: 200px;
-  border: 1px dashed var(--mf-border, #d1d5db);
+  border: 1px dashed var(--mf-border);
   border-radius: 10px;
   display: flex;
   flex-direction: column;

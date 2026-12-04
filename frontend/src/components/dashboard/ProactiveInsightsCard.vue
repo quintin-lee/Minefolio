@@ -456,7 +456,7 @@ onMounted(() => {
   font-size: 12px;
   padding: 4px 8px;
   border-radius: 6px;
-  background: var(--mf-surface-card, rgba(0, 0, 0, 0.03));
+  background: var(--mf-surface-card);
 }
 
 .metric-lbl {

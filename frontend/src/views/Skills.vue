@@ -404,11 +404,11 @@ onMounted(() => {
 }
 
 .pill-item.success b {
-  color: #10b981;
+  color: var(--mf-success);
 }
 
 .pill-item.warning b {
-  color: #f59e0b;
+  color: var(--mf-warning);
 }
 
 .skills-grid-container {

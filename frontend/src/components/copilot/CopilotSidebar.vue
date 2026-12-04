@@ -307,7 +307,7 @@ onBeforeUnmount(() => {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--mf-surface-card, var(--el-bg-color));
+  background: var(--mf-surface-card);
   border-left: 1px solid var(--mf-border);
   z-index: 20;
 }

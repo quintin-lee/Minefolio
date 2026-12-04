@@ -286,8 +286,8 @@ onMounted(() => {
   align-items: center;
   gap: 14px;
   padding: 16px;
-  background: var(--mf-card-bg, #ffffff);
-  border: 1px solid var(--mf-border, #e5e7eb);
+  background: var(--mf-card-bg);
+  border: 1px solid var(--mf-border);
   border-radius: 12px;
   transition: all 0.2s ease;
 }
@@ -308,23 +308,23 @@ onMounted(() => {
 }
 
 .metric-icon-box.cyan {
-  background: rgba(6, 182, 212, 0.12);
-  color: #0891b2;
+  background: var(--mf-info-light);
+  color: var(--mf-info);
 }
 
 .metric-icon-box.purple {
-  background: rgba(147, 51, 234, 0.12);
-  color: #9333ea;
+  background: var(--mf-violet-light);
+  color: var(--mf-violet);
 }
 
 .metric-icon-box.orange {
-  background: rgba(249, 115, 22, 0.12);
-  color: #ea580c;
+  background: rgba(var(--mf-warning-rgb), 0.12);
+  color: var(--mf-warning);
 }
 
 .metric-icon-box.green {
-  background: rgba(34, 197, 94, 0.12);
-  color: #16a34a;
+  background: rgba(var(--mf-success-rgb), 0.12);
+  color: var(--mf-success);
 }
 
 .metric-content {
@@ -351,8 +351,8 @@ onMounted(() => {
 }
 
 .backup-table-section {
-  background: var(--mf-card-bg, #ffffff);
-  border: 1px solid var(--mf-border, #e5e7eb);
+  background: var(--mf-card-bg);
+  border: 1px solid var(--mf-border);
   border-radius: 12px;
   padding: 18px 20px;
 }

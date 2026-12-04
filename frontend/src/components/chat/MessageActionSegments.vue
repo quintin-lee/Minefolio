@@ -161,9 +161,9 @@ watch(
 /* 工具调用折叠卡片 */
 .tool-card {
   margin: 4px 0 12px 0;
-  background: var(--mf-surface-muted, rgba(248, 250, 252, 0.6));
-  border: 1px solid var(--mf-border-subtle, #e2e8f0);
-  border-left: 3px solid var(--mf-success, #16a34a);
+  background: var(--mf-surface-muted);
+  border: 1px solid var(--mf-border-subtle);
+  border-left: 3px solid var(--mf-success);
   border-radius: var(--mf-radius-md, 8px);
   overflow: hidden;
 }
@@ -179,7 +179,7 @@ watch(
 }
 
 .tool-card-header:hover {
-  background: var(--mf-surface-hover, rgba(0, 0, 0, 0.03));
+  background: var(--mf-surface-hover);
 }
 
 .tool-card-left {
@@ -195,7 +195,7 @@ watch(
 
 .tool-card-icon {
   font-size: 15px;
-  color: var(--mf-success, #16a34a);
+  color: var(--mf-success);
   flex-shrink: 0;
 }
 
@@ -236,22 +236,22 @@ watch(
   padding: 1px 7px;
   font-size: 11px;
   border-radius: 9999px;
-  background: var(--mf-surface-hover, rgba(0, 0, 0, 0.04));
+  background: var(--mf-surface-hover);
   color: var(--mf-text-secondary);
-  border: 1px solid var(--mf-border-subtle, #e2e8f0);
+  border: 1px solid var(--mf-border-subtle);
   line-height: 1.4;
 }
 
 .tool-step-pill.pill-pending {
   color: var(--mf-primary);
-  background: rgba(59, 130, 246, 0.08);
-  border-color: rgba(59, 130, 246, 0.25);
+  background: rgba(var(--mf-primary-rgb), 0.08);
+  border-color: rgba(var(--mf-primary-rgb), 0.25);
 }
 
 .tool-step-pill.pill-done {
-  color: var(--mf-success, #16a34a);
-  background: rgba(22, 163, 74, 0.08);
-  border-color: rgba(22, 163, 74, 0.2);
+  color: var(--mf-success);
+  background: rgba(var(--mf-success-rgb), 0.08);
+  border-color: rgba(var(--mf-success-rgb), 0.2);
 }
 
 .pill-icon {
@@ -267,32 +267,32 @@ watch(
 
 .tool-card-body {
   padding: 10px 14px 12px;
-  border-top: 1px dashed var(--mf-border-subtle, #e2e8f0);
+  border-top: 1px dashed var(--mf-border-subtle);
   display: flex;
   flex-direction: column;
   gap: 8px;
   max-height: 400px;
   overflow-y: auto;
   scrollbar-width: thin;
-  background: var(--mf-surface, #ffffff);
+  background: var(--mf-surface);
 }
 
 .tool-timeline-step {
   position: relative;
-  border: 1px solid var(--mf-border-subtle, #e2e8f0);
+  border: 1px solid var(--mf-border-subtle);
   border-radius: 6px;
-  background: var(--mf-surface-muted, rgba(248, 250, 252, 0.5));
+  background: var(--mf-surface-muted);
   transition: all 0.15s ease;
   overflow: hidden;
 }
 
 .tool-timeline-step:hover {
-  border-color: var(--mf-border, #cbd5e1);
+  border-color: var(--mf-border);
 }
 
 .tool-timeline-step.step-expanded {
-  background: var(--mf-surface, #ffffff);
-  border-color: var(--mf-border, #cbd5e1);
+  background: var(--mf-surface);
+  border-color: var(--mf-border);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
 }
 
@@ -306,7 +306,7 @@ watch(
 }
 
 .tool-step-header:hover {
-  background: var(--mf-surface-hover, rgba(0, 0, 0, 0.02));
+  background: var(--mf-surface-hover);
 }
 
 .step-badge {
@@ -323,7 +323,7 @@ watch(
   width: 17px;
   height: 17px;
   border-radius: 50%;
-  background: var(--mf-surface-hover, rgba(0, 0, 0, 0.06));
+  background: var(--mf-surface-hover);
   font-size: 10px;
   font-weight: 600;
   color: var(--mf-text-secondary);
@@ -331,7 +331,7 @@ watch(
 
 .tool-item-icon {
   font-size: 13px;
-  color: var(--mf-success, #16a34a);
+  color: var(--mf-success);
 }
 
 .step-title-area {
@@ -379,7 +379,7 @@ watch(
   align-items: center;
   gap: 3px;
   font-size: 11.5px;
-  color: var(--mf-success, #16a34a);
+  color: var(--mf-success);
 }
 
 .tool-step-toggle {
@@ -388,9 +388,9 @@ watch(
   gap: 2px;
   padding: 2px 6px;
   font-size: 11px;
-  border: 1px solid var(--mf-border-subtle, #e2e8f0);
+  border: 1px solid var(--mf-border-subtle);
   border-radius: 4px;
-  background: var(--mf-surface, #ffffff);
+  background: var(--mf-surface);
   color: var(--mf-text-secondary);
   cursor: pointer;
   transition: all 0.15s ease;
@@ -399,7 +399,7 @@ watch(
 .tool-step-toggle:hover {
   color: var(--mf-primary);
   border-color: var(--mf-primary);
-  background: rgba(59, 130, 246, 0.05);
+  background: rgba(var(--mf-primary-rgb), 0.05);
 }
 
 .toggle-caret {
@@ -408,8 +408,8 @@ watch(
 
 .tool-step-details {
   padding: 6px 10px 10px;
-  border-top: 1px dashed var(--mf-border-subtle, #e2e8f0);
-  background: var(--mf-surface-muted, rgba(248, 250, 252, 0.4));
+  border-top: 1px dashed var(--mf-border-subtle);
+  background: var(--mf-surface-muted);
 }
 
 .tool-detail-section {

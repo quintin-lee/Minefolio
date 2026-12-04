@@ -473,7 +473,7 @@ onUnmounted(() => {
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  background: linear-gradient(135deg, var(--mf-primary-light), rgba(99, 102, 241, 0.12));
+  background: linear-gradient(135deg, var(--mf-primary-light), rgba(var(--mf-accent-rgb), 0.12));
   color: var(--mf-primary);
   font-size: 18px;
   border: 1px solid var(--mf-primary-border);

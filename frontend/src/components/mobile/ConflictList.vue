@@ -141,7 +141,7 @@ void props
   min-height: 36px;
   max-height: 120px;
   overflow: auto;
-  background: var(--mf-bg);
+  background: var(--mf-background);
   border: 1px solid var(--mf-border);
   border-radius: 8px;
   font-size: 11px;

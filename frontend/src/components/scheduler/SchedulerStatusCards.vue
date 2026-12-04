@@ -95,10 +95,10 @@ const emit = defineEmits<{
   align-items: center;
   gap: 16px;
   padding: 14px 18px;
-  background: var(--mf-surface-card, var(--el-bg-color));
-  border: 1px solid var(--mf-border, var(--el-border-color-lighter));
+  background: var(--mf-surface-card);
+  border: 1px solid var(--mf-border);
   border-radius: var(--mf-radius-md, 10px);
-  box-shadow: var(--mf-shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.04));
+  box-shadow: var(--mf-shadow-sm);
   transition:
     transform 0.2s cubic-bezier(0.4, 0, 0.2, 1),
     box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1),
@@ -111,8 +111,8 @@ const emit = defineEmits<{
 
 .metric-card.clickable:hover {
   transform: translateY(-2px);
-  border-color: var(--mf-border-hover, var(--el-color-primary));
-  box-shadow: var(--mf-shadow-glow, 0 4px 16px rgba(59, 130, 246, 0.2));
+  border-color: var(--mf-border-hover);
+  box-shadow: var(--mf-shadow-glow);
 }
 
 .metric-icon-wrap {
@@ -126,23 +126,23 @@ const emit = defineEmits<{
 }
 
 .metric-icon-wrap.primary {
-  background: var(--mf-primary-light, rgba(59, 130, 246, 0.12));
-  color: var(--mf-primary, #3b82f6);
+  background: var(--mf-primary-light);
+  color: var(--mf-primary);
 }
 
 .metric-icon-wrap.success {
-  background: var(--mf-success-light, rgba(16, 185, 129, 0.14));
-  color: var(--mf-success, #10b981);
+  background: var(--mf-success-light);
+  color: var(--mf-success);
 }
 
 .metric-icon-wrap.warning {
-  background: var(--mf-warning-light, rgba(245, 158, 11, 0.14));
-  color: var(--mf-warning, #f59e0b);
+  background: var(--mf-warning-light);
+  color: var(--mf-warning);
 }
 
 .metric-icon-wrap.info {
-  background: rgba(16, 185, 129, 0.14);
-  color: #10b981;
+  background: rgba(var(--mf-success-rgb), 0.14);
+  color: var(--mf-success);
 }
 
 .metric-icon {

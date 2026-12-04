@@ -625,7 +625,7 @@ const {
   height: 22px;
   padding: 0 6px;
   border-radius: 11px;
-  background-color: var(--mf-primary, #3b82f6);
+  background-color: var(--mf-primary);
   color: #ffffff;
   font-size: 12px;
   font-weight: 600;

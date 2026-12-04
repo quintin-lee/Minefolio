@@ -394,7 +394,7 @@ const {
 
 .cny-converted-hint {
   font-size: 11px;
-  color: var(--mf-text-muted, #94a3b8);
+  color: var(--mf-text-muted);
   font-variant-numeric: tabular-nums;
   margin-top: 2px;
 }
@@ -598,10 +598,10 @@ const {
 
 @keyframes entityPulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(var(--mf-primary-rgb, 99, 102, 241), 0.6);
+    box-shadow: 0 0 0 0 rgba(var(--mf-primary-rgb), 0.6);
   }
   50% {
-    box-shadow: 0 0 0 8px rgba(var(--mf-primary-rgb, 99, 102, 241), 0.25);
+    box-shadow: 0 0 0 8px rgba(var(--mf-primary-rgb), 0.25);
   }
   100% {
     box-shadow: 0 0 0 0 transparent;

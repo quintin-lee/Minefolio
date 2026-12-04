@@ -143,8 +143,8 @@ onUnmounted(() => {
 .code-block-wrapper {
   margin: 10px 0;
   border-radius: var(--mf-radius-md, 8px);
-  background: #0f172a;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--mf-surface-card);
+  border: 1px solid var(--mf-border);
   box-shadow: var(--mf-shadow-sm);
   overflow: hidden;
 }
@@ -154,8 +154,8 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   padding: 6px 12px;
-  background: #1e293b;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--mf-surface-hover);
+  border-bottom: 1px solid var(--mf-border);
 }
 
 .lang-badge {
@@ -163,11 +163,11 @@ onUnmounted(() => {
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.5px;
-  color: #38bdf8;
-  background: rgba(56, 189, 248, 0.12);
+  color: var(--mf-primary);
+  background: var(--mf-primary-light);
   padding: 2px 8px;
   border-radius: 4px;
-  border: 1px solid rgba(56, 189, 248, 0.25);
+  border: 1px solid var(--mf-primary-border);
 }
 
 .copy-btn {
@@ -176,7 +176,7 @@ onUnmounted(() => {
   gap: 5px;
   background: transparent;
   border: 1px solid transparent;
-  color: #94a3b8;
+  color: var(--mf-text-muted);
   font-size: 12px;
   padding: 3px 8px;
   border-radius: 4px;
@@ -185,9 +185,9 @@ onUnmounted(() => {
 }
 
 .copy-btn:hover {
-  color: #f8fafc;
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--mf-text-main);
+  background: var(--mf-surface-hover);
+  border-color: var(--mf-border);
 }
 
 .copy-btn.is-copied {
@@ -207,7 +207,7 @@ onUnmounted(() => {
 .code-pre {
   margin: 0;
   padding: 12px 16px;
-  background: #0f172a;
+  background: var(--mf-surface-card);
   overflow-x: auto;
   font-family: var(--mf-font-mono, monospace);
   font-size: 12.5px;
@@ -218,50 +218,23 @@ onUnmounted(() => {
   background: transparent;
   padding: 0;
   font-family: inherit;
-  color: #f8fafc;
+  color: var(--mf-text-main);
 }
 
 /* Light Theme Adaptations */
 [data-theme='light'] .code-block-wrapper,
 html.light .code-block-wrapper {
-  background: #f8fafc;
-  border: 1px solid var(--mf-border);
-  box-shadow: var(--mf-shadow-sm);
+  background: var(--mf-background);
 }
 
 [data-theme='light'] .code-block-header,
 html.light .code-block-header {
-  background: #f1f5f9;
-  border-bottom: 1px solid var(--mf-border);
-}
-
-[data-theme='light'] .lang-badge,
-html.light .lang-badge {
-  color: var(--mf-primary);
-  background: var(--mf-primary-light);
-  border-color: var(--mf-primary-border);
-}
-
-[data-theme='light'] .copy-btn,
-html.light .copy-btn {
-  color: var(--mf-text-muted);
-}
-
-[data-theme='light'] .copy-btn:hover,
-html.light .copy-btn:hover {
-  color: var(--mf-text-main);
-  background: rgba(0, 0, 0, 0.05);
-  border-color: rgba(0, 0, 0, 0.1);
+  background: var(--mf-surface-muted);
 }
 
 [data-theme='light'] .code-pre,
 html.light .code-pre {
-  background: #f8fafc;
-}
-
-[data-theme='light'] .code-pre :deep(.hljs),
-html.light .code-pre :deep(.hljs) {
-  color: #0f172a;
+  background: var(--mf-background);
 }
 
 [data-theme='light'] .code-pre :deep(.hljs-keyword),

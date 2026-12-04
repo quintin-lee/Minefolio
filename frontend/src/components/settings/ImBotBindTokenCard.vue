@@ -88,8 +88,8 @@ const emit = defineEmits<{
   display: flex;
   align-items: center;
   gap: 12px;
-  background: var(--mf-card-bg, #ffffff);
-  border: 1px solid var(--mf-border, #e5e7eb);
+  background: var(--mf-card-bg);
+  border: 1px solid var(--mf-border);
   border-radius: 8px;
   padding: 8px 12px;
   margin-bottom: 10px;

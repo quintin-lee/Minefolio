@@ -701,23 +701,23 @@ onMounted(() => {
 }
 
 .metric-icon-box.cyan {
-  background: rgba(6, 182, 212, 0.14);
-  color: #06b6d4;
+  background: var(--mf-info-light);
+  color: var(--mf-info);
 }
 
 .metric-icon-box.green {
-  background: rgba(16, 185, 129, 0.14);
-  color: #10b981;
+  background: rgba(var(--mf-success-rgb), 0.14);
+  color: var(--mf-success);
 }
 
 .metric-icon-box.purple {
-  background: rgba(139, 92, 246, 0.14);
-  color: #8b5cf6;
+  background: var(--mf-violet-light);
+  color: var(--mf-violet);
 }
 
 .metric-icon-box.orange {
-  background: rgba(245, 158, 11, 0.14);
-  color: #f59e0b;
+  background: rgba(var(--mf-warning-rgb), 0.14);
+  color: var(--mf-warning);
 }
 
 .metric-label {
@@ -767,7 +767,7 @@ onMounted(() => {
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  background: linear-gradient(135deg, var(--mf-accent), var(--mf-violet));
   color: #fff;
   font-size: 13px;
   font-weight: 700;
@@ -778,11 +778,11 @@ onMounted(() => {
 }
 
 .user-avatar-sm.is-admin {
-  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  background: linear-gradient(135deg, var(--mf-warning), var(--mf-warning));
 }
 
 .user-avatar-sm.is-disabled {
-  background: #64748b;
+  background: var(--mf-text-muted);
   opacity: 0.7;
 }
 

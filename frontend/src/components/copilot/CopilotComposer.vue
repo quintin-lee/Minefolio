@@ -103,7 +103,7 @@ async function submit() {
 .copilot-composer {
   padding: 10px 14px 12px;
   border-top: 1px solid var(--mf-border);
-  background: var(--mf-surface-card, var(--el-bg-color));
+  background: var(--mf-surface-card);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -124,7 +124,7 @@ async function submit() {
   border: 1px solid var(--mf-border);
   border-radius: 10px;
   padding: 8px 10px;
-  background: var(--mf-background, var(--el-fill-color-blank));
+  background: var(--mf-background);
   display: flex;
   flex-direction: column;
   gap: 6px;

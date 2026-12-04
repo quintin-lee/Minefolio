@@ -166,8 +166,8 @@ async function handleSubmit() {
   width: 100%;
   height: 100%;
   background:
-    radial-gradient(circle at top right, rgba(0, 212, 255, 0.1), transparent 40%),
-    radial-gradient(circle at bottom left, rgba(124, 58, 237, 0.1), transparent 40%);
+    radial-gradient(circle at top right, rgba(var(--mf-primary-rgb), 0.1), transparent 40%),
+    radial-gradient(circle at bottom left, var(--mf-violet-light), transparent 40%);
   pointer-events: none;
 }
 .setup-card {
@@ -263,7 +263,7 @@ async function handleSubmit() {
 }
 
 :deep(.el-divider__text) {
-  color: #64748b;
+  color: var(--mf-text-muted);
   font-size: 13px;
   background: transparent !important;
 }

@@ -394,7 +394,7 @@ onMounted(async () => {
 
 .mono-text {
   font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  color: #64748b;
+  color: var(--mf-text-muted);
 }
 
 @media (max-width: 1024px) {

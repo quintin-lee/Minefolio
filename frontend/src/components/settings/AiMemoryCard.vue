@@ -202,7 +202,7 @@ function entityTypeLabel(t: string): string {
   padding: 12px 14px;
   border: 1px solid var(--mf-border);
   border-radius: 10px;
-  background: var(--mf-bg-card);
+  background: var(--mf-surface-card);
 }
 
 .memory-card.is-disabled {
@@ -230,7 +230,7 @@ function entityTypeLabel(t: string): string {
 .memory-title {
   font-weight: 600;
   font-size: 13.5px;
-  color: var(--mf-text);
+  color: var(--mf-text-main);
 }
 
 .memory-source,

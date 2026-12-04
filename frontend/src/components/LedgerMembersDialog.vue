@@ -501,10 +501,10 @@ async function handleRemoveMember(member: LedgerMember) {
   gap: 8px;
 }
 .role-opt-icon.editor {
-  color: #10b981;
+  color: var(--mf-success);
 }
 .role-opt-icon.viewer {
-  color: #60a5fa;
+  color: var(--mf-primary);
 }
 .add-btn {
   border-radius: 8px;

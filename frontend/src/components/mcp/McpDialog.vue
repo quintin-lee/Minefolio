@@ -529,7 +529,7 @@ defineExpose({
   font-size: 13px;
   font-family: var(--font-mono, monospace);
   padding: 8px;
-  background: rgba(239, 68, 68, 0.08);
+  background: rgba(var(--mf-danger-rgb), 0.08);
   border-radius: 6px;
 }
 

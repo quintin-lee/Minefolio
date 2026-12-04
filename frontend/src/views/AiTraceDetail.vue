@@ -411,8 +411,8 @@ watch(
   padding: 6px 8px;
 }
 .header-btn.close-btn:hover {
-  border-color: var(--mf-danger, #ef4444);
-  color: var(--mf-danger, #ef4444);
+  border-color: var(--mf-danger);
+  color: var(--mf-danger);
 }
 
 /* 顶部 Bento 性能指标横带 */
@@ -437,7 +437,7 @@ watch(
   transition: border-color 0.15s;
 }
 .metric-card:hover {
-  border-color: rgba(var(--mf-primary-rgb, 59, 130, 246), 0.4);
+  border-color: rgba(var(--mf-primary-rgb), 0.4);
 }
 
 .metric-header {
@@ -449,19 +449,19 @@ watch(
   font-size: 14px;
 }
 .metric-icon.latency {
-  color: #f59e0b;
+  color: var(--mf-warning);
 }
 .metric-icon.tokens {
-  color: #3b82f6;
+  color: var(--mf-primary);
 }
 .metric-icon.speed {
-  color: #10b981;
+  color: var(--mf-success);
 }
 .metric-icon.cost {
-  color: #ec4899;
+  color: var(--mf-chart-5);
 }
 .metric-icon.params {
-  color: #8b5cf6;
+  color: var(--mf-violet);
 }
 
 .metric-label {
@@ -503,10 +503,10 @@ watch(
   gap: 12px;
   margin: 12px 20px 0;
   padding: 10px 14px;
-  background: rgba(239, 68, 68, 0.08);
-  border: 1px solid rgba(239, 68, 68, 0.3);
+  background: rgba(var(--mf-danger-rgb), 0.08);
+  border: 1px solid rgba(var(--mf-danger-rgb), 0.3);
   border-radius: 8px;
-  color: var(--mf-danger, #ef4444);
+  color: var(--mf-danger);
   flex-shrink: 0;
 }
 .error-banner-icon {
@@ -533,14 +533,14 @@ watch(
   gap: 4px;
   padding: 4px 8px;
   background: transparent;
-  border: 1px solid rgba(239, 68, 68, 0.4);
+  border: 1px solid rgba(var(--mf-danger-rgb), 0.4);
   border-radius: 6px;
-  color: var(--mf-danger, #ef4444);
+  color: var(--mf-danger);
   font-size: 11px;
   cursor: pointer;
 }
 .error-copy-btn:hover {
-  background: rgba(239, 68, 68, 0.15);
+  background: rgba(var(--mf-danger-rgb), 0.15);
 }
 
 /* 标签页栏 */

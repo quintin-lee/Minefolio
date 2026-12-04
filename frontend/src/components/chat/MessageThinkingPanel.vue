@@ -149,8 +149,8 @@ onUnmounted(() => {
 /* 思考模式折叠卡片 */
 .thinking-card {
   margin: 4px 0 12px 0;
-  background: var(--mf-surface-muted, rgba(248, 250, 252, 0.6));
-  border: 1px solid var(--mf-border-subtle, #e2e8f0);
+  background: var(--mf-surface-muted);
+  border: 1px solid var(--mf-border-subtle);
   border-left: 3px solid var(--mf-primary);
   border-radius: var(--mf-radius-md, 8px);
   overflow: hidden;
@@ -158,17 +158,17 @@ onUnmounted(() => {
 }
 
 .thinking-card.is-streaming {
-  box-shadow: 0 0 16px rgba(99, 102, 241, 0.2);
+  box-shadow: 0 0 16px rgba(var(--mf-accent-rgb), 0.2);
   animation: thinking-card-glow 2s infinite ease-in-out;
 }
 
 @keyframes thinking-card-glow {
   0%,
   100% {
-    border-color: var(--mf-border-subtle, #e2e8f0);
+    border-color: var(--mf-border-subtle);
   }
   50% {
-    border-color: rgba(99, 102, 241, 0.5);
+    border-color: rgba(var(--mf-accent-rgb), 0.5);
   }
 }
 
@@ -184,7 +184,7 @@ onUnmounted(() => {
 }
 
 .thinking-header:hover {
-  background: var(--mf-surface-hover, rgba(0, 0, 0, 0.03));
+  background: var(--mf-surface-hover);
 }
 
 .thinking-header-left {
@@ -252,7 +252,7 @@ onUnmounted(() => {
 }
 
 .thinking-action-btn:hover {
-  background: var(--mf-surface-hover, rgba(0, 0, 0, 0.05));
+  background: var(--mf-surface-hover);
   color: var(--mf-primary);
 }
 
@@ -265,11 +265,11 @@ onUnmounted(() => {
 .thinking-content-body {
   position: relative;
   padding: 10px 14px 12px 14px;
-  border-top: 1px dashed var(--mf-border-subtle, #e2e8f0);
+  border-top: 1px dashed var(--mf-border-subtle);
   font-size: 12.5px;
   line-height: 1.6;
   color: var(--mf-text-secondary);
-  background: var(--mf-surface, #ffffff);
+  background: var(--mf-surface);
   max-height: 220px;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -285,7 +285,7 @@ onUnmounted(() => {
 }
 
 .thinking-content-body::-webkit-scrollbar-thumb {
-  background: var(--mf-border-subtle, #cbd5e1);
+  background: var(--mf-border-subtle);
   border-radius: 4px;
 }
 

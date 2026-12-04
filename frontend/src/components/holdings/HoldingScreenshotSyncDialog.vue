@@ -506,8 +506,8 @@ function onDialogVisibleChange(val: boolean) {
   font-size: 12px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: #fef3c7;
-  color: #b45309;
+  background: var(--mf-warning-light);
+  color: var(--mf-warning);
 }
 .dialog-footer {
   display: flex;

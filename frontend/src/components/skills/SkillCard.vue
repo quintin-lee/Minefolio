@@ -258,28 +258,28 @@ function getCategoryLabel(cat: string): string {
 }
 
 .category-icon-box.cat-finance {
-  background: rgba(16, 185, 129, 0.12);
-  color: #10b981;
+  background: rgba(var(--mf-success-rgb), 0.12);
+  color: var(--mf-success);
 }
 
 .category-icon-box.cat-investment {
-  background: rgba(59, 130, 246, 0.12);
-  color: #3b82f6;
+  background: rgba(var(--mf-primary-rgb), 0.12);
+  color: var(--mf-primary);
 }
 
 .category-icon-box.cat-expense {
-  background: rgba(245, 158, 11, 0.12);
-  color: #f59e0b;
+  background: rgba(var(--mf-warning-rgb), 0.12);
+  color: var(--mf-warning);
 }
 
 .category-icon-box.cat-tax {
-  background: rgba(139, 92, 246, 0.12);
-  color: #8b5cf6;
+  background: var(--mf-violet-light);
+  color: var(--mf-violet);
 }
 
 .category-icon-box.cat-risk {
-  background: rgba(239, 68, 68, 0.12);
-  color: #ef4444;
+  background: rgba(var(--mf-danger-rgb), 0.12);
+  color: var(--mf-danger);
 }
 
 .title-meta {
@@ -392,7 +392,7 @@ function getCategoryLabel(cat: string): string {
 }
 
 .action-buttons .el-button:hover .play-icon {
-  color: #10b981;
+  color: var(--mf-success);
 }
 
 .del-btn:hover .del-icon {

@@ -422,7 +422,7 @@ const dailyStatusText = computed(() => {
 
 const floatPnlColor = computed(() => {
   const pnl = report.value?.summary.total_floating_pnl ?? 0
-  return pnl >= 0 ? '#ef4444' : '#10b981'
+  return pnl >= 0 ? 'var(--mf-gain)' : 'var(--mf-loss)'
 })
 
 function toCnyValue(val: number, cur?: string): number {
@@ -568,8 +568,8 @@ onBeforeUnmount(() => {
   font-size: 10px;
   padding: 0 3px;
   border-radius: 3px;
-  background: rgba(245, 158, 11, 0.16);
-  color: #d97706;
+  background: rgba(var(--mf-warning-rgb), 0.16);
+  color: var(--mf-warning);
   font-weight: 600;
   margin-left: 2px;
 }
@@ -577,8 +577,8 @@ onBeforeUnmount(() => {
   font-size: 10px;
   padding: 0 3px;
   border-radius: 3px;
-  background: rgba(59, 130, 246, 0.14);
-  color: #2563eb;
+  background: rgba(var(--mf-primary-rgb), 0.14);
+  color: var(--mf-primary);
   font-weight: 600;
   margin-left: 2px;
 }
@@ -595,7 +595,7 @@ onBeforeUnmount(() => {
 }
 .cny-converted-hint {
   font-size: 11px;
-  color: var(--mf-text-muted, #94a3b8);
+  color: var(--mf-text-muted);
   font-variant-numeric: tabular-nums;
   margin-top: 2px;
 }

@@ -299,8 +299,8 @@ function handleNavigate() {
 }
 
 .header-icon.account {
-  background: rgba(16, 185, 129, 0.12);
-  color: #10b981;
+  background: rgba(var(--mf-success-rgb), 0.12);
+  color: var(--mf-success);
 }
 
 .header-info {
@@ -340,8 +340,8 @@ function handleNavigate() {
 }
 
 .type-badge.account {
-  background: rgba(16, 185, 129, 0.12);
-  color: #10b981;
+  background: rgba(var(--mf-success-rgb), 0.12);
+  color: var(--mf-success);
 }
 
 .popover-body {
@@ -376,11 +376,11 @@ function handleNavigate() {
 }
 
 .metric-value.gain {
-  color: var(--mf-gain, #10b981);
+  color: var(--mf-gain);
 }
 
 .metric-value.loss {
-  color: var(--mf-loss, #ef4444);
+  color: var(--mf-loss);
 }
 
 .metric-value.neutral {

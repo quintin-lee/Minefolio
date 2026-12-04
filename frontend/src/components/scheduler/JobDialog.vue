@@ -611,11 +611,11 @@ defineExpose({
 }
 
 .ai-icon {
-  color: #8b5cf6;
+  color: var(--mf-violet);
 }
 
 .report-icon {
-  color: #3b82f6;
+  color: var(--mf-primary);
 }
 
 .form-section-title {
@@ -672,7 +672,7 @@ defineExpose({
 .prompt-tag:hover {
   color: var(--el-color-primary);
   border-color: var(--el-color-primary);
-  background: var(--mf-primary-light, rgba(59, 130, 246, 0.08));
+  background: var(--mf-primary-light);
 }
 
 .switch-col {
@@ -741,7 +741,7 @@ defineExpose({
 }
 
 .wechat-icon {
-  color: #10b981;
+  color: var(--mf-success);
 }
 
 .dialog-footer {

@@ -193,7 +193,7 @@ onMounted(async () => {
   border: 1px solid var(--mf-border);
   border-radius: 20px;
   font-size: 11.5px;
-  color: var(--mf-text-regular, var(--mf-text-main));
+  color: var(--mf-text-regular);
   cursor: pointer;
   white-space: nowrap;
   transition: all 0.18s ease;
@@ -299,7 +299,7 @@ onMounted(async () => {
 
 .pin-action-btn:hover,
 .pin-action-btn.pinned {
-  color: #f59e0b;
+  color: var(--mf-warning);
 }
 
 .card-bottom {

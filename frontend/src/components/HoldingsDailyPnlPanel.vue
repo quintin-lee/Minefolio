@@ -795,16 +795,16 @@ onUnmounted(() => {
   font-size: 10px;
   padding: 0 4px;
   border-radius: 4px;
-  background: rgba(245, 158, 11, 0.16);
-  color: #d97706;
+  background: rgba(var(--mf-warning-rgb), 0.16);
+  color: var(--mf-warning);
   font-weight: 600;
 }
 .opening-badge {
   font-size: 10px;
   padding: 0 4px;
   border-radius: 4px;
-  background: rgba(59, 130, 246, 0.14);
-  color: #2563eb;
+  background: rgba(var(--mf-primary-rgb), 0.14);
+  color: var(--mf-primary);
   font-weight: 600;
 }
 .empty-hint {

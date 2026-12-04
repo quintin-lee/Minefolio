@@ -249,13 +249,13 @@ async function handleBeforeChange(): Promise<boolean> {
 }
 
 .transport-icon-box.transport-stdio {
-  background: rgba(245, 158, 11, 0.12);
-  color: #f59e0b;
+  background: rgba(var(--mf-warning-rgb), 0.12);
+  color: var(--mf-warning);
 }
 
 .transport-icon-box.transport-http {
-  background: rgba(139, 92, 246, 0.12);
-  color: #8b5cf6;
+  background: var(--mf-violet-light);
+  color: var(--mf-violet);
 }
 
 .title-meta {
@@ -414,15 +414,15 @@ async function handleBeforeChange(): Promise<boolean> {
 }
 
 .test-icon:hover {
-  color: #10b981 !important;
+  color: var(--mf-success) !important;
 }
 
 .refresh-icon:hover {
-  color: #3b82f6 !important;
+  color: var(--mf-primary) !important;
 }
 
 .tools-icon:hover {
-  color: #8b5cf6 !important;
+  color: var(--mf-violet) !important;
 }
 
 .action-buttons :deep(.del-btn:hover) .del-icon {

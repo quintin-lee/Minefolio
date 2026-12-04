@@ -468,7 +468,7 @@ defineExpose({
 .channel-type-group :deep(.el-radio-button .el-radio-button__inner) {
   width: 100%;
   padding: 10px 8px;
-  border: 1px solid var(--mf-border, var(--el-border-color));
+  border: 1px solid var(--mf-border);
   border-radius: var(--el-border-radius-base, 6px);
 }
 
@@ -491,7 +491,7 @@ defineExpose({
   font-size: 12px;
   color: var(--el-color-success);
   margin-bottom: 6px;
-  background: var(--mf-success-light, rgba(16, 185, 129, 0.1));
+  background: var(--mf-success-light);
   padding: 4px 8px;
   border-radius: 4px;
 }

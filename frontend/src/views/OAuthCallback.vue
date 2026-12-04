@@ -112,7 +112,7 @@ onMounted(async () => {
   align-items: center;
   min-height: 100vh;
   min-height: 100dvh;
-  background: var(--mf-background, #0f172a);
+  background: var(--mf-background);
 }
 .callback-card {
   text-align: center;

@@ -412,7 +412,7 @@ watch(
   padding: 4px 10px;
   border-radius: 999px;
   border: 1px solid var(--mf-border);
-  background: var(--mf-surface-muted, rgba(148, 163, 184, 0.08));
+  background: var(--mf-surface-muted);
   color: var(--mf-text-secondary);
   font-size: 12px;
   cursor: pointer;
@@ -428,7 +428,7 @@ watch(
   padding: 8px 10px;
   border-radius: 8px;
   border: 1px solid var(--mf-border);
-  background: var(--mf-surface-card, var(--el-bg-color));
+  background: var(--mf-surface-card);
   display: flex;
   flex-direction: column;
   gap: 6px;

@@ -401,8 +401,8 @@ const segments = computed<ChatSegment[]>(() =>
 [data-theme='light'] .chat-message-content .workflow-config-card,
 [data-theme='light'] .chat-message-content .workflow-card-wrapper {
   color: var(--mf-text-main);
-  border: 1px solid #e5e7eb;
-  background: #ffffff;
+  border: 1px solid var(--mf-border);
+  background: var(--mf-surface-card);
 }
 [data-theme='light'] .chat-message-content .wf-title,
 [data-theme='light'] .chat-message-content .wf-subtitle,
@@ -437,7 +437,7 @@ const segments = computed<ChatSegment[]>(() =>
   display: inline-block;
   width: 5px;
   height: 1.1em;
-  background: var(--mf-primary, #00d4ff);
+  background: var(--mf-primary);
   margin-left: 3px;
   vertical-align: -2px;
   border-radius: 2px;
@@ -633,7 +633,7 @@ const segments = computed<ChatSegment[]>(() =>
   background: var(--mf-primary-light);
   border-color: var(--mf-primary);
   transform: translateY(-1px);
-  box-shadow: 0 4px 14px rgba(0, 212, 255, 0.12);
+  box-shadow: 0 4px 14px rgba(var(--mf-primary-rgb), 0.12);
 }
 
 .ref-pill-left {

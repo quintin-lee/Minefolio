@@ -348,13 +348,13 @@ function onSectionChange() {
   border-radius: var(--mf-radius-md);
   font-weight: 500;
   padding: 10px 20px;
-  box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.2);
+  box-shadow: 0 4px 6px -1px rgba(var(--mf-primary-rgb), 0.2);
   transition: all 0.2s ease;
 }
 
 .action-btn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 8px -1px rgba(59, 130, 246, 0.3);
+  box-shadow: 0 6px 8px -1px rgba(var(--mf-primary-rgb), 0.3);
 }
 
 .tab-filter-container {
@@ -652,7 +652,7 @@ function onSectionChange() {
 }
 
 .text-muted {
-  color: #64748b;
+  color: var(--mf-text-muted);
 }
 
 .type-cell {
@@ -684,11 +684,11 @@ function onSectionChange() {
   background-color: var(--mf-danger);
 }
 .status-dot.credit_card {
-  background-color: #fb7185;
+  background-color: var(--mf-danger);
 }
 
 [data-theme='dark'] .status-dot.cash {
-  box-shadow: 0 0 6px rgba(16, 185, 129, 0.5);
+  box-shadow: 0 0 6px rgba(var(--mf-success-rgb), 0.5);
 }
 [data-theme='dark'] .status-dot.stock {
   box-shadow: 0 0 6px var(--mf-primary-light);
@@ -697,13 +697,13 @@ function onSectionChange() {
   box-shadow: 0 0 6px var(--mf-accent-light);
 }
 [data-theme='dark'] .status-dot.crypto {
-  box-shadow: 0 0 6px rgba(251, 191, 36, 0.5);
+  box-shadow: 0 0 6px rgba(var(--mf-warning-rgb), 0.5);
 }
 [data-theme='dark'] .status-dot.loan {
-  box-shadow: 0 0 6px rgba(248, 113, 113, 0.5);
+  box-shadow: 0 0 6px rgba(var(--mf-danger-rgb), 0.5);
 }
 [data-theme='dark'] .status-dot.credit_card {
-  box-shadow: 0 0 6px rgba(251, 113, 133, 0.5);
+  box-shadow: 0 0 6px rgba(var(--mf-danger-rgb), 0.5);
 }
 
 .action-buttons {

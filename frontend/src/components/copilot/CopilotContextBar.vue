@@ -68,7 +68,7 @@ const ledgerName = computed(() => ledgerStore.currentLedger?.name ?? '')
 .copilot-context-bar {
   padding: 10px 14px;
   border-bottom: 1px solid var(--mf-border);
-  background: var(--mf-surface-subtle, rgba(0, 0, 0, 0.02));
+  background: var(--mf-surface-muted);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -97,7 +97,7 @@ const ledgerName = computed(() => ledgerStore.currentLedger?.name ?? '')
 
 .context-pill.is-muted {
   color: var(--mf-text-muted);
-  background: var(--mf-surface-card, transparent);
+  background: var(--mf-surface-card);
   border-color: var(--mf-border);
   text-decoration: line-through;
 }
@@ -129,7 +129,7 @@ const ledgerName = computed(() => ledgerStore.currentLedger?.name ?? '')
   line-height: 1.3;
   border-radius: 8px;
   border: 1px solid var(--mf-border);
-  background: var(--mf-surface-card, var(--el-bg-color));
+  background: var(--mf-surface-card);
   color: var(--mf-text-main);
   cursor: pointer;
   transition:

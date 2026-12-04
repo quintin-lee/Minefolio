@@ -264,8 +264,8 @@ defineExpose({ handleKeyDown })
 }
 
 .item-icon.account {
-  background: rgba(16, 185, 129, 0.12);
-  color: #10b981;
+  background: rgba(var(--mf-success-rgb), 0.12);
+  color: var(--mf-success);
 }
 
 .item-icon.asset {
@@ -305,8 +305,8 @@ defineExpose({ handleKeyDown })
 }
 
 .item-tag.account {
-  color: #10b981;
-  background: rgba(16, 185, 129, 0.1);
+  color: var(--mf-success);
+  background: rgba(var(--mf-success-rgb), 0.1);
 }
 
 .item-tag.asset {
