@@ -5,6 +5,7 @@
 
 // frontend/src/api/ai.ts
 import http, { getCookie, buildApiUrl, handleAuthError } from '@/utils/http'
+import { decryptSseFrame, fetchEncryptedStreamResponse } from '@/utils/payload-crypto'
 import { useAuthStore } from '@/stores/auth'
 import type { WorkflowDef, WorkflowRunState, WorkflowConfigState } from '@/types'
 import type { AiPageContext } from '@/stores/copilot'
@@ -338,18 +339,29 @@ function getStreamHeaders(): Record<string, string> {
 /**
  * 校验 SSE 响应头与状态：拦截 HTTP 401 以及网关/后端在 HTTP 200 下返回 JSON `{ code: 1001 }` 的鉴权失效场景
  */
-export async function assertStreamResponseOk(resp: Response): Promise<ReadableStream<Uint8Array>> {
+export async function assertStreamResponseOk(
+  resp: Response,
+  preParsedBody?: Record<string, unknown> | null,
+): Promise<ReadableStream<Uint8Array>> {
   if (resp.status === 401) {
     handleAuthError()
     throw new Error('HTTP 401: Unauthorized')
   }
   const contentType = resp.headers?.get('content-type') || ''
-  if (contentType.includes('application/json') || (!resp.ok && typeof resp.json === 'function')) {
+  if (
+    contentType.includes('application/json') ||
+    contentType.includes('application/vnd.minefolio.enc+json') ||
+    (!resp.ok && typeof resp.json === 'function')
+  ) {
     let body: { code?: number; message?: string; error?: string } | null
-    try {
-      body = (await resp.json()) as { code?: number; message?: string; error?: string }
-    } catch {
-      body = null
+    if (preParsedBody !== undefined) {
+      body = preParsedBody as { code?: number; message?: string; error?: string } | null
+    } else {
+      try {
+        body = (await resp.json()) as { code?: number; message?: string; error?: string }
+      } catch {
+        body = null
+      }
     }
     if (body && typeof body.code === 'number') {
       if (body.code === 1001) {
@@ -399,20 +411,16 @@ async function* readSseJsonEvents(
   payload: unknown,
   signal?: AbortSignal,
 ): AsyncIterable<{ event: string; data: Record<string, unknown> }> {
-  const headers = getStreamHeaders()
   const url = buildApiUrl(path)
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers,
-    // 鉴权走 JWT Bearer 头而非 Cookie；移动端 Capacitor WebView 跨域请求自建服务端时，
-    // 默认 CORS 返回 Access-Control-Allow-Origin: * 且不开启 Allow-Credentials，
-    // credentials: 'include' 会被浏览器/WebView 直接以 CORS 拦截抛 Failed to fetch。
-    // same-origin 既保留桌面同源 Cookie 兼容，又避免移动端跨域触发凭证限制。
-    credentials: 'same-origin',
-    body: JSON.stringify(payload),
+  const { resp, enc, preParsedJson } = await fetchEncryptedStreamResponse(
+    url,
+    payload,
+    getStreamHeaders,
     signal,
-  })
-  const streamBody = await assertStreamResponseOk(resp)
+  )
+  const streamBody = await assertStreamResponseOk(resp, preParsedJson)
+  const isEncryptedStream = Boolean(enc && resp.headers?.get('x-enc-version') === '1')
+  let expectedSeq = 1
   const reader = streamBody.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
@@ -449,14 +457,26 @@ async function* readSseJsonEvents(
       buffer = lines.pop() ?? ''
       for (const line of lines) {
         const frame = parseLine(line)
-        if (frame) yield frame
+        if (!frame) continue
+        if (isEncryptedStream) {
+          if (frame.event !== 'enc') throw new Error('SSE 收到未加密事件帧，已中止流')
+          yield await decryptSseFrame(enc!, frame.data, expectedSeq++)
+        } else {
+          yield frame
+        }
       }
     }
     buffer += decoder.decode()
     if (buffer.trim()) {
       for (const line of buffer.split('\n')) {
         const frame = parseLine(line)
-        if (frame) yield frame
+        if (!frame) continue
+        if (isEncryptedStream) {
+          if (frame.event !== 'enc') throw new Error('SSE 收到未加密事件帧，已中止流')
+          yield await decryptSseFrame(enc!, frame.data, expectedSeq++)
+        } else {
+          yield frame
+        }
       }
     }
   } finally {

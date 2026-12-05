@@ -92,8 +92,11 @@ describe('AI Audit Round 2 Frontend Regressions', () => {
     ] as any
     await chat.runWorkflow('wf_budget_guard', { month: '2026-11' })
 
-    expect(fetchSpy).toHaveBeenCalled()
-    const init = fetchSpy.mock.calls[0]![1] as RequestInit
+    const workflowCall = fetchSpy.mock.calls.find(([url]) =>
+      String(url).includes('/ai/workflows/run'),
+    )
+    expect(workflowCall).toBeDefined()
+    const init = workflowCall![1] as RequestInit
     const body = JSON.parse(String(init.body))
     expect(body.workflow_id).toBe('wf_budget_guard')
     expect(body.content).toContain('预算超支预警')

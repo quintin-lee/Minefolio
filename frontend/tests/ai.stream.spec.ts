@@ -54,34 +54,43 @@ describe('AI SSE auth envelope alignment', () => {
         controller.close()
       },
     })
-    const fetchMock = vi.fn().mockResolvedValue({
-      status: 200,
-      ok: true,
-      headers: new Headers({ 'content-type': 'text/event-stream' }),
-      body: stream,
-    })
-    global.fetch = fetchMock as any
-
-    const chunks = []
-    for await (const c of chatStream({ content: 'ping' })) chunks.push(c)
-    expect(chunks.some((c) => c.type === 'done')).toBe(true)
-    expect(fetchMock.mock.calls[0]?.[1]?.credentials).toBe('same-origin')
-
     const wfStream = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(encoder.encode('event: workflow_complete\ndata: {}\n\n'))
         controller.close()
       },
     })
-    fetchMock.mockResolvedValueOnce({
-      status: 200,
-      ok: true,
-      headers: new Headers({ 'content-type': 'text/event-stream' }),
-      body: wfStream,
+    const fetchMock = vi.fn().mockImplementation(async (input: string) => {
+      if (String(input).includes('/ai/workflows/run')) {
+        return {
+          status: 200,
+          ok: true,
+          headers: new Headers({ 'content-type': 'text/event-stream' }),
+          body: wfStream,
+        }
+      }
+      if (String(input).includes('/ai/chat')) {
+        return {
+          status: 200,
+          ok: true,
+          headers: new Headers({ 'content-type': 'text/event-stream' }),
+          body: stream,
+        }
+      }
+      return { ok: false, status: 404 }
     })
+    global.fetch = fetchMock as any
+
+    const chunks = []
+    for await (const c of chatStream({ content: 'ping' })) chunks.push(c)
+    expect(chunks.some((c) => c.type === 'done')).toBe(true)
+    const chatCall = fetchMock.mock.calls.find(([u]) => String(u).includes('/ai/chat'))
+    expect(chatCall?.[1]?.credentials).toBe('same-origin')
+
     for await (const c of runWorkflowStream({ workflow_id: 'wf_monthly_review' })) {
       void c
     }
-    expect(fetchMock.mock.calls[1]?.[1]?.credentials).toBe('same-origin')
+    const wfCall = fetchMock.mock.calls.find(([u]) => String(u).includes('/ai/workflows/run'))
+    expect(wfCall?.[1]?.credentials).toBe('same-origin')
   })
 })
