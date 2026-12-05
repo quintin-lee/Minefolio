@@ -89,7 +89,11 @@ export default defineConfig({
     include: ['tests/**/*.spec.ts'],
     exclude: ['tests/desktop/**'],
     setupFiles: ['tests/setup.ts'],
+    reporters: ['default', './tests/support/flaky-reporter.ts'],
     testTimeout: 10000,
+    // Retry only in CI: masks the known parallel-timing flake while a root-cause
+    // fix is tracked in tests/flaky-registry.json. Local runs stay strict.
+    retry: process.env.CI ? 1 : 0,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'lcov'],

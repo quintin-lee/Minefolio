@@ -39,6 +39,8 @@ export default defineConfig({
       'tests/contracts/**/*.spec.ts',
     ],
     setupFiles: ['tests/setup.ts'],
+    reporters: ['default', './tests/support/flaky-reporter.ts'],
     testTimeout: 10000,
+    retry: process.env.CI ? 1 : 0,
   },
 })

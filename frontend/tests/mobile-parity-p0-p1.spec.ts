@@ -227,19 +227,25 @@ describe('Mobile P0+P1 Parity', () => {
   })
 
   it('DailyExpensesMobile filters both online list and offline local SQLite', async () => {
-    ;(dailyExpensesApi.list as any).mockResolvedValue({
-      list: [],
-      total: 0,
-      page: 1,
-      page_size: 20,
+    // Explicit offline flag instead of a queued `mockRejectedValueOnce`: a
+    // once-queue left unconsumed by a stale-load guard can be picked up by a
+    // different load in a parallel run, which was the source of the historical
+    // flake (see tests/flaky-registry.json).
+    let offline = false
+    ;(dailyExpensesApi.list as any).mockImplementation(async () => {
+      if (offline) throw new Error('offline')
+      return { list: [], total: 0, page: 1, page_size: 20 }
     })
-    ;(dailyExpensesApi.monthly as any).mockResolvedValue({
-      total_income: 100,
-      total_expense: 40,
-      balance: 60,
-      by_category: [],
-      by_tag: [],
-      daily_breakdown: [],
+    ;(dailyExpensesApi.monthly as any).mockImplementation(async () => {
+      if (offline) throw new Error('offline')
+      return {
+        total_income: 100,
+        total_expense: 40,
+        balance: 60,
+        by_category: [],
+        by_tag: [],
+        daily_breakdown: [],
+      }
     })
 
     const wrapper = mount(DailyExpensesMobile, {
@@ -273,13 +279,15 @@ describe('Mobile P0+P1 Parity', () => {
       [11, 2, 1, 'income', 5000, 'CNY', `${currentMonth}-11`, '月薪', 1],
     )
 
-    ;(dailyExpensesApi.list as any).mockRejectedValueOnce(new Error('offline'))
-    ;(dailyExpensesApi.monthly as any).mockRejectedValueOnce(new Error('offline'))
-
-    await expenseChip.trigger('click')
-    await flushPromises()
-    expect(wrapper.text()).toContain('午饭')
-    expect(wrapper.text()).not.toContain('月薪')
+    try {
+      offline = true
+      await expenseChip.trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('午饭')
+      expect(wrapper.text()).not.toContain('月薪')
+    } finally {
+      offline = false
+    }
   })
 
   it('TransactionsMobile filters online API and offline SQLite', async () => {
