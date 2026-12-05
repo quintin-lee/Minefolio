@@ -1,47 +1,56 @@
 /**
- * @file RSA-OAEP (SHA-256) 密码传输加密工具模块
- * @description 优先使用 Web Cryptography API (crypto.subtle) 对密码等敏感字段进行
- *              RSA-OAEP-256 非对称加密；在非安全上下文（如 http:// 域名、内网 IP）
- *              浏览器禁用 crypto.subtle 时，自动降级到纯 TypeScript + crypto.getRandomValues
- *              的 RFC 8017 RSA-OAEP-SHA256 实现，保证 HTTP/HTTPS 均可正常登录注册。
+ * @file 全接口混合加密与 RSA-OAEP / AES-256-GCM 加密工具模块
+ * @description 优先使用 Web Cryptography API (crypto.subtle) 执行 RSA-OAEP-256 与 AES-256-GCM；
+ *              在非安全上下文（如 http:// 域名、内网 IP）浏览器禁用 crypto.subtle 时，
+ *              自动降级到纯 TypeScript RFC 8017 RSA-OAEP 与按需懒加载的 NIST SP 800-38D AES-GCM 实现。
  */
 
 import { buildApiUrl, onServerUrlChange } from '@/utils/server-url'
 import {
+  base64urlToBytes,
   bytesToBase64url,
   encryptRsaOaepSha256,
   parseRsaJwk,
   type RsaPublicParams,
 } from '@/utils/rsa-oaep'
 
-// 当服务端地址发生变更时自动重置 RSA 公钥缓存
-onServerUrlChange(() => {
-  clearCryptoKeyCache()
-})
+export { base64urlToBytes, bytesToBase64url }
 
-interface RsaJwk {
+export type ApiEncMode = 'off' | 'optional' | 'required'
+
+export interface RsaJwk {
   kty: 'RSA'
   n: string
   e: string
 }
 
-async function fetchPublicKey(): Promise<RsaJwk> {
-  const res = await fetch(buildApiUrl('/auth/public-key'))
-  if (!res.ok) throw new Error('Failed to fetch public key')
-  const body = await res.json()
-  const pk = body.data.public_key
-  return typeof pk === 'string' ? JSON.parse(pk) : pk
+export interface ServerCryptoMeta {
+  jwk: RsaJwk
+  kid: string
+  encVersion: number
+  encMode: ApiEncMode
+  alg: string
+  clockOffsetSec: number
 }
 
+// 当服务端地址发生变更时自动重置公钥与加密协商缓存
+onServerUrlChange(() => {
+  clearCryptoKeyCache()
+})
+
+let cachedMeta: ServerCryptoMeta | null = null
+let metaPromise: Promise<ServerCryptoMeta> | null = null
 let cachedCryptoKey: CryptoKey | null = null
 let keyPromise: Promise<CryptoKey> | null = null
 let cachedFallbackKey: RsaPublicParams | null = null
 let fallbackKeyPromise: Promise<RsaPublicParams> | null = null
 
 /**
- * 清除 RSA 公钥缓存（在密钥轮换或重新初始化时调用）
+ * 清除 RSA 公钥及加密协商缓存（在密钥轮换、401/1010/1011 重试或重新初始化时调用）
  */
 export function clearCryptoKeyCache(): void {
+  cachedMeta = null
+  metaPromise = null
   cachedCryptoKey = null
   keyPromise = null
   cachedFallbackKey = null
@@ -61,7 +70,71 @@ function normalizeBase64Url(value: string): string {
   return value.trim().replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-async function getCryptoKey(subtle: SubtleCrypto): Promise<CryptoKey> {
+function normalizeEncMode(raw: unknown, hasKid: boolean): ApiEncMode {
+  if (raw === 'off' || raw === 'optional' || raw === 'required') {
+    return raw
+  }
+  return hasKid ? 'optional' : 'off'
+}
+
+async function fetchServerCryptoMeta(): Promise<ServerCryptoMeta> {
+  if (cachedMeta) {
+    return cachedMeta
+  }
+  if (metaPromise) {
+    return metaPromise
+  }
+
+  metaPromise = (async () => {
+    try {
+      const res = await fetch(buildApiUrl('/auth/public-key'))
+      if (!res.ok) throw new Error('Failed to fetch public key')
+      const body = await res.json()
+      const data = body?.data ?? {}
+      const rawPk = data.public_key
+      const jwk = (typeof rawPk === 'string' ? JSON.parse(rawPk) : rawPk) as RsaJwk
+      const kid = typeof data.kid === 'string' ? data.kid : ''
+      const encVersion = typeof data.enc_version === 'number' ? data.enc_version : 1
+      const encMode = normalizeEncMode(data.enc_mode, kid.length > 0)
+      const alg = typeof data.alg === 'string' ? data.alg : 'RSA-OAEP-256+A256GCM'
+      const clockOffsetSec =
+        typeof data.server_time === 'number' ? Math.round(data.server_time - Date.now() / 1000) : 0
+
+      const meta: ServerCryptoMeta = {
+        jwk,
+        kid,
+        encVersion,
+        encMode,
+        alg,
+        clockOffsetSec,
+      }
+      cachedMeta = meta
+      return meta
+    } finally {
+      metaPromise = null
+    }
+  })()
+
+  return metaPromise
+}
+
+/**
+ * 获取服务端加密协商元信息；非强制刷新下请求异常或离线时返回 null（不阻塞离线降级或无后端单测）
+ */
+export async function getServerCryptoMeta(opts?: {
+  forceRefresh?: boolean
+}): Promise<ServerCryptoMeta | null> {
+  if (opts?.forceRefresh) {
+    clearCryptoKeyCache()
+  }
+  try {
+    return await fetchServerCryptoMeta()
+  } catch {
+    return null
+  }
+}
+
+async function getCryptoKey(subtle: SubtleCrypto, providedJwk?: RsaJwk): Promise<CryptoKey> {
   if (cachedCryptoKey) {
     return cachedCryptoKey
   }
@@ -71,8 +144,7 @@ async function getCryptoKey(subtle: SubtleCrypto): Promise<CryptoKey> {
 
   keyPromise = (async () => {
     try {
-      const jwk = await fetchPublicKey()
-
+      const jwk = providedJwk ?? (await fetchServerCryptoMeta()).jwk
       const key = await subtle.importKey(
         'jwk',
         {
@@ -84,7 +156,6 @@ async function getCryptoKey(subtle: SubtleCrypto): Promise<CryptoKey> {
         false,
         ['encrypt'],
       )
-
       cachedCryptoKey = key
       return key
     } finally {
@@ -95,7 +166,7 @@ async function getCryptoKey(subtle: SubtleCrypto): Promise<CryptoKey> {
   return keyPromise
 }
 
-async function getFallbackKey(): Promise<RsaPublicParams> {
+async function getFallbackKey(providedJwk?: RsaJwk): Promise<RsaPublicParams> {
   if (cachedFallbackKey) {
     return cachedFallbackKey
   }
@@ -105,7 +176,7 @@ async function getFallbackKey(): Promise<RsaPublicParams> {
 
   fallbackKeyPromise = (async () => {
     try {
-      const jwk = await fetchPublicKey()
+      const jwk = providedJwk ?? (await fetchServerCryptoMeta()).jwk
       const params = parseRsaJwk(jwk)
       cachedFallbackKey = params
       return params
@@ -117,18 +188,12 @@ async function getFallbackKey(): Promise<RsaPublicParams> {
   return fallbackKeyPromise
 }
 
-/**
- * 使用服务端 RSA-OAEP-256 公钥加密用户密码或敏感文本
- * @param password 明文字符串 (如登录/注册密码)
- * @returns 加密后的 Base64url 密文字符串 (作为 password_enc 字段提交给服务端)
- */
-export async function encryptPassword(password: string): Promise<string> {
+async function encryptRsaBytes(bytes: Uint8Array, providedJwk?: RsaJwk): Promise<string> {
   const cryptoObj = getWebCrypto()
-  const encoded = new TextEncoder().encode(password)
 
   if (cryptoObj.subtle) {
-    const cryptoKey = await getCryptoKey(cryptoObj.subtle)
-    const encrypted = await cryptoObj.subtle.encrypt({ name: 'RSA-OAEP' }, cryptoKey, encoded)
+    const cryptoKey = await getCryptoKey(cryptoObj.subtle, providedJwk)
+    const encrypted = await cryptoObj.subtle.encrypt({ name: 'RSA-OAEP' }, cryptoKey, bytes)
     return bytesToBase64url(new Uint8Array(encrypted))
   }
 
@@ -138,13 +203,122 @@ export async function encryptPassword(password: string): Promise<string> {
     )
   }
 
-  const params = await getFallbackKey()
+  const params = await getFallbackKey(providedJwk)
   const encryptedBytes = encryptRsaOaepSha256(
     params,
-    encoded,
+    bytes,
     cryptoObj.getRandomValues.bind(cryptoObj),
   )
   return bytesToBase64url(encryptedBytes)
+}
+
+/**
+ * 生成指定字节数的密码学安全随机数
+ */
+export function randomBytes(len: number): Uint8Array {
+  const cryptoObj = getWebCrypto()
+  if (typeof cryptoObj.getRandomValues !== 'function') {
+    throw new Error('当前浏览环境缺少 crypto.getRandomValues 安全随机数支持')
+  }
+  const buf = new Uint8Array(len)
+  cryptoObj.getRandomValues(buf)
+  return buf
+}
+
+/**
+ * 使用服务端 RSA-OAEP-256 公钥包裹随机 32 字节 AES-256 DEK
+ */
+export async function wrapDekWithPublicKey(
+  dek: Uint8Array,
+  meta: ServerCryptoMeta,
+): Promise<string> {
+  return encryptRsaBytes(dek, meta.jwk)
+}
+
+function toArrayBuffer(view: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(view.byteLength)
+  copy.set(view)
+  return copy.buffer
+}
+
+/**
+ * AES-256-GCM 认证加密（输出 ciphertext || 16B tag）；无 crypto.subtle 时自动懒加载纯 TS 实现
+ */
+export async function aesGcmEncrypt(
+  key: Uint8Array,
+  iv: Uint8Array,
+  plaintext: Uint8Array,
+  aad: Uint8Array = new Uint8Array(0),
+): Promise<Uint8Array> {
+  const cryptoObj = getWebCrypto()
+  if (cryptoObj.subtle) {
+    const aesKey = await cryptoObj.subtle.importKey(
+      'raw',
+      toArrayBuffer(key),
+      { name: 'AES-GCM' },
+      false,
+      ['encrypt'],
+    )
+    const encrypted = await cryptoObj.subtle.encrypt(
+      {
+        name: 'AES-GCM',
+        iv: toArrayBuffer(iv),
+        additionalData: toArrayBuffer(aad),
+        tagLength: 128,
+      },
+      aesKey,
+      toArrayBuffer(plaintext),
+    )
+    return new Uint8Array(encrypted)
+  }
+
+  const { aesGcmEncryptPure } = await import('./aes-gcm')
+  return aesGcmEncryptPure(key, iv, plaintext, aad)
+}
+
+/**
+ * AES-256-GCM 认证解密（输入 ciphertext || 16B tag）；无 crypto.subtle 时自动懒加载纯 TS 实现
+ */
+export async function aesGcmDecrypt(
+  key: Uint8Array,
+  iv: Uint8Array,
+  ctAndTag: Uint8Array,
+  aad: Uint8Array = new Uint8Array(0),
+): Promise<Uint8Array> {
+  const cryptoObj = getWebCrypto()
+  if (cryptoObj.subtle) {
+    const aesKey = await cryptoObj.subtle.importKey(
+      'raw',
+      toArrayBuffer(key),
+      { name: 'AES-GCM' },
+      false,
+      ['decrypt'],
+    )
+    const decrypted = await cryptoObj.subtle.decrypt(
+      {
+        name: 'AES-GCM',
+        iv: toArrayBuffer(iv),
+        additionalData: toArrayBuffer(aad),
+        tagLength: 128,
+      },
+      aesKey,
+      toArrayBuffer(ctAndTag),
+    )
+    return new Uint8Array(decrypted)
+  }
+
+  const { aesGcmDecryptPure } = await import('./aes-gcm')
+  return aesGcmDecryptPure(key, iv, ctAndTag, aad)
+}
+
+/**
+ * 使用服务端 RSA-OAEP-256 公钥加密用户密码或敏感文本
+ * @param password 明文字符串 (如登录/注册密码)
+ * @returns 加密后的 Base64url 密文字符串 (作为 password_enc 字段提交给服务端)
+ */
+export async function encryptPassword(password: string): Promise<string> {
+  const encoded = new TextEncoder().encode(password)
+  return encryptRsaBytes(encoded)
 }
 
 /** 别名导出：加密普通敏感文本 */

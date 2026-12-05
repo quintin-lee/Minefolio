@@ -159,6 +159,13 @@ export {
   type ServerUrlChangeHook,
 } from './server-url'
 import { getAxiosBaseUrl, onServerUrlChange } from './server-url'
+import { clearCryptoKeyCache, getServerCryptoMeta } from './crypto'
+import {
+  decryptAxiosResponse,
+  encryptAxiosRequest,
+  restoreConfigForRetry,
+  type EncryptedAxiosConfig,
+} from './payload-crypto'
 
 /**
  * 从 document.cookie 中安全提取指定 Cookie 值
@@ -221,8 +228,8 @@ function createHttp(): AxiosInstance {
     withCredentials: false,
   })
 
-  // 请求拦截器：自动注入最新 baseURL、JWT Bearer Token、X-Ledger-Id 及 CSRF Token
-  instance.interceptors.request.use((config) => {
+  // 请求拦截器：自动注入最新 baseURL、JWT Bearer Token、X-Ledger-Id、CSRF Token 及全接口加密信封
+  instance.interceptors.request.use(async (config) => {
     config.baseURL = getAxiosBaseUrl()
     const auth = useAuthStore()
     if (auth.token) {
@@ -241,15 +248,27 @@ function createHttp(): AxiosInstance {
         config.headers['X-CSRF-Token'] = csrf
       }
     }
-    return config
+    return encryptAxiosRequest(config)
   })
 
-  // 响应拦截器：统一处理业务异常与鉴权失败；信封解包由 http.get/post/put/delete 包装函数完成
+  const shouldRetryCryptoError = (code: unknown, config?: AxiosRequestConfig): boolean => {
+    const encCfg = config as EncryptedAxiosConfig | undefined
+    return !encCfg?.__mfEncRetried && (code === 1010 || code === 1011 || code === 1012)
+  }
+
+  // 响应拦截器：自动解密加密信封并统一处理业务异常与鉴权失败；信封解包由 http.get/post/put/delete 包装函数完成
   instance.interceptors.response.use(
     async (res: AxiosResponse) => {
+      await decryptAxiosResponse(res)
       const parsedBlob = await parseBlobErrorBody(res.data)
       const body = (parsedBlob ?? res.data) as ApiEnvelope | undefined
       if (body && typeof body === 'object' && typeof body.code === 'number' && body.code !== 0) {
+        if (shouldRetryCryptoError(body.code, res.config)) {
+          clearCryptoKeyCache()
+          await getServerCryptoMeta({ forceRefresh: true })
+          const retryCfg = restoreConfigForRetry(res.config as EncryptedAxiosConfig)
+          return instance.request(retryCfg)
+        }
         if (body.code === 1001) {
           handleAuthError()
         } else {
@@ -266,11 +285,18 @@ function createHttp(): AxiosInstance {
     },
     async (err) => {
       if (err.response) {
+        await decryptAxiosResponse(err.response)
         const parsedBlob = await parseBlobErrorBody(err.response.data)
         if (parsedBlob) {
           err.response.data = parsedBlob
         }
         const code = err.response.data?.code
+        if (shouldRetryCryptoError(code, err.config)) {
+          clearCryptoKeyCache()
+          await getServerCryptoMeta({ forceRefresh: true })
+          const retryCfg = restoreConfigForRetry(err.config as EncryptedAxiosConfig)
+          return instance.request(retryCfg)
+        }
         if (code === 1001 || err.response.status === 401) {
           handleAuthError()
         } else if (code) {
