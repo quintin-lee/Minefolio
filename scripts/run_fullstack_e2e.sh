@@ -71,6 +71,7 @@ fi
   MINEFOLIO_DB_DRIVER=sqlite \
   MINEFOLIO_DB_DSN="$WORK_DIR/data/minefolio.db" \
   MINEFOLIO_JWT_SECRET="e2e_fullstack_jwt_secret_key_32_bytes!" \
+  MINEFOLIO_API_ENCRYPTION="${MINEFOLIO_API_ENCRYPTION:-optional}" \
   MINEFOLIO_PORT="$BACKEND_PORT" \
   PORT="$BACKEND_PORT" \
   exec "$BUILD_DIR/minefolio"
@@ -78,12 +79,12 @@ fi
 BACKEND_PID=$!
 
 for _ in $(seq 1 60); do
-  if curl -fsS "http://127.0.0.1:$BACKEND_PORT/api/system/status" >/dev/null 2>&1; then
+  if curl -fsS "http://127.0.0.1:$BACKEND_PORT/healthz" >/dev/null 2>&1; then
     break
   fi
   sleep 0.5
 done
-curl -fsS "http://127.0.0.1:$BACKEND_PORT/api/system/status" >/dev/null || {
+curl -fsS "http://127.0.0.1:$BACKEND_PORT/healthz" >/dev/null || {
   echo "[fullstack-e2e] ERROR: 后端健康检查超时" >&2
   exit 1
 }
