@@ -1,6 +1,12 @@
 <template>
   <div class="categories-page">
-    <PageHeader :title="t('nav.categories')">
+    <PageHeader>
+      <template #extra>
+        <el-radio-group v-model="section" @change="onSectionChange">
+          <el-radio-button value="categories">分类</el-radio-button>
+          <el-radio-button value="tags">标签</el-radio-button>
+        </el-radio-group>
+      </template>
       <template #actions>
         <el-button
           type="primary"
@@ -11,13 +17,6 @@
         </el-button>
       </template>
     </PageHeader>
-
-    <div class="section-switch">
-      <el-radio-group v-model="section" @change="onSectionChange">
-        <el-radio-button value="categories">分类</el-radio-button>
-        <el-radio-button value="tags">标签</el-radio-button>
-      </el-radio-group>
-    </div>
 
     <template v-if="section === 'categories'">
       <div class="tab-filter-container">
@@ -210,7 +209,6 @@
 
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
-import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import TagManagerSection from '@/components/categories/TagManagerSection.vue'
@@ -281,11 +279,6 @@ function onSectionChange() {
 
 .categories-page > .tab-filter-container {
   flex-shrink: 0;
-}
-
-.section-switch {
-  flex-shrink: 0;
-  margin-bottom: 12px;
 }
 
 .panels-scroll-wrapper {

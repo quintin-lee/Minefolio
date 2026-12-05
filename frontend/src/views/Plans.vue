@@ -1,6 +1,6 @@
 <template>
   <div class="plans-page">
-    <PageHeader :title="t('nav.plans')">
+    <PageHeader>
       <template #actions>
         <el-button
           v-if="activeTab === 'dca'"
@@ -385,7 +385,6 @@ import {
   VideoPause,
   VideoPlay,
 } from '@element-plus/icons-vue'
-import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
 import SummaryCard from '@/components/SummaryCard.vue'
 import EmptyState from '@/components/EmptyState.vue'

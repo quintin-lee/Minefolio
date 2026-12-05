@@ -1,6 +1,6 @@
 <template>
   <div class="assets-page">
-    <PageHeader :title="t('nav.assets')">
+    <PageHeader>
       <template #actions>
         <el-button plain class="action-btn" @click="openAccountDialog()">
           <el-icon><Wallet /></el-icon> 账户
@@ -261,7 +261,6 @@ import {
   Wallet,
 } from '@element-plus/icons-vue'
 import { Icon } from '@iconify/vue'
-import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
 import SummaryCard from '@/components/SummaryCard.vue'
 import EmptyState from '@/components/EmptyState.vue'

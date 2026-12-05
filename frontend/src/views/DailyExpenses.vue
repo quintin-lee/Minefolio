@@ -1,6 +1,6 @@
 <template>
   <div class="daily-expenses-page">
-    <PageHeader :title="t('nav.dailyExpenses')">
+    <PageHeader>
       <template #actions>
         <el-button type="primary" class="action-btn" @click="openDialog()">
           <el-icon><Plus /></el-icon> 新增记录
@@ -279,7 +279,6 @@
 import { ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import { Camera, Delete, Download, Plus, Upload } from '@element-plus/icons-vue'
-import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
 import MonthlyChart from '@/components/MonthlyChart.vue'
 import ExpenseCategoryPie from '@/components/ExpenseCategoryPie.vue'

@@ -20,7 +20,7 @@
       style="margin-bottom: 12px"
     />
     <!-- Top Hub Header -->
-    <PageHeader :title="t('nav.market')" class="market-header">
+    <PageHeader class="market-header">
       <template #extra>
         <el-tabs v-model="activeTab" class="market-tabs" @tab-change="handleTabChange">
           <el-tab-pane :label="t('market.tabs.rates')" name="rates" />

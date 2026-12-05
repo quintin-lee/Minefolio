@@ -1,6 +1,6 @@
 <template>
   <div class="holdings-page">
-    <PageHeader :title="t('nav.holdings')">
+    <PageHeader>
       <template #actions>
         <el-button size="small" type="primary" plain :loading="syncing" @click="syncQuotes">
           <Icon v-if="!syncing" icon="ph:arrows-clockwise" style="margin-right: 4px" /> 同步净值
@@ -345,7 +345,6 @@ import EmptyState from '@/components/EmptyState.vue'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 import { formatCurrency, formatSigned } from '@/utils/format'
 import { formatDailyPnlPct, openingDayTooltip } from '@/utils/daily-pnl-display'
-import { t } from '@/utils/locale'
 import { useCopilotStore } from '@/stores/copilot'
 import { usePageCopilotContext } from '@/composables/usePageCopilotContext'
 import { useDataRefresh } from '@/composables/useDataRefresh'

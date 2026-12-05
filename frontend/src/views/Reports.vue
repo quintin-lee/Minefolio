@@ -12,7 +12,7 @@
       </div>
     </div>
 
-    <PageHeader :title="t('nav.reports')">
+    <PageHeader>
       <template #actions>
         <el-button type="primary" class="action-btn" @click="handlePrint">
           <el-icon><Printer /></el-icon> 打印 / 导出 PDF
@@ -283,7 +283,6 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
 import { Printer } from '@element-plus/icons-vue'
-import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ExpenseCategoryPie from '@/components/ExpenseCategoryPie.vue'
@@ -329,6 +328,7 @@ const animBalance = useCountUp(() => monthly.value?.balance ?? 0)
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  gap: 12px;
   box-sizing: border-box;
 }
 

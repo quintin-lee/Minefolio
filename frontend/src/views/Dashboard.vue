@@ -1,6 +1,6 @@
 <template>
   <div class="dashboard">
-    <PageHeader :title="t('nav.dashboard')">
+    <PageHeader>
       <template #actions>
         <el-button
           size="small"
@@ -198,7 +198,6 @@
 <script setup lang="ts">
 import { Icon } from '@iconify/vue'
 import { amountClass } from '@/utils/format'
-import { t } from '@/utils/locale'
 import { useDashboardData, formatCurrencyValue } from '@/composables/useDashboardData'
 import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'

@@ -1,6 +1,6 @@
 <template>
   <div class="transactions-page">
-    <PageHeader :title="t('nav.transactions')">
+    <PageHeader>
       <template #actions>
         <el-button type="primary" class="action-btn" @click="openDialog()">
           <el-icon><Plus /></el-icon> 新增交易
@@ -355,7 +355,6 @@
 import { ref } from 'vue'
 import { Delete, Download, Edit, Plus, Upload } from '@element-plus/icons-vue'
 import { formatCurrency } from '@/utils/format'
-import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
 import SummaryCard from '@/components/SummaryCard.vue'
 import EmptyState from '@/components/EmptyState.vue'
