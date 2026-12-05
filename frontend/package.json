@@ -20,7 +20,9 @@
     "test:isolated": "vitest run --config vite.config.mobile.ts --pool=forks --poolOptions.forks.maxForks=2 --poolOptions.forks.minForks=1",
     "test:e2e": "playwright test",
     "test:e2e:fullstack": "playwright test --config playwright.fullstack.config.ts",
-    "test:coverage": "vitest run --config vite.config.mobile.ts --coverage"
+    "pretest:coverage": "bash ../scripts/coverage_run_meta.sh clean coverage",
+    "test:coverage": "vitest run --config vite.config.mobile.ts --coverage",
+    "posttest:coverage": "bash ../scripts/coverage_run_meta.sh write coverage frontend"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.1",
