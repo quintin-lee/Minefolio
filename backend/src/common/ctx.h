@@ -10,6 +10,7 @@
 
 #include "csilk/csilk.h"
 #include "common/jwt.h"
+#include "common/request_body.h"
 #include "common/response.h"
 #include "common/db.h"
 #include "common/ledger_utils.h"

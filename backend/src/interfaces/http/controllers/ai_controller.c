@@ -95,7 +95,7 @@ api_ai_sessions_create_handler(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t*           body = csilk_bind_json(c);
+    csilk_json_t*           body = mf_bind_json(c);
     ai_create_session_cmd_t cmd = {
         .user_id = user_id,
         .title = csilk_json_get_string(body, "title"),
@@ -159,7 +159,7 @@ api_ai_sessions_update_handler(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t*           body = csilk_bind_json(c);
+    csilk_json_t*           body = mf_bind_json(c);
     ai_update_session_cmd_t cmd = {
         .user_id = user_id,
         .id = id,
@@ -271,7 +271,7 @@ api_ai_action_confirm_handler(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
         return;
@@ -396,7 +396,7 @@ api_ai_action_confirm_batch_handler(csilk_ctx_t* c)
         }
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
         return;
@@ -546,7 +546,7 @@ api_ai_settings_update_handler(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
         return;
@@ -574,7 +574,7 @@ api_ai_test_connection_handler(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
         return;
@@ -606,7 +606,7 @@ api_ai_fetch_models_handler(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
         return;

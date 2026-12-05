@@ -21,7 +21,7 @@ api_holding_import_scan(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body || !csilk_json_is_object(body)) {
         if (body) {
             csilk_json_free(body);
@@ -109,7 +109,7 @@ api_holding_import_commit(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body || !csilk_json_is_object(body)) {
         if (body) {
             csilk_json_free(body);

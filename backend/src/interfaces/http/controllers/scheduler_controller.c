@@ -70,7 +70,7 @@ api_scheduler_jobs_create(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "Invalid JSON payload");
         return;
@@ -230,7 +230,7 @@ api_scheduler_jobs_update(csilk_ctx_t* c)
     }
 
     bool          is_admin = is_current_user_admin(user_id);
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "Invalid JSON payload");
         return;
@@ -390,7 +390,7 @@ api_scheduler_jobs_toggle(csilk_ctx_t* c)
     }
 
     bool          is_admin = is_current_user_admin(user_id);
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     bool          enabled = true;
     if (body) {
         if (csilk_json_get(body, "enabled")) {
@@ -513,7 +513,7 @@ api_scheduler_channel_save(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "Invalid JSON payload");
         return;

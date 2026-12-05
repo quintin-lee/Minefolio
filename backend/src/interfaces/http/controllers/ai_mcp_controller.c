@@ -66,7 +66,7 @@ api_ai_mcp_servers_create(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
         return;
@@ -139,7 +139,7 @@ api_ai_mcp_servers_update(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
         return;
@@ -558,7 +558,7 @@ api_ai_mcp_scripts_upload(csilk_ctx_t* c)
     g_script_data_cap = 0;
     g_script_overflow = false;
 
-    csilk_multipart_parse(c, script_part_handler);
+    mf_multipart_parse(c, script_part_handler);
 
     if (g_script_overflow) {
         free(g_script_filename);

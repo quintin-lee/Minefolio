@@ -145,7 +145,7 @@ api_notifications_mark_all_read(csilk_ctx_t* c)
 
     char          cat_buf[32] = {0};
     int64_t       body_lid = 0;
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (body) {
         const char* bc = csilk_json_get_string(body, "category");
         if (bc && bc[0]) {

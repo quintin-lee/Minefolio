@@ -132,7 +132,7 @@ ai_chat_handler(csilk_ctx_t* c)
     /* 客户端断开协作取消标志：任一 SSE 写失败即置位，Runtime 停止后续轮次 */
     volatile bool client_gone = false;
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
         return;

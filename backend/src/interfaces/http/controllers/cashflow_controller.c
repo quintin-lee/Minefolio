@@ -45,7 +45,7 @@ api_cashflow_create_schedule(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "Invalid JSON body");
         return;
@@ -136,7 +136,7 @@ api_cashflow_update_schedule(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "Invalid JSON body");
         return;
@@ -249,7 +249,7 @@ api_cashflow_confirm(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "Invalid JSON body");
         return;

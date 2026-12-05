@@ -80,7 +80,7 @@ dca_service_create_plan(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "Invalid JSON body");
         return;
@@ -175,7 +175,7 @@ dca_service_update_plan(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "Invalid JSON body");
         return;
@@ -239,7 +239,7 @@ dca_service_set_plan_status(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     const char*   status = body ? csilk_json_get_string(body, "status") : NULL;
     if (!status || !status[0]) {
         if (body) {
@@ -357,7 +357,7 @@ dca_service_confirm_execution(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
 
     char actual_amt_buf[64] = {0};
     char exec_price_buf[64] = {0};

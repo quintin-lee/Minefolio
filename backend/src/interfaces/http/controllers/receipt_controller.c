@@ -143,7 +143,7 @@ receipt_service_scan(csilk_ctx_t* c)
     char*         image_url_buf = NULL;
     const char*   model_override = NULL;
     const char*   provider_override = NULL;
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
 
     if (body) {
         const char* img = csilk_json_get_string(body, "image");
@@ -176,7 +176,7 @@ receipt_service_scan(csilk_ctx_t* c)
 
     if (!image_url_buf) {
         receipt_clear_tls_multipart();
-        csilk_multipart_parse(c, receipt_part_handler);
+        mf_multipart_parse(c, receipt_part_handler);
 
         if (g_receipt_overflow) {
             receipt_clear_tls_multipart();

@@ -257,7 +257,7 @@ parse_backfill_body(csilk_ctx_t* c, market_backfill_task_arg_t* out)
     if (!out) {
         return;
     }
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         return;
     }
@@ -458,7 +458,7 @@ api_market_update_settings(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "无效的 JSON 数据");
         return;
@@ -490,7 +490,7 @@ api_market_test_proxy(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     const char*   proxy = body ? csilk_json_get_string(body, "market_proxy") : NULL;
 
     csilk_json_t*           data = NULL;
@@ -581,7 +581,7 @@ api_market_update_exchange_rate(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "无效的 JSON 数据");
         return;

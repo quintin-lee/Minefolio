@@ -84,7 +84,7 @@ api_im_bindings_unbind(csilk_ctx_t* c)
     if (user_id <= 0) {
         return;
     }
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     const char*   platform = csilk_json_get_string(body, "platform");
     const char*   im_user_id = csilk_json_get_string(body, "im_user_id");
     if (!im_platform_valid(platform) || !im_user_id || im_user_id[0] == 0) {
@@ -109,7 +109,7 @@ api_im_bind(csilk_ctx_t* c)
         respond_bad_request(c, "未知的 IM 平台");
         return;
     }
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     const char*   im_user_id = csilk_json_get_string(body, "im_user_id");
     if (!im_user_id || im_user_id[0] == 0) {
         csilk_json_free(body);
@@ -186,7 +186,7 @@ api_im_chat(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
         return;
@@ -262,7 +262,7 @@ api_im_bind_auth(csilk_ctx_t* c)
         respond_bad_request(c, "未知的 IM 平台");
         return;
     }
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
         return;

@@ -91,7 +91,7 @@ api_ai_skills_create(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_error(c, 1002, "请求体必须为合法 JSON");
         return;
@@ -202,7 +202,7 @@ api_ai_skills_update(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_error(c, 1002, "请求体必须为合法 JSON");
         return;
@@ -326,7 +326,7 @@ api_ai_skills_toggle(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     int           enabled = 1;
     if (body) {
         enabled = db_get_int(body, "enabled");
@@ -422,7 +422,7 @@ api_ai_skills_test(csilk_ctx_t* c)
     bool        is_l3 = (exec_path && exec_path[0] != '\0');
     csilk_json_free(skill_obj);
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     const char*   args = NULL;
     if (body) {
         args = body_get_str(body, "arguments");
@@ -490,7 +490,7 @@ api_ai_skills_import(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_error(c, 1002, "请求体必须为合法 JSON");
         return;

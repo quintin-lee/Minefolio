@@ -44,7 +44,7 @@ ledger_service_create(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "Invalid JSON body");
         return;
@@ -114,7 +114,7 @@ ledger_service_update(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "Invalid JSON body");
         return;
@@ -210,7 +210,7 @@ ledger_service_add_member(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "Invalid JSON body");
         return;
@@ -252,7 +252,7 @@ ledger_service_update_member(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     const char*   new_role = body ? csilk_json_get_string(body, "role") : "editor";
 
     update_member_cmd_t cmd = {
@@ -350,7 +350,7 @@ ledger_service_join_by_invite(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "Invalid JSON body");
         return;

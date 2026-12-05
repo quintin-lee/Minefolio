@@ -184,7 +184,7 @@ submit_csv_import_task(csilk_ctx_t*       c,
     }
 
     size_t      body_len = 0;
-    const char* body = csilk_get_body(c, &body_len);
+    const char* body = mf_get_body(c, &body_len);
     if (!body || body_len == 0) {
         respond_bad_request(c, "请求体为空");
         return;

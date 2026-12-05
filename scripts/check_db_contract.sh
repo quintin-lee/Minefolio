@@ -56,5 +56,17 @@ if [ -d "$WF_DIR" ]; then
   fi
 fi
 
+# Prevent bypassing request_body.h decrypted payload wrapper in controllers and services
+for dir in "$ROOT_DIR/backend/src/interfaces/http/controllers" "$ROOT_DIR/backend/src/services"; do
+  if [ -d "$dir" ]; then
+    RAW_BODY_MATCHES=$(grep -rnE 'csilk_bind_json\(|csilk_get_body\(|csilk_multipart_parse\(' "$dir" 2>/dev/null || true)
+    if [ -n "$RAW_BODY_MATCHES" ]; then
+      echo "❌ Forbidden raw csilk request-body call detected (use mf_bind_json / mf_get_body / mf_multipart_parse from common/request_body.h):"
+      echo "$RAW_BODY_MATCHES"
+      exit 1
+    fi
+  fi
+done
+
 echo "✅ DB JSON stringification and unified SQL builder contract checks passed."
 exit 0

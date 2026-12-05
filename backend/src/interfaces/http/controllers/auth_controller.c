@@ -12,7 +12,7 @@
 void
 api_auth_register(csilk_ctx_t* c)
 {
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
         return;
@@ -41,7 +41,7 @@ api_auth_register(csilk_ctx_t* c)
 void
 api_auth_login(csilk_ctx_t* c)
 {
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
         return;
@@ -119,7 +119,7 @@ api_auth_change_password(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
         return;
@@ -192,7 +192,7 @@ api_auth_2fa_enable(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
         return;
@@ -225,7 +225,7 @@ api_auth_2fa_disable(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t*     body = csilk_bind_json(c);
+    csilk_json_t*     body = mf_bind_json(c);
     disable_2fa_cmd_t cmd = {
         .user_id = user_id,
         .password = body ? csilk_json_get_string(body, "password") : NULL,
@@ -250,7 +250,7 @@ api_auth_2fa_disable(csilk_ctx_t* c)
 void
 api_auth_2fa_verify_login(csilk_ctx_t* c)
 {
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
         return;
@@ -292,7 +292,7 @@ api_auth_oauth_providers(csilk_ctx_t* c)
 void
 api_auth_oauth_callback(csilk_ctx_t* c)
 {
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "无效的 JSON 数据");
         return;

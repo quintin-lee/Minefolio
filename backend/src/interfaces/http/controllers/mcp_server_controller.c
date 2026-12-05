@@ -198,13 +198,13 @@ mcp_endpoint_handler(csilk_ctx_t* c)
     int64_t user_id = jwt_get_user_id(c);
     if (user_id < 0) {
         /* 未认证：JSON-RPC error -32001（unauthorized），HTTP 仍 200 承载 JSON-RPC 体 */
-        csilk_json_t* body = csilk_bind_json(c);
+        csilk_json_t* body = mf_bind_json(c);
         mcp_send_response(c, body ? mcp_req_id(body) : NULL, NULL, -32001, "unauthorized");
         csilk_json_free(body);
         return;
     }
 
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         mcp_send_response(c, NULL, NULL, -32700, "invalid JSON-RPC body");
         return;

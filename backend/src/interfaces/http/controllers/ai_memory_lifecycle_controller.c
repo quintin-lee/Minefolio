@@ -51,7 +51,7 @@ api_ai_memories_vector_test_handler(csilk_ctx_t* c)
         respond_error(c, 1004, "仅实例管理员可测试向量服务配置");
         return;
     }
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     csilk_json_t* resp = NULL;
     int           code = 0;
     char          msg[256] = {0};
@@ -151,7 +151,7 @@ api_ai_memories_batch_handler(csilk_ctx_t* c)
     if (user_id < 0) {
         return;
     }
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
         return;
@@ -208,7 +208,7 @@ api_ai_memories_import_handler(csilk_ctx_t* c)
     if (user_id < 0) {
         return;
     }
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
         return;
@@ -236,7 +236,7 @@ api_ai_memories_distill_handler(csilk_ctx_t* c)
     if (user_id < 0) {
         return;
     }
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
         return;
@@ -280,7 +280,7 @@ api_ai_memories_consolidate_handler(csilk_ctx_t* c)
     if (user_id < 0) {
         return;
     }
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     bool          dry_run = false;
     if (body) {
         if (csilk_json_get(body, "dry_run")) {

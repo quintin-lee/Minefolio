@@ -197,7 +197,7 @@ file_upload_handler(csilk_ctx_t* c)
     file_clear_tls_multipart();
 
     /* Parse multipart form data */
-    csilk_multipart_parse(c, upload_part_handler);
+    mf_multipart_parse(c, upload_part_handler);
 
     if (g_upload_overflow) {
         file_clear_tls_multipart();

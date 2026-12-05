@@ -283,7 +283,7 @@ api_im_instance_create(csilk_ctx_t* c)
     if (user_id <= 0) {
         return;
     }
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     const char*   platform = im_instance_json_string(body, "platform");
     const char*   adapter = im_instance_json_string(body, "adapter");
     if (platform == NULL) {
@@ -380,7 +380,7 @@ api_im_instance_verify_code(csilk_ctx_t* c)
         respond_bad_request(c, "无效的实例 ID");
         return;
     }
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     const char*   code_str = im_instance_json_string(body, "code");
     if (code_str == NULL || code_str[0] == '\0') {
         if (body) {
@@ -448,7 +448,7 @@ api_im_instance_set_capability(csilk_ctx_t* c)
         respond_bad_request(c, "无效的实例 ID");
         return;
     }
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     const char*   capability = im_instance_json_string(body, "capability");
     if (!capability || capability[0] == 0) {
         if (body) {
@@ -537,7 +537,7 @@ api_gateway_instance_status(csilk_ctx_t* c)
         respond_bad_request(c, "无效的实例 ID");
         return;
     }
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     int           code = 1002;
     char          err[256] = {0};
     int           rc = im_instance_gateway_status(db_get_pool(), id, body, &code, err, sizeof(err));
@@ -561,7 +561,7 @@ api_gateway_instance_heartbeat(csilk_ctx_t* c)
         respond_bad_request(c, "无效的实例 ID");
         return;
     }
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     const char*   last_inbound_at = im_instance_json_string(body, "last_inbound_at");
     int           code = 1002;
     char          err[256] = {0};
@@ -589,7 +589,7 @@ api_gateway_instance_pushes_claim(csilk_ctx_t* c)
         respond_bad_request(c, "无效的实例 ID");
         return;
     }
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     bool          has_context = csilk_json_as_bool(csilk_json_get(body, "has_context"), true);
     const char*   ctx_updated_at = im_instance_json_string(body, "context_updated_at");
     int64_t       raw_limit = db_get_int(body, "limit");
@@ -708,7 +708,7 @@ api_gateway_instance_push_ack(csilk_ctx_t* c)
         respond_bad_request(c, "无效的实例或推送 ID");
         return;
     }
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     const char*   result = im_instance_json_string(body, "result");
     const char*   err_msg = im_instance_json_string(body, "error");
     int64_t       raw_retry = db_get_int(body, "retry_after_sec");
@@ -735,7 +735,7 @@ api_gateway_instance_chat(csilk_ctx_t* c)
         respond_bad_request(c, "无效的实例 ID");
         return;
     }
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     const char*   im_user_id = im_instance_json_string(body, "im_user_id");
     const char*   message = im_instance_json_string(body, "message");
     if (im_user_id == NULL || im_user_id[0] == '\0' || message == NULL || message[0] == '\0') {
@@ -791,7 +791,7 @@ api_gateway_instance_confirm(csilk_ctx_t* c)
         respond_bad_request(c, "无效的实例 ID");
         return;
     }
-    csilk_json_t* body = csilk_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
     const char*   im_user_id = im_instance_json_string(body, "im_user_id");
     const char*   confirm_code = im_instance_json_string(body, "code");
     if (!im_user_id || im_user_id[0] == 0 || !confirm_code || confirm_code[0] == 0) {
