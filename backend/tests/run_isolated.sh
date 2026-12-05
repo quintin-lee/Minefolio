@@ -19,7 +19,8 @@ usage() {
 
 模式:
   unit [build_dir]         在 cgroups v2 + ASan 上限下运行 CTest 单元测试 (默认 build-asan 若存在，否则 build)
-  integration [build_dir]  顺序运行核心后端集成测试套件 (单进程 MemoryMax=2G, MemorySwapMax=0)
+  integration [build_dir]  顺序运行 canonical fast 集成套件 + 慢速 test_ai_loop_hardening.sh
+                           (单进程 MemoryMax=2G, MemorySwapMax=0)
   build [build_dir]        限制并行度与内存峰值运行 cmake --build
   -- <command...>          使用隔离参数运行任意命令
 
@@ -112,26 +113,16 @@ case "$MODE" in
     esac
     [ "$SINGLE_SUITE_TIMEOUT_SECS" -gt 0 ] || SINGLE_SUITE_TIMEOUT_SECS=180
     echo "== [Isolated Integration] build=$BUILD_DIR mem=$MINEFOLIO_TEST_MEM_MAX swap=$MINEFOLIO_TEST_SWAP_MAX rss=${MINEFOLIO_ASAN_RSS_LIMIT_MB:-2048}MB timeout=${SINGLE_SUITE_TIMEOUT_SECS}s =="
-    SUITES=(
-      test_link.sh
-      test_2fa.sh
-      test_dca_cashflow.sh
-      test_ai_trace.sh
-      test_ai_tool_call.sh
-      test_ai_truncate.sh
-      test_ai_loop_hardening.sh
-      test_market_sync.sh
-      test_ledgers.sh
-      test_fx_oauth.sh
-      test_mcp.sh
-      test_mcp_server.sh
-      test_report_isolation.sh
-      test_ai_news_isolation.sh
-      test_scheduler.sh
-      test_ilink_scheduler_push.sh
-      test_im_bot_instance.sh
-      test_notifications.sh
-    )
+    # Single source of truth: scripts/test.sh owns the canonical fast list
+    # (CI consumes it too). Keep the deliberately slow suite explicit here to
+    # mirror .github/workflows/ci.yml; do not reintroduce a hardcoded copy.
+    TEST_SH="$BACKEND_DIR/../scripts/test.sh"
+    mapfile -t SUITES < <(cd "$BACKEND_DIR/.." && ./scripts/test.sh list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//')
+    if [ "${#SUITES[@]}" -eq 0 ]; then
+      echo "[integration] ERROR: canonical fast suite list is empty ($TEST_SH)" >&2
+      exit 2
+    fi
+    SUITES+=(test_ai_loop_hardening.sh)
     FAILURES=0
     FAILED_SUITES=()
     for s in "${SUITES[@]}"; do

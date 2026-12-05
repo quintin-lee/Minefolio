@@ -79,6 +79,13 @@ for wf in "${WORKFLOWS[@]}"; do
   fi
 done
 
+# The local isolated runner feeds verify.sh --all; it must consume the same
+# canonical list or a locally "full" verification would run a different suite.
+RUN_ISOLATED="$ROOT_DIR/backend/tests/run_isolated.sh"
+if ! grep -qF 'scripts/test.sh list fast' "$RUN_ISOLATED" 2>/dev/null; then
+  VIOLATIONS+=("isolated runner does not consume canonical list: backend/tests/run_isolated.sh")
+fi
+
 # Any remaining hardcoded test script must be one of the slow/excluded ones.
 while IFS= read -r name; do
   [ -n "$name" ] || continue

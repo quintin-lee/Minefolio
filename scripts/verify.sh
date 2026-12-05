@@ -3,7 +3,7 @@
 #
 # Modes:
 #   --staged (default)  fast checks for files staged for commit (pre-commit hook default)
-#   --all               full checks: CTest, coverage, both builds, E2E
+#   --all               full checks: CTest, coverage, both builds, isolated integration, E2E
 #   --list              dry-run: print the planned checks without executing
 #
 # Env:
@@ -19,6 +19,8 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BACKEND_DIR="$ROOT_DIR/backend"
 FRONTEND_DIR="$ROOT_DIR/frontend"
 GATEWAY_DIR="$ROOT_DIR/gateway"
+BUILD_DIR="${MINEFOLIO_VERIFY_BUILD_DIR:-$BACKEND_DIR/build-verify}"
+RUNNER="$ROOT_DIR/backend/tests/run_isolated.sh"
 
 usage() {
   cat <<'EOF'
@@ -26,12 +28,12 @@ usage() {
 
 模式:
   --staged   只校验 staged 改动（默认，快检查）
-  --all      全量校验（CTest、覆盖率、双端构建、E2E）
+  --all      全量校验（CTest、覆盖率、双端构建、隔离集成测试、E2E）
   --list     干跑，打印将执行的命令（可与 --all 组合）
 
 环境变量:
   MINEFOLIO_VERIFY_SKIP=1          跳过全部检查
-  MINEFOLIO_VERIFY_BUILD_DIR=...   --all 时后端构建目录（默认 backend/build-verify）
+  MINEFOLIO_VERIFY_BUILD_DIR=...   --all 时后端构建目录（默认 backend/build-verify；也用于 fullstack E2E）
 EOF
 }
 
@@ -128,15 +130,29 @@ if [ "$BACKEND_CHANGED" -eq 1 ] || [ "$MODE" = "all" ]; then
   add_check "backend: DB JSON contract" "$(printf '%q' "$ROOT_DIR/scripts/check_db_contract.sh")"
   add_check "backend: migration versions" "$(printf '%q' "$ROOT_DIR/scripts/check_migration_versions.sh")"
   if [ "$MODE" = "all" ]; then
-    BUILD_DIR="${MINEFOLIO_VERIFY_BUILD_DIR:-$BACKEND_DIR/build-verify}"
-    RUNNER="$ROOT_DIR/backend/tests/run_isolated.sh"
     add_check "backend: isolated build" "$(printf '%q' "$RUNNER") build $(printf '%q' "$BUILD_DIR")"
     add_check "backend: isolated CTest" "$(printf '%q' "$RUNNER") unit $(printf '%q' "$BUILD_DIR")"
   fi
 fi
 
 if [ "$GATEWAY_CHANGED" -eq 1 ] || [ "$MODE" = "all" ]; then
-  add_check "gateway: unit tests" "npm --prefix $(printf '%q' "$GATEWAY_DIR") test"
+  if [ "$MODE" = "all" ]; then
+    add_check "gateway: unit tests with coverage" "npm --prefix $(printf '%q' "$GATEWAY_DIR") run test:coverage"
+  else
+    add_check "gateway: unit tests" "npm --prefix $(printf '%q' "$GATEWAY_DIR") test"
+  fi
+fi
+
+# --all only: process/browser-boundary checks (never in pre-commit fast mode).
+if [ "$MODE" = "all" ]; then
+  add_check "E2E manifest" "$(printf '%q' "$ROOT_DIR/scripts/check_e2e_manifest.sh")"
+  add_check "backend: isolated integration" "$(printf '%q' "$RUNNER") integration $(printf '%q' "$BUILD_DIR")"
+  # CI=1 keeps Playwright deterministic (workers=1, retries=1) and skips the
+  # local globalSetup login attempt against a deployed desktop service.
+  add_check "frontend: E2E mobile" \
+    "cd $(printf '%q' "$FRONTEND_DIR") && CI=1 timeout -k 30s 15m npm run test:e2e -- --project=chromium-mobile"
+  add_check "frontend: E2E fullstack" \
+    "timeout -k 30s 15m $(printf '%q' "$ROOT_DIR/scripts/run_fullstack_e2e.sh") $(printf '%q' "$BUILD_DIR")"
 fi
 
 # ---- execute ---------------------------------------------------------------
