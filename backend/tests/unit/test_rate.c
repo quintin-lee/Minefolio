@@ -61,6 +61,21 @@ main(void)
     percentage_to_string_fixed(calc_pct, 2, buf, sizeof(buf));
     assert(strcmp(buf, "15.50") == 0);
 
+    /* 5. rate_to_string formats at the rate's own scale (no padding) */
+    int n = rate_to_string(usd_to_cny, buf, sizeof(buf));
+    assert(n == 6);
+    assert(strcmp(buf, "7.1500") == 0);
+
+    /* returns 0 for a NULL buffer / zero size instead of writing */
+    assert(rate_to_string(usd_to_cny, NULL, 0) == 0);
+    assert(rate_to_string(usd_to_cny, buf, 0) == 0);
+
+    /* a scale-0 rate prints without a decimal point */
+    rate_t parity;
+    assert(rate_from_string("1", CURRENCY_USD, CURRENCY_CNY, &parity) == DECIMAL_OK);
+    rate_to_string(parity, buf, sizeof(buf));
+    assert(strcmp(buf, "1") == 0);
+
     printf("✓ All rate and percentage tests passed successfully!\n");
     return 0;
 }
