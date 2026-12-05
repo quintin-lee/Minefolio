@@ -39,7 +39,10 @@ class FlakyReporter implements Reporter {
     console.warn(text)
     const summary = process.env.GITHUB_STEP_SUMMARY
     if (summary) {
-      appendFileSync(summary, `\n### Vitest flaky retries\n\n${lines.map((l) => `- ${l}`).join('\n')}\n`)
+      appendFileSync(
+        summary,
+        `\n### Vitest flaky retries\n\n${lines.map((l) => `- ${l}`).join('\n')}\n`,
+      )
     }
   }
 }

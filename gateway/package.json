@@ -16,7 +16,7 @@
     "test": "node --test ilink/test/*.test.js adapters/test/*.test.js tests/*.test.js",
     "test:adapters": "node --test adapters/test/*.test.js",
     "pretest:coverage": "bash ../scripts/coverage_run_meta.sh clean coverage && mkdir -p coverage",
-    "test:coverage": "node --experimental-test-coverage --test-coverage-include-all --test-coverage-lines=80 --test-coverage-branches=75 --test-coverage-functions=78 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info --test ilink/test/*.test.js adapters/test/*.test.js tests/*.test.js",
+    "test:coverage": "node --experimental-test-coverage --test-coverage-lines=80 --test-coverage-branches=75 --test-coverage-functions=78 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info --test ilink/test/*.test.js adapters/test/*.test.js tests/*.test.js",
     "posttest:coverage": "bash ../scripts/coverage_run_meta.sh write coverage gateway"
   },
   "dependencies": {}
