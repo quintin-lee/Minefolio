@@ -275,4 +275,43 @@ describe('frontend layout optimization', () => {
       )
     }
   })
+
+  it('avoids duplicate desktop PageHeader titles while preserving dynamic, mobile, and action-only headers', () => {
+    const pageHeader = readSrc('src/components/PageHeader.vue')
+    expect(pageHeader).toContain('title?: string')
+    expect(pageHeader).toContain('v-if="title"')
+
+    for (const file of [
+      'src/views/AiTraces.vue',
+      'src/views/AuditLogs.vue',
+      'src/views/Settings.vue',
+    ]) {
+      expect(readSrc(file)).not.toContain('<PageHeader')
+    }
+
+    for (const file of [
+      'src/views/Transactions.vue',
+      'src/views/DailyExpenses.vue',
+      'src/views/Dashboard.vue',
+      'src/views/Assets.vue',
+      'src/views/Holdings.vue',
+      'src/views/Plans.vue',
+      'src/views/Reports.vue',
+      'src/views/Categories.vue',
+      'src/views/Market.vue',
+      'src/views/Skills.vue',
+      'src/views/Mcp.vue',
+      'src/views/Scheduler.vue',
+    ]) {
+      expect(readSrc(file)).not.toContain(':title="t(\'nav.')
+    }
+
+    expect(readSrc('src/views/NewsPulse.vue')).toContain("mobileMode ? t('nav.news') : undefined")
+    expect(readSrc('src/views/Notifications.vue')).toContain(
+      "isMobileRoute ? t('nav.notifications') : undefined",
+    )
+    expect(readSrc('src/views/AssetDetail.vue')).toContain(
+      ':title="assetDetail?.name || \'资产详情\'"',
+    )
+  })
 })
