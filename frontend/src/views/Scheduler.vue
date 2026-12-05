@@ -2,8 +2,6 @@
   <div class="scheduler-page">
     <!-- Header Banner -->
     <PageHeader
-      :title="t('nav.scheduler')"
-      icon="ph:clock-countdown-duotone"
       subtitle="配置自动化定时或市场事件驱动任务，支持 AI 自然语言研报提炼与格式化报表生成，直连个人微信即时推送。"
     >
       <template #actions>
@@ -292,7 +290,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { Icon } from '@iconify/vue'
-import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import TableSkeleton from '@/components/TableSkeleton.vue'

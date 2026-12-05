@@ -2,8 +2,6 @@
   <div class="skills-page">
     <!-- Header Banner -->
     <PageHeader
-      :title="t('nav.skills')"
-      icon="ph:magic-wand-duotone"
       subtitle="基于 Agent Skills 规范的领域专属技能，对话分析时通过 use_skill 自动激活并遵循专业准则。"
     >
       <template #actions>
@@ -127,7 +125,6 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import type { AiSkill } from '@/types'
 import { listSkills, deleteSkill, exportSkillMarkdown, resetDefaultSkills } from '@/api/skills'
-import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import CardGridSkeleton from '@/components/CardGridSkeleton.vue'

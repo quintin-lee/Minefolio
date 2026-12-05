@@ -1,8 +1,8 @@
 <template>
   <div class="notifications-page">
     <PageHeader
-      :title="t('nav.notifications')"
-      icon="ph:bell-duotone"
+      :title="isMobileRoute ? t('nav.notifications') : undefined"
+      :icon="isMobileRoute ? 'ph:bell-duotone' : undefined"
       subtitle="统一汇聚定时调度、市场脉搏、财务预警、定投提醒、后台任务与账本协作消息。"
     >
       <template #actions>

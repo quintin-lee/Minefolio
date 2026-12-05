@@ -2,8 +2,8 @@
   <div class="news-page">
     <!-- Header -->
     <PageHeader
-      :title="t('nav.news')"
-      icon="ph:newspaper-duotone"
+      :title="mobileMode ? t('nav.news') : undefined"
+      :icon="mobileMode ? 'ph:newspaper-duotone' : undefined"
       subtitle="每日定时抓取金融要闻，AI 自动分析对您持仓的影响并给出操作建议。"
     >
       <template #actions>
@@ -166,10 +166,13 @@ import {
   deleteNewsReport,
 } from '@/api/ai-news'
 import { useLedgerStore } from '@/stores/ledger'
+import { isMobileMode } from '@/utils/http'
 import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
+
+const mobileMode = isMobileMode()
 
 const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true)
 const loading = ref(false)

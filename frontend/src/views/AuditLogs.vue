@@ -1,7 +1,5 @@
 <template>
   <div class="audit-logs-page">
-    <PageHeader :title="t('nav.auditLogs')" />
-
     <!-- 筛选 -->
     <div class="filter-panel">
       <el-form :inline="true" :model="filters" class="premium-filters">
@@ -111,8 +109,6 @@ import { ElMessage } from 'element-plus'
 import { assetLogsApi } from '@/api/asset_logs'
 import { assetsApi } from '@/api/assets'
 import { formatCurrency } from '@/utils/format'
-import { t } from '@/utils/locale'
-import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 import type { AssetBalanceLog, Asset } from '@/types'

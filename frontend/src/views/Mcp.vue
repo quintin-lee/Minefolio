@@ -2,8 +2,6 @@
   <div class="mcp-page">
     <!-- Header Banner -->
     <PageHeader
-      :title="t('nav.mcp')"
-      icon="ph:plugs-connected-duotone"
       subtitle="连接与管理外部数据与计算工具服务，模型在对话时将自动合并各启用的 MCP 工具并按需调用。"
     >
       <template #actions>
@@ -132,7 +130,6 @@ import {
   testMcpServer,
   refreshMcpServer,
 } from '@/api/ai-mcp'
-import { t } from '@/utils/locale'
 import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import CardGridSkeleton from '@/components/CardGridSkeleton.vue'

@@ -1,7 +1,5 @@
 <template>
   <div class="ai-traces-page">
-    <PageHeader :title="t('nav.aiTraces')" />
-
     <div v-if="stats && (stats.total_traces ?? 0) > 0" class="stats-bar">
       <div class="stat-card">
         <div class="stat-value">{{ stats.total_traces ?? 0 }}</div>
@@ -145,8 +143,6 @@
 import { ref, onMounted } from 'vue'
 import { listTraces, getTraceStats } from '@/api/ai-trace'
 import type { AiTrace, AiTraceStats } from '@/api/ai-trace'
-import { t } from '@/utils/locale'
-import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 import AiTraceDetail from './AiTraceDetail.vue'

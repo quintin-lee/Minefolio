@@ -32,6 +32,7 @@ vi.mock('@/utils/http', () => ({
     put: vi.fn(),
     delete: vi.fn(),
   },
+  isMobileMode: () => false,
 }))
 
 vi.mock('@/api/importRules', () => ({

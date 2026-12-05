@@ -1,11 +1,5 @@
 <template>
   <div class="settings-page">
-    <PageHeader
-      :title="t('nav.settings')"
-      icon="ph:gear-six-duotone"
-      class="settings-page-header"
-    />
-
     <el-tabs
       v-model="activeTab"
       class="settings-tabs"
@@ -118,7 +112,6 @@ import { ElMessage } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import { useAuthStore } from '@/stores/auth'
 import { t } from '@/utils/locale'
-import PageHeader from '@/components/PageHeader.vue'
 import UserHeroCard from '@/components/settings/UserHeroCard.vue'
 import PasswordSettings from '@/components/settings/PasswordSettings.vue'
 import TwoFactorSettings from '@/components/settings/TwoFactorSettings.vue'
@@ -201,12 +194,6 @@ onErrorCaptured((err, instance, info) => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-}
-
-.settings-page-header {
-  padding: 0 0 16px 0;
-  border-bottom: 1px solid var(--mf-border);
-  background: var(--mf-background);
 }
 
 .settings-tabs {
