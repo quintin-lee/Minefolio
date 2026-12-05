@@ -29,6 +29,12 @@ jobs:
       - name: Verify Integration Test Manifest
         run: ./scripts/check_test_manifest.sh
 
+      - name: Verify Flaky Test Registry
+        run: ./scripts/check_flaky_registry.sh
+
+      - name: Verify E2E Manifest
+        run: ./scripts/check_e2e_manifest.sh
+
       - name: Verify 800-Line Ratchet
         run: ./scripts/check_line_limits.sh
 
@@ -277,7 +283,12 @@ jobs:
           cmake --build build-cov --parallel "$JOBS"
 
       - name: Run CTest unit tests with coverage
-        run: ctest --test-dir backend/build-cov --output-on-failure -j2
+        run: |
+          # Start from zero counters so a leftover .gcda from an earlier build
+          # cannot inflate the report (clean-run guarantee).
+          find backend/build-cov -name '*.gcda' -delete
+          rm -rf backend/coverage.xml backend/coverage
+          ctest --test-dir backend/build-cov --output-on-failure -j2
 
       - name: Enforce coverage gate and report
         working-directory: backend
@@ -302,6 +313,10 @@ jobs:
             --txt --txt-summary \
             --fail-under-line 75 --fail-under-function 90 --fail-under-branch 60
 
+          # Provenance: the diff-coverage gate rejects reports without a
+          # matching metadata file (stale/single-run snapshots).
+          ../scripts/coverage_run_meta.sh write coverage backend
+
       - name: Enforce diff coverage on changed lines
         run: ./scripts/diff_coverage_gate.sh backend/coverage.xml
 
@@ -309,7 +324,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: backend-coverage
+          name: backend-coverage-${{ github.sha }}
           path: |
             backend/coverage.xml
             backend/coverage/
@@ -330,8 +345,24 @@ jobs:
         with:
           node-version: 22
 
-      - name: Run adapter and iLink tests
-        run: npm test
+      - name: Run adapter and iLink tests with coverage gate
+        run: npm run test:coverage
+
+      - name: Install diff-cover
+        run: python3 -m pip install --quiet --user diff-cover
+
+      - name: Enforce diff coverage on changed lines
+        # Job default working-directory is gateway/; the script lives at repo
+        # root and expects report paths relative to it.
+        working-directory: .
+        run: ./scripts/diff_coverage_gate.sh gateway/coverage/lcov.info
+
+      - name: Upload gateway coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gateway-coverage-${{ github.sha }}
+          path: gateway/coverage/
 
   frontend:
     name: Frontend Typecheck, Build & Test
@@ -379,7 +410,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: frontend-coverage
+          name: frontend-coverage-${{ github.sha }}
           path: frontend/coverage/
 
       - name: Install Playwright browser
