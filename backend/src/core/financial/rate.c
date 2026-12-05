@@ -116,7 +116,7 @@ rate_to_double(rate_t r)
  * @param r        汇率
  * @param buf      输出缓冲区
  * @param buf_size 缓冲区容量
- * @return 写入字符数；缓冲区不足时返回 -1
+ * @return 写入字符数；缓冲区不足时按 snprintf 语义返回「完整字符串所需长度」（可能 >= buf_size），调用方需据此扩容
  */
 int
 rate_to_string(rate_t r, char* buf, size_t buf_size)
@@ -131,7 +131,7 @@ rate_to_string(rate_t r, char* buf, size_t buf_size)
  * @param scale    目标小数位数
  * @param buf      输出缓冲区
  * @param buf_size 缓冲区容量
- * @return 写入字符数；缓冲区不足时返回 -1
+ * @return 写入字符数；缓冲区不足时按 snprintf 语义返回「完整字符串所需长度」（可能 >= buf_size），调用方需据此扩容
  */
 int
 rate_to_string_fixed(rate_t r, int32_t scale, char* buf, size_t buf_size)

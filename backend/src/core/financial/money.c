@@ -141,7 +141,7 @@ money_to_double(money_t m)
  * @param m        金额
  * @param buf      输出缓冲区
  * @param buf_size 缓冲区容量
- * @return 写入字符数（不含结尾 '\0'）；缓冲区不足时返回 -1
+ * @return 写入字符数（不含结尾 '\0'）；缓冲区不足时按 snprintf 语义返回「完整字符串所需长度」（可能 >= buf_size），调用方需据此扩容
  */
 int
 money_to_string(money_t m, char* buf, size_t buf_size)

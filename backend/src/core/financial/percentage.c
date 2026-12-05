@@ -101,7 +101,7 @@ percentage_to_double(percentage_t p)
  * @param p        百分比对象
  * @param buf      输出缓冲区
  * @param buf_size 缓冲区容量
- * @return 写入字符数；缓冲区不足时返回 -1
+ * @return 写入字符数；缓冲区不足时按 snprintf 语义返回「完整字符串所需长度」（可能 >= buf_size），调用方需据此扩容
  */
 int
 percentage_to_string(percentage_t p, char* buf, size_t buf_size)
@@ -116,7 +116,7 @@ percentage_to_string(percentage_t p, char* buf, size_t buf_size)
  * @param scale    目标小数位数
  * @param buf      输出缓冲区
  * @param buf_size 缓冲区容量
- * @return 写入字符数；缓冲区不足时返回 -1
+ * @return 写入字符数；缓冲区不足时按 snprintf 语义返回「完整字符串所需长度」（可能 >= buf_size），调用方需据此扩容
  */
 int
 percentage_to_string_fixed(percentage_t p, int32_t scale, char* buf, size_t buf_size)

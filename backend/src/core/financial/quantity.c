@@ -99,7 +99,7 @@ quantity_to_double(quantity_t q)
  * @param q        份额
  * @param buf      输出缓冲区
  * @param buf_size 缓冲区容量
- * @return 写入字符数；缓冲区不足时返回 -1
+ * @return 写入字符数；缓冲区不足时按 snprintf 语义返回「完整字符串所需长度」（可能 >= buf_size），调用方需据此扩容
  */
 int
 quantity_to_string(quantity_t q, char* buf, size_t buf_size)
@@ -114,7 +114,7 @@ quantity_to_string(quantity_t q, char* buf, size_t buf_size)
  * @param scale    目标小数位数
  * @param buf      输出缓冲区
  * @param buf_size 缓冲区容量
- * @return 写入字符数；缓冲区不足时返回 -1
+ * @return 写入字符数；缓冲区不足时按 snprintf 语义返回「完整字符串所需长度」（可能 >= buf_size），调用方需据此扩容
  */
 int
 quantity_to_string_fixed(quantity_t q, int32_t scale, char* buf, size_t buf_size)
