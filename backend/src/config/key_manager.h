@@ -2,88 +2,101 @@
 
 /**
  * @file key_manager.h
- * @brief RSA 密钥对生命周期管理与非对称加解密接口
+ * @brief RSA 密钥对生命周期管理、双槽平滑轮换与非对称加解密接口
  *
- * 管理服务端进程内生命周期的 RSA-2048 密钥对，
- * 提供公钥获取（PEM / JWK 格式）、前端登录密码解密（RSA-OAEP）等接口。
+ * 管理服务端进程内生命周期的 RSA-2048 密钥对（active + previous 宽限槽），
+ * 提供公钥获取（PEM / JWK / kid / enc_mode）、密钥轮换、DEK 解包与登录密码解密等接口。
  */
 
 #include "csilk/csilk.h"
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define AUTH_KEY_KID_HEX_LEN 16
+#define AUTH_KEY_ERR_DECRYPT (-1)
+#define AUTH_KEY_ERR_EXPIRED_KID (-2)
+
+typedef enum {
+    MF_ENC_MODE_OFF = 0,
+    MF_ENC_MODE_OPTIONAL = 1,
+    MF_ENC_MODE_REQUIRED = 2,
+} mf_enc_mode_t;
 
 /**
- * @brief 生成 RSA-2048 密钥对并保存在进程全局内存中
- *
- * 在服务端启动阶段调用，生成一对 RSA 密钥用于进程存续期间的前端凭证加密传输。
- * 密钥格式为 PEM 编码字符串。
- *
- * @return int 状态码
- * @retval 0 密钥对生成成功
- * @retval -1 密钥对生成失败（底层 OpenSSL / csilk 加密接口调用失败）
- *
- * @note 内存所有权：生成的密钥保存在静态缓冲区内，调用方无需手动释放。
- * @note 线程安全性：应在服务端启动时的单线程阶段调用一次，后续仅作只读访问。
+ * @brief 初始化服务端 RSA-2048 密钥对（支持 MINEFOLIO_RSA_KEY_PATH 持久化加载）
+ * @return int 0 成功，-1 失败
  */
 int auth_key_init(void);
 
 /**
- * @brief 获取 PEM 编码的 RSA 公钥字符串
- *
- * @return const char* 指向内部静态缓冲区的 PEM 公钥字符串指针，在进程生命周期内持续有效
- *
- * @note 内存所有权：返回内部静态缓冲区指针，调用方绝对不可修改或释放该指针。
- * @note 线程安全性：只读访问，线程安全（前提为 auth_key_init 已完成）。
+ * @brief 轮换 RSA-2048 密钥对，旧密钥保留在 previous 宽限槽中
+ * @param[in] grace_sec 旧密钥宽限有效秒数（<=0 默认 300 秒）
+ * @return int 0 成功，-1 失败
+ */
+int auth_key_rotate(int grace_sec);
+
+/**
+ * @brief 读取当前全接口加密策略模式（MINEFOLIO_API_ENCRYPTION=off|optional|required）
+ */
+mf_enc_mode_t auth_key_get_enc_mode(void);
+
+/**
+ * @brief 获取当前全接口加密策略模式字符串（"off" / "optional" / "required"）
+ */
+const char* auth_key_get_enc_mode_str(void);
+
+/**
+ * @brief 获取当前激活公钥指纹（16 位小写十六进制 SHA-256 前 8 字节）
+ * @param[out] out_kid 输出缓冲区（至少 17 字节）
+ * @return int 0 成功，-1 未初始化或参数无效
+ */
+int auth_key_get_kid(char out_kid[17]);
+
+/**
+ * @brief 检查给定 kid 是否匹配当前激活槽或未过期的 previous 宽限槽
+ */
+bool auth_key_has_valid_kid(const char* kid);
+
+/**
+ * @brief 获取 PEM 编码的当前激活 RSA 公钥字符串（只读）
  */
 const char* auth_key_get_public_pem(void);
 
 /**
- * @brief 获取 PEM 编码的 RSA 私钥字符串
- *
- * @return const char* 指向内部静态缓冲区的 PEM 私钥字符串指针，在进程生命周期内持续有效
- *
- * @note 内存所有权：返回内部静态缓冲区指针，调用方绝对不可修改或释放该指针。
- * @note 线程安全性：只读访问，线程安全（前提为 auth_key_init 已完成）。
- * @note 安全警告：私钥严禁通过外部接口泄露。
+ * @brief 获取 PEM 编码的当前激活 RSA 私钥字符串（只读，严禁对外暴露）
  */
 const char* auth_key_get_private_pem(void);
 
 /**
- * @brief 使用服务端私钥解密 RSA-OAEP Base64URL 编码的密文字符串
+ * @brief 使用指定 kid 对应的私钥解密 RSA-OAEP-SHA256 Base64URL 密文为原始字节（不追加 NUL）
  *
- * 用于解密前端通过 RSA 公钥加密传输的用户密码等敏感信息。
- * 流程包含 Base64URL 解码与 RSA-OAEP 私钥解密，解密成功后自动附加 null 终止符。
- *
- * @param[in] ciphertext_b64url Base64URL 编码的密文字符串，不可为 NULL
- * @param[out] out_buf 接收解密后明文的输出缓冲区，不可为 NULL
- * @param[in,out] out_len 输入时指定 out_buf 的容量大小；输出时写入解密明文的实际字节长度（不含终止符）
- *
- * @return int 状态码
- * @retval 0 解密成功，out_buf 包含以 '\0' 结尾的明文字符串
- * @retval -1 解密失败（参数无效、Base64URL 解码失败或非对称解密异常）
- *
- * @note 内存所有权：out_buf 由调用方分配和管理，本函数仅写入解密结果。
- * @note 线程安全性：使用服务端静态私钥进行解密计算，纯计算无状态竞争，线程安全。
+ * @param[in]  kid               公钥指纹
+ * @param[in]  ciphertext_b64url Base64URL 编码密文
+ * @param[out] out_buf           原始明文字节输出缓冲区（如 32 字节 AES-256 DEK）
+ * @param[in,out] out_len        输入容量，输出实际解密字节数
+ * @return int 0 成功，AUTH_KEY_ERR_EXPIRED_KID 表示 kid 未知或过期，AUTH_KEY_ERR_DECRYPT 表示解密失败
+ */
+int auth_key_decrypt_for_kid(const char* kid,
+                             const char* ciphertext_b64url,
+                             uint8_t*    out_buf,
+                             size_t*     out_len);
+
+/**
+ * @brief 使用服务端私钥解密 RSA-OAEP Base64URL 编码的密码密文（自动追加 '\0'，兼容 active/previous）
  */
 int auth_key_decrypt(const char* ciphertext_b64url, char* out_buf, size_t* out_len);
 
 /**
- * @brief HTTP 控制器处理函数：处理 GET /api/auth/public-key 请求
- *
- * 将当前服务端的 RSA 公钥转换为 JWK (JSON Web Key) 格式并作为 JSON 响应返回给前端客户端，
- * 供前端使用 Web Crypto API 加密登录密码。
- *
- * @param[in,out] c csilk HTTP 上下文对象指针
- *
- * @note 响应格式：
- *   {
- *     "code": 0,
- *     "message": "ok",
- *     "data": {
- *       "public_key": {
- *         "kty": "RSA",
- *         "n": "<base64url-modulus>",
- *         "e": "<base64url-exponent>"
- *       }
- *     }
- *   }
+ * @brief HTTP 控制器处理函数：GET /api/auth/public-key
+ * 返回 JWK 公钥、kid、enc_version、enc_mode、alg 与 server_time。
  */
 void auth_public_key(csilk_ctx_t* c);
+
+#ifdef __cplusplus
+}
+#endif

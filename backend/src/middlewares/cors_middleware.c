@@ -33,7 +33,10 @@ cors_middleware_wrapper(csilk_ctx_t* c)
         cors.allow_credentials = 0;
     }
     cors.allow_methods = "GET,POST,PUT,DELETE,OPTIONS";
-    cors.allow_headers = "Content-Type,Authorization,X-CSRF-Token,X-Ledger-Id";
+    cors.allow_headers =
+        "Content-Type,Authorization,X-CSRF-Token,X-Ledger-Id,"
+        "X-Enc-Version,X-Enc-Kid,X-Enc-Key,X-Enc-Ts,X-Enc-Nonce,X-Enc-Query,X-Enc-Orig-Type";
+    csilk_set_header(c, "Access-Control-Expose-Headers", "X-Enc-Version,X-Enc-Orig-Type");
     csilk_cors_middleware(c, &cors);
 }
 
@@ -58,6 +61,9 @@ cors_preflight_handler(csilk_ctx_t* c)
         cors.allow_credentials = 0;
     }
     cors.allow_methods = "GET,POST,PUT,DELETE,OPTIONS";
-    cors.allow_headers = "Content-Type,Authorization,X-CSRF-Token,X-Ledger-Id";
+    cors.allow_headers =
+        "Content-Type,Authorization,X-CSRF-Token,X-Ledger-Id,"
+        "X-Enc-Version,X-Enc-Kid,X-Enc-Key,X-Enc-Ts,X-Enc-Nonce,X-Enc-Query,X-Enc-Orig-Type";
+    csilk_set_header(c, "Access-Control-Expose-Headers", "X-Enc-Version,X-Enc-Orig-Type");
     csilk_cors_middleware(c, &cors);
 }

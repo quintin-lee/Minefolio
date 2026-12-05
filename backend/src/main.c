@@ -7,6 +7,7 @@
 #include "middlewares/csrf_middleware.h"
 #include "middlewares/security_headers_middleware.h"
 #include "middlewares/rate_limit.h"
+#include "middlewares/payload_crypto_middleware.h"
 #include "interfaces/http/controllers/auth_controller.h"
 #include "interfaces/http/controllers/admin_controller.h"
 #include "interfaces/http/controllers/category_controller.h"
@@ -271,6 +272,9 @@ main(int argc, char** argv)
     csilk_app_get(app, "/healthz", csilk_health_check_handler);
     csilk_app_options(app, "/api/*path", cors_preflight_handler);
     csilk_app_options(app, "/mcp", cors_preflight_handler);
+
+    // Payload encryption/decryption middleware (before JWT so auth endpoints are protected too)
+    csilk_app_use_group(app, "/api", payload_crypto_middleware);
 
     // JWT middleware (rejects if JWT_SECRET is not set)
     auth_usecase_set_jwt_invalidator(jwt_middleware_invalidate_user);

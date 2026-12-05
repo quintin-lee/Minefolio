@@ -649,6 +649,8 @@ target_link_libraries(test_user_purge_edge PRIVATE test_db_setup csilk crypto pt
 add_dependencies(test_user_purge_edge copy_assets)
 add_test(NAME test_user_purge_edge COMMAND test_user_purge_edge)
 
+add_minefolio_unit_test(test_payload_crypto tests/unit/test_payload_crypto.c)
+
 add_test(
     NAME test_delete_user_cli
     COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_delete_user_cli.sh"
