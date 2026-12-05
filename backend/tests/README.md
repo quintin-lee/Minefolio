@@ -58,7 +58,7 @@ Tests start real servers with temp SQLite DBs, exercise all API endpoints via cu
 
 Prefer the lowest layer that proves the behavior. Add an integration test only when the bug depends on HTTP, SQL, or process boundaries — and remember it runs twice (SQLite + PostgreSQL). Keep integration scripts deterministic: isolated temp DB, fixed ports/mocks, no reliance on wall-clock ordering.
 
-**E2E manifest**: `scripts/check_e2e_manifest.sh` parses the `testMatch` / `testIgnore` rules from both Playwright configs and fails when a spec matches no project, matches several, or belongs to a project that CI never runs (unless it is in `CI_SKIPPED_PROJECTS`). It runs in CI preflight and in `verify.sh --all`.
+**E2E manifest**: `scripts/check_e2e_manifest.sh` parses the `testMatch` / `testIgnore` rules from both Playwright configs and fails when a spec matches no project, matches several, or belongs to a project that CI never runs (unless it is in `CI_SKIPPED_PROJECTS`). It runs in CI preflight and in both `verify.sh` modes.
 
 **Flaky tests**: Vitest retries once in CI only (`retry: process.env.CI ? 1 : 0` in both configs); local runs stay strict. Every retry is logged to the CI step summary (`frontend/tests/setup.ts`). A flaky test must be registered in `frontend/tests/flaky-registry.json` with a reason and a `removeBy` deadline; `scripts/check_flaky_registry.sh` runs in CI preflight and fails on expired entries. Prefer fixing the timing/root cause (deterministic waits over fixed sleeps, explicit mocks over `mock*Once` queues) over relying on the retry.
 
@@ -69,11 +69,42 @@ Prefer the lowest layer that proves the behavior. Add an integration test only w
 ./scripts/test.sh fast                       # run all fast integration suites locally
 ./scripts/test.sh test_2fa.sh                # run a single suite (log written under backend/build/test-logs)
 ./scripts/verify.sh                          # staged-change pre-commit checks (lint/format/typecheck/unit + contracts)
-./scripts/verify.sh --all                    # full local verification: isolated build/CTest, canonical integration suites, E2E, both builds
+./scripts/verify.sh --all                    # full local verification: isolated build/CTest, coverage gates, canonical integration suites, E2E, both builds
+./scripts/verify.sh --print-gates            # list the repo-wide contract gates verify.sh enforces
+./scripts/backend_coverage.sh                # backend unit coverage gate (local mirror of the CI backend-coverage job)
 ./scripts/check_test_manifest.sh --self-test # prove the manifest guard catches an orphan test script
+./scripts/check_verify_ci_parity.sh --self-test  # prove the parity guard catches a gate missing from verify.sh
 ```
 
 `scripts/test.sh` owns the canonical `fast` list; `slow` (`test_full.sh`, `test_ai_loop_hardening.sh`, `test_link_nocleanup.sh`) and helper self-tests are excluded. CI consumes `scripts/test.sh list fast` instead of a hardcoded copy, so a newly added suite runs in CI as soon as it is classified here. `run_isolated.sh integration` (used by `verify.sh --all`) derives its suites from the same canonical list and appends only `test_ai_loop_hardening.sh` to mirror CI; `scripts/check_test_manifest.sh` guards both consumers against drift.
+
+## Repo-Wide Contract Gates
+
+`scripts/verify.sh` enforces a `CONTRACT_GATES` list in **both** `--staged` and `--all`. These are sub-second, python3-only checks over invariants that no amount of local testing re-derives, so they must never be CI-only — a gate that cannot fail locally is exactly how CI ends up catching what the pre-commit check should have:
+
+| Gate | Guards |
+|---|---|
+| `check_db_contract.sh` | DB JSON contract |
+| `check_migration_versions.sh` | migration version contract |
+| `check_test_manifest.sh` | integration suite list ⇄ CI parity |
+| `check_flaky_registry.sh` | flaky entries well-formed, not expired |
+| `check_e2e_manifest.sh` | every Playwright spec owned by a CI-executed project |
+| `check_line_limits.sh` | `< 800` line ratchet (baseline files may shrink, never grow) |
+| `check_verify_ci_parity.sh` | this table ⇄ CI preflight (see below) |
+
+**Adding a gate**: append it to `CONTRACT_GATES` in `scripts/verify.sh` **and** add a step to the CI `preflight` job, then run `./scripts/check_verify_ci_parity.sh`. The parity guard fails when a gate is enforced on only one side — either it cannot fail locally, or CI does not enforce it at all. `--self-test` proves the guard rejects a drifted `verify.sh`.
+
+Note that line limits are enforced by `check_line_limits.sh` (ratchet baseline), not by an inline `< 800` threshold: the inline version flagged all 52 legacy baseline files and made `verify.sh --all` fail unconditionally.
+
+## Backend Coverage Gate
+
+`scripts/backend_coverage.sh` mirrors the CI `backend-coverage` job so the thresholds are reachable from `verify.sh --all` instead of only from CI:
+
+- overall `src/**`: lines ≥ 40 / functions ≥ 50 / branches ≥ 29;
+- financial + ledger core (`src/core/financial/`, `src/core/ledger/`): lines ≥ 75 / functions ≥ 90 / branches ≥ 60;
+- diff coverage on changed lines via `scripts/diff_coverage_gate.sh backend/coverage.xml`.
+
+It configures `backend/build-cov` with `-DMINEFOLIO_COVERAGE=ON` when absent, builds and runs CTest through `run_isolated.sh` (never bare), deletes stale `.gcda` first (clean-run guarantee), and stamps `coverage/coverage-run.json` so the diff gate cannot accept a stale report. `gcov` is auto-detected to match the build's compiler — CI pins `gcov-14` for `gcc-14` because an older default `gcov` rejects the `.gcda` format and exits 3. Env: `MINEFOLIO_COVERAGE_BUILD_DIR`, `MINEFOLIO_GCOVR`, `MINEFOLIO_GCOV`, `MINEFOLIO_SKIP_DIFF_COVER=1` (report-only). Raise thresholds together with new tests; never lower them to turn a red build green.
 
 ## Integration Test Manifest Contract
 

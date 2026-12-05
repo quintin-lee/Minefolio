@@ -172,6 +172,17 @@ test_analyze_guardrails_no_network(void)
     snprintf(prov.name, sizeof(prov.name), "OpenAI");
     snprintf(prov.base_url, sizeof(prov.base_url), "https://api.openai.com/v1");
 
+    /* Hermeticity: with an empty provider->api_key, ai_provider_resolve_api_key()
+     * falls back to config_secret_get("AI_API_KEY"), which reads the ambient
+     * environment (AI_API_KEY / MINEFOLIO_AI_API_KEY, plus the *_FILE variants).
+     * A developer exporting AI_API_KEY would otherwise make the "missing API
+     * key" assertion below fail even though the code under test is correct.
+     * Clear every fallback source for the duration of this case. */
+    unsetenv("AI_API_KEY");
+    unsetenv("MINEFOLIO_AI_API_KEY");
+    unsetenv("AI_API_KEY_FILE");
+    unsetenv("MINEFOLIO_AI_API_KEY_FILE");
+
     /* 0 images / > 3 images rejected */
     assert(ai_vision_analyze_images(&prov, "gpt-4o", NULL, urls, 0, AI_PRIVACY_FULL, &res) != 0);
     assert(res.error[0] != '\0');

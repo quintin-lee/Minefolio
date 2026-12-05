@@ -5,6 +5,8 @@
 #   --staged (default)  fast checks for files staged for commit (pre-commit hook default)
 #   --all               full checks: CTest, coverage, both builds, isolated integration, E2E
 #   --list              dry-run: print the planned checks without executing
+#   --print-gates       print the repo-wide contract gates and exit (consumed by
+#                       scripts/check_verify_ci_parity.sh to detect CI drift)
 #
 # Env:
 #   MINEFOLIO_VERIFY_SKIP=1   bypass (used by the pre-commit hook escape hatch)
@@ -30,6 +32,7 @@ usage() {
   --staged   只校验 staged 改动（默认，快检查）
   --all      全量校验（CTest、覆盖率、双端构建、隔离集成测试、E2E）
   --list     干跑，打印将执行的命令（可与 --all 组合）
+  --print-gates  打印仓库级契约门禁清单后退出（供 check_verify_ci_parity.sh 使用）
 
 环境变量:
   MINEFOLIO_VERIFY_SKIP=1          跳过全部检查
@@ -39,15 +42,37 @@ EOF
 
 MODE="staged"
 DRY_RUN=0
+PRINT_GATES=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --staged) MODE="staged"; shift ;;
     --all) MODE="all"; shift ;;
     --list) DRY_RUN=1; shift ;;
+    --print-gates) PRINT_GATES=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) printf '[verify] ERROR: unknown argument: %s\n' "$1" >&2; exit 2 ;;
   esac
 done
+
+# Repo-wide contract gates. These are cheap (sub-second, python3 only) and must
+# run in BOTH modes: they guard invariants that no amount of local testing can
+# re-derive (CI manifest parity, flaky registry, line-limit ratchet, E2E spec
+# coverage). Keeping them here — rather than only in CI preflight — is what
+# stops a new gate from silently drifting out of the local runner.
+CONTRACT_GATES=(
+  check_db_contract.sh
+  check_migration_versions.sh
+  check_test_manifest.sh
+  check_flaky_registry.sh
+  check_e2e_manifest.sh
+  check_line_limits.sh
+  check_verify_ci_parity.sh
+)
+
+if [ "$PRINT_GATES" -eq 1 ]; then
+  printf '%s\n' "${CONTRACT_GATES[@]}"
+  exit 0
+fi
 
 if [ "${MINEFOLIO_VERIFY_SKIP:-0}" = "1" ] && [ "$DRY_RUN" -eq 0 ]; then
   printf '[verify] MINEFOLIO_VERIFY_SKIP=1 — skipped\n'
@@ -56,19 +81,8 @@ fi
 
 declare -a CHECK_DESC=()
 declare -a CHECK_CMD=()
-declare -a LINE_FILES=()
 
 add_check() { CHECK_DESC+=("$1"); CHECK_CMD+=("$2"); }
-
-is_generated() {
-  case "$1" in
-    */components.d.ts|*/components.mobile.d.ts|*/auto-imports.d.ts|*/auto-imports.mobile.d.ts)
-      return 0 ;;
-    frontend/src/db/generated/*|backend/sql/migrations/*)
-      return 0 ;;
-    *) return 1 ;;
-  esac
-}
 
 # ---- collect changed files -------------------------------------------------
 if [ "$MODE" = "all" ]; then
@@ -87,10 +101,6 @@ for f in "${CHANGED[@]}"; do
     gateway/*)  GATEWAY_CHANGED=1 ;;
   esac
   case "$f" in
-    *.c|*.h|*.ts|*.vue|*.js|*.mjs|*.sh)
-      is_generated "$f" || LINE_FILES+=("$f") ;;
-  esac
-  case "$f" in
     *.sh)
       add_check "bash -n $f" "bash -n $(printf '%q' "$ROOT_DIR/$f")" ;;
     *.yml|*.yaml)
@@ -106,12 +116,13 @@ else
   add_check "git diff --check (staged)" "git -C $(printf '%q' "$ROOT_DIR") diff --cached --check"
 fi
 
-if [ "${#LINE_FILES[@]}" -gt 0 ]; then
-  LINE_ARGS=""
-  for f in "${LINE_FILES[@]}"; do LINE_ARGS+=" $(printf '%q' "$ROOT_DIR/$f")"; done
-  add_check "handwritten files < 800 lines" \
-    "over=0; for f in $LINE_ARGS; do n=\$(wc -l < \"\$f\"); if [ \"\$n\" -ge 800 ]; then echo \"  \$f: \$n lines\"; over=1; fi; done; [ \"\$over\" -eq 0 ]"
-fi
+# Repo-wide contract gates run unconditionally in both modes. Line limits are
+# enforced by check_line_limits.sh (ratchet baseline), NOT by an inline
+# `< 800` threshold: the inline version flagged all 52 legacy baseline files
+# and made `--all` fail unconditionally.
+for gate in "${CONTRACT_GATES[@]}"; do
+  add_check "contract: $gate" "$(printf '%q' "$ROOT_DIR/scripts/$gate")"
+done
 
 # ---- area-specific checks --------------------------------------------------
 if [ "$FRONTEND_CHANGED" -eq 1 ] || [ "$MODE" = "all" ]; then
@@ -127,11 +138,11 @@ if [ "$FRONTEND_CHANGED" -eq 1 ] || [ "$MODE" = "all" ]; then
 fi
 
 if [ "$BACKEND_CHANGED" -eq 1 ] || [ "$MODE" = "all" ]; then
-  add_check "backend: DB JSON contract" "$(printf '%q' "$ROOT_DIR/scripts/check_db_contract.sh")"
-  add_check "backend: migration versions" "$(printf '%q' "$ROOT_DIR/scripts/check_migration_versions.sh")"
+  # DB contract + migration versions are contract gates (see CONTRACT_GATES).
   if [ "$MODE" = "all" ]; then
     add_check "backend: isolated build" "$(printf '%q' "$RUNNER") build $(printf '%q' "$BUILD_DIR")"
     add_check "backend: isolated CTest" "$(printf '%q' "$RUNNER") unit $(printf '%q' "$BUILD_DIR")"
+    add_check "backend: unit coverage gate" "$(printf '%q' "$ROOT_DIR/scripts/backend_coverage.sh")"
   fi
 fi
 
@@ -145,7 +156,6 @@ fi
 
 # --all only: process/browser-boundary checks (never in pre-commit fast mode).
 if [ "$MODE" = "all" ]; then
-  add_check "E2E manifest" "$(printf '%q' "$ROOT_DIR/scripts/check_e2e_manifest.sh")"
   add_check "backend: isolated integration" "$(printf '%q' "$RUNNER") integration $(printf '%q' "$BUILD_DIR")"
   # CI=1 keeps Playwright deterministic (workers=1, retries=1) and skips the
   # local globalSetup login attempt against a deployed desktop service.

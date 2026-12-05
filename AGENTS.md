@@ -16,7 +16,8 @@ Only read the guide matching the area you are modifying:
 
 ## Build, Test & Verify
 
-- **Fast verification (preferred)**: `./scripts/verify.sh` (staged fast checks: whitespace, `<800`-line gate, DB/migration/lint/format/typecheck/unit tests) · `./scripts/verify.sh --all` (full suite: isolated build/CTest + canonical integration suites + mobile/fullstack E2E).
+- **Fast verification (preferred)**: `./scripts/verify.sh` (staged fast checks: whitespace, repo-wide contract gates, lint/format/typecheck/unit tests for the touched area) · `./scripts/verify.sh --all` (full suite: isolated build/CTest + backend coverage gate + canonical integration suites + mobile/fullstack E2E).
+- **Contract gates run in both modes**: `scripts/verify.sh` enforces `CONTRACT_GATES` in `--staged` and `--all` (DB/migration contracts, integration + E2E manifests, flaky registry, `<800`-line ratchet, local/CI gate parity). A gate that exists only in CI cannot fail locally. When adding a gate, update `CONTRACT_GATES` **and** the CI `preflight` job, then run `./scripts/check_verify_ci_parity.sh` — it fails on one-sided gates.
 - **Backend build**: always out-of-source in `backend/build/` with `-G "Unix Makefiles"` (never Ninja — stale-dependency bugs; never in-source `cmake .`).
 - **Mandatory local memory isolation**: never run bare `cmake --build --parallel` or bare `ctest` locally. Always wrap with `run_isolated.sh` (cgroups v2 + ASan RSS cap; `-j 4` max if cgroups v2 unavailable):
   ```bash
@@ -26,7 +27,7 @@ Only read the guide matching the area you are modifying:
   ```
 - **Runtime env**: DB configured solely via `MINEFOLIO_DB_DRIVER` (`sqlite`/`postgres`) + `MINEFOLIO_DB_DSN` (`config/db.json` is ignored). `MINEFOLIO_JWT_SECRET` is mandatory in production (process exits if missing).
 - **Scripts**: `./scripts/dev.sh` (local `:8080` + `:5173`), `./scripts/build.sh` (Release build), `npm --prefix frontend run check|lint|format:check|test|build|build:mobile`.
-- **Coverage gates (CI)**: backend (`-DMINEFOLIO_COVERAGE=ON`) `lines≥40 / functions≥50 / branches≥29`; frontend `lines≥50 / functions≥42 / branches≥65 / statements≥50`; gateway (`npm --prefix gateway run test:coverage`) `lines≥80 / functions≥78 / branches≥75`. Add tests rather than lowering thresholds. Coverage must come from a clean run of the current commit: `npm run test:coverage` wipes `frontend/coverage` and stamps `coverage-run.json` with the commit SHA and a source fingerprint; `scripts/diff_coverage_gate.sh` rejects stale reports or reports from a different commit/source state.
+- **Coverage gates (CI + local)**: backend (`-DMINEFOLIO_COVERAGE=ON`, local mirror `./scripts/backend_coverage.sh`) `lines≥40 / functions≥50 / branches≥29`, financial+ledger core `lines≥75 / functions≥90 / branches≥60`; frontend `lines≥50 / functions≥42 / branches≥65 / statements≥50`; gateway (`npm --prefix gateway run test:coverage`) `lines≥80 / functions≥78 / branches≥75`. Add tests rather than lowering thresholds. Coverage must come from a clean run of the current commit: `npm run test:coverage` wipes `frontend/coverage` and stamps `coverage-run.json` with the commit SHA and a source fingerprint; `scripts/diff_coverage_gate.sh` rejects stale reports or reports from a different commit/source state.
 
 ## Universal Rules & Cross-Cutting Gotchas
 
