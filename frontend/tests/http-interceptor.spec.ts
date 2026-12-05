@@ -7,6 +7,7 @@ import {
   setAuthErrorHandler,
   setServerUrl,
 } from '@/utils/http'
+import { clearCryptoKeyCache } from '@/utils/crypto'
 
 const state = vi.hoisted(() => ({
   token: '',
@@ -31,11 +32,15 @@ describe('http interceptors', () => {
     state.elError.mockClear()
     document.cookie = 'csrf_token=; Max-Age=0; path=/'
     resetServerUrl()
+    clearCryptoKeyCache()
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
     mock = new MockAdapter(httpInstance)
   })
 
   afterEach(() => {
     mock.restore()
+    vi.unstubAllGlobals()
+    clearCryptoKeyCache()
     setAuthErrorHandler(null)
     resetServerUrl()
     document.cookie = 'csrf_token=; Max-Age=0; path=/'

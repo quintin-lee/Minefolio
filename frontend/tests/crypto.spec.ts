@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { encryptPassword, clearCryptoKeyCache, encryptText } from '@/utils/crypto'
+import {
+  encryptPassword,
+  clearCryptoKeyCache,
+  encryptText,
+  getServerCryptoMeta,
+} from '@/utils/crypto'
 
 describe('crypto RSA utility', () => {
   const mockJwk = {
@@ -149,5 +154,25 @@ describe('crypto RSA utility', () => {
       false,
       ['encrypt'],
     )
+  })
+
+  it('aborts hung /auth/public-key fetch after timeout and returns null', async () => {
+    vi.useFakeTimers()
+    try {
+      global.fetch = vi.fn().mockImplementation(
+        (_url: unknown, init?: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () =>
+              reject(new DOMException('Aborted', 'AbortError')),
+            )
+          }),
+      ) as any
+
+      const pending = getServerCryptoMeta({ forceRefresh: true })
+      await vi.advanceTimersByTimeAsync(5000)
+      await expect(pending).resolves.toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

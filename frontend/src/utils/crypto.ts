@@ -16,6 +16,8 @@ import {
 
 export { base64urlToBytes, bytesToBase64url }
 
+const PUBLIC_KEY_FETCH_TIMEOUT_MS = 5000
+
 export type ApiEncMode = 'off' | 'optional' | 'required'
 
 export interface RsaJwk {
@@ -86,8 +88,10 @@ async function fetchServerCryptoMeta(): Promise<ServerCryptoMeta> {
   }
 
   metaPromise = (async () => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), PUBLIC_KEY_FETCH_TIMEOUT_MS)
     try {
-      const res = await fetch(buildApiUrl('/auth/public-key'))
+      const res = await fetch(buildApiUrl('/auth/public-key'), { signal: controller.signal })
       if (!res.ok) throw new Error('Failed to fetch public key')
       const body = await res.json()
       const data = body?.data ?? {}
@@ -111,6 +115,7 @@ async function fetchServerCryptoMeta(): Promise<ServerCryptoMeta> {
       cachedMeta = meta
       return meta
     } finally {
+      clearTimeout(timer)
       metaPromise = null
     }
   })()
