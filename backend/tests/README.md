@@ -54,9 +54,13 @@ Tests start real servers with temp SQLite DBs, exercise all API endpoints via cu
 | Unit (CTest) | `tests/unit/test_*.c` | Pure business rules, financial arithmetic, a single use case with mocked infra; no HTTP or DB server needed | `test_money.c`, `test_ai_policy.c` |
 | Integration | `tests/test_*.sh` | Cross-layer behavior: HTTP endpoints, persistence, auth/RBAC, background jobs, dual-engine (SQLite + PostgreSQL) semantics | `test_link.sh`, `test_ledgers.sh` |
 | Frontend unit | `frontend/tests/*.spec.ts` | Component/store/composable behavior, offline sync and WASM DB paths | `sync.engine.spec.ts`, `mobile-memory-drawer.spec.ts` |
-| E2E | `frontend/e2e/*.spec.ts` | Full user journeys in a browser (mobile offline project runs in CI) | `mobile-offline-sync.spec.ts` |
+| E2E | `frontend/e2e/*.spec.ts` | Full user journeys in a browser (mobile + fullstack projects run in CI; desktop needs a deployed service) | `mobile-offline-sync.spec.ts` |
 
 Prefer the lowest layer that proves the behavior. Add an integration test only when the bug depends on HTTP, SQL, or process boundaries — and remember it runs twice (SQLite + PostgreSQL). Keep integration scripts deterministic: isolated temp DB, fixed ports/mocks, no reliance on wall-clock ordering.
+
+**E2E manifest**: `scripts/check_e2e_manifest.sh` parses the `testMatch` / `testIgnore` rules from both Playwright configs and fails when a spec matches no project, matches several, or belongs to a project that CI never runs (unless it is in `CI_SKIPPED_PROJECTS`). It runs in CI preflight and in `verify.sh --all`.
+
+**Flaky tests**: Vitest retries once in CI only (`retry: process.env.CI ? 1 : 0` in both configs); local runs stay strict. Every retry is logged to the CI step summary (`frontend/tests/setup.ts`). A flaky test must be registered in `frontend/tests/flaky-registry.json` with a reason and a `removeBy` deadline; `scripts/check_flaky_registry.sh` runs in CI preflight and fails on expired entries. Prefer fixing the timing/root cause (deterministic waits over fixed sleeps, explicit mocks over `mock*Once` queues) over relying on the retry.
 
 ## Unified Runners
 
@@ -65,11 +69,11 @@ Prefer the lowest layer that proves the behavior. Add an integration test only w
 ./scripts/test.sh fast                       # run all fast integration suites locally
 ./scripts/test.sh test_2fa.sh                # run a single suite (log written under backend/build/test-logs)
 ./scripts/verify.sh                          # staged-change pre-commit checks (lint/format/typecheck/unit + contracts)
-./scripts/verify.sh --all                    # full local verification, including isolated CTest and both builds
+./scripts/verify.sh --all                    # full local verification: isolated build/CTest, canonical integration suites, E2E, both builds
 ./scripts/check_test_manifest.sh --self-test # prove the manifest guard catches an orphan test script
 ```
 
-`scripts/test.sh` owns the canonical `fast` list; `slow` (`test_full.sh`, `test_ai_loop_hardening.sh`, `test_link_nocleanup.sh`) and helper self-tests are excluded. CI consumes `scripts/test.sh list fast` instead of a hardcoded copy, so a newly added suite runs in CI as soon as it is classified here.
+`scripts/test.sh` owns the canonical `fast` list; `slow` (`test_full.sh`, `test_ai_loop_hardening.sh`, `test_link_nocleanup.sh`) and helper self-tests are excluded. CI consumes `scripts/test.sh list fast` instead of a hardcoded copy, so a newly added suite runs in CI as soon as it is classified here. `run_isolated.sh integration` (used by `verify.sh --all`) derives its suites from the same canonical list and appends only `test_ai_loop_hardening.sh` to mirror CI; `scripts/check_test_manifest.sh` guards both consumers against drift.
 
 ## Integration Test Manifest Contract
 
