@@ -1,8 +1,12 @@
 <template>
-  <div class="mf-page-header page-header" :class="{ 'is-compact': compact }">
-    <div class="mf-page-header-left">
-      <div class="mf-page-header-heading">
-        <div class="header-title">
+  <div
+    v-if="hasContent"
+    class="mf-page-header page-header"
+    :class="{ 'is-compact': compact, 'is-actions-only': isActionsOnly }"
+  >
+    <div v-if="hasLeft" class="mf-page-header-left" :class="{ 'is-subtitle-only': isSubtitleOnly }">
+      <div v-if="title || $slots.extra" class="mf-page-header-heading">
+        <div v-if="title" class="header-title">
           <span v-if="icon" class="title-icon-badge" aria-hidden="true">
             <Icon :icon="icon" class="title-icon" />
           </span>
@@ -22,14 +26,22 @@
 </template>
 
 <script setup lang="ts">
+import { computed, useSlots } from 'vue'
 import { Icon } from '@iconify/vue'
 
-defineProps<{
-  title: string
+const props = defineProps<{
+  title?: string
   subtitle?: string
   icon?: string
   compact?: boolean
 }>()
+
+const slots = useSlots()
+
+const hasLeft = computed(() => Boolean(props.title || props.subtitle || slots.extra))
+const hasContent = computed(() => Boolean(hasLeft.value || slots.actions))
+const isActionsOnly = computed(() => !hasLeft.value && Boolean(slots.actions))
+const isSubtitleOnly = computed(() => !props.title && !slots.extra && Boolean(props.subtitle))
 </script>
 
 <style scoped>
@@ -45,6 +57,10 @@ defineProps<{
 
 .mf-page-header.is-compact {
   margin-bottom: 0;
+}
+
+.mf-page-header.is-actions-only {
+  justify-content: flex-end;
 }
 
 .mf-page-header-left {
@@ -141,6 +157,10 @@ defineProps<{
   }
 
   .page-subtitle {
+    display: none;
+  }
+
+  .mf-page-header-left.is-subtitle-only {
     display: none;
   }
 
