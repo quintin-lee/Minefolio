@@ -6,6 +6,14 @@
           <el-icon><Wallet /></el-icon> 账户
         </el-button>
         <el-button
+          v-if="allActiveAccounts.length > 0"
+          plain
+          class="action-btn"
+          @click="openReconcileDialog()"
+        >
+          <el-icon><Finished /></el-icon> 余额对账
+        </el-button>
+        <el-button
           type="success"
           plain
           class="action-btn"
@@ -81,6 +89,15 @@
                   })
                 }}</span
               >
+              <el-tooltip v-if="group.editable && group.account" content="余额对账" placement="top">
+                <el-button
+                  class="group-edit"
+                  type="success"
+                  link
+                  :icon="Finished"
+                  @click.stop="openReconcileDialog(group.account)"
+                />
+              </el-tooltip>
               <el-tooltip v-if="group.editable" content="编辑账户" placement="top">
                 <el-button
                   class="group-edit"
@@ -246,15 +263,25 @@
       :account="editingAccount"
       @saved="handleAccountSaved"
     />
+
+    <!-- 账户余额对账对话框 -->
+    <AccountReconcileDialog
+      v-model:visible="reconcileDialogVisible"
+      :account="reconcilingAccount"
+      :accounts="allActiveAccounts"
+      @reconciled="handleAccountSaved"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
 import {
   ArrowDown,
   ArrowUp,
   Delete,
   Edit,
+  Finished,
   Plus,
   Refresh,
   TrendCharts,
@@ -267,7 +294,9 @@ import EmptyState from '@/components/EmptyState.vue'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 import PriceHistoryChart from '@/components/PriceHistoryChart.vue'
 import AccountDialog from '@/components/AccountDialog.vue'
+import AccountReconcileDialog from '@/components/assets/AccountReconcileDialog.vue'
 import AssetFormDialog from '@/components/assets/AssetFormDialog.vue'
+import type { Account } from '@/types'
 import { formatCurrency } from '@/utils/format'
 import { ASSET_TYPE_ICONS, useAssetsPage } from '@/composables/useAssetsPage'
 
@@ -315,6 +344,14 @@ const {
   submitAssetForm,
   handleDelete,
 } = useAssetsPage()
+
+const reconcileDialogVisible = ref(false)
+const reconcilingAccount = ref<Account | null>(null)
+
+function openReconcileDialog(acc?: Account | null) {
+  reconcilingAccount.value = acc ?? null
+  reconcileDialogVisible.value = true
+}
 </script>
 
 <style scoped>

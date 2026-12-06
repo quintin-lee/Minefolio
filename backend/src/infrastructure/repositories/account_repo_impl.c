@@ -1,4 +1,5 @@
 #include "infrastructure/repositories/account_repo_impl.h"
+#include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "common/db.h"
 #include "common/sql_builder.h"
 #include <stdio.h>
@@ -363,4 +364,30 @@ account_exists_name(
         csilk_json_free(res);
     }
     return exists;
+}
+
+csilk_json_t*
+account_list_reconcile_assets(void* pool, int64_t user_id, int64_t ledger_id, int64_t account_id)
+{
+    if (!pool || user_id <= 0 || ledger_id <= 0 || account_id <= 0) {
+        return NULL;
+    }
+    char aid_str[32], uid_str[32], lid_str[32];
+    snprintf(aid_str, sizeof(aid_str), "%lld", (long long)account_id);
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
+
+    const char* sql =
+        "SELECT a.id, a.name, a.category_id, a.currency, COALESCE(a.symbol, '') AS symbol, "
+        "CAST(a.current_value AS TEXT) AS current_value, "
+        "COALESCE(c.asset_type, 'cash') AS asset_type, "
+        "COALESCE(a.updated_at, '') AS updated_at "
+        "FROM assets a "
+        "LEFT JOIN categories c ON a.category_id = c.id "
+        "WHERE a.account_id = ? "
+        "AND " MF_LEDGER_SHARED_ACCESS_SQL("a") " "
+        "AND " MF_RBAC_ASSET_VISIBLE_SQL("a") " "
+        "ORDER BY a.id ASC";
+    const char* params[] = {aid_str, lid_str, uid_str, uid_str, uid_str, uid_str, uid_str, NULL};
+    return csilk_db_query_param_json((csilk_db_pool_t*)pool, sql, params);
 }

@@ -13,6 +13,43 @@ import type {
   PageResult,
 } from '@/types'
 
+export interface ReconcileAssetItem {
+  asset_id: number
+  asset_name: string
+  asset_type: string
+  currency: string
+  reconcilable: boolean
+  is_liability: boolean
+  status:
+    'matched' | 'needs_adjustment' | 'unsupported_investment' | 'invalid' | 'skipped_duplicate'
+  tx_type: string
+  book_balance: string
+  statement_balance: string
+  delta: string
+  abs_delta: string
+  error?: string
+}
+
+export interface AccountReconcilePreviewResult {
+  account_id: number
+  reconcile_date: string
+  needs_adjustment_count: number
+  matched_count: number
+  unsupported_count: number
+  invalid_count: number
+  items: ReconcileAssetItem[]
+}
+
+export interface AccountReconcileCommitResult {
+  account_id: number
+  reconcile_date: string
+  reconciled_count: number
+  matched_count: number
+  skipped_count: number
+  tx_ids: number[]
+  items: ReconcileAssetItem[]
+}
+
 /**
  * 账户 API 服务对象
  */
@@ -118,4 +155,34 @@ export const accountsApi = {
     config?: AxiosRequestConfig,
   ) =>
     http.delete<void>(`/ledgers/${ledgerId}/accounts/${accountId}/permissions/${userId}`, config),
+
+  /**
+   * 预览指定账户的对账差异（空 items 时返回账户下所有资产的账面余额快照）
+   * @route POST /api/accounts/:id/reconcile/preview
+   */
+  previewReconcile: (
+    accountId: number,
+    payload?: {
+      reconcile_date?: string
+      items?: Array<{ asset_id: number; statement_balance: string }>
+    },
+  ) =>
+    http.post<AccountReconcilePreviewResult>(
+      `/accounts/${accountId}/reconcile/preview`,
+      payload ?? {},
+    ),
+
+  /**
+   * 原子提交账户对账并生成 128 位定点校准交易
+   * @route POST /api/accounts/:id/reconcile/commit
+   */
+  commitReconcile: (
+    accountId: number,
+    payload: {
+      reconcile_date?: string
+      note?: string
+      batch_id?: string
+      items: Array<{ asset_id: number; statement_balance: string }>
+    },
+  ) => http.post<AccountReconcileCommitResult>(`/accounts/${accountId}/reconcile/commit`, payload),
 }

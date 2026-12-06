@@ -1,6 +1,7 @@
 #include "interfaces/http/controllers/account_controller.h"
 #include "application/account/commands.h"
 #include "application/account/dtos.h"
+#include "application/account/reconcile_usecases.h"
 #include "application/account/usecases.h"
 #include "common/ctx.h"
 #include "common/db.h"
@@ -416,6 +417,86 @@ api_account_permissions_delete(csilk_ctx_t* c)
 }
 
 void
+api_accounts_reconcile_preview(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id < 0) {
+        return;
+    }
+    int64_t ledger_id = ctx_ledger_id(c, user_id, "editor");
+    if (ledger_id < 0) {
+        return;
+    }
+    int64_t aid = parse_query_int_strict(csilk_get_param(c, "id"), -1);
+    if (aid <= 0) {
+        respond_bad_request(c, "缺少或无效的 id");
+        return;
+    }
+    csilk_json_t* body = mf_bind_json(c);
+    if (!body) {
+        body = csilk_json_object();
+    } else if (!csilk_json_is_object(body)) {
+        csilk_json_free(body);
+        respond_bad_request(c, "请求体必须为 JSON 对象");
+        return;
+    }
+    csilk_json_t* data = NULL;
+    int           err_code = 0;
+    char          err_buf[256] = {0};
+    int           rc = account_reconcile_usecase_preview(
+        db_get_pool(), user_id, ledger_id, aid, body, &data, &err_code, err_buf, sizeof(err_buf));
+    csilk_json_free(body);
+    if (rc != 0) {
+        if (data) {
+            csilk_json_free(data);
+        }
+        respond_error(c, err_code ? err_code : 1002, err_buf[0] ? err_buf : "对账预览失败");
+        return;
+    }
+    respond_ok(c, data);
+}
+
+void
+api_accounts_reconcile_commit(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id < 0) {
+        return;
+    }
+    int64_t ledger_id = ctx_ledger_id(c, user_id, "editor");
+    if (ledger_id < 0) {
+        return;
+    }
+    int64_t aid = parse_query_int_strict(csilk_get_param(c, "id"), -1);
+    if (aid <= 0) {
+        respond_bad_request(c, "缺少或无效的 id");
+        return;
+    }
+    csilk_json_t* body = mf_bind_json(c);
+    if (!body || !csilk_json_is_object(body)) {
+        if (body) {
+            csilk_json_free(body);
+        }
+        respond_bad_request(c, "请求体必须为 JSON 对象");
+        return;
+    }
+    csilk_json_t* data = NULL;
+    int           err_code = 0;
+    char          err_buf[256] = {0};
+    int           rc = account_reconcile_usecase_commit(
+        db_get_pool(), user_id, ledger_id, aid, body, &data, &err_code, err_buf, sizeof(err_buf));
+    csilk_json_free(body);
+    if (rc != 0) {
+        if (data) {
+            csilk_json_free(data);
+        }
+        respond_error(c, err_code ? err_code : 1002, err_buf[0] ? err_buf : "对账提交失败");
+        return;
+    }
+    respond_ok(c, data);
+}
+
+void
 register_account_http_routes(csilk_app_t* app)
 {
     csilk_app_get_ext(app,
@@ -493,6 +574,20 @@ register_account_http_routes(csilk_app_t* app)
                          NULL,
                          "Delete account permission override",
                          "Resets a member's permission on an account back to inherit (owner only)");
+    csilk_app_post_ext(app,
+                       "/api/accounts/:id/reconcile/preview",
+                       api_accounts_reconcile_preview,
+                       NULL,
+                       NULL,
+                       "Preview account balance reconciliation",
+                       "Compares book balances vs statement balances for assets in an account");
+    csilk_app_post_ext(app,
+                       "/api/accounts/:id/reconcile/commit",
+                       api_accounts_reconcile_commit,
+                       NULL,
+                       NULL,
+                       "Commit account balance reconciliation",
+                       "Atomically generates calibration transactions for account assets");
 }
 
 void
