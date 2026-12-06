@@ -53,3 +53,25 @@ if(APPINDICATOR_FOUND)
     target_link_libraries(minefolio-desktop PRIVATE PkgConfig::APPINDICATOR)
 endif()
 add_dependencies(minefolio-desktop copy_assets)
+
+add_executable(test_desktop_env
+    tests/test_desktop_env.c
+    src/embedded_server.c
+)
+set_target_properties(test_desktop_env PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+target_include_directories(test_desktop_env PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+target_compile_definitions(test_desktop_env PRIVATE _GNU_SOURCE)
+target_compile_options(test_desktop_env PRIVATE
+    -Wall -Wextra -Wno-unused-parameter -UNDEBUG
+)
+target_link_libraries(test_desktop_env PRIVATE
+    minefolio_desktop_env
+    minefolio_core
+    pthread
+)
+add_dependencies(test_desktop_env copy_assets)
+add_test(NAME test_desktop_env COMMAND test_desktop_env)
