@@ -25,12 +25,13 @@ Minefolio 是一款极度轻量、安全、专业的**开源全资产管理与�
 ## 🌟 核心特性与亮点
 
 * 🧮 **高精度金融核心与定点数引擎 (Financial Core)**：基于 64 位有符号整型定点数与 128 位 `decimal_t` 扩展精度（资产/行情/账本/投资绩效等用例层聚合与核算全程 128 位，仅在 JSON DTO 输出边界回落 `double`）与标准舍入算法，消除核心计算链路的浮点累积误差，支持高精度货币 (Money)、持仓数量 (Quantity)、成交价 (Price)、汇率 (Rate)、百分比 (Percentage) 与盈亏 (PnL) 严谨核算。
-  > **精度边界说明**：交易创建/更新命令结构体 `create_tx_cmd_t` / `update_tx_cmd_t`（`backend/src/application/transaction/commands.h`）的 `amount`、`price`、`quantity`、`fee` 字段目前仍是 `double` 入参，经 `money_from_double()` 转换后才进入定点运算链路。因此"全程 128 位"仅适用于进入定点核心之后的计算，入口边界仍存在二进制浮点表示误差；如需端到端高精度，需将这些命令字段改为定点/字符串入参。详见 `docs/financial-core-architecture.md` 与 `docs/adr/ADR-002-fixed-point-financial-core.md`。
+  > **精度边界说明 (ADR-006 已收口)**：交易写入 (`transactions`)、日常收支 (`daily_expenses`)、结构化账单导入 (`/api/import/*`) 与账户余额对账 (`/api/accounts/:id/reconcile/*`) 入口均直接接收十进制字符串进入 128 位 `decimal_t` / `money_t` 定点核心，SQLite / PostgreSQL 仓储层通过 `CAST(... AS TEXT)` 读取并保持零 `mf_sql_bind_f64` 绑定；仅 JSON 响应展示字段按接口契约输出数值/字符串。详见 [`docs/adr/ADR-006-fixed-point-boundary-string-contract.md`](docs/adr/ADR-006-fixed-point-boundary-string-contract.md) 与 `docs/financial-core-architecture.md`。
 * 🏛️ **统一账本状态引擎 (Ledger Engine)**：确立「Transaction 是唯一金融事实」准则，资产持仓、现金余额、成本基础、已实现/浮动盈亏全由账本引擎统一计算与更新，并提供基于时间序列事实全量重建 (`rebuild`) 的自愈能力；V020 引入账本检查点快照 (`ledger_snapshots`)，重建从最近有效检查点增量推进而非全量回放，回溯改账自动级联失效下游快照；交易落库时同步固化 Point-in-Time 历史汇率 (`transactions.fx_rate_to_cny`)，历史估值不再随其后汇率变动漂移。
 * 🤖 **统一 AI Runtime 与企业级五级风控引擎 (Unified AI Runtime & Risk Engine)**：建立原生 C 统一 AI 运行时架构，将 Controller 与 Workflow 彻底与 LLM 调用解耦，纳管会话 (Session)、统一上下文容器 (Context)、模型适配 (Model)、工具执行 (Tool)、工作流编排 (Workflow)、安全策略 (Policy)、全链路追踪 (Trace) 与滑动窗口记忆 (Memory)；全面支持硬预算与约束（迭代上限、超时、Token/Tool/Cost 预算与主动取消）及结构化错误分类，实行五级风险评估与带 Nonce 防重放的双重确认令牌机制（V019 将已消费 Nonce 持久化至 `ai_consumed_nonces` 表，重放防护跨进程重启生效）。
 * 🔑 **统一 Secret Provider 与零硬编码安全门禁**：建立统一敏感配置检索机制，原生兼容环境变量、Docker/K8s Secret 文件挂载与外部密钥管理器 (Vault/AWS/K8s)；在生产启动期实施硬编码/弱口令主动熔断。
-* 🗄️ **企业级数据库迁移系统 (Database Migration System)**：下沉至 csilk 框架的原生 C 版本化迁移引擎（`<csilk/drivers/db/migration.h>`），支持 SQLite / PostgreSQL 双方言（`V001`~`V045`，覆盖 **50 张常驻核心业务与运维表**；SQLite 方言脚本另含 2 张迁移重命名中间表）；具备版本严格发现排序、SHA-256 CRLF 规范化哈希防篡改、基于行锁的分布式迁移互斥锁，并在 PostgreSQL 驱动层支持原生 Prepared Statement（`?` 自动转 `$N` 与参数绑定），实现生产环境存量数据库平滑升级（Auto-Baseline），绝不要求删除已有数据库重新初始化。
-* 💼 **全资产全场景覆盖**：支持现金、银行储蓄、股票、基金、债券、加密货币、房产、贷款、信用卡等资产与负债统一建档，支持负债方向自动正负号翻转。
+* 🗄️ **企业级数据库迁移系统 (Database Migration System)**：下沉至 csilk 框架的原生 C 版本化迁移引擎（`<csilk/drivers/db/migration.h>`），支持 SQLite / PostgreSQL 双方言（`V001`~`V055`，55 组版本化迁移，覆盖 **52 张常驻核心业务与运维表**）；具备版本严格发现排序、SHA-256 CRLF 规范化哈希防篡改、基于行锁的分布式迁移互斥锁，并在 PostgreSQL 驱动层支持原生 Prepared Statement（`?` 自动转 `$N` 与参数绑定），实现生产环境存量数据库平滑升级（Auto-Baseline），绝不要求删除已有数据库重新初始化。
+* 💼 **全资产全场景覆盖与余额对账**：支持现金、银行储蓄、股票、基金、债券、加密货币、房产、贷款、信用卡等资产与负债统一建档，支持负债方向自动正负号翻转；支持**账户余额对账模式**（`/api/accounts/:id/reconcile/preview|commit`），预览实盘与账面差额并通过原子交易一键平账（含负债方向翻转与 `batch_id` 幂等保护）。
+* 📥 **原生多源账单导入与去重**：前端零依赖原生解析**支付宝 / 微信支付** CSV、主流券商对账单（**IBKR Activity & Flex / 富途牛牛 / 东方财富**）、标准开放格式（**OFX 1.x/2.x / Beancount**）及**自定义列映射模板**（支持 GB18030/UTF-8 BOM 自动解码与本地预设保存），配合后端 `POST /api/import/preview-dedup` 与幂等提交实现账单级去重导入。
 * 🗂️ **账户维度资产管理与细粒度 RBAC**：以独立「账户」实体（银行卡/平台/券商/基金平台/现金钱包）归集各类资产，账户卡片分组呈现小计与资产数；支持账户归档（软删除）、手动排序与 `V031` 账户级/字段级 RBAC 权限（隐藏账户、余额/卡号掩码、禁止写入、汇总/报表/AI 摘除隔离）；全链路资产选择入口均以「账户 · 资产」前缀区分同名资产。
 * 🏷️ **收支标签与 20 个内置默认标签**：日常收支支持按用户自定义标签多对多打标（`tags` + `expense_tags`），列表 `tag_ids` 筛选、月度/报表标签占比分析、CSV 导入导出与 AI 上下文全链路贯通；新用户自动获得 **20 个内置默认标签**（固定支出、可报销、订阅、必需品、冲动消费…），`V041`/`V042` 通过 `tag_seed_state.seed_version` 幂等播种并支持版本增量补种（老用户只补新增标签，不重建已删除或改名的旧标签）；桌面端「分类」页与移动端「分类与标签」页均提供完整增删改与颜色管理，记账表单内置输入联想。
 * 📈 **专业资管级投资模型与持仓分析**：加权均价 / FIFO 持仓批次（`transaction_lots`，V021）与高精度量价存储（V032）、分红摊薄计价、卖出部分成本按比例核减、手续费联动与基于 `parent_tx_id` 的级联回滚；支持持仓总览（`position-overview`）、HHI 集中度评估、当日盈亏与单标详情页。
@@ -45,7 +46,10 @@ Minefolio 是一款极度轻量、安全、专业的**开源全资产管理与�
 * 🧠 **AI 深度思考推理模式 (Thinking / Reasoning Mode)**：原生适配 DeepSeek-R1 / OpenAI o-series / Claude 等前沿推理模型，流式捕获思维链并持久化至数据库 (`ai_messages.thinking_content`, V015)；对话内支持财务实体悬停微卡片、`@` 账户提及、智能追问建议与多模态粘贴/OCR 上传。
 * 🖥️ **现代 AI 工作台与三栏式分析面板 (Analysis Panel & Flex Layout)**：提供 3 栏弹性工作台（会话侧栏、对话流、可拖拽/折叠右侧多维分析面板）；独创 Chat 专属 Full-Bleed 贴边与 Flex 纵向底栏解耦机制，支持全局金额一键掩码切换（`AmountMaskToggle`）。
 * 🔐 **银行级安全与灾备运维工具**：全链路 RSA-OAEP 前端口令加密传输、JWT 版本号即时吊销、TOTP 2FA 动态双因素认证、GitHub / 通用 OIDC 单点登录；内置 SQLite 在线热备份与下载管理、优雅退出 WAL Truncate Checkpoint，以及独立运维 CLI 工具 `reset-password`。
-* 📱 **双端同构与移动端纯离线**：基于 Capacitor 与 base64 嵌入式 `sql.js` WASM SQLite（支持 WebCrypto 非导出密钥加密本地库与自建服务端地址动态配置/延迟探测）；移动端内置 AI 对话 Tab，界面统一为简体中文（`zh-CN`）。
+* 📱 **多端协同、原生桌面壳与移动端纯离线**：
+  * **移动端离线优先**：基于 Capacitor 与 base64 嵌入式 `sql.js` WASM SQLite（支持 WebCrypto 非导出密钥加密本地库与自建服务端地址动态配置），`SyncEngine` 对账本写操作全程注入并持久化 `sync:<table>:<uuid>` `Idempotency-Key` 幂等键防重放。
+  * **Linux 原生桌面端 (`desktop/`)**：GTK 3 + WebKitGTK 4.1 双模式客户端，默认本地单进程内置 C23 引擎，也可通过 `--url` / `Ctrl+Shift+S` 切换连接远程服务端（持久化于 `desktop.ini`）。
+  * **Windows 原生桌面端 (`desktop-win/`)**：轻量级 Win32 + Microsoft Edge WebView2 瘦客户端，连接本地 Docker/WSL2/NAS/HTTPS 自托管服务端。
 * 🔬 **框架级可观测性管理后台**：内置 `/csilk-admin` 性能仪表盘，支持实时 RPS 与 HTTP 状态监控、工作流 Universal DAG 动态拓扑图可视化，以及 100Hz CPU 堆栈火焰图 Profiler。
 
 ---
@@ -141,7 +145,7 @@ docker compose ps
   MINEFOLIO_DB_DRIVER=postgres
   MINEFOLIO_DB_DSN=host=your-pg-host port=5432 user=minefolio password=your-db-pass dbname=minefolio sslmode=disable
   ```
-  同样需要镜像带 libpq（`Dockerfile` 默认已包含）。原生 C 数据库迁移引擎会在启动时自动完成版本化迁移（`V001`~`V053`）。
+  同样需要镜像带 libpq（`Dockerfile` 默认已包含）。原生 C 数据库迁移引擎会在启动时自动完成版本化迁移（`V001`~`V055`）。
 * **启用 AI 长期记忆向量数据库（Qdrant，可选）**：
   默认关闭（仅使用本地关键词 + 置顶优先 + 领域词扩展检索，无需额外容器）。如需开启跨词语义召回与近似记忆去重：
   1. 在 `.env` 中启用 `vector` profile（如 `COMPOSE_PROFILES=vector` 或 `COMPOSE_PROFILES=postgres,vector`），执行 `docker compose up -d` 拉起内置 `qdrant` 服务（或连接外部 Qdrant）。
@@ -184,62 +188,64 @@ npm run build:mobile  # 移动端
 ```
 Minefolio/
 ├── backend/                      # C23 后端服务
-│   ├── CMakeLists.txt            # 构建配置（C23、csilk v1.4.0、yyjson、100 CTest targets；可选微基准）
-│   ├── tools/                    # 独立运维 CLI 工具（reset-password）
+│   ├── CMakeLists.txt            # 构建配置（C23、csilk v1.4.0、yyjson、120 CTest targets；可选桌面/微基准）
+│   ├── tools/                    # 独立运维 CLI 工具（reset-password、delete-user）
 │   ├── sql/                      # 数据库迁移与初始化脚本
-│   │   ├── migrations/           # 版本化迁移脚本（V001~V045）
-│   │   │   ├── sqlite/           # SQLite 方言版本脚本 (45 个迁移)
-│   │   │   └── postgres/         # PostgreSQL 方言版本脚本 (45 个迁移)
-│   │   ├── migration.sql         # 50 张常驻核心表全量基准（测试与初始化）
+│   │   ├── migrations/           # 版本化迁移脚本（V001~V055）
+│   │   │   ├── sqlite/           # SQLite 方言版本脚本 (55 个迁移)
+│   │   │   └── postgres/         # PostgreSQL 方言版本脚本 (55 个迁移)
+│   │   ├── migration.sql         # 52 张常驻核心表全量基准（测试与初始化）
 │   │   └── migration_postgres.sql
 │   ├── src/
-│   │   ├── main.c                # 服务主入口、中间件装配、30 组路由注册与静态托管
-│   │   ├── interfaces/           # 表现层：HTTP Controllers（30 个控制器，委托到 Application）
-│   │   │   └── http/controllers/ # account/admin/ai/ai_mcp/ai_news/ai_trace/asset/auth/cashflow/category/daily_expense/dca/file/im_bot/import_export/import_rule/ledger/market/mcp_server/receipt/report/scheduler/skill/tag/task/transaction/transfer
-│   │   ├── application/          # 应用层：用例编排（21 个业务域 + async_task_manager）
-│   │   │   └── <domain>/         # account, ai, asset, auth, cashflow, category, daily_expense, dca, file, import_export, ledger, market, mcp, portfolio, report, scheduler, skill, tag, task, transaction, transfer
-│   │   ├── domain/               # 领域层：纯业务实体、规则与仓储契约（21 个业务域）
+│   │   ├── main.c                # 服务主入口，委托 server_bootstrap 注册路由与静态托管
+│   │   ├── interfaces/           # 表现层：HTTP Controllers（35 个控制器，委托到 Application）
+│   │   │   └── http/controllers/ # account/admin/ai/ai_budget/ai_mcp/ai_memory/ai_memory_lifecycle/ai_news/ai_trace/asset/auth/cashflow/category/daily_expense/dca/file/holding_import/im_bot/im_bot_instance/import_export/import_rule/insight/ledger/market/mcp_server/notification/price_validation/receipt/report/scheduler/skill/tag/task/transaction/transfer
+│   │   ├── application/          # 应用层：用例编排（23 个应用域模块，含 task/insight/notification）
+│   │   ├── domain/               # 领域层：纯业务实体、规则与仓储契约（24 个域目录，含 holding_import）
 │   │   ├── infrastructure/       # 基础设施层
 │   │   │   ├── database/         # 数据库抽象、连接、SQLite 热备份 (db_backup.c) 与原生 SQLite/Postgres 适配器
-│   │   │   └── repositories/     # 33 个仓储实现（含 account_permission_repo_impl, async_task_repo_impl, ledger_snapshot_repo_impl 等，零 legacy 残留）
+│   │   │   └── repositories/     # 36 个仓储实现（含 *_repo_impl.c 与 unified sql builder）
 │   │   ├── core/                 # 金融核心与基础引擎
 │   │   │   ├── financial/        # 128位定点数（money, decimal, quantity, price, rate, currency, percentage）
 │   │   │   └── ledger/           # 事件溯源账本引擎（ledger_apply_tx/reverse/rebuild + checkpoint）
 │   │   ├── services/             # 业务服务层
-│   │   │   ├── ai/               # 统一 AI Runtime（runtime, model, workflow/workflows, tools [73 注册项：53 LLM 可见 + 20 internal confirm, + MCP], policy, trace, memory）
+│   │   │   ├── ai/               # 统一 AI Runtime（runtime, model, workflow/workflows, tools [MCP], policy, trace, memory）
 │   │   │   ├── market/           # 行情引擎、外汇服务、行情调度
 │   │   │   ├── notification/     # 微信/Webhook 推送服务
 │   │   │   └── scheduler/        # Cron 解析器与后台调度中心引擎
 │   │   ├── common/               # 公共组件（db, jwt, balance, response, ocr, tx_types, rbac；CSV 与 TOTP 2FA 已下沉至 csilk）
 │   │   ├── config/               # 密钥对管理、数据库配置、统一 Secret Provider (secret.h/.c)
-│   │   └── middlewares/          # JWT 鉴权、CORS、CSRF、限流与安全头中间件
+│   │   └── middlewares/          # JWT 鉴权、Payload 混合加密、CORS、CSRF、限流与安全头中间件
 │   └── tests/                    # 单元测试与集成测试矩阵
-│       ├── unit/                 # 100 项 CTest 单元测试
+│       ├── unit/                 # 121 个 C 单元测试文件（ASan 构建 120 项 CTest；Desktop 构建 122 项）
 │       ├── run_isolated.sh       # cgroups v2 内存隔离构建与测试脚本
 │       ├── db_helper.sh          # 跨引擎统一数据库测试桩（端口冲突自愈、环境检测、双引擎重置）
-│       └── test_*.sh             # 28 个集成与辅助脚本（其中 13 个支持 SQLite / PostgreSQL 双引擎）
+│       └── test_*.sh             # 27 个集成与辅助脚本
 │                                 # 含 test_link.sh (~257 断言), test_ledgers.sh, test_2fa.sh, test_dca_cashflow.sh,
 │                                 # test_ai_trace.sh, test_ai_tool_call.sh, test_ai_truncate.sh, test_ai_loop_hardening.sh,
 │                                 # test_ai_news_isolation.sh, test_market_sync.sh, test_fx_oauth.sh, test_mcp.sh,
 │                                 # test_mcp_server.sh, test_report_isolation.sh, test_scheduler.sh,
 │                                 # test_im_bot.sh, test_im_bind_auth.sh, test_gateway.sh 等
+├── desktop/                      # Linux 原生桌面壳（GTK 3 + WebKitGTK 4.1，支持本地内置/远程双模式与 AppImage）
+├── desktop-win/                  # Windows 原生桌面壳（Win32 + Edge WebView2 瘦客户端）
 ├── gateway/                      # 独立 IM 机器人网关（Node >= 18，零外部依赖）
 │   ├── index.js                  # 消息路由、/bind 与自助账密绑定（im_bindings.json 持久化）
 │   ├── cli.js                    # 本地 CLI 闭环调试工具
-│   └── adapters/                 # OneBot v11 (QQ/NapCat) 与 WeChaty 适配器（13 个适配器单元测试）
+│   └── adapters/                 # OneBot v11 (QQ/NapCat) 与 iLink/WeChat 适配器
 ├── frontend/                     # Vue 3 + TypeScript 现代化前端
 │   ├── src/
-│   │   ├── api/                  # 29 个强类型 API 模块（桌面端与移动端共享）
+│   │   ├── api/                  # 32 个强类型 API 模块（桌面端与移动端共享）
 │   │   ├── stores/               # 8 个 Pinia 状态管理（auth, category, chat, display-settings, ledger, market, sync, theme）
-│   │   ├── views/                # 24 个桌面端页面（Dashboard, Assets, AssetDetail, Holdings, Plans, Reports, Chat, Scheduler, Skills, Mcp, NewsPulse, Settings...）
+│   │   ├── views/                # 25 个桌面端页面
 │   │   ├── views-mobile/         # 13 个移动端页面（含内嵌 AI 对话与服务端动态配置）
-│   │   ├── components/           # 46 个组件（ECharts 图表、DAG 可视化、扫描弹窗、全局掩码开关、移动端组件）
+│   │   ├── components/           # 141 个 Vue 组件（含账单导入向导、账户对账弹窗、DAG 可视化、扫描弹窗等）
 │   │   ├── composables/          # 组合式函数（useServerUrl, useAsyncTaskProgress, useFinancialEntities, useI18n [zh-CN], chat/*）
-│   │   ├── utils/                # 通用工具库（http, server-url, crypto, format, offline-http, idb-key, amount-mask）
-│   │   ├── db/                   # sql.js WASM 离线 SQLite 驱动（12 张本地镜像与同步表）
+│   │   ├── utils/                # 通用工具库（http, server-url, crypto, format, offline-http, idb-key, amount-mask, importers/*）
+│   │   ├── db/                   # sql.js WASM 离线 SQLite 驱动（本地镜像与同步队列含 idempotency_key）
+│   │   ├── sync/                 # 模块化 SyncEngine（types, idempotency, helpers, remap, pull）
 │   │   ├── router/               # 桌面与移动端独立双路由
-│   │   └── types/                # 全局 TypeScript 接口模型定义
-│   ├── tests/                    # 100 个 Vitest 前端单元测试套件
+│   │   └── types/                # 分域 TypeScript 类型模块（core, market, planning, ai-system, chat-panel, skill, scheduler, mobile）
+│   ├── tests/                    # 127 套活跃 Vitest 测试套件（712 项测试；含 1 套独立桌面专项 spec）
 │   └── vite.config.ts            # Vite 桌面与移动端多模式打包配置
 ├── scripts/                      # 快捷开发与构建脚本
 │   ├── dev.sh                    # 一键启动前后端双开发服务
@@ -286,6 +292,8 @@ Minefolio/
 | :--- | :--- | :---: | :--- |
 | `GET/POST` | `/api/accounts` | JWT | 账户列表（含 asset_count/total_value 聚合，`?include_archived=1` 含归档）与新建账户 |
 | `PUT/DELETE` | `/api/accounts/:id` | JWT | 编辑账户字段与归档/恢复；删除有资产或交易的账户返回 1004 |
+| `POST` | `/api/accounts/:id/reconcile/preview` | JWT | 账户余额对账预览（对比实盘估值与账面净值、识别负债翻转与受保护投资标的） |
+| `POST` | `/api/accounts/:id/reconcile/commit` | JWT | 原子提交余额校准交易（RBAC 写入/脱敏门禁 + `batch_id` 幂等保护） |
 | `GET/POST` | `/api/assets` | JWT | 资产列表（分页/过滤，JOIN 账户名与机构，支持 `?account_id=`）与新建资产 |
 | `GET/PUT/DELETE` | `/api/assets/:id` | JWT | 资产详情（含 account_name）、编辑资产净值与改挂账户、删除资产 |
 | `POST` | `/api/assets/:id/rebuild` | JWT | 账本引擎：重放单标的事实交易，全量重建持仓量、成本与市值 |
@@ -328,6 +336,8 @@ Minefolio/
 | 方法 | 路径 | 鉴权 | 说明 |
 | :--- | :--- | :---: | :--- |
 | `POST` | `/api/receipts/scan` | JWT | 发票/收据图片 OCR 多模态智能识别与自动分类填单 |
+| `POST` | `/api/import/preview-dedup` | JWT | 结构化账单导入预览（规则匹配、符号解析与库内/批内幂等去重检测） |
+| `POST` | `/api/import/commit` | JWT | 提交结构化账单导入（128 位定点写入 + `imp:<source>:<id/hash>` 幂等键落库） |
 | `GET/POST` | `/api/import-rules` | JWT | 查看与配置商户/关键词智能记账规则 |
 | `POST` | `/api/import-rules/reset-defaults` | JWT | 一键重置恢复系统推荐的智能分类规则库 |
 | `GET` | `/api/ai/workflows` | JWT | 获取 13 个内置智能财务分析工作流模板与步骤说明 |
@@ -377,7 +387,7 @@ Minefolio/
 
 Minefolio 拥有完整的双层测试矩阵（单元测试 + 端到端集成回归）：
 
-### 1. CTest 单元测试矩阵（99 个单元测试源文件 / 100 项测试，高频毫秒级断言）
+### 1. CTest 单元测试矩阵（121 个 C 单元测试文件；ASan 构建 120 项 / Desktop 构建 122 项，高频毫秒级断言）
 ```bash
 ./backend/tests/run_isolated.sh -m 4G -j 4 unit build
 # 或在 backend/build 中运行：
@@ -426,16 +436,16 @@ export PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres_password
 # frontend (build + Vitest) 与 gateway (71 个 Node 原生测试) 任务。
 ```
 
-### 3. 前端与 IM 网关单元测试矩阵（100 个前端套件 + 71 个网关测试）
+### 3. 前端与 IM 网关单元测试矩阵（127 套前端 Vitest 测试 / 712 项用例 + IM 网关测试）
 ```bash
 cd frontend
 npm test
-# 覆盖 100 个 Vitest 测试套件（状态管理 auth/category/chat/market/sync、离线加密 SQLite 与同步、
-# AI 深度思考/分析面板/实体微卡片/@账户提及/全量流式、Scheduler/Skills/MCP/RBAC、网络层与移动端）
+# 覆盖 127 套 Vitest 测试套件（状态管理、离线加密 SQLite 与 SyncEngine UUID 幂等、多源账单解析、
+# 账户余额对账、AI 深度思考/分析面板/实体微卡片/@账户提及/全量流式、Scheduler/Skills/MCP/RBAC 等）
 
 cd ../gateway
 npm test
-# 覆盖 71 个 Node 原生测试（OneBot / WeChaty 桥接、iLink 状态机、群消息忽略、缓存与安全门禁）
+# 覆盖 IM 网关 Node 原生测试（OneBot / WeChat / iLink 桥接、状态机、群消息忽略、缓存与安全门禁）
 ```
 
 ---

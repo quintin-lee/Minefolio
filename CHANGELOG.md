@@ -9,6 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Mobile SyncEngine UUID Idempotency Closure (`frontend/src/sync/`)**: Added `sync_queue.idempotency_key` schema/migration (`sync:<table>:<uuid>`) and lazy backfill so ledger writes (`transactions`, `daily_expenses`) preserve one stable `Idempotency-Key` from online `http.request` through offline retry cycles; added `Idempotency-Key` to backend CORS allowed headers (`cors_middleware.c`).
+- **Native Multi-Source Bill Importers & Structured Dedup (`POST /api/import/preview-dedup`, `POST /api/import/commit`)**: Added zero-dependency frontend parsers for **Alipay**, **WeChat Pay**, mainstream brokers (**IBKR Activity & Flex / Futu / Eastmoney**), **OFX (1.x SGML & 2.x XML)**, **Beancount**, and **Custom CSV Column Mapping** with reusable `localStorage` presets and UTF-8 BOM / GB18030 auto-decoding, paired with a 3-step `SmartBillImportDialog` wizard and backend DB + in-batch deduplication (`bill_import_usecases.c`, `import_helpers.c`).
+- **Account Balance Reconciliation Mode (`POST /api/accounts/:id/reconcile/preview`, `/commit`)**: Added account balance reconciliation preview & atomic calibration flow with liability sign-flip handling, investment-asset guard, RBAC write + `is_balance_masked` checks, `batch_id` idempotency, and `AccountReconcileDialog.vue`.
+- **Linux Desktop Local/Remote Dual-Mode (`desktop/`)**: Aligned Linux GTK3 + WebKitGTK desktop shell with Windows thin client UX by adding `desktop.ini` config persistence (`desktop_config.{h,c}`), embedded dual-mode HTML setup/offline pages (`setup_page.{h,c}`), `--local` / `--url` / `--config` / `--reset-server` CLI flags, `MINEFOLIO_SERVER_URL`, tray switcher item, and `Ctrl+Shift+S` mode switcher.
+
+### Refactored
+- **Line-Limit Baseline Reduction (53 → 45 legacy entries)**:
+  - Split `frontend/src/sync/SyncEngine.ts` into cohesive submodules (`types.ts`, `idempotency.ts`, `helpers.ts`, `remap.ts`, `pull.ts`).
+  - Extracted `backend/src/services/import_helpers.{h,c}` from `import_service.c` (< 800 lines) with deterministic CSV dedup.
+  - Split 5 oversized backend application modules (`account`, `asset`, `market`, `portfolio`, `transaction`) and `frontend/src/types/index.ts` cleanly below 800 lines while keeping public headers and barrel exports intact.
+
+### Docs
+- **v1.7 Architecture & Documentation Sync**: Updated `README.md`, `docs/architecture.md`, `desktop/README.md`, and `AGENTS.md` to reflect `V001`~`V055` migrations (52 tables), ADR-006 decimal-string entry closure, current controller/repository/test counts, and new v1.7 capabilities.
+
 ---
 
 ## [1.6.1] - 2026-12-06
