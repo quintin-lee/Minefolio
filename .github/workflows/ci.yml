@@ -951,10 +951,33 @@ jobs:
             Minefolio-x86_64.AppImage.sha256
           if-no-files-found: error
 
+  desktop-windows:
+    name: Build Windows Desktop Client
+    needs: [preflight]
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build, test, and package Windows desktop client
+        shell: pwsh
+        run: ./desktop-win/scripts/build-windows.ps1
+
+      - name: Upload Windows Desktop Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: minefolio-windows-desktop
+          path: |
+            desktop-win/dist/*.zip
+            desktop-win/dist/*-setup.exe
+            desktop-win/dist/*.sha256
+          if-no-files-found: error
+
   release:
     name: Publish GitHub Release & Assets
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [backend, frontend, docker-build, docker-build-frontend, docker-build-gateway, android-build, ios-build, desktop-appimage]
+    needs: [backend, frontend, docker-build, docker-build-frontend, docker-build-gateway, android-build, ios-build, desktop-appimage, desktop-windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -975,6 +998,10 @@ jobs:
           find release-artifacts -name "*.ipa" -exec cp {} final-assets/minefolio-ios-${{ github.ref_name }}-unsigned.ipa \;
           find release-artifacts -name "*.AppImage" -exec cp {} final-assets/minefolio-desktop-${{ github.ref_name }}-x86_64.AppImage \;
           (cd final-assets && sha256sum minefolio-desktop-${{ github.ref_name }}-x86_64.AppImage > minefolio-desktop-${{ github.ref_name }}-x86_64.AppImage.sha256)
+          find release-artifacts -name "*-portable.zip" -exec cp {} final-assets/minefolio-desktop-${{ github.ref_name }}-windows-x86_64-portable.zip \;
+          find release-artifacts -name "*-setup.exe" -exec cp {} final-assets/minefolio-desktop-${{ github.ref_name }}-windows-x86_64-setup.exe \;
+          (cd final-assets && sha256sum minefolio-desktop-${{ github.ref_name }}-windows-x86_64-portable.zip > minefolio-desktop-${{ github.ref_name }}-windows-x86_64-portable.zip.sha256)
+          (cd final-assets && sha256sum minefolio-desktop-${{ github.ref_name }}-windows-x86_64-setup.exe > minefolio-desktop-${{ github.ref_name }}-windows-x86_64-setup.exe.sha256)
           ls -la final-assets/
 
       - name: Create GitHub Release
@@ -1003,6 +1030,7 @@ jobs:
             ### 📦 本次发布资产清单 (Release Assets)
             * **`minefolio-linux-x86_64.tar.gz`**：Linux x86_64 原生高性能后端二进制程序及静态资源
             * **`minefolio-desktop-${{ github.ref_name }}-x86_64.AppImage`**：Linux x86_64 桌面端单文件应用（含 `.sha256` 校验文件，内嵌后端 + Vue SPA）
+            * **`minefolio-desktop-${{ github.ref_name }}-windows-x86_64-setup.exe`** / **`-portable.zip`**：Windows x86_64 桌面端安装包与便携压缩包（含 `.sha256` 校验文件，Win32 + Edge WebView2）
             * **`minefolio-frontend-dist.tar.gz`**：Vue 3 + TypeScript 桌面端 SPA 生产静态资源包
             * **`minefolio-android-${{ github.ref_name }}.apk`**：Android 原生移动端应用包（内嵌 SQLite WASM 纯离线引擎）
             * **`minefolio-ios-${{ github.ref_name }}-unsigned.ipa`**：iOS 移动端应用安装包（未签名测试包）
