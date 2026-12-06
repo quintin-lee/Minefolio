@@ -1,0 +1,563 @@
+#include "interfaces/http/server_bootstrap.h"
+
+#include "application/auth/usecases.h"
+#include "application/scheduler/usecases.h"
+#include "common/db.h"
+#include "config/key_manager.h"
+#include "config/secret.h"
+#include "core/ledger/ledger_engine.h"
+#include "core/scheduler/scheduler_engine.h"
+#include "csilk/app/app.h"
+#include "csilk/core/ctx/context.h"
+#include "csilk/core/ctx/response.h"
+#include "csilk/core/middleware.h"
+#include "csilk/observability/admin.h"
+#include "dtos/request.h"
+#include "interfaces/http/controllers/account_controller.h"
+#include "interfaces/http/controllers/admin_controller.h"
+#include "interfaces/http/controllers/ai_controller.h"
+#include "interfaces/http/controllers/ai_mcp_controller.h"
+#include "interfaces/http/controllers/ai_memory_controller.h"
+#include "interfaces/http/controllers/ai_news_controller.h"
+#include "interfaces/http/controllers/ai_trace_controller.h"
+#include "interfaces/http/controllers/asset_controller.h"
+#include "interfaces/http/controllers/auth_controller.h"
+#include "interfaces/http/controllers/cashflow_controller.h"
+#include "interfaces/http/controllers/category_controller.h"
+#include "interfaces/http/controllers/daily_expense_controller.h"
+#include "interfaces/http/controllers/dca_controller.h"
+#include "interfaces/http/controllers/file_controller.h"
+#include "interfaces/http/controllers/holding_import_controller.h"
+#include "interfaces/http/controllers/im_bot_controller.h"
+#include "interfaces/http/controllers/im_bot_instance_controller.h"
+#include "interfaces/http/controllers/import_export_controller.h"
+#include "interfaces/http/controllers/import_rule_controller.h"
+#include "interfaces/http/controllers/insight_controller.h"
+#include "interfaces/http/controllers/ledger_controller.h"
+#include "interfaces/http/controllers/market_controller.h"
+#include "interfaces/http/controllers/mcp_server_controller.h"
+#include "interfaces/http/controllers/notification_controller.h"
+#include "interfaces/http/controllers/receipt_controller.h"
+#include "interfaces/http/controllers/report_controller.h"
+#include "interfaces/http/controllers/scheduler_controller.h"
+#include "interfaces/http/controllers/skill_controller.h"
+#include "interfaces/http/controllers/tag_controller.h"
+#include "interfaces/http/controllers/task_controller.h"
+#include "interfaces/http/controllers/transaction_controller.h"
+#include "interfaces/http/controllers/transfer_controller.h"
+#include "middlewares/cors_middleware.h"
+#include "middlewares/csrf_middleware.h"
+#include "middlewares/jwt_middleware.h"
+#include "middlewares/payload_crypto_middleware.h"
+#include "middlewares/rate_limit.h"
+#include "middlewares/security_headers_middleware.h"
+#include "services/ai_service.h"
+#include "services/market/market_scheduler.h"
+
+#include <curl/curl.h>
+#include <limits.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+struct minefolio_server_s {
+    csilk_app_t*     app;
+    csilk_db_pool_t* pool;
+    int              port;
+    int              workers;
+    bool             schedulers_started;
+};
+
+static char g_spa_dist_dir[PATH_MAX] = {0};
+static char g_spa_index_html[PATH_MAX] = {0};
+
+static void
+set_err(char* err_buf, size_t err_cap, const char* fmt, ...)
+{
+    if (!err_buf || err_cap == 0 || !fmt) {
+        return;
+    }
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(err_buf, err_cap, fmt, ap);
+    va_end(ap);
+}
+
+static bool
+env_flag_is_true(const char* val)
+{
+    if (!val || !val[0]) {
+        return false;
+    }
+    return strcmp(val, "1") == 0 || strcasecmp(val, "true") == 0 || strcasecmp(val, "yes") == 0 ||
+           strcasecmp(val, "on") == 0;
+}
+
+static void
+metrics_middleware_wrapper(csilk_ctx_t* c)
+{
+    csilk_metrics_middleware(c, NULL);
+}
+
+bool
+minefolio_is_loopback_ip(const char* ip)
+{
+    if (!ip || !ip[0]) {
+        return false;
+    }
+    return strcmp(ip, "127.0.0.1") == 0 || strcmp(ip, "::1") == 0 ||
+           strcasecmp(ip, "::ffff:127.0.0.1") == 0;
+}
+
+static void
+loopback_only_middleware(csilk_ctx_t* c)
+{
+    bool has_xff = false;
+    bool has_xreal = false;
+    char xff_save[512] = {0};
+    char xreal_save[256] = {0};
+
+    const char* orig_xff = csilk_get_header(c, "X-Forwarded-For");
+    if (orig_xff && orig_xff[0] != '\0') {
+        snprintf(xff_save, sizeof(xff_save), "%s", orig_xff);
+        has_xff = true;
+        csilk_set_request_header(c, "X-Forwarded-For", "");
+    }
+    const char* orig_xreal = csilk_get_header(c, "X-Real-IP");
+    if (orig_xreal && orig_xreal[0] != '\0') {
+        snprintf(xreal_save, sizeof(xreal_save), "%s", orig_xreal);
+        has_xreal = true;
+        csilk_set_request_header(c, "X-Real-IP", "");
+    }
+
+    const char* ip = csilk_get_client_ip(c);
+    bool        allowed = minefolio_is_loopback_ip(ip);
+
+    if (has_xff) {
+        csilk_set_request_header(c, "X-Forwarded-For", xff_save);
+    }
+    if (has_xreal) {
+        csilk_set_request_header(c, "X-Real-IP", xreal_save);
+    }
+
+    if (!allowed) {
+        CSILK_LOG_W("Loopback-only mode rejected request from '%s'", ip ? ip : "unknown");
+        csilk_string(c, CSILK_STATUS_FORBIDDEN, "Forbidden");
+        csilk_abort(c);
+        return;
+    }
+
+    csilk_next(c);
+}
+
+static bool
+path_has_control_or_traversal(const char* path)
+{
+    if (!path) {
+        return true;
+    }
+    for (const char* p = path; *p; p++) {
+        unsigned char ch = (unsigned char)*p;
+        if (ch < 0x20 || ch == 0x7f || ch == '\\') {
+            return true;
+        }
+        if (p[0] == '.' && p[1] == '.') {
+            char prev = (p == path) ? '\0' : p[-1];
+            char next = p[2];
+            if ((prev == '\0' || prev == '/') && (next == '\0' || next == '/')) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static bool
+path_matches_prefix(const char* path, const char* prefix)
+{
+    size_t len = strlen(prefix);
+    return strncmp(path, prefix, len) == 0 && (path[len] == '\0' || path[len] == '/');
+}
+
+static bool
+is_reserved_non_spa_path(const char* path)
+{
+    return path_matches_prefix(path, "/api") || path_matches_prefix(path, "/mcp") ||
+           path_matches_prefix(path, "/csilk-admin") || path_matches_prefix(path, "/healthz") ||
+           path_matches_prefix(path, "/openapi.json");
+}
+
+static bool
+looks_like_static_asset_path(const char* path)
+{
+    if (strncmp(path, "/assets/", 8) == 0) {
+        return true;
+    }
+    const char* slash = strrchr(path, '/');
+    const char* seg = slash ? slash + 1 : path;
+    return strchr(seg, '.') != NULL;
+}
+
+static void
+spa_static_handler(csilk_ctx_t* c)
+{
+    const char* path = csilk_get_path(c);
+    if (!path || !path[0]) {
+        path = "/";
+    }
+
+    if (path_has_control_or_traversal(path)) {
+        csilk_string(c, CSILK_STATUS_FORBIDDEN, "Forbidden");
+        return;
+    }
+
+    if (is_reserved_non_spa_path(path)) {
+        csilk_string(c, CSILK_STATUS_NOT_FOUND, "Not Found");
+        return;
+    }
+
+    const char* rel = path;
+    while (*rel == '/') {
+        rel++;
+    }
+    if (*rel == '\0') {
+        csilk_file(c, g_spa_index_html);
+        return;
+    }
+
+    char candidate[PATH_MAX];
+    int  n = snprintf(candidate, sizeof(candidate), "%s/%s", g_spa_dist_dir, rel);
+    if (n < 0 || (size_t)n >= sizeof(candidate)) {
+        csilk_string(c, CSILK_STATUS_FORBIDDEN, "Forbidden");
+        return;
+    }
+
+    char resolved[PATH_MAX];
+    if (realpath(candidate, resolved) != NULL) {
+        size_t root_len = strlen(g_spa_dist_dir);
+        if (strncmp(resolved, g_spa_dist_dir, root_len) != 0 ||
+            (resolved[root_len] != '/' && resolved[root_len] != '\0')) {
+            csilk_string(c, CSILK_STATUS_FORBIDDEN, "Forbidden");
+            return;
+        }
+        struct stat st;
+        if (stat(resolved, &st) == 0 && S_ISREG(st.st_mode)) {
+            csilk_file(c, resolved);
+            return;
+        }
+    }
+
+    if (looks_like_static_asset_path(path)) {
+        csilk_string(c, CSILK_STATUS_NOT_FOUND, "Not Found");
+        return;
+    }
+
+    csilk_file(c, g_spa_index_html);
+}
+
+static const char*
+resolve_default_dist_dir(const char* override_dir)
+{
+    if (override_dir && override_dir[0]) {
+        return override_dir;
+    }
+    if (access("./frontend/dist", F_OK) == 0) {
+        return "./frontend/dist";
+    }
+    if (access("../frontend/dist", F_OK) == 0) {
+        return "../frontend/dist";
+    }
+    if (access("dist", F_OK) == 0) {
+        return "dist";
+    }
+    return "./frontend/dist";
+}
+
+static void
+register_all_routes(csilk_app_t* app)
+{
+    register_auth_routes(app);
+    register_admin_routes(app);
+    register_category_routes(app);
+    register_asset_routes(app);
+    register_account_routes(app);
+    register_transaction_routes(app);
+    register_daily_expense_routes(app);
+    register_tag_routes(app);
+    register_transfer_routes(app);
+    register_report_routes(app);
+    register_import_export_routes(app);
+    register_ai_routes(app);
+    register_file_routes(app);
+    register_ai_trace_routes(app);
+    register_market_routes(app);
+    register_dca_routes(app);
+    register_cashflow_routes(app);
+    register_ledger_routes(app);
+    register_import_rule_routes(app);
+    register_receipt_routes(app);
+    register_holding_import_routes(app);
+    register_ai_mcp_routes(app);
+    register_mcp_server_routes(app);
+    register_skill_routes(app);
+    register_ai_news_routes(app);
+    register_im_bot_routes(app);
+    register_im_bot_instance_routes(app);
+    register_scheduler_routes(app);
+    register_task_routes(app);
+    register_insight_routes(app);
+    register_ai_memory_routes(app);
+    register_notification_routes(app);
+    csilk_admin_serve_secure(app, "/csilk-admin", jwt_admin_middleware_wrapper);
+}
+
+int
+minefolio_server_create(const minefolio_server_options_t* opts,
+                        minefolio_server_t**              out_srv,
+                        char*                             err_buf,
+                        size_t                            err_cap)
+{
+    if (!opts || !out_srv || opts->port <= 0) {
+        set_err(err_buf, err_cap, "Invalid server options");
+        return -1;
+    }
+    *out_srv = NULL;
+
+    /* libcurl 全局初始化必须在任何线程创建前显式完成：
+       csilk worker/market_scheduler/AI summary/MCP 均调用 curl_easy_*，
+       若依赖首次 lazy init 会形成数据竞争。 */
+    if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) {
+        set_err(err_buf, err_cap, "curl_global_init failed");
+        return -1;
+    }
+
+    if (!config_secret_is_valid("JWT_SECRET")) {
+        set_err(err_buf,
+                err_cap,
+                "JWT_SECRET is required and must not be empty or a forbidden default placeholder");
+        curl_global_cleanup();
+        return -1;
+    }
+
+    csilk_db_pool_t* pool = NULL;
+    if (db_init(&pool) != 0 || !pool) {
+        set_err(err_buf, err_cap, "Failed to initialize database");
+        curl_global_cleanup();
+        return -1;
+    }
+    if (db_run_migrations(pool) != 0) {
+        set_err(err_buf, err_cap, "Failed to run database migrations");
+        csilk_db_pool_free(pool);
+        curl_global_cleanup();
+        return -1;
+    }
+    printf("Database initialized and migrations applied.\n");
+
+    int workers = opts->workers;
+    if (workers <= 0) {
+        workers = 2;
+        const char* workers_env = getenv("MINEFOLIO_WORKERS");
+        if (workers_env && workers_env[0]) {
+            int parsed_w = atoi(workers_env);
+            if (parsed_w >= 1 && parsed_w <= 16) {
+                workers = parsed_w;
+            }
+        }
+    } else if (workers > 16) {
+        workers = 16;
+    }
+
+    if (auth_key_init() != 0) {
+        set_err(err_buf, err_cap, "Failed to initialize RSA key pair");
+        csilk_db_pool_free(pool);
+        curl_global_cleanup();
+        return -1;
+    }
+    ledger_register_balance_hooks();
+    ai_init(pool);
+    if (task_controller_init(pool, 4) != 0) {
+        set_err(err_buf, err_cap, "Failed to initialize async task manager");
+        ai_shutdown();
+        csilk_db_pool_free(pool);
+        curl_global_cleanup();
+        return -1;
+    }
+    printf("RSA-2048 key pair generated for password encryption.\n");
+
+    csilk_app_t* app = csilk_app_new(NULL);
+    if (!app) {
+        set_err(err_buf, err_cap, "Failed to create csilk app");
+        task_controller_shutdown();
+        ai_shutdown();
+        csilk_db_pool_free(pool);
+        curl_global_cleanup();
+        return -1;
+    }
+
+    {
+        char        openapi_buf[16] = {0};
+        const char* openapi_val =
+            config_env_get("ENABLE_OPENAPI", openapi_buf, sizeof(openapi_buf), NULL);
+        csilk_app_enable_openapi(app, env_flag_is_true(openapi_val) ? 1 : 0);
+    }
+    {
+        csilk_config_t* scfg_wrap = csilk_app_config(app);
+        if (scfg_wrap) {
+            csilk_server_config_t scfg = scfg_wrap->server;
+            scfg.worker_threads = workers;
+            csilk_app_set_server_config(app, scfg);
+            free(scfg_wrap);
+        }
+    }
+
+    csilk_app_use(app, csilk_recovery_handler);
+    if (opts->loopback_only) {
+        csilk_app_use(app, loopback_only_middleware);
+    }
+    csilk_app_use(app, csilk_logger_handler);
+    csilk_app_use(app, csilk_request_id_middleware);
+    csilk_app_use(app, metrics_middleware_wrapper);
+    csilk_app_use(app, security_headers_middleware);
+    csilk_app_use_group(app, "/api", rate_limit_auth_middleware);
+
+    if (!config_env_get("CORS_ORIGIN", NULL, 0, NULL)) {
+        CSILK_LOG_W(
+            "CORS_ORIGIN not set: serving Access-Control-Allow-Origin: * without credentials. "
+            "Set CORS_ORIGIN to an allow-list origin (e.g. https://app.example.com) to "
+            "permit credentialed cross-origin requests.");
+    }
+    csilk_app_use(app, cors_middleware_wrapper);
+
+    csilk_app_get(app, "/healthz", csilk_health_check_handler);
+    csilk_app_options(app, "/api/*path", cors_preflight_handler);
+    csilk_app_options(app, "/mcp", cors_preflight_handler);
+
+    csilk_app_use_group(app, "/api", payload_crypto_middleware);
+
+    auth_usecase_set_jwt_invalidator(jwt_middleware_invalidate_user);
+    csilk_app_use_group(app, "/api", jwt_middleware_wrapper);
+    csilk_app_use_group(app, "/mcp", jwt_middleware_wrapper);
+    csilk_app_use_group(app, "/mcp", mcp_rate_limit_middleware);
+
+    {
+        char        csrf_buf[16] = {0};
+        const char* csrf_val = config_env_get("ENABLE_CSRF", csrf_buf, sizeof(csrf_buf), NULL);
+        if (env_flag_is_true(csrf_val)) {
+            csilk_app_use_group(app, "/api", csrf_middleware_wrapper);
+        }
+    }
+
+    register_all_routes(app);
+
+    if (opts->enable_spa_fallback) {
+        const char* dist_raw = resolve_default_dist_dir(opts->static_dir);
+        if (realpath(dist_raw, g_spa_dist_dir) == NULL) {
+            set_err(err_buf, err_cap, "Frontend dist directory not found: %s", dist_raw);
+            csilk_app_free(app);
+            task_controller_shutdown();
+            ai_shutdown();
+            csilk_db_pool_free(pool);
+            curl_global_cleanup();
+            return -1;
+        }
+        int idx_n = snprintf(
+            g_spa_index_html, sizeof(g_spa_index_html), "%s/index.html", g_spa_dist_dir);
+        if (idx_n < 0 || (size_t)idx_n >= sizeof(g_spa_index_html) ||
+            access(g_spa_index_html, R_OK) != 0) {
+            set_err(err_buf, err_cap, "Frontend entry not found: %s/index.html", g_spa_dist_dir);
+            csilk_app_free(app);
+            task_controller_shutdown();
+            ai_shutdown();
+            csilk_db_pool_free(pool);
+            curl_global_cleanup();
+            return -1;
+        }
+        csilk_app_get(app, "/", spa_static_handler);
+        csilk_app_get(app, "/*path", spa_static_handler);
+        CSILK_LOG_I("SPA static serving enabled: %s", g_spa_dist_dir);
+    } else {
+        csilk_app_static(app, "/", resolve_default_dist_dir(opts->static_dir));
+    }
+
+    minefolio_server_t* srv = calloc(1, sizeof(*srv));
+    if (!srv) {
+        set_err(err_buf, err_cap, "Out of memory allocating server handle");
+        csilk_app_free(app);
+        task_controller_shutdown();
+        ai_shutdown();
+        csilk_db_pool_free(pool);
+        curl_global_cleanup();
+        return -1;
+    }
+
+    srv->app = app;
+    srv->pool = pool;
+    srv->port = opts->port;
+    srv->workers = workers;
+
+    /* Register iLink push hooks so the scheduler engine can enqueue outbox rows,
+       expire stale entries, and seed built-in jobs without including application headers. */
+    scheduler_application_register_push_hooks();
+    market_scheduler_start(pool);
+    scheduler_engine_start(pool);
+    srv->schedulers_started = true;
+
+    *out_srv = srv;
+    return 0;
+}
+
+int
+minefolio_server_run(minefolio_server_t* srv)
+{
+    if (!srv || !srv->app) {
+        return -1;
+    }
+    CSILK_LOG_I("Server starting: %d worker(s) on port %d", srv->workers, srv->port);
+    printf("Starting Minefolio server on :%d\n", srv->port);
+    return csilk_app_run(srv->app, srv->port);
+}
+
+void
+minefolio_server_stop(minefolio_server_t* srv)
+{
+    if (!srv || !srv->app) {
+        return;
+    }
+    csilk_server_t* server = csilk_app_server(srv->app);
+    if (server) {
+        csilk_server_stop(server);
+    }
+}
+
+void
+minefolio_server_destroy(minefolio_server_t* srv)
+{
+    if (!srv) {
+        return;
+    }
+    if (srv->schedulers_started) {
+        market_scheduler_stop();
+        scheduler_engine_stop();
+    }
+    task_controller_shutdown();
+    {
+        extern void ai_news_shutdown(void);
+        ai_news_shutdown();
+    }
+    if (srv->app) {
+        csilk_app_free(srv->app);
+        srv->app = NULL;
+    }
+    ai_shutdown();
+    if (srv->pool) {
+        db_wal_checkpoint(srv->pool);
+        csilk_db_pool_free(srv->pool);
+        srv->pool = NULL;
+    }
+    curl_global_cleanup();
+    free(srv);
+}
