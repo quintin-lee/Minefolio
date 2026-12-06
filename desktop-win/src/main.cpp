@@ -53,6 +53,21 @@ utf8_to_wide(const std::string& s)
     return out;
 }
 
+std::string
+get_env_utf8(const wchar_t* name)
+{
+    DWORD needed = GetEnvironmentVariableW(name, nullptr, 0);
+    if (needed == 0) {
+        return {};
+    }
+    std::wstring buf(needed, L'\0');
+    DWORD        written = GetEnvironmentVariableW(name, &buf[0], needed);
+    if (written == 0 || written >= needed) {
+        return {};
+    }
+    return wide_to_utf8(buf.c_str());
+}
+
 void
 ensure_dir_exists(const std::wstring& dir)
 {
@@ -131,7 +146,8 @@ wmain(int argc, wchar_t** argv)
     mf_win::DesktopConfig cfg;
     mf_win::load_config(config_path, cfg);
 
-    if (const char* env_url = std::getenv("MINEFOLIO_SERVER_URL")) {
+    const std::string env_url = get_env_utf8(L"MINEFOLIO_SERVER_URL");
+    if (!env_url.empty()) {
         std::string norm, err;
         if (mf_win::normalize_server_url(env_url, norm, err)) {
             cfg.server_url = norm;

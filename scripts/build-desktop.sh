@@ -105,7 +105,7 @@ fi
 if [ "$INSTALL_USER" -eq 1 ]; then
   PREFIX="$HOME/.local"
   echo "[build-desktop] Installing to $PREFIX..."
-  DESTDIR="" cmake --install "$BUILD_DIR" --prefix "$PREFIX"
+  DESTDIR="" cmake --install "$BUILD_DIR" --component minefolio_desktop --prefix "$PREFIX"
   if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$PREFIX/share/applications" >/dev/null 2>&1 || true
   fi
@@ -146,7 +146,7 @@ bundle_safe_libs() {
 stage_appdir() {
   echo "[build-desktop] Staging AppDir at $APPDIR_PATH..."
   rm -rf "$APPDIR_PATH"
-  DESTDIR="$APPDIR_PATH" cmake --install "$BUILD_DIR" --prefix /usr
+  DESTDIR="$APPDIR_PATH" cmake --install "$BUILD_DIR" --component minefolio_desktop --prefix /usr
   rm -rf "$APPDIR_PATH/usr/include" \
          "$APPDIR_PATH/usr/lib/cmake" \
          "$APPDIR_PATH/usr/lib/pkgconfig" \

@@ -78,22 +78,29 @@ add_dependencies(test_desktop_env copy_assets)
 add_test(NAME test_desktop_env COMMAND test_desktop_env)
 
 include(GNUInstallDirs)
-install(TARGETS minefolio-desktop RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+install(TARGETS minefolio-desktop
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+        COMPONENT minefolio_desktop)
 install(FILES packaging/minefolio.desktop
-        DESTINATION "${CMAKE_INSTALL_DATADIR}/applications")
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/applications"
+        COMPONENT minefolio_desktop)
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../frontend/public/android-chrome-192x192.png")
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../frontend/public/android-chrome-192x192.png"
             DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/192x192/apps"
-            RENAME "minefolio.png")
+            RENAME "minefolio.png"
+            COMPONENT minefolio_desktop)
 endif()
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../frontend/public/android-chrome-512x512.png")
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/../frontend/public/android-chrome-512x512.png"
             DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/512x512/apps"
-            RENAME "minefolio.png")
+            RENAME "minefolio.png"
+            COMPONENT minefolio_desktop)
 endif()
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../backend/sql/"
-        DESTINATION "${CMAKE_INSTALL_DATADIR}/minefolio/sql")
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/minefolio/sql"
+        COMPONENT minefolio_desktop)
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../frontend/dist/index.html")
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../frontend/dist/"
-            DESTINATION "${CMAKE_INSTALL_DATADIR}/minefolio/dist")
+            DESTINATION "${CMAKE_INSTALL_DATADIR}/minefolio/dist"
+            COMPONENT minefolio_desktop)
 endif()
