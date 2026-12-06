@@ -37,4 +37,18 @@ register_import_export_routes(csilk_app_t* app)
                        nullptr,
                        "Import daily expenses from CSV",
                        "Imports daily expenses from an uploaded CSV file");
+    csilk_app_post_ext(app,
+                       "/api/import/preview-dedup",
+                       import_export_usecase_bill_preview,
+                       nullptr,
+                       nullptr,
+                       "Preview structured bill import with dedup",
+                       "Resolves assets, categories, rules, and detects DB/batch duplicates");
+    csilk_app_post_ext(app,
+                       "/api/import/commit",
+                       import_export_usecase_bill_commit,
+                       nullptr,
+                       nullptr,
+                       "Commit structured bill import",
+                       "Idempotently commits structured bill rows into daily expenses or transactions");
 }

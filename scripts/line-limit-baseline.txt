@@ -27,7 +27,6 @@
 859	backend/src/services/ai/tools/mask.c
 811	backend/src/services/ai/tools/mcp/mcp_bridge.c
 978	backend/src/services/ai/tools/transaction_tool.c
-960	backend/src/services/import_service.c
 872	backend/src/services/report_expense_service.c
 1236	backend/tests/test_link.sh
 1606	backend/tests/unit/test_account_rbac.c

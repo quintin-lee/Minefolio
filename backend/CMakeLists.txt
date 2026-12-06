@@ -608,6 +608,9 @@ add_minefolio_unit_test(test_ai_vision tests/unit/test_ai_vision.c)
 add_minefolio_unit_test(test_holding_import_usecases tests/unit/test_holding_import_usecases.c pthread)
 add_dependencies(test_holding_import_usecases copy_assets)
 
+add_minefolio_unit_test(test_bill_import tests/unit/test_bill_import.c)
+add_dependencies(test_bill_import copy_assets)
+
 add_minefolio_unit_test(test_tx_transfer_usecases tests/unit/test_tx_transfer_usecases.c test_db_setup)
 add_dependencies(test_tx_transfer_usecases copy_assets)
 

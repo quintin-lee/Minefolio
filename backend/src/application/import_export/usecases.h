@@ -26,3 +26,13 @@ void import_export_usecase_daily_expenses_export(csilk_ctx_t* c);
  * @brief 导入日常收支用例
  */
 void import_export_usecase_daily_expenses_import(csilk_ctx_t* c);
+
+/**
+ * @brief 结构化账单导入预览与去重检测
+ */
+void import_export_usecase_bill_preview(csilk_ctx_t* c);
+
+/**
+ * @brief 结构化账单幂等批量落库
+ */
+void import_export_usecase_bill_commit(csilk_ctx_t* c);
