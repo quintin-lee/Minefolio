@@ -1,10 +1,5 @@
-985	backend/src/application/account/usecases.c
 850	backend/src/application/ai/im_bot_instance_usecases.c
-1029	backend/src/application/asset/usecases.c
-1358	backend/src/application/market/usecases.c
-1458	backend/src/application/portfolio/usecases.c
 924	backend/src/application/scheduler/usecases.c
-1114	backend/src/application/transaction/usecases.c
 834	backend/src/common/balance.c
 896	backend/src/common/db.c
 1355	backend/src/core/financial/decimal.c
@@ -44,7 +39,6 @@
 890	frontend/src/components/HoldingsDailyPnlPanel.vue
 895	frontend/src/components/WorkflowProgressCard.vue
 824	frontend/src/components/settings/UserManagement.vue
-1037	frontend/src/types/index.ts
 972	frontend/src/views/Layout.vue
 914	frontend/src/views/Login.vue
 861	gateway/ilink/test/pusher.test.js
