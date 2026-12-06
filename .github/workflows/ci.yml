@@ -990,6 +990,41 @@ jobs:
         with:
           path: release-artifacts
 
+      - name: Verify artifact integrity
+        run: |
+          set -euo pipefail
+          verify_sha256() {
+            local file="$1" sha_file="$2"
+            local expected actual
+            expected="$(awk '{print $1}' "$sha_file")"
+            actual="$(sha256sum "$file" | awk '{print $1}')"
+            if [ "$expected" != "$actual" ]; then
+              echo "::error::Integrity check FAILED for $(basename "$file")"
+              echo "  expected: $expected"
+              echo "  actual:   $actual"
+              exit 1
+            fi
+            echo "::notice::Integrity OK: $(basename "$file")"
+          }
+          # AppImage: verify against the .sha256 file uploaded by desktop-appimage job
+          APPIMAGE="$(find release-artifacts -name "Minefolio-x86_64.AppImage" | head -1)"
+          APPIMAGE_SHA="$(find release-artifacts -name "Minefolio-x86_64.AppImage.sha256" | head -1)"
+          if [ -n "$APPIMAGE" ] && [ -n "$APPIMAGE_SHA" ]; then
+            verify_sha256 "$APPIMAGE" "$APPIMAGE_SHA"
+          fi
+          # Windows portable zip
+          WIN_ZIP="$(find release-artifacts -name "*-portable.zip" | head -1)"
+          WIN_ZIP_SHA="$(find release-artifacts -name "*-portable.zip.sha256" | head -1)"
+          if [ -n "$WIN_ZIP" ] && [ -n "$WIN_ZIP_SHA" ]; then
+            verify_sha256 "$WIN_ZIP" "$WIN_ZIP_SHA"
+          fi
+          # Windows installer
+          WIN_EXE="$(find release-artifacts -name "*-setup.exe" | head -1)"
+          WIN_EXE_SHA="$(find release-artifacts -name "*-setup.exe.sha256" | head -1)"
+          if [ -n "$WIN_EXE" ] && [ -n "$WIN_EXE_SHA" ]; then
+            verify_sha256 "$WIN_EXE" "$WIN_EXE_SHA"
+          fi
+
       - name: Prepare Release Assets
         run: |
           mkdir -p final-assets
