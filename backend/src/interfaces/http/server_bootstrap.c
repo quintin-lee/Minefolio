@@ -55,6 +55,8 @@
 #include "services/market/market_scheduler.h"
 
 #include <curl/curl.h>
+#include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -202,6 +204,123 @@ looks_like_static_asset_path(const char* path)
     return strchr(seg, '.') != NULL;
 }
 
+static const char*
+mime_type_for_path(const char* path)
+{
+    const char* dot = path ? strrchr(path, '.') : NULL;
+    if (!dot) {
+        return "application/octet-stream";
+    }
+    if (strcasecmp(dot, ".html") == 0 || strcasecmp(dot, ".htm") == 0) {
+        return "text/html; charset=utf-8";
+    }
+    if (strcasecmp(dot, ".js") == 0 || strcasecmp(dot, ".mjs") == 0) {
+        return "application/javascript; charset=utf-8";
+    }
+    if (strcasecmp(dot, ".css") == 0) {
+        return "text/css; charset=utf-8";
+    }
+    if (strcasecmp(dot, ".json") == 0 || strcasecmp(dot, ".webmanifest") == 0) {
+        return "application/json; charset=utf-8";
+    }
+    if (strcasecmp(dot, ".svg") == 0) {
+        return "image/svg+xml";
+    }
+    if (strcasecmp(dot, ".png") == 0) {
+        return "image/png";
+    }
+    if (strcasecmp(dot, ".jpg") == 0 || strcasecmp(dot, ".jpeg") == 0) {
+        return "image/jpeg";
+    }
+    if (strcasecmp(dot, ".gif") == 0) {
+        return "image/gif";
+    }
+    if (strcasecmp(dot, ".webp") == 0) {
+        return "image/webp";
+    }
+    if (strcasecmp(dot, ".ico") == 0) {
+        return "image/x-icon";
+    }
+    if (strcasecmp(dot, ".woff") == 0) {
+        return "font/woff";
+    }
+    if (strcasecmp(dot, ".woff2") == 0) {
+        return "font/woff2";
+    }
+    if (strcasecmp(dot, ".ttf") == 0) {
+        return "font/ttf";
+    }
+    if (strcasecmp(dot, ".otf") == 0) {
+        return "font/otf";
+    }
+    if (strcasecmp(dot, ".wasm") == 0) {
+        return "application/wasm";
+    }
+    if (strcasecmp(dot, ".txt") == 0 || strcasecmp(dot, ".map") == 0) {
+        return "text/plain; charset=utf-8";
+    }
+    return "application/octet-stream";
+}
+
+static void
+serve_local_file_sync(csilk_ctx_t* c, const char* file_path)
+{
+    int fd = open(file_path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        csilk_string(c, CSILK_STATUS_NOT_FOUND, "Not Found");
+        return;
+    }
+
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
+        close(fd);
+        csilk_string(c, CSILK_STATUS_NOT_FOUND, "Not Found");
+        return;
+    }
+    if (st.st_size < 0 || (uint64_t)st.st_size > (64ULL * 1024ULL * 1024ULL)) {
+        close(fd);
+        csilk_string(c, 413, "Payload Too Large");
+        return;
+    }
+
+    size_t sz = (size_t)st.st_size;
+    char*  buf = malloc(sz > 0 ? sz : 1);
+    if (!buf) {
+        close(fd);
+        csilk_string(c, CSILK_STATUS_INTERNAL_SERVER_ERROR, "Out of memory");
+        return;
+    }
+
+    size_t off = 0;
+    while (off < sz) {
+        ssize_t r = read(fd, buf + off, sz - off);
+        if (r < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            close(fd);
+            free(buf);
+            csilk_string(c, CSILK_STATUS_INTERNAL_SERVER_ERROR, "Read error");
+            return;
+        }
+        if (r == 0) {
+            sz = off;
+            break;
+        }
+        off += (size_t)r;
+    }
+    close(fd);
+
+    const char* mime = mime_type_for_path(file_path);
+    csilk_set_header(c, "Content-Type", mime);
+    const char* dot = strrchr(file_path, '.');
+    if (dot && (strcasecmp(dot, ".html") == 0 || strcasecmp(dot, ".htm") == 0)) {
+        csilk_set_header(c, "Cache-Control", "no-cache");
+    }
+    csilk_status(c, CSILK_STATUS_OK);
+    csilk_set_response_body_ex(c, buf, sz, CSILK_OWN_HEAP);
+}
+
 static void
 spa_static_handler(csilk_ctx_t* c)
 {
@@ -225,7 +344,7 @@ spa_static_handler(csilk_ctx_t* c)
         rel++;
     }
     if (*rel == '\0') {
-        csilk_file(c, g_spa_index_html);
+        serve_local_file_sync(c, g_spa_index_html);
         return;
     }
 
@@ -246,7 +365,7 @@ spa_static_handler(csilk_ctx_t* c)
         }
         struct stat st;
         if (stat(resolved, &st) == 0 && S_ISREG(st.st_mode)) {
-            csilk_file(c, resolved);
+            serve_local_file_sync(c, resolved);
             return;
         }
     }
@@ -256,7 +375,7 @@ spa_static_handler(csilk_ctx_t* c)
         return;
     }
 
-    csilk_file(c, g_spa_index_html);
+    serve_local_file_sync(c, g_spa_index_html);
 }
 
 static const char*

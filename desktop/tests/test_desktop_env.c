@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -96,6 +97,110 @@ http_get(int port, const char* req_path, char* body_out, size_t body_cap)
         snprintf(body_out, body_cap, "%s", body);
     }
     return status;
+}
+
+static void
+send_all_str(int fd, const char* s)
+{
+    size_t len = strlen(s);
+    size_t sent = 0;
+    while (sent < len) {
+        ssize_t w = send(fd, s + sent, len - sent, 0);
+        assert(w > 0);
+        sent += (size_t)w;
+    }
+}
+
+static void
+read_http_response_on_conn(int fd, int* out_status, char* body_out, size_t body_cap)
+{
+    char   raw[16384];
+    size_t total = 0;
+    char*  hdr_end = NULL;
+    while (!hdr_end && total + 1 < sizeof(raw)) {
+        ssize_t r = recv(fd, raw + total, sizeof(raw) - 1 - total, 0);
+        assert(r > 0);
+        total += (size_t)r;
+        raw[total] = '\0';
+        hdr_end = strstr(raw, "\r\n\r\n");
+    }
+    assert(hdr_end != NULL);
+
+    int status = 0;
+    assert(sscanf(raw, "HTTP/%*d.%*d %d", &status) == 1);
+
+    size_t content_len = 0;
+    for (const char* line = raw; line < hdr_end;) {
+        const char* eol = strstr(line, "\r\n");
+        if (!eol || eol > hdr_end) {
+            break;
+        }
+        if (strncasecmp(line, "Content-Length:", 15) == 0) {
+            content_len = (size_t)strtoull(line + 15, NULL, 10);
+        }
+        line = eol + 2;
+    }
+
+    size_t hdr_bytes = (size_t)(hdr_end + 4 - raw);
+    size_t need_total = hdr_bytes + content_len;
+    assert(need_total < sizeof(raw));
+    while (total < need_total) {
+        ssize_t r = recv(fd, raw + total, need_total - total, 0);
+        assert(r > 0);
+        total += (size_t)r;
+    }
+    raw[total] = '\0';
+
+    *out_status = status;
+    if (body_out && body_cap > 0) {
+        snprintf(body_out, body_cap, "%s", raw + hdr_bytes);
+    }
+}
+
+static void
+http_get_keepalive_pair(int port)
+{
+    int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    assert(fd >= 0);
+
+    struct timeval tv = {.tv_sec = 5, .tv_usec = 0};
+    (void)setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    (void)setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+
+    struct sockaddr_in addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = htons((uint16_t)port);
+    assert(connect(fd, (struct sockaddr*)&addr, sizeof(addr)) == 0);
+
+    char req1[256];
+    snprintf(req1,
+             sizeof(req1),
+             "GET / HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nConnection: keep-alive\r\n\r\n",
+             port);
+    send_all_str(fd, req1);
+
+    int  st1 = 0;
+    char body1[8192];
+    read_http_response_on_conn(fd, &st1, body1, sizeof(body1));
+    assert(st1 == 200);
+    assert(strstr(body1, "Minefolio-SPA-OK") != NULL);
+
+    char req2[256];
+    snprintf(req2,
+             sizeof(req2),
+             "GET /dashboard HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nConnection: close\r\n\r\n",
+             port);
+    send_all_str(fd, req2);
+
+    int  st2 = 0;
+    char body2[8192];
+    read_http_response_on_conn(fd, &st2, body2, sizeof(body2));
+    assert(st2 == 200);
+    assert(strstr(body2, "Minefolio-SPA-OK") != NULL);
+
+    close(fd);
 }
 
 static void
@@ -250,6 +355,8 @@ main(void)
 
     assert(http_get(port, "/api/auth/public-key", body, sizeof(body)) == 200);
     assert(strstr(body, "\"code\"") != NULL);
+
+    http_get_keepalive_pair(port);
 
     mf_embedded_server_stop(es);
 
