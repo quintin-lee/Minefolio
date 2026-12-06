@@ -8,7 +8,7 @@
         <el-tooltip content="导出 CSV" placement="bottom">
           <el-button :icon="Download" circle class="action-icon-btn" @click="exportCsv" />
         </el-tooltip>
-        <el-tooltip content="导入 CSV" placement="bottom">
+        <el-tooltip content="导入账单 / 交割单" placement="bottom">
           <el-button
             :icon="Upload"
             circle

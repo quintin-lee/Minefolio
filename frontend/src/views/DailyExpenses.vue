@@ -12,7 +12,7 @@
           <el-icon><Download /></el-icon> 导出 CSV
         </el-button>
         <el-button class="action-btn" @click="importDialogVisible = true">
-          <el-icon><Upload /></el-icon> 导入 CSV
+          <el-icon><Upload /></el-icon> 导入账单
         </el-button>
       </template>
     </PageHeader>
