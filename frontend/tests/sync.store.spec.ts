@@ -129,7 +129,11 @@ describe('sync store', () => {
     // 依赖队列 payload 使用服务端 id 推送，而不是过期的占位 id
     expect(dailyExpensesApi.create).toHaveBeenCalledWith(
       expect.objectContaining({ asset_id: 88 }),
-      { headers: { 'Idempotency-Key': 'sync:daily_expenses:2' } },
+      {
+        headers: {
+          'Idempotency-Key': expect.stringMatching(/^sync:daily_expenses:[0-9a-f-]{36}$/),
+        },
+      },
     )
     expect(store.pendingCount).toBe(0)
   })
@@ -205,7 +209,10 @@ describe('sync store', () => {
     ;(dailyExpensesApi.create as any).mockResolvedValue({ id: 102 })
     await store.syncNow()
     expect(dailyExpensesApi.create).toHaveBeenCalledWith(expect.objectContaining({ amount: 100 }), {
-      headers: { 'X-Ledger-Id': '2', 'Idempotency-Key': 'sync:daily_expenses:1' },
+      headers: {
+        'X-Ledger-Id': '2',
+        'Idempotency-Key': expect.stringMatching(/^sync:daily_expenses:[0-9a-f-]{36}$/),
+      },
     })
   })
 

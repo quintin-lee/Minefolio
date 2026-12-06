@@ -22,7 +22,7 @@
 
 ## Mobile Offline, Build & Tests
 
-- **Offline reads & sync**: fall back to local sql.js only inside `catch` when online API fails (never mask a successful response). `SyncEngine.pushLocal()` retries are **not idempotent**; local INSERTs MUST include explicit `id` matching queue `record_id` and remap dependent FKs after sync. Runtime server URL lives in `src/utils/server-url.ts` (`localStorage: minefolio_server_url`).
+- **Offline reads & sync**: fall back to local sql.js only inside `catch` when online API fails (never mask a successful response). `transactions` and `daily_expenses` offline creates carry a persisted per-item UUID `Idempotency-Key` from initial attempt through `SyncEngine.pushLocal()` retries (other synced tables still lack server-side idempotency keys); local INSERTs MUST include explicit `id` matching queue `record_id` and remap dependent FKs after sync. Runtime server URL lives in `src/utils/server-url.ts` (`localStorage: minefolio_server_url`).
 - **sql.js WASM**: embedded as base64 in `src/db/generated/sql-wasm-base64.ts` — never revert to `locateFile`. Regen: `base64 -w0 node_modules/sql.js/dist/sql-wasm.wasm > /tmp/wasm_b64.txt`.
 - **Android build/signing**:
   ```bash

@@ -45,7 +45,6 @@
 890	frontend/src/components/HoldingsDailyPnlPanel.vue
 895	frontend/src/components/WorkflowProgressCard.vue
 824	frontend/src/components/settings/UserManagement.vue
-957	frontend/src/sync/SyncEngine.ts
 1037	frontend/src/types/index.ts
 972	frontend/src/views/Layout.vue
 914	frontend/src/views/Login.vue

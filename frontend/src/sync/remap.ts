@@ -1,0 +1,177 @@
+/**
+ * @file 离线创建获得服务端真实 ID 后的外键与队列依赖重映射工具
+ */
+
+import { persist, query, rowsFrom, run } from '@/db/local'
+import { parsePayload } from './helpers'
+import type { RemapHandlers } from './types'
+
+const DEPENDENT_FK_COLS = [
+  'account_id',
+  'asset_id',
+  'category_id',
+  'parent_id',
+  'ledger_id',
+  'from_asset_id',
+  'to_asset_id',
+  'linked_asset_id',
+] as const
+
+/** 资产离线创建获得服务端 ID 后，重映射本地依赖行与后续队列 payload */
+export function remapAssetRefs(oldId: number, newId: number, afterQueueId: number): void {
+  run('UPDATE daily_expenses SET asset_id = ? WHERE asset_id = ?', [newId, oldId])
+  run('UPDATE transactions SET asset_id = ? WHERE asset_id = ?', [newId, oldId])
+  run('UPDATE transactions SET linked_asset_id = ? WHERE linked_asset_id = ?', [newId, oldId])
+  const queued = rowsFrom(
+    query(
+      "SELECT id, table_name, payload FROM sync_queue WHERE synced = 0 AND id > ? AND table_name IN ('daily_expenses', 'transactions')",
+      [afterQueueId],
+    ),
+  )
+  for (const q of queued) {
+    const payload = parsePayload(q.payload)
+    const isTx = q.table_name === 'transactions'
+    let changed = false
+    if (payload.asset_id === oldId) {
+      payload.asset_id = newId
+      changed = true
+    }
+    if (isTx && payload.linked_asset_id === oldId) {
+      payload.linked_asset_id = newId
+      changed = true
+    }
+    if (changed) {
+      run('UPDATE sync_queue SET payload = ? WHERE id = ?', [JSON.stringify(payload), Number(q.id)])
+    }
+  }
+  persist()
+}
+
+/** 账户离线创建获得服务端 ID 后，重映射本地 assets.account_id 与后续队列 payload */
+export function remapAccountRefs(oldId: number, newId: number, afterQueueId: number): void {
+  run('UPDATE assets SET account_id = ? WHERE account_id = ?', [newId, oldId])
+  const queued = rowsFrom(
+    query(
+      "SELECT id, payload FROM sync_queue WHERE synced = 0 AND id > ? AND table_name = 'assets'",
+      [afterQueueId],
+    ),
+  )
+  for (const q of queued) {
+    const payload = parsePayload(q.payload)
+    if (payload.account_id === oldId) {
+      payload.account_id = newId
+      run('UPDATE sync_queue SET payload = ? WHERE id = ?', [JSON.stringify(payload), Number(q.id)])
+    }
+  }
+  persist()
+}
+
+/** 分类离线创建获得服务端 ID 后，重映射父分类引用与依赖行的 category_id */
+export function remapCategoryRefs(oldId: number, newId: number, afterQueueId: number): void {
+  run('UPDATE categories SET parent_id = ? WHERE parent_id = ?', [newId, oldId])
+  run('UPDATE assets SET category_id = ? WHERE category_id = ?', [newId, oldId])
+  run('UPDATE transactions SET category_id = ? WHERE category_id = ?', [newId, oldId])
+  run('UPDATE daily_expenses SET category_id = ? WHERE category_id = ?', [newId, oldId])
+  const queued = rowsFrom(
+    query(
+      "SELECT id, table_name, payload FROM sync_queue WHERE synced = 0 AND id > ? AND table_name IN ('categories', 'assets', 'transactions', 'daily_expenses')",
+      [afterQueueId],
+    ),
+  )
+  for (const q of queued) {
+    const payload = parsePayload(q.payload)
+    const key = q.table_name === 'categories' ? 'parent_id' : 'category_id'
+    if (payload[key] === oldId) {
+      payload[key] = newId
+      run('UPDATE sync_queue SET payload = ? WHERE id = ?', [JSON.stringify(payload), Number(q.id)])
+    }
+  }
+  persist()
+}
+
+/** 标签离线创建获得服务端 ID 后，重映射本地关联表与后续队列 payload.tags */
+export function remapTagRefs(oldId: number, newId: number, afterQueueId: number): void {
+  // 复合主键冲突时忽略（同一支出已用真实 ID 关联该标签）
+  run('UPDATE OR IGNORE expense_tags SET tag_id = ? WHERE tag_id = ?', [newId, oldId])
+  run('DELETE FROM expense_tags WHERE tag_id = ?', [oldId])
+  const queued = rowsFrom(
+    query(
+      "SELECT id, payload FROM sync_queue WHERE synced = 0 AND id > ? AND table_name = 'daily_expenses'",
+      [afterQueueId],
+    ),
+  )
+  for (const q of queued) {
+    const payload = parsePayload(q.payload)
+    const tags = payload.tags
+    if (Array.isArray(tags)) {
+      let changed = false
+      const remapped = tags.map((t) => {
+        if (t === oldId) {
+          changed = true
+          return newId
+        }
+        if (t && typeof t === 'object' && Number((t as any).id) === oldId) {
+          changed = true
+          return { ...(t as Record<string, unknown>), id: newId }
+        }
+        return t
+      })
+      if (changed) {
+        payload.tags = remapped
+        run('UPDATE sync_queue SET payload = ? WHERE id = ?', [
+          JSON.stringify(payload),
+          Number(q.id),
+        ])
+      }
+    }
+  }
+  persist()
+}
+
+export function createDefaultRemapHandlers(): RemapHandlers {
+  return {
+    onAssetRemap: remapAssetRefs,
+    onAccountRemap: remapAccountRefs,
+    onCategoryRemap: remapCategoryRefs,
+    onTagRemap: remapTagRefs,
+  }
+}
+
+/** 查找依赖失败临时 ID 的后续未冲突队列项 ID，供冲突标记使用 */
+export function findDependentQueueIds(
+  failedTable: string,
+  failedTempId: number,
+  afterQueueId: number,
+): number[] {
+  const candidates = rowsFrom(
+    query(
+      'SELECT id, table_name, record_id, payload, conflict FROM sync_queue WHERE id > ? AND conflict = 0',
+      [afterQueueId],
+    ),
+  )
+  const matchedIds: number[] = []
+  for (const cand of candidates) {
+    const candId = Number(cand.id)
+    const sameRecord =
+      String(cand.table_name) === failedTable && Number(cand.record_id) === failedTempId
+    let fkMatch = false
+    if (!sameRecord) {
+      const p = parsePayload(String(cand.payload || '{}'))
+      for (const col of DEPENDENT_FK_COLS) {
+        if (Number(p[col]) === failedTempId) {
+          fkMatch = true
+          break
+        }
+      }
+      if (!fkMatch && Array.isArray(p.tags)) {
+        fkMatch = p.tags.some(
+          (t: any) => Number(t) === failedTempId || Number(t?.id) === failedTempId,
+        )
+      }
+    }
+    if (sameRecord || fkMatch) {
+      matchedIds.push(candId)
+    }
+  }
+  return matchedIds
+}

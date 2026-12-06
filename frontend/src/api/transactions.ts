@@ -66,7 +66,7 @@ export const transactionsApi = {
    * @returns 空响应
    */
   create: (data: TransactionInput, config?: AxiosRequestConfig) =>
-    http.post<void>('/transactions', data, config),
+    http.post<{ id: number }>('/transactions', data, config),
 
   /**
    * 修改交易流水记录 (自动计算并回滚旧影响后再应用新影响)

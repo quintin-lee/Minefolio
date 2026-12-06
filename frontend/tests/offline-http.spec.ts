@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { initLocalDb, query, run, rowsFrom, resetLocalDb } from '@/db/local'
 import { useSyncStore } from '@/stores/sync'
+import { SyncEngine } from '@/sync/SyncEngine'
 import { offlineApi } from '@/utils/offline-http'
 
 vi.mock('@/utils/http', async (importOriginal) => {
@@ -11,6 +12,7 @@ vi.mock('@/utils/http', async (importOriginal) => {
     default: {
       ...actual.default,
       request: vi.fn(),
+      post: vi.fn(),
     },
   }
 })
@@ -159,5 +161,59 @@ describe('offline-http', () => {
 
     expect(rowsFrom(query('SELECT * FROM daily_expenses')).length).toBe(0)
     expect(rowsFrom(query('SELECT * FROM sync_queue')).length).toBe(0)
+  })
+
+  it('preserves the exact Idempotency-Key from initial POST attempt through offline queue and pushLocal retry', async () => {
+    ;(http.request as any).mockRejectedValueOnce(new Error('Network Error'))
+    const res = await offlineApi.post('/daily-expenses', {
+      amount: 77,
+      expense_type: 'expense',
+      category_id: 1,
+      asset_id: 1,
+      currency: 'CNY',
+      expense_date: '2026-08-13',
+    })
+    expect(res.offline).toBe(true)
+
+    const initialCall = (http.request as any).mock.calls[0]?.[0]
+    const initialKey = initialCall?.headers?.['Idempotency-Key']
+    expect(initialKey).toMatch(/^sync:daily_expenses:[0-9a-f-]{36}$/)
+
+    const q = rowsFrom(query('SELECT idempotency_key FROM sync_queue WHERE synced = 0'))
+    expect(q.length).toBe(1)
+    expect(q[0]?.idempotency_key).toBe(initialKey)
+
+    ;(http.post as any).mockResolvedValueOnce({ id: 901 })
+    await SyncEngine.getInstance().pushLocal()
+
+    const pushConfig = (http.post as any).mock.calls[0]?.[2]
+    expect(pushConfig?.headers?.['Idempotency-Key']).toBe(initialKey)
+  })
+
+  it('does not attach Idempotency-Key header on offline PUT or DELETE requests', async () => {
+    ;(http.request as any).mockRejectedValue(new Error('Network Error'))
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date) VALUES (?,?,?,?,?,?,?)',
+      [15, 1, 1, 'expense', 25, 'CNY', '2026-08-13'],
+    )
+    await offlineApi.put('/daily-expenses/15', {
+      amount: 30,
+      expense_type: 'expense',
+      category_id: 1,
+      asset_id: 1,
+      currency: 'CNY',
+      expense_date: '2026-08-13',
+    })
+    await offlineApi.delete('/daily-expenses/15')
+
+    const putCall = (http.request as any).mock.calls[0]?.[0]
+    const deleteCall = (http.request as any).mock.calls[1]?.[0]
+    expect(putCall?.headers).toBeUndefined()
+    expect(deleteCall?.headers).toBeUndefined()
+    const q = rowsFrom(query('SELECT operation, idempotency_key FROM sync_queue ORDER BY id ASC'))
+    expect(q).toEqual([
+      { operation: 'update', idempotency_key: null },
+      { operation: 'delete', idempotency_key: null },
+    ])
   })
 })

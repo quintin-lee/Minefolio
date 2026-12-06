@@ -63,8 +63,9 @@ export const useSyncStore = defineStore('sync', () => {
     operation: SyncQueueItem['operation'],
     payload: Record<string, unknown>,
     ledgerId?: number,
+    idempotencyKey?: string,
   ): void {
-    engine.enqueue(tableName, recordId, operation, payload, ledgerId)
+    engine.enqueue(tableName, recordId, operation, payload, ledgerId, idempotencyKey)
     syncFromEngine()
   }
 

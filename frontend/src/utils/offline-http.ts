@@ -9,6 +9,7 @@ export { isNetworkError }
 import { query, rowsFrom } from '@/db/local'
 import { useAuthStore } from '@/stores/auth'
 import { SyncEngine } from '@/sync/SyncEngine'
+import { generateSyncIdempotencyKey } from '@/sync/idempotency'
 import { ElMessage } from 'element-plus'
 
 /** URL 路径片段到本地 SQLite 数据库表名的映射 */
@@ -93,8 +94,14 @@ export async function offlineRequest(
     const id = extractId(url)
     const operation: 'create' | 'update' | 'delete' =
       method === 'post' ? 'create' : method === 'put' ? 'update' : 'delete'
+    const idempotencyKey = operation === 'create' ? generateSyncIdempotencyKey(table) : undefined
     try {
-      const res = await http.request<unknown>({ method, url, data })
+      const res = await http.request<unknown>({
+        method,
+        url,
+        data,
+        ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
+      })
       return res
     } catch (err: any) {
       if (isAuthError(err)) {
@@ -104,7 +111,14 @@ export async function offlineRequest(
       // 仅对网络故障下的写操作做离线落库；读操作与服务端响应错误(4xx/5xx/业务码)直接抛出
       if (method === 'get' || !isNetworkError(err)) throw err
       const recordId = id ?? (data?.id as number) ?? nextLocalId(table)
-      SyncEngine.getInstance().enqueue(table, recordId, operation, data ?? {})
+      SyncEngine.getInstance().enqueue(
+        table,
+        recordId,
+        operation,
+        data ?? {},
+        undefined,
+        idempotencyKey,
+      )
       ElMessage.success('已离线保存，联网后自动同步')
       return { offline: true, id: recordId }
     }

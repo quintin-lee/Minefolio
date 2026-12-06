@@ -658,6 +658,24 @@ test_rotation_modes_and_failures(const crypto_test_srv_t* s)
     csilk_json_free(j);
 }
 
+static void
+test_cors_preflight_idempotency_key(const crypto_test_srv_t* s)
+{
+    http_resp_t r = send_raw_http(
+        s->port,
+        "OPTIONS",
+        "/api/daily-expenses",
+        "Origin: http://localhost\r\n"
+        "Access-Control-Request-Method: POST\r\n"
+        "Access-Control-Request-Headers: Idempotency-Key, X-Ledger-Id\r\n",
+        NULL,
+        0);
+    assert(r.status == 204 || r.status == 200);
+    assert(resp_has_header_ci(&r, "Access-Control-Allow-Headers", "Idempotency-Key"));
+    assert(resp_has_header_ci(&r, "Access-Control-Allow-Headers", "X-Ledger-Id"));
+    free(r.body);
+}
+
 int
 main(void)
 {
@@ -669,6 +687,7 @@ main(void)
 
     crypto_test_srv_t srv;
     start_test_server(&srv);
+    test_cors_preflight_idempotency_key(&srv);
     test_happy_and_sse(&srv);
     test_rotation_modes_and_failures(&srv);
 

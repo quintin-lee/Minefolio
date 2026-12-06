@@ -104,7 +104,11 @@ describe('sync payload parsing', () => {
 
     expect(dailyExpensesApi.create).toHaveBeenCalledWith(
       {},
-      { headers: { 'Idempotency-Key': 'sync:daily_expenses:1' } },
+      {
+        headers: {
+          'Idempotency-Key': expect.stringMatching(/^sync:daily_expenses:[0-9a-f-]{36}$/),
+        },
+      },
     )
   })
 

@@ -40,4 +40,4 @@ Only read the guide matching the area you are modifying:
 ## Long-Term Architectural Constraints
 
 - **Market/FX single-instance only**: `exchange_rate_service.c` caches `g_rates[]` in process memory; multi-replica deployment causes valuation drift.
-- **Offline sync non-idempotent**: `SyncEngine.pushLocal()` retries may duplicate entries (`idempotency_key` is unused). Do not assume mobile writes are retry-safe.
+- **Offline sync idempotency boundary**: `transactions` and `daily_expenses` offline creates generate and persist a per-queue-item UUID `Idempotency-Key` (`sync:<table>:<uuid>`) from the initial online attempt through `SyncEngine.pushLocal()` retries; non-ledger entity tables (`accounts`, `assets`, `categories`, `tags`) still do not enforce server-side idempotency keys on `create`.

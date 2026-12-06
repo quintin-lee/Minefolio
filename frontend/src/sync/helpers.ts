@@ -1,0 +1,168 @@
+/**
+ * @file 离线同步本地 SQLite 读写与时间解析辅助函数
+ */
+
+import { persist, query, rowsFrom, run } from '@/db/local'
+import { TABLE_COLUMNS } from '@/db/schema'
+import type { SqlValue } from '@/types/mobile'
+import type { SyncOperation } from './types'
+
+/** 统一解析后端无时区后缀的 UTC 时间字符串 */
+export function parseSyncTimestamp(ts: unknown): number {
+  if (!ts || typeof ts !== 'string') return 0
+  const trimmed = ts.trim()
+  if (!trimmed) return 0
+  let normalized = trimmed
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(trimmed)) {
+    normalized = trimmed.replace(' ', 'T') + 'Z'
+  }
+  const ms = Date.parse(normalized)
+  return Number.isNaN(ms) ? 0 : ms
+}
+
+export function parsePayload(raw: unknown): Record<string, unknown> {
+  try {
+    return JSON.parse(String(raw)) as Record<string, unknown>
+  } catch {
+    return {}
+  }
+}
+
+export function parseRemotePayload(raw: unknown): Record<string, unknown> | undefined {
+  if (raw === null || raw === undefined || raw === '') return undefined
+  try {
+    return JSON.parse(String(raw)) as Record<string, unknown>
+  } catch {
+    return undefined
+  }
+}
+
+/** 递归展平分类树，确保各级子分类进入本地 SQLite 且不被差异清理误删 */
+export function flattenCategoryTree(nodes: any[]): any[] {
+  const flat: any[] = []
+  const visited = new Set<number>()
+  const visit = (items: any[]) => {
+    for (const item of items) {
+      if (!item || typeof item !== 'object') continue
+      if (item.id !== undefined && item.id !== null) {
+        const id = Number(item.id)
+        if (visited.has(id)) continue
+        visited.add(id)
+      }
+      const { children, ...rest } = item
+      flat.push(rest)
+      if (Array.isArray(children) && children.length > 0) {
+        visit(children)
+      }
+    }
+  }
+  visit(nodes)
+  return flat
+}
+
+/** 同步日常收支的本地 expense_tags 关联表 */
+export function syncLocalExpenseTags(expenseId: number, rawTags: unknown): void {
+  let tagList: unknown = rawTags
+  if (typeof tagList === 'string') {
+    try {
+      tagList = JSON.parse(tagList)
+    } catch {
+      return
+    }
+  }
+  if (!Array.isArray(tagList)) return
+  run('DELETE FROM expense_tags WHERE expense_id = ?', [expenseId])
+  for (const item of tagList) {
+    let tagId = typeof item === 'number' ? item : Number((item as any)?.id || 0)
+    if (
+      !(tagId > 0) &&
+      item &&
+      typeof item === 'object' &&
+      typeof (item as any).name === 'string'
+    ) {
+      const match = rowsFrom(
+        query('SELECT id FROM tags WHERE name = ? AND __deleted = 0 LIMIT 1', [
+          String((item as any).name),
+        ]),
+      )[0]
+      if (match?.id) tagId = Number(match.id)
+    }
+    if (tagId > 0) {
+      run('INSERT OR REPLACE INTO expense_tags (expense_id, tag_id, __deleted) VALUES (?, ?, 0)', [
+        expenseId,
+        tagId,
+      ])
+    }
+  }
+}
+
+/** 本地 sqlite upsert（用于入队时写入本地镜像） */
+export function writeLocalRow(
+  table: string,
+  operation: SyncOperation,
+  recordId: number,
+  payload: Record<string, unknown>,
+): void {
+  if (operation === 'delete') {
+    run(`UPDATE ${table} SET __deleted = 1 WHERE id = ?`, [recordId])
+    if (table === 'daily_expenses') {
+      run('UPDATE expense_tags SET __deleted = 1 WHERE expense_id = ?', [recordId])
+    }
+    persist()
+    return
+  }
+  const allowed = TABLE_COLUMNS[table]
+  const cols = Object.keys(payload).filter(
+    (k) =>
+      k !== '__deleted' &&
+      k !== 'id' &&
+      (!allowed || allowed.includes(k)) &&
+      payload[k] !== undefined,
+  )
+  if (cols.length > 0) {
+    const toSqlVal = (v: unknown): SqlValue =>
+      typeof v === 'boolean' ? (v ? 1 : 0) : (v as SqlValue)
+    const placeholders = cols.map(() => '?').join(', ')
+    const updates = cols.map((c) => `${c} = ?`).join(', ')
+    run(
+      `INSERT INTO ${table} (${cols.join(', ')}, id, __deleted) VALUES (${placeholders}, ?, 0)
+       ON CONFLICT(id) DO UPDATE SET ${updates}, __deleted = 0`,
+      [
+        ...cols.map((c) => toSqlVal(payload[c])),
+        recordId,
+        ...cols.map((c) => toSqlVal(payload[c])),
+      ],
+    )
+  }
+  if (table === 'daily_expenses' && payload.tags !== undefined) {
+    syncLocalExpenseTags(recordId, payload.tags)
+  }
+  persist()
+}
+
+/** 从远端拉取的完整记录写入本地 sqlite */
+export function upsertLocalRow(table: string, record: Record<string, unknown>): void {
+  const allowed = TABLE_COLUMNS[table]
+  const cols = Object.keys(record).filter(
+    (k) => k !== '__deleted' && (!allowed || allowed.includes(k)) && record[k] !== undefined,
+  )
+  if (cols.length > 0) {
+    const toSqlVal = (v: unknown): SqlValue =>
+      typeof v === 'boolean' ? (v ? 1 : 0) : (v as SqlValue)
+    const placeholders = cols.map(() => '?').join(', ')
+    const updates = cols.map((c) => `${c} = ?`).join(', ')
+    run(
+      `INSERT INTO ${table} (${cols.join(', ')}, __deleted) VALUES (${placeholders}, 0)
+       ON CONFLICT(id) DO UPDATE SET ${updates}, __deleted = 0`,
+      [...cols.map((c) => toSqlVal(record[c])), ...cols.map((c) => toSqlVal(record[c]))],
+    )
+  }
+  if (
+    table === 'daily_expenses' &&
+    record.tags !== undefined &&
+    record.id !== undefined &&
+    record.id !== null
+  ) {
+    syncLocalExpenseTags(Number(record.id), record.tags)
+  }
+}
