@@ -23,6 +23,7 @@ add_executable(minefolio-desktop
 )
 set_target_properties(minefolio-desktop PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+    INSTALL_RPATH "$ORIGIN/../lib"
 )
 target_include_directories(minefolio-desktop PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"

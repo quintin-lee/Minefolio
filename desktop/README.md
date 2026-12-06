@@ -64,11 +64,16 @@ Install into `~/.local`:
 ./scripts/build-desktop.sh --install-user
 ```
 
-Stage an `AppDir` for `appimagetool` / `linuxdeploy`:
+Stage an `AppDir` or build an `AppImage` locally (requires `appimagetool` on `PATH` or `APPIMAGETOOL=...`):
 ```bash
+# Stage AppDir only
 ./scripts/build-desktop.sh --appdir ./Minefolio.AppDir
-appimagetool ./Minefolio.AppDir Minefolio-x86_64.AppImage
+
+# Or build AppImage directly
+./scripts/build-desktop.sh --appimage ./Minefolio-x86_64.AppImage
 ```
+
+CI (`.github/workflows/ci.yml` `desktop-appimage` job) automatically builds `Minefolio-x86_64.AppImage` + `.sha256` on every push/PR and attaches `minefolio-desktop-<tag>-x86_64.AppImage` to GitHub Releases on `v*` tags.
 
 ## Troubleshooting (Wayland / NVIDIA)
 

@@ -6,6 +6,8 @@ backend/build-cov/
 backend/build-bench/
 backend/build-desktop/
 Minefolio.AppDir/
+*.AppImage
+*.AppImage.sha256
 backend/compile_commands.json
 backend/config/*.json
 

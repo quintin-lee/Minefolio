@@ -878,10 +878,83 @@ jobs:
           path: frontend/ios/App/build/Minefolio-iOS-unsigned.ipa
           if-no-files-found: error
 
+  desktop-appimage:
+    name: Build Linux Desktop AppImage
+    needs: [frontend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install desktop build dependencies
+        run: |
+          for f in /etc/apt/sources.list.d/*; do
+            if [ -f "$f" ] && grep -q "packages.microsoft.com" "$f"; then
+              sudo rm -f "$f"
+            fi
+          done
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends \
+            build-essential gcc-14 g++-14 cmake pkg-config patchelf desktop-file-utils file curl \
+            libuv1-dev libyaml-dev libsqlite3-dev libssl-dev libcurl4-openssl-dev zlib1g-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
+
+      - name: Build frontend SPA
+        run: |
+          npm --prefix frontend ci
+          npm --prefix frontend run build
+
+      - name: Build Linux desktop & run unit tests
+        run: |
+          CC=gcc-14 CXX=g++-14 cmake -S backend -B backend/build-desktop \
+            -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DMINEFOLIO_BUILD_DESKTOP=ON
+          JOBS=$(($(nproc) / 2)); [ "$JOBS" -lt 1 ] && JOBS=1
+          cmake --build backend/build-desktop --target minefolio-desktop test_desktop_env --parallel "$JOBS"
+          ctest --test-dir backend/build-desktop -R test_desktop_env --output-on-failure
+
+      - name: Download appimagetool
+        run: |
+          curl -fSL --retry 3 \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage \
+            -o "$RUNNER_TEMP/appimagetool"
+          chmod +x "$RUNNER_TEMP/appimagetool"
+
+      - name: Package Linux Desktop AppImage
+        run: |
+          APPIMAGETOOL="$RUNNER_TEMP/appimagetool" \
+            ./scripts/build-desktop.sh \
+            --skip-frontend \
+            --skip-build \
+            --appdir "$RUNNER_TEMP/Minefolio.AppDir" \
+            --appimage "$PWD/Minefolio-x86_64.AppImage"
+          sha256sum Minefolio-x86_64.AppImage > Minefolio-x86_64.AppImage.sha256
+
+      - name: Smoke test AppImage (extract-and-run)
+        run: |
+          APPIMAGE_EXTRACT_AND_RUN=1 ./Minefolio-x86_64.AppImage --version
+          APPIMAGE_EXTRACT_AND_RUN=1 ./Minefolio-x86_64.AppImage --help
+
+      - name: Upload Linux Desktop AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: minefolio-linux-desktop-appimage
+          path: |
+            Minefolio-x86_64.AppImage
+            Minefolio-x86_64.AppImage.sha256
+          if-no-files-found: error
+
   release:
     name: Publish GitHub Release & Assets
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [backend, frontend, docker-build, docker-build-frontend, docker-build-gateway, android-build, ios-build]
+    needs: [backend, frontend, docker-build, docker-build-frontend, docker-build-gateway, android-build, ios-build, desktop-appimage]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -900,6 +973,8 @@ jobs:
           find release-artifacts -name "*.tar.gz" -exec cp {} final-assets/ \;
           find release-artifacts -name "*.apk" -exec cp {} final-assets/minefolio-android-${{ github.ref_name }}.apk \;
           find release-artifacts -name "*.ipa" -exec cp {} final-assets/minefolio-ios-${{ github.ref_name }}-unsigned.ipa \;
+          find release-artifacts -name "*.AppImage" -exec cp {} final-assets/minefolio-desktop-${{ github.ref_name }}-x86_64.AppImage \;
+          (cd final-assets && sha256sum minefolio-desktop-${{ github.ref_name }}-x86_64.AppImage > minefolio-desktop-${{ github.ref_name }}-x86_64.AppImage.sha256)
           ls -la final-assets/
 
       - name: Create GitHub Release
@@ -927,6 +1002,7 @@ jobs:
 
             ### 📦 本次发布资产清单 (Release Assets)
             * **`minefolio-linux-x86_64.tar.gz`**：Linux x86_64 原生高性能后端二进制程序及静态资源
+            * **`minefolio-desktop-${{ github.ref_name }}-x86_64.AppImage`**：Linux x86_64 桌面端单文件应用（含 `.sha256` 校验文件，内嵌后端 + Vue SPA）
             * **`minefolio-frontend-dist.tar.gz`**：Vue 3 + TypeScript 桌面端 SPA 生产静态资源包
             * **`minefolio-android-${{ github.ref_name }}.apk`**：Android 原生移动端应用包（内嵌 SQLite WASM 纯离线引擎）
             * **`minefolio-ios-${{ github.ref_name }}-unsigned.ipa`**：iOS 移动端应用安装包（未签名测试包）
