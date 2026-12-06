@@ -348,13 +348,56 @@ resolve_xdg_app_dir(const char* env_name,
     snprintf(out, out_cap, "/tmp/minefolio");
 }
 
+static void
+resolve_icon_from_candidates(const char* exe_dir, const char* static_dir, mf_desktop_paths_t* out)
+{
+    if (!out || out->icon_path[0]) {
+        return;
+    }
+
+    char        ic1[PATH_MAX], ic2[PATH_MAX], ic3[PATH_MAX], ic4[PATH_MAX], ic5[PATH_MAX];
+    const char* icon_candidates[7];
+    int         ic = 0;
+    if (exe_dir && exe_dir[0]) {
+        if (join_path(ic1, sizeof(ic1), exe_dir, "../share/icons/hicolor/256x256/apps/minefolio.png")) {
+            icon_candidates[ic++] = ic1;
+        }
+        if (join_path(ic2, sizeof(ic2), exe_dir, "../share/icons/hicolor/192x192/apps/minefolio.png")) {
+            icon_candidates[ic++] = ic2;
+        }
+        if (join_path(ic3, sizeof(ic3), exe_dir, "../share/minefolio/minefolio.png")) {
+            icon_candidates[ic++] = ic3;
+        }
+    }
+    if (static_dir && static_dir[0] &&
+        join_path(ic4, sizeof(ic4), static_dir, "android-chrome-192x192.png")) {
+        icon_candidates[ic++] = ic4;
+    }
+    if (exe_dir && exe_dir[0] &&
+        join_path(ic5, sizeof(ic5), exe_dir, "../../frontend/public/android-chrome-192x192.png")) {
+        icon_candidates[ic++] = ic5;
+    }
+    icon_candidates[ic++] = "./frontend/public/android-chrome-192x192.png";
+
+    for (int i = 0; i < ic; i++) {
+        if (is_readable_file(icon_candidates[i])) {
+            char resolved_icon[PATH_MAX];
+            if (realpath(icon_candidates[i], resolved_icon)) {
+                snprintf(out->icon_path, sizeof(out->icon_path), "%s", resolved_icon);
+            } else {
+                snprintf(out->icon_path, sizeof(out->icon_path), "%s", icon_candidates[i]);
+            }
+            break;
+        }
+    }
+}
+
 int
-mf_desktop_resolve_paths(const char*         exe_path,
-                         const char*         override_data_dir,
-                         const char*         override_static_dir,
-                         mf_desktop_paths_t* out,
-                         char*               err_buf,
-                         size_t              err_cap)
+mf_desktop_resolve_user_dirs(const char*         exe_path,
+                             const char*         override_data_dir,
+                             mf_desktop_paths_t* out,
+                             char*               err_buf,
+                             size_t              err_cap)
 {
     if (!out) {
         set_err(err_buf, err_cap, "Output paths struct is NULL");
@@ -380,6 +423,25 @@ mf_desktop_resolve_paths(const char*         exe_path,
     if (!join_path(out->db_path, sizeof(out->db_path), out->data_dir, "minefolio.db") ||
         !join_path(out->secret_path, sizeof(out->secret_path), out->config_dir, "jwt.secret")) {
         set_err(err_buf, err_cap, "Desktop data/config path exceeds PATH_MAX");
+        return -1;
+    }
+
+    char exe_dir[PATH_MAX];
+    resolve_exe_dir(exe_path, exe_dir, sizeof(exe_dir));
+    resolve_icon_from_candidates(exe_dir, NULL, out);
+
+    return 0;
+}
+
+int
+mf_desktop_resolve_paths(const char*         exe_path,
+                         const char*         override_data_dir,
+                         const char*         override_static_dir,
+                         mf_desktop_paths_t* out,
+                         char*               err_buf,
+                         size_t              err_cap)
+{
+    if (mf_desktop_resolve_user_dirs(exe_path, override_data_dir, out, err_buf, err_cap) != 0) {
         return -1;
     }
 
@@ -459,38 +521,8 @@ mf_desktop_resolve_paths(const char*         exe_path,
         return -1;
     }
 
-    /* Resolve optional window/tray PNG icon */
-    char        ic1[PATH_MAX], ic2[PATH_MAX], ic3[PATH_MAX], ic4[PATH_MAX], ic5[PATH_MAX];
-    const char* icon_candidates[7];
-    int         ic = 0;
-    if (join_path(ic1, sizeof(ic1), exe_dir, "../share/icons/hicolor/256x256/apps/minefolio.png")) {
-        icon_candidates[ic++] = ic1;
-    }
-    if (join_path(ic2, sizeof(ic2), exe_dir, "../share/icons/hicolor/192x192/apps/minefolio.png")) {
-        icon_candidates[ic++] = ic2;
-    }
-    if (join_path(ic3, sizeof(ic3), exe_dir, "../share/minefolio/minefolio.png")) {
-        icon_candidates[ic++] = ic3;
-    }
-    if (join_path(ic4, sizeof(ic4), out->static_dir, "android-chrome-192x192.png")) {
-        icon_candidates[ic++] = ic4;
-    }
-    if (join_path(ic5, sizeof(ic5), exe_dir, "../../frontend/public/android-chrome-192x192.png")) {
-        icon_candidates[ic++] = ic5;
-    }
-    icon_candidates[ic++] = "./frontend/public/android-chrome-192x192.png";
-
-    for (int i = 0; i < ic; i++) {
-        if (is_readable_file(icon_candidates[i])) {
-            char resolved_icon[PATH_MAX];
-            if (realpath(icon_candidates[i], resolved_icon)) {
-                snprintf(out->icon_path, sizeof(out->icon_path), "%s", resolved_icon);
-            } else {
-                snprintf(out->icon_path, sizeof(out->icon_path), "%s", icon_candidates[i]);
-            }
-            break;
-        }
-    }
+    /* Refine optional window/tray PNG icon with static_dir if not yet found */
+    resolve_icon_from_candidates(exe_dir, out->static_dir, out);
 
     return 0;
 }

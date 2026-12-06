@@ -5,6 +5,8 @@ pkg_check_modules(APPINDICATOR QUIET IMPORTED_TARGET ayatana-appindicator3-0.1)
 
 add_library(minefolio_desktop_env STATIC
     src/desktop_env.c
+    src/desktop_config.c
+    src/setup_page.c
 )
 target_include_directories(minefolio_desktop_env PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -76,6 +78,24 @@ target_link_libraries(test_desktop_env PRIVATE
 )
 add_dependencies(test_desktop_env copy_assets)
 add_test(NAME test_desktop_env COMMAND test_desktop_env)
+
+add_executable(test_desktop_config
+    tests/test_desktop_config.c
+)
+set_target_properties(test_desktop_config PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+target_include_directories(test_desktop_config PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+target_compile_definitions(test_desktop_config PRIVATE _GNU_SOURCE)
+target_compile_options(test_desktop_config PRIVATE
+    -Wall -Wextra -Wno-unused-parameter -UNDEBUG
+)
+target_link_libraries(test_desktop_config PRIVATE
+    minefolio_desktop_env
+)
+add_test(NAME test_desktop_config COMMAND test_desktop_config)
 
 include(GNUInstallDirs)
 install(TARGETS minefolio-desktop

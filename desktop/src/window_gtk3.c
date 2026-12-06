@@ -1,4 +1,6 @@
 #include "window.h"
+#include "desktop_config.h"
+#include "setup_page.h"
 
 #include <gdk/gdkkeysyms.h>
 #include <gtk/gtk.h>
@@ -14,13 +16,15 @@
 typedef struct {
     mf_desktop_window_config_t* cfg;
     mf_desktop_startup_fn       on_startup;
+    mf_desktop_switch_mode_fn   on_switch_mode;
     mf_desktop_shutdown_fn      on_shutdown;
     void*                       user_data;
 
     GtkApplication* app;
     GtkWidget*      window;
     WebKitWebView*  webview;
-    char            origin[128];
+    char            origin[512];
+    bool            showing_internal_page;
     bool            startup_done;
     bool            startup_failed;
     bool            quitting;
@@ -33,27 +37,31 @@ typedef struct {
 } mf_gtk_state_t;
 
 static void
-extract_origin(const char* url, char* out, size_t out_cap)
+update_origin_from_cfg(mf_gtk_state_t* st)
 {
-    if (!url || !url[0] || out_cap == 0) {
-        if (out_cap > 0) {
-            out[0] = '\0';
-        }
+    if (!st || !st->cfg) {
         return;
     }
-    const char* scheme_end = strstr(url, "://");
-    if (!scheme_end) {
-        snprintf(out, out_cap, "%s", url);
+    mf_desktop_extract_origin(st->cfg->url, st->origin, sizeof(st->origin));
+}
+
+static void
+load_setup_page(mf_gtk_state_t* st, const char* notice)
+{
+    if (!st || !st->webview) {
         return;
     }
-    const char* host_start = scheme_end + 3;
-    const char* path_start = strchr(host_start, '/');
-    size_t      len = path_start ? (size_t)(path_start - url) : strlen(url);
-    if (len >= out_cap) {
-        len = out_cap - 1;
+    const char* current_url = st->cfg->saved_remote_url[0]
+                                  ? st->cfg->saved_remote_url
+                                  : ((st->cfg->mode == MF_DESKTOP_MODE_REMOTE) ? st->cfg->url : "");
+    char* html = mf_desktop_render_setup_html(
+        (mf_desktop_mode_t)st->cfg->mode, current_url, notice);
+    if (!html) {
+        return;
     }
-    memcpy(out, url, len);
-    out[len] = '\0';
+    st->showing_internal_page = true;
+    webkit_web_view_load_html(st->webview, html, "about:blank");
+    free(html);
 }
 
 static bool
@@ -65,9 +73,7 @@ is_local_origin_uri(const mf_gtk_state_t* st, const char* uri)
     if (!st->origin[0]) {
         return false;
     }
-    size_t olen = strlen(st->origin);
-    return strncmp(uri, st->origin, olen) == 0 &&
-           (uri[olen] == '\0' || uri[olen] == '/' || uri[olen] == '?' || uri[olen] == '#');
+    return mf_desktop_is_same_origin(st->origin, uri);
 }
 
 static void
@@ -164,9 +170,14 @@ decide_policy_cb(WebKitWebView*           webview,
         return FALSE;
     }
 
+    if (st->showing_internal_page && strcmp(uri, "about:blank") == 0) {
+        return FALSE;
+    }
+
     bool is_http = g_str_has_prefix(uri, "http://") || g_str_has_prefix(uri, "https://");
     if (decision_type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) {
         if (is_local_origin_uri(st, uri)) {
+            st->showing_internal_page = false;
             webkit_web_view_load_uri(webview, uri);
         } else if (is_http) {
             open_external_uri(st, uri);
@@ -194,6 +205,7 @@ create_web_view_cb(WebKitWebView*          webview,
     const gchar*      uri = req ? webkit_uri_request_get_uri(req) : NULL;
     if (uri && uri[0]) {
         if (is_local_origin_uri(st, uri)) {
+            st->showing_internal_page = false;
             webkit_web_view_load_uri(webview, uri);
         } else if (g_str_has_prefix(uri, "http://") || g_str_has_prefix(uri, "https://")) {
             open_external_uri(st, uri);
@@ -211,38 +223,87 @@ load_failed_cb(WebKitWebView*  webview,
 {
     (void)load_event;
     mf_gtk_state_t* st = (mf_gtk_state_t*)user_data;
-    gchar*          escaped_uri = g_markup_escape_text(failing_uri ? failing_uri : "", -1);
-    gchar*          escaped_err =
-        g_markup_escape_text((error && error->message) ? error->message : "Unknown error", -1);
-    gchar* escaped_home = g_markup_escape_text(st->cfg->url, -1);
+    const char*     reason = (error && error->message) ? error->message : "Unknown error";
+    const char*     target = (failing_uri && failing_uri[0]) ? failing_uri : st->cfg->url;
 
-    gchar* html = g_strdup_printf(
-        "<!DOCTYPE html><html><head><meta charset='utf-8'>"
-        "<style>"
-        "body{font-family:system-ui,sans-serif;background:#1e222a;color:#eceff4;"
-        "display:flex;align-items:center;justify-content:center;height:100vh;margin:0;}"
-        ".card{background:#2e3440;border:1px solid #4c566a;border-radius:12px;"
-        "padding:28px 32px;max-width:520px;box-shadow:0 8px 24px rgba(0,0,0,.35);}"
-        "h2{margin:0 0 10px;font-size:20px;color:#ebcb8b;}"
-        "p{margin:8px 0;color:#d8dee9;line-height:1.5;word-break:break-word;}"
-        "button{margin-top:16px;padding:9px 18px;border:0;border-radius:8px;"
-        "background:#81a1c1;color:#1e222a;font-weight:600;cursor:pointer;}"
-        "</style></head><body><div class='card'>"
-        "<h2>Minefolio Failed to Load</h2>"
-        "<p><strong>URL:</strong> %s</p>"
-        "<p><strong>Reason:</strong> %s</p>"
-        "<button onclick=\"location.href='%s'\">Reload</button>"
-        "</div></body></html>",
-        escaped_uri,
-        escaped_err,
-        escaped_home);
+    char* html = mf_desktop_render_offline_html(
+        target, reason, (mf_desktop_mode_t)st->cfg->mode);
+    if (!html) {
+        return FALSE;
+    }
 
-    webkit_web_view_load_html(webview, html, st->cfg->url);
-    g_free(html);
-    g_free(escaped_uri);
-    g_free(escaped_err);
-    g_free(escaped_home);
+    st->showing_internal_page = true;
+    webkit_web_view_load_html(webview, html, "about:blank");
+    free(html);
     return TRUE;
+}
+
+static void
+script_message_cb(WebKitUserContentManager* manager,
+                  WebKitJavascriptResult*   js_result,
+                  gpointer                  user_data)
+{
+    (void)manager;
+    mf_gtk_state_t* st = (mf_gtk_state_t*)user_data;
+    if (!st || !st->showing_internal_page || !js_result) {
+        return;
+    }
+
+    JSCValue* val = webkit_javascript_result_get_js_value(js_result);
+    if (!val || !jsc_value_is_string(val)) {
+        return;
+    }
+
+    gchar* msg = jsc_value_to_string(val);
+    if (!msg) {
+        return;
+    }
+
+    if (strcmp(msg, "open_setup") == 0) {
+        load_setup_page(st, NULL);
+    } else if (strcmp(msg, "retry") == 0) {
+        if (st->cfg->url[0]) {
+            st->showing_internal_page = false;
+            webkit_web_view_load_uri(st->webview, st->cfg->url);
+        } else {
+            load_setup_page(st, NULL);
+        }
+    } else if (strcmp(msg, "use_local") == 0) {
+        if (st->on_switch_mode) {
+            char err_buf[512] = {0};
+            if (st->on_switch_mode(st->user_data,
+                                   MF_DESKTOP_MODE_LOCAL,
+                                   NULL,
+                                   st->cfg,
+                                   err_buf,
+                                   sizeof(err_buf)) == 0) {
+                update_origin_from_cfg(st);
+                st->showing_internal_page = false;
+                webkit_web_view_load_uri(st->webview, st->cfg->url);
+            } else {
+                load_setup_page(st, err_buf[0] ? err_buf : "切换至本地内置服务失败");
+            }
+        }
+    } else if (strncmp(msg, "save_remote:", 12) == 0) {
+        const char* url = msg + 12;
+        if (st->on_switch_mode) {
+            char err_buf[512] = {0};
+            if (st->on_switch_mode(st->user_data,
+                                   MF_DESKTOP_MODE_REMOTE,
+                                   url,
+                                   st->cfg,
+                                   err_buf,
+                                   sizeof(err_buf)) == 0) {
+                update_origin_from_cfg(st);
+                st->showing_internal_page = false;
+                webkit_web_view_load_uri(st->webview, st->cfg->url);
+            } else {
+                load_setup_page(st, err_buf[0] ? err_buf : "无效的服务端地址");
+            }
+        }
+    }
+
+    g_free(msg);
 }
 
 static gboolean
@@ -253,8 +314,17 @@ key_press_cb(GtkWidget* widget, GdkEventKey* event, gpointer user_data)
     guint           mods = event->state & gtk_accelerator_get_default_mod_mask();
     guint           key = event->keyval;
 
+    if ((mods & GDK_CONTROL_MASK) && (mods & GDK_SHIFT_MASK) &&
+        (key == GDK_KEY_s || key == GDK_KEY_S)) {
+        load_setup_page(st, NULL);
+        return TRUE;
+    }
     if (key == GDK_KEY_F5 || ((mods & GDK_CONTROL_MASK) && (key == GDK_KEY_r || key == GDK_KEY_R))) {
-        webkit_web_view_reload(st->webview);
+        if (!st->showing_internal_page && st->cfg->url[0]) {
+            webkit_web_view_reload(st->webview);
+        } else {
+            load_setup_page(st, NULL);
+        }
         return TRUE;
     }
     if ((mods & GDK_CONTROL_MASK) && (key == GDK_KEY_q || key == GDK_KEY_Q)) {
@@ -325,11 +395,25 @@ tray_toggle_cb(GtkMenuItem* item, gpointer user_data)
 }
 
 static void
+tray_switch_mode_cb(GtkMenuItem* item, gpointer user_data)
+{
+    (void)item;
+    mf_gtk_state_t* st = (mf_gtk_state_t*)user_data;
+    if (st->window) {
+        gtk_widget_show_all(st->window);
+        gtk_window_present(GTK_WINDOW(st->window));
+    }
+    load_setup_page(st, NULL);
+}
+
+static void
 tray_open_browser_cb(GtkMenuItem* item, gpointer user_data)
 {
     (void)item;
     mf_gtk_state_t* st = (mf_gtk_state_t*)user_data;
-    open_external_uri(st, st->cfg->url);
+    if (st->cfg->url[0]) {
+        open_external_uri(st, st->cfg->url);
+    }
 }
 
 static void
@@ -358,15 +442,18 @@ setup_tray_indicator(mf_gtk_state_t* st)
 
     GtkWidget* menu = gtk_menu_new();
     GtkWidget* item_show = gtk_menu_item_new_with_label("Show / Hide Minefolio");
+    GtkWidget* item_switch = gtk_menu_item_new_with_label("Switch Mode / Server...");
     GtkWidget* item_browser = gtk_menu_item_new_with_label("Open in Browser");
     GtkWidget* item_sep = gtk_separator_menu_item_new();
     GtkWidget* item_quit = gtk_menu_item_new_with_label("Quit");
 
     g_signal_connect(item_show, "activate", G_CALLBACK(tray_toggle_cb), st);
+    g_signal_connect(item_switch, "activate", G_CALLBACK(tray_switch_mode_cb), st);
     g_signal_connect(item_browser, "activate", G_CALLBACK(tray_open_browser_cb), st);
     g_signal_connect(item_quit, "activate", G_CALLBACK(tray_quit_cb), st);
 
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), item_show);
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item_switch);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), item_browser);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), item_sep);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), item_quit);
@@ -407,7 +494,7 @@ app_startup_cb(GApplication* app, gpointer user_data)
         }
     }
     st->startup_done = true;
-    extract_origin(st->cfg->url, st->origin, sizeof(st->origin));
+    update_origin_from_cfg(st);
 }
 
 static void
@@ -462,7 +549,16 @@ app_activate_cb(GApplication* app, gpointer user_data)
 
     g_signal_connect(web_ctx, "download-started", G_CALLBACK(download_started_cb), st);
 
-    GtkWidget* webview_widget = webkit_web_view_new_with_context(web_ctx);
+    WebKitUserContentManager* ucm = webkit_user_content_manager_new();
+    webkit_user_content_manager_register_script_message_handler(ucm, "minefolioDesktop");
+    g_signal_connect(ucm,
+                     "script-message-received::minefolioDesktop",
+                     G_CALLBACK(script_message_cb),
+                     st);
+
+    GtkWidget* webview_widget = GTK_WIDGET(g_object_new(
+        WEBKIT_TYPE_WEB_VIEW, "web-context", web_ctx, "user-content-manager", ucm, NULL));
+    g_object_unref(ucm);
     g_object_unref(web_ctx);
     WebKitWebView* webview = WEBKIT_WEB_VIEW(webview_widget);
 
@@ -488,7 +584,12 @@ app_activate_cb(GApplication* app, gpointer user_data)
     }
 #endif
 
-    webkit_web_view_load_uri(webview, st->cfg->url);
+    if (st->cfg->start_in_setup || !st->cfg->url[0]) {
+        load_setup_page(st, st->cfg->setup_notice[0] ? st->cfg->setup_notice : NULL);
+    } else {
+        st->showing_internal_page = false;
+        webkit_web_view_load_uri(webview, st->cfg->url);
+    }
     gtk_widget_show_all(window);
     gtk_window_present(GTK_WINDOW(window));
 }
@@ -514,6 +615,7 @@ mf_desktop_run_gui(int                         argc,
                    char**                      argv,
                    mf_desktop_window_config_t* cfg,
                    mf_desktop_startup_fn       on_startup,
+                   mf_desktop_switch_mode_fn   on_switch_mode,
                    mf_desktop_shutdown_fn      on_shutdown,
                    void*                       user_data)
 {
@@ -525,6 +627,7 @@ mf_desktop_run_gui(int                         argc,
     memset(&st, 0, sizeof(st));
     st.cfg = cfg;
     st.on_startup = on_startup;
+    st.on_switch_mode = on_switch_mode;
     st.on_shutdown = on_shutdown;
     st.user_data = user_data;
 

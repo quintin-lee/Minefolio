@@ -1,10 +1,11 @@
 # Minefolio Linux Desktop
 
-Native Linux desktop client powered by **GTK 3 + WebKitGTK 4.1** and the in-process **C23 `minefolio_core` / `csilk`** engine.
+Native Linux desktop client powered by **GTK 3 + WebKitGTK 4.1**, supporting **dual running modes**:
 
-- Single process, zero external reverse proxy: binds `127.0.0.1` only (`loopback_only` guard) and serves both `/api/*` and the Vue 3 SPA (`frontend/dist`).
-- Stores data in XDG standard directories (`~/.local/share/minefolio/minefolio.db`, `~/.config/minefolio/jwt.secret`, `~/.cache/minefolio/webkit`).
-- Single-instance via `GtkApplication` (`io.minefolio.Desktop`), native save dialogs for CSV/backup exports, external link handoff, keyboard shortcuts, and optional Ayatana AppIndicator system tray.
+- **Local Embedded Mode (`--local`, default)**: Single-process in-process **C23 `minefolio_core` / `csilk`** engine, zero external reverse proxy, binds `127.0.0.1` only (`loopback_only` guard) and serves both `/api/*` and the Vue 3 SPA (`frontend/dist`).
+- **Remote Server Mode (`--url <URL>` or via setup switcher)**: Thin client connecting directly to any self-hosted Minefolio server (local Docker, LAN NAS, or HTTPS reverse proxy).
+- Stores data & config in XDG standard directories (`~/.local/share/minefolio/minefolio.db`, `~/.config/minefolio/desktop.ini`, `~/.config/minefolio/jwt.secret`, `~/.cache/minefolio/webkit`).
+- Single-instance via `GtkApplication` (`io.minefolio.Desktop`), native save dialogs for CSV/backup exports, external link handoff, `Ctrl+Shift+S` mode/server switcher, keyboard shortcuts, and optional Ayatana AppIndicator system tray.
 
 ## System Dependencies
 
@@ -44,18 +45,26 @@ cmake -S backend -B backend/build-desktop -G "Unix Makefiles" \
 ## CLI Options & Shortcuts
 
 ```text
---port <N>           Preferred loopback port (default: 18480)
+--local              Launch in local embedded engine mode
+--url <URL>          Connect directly to remote Minefolio server (http:// or https://)
+--config <PATH>      Override desktop.ini configuration file path
+--reset-server       Open mode & server setup page on launch
+--port <N>           Preferred local loopback port (default: 18480)
 --data-dir <PATH>    Override SQLite & runtime data directory
 --static-dir <PATH>  Override frontend dist directory
 --devtools           Enable WebKit Inspector (F12)
 --minimize-to-tray   Hide to system tray on window close
 --version            Print version and exit
+--help, -h           Show this help message
 ```
 
+- `Ctrl+Shift+S`: Open mode & server setup / switch between Local Embedded and Remote Server
 - `F5` / `Ctrl+R`: Reload
 - `Ctrl++` / `Ctrl+-` / `Ctrl+0`: Zoom in / out / reset
 - `F12`: Open WebKit Inspector (requires `--devtools`)
 - `Ctrl+Q`: Quit (exits cleanly even in tray mode and checkpoints SQLite WAL)
+
+Environment variables: `MINEFOLIO_SERVER_URL` (overrides URL & switches to remote mode), `MINEFOLIO_DESKTOP_PORT`, `MINEFOLIO_DESKTOP_DEVTOOLS`, `MINEFOLIO_DESKTOP_TRAY`.
 
 ## Install & AppImage Packaging
 
