@@ -38,7 +38,7 @@ usage() {
   E2E_ADMIN_USER        首次初始化的管理员名（默认 admin）
   E2E_ADMIN_PASSWORD    管理员密码（默认 12345678，与 e2e/global-setup.ts 一致）
   E2E_ALLOW_MOCK_LOGIN  已初始化但凭据不符时，允许继续跑 E2E（global-setup 走 mock 兜底）
-  MINEFOLIO_VERSION     compose 拉取的镜像 tag（由 .env 读取，默认 1.6.0）
+  MINEFOLIO_VERSION     compose 拉取的镜像 tag（由 .env 读取，默认 1.6.1）
 
 退出码:
   0   E2E 通过

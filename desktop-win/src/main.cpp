@@ -18,7 +18,7 @@
 #include <vector>
 
 #ifndef MINEFOLIO_VERSION
-#define MINEFOLIO_VERSION "1.6.0"
+#define MINEFOLIO_VERSION "1.6.1"
 #endif
 
 namespace {

@@ -11,6 +11,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.6.1] - 2026-12-06
+
+### Added
+- **Linux Desktop Client**: GTK3 + WebKitGTK native desktop shell with embedded backend + Vue SPA, packaged as single-file AppImage via `scripts/build-desktop.sh`.
+- **Windows Desktop Client**: Win32 + Edge WebView2 thin client shell with Inno Setup installer and portable zip packaging; cross-platform config and setup page.
+- **CI Packaging & Release Assets**: Linux AppImage and Windows desktop zip/installer built in CI and attached to GitHub Releases.
+
+### Changed
+- **Embedded Server Bootstrap**: extracted reusable bootstrap from `main` for desktop clients.
+
+### Fixed
+- **Windows WebView2 Headers**: header include fixes for the Win32 WebView2 client.
+- **Linux AppImage CMake Install Component**: packaging component fixes.
+- **Desktop SPA Keep-Alive**: SPA files served synchronously to preserve HTTP keep-alive.
+
+### Tests
+- Unit and embedded-server tests for the Linux desktop client.
+
+### Version Bump
+- Synchronized version to `1.6.1` across backend, frontend, Windows desktop resources, Compose manifests, and documentation.
+
+---
+
 ## [1.6.0] - 2026-12-06
 
 ### Added
