@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Minefolio
+Comment=Self-hosted personal finance & investment tracker
+Exec=minefolio-desktop
+Icon=minefolio
+Terminal=false
+Categories=Office;Finance;
+StartupNotify=true
+StartupWMClass=minefolio-desktop

@@ -4,6 +4,8 @@ backend/build/
 backend/build-asan/
 backend/build-cov/
 backend/build-bench/
+backend/build-desktop/
+Minefolio.AppDir/
 backend/compile_commands.json
 backend/config/*.json
 
