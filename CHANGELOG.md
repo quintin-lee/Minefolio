@@ -11,6 +11,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.6.0] - 2026-12-06
+
+### Added
+- **Full-API Hybrid Payload Encryption**: RSA-OAEP encrypted payload channel with per-frame AES-GCM SSE streaming (backend middleware + axios client + pure-TS `aes-gcm` module); TLS 1.3 template, Android cleartext ban, and end-to-end encryption E2E.
+- **UI/UX Refresh (Private-Wealth Editorial Theme)**: warm editorial tokens, local fonts, gold logo, login page framed centerpiece, card grid skeletons, unified `EmptyState`, route transition & count-up animations; mobile EmptyState/skeletons/tabular mono numerals aligned.
+- **Contract Gates & Coverage Provenance**: local `verify.sh` now enforces the full `CONTRACT_GATES` set (DB/migration contracts, E2E manifests, flaky registry, <800-line ratchet, local/CI parity); coverage runs stamped with commit SHA + source fingerprint; `diff_coverage_gate.sh` rejects stale reports.
+
+### Changed
+- **Frontend Node 20 → 22** to match gateway job; public-key fetch timeout added and mocked in `http` test.
+- **PageHeader / View Refactors**: dropped duplicate desktop page headers on AI, system, and core finance views; titleless mode in `PageHeader`; build bundles moved to `/static` so `/assets` routes survive refresh.
+- **Core API Request Parsing**: all API request body parsing routed through `mf_bind_json`.
+- **Core Coverage**: closed 10 uncovered functions in financial core with unit tests.
+- **Documentation**: verified/coverage/flaky policies documented; `docs/architecture.md` version header synced to `v1.6.0`.
+- **Version Bump**: Synchronized version to `1.6.0` across backend, frontend, Android (`versionCode` 10 → 11), Compose manifests, tests, and documentation.
+
+### Fixed
+- **Coverage Gate Node 22 Compatibility**: format reporter and Node-version gate now pass on Node 22.
+- **Flaky Test Retries**: flaky tests in CI retried and tracked in flaky registry; orphan/unexecuted Playwright specs guarded.
+
+---
+
 ## [1.5.1] - 2026-11-30
 
 ### Added
