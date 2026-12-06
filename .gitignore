@@ -8,6 +8,9 @@ backend/build-desktop/
 Minefolio.AppDir/
 *.AppImage
 *.AppImage.sha256
+desktop-win/build/
+desktop-win/third_party/
+desktop-win/dist/
 backend/compile_commands.json
 backend/config/*.json
 
