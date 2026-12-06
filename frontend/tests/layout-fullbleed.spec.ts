@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const routerSource = readFileSync(resolve(process.cwd(), 'src/router/index.ts'), 'utf8')
-const layoutSource = readFileSync(resolve(process.cwd(), 'src/views/Layout.vue'), 'utf8')
+const layoutSource =
+  readFileSync(resolve(process.cwd(), 'src/views/Layout.vue'), 'utf8') +
+  readFileSync(resolve(process.cwd(), 'src/styles/layout.css'), 'utf8')
 
 describe('Layout full-bleed support', () => {
   it('configures fullBleed meta flag for /chat route in router', () => {

@@ -102,8 +102,12 @@ list(FILTER LIB_SOURCES EXCLUDE REGEX "src/main.c$")
 
 find_package(CURL REQUIRED)
 
-# decimal.c 的 __int128 定点数实现为故意设计，按文件豁免 -Wpedantic（头文件内另有 pragma 意图声明）
-set_source_files_properties(src/core/financial/decimal.c PROPERTIES COMPILE_OPTIONS -Wno-pedantic)
+# decimal.c / decimal_parse.c 的 __int128 定点数实现为故意设计，按文件豁免 -Wpedantic（头文件内另有 pragma 意图声明）
+set_source_files_properties(
+    src/core/financial/decimal.c
+    src/core/financial/decimal_parse.c
+    PROPERTIES COMPILE_OPTIONS -Wno-pedantic
+)
 
 add_library(minefolio_core STATIC ${LIB_SOURCES})
 target_include_directories(minefolio_core PUBLIC
@@ -243,6 +247,7 @@ enable_testing()
 set(FINANCIAL_CORE_SOURCES
     src/core/financial/currency.c
     src/core/financial/decimal.c
+    src/core/financial/decimal_parse.c
     src/core/financial/money.c
     src/core/financial/quantity.c
     src/core/financial/price.c
@@ -392,6 +397,7 @@ add_test(NAME test_domain_skill COMMAND test_domain_skill)
 set(CORE_FINANCIAL_SRCS
     src/core/financial/currency.c
     src/core/financial/decimal.c
+    src/core/financial/decimal_parse.c
     src/core/financial/money.c
     src/core/financial/price.c
     src/core/financial/quantity.c
@@ -695,4 +701,3 @@ option(MINEFOLIO_BUILD_DESKTOP "Build Linux desktop application (GTK3 + WebKitGT
 if(MINEFOLIO_BUILD_DESKTOP)
     add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../desktop" "${CMAKE_BINARY_DIR}/desktop")
 endif()
-

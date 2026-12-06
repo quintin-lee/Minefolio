@@ -7,7 +7,7 @@ const read = (rel: string) => readFileSync(resolve(process.cwd(), rel), 'utf-8')
 
 describe('layout and scrolling audit fixes', () => {
   it('compacts sidebar vertical rhythm in Layout.vue so 17 menu items fit cleanly in 900px', () => {
-    const layout = read('src/views/Layout.vue')
+    const layout = read('src/views/Layout.vue') + read('src/styles/layout.css')
     expect(layout).toMatch(/\.logo\s*\{[\s\S]*?height:\s*64px;/)
     expect(layout).toMatch(/\.sidebar-menu\s*\{[\s\S]*?padding:\s*8px 8px;/)
     expect(layout).toMatch(/\.nav-group-label\s*\{[\s\S]*?padding:\s*10px 12px 4px;/)
@@ -18,7 +18,7 @@ describe('layout and scrolling audit fixes', () => {
   })
 
   it('makes main container scrollbars explicitly visible across Layout.vue and index.css', () => {
-    const layout = read('src/views/Layout.vue')
+    const layout = read('src/views/Layout.vue') + read('src/styles/layout.css')
     expect(layout).toMatch(
       /\.main\s*\{[\s\S]*?overflow-y:\s*auto;[\s\S]*?scrollbar-gutter:\s*stable;[\s\S]*?scrollbar-width:\s*thin;/,
     )

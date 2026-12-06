@@ -56,9 +56,13 @@ describe('frontend layout optimization', () => {
       'src/views/NotFound.vue',
       'src/views-mobile/LoginMobile.vue',
     ]) {
-      expect(readSrc(file)).toContain('100dvh')
+      const extraCss = file === 'src/views/Layout.vue' ? readSrc('src/styles/layout.css') : ''
+      expect(readSrc(file) + extraCss).toContain('100dvh')
     }
-    expect(readSrc('src/components/settings/UserManagement.vue')).toContain('100dvh')
+    expect(
+      readSrc('src/components/settings/UserManagement.vue') +
+        readSrc('src/styles/user-management.css'),
+    ).toContain('100dvh')
 
     const mcpDrawer = readSrc('src/components/mcp/McpToolsDrawer.vue')
     expect(mcpDrawer).not.toContain('calc(100vh - 240px)')
@@ -84,7 +88,7 @@ describe('frontend layout optimization', () => {
   })
 
   it('polishes Layout.vue with single active indicator, collapsed dividers, and ultrawide max-width', () => {
-    const layout = readSrc('src/views/Layout.vue')
+    const layout = readSrc('src/views/Layout.vue') + readSrc('src/styles/layout.css')
     expect(layout).not.toContain('is-active)::after')
     expect(layout).toMatch(/\.aside\.is-collapsed\s+\.nav-group-label\s*\{/)
     expect(layout).toMatch(
@@ -152,7 +156,7 @@ describe('frontend layout optimization', () => {
   })
 
   it('centers floating batch bars relative to Layout sidebar width and uses centralized tokens', () => {
-    const layout = readSrc('src/views/Layout.vue')
+    const layout = readSrc('src/views/Layout.vue') + readSrc('src/styles/layout.css')
     expect(layout).toContain('--mf-sidebar-width: 260px;')
     expect(layout).toContain('--mf-sidebar-width: 64px;')
 
