@@ -1,0 +1,55 @@
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(GTK3 REQUIRED IMPORTED_TARGET gtk+-3.0)
+pkg_check_modules(WEBKIT2GTK REQUIRED IMPORTED_TARGET webkit2gtk-4.1)
+pkg_check_modules(APPINDICATOR QUIET IMPORTED_TARGET ayatana-appindicator3-0.1)
+
+add_library(minefolio_desktop_env STATIC
+    src/desktop_env.c
+)
+target_include_directories(minefolio_desktop_env PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+target_compile_definitions(minefolio_desktop_env PUBLIC _GNU_SOURCE)
+target_compile_options(minefolio_desktop_env PRIVATE
+    -Wall -Wextra -Wno-unused-parameter
+    -fstack-protector-strong -Wformat -Wformat-security
+)
+target_link_libraries(minefolio_desktop_env PUBLIC crypto)
+
+add_executable(minefolio-desktop
+    src/main.c
+    src/embedded_server.c
+    src/window_gtk3.c
+)
+set_target_properties(minefolio-desktop PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+)
+target_include_directories(minefolio-desktop PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+target_compile_definitions(minefolio-desktop PRIVATE
+    _GNU_SOURCE
+    MINEFOLIO_VERSION="${PROJECT_VERSION}"
+)
+if(APPINDICATOR_FOUND)
+    target_compile_definitions(minefolio-desktop PRIVATE MINEFOLIO_HAVE_APPINDICATOR=1)
+endif()
+target_compile_options(minefolio-desktop PRIVATE
+    -Wall -Wextra -Wno-unused-parameter
+    -fstack-protector-strong -Wformat -Wformat-security
+    $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=2>
+)
+if(UNIX AND NOT APPLE)
+    target_link_options(minefolio-desktop PRIVATE -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack)
+endif()
+target_link_libraries(minefolio-desktop PRIVATE
+    minefolio_desktop_env
+    minefolio_core
+    PkgConfig::GTK3
+    PkgConfig::WEBKIT2GTK
+    pthread
+)
+if(APPINDICATOR_FOUND)
+    target_link_libraries(minefolio-desktop PRIVATE PkgConfig::APPINDICATOR)
+endif()
+add_dependencies(minefolio-desktop copy_assets)

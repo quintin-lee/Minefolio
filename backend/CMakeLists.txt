@@ -682,3 +682,11 @@ if(MINEFOLIO_BUILD_BENCHMARKS)
     target_link_libraries(bench_ledger_math PRIVATE minefolio_core m)
 endif()
 
+# ==========================================
+# Linux Desktop Client (opt-in; GTK3 + WebKitGTK 4.1)
+# ==========================================
+option(MINEFOLIO_BUILD_DESKTOP "Build Linux desktop application (GTK3 + WebKitGTK)" OFF)
+if(MINEFOLIO_BUILD_DESKTOP)
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../desktop" "${CMAKE_BINARY_DIR}/desktop")
+endif()
+
