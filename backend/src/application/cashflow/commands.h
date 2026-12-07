@@ -12,7 +12,6 @@ typedef struct create_cashflow_cmd {
     const char* frequency;
     const char* start_date;
     const char* end_date;
-    double      expected_amount;
     const char* expected_amount_str;
     const char* note;
 } create_cashflow_cmd_t;
@@ -28,7 +27,6 @@ typedef struct update_cashflow_cmd {
     const char* frequency;
     const char* start_date;
     const char* end_date;
-    double      expected_amount;
     const char* expected_amount_str;
     const char* note;
 } update_cashflow_cmd_t;
@@ -38,7 +36,6 @@ typedef struct confirm_cashflow_cmd {
     int64_t     ledger_id;
     int64_t     source_asset_id;
     int64_t     target_asset_id;
-    double      amount;
     const char* amount_str;
     const char* date;
     const char* name;

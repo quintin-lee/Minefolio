@@ -135,6 +135,23 @@ int main(void) {
     printf("  [OK] category_usecase_create parent_id=%lld child_id=%lld\n",
            (long long)parent_id, (long long)child_id);
 
+    // Idempotency-Key deduplication on category create
+    create_category_cmd_t cmd_cat_idem = {
+        .user_id = user_id,
+        .ledger_id = ledger_id,
+        .name = "幂等分类",
+        .parent_id = 0,
+        .type = "expense",
+        .currency = "CNY",
+        .idempotency_key = "sync:categories:11111111-2222-4333-8444-555555555555",
+    };
+    int64_t cat_idem_id1 = 0, cat_idem_id2 = 0;
+    rc = category_usecase_create(pool, &cmd_cat_idem, &cat_idem_id1, &res);
+    assert(rc == 0 && cat_idem_id1 > 0);
+    rc = category_usecase_create(pool, &cmd_cat_idem, &cat_idem_id2, &res);
+    assert(rc == 0 && cat_idem_id2 == cat_idem_id1);
+    printf("  [OK] category_usecase_create idempotency_key deduplication verified\n");
+
     // 5. Test category_usecase_children
     csilk_json_t* children = NULL;
     rc = category_usecase_children(pool, user_id, ledger_id, parent_id, &children);

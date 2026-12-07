@@ -308,6 +308,20 @@ int main(void) {
     }
     printf("  [OK] v1 user receives only v2 delta without rebuilding deleted v1 tags\n");
 
+    // 11. Idempotency-Key deduplication on tag create
+    int64_t          tag_idem_1 = 0, tag_idem_2 = 0;
+    create_tag_cmd_t cmd_tag_idem = {
+        .user_id = user_id,
+        .name = "幂等标签",
+        .color = "#10b981",
+        .idempotency_key = "sync:tags:11111111-2222-4333-8444-555555555555",
+    };
+    rc = tag_usecase_create(pool, &cmd_tag_idem, &tag_idem_1, &res);
+    assert(rc == 0 && tag_idem_1 > 0);
+    rc = tag_usecase_create(pool, &cmd_tag_idem, &tag_idem_2, &res);
+    assert(rc == 0 && tag_idem_2 == tag_idem_1);
+    printf("  [OK] tag_usecase_create idempotency_key deduplication verified\n");
+
     printf("=== Tag Usecases & Repository Tests Passed ===\n");
     return 0;
 }

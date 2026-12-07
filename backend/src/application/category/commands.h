@@ -18,6 +18,7 @@ typedef struct {
     const char* currency;
     const char* icon;
     int         sort_order;
+    const char* idempotency_key;
 } create_category_cmd_t;
 
 /** 更新分类命令 */

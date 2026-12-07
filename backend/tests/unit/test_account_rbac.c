@@ -122,9 +122,9 @@ test_csv_export_rbac_and_shared_ledger(csilk_db_pool_t* pool)
     int64_t acct_none = acres.id;
 
     asset_usecase_result_t ares = {0};
-    create_asset_cmd_t as_open = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = cash_cat, .account_id = acct_open, .name = "OpenCash", .current_value = 1000.0, .currency = "CNY"};
-    create_asset_cmd_t as_mask = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = cash_cat, .account_id = acct_mask, .name = "MaskCash", .current_value = 2000.0, .currency = "CNY"};
-    create_asset_cmd_t as_none = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = cash_cat, .account_id = acct_none, .name = "NoneCash", .current_value = 3000.0, .currency = "CNY"};
+    create_asset_cmd_t as_open = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = cash_cat, .account_id = acct_open, .name = "OpenCash", .current_value_str = "1000.00", .currency = "CNY"};
+    create_asset_cmd_t as_mask = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = cash_cat, .account_id = acct_mask, .name = "MaskCash", .current_value_str = "2000.00", .currency = "CNY"};
+    create_asset_cmd_t as_none = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = cash_cat, .account_id = acct_none, .name = "NoneCash", .current_value_str = "3000.00", .currency = "CNY"};
     assert(asset_usecase_create(pool, &as_open, &ares) == 0);
     int64_t asset_open = ares.id;
     assert(asset_usecase_create(pool, &as_mask, &ares) == 0);
@@ -143,9 +143,9 @@ test_csv_export_rbac_and_shared_ledger(csilk_db_pool_t* pool)
     assert(tx_usecase_create(pool, &tx_cross, &txres) == 0);
 
     daily_expense_usecase_result_t deres = {0};
-    create_daily_expense_cmd_t de_open = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = exp_cat, .asset_id = asset_open, .expense_type = "expense", .amount = 15.0, .currency = "CNY", .expense_date = "2026-11-21", .note = "open_exp"};
-    create_daily_expense_cmd_t de_mask = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = exp_cat, .asset_id = asset_mask, .expense_type = "expense", .amount = 25.0, .currency = "CNY", .expense_date = "2026-11-21", .note = "mask_exp"};
-    create_daily_expense_cmd_t de_none = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = exp_cat, .asset_id = asset_none, .expense_type = "expense", .amount = 35.0, .currency = "CNY", .expense_date = "2026-11-21", .note = "none_exp"};
+    create_daily_expense_cmd_t de_open = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = exp_cat, .asset_id = asset_open, .expense_type = "expense", .amount_str = "15.00", .currency = "CNY", .expense_date = "2026-11-21", .note = "open_exp"};
+    create_daily_expense_cmd_t de_mask = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = exp_cat, .asset_id = asset_mask, .expense_type = "expense", .amount_str = "25.00", .currency = "CNY", .expense_date = "2026-11-21", .note = "mask_exp"};
+    create_daily_expense_cmd_t de_none = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = exp_cat, .asset_id = asset_none, .expense_type = "expense", .amount_str = "35.00", .currency = "CNY", .expense_date = "2026-11-21", .note = "none_exp"};
     assert(daily_expense_usecase_create(pool, &de_open, NULL, &deres) == 0);
     assert(daily_expense_usecase_create(pool, &de_mask, NULL, &deres) == 0);
     assert(daily_expense_usecase_create(pool, &de_none, NULL, &deres) == 0);
@@ -235,8 +235,8 @@ test_ai_confirm_shared_ledger_and_rbac(csilk_db_pool_t* pool)
     int64_t acct_rw = acres.id;
 
     asset_usecase_result_t ares = {0};
-    create_asset_cmd_t as_ro = {.user_id = owner_id, .ledger_id = lid, .category_id = cash_cat, .account_id = acct_ro, .name = "AiAssetRO", .current_value = 1000.0, .currency = "CNY"};
-    create_asset_cmd_t as_rw = {.user_id = owner_id, .ledger_id = lid, .category_id = cash_cat, .account_id = acct_rw, .name = "AiAssetRW", .current_value = 1000.0, .currency = "CNY"};
+    create_asset_cmd_t as_ro = {.user_id = owner_id, .ledger_id = lid, .category_id = cash_cat, .account_id = acct_ro, .name = "AiAssetRO", .current_value_str = "1000.00", .currency = "CNY"};
+    create_asset_cmd_t as_rw = {.user_id = owner_id, .ledger_id = lid, .category_id = cash_cat, .account_id = acct_rw, .name = "AiAssetRW", .current_value_str = "1000.00", .currency = "CNY"};
     assert(asset_usecase_create(pool, &as_ro, &ares) == 0);
     int64_t asset_ro = ares.id;
     assert(asset_usecase_create(pool, &as_rw, &ares) == 0);
@@ -312,7 +312,7 @@ test_ai_confirm_shared_ledger_and_rbac(csilk_db_pool_t* pool)
     create_account_cmd_t ac_rw2 = {.user_id = owner_id, .ledger_id = lid, .name = "AiRW2", .institution = "bank_card", .currency = "CNY"};
     assert(account_usecase_create(pool, &ac_rw2, &acres) == 0);
     int64_t acct_rw2 = acres.id;
-    create_asset_cmd_t as_rw2 = {.user_id = owner_id, .ledger_id = lid, .category_id = cash_cat, .account_id = acct_rw2, .name = "AiAssetRW2", .current_value = 500.0, .currency = "CNY"};
+    create_asset_cmd_t as_rw2 = {.user_id = owner_id, .ledger_id = lid, .category_id = cash_cat, .account_id = acct_rw2, .name = "AiAssetRW2", .current_value_str = "500.00", .currency = "CNY"};
     assert(asset_usecase_create(pool, &as_rw2, &ares) == 0);
     int64_t asset_rw2 = ares.id;
     assert(account_permission_usecase_set(pool, owner_id, lid, acct_rw2, editor_id, "operator", 0, 0, &acres) == 0);
@@ -446,10 +446,10 @@ static void test_price_history_range_rbac(csilk_db_pool_t* pool) {
     asset_usecase_result_t ares = {0};
     create_asset_cmd_t as_vis = {
         .user_id = owner_id, .ledger_id = lid, .category_id = cat_id, .account_id = acct_vis,
-        .name = "VisibleStock", .current_value = 1000.0, .currency = "CNY"};
+        .name = "VisibleStock", .current_value_str = "1000.00", .currency = "CNY"};
     create_asset_cmd_t as_none = {
         .user_id = owner_id, .ledger_id = lid, .category_id = cat_id, .account_id = acct_none,
-        .name = "HiddenStock", .current_value = 2000.0, .currency = "CNY"};
+        .name = "HiddenStock", .current_value_str = "2000.00", .currency = "CNY"};
     assert(asset_usecase_create(pool, &as_vis, &ares) == 0);
     int64_t asset_vis = ares.id;
     assert(asset_usecase_create(pool, &as_none, &ares) == 0);

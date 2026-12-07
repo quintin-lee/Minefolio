@@ -187,7 +187,7 @@ int main(void) {
 
         /* 7. Manual net_value update (100 -> 110 -> daily_pnl = (110 - 80) * 10 = +300) */
         update_asset_cmd_t ucmd = {
-            .user_id = uid, .id = aid, .has_net_value = true, .net_value = 110.0};
+            .user_id = uid, .id = aid, .has_net_value = true, .net_value_str = "110.0",};
         asset_usecase_result_t ares = {0};
         assert(asset_usecase_update(pool, &ucmd, &ares) == 0);
         assert(portfolio_usecase_get_daily_pnl_history(pool, &dcmd, &d_resp, &pres) == 0);

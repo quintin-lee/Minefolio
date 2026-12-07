@@ -53,6 +53,10 @@ vi.mock('@/api/tags', () => ({
 }))
 
 import { dailyExpensesApi } from '@/api/daily_expenses'
+import { accountsApi } from '@/api/accounts'
+import { assetsApi } from '@/api/assets'
+import { categoriesApi } from '@/api/categories'
+import { tagsApi } from '@/api/tags'
 
 const COMPLETE_EXPENSE = {
   category_id: 1,
@@ -186,6 +190,49 @@ describe('SyncEngine idempotency', () => {
       const key = generateSyncIdempotencyKey(table)
       expect(key.startsWith(`sync:${table}:`)).toBe(true)
       expect(key.length).toBeLessThan(128)
+    }
+  })
+
+  it('reuses the exact same Idempotency-Key across 5xx retries for entity tables', async () => {
+    const cases: Array<{
+      table: string
+      api: { create: any }
+      payload: Record<string, unknown>
+    }> = [
+      { table: 'accounts', api: accountsApi, payload: { name: '招行', institution: 'bank_card' } },
+      {
+        table: 'assets',
+        api: assetsApi,
+        payload: { name: '招行活期', category_id: 1, currency: 'CNY' },
+      },
+      {
+        table: 'categories',
+        api: categoriesApi,
+        payload: { name: '自定义', type: 'expense', currency: 'CNY' },
+      },
+      { table: 'tags', api: tagsApi, payload: { name: '出差', color: '#3b82f6' } },
+    ]
+
+    for (let i = 0; i < cases.length; i++) {
+      const { table, api, payload } = cases[i]!
+      engine().enqueue(table, 200 + i, 'create', payload)
+      const queuedKey = String(engine().getState().queue[0]?.idempotency_key)
+      expect(queuedKey.startsWith(`sync:${table}:`)).toBe(true)
+
+      api.create
+        .mockRejectedValueOnce({
+          response: { status: 503, data: { message: 'Service Unavailable' } },
+        })
+        .mockResolvedValueOnce({ id: 9000 + i })
+
+      await engine().pushLocal()
+      expect(engine().getState().queue.length).toBe(1)
+
+      await engine().pushLocal()
+      expect(engine().getState().queue.length).toBe(0)
+      expect(api.create).toHaveBeenCalledTimes(2)
+      expect(api.create.mock.calls[0]?.[1]?.headers?.['Idempotency-Key']).toBe(queuedKey)
+      expect(api.create.mock.calls[1]?.[1]?.headers?.['Idempotency-Key']).toBe(queuedKey)
     }
   })
 })

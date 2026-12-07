@@ -145,16 +145,17 @@ account_get(void* pool, int64_t user_id, int64_t id)
 }
 
 int64_t
-account_insert(void*       pool,
-               int64_t     user_id,
-               int64_t     ledger_id,
-               const char* name,
-               const char* institution,
-               const char* account_no,
-               const char* currency,
-               const char* icon,
-               const char* note,
-               int64_t     sort_order)
+account_insert_key(void*       pool,
+                   int64_t     user_id,
+                   int64_t     ledger_id,
+                   const char* name,
+                   const char* institution,
+                   const char* account_no,
+                   const char* currency,
+                   const char* icon,
+                   const char* note,
+                   int64_t     sort_order,
+                   const char* idempotency_key)
 {
     const csilk_db_param_t params[] = {
         {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
@@ -166,14 +167,16 @@ account_insert(void*       pool,
         {.kind = CSILK_DB_PARAM_TEXT,  .text_val = icon ? icon : ""},
         {.kind = CSILK_DB_PARAM_TEXT,  .text_val = note ? note : ""},
         {.kind = CSILK_DB_PARAM_INT64, .int64_val = sort_order},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = idempotency_key ? idempotency_key : ""},
         csilk_db_params_end(),
     };
 
     csilk_json_t* res = csilk_db_query_param_json_typed(
         pool,
         "INSERT INTO accounts "
-        "(user_id, ledger_id, name, institution, account_no, currency, icon, note, sort_order) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        "(user_id, ledger_id, name, institution, account_no, currency, icon, note, sort_order, "
+        "idempotency_key) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?,'')) RETURNING id",
         params);
     int64_t id = 0;
     if (res && csilk_json_array_size(res) > 0) {
@@ -183,6 +186,31 @@ account_insert(void*       pool,
         csilk_json_free(res);
     }
     return id;
+}
+
+int64_t
+account_insert(void*       pool,
+               int64_t     user_id,
+               int64_t     ledger_id,
+               const char* name,
+               const char* institution,
+               const char* account_no,
+               const char* currency,
+               const char* icon,
+               const char* note,
+               int64_t     sort_order)
+{
+    return account_insert_key(pool,
+                              user_id,
+                              ledger_id,
+                              name,
+                              institution,
+                              account_no,
+                              currency,
+                              icon,
+                              note,
+                              sort_order,
+                              NULL);
 }
 
 int

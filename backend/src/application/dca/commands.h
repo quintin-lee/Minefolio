@@ -18,9 +18,6 @@ typedef struct {
     const char* name;
     const char* frequency;
     int         day_of_period;
-    double      amount;
-    double      target_profit_rate;
-    double      target_total_amount;
     const char* amount_str;
     const char* target_profit_rate_str;
     const char* target_total_amount_str;
@@ -40,9 +37,6 @@ typedef struct {
     const char* name;
     const char* frequency;
     int         day_of_period;
-    double      amount;
-    double      target_profit_rate;
-    double      target_total_amount;
     const char* amount_str;
     const char* target_profit_rate_str;
     const char* target_total_amount_str;
@@ -57,8 +51,6 @@ typedef struct {
     int64_t     user_id;
     int64_t     ledger_id;
     int64_t     exec_id;
-    double      actual_amount;
-    double      executed_price;
     const char* actual_amount_str;
     const char* executed_price_str;
 } confirm_dca_execution_cmd_t;

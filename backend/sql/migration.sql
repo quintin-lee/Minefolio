@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS categories (
     sort_order INTEGER DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     ledger_id  INTEGER,
+    idempotency_key TEXT,
     UNIQUE(user_id, name, parent_id)
 );
 
@@ -50,6 +51,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     archived     INTEGER NOT NULL DEFAULT 0,
     created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    idempotency_key TEXT,
     UNIQUE (user_id, ledger_id, name)
 );
 CREATE INDEX IF NOT EXISTS idx_accounts_user ON accounts(user_id);
@@ -74,7 +76,8 @@ CREATE TABLE IF NOT EXISTS assets (
     updated_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     account_id    INTEGER REFERENCES accounts(id) ON DELETE RESTRICT,
     ledger_id     INTEGER,
-    cost_method   TEXT DEFAULT 'weighted_average'
+    cost_method   TEXT DEFAULT 'weighted_average',
+    idempotency_key TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_assets_account ON assets(account_id);
@@ -147,6 +150,7 @@ CREATE TABLE IF NOT EXISTS tags (
     name       TEXT NOT NULL,
     color      TEXT DEFAULT '',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    idempotency_key TEXT,
     UNIQUE(user_id, name)
 );
 
@@ -611,6 +615,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_transactions_user_idempotency ON transacti
 CREATE INDEX IF NOT EXISTS idx_balance_logs_user_date ON asset_balance_logs(user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_daily_expenses_user_date ON daily_expenses(user_id, expense_date);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_daily_expenses_user_idempotency ON daily_expenses(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_user_idempotency ON accounts(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_assets_user_idempotency ON assets(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_categories_user_idempotency ON categories(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tags_user_idempotency ON tags(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
 
 -- AI 每日金融资讯与持仓隔离 (V024, V028)
 CREATE TABLE IF NOT EXISTS market_news_digests (

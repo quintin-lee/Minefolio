@@ -265,21 +265,22 @@ asset_get(csilk_db_pool_t* pool, int64_t user_id, int64_t caller_user_id, int64_
 }
 
 int64_t
-asset_insert_str(csilk_db_pool_t* pool,
-                 int64_t          user_id,
-                 int64_t          category_id,
-                 int64_t          account_id,
-                 const char*      name,
-                 const char*      account_no,
-                 const char*      current_value_str,
-                 const char*      currency,
-                 const char*      note,
-                 const char*      quantity_str,
-                 const char*      cost_basis_str,
-                 const char*      net_value_str,
-                 const char*      symbol,
-                 const char*      quote_source,
-                 const char*      cost_method)
+asset_insert_str_key(csilk_db_pool_t* pool,
+                     int64_t          user_id,
+                     int64_t          category_id,
+                     int64_t          account_id,
+                     const char*      name,
+                     const char*      account_no,
+                     const char*      current_value_str,
+                     const char*      currency,
+                     const char*      note,
+                     const char*      quantity_str,
+                     const char*      cost_basis_str,
+                     const char*      net_value_str,
+                     const char*      symbol,
+                     const char*      quote_source,
+                     const char*      cost_method,
+                     const char*      idempotency_key)
 {
     const char* val = (current_value_str && current_value_str[0]) ? current_value_str : "0";
     const char* qty = (quantity_str && quantity_str[0]) ? quantity_str : "0";
@@ -294,8 +295,9 @@ asset_insert_str(csilk_db_pool_t* pool,
     mf_sql_append(&qb,
                   "INSERT INTO assets "
                   "(user_id,category_id,name,account_no,current_value,currency,note,quantity,cost_"
-                  "basis,net_value,symbol,quote_source,cost_method,ledger_id,account_id) VALUES "
-                  "(?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(");
+                  "basis,net_value,symbol,quote_source,cost_method,idempotency_key,ledger_id,"
+                  "account_id) VALUES "
+                  "(?,?,?,?,?,?,?,?,?,?,?,?,?,NULLIF(?,''),COALESCE(");
     mf_sql_bind_i64(&qb, user_id);
     mf_sql_bind_i64(&qb, category_id);
     mf_sql_bind_str(&qb, name);
@@ -309,6 +311,7 @@ asset_insert_str(csilk_db_pool_t* pool,
     mf_sql_bind_str(&qb, symbol ? symbol : "");
     mf_sql_bind_str(&qb, quote_source ? quote_source : "");
     mf_sql_bind_str(&qb, method);
+    mf_sql_bind_str(&qb, idempotency_key ? idempotency_key : "");
     if (account_id > 0) {
         mf_sql_append(&qb, "(SELECT ledger_id FROM accounts WHERE id=?), ");
         mf_sql_bind_i64(&qb, account_id);
@@ -364,6 +367,41 @@ asset_insert_str(csilk_db_pool_t* pool,
     }
 
     return id;
+}
+
+int64_t
+asset_insert_str(csilk_db_pool_t* pool,
+                 int64_t          user_id,
+                 int64_t          category_id,
+                 int64_t          account_id,
+                 const char*      name,
+                 const char*      account_no,
+                 const char*      current_value_str,
+                 const char*      currency,
+                 const char*      note,
+                 const char*      quantity_str,
+                 const char*      cost_basis_str,
+                 const char*      net_value_str,
+                 const char*      symbol,
+                 const char*      quote_source,
+                 const char*      cost_method)
+{
+    return asset_insert_str_key(pool,
+                                user_id,
+                                category_id,
+                                account_id,
+                                name,
+                                account_no,
+                                current_value_str,
+                                currency,
+                                note,
+                                quantity_str,
+                                cost_basis_str,
+                                net_value_str,
+                                symbol,
+                                quote_source,
+                                cost_method,
+                                NULL);
 }
 
 int64_t

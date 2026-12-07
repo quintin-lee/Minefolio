@@ -47,6 +47,18 @@ int64_t account_insert(void*       pool,
                        const char* note,
                        int64_t     sort_order);
 
+int64_t account_insert_key(void*       pool,
+                           int64_t     user_id,
+                           int64_t     ledger_id,
+                           const char* name,
+                           const char* institution,
+                           const char* account_no,
+                           const char* currency,
+                           const char* icon,
+                           const char* note,
+                           int64_t     sort_order,
+                           const char* idempotency_key);
+
 /**
  * @brief 动态更新账户基础属性（NULL 字段表示不更新）
  * @return 0: 成功, 1: 未命中/失败

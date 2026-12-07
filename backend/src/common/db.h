@@ -403,6 +403,58 @@ db_get_decimal_str(const csilk_json_t* obj, const char* key, char* buf, size_t c
 }
 
 static inline decimal_err_t
+mf_parse_decimal_str(const char* str, decimal_t* out)
+{
+    if (!out) {
+        return DECIMAL_ERR_INVALID_ARG;
+    }
+    if (str && str[0] && decimal_from_string(str, out) == DECIMAL_OK) {
+        return DECIMAL_OK;
+    }
+    *out = decimal_zero();
+    return DECIMAL_OK;
+}
+
+static inline decimal_err_t
+mf_parse_money_str(const char* str, currency_t cur, money_t* out)
+{
+    if (!out) {
+        return DECIMAL_ERR_INVALID_ARG;
+    }
+    if (str && str[0] && money_from_string(str, cur, out) == DECIMAL_OK) {
+        return DECIMAL_OK;
+    }
+    *out = money_zero(cur);
+    return DECIMAL_OK;
+}
+
+static inline decimal_err_t
+mf_parse_quantity_str(const char* str, quantity_t* out)
+{
+    if (!out) {
+        return DECIMAL_ERR_INVALID_ARG;
+    }
+    if (str && str[0] && quantity_from_string(str, out) == DECIMAL_OK) {
+        return DECIMAL_OK;
+    }
+    *out = quantity_zero();
+    return DECIMAL_OK;
+}
+
+static inline decimal_err_t
+mf_parse_price_str(const char* str, currency_t cur, price_t* out)
+{
+    if (!out) {
+        return DECIMAL_ERR_INVALID_ARG;
+    }
+    if (str && str[0] && price_from_string(str, cur, out) == DECIMAL_OK) {
+        return DECIMAL_OK;
+    }
+    *out = price_zero(cur);
+    return DECIMAL_OK;
+}
+
+static inline decimal_err_t
 mf_parse_decimal_str_or_double(const char* str,
                                double      fallback,
                                int32_t     fallback_scale,
@@ -459,6 +511,49 @@ mf_parse_price_str_or_double(const char* str, double fallback, currency_t cur, p
         }
     }
     return price_from_double(fallback, 8, cur, out);
+}
+
+/**
+ * @brief 客户端幂等键查重支持的目标表枚举
+ */
+typedef enum {
+    MF_IDEM_TABLE_ACCOUNTS = 0,
+    MF_IDEM_TABLE_ASSETS,
+    MF_IDEM_TABLE_CATEGORIES,
+    MF_IDEM_TABLE_TAGS,
+    MF_IDEM_TABLE_TRANSACTIONS,
+    MF_IDEM_TABLE_DAILY_EXPENSES,
+} mf_idem_table_t;
+
+/**
+ * @brief 根据 (user_id, idempotency_key) 查询已落库记录 ID，未命中返回 0
+ */
+int64_t mf_db_find_id_by_idempotency_key(csilk_db_pool_t* pool,
+                                         mf_idem_table_t  table,
+                                         int64_t          user_id,
+                                         const char*      idempotency_key);
+
+/**
+ * @brief 校验并复制 Idempotency-Key（上限 127 字节）；空串视为未提供并置 *out_key = NULL
+ * @return 0 成功，-1 过长
+ */
+static inline int
+mf_normalize_idempotency_key(const char* raw, char* out_buf, size_t cap, const char** out_key)
+{
+    if (out_key) {
+        *out_key = NULL;
+    }
+    if (!raw || !raw[0]) {
+        return 0;
+    }
+    if (!out_buf || cap == 0 || strlen(raw) >= cap) {
+        return -1;
+    }
+    snprintf(out_buf, cap, "%s", raw);
+    if (out_key) {
+        *out_key = out_buf;
+    }
+    return 0;
 }
 
 /**

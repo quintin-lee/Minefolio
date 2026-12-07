@@ -347,7 +347,7 @@ static void test_usecases_and_masking(csilk_db_pool_t* pool) {
         .account_id = acct_a,
         .name = "招行工资卡资产",
         .account_no = "6225000011112222",
-        .current_value = 5000.0,
+        .current_value_str = "5000.00",
         .currency = "CNY",
     };
     assert(asset_usecase_create(pool, &acmd_a, &ares) == 0 && ares.id > 0);
@@ -360,7 +360,7 @@ static void test_usecases_and_masking(csilk_db_pool_t* pool) {
         .account_id = acct_b,
         .name = "私房钱金库资产",
         .account_no = "9999888877776666",
-        .current_value = 9000.0,
+        .current_value_str = "9000.00",
         .currency = "CNY",
     };
     assert(asset_usecase_create(pool, &acmd_b, &ares) == 0 && ares.id > 0);
@@ -401,7 +401,7 @@ static void test_usecases_and_masking(csilk_db_pool_t* pool) {
         .category_id = exp_cat_id,
         .asset_id = asset_a,
         .expense_type = "expense",
-        .amount = 100.0,
+        .amount_str = "100.00",
         .currency = "CNY",
         .expense_date = "2026-11-20",
         .note = "午餐",
@@ -414,7 +414,7 @@ static void test_usecases_and_masking(csilk_db_pool_t* pool) {
         .category_id = exp_cat_id,
         .asset_id = asset_b,
         .expense_type = "expense",
-        .amount = 400.0,
+        .amount_str = "400.00",
         .currency = "CNY",
         .expense_date = "2026-11-20",
         .note = "私密消费",
@@ -531,7 +531,7 @@ static void test_usecases_and_masking(csilk_db_pool_t* pool) {
         .category_id = exp_cat_id,
         .asset_id = asset_a,
         .expense_type = "expense",
-        .amount = 888.0,
+        .amount_str = "888.00",
         .currency = "CNY",
         .expense_date = "2026-11-20",
     };

@@ -16,7 +16,6 @@ typedef struct {
     int64_t     category_id;
     int64_t     asset_id;
     const char* expense_type;
-    double      amount;
     const char* amount_str;
     const char* currency;
     const char* expense_date;
@@ -35,7 +34,6 @@ typedef struct {
     int64_t     category_id;
     int64_t     asset_id;
     const char* expense_type;
-    double      amount;
     const char* amount_str;
     const char* currency;
     const char* expense_date;

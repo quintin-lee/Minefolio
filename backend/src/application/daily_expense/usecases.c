@@ -398,7 +398,7 @@ daily_expense_usecase_create(void*                             pool,
     const char* cur = cmd->currency && cmd->currency[0] ? cmd->currency : "CNY";
     currency_t  cur_t = currency_from_str(cur);
     money_t     amt_m = money_zero(cur_t);
-    mf_parse_money_str_or_double(cmd->amount_str, cmd->amount, cur_t, &amt_m);
+    mf_parse_money_str(cmd->amount_str, cur_t, &amt_m);
 
     if (!mf_daily_expense_rule_validate_required(cmd->category_id,
                                                  cmd->asset_id,
@@ -538,7 +538,7 @@ daily_expense_usecase_update(void*                             pool,
     const char* cur = cmd->currency && cmd->currency[0] ? cmd->currency : "CNY";
     currency_t  cur_t = currency_from_str(cur);
     money_t     amt_m = money_zero(cur_t);
-    mf_parse_money_str_or_double(cmd->amount_str, cmd->amount, cur_t, &amt_m);
+    mf_parse_money_str(cmd->amount_str, cur_t, &amt_m);
 
     if (!mf_daily_expense_rule_validate_required(cmd->category_id,
                                                  cmd->asset_id,

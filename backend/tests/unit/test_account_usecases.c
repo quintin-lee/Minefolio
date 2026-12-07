@@ -107,6 +107,31 @@ int main(void) {
     assert(strstr(res.message, "同名账户") != NULL);
     printf("  [OK] account_usecase_create duplicate name rejected with 1004\n");
 
+    // Idempotency-Key deduplication on create
+    create_account_cmd_t cmd_idem = {
+        .user_id = user_id,
+        .ledger_id = ledger_id,
+        .name = "幂等测试账户",
+        .institution = "bank_card",
+        .currency = "CNY",
+        .idempotency_key = "sync:accounts:11111111-2222-4333-8444-555555555555",
+    };
+    rc = account_usecase_create(pool, &cmd_idem, &res);
+    assert(rc == 0 && res.code == 0 && res.id > 0);
+    int64_t idem_acct_id = res.id;
+    rc = account_usecase_create(pool, &cmd_idem, &res);
+    assert(rc == 0 && res.code == 0 && res.id == idem_acct_id);
+
+    char long_key[140];
+    memset(long_key, 'a', sizeof(long_key) - 1);
+    long_key[sizeof(long_key) - 1] = '\0';
+    create_account_cmd_t cmd_long_key = cmd_idem;
+    cmd_long_key.name = "超长键账户";
+    cmd_long_key.idempotency_key = long_key;
+    rc = account_usecase_create(pool, &cmd_long_key, &res);
+    assert(rc != 0 && res.code == 1002);
+    printf("  [OK] account_usecase_create idempotency_key deduplication verified\n");
+
     // 4. Test account_usecase_query
     csilk_json_t* list = NULL;
     int64_t total = 0;

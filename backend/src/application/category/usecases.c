@@ -387,6 +387,28 @@ category_usecase_create(void*                        pool,
         snprintf(out_res->message, sizeof(out_res->message), "分类类型无效");
         return -1;
     }
+
+    char        idem_buf[128] = {0};
+    const char* idem_key = NULL;
+    if (mf_normalize_idempotency_key(cmd->idempotency_key, idem_buf, sizeof(idem_buf), &idem_key) !=
+        0) {
+        out_res->code = 1002;
+        snprintf(out_res->message, sizeof(out_res->message), "Idempotency-Key 过长");
+        return -1;
+    }
+    if (idem_key) {
+        int64_t existing_id = mf_db_find_id_by_idempotency_key(
+            (csilk_db_pool_t*)pool, MF_IDEM_TABLE_CATEGORIES, cmd->user_id, idem_key);
+        if (existing_id > 0) {
+            if (out_id) {
+                *out_id = existing_id;
+            }
+            out_res->code = 0;
+            snprintf(out_res->message, sizeof(out_res->message), "OK");
+            return 0;
+        }
+    }
+
     if (mf_category_repo_exists_sibling(
             pool, cmd->user_id, cmd->ledger_id, cmd->parent_id, t, cmd->name, 0) > 0) {
         out_res->code = 1004;
@@ -408,7 +430,20 @@ category_usecase_create(void*                        pool,
     strncpy(cat.icon, cmd->icon && cmd->icon[0] ? cmd->icon : "", sizeof(cat.icon) - 1);
     cat.sort_order = cmd->sort_order;
 
-    return mf_category_repo_create(pool, cmd->user_id, cmd->ledger_id, &cat, out_id);
+    int rc = mf_category_repo_create_key(pool, cmd->user_id, cmd->ledger_id, &cat, idem_key, out_id);
+    if (rc != 0 && idem_key) {
+        int64_t existing_id = mf_db_find_id_by_idempotency_key(
+            (csilk_db_pool_t*)pool, MF_IDEM_TABLE_CATEGORIES, cmd->user_id, idem_key);
+        if (existing_id > 0) {
+            if (out_id) {
+                *out_id = existing_id;
+            }
+            out_res->code = 0;
+            snprintf(out_res->message, sizeof(out_res->message), "OK");
+            return 0;
+        }
+    }
+    return rc;
 }
 
 int

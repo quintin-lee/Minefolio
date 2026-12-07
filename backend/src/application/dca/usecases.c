@@ -130,7 +130,7 @@ int64_t
 dca_usecase_create_plan(void* pool, const create_dca_plan_cmd_t* cmd, dca_usecase_result_t* out_res)
 {
     decimal_t amt_dec = decimal_zero();
-    mf_parse_decimal_str_or_double(cmd->amount_str, cmd->amount, 4, &amt_dec);
+    mf_parse_decimal_str(cmd->amount_str, &amt_dec);
     if (!mf_dca_rule_validate_plan_required(cmd->target_asset_id,
                                             cmd->funding_asset_id,
                                             cmd->name,
@@ -170,10 +170,8 @@ dca_usecase_create_plan(void* pool, const create_dca_plan_cmd_t* cmd, dca_usecas
     plan.day_of_period = cmd->day_of_period;
     decimal_t tpr_dec = decimal_zero();
     decimal_t tta_dec = decimal_zero();
-    mf_parse_decimal_str_or_double(
-        cmd->target_profit_rate_str, cmd->target_profit_rate, 6, &tpr_dec);
-    mf_parse_decimal_str_or_double(
-        cmd->target_total_amount_str, cmd->target_total_amount, 4, &tta_dec);
+    mf_parse_decimal_str(cmd->target_profit_rate_str, &tpr_dec);
+    mf_parse_decimal_str(cmd->target_total_amount_str, &tta_dec);
     decimal_to_string(amt_dec, plan.amount_str, sizeof(plan.amount_str));
     decimal_to_string(tpr_dec, plan.target_profit_rate_str, sizeof(plan.target_profit_rate_str));
     decimal_to_string(tta_dec, plan.target_total_amount_str, sizeof(plan.target_total_amount_str));
@@ -255,11 +253,9 @@ dca_usecase_update_plan(void* pool, const update_dca_plan_cmd_t* cmd, dca_usecas
     decimal_t amt_dec = decimal_zero();
     decimal_t tpr_dec = decimal_zero();
     decimal_t tta_dec = decimal_zero();
-    mf_parse_decimal_str_or_double(cmd->amount_str, cmd->amount, 4, &amt_dec);
-    mf_parse_decimal_str_or_double(
-        cmd->target_profit_rate_str, cmd->target_profit_rate, 6, &tpr_dec);
-    mf_parse_decimal_str_or_double(
-        cmd->target_total_amount_str, cmd->target_total_amount, 4, &tta_dec);
+    mf_parse_decimal_str(cmd->amount_str, &amt_dec);
+    mf_parse_decimal_str(cmd->target_profit_rate_str, &tpr_dec);
+    mf_parse_decimal_str(cmd->target_total_amount_str, &tta_dec);
     decimal_to_string(amt_dec, plan.amount_str, sizeof(plan.amount_str));
     decimal_to_string(tpr_dec, plan.target_profit_rate_str, sizeof(plan.target_profit_rate_str));
     decimal_to_string(tta_dec, plan.target_total_amount_str, sizeof(plan.target_total_amount_str));
@@ -396,16 +392,6 @@ dca_usecase_confirm_execution(void*                              pool,
             return -1;
         }
         actual_m = parsed_m;
-    } else if (cmd->actual_amount < 0.0 || cmd->actual_amount > 0.0) {
-        money_t parsed_m = money_zero(target_cur);
-        if (money_from_double(cmd->actual_amount, target_cur, &parsed_m) != DECIMAL_OK ||
-            !money_is_positive(parsed_m)) {
-            csilk_json_free(exec_arr);
-            out_res->code = 1002;
-            snprintf(out_res->message, sizeof(out_res->message), "定投金额必须大于 0");
-            return -1;
-        }
-        actual_m = parsed_m;
     }
     if (!money_is_positive(actual_m)) {
         csilk_json_free(exec_arr);
@@ -419,16 +405,6 @@ dca_usecase_confirm_execution(void*                              pool,
     if (cmd->executed_price_str && cmd->executed_price_str[0]) {
         price_t parsed_p = price_zero(target_cur);
         if (price_from_string(cmd->executed_price_str, target_cur, &parsed_p) != DECIMAL_OK ||
-            !decimal_is_positive(parsed_p.unit_price)) {
-            csilk_json_free(exec_arr);
-            out_res->code = 1002;
-            snprintf(out_res->message, sizeof(out_res->message), "成交价格必须大于 0");
-            return -1;
-        }
-        price_p = parsed_p;
-    } else if (cmd->executed_price < 0.0 || cmd->executed_price > 0.0) {
-        price_t parsed_p = price_zero(target_cur);
-        if (price_from_double(cmd->executed_price, 8, target_cur, &parsed_p) != DECIMAL_OK ||
             !decimal_is_positive(parsed_p.unit_price)) {
             csilk_json_free(exec_arr);
             out_res->code = 1002;

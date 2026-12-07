@@ -41,7 +41,7 @@ test_report_monthly_precision_edge(csilk_db_pool_t* pool, int64_t user_id, int64
             .category_id = cat_id,
             .asset_id = iso_asset > 0 ? iso_asset : asset_id,
             .expense_type = "expense",
-            .amount = 0.10,
+            .amount_str = "0.10",
             .currency = "USD",
             .expense_date = date,
             .note = "precision test"
@@ -107,7 +107,7 @@ test_daily_expense_tags_array_contract(csilk_db_pool_t* pool, int64_t user_id, i
         .category_id = cat_id,
         .asset_id = asset_id,
         .expense_type = "expense",
-        .amount = 88.0,
+        .amount_str = "88.00",
         .currency = "CNY",
         .expense_date = "2026-11-01",
         .note = "Business lunch with tags"
@@ -124,7 +124,7 @@ test_daily_expense_tags_array_contract(csilk_db_pool_t* pool, int64_t user_id, i
         .category_id = cat_id,
         .asset_id = asset_id,
         .expense_type = "expense",
-        .amount = 12.0,
+        .amount_str = "12.00",
         .currency = "CNY",
         .expense_date = "2026-11-02",
         .note = "Coffee without tags"

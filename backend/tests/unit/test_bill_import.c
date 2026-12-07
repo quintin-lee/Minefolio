@@ -142,7 +142,7 @@ main(void)
                                       .category_id = cat_cash,
                                       .account_id = acct_op,
                                       .name = "支付宝余额",
-                                      .current_value = 1000.0,
+                                      .current_value_str = "1000.00",
                                       .currency = "CNY"};
     create_asset_cmd_t     as_stock = {.user_id = owner_id,
                                        .ledger_id = ledger_id,
@@ -150,21 +150,21 @@ main(void)
                                        .account_id = acct_op,
                                        .name = "比特币持仓",
                                        .symbol = "BTC",
-                                       .current_value = 0.0,
+                                       .current_value_str = "0.00",
                                        .currency = "CNY"};
     create_asset_cmd_t     as_vw = {.user_id = owner_id,
                                     .ledger_id = ledger_id,
                                     .category_id = cat_cash,
                                     .account_id = acct_vw,
                                     .name = "只读卡",
-                                    .current_value = 500.0,
+                                    .current_value_str = "500.00",
                                     .currency = "CNY"};
     create_asset_cmd_t     as_no = {.user_id = owner_id,
                                     .ledger_id = ledger_id,
                                     .category_id = cat_cash,
                                     .account_id = acct_no,
                                     .name = "隐藏卡",
-                                    .current_value = 500.0,
+                                    .current_value_str = "500.00",
                                     .currency = "CNY"};
     assert(asset_usecase_create(pool, &as_cash, &ares) == 0);
     int64_t cash_id = ares.id;

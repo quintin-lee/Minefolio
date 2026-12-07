@@ -20,6 +20,12 @@ int mf_category_repo_count_children(
     void* db_pool, int64_t user_id, int64_t ledger_id, int64_t parent_id, int64_t* out_count);
 int mf_category_repo_create(
     void* db_pool, int64_t user_id, int64_t ledger_id, const mf_category_t* cat, int64_t* out_id);
+int mf_category_repo_create_key(void*                db_pool,
+                                int64_t              user_id,
+                                int64_t              ledger_id,
+                                const mf_category_t* cat,
+                                const char*          idempotency_key,
+                                int64_t*             out_id);
 int mf_category_repo_update(
     void* db_pool, int64_t user_id, int64_t ledger_id, int64_t id, const mf_category_t* cat);
 int     mf_category_repo_delete(void* db_pool, int64_t user_id, int64_t ledger_id, int64_t id);

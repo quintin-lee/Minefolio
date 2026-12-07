@@ -217,24 +217,40 @@ mf_category_repo_count_children(
 }
 
 int
-mf_category_repo_create(
-    void* db_pool, int64_t user_id, int64_t ledger_id, const mf_category_t* cat, int64_t* out_id)
+mf_category_repo_create_key(void*                db_pool,
+                            int64_t              user_id,
+                            int64_t              ledger_id,
+                            const mf_category_t* cat,
+                            const char*          idempotency_key,
+                            int64_t*             out_id)
 {
     char uid[32], lid[32], pid[32], sort[16];
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
     snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
     snprintf(pid, sizeof(pid), "%lld", (long long)cat->parent_id);
     snprintf(sort, sizeof(sort), "%d", cat->sort_order);
-    const char* params_parent[] = {
-        uid, lid, cat->name, pid, cat->type, cat->asset_type, cat->currency, cat->icon, sort, NULL};
+    const char* idem = idempotency_key ? idempotency_key : "";
+    const char* params_parent[] = {uid,
+                                   lid,
+                                   cat->name,
+                                   pid,
+                                   cat->type,
+                                   cat->asset_type,
+                                   cat->currency,
+                                   cat->icon,
+                                   sort,
+                                   idem,
+                                   NULL};
     const char* params_root[] = {
-        uid, lid, cat->name, cat->type, cat->asset_type, cat->currency, cat->icon, sort, NULL};
+        uid, lid, cat->name, cat->type, cat->asset_type, cat->currency, cat->icon, sort, idem, NULL};
     const char* sql =
         cat->parent_id > 0
             ? "INSERT INTO categories (user_id, ledger_id, name, parent_id, type, asset_type, "
-              "currency, icon, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id"
+              "currency, icon, sort_order, idempotency_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, "
+              "NULLIF(?,'')) RETURNING id"
             : "INSERT INTO categories (user_id, ledger_id, name, type, asset_type, currency, icon, "
-              "sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id";
+              "sort_order, idempotency_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?,'')) "
+              "RETURNING id";
     csilk_json_t* res = csilk_db_query_param_json(
         (csilk_db_pool_t*)db_pool, sql, cat->parent_id > 0 ? params_parent : params_root);
     if (!res || csilk_json_array_size(res) == 0) {
@@ -246,6 +262,13 @@ mf_category_repo_create(
     *out_id = db_get_int(csilk_json_array_get(res, 0), "id");
     csilk_json_free(res);
     return 0;
+}
+
+int
+mf_category_repo_create(
+    void* db_pool, int64_t user_id, int64_t ledger_id, const mf_category_t* cat, int64_t* out_id)
+{
+    return mf_category_repo_create_key(db_pool, user_id, ledger_id, cat, NULL, out_id);
 }
 
 int

@@ -48,6 +48,22 @@ int           asset_get_ledger_and_account(csilk_db_pool_t* pool,
                                            int64_t*         out_account_id);
 int           asset_get_currency_for_user(
               csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id, char* out_currency, size_t out_cap);
+int64_t asset_insert_str_key(csilk_db_pool_t* pool,
+                             int64_t          user_id,
+                             int64_t          category_id,
+                             int64_t          account_id,
+                             const char*      name,
+                             const char*      account_no,
+                             const char*      current_value_str,
+                             const char*      currency,
+                             const char*      note,
+                             const char*      quantity_str,
+                             const char*      cost_basis_str,
+                             const char*      net_value_str,
+                             const char*      symbol,
+                             const char*      quote_source,
+                             const char*      cost_method,
+                             const char*      idempotency_key);
 int64_t asset_insert_str(csilk_db_pool_t* pool,
                          int64_t          user_id,
                          int64_t          category_id,

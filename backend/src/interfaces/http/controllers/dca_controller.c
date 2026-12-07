@@ -98,9 +98,6 @@ dca_service_create_plan(csilk_ctx_t* c)
         .name = csilk_json_get_string(body, "name"),
         .frequency = csilk_json_get_string(body, "frequency"),
         .day_of_period = (int)db_get_int(body, "day_of_period"),
-        .amount = db_get_num(body, "amount"),
-        .target_profit_rate = db_get_num(body, "target_profit_rate"),
-        .target_total_amount = db_get_num(body, "target_total_amount"),
         .amount_str = db_get_decimal_str(body, "amount", amt_buf, sizeof(amt_buf)),
         .target_profit_rate_str =
             db_get_decimal_str(body, "target_profit_rate", tpr_buf, sizeof(tpr_buf)),
@@ -194,9 +191,6 @@ dca_service_update_plan(csilk_ctx_t* c)
         .name = csilk_json_get_string(body, "name"),
         .frequency = csilk_json_get_string(body, "frequency"),
         .day_of_period = (int)db_get_int(body, "day_of_period"),
-        .amount = db_get_num(body, "amount"),
-        .target_profit_rate = db_get_num(body, "target_profit_rate"),
-        .target_total_amount = db_get_num(body, "target_total_amount"),
         .amount_str = db_get_decimal_str(body, "amount", amt_buf, sizeof(amt_buf)),
         .target_profit_rate_str =
             db_get_decimal_str(body, "target_profit_rate", tpr_buf, sizeof(tpr_buf)),
@@ -366,8 +360,6 @@ dca_service_confirm_execution(csilk_ctx_t* c)
         .user_id = user_id,
         .ledger_id = ledger_id,
         .exec_id = exec_id,
-        .actual_amount = body ? db_get_num(body, "actual_amount") : 0.0,
-        .executed_price = body ? db_get_num(body, "executed_price") : 0.0,
         .actual_amount_str =
             body ? db_get_decimal_str(body, "actual_amount", actual_amt_buf, sizeof(actual_amt_buf))
                  : NULL,

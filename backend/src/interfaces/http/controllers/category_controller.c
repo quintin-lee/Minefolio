@@ -462,6 +462,7 @@ api_categories_create(csilk_ctx_t* c)
         .currency = csilk_json_get_string(body, "currency"),
         .icon = csilk_json_get_string(body, "icon"),
         .sort_order = (int)db_get_num(body, "sort_order"),
+        .idempotency_key = csilk_get_header(c, "Idempotency-Key"),
     };
 
     int64_t                   new_id = 0;

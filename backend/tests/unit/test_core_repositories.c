@@ -232,6 +232,14 @@ test_asset_repo_crud_precision_and_rbac(csilk_db_pool_t* pool,
     };
     assert(asset_usecase_create(pool, &uc_create, &ures) == 0 && ures.id > 0);
     int64_t       hk_id = ures.id;
+
+    // Asset create Idempotency-Key deduplication
+    create_asset_cmd_t idem_asset = uc_create;
+    idem_asset.name = "幂等资产";
+    idem_asset.idempotency_key = "sync:assets:11111111-2222-4333-8444-555555555555";
+    assert(asset_usecase_create(pool, &idem_asset, &ures) == 0 && ures.id > 0);
+    int64_t idem_asset_id = ures.id;
+    assert(asset_usecase_create(pool, &idem_asset, &ures) == 0 && ures.id == idem_asset_id);
     csilk_json_t* hk_raw = asset_get_raw(pool, owner_id, hk_id);
     assert(hk_raw != NULL && csilk_json_array_size(hk_raw) == 1);
     assert(strcmp(csilk_json_get_string(csilk_json_array_get(hk_raw, 0), "symbol"), "00700") == 0);

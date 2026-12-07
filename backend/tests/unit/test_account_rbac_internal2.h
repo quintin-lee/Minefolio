@@ -64,10 +64,10 @@ test_csv_import_rbac_and_isolation(csilk_db_pool_t* pool)
     assert(account_usecase_create(pool, &ac_l2_op, &acres) == 0); int64_t acct_l2 = acres.id;
 
     asset_usecase_result_t ares = {0};
-    create_asset_cmd_t as_l1_op = {.user_id = owner_id, .ledger_id = lid1, .category_id = cat1, .account_id = acct_op, .name = "SharedWallet", .current_value = 1000.0, .currency = "CNY"};
-    create_asset_cmd_t as_l2_dup = {.user_id = owner_id, .ledger_id = lid2, .category_id = cat2, .account_id = acct_l2, .name = "SameNameInL2", .current_value = 5000.0, .currency = "CNY"};
-    create_asset_cmd_t as_l1_vw = {.user_id = owner_id, .ledger_id = lid1, .category_id = cat1, .account_id = acct_vw, .name = "ReadonlyWallet", .current_value = 2000.0, .currency = "CNY"};
-    create_asset_cmd_t as_l1_no = {.user_id = owner_id, .ledger_id = lid1, .category_id = cat1, .account_id = acct_no, .name = "HiddenSecret", .current_value = 9999.0, .currency = "CNY"};
+    create_asset_cmd_t as_l1_op = {.user_id = owner_id, .ledger_id = lid1, .category_id = cat1, .account_id = acct_op, .name = "SharedWallet", .current_value_str = "1000.00", .currency = "CNY"};
+    create_asset_cmd_t as_l2_dup = {.user_id = owner_id, .ledger_id = lid2, .category_id = cat2, .account_id = acct_l2, .name = "SameNameInL2", .current_value_str = "5000.00", .currency = "CNY"};
+    create_asset_cmd_t as_l1_vw = {.user_id = owner_id, .ledger_id = lid1, .category_id = cat1, .account_id = acct_vw, .name = "ReadonlyWallet", .current_value_str = "2000.00", .currency = "CNY"};
+    create_asset_cmd_t as_l1_no = {.user_id = owner_id, .ledger_id = lid1, .category_id = cat1, .account_id = acct_no, .name = "HiddenSecret", .current_value_str = "9999.00", .currency = "CNY"};
     assert(asset_usecase_create(pool, &as_l1_op, &ares) == 0); int64_t asset_op = ares.id;
     assert(asset_usecase_create(pool, &as_l2_dup, &ares) == 0); int64_t asset_l2 = ares.id;
     assert(asset_usecase_create(pool, &as_l1_vw, &ares) == 0); int64_t asset_vw = ares.id;
@@ -220,10 +220,10 @@ test_portfolio_shared_ledger_rbac(csilk_db_pool_t* pool)
     assert(account_usecase_create(pool, &ac_mask, &acres) == 0); int64_t acct_mask = acres.id;
 
     asset_usecase_result_t ares = {0};
-    create_asset_cmd_t c_cash = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = cat_cash, .account_id = acct_open, .name = "OwnerCash", .current_value = 10000.0, .currency = "CNY"};
-    create_asset_cmd_t c_stk = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = cat_stock, .account_id = acct_open, .name = "OwnerStock", .current_value = 0.0, .quantity = 0.0, .cost_basis = 0.0, .net_value = 10.0, .currency = "CNY"};
-    create_asset_cmd_t c_loan = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = cat_loan, .account_id = acct_open, .name = "OwnerLoan", .current_value = 500.0, .currency = "CNY"};
-    create_asset_cmd_t c_mstk = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = cat_stock, .account_id = acct_mask, .name = "OwnerMaskStock", .current_value = 9000.0, .quantity = 90.0, .cost_basis = 8000.0, .net_value = 100.0, .currency = "CNY"};
+    create_asset_cmd_t c_cash = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = cat_cash, .account_id = acct_open, .name = "OwnerCash", .current_value_str = "10000.00", .currency = "CNY"};
+    create_asset_cmd_t c_stk = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = cat_stock, .account_id = acct_open, .name = "OwnerStock", .current_value_str = "0.00", .quantity_str = "0", .cost_basis_str = "0.00", .net_value_str = "10.0", .currency = "CNY"};
+    create_asset_cmd_t c_loan = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = cat_loan, .account_id = acct_open, .name = "OwnerLoan", .current_value_str = "500.00", .currency = "CNY"};
+    create_asset_cmd_t c_mstk = {.user_id = owner_id, .ledger_id = ledger_id, .category_id = cat_stock, .account_id = acct_mask, .name = "OwnerMaskStock", .current_value_str = "9000.00", .quantity_str = "90.0", .cost_basis_str = "8000.00", .net_value_str = "100.0", .currency = "CNY"};
     assert(asset_usecase_create(pool, &c_cash, &ares) == 0); int64_t asset_cash = ares.id;
     assert(asset_usecase_create(pool, &c_stk, &ares) == 0); int64_t asset_stk = ares.id;
     assert(asset_usecase_create(pool, &c_loan, &ares) == 0);
@@ -341,11 +341,11 @@ test_dca_shared_ledger_and_rbac(csilk_db_pool_t* pool)
     assert(account_usecase_create(pool, &ac_l2, &acres) == 0);   int64_t acct_l2 = acres.id;
 
     asset_usecase_result_t ares = {0};
-    create_asset_cmd_t a_cash1 = {.user_id = owner_id, .ledger_id = lid1, .category_id = c_cash1, .account_id = acct_open, .name = "DcaCashA", .current_value = 5000.0, .currency = "CNY"};
-    create_asset_cmd_t a_fund_op = {.user_id = owner_id, .ledger_id = lid1, .category_id = c_fund1, .account_id = acct_open, .name = "DcaFundOpen", .current_value = 1000.0, .quantity = 100.0, .cost_basis = 900.0, .net_value = 10.0, .currency = "CNY"};
-    create_asset_cmd_t a_fund_mk = {.user_id = owner_id, .ledger_id = lid1, .category_id = c_fund1, .account_id = acct_mask, .name = "DcaFundMask", .current_value = 8000.0, .quantity = 800.0, .cost_basis = 7000.0, .net_value = 10.0, .currency = "CNY"};
-    create_asset_cmd_t a_fund_no = {.user_id = owner_id, .ledger_id = lid1, .category_id = c_fund1, .account_id = acct_none, .name = "DcaFundNone", .current_value = 9000.0, .quantity = 900.0, .cost_basis = 8000.0, .net_value = 10.0, .currency = "CNY"};
-    create_asset_cmd_t a_cash2 = {.user_id = owner_id, .ledger_id = lid2, .category_id = c_cash2, .account_id = acct_l2, .name = "DcaCashL2", .current_value = 5000.0, .currency = "CNY"};
+    create_asset_cmd_t a_cash1 = {.user_id = owner_id, .ledger_id = lid1, .category_id = c_cash1, .account_id = acct_open, .name = "DcaCashA", .current_value_str = "5000.00", .currency = "CNY"};
+    create_asset_cmd_t a_fund_op = {.user_id = owner_id, .ledger_id = lid1, .category_id = c_fund1, .account_id = acct_open, .name = "DcaFundOpen", .current_value_str = "1000.00", .quantity_str = "100.0", .cost_basis_str = "900.00", .net_value_str = "10.0", .currency = "CNY"};
+    create_asset_cmd_t a_fund_mk = {.user_id = owner_id, .ledger_id = lid1, .category_id = c_fund1, .account_id = acct_mask, .name = "DcaFundMask", .current_value_str = "8000.00", .quantity_str = "800.0", .cost_basis_str = "7000.00", .net_value_str = "10.0", .currency = "CNY"};
+    create_asset_cmd_t a_fund_no = {.user_id = owner_id, .ledger_id = lid1, .category_id = c_fund1, .account_id = acct_none, .name = "DcaFundNone", .current_value_str = "9000.00", .quantity_str = "900.0", .cost_basis_str = "8000.00", .net_value_str = "10.0", .currency = "CNY"};
+    create_asset_cmd_t a_cash2 = {.user_id = owner_id, .ledger_id = lid2, .category_id = c_cash2, .account_id = acct_l2, .name = "DcaCashL2", .current_value_str = "5000.00", .currency = "CNY"};
     assert(asset_usecase_create(pool, &a_cash1, &ares) == 0);   int64_t cash1 = ares.id;
     assert(asset_usecase_create(pool, &a_fund_op, &ares) == 0); int64_t fund_op = ares.id;
     assert(asset_usecase_create(pool, &a_fund_mk, &ares) == 0); int64_t fund_mk = ares.id;
@@ -354,17 +354,17 @@ test_dca_shared_ledger_and_rbac(csilk_db_pool_t* pool)
 
     // Cross-ledger asset pairing rejected with 1004
     dca_usecase_result_t dres = {0};
-    create_dca_plan_cmd_t bad_cross = {.user_id = owner_id, .ledger_id = lid1, .target_asset_id = fund_op, .funding_asset_id = cash2, .name = "Cross", .amount = 100.0};
+    create_dca_plan_cmd_t bad_cross = {.user_id = owner_id, .ledger_id = lid1, .target_asset_id = fund_op, .funding_asset_id = cash2, .name = "Cross", .amount_str = "100.00"};
     assert(dca_usecase_create_plan(pool, &bad_cross, &dres) < 0 && dres.code == 1004);
 
     // Ledger-level viewer blocked from creating DCA plan even on unmasked account
-    create_dca_plan_cmd_t bad_viewer = {.user_id = viewer_id, .ledger_id = lid1, .target_asset_id = fund_op, .funding_asset_id = cash1, .name = "ViewerBlock", .amount = 100.0};
+    create_dca_plan_cmd_t bad_viewer = {.user_id = viewer_id, .ledger_id = lid1, .target_asset_id = fund_op, .funding_asset_id = cash1, .name = "ViewerBlock", .amount_str = "100.00"};
     assert(dca_usecase_create_plan(pool, &bad_viewer, &dres) < 0 && dres.code == 1004);
 
     // Owner creates 3 plans in lid1
-    create_dca_plan_cmd_t p_op = {.user_id = owner_id, .ledger_id = lid1, .target_asset_id = fund_op, .funding_asset_id = cash1, .name = "PlanOpen", .amount = 100.0};
-    create_dca_plan_cmd_t p_mk = {.user_id = owner_id, .ledger_id = lid1, .target_asset_id = fund_mk, .funding_asset_id = cash1, .name = "PlanMask", .amount = 200.0};
-    create_dca_plan_cmd_t p_no = {.user_id = owner_id, .ledger_id = lid1, .target_asset_id = fund_no, .funding_asset_id = cash1, .name = "PlanNone", .amount = 300.0};
+    create_dca_plan_cmd_t p_op = {.user_id = owner_id, .ledger_id = lid1, .target_asset_id = fund_op, .funding_asset_id = cash1, .name = "PlanOpen", .amount_str = "100.00"};
+    create_dca_plan_cmd_t p_mk = {.user_id = owner_id, .ledger_id = lid1, .target_asset_id = fund_mk, .funding_asset_id = cash1, .name = "PlanMask", .amount_str = "200.00"};
+    create_dca_plan_cmd_t p_no = {.user_id = owner_id, .ledger_id = lid1, .target_asset_id = fund_no, .funding_asset_id = cash1, .name = "PlanNone", .amount_str = "300.00"};
     int64_t pid_op = dca_usecase_create_plan(pool, &p_op, &dres); assert(pid_op > 0);
     int64_t pid_mk = dca_usecase_create_plan(pool, &p_mk, &dres); assert(pid_mk > 0);
     int64_t pid_no = dca_usecase_create_plan(pool, &p_no, &dres); assert(pid_no > 0);
@@ -401,7 +401,7 @@ test_dca_shared_ledger_and_rbac(csilk_db_pool_t* pool)
     // Create pending execution on pid_op, verify editor_id with viewer account perm is blocked 1004 on confirm & skip & delete
     int64_t ex_id = mf_dca_repo_execution_create(pool, pid_op, owner_id, "2026-11-22", 100.0);
     assert(ex_id > 0);
-    confirm_dca_execution_cmd_t ccmd = {.user_id = editor_id, .ledger_id = lid1, .exec_id = ex_id, .actual_amount = 100.0, .executed_price = 10.0};
+    confirm_dca_execution_cmd_t ccmd = {.user_id = editor_id, .ledger_id = lid1, .exec_id = ex_id, .actual_amount_str = "100.00", .executed_price_str = "10.0"};
     dca_confirm_result_t cres = {0};
     assert(dca_usecase_confirm_execution(pool, &ccmd, &cres) != 0 && cres.code == 1004);
     assert(dca_usecase_skip_execution(pool, editor_id, lid1, ex_id, &dres) != 0 && dres.code == 1004);
@@ -469,11 +469,11 @@ test_cashflow_shared_ledger_and_rbac(csilk_db_pool_t* pool)
     assert(account_usecase_create(pool, &ac_l2, &acres) == 0); int64_t acct_l2 = acres.id;
 
     asset_usecase_result_t ares = {0};
-    create_asset_cmd_t as_src = {.user_id = owner_id, .ledger_id = lid1, .category_id = c1, .account_id = acct_op, .name = "CfSrc", .current_value = 10000.0, .currency = "CNY"};
-    create_asset_cmd_t as_op  = {.user_id = owner_id, .ledger_id = lid1, .category_id = c1, .account_id = acct_op, .name = "CfTgtOpen", .current_value = 100.0, .currency = "CNY"};
-    create_asset_cmd_t as_mk  = {.user_id = owner_id, .ledger_id = lid1, .category_id = c1, .account_id = acct_mk, .name = "CfTgtMask", .current_value = 200.0, .currency = "CNY"};
-    create_asset_cmd_t as_no  = {.user_id = owner_id, .ledger_id = lid1, .category_id = c1, .account_id = acct_no, .name = "CfTgtNone", .current_value = 300.0, .currency = "CNY"};
-    create_asset_cmd_t as_l2  = {.user_id = owner_id, .ledger_id = lid2, .category_id = c2, .account_id = acct_l2, .name = "CfL2", .current_value = 400.0, .currency = "CNY"};
+    create_asset_cmd_t as_src = {.user_id = owner_id, .ledger_id = lid1, .category_id = c1, .account_id = acct_op, .name = "CfSrc", .current_value_str = "10000.00", .currency = "CNY"};
+    create_asset_cmd_t as_op  = {.user_id = owner_id, .ledger_id = lid1, .category_id = c1, .account_id = acct_op, .name = "CfTgtOpen", .current_value_str = "100.00", .currency = "CNY"};
+    create_asset_cmd_t as_mk  = {.user_id = owner_id, .ledger_id = lid1, .category_id = c1, .account_id = acct_mk, .name = "CfTgtMask", .current_value_str = "200.00", .currency = "CNY"};
+    create_asset_cmd_t as_no  = {.user_id = owner_id, .ledger_id = lid1, .category_id = c1, .account_id = acct_no, .name = "CfTgtNone", .current_value_str = "300.00", .currency = "CNY"};
+    create_asset_cmd_t as_l2  = {.user_id = owner_id, .ledger_id = lid2, .category_id = c2, .account_id = acct_l2, .name = "CfL2", .current_value_str = "400.00", .currency = "CNY"};
     assert(asset_usecase_create(pool, &as_src, &ares) == 0); int64_t src_id = ares.id;
     assert(asset_usecase_create(pool, &as_op, &ares) == 0);  int64_t op_id = ares.id;
     assert(asset_usecase_create(pool, &as_mk, &ares) == 0);  int64_t mk_id = ares.id;
@@ -481,13 +481,13 @@ test_cashflow_shared_ledger_and_rbac(csilk_db_pool_t* pool)
     assert(asset_usecase_create(pool, &as_l2, &ares) == 0);  int64_t l2_id = ares.id;
 
     cashflow_usecase_result_t cfres = {0};
-    create_cashflow_cmd_t bad_cross = {.user_id = owner_id, .ledger_id = lid1, .source_asset_id = src_id, .target_asset_id = l2_id, .name = "Bad", .flow_type = "dividend", .frequency = "monthly", .start_date = "2026-11-01", .expected_amount = 50.0};
+    create_cashflow_cmd_t bad_cross = {.user_id = owner_id, .ledger_id = lid1, .source_asset_id = src_id, .target_asset_id = l2_id, .name = "Bad", .flow_type = "dividend", .frequency = "monthly", .start_date = "2026-11-01", .expected_amount_str = "50.00"};
     int64_t tmp_id = 0;
     assert(cashflow_usecase_create_schedule(pool, &bad_cross, &tmp_id, &cfres) != 0 && cfres.code == 1004);
 
-    create_cashflow_cmd_t cf_op = {.user_id = owner_id, .ledger_id = lid1, .source_asset_id = src_id, .target_asset_id = op_id, .name = "OpenDiv", .flow_type = "dividend", .frequency = "monthly", .start_date = "2026-11-01", .expected_amount = 50.0};
-    create_cashflow_cmd_t cf_mk = {.user_id = owner_id, .ledger_id = lid1, .source_asset_id = src_id, .target_asset_id = mk_id, .name = "MaskDiv", .flow_type = "dividend", .frequency = "monthly", .start_date = "2026-11-01", .expected_amount = 60.0};
-    create_cashflow_cmd_t cf_no = {.user_id = owner_id, .ledger_id = lid1, .source_asset_id = src_id, .target_asset_id = no_id, .name = "NoneDiv", .flow_type = "dividend", .frequency = "monthly", .start_date = "2026-11-01", .expected_amount = 70.0};
+    create_cashflow_cmd_t cf_op = {.user_id = owner_id, .ledger_id = lid1, .source_asset_id = src_id, .target_asset_id = op_id, .name = "OpenDiv", .flow_type = "dividend", .frequency = "monthly", .start_date = "2026-11-01", .expected_amount_str = "50.00"};
+    create_cashflow_cmd_t cf_mk = {.user_id = owner_id, .ledger_id = lid1, .source_asset_id = src_id, .target_asset_id = mk_id, .name = "MaskDiv", .flow_type = "dividend", .frequency = "monthly", .start_date = "2026-11-01", .expected_amount_str = "60.00"};
+    create_cashflow_cmd_t cf_no = {.user_id = owner_id, .ledger_id = lid1, .source_asset_id = src_id, .target_asset_id = no_id, .name = "NoneDiv", .flow_type = "dividend", .frequency = "monthly", .start_date = "2026-11-01", .expected_amount_str = "70.00"};
     int64_t sid_op = 0, sid_mk = 0, sid_no = 0;
     assert(cashflow_usecase_create_schedule(pool, &cf_op, &sid_op, &cfres) == 0);
     assert(cashflow_usecase_create_schedule(pool, &cf_mk, &sid_mk, &cfres) == 0);
@@ -495,8 +495,8 @@ test_cashflow_shared_ledger_and_rbac(csilk_db_pool_t* pool)
 
     // Owner confirms income on open & masked accounts in 2026-11
     int64_t tx_id = 0;
-    confirm_cashflow_cmd_t inc_op = {.user_id = owner_id, .ledger_id = lid1, .source_asset_id = src_id, .target_asset_id = op_id, .amount = 50.0, .date = "2026-11-15", .name = "OpenInc"};
-    confirm_cashflow_cmd_t inc_mk = {.user_id = owner_id, .ledger_id = lid1, .source_asset_id = src_id, .target_asset_id = mk_id, .amount = 60.0, .date = "2026-11-15", .name = "MaskInc"};
+    confirm_cashflow_cmd_t inc_op = {.user_id = owner_id, .ledger_id = lid1, .source_asset_id = src_id, .target_asset_id = op_id, .amount_str = "50.00", .date = "2026-11-15", .name = "OpenInc"};
+    confirm_cashflow_cmd_t inc_mk = {.user_id = owner_id, .ledger_id = lid1, .source_asset_id = src_id, .target_asset_id = mk_id, .amount_str = "60.00", .date = "2026-11-15", .name = "MaskInc"};
     assert(cashflow_usecase_confirm_income(pool, &inc_op, &tx_id, &cfres) == 0);
     assert(cashflow_usecase_confirm_income(pool, &inc_mk, &tx_id, &cfres) == 0);
 

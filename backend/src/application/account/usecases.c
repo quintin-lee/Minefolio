@@ -233,23 +233,53 @@ account_usecase_create(void*                       pool,
         return -1;
     }
 
+    char        idem_buf[128] = {0};
+    const char* idem_key = NULL;
+    if (mf_normalize_idempotency_key(cmd->idempotency_key, idem_buf, sizeof(idem_buf), &idem_key) !=
+        0) {
+        out_res->code = 1002;
+        snprintf(out_res->message, sizeof(out_res->message), "Idempotency-Key 过长");
+        return -1;
+    }
+    if (idem_key) {
+        int64_t existing_id =
+            mf_db_find_id_by_idempotency_key(db_pool, MF_IDEM_TABLE_ACCOUNTS, cmd->user_id, idem_key);
+        if (existing_id > 0) {
+            out_res->code = 0;
+            out_res->id = existing_id;
+            snprintf(out_res->message, sizeof(out_res->message), "ok");
+            return 0;
+        }
+    }
+
     if (account_exists_name(db_pool, cmd->user_id, ledger_id, name, 0) > 0) {
         out_res->code = 1004;
         snprintf(out_res->message, sizeof(out_res->message), "当前账本下已存在同名账户");
         return -1;
     }
 
-    int64_t id = account_insert(db_pool,
-                                cmd->user_id,
-                                ledger_id,
-                                name,
-                                institution,
-                                cmd->account_no,
-                                cmd->currency,
-                                cmd->icon,
-                                cmd->note,
-                                cmd->sort_order);
+    int64_t id = account_insert_key(db_pool,
+                                    cmd->user_id,
+                                    ledger_id,
+                                    name,
+                                    institution,
+                                    cmd->account_no,
+                                    cmd->currency,
+                                    cmd->icon,
+                                    cmd->note,
+                                    cmd->sort_order,
+                                    idem_key);
     if (id <= 0) {
+        if (idem_key) {
+            int64_t existing_id = mf_db_find_id_by_idempotency_key(
+                db_pool, MF_IDEM_TABLE_ACCOUNTS, cmd->user_id, idem_key);
+            if (existing_id > 0) {
+                out_res->code = 0;
+                out_res->id = existing_id;
+                snprintf(out_res->message, sizeof(out_res->message), "ok");
+                return 0;
+            }
+        }
         if (account_exists_name(db_pool, cmd->user_id, ledger_id, name, 0) > 0) {
             out_res->code = 1004;
             snprintf(out_res->message, sizeof(out_res->message), "当前账本下已存在同名账户");

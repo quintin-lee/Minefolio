@@ -79,7 +79,42 @@ tag_usecase_create(void*                   pool,
         snprintf(out_res->message, sizeof(out_res->message), "颜色格式无效，应为 #RRGGBB");
         return -1;
     }
-    return mf_tag_repo_create(pool, cmd->user_id, cmd->name, cmd->color, out_id);
+
+    char        idem_buf[128] = {0};
+    const char* idem_key = NULL;
+    if (mf_normalize_idempotency_key(cmd->idempotency_key, idem_buf, sizeof(idem_buf), &idem_key) !=
+        0) {
+        out_res->code = 1002;
+        snprintf(out_res->message, sizeof(out_res->message), "Idempotency-Key 过长");
+        return -1;
+    }
+    if (idem_key) {
+        int64_t existing_id = mf_db_find_id_by_idempotency_key(
+            (csilk_db_pool_t*)pool, MF_IDEM_TABLE_TAGS, cmd->user_id, idem_key);
+        if (existing_id > 0) {
+            if (out_id) {
+                *out_id = existing_id;
+            }
+            out_res->code = 0;
+            snprintf(out_res->message, sizeof(out_res->message), "OK");
+            return 0;
+        }
+    }
+
+    int rc = mf_tag_repo_create_key(pool, cmd->user_id, cmd->name, cmd->color, idem_key, out_id);
+    if (rc != 0 && idem_key) {
+        int64_t existing_id = mf_db_find_id_by_idempotency_key(
+            (csilk_db_pool_t*)pool, MF_IDEM_TABLE_TAGS, cmd->user_id, idem_key);
+        if (existing_id > 0) {
+            if (out_id) {
+                *out_id = existing_id;
+            }
+            out_res->code = 0;
+            snprintf(out_res->message, sizeof(out_res->message), "OK");
+            return 0;
+        }
+    }
+    return rc;
 }
 
 int

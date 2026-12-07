@@ -13,6 +13,7 @@ typedef struct {
     const char* icon;
     const char* note;
     int64_t     sort_order;
+    const char* idempotency_key;
 } create_account_cmd_t;
 
 /** 更新账户命令 */

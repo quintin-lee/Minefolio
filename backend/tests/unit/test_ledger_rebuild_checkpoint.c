@@ -410,7 +410,7 @@ main(void)
         .user_id = user_id,
         .source_asset_id = 201,
         .target_asset_id = 101,
-        .amount = 50.0,
+        .amount_str = "50.00",
         .date = "2026-09-06",
         .name = "Dividend",
         .note = "Q3",
@@ -433,7 +433,7 @@ main(void)
         .ledger_id = 1,
         .category_id = 10,
         .name = "Adjustment Cash",
-        .current_value = 1000.0,
+        .current_value_str = "1000.00",
         .currency = "CNY",
     };
     asset_usecase_result_t a_res = {0};
@@ -444,7 +444,7 @@ main(void)
         .user_id = user_id,
         .id = cash_adj_id,
         .name = "Adjustment Cash",
-        .current_value = 2500.50,
+        .current_value_str = "2500.50",
     };
     memset(&a_res, 0, sizeof(a_res));
     assert(asset_usecase_update(pool, &upd_cash_cmd, &a_res) == 0 && a_res.code == 0);
@@ -476,7 +476,7 @@ main(void)
         .user_id = user_id,
         .id = 201,
         .has_net_value = true,
-        .net_value = 3.5,
+        .net_value_str = "3.5",
     };
     memset(&a_res, 0, sizeof(a_res));
     assert(asset_usecase_update(pool, &upd_inv_cmd, &a_res) == 0 && a_res.code == 0);
@@ -522,7 +522,7 @@ main(void)
         .user_id = user_id,
         .from_asset_id = 101,
         .to_asset_id = cash_adj_id,
-        .amount = 50.0,
+        .amount_str = "50.00",
         .currency = "CNY",
         .transfer_date = "2026-09-12 11:00:00",
         .note = "Transfer pair",
@@ -566,7 +566,7 @@ main(void)
         .ledger_id = 2,
         .category_id = 10,
         .name = "Ledger2 Cash",
-        .current_value = 500.0,
+        .current_value_str = "500.00",
         .currency = "CNY",
     };
     memset(&a_res, 0, sizeof(a_res));
@@ -608,7 +608,7 @@ main(void)
         .ledger_id = 2,
         .category_id = 20,
         .name = "Ledger2 Stock",
-        .current_value = 0.0,
+        .current_value_str = "0.00",
         .currency = "CNY",
     };
     memset(&a_res, 0, sizeof(a_res));

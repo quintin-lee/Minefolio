@@ -244,6 +244,7 @@ test_auto_baseline_existing_database(void)
                "CREATE TABLE asset_price_history (id INTEGER PRIMARY KEY, asset_id INTEGER, price_date DATE, price DECIMAL(18,4), currency TEXT DEFAULT 'CNY', created_at TIMESTAMP);"
                "CREATE TABLE transactions (id INTEGER PRIMARY KEY, user_id INTEGER, ledger_id INTEGER, "
                "asset_id INTEGER, linked_asset_id INTEGER, category_id INTEGER, transaction_type TEXT, amount DECIMAL(18,2), transaction_date TEXT);"
+               "CREATE TABLE tags (id INTEGER PRIMARY KEY, user_id INTEGER, name TEXT, color TEXT, created_at TIMESTAMP);"
                "CREATE TABLE daily_expenses (id INTEGER PRIMARY KEY, user_id INTEGER, ledger_id INTEGER, category_id INTEGER, expense_date TEXT);"
                "CREATE TABLE import_rules (id INTEGER PRIMARY KEY, user_id INTEGER, category_id INTEGER);"
                "CREATE TABLE asset_balance_logs (id INTEGER PRIMARY KEY, user_id INTEGER, asset_id INTEGER, delta DECIMAL(18,2), created_at TIMESTAMP);"

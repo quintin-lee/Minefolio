@@ -135,14 +135,14 @@ main(void)
                                       .category_id = cat_cash,
                                       .account_id = acct_id,
                                       .name = "招行一卡通",
-                                      .current_value = 1000.0,
+                                      .current_value_str = "1000.00",
                                       .currency = "CNY"};
     create_asset_cmd_t     as_cc = {.user_id = owner_id,
                                     .ledger_id = ledger_id,
                                     .category_id = cat_cc,
                                     .account_id = acct_id,
                                     .name = "招行信用卡",
-                                    .current_value = 2000.0,
+                                    .current_value_str = "2000.00",
                                     .currency = "CNY"};
     create_asset_cmd_t     as_stk = {.user_id = owner_id,
                                      .ledger_id = ledger_id,
@@ -150,7 +150,7 @@ main(void)
                                      .account_id = acct_id,
                                      .name = "招商银行股票",
                                      .symbol = "600036",
-                                     .current_value = 5000.0,
+                                     .current_value_str = "5000.00",
                                      .currency = "CNY"};
     assert(asset_usecase_create(pool, &as_cash, &ares) == 0);
     int64_t cash_id = ares.id;

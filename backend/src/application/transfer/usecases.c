@@ -28,7 +28,7 @@ transfer_usecase_create(void*                        pool,
 {
     /* Validate required fields */
     decimal_t amt_dec = decimal_zero();
-    mf_parse_decimal_str_or_double(cmd->amount_str, cmd->amount, 2, &amt_dec);
+    mf_parse_decimal_str(cmd->amount_str, &amt_dec);
     double effective_amt = decimal_to_double(amt_dec);
     if (!mf_transfer_rule_validate_required(cmd->from_asset_id,
                                             cmd->to_asset_id,
@@ -102,7 +102,7 @@ transfer_usecase_create(void*                        pool,
     const char* note = cmd->note ? cmd->note : "";
     currency_t  cur_t = currency_from_str(cur);
     money_t     amt_m = money_zero(cur_t);
-    mf_parse_money_str_or_double(cmd->amount_str, cmd->amount, cur_t, &amt_m);
+    mf_parse_money_str(cmd->amount_str, cur_t, &amt_m);
     char amt_str[64];
     money_to_string(amt_m, amt_str, sizeof(amt_str));
 

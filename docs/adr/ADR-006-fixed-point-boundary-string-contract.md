@@ -1,6 +1,6 @@
 # ADR-006：定点金融链路在 DB 列与命令结构体边界强制采用字符串契约
 
-- **状态**：已实施（P0/P1/P2 存量缺口及 `transaction` 命令、`daily_pnl_pct`、`V048` 已于 2026-12-01 全量收敛；其余域命令结构体暂保留向后兼容 `double` 回退字段）
+- **状态**：已实施（P0/P1/P2 存量缺口及 `transaction` 命令、`daily_pnl_pct`、`V048` 已于 2026-12-01 全量收敛；其余 6 个写入域 `asset`/`cashflow`/`daily_expense`/`dca`/`market`/`transfer` 命令结构体中的 `double` 回退字段也已全部移除，全面切至纯 `*_str` 字符串契约）
 - **日期**：2026-12-01
 - **适用范围**：`backend/src/application/*/commands.h`、`backend/src/interfaces/http/controllers/`、`backend/src/application/`、`backend/src/infrastructure/repositories/`、`backend/src/common/{db.h,balance.c}`、`backend/src/core/ledger/`、`backend/src/services/`、`backend/sql/`
 - **关联 ADR**：[ADR-002](ADR-002-fixed-point-financial-core.md)（128 位金融核心本身）
@@ -83,7 +83,7 @@
    - 改造 `import_service.c` 直接对 CSV 字符串列调用 `decimal_from_string()`；
    - 将 `portfolio_repo_upsert_daily_pnl` 及各仓储写接口参数改为定点数或通过 `*_to_string_fixed(..., 8)` 序列化，彻底移除仓储写库链路中的 `mf_sql_bind_f64`。
 3. **阶段 C（关闭命令结构体、外汇与 Schema 浮点边界 — 已完成）**：
-   - 在 `application/transaction/commands.h` 移除 `double` 财务字段并强制十进制字符串解析（`create_tx_cmd_t` / `update_tx_cmd_t` 与 `transaction_controller.c` / `transaction_tool.c`）；其余 6 个业务域 `commands.h` 与 Controller 均已支持无损 `*_str` 十进制字符串入参（`db_get_decimal_str` + `mf_parse_*_str_or_double`）；
+   - 已从全部 7 个写入业务域（`transaction`、`asset`、`cashflow`、`daily_expense`、`dca`、`market`、`transfer`）的 `commands.h` 移除 `double` 财务回退字段，统一强制使用无损 `*_str` 十进制字符串入参（`db_get_decimal_str` + `mf_parse_*_str`）；
    - 通过 `V047__decimal_precision_column_alignment.sql` 与 `V048__holding_daily_pnl_pct_numeric.sql` 将 PostgreSQL 金融/汇率与 `holding_daily_pnl.daily_pnl_pct` 收口为 `NUMERIC(28,8)` / `NUMERIC(20,4)` / `NUMERIC(18,6)` / `NUMERIC(18,4)`，`exchange_rate_service` 内部改用 `rate_dec` 与 `*_dec` 查询接口，`holding_daily_pnl` 采用 `percentage_t`，并在 `test_financial_precision_edge.c` 固化跨币种与字符串边界回归用例。
 
 ## 后果

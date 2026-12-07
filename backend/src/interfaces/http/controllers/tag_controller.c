@@ -76,6 +76,7 @@ api_tags_create(csilk_ctx_t* c)
         .user_id = user_id,
         .name = csilk_json_get_string(body, "name"),
         .color = csilk_json_get_string(body, "color"),
+        .idempotency_key = csilk_get_header(c, "Idempotency-Key"),
     };
 
     int64_t              new_id = 0;

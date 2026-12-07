@@ -107,6 +107,7 @@ api_accounts_create(csilk_ctx_t* c)
         .icon = csilk_json_get_string(body, "icon"),
         .note = csilk_json_get_string(body, "note"),
         .sort_order = db_get_int(body, "sort_order"),
+        .idempotency_key = csilk_get_header(c, "Idempotency-Key"),
     };
 
     account_usecase_result_t res = {0};

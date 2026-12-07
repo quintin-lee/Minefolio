@@ -103,7 +103,7 @@ test_cross_currency_transfer_fx_and_reversal(void)
         .user_id = user_id,
         .from_asset_id = usd_asset_id,
         .to_asset_id = cny_asset_id,
-        .amount = 100.0,
+        .amount_str = "100.00",
         .currency = "USD",
         .transfer_date = "2026-10-15",
         .note = "USD to CNY transfer",

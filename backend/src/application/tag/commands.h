@@ -12,6 +12,7 @@ typedef struct {
     int64_t     user_id;
     const char* name;
     const char* color;
+    const char* idempotency_key;
 } create_tag_cmd_t;
 
 /** 更新标签命令 */

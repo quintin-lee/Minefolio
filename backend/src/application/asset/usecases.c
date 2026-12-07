@@ -65,6 +65,15 @@ asset_usecase_create(void* pool, const create_asset_cmd_t* cmd, asset_usecase_re
         return -1;
     }
 
+    char        idem_buf[128] = {0};
+    const char* idem_key = NULL;
+    if (mf_normalize_idempotency_key(cmd->idempotency_key, idem_buf, sizeof(idem_buf), &idem_key) !=
+        0) {
+        out_res->code = 1002;
+        snprintf(out_res->message, sizeof(out_res->message), "Idempotency-Key 过长");
+        return -1;
+    }
+
     const char* currency = (cmd->currency && cmd->currency[0]) ? cmd->currency : "CNY";
     currency_t  cur = currency_from_str(currency);
 
@@ -97,18 +106,16 @@ asset_usecase_create(void* pool, const create_asset_cmd_t* cmd, asset_usecase_re
         snprintf(asset.cost_method, sizeof(asset.cost_method), "weighted_average");
     }
 
-    mf_parse_money_str_or_double(
-        cmd->current_value_str, cmd->current_value, cur, &asset.current_value);
-    mf_parse_quantity_str_or_double(cmd->quantity_str, cmd->quantity, &asset.quantity);
-    mf_parse_money_str_or_double(cmd->cost_basis_str, cmd->cost_basis, cur, &asset.cost_basis);
-    mf_parse_price_str_or_double(cmd->net_value_str, cmd->net_value, cur, &asset.net_value);
+    mf_parse_money_str(cmd->current_value_str, cur, &asset.current_value);
+    mf_parse_quantity_str(cmd->quantity_str, &asset.quantity);
+    mf_parse_money_str(cmd->cost_basis_str, cur, &asset.cost_basis);
+    mf_parse_price_str(cmd->net_value_str, cur, &asset.net_value);
 
-    if (cmd->has_unit_cost &&
-        ((cmd->unit_cost_str && cmd->unit_cost_str[0]) || cmd->unit_cost > 0.0) &&
+    if (cmd->has_unit_cost && (cmd->unit_cost_str && cmd->unit_cost_str[0]) &&
         !money_is_positive(asset.cost_basis) && quantity_is_positive(asset.quantity)) {
         price_t uc_p;
         money_t total_cb;
-        mf_parse_price_str_or_double(cmd->unit_cost_str, cmd->unit_cost, cur, &uc_p);
+        mf_parse_price_str(cmd->unit_cost_str, cur, &uc_p);
         if (decimal_is_positive(uc_p.unit_price) &&
             price_times_quantity(uc_p, asset.quantity, &total_cb) == DECIMAL_OK) {
             asset.cost_basis = total_cb;
@@ -151,28 +158,50 @@ asset_usecase_create(void* pool, const create_asset_cmd_t* cmd, asset_usecase_re
         }
     }
 
+    if (idem_key) {
+        int64_t existing_id = mf_db_find_id_by_idempotency_key(
+            (csilk_db_pool_t*)pool, MF_IDEM_TABLE_ASSETS, cmd->user_id, idem_key);
+        if (existing_id > 0) {
+            out_res->code = 0;
+            out_res->id = existing_id;
+            snprintf(out_res->message, sizeof(out_res->message), "ok");
+            return 0;
+        }
+    }
+
     char cv_str[64], qty_str[64], cb_str[64], nv_str[64];
     money_to_string(asset.current_value, cv_str, sizeof(cv_str));
     quantity_to_string_fixed(asset.quantity, 8, qty_str, sizeof(qty_str));
     money_to_string(asset.cost_basis, cb_str, sizeof(cb_str));
     price_to_string_fixed(asset.net_value, 8, nv_str, sizeof(nv_str));
 
-    int64_t id = asset_insert_str((csilk_db_pool_t*)pool,
-                                  asset.user_id,
-                                  asset.category_id,
-                                  resolved_account_id,
-                                  asset.name,
-                                  asset.account_no,
-                                  cv_str,
-                                  currency,
-                                  asset.note,
-                                  qty_str,
-                                  cb_str,
-                                  nv_str,
-                                  asset.symbol,
-                                  asset.quote_source,
-                                  asset.cost_method);
+    int64_t id = asset_insert_str_key((csilk_db_pool_t*)pool,
+                                      asset.user_id,
+                                      asset.category_id,
+                                      resolved_account_id,
+                                      asset.name,
+                                      asset.account_no,
+                                      cv_str,
+                                      currency,
+                                      asset.note,
+                                      qty_str,
+                                      cb_str,
+                                      nv_str,
+                                      asset.symbol,
+                                      asset.quote_source,
+                                      asset.cost_method,
+                                      idem_key);
     if (id <= 0) {
+        if (idem_key) {
+            int64_t existing_id = mf_db_find_id_by_idempotency_key(
+                (csilk_db_pool_t*)pool, MF_IDEM_TABLE_ASSETS, cmd->user_id, idem_key);
+            if (existing_id > 0) {
+                out_res->code = 0;
+                out_res->id = existing_id;
+                snprintf(out_res->message, sizeof(out_res->message), "ok");
+                return 0;
+            }
+        }
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "创建失败");
         return -1;
@@ -321,28 +350,22 @@ asset_usecase_update(void* pool, const update_asset_cmd_t* cmd, asset_usecase_re
 
         quantity_t qty_obj = old_qty_q;
         if (cmd->has_quantity) {
-            mf_parse_quantity_str_or_double(cmd->quantity_str, cmd->quantity, &qty_obj);
+            mf_parse_quantity_str(cmd->quantity_str, &qty_obj);
         }
 
         price_t net_obj = old_net_p;
         if (cmd->has_net_value) {
-            mf_parse_price_str_or_double(
-                cmd->net_value_str, cmd->net_value, asset_currency, &net_obj);
+            mf_parse_price_str(cmd->net_value_str, asset_currency, &net_obj);
         }
 
         money_t cost_obj = old_cost_m;
         if (cmd->has_cost_basis) {
-            mf_parse_money_str_or_double(
-                cmd->cost_basis_str, cmd->cost_basis, asset_currency, &cost_obj);
-        } else if (cmd->has_unit_cost &&
-                   ((cmd->unit_cost_str && cmd->unit_cost_str[0]) || cmd->unit_cost >= 0.0) &&
+            mf_parse_money_str(cmd->cost_basis_str, asset_currency, &cost_obj);
+        } else if (cmd->has_unit_cost && (cmd->unit_cost_str && cmd->unit_cost_str[0]) &&
                    quantity_is_positive(qty_obj)) {
             price_t uc_obj;
             money_t uc_total;
-            mf_parse_price_str_or_double(cmd->unit_cost_str,
-                                         cmd->unit_cost >= 0.0 ? cmd->unit_cost : 0.0,
-                                         asset_currency,
-                                         &uc_obj);
+            mf_parse_price_str(cmd->unit_cost_str, asset_currency, &uc_obj);
             if (!decimal_is_negative(uc_obj.unit_price) &&
                 price_times_quantity(uc_obj, qty_obj, &uc_total) == DECIMAL_OK) {
                 cost_obj = uc_total;
@@ -504,9 +527,8 @@ asset_usecase_update(void* pool, const update_asset_cmd_t* cmd, asset_usecase_re
 
     currency_t upd_cur_t = currency_from_str(currency);
     money_t    upd_val_m = db_get_money(cr, "current_value", upd_cur_t);
-    if ((cmd->current_value_str && cmd->current_value_str[0]) || cmd->current_value != 0.0) {
-        mf_parse_money_str_or_double(
-            cmd->current_value_str, cmd->current_value, upd_cur_t, &upd_val_m);
+    if (cmd->current_value_str && cmd->current_value_str[0]) {
+        mf_parse_money_str(cmd->current_value_str, upd_cur_t, &upd_val_m);
     }
     char upd_val_str[64];
     money_to_string(upd_val_m, upd_val_str, sizeof(upd_val_str));

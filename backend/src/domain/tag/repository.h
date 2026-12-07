@@ -45,6 +45,12 @@ int mf_tag_repo_suggestions(
  */
 int mf_tag_repo_create(
     void* db_pool, int64_t user_id, const char* name, const char* color, int64_t* out_id);
+int mf_tag_repo_create_key(void*       db_pool,
+                           int64_t     user_id,
+                           const char* name,
+                           const char* color,
+                           const char* idempotency_key,
+                           int64_t*    out_id);
 
 /**
  * @brief 更新标签名称与颜色

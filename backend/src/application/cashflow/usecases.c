@@ -179,8 +179,7 @@ cashflow_usecase_create_schedule(void*                        pool,
         snprintf(s.note, sizeof(s.note), "%s", cmd->note);
     }
     currency_t cny = currency_from_str("CNY");
-    mf_parse_money_str_or_double(
-        cmd->expected_amount_str, cmd->expected_amount, cny, &s.expected_amount);
+    mf_parse_money_str(cmd->expected_amount_str, cny, &s.expected_amount);
 
     char err[256];
     if (mf_cashflow_rule_validate(&s, err, sizeof(err)) != 0) {
@@ -292,8 +291,7 @@ cashflow_usecase_update_schedule(void*                        pool,
         snprintf(s.note, sizeof(s.note), "%s", cmd->note);
     }
     currency_t cny = currency_from_str("CNY");
-    mf_parse_money_str_or_double(
-        cmd->expected_amount_str, cmd->expected_amount, cny, &s.expected_amount);
+    mf_parse_money_str(cmd->expected_amount_str, cny, &s.expected_amount);
 
     char err[256];
     if (mf_cashflow_rule_validate(&s, err, sizeof(err)) != 0) {
@@ -546,7 +544,7 @@ cashflow_usecase_confirm_income(void*                         pool,
     }
 
     decimal_t amt_d = decimal_zero();
-    mf_parse_decimal_str_or_double(cmd->amount_str, cmd->amount, 2, &amt_d);
+    mf_parse_decimal_str(cmd->amount_str, &amt_d);
     if (cmd->target_asset_id <= 0 || !decimal_is_positive(amt_d) || !cmd->date ||
         strlen(cmd->date) < 10) {
         out_res->code = 1002;
@@ -608,7 +606,7 @@ cashflow_usecase_confirm_income(void*                         pool,
     asset_get_currency(db_pool, cmd->target_asset_id, target_cur, sizeof(target_cur));
     currency_t tgt_cur_t = currency_from_str(target_cur);
     money_t    amt_m = money_zero(tgt_cur_t);
-    mf_parse_money_str_or_double(cmd->amount_str, cmd->amount, tgt_cur_t, &amt_m);
+    mf_parse_money_str(cmd->amount_str, tgt_cur_t, &amt_m);
     char amt_str[64];
     money_to_string(amt_m, amt_str, sizeof(amt_str));
 

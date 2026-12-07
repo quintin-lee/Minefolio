@@ -674,3 +674,46 @@ db_tx_scope_rollback(csilk_db_pool_t* pool, db_tx_scope_t* scope)
     }
     return rc;
 }
+
+int64_t
+mf_db_find_id_by_idempotency_key(csilk_db_pool_t* pool,
+                                 mf_idem_table_t  table,
+                                 int64_t          user_id,
+                                 const char*      idempotency_key)
+{
+    if (!pool || user_id <= 0 || !idempotency_key || !idempotency_key[0]) {
+        return 0;
+    }
+    static const char* const k_idem_queries[] = {
+        [MF_IDEM_TABLE_ACCOUNTS] =
+            "SELECT id FROM accounts WHERE user_id = ? AND idempotency_key = ? ORDER BY id LIMIT 1",
+        [MF_IDEM_TABLE_ASSETS] =
+            "SELECT id FROM assets WHERE user_id = ? AND idempotency_key = ? ORDER BY id LIMIT 1",
+        [MF_IDEM_TABLE_CATEGORIES] =
+            "SELECT id FROM categories WHERE user_id = ? AND idempotency_key = ? ORDER BY id LIMIT 1",
+        [MF_IDEM_TABLE_TAGS] =
+            "SELECT id FROM tags WHERE user_id = ? AND idempotency_key = ? ORDER BY id LIMIT 1",
+        [MF_IDEM_TABLE_TRANSACTIONS] =
+            "SELECT id FROM transactions WHERE user_id = ? AND idempotency_key = ? ORDER BY id LIMIT 1",
+        [MF_IDEM_TABLE_DAILY_EXPENSES] =
+            "SELECT id FROM daily_expenses WHERE user_id = ? AND idempotency_key = ? ORDER BY id LIMIT 1",
+    };
+    size_t idx = (size_t)table;
+    if (idx >= sizeof(k_idem_queries) / sizeof(k_idem_queries[0]) || !k_idem_queries[idx]) {
+        return 0;
+    }
+
+    char uid[32];
+    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
+    csilk_json_t* rows = csilk_db_query_param_json(
+        pool, k_idem_queries[idx], (const char*[]){uid, idempotency_key, NULL});
+    if (!rows) {
+        return 0;
+    }
+    int64_t id = 0;
+    if (csilk_json_is_array(rows) && csilk_json_array_size(rows) > 0) {
+        id = db_get_int(csilk_json_array_get(rows, 0), "id");
+    }
+    csilk_json_free(rows);
+    return id;
+}

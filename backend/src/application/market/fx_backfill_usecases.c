@@ -185,7 +185,7 @@ market_usecase_update_exchange_rate(void*                             pool,
         return -1;
     }
     decimal_t rate_d = decimal_zero();
-    mf_parse_decimal_str_or_double(cmd->rate_str, cmd->rate, 6, &rate_d);
+    mf_parse_decimal_str(cmd->rate_str, &rate_d);
     if (!decimal_is_positive(rate_d)) {
         out_res->code = 1002;
         snprintf(out_res->message,

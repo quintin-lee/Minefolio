@@ -175,18 +175,24 @@ mf_tag_repo_suggestions(
 }
 
 int
-mf_tag_repo_create(
-    void* db_pool, int64_t user_id, const char* name, const char* color, int64_t* out_id)
+mf_tag_repo_create_key(void*       db_pool,
+                       int64_t     user_id,
+                       const char* name,
+                       const char* color,
+                       const char* idempotency_key,
+                       int64_t*    out_id)
 {
     csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
     char             uid_str[32];
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
 
     const char*   col = (color && color[0]) ? color : "#666666";
+    const char*   idem = idempotency_key ? idempotency_key : "";
     csilk_json_t* res = csilk_db_query_param_json(
         pool,
-        "INSERT INTO tags (user_id, name, color) VALUES (?, ?, ?) RETURNING id",
-        (const char*[]){uid_str, name, col, NULL});
+        "INSERT INTO tags (user_id, name, color, idempotency_key) VALUES (?, ?, ?, NULLIF(?,'')) "
+        "RETURNING id",
+        (const char*[]){uid_str, name, col, idem, NULL});
 
     if (!res || csilk_json_array_size(res) == 0) {
         if (res) {
@@ -197,6 +203,13 @@ mf_tag_repo_create(
     *out_id = db_get_int(csilk_json_array_get(res, 0), "id");
     csilk_json_free(res);
     return 0;
+}
+
+int
+mf_tag_repo_create(
+    void* db_pool, int64_t user_id, const char* name, const char* color, int64_t* out_id)
+{
+    return mf_tag_repo_create_key(db_pool, user_id, name, color, NULL, out_id);
 }
 
 int

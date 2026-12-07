@@ -590,7 +590,6 @@ api_market_update_exchange_rate(csilk_ctx_t* c)
     char                       rate_buf[64] = {0};
     update_exchange_rate_cmd_t cmd = {
         .currency = csilk_json_get_string(body, "currency"),
-        .rate = db_get_num(body, "rate"),
         .rate_str = db_get_decimal_str(body, "rate", rate_buf, sizeof(rate_buf)),
     };
 
