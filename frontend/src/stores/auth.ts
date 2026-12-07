@@ -287,6 +287,7 @@ export const useAuthStore = defineStore('auth', () => {
         { useCategoryStore },
         { useMarketStore },
         { useNotificationStore },
+        { useCopilotStore },
         { resetFinancialEntities },
       ] = await Promise.all([
         import('./chat'),
@@ -294,6 +295,7 @@ export const useAuthStore = defineStore('auth', () => {
         import('./category'),
         import('./market'),
         import('./notification'),
+        import('./copilot'),
         import('@/composables/useFinancialEntities'),
       ])
       if (logoutEpoch !== authSessionEpoch) return
@@ -302,6 +304,7 @@ export const useAuthStore = defineStore('auth', () => {
       useCategoryStore().reset()
       useMarketStore().reset()
       useNotificationStore().reset()
+      useCopilotStore().reset()
       resetFinancialEntities()
       // 不在此处删除本地离线库：其中可能包含尚未同步的队列；
       // 同账号重新登录会保留并继续推送，切换账号由 adoptOwner() 负责清空

@@ -184,6 +184,15 @@ export const useCopilotStore = defineStore('copilot', () => {
     return askWithContext(s.prompt ?? s.label)
   }
 
+  function reset() {
+    isOpen.value = false
+    attachPageContext.value = true
+    draftText.value = ''
+    pageRegistration.value = null
+    fallbackRegistration.value = null
+    activeToken = 0
+  }
+
   return {
     isOpen,
     panelWidth,
@@ -206,5 +215,6 @@ export const useCopilotStore = defineStore('copilot', () => {
     sendFromSidebar,
     runContextualWorkflow,
     triggerSuggestion,
+    reset,
   }
 })
