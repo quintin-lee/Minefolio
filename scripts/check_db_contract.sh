@@ -89,5 +89,47 @@ if [ -d "$REPO_DIR" ]; then
   fi
 fi
 
+# Enforce modular monolith boundaries around services/ai/
+AI_DIR="$ROOT_DIR/backend/src/services/ai"
+if [ -d "$AI_DIR" ]; then
+  AI_IFACE_MATCHES=$(grep -rnE '#include\s+"interfaces/' "$AI_DIR" 2>/dev/null || true)
+  if [ -n "$AI_IFACE_MATCHES" ]; then
+    echo "❌ Forbidden interface include inside services/ai/:"
+    echo "$AI_IFACE_MATCHES"
+    exit 1
+  fi
+fi
+
+INFRA_DIR="$ROOT_DIR/backend/src/infrastructure"
+if [ -d "$INFRA_DIR" ]; then
+  INFRA_AI_MATCHES=$(grep -rnE '#include\s+"services/ai/' "$INFRA_DIR" 2>/dev/null || true)
+  if [ -n "$INFRA_AI_MATCHES" ]; then
+    echo "❌ Forbidden services/ai/ include inside infrastructure/:"
+    echo "$INFRA_AI_MATCHES"
+    exit 1
+  fi
+fi
+
+CORE_DIR="$ROOT_DIR/backend/src/core"
+if [ -d "$CORE_DIR" ]; then
+  CORE_AI_MATCHES=$(grep -rnE '#include\s+"services/ai/' "$CORE_DIR" 2>/dev/null | grep -v "^$CORE_DIR/scheduler/" || true)
+  if [ -n "$CORE_AI_MATCHES" ]; then
+    echo "❌ Forbidden services/ai/ include inside core/ (outside scheduler/):"
+    echo "$CORE_AI_MATCHES"
+    exit 1
+  fi
+fi
+
+if [ -d "$CTRL_DIR" ]; then
+  CTRL_AI_MATCHES=$(grep -rnE '#include\s+"services/ai/' "$CTRL_DIR" 2>/dev/null \
+    | grep -vE "^$CTRL_DIR/(ai_controller|ai_mcp_controller|ai_news_controller|holding_import_controller|im_bot_controller|mcp_server_controller)\.c:" \
+    || true)
+  if [ -n "$CTRL_AI_MATCHES" ]; then
+    echo "❌ Forbidden services/ai/ include inside non-AI controller:"
+    echo "$CTRL_AI_MATCHES"
+    exit 1
+  fi
+fi
+
 echo "✅ DB JSON stringification and unified SQL builder contract checks passed."
 exit 0
