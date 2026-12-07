@@ -8,6 +8,7 @@ import { zhCNViewsPortfolio } from './viewsPortfolio'
 import { zhCNViewsAi } from './viewsAi'
 import { zhCNViewsMobileCore } from './viewsMobileCore'
 import { zhCNViewsMobileFinance } from './viewsMobileFinance'
+import { zhCNRecurring } from './recurring'
 
 export const zhCN = {
   ...zhCNCore,
@@ -20,4 +21,5 @@ export const zhCN = {
   ...zhCNViewsAi,
   ...zhCNViewsMobileCore,
   ...zhCNViewsMobileFinance,
+  ...zhCNRecurring,
 }

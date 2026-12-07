@@ -1,4 +1,37 @@
 import type { PageResult } from './core'
+import type {
+  OaAmortizationPreviewRequest,
+  OaAmortizationPreviewResponse,
+  OaAmortizationScheduleItem,
+  OaAmortizationSummary,
+  OaCashflowOutflowEvent,
+  OaRecurringBill,
+  OaRecurringBillCreateRequest,
+  OaRecurringBillCreateResponse,
+  OaRecurringBillUpdateRequest,
+  OaRecurringConfirmRequest,
+  OaRecurringConfirmResponse,
+  OaRecurringOccurrence,
+  OaRecurringPendingResponse,
+  OaRecurringShortfallWarning,
+  OaRecurringSkipResponse,
+} from './openapi.generated'
+
+export type RecurringBill = OaRecurringBill
+export type RecurringBillCreateRequest = OaRecurringBillCreateRequest
+export type RecurringBillUpdateRequest = OaRecurringBillUpdateRequest
+export type RecurringBillCreateResponse = OaRecurringBillCreateResponse
+export type AmortizationPreviewRequest = OaAmortizationPreviewRequest
+export type AmortizationPreviewResponse = OaAmortizationPreviewResponse
+export type AmortizationSummary = OaAmortizationSummary
+export type AmortizationScheduleItem = OaAmortizationScheduleItem
+export type RecurringOccurrence = OaRecurringOccurrence
+export type RecurringPendingResponse = OaRecurringPendingResponse
+export type RecurringConfirmRequest = OaRecurringConfirmRequest
+export type RecurringConfirmResponse = OaRecurringConfirmResponse
+export type RecurringSkipResponse = OaRecurringSkipResponse
+export type RecurringShortfallWarning = OaRecurringShortfallWarning
+export type CashflowOutflowEvent = OaCashflowOutflowEvent
 
 /* DCA Plans */
 export interface DcaPlan {
@@ -123,6 +156,10 @@ export interface MonthlyCashflowSummary {
   projected_total: number
   annual_projected_total: number
   events: CashflowCalendarEvent[]
+  outflows?: OaCashflowOutflowEvent[]
+  outflow_projected_total?: string
+  net_projected_total?: string
+  shortfall_warnings?: OaRecurringShortfallWarning[]
 }
 
 /* Multi-Ledger Spaces */

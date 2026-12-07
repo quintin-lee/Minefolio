@@ -75,9 +75,18 @@ export const cashflowApi = {
    * @param month 月份 (1-12)
    * @returns 月度现金流汇总与日历详情
    */
-  getCalendar: (year?: number, month?: number) =>
+  getCalendar: (
+    year?: number,
+    month?: number,
+    options?: { include_outflows?: boolean; horizon_days?: number },
+  ) =>
     http.get<OaMonthlyCashflowSummary>('/cashflow/calendar', {
-      params: { year, month },
+      params: {
+        year,
+        month,
+        include_outflows: options?.include_outflows,
+        horizon_days: options?.horizon_days,
+      },
     }),
 
   /**

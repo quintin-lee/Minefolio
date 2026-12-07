@@ -10,6 +10,14 @@
         >
           <el-icon><Plus /></el-icon> {{ t('viewsPortfolio.plans.addDcaBtn') }}
         </el-button>
+        <el-button
+          v-else-if="activeTab === 'recurring'"
+          type="primary"
+          class="action-btn"
+          @click="recurringTabRef?.openCreateDialog()"
+        >
+          <el-icon><Plus /></el-icon> {{ t('recurring.addBtn') }}
+        </el-button>
         <el-button v-else type="primary" class="action-btn" @click="openScheduleDialog()">
           <el-icon><Plus /></el-icon> {{ t('viewsPortfolio.plans.addScheduleBtn') }}
         </el-button>
@@ -318,6 +326,15 @@
         </div>
       </el-tab-pane>
 
+      <!-- 周期账单与贷款 Tab -->
+      <el-tab-pane :label="t('recurring.tabLabel')" name="recurring" class="recurring-tab-pane">
+        <RecurringBillsTab
+          ref="recurringTabRef"
+          :assets="allAssets"
+          @changed="onRecurringChanged"
+        />
+      </el-tab-pane>
+
       <!-- 现金流日历 Tab -->
       <el-tab-pane
         :label="t('viewsPortfolio.plans.tabCalendar')"
@@ -466,6 +483,7 @@ import TableSkeleton from '@/components/TableSkeleton.vue'
 import DcaPlanDialog from '@/components/DcaPlanDialog.vue'
 import CashflowScheduleDialog from '@/components/CashflowScheduleDialog.vue'
 import CashflowCalendar from '@/components/CashflowCalendar.vue'
+import RecurringBillsTab from '@/components/plans/RecurringBillsTab.vue'
 import DcaExecutionHistoryDialog from '@/components/plans/DcaExecutionHistoryDialog.vue'
 import { usePlansPage } from '@/composables/usePlansPage'
 import { useI18n } from '@/composables/useI18n'
@@ -475,6 +493,12 @@ const { t } = useI18n()
 const dcaDialogRef = ref()
 const scheduleDialogRef = ref()
 const calendarRef = ref()
+const recurringTabRef = ref<{ openCreateDialog: () => void; reload: () => void } | null>(null)
+
+function onRecurringChanged() {
+  calendarRef.value?.reload()
+  loadData()
+}
 
 const {
   isNarrowTable,

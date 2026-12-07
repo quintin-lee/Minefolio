@@ -20,12 +20,20 @@
       <el-button
         type="primary"
         :disabled="!isOnline"
-        @click="activeTab === 'dca' ? openDcaModal() : openScheduleModal()"
+        @click="
+          activeTab === 'dca'
+            ? openDcaModal()
+            : activeTab === 'recurring'
+              ? recurringMobileRef?.openCreate()
+              : openScheduleModal()
+        "
       >
         {{
           activeTab === 'dca'
             ? t('viewsMobileFinance.plans.addDcaBtn')
-            : t('viewsMobileFinance.plans.addCashflowBtn')
+            : activeTab === 'recurring'
+              ? t('recurring.addBtn')
+              : t('viewsMobileFinance.plans.addCashflowBtn')
         }}
       </el-button>
     </div>
@@ -35,6 +43,10 @@
       <button :class="{ active: activeTab === 'dca' }" @click="activeTab = 'dca'">
         <Icon icon="ph:target-duotone" class="tab-icon" />
         <span>{{ t('viewsMobileFinance.plans.tabDca', { count: dcaPlans.length }) }}</span>
+      </button>
+      <button :class="{ active: activeTab === 'recurring' }" @click="activeTab = 'recurring'">
+        <Icon icon="ph:receipt-duotone" class="tab-icon" />
+        <span>{{ t('recurring.tabLabel') }}</span>
       </button>
       <button :class="{ active: activeTab === 'cashflow' }" @click="activeTab = 'cashflow'">
         <Icon icon="ph:calendar-dots-duotone" class="tab-icon" />
@@ -138,6 +150,14 @@
       </div>
     </div>
 
+    <RecurringBillsMobileTab
+      v-else-if="activeTab === 'recurring'"
+      ref="recurringMobileRef"
+      :assets="assets"
+      :is-online="isOnline"
+      @changed="loadData"
+    />
+
     <!-- 现金流日历卡片列表 -->
     <div v-else v-loading="loading && calendarEvents.length > 0" class="card-list">
       <!-- 月度预测汇总 -->
@@ -158,6 +178,18 @@
             <span class="s-lbl">{{ t('viewsMobileFinance.plans.projectedIncomeLabel') }}</span>
             <span class="s-val highlight mf-amount-mask"
               >¥{{ Number(cashflowSummary.projected_total || 0).toFixed(2) }}</span
+            >
+          </div>
+          <div v-if="cashflowSummary.outflow_projected_total" class="s-item">
+            <span class="s-lbl">{{ t('recurring.calendar.projectedOutflow') }}</span>
+            <span class="s-val expense mf-amount-mask"
+              >-¥{{ Number(cashflowSummary.outflow_projected_total || 0).toFixed(2) }}</span
+            >
+          </div>
+          <div v-if="cashflowSummary.net_projected_total" class="s-item">
+            <span class="s-lbl">{{ t('recurring.calendar.netProjected') }}</span>
+            <span class="s-val mf-amount-mask"
+              >¥{{ Number(cashflowSummary.net_projected_total || 0).toFixed(2) }}</span
             >
           </div>
         </div>
@@ -279,6 +311,7 @@ import { Icon } from '@iconify/vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import EmptyState from '@/components/EmptyState.vue'
 import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
+import RecurringBillsMobileTab from '@/components/mobile/RecurringBillsMobileTab.vue'
 import { dcaApi } from '@/api/dca'
 import { cashflowApi } from '@/api/cashflow'
 import { assetsApi } from '@/api/assets'
@@ -299,7 +332,8 @@ import type {
 const { t } = useI18n()
 
 const router = useRouter()
-const activeTab = ref<'dca' | 'cashflow'>('dca')
+const activeTab = ref<'dca' | 'recurring' | 'cashflow'>('dca')
+const recurringMobileRef = ref<{ openCreate: () => void; reload: () => void } | null>(null)
 const loading = ref(false)
 const saving = ref(false)
 const confirmingId = ref<number | null>(null)
@@ -393,7 +427,7 @@ async function loadData() {
     const [plansRes, pendRes, cfRes, astRes] = await Promise.allSettled([
       dcaApi.listPlans({ page: 1, page_size: 100 }),
       dcaApi.listPendingExecutions(),
-      cashflowApi.getCalendar(),
+      cashflowApi.getCalendar(undefined, undefined, { include_outflows: true, horizon_days: 30 }),
       assetsApi.list({ page: 1, page_size: 500 }),
     ])
 

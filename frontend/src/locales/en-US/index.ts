@@ -8,6 +8,7 @@ import { enUSViewsPortfolio } from './viewsPortfolio'
 import { enUSViewsAi } from './viewsAi'
 import { enUSViewsMobileCore } from './viewsMobileCore'
 import { enUSViewsMobileFinance } from './viewsMobileFinance'
+import { enUSRecurring } from './recurring'
 
 export const enUS = {
   ...enUSCore,
@@ -20,4 +21,5 @@ export const enUS = {
   ...enUSViewsAi,
   ...enUSViewsMobileCore,
   ...enUSViewsMobileFinance,
+  ...enUSRecurring,
 }

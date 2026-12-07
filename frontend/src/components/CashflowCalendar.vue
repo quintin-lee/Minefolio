@@ -1,20 +1,36 @@
 <template>
   <div class="cashflow-calendar-container">
     <!-- 顶部概览指标 -->
-    <el-row :gutter="16" class="calendar-metrics">
-      <el-col :xs="24" :sm="8">
+    <el-row :gutter="12" class="calendar-metrics">
+      <el-col :xs="24" :sm="8" :md="6">
         <div class="metric-card actual">
           <div class="metric-label">本月已到账被动收入</div>
           <div class="metric-value">¥{{ formatNumber(summaryData?.actual_total || 0) }}</div>
         </div>
       </el-col>
-      <el-col :xs="24" :sm="8">
+      <el-col :xs="24" :sm="8" :md="6">
         <div class="metric-card projected">
           <div class="metric-label">本月预期被动收入</div>
           <div class="metric-value">¥{{ formatNumber(summaryData?.projected_total || 0) }}</div>
         </div>
       </el-col>
-      <el-col :xs="24" :sm="8">
+      <el-col :xs="24" :sm="8" :md="4">
+        <div class="metric-card outflow">
+          <div class="metric-label">{{ t('recurring.calendar.projectedOutflow') }}</div>
+          <div class="metric-value mf-amount-mask">
+            -¥{{ formatNumber(Number(summaryData?.outflow_projected_total || 0)) }}
+          </div>
+        </div>
+      </el-col>
+      <el-col :xs="24" :sm="12" :md="4">
+        <div class="metric-card net">
+          <div class="metric-label">{{ t('recurring.calendar.netProjected') }}</div>
+          <div class="metric-value mf-amount-mask">
+            ¥{{ formatNumber(Number(summaryData?.net_projected_total || 0)) }}
+          </div>
+        </div>
+      </el-col>
+      <el-col :xs="24" :sm="12" :md="4">
         <div class="metric-card annual">
           <div class="metric-label">全年年化预期被动收益</div>
           <div class="metric-value">
@@ -23,6 +39,30 @@
         </div>
       </el-col>
     </el-row>
+
+    <el-alert
+      v-if="shortfallWarnings.length > 0"
+      type="warning"
+      show-icon
+      :closable="false"
+      class="calendar-shortfall-alert"
+    >
+      <template #title>{{ t('recurring.calendar.shortfallTitle') }}</template>
+      <div v-for="w in shortfallWarnings" :key="w.asset_id" class="shortfall-row">
+        <span v-if="w.masked">{{
+          t('recurring.shortfallMaskedDetail', { name: w.asset_name })
+        }}</span>
+        <span v-else>{{
+          t('recurring.shortfallDetail', {
+            name: w.asset_name,
+            currency: w.currency,
+            due: w.due_total,
+            balance: w.available_balance,
+            shortfall: w.shortfall,
+          })
+        }}</span>
+      </div>
+    </el-alert>
 
     <!-- 日历头部控制器 -->
     <div class="calendar-toolbar">
@@ -34,8 +74,15 @@
       </div>
 
       <div class="legend-tags">
+        <el-radio-group v-model="horizonDays" size="small" @change="loadCalendar">
+          <el-radio-button :value="30">{{ t('recurring.calendar.horizon30') }}</el-radio-button>
+          <el-radio-button :value="90">{{ t('recurring.calendar.horizon90') }}</el-radio-button>
+        </el-radio-group>
         <span class="legend-item"><span class="dot actual"></span> 已到账</span>
         <span class="legend-item"><span class="dot projected"></span> 预期到账</span>
+        <span class="legend-item"
+          ><span class="dot outflow"></span> {{ t('recurring.calendar.legendOutflow') }}</span
+        >
         <el-button type="primary" size="small" plain @click="$emit('open-schedule')">
           <el-icon><Plus /></el-icon> 管理现金流计划
         </el-button>
@@ -58,14 +105,14 @@
           :class="{
             'is-empty': !day.date,
             'is-today': day.isToday,
-            'has-events': day.events.length > 0,
+            'has-events': day.events.length > 0 || day.outflows.length > 0,
           }"
         >
           <div v-if="day.date" class="day-number">{{ day.dayNum }}</div>
           <div v-if="day.date" class="day-events">
             <div
               v-for="(ev, evIdx) in day.events"
-              :key="evIdx"
+              :key="`in-${evIdx}`"
               class="event-pill"
               :class="ev.is_actual ? 'is-actual' : 'is-projected'"
               @click="handleEventClick(ev)"
@@ -73,6 +120,17 @@
               <span class="event-type-dot"></span>
               <span class="event-name" :title="ev.name">{{ ev.name }}</span>
               <span class="event-amt mf-amount-mask">+¥{{ formatNumber(ev.amount) }}</span>
+            </div>
+            <div
+              v-for="(outEv, outIdx) in day.outflows"
+              :key="`out-${outIdx}`"
+              class="event-pill is-outflow"
+            >
+              <span class="event-type-dot"></span>
+              <span class="event-name" :title="outEv.name">{{ outEv.name }}</span>
+              <span class="event-amt mf-amount-mask"
+                >-¥{{ formatNumber(Number(outEv.amount)) }}</span
+              >
             </div>
           </div>
         </div>
@@ -88,7 +146,7 @@
         </div>
         <div
           v-for="(ev, evIdx) in day.events"
-          :key="evIdx"
+          :key="`ag-in-${evIdx}`"
           class="agenda-event-item"
           :class="ev.is_actual ? 'is-actual' : 'is-projected'"
           @click="handleEventClick(ev)"
@@ -98,6 +156,19 @@
             <span class="agenda-event-name">{{ ev.name }}</span>
           </div>
           <span class="agenda-event-amt mf-amount-mask">+¥{{ formatNumber(ev.amount) }}</span>
+        </div>
+        <div
+          v-for="(outEv, outIdx) in day.outflows"
+          :key="`ag-out-${outIdx}`"
+          class="agenda-event-item is-outflow"
+        >
+          <div class="agenda-event-left">
+            <span class="dot outflow"></span>
+            <span class="agenda-event-name">{{ outEv.name }}</span>
+          </div>
+          <span class="agenda-event-amt mf-amount-mask"
+            >-¥{{ formatNumber(Number(outEv.amount)) }}</span
+          >
         </div>
       </div>
     </div>
@@ -161,9 +232,12 @@ import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft, ArrowRight, Plus } from '@element-plus/icons-vue'
 import { cashflowApi } from '@/api/cashflow'
+import { useI18n } from '@/composables/useI18n'
 import { extractErrorMessage } from '@/utils/error-i18n'
 import { localToday } from '@/utils/format'
-import type { MonthlyCashflowSummary, CashflowCalendarEvent } from '@/types'
+import type { CashflowCalendarEvent, CashflowOutflowEvent, MonthlyCashflowSummary } from '@/types'
+
+const { t } = useI18n()
 
 const emit = defineEmits<{
   (e: 'open-schedule'): void
@@ -173,8 +247,10 @@ const emit = defineEmits<{
 const now = new Date()
 const currentYear = ref(now.getFullYear())
 const currentMonth = ref(now.getMonth() + 1)
+const horizonDays = ref<30 | 90>(30)
 const loading = ref(false)
 const summaryData = ref<MonthlyCashflowSummary | null>(null)
+const shortfallWarnings = computed(() => summaryData.value?.shortfall_warnings || [])
 
 const confirmDialogVisible = ref(false)
 const selectedEvent = ref<CashflowCalendarEvent | null>(null)
@@ -192,7 +268,10 @@ function formatNumber(num: number) {
 async function loadCalendar() {
   loading.value = true
   try {
-    const res = await cashflowApi.getCalendar(currentYear.value, currentMonth.value)
+    const res = await cashflowApi.getCalendar(currentYear.value, currentMonth.value, {
+      include_outflows: true,
+      horizon_days: horizonDays.value,
+    })
     summaryData.value = res
   } catch (err) {
     console.error('[CashflowCalendar] load error:', err)
@@ -228,6 +307,7 @@ interface CalendarDay {
   dayNum: number
   isToday: boolean
   events: CashflowCalendarEvent[]
+  outflows: CashflowOutflowEvent[]
 }
 
 const calendarDays = computed<CalendarDay[]>(() => {
@@ -246,7 +326,7 @@ const calendarDays = computed<CalendarDay[]>(() => {
 
   /* Fill leading empty days */
   for (let i = 0; i < startOffset; i++) {
-    days.push({ date: '', dayNum: 0, isToday: false, events: [] })
+    days.push({ date: '', dayNum: 0, isToday: false, events: [], outflows: [] })
   }
 
   const eventsMap = new Map<string, CashflowCalendarEvent[]>()
@@ -258,6 +338,15 @@ const calendarDays = computed<CalendarDay[]>(() => {
     }
   }
 
+  const outflowsMap = new Map<string, CashflowOutflowEvent[]>()
+  if (summaryData.value?.outflows) {
+    for (const outEv of summaryData.value.outflows) {
+      const list = outflowsMap.get(outEv.date) || []
+      list.push(outEv)
+      outflowsMap.set(outEv.date, list)
+    }
+  }
+
   /* Fill actual month days */
   for (let d = 1; d <= totalDays; d++) {
     const dateStr = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
@@ -266,6 +355,7 @@ const calendarDays = computed<CalendarDay[]>(() => {
       dayNum: d,
       isToday: dateStr === todayStr,
       events: eventsMap.get(dateStr) || [],
+      outflows: outflowsMap.get(dateStr) || [],
     })
   }
 
@@ -273,7 +363,9 @@ const calendarDays = computed<CalendarDay[]>(() => {
 })
 
 const agendaDays = computed<CalendarDay[]>(() =>
-  calendarDays.value.filter((d) => Boolean(d.date) && d.events.length > 0),
+  calendarDays.value.filter(
+    (d) => Boolean(d.date) && (d.events.length > 0 || d.outflows.length > 0),
+  ),
 )
 
 function handleEventClick(ev: CashflowCalendarEvent) {
@@ -359,6 +451,30 @@ defineExpose({ reload: loadCalendar })
 
 .metric-card.annual .metric-value {
   color: var(--mf-accent);
+}
+
+.metric-card.outflow .metric-value,
+.agenda-event-item.is-outflow .agenda-event-amt {
+  color: var(--mf-danger, #ef4444);
+}
+
+.metric-card.net .metric-value {
+  color: var(--mf-text-main);
+}
+
+.dot.outflow {
+  background-color: var(--mf-danger, #ef4444);
+}
+
+.event-pill.is-outflow {
+  background-color: rgba(239, 68, 68, 0.12);
+  color: var(--mf-danger, #ef4444);
+  border-left: 2px solid var(--mf-danger, #ef4444);
+}
+
+.shortfall-row {
+  font-size: 12px;
+  margin-top: 2px;
 }
 
 .calendar-toolbar {

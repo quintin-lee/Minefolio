@@ -63,7 +63,7 @@ export function usePlansPage(options: {
     isNarrowTable.value = e.matches
   }
 
-  const activeTab = ref<'dca' | 'calendar'>('dca')
+  const activeTab = ref<'dca' | 'recurring' | 'calendar'>('dca')
   const allAssets = ref<Asset[]>([])
   const dcaPlans = ref<DcaPlan[]>([])
   const dcaPage = ref(1)
