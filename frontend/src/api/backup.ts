@@ -5,26 +5,11 @@
 
 import http from '@/utils/http'
 import { resolveMaybeAsync, type AsyncTaskSubmission, type PollTaskOptions } from './tasks'
+import type { OaBackupItem, OaBackupStatus } from '@/types/openapi.generated'
 
-export interface BackupItem {
-  filename: string
-  size: number
-  created_at: number
-}
-
-export interface BackupStatus {
-  db_driver: string
-  db_size: number
-  wal_size: number
-  disk_free: number
-  backups: BackupItem[]
-}
-
-export interface BackupCreateResult {
-  filename: string
-  size: number
-  created_at: number
-}
+export type BackupItem = OaBackupItem
+export type BackupStatus = OaBackupStatus
+export type BackupCreateResult = OaBackupItem
 
 export const backupApi = {
   /**

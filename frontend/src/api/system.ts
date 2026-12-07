@@ -4,15 +4,12 @@
  */
 
 import http from '@/utils/http'
+import type { OaSystemStatus } from '@/types/openapi.generated'
 
 /**
  * 系统初始化运行状态信息
  */
-export interface SystemStatus {
-  initialized: boolean
-  user_count: number
-  version: string
-}
+export type SystemStatus = OaSystemStatus
 
 /**
  * 系统管理与初始化 API 服务对象

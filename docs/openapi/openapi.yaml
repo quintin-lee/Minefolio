@@ -7643,3 +7643,184 @@ components:
           type: boolean
         retention_cutoff:
           type: string
+    SystemStatus:
+      type: object
+      required:
+      - initialized
+      - user_count
+      - version
+      properties:
+        initialized:
+          type: boolean
+        user_count:
+          type: integer
+        version:
+          type: string
+    BackupItem:
+      type: object
+      required:
+      - filename
+      - size
+      - created_at
+      properties:
+        filename:
+          type: string
+        size:
+          type: integer
+        created_at:
+          type: integer
+    BackupStatus:
+      type: object
+      required:
+      - db_driver
+      - db_size
+      - wal_size
+      - disk_free
+      - backups
+      properties:
+        db_driver:
+          type: string
+        db_size:
+          type: integer
+        wal_size:
+          type: integer
+        disk_free:
+          type: integer
+        backups:
+          type: array
+          items:
+            $ref: '#/components/schemas/BackupItem'
+    AsyncTaskStatus:
+      type: string
+      enum:
+      - pending
+      - running
+      - completed
+      - failed
+    AsyncTaskSubmission:
+      type: object
+      required:
+      - task_id
+      - status
+      properties:
+        task_id:
+          type: integer
+        task_type:
+          type: string
+        status:
+          $ref: '#/components/schemas/AsyncTaskStatus'
+        deduplicated:
+          type: boolean
+    TwoFactorSetupResponse:
+      type: object
+      required:
+      - secret
+      - otpauth_url
+      properties:
+        secret:
+          type: string
+        otpauth_url:
+          type: string
+    TwoFactorEnableResponse:
+      type: object
+      required:
+      - backup_codes
+      properties:
+        backup_codes:
+          type: array
+          items:
+            type: string
+    SystemUserRole:
+      type: string
+      enum:
+      - admin
+      - user
+    AdminUserItem:
+      type: object
+      required:
+      - id
+      - username
+      - role
+      - is_admin
+      - disabled
+      - totp_enabled
+      - oauth_provider
+      - created_at
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        role:
+          $ref: '#/components/schemas/SystemUserRole'
+        is_admin:
+          type: boolean
+        disabled:
+          type: boolean
+        totp_enabled:
+          type: boolean
+        oauth_provider:
+          type: string
+        created_at:
+          type: string
+    AdminUserStats:
+      type: object
+      required:
+      - total_users
+      - active_users
+      - admin_users
+      - active_admin_users
+      - disabled_users
+      properties:
+        total_users:
+          type: integer
+        active_users:
+          type: integer
+        admin_users:
+          type: integer
+        active_admin_users:
+          type: integer
+        disabled_users:
+          type: integer
+    AdminUsersListResponse:
+      type: object
+      required:
+      - list
+      - total
+      - page
+      - page_size
+      - stats
+      properties:
+        list:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUserItem'
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
+        stats:
+          $ref: '#/components/schemas/AdminUserStats'
+    InsightSeverity:
+      type: string
+      enum:
+      - critical
+      - warning
+      - info
+    InsightPushPref:
+      type: object
+      required:
+      - enabled
+      - min_severity
+      properties:
+        enabled:
+          type: boolean
+        min_severity:
+          type: string
+          enum:
+          - warning
+          - critical
+        last_push_date:
+          type: string

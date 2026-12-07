@@ -1,7 +1,8 @@
 import http from '@/utils/http'
 import type { PageResult } from '@/types'
+import type { OaAsyncTaskStatus, OaAsyncTaskSubmission } from '@/types/openapi.generated'
 
-export type AsyncTaskStatus = 'pending' | 'running' | 'completed' | 'failed'
+export type AsyncTaskStatus = OaAsyncTaskStatus
 
 export interface AsyncTask<T = unknown> {
   id: number
@@ -19,12 +20,7 @@ export interface AsyncTask<T = unknown> {
   updated_at: string
 }
 
-export interface AsyncTaskSubmission {
-  task_id: number
-  task_type?: string
-  status: AsyncTaskStatus
-  deduplicated?: boolean
-}
+export type AsyncTaskSubmission = OaAsyncTaskSubmission
 
 export function isAsyncTaskSubmission(val: unknown): val is AsyncTaskSubmission {
   return Boolean(

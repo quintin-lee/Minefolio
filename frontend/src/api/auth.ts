@@ -5,6 +5,7 @@
 
 // frontend/src/api/auth.ts
 import http from '@/utils/http'
+import type { OaTwoFactorSetupResponse, OaTwoFactorEnableResponse } from '@/types/openapi.generated'
 
 /**
  * 登录认证响应结果
@@ -29,20 +30,12 @@ export interface LoginResponse {
 /**
  * TOTP 两步验证初始化配置响应
  */
-export interface TwoFactorSetupResponse {
-  /** TOTP 共享密钥 Base32 字符串 */
-  secret: string
-  /** 生成客户端认证器二维码的 otpauth URL */
-  otpauth_url: string
-}
+export type TwoFactorSetupResponse = OaTwoFactorSetupResponse
 
 /**
  * 启用两步验证成功响应
  */
-export interface TwoFactorEnableResponse {
-  /** 备用应急恢复码列表 (用于丢失认证器时紧急登录) */
-  backup_codes: string[]
-}
+export type TwoFactorEnableResponse = OaTwoFactorEnableResponse
 
 /**
  * 当前登录用户信息

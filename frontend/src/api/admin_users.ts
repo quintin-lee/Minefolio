@@ -4,35 +4,17 @@
  */
 
 import http from '@/utils/http'
+import type {
+  OaSystemUserRole,
+  OaAdminUserItem,
+  OaAdminUserStats,
+  OaAdminUsersListResponse,
+} from '@/types/openapi.generated'
 
-export type SystemUserRole = 'admin' | 'user'
-
-export interface AdminUserItem {
-  id: number
-  username: string
-  role: SystemUserRole
-  is_admin: boolean
-  disabled: boolean
-  totp_enabled: boolean
-  oauth_provider: string
-  created_at: string
-}
-
-export interface AdminUserStats {
-  total_users: number
-  active_users: number
-  admin_users: number
-  active_admin_users: number
-  disabled_users: number
-}
-
-export interface AdminUsersListResponse {
-  list: AdminUserItem[]
-  total: number
-  page: number
-  page_size: number
-  stats: AdminUserStats
-}
+export type SystemUserRole = OaSystemUserRole
+export type AdminUserItem = OaAdminUserItem
+export type AdminUserStats = OaAdminUserStats
+export type AdminUsersListResponse = OaAdminUsersListResponse
 
 export interface AdminUsersQuery {
   page?: number

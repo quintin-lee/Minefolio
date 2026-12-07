@@ -730,6 +730,81 @@ export interface OaSyncTombstonesResponse {
   retention_cutoff?: string
 }
 
+export interface OaSystemStatus {
+  initialized: boolean
+  user_count: number
+  version: string
+}
+
+export interface OaBackupItem {
+  filename: string
+  size: number
+  created_at: number
+}
+
+export interface OaBackupStatus {
+  db_driver: string
+  db_size: number
+  wal_size: number
+  disk_free: number
+  backups: OaBackupItem[]
+}
+
+export type OaAsyncTaskStatus = 'pending' | 'running' | 'completed' | 'failed'
+
+export interface OaAsyncTaskSubmission {
+  task_id: number
+  task_type?: string
+  status: OaAsyncTaskStatus
+  deduplicated?: boolean
+}
+
+export interface OaTwoFactorSetupResponse {
+  secret: string
+  otpauth_url: string
+}
+
+export interface OaTwoFactorEnableResponse {
+  backup_codes: string[]
+}
+
+export type OaSystemUserRole = 'admin' | 'user'
+
+export interface OaAdminUserItem {
+  id: number
+  username: string
+  role: OaSystemUserRole
+  is_admin: boolean
+  disabled: boolean
+  totp_enabled: boolean
+  oauth_provider: string
+  created_at: string
+}
+
+export interface OaAdminUserStats {
+  total_users: number
+  active_users: number
+  admin_users: number
+  active_admin_users: number
+  disabled_users: number
+}
+
+export interface OaAdminUsersListResponse {
+  list: OaAdminUserItem[]
+  total: number
+  page: number
+  page_size: number
+  stats: OaAdminUserStats
+}
+
+export type OaInsightSeverity = 'critical' | 'warning' | 'info'
+
+export interface OaInsightPushPref {
+  enabled: boolean
+  min_severity: 'warning' | 'critical'
+  last_push_date?: string
+}
+
 export type OpenApiHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export interface OpenApiPaths {

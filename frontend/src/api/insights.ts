@@ -1,7 +1,8 @@
 import http from '@/utils/http'
 import type { AiPageContext } from '@/stores/copilot'
+import type { OaInsightSeverity, OaInsightPushPref } from '@/types/openapi.generated'
 
-export type InsightSeverity = 'critical' | 'warning' | 'info'
+export type InsightSeverity = OaInsightSeverity
 
 export interface InsightCopilotAction {
   label: string
@@ -33,11 +34,7 @@ export interface InsightsResponse {
   evaluated_at: string
 }
 
-export interface InsightPushPref {
-  enabled: boolean
-  min_severity: 'warning' | 'critical'
-  last_push_date?: string
-}
+export type InsightPushPref = OaInsightPushPref
 
 export const insightsApi = {
   getInsights: () => http.get<InsightsResponse>('/ai/insights'),
