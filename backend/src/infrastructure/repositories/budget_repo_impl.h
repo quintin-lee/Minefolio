@@ -28,7 +28,19 @@ mf_budget_repo_get(void* pool, int64_t user_id, int64_t ledger_id, int64_t categ
 csilk_json_t* mf_budget_repo_get_by_id(void* pool, int64_t user_id, int64_t id);
 
 /**
- * @brief 创建或更新月度预算上限
+ * @brief 创建或更新月度预算上限（ADR-006 十进制字符串边界契约）
+ */
+int mf_budget_repo_upsert_str(void*       pool,
+                              int64_t     user_id,
+                              int64_t     ledger_id,
+                              int64_t     category_id,
+                              const char* monthly_limit_str,
+                              const char* alert_threshold_pct_str,
+                              const char* note,
+                              int64_t*    out_id);
+
+/**
+ * @brief 创建或更新月度预算上限（double 兼容封装）
  */
 int mf_budget_repo_upsert(void*       pool,
                           int64_t     user_id,

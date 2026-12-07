@@ -179,8 +179,10 @@ exec_confirm_proposed_set_budget(const ai_tool_t*         tool,
 
     int64_t     ledger_id = db_get_int(args, "ledger_id");
     int64_t     cid = db_get_int(args, "category_id");
-    double      limit = db_get_num(args, "monthly_limit");
-    double      thr = db_get_num(args, "alert_threshold_pct");
+    char        limit_s[64] = {0};
+    char        thr_s[64] = {0};
+    (void)db_get_decimal_str(args, "monthly_limit", limit_s, sizeof(limit_s));
+    (void)db_get_decimal_str(args, "alert_threshold_pct", thr_s, sizeof(thr_s));
     const char* note = csilk_json_get_string(args, "note");
     if (ledger_id <= 0) {
         ledger_id = ai_tool_resolve_ledger_id(ctx, args, true);
@@ -190,8 +192,8 @@ exec_confirm_proposed_set_budget(const ai_tool_t*         tool,
     }
 
     int64_t out_id = 0;
-    if (mf_budget_repo_upsert(ctx->pool, ctx->user_id, ledger_id, cid, limit, thr, note, &out_id) !=
-            0 ||
+    if (mf_budget_repo_upsert_str(
+            ctx->pool, ctx->user_id, ledger_id, cid, limit_s, thr_s, note, &out_id) != 0 ||
         out_id <= 0) {
         return ai_tool_json_error("保存预算失败", 1002);
     }

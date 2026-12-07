@@ -258,9 +258,21 @@ int main(void) {
     report_position_overview(pool, &q, &res);
     assert(res.code == 0 && res.data_payload != NULL);
     double daily_pnl = db_get_num(res.data_payload, "daily_pnl");
+    double total_assets = db_get_num(res.data_payload, "total_assets");
+    double total_liabs = db_get_num(res.data_payload, "total_liabilities");
+    double net_worth = db_get_num(res.data_payload, "net_worth");
+    double total_cost = db_get_num(res.data_payload, "total_cost");
+    double total_pnl = db_get_num(res.data_payload, "total_pnl");
     assert(fabs(daily_pnl - 770.00) < 1e-4);
+    assert(fabs(total_assets - 76400.00) < 1e-4);
+    assert(fabs(total_liabs - 0.00) < 1e-4);
+    assert(fabs(net_worth - 76400.00) < 1e-4);
+    assert(fabs(total_cost - 64960.00) < 1e-4);
+    assert(fabs(total_pnl - 11440.00) < 1e-4);
     csilk_json_free(res.data_payload);
-    printf("  [OK] report_position_overview (daily_pnl=%.2f)\n", daily_pnl);
+    printf("  [OK] report_position_overview (daily_pnl=%.2f, total_assets=%.2f)\n",
+           daily_pnl,
+           total_assets);
 
     // 8. report_expense_monthly
     report_expense_monthly(pool, &q, &res);

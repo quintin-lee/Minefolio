@@ -1,4 +1,5 @@
 #include "infrastructure/repositories/budget_repo_impl.h"
+#include "core/financial/decimal.h"
 #include "common/db.h"
 #include <math.h>
 #include <stdio.h>
@@ -8,12 +9,6 @@ static void
 fmt_i64(int64_t v, char out[static 32])
 {
     snprintf(out, 32, "%lld", (long long)v);
-}
-
-static void
-fmt_f64(double v, char out[static 64])
-{
-    snprintf(out, 64, "%.6f", v);
 }
 
 csilk_json_t*
@@ -31,8 +26,10 @@ mf_budget_repo_list(void* pool, int64_t user_id, int64_t ledger_id)
 
     csilk_json_t* rows = csilk_db_query_param_json(
         (csilk_db_pool_t*)pool,
-        "SELECT b.id, b.user_id, b.ledger_id, b.category_id, b.monthly_limit, "
-        "b.alert_threshold_pct, b.note, b.created_at, b.updated_at, "
+        "SELECT b.id, b.user_id, b.ledger_id, b.category_id, "
+        "CAST(b.monthly_limit AS TEXT) AS monthly_limit, "
+        "CAST(b.alert_threshold_pct AS TEXT) AS alert_threshold_pct, "
+        "b.note, b.created_at, b.updated_at, "
         "COALESCE(NULLIF(c.name, ''), CASE WHEN b.category_id = 0 THEN '月度总预算' ELSE '' END) "
         "AS category_name "
         "FROM budgets b "
@@ -59,8 +56,10 @@ mf_budget_repo_get(void* pool, int64_t user_id, int64_t ledger_id, int64_t categ
 
     csilk_json_t* rows = csilk_db_query_param_json(
         (csilk_db_pool_t*)pool,
-        "SELECT b.id, b.user_id, b.ledger_id, b.category_id, b.monthly_limit, "
-        "b.alert_threshold_pct, b.note, b.created_at, b.updated_at, "
+        "SELECT b.id, b.user_id, b.ledger_id, b.category_id, "
+        "CAST(b.monthly_limit AS TEXT) AS monthly_limit, "
+        "CAST(b.alert_threshold_pct AS TEXT) AS alert_threshold_pct, "
+        "b.note, b.created_at, b.updated_at, "
         "COALESCE(NULLIF(c.name, ''), CASE WHEN b.category_id = 0 THEN '月度总预算' ELSE '' END) "
         "AS category_name "
         "FROM budgets b "
@@ -90,8 +89,10 @@ mf_budget_repo_get_by_id(void* pool, int64_t user_id, int64_t id)
 
     csilk_json_t* rows = csilk_db_query_param_json(
         (csilk_db_pool_t*)pool,
-        "SELECT b.id, b.user_id, b.ledger_id, b.category_id, b.monthly_limit, "
-        "b.alert_threshold_pct, b.note, b.created_at, b.updated_at, "
+        "SELECT b.id, b.user_id, b.ledger_id, b.category_id, "
+        "CAST(b.monthly_limit AS TEXT) AS monthly_limit, "
+        "CAST(b.alert_threshold_pct AS TEXT) AS alert_threshold_pct, "
+        "b.note, b.created_at, b.updated_at, "
         "COALESCE(NULLIF(c.name, ''), CASE WHEN b.category_id = 0 THEN '月度总预算' ELSE '' END) "
         "AS category_name "
         "FROM budgets b "
@@ -110,35 +111,46 @@ mf_budget_repo_get_by_id(void* pool, int64_t user_id, int64_t id)
 }
 
 int
-mf_budget_repo_upsert(void*       pool,
-                      int64_t     user_id,
-                      int64_t     ledger_id,
-                      int64_t     category_id,
-                      double      monthly_limit,
-                      double      alert_threshold_pct,
-                      const char* note,
-                      int64_t*    out_id)
+mf_budget_repo_upsert_str(void*       pool,
+                          int64_t     user_id,
+                          int64_t     ledger_id,
+                          int64_t     category_id,
+                          const char* monthly_limit_str,
+                          const char* alert_threshold_pct_str,
+                          const char* note,
+                          int64_t*    out_id)
 {
-    if (!pool || user_id <= 0 || category_id < 0 || !isfinite(monthly_limit) ||
-        monthly_limit <= 0.0) {
+    if (!pool || user_id <= 0 || category_id < 0 || !monthly_limit_str || !monthly_limit_str[0]) {
+        return -1;
+    }
+    decimal_t lim_d = decimal_zero();
+    if (decimal_from_string(monthly_limit_str, &lim_d) != DECIMAL_OK ||
+        !decimal_is_positive(lim_d)) {
         return -1;
     }
     if (ledger_id < 0) {
         ledger_id = 0;
     }
-    double thr = (isfinite(alert_threshold_pct) && alert_threshold_pct > 0.0 &&
-                  alert_threshold_pct <= 200.0)
-                     ? alert_threshold_pct
-                     : 80.0;
+
+    char lim_s[64], thr_s[64];
+    if (decimal_to_string_fixed(lim_d, 4, lim_s, sizeof(lim_s)) < 0) {
+        return -1;
+    }
+    snprintf(thr_s, sizeof(thr_s), "80.0000");
+    if (alert_threshold_pct_str && alert_threshold_pct_str[0]) {
+        decimal_t thr_d = decimal_zero();
+        if (decimal_from_string(alert_threshold_pct_str, &thr_d) == DECIMAL_OK &&
+            decimal_is_positive(thr_d) && decimal_cmp(thr_d, decimal_from_int(200)) <= 0) {
+            (void)decimal_to_string_fixed(thr_d, 4, thr_s, sizeof(thr_s));
+        }
+    }
     const char* eff_note = note ? note : "";
 
     csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
-    char             uid_s[32], lid_s[32], cid_s[32], lim_s[64], thr_s[64];
+    char             uid_s[32], lid_s[32], cid_s[32];
     fmt_i64(user_id, uid_s);
     fmt_i64(ledger_id, lid_s);
     fmt_i64(category_id, cid_s);
-    fmt_f64(monthly_limit, lim_s);
-    fmt_f64(thr, thr_s);
 
     db_tx_scope_t scope;
     if (db_tx_scope_begin(db, "budget_upsert", &scope) != 0) {
@@ -198,6 +210,41 @@ mf_budget_repo_upsert(void*       pool,
         return -1;
     }
     return 0;
+}
+
+int
+mf_budget_repo_upsert(void*       pool,
+                      int64_t     user_id,
+                      int64_t     ledger_id,
+                      int64_t     category_id,
+                      double      monthly_limit,
+                      double      alert_threshold_pct,
+                      const char* note,
+                      int64_t*    out_id)
+{
+    if (!isfinite(monthly_limit) || monthly_limit <= 0.0) {
+        return -1;
+    }
+    decimal_t lim_d = decimal_zero();
+    if (decimal_from_double(monthly_limit, 4, &lim_d) != DECIMAL_OK) {
+        return -1;
+    }
+    char lim_s[64];
+    if (decimal_to_string_fixed(lim_d, 4, lim_s, sizeof(lim_s)) < 0) {
+        return -1;
+    }
+
+    char thr_s[64] = "";
+    if (isfinite(alert_threshold_pct) && alert_threshold_pct > 0.0 &&
+        alert_threshold_pct <= 200.0) {
+        decimal_t thr_d = decimal_zero();
+        if (decimal_from_double(alert_threshold_pct, 4, &thr_d) == DECIMAL_OK) {
+            (void)decimal_to_string_fixed(thr_d, 4, thr_s, sizeof(thr_s));
+        }
+    }
+
+    return mf_budget_repo_upsert_str(
+        pool, user_id, ledger_id, category_id, lim_s, thr_s, note, out_id);
 }
 
 int

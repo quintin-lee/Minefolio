@@ -1,5 +1,6 @@
 #include "infrastructure/repositories/target_allocation_repo_impl.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
+#include "core/financial/decimal.h"
 #include "common/db.h"
 #include "common/sql_builder.h"
 
@@ -10,12 +11,6 @@ static void
 fmt_i64(int64_t v, char out[static 32])
 {
     snprintf(out, 32, "%lld", (long long)v);
-}
-
-static void
-fmt_weight(double v, char out[static 64])
-{
-    snprintf(out, 64, "%.4f", v);
 }
 
 csilk_json_t*
@@ -38,7 +33,7 @@ mf_target_allocation_repo_list(void*       pool,
 
     csilk_json_t* rows = csilk_db_query_param_json(
         (csilk_db_pool_t*)pool,
-        "SELECT id, bucket_key, target_weight, updated_at "
+        "SELECT id, bucket_key, CAST(target_weight AS TEXT) AS target_weight, updated_at "
         "FROM target_allocations "
         "WHERE user_id = ? AND ledger_id = ? AND dimension = ? "
         "ORDER BY target_weight DESC, bucket_key ASC",
@@ -84,8 +79,12 @@ mf_target_allocation_repo_replace(void*                               pool,
         if (!items[i].bucket_key[0] || items[i].target_weight_pct <= 0.0) {
             continue;
         }
-        char w_s[64];
-        fmt_weight(items[i].target_weight_pct, w_s);
+        char      w_s[64];
+        decimal_t w_dec = decimal_zero();
+        if (decimal_from_double(items[i].target_weight_pct, 4, &w_dec) != DECIMAL_OK ||
+            decimal_to_string_fixed(w_dec, 4, w_s, sizeof(w_s)) < 0) {
+            continue;
+        }
         int ins_rc = csilk_db_exec_param(
             (csilk_db_pool_t*)pool,
             "INSERT INTO target_allocations (user_id, ledger_id, dimension, bucket_key, "
