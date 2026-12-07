@@ -7824,3 +7824,510 @@ components:
           - critical
         last_push_date:
           type: string
+    AssetBalanceLog:
+      type: object
+      required:
+      - id
+      - asset_id
+      - user_id
+      - delta
+      - balance_after
+      - source_type
+      - source_id
+      - created_at
+      properties:
+        id:
+          type: integer
+        asset_id:
+          type: integer
+        asset_name:
+          type: string
+        user_id:
+          type: integer
+        delta:
+          type: number
+        balance_after:
+          type: number
+        source_type:
+          type: string
+        source_id:
+          type: integer
+        note:
+          type: string
+        created_at:
+          type: string
+    ReceiptScanResult:
+      type: object
+      required:
+      - date
+      - amount
+      - type
+      - category_id
+      - category_name
+      - counterparty
+      - description
+      - currency
+      - confidence
+      properties:
+        date:
+          type: string
+        amount:
+          type: number
+        type:
+          type: string
+          enum:
+          - expense
+          - income
+        category_id:
+          type: integer
+        category_name:
+          type: string
+        counterparty:
+          type: string
+        description:
+          type: string
+        currency:
+          type: string
+        confidence:
+          type: number
+    ReceiptScanPayload:
+      type: object
+      required:
+      - image
+      properties:
+        image:
+          type: string
+        model:
+          type: string
+        provider:
+          type: string
+    AiNewsTriggerResult:
+      type: object
+      required:
+      - report_id
+      - message
+      properties:
+        report_id:
+          type: integer
+        message:
+          type: string
+    AiNewsDeleteResult:
+      type: object
+      required:
+      - deleted
+      - id
+      properties:
+        deleted:
+          type: boolean
+        id:
+          type: integer
+    AiTrace:
+      type: object
+      required:
+      - id
+      - user_id
+      - session_id
+      - provider
+      - model
+      - prompt_tokens
+      - completion_tokens
+      - total_tokens
+      - latency_ms
+      - first_token_ms
+      - tokens_per_sec
+      - cost_usd
+      - temperature
+      - max_tokens
+      - top_p
+      - status
+      - error_message
+      - created_at
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        session_id:
+          type: integer
+        provider:
+          type: string
+        model:
+          type: string
+        prompt_tokens:
+          type: integer
+        completion_tokens:
+          type: integer
+        total_tokens:
+          type: integer
+        latency_ms:
+          type: number
+        first_token_ms:
+          type: number
+        tokens_per_sec:
+          type: number
+        cost_usd:
+          type: number
+        temperature:
+          type: number
+        max_tokens:
+          type: integer
+        top_p:
+          type: number
+        status:
+          type: string
+        error_message:
+          type: string
+        created_at:
+          type: string
+    AiTraceDetail:
+      type: object
+      required:
+      - id
+      - user_id
+      - session_id
+      - provider
+      - model
+      - prompt_tokens
+      - completion_tokens
+      - total_tokens
+      - latency_ms
+      - first_token_ms
+      - tokens_per_sec
+      - cost_usd
+      - temperature
+      - max_tokens
+      - top_p
+      - status
+      - error_message
+      - created_at
+      - input_messages
+      - output_content
+      - system_prompt
+      - metadata
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        session_id:
+          type: integer
+        provider:
+          type: string
+        model:
+          type: string
+        prompt_tokens:
+          type: integer
+        completion_tokens:
+          type: integer
+        total_tokens:
+          type: integer
+        latency_ms:
+          type: number
+        first_token_ms:
+          type: number
+        tokens_per_sec:
+          type: number
+        cost_usd:
+          type: number
+        temperature:
+          type: number
+        max_tokens:
+          type: integer
+        top_p:
+          type: number
+        status:
+          type: string
+        error_message:
+          type: string
+        created_at:
+          type: string
+        input_messages:
+          type: string
+        output_content:
+          type: string
+        system_prompt:
+          type: string
+        metadata:
+          type: string
+    AiTraceStats:
+      type: object
+      required:
+      - total_traces
+      - total_tokens
+      - avg_latency_ms
+      - avg_first_token_ms
+      - avg_tokens_per_sec
+      - total_cost_usd
+      properties:
+        total_traces:
+          type: integer
+        total_tokens:
+          type: integer
+        avg_latency_ms:
+          type: number
+        avg_first_token_ms:
+          type: number
+        avg_tokens_per_sec:
+          type: number
+        total_cost_usd:
+          type: number
+    AiMemoryKind:
+      type: string
+      enum:
+      - profile
+      - preference
+      - rule
+      - fact
+    AiMemoryStatusCounts:
+      type: object
+      required:
+      - active
+      - candidate
+      - archived
+      properties:
+        active:
+          type: integer
+        candidate:
+          type: integer
+        archived:
+          type: integer
+    AiMemoryBatchResult:
+      type: object
+      required:
+      - action
+      - succeeded
+      - failed
+      - failed_ids
+      properties:
+        action:
+          type: string
+        succeeded:
+          type: integer
+        failed:
+          type: integer
+        failed_ids:
+          type: array
+          items:
+            type: integer
+    AiMemoryImportResult:
+      type: object
+      required:
+      - created
+      - updated
+      - skipped
+      - failed
+      - errors
+      properties:
+        created:
+          type: integer
+        updated:
+          type: integer
+        skipped:
+          type: integer
+        failed:
+          type: integer
+        errors:
+          type: array
+          items:
+            type: string
+    BillImportTarget:
+      type: string
+      enum:
+      - daily_expenses
+      - transactions
+    BillImportSource:
+      type: string
+      enum:
+      - alipay
+      - wechat
+      - ibkr
+      - futu
+      - eastmoney
+      - ofx
+      - beancount
+      - minefolio_csv
+      - custom
+    BillImportPreviewRow:
+      type: object
+      required:
+      - row_index
+      - status
+      - idempotency_key
+      - resolved_asset_id
+      - resolved_linked_asset_id
+      - resolved_category_id
+      - resolved_type
+      - matched_rule
+      properties:
+        row_index:
+          type: integer
+        status:
+          type: string
+          enum:
+          - ready
+          - duplicate
+          - invalid
+        duplicate_reason:
+          type: string
+          enum:
+          - database
+          - batch
+        existing_id:
+          type: integer
+        idempotency_key:
+          type: string
+        resolved_asset_id:
+          type: integer
+        resolved_linked_asset_id:
+          type: integer
+        resolved_category_id:
+          type: integer
+        resolved_type:
+          type: string
+        matched_rule:
+          type: boolean
+        error:
+          type: string
+    BillImportPreviewResult:
+      type: object
+      required:
+      - total
+      - ready_count
+      - duplicate_count
+      - invalid_count
+      - matched_rules_count
+      - rows
+      properties:
+        total:
+          type: integer
+        ready_count:
+          type: integer
+        duplicate_count:
+          type: integer
+        invalid_count:
+          type: integer
+        matched_rules_count:
+          type: integer
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/BillImportPreviewRow'
+    BillImportCommitResult:
+      type: object
+      required:
+      - imported
+      - skipped_duplicates
+      - errors
+      - matched_rules
+      properties:
+        imported:
+          type: integer
+        skipped_duplicates:
+          type: integer
+        errors:
+          type: integer
+        matched_rules:
+          type: integer
+        errors_detail:
+          type: string
+    HoldingScanCandidate:
+      type: object
+      required:
+      - symbol
+      - name
+      - source
+      - score
+      properties:
+        symbol:
+          type: string
+        name:
+          type: string
+        source:
+          type: string
+        score:
+          type: number
+    HoldingVerifyStatus:
+      type: string
+      enum:
+      - ok
+      - warn
+      - mismatch
+      - unverified
+    HoldingImportAction:
+      type: string
+      enum:
+      - create_investment
+      - reconcile_buy
+      - reconcile_sell
+      - update_cost_or_nav_only
+      - create_cash
+      - update_value
+      - unchanged
+      - skip
+    ImBindTokenResult:
+      type: object
+      required:
+      - bind_token
+      - ttl_sec
+      properties:
+        bind_token:
+          type: string
+        ttl_sec:
+          type: integer
+    MarketBackfillParams:
+      type: object
+      properties:
+        days:
+          type: integer
+        start_date:
+          type: string
+        end_date:
+          type: string
+    MarketBackfillSingleResult:
+      type: object
+      required:
+      - asset_id
+      - symbol
+      - start_date
+      - end_date
+      - bars_fetched
+      - days_rebuilt
+      properties:
+        asset_id:
+          type: integer
+        symbol:
+          type: string
+        start_date:
+          type: string
+        end_date:
+          type: string
+        bars_fetched:
+          type: integer
+        days_rebuilt:
+          type: integer
+    MarketBackfillAllResult:
+      type: object
+      required:
+      - assets_processed
+      - assets_failed
+      - total_bars_fetched
+      - total_days_rebuilt
+      properties:
+        assets_processed:
+          type: integer
+        assets_failed:
+          type: integer
+        total_bars_fetched:
+          type: integer
+        total_days_rebuilt:
+          type: integer
+    SchedulerJobToggleResult:
+      type: object
+      required:
+      - id
+      - enabled
+      properties:
+        id:
+          type: integer
+        enabled:
+          type: boolean

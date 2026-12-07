@@ -1,24 +1,16 @@
 import http from '@/utils/http'
 import { resolveMaybeAsync, type AsyncTaskSubmission, type PollTaskOptions } from './tasks'
+import type {
+  OaHoldingImportAction,
+  OaHoldingScanCandidate,
+  OaHoldingVerifyStatus,
+} from '@/types/openapi.generated'
 
-export interface HoldingScanCandidate {
-  symbol: string
-  name: string
-  source: string
-  score: number
-}
+export type HoldingScanCandidate = OaHoldingScanCandidate
 
-export type HoldingVerifyStatus = 'ok' | 'warn' | 'mismatch' | 'unverified'
+export type HoldingVerifyStatus = OaHoldingVerifyStatus
 
-export type HoldingImportAction =
-  | 'create_investment'
-  | 'reconcile_buy'
-  | 'reconcile_sell'
-  | 'update_cost_or_nav_only'
-  | 'create_cash'
-  | 'update_value'
-  | 'unchanged'
-  | 'skip'
+export type HoldingImportAction = OaHoldingImportAction
 
 export interface HoldingScanItem {
   index: number

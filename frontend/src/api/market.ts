@@ -13,27 +13,17 @@ import type {
   TestProxyResult,
 } from '@/types'
 
-export interface MarketBackfillParams {
-  days?: number
-  start_date?: string
-  end_date?: string
-}
+import type {
+  OaMarketBackfillAllResult,
+  OaMarketBackfillParams,
+  OaMarketBackfillSingleResult,
+} from '@/types/openapi.generated'
 
-export interface MarketBackfillSingleResult {
-  asset_id: number
-  symbol: string
-  start_date: string
-  end_date: string
-  bars_fetched: number
-  days_rebuilt: number
-}
+export type MarketBackfillParams = OaMarketBackfillParams
 
-export interface MarketBackfillAllResult {
-  assets_processed: number
-  assets_failed: number
-  total_bars_fetched: number
-  total_days_rebuilt: number
-}
+export type MarketBackfillSingleResult = OaMarketBackfillSingleResult
+
+export type MarketBackfillAllResult = OaMarketBackfillAllResult
 
 /**
  * 金融行情与汇率 API 服务对象

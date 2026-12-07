@@ -1,6 +1,12 @@
 import http from '@/utils/http'
+import type {
+  OaAiMemoryBatchResult,
+  OaAiMemoryImportResult,
+  OaAiMemoryKind,
+  OaAiMemoryStatusCounts,
+} from '@/types/openapi.generated'
 
-export type AiMemoryKind = 'profile' | 'preference' | 'rule' | 'fact'
+export type AiMemoryKind = OaAiMemoryKind
 
 export interface AiUserMemory {
   id: number
@@ -45,11 +51,7 @@ export interface AiMemoryConsolidateResult {
   }[]
 }
 
-export interface AiMemoryStatusCounts {
-  active: number
-  candidate: number
-  archived: number
-}
+export type AiMemoryStatusCounts = OaAiMemoryStatusCounts
 
 export interface AiMemoryListResp {
   total: number
@@ -57,12 +59,7 @@ export interface AiMemoryListResp {
   memories: AiUserMemory[]
 }
 
-export interface AiMemoryBatchResult {
-  action: string
-  succeeded: number
-  failed: number
-  failed_ids: number[]
-}
+export type AiMemoryBatchResult = OaAiMemoryBatchResult
 
 export interface AiMemoryStaleResult {
   checked_count: number
@@ -79,13 +76,7 @@ export interface AiMemoryStaleResult {
   cold_memories: { id: number; title: string; age_days: number }[]
 }
 
-export interface AiMemoryImportResult {
-  created: number
-  updated: number
-  skipped: number
-  failed: number
-  errors: string[]
-}
+export type AiMemoryImportResult = OaAiMemoryImportResult
 
 export interface AiMemoryCreatePayload {
   ledger_id?: number

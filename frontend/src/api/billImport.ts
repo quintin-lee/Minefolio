@@ -3,19 +3,17 @@
  */
 
 import http from '@/utils/http'
+import type {
+  OaBillImportCommitResult,
+  OaBillImportPreviewResult,
+  OaBillImportPreviewRow,
+  OaBillImportSource,
+  OaBillImportTarget,
+} from '@/types/openapi.generated'
 
-export type BillImportTarget = 'daily_expenses' | 'transactions'
+export type BillImportTarget = OaBillImportTarget
 
-export type BillImportSource =
-  | 'alipay'
-  | 'wechat'
-  | 'ibkr'
-  | 'futu'
-  | 'eastmoney'
-  | 'ofx'
-  | 'beancount'
-  | 'minefolio_csv'
-  | 'custom'
+export type BillImportSource = OaBillImportSource
 
 export interface BillImportRowInput {
   row_index: number
@@ -40,36 +38,11 @@ export interface BillImportRowInput {
   idempotency_key?: string
 }
 
-export interface BillImportPreviewRow {
-  row_index: number
-  status: 'ready' | 'duplicate' | 'invalid'
-  duplicate_reason?: 'database' | 'batch'
-  existing_id?: number
-  idempotency_key: string
-  resolved_asset_id: number
-  resolved_linked_asset_id: number
-  resolved_category_id: number
-  resolved_type: string
-  matched_rule: boolean
-  error?: string
-}
+export type BillImportPreviewRow = OaBillImportPreviewRow
 
-export interface BillImportPreviewResult {
-  total: number
-  ready_count: number
-  duplicate_count: number
-  invalid_count: number
-  matched_rules_count: number
-  rows: BillImportPreviewRow[]
-}
+export type BillImportPreviewResult = OaBillImportPreviewResult
 
-export interface BillImportCommitResult {
-  imported: number
-  skipped_duplicates: number
-  errors: number
-  matched_rules: number
-  errors_detail?: string
-}
+export type BillImportCommitResult = OaBillImportCommitResult
 
 export interface BillImportPreviewRequest {
   target: BillImportTarget

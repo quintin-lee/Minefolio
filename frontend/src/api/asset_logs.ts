@@ -5,7 +5,10 @@
 
 // frontend/src/api/asset_logs.ts
 import http from '@/utils/http'
-import type { AssetBalanceLog, PageResult } from '@/types'
+import type { PageResult } from '@/types'
+import type { OaAssetBalanceLog } from '@/types/openapi.generated'
+
+export type AssetBalanceLog = OaAssetBalanceLog
 
 /**
  * 资产余额日志 API 服务对象

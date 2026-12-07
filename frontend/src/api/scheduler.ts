@@ -1,5 +1,6 @@
 import http from '@/utils/http'
 import type { ScheduledJob, JobRunLog, SchedulerDashboard, UserPushChannel } from '@/types'
+import type { OaIdResult, OaSchedulerJobToggleResult } from '@/types/openapi.generated'
 
 export interface JobPaginationResult {
   items: ScheduledJob[]
@@ -80,12 +81,12 @@ export const schedulerApi = {
       delivery_channel?: string
       delivery_config?: string
     },
-  ) => http.put<{ id: number }>(`/scheduler/jobs/${id}`, data),
+  ) => http.put<OaIdResult>(`/scheduler/jobs/${id}`, data),
 
-  deleteJob: (id: number) => http.delete<{ id: number }>(`/scheduler/jobs/${id}`),
+  deleteJob: (id: number) => http.delete<OaIdResult>(`/scheduler/jobs/${id}`),
 
   toggleJob: (id: number, enabled: boolean) =>
-    http.post<{ id: number; enabled: boolean }>(`/scheduler/jobs/${id}/toggle`, {
+    http.post<OaSchedulerJobToggleResult>(`/scheduler/jobs/${id}/toggle`, {
       enabled,
     }),
 

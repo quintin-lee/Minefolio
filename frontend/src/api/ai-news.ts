@@ -4,6 +4,7 @@
  */
 import http from '@/utils/http'
 import type { AiNewsReport, AiNewsListResponse } from '@/types'
+import type { OaAiNewsDeleteResult, OaAiNewsTriggerResult } from '@/types/openapi.generated'
 
 function buildNewsRequestConfig(
   ledgerId?: number,
@@ -68,8 +69,8 @@ export async function getNewsReportByDate(
 export async function triggerNewsAnalysis(
   ledgerId?: number,
   options?: { signal?: AbortSignal },
-): Promise<{ report_id: number; message: string }> {
-  return http.post<{ report_id: number; message: string }>(
+): Promise<OaAiNewsTriggerResult> {
+  return http.post<OaAiNewsTriggerResult>(
     '/ai/news/trigger',
     null,
     buildNewsRequestConfig(ledgerId, undefined, options?.signal),
@@ -81,8 +82,8 @@ export async function deleteNewsReport(
   id: number,
   ledgerId?: number,
   options?: { signal?: AbortSignal },
-): Promise<{ deleted: boolean; id: number }> {
-  return http.delete<{ deleted: boolean; id: number }>(
+): Promise<OaAiNewsDeleteResult> {
+  return http.delete<OaAiNewsDeleteResult>(
     `/ai/news/${id}`,
     buildNewsRequestConfig(ledgerId, undefined, options?.signal),
   )

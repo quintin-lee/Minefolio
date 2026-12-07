@@ -805,6 +805,220 @@ export interface OaInsightPushPref {
   last_push_date?: string
 }
 
+export interface OaAssetBalanceLog {
+  id: number
+  asset_id: number
+  asset_name?: string
+  user_id: number
+  delta: number
+  balance_after: number
+  source_type: string
+  source_id: number
+  note?: string
+  created_at: string
+}
+
+export interface OaReceiptScanResult {
+  date: string
+  amount: number
+  type: 'expense' | 'income'
+  category_id: number
+  category_name: string
+  counterparty: string
+  description: string
+  currency: string
+  confidence: number
+}
+
+export interface OaReceiptScanPayload {
+  image: string
+  model?: string
+  provider?: string
+}
+
+export interface OaAiNewsTriggerResult {
+  report_id: number
+  message: string
+}
+
+export interface OaAiNewsDeleteResult {
+  deleted: boolean
+  id: number
+}
+
+export interface OaAiTrace {
+  id: number
+  user_id: number
+  session_id: number
+  provider: string
+  model: string
+  prompt_tokens: number
+  completion_tokens: number
+  total_tokens: number
+  latency_ms: number
+  first_token_ms: number
+  tokens_per_sec: number
+  cost_usd: number
+  temperature: number
+  max_tokens: number
+  top_p: number
+  status: string
+  error_message: string
+  created_at: string
+}
+
+export interface OaAiTraceDetail {
+  id: number
+  user_id: number
+  session_id: number
+  provider: string
+  model: string
+  prompt_tokens: number
+  completion_tokens: number
+  total_tokens: number
+  latency_ms: number
+  first_token_ms: number
+  tokens_per_sec: number
+  cost_usd: number
+  temperature: number
+  max_tokens: number
+  top_p: number
+  status: string
+  error_message: string
+  created_at: string
+  input_messages: string
+  output_content: string
+  system_prompt: string
+  metadata: string
+}
+
+export interface OaAiTraceStats {
+  total_traces: number
+  total_tokens: number
+  avg_latency_ms: number
+  avg_first_token_ms: number
+  avg_tokens_per_sec: number
+  total_cost_usd: number
+}
+
+export type OaAiMemoryKind = 'profile' | 'preference' | 'rule' | 'fact'
+
+export interface OaAiMemoryStatusCounts {
+  active: number
+  candidate: number
+  archived: number
+}
+
+export interface OaAiMemoryBatchResult {
+  action: string
+  succeeded: number
+  failed: number
+  failed_ids: number[]
+}
+
+export interface OaAiMemoryImportResult {
+  created: number
+  updated: number
+  skipped: number
+  failed: number
+  errors: string[]
+}
+
+export type OaBillImportTarget = 'daily_expenses' | 'transactions'
+
+export type OaBillImportSource =
+  | 'alipay'
+  | 'wechat'
+  | 'ibkr'
+  | 'futu'
+  | 'eastmoney'
+  | 'ofx'
+  | 'beancount'
+  | 'minefolio_csv'
+  | 'custom'
+
+export interface OaBillImportPreviewRow {
+  row_index: number
+  status: 'ready' | 'duplicate' | 'invalid'
+  duplicate_reason?: 'database' | 'batch'
+  existing_id?: number
+  idempotency_key: string
+  resolved_asset_id: number
+  resolved_linked_asset_id: number
+  resolved_category_id: number
+  resolved_type: string
+  matched_rule: boolean
+  error?: string
+}
+
+export interface OaBillImportPreviewResult {
+  total: number
+  ready_count: number
+  duplicate_count: number
+  invalid_count: number
+  matched_rules_count: number
+  rows: OaBillImportPreviewRow[]
+}
+
+export interface OaBillImportCommitResult {
+  imported: number
+  skipped_duplicates: number
+  errors: number
+  matched_rules: number
+  errors_detail?: string
+}
+
+export interface OaHoldingScanCandidate {
+  symbol: string
+  name: string
+  source: string
+  score: number
+}
+
+export type OaHoldingVerifyStatus = 'ok' | 'warn' | 'mismatch' | 'unverified'
+
+export type OaHoldingImportAction =
+  | 'create_investment'
+  | 'reconcile_buy'
+  | 'reconcile_sell'
+  | 'update_cost_or_nav_only'
+  | 'create_cash'
+  | 'update_value'
+  | 'unchanged'
+  | 'skip'
+
+export interface OaImBindTokenResult {
+  bind_token: string
+  ttl_sec: number
+}
+
+export interface OaMarketBackfillParams {
+  days?: number
+  start_date?: string
+  end_date?: string
+}
+
+export interface OaMarketBackfillSingleResult {
+  asset_id: number
+  symbol: string
+  start_date: string
+  end_date: string
+  bars_fetched: number
+  days_rebuilt: number
+}
+
+export interface OaMarketBackfillAllResult {
+  assets_processed: number
+  assets_failed: number
+  total_bars_fetched: number
+  total_days_rebuilt: number
+}
+
+export interface OaSchedulerJobToggleResult {
+  id: number
+  enabled: boolean
+}
+
 export type OpenApiHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export interface OpenApiPaths {

@@ -6,6 +6,7 @@
 import QRCode from 'qrcode'
 import http from '@/utils/http'
 import type { ImBotInstance, PageResult } from '@/types'
+import type { OaImBindTokenResult } from '@/types/openapi.generated'
 
 export interface ImBindingItem {
   platform: 'qq' | 'wechat' | string
@@ -15,10 +16,7 @@ export interface ImBindingItem {
   created_at: string
 }
 
-export interface ImBindTokenResult {
-  bind_token: string
-  ttl_sec: number
-}
+export type ImBindTokenResult = OaImBindTokenResult
 
 export async function renderQrContentToImage(content: string): Promise<string> {
   const trimmed = content.trim()
