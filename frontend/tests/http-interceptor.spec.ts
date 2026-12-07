@@ -8,6 +8,7 @@ import {
   setServerUrl,
 } from '@/utils/http'
 import { clearCryptoKeyCache } from '@/utils/crypto'
+import i18n from '@/composables/useI18n'
 
 const state = vi.hoisted(() => ({
   token: '',
@@ -28,6 +29,7 @@ describe('http interceptors', () => {
 
   beforeEach(() => {
     state.token = ''
+    i18n.global.locale.value = 'zh-CN'
     state.logout.mockClear()
     state.elError.mockClear()
     document.cookie = 'csrf_token=; Max-Age=0; path=/'
@@ -93,5 +95,38 @@ describe('http interceptors', () => {
 
     // handleAuthError releases its re-entry guard after 1s.
     await new Promise((resolve) => setTimeout(resolve, 1100))
+  })
+
+  it('localizes error_key messages in en-US and preserves zh-CN detail messages', async () => {
+    i18n.global.locale.value = 'en-US'
+    mock.onPost('/reports/portfolio/target-allocations').reply(200, {
+      code: 1002,
+      error_key: 'rebalance_weight_sum_invalid',
+      message: '目标权重合计必须等于 100%',
+    })
+
+    await expect(
+      httpInstance.post('/reports/portfolio/target-allocations', {}),
+    ).rejects.toBeDefined()
+    expect(state.elError).toHaveBeenCalledWith('Target allocation weights must sum to 100%')
+
+    state.elError.mockClear()
+    mock.onGet('/items/1').reply(200, {
+      code: 1002,
+      error_key: 'bad_request',
+      message: '参数错误',
+    })
+    await expect(httpInstance.get('/items/1')).rejects.toBeDefined()
+    expect(state.elError).toHaveBeenCalledWith('Invalid request parameters')
+
+    state.elError.mockClear()
+    i18n.global.locale.value = 'zh-CN'
+    mock.onGet('/items/2').reply(200, {
+      code: 1002,
+      error_key: 'bad_request',
+      message: '金额必须大于 0',
+    })
+    await expect(httpInstance.get('/items/2')).rejects.toBeDefined()
+    expect(state.elError).toHaveBeenCalledWith('金额必须大于 0')
   })
 })

@@ -43,9 +43,65 @@ respond_ok_null(csilk_ctx_t* c)
 }
 
 /**
+ * @brief Map Minefolio business/HTTP status code to a stable semantic error_key.
+ */
+static inline const char*
+mf_default_error_key_for_code(int code)
+{
+    switch (code) {
+    case 1001:
+    case 401:
+        return "unauthorized";
+    case 1002:
+    case 400:
+        return "bad_request";
+    case 1003:
+    case 404:
+        return "not_found";
+    case 1004:
+    case 409:
+        return "conflict";
+    case 1010:
+        return "crypto_key_expired";
+    case 1011:
+        return "crypto_decrypt_failed";
+    case 1012:
+        return "crypto_replay_detected";
+    case 2001:
+    case 403:
+        return "forbidden";
+    case 429:
+        return "rate_limited";
+    default:
+        return "internal_error";
+    }
+}
+
+/**
+ * @brief Construct and return JSON error response with custom business code and semantic error_key.
+ *
+ * Preserves legacy {"code": <code>, "message": <msg>} while adding "error_key"
+ * so clients can render localized error messages.
+ */
+static inline void
+respond_error_key(csilk_ctx_t* c, int code, const char* error_key, const char* msg)
+{
+    if (!c) {
+        return;
+    }
+    const char* key =
+        (error_key && error_key[0]) ? error_key : mf_default_error_key_for_code(code);
+    csilk_json_t* root = csilk_json_object();
+    csilk_json_add_int(root, "code", code);
+    csilk_json_add_string(root, "error_key", key);
+    csilk_json_add_string(root, "message", msg ? msg : "error");
+    csilk_json(c, CSILK_STATUS_OK, root);
+}
+
+/**
  * @brief Construct and return JSON response with custom business code.
  *
- * Minefolio legacy convention: returns HTTP 200 with {"code": <code>, "message": <msg>}.
+ * Minefolio legacy convention: returns HTTP 200 with {"code": <code>, "error_key": <key>, "message": <msg>}.
  *
  * @param[in,out] c    HTTP request context.
  * @param[in]     code Custom business status code (e.g., 1001, 1002, 1003, 1004).
@@ -54,11 +110,34 @@ respond_ok_null(csilk_ctx_t* c)
 static inline void
 respond_error(csilk_ctx_t* c, int code, const char* msg)
 {
-    csilk_respond_fail(c, CSILK_STATUS_OK, code, msg);
+    respond_error_key(c, code, NULL, msg);
 }
 
 /**
- * @brief Construct and return error response with payload data (code, message, data).
+ * @brief Construct and return error response with semantic error_key and payload data.
+ */
+static inline void
+respond_error_key_data(
+    csilk_ctx_t* c, int code, const char* error_key, const char* msg, csilk_json_t* data)
+{
+    if (!c) {
+        if (data) {
+            csilk_json_free(data);
+        }
+        return;
+    }
+    const char* key =
+        (error_key && error_key[0]) ? error_key : mf_default_error_key_for_code(code);
+    csilk_json_t* root = csilk_json_object();
+    csilk_json_add_int(root, "code", code);
+    csilk_json_add_string(root, "error_key", key);
+    csilk_json_add_string(root, "message", msg ? msg : "error");
+    csilk_json_add_object(root, "data", data ? data : csilk_json_null());
+    csilk_json(c, CSILK_STATUS_OK, root);
+}
+
+/**
+ * @brief Construct and return error response with payload data (code, error_key, message, data).
  *
  * @param[in,out] c    HTTP request context.
  * @param[in]     code Custom business status code (e.g., 1001, 1002, 1003, 1004).
@@ -68,17 +147,7 @@ respond_error(csilk_ctx_t* c, int code, const char* msg)
 static inline void
 respond_error_data(csilk_ctx_t* c, int code, const char* msg, csilk_json_t* data)
 {
-    if (!c) {
-        if (data) {
-            csilk_json_free(data);
-        }
-        return;
-    }
-    csilk_json_t* root = csilk_json_object();
-    csilk_json_add_int(root, "code", code);
-    csilk_json_add_string(root, "message", msg ? msg : "error");
-    csilk_json_add_object(root, "data", data ? data : csilk_json_null());
-    csilk_json(c, CSILK_STATUS_OK, root);
+    respond_error_key_data(c, code, NULL, msg, data);
 }
 
 /**

@@ -13,6 +13,7 @@
 #include "core/financial/quantity.h"
 #include "core/ledger/ledger_engine.h"
 #include "core/ledger/ledger_types.h"
+#include "common/response.h"
 
 #include <assert.h>
 #include <math.h>
@@ -247,6 +248,27 @@ test_ledger_math_edges(void)
     assert(ledger_calc_unrealized_pnl(prev_qty, price, prev_cost, &out_pnl) == 0);
 }
 
+static void
+test_error_key_mapping(void)
+{
+    assert(strcmp(mf_default_error_key_for_code(1001), "unauthorized") == 0);
+    assert(strcmp(mf_default_error_key_for_code(401), "unauthorized") == 0);
+    assert(strcmp(mf_default_error_key_for_code(1002), "bad_request") == 0);
+    assert(strcmp(mf_default_error_key_for_code(400), "bad_request") == 0);
+    assert(strcmp(mf_default_error_key_for_code(1003), "not_found") == 0);
+    assert(strcmp(mf_default_error_key_for_code(404), "not_found") == 0);
+    assert(strcmp(mf_default_error_key_for_code(1004), "conflict") == 0);
+    assert(strcmp(mf_default_error_key_for_code(409), "conflict") == 0);
+    assert(strcmp(mf_default_error_key_for_code(1010), "crypto_key_expired") == 0);
+    assert(strcmp(mf_default_error_key_for_code(1011), "crypto_decrypt_failed") == 0);
+    assert(strcmp(mf_default_error_key_for_code(1012), "crypto_replay_detected") == 0);
+    assert(strcmp(mf_default_error_key_for_code(2001), "forbidden") == 0);
+    assert(strcmp(mf_default_error_key_for_code(403), "forbidden") == 0);
+    assert(strcmp(mf_default_error_key_for_code(429), "rate_limited") == 0);
+    assert(strcmp(mf_default_error_key_for_code(500), "internal_error") == 0);
+    assert(strcmp(mf_default_error_key_for_code(9999), "internal_error") == 0);
+}
+
 static quantity_t
 from_qty(const char* s)
 {
@@ -266,6 +288,7 @@ main(void)
     test_decimal_div_and_unary_edges();
     test_ledger_type_mapping();
     test_ledger_math_edges();
+    test_error_key_mapping();
     printf("All core edge case tests passed.\n");
     return 0;
 }

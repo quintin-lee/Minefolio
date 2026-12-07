@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# scripts/check_i18n_hardcoded_cn.sh — Incremental ratchet against hardcoded Chinese text in views.
+# Compares hardcoded CJK lines in frontend/src/views/*.vue and frontend/src/views-mobile/*.vue
+# against scripts/i18n_hardcoded_cn_baseline.json. Fails on regressions or new views with CJK text.
+
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+BASELINE_FILE="$SCRIPT_DIR/i18n_hardcoded_cn_baseline.json"
+
+UPDATE=0
+case "${1:-}" in
+  --update-baseline) UPDATE=1 ;;
+  '') ;;
+  -h|--help)
+    echo "Usage: $0 [--update-baseline]"
+    exit 0
+    ;;
+  *)
+    echo "[i18n-cn] ERROR: unknown argument: $1" >&2
+    exit 2
+    ;;
+esac
+
+python3 - "$ROOT_DIR" "$BASELINE_FILE" "$UPDATE" <<'PY'
+import glob
+import json
+import os
+import re
+import sys
+
+root = sys.argv[1]
+baseline_path = sys.argv[2]
+update_mode = sys.argv[3] == "1"
+
+CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
+LINE_COMMENT_RE = re.compile(r"(^|[^:])//.*$", re.MULTILINE)
+
+
+def count_cjk_lines(path: str) -> int:
+    text = open(path, encoding="utf-8").read()
+    text = HTML_COMMENT_RE.sub("", text)
+    text = BLOCK_COMMENT_RE.sub("", text)
+    text = LINE_COMMENT_RE.sub(r"\1", text)
+    return sum(1 for line in text.splitlines() if CJK_RE.search(line))
+
+
+view_files = sorted(
+    glob.glob(os.path.join(root, "frontend/src/views/*.vue"))
+    + glob.glob(os.path.join(root, "frontend/src/views-mobile/*.vue"))
+)
+current = {os.path.relpath(p, root): count_cjk_lines(p) for p in view_files}
+
+if update_mode:
+    non_zero = {k: v for k, v in current.items() if v > 0}
+    with open(baseline_path, "w", encoding="utf-8") as fh:
+        json.dump(non_zero, fh, indent=2, sort_keys=True)
+        fh.write("\n")
+    print(f"[i18n-cn] Updated baseline: {len(non_zero)} files ({sum(non_zero.values())} lines).")
+    sys.exit(0)
+
+if not os.path.isfile(baseline_path):
+    print(f"[i18n-cn] ERROR: baseline file missing: {baseline_path}", file=sys.stderr)
+    sys.exit(1)
+
+baseline = json.load(open(baseline_path, encoding="utf-8"))
+errors = []
+
+for rel, count in current.items():
+    allowed = baseline.get(rel, 0)
+    if count > allowed:
+        errors.append(f"  {rel}: {count} hardcoded CJK lines > baseline {allowed}")
+
+for rel in baseline:
+    if rel not in current:
+        errors.append(f"  {rel}: stale baseline entry (file removed)")
+
+if errors:
+    print("[i18n-cn] FAIL: hardcoded Chinese regressions detected:", file=sys.stderr)
+    for err in errors:
+        print(err, file=sys.stderr)
+    print(
+        "[i18n-cn] Use vue-i18n $t()/t() keys instead of hardcoded Chinese, or ratchet down via --update-baseline.",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+total_remaining = sum(current.values())
+print(
+    f"[i18n-cn] PASS: checked {len(current)} view files "
+    f"(baseline files={len(baseline)}, remaining CJK lines={total_remaining})."
+)
+PY

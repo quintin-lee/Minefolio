@@ -38,6 +38,9 @@ jobs:
       - name: Verify 800-Line Ratchet
         run: ./scripts/check_line_limits.sh
 
+      - name: Verify Hardcoded Chinese I18n Ratchet
+        run: ./scripts/check_i18n_hardcoded_cn.sh
+
       - name: Verify Local/CI Gate Parity
         run: ./scripts/check_verify_ci_parity.sh
 

@@ -10,6 +10,7 @@ import type { AxiosInstance, AxiosResponse, AxiosRequestConfig } from 'axios'
 /** 后端统一响应信封 */
 export interface ApiEnvelope<T = unknown> {
   code: number
+  error_key?: string
   message: string
   data: T
 }
@@ -38,6 +39,8 @@ export function unwrapEnvelope<T>(body: unknown): T {
 }
 import { useAuthStore } from '@/stores/auth'
 import { ElMessage } from 'element-plus'
+import i18n from '@/composables/useI18n'
+import { resolveApiErrorMessage } from '@/utils/error-i18n'
 
 /** 移动端运行模式标识 */
 let mobileMode = false
@@ -77,7 +80,7 @@ export function notifyMobileReadError(err: unknown, moduleLabel: string): void {
   if (!isNetworkError(err)) {
     return
   }
-  showDebouncedError(`${moduleLabel}加载失败：当前离线或无法连接服务端`)
+  showDebouncedError(i18n.global.t('errors.mobileOfflineRead', { module: moduleLabel }))
 }
 
 /** 上次错误提示内容 */
@@ -272,7 +275,7 @@ function createHttp(): AxiosInstance {
         if (body.code === 1001) {
           handleAuthError()
         } else {
-          showDebouncedError(body.message || '请求失败')
+          showDebouncedError(resolveApiErrorMessage(body, res.status))
         }
         return Promise.reject({
           response: {
@@ -300,16 +303,12 @@ function createHttp(): AxiosInstance {
         if (code === 1001 || err.response.status === 401) {
           handleAuthError()
         } else if (code) {
-          showDebouncedError(err.response.data.message || '请求失败')
+          showDebouncedError(resolveApiErrorMessage(err.response.data, err.response.status))
         } else if (err?.code !== 'ERR_CANCELED') {
-          const msg =
-            err.response.data?.message ||
-            err.response.statusText ||
-            (err.response.status ? `请求失败 (${err.response.status})` : '请求失败')
-          showDebouncedError(msg)
+          showDebouncedError(resolveApiErrorMessage(err.response.data, err.response.status))
         }
       } else if (!mobileMode && err?.code !== 'ERR_CANCELED') {
-        showDebouncedError('网络错误')
+        showDebouncedError(i18n.global.t('errors.networkError'))
       }
       return Promise.reject(err)
     },
