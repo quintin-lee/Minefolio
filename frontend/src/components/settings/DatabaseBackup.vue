@@ -21,7 +21,7 @@
         </el-button>
         <el-button :loading="loading" @click="fetchStatus">
           <Icon icon="ph:arrows-clockwise" width="16" style="margin-right: 6px" />
-          {{ t('common.refresh') || '刷新' }}
+          {{ t('common.refresh') }}
         </el-button>
       </div>
     </div>
@@ -87,7 +87,7 @@
         v-loading="loading"
         :data="backups"
         style="width: 100%; margin-top: 12px"
-        empty-text="暂无历史备份快照"
+        :empty-text="t('settings.noBackups')"
         class="backup-table"
       >
         <el-table-column
@@ -116,7 +116,7 @@
           </template>
         </el-table-column>
 
-        <el-table-column label="操作" width="160" align="right">
+        <el-table-column :label="t('common.actions')" width="160" align="right">
           <template #default="{ row }">
             <el-button
               type="primary"
@@ -137,7 +137,7 @@
               <template #reference>
                 <el-button type="danger" link size="small">
                   <Icon icon="ph:trash-bold" width="14" style="margin-right: 4px" />
-                  {{ t('common.delete') || '删除' }}
+                  {{ t('common.delete') }}
                 </el-button>
               </template>
             </el-popconfirm>

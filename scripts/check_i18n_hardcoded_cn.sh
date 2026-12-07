@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# scripts/check_i18n_hardcoded_cn.sh — Incremental ratchet against hardcoded Chinese text in views and mobile components.
+# scripts/check_i18n_hardcoded_cn.sh — Incremental ratchet against hardcoded Chinese text in views, mobile components, and desktop settings components.
 # Compares hardcoded CJK lines in frontend/src/views/*.vue, frontend/src/views-mobile/*.vue,
-# and frontend/src/components/mobile/*.vue against scripts/i18n_hardcoded_cn_baseline.json. Fails on regressions or new views with CJK text.
+# frontend/src/components/mobile/*.vue, and frontend/src/components/settings/*.vue against scripts/i18n_hardcoded_cn_baseline.json. Fails on regressions or new views with CJK text.
 
 set -uo pipefail
 
@@ -52,6 +52,7 @@ view_files = sorted(
     glob.glob(os.path.join(root, "frontend/src/views/*.vue"))
     + glob.glob(os.path.join(root, "frontend/src/views-mobile/*.vue"))
     + glob.glob(os.path.join(root, "frontend/src/components/mobile/*.vue"))
+    + glob.glob(os.path.join(root, "frontend/src/components/settings/*.vue"))
 )
 current = {os.path.relpath(p, root): count_cjk_lines(p) for p in view_files}
 
@@ -91,7 +92,7 @@ if errors:
 
 total_remaining = sum(current.values())
 print(
-    f"[i18n-cn] PASS: checked {len(current)} view/mobile component files "
+    f"[i18n-cn] PASS: checked {len(current)} view/mobile/settings component files "
     f"(baseline files={len(baseline)}, remaining CJK lines={total_remaining})."
 )
 PY

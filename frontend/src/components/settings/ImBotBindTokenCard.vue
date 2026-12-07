@@ -27,7 +27,7 @@
         <Icon icon="ph:info" width="14" />
         <span>
           {{ t('settings.bindDirectHint') }}
-          <code class="inline-code mono">/bind &lt;用户名&gt; &lt;密码&gt;</code>
+          <code class="inline-code mono">{{ t('settings.imBotBindCmdExample') }}</code>
         </span>
       </div>
     </div>

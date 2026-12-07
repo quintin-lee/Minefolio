@@ -17,7 +17,7 @@
         </el-button>
         <el-button :loading="loading" @click="refreshAll">
           <Icon icon="ph:arrows-clockwise" width="16" style="margin-right: 6px" />
-          {{ t('common.refresh') || '刷新' }}
+          {{ t('common.refresh') }}
         </el-button>
       </div>
     </div>
@@ -75,7 +75,11 @@
                   :class="row.platform"
                 />
                 <span class="platform-name">{{
-                  row.platform === 'qq' ? 'QQ' : row.platform === 'wechat' ? '微信' : row.platform
+                  row.platform === 'qq'
+                    ? 'QQ'
+                    : row.platform === 'wechat'
+                      ? t('settings.imBotPlatformWechat')
+                      : row.platform
                 }}</span>
               </div>
             </template>
@@ -107,7 +111,7 @@
             </template>
           </el-table-column>
 
-          <el-table-column :label="t('common.actions') || '操作'" width="120" align="right">
+          <el-table-column :label="t('common.actions')" width="120" align="right">
             <template #default="{ row }">
               <el-popconfirm
                 :title="

@@ -195,19 +195,14 @@
           show-word-limit
         />
       </el-form-item>
-      <el-form-item label="AI 数据隐私模式">
+      <el-form-item :label="t('settings.aiPrivacyMode')">
         <el-select v-model="aiForm.privacy_mode" style="width: 100%">
-          <el-option label="完整数据 (full) — 仅隐藏银行卡/手机号等 PII" value="full" />
-          <el-option label="金额数量级脱敏 (quantized) — 保留 1 位有效数字" value="quantized" />
-          <el-option
-            label="纯比例模式 (ratio_only) — 完全屏蔽真实金额与份额，仅传占比与结构指标"
-            value="ratio_only"
-          />
+          <el-option :label="t('settings.aiPrivacyFull')" value="full" />
+          <el-option :label="t('settings.aiPrivacyQuantized')" value="quantized" />
+          <el-option :label="t('settings.aiPrivacyRatioOnly')" value="ratio_only" />
         </el-select>
         <div class="privacy-mode-hint">
-          开启「纯比例模式」后，真实金额与持仓份额不会离开服务器，同时锁定为只读比例分析（当前生效：{{
-            effectivePrivacyMode
-          }}）。
+          {{ t('settings.aiPrivacyRatioHint', { mode: effectivePrivacyMode }) }}
         </div>
       </el-form-item>
       <AiVectorSettingsSection v-model="vectorForm" :providers="providerList" />

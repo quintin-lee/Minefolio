@@ -399,6 +399,15 @@ export const enUSSettings = {
     aiFetchEmpty: 'No models returned; please enter them manually',
     aiFetchFailed: 'Failed to fetch models',
     generateTokenFailed: 'Failed to generate bind code',
+    imBotBindCmdExample: '/bind <username> <password>',
+    imBotPlatformWechat: 'WeChat',
+    aiPrivacyMode: 'AI Data Privacy Mode',
+    aiPrivacyFull: 'Full Data (full) — masks PII such as card/phone numbers only',
+    aiPrivacyQuantized: 'Quantized Amounts (quantized) — keeps 1 significant digit',
+    aiPrivacyRatioOnly:
+      'Ratio Only (ratio_only) — hides all real amounts/shares, sends proportions only',
+    aiPrivacyRatioHint:
+      'In Ratio Only mode, real amounts and holding shares never leave the server and AI is locked to read-only ratio analysis (active: {mode}).',
     passwordFailed: 'Failed to update password',
     language: 'Language',
     languageZhCN: '简体中文',

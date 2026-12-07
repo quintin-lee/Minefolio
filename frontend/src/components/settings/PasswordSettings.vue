@@ -98,10 +98,7 @@ async function submit() {
       form.confirmPassword = ''
     } catch (err: any) {
       if (!err?.response) {
-        const msgKey = t('settings.passwordFailed')
-        ElMessage.error(
-          err?.message || (msgKey !== 'settings.passwordFailed' ? msgKey : '密码修改失败'),
-        )
+        ElMessage.error(err?.message || t('settings.passwordFailed'))
       }
     } finally {
       loading.value = false
