@@ -87,7 +87,7 @@ static int
 balance_convert_money_fx_checked(csilk_db_pool_t* pool,
                                  money_t          delta,
                                  currency_t       asset_cur,
-                                 double           fx_rate_to_cny,
+                                 decimal_t        fx_rate_to_cny,
                                  const char*      tx_date,
                                  money_t*         out_delta)
 {
@@ -100,10 +100,8 @@ balance_convert_money_fx_checked(csilk_db_pool_t* pool,
     }
 
     decimal_t d_src = decimal_zero();
-    if (isfinite(fx_rate_to_cny) && fx_rate_to_cny > 0.0) {
-        if (decimal_from_double(fx_rate_to_cny, 8, &d_src) != DECIMAL_OK) {
-            return -1;
-        }
+    if (decimal_is_positive(fx_rate_to_cny)) {
+        d_src = fx_rate_to_cny;
     } else if (!resolve_currency_to_cny_dec_strict(pool, delta.currency, tx_date, &d_src)) {
         return -1;
     }
@@ -131,7 +129,7 @@ static int
 balance_convert_price_fx_checked(csilk_db_pool_t* pool,
                                  price_t          price,
                                  currency_t       asset_cur,
-                                 double           fx_rate_to_cny,
+                                 decimal_t        fx_rate_to_cny,
                                  const char*      tx_date,
                                  price_t*         out_price)
 {
@@ -144,10 +142,8 @@ balance_convert_price_fx_checked(csilk_db_pool_t* pool,
     }
 
     decimal_t d_src = decimal_zero();
-    if (isfinite(fx_rate_to_cny) && fx_rate_to_cny > 0.0) {
-        if (decimal_from_double(fx_rate_to_cny, 8, &d_src) != DECIMAL_OK) {
-            return -1;
-        }
+    if (decimal_is_positive(fx_rate_to_cny)) {
+        d_src = fx_rate_to_cny;
     } else if (!resolve_currency_to_cny_dec_strict(pool, price.currency, tx_date, &d_src)) {
         return -1;
     }

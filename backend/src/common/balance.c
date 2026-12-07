@@ -47,12 +47,22 @@ balance_register_hooks(const mf_balance_hooks_t* hooks)
 
 #include "balance_internal.h"
 
+static bool
+balance_fx_double_to_dec(double r, decimal_t* out)
+{
+    if (isfinite(r) && r > 0.0) {
+        return decimal_from_double(r, 8, out) == DECIMAL_OK;
+    }
+    *out = decimal_zero();
+    return true;
+}
+
 price_t
-balance_convert_price_fx_at(csilk_db_pool_t* pool,
-                            price_t          price,
-                            currency_t       asset_cur,
-                            double           fx_rate_to_cny,
-                            const char*      tx_date)
+balance_convert_price_fx_at_dec(csilk_db_pool_t* pool,
+                                price_t          price,
+                                currency_t       asset_cur,
+                                decimal_t        fx_rate_to_cny,
+                                const char*      tx_date)
 {
     price_t out;
     if (balance_convert_price_fx_checked(pool, price, asset_cur, fx_rate_to_cny, tx_date, &out) ==
@@ -63,6 +73,23 @@ balance_convert_price_fx_at(csilk_db_pool_t* pool,
                 currency_code(&price.currency),
                 currency_code(&asset_cur));
     return price_zero(asset_cur);
+}
+
+price_t
+balance_convert_price_fx_at(csilk_db_pool_t* pool,
+                            price_t          price,
+                            currency_t       asset_cur,
+                            double           fx_rate_to_cny,
+                            const char*      tx_date)
+{
+    decimal_t fx_dec = decimal_zero();
+    if (!balance_fx_double_to_dec(fx_rate_to_cny, &fx_dec)) {
+        CSILK_LOG_W("balance_convert_price_fx_at: invalid FX rate (%s -> %s)",
+                    currency_code(&price.currency),
+                    currency_code(&asset_cur));
+        return price_zero(asset_cur);
+    }
+    return balance_convert_price_fx_at_dec(pool, price, asset_cur, fx_dec, tx_date);
 }
 
 price_t
@@ -140,7 +167,7 @@ balance_apply_delta_m_impl(csilk_db_pool_t* pool,
                            int64_t          asset_id,
                            int64_t          user_id,
                            money_t          delta,
-                           double           fx_rate_to_cny,
+                           decimal_t        fx_rate_to_cny,
                            const char*      tx_date,
                            const char*      source_type,
                            int64_t          source_id,
@@ -280,7 +307,22 @@ balance_apply_delta_m(csilk_db_pool_t* pool,
                       const char*      note)
 {
     return balance_apply_delta_m_impl(
-        pool, asset_id, user_id, delta, 0.0, NULL, source_type, source_id, note);
+        pool, asset_id, user_id, delta, decimal_zero(), NULL, source_type, source_id, note);
+}
+
+int
+balance_apply_delta_m_fx_at_dec(csilk_db_pool_t* pool,
+                                int64_t          asset_id,
+                                int64_t          user_id,
+                                money_t          delta,
+                                decimal_t        fx_rate_to_cny,
+                                const char*      tx_date,
+                                const char*      source_type,
+                                int64_t          source_id,
+                                const char*      note)
+{
+    return balance_apply_delta_m_impl(
+        pool, asset_id, user_id, delta, fx_rate_to_cny, tx_date, source_type, source_id, note);
 }
 
 int
@@ -294,8 +336,12 @@ balance_apply_delta_m_fx_at(csilk_db_pool_t* pool,
                             int64_t          source_id,
                             const char*      note)
 {
+    decimal_t fx_dec = decimal_zero();
+    if (!balance_fx_double_to_dec(fx_rate_to_cny, &fx_dec)) {
+        return -1;
+    }
     return balance_apply_delta_m_impl(
-        pool, asset_id, user_id, delta, fx_rate_to_cny, tx_date, source_type, source_id, note);
+        pool, asset_id, user_id, delta, fx_dec, tx_date, source_type, source_id, note);
 }
 
 int
@@ -308,7 +354,7 @@ balance_apply_delta_m_fx(csilk_db_pool_t* pool,
                          int64_t          source_id,
                          const char*      note)
 {
-    return balance_apply_delta_m_impl(
+    return balance_apply_delta_m_fx_at(
         pool, asset_id, user_id, delta, fx_rate_to_cny, NULL, source_type, source_id, note);
 }
 
@@ -405,18 +451,18 @@ has_newer_valuation_event(csilk_db_pool_t* pool,
 }
 
 int
-apply_position_fc_dated(csilk_db_pool_t* pool,
-                        int64_t          asset_id,
-                        int64_t          user_id,
-                        const char*      type,
-                        money_t          amount,
-                        money_t          fee,
-                        price_t          price,
-                        quantity_t       qty,
-                        double           fx_rate_to_cny,
-                        const char*      tx_date,
-                        int64_t          tx_id,
-                        money_t*         out_position_delta)
+apply_position_fc_dated_dec(csilk_db_pool_t* pool,
+                            int64_t          asset_id,
+                            int64_t          user_id,
+                            const char*      type,
+                            money_t          amount,
+                            money_t          fee,
+                            price_t          price,
+                            quantity_t       qty,
+                            decimal_t        fx_rate_to_cny,
+                            const char*      tx_date,
+                            int64_t          tx_id,
+                            money_t*         out_position_delta)
 {
     if (!pool || asset_id <= 0 || user_id <= 0 || !type) {
         return -1;
@@ -591,6 +637,28 @@ apply_position_fc_dated(csilk_db_pool_t* pool,
     csilk_json_free(upd_res);
     csilk_json_free(pos);
     return 0;
+}
+
+int
+apply_position_fc_dated(csilk_db_pool_t* pool,
+                        int64_t          asset_id,
+                        int64_t          user_id,
+                        const char*      type,
+                        money_t          amount,
+                        money_t          fee,
+                        price_t          price,
+                        quantity_t       qty,
+                        double           fx_rate_to_cny,
+                        const char*      tx_date,
+                        int64_t          tx_id,
+                        money_t*         out_position_delta)
+{
+    decimal_t fx_dec = decimal_zero();
+    if (!balance_fx_double_to_dec(fx_rate_to_cny, &fx_dec)) {
+        return -1;
+    }
+    return apply_position_fc_dated_dec(
+        pool, asset_id, user_id, type, amount, fee, price, qty, fx_dec, tx_date, tx_id, out_position_delta);
 }
 
 int

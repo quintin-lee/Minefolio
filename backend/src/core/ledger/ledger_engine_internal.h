@@ -219,7 +219,7 @@ insert_and_apply_fee_child(csilk_db_pool_t*   pool,
                            const char*        fee_buf,
                            const char*        cur_str,
                            const char*        fx_buf,
-                           double             fx_rate_to_cny)
+                           decimal_t          fx_rate_to_cny)
 {
     int64_t fee_target_asset = (tx->linked_asset_id > 0) ? tx->linked_asset_id : tx->asset_id;
     char    tx_id_str[32], fee_target_str[32];
@@ -265,15 +265,15 @@ insert_and_apply_fee_child(csilk_db_pool_t*   pool,
     csilk_json_free(fee_res);
 
     money_t neg_fee = money_neg(tx->fee);
-    return balance_apply_delta_m_fx_at(pool,
-                                       fee_target_asset,
-                                       tx->user_id,
-                                       neg_fee,
-                                       fx_rate_to_cny,
-                                       effective_date,
-                                       "transaction_fee",
-                                       tx->id,
-                                       fee_note);
+    return balance_apply_delta_m_fx_at_dec(pool,
+                                           fee_target_asset,
+                                           tx->user_id,
+                                           neg_fee,
+                                           fx_rate_to_cny,
+                                           effective_date,
+                                           "transaction_fee",
+                                           tx->id,
+                                           fee_note);
 }
 
 /**

@@ -106,16 +106,12 @@ transfer_usecase_create(void*                        pool,
     char amt_str[64];
     money_to_string(amt_m, amt_str, sizeof(amt_str));
 
-    double fx_rate_to_cny = 1.0;
+    decimal_t fx_rate_to_cny = decimal_one();
 
     if (strcasecmp(cur, "CNY") != 0 && strcasecmp(cur, "RMB") != 0) {
-        double safe_live = 0.0;
-        bool   has_safe = (exchange_rate_get_to_cny_safe(cur, &safe_live) == 0);
-        double hist = exchange_rate_get_historical_or_latest(
-            (csilk_db_pool_t*)pool, cur_t, cmd->transfer_date);
-        if ((has_safe || (hist > 0.0 && hist != 1.0)) && isfinite(hist) && hist > 0.0) {
-            fx_rate_to_cny = hist;
-        } else {
+        if (exchange_rate_get_historical_or_latest_dec(
+                (csilk_db_pool_t*)pool, cur_t, cmd->transfer_date, &fx_rate_to_cny) != 0 ||
+            !decimal_is_positive(fx_rate_to_cny)) {
             db_tx_scope_rollback(pool, &scope);
             out_res->code = 1002;
             snprintf(out_res->message, sizeof(out_res->message), "无法获取币种有效汇率");
@@ -123,8 +119,8 @@ transfer_usecase_create(void*                        pool,
         }
     }
 
-    char fx_str[32];
-    snprintf(fx_str, sizeof(fx_str), "%.8f", fx_rate_to_cny);
+    char fx_str[64];
+    decimal_to_string_fixed(fx_rate_to_cny, 8, fx_str, sizeof(fx_str));
 
     /* 1. Record transfer_out transaction */
     int64_t out_tx_id = mf_transfer_repo_insert_out_transaction_fx_str(pool,

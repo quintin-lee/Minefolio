@@ -112,21 +112,27 @@ apply_transfer_deltas(csilk_db_pool_t* pool,
     if (db_tx_scope_begin(pool, scope_name, &scope) != 0) {
         return -1;
     }
-    if (balance_apply_delta_m_fx_at(pool,
-                                    from_asset_id,
-                                    user_id,
-                                    from_delta,
-                                    0.0,
-                                    event_date,
-                                    from_source,
-                                    transfer_id,
-                                    note) != 0) {
+    if (balance_apply_delta_m_fx_at_dec(pool,
+                                        from_asset_id,
+                                        user_id,
+                                        from_delta,
+                                        decimal_zero(),
+                                        event_date,
+                                        from_source,
+                                        transfer_id,
+                                        note) != 0) {
         db_tx_scope_rollback(pool, &scope);
         return -1;
     }
-    if (balance_apply_delta_m_fx_at(
-            pool, to_asset_id, user_id, to_delta, 0.0, event_date, to_source, transfer_id, note) !=
-        0) {
+    if (balance_apply_delta_m_fx_at_dec(pool,
+                                        to_asset_id,
+                                        user_id,
+                                        to_delta,
+                                        decimal_zero(),
+                                        event_date,
+                                        to_source,
+                                        transfer_id,
+                                        note) != 0) {
         db_tx_scope_rollback(pool, &scope);
         return -1;
     }
@@ -184,7 +190,7 @@ ledger_reverse_position_fallback(csilk_db_pool_t* pool,
                                  price_t          price,
                                  quantity_t       qty,
                                  currency_t       cur,
-                                 double           fx_rate_to_cny,
+                                 decimal_t        fx_rate_to_cny,
                                  const char*      tx_date,
                                  money_t*         out_position_delta)
 {
@@ -221,10 +227,14 @@ ledger_reverse_position_fallback(csilk_db_pool_t* pool,
     if (!currency_equals(amount.currency, cur)) {
         decimal_t d_src = decimal_zero();
         decimal_t d_tgt = decimal_zero();
-        bool      ok_src = (fx_rate_to_cny > 0.0)
-                               ? (decimal_from_double(fx_rate_to_cny, 8, &d_src) == DECIMAL_OK)
-                               : (exchange_rate_get_historical_or_latest_dec(
-                                 pool, amount.currency, tx_date, &d_src) == 0);
+        bool      ok_src = false;
+        if (decimal_is_positive(fx_rate_to_cny)) {
+            d_src = fx_rate_to_cny;
+            ok_src = true;
+        } else {
+            ok_src = (exchange_rate_get_historical_or_latest_dec(
+                          pool, amount.currency, tx_date, &d_src) == 0);
+        }
         bool ok_tgt = (exchange_rate_get_historical_or_latest_dec(pool, cur, tx_date, &d_tgt) == 0);
         decimal_t f, prod, rounded;
         if (ok_src && ok_tgt && decimal_is_positive(d_src) && decimal_is_positive(d_tgt) &&
@@ -241,10 +251,14 @@ ledger_reverse_position_fallback(csilk_db_pool_t* pool,
     if (!currency_equals(fee.currency, cur)) {
         decimal_t d_src = decimal_zero();
         decimal_t d_tgt = decimal_zero();
-        bool      ok_src = (fx_rate_to_cny > 0.0)
-                               ? (decimal_from_double(fx_rate_to_cny, 8, &d_src) == DECIMAL_OK)
-                               : (exchange_rate_get_historical_or_latest_dec(
-                                 pool, fee.currency, tx_date, &d_src) == 0);
+        bool      ok_src = false;
+        if (decimal_is_positive(fx_rate_to_cny)) {
+            d_src = fx_rate_to_cny;
+            ok_src = true;
+        } else {
+            ok_src = (exchange_rate_get_historical_or_latest_dec(
+                          pool, fee.currency, tx_date, &d_src) == 0);
+        }
         bool ok_tgt = (exchange_rate_get_historical_or_latest_dec(pool, cur, tx_date, &d_tgt) == 0);
         decimal_t f, prod, rounded;
         if (ok_src && ok_tgt && decimal_is_positive(d_src) && decimal_is_positive(d_tgt) &&
@@ -258,7 +272,7 @@ ledger_reverse_position_fallback(csilk_db_pool_t* pool,
             fee = exchange_rate_convert_m(fee, cur);
         }
     }
-    price = balance_convert_price_fx_at(pool, price, cur, fx_rate_to_cny, tx_date);
+    price = balance_convert_price_fx_at_dec(pool, price, cur, fx_rate_to_cny, tx_date);
 
     quantity_t old_qty = db_get_quantity(pr, "quantity");
     money_t    old_cost = db_get_money(pr, "cost_basis", cur);
@@ -389,14 +403,14 @@ ledger_reverse_tx(csilk_db_pool_t* pool, int64_t user_id, int64_t tx_id)
     price_t    price = db_get_price(old_tx, "price_per_unit", cur);
     quantity_t qty = db_get_quantity(old_tx, "quantity");
 
-    double fx_rate = db_get_num(old_tx, "fx_rate_to_cny");
-    if (!isfinite(fx_rate) || fx_rate <= 0.0) {
-        fx_rate = 0.0;
+    decimal_t fx_rate = db_get_decimal(old_tx, "fx_rate_to_cny");
+    if (!decimal_is_positive(fx_rate)) {
+        fx_rate = decimal_zero();
     } else if (cur_str && cur_str[0] && strcasecmp(cur_str, "CNY") != 0 &&
-               strcasecmp(cur_str, "RMB") != 0 && fabs(fx_rate - 1.0) < 1e-9) {
+               strcasecmp(cur_str, "RMB") != 0 && decimal_cmp(fx_rate, decimal_one()) == 0) {
         /* 修复前的历史行（如跨币种转账）曾把 fx_rate_to_cny 误存为 1.0；
          * 这里清零，以便回滚时按交易日期重新解析真实历史汇率。 */
-        fx_rate = 0.0;
+        fx_rate = decimal_zero();
     }
     const char* rev_date = csilk_json_get_string(old_tx, "transaction_date");
 
@@ -439,15 +453,15 @@ ledger_reverse_tx(csilk_db_pool_t* pool, int64_t user_id, int64_t tx_id)
                 goto fail_rollback;
             }
             if (!money_is_zero(fallback_delta) &&
-                balance_apply_delta_m_fx_at(pool,
-                                            asset_id,
-                                            user_id,
-                                            fallback_delta,
-                                            fx_rate,
-                                            rev_date,
-                                            "transaction_reversal",
-                                            tx_id,
-                                            "position rollback (manual fallback)") != 0) {
+                balance_apply_delta_m_fx_at_dec(pool,
+                                                asset_id,
+                                                user_id,
+                                                fallback_delta,
+                                                fx_rate,
+                                                rev_date,
+                                                "transaction_reversal",
+                                                tx_id,
+                                                "position rollback (manual fallback)") != 0) {
                 goto fail_rollback;
             }
         }
@@ -457,15 +471,15 @@ ledger_reverse_tx(csilk_db_pool_t* pool, int64_t user_id, int64_t tx_id)
         money_t tdelta = tx_delta_m(type, amount, price, qty);
         if (!money_is_zero(tdelta)) {
             money_t rev_tdelta = money_neg(tdelta);
-            if (balance_apply_delta_m_fx_at(pool,
-                                            asset_id,
-                                            user_id,
-                                            rev_tdelta,
-                                            fx_rate,
-                                            rev_date,
-                                            "transaction_reversal",
-                                            tx_id,
-                                            "rollback") != 0) {
+            if (balance_apply_delta_m_fx_at_dec(pool,
+                                                asset_id,
+                                                user_id,
+                                                rev_tdelta,
+                                                fx_rate,
+                                                rev_date,
+                                                "transaction_reversal",
+                                                tx_id,
+                                                "rollback") != 0) {
                 goto fail_rollback;
             }
         }
@@ -476,15 +490,15 @@ ledger_reverse_tx(csilk_db_pool_t* pool, int64_t user_id, int64_t tx_id)
         ledger_tx_type_t ltype = ledger_tx_type_from_str(type);
         money_t          ldelta =
             money_neg(ledger_internal_compute_linked_delta(ltype, type, amount, price, qty));
-        if (!money_is_zero(ldelta) && balance_apply_delta_m_fx_at(pool,
-                                                                  linked_asset_id,
-                                                                  user_id,
-                                                                  ldelta,
-                                                                  fx_rate,
-                                                                  rev_date,
-                                                                  "transaction_linked_reversal",
-                                                                  tx_id,
-                                                                  "rollback") != 0) {
+        if (!money_is_zero(ldelta) && balance_apply_delta_m_fx_at_dec(pool,
+                                                                       linked_asset_id,
+                                                                       user_id,
+                                                                       ldelta,
+                                                                       fx_rate,
+                                                                       rev_date,
+                                                                       "transaction_linked_reversal",
+                                                                       tx_id,
+                                                                       "rollback") != 0) {
             goto fail_rollback;
         }
     }

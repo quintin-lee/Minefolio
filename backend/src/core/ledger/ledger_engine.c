@@ -204,7 +204,7 @@ ledger_internal_reverse_fee_children(csilk_db_pool_t* pool,
                                      int64_t          user_id,
                                      int64_t          tx_id,
                                      currency_t       cur,
-                                     double           fx_rate_to_cny,
+                                     decimal_t        fx_rate_to_cny,
                                      const char*      tx_date)
 {
     csilk_json_t* fee_children = tx_child_fee_rows(pool, user_id, tx_id);
@@ -219,15 +219,15 @@ ledger_internal_reverse_fee_children(csilk_db_pool_t* pool,
         int64_t       f_target = (f_last > 0) ? f_last : (int64_t)db_get_int(frow, "asset_id");
         money_t       f_amt = db_get_money(frow, "amount", cur);
         if (f_target > 0 && !money_is_zero(f_amt)) {
-            if (balance_apply_delta_m_fx_at(pool,
-                                            f_target,
-                                            user_id,
-                                            f_amt,
-                                            fx_rate_to_cny,
-                                            tx_date,
-                                            "transaction_fee_reversal",
-                                            tx_id,
-                                            "fee rollback") != 0) {
+            if (balance_apply_delta_m_fx_at_dec(pool,
+                                                f_target,
+                                                user_id,
+                                                f_amt,
+                                                fx_rate_to_cny,
+                                                tx_date,
+                                                "transaction_fee_reversal",
+                                                tx_id,
+                                                "fee rollback") != 0) {
                 csilk_json_free(fee_children);
                 return -1;
             }
@@ -377,18 +377,8 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
         fail_rc = LEDGER_ERR_FX_UNAVAILABLE;
         goto fail_rollback;
     }
-    double fx_rate = decimal_to_double(fx_dec);
-    if (!isfinite(fx_rate) || fx_rate <= 0.0) {
-        CSILK_LOG_W("ledger_apply_tx: invalid FX rate for currency '%s' "
-                    "(user_id=%lld, asset_id=%lld)",
-                    currency_code(&tx->amount.currency),
-                    (long long)tx->user_id,
-                    (long long)tx->asset_id);
-        fail_rc = LEDGER_ERR_FX_UNAVAILABLE;
-        goto fail_rollback;
-    }
     char fx_buf[64];
-    decimal_to_string_fixed(fx_dec, 6, fx_buf, sizeof(fx_buf));
+    decimal_to_string_fixed(fx_dec, 8, fx_buf, sizeof(fx_buf));
 
     char amt_buf[64], price_buf[64], qty_buf[64], fee_buf[64];
     money_to_string(tx->amount, amt_buf, sizeof(amt_buf));
@@ -423,18 +413,18 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
     money_t pos_delta = money_zero(tx->amount.currency);
 
     if (is_investment_tx) {
-        int pos_rc = apply_position_fc_dated(pool,
-                                             tx->asset_id,
-                                             tx->user_id,
-                                             tx_type_str,
-                                             tx->amount,
-                                             tx->fee,
-                                             tx->price,
-                                             tx->quantity,
-                                             fx_rate,
-                                             effective_date,
-                                             tx->id,
-                                             &pos_delta);
+        int pos_rc = apply_position_fc_dated_dec(pool,
+                                                 tx->asset_id,
+                                                 tx->user_id,
+                                                 tx_type_str,
+                                                 tx->amount,
+                                                 tx->fee,
+                                                 tx->price,
+                                                 tx->quantity,
+                                                 fx_dec,
+                                                 effective_date,
+                                                 tx->id,
+                                                 &pos_delta);
         if (pos_rc < 0) {
             goto fail_rollback;
         }
@@ -494,37 +484,37 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
                                        fee_buf,
                                        cur_str,
                                        fx_buf,
-                                       fx_rate) != 0) {
+                                       fx_dec) != 0) {
             goto fail_rollback;
         }
     }
 
     // 4. 标的资产余额变动
     if (is_investment_tx) {
-        if (!money_is_zero(pos_delta) && balance_apply_delta_m_fx_at(pool,
-                                                                     tx->asset_id,
-                                                                     tx->user_id,
-                                                                     pos_delta,
-                                                                     fx_rate,
-                                                                     effective_date,
-                                                                     "transaction",
-                                                                     tx->id,
-                                                                     tx->note) != 0) {
+        if (!money_is_zero(pos_delta) && balance_apply_delta_m_fx_at_dec(pool,
+                                                                          tx->asset_id,
+                                                                          tx->user_id,
+                                                                          pos_delta,
+                                                                          fx_dec,
+                                                                          effective_date,
+                                                                          "transaction",
+                                                                          tx->id,
+                                                                          tx->note) != 0) {
             goto fail_rollback;
         }
     } else if (tx->type == LEDGER_TX_FEE && tx->linked_asset_id > 0) {
         // 独立手续费且已绑定资金账户：仅从关联账户扣减，此处不重复处理标的
     } else {
         money_t tdelta = tx_delta_m(tx_type_str, tx->amount, tx->price, tx->quantity);
-        if (!money_is_zero(tdelta) && balance_apply_delta_m_fx_at(pool,
-                                                                  tx->asset_id,
-                                                                  tx->user_id,
-                                                                  tdelta,
-                                                                  fx_rate,
-                                                                  effective_date,
-                                                                  "transaction",
-                                                                  tx->id,
-                                                                  tx->note) != 0) {
+        if (!money_is_zero(tdelta) && balance_apply_delta_m_fx_at_dec(pool,
+                                                                       tx->asset_id,
+                                                                       tx->user_id,
+                                                                       tdelta,
+                                                                       fx_dec,
+                                                                       effective_date,
+                                                                       "transaction",
+                                                                       tx->id,
+                                                                       tx->note) != 0) {
             goto fail_rollback;
         }
     }
@@ -533,15 +523,15 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
     if (tx->linked_asset_id > 0) {
         money_t ldelta = ledger_internal_compute_linked_delta(
             tx->type, tx_type_str, tx->amount, tx->price, tx->quantity);
-        if (!money_is_zero(ldelta) && balance_apply_delta_m_fx_at(pool,
-                                                                  tx->linked_asset_id,
-                                                                  tx->user_id,
-                                                                  ldelta,
-                                                                  fx_rate,
-                                                                  effective_date,
-                                                                  "transaction_linked",
-                                                                  tx->id,
-                                                                  tx->note) != 0) {
+        if (!money_is_zero(ldelta) && balance_apply_delta_m_fx_at_dec(pool,
+                                                                       tx->linked_asset_id,
+                                                                       tx->user_id,
+                                                                       ldelta,
+                                                                       fx_dec,
+                                                                       effective_date,
+                                                                       "transaction_linked",
+                                                                       tx->id,
+                                                                       tx->note) != 0) {
             goto fail_rollback;
         }
     }

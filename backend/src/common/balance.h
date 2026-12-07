@@ -130,6 +130,12 @@ int is_investment_type(const char* atype);
  * @param[in] fx_rate_to_cny 交易发生时固化的源币种对 CNY 汇率（<=0 时回退当前牌价）
  * @return price_t 保留 8 位小数的折算后单价
  */
+price_t balance_convert_price_fx_at_dec(csilk_db_pool_t* pool,
+                                        price_t          price,
+                                        currency_t       asset_cur,
+                                        decimal_t        fx_rate_to_cny,
+                                        const char*      tx_date);
+
 price_t balance_convert_price_fx_at(csilk_db_pool_t* pool,
                                     price_t          price,
                                     currency_t       asset_cur,
@@ -168,6 +174,16 @@ int balance_apply_delta_m(csilk_db_pool_t* pool,
  *                           退化为 balance_apply_delta_m 的当前汇率路径。
  * @return int 0: 成功；-1: 资产不存在/不属于该用户；-2: 数据库错误
  */
+int balance_apply_delta_m_fx_at_dec(csilk_db_pool_t* pool,
+                                    int64_t          asset_id,
+                                    int64_t          user_id,
+                                    money_t          delta,
+                                    decimal_t        fx_rate_to_cny,
+                                    const char*      tx_date,
+                                    const char*      source_type,
+                                    int64_t          source_id,
+                                    const char*      note);
+
 int balance_apply_delta_m_fx_at(csilk_db_pool_t* pool,
                                 int64_t          asset_id,
                                 int64_t          user_id,
@@ -206,6 +222,19 @@ int balance_apply_delta(csilk_db_pool_t* pool,
  *       若资产不属于该 user_id，则按“资产不存在”处理（持仓更新静默跳过，返回 0），
  *       杜绝跨用户串改 quantity/cost_basis/net_value。
  */
+int apply_position_fc_dated_dec(csilk_db_pool_t* pool,
+                                int64_t          asset_id,
+                                int64_t          user_id,
+                                const char*      type,
+                                money_t          amount,
+                                money_t          fee,
+                                price_t          price,
+                                quantity_t       qty,
+                                decimal_t        fx_rate_to_cny,
+                                const char*      tx_date,
+                                int64_t          tx_id,
+                                money_t*         out_position_delta);
+
 int apply_position_fc_dated(csilk_db_pool_t* pool,
                             int64_t          asset_id,
                             int64_t          user_id,

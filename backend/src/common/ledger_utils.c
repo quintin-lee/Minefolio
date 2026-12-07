@@ -119,6 +119,7 @@ tx_get_old(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
         "SELECT id, ledger_id, category_id, asset_id, linked_asset_id, transaction_type, "
         "CAST(amount AS TEXT) AS amount, CAST(price_per_unit AS TEXT) AS price_per_unit, "
         "CAST(quantity AS TEXT) AS quantity, CAST(fee AS TEXT) AS fee, currency, "
+        "CAST(fx_rate_to_cny AS TEXT) AS fx_rate_to_cny, "
         "transaction_date, note, COALESCE(is_opening, 0) AS is_opening FROM transactions "
         "WHERE id=? AND user_id=?",
         (const char*[]){id_str, uid_str, NULL});

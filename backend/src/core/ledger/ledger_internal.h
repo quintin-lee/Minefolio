@@ -80,7 +80,7 @@ int ledger_internal_reverse_fee_children(csilk_db_pool_t* pool,
                                          int64_t          user_id,
                                          int64_t          tx_id,
                                          currency_t       cur,
-                                         double           fx_rate_to_cny,
+                                         decimal_t        fx_rate_to_cny,
                                          const char*      tx_date);
 int ledger_internal_invalidate_asset_snapshot_safe(csilk_db_pool_t* pool,
                                                    int64_t          user_id,

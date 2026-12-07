@@ -13,6 +13,8 @@
 #include "application/portfolio/usecases.h"
 #include "application/transaction/usecases.h"
 #include "core/ledger/ledger_engine.h"
+#include "common/balance.h"
+#include "common/ledger_utils.h"
 #include "domain/asset/repository.h"
 #include "infrastructure/repositories/asset_repo_impl.h"
 #include "services/market/exchange_rate_service.h"
@@ -408,6 +410,88 @@ int main(void) {
     assert(fabs(db_get_num(hkd_d0, "prev_market_value") - money_to_double(exp_pmv_hkd)) < 1e-6);
     assert(fabs(db_get_num(hkd_d0, "market_value") - money_to_double(exp_mv_hkd)) < 1e-6);
     csilk_json_free(hkd_resp);
+
+    /* 12. Verify 8-decimal decimal_t fx_rate_to_cny preservation across apply & reverse */
+    decimal_t exact_fx = decimal_zero();
+    assert(decimal_from_string("7.12345679", &exact_fx) == DECIMAL_OK);
+    price_t p_fx_src = price_zero(CURRENCY_USD);
+    assert(price_from_string("10.00000000", CURRENCY_USD, &p_fx_src) == DECIMAL_OK);
+    price_t p_fx_conv =
+        balance_convert_price_fx_at_dec(pool, p_fx_src, CURRENCY_CNY, exact_fx, "2026-03-01");
+    char p_fx_conv_str[64] = {0};
+    price_to_string_fixed(p_fx_conv, 8, p_fx_conv_str, sizeof(p_fx_conv_str));
+    assert(strcmp(p_fx_conv_str, "71.23456790") == 0);
+
+    assert(csilk_db_exec(pool,
+                         "INSERT INTO exchange_rate_history "
+                         "(rate_date, base_currency, target_currency, rate) VALUES "
+                         "('2026-03-01', 'CNY', 'USD', '7.12345679')") == 0);
+    create_asset_cmd_t cny_fx_cmd = {
+        .user_id = 1,
+        .ledger_id = 1,
+        .category_id = 10,
+        .name = "CashFxClosure",
+        .currency = "CNY",
+        .current_value_str = "10000.00",
+    };
+    memset(&ares, 0, sizeof(ares));
+    assert(asset_usecase_create(pool, &cny_fx_cmd, &ares) == 0 && ares.id > 0);
+    int64_t cny_fx_aid = ares.id;
+
+    money_t usd_fx_amt = money_zero(CURRENCY_USD);
+    assert(money_from_string("1000000.00", CURRENCY_USD, &usd_fx_amt) == DECIMAL_OK);
+    ledger_tx_t fx_tx = {
+        .user_id = 1,
+        .ledger_id = 1,
+        .asset_id = cny_fx_aid,
+        .category_id = 10,
+        .type = LEDGER_TX_DEPOSIT,
+        .type_str = "deposit",
+        .amount = usd_fx_amt,
+        .fee = money_zero(CURRENCY_USD),
+        .tx_date = "2026-03-01 12:00:00",
+        .note = "fx 8-decimal closure",
+    };
+    assert(ledger_apply_tx(pool, &fx_tx) == 0 && fx_tx.id > 0);
+
+    csilk_json_t* old_fx_rows = tx_get_old(pool, 1, fx_tx.id);
+    assert(old_fx_rows && csilk_json_array_size(old_fx_rows) == 1);
+    decimal_t tx_old_fx =
+        db_get_decimal(csilk_json_array_get(old_fx_rows, 0), "fx_rate_to_cny");
+    assert(decimal_cmp(tx_old_fx, exact_fx) == 0);
+    csilk_json_free(old_fx_rows);
+
+    char cny_fx_aid_buf[32];
+    snprintf(cny_fx_aid_buf, sizeof(cny_fx_aid_buf), "%lld", (long long)cny_fx_aid);
+    csilk_json_t* bal_after_apply = csilk_db_query_param_json(
+        pool,
+        "SELECT CAST(current_value AS TEXT) AS current_value FROM assets WHERE id=?",
+        (const char*[]){cny_fx_aid_buf, NULL});
+    assert(bal_after_apply && csilk_json_array_size(bal_after_apply) == 1);
+    money_t bal_apply_m = db_get_money(
+        csilk_json_array_get(bal_after_apply, 0), "current_value", CURRENCY_CNY);
+    char bal_apply_s[64] = {0};
+    money_to_string(bal_apply_m, bal_apply_s, sizeof(bal_apply_s));
+    assert(strcmp(bal_apply_s, "7133456.79") == 0);
+    csilk_json_free(bal_after_apply);
+
+    /* Mutate historical rate after apply: reversal must still use stamped 7.12345679 */
+    assert(csilk_db_exec(pool,
+                         "UPDATE exchange_rate_history SET rate = '8.50000000' "
+                         "WHERE target_currency = 'USD' AND rate_date = '2026-03-01'") == 0);
+    assert(ledger_reverse_tx(pool, 1, fx_tx.id) == 0);
+
+    csilk_json_t* bal_after_rev = csilk_db_query_param_json(
+        pool,
+        "SELECT CAST(current_value AS TEXT) AS current_value FROM assets WHERE id=?",
+        (const char*[]){cny_fx_aid_buf, NULL});
+    assert(bal_after_rev && csilk_json_array_size(bal_after_rev) == 1);
+    money_t bal_rev_m = db_get_money(
+        csilk_json_array_get(bal_after_rev, 0), "current_value", CURRENCY_CNY);
+    char bal_rev_s[64] = {0};
+    money_to_string(bal_rev_m, bal_rev_s, sizeof(bal_rev_s));
+    assert(strcmp(bal_rev_s, "10000.00") == 0);
+    csilk_json_free(bal_after_rev);
 
     unlink(db_file);
 
