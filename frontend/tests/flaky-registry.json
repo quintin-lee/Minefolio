@@ -1,13 +1,4 @@
 {
   "schemaVersion": 1,
-  "entries": [
-    {
-      "file": "tests/mobile-parity-p0-p1.spec.ts",
-      "test": "DailyExpensesMobile filters both online list and offline local SQLite",
-      "reason": "并行全量运行时偶发失败：离线 once-mock 队列可能被非预期 load 消费。已改为显式 offline 标志，待 CI 复验后移除本条。",
-      "since": "2026-12-01",
-      "removeBy": "2026-12-19",
-      "issue": "docs/code-review-2026-12-01.md#p3--前端测试偶发-flaky"
-    }
-  ]
+  "entries": []
 }
