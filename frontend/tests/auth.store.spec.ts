@@ -258,4 +258,32 @@ describe('auth store', () => {
     expect(ledger.ledgers.length).toBe(1)
     expect(ledger.currentLedgerId).toBe(99)
   }, 60000)
+
+  it('clears local session without calling server logout after changePassword succeeds', async () => {
+    ;(authApi.changePassword as any).mockResolvedValueOnce(undefined)
+    const store = useAuthStore()
+    store.token = 'old-jwt-token'
+    localStorage.setItem('token', 'old-jwt-token')
+
+    await store.changePassword('OldPass1!', 'NewPass2!')
+
+    expect(authApi.changePassword).toHaveBeenCalledTimes(1)
+    expect(authApi.logout).not.toHaveBeenCalled()
+    expect(store.token).toBe('')
+    expect(localStorage.getItem('token')).toBeNull()
+  })
+
+  it('keeps local session intact when changePassword fails', async () => {
+    ;(authApi.changePassword as any).mockRejectedValueOnce(new Error('invalid old password'))
+    const store = useAuthStore()
+    store.token = 'still-valid-token'
+    localStorage.setItem('token', 'still-valid-token')
+
+    await expect(store.changePassword('WrongPass', 'NewPass2!')).rejects.toThrow(
+      'invalid old password',
+    )
+
+    expect(store.token).toBe('still-valid-token')
+    expect(localStorage.getItem('token')).toBe('still-valid-token')
+  })
 })

@@ -12,7 +12,7 @@ export const enUSSettings = {
     savePassword: 'Save New Password',
     passwordMin: 'Password must be at least 6 characters',
     passwordMismatch: 'The two passwords do not match',
-    passwordSuccess: 'Password changed successfully',
+    passwordSuccess: 'Password changed successfully. Please sign in again with your new password.',
     exportData: 'Data Export',
     exportHint:
       'Export all transactions as a CSV file, openable in Excel or other spreadsheet software.',

@@ -51,13 +51,14 @@ describe('Frontend Audit Phase 1 fixes', () => {
     expect(xssHtml.toLowerCase()).not.toContain('javascript:')
   })
 
-  it('PasswordSettings passes plaintext passwords to auth.changePassword (no double encryption)', async () => {
+  it('PasswordSettings passes plaintext passwords to auth.changePassword and redirects to /login', async () => {
     const src = readFileSync(
       resolve(process.cwd(), 'src/components/settings/PasswordSettings.vue'),
       'utf8',
     )
     expect(src).not.toMatch(/encryptText/)
     expect(src).toMatch(/auth\.changePassword\(form\.old_password,\s*form\.new_password\)/)
+    expect(src).toMatch(/router\.replace\(['"]\/login['"]\)/)
   })
 
   it('AppearanceSettings and SettingsMobile amount-mask switches toggle cleanly without snapping back', async () => {

@@ -220,6 +220,8 @@ export const useAuthStore = defineStore('auth', () => {
     const old_enc = await encryptPassword(oldPassword)
     const new_enc = await encryptPassword(newPassword)
     await authApi.changePassword(old_enc, new_enc)
+    // 服务端修改密码后会递增 token_version 吊销旧 JWT，跳过服务端登出避免多余 401
+    await logout({ skipServer: true })
   }
 
   /**

@@ -47,6 +47,7 @@
 
 <script setup lang="ts">
 import { ref, reactive } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { extractErrorMessage } from '@/utils/error-i18n'
@@ -56,6 +57,7 @@ import type { FormInstance, FormRules } from 'element-plus'
 
 const { labelPosition } = useResponsiveFormLabel()
 
+const router = useRouter()
 const auth = useAuthStore()
 const loading = ref(false)
 const formRef = ref<FormInstance>()
@@ -97,6 +99,7 @@ async function submit() {
       form.old_password = ''
       form.new_password = ''
       form.confirmPassword = ''
+      await router.replace('/login')
     } catch (err: unknown) {
       const hasResponse =
         err !== null &&
