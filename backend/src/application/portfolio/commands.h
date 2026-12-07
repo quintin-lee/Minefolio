@@ -22,3 +22,17 @@ typedef struct query_daily_pnl_cmd {
     const char* month;         /**< 可选 YYYY-MM */
     const char* base_currency; /**< 基准货币代码，默认 CNY */
 } query_daily_pnl_cmd_t;
+
+/**
+ * @brief 投资组合绩效与基准对比查询命令
+ */
+typedef struct query_portfolio_analytics_cmd {
+    int64_t     user_id;
+    int64_t     ledger_id;
+    const char* period;           /**< "30d", "90d", "365d", "ytd", "all" */
+    const char* benchmark_symbol; /**< 如 "sh000300", "^GSPC", 可为空或 "none" */
+    const char* base_currency;    /**< 默认 CNY */
+    const char* as_of_date;       /**< 可选 YYYY-MM-DD（测试用），NULL 表示今日 */
+    double      risk_free_annual; /**< 年化无风险利率（小数，<=0 时默认 0.02） */
+    bool        allow_backfill;   /**< 缺失指数历史时是否联网回补 */
+} query_portfolio_analytics_cmd_t;

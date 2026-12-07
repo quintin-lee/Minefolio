@@ -646,3 +646,64 @@ mf_market_repo_get_all_exchange_rates(void* pool)
 
     return out;
 }
+
+int
+mf_market_repo_upsert_index_history(void*       pool,
+                                    const char* symbol,
+                                    const char* price_date,
+                                    double      close_price,
+                                    double      prev_close,
+                                    const char* currency)
+{
+    if (!pool || !symbol || !symbol[0] || !price_date || !price_date[0] || close_price <= 0.0) {
+        return -1;
+    }
+
+    char close_str[64];
+    char prev_str[64];
+    snprintf(close_str, sizeof(close_str), "%.6f", close_price);
+    snprintf(prev_str, sizeof(prev_str), "%.6f", prev_close > 0.0 ? prev_close : 0.0);
+    const char* cur = (currency && currency[0]) ? currency : "CNY";
+
+    int rc = csilk_db_exec_param(
+        (csilk_db_pool_t*)pool,
+        "INSERT INTO market_index_history (symbol, price_date, close_price, prev_close, currency, "
+        "updated_at) VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP) "
+        "ON CONFLICT(symbol, price_date) DO UPDATE SET "
+        "close_price = excluded.close_price, "
+        "prev_close = CASE WHEN excluded.prev_close > 0 THEN excluded.prev_close ELSE "
+        "market_index_history.prev_close END, "
+        "currency = excluded.currency, "
+        "updated_at = CURRENT_TIMESTAMP",
+        (const char*[]){symbol, price_date, close_str, prev_str, cur, NULL});
+    return (rc >= 0) ? 0 : -1;
+}
+
+csilk_json_t*
+mf_market_repo_get_index_history(void*       pool,
+                                 const char* symbol,
+                                 const char* start_date,
+                                 const char* end_date)
+{
+    if (!pool || !symbol || !symbol[0]) {
+        return csilk_json_array();
+    }
+
+    const char* s_date = (start_date && start_date[0]) ? start_date : "1970-01-01";
+    const char* e_date = (end_date && end_date[0]) ? end_date : "2999-12-31";
+
+    csilk_json_t* rows = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "SELECT price_date, close_price, prev_close, currency "
+        "FROM market_index_history "
+        "WHERE symbol = ? AND price_date >= ? AND price_date <= ? "
+        "ORDER BY price_date ASC",
+        (const char*[]){symbol, s_date, e_date, NULL});
+    if (!rows || !csilk_json_is_array(rows)) {
+        if (rows) {
+            csilk_json_free(rows);
+        }
+        return csilk_json_array();
+    }
+    return rows;
+}

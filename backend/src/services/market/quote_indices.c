@@ -2,6 +2,7 @@
 #include "services/market/quote_driver.h"
 #include "services/market/driver_mock.h"
 #include "infrastructure/repositories/market_repo_impl.h"
+#include "core/financial/analytics.h"
 #include "core/scheduler/scheduler_events.h"
 #include "csilk/csilk.h"
 #include <pthread.h>
@@ -471,6 +472,26 @@ quote_engine_sync_indices_to_db_internal(void* pool, bool force_all)
                                     item->currency,
                                     item->quote_time,
                                     sp_json);
+
+        if (item->current_price > 0.0) {
+            char price_date[16] = {0};
+            if (strlen(item->quote_time) >= 10 && item->quote_time[4] == '-' &&
+                item->quote_time[7] == '-') {
+                memcpy(price_date, item->quote_time, 10);
+                price_date[10] = '\0';
+            } else {
+                time_t    now = time(NULL);
+                struct tm tm_now;
+                localtime_r(&now, &tm_now);
+                strftime(price_date, sizeof(price_date), "%Y-%m-%d", &tm_now);
+            }
+            mf_market_repo_upsert_index_history(pool,
+                                                item->symbol,
+                                                price_date,
+                                                item->current_price,
+                                                item->prev_close,
+                                                item->currency);
+        }
     }
 
     return 0;
@@ -541,5 +562,130 @@ quote_engine_get_indices(const char*          category,
     *out_count = matched;
 
     pthread_mutex_unlock(&g_indices_cache.lock);
+    return 0;
+}
+
+static const char*
+infer_index_source_type(const char* symbol)
+{
+    if (!symbol) {
+        return "index";
+    }
+    if (strncmp(symbol, "sh", 2) == 0 || strncmp(symbol, "sz", 2) == 0) {
+        return "stock_cn";
+    }
+    if (strncmp(symbol, "hk", 2) == 0) {
+        return "stock_hk";
+    }
+    return "index";
+}
+
+static const char*
+infer_index_currency(const char* symbol)
+{
+    if (!symbol) {
+        return "CNY";
+    }
+    if (strncmp(symbol, "sh", 2) == 0 || strncmp(symbol, "sz", 2) == 0) {
+        return "CNY";
+    }
+    if (strncmp(symbol, "hk", 2) == 0) {
+        return "HKD";
+    }
+    return "USD";
+}
+
+const char*
+quote_engine_lookup_index_name(const char* symbol)
+{
+    if (!symbol || !symbol[0]) {
+        return "";
+    }
+    static const struct {
+        const char* symbol;
+        const char* name;
+    } k_names[] = {
+        {"sh000300", "沪深300"},
+        {"sh000001", "上证指数"},
+        {"sz399001", "深证成指"},
+        {"sz399006", "创业板指"},
+        {"^GSPC", "标普 500"},
+        {"^IXIC", "纳斯达克"},
+        {"^DJI", "道琼斯"},
+        {"hkHSI", "恒生指数"},
+        {"hkHSTECH", "恒生科技"},
+    };
+    for (size_t i = 0; i < sizeof(k_names) / sizeof(k_names[0]); i++) {
+        if (strcmp(k_names[i].symbol, symbol) == 0) {
+            return k_names[i].name;
+        }
+    }
+    return symbol;
+}
+
+int
+quote_engine_ensure_index_history(void*       pool,
+                                  const char* symbol,
+                                  const char* start_date,
+                                  const char* end_date,
+                                  bool        allow_backfill)
+{
+    if (!pool || !symbol || !symbol[0] || !start_date || !end_date) {
+        return -1;
+    }
+
+    csilk_json_t* existing = mf_market_repo_get_index_history(pool, symbol, start_date, end_date);
+    size_t        n        = existing ? csilk_json_array_size(existing) : 0;
+    bool          covered  = false;
+    if (n >= 2) {
+        csilk_json_t* first = csilk_json_array_get(existing, 0);
+        csilk_json_t* last  = csilk_json_array_get(existing, n - 1);
+        const char*   fd    = csilk_json_get_string(first, "price_date");
+        const char*   ld    = csilk_json_get_string(last, "price_date");
+        if (fd && ld) {
+            int head_gap = 0;
+            int tail_gap = 0;
+            if (mf_analytics_date_diff_days(start_date, fd, &head_gap) == 0 &&
+                mf_analytics_date_diff_days(ld, end_date, &tail_gap) == 0) {
+                if (head_gap <= 14 && tail_gap <= 7) {
+                    covered = true;
+                }
+            }
+        }
+    }
+    if (existing) {
+        csilk_json_free(existing);
+    }
+
+    if (covered || !allow_backfill) {
+        return 0;
+    }
+
+    const int             k_max_bars = 1024;
+    market_history_bar_t* bars = (market_history_bar_t*)calloc((size_t)k_max_bars, sizeof(*bars));
+    if (!bars) {
+        return -1;
+    }
+
+    int         fetched     = 0;
+    const char* source_type = infer_index_source_type(symbol);
+    const char* fallback_cur = infer_index_currency(symbol);
+    int         rc =
+        quote_engine_fetch_history(symbol, source_type, start_date, end_date, bars, k_max_bars, &fetched);
+    if (rc == 0 && fetched > 0) {
+        for (int i = 0; i < fetched; i++) {
+            if (bars[i].date[0] && bars[i].close_price > 0.0) {
+                mf_market_repo_upsert_index_history(
+                    pool,
+                    symbol,
+                    bars[i].date,
+                    bars[i].close_price,
+                    bars[i].prev_close,
+                    bars[i].currency[0] ? bars[i].currency : fallback_cur);
+            }
+        }
+    }
+
+    free(bars);
     return 0;
 }

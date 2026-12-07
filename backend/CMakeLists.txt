@@ -253,6 +253,7 @@ set(FINANCIAL_CORE_SOURCES
     src/core/financial/price.c
     src/core/financial/rate.c
     src/core/financial/percentage.c
+    src/core/financial/analytics.c
 )
 
 set(DATABASE_INFRA_SOURCES
@@ -315,6 +316,7 @@ add_financial_unit_test(test_ledger_engine tests/unit/test_ledger_engine.c test_
 add_financial_unit_test(test_ledger_rebuild_checkpoint tests/unit/test_ledger_rebuild_checkpoint.c test_db_setup)
 add_financial_unit_test(test_ledger_fifo_reverse tests/unit/test_ledger_fifo_reverse.c test_db_setup)
 add_minefolio_unit_test(test_corporate_actions tests/unit/test_corporate_actions.c test_db_setup)
+add_minefolio_unit_test(test_portfolio_analytics tests/unit/test_portfolio_analytics.c test_db_setup)
 add_financial_unit_test(test_transaction_lots tests/unit/test_transaction_lots.c test_db_setup)
 add_financial_unit_test(test_cost_basis_fifo tests/unit/test_cost_basis_fifo.c test_db_setup)
 add_financial_unit_test(test_ai_token_compact tests/unit/test_ai_token_compact.c)
@@ -404,6 +406,7 @@ set(CORE_FINANCIAL_SRCS
     src/core/financial/quantity.c
     src/core/financial/rate.c
     src/core/financial/percentage.c
+    src/core/financial/analytics.c
 )
 
 add_executable(test_domain_cost_basis tests/unit/test_domain_cost_basis.c src/domain/asset/cost_basis.c ${CORE_FINANCIAL_SRCS})

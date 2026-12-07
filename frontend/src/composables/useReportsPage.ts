@@ -1,7 +1,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { reportsApi } from '@/api/reports'
+import { reportsApi, type PortfolioAnalyticsReport } from '@/api/reports'
 import { localThisMonth } from '@/utils/format'
 import { useCopilotStore } from '@/stores/copilot'
 import { usePageCopilotContext } from '@/composables/usePageCopilotContext'
@@ -21,6 +21,10 @@ export function useReportsPage() {
       : localThisMonth(),
   )
   const trendPeriod = ref('30d')
+  const analyticsPeriod = ref('90d')
+  const analyticsBenchmark = ref('sh000300')
+  const analyticsLoading = ref(false)
+  const portfolioAnalytics = ref<PortfolioAnalyticsReport | null>(null)
 
   watch(
     () => route?.query?.month,
@@ -122,6 +126,7 @@ export function useReportsPage() {
   let loadAllReqSeq = 0
   let trendReqSeq = 0
   let monthlyReqSeq = 0
+  let analyticsReqSeq = 0
   let isUnmounted = false
 
   async function loadAll() {
@@ -131,7 +136,7 @@ export function useReportsPage() {
     const y = parseInt(reportMonth.value.slice(0, 4))
     const mVal = parseInt(reportMonth.value.slice(5, 7))
     try {
-      const [m, tr, at, ab, tb, p, fx] = await Promise.allSettled([
+      const [m, tr, at, ab, tb, p, fx, pa] = await Promise.allSettled([
         reportsApi.expenseMonthly(y, mVal),
         reportsApi.expenseTrend(6),
         reportsApi.assetTrend(trendPeriod.value),
@@ -139,6 +144,11 @@ export function useReportsPage() {
         reportsApi.expenseTag(y, mVal),
         reportsApi.transactionPerformance(),
         reportsApi.fxPnl('CNY'),
+        reportsApi.portfolioAnalytics({
+          period: analyticsPeriod.value,
+          benchmark: analyticsBenchmark.value,
+          currency: 'CNY',
+        }),
       ])
       if (isUnmounted || seq !== loadAllReqSeq) return
       if (m.status === 'fulfilled') monthly.value = m.value
@@ -148,8 +158,9 @@ export function useReportsPage() {
       if (tb.status === 'fulfilled') tagBreakdown.value = tb.value
       if (p.status === 'fulfilled') perf.value = p.value
       if (fx.status === 'fulfilled') fxPnlData.value = fx.value
+      if (pa.status === 'fulfilled') portfolioAnalytics.value = pa.value
 
-      const results = [m, tr, at, ab, tb, p, fx]
+      const results = [m, tr, at, ab, tb, p, fx, pa]
       const failures = results.filter((r) => r.status === 'rejected')
       if (failures.length > 0) {
         ElMessage.warning(`部分报表数据加载失败（${failures.length}/${results.length}）`)
@@ -195,6 +206,29 @@ export function useReportsPage() {
     }
   })
 
+  async function loadPortfolioAnalytics() {
+    const seq = ++analyticsReqSeq
+    analyticsLoading.value = true
+    try {
+      const res = await reportsApi.portfolioAnalytics({
+        period: analyticsPeriod.value,
+        benchmark: analyticsBenchmark.value,
+        currency: 'CNY',
+      })
+      if (!isUnmounted && seq === analyticsReqSeq) {
+        portfolioAnalytics.value = res
+      }
+    } catch {
+      // http interceptor handles error toast
+    } finally {
+      if (!isUnmounted && seq === analyticsReqSeq) {
+        analyticsLoading.value = false
+      }
+    }
+  }
+
+  watch([analyticsPeriod, analyticsBenchmark], loadPortfolioAnalytics)
+
   const printDate = computed(() => {
     const now = new Date()
     const y = now.getFullYear()
@@ -216,6 +250,7 @@ export function useReportsPage() {
     loadAllReqSeq++
     trendReqSeq++
     monthlyReqSeq++
+    analyticsReqSeq++
   })
 
   return {
@@ -223,6 +258,10 @@ export function useReportsPage() {
     loading,
     reportMonth,
     trendPeriod,
+    analyticsPeriod,
+    analyticsBenchmark,
+    analyticsLoading,
+    portfolioAnalytics,
     monthly,
     trend,
     assetTrend,

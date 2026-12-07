@@ -297,6 +297,67 @@ export interface HoldingsReport {
 }
 
 /**
+ * 投资绩效单日净值与基准对比数据点
+ */
+export interface PortfolioAnalyticsSeriesPoint {
+  date: string
+  nav_index: number
+  cumulative_pct: number
+  daily_return_pct: number
+  drawdown_pct: number
+  market_value: number
+  benchmark_nav_index: number
+  benchmark_pct: number
+  excess_pct: number
+}
+
+/**
+ * 投资组合绩效与风险汇总指标
+ */
+export interface PortfolioAnalyticsMetrics {
+  twrr_pct: number
+  twrr_annualized_pct: number
+  annualized_valid: boolean
+  xirr_pct: number
+  xirr_valid: boolean
+  max_drawdown_pct: number
+  max_drawdown_peak_date: string
+  max_drawdown_trough_date: string
+  annualized_volatility_pct: number
+  sharpe_ratio: number
+  trading_days: number
+  start_market_value: number
+  end_market_value: number
+  net_inflow: number
+}
+
+/**
+ * 基准市场指数对比结果
+ */
+export interface PortfolioAnalyticsBenchmark {
+  symbol: string
+  name: string
+  has_data: boolean
+  cumulative_pct: number
+  excess_pct: number
+}
+
+/**
+ * 投资绩效与基准对比完整报表
+ */
+export interface PortfolioAnalyticsReport {
+  period: string
+  base_currency: string
+  start_date: string
+  end_date: string
+  has_data: boolean
+  metrics: PortfolioAnalyticsMetrics
+  benchmark: PortfolioAnalyticsBenchmark
+  series: PortfolioAnalyticsSeriesPoint[]
+  available_benchmarks: { symbol: string; name: string }[]
+}
+
+/**
  * 报表统计 API 服务对象
  */
 export const reportsApi = {
@@ -427,4 +488,14 @@ export const reportsApi = {
     asset_id?: number
     currency?: string
   }) => http.get<HoldingDailyPnlReport>('/reports/holdings/daily-pnl', { params }),
+
+  /**
+   * 获取投资组合绩效曲线（TWRR/XIRR/回撤/波动率/夏普）及市场基准对比
+   * @route GET /api/reports/portfolio/analytics
+   */
+  portfolioAnalytics: (params?: {
+    period?: '30d' | '90d' | '365d' | 'ytd' | 'all' | string
+    benchmark?: string
+    currency?: string
+  }) => http.get<PortfolioAnalyticsReport>('/reports/portfolio/analytics', { params }),
 }

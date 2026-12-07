@@ -51,6 +51,16 @@ int quote_engine_sync_indices_to_db(void* pool);
 /* Force-synchronize all global market indices (including closed markets' latest close) to database */
 int quote_engine_force_sync_indices_to_db(void* pool);
 
+/* Ensure historical daily bars for an index symbol exist in market_index_history, backfilling if needed */
+int quote_engine_ensure_index_history(void*       pool,
+                                      const char* symbol,
+                                      const char* start_date,
+                                      const char* end_date,
+                                      bool        allow_backfill);
+
+/* Look up human-readable display name for a benchmark index symbol */
+const char* quote_engine_lookup_index_name(const char* symbol);
+
 /* Request in-flight HTTP quote calls to abort promptly during graceful shutdown */
 void quote_engine_request_stop(void);
 void quote_engine_reset_stop(void);

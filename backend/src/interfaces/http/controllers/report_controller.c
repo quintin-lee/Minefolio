@@ -262,6 +262,7 @@ report_holdings_handler(csilk_ctx_t* c)
     }
 }
 
+
 void
 report_holdings_daily_pnl_handler(csilk_ctx_t* c)
 {
@@ -302,6 +303,7 @@ report_holdings_daily_pnl_handler(csilk_ctx_t* c)
     }
 }
 
+
 void
 report_transaction_performance_handler(csilk_ctx_t* c)
 {
@@ -334,6 +336,7 @@ report_transaction_performance_handler(csilk_ctx_t* c)
     }
 }
 
+
 void
 report_dashboard_summary_handler(csilk_ctx_t* c)
 {
@@ -355,6 +358,48 @@ report_dashboard_summary_handler(csilk_ctx_t* c)
     csilk_json_t*              resp = NULL;
     portfolio_usecase_result_t res = {0};
     int rc = portfolio_usecase_get_dashboard_summary(db_get_pool(), &cmd, &resp, &res);
+
+    if (rc == 0 && res.code == 0) {
+        respond_ok(c, resp);
+    } else {
+        if (resp) {
+            csilk_json_free(resp);
+        }
+        respond_error(c, res.code ? res.code : 500, res.message[0] ? res.message : "查询失败");
+    }
+}
+
+void
+report_portfolio_analytics_handler(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id < 0) {
+        return;
+    }
+    int64_t ledger_id = ctx_ledger_id(c, user_id, "viewer");
+    if (ledger_id < 0) {
+        return;
+    }
+
+    const char* period_s = csilk_get_query(c, "period");
+    const char* bench_s  = csilk_get_query(c, "benchmark");
+    const char* cur_s    = csilk_get_query(c, "currency");
+    const char* rf_s     = csilk_get_query(c, "risk_free_rate");
+
+    query_portfolio_analytics_cmd_t cmd = {
+        .user_id          = user_id,
+        .ledger_id        = ledger_id,
+        .period           = (period_s && period_s[0]) ? period_s : "90d",
+        .benchmark_symbol = (bench_s && bench_s[0]) ? bench_s : "sh000300",
+        .base_currency    = (cur_s && cur_s[0]) ? cur_s : "CNY",
+        .as_of_date       = NULL,
+        .risk_free_annual = (rf_s && rf_s[0]) ? strtod(rf_s, NULL) : 0.02,
+        .allow_backfill   = true,
+    };
+
+    csilk_json_t*              resp = NULL;
+    portfolio_usecase_result_t res  = {0};
+    int rc = portfolio_usecase_get_analytics(db_get_pool(), &cmd, &resp, &res);
 
     if (rc == 0 && res.code == 0) {
         respond_ok(c, resp);
@@ -501,4 +546,12 @@ register_report_routes(csilk_app_t* app)
         nullptr,
         "Position overview",
         "Returns daily P&L, total P&L, HHI concentration, and asset category breakdown");
+    csilk_app_get_ext(
+        app,
+        "/api/reports/portfolio/analytics",
+        report_portfolio_analytics_handler,
+        nullptr,
+        nullptr,
+        "Portfolio analytics",
+        "Returns TWRR curve, XIRR, max drawdown, annualized volatility, Sharpe ratio, and benchmark overlay");
 }

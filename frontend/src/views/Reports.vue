@@ -272,6 +272,16 @@
         />
       </el-tab-pane>
 
+      <!-- 投资绩效与基准对比 -->
+      <el-tab-pane label="投资绩效">
+        <ReportsPerformanceTab
+          v-model:period="analyticsPeriod"
+          v-model:benchmark="analyticsBenchmark"
+          :analytics="portfolioAnalytics"
+          :loading="analyticsLoading"
+        />
+      </el-tab-pane>
+
       <!-- 外汇与汇兑损益 -->
       <el-tab-pane label="外汇与汇兑损益">
         <ReportsFxTab :has-fx-data="hasFxData" :fx-pnl-data="fxPnlData" />
@@ -288,6 +298,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import ExpenseCategoryPie from '@/components/ExpenseCategoryPie.vue'
 import ExpenseTrendBar from '@/components/ExpenseTrendBar.vue'
 import ReportsAssetTab from '@/components/reports/ReportsAssetTab.vue'
+import ReportsPerformanceTab from '@/components/reports/ReportsPerformanceTab.vue'
 import ReportsFxTab from '@/components/reports/ReportsFxTab.vue'
 import { formatCurrency, amountClass, positiveAmountClass } from '@/utils/format'
 import { useReportsPage } from '@/composables/useReportsPage'
@@ -299,6 +310,10 @@ const {
   loading,
   reportMonth,
   trendPeriod,
+  analyticsPeriod,
+  analyticsBenchmark,
+  analyticsLoading,
+  portfolioAnalytics,
   monthly,
   trend,
   assetTrend,

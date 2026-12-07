@@ -46,6 +46,25 @@ int mf_market_repo_upsert_index(void*       pool,
                                 const char* sparkline_json);
 
 /**
+ * @brief Upsert 写入或更新大盘指数日线历史收盘记录
+ */
+int mf_market_repo_upsert_index_history(void*       pool,
+                                        const char* symbol,
+                                        const char* price_date,
+                                        double      close_price,
+                                        double      prev_close,
+                                        const char* currency);
+
+/**
+ * @brief 查询指定大盘指数在 [start_date, end_date] 区间内的历史收盘记录（日期升序）
+ * @return csilk_json_t* JSON 数组，每项含 price_date / close_price / prev_close / currency
+ */
+csilk_json_t* mf_market_repo_get_index_history(void*       pool,
+                                               const char* symbol,
+                                               const char* start_date,
+                                               const char* end_date);
+
+/**
  * @brief 从数据库直接查询所有基础货币为 CNY 的实时外汇汇率映射
  * @return csilk_json_t* JSON 对象，形如 {"CNY": 1.0, "USD": 6.6881, ...}
  */

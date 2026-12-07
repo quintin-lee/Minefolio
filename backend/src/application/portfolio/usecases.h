@@ -86,3 +86,11 @@ int portfolio_usecase_get_daily_pnl_history(void*                        db_pool
  */
 int portfolio_usecase_rebuild_asset_daily_pnl(
     void* pool, int64_t user_id, int64_t asset_id, const char* from_date, int* out_days_written);
+
+/**
+ * @brief 计算投资组合绩效曲线（TWRR、XIRR、最大回撤、波动率、夏普比率）及基准指数叠加对比
+ */
+int portfolio_usecase_get_analytics(void*                                  pool,
+                                    const query_portfolio_analytics_cmd_t* cmd,
+                                    csilk_json_t**                         out_json,
+                                    portfolio_usecase_result_t*            out_res);
