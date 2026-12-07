@@ -39,6 +39,7 @@
 #include "interfaces/http/controllers/mcp_server_controller.h"
 #include "interfaces/http/controllers/notification_controller.h"
 #include "interfaces/http/controllers/receipt_controller.h"
+#include "interfaces/http/controllers/recurring_bill_controller.h"
 #include "interfaces/http/controllers/report_controller.h"
 #include "interfaces/http/controllers/scheduler_controller.h"
 #include "interfaces/http/controllers/skill_controller.h"
@@ -419,6 +420,7 @@ register_all_routes(csilk_app_t* app)
     register_market_routes(app);
     register_dca_routes(app);
     register_cashflow_routes(app);
+    register_recurring_bill_routes(app);
     register_ledger_routes(app);
     register_import_rule_routes(app);
     register_receipt_routes(app);

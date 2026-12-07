@@ -215,12 +215,25 @@ api_cashflow_get_calendar(csilk_ctx_t* c)
 
     const char* year_str = csilk_get_query(c, "year");
     const char* month_str = csilk_get_query(c, "month");
+    const char* inc_out_str = csilk_get_query(c, "include_outflows");
+    const char* horizon_str = csilk_get_query(c, "horizon_days");
+
+    int inc_out = (inc_out_str &&
+                   (strcmp(inc_out_str, "true") == 0 || strcmp(inc_out_str, "1") == 0))
+                      ? 1
+                      : 0;
+    int horizon = horizon_str ? (int)parse_query_int_strict(horizon_str, 30) : 30;
+    if (horizon <= 0) {
+        horizon = 30;
+    }
 
     query_calendar_cmd_t cmd = {
         .user_id = user_id,
         .ledger_id = ledger_id,
         .year = (int)parse_query_int_strict(year_str, 0),
         .month = (int)parse_query_int_strict(month_str, 0),
+        .include_outflows = inc_out,
+        .horizon_days = horizon,
     };
 
     csilk_json_t*             resp = NULL;

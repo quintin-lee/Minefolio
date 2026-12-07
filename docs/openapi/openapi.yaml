@@ -69,6 +69,8 @@ tags:
   description: Endpoints registered in `notification_controller.c`
 - name: Receipts
   description: Endpoints registered in `receipt_controller.c`
+- name: RecurringBills
+  description: Endpoints registered in `recurring_bill_controller.c`
 - name: Reports & Analytics
   description: Endpoints registered in `report_controller.c`
 - name: Scheduler
@@ -2124,6 +2126,14 @@ paths:
         schema:
           type: integer
       - name: month
+        in: query
+        schema:
+          type: integer
+      - name: include_outflows
+        in: query
+        schema:
+          type: boolean
+      - name: horizon_days
         in: query
         schema:
           type: integer
@@ -5849,6 +5859,381 @@ paths:
         '400': *id002
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /api/recurring-bills:
+    get:
+      tags:
+      - RecurringBills
+      operationId: getRecurringBills
+      summary: List recurring bills
+      description: Returns paginated recurring bills and loan repayment schedules
+      parameters:
+      - *id001
+      - *id003
+      - *id004
+      - name: bill_type
+        in: query
+        schema:
+          type: string
+      - name: status
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Paginated recurring bills list
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    type: object
+                    required:
+                    - list
+                    - total
+                    - page
+                    - page_size
+                    properties:
+                      list:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/RecurringBill'
+                      total:
+                        type: integer
+                      page:
+                        type: integer
+                      page_size:
+                        type: integer
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      tags:
+      - RecurringBills
+      operationId: createRecurringBill
+      summary: Create recurring bill
+      description: Creates a recurring bill, subscription, loan, installment, or credit card repayment schedule
+      parameters:
+      - *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringBillCreateRequest'
+      responses:
+        '200':
+          description: Created recurring bill summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/RecurringBillCreateResponse'
+        '400': *id002
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/recurring-bills/preview-amortization:
+    post:
+      tags:
+      - RecurringBills
+      operationId: previewAmortization
+      summary: Preview loan amortization
+      description: Stateless 128-bit fixed-point loan amortization schedule preview
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AmortizationPreviewRequest'
+      responses:
+        '200':
+          description: Amortization preview schedule
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/AmortizationPreviewResponse'
+        '400': *id002
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/recurring-bills/pending:
+    get:
+      tags:
+      - RecurringBills
+      operationId: getRecurringPending
+      summary: List pending recurring occurrences
+      description: Returns pending recurring bill occurrences and 7-day balance shortfall warnings
+      parameters:
+      - *id001
+      responses:
+        '200':
+          description: Pending occurrences and warnings
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/RecurringPendingResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/recurring-bills/occurrences/{occ_id}/confirm:
+    parameters:
+    - name: occ_id
+      in: path
+      required: true
+      schema:
+        type: integer
+    post:
+      tags:
+      - RecurringBills
+      operationId: confirmRecurringOccurrence
+      summary: Confirm recurring occurrence
+      description: Atomically posts principal transfer and interest or subscription expense
+      parameters:
+      - *id001
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringConfirmRequest'
+      responses:
+        '200':
+          description: Confirmed occurrence posting result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/RecurringConfirmResponse'
+        '400': *id002
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/recurring-bills/occurrences/{occ_id}/skip:
+    parameters:
+    - name: occ_id
+      in: path
+      required: true
+      schema:
+        type: integer
+    post:
+      tags:
+      - RecurringBills
+      operationId: skipRecurringOccurrence
+      summary: Skip recurring occurrence
+      description: Skips current occurrence and advances next due date
+      parameters:
+      - *id001
+      responses:
+        '200':
+          description: Skipped occurrence result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/RecurringSkipResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/recurring-bills/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+    get:
+      tags:
+      - RecurringBills
+      operationId: getRecurringBillById
+      summary: Get recurring bill
+      description: Returns single recurring bill details
+      parameters:
+      - *id001
+      responses:
+        '200':
+          description: Recurring bill details
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/RecurringBill'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    put:
+      tags:
+      - RecurringBills
+      operationId: updateRecurringBill
+      summary: Update recurring bill
+      description: Updates recurring bill parameters or status
+      parameters:
+      - *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringBillUpdateRequest'
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        '400': *id002
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      tags:
+      - RecurringBills
+      operationId: deleteRecurringBill
+      summary: Delete recurring bill
+      description: Deletes a recurring bill while preserving posted ledger entries
+      parameters:
+      - *id001
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/recurring-bills/{id}/occurrences:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+    get:
+      tags:
+      - RecurringBills
+      operationId: getRecurringBillOccurrences
+      summary: List bill occurrences
+      description: Returns paginated occurrence history for a recurring bill
+      parameters:
+      - *id001
+      - *id003
+      - *id004
+      responses:
+        '200':
+          description: Paginated occurrences list
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    type: object
+                    required:
+                    - list
+                    - total
+                    - page
+                    - page_size
+                    properties:
+                      list:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/RecurringOccurrence'
+                      total:
+                        type: integer
+                      page:
+                        type: integer
+                      page_size:
+                        type: integer
+        default:
+          $ref: '#/components/responses/ErrorResponse'
 components:
   securitySchemes:
     BearerAuth:
@@ -7544,6 +7929,18 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CashflowCalendarEvent'
+        outflows:
+          type: array
+          items:
+            $ref: '#/components/schemas/CashflowOutflowEvent'
+        outflow_projected_total:
+          type: string
+        net_projected_total:
+          type: string
+        shortfall_warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecurringShortfallWarning'
     CashflowConfirmRequest:
       type: object
       required:
@@ -8331,3 +8728,552 @@ components:
           type: integer
         enabled:
           type: boolean
+    CashflowOutflowEvent:
+      type: object
+      required:
+      - bill_id
+      - date
+      - name
+      - bill_type
+      - amount
+      - currency
+      - direction
+      - status
+      properties:
+        bill_id:
+          type: integer
+        date:
+          type: string
+        name:
+          type: string
+        bill_type:
+          type: string
+        amount:
+          type: string
+        currency:
+          type: string
+        direction:
+          type: string
+        status:
+          type: string
+    RecurringShortfallWarning:
+      type: object
+      required:
+      - asset_id
+      - asset_name
+      - currency
+      - bill_count
+      - masked
+      - available_balance
+      - due_total
+      - shortfall
+      properties:
+        asset_id:
+          type: integer
+        asset_name:
+          type: string
+        currency:
+          type: string
+        bill_count:
+          type: integer
+        masked:
+          type: boolean
+        available_balance:
+          type: string
+        due_total:
+          type: string
+        shortfall:
+          type: string
+    RecurringBill:
+      type: object
+      required:
+      - id
+      - user_id
+      - ledger_id
+      - name
+      - bill_type
+      - funding_asset_id
+      - funding_asset_name
+      - liability_asset_id
+      - liability_asset_name
+      - category_id
+      - category_name
+      - tag_ids
+      - currency
+      - amount
+      - remaining_principal
+      - amortization_method
+      - annual_rate_pct
+      - total_periods
+      - completed_periods
+      - frequency
+      - day_of_period
+      - statement_day
+      - start_date
+      - end_date
+      - next_due_date
+      - lead_days
+      - auto_post
+      - status
+      - note
+      - created_at
+      - updated_at
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        ledger_id:
+          type: integer
+        name:
+          type: string
+        bill_type:
+          type: string
+          enum:
+          - subscription
+          - recurring_expense
+          - loan
+          - installment
+          - credit_card_bill
+        funding_asset_id:
+          type: integer
+        funding_asset_name:
+          type: string
+        liability_asset_id:
+          type:
+          - integer
+          - 'null'
+        liability_asset_name:
+          type: string
+        category_id:
+          type:
+          - integer
+          - 'null'
+        category_name:
+          type: string
+        tag_ids:
+          type: array
+          items:
+            type: integer
+        currency:
+          type: string
+        amount:
+          type: string
+        remaining_principal:
+          type: string
+        amortization_method:
+          type: string
+        annual_rate_pct:
+          type: string
+        total_periods:
+          type: integer
+        completed_periods:
+          type: integer
+        frequency:
+          type: string
+        day_of_period:
+          type: integer
+        statement_day:
+          type: integer
+        start_date:
+          type: string
+        end_date:
+          type: string
+        next_due_date:
+          type: string
+        lead_days:
+          type: integer
+        auto_post:
+          type: boolean
+        status:
+          type: string
+        note:
+          type: string
+        created_at:
+          type: string
+        updated_at:
+          type: string
+    RecurringBillCreateRequest:
+      type: object
+      required:
+      - name
+      - bill_type
+      - funding_asset_id
+      - amount
+      - frequency
+      - day_of_period
+      - start_date
+      properties:
+        name:
+          type: string
+        bill_type:
+          type: string
+          enum:
+          - subscription
+          - recurring_expense
+          - loan
+          - installment
+          - credit_card_bill
+        funding_asset_id:
+          type: integer
+        liability_asset_id:
+          type: integer
+        category_id:
+          type: integer
+        tag_ids:
+          type: array
+          items:
+            type: integer
+        currency:
+          type: string
+        amount:
+          type:
+          - string
+          - number
+        remaining_principal:
+          type:
+          - string
+          - number
+        amortization_method:
+          type: string
+        annual_rate_pct:
+          type:
+          - string
+          - number
+        total_periods:
+          type: integer
+        completed_periods:
+          type: integer
+        frequency:
+          type: string
+        day_of_period:
+          type: integer
+        statement_day:
+          type: integer
+        start_date:
+          type: string
+        end_date:
+          type: string
+        lead_days:
+          type: integer
+        auto_post:
+          type: boolean
+        note:
+          type: string
+    RecurringBillUpdateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        bill_type:
+          type: string
+        funding_asset_id:
+          type: integer
+        liability_asset_id:
+          type: integer
+        category_id:
+          type: integer
+        tag_ids:
+          type: array
+          items:
+            type: integer
+        currency:
+          type: string
+        amount:
+          type:
+          - string
+          - number
+        remaining_principal:
+          type:
+          - string
+          - number
+        amortization_method:
+          type: string
+        annual_rate_pct:
+          type:
+          - string
+          - number
+        total_periods:
+          type: integer
+        completed_periods:
+          type: integer
+        frequency:
+          type: string
+        day_of_period:
+          type: integer
+        statement_day:
+          type: integer
+        start_date:
+          type: string
+        end_date:
+          type: string
+        lead_days:
+          type: integer
+        auto_post:
+          type: boolean
+        status:
+          type: string
+        note:
+          type: string
+    RecurringPeriodPreview:
+      type: object
+      required:
+      - period_no
+      - principal_amount
+      - interest_amount
+      - fee_amount
+      - total_amount
+      properties:
+        period_no:
+          type: integer
+        principal_amount:
+          type: string
+        interest_amount:
+          type: string
+        fee_amount:
+          type: string
+        total_amount:
+          type: string
+    RecurringBillCreateResponse:
+      type: object
+      required:
+      - id
+      - next_due_date
+      - remaining_principal
+      properties:
+        id:
+          type: integer
+        next_due_date:
+          type: string
+        remaining_principal:
+          type: string
+        next_period_preview:
+          oneOf:
+          - $ref: '#/components/schemas/RecurringPeriodPreview'
+          - type: 'null'
+    AmortizationPreviewRequest:
+      type: object
+      required:
+      - principal
+      - amortization_method
+      - annual_rate_pct
+      - total_periods
+      - start_date
+      properties:
+        principal:
+          type:
+          - string
+          - number
+        currency:
+          type: string
+        amortization_method:
+          type: string
+        annual_rate_pct:
+          type:
+          - string
+          - number
+        total_periods:
+          type: integer
+        start_date:
+          type: string
+        frequency:
+          type: string
+        day_of_period:
+          type: integer
+    AmortizationSummary:
+      type: object
+      required:
+      - principal_total
+      - interest_total
+      - fee_total
+      - repayment_total
+      - first_period_amount
+      - last_period_amount
+      properties:
+        principal_total:
+          type: string
+        interest_total:
+          type: string
+        fee_total:
+          type: string
+        repayment_total:
+          type: string
+        first_period_amount:
+          type: string
+        last_period_amount:
+          type: string
+    AmortizationScheduleItem:
+      type: object
+      required:
+      - period_no
+      - due_date
+      - principal_amount
+      - interest_amount
+      - fee_amount
+      - total_amount
+      - remaining_principal
+      properties:
+        period_no:
+          type: integer
+        due_date:
+          type: string
+        principal_amount:
+          type: string
+        interest_amount:
+          type: string
+        fee_amount:
+          type: string
+        total_amount:
+          type: string
+        remaining_principal:
+          type: string
+    AmortizationPreviewResponse:
+      type: object
+      required:
+      - summary
+      - schedule
+      properties:
+        summary:
+          $ref: '#/components/schemas/AmortizationSummary'
+        schedule:
+          type: array
+          items:
+            $ref: '#/components/schemas/AmortizationScheduleItem'
+    RecurringOccurrence:
+      type: object
+      required:
+      - id
+      - bill_id
+      - period_no
+      - period_date
+      - principal_amount
+      - interest_amount
+      - fee_amount
+      - total_amount
+      - status
+      - expense_id
+      - transfer_id
+      - last_error
+      properties:
+        id:
+          type: integer
+        bill_id:
+          type: integer
+        period_no:
+          type: integer
+        period_date:
+          type: string
+        principal_amount:
+          type: string
+        interest_amount:
+          type: string
+        fee_amount:
+          type: string
+        total_amount:
+          type: string
+        actual_amount:
+          type: string
+        status:
+          type: string
+        expense_id:
+          type:
+          - integer
+          - 'null'
+        transfer_id:
+          type:
+          - integer
+          - 'null'
+        last_error:
+          type: string
+        executed_at:
+          type: string
+        bill_name:
+          type: string
+        bill_type:
+          type: string
+        currency:
+          type: string
+        funding_asset_id:
+          type: integer
+        funding_asset_name:
+          type: string
+        liability_asset_id:
+          type:
+          - integer
+          - 'null'
+        liability_asset_name:
+          type: string
+    RecurringPendingResponse:
+      type: object
+      required:
+      - items
+      - shortfall_warnings
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecurringOccurrence'
+        shortfall_warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecurringShortfallWarning'
+    RecurringConfirmRequest:
+      type: object
+      properties:
+        actual_date:
+          type: string
+        actual_principal:
+          type:
+          - string
+          - number
+        actual_interest:
+          type:
+          - string
+          - number
+        actual_fee:
+          type:
+          - string
+          - number
+        funding_asset_id:
+          type: integer
+        note:
+          type: string
+    RecurringConfirmResponse:
+      type: object
+      required:
+      - occurrence_id
+      - status
+      - transfer_id
+      - expense_id
+      - remaining_principal
+      - next_due_date
+      properties:
+        occurrence_id:
+          type: integer
+        status:
+          type: string
+        transfer_id:
+          type:
+          - integer
+          - 'null'
+        expense_id:
+          type:
+          - integer
+          - 'null'
+        remaining_principal:
+          type: string
+        next_due_date:
+          type: string
+    RecurringSkipResponse:
+      type: object
+      required:
+      - occurrence_id
+      - status
+      - next_due_date
+      properties:
+        occurrence_id:
+          type: integer
+        status:
+          type: string
+        next_due_date:
+          type: string

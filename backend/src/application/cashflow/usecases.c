@@ -1,5 +1,6 @@
 #include "application/cashflow/usecases.h"
 #include "application/account/usecases.h"
+#include "application/recurring/usecases.h"
 #include "domain/cashflow/repository.h"
 #include "domain/cashflow/rules.h"
 #include "infrastructure/repositories/cashflow_repo_impl.h"
@@ -520,6 +521,40 @@ cashflow_usecase_get_calendar(void*                       pool,
     csilk_json_add_number(res, "projected_total", money_to_double(projected_total));
     csilk_json_add_number(res, "annual_projected_total", money_to_double(annual_projected_total));
     csilk_json_add_array(res, "events", events_arr);
+
+    if (cmd->include_outflows) {
+        char start_ymd[16], end_ymd[16], out_total_s[64] = "0.00";
+        int  dim = mf_calendar_days_in_month(year, month);
+        snprintf(start_ymd, sizeof(start_ymd), "%04d-%02d-01", year, month);
+        snprintf(end_ymd, sizeof(end_ymd), "%04d-%02d-%02d", year, month, dim);
+
+        csilk_json_t* outflows_arr = NULL;
+        csilk_json_t* shortfalls_arr = NULL;
+        int           horizon = cmd->horizon_days > 0 ? cmd->horizon_days : 30;
+        recurring_usecase_build_calendar_outflows(pool,
+                                                  cmd->user_id,
+                                                  cmd->ledger_id,
+                                                  start_ymd,
+                                                  end_ymd,
+                                                  horizon,
+                                                  &outflows_arr,
+                                                  out_total_s,
+                                                  sizeof(out_total_s),
+                                                  &shortfalls_arr);
+
+        money_t out_m = money_zero(cny_cur);
+        mf_parse_money_str(out_total_s, cny_cur, &out_m);
+        money_t net_m = projected_total;
+        money_sub(projected_total, out_m, &net_m);
+
+        csilk_json_add_array(res, "outflows", outflows_arr ? outflows_arr : csilk_json_array());
+        csilk_json_add_string(res, "outflow_projected_total", out_total_s);
+        char net_s[64];
+        money_to_string(net_m, net_s, sizeof(net_s));
+        csilk_json_add_string(res, "net_projected_total", net_s);
+        csilk_json_add_array(
+            res, "shortfall_warnings", shortfalls_arr ? shortfalls_arr : csilk_json_array());
+    }
 
     *out_resp = res;
     out_res->code = 0;

@@ -47,4 +47,6 @@ typedef struct query_calendar_cmd {
     int64_t ledger_id;
     int     year;
     int     month;
+    int     include_outflows;
+    int     horizon_days;
 } query_calendar_cmd_t;

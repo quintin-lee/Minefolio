@@ -21,6 +21,8 @@ csilk_json_t* mf_recurring_format_occ_row(const csilk_json_t* row);
 
 void mf_recurring_add_days_ymd(const char* base_ymd, int delta_days, char* out_ymd, size_t out_cap);
 
+money_t mf_recurring_lookup_card_debt(void* pool, const mf_recurring_bill_t* bill);
+
 int mf_recurring_collect_shortfalls(void*          pool,
                                     int64_t        user_id,
                                     int64_t        ledger_id,

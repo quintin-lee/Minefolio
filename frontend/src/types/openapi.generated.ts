@@ -680,6 +680,10 @@ export interface OaMonthlyCashflowSummary {
   projected_total: number
   annual_projected_total: number
   events: OaCashflowCalendarEvent[]
+  outflows?: OaCashflowOutflowEvent[]
+  outflow_projected_total?: string
+  net_projected_total?: string
+  shortfall_warnings?: OaRecurringShortfallWarning[]
 }
 
 export interface OaCashflowConfirmRequest {
@@ -1019,6 +1023,214 @@ export interface OaSchedulerJobToggleResult {
   enabled: boolean
 }
 
+export interface OaCashflowOutflowEvent {
+  bill_id: number
+  date: string
+  name: string
+  bill_type: string
+  amount: string
+  currency: string
+  direction: string
+  status: string
+}
+
+export interface OaRecurringShortfallWarning {
+  asset_id: number
+  asset_name: string
+  currency: string
+  bill_count: number
+  masked: boolean
+  available_balance: string
+  due_total: string
+  shortfall: string
+}
+
+export interface OaRecurringBill {
+  id: number
+  user_id: number
+  ledger_id: number
+  name: string
+  bill_type: 'subscription' | 'recurring_expense' | 'loan' | 'installment' | 'credit_card_bill'
+  funding_asset_id: number
+  funding_asset_name: string
+  liability_asset_id: number | null
+  liability_asset_name: string
+  category_id: number | null
+  category_name: string
+  tag_ids: number[]
+  currency: string
+  amount: string
+  remaining_principal: string
+  amortization_method: string
+  annual_rate_pct: string
+  total_periods: number
+  completed_periods: number
+  frequency: string
+  day_of_period: number
+  statement_day: number
+  start_date: string
+  end_date: string
+  next_due_date: string
+  lead_days: number
+  auto_post: boolean
+  status: string
+  note: string
+  created_at: string
+  updated_at: string
+}
+
+export interface OaRecurringBillCreateRequest {
+  name: string
+  bill_type: 'subscription' | 'recurring_expense' | 'loan' | 'installment' | 'credit_card_bill'
+  funding_asset_id: number
+  liability_asset_id?: number
+  category_id?: number
+  tag_ids?: number[]
+  currency?: string
+  amount: string | number
+  remaining_principal?: string | number
+  amortization_method?: string
+  annual_rate_pct?: string | number
+  total_periods?: number
+  completed_periods?: number
+  frequency: string
+  day_of_period: number
+  statement_day?: number
+  start_date: string
+  end_date?: string
+  lead_days?: number
+  auto_post?: boolean
+  note?: string
+}
+
+export interface OaRecurringBillUpdateRequest {
+  name?: string
+  bill_type?: string
+  funding_asset_id?: number
+  liability_asset_id?: number
+  category_id?: number
+  tag_ids?: number[]
+  currency?: string
+  amount?: string | number
+  remaining_principal?: string | number
+  amortization_method?: string
+  annual_rate_pct?: string | number
+  total_periods?: number
+  completed_periods?: number
+  frequency?: string
+  day_of_period?: number
+  statement_day?: number
+  start_date?: string
+  end_date?: string
+  lead_days?: number
+  auto_post?: boolean
+  status?: string
+  note?: string
+}
+
+export interface OaRecurringPeriodPreview {
+  period_no: number
+  principal_amount: string
+  interest_amount: string
+  fee_amount: string
+  total_amount: string
+}
+
+export interface OaRecurringBillCreateResponse {
+  id: number
+  next_due_date: string
+  remaining_principal: string
+  next_period_preview?: unknown
+}
+
+export interface OaAmortizationPreviewRequest {
+  principal: string | number
+  currency?: string
+  amortization_method: string
+  annual_rate_pct: string | number
+  total_periods: number
+  start_date: string
+  frequency?: string
+  day_of_period?: number
+}
+
+export interface OaAmortizationSummary {
+  principal_total: string
+  interest_total: string
+  fee_total: string
+  repayment_total: string
+  first_period_amount: string
+  last_period_amount: string
+}
+
+export interface OaAmortizationScheduleItem {
+  period_no: number
+  due_date: string
+  principal_amount: string
+  interest_amount: string
+  fee_amount: string
+  total_amount: string
+  remaining_principal: string
+}
+
+export interface OaAmortizationPreviewResponse {
+  summary: OaAmortizationSummary
+  schedule: OaAmortizationScheduleItem[]
+}
+
+export interface OaRecurringOccurrence {
+  id: number
+  bill_id: number
+  period_no: number
+  period_date: string
+  principal_amount: string
+  interest_amount: string
+  fee_amount: string
+  total_amount: string
+  actual_amount?: string
+  status: string
+  expense_id: number | null
+  transfer_id: number | null
+  last_error: string
+  executed_at?: string
+  bill_name?: string
+  bill_type?: string
+  currency?: string
+  funding_asset_id?: number
+  funding_asset_name?: string
+  liability_asset_id?: number | null
+  liability_asset_name?: string
+}
+
+export interface OaRecurringPendingResponse {
+  items: OaRecurringOccurrence[]
+  shortfall_warnings: OaRecurringShortfallWarning[]
+}
+
+export interface OaRecurringConfirmRequest {
+  actual_date?: string
+  actual_principal?: string | number
+  actual_interest?: string | number
+  actual_fee?: string | number
+  funding_asset_id?: number
+  note?: string
+}
+
+export interface OaRecurringConfirmResponse {
+  occurrence_id: number
+  status: string
+  transfer_id: number | null
+  expense_id: number | null
+  remaining_principal: string
+  next_due_date: string
+}
+
+export interface OaRecurringSkipResponse {
+  occurrence_id: number
+  status: string
+  next_due_date: string
+}
+
 export type OpenApiHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export interface OpenApiPaths {
@@ -1181,6 +1393,13 @@ export interface OpenApiPaths {
   '/api/notifications/{id}': 'DELETE'
   '/api/notifications/{id}/read': 'POST'
   '/api/receipts/scan': 'POST'
+  '/api/recurring-bills': 'GET' | 'POST'
+  '/api/recurring-bills/occurrences/{occ_id}/confirm': 'POST'
+  '/api/recurring-bills/occurrences/{occ_id}/skip': 'POST'
+  '/api/recurring-bills/pending': 'GET'
+  '/api/recurring-bills/preview-amortization': 'POST'
+  '/api/recurring-bills/{id}': 'GET' | 'PUT' | 'DELETE'
+  '/api/recurring-bills/{id}/occurrences': 'GET'
   '/api/reports/asset/breakdown': 'GET'
   '/api/reports/asset/summary': 'GET'
   '/api/reports/asset/trend': 'GET'
