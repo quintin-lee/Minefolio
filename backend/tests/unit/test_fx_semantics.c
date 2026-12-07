@@ -515,6 +515,40 @@ int main(void) {
     test_cross_currency_transfer_fx_and_reversal();
     test_ledger_apply_tx_rejects_unknown_currency();
 
+    /* 5.4 Preload picks only latest rate_date per currency */
+    {
+        const char* preload_db = "/tmp/test_fx_preload.db";
+        unlink(preload_db);
+        csilk_db_pool_t* ppool = csilk_db_pool_new("sqlite", preload_db);
+        assert(ppool != NULL);
+        csilk_db_exec(ppool,
+            "CREATE TABLE exchange_rate_history ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "rate_date TEXT NOT NULL, "
+            "base_currency TEXT NOT NULL DEFAULT 'CNY', "
+            "target_currency TEXT NOT NULL, "
+            "rate DECIMAL(18,6) NOT NULL, "
+            "UNIQUE (rate_date, base_currency, target_currency)"
+            ");");
+        csilk_db_exec(ppool,
+            "INSERT INTO exchange_rate_history (rate_date, base_currency, target_currency, rate) "
+            "VALUES ('2026-01-01', 'CNY', 'USD', 6.950000), "
+            "       ('2026-06-01', 'CNY', 'USD', 7.310000), "
+            "       ('2026-03-01', 'CNY', 'HKD', 0.890000), "
+            "       ('2026-06-01', 'CNY', 'HKD', 0.940000);");
+
+        assert(exchange_rate_preload_from_db(ppool) == 0);
+        decimal_t loaded_usd = decimal_zero();
+        decimal_t loaded_hkd = decimal_zero();
+        assert(exchange_rate_get_to_cny_dec("USD", &loaded_usd) == 0);
+        assert(exchange_rate_get_to_cny_dec("HKD", &loaded_hkd) == 0);
+        assert(fabs(decimal_to_double(loaded_usd) - 7.31) < 1e-6);
+        assert(fabs(decimal_to_double(loaded_hkd) - 0.94) < 1e-6);
+
+        csilk_db_pool_free(ppool);
+        unlink(preload_db);
+    }
+
     printf("PASS: test_fx_semantics\n");
     return 0;
 }

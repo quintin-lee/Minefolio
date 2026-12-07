@@ -96,7 +96,13 @@ exchange_rate_preload_from_db(csilk_db_pool_t* pool)
         return -1;
     }
     const char*   sql = "SELECT target_currency, CAST(rate AS TEXT) AS rate "
-                        "FROM exchange_rate_history ORDER BY rate_date ASC";
+                        "FROM ("
+                        "  SELECT target_currency, rate, "
+                        "         ROW_NUMBER() OVER (PARTITION BY target_currency "
+                        "                            ORDER BY rate_date DESC, id DESC) AS rn "
+                        "  FROM exchange_rate_history"
+                        ") t "
+                        "WHERE rn = 1";
     csilk_json_t* rows = csilk_db_query_json(pool, sql);
     if (!rows) {
         return -1;

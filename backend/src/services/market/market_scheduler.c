@@ -239,6 +239,13 @@ scheduler_is_builtin_enabled_unlocked(const char* handler_name, bool* out_stoppe
     return enabled;
 }
 
+static void
+time_to_beijing_tm(time_t now, struct tm* out_tm)
+{
+    time_t bj = now + (8 * 3600);
+    gmtime_r(&bj, out_tm);
+}
+
 static void*
 scheduler_loop(void* arg)
 {
@@ -257,7 +264,7 @@ scheduler_loop(void* arg)
     while (g_sched_running) {
         time_t    now = time(NULL);
         struct tm tm_now;
-        localtime_r(&now, &tm_now);
+        time_to_beijing_tm(now, &tm_now);
 
         bool should_sync = false;
 
