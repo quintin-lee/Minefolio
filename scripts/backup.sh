@@ -115,17 +115,42 @@ else
 fi
 
 if [ "$INCLUDE_IM" -eq 1 ]; then
-  for spec in "napcat-qq:napcat-qq" "napcat-config:napcat-config" "napcat-plugins:napcat-plugins" \
-              "im_gateway_data:im-gateway" "ilink_state:ilink-state"; do
-    vol="${spec%%:*}"
-    name="${spec##*:}"
-    if docker volume inspect "$vol" >/dev/null 2>&1; then
-      docker run --rm --entrypoint sh \
+  VOL_PREFIX=""
+  case "$DATA_VOL" in
+    *_minefolio-data) VOL_PREFIX="${DATA_VOL%minefolio-data}" ;;
+  esac
+
+  resolve_im_volume() {
+    local vol_base="$1"
+    local c_name="$2"
+    local mount_dest="$3"
+    local resolved=""
+    if docker ps -a --format '{{.Names}}' | grep -qx "$c_name"; then
+      resolved="$(docker inspect "$c_name" --format "{{range .Mounts}}{{if eq .Destination \"$mount_dest\"}}{{.Name}}{{end}}{{end}}" 2>/dev/null || true)"
+    fi
+    if [ -z "$resolved" ] && [ -n "$VOL_PREFIX" ] && docker volume inspect "${VOL_PREFIX}${vol_base}" >/dev/null 2>&1; then
+      resolved="${VOL_PREFIX}${vol_base}"
+    elif [ -z "$resolved" ] && docker volume inspect "$vol_base" >/dev/null 2>&1; then
+      resolved="$vol_base"
+    fi
+    printf '%s' "$resolved"
+  }
+
+  for spec in \
+    "napcat-qq:napcat-qq:minefolio-napcat:/root/.config/QQ" \
+    "napcat-config:napcat-config:minefolio-napcat:/app/napcat/config" \
+    "napcat-plugins:napcat-plugins:minefolio-napcat:/app/napcat/plugins" \
+    "im_gateway_data:im-gateway:minefolio-im-gateway:/data" \
+    "ilink_state:ilink-state:minefolio-ilink-gateway:/state"; do
+    IFS=':' read -r vol_base name c_name mount_dest <<< "$spec"
+    vol="$(resolve_im_volume "$vol_base" "$c_name" "$mount_dest")"
+    if [ -n "$vol" ]; then
+      docker run --rm --user 0:0 --entrypoint sh \
         -v "$vol:/src:ro" -v "$DEST:/dst" "$IMAGE" \
         -c "tar czf /dst/${name}.tar.gz -C /src ." || warn "卷 $vol 备份失败"
       log "卷 $vol 已备份"
     else
-      warn "卷 $vol 不存在，跳过"
+      warn "卷 $vol_base 不存在，跳过"
     fi
   done
 fi

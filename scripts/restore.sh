@@ -8,7 +8,7 @@
 #   - --dry-run 只打印计划
 #
 # 用法:
-#   ./restore.sh <备份目录|latest> [--yes] [--skip-backup] [--dry-run]
+#   ./restore.sh <备份目录|latest> [--yes] [--skip-backup] [--include-im] [--dry-run]
 
 set -euo pipefail
 
@@ -26,6 +26,7 @@ usage() {
 选项:
   --yes          跳过交互确认（破坏性操作仍需明确指定）
   --skip-backup  跳过恢复前的自动备份（不推荐）
+  --include-im   同时恢复备份中的 IM 卷（napcat / gateway / ilink）
   --dry-run      只打印计划，不执行
   -h, --help     显示帮助
 EOF
@@ -38,11 +39,13 @@ die()  { printf '[restore] ERROR: %s\n' "$*" >&2; exit 1; }
 TARGET=""
 ASSUME_YES=0
 SKIP_BACKUP=0
+INCLUDE_IM=0
 DRY_RUN=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --yes)         ASSUME_YES=1; shift ;;
     --skip-backup) SKIP_BACKUP=1; shift ;;
+    --include-im)  INCLUDE_IM=1; shift ;;
     --dry-run)     DRY_RUN=1; shift ;;
     -h|--help)     usage; exit 0 ;;
     -*)            die "未知参数: $1" ;;
@@ -100,23 +103,25 @@ fi
 
 if [ "$DRY_RUN" -eq 1 ]; then
   log "[dry-run] 恢复前自动备份: $( [ "$SKIP_BACKUP" -eq 1 ] && echo 跳过 || echo 执行 )"
-  log "[dry-run] 停止服务 → 恢复 $DRIVER 数据 → 启动服务 → 校验 /healthz"
+  log "[dry-run] 停止服务 → 恢复 $DRIVER 数据$( [ "$INCLUDE_IM" -eq 1 ] && echo " + IM 卷" ) → 启动服务 → 校验 /healthz"
   exit 0
 fi
 
 if [ "$SKIP_BACKUP" -ne 1 ]; then
   log "恢复前自动备份当前状态..."
-  "$SCRIPT_DIR/backup.sh" --dir "$BACKUP_ROOT/pre-restore-$(date -u +%Y%m%dT%H%M%SZ)" --keep 3
+  BACKUP_ARGS=(--dir "$BACKUP_ROOT/pre-restore-$(date -u +%Y%m%dT%H%M%SZ)" --keep 3)
+  [ "$INCLUDE_IM" -eq 1 ] && BACKUP_ARGS+=(--include-im)
+  "$SCRIPT_DIR/backup.sh" "${BACKUP_ARGS[@]}"
 fi
 
 log "停止服务..."
-docker compose -f "$COMPOSE_FILE" down
+docker compose -f "$COMPOSE_FILE" --profile postgres --profile im down 2>/dev/null || docker compose -f "$COMPOSE_FILE" down
 
 if [ "$DRIVER" = "sqlite" ]; then
   [ -f "$TARGET/minefolio.db" ] || die "备份缺少 minefolio.db"
   docker run --rm --entrypoint sh \
     -v "$DATA_VOL:/app/data" -v "$TARGET:/src:ro" "$IMAGE" \
-    -c "cp /src/minefolio.db /app/data/minefolio.db && chown 10001:10001 /app/data/minefolio.db 2>/dev/null || true"
+    -c "rm -f /app/data/minefolio.db-wal /app/data/minefolio.db-shm && cp /src/minefolio.db /app/data/minefolio.db && chown 10001:10001 /app/data/minefolio.db 2>/dev/null || true"
   log "SQLite 数据已恢复"
 else
   [ -f "$TARGET/postgres.dump" ] || die "备份缺少 postgres.dump"
@@ -141,8 +146,47 @@ else
   log "Postgres 数据已恢复"
 fi
 
+if [ "$INCLUDE_IM" -eq 1 ]; then
+  VOL_PREFIX=""
+  case "$DATA_VOL" in
+    *_minefolio-data) VOL_PREFIX="${DATA_VOL%minefolio-data}" ;;
+  esac
+  for spec in "napcat-qq:napcat-qq:0" "napcat-config:napcat-config:0" "napcat-plugins:napcat-plugins:0" \
+              "im_gateway_data:im-gateway:1" "ilink_state:ilink-state:1"; do
+    IFS=':' read -r vol_base archive_name fix_perm <<< "$spec"
+    archive="$TARGET/${archive_name}.tar.gz"
+    [ -f "$archive" ] || continue
+    target_vol=""
+    if [ -n "$VOL_PREFIX" ] && docker volume inspect "${VOL_PREFIX}${vol_base}" >/dev/null 2>&1; then
+      target_vol="${VOL_PREFIX}${vol_base}"
+    elif docker volume inspect "$vol_base" >/dev/null 2>&1; then
+      target_vol="$vol_base"
+    elif [ -n "$VOL_PREFIX" ]; then
+      target_vol="${VOL_PREFIX}${vol_base}"
+      docker volume create "$target_vol" >/dev/null
+    else
+      target_vol="$vol_base"
+      docker volume create "$target_vol" >/dev/null
+    fi
+    if [ "$fix_perm" = "1" ]; then
+      perm_cmd="&& chown -R 10001:10001 /dst && chmod 700 /dst"
+    else
+      perm_cmd=""
+    fi
+    docker run --rm --user 0:0 --entrypoint sh \
+      -v "$target_vol:/dst" -v "$TARGET:/src:ro" "$IMAGE" \
+      -c "rm -rf /dst/* /dst/.[!.]* /dst/..?* 2>/dev/null || true; tar xzf /src/${archive_name}.tar.gz -C /dst ${perm_cmd}" \
+      || warn "IM 卷 $target_vol 恢复失败"
+    log "IM 卷 $target_vol 已恢复"
+  done
+fi
+
 log "启动服务..."
-docker compose -f "$COMPOSE_FILE" up -d
+if [ "$DRIVER" = "postgres" ]; then
+  docker compose -f "$COMPOSE_FILE" --profile postgres up -d
+else
+  docker compose -f "$COMPOSE_FILE" up -d
+fi
 
 log "校验健康状态..."
 ok=0
