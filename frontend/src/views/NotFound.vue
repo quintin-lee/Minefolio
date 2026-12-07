@@ -5,11 +5,13 @@
         <Icon icon="ph:compass-duotone" />
       </div>
       <h1 class="error-code">404</h1>
-      <h2 class="error-title">页面未找到 / Page Not Found</h2>
-      <p class="error-desc">抱歉，您访问的页面不存在或已被移除。</p>
+      <h2 class="error-title">{{ t('viewsCore.notFoundTitle') }}</h2>
+      <p class="error-desc">{{ t('viewsCore.notFoundDesc') }}</p>
       <div class="actions">
-        <el-button size="large" @click="router.back()">返回上一页</el-button>
-        <el-button type="primary" size="large" @click="goHome">返回主页 / Back Home</el-button>
+        <el-button size="large" @click="router.back()">{{ t('viewsCore.notFoundBack') }}</el-button>
+        <el-button type="primary" size="large" @click="goHome">{{
+          t('viewsCore.notFoundHome')
+        }}</el-button>
       </div>
     </div>
   </div>
@@ -18,7 +20,9 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
+import { useI18n } from '@/composables/useI18n'
 
+const { t } = useI18n()
 const router = useRouter()
 
 function goHome() {

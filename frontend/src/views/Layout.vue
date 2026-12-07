@@ -153,7 +153,7 @@
           </div>
           <div class="search-command-btn" @click="commandPaletteVisible = true">
             <Icon icon="ph:magnifying-glass" class="search-btn-icon" />
-            <span class="search-btn-placeholder">快速搜索...</span>
+            <span class="search-btn-placeholder">{{ t('viewsCore.layoutQuickSearch') }}</span>
             <span class="shortcut-key">{{ isMac ? '⌘K' : 'Ctrl+K' }}</span>
           </div>
         </div>
@@ -169,7 +169,11 @@
               <span>{{ t('nav.quickAdd') }}</span>
             </el-button>
           </el-tooltip>
-          <el-tooltip content="AI 助手 (⌘J / Ctrl+J)" placement="bottom" :show-after="300">
+          <el-tooltip
+            :content="`${t('nav.aiChat')} (⌘J / Ctrl+J)`"
+            placement="bottom"
+            :show-after="300"
+          >
             <el-button
               size="small"
               class="copilot-toggle-btn"
@@ -180,7 +184,7 @@
               @click="copilotStore.toggle()"
             >
               <Icon icon="ph:sparkle-duotone" class="btn-icon" />
-              <span>AI 助手</span>
+              <span>{{ t('nav.aiChat') }}</span>
             </el-button>
           </el-tooltip>
           <LedgerSelector />
@@ -347,37 +351,37 @@ onBeforeUnmount(() => {
 
 const ROUTE_FALLBACK_MAP: Record<
   string,
-  { page_key: CopilotPageKey; label: string; prompts: string[] }
+  { page_key: CopilotPageKey; labelKey: string; promptKeys: string[] }
 > = {
   Assets: {
     page_key: 'assets',
-    label: '资产账户',
-    prompts: ['总结当前各账户资产分布与流动性', '排查是否有闲置或低效资金'],
+    labelKey: 'viewsCore.layoutFallback.assetsLabel',
+    promptKeys: ['viewsCore.layoutFallback.assetsP1', 'viewsCore.layoutFallback.assetsP2'],
   },
   Transactions: {
     page_key: 'transactions',
-    label: '交易明细',
-    prompts: ['梳理近期主要买卖交易记录', '统计近期手续费与交易频次'],
+    labelKey: 'viewsCore.layoutFallback.txLabel',
+    promptKeys: ['viewsCore.layoutFallback.txP1', 'viewsCore.layoutFallback.txP2'],
   },
   Plans: {
     page_key: 'plans',
-    label: '定投计划与现金流',
-    prompts: ['检查本月待执行定投与固定账单', '评估当前储蓄目标达成进度'],
+    labelKey: 'viewsCore.layoutFallback.plansLabel',
+    promptKeys: ['viewsCore.layoutFallback.plansP1', 'viewsCore.layoutFallback.plansP2'],
   },
   Market: {
     page_key: 'market',
-    label: '市场行情',
-    prompts: ['结合当前市场行情分析主要指数走势', '总结主要外币近期汇率变化'],
+    labelKey: 'viewsCore.layoutFallback.marketLabel',
+    promptKeys: ['viewsCore.layoutFallback.marketP1', 'viewsCore.layoutFallback.marketP2'],
   },
   Categories: {
     page_key: 'categories',
-    label: '分类与标签',
-    prompts: ['分析现有收支分类体系是否合理'],
+    labelKey: 'viewsCore.layoutFallback.catLabel',
+    promptKeys: ['viewsCore.layoutFallback.catP1'],
   },
   News: {
     page_key: 'news',
-    label: '财经早报',
-    prompts: ['结合最新财经早报分析对我持仓的潜在影响'],
+    labelKey: 'viewsCore.layoutFallback.newsLabel',
+    promptKeys: ['viewsCore.layoutFallback.newsP1'],
   },
 }
 
@@ -391,13 +395,16 @@ watch(
     }
     copilotStore.setFallbackRegistration({
       context: { page_key: meta.page_key },
-      label: meta.label,
-      suggestions: meta.prompts.map((p, idx) => ({
-        id: `fallback-${meta.page_key}-${idx}`,
-        label: p,
-        mode: 'send',
-        prompt: p,
-      })),
+      label: t(meta.labelKey),
+      suggestions: meta.promptKeys.map((pk, idx) => {
+        const text = t(pk)
+        return {
+          id: `fallback-${meta.page_key}-${idx}`,
+          label: text,
+          mode: 'send',
+          prompt: text,
+        }
+      }),
     })
   },
   { immediate: true },

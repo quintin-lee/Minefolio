@@ -3,16 +3,16 @@
     <PageHeader>
       <template #actions>
         <el-button type="primary" class="action-btn" @click="openDialog()">
-          <el-icon><Plus /></el-icon> 新增记录
+          <el-icon><Plus /></el-icon> {{ t('viewsCore.dailyExpensesPage.addRecord') }}
         </el-button>
         <el-button class="action-btn" @click="receiptScanVisible = true">
-          <el-icon><Camera /></el-icon> 拍照/票据记账
+          <el-icon><Camera /></el-icon> {{ t('viewsCore.dailyExpensesPage.scanReceipt') }}
         </el-button>
         <el-button class="action-btn" @click="exportCsv">
-          <el-icon><Download /></el-icon> 导出 CSV
+          <el-icon><Download /></el-icon> {{ t('transactions.exportCsv') }}
         </el-button>
         <el-button class="action-btn" @click="importDialogVisible = true">
-          <el-icon><Upload /></el-icon> 导入账单
+          <el-icon><Upload /></el-icon> {{ t('viewsCore.dailyExpensesPage.importBill') }}
         </el-button>
       </template>
     </PageHeader>
@@ -23,35 +23,36 @@
         <div class="main-panel">
           <div class="filter-panel">
             <el-form :inline="true" class="premium-filters">
-              <el-form-item label="类型">
+              <el-form-item :label="t('viewsCore.dailyExpensesPage.typeLabel')">
                 <el-select
                   v-model="filters.type"
-                  placeholder="全部"
+                  :placeholder="t('viewsCore.commonAll')"
                   clearable
                   class="filter-select"
                 >
-                  <el-option label="收入" value="income" />
-                  <el-option label="支出" value="expense" />
+                  <el-option :label="t('dailyExpenses.income')" value="income" />
+                  <el-option :label="t('dailyExpenses.expense')" value="expense" />
                 </el-select>
               </el-form-item>
-              <el-form-item label="月份">
+              <el-form-item :label="t('common.month')">
                 <el-date-picker
                   v-model="filters.month"
                   type="month"
-                  placeholder="选择月份"
+                  :placeholder="t('viewsCore.dailyExpensesPage.selectMonth')"
                   value-format="YYYY-MM"
                   class="filter-date"
                 />
               </el-form-item>
               <el-form-item class="filter-actions">
-                <el-button type="primary" class="search-btn" @click="handleSearch">查询</el-button>
+                <el-button type="primary" class="search-btn" @click="handleSearch">{{
+                  t('viewsCore.commonQuery')
+                }}</el-button>
                 <el-button
                   plain
-                  @click="
-                    copilotStore.askWithContext('分析当前筛选月份的开销结构、大额支出与可优化项')
-                  "
+                  @click="copilotStore.askWithContext(t('viewsCore.dailyExpensesPage.aiPrompt'))"
                 >
-                  <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" /> AI 分析收支
+                  <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" />
+                  {{ t('viewsCore.dailyExpensesPage.aiAnalyze') }}
                 </el-button>
               </el-form-item>
             </el-form>
@@ -61,21 +62,21 @@
           <el-row :gutter="16" class="monthly-summary">
             <el-col :xs="24" :sm="8">
               <SummaryCard
-                label="本月收入"
+                :label="t('viewsCore.dailyExpensesPage.monthIncome')"
                 :value="formatCurrency(monthSummary?.total_income ?? 0)"
                 :type="(monthSummary?.total_income ?? 0) > 0 ? 'income' : 'neutral'"
               />
             </el-col>
             <el-col :xs="24" :sm="8">
               <SummaryCard
-                label="本月支出"
+                :label="t('viewsCore.dailyExpensesPage.monthExpense')"
                 :value="formatCurrency(monthSummary?.total_expense ?? 0)"
                 :type="(monthSummary?.total_expense ?? 0) > 0 ? 'expense' : 'neutral'"
               />
             </el-col>
             <el-col :xs="24" :sm="8">
               <SummaryCard
-                label="本月结余"
+                :label="t('viewsCore.dailyExpensesPage.monthBalance')"
                 :value="formatCurrency(monthSummary?.balance ?? 0)"
                 :type="
                   (monthSummary?.balance ?? 0) > 0
@@ -100,17 +101,17 @@
                 @selection-change="handleSelectionChange"
               >
                 <el-table-column type="selection" width="42" align="center" />
-                <el-table-column prop="expense_date" label="日期" width="160" />
+                <el-table-column prop="expense_date" :label="t('common.date')" width="160" />
                 <el-table-column
                   v-if="!isNarrowTable"
                   prop="asset_name"
-                  label="关联资产"
+                  :label="t('viewsCore.dailyExpensesPage.linkedAsset')"
                   min-width="104"
                   show-overflow-tooltip
                 />
                 <el-table-column
                   prop="category_name"
-                  label="分类"
+                  :label="t('viewsCore.commonCategory')"
                   min-width="112"
                   show-overflow-tooltip
                 >
@@ -130,7 +131,11 @@
                     </div>
                   </template>
                 </el-table-column>
-                <el-table-column prop="expense_type" label="类型" width="84">
+                <el-table-column
+                  prop="expense_type"
+                  :label="t('viewsCore.dailyExpensesPage.typeLabel')"
+                  width="84"
+                >
                   <template #default="{ row }">
                     <el-tag
                       :type="row.expense_type === 'income' ? 'success' : 'danger'"
@@ -138,11 +143,20 @@
                       class="type-badge"
                       round
                     >
-                      {{ row.expense_type === 'income' ? '收入' : '支出' }}
+                      {{
+                        row.expense_type === 'income'
+                          ? t('dailyExpenses.income')
+                          : t('dailyExpenses.expense')
+                      }}
                     </el-tag>
                   </template>
                 </el-table-column>
-                <el-table-column prop="amount" label="金额" min-width="112" align="right">
+                <el-table-column
+                  prop="amount"
+                  :label="t('common.amount')"
+                  min-width="112"
+                  align="right"
+                >
                   <template #default="{ row }">
                     <span
                       :class="[
@@ -158,11 +172,15 @@
                 <el-table-column
                   v-if="!isCompactTable"
                   prop="note"
-                  label="备注"
+                  :label="t('common.note')"
                   min-width="110"
                   show-overflow-tooltip
                 />
-                <el-table-column v-if="!isCompactTable" label="标签" min-width="96">
+                <el-table-column
+                  v-if="!isCompactTable"
+                  :label="t('dailyExpenses.tags')"
+                  min-width="96"
+                >
                   <template #default="{ row }">
                     <div class="tag-list">
                       <el-tag
@@ -178,13 +196,20 @@
                     </div>
                   </template>
                 </el-table-column>
-                <el-table-column label="操作" width="104" align="center" fixed="right">
+                <el-table-column
+                  :label="t('common.action')"
+                  width="104"
+                  align="center"
+                  fixed="right"
+                >
                   <template #default="{ row }">
                     <div class="action-buttons">
-                      <el-button link type="primary" @click="openDialog(row as any)"
-                        >编辑</el-button
-                      >
-                      <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+                      <el-button link type="primary" @click="openDialog(row as any)">{{
+                        t('common.edit')
+                      }}</el-button>
+                      <el-button link type="danger" @click="handleDelete(row)">{{
+                        t('common.delete')
+                      }}</el-button>
                     </div>
                   </template>
                 </el-table-column>
@@ -193,10 +218,12 @@
                   <EmptyState
                     v-else
                     icon="ph:receipt-duotone"
-                    title="暂无收支记录"
-                    description="随手记一笔日常收入或开销，掌握每月现金流去向"
+                    :title="t('viewsCore.dailyExpensesPage.emptyTitle')"
+                    :description="t('viewsCore.dailyExpensesPage.emptyDesc')"
                   >
-                    <el-button type="primary" :icon="Plus" @click="openDialog()">记一笔</el-button>
+                    <el-button type="primary" :icon="Plus" @click="openDialog()">{{
+                      t('viewsCore.dashboardRecordOne')
+                    }}</el-button>
                   </EmptyState>
                 </template>
               </el-table>
@@ -220,11 +247,11 @@
       <!-- 右侧：月度图表 -->
       <el-col :xs="24" :lg="8" class="daily-charts-col">
         <div class="chart-panel">
-          <h3 class="panel-title">月度收支趋势</h3>
+          <h3 class="panel-title">{{ t('viewsCore.dailyExpensesPage.trendTitle') }}</h3>
           <MonthlyChart :data="monthSummary" />
         </div>
         <div class="chart-panel">
-          <h3 class="panel-title">分类占比</h3>
+          <h3 class="panel-title">{{ t('reports.categoryBreakdown') }}</h3>
           <ExpenseCategoryPie :data="monthSummary?.by_category ?? []" />
         </div>
       </el-col>
@@ -235,7 +262,7 @@
       <div v-if="selectedExpenses.length > 0" class="floating-batch-bar">
         <div class="batch-bar-left">
           <span class="selected-badge">{{ selectedExpenses.length }}</span>
-          <span>项已选中</span>
+          <span>{{ t('viewsCore.commonSelectedCount') }}</span>
         </div>
         <div class="batch-bar-actions">
           <el-button
@@ -244,12 +271,14 @@
             :loading="isBatchDeleting"
             @click="handleBatchDelete"
           >
-            <el-icon><Delete /></el-icon> 批量删除
+            <el-icon><Delete /></el-icon> {{ t('viewsCore.commonBatchDelete') }}
           </el-button>
           <el-button size="small" @click="handleBatchExport">
-            <el-icon><Download /></el-icon> 导出所选
+            <el-icon><Download /></el-icon> {{ t('viewsCore.commonExportSelected') }}
           </el-button>
-          <el-button size="small" link @click="clearSelection">取消选择</el-button>
+          <el-button size="small" link @click="clearSelection">{{
+            t('viewsCore.commonCancelSelection')
+          }}</el-button>
         </div>
       </div>
     </transition>
@@ -290,7 +319,9 @@ import DailyExpenseFormDialog from '@/components/expenses/DailyExpenseFormDialog
 import DailyExpenseImportDialog from '@/components/expenses/DailyExpenseImportDialog.vue'
 import { formatCurrency } from '@/utils/format'
 import { useDailyExpensesPage } from '@/composables/useDailyExpensesPage'
+import { useI18n } from '@/composables/useI18n'
 
+const { t } = useI18n()
 const tableRef = ref()
 
 const {

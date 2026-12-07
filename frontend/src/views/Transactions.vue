@@ -3,12 +3,12 @@
     <PageHeader>
       <template #actions>
         <el-button type="primary" class="action-btn" @click="openDialog()">
-          <el-icon><Plus /></el-icon> 新增交易
+          <el-icon><Plus /></el-icon> {{ t('transactions.addTransaction') }}
         </el-button>
-        <el-tooltip content="导出 CSV" placement="bottom">
+        <el-tooltip :content="t('transactions.exportCsv')" placement="bottom">
           <el-button :icon="Download" circle class="action-icon-btn" @click="exportCsv" />
         </el-tooltip>
-        <el-tooltip content="导入账单 / 交割单" placement="bottom">
+        <el-tooltip :content="t('viewsCore.transactionsPage.importBillTip')" placement="bottom">
           <el-button
             :icon="Upload"
             circle
@@ -26,7 +26,7 @@
           :class="monthlyTotalVolume > 0 ? 'bar-cyan' : 'bar-neutral'"
         >
           <SummaryCard
-            label="本月交易总额"
+            :label="t('transactions.monthlyVolume')"
             :value="formatCurrency(monthlyTotalVolume)"
             :type="monthlyTotalVolume > 0 ? 'highlight' : 'neutral'"
             extra-class="font-mono"
@@ -39,7 +39,7 @@
           :class="monthlyInflows > 0 ? 'bar-income' : 'bar-neutral'"
         >
           <SummaryCard
-            label="卖出/存入/收益"
+            :label="t('transactions.monthlyInflows')"
             :value="monthlyInflows > 0 ? '+' + formatCurrency(monthlyInflows) : formatCurrency(0)"
             :type="monthlyInflows > 0 ? 'income' : 'neutral'"
             extra-class="font-mono"
@@ -52,7 +52,7 @@
           :class="monthlyOutflows > 0 ? 'bar-expense' : 'bar-neutral'"
         >
           <SummaryCard
-            label="买入/取出/支出"
+            :label="t('transactions.monthlyOutflows')"
             :value="monthlyOutflows > 0 ? '-' + formatCurrency(monthlyOutflows) : formatCurrency(0)"
             :type="monthlyOutflows > 0 ? 'expense' : 'neutral'"
             extra-class="font-mono"
@@ -62,8 +62,8 @@
       <el-col :xs="24" :sm="12" :lg="6">
         <div class="summary-card-with-bar" :class="monthlyCount > 0 ? 'bar-amber' : 'bar-neutral'">
           <SummaryCard
-            label="本月交易笔数"
-            :value="monthlyCount + ' 笔'"
+            :label="t('transactions.monthlyCount')"
+            :value="`${monthlyCount}${t('viewsCore.transactionsPage.countSuffix')}`"
             :type="monthlyCount > 0 ? 'highlight' : 'neutral'"
             extra-class="font-mono"
             :maskable="false"
@@ -97,10 +97,10 @@
             @selection-change="handleSelectionChange"
           >
             <el-table-column type="selection" width="42" align="center" />
-            <el-table-column prop="transaction_date" label="日期" width="160" />
+            <el-table-column prop="transaction_date" :label="t('common.date')" width="160" />
             <el-table-column
               prop="asset_name"
-              label="账户资产"
+              :label="t('transactions.assetAccount')"
               min-width="124"
               show-overflow-tooltip
             >
@@ -108,7 +108,9 @@
                 <div class="asset-cell-stack">
                   <span class="asset-main-name">{{ row.asset_name }}</span>
                   <span v-if="isCompactTable && row.linked_asset_name" class="linked-sub-hint">
-                    关联: {{ row.linked_asset_name }}
+                    {{
+                      t('viewsCore.transactionsPage.linkedHint', { name: row.linked_asset_name })
+                    }}
                   </span>
                 </div>
               </template>
@@ -116,7 +118,7 @@
             <el-table-column
               v-if="!isCompactTable"
               prop="linked_asset_name"
-              label="扣款/回流账户"
+              :label="t('viewsCore.transactionsPage.linkedAccount')"
               min-width="116"
               show-overflow-tooltip
             >
@@ -134,7 +136,7 @@
                 <span v-else class="muted-text">—</span>
               </template>
             </el-table-column>
-            <el-table-column prop="transaction_type" label="交易类型" width="118">
+            <el-table-column prop="transaction_type" :label="t('transactions.type')" width="118">
               <template #default="{ row }">
                 <div style="display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap">
                   <el-tag
@@ -146,14 +148,14 @@
                     {{ typeLabel(row.transaction_type) }}
                   </el-tag>
                   <el-tag v-if="row.is_opening" size="small" type="info" effect="plain" round>
-                    期初
+                    {{ t('viewsCore.transactionsPage.openTag') }}
                   </el-tag>
                 </div>
               </template>
             </el-table-column>
             <el-table-column
               prop="category_name"
-              label="交易分类"
+              :label="t('transactions.category')"
               min-width="96"
               show-overflow-tooltip
             >
@@ -162,7 +164,12 @@
                 <span v-else class="muted-text">—</span>
               </template>
             </el-table-column>
-            <el-table-column prop="amount" label="交易金额" width="134" align="right">
+            <el-table-column
+              prop="amount"
+              :label="t('viewsCore.transactionsPage.txAmount')"
+              width="134"
+              align="right"
+            >
               <template #default="{ row }">
                 <div class="amount-cell-stack">
                   <span
@@ -186,7 +193,7 @@
             </el-table-column>
             <el-table-column
               v-if="!isNarrowTable"
-              label="单价 × 数量"
+              :label="t('viewsCore.transactionsPage.unitPriceQty')"
               min-width="132"
               align="center"
             >
@@ -206,7 +213,7 @@
             </el-table-column>
             <el-table-column
               v-if="showFeeCol && !isCompactTable"
-              label="手续费"
+              :label="t('viewsCore.transactionsPage.fee')"
               width="88"
               align="right"
             >
@@ -220,7 +227,7 @@
             <el-table-column
               v-if="!isCompactTable"
               prop="currency"
-              label="币种"
+              :label="t('common.currency')"
               width="72"
               align="center"
             >
@@ -231,7 +238,7 @@
             <el-table-column
               v-if="!isCompactTable"
               prop="note"
-              label="备注"
+              :label="t('common.note')"
               min-width="130"
               show-overflow-tooltip
             >
@@ -239,10 +246,10 @@
                 <span>{{ row.note || '-' }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="88" align="center" fixed="right">
+            <el-table-column :label="t('common.action')" width="88" align="center" fixed="right">
               <template #default="{ row }">
                 <div class="action-buttons">
-                  <el-tooltip content="编辑" placement="top">
+                  <el-tooltip :content="t('common.edit')" placement="top">
                     <el-button
                       link
                       type="primary"
@@ -251,7 +258,7 @@
                       @click="openDialog(row)"
                     />
                   </el-tooltip>
-                  <el-tooltip content="删除" placement="top">
+                  <el-tooltip :content="t('common.delete')" placement="top">
                     <el-button
                       link
                       type="danger"
@@ -268,10 +275,12 @@
               <EmptyState
                 v-else
                 icon="ph:arrows-left-right-duotone"
-                title="暂无交易记录"
-                description="记录买入、卖出或资金划转后，资产与持仓将自动更新"
+                :title="t('viewsCore.transactionsPage.emptyTitle')"
+                :description="t('viewsCore.transactionsPage.emptyDesc')"
               >
-                <el-button type="primary" :icon="Plus" @click="openDialog()">记一笔交易</el-button>
+                <el-button type="primary" :icon="Plus" @click="openDialog()">{{
+                  t('viewsCore.transactionsPage.emptyCta')
+                }}</el-button>
               </EmptyState>
             </template>
           </el-table>
@@ -295,7 +304,7 @@
       <div v-if="selectedTransactions.length > 0" class="floating-batch-bar">
         <div class="batch-bar-left">
           <span class="selected-badge">{{ selectedTransactions.length }}</span>
-          <span>项已选中</span>
+          <span>{{ t('viewsCore.commonSelectedCount') }}</span>
         </div>
         <div class="batch-bar-actions">
           <el-button
@@ -304,12 +313,14 @@
             :loading="isBatchDeleting"
             @click="handleBatchDelete"
           >
-            <el-icon><Delete /></el-icon> 批量删除
+            <el-icon><Delete /></el-icon> {{ t('viewsCore.commonBatchDelete') }}
           </el-button>
           <el-button size="small" @click="handleBatchExport">
-            <el-icon><Download /></el-icon> 导出所选
+            <el-icon><Download /></el-icon> {{ t('viewsCore.commonExportSelected') }}
           </el-button>
-          <el-button size="small" link @click="clearSelection">取消选择</el-button>
+          <el-button size="small" link @click="clearSelection">{{
+            t('viewsCore.commonCancelSelection')
+          }}</el-button>
         </div>
       </div>
     </transition>
@@ -353,6 +364,9 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useI18n } from '@/composables/useI18n'
+
+const { t } = useI18n()
 import { Delete, Download, Edit, Plus, Upload } from '@element-plus/icons-vue'
 import { formatCurrency } from '@/utils/format'
 import PageHeader from '@/components/PageHeader.vue'

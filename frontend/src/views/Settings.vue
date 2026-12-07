@@ -57,7 +57,7 @@
       <el-tab-pane name="ai-memory" lazy>
         <template #label>
           <Icon icon="ph:notepad" width="16" />
-          <span class="tab-label">AI 记忆与预算</span>
+          <span class="tab-label">{{ t('viewsCore.settingsTabAiMemoryBudget') }}</span>
         </template>
         <AiMemoryManager />
       </el-tab-pane>

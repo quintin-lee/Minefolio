@@ -5,12 +5,13 @@
         <el-button
           size="small"
           plain
-          @click="copilotStore.askWithContext('解读本月净资产变化与收支盈余情况')"
+          @click="copilotStore.askWithContext(t('viewsCore.dashboardAiPrompt'))"
         >
-          <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" /> AI 解读本月
+          <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" />
+          {{ t('viewsCore.dashboardAiAnalyze') }}
         </el-button>
         <div class="header-currency-selector">
-          <span class="curr-label">基准折算:</span>
+          <span class="curr-label">{{ t('viewsCore.dashboardBaseCurrency') }}:</span>
           <el-radio-group v-model="selectedCurrency" size="small" @change="onCurrencyChange">
             <el-radio-button value="CNY">CNY ¥</el-radio-button>
             <el-radio-button value="USD">USD $</el-radio-button>
@@ -56,12 +57,12 @@
           <el-card shadow="hover" class="chart-card">
             <template #header>
               <div class="card-header">
-                <span class="header-title">净资产走势</span>
+                <span class="header-title">{{ t('dashboard.netWorthTrend') }}</span>
                 <span
                   v-if="positionOverview && positionOverview.total_pnl !== 0"
                   class="total-pnl-inline"
                 >
-                  累计收益
+                  {{ t('viewsCore.dashboardTotalPnl') }}
                   <span
                     :class="[
                       'mf-amount-mask tabular-nums',
@@ -83,7 +84,7 @@
           <el-card shadow="hover" class="chart-card">
             <template #header>
               <div class="card-header">
-                <span class="header-title">资产配置分布</span>
+                <span class="header-title">{{ t('viewsCore.dashboardAssetAlloc') }}</span>
                 <ConcentrationBadge
                   v-if="positionOverview"
                   :hhi="positionOverview.hhi"
@@ -108,11 +109,11 @@
           <el-card shadow="hover" class="chart-card">
             <template #header>
               <div class="card-header">
-                <span class="header-title">年度收支概况</span>
+                <span class="header-title">{{ t('viewsCore.dashboardYearlyOverview') }}</span>
                 <el-date-picker
                   v-model="currentYear"
                   type="year"
-                  placeholder="选择年份"
+                  :placeholder="t('viewsCore.dashboardSelectYear')"
                   size="small"
                   :clearable="false"
                   class="header-date-picker"
@@ -130,10 +131,10 @@
           <el-card shadow="hover" class="chart-card">
             <template #header>
               <div class="card-header">
-                <span class="header-title">最近收支流水</span>
+                <span class="header-title">{{ t('viewsCore.dashboardRecentExpenses') }}</span>
                 <div class="card-header-actions">
                   <el-button link type="primary" size="small" @click="quickRecordVisible = true">
-                    + 记一笔
+                    + {{ t('viewsCore.dashboardRecordOne') }}
                   </el-button>
                   <el-button
                     link
@@ -141,25 +142,41 @@
                     size="small"
                     @click="router.push('/daily-expenses')"
                   >
-                    查看全部
+                    {{ t('dashboard.viewAll') }}
                   </el-button>
                 </div>
               </div>
             </template>
             <div class="stream-table-wrap">
               <el-table :data="recentExpenses" size="small" height="100%" class="stream-table">
-                <el-table-column prop="expense_date" label="日期" width="160" />
-                <el-table-column prop="category_name" label="分类" width="110">
+                <el-table-column prop="expense_date" :label="t('common.date')" width="160" />
+                <el-table-column
+                  prop="category_name"
+                  :label="t('viewsCore.commonCategory')"
+                  width="110"
+                >
                   <template #default="{ row }">
-                    <span class="stream-category-pill">{{ row.category_name || '未分类' }}</span>
+                    <span class="stream-category-pill">{{
+                      row.category_name || t('viewsCore.commonUncategorized')
+                    }}</span>
                   </template>
                 </el-table-column>
-                <el-table-column prop="note" label="备注" min-width="120" show-overflow-tooltip>
+                <el-table-column
+                  prop="note"
+                  :label="t('common.note')"
+                  min-width="120"
+                  show-overflow-tooltip
+                >
                   <template #default="{ row }">
                     <span class="stream-note">{{ row.note || '—' }}</span>
                   </template>
                 </el-table-column>
-                <el-table-column prop="amount" label="金额" width="130" align="right">
+                <el-table-column
+                  prop="amount"
+                  :label="t('common.amount')"
+                  width="130"
+                  align="right"
+                >
                   <template #default="{ row }">
                     <span
                       :class="[
@@ -176,12 +193,12 @@
                   <EmptyState
                     compact
                     icon="ph:note-pencil-duotone"
-                    title="暂无最近收支记录"
-                    description="记一笔日常收支，马上看到收支动态"
+                    :title="t('viewsCore.dashboardEmptyTitle')"
+                    :description="t('viewsCore.dashboardEmptyDesc')"
                   >
-                    <el-button type="primary" size="small" @click="quickRecordVisible = true"
-                      >记一笔</el-button
-                    >
+                    <el-button type="primary" size="small" @click="quickRecordVisible = true">{{
+                      t('viewsCore.dashboardRecordOne')
+                    }}</el-button>
                   </EmptyState>
                 </template>
               </el-table>
@@ -210,6 +227,9 @@ import AssetBreakdownPie from '@/components/AssetBreakdownPie.vue'
 import YearlyChart from '@/components/YearlyChart.vue'
 import ConcentrationBadge from '@/components/ConcentrationBadge.vue'
 import QuickRecordDialog from '@/components/QuickRecordDialog.vue'
+import { useI18n } from '@/composables/useI18n'
+
+const { t } = useI18n()
 
 const {
   router,

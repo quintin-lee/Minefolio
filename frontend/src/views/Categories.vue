@@ -3,8 +3,12 @@
     <PageHeader>
       <template #extra>
         <el-radio-group v-model="section" @change="onSectionChange">
-          <el-radio-button value="categories">分类</el-radio-button>
-          <el-radio-button value="tags">标签</el-radio-button>
+          <el-radio-button value="categories">{{
+            t('viewsCore.categoriesPage.tabCategories')
+          }}</el-radio-button>
+          <el-radio-button value="tags">{{
+            t('viewsCore.categoriesPage.tabTags')
+          }}</el-radio-button>
         </el-radio-group>
       </template>
       <template #actions>
@@ -13,7 +17,10 @@
           class="action-btn"
           @click="section === 'tags' ? tagSectionRef?.openTagDialog(null) : openDialog(null)"
         >
-          <el-icon><Plus /></el-icon> {{ section === 'tags' ? '新增标签' : '新增分类' }}
+          <el-icon><Plus /></el-icon>
+          {{
+            section === 'tags' ? t('viewsCore.categoriesPage.addTag') : t('categories.addCategory')
+          }}
         </el-button>
       </template>
     </PageHeader>
@@ -21,11 +28,21 @@
     <template v-if="section === 'categories'">
       <div class="tab-filter-container">
         <el-radio-group v-model="activeTab" class="category-tabs">
-          <el-radio-button value="all">全部分类</el-radio-button>
-          <el-radio-button value="asset">资产分类</el-radio-button>
-          <el-radio-button value="expense">支出分类</el-radio-button>
-          <el-radio-button value="income">收入分类</el-radio-button>
-          <el-radio-button value="transaction">交易分类</el-radio-button>
+          <el-radio-button value="all">{{
+            t('viewsCore.categoriesPage.allCategories')
+          }}</el-radio-button>
+          <el-radio-button value="asset">{{
+            t('viewsCore.categoriesPage.assetCat')
+          }}</el-radio-button>
+          <el-radio-button value="expense">{{
+            t('viewsCore.categoriesPage.expenseCat')
+          }}</el-radio-button>
+          <el-radio-button value="income">{{
+            t('viewsCore.categoriesPage.incomeCat')
+          }}</el-radio-button>
+          <el-radio-button value="transaction">{{
+            t('viewsCore.categoriesPage.txCat')
+          }}</el-radio-button>
         </el-radio-group>
       </div>
 
@@ -34,10 +51,10 @@
           <el-col :xs="24" :md="8" :lg="7">
             <div class="panel-container tree-panel-container">
               <div class="panel-header panel-header-with-search">
-                <h3>分类结构</h3>
+                <h3>{{ t('viewsCore.categoriesPage.treeTitle') }}</h3>
                 <el-input
                   v-model="keyword"
-                  placeholder="搜索分类名称"
+                  :placeholder="t('viewsCore.categoriesPage.searchPlaceholder')"
                   prefix-icon="Search"
                   clearable
                   class="search-input"
@@ -49,7 +66,7 @@
                   v-if="debouncedKeyword.trim() && filteredFlatCategories.length === 0"
                   class="tree-empty"
                 >
-                  暂无匹配分类
+                  {{ t('viewsCore.categoriesPage.treeEmpty') }}
                 </div>
                 <el-tree
                   v-show="!(debouncedKeyword.trim() && filteredFlatCategories.length === 0)"
@@ -74,11 +91,19 @@
                         </span>
                       </div>
                       <div class="tree-actions">
-                        <el-button link size="small" type="primary" @click.stop="openDialog(data)"
-                          >编辑</el-button
+                        <el-button
+                          link
+                          size="small"
+                          type="primary"
+                          @click.stop="openDialog(data)"
+                          >{{ t('common.edit') }}</el-button
                         >
-                        <el-button link size="small" type="danger" @click.stop="handleDelete(data)"
-                          >删除</el-button
+                        <el-button
+                          link
+                          size="small"
+                          type="danger"
+                          @click.stop="handleDelete(data)"
+                          >{{ t('common.delete') }}</el-button
                         >
                       </div>
                     </div>
@@ -90,11 +115,13 @@
           <el-col :xs="24" :md="16" :lg="17">
             <div class="panel-container">
               <div class="panel-header">
-                <h3>分类列表</h3>
-                <span class="panel-header-meta"
-                  >本页 {{ filteredFlatCategories.length }} 项（共
-                  {{ totalRoots }} 个一级分类）</span
-                >
+                <h3>{{ t('viewsCore.categoriesPage.listTitle') }}</h3>
+                <span class="panel-header-meta">{{
+                  t('viewsCore.categoriesPage.pageMeta', {
+                    count: filteredFlatCategories.length,
+                    total: totalRoots,
+                  })
+                }}</span>
               </div>
               <div class="panel-body-scroll is-table-body">
                 <el-table
@@ -110,7 +137,12 @@
                   :row-class-name="rowClassName"
                   @row-click="onRowClick"
                 >
-                  <el-table-column prop="name" label="名称" min-width="116" show-overflow-tooltip>
+                  <el-table-column
+                    prop="name"
+                    :label="t('common.name')"
+                    min-width="116"
+                    show-overflow-tooltip
+                  >
                     <template #default="{ row }">
                       <span class="cat-name-cell">
                         <span class="cat-icon">{{
@@ -120,21 +152,29 @@
                       </span>
                     </template>
                   </el-table-column>
-                  <el-table-column prop="type" label="分类大类" width="86">
+                  <el-table-column
+                    prop="type"
+                    :label="t('viewsCore.categoriesPage.typeGroup')"
+                    width="86"
+                  >
                     <template #default="{ row }">
                       <span :class="['type-pill', `pill-${row.type || 'asset'}`]">
                         {{ categoryTypeLabel(row.type) }}
                       </span>
                     </template>
                   </el-table-column>
-                  <el-table-column label="上级分类" min-width="92" show-overflow-tooltip>
+                  <el-table-column
+                    :label="t('categories.parentCategory')"
+                    min-width="92"
+                    show-overflow-tooltip
+                  >
                     <template #default="{ row }">
                       <span class="text-muted">{{ getParentName(row.parent_id) }}</span>
                     </template>
                   </el-table-column>
                   <el-table-column
                     prop="asset_type"
-                    label="资产细分"
+                    :label="t('viewsCore.categoriesPage.assetSubtype')"
                     width="102"
                     show-overflow-tooltip
                   >
@@ -146,16 +186,30 @@
                       <span v-else class="text-muted">-</span>
                     </template>
                   </el-table-column>
-                  <el-table-column prop="currency" label="币种" width="68" align="center">
+                  <el-table-column
+                    prop="currency"
+                    :label="t('common.currency')"
+                    width="68"
+                    align="center"
+                  >
                     <template #default="{ row }">
                       <span class="currency-pill">{{ row.currency }}</span>
                     </template>
                   </el-table-column>
-                  <el-table-column label="操作" width="106" align="center" fixed="right">
+                  <el-table-column
+                    :label="t('common.action')"
+                    width="106"
+                    align="center"
+                    fixed="right"
+                  >
                     <template #default="{ row }">
                       <div class="action-buttons">
-                        <el-button link type="primary" @click="openDialog(row)">编辑</el-button>
-                        <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
+                        <el-button link type="primary" @click="openDialog(row)">{{
+                          t('common.edit')
+                        }}</el-button>
+                        <el-button link type="danger" @click="handleDelete(row)">{{
+                          t('common.delete')
+                        }}</el-button>
                       </div>
                     </template>
                   </el-table-column>
@@ -163,8 +217,8 @@
                     <EmptyState
                       compact
                       icon="ph:folders-duotone"
-                      title="暂无分类数据"
-                      description="在左侧切换收支或资产维度，或点击右上角新增分类"
+                      :title="t('viewsCore.categoriesPage.emptyTitle')"
+                      :description="t('viewsCore.categoriesPage.emptyDesc')"
                     />
                   </template>
                 </el-table>
@@ -216,8 +270,11 @@ import CategoryEditDialog from '@/components/categories/CategoryEditDialog.vue'
 import { assetTypeLabel, categoryTypeLabel, defaultCategoryIcon } from '@/utils/category-icons'
 import { useCategoriesPage } from '@/composables/useCategoriesPage'
 import type { Category } from '@/types'
+import { useI18n } from '@/composables/useI18n'
 
 defineOptions({ name: 'Categories' })
+
+const { t } = useI18n()
 
 const treeRef = ref<any>(null)
 const tagSectionRef = ref<InstanceType<typeof TagManagerSection> | null>(null)

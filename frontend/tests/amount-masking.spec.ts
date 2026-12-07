@@ -114,8 +114,10 @@ describe('global amount masking', () => {
     expect(pieSrc).not.toMatch(/center-val[^>]*\?\s*formatCurrency/)
 
     const txSrc = readSrc('src/views/Transactions.vue')
-    expect(txSrc).toContain('label="本月交易笔数"')
-    expect(txSrc).toMatch(/<SummaryCard[\s\S]*?label="本月交易笔数"[\s\S]*?:maskable="false"/)
+    expect(txSrc).toContain(':label="t(\'transactions.monthlyCount\')"')
+    expect(txSrc).toMatch(
+      /<SummaryCard[\s\S]*?:label="t\('transactions\.monthlyCount'\)"[\s\S]*?:maskable="false"/,
+    )
 
     const plansSrc = readSrc('src/views/Plans.vue')
     expect(plansSrc).toMatch(

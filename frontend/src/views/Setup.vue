@@ -6,13 +6,13 @@
         <div class="card-header">
           <div class="brand-badge">
             <span class="pulse-dot"></span>
-            首次部署
+            {{ t('viewsCore.setupPage.badge') }}
           </div>
           <div class="setup-brand-header">
             <AppLogo :size="40" />
-            <h2 class="app-title">Minefolio 初始化</h2>
+            <h2 class="app-title">{{ t('viewsCore.setupPage.title') }}</h2>
           </div>
-          <p class="subtitle">欢迎使用个人资产管理系统，请设置管理员账号</p>
+          <p class="subtitle">{{ t('viewsCore.setupPage.subtitle') }}</p>
         </div>
       </template>
 
@@ -21,35 +21,35 @@
           type="info"
           :closable="false"
           show-icon
-          title="系统将为您自动注入预置的收支与交易分类模版"
+          :title="t('viewsCore.setupPage.categorySeedTip')"
           style="margin-bottom: 20px"
         />
 
-        <el-form-item label="管理员用户名" prop="username">
+        <el-form-item :label="t('viewsCore.setupPage.usernameLabel')" prop="username">
           <el-input
             v-model="form.username"
-            placeholder="请输入管理员用户名 (例如: admin)"
+            :placeholder="t('viewsCore.setupPage.usernamePlaceholder')"
             prefix-icon="User"
             size="large"
           />
         </el-form-item>
 
-        <el-form-item label="设置密码" prop="password">
+        <el-form-item :label="t('viewsCore.setupPage.passwordLabel')" prop="password">
           <el-input
             v-model="form.password"
             type="password"
-            placeholder="请输入密码 (至少 6 位)"
+            :placeholder="t('viewsCore.setupPage.passwordPlaceholder')"
             prefix-icon="Lock"
             show-password
             size="large"
           />
         </el-form-item>
 
-        <el-form-item label="确认密码" prop="confirmPassword">
+        <el-form-item :label="t('viewsCore.setupPage.confirmLabel')" prop="confirmPassword">
           <el-input
             v-model="form.confirmPassword"
             type="password"
-            placeholder="请再次输入密码"
+            :placeholder="t('viewsCore.setupPage.confirmPlaceholder')"
             prefix-icon="Lock"
             show-password
             size="large"
@@ -61,7 +61,7 @@
           type="info"
           :closable="false"
           show-icon
-          title="数据库连接由部署侧环境变量 MINEFOLIO_DB_DRIVER / MINEFOLIO_DB_DSN 提供，首次初始化无需在此配置"
+          :title="t('viewsCore.setupPage.dbEnvTip')"
           style="margin-bottom: 20px"
         />
 
@@ -73,7 +73,7 @@
             class="submit-btn"
             @click="handleSubmit"
           >
-            完成初始化并登录
+            {{ t('viewsCore.setupPage.submitBtn') }}
           </el-button>
         </el-form-item>
       </el-form>
@@ -87,7 +87,9 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import AppLogo from '@/components/AppLogo.vue'
+import { useI18n } from '@/composables/useI18n'
 
+const { t } = useI18n()
 const router = useRouter()
 const auth = useAuthStore()
 const formRef = ref()
@@ -101,7 +103,7 @@ const form = reactive({
 
 const validateConfirm = (_rule: any, value: string, callback: any) => {
   if (value !== form.password) {
-    callback(new Error('两次输入的密码不一致'))
+    callback(new Error(t('viewsCore.setupPage.passwordMismatch')))
   } else {
     callback()
   }
@@ -109,15 +111,15 @@ const validateConfirm = (_rule: any, value: string, callback: any) => {
 
 const rules = {
   username: [
-    { required: true, message: '请输入管理员用户名', trigger: 'blur' },
-    { min: 2, message: '用户名至少需要 2 个字符', trigger: 'blur' },
+    { required: true, message: () => t('viewsCore.setupPage.usernameRequired'), trigger: 'blur' },
+    { min: 2, message: () => t('viewsCore.setupPage.usernameMin'), trigger: 'blur' },
   ],
   password: [
-    { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 6, message: '密码至少需要 6 个字符', trigger: 'blur' },
+    { required: true, message: () => t('viewsCore.setupPage.passwordRequired'), trigger: 'blur' },
+    { min: 6, message: () => t('viewsCore.setupPage.passwordMin'), trigger: 'blur' },
   ],
   confirmPassword: [
-    { required: true, message: '请确认密码', trigger: 'blur' },
+    { required: true, message: () => t('viewsCore.setupPage.confirmRequired'), trigger: 'blur' },
     { validator: validateConfirm, trigger: 'blur' },
   ],
 }
@@ -131,13 +133,13 @@ async function handleSubmit() {
       // 数据库连接由部署侧环境变量 MINEFOLIO_DB_DRIVER / MINEFOLIO_DB_DSN 提供，
       // setup 不再下发 db 配置 (历史上写入 config/db.json 会与 env 优先级冲突)。
       await auth.setup(form.username, form.password)
-      ElMessage.success('初始化成功！已自动为您登录系统')
+      ElMessage.success(t('viewsCore.setupPage.initSuccess'))
       router.push('/dashboard')
     } catch (e: any) {
       ElMessage.error(
         e?.response?.data?.message ||
           (e?.crypto_failed && e?.message ? e.message : null) ||
-          '初始化失败',
+          t('viewsCore.setupPage.initFailed'),
       )
     } finally {
       loading.value = false

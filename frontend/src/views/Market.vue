@@ -13,7 +13,7 @@
     </div>
     <el-alert
       v-if="mobileMode && !isOnline"
-      title="当前处于离线状态，市场行情与汇率需要网络连接"
+      :title="t('viewsCore.marketOfflineAlert')"
       type="warning"
       :closable="false"
       show-icon
@@ -37,12 +37,12 @@
             class="base-currency-select"
             @update:model-value="marketStore.setBaseCurrency($event)"
           >
-            <el-option label="🇨🇳 CNY (人民币)" value="CNY" />
-            <el-option label="🇺🇸 USD (美元)" value="USD" />
-            <el-option label="🇪🇺 EUR (欧元)" value="EUR" />
-            <el-option label="🇭🇰 HKD (港币)" value="HKD" />
-            <el-option label="🇯🇵 JPY (日元)" value="JPY" />
-            <el-option label="🇬🇧 GBP (英镑)" value="GBP" />
+            <el-option :label="`🇨🇳 CNY (${t('viewsCore.currencyNames.CNY')})`" value="CNY" />
+            <el-option :label="`🇺🇸 USD (${t('viewsCore.currencyNames.USD')})`" value="USD" />
+            <el-option :label="`🇪🇺 EUR (${t('viewsCore.currencyNames.EUR')})`" value="EUR" />
+            <el-option :label="`🇭🇰 HKD (${t('viewsCore.currencyNames.HKD')})`" value="HKD" />
+            <el-option :label="`🇯🇵 JPY (${t('viewsCore.currencyNames.JPY')})`" value="JPY" />
+            <el-option :label="`🇬🇧 GBP (${t('viewsCore.currencyNames.GBP')})`" value="GBP" />
           </el-select>
         </div>
 
@@ -95,7 +95,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useI18n } from 'vue-i18n'
+import { useI18n } from '@/composables/useI18n'
 import { ElMessage } from 'element-plus'
 import { useMarketStore } from '@/stores/market'
 import { isMobileMode } from '@/utils/http'

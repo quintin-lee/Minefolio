@@ -3,14 +3,23 @@
     <!-- 筛选 -->
     <div class="filter-panel">
       <el-form :inline="true" :model="filters" class="premium-filters">
-        <el-form-item label="资产">
-          <el-select v-model="filters.asset_id" placeholder="全部" clearable class="filter-select">
+        <el-form-item :label="t('viewsCore.auditLogsAsset')">
+          <el-select
+            v-model="filters.asset_id"
+            :placeholder="t('viewsCore.commonAll')"
+            clearable
+            class="filter-select"
+          >
             <el-option v-for="a in assets" :key="a.id" :label="a.name" :value="String(a.id)" />
           </el-select>
         </el-form-item>
         <el-form-item class="filter-actions">
-          <el-button type="primary" class="search-btn" @click="loadData">查询</el-button>
-          <el-button class="reset-btn" @click="resetFilters">重置</el-button>
+          <el-button type="primary" class="search-btn" @click="loadData">{{
+            t('viewsCore.commonQuery')
+          }}</el-button>
+          <el-button class="reset-btn" @click="resetFilters">{{
+            t('viewsCore.commonReset')
+          }}</el-button>
         </el-form-item>
       </el-form>
     </div>
@@ -26,17 +35,27 @@
           row-class-name="premium-row"
           header-cell-class-name="premium-header"
         >
-          <el-table-column prop="created_at" label="时间" width="170">
+          <el-table-column prop="created_at" :label="t('viewsCore.auditLogsTime')" width="170">
             <template #default="{ row }">
               <span class="mono-text">{{ formatDateTime(row.created_at) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="asset_name" label="资产" min-width="120" show-overflow-tooltip>
+          <el-table-column
+            prop="asset_name"
+            :label="t('viewsCore.auditLogsAsset')"
+            min-width="120"
+            show-overflow-tooltip
+          >
             <template #default="{ row }">
               <span>{{ row.asset_name || '—' }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="delta" label="变动" width="140" align="right">
+          <el-table-column
+            prop="delta"
+            :label="t('viewsCore.auditLogsDelta')"
+            width="140"
+            align="right"
+          >
             <template #default="{ row }">
               <span
                 :class="[
@@ -48,12 +67,17 @@
               </span>
             </template>
           </el-table-column>
-          <el-table-column prop="balance_after" label="变动后余额" width="140" align="right">
+          <el-table-column
+            prop="balance_after"
+            :label="t('viewsCore.auditLogsBalanceAfter')"
+            width="140"
+            align="right"
+          >
             <template #default="{ row }">
               <span class="mono-text mf-amount-mask">{{ formatCurrency(row.balance_after) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="source_type" label="来源" width="120">
+          <el-table-column prop="source_type" :label="t('viewsCore.auditLogsSource')" width="120">
             <template #default="{ row }">
               <el-tag
                 :type="sourceTypeTag(row.source_type)"
@@ -65,12 +89,22 @@
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="source_id" label="关联ID" width="100" align="center">
+          <el-table-column
+            prop="source_id"
+            :label="t('viewsCore.auditLogsSourceId')"
+            width="100"
+            align="center"
+          >
             <template #default="{ row }">
               <span class="mono-text">{{ row.source_id }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="note" label="备注" min-width="150" show-overflow-tooltip>
+          <el-table-column
+            prop="note"
+            :label="t('common.note')"
+            min-width="150"
+            show-overflow-tooltip
+          >
             <template #default="{ row }">
               <span class="muted-text">{{ row.note || '—' }}</span>
             </template>
@@ -81,8 +115,8 @@
               v-else
               compact
               icon="ph:clock-counter-clockwise-duotone"
-              title="暂无资产变动日志"
-              description="资产余额变更或交易结算后会自动记录审计轨迹"
+              :title="t('viewsCore.auditLogsEmptyTitle')"
+              :description="t('viewsCore.auditLogsEmptyDesc')"
             />
           </template>
         </el-table>
@@ -112,6 +146,9 @@ import { formatCurrency } from '@/utils/format'
 import EmptyState from '@/components/EmptyState.vue'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 import type { AssetBalanceLog, Asset } from '@/types'
+import { useI18n } from '@/composables/useI18n'
+
+const { t } = useI18n()
 
 const logs = ref<AssetBalanceLog[]>([])
 const assets = ref<Asset[]>([])
@@ -123,19 +160,20 @@ const total = ref(0)
 
 const sourceTypeMap: Record<
   string,
-  { label: string; tag: 'success' | 'warning' | 'info' | 'danger' }
+  { labelKey: string; tag: 'success' | 'warning' | 'info' | 'danger' }
 > = {
-  daily_expense: { label: '日常收支', tag: 'danger' },
-  transaction: { label: '交易', tag: 'info' },
-  manual_adjust: { label: '手动调整', tag: 'warning' },
-  transfer: { label: '转账', tag: 'success' },
+  daily_expense: { labelKey: 'viewsCore.auditLogsSources.daily_expense', tag: 'danger' },
+  transaction: { labelKey: 'viewsCore.auditLogsSources.transaction', tag: 'info' },
+  manual_adjust: { labelKey: 'viewsCore.auditLogsSources.manual_adjust', tag: 'warning' },
+  transfer: { labelKey: 'viewsCore.auditLogsSources.transfer', tag: 'success' },
 }
 
-function sourceTypeLabel(t: string) {
-  return sourceTypeMap[t]?.label || t
+function sourceTypeLabel(srcType: string) {
+  const entry = sourceTypeMap[srcType]
+  return entry ? t(entry.labelKey) : srcType
 }
-function sourceTypeTag(t: string): 'success' | 'warning' | 'info' | 'danger' {
-  return sourceTypeMap[t]?.tag || 'info'
+function sourceTypeTag(srcType: string): 'success' | 'warning' | 'info' | 'danger' {
+  return sourceTypeMap[srcType]?.tag || 'info'
 }
 function formatDateTime(s: string) {
   return s ? s.replace('T', ' ').slice(0, 16) : '—'
@@ -156,7 +194,7 @@ async function loadData() {
   } catch (e) {
     if (reqId === loadReqSeq) {
       console.error('[AuditLogs] loadData failed:', e)
-      ElMessage.error('加载审计日志失败')
+      ElMessage.error(t('viewsCore.auditLogsLoadFailed'))
     }
   } finally {
     if (reqId === loadReqSeq) {

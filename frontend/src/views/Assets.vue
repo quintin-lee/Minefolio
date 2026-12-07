@@ -3,7 +3,7 @@
     <PageHeader>
       <template #actions>
         <el-button plain class="action-btn" @click="openAccountDialog()">
-          <el-icon><Wallet /></el-icon> 账户
+          <el-icon><Wallet /></el-icon> {{ t('viewsCore.assetsPage.accountsBtn') }}
         </el-button>
         <el-button
           v-if="allActiveAccounts.length > 0"
@@ -11,7 +11,7 @@
           class="action-btn"
           @click="openReconcileDialog()"
         >
-          <el-icon><Finished /></el-icon> 余额对账
+          <el-icon><Finished /></el-icon> {{ t('viewsCore.assetsPage.reconcileBtn') }}
         </el-button>
         <el-button
           type="success"
@@ -21,10 +21,14 @@
           @click="handleSyncAll"
         >
           <el-icon><Refresh /></el-icon>
-          {{ syncAllTask.running.value ? `同步行情 ${syncAllTask.progress.value}%` : '同步行情' }}
+          {{
+            syncAllTask.running.value
+              ? t('viewsCore.assetsPage.syncingPct', { progress: syncAllTask.progress.value })
+              : t('viewsCore.assetsPage.syncBtn')
+          }}
         </el-button>
         <el-button type="primary" class="action-btn" @click="openDialog()">
-          <el-icon><Plus /></el-icon> 新增资产
+          <el-icon><Plus /></el-icon> {{ t('assets.addAsset') }}
         </el-button>
       </template>
     </PageHeader>
@@ -32,17 +36,17 @@
     <!-- 总资产概览 -->
     <div class="summary-grid-3 asset-summary">
       <SummaryCard
-        label="总资产"
+        :label="t('dashboard.totalAssets')"
         :value="formatCurrency(totalAssets)"
         :type="totalAssets > 0 ? 'asset' : 'neutral'"
       />
       <SummaryCard
-        label="总负债"
+        :label="t('dashboard.totalLiabilities')"
         :value="formatCurrency(totalLiabilities)"
         :type="Math.abs(totalLiabilities) > 0 ? 'liability' : 'neutral'"
       />
       <SummaryCard
-        label="净资产"
+        :label="t('dashboard.netWorth')"
         :value="formatCurrency(netWorth)"
         :type="netWorth > 0 ? 'asset' : netWorth < 0 ? 'expense' : 'neutral'"
       />
@@ -55,10 +59,12 @@
         <div v-else-if="groupedAccounts.length === 0" class="empty-state">
           <EmptyState
             icon="ph:wallet-duotone"
-            title="暂无资产账户"
-            description="先添加一个现金、银行卡或投资账户，开始追踪你的净资产变化"
+            :title="t('viewsCore.assetsPage.emptyTitle')"
+            :description="t('viewsCore.assetsPage.emptyDesc')"
           >
-            <el-button type="primary" :icon="Plus" @click="openDialog()">新增资产</el-button>
+            <el-button type="primary" :icon="Plus" @click="openDialog()">{{
+              t('assets.addAsset')
+            }}</el-button>
           </EmptyState>
         </div>
         <div
@@ -76,11 +82,15 @@
                 <span v-if="group.institution" class="institution-tag">{{
                   group.institution
                 }}</span>
-                <el-tag v-if="group.archived" size="small" type="info">已归档</el-tag>
+                <el-tag v-if="group.archived" size="small" type="info">{{
+                  t('viewsCore.assetsPage.archivedTag')
+                }}</el-tag>
               </div>
             </div>
             <div class="group-meta">
-              <span class="group-count">{{ group.assets.length }} 项资产</span>
+              <span class="group-count">{{
+                t('viewsCore.assetsPage.assetCount', { count: group.assets.length })
+              }}</span>
               <span v-if="group.subtotalCny !== 0" class="group-subtotal mono-amount"
                 >≈ ¥{{
                   group.subtotalCny.toLocaleString('zh-CN', {
@@ -89,7 +99,11 @@
                   })
                 }}</span
               >
-              <el-tooltip v-if="group.editable && group.account" content="余额对账" placement="top">
+              <el-tooltip
+                v-if="group.editable && group.account"
+                :content="t('viewsCore.assetsPage.reconcileBtn')"
+                placement="top"
+              >
                 <el-button
                   class="group-edit"
                   type="success"
@@ -98,7 +112,11 @@
                   @click.stop="openReconcileDialog(group.account)"
                 />
               </el-tooltip>
-              <el-tooltip v-if="group.editable" content="编辑账户" placement="top">
+              <el-tooltip
+                v-if="group.editable"
+                :content="t('viewsCore.assetsPage.editAccountTip')"
+                placement="top"
+              >
                 <el-button
                   class="group-edit"
                   type="primary"
@@ -129,21 +147,30 @@
                   <span class="asset-name">{{ a.name }}</span>
                   <span v-if="a.symbol" class="asset-symbol-sub">
                     <el-tag size="small" effect="plain" class="symbol-tag">{{ a.symbol }}</el-tag>
-                    <span v-if="a.last_sync_at" class="last-sync-time"
-                      >同步于 {{ a.last_sync_at.slice(5, 16) }}</span
-                    >
+                    <span v-if="a.last_sync_at" class="last-sync-time">{{
+                      t('viewsCore.assetsPage.syncedAt', { time: a.last_sync_at.slice(5, 16) })
+                    }}</span>
                   </span>
                   <span
                     v-if="hasInvestmentAssets && isInvestmentType(a.asset_type)"
                     class="asset-sub-meta mf-amount-mask"
                   >
-                    {{ Number(a.quantity ?? 0).toFixed(2) }} 份 · 总成本
+                    {{
+                      t('viewsCore.assetsPage.sharesTotalCost', {
+                        qty: Number(a.quantity ?? 0).toFixed(2),
+                      })
+                    }}
                     {{ formatCurrency(Number(a.cost_basis ?? 0), a.currency)
-                    }}<template v-if="Number(a.quantity ?? 0) > 0"
-                      >（单价
-                      {{ (Number(a.cost_basis ?? 0) / Number(a.quantity)).toFixed(4) }}）</template
-                    >
-                    · 净值 {{ Number(a.net_value ?? 0).toFixed(4) }}
+                    }}<template v-if="Number(a.quantity ?? 0) > 0">{{
+                      t('viewsCore.assetsPage.unitCostWrap', {
+                        unitCost: (Number(a.cost_basis ?? 0) / Number(a.quantity)).toFixed(4),
+                      })
+                    }}</template>
+                    {{
+                      t('viewsCore.assetsPage.netValueInline', {
+                        nav: Number(a.net_value ?? 0).toFixed(4),
+                      })
+                    }}
                   </span>
                 </div>
               </div>
@@ -163,7 +190,11 @@
                 </span>
               </div>
               <div class="row-actions">
-                <el-tooltip v-if="a.symbol" content="同步最新行情" placement="top">
+                <el-tooltip
+                  v-if="a.symbol"
+                  :content="t('viewsCore.assetsPage.syncLatestTip')"
+                  placement="top"
+                >
                   <el-button
                     link
                     type="success"
@@ -175,7 +206,7 @@
                 </el-tooltip>
                 <el-tooltip
                   v-if="a.symbol || isInvestmentType(a.asset_type)"
-                  content="查看净值走势"
+                  :content="t('viewsCore.assetsPage.historyChartTip')"
                   placement="top"
                 >
                   <el-button
@@ -186,10 +217,10 @@
                     @click="openHistoryChart(a)"
                   />
                 </el-tooltip>
-                <el-tooltip content="编辑" placement="top">
+                <el-tooltip :content="t('common.edit')" placement="top">
                   <el-button link type="primary" size="small" :icon="Edit" @click="openDialog(a)" />
                 </el-tooltip>
-                <el-tooltip content="删除" placement="top">
+                <el-tooltip :content="t('common.delete')" placement="top">
                   <el-button
                     link
                     type="danger"
@@ -200,7 +231,9 @@
                 </el-tooltip>
               </div>
             </div>
-            <div v-if="group.assets.length === 0" class="group-empty">暂无资产</div>
+            <div v-if="group.assets.length === 0" class="group-empty">
+              {{ t('viewsCore.assetsPage.noAssetsInGroup') }}
+            </div>
           </div>
         </div>
         <el-button
@@ -209,7 +242,7 @@
           plain
           @click="openAccountDialog()"
         >
-          <el-icon><Wallet /></el-icon> 新建账户
+          <el-icon><Wallet /></el-icon> {{ t('viewsCore.assetsPage.newAccountBtn') }}
         </el-button>
       </div>
       <div v-if="accountTotal > 0" class="pagination-bar">
@@ -244,7 +277,7 @@
     <!-- 净值走势图对话框 -->
     <el-dialog
       v-model="historyDialogVisible"
-      title="净值/价格历史走势"
+      :title="t('viewsCore.assetsPage.historyDialogTitle')"
       width="680px"
       class="premium-dialog"
       destroy-on-close
@@ -276,6 +309,9 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useI18n } from '@/composables/useI18n'
+
+const { t } = useI18n()
 import {
   ArrowDown,
   ArrowUp,
