@@ -11,7 +11,9 @@ derive_tx_directions(const ledger_tx_t* tx,
     *out_dir = (ttype && ttype->stat_dir) ? ttype->stat_dir : "in";
     *out_ldir = (tx->linked_asset_id > 0 && ttype && ttype->linked_dir) ? ttype->linked_dir : "";
     *out_src_type = (tx->type == LEDGER_TX_DEPOSIT || tx->type == LEDGER_TX_TRANSFER_IN ||
-                     tx->type == LEDGER_TX_INTEREST || tx->type == LEDGER_TX_DIVIDEND)
+                     tx->type == LEDGER_TX_INTEREST || tx->type == LEDGER_TX_DIVIDEND ||
+                     tx->type == LEDGER_TX_SPLIT || tx->type == LEDGER_TX_STOCK_DIVIDEND ||
+                     tx->type == LEDGER_TX_DRIP)
                         ? "income"
                         : "expense";
 }
@@ -20,6 +22,7 @@ derive_tx_directions(const ledger_tx_t* tx,
  * @brief 计算应施加到关联资金账户的余额变动（forward delta）
  *
  * 买入时资金账户被扣减（-amount），卖出时入账（+amount）；
+ * 公司行动（拆股/合股/送股/DRIP）不直接扣减外部资金账户；
  * 其他类型沿用 tx_delta_m / tx_effective_ldelta_m 的通用规则。
  *
  * @param tx_type  交易类型枚举
@@ -33,6 +36,10 @@ money_t
 ledger_internal_compute_linked_delta(
     ledger_tx_type_t tx_type, const char* type_str, money_t amount, price_t price, quantity_t qty)
 {
+    if (ledger_tx_type_is_corporate_action(tx_type) ||
+        (type_str && ledger_tx_type_is_corporate_action(ledger_tx_type_from_str(type_str)))) {
+        return money_zero(amount.currency);
+    }
     if (tx_type == LEDGER_TX_BUY || (type_str && strcmp(type_str, "buy") == 0)) {
         return money_neg(amount);
     }

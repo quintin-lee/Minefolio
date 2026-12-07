@@ -15,14 +15,16 @@ import {
 import { maskAmountText } from '@/stores/display-settings'
 import { findCategoryPath, prepareCategoryTree } from '@/utils/category-tree'
 import { exportChartCsv } from '@/utils/chart-export'
-import type {
-  Asset,
-  Category,
-  Direction,
-  Transaction,
-  TransactionInput,
-  TransactionMonthly,
-} from '@/types'
+import {
+  TRANSACTION_TYPES,
+  allowsZeroAmountType,
+  getTransactionTypeOption,
+  isCorporateActionType,
+  isInvestmentPositionType,
+  isTradingType,
+  type TransactionTypeOption,
+} from '@/utils/transaction-types'
+import type { Asset, Category, Transaction, TransactionInput, TransactionMonthly } from '@/types'
 
 export const CURRENCY_OPTIONS = [
   'CNY',
@@ -38,27 +40,7 @@ export const CURRENCY_OPTIONS = [
   'CAD',
 ] as const
 
-export interface TransactionTypeOption {
-  value: Transaction['transaction_type']
-  label: string
-  direction: Direction
-  isTrading: boolean
-  tagType: 'success' | 'warning' | 'danger' | 'info' | 'primary'
-}
-
-// 单源类型注册表：与后端 TX_TYPES 保持同序同步
-export const TRANSACTION_TYPES: TransactionTypeOption[] = [
-  { value: 'deposit', label: '存入', direction: 'in', isTrading: false, tagType: 'success' },
-  { value: 'withdrawal', label: '取出', direction: 'out', isTrading: false, tagType: 'danger' },
-  { value: 'buy', label: '买入', direction: 'out', isTrading: true, tagType: 'primary' },
-  { value: 'sell', label: '卖出', direction: 'in', isTrading: true, tagType: 'warning' },
-  { value: 'transfer_in', label: '转入', direction: 'in', isTrading: false, tagType: 'success' },
-  { value: 'transfer_out', label: '转出', direction: 'out', isTrading: false, tagType: 'danger' },
-  { value: 'fee', label: '手续费', direction: 'out', isTrading: false, tagType: 'info' },
-  { value: 'income', label: '收益', direction: 'in', isTrading: false, tagType: 'success' },
-  { value: 'loss', label: '亏损', direction: 'out', isTrading: false, tagType: 'danger' },
-  { value: 'interest', label: '利息', direction: 'in', isTrading: false, tagType: 'success' },
-]
+export { TRANSACTION_TYPES, type TransactionTypeOption }
 
 export interface TransactionFormState {
   asset_id: number | null
@@ -139,8 +121,20 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
     asset_id: [{ required: true, message: '请选择资产账户' }],
     transaction_type: [{ required: true, message: '请选择交易类型' }],
     amount: [
-      { required: true, message: '请输入交易金额' },
-      { type: 'number', min: 0.01, message: '交易金额必须大于零' },
+      {
+        validator: (_rule: unknown, value: unknown, callback: (err?: Error) => void) => {
+          if (allowsZeroAmountType(form.transaction_type)) {
+            callback()
+            return
+          }
+          const n = Number(value)
+          if (!Number.isFinite(n) || n <= 0) {
+            callback(new Error('交易金额必须大于零'))
+            return
+          }
+          callback()
+        },
+      },
     ],
     transaction_date: [{ required: true, message: '请选择交易日期' }],
   }
@@ -152,18 +146,19 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
   const monthlyOutflows = computed(() => monthlyStats.value.outflows)
   const monthlyCount = computed(() => monthlyStats.value.count)
 
-  const typeOption = (t: string) => TRANSACTION_TYPES.find((x) => x.value === t)
+  const typeOption = (t: string) => getTransactionTypeOption(t)
   const isIncomeType = (t: string) => typeOption(t)?.direction === 'in'
-  const isTradingType = (t: string) => typeOption(t)?.isTrading ?? false
   const typeLabel = (t: string) => typeOption(t)?.label || t
   const typeTag = (t: string): 'success' | 'warning' | 'danger' | 'info' | 'primary' =>
     typeOption(t)?.tagType || 'info'
 
   function calculateAmount() {
-    if (isTradingType(form.transaction_type)) {
+    if (isTradingType(form.transaction_type) || form.transaction_type === 'drip') {
       const q = Number(form.quantity) || 0
       const p = Number(form.price_per_unit) || 0
       form.amount = q > 0 && p > 0 ? Number((q * p).toFixed(2)) : 0
+    } else if (allowsZeroAmountType(form.transaction_type)) {
+      form.amount = 0
     }
   }
 
@@ -213,7 +208,7 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
   }
 
   const selectableTargetAssets = computed(() => {
-    if (isTradingType(form.transaction_type)) {
+    if (isInvestmentPositionType(form.transaction_type)) {
       return assets.value.filter(isInvestmentAsset)
     }
     return assets.value
@@ -234,7 +229,7 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
 
   function targetAssetOptionLabel(a: Asset): string {
     const valText = maskAmountText(formatCurrency(a.current_value, a.currency))
-    if (isTradingType(form.transaction_type)) {
+    if (isInvestmentPositionType(form.transaction_type)) {
       const qty = Number(a.quantity || 0)
       const suffix =
         form.transaction_type === 'sell' && !editingId.value && qty <= 0
@@ -257,7 +252,7 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
   }
 
   function onTransactionTypeChange(type: string) {
-    if (!isTradingType(type)) {
+    if (!isInvestmentPositionType(type)) {
       form.quantity = 0
       form.price_per_unit = 0
       form.fee = 0
@@ -267,13 +262,21 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
     if (type !== 'buy') {
       form.is_opening = false
     }
+    if (isCorporateActionType(type)) {
+      form.linked_asset_id = null
+      if (allowsZeroAmountType(type)) {
+        form.amount = 0
+        form.price_per_unit = 0
+        form.fee = 0
+      }
+    }
     if (form.asset_id !== null) {
       const selectedTarget = assets.value.find((a) => a.id === form.asset_id)
       if (selectedTarget && !isInvestmentAsset(selectedTarget)) {
         form.asset_id = null
       }
     }
-    if (form.linked_asset_id !== null) {
+    if (!isCorporateActionType(type) && form.linked_asset_id !== null) {
       const selectedLinked = assets.value.find((a) => a.id === form.linked_asset_id)
       if (selectedLinked && isInvestmentAsset(selectedLinked)) {
         form.linked_asset_id = null
@@ -291,23 +294,42 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
     }
   }
 
-  function nextStep() {
-    if (!form.transaction_type) {
-      ElMessage.warning('请选择交易类型')
-      return
+  function validateStepZeroFields(): string | null {
+    const t = form.transaction_type
+    if (!t) return '请选择交易类型'
+    if (t === 'split' || t === 'reverse_split') {
+      if (!form.quantity || form.quantity <= 1) {
+        return t === 'split' ? '拆股比例必须大于 1' : '合股比例必须大于 1'
+      }
+      return null
     }
-    if (isTradingType(form.transaction_type)) {
+    if (t === 'stock_dividend') {
+      if (!form.quantity || form.quantity <= 0) {
+        return '请输入大于 0 的获配新增股数'
+      }
+      return null
+    }
+    if (isTradingType(t) || t === 'drip') {
       if (
         !form.quantity ||
         form.quantity <= 0 ||
         !form.price_per_unit ||
         form.price_per_unit <= 0
       ) {
-        ElMessage.warning('请填写完整的单价和数量')
-        return
+        return '请填写完整的单价和数量'
       }
-    } else if (!form.amount || form.amount <= 0) {
-      ElMessage.warning('请填写交易金额')
+      return null
+    }
+    if (!form.amount || form.amount <= 0) {
+      return '请填写交易金额'
+    }
+    return null
+  }
+
+  function nextStep() {
+    const err = validateStepZeroFields()
+    if (err) {
+      ElMessage.warning(err)
       return
     }
     step.value = 1
@@ -432,7 +454,7 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
     nextTick(() => {
       isHydratingForm = false
     })
-    if (txn && isTradingType(form.transaction_type) && form.asset_id !== null) {
+    if (txn && isInvestmentPositionType(form.transaction_type) && form.asset_id !== null) {
       const selectedTarget = assets.value.find((a) => a.id === form.asset_id)
       if (selectedTarget && !isInvestmentAsset(selectedTarget)) {
         form.asset_id = null
@@ -443,18 +465,20 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
   }
 
   function buildTransactionPayload(): TransactionInput {
+    const isCorp = isCorporateActionType(form.transaction_type)
+    const zeroAmt = allowsZeroAmountType(form.transaction_type)
     const payload: TransactionInput = {
       asset_id: Number(form.asset_id),
       transaction_type: form.transaction_type,
-      amount: Number(form.amount),
+      amount: zeroAmt ? 0 : Number(form.amount),
       transaction_date: form.transaction_date,
     }
     if (form.currency) payload.currency = form.currency
     if (form.category_id) payload.category_id = Number(form.category_id)
-    if (form.linked_asset_id) payload.linked_asset_id = Number(form.linked_asset_id)
+    if (!isCorp && form.linked_asset_id) payload.linked_asset_id = Number(form.linked_asset_id)
     if (form.quantity) payload.quantity = Number(form.quantity)
-    if (form.price_per_unit) payload.price_per_unit = Number(form.price_per_unit)
-    if (form.fee) payload.fee = Number(form.fee)
+    if (!zeroAmt && form.price_per_unit) payload.price_per_unit = Number(form.price_per_unit)
+    if (!zeroAmt && form.fee) payload.fee = Number(form.fee)
     if (form.note) payload.note = form.note
     if (form.transaction_type === 'buy') payload.is_opening = Boolean(form.is_opening)
     return payload
@@ -462,25 +486,20 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
 
   async function submitTransactionForm(formEl: any) {
     if (!formEl || saving.value) return
-    if (
-      !form.asset_id ||
-      !form.transaction_type ||
-      !form.amount ||
-      form.amount <= 0 ||
-      !form.transaction_date
-    ) {
-      ElMessage.error('请填写完整的交易信息')
+    const stepErr = validateStepZeroFields()
+    if (!form.asset_id || !form.transaction_date || stepErr) {
+      ElMessage.error(stepErr || '请填写完整的交易信息')
       return
     }
-    if (isTradingType(form.transaction_type)) {
+    if (isInvestmentPositionType(form.transaction_type)) {
       const targetAsset = assets.value.find((a) => a.id === Number(form.asset_id))
       if (targetAsset && !isInvestmentAsset(targetAsset)) {
         ElMessage.warning(
-          '买入/卖出交易的标的资产必须为股票、基金、债券或加密货币，不可选择资金账户',
+          '投资交易与公司行动的标的资产必须为股票、基金、债券或加密货币，不可选择资金账户',
         )
         return
       }
-      if (form.linked_asset_id) {
+      if (!isCorporateActionType(form.transaction_type) && form.linked_asset_id) {
         const linkedAsset = assets.value.find((a) => a.id === Number(form.linked_asset_id))
         if (linkedAsset && isInvestmentAsset(linkedAsset)) {
           ElMessage.warning('资金扣款/回流账户不能选择投资标的资产')

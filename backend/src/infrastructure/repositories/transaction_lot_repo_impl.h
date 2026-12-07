@@ -32,6 +32,12 @@ int tx_lots_delete_by_asset(csilk_db_pool_t* pool, int64_t user_id, int64_t asse
 
 int tx_lots_delete_by_buy_tx(csilk_db_pool_t* pool, int64_t user_id, int64_t buy_tx_id);
 
+int tx_lots_scale_by_asset(csilk_db_pool_t* pool,
+                           int64_t          user_id,
+                           int64_t          asset_id,
+                           decimal_t        ratio,
+                           bool             is_reverse);
+
 char* tx_lots_serialize_open_json(csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id);
 
 #ifdef __cplusplus

@@ -206,6 +206,7 @@ portfolio_usecase_rebuild_asset_daily_pnl(
                    : NULL;
 
     quantity_t net_traded_qty = quantity_zero();
+    decimal_t  cum_split_factor = decimal_one();
     if (trade_rows && ev_cnt > 0 && events) {
         for (size_t i = 0; i < ev_cnt; i++) {
             const csilk_json_t* r = csilk_json_array_get(trade_rows, i);
@@ -227,10 +228,43 @@ portfolio_usecase_rebuild_asset_daily_pnl(
             events[i].is_opening = (db_get_int(r, "is_opening") != 0);
             portfolio_internal_normalize_trade_event_currency(pool, &events[i], asset_cur);
 
-            if (tp && strcmp(tp, "buy") == 0) {
+            if (tp && (strcmp(tp, "buy") == 0 || strcmp(tp, "drip") == 0 ||
+                       strcmp(tp, "stock_dividend") == 0)) {
                 quantity_add(net_traded_qty, events[i].quantity, &net_traded_qty);
             } else if (tp && strcmp(tp, "sell") == 0) {
                 quantity_sub(net_traded_qty, events[i].quantity, &net_traded_qty);
+            } else if (tp &&
+                       (strcmp(tp, "split") == 0 || strcmp(tp, "reverse_split") == 0) &&
+                       decimal_cmp(events[i].quantity.units, decimal_one()) > 0) {
+                bool      is_rev = (strcmp(tp, "reverse_split") == 0);
+                decimal_t nq = decimal_zero();
+                decimal_t nf = decimal_zero();
+                decimal_t tmp = decimal_zero();
+                if (is_rev) {
+                    if (decimal_div(net_traded_qty.units,
+                                    events[i].quantity.units,
+                                    8,
+                                    ROUND_HALF_UP,
+                                    &nq) == DECIMAL_OK) {
+                        net_traded_qty = quantity_from_decimal(nq);
+                    }
+                    if (decimal_div(
+                            cum_split_factor, events[i].quantity.units, 8, ROUND_HALF_UP, &nf) ==
+                        DECIMAL_OK) {
+                        cum_split_factor = nf;
+                    }
+                } else {
+                    if (decimal_mul(net_traded_qty.units, events[i].quantity.units, &tmp) ==
+                            DECIMAL_OK &&
+                        decimal_round(tmp, 8, ROUND_HALF_UP, &nq) == DECIMAL_OK) {
+                        net_traded_qty = quantity_from_decimal(nq);
+                    }
+                    if (decimal_mul(cum_split_factor, events[i].quantity.units, &tmp) ==
+                            DECIMAL_OK &&
+                        decimal_round(tmp, 8, ROUND_HALF_UP, &nf) == DECIMAL_OK) {
+                        cum_split_factor = nf;
+                    }
+                }
             }
         }
     }
@@ -242,6 +276,13 @@ portfolio_usecase_rebuild_asset_daily_pnl(
     if (quantity_sub(curr_asset_qty, net_traded_qty, &opening_qty) != DECIMAL_OK ||
         quantity_is_negative(opening_qty)) {
         opening_qty = quantity_zero();
+    } else if (quantity_is_positive(opening_qty) && decimal_is_positive(cum_split_factor) &&
+               decimal_cmp(cum_split_factor, decimal_one()) != 0) {
+        decimal_t unscaled = decimal_zero();
+        if (decimal_div(opening_qty.units, cum_split_factor, 8, ROUND_HALF_UP, &unscaled) ==
+            DECIMAL_OK) {
+            opening_qty = quantity_from_decimal(unscaled);
+        }
     }
 
     size_t                      px_cnt = price_rows ? csilk_json_array_size(price_rows) : 0;

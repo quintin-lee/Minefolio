@@ -177,6 +177,9 @@ const LEGACY_INCOME_TX_TYPES = new Set([
   'interest',
   'sell',
   'dividend',
+  'split',
+  'stock_dividend',
+  'drip',
 ])
 
 /**

@@ -109,6 +109,55 @@ replay_position_transactions(csilk_db_pool_t* pool,
             if (money_add(*cum_realized, real_pnl, cum_realized) != DECIMAL_OK) {
                 return -1;
             }
+        } else if (type && (strcmp(type, "split") == 0 || strcmp(type, "reverse_split") == 0)) {
+            bool is_rev = (strcmp(type, "reverse_split") == 0);
+            if (ledger_calc_split_position(*curr_qty,
+                                           *curr_cost,
+                                           *latest_price,
+                                           q.units,
+                                           is_rev,
+                                           curr_qty,
+                                           curr_cost,
+                                           latest_price) != 0) {
+                return -1;
+            }
+            if (is_fifo &&
+                tx_lots_scale_by_asset(pool, user_id, asset_id, q.units, is_rev) != 0) {
+                return -1;
+            }
+        } else if (type && strcmp(type, "stock_dividend") == 0) {
+            if (ledger_calc_stock_dividend_position(
+                    *curr_qty, *curr_cost, *latest_price, q, curr_qty, curr_cost, latest_price) !=
+                0) {
+                return -1;
+            }
+            if (is_fifo && tx_lot_create(pool,
+                                         user_id,
+                                         asset_id,
+                                         tx_id,
+                                         tx_date,
+                                         q,
+                                         price_zero(cur),
+                                         money_zero(cur)) <= 0) {
+                return -1;
+            }
+            if (!decimal_is_positive(latest_price->unit_price) && decimal_is_positive(p.unit_price)) {
+                *latest_price = p;
+            }
+        } else if (type && strcmp(type, "drip") == 0) {
+            money_t drip_amt = db_get_money(r, "amount", cur);
+            if (ledger_calc_drip_position(
+                    *curr_qty, *curr_cost, q, p, drip_amt, f, curr_qty, curr_cost) != 0) {
+                return -1;
+            }
+            if (is_fifo &&
+                ledger_internal_create_buy_lot(
+                    pool, user_id, asset_id, tx_id, tx_date, drip_amt, p, q, f) <= 0) {
+                return -1;
+            }
+            if (!decimal_is_zero(p.unit_price)) {
+                *latest_price = p;
+            }
         }
     }
     return 0;
@@ -236,7 +285,7 @@ ledger_rebuild_position_ex(csilk_db_pool_t*         pool,
             pool,
             "SELECT id, transaction_type, amount, price_per_unit, quantity, fee, transaction_date "
             "FROM transactions WHERE asset_id=? AND transaction_type IN ('buy', "
-            "'sell') "
+            "'sell', 'split', 'reverse_split', 'stock_dividend', 'drip') "
             "AND (transaction_date > ? OR (transaction_date = ? AND id > ?)) "
             "ORDER BY transaction_date ASC, id ASC",
             sub_params);
@@ -252,7 +301,7 @@ ledger_rebuild_position_ex(csilk_db_pool_t*         pool,
             pool,
             "SELECT id, transaction_type, amount, price_per_unit, quantity, fee, transaction_date "
             "FROM transactions WHERE asset_id=? AND transaction_type IN ('buy', "
-            "'sell') "
+            "'sell', 'split', 'reverse_split', 'stock_dividend', 'drip') "
             "ORDER BY transaction_date ASC, id ASC",
             (const char*[]){ast_str, NULL});
     }

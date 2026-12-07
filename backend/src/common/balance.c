@@ -32,6 +32,15 @@ balance_register_hooks(const mf_balance_hooks_t* hooks)
         if (hooks->rebuild_position_ex) {
             s_balance_hooks.rebuild_position_ex = hooks->rebuild_position_ex;
         }
+        if (hooks->calc_split_position) {
+            s_balance_hooks.calc_split_position = hooks->calc_split_position;
+        }
+        if (hooks->calc_stock_dividend_position) {
+            s_balance_hooks.calc_stock_dividend_position = hooks->calc_stock_dividend_position;
+        }
+        if (hooks->calc_drip_position) {
+            s_balance_hooks.calc_drip_position = hooks->calc_drip_position;
+        }
     }
     pthread_mutex_unlock(&s_balance_hooks_lock);
 }
@@ -346,7 +355,8 @@ has_newer_valuation_event(csilk_db_pool_t* pool,
         csilk_json_t* r = csilk_db_query_param_json(
             pool,
             "SELECT 1 FROM transactions "
-            "WHERE asset_id=? AND transaction_type IN ('buy', 'sell') "
+            "WHERE asset_id=? AND transaction_type IN "
+            "('buy', 'sell', 'split', 'reverse_split', 'stock_dividend', 'drip') "
             "AND id != ? AND (transaction_date > ? OR (transaction_date = ? AND id > ?)) "
             "LIMIT 1",
             (const char*[]){aid_str, tid_str, tx_date, tx_date, tid_str, NULL});
@@ -358,12 +368,13 @@ has_newer_valuation_event(csilk_db_pool_t* pool,
             }
         }
     } else {
-        csilk_json_t* r =
-            csilk_db_query_param_json(pool,
-                                      "SELECT 1 FROM transactions "
-                                      "WHERE asset_id=? AND transaction_type IN ('buy', 'sell') "
-                                      "AND transaction_date > ? LIMIT 1",
-                                      (const char*[]){aid_str, tx_date, NULL});
+        csilk_json_t* r = csilk_db_query_param_json(
+            pool,
+            "SELECT 1 FROM transactions "
+            "WHERE asset_id=? AND transaction_type IN "
+            "('buy', 'sell', 'split', 'reverse_split', 'stock_dividend', 'drip') "
+            "AND transaction_date > ? LIMIT 1",
+            (const char*[]){aid_str, tx_date, NULL});
         if (r) {
             size_t n = csilk_json_array_size(r);
             csilk_json_free(r);
@@ -519,8 +530,34 @@ apply_position_fc_dated(csilk_db_pool_t* pool,
         }
         new_net = old_net;
     } else {
-        csilk_json_free(pos);
-        return 0;
+        mf_balance_hooks_t hooks = balance_get_hooks();
+        int                handled = 0;
+        bool               newer_val =
+            (strcmp(type, "drip") == 0) && has_newer_valuation_event(pool, aid_str, tx_date, tx_id);
+        if (balance_apply_corporate_action_hook(&hooks,
+                                                type,
+                                                old_qty,
+                                                old_cost,
+                                                old_net,
+                                                amount,
+                                                fee,
+                                                price,
+                                                qty,
+                                                newer_val,
+                                                &new_qty,
+                                                &new_cost,
+                                                &new_net,
+                                                &handled) != 0) {
+            csilk_json_free(pos);
+            CSILK_LOG_W("apply_position: corporate action %s failed asset_id=%lld",
+                        type,
+                        (long long)asset_id);
+            return -1;
+        }
+        if (!handled) {
+            csilk_json_free(pos);
+            return 0;
+        }
     }
 
     money_t new_val;

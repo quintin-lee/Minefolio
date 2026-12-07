@@ -99,6 +99,51 @@ int ledger_calc_unrealized_pnl(quantity_t qty,
                                money_t    cost_basis,
                                money_t*   out_unrealized_pnl);
 
+/**
+ * @brief 计算拆股/合股后的持仓份额、成本基础与除权单价（128 位定点数无损运算）
+ *
+ * - 拆股 (is_reverse=false)：new_qty = round(prev_qty * ratio, 8)，new_net = round(prev_net / ratio, 8)
+ * - 合股 (is_reverse=true) ：new_qty = round(prev_qty / ratio, 8)，new_net = round(prev_net * ratio, 8)
+ * - 两者总成本基础均保持不变：out_cost = prev_cost；要求 prev_qty > 0 且 ratio > 1。
+ */
+int ledger_calc_split_position(quantity_t  prev_qty,
+                               money_t     prev_cost,
+                               price_t     prev_net,
+                               decimal_t   ratio,
+                               bool        is_reverse,
+                               quantity_t* out_qty,
+                               money_t*    out_cost,
+                               price_t*    out_net);
+
+/**
+ * @brief 计算送股/红股派发后的持仓份额、成本基础与除权单价
+ *
+ * - new_qty = prev_qty + bonus_qty；out_cost = prev_cost（摊薄单位成本）
+ * - 若 prev_qty > 0 且 prev_net > 0，除权单价 new_net = round((prev_net * prev_qty) / new_qty, 8)
+ */
+int ledger_calc_stock_dividend_position(quantity_t  prev_qty,
+                                        money_t     prev_cost,
+                                        price_t     prev_net,
+                                        quantity_t  bonus_qty,
+                                        quantity_t* out_qty,
+                                        money_t*    out_cost,
+                                        price_t*    out_net);
+
+/**
+ * @brief 计算分红再投资 (DRIP) 后的持仓份额与成本基础
+ *
+ * - 若 drip_amount == 0 且 drip_price > 0，自动按 drip_price * drip_qty 推导
+ * - new_qty = prev_qty + drip_qty；new_cost = prev_cost + drip_amount + drip_fee
+ */
+int ledger_calc_drip_position(quantity_t  prev_qty,
+                              money_t     prev_cost,
+                              quantity_t  drip_qty,
+                              price_t     drip_price,
+                              money_t     drip_amount,
+                              money_t     drip_fee,
+                              quantity_t* out_qty,
+                              money_t*    out_cost);
+
 /* =========================================================================
  * 2. 数据库事务操作算子 (Database Transaction Operators)
  * ========================================================================= */

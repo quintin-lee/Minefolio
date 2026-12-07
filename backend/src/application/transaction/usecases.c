@@ -27,7 +27,9 @@ bool
 tx_internal_is_daily_pnl_tx_type(const char* tp)
 {
     return tp && (strcmp(tp, "buy") == 0 || strcmp(tp, "sell") == 0 || strcmp(tp, "income") == 0 ||
-                  strcmp(tp, "dividend") == 0 || strcmp(tp, "interest") == 0);
+                  strcmp(tp, "dividend") == 0 || strcmp(tp, "interest") == 0 ||
+                  strcmp(tp, "split") == 0 || strcmp(tp, "reverse_split") == 0 ||
+                  strcmp(tp, "stock_dividend") == 0 || strcmp(tp, "drip") == 0);
 }
 
 int
@@ -43,7 +45,9 @@ tx_internal_validate_asset_compatibility(void*       pool,
         return 0;
     }
     bool require_investment_target =
-        (strcmp(type, "sell") == 0) || (strcmp(type, "buy") == 0);
+        (strcmp(type, "sell") == 0) || (strcmp(type, "buy") == 0) ||
+        (strcmp(type, "split") == 0) || (strcmp(type, "reverse_split") == 0) ||
+        (strcmp(type, "stock_dividend") == 0) || (strcmp(type, "drip") == 0);
     if (!require_investment_target) {
         return 0;
     }
@@ -140,14 +144,6 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
         }
     }
 
-    if (cmd->asset_id <= 0 || !cmd->type || !money_is_positive(amt_m) || !cmd->date) {
-        out_res->code = 1002;
-        snprintf(out_res->message,
-                 sizeof(out_res->message),
-                 "asset_id、transaction_type、amount、transaction_date 为必填");
-        return -1;
-    }
-
     quantity_t qty_q = quantity_zero();
     if (cmd->quantity_str && cmd->quantity_str[0]) {
         if (quantity_from_string(cmd->quantity_str, &qty_q) != DECIMAL_OK ||
@@ -174,7 +170,27 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
         }
     }
 
-    if (cmd->linked_asset_id > 0 && cmd->linked_asset_id == cmd->asset_id) {
+    ledger_tx_type_t parsed_ltype = ledger_tx_type_from_str(cmd->type);
+    bool             is_corp_action = ledger_tx_type_is_corporate_action(parsed_ltype);
+    bool             allows_zero_amt =
+        (parsed_ltype == LEDGER_TX_SPLIT || parsed_ltype == LEDGER_TX_REVERSE_SPLIT ||
+         parsed_ltype == LEDGER_TX_STOCK_DIVIDEND);
+    if (parsed_ltype == LEDGER_TX_DRIP && money_is_zero(amt_m) &&
+        decimal_is_positive(price_p.unit_price) && quantity_is_positive(qty_q)) {
+        price_times_quantity(price_p, qty_q, &amt_m);
+    }
+
+    if (cmd->asset_id <= 0 || !cmd->type || (!allows_zero_amt && !money_is_positive(amt_m)) ||
+        !cmd->date) {
+        out_res->code = 1002;
+        snprintf(out_res->message,
+                 sizeof(out_res->message),
+                 "asset_id、transaction_type、amount、transaction_date 为必填");
+        return -1;
+    }
+
+    int64_t eff_linked_id = is_corp_action ? 0 : cmd->linked_asset_id;
+    if (eff_linked_id > 0 && eff_linked_id == cmd->asset_id) {
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "关联资金账户不能与投资目标资产相同");
         return -1;
@@ -205,15 +221,15 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
         }
     }
 
-    if (cmd->linked_asset_id > 0) {
-        if (!tx_asset_exists(pool, cmd->user_id, cmd->linked_asset_id)) {
+    if (eff_linked_id > 0) {
+        if (!tx_asset_exists(pool, cmd->user_id, eff_linked_id)) {
             out_res->code = 1002;
             snprintf(out_res->message, sizeof(out_res->message), "关联资金账户无效");
             return -1;
         }
         int64_t linked_ledger_id = 0, linked_acct_id = 0;
         asset_get_ledger_and_account(
-            (csilk_db_pool_t*)pool, cmd->linked_asset_id, &linked_ledger_id, &linked_acct_id);
+            (csilk_db_pool_t*)pool, eff_linked_id, &linked_ledger_id, &linked_acct_id);
         if (cmd->ledger_id > 0 && linked_ledger_id > 0 && linked_ledger_id != cmd->ledger_id) {
             out_res->code = 1002;
             snprintf(out_res->message, sizeof(out_res->message), "关联资金账户不属于当前账本");
@@ -245,7 +261,7 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
                                             cmd->user_id,
                                             cmd->type,
                                             cmd->asset_id,
-                                            cmd->linked_asset_id,
+                                            eff_linked_id,
                                             compat_err,
                                             sizeof(compat_err)) != 0) {
             out_res->code = 1002;
@@ -261,7 +277,7 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
     mf_transaction_t domain_tx = {0};
     domain_tx.user_id = cmd->user_id;
     domain_tx.asset_id = cmd->asset_id;
-    domain_tx.account_id = cmd->linked_asset_id;
+    domain_tx.account_id = eff_linked_id;
     domain_tx.amount = qty_q;
     domain_tx.price = price_p;
     domain_tx.fee = fee_m;
@@ -296,7 +312,7 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
         .user_id = cmd->user_id,
         .ledger_id = cmd->ledger_id,
         .asset_id = cmd->asset_id,
-        .linked_asset_id = cmd->linked_asset_id,
+        .linked_asset_id = eff_linked_id,
         .category_id = cmd->category_id,
         .type = ledger_tx_type_from_str(cmd->type),
         .type_str = cmd->type,

@@ -461,7 +461,8 @@ portfolio_repo_get_asset_all_trades(void* pool, int64_t user_id, int64_t asset_i
                   "FROM transactions t "
                   "WHERE t.user_id = ? AND t.asset_id = ? "
                   "AND (t.parent_tx_id IS NULL OR t.parent_tx_id = 0) "
-                  "AND t.transaction_type IN ('buy','sell','income','dividend','interest') "
+                  "AND t.transaction_type IN ('buy','sell','income','dividend','interest',"
+                  "'split','reverse_split','stock_dividend','drip') "
                   "ORDER BY substr(CAST(t.transaction_date AS TEXT), 1, 10) ASC, t.id ASC");
     mf_sql_bind_i64(&qb, user_id);
     mf_sql_bind_i64(&qb, asset_id);

@@ -46,9 +46,75 @@
           </el-col>
         </el-row>
 
-        <el-row v-if="isTradingType(form.transaction_type)" :gutter="16" class="trading-fields">
+        <el-row
+          v-if="form.transaction_type === 'split' || form.transaction_type === 'reverse_split'"
+          :gutter="16"
+          class="trading-fields"
+        >
+          <el-col :span="24">
+            <el-form-item
+              :label="
+                form.transaction_type === 'split'
+                  ? '拆分比例（例：1 拆 4 填 4）'
+                  : '合并比例（例：10 合 1 填 10）'
+              "
+            >
+              <el-input-number
+                :model-value="form.quantity"
+                :precision="4"
+                :min="1.0001"
+                style="width: 100%"
+                :controls="false"
+                placeholder="例如 2 或 4"
+                @update:model-value="onQtyUpdate"
+              />
+            </el-form-item>
+            <div class="opening-toggle-hint" style="margin-top: -6px; margin-bottom: 10px">
+              {{
+                form.transaction_type === 'split'
+                  ? '持仓份额按比例放大、净值同比例除权下调，总持仓成本保持不变'
+                  : '持仓份额按比例合并缩减、净值同比例上调，总持仓成本保持不变'
+              }}
+            </div>
+          </el-col>
+        </el-row>
+
+        <el-row
+          v-else-if="form.transaction_type === 'stock_dividend'"
+          :gutter="16"
+          class="trading-fields"
+        >
+          <el-col :span="24">
+            <el-form-item :label="`获配新增${quantityUnit ? quantityUnit + '数' : '数量'}`">
+              <el-input-number
+                :model-value="form.quantity"
+                :precision="4"
+                :min="0.0001"
+                style="width: 100%"
+                :controls="false"
+                placeholder="0.0000"
+                @update:model-value="onQtyUpdate"
+              />
+            </el-form-item>
+            <div class="opening-toggle-hint" style="margin-top: -6px; margin-bottom: 10px">
+              送股/红股直接增加持仓份额（零新增成本，自动摊薄单位成本并除权调整净值）
+            </div>
+          </el-col>
+        </el-row>
+
+        <el-row
+          v-else-if="isTradingType(form.transaction_type) || form.transaction_type === 'drip'"
+          :gutter="16"
+          class="trading-fields"
+        >
           <el-col :xs="24" :sm="8">
-            <el-form-item :label="`交易单价 (${quantityUnit ? '元/' + quantityUnit : '单价'})`">
+            <el-form-item
+              :label="
+                form.transaction_type === 'drip'
+                  ? `再投单价 (${quantityUnit ? '元/' + quantityUnit : '单价'})`
+                  : `交易单价 (${quantityUnit ? '元/' + quantityUnit : '单价'})`
+              "
+            >
               <el-input-number
                 :model-value="form.price_per_unit"
                 :precision="4"
@@ -61,7 +127,7 @@
             </el-form-item>
           </el-col>
           <el-col :xs="24" :sm="8">
-            <el-form-item label="交易数量">
+            <el-form-item :label="form.transaction_type === 'drip' ? '再投股数' : '交易数量'">
               <el-input-number
                 :model-value="form.quantity"
                 :precision="4"
@@ -95,7 +161,13 @@
                 margin-bottom: 10px;
               "
             >
-              预计成交总额：{{ formatCurrency(form.amount, form.currency) }}
+              {{ form.transaction_type === 'drip' ? '再投分红金额：' : '预计成交总额：'
+              }}{{ formatCurrency(form.amount, form.currency) }}
+            </div>
+          </el-col>
+          <el-col v-if="form.transaction_type === 'drip'" :span="24">
+            <div class="opening-toggle-hint" style="margin-top: -4px; margin-bottom: 10px">
+              分红自动再投资：增加持仓份额与成本基础，不扣减外部资金账户余额
             </div>
           </el-col>
           <el-col v-if="form.transaction_type === 'buy'" :span="24">
@@ -146,13 +218,13 @@
         <el-row :gutter="16">
           <el-col :xs="24" :sm="14">
             <el-form-item
-              :label="isTradingType(form.transaction_type) ? '投资标的资产' : '资产账户'"
+              :label="isInvestmentPositionType(form.transaction_type) ? '投资标的资产' : '资产账户'"
               prop="asset_id"
             >
               <el-select
                 :model-value="form.asset_id"
                 :placeholder="
-                  isTradingType(form.transaction_type)
+                  isInvestmentPositionType(form.transaction_type)
                     ? '选择投资标的（股票/基金/债券/加密货币）'
                     : '选择资产账户'
                 "
@@ -186,7 +258,7 @@
           </el-col>
         </el-row>
 
-        <el-row :gutter="16">
+        <el-row v-if="!isCorporateActionType(form.transaction_type)" :gutter="16">
           <el-col :span="24">
             <el-form-item :label="linkedAccountLabel" prop="linked_asset_id">
               <el-select
@@ -307,6 +379,7 @@
 import { computed, ref } from 'vue'
 import { assetLabel, formatCurrency } from '@/utils/format'
 import { isOpeningPriceDeviation } from '@/utils/daily-pnl-display'
+import { isCorporateActionType, isInvestmentPositionType } from '@/utils/transaction-types'
 import { maskAmountText } from '@/stores/display-settings'
 import type { TransactionFormState } from '@/composables/useTransactionsPage'
 import type { CategoryCascaderNode } from '@/utils/category-tree'

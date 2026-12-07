@@ -179,6 +179,7 @@ import {
 import { t } from '@/utils/locale'
 import { query, rowsFrom } from '@/db/local'
 import { offlineApi } from '@/utils/offline-http'
+import { TRANSACTION_TYPES } from '@/utils/transaction-types'
 import EmptyState from '@/components/EmptyState.vue'
 import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 import TransactionSheet from '@/components/mobile/TransactionSheet.vue'
@@ -212,18 +213,7 @@ const quickTypeOptions = [
   { label: '收益', value: 'income' },
 ]
 
-const allTransactionTypes = [
-  { value: 'deposit', label: '存入' },
-  { value: 'withdrawal', label: '取出' },
-  { value: 'buy', label: '买入' },
-  { value: 'sell', label: '卖出' },
-  { value: 'transfer_in', label: '转入' },
-  { value: 'transfer_out', label: '转出' },
-  { value: 'fee', label: '手续费' },
-  { value: 'income', label: '收益' },
-  { value: 'loss', label: '亏损' },
-  { value: 'interest', label: '利息' },
-]
+const allTransactionTypes = TRANSACTION_TYPES.map(({ value, label }) => ({ value, label }))
 
 const TYPE_LABEL_MAP: Record<string, string> = Object.fromEntries(
   allTransactionTypes.map((x) => [x.value, x.label]),

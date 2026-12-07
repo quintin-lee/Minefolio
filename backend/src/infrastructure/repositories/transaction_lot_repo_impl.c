@@ -66,11 +66,15 @@ tx_lots_get_open(csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id)
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
     snprintf(ast_str, sizeof(ast_str), "%lld", (long long)asset_id);
 
-    const char* sql = "SELECT id, user_id, asset_id, buy_tx_id, buy_date, original_quantity, "
-                      "remaining_quantity, cost_per_unit, fee_allocated, status "
-                      "FROM transaction_lots "
-                      "WHERE user_id=? AND asset_id=? AND status='open' "
-                      "ORDER BY buy_date ASC, id ASC";
+    const char* sql =
+        "SELECT id, user_id, asset_id, buy_tx_id, buy_date, "
+        "CAST(original_quantity AS TEXT) AS original_quantity, "
+        "CAST(remaining_quantity AS TEXT) AS remaining_quantity, "
+        "CAST(cost_per_unit AS TEXT) AS cost_per_unit, "
+        "CAST(fee_allocated AS TEXT) AS fee_allocated, status "
+        "FROM transaction_lots "
+        "WHERE user_id=? AND asset_id=? AND status='open' "
+        "ORDER BY buy_date ASC, id ASC";
 
     const char* params[] = {uid_str, ast_str, NULL};
     return csilk_db_query_param_json(pool, sql, params);
@@ -152,6 +156,82 @@ tx_lots_delete_by_buy_tx(csilk_db_pool_t* pool, int64_t user_id, int64_t buy_tx_
         return -1;
     }
     csilk_json_free(res);
+    return 0;
+}
+
+int
+tx_lots_scale_by_asset(csilk_db_pool_t* pool,
+                       int64_t          user_id,
+                       int64_t          asset_id,
+                       decimal_t        ratio,
+                       bool             is_reverse)
+{
+    if (!pool || user_id <= 0 || asset_id <= 0 || decimal_cmp(ratio, decimal_one()) <= 0) {
+        return -1;
+    }
+
+    csilk_json_t* lots = tx_lots_get_open(pool, user_id, asset_id);
+    if (!lots) {
+        return -1;
+    }
+    size_t n = csilk_json_array_size(lots);
+    char   uid_str[32];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+
+    for (size_t i = 0; i < n; i++) {
+        const csilk_json_t* lot_obj = csilk_json_array_get(lots, i);
+        int64_t             lot_id = db_get_int(lot_obj, "id");
+        decimal_t           orig = db_get_decimal(lot_obj, "original_quantity");
+        decimal_t           rem = db_get_decimal(lot_obj, "remaining_quantity");
+        decimal_t           cpu = db_get_decimal(lot_obj, "cost_per_unit");
+
+        decimal_t new_orig = decimal_zero();
+        decimal_t new_rem = decimal_zero();
+        decimal_t new_cpu = decimal_zero();
+        decimal_t tmp = decimal_zero();
+
+        if (is_reverse) {
+            if (decimal_div(orig, ratio, 8, ROUND_HALF_UP, &new_orig) != DECIMAL_OK ||
+                decimal_div(rem, ratio, 8, ROUND_HALF_UP, &new_rem) != DECIMAL_OK ||
+                decimal_mul(cpu, ratio, &tmp) != DECIMAL_OK ||
+                decimal_round(tmp, 8, ROUND_HALF_UP, &new_cpu) != DECIMAL_OK) {
+                csilk_json_free(lots);
+                return -1;
+            }
+        } else {
+            if (decimal_mul(orig, ratio, &tmp) != DECIMAL_OK ||
+                decimal_round(tmp, 8, ROUND_HALF_UP, &new_orig) != DECIMAL_OK ||
+                decimal_mul(rem, ratio, &tmp) != DECIMAL_OK ||
+                decimal_round(tmp, 8, ROUND_HALF_UP, &new_rem) != DECIMAL_OK ||
+                decimal_div(cpu, ratio, 8, ROUND_HALF_UP, &new_cpu) != DECIMAL_OK) {
+                csilk_json_free(lots);
+                return -1;
+            }
+        }
+
+        char orig_str[64], rem_str[64], cpu_str[64], lid_str[32];
+        decimal_to_string_fixed(new_orig, 8, orig_str, sizeof(orig_str));
+        decimal_to_string_fixed(new_rem, 8, rem_str, sizeof(rem_str));
+        decimal_to_string_fixed(new_cpu, 8, cpu_str, sizeof(cpu_str));
+        snprintf(lid_str, sizeof(lid_str), "%lld", (long long)lot_id);
+
+        const char*   params[] = {orig_str, rem_str, cpu_str, lid_str, uid_str, NULL};
+        csilk_json_t* upd = csilk_db_query_param_json(
+            pool,
+            "UPDATE transaction_lots SET original_quantity=?, remaining_quantity=?, "
+            "cost_per_unit=? WHERE id=? AND user_id=? RETURNING id",
+            params);
+        if (!upd || csilk_json_array_size(upd) == 0) {
+            if (upd) {
+                csilk_json_free(upd);
+            }
+            csilk_json_free(lots);
+            return -1;
+        }
+        csilk_json_free(upd);
+    }
+
+    csilk_json_free(lots);
     return 0;
 }
 

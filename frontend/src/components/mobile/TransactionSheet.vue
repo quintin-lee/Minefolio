@@ -10,7 +10,7 @@
           <el-option v-for="a in assets" :key="a.id" :label="a.name" :value="Number(a.id)" />
         </el-select>
       </el-form-item>
-      <el-form-item label="关联资产">
+      <el-form-item v-if="!isCorporateActionType(form.transaction_type)" label="关联资产">
         <el-select
           v-model="form.linked_asset_id"
           filterable
@@ -44,7 +44,7 @@
           设为期初补录
         </el-button>
       </el-alert>
-      <el-form-item label="金额">
+      <el-form-item v-if="!allowsZeroAmountType(form.transaction_type)" label="金额">
         <el-input-number
           v-model="form.amount"
           :precision="2"
@@ -64,7 +64,7 @@
           <el-option v-for="c in categories" :key="c.id" :label="c.name" :value="Number(c.id)" />
         </el-select>
       </el-form-item>
-      <el-form-item label="单价">
+      <el-form-item v-if="!allowsZeroAmountType(form.transaction_type)" label="单价">
         <el-input-number
           v-model="form.price_per_unit"
           :precision="4"
@@ -72,10 +72,10 @@
           style="width: 100%"
         />
       </el-form-item>
-      <el-form-item label="数量">
+      <el-form-item :label="quantityFieldLabel">
         <el-input-number v-model="form.quantity" :precision="4" :step="1" style="width: 100%" />
       </el-form-item>
-      <el-form-item label="手续费">
+      <el-form-item v-if="!allowsZeroAmountType(form.transaction_type)" label="手续费">
         <el-input-number v-model="form.fee" :precision="2" :step="1" :min="0" style="width: 100%" />
       </el-form-item>
       <el-form-item label="币种">
@@ -113,6 +113,11 @@ import { ElMessage } from 'element-plus'
 import { offlineApi } from '@/utils/offline-http'
 import { isOpeningPriceDeviation } from '@/utils/daily-pnl-display'
 import { localNow, normalizeDateTime } from '@/utils/format'
+import {
+  TRANSACTION_TYPES,
+  allowsZeroAmountType,
+  isCorporateActionType,
+} from '@/utils/transaction-types'
 import type { Transaction, Asset, Category, TransactionType } from '@/types'
 
 const props = defineProps<{
@@ -128,18 +133,14 @@ const visible = computed({
   set: (v: boolean) => emit('update:modelValue', v),
 })
 const saving = ref(false)
-const typeOptions: { value: TransactionType; label: string }[] = [
-  { value: 'deposit', label: '存入' },
-  { value: 'withdrawal', label: '取出' },
-  { value: 'buy', label: '买入' },
-  { value: 'sell', label: '卖出' },
-  { value: 'transfer_in', label: '转入' },
-  { value: 'transfer_out', label: '转出' },
-  { value: 'fee', label: '手续费' },
-  { value: 'income', label: '收益' },
-  { value: 'loss', label: '亏损' },
-  { value: 'interest', label: '利息' },
-]
+const typeOptions = TRANSACTION_TYPES.map(({ value, label }) => ({ value, label }))
+
+const quantityFieldLabel = computed(() => {
+  if (form.transaction_type === 'split') return '拆分比例 (须 > 1)'
+  if (form.transaction_type === 'reverse_split') return '合并比例 (须 > 1)'
+  if (form.transaction_type === 'stock_dividend') return '获配新增股数'
+  return '数量'
+})
 
 function makeForm() {
   return {
@@ -193,7 +194,26 @@ async function save() {
     ElMessage.warning('请选择资产')
     return
   }
-  if (!form.amount || form.amount <= 0) {
+  const zeroAmt = allowsZeroAmountType(form.transaction_type)
+  if (form.transaction_type === 'split' || form.transaction_type === 'reverse_split') {
+    if (!form.quantity || form.quantity <= 1) {
+      ElMessage.warning('拆股/合股比例必须大于 1')
+      return
+    }
+  } else if (form.transaction_type === 'stock_dividend') {
+    if (!form.quantity || form.quantity <= 0) {
+      ElMessage.warning('请输入大于 0 的获配新增股数')
+      return
+    }
+  } else if (form.transaction_type === 'drip') {
+    if (!form.quantity || form.quantity <= 0 || !form.price_per_unit || form.price_per_unit <= 0) {
+      ElMessage.warning('分红再投请输入有效单价与数量')
+      return
+    }
+    if (!form.amount || form.amount <= 0) {
+      form.amount = Number((form.quantity * form.price_per_unit).toFixed(2))
+    }
+  } else if (!form.amount || form.amount <= 0) {
     ElMessage.warning('请输入有效金额')
     return
   }
@@ -201,17 +221,18 @@ async function save() {
     ElMessage.warning('请选择交易日期')
     return
   }
+  const isCorp = isCorporateActionType(form.transaction_type)
   const payload: Record<string, unknown> = {
     asset_id: form.asset_id,
     transaction_type: form.transaction_type,
-    amount: form.amount,
+    amount: zeroAmt ? 0 : form.amount,
     transaction_date: form.transaction_date,
   }
-  if (form.linked_asset_id != null) payload.linked_asset_id = form.linked_asset_id
+  if (!isCorp && form.linked_asset_id != null) payload.linked_asset_id = form.linked_asset_id
   if (form.category_id != null) payload.category_id = form.category_id
-  if (form.price_per_unit) payload.price_per_unit = form.price_per_unit
+  if (!zeroAmt && form.price_per_unit) payload.price_per_unit = form.price_per_unit
   if (form.quantity) payload.quantity = form.quantity
-  if (form.fee) payload.fee = form.fee
+  if (!zeroAmt && form.fee) payload.fee = form.fee
   if (form.currency) payload.currency = form.currency
   if (form.source_type) payload.source_type = form.source_type
   if (form.transaction_type === 'buy') payload.is_opening = Boolean(form.is_opening)

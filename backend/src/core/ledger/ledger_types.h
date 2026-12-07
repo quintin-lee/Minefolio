@@ -28,10 +28,28 @@ typedef enum {
     LEDGER_TX_INTEREST,     /**< 利息收益 */
     LEDGER_TX_FEE,          /**< 独立手续费/规费 */
     LEDGER_TX_TAX,          /**< 税金支出 */
-    LEDGER_TX_ADJUSTMENT,   /**< 账面核对调整 */
-    LEDGER_TX_LOSS,         /**< 亏损扣减 */
-    LEDGER_TX_UNKNOWN = 99  /**< 未知类型 */
+    LEDGER_TX_ADJUSTMENT,     /**< 账面核对调整 */
+    LEDGER_TX_LOSS,           /**< 亏损扣减 */
+    LEDGER_TX_SPLIT,          /**< 拆股 (按比例放大份额、同比例缩减净值) */
+    LEDGER_TX_REVERSE_SPLIT,  /**< 合股 (按比例缩减份额、同比例放大净值) */
+    LEDGER_TX_STOCK_DIVIDEND, /**< 送股/红股派发 (零成本新增份额) */
+    LEDGER_TX_DRIP,           /**< 分红再投资 (分红自动买入新增份额与成本) */
+    LEDGER_TX_UNKNOWN = 99    /**< 未知类型 */
 } ledger_tx_type_t;
+
+static inline bool
+ledger_tx_type_is_corporate_action(ledger_tx_type_t type)
+{
+    return type == LEDGER_TX_SPLIT || type == LEDGER_TX_REVERSE_SPLIT ||
+           type == LEDGER_TX_STOCK_DIVIDEND || type == LEDGER_TX_DRIP;
+}
+
+static inline bool
+ledger_tx_type_is_position_event(ledger_tx_type_t type)
+{
+    return type == LEDGER_TX_BUY || type == LEDGER_TX_SELL ||
+           ledger_tx_type_is_corporate_action(type);
+}
 
 /**
  * @brief 账本交易事件描述符

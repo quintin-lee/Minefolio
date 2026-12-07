@@ -312,10 +312,25 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
     if (tx->type == LEDGER_TX_UNKNOWN) {
         return -1;
     }
-    if ((tx->type == LEDGER_TX_BUY || tx->type == LEDGER_TX_SELL) &&
+    if ((tx->type == LEDGER_TX_BUY || tx->type == LEDGER_TX_SELL || tx->type == LEDGER_TX_DRIP) &&
         (!quantity_is_positive(tx->quantity) ||
          !decimal_is_positive(tx->price.unit_price))) {
-        CSILK_LOG_W("ledger_apply_tx: buy/sell requires positive quantity and price "
+        CSILK_LOG_W("ledger_apply_tx: buy/sell/drip requires positive quantity and price "
+                    "user_id=%lld asset_id=%lld",
+                    (long long)tx->user_id,
+                    (long long)tx->asset_id);
+        return -1;
+    }
+    if ((tx->type == LEDGER_TX_SPLIT || tx->type == LEDGER_TX_REVERSE_SPLIT) &&
+        decimal_cmp(tx->quantity.units, decimal_one()) <= 0) {
+        CSILK_LOG_W("ledger_apply_tx: split/reverse_split requires ratio > 1 "
+                    "user_id=%lld asset_id=%lld",
+                    (long long)tx->user_id,
+                    (long long)tx->asset_id);
+        return -1;
+    }
+    if (tx->type == LEDGER_TX_STOCK_DIVIDEND && !quantity_is_positive(tx->quantity)) {
+        CSILK_LOG_W("ledger_apply_tx: stock_dividend requires positive quantity "
                     "user_id=%lld asset_id=%lld",
                     (long long)tx->user_id,
                     (long long)tx->asset_id);
@@ -403,8 +418,8 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
         goto fail_rollback;
     }
 
-    // 2. 持仓变更（投资类交易）
-    bool    is_investment_tx = (tx->type == LEDGER_TX_BUY || tx->type == LEDGER_TX_SELL);
+    // 2. 持仓变更（投资类交易与公司行动）
+    bool    is_investment_tx = ledger_tx_type_is_position_event(tx->type);
     money_t pos_delta = money_zero(tx->amount.currency);
 
     if (is_investment_tx) {
@@ -424,24 +439,45 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
             goto fail_rollback;
         }
 
-        // 买入且资产启用 FIFO 时，以资产真实所有者身份新建 unclosed lot
+        // FIFO 资产批次同步：买入/DRIP 建仓，送股建零成本仓，拆股/合股按比例缩放未平仓批次
         int64_t pos_owner_id = tx->user_id;
         bool    is_fifo = false;
-        if (tx->type == LEDGER_TX_BUY &&
-            ledger_internal_resolve_asset_owner(
+        if (ledger_internal_resolve_asset_owner(
                 pool, tx->asset_id, tx->user_id, true, &pos_owner_id, &is_fifo) == 0 &&
             is_fifo) {
-            int64_t lot_id = ledger_internal_create_buy_lot(pool,
-                                                            pos_owner_id,
-                                                            tx->asset_id,
-                                                            tx->id,
-                                                            effective_date,
-                                                            tx->amount,
-                                                            tx->price,
-                                                            tx->quantity,
-                                                            tx->fee);
-            if (lot_id <= 0) {
-                goto fail_rollback;
+            if (tx->type == LEDGER_TX_BUY || tx->type == LEDGER_TX_DRIP) {
+                int64_t lot_id = ledger_internal_create_buy_lot(pool,
+                                                                pos_owner_id,
+                                                                tx->asset_id,
+                                                                tx->id,
+                                                                effective_date,
+                                                                tx->amount,
+                                                                tx->price,
+                                                                tx->quantity,
+                                                                tx->fee);
+                if (lot_id <= 0) {
+                    goto fail_rollback;
+                }
+            } else if (tx->type == LEDGER_TX_STOCK_DIVIDEND) {
+                int64_t lot_id = tx_lot_create(pool,
+                                               pos_owner_id,
+                                               tx->asset_id,
+                                               tx->id,
+                                               effective_date,
+                                               tx->quantity,
+                                               price_zero(tx->amount.currency),
+                                               money_zero(tx->amount.currency));
+                if (lot_id <= 0) {
+                    goto fail_rollback;
+                }
+            } else if (tx->type == LEDGER_TX_SPLIT || tx->type == LEDGER_TX_REVERSE_SPLIT) {
+                if (tx_lots_scale_by_asset(pool,
+                                           pos_owner_id,
+                                           tx->asset_id,
+                                           tx->quantity.units,
+                                           tx->type == LEDGER_TX_REVERSE_SPLIT) != 0) {
+                    goto fail_rollback;
+                }
             }
         }
     }
@@ -583,6 +619,9 @@ ledger_register_balance_hooks(void)
         .calc_sell_position = ledger_calc_sell_position,
         .calc_sell_position_fifo = ledger_calc_sell_position_fifo,
         .rebuild_position_ex = balance_rebuild_position_ex_hook,
+        .calc_split_position = ledger_calc_split_position,
+        .calc_stock_dividend_position = ledger_calc_stock_dividend_position,
+        .calc_drip_position = ledger_calc_drip_position,
     };
     balance_register_hooks(&hooks);
 }

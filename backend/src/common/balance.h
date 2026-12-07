@@ -70,6 +70,35 @@ typedef struct {
                                int64_t          asset_id,
                                int64_t          exclude_tx_id,
                                currency_t*      out_currency);
+
+    /** 计算拆股/合股持仓变化 */
+    int (*calc_split_position)(quantity_t  prev_qty,
+                               money_t     prev_cost,
+                               price_t     prev_net,
+                               decimal_t   ratio,
+                               bool        is_reverse,
+                               quantity_t* out_qty,
+                               money_t*    out_cost,
+                               price_t*    out_net);
+
+    /** 计算送股持仓变化 */
+    int (*calc_stock_dividend_position)(quantity_t  prev_qty,
+                                        money_t     prev_cost,
+                                        price_t     prev_net,
+                                        quantity_t  bonus_qty,
+                                        quantity_t* out_qty,
+                                        money_t*    out_cost,
+                                        price_t*    out_net);
+
+    /** 计算分红再投资 (DRIP) 持仓变化 */
+    int (*calc_drip_position)(quantity_t  prev_qty,
+                              money_t     prev_cost,
+                              quantity_t  drip_qty,
+                              price_t     drip_price,
+                              money_t     drip_amount,
+                              money_t     drip_fee,
+                              quantity_t* out_qty,
+                              money_t*    out_cost);
 } mf_balance_hooks_t;
 
 /**

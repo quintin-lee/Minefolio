@@ -62,7 +62,9 @@ mf_portfolio_rule_apply_trade_events(mf_holding_item_t*                items,
             }
             if (strcmp(ev->type, "buy") != 0 && strcmp(ev->type, "sell") != 0 &&
                 strcmp(ev->type, "income") != 0 && strcmp(ev->type, "dividend") != 0 &&
-                strcmp(ev->type, "interest") != 0 && strcmp(ev->type, "fee") != 0) {
+                strcmp(ev->type, "interest") != 0 && strcmp(ev->type, "fee") != 0 &&
+                strcmp(ev->type, "split") != 0 && strcmp(ev->type, "reverse_split") != 0 &&
+                strcmp(ev->type, "stock_dividend") != 0 && strcmp(ev->type, "drip") != 0) {
                 continue;
             }
 
@@ -176,6 +178,9 @@ mf_portfolio_rule_apply_trade_events(mf_holding_item_t*                items,
                     rc = -1;
                     goto cleanup;
                 }
+            } else if (pnl_acc_apply_corporate_action(acc, ev) != 0) {
+                rc = -1;
+                goto cleanup;
             }
         }
     }
@@ -478,16 +483,7 @@ mf_portfolio_rule_replay_daily_pnl(int64_t                           asset_id,
         while (ei < event_count && events[ei].tx_date[0] &&
                strcmp(events[ei].tx_date, cur_date) == 0) {
             const mf_portfolio_trade_event_t* ev = &events[ei];
-            if (strcmp(ev->type, "buy") == 0) {
-                if (quantity_add(running_qty, ev->quantity, &running_qty) != DECIMAL_OK) {
-                    running_qty = qty_before;
-                }
-            } else if (strcmp(ev->type, "sell") == 0) {
-                if (quantity_sub(running_qty, ev->quantity, &running_qty) != DECIMAL_OK ||
-                    quantity_is_negative(running_qty)) {
-                    running_qty = quantity_zero();
-                }
-            }
+            pnl_replay_step_qty(ev, &running_qty, &last_price);
             if (decimal_is_positive(ev->price.unit_price)) {
                 last_trade_price = ev->price;
             }

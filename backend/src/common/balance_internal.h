@@ -167,3 +167,55 @@ balance_convert_price_fx_checked(csilk_db_pool_t* pool,
     *out_price = price_from_decimal(rounded, asset_cur);
     return 0;
 }
+
+static int
+balance_apply_corporate_action_hook(const mf_balance_hooks_t* hooks,
+                                    const char*               type,
+                                    quantity_t                old_qty,
+                                    money_t                   old_cost,
+                                    price_t                   old_net,
+                                    money_t                   amount,
+                                    money_t                   fee,
+                                    price_t                   price,
+                                    quantity_t                qty,
+                                    bool                      has_newer_val,
+                                    quantity_t*               new_qty,
+                                    money_t*                  new_cost,
+                                    price_t*                  new_net,
+                                    int*                      out_handled)
+{
+    *out_handled = 0;
+    if (strcmp(type, "split") == 0 || strcmp(type, "reverse_split") == 0) {
+        *out_handled = 1;
+        bool is_rev = (strcmp(type, "reverse_split") == 0);
+        if (!hooks->calc_split_position ||
+            hooks->calc_split_position(
+                old_qty, old_cost, old_net, qty.units, is_rev, new_qty, new_cost, new_net) != 0) {
+            return -1;
+        }
+        return 0;
+    }
+    if (strcmp(type, "stock_dividend") == 0) {
+        *out_handled = 1;
+        if (!hooks->calc_stock_dividend_position ||
+            hooks->calc_stock_dividend_position(
+                old_qty, old_cost, old_net, qty, new_qty, new_cost, new_net) != 0) {
+            return -1;
+        }
+        if (!decimal_is_positive(new_net->unit_price) && decimal_is_positive(price.unit_price)) {
+            *new_net = price;
+        }
+        return 0;
+    }
+    if (strcmp(type, "drip") == 0) {
+        *out_handled = 1;
+        if (!hooks->calc_drip_position ||
+            hooks->calc_drip_position(
+                old_qty, old_cost, qty, price, amount, fee, new_qty, new_cost) != 0) {
+            return -1;
+        }
+        *new_net = (decimal_is_positive(old_net.unit_price) && has_newer_val) ? old_net : price;
+        return 0;
+    }
+    return 0;
+}

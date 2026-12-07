@@ -66,6 +66,18 @@ ledger_tx_type_from_str(const char* str)
     if (strcasecmp(str, "loss") == 0) {
         return LEDGER_TX_LOSS;
     }
+    if (strcasecmp(str, "split") == 0) {
+        return LEDGER_TX_SPLIT;
+    }
+    if (strcasecmp(str, "reverse_split") == 0) {
+        return LEDGER_TX_REVERSE_SPLIT;
+    }
+    if (strcasecmp(str, "stock_dividend") == 0) {
+        return LEDGER_TX_STOCK_DIVIDEND;
+    }
+    if (strcasecmp(str, "drip") == 0) {
+        return LEDGER_TX_DRIP;
+    }
     return LEDGER_TX_UNKNOWN;
 }
 
@@ -107,6 +119,14 @@ ledger_tx_type_to_str(ledger_tx_type_t type)
         return "adjustment";
     case LEDGER_TX_LOSS:
         return "loss";
+    case LEDGER_TX_SPLIT:
+        return "split";
+    case LEDGER_TX_REVERSE_SPLIT:
+        return "reverse_split";
+    case LEDGER_TX_STOCK_DIVIDEND:
+        return "stock_dividend";
+    case LEDGER_TX_DRIP:
+        return "drip";
     default:
         return "unknown";
     }
@@ -472,4 +492,135 @@ ledger_calc_unrealized_pnl(quantity_t qty,
     money_t mkt_val;
     price_times_quantity(net_val, qty, &mkt_val);
     return money_sub(mkt_val, cost_basis, out_unrealized_pnl) == DECIMAL_OK ? 0 : -1;
+}
+
+int
+ledger_calc_split_position(quantity_t  prev_qty,
+                           money_t     prev_cost,
+                           price_t     prev_net,
+                           decimal_t   ratio,
+                           bool        is_reverse,
+                           quantity_t* out_qty,
+                           money_t*    out_cost,
+                           price_t*    out_net)
+{
+    if (!out_qty || !out_cost || !out_net) {
+        return -1;
+    }
+    if (!quantity_is_positive(prev_qty) || decimal_cmp(ratio, decimal_one()) <= 0) {
+        return -1;
+    }
+
+    decimal_t next_units = decimal_zero();
+    if (is_reverse) {
+        if (decimal_div(prev_qty.units, ratio, 8, ROUND_HALF_UP, &next_units) != DECIMAL_OK) {
+            return -1;
+        }
+    } else {
+        decimal_t raw = decimal_zero();
+        if (decimal_mul(prev_qty.units, ratio, &raw) != DECIMAL_OK ||
+            decimal_round(raw, 8, ROUND_HALF_UP, &next_units) != DECIMAL_OK) {
+            return -1;
+        }
+    }
+    if (!decimal_is_positive(next_units)) {
+        return -1;
+    }
+
+    price_t next_net = prev_net;
+    if (decimal_is_positive(prev_net.unit_price)) {
+        decimal_t np = decimal_zero();
+        if (is_reverse) {
+            decimal_t raw = decimal_zero();
+            if (decimal_mul(prev_net.unit_price, ratio, &raw) != DECIMAL_OK ||
+                decimal_round(raw, 8, ROUND_HALF_UP, &np) != DECIMAL_OK) {
+                return -1;
+            }
+        } else {
+            if (decimal_div(prev_net.unit_price, ratio, 8, ROUND_HALF_UP, &np) != DECIMAL_OK) {
+                return -1;
+            }
+        }
+        next_net = price_from_decimal(np, prev_net.currency);
+    }
+
+    *out_qty = quantity_from_decimal(next_units);
+    *out_cost = prev_cost;
+    *out_net = next_net;
+    return 0;
+}
+
+int
+ledger_calc_stock_dividend_position(quantity_t  prev_qty,
+                                    money_t     prev_cost,
+                                    price_t     prev_net,
+                                    quantity_t  bonus_qty,
+                                    quantity_t* out_qty,
+                                    money_t*    out_cost,
+                                    price_t*    out_net)
+{
+    if (!out_qty || !out_cost || !out_net) {
+        return -1;
+    }
+    if (quantity_is_negative(prev_qty) || !quantity_is_positive(bonus_qty)) {
+        return -1;
+    }
+
+    quantity_t next_qty;
+    if (quantity_add(prev_qty, bonus_qty, &next_qty) != DECIMAL_OK ||
+        !quantity_is_positive(next_qty)) {
+        return -1;
+    }
+
+    price_t next_net = prev_net;
+    if (quantity_is_positive(prev_qty) && decimal_is_positive(prev_net.unit_price)) {
+        decimal_t total_val = decimal_zero();
+        decimal_t adj = decimal_zero();
+        if (decimal_mul(prev_net.unit_price, prev_qty.units, &total_val) != DECIMAL_OK ||
+            decimal_div(total_val, next_qty.units, 8, ROUND_HALF_UP, &adj) != DECIMAL_OK) {
+            return -1;
+        }
+        next_net = price_from_decimal(adj, prev_net.currency);
+    }
+
+    *out_qty = next_qty;
+    *out_cost = prev_cost;
+    *out_net = next_net;
+    return 0;
+}
+
+int
+ledger_calc_drip_position(quantity_t  prev_qty,
+                          money_t     prev_cost,
+                          quantity_t  drip_qty,
+                          price_t     drip_price,
+                          money_t     drip_amount,
+                          money_t     drip_fee,
+                          quantity_t* out_qty,
+                          money_t*    out_cost)
+{
+    if (!out_qty || !out_cost) {
+        return -1;
+    }
+    if (!quantity_is_positive(drip_qty) || money_is_negative(drip_fee)) {
+        return -1;
+    }
+
+    money_t eff_amt = drip_amount;
+    if (money_is_zero(eff_amt) && decimal_is_positive(drip_price.unit_price)) {
+        if (price_times_quantity(drip_price, drip_qty, &eff_amt) != DECIMAL_OK) {
+            return -1;
+        }
+    }
+    if (money_is_negative(eff_amt)) {
+        return -1;
+    }
+
+    money_t total_add;
+    if (quantity_add(prev_qty, drip_qty, out_qty) != DECIMAL_OK ||
+        money_add(eff_amt, drip_fee, &total_add) != DECIMAL_OK ||
+        money_add(prev_cost, total_add, out_cost) != DECIMAL_OK) {
+        return -1;
+    }
+    return 0;
 }

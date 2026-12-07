@@ -155,7 +155,16 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
                            : csilk_json_get_string(old_row, "transaction_date");
     const char* note = cmd->note ? cmd->note : csilk_json_get_string(old_row, "note");
 
-    if (!money_is_positive(amt_m)) {
+    ledger_tx_type_t upd_ltype = ledger_tx_type_from_str(type);
+    bool             allows_zero_amt =
+        (upd_ltype == LEDGER_TX_SPLIT || upd_ltype == LEDGER_TX_REVERSE_SPLIT ||
+         upd_ltype == LEDGER_TX_STOCK_DIVIDEND);
+    if (upd_ltype == LEDGER_TX_DRIP && money_is_zero(amt_m) &&
+        decimal_is_positive(price_p.unit_price) && quantity_is_positive(qty_q)) {
+        price_times_quantity(price_p, qty_q, &amt_m);
+    }
+
+    if (!allows_zero_amt && !money_is_positive(amt_m)) {
         csilk_json_free(old_rows);
         db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
         out_res->code = 1002;

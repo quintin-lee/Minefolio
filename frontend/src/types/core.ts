@@ -126,6 +126,10 @@ export type TransactionType =
   | 'income'
   | 'loss'
   | 'interest'
+  | 'split'
+  | 'reverse_split'
+  | 'stock_dividend'
+  | 'drip'
 
 export interface Transaction {
   id: number

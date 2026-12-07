@@ -15,8 +15,12 @@ static const tx_type_t TX_TYPES[] = {
     {"transfer_out", "转出",   "out", "in",  "out", 0, 0},
     {"fee",          "手续费", "out", "out", "out", 0, 1},
     {"income",       "收益",   "in",  "in",  "in",  0, 1},
-    {"loss",         "亏损",   "out", "out", "out", 0, 1},
-    {"interest",     "利息",   "in",  "out", "in",  0, 1},
+    {"loss",           "亏损",     "out", "out", "out", 0, 1},
+    {"interest",       "利息",     "in",  "out", "in",  0, 1},
+    {"split",          "拆股",     "in",  "out", "in",  1, 1},
+    {"reverse_split",  "合股",     "out", "out", "out", 1, 1},
+    {"stock_dividend", "送股",     "in",  "out", "in",  1, 1},
+    {"drip",           "分红再投", "in",  "out", "in",  1, 1},
 };
 
 const tx_type_t*

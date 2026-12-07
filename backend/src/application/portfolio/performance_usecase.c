@@ -1,5 +1,6 @@
 #include "application/portfolio/usecases.h"
 #include "application/portfolio/internal.h"
+#include "core/ledger/ledger_engine.h"
 #include "domain/portfolio/repository.h"
 #include "domain/portfolio/rules.h"
 #include "infrastructure/repositories/portfolio_repo_impl.h"
@@ -205,6 +206,51 @@ portfolio_usecase_get_performance(void*                        db_pool,
                 total_loss_m = acc;
             }
             avg_cost = 0.0;
+        } else if (type && (strcmp(type, "split") == 0 || strcmp(type, "reverse_split") == 0)) {
+            bool    is_rev = (strcmp(type, "reverse_split") == 0);
+            price_t dummy_p = price;
+            if (ledger_calc_split_position(trk->total_qty,
+                                           trk->cost_basis,
+                                           price,
+                                           qty.units,
+                                           is_rev,
+                                           &trk->total_qty,
+                                           &trk->cost_basis,
+                                           &dummy_p) == 0 &&
+                quantity_is_positive(trk->total_qty)) {
+                price_t avg_p;
+                if (money_div_quantity(trk->cost_basis, trk->total_qty, 4, ROUND_HALF_UP, &avg_p) ==
+                    DECIMAL_OK) {
+                    avg_cost = price_to_double(avg_p);
+                }
+            }
+        } else if (type && strcmp(type, "stock_dividend") == 0 && quantity_is_positive(qty)) {
+            if (quantity_add(trk->total_qty, qty, &trk->total_qty) == DECIMAL_OK &&
+                quantity_is_positive(trk->total_qty)) {
+                price_t avg_p;
+                if (money_div_quantity(trk->cost_basis, trk->total_qty, 4, ROUND_HALF_UP, &avg_p) ==
+                    DECIMAL_OK) {
+                    avg_cost = price_to_double(avg_p);
+                }
+            }
+        } else if (type && strcmp(type, "drip") == 0 && quantity_is_positive(qty)) {
+            total_trades++;
+            if (ledger_calc_drip_position(trk->total_qty,
+                                          trk->cost_basis,
+                                          qty,
+                                          price,
+                                          amt,
+                                          fee,
+                                          &trk->total_qty,
+                                          &trk->cost_basis) == 0 &&
+                quantity_is_positive(trk->total_qty)) {
+                price_t avg_p;
+                if (money_div_quantity(trk->cost_basis, trk->total_qty, 4, ROUND_HALF_UP, &avg_p) ==
+                    DECIMAL_OK) {
+                    avg_cost = price_to_double(avg_p);
+                }
+            }
+            realized_m = money_zero(cur);
         }
 
         csilk_json_t* trade = csilk_json_object();

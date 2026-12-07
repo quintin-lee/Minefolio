@@ -406,16 +406,18 @@ ledger_reverse_tx(csilk_db_pool_t* pool, int64_t user_id, int64_t tx_id)
     }
 
     // 2. Position / Asset balance rollback
-    bool    is_inv = (type && (strcmp(type, "buy") == 0 || strcmp(type, "sell") == 0));
-    int64_t pos_owner_id = user_id;
-    bool    is_fifo = false;
+    ledger_tx_type_t ltype = ledger_tx_type_from_str(type);
+    bool             is_inv = ledger_tx_type_is_position_event(ltype);
+    int64_t          pos_owner_id = user_id;
+    bool             is_fifo = false;
     if (is_inv && ledger_internal_resolve_asset_owner(
                       pool, asset_id, user_id, true, &pos_owner_id, &is_fifo) != 0) {
         goto fail_rollback;
     }
 
     if (is_inv) {
-        if (is_fifo && strcmp(type, "buy") == 0) {
+        if (is_fifo && (ltype == LEDGER_TX_BUY || ltype == LEDGER_TX_DRIP ||
+                        ltype == LEDGER_TX_STOCK_DIVIDEND)) {
             tx_lots_delete_by_buy_tx(pool, pos_owner_id, tx_id);
         }
         if (ledger_rebuild_position_ex(pool, user_id, asset_id, NULL, tx_id) != 0) {
