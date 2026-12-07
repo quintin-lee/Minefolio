@@ -12,9 +12,13 @@
 #include <time.h>
 #include <unistd.h>
 #include "csilk/csilk.h"
+#include "common/db.h"
 #include "common/jwt.h"
+#include "config/secret.h"
+#include "domain/auth/repository.h"
 #include "interfaces/http/controllers/mcp_server_controller.h"
 #include "services/ai/tools/registry.h"
+#include "services/ai_tools.h"
 
 typedef struct {
     csilk_app_t*    app;
@@ -112,7 +116,7 @@ static csilk_json_t* post_mcp_json(int port, const char* json_body) {
     assert(fd >= 0);
     assert(send_all_bytes(fd, req, (size_t)req_len) == 0);
 
-    char    resp_buf[4096];
+    char    resp_buf[16384];
     ssize_t n = read_until_eof(fd, resp_buf, sizeof(resp_buf));
     close(fd);
     assert(n > 0);
@@ -185,6 +189,155 @@ static void test_mcp_response_id_formatting_and_leaks(void) {
     csilk_app_free(s.app);
 }
 
+static const char* MCP_TEST_DB_PATH = "/tmp/test_mcp_auth_proto.db";
+static int64_t     g_mcp_test_user_id = 0;
+
+static void cleanup_mcp_test_db(void) {
+    unlink(MCP_TEST_DB_PATH);
+    char wal[256], shm[256];
+    snprintf(wal, sizeof(wal), "%s-wal", MCP_TEST_DB_PATH);
+    snprintf(shm, sizeof(shm), "%s-shm", MCP_TEST_DB_PATH);
+    unlink(wal);
+    unlink(shm);
+}
+
+static void inject_test_jwt_middleware(csilk_ctx_t* c) {
+    if (g_mcp_test_user_id > 0) {
+        csilk_json_t* payload = csilk_json_object();
+        csilk_json_add_int(payload, "sub", g_mcp_test_user_id);
+        csilk_set_ex(c, "jwt_payload", payload, (void (*)(void*))csilk_json_free);
+    }
+    csilk_next(c);
+}
+
+static void test_mcp_authenticated_resources_and_prompts(void) {
+    signal(SIGPIPE, SIG_IGN);
+    cleanup_mcp_test_db();
+    config_secret_set_test_mode(true);
+    config_secret_set_test_override("DB_DRIVER", "sqlite");
+    config_secret_set_test_override("DB_DSN", MCP_TEST_DB_PATH);
+    config_secret_set_test_override("JWT_SECRET", "test_mcp_proto_jwt_secret_32bytes!!");
+
+    csilk_db_pool_t* pool = NULL;
+    assert(db_init(&pool) == 0 && pool != NULL);
+    assert(db_run_migrations(pool) == 0);
+    ai_tool_registry_init();
+
+    int64_t uid = 0;
+    assert(mf_auth_repo_create(pool, "mcp_proto_user", "hashed_secret", &uid) == 0 && uid > 0);
+    g_mcp_test_user_id = uid;
+
+    mcp_test_server_t s;
+    memset(&s, 0, sizeof(s));
+    atomic_init(&s.exited, 0);
+    s.port = pick_loopback_port();
+    s.app  = csilk_app_new(NULL);
+    assert(s.app != NULL);
+
+    csilk_config_t* cfg = csilk_app_config(s.app);
+    assert(cfg != NULL);
+    csilk_server_config_t scfg = cfg->server;
+    scfg.worker_threads        = 1;
+    scfg.idle_timeout_ms       = 5000;
+    csilk_app_set_server_config(s.app, scfg);
+    free(cfg);
+
+    csilk_app_use(s.app, inject_test_jwt_middleware);
+    register_mcp_server_routes(s.app);
+    s.srv = csilk_app_server(s.app);
+    assert(s.srv != NULL);
+    assert(pthread_create(&s.thread, NULL, mcp_server_thread, &s) == 0);
+
+    for (int i = 0; i < 100; i++) {
+        if (atomic_load_explicit(&s.exited, memory_order_acquire) != 0) break;
+        int fd = connect_loopback(s.port);
+        if (fd >= 0) {
+            close(fd);
+            break;
+        }
+        struct timespec ts = {0, 10000000L};
+        nanosleep(&ts, NULL);
+    }
+
+    /* 1. initialize advertises tools, resources, and prompts */
+    csilk_json_t* r_init =
+        post_mcp_json(s.port, "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}");
+    const csilk_json_t* init_res = csilk_json_get(r_init, "result");
+    assert(init_res != NULL);
+    const csilk_json_t* caps = csilk_json_get(init_res, "capabilities");
+    assert(caps != NULL);
+    assert(csilk_json_get(caps, "tools") != NULL);
+    assert(csilk_json_get(caps, "resources") != NULL);
+    assert(csilk_json_get(caps, "prompts") != NULL);
+    csilk_json_free(r_init);
+
+    /* 2. resources/list returns read-only Minefolio resources */
+    csilk_json_t* r_res_list =
+        post_mcp_json(s.port, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"resources/list\",\"params\":{}}");
+    const csilk_json_t* res_arr = csilk_json_get(csilk_json_get(r_res_list, "result"), "resources");
+    assert(res_arr != NULL && csilk_json_array_size(res_arr) >= 3);
+    csilk_json_free(r_res_list);
+
+    /* 3. resources/read returns JSON payload for valid URIs and -32602 for unknown URIs */
+    csilk_json_t* r_sum = post_mcp_json(
+        s.port,
+        "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"resources/read\",\"params\":{\"uri\":\"minefolio://summary/overview\"}}");
+    const csilk_json_t* sum_contents = csilk_json_get(csilk_json_get(r_sum, "result"), "contents");
+    assert(sum_contents != NULL && csilk_json_array_size(sum_contents) == 1);
+    const csilk_json_t* sum_item = csilk_json_array_get(sum_contents, 0);
+    assert(strcmp(csilk_json_get_string(sum_item, "uri"), "minefolio://summary/overview") == 0);
+    assert(strcmp(csilk_json_get_string(sum_item, "mimeType"), "application/json") == 0);
+    const char* sum_text = csilk_json_get_string(sum_item, "text");
+    assert(sum_text != NULL && sum_text[0] != '\0');
+    csilk_json_free(r_sum);
+
+    csilk_json_t* r_acc = post_mcp_json(
+        s.port,
+        "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"resources/read\",\"params\":{\"uri\":\"minefolio://accounts/list\"}}");
+    const csilk_json_t* acc_contents = csilk_json_get(csilk_json_get(r_acc, "result"), "contents");
+    assert(acc_contents != NULL && csilk_json_array_size(acc_contents) == 1);
+    csilk_json_free(r_acc);
+
+    csilk_json_t* r_bad_res = post_mcp_json(
+        s.port,
+        "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"resources/read\",\"params\":{\"uri\":\"minefolio://unknown/resource\"}}");
+    const csilk_json_t* bad_res_err = csilk_json_get(r_bad_res, "error");
+    assert(bad_res_err != NULL && csilk_json_int_value(csilk_json_get(bad_res_err, "code")) == -32602);
+    csilk_json_free(r_bad_res);
+
+    /* 4. prompts/list and prompts/get */
+    csilk_json_t* r_pr_list =
+        post_mcp_json(s.port, "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"prompts/list\",\"params\":{}}");
+    const csilk_json_t* pr_arr = csilk_json_get(csilk_json_get(r_pr_list, "result"), "prompts");
+    assert(pr_arr != NULL && csilk_json_array_size(pr_arr) >= 2);
+    csilk_json_free(r_pr_list);
+
+    csilk_json_t* r_pr_get = post_mcp_json(
+        s.port,
+        "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"prompts/get\",\"params\":{\"name\":\"monthly-review\",\"arguments\":{\"month\":\"2026-12\"}}}");
+    const csilk_json_t* msgs = csilk_json_get(csilk_json_get(r_pr_get, "result"), "messages");
+    assert(msgs != NULL && csilk_json_array_size(msgs) == 1);
+    const csilk_json_t* msg0    = csilk_json_array_get(msgs, 0);
+    const csilk_json_t* content = csilk_json_get(msg0, "content");
+    const char*         ptext   = csilk_json_get_string(content, "text");
+    assert(ptext != NULL && strstr(ptext, "2026-12") != NULL &&
+           strstr(ptext, "minefolio://summary/overview") != NULL);
+    csilk_json_free(r_pr_get);
+
+    csilk_json_t* r_bad_pr = post_mcp_json(
+        s.port,
+        "{\"jsonrpc\":\"2.0\",\"id\":8,\"method\":\"prompts/get\",\"params\":{\"name\":\"unknown-prompt\"}}");
+    const csilk_json_t* bad_pr_err = csilk_json_get(r_bad_pr, "error");
+    assert(bad_pr_err != NULL && csilk_json_int_value(csilk_json_get(bad_pr_err, "code")) == -32602);
+    csilk_json_free(r_bad_pr);
+
+    g_mcp_test_user_id = 0;
+    csilk_server_stop(s.srv);
+    pthread_join(s.thread, NULL);
+    csilk_app_free(s.app);
+    cleanup_mcp_test_db();
+}
+
 int main(void) {
     printf("Running test_mcp_unauth_protocol...\n");
 
@@ -210,6 +363,7 @@ int main(void) {
     /* Verify mcp_endpoint_handler cleanly produces JSON-RPC -32001 when user_id < 0
        for both numeric and null request IDs without leaking under LSan */
     test_mcp_response_id_formatting_and_leaks();
+    test_mcp_authenticated_resources_and_prompts();
 
     free(dummy_ctx);
     printf("PASS: test_mcp_unauth_protocol completed successfully\n");
