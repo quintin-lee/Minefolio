@@ -3,6 +3,7 @@
 #include "application/auth/usecases.h"
 #include "application/scheduler/usecases.h"
 #include "common/db.h"
+#include "common/sse_async.h"
 #include "config/key_manager.h"
 #include "config/secret.h"
 #include "core/ledger/ledger_engine.h"
@@ -449,33 +450,37 @@ minefolio_server_create(const minefolio_server_options_t* opts,
     }
     *out_srv = NULL;
 
+    bool                curl_ready = false;
+    bool                ai_ready = false;
+    bool                sse_pool_ready = false;
+    bool                task_ready = false;
+    csilk_db_pool_t*    pool = NULL;
+    csilk_app_t*        app = NULL;
+    minefolio_server_t* srv = NULL;
+
     /* libcurl 全局初始化必须在任何线程创建前显式完成：
        csilk worker/market_scheduler/AI summary/MCP 均调用 curl_easy_*，
        若依赖首次 lazy init 会形成数据竞争。 */
     if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) {
         set_err(err_buf, err_cap, "curl_global_init failed");
-        return -1;
+        goto fail;
     }
+    curl_ready = true;
 
     if (!config_secret_is_valid("JWT_SECRET")) {
         set_err(err_buf,
                 err_cap,
                 "JWT_SECRET is required and must not be empty or a forbidden default placeholder");
-        curl_global_cleanup();
-        return -1;
+        goto fail;
     }
 
-    csilk_db_pool_t* pool = NULL;
     if (db_init(&pool) != 0 || !pool) {
         set_err(err_buf, err_cap, "Failed to initialize database");
-        curl_global_cleanup();
-        return -1;
+        goto fail;
     }
     if (db_run_migrations(pool) != 0) {
         set_err(err_buf, err_cap, "Failed to run database migrations");
-        csilk_db_pool_free(pool);
-        curl_global_cleanup();
-        return -1;
+        goto fail;
     }
     printf("Database initialized and migrations applied.\n");
 
@@ -495,30 +500,29 @@ minefolio_server_create(const minefolio_server_options_t* opts,
 
     if (auth_key_init() != 0) {
         set_err(err_buf, err_cap, "Failed to initialize RSA key pair");
-        csilk_db_pool_free(pool);
-        curl_global_cleanup();
-        return -1;
+        goto fail;
     }
     ledger_register_balance_hooks();
     ai_init(pool);
+    ai_ready = true;
+    if (mf_sse_async_pool_init(0) != 0) {
+        set_err(err_buf, err_cap, "Failed to initialize AI SSE worker pool");
+        goto fail;
+    }
+    sse_pool_ready = true;
     if (task_controller_init(pool, 4) != 0) {
         set_err(err_buf, err_cap, "Failed to initialize async task manager");
-        ai_shutdown();
-        csilk_db_pool_free(pool);
-        curl_global_cleanup();
-        return -1;
+        goto fail;
     }
+    task_ready = true;
     printf("RSA-2048 key pair generated for password encryption.\n");
 
-    csilk_app_t* app = csilk_app_new(NULL);
+    app = csilk_app_new(NULL);
     if (!app) {
         set_err(err_buf, err_cap, "Failed to create csilk app");
-        task_controller_shutdown();
-        ai_shutdown();
-        csilk_db_pool_free(pool);
-        curl_global_cleanup();
-        return -1;
+        goto fail;
     }
+    mf_sse_async_attach_server(csilk_app_server(app));
 
     {
         char        openapi_buf[16] = {0};
@@ -582,24 +586,14 @@ minefolio_server_create(const minefolio_server_options_t* opts,
         const char* dist_raw = resolve_default_dist_dir(opts->static_dir);
         if (realpath(dist_raw, g_spa_dist_dir) == NULL) {
             set_err(err_buf, err_cap, "Frontend dist directory not found: %s", dist_raw);
-            csilk_app_free(app);
-            task_controller_shutdown();
-            ai_shutdown();
-            csilk_db_pool_free(pool);
-            curl_global_cleanup();
-            return -1;
+            goto fail;
         }
         int idx_n = snprintf(
             g_spa_index_html, sizeof(g_spa_index_html), "%s/index.html", g_spa_dist_dir);
         if (idx_n < 0 || (size_t)idx_n >= sizeof(g_spa_index_html) ||
             access(g_spa_index_html, R_OK) != 0) {
             set_err(err_buf, err_cap, "Frontend entry not found: %s/index.html", g_spa_dist_dir);
-            csilk_app_free(app);
-            task_controller_shutdown();
-            ai_shutdown();
-            csilk_db_pool_free(pool);
-            curl_global_cleanup();
-            return -1;
+            goto fail;
         }
         csilk_app_get(app, "/", spa_static_handler);
         csilk_app_get(app, "/*path", spa_static_handler);
@@ -608,15 +602,10 @@ minefolio_server_create(const minefolio_server_options_t* opts,
         csilk_app_static(app, "/", resolve_default_dist_dir(opts->static_dir));
     }
 
-    minefolio_server_t* srv = calloc(1, sizeof(*srv));
+    srv = calloc(1, sizeof(*srv));
     if (!srv) {
         set_err(err_buf, err_cap, "Out of memory allocating server handle");
-        csilk_app_free(app);
-        task_controller_shutdown();
-        ai_shutdown();
-        csilk_db_pool_free(pool);
-        curl_global_cleanup();
-        return -1;
+        goto fail;
     }
 
     srv->app = app;
@@ -633,6 +622,28 @@ minefolio_server_create(const minefolio_server_options_t* opts,
 
     *out_srv = srv;
     return 0;
+
+fail:
+    free(srv);
+    if (sse_pool_ready) {
+        mf_sse_async_pool_shutdown();
+    }
+    if (task_ready) {
+        task_controller_shutdown();
+    }
+    if (app) {
+        csilk_app_free(app);
+    }
+    if (ai_ready) {
+        ai_shutdown();
+    }
+    if (pool) {
+        csilk_db_pool_free(pool);
+    }
+    if (curl_ready) {
+        curl_global_cleanup();
+    }
+    return -1;
 }
 
 int
@@ -652,6 +663,7 @@ minefolio_server_stop(minefolio_server_t* srv)
     if (!srv || !srv->app) {
         return;
     }
+    mf_sse_async_request_stop();
     csilk_server_t* server = csilk_app_server(srv->app);
     if (server) {
         csilk_server_stop(server);
@@ -664,15 +676,12 @@ minefolio_server_destroy(minefolio_server_t* srv)
     if (!srv) {
         return;
     }
+    mf_sse_async_pool_shutdown();
     if (srv->schedulers_started) {
         market_scheduler_stop();
         scheduler_engine_stop();
     }
     task_controller_shutdown();
-    {
-        extern void ai_news_shutdown(void);
-        ai_news_shutdown();
-    }
     if (srv->app) {
         csilk_app_free(srv->app);
         srv->app = NULL;

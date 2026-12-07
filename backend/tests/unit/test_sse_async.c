@@ -1,0 +1,100 @@
+#include "common/sse_async.h"
+#include "interfaces/http/server_bootstrap.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static void
+dummy_sse_fn(csilk_ctx_t* c, void* arg)
+{
+    (void)c;
+    (void)arg;
+}
+
+static void
+test_uninitialized_and_lifecycle_cycles(void)
+{
+    int dummy_ctx_sentinel = 1;
+    csilk_ctx_t* fake_ctx = (csilk_ctx_t*)&dummy_ctx_sentinel;
+
+    assert(!mf_sse_async_is_available());
+    assert(!mf_sse_async_is_bound(NULL));
+    assert(!mf_sse_async_is_bound(fake_ctx));
+    assert(mf_sse_async_submit(NULL, dummy_sse_fn, NULL, NULL) == -1);
+    assert(mf_sse_async_submit(fake_ctx, NULL, NULL, NULL) == -1);
+    /* Pool not initialized -> sync fallback (returns 1 without dereferencing ctx) */
+    assert(mf_sse_async_submit(fake_ctx, dummy_sse_fn, NULL, NULL) == 1);
+
+    for (int cycle = 0; cycle < 2; cycle++) {
+        assert(mf_sse_async_pool_init(3) == 0);
+        assert(mf_sse_async_is_available());
+        assert(!mf_sse_async_is_stopping());
+
+        /* Re-init while running must remain idempotent */
+        assert(mf_sse_async_pool_init(3) == 0);
+
+        mf_sse_async_request_stop();
+        assert(mf_sse_async_is_stopping());
+        assert(!mf_sse_async_is_available());
+        assert(mf_sse_async_submit(fake_ctx, dummy_sse_fn, NULL, NULL) == -1);
+
+        mf_sse_async_pool_shutdown();
+        assert(!mf_sse_async_is_available());
+    }
+    printf("[PASS] test_uninitialized_and_lifecycle_cycles\n");
+}
+
+static void
+test_server_bootstrap_rollbacks(void)
+{
+    char                err[256] = {0};
+    minefolio_server_t* srv = NULL;
+
+    /* Invalid options / port */
+    minefolio_server_options_t bad_opts = {.port = 0};
+    assert(minefolio_server_create(&bad_opts, &srv, err, sizeof(err)) == -1);
+    assert(srv == NULL);
+    assert(err[0] != '\0');
+
+    /* Forbidden / missing JWT secret */
+    setenv("MINEFOLIO_JWT_SECRET", "", 1);
+    minefolio_server_options_t no_secret_opts = {.port = 18089, .workers = 1};
+    memset(err, 0, sizeof(err));
+    assert(minefolio_server_create(&no_secret_opts, &srv, err, sizeof(err)) == -1);
+    assert(srv == NULL);
+    assert(strstr(err, "JWT_SECRET") != NULL);
+
+    /* Deep rollback: fail after DB, AI, SSE pool, task manager, csilk app initialized */
+    char db_path[128];
+    snprintf(db_path, sizeof(db_path), "/tmp/test_sse_async_rb_%d.db", (int)getpid());
+    unlink(db_path);
+    setenv("MINEFOLIO_DB_DRIVER", "sqlite", 1);
+    setenv("MINEFOLIO_DB_DSN", db_path, 1);
+    setenv("MINEFOLIO_JWT_SECRET", "test-sse-async-secret-key-at-least-32-chars!!", 1);
+
+    minefolio_server_options_t bad_spa_opts = {
+        .port = 18090,
+        .workers = 1,
+        .enable_spa_fallback = true,
+        .static_dir = "/tmp/minefolio_definitely_missing_spa_dist_dir",
+    };
+    memset(err, 0, sizeof(err));
+    assert(minefolio_server_create(&bad_spa_opts, &srv, err, sizeof(err)) == -1);
+    assert(srv == NULL);
+    assert(strstr(err, "dist directory not found") != NULL);
+    assert(!mf_sse_async_is_available());
+
+    unlink(db_path);
+    printf("[PASS] test_server_bootstrap_rollbacks\n");
+}
+
+int
+main(void)
+{
+    test_uninitialized_and_lifecycle_cycles();
+    test_server_bootstrap_rollbacks();
+    printf("All sse_async & server_bootstrap tests passed!\n");
+    return 0;
+}

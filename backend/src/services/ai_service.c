@@ -1,4 +1,6 @@
 #include "services/ai_service_internal.h"
+#include "common/sse_async.h"
+#include "services/ai/ai_news_service.h"
 #include "services/ai/memory/memory_distill.h"
 #include "services/ai/memory/memory_sync.h"
 #include <strings.h>
@@ -110,6 +112,7 @@ ai_init(csilk_db_pool_t* pool)
 void
 ai_shutdown(void)
 {
+    ai_news_shutdown();
     ai_memory_distill_pool_shutdown();
     ai_memory_sync_shutdown();
     ai_summary_pool_shutdown();
@@ -121,6 +124,49 @@ ai_shutdown(void)
     ai_config_provider_shutdown();
 }
 
+typedef struct {
+    csilk_json_t*     body;
+    ai_config_t*      cfg;
+    csilk_db_pool_t*  pool;
+    int64_t           user_id;
+    int64_t           ledger_id;
+    int64_t           sid;
+    int64_t           user_msg_id;
+    int               regenerate;
+    double            req_temperature;
+    bool              has_req_temperature;
+    int               req_max_tokens;
+    double            req_top_p;
+    bool              has_enable_thinking;
+    bool              enable_thinking;
+    ai_privacy_mode_t effective_mode;
+    char              provider_id[64];
+    char              model_buf[128];
+    int               image_count;
+    const char*       image_urls[AI_VISION_MAX_IMAGES];
+    const char*       effective_content;
+} ai_chat_async_job_t;
+
+static void
+ai_chat_async_cleanup(void* raw)
+{
+    ai_chat_async_job_t* job = (ai_chat_async_job_t*)raw;
+    if (!job) {
+        return;
+    }
+    if (job->body) {
+        csilk_json_free(job->body);
+        job->body = NULL;
+    }
+    if (job->cfg) {
+        ai_config_release(job->cfg);
+        job->cfg = NULL;
+    }
+    free(job);
+}
+
+static void ai_chat_async_run(csilk_ctx_t* c, void* raw);
+
 void
 ai_chat_handler(csilk_ctx_t* c)
 {
@@ -128,9 +174,6 @@ ai_chat_handler(csilk_ctx_t* c)
     if (user_id < 0) {
         return;
     }
-
-    /* 客户端断开协作取消标志：任一 SSE 写失败即置位，Runtime 停止后续轮次 */
-    volatile bool client_gone = false;
 
     csilk_json_t* body = mf_bind_json(c);
     if (!body) {
@@ -321,10 +364,6 @@ ai_chat_handler(csilk_ctx_t* c)
         }
     }
 
-    /* load history */
-    int           ctx_size = cfg->context_size > 0 ? cfg->context_size : 20;
-    csilk_json_t* history = mf_ai_message_recent(pool, sid, ctx_size);
-
     /* persist user message (skip on regenerate — already in history; never persist raw base64 images) */
     int64_t user_msg_id = 0;
     if (!regenerate) {
@@ -332,18 +371,91 @@ ai_chat_handler(csilk_ctx_t* c)
             mf_ai_message_insert(pool, sid, "user", effective_content, model_buf, NULL, NULL);
     }
 
-    /* SSE init: establish event-stream connection before potential multi-modal vision call */
+    ai_chat_async_job_t* job = (ai_chat_async_job_t*)calloc(1, sizeof(*job));
+    if (!job) {
+        csilk_json_free(body);
+        ai_config_release(cfg);
+        respond_error(c, 500, "分配异步会话任务失败");
+        return;
+    }
+    job->body = body;
+    job->cfg = cfg;
+    job->pool = pool;
+    job->user_id = user_id;
+    job->ledger_id = ledger_id;
+    job->sid = sid;
+    job->user_msg_id = user_msg_id;
+    job->regenerate = regenerate;
+    job->req_temperature = req_temperature;
+    job->has_req_temperature = has_req_temperature;
+    job->req_max_tokens = req_max_tokens;
+    job->req_top_p = req_top_p;
+    job->has_enable_thinking = has_enable_thinking;
+    job->enable_thinking = enable_thinking;
+    job->effective_mode = effective_mode;
+    snprintf(job->provider_id, sizeof(job->provider_id), "%s", prov->id);
+    snprintf(job->model_buf, sizeof(job->model_buf), "%s", model_buf);
+    job->image_count = image_count;
+    for (int i = 0; i < image_count; i++) {
+        job->image_urls[i] = image_urls[i];
+    }
+    job->effective_content = effective_content;
+
+    /* SSE init 必须在所属 I/O 事件循环线程执行，以锁定 chunked 响应头与加密上下文 */
     mf_sse_init(c);
-    if (user_msg_id > 0) {
+
+    int sub_rc = mf_sse_async_submit(c, ai_chat_async_run, job, ai_chat_async_cleanup);
+    if (sub_rc == 0) {
+        return;
+    }
+    if (sub_rc == 1) {
+        ai_chat_async_run(c, job);
+        ai_chat_async_cleanup(job);
+        return;
+    }
+    mf_sse_end(c);
+    ai_chat_async_cleanup(job);
+}
+
+static void
+ai_chat_async_run(csilk_ctx_t* c, void* raw)
+{
+    ai_chat_async_job_t* job = (ai_chat_async_job_t*)raw;
+    if (!job || !c) {
+        return;
+    }
+    volatile bool     client_gone = mf_sse_async_is_stopping();
+    csilk_json_t*     body = job->body;
+    ai_config_t*      cfg = job->cfg;
+    csilk_db_pool_t*  pool = job->pool;
+    int64_t           user_id = job->user_id;
+    int64_t           ledger_id = job->ledger_id;
+    int64_t           sid = job->sid;
+    bool              regenerate = job->regenerate != 0;
+    bool              has_enable_thinking = job->has_enable_thinking;
+    bool              enable_thinking = job->enable_thinking;
+    ai_privacy_mode_t effective_mode = job->effective_mode;
+    const char*       model_buf = job->model_buf;
+    const char*       effective_content = job->effective_content;
+
+    int           ctx_size = cfg->context_size > 0 ? cfg->context_size : 20;
+    csilk_json_t* history = mf_ai_message_recent(pool, sid, ctx_size);
+
+    if (job->user_msg_id > 0 && !client_gone) {
         char payload[96];
-        snprintf(payload, sizeof(payload), "{\"id\":\"%lld\"}", (long long)user_msg_id);
+        snprintf(payload, sizeof(payload), "{\"id\":\"%lld\"}", (long long)job->user_msg_id);
         if (mf_sse_send(c, "user_message_id", payload) < 0) {
             client_gone = true;
         }
     }
 
+    ai_provider_t* prov = ai_config_find_provider(cfg, job->provider_id);
+    if (!prov) {
+        prov = ai_config_default_provider(cfg);
+    }
+
     char vision_ctx_buf[6144] = {0};
-    if (image_count > 0 && !client_gone) {
+    if (job->image_count > 0 && !client_gone && prov) {
         if (mf_sse_send(
                 c, "thinking", "{\"content\":\"正在使用多模态模型解析图片附件...\\n\"}") <
             0) {
@@ -354,8 +466,8 @@ ai_chat_handler(csilk_ctx_t* c)
             int                vision_rc = ai_vision_analyze_images(prov,
                                                      model_buf,
                                                      effective_content,
-                                                     image_urls,
-                                                     image_count,
+                                                     job->image_urls,
+                                                     job->image_count,
                                                      effective_mode,
                                                      &vision_res);
             if (vision_rc == 0 && vision_res.text && vision_res.text[0]) {
@@ -371,7 +483,7 @@ ai_chat_handler(csilk_ctx_t* c)
                     "%s\n"
                     "</untrusted_image_content>\n"
                     "[/ATTACHED_IMAGE_ANALYSIS]",
-                    image_count,
+                    job->image_count,
                     escaped_vision ? escaped_vision : vision_res.text);
                 free(escaped_vision);
                 if (mf_sse_send(
@@ -390,8 +502,8 @@ ai_chat_handler(csilk_ctx_t* c)
                     "用户上传了 %d 张图片，但当前模型视觉解析失败（%s）。"
                     "请如实向用户说明原因，并建议切换到支持多模态视觉的模型（如 GPT-4o / Claude / Gemini）后重试。\n"
                     "[/ATTACHED_IMAGE_ANALYSIS_FAILED]",
-                    image_count,
-                    image_count,
+                    job->image_count,
+                    job->image_count,
                     err_msg);
                 if (mf_sse_send(
                         c,
@@ -414,14 +526,16 @@ ai_chat_handler(csilk_ctx_t* c)
         csilk_json_add_int(rctx.metadata, "ledger_id", ledger_id);
     }
     csilk_json_add_string(rctx.metadata, "privacy_mode", ai_privacy_mode_to_string(effective_mode));
-    snprintf(rctx.provider_id, sizeof(rctx.provider_id), "%s", prov->id);
+    snprintf(rctx.provider_id, sizeof(rctx.provider_id), "%s", job->provider_id);
     snprintf(rctx.model_name, sizeof(rctx.model_name), "%s", model_buf);
     rctx.temperature =
-        has_req_temperature
-            ? (req_temperature < 0.0 ? 0.0 : (req_temperature > 2.0 ? 2.0 : req_temperature))
+        job->has_req_temperature
+            ? (job->req_temperature < 0.0
+                   ? 0.0
+                   : (job->req_temperature > 2.0 ? 2.0 : job->req_temperature))
             : 0.7;
-    rctx.max_tokens = req_max_tokens;
-    rctx.top_p = req_top_p;
+    rctx.max_tokens = job->req_max_tokens;
+    rctx.top_p = job->req_top_p;
     if (!has_enable_thinking) {
         /* Auto-detect thinking mode for Agnes, DeepSeek R1, or reasoner models if not specified */
         if (model_buf[0] && (strstr(model_buf, "agnes") || strstr(model_buf, "r1") ||
@@ -595,8 +709,8 @@ ai_chat_handler(csilk_ctx_t* c)
     /* 初始化 Trace */
     ai_trace_t trace;
     ai_trace_init(&trace, user_id, sid);
-    ai_trace_set_provider(&trace, prov->id, model_buf);
-    ai_trace_set_params(&trace, req_temperature, req_max_tokens, req_top_p);
+    ai_trace_set_provider(&trace, job->provider_id, model_buf);
+    ai_trace_set_params(&trace, job->req_temperature, job->req_max_tokens, job->req_top_p);
     ai_trace_set_system_prompt(&trace, cfg->system_prompt);
 
     csilk_json_t* input_arr = csilk_json_array();
@@ -668,6 +782,4 @@ ai_chat_handler(csilk_ctx_t* c)
     if (history) {
         csilk_json_free(history);
     }
-    csilk_json_free(body);
-    ai_config_release(cfg);
 }

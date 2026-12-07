@@ -5,11 +5,50 @@
 #include "common/ctx.h"
 #include "common/db.h"
 #include "common/response.h"
+#include "common/sse.h"
+#include "common/sse_async.h"
+#include <stdlib.h>
 
 csilk_json_t*
 ai_workflow_get_definitions_json(void)
 {
     return ai_workflow_get_all_definitions_json();
+}
+
+typedef struct {
+    const ai_workflow_graph_t* graph;
+    ai_wf_context_t*           wf_ctx;
+    csilk_json_t*              body;
+} ai_workflow_async_job_t;
+
+static void
+ai_workflow_async_cleanup(void* raw)
+{
+    ai_workflow_async_job_t* job = (ai_workflow_async_job_t*)raw;
+    if (!job) {
+        return;
+    }
+    if (job->wf_ctx) {
+        ai_wf_context_free(job->wf_ctx);
+        job->wf_ctx = NULL;
+    }
+    if (job->body) {
+        csilk_json_free(job->body);
+        job->body = NULL;
+    }
+    free(job);
+}
+
+static void
+ai_workflow_async_run(csilk_ctx_t* c, void* raw)
+{
+    ai_workflow_async_job_t* job = (ai_workflow_async_job_t*)raw;
+    if (!job || !c || !job->graph || !job->wf_ctx) {
+        return;
+    }
+    volatile bool client_cancelled = mf_sse_async_is_stopping();
+    job->wf_ctx->cancel_token = &client_cancelled;
+    ai_workflow_execute_stream(c, job->graph, job->wf_ctx);
 }
 
 void
@@ -75,10 +114,36 @@ ai_workflow_run_handler(csilk_ctx_t* c)
              (user_content && user_content[0]) ? user_content : "🪄 启动工作流");
     const char* req_pm = csilk_json_get_string(body, "privacy_mode");
     snprintf(wf_ctx->privacy_mode, sizeof(wf_ctx->privacy_mode), "%s", req_pm ? req_pm : "");
-    volatile bool client_cancelled = false;
-    wf_ctx->cancel_token = &client_cancelled;
-    ai_workflow_execute_stream(c, graph, wf_ctx);
 
-    ai_wf_context_free(wf_ctx);
-    csilk_json_free(body);
+    ai_workflow_async_job_t* job = (ai_workflow_async_job_t*)calloc(1, sizeof(*job));
+    if (!job) {
+        ai_wf_context_free(wf_ctx);
+        csilk_json_free(body);
+        respond_error(c, 500, "分配异步工作流任务失败");
+        return;
+    }
+    job->graph = graph;
+    job->wf_ctx = wf_ctx;
+    job->body = body;
+
+    bool async_ready = mf_sse_async_is_available();
+    if (async_ready) {
+        mf_sse_init(c);
+    }
+
+    int sub_rc = mf_sse_async_submit(c, ai_workflow_async_run, job, ai_workflow_async_cleanup);
+    if (sub_rc == 0) {
+        return;
+    }
+    if (sub_rc == 1) {
+        ai_workflow_async_run(c, job);
+        ai_workflow_async_cleanup(job);
+        return;
+    }
+    if (async_ready) {
+        mf_sse_end(c);
+    } else {
+        respond_error(c, 503, "AI 流式服务正在停机");
+    }
+    ai_workflow_async_cleanup(job);
 }

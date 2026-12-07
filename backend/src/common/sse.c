@@ -1,4 +1,5 @@
 #include "common/sse.h"
+#include "common/sse_async.h"
 #include "common/request_body.h"
 #include "csilk/core/primitives/codec.h"
 #include "middlewares/payload_crypto_middleware.h"
@@ -13,6 +14,9 @@ mf_sse_init(csilk_ctx_t* c)
 {
     if (!c) {
         return -1;
+    }
+    if (mf_sse_async_is_bound(c)) {
+        return 1;
     }
 
     csilk_status(c, CSILK_STATUS_OK);
@@ -143,6 +147,9 @@ mf_sse_send_encrypted(csilk_ctx_t* c, mf_enc_ctx_t* enc, const char* event, cons
 int
 mf_sse_send(csilk_ctx_t* c, const char* event, const char* data)
 {
+    if (mf_sse_async_is_bound(c)) {
+        return mf_sse_async_send(c, event, data);
+    }
     if (!c || csilk_ctx_is_closed(c)) {
         return -1;
     }
@@ -190,6 +197,10 @@ void
 mf_sse_end(csilk_ctx_t* c)
 {
     if (!c) {
+        return;
+    }
+    if (mf_sse_async_is_bound(c)) {
+        mf_sse_async_end(c);
         return;
     }
     csilk_response_end(c);
