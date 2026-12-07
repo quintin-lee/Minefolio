@@ -75,12 +75,13 @@ rm -rf "$BACKEND_DIR/coverage.xml" "$BACKEND_DIR/coverage"
 "$RUNNER" unit "$BUILD_DIR" || fail "isolated CTest"
 
 # ---- gates ----------------------------------------------------------------
+BUILD_DIR_ABS="$(cd "$BUILD_DIR" && pwd)"
 cd "$BACKEND_DIR" || fail "cannot cd to $BACKEND_DIR"
 mkdir -p coverage
 
 run_gcovr() {
   "$GCOVR_BIN" -r . --gcov-executable "$GCOV_BIN" \
-    --gcov-ignore-parse-errors negative_hits.warn_once_per_file "$@"
+    --gcov-ignore-parse-errors negative_hits.warn_once_per_file "$@" "$BUILD_DIR_ABS"
 }
 
 printf '[backend-cov] overall gate: lines>=40 functions>=50 branches>=29\n'
