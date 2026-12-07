@@ -67,6 +67,7 @@ CONTRACT_GATES=(
   check_e2e_manifest.sh
   check_line_limits.sh
   check_i18n_hardcoded_cn.sh
+  check_openapi_contract.sh
   check_verify_ci_parity.sh
 )
 

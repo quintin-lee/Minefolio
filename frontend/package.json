@@ -12,6 +12,7 @@
     "typecheck": "vue-tsc -b",
     "lint": "eslint . --max-warnings 0",
     "lint:fix": "eslint . --fix",
+    "openapi:types": "python3 ../scripts/generate_openapi_types.py",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "vue-tsc -b && vitest run --config vite.config.mobile.ts",

@@ -41,6 +41,9 @@ jobs:
       - name: Verify Hardcoded Chinese I18n Ratchet
         run: ./scripts/check_i18n_hardcoded_cn.sh
 
+      - name: Verify OpenAPI 3.1 Contract & Route Coverage
+        run: ./scripts/check_openapi_contract.sh
+
       - name: Verify Local/CI Gate Parity
         run: ./scripts/check_verify_ci_parity.sh
 
