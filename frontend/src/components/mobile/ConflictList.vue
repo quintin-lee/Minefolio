@@ -1,25 +1,37 @@
 <template>
   <div class="sync-conflicts-card">
-    <div class="card-title">同步冲突项（{{ conflicts.length }}）</div>
-    <p class="card-hint">以下离线操作已暂停自动重试，请选择保留本地或采用服务端：</p>
+    <div class="card-title">
+      {{ t('viewsMobileCore.mobileComponents.conflictList.title', { count: conflicts.length }) }}
+    </div>
+    <p class="card-hint">{{ t('viewsMobileCore.mobileComponents.conflictList.hint') }}</p>
     <div v-for="item in conflicts" :key="item.id" class="conflict-row">
       <div class="conflict-head">
         <span class="conflict-op">
           {{ item.table_name }} · {{ item.operation }} #{{ item.record_id }}
-          <template v-if="isPlaceholder(item)">（占位 ID）</template>
+          <template v-if="isPlaceholder(item)">{{
+            t('viewsMobileCore.mobileComponents.conflictList.placeholderId')
+          }}</template>
         </span>
         <div class="conflict-actions">
-          <el-button type="primary" plain @click="$emit('retry', item.id)">保留本地</el-button>
-          <el-button type="danger" plain @click="$emit('discard', item.id)">采用服务端</el-button>
+          <el-button type="primary" plain @click="$emit('retry', item.id)">{{
+            t('viewsMobileCore.mobileComponents.conflictList.keepLocalBtn')
+          }}</el-button>
+          <el-button type="danger" plain @click="$emit('discard', item.id)">{{
+            t('viewsMobileCore.mobileComponents.conflictList.useServerBtn')
+          }}</el-button>
         </div>
       </div>
       <div class="conflict-diff">
         <div class="diff-col">
-          <div class="diff-label">本地版本</div>
+          <div class="diff-label">
+            {{ t('viewsMobileCore.mobileComponents.conflictList.localVersion') }}
+          </div>
           <pre class="diff-body">{{ formatLocal(item) }}</pre>
         </div>
         <div class="diff-col">
-          <div class="diff-label">服务端版本</div>
+          <div class="diff-label">
+            {{ t('viewsMobileCore.mobileComponents.conflictList.serverVersion') }}
+          </div>
           <pre class="diff-body">{{ formatRemote(item) }}</pre>
         </div>
       </div>
@@ -28,7 +40,10 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from '@/composables/useI18n'
 import type { SyncQueueItem } from '@/types/mobile'
+
+const { t } = useI18n()
 
 const props = defineProps<{ conflicts: SyncQueueItem[] }>()
 defineEmits<{
@@ -67,17 +82,19 @@ function formatValue(v: unknown): string {
 function formatLocal(item: SyncQueueItem): string {
   const local = parseLocal(item)
   const keys = changedKeys(item)
-  if (keys.length === 0) return '（无差异字段）'
+  if (keys.length === 0) return t('viewsMobileCore.mobileComponents.conflictList.noDiff')
   return keys.map((k) => `${k}: ${formatValue(local[k])}`).join('\n')
 }
 
 function formatRemote(item: SyncQueueItem): string {
   const remote = item.remote_payload
   if (!remote) {
-    return item.operation === 'create' ? '服务端无此记录' : '服务端版本不可读'
+    return item.operation === 'create'
+      ? t('viewsMobileCore.mobileComponents.conflictList.serverMissing')
+      : t('viewsMobileCore.mobileComponents.conflictList.serverUnreadable')
   }
   const keys = changedKeys(item)
-  if (keys.length === 0) return '（无差异字段）'
+  if (keys.length === 0) return t('viewsMobileCore.mobileComponents.conflictList.noDiff')
   return keys.map((k) => `${k}: ${formatValue(remote[k])}`).join('\n')
 }
 

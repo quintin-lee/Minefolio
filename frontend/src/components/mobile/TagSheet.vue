@@ -1,28 +1,40 @@
 <template>
   <el-drawer v-model="visible" direction="btt" size="55%" :with-header="false" class="mobile-sheet">
     <div class="sheet-head">
-      <strong>{{ record ? '编辑标签' : '新增标签' }}</strong>
-      <el-button text @click="visible = false">关闭</el-button>
+      <strong>{{
+        record
+          ? t('viewsMobileCore.mobileComponents.tagSheet.editTitle')
+          : t('viewsMobileCore.mobileComponents.tagSheet.addTitle')
+      }}</strong>
+      <el-button text @click="visible = false">{{
+        t('viewsMobileCore.mobileComponents.common.close')
+      }}</el-button>
     </div>
     <el-form label-position="top" class="sheet-form">
-      <el-form-item label="名称">
-        <el-input v-model="form.name" placeholder="标签名称" />
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.accountSheet.nameLabel')">
+        <el-input
+          v-model="form.name"
+          :placeholder="t('viewsMobileCore.mobileComponents.tagSheet.namePlaceholder')"
+        />
       </el-form-item>
-      <el-form-item label="颜色">
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.tagSheet.colorLabel')">
         <el-input v-model="form.color" placeholder="#ff5722" />
       </el-form-item>
     </el-form>
-    <el-button type="primary" size="large" :loading="saving" class="save-btn" @click="save"
-      >保存</el-button
-    >
+    <el-button type="primary" size="large" :loading="saving" class="save-btn" @click="save">{{
+      t('common.save')
+    }}</el-button>
   </el-drawer>
 </template>
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useI18n } from '@/composables/useI18n'
 import { offlineApi } from '@/utils/offline-http'
 import type { Tag } from '@/types'
+
+const { t } = useI18n()
 
 const props = defineProps<{ modelValue: boolean; record?: Tag | null }>()
 const emit = defineEmits<{ (e: 'update:modelValue', v: boolean): void; (e: 'saved'): void }>()
@@ -45,7 +57,7 @@ watch(
 
 async function save() {
   if (!form.name.trim()) {
-    ElMessage.warning('请填写标签名称')
+    ElMessage.warning(t('viewsMobileCore.mobileComponents.tagSheet.nameRequired'))
     return
   }
   const payload: Record<string, unknown> = { name: form.name.trim() }
@@ -57,7 +69,13 @@ async function save() {
     emit('saved')
     visible.value = false
   } catch (err: any) {
-    ElMessage.error(String(err?.response?.data?.message || err?.message || '保存失败'))
+    ElMessage.error(
+      String(
+        err?.response?.data?.message ||
+          err?.message ||
+          t('viewsMobileCore.mobileComponents.common.saveFailed'),
+      ),
+    )
   } finally {
     saving.value = false
   }

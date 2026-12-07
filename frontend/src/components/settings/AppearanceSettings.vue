@@ -40,6 +40,13 @@
         />
         <span class="hint-text">{{ $t('settings.amountMaskHintLabel') }}</span>
       </el-form-item>
+
+      <el-form-item :label="$t('settings.language')">
+        <el-radio-group :model-value="locale" @change="(val) => setLocale(val as AppLocale)">
+          <el-radio-button value="zh-CN">{{ $t('settings.languageZhCN') }}</el-radio-button>
+          <el-radio-button value="en-US">{{ $t('settings.languageEnUS') }}</el-radio-button>
+        </el-radio-group>
+      </el-form-item>
     </el-form>
   </div>
 </template>
@@ -50,8 +57,10 @@ import { Icon } from '@iconify/vue'
 import { useThemeStore } from '@/stores/theme'
 import { useDisplaySettingsStore } from '@/stores/display-settings'
 import { useResponsiveFormLabel } from '@/composables/useResponsiveFormLabel'
+import { useI18n, type AppLocale } from '@/composables/useI18n'
 
 const { labelPosition } = useResponsiveFormLabel()
+const { locale, setLocale } = useI18n()
 
 const theme = useThemeStore()
 const displaySettings = useDisplaySettingsStore()

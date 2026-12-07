@@ -7,10 +7,10 @@
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div class="m-mem-head">
-      <strong>AI 长期记忆</strong>
+      <strong>{{ t('viewsMobileCore.mobileComponents.memoryDrawer.title') }}</strong>
       <div class="m-mem-head-actions">
         <el-button size="small" :loading="checkingStale" @click="handleCheckStale">
-          健康检查
+          {{ t('viewsMobileCore.mobileComponents.memoryDrawer.healthCheckBtn') }}
         </el-button>
         <el-button
           v-if="sessionId && sessionId > 0"
@@ -20,9 +20,11 @@
           :loading="distilling"
           @click="handleDistill"
         >
-          提炼当前会话
+          {{ t('viewsMobileCore.mobileComponents.memoryDrawer.distillBtn') }}
         </el-button>
-        <el-button text @click="emit('update:modelValue', false)">关闭</el-button>
+        <el-button text @click="emit('update:modelValue', false)">{{
+          t('viewsMobileCore.mobileComponents.common.close')
+        }}</el-button>
       </div>
     </div>
 
@@ -39,9 +41,17 @@
 
     <div v-if="staleResult" class="m-mem-stale-banner">
       <div class="m-mem-stale-text">
-        <strong>健康检查：</strong>
-        <span>失效关联 {{ staleResult.stale_count }} 条</span>
-        <span>· 冷事实 {{ staleResult.cold_count }} 条</span>
+        <strong>{{ t('viewsMobileCore.mobileComponents.memoryDrawer.healthCheckPrefix') }}</strong>
+        <span>{{
+          t('viewsMobileCore.mobileComponents.memoryDrawer.staleCount', {
+            count: staleResult.stale_count,
+          })
+        }}</span>
+        <span>{{
+          t('viewsMobileCore.mobileComponents.memoryDrawer.coldCount', {
+            count: staleResult.cold_count,
+          })
+        }}</span>
       </div>
       <div class="m-mem-stale-actions">
         <el-button
@@ -52,41 +62,67 @@
           :loading="archivingCold"
           @click="handleArchiveCold"
         >
-          一键归档冷事实
+          {{ t('viewsMobileCore.mobileComponents.memoryDrawer.archiveColdBtn') }}
         </el-button>
-        <el-button link size="small" @click="staleResult = null">关闭</el-button>
+        <el-button link size="small" @click="staleResult = null">{{
+          t('viewsMobileCore.mobileComponents.common.close')
+        }}</el-button>
       </div>
     </div>
 
     <div class="m-mem-tabs">
       <el-radio-group v-model="statusTab" size="small" @change="loadMemories">
-        <el-radio-button value="active">生效中 ({{ counts.active }})</el-radio-button>
-        <el-radio-button value="candidate">待审核 ({{ counts.candidate }})</el-radio-button>
-        <el-radio-button value="archived">已归档 ({{ counts.archived }})</el-radio-button>
+        <el-radio-button value="active">{{
+          t('viewsMobileCore.mobileComponents.memoryDrawer.tabActive', { count: counts.active })
+        }}</el-radio-button>
+        <el-radio-button value="candidate">{{
+          t('viewsMobileCore.mobileComponents.memoryDrawer.tabCandidate', {
+            count: counts.candidate,
+          })
+        }}</el-radio-button>
+        <el-radio-button value="archived">{{
+          t('viewsMobileCore.mobileComponents.memoryDrawer.tabArchived', {
+            count: counts.archived,
+          })
+        }}</el-radio-button>
       </el-radio-group>
     </div>
 
     <div class="m-mem-quick-add">
       <el-select v-model="newKind" size="small" style="width: 92px">
-        <el-option label="偏好" value="preference" />
-        <el-option label="画像" value="profile" />
-        <el-option label="规则" value="rule" />
-        <el-option label="事实" value="fact" />
+        <el-option
+          :label="t('viewsMobileCore.mobileComponents.memoryDrawer.kind.preference')"
+          value="preference"
+        />
+        <el-option
+          :label="t('viewsMobileCore.mobileComponents.memoryDrawer.kind.profile')"
+          value="profile"
+        />
+        <el-option
+          :label="t('viewsMobileCore.mobileComponents.memoryDrawer.kind.rule')"
+          value="rule"
+        />
+        <el-option
+          :label="t('viewsMobileCore.mobileComponents.memoryDrawer.kind.fact')"
+          value="fact"
+        />
       </el-select>
       <el-input
         v-model="newContent"
         size="small"
-        placeholder="输入一条长期记忆..."
+        :placeholder="t('viewsMobileCore.mobileComponents.memoryDrawer.inputPlaceholder')"
         maxlength="200"
         @keyup.enter="handleQuickAdd"
       />
-      <el-button size="small" type="primary" :loading="saving" @click="handleQuickAdd"
-        >添加</el-button
-      >
+      <el-button size="small" type="primary" :loading="saving" @click="handleQuickAdd">{{
+        t('viewsMobileCore.mobileComponents.memoryDrawer.addBtn')
+      }}</el-button>
     </div>
 
     <div v-loading="loading" class="m-mem-list">
-      <div v-if="memories.length === 0" class="m-mem-empty">当前列表暂无记忆条目</div>
+      <div v-if="memories.length === 0" class="m-mem-empty">
+        {{ t('viewsMobileCore.mobileComponents.memoryDrawer.empty') }}
+      </div>
       <div v-for="m in memories" :key="m.id" class="m-mem-item">
         <div class="m-mem-meta">
           <el-tag size="small">{{ kindLabel(m.kind) }}</el-tag>
@@ -102,7 +138,7 @@
             plain
             @click="handleApprove(m.id)"
           >
-            采纳
+            {{ t('viewsMobileCore.mobileComponents.memoryDrawer.approveBtn') }}
           </el-button>
           <el-button
             v-if="m.status === 'archived'"
@@ -111,7 +147,7 @@
             plain
             @click="handleRestore(m.id)"
           >
-            恢复
+            {{ t('viewsMobileCore.mobileComponents.memoryDrawer.restoreBtn') }}
           </el-button>
           <el-switch
             v-if="m.status !== 'archived'"
@@ -119,7 +155,9 @@
             size="small"
             @change="(val: string | number | boolean) => handleToggle(m, Boolean(val))"
           />
-          <el-button link type="danger" size="small" @click="handleDelete(m.id)">删除</el-button>
+          <el-button link type="danger" size="small" @click="handleDelete(m.id)">{{
+            t('viewsMobileCore.mobileComponents.memoryDrawer.deleteBtn')
+          }}</el-button>
         </div>
       </div>
     </div>
@@ -129,6 +167,7 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useI18n } from '@/composables/useI18n'
 import {
   aiMemoryApi,
   type AiMemoryKind,
@@ -137,6 +176,8 @@ import {
   type AiUserMemory,
 } from '@/api/ai-memory'
 import AiMemoryVectorStatusBar from '@/components/settings/AiMemoryVectorStatusBar.vue'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   modelValue: boolean
@@ -166,13 +207,13 @@ const staleResult = ref<AiMemoryStaleResult | null>(null)
 function kindLabel(kind: AiMemoryKind): string {
   switch (kind) {
     case 'profile':
-      return '画像'
+      return t('viewsMobileCore.mobileComponents.memoryDrawer.kind.profile')
     case 'preference':
-      return '偏好'
+      return t('viewsMobileCore.mobileComponents.memoryDrawer.kind.preference')
     case 'rule':
-      return '规则'
+      return t('viewsMobileCore.mobileComponents.memoryDrawer.kind.rule')
     default:
-      return '事实'
+      return t('viewsMobileCore.mobileComponents.memoryDrawer.kind.fact')
   }
 }
 
@@ -191,7 +232,7 @@ async function loadMemories() {
       counts.archived = Number(res.counts.archived || 0)
     }
   } catch {
-    ElMessage.error('加载记忆失败')
+    ElMessage.error(t('viewsMobileCore.mobileComponents.memoryDrawer.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -211,10 +252,18 @@ async function handleReindex() {
   reindexing.value = true
   try {
     const res = await aiMemoryApi.triggerVectorReindex()
-    ElMessage.success(`已入队 ${res?.queued ?? 0} 条向量重建任务`)
+    ElMessage.success(
+      t('viewsMobileCore.mobileComponents.memoryDrawer.reindexQueued', {
+        count: res?.queued ?? 0,
+      }),
+    )
     await loadVectorStatus()
   } catch (err: unknown) {
-    ElMessage.error(err instanceof Error ? err.message : '触发重建索引失败')
+    ElMessage.error(
+      err instanceof Error
+        ? err.message
+        : t('viewsMobileCore.mobileComponents.memoryDrawer.reindexFailed'),
+    )
   } finally {
     reindexing.value = false
   }
@@ -225,10 +274,16 @@ async function handleRetryFailed() {
   retryingFailed.value = true
   try {
     const res = await aiMemoryApi.retryFailedVectorOutbox()
-    ElMessage.success(`已重新入队 ${res?.retried ?? 0} 条失败任务`)
+    ElMessage.success(
+      t('viewsMobileCore.mobileComponents.memoryDrawer.retryQueued', { count: res?.retried ?? 0 }),
+    )
     await loadVectorStatus()
   } catch (err: unknown) {
-    ElMessage.error(err instanceof Error ? err.message : '重试失败队列出错')
+    ElMessage.error(
+      err instanceof Error
+        ? err.message
+        : t('viewsMobileCore.mobileComponents.memoryDrawer.retryFailed'),
+    )
   } finally {
     retryingFailed.value = false
   }
@@ -238,12 +293,12 @@ async function handleResetCollection() {
   if (resettingCollection.value) return
   try {
     await ElMessageBox.confirm(
-      '重建集合将删除现有 Qdrant 集合并重新为所有记忆建立向量索引，确认继续？',
-      '重建向量集合',
+      t('viewsMobileCore.mobileComponents.memoryDrawer.resetConfirmMsg'),
+      t('viewsMobileCore.mobileComponents.memoryDrawer.resetConfirmTitle'),
       {
         type: 'warning',
-        confirmButtonText: '确认重建',
-        cancelButtonText: '取消',
+        confirmButtonText: t('viewsMobileCore.mobileComponents.memoryDrawer.resetConfirmBtn'),
+        cancelButtonText: t('viewsMobileCore.settings.cancelBtn'),
       },
     )
   } catch {
@@ -252,10 +307,16 @@ async function handleResetCollection() {
   resettingCollection.value = true
   try {
     const res = await aiMemoryApi.resetVectorCollection()
-    ElMessage.success(`已重建集合并入队 ${res?.queued ?? 0} 条记忆`)
+    ElMessage.success(
+      t('viewsMobileCore.mobileComponents.memoryDrawer.resetSuccess', { count: res?.queued ?? 0 }),
+    )
     await loadVectorStatus()
   } catch (err: unknown) {
-    ElMessage.error(err instanceof Error ? err.message : '重建向量集合失败')
+    ElMessage.error(
+      err instanceof Error
+        ? err.message
+        : t('viewsMobileCore.mobileComponents.memoryDrawer.resetFailed'),
+    )
   } finally {
     resettingCollection.value = false
   }
@@ -268,7 +329,7 @@ async function handleCheckStale() {
     staleResult.value = await aiMemoryApi.checkStaleMemories()
     await loadMemories()
   } catch {
-    ElMessage.error('记忆健康检查失败')
+    ElMessage.error(t('viewsMobileCore.mobileComponents.memoryDrawer.healthCheckFailed'))
   } finally {
     checkingStale.value = false
   }
@@ -281,11 +342,11 @@ async function handleArchiveCold() {
   archivingCold.value = true
   try {
     await aiMemoryApi.batchMemories(staleResult.value.cold_memory_ids, 'archive')
-    ElMessage.success('已归档冷事实记忆')
+    ElMessage.success(t('viewsMobileCore.mobileComponents.memoryDrawer.archiveColdSuccess'))
     staleResult.value = null
     await Promise.all([loadMemories(), loadVectorStatus()])
   } catch {
-    ElMessage.error('归档冷事实失败')
+    ElMessage.error(t('viewsMobileCore.mobileComponents.memoryDrawer.archiveColdFailed'))
   } finally {
     archivingCold.value = false
   }
@@ -296,11 +357,11 @@ async function handleDistill() {
   distilling.value = true
   try {
     await aiMemoryApi.distillSession(props.sessionId)
-    ElMessage.success('已加入后台提炼队列，稍后在待审核中查看')
+    ElMessage.success(t('viewsMobileCore.mobileComponents.memoryDrawer.distillSuccess'))
     statusTab.value = 'candidate'
     await loadMemories()
   } catch {
-    ElMessage.error('触发记忆提炼失败')
+    ElMessage.error(t('viewsMobileCore.mobileComponents.memoryDrawer.distillFailed'))
   } finally {
     distilling.value = false
   }
@@ -313,10 +374,10 @@ async function handleQuickAdd() {
   try {
     await aiMemoryApi.createMemory({ kind: newKind.value, content })
     newContent.value = ''
-    ElMessage.success('已添加长期记忆')
+    ElMessage.success(t('viewsMobileCore.mobileComponents.memoryDrawer.addSuccess'))
     await loadMemories()
   } catch {
-    ElMessage.error('添加失败')
+    ElMessage.error(t('viewsMobileCore.mobileComponents.memoryDrawer.addFailed'))
   } finally {
     saving.value = false
   }
@@ -325,20 +386,20 @@ async function handleQuickAdd() {
 async function handleApprove(id: number) {
   try {
     await aiMemoryApi.approveMemory(id)
-    ElMessage.success('已采纳')
+    ElMessage.success(t('viewsMobileCore.mobileComponents.memoryDrawer.approveSuccess'))
     await Promise.all([loadMemories(), loadVectorStatus()])
   } catch {
-    ElMessage.error('采纳失败')
+    ElMessage.error(t('viewsMobileCore.mobileComponents.memoryDrawer.approveFailed'))
   }
 }
 
 async function handleRestore(id: number) {
   try {
     await aiMemoryApi.restoreMemory(id)
-    ElMessage.success('已恢复生效')
+    ElMessage.success(t('viewsMobileCore.mobileComponents.memoryDrawer.restoreSuccess'))
     await Promise.all([loadMemories(), loadVectorStatus()])
   } catch {
-    ElMessage.error('恢复失败')
+    ElMessage.error(t('viewsMobileCore.mobileComponents.memoryDrawer.restoreFailed'))
   }
 }
 
@@ -347,17 +408,17 @@ async function handleToggle(m: AiUserMemory, enabled: boolean) {
     await aiMemoryApi.updateMemory(m.id, { enabled })
     m.enabled = enabled ? 1 : 0
   } catch {
-    ElMessage.error('更新失败')
+    ElMessage.error(t('viewsMobileCore.mobileComponents.memoryDrawer.updateFailed'))
   }
 }
 
 async function handleDelete(id: number) {
   try {
     await aiMemoryApi.deleteMemory(id)
-    ElMessage.success('已删除')
+    ElMessage.success(t('viewsMobileCore.mobileComponents.memoryDrawer.deleteSuccess'))
     await loadMemories()
   } catch {
-    ElMessage.error('删除失败')
+    ElMessage.error(t('viewsMobileCore.mobileComponents.memoryDrawer.deleteFailed'))
   }
 }
 

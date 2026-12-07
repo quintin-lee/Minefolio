@@ -1,30 +1,44 @@
 <template>
   <el-drawer v-model="visible" direction="btt" size="82%" :with-header="false" class="mobile-sheet">
     <div class="sheet-head">
-      <strong>{{ record ? '编辑资产' : '新增资产' }}</strong>
-      <el-button text @click="visible = false">关闭</el-button>
+      <strong>{{
+        record
+          ? t('viewsMobileCore.mobileComponents.assetSheet.editTitle')
+          : t('viewsMobileCore.mobileComponents.assetSheet.addTitle')
+      }}</strong>
+      <el-button text @click="visible = false">{{
+        t('viewsMobileCore.mobileComponents.common.close')
+      }}</el-button>
     </div>
     <el-form label-position="top" class="sheet-form">
-      <el-form-item label="名称">
-        <el-input v-model="form.name" placeholder="资产名称" />
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.accountSheet.nameLabel')">
+        <el-input
+          v-model="form.name"
+          :placeholder="t('viewsMobileCore.mobileComponents.assetSheet.namePlaceholder')"
+        />
       </el-form-item>
-      <el-form-item label="分类">
-        <el-select v-model="form.category_id" filterable placeholder="选择分类" style="width: 100%">
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.assetSheet.categoryLabel')">
+        <el-select
+          v-model="form.category_id"
+          filterable
+          :placeholder="t('viewsMobileCore.mobileComponents.assetSheet.categoryPlaceholder')"
+          style="width: 100%"
+        >
           <el-option v-for="c in categories" :key="c.id" :label="c.name" :value="Number(c.id)" />
         </el-select>
       </el-form-item>
-      <el-form-item label="归属账户">
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.assetSheet.accountLabel')">
         <el-select
           v-model="form.account_id"
           filterable
           clearable
-          placeholder="可选"
+          :placeholder="t('viewsMobileCore.mobileComponents.common.optional')"
           style="width: 100%"
         >
           <el-option v-for="a in accounts" :key="a.id" :label="a.name" :value="Number(a.id)" />
         </el-select>
       </el-form-item>
-      <el-form-item label="当前价值">
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.assetSheet.currentValueLabel')">
         <el-input-number
           v-model="form.current_value"
           :precision="2"
@@ -32,30 +46,36 @@
           style="width: 100%"
         />
       </el-form-item>
-      <el-form-item label="数量/份额">
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.assetSheet.quantityLabel')">
         <el-input-number v-model="form.quantity" :precision="4" :step="1" style="width: 100%" />
       </el-form-item>
-      <el-form-item label="成本">
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.assetSheet.costBasisLabel')">
         <el-input-number v-model="form.cost_basis" :precision="2" :step="1" style="width: 100%" />
       </el-form-item>
-      <el-form-item label="币种">
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.accountSheet.currencyLabel')">
         <el-input v-model="form.currency" placeholder="CNY" />
       </el-form-item>
-      <el-form-item label="备注">
-        <el-input v-model="form.note" placeholder="可选" />
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.accountSheet.noteLabel')">
+        <el-input
+          v-model="form.note"
+          :placeholder="t('viewsMobileCore.mobileComponents.common.optional')"
+        />
       </el-form-item>
     </el-form>
-    <el-button type="primary" size="large" :loading="saving" class="save-btn" @click="save"
-      >保存</el-button
-    >
+    <el-button type="primary" size="large" :loading="saving" class="save-btn" @click="save">{{
+      t('common.save')
+    }}</el-button>
   </el-drawer>
 </template>
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useI18n } from '@/composables/useI18n'
 import { offlineApi } from '@/utils/offline-http'
 import type { Asset, Account, Category } from '@/types'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   modelValue: boolean
@@ -101,7 +121,7 @@ watch(
 
 async function save() {
   if (!form.name.trim() || !form.category_id) {
-    ElMessage.warning('请填写名称并选择分类')
+    ElMessage.warning(t('viewsMobileCore.mobileComponents.assetSheet.requiredWarning'))
     return
   }
   const payload: Record<string, unknown> = {
@@ -122,7 +142,13 @@ async function save() {
     emit('saved')
     visible.value = false
   } catch (err: any) {
-    ElMessage.error(String(err?.response?.data?.message || err?.message || '保存失败'))
+    ElMessage.error(
+      String(
+        err?.response?.data?.message ||
+          err?.message ||
+          t('viewsMobileCore.mobileComponents.common.saveFailed'),
+      ),
+    )
   } finally {
     saving.value = false
   }

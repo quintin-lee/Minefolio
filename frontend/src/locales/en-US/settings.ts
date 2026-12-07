@@ -400,5 +400,8 @@ export const enUSSettings = {
     aiFetchFailed: 'Failed to fetch models',
     generateTokenFailed: 'Failed to generate bind code',
     passwordFailed: 'Failed to update password',
+    language: 'Language',
+    languageZhCN: '简体中文',
+    languageEnUS: 'English',
   },
 }

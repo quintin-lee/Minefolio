@@ -7,35 +7,56 @@
           {{
             vectorStatus.healthy
               ? vectorStatus.driver === 'qdrant'
-                ? 'Qdrant 混合检索在线'
-                : '向量索引已连接'
-              : '向量索引异常'
+                ? t('viewsMobileCore.mobileComponents.vectorStatusBar.qdrantOnline')
+                : t('viewsMobileCore.mobileComponents.vectorStatusBar.vectorConnected')
+              : t('viewsMobileCore.mobileComponents.vectorStatusBar.vectorError')
           }}
         </span>
         <span>
-          · 已向量化 {{ vectorStatus.indexed_memories }}/{{ vectorStatus.active_memories }} 条
+          {{
+            t('viewsMobileCore.mobileComponents.vectorStatusBar.indexedProgress', {
+              indexed: vectorStatus.indexed_memories,
+              active: vectorStatus.active_memories,
+            })
+          }}
         </span>
         <span v-if="vectorStatus.pending_outbox > 0">
-          · 队列 {{ vectorStatus.pending_outbox }} 条
+          {{
+            t('viewsMobileCore.mobileComponents.vectorStatusBar.outboxQueue', {
+              count: vectorStatus.pending_outbox,
+            })
+          }}
         </span>
         <span v-if="vectorStatus.failed_outbox && vectorStatus.failed_outbox > 0" class="vec-err">
-          · 失败 {{ vectorStatus.failed_outbox }} 条
+          {{
+            t('viewsMobileCore.mobileComponents.vectorStatusBar.outboxFailed', {
+              count: vectorStatus.failed_outbox,
+            })
+          }}
         </span>
         <span
           v-if="vectorStatus.stale_model_count && vectorStatus.stale_model_count > 0"
           class="vec-warn"
         >
-          · 模型变更待重算 {{ vectorStatus.stale_model_count }} 条
+          {{
+            t('viewsMobileCore.mobileComponents.vectorStatusBar.staleModelCount', {
+              count: vectorStatus.stale_model_count,
+            })
+          }}
         </span>
         <span v-if="vectorStatus.dimension_mismatch" class="vec-err">
-          · 维度不匹配 ({{ vectorStatus.collection_dim ?? '?' }} vs
-          {{ vectorStatus.expected_dim ?? '?' }})
+          {{
+            t('viewsMobileCore.mobileComponents.vectorStatusBar.dimensionMismatch', {
+              collectionDim: vectorStatus.collection_dim ?? '?',
+              expectedDim: vectorStatus.expected_dim ?? '?',
+            })
+          }}
         </span>
         <span v-if="vectorStatus.privacy_blocked" class="vec-err">
-          · 当前隐私模式禁用外置向量
+          {{ t('viewsMobileCore.mobileComponents.vectorStatusBar.privacyBlocked') }}
         </span>
       </template>
-      <span v-else>向量语义增强未启用（当前使用关键词召回）</span>
+      <span v-else>{{ t('viewsMobileCore.mobileComponents.vectorStatusBar.disabledHint') }}</span>
     </div>
     <div v-if="vectorStatus.enabled" class="vector-status-actions">
       <el-button
@@ -46,7 +67,7 @@
         :loading="retryingFailed"
         @click="emit('retry-failed')"
       >
-        重试失败队列
+        {{ t('viewsMobileCore.mobileComponents.vectorStatusBar.retryFailedBtn') }}
       </el-button>
       <el-button
         v-if="isAdmin && vectorStatus.dimension_mismatch"
@@ -56,9 +77,11 @@
         :loading="resettingCollection"
         @click="emit('reset-collection')"
       >
-        重建集合
+        {{ t('viewsMobileCore.mobileComponents.vectorStatusBar.resetCollectionBtn') }}
       </el-button>
-      <el-button size="small" :loading="reindexing" @click="emit('reindex')">重建索引</el-button>
+      <el-button size="small" :loading="reindexing" @click="emit('reindex')">{{
+        t('viewsMobileCore.mobileComponents.vectorStatusBar.reindexBtn')
+      }}</el-button>
     </div>
   </div>
 </template>
@@ -66,8 +89,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
+import { useI18n } from '@/composables/useI18n'
 import type { AiMemoryVectorStatus } from '@/api/ai-memory'
 import { useAuthStore } from '@/stores/auth'
+
+const { t } = useI18n()
 
 defineProps<{
   vectorStatus: AiMemoryVectorStatus

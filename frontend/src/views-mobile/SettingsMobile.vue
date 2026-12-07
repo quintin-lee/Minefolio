@@ -32,6 +32,30 @@
       </div>
     </div>
 
+    <div class="theme-card">
+      <div class="card-title">{{ t('viewsMobileCore.settings.languageTitle') }}</div>
+      <p class="card-hint">{{ t('viewsMobileCore.settings.languageHint') }}</p>
+      <div
+        class="theme-options"
+        role="radiogroup"
+        :aria-label="t('viewsMobileCore.settings.languageTitle')"
+      >
+        <button
+          v-for="opt in languageOptions"
+          :key="opt.value"
+          type="button"
+          class="theme-option"
+          :class="{ active: locale === opt.value }"
+          role="radio"
+          :aria-checked="locale === opt.value"
+          @click="setLocale(opt.value)"
+        >
+          <span class="opt-label">{{ opt.label }}</span>
+          <el-icon v-if="locale === opt.value" :size="15" class="opt-check"><Select /></el-icon>
+        </button>
+      </div>
+    </div>
+
     <!-- 服务端地址设置卡片 -->
     <div class="server-card">
       <div class="server-card-header">
@@ -183,9 +207,9 @@ import { getLocalDbStatus } from '@/db/local'
 import { dailyExpensesApi } from '@/api/daily_expenses'
 import ConflictList from '@/components/mobile/ConflictList.vue'
 import { useServerUrl, type ServerConnectionTestResult } from '@/composables/useServerUrl'
-import { useI18n } from '@/composables/useI18n'
+import { useI18n, type AppLocale } from '@/composables/useI18n'
 
-const { t } = useI18n()
+const { t, locale, setLocale } = useI18n()
 const router = useRouter()
 const sync = useSyncStore()
 const auth = useAuthStore()
@@ -210,6 +234,10 @@ watch(serverUrl, (val) => {
   inputUrl.value = val
 })
 
+const languageOptions = computed<{ value: AppLocale; label: string }[]>(() => [
+  { value: 'zh-CN', label: t('viewsMobileCore.settings.languageZhCN') },
+  { value: 'en-US', label: t('viewsMobileCore.settings.languageEnUS') },
+])
 const themeOptions = computed<{ value: ThemeMode; label: string; icon: typeof Moon }[]>(() => [
   { value: 'dark', label: t('viewsMobileCore.settings.themeDark'), icon: Moon },
   { value: 'light', label: t('viewsMobileCore.settings.themeLight'), icon: Sunny },

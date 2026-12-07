@@ -1,46 +1,66 @@
 <template>
   <el-drawer v-model="visible" direction="btt" size="78%" :with-header="false" class="mobile-sheet">
     <div class="sheet-head">
-      <strong>{{ record ? '编辑账户' : '新增账户' }}</strong>
-      <el-button text @click="visible = false">关闭</el-button>
+      <strong>{{
+        record
+          ? t('viewsMobileCore.mobileComponents.accountSheet.editTitle')
+          : t('viewsMobileCore.mobileComponents.accountSheet.addTitle')
+      }}</strong>
+      <el-button text @click="visible = false">{{
+        t('viewsMobileCore.mobileComponents.common.close')
+      }}</el-button>
     </div>
     <el-form label-position="top" class="sheet-form">
-      <el-form-item label="名称">
-        <el-input v-model="form.name" placeholder="账户名称" />
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.accountSheet.nameLabel')">
+        <el-input
+          v-model="form.name"
+          :placeholder="t('viewsMobileCore.mobileComponents.accountSheet.namePlaceholder')"
+        />
       </el-form-item>
-      <el-form-item label="机构">
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.accountSheet.institutionLabel')">
         <el-select v-model="form.institution" style="width: 100%">
           <el-option v-for="i in institutions" :key="i.value" :label="i.label" :value="i.value" />
         </el-select>
       </el-form-item>
-      <el-form-item label="账号">
-        <el-input v-model="form.account_no" placeholder="可选" />
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.accountSheet.accountNoLabel')">
+        <el-input
+          v-model="form.account_no"
+          :placeholder="t('viewsMobileCore.mobileComponents.common.optional')"
+        />
       </el-form-item>
-      <el-form-item label="币种">
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.accountSheet.currencyLabel')">
         <el-input v-model="form.currency" placeholder="CNY" />
       </el-form-item>
-      <el-form-item label="图标">
-        <el-input v-model="form.icon" placeholder="可选" />
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.accountSheet.iconLabel')">
+        <el-input
+          v-model="form.icon"
+          :placeholder="t('viewsMobileCore.mobileComponents.common.optional')"
+        />
       </el-form-item>
-      <el-form-item label="排序">
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.accountSheet.sortLabel')">
         <el-input-number v-model="form.sort_order" :step="1" style="width: 100%" />
       </el-form-item>
-      <el-form-item label="备注">
-        <el-input v-model="form.note" placeholder="可选" />
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.accountSheet.noteLabel')">
+        <el-input
+          v-model="form.note"
+          :placeholder="t('viewsMobileCore.mobileComponents.common.optional')"
+        />
       </el-form-item>
     </el-form>
-    <el-button type="primary" size="large" :loading="saving" class="save-btn" @click="save"
-      >保存</el-button
-    >
+    <el-button type="primary" size="large" :loading="saving" class="save-btn" @click="save">{{
+      t('common.save')
+    }}</el-button>
   </el-drawer>
 </template>
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useI18n } from '@/composables/useI18n'
 import { offlineApi } from '@/utils/offline-http'
 import type { Account } from '@/types'
 
+const { t } = useI18n()
 const props = defineProps<{ modelValue: boolean; record?: Account | null }>()
 const emit = defineEmits<{ (e: 'update:modelValue', v: boolean): void; (e: 'saved'): void }>()
 
@@ -50,14 +70,14 @@ const visible = computed({
 })
 const saving = ref(false)
 // 与 AssetsMobile 的 institutionLabels 及后端枚举保持一致
-const institutions = [
-  { value: 'bank_card', label: '银行卡' },
-  { value: 'platform', label: '平台账户' },
-  { value: 'broker', label: '券商' },
-  { value: 'fund_platform', label: '基金平台' },
-  { value: 'cash_wallet', label: '现金钱包' },
-  { value: 'other', label: '其他' },
-]
+const institutions = computed(() => [
+  { value: 'bank_card', label: t('accounts.institutions.bank_card') },
+  { value: 'platform', label: t('accounts.institutions.platform') },
+  { value: 'broker', label: t('accounts.institutions.broker') },
+  { value: 'fund_platform', label: t('accounts.institutions.fund_platform') },
+  { value: 'cash_wallet', label: t('accounts.institutions.cash_wallet') },
+  { value: 'other', label: t('accounts.institutions.other') },
+])
 const form = reactive({
   name: '',
   institution: 'other',
@@ -85,7 +105,7 @@ watch(
 
 async function save() {
   if (!form.name.trim()) {
-    ElMessage.warning('请填写账户名称')
+    ElMessage.warning(t('viewsMobileCore.mobileComponents.accountSheet.nameRequired'))
     return
   }
   const payload: Record<string, unknown> = {
@@ -104,7 +124,13 @@ async function save() {
     emit('saved')
     visible.value = false
   } catch (err: any) {
-    ElMessage.error(String(err?.response?.data?.message || err?.message || '保存失败'))
+    ElMessage.error(
+      String(
+        err?.response?.data?.message ||
+          err?.message ||
+          t('viewsMobileCore.mobileComponents.common.saveFailed'),
+      ),
+    )
   } finally {
     saving.value = false
   }

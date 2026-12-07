@@ -1,54 +1,79 @@
 <template>
   <el-drawer v-model="visible" direction="btt" size="78%" :with-header="false" class="mobile-sheet">
     <div class="sheet-head">
-      <strong>{{ record ? '编辑分类' : '新增分类' }}</strong>
-      <el-button text @click="visible = false">关闭</el-button>
+      <strong>{{
+        record
+          ? t('viewsMobileCore.mobileComponents.categorySheet.editTitle')
+          : t('viewsMobileCore.mobileComponents.categorySheet.addTitle')
+      }}</strong>
+      <el-button text @click="visible = false">{{
+        t('viewsMobileCore.mobileComponents.common.close')
+      }}</el-button>
     </div>
     <el-form label-position="top" class="sheet-form">
-      <el-form-item label="名称">
-        <el-input v-model="form.name" placeholder="分类名称" />
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.accountSheet.nameLabel')">
+        <el-input
+          v-model="form.name"
+          :placeholder="t('viewsMobileCore.mobileComponents.categorySheet.namePlaceholder')"
+        />
       </el-form-item>
-      <el-form-item label="类型">
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.categorySheet.typeLabel')">
         <el-select v-model="form.type" style="width: 100%">
-          <el-option v-for="t in types" :key="t.value" :label="t.label" :value="t.value" />
+          <el-option
+            v-for="item in types"
+            :key="item.value"
+            :label="item.label"
+            :value="item.value"
+          />
         </el-select>
       </el-form-item>
-      <el-form-item v-if="form.type === 'asset'" label="资产细分类型">
-        <el-input v-model="form.asset_type" placeholder="如 cash / stock / fund" />
+      <el-form-item
+        v-if="form.type === 'asset'"
+        :label="t('viewsMobileCore.mobileComponents.categorySheet.assetSubTypeLabel')"
+      >
+        <el-input
+          v-model="form.asset_type"
+          :placeholder="t('viewsMobileCore.mobileComponents.categorySheet.assetSubTypePlaceholder')"
+        />
       </el-form-item>
-      <el-form-item label="父分类">
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.categorySheet.parentLabel')">
         <el-select
           v-model="form.parent_id"
           filterable
           clearable
-          placeholder="顶级分类"
+          :placeholder="t('viewsMobileCore.mobileComponents.categorySheet.parentPlaceholder')"
           style="width: 100%"
         >
           <el-option v-for="c in candidates" :key="c.id" :label="c.name" :value="Number(c.id)" />
         </el-select>
       </el-form-item>
-      <el-form-item label="币种">
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.accountSheet.currencyLabel')">
         <el-input v-model="form.currency" placeholder="CNY" />
       </el-form-item>
-      <el-form-item label="图标">
-        <el-input v-model="form.icon" placeholder="可选" />
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.accountSheet.iconLabel')">
+        <el-input
+          v-model="form.icon"
+          :placeholder="t('viewsMobileCore.mobileComponents.common.optional')"
+        />
       </el-form-item>
-      <el-form-item label="排序">
+      <el-form-item :label="t('viewsMobileCore.mobileComponents.accountSheet.sortLabel')">
         <el-input-number v-model="form.sort_order" :step="1" style="width: 100%" />
       </el-form-item>
     </el-form>
-    <el-button type="primary" size="large" :loading="saving" class="save-btn" @click="save"
-      >保存</el-button
-    >
+    <el-button type="primary" size="large" :loading="saving" class="save-btn" @click="save">{{
+      t('common.save')
+    }}</el-button>
   </el-drawer>
 </template>
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { useI18n } from '@/composables/useI18n'
 import { offlineApi } from '@/utils/offline-http'
 import type { Category } from '@/types'
 
+const { t } = useI18n()
 const props = defineProps<{
   modelValue: boolean
   record?: Category | null
@@ -61,12 +86,15 @@ const visible = computed({
   set: (v: boolean) => emit('update:modelValue', v),
 })
 const saving = ref(false)
-const types = [
-  { value: 'asset', label: '资产' },
-  { value: 'expense', label: '支出' },
-  { value: 'income', label: '收入' },
-  { value: 'transaction', label: '交易' },
-]
+const types = computed(() => [
+  { value: 'asset', label: t('viewsMobileCore.mobileComponents.categorySheet.types.asset') },
+  { value: 'expense', label: t('viewsMobileCore.mobileComponents.categorySheet.types.expense') },
+  { value: 'income', label: t('viewsMobileCore.mobileComponents.categorySheet.types.income') },
+  {
+    value: 'transaction',
+    label: t('viewsMobileCore.mobileComponents.categorySheet.types.transaction'),
+  },
+])
 const candidates = computed(() => props.categories.filter((c) => c.id !== props.record?.id))
 const form = reactive({
   name: '',
@@ -95,7 +123,7 @@ watch(
 
 async function save() {
   if (!form.name.trim()) {
-    ElMessage.warning('请填写分类名称')
+    ElMessage.warning(t('viewsMobileCore.mobileComponents.categorySheet.nameRequired'))
     return
   }
   const payload: Record<string, unknown> = {
@@ -114,7 +142,13 @@ async function save() {
     emit('saved')
     visible.value = false
   } catch (err: any) {
-    ElMessage.error(String(err?.response?.data?.message || err?.message || '保存失败'))
+    ElMessage.error(
+      String(
+        err?.response?.data?.message ||
+          err?.message ||
+          t('viewsMobileCore.mobileComponents.common.saveFailed'),
+      ),
+    )
   } finally {
     saving.value = false
   }

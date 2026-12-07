@@ -2,21 +2,29 @@
   <span
     v-if="!isOnline"
     class="net-status-pill is-offline"
-    title="当前处于离线模式，核心账目将暂存本地待联网同步"
-    >离线模式</span
+    :title="t('viewsMobileCore.mobileComponents.syncBanner.offlineTitle')"
+    >{{ t('viewsMobileCore.mobileComponents.syncBanner.offlineLabel') }}</span
   >
   <span
     v-else-if="pendingCount > 0 || conflictCount > 0"
     class="net-status-pill is-pending"
-    title="点击立即同步本地离线变更"
+    :title="t('viewsMobileCore.mobileComponents.syncBanner.pendingTitle')"
     @click="$emit('click')"
   >
-    <template v-if="pendingCount > 0">待同步 {{ pendingCount }}</template>
-    <template v-else>同步冲突 {{ conflictCount }}</template>
+    <template v-if="pendingCount > 0">{{
+      t('viewsMobileCore.mobileComponents.syncBanner.pendingLabel', { count: pendingCount })
+    }}</template>
+    <template v-else>{{
+      t('viewsMobileCore.mobileComponents.syncBanner.conflictLabel', { count: conflictCount })
+    }}</template>
   </span>
 </template>
 
 <script setup lang="ts">
+import { useI18n } from '@/composables/useI18n'
+
+const { t } = useI18n()
+
 defineProps<{
   isOnline: boolean
   pendingCount: number

@@ -1,7 +1,7 @@
 <template>
   <el-dialog
     v-model="visible"
-    title="服务端地址设置"
+    :title="t('viewsMobileCore.mobileComponents.serverConfigDialog.title')"
     width="90%"
     class="server-config-dialog"
     :close-on-click-modal="!testing && !saving"
@@ -10,14 +10,14 @@
   >
     <div class="server-config-content">
       <p class="dialog-desc">
-        配置移动端连接的 Minefolio 后端服务接口地址（支持局域网 IP 或公网域名）。
+        {{ t('viewsMobileCore.mobileComponents.serverConfigDialog.desc') }}
       </p>
 
       <el-form label-position="top">
-        <el-form-item label="服务端接口地址">
+        <el-form-item :label="t('viewsMobileCore.mobileComponents.serverConfigDialog.urlLabel')">
           <el-input
             v-model="inputUrl"
-            placeholder="例如 http://192.168.1.100:8080"
+            :placeholder="t('viewsMobileCore.mobileComponents.serverConfigDialog.urlPlaceholder')"
             clearable
             :disabled="testing || saving"
           >
@@ -29,9 +29,15 @@
       </el-form>
 
       <div class="dialog-tips">
-        <div class="tip-item">局域网自建：http://192.168.x.x:8080</div>
-        <div class="tip-item">公网反向代理：https://minefolio.example.com</div>
-        <div class="tip-item">留空恢复系统默认地址</div>
+        <div class="tip-item">
+          {{ t('viewsMobileCore.mobileComponents.serverConfigDialog.tipLan') }}
+        </div>
+        <div class="tip-item">
+          {{ t('viewsMobileCore.mobileComponents.serverConfigDialog.tipPublic') }}
+        </div>
+        <div class="tip-item">
+          {{ t('viewsMobileCore.mobileComponents.serverConfigDialog.tipEmpty') }}
+        </div>
       </div>
 
       <div
@@ -48,7 +54,9 @@
 
     <template #footer>
       <div class="dialog-footer-actions">
-        <el-button :loading="testing" :disabled="saving" @click="handleTest"> 测试连接 </el-button>
+        <el-button :loading="testing" :disabled="saving" @click="handleTest">{{
+          t('viewsMobileCore.mobileComponents.serverConfigDialog.testBtn')
+        }}</el-button>
         <el-button
           v-if="isCustom"
           type="info"
@@ -56,10 +64,10 @@
           :disabled="testing || saving"
           @click="handleReset"
         >
-          恢复默认
+          {{ t('viewsMobileCore.mobileComponents.serverConfigDialog.resetBtn') }}
         </el-button>
         <el-button type="primary" :loading="saving" :disabled="testing" @click="handleSave">
-          保存并应用
+          {{ t('viewsMobileCore.mobileComponents.serverConfigDialog.saveBtn') }}
         </el-button>
       </div>
     </template>
@@ -70,7 +78,10 @@
 import { ref, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Connection, SuccessFilled, CircleCloseFilled } from '@element-plus/icons-vue'
+import { useI18n } from '@/composables/useI18n'
 import { useServerUrl, type ServerConnectionTestResult } from '@/composables/useServerUrl'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   modelValue: boolean
@@ -118,7 +129,7 @@ watch(
 async function handleTest() {
   const target = inputUrl.value.trim()
   if (target && !isValidServerUrl(target)) {
-    ElMessage.warning('请输入有效的 URL 地址')
+    ElMessage.warning(t('viewsMobileCore.mobileComponents.serverConfigDialog.invalidUrl'))
     return
   }
 
@@ -140,7 +151,7 @@ async function handleTest() {
 async function handleSave() {
   const target = inputUrl.value.trim()
   if (target && !isValidServerUrl(target)) {
-    ElMessage.warning('请输入有效的 URL 地址 (如 http://192.168.1.100:8080)')
+    ElMessage.warning(t('viewsMobileCore.mobileComponents.serverConfigDialog.invalidUrlExample'))
     return
   }
 
@@ -148,7 +159,7 @@ async function handleSave() {
   try {
     const normalized = normalizeServerUrl(target)
     setUrl(normalized)
-    ElMessage.success('服务端地址已保存并应用')
+    ElMessage.success(t('viewsMobileCore.mobileComponents.serverConfigDialog.savedSuccess'))
     emit('saved', normalized)
     visible.value = false
   } finally {
@@ -160,7 +171,7 @@ function handleReset() {
   resetUrl()
   inputUrl.value = ''
   testResult.value = null
-  ElMessage.info('已恢复为默认服务端地址')
+  ElMessage.info(t('viewsMobileCore.mobileComponents.serverConfigDialog.resetInfo'))
   emit('saved', '')
   visible.value = false
 }

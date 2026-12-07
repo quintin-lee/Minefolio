@@ -390,5 +390,8 @@ export const zhCNSettings = {
     aiFetchFailed: '获取模型列表失败',
     generateTokenFailed: '生成绑定码失败',
     passwordFailed: '密码修改失败',
+    language: '界面语言',
+    languageZhCN: '简体中文',
+    languageEnUS: 'English',
   },
 }
