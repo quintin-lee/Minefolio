@@ -236,6 +236,7 @@ import PromptStarters from '@/components/PromptStarters.vue'
 import WorkflowBar from '@/components/WorkflowBar.vue'
 import MobileMemoryDrawer from '@/components/mobile/MobileMemoryDrawer.vue'
 import { useI18n } from '@/composables/useI18n'
+import type { AiMessage } from '@/api/ai'
 
 const { t } = useI18n()
 const chat = useChatStore()
@@ -307,7 +308,7 @@ watch(
   () => scrollToBottom(),
 )
 
-function handleActionExecuted(msg: any, payload: { draftToken: string }) {
+function handleActionExecuted(msg: AiMessage, payload: { draftToken: string }) {
   if (!msg || !payload?.draftToken) return
   markMessageActionExecuted(msg, payload.draftToken)
 }

@@ -48,7 +48,7 @@
         <el-form-item :label="t('viewsMobileCore.expenseQuickSheet.categoryLabel')">
           <el-cascader
             v-model="form.category_id"
-            :options="categoryTree as any"
+            :options="categoryTree as unknown as CascaderOption[]"
             :props="{
               checkStrictly: true,
               emitPath: false,
@@ -106,7 +106,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, type CascaderOption } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import { useCategoryStore } from '@/stores/category'
 import { useLedgerStore } from '@/stores/ledger'
@@ -116,6 +116,7 @@ import { receiptsApi } from '@/api/receipts'
 import { query, rowsFrom } from '@/db/local'
 import { localNow, assetLabel, normalizeDateTime } from '@/utils/format'
 import { prepareCategoryTree, isIdInTree, findCategoryByName } from '@/utils/category-tree'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import { useI18n } from '@/composables/useI18n'
 import TagPicker, { type PickedTag } from '@/components/TagPicker.vue'
 import type { DailyExpense, Category, Asset } from '@/types'
@@ -235,8 +236,8 @@ async function onFileSelected(e: Event) {
           t('viewsMobileCore.expenseQuickSheet.scanSuccess', { amount: res.amount || 0 }),
         )
       }
-    } catch (err: any) {
-      ElMessage.error(err?.message || t('viewsMobileCore.expenseQuickSheet.scanFailed'))
+    } catch (err: unknown) {
+      ElMessage.error(extractErrorMessage(err, t('viewsMobileCore.expenseQuickSheet.scanFailed')))
     } finally {
       scanning.value = false
       if (fileInputRef.value) fileInputRef.value.value = ''
@@ -264,12 +265,12 @@ function normalizeTags(raw: unknown): PickedTag[] {
   }
   if (!Array.isArray(list)) return []
   return list
-    .filter((tagItem): tagItem is Record<string, any> =>
+    .filter((tagItem): tagItem is Record<string, unknown> =>
       Boolean(
         tagItem &&
         typeof tagItem === 'object' &&
-        typeof (tagItem as any).name === 'string' &&
-        (tagItem as any).name.trim(),
+        typeof (tagItem as { name?: unknown }).name === 'string' &&
+        (tagItem as { name: string }).name.trim(),
       ),
     )
     .map((tagItem) => ({
@@ -393,12 +394,8 @@ async function save() {
     )
     visible.value = false
     emit('saved')
-  } catch (err: any) {
-    ElMessage.error(
-      err?.response?.data?.message ||
-        err?.message ||
-        t('viewsMobileCore.expenseQuickSheet.saveFailed'),
-    )
+  } catch (err: unknown) {
+    ElMessage.error(extractErrorMessage(err, t('viewsMobileCore.expenseQuickSheet.saveFailed')))
   } finally {
     saving.value = false
   }

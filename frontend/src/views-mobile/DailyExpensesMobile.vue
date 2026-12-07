@@ -308,7 +308,7 @@ function loadLocalList(reset: boolean): void {
   const currentLedgerId = ledgerStore.currentLedgerId || 0
   const offset = (page.value - 1) * PAGE_SIZE
   const where: string[] = ['e.__deleted = 0', '(e.ledger_id = ? OR e.ledger_id = 0)']
-  const params: any[] = [currentLedgerId]
+  const params: (string | number | null)[] = [currentLedgerId]
 
   if (filters.expense_type) {
     where.push('e.expense_type = ?')
@@ -417,7 +417,7 @@ async function loadData(reset = false) {
   loading.value = true
   try {
     const { year, monthNum, start, end } = monthRange(filters.month)
-    const listParams: Record<string, any> = {
+    const listParams: NonNullable<Parameters<typeof dailyExpensesApi.list>[0]> = {
       page: page.value,
       page_size: PAGE_SIZE,
     }
@@ -481,9 +481,9 @@ async function loadData(reset = false) {
   }
 }
 
-function normalizeTags(raw: any): any[] {
+function normalizeTags(raw: unknown): Tag[] {
   if (!raw) return []
-  let res = raw
+  let res: unknown = raw
   if (typeof raw === 'string') {
     try {
       res = JSON.parse(raw)
@@ -492,7 +492,9 @@ function normalizeTags(raw: any): any[] {
     }
   }
   if (!Array.isArray(res)) return []
-  return res.filter((tg: any) => tg && typeof tg === 'object' && tg.name)
+  return res.filter((tg): tg is Tag =>
+    Boolean(tg && typeof tg === 'object' && 'name' in tg && (tg as { name?: unknown }).name),
+  )
 }
 
 function selectType(val: string) {

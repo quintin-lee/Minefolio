@@ -1,11 +1,13 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch, type Ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, type FormInstance } from 'element-plus'
 import { dailyExpensesApi } from '@/api/daily_expenses'
 import { assetsApi } from '@/api/assets'
+import type { ExpenseMonthlyReport } from '@/api/reports'
 import { useCategoryStore } from '@/stores/category'
 import { localThisMonth, localToday, localNow, normalizeDateTime } from '@/utils/format'
 import { findCategoryPath, isIdInTree, prepareCategoryTree } from '@/utils/category-tree'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import { usePageCopilotContext } from '@/composables/usePageCopilotContext'
 import { useDataRefresh } from '@/composables/useDataRefresh'
 import { useCopilotStore } from '@/stores/copilot'
@@ -27,9 +29,9 @@ const COMPACT_TABLE_QUERY = '(max-width: 1500px)'
 const NARROW_TABLE_QUERY = '(max-width: 900px)'
 const MONTH_QUERY_RE = /^(19|20)\d{2}-(0[1-9]|1[0-2])$/
 
-export function normalizeExpenseTags(raw: any): Tag[] {
+export function normalizeExpenseTags(raw: unknown): Tag[] {
   if (!raw) return []
-  let list = raw
+  let list: unknown = raw
   if (typeof raw === 'string') {
     try {
       list = JSON.parse(raw)
@@ -38,10 +40,14 @@ export function normalizeExpenseTags(raw: any): Tag[] {
     }
   }
   if (!Array.isArray(list)) return []
-  return list.filter((t: any) => t && typeof t === 'object' && t.name)
+  return list.filter((t): t is Tag =>
+    Boolean(t && typeof t === 'object' && 'name' in t && (t as { name?: unknown }).name),
+  )
 }
 
-export function useDailyExpensesPage(options: { tableRef: Ref<any> }) {
+export function useDailyExpensesPage(options: {
+  tableRef: Ref<{ clearSelection?: () => void } | null>
+}) {
   const { tableRef } = options
   const route = useRoute()
   const categoryStore = useCategoryStore()
@@ -61,7 +67,7 @@ export function useDailyExpensesPage(options: { tableRef: Ref<any> }) {
   const saving = ref(false)
   const selectedExpenses = ref<DailyExpense[]>([])
   const isBatchDeleting = ref(false)
-  const monthSummary = ref<any>(null)
+  const monthSummary = ref<ExpenseMonthlyReport | null>(null)
   const filters = reactive({ type: '', month: '' })
 
   const isCompactTable = ref(
@@ -154,7 +160,10 @@ export function useDailyExpensesPage(options: { tableRef: Ref<any> }) {
     const reqId = ++loadReqSeq
     loading.value = true
     try {
-      const params: any = { page: page.value, page_size: pageSize.value }
+      const params: NonNullable<Parameters<typeof dailyExpensesApi.list>[0]> = {
+        page: page.value,
+        page_size: pageSize.value,
+      }
       if (filters.type) params.expense_type = filters.type
       const now = new Date()
       let y = now.getFullYear()
@@ -214,12 +223,12 @@ export function useDailyExpensesPage(options: { tableRef: Ref<any> }) {
     ;(form as Record<string, unknown>)[field] = value
   }
 
-  function onCatChange(val: any) {
-    const last = (val as any[])?.[(val as any[]).length - 1]
+  function onCatChange(val: number[] | null | undefined) {
+    const last = val?.[val.length - 1]
     form.category_id = last != null ? Number(last) : null
   }
 
-  function openDialog(expense?: any) {
+  function openDialog(expense?: DailyExpense) {
     editingId.value = expense?.id ?? null
     const expenseType = expense?.expense_type || 'expense'
     const scopedCategories = allCategories.value.filter((c) => c.type === expenseType)
@@ -252,7 +261,7 @@ export function useDailyExpensesPage(options: { tableRef: Ref<any> }) {
     dialogVisible.value = true
   }
 
-  async function submitExpenseForm(formEl: any) {
+  async function submitExpenseForm(formEl: FormInstance | undefined | null) {
     if (!formEl || saving.value) return
     await formEl.validate(async (valid: boolean) => {
       if (!valid || saving.value) return
@@ -282,7 +291,7 @@ export function useDailyExpensesPage(options: { tableRef: Ref<any> }) {
     })
   }
 
-  async function handleDelete(expense: any) {
+  async function handleDelete(expense: DailyExpense) {
     try {
       await ElMessageBox.confirm('确定删除该记录吗？', '提示', { type: 'warning' })
     } catch {
@@ -293,8 +302,8 @@ export function useDailyExpensesPage(options: { tableRef: Ref<any> }) {
       ElMessage.success('删除成功')
       if (expenses.value.length === 1 && page.value > 1) page.value -= 1
       loadData()
-    } catch (err: any) {
-      ElMessage.error(err?.message || '删除失败')
+    } catch (err: unknown) {
+      ElMessage.error(extractErrorMessage(err, '删除失败'))
     }
   }
 
@@ -303,7 +312,7 @@ export function useDailyExpensesPage(options: { tableRef: Ref<any> }) {
   }
 
   function clearSelection() {
-    tableRef.value?.clearSelection()
+    tableRef.value?.clearSelection?.()
   }
 
   async function handleBatchDelete() {
@@ -333,8 +342,8 @@ export function useDailyExpensesPage(options: { tableRef: Ref<any> }) {
       else ElMessage.warning(`删除完成：成功 ${successCount} 条，失败 ${failCount} 条`)
       clearSelection()
       loadData()
-    } catch (err: any) {
-      if (err !== 'cancel') ElMessage.error(err?.message || '批量删除失败')
+    } catch (err: unknown) {
+      if (err !== 'cancel') ElMessage.error(extractErrorMessage(err, '批量删除失败'))
     } finally {
       isBatchDeleting.value = false
     }
@@ -350,8 +359,8 @@ export function useDailyExpensesPage(options: { tableRef: Ref<any> }) {
       item.expense_type === 'income' ? '收入' : '支出',
       item.amount,
       item.note || '',
-      normalizeExpenseTags((item as any).tags)
-        .map((t: any) => t.name)
+      normalizeExpenseTags(item.tags)
+        .map((t) => t.name)
         .join('; ') || '',
     ])
     exportChartCsv(`daily_expenses_selected_${localToday()}.csv`, headers, rows)

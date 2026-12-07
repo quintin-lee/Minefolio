@@ -73,7 +73,7 @@
                   ref="treeRef"
                   :data="tabTreeData"
                   :props="{ label: 'name', children: 'children' }"
-                  :filter-node-method="filterTreeNode as any"
+                  :filter-node-method="filterTreeNode"
                   node-key="id"
                   class="premium-tree"
                   :expand-on-click-node="false"
@@ -83,7 +83,7 @@
                     <div class="tree-node-wrapper">
                       <div class="tree-node-content">
                         <span class="node-icon">{{
-                          (data as any).icon || defaultCategoryIcon(data as Category)
+                          (data as Category).icon || defaultCategoryIcon(data as Category)
                         }}</span>
                         <span class="node-label">{{ node.label }}</span>
                         <span :class="['mini-type-pill', `pill-${data.type || 'asset'}`]">
@@ -146,7 +146,7 @@
                     <template #default="{ row }">
                       <span class="cat-name-cell">
                         <span class="cat-icon">{{
-                          (row as any).icon || defaultCategoryIcon(row as Category)
+                          (row as Category).icon || defaultCategoryIcon(row as Category)
                         }}</span>
                         {{ row.name }}
                       </span>
@@ -204,10 +204,10 @@
                   >
                     <template #default="{ row }">
                       <div class="action-buttons">
-                        <el-button link type="primary" @click="openDialog(row)">{{
+                        <el-button link type="primary" @click="openDialog(asCategory(row))">{{
                           t('common.edit')
                         }}</el-button>
-                        <el-button link type="danger" @click="handleDelete(row)">{{
+                        <el-button link type="danger" @click="handleDelete(asCategory(row))">{{
                           t('common.delete')
                         }}</el-button>
                       </div>
@@ -263,6 +263,7 @@
 
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
+import type { ElTree } from 'element-plus'
 import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import TagManagerSection from '@/components/categories/TagManagerSection.vue'
@@ -275,8 +276,9 @@ import { useI18n } from '@/composables/useI18n'
 defineOptions({ name: 'Categories' })
 
 const { t } = useI18n()
+const asCategory = (row: unknown): Category => row as Category
 
-const treeRef = ref<any>(null)
+const treeRef = ref<InstanceType<typeof ElTree> | null>(null)
 const tagSectionRef = ref<InstanceType<typeof TagManagerSection> | null>(null)
 
 const {

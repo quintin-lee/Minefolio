@@ -101,7 +101,7 @@ const form = reactive({
   confirmPassword: '',
 })
 
-const validateConfirm = (_rule: any, value: string, callback: any) => {
+const validateConfirm = (_rule: unknown, value: string, callback: (err?: Error) => void) => {
   if (value !== form.password) {
     callback(new Error(t('viewsCore.setupPage.passwordMismatch')))
   } else {
@@ -135,10 +135,18 @@ async function handleSubmit() {
       await auth.setup(form.username, form.password)
       ElMessage.success(t('viewsCore.setupPage.initSuccess'))
       router.push('/dashboard')
-    } catch (e: any) {
+    } catch (e: unknown) {
+      const errObj =
+        e && typeof e === 'object'
+          ? (e as {
+              response?: { data?: { message?: string } }
+              crypto_failed?: boolean
+              message?: string
+            })
+          : null
       ElMessage.error(
-        e?.response?.data?.message ||
-          (e?.crypto_failed && e?.message ? e.message : null) ||
+        errObj?.response?.data?.message ||
+          (errObj?.crypto_failed && errObj?.message ? errObj.message : null) ||
           t('viewsCore.setupPage.initFailed'),
       )
     } finally {

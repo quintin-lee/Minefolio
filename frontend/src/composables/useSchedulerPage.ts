@@ -5,6 +5,7 @@ import { schedulerApi } from '@/api/scheduler'
 import { useAuthStore } from '@/stores/auth'
 import { useNotificationStore } from '@/stores/notification'
 import { classifyIlinkChannelStatus, getIlinkStatusLabel } from '@/utils/ilink-channel'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import type { ScheduledJob, SchedulerDashboard, ChannelType, DeliveryChannel } from '@/types'
 import type ChannelConfigDialog from '@/components/scheduler/ChannelConfigDialog.vue'
 import type JobDialog from '@/components/scheduler/JobDialog.vue'
@@ -186,7 +187,7 @@ export function useSchedulerPage() {
     try {
       const res = await schedulerApi.getDashboard()
       dashboard.value = res
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to fetch scheduler dashboard:', err)
     }
   }
@@ -199,9 +200,9 @@ export function useSchedulerPage() {
       if (isUnmounted || reqId !== jobsReqSeq) return
       jobs.value = res.items || []
       jobsTotal.value = typeof res.total === 'number' ? res.total : jobs.value.length
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (isUnmounted || reqId !== jobsReqSeq) return
-      ElMessage.error(err.message || '获取定时任务列表失败')
+      ElMessage.error(extractErrorMessage(err, '获取定时任务列表失败'))
     } finally {
       if (!isUnmounted && reqId === jobsReqSeq) {
         loading.value = false
@@ -258,8 +259,8 @@ export function useSchedulerPage() {
       job.enabled = newEnabled
       ElMessage.success(newEnabled ? `任务「${job.name}」已启用` : `任务「${job.name}」已停用`)
       await fetchDashboard()
-    } catch (err: any) {
-      ElMessage.error(err.message || '修改任务状态失败')
+    } catch (err: unknown) {
+      ElMessage.error(extractErrorMessage(err, '修改任务状态失败'))
     } finally {
       togglingIds.delete(job.id)
     }
@@ -286,8 +287,8 @@ export function useSchedulerPage() {
           }
         }
       }, 1500)
-    } catch (err: any) {
-      ElMessage.error(err.message || '触发任务失败')
+    } catch (err: unknown) {
+      ElMessage.error(extractErrorMessage(err, '触发任务失败'))
     } finally {
       runningIds.delete(job.id)
     }
@@ -318,8 +319,8 @@ export function useSchedulerPage() {
       await schedulerApi.deleteJob(job.id)
       ElMessage.success(`任务「${job.name}」已删除`)
       await refreshAll()
-    } catch (err: any) {
-      ElMessage.error(err.message || '删除失败')
+    } catch (err: unknown) {
+      ElMessage.error(extractErrorMessage(err, '删除失败'))
     } finally {
       deletingIds.delete(job.id)
     }

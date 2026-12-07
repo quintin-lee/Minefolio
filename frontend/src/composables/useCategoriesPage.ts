@@ -9,12 +9,13 @@ import {
   watch,
   type Ref,
 } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, type FormInstance } from 'element-plus'
 import { categoriesApi } from '@/api/categories'
 import { useCategoryStore } from '@/stores/category'
 import { findCategoryPath } from '@/utils/category-tree'
 import { CATEGORY_ASSET_TYPES, CATEGORY_ICON_OPTIONS } from '@/utils/category-icons'
-import type { Category, CategoryType } from '@/types'
+import { extractErrorStatus } from '@/utils/error-i18n'
+import type { Category, CategoryType, PageResult } from '@/types'
 
 export interface CategoryFormState {
   name: string
@@ -28,7 +29,9 @@ export interface CategoryFormState {
   icon: string
 }
 
-export function useCategoriesPage(options: { treeRef: Ref<any> }) {
+export function useCategoriesPage(options: {
+  treeRef: Ref<{ filter?: (val: string) => void } | null>
+}) {
   const { treeRef } = options
   const categoryStore = useCategoryStore()
 
@@ -67,9 +70,11 @@ export function useCategoriesPage(options: { treeRef: Ref<any> }) {
     asset_type: [{ required: true, message: '请选择资产类型' }],
   }
 
-  function filterTreeNode(value: string, data: Category): boolean {
+  function filterTreeNode(value: string, data: Record<string, unknown>): boolean {
     if (!value) return true
-    return (data.name || '').toLowerCase().includes(value)
+    return String(data.name || '')
+      .toLowerCase()
+      .includes(value)
   }
 
   const fullTree = computed(() => {
@@ -98,7 +103,7 @@ export function useCategoriesPage(options: { treeRef: Ref<any> }) {
   async function loadPageCategories() {
     const reqId = ++pageReqSeq
     try {
-      const res: any = await categoriesApi.list({
+      const res: PageResult<Category> | Category[] = await categoriesApi.list({
         type: activeTab.value === 'all' ? undefined : activeTab.value,
         keyword: debouncedKeyword.value.trim() || undefined,
         page: currentPage.value,
@@ -129,7 +134,7 @@ export function useCategoriesPage(options: { treeRef: Ref<any> }) {
     if (searchTimer) clearTimeout(searchTimer)
     searchTimer = setTimeout(() => {
       debouncedKeyword.value = val
-      treeRef.value?.filter(val.trim().toLowerCase())
+      treeRef.value?.filter?.(val.trim().toLowerCase())
     }, 150)
   })
 
@@ -142,7 +147,7 @@ export function useCategoriesPage(options: { treeRef: Ref<any> }) {
     const kw = debouncedKeyword.value.trim().toLowerCase()
     if (kw) {
       nextTick(() => {
-        treeRef.value?.filter(kw)
+        treeRef.value?.filter?.(kw)
       })
     }
   })
@@ -161,15 +166,15 @@ export function useCategoriesPage(options: { treeRef: Ref<any> }) {
     if (searchTimer) clearTimeout(searchTimer)
   })
 
-  function onNodeClick(data: any) {
+  function onNodeClick(data: Category) {
     selectedId.value = data?.id ?? null
   }
 
-  function rowClassName({ row }: { row: any }) {
+  function rowClassName({ row }: { row: Category }) {
     return row.id === selectedId.value ? 'premium-row row-selected' : 'premium-row'
   }
 
-  function onRowClick(row: any) {
+  function onRowClick(row: Category) {
     selectedId.value = row.id
   }
 
@@ -185,7 +190,7 @@ export function useCategoriesPage(options: { treeRef: Ref<any> }) {
     return map
   })
 
-  function getParentName(parentId: any): string {
+  function getParentName(parentId: number | null | undefined): string {
     if (!parentId) return '—'
     return categoryNameMap.value.get(Number(parentId)) || '—'
   }
@@ -245,7 +250,7 @@ export function useCategoriesPage(options: { treeRef: Ref<any> }) {
     }
   }
 
-  function openDialog(cat?: any) {
+  function openDialog(cat?: Category | null) {
     editingId.value = cat?.id ?? null
     const defaultType = activeTab.value === 'all' ? 'asset' : activeTab.value
     const parentPath = cat?.parent_id
@@ -284,11 +289,11 @@ export function useCategoriesPage(options: { treeRef: Ref<any> }) {
     dialogVisible.value = true
   }
 
-  function onParentChange(val: any) {
-    form.parent_id = (val as number[])?.[(val as number[]).length - 1] ?? null
+  function onParentChange(val: number[] | null | undefined) {
+    form.parent_id = val?.[val.length - 1] ?? null
   }
 
-  async function submitCategoryForm(formEl: any) {
+  async function submitCategoryForm(formEl: FormInstance | undefined | null) {
     if (!formEl || saving.value) return
     await formEl.validate(async (valid: boolean) => {
       if (!valid || saving.value) return
@@ -315,7 +320,7 @@ export function useCategoriesPage(options: { treeRef: Ref<any> }) {
     })
   }
 
-  async function handleDelete(cat: any) {
+  async function handleDelete(cat: Category) {
     try {
       await ElMessageBox.confirm('确定删除该分类吗？', '提示', { type: 'warning' })
     } catch {
@@ -326,8 +331,8 @@ export function useCategoriesPage(options: { treeRef: Ref<any> }) {
       ElMessage.success('删除成功')
       categoryStore.invalidate()
       await loadData(true)
-    } catch (e: any) {
-      if (e?.response?.data?.code === 2001) ElMessage.warning('分类下有子分类，请先删除子分类')
+    } catch (e: unknown) {
+      if (extractErrorStatus(e).code === 2001) ElMessage.warning('分类下有子分类，请先删除子分类')
       else ElMessage.error('删除失败')
     }
   }

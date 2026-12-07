@@ -133,12 +133,13 @@ import { categoriesApi } from '@/api/categories'
 import { tagsApi } from '@/api/tags'
 import { useCategoryStore } from '@/stores/category'
 import { offlineApi } from '@/utils/offline-http'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import EmptyState from '@/components/EmptyState.vue'
 import CategorySheet from '@/components/mobile/CategorySheet.vue'
 import TagSheet from '@/components/mobile/TagSheet.vue'
 import { fetchAllPages } from '@/utils/pagination'
 import { useI18n } from '@/composables/useI18n'
-import type { Category, Tag } from '@/types'
+import type { Category, PageResult, Tag } from '@/types'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -179,7 +180,10 @@ function flattenCategories(list: Category[]): Category[] {
 
 async function loadCategories() {
   try {
-    const res: any = await categoriesApi.list({ page: catPage.value, page_size: catPageSize })
+    const res: PageResult<Category> | Category[] = await categoriesApi.list({
+      page: catPage.value,
+      page_size: catPageSize,
+    })
     const rawList: Category[] = Array.isArray(res) ? res : Array.isArray(res?.list) ? res.list : []
     const total = Array.isArray(res)
       ? res.length
@@ -214,7 +218,10 @@ async function loadCategories() {
 
 async function loadTags() {
   try {
-    const res: any = await tagsApi.list({ page: tagPage.value, page_size: tagPageSize })
+    const res: PageResult<Tag> | Tag[] = await tagsApi.list({
+      page: tagPage.value,
+      page_size: tagPageSize,
+    })
     const list: Tag[] = Array.isArray(res) ? res : Array.isArray(res?.list) ? res.list : []
     const total = Array.isArray(res)
       ? res.length
@@ -275,15 +282,9 @@ async function removeCategory(c: Category) {
     await offlineApi.delete(`/categories/${c.id}`)
     categoryStore.invalidate()
     await load()
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (err !== 'cancel' && err !== 'close')
-      ElMessage.error(
-        String(
-          err?.response?.data?.message ||
-            err?.message ||
-            t('viewsMobileCore.categoryManage.deleteFailed'),
-        ),
-      )
+      ElMessage.error(extractErrorMessage(err, t('viewsMobileCore.categoryManage.deleteFailed')))
   }
 }
 
@@ -302,15 +303,9 @@ async function removeTag(tag: Tag) {
       // localDb 不可用或未初始化时忽略本地级联更新
     }
     await load()
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (err !== 'cancel' && err !== 'close')
-      ElMessage.error(
-        String(
-          err?.response?.data?.message ||
-            err?.message ||
-            t('viewsMobileCore.categoryManage.deleteFailed'),
-        ),
-      )
+      ElMessage.error(extractErrorMessage(err, t('viewsMobileCore.categoryManage.deleteFailed')))
   }
 }
 

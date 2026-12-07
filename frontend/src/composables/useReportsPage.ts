@@ -3,10 +3,17 @@ import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import {
   reportsApi,
+  type AssetBreakdown,
+  type AssetTrend,
+  type ExpenseMonthlyReport,
+  type ExpenseTagBreakdown,
+  type ExpenseTrend,
   type PortfolioAnalyticsReport,
   type PortfolioRebalanceReport,
   type TargetAllocationInput,
+  type TransactionPerformance,
 } from '@/api/reports'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import { localThisMonth } from '@/utils/format'
 import { useCopilotStore } from '@/stores/copilot'
 import { usePageCopilotContext } from '@/composables/usePageCopilotContext'
@@ -79,20 +86,21 @@ export function useReportsPage() {
 
   useDataRefresh(['expenses', 'transactions', 'assets', 'reports'], loadAll)
 
-  const monthly = ref<any>(null)
-  const trend = ref<any>(null)
-  const assetTrend = ref<any>(null)
-  const assetBreakdown = ref<any>(null)
-  const tagBreakdown = ref<any>(null)
-  const perf = ref<any>(null)
+  const monthly = ref<ExpenseMonthlyReport | null>(null)
+  const trend = ref<ExpenseTrend | null>(null)
+  const assetTrend = ref<AssetTrend | null>(null)
+  const assetBreakdown = ref<AssetBreakdown | null>(null)
+  const tagBreakdown = ref<ExpenseTagBreakdown | null>(null)
+  const perf = ref<TransactionPerformance | null>(null)
   const fxPnlData = ref<FxPnlReport | null>(null)
 
   const hasMonthlyExpenseCategories = computed(() => {
     const cats = monthly.value?.by_category
     if (!Array.isArray(cats) || cats.length === 0) return false
-    return cats.some((c: any) => {
-      const catType = c?.expense_type ?? c?.type
-      return (!catType || catType === 'expense') && Number(c?.amount || 0) > 0
+    return cats.some((c) => {
+      const cat = c as { expense_type?: string; type?: string; amount?: number }
+      const catType = cat.expense_type ?? cat.type
+      return (!catType || catType === 'expense') && Number(cat.amount || 0) > 0
     })
   })
 
@@ -125,11 +133,14 @@ export function useReportsPage() {
 
   const assetPieData = computed(() => {
     const rows = assetBreakdown.value?.assets ?? []
-    return rows.map((a: any) => ({
-      category_name: a.category_name ?? a.name ?? '未分类',
-      value: Number(a.value) || 0,
-      pct: Number(a.pct) || 0,
-    }))
+    return rows.map((a) => {
+      const row = a as { category_name?: string; name?: string; value?: number; pct?: number }
+      return {
+        category_name: row.category_name ?? row.name ?? '未分类',
+        value: Number(row.value) || 0,
+        pct: Number(row.pct) || 0,
+      }
+    })
   })
 
   const hasFxData = computed(() => Boolean(fxPnlData.value?.assets?.length))
@@ -184,9 +195,9 @@ export function useReportsPage() {
       if (failures.length > 0) {
         ElMessage.warning(`部分报表数据加载失败（${failures.length}/${results.length}）`)
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       if (!isUnmounted && seq === loadAllReqSeq) {
-        ElMessage.error(e?.response?.data?.message || '报表数据加载失败')
+        ElMessage.error(extractErrorMessage(e, '报表数据加载失败'))
       }
     } finally {
       if (!isUnmounted && seq === loadAllReqSeq) {

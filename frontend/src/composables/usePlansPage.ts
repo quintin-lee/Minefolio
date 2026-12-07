@@ -3,7 +3,15 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { dcaApi } from '@/api/dca'
 import { cashflowApi } from '@/api/cashflow'
 import { assetsApi } from '@/api/assets'
-import type { Asset, CashflowSchedule, DcaExecution, DcaPlan, DcaPlanSummary } from '@/types'
+import { extractErrorMessage } from '@/utils/error-i18n'
+import type {
+  Asset,
+  CashflowSchedule,
+  DcaExecution,
+  DcaPlan,
+  DcaPlanSummary,
+  PageResult,
+} from '@/types'
 
 const NARROW_TABLE_QUERY = '(max-width: 960px)'
 
@@ -39,9 +47,9 @@ export function formatCashflowFreq(freq: string) {
 }
 
 export function usePlansPage(options: {
-  dcaDialogRef: Ref<any>
-  scheduleDialogRef: Ref<any>
-  calendarRef: Ref<any>
+  dcaDialogRef: Ref<{ open: (plan?: DcaPlan) => void } | null>
+  scheduleDialogRef: Ref<{ open: (sch?: CashflowSchedule) => void } | null>
+  calendarRef: Ref<{ reload: () => void } | null>
 }) {
   const { dcaDialogRef, scheduleDialogRef, calendarRef } = options
 
@@ -156,10 +164,11 @@ export function usePlansPage(options: {
   async function loadSchedules() {
     const reqId = ++schedulesReqSeq
     try {
-      const res: any = await cashflowApi.listSchedules({
-        page: schedulePage.value,
-        page_size: schedulePageSize.value,
-      })
+      const res: PageResult<CashflowSchedule> | CashflowSchedule[] =
+        await cashflowApi.listSchedules({
+          page: schedulePage.value,
+          page_size: schedulePageSize.value,
+        })
       if (isUnmounted || reqId !== schedulesReqSeq) return
       const list: CashflowSchedule[] = Array.isArray(res)
         ? res
@@ -218,7 +227,7 @@ export function usePlansPage(options: {
       }
       if (pendingRes.status === 'fulfilled') pendingExecutions.value = pendingRes.value || []
       if (schedulesRes.status === 'fulfilled') {
-        const sVal: any = schedulesRes.value
+        const sVal: PageResult<CashflowSchedule> | CashflowSchedule[] = schedulesRes.value
         schedules.value = Array.isArray(sVal) ? sVal : sVal?.list || []
         scheduleTotal.value = Array.isArray(sVal)
           ? sVal.length
@@ -256,8 +265,8 @@ export function usePlansPage(options: {
       await dcaApi.confirmExecution(exec.id)
       ElMessage.success(`定投计划「${exec.plan_name}」买入记账成功`)
       await loadData()
-    } catch (err: any) {
-      ElMessage.error(err?.message || '确认执行失败')
+    } catch (err: unknown) {
+      ElMessage.error(extractErrorMessage(err, '确认执行失败'))
     } finally {
       confirmingId.value = null
     }
@@ -277,8 +286,8 @@ export function usePlansPage(options: {
       await dcaApi.skipExecution(exec.id)
       ElMessage.info('已跳过本期定投')
       loadData()
-    } catch (err: any) {
-      ElMessage.error(err?.message || '跳过定投失败')
+    } catch (err: unknown) {
+      ElMessage.error(extractErrorMessage(err, '跳过定投失败'))
     } finally {
       skippingId.value = null
     }
@@ -292,8 +301,8 @@ export function usePlansPage(options: {
       await dcaApi.setPlanStatus(plan.id, newStatus)
       ElMessage.success(newStatus === 'active' ? '定投计划已恢复' : '定投计划已暂停')
       loadData()
-    } catch (err: any) {
-      ElMessage.error(err?.message || '状态更新失败')
+    } catch (err: unknown) {
+      ElMessage.error(extractErrorMessage(err, '状态更新失败'))
     } finally {
       togglingPlanId.value = null
     }
@@ -311,8 +320,8 @@ export function usePlansPage(options: {
       await dcaApi.deletePlan(plan.id)
       ElMessage.success('计划已删除')
       loadData()
-    } catch (err: any) {
-      ElMessage.error(err?.message || '删除定投计划失败')
+    } catch (err: unknown) {
+      ElMessage.error(extractErrorMessage(err, '删除定投计划失败'))
     }
   }
 
@@ -344,8 +353,8 @@ export function usePlansPage(options: {
       ElMessage.success('现金流计划已删除')
       loadData()
       calendarRef.value?.reload()
-    } catch (err: any) {
-      ElMessage.error(err?.message || '删除现金流计划失败')
+    } catch (err: unknown) {
+      ElMessage.error(extractErrorMessage(err, '删除现金流计划失败'))
     }
   }
 

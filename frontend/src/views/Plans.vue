@@ -247,7 +247,7 @@
                         type="info"
                         size="small"
                         :icon="Document"
-                        @click="openExecutionsHistory(row as any)"
+                        @click="openExecutionsHistory(row as DcaPlan)"
                       />
                     </el-tooltip>
                     <el-tooltip
@@ -263,7 +263,7 @@
                         :type="row.status === 'active' ? 'warning' : 'success'"
                         size="small"
                         :icon="row.status === 'active' ? VideoPause : VideoPlay"
-                        @click="togglePlanStatus(row as any)"
+                        @click="togglePlanStatus(row as DcaPlan)"
                       />
                     </el-tooltip>
                     <el-tooltip :content="t('viewsPortfolio.plans.actionEdit')" placement="top">
@@ -272,7 +272,7 @@
                         type="primary"
                         size="small"
                         :icon="Edit"
-                        @click="openDcaDialog(row as any)"
+                        @click="openDcaDialog(row as DcaPlan)"
                       />
                     </el-tooltip>
                     <el-tooltip :content="t('viewsPortfolio.plans.actionDelete')" placement="top">
@@ -281,7 +281,7 @@
                         type="danger"
                         size="small"
                         :icon="Delete"
-                        @click="handleDeleteDca(row as any)"
+                        @click="handleDeleteDca(row as DcaPlan)"
                       />
                     </el-tooltip>
                   </div>
@@ -398,14 +398,14 @@
                   type="primary"
                   size="small"
                   :icon="Edit"
-                  @click="openScheduleDialog(row as any)"
+                  @click="openScheduleDialog(row as CashflowSchedule)"
                 />
                 <el-button
                   link
                   type="danger"
                   size="small"
                   :icon="Delete"
-                  @click="handleDeleteSchedule(row as any)"
+                  @click="handleDeleteSchedule(row as CashflowSchedule)"
                 />
               </template>
             </el-table-column>
@@ -469,6 +469,7 @@ import CashflowCalendar from '@/components/CashflowCalendar.vue'
 import DcaExecutionHistoryDialog from '@/components/plans/DcaExecutionHistoryDialog.vue'
 import { usePlansPage } from '@/composables/usePlansPage'
 import { useI18n } from '@/composables/useI18n'
+import type { CashflowSchedule, DcaPlan } from '@/types'
 
 const { t } = useI18n()
 const dcaDialogRef = ref()

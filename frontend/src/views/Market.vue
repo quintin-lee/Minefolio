@@ -125,8 +125,8 @@ function handleOffline() {
   isOnline.value = false
 }
 
-function handleTabChange(tabName: any) {
-  router.replace({ query: { ...route.query, tab: tabName } })
+function handleTabChange(tabName: string | number) {
+  router.replace({ query: { ...route.query, tab: String(tabName) } })
 }
 
 async function handleSyncAll() {

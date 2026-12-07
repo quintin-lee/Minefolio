@@ -257,6 +257,7 @@ import { Icon } from '@iconify/vue'
 import { useChatStore } from '@/stores/chat'
 import { useI18n } from '@/composables/useI18n'
 import { receiptsApi } from '@/api/receipts'
+import type { AiMessage } from '@/api/ai'
 import ChatSidebar from '@/components/chat/ChatSidebar.vue'
 import ChatHeaderBar from '@/components/chat/ChatHeaderBar.vue'
 import ChatComposer from '@/components/chat/ChatComposer.vue'
@@ -320,7 +321,7 @@ function handlePanelActionExecuted(payload: { messageId?: number; draftToken: st
   }
 }
 
-function handleActionExecuted(msg: any, payload: { draftToken: string }) {
+function handleActionExecuted(msg: AiMessage, payload: { draftToken: string }) {
   if (!payload?.draftToken) return
   markMessageActionExecuted(msg, payload.draftToken)
   markPanelItemsActionExecuted(panelItems.value, payload.draftToken, msg?.id)

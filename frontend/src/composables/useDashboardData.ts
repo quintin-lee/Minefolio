@@ -3,10 +3,17 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { summaryApi } from '@/api/summary'
 import { dailyExpensesApi } from '@/api/daily_expenses'
-import { reportsApi } from '@/api/reports'
+import { reportsApi, type ExpenseYearlyReport } from '@/api/reports'
 import { dcaApi } from '@/api/dca'
 import { marketApi } from '@/api/market'
-import type { Summary, DailyExpense, MultiCurrencySummary, PositionOverview } from '@/types'
+import { extractErrorMessage } from '@/utils/error-i18n'
+import type {
+  Summary,
+  DailyExpense,
+  DcaExecution,
+  MultiCurrencySummary,
+  PositionOverview,
+} from '@/types'
 import { localThisMonth } from '@/utils/format'
 import { getSwrCache, setSwrCache } from '@/utils/swr-cache'
 import { useCopilotStore } from '@/stores/copilot'
@@ -136,10 +143,10 @@ export function useDashboardData() {
       pct: total > 0 ? ((Number(r.value) || 0) / total) * 100 : 0,
     }))
   })
-  const yearlyExpenses = ref<any>(null)
-  const currentMonthBalance = ref<any>(null)
+  const yearlyExpenses = ref<ExpenseYearlyReport | null>(null)
+  const currentMonthBalance = ref<Awaited<ReturnType<typeof dailyExpensesApi.monthly>> | null>(null)
   const recentExpenses = ref<DailyExpense[]>([])
-  const pendingDcaTasks = ref<any[]>([])
+  const pendingDcaTasks = ref<DcaExecution[]>([])
   const currentYear = ref(new Date())
 
   const debtRatio = computed(() => {
@@ -225,9 +232,9 @@ export function useDashboardData() {
         loadMultiCurrency(),
         loadPositionOverview(),
       ])
-    } catch (e: any) {
+    } catch (e: unknown) {
       if (!hasCachedData) {
-        ElMessage.error(e?.response?.data?.message || '仪表盘数据加载失败')
+        ElMessage.error(extractErrorMessage(e, '仪表盘数据加载失败'))
       }
     } finally {
       loading.value = false

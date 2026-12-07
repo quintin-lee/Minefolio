@@ -166,6 +166,7 @@ import { Key, Lock } from '@element-plus/icons-vue'
 import { useAuthStore } from '@/stores/auth'
 import { authApi } from '@/api/auth'
 import type { OAuthProvider } from '@/types'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import { t } from '@/utils/locale'
 import { buildOAuthAuthUrl } from '@/utils/oauth-state'
 import {
@@ -207,7 +208,7 @@ const rules = {
   ],
   confirmPassword: [
     {
-      validator: (_rule: any, value: string, callback: any) => {
+      validator: (_rule: unknown, value: string, callback: (err?: Error) => void) => {
         if (isRegister.value && !value) {
           callback(new Error(t('login.confirmPasswordRequired')))
         } else if (isRegister.value && value !== form.password) {
@@ -283,10 +284,18 @@ async function handleSubmit() {
         ElMessage.success(t('login.loginSuccess'))
         authSucceeded = true
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
+      const errObj =
+        e && typeof e === 'object'
+          ? (e as {
+              response?: { data?: { message?: string } }
+              crypto_failed?: boolean
+              message?: string
+            })
+          : null
       ElMessage.error(
-        e?.response?.data?.message ||
-          (e?.crypto_failed && e?.message ? e.message : null) ||
+        errObj?.response?.data?.message ||
+          (errObj?.crypto_failed && errObj?.message ? errObj.message : null) ||
           (isRegister.value ? t('login.registerFailed') : t('login.loginFailed')),
       )
     } finally {
@@ -321,8 +330,8 @@ async function handle2FaSubmit() {
     clear2FaTempSession()
     ElMessage.success(t('login.twoFactorSuccess'))
     verified = true
-  } catch (e: any) {
-    ElMessage.error(e?.response?.data?.message || t('login.twoFactorFailed'))
+  } catch (e: unknown) {
+    ElMessage.error(extractErrorMessage(e, t('login.twoFactorFailed')))
   } finally {
     loading.value = false
   }

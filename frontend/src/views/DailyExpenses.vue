@@ -184,7 +184,7 @@
                   <template #default="{ row }">
                     <div class="tag-list">
                       <el-tag
-                        v-for="tag in normalizeTags((row as any).tags)"
+                        v-for="tag in normalizeTags(row.tags)"
                         :key="tag.id || tag.name"
                         :color="tag.color"
                         size="small"
@@ -204,10 +204,10 @@
                 >
                   <template #default="{ row }">
                     <div class="action-buttons">
-                      <el-button link type="primary" @click="openDialog(row as any)">{{
+                      <el-button link type="primary" @click="openDialog(asExpense(row))">{{
                         t('common.edit')
                       }}</el-button>
-                      <el-button link type="danger" @click="handleDelete(row)">{{
+                      <el-button link type="danger" @click="handleDelete(asExpense(row))">{{
                         t('common.delete')
                       }}</el-button>
                     </div>
@@ -320,8 +320,10 @@ import DailyExpenseImportDialog from '@/components/expenses/DailyExpenseImportDi
 import { formatCurrency } from '@/utils/format'
 import { useDailyExpensesPage } from '@/composables/useDailyExpensesPage'
 import { useI18n } from '@/composables/useI18n'
+import type { DailyExpense } from '@/types'
 
 const { t } = useI18n()
+const asExpense = (row: unknown): DailyExpense => row as DailyExpense
 const tableRef = ref()
 
 const {

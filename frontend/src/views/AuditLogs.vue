@@ -185,7 +185,10 @@ async function loadData() {
   const reqId = ++loadReqSeq
   loading.value = true
   try {
-    const params: any = { page: page.value, page_size: pageSize.value }
+    const params: NonNullable<Parameters<typeof assetLogsApi.list>[0]> = {
+      page: page.value,
+      page_size: pageSize.value,
+    }
     if (filters.value.asset_id) params.asset_id = filters.value.asset_id
     const res = await assetLogsApi.list(params)
     if (reqId !== loadReqSeq) return

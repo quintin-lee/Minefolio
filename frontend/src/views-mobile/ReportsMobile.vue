@@ -258,11 +258,14 @@ onBeforeUnmount(() => {
 
 const assetPieData = computed(() => {
   const rows = assetBreakdown.value?.assets ?? []
-  return rows.map((a: any) => ({
-    category_name: a.category_name ?? a.name ?? t('viewsMobileFinance.reports.uncategorized'),
-    value: Number(a.value) || 0,
-    pct: Number(a.pct) || 0,
-  }))
+  return rows.map((a) => {
+    const row = a as { category_name?: string; name?: string; value?: number; pct?: number }
+    return {
+      category_name: row.category_name ?? row.name ?? t('viewsMobileFinance.reports.uncategorized'),
+      value: Number(row.value) || 0,
+      pct: Number(row.pct) || 0,
+    }
+  })
 })
 
 function activeLedgerId(): number {

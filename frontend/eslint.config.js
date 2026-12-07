@@ -93,6 +93,9 @@ export default [
       'src/stores/**/*.ts',
       'src/sync/**/*.ts',
       'src/utils/**/*.ts',
+      'src/composables/**/*.ts',
+      'src/views/**/*.vue',
+      'src/views-mobile/**/*.vue',
     ],
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',

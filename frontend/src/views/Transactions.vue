@@ -255,7 +255,7 @@
                       type="primary"
                       size="small"
                       :icon="Edit"
-                      @click="openDialog(row)"
+                      @click="openDialog(asTxn(row))"
                     />
                   </el-tooltip>
                   <el-tooltip :content="t('common.delete')" placement="top">
@@ -264,7 +264,7 @@
                       type="danger"
                       size="small"
                       :icon="Delete"
-                      @click="handleDelete(row)"
+                      @click="handleDelete(asTxn(row))"
                     />
                   </el-tooltip>
                 </div>
@@ -377,6 +377,9 @@ import TransactionsFilterBar from '@/components/transactions/TransactionsFilterB
 import TransactionFormDialog from '@/components/transactions/TransactionFormDialog.vue'
 import TransactionImportDialog from '@/components/transactions/TransactionImportDialog.vue'
 import { useTransactionsPage } from '@/composables/useTransactionsPage'
+import type { Transaction } from '@/types'
+
+const asTxn = (row: unknown): Transaction => row as Transaction
 
 const tableRef = ref()
 

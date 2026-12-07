@@ -1,9 +1,10 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch, type Ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, type FormInstance } from 'element-plus'
 import { transactionsApi } from '@/api/transactions'
 import { assetsApi } from '@/api/assets'
 import { useCategoryStore } from '@/stores/category'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import {
   assetLabel,
   formatCurrency,
@@ -62,7 +63,9 @@ const INVESTMENT_ASSET_TYPES = new Set(['stock', 'fund', 'bond', 'crypto'])
 const COMPACT_TABLE_QUERY = '(max-width: 1440px)'
 const NARROW_TABLE_BREAKPOINT = 900
 
-export function useTransactionsPage(options: { tableRef: Ref<any> }) {
+export function useTransactionsPage(options: {
+  tableRef: Ref<{ clearSelection?: () => void } | null>
+}) {
   const { tableRef } = options
   const route = useRoute()
   const categoryStore = useCategoryStore()
@@ -284,9 +287,9 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
     }
   }
 
-  function onCatChange(val: any) {
+  function onCatChange(val: number[] | number | null | undefined) {
     if (Array.isArray(val) && val.length > 0) {
-      form.category_id = val[val.length - 1]
+      form.category_id = val[val.length - 1] ?? null
     } else if (typeof val === 'number') {
       form.category_id = val
     } else {
@@ -378,7 +381,10 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
     const reqId = ++loadReqSeq
     loading.value = true
     try {
-      const params: any = { page: page.value, page_size: pageSize.value }
+      const params: NonNullable<Parameters<typeof transactionsApi.list>[0]> = {
+        page: page.value,
+        page_size: pageSize.value,
+      }
       if (filters.asset_id) params.asset_id = filters.asset_id
       if (filters.category_id) params.category_id = String(filters.category_id)
       if (filters.type) params.type = filters.type
@@ -408,14 +414,15 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
     }
   }
 
-  function openDialog(txn?: any) {
+  function openDialog(txn?: Transaction) {
     isHydratingForm = true
     editingId.value = txn?.id ?? null
     step.value = txn?.id ? 1 : 0
     const cur = txn?.currency ? String(txn.currency) : 'CNY'
     const parsedAssetId = txn?.asset_id ? Number(txn.asset_id) : null
     const parsedLinkedId = txn?.linked_asset_id ? Number(txn.linked_asset_id) : null
-    const parsedCatId = txn?.category_id && txn.category_id !== '0' ? Number(txn.category_id) : null
+    const parsedCatId =
+      txn?.category_id && Number(txn.category_id) !== 0 ? Number(txn.category_id) : null
     const catPath = parsedCatId ? findCategoryPath(allCategories.value, parsedCatId) : []
     Object.assign(
       form,
@@ -484,7 +491,7 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
     return payload
   }
 
-  async function submitTransactionForm(formEl: any) {
+  async function submitTransactionForm(formEl: FormInstance | undefined | null) {
     if (!formEl || saving.value) return
     const stepErr = validateStepZeroFields()
     if (!form.asset_id || !form.transaction_date || stepErr) {
@@ -524,14 +531,14 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
       dialogVisible.value = false
       loadData()
       loadAssets()
-    } catch (err: any) {
-      ElMessage.error(err?.message || '保存交易失败')
+    } catch (err: unknown) {
+      ElMessage.error(extractErrorMessage(err, '保存交易失败'))
     } finally {
       saving.value = false
     }
   }
 
-  async function handleDelete(txn: any) {
+  async function handleDelete(txn: Transaction) {
     try {
       await ElMessageBox.confirm(`确定删除该交易记录吗？`, '提示', { type: 'warning' })
     } catch {
@@ -555,7 +562,7 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
   }
 
   function clearSelection() {
-    tableRef.value?.clearSelection()
+    tableRef.value?.clearSelection?.()
   }
 
   async function handleBatchDelete() {
@@ -589,9 +596,9 @@ export function useTransactionsPage(options: { tableRef: Ref<any> }) {
       clearSelection()
       loadData()
       loadAssets()
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (err !== 'cancel') {
-        ElMessage.error(err?.message || '批量删除失败')
+        ElMessage.error(extractErrorMessage(err, '批量删除失败'))
       }
     } finally {
       isBatchDeleting.value = false

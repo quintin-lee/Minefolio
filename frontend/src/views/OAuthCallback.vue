@@ -14,6 +14,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { authApi } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import { isMobileMode } from '@/utils/http'
 import { t } from '@/utils/locale'
 import { consumeAndVerifyOAuthState } from '@/utils/oauth-state'
@@ -94,8 +95,8 @@ onMounted(async () => {
     } else {
       throw new Error(t('oauth.noToken'))
     }
-  } catch (err: any) {
-    const raw = err?.response?.data?.message || err?.message || ''
+  } catch (err: unknown) {
+    const raw = extractErrorMessage(err)
     statusMsg.value = raw
       ? t('oauth.loginFailedWith', { msg: raw })
       : t('oauth.loginFailedWith', { msg: t('oauth.invalidCredential') })

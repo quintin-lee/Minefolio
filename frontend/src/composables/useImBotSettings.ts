@@ -2,7 +2,8 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { t } from '@/utils/locale'
 import { imApi, renderQrContentToImage, type ImBindingItem } from '@/api/im'
-import type { ImBotInstance, ImBotInstanceStatus } from '@/types'
+import { extractErrorMessage } from '@/utils/error-i18n'
+import type { ImBotInstance, ImBotInstanceStatus, PageResult } from '@/types'
 
 export function isLoginStage(status?: ImBotInstanceStatus): boolean {
   return (
@@ -165,7 +166,7 @@ export function useImBotSettings() {
 
   async function fetchInstances() {
     try {
-      const res: any = await imApi.listInstances({
+      const res: PageResult<ImBotInstance> | ImBotInstance[] = await imApi.listInstances({
         page: instancePage.value,
         page_size: instancePageSize.value,
       })
@@ -191,7 +192,7 @@ export function useImBotSettings() {
   async function fetchBindings() {
     loading.value = true
     try {
-      const res: any = await imApi.getBindings({
+      const res: PageResult<ImBindingItem> | ImBindingItem[] = await imApi.getBindings({
         page: bindingsPage.value,
         page_size: bindingsPageSize.value,
       })
@@ -254,10 +255,10 @@ export function useImBotSettings() {
       if (isUnmounted) return
       instance.value = created
       syncInstancePolling()
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (isUnmounted) return
-      const msg = err?.response?.data?.message || ''
-      if (String(msg).includes('not configured') || String(msg).includes('未配置')) {
+      const msg = extractErrorMessage(err)
+      if (msg.includes('not configured') || msg.includes('未配置')) {
         gatewayNotConfigured.value = true
       }
     } finally {

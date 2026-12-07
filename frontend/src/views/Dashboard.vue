@@ -185,7 +185,9 @@
                       ]"
                     >
                       {{ row.expense_type === 'income' ? '+' : '-'
-                      }}{{ formatCurrencyValue(row.amount, (row as any).currency || 'CNY') }}
+                      }}{{
+                        formatCurrencyValue(row.amount, (row as DailyExpense).currency || 'CNY')
+                      }}
                     </span>
                   </template>
                 </el-table-column>
@@ -216,6 +218,7 @@
 import { Icon } from '@iconify/vue'
 import { amountClass } from '@/utils/format'
 import { useDashboardData, formatCurrencyValue } from '@/composables/useDashboardData'
+import type { DailyExpense } from '@/types'
 import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import DashboardSkeleton from '@/components/dashboard/DashboardSkeleton.vue'

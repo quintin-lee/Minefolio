@@ -77,3 +77,22 @@ export function resolveApiErrorMessage(body?: ErrorEnvelopeLike | null, status?:
   }
   return status ? t('errors.requestFailedStatus', { status }) : t('errors.requestFailed')
 }
+
+export function extractErrorMessage(err: unknown, fallback = ''): string {
+  if (typeof err === 'string') return err || fallback
+  if (err && typeof err === 'object') {
+    const obj = err as { response?: { data?: { message?: unknown } }; message?: unknown }
+    const respMsg = obj.response?.data?.message
+    if (typeof respMsg === 'string' && respMsg.trim()) return respMsg
+    if (typeof obj.message === 'string' && obj.message.trim()) return obj.message
+  }
+  return fallback
+}
+
+export function extractErrorStatus(err: unknown): { status?: number; code?: number } {
+  if (!err || typeof err !== 'object') return {}
+  const obj = err as { response?: { status?: unknown; data?: { code?: unknown } } }
+  const status = typeof obj.response?.status === 'number' ? obj.response.status : undefined
+  const code = typeof obj.response?.data?.code === 'number' ? obj.response.data.code : undefined
+  return { status, code }
+}

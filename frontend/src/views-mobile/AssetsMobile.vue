@@ -142,6 +142,7 @@ import { marketApi } from '@/api/market'
 import { useLedgerStore } from '@/stores/ledger'
 import { query, rowsFrom } from '@/db/local'
 import { offlineApi } from '@/utils/offline-http'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import { formatCurrency } from '@/utils/format'
 import { useI18n } from '@/composables/useI18n'
 import EmptyState from '@/components/EmptyState.vue'
@@ -149,7 +150,7 @@ import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 import AssetSheet from '@/components/mobile/AssetSheet.vue'
 import AccountSheet from '@/components/mobile/AccountSheet.vue'
 import { fetchAllPages } from '@/utils/pagination'
-import type { Asset, Account, Category } from '@/types'
+import type { Asset, Account, Category, PageResult } from '@/types'
 
 const { t } = useI18n()
 const ledgerStore = useLedgerStore()
@@ -186,15 +187,9 @@ async function removeAsset(asset: Asset) {
     )
     await offlineApi.delete(`/assets/${asset.id}`)
     await load()
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (err !== 'cancel' && err !== 'close')
-      ElMessage.error(
-        String(
-          err?.response?.data?.message ||
-            err?.message ||
-            t('viewsMobileFinance.assets.deleteFailed'),
-        ),
-      )
+      ElMessage.error(extractErrorMessage(err, t('viewsMobileFinance.assets.deleteFailed')))
   }
 }
 
@@ -207,15 +202,9 @@ async function removeAccount(account: Account) {
     )
     await offlineApi.delete(`/accounts/${account.id}`)
     await load()
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (err !== 'cancel' && err !== 'close')
-      ElMessage.error(
-        String(
-          err?.response?.data?.message ||
-            err?.message ||
-            t('viewsMobileFinance.assets.deleteFailed'),
-        ),
-      )
+      ElMessage.error(extractErrorMessage(err, t('viewsMobileFinance.assets.deleteFailed')))
   }
 }
 
@@ -314,7 +303,7 @@ async function load() {
       marketApi.getExchangeRates(),
     ])
     if (accountsRes.status === 'fulfilled') {
-      const val: any = accountsRes.value
+      const val: PageResult<Account> | Account[] = accountsRes.value
       const accList: Account[] = Array.isArray(val) ? val : Array.isArray(val?.list) ? val.list : []
       const accTotal = Array.isArray(val)
         ? val.length

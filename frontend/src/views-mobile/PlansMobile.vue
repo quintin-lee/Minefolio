@@ -286,12 +286,14 @@ import { assetLabel } from '@/utils/format'
 import { query, rowsFrom } from '@/db/local'
 import { loadViewCache, saveViewCache } from '@/composables/mobile/useViewCache'
 import { useI18n } from '@/composables/useI18n'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import type {
   DcaPlan,
   DcaExecution,
   CashflowCalendarEvent,
   MonthlyCashflowSummary,
   Asset,
+  PageResult,
 } from '@/types'
 
 const { t } = useI18n()
@@ -396,8 +398,8 @@ async function loadData() {
     ])
 
     if (plansRes.status === 'fulfilled') {
-      const pVal = plansRes.value
-      dcaPlans.value = Array.isArray(pVal) ? pVal : (pVal as any)?.list || []
+      const pVal: PageResult<DcaPlan> | DcaPlan[] = plansRes.value
+      dcaPlans.value = Array.isArray(pVal) ? pVal : pVal?.list || []
       saveViewCache(plansKey, dcaPlans.value)
     }
     if (pendRes.status === 'fulfilled') {
@@ -410,7 +412,8 @@ async function loadData() {
       saveViewCache(cfKey, cfRes.value)
     }
     if (astRes.status === 'fulfilled') {
-      assets.value = Array.isArray(astRes.value) ? astRes.value : (astRes.value as any)?.list || []
+      const aVal: PageResult<Asset> | Asset[] = astRes.value
+      assets.value = Array.isArray(aVal) ? aVal : aVal?.list || []
     } else {
       loadLocalAssets()
     }
@@ -422,10 +425,10 @@ async function loadData() {
     ) {
       cacheAt.value = null
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     // 有缓存时保留缓存数据，不弹阻塞错误
     if (!plansCache.data && !cfCache.data)
-      ElMessage.error(err.message || t('viewsMobileFinance.plans.loadFailed'))
+      ElMessage.error(extractErrorMessage(err, t('viewsMobileFinance.plans.loadFailed')))
   } finally {
     loading.value = false
   }
@@ -438,8 +441,8 @@ async function handleConfirmDca(exec: DcaExecution) {
     await dcaApi.confirmExecution(exec.id)
     ElMessage.success(t('viewsMobileFinance.plans.confirmBuySuccess'))
     await loadData()
-  } catch (e: any) {
-    ElMessage.error(e.message || t('viewsMobileFinance.plans.executeFailed'))
+  } catch (e: unknown) {
+    ElMessage.error(extractErrorMessage(e, t('viewsMobileFinance.plans.executeFailed')))
   } finally {
     confirmingId.value = null
   }
@@ -460,9 +463,9 @@ async function handleSkipDca(exec: DcaExecution) {
     await dcaApi.skipExecution(exec.id)
     ElMessage.info(t('viewsMobileFinance.plans.skipSuccess'))
     await loadData()
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (e !== 'cancel') {
-      ElMessage.error(e.message || t('viewsMobileFinance.plans.opFailed'))
+      ElMessage.error(extractErrorMessage(e, t('viewsMobileFinance.plans.opFailed')))
     }
   }
 }
@@ -478,8 +481,8 @@ async function toggleDcaStatus(plan: DcaPlan) {
         : t('viewsMobileFinance.plans.planPaused'),
     )
     await loadData()
-  } catch (e: any) {
-    ElMessage.error(e.message || t('viewsMobileFinance.plans.updateFailed'))
+  } catch (e: unknown) {
+    ElMessage.error(extractErrorMessage(e, t('viewsMobileFinance.plans.updateFailed')))
   }
 }
 
@@ -494,9 +497,9 @@ async function handleDeleteDca(plan: DcaPlan) {
     await dcaApi.deletePlan(plan.id)
     ElMessage.success(t('viewsMobileFinance.plans.deleteDcaSuccess'))
     await loadData()
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (e !== 'cancel') {
-      ElMessage.error(e?.message || t('viewsMobileFinance.plans.deleteFailed'))
+      ElMessage.error(extractErrorMessage(e, t('viewsMobileFinance.plans.deleteFailed')))
     }
   }
 }
@@ -520,8 +523,8 @@ async function handleConfirmCashflow(evt: CashflowCalendarEvent) {
     })
     ElMessage.success(t('viewsMobileFinance.plans.cashflowConfirmedSuccess'))
     await loadData()
-  } catch (e: any) {
-    ElMessage.error(e.message || t('viewsMobileFinance.plans.cashflowRecordFailed'))
+  } catch (e: unknown) {
+    ElMessage.error(extractErrorMessage(e, t('viewsMobileFinance.plans.cashflowRecordFailed')))
   } finally {
     confirmingCashflowKey.value = null
   }
@@ -571,8 +574,8 @@ async function submitDca() {
     ElMessage.success(t('viewsMobileFinance.plans.createSuccess'))
     dcaModalOpen.value = false
     await loadData()
-  } catch (e: any) {
-    ElMessage.error(e.message || t('viewsMobileFinance.plans.createFailed'))
+  } catch (e: unknown) {
+    ElMessage.error(extractErrorMessage(e, t('viewsMobileFinance.plans.createFailed')))
   } finally {
     saving.value = false
   }

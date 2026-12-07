@@ -260,15 +260,22 @@ async function submit() {
       ElMessage.success(t('viewsMobileCore.login.loginSuccess'))
       router.replace('/m/dashboard')
     }
-  } catch (e: any) {
+  } catch (e: unknown) {
     const isNetworkErr = isNetworkError(e)
+    const errObj =
+      e && typeof e === 'object'
+        ? (e as {
+            response?: { data?: { message?: string } }
+            crypto_failed?: boolean
+          })
+        : null
     if (isNetworkErr) {
       ElMessage.error(t('viewsMobileCore.login.networkError'))
-    } else if (e?.crypto_failed) {
+    } else if (errObj?.crypto_failed) {
       ElMessage.error(t('viewsMobileCore.login.cryptoFailedError'))
     } else {
       ElMessage.error(
-        e?.response?.data?.message ||
+        errObj?.response?.data?.message ||
           (isRegister.value
             ? t('viewsMobileCore.login.registerFailed')
             : t('viewsMobileCore.login.loginFailed')),
@@ -302,13 +309,21 @@ async function handle2FaSubmit() {
     clear2FaTempSession()
     ElMessage.success(t('viewsMobileCore.login.loginSuccess'))
     router.replace('/m/dashboard')
-  } catch (e: any) {
+  } catch (e: unknown) {
     const isNetworkErr = isNetworkError(e)
     if (isNetworkErr) {
       ElMessage.error(t('viewsMobileCore.login.networkError'))
     } else {
       // 2FA 失败时后端会返回 data.server_unix_ts + data.hint (时钟诊断)，一并展示
-      const body = e?.response?.data
+      const errObj =
+        e && typeof e === 'object'
+          ? (e as {
+              response?: {
+                data?: { message?: string; data?: { hint?: string; server_unix_ts?: number } }
+              }
+            })
+          : null
+      const body = errObj?.response?.data
       const hint = body?.data?.hint as string | undefined
       const ts = body?.data?.server_unix_ts as number | undefined
       const base = body?.message || t('viewsMobileCore.login.invalid2FaCodeError')

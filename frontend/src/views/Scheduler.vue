@@ -113,7 +113,7 @@
                     :icon="row.trigger_type === 'cron' ? 'ph:clock-bold' : 'ph:lightning-bold'"
                     class="trigger-icon"
                   />
-                  <span class="trigger-text">{{ formatTriggerConfig(row as any) }}</span>
+                  <span class="trigger-text">{{ formatTriggerConfig(asJob(row)) }}</span>
                 </div>
                 <div v-if="row.trigger_type === 'cron'" class="cron-sub tabular-nums">
                   {{ parseCronExpr(row.trigger_config) }}
@@ -209,16 +209,16 @@
             <template #default="{ row }">
               <el-tooltip
                 :content="t('viewsPortfolio.scheduler.builtinToggleTooltip')"
-                :disabled="canOperateJob(row as any)"
+                :disabled="canOperateJob(asJob(row))"
                 placement="top"
               >
                 <span style="display: inline-flex">
                   <el-switch
                     :model-value="Boolean(row.enabled)"
                     :loading="togglingIds.has(row.id)"
-                    :disabled="!canOperateJob(row as any)"
+                    :disabled="!canOperateJob(asJob(row))"
                     @change="
-                      (val: string | number | boolean) => handleToggle(row as any, Boolean(val))
+                      (val: string | number | boolean) => handleToggle(asJob(row), Boolean(val))
                     "
                   />
                 </span>
@@ -235,7 +235,7 @@
               <div class="row-actions">
                 <el-tooltip
                   :content="t('viewsPortfolio.scheduler.builtinRunTooltip')"
-                  :disabled="canOperateJob(row as any)"
+                  :disabled="canOperateJob(asJob(row))"
                   placement="top"
                 >
                   <span class="action-trigger">
@@ -244,19 +244,19 @@
                       link
                       size="small"
                       :loading="runningIds.has(row.id)"
-                      :disabled="!canOperateJob(row as any)"
-                      @click="handleRunNow(row as any)"
+                      :disabled="!canOperateJob(asJob(row))"
+                      @click="handleRunNow(asJob(row))"
                     >
                       {{ t('viewsPortfolio.scheduler.runNowBtn') }}
                     </el-button>
                   </span>
                 </el-tooltip>
-                <el-button type="info" link size="small" @click="openLogs(row as any)">
+                <el-button type="info" link size="small" @click="openLogs(asJob(row))">
                   {{ t('viewsPortfolio.scheduler.logsBtn') }}
                 </el-button>
                 <el-tooltip
                   :content="t('viewsPortfolio.scheduler.builtinEditTooltip')"
-                  :disabled="canOperateJob(row as any)"
+                  :disabled="canOperateJob(asJob(row))"
                   placement="top"
                 >
                   <span class="action-trigger">
@@ -264,20 +264,20 @@
                       type="primary"
                       link
                       size="small"
-                      :disabled="!canOperateJob(row as any)"
-                      @click="openEditJob(row as any)"
+                      :disabled="!canOperateJob(asJob(row))"
+                      @click="openEditJob(asJob(row))"
                     >
                       {{ t('viewsPortfolio.scheduler.editBtn') }}
                     </el-button>
                   </span>
                 </el-tooltip>
                 <el-button
-                  v-if="canDeleteJob(row as any)"
+                  v-if="canDeleteJob(asJob(row))"
                   type="danger"
                   link
                   size="small"
                   :loading="deletingIds.has(row.id)"
-                  @click="handleDelete(row as any)"
+                  @click="handleDelete(asJob(row))"
                 >
                   {{ t('viewsPortfolio.scheduler.deleteBtn') }}
                 </el-button>
@@ -340,8 +340,10 @@ import {
   getDeliveryTagType,
 } from '@/composables/useSchedulerPage'
 import { useI18n } from '@/composables/useI18n'
+import type { ScheduledJob } from '@/types'
 
 const { t } = useI18n()
+const asJob = (row: unknown): ScheduledJob => row as ScheduledJob
 
 const COMPACT_TABLE_QUERY = '(max-width: 1360px)'
 const NARROW_TABLE_QUERY = '(max-width: 900px)'

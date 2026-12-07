@@ -199,6 +199,7 @@ import {
 import { TRANSACTION_TYPES } from '@/utils/transaction-types'
 import { query, rowsFrom } from '@/db/local'
 import { offlineApi } from '@/utils/offline-http'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import { useI18n } from '@/composables/useI18n'
 import EmptyState from '@/components/EmptyState.vue'
 import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
@@ -328,15 +329,9 @@ async function removeTransaction(record: Transaction) {
     )
     await offlineApi.delete(`/transactions/${record.id}`)
     await refresh()
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (err !== 'cancel' && err !== 'close')
-      ElMessage.error(
-        String(
-          err?.response?.data?.message ||
-            err?.message ||
-            t('viewsMobileFinance.transactions.deleteFailed'),
-        ),
-      )
+      ElMessage.error(extractErrorMessage(err, t('viewsMobileFinance.transactions.deleteFailed')))
   }
 }
 
@@ -349,7 +344,7 @@ function loadLocalList(reset: boolean) {
   const currentLedgerId = ledgerStore.currentLedgerId || 0
   const offset = (page.value - 1) * PAGE_SIZE
   const where: string[] = ['t.__deleted = 0', '(t.ledger_id = ? OR t.ledger_id = 0)']
-  const params: any[] = [currentLedgerId]
+  const params: (string | number | null)[] = [currentLedgerId]
 
   if (filters.type) {
     where.push('t.transaction_type = ?')
@@ -391,7 +386,10 @@ async function loadData(reset = false) {
   const reqId = ++loadReqSeq
   loading.value = true
   try {
-    const params: Record<string, any> = { page: page.value, page_size: PAGE_SIZE }
+    const params: NonNullable<Parameters<typeof transactionsApi.list>[0]> = {
+      page: page.value,
+      page_size: PAGE_SIZE,
+    }
     if (filters.type) params.type = filters.type
     if (filters.asset_id) params.asset_id = filters.asset_id
     if (filters.start_date) params.start_date = filters.start_date

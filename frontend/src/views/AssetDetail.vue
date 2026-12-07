@@ -257,6 +257,7 @@ import { usePageCopilotContext } from '@/composables/usePageCopilotContext'
 import { useDataRefresh } from '@/composables/useDataRefresh'
 import { assetsApi } from '@/api/assets'
 import { marketApi } from '@/api/market'
+import { extractErrorStatus } from '@/utils/error-i18n'
 import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
@@ -312,8 +313,7 @@ async function loadAsset(targetId: number, reqId: number) {
     loadError.value = false
   } catch (err) {
     if (isUnmounted || reqId !== loadReqSeq) return
-    const errStatus = (err as any)?.response?.status
-    const errCode = (err as any)?.response?.data?.code
+    const { status: errStatus, code: errCode } = extractErrorStatus(err)
     if (isNetworkError(err)) {
       loadError.value = true
     } else if (!assetDetail.value && errStatus !== 404 && errCode !== 1003) {

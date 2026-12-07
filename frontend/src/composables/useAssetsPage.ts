@@ -1,6 +1,6 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, type FormInstance } from 'element-plus'
 import { assetsApi } from '@/api/assets'
 import { accountsApi } from '@/api/accounts'
 import { summaryApi } from '@/api/summary'
@@ -8,9 +8,11 @@ import { marketApi } from '@/api/market'
 import { useCategoryStore } from '@/stores/category'
 import { useAsyncTaskProgress } from '@/composables/useAsyncTaskProgress'
 import { findCategoryPath, prepareCategoryTree } from '@/utils/category-tree'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import { resolveTotalCostBasis, type CostInputMode } from '@/utils/investment-cost'
 import { fetchAllPages } from '@/utils/pagination'
-import type { Account, Asset, Category, MarketSearchItem, Summary } from '@/types'
+import type { Account, Asset, Category, MarketSearchItem, PageResult, Summary } from '@/types'
+import type { OaAssetInput } from '@/types/openapi.generated'
 
 export const ASSET_TYPE_ICONS: Record<string, string> = {
   bank: 'ph:bank',
@@ -157,7 +159,7 @@ export function useAssetsPage() {
 
   async function loadAccounts() {
     try {
-      const res: any = await accountsApi.list({
+      const res: PageResult<Account> | Account[] = await accountsApi.list({
         include_archived: 1,
         page: accountPage.value,
         page_size: accountPageSize.value,
@@ -288,7 +290,7 @@ export function useAssetsPage() {
     }
   }
 
-  function openHistoryChart(asset: any) {
+  function openHistoryChart(asset: Asset) {
     selectedHistoryAsset.value = asset
     historyDialogVisible.value = true
   }
@@ -302,24 +304,24 @@ export function useAssetsPage() {
       )
       ElMessage.success(`行情同步完成：成功 ${res.synced_count} 个，失败 ${res.failed_count} 个`)
       await Promise.all([loadAssets(), loadSummary()])
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (syncAllTask.isCancelledError(err)) return
-      ElMessage.error(err?.message || '同步行情失败')
+      ElMessage.error(extractErrorMessage(err, '同步行情失败'))
     } finally {
       syncingAll.value = false
     }
   }
 
-  async function handleSyncSingle(asset: any) {
+  async function handleSyncSingle(asset: Asset) {
     syncingId.value = asset.id
     try {
       const res = await marketApi.syncSingle(asset.id)
-      ElMessage.success(
-        `标的 ${res.name || asset.name} 最新净值：${(res.current_price || (res as any).net_value || 0).toFixed(4)}`,
-      )
+      const latestPrice =
+        res.current_price || Number((res as { net_value?: number }).net_value ?? 0)
+      ElMessage.success(`标的 ${res.name || asset.name} 最新净值：${latestPrice.toFixed(4)}`)
       await Promise.all([loadAssets(), loadSummary()])
-    } catch (err: any) {
-      ElMessage.error(err?.message || '同步行情失败')
+    } catch (err: unknown) {
+      ElMessage.error(extractErrorMessage(err, '同步行情失败'))
     } finally {
       syncingId.value = null
     }
@@ -340,7 +342,7 @@ export function useAssetsPage() {
       .catch(() => {})
   }
 
-  function openDialog(asset?: any) {
+  function openDialog(asset?: Asset) {
     editingId.value = asset?.id ?? null
     const isInv = isInvestmentAssetType(asset?.asset_type)
     const catPath = asset?.category_id
@@ -406,21 +408,21 @@ export function useAssetsPage() {
     return null
   }
 
-  function onCatChange(val: any) {
-    const arr = (val as number[]) ?? []
+  function onCatChange(val: number[] | null | undefined) {
+    const arr = val ?? []
     const catId = arr[arr.length - 1] ?? null
     form.category_id = catId
     const cat = catId != null ? findCategory(categoryTree.value, catId) : null
     form._isInvestment = isInvestmentAssetType(cat?.asset_type)
   }
 
-  async function submitAssetForm(formEl: any) {
+  async function submitAssetForm(formEl: FormInstance | undefined | null) {
     if (!formEl || saving.value) return
     await formEl.validate(async (valid: boolean) => {
-      if (!valid || saving.value) return
+      if (!valid || saving.value || form.category_id == null) return
       saving.value = true
       try {
-        const data: any = {
+        const data: OaAssetInput = {
           name: form.name,
           category_id: form.category_id,
           account_no: form.account_no,
@@ -458,7 +460,7 @@ export function useAssetsPage() {
     })
   }
 
-  async function handleDelete(asset: any) {
+  async function handleDelete(asset: Asset) {
     try {
       await ElMessageBox.confirm(`确定删除资产「${asset.name}」吗？`, '提示', { type: 'warning' })
     } catch {
@@ -469,8 +471,8 @@ export function useAssetsPage() {
       ElMessage.success('删除成功')
       loadAssets()
       loadSummary()
-    } catch (err: any) {
-      ElMessage.error(err?.message || '删除失败')
+    } catch (err: unknown) {
+      ElMessage.error(extractErrorMessage(err, '删除失败'))
     }
   }
 
