@@ -700,6 +700,8 @@ Runtime 严格区分故障来源，绝不笼统返回通用 500 异常：
 | **网络至 UI** | SSE-over-TCP 到达是**突发**的（单个网络数据包可包含 50+ 字符），直连 UI 会出现机械卡顿 | `SmoothStreamWriter` 按 60fps RAF 从 buffer 抽 1~4 字符渐进推进 |
 | **DOM 渲染** | 每收到字符如果都执行 `marked.parse` 与 `v-html`渲染，将造成严重的 DOM 节点频繁重排重绘 | 尾部 plain text 纯文本插值，仅对闭合 Markdown/Code/Mermaid 段落进行高亮与富文本渲染 |
 
+- **异步事件循环卸载（SSE Async Worker Pool）**：`POST /api/ai/chat` 与 `POST /api/ai/workflows/run` 经 `common/sse_async.{h,c}` 卸载到独立 AI SSE 工作线程池（`MINEFOLIO_AI_SSE_WORKERS`，默认 8），worker 通过 `csilk_ctx_acquire_async()` 锁定连接租约，每帧 SSE chunk / keepalive / end 经背压门控（256 帧高水位、`pthread_cond_timedwait` 5s 上界）与 `csilk_dispatch()` 序列化回到所属 I/O 事件循环线程写出，并在 `CSILK_HOOK_SERVER_STOP` 时关断调度闸门，既避免阻塞事件循环又保持 `mf_enc_ctx_t::sse_seq` 与 socket 写入单线程安全；
+
 **5. 深度思考推理机制 (Thinking / Reasoning Mode)**
 
 为了原生支持 DeepSeek-R1 / Anthropic Claude / OpenAI o-series 等具备慢思考（Chain-of-Thought）能力的推理模型，AI Runtime 与前端建立了全链路思考流协同协议：
@@ -1202,9 +1204,9 @@ Minefolio 采用下沉至 csilk 框架的原生**正式版本化迁移系统 (Da
 | 1 | csilk 上游偶发崩溃（历史 v0.5.2 记录） | 服务中断 | 见 `docs/csilk-v0.5.2-crash-report.md`;当前 GIT_TAG 固定为 `v1.4.0`，遇回归可追踪升级 |
 | 2 | 移动端 sql.js WASM 体积大 (~1MB base64) | APK 增大 | 已接受;考虑用 `vite-plugin-compress` |
 | 3 | 单写者 SQLite 写入瓶颈 | 高并发写阻塞 | PG 可选;热点表可考虑分片 |
-| 4 | AI 流式 SSE 长连接占用 fd | 大量并发耗尽 | csilk 连接池有上限;前端必须 `AbortController` |
+| 4 | AI 流式 SSE 长连接占用 fd 与事件循环 | 高并发流式推送阻塞 | `common/sse_async` 将推理与工具循环卸载到独立线程池，`csilk_ctx_acquire_async` + `csilk_dispatch` 回写事件循环；前端配 `AbortController` |
 | 5 | LLM 成本失控 | 余额击穿 | ai_traces 表记录每条 cost;`ai_settings` 可设 rate limit |
-| 6 | 离线移动端冲突 | 数据不一致 | `sync` store 基于 `updated_at` LWW;关键操作需用户确认 |
+| 6 | 离线移动端冲突 | 数据不一致 | V058 `updated_at` 增量 `?updated_since` + `/api/sync/tombstones` 删除同步 + `If-Match` 乐观锁（1004 携带 `remote_payload` 供手动重试/丢弃） |
 | 7 | Ninja stale-dep | 编译错误 | **MUST** 用 Unix Makefiles |
 | 8 | JWT secret 泄露 | 全账户失陷 | 强制 env 注入;定期轮换 `token_version` 失效所有旧 token |
 | 9 | Ledger Engine 重建性能 | 大用户资产重算耗时 | 异步后台 rebuild + progress polling |
@@ -1241,6 +1243,7 @@ Minefolio 采用下沉至 csilk 框架的原生**正式版本化迁移系统 (Da
 | 账本与账户 RBAC | `/api/ledgers*`, `/api/ledgers/:ledger_id/accounts/:id/permissions*` | `interfaces/http/controllers/ledger_controller.c` / `account_controller.c` | |
 | 调度中心 & IM | `/api/scheduler/*`, `/api/im/*` | `scheduler_controller.c` / `im_bot_controller.c` | |
 | 异步任务 & 管理员/备份 | `/api/tasks*`, `/api/system/backup/*` | `task_controller.c` / `admin_controller.c` | |
+| 移动端增量同步 | `/api/sync/tombstones` + 6 实体 `?updated_since` / `If-Match` | `interfaces/http/controllers/sync_controller.c` → `application/sync/` | |
 | 健康检查 | `/healthz` | — | — |
 
 ### 11.2 关键文件索引

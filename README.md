@@ -126,6 +126,8 @@ docker compose ps
   docker compose up -d
   ```
   > 注意：`docker-compose.yml` 未声明 `build:`，`docker compose up -d --build` 不会构建任何镜像——改完代码必须先执行上面的 `docker build`，再 `up -d`。
+  > **可选构建镜像源参数**：`Dockerfile` 默认直连官方上游源（`APT_MIRROR=""`、`NPM_REGISTRY=https://registry.npmjs.org`、`NODE_DIST_URL=https://nodejs.org/dist`，且 Node 下载内置清华镜像失败回退）；国内网络可按需传参加速：
+  > `docker build --build-arg APT_MIRROR=mirrors.tuna.tsinghua.edu.cn --build-arg NPM_REGISTRY=https://registry.npmmirror.com --build-arg NODE_DIST_URL=https://mirrors.tuna.tsinghua.edu.cn/nodejs-release -t ghcr.io/quintin-lee/minefolio:latest .`
 * **随部署一起启动内置 PostgreSQL 容器（可选）**：
   默认部署使用 SQLite（持久化于 `minefolio-data` 卷），无需额外服务。
   如需让 `docker compose` 同时拉起一个 `db-postgres` 容器，在 `.env` 中启用 postgres profile：
@@ -145,7 +147,7 @@ docker compose ps
   MINEFOLIO_DB_DRIVER=postgres
   MINEFOLIO_DB_DSN=host=your-pg-host port=5432 user=minefolio password=your-db-pass dbname=minefolio sslmode=disable
   ```
-  同样需要镜像带 libpq（`Dockerfile` 默认已包含）。原生 C 数据库迁移引擎会在启动时自动完成版本化迁移（`V001`~`V055`）。
+  同样需要镜像带 libpq（`Dockerfile` 默认已包含）。原生 C 数据库迁移引擎会在启动时自动完成版本化迁移（`V001`~`V058`）。
 * **启用 AI 长期记忆向量数据库（Qdrant，可选）**：
   默认关闭（仅使用本地关键词 + 置顶优先 + 领域词扩展检索，无需额外容器）。如需开启跨词语义召回与近似记忆去重：
   1. 在 `.env` 中启用 `vector` profile（如 `COMPOSE_PROFILES=vector` 或 `COMPOSE_PROFILES=postgres,vector`），执行 `docker compose up -d` 拉起内置 `qdrant` 服务（或连接外部 Qdrant）。
@@ -353,7 +355,8 @@ Minefolio/
 | `GET/POST` | `/api/im/*` | JWT / `im_bind` | IM 机器人绑定列表、一次性绑定码、`/im/:platform/bind-auth` 自助绑定与只读查账 |
 | `GET/DELETE` | `/api/tasks*` | JWT | 异步后台任务状态轮询与主动取消 |
 | `GET/POST/DELETE` | `/api/system/backup/*` | JWT | SQLite 在线热备份创建、列表状态、下载与清理 |
-| `GET` | `/csilk-admin/` | 公开 | 框架级可观测性管理面板（RPS、DAG 拓扑、火焰图） |
+| `GET` | `/api/sync/tombstones` | JWT | 查询指定时间点之后的删除墓碑与服务端 `server_time`；配合 6 张同步表 `?updated_since` 增量拉取与 `If-Match` 乐观锁实现移动端双端同步 |
+| `GET` | `/csilk-admin/` | 管理员 JWT + 内网白名单 | 框架级可观测性管理面板（RPS、DAG 拓扑、火焰图；Nginx 仅放行环回与私网 CIDR） |
 
 ---
 
@@ -371,6 +374,7 @@ Minefolio/
 | `MINEFOLIO_OAUTH_OIDC_CLIENT_ID` | 字符串 | 否 | - | 通用 OIDC 单点登录 Client ID |
 | `MINEFOLIO_OAUTH_OIDC_AUTH_URL` | 字符串 | 否 | - | 通用 OIDC 授权端点 URL |
 | `MINEFOLIO_AI_API_KEY` | 字符串 | 否 | - | 模型 API Key（为空时回退读取 `config/ai.json`） |
+| `MINEFOLIO_AI_SSE_WORKERS` | 整数 | 否 | `8` | AI SSE 异步工作线程池大小（范围 `2..32`，将长流式推理与工具执行从 csilk I/O 事件循环卸载） |
 | `MINEFOLIO_TRACE_RETENTION_ROWS` | 整数 | 否 | `0` | 每个用户保留的最新 `ai_traces` 行数上限（`0` 为不清理） |
 | `MINEFOLIO_MCP_CACHE_TTL` | 整数 | 否 | `1800` | MCP stdio 子进程池空闲回收 TTL（秒） |
 | `MINEFOLIO_VECTOR_DRIVER` | 字符串 | 否 | `none` | 长期记忆向量检索引擎：`none` 或 `qdrant`（非空会覆盖界面设置，详见 [vector-memory-guide.md](docs/ops/vector-memory-guide.md)） |
@@ -387,7 +391,7 @@ Minefolio/
 
 Minefolio 拥有完整的双层测试矩阵（单元测试 + 端到端集成回归）：
 
-### 1. CTest 单元测试矩阵（121 个 C 单元测试文件；ASan 构建 120 项 / Desktop 构建 122 项，高频毫秒级断言）
+### 1. CTest 单元测试矩阵（ASan 构建 125 项高频毫秒级断言）
 ```bash
 ./backend/tests/run_isolated.sh -m 4G -j 4 unit build
 # 或在 backend/build 中运行：
@@ -436,11 +440,11 @@ export PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres_password
 # frontend (build + Vitest) 与 gateway (71 个 Node 原生测试) 任务。
 ```
 
-### 3. 前端与 IM 网关单元测试矩阵（127 套前端 Vitest 测试 / 712 项用例 + IM 网关测试）
+### 3. 前端与 IM 网关单元测试矩阵（135 套前端 Vitest 测试 / 761 项用例 + IM 网关测试）
 ```bash
 cd frontend
 npm test
-# 覆盖 127 套 Vitest 测试套件（状态管理、离线加密 SQLite 与 SyncEngine UUID 幂等、多源账单解析、
+# 覆盖 135 套 Vitest 测试套件（状态管理、离线加密 SQLite 与 SyncEngine UUID 幂等/增量墓碑/If-Match、多源账单解析、
 # 账户余额对账、AI 深度思考/分析面板/实体微卡片/@账户提及/全量流式、Scheduler/Skills/MCP/RBAC 等）
 
 cd ../gateway

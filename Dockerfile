@@ -29,6 +29,7 @@ ARG HTTPS_PROXY
 ARG ALL_PROXY
 
 ARG GITHUB_PROXY=""
+ARG APT_MIRROR=""
 # PostgreSQL 支持: 默认安装 libpq, 构建期编入 csilk 的 postgres 驱动,
 # 运行期安装 libpq5。无需额外 build-arg。
 
@@ -59,7 +60,9 @@ RUN if [ -n "${HTTP_PROXY}" ]; then \
 
 RUN --mount=type=cache,target=/var/cache/apt \
     --mount=type=bind,source=hosts,target=/etc/hosts \
-    sed -i 's@archive.ubuntu.com@mirrors.tuna.tsinghua.edu.cn@g; s@security.ubuntu.com@mirrors.tuna.tsinghua.edu.cn@g; s@ports.ubuntu.com@mirrors.tuna.tsinghua.edu.cn@g' /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list 2>/dev/null || true \
+    if [ -n "${APT_MIRROR}" ]; then \
+      sed -i "s@archive.ubuntu.com@${APT_MIRROR}@g; s@security.ubuntu.com@${APT_MIRROR}@g; s@ports.ubuntu.com@${APT_MIRROR}@g" /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list 2>/dev/null || true; \
+    fi \
     && rm -f /etc/apt/apt.conf.d/80proxy \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -194,7 +197,7 @@ FROM node:${NODE_VERSION} AS frontend-build
 ARG HTTP_PROXY
 ARG HTTPS_PROXY
 
-ARG NPM_REGISTRY=https://registry.npmmirror.com
+ARG NPM_REGISTRY=https://registry.npmjs.org
 
 
 ENV HTTP_PROXY=${HTTP_PROXY} \
@@ -253,8 +256,12 @@ ENV DEBIAN_FRONTEND=noninteractive
 # stdio MCP server 由 fork+execve 在容器内拉起 (mcp_client.c), 解释器缺失则 spawn 失败。
 # .js MCP server 需要 node+npx (见下方 Node.js 安装段); .py 需要 python3; .sh 需 bash (已内置)。
 
+ARG APT_MIRROR=""
+
 RUN --mount=type=bind,source=hosts,target=/etc/hosts \
-    sed -i 's@archive.ubuntu.com@mirrors.tuna.tsinghua.edu.cn@g; s@security.ubuntu.com@mirrors.tuna.tsinghua.edu.cn@g; s@ports.ubuntu.com@mirrors.tuna.tsinghua.edu.cn@g' /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list 2>/dev/null || true \
+    if [ -n "${APT_MIRROR}" ]; then \
+      sed -i "s@archive.ubuntu.com@${APT_MIRROR}@g; s@security.ubuntu.com@${APT_MIRROR}@g; s@ports.ubuntu.com@${APT_MIRROR}@g" /etc/apt/sources.list.d/ubuntu.sources /etc/apt/sources.list 2>/dev/null || true; \
+    fi \
     && rm -f /etc/apt/apt.conf.d/80proxy \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -283,6 +290,7 @@ RUN --mount=type=bind,source=hosts,target=/etc/hosts \
 # 用 .tar.gz (gzip 为 tar 内置解压), 无需额外 xz 包; Ubuntu 24.04 默认 tar 无 xz 解压器。
 ARG TARGETARCH
 ARG NODE_VERSION=20.18.1
+ARG NODE_DIST_URL=https://nodejs.org/dist
 RUN --mount=type=bind,source=hosts,target=/etc/hosts \
     set -eu; \
     arch="${TARGETARCH:-$(dpkg --print-architecture)}"; \
@@ -291,9 +299,13 @@ RUN --mount=type=bind,source=hosts,target=/etc/hosts \
       arm64) node_arch="arm64"; node_sha256="73cd297378572e0bc9dfc187c5ec8cca8d43aee6a596c10ebea1ed5f9ec682b6" ;; \
       *) echo "ERROR: unsupported arch: $arch" >&2; exit 1 ;; \
     esac; \
-    curl --noproxy '*' -fsSL -o /tmp/node.tar.gz \
-         "https://mirrors.tuna.tsinghua.edu.cn/nodejs-release/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${node_arch}.tar.gz" \
-    && printf '%s  /tmp/node.tar.gz\n' "${node_sha256}" | sha256sum -c - \
+    { curl --noproxy '*' -fsSL -o /tmp/node.tar.gz \
+        "${NODE_DIST_URL}/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${node_arch}.tar.gz" \
+      && printf '%s  /tmp/node.tar.gz\n' "${node_sha256}" | sha256sum -c -; } \
+    || { echo "WARN: primary NODE_DIST_URL failed, trying tuna mirror"; \
+         curl --noproxy '*' -fsSL -o /tmp/node.tar.gz \
+           "https://mirrors.tuna.tsinghua.edu.cn/nodejs-release/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${node_arch}.tar.gz" \
+         && printf '%s  /tmp/node.tar.gz\n' "${node_sha256}" | sha256sum -c -; } \
     && tar -xzf /tmp/node.tar.gz -C /opt \
     && cp -a "/opt/node-v${NODE_VERSION}-linux-${node_arch}/bin" /usr/local/ \
     && cp -a "/opt/node-v${NODE_VERSION}-linux-${node_arch}/lib" /usr/local/ \
