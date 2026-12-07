@@ -3,47 +3,51 @@
     <div v-if="stats && (stats.total_traces ?? 0) > 0" class="stats-bar">
       <div class="stat-card">
         <div class="stat-value">{{ stats.total_traces ?? 0 }}</div>
-        <div class="stat-label">总调用次数</div>
+        <div class="stat-label">{{ t('viewsAi.aiTraces.totalTraces') }}</div>
       </div>
       <div class="stat-card">
         <div class="stat-value">{{ formatMs(stats.avg_latency_ms) }}</div>
-        <div class="stat-label">平均延迟</div>
+        <div class="stat-label">{{ t('viewsAi.aiTraces.avgLatency') }}</div>
       </div>
       <div class="stat-card">
         <div class="stat-value">{{ formatMs(stats.avg_first_token_ms) }}</div>
-        <div class="stat-label">平均首 Token</div>
+        <div class="stat-label">{{ t('viewsAi.aiTraces.avgFirstToken') }}</div>
       </div>
       <div class="stat-card">
         <div class="stat-value">{{ formatTps(stats.avg_tokens_per_sec) }}</div>
-        <div class="stat-label">平均 tok/s</div>
+        <div class="stat-label">{{ t('viewsAi.aiTraces.avgTps') }}</div>
       </div>
       <div class="stat-card">
         <div class="stat-value">{{ formatTokens(stats.total_tokens) }}</div>
-        <div class="stat-label">总 Token</div>
+        <div class="stat-label">{{ t('viewsAi.aiTraces.totalTokens') }}</div>
       </div>
     </div>
 
     <div class="filter-panel">
       <el-form :inline="true" :model="filters" class="premium-filters">
-        <el-form-item label="供应商">
+        <el-form-item :label="t('viewsAi.aiTraces.filterProvider')">
           <el-input
             v-model="filters.provider"
-            placeholder="如 deepseek"
+            :placeholder="t('viewsAi.aiTraces.filterProviderPlaceholder')"
             clearable
             class="filter-select"
           />
         </el-form-item>
-        <el-form-item label="模型">
+        <el-form-item :label="t('viewsAi.aiTraces.filterModel')">
           <el-input
             v-model="filters.model"
-            placeholder="如 deepseek-chat"
+            :placeholder="t('viewsAi.aiTraces.filterModelPlaceholder')"
             clearable
             class="filter-select"
           />
         </el-form-item>
         <el-form-item class="filter-actions">
-          <el-button type="primary" class="search-btn" @click="handleSearch">查询</el-button>
-          <el-button class="reset-btn" @click="resetFilters">重置</el-button>
+          <el-button type="primary" class="search-btn" @click="handleSearch">{{
+            t('viewsAi.aiTraces.searchBtn')
+          }}</el-button>
+          <el-button class="reset-btn" @click="resetFilters">{{
+            t('viewsAi.aiTraces.resetBtn')
+          }}</el-button>
         </el-form-item>
       </el-form>
     </div>
@@ -57,42 +61,72 @@
           row-class-name="premium-row"
           header-cell-class-name="premium-header"
         >
-          <el-table-column prop="created_at" label="时间" width="170">
+          <el-table-column prop="created_at" width="170" :label="t('viewsAi.aiTraces.colTime')">
             <template #default="{ row }">
               <span class="mono-text">{{ formatDateTime(row.created_at) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="provider" label="供应商" width="100">
+          <el-table-column prop="provider" width="100" :label="t('viewsAi.aiTraces.colProvider')">
             <template #default="{ row }">
               <span>{{ row.provider || '—' }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="model" label="模型" min-width="140" show-overflow-tooltip>
+          <el-table-column
+            prop="model"
+            min-width="140"
+            show-overflow-tooltip
+            :label="t('viewsAi.aiTraces.colModel')"
+          >
             <template #default="{ row }">
               <span class="mono-text">{{ row.model || '—' }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="total_tokens" label="Token" width="80" align="right">
+          <el-table-column
+            prop="total_tokens"
+            width="80"
+            align="right"
+            :label="t('viewsAi.aiTraces.colTokens')"
+          >
             <template #default="{ row }">
               <span class="mono-text">{{ row.total_tokens ?? 0 }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="latency_ms" label="延迟" width="90" align="right">
+          <el-table-column
+            prop="latency_ms"
+            width="90"
+            align="right"
+            :label="t('viewsAi.aiTraces.colLatency')"
+          >
             <template #default="{ row }">
               <span class="mono-text">{{ formatMs(row.latency_ms) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="first_token_ms" label="首 Token" width="90" align="right">
+          <el-table-column
+            prop="first_token_ms"
+            width="90"
+            align="right"
+            :label="t('viewsAi.aiTraces.colFirstToken')"
+          >
             <template #default="{ row }">
               <span class="mono-text">{{ formatMs(row.first_token_ms) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="tokens_per_sec" label="tok/s" width="80" align="right">
+          <el-table-column
+            prop="tokens_per_sec"
+            width="80"
+            align="right"
+            :label="t('viewsAi.aiTraces.colTps')"
+          >
             <template #default="{ row }">
               <span class="mono-text">{{ formatTps(row.tokens_per_sec) }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="status" label="状态" width="80" align="center">
+          <el-table-column
+            prop="status"
+            width="80"
+            align="center"
+            :label="t('viewsAi.aiTraces.colStatus')"
+          >
             <template #default="{ row }">
               <el-tag
                 :type="row.status === 'ok' ? 'success' : 'danger'"
@@ -100,13 +134,19 @@
                 round
                 size="small"
               >
-                {{ row.status === 'ok' ? '成功' : '失败' }}
+                {{
+                  row.status === 'ok'
+                    ? t('viewsAi.aiTraces.statusOk')
+                    : t('viewsAi.aiTraces.statusFailed')
+                }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="80" align="center">
+          <el-table-column :label="t('viewsAi.aiTraces.colActions')" width="80" align="center">
             <template #default="{ row }">
-              <el-button type="primary" link @click="openDetail(row.id)">详情</el-button>
+              <el-button type="primary" link @click="openDetail(row.id)">{{
+                t('viewsAi.aiTraces.detailBtn')
+              }}</el-button>
             </template>
           </el-table-column>
           <template #empty>
@@ -115,8 +155,8 @@
               v-else
               compact
               icon="ph:sparkle-duotone"
-              title="暂无 AI 对话追踪记录"
-              description="在 AI 助手发起对话或工作流后，可在此查看调用链路与耗时"
+              :title="t('viewsAi.aiTraces.emptyTitle')"
+              :description="t('viewsAi.aiTraces.emptyDesc')"
             />
           </template>
         </el-table>
@@ -146,6 +186,9 @@ import type { AiTrace, AiTraceStats } from '@/api/ai-trace'
 import EmptyState from '@/components/EmptyState.vue'
 import TableSkeleton from '@/components/TableSkeleton.vue'
 import AiTraceDetail from './AiTraceDetail.vue'
+import { useI18n } from '@/composables/useI18n'
+
+const { t } = useI18n()
 
 const traces = ref<AiTrace[]>([])
 const stats = ref<AiTraceStats | null>(null)
@@ -165,8 +208,8 @@ function formatMs(ms: number | string | undefined | null) {
   const n = Number(ms)
   return !isNaN(n) && n > 0 ? `${Math.round(n)}ms` : '—'
 }
-function formatTokens(t: number | string | undefined | null) {
-  const n = Number(t)
+function formatTokens(tokensVal: number | string | undefined | null) {
+  const n = Number(tokensVal)
   if (isNaN(n) || n === 0) return '0'
   return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n)
 }

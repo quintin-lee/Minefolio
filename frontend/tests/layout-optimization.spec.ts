@@ -315,7 +315,7 @@ describe('frontend layout optimization', () => {
       "isMobileRoute ? t('nav.notifications') : undefined",
     )
     expect(readSrc('src/views/AssetDetail.vue')).toContain(
-      ':title="assetDetail?.name || \'资产详情\'"',
+      ':title="assetDetail?.name || t(\'viewsPortfolio.assetDetail.defaultTitle\')"',
     )
   })
 })

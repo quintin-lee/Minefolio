@@ -1,28 +1,26 @@
 <template>
   <div class="skills-page">
     <!-- Header Banner -->
-    <PageHeader
-      subtitle="基于 Agent Skills 规范的领域专属技能，对话分析时通过 use_skill 自动激活并遵循专业准则。"
-    >
+    <PageHeader :subtitle="t('viewsAi.skills.subtitle')">
       <template #actions>
         <el-button plain @click="$router.push('/mcp')">
           <Icon icon="ph:plugs-connected-duotone" class="btn-icon" />
-          MCP 工具箱
+          {{ t('viewsAi.skills.mcpBtn') }}
         </el-button>
 
         <el-button plain :loading="resetting" @click="handleResetDefaults">
           <Icon icon="ph:arrow-counter-clockwise-duotone" class="btn-icon" />
-          重置预置技能
+          {{ t('viewsAi.skills.resetBtn') }}
         </el-button>
 
         <el-button plain @click="openImport">
           <Icon icon="ph:file-arrow-up-duotone" class="btn-icon" />
-          导入 SKILL.md
+          {{ t('viewsAi.skills.importBtn') }}
         </el-button>
 
         <el-button type="primary" @click="openCreate">
           <Icon icon="ph:plus-bold" class="btn-icon" />
-          新建技能
+          {{ t('viewsAi.skills.createBtn') }}
         </el-button>
       </template>
     </PageHeader>
@@ -32,7 +30,7 @@
       <div class="search-filter-wrap">
         <el-input
           v-model="searchQuery"
-          placeholder="搜索技能名称、描述或标签..."
+          :placeholder="t('viewsAi.skills.searchPlaceholder')"
           clearable
           class="search-input"
         >
@@ -42,29 +40,34 @@
         </el-input>
 
         <el-radio-group v-model="selectedCategory" size="default" class="category-filter">
-          <el-radio-button value="all">全部</el-radio-button>
-          <el-radio-button value="finance">财务审计</el-radio-button>
-          <el-radio-button value="investment">投资再平衡</el-radio-button>
-          <el-radio-button value="expense">支出风控</el-radio-button>
-          <el-radio-button value="tax">税务分类</el-radio-button>
-          <el-radio-button value="risk">风险管理</el-radio-button>
+          <el-radio-button value="all">{{ t('viewsAi.skills.catAll') }}</el-radio-button>
+          <el-radio-button value="finance">{{ t('viewsAi.skills.catFinance') }}</el-radio-button>
+          <el-radio-button value="investment">{{
+            t('viewsAi.skills.catInvestment')
+          }}</el-radio-button>
+          <el-radio-button value="expense">{{ t('viewsAi.skills.catExpense') }}</el-radio-button>
+          <el-radio-button value="tax">{{ t('viewsAi.skills.catTax') }}</el-radio-button>
+          <el-radio-button value="risk">{{ t('viewsAi.skills.catRisk') }}</el-radio-button>
         </el-radio-group>
       </div>
 
       <div class="toggle-stats-wrap">
-        <el-checkbox v-model="enabledOnly"> 仅显示已启用 </el-checkbox>
+        <el-checkbox v-model="enabledOnly">
+          {{ t('viewsAi.skills.enabledOnlyCheckbox') }}
+        </el-checkbox>
 
         <div class="stats-pills">
           <span class="pill-item">
-            共 <b>{{ total }}</b> 个技能
+            {{ t('viewsAi.skills.totalPrefix') }} <b>{{ total }}</b>
+            {{ t('viewsAi.skills.totalSuffix') }}
           </span>
           <span class="pill-divider">·</span>
           <span class="pill-item success">
-            已启用 <b>{{ enabledCount }}</b>
+            {{ t('viewsAi.skills.enabledPrefix') }} <b>{{ enabledCount }}</b>
           </span>
           <span class="pill-divider">·</span>
           <span class="pill-item warning">
-            本地脚本 <b>{{ l3Count }}</b>
+            {{ t('viewsAi.skills.localScriptsPrefix') }} <b>{{ l3Count }}</b>
           </span>
         </div>
       </div>
@@ -90,11 +93,15 @@
         <EmptyState
           v-else-if="!loading"
           icon="ph:sparkle-duotone"
-          title="未检索到匹配的 AI 专属技能"
-          description="自定义或恢复预置金融分析技能，扩展 AI 助手的专业能力"
+          :title="t('viewsAi.skills.emptyTitle')"
+          :description="t('viewsAi.skills.emptyDesc')"
         >
-          <el-button type="primary" plain @click="openCreate">新建第一个技能</el-button>
-          <el-button plain @click="handleResetDefaults">恢复预置金融技能</el-button>
+          <el-button type="primary" plain @click="openCreate">{{
+            t('viewsAi.skills.createFirstBtn')
+          }}</el-button>
+          <el-button plain @click="handleResetDefaults">{{
+            t('viewsAi.skills.restoreDefaultsBtn')
+          }}</el-button>
         </EmptyState>
       </div>
 
@@ -131,6 +138,9 @@ import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 import SkillCard from '@/components/skills/SkillCard.vue'
 import SkillDialog from '@/components/skills/SkillDialog.vue'
 import SkillImportDialog from '@/components/skills/SkillImportDialog.vue'
+import { useI18n } from '@/composables/useI18n'
+
+const { t } = useI18n()
 
 const loading = ref(false)
 const resetting = ref(false)
@@ -203,7 +213,7 @@ async function loadSkills() {
   } catch (err: unknown) {
     if (isUnmounted || reqId !== loadSkillsReqSeq) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
-    ElMessage.error(e?.response?.data?.message || e?.message || '加载技能列表失败')
+    ElMessage.error(e?.response?.data?.message || e?.message || t('viewsAi.skills.loadFailed'))
   } finally {
     if (!isUnmounted && reqId === loadSkillsReqSeq) {
       loading.value = false
@@ -248,11 +258,11 @@ async function handleDelete(skill: AiSkill) {
   if (deletingId.value === skill.id) return
   try {
     await ElMessageBox.confirm(
-      `确定要删除技能「${skill.name}」吗？删除后 AI 将无法调用该技能。`,
-      '确认删除',
+      t('viewsAi.skills.deleteConfirmMessage', { name: skill.name }),
+      t('viewsAi.skills.deleteConfirmTitle'),
       {
-        confirmButtonText: '删除',
-        cancelButtonText: '取消',
+        confirmButtonText: t('viewsAi.skills.deleteConfirmBtn'),
+        cancelButtonText: t('viewsAi.skills.cancelBtn'),
         type: 'warning',
       },
     )
@@ -262,11 +272,11 @@ async function handleDelete(skill: AiSkill) {
   deletingId.value = skill.id
   try {
     await deleteSkill(skill.id)
-    ElMessage.success('技能已成功删除')
+    ElMessage.success(t('viewsAi.skills.deleteSuccess'))
     await loadSkills()
   } catch (err: unknown) {
     const e = err as { response?: { data?: { message?: string } }; message?: string }
-    ElMessage.error(e?.response?.data?.message || e?.message || '删除技能失败')
+    ElMessage.error(e?.response?.data?.message || e?.message || t('viewsAi.skills.deleteFailed'))
   } finally {
     deletingId.value = null
   }
@@ -276,7 +286,7 @@ async function handleExport(skill: AiSkill) {
   try {
     const content = await exportSkillMarkdown(skill.id)
     if (!content) {
-      ElMessage.warning('导出的内容为空')
+      ElMessage.warning(t('viewsAi.skills.exportEmptyWarning'))
       return
     }
 
@@ -289,21 +299,21 @@ async function handleExport(skill: AiSkill) {
     a.click()
     document.body.removeChild(a)
     URL.revokeObjectURL(url)
-    ElMessage.success(`已导出 ${skill.name}.SKILL.md`)
+    ElMessage.success(t('viewsAi.skills.exportSuccess', { name: skill.name }))
   } catch (err: unknown) {
     const e = err as { response?: { data?: { message?: string } }; message?: string }
-    ElMessage.error(e?.response?.data?.message || e?.message || '导出失败')
+    ElMessage.error(e?.response?.data?.message || e?.message || t('viewsAi.skills.exportFailed'))
   }
 }
 
 async function handleResetDefaults() {
   try {
     await ElMessageBox.confirm(
-      '重置预置技能将恢复系统内置的 4 大金融专业技能（财务审计、再平衡建议、支出风控、税务凭据）。确定重置？',
-      '重置预置技能',
+      t('viewsAi.skills.resetConfirmMessage'),
+      t('viewsAi.skills.resetConfirmTitle'),
       {
-        confirmButtonText: '确认重置',
-        cancelButtonText: '取消',
+        confirmButtonText: t('viewsAi.skills.resetConfirmBtn'),
+        cancelButtonText: t('viewsAi.skills.cancelBtn'),
         type: 'info',
       },
     )
@@ -314,12 +324,12 @@ async function handleResetDefaults() {
   try {
     await resetDefaultSkills()
     if (isUnmounted) return
-    ElMessage.success('已恢复内置预置金融技能')
+    ElMessage.success(t('viewsAi.skills.resetSuccess'))
     await loadSkills()
   } catch (err: unknown) {
     if (isUnmounted) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
-    ElMessage.error(e?.response?.data?.message || e?.message || '重置预置技能失败')
+    ElMessage.error(e?.response?.data?.message || e?.message || t('viewsAi.skills.resetFailed'))
   } finally {
     if (!isUnmounted) {
       resetting.value = false

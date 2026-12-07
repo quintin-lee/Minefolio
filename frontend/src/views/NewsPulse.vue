@@ -4,26 +4,26 @@
     <PageHeader
       :title="mobileMode ? t('nav.news') : undefined"
       :icon="mobileMode ? 'ph:newspaper-duotone' : undefined"
-      subtitle="每日定时抓取金融要闻，AI 自动分析对您持仓的影响并给出操作建议。"
+      :subtitle="t('viewsAi.newsPulse.subtitle')"
     >
       <template #actions>
         <el-button plain :loading="triggering" @click="handleTrigger">
           <Icon icon="ph:play-bold" class="btn-icon" />
-          立即生成
+          {{ t('viewsAi.newsPulse.triggerBtn') }}
         </el-button>
         <el-button plain @click="loadReports">
           <Icon icon="ph:arrows-clockwise" class="btn-icon" />
-          刷新
+          {{ t('viewsAi.newsPulse.refreshBtn') }}
         </el-button>
       </template>
     </PageHeader>
 
     <el-alert
       v-if="!isOnline"
-      title="当前离线，财经早报需要网络连接"
       type="warning"
-      :closable="false"
       show-icon
+      :title="t('viewsAi.newsPulse.offlineAlert')"
+      :closable="false"
     />
 
     <!-- Reports Timeline -->
@@ -56,10 +56,10 @@
               >
                 {{
                   report.status === 'done'
-                    ? '已完成'
+                    ? t('viewsAi.newsPulse.statusDone')
                     : report.status === 'pending'
-                      ? '生成中…'
-                      : '失败'
+                      ? t('viewsAi.newsPulse.statusPending')
+                      : t('viewsAi.newsPulse.statusError')
                 }}
               </el-tag>
               <div class="report-meta-actions">
@@ -71,24 +71,26 @@
                   text
                   type="danger"
                   class="delete-report-btn"
-                  aria-label="删除报告"
+                  :aria-label="t('viewsAi.newsPulse.deleteReportAria')"
                   :loading="deletingId === report.id"
                   :disabled="!isOnline || deletingId === report.id"
                   @click.stop="handleDelete(report)"
                 >
                   <Icon icon="ph:trash" class="btn-icon" />
-                  删除
+                  {{ t('viewsAi.newsPulse.deleteBtn') }}
                 </el-button>
               </div>
             </div>
 
-            <div class="report-title">{{ report.title || '每日市场脉搏' }}</div>
+            <div class="report-title">
+              {{ report.title || t('viewsAi.newsPulse.defaultTitle') }}
+            </div>
 
             <div v-if="report.summary" class="report-summary">{{ report.summary }}</div>
 
             <!-- 脱敏持仓概览 -->
             <div v-if="(holdingsMap.get(report.id)?.length ?? 0) > 0" class="report-holdings-row">
-              <span class="holdings-label">分析基准组合 (脱敏权重)：</span>
+              <span class="holdings-label">{{ t('viewsAi.newsPulse.holdingsLabel') }}</span>
               <div class="holdings-pills">
                 <span
                   v-for="(h, idx) in holdingsMap.get(report.id)"
@@ -119,19 +121,21 @@
               <el-skeleton :rows="3" animated />
             </div>
             <div v-else-if="report.status === 'error'" class="report-error">
-              {{ report.error_msg || '生成失败，请重试' }}
+              {{ report.error_msg || t('viewsAi.newsPulse.errorFallback') }}
             </div>
-            <div v-else class="report-expand-hint">点击展开分析报告</div>
+            <div v-else class="report-expand-hint">{{ t('viewsAi.newsPulse.expandHint') }}</div>
           </div>
         </div>
 
         <EmptyState
           v-else-if="!loading"
           icon="ph:newspaper-clipping-duotone"
-          title="暂无 AI 分析报告"
-          description="点击下方按钮或右上角「立即生成」获取今日市场脉搏"
+          :title="t('viewsAi.newsPulse.emptyTitle')"
+          :description="t('viewsAi.newsPulse.emptyDesc')"
         >
-          <el-button type="primary" plain @click="handleTrigger">生成今日报告</el-button>
+          <el-button type="primary" plain @click="handleTrigger">{{
+            t('viewsAi.newsPulse.generateTodayBtn')
+          }}</el-button>
         </EmptyState>
       </div>
 
@@ -167,11 +171,12 @@ import {
 } from '@/api/ai-news'
 import { useLedgerStore } from '@/stores/ledger'
 import { isMobileMode } from '@/utils/http'
-import { t } from '@/utils/locale'
+import { useI18n } from '@/composables/useI18n'
 import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 
+const { t } = useI18n()
 const mobileMode = isMobileMode()
 
 const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true)
@@ -202,11 +207,18 @@ let expandSeq = 0
 
 let pollTimer: ReturnType<typeof setInterval> | null = null
 
+const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const
+
 function formatReportDate(dateStr: string): string {
   if (!dateStr) return ''
   const d = new Date(dateStr + 'T00:00:00')
-  const days = ['日', '一', '二', '三', '四', '五', '六']
-  return `${d.getMonth() + 1}月${d.getDate()}日 周${days[d.getDay()]}`
+  const key = WEEKDAY_KEYS[d.getDay()] ?? 'sun'
+  const weekday = t(`viewsAi.newsPulse.weekdays.${key}`)
+  return t('viewsAi.newsPulse.reportDateFmt', {
+    month: d.getMonth() + 1,
+    day: d.getDate(),
+    weekday,
+  })
 }
 
 /**
@@ -273,7 +285,7 @@ type HoldingSnapshotItem = { name: string; category: string; weight: string }
 
 function formatTokenCost(cost: number | string | null | undefined): string {
   const n = Number(cost)
-  return Number.isFinite(n) && n > 0 ? `$${n.toFixed(4)}` : '免费'
+  return Number.isFinite(n) && n > 0 ? `$${n.toFixed(4)}` : t('viewsAi.newsPulse.freeCost')
 }
 
 function parseHoldings(snapshotStr?: string): HoldingSnapshotItem[] {
@@ -330,7 +342,7 @@ async function loadReports() {
   } catch (err: unknown) {
     if (isUnmounted || reqId !== loadReqSeq) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
-    ElMessage.error(e?.response?.data?.message || e?.message || '加载报告列表失败')
+    ElMessage.error(e?.response?.data?.message || e?.message || t('viewsAi.newsPulse.loadFailed'))
   } finally {
     if (!isUnmounted && reqId === loadReqSeq) {
       loading.value = false
@@ -349,14 +361,16 @@ async function handleTrigger() {
   try {
     await triggerNewsAnalysis()
     if (isUnmounted) return
-    ElMessage.success('已触发 AI 分析，请稍候…')
+    ElMessage.success(t('viewsAi.newsPulse.triggeredSuccess'))
     startPolling()
     /* 刷新首屏 (最新一条 pending -> 完成后转为 done) */
     await loadReports()
   } catch (err: unknown) {
     if (isUnmounted) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
-    ElMessage.error(e?.response?.data?.message || e?.message || '触发失败')
+    ElMessage.error(
+      e?.response?.data?.message || e?.message || t('viewsAi.newsPulse.triggerFailed'),
+    )
   } finally {
     if (!isUnmounted) {
       triggering.value = false
@@ -366,15 +380,17 @@ async function handleTrigger() {
 
 async function handleDelete(report: AiNewsReport) {
   if (deletingId.value === report.id) return
-  const label = report.report_date ? `「${report.report_date}」的` : '该'
+  const target = report.report_date
+    ? t('viewsAi.newsPulse.deleteTargetDated', { date: report.report_date })
+    : t('viewsAi.newsPulse.deleteTargetGeneric')
   try {
     await ElMessageBox.confirm(
-      `确定要删除${label}市场脉搏报告吗？删除后将无法恢复（可点击「立即生成」重新生成当日报告）。`,
-      '确认删除',
+      t('viewsAi.newsPulse.deleteConfirmMessage', { target }),
+      t('viewsAi.newsPulse.deleteConfirmTitle'),
       {
         type: 'warning',
-        confirmButtonText: '删除',
-        cancelButtonText: '取消',
+        confirmButtonText: t('viewsAi.newsPulse.deleteBtn'),
+        cancelButtonText: t('viewsAi.newsPulse.cancelBtn'),
       },
     )
   } catch {
@@ -406,12 +422,12 @@ async function handleDelete(report: AiNewsReport) {
       currentPage.value -= 1
     }
 
-    ElMessage.success('市场脉搏报告已删除')
+    ElMessage.success(t('viewsAi.newsPulse.deleteSuccess'))
     await loadReports()
   } catch (err: unknown) {
     if (isUnmounted) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
-    ElMessage.error(e?.response?.data?.message || e?.message || '删除报告失败')
+    ElMessage.error(e?.response?.data?.message || e?.message || t('viewsAi.newsPulse.deleteFailed'))
   } finally {
     if (!isUnmounted) {
       deletingId.value = -1
@@ -446,7 +462,7 @@ function startPolling() {
         stopPolling()
         await loadReports()
         if (!isUnmounted) {
-          ElMessage.success('AI 分析报告已生成完毕')
+          ElMessage.success(t('viewsAi.newsPulse.generatedReady'))
         }
       }
     } catch {

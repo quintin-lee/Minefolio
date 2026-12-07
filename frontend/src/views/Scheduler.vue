@@ -1,23 +1,21 @@
 <template>
   <div class="scheduler-page">
     <!-- Header Banner -->
-    <PageHeader
-      subtitle="配置自动化定时或市场事件驱动任务，支持 AI 自然语言研报提炼与格式化报表生成，直连个人微信即时推送。"
-    >
+    <PageHeader :subtitle="t('viewsPortfolio.scheduler.subtitle')">
       <template #actions>
         <el-button plain @click="openChannelDialog">
           <Icon icon="ph:wechat-logo-duotone" class="btn-icon wechat-btn-icon" />
-          微信推送通道
+          {{ t('viewsPortfolio.scheduler.wechatChannelBtn') }}
         </el-button>
 
         <el-button plain :loading="refreshing" @click="refreshAll">
           <Icon icon="ph:arrows-clockwise" class="btn-icon" />
-          刷新
+          {{ t('viewsPortfolio.scheduler.refreshBtn') }}
         </el-button>
 
         <el-button type="primary" @click="openCreateJob">
           <Icon icon="ph:plus-bold" class="btn-icon" />
-          新建定时任务
+          {{ t('viewsPortfolio.scheduler.createJobBtn') }}
         </el-button>
       </template>
     </PageHeader>
@@ -51,7 +49,10 @@
           row-class-name="premium-row"
           header-cell-class-name="premium-header"
         >
-          <el-table-column label="任务名称" :min-width="isNarrowTable ? 200 : 230">
+          <el-table-column
+            :label="t('viewsPortfolio.scheduler.colJobName')"
+            :min-width="isNarrowTable ? 200 : 230"
+          >
             <template #default="{ row }">
               <div class="job-name-cell">
                 <div
@@ -79,7 +80,8 @@
                       effect="plain"
                       class="job-type-tag builtin-badge"
                     >
-                      <Icon icon="ph:shield-check-bold" class="badge-icon" /> 系统内置
+                      <Icon icon="ph:shield-check-bold" class="badge-icon" />
+                      {{ t('viewsPortfolio.scheduler.builtinBadge') }}
                     </el-tag>
                     <el-tag
                       v-else
@@ -88,7 +90,11 @@
                       effect="plain"
                       class="job-type-tag"
                     >
-                      {{ row.job_type === 'ai_prompt' ? 'AI 研报' : '结构报表' }}
+                      {{
+                        row.job_type === 'ai_prompt'
+                          ? t('viewsPortfolio.scheduler.typeAiReport')
+                          : t('viewsPortfolio.scheduler.typeStructuredReport')
+                      }}
                     </el-tag>
                   </div>
                   <div v-if="row.description" class="job-desc" :title="row.description">
@@ -99,7 +105,7 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="调度频次 / 触发机制" min-width="135">
+          <el-table-column :label="t('viewsPortfolio.scheduler.colTrigger')" min-width="135">
             <template #default="{ row }">
               <div class="trigger-cell">
                 <div class="trigger-main">
@@ -116,7 +122,11 @@
             </template>
           </el-table-column>
 
-          <el-table-column v-if="!isCompactTable" label="推送渠道" width="110">
+          <el-table-column
+            v-if="!isCompactTable"
+            :label="t('viewsPortfolio.scheduler.colChannel')"
+            width="110"
+          >
             <template #default="{ row }">
               <el-tag size="small" :type="getDeliveryTagType(row.delivery_channel)" effect="light">
                 {{ formatDeliveryChannel(row.delivery_channel) }}
@@ -124,7 +134,11 @@
             </template>
           </el-table-column>
 
-          <el-table-column v-if="!isNarrowTable" label="最近执行" width="136">
+          <el-table-column
+            v-if="!isNarrowTable"
+            :label="t('viewsPortfolio.scheduler.colLastRun')"
+            width="136"
+          >
             <template #default="{ row }">
               <div v-if="row.last_run_at" class="last-run-cell">
                 <div class="last-run-status-row">
@@ -136,7 +150,7 @@
                     class="running-tag"
                   >
                     <Icon icon="ph:spinner-gap-bold" class="spin-icon" />
-                    执行中
+                    {{ t('viewsPortfolio.scheduler.statusRunning') }}
                   </el-tag>
                   <el-tag
                     v-else-if="row.last_run_status === 'success'"
@@ -144,7 +158,7 @@
                     type="success"
                     effect="plain"
                   >
-                    成功
+                    {{ t('viewsPortfolio.scheduler.statusSuccess') }}
                   </el-tag>
                   <el-tag
                     v-else-if="row.last_run_status === 'failed'"
@@ -152,7 +166,7 @@
                     type="danger"
                     effect="plain"
                   >
-                    失败
+                    {{ t('viewsPortfolio.scheduler.statusFailed') }}
                   </el-tag>
                   <el-tag v-else size="small" type="info" effect="plain">
                     {{ row.last_run_status }}
@@ -163,24 +177,38 @@
                 </div>
                 <div class="last-run-time tabular-nums">{{ row.last_run_at }}</div>
               </div>
-              <span v-else class="text-placeholder">未执行</span>
+              <span v-else class="text-placeholder">{{
+                t('viewsPortfolio.scheduler.statusNeverRun')
+              }}</span>
             </template>
           </el-table-column>
 
-          <el-table-column v-if="!isCompactTable" label="下次触发" min-width="145">
+          <el-table-column
+            v-if="!isCompactTable"
+            :label="t('viewsPortfolio.scheduler.colNextRun')"
+            min-width="145"
+          >
             <template #default="{ row }">
               <span v-if="row.enabled && row.next_run_at" class="next-run-time tabular-nums">
                 {{ row.next_run_at }}
               </span>
-              <span v-else-if="!row.enabled" class="text-placeholder">已暂停</span>
-              <span v-else class="text-placeholder">待调度</span>
+              <span v-else-if="!row.enabled" class="text-placeholder">{{
+                t('viewsPortfolio.scheduler.statusPaused')
+              }}</span>
+              <span v-else class="text-placeholder">{{
+                t('viewsPortfolio.scheduler.statusPending')
+              }}</span>
             </template>
           </el-table-column>
 
-          <el-table-column label="状态" width="68" align="center">
+          <el-table-column
+            :label="t('viewsPortfolio.scheduler.colStatus')"
+            width="68"
+            align="center"
+          >
             <template #default="{ row }">
               <el-tooltip
-                content="系统内置任务仅管理员可启停"
+                :content="t('viewsPortfolio.scheduler.builtinToggleTooltip')"
                 :disabled="canOperateJob(row as any)"
                 placement="top"
               >
@@ -198,11 +226,15 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="操作" width="200" fixed="right">
+          <el-table-column
+            :label="t('viewsPortfolio.scheduler.colActions')"
+            width="200"
+            fixed="right"
+          >
             <template #default="{ row }">
               <div class="row-actions">
                 <el-tooltip
-                  content="系统内置任务仅管理员可手动执行"
+                  :content="t('viewsPortfolio.scheduler.builtinRunTooltip')"
                   :disabled="canOperateJob(row as any)"
                   placement="top"
                 >
@@ -215,15 +247,15 @@
                       :disabled="!canOperateJob(row as any)"
                       @click="handleRunNow(row as any)"
                     >
-                      立即执行
+                      {{ t('viewsPortfolio.scheduler.runNowBtn') }}
                     </el-button>
                   </span>
                 </el-tooltip>
                 <el-button type="info" link size="small" @click="openLogs(row as any)">
-                  日志
+                  {{ t('viewsPortfolio.scheduler.logsBtn') }}
                 </el-button>
                 <el-tooltip
-                  content="系统内置任务仅管理员可编辑"
+                  :content="t('viewsPortfolio.scheduler.builtinEditTooltip')"
                   :disabled="canOperateJob(row as any)"
                   placement="top"
                 >
@@ -235,7 +267,7 @@
                       :disabled="!canOperateJob(row as any)"
                       @click="openEditJob(row as any)"
                     >
-                      编辑
+                      {{ t('viewsPortfolio.scheduler.editBtn') }}
                     </el-button>
                   </span>
                 </el-tooltip>
@@ -247,7 +279,7 @@
                   :loading="deletingIds.has(row.id)"
                   @click="handleDelete(row as any)"
                 >
-                  删除
+                  {{ t('viewsPortfolio.scheduler.deleteBtn') }}
                 </el-button>
               </div>
             </template>
@@ -258,10 +290,12 @@
       <EmptyState
         v-else-if="!loading"
         icon="ph:clock-duotone"
-        title="暂无定时任务"
-        description="配置定时行情同步、定期报告推送或自定义 AI 巡检任务"
+        :title="t('viewsPortfolio.scheduler.emptyTitle')"
+        :description="t('viewsPortfolio.scheduler.emptyDesc')"
       >
-        <el-button type="primary" plain @click="openCreateJob">新建第一个定时任务</el-button>
+        <el-button type="primary" plain @click="openCreateJob">{{
+          t('viewsPortfolio.scheduler.createFirstBtn')
+        }}</el-button>
       </EmptyState>
 
       <!-- Pagination -->
@@ -305,6 +339,9 @@ import {
   formatDeliveryChannel,
   getDeliveryTagType,
 } from '@/composables/useSchedulerPage'
+import { useI18n } from '@/composables/useI18n'
+
+const { t } = useI18n()
 
 const COMPACT_TABLE_QUERY = '(max-width: 1360px)'
 const NARROW_TABLE_QUERY = '(max-width: 900px)'

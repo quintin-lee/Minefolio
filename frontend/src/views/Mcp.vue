@@ -1,23 +1,21 @@
 <template>
   <div class="mcp-page">
     <!-- Header Banner -->
-    <PageHeader
-      subtitle="连接与管理外部数据与计算工具服务，模型在对话时将自动合并各启用的 MCP 工具并按需调用。"
-    >
+    <PageHeader :subtitle="t('viewsAi.mcp.subtitle')">
       <template #actions>
         <el-button plain @click="$router.push('/skills')">
           <Icon icon="ph:magic-wand-duotone" class="btn-icon" />
-          技能库
+          {{ t('viewsAi.mcp.skillsBtn') }}
         </el-button>
 
         <el-button plain :loading="pingingAll" @click="handlePingAll">
           <Icon icon="ph:broadcast-duotone" class="btn-icon" />
-          全部探活
+          {{ t('viewsAi.mcp.pingAllBtn') }}
         </el-button>
 
         <el-button type="primary" @click="openCreate">
           <Icon icon="ph:plus-bold" class="btn-icon" />
-          新建 MCP 服务
+          {{ t('viewsAi.mcp.createBtn') }}
         </el-button>
       </template>
     </PageHeader>
@@ -27,7 +25,7 @@
       <div class="search-filter-wrap">
         <el-input
           v-model="searchQuery"
-          placeholder="搜索服务名称、命令或工具..."
+          :placeholder="t('viewsAi.mcp.searchPlaceholder')"
           clearable
           class="search-input"
         >
@@ -37,26 +35,30 @@
         </el-input>
 
         <el-radio-group v-model="selectedTransport" size="default" class="transport-filter">
-          <el-radio-button value="all">全部</el-radio-button>
-          <el-radio-button value="stdio">Stdio 命令行</el-radio-button>
-          <el-radio-button value="http">HTTP/SSE 远端</el-radio-button>
+          <el-radio-button value="all">{{ t('viewsAi.mcp.transportAll') }}</el-radio-button>
+          <el-radio-button value="stdio">{{ t('viewsAi.mcp.transportStdio') }}</el-radio-button>
+          <el-radio-button value="http">{{ t('viewsAi.mcp.transportHttp') }}</el-radio-button>
         </el-radio-group>
       </div>
 
       <div class="toggle-stats-wrap">
-        <el-checkbox v-model="enabledOnly"> 仅显示已启用 </el-checkbox>
+        <el-checkbox v-model="enabledOnly">
+          {{ t('viewsAi.mcp.enabledOnlyCheckbox') }}
+        </el-checkbox>
 
         <div class="stats-pills">
           <span class="pill-item">
-            共 <b>{{ total }}</b> 个服务
+            {{ t('viewsAi.mcp.totalPrefix') }} <b>{{ total }}</b>
+            {{ t('viewsAi.mcp.totalSuffix') }}
           </span>
           <span class="pill-divider">·</span>
           <span class="pill-item success">
-            已启用 <b>{{ enabledCount }}</b>
+            {{ t('viewsAi.mcp.enabledPrefix') }} <b>{{ enabledCount }}</b>
           </span>
           <span class="pill-divider">·</span>
           <span class="pill-item warning">
-            可用工具 <b>{{ totalToolsCount }}</b> 个
+            {{ t('viewsAi.mcp.toolsPrefix') }} <b>{{ totalToolsCount }}</b>
+            {{ t('viewsAi.mcp.toolsSuffix') }}
           </span>
         </div>
       </div>
@@ -90,10 +92,12 @@
         <EmptyState
           v-else-if="!loading"
           icon="ph:plugs-connected-duotone"
-          title="未检索到匹配的 MCP 服务"
-          description="接入外部工具或数据源，让 AI 助手能够直接查询与执行操作"
+          :title="t('viewsAi.mcp.emptyTitle')"
+          :description="t('viewsAi.mcp.emptyDesc')"
         >
-          <el-button type="primary" plain @click="openCreate">新建第一个 MCP 服务</el-button>
+          <el-button type="primary" plain @click="openCreate">{{
+            t('viewsAi.mcp.createFirstBtn')
+          }}</el-button>
         </EmptyState>
       </div>
 
@@ -136,6 +140,9 @@ import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 import McpCard from '@/components/mcp/McpCard.vue'
 import McpDialog from '@/components/mcp/McpDialog.vue'
 import McpToolsDrawer from '@/components/mcp/McpToolsDrawer.vue'
+import { useI18n } from '@/composables/useI18n'
+
+const { t } = useI18n()
 
 const loading = ref(false)
 const pingingAll = ref(false)
@@ -189,8 +196,9 @@ const filteredServers = computed(() => {
       const matchTarget = (s.command || s.url || '').toLowerCase().includes(q)
       const tools = serverToolsMap[s.id] || []
       const matchTools = tools.some(
-        (t) =>
-          t.tool_name.toLowerCase().includes(q) || (t.description || '').toLowerCase().includes(q),
+        (tool) =>
+          tool.tool_name.toLowerCase().includes(q) ||
+          (tool.description || '').toLowerCase().includes(q),
       )
       if (!matchName && !matchTarget && !matchTools) {
         return false
@@ -230,7 +238,7 @@ async function loadServers() {
   } catch (err: unknown) {
     if (isUnmounted || reqId !== loadServersReqSeq || signal.aborted) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
-    ElMessage.error(e?.response?.data?.message || e?.message || '加载 MCP 服务列表失败')
+    ElMessage.error(e?.response?.data?.message || e?.message || t('viewsAi.mcp.loadFailed'))
   } finally {
     if (!isUnmounted && reqId === loadServersReqSeq) {
       loading.value = false
@@ -270,15 +278,15 @@ async function handleTest(server: McpServer) {
     if (isUnmounted || pageAbortCtrl.signal.aborted) return
     if (res.success || res.status === 'ok') {
       const count = res.tool_count ?? res.tools?.length ?? 0
-      ElMessage.success(`探活成功: 发现 ${count} 个可用工具`)
+      ElMessage.success(t('viewsAi.mcp.pingSuccess', { count }))
       await loadServers()
     } else {
-      ElMessage.warning(res.message || '探活返回异常')
+      ElMessage.warning(res.message || t('viewsAi.mcp.pingWarning'))
     }
   } catch (err: unknown) {
     if (isUnmounted || pageAbortCtrl.signal.aborted) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
-    ElMessage.error(e?.response?.data?.message || e?.message || '探活测试失败')
+    ElMessage.error(e?.response?.data?.message || e?.message || t('viewsAi.mcp.pingFailed'))
   } finally {
     if (!isUnmounted) {
       testingIds.delete(server.id)
@@ -292,12 +300,12 @@ async function handleRefresh(server: McpServer) {
   try {
     const res = await refreshMcpServer(server.id, { signal: pageAbortCtrl.signal })
     if (isUnmounted || pageAbortCtrl.signal.aborted) return
-    ElMessage.success(`刷新成功: 当前已缓存 ${res.tool_count || 0} 个工具`)
+    ElMessage.success(t('viewsAi.mcp.refreshSuccess', { count: res.tool_count || 0 }))
     await loadServers()
   } catch (err: unknown) {
     if (isUnmounted || pageAbortCtrl.signal.aborted) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
-    ElMessage.error(e?.response?.data?.message || e?.message || '刷新工具列表失败')
+    ElMessage.error(e?.response?.data?.message || e?.message || t('viewsAi.mcp.refreshFailed'))
   } finally {
     if (!isUnmounted) {
       refreshingIds.delete(server.id)
@@ -308,7 +316,7 @@ async function handleRefresh(server: McpServer) {
 async function handlePingAll() {
   if (pingingAll.value) return
   if (servers.value.length === 0) {
-    ElMessage.info('暂无已配置的 MCP 服务')
+    ElMessage.info(t('viewsAi.mcp.noServersConfigured'))
     return
   }
   pingingAll.value = true
@@ -324,7 +332,9 @@ async function handlePingAll() {
       }
     }
     if (isUnmounted || pageAbortCtrl.signal.aborted) return
-    ElMessage.success(`全量探活完成：${successCount}/${servers.value.length} 个服务正常在线`)
+    ElMessage.success(
+      t('viewsAi.mcp.pingAllSummary', { success: successCount, total: servers.value.length }),
+    )
     await loadServers()
   } finally {
     if (!isUnmounted) {
@@ -337,11 +347,11 @@ async function handleDelete(server: McpServer) {
   if (deletingId.value === server.id) return
   try {
     await ElMessageBox.confirm(
-      `确定要删除 MCP 服务「${server.name}」吗？删除后其提供的全部工具将无法在 AI 对话中被调用。`,
-      '确认删除 MCP 服务',
+      t('viewsAi.mcp.deleteConfirmMessage', { name: server.name }),
+      t('viewsAi.mcp.deleteConfirmTitle'),
       {
-        confirmButtonText: '删除',
-        cancelButtonText: '取消',
+        confirmButtonText: t('viewsAi.mcp.deleteConfirmBtn'),
+        cancelButtonText: t('viewsAi.mcp.cancelBtn'),
         type: 'warning',
       },
     )
@@ -351,11 +361,11 @@ async function handleDelete(server: McpServer) {
   deletingId.value = server.id
   try {
     await deleteMcpServer(server.id)
-    ElMessage.success('MCP 服务已成功删除')
+    ElMessage.success(t('viewsAi.mcp.deleteSuccess'))
     await loadServers()
   } catch (err: unknown) {
     const e = err as { response?: { data?: { message?: string } }; message?: string }
-    ElMessage.error(e?.response?.data?.message || e?.message || '删除 MCP 服务失败')
+    ElMessage.error(e?.response?.data?.message || e?.message || t('viewsAi.mcp.deleteFailed'))
   } finally {
     deletingId.value = null
   }

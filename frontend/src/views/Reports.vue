@@ -3,29 +3,31 @@
     <!-- 打印专属抬头横幅（仅在打印/导出 PDF 时呈现） -->
     <div class="print-header-banner">
       <div class="print-logo-row">
-        <span class="print-title">Minefolio 资产与财务综合报告</span>
-        <span class="print-date">生成时间：{{ printDate }}</span>
+        <span class="print-title">{{ t('viewsPortfolio.reports.printTitle') }}</span>
+        <span class="print-date">{{
+          t('viewsPortfolio.reports.printGeneratedAt', { date: printDate })
+        }}</span>
       </div>
       <div class="print-sub-row">
-        <span>核算月份：{{ reportMonth }}</span>
-        <span>核算基准币种：CNY (人民币)</span>
+        <span>{{ t('viewsPortfolio.reports.printMonth', { month: reportMonth }) }}</span>
+        <span>{{ t('viewsPortfolio.reports.printCurrency') }}</span>
       </div>
     </div>
 
     <PageHeader>
       <template #actions>
         <el-button type="primary" class="action-btn" @click="handlePrint">
-          <el-icon><Printer /></el-icon> 打印 / 导出 PDF
+          <el-icon><Printer /></el-icon> {{ t('viewsPortfolio.reports.printExportBtn') }}
         </el-button>
       </template>
     </PageHeader>
 
     <el-tabs class="premium-tabs" type="card">
-      <el-tab-pane label="收支分析">
+      <el-tab-pane :label="t('viewsPortfolio.reports.tabs.expense')">
         <EmptyState
           v-if="!hasExpenseData"
           icon="ph:chart-pie-slice-duotone"
-          title="暂无收支数据，完成第一笔交易后这里会出现图表"
+          :title="t('viewsPortfolio.reports.emptyAll')"
         />
         <template v-else>
           <div class="tab-layout">
@@ -34,7 +36,7 @@
               <el-col :xs="24" :lg="12">
                 <div class="report-card">
                   <div class="card-header">
-                    <h3>月度收支</h3>
+                    <h3>{{ t('viewsPortfolio.reports.monthlyTitle') }}</h3>
                     <div style="display: flex; align-items: center; gap: 8px">
                       <el-date-picker
                         v-model="reportMonth"
@@ -51,18 +53,19 @@
                         type="primary"
                         @click="
                           copilotStore.askWithContext(
-                            `结合 ${reportMonth} 月度收支与类别占比解读财务变化原因`,
+                            t('viewsPortfolio.reports.aiPrompt', { month: reportMonth }),
                           )
                         "
                       >
-                        <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" /> AI 解读
+                        <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" />
+                        {{ t('viewsPortfolio.reports.aiInterpret') }}
                       </el-button>
                     </div>
                   </div>
 
                   <div class="metric-cards">
                     <div class="metric-card">
-                      <div class="metric-label">总收入</div>
+                      <div class="metric-label">{{ t('viewsPortfolio.reports.totalIncome') }}</div>
                       <div
                         class="metric-value tabular-nums mf-amount-mask"
                         :class="positiveAmountClass(monthly?.total_income, 'income-text')"
@@ -71,7 +74,7 @@
                       </div>
                     </div>
                     <div class="metric-card">
-                      <div class="metric-label">总支出</div>
+                      <div class="metric-label">{{ t('viewsPortfolio.reports.totalExpense') }}</div>
                       <div
                         class="metric-value tabular-nums mf-amount-mask"
                         :class="positiveAmountClass(monthly?.total_expense, 'expense-text')"
@@ -80,7 +83,7 @@
                       </div>
                     </div>
                     <div class="metric-card highlight">
-                      <div class="metric-label">结余</div>
+                      <div class="metric-label">{{ t('viewsPortfolio.reports.balance') }}</div>
                       <div
                         class="metric-value tabular-nums mf-amount-mask"
                         :class="amountClass(monthly?.balance)"
@@ -99,7 +102,7 @@
                       v-else
                       compact
                       icon="ph:chart-donut-duotone"
-                      title="本月暂无支出分类数据"
+                      :title="t('viewsPortfolio.reports.emptyMonthlyCategory')"
                     />
                   </div>
                 </div>
@@ -109,7 +112,7 @@
               <el-col :xs="24" :lg="12">
                 <div class="report-card">
                   <div class="card-header">
-                    <h3>收支趋势（近6月）</h3>
+                    <h3>{{ t('viewsPortfolio.reports.trendTitle') }}</h3>
                   </div>
                   <div class="chart-container">
                     <ExpenseTrendBar v-if="trend?.labels?.length" :data="trend" />
@@ -117,7 +120,7 @@
                       v-else
                       compact
                       icon="ph:chart-bar-duotone"
-                      title="近 6 个月暂无收支趋势数据"
+                      :title="t('viewsPortfolio.reports.emptyTrend')"
                     />
                   </div>
                 </div>
@@ -128,7 +131,7 @@
               <el-col :xs="24" :lg="12">
                 <div class="report-card">
                   <div class="card-header">
-                    <h3>标签支出分析</h3>
+                    <h3>{{ t('viewsPortfolio.reports.tagBreakdownTitle') }}</h3>
                   </div>
                   <div class="table-container">
                     <el-table
@@ -139,7 +142,7 @@
                     >
                       <el-table-column
                         prop="tag_name"
-                        label="标签"
+                        :label="t('viewsPortfolio.reports.colTag')"
                         min-width="120"
                         show-overflow-tooltip
                       >
@@ -149,14 +152,24 @@
                           }}</el-tag>
                         </template>
                       </el-table-column>
-                      <el-table-column prop="amount" label="金额" width="120" align="right">
+                      <el-table-column
+                        prop="amount"
+                        width="120"
+                        align="right"
+                        :label="t('viewsPortfolio.reports.colAmount')"
+                      >
                         <template #default="{ row }">
                           <span class="mono-text mf-amount-mask">{{
                             formatCurrency(row.amount)
                           }}</span>
                         </template>
                       </el-table-column>
-                      <el-table-column prop="pct" label="占比" width="100" align="right">
+                      <el-table-column
+                        prop="pct"
+                        width="100"
+                        align="right"
+                        :label="t('viewsPortfolio.reports.colPct')"
+                      >
                         <template #default="{ row }">
                           <div class="pct-cell">
                             <span>{{ (row.pct ?? 0).toFixed(1) }}%</span>
@@ -168,9 +181,18 @@
                           </div>
                         </template>
                       </el-table-column>
-                      <el-table-column prop="count" label="次数" width="80" align="center" />
+                      <el-table-column
+                        prop="count"
+                        width="80"
+                        align="center"
+                        :label="t('viewsPortfolio.reports.colCount')"
+                      />
                       <template #empty>
-                        <EmptyState compact icon="ph:tag-duotone" title="暂无标签支出数据" />
+                        <EmptyState
+                          compact
+                          icon="ph:tag-duotone"
+                          :title="t('viewsPortfolio.reports.emptyTags')"
+                        />
                       </template>
                     </el-table>
                   </div>
@@ -179,11 +201,13 @@
               <el-col :xs="24" :lg="12">
                 <div class="report-card">
                   <div class="card-header">
-                    <h3>交易表现</h3>
+                    <h3>{{ t('viewsPortfolio.reports.tradingPerfTitle') }}</h3>
                   </div>
                   <div class="perf-grid">
                     <div class="perf-item">
-                      <div class="perf-label">总交易笔数</div>
+                      <div class="perf-label">
+                        {{ t('viewsPortfolio.reports.perfTotalTrades') }}
+                      </div>
                       <div
                         class="perf-value"
                         :class="(perf?.total_trades ?? 0) > 0 ? '' : 'zero-text'"
@@ -192,7 +216,7 @@
                       </div>
                     </div>
                     <div class="perf-item">
-                      <div class="perf-label">总收益</div>
+                      <div class="perf-label">{{ t('viewsPortfolio.reports.perfTotalGain') }}</div>
                       <div
                         class="perf-value mf-amount-mask"
                         :class="positiveAmountClass(perf?.total_gain, 'gain-text')"
@@ -201,7 +225,7 @@
                       </div>
                     </div>
                     <div class="perf-item">
-                      <div class="perf-label">总亏损</div>
+                      <div class="perf-label">{{ t('viewsPortfolio.reports.perfTotalLoss') }}</div>
                       <div
                         class="perf-value mf-amount-mask"
                         :class="positiveAmountClass(perf?.total_loss, 'loss-text')"
@@ -210,7 +234,7 @@
                       </div>
                     </div>
                     <div class="perf-item highlight">
-                      <div class="perf-label">净收益</div>
+                      <div class="perf-label">{{ t('viewsPortfolio.reports.perfNetGain') }}</div>
                       <div
                         class="perf-value mf-amount-mask"
                         :class="amountClass(perf?.net_gain, 'gain-text', 'loss-text')"
@@ -219,7 +243,9 @@
                       </div>
                     </div>
                     <div class="perf-item">
-                      <div class="perf-label">已实现盈亏</div>
+                      <div class="perf-label">
+                        {{ t('viewsPortfolio.reports.perfRealizedPnl') }}
+                      </div>
                       <div
                         class="perf-value mf-amount-mask"
                         :class="amountClass(perf?.realized_pnl, 'gain-text', 'loss-text')"
@@ -228,7 +254,9 @@
                       </div>
                     </div>
                     <div class="perf-item">
-                      <div class="perf-label">浮动盈亏</div>
+                      <div class="perf-label">
+                        {{ t('viewsPortfolio.reports.perfFloatingPnl') }}
+                      </div>
                       <div
                         class="perf-value mf-amount-mask"
                         :class="amountClass(perf?.floating_pnl, 'gain-text', 'loss-text')"
@@ -237,7 +265,9 @@
                       </div>
                     </div>
                     <div class="perf-item">
-                      <div class="perf-label">持仓市值</div>
+                      <div class="perf-label">
+                        {{ t('viewsPortfolio.reports.perfMarketValue') }}
+                      </div>
                       <div
                         class="perf-value mf-amount-mask"
                         :class="positiveAmountClass(perf?.total_market_value, 'asset-text')"
@@ -246,7 +276,7 @@
                       </div>
                     </div>
                     <div class="perf-item">
-                      <div class="perf-label">持仓成本</div>
+                      <div class="perf-label">{{ t('viewsPortfolio.reports.perfCostBasis') }}</div>
                       <div
                         class="perf-value mf-amount-mask"
                         :class="(perf?.total_cost_basis_remaining ?? 0) > 0 ? '' : 'zero-text'"
@@ -262,7 +292,7 @@
         </template>
       </el-tab-pane>
 
-      <el-tab-pane label="资产分析">
+      <el-tab-pane :label="t('viewsPortfolio.reports.tabs.asset')">
         <ReportsAssetTab
           v-model:trend-period="trendPeriod"
           :has-asset-data="hasAssetData"
@@ -273,7 +303,7 @@
       </el-tab-pane>
 
       <!-- 投资绩效与基准对比 -->
-      <el-tab-pane label="投资绩效">
+      <el-tab-pane :label="t('viewsPortfolio.reports.tabs.performance')">
         <ReportsPerformanceTab
           v-model:period="analyticsPeriod"
           v-model:benchmark="analyticsBenchmark"
@@ -283,7 +313,7 @@
       </el-tab-pane>
 
       <!-- 目标配置与再平衡 -->
-      <el-tab-pane label="目标配置与再平衡">
+      <el-tab-pane :label="t('viewsPortfolio.reports.tabs.rebalance')">
         <ReportsRebalanceTab
           v-model:dimension="rebalanceDimension"
           v-model:threshold="rebalanceThreshold"
@@ -296,7 +326,7 @@
       </el-tab-pane>
 
       <!-- 外汇与汇兑损益 -->
-      <el-tab-pane label="外汇与汇兑损益">
+      <el-tab-pane :label="t('viewsPortfolio.reports.tabs.fx')">
         <ReportsFxTab :has-fx-data="hasFxData" :fx-pnl-data="fxPnlData" />
       </el-tab-pane>
     </el-tabs>
@@ -317,7 +347,10 @@ import ReportsFxTab from '@/components/reports/ReportsFxTab.vue'
 import { formatCurrency, amountClass, positiveAmountClass } from '@/utils/format'
 import { useReportsPage } from '@/composables/useReportsPage'
 import { useCountUp } from '@/composables/useCountUp'
+import { useI18n } from '@/composables/useI18n'
 import '@/styles/reports-print.css'
+
+const { t } = useI18n()
 
 const {
   copilotStore,

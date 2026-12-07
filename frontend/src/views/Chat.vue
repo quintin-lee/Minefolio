@@ -45,7 +45,7 @@
             class="messages"
             role="log"
             aria-live="polite"
-            aria-label="对话消息"
+            :aria-label="t('viewsAi.chat.messagesAriaLabel')"
             @scroll.passive="handleScroll"
             @wheel.passive="handleWheel"
             @touchstart.passive="handleTouchStart"
@@ -133,12 +133,16 @@
             ref="scrollBtnRef"
             class="scroll-bottom-btn"
             :class="{ 'has-new-stream': chat.isStreaming }"
-            title="回到底部"
+            :title="t('viewsAi.chat.scrollBottom')"
             @click="forceScrollToBottom"
           >
             <span v-if="chat.isStreaming" class="btn-streaming-dot"></span>
             <Icon icon="ph:arrow-down-bold" />
-            <span>{{ chat.isStreaming ? '有新内容 · 回到底部' : '回到底部' }}</span>
+            <span>{{
+              chat.isStreaming
+                ? t('viewsAi.chat.scrollBottomNewStream')
+                : t('viewsAi.chat.scrollBottom')
+            }}</span>
           </button>
         </div>
 
@@ -235,7 +239,7 @@
       />
       <el-drawer
         v-model="memoryDrawerVisible"
-        title="长期财务记忆与预算"
+        :title="t('viewsAi.chat.memoryDrawerTitle')"
         size="460px"
         append-to-body
       >
@@ -251,6 +255,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import { useChatStore } from '@/stores/chat'
+import { useI18n } from '@/composables/useI18n'
 import { receiptsApi } from '@/api/receipts'
 import ChatSidebar from '@/components/chat/ChatSidebar.vue'
 import ChatHeaderBar from '@/components/chat/ChatHeaderBar.vue'
@@ -270,6 +275,7 @@ import { localToday } from '@/utils/format'
 import { isMobileMode } from '@/utils/http'
 import { markMessageActionExecuted, markPanelItemsActionExecuted } from '@/utils/chat-action-state'
 
+const { t } = useI18n()
 const router = useRouter()
 const chat = useChatStore()
 const memoryDrawerVisible = ref(false)
@@ -277,7 +283,7 @@ const composerRef = ref<InstanceType<typeof ChatComposer> | null>(null)
 
 function goToTraces() {
   if (isMobileMode()) {
-    ElMessage.info('请在桌面端查看 AI 审计追踪')
+    ElMessage.info(t('viewsAi.chat.tracesDesktopOnly'))
     return
   }
   router.push('/ai-traces')
@@ -457,33 +463,33 @@ function formatChatMarkdown(): string {
 
 function exportToMarkdown() {
   if (chat.messages.length === 0) {
-    ElMessage.info('当前没有可导出的对话内容')
+    ElMessage.info(t('viewsAi.chat.noExportContent'))
     return
   }
   downloadMarkdownFile(`Minefolio-AI-Chat-${localToday()}.md`, formatChatMarkdown())
-  ElMessage.success('对话记录已导出为 Markdown 文件！')
+  ElMessage.success(t('viewsAi.chat.exportSuccess'))
 }
 
 async function copyAllChat() {
   if (chat.messages.length === 0) {
-    ElMessage.info('当前没有可复制的内容')
+    ElMessage.info(t('viewsAi.chat.noCopyContent'))
     return
   }
   const md = formatChatMarkdown()
   try {
     await navigator.clipboard.writeText(md)
-    ElMessage.success('已复制整场对话记录至剪贴板')
+    ElMessage.success(t('viewsAi.chat.copyAllSuccess'))
   } catch {
-    ElMessage.error('复制失败，请手动选择复制')
+    ElMessage.error(t('viewsAi.chat.copyAllFailed'))
   }
 }
 
 async function copyText(text: string) {
   try {
     await navigator.clipboard.writeText(text)
-    ElMessage.success('已复制到剪贴板')
+    ElMessage.success(t('viewsAi.chat.copySuccess'))
   } catch {
-    ElMessage.error('复制失败，请手动复制')
+    ElMessage.error(t('viewsAi.chat.copyFailed'))
   }
 }
 
@@ -492,7 +498,7 @@ async function fetchSessions() {
   try {
     await chat.fetchSessions()
   } catch {
-    ElMessage.error('加载对话列表失败')
+    ElMessage.error(t('viewsAi.chat.fetchSessionsFailed'))
   } finally {
     loadingSessions.value = false
   }
@@ -543,7 +549,11 @@ function handleNewChat() {
 
 async function handleClearChat() {
   try {
-    await ElMessageBox.confirm('确定清空当前对话中的消息？', '提示', { type: 'warning' })
+    await ElMessageBox.confirm(
+      t('viewsAi.chat.clearConfirmMessage'),
+      t('viewsAi.chat.clearConfirmTitle'),
+      { type: 'warning' },
+    )
     chat.clearMessages()
   } catch {
     /* cancelled */
@@ -559,7 +569,7 @@ async function handleSend() {
   if (chat.isStreaming || isScanningReceipt.value) return
   const rawText = inputText.value.trim()
   if (rawText.length > 2000) {
-    ElMessage.warning('输入内容不能超过 2000 字')
+    ElMessage.warning(t('viewsAi.chat.inputTooLong'))
     return
   }
   const img = attachedImage.value
@@ -639,7 +649,7 @@ async function handleRetryMessage(msgId: number) {
     }
   }
   if (userIdx < 0) {
-    ElMessage.error('无法找到对应用户消息')
+    ElMessage.error(t('viewsAi.chat.retryUserNotFound'))
   } else {
     const userMsg = chat.messages[userIdx]!
     await chat.editAndResend(userIdx, userMsg.content)

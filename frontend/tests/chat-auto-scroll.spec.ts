@@ -40,7 +40,7 @@ describe('Chat auto-scroll streaming & user intent tracking', () => {
     // 验证用户向上翻阅且有新流式输出时呈现呼吸灯提示
     expect(chatSource).toMatch(/has-new-stream/)
     expect(chatSource).toMatch(/btn-streaming-dot/)
-    expect(chatSource).toMatch(/有新内容 · 回到底部/)
+    expect(chatSource).toMatch(/viewsAi\.chat\.scrollBottomNewStream/)
   })
 
   it('ensures active streaming row has content-visibility visible for precise scroll calculation', () => {

@@ -3,30 +3,30 @@
     <PageHeader
       :title="isMobileRoute ? t('nav.notifications') : undefined"
       :icon="isMobileRoute ? 'ph:bell-duotone' : undefined"
-      subtitle="统一汇聚定时调度、市场脉搏、财务预警、定投提醒、后台任务与账本协作消息。"
+      :subtitle="t('viewsPortfolio.notifications.subtitle')"
     >
       <template #actions>
         <el-button plain :disabled="!isOnline || unreadCount === 0" @click="handleMarkAllRead">
           <Icon icon="ph:checks" class="btn-icon" />
-          全部已读
+          {{ t('viewsPortfolio.notifications.markAllReadBtn') }}
         </el-button>
         <el-button plain :disabled="!isOnline" @click="handleClearRead">
           <Icon icon="ph:broom" class="btn-icon" />
-          清空已读
+          {{ t('viewsPortfolio.notifications.clearReadBtn') }}
         </el-button>
         <el-button plain :disabled="!isOnline" @click="loadNotifications">
           <Icon icon="ph:arrows-clockwise" class="btn-icon" />
-          刷新
+          {{ t('viewsPortfolio.notifications.refreshBtn') }}
         </el-button>
       </template>
     </PageHeader>
 
     <el-alert
       v-if="!isOnline"
-      title="当前处于离线状态，消息中心需要网络连接后获取最新消息"
       type="warning"
-      :closable="false"
       show-icon
+      :title="t('viewsPortfolio.notifications.offlineAlert')"
+      :closable="false"
     />
 
     <div class="filter-bar">
@@ -44,11 +44,15 @@
       </div>
 
       <div class="filter-toggles">
-        <el-switch v-model="unreadOnly" active-text="仅未读" @change="handleFilterChange" />
+        <el-switch
+          v-model="unreadOnly"
+          :active-text="t('viewsPortfolio.notifications.unreadOnlyLabel')"
+          @change="handleFilterChange"
+        />
         <el-switch
           v-if="(ledgerStore?.currentLedgerId ?? 0) > 0"
           v-model="currentLedgerOnly"
-          active-text="仅当前账本"
+          :active-text="t('viewsPortfolio.notifications.currentLedgerOnlyLabel')"
           @change="handleFilterChange"
         />
       </div>
@@ -75,7 +79,10 @@
                   {{ categoryLabel(item.category) }}
                 </el-tag>
                 <el-tag v-if="item.ledger_id > 0" size="small" type="info" effect="plain">
-                  {{ item.ledger_name || `账本 #${item.ledger_id}` }}
+                  {{
+                    item.ledger_name ||
+                    t('viewsPortfolio.notifications.ledgerFallbackName', { id: item.ledger_id })
+                  }}
                 </el-tag>
                 <span class="notif-time">{{ formatTimestamp(item.created_at) }}</span>
               </div>
@@ -87,22 +94,22 @@
                   :disabled="!isOnline"
                   @click="handleMarkRead(item)"
                 >
-                  标为已读
+                  {{ t('viewsPortfolio.notifications.markReadBtn') }}
                 </el-button>
                 <el-button v-if="item.action_url" text type="primary" @click="handleNavigate(item)">
-                  前往查看
+                  {{ t('viewsPortfolio.notifications.viewBtn') }}
                 </el-button>
                 <el-button
                   text
                   type="danger"
                   class="delete-notif-btn"
-                  aria-label="删除消息"
+                  :aria-label="t('viewsPortfolio.notifications.deleteAriaLabel')"
                   :loading="deletingId === item.id"
                   :disabled="!isOnline || deletingId === item.id"
                   @click="handleDelete(item)"
                 >
                   <Icon icon="ph:trash" class="btn-icon" />
-                  删除
+                  {{ t('viewsPortfolio.notifications.deleteBtn') }}
                 </el-button>
               </div>
             </div>
@@ -125,8 +132,8 @@
         <EmptyState
           v-else-if="!loading"
           icon="ph:bell-slash-duotone"
-          title="暂无符合条件的消息通知"
-          description="当定时任务、定投提醒或财务预警触发时，消息会集中显示在这里"
+          :title="t('viewsPortfolio.notifications.emptyTitle')"
+          :description="t('viewsPortfolio.notifications.emptyDesc')"
         />
       </div>
 
@@ -156,10 +163,12 @@ import { listNotifications } from '@/api/notifications'
 import { useNotificationStore } from '@/stores/notification'
 import { useLedgerStore } from '@/stores/ledger'
 import { renderSafeMarkdown } from '@/utils/markdown'
-import { t } from '@/utils/locale'
+import { useI18n } from '@/composables/useI18n'
 import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
+
+const { t } = useI18n()
 
 const route = useRoute()
 const router = useRouter()
@@ -187,19 +196,22 @@ const currentLedgerOnly = ref(false)
 const expandedId = ref<number>(-1)
 const deletingId = ref<number>(-1)
 
-const categoryOptions: { label: string; value: NotificationCategory | '' }[] = [
-  { label: '全部', value: '' },
-  { label: '定时调度', value: 'scheduler' },
-  { label: '市场脉搏', value: 'market_pulse' },
-  { label: '财务预警', value: 'insight' },
-  { label: '定投提醒', value: 'dca' },
-  { label: '后台任务', value: 'task' },
-  { label: '账本协作', value: 'ledger' },
-  { label: '系统通知', value: 'system' },
-]
+const categoryOptions = computed<{ label: string; value: NotificationCategory | '' }[]>(() => [
+  { label: t('viewsPortfolio.notifications.catAll'), value: '' },
+  { label: t('viewsPortfolio.notifications.catScheduler'), value: 'scheduler' },
+  { label: t('viewsPortfolio.notifications.catMarketPulse'), value: 'market_pulse' },
+  { label: t('viewsPortfolio.notifications.catInsight'), value: 'insight' },
+  { label: t('viewsPortfolio.notifications.catDca'), value: 'dca' },
+  { label: t('viewsPortfolio.notifications.catTask'), value: 'task' },
+  { label: t('viewsPortfolio.notifications.catLedger'), value: 'ledger' },
+  { label: t('viewsPortfolio.notifications.catSystem'), value: 'system' },
+])
 
 function categoryLabel(cat: NotificationCategory | string): string {
-  return categoryOptions.find((o) => o.value === cat)?.label || '系统通知'
+  return (
+    categoryOptions.value.find((o) => o.value === cat)?.label ||
+    t('viewsPortfolio.notifications.catSystem')
+  )
 }
 
 function severityTagType(
@@ -257,7 +269,9 @@ async function loadNotifications() {
   } catch (err: unknown) {
     if (isUnmounted || seq !== reqSeq) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
-    ElMessage.error(e?.response?.data?.message || e?.message || '加载消息列表失败')
+    ElMessage.error(
+      e?.response?.data?.message || e?.message || t('viewsPortfolio.notifications.loadFailed'),
+    )
   } finally {
     if (!isUnmounted && seq === reqSeq) {
       loading.value = false
@@ -300,14 +314,16 @@ async function handleMarkRead(item: NotificationItem, silent = false) {
   try {
     await notificationStore.markRead(item.id, true)
     if (!silent) {
-      ElMessage.success('已标为已读')
+      ElMessage.success(t('viewsPortfolio.notifications.markedRead'))
     }
   } catch (err: unknown) {
     item.is_read = 0
     unreadCount.value = prevLocalUnread
     if (!silent) {
       const e = err as { response?: { data?: { message?: string } }; message?: string }
-      ElMessage.error(e?.response?.data?.message || e?.message || '操作失败')
+      ElMessage.error(
+        e?.response?.data?.message || e?.message || t('viewsPortfolio.notifications.opFailed'),
+      )
     }
   }
 }
@@ -318,23 +334,25 @@ async function handleMarkAllRead() {
       category: selectedCategory.value,
       ledgerId: activeLedgerScope(),
     })
-    ElMessage.success('已全部标为已读')
+    ElMessage.success(t('viewsPortfolio.notifications.markedAllRead'))
     await loadNotifications()
   } catch (err: unknown) {
     const e = err as { response?: { data?: { message?: string } }; message?: string }
-    ElMessage.error(e?.response?.data?.message || e?.message || '操作失败')
+    ElMessage.error(
+      e?.response?.data?.message || e?.message || t('viewsPortfolio.notifications.opFailed'),
+    )
   }
 }
 
 async function handleClearRead() {
   try {
     await ElMessageBox.confirm(
-      '确定清空当前筛选范围内的全部已读消息吗？此操作不可撤销。',
-      '清空已读消息',
+      t('viewsPortfolio.notifications.clearConfirmMessage'),
+      t('viewsPortfolio.notifications.clearConfirmTitle'),
       {
         type: 'warning',
-        confirmButtonText: '清空',
-        cancelButtonText: '取消',
+        confirmButtonText: t('viewsPortfolio.notifications.clearConfirmBtn'),
+        cancelButtonText: t('viewsPortfolio.notifications.clearCancelBtn'),
       },
     )
   } catch {
@@ -345,12 +363,14 @@ async function handleClearRead() {
       category: selectedCategory.value,
       ledgerId: activeLedgerScope(),
     })
-    ElMessage.success(`已清理 ${res.deleted} 条已读消息`)
+    ElMessage.success(t('viewsPortfolio.notifications.clearedCount', { count: res.deleted }))
     currentPage.value = 1
     await loadNotifications()
   } catch (err: unknown) {
     const e = err as { response?: { data?: { message?: string } }; message?: string }
-    ElMessage.error(e?.response?.data?.message || e?.message || '清空失败')
+    ElMessage.error(
+      e?.response?.data?.message || e?.message || t('viewsPortfolio.notifications.clearFailed'),
+    )
   }
 }
 
@@ -366,12 +386,14 @@ async function handleDelete(item: NotificationItem) {
     if (items.value.length <= 1 && currentPage.value > 1) {
       currentPage.value -= 1
     }
-    ElMessage.success('消息已删除')
+    ElMessage.success(t('viewsPortfolio.notifications.deletedSuccess'))
     await loadNotifications()
   } catch (err: unknown) {
     if (isUnmounted) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
-    ElMessage.error(e?.response?.data?.message || e?.message || '删除失败')
+    ElMessage.error(
+      e?.response?.data?.message || e?.message || t('viewsPortfolio.notifications.deleteFailed'),
+    )
   } finally {
     if (!isUnmounted) {
       deletingId.value = -1

@@ -10,17 +10,5 @@
   "frontend/src/views-mobile/PlansMobile.vue": 75,
   "frontend/src/views-mobile/ReportsMobile.vue": 31,
   "frontend/src/views-mobile/SettingsMobile.vue": 43,
-  "frontend/src/views-mobile/TransactionsMobile.vue": 30,
-  "frontend/src/views/AiTraceDetail.vue": 25,
-  "frontend/src/views/AiTraces.vue": 22,
-  "frontend/src/views/AssetDetail.vue": 37,
-  "frontend/src/views/Chat.vue": 16,
-  "frontend/src/views/Holdings.vue": 48,
-  "frontend/src/views/Mcp.vue": 29,
-  "frontend/src/views/NewsPulse.vue": 30,
-  "frontend/src/views/Notifications.vue": 36,
-  "frontend/src/views/Plans.vue": 50,
-  "frontend/src/views/Reports.vue": 35,
-  "frontend/src/views/Scheduler.vue": 29,
-  "frontend/src/views/Skills.vue": 36
+  "frontend/src/views-mobile/TransactionsMobile.vue": 30
 }

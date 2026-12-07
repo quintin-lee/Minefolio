@@ -121,7 +121,7 @@ describe('global amount masking', () => {
 
     const plansSrc = readSrc('src/views/Plans.vue')
     expect(plansSrc).toMatch(
-      /<SummaryCard(?:(?!<\/?SummaryCard)[\s\S])*label="活跃定投计划"(?:(?!<\/?SummaryCard)[\s\S])*:maskable="false"/,
+      /<SummaryCard(?:(?!<\/?SummaryCard)[\s\S])*viewsPortfolio\.plans\.activePlanCountLabel(?:(?!<\/?SummaryCard)[\s\S])*:maskable="false"/,
     )
   })
 

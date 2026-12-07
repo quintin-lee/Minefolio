@@ -3,17 +3,20 @@
     <PageHeader>
       <template #actions>
         <el-button size="small" type="primary" plain :loading="syncing" @click="syncQuotes">
-          <Icon v-if="!syncing" icon="ph:arrows-clockwise" style="margin-right: 4px" /> 同步净值
+          <Icon v-if="!syncing" icon="ph:arrows-clockwise" style="margin-right: 4px" />
+          {{ t('viewsPortfolio.holdings.syncNavBtn') }}
         </el-button>
         <el-button size="small" plain @click="screenshotSyncOpen = true">
-          <Icon icon="ph:camera-duotone" style="margin-right: 4px" /> 截图同步
+          <Icon icon="ph:camera-duotone" style="margin-right: 4px" />
+          {{ t('viewsPortfolio.holdings.screenshotSyncBtn') }}
         </el-button>
         <el-button
           size="small"
           plain
-          @click="copilotStore.askWithContext('诊断当前持仓集中度与风险')"
+          @click="copilotStore.askWithContext(t('viewsPortfolio.holdings.aiDiagnosePrompt'))"
         >
-          <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" /> AI 诊断组合
+          <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" />
+          {{ t('viewsPortfolio.holdings.aiDiagnoseBtn') }}
         </el-button>
         <el-button :icon="Refresh" circle @click="load" />
       </template>
@@ -22,12 +25,12 @@
     <!-- 汇总卡片 -->
     <div class="summary-grid-4">
       <SummaryCard
-        label="总市值"
+        :label="t('viewsPortfolio.holdings.totalMarketValue')"
         :value="formatCurrency(report?.summary.total_market_value ?? 0)"
         :type="(report?.summary.total_market_value ?? 0) > 0 ? 'asset' : 'neutral'"
       />
       <SummaryCard
-        label="当日盈亏"
+        :label="t('viewsPortfolio.holdings.dailyPnl')"
         :value="formatSigned(report?.summary.total_daily_pnl ?? 0)"
         :type="
           (report?.summary.total_daily_pnl ?? 0) > 0
@@ -49,7 +52,7 @@
       />
       <div>
         <SummaryCard
-          label="总浮动盈亏"
+          :label="t('viewsPortfolio.holdings.totalFloatingPnl')"
           :value="formatSigned(report?.summary.total_floating_pnl ?? 0)"
           :type="
             (report?.summary.total_floating_pnl ?? 0) > 0
@@ -78,7 +81,7 @@
         />
       </div>
       <SummaryCard
-        label="总已实现盈亏"
+        :label="t('viewsPortfolio.holdings.totalRealizedPnl')"
         :value="formatSigned(report?.summary.total_realized_pnl ?? 0)"
         :type="
           (report?.summary.total_realized_pnl ?? 0) > 0
@@ -101,13 +104,13 @@
     <el-row :gutter="16" class="chart-row">
       <el-col :xs="24" :lg="10">
         <div class="chart-card">
-          <div class="chart-title">资产配置</div>
+          <div class="chart-title">{{ t('viewsPortfolio.holdings.assetAllocationTitle') }}</div>
           <HoldingsTypePie :data="typeShare" />
         </div>
       </el-col>
       <el-col :xs="24" :lg="14">
         <div class="chart-card">
-          <div class="chart-title">成本 vs 市值</div>
+          <div class="chart-title">{{ t('viewsPortfolio.holdings.costVsValueTitle') }}</div>
           <HoldingsCostBar :data="barData" />
         </div>
       </el-col>
@@ -127,7 +130,7 @@
           header-cell-class-name="premium-header"
           empty-text=""
         >
-          <el-table-column label="标的名称" min-width="160">
+          <el-table-column :label="t('viewsPortfolio.holdings.colAssetName')" min-width="160">
             <template #default="{ row }">
               <div class="symbol-cell clickable" @click="$router.push(`/assets/${row.asset_id}`)">
                 <span class="asset-name">
@@ -141,14 +144,18 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="类型" width="90">
+          <el-table-column :label="t('viewsPortfolio.holdings.colType')" width="90">
             <template #default="{ row }">
               <span :class="['type-pill', typePillClass(row.asset_type)]">{{
                 typeLabel(row.asset_type)
               }}</span>
             </template>
           </el-table-column>
-          <el-table-column v-if="!isCompactTable" label="占比" width="95">
+          <el-table-column
+            v-if="!isCompactTable"
+            :label="t('viewsPortfolio.holdings.colWeight')"
+            width="95"
+          >
             <template #default="{ row }">
               <div class="weight-cell">
                 <span class="weight-pct">
@@ -172,23 +179,38 @@
             </template>
           </el-table-column>
 
-          <el-table-column label="份额" width="110" align="right">
+          <el-table-column
+            :label="t('viewsPortfolio.holdings.colShares')"
+            width="110"
+            align="right"
+          >
             <template #default="{ row }"
               ><span class="mf-mono">{{ row.quantity.toFixed(2) }}</span></template
             >
           </el-table-column>
-          <el-table-column v-if="!isCompactTable" label="净值" width="120" align="right">
+          <el-table-column
+            v-if="!isCompactTable"
+            :label="t('viewsPortfolio.holdings.colNav')"
+            width="120"
+            align="right"
+          >
             <template #default="{ row }">
               <div class="stacked-cell">
                 <span class="mf-mono">{{ row.net_value.toFixed(4) }}</span>
                 <span v-if="row.nav_date" class="cny-converted-hint">
                   {{ row.nav_date.slice(5) }}
-                  <span v-if="row.is_estimated" class="est-mini-tag">估</span>
+                  <span v-if="row.is_estimated" class="est-mini-tag">{{
+                    t('viewsPortfolio.holdings.estimatedMiniTag')
+                  }}</span>
                 </span>
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="总成本" width="130" align="right">
+          <el-table-column
+            :label="t('viewsPortfolio.holdings.colTotalCost')"
+            width="130"
+            align="right"
+          >
             <template #default="{ row }">
               <div
                 style="
@@ -200,12 +222,20 @@
               >
                 <span class="mf-mono">{{ formatCurrency(row.cost_basis, row.currency) }}</span>
                 <span v-if="row.quantity > 0" class="cny-converted-hint mf-amount-mask">
-                  单价 {{ (row.cost_basis / row.quantity).toFixed(4) }}
+                  {{
+                    t('viewsPortfolio.holdings.unitPricePrefix', {
+                      price: (row.cost_basis / row.quantity).toFixed(4),
+                    })
+                  }}
                 </span>
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="市值" width="130" align="right">
+          <el-table-column
+            :label="t('viewsPortfolio.holdings.colMarketValue')"
+            width="130"
+            align="right"
+          >
             <template #default="{ row }">
               <div
                 style="
@@ -230,7 +260,11 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column label="当日盈亏" width="135" align="right">
+          <el-table-column
+            :label="t('viewsPortfolio.holdings.colDailyPnl')"
+            width="135"
+            align="right"
+          >
             <template #default="{ row }">
               <div v-if="row.has_daily_pnl" class="stacked-cell">
                 <span :class="['mf-mono', 'mf-amount-mask', pnlClass(row.daily_pnl ?? 0)]">
@@ -255,9 +289,13 @@
                     "
                     placement="top"
                   >
-                    <span class="opening-mini-tag">建仓</span>
+                    <span class="opening-mini-tag">{{
+                      t('viewsPortfolio.holdings.openingMiniTag')
+                    }}</span>
                   </el-tooltip>
-                  <span v-if="row.is_estimated" class="est-mini-tag">估</span>
+                  <span v-if="row.is_estimated" class="est-mini-tag">{{
+                    t('viewsPortfolio.holdings.estimatedMiniTag')
+                  }}</span>
                   <span v-else-if="!row.nav_updated_today && row.nav_date" class="date-mini-tag">
                     {{ row.nav_date.slice(5) }}
                   </span>
@@ -266,14 +304,22 @@
               <span v-else class="cny-converted-hint">—</span>
             </template>
           </el-table-column>
-          <el-table-column label="浮动盈亏" width="120" align="right">
+          <el-table-column
+            :label="t('viewsPortfolio.holdings.colFloatingPnl')"
+            width="120"
+            align="right"
+          >
             <template #default="{ row }">
               <span :class="['mf-amount-mask', pnlClass(row.floating_pnl)]">{{
                 formatSigned(row.floating_pnl, row.currency)
               }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="盈亏率" width="100" align="right">
+          <el-table-column
+            :label="t('viewsPortfolio.holdings.colReturnRate')"
+            width="100"
+            align="right"
+          >
             <template #default="{ row }">
               <span :class="pnlClass(row.floating_pnl)">
                 {{ row.floating_pnl > 0 ? '↑' : row.floating_pnl < 0 ? '↓' : '—' }}
@@ -281,7 +327,12 @@
               </span>
             </template>
           </el-table-column>
-          <el-table-column v-if="!isCompactTable" label="已实现盈亏" width="120" align="right">
+          <el-table-column
+            v-if="!isCompactTable"
+            :label="t('viewsPortfolio.holdings.colRealizedPnl')"
+            width="120"
+            align="right"
+          >
             <template #default="{ row }">
               <span :class="['mf-amount-mask', pnlClass(row.realized_pnl)]">{{
                 formatSigned(row.realized_pnl, row.currency)
@@ -290,7 +341,10 @@
           </el-table-column>
           <el-table-column label="AI" width="76" align="center" fixed="right">
             <template #default="{ row }">
-              <el-tooltip :content="`AI 诊断 ${row.name}`" placement="top">
+              <el-tooltip
+                :content="t('viewsPortfolio.holdings.aiTooltip', { name: row.name })"
+                placement="top"
+              >
                 <el-button link type="primary" @click="diagnoseHolding(row)">
                   <Icon icon="ph:sparkle-duotone" />
                 </el-button>
@@ -302,12 +356,12 @@
             <EmptyState
               v-else
               icon="ph:chart-line-up-duotone"
-              title="暂无持仓数据"
-              description="录入股票、基金或加密资产买入交易后，这里会自动汇总成本与浮盈"
+              :title="t('viewsPortfolio.holdings.emptyTitle')"
+              :description="t('viewsPortfolio.holdings.emptyDesc')"
             >
-              <el-button type="primary" @click="$router.push('/transactions')"
-                >去记一笔交易</el-button
-              >
+              <el-button type="primary" @click="$router.push('/transactions')">{{
+                t('viewsPortfolio.holdings.goRecordBtn')
+              }}</el-button>
             </EmptyState>
           </template>
         </el-table>
@@ -348,6 +402,9 @@ import { formatDailyPnlPct, openingDayTooltip } from '@/utils/daily-pnl-display'
 import { useCopilotStore } from '@/stores/copilot'
 import { usePageCopilotContext } from '@/composables/usePageCopilotContext'
 import { useDataRefresh } from '@/composables/useDataRefresh'
+import { useI18n } from '@/composables/useI18n'
+
+const { t } = useI18n()
 
 const COMPACT_TABLE_QUERY = '(max-width: 1320px)'
 const isCompactTable = ref(
@@ -386,18 +443,19 @@ const ASSET_ICONS: Record<string, string> = {
   bond: 'ph:trend-up',
   crypto: 'ph:currency-btc',
 }
-const TYPE_LABELS: Record<string, string> = {
-  stock: '股票',
-  fund: '基金',
-  bond: '债券',
-  crypto: '加密货币',
+const TYPE_LABEL_KEYS: Record<string, string> = {
+  stock: 'viewsPortfolio.holdings.assetTypeStock',
+  fund: 'viewsPortfolio.holdings.assetTypeFund',
+  bond: 'viewsPortfolio.holdings.assetTypeBond',
+  crypto: 'viewsPortfolio.holdings.assetTypeCrypto',
 }
 
-function typeLabel(t: string): string {
-  return TYPE_LABELS[t] ?? t
+function typeLabel(assetType: string): string {
+  const key = TYPE_LABEL_KEYS[assetType]
+  return key ? t(key) : assetType
 }
-function typePillClass(t: string): string {
-  return t === 'crypto' ? 'pill-crypto' : 'pill-default'
+function typePillClass(assetType: string): string {
+  return assetType === 'crypto' ? 'pill-crypto' : 'pill-default'
 }
 function pnlClass(v: number): string {
   return v > 0 ? 'gain-text' : v < 0 ? 'loss-text' : ''
@@ -425,12 +483,15 @@ const dailyStatusText = computed(() => {
   const upd = s.updated_today_count ?? 0
   const est = s.estimated_today_count ?? 0
   if (upd + est > 0) {
-    return `今日已更新 ${upd + est}/${active}` + (est > 0 ? `（含 ${est} 估）` : '')
+    return (
+      t('viewsPortfolio.holdings.dailyUpdated', { updated: upd + est, active }) +
+      (est > 0 ? t('viewsPortfolio.holdings.dailyEstimatedSuffix', { estimated: est }) : '')
+    )
   }
   if (s.latest_nav_date) {
-    return `最新净值 ${s.latest_nav_date.slice(5)} · 今日待更新`
+    return t('viewsPortfolio.holdings.dailyPendingWithDate', { date: s.latest_nav_date.slice(5) })
   }
-  return '待同步净值'
+  return t('viewsPortfolio.holdings.dailyPendingSync')
 })
 
 const floatPnlColor = computed(() => {
@@ -474,7 +535,7 @@ async function load() {
       exchangeRates.value = rRes.value
     }
   } catch (e) {
-    console.error('加载持仓数据失败', e)
+    console.error('Failed to load holdings', e)
   } finally {
     loading.value = false
   }
@@ -486,10 +547,10 @@ async function syncQuotes() {
     await marketApi.syncAll()
     await load()
     pnlRefreshKey.value++
-    ElMessage.success('净值已同步，当日盈亏已更新')
+    ElMessage.success(t('viewsPortfolio.holdings.syncSuccess'))
   } catch (e) {
-    console.error('同步净值失败', e)
-    ElMessage.error('同步净值失败')
+    console.error('Failed to sync quotes', e)
+    ElMessage.error(t('viewsPortfolio.holdings.syncError'))
   } finally {
     syncing.value = false
   }
@@ -499,34 +560,37 @@ const copilotStore = useCopilotStore()
 
 function diagnoseHolding(row: { asset_id?: number; id?: number; name?: string }) {
   const id = Number(row.asset_id ?? row.id)
-  const displayName = row.name || '该持仓'
-  void copilotStore.askWithContext(`深度诊断持仓「${displayName}」的仓位占比、成本收益与潜在风险`, {
-    overrideContext:
-      Number.isFinite(id) && id > 0
-        ? { page_key: 'holdings', entity_type: 'asset', entity_id: id }
-        : { page_key: 'holdings' },
-  })
+  const displayName = row.name || t('viewsPortfolio.holdings.fallbackHoldingName')
+  void copilotStore.askWithContext(
+    t('viewsPortfolio.holdings.diagnosePrompt', { name: displayName }),
+    {
+      overrideContext:
+        Number.isFinite(id) && id > 0
+          ? { page_key: 'holdings', entity_type: 'asset', entity_id: id }
+          : { page_key: 'holdings' },
+    },
+  )
 }
 
 usePageCopilotContext(() => ({
   context: { page_key: 'holdings' },
-  label: '持仓分析',
+  label: t('viewsPortfolio.holdings.copilotLabel'),
   suggestions: [
     {
       id: 'hold-conc',
-      label: '诊断持仓集中度与风险',
+      label: t('viewsPortfolio.holdings.copilotConcLabel'),
       mode: 'send',
-      prompt: '诊断当前持仓集中度与行业/资产类别风险',
+      prompt: t('viewsPortfolio.holdings.copilotConcPrompt'),
     },
     {
       id: 'hold-pnl',
-      label: '分析浮盈浮亏主要来源',
+      label: t('viewsPortfolio.holdings.copilotPnlLabel'),
       mode: 'send',
-      prompt: '分析当前浮盈与已实现盈亏的主要来源',
+      prompt: t('viewsPortfolio.holdings.copilotPnlPrompt'),
     },
     {
       id: 'hold-rebalance',
-      label: '组合再平衡建议',
+      label: t('viewsPortfolio.holdings.copilotRebalanceLabel'),
       mode: 'workflow',
       workflowId: 'wf_portfolio_rebalance',
     },
@@ -550,6 +614,7 @@ onBeforeUnmount(() => {
 })
 </script>
 
+<style scoped src="@/styles/holdings-page.css"></style>
 <style scoped>
 .holdings-page {
   min-height: 100%;
@@ -574,94 +639,6 @@ onBeforeUnmount(() => {
     gap: 10px;
   }
 }
-.stacked-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  justify-content: center;
-}
-.est-mini-tag {
-  font-size: 10px;
-  padding: 0 3px;
-  border-radius: 3px;
-  background: rgba(var(--mf-warning-rgb), 0.16);
-  color: var(--mf-warning);
-  font-weight: 600;
-  margin-left: 2px;
-}
-.opening-mini-tag {
-  font-size: 10px;
-  padding: 0 3px;
-  border-radius: 3px;
-  background: rgba(var(--mf-primary-rgb), 0.14);
-  color: var(--mf-primary);
-  font-weight: 600;
-  margin-left: 2px;
-}
-.date-mini-tag {
-  font-size: 10px;
-  color: var(--mf-text-muted);
-  margin-left: 3px;
-}
-.symbol-cell.clickable {
-  cursor: pointer;
-}
-.symbol-cell.clickable:hover .asset-name-text {
-  color: var(--mf-primary);
-}
-.cny-converted-hint {
-  font-size: 11px;
-  color: var(--mf-text-muted);
-  font-variant-numeric: tabular-nums;
-  margin-top: 2px;
-}
-.summary-sub {
-  font-size: 12px;
-  color: var(--mf-text-muted);
-  margin-left: 4px;
-}
-.chart-row {
-  flex: 0 0 auto;
-}
-.chart-card,
-.table-card {
-  background: var(--mf-surface-card);
-  border: 1px solid var(--mf-border);
-  border-radius: var(--mf-radius-lg);
-  padding: 16px;
-  box-shadow: var(--mf-shadow-sm);
-  transition: var(--mf-transition);
-}
-
-.chart-card:hover {
-  border-color: var(--mf-border-hover);
-  box-shadow: var(--mf-shadow-md);
-}
-
-.chart-title {
-  font-family: var(--mf-font-serif);
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--mf-text-main);
-  margin-bottom: 8px;
-}
-.table-card {
-  display: flex;
-  flex-direction: column;
-  overflow: visible;
-}
-.table-scroll-x {
-  overflow-x: auto;
-  width: 100%;
-}
-.table-card :deep(.el-table__empty-block),
-.table-card :deep(.el-table__body-wrapper) {
-  min-height: 180px;
-}
-.premium-table {
-  --el-table-border-color: transparent;
-  --el-table-header-bg-color: var(--mf-surface-muted);
-}
 .pagination-bar {
   position: sticky;
   bottom: 0;
@@ -674,99 +651,8 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--mf-border);
   flex-shrink: 0;
 }
-.profit-card {
-  background: var(--mf-gain-light);
-  border-color: var(--mf-gain-border);
-}
-.loss-card {
-  background: var(--mf-loss-light);
-  border-color: var(--mf-loss-border);
-}
-.symbol-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.asset-name {
-  font-weight: 600;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--mf-text-main);
-}
-.asset-type-icon {
-  font-size: 16px;
-  color: var(--mf-primary);
-  flex-shrink: 0;
-}
-.symbol-code {
-  font-size: 11px;
-  color: var(--mf-text-muted);
-  font-family: var(--mf-font-mono);
-  padding-left: 22px;
-}
-.weight-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.weight-pct {
-  font-size: 11px;
-  color: var(--mf-text-muted);
-  font-family: var(--mf-font-mono);
-}
-.weight-bar-track {
+.table-scroll-x {
+  overflow-x: auto;
   width: 100%;
-  height: 4px;
-  background: var(--mf-surface-muted);
-  border-radius: var(--mf-radius-pill);
-  overflow: hidden;
-}
-.weight-bar-fill {
-  height: 100%;
-  background: linear-gradient(90deg, var(--mf-primary), var(--mf-accent));
-  border-radius: var(--mf-radius-pill);
-  transition: width 0.3s ease;
-}
-
-.type-pill {
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: var(--mf-radius-pill);
-  background: var(--mf-primary-light);
-  color: var(--mf-primary);
-  border: 1px solid var(--mf-primary-border);
-  font-weight: 500;
-}
-.type-pill.pill-crypto {
-  background: var(--mf-accent-light);
-  color: var(--mf-accent);
-  border-color: var(--mf-accent);
-}
-
-.pnl-progress {
-  margin-top: 6px;
-  width: 100%;
-}
-
-.mf-mono {
-  font-variant-numeric: tabular-nums;
-  font-family: var(--mf-font-mono);
-}
-
-@media (max-width: 768px) {
-  .holdings-page {
-    height: auto;
-    overflow: visible;
-  }
-
-  .table-card {
-    flex: none;
-    overflow: visible;
-  }
-
-  .pagination-bar {
-    position: static;
-  }
 }
 </style>

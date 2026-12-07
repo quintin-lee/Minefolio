@@ -14,7 +14,7 @@
           <div class="header-left">
             <span
               class="trace-id-badge"
-              title="点击复制 ID"
+              :title="t('viewsAi.aiTraceDetail.clickCopyIdTitle')"
               @click="copyText(String(detail.id), 'Trace ID')"
             >
               <Icon icon="ph:hash-bold" class="hash-icon" />
@@ -41,26 +41,34 @@
           <div class="header-right">
             <button
               class="header-btn"
-              :title="isMaximized ? '还原窗口' : '全屏展开'"
-              aria-label="切换全屏"
+              :title="
+                isMaximized
+                  ? t('viewsAi.aiTraceDetail.restoreWindowTitle')
+                  : t('viewsAi.aiTraceDetail.fullscreenWindowTitle')
+              "
+              :aria-label="t('viewsAi.aiTraceDetail.toggleFullscreenAria')"
               @click="isMaximized = !isMaximized"
             >
               <Icon :icon="isMaximized ? 'ph:corners-in-bold' : 'ph:corners-out-bold'" />
-              <span>{{ isMaximized ? '还原' : '全屏' }}</span>
+              <span>{{
+                isMaximized
+                  ? t('viewsAi.aiTraceDetail.restoreBtn')
+                  : t('viewsAi.aiTraceDetail.fullscreenBtn')
+              }}</span>
             </button>
             <button
               class="header-btn"
-              title="复制完整 JSON 报文"
-              aria-label="复制原始 JSON"
-              @click="copyText(formattedJson, '原始报文')"
+              :title="t('viewsAi.aiTraceDetail.copyRawJsonTitle')"
+              :aria-label="t('viewsAi.aiTraceDetail.copyRawJsonAria')"
+              @click="copyText(formattedJson, t('viewsAi.aiTraceDetail.rawPayloadLabel'))"
             >
               <Icon icon="ph:brackets-curly-bold" />
-              <span>复制 JSON</span>
+              <span>{{ t('viewsAi.aiTraceDetail.copyJsonBtn') }}</span>
             </button>
             <button
               class="header-btn close-btn"
-              title="关闭详情"
-              aria-label="关闭"
+              :title="t('viewsAi.aiTraceDetail.closeDetailTitle')"
+              :aria-label="t('viewsAi.aiTraceDetail.closeAria')"
               @click="visible = false"
             >
               <Icon icon="ph:x-bold" />
@@ -73,7 +81,7 @@
           <div class="metric-card">
             <div class="metric-header">
               <Icon icon="ph:timer-bold" class="metric-icon latency" />
-              <span class="metric-label">总延迟 / 首 Token</span>
+              <span class="metric-label">{{ t('viewsAi.aiTraceDetail.metricLatencyLabel') }}</span>
             </div>
             <div class="metric-value-row">
               <span class="metric-value">{{ detail.latency_ms ?? 0 }}<small>ms</small></span>
@@ -86,7 +94,7 @@
           <div class="metric-card">
             <div class="metric-header">
               <Icon icon="ph:coins-bold" class="metric-icon tokens" />
-              <span class="metric-label">Token 消耗总计</span>
+              <span class="metric-label">{{ t('viewsAi.aiTraceDetail.metricTokensLabel') }}</span>
             </div>
             <div class="metric-value-row">
               <span class="metric-value">{{ detail.total_tokens?.toLocaleString() ?? 0 }}</span>
@@ -99,20 +107,22 @@
           <div class="metric-card">
             <div class="metric-header">
               <Icon icon="ph:lightning-bold" class="metric-icon speed" />
-              <span class="metric-label">生成速率</span>
+              <span class="metric-label">{{ t('viewsAi.aiTraceDetail.metricSpeedLabel') }}</span>
             </div>
             <div class="metric-value-row">
               <span class="metric-value"
                 >{{ Number(detail.tokens_per_sec || 0).toFixed(1) }}<small>tok/s</small></span
               >
-              <span class="metric-sub">比率 {{ tokenRatio }}</span>
+              <span class="metric-sub">{{
+                t('viewsAi.aiTraceDetail.metricRatio', { ratio: tokenRatio })
+              }}</span>
             </div>
           </div>
 
           <div class="metric-card">
             <div class="metric-header">
               <Icon icon="ph:currency-circle-dollar-bold" class="metric-icon cost" />
-              <span class="metric-label">预估调用成本</span>
+              <span class="metric-label">{{ t('viewsAi.aiTraceDetail.metricCostLabel') }}</span>
             </div>
             <div class="metric-value-row">
               <span class="metric-value">{{ formattedCost(detail.cost_usd) }}</span>
@@ -123,7 +133,7 @@
           <div class="metric-card">
             <div class="metric-header">
               <Icon icon="ph:sliders-horizontal-bold" class="metric-icon params" />
-              <span class="metric-label">采样参数</span>
+              <span class="metric-label">{{ t('viewsAi.aiTraceDetail.metricParamsLabel') }}</span>
             </div>
             <div class="metric-value-row">
               <span class="metric-value">T: {{ detail.temperature ?? '1.0' }}</span>
@@ -136,21 +146,24 @@
         <div v-if="detail.error_message" class="trace-error-banner">
           <Icon icon="ph:warning-circle-bold" class="error-banner-icon" />
           <div class="error-banner-content">
-            <div class="error-banner-title">调用异常 / 错误信息</div>
+            <div class="error-banner-title">{{ t('viewsAi.aiTraceDetail.errorBannerTitle') }}</div>
             <div class="error-banner-text">{{ detail.error_message }}</div>
           </div>
-          <button class="error-copy-btn" @click="copyText(detail.error_message, '错误信息')">
+          <button
+            class="error-copy-btn"
+            @click="copyText(detail.error_message, t('viewsAi.aiTraceDetail.errorInfoLabel'))"
+          >
             <Icon icon="ph:copy" />
-            <span>复制</span>
+            <span>{{ t('viewsAi.aiTraceDetail.copyBtn') }}</span>
           </button>
         </div>
 
         <!-- 标签页导航 -->
         <div class="trace-tabs-bar">
           <el-tabs v-model="activeTab" class="modern-trace-tabs">
-            <el-tab-pane label="对话与输出" name="messages" />
-            <el-tab-pane label="原始报文 (Raw JSON)" name="raw" />
-            <el-tab-pane label="调用参数与元数据" name="params" />
+            <el-tab-pane :label="t('viewsAi.aiTraceDetail.tabMessages')" name="messages" />
+            <el-tab-pane :label="t('viewsAi.aiTraceDetail.tabRawJson')" name="raw" />
+            <el-tab-pane :label="t('viewsAi.aiTraceDetail.tabParams')" name="params" />
           </el-tabs>
         </div>
 
@@ -181,6 +194,9 @@ import { getTrace } from '@/api/ai-trace'
 import type { AiTraceDetail } from '@/api/ai-trace'
 import TracePromptViewer from '@/components/ai/TracePromptViewer.vue'
 import TraceParamsPane from '@/components/ai/TraceParamsPane.vue'
+import { useI18n } from '@/composables/useI18n'
+
+const { t } = useI18n()
 
 const props = defineProps<{ modelValue: boolean; traceId: number }>()
 const emit = defineEmits<{ 'update:modelValue': [v: boolean] }>()
@@ -240,13 +256,14 @@ function formattedCost(val?: number) {
   return `$${val.toFixed(4)}`
 }
 
-async function copyText(text: string, label = '内容') {
+async function copyText(text: string, label?: string) {
   if (!text) return
+  const resolvedLabel = label ?? t('viewsAi.aiTraceDetail.defaultCopyLabel')
   const copied = await copyTextToClipboard(text)
   if (copied) {
-    ElMessage.success(`已复制${label}`)
+    ElMessage.success(t('viewsAi.aiTraceDetail.copiedPrefix', { label: resolvedLabel }))
   } else {
-    ElMessage.error('复制失败')
+    ElMessage.error(t('viewsAi.aiTraceDetail.copyFailed'))
   }
 }
 

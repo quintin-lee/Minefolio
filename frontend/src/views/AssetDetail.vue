@@ -1,6 +1,6 @@
 <template>
   <div v-loading="loading && Boolean(assetDetail)" class="asset-detail-page">
-    <PageHeader :title="assetDetail?.name || '资产详情'">
+    <PageHeader :title="assetDetail?.name || t('viewsPortfolio.assetDetail.defaultTitle')">
       <template #actions>
         <el-button
           v-if="assetDetail"
@@ -8,13 +8,14 @@
           plain
           @click="
             copilotStore.askWithContext(
-              `深度诊断「${assetDetail.name}」的仓位占比、持仓成本与风险收益`,
+              t('viewsPortfolio.assetDetail.askAiPrompt', { name: assetDetail.name }),
             )
           "
         >
-          <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" /> 问 AI 分析此资产
+          <Icon icon="ph:sparkle-duotone" style="margin-right: 4px" />
+          {{ t('viewsPortfolio.assetDetail.askAiBtn') }}
         </el-button>
-        <el-button @click="$router.back()">返回</el-button>
+        <el-button @click="$router.back()">{{ t('viewsPortfolio.assetDetail.backBtn') }}</el-button>
       </template>
     </PageHeader>
 
@@ -24,19 +25,19 @@
       <!-- 核心指标卡片 -->
       <div class="metric-grid">
         <div class="metric-card">
-          <div class="metric-label">市值</div>
+          <div class="metric-label">{{ t('viewsPortfolio.assetDetail.marketValue') }}</div>
           <div class="metric-value tabular-nums mf-amount-mask">
             {{ formatCurrency(animCurrentValue, assetDetail.currency) }}
           </div>
         </div>
         <div class="metric-card">
-          <div class="metric-label">持有份额</div>
+          <div class="metric-label">{{ t('viewsPortfolio.assetDetail.shares') }}</div>
           <div class="metric-value tabular-nums mf-amount-mask">
             {{ assetDetail.quantity?.toFixed(4) }}
           </div>
         </div>
         <div class="metric-card">
-          <div class="metric-label">摊薄成本</div>
+          <div class="metric-label">{{ t('viewsPortfolio.assetDetail.dilutedCost') }}</div>
           <div class="metric-value tabular-nums mf-amount-mask">
             {{
               assetDetail.quantity > 0
@@ -46,7 +47,7 @@
           </div>
         </div>
         <div class="metric-card">
-          <div class="metric-label">最新净值</div>
+          <div class="metric-label">{{ t('viewsPortfolio.assetDetail.latestNav') }}</div>
           <div class="metric-value tabular-nums mf-amount-mask">
             {{ assetDetail.net_value?.toFixed(4) }}
           </div>
@@ -56,24 +57,24 @@
       <!-- 盈亏指标行 -->
       <div class="metric-grid">
         <div class="metric-card">
-          <div class="metric-label">浮动盈亏</div>
+          <div class="metric-label">{{ t('viewsPortfolio.assetDetail.floatingPnl') }}</div>
           <div :class="['metric-value tabular-nums mf-amount-mask', pnlClass(unrealized)]">
             {{ formatCurrency(animUnrealized, assetDetail.currency) }}
           </div>
         </div>
         <div class="metric-card">
-          <div class="metric-label">浮动收益率</div>
+          <div class="metric-label">{{ t('viewsPortfolio.assetDetail.floatingReturn') }}</div>
           <div :class="['metric-value', pnlClass(unrealized)]">{{ unrealizedPct }}%</div>
         </div>
         <div class="metric-card">
-          <div class="metric-label">组合占比</div>
+          <div class="metric-label">{{ t('viewsPortfolio.assetDetail.portfolioWeight') }}</div>
           <div class="metric-value">
             {{ ((assetDetail.portfolio_weight ?? 0) * 100).toFixed(1) }}%
           </div>
         </div>
         <div class="metric-card">
           <div class="metric-label">
-            当日盈亏 / 涨跌
+            {{ t('viewsPortfolio.assetDetail.dailyPnlChange') }}
             <span v-if="assetDetail.nav_date" class="nav-date-hint">
               ({{ assetDetail.nav_date.slice(5) }})
             </span>
@@ -88,9 +89,11 @@
               "
               placement="top"
             >
-              <span class="opening-badge">建仓</span>
+              <span class="opening-badge">{{ t('viewsPortfolio.assetDetail.openingBadge') }}</span>
             </el-tooltip>
-            <span v-if="assetDetail.is_estimated" class="est-badge">估</span>
+            <span v-if="assetDetail.is_estimated" class="est-badge">{{
+              t('viewsPortfolio.assetDetail.estimatedBadge')
+            }}</span>
           </div>
           <div :class="['metric-value', pnlClass(assetDetail.daily_pnl ?? dailyChange?.pct ?? 0)]">
             <template v-if="assetDetail.daily_pnl !== undefined">
@@ -125,14 +128,14 @@
 
       <!-- 区间收益 tab -->
       <div v-if="assetDetail.interval_returns" class="interval-card">
-        <h3>区间收益率</h3>
+        <h3>{{ t('viewsPortfolio.assetDetail.intervalReturnTitle') }}</h3>
         <IntervalReturnTabs :data="assetDetail.interval_returns" />
       </div>
 
       <!-- 净值走势曲线 -->
       <div class="chart-card">
         <div class="card-header">
-          <h3>净值走势（近一年）</h3>
+          <h3>{{ t('viewsPortfolio.assetDetail.navHistoryTitle') }}</h3>
         </div>
         <div class="chart-container">
           <AssetPriceLine :data="priceHistory" />
@@ -141,7 +144,7 @@
 
       <!-- 交易流水 -->
       <div class="txn-card">
-        <h3>交易流水</h3>
+        <h3>{{ t('viewsPortfolio.assetDetail.txnTitle') }}</h3>
         <div class="txn-table-wrap">
           <el-table
             :data="assetDetail.transactions"
@@ -149,8 +152,16 @@
             max-height="400"
             style="width: 100%; min-width: 540px"
           >
-            <el-table-column prop="transaction_date" label="日期" width="160" />
-            <el-table-column prop="transaction_type" label="类型" width="108">
+            <el-table-column
+              prop="transaction_date"
+              width="160"
+              :label="t('viewsPortfolio.assetDetail.colDate')"
+            />
+            <el-table-column
+              prop="transaction_type"
+              width="108"
+              :label="t('viewsPortfolio.assetDetail.colType')"
+            >
               <template #default="{ row }">
                 <span>{{ row.transaction_type }}</span>
                 <el-tag
@@ -161,34 +172,54 @@
                   round
                   style="margin-left: 4px"
                 >
-                  期初
+                  {{ t('viewsPortfolio.assetDetail.openingTag') }}
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column prop="quantity" label="数量" width="84" align="right">
+            <el-table-column
+              prop="quantity"
+              width="84"
+              align="right"
+              :label="t('viewsPortfolio.assetDetail.colQuantity')"
+            >
               <template #default="{ row }">
                 <span class="mf-amount-mask">{{ row.quantity ?? '—' }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="price_per_unit" label="单价" width="88" align="right">
+            <el-table-column
+              prop="price_per_unit"
+              width="88"
+              align="right"
+              :label="t('viewsPortfolio.assetDetail.colUnitPrice')"
+            >
               <template #default="{ row }">
                 <span class="mf-amount-mask">{{ row.price_per_unit ?? '—' }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="amount" label="金额" min-width="100" align="right">
+            <el-table-column
+              prop="amount"
+              min-width="100"
+              align="right"
+              :label="t('viewsPortfolio.assetDetail.colAmount')"
+            >
               <template #default="{ row }">
                 <span class="mf-amount-mask">{{
                   formatCurrency(row.amount, row.currency || assetDetail?.currency)
                 }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="note" label="备注" min-width="120" show-overflow-tooltip />
+            <el-table-column
+              prop="note"
+              min-width="120"
+              show-overflow-tooltip
+              :label="t('viewsPortfolio.assetDetail.colNote')"
+            />
             <template #empty>
               <EmptyState
                 compact
                 icon="ph:arrows-left-right-duotone"
-                title="暂无交易流水"
-                description="该资产尚无关联的买入、卖出或调账记录"
+                :title="t('viewsPortfolio.assetDetail.emptyTxnTitle')"
+                :description="t('viewsPortfolio.assetDetail.emptyTxnDesc')"
               />
             </template>
           </el-table>
@@ -198,19 +229,21 @@
 
     <el-alert
       v-else-if="loadError"
-      title="无法获取资产详情（当前离线或服务端不可达）"
       type="warning"
-      :closable="false"
       show-icon
+      :title="t('viewsPortfolio.assetDetail.loadErrorTitle')"
+      :closable="false"
     />
 
     <EmptyState
       v-else-if="!loading"
       icon="ph:magnifying-glass-duotone"
-      title="资产不存在"
-      description="该资产可能已被删除，或不属于当前账本"
+      :title="t('viewsPortfolio.assetDetail.notFoundTitle')"
+      :description="t('viewsPortfolio.assetDetail.notFoundDesc')"
     >
-      <el-button @click="$router.push('/assets')">返回资产列表</el-button>
+      <el-button @click="$router.push('/assets')">{{
+        t('viewsPortfolio.assetDetail.backToAssetsBtn')
+      }}</el-button>
     </EmptyState>
   </div>
 </template>
@@ -233,9 +266,11 @@ import HoldingsDailyPnlPanel from '@/components/HoldingsDailyPnlPanel.vue'
 import { formatCurrency, formatSigned } from '@/utils/format'
 import { formatDailyPnlPct, openingDayTooltip } from '@/utils/daily-pnl-display'
 import { useCountUp } from '@/composables/useCountUp'
+import { useI18n } from '@/composables/useI18n'
 import { isNetworkError } from '@/utils/http'
 import type { AssetDetailResponse, PriceHistoryItem } from '@/types'
 
+const { t } = useI18n()
 const route = useRoute()
 const copilotStore = useCopilotStore()
 const loading = ref(true)
@@ -306,25 +341,25 @@ usePageCopilotContext(() => {
       entity_type: 'asset',
       entity_id: assetId.value,
     },
-    label: `资产详情 · ${name}`,
+    label: t('viewsPortfolio.assetDetail.copilotLabel', { name }),
     suggestions: [
       {
         id: 'ad-diag',
-        label: '诊断仓位、成本与收益',
+        label: t('viewsPortfolio.assetDetail.copilotDiagLabel'),
         mode: 'send',
-        prompt: `深度诊断「${name}」的仓位占比、持仓成本与风险收益`,
+        prompt: t('viewsPortfolio.assetDetail.copilotDiagPrompt', { name }),
       },
       {
         id: 'ad-tx',
-        label: '复盘近期交易买卖记录',
+        label: t('viewsPortfolio.assetDetail.copilotTxLabel'),
         mode: 'send',
-        prompt: `复盘「${name}」近期的交易买卖与分红记录`,
+        prompt: t('viewsPortfolio.assetDetail.copilotTxPrompt', { name }),
       },
       {
         id: 'ad-news',
-        label: '结合最新资讯评估动态',
+        label: t('viewsPortfolio.assetDetail.copilotNewsLabel'),
         mode: 'send',
-        prompt: `结合近期市场资讯评估「${name}」的近期动态`,
+        prompt: t('viewsPortfolio.assetDetail.copilotNewsPrompt', { name }),
       },
     ],
   }
