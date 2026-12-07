@@ -24,6 +24,19 @@ static const mf_purge_table_spec_t k_purge_tables[] = {
      "SELECT COUNT(*) AS v FROM cashflow_schedules WHERE user_id = ?",         "DELETE FROM cashflow_schedules WHERE user_id = ? OR source_asset_id IN ("
      "SELECT id FROM assets WHERE user_id = ?) OR target_asset_id IN ("
      "SELECT id FROM assets WHERE user_id = ?)",                     3},
+    {"recurring_bill_occurrences",
+     "SELECT COUNT(*) AS v FROM recurring_bill_occurrences WHERE user_id = ?",
+     "DELETE FROM recurring_bill_occurrences WHERE user_id = ? OR bill_id IN ("
+     "SELECT id FROM recurring_bills WHERE user_id = ? OR funding_asset_id IN ("
+     "SELECT id FROM assets WHERE user_id = ?) OR liability_asset_id IN ("
+     "SELECT id FROM assets WHERE user_id = ?))",
+     4},
+    {"recurring_bills",
+     "SELECT COUNT(*) AS v FROM recurring_bills WHERE user_id = ?",
+     "DELETE FROM recurring_bills WHERE user_id = ? OR funding_asset_id IN ("
+     "SELECT id FROM assets WHERE user_id = ?) OR liability_asset_id IN ("
+     "SELECT id FROM assets WHERE user_id = ?)",
+     3},
     {"asset_balance_logs",
      "SELECT COUNT(*) AS v FROM asset_balance_logs WHERE user_id = ?",         "DELETE FROM asset_balance_logs WHERE user_id = ? OR asset_id IN ("
      "SELECT id FROM assets WHERE user_id = ?)",                     2},
@@ -307,12 +320,13 @@ inspect_ledger_conflicts(csilk_db_pool_t*        pool,
                 "(SELECT COUNT(*) FROM daily_expenses WHERE ledger_id = ? AND user_id != ?) + "
                 "(SELECT COUNT(*) FROM dca_plans WHERE ledger_id = ? AND user_id != ?) + "
                 "(SELECT COUNT(*) FROM cashflow_schedules WHERE ledger_id = ? AND user_id != ?) + "
+                "(SELECT COUNT(*) FROM recurring_bills WHERE ledger_id = ? AND user_id != ?) + "
                 "(SELECT COUNT(*) FROM transfers WHERE ledger_id = ? AND user_id != ?) + "
                 "(SELECT COUNT(*) FROM budgets WHERE ledger_id = ? AND user_id != ?) + "
                 "(SELECT COUNT(*) FROM categories WHERE ledger_id = ? AND user_id != ?)"
                 ") AS v",
                 (const char*[]){
-                    ls, uid, ls, uid, ls, uid, ls, uid, ls, uid, ls, uid, ls, uid, NULL},
+                    ls, uid, ls, uid, ls, uid, ls, uid, ls, uid, ls, uid, ls, uid, ls, uid, NULL},
                 &c.other_txs) != 0) {
             csilk_json_free(owned);
             snprintf(err_buf, err_sz, "统计共享账本成员数据失败");
@@ -379,6 +393,10 @@ inspect_ledger_conflicts(csilk_db_pool_t*        pool,
                 "!= ? "
                 " AND (cs.source_asset_id IN (SELECT id FROM assets WHERE user_id = ?) "
                 " OR cs.target_asset_id IN (SELECT id FROM assets WHERE user_id = ?))) + "
+                "(SELECT COUNT(*) FROM recurring_bills rb WHERE rb.ledger_id = ? AND rb.user_id "
+                "!= ? "
+                " AND (rb.funding_asset_id IN (SELECT id FROM assets WHERE user_id = ?) "
+                " OR rb.liability_asset_id IN (SELECT id FROM assets WHERE user_id = ?))) + "
                 "(SELECT COUNT(*) FROM transfers tr WHERE tr.ledger_id = ? AND tr.user_id != ? "
                 " AND (tr.from_asset_id IN (SELECT id FROM assets WHERE user_id = ?) "
                 " OR tr.to_asset_id IN (SELECT id FROM assets WHERE user_id = ?) "
@@ -389,9 +407,10 @@ inspect_ledger_conflicts(csilk_db_pool_t*        pool,
                 "(SELECT COUNT(*) FROM categories ch WHERE ch.ledger_id = ? AND ch.user_id != ? "
                 " AND ch.parent_id IN (SELECT id FROM categories WHERE user_id = ?))"
                 ") AS v",
-                (const char*[]){ls,  uid, uid, uid, uid, ls,  uid, uid, uid, ls,
-                                uid, uid, uid, ls,  uid, uid, uid, ls,  uid, uid,
-                                uid, uid, uid, ls,  uid, uid, ls,  uid, uid, NULL},
+                (const char*[]){ls,  uid, uid, uid, uid, ls,  uid, uid, uid, ls,  uid,
+                                uid, uid, ls,  uid, uid, uid, ls,  uid, uid, uid, ls,
+                                uid, uid, uid, uid, uid, ls,  uid, uid, ls,  uid, uid,
+                                NULL},
                 &c.other_txs) != 0) {
             csilk_json_free(others);
             snprintf(err_buf, err_sz, "检查非拥有账本跨用户引用失败");

@@ -282,10 +282,12 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
                 "(d.target_asset_id = assets.id OR d.funding_asset_id = assets.id)) "
                 "  OR EXISTS (SELECT 1 FROM cashflow_schedules c WHERE c.user_id != ? AND "
                 "(c.source_asset_id = assets.id OR c.target_asset_id = assets.id)) "
+                "  OR EXISTS (SELECT 1 FROM recurring_bills rb WHERE rb.user_id != ? AND "
+                "(rb.funding_asset_id = assets.id OR rb.liability_asset_id = assets.id)) "
                 "  OR EXISTS (SELECT 1 FROM transfers tr WHERE tr.user_id != ? AND "
                 "(tr.from_asset_id = assets.id OR tr.to_asset_id = assets.id))"
                 ")",
-                (const char*[]){tus, ls, fus, fus, fus, fus, fus, fus, NULL},
+                (const char*[]){tus, ls, fus, fus, fus, fus, fus, fus, fus, NULL},
                 err_buf,
                 err_sz) != 0 ||
             transfer_accounts_in_ledger(
@@ -380,6 +382,14 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
             "transaction_id IN (SELECT id FROM transactions WHERE ledger_id = ?))",
             (const char*[]){tus, fus, ls, ls, NULL},
             err_buf,
+            err_sz) != 0 ||
+        mf_user_purge_exec_checked(
+            pool,
+            "transfer recurring_bill_occurrences owner",
+            "UPDATE recurring_bill_occurrences SET user_id = ? WHERE user_id = ? AND "
+            "bill_id IN (SELECT id FROM recurring_bills WHERE ledger_id = ?)",
+            (const char*[]){tus, fus, ls, NULL},
+            err_buf,
             err_sz) != 0) {
         return -1;
     }
@@ -387,6 +397,7 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
     const char* ledger_updates[] = {
         "UPDATE dca_plans SET user_id = ? WHERE ledger_id = ? AND user_id = ?",
         "UPDATE cashflow_schedules SET user_id = ? WHERE ledger_id = ? AND user_id = ?",
+        "UPDATE recurring_bills SET user_id = ? WHERE ledger_id = ? AND user_id = ?",
         "UPDATE transfers SET user_id = ? WHERE ledger_id = ? AND user_id = ?",
         "UPDATE transactions SET user_id = ? WHERE ledger_id = ? AND user_id = ?",
         "UPDATE daily_expenses SET user_id = ? WHERE ledger_id = ? AND user_id = ?",

@@ -393,6 +393,12 @@ target_compile_options(test_domain_cashflow PRIVATE -UNDEBUG)
 target_link_libraries(test_domain_cashflow PRIVATE m)
 add_test(NAME test_domain_cashflow COMMAND test_domain_cashflow)
 
+add_executable(test_domain_recurring tests/unit/test_domain_recurring.c ${FINANCIAL_CORE_SOURCES} src/domain/recurring/rules.c)
+target_include_directories(test_domain_recurring PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_options(test_domain_recurring PRIVATE -UNDEBUG)
+target_link_libraries(test_domain_recurring PRIVATE m)
+add_test(NAME test_domain_recurring COMMAND test_domain_recurring)
+
 add_executable(test_domain_market tests/unit/test_domain_market.c ${FINANCIAL_CORE_SOURCES} src/domain/market/rules.c)
 target_include_directories(test_domain_market PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_options(test_domain_market PRIVATE -UNDEBUG)
@@ -665,6 +671,9 @@ add_dependencies(test_tx_transfer_usecases copy_assets)
 
 add_minefolio_unit_test(test_core_repositories tests/unit/test_core_repositories.c test_db_setup)
 add_dependencies(test_core_repositories copy_assets)
+
+add_minefolio_unit_test(test_recurring_repo tests/unit/test_recurring_repo.c test_db_setup)
+add_dependencies(test_recurring_repo copy_assets)
 
 add_minefolio_unit_test(test_migration_upgrade_path tests/unit/test_migration_upgrade_path.c)
 add_dependencies(test_migration_upgrade_path copy_assets)
