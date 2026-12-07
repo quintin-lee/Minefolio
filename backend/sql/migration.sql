@@ -1031,3 +1031,19 @@ CREATE TABLE IF NOT EXISTS target_allocations (
 
 CREATE INDEX IF NOT EXISTS idx_target_allocations_user_dim
     ON target_allocations(user_id, ledger_id, dimension);
+
+-- V058: 增量同步 updated_at 字段与删除墓碑表 sync_tombstones (SQLite)
+CREATE TABLE IF NOT EXISTS sync_tombstones (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    ledger_id INTEGER NOT NULL DEFAULT 0,
+    table_name TEXT NOT NULL,
+    record_id INTEGER NOT NULL,
+    deleted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_sync_tombstones_scope_time
+    ON sync_tombstones(user_id, ledger_id, deleted_at);
+
+CREATE INDEX IF NOT EXISTS idx_sync_tombstones_table_rec
+    ON sync_tombstones(table_name, record_id);

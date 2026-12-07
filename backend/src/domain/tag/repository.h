@@ -25,6 +25,14 @@ int mf_tag_repo_list_paged(void*      db_pool,
                            mf_tag_t** out_list,
                            size_t*    out_count,
                            int64_t*   out_total);
+int mf_tag_repo_list_paged_since(void*       db_pool,
+                                 int64_t     user_id,
+                                 int64_t     page,
+                                 int64_t     page_size,
+                                 const char* updated_since,
+                                 mf_tag_t**  out_list,
+                                 size_t*     out_count,
+                                 int64_t*    out_total);
 
 /**
  * @brief 根据 ID 查询单条标签

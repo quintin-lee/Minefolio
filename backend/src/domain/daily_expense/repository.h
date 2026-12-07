@@ -26,6 +26,19 @@ int mf_daily_expense_repo_list(void*          pool,
                                const char*    end_date,
                                csilk_json_t** out_json,
                                int64_t*       out_total);
+int mf_daily_expense_repo_list_since(void*          pool,
+                                     int64_t        user_id,
+                                     int64_t        ledger_id,
+                                     int64_t        page,
+                                     int64_t        page_size,
+                                     const char*    expense_type,
+                                     const char*    category_id,
+                                     const char*    tag_ids,
+                                     const char*    start_date,
+                                     const char*    end_date,
+                                     const char*    updated_since,
+                                     csilk_json_t** out_json,
+                                     int64_t*       out_total);
 
 /**
  * @brief 按月份统计总收入与总支出

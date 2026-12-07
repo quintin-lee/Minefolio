@@ -3,6 +3,7 @@
 #include "application/account/dtos.h"
 #include "application/account/reconcile_usecases.h"
 #include "application/account/usecases.h"
+#include "application/sync/usecases.h"
 #include "common/ctx.h"
 #include "common/db.h"
 #include "common/response.h"
@@ -31,12 +32,19 @@ api_accounts_list(csilk_ctx_t* c)
     int64_t page = 1;
     int64_t page_size = 20;
     parse_page_params(c, &page, &page_size);
+    const char* updated_since = csilk_get_query(c, "updated_since");
 
     csilk_json_t* rows = NULL;
     int64_t       total = 0;
-    if (account_usecase_query_paged(
-            db_get_pool(), user_id, ledger_id, include_archived, page, page_size, &rows, &total) !=
-            0 ||
+    if (account_usecase_query_paged_since(db_get_pool(),
+                                          user_id,
+                                          ledger_id,
+                                          include_archived,
+                                          page,
+                                          page_size,
+                                          updated_since,
+                                          &rows,
+                                          &total) != 0 ||
         !rows) {
         respond_error(c, 500, "查询失败");
         return;
@@ -147,6 +155,19 @@ api_accounts_update(csilk_ctx_t* c)
         return;
     }
 
+    csilk_json_t* conflict_data = NULL;
+    if (sync_usecase_check_optimistic_lock(db_get_pool(),
+                                           MF_IDEM_TABLE_ACCOUNTS,
+                                           aid,
+                                           user_id,
+                                           ledger_id,
+                                           csilk_get_header(c, "If-Match"),
+                                           &conflict_data) == 1) {
+        respond_error_key_data(
+            c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
+        return;
+    }
+
     csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
@@ -210,6 +231,19 @@ api_accounts_delete(csilk_ctx_t* c)
         return;
     }
 
+    csilk_json_t* conflict_data = NULL;
+    if (sync_usecase_check_optimistic_lock(db_get_pool(),
+                                           MF_IDEM_TABLE_ACCOUNTS,
+                                           aid,
+                                           user_id,
+                                           ledger_id,
+                                           csilk_get_header(c, "If-Match"),
+                                           &conflict_data) == 1) {
+        respond_error_key_data(
+            c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
+        return;
+    }
+
     delete_account_cmd_t cmd = {
         .user_id = user_id,
         .id = aid,
@@ -219,6 +253,7 @@ api_accounts_delete(csilk_ctx_t* c)
     int                      rc = account_usecase_delete(db_get_pool(), &cmd, &res);
 
     if (rc == 0 && res.code == 0) {
+        sync_usecase_record_tombstone(db_get_pool(), user_id, ledger_id, "accounts", aid);
         respond_ok(c, NULL);
     } else if (res.code == 1003) {
         respond_not_found(c);

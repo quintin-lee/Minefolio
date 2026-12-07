@@ -717,6 +717,17 @@ export interface OaAiSessionUpdateRequest {
   model?: string
 }
 
+export interface OaSyncTombstone {
+  table_name: string
+  record_id: number
+  deleted_at: string
+}
+
+export interface OaSyncTombstonesResponse {
+  server_time: string
+  tombstones: OaSyncTombstone[]
+}
+
 export type OpenApiHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export interface OpenApiPaths {
@@ -909,6 +920,7 @@ export interface OpenApiPaths {
   '/api/settings/ai/fetch-models': 'POST'
   '/api/settings/ai/test': 'POST'
   '/api/summary': 'GET'
+  '/api/sync/tombstones': 'GET'
   '/api/system/backup/create': 'POST'
   '/api/system/backup/download/{filename}': 'GET'
   '/api/system/backup/status': 'GET'

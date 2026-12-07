@@ -1,5 +1,6 @@
 #include "infrastructure/repositories/transaction_repo_impl.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
+#include "infrastructure/repositories/sync_repo_impl.h"
 #include "common/db.h"
 #include "common/sql_builder.h"
 #include "core/financial/currency.h"
@@ -105,7 +106,8 @@ mf_tx_repo_update(void* db_pool, const mf_transaction_t* tx)
         "UPDATE transactions SET asset_id=?, linked_asset_id=NULLIF(CAST(NULLIF(?, '') AS BIGINT), "
         "0), "
         "transaction_type=?, "
-        "amount=?, price_per_unit=?, quantity=?, fee=?, currency=?, note=?, transaction_date=? "
+        "amount=?, price_per_unit=?, quantity=?, fee=?, currency=?, note=?, transaction_date=?, "
+        "updated_at=CURRENT_TIMESTAMP "
         "WHERE id=? AND (user_id=? OR (ledger_id > 0 AND EXISTS "
         "(SELECT 1 FROM ledger_members lm WHERE lm.ledger_id=transactions.ledger_id AND "
         "lm.user_id=? AND lm.role IN ('owner','editor')))) RETURNING id",
@@ -343,6 +345,8 @@ format_tx_rows(csilk_json_t* raw_rows)
         csilk_json_add_string(
             item, "linked_asset_name", csilk_json_get_string(r, "linked_asset_name"));
         csilk_json_add_string(item, "category_name", csilk_json_get_string(r, "category_name"));
+        csilk_json_add_string(item, "created_at", csilk_json_get_string(r, "created_at"));
+        csilk_json_add_string(item, "updated_at", csilk_json_get_string(r, "updated_at"));
         csilk_json_array_append(out, item);
     }
     csilk_json_free(raw_rows);
@@ -350,18 +354,19 @@ format_tx_rows(csilk_json_t* raw_rows)
 }
 
 csilk_json_t*
-tx_list(csilk_db_pool_t* pool,
-        int64_t          user_id,
-        int64_t          ledger_id,
-        int64_t          page,
-        int64_t          page_size,
-        const char*      asset_id,
-        const char*      category_id,
-        const char*      type,
-        const char*      source_type,
-        const char*      start_date,
-        const char*      end_date,
-        int64_t*         total)
+tx_list_since(csilk_db_pool_t* pool,
+              int64_t          user_id,
+              int64_t          ledger_id,
+              int64_t          page,
+              int64_t          page_size,
+              const char*      asset_id,
+              const char*      category_id,
+              const char*      type,
+              const char*      source_type,
+              const char*      start_date,
+              const char*      end_date,
+              const char*      updated_since,
+              int64_t*         total)
 {
     mf_sql_clause_t where;
     mf_sql_clause_init(&where);
@@ -413,6 +418,8 @@ tx_list(csilk_db_pool_t* pool,
         mf_sql_clause_append(&where, " AND t.transaction_date <= ?");
         mf_sql_clause_bind_end_of_day(&where, end_date);
     }
+    mf_sync_append_updated_since_clause(
+        &where, "COALESCE(t.updated_at, t.created_at)", updated_since);
     if (!mf_sql_clause_ok(&where)) {
         if (total) {
             *total = 0;
@@ -437,7 +444,8 @@ tx_list(csilk_db_pool_t* pool,
         "SELECT "
         "t.id,t.user_id,t.asset_id,t.linked_asset_id,t.category_id,t.transaction_type,t.source_"
         "type,t.direction,t.linked_direction,t.amount,t.price_per_unit,t.quantity,t.currency,t."
-        "transaction_date,t.note,COALESCE(t.is_opening, 0) AS is_opening,"
+        "transaction_date,t.note,t.created_at,COALESCE(t.updated_at, t.created_at) AS updated_at,"
+        "COALESCE(t.is_opening, 0) AS is_opening,"
         "a.name as asset_name,la.name as linked_asset_name,c.name as "
         "category_name,u.username as operator_username," MF_RBAC_MASK_BALANCE_COL(
             "a") " AS mask_bal_a," MF_RBAC_MASK_BALANCE_COL("la") " AS mask_bal_la "
@@ -480,6 +488,35 @@ tx_list(csilk_db_pool_t* pool,
     csilk_json_t* raw_rows =
         csilk_db_query_param_json(pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb));
     return raw_rows ? format_tx_rows(raw_rows) : NULL;
+}
+
+csilk_json_t*
+tx_list(csilk_db_pool_t* pool,
+        int64_t          user_id,
+        int64_t          ledger_id,
+        int64_t          page,
+        int64_t          page_size,
+        const char*      asset_id,
+        const char*      category_id,
+        const char*      type,
+        const char*      source_type,
+        const char*      start_date,
+        const char*      end_date,
+        int64_t*         total)
+{
+    return tx_list_since(pool,
+                         user_id,
+                         ledger_id,
+                         page,
+                         page_size,
+                         asset_id,
+                         category_id,
+                         type,
+                         source_type,
+                         start_date,
+                         end_date,
+                         NULL,
+                         total);
 }
 
 csilk_json_t*

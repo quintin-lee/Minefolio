@@ -24,4 +24,5 @@ typedef struct {
     char    icon[64];       /**< 图标名称 */
     int     sort_order;     /**< 排序权重 */
     char    created_at[32]; /**< 创建时间 */
+    char    updated_at[32]; /**< 更新时间 */
 } mf_category_t;

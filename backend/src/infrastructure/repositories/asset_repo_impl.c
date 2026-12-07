@@ -1,5 +1,6 @@
 #include "infrastructure/repositories/asset_repo_impl.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
+#include "infrastructure/repositories/sync_repo_impl.h"
 #include "domain/account/rules.h"
 #include "core/financial/money.h"
 #include "common/db.h"
@@ -90,16 +91,17 @@ format_asset_rows(csilk_json_t* raw_rows, bool include_ledger_id)
 /* --- SQL statements inlined from repositories/asset_repo.c --- */
 
 csilk_json_t*
-asset_list_filtered(csilk_db_pool_t* pool,
-                    int64_t          user_id,
-                    int64_t          caller_user_id,
-                    int64_t          ledger_id,
-                    int64_t          page,
-                    int64_t          page_size,
-                    const char*      category_id,
-                    const char*      asset_type,
-                    int64_t          account_id,
-                    int64_t*         total)
+asset_list_filtered_since(csilk_db_pool_t* pool,
+                          int64_t          user_id,
+                          int64_t          caller_user_id,
+                          int64_t          ledger_id,
+                          int64_t          page,
+                          int64_t          page_size,
+                          const char*      category_id,
+                          const char*      asset_type,
+                          int64_t          account_id,
+                          const char*      updated_since,
+                          int64_t*         total)
 {
     int64_t ruid = (caller_user_id > 0) ? caller_user_id : user_id;
     int     has_cat = category_id && category_id[0];
@@ -137,6 +139,7 @@ asset_list_filtered(csilk_db_pool_t* pool,
         mf_sql_clause_append(&where, " AND a.account_id=?");
         mf_sql_clause_bind_i64(&where, account_id);
     }
+    mf_sync_append_updated_since_clause(&where, "COALESCE(a.updated_at, a.created_at)", updated_since);
     if (!mf_sql_clause_ok(&where)) {
         return NULL;
     }
@@ -192,6 +195,56 @@ asset_list_filtered(csilk_db_pool_t* pool,
     csilk_json_t* raw_rows =
         csilk_db_query_param_json(pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb));
     return raw_rows ? format_asset_rows(raw_rows, false) : NULL;
+}
+
+csilk_json_t*
+asset_list_filtered(csilk_db_pool_t* pool,
+                    int64_t          user_id,
+                    int64_t          caller_user_id,
+                    int64_t          ledger_id,
+                    int64_t          page,
+                    int64_t          page_size,
+                    const char*      category_id,
+                    const char*      asset_type,
+                    int64_t          account_id,
+                    int64_t*         total)
+{
+    return asset_list_filtered_since(pool,
+                                     user_id,
+                                     caller_user_id,
+                                     ledger_id,
+                                     page,
+                                     page_size,
+                                     category_id,
+                                     asset_type,
+                                     account_id,
+                                     NULL,
+                                     total);
+}
+
+csilk_json_t*
+asset_list_since(csilk_db_pool_t* pool,
+                 int64_t          user_id,
+                 int64_t          caller_user_id,
+                 int64_t          ledger_id,
+                 int64_t          page,
+                 int64_t          page_size,
+                 const char*      category_id,
+                 int64_t          account_id,
+                 const char*      updated_since,
+                 int64_t*         total)
+{
+    return asset_list_filtered_since(pool,
+                                     user_id,
+                                     caller_user_id,
+                                     ledger_id,
+                                     page,
+                                     page_size,
+                                     category_id,
+                                     NULL,
+                                     account_id,
+                                     updated_since,
+                                     total);
 }
 
 csilk_json_t*

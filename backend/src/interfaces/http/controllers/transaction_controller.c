@@ -2,6 +2,7 @@
 #include "application/transaction/usecases.h"
 #include "application/transaction/commands.h"
 #include "application/transaction/dtos.h"
+#include "application/sync/usecases.h"
 #include "common/response.h"
 #include "common/ctx.h"
 #include "common/db.h"
@@ -102,6 +103,19 @@ api_transactions_update(csilk_ctx_t* c)
         return;
     }
 
+    csilk_json_t* conflict_data = NULL;
+    if (sync_usecase_check_optimistic_lock(db_get_pool(),
+                                           MF_IDEM_TABLE_TRANSACTIONS,
+                                           tx_id_val,
+                                           user_id,
+                                           ledger_id,
+                                           csilk_get_header(c, "If-Match"),
+                                           &conflict_data) == 1) {
+        respond_error_key_data(
+            c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
+        return;
+    }
+
     csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
@@ -181,6 +195,19 @@ api_transactions_delete(csilk_ctx_t* c)
         return;
     }
 
+    csilk_json_t* conflict_data = NULL;
+    if (sync_usecase_check_optimistic_lock(db_get_pool(),
+                                           MF_IDEM_TABLE_TRANSACTIONS,
+                                           tx_id_val,
+                                           user_id,
+                                           ledger_id,
+                                           csilk_get_header(c, "If-Match"),
+                                           &conflict_data) == 1) {
+        respond_error_key_data(
+            c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
+        return;
+    }
+
     delete_tx_cmd_t cmd = {
         .user_id = user_id,
         .tx_id = tx_id_val,
@@ -190,6 +217,7 @@ api_transactions_delete(csilk_ctx_t* c)
     int                 rc = tx_usecase_delete(db_get_pool(), &cmd, &res);
 
     if (rc == 0 && res.code == 0) {
+        sync_usecase_record_tombstone(db_get_pool(), user_id, ledger_id, "transactions", tx_id_val);
         respond_ok_null(c);
     } else if (res.code == 1003) {
         respond_not_found(c);
@@ -243,6 +271,7 @@ api_transactions_list(csilk_ctx_t* c)
     const char* source_type = csilk_get_query(c, "source_type");
     const char* start_date = csilk_get_query(c, "start_date");
     const char* end_date = csilk_get_query(c, "end_date");
+    const char* updated_since = csilk_get_query(c, "updated_since");
 
     query_tx_filter_t filter = {
         .user_id = user_id,
@@ -255,6 +284,7 @@ api_transactions_list(csilk_ctx_t* c)
         .source_type = source_type,
         .start_date = start_date,
         .end_date = end_date,
+        .updated_since = updated_since,
     };
 
     tx_usecase_result_t res = {0};

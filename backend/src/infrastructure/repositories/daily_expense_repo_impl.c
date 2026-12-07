@@ -4,24 +4,26 @@
 
 #include "infrastructure/repositories/daily_expense_repo_impl.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
+#include "infrastructure/repositories/sync_repo_impl.h"
 #include "common/db.h"
 #include "common/sql_builder.h"
 #include <stdio.h>
 #include <string.h>
 
 int
-mf_daily_expense_repo_list(void*          db_pool,
-                           int64_t        user_id,
-                           int64_t        ledger_id,
-                           int64_t        page,
-                           int64_t        page_size,
-                           const char*    expense_type,
-                           const char*    category_id,
-                           const char*    tag_ids,
-                           const char*    start_date,
-                           const char*    end_date,
-                           csilk_json_t** out_json,
-                           int64_t*       out_total)
+mf_daily_expense_repo_list_since(void*          db_pool,
+                                 int64_t        user_id,
+                                 int64_t        ledger_id,
+                                 int64_t        page,
+                                 int64_t        page_size,
+                                 const char*    expense_type,
+                                 const char*    category_id,
+                                 const char*    tag_ids,
+                                 const char*    start_date,
+                                 const char*    end_date,
+                                 const char*    updated_since,
+                                 csilk_json_t** out_json,
+                                 int64_t*       out_total)
 {
     csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
     int              has_ledger = (ledger_id > 0);
@@ -100,6 +102,8 @@ mf_daily_expense_repo_list(void*          db_pool,
         mf_sql_clause_append(&where, " AND de.expense_date <= ?");
         mf_sql_clause_bind_end_of_day(&where, end_date);
     }
+    mf_sync_append_updated_since_clause(
+        &where, "COALESCE(de.updated_at, de.created_at)", updated_since);
     if (!mf_sql_clause_ok(&where)) {
         return -1;
     }
@@ -158,6 +162,35 @@ mf_daily_expense_repo_list(void*          db_pool,
         csilk_db_query_param_json(pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb));
     *out_json = raw_res ? mf_format_expense_rows_with_tags(raw_res) : NULL;
     return *out_json ? 0 : -1;
+}
+
+int
+mf_daily_expense_repo_list(void*          db_pool,
+                           int64_t        user_id,
+                           int64_t        ledger_id,
+                           int64_t        page,
+                           int64_t        page_size,
+                           const char*    expense_type,
+                           const char*    category_id,
+                           const char*    tag_ids,
+                           const char*    start_date,
+                           const char*    end_date,
+                           csilk_json_t** out_json,
+                           int64_t*       out_total)
+{
+    return mf_daily_expense_repo_list_since(db_pool,
+                                            user_id,
+                                            ledger_id,
+                                            page,
+                                            page_size,
+                                            expense_type,
+                                            category_id,
+                                            tag_ids,
+                                            start_date,
+                                            end_date,
+                                            NULL,
+                                            out_json,
+                                            out_total);
 }
 
 /**

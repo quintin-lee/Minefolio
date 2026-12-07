@@ -1,4 +1,5 @@
 #include "infrastructure/repositories/tag_repo_impl.h"
+#include "infrastructure/repositories/sync_repo_impl.h"
 #include "common/db.h"
 #include "common/sql_builder.h"
 #include <stdlib.h>
@@ -6,13 +7,14 @@
 #include <stdio.h>
 
 int
-mf_tag_repo_list_paged(void*      db_pool,
-                       int64_t    user_id,
-                       int64_t    page,
-                       int64_t    page_size,
-                       mf_tag_t** out_list,
-                       size_t*    out_count,
-                       int64_t*   out_total)
+mf_tag_repo_list_paged_since(void*       db_pool,
+                             int64_t     user_id,
+                             int64_t     page,
+                             int64_t     page_size,
+                             const char* updated_since,
+                             mf_tag_t**  out_list,
+                             size_t*     out_count,
+                             int64_t*    out_total)
 {
     csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
     if (page < 1) {
@@ -26,16 +28,25 @@ mf_tag_repo_list_paged(void*      db_pool,
     }
     int64_t offset = (page - 1) * page_size;
 
-    char uid_str[32], lim_s[32], off_s[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lim_s, sizeof(lim_s), "%lld", (long long)page_size);
-    snprintf(off_s, sizeof(off_s), "%lld", (long long)offset);
+    mf_sql_clause_t where;
+    mf_sql_clause_init(&where);
+    mf_sql_clause_append(&where, " WHERE user_id=?");
+    mf_sql_clause_bind_i64(&where, user_id);
+    mf_sync_append_updated_since_clause(&where, "COALESCE(updated_at, created_at)", updated_since);
+    if (!mf_sql_clause_ok(&where)) {
+        return -1;
+    }
 
     if (out_total) {
+        char             cnt_buf[512];
+        mf_sql_builder_t cnt_qb;
+        mf_sql_init(&cnt_qb, cnt_buf, sizeof(cnt_buf));
+        mf_sql_append(&cnt_qb, "SELECT COUNT(*) AS cnt FROM tags");
+        mf_sql_append_clause(&cnt_qb, &where);
         csilk_json_t* c_rows =
-            csilk_db_query_param_json(pool,
-                                      "SELECT COUNT(*) AS cnt FROM tags WHERE user_id=?",
-                                      (const char*[]){uid_str, NULL});
+            mf_sql_ok(&cnt_qb)
+                ? csilk_db_query_param_json(pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb))
+                : NULL;
         *out_total = (c_rows && csilk_json_array_size(c_rows) > 0)
                          ? db_get_int(csilk_json_array_get(c_rows, 0), "cnt")
                          : 0;
@@ -44,11 +55,21 @@ mf_tag_repo_list_paged(void*      db_pool,
         }
     }
 
+    char             list_buf[640];
+    mf_sql_builder_t list_qb;
+    mf_sql_init(&list_qb, list_buf, sizeof(list_buf));
+    mf_sql_append(&list_qb,
+                  "SELECT id, user_id, name, color, created_at, COALESCE(updated_at, created_at) "
+                  "AS updated_at FROM tags");
+    mf_sql_append_clause(&list_qb, &where);
+    mf_sql_append(&list_qb, " ORDER BY name LIMIT ? OFFSET ?");
+    mf_sql_bind_i64(&list_qb, page_size);
+    mf_sql_bind_i64(&list_qb, offset);
+
     csilk_json_t* rows =
-        csilk_db_query_param_json(pool,
-                                  "SELECT id, user_id, name, color, created_at "
-                                  "FROM tags WHERE user_id=? ORDER BY name LIMIT ? OFFSET ?",
-                                  (const char*[]){uid_str, lim_s, off_s, NULL});
+        mf_sql_ok(&list_qb)
+            ? csilk_db_query_param_json(pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb))
+            : NULL;
 
     if (!rows) {
         *out_list = NULL;
@@ -57,27 +78,47 @@ mf_tag_repo_list_paged(void*      db_pool,
     }
 
     size_t    n = csilk_json_array_size(rows);
-    mf_tag_t* list = n > 0 ? (mf_tag_t*)malloc(sizeof(mf_tag_t) * n) : NULL;
+    mf_tag_t* list = n > 0 ? (mf_tag_t*)calloc(n, sizeof(mf_tag_t)) : NULL;
     for (size_t i = 0; i < n; i++) {
         csilk_json_t* r = csilk_json_array_get(rows, i);
         list[i].id = db_get_int(r, "id");
         list[i].user_id = db_get_int(r, "user_id");
-        strncpy(list[i].name,
-                csilk_json_get_string(r, "name") ? csilk_json_get_string(r, "name") : "",
-                sizeof(list[i].name) - 1);
-        strncpy(list[i].color,
-                csilk_json_get_string(r, "color") ? csilk_json_get_string(r, "color") : "",
-                sizeof(list[i].color) - 1);
-        strncpy(list[i].created_at,
-                csilk_json_get_string(r, "created_at") ? csilk_json_get_string(r, "created_at")
-                                                       : "",
-                sizeof(list[i].created_at) - 1);
-        list[i].updated_at[0] = '\0';
+        snprintf(list[i].name,
+                 sizeof(list[i].name),
+                 "%s",
+                 csilk_json_get_string(r, "name") ? csilk_json_get_string(r, "name") : "");
+        snprintf(list[i].color,
+                 sizeof(list[i].color),
+                 "%s",
+                 csilk_json_get_string(r, "color") ? csilk_json_get_string(r, "color") : "");
+        snprintf(list[i].created_at,
+                 sizeof(list[i].created_at),
+                 "%s",
+                 csilk_json_get_string(r, "created_at") ? csilk_json_get_string(r, "created_at")
+                                                        : "");
+        snprintf(list[i].updated_at,
+                 sizeof(list[i].updated_at),
+                 "%s",
+                 csilk_json_get_string(r, "updated_at") ? csilk_json_get_string(r, "updated_at")
+                                                        : "");
     }
     csilk_json_free(rows);
     *out_list = list;
     *out_count = n;
     return 0;
+}
+
+int
+mf_tag_repo_list_paged(void*      db_pool,
+                       int64_t    user_id,
+                       int64_t    page,
+                       int64_t    page_size,
+                       mf_tag_t** out_list,
+                       size_t*    out_count,
+                       int64_t*   out_total)
+{
+    return mf_tag_repo_list_paged_since(
+        db_pool, user_id, page, page_size, NULL, out_list, out_count, out_total);
 }
 
 int
@@ -94,10 +135,11 @@ mf_tag_repo_find_by_id(void* db_pool, int64_t user_id, int64_t id, mf_tag_t* out
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
     snprintf(id_str, sizeof(id_str), "%lld", (long long)id);
 
-    csilk_json_t* rows = csilk_db_query_param_json(pool,
-                                                   "SELECT id, user_id, name, color, created_at "
-                                                   "FROM tags WHERE id=? AND user_id=?",
-                                                   (const char*[]){id_str, uid_str, NULL});
+    csilk_json_t* rows = csilk_db_query_param_json(
+        pool,
+        "SELECT id, user_id, name, color, created_at, COALESCE(updated_at, created_at) AS "
+        "updated_at FROM tags WHERE id=? AND user_id=?",
+        (const char*[]){id_str, uid_str, NULL});
 
     if (!rows || csilk_json_array_size(rows) == 0) {
         if (rows) {
@@ -109,16 +151,22 @@ mf_tag_repo_find_by_id(void* db_pool, int64_t user_id, int64_t id, mf_tag_t* out
     csilk_json_t* r = csilk_json_array_get(rows, 0);
     out->id = db_get_int(r, "id");
     out->user_id = db_get_int(r, "user_id");
-    strncpy(out->name,
-            csilk_json_get_string(r, "name") ? csilk_json_get_string(r, "name") : "",
-            sizeof(out->name) - 1);
-    strncpy(out->color,
-            csilk_json_get_string(r, "color") ? csilk_json_get_string(r, "color") : "",
-            sizeof(out->color) - 1);
-    strncpy(out->created_at,
-            csilk_json_get_string(r, "created_at") ? csilk_json_get_string(r, "created_at") : "",
-            sizeof(out->created_at) - 1);
-    out->updated_at[0] = '\0';
+    snprintf(out->name,
+             sizeof(out->name),
+             "%s",
+             csilk_json_get_string(r, "name") ? csilk_json_get_string(r, "name") : "");
+    snprintf(out->color,
+             sizeof(out->color),
+             "%s",
+             csilk_json_get_string(r, "color") ? csilk_json_get_string(r, "color") : "");
+    snprintf(out->created_at,
+             sizeof(out->created_at),
+             "%s",
+             csilk_json_get_string(r, "created_at") ? csilk_json_get_string(r, "created_at") : "");
+    snprintf(out->updated_at,
+             sizeof(out->updated_at),
+             "%s",
+             csilk_json_get_string(r, "updated_at") ? csilk_json_get_string(r, "updated_at") : "");
     csilk_json_free(rows);
     return 0;
 }
@@ -225,7 +273,8 @@ mf_tag_repo_update(void* db_pool, int64_t user_id, int64_t id, const char* name,
 
     csilk_json_t* res = csilk_db_query_param_json(
         pool,
-        "UPDATE tags SET name=?, color=? WHERE id=? AND user_id=? RETURNING id",
+        "UPDATE tags SET name=?, color=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? "
+        "RETURNING id",
         (const char*[]){n, c, id_str, uid_str, NULL});
 
     int ok = (res && csilk_json_array_size(res) > 0) ? 0 : 1;

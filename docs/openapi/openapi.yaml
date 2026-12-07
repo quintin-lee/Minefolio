@@ -73,6 +73,8 @@ tags:
   description: Endpoints registered in `report_controller.c`
 - name: Scheduler
   description: Endpoints registered in `scheduler_controller.c`
+- name: Sync
+  description: Endpoints registered in `sync_controller.c`
 - name: Tags
   description: Endpoints registered in `tag_controller.c`
 - name: Tasks
@@ -5470,6 +5472,43 @@ paths:
         '400': *id002
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /api/sync/tombstones:
+    get:
+      tags:
+      - Sync
+      operationId: listSyncTombstones
+      summary: List sync tombstones
+      description: Returns deleted record tombstones since the given timestamp for mobile incremental sync
+      parameters:
+      - $ref: '#/components/parameters/LedgerIdHeader'
+      - name: since
+        in: query
+        required: false
+        description: UTC ISO-8601 or SQL timestamp cursor
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Tombstone list and current server UTC timestamp
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/SyncTombstonesResponse'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /api/tags/suggestions:
     get:
       tags:
@@ -5836,6 +5875,13 @@ components:
       in: header
       required: false
       description: Client-generated UUID key (`sync:<table>:<uuid>`) preventing duplicate creates
+      schema:
+        type: string
+    IfMatchHeader:
+      name: If-Match
+      in: header
+      required: false
+      description: Optimistic concurrency timestamp token (`updated_at` of local record)
       schema:
         type: string
     PageParam:
@@ -7568,3 +7614,28 @@ components:
           type: string
         model:
           type: string
+    SyncTombstone:
+      type: object
+      required:
+      - table_name
+      - record_id
+      - deleted_at
+      properties:
+        table_name:
+          type: string
+        record_id:
+          type: integer
+        deleted_at:
+          type: string
+    SyncTombstonesResponse:
+      type: object
+      required:
+      - server_time
+      - tombstones
+      properties:
+        server_time:
+          type: string
+        tombstones:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncTombstone'

@@ -69,6 +69,7 @@ typedef struct query_tx_filter {
     const char* source_type;
     const char* start_date;
     const char* end_date;
+    const char* updated_since;
     int64_t     page;
     int64_t     page_size;
 } query_tx_filter_t;

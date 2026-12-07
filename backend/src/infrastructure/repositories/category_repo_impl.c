@@ -24,7 +24,8 @@ mf_category_repo_list(void*           db_pool,
             rows = csilk_db_query_param_json(
                 pool,
                 "SELECT c.id, c.name, c.parent_id, c.type, c.asset_type, c.currency, "
-                "c.icon, c.sort_order, c.created_at FROM categories c "
+                "c.icon, c.sort_order, c.created_at, COALESCE(c.updated_at, c.created_at) AS "
+                "updated_at FROM categories c "
                 "WHERE c.ledger_id=? AND (EXISTS (SELECT 1 FROM ledger_members lm WHERE "
                 "lm.ledger_id=c.ledger_id AND lm.user_id=?)) "
                 "AND c.type=? ORDER BY c.sort_order, c.name",
@@ -33,7 +34,8 @@ mf_category_repo_list(void*           db_pool,
             rows = csilk_db_query_param_json(
                 pool,
                 "SELECT c.id, c.name, c.parent_id, c.type, c.asset_type, c.currency, "
-                "c.icon, c.sort_order, c.created_at FROM categories c "
+                "c.icon, c.sort_order, c.created_at, COALESCE(c.updated_at, c.created_at) AS "
+                "updated_at FROM categories c "
                 "WHERE c.ledger_id=? AND (EXISTS (SELECT 1 FROM ledger_members lm WHERE "
                 "lm.ledger_id=c.ledger_id AND lm.user_id=?)) "
                 "ORDER BY c.sort_order, c.name",
@@ -44,14 +46,16 @@ mf_category_repo_list(void*           db_pool,
             rows = csilk_db_query_param_json(
                 pool,
                 "SELECT c.id, c.name, c.parent_id, c.type, c.asset_type, c.currency, "
-                "c.icon, c.sort_order, c.created_at FROM categories c "
+                "c.icon, c.sort_order, c.created_at, COALESCE(c.updated_at, c.created_at) AS "
+                "updated_at FROM categories c "
                 "WHERE c.user_id=? AND c.ledger_id=? AND c.type=? ORDER BY c.sort_order, c.name",
                 (const char*[]){uid_str, lid_str, type, NULL});
         } else {
             rows = csilk_db_query_param_json(
                 pool,
                 "SELECT c.id, c.name, c.parent_id, c.type, c.asset_type, c.currency, "
-                "c.icon, c.sort_order, c.created_at FROM categories c "
+                "c.icon, c.sort_order, c.created_at, COALESCE(c.updated_at, c.created_at) AS "
+                "updated_at FROM categories c "
                 "WHERE c.user_id=? AND c.ledger_id=? ORDER BY c.sort_order, c.name",
                 (const char*[]){uid_str, lid_str, NULL});
         }
@@ -97,6 +101,11 @@ mf_category_repo_list(void*           db_pool,
                  "%s",
                  csilk_json_get_string(r, "created_at") ? csilk_json_get_string(r, "created_at")
                                                         : "");
+        snprintf(list[i].updated_at,
+                 sizeof(list[i].updated_at),
+                 "%s",
+                 csilk_json_get_string(r, "updated_at") ? csilk_json_get_string(r, "updated_at")
+                                                        : "");
     }
     csilk_json_free(rows);
     *out_list = list;
@@ -123,7 +132,7 @@ mf_category_repo_children(void*           db_pool,
             pool,
             "SELECT c.id, c.name, c.parent_id, c.type, c.asset_type, c.currency, c.icon, "
             "c.sort_order, "
-            "c.created_at "
+            "c.created_at, COALESCE(c.updated_at, c.created_at) AS updated_at "
             "FROM categories c WHERE c.parent_id=? AND c.ledger_id=? AND (EXISTS (SELECT 1 FROM "
             "ledger_members lm WHERE lm.ledger_id=c.ledger_id AND lm.user_id=?)) "
             "ORDER BY c.sort_order, c.name",
@@ -133,7 +142,7 @@ mf_category_repo_children(void*           db_pool,
             pool,
             "SELECT c.id, c.name, c.parent_id, c.type, c.asset_type, c.currency, c.icon, "
             "c.sort_order, "
-            "c.created_at "
+            "c.created_at, COALESCE(c.updated_at, c.created_at) AS updated_at "
             "FROM categories c WHERE c.parent_id=? AND c.user_id=? AND c.ledger_id=? "
             "ORDER BY c.sort_order, c.name",
             (const char*[]){pid_str, uid_str, lid_str, NULL});
@@ -177,6 +186,11 @@ mf_category_repo_children(void*           db_pool,
                  sizeof(list[i].created_at),
                  "%s",
                  csilk_json_get_string(r, "created_at") ? csilk_json_get_string(r, "created_at")
+                                                        : "");
+        snprintf(list[i].updated_at,
+                 sizeof(list[i].updated_at),
+                 "%s",
+                 csilk_json_get_string(r, "updated_at") ? csilk_json_get_string(r, "updated_at")
                                                         : "");
     }
     csilk_json_free(rows);
@@ -282,7 +296,8 @@ mf_category_repo_update(
     snprintf(sort, sizeof(sort), "%d", cat->sort_order);
     csilk_json_t* res = csilk_db_query_param_json(
         (csilk_db_pool_t*)db_pool,
-        "UPDATE categories SET name=?, type=?, asset_type=?, currency=?, icon=?, sort_order=? "
+        "UPDATE categories SET name=?, type=?, asset_type=?, currency=?, icon=?, sort_order=?, "
+        "updated_at=CURRENT_TIMESTAMP "
         "WHERE id=? AND ( "
         "  (user_id=? AND ledger_id=?) OR "
         "  (ledger_id=? AND ledger_id > 0 AND EXISTS ( "

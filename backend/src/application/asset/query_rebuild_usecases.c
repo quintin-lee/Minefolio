@@ -291,15 +291,16 @@ asset_usecase_query(void*                       pool,
     if (!out_list || !out_total || !filter) {
         return -1;
     }
-    *out_list = asset_list((csilk_db_pool_t*)pool,
-                           filter->user_id,
-                           filter->caller_user_id,
-                           filter->ledger_id,
-                           filter->page,
-                           filter->page_size,
-                           filter->category_id,
-                           filter->account_id,
-                           out_total);
+    *out_list = asset_list_since((csilk_db_pool_t*)pool,
+                                 filter->user_id,
+                                 filter->caller_user_id,
+                                 filter->ledger_id,
+                                 filter->page,
+                                 filter->page_size,
+                                 filter->category_id,
+                                 filter->account_id,
+                                 filter->updated_since,
+                                 out_total);
     return (*out_list != NULL) ? 0 : -1;
 }
 

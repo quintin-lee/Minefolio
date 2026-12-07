@@ -516,6 +516,9 @@ add_dependencies(test_account_rbac copy_assets)
 add_minefolio_unit_test(test_tag_usecases tests/unit/test_tag_usecases.c)
 add_dependencies(test_tag_usecases copy_assets)
 
+add_minefolio_unit_test(test_sync_incremental tests/unit/test_sync_incremental.c)
+add_dependencies(test_sync_incremental copy_assets)
+
 add_minefolio_unit_test(test_insight_usecases tests/unit/test_insight_usecases.c)
 add_dependencies(test_insight_usecases copy_assets)
 

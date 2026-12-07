@@ -70,6 +70,7 @@ typedef struct query_asset_filter {
     int64_t     ledger_id;
     const char* category_id;
     int64_t     account_id;
+    const char* updated_since;
     int64_t     page;
     int64_t     page_size;
 } query_asset_filter_t;

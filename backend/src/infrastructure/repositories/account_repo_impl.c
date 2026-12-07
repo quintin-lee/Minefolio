@@ -1,5 +1,6 @@
 #include "infrastructure/repositories/account_repo_impl.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
+#include "infrastructure/repositories/sync_repo_impl.h"
 #include "common/db.h"
 #include "common/sql_builder.h"
 #include <stdio.h>
@@ -14,13 +15,14 @@ account_archived_literal(int archived)
 }
 
 csilk_json_t*
-account_list_paged(void*    pool,
-                   int64_t  user_id,
-                   int64_t  ledger_id,
-                   bool     include_archived,
-                   int64_t  page,
-                   int64_t  page_size,
-                   int64_t* total)
+account_list_paged_since(void*       pool,
+                         int64_t     user_id,
+                         int64_t     ledger_id,
+                         bool        include_archived,
+                         int64_t     page,
+                         int64_t     page_size,
+                         const char* updated_since,
+                         int64_t*    total)
 {
     csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
     if (page < 1) {
@@ -59,6 +61,8 @@ account_list_paged(void*    pool,
     if (!include_archived) {
         mf_sql_clause_append(&from_where, " AND NOT ac.archived");
     }
+    mf_sync_append_updated_since_clause(
+        &from_where, "COALESCE(ac.updated_at, ac.created_at)", updated_since);
     if (!mf_sql_clause_ok(&from_where)) {
         return NULL;
     }
@@ -105,6 +109,19 @@ account_list_paged(void*    pool,
     }
 
     return csilk_db_query_param_json(db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
+}
+
+csilk_json_t*
+account_list_paged(void*    pool,
+                   int64_t  user_id,
+                   int64_t  ledger_id,
+                   bool     include_archived,
+                   int64_t  page,
+                   int64_t  page_size,
+                   int64_t* total)
+{
+    return account_list_paged_since(
+        pool, user_id, ledger_id, include_archived, page, page_size, NULL, total);
 }
 
 csilk_json_t*

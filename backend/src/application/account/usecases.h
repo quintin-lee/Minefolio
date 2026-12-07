@@ -79,6 +79,16 @@ int account_usecase_query_paged(void*          pool,
                                 csilk_json_t** out_list,
                                 int64_t*       out_total);
 
+int account_usecase_query_paged_since(void*          pool,
+                                      int64_t        user_id,
+                                      int64_t        ledger_id,
+                                      int            include_archived,
+                                      int64_t        page,
+                                      int64_t        page_size,
+                                      const char*    updated_since,
+                                      csilk_json_t** out_list,
+                                      int64_t*       out_total);
+
 /**
  * @brief 幂等创建「默认账户」（懒种子钩子，对齐 category_usecase_seed_defaults）
  */

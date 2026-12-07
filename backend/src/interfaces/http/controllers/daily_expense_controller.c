@@ -6,6 +6,7 @@
 #include "interfaces/http/controllers/daily_expense_controller.h"
 #include "application/daily_expense/usecases.h"
 #include "application/daily_expense/commands.h"
+#include "application/sync/usecases.h"
 #include "domain/daily_expense/entity.h"
 #include "common/response.h"
 #include "common/ctx.h"
@@ -35,21 +36,23 @@ daily_expenses_list(csilk_ctx_t* c)
     const char* tag_ids = csilk_get_query(c, "tag_ids");
     const char* start = csilk_get_query(c, "start_date");
     const char* end = csilk_get_query(c, "end_date");
+    const char* updated_since = csilk_get_query(c, "updated_since");
 
     int64_t       total = 0;
     csilk_json_t* result = NULL;
-    int           rc = daily_expense_usecase_list(db_get_pool(),
-                                        user_id,
-                                        ledger_id,
-                                        page,
-                                        page_size,
-                                        type,
-                                        cat_id,
-                                        tag_ids,
-                                        start,
-                                        end,
-                                        &result,
-                                        &total);
+    int           rc = daily_expense_usecase_list_since(db_get_pool(),
+                                              user_id,
+                                              ledger_id,
+                                              page,
+                                              page_size,
+                                              type,
+                                              cat_id,
+                                              tag_ids,
+                                              start,
+                                              end,
+                                              updated_since,
+                                              &result,
+                                              &total);
     if (rc != 0 || !result) {
         respond_error(c, 500, "查询失败");
         return;
@@ -171,6 +174,19 @@ daily_expenses_update(csilk_ctx_t* c)
         return;
     }
 
+    csilk_json_t* conflict_data = NULL;
+    if (sync_usecase_check_optimistic_lock(db_get_pool(),
+                                           MF_IDEM_TABLE_DAILY_EXPENSES,
+                                           id,
+                                           user_id,
+                                           ledger_id,
+                                           csilk_get_header(c, "If-Match"),
+                                           &conflict_data) == 1) {
+        respond_error_key_data(
+            c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
+        return;
+    }
+
     csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
@@ -227,10 +243,24 @@ daily_expenses_delete(csilk_ctx_t* c)
         return;
     }
 
+    csilk_json_t* conflict_data = NULL;
+    if (sync_usecase_check_optimistic_lock(db_get_pool(),
+                                           MF_IDEM_TABLE_DAILY_EXPENSES,
+                                           id,
+                                           user_id,
+                                           ledger_id,
+                                           csilk_get_header(c, "If-Match"),
+                                           &conflict_data) == 1) {
+        respond_error_key_data(
+            c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
+        return;
+    }
+
     daily_expense_usecase_result_t res = {0};
     int rc = daily_expense_usecase_delete(db_get_pool(), user_id, ledger_id, id, &res);
 
     if (rc == 0 && res.code == 0) {
+        sync_usecase_record_tombstone(db_get_pool(), user_id, ledger_id, "daily_expenses", id);
         respond_ok_null(c);
     } else if (res.code == 1003) {
         respond_not_found(c);

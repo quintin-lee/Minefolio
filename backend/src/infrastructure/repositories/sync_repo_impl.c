@@ -1,0 +1,360 @@
+/**
+ * @file sync_repo_impl.c
+ * @brief 离线增量同步与乐观锁并发检查仓储实现
+ */
+
+#include "infrastructure/repositories/sync_repo_impl.h"
+#include "common/db.h"
+#include "common/sql_builder.h"
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+static bool
+is_digit_span(const char* s, size_t n)
+{
+    for (size_t i = 0; i < n; i++) {
+        if (!isdigit((unsigned char)s[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+int
+mf_sync_normalize_ts(const char* raw, char* out, size_t cap)
+{
+    if (!raw || !out || cap < 20) {
+        return -1;
+    }
+    const char* p = raw;
+    while (*p && isspace((unsigned char)*p)) {
+        p++;
+    }
+    if ((p[0] == 'W' || p[0] == 'w') && p[1] == '/') {
+        p += 2;
+    }
+    while (*p == '"' || isspace((unsigned char)*p)) {
+        p++;
+    }
+    /* 格式至少需要 YYYY-MM-DD HH:MM:SS (19 字符) */
+    if (strlen(p) < 19) {
+        return -1;
+    }
+    if (!is_digit_span(p, 4) || p[4] != '-' || !is_digit_span(p + 5, 2) || p[7] != '-' ||
+        !(p[10] == ' ' || p[10] == 'T' || p[10] == 't') || !is_digit_span(p + 11, 2) ||
+        p[13] != ':' || !is_digit_span(p + 14, 2) || p[16] != ':' || !is_digit_span(p + 17, 2)) {
+        return -1;
+    }
+
+    int yr = (p[0] - '0') * 1000 + (p[1] - '0') * 100 + (p[2] - '0') * 10 + (p[3] - '0');
+    int mo = (p[5] - '0') * 10 + (p[6] - '0');
+    int dy = (p[8] - '0') * 10 + (p[9] - '0');
+    int hr = (p[11] - '0') * 10 + (p[12] - '0');
+    int mn = (p[14] - '0') * 10 + (p[15] - '0');
+    int sc = (p[17] - '0') * 10 + (p[18] - '0');
+    if (yr < 1970 || mo < 1 || mo > 12 || dy < 1 || dy > 31 || hr > 23 || mn > 59 || sc > 59) {
+        return -1;
+    }
+
+    /* 检查尾部（仅允许可选小数秒、可选 Z/+00:00/-00:00、闭合引号及空白） */
+    const char* tail = p + 19;
+    if (*tail == '.') {
+        tail++;
+        if (!isdigit((unsigned char)*tail)) {
+            return -1;
+        }
+        while (isdigit((unsigned char)*tail)) {
+            tail++;
+        }
+    }
+    if (*tail == 'Z' || *tail == 'z') {
+        tail++;
+    } else if ((*tail == '+' || *tail == '-') && strlen(tail) >= 3 &&
+               is_digit_span(tail + 1, 2)) {
+        /* 仅支持 +00:00 / +0000 或无偏置；若携带非零时区偏置拒绝以免误比 */
+        if (tail[1] != '0' || tail[2] != '0') {
+            return -1;
+        }
+        tail += 3;
+        if (*tail == ':') {
+            tail++;
+        }
+        if (is_digit_span(tail, 2)) {
+            if (tail[0] != '0' || tail[1] != '0') {
+                return -1;
+            }
+            tail += 2;
+        }
+    }
+    while (*tail == '"' || isspace((unsigned char)*tail)) {
+        tail++;
+    }
+    if (*tail != '\0') {
+        return -1;
+    }
+
+    snprintf(out, cap, "%04d-%02d-%02d %02d:%02d:%02d", yr, mo, dy, hr, mn, sc);
+    return 0;
+}
+
+void
+mf_sync_utc_now(char* out, size_t cap)
+{
+    if (!out || cap < 20) {
+        return;
+    }
+    time_t    now = time(NULL);
+    struct tm tm_utc;
+    gmtime_r(&now, &tm_utc);
+    snprintf(out,
+             cap,
+             "%04d-%02d-%02d %02d:%02d:%02d",
+             tm_utc.tm_year + 1900,
+             tm_utc.tm_mon + 1,
+             tm_utc.tm_mday,
+             tm_utc.tm_hour,
+             tm_utc.tm_min,
+             tm_utc.tm_sec);
+}
+
+void
+mf_sync_append_updated_since_builder(mf_sql_builder_t* qb, const char* expr, const char* since)
+{
+    char norm[32] = {0};
+    if (!qb || !expr || mf_sync_normalize_ts(since, norm, sizeof(norm)) != 0) {
+        return;
+    }
+    mf_sql_appendf(qb,
+                   db_is_postgres() ? " AND %s >= CAST(? AS TIMESTAMP)" : " AND %s >= ?",
+                   expr);
+    mf_sql_bind_str_copy(qb, norm);
+}
+
+void
+mf_sync_append_updated_since_clause(mf_sql_clause_t* clause, const char* expr, const char* since)
+{
+    char norm[32] = {0};
+    if (!clause || !expr || mf_sync_normalize_ts(since, norm, sizeof(norm)) != 0) {
+        return;
+    }
+    mf_sql_clause_appendf(clause,
+                          db_is_postgres() ? " AND %s >= CAST(? AS TIMESTAMP)" : " AND %s >= ?",
+                          expr);
+    mf_sql_clause_bind_str_copy(clause, norm);
+}
+
+static const char*
+sync_table_name(mf_idem_table_t table)
+{
+    switch (table) {
+    case MF_IDEM_TABLE_ACCOUNTS:
+        return "accounts";
+    case MF_IDEM_TABLE_ASSETS:
+        return "assets";
+    case MF_IDEM_TABLE_CATEGORIES:
+        return "categories";
+    case MF_IDEM_TABLE_TAGS:
+        return "tags";
+    case MF_IDEM_TABLE_TRANSACTIONS:
+        return "transactions";
+    case MF_IDEM_TABLE_DAILY_EXPENSES:
+        return "daily_expenses";
+    default:
+        return NULL;
+    }
+}
+
+int
+mf_sync_check_expected_updated_at(void*           pool,
+                                  mf_idem_table_t table,
+                                  int64_t         record_id,
+                                  int64_t         user_id,
+                                  int64_t         ledger_id,
+                                  const char*     expected_ts,
+                                  csilk_json_t**  out_remote_payload,
+                                  char*           out_server_ts,
+                                  size_t          server_ts_cap)
+{
+    if (out_remote_payload) {
+        *out_remote_payload = NULL;
+    }
+    if (out_server_ts && server_ts_cap > 0) {
+        out_server_ts[0] = '\0';
+    }
+    if (!pool || record_id <= 0 || user_id <= 0 || !expected_ts || !expected_ts[0]) {
+        return 0;
+    }
+
+    char expected_norm[32] = {0};
+    if (mf_sync_normalize_ts(expected_ts, expected_norm, sizeof(expected_norm)) != 0) {
+        return 0;
+    }
+
+    const char* tname = sync_table_name(table);
+    if (!tname) {
+        return -1;
+    }
+
+    char             sql_buf[768];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql_buf, sizeof(sql_buf));
+    if (table == MF_IDEM_TABLE_TAGS) {
+        mf_sql_appendf(&qb, "SELECT * FROM %s WHERE id=? AND user_id=? LIMIT 1", tname);
+        mf_sql_bind_i64(&qb, record_id);
+        mf_sql_bind_i64(&qb, user_id);
+    } else {
+        mf_sql_appendf(&qb,
+                       "SELECT * FROM %s WHERE id=? AND (user_id=? OR (ledger_id > 0 AND "
+                       "(ledger_id=? OR EXISTS (SELECT 1 FROM ledger_members lm WHERE "
+                       "lm.ledger_id=%s.ledger_id AND lm.user_id=?)))) LIMIT 1",
+                       tname,
+                       tname);
+        mf_sql_bind_i64(&qb, record_id);
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, ledger_id);
+        mf_sql_bind_i64(&qb, user_id);
+    }
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
+
+    csilk_json_t* rows =
+        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    if (!rows || !csilk_json_is_array(rows) || csilk_json_array_size(rows) == 0) {
+        if (rows) {
+            csilk_json_free(rows);
+        }
+        return 0;
+    }
+
+    csilk_json_t* row = csilk_json_array_get(rows, 0);
+    const char*   raw_server_ts = csilk_json_get_string(row, "updated_at");
+    if (!raw_server_ts || !raw_server_ts[0]) {
+        raw_server_ts = csilk_json_get_string(row, "created_at");
+    }
+
+    char server_norm[32] = {0};
+    if (mf_sync_normalize_ts(raw_server_ts, server_norm, sizeof(server_norm)) != 0) {
+        csilk_json_free(rows);
+        return 0;
+    }
+
+    if (strcmp(expected_norm, server_norm) == 0) {
+        csilk_json_free(rows);
+        return 0;
+    }
+
+    if (out_server_ts && server_ts_cap > 0) {
+        snprintf(out_server_ts, server_ts_cap, "%s", server_norm);
+    }
+    if (out_remote_payload) {
+        char* serialized = csilk_json_serialize(row, NULL);
+        if (serialized) {
+            *out_remote_payload = csilk_json_parse(serialized);
+            free(serialized);
+        }
+    }
+    csilk_json_free(rows);
+    return 1;
+}
+
+int
+mf_sync_record_tombstone(
+    void* pool, int64_t user_id, int64_t ledger_id, const char* table_name, int64_t record_id)
+{
+    if (!pool || user_id <= 0 || !table_name || !table_name[0] || record_id <= 0) {
+        return -1;
+    }
+    char             sql_buf[256];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql_buf, sizeof(sql_buf));
+    mf_sql_append(&qb,
+                  "INSERT INTO sync_tombstones (user_id, ledger_id, table_name, record_id) "
+                  "VALUES (?, ?, ?, ?)");
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, ledger_id > 0 ? ledger_id : 0);
+    mf_sql_bind_str(&qb, table_name);
+    mf_sql_bind_i64(&qb, record_id);
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
+    return csilk_db_exec_param((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+}
+
+int
+mf_sync_list_tombstones(void*          pool,
+                        int64_t        user_id,
+                        int64_t        ledger_id,
+                        const char*    since_ts,
+                        int64_t        limit,
+                        csilk_json_t** out_list)
+{
+    if (!out_list) {
+        return -1;
+    }
+    *out_list = NULL;
+    if (!pool || user_id <= 0) {
+        return -1;
+    }
+
+    char since_norm[32] = {0};
+    if (mf_sync_normalize_ts(since_ts, since_norm, sizeof(since_norm)) != 0) {
+        snprintf(since_norm, sizeof(since_norm), "1970-01-01 00:00:00");
+    }
+    if (limit <= 0 || limit > 2000) {
+        limit = 1000;
+    }
+
+    char             sql_buf[640];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql_buf, sizeof(sql_buf));
+    mf_sql_append(
+        &qb,
+        "SELECT st.table_name, st.record_id, st.deleted_at FROM sync_tombstones st WHERE ");
+    mf_sql_append(&qb, db_is_postgres() ? "st.deleted_at >= CAST(? AS TIMESTAMP)" : "st.deleted_at >= ?");
+    mf_sql_bind_str(&qb, since_norm);
+    if (ledger_id > 0) {
+        mf_sql_append(&qb,
+                      " AND ((st.ledger_id = ? AND EXISTS (SELECT 1 FROM ledger_members lm WHERE "
+                      "lm.ledger_id = st.ledger_id AND lm.user_id = ?)) "
+                      "OR (st.ledger_id = 0 AND st.user_id = ?))");
+        mf_sql_bind_i64(&qb, ledger_id);
+        mf_sql_bind_i64(&qb, user_id);
+        mf_sql_bind_i64(&qb, user_id);
+    } else {
+        mf_sql_append(&qb, " AND st.user_id = ?");
+        mf_sql_bind_i64(&qb, user_id);
+    }
+    mf_sql_append(&qb, " ORDER BY st.deleted_at ASC, st.id ASC LIMIT ?");
+    mf_sql_bind_i64(&qb, limit);
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
+
+    csilk_json_t* rows =
+        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    if (!rows) {
+        *out_list = csilk_json_array();
+        return 0;
+    }
+
+    csilk_json_t* arr = csilk_json_array();
+    size_t        n = csilk_json_array_size(rows);
+    for (size_t i = 0; i < n; i++) {
+        csilk_json_t* r = csilk_json_array_get(rows, i);
+        const char*   tname = csilk_json_get_string(r, "table_name");
+        int64_t       rec_id = db_get_int(r, "record_id");
+        const char*   del_at = csilk_json_get_string(r, "deleted_at");
+        csilk_json_t* obj = csilk_json_object();
+        csilk_json_add_string(obj, "table_name", tname ? tname : "");
+        csilk_json_add_int(obj, "record_id", rec_id);
+        csilk_json_add_string(obj, "deleted_at", del_at ? del_at : "");
+        csilk_json_add_item(arr, obj);
+    }
+    csilk_json_free(rows);
+    *out_list = arr;
+    return 0;
+}

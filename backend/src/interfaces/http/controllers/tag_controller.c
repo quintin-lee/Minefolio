@@ -1,4 +1,5 @@
 #include "interfaces/http/controllers/tag_controller.h"
+#include "application/sync/usecases.h"
 #include "application/tag/usecases.h"
 #include "application/tag/commands.h"
 #include "domain/tag/entity.h"
@@ -40,6 +41,7 @@ api_tags_list(csilk_ctx_t* c)
         csilk_json_add_string(obj, "name", tag.name);
         csilk_json_add_string(obj, "color", tag.color);
         csilk_json_add_string(obj, "created_at", tag.created_at);
+        csilk_json_add_string(obj, "updated_at", tag.updated_at);
         respond_ok(c, obj);
         return;
     }
@@ -48,10 +50,12 @@ api_tags_list(csilk_ctx_t* c)
     int64_t page = 1;
     int64_t page_size = 20;
     parse_page_params(c, &page, &page_size);
+    const char* updated_since = csilk_get_query(c, "updated_since");
 
     csilk_json_t* list = NULL;
     int64_t       total = 0;
-    if (tag_usecase_list_paged(db_get_pool(), user_id, page, page_size, &list, &total) != 0) {
+    if (tag_usecase_list_paged_since(
+            db_get_pool(), user_id, page, page_size, updated_since, &list, &total) != 0) {
         respond_error(c, 500, "查询标签列表失败");
         return;
     }
@@ -108,6 +112,19 @@ api_tags_update(csilk_ctx_t* c)
         return;
     }
 
+    csilk_json_t* conflict_data = NULL;
+    if (sync_usecase_check_optimistic_lock(db_get_pool(),
+                                           MF_IDEM_TABLE_TAGS,
+                                           tag_id,
+                                           user_id,
+                                           0,
+                                           csilk_get_header(c, "If-Match"),
+                                           &conflict_data) == 1) {
+        respond_error_key_data(
+            c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
+        return;
+    }
+
     csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
@@ -149,6 +166,19 @@ api_tags_delete(csilk_ctx_t* c)
         return;
     }
 
+    csilk_json_t* conflict_data = NULL;
+    if (sync_usecase_check_optimistic_lock(db_get_pool(),
+                                           MF_IDEM_TABLE_TAGS,
+                                           tag_id,
+                                           user_id,
+                                           0,
+                                           csilk_get_header(c, "If-Match"),
+                                           &conflict_data) == 1) {
+        respond_error_key_data(
+            c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
+        return;
+    }
+
     delete_tag_cmd_t cmd = {
         .user_id = user_id,
         .tag_id = tag_id,
@@ -158,6 +188,7 @@ api_tags_delete(csilk_ctx_t* c)
     int                  rc = tag_usecase_delete(db_get_pool(), &cmd, &res);
 
     if (rc == 0 && res.code == 0) {
+        sync_usecase_record_tombstone(db_get_pool(), user_id, 0, "tags", tag_id);
         respond_ok_null(c);
     } else if (res.code == 1003) {
         respond_not_found(c);

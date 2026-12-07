@@ -41,6 +41,7 @@
 #include "interfaces/http/controllers/report_controller.h"
 #include "interfaces/http/controllers/scheduler_controller.h"
 #include "interfaces/http/controllers/skill_controller.h"
+#include "interfaces/http/controllers/sync_controller.h"
 #include "interfaces/http/controllers/tag_controller.h"
 #include "interfaces/http/controllers/task_controller.h"
 #include "interfaces/http/controllers/transaction_controller.h"
@@ -432,6 +433,7 @@ register_all_routes(csilk_app_t* app)
     register_insight_routes(app);
     register_ai_memory_routes(app);
     register_notification_routes(app);
+    register_sync_routes(app);
     csilk_admin_serve_secure(app, "/csilk-admin", jwt_admin_middleware_wrapper);
 }
 

@@ -6,17 +6,19 @@
 #include <string.h>
 
 int
-tag_usecase_list_paged(void*          pool,
-                       int64_t        user_id,
-                       int64_t        page,
-                       int64_t        page_size,
-                       csilk_json_t** out_list,
-                       int64_t*       out_total)
+tag_usecase_list_paged_since(void*          pool,
+                             int64_t        user_id,
+                             int64_t        page,
+                             int64_t        page_size,
+                             const char*    updated_since,
+                             csilk_json_t** out_list,
+                             int64_t*       out_total)
 {
     mf_tag_t* tags = NULL;
     size_t    count = 0;
     int64_t   total = 0;
-    if (mf_tag_repo_list_paged(pool, user_id, page, page_size, &tags, &count, &total) != 0) {
+    if (mf_tag_repo_list_paged_since(
+            pool, user_id, page, page_size, updated_since, &tags, &count, &total) != 0) {
         return -1;
     }
     csilk_json_t* arr = csilk_json_array();
@@ -26,6 +28,7 @@ tag_usecase_list_paged(void*          pool,
         csilk_json_add_string(obj, "name", tags[i].name);
         csilk_json_add_string(obj, "color", tags[i].color);
         csilk_json_add_string(obj, "created_at", tags[i].created_at);
+        csilk_json_add_string(obj, "updated_at", tags[i].updated_at);
         csilk_json_add_item(arr, obj);
     }
     mf_tag_repo_free_list(tags, count);
@@ -34,6 +37,17 @@ tag_usecase_list_paged(void*          pool,
         *out_total = total;
     }
     return 0;
+}
+
+int
+tag_usecase_list_paged(void*          pool,
+                       int64_t        user_id,
+                       int64_t        page,
+                       int64_t        page_size,
+                       csilk_json_t** out_list,
+                       int64_t*       out_total)
+{
+    return tag_usecase_list_paged_since(pool, user_id, page, page_size, NULL, out_list, out_total);
 }
 
 int

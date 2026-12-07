@@ -541,14 +541,15 @@ account_usecase_archive(
 }
 
 int
-account_usecase_query_paged(void*          pool,
-                            int64_t        user_id,
-                            int64_t        ledger_id,
-                            int            include_archived,
-                            int64_t        page,
-                            int64_t        page_size,
-                            csilk_json_t** out_list,
-                            int64_t*       out_total)
+account_usecase_query_paged_since(void*          pool,
+                                  int64_t        user_id,
+                                  int64_t        ledger_id,
+                                  int            include_archived,
+                                  int64_t        page,
+                                  int64_t        page_size,
+                                  const char*    updated_since,
+                                  csilk_json_t** out_list,
+                                  int64_t*       out_total)
 {
     csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
     if (ledger_id <= 0) {
@@ -559,8 +560,14 @@ account_usecase_query_paged(void*          pool,
     ledger_get_user_role(db_pool, ledger_id, user_id, role, sizeof(role));
 
     int64_t       total = 0;
-    csilk_json_t* raw_rows = account_list_paged(
-        db_pool, user_id, ledger_id, include_archived != 0, page, page_size, &total);
+    csilk_json_t* raw_rows = account_list_paged_since(db_pool,
+                                                      user_id,
+                                                      ledger_id,
+                                                      include_archived != 0,
+                                                      page,
+                                                      page_size,
+                                                      updated_since,
+                                                      &total);
     if (!raw_rows) {
         *out_list = csilk_json_array();
         if (out_total) {
@@ -584,6 +591,20 @@ account_usecase_query_paged(void*          pool,
         *out_total = total;
     }
     return 0;
+}
+
+int
+account_usecase_query_paged(void*          pool,
+                            int64_t        user_id,
+                            int64_t        ledger_id,
+                            int            include_archived,
+                            int64_t        page,
+                            int64_t        page_size,
+                            csilk_json_t** out_list,
+                            int64_t*       out_total)
+{
+    return account_usecase_query_paged_since(
+        pool, user_id, ledger_id, include_archived, page, page_size, NULL, out_list, out_total);
 }
 
 int

@@ -101,6 +101,36 @@ process_tags(void* pool, int64_t user_id, int64_t expense_id, const csilk_json_t
 /* ===== Use case implementations ===== */
 
 int
+daily_expense_usecase_list_since(void*          pool,
+                                 int64_t        user_id,
+                                 int64_t        ledger_id,
+                                 int64_t        page,
+                                 int64_t        page_size,
+                                 const char*    expense_type,
+                                 const char*    category_id,
+                                 const char*    tag_ids,
+                                 const char*    start_date,
+                                 const char*    end_date,
+                                 const char*    updated_since,
+                                 csilk_json_t** out_json,
+                                 int64_t*       out_total)
+{
+    return mf_daily_expense_repo_list_since(pool,
+                                            user_id,
+                                            ledger_id,
+                                            page,
+                                            page_size,
+                                            expense_type,
+                                            category_id,
+                                            tag_ids,
+                                            start_date,
+                                            end_date,
+                                            updated_since,
+                                            out_json,
+                                            out_total);
+}
+
+int
 daily_expense_usecase_list(void*          pool,
                            int64_t        user_id,
                            int64_t        ledger_id,

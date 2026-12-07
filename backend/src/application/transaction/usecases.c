@@ -627,18 +627,19 @@ tx_usecase_query(void* pool, const query_tx_filter_t* filter, tx_usecase_result_
     }
 
     int64_t       total = 0;
-    csilk_json_t* list = tx_list((csilk_db_pool_t*)pool,
-                                 filter->user_id,
-                                 filter->ledger_id,
-                                 filter->page,
-                                 filter->page_size,
-                                 aid_ptr,
-                                 cid_ptr,
-                                 filter->type,
-                                 filter->source_type,
-                                 filter->start_date,
-                                 filter->end_date,
-                                 &total);
+    csilk_json_t* list = tx_list_since((csilk_db_pool_t*)pool,
+                                       filter->user_id,
+                                       filter->ledger_id,
+                                       filter->page,
+                                       filter->page_size,
+                                       aid_ptr,
+                                       cid_ptr,
+                                       filter->type,
+                                       filter->source_type,
+                                       filter->start_date,
+                                       filter->end_date,
+                                       filter->updated_since,
+                                       &total);
 
     out_res->code = 0;
     out_res->total = total;

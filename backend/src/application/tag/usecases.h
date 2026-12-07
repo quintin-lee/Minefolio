@@ -22,6 +22,14 @@ int tag_usecase_list_paged(void*          pool,
                            csilk_json_t** out_list,
                            int64_t*       out_total);
 
+int tag_usecase_list_paged_since(void*          pool,
+                                 int64_t        user_id,
+                                 int64_t        page,
+                                 int64_t        page_size,
+                                 const char*    updated_since,
+                                 csilk_json_t** out_list,
+                                 int64_t*       out_total);
+
 /**
  * @brief 按前缀搜索标签自动补全建议
  */

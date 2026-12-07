@@ -2,6 +2,7 @@
 #include "application/category/usecases.h"
 #include "application/account/usecases.h"
 #include "application/category/commands.h"
+#include "application/sync/usecases.h"
 #include "domain/category/entity.h"
 #include "common/response.h"
 #include "common/ctx.h"
@@ -124,6 +125,8 @@ emit_cat_node_json(yyjson_mut_doc*      doc,
     }
     yyjson_mut_obj_add_strcpy(doc, obj, "icon", r->icon);
     yyjson_mut_obj_add_int(doc, obj, "sort_order", r->sort_order);
+    yyjson_mut_obj_add_strcpy(doc, obj, "created_at", r->created_at);
+    yyjson_mut_obj_add_strcpy(doc, obj, "updated_at", r->updated_at);
 
     if (depth < 64) {
         yyjson_mut_val* ch_arr = NULL;
@@ -325,6 +328,28 @@ fnv1a_hash64(const void* data, size_t len)
     return h;
 }
 
+static size_t
+filter_categories_since(mf_category_t* rows, size_t n, const char* updated_since)
+{
+    char since_norm[32] = {0};
+    if (!rows || n == 0 || sync_usecase_normalize_ts(updated_since, since_norm, sizeof(since_norm)) != 0) {
+        return n;
+    }
+    size_t kept = 0;
+    for (size_t i = 0; i < n; i++) {
+        char        row_norm[32] = {0};
+        const char* ts = rows[i].updated_at[0] ? rows[i].updated_at : rows[i].created_at;
+        if (sync_usecase_normalize_ts(ts, row_norm, sizeof(row_norm)) == 0 &&
+            strcmp(row_norm, since_norm) >= 0) {
+            if (kept != i) {
+                rows[kept] = rows[i];
+            }
+            kept++;
+        }
+    }
+    return kept;
+}
+
 static void
 send_categories_tree_response(csilk_ctx_t*         c,
                               const mf_category_t* rows,
@@ -374,6 +399,7 @@ api_categories_list(csilk_ctx_t* c)
     account_usecase_seed_default(db_get_pool(), user_id, ledger_id);
     const char* type_query = csilk_get_query(c, "type");
     const char* keyword = csilk_get_query(c, "keyword");
+    const char* updated_since = csilk_get_query(c, "updated_since");
     int64_t     page = 1;
     int64_t     page_size = 20;
     parse_page_params(c, &page, &page_size);
@@ -419,6 +445,7 @@ api_categories_list(csilk_ctx_t* c)
             }
             tok = strtok_r(NULL, ",", &saveptr);
         }
+        merged_n = filter_categories_since(merged, merged_n, updated_since);
         send_categories_tree_response(c, merged, merged_n, keyword, page, page_size);
         free(merged);
         return;
@@ -431,6 +458,7 @@ api_categories_list(csilk_ctx_t* c)
         respond_error(c, 500, "查询分类列表失败");
         return;
     }
+    count = filter_categories_since(list, count, updated_since);
     send_categories_tree_response(c, list, count, keyword, page, page_size);
     category_usecase_free_list(list, count);
 }
@@ -495,6 +523,18 @@ api_categories_update(csilk_ctx_t* c)
         respond_bad_request(c, "缺少或无效的 id");
         return;
     }
+    csilk_json_t* conflict_data = NULL;
+    if (sync_usecase_check_optimistic_lock(db_get_pool(),
+                                           MF_IDEM_TABLE_CATEGORIES,
+                                           cid,
+                                           user_id,
+                                           ledger_id,
+                                           csilk_get_header(c, "If-Match"),
+                                           &conflict_data) == 1) {
+        respond_error_key_data(
+            c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
+        return;
+    }
     csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
@@ -540,6 +580,18 @@ api_categories_delete(csilk_ctx_t* c)
         respond_bad_request(c, "缺少或无效的 id");
         return;
     }
+    csilk_json_t* conflict_data = NULL;
+    if (sync_usecase_check_optimistic_lock(db_get_pool(),
+                                           MF_IDEM_TABLE_CATEGORIES,
+                                           cid,
+                                           user_id,
+                                           ledger_id,
+                                           csilk_get_header(c, "If-Match"),
+                                           &conflict_data) == 1) {
+        respond_error_key_data(
+            c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
+        return;
+    }
     delete_category_cmd_t cmd = {
         .user_id = user_id,
         .ledger_id = ledger_id,
@@ -548,6 +600,7 @@ api_categories_delete(csilk_ctx_t* c)
     category_usecase_result_t res = {0};
     int                       rc = category_usecase_delete(db_get_pool(), &cmd, &res);
     if (rc == 0 && res.code == 0) {
+        sync_usecase_record_tombstone(db_get_pool(), user_id, ledger_id, "categories", cid);
         respond_ok_null(c);
     } else if (res.code == 1003) {
         respond_not_found(c);

@@ -2,6 +2,7 @@
 #include "application/asset/commands.h"
 #include "application/asset/dtos.h"
 #include "application/asset/usecases.h"
+#include "application/sync/usecases.h"
 #include "application/task/async_task_manager.h"
 #include "common/ctx.h"
 #include "common/db.h"
@@ -36,6 +37,7 @@ api_assets_list(csilk_ctx_t* c)
         .ledger_id = ledger_id,
         .category_id = csilk_get_query(c, "category_id"),
         .account_id = parse_query_int_strict(csilk_get_query(c, "account_id"), 0),
+        .updated_since = csilk_get_query(c, "updated_since"),
         .page = page,
         .page_size = page_size,
     };
@@ -132,6 +134,19 @@ api_assets_update(csilk_ctx_t* c)
         return;
     }
 
+    csilk_json_t* conflict_data = NULL;
+    if (sync_usecase_check_optimistic_lock(db_get_pool(),
+                                           MF_IDEM_TABLE_ASSETS,
+                                           aid,
+                                           user_id,
+                                           ledger_id,
+                                           csilk_get_header(c, "If-Match"),
+                                           &conflict_data) == 1) {
+        respond_error_key_data(
+            c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
+        return;
+    }
+
     csilk_json_t* body = mf_bind_json(c);
     if (!body) {
         respond_bad_request(c, "请求体必须为 JSON");
@@ -204,6 +219,19 @@ api_assets_delete(csilk_ctx_t* c)
         return;
     }
 
+    csilk_json_t* conflict_data = NULL;
+    if (sync_usecase_check_optimistic_lock(db_get_pool(),
+                                           MF_IDEM_TABLE_ASSETS,
+                                           aid,
+                                           user_id,
+                                           ledger_id,
+                                           csilk_get_header(c, "If-Match"),
+                                           &conflict_data) == 1) {
+        respond_error_key_data(
+            c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
+        return;
+    }
+
     delete_asset_cmd_t cmd = {
         .user_id = user_id,
         .id = aid,
@@ -213,6 +241,7 @@ api_assets_delete(csilk_ctx_t* c)
     int                    rc = asset_usecase_delete(db_get_pool(), &cmd, &res);
 
     if (rc == 0 && res.code == 0) {
+        sync_usecase_record_tombstone(db_get_pool(), user_id, ledger_id, "assets", aid);
         respond_ok_null(c);
     } else if (res.code == 1003) {
         respond_not_found(c);
