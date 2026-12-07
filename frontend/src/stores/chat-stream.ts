@@ -32,6 +32,15 @@ export function formatStreamError(err: unknown, fallback: string): string {
   return fallback
 }
 
+function isAbortError(err: unknown): boolean {
+  return Boolean(
+    err &&
+    typeof err === 'object' &&
+    'name' in err &&
+    (err as { name?: unknown }).name === 'AbortError',
+  )
+}
+
 export interface ChatStreamContext {
   sessions: Ref<AiSession[]>
   currentSessionId: Ref<number | null>
@@ -176,8 +185,8 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
       if (onComplete) {
         await onComplete()
       }
-    } catch (err: any) {
-      if (err?.name !== 'AbortError') {
+    } catch (err: unknown) {
+      if (!isAbortError(err)) {
         writer.flushNow()
         assistantMsg.error = formatStreamError(err, '请求发生异常')
       }
@@ -486,8 +495,8 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
         })
       }
       await refreshSessionTitle(originSessionId)
-    } catch (err: any) {
-      if (err?.name === 'AbortError') {
+    } catch (err: unknown) {
+      if (isAbortError(err)) {
         wfState.status = 'cancelled'
       } else {
         wfState.status = 'error'

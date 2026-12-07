@@ -67,8 +67,13 @@ function nextLocalId(table: string): number {
  * @param err 捕获的异常对象
  * @returns 是否为鉴权异常
  */
-function isAuthError(err: any): boolean {
-  return err?.response?.data?.code === 1001
+function isAuthError(err: unknown): boolean {
+  return (err as { response?: { data?: { code?: unknown } } } | null)?.response?.data?.code === 1001
+}
+
+export type OfflineRequestResult<T = Record<string, unknown>> = T & {
+  offline?: boolean
+  id?: number
 }
 
 /**
@@ -104,11 +109,11 @@ function enqueueOfflineWrite(
   return { offline: true, id: recordId }
 }
 
-export async function offlineRequest(
+export async function offlineRequest<T = Record<string, unknown>>(
   method: 'get' | 'post' | 'put' | 'delete',
   url: string,
   data?: Record<string, unknown>,
-): Promise<any> {
+): Promise<OfflineRequestResult<T>> {
   const table = tableNameFromUrl(url)
   if (table) {
     const id = extractId(url)
@@ -116,28 +121,40 @@ export async function offlineRequest(
       method === 'post' ? 'create' : method === 'put' ? 'update' : 'delete'
     const idempotencyKey = operation === 'create' ? generateSyncIdempotencyKey(table) : undefined
     if (method !== 'get' && typeof navigator !== 'undefined' && navigator.onLine === false) {
-      return enqueueOfflineWrite(table, id, operation, data, idempotencyKey)
+      return enqueueOfflineWrite(
+        table,
+        id,
+        operation,
+        data,
+        idempotencyKey,
+      ) as OfflineRequestResult<T>
     }
     try {
-      const res = await http.request<unknown>({
+      const res = await http.request<T>({
         method,
         url,
         data,
         ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
       })
-      return res
-    } catch (err: any) {
+      return res as OfflineRequestResult<T>
+    } catch (err: unknown) {
       if (isAuthError(err)) {
         await useAuthStore().logout?.({ skipServer: true })
         throw err
       }
       // 仅对网络故障下的写操作做离线落库；读操作与服务端响应错误(4xx/5xx/业务码)直接抛出
       if (method === 'get' || !isNetworkError(err)) throw err
-      return enqueueOfflineWrite(table, id, operation, data, idempotencyKey)
+      return enqueueOfflineWrite(
+        table,
+        id,
+        operation,
+        data,
+        idempotencyKey,
+      ) as OfflineRequestResult<T>
     }
   }
   // 非业务表请求（如 summary、reports）→ 直接透传
-  return http.request<unknown>({ method, url, data })
+  return (await http.request<T>({ method, url, data })) as OfflineRequestResult<T>
 }
 
 /**
@@ -145,11 +162,13 @@ export async function offlineRequest(
  */
 export const offlineApi = {
   /** 发送 GET 请求 */
-  get: (url: string) => offlineRequest('get', url),
+  get: <T = Record<string, unknown>>(url: string) => offlineRequest<T>('get', url),
   /** 发送 POST 请求 (离线自动落库) */
-  post: (url: string, data?: Record<string, unknown>) => offlineRequest('post', url, data),
+  post: <T = Record<string, unknown>>(url: string, data?: Record<string, unknown>) =>
+    offlineRequest<T>('post', url, data),
   /** 发送 PUT 请求 (离线自动落库) */
-  put: (url: string, data?: Record<string, unknown>) => offlineRequest('put', url, data),
+  put: <T = Record<string, unknown>>(url: string, data?: Record<string, unknown>) =>
+    offlineRequest<T>('put', url, data),
   /** 发送 DELETE 请求 (离线自动落库) */
-  delete: (url: string) => offlineRequest('delete', url),
+  delete: <T = Record<string, unknown>>(url: string) => offlineRequest<T>('delete', url),
 }

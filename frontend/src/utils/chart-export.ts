@@ -8,7 +8,7 @@ import type { ECharts } from '@/utils/echarts'
  * @param backgroundColor 背景颜色 (默认白色)
  */
 export function exportChartPng(
-  chart: ECharts | { getDataURL: (opts: any) => string },
+  chart: ECharts | { getDataURL: (opts: Parameters<ECharts['getDataURL']>[0]) => string },
   fileName: string,
   pixelRatio = 2,
   backgroundColor = '#ffffff',

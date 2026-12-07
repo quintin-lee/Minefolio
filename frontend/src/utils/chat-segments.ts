@@ -102,27 +102,35 @@ export function parseBatchActionPayload(
   if (!Array.isArray(rawActions) || rawActions.length === 0) return null
   const draftToken = typeof rec.draft_token === 'string' ? rec.draft_token : ''
   const draftArgsJson = typeof rec.draft_args_json === 'string' ? rec.draft_args_json : undefined
-  const actions: BatchProposedAction[] = rawActions.map((item: any) => {
-    const actionType = item?.action_type === 'transfer' ? 'transfer' : 'daily_expense'
-    const data = item?.data && typeof item.data === 'object' ? item.data : item || {}
+  const actions: BatchProposedAction[] = rawActions.map((item: unknown) => {
+    const itemObj =
+      item && typeof item === 'object'
+        ? (item as Record<string, unknown>)
+        : ({} as Record<string, unknown>)
+    const actionType = itemObj.action_type === 'transfer' ? 'transfer' : 'daily_expense'
+    const data =
+      itemObj.data && typeof itemObj.data === 'object'
+        ? (itemObj.data as Record<string, unknown>)
+        : itemObj
     return {
       action_type: actionType,
       data: {
-        type: data.type,
+        type: data.type === 'expense' || data.type === 'income' ? data.type : undefined,
         amount: Number(data.amount) || 0,
-        category_id: data.category_id,
-        category_name: data.category_name,
-        asset_id: data.asset_id,
-        asset_name: data.asset_name,
-        date: data.date,
-        note: data.note,
-        from_asset_id: data.from_asset_id,
-        from_asset_name: data.from_asset_name,
-        to_asset_id: data.to_asset_id,
-        to_asset_name: data.to_asset_name,
-        fee: data.fee,
+        category_id: typeof data.category_id === 'number' ? data.category_id : undefined,
+        category_name: typeof data.category_name === 'string' ? data.category_name : undefined,
+        asset_id: typeof data.asset_id === 'number' ? data.asset_id : undefined,
+        asset_name: typeof data.asset_name === 'string' ? data.asset_name : undefined,
+        date: typeof data.date === 'string' ? data.date : undefined,
+        note: typeof data.note === 'string' ? data.note : undefined,
+        from_asset_id: typeof data.from_asset_id === 'number' ? data.from_asset_id : undefined,
+        from_asset_name:
+          typeof data.from_asset_name === 'string' ? data.from_asset_name : undefined,
+        to_asset_id: typeof data.to_asset_id === 'number' ? data.to_asset_id : undefined,
+        to_asset_name: typeof data.to_asset_name === 'string' ? data.to_asset_name : undefined,
+        fee: typeof data.fee === 'number' ? data.fee : undefined,
       },
-      raw: item as Record<string, unknown>,
+      raw: itemObj,
     }
   })
   const isExec = rec.status === 'executed' || Boolean(draftToken && executedTokens?.has(draftToken))

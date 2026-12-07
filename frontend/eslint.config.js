@@ -86,7 +86,13 @@ export default [
     },
   },
   {
-    files: ['src/api/**/*.ts', 'src/types/**/*.ts', 'src/db/**/*.ts'],
+    files: [
+      'src/api/**/*.ts',
+      'src/types/**/*.ts',
+      'src/db/**/*.ts',
+      'src/stores/**/*.ts',
+      'src/utils/**/*.ts',
+    ],
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
     },

@@ -239,8 +239,8 @@ function createHttp(): AxiosInstance {
       config.headers.Authorization = `Bearer ${auth.token}`
     }
     const activeLedgerId = localStorage.getItem('minefolio_active_ledger_id')
-    const hasLedgerHeader =
-      (config.headers as any)?.['X-Ledger-Id'] || (config.headers as any)?.['x-ledger-id']
+    const headers = config.headers as Record<string, unknown> | undefined
+    const hasLedgerHeader = Boolean(headers?.['X-Ledger-Id'] || headers?.['x-ledger-id'])
     if (activeLedgerId && !hasLedgerHeader) {
       config.headers['X-Ledger-Id'] = activeLedgerId
     }

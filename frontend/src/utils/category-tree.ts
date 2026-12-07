@@ -6,7 +6,17 @@ export interface CategoryCascaderNode {
   type: string
   parent_id: number | null
   children?: CategoryCascaderNode[]
-  [key: string]: any
+  [key: string]: unknown
+}
+
+type CategoryInputNode = Pick<Category, 'id' | 'name' | 'type'> & {
+  parent_id?: number | null
+  children?: CategoryInputNode[]
+}
+
+interface CategoryBuildNode extends CategoryInputNode {
+  id: number
+  children: CategoryBuildNode[]
 }
 
 /**
@@ -21,10 +31,10 @@ export function prepareCategoryTree(
 
   const isTree = list.some((item) => Array.isArray(item.children) && item.children.length > 0)
 
-  let roots: any[] = []
+  let roots: CategoryInputNode[] = []
   if (isTree) {
     const nestedChildIds = new Set<number>()
-    const collectChildren = (children?: any[]) => {
+    const collectChildren = (children?: CategoryInputNode[]) => {
       if (!Array.isArray(children)) return
       for (const ch of children) {
         nestedChildIds.add(Number(ch.id))
@@ -38,7 +48,7 @@ export function prepareCategoryTree(
     roots = filtered.filter((item) => !nestedChildIds.has(Number(item.id)))
   } else {
     const typedRows = type === 'all' ? list : list.filter((item) => item.type === type)
-    const map = new Map<number, any>()
+    const map = new Map<number, CategoryBuildNode>()
     for (const r of typedRows) {
       const id = Number(r.id)
       if (!map.has(id)) {
@@ -47,15 +57,16 @@ export function prepareCategoryTree(
     }
     for (const node of map.values()) {
       const pid = node.parent_id != null ? Number(node.parent_id) : 0
-      if (pid > 0 && map.has(pid) && pid !== node.id) {
-        map.get(pid).children.push(node)
+      const parent = pid > 0 && pid !== node.id ? map.get(pid) : undefined
+      if (parent) {
+        parent.children.push(node)
       } else {
         roots.push(node)
       }
     }
   }
 
-  const formatNodes = (nodes: any[]): CategoryCascaderNode[] => {
+  const formatNodes = (nodes: CategoryInputNode[]): CategoryCascaderNode[] => {
     const seen = new Set<number>()
     const result: CategoryCascaderNode[] = []
     for (const n of nodes) {

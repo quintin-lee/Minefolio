@@ -5,7 +5,7 @@
 
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import type { Ledger } from '@/types'
+import type { Ledger, PageResult } from '@/types'
 import { ledgerApi } from '@/api/ledgers'
 import { useCategoryStore } from './category'
 
@@ -75,7 +75,10 @@ export const useLedgerStore = defineStore('ledger', () => {
     const seq = ++fetchSeq
     loading.value = true
     try {
-      const res: any = await ledgerApi.list({ page: targetPage, page_size: targetPageSize })
+      const res: PageResult<Ledger> | Ledger[] = await ledgerApi.list({
+        page: targetPage,
+        page_size: targetPageSize,
+      })
       if (seq !== fetchSeq) return
       const list = Array.isArray(res) ? res : Array.isArray(res?.list) ? res.list : []
       const serverTotal = Array.isArray(res)
@@ -104,7 +107,10 @@ export const useLedgerStore = defineStore('ledger', () => {
     const nextPage = page.value + 1
     loading.value = true
     try {
-      const res: any = await ledgerApi.list({ page: nextPage, page_size: pageSize.value })
+      const res: PageResult<Ledger> | Ledger[] = await ledgerApi.list({
+        page: nextPage,
+        page_size: pageSize.value,
+      })
       if (seq !== fetchSeq) return
       const nextList: Ledger[] = Array.isArray(res) ? res : Array.isArray(res?.list) ? res.list : []
       const serverTotal = Array.isArray(res)

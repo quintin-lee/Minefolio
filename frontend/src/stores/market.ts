@@ -265,8 +265,8 @@ export const useMarketStore = defineStore('market', () => {
           const nextDirections: Record<string, 'up' | 'down' | 'same'> = {}
           const nextPrices: Record<string, number> = {}
 
-          const normalizedIndices: GlobalIndexItem[] = data.indices.map((rawItem: any) => {
-            const rawSpark = rawItem.sparkline
+          const normalizedIndices: GlobalIndexItem[] = data.indices.map((rawItem) => {
+            const rawSpark: unknown = rawItem.sparkline
             let sparkline: number[] = []
             if (Array.isArray(rawSpark)) {
               sparkline = rawSpark.map((v) => Number(v) || 0)

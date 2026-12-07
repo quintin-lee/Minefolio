@@ -295,18 +295,33 @@ export async function testServerConnection(
       message: '已收到响应，但不是有效的 Minefolio 服务端',
       latency,
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
     const latency = Date.now() - startTime
-    if (err.name === 'AbortError') {
+    const errName =
+      err instanceof Error
+        ? err.name
+        : err && typeof err === 'object' && 'name' in err
+          ? String((err as { name?: unknown }).name ?? '')
+          : ''
+    const errMsg =
+      err instanceof Error
+        ? err.message
+        : err &&
+            typeof err === 'object' &&
+            'message' in err &&
+            typeof (err as { message?: unknown }).message === 'string'
+          ? (err as { message: string }).message
+          : ''
+    if (errName === 'AbortError') {
       return { ok: false, message: '连接超时 (超过 6 秒)，请检查服务端是否运行', latency }
     }
-    if (err.message === 'Failed to fetch' || err instanceof TypeError) {
+    if (errMsg === 'Failed to fetch' || err instanceof TypeError) {
       return {
         ok: false,
         message: '无法建立连接：请确认手机与服务端在同一 Wi-Fi，且服务端允许跨域访问',
         latency,
       }
     }
-    return { ok: false, message: err.message || '网络连接失败，请确认服务端地址与网络', latency }
+    return { ok: false, message: errMsg || '网络连接失败，请确认服务端地址与网络', latency }
   }
 }

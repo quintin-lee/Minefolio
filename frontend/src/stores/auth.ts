@@ -11,6 +11,30 @@ import { encryptPassword, clearCryptoKeyCache } from '@/utils/crypto'
 import { clearSwrCache } from '@/utils/swr-cache'
 import { clearChatMarkdownCaches } from '@/utils/chat-md-cache'
 
+interface AuthLoginPayload {
+  token?: string
+  expires_in?: number
+  require_2fa?: boolean
+  temp_token?: string
+}
+
+function tagCryptoError(err: unknown): unknown {
+  // 区分 WebCrypto 缺失 (ensureSubtleCrypto 抛错) 与网络/RSA 接口错误：
+  // 后者必须保留原错误 (含 fetch 无 response 属性) 让上层 isNetworkError 正确判定，
+  // 不能一律打 crypto_failed 标签，否则会把"无法连接服务端"误诊为"WebCrypto 不支持"
+  if (err && typeof err === 'object') {
+    const msg = (err as { message?: unknown }).message
+    if (typeof msg === 'string' && /WebCrypto|Crypto|subtle/i.test(msg)) {
+      return Object.assign(err, { crypto_failed: true })
+    }
+  }
+  return err
+}
+
+function unwrapAuthPayload<T>(raw: unknown): T {
+  return raw && typeof raw === 'object' && 'data' in raw ? (raw as { data: T }).data : (raw as T)
+}
+
 // RSA-OAEP 密码加密统一由 utils/crypto.ts 提供 (公钥拉取 + 加密实现已去重)
 
 /**
@@ -55,14 +79,8 @@ export const useAuthStore = defineStore('auth', () => {
     let password_enc: string
     try {
       password_enc = await encryptPassword(password)
-    } catch (e: any) {
-      // 区分 WebCrypto 缺失 (ensureSubtleCrypto 抛错) 与网络/RSA 接口错误：
-      // 后者必须保留原错误 (含 fetch 无 response 属性) 让上层 isNetworkError 正确判定，
-      // 不能一律打 crypto_failed 标签，否则会把"无法连接服务端"误诊为"WebCrypto 不支持"
-      if (e?.message && /WebCrypto|Crypto|subtle/i.test(e.message)) {
-        throw Object.assign(e, { crypto_failed: true })
-      }
-      throw e
+    } catch (e: unknown) {
+      throw tagCryptoError(e)
     }
     const res = (await systemApi.setup({ username, password_enc })) as {
       token: string
@@ -84,11 +102,8 @@ export const useAuthStore = defineStore('auth', () => {
     let password_enc: string
     try {
       password_enc = await encryptPassword(password)
-    } catch (e: any) {
-      if (e?.message && /WebCrypto|Crypto|subtle/i.test(e.message)) {
-        throw Object.assign(e, { crypto_failed: true })
-      }
-      throw e
+    } catch (e: unknown) {
+      throw tagCryptoError(e)
     }
     const raw = (await authApi.register(username, password_enc)) as unknown
     const res = (
@@ -132,16 +147,11 @@ export const useAuthStore = defineStore('auth', () => {
     let password_enc: string
     try {
       password_enc = await encryptPassword(password)
-    } catch (e: any) {
-      if (e?.message && /WebCrypto|Crypto|subtle/i.test(e.message)) {
-        throw Object.assign(e, { crypto_failed: true })
-      }
-      throw e
+    } catch (e: unknown) {
+      throw tagCryptoError(e)
     }
     const raw = (await authApi.login(username, password_enc)) as unknown
-    const res = (
-      raw && typeof raw === 'object' && 'data' in raw ? (raw as { data: any }).data : raw
-    ) as any
+    const res = unwrapAuthPayload<AuthLoginPayload>(raw)
     if (res?.require_2fa) {
       token.value = ''
       localStorage.removeItem('token')
@@ -167,9 +177,7 @@ export const useAuthStore = defineStore('auth', () => {
    */
   async function verify2FaLogin(temp_token: string, code: string) {
     const raw = (await authApi.verify2FaLogin(temp_token, code)) as unknown
-    const res = (
-      raw && typeof raw === 'object' && 'data' in raw ? (raw as { data: any }).data : raw
-    ) as any
+    const res = unwrapAuthPayload<AuthLoginPayload>(raw)
     if (res && res.token) {
       authSessionEpoch++
       token.value = res.token
