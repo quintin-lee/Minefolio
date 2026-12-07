@@ -162,4 +162,53 @@ describe('mobile sheets runtime coverage', () => {
     )
     expect(payload).not.toHaveProperty('direction')
   })
+
+  it('TransactionSheet clears stale fee when switching off buy/sell and keeps it for buy', async () => {
+    const buyRecord = {
+      id: 10,
+      asset_id: 1,
+      linked_asset_id: null,
+      category_id: null,
+      transaction_type: 'buy',
+      amount: 1000,
+      price_per_unit: 10,
+      quantity: 100,
+      fee: 12.5,
+      currency: 'CNY',
+      transaction_date: '2026-11-26 10:00:00',
+      note: '',
+      created_at: now,
+      updated_at: now,
+    } as unknown as Transaction
+
+    await openAndSave(TransactionSheet, buyRecord, {
+      assets: [{ id: 1, name: '资产' }],
+      categories: [],
+    })
+    expect((offlineApi.put as any).mock.calls[0][1].fee).toBe(12.5)
+
+    vi.clearAllMocks()
+    const wrapper = mount(TransactionSheet, {
+      props: {
+        modelValue: false,
+        record: buyRecord,
+        assets: [{ id: 1, name: '资产' }],
+        categories: [],
+      },
+      global: { stubs },
+    })
+    await wrapper.setProps({ modelValue: true })
+    await flushPromises()
+    const selects = wrapper.findAllComponents('.select-stub')
+    const typeSelect = selects.find((s) => s.props('modelValue') === 'buy')
+    expect(typeSelect).toBeDefined()
+    typeSelect!.vm.$emit('update:modelValue', 'deposit')
+    await flushPromises()
+    const saveBtn = wrapper.findAll('button').find((b) => b.text() === '保存')
+    await saveBtn!.trigger('click')
+    await flushPromises()
+    const switchedPayload = (offlineApi.put as any).mock.calls[0][1]
+    expect(switchedPayload.transaction_type).toBe('deposit')
+    expect(switchedPayload).not.toHaveProperty('fee')
+  })
 })

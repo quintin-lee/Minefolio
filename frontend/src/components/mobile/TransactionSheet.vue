@@ -75,7 +75,10 @@
       <el-form-item :label="quantityFieldLabel">
         <el-input-number v-model="form.quantity" :precision="4" :step="1" style="width: 100%" />
       </el-form-item>
-      <el-form-item v-if="!allowsZeroAmountType(form.transaction_type)" label="手续费">
+      <el-form-item
+        v-if="form.transaction_type === 'buy' || form.transaction_type === 'sell'"
+        label="手续费"
+      >
         <el-input-number v-model="form.fee" :precision="2" :step="1" :min="0" style="width: 100%" />
       </el-form-item>
       <el-form-item label="币种">
@@ -167,6 +170,17 @@ const showMobileDeviationAlert = computed(() => {
   return isOpeningPriceDeviation(form.price_per_unit, asset?.net_value)
 })
 
+const isTradeType = (t: TransactionType) => t === 'buy' || t === 'sell'
+
+watch(
+  () => form.transaction_type,
+  (next) => {
+    if (!isTradeType(next)) {
+      form.fee = 0
+    }
+  },
+)
+
 watch(
   () => props.modelValue,
   (open) => {
@@ -181,7 +195,7 @@ watch(
     form.amount = Number(r.amount)
     form.price_per_unit = Number(r.price_per_unit ?? 0)
     form.quantity = Number(r.quantity ?? 0)
-    form.fee = Number(r.fee ?? 0)
+    form.fee = isTradeType(r.transaction_type) ? Number(r.fee ?? 0) : 0
     form.currency = r.currency ?? ''
     form.transaction_date = normalizeDateTime(r.transaction_date, localNow())
     form.is_opening = Boolean(r.is_opening)
@@ -232,7 +246,7 @@ async function save() {
   if (form.category_id != null) payload.category_id = form.category_id
   if (!zeroAmt && form.price_per_unit) payload.price_per_unit = form.price_per_unit
   if (form.quantity) payload.quantity = form.quantity
-  if (!zeroAmt && form.fee) payload.fee = form.fee
+  if (isTradeType(form.transaction_type) && form.fee) payload.fee = form.fee
   if (form.currency) payload.currency = form.currency
   if (form.source_type) payload.source_type = form.source_type
   if (form.transaction_type === 'buy') payload.is_opening = Boolean(form.is_opening)
