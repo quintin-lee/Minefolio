@@ -107,6 +107,16 @@ if (typeof globalThis.indexedDB === 'undefined') {
                     })
                     return putReq
                   },
+                  delete(key: unknown) {
+                    storeMap.delete(key)
+                    const delReq = makeRequest<unknown>()
+                    delReq.result = undefined
+                    queueMicrotask(() => {
+                      delReq.onsuccess?.()
+                      tx.oncomplete?.()
+                    })
+                    return delReq
+                  },
                 }
               },
             }

@@ -188,6 +188,90 @@ async function getCryptoKey(): Promise<CryptoKey | null> {
   }
 }
 
+export interface EncryptedBinarySnapshot {
+  version: 2
+  iv: Uint8Array
+  ciphertext: Uint8Array
+}
+
+export function isEncryptedBinarySnapshot(val: unknown): val is EncryptedBinarySnapshot {
+  if (!val || typeof val !== 'object') return false
+  const candidate = val as Partial<EncryptedBinarySnapshot>
+  return (
+    candidate.version === 2 &&
+    candidate.iv instanceof Uint8Array &&
+    candidate.iv.byteLength > 0 &&
+    candidate.ciphertext instanceof Uint8Array &&
+    candidate.ciphertext.byteLength > 0
+  )
+}
+
+/**
+ * 加密二进制载荷并直接返回原生 Uint8Array 结构（供 IndexedDB 存储，零 Base64 体积膨胀）
+ */
+export async function encryptBinaryPayload(data: Uint8Array): Promise<EncryptedBinarySnapshot> {
+  if (typeof window === 'undefined' || !window.crypto || !window.crypto.subtle) {
+    throw new CryptoStorageEncryptError('WebCrypto API unavailable for local storage encryption')
+  }
+  const key = await getCryptoKey()
+  if (!key) {
+    throw new CryptoStorageEncryptError(
+      'AES-GCM CryptoKey unavailable for local storage encryption',
+    )
+  }
+
+  try {
+    const iv = window.crypto.getRandomValues(new Uint8Array(12))
+    const cipherBuffer = await window.crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data)
+    return {
+      version: 2,
+      iv,
+      ciphertext: new Uint8Array(cipherBuffer),
+    }
+  } catch (err) {
+    console.error('[crypto-storage] Binary encryption failed:', err)
+    throw new CryptoStorageEncryptError(
+      err instanceof Error
+        ? `Failed to encrypt local storage payload: ${err.message}`
+        : 'Failed to encrypt local storage payload',
+    )
+  }
+}
+
+/**
+ * 解密 IndexedDB 存储的二进制密文快照（拒绝静默降级）
+ */
+export async function decryptBinaryPayload(snapshot: EncryptedBinarySnapshot): Promise<Uint8Array> {
+  if (!isEncryptedBinarySnapshot(snapshot)) {
+    throw new CryptoStorageDecryptError('Invalid encrypted binary snapshot format')
+  }
+  if (typeof window === 'undefined' || !window.crypto || !window.crypto.subtle) {
+    throw new CryptoStorageDecryptError(
+      'WebCrypto API unavailable to decrypt local storage payload',
+    )
+  }
+  const key = await getCryptoKey()
+  if (!key) {
+    throw new CryptoStorageDecryptError('Missing AES-GCM decryption key for local storage payload')
+  }
+
+  try {
+    const decryptedBuffer = await window.crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: snapshot.iv },
+      key,
+      snapshot.ciphertext,
+    )
+    return new Uint8Array(decryptedBuffer)
+  } catch (err) {
+    console.error('[crypto-storage] Binary decryption failed:', err)
+    throw new CryptoStorageDecryptError(
+      err instanceof Error
+        ? `Failed to decrypt local storage payload: ${err.message}`
+        : 'Failed to decrypt local storage payload',
+    )
+  }
+}
+
 /**
  * 加密二进制载荷（严格要求 AES-256-GCM，禁止静默降级为 b64: 明文）
  * @param data 待加密的 Uint8Array

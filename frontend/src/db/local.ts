@@ -1,14 +1,23 @@
-// sql.js (WASM SQLite) wrapper, persisted to localStorage with Web Crypto (AES-256-GCM) encryption.
+// sql.js (WASM SQLite) wrapper, persisted to IndexedDB (binary AES-256-GCM) with legacy localStorage migration.
 import initSqlJs, { type Database, type SqlJsStatic } from 'sql.js'
 import { LOCAL_SCHEMA } from './schema'
 import type { DbResult, SqlValue } from '@/types/mobile'
 import { SQL_WASM_BASE64 } from './generated/sql-wasm-base64'
-import { encryptPayload, decryptPayload } from '@/utils/crypto-storage'
+import {
+  encryptPayload,
+  decryptPayload,
+  encryptBinaryPayload,
+  decryptBinaryPayload,
+  isEncryptedBinarySnapshot,
+} from '@/utils/crypto-storage'
+import { isIdbAvailable, idbGetSnapshot, idbPutSnapshot, idbDeleteSnapshot } from './idb-store'
 
 const STORAGE_KEY = 'minefolio_local_db'
 const LOCKED_BACKUP_KEY = 'minefolio_local_db_locked_backup'
 let db: Database | null = null
 let sqlJs: SqlJsStatic | null = null
+let persistCoalesceSeq = 0
+let pendingCoalescePromise: Promise<void> | null = null
 
 export interface LocalDbStatus {
   decryptFailed: boolean
@@ -73,39 +82,78 @@ export async function initLocalDb(): Promise<Database> {
   await flushPersist()
   if (db) return db
   const SQL = await ensureSqlJs()
-  const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null
-  if (saved) {
-    try {
-      const bytes = await decryptPayload(saved)
-      db = new SQL.Database(bytes)
-      localDbStatus.decryptFailed = false
-      localDbStatus.lastError = null
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      console.error(
-        '[localDb] Failed to restore database from localStorage, backing up locked payload before initializing fresh:',
-        err,
-      )
-      localDbStatus.decryptFailed = true
-      localDbStatus.lastError = msg
-      if (typeof localStorage !== 'undefined') {
+  let migratedFromLegacy = false
+
+  if (isIdbAvailable()) {
+    const idbSnap = await idbGetSnapshot('primary')
+    if (isEncryptedBinarySnapshot(idbSnap)) {
+      try {
+        const bytes = await decryptBinaryPayload(idbSnap)
+        db = new SQL.Database(bytes)
+        localDbStatus.decryptFailed = false
+        localDbStatus.lastError = null
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        console.error(
+          '[localDb] Failed to restore database from IndexedDB, backing up locked snapshot before initializing fresh:',
+          err,
+        )
+        localDbStatus.decryptFailed = true
+        localDbStatus.lastError = msg
         try {
-          if (!localStorage.getItem(LOCKED_BACKUP_KEY)) {
-            localStorage.setItem(LOCKED_BACKUP_KEY, saved)
+          const existingBackup = await idbGetSnapshot('locked_backup')
+          if (!existingBackup) {
+            await idbPutSnapshot('locked_backup', idbSnap)
           }
           localDbStatus.hasLockedBackup = true
         } catch {
-          // 忽略备份写入配额不足
+          // ignore backup write errors
         }
+        db = new SQL.Database()
       }
+    }
+  }
+
+  if (!db) {
+    const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null
+    if (saved) {
+      try {
+        const bytes = await decryptPayload(saved)
+        db = new SQL.Database(bytes)
+        localDbStatus.decryptFailed = false
+        localDbStatus.lastError = null
+        migratedFromLegacy = isIdbAvailable()
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        console.error(
+          '[localDb] Failed to restore database from localStorage, backing up locked payload before initializing fresh:',
+          err,
+        )
+        localDbStatus.decryptFailed = true
+        localDbStatus.lastError = msg
+        if (typeof localStorage !== 'undefined') {
+          try {
+            if (!localStorage.getItem(LOCKED_BACKUP_KEY)) {
+              localStorage.setItem(LOCKED_BACKUP_KEY, saved)
+            }
+            localDbStatus.hasLockedBackup = true
+          } catch {
+            // 忽略备份写入配额不足
+          }
+        }
+        db = new SQL.Database()
+      }
+    } else {
       db = new SQL.Database()
     }
-  } else {
-    db = new SQL.Database()
   }
+
   // 幂等迁移：新建表 + 旧库补列（CREATE/ALTER 均带 IF NOT EXISTS 语义）
   db.run(LOCAL_SCHEMA)
   migrateColumns(db)
+  if (migratedFromLegacy) {
+    persist()
+  }
   return db
 }
 
@@ -153,18 +201,29 @@ export function run(sql: string, params: SqlValue[] = []): void {
 }
 
 function isQuotaExceededError(err: unknown): boolean {
-  return Boolean(
-    err &&
-    typeof err === 'object' &&
-    'name' in err &&
-    (err as { name: string }).name === 'QuotaExceededError',
-  )
+  if (!err || typeof err !== 'object') return false
+  const e = err as { name?: string; code?: number }
+  return e.name === 'QuotaExceededError' || e.code === 22
+}
+
+function hasPersistenceBackend(): boolean {
+  return isIdbAvailable() || typeof localStorage !== 'undefined'
 }
 
 async function writeEncryptedSnapshot(data: Uint8Array, epoch: number): Promise<void> {
-  if (typeof localStorage === 'undefined') return
+  if (!hasPersistenceBackend()) return
   if (epoch !== getPersistEpoch()) return
   try {
+    if (isIdbAvailable()) {
+      const snapshot = await encryptBinaryPayload(data)
+      if (epoch !== getPersistEpoch()) return
+      await idbPutSnapshot('primary', snapshot)
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(STORAGE_KEY)
+      }
+      localDbStatus.quotaExceeded = false
+      return
+    }
     const encoded = await encryptPayload(data)
     if (epoch !== getPersistEpoch()) return
     localStorage.setItem(STORAGE_KEY, encoded)
@@ -175,14 +234,14 @@ async function writeEncryptedSnapshot(data: Uint8Array, epoch: number): Promise<
     localDbStatus.lastError = msg
     if (isQuotaExceededError(err)) {
       localDbStatus.quotaExceeded = true
-      console.error('[localDb] localStorage quota exceeded while persisting offline database:', err)
+      console.error('[localDb] storage quota exceeded while persisting offline database:', err)
       if (typeof window !== 'undefined') {
         window.dispatchEvent(
           new CustomEvent('minefolio:localdb-quota-exceeded', { detail: { message: msg } }),
         )
       }
     } else {
-      console.error('[localDb] Failed to persist SQLite state to localStorage:', err)
+      console.error('[localDb] Failed to persist SQLite state:', err)
     }
   }
 }
@@ -196,20 +255,34 @@ function enqueuePersist(data: Uint8Array): Promise<void> {
 }
 
 export function persist(): void {
-  if (!db) return
-  if (typeof localStorage === 'undefined') return
-  try {
-    const data = db.export()
-    // 有 WebCrypto 时绝不先明文写入 b64:，统一通过串行异步加密队列落盘
-    void enqueuePersist(data)
-  } catch (err) {
-    console.error('[localDb] Failed to export SQLite state:', err)
-  }
+  if (!db || !hasPersistenceBackend()) return
+  if (pendingCoalescePromise) return
+  const epoch = getPersistEpoch()
+  const seq = ++persistCoalesceSeq
+  const prev = globalThis.__minefolio_persist_queue__ ?? Promise.resolve()
+  // 合并同轮同步连续写入（如 writeLocalRow + SyncEngine.enqueue）为单次导出+加密落盘
+  const next = prev
+    .catch(() => undefined)
+    .then(async () => {
+      if (pendingCoalescePromise === next) {
+        pendingCoalescePromise = null
+      }
+      if (!db || epoch !== getPersistEpoch() || seq !== persistCoalesceSeq) return
+      try {
+        const data = db.export()
+        await writeEncryptedSnapshot(data, epoch)
+      } catch (err) {
+        console.error('[localDb] Failed to export SQLite state:', err)
+      }
+    })
+  pendingCoalescePromise = next
+  globalThis.__minefolio_persist_queue__ = next
 }
 
 export async function persistAsync(): Promise<void> {
-  if (!db) return
-  if (typeof localStorage === 'undefined') return
+  if (!db || !hasPersistenceBackend()) return
+  pendingCoalescePromise = null
+  persistCoalesceSeq += 1
   try {
     const data = db.export()
     await enqueuePersist(data)
@@ -220,6 +293,8 @@ export async function persistAsync(): Promise<void> {
 
 export function resetLocalDb(): void {
   globalThis.__minefolio_persist_epoch__ = getPersistEpoch() + 1
+  pendingCoalescePromise = null
+  persistCoalesceSeq += 1
   if (db) {
     db.close()
     db = null
@@ -231,6 +306,16 @@ export function resetLocalDb(): void {
   if (typeof localStorage !== 'undefined') {
     localStorage.removeItem(STORAGE_KEY)
     localStorage.removeItem(LOCKED_BACKUP_KEY)
+  }
+  if (isIdbAvailable()) {
+    const prev = globalThis.__minefolio_persist_queue__ ?? Promise.resolve()
+    globalThis.__minefolio_persist_queue__ = prev
+      .catch(() => undefined)
+      .then(() =>
+        Promise.all([idbDeleteSnapshot('primary'), idbDeleteSnapshot('locked_backup')]).then(
+          () => undefined,
+        ),
+      )
   }
 }
 

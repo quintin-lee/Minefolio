@@ -11,6 +11,8 @@ import {
   flushPersist,
   getLocalDbStatus,
 } from '@/db/local'
+import { idbGetSnapshot } from '@/db/idb-store'
+import { encryptPayload, isEncryptedBinarySnapshot } from '@/utils/crypto-storage'
 
 beforeEach(() => {
   resetLocalDb()
@@ -128,7 +130,7 @@ describe('local db', () => {
     ).toBe(1)
   })
 
-  it('does not write plaintext b64 synchronously before encryption when WebCrypto is available', async () => {
+  it('persists encrypted binary v2 snapshot to IndexedDB without writing plaintext or localStorage blob', async () => {
     await initLocalDb()
     run('INSERT INTO sync_meta (key, value) VALUES (?,?)', ['sec_test', 'v1'])
     persist()
@@ -136,8 +138,39 @@ describe('local db', () => {
     expect(immediate?.startsWith('b64:')).not.toBe(true)
 
     await flushPersist()
-    const afterFlush = localStorage.getItem('minefolio_local_db')
-    expect(afterFlush?.startsWith('enc:v1:')).toBe(true)
+    expect(localStorage.getItem('minefolio_local_db')).toBeNull()
+    const snap = await idbGetSnapshot('primary')
+    expect(isEncryptedBinarySnapshot(snap)).toBe(true)
+  })
+
+  it('migrates legacy localStorage enc:v1 snapshot into IndexedDB and removes legacy key', async () => {
+    await initLocalDb()
+    run('INSERT INTO sync_meta (key, value) VALUES (?,?)', ['migrated_key', 'ok'])
+    const legacyEnc = await encryptPayload(getDb().export())
+    resetLocalDb()
+    await flushPersist()
+    localStorage.setItem('minefolio_local_db', legacyEnc)
+
+    const fresh = await reloadDb()
+    await fresh.initLocalDb()
+    await fresh.flushPersist()
+
+    expect(
+      fresh.rowsFrom(fresh.query("SELECT value FROM sync_meta WHERE key = 'migrated_key'"))[0]
+        ?.value,
+    ).toBe('ok')
+    expect(localStorage.getItem('minefolio_local_db')).toBeNull()
+    expect(isEncryptedBinarySnapshot(await idbGetSnapshot('primary'))).toBe(true)
+  })
+
+  it('coalesces multiple synchronous persist() calls into a single db.export()', async () => {
+    await initLocalDb()
+    const exportSpy = vi.spyOn(getDb(), 'export')
+    persist()
+    persist()
+    persist()
+    await flushPersist()
+    expect(exportSpy).toHaveBeenCalledTimes(1)
   })
 
   it('preserves locked backup and sets decryptFailed when enc:v1 restore fails', async () => {
@@ -178,13 +211,48 @@ describe('local db', () => {
     run('INSERT INTO sync_meta (key, value) VALUES (?,?)', ['quota', '1'])
     const onQuota = vi.fn()
     window.addEventListener('minefolio:localdb-quota-exceeded', onQuota)
-    // tests/setup.ts installs a MemoryStorage instance, not a Storage.prototype subclass.
-    const originalSetItem = localStorage.setItem.bind(localStorage)
-    vi.spyOn(localStorage, 'setItem').mockImplementation((key: string, value: string) => {
-      if (key === 'minefolio_local_db') {
-        throw new DOMException('quota full', 'QuotaExceededError')
-      }
-      return originalSetItem(key, value)
+    const originalOpen = window.indexedDB.open.bind(window.indexedDB)
+    vi.spyOn(window.indexedDB, 'open').mockImplementation((name: string, version?: number) => {
+      const req = originalOpen(name, version)
+      if (name !== 'minefolio_local_db_idb') return req
+      let userSuccess: ((ev: Event) => void) | null = null
+      Object.defineProperty(req, 'onsuccess', {
+        configurable: true,
+        get: () => userSuccess,
+        set: (fn) => {
+          userSuccess = (ev: Event) => {
+            const fakeDb = req.result as unknown as { transaction: (...a: any[]) => any }
+            const origTx = fakeDb.transaction.bind(fakeDb)
+            fakeDb.transaction = (storeName: string, mode?: IDBTransactionMode) => {
+              const tx = origTx(storeName, mode)
+              if (mode === 'readwrite') {
+                const origStore = tx.objectStore.bind(tx)
+                tx.objectStore = (s: string) => {
+                  const store = origStore(s)
+                  return {
+                    ...store,
+                    put() {
+                      const putReq: any = {
+                        error: new DOMException('quota full', 'QuotaExceededError'),
+                        onerror: null,
+                        onsuccess: null,
+                      }
+                      queueMicrotask(() => {
+                        putReq.onerror?.()
+                        tx.onerror?.()
+                      })
+                      return putReq
+                    },
+                  }
+                }
+              }
+              return tx
+            }
+            fn(ev)
+          }
+        },
+      })
+      return req
     })
 
     try {

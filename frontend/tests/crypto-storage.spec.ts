@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import {
   encryptPayload,
   decryptPayload,
+  encryptBinaryPayload,
+  decryptBinaryPayload,
+  isEncryptedBinarySnapshot,
   CryptoStorageEncryptError,
   CryptoStorageDecryptError,
   resetInMemoryCryptoKey,
@@ -103,5 +106,17 @@ describe('crypto-storage', () => {
     } finally {
       vi.restoreAllMocks()
     }
+  })
+
+  it('encrypts and decrypts binary v2 snapshots without base64 inflation', async () => {
+    const raw = new Uint8Array([10, 20, 30, 40, 255])
+    const snap = await encryptBinaryPayload(raw)
+    expect(isEncryptedBinarySnapshot(snap)).toBe(true)
+    expect(snap.version).toBe(2)
+    expect(await decryptBinaryPayload(snap)).toEqual(raw)
+
+    await expect(
+      decryptBinaryPayload({ version: 2, iv: new Uint8Array(12), ciphertext: new Uint8Array(4) }),
+    ).rejects.toBeInstanceOf(CryptoStorageDecryptError)
   })
 })
