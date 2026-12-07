@@ -5,6 +5,7 @@
 
 // frontend/src/api/importRules.ts
 import http from '@/utils/http'
+import type { OaIdResult } from '@/types/openapi.generated'
 
 /**
  * 账单导入规则实体
@@ -79,7 +80,7 @@ export const importRulesApi = {
    * @param data 规则创建载荷
    * @returns 创建成功后的规则 ID
    */
-  create: (data: ImportRuleCreatePayload) => http.post<{ id: number }>('/import-rules', data),
+  create: (data: ImportRuleCreatePayload) => http.post<OaIdResult>('/import-rules', data),
 
   /**
    * 更新指定导入分类规则

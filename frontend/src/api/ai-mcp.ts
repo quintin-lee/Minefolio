@@ -16,6 +16,7 @@ import type {
   McpScriptItem,
   PageResult,
 } from '@/types'
+import type { OaIdResult } from '@/types/openapi.generated'
 
 /**
  * 分页获取当前用户配置的 MCP 服务器列表 (含工具缓存计数)
@@ -62,8 +63,8 @@ export async function getMcpServer(id: number): Promise<McpServer | null> {
  * @param input 服务器配置 (name/transport/url|command/args/env/headers/secret_ref/enabled/timeout_ms)
  * @returns 新创建的服务器 ID
  */
-export async function createMcpServer(input: McpServerInput): Promise<{ id: number }> {
-  const r = await http.post<{ id?: number }>('/ai/mcp/servers', input)
+export async function createMcpServer(input: McpServerInput): Promise<OaIdResult> {
+  const r = await http.post<Partial<OaIdResult>>('/ai/mcp/servers', input)
   return { id: r?.id ?? 0 }
 }
 

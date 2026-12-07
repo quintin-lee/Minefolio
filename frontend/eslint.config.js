@@ -85,5 +85,11 @@ export default [
       'vue/require-prop-types': 'off',
     },
   },
+  {
+    files: ['src/api/**/*.ts', 'src/types/**/*.ts', 'src/db/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'error',
+    },
+  },
   eslintConfigPrettier,
 ]

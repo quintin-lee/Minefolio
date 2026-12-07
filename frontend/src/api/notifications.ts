@@ -5,6 +5,7 @@ import type {
   NotificationListResponse,
   NotificationSeverity,
 } from '@/types'
+import type { OaNotificationItem } from '@/types/openapi.generated'
 
 export function parseNotificationIsRead(val: unknown): 0 | 1 {
   if (typeof val === 'boolean') return val ? 1 : 0
@@ -20,7 +21,7 @@ export function parseNotificationIsRead(val: unknown): 0 | 1 {
 }
 
 export function normalizeNotificationItem(
-  raw: Partial<NotificationItem> & Record<string, unknown>,
+  raw: (Partial<NotificationItem> | Partial<OaNotificationItem>) & Record<string, unknown>,
 ): NotificationItem {
   return {
     id: Number(raw.id) || 0,

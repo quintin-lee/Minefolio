@@ -5,6 +5,21 @@
 
 // frontend/src/api/reports.ts
 import http from '@/utils/http'
+import type {
+  OaHoldingsItem,
+  OaHoldingsReport,
+  OaHoldingsSummary,
+  OaPortfolioAnalyticsBenchmark,
+  OaPortfolioAnalyticsMetrics,
+  OaPortfolioAnalyticsReport,
+  OaPortfolioAnalyticsSeriesPoint,
+  OaPortfolioRebalanceBucket,
+  OaPortfolioRebalanceReport,
+  OaPortfolioRebalanceSummary,
+  OaRebalanceDimension,
+  OaSaveTargetAllocationsResp,
+  OaTargetAllocationInput,
+} from '@/types/openapi.generated'
 
 /**
  * 月度收支综合报表数据
@@ -160,81 +175,11 @@ export interface AssetSummary {
   by_category: { name: string; value: number; is_liability: boolean }[]
 }
 
-/**
- * 单个投资持仓品项明细
- */
-export interface HoldingsItem {
-  /** 资产 ID */
-  asset_id: number
-  /** 资产名称 (如 '贵州茅台', '纳指ETF') */
-  name: string
-  /** 标的代码 */
-  symbol?: string
-  /** 资产类型 ('stock', 'fund', 'crypto', 'bond' 等) */
-  asset_type: string
-  /** 币种代码 */
-  currency: string
-  /** 持仓份额/数量 */
-  quantity: number
-  /** 最新单位净值/市价 */
-  net_value: number
-  /** 上一净值日单位净值 */
-  prev_net_value?: number
-  /** 最新净值日期 (YYYY-MM-DD) */
-  nav_date?: string
-  /** 上一净值日期 (YYYY-MM-DD) */
-  prev_nav_date?: string
-  /** 是否为盘中估算净值 */
-  is_estimated?: boolean
-  /** 最新净值是否已更新至今日 */
-  nav_updated_today?: boolean
-  /** 是否具备有效当日盈亏基线 */
-  has_daily_pnl?: boolean
-  /** 当日盈亏金额 (原币种) */
-  daily_pnl?: number
-  /** 当日盈亏率 (%) */
-  daily_pnl_pct?: number
-  /** 是否存在首次建仓/期初持仓补录 */
-  is_opening_day?: boolean
-  /** 持仓总成本 (Cost Basis) */
-  cost_basis: number
-  /** 当前最新总市值 (quantity * net_value) */
-  current_value: number
-  /** 浮动盈亏金额 (current_value - cost_basis) */
-  floating_pnl: number
-  /** 浮动盈亏比例 (%) */
-  floating_pct: number
-  /** 历史累计已实现平仓盈亏 */
-  realized_pnl: number
-}
+/** 单个投资持仓品项明细 */
+export type HoldingsItem = OaHoldingsItem
 
-/**
- * 持仓整体汇总统计
- */
-export interface HoldingsSummary {
-  /** 全部持仓总市值 */
-  total_market_value: number
-  /** 全部持仓总成本 */
-  total_cost_basis: number
-  /** 累计浮动盈亏总金额 */
-  total_floating_pnl: number
-  /** 历史累计已实现盈亏总金额 */
-  total_realized_pnl: number
-  /** 综合浮动收益率 (%) */
-  floating_pct: number
-  /** 当日盈亏合计 */
-  total_daily_pnl?: number
-  /** 当日盈亏率 (%) */
-  daily_pnl_pct?: number
-  /** 今日已确认更新标的数 */
-  updated_today_count?: number
-  /** 今日盘中估算标的数 */
-  estimated_today_count?: number
-  /** 活跃持仓总数 */
-  active_holding_count?: number
-  /** 最新净值日期 */
-  latest_nav_date?: string
-}
+/** 持仓整体汇总统计 */
+export type HoldingsSummary = OaHoldingsSummary
 
 /**
  * 单日持仓盈亏明细项
@@ -286,126 +231,32 @@ export interface HoldingDailyPnlReport {
   days: HoldingDailyPnlDay[]
 }
 
-/**
- * 完整持仓分析报告
- */
-export interface HoldingsReport {
-  /** 整体持仓汇总统计 */
-  summary: HoldingsSummary
-  /** 各投资品详细持仓列表 */
-  holdings: HoldingsItem[]
-}
+/** 完整持仓分析报告 */
+export type HoldingsReport = OaHoldingsReport
 
-/**
- * 投资绩效单日净值与基准对比数据点
- */
-export interface PortfolioAnalyticsSeriesPoint {
-  date: string
-  nav_index: number
-  cumulative_pct: number
-  daily_return_pct: number
-  drawdown_pct: number
-  market_value: number
-  benchmark_nav_index: number
-  benchmark_pct: number
-  excess_pct: number
-}
+/** 投资绩效单日净值与基准对比数据点 */
+export type PortfolioAnalyticsSeriesPoint = OaPortfolioAnalyticsSeriesPoint
 
-/**
- * 投资组合绩效与风险汇总指标
- */
-export interface PortfolioAnalyticsMetrics {
-  twrr_pct: number
-  twrr_annualized_pct: number
-  annualized_valid: boolean
-  xirr_pct: number
-  xirr_valid: boolean
-  max_drawdown_pct: number
-  max_drawdown_peak_date: string
-  max_drawdown_trough_date: string
-  annualized_volatility_pct: number
-  sharpe_ratio: number
-  trading_days: number
-  start_market_value: number
-  end_market_value: number
-  net_inflow: number
-}
+/** 投资组合绩效与风险汇总指标 */
+export type PortfolioAnalyticsMetrics = OaPortfolioAnalyticsMetrics
 
-/**
- * 基准市场指数对比结果
- */
-export interface PortfolioAnalyticsBenchmark {
-  symbol: string
-  name: string
-  has_data: boolean
-  cumulative_pct: number
-  excess_pct: number
-}
+/** 基准市场指数对比结果 */
+export type PortfolioAnalyticsBenchmark = OaPortfolioAnalyticsBenchmark
 
-/**
- * 投资绩效与基准对比完整报表
- */
-export interface PortfolioAnalyticsReport {
-  period: string
-  base_currency: string
-  start_date: string
-  end_date: string
-  has_data: boolean
-  metrics: PortfolioAnalyticsMetrics
-  benchmark: PortfolioAnalyticsBenchmark
-  series: PortfolioAnalyticsSeriesPoint[]
-  available_benchmarks: { symbol: string; name: string }[]
-}
+/** 投资绩效与基准对比完整报表 */
+export type PortfolioAnalyticsReport = OaPortfolioAnalyticsReport
 
-export type RebalanceDimension = 'asset_class' | 'currency' | 'market'
+export type RebalanceDimension = OaRebalanceDimension
 
-export interface PortfolioRebalanceBucket {
-  bucket_key: string
-  label: string
-  current_value: number
-  current_weight_pct: number
-  target_weight_pct: number
-  drift_pct: number
-  target_value: number
-  delta_amount: number
-  action: 'buy' | 'sell' | 'hold'
-  needs_rebalance: boolean
-  asset_count: number
-}
+export type PortfolioRebalanceBucket = OaPortfolioRebalanceBucket
 
-export interface PortfolioRebalanceSummary {
-  total_value: number
-  projected_total_value: number
-  additional_cash: number
-  drift_threshold_pct: number
-  target_weight_sum_pct: number
-  max_abs_drift_pct: number
-  total_buy_amount: number
-  total_sell_amount: number
-  turnover_amount: number
-  needs_rebalance_count: number
-  has_targets: boolean
-}
+export type PortfolioRebalanceSummary = OaPortfolioRebalanceSummary
 
-export interface PortfolioRebalanceReport {
-  dimension: RebalanceDimension
-  base_currency: string
-  has_data: boolean
-  summary: PortfolioRebalanceSummary
-  buckets: PortfolioRebalanceBucket[]
-  preset_buckets: { bucket_key: string; label: string }[]
-}
+export type PortfolioRebalanceReport = OaPortfolioRebalanceReport
 
-export interface TargetAllocationInput {
-  bucket_key: string
-  target_weight_pct: number
-}
+export type TargetAllocationInput = OaTargetAllocationInput
 
-export interface SaveTargetAllocationsResp {
-  dimension: RebalanceDimension
-  saved_count: number
-  target_weight_sum_pct: number
-}
+export type SaveTargetAllocationsResp = OaSaveTargetAllocationsResp
 
 /**
  * 报表统计 API 服务对象

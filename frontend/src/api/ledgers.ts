@@ -5,6 +5,7 @@
 
 import http from '@/utils/http'
 import type { Ledger, LedgerMember, LedgerInviteResult, PageResult } from '@/types'
+import type { OaIdResult } from '@/types/openapi.generated'
 
 /**
  * 账本与成员协作 API 服务对象
@@ -27,7 +28,7 @@ export const ledgerApi = {
    * @param data.icon 账本图标 (可选)
    * @returns 创建成功后的新账本 ID
    */
-  create: (data: Partial<Ledger>) => http.post<{ id: number }>('/ledgers', data),
+  create: (data: Partial<Ledger>) => http.post<OaIdResult>('/ledgers', data),
 
   /**
    * 获取指定账本空间的详细信息

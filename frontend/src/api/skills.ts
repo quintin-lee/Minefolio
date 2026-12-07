@@ -12,6 +12,7 @@ import type {
   SkillTestResult,
   PageResult,
 } from '@/types'
+import type { OaIdResult } from '@/types/openapi.generated'
 
 /**
  * 分页获取技能列表 (支持按分类或启用状态过滤)
@@ -56,8 +57,8 @@ export async function getSkill(id: number): Promise<AiSkill | null> {
  * 创建自定义技能
  * @route POST /api/ai/skills
  */
-export async function createSkill(payload: SkillCreatePayload): Promise<{ id: number }> {
-  const r = await http.post<{ id?: number }>('/ai/skills', payload)
+export async function createSkill(payload: SkillCreatePayload): Promise<OaIdResult> {
+  const r = await http.post<Partial<OaIdResult>>('/ai/skills', payload)
   return { id: r?.id ?? 0 }
 }
 
@@ -113,8 +114,8 @@ export async function testSkill(
  * 从 Markdown (SKILL.md) 导入技能
  * @route POST /api/ai/skills/import
  */
-export async function importSkillMarkdown(content: string): Promise<{ id: number }> {
-  const r = await http.post<{ id?: number }>('/ai/skills/import', { content })
+export async function importSkillMarkdown(content: string): Promise<OaIdResult> {
+  const r = await http.post<Partial<OaIdResult>>('/ai/skills/import', { content })
   return { id: r?.id ?? 0 }
 }
 
