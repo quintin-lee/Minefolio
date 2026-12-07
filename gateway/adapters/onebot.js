@@ -49,7 +49,7 @@ function createOneBotAdapter({ getBindToken, transport, log }) {
     }
     const bindToken = await getBindToken(imUserId);
     const reply = await handleImMessage('qq', imUserId, text, bindToken);
-    logger.info('qq', imUserId, '<-', redactLogText(text), '->', reply);
+    logger.info('qq', imUserId, '<-', redactLogText(text), '->', `[reply len=${String(reply || '').length}]`);
     await transport.sendPrivateMsg(imUserId, reply);
   }
 

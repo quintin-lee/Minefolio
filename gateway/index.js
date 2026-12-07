@@ -388,17 +388,30 @@ async function executeImChat(platform, imUserId, message, token) {
  * @param {string} [opts.appToken]  per-call App token for a one-shot retry (never cached per user)
  * @returns {Promise<string>} reply to send back to the IM user
  */
+function isPasswordBindEnabled() {
+  return process.env.IM_ALLOW_PASSWORD_BIND === '1';
+}
+
+function getBindHintMessage(prefix) {
+  if (isPasswordBindEnabled()) {
+    return `${prefix}，或发送 /bind <用户名> <密码>。`;
+  }
+  return `${prefix}。`;
+}
+
 async function handleImMessage(platform, imUserId, text, bindToken, opts) {
   if (!isValidPlatform(platform)) {
     return '不支持的 IM 平台';
   }
   const trimmed = String(text || '').trim();
 
-  // /bind <code> or /bind <username> <password>
+  // /bind <code> (or /bind <username> <password> when IM_ALLOW_PASSWORD_BIND=1)
   if (/^\/bind\b/.test(trimmed)) {
     const rawArgs = trimmed.replace(/^\/bind\b/, '').trim();
     if (!rawArgs) {
-      return '用法: /bind <绑定码>（在 App「IM 机器人」里生成），或 /bind <用户名> <密码>';
+      return isPasswordBindEnabled()
+        ? '用法: /bind <绑定码>（在 App「IM 机器人」里生成），或 /bind <用户名> <密码>'
+        : '用法: /bind <绑定码>（请在 App「IM 机器人」生成一次性绑定码）';
     }
 
     const parts = rawArgs.split(/\s+/);
@@ -406,7 +419,10 @@ async function handleImMessage(platform, imUserId, text, bindToken, opts) {
     let savedToken = null;
 
     if (parts.length >= 2) {
-      // Self-bind via username & password (P2-A)
+      if (!isPasswordBindEnabled()) {
+        return '出于安全考虑，已禁用在聊天窗口直接输入明文密码绑定。请在 App「IM 机器人」生成一次性绑定码后，发送 /bind <绑定码> 完成绑定。';
+      }
+      // Self-bind via username & password (opt-in via IM_ALLOW_PASSWORD_BIND=1)
       const username = parts[0];
       const password = parts.slice(1).join(' ');
       r = await callImApi(platform, 'bind-auth', { im_user_id: imUserId, username, password });
@@ -437,7 +453,7 @@ async function handleImMessage(platform, imUserId, text, bindToken, opts) {
   const cachedToken = getCachedToken(key);
   const activeToken = cachedToken || bindToken;
   if (!activeToken) {
-    return '尚未绑定。请先到 App「IM 机器人」生成绑定码，发送 /bind <码> 完成绑定，或发送 /bind <用户名> <密码>。';
+    return getBindHintMessage('尚未绑定。请先到 App「IM 机器人」生成绑定码，发送 /bind <码> 完成绑定');
   }
   const res = await executeImChat(platform, imUserId, trimmed, activeToken);
   if (res.ok) {
@@ -456,11 +472,11 @@ async function handleImMessage(platform, imUserId, text, bindToken, opts) {
         return retryRes.reply;
       }
       if (retryRes.authFailed) {
-        return '绑定码已失效，请重新在 App 生成绑定码并 /bind，或发送 /bind <用户名> <密码>。';
+        return getBindHintMessage('绑定码已失效，请重新在 App 生成绑定码并 /bind');
       }
       return retryRes.errorMsg;
     }
-    return '绑定码已失效，请重新在 App 生成绑定码并 /bind，或发送 /bind <用户名> <密码>。';
+    return getBindHintMessage('绑定码已失效，请重新在 App 生成绑定码并 /bind');
   }
   return res.errorMsg;
 }

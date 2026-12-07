@@ -36,6 +36,11 @@ before(async () => {
       }, 400);
       return;
     }
+    if (req.url === '/api/im/qq/bind-auth') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ code: 0, data: { bind_token: 'AUTH_JWT_TOK', message: 'bind-auth ok' } }));
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ code: 0, data: {} }));
   });
@@ -118,6 +123,30 @@ test('expires stale entries in TOKEN_CACHE after TTL elapses', async () => {
       delete process.env.MINEFOLIO_GATEWAY_TOKEN_CACHE_TTL_MS;
     } else {
       process.env.MINEFOLIO_GATEWAY_TOKEN_CACHE_TTL_MS = prevTtl;
+    }
+  }
+});
+
+test('disables plaintext /bind <user> <pass> by default and allows opt-in via IM_ALLOW_PASSWORD_BIND=1', async () => {
+  TOKEN_CACHE.clear();
+  const prevAllow = process.env.IM_ALLOW_PASSWORD_BIND;
+  delete process.env.IM_ALLOW_PASSWORD_BIND;
+  try {
+    const beforeHits = hitCount;
+    const blockedReply = await handleImMessage('qq', 'pwd_user', '/bind alice Secret123!');
+    assert.match(blockedReply, /已禁用/);
+    assert.strictEqual(hitCount, beforeHits, 'must not call /bind-auth when disabled');
+
+    process.env.IM_ALLOW_PASSWORD_BIND = '1';
+    const allowedReply = await handleImMessage('qq', 'pwd_user', '/bind alice Secret123!');
+    assert.strictEqual(allowedReply, 'bind-auth ok');
+    assert.strictEqual(TOKEN_CACHE.get('qq:pwd_user')?.token, 'AUTH_JWT_TOK');
+  } finally {
+    TOKEN_CACHE.clear();
+    if (prevAllow === undefined) {
+      delete process.env.IM_ALLOW_PASSWORD_BIND;
+    } else {
+      process.env.IM_ALLOW_PASSWORD_BIND = prevAllow;
     }
   }
 });

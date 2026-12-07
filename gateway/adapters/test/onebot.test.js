@@ -122,3 +122,19 @@ test('redacts /bind credentials before logging', async () => {
   assert.ok(!logged[0].includes('alice'), '/bind arguments must be redacted from logs');
   assert.ok(logged[0].includes('/bind [REDACTED]'));
 });
+
+test('does not log raw financial reply body in OneBot logs', async () => {
+  const transport = createMockTransport();
+  const logged = [];
+  const log = {
+    info: (...args) => logged.push(args.map(String).join(' ')),
+    warn: (...args) => logged.push(args.map(String).join(' ')),
+  };
+  const adapter = createOneBotAdapter({ getBindToken: async () => 'SOME_BIND_TOKEN', transport, log });
+  await adapter.onEvent(makePrivateEvent({ userId: '12345', text: '查询总资产' }));
+  assert.strictEqual(transport.sent.length, 1);
+  assert.strictEqual(transport.sent[0].text, 'MOCK_REPLY:12345');
+  assert.strictEqual(logged.length, 1);
+  assert.ok(!logged[0].includes('MOCK_REPLY:12345'), 'financial reply body must not appear in OneBot logs');
+  assert.ok(logged[0].includes('[reply len=16]'));
+});
