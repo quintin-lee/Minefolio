@@ -216,4 +216,25 @@ describe('offline-http', () => {
       { operation: 'delete', idempotency_key: null },
     ])
   })
+
+  it('short-circuits writes immediately when navigator.onLine is false without awaiting http timeout', async () => {
+    const spy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    try {
+      const res = await offlineApi.post('/daily-expenses', {
+        amount: 42,
+        expense_type: 'expense',
+        category_id: 1,
+        asset_id: 1,
+        currency: 'CNY',
+        expense_date: '2026-08-13',
+      })
+      expect(res.offline).toBe(true)
+      expect(http.request).not.toHaveBeenCalled()
+      const q = rowsFrom(query('SELECT idempotency_key FROM sync_queue WHERE synced = 0'))
+      expect(q.length).toBe(1)
+      expect(q[0]?.idempotency_key).toMatch(/^sync:daily_expenses:[0-9a-f-]{36}$/)
+    } finally {
+      spy.mockRestore()
+    }
+  })
 })

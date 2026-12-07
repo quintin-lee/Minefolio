@@ -55,6 +55,7 @@ import { assetsApi } from '@/api/assets'
 import { dailyExpensesApi } from '@/api/daily_expenses'
 import { categoriesApi } from '@/api/categories'
 import { tagsApi } from '@/api/tags'
+import { transactionsApi } from '@/api/transactions'
 
 const COMPLETE_EXPENSE = {
   category_id: 1,
@@ -350,6 +351,60 @@ describe('SyncEngine', () => {
           'Idempotency-Key': expect.stringMatching(/^sync:daily_expenses:[0-9a-f-]{36}$/),
         },
       },
+    )
+  })
+
+  it('deletes synced rows from sync_queue after push and prunes legacy synced=1 rows on init()', async () => {
+    run(
+      "INSERT INTO sync_queue (table_name, record_id, operation, payload, local_version, synced, conflict) VALUES ('daily_expenses', 701, 'create', '{}', '2026-11-26T00:00:00Z', 1, 0)",
+    )
+    engine().init()
+    expect(rowsFrom(query('SELECT * FROM sync_queue WHERE record_id = 701')).length).toBe(0)
+
+    engine().enqueue('daily_expenses', 702, 'create', COMPLETE_EXPENSE)
+    ;(dailyExpensesApi.create as any).mockResolvedValueOnce({ id: 702 })
+    await engine().pushLocal()
+    expect(rowsFrom(query('SELECT * FROM sync_queue WHERE record_id = 702')).length).toBe(0)
+  })
+
+  it('remaps parent_tx_id in local transactions and queued child transactions', async () => {
+    const localParentId = 1_752_170_000_000
+    const localChildId = 1_752_170_000_001
+    run(
+      'INSERT INTO transactions (id, asset_id, transaction_type, amount, transaction_date) VALUES (?,?,?,?,?)',
+      [localParentId, 1, 'transfer', 100, '2026-11-26'],
+    )
+    run(
+      'INSERT INTO transactions (id, asset_id, parent_tx_id, transaction_type, amount, transaction_date) VALUES (?,?,?,?,?,?)',
+      [localChildId, 2, localParentId, 'fee', 5, '2026-11-26'],
+    )
+
+    engine().enqueue('transactions', localParentId, 'create', {
+      asset_id: 1,
+      transaction_type: 'transfer',
+      amount: 100,
+      transaction_date: '2026-11-26',
+    })
+    engine().enqueue('transactions', localChildId, 'create', {
+      asset_id: 2,
+      parent_tx_id: localParentId,
+      transaction_type: 'fee',
+      amount: 5,
+      transaction_date: '2026-11-26',
+    })
+    ;(transactionsApi.create as any)
+      .mockResolvedValueOnce({ id: 501 })
+      .mockResolvedValueOnce({ id: 502 })
+
+    await engine().pushLocal()
+
+    expect(
+      rowsFrom(query('SELECT parent_tx_id FROM transactions WHERE id = 502'))[0]?.parent_tx_id,
+    ).toBe(501)
+    expect(transactionsApi.create).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ parent_tx_id: 501 }),
+      expect.any(Object),
     )
   })
 })

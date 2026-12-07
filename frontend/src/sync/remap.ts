@@ -15,6 +15,7 @@ const DEPENDENT_FK_COLS = [
   'from_asset_id',
   'to_asset_id',
   'linked_asset_id',
+  'parent_tx_id',
 ] as const
 
 /** 资产离线创建获得服务端 ID 后，重映射本地依赖行与后续队列 payload */
@@ -128,12 +129,32 @@ export function remapTagRefs(oldId: number, newId: number, afterQueueId: number)
   persist()
 }
 
+/** 交易离线创建获得服务端 ID 后，重映射子交易（如费用/关联单）的 parent_tx_id */
+export function remapTransactionRefs(oldId: number, newId: number, afterQueueId: number): void {
+  run('UPDATE transactions SET parent_tx_id = ? WHERE parent_tx_id = ?', [newId, oldId])
+  const queued = rowsFrom(
+    query(
+      "SELECT id, payload FROM sync_queue WHERE synced = 0 AND id > ? AND table_name = 'transactions'",
+      [afterQueueId],
+    ),
+  )
+  for (const q of queued) {
+    const payload = parsePayload(q.payload)
+    if (Number(payload.parent_tx_id) === oldId) {
+      payload.parent_tx_id = newId
+      run('UPDATE sync_queue SET payload = ? WHERE id = ?', [JSON.stringify(payload), Number(q.id)])
+    }
+  }
+  persist()
+}
+
 export function createDefaultRemapHandlers(): RemapHandlers {
   return {
     onAssetRemap: remapAssetRefs,
     onAccountRemap: remapAccountRefs,
     onCategoryRemap: remapCategoryRefs,
     onTagRemap: remapTagRefs,
+    onTransactionRemap: remapTransactionRefs,
   }
 }
 

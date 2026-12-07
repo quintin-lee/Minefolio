@@ -84,6 +84,26 @@ function isAuthError(err: any): boolean {
  * @param data 请求体参数 (可选)
  * @returns 请求响应数据或离线写入占位结果
  */
+function enqueueOfflineWrite(
+  table: string,
+  id: number | null,
+  operation: 'create' | 'update' | 'delete',
+  data: Record<string, unknown> | undefined,
+  idempotencyKey: string | undefined,
+): { offline: true; id: number } {
+  const recordId = id ?? (data?.id as number) ?? nextLocalId(table)
+  SyncEngine.getInstance().enqueue(
+    table,
+    recordId,
+    operation,
+    data ?? {},
+    undefined,
+    idempotencyKey,
+  )
+  ElMessage.success('已离线保存，联网后自动同步')
+  return { offline: true, id: recordId }
+}
+
 export async function offlineRequest(
   method: 'get' | 'post' | 'put' | 'delete',
   url: string,
@@ -95,6 +115,9 @@ export async function offlineRequest(
     const operation: 'create' | 'update' | 'delete' =
       method === 'post' ? 'create' : method === 'put' ? 'update' : 'delete'
     const idempotencyKey = operation === 'create' ? generateSyncIdempotencyKey(table) : undefined
+    if (method !== 'get' && typeof navigator !== 'undefined' && navigator.onLine === false) {
+      return enqueueOfflineWrite(table, id, operation, data, idempotencyKey)
+    }
     try {
       const res = await http.request<unknown>({
         method,
@@ -110,17 +133,7 @@ export async function offlineRequest(
       }
       // 仅对网络故障下的写操作做离线落库；读操作与服务端响应错误(4xx/5xx/业务码)直接抛出
       if (method === 'get' || !isNetworkError(err)) throw err
-      const recordId = id ?? (data?.id as number) ?? nextLocalId(table)
-      SyncEngine.getInstance().enqueue(
-        table,
-        recordId,
-        operation,
-        data ?? {},
-        undefined,
-        idempotencyKey,
-      )
-      ElMessage.success('已离线保存，联网后自动同步')
-      return { offline: true, id: recordId }
+      return enqueueOfflineWrite(table, id, operation, data, idempotencyKey)
     }
   }
   // 非业务表请求（如 summary、reports）→ 直接透传

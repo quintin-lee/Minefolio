@@ -220,4 +220,41 @@ describe('local-first views', () => {
     expect(cached.updatedAt).toBeTruthy()
     expect(fresh.rowsFrom(fresh.query('SELECT * FROM sync_queue')).length).toBe(0)
   })
+
+  it('converts foreign currencies to CNY in deriveLocalHoldings() and aggregateMonthlyReport()', () => {
+    seedCategories()
+    saveViewCache('exchange_rates', { CNY: 1, USD: 7.2, HKD: 0.9 })
+
+    run(
+      'INSERT INTO assets (id, category_id, name, currency, quantity, net_value, cost_basis, ledger_id) VALUES (?,?,?,?,?,?,?,?)',
+      [1, 12, 'A股', 'CNY', 10, 10, 80, 1], // val=100, cost=80, pnl=+20 CNY
+    )
+    run(
+      'INSERT INTO assets (id, category_id, name, currency, quantity, net_value, cost_basis, ledger_id) VALUES (?,?,?,?,?,?,?,?)',
+      [2, 12, '美股', 'USD', 10, 10, 110, 1], // val=100 USD=720, cost=110 USD=792, pnl=-10 USD=-72 CNY
+    )
+    const { report: holdingsReport } = deriveLocalHoldings()
+    expect(holdingsReport.holdings[1]?.current_value).toBe(100)
+    expect(holdingsReport.summary.total_market_value).toBeCloseTo(820, 4)
+    expect(holdingsReport.summary.total_cost_basis).toBeCloseTo(872, 4)
+    expect(holdingsReport.summary.total_floating_pnl).toBeCloseTo(-52, 4)
+
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, ledger_id) VALUES (?,?,?,?,?,?,?,?)',
+      [1, 10, 1, 'expense', 100, 'CNY', '2026-11-10', 1],
+    )
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date, ledger_id) VALUES (?,?,?,?,?,?,?,?)',
+      [2, 10, 2, 'expense', 10, 'USD', '2026-11-10', 1], // 72 CNY
+    )
+    run('INSERT INTO tags (id, name, color) VALUES (?,?,?)', [21, '跨境', '#fff'])
+    run('INSERT INTO expense_tags (expense_id, tag_id, __deleted) VALUES (?,?,0)', [1, 21])
+    run('INSERT INTO expense_tags (expense_id, tag_id, __deleted) VALUES (?,?,0)', [2, 21])
+
+    const monthly = aggregateMonthlyReport(2026, 11)
+    expect(monthly.total_expense).toBeCloseTo(172, 4)
+    expect(monthly.by_category[0]?.amount).toBeCloseTo(172, 4)
+    expect(monthly.by_tag[0]?.amount).toBeCloseTo(172, 4)
+    expect(monthly.daily_breakdown[0]?.expense).toBeCloseTo(172, 4)
+  })
 })

@@ -21,6 +21,7 @@ export interface RemapHandlers {
   onAccountRemap(oldId: number, newId: number, afterQueueId: number): void
   onCategoryRemap?(oldId: number, newId: number, afterQueueId: number): void
   onTagRemap?(oldId: number, newId: number, afterQueueId: number): void
+  onTransactionRemap?(oldId: number, newId: number, afterQueueId: number): void
 }
 
 export interface PushError {

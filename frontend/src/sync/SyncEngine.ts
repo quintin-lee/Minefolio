@@ -147,6 +147,8 @@ export class SyncEngine {
 
   /** 从 DB 装载队列与 last_sync_at；initLocalDb() 之后调用 */
   init(): void {
+    // 清理历史遗留的已同步队列行，释放离线库空间
+    run('DELETE FROM sync_queue WHERE synced = 1')
     const res = query("SELECT value FROM sync_meta WHERE key = 'last_sync_at'")
     const value = (res as any)?.[0]?.values?.[0]?.[0]
     if (typeof value === 'string') this.lastSyncAt = value
@@ -182,7 +184,7 @@ export class SyncEngine {
   }
 
   private markSynced(queueId: number): void {
-    run('UPDATE sync_queue SET synced = 1 WHERE id = ?', [queueId])
+    run('DELETE FROM sync_queue WHERE id = ?', [queueId])
     persist()
     this.loadQueue()
   }
@@ -289,6 +291,8 @@ export class SyncEngine {
       run('UPDATE OR IGNORE expense_tags SET expense_id = ? WHERE expense_id = ?', [newId, oldId])
       run('DELETE FROM expense_tags WHERE expense_id = ?', [oldId])
       persist()
+    } else if (tableName === 'transactions') {
+      this.remapHandlers?.onTransactionRemap?.(oldId, newId, queueId)
     } else {
       persist()
     }

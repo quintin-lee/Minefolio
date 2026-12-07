@@ -4,6 +4,7 @@
 
 import { query, rowsFrom } from '@/db/local'
 import type { HoldingsReport, HoldingsItem, HoldingsSummary } from '@/api/reports'
+import { convertOfflineToCny, loadOfflineRates } from './fx-cache'
 
 export interface LocalHoldingsResult {
   report: HoldingsReport
@@ -53,9 +54,19 @@ export function deriveLocalHoldings(): LocalHoldingsResult {
     }
   })
 
-  const totalMarketValue = holdings.reduce((s, h) => s + h.current_value, 0)
-  const totalCostBasis = holdings.reduce((s, h) => s + h.cost_basis, 0)
-  const totalFloatingPnl = holdings.reduce((s, h) => s + h.floating_pnl, 0)
+  const rates = loadOfflineRates()
+  const totalMarketValue = holdings.reduce(
+    (s, h) => s + convertOfflineToCny(h.current_value, h.currency, rates),
+    0,
+  )
+  const totalCostBasis = holdings.reduce(
+    (s, h) => s + convertOfflineToCny(h.cost_basis, h.currency, rates),
+    0,
+  )
+  const totalFloatingPnl = holdings.reduce(
+    (s, h) => s + convertOfflineToCny(h.floating_pnl, h.currency, rates),
+    0,
+  )
   const summary: HoldingsSummary = {
     total_market_value: totalMarketValue,
     total_cost_basis: totalCostBasis,
