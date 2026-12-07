@@ -288,6 +288,13 @@ db_backup_create(csilk_db_pool_t* pool,
         return -1;
     }
 
+    char verify_err[256] = {0};
+    if (db_backup_verify_file(tmp_path, verify_err, sizeof(verify_err)) != 0) {
+        CSILK_LOG_E("SQLite backup integrity verification failed for %s: %s", tmp_path, verify_err);
+        unlink(tmp_path);
+        return -1;
+    }
+
     /* Atomic rename to ensure valid complete backup file on disk */
     if (rename(tmp_path, final_path) != 0) {
         CSILK_LOG_E("Failed to rename temporary backup file to final path: %s", final_path);
@@ -472,4 +479,87 @@ db_backup_delete(const char* backup_dir, const char* filename)
         return -1;
     }
     return 0;
+}
+
+int
+db_backup_verify_file(const char* filepath, char* out_err, size_t err_cap)
+{
+    if (out_err && err_cap > 0) {
+        out_err[0] = '\0';
+    }
+    if (!filepath || !*filepath) {
+        if (out_err && err_cap > 0) {
+            snprintf(out_err, err_cap, "Invalid backup file path");
+        }
+        return -1;
+    }
+
+    struct stat st;
+    if (stat(filepath, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0) {
+        if (out_err && err_cap > 0) {
+            snprintf(out_err, err_cap, "Backup file missing or empty");
+        }
+        return -1;
+    }
+
+    sqlite3* check_db = NULL;
+    int      rc       = sqlite3_open_v2(filepath, &check_db, SQLITE_OPEN_READONLY, NULL);
+    if (rc != SQLITE_OK) {
+        if (out_err && err_cap > 0) {
+            snprintf(out_err, err_cap, "sqlite3_open_v2 failed: %s",
+                     check_db ? sqlite3_errmsg(check_db) : sqlite3_errstr(rc));
+        }
+        if (check_db) {
+            sqlite3_close(check_db);
+        }
+        return -1;
+    }
+
+    sqlite3_stmt* stmt = NULL;
+    rc                 = sqlite3_prepare_v2(check_db, "PRAGMA integrity_check(1);", -1, &stmt, NULL);
+    if (rc != SQLITE_OK || !stmt) {
+        if (out_err && err_cap > 0) {
+            snprintf(out_err, err_cap, "PRAGMA integrity_check prepare failed: %s", sqlite3_errmsg(check_db));
+        }
+        if (stmt) {
+            sqlite3_finalize(stmt);
+        }
+        sqlite3_close(check_db);
+        return -1;
+    }
+
+    rc         = sqlite3_step(stmt);
+    int result = -1;
+    if (rc == SQLITE_ROW) {
+        const unsigned char* text = sqlite3_column_text(stmt, 0);
+        if (text && strcmp((const char*)text, "ok") == 0) {
+            result = 0;
+        } else if (out_err && err_cap > 0) {
+            snprintf(out_err, err_cap, "integrity_check returned: %s", text ? (const char*)text : "(null)");
+        }
+    } else if (out_err && err_cap > 0) {
+        snprintf(out_err, err_cap, "integrity_check step failed: %s", sqlite3_errmsg(check_db));
+    }
+
+    sqlite3_finalize(stmt);
+    sqlite3_close(check_db);
+    return result;
+}
+
+int
+db_backup_verify(const char* backup_dir, const char* filename, char* out_err, size_t err_cap)
+{
+    if (out_err && err_cap > 0) {
+        out_err[0] = '\0';
+    }
+    if (!db_backup_is_valid_filename(filename)) {
+        if (out_err && err_cap > 0) {
+            snprintf(out_err, err_cap, "Invalid backup filename");
+        }
+        return -1;
+    }
+    const char* dir = (backup_dir && *backup_dir) ? backup_dir : "data/backups";
+    char        full[512];
+    snprintf(full, sizeof(full), "%s/%s", dir, filename);
+    return db_backup_verify_file(full, out_err, err_cap);
 }

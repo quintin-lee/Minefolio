@@ -98,6 +98,18 @@ main(void)
         usleep(15000); /* slight mtime diff */
     }
 
+    /* 4b. Test db_backup_verify on valid, corrupt, invalid path, and missing files */
+    char verify_err[256] = {0};
+    assert(db_backup_verify(test_backup_dir, backup_fn, verify_err, sizeof(verify_err)) == 0);
+    assert(verify_err[0] == '\0');
+    assert(db_backup_verify(test_backup_dir, "minefolio_backup_dummy_1.db", verify_err, sizeof(verify_err)) != 0);
+    assert(verify_err[0] != '\0');
+    assert(db_backup_verify(test_backup_dir, "../../etc/passwd", verify_err, sizeof(verify_err)) != 0);
+    assert(verify_err[0] != '\0');
+    assert(db_backup_verify(test_backup_dir, "missing_backup.db", verify_err, sizeof(verify_err)) != 0);
+    assert(verify_err[0] != '\0');
+    printf("Test 4b: Backup verify API passed valid/corrupt/traversal/missing checks\n");
+
     assert(db_backup_rotate(test_backup_dir, 2) == 0);
 
     /* Verify only 2 files remain */

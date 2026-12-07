@@ -68,6 +68,27 @@ int db_backup_rotate(const char* backup_dir, int max_keep);
  */
 int db_backup_delete(const char* backup_dir, const char* filename);
 
+/**
+ * @brief 使用只读模式打开指定路径并执行 PRAGMA integrity_check(1) 校验备份文件完整性
+ *
+ * @param filepath 待校验的 SQLite 数据库文件路径
+ * @param out_err 可选错误输出缓冲区（可为 NULL）
+ * @param err_cap 错误缓冲区容量
+ * @return 0 完整有效, -1 损坏、无法打开或非合法 SQLite 文件
+ */
+int db_backup_verify_file(const char* filepath, char* out_err, size_t err_cap);
+
+/**
+ * @brief 校验备份目录下指定备份文件的完整性（受防路径穿越校验保护）
+ *
+ * @param backup_dir 备份文件存放目录
+ * @param filename 备份文件名
+ * @param out_err 可选错误输出缓冲区（可为 NULL）
+ * @param err_cap 错误缓冲区容量
+ * @return 0 完整有效, -1 校验失败或文件名非法
+ */
+int db_backup_verify(const char* backup_dir, const char* filename, char* out_err, size_t err_cap);
+
 #ifdef __cplusplus
 }
 #endif
