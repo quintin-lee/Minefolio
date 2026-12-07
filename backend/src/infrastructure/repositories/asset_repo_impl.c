@@ -404,45 +404,6 @@ asset_insert_str(csilk_db_pool_t* pool,
                                 NULL);
 }
 
-int64_t
-asset_insert(csilk_db_pool_t* pool,
-             int64_t          user_id,
-             int64_t          category_id,
-             int64_t          account_id,
-             const char*      name,
-             const char*      account_no,
-             double           current_value,
-             const char*      currency,
-             const char*      note,
-             double           quantity,
-             double           cost_basis,
-             double           net_value,
-             const char*      symbol,
-             const char*      quote_source,
-             const char*      cost_method)
-{
-    char val[64], qty[64], cb[64], nv[64];
-    snprintf(val, sizeof(val), "%.8f", current_value);
-    snprintf(qty, sizeof(qty), "%.8f", quantity);
-    snprintf(cb, sizeof(cb), "%.8f", cost_basis);
-    snprintf(nv, sizeof(nv), "%.8f", net_value);
-    return asset_insert_str(pool,
-                            user_id,
-                            category_id,
-                            account_id,
-                            name,
-                            account_no,
-                            val,
-                            currency,
-                            note,
-                            qty,
-                            cb,
-                            nv,
-                            symbol,
-                            quote_source,
-                            cost_method);
-}
-
 int
 asset_update_basic_str(csilk_db_pool_t* pool,
                        int64_t          user_id,

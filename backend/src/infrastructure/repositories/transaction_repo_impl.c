@@ -581,47 +581,6 @@ tx_insert_str(csilk_db_pool_t* pool,
     return id;
 }
 
-int64_t
-tx_insert(csilk_db_pool_t* pool,
-          int64_t          user_id,
-          int64_t          asset_id,
-          int64_t          linked_asset_id,
-          int64_t          category_id,
-          const char*      source_type,
-          const char*      transaction_type,
-          const char*      direction,
-          const char*      linked_direction,
-          double           amount,
-          double           price_per_unit,
-          double           quantity,
-          double           fee,
-          const char*      currency,
-          const char*      date,
-          const char*      note)
-{
-    char amt[64], pp[64], qty[64], fee_s[64];
-    snprintf(amt, sizeof(amt), "%.6f", amount);
-    snprintf(pp, sizeof(pp), "%.8f", price_per_unit);
-    snprintf(qty, sizeof(qty), "%.8f", quantity);
-    snprintf(fee_s, sizeof(fee_s), "%.6f", fee);
-    return tx_insert_str(pool,
-                         user_id,
-                         asset_id,
-                         linked_asset_id,
-                         category_id,
-                         source_type,
-                         transaction_type,
-                         direction,
-                         linked_direction,
-                         amt,
-                         pp,
-                         qty,
-                         fee_s,
-                         currency,
-                         date,
-                         note);
-}
-
 int
 tx_update_fx_rate(void* pool, int64_t user_id, int64_t tx_id, double fx_rate)
 {

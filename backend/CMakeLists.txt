@@ -257,14 +257,6 @@ set(FINANCIAL_CORE_SOURCES
     src/core/financial/rebalance.c
 )
 
-set(DATABASE_INFRA_SOURCES
-    src/infrastructure/database/database.c
-    src/infrastructure/database/statement.c
-    src/infrastructure/database/transaction.c
-    src/infrastructure/database/sqlite/sqlite_adapter.c
-    src/infrastructure/database/postgres/postgres_adapter.c
-)
-
 # Shared helper: applies base schema + all dialect migrations to a fresh test DB.
 add_library(test_db_setup STATIC tests/util/test_db_setup.c)
 target_include_directories(test_db_setup PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tests/util)
@@ -442,7 +434,6 @@ target_compile_options(test_domain_multi_currency PRIVATE -UNDEBUG)
 target_link_libraries(test_domain_multi_currency PRIVATE m)
 add_test(NAME test_domain_multi_currency COMMAND test_domain_multi_currency)
 
-add_cmocka_test(test_database_repository tests/unit/test_database_repository.c)
 add_cmocka_test(test_cmocka_smoke tests/unit/test_cmocka_smoke.c)
 
 add_minefolio_unit_test(test_skill_repository tests/unit/test_skill_repository.c)
