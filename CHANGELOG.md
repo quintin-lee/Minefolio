@@ -10,19 +10,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Desktop AI Settings Localization (`frontend/src/locales/*/settingsAi.ts`)**: Localized all 6 desktop AI settings components (`AiConfigSettings`, `AiMcpManager`, `AiMemoryManager`, `AiMemoryStatsModal`, `AiNewsSettings`, `AiSkillManager`), extracted `useAiMemoryIo.ts` composable (`< 800` lines), and cleared `scripts/i18n_hardcoded_cn_baseline.json` to `{}` (`0` exemptions).
 - **Mobile SyncEngine UUID Idempotency Closure (`frontend/src/sync/`)**: Added `sync_queue.idempotency_key` schema/migration (`sync:<table>:<uuid>`) and lazy backfill so ledger writes (`transactions`, `daily_expenses`) preserve one stable `Idempotency-Key` from online `http.request` through offline retry cycles; added `Idempotency-Key` to backend CORS allowed headers (`cors_middleware.c`).
 - **Native Multi-Source Bill Importers & Structured Dedup (`POST /api/import/preview-dedup`, `POST /api/import/commit`)**: Added zero-dependency frontend parsers for **Alipay**, **WeChat Pay**, mainstream brokers (**IBKR Activity & Flex / Futu / Eastmoney**), **OFX (1.x SGML & 2.x XML)**, **Beancount**, and **Custom CSV Column Mapping** with reusable `localStorage` presets and UTF-8 BOM / GB18030 auto-decoding, paired with a 3-step `SmartBillImportDialog` wizard and backend DB + in-batch deduplication (`bill_import_usecases.c`, `import_helpers.c`).
 - **Account Balance Reconciliation Mode (`POST /api/accounts/:id/reconcile/preview`, `/commit`)**: Added account balance reconciliation preview & atomic calibration flow with liability sign-flip handling, investment-asset guard, RBAC write + `is_balance_masked` checks, `batch_id` idempotency, and `AccountReconcileDialog.vue`.
 - **Linux Desktop Local/Remote Dual-Mode (`desktop/`)**: Aligned Linux GTK3 + WebKitGTK desktop shell with Windows thin client UX by adding `desktop.ini` config persistence (`desktop_config.{h,c}`), embedded dual-mode HTML setup/offline pages (`setup_page.{h,c}`), `--local` / `--url` / `--config` / `--reset-server` CLI flags, `MINEFOLIO_SERVER_URL`, tray switcher item, and `Ctrl+Shift+S` mode switcher.
 
 ### Refactored
-- **Line-Limit Baseline Reduction (53 → 45 legacy entries)**:
-  - Split `frontend/src/sync/SyncEngine.ts` into cohesive submodules (`types.ts`, `idempotency.ts`, `helpers.ts`, `remap.ts`, `pull.ts`).
-  - Extracted `backend/src/services/import_helpers.{h,c}` from `import_service.c` (< 800 lines) with deterministic CSV dedup.
-  - Split 5 oversized backend application modules (`account`, `asset`, `market`, `portfolio`, `transaction`) and `frontend/src/types/index.ts` cleanly below 800 lines while keeping public headers and barrel exports intact.
+- **Frontend `src`-Wide Strict `no-explicit-any` Enforcement (`frontend/eslint.config.js`)**: Eliminated all explicit `any` across `composables/`, `views/`, `views-mobile/`, `components/`, and `icons/phosphor.ts`, and enabled `@typescript-eslint/no-explicit-any: 'error'` across all `src/**/*.{ts,tsx,mts,cts,vue}` (`0` errors/warnings, 100% OpenAPI coverage across all 33 API modules).
+- **Fixed-Point `decimal_t` `fx_rate_to_cny` Closure (`common/balance*`, `core/ledger/*`, `application/transfer/usecases.c`)**: Added `balance_convert_price_fx_at_dec`, `balance_apply_delta_m_fx_at_dec`, and `apply_position_fc_dated_dec` (keeping `double` wrappers for external callers), switched internal ledger/transfer FX propagation to `decimal_t` with 8-decimal persistence, and verified with `test_financial_precision_edge.c`.
+- **Line-Limit Baseline Cleared (53 → 0 legacy entries)**: Split `frontend/src/sync/SyncEngine.ts`, `backend/src/services/import_helpers.{h,c}`, 5 oversized backend application modules, and `frontend/src/types/index.ts` cleanly below 800 lines, bringing `scripts/line-limit-baseline.txt` to `0` exemptions.
+
+### Fixed
+- **Ledger Reversal Stamped FX Readback (`common/ledger_utils.c`)**: Added `CAST(fx_rate_to_cny AS TEXT) AS fx_rate_to_cny` to `tx_get_old()` so `ledger_reverse_tx()` uses the exact stamped historical rate rather than re-resolving potentially mutated exchange-rate history.
 
 ### Docs
-- **v1.7 Architecture & Documentation Sync**: Updated `README.md`, `docs/architecture.md`, `desktop/README.md`, and `AGENTS.md` to reflect `V001`~`V055` migrations (52 tables), ADR-006 decimal-string entry closure, current controller/repository/test counts, and new v1.7 capabilities.
+- **v1.7 Architecture & Documentation Sync**: Updated `README.md`, `docs/architecture.md`, and `CHANGELOG.md` to reflect `V001`~`V058` migrations (55 core tables), 36 controllers, 38 repositories, 33 typed frontend API modules, 126 CTest suites, ADR-006 decimal-string entry closure, and v1.7 quality milestones.
 
 ---
 
