@@ -1,8 +1,1 @@
-{
-  "frontend/src/components/settings/AiBudgetManagerSection.vue": 24,
-  "frontend/src/components/settings/AiMemoryCard.vue": 25,
-  "frontend/src/components/settings/AiMemoryFormDialog.vue": 28,
-  "frontend/src/components/settings/AiMemoryHealthBanners.vue": 9,
-  "frontend/src/components/settings/AiMemoryManager.vue": 81,
-  "frontend/src/components/settings/AiVectorSettingsSection.vue": 23
-}
+{}

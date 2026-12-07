@@ -1,32 +1,41 @@
 <template>
   <div class="section-body">
     <div class="toolbar-row">
-      <span class="budget-hint">设置后将直接用于 AI 预算监控与主动财务预警</span>
+      <span class="budget-hint">{{ t('settingsAi.budget.hint') }}</span>
       <el-button type="primary" size="small" @click="openBudgetDialog()">
         <Icon icon="ph:plus-bold" class="btn-ic" />
-        设置预算上限
+        {{ t('settingsAi.budget.setLimitBtn') }}
       </el-button>
     </div>
 
     <div v-loading="Boolean(loading)" class="list-wrap">
       <div v-if="budgets.length === 0" class="empty-tip">
-        当前账本尚未设置月度预算上限（默认回退近 3 月均值基线）。
+        {{ t('settingsAi.budget.empty') }}
       </div>
       <div v-for="b in budgets" :key="b.id" class="memory-card">
         <div class="memory-main">
           <div class="memory-meta">
             <el-tag size="small" :type="b.category_id === 0 ? 'primary' : 'info'">
-              {{ b.category_id === 0 ? '总预算' : '分类预算' }}
+              {{
+                b.category_id === 0
+                  ? t('settingsAi.budget.tagTotal')
+                  : t('settingsAi.budget.tagCategory')
+              }}
             </el-tag>
             <span class="memory-title">{{
-              b.category_name || (b.category_id === 0 ? '月度总预算' : `分类 #${b.category_id}`)
+              b.category_name ||
+              (b.category_id === 0
+                ? t('settingsAi.budget.monthlyTotalTitle')
+                : t('settingsAi.budget.categoryFallback', { id: b.category_id }))
             }}</span>
-            <span class="budget-limit mf-amount-mask"
-              >¥{{ Number(b.monthly_limit).toFixed(2) }}/月</span
-            >
-            <span class="memory-source"
-              >预警阈值 {{ Number(b.alert_threshold_pct || 80).toFixed(0) }}%</span
-            >
+            <span class="budget-limit mf-amount-mask">{{
+              t('settingsAi.budget.perMonth', { amount: Number(b.monthly_limit).toFixed(2) })
+            }}</span>
+            <span class="memory-source">{{
+              t('settingsAi.budget.alertThreshold', {
+                pct: Number(b.alert_threshold_pct || 80).toFixed(0),
+              })
+            }}</span>
           </div>
           <div v-if="b.note" class="memory-content">{{ b.note }}</div>
         </div>
@@ -41,11 +50,16 @@
       </div>
     </div>
 
-    <el-dialog v-model="budgetDialogVisible" title="设置月度预算上限" width="420px" append-to-body>
+    <el-dialog
+      v-model="budgetDialogVisible"
+      :title="t('settingsAi.budget.dialogTitle')"
+      width="420px"
+      append-to-body
+    >
       <el-form label-position="top" size="small">
-        <el-form-item label="预算范围">
+        <el-form-item :label="t('settingsAi.budget.scopeLabel')">
           <el-select v-model="budgetForm.category_id" filterable style="width: 100%">
-            <el-option label="月度总预算" :value="0" />
+            <el-option :label="t('settingsAi.budget.monthlyTotalTitle')" :value="0" />
             <el-option
               v-for="cat in expenseCategories"
               :key="cat.id"
@@ -54,7 +68,7 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="月度上限金额 (CNY)">
+        <el-form-item :label="t('settingsAi.budget.limitLabel')">
           <el-input-number
             v-model="budgetForm.monthly_limit"
             :min="1"
@@ -63,7 +77,7 @@
             style="width: 100%"
           />
         </el-form-item>
-        <el-form-item label="预警阈值 (%)">
+        <el-form-item :label="t('settingsAi.budget.thresholdLabel')">
           <el-input-number
             v-model="budgetForm.alert_threshold_pct"
             :min="10"
@@ -72,15 +86,21 @@
             style="width: 100%"
           />
         </el-form-item>
-        <el-form-item label="备注">
-          <el-input v-model="budgetForm.note" placeholder="可选说明" maxlength="100" />
+        <el-form-item :label="t('settingsAi.budget.noteLabel')">
+          <el-input
+            v-model="budgetForm.note"
+            :placeholder="t('settingsAi.budget.notePlaceholder')"
+            maxlength="100"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button size="small" @click="budgetDialogVisible = false">取消</el-button>
-        <el-button type="primary" size="small" :loading="savingBudget" @click="submitBudget"
-          >保存</el-button
-        >
+        <el-button size="small" @click="budgetDialogVisible = false">{{
+          t('common.cancel')
+        }}</el-button>
+        <el-button type="primary" size="small" :loading="savingBudget" @click="submitBudget">{{
+          t('common.save')
+        }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -91,9 +111,12 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import { aiMemoryApi, type MonthlyBudget } from '@/api/ai-memory'
+import { useI18n } from '@/composables/useI18n'
 import { useCategoryStore } from '@/stores/category'
 import { useLedgerStore } from '@/stores/ledger'
 import { emitDataUpdated } from '@/utils/data-events'
+
+const { t } = useI18n()
 
 defineProps<{
   budgets: MonthlyBudget[]
@@ -128,7 +151,7 @@ function openBudgetDialog(b?: MonthlyBudget) {
 
 async function submitBudget() {
   if (!budgetForm.monthly_limit || budgetForm.monthly_limit <= 0) {
-    ElMessage.warning('预算金额必须大于 0')
+    ElMessage.warning(t('settingsAi.budget.limitRequired'))
     return
   }
   savingBudget.value = true
@@ -140,12 +163,12 @@ async function submitBudget() {
       alert_threshold_pct: budgetForm.alert_threshold_pct,
       note: budgetForm.note.trim(),
     })
-    ElMessage.success('预算已保存')
+    ElMessage.success(t('settingsAi.budget.saveSuccess'))
     budgetDialogVisible.value = false
     emit('refresh')
     emitDataUpdated(['expenses', 'reports'], 'system')
   } catch {
-    ElMessage.error('保存预算失败')
+    ElMessage.error(t('settingsAi.budget.saveFailed'))
   } finally {
     savingBudget.value = false
   }
@@ -153,21 +176,27 @@ async function submitBudget() {
 
 async function handleDeleteBudget(b: MonthlyBudget) {
   try {
-    await ElMessageBox.confirm(`确定删除「${b.category_name || '该月度预算'}」？`, '删除预算', {
-      type: 'warning',
-      confirmButtonText: '删除',
-      cancelButtonText: '取消',
-    })
+    await ElMessageBox.confirm(
+      t('settingsAi.budget.deleteConfirm', {
+        name: b.category_name || t('settingsAi.budget.deleteFallbackName'),
+      }),
+      t('settingsAi.budget.deleteTitle'),
+      {
+        type: 'warning',
+        confirmButtonText: t('common.delete'),
+        cancelButtonText: t('common.cancel'),
+      },
+    )
   } catch {
     return
   }
   try {
     await aiMemoryApi.deleteBudget(b.id)
-    ElMessage.success('预算已删除')
+    ElMessage.success(t('settingsAi.budget.deleteSuccess'))
     emit('refresh')
     emitDataUpdated(['expenses', 'reports'], 'system')
   } catch {
-    ElMessage.error('删除预算失败')
+    ElMessage.error(t('settingsAi.budget.deleteFailed'))
   }
 }
 

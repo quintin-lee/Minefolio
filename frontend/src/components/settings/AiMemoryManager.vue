@@ -7,27 +7,39 @@
     <div v-if="activeSection === 'memories'" class="section-body">
       <div class="status-tabs-row">
         <el-radio-group v-model="statusTab" size="small" @change="onStatusTabChange">
-          <el-radio-button value="active">生效中 ({{ statusCounts.active }})</el-radio-button>
-          <el-radio-button value="candidate">待审核 ({{ statusCounts.candidate }})</el-radio-button>
-          <el-radio-button value="archived">已归档 ({{ statusCounts.archived }})</el-radio-button>
+          <el-radio-button value="active">{{
+            t('settingsAi.manager.tabActive', { count: statusCounts.active })
+          }}</el-radio-button>
+          <el-radio-button value="candidate">{{
+            t('settingsAi.manager.tabCandidate', { count: statusCounts.candidate })
+          }}</el-radio-button>
+          <el-radio-button value="archived">{{
+            t('settingsAi.manager.tabArchived', { count: statusCounts.archived })
+          }}</el-radio-button>
         </el-radio-group>
         <div class="io-actions">
           <el-button size="small" :loading="checkingStale" @click="handleCheckStale">
             <Icon icon="ph:heartbeat" class="btn-ic" />
-            健康检查
+            {{ t('settingsAi.manager.healthCheck') }}
           </el-button>
           <el-button
             size="small"
             :loading="consolidating"
-            title="自动衰减长期未命中条目、清理超时候选、合并相似记忆"
+            :title="t('settingsAi.manager.consolidateTooltip')"
             @click="handleConsolidate"
           >
             <Icon icon="ph:broom" class="btn-ic" />
-            记忆整理
+            {{ t('settingsAi.manager.consolidate') }}
           </el-button>
-          <el-button size="small" @click="handleExportJson">导出 JSON</el-button>
-          <el-button size="small" @click="handleExportMarkdown">导出 MD</el-button>
-          <el-button size="small" :loading="importing" @click="triggerImport">导入 JSON</el-button>
+          <el-button size="small" @click="handleExportJson">{{
+            t('settingsAi.manager.exportJson')
+          }}</el-button>
+          <el-button size="small" @click="handleExportMarkdown">{{
+            t('settingsAi.manager.exportMd')
+          }}</el-button>
+          <el-button size="small" :loading="importing" @click="triggerImport">{{
+            t('settingsAi.manager.importJson')
+          }}</el-button>
           <input
             ref="importFileRef"
             type="file"
@@ -64,54 +76,58 @@
         <div class="filter-group">
           <el-input
             v-model="keyword"
-            placeholder="搜索标题/内容/键..."
+            :placeholder="t('settingsAi.manager.searchPlaceholder')"
             clearable
             size="small"
             style="width: 170px"
           />
           <el-select
             v-model="kindFilter"
-            placeholder="全部分类"
+            :placeholder="t('settingsAi.manager.allKinds')"
             clearable
             size="small"
             style="width: 110px"
           >
-            <el-option label="用户画像" value="profile" />
-            <el-option label="表达偏好" value="preference" />
-            <el-option label="财务规则" value="rule" />
-            <el-option label="重要事实" value="fact" />
+            <el-option :label="t('settingsAi.manager.kindProfile')" value="profile" />
+            <el-option :label="t('settingsAi.manager.kindPreference')" value="preference" />
+            <el-option :label="t('settingsAi.manager.kindRule')" value="rule" />
+            <el-option :label="t('settingsAi.manager.kindFact')" value="fact" />
           </el-select>
           <el-select
             v-model="sourceFilter"
-            placeholder="全部来源"
+            :placeholder="t('settingsAi.manager.allSources')"
             clearable
             size="small"
             style="width: 100px"
           >
-            <el-option label="AI 提取" value="ai" />
-            <el-option label="手动" value="user" />
+            <el-option :label="t('settingsAi.manager.sourceAi')" value="ai" />
+            <el-option :label="t('settingsAi.manager.sourceUser')" value="user" />
           </el-select>
           <el-select v-model="sortBy" size="small" style="width: 120px">
-            <el-option label="默认置顶序" value="default" />
-            <el-option label="命中最多" value="hits" />
-            <el-option label="最近更新" value="updated" />
+            <el-option :label="t('settingsAi.manager.sortDefault')" value="default" />
+            <el-option :label="t('settingsAi.manager.sortHits')" value="hits" />
+            <el-option :label="t('settingsAi.manager.sortUpdated')" value="updated" />
           </el-select>
         </div>
         <div class="toolbar-right">
           <el-radio-group v-model="scopeFilter" size="small">
-            <el-radio-button value="all">全部</el-radio-button>
-            <el-radio-button value="global">全局</el-radio-button>
-            <el-radio-button value="ledger">当前账本</el-radio-button>
+            <el-radio-button value="all">{{ t('settingsAi.manager.scopeAll') }}</el-radio-button>
+            <el-radio-button value="global">{{
+              t('settingsAi.manager.scopeGlobal')
+            }}</el-radio-button>
+            <el-radio-button value="ledger">{{
+              t('settingsAi.manager.scopeLedger')
+            }}</el-radio-button>
           </el-radio-group>
           <el-button type="primary" size="small" @click="openCreateMemory">
             <Icon icon="ph:plus-bold" class="btn-ic" />
-            新增记忆
+            {{ t('settingsAi.manager.addMemory') }}
           </el-button>
         </div>
       </div>
 
       <div v-if="selectedIds.length > 0" class="batch-bar">
-        <span>已选 {{ selectedIds.length }} 项</span>
+        <span>{{ t('settingsAi.manager.selectedCount', { count: selectedIds.length }) }}</span>
         <div class="batch-btns">
           <el-button
             v-if="statusTab === 'candidate'"
@@ -119,7 +135,7 @@
             type="success"
             :loading="batchRunning"
             @click="runBatch('approve')"
-            >批量采纳</el-button
+            >{{ t('settingsAi.manager.batchApprove') }}</el-button
           >
           <el-button
             v-if="statusTab === 'archived'"
@@ -127,31 +143,37 @@
             type="primary"
             :loading="batchRunning"
             @click="runBatch('restore')"
-            >批量恢复</el-button
+            >{{ t('settingsAi.manager.batchRestore') }}</el-button
           >
           <el-button
             v-if="statusTab === 'active'"
             size="small"
             :loading="batchRunning"
             @click="runBatch('archive')"
-            >批量归档</el-button
+            >{{ t('settingsAi.manager.batchArchive') }}</el-button
           >
-          <el-button size="small" :loading="batchRunning" @click="runBatch('enable')"
-            >批量启用</el-button
+          <el-button size="small" :loading="batchRunning" @click="runBatch('enable')">{{
+            t('settingsAi.manager.batchEnable')
+          }}</el-button>
+          <el-button size="small" :loading="batchRunning" @click="runBatch('disable')">{{
+            t('settingsAi.manager.batchDisable')
+          }}</el-button>
+          <el-button
+            size="small"
+            type="danger"
+            :loading="batchRunning"
+            @click="runBatch('delete')"
+            >{{ t('settingsAi.manager.batchDelete') }}</el-button
           >
-          <el-button size="small" :loading="batchRunning" @click="runBatch('disable')"
-            >批量停用</el-button
-          >
-          <el-button size="small" type="danger" :loading="batchRunning" @click="runBatch('delete')"
-            >批量删除</el-button
-          >
-          <el-button link size="small" @click="selectedIds = []">取消选择</el-button>
+          <el-button link size="small" @click="selectedIds = []">{{
+            t('settingsAi.manager.clearSelection')
+          }}</el-button>
         </div>
       </div>
 
       <div v-loading="loadingMemories" class="list-wrap">
         <div v-if="displayedMemories.length === 0" class="empty-tip">
-          当前标签页暂无长期记忆。可在对话中告诉 AI 你的偏好或从历史会话提炼。
+          {{ t('settingsAi.manager.emptyMemories') }}
         </div>
         <AiMemoryCard
           v-for="m in displayedMemories"
@@ -196,9 +218,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import {
   aiMemoryApi,
-  type AiMemoryConsolidateResult,
   type AiMemoryKind,
-  type AiMemoryStaleResult,
   type AiMemoryVectorStatus,
   type AiUserMemory,
   type MonthlyBudget,
@@ -208,9 +228,12 @@ import AiMemoryCard from '@/components/settings/AiMemoryCard.vue'
 import AiMemoryFormDialog from '@/components/settings/AiMemoryFormDialog.vue'
 import AiMemoryHealthBanners from '@/components/settings/AiMemoryHealthBanners.vue'
 import AiMemoryVectorStatusBar from '@/components/settings/AiMemoryVectorStatusBar.vue'
+import { useAiMemoryIo } from '@/composables/useAiMemoryIo'
+import { useI18n } from '@/composables/useI18n'
 import { useLedgerStore } from '@/stores/ledger'
 import { DATA_UPDATED_EVENT, emitDataUpdated, type DataUpdatedDetail } from '@/utils/data-events'
-import { localToday } from '@/utils/format'
+
+const { t } = useI18n()
 
 let router: ReturnType<typeof useRouter> | null = null
 try {
@@ -221,10 +244,10 @@ try {
 
 const ledgerStore = useLedgerStore()
 const activeSection = ref<'memories' | 'budgets'>('memories')
-const sectionOptions = [
-  { label: '长期财务记忆', value: 'memories' },
-  { label: '月度预算上限', value: 'budgets' },
-]
+const sectionOptions = computed(() => [
+  { label: t('settingsAi.manager.sectionMemories'), value: 'memories' },
+  { label: t('settingsAi.manager.sectionBudgets'), value: 'budgets' },
+])
 
 const statusTab = ref<'active' | 'candidate' | 'archived'>('active')
 const statusCounts = reactive({ active: 0, candidate: 0, archived: 0 })
@@ -238,18 +261,8 @@ const keyword = ref('')
 const selectedIds = ref<number[]>([])
 
 const vectorStatus = ref<AiMemoryVectorStatus | null>(null)
-const reindexing = ref(false)
-const retryingFailed = ref(false)
-const resettingCollection = ref(false)
 const budgets = ref<MonthlyBudget[]>([])
 const loadingBudgets = ref(false)
-const checkingStale = ref(false)
-const staleResult = ref<AiMemoryStaleResult | null>(null)
-const consolidating = ref(false)
-const consolidateResult = ref<AiMemoryConsolidateResult | null>(null)
-const batchRunning = ref(false)
-const importing = ref(false)
-const importFileRef = ref<HTMLInputElement | null>(null)
 
 function isBool(v: number | boolean | undefined): boolean {
   return v === true || Number(v) === 1
@@ -257,7 +270,7 @@ function isBool(v: number | boolean | undefined): boolean {
 
 function ledgerName(ledgerId: number): string {
   const found = ledgerStore.ledgers.find((l) => l.id === ledgerId)
-  return found ? found.name : `账本 #${ledgerId}`
+  return found ? found.name : t('settingsAi.manager.ledgerFallback', { id: ledgerId })
 }
 
 const displayedMemories = computed(() => {
@@ -342,7 +355,9 @@ async function loadBudgets() {
     if (isUnmounted || seq !== budgetReqSeq) return
     budgets.value = Array.isArray(res?.budgets) ? res.budgets : []
   } catch {
-    if (!isUnmounted && seq === budgetReqSeq) ElMessage.error('加载月度预算失败')
+    if (!isUnmounted && seq === budgetReqSeq) {
+      ElMessage.error(t('settingsAi.manager.loadBudgetsFailed'))
+    }
   } finally {
     if (!isUnmounted && seq === budgetReqSeq) loadingBudgets.value = false
   }
@@ -369,7 +384,9 @@ async function loadMemories() {
       statusCounts[statusTab.value] = memories.value.length
     }
   } catch {
-    if (!isUnmounted && seq === memReqSeq) ElMessage.error('加载长期记忆失败')
+    if (!isUnmounted && seq === memReqSeq) {
+      ElMessage.error(t('settingsAi.manager.loadMemoriesFailed'))
+    }
   } finally {
     if (!isUnmounted && seq === memReqSeq) loadingMemories.value = false
   }
@@ -381,204 +398,42 @@ function toggleSelect(id: number) {
     : [...selectedIds.value, id]
 }
 
-async function handleReindex() {
-  if (reindexing.value) return
-  reindexing.value = true
-  try {
-    const res = await aiMemoryApi.triggerVectorReindex()
-    ElMessage.success(`已入队 ${res?.queued ?? 0} 条向量重建任务`)
-    await loadVectorStatus()
-  } catch (err: unknown) {
-    ElMessage.error(err instanceof Error ? err.message : '触发重建索引失败')
-  } finally {
-    reindexing.value = false
-  }
-}
-
-async function handleRetryFailed() {
-  if (retryingFailed.value) return
-  retryingFailed.value = true
-  try {
-    const res = await aiMemoryApi.retryFailedVectorOutbox()
-    ElMessage.success(`已重新入队 ${res?.retried ?? 0} 条失败任务`)
-    await loadVectorStatus()
-  } catch (err: unknown) {
-    ElMessage.error(err instanceof Error ? err.message : '重试失败队列出错')
-  } finally {
-    retryingFailed.value = false
-  }
-}
-
-async function handleResetCollection() {
-  if (resettingCollection.value) return
-  try {
-    await ElMessageBox.confirm(
-      '重建集合将删除现有 Qdrant 集合并重新为所有记忆建立向量索引，确认继续？',
-      '重建向量集合',
-      {
-        type: 'warning',
-        confirmButtonText: '确认重建',
-        cancelButtonText: '取消',
-      },
-    )
-  } catch {
-    return
-  }
-  resettingCollection.value = true
-  try {
-    const res = await aiMemoryApi.resetVectorCollection()
-    ElMessage.success(`已重建集合并入队 ${res?.queued ?? 0} 条记忆`)
-    await loadVectorStatus()
-  } catch (err: unknown) {
-    ElMessage.error(err instanceof Error ? err.message : '重建向量集合失败')
-  } finally {
-    resettingCollection.value = false
-  }
-}
-
-async function handleCheckStale() {
-  if (checkingStale.value || typeof aiMemoryApi.checkStaleMemories !== 'function') return
-  checkingStale.value = true
-  try {
-    staleResult.value = await aiMemoryApi.checkStaleMemories()
-    await loadMemories()
-  } catch {
-    ElMessage.error('记忆健康检查失败')
-  } finally {
-    checkingStale.value = false
-  }
-}
-
-async function handleConsolidate() {
-  if (consolidating.value || typeof aiMemoryApi.consolidateMemories !== 'function') return
-  consolidating.value = true
-  try {
-    const res = await aiMemoryApi.consolidateMemories(false)
-    if (isUnmounted) return
-    consolidateResult.value = res
-    await Promise.allSettled([loadMemories(), loadVectorStatus()])
+const {
+  reindexing,
+  retryingFailed,
+  resettingCollection,
+  checkingStale,
+  staleResult,
+  consolidating,
+  consolidateResult,
+  batchRunning,
+  importing,
+  importFileRef,
+  handleReindex,
+  handleRetryFailed,
+  handleResetCollection,
+  handleCheckStale,
+  handleConsolidate,
+  archiveColdFacts,
+  runBatch,
+  handleExportJson,
+  handleExportMarkdown,
+  triggerImport,
+  handleImportFile,
+} = useAiMemoryIo({
+  selectedIds,
+  loadMemories,
+  loadVectorStatus,
+  isUnmounted: () => isUnmounted,
+  onSelfDataEventGuard: (fn) => {
     suppressSelfDataEvent = true
     try {
-      emitDataUpdated(['ai_memory'], 'system')
+      fn()
     } finally {
       suppressSelfDataEvent = false
     }
-  } catch {
-    ElMessage.error('记忆整理失败')
-  } finally {
-    consolidating.value = false
-  }
-}
-
-async function archiveColdFacts() {
-  if (!staleResult.value?.cold_memory_ids.length) return
-  batchRunning.value = true
-  try {
-    await aiMemoryApi.batchMemories(staleResult.value.cold_memory_ids, 'archive')
-    ElMessage.success('已归档长期未命中冷事实')
-    staleResult.value = null
-    await loadMemories()
-  } catch {
-    ElMessage.error('归档失败')
-  } finally {
-    batchRunning.value = false
-  }
-}
-
-async function runBatch(
-  action: 'approve' | 'restore' | 'archive' | 'delete' | 'enable' | 'disable',
-) {
-  if (!selectedIds.value.length || typeof aiMemoryApi.batchMemories !== 'function') return
-  if (action === 'delete') {
-    try {
-      await ElMessageBox.confirm(
-        `确定永久删除选中的 ${selectedIds.value.length} 条记忆？`,
-        '批量删除',
-        {
-          type: 'warning',
-        },
-      )
-    } catch {
-      return
-    }
-  }
-  batchRunning.value = true
-  try {
-    const res = await aiMemoryApi.batchMemories(selectedIds.value, action)
-    ElMessage.success(
-      `批量操作完成：成功 ${res.succeeded} 条${res.failed ? `，失败 ${res.failed} 条` : ''}`,
-    )
-    selectedIds.value = []
-    await Promise.allSettled([loadMemories(), loadVectorStatus()])
-    emitDataUpdated(['ai_memory'], 'system')
-  } catch {
-    ElMessage.error('批量操作失败')
-  } finally {
-    batchRunning.value = false
-  }
-}
-
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(url)
-}
-
-async function handleExportJson() {
-  try {
-    const data = await aiMemoryApi.exportMemoriesJson()
-    downloadBlob(
-      new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
-      `minefolio-memories-${localToday()}.json`,
-    )
-    ElMessage.success('已导出 JSON')
-  } catch {
-    ElMessage.error('导出失败')
-  }
-}
-
-async function handleExportMarkdown() {
-  try {
-    const blob = await aiMemoryApi.exportMemoriesMarkdown()
-    downloadBlob(blob, `minefolio-memories-${localToday()}.md`)
-    ElMessage.success('已导出 Markdown')
-  } catch {
-    ElMessage.error('导出 Markdown 失败')
-  }
-}
-
-function triggerImport() {
-  importFileRef.value?.click()
-}
-
-async function handleImportFile(ev: Event) {
-  const file = (ev.target as HTMLInputElement).files?.[0]
-  if (!file) return
-  importing.value = true
-  try {
-    const parsed = JSON.parse(await file.text())
-    const arr = Array.isArray(parsed)
-      ? parsed
-      : Array.isArray(parsed?.memories)
-        ? parsed.memories
-        : []
-    if (!arr.length) {
-      ElMessage.warning('未识别到有效记忆条目')
-      return
-    }
-    const res = await aiMemoryApi.importMemories(arr, 'overwrite')
-    ElMessage.success(`导入完成：新增 ${res.created}，更新 ${res.updated}，跳过 ${res.skipped}`)
-    await Promise.allSettled([loadMemories(), loadVectorStatus()])
-  } catch {
-    ElMessage.error('导入 JSON 失败，请检查文件格式')
-  } finally {
-    importing.value = false
-    if (importFileRef.value) importFileRef.value.value = ''
-  }
-}
+  },
+})
 
 const memDialogVisible = ref(false)
 const savingMem = ref(false)
@@ -620,7 +475,7 @@ async function submitMemory(payload: {
         linked_entity_type: payload.linked_entity_type || null,
         linked_entity_id: payload.linked_entity_type ? payload.linked_entity_id : null,
       })
-      ElMessage.success('记忆已更新')
+      ElMessage.success(t('settingsAi.manager.updateSuccess'))
     } else {
       await aiMemoryApi.createMemory({
         ledger_id: targetLid,
@@ -633,13 +488,13 @@ async function submitMemory(payload: {
         linked_entity_type: payload.linked_entity_type || null,
         linked_entity_id: payload.linked_entity_type ? payload.linked_entity_id : null,
       })
-      ElMessage.success('长期记忆已添加')
+      ElMessage.success(t('settingsAi.manager.createSuccess'))
     }
     memDialogVisible.value = false
     await Promise.allSettled([loadMemories(), loadVectorStatus()])
     emitDataUpdated(['ai_memory'], 'system')
   } catch {
-    ElMessage.error('保存记忆失败')
+    ElMessage.error(t('settingsAi.manager.saveFailed'))
   } finally {
     savingMem.value = false
   }
@@ -648,20 +503,20 @@ async function submitMemory(payload: {
 async function handleApprove(m: AiUserMemory) {
   try {
     await aiMemoryApi.approveMemory(m.id)
-    ElMessage.success('已采纳为正式记忆')
+    ElMessage.success(t('settingsAi.manager.approveSuccess'))
     await Promise.allSettled([loadMemories(), loadVectorStatus()])
   } catch {
-    ElMessage.error('采纳失败')
+    ElMessage.error(t('settingsAi.manager.approveFailed'))
   }
 }
 
 async function handleRestore(m: AiUserMemory) {
   try {
     await aiMemoryApi.restoreMemory(m.id)
-    ElMessage.success('已恢复为生效中记忆')
+    ElMessage.success(t('settingsAi.manager.restoreSuccess'))
     await Promise.allSettled([loadMemories(), loadVectorStatus()])
   } catch {
-    ElMessage.error('恢复失败')
+    ElMessage.error(t('settingsAi.manager.restoreFailed'))
   }
 }
 
@@ -672,7 +527,7 @@ async function togglePin(m: AiUserMemory) {
     m.pinned = nextPinned ? 1 : 0
     emitDataUpdated(['ai_memory'], 'system')
   } catch {
-    ElMessage.error('切换置顶失败')
+    ElMessage.error(t('settingsAi.manager.togglePinFailed'))
   }
 }
 
@@ -683,7 +538,7 @@ async function toggleEnabled(m: AiUserMemory, enabled: boolean) {
     emitDataUpdated(['ai_memory'], 'system')
     void loadVectorStatus()
   } catch {
-    ElMessage.error('更新状态失败')
+    ElMessage.error(t('settingsAi.manager.toggleEnabledFailed'))
     await loadMemories()
   }
 }
@@ -694,21 +549,23 @@ async function toggleLock(m: AiUserMemory) {
     await aiMemoryApi.updateMemory(m.id, { locked: nextLocked })
     m.locked = nextLocked ? 1 : 0
     emitDataUpdated(['ai_memory'], 'system')
-    ElMessage.success(nextLocked ? '已锁定，AI 无法自动覆写' : '已解锁')
+    ElMessage.success(
+      nextLocked ? t('settingsAi.manager.lockedSuccess') : t('settingsAi.manager.unlockedSuccess'),
+    )
   } catch {
-    ElMessage.error('切换锁定状态失败')
+    ElMessage.error(t('settingsAi.manager.toggleLockFailed'))
   }
 }
 
 async function handleDeleteMemory(m: AiUserMemory) {
   try {
     await ElMessageBox.confirm(
-      `确定删除长期记忆「${m.title || m.content.slice(0, 20)}」？`,
-      '删除确认',
+      t('settingsAi.manager.deleteConfirmMessage', { name: m.title || m.content.slice(0, 20) }),
+      t('settingsAi.manager.deleteConfirmTitle'),
       {
         type: 'warning',
-        confirmButtonText: '删除',
-        cancelButtonText: '取消',
+        confirmButtonText: t('common.delete'),
+        cancelButtonText: t('common.cancel'),
       },
     )
   } catch {
@@ -716,11 +573,11 @@ async function handleDeleteMemory(m: AiUserMemory) {
   }
   try {
     await aiMemoryApi.deleteMemory(m.id)
-    ElMessage.success('已删除')
+    ElMessage.success(t('settingsAi.manager.deleteSuccess'))
     await Promise.allSettled([loadMemories(), loadVectorStatus()])
     emitDataUpdated(['ai_memory'], 'system')
   } catch {
-    ElMessage.error('删除记忆失败')
+    ElMessage.error(t('settingsAi.manager.deleteFailed'))
   }
 }
 

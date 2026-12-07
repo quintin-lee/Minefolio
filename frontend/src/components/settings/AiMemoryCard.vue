@@ -9,13 +9,17 @@
       <div class="memory-meta">
         <el-tag size="small" :type="kindTagType(memory.kind)">{{ kindLabel(memory.kind) }}</el-tag>
         <el-tag size="small" effect="plain" type="info">
-          {{ memory.ledger_id > 0 ? ledgerLabel : '全局' }}
+          {{ memory.ledger_id > 0 ? ledgerLabel : t('settingsAi.card.globalScope') }}
         </el-tag>
-        <el-tag v-if="isBool(memory.pinned)" size="small" type="warning">置顶</el-tag>
+        <el-tag v-if="isBool(memory.pinned)" size="small" type="warning">{{
+          t('settingsAi.card.pinned')
+        }}</el-tag>
         <el-tag v-if="isBool(memory.locked)" size="small" type="danger" effect="plain">
-          已锁定
+          {{ t('settingsAi.card.locked') }}
         </el-tag>
-        <el-tag v-if="isExpired" size="small" type="info" effect="plain">已过期</el-tag>
+        <el-tag v-if="isExpired" size="small" type="info" effect="plain">{{
+          t('settingsAi.card.expired')
+        }}</el-tag>
         <el-tag v-if="memory.stale_reason" size="small" type="danger">
           {{ memory.stale_reason }}
         </el-tag>
@@ -27,11 +31,20 @@
           size="small"
           effect="plain"
         >
-          关联 {{ entityTypeLabel(memory.linked_entity_type) }} #{{ memory.linked_entity_id }}
+          {{
+            t('settingsAi.card.linkedEntity', {
+              type: entityTypeLabel(memory.linked_entity_type),
+              id: memory.linked_entity_id,
+            })
+          }}
         </el-tag>
         <span class="memory-title">{{ memory.title || memory.memory_key }}</span>
-        <span class="memory-source">{{ memory.source === 'ai' ? 'AI 提取' : '手动创建' }}</span>
-        <span v-if="memory.hit_count" class="memory-hits">命中 {{ memory.hit_count }} 次</span>
+        <span class="memory-source">{{
+          memory.source === 'ai' ? t('settingsAi.card.sourceAi') : t('settingsAi.card.sourceManual')
+        }}</span>
+        <span v-if="memory.hit_count" class="memory-hits">{{
+          t('settingsAi.card.hits', { count: memory.hit_count })
+        }}</span>
         <el-button
           v-if="memory.source_session_id && memory.source_session_id > 0"
           link
@@ -39,17 +52,23 @@
           type="primary"
           @click="emit('open-session', memory.source_session_id)"
         >
-          来源会话 #{{ memory.source_session_id }}
+          {{ t('settingsAi.card.sourceSession', { id: memory.source_session_id }) }}
         </el-button>
         <button
           type="button"
           class="lock-chip-btn"
           :class="{ 'is-locked': isBool(memory.locked) }"
-          :title="isBool(memory.locked) ? '已锁定（AI 不可静默覆盖/删除），点击解锁' : '点击锁定'"
+          :title="
+            isBool(memory.locked)
+              ? t('settingsAi.card.lockTitleLocked')
+              : t('settingsAi.card.lockTitleUnlocked')
+          "
           @click="emit('toggle-lock', memory)"
         >
           <Icon :icon="isBool(memory.locked) ? 'ph:lock-simple-fill' : 'ph:lock-simple-open'" />
-          <span>{{ isBool(memory.locked) ? '解锁' : '锁定' }}</span>
+          <span>{{
+            isBool(memory.locked) ? t('settingsAi.card.unlock') : t('settingsAi.card.lock')
+          }}</span>
         </button>
       </div>
       <div class="memory-content">{{ memory.content }}</div>
@@ -64,7 +83,7 @@
           plain
           @click="emit('approve', memory)"
         >
-          采纳为正式记忆
+          {{ t('settingsAi.card.approveBtn') }}
         </el-button>
         <el-button
           v-if="memory.status === 'archived'"
@@ -73,7 +92,7 @@
           plain
           @click="emit('restore', memory)"
         >
-          恢复为生效中
+          {{ t('settingsAi.card.restoreBtn') }}
         </el-button>
       </div>
     </div>
@@ -81,7 +100,9 @@
       <el-button
         text
         size="small"
-        :title="isBool(memory.pinned) ? '取消置顶' : '置顶'"
+        :title="
+          isBool(memory.pinned) ? t('settingsAi.card.unpinTitle') : t('settingsAi.card.pinTitle')
+        "
         @click="emit('toggle-pin', memory)"
       >
         <Icon :icon="isBool(memory.pinned) ? 'ph:push-pin-fill' : 'ph:push-pin'" />
@@ -105,7 +126,10 @@
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { AiMemoryKind, AiUserMemory } from '@/api/ai-memory'
+import { useI18n } from '@/composables/useI18n'
 import { localToday } from '@/utils/format'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   memory: AiUserMemory
@@ -138,14 +162,14 @@ const archiveReasonLabel = computed(() => {
   if (props.memory.status !== 'archived' || !props.memory.archive_reason) return ''
   switch (props.memory.archive_reason) {
     case 'decay_unused':
-      return '长期未命中自动衰减'
+      return t('settingsAi.card.archiveDecay')
     case 'candidate_expired':
-      return '待审核超时归档'
+      return t('settingsAi.card.archiveCandidateExpired')
     case 'merged_duplicate':
     case 'merged_llm':
       return props.memory.merged_into_id && props.memory.merged_into_id > 0
-        ? `已合并至 #${props.memory.merged_into_id}`
-        : '相似记忆已合并'
+        ? t('settingsAi.card.archiveMergedInto', { id: props.memory.merged_into_id })
+        : t('settingsAi.card.archiveMergedSimilar')
     default:
       return props.memory.archive_reason
   }
@@ -154,13 +178,13 @@ const archiveReasonLabel = computed(() => {
 function kindLabel(kind: AiMemoryKind): string {
   switch (kind) {
     case 'profile':
-      return '画像'
+      return t('settingsAi.card.kindProfile')
     case 'preference':
-      return '偏好'
+      return t('settingsAi.card.kindPreference')
     case 'rule':
-      return '规则'
+      return t('settingsAi.card.kindRule')
     default:
-      return '事实'
+      return t('settingsAi.card.kindFact')
   }
 }
 
@@ -177,18 +201,18 @@ function kindTagType(kind: AiMemoryKind): 'primary' | 'success' | 'warning' | 'i
   }
 }
 
-function entityTypeLabel(t: string): string {
-  switch (t) {
+function entityTypeLabel(entityType: string): string {
+  switch (entityType) {
     case 'account':
-      return '账户'
+      return t('settingsAi.card.entityAccount')
     case 'asset':
-      return '资产'
+      return t('settingsAi.card.entityAsset')
     case 'category':
-      return '分类'
+      return t('settingsAi.card.entityCategory')
     case 'ledger':
-      return '账本'
+      return t('settingsAi.card.entityLedger')
     default:
-      return t
+      return entityType
   }
 }
 </script>

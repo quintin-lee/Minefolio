@@ -1,9 +1,14 @@
 <template>
   <div v-if="staleResult" class="health-banner is-warning">
     <div class="health-banner-main">
-      <strong>健康检查完成：</strong>
+      <strong>{{ t('settingsAi.health.staleDone') }}</strong>
       <span>
-        失效关联 {{ staleResult.stale_count }} 条，长期未命中冷事实 {{ staleResult.cold_count }} 条
+        {{
+          t('settingsAi.health.staleSummary', {
+            stale: staleResult.stale_count,
+            cold: staleResult.cold_count,
+          })
+        }}
       </span>
     </div>
     <div class="health-banner-actions">
@@ -15,29 +20,40 @@
         :loading="batchRunning"
         @click="emit('archive-cold')"
       >
-        一键归档冷事实 ({{ staleResult.cold_memory_ids.length }})
+        {{ t('settingsAi.health.archiveColdBtn', { count: staleResult.cold_memory_ids.length }) }}
       </el-button>
-      <el-button link size="small" @click="emit('close-stale')">关闭</el-button>
+      <el-button link size="small" @click="emit('close-stale')">{{
+        t('settingsAi.health.close')
+      }}</el-button>
     </div>
   </div>
 
   <div v-if="consolidateResult" class="health-banner is-info">
     <div class="health-banner-main">
-      <strong>记忆整理完成：</strong>
+      <strong>{{ t('settingsAi.health.consolidateDone') }}</strong>
       <span>
-        衰减归档 {{ consolidateResult.decayed_count }} 条，超龄候选
-        {{ consolidateResult.candidate_expired_count }} 条，合并归档
-        {{ consolidateResult.merged_archived_count }} 条
+        {{
+          t('settingsAi.health.consolidateSummary', {
+            decayed: consolidateResult.decayed_count,
+            expired: consolidateResult.candidate_expired_count,
+            merged: consolidateResult.merged_archived_count,
+          })
+        }}
       </span>
     </div>
     <div class="health-banner-actions">
-      <el-button link size="small" @click="emit('close-consolidate')">关闭</el-button>
+      <el-button link size="small" @click="emit('close-consolidate')">{{
+        t('settingsAi.health.close')
+      }}</el-button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import type { AiMemoryConsolidateResult, AiMemoryStaleResult } from '@/api/ai-memory'
+import { useI18n } from '@/composables/useI18n'
+
+const { t } = useI18n()
 
 defineProps<{
   staleResult: AiMemoryStaleResult | null
