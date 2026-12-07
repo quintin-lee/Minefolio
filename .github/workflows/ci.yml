@@ -923,8 +923,8 @@ jobs:
           CC=gcc-14 CXX=g++-14 cmake -S backend -B backend/build-desktop \
             -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DMINEFOLIO_BUILD_DESKTOP=ON
           JOBS=$(($(nproc) / 2)); [ "$JOBS" -lt 1 ] && JOBS=1
-          cmake --build backend/build-desktop --target minefolio-desktop test_desktop_env --parallel "$JOBS"
-          ctest --test-dir backend/build-desktop -R test_desktop_env --output-on-failure
+          cmake --build backend/build-desktop --target minefolio-desktop test_desktop_env test_desktop_config --parallel "$JOBS"
+          ctest --test-dir backend/build-desktop -R 'test_desktop_(env|config)' --output-on-failure
 
       - name: Download appimagetool
         run: |

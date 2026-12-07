@@ -55,6 +55,21 @@ backend_version() {
 compose_version() {
   sed -n 's/.*MINEFOLIO_VERSION:-\([^}]*\)}.*/\1/p' "$PROJECT_DIR/docker-compose.yml" | head -1
 }
+desktop_c_version() {
+  sed -n 's/^#define MINEFOLIO_VERSION "\([^"]*\)"/\1/p' "$PROJECT_DIR/desktop/src/main.c" | head -1
+}
+desktop_win_cmake_version() {
+  sed -n 's/^project(minefolio_desktop_win VERSION \([^ )]*\).*/\1/p' "$PROJECT_DIR/desktop-win/CMakeLists.txt" | head -1
+}
+desktop_win_iss_version() {
+  sed -n 's/.*#define AppVersion "\([^"]*\)".*/\1/p' "$PROJECT_DIR/desktop-win/packaging/minefolio.iss" | head -1
+}
+desktop_win_cpp_version() {
+  sed -n 's/^#define MINEFOLIO_VERSION "\([^"]*\)"/\1/p' "$PROJECT_DIR/desktop-win/src/main.cpp" | head -1
+}
+android_version() {
+  sed -n 's/.*versionName "\([^"]*\)".*/\1/p' "$PROJECT_DIR/frontend/android/app/build.gradle" | head -1
+}
 latest_tag() {
   git -C "$PROJECT_DIR" describe --tags --abbrev=0 2>/dev/null || true
 }
@@ -68,25 +83,35 @@ case "$CMD" in
     FE="$(frontend_version)"
     BE="$(backend_version)"
     CO="$(compose_version)"
+    DL="$(desktop_c_version)"
+    DWC="$(desktop_win_cmake_version)"
+    DWI="$(desktop_win_iss_version)"
+    DWP="$(desktop_win_cpp_version)"
+    AND="$(android_version)"
     TAG="$(latest_tag)"
     TAG_CLEAN="${TAG#v}"
 
-    log "frontend/package.json : ${FE:-<missing>}"
-    log "backend/CMakeLists.txt: ${BE:-<missing>}"
-    log "docker-compose.yml    : ${CO:-<missing>}"
-    log "latest git tag        : ${TAG:-<none>}"
+    log "frontend/package.json            : ${FE:-<missing>}"
+    log "backend/CMakeLists.txt           : ${BE:-<missing>}"
+    log "docker-compose.yml               : ${CO:-<missing>}"
+    log "desktop/src/main.c               : ${DL:-<missing>}"
+    log "desktop-win/CMakeLists.txt       : ${DWC:-<missing>}"
+    log "desktop-win/packaging/minefolio.iss : ${DWI:-<missing>}"
+    log "desktop-win/src/main.cpp         : ${DWP:-<missing>}"
+    log "frontend/android/app/build.gradle: ${AND:-<missing>}"
+    log "latest git tag                   : ${TAG:-<none>}"
 
     [ -n "$EXPECTED" ] && TAG_CLEAN="${EXPECTED#v}"
 
     MISMATCH=0
-    for v in "$FE" "$BE" "$CO"; do
+    for v in "$FE" "$BE" "$CO" "$DL" "$DWC" "$DWI" "$DWP" "$AND"; do
       [ -n "$v" ] || { die "版本号提取失败，请检查上述文件"; }
       if [ -n "$TAG_CLEAN" ] && [ "$v" != "$TAG_CLEAN" ]; then MISMATCH=1; fi
+      if [ "$v" != "$FE" ]; then MISMATCH=1; fi
     done
-    if [ -n "$TAG_CLEAN" ] && [ "$FE" != "$BE" ] || [ "$FE" != "$CO" ]; then MISMATCH=1; fi
 
     if [ "$MISMATCH" -ne 0 ]; then
-      MSG="版本号不一致：请同步 package.json / CMakeLists.txt / docker-compose.yml"
+      MSG="版本号不一致：请同步上述前端/后端/桌面/Android/compose 版本号"
       [ -n "$TAG_CLEAN" ] && MSG="$MSG 与 tag $TAG_CLEAN"
       die "$MSG"
     fi

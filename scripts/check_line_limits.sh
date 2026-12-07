@@ -23,7 +23,7 @@ if [ "${1:-}" = "--update" ]; then
 import subprocess, sys
 root, out_path, limit = sys.argv[1], sys.argv[2], int(sys.argv[3])
 files = subprocess.check_output(
-    ['git', '-C', root, 'ls-files', '*.c', '*.h', '*.ts', '*.vue', '*.js', '*.mjs', '*.sh'],
+    ['git', '-C', root, 'ls-files', '*.c', '*.h', '*.cpp', '*.hpp', '*.ts', '*.vue', '*.js', '*.mjs', '*.sh'],
     text=True,
 ).splitlines()
 skip_prefixes = ('frontend/src/db/generated/', 'backend/sql/migrations/', 'deps/')
@@ -59,7 +59,7 @@ with open(baseline_path, encoding='utf-8') as fh:
         baseline[path] = int(cnt_s)
 
 files = subprocess.check_output(
-    ['git', '-C', root, 'ls-files', '*.c', '*.h', '*.ts', '*.vue', '*.js', '*.mjs', '*.sh'],
+    ['git', '-C', root, 'ls-files', '*.c', '*.h', '*.cpp', '*.hpp', '*.ts', '*.vue', '*.js', '*.mjs', '*.sh'],
     text=True,
 ).splitlines()
 skip_prefixes = ('frontend/src/db/generated/', 'backend/sql/migrations/', 'deps/')
