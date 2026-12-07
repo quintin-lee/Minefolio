@@ -1,7 +1,9 @@
 #include "services/ai/policy/risk.h"
+#include "services/market/exchange_rate_service.h"
 #include "common/db.h"
 #include <math.h>
 #include <string.h>
+#include <strings.h>
 
 const char*
 ai_risk_level_to_string(ai_risk_level_t level)
@@ -49,7 +51,7 @@ ai_risk_level_from_string(const char* str)
 static const double k_risk_overflow_amount = 1e18;
 
 static double
-extract_object_amount(const csilk_json_t* obj)
+extract_object_amount(const csilk_json_t* obj, const char* fallback_currency)
 {
     if (!obj || !csilk_json_is_object(obj)) {
         return 0.0;
@@ -90,6 +92,25 @@ extract_object_amount(const csilk_json_t* obj)
         }
     }
 
+    if (max_field > 0.0) {
+        const char* cur = csilk_json_get_string(obj, "currency");
+        if (!cur || !cur[0]) {
+            cur = fallback_currency;
+        }
+        if (cur && cur[0] && strcasecmp(cur, "CNY") != 0 && strcasecmp(cur, "RMB") != 0) {
+            double fx = exchange_rate_get_to_cny(cur);
+            if (!isfinite(fx)) {
+                return k_risk_overflow_amount;
+            }
+            if (fx > 0.0) {
+                max_field *= fx;
+                if (!isfinite(max_field)) {
+                    return k_risk_overflow_amount;
+                }
+            }
+        }
+    }
+
     return max_field;
 }
 
@@ -100,7 +121,8 @@ ai_risk_extract_amounts(const csilk_json_t* args, double* out_max_amount, double
     double total_amt = 0.0;
 
     if (args && csilk_json_is_object(args)) {
-        max_amt = extract_object_amount(args);
+        const char* root_cur = csilk_json_get_string(args, "currency");
+        max_amt = extract_object_amount(args, root_cur);
         total_amt = max_amt;
 
         const csilk_json_t* actions = csilk_json_get(args, "actions");
@@ -109,18 +131,22 @@ ai_risk_extract_amounts(const csilk_json_t* args, double* out_max_amount, double
             double batch_sum = 0.0;
             for (size_t i = 0; i < count; i++) {
                 const csilk_json_t* item = csilk_json_array_get(actions, i);
-                double              item_amt = extract_object_amount(item);
+                const char*         item_cur = csilk_json_get_string(item, "currency");
+                if (!item_cur || !item_cur[0]) {
+                    item_cur = root_cur;
+                }
+                double item_amt = extract_object_amount(item, item_cur);
 
                 const csilk_json_t* sub_arguments = csilk_json_get(item, "arguments");
                 if (sub_arguments && csilk_json_is_object(sub_arguments)) {
-                    double sub_amt = extract_object_amount(sub_arguments);
+                    double sub_amt = extract_object_amount(sub_arguments, item_cur);
                     if (sub_amt > item_amt) {
                         item_amt = sub_amt;
                     }
                 }
                 const csilk_json_t* sub_args = csilk_json_get(item, "args");
                 if (sub_args && csilk_json_is_object(sub_args)) {
-                    double sub_amt = extract_object_amount(sub_args);
+                    double sub_amt = extract_object_amount(sub_args, item_cur);
                     if (sub_amt > item_amt) {
                         item_amt = sub_amt;
                     }

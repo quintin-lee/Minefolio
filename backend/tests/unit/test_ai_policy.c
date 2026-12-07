@@ -590,6 +590,59 @@ main(void)
                "JWT_SECRET\n");
     }
 
+    /* ------------------------------------------------------------- */
+    /* Test 17: Currency-Aware Amount Limits & Risk Escalation       */
+    /* ------------------------------------------------------------- */
+    printf("[Test 17] Currency-Aware Amount Limits & Risk Escalation...\n");
+    {
+        ai_policy_rules_t rules = {
+            .single_amount_limit = 500000.0,
+            .large_amount_threshold = 50000.0,
+            .max_frequency_per_minute = 0,
+            .enforce_confirmation = true,
+        };
+        ai_policy_set_rules(&rules);
+        ai_policy_reset_frequency_limits();
+
+        /* 17a: 50,000 JPY (~2,400 CNY) must NOT escalate to CRITICAL */
+        csilk_json_t* jpy_args = csilk_json_object();
+        csilk_json_add_number(jpy_args, "amount", 50000.0);
+        csilk_json_add_string(jpy_args, "currency", "JPY");
+        ai_policy_decision_t* dec_jpy =
+            ai_policy_evaluate(3001, 1, "confirm_proposed_expense", jpy_args, AI_RISK_NO_OVERRIDE);
+        assert(dec_jpy != NULL);
+        assert(dec_jpy->allowed == true);
+        assert(dec_jpy->risk_level != AI_RISK_CRITICAL);
+        ai_policy_decision_free(dec_jpy);
+        csilk_json_free(jpy_args);
+
+        /* 17b: 10,000 USD (~72,000 CNY) MUST escalate to CRITICAL (>= 50,000 CNY) */
+        csilk_json_t* usd_large = csilk_json_object();
+        csilk_json_add_number(usd_large, "amount", 10000.0);
+        csilk_json_add_string(usd_large, "currency", "USD");
+        ai_policy_decision_t* dec_usd_large =
+            ai_policy_evaluate(3001, 1, "confirm_proposed_expense", usd_large, AI_RISK_NO_OVERRIDE);
+        assert(dec_usd_large != NULL);
+        assert(dec_usd_large->allowed == true);
+        assert(dec_usd_large->risk_level == AI_RISK_CRITICAL);
+        ai_policy_decision_free(dec_usd_large);
+        csilk_json_free(usd_large);
+
+        /* 17c: 100,000 USD (~720,000 CNY) MUST be blocked (> 500,000 CNY) */
+        csilk_json_t* usd_huge = csilk_json_object();
+        csilk_json_add_number(usd_huge, "amount", 100000.0);
+        csilk_json_add_string(usd_huge, "currency", "USD");
+        ai_policy_decision_t* dec_usd_huge =
+            ai_policy_evaluate(3001, 1, "confirm_proposed_transfer", usd_huge, AI_RISK_NO_OVERRIDE);
+        assert(dec_usd_huge != NULL);
+        assert(dec_usd_huge->allowed == false);
+        assert(strstr(dec_usd_huge->reason, "Amount limit exceeded") != NULL);
+        ai_policy_decision_free(dec_usd_huge);
+        csilk_json_free(usd_huge);
+
+        printf("  ✅ Foreign currency amounts converted to CNY for policy thresholds\n");
+    }
+
     printf("\n🎉 ALL AI POLICY / RISK / CONFIRMATION SECURITY TESTS PASSED!\n");
     return 0;
 }
