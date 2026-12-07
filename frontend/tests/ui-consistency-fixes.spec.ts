@@ -47,6 +47,31 @@ const reportMocks = vi.hoisted(() => ({
     series: [],
     available_benchmarks: [],
   }),
+  portfolioRebalance: vi.fn().mockResolvedValue({
+    dimension: 'asset_class',
+    base_currency: 'CNY',
+    has_data: false,
+    summary: {
+      total_value: 0,
+      projected_total_value: 0,
+      additional_cash: 0,
+      drift_threshold_pct: 5,
+      target_weight_sum_pct: 0,
+      max_abs_drift_pct: 0,
+      total_buy_amount: 0,
+      total_sell_amount: 0,
+      turnover_amount: 0,
+      needs_rebalance_count: 0,
+      has_targets: false,
+    },
+    buckets: [],
+    preset_buckets: [],
+  }),
+  saveTargetAllocations: vi.fn().mockResolvedValue({
+    dimension: 'asset_class',
+    saved_count: 0,
+    target_weight_sum_pct: 0,
+  }),
 }))
 
 vi.mock('@/api/reports', () => ({
@@ -59,6 +84,8 @@ vi.mock('@/api/reports', () => ({
     transactionPerformance: reportMocks.transactionPerformance,
     fxPnl: reportMocks.fxPnl,
     portfolioAnalytics: reportMocks.portfolioAnalytics,
+    portfolioRebalance: reportMocks.portfolioRebalance,
+    saveTargetAllocations: reportMocks.saveTargetAllocations,
   },
 }))
 
@@ -196,6 +223,7 @@ describe('Reports.vue empty state detection for zero-filled backend payloads', (
           'el-radio-button': { template: '<button><slot /></button>' },
           'el-select': { template: '<select><slot /></select>' },
           'el-option': { template: '<option />' },
+          'el-input-number': { template: '<input type="number" />' },
           'el-divider': { template: '<hr />' },
           'el-table': { template: '<div><slot /></div>' },
           'el-table-column': { template: '<div />' },
@@ -280,6 +308,7 @@ describe('Reports.vue empty state detection for zero-filled backend payloads', (
           'el-radio-button': { template: '<button><slot /></button>' },
           'el-select': { template: '<select><slot /></select>' },
           'el-option': { template: '<option />' },
+          'el-input-number': { template: '<input type="number" />' },
           'el-divider': { template: '<hr />' },
           'el-table': { template: '<div><slot /></div>' },
           'el-table-column': { template: '<div />' },

@@ -94,3 +94,19 @@ int portfolio_usecase_get_analytics(void*                                  pool,
                                     const query_portfolio_analytics_cmd_t* cmd,
                                     csilk_json_t**                         out_json,
                                     portfolio_usecase_result_t*            out_res);
+
+/**
+ * @brief 计算当前资产配置偏离度与再平衡调仓建议
+ */
+int portfolio_usecase_get_rebalance(void*                                  pool,
+                                    const query_portfolio_rebalance_cmd_t* cmd,
+                                    csilk_json_t**                         out_json,
+                                    portfolio_usecase_result_t*            out_res);
+
+/**
+ * @brief 保存或清空指定维度下的目标资产配置权重
+ */
+int portfolio_usecase_save_target_allocations(void*                                pool,
+                                              const save_target_allocations_cmd_t* cmd,
+                                              csilk_json_t**                       out_json,
+                                              portfolio_usecase_result_t*          out_res);

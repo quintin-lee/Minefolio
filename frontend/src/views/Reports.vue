@@ -282,6 +282,19 @@
         />
       </el-tab-pane>
 
+      <!-- 目标配置与再平衡 -->
+      <el-tab-pane label="目标配置与再平衡">
+        <ReportsRebalanceTab
+          v-model:dimension="rebalanceDimension"
+          v-model:threshold="rebalanceThreshold"
+          v-model:additional-cash="rebalanceAdditionalCash"
+          :report="portfolioRebalance"
+          :loading="rebalanceLoading"
+          :saving="rebalanceSaving"
+          @save="saveTargetAllocations"
+        />
+      </el-tab-pane>
+
       <!-- 外汇与汇兑损益 -->
       <el-tab-pane label="外汇与汇兑损益">
         <ReportsFxTab :has-fx-data="hasFxData" :fx-pnl-data="fxPnlData" />
@@ -299,6 +312,7 @@ import ExpenseCategoryPie from '@/components/ExpenseCategoryPie.vue'
 import ExpenseTrendBar from '@/components/ExpenseTrendBar.vue'
 import ReportsAssetTab from '@/components/reports/ReportsAssetTab.vue'
 import ReportsPerformanceTab from '@/components/reports/ReportsPerformanceTab.vue'
+import ReportsRebalanceTab from '@/components/reports/ReportsRebalanceTab.vue'
 import ReportsFxTab from '@/components/reports/ReportsFxTab.vue'
 import { formatCurrency, amountClass, positiveAmountClass } from '@/utils/format'
 import { useReportsPage } from '@/composables/useReportsPage'
@@ -314,6 +328,12 @@ const {
   analyticsBenchmark,
   analyticsLoading,
   portfolioAnalytics,
+  rebalanceDimension,
+  rebalanceThreshold,
+  rebalanceAdditionalCash,
+  rebalanceLoading,
+  rebalanceSaving,
+  portfolioRebalance,
   monthly,
   trend,
   assetTrend,
@@ -328,6 +348,7 @@ const {
   hasFxData,
   printDate,
   loadMonthlyReport,
+  saveTargetAllocations,
   handlePrint,
 } = useReportsPage()
 

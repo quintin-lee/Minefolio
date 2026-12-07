@@ -357,6 +357,56 @@ export interface PortfolioAnalyticsReport {
   available_benchmarks: { symbol: string; name: string }[]
 }
 
+export type RebalanceDimension = 'asset_class' | 'currency' | 'market'
+
+export interface PortfolioRebalanceBucket {
+  bucket_key: string
+  label: string
+  current_value: number
+  current_weight_pct: number
+  target_weight_pct: number
+  drift_pct: number
+  target_value: number
+  delta_amount: number
+  action: 'buy' | 'sell' | 'hold'
+  needs_rebalance: boolean
+  asset_count: number
+}
+
+export interface PortfolioRebalanceSummary {
+  total_value: number
+  projected_total_value: number
+  additional_cash: number
+  drift_threshold_pct: number
+  target_weight_sum_pct: number
+  max_abs_drift_pct: number
+  total_buy_amount: number
+  total_sell_amount: number
+  turnover_amount: number
+  needs_rebalance_count: number
+  has_targets: boolean
+}
+
+export interface PortfolioRebalanceReport {
+  dimension: RebalanceDimension
+  base_currency: string
+  has_data: boolean
+  summary: PortfolioRebalanceSummary
+  buckets: PortfolioRebalanceBucket[]
+  preset_buckets: { bucket_key: string; label: string }[]
+}
+
+export interface TargetAllocationInput {
+  bucket_key: string
+  target_weight_pct: number
+}
+
+export interface SaveTargetAllocationsResp {
+  dimension: RebalanceDimension
+  saved_count: number
+  target_weight_sum_pct: number
+}
+
 /**
  * 报表统计 API 服务对象
  */
@@ -498,4 +548,24 @@ export const reportsApi = {
     benchmark?: string
     currency?: string
   }) => http.get<PortfolioAnalyticsReport>('/reports/portfolio/analytics', { params }),
+
+  /**
+   * 获取目标资产配置与再平衡分析
+   * @route GET /api/reports/portfolio/rebalance
+   */
+  portfolioRebalance: (params?: {
+    dimension?: RebalanceDimension | string
+    currency?: string
+    drift_threshold_pct?: number
+    additional_cash?: number
+  }) => http.get<PortfolioRebalanceReport>('/reports/portfolio/rebalance', { params }),
+
+  /**
+   * 保存或清空目标资产配置权重
+   * @route PUT /api/reports/portfolio/target-allocations
+   */
+  saveTargetAllocations: (payload: {
+    dimension: RebalanceDimension | string
+    items: TargetAllocationInput[]
+  }) => http.put<SaveTargetAllocationsResp>('/reports/portfolio/target-allocations', payload),
 }

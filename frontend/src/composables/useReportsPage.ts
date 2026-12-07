@@ -1,7 +1,12 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { reportsApi, type PortfolioAnalyticsReport } from '@/api/reports'
+import {
+  reportsApi,
+  type PortfolioAnalyticsReport,
+  type PortfolioRebalanceReport,
+  type TargetAllocationInput,
+} from '@/api/reports'
 import { localThisMonth } from '@/utils/format'
 import { useCopilotStore } from '@/stores/copilot'
 import { usePageCopilotContext } from '@/composables/usePageCopilotContext'
@@ -25,6 +30,12 @@ export function useReportsPage() {
   const analyticsBenchmark = ref('sh000300')
   const analyticsLoading = ref(false)
   const portfolioAnalytics = ref<PortfolioAnalyticsReport | null>(null)
+  const rebalanceDimension = ref('asset_class')
+  const rebalanceThreshold = ref(5)
+  const rebalanceAdditionalCash = ref(0)
+  const rebalanceLoading = ref(false)
+  const rebalanceSaving = ref(false)
+  const portfolioRebalance = ref<PortfolioRebalanceReport | null>(null)
 
   watch(
     () => route?.query?.month,
@@ -127,6 +138,7 @@ export function useReportsPage() {
   let trendReqSeq = 0
   let monthlyReqSeq = 0
   let analyticsReqSeq = 0
+  let rebalanceReqSeq = 0
   let isUnmounted = false
 
   async function loadAll() {
@@ -136,7 +148,7 @@ export function useReportsPage() {
     const y = parseInt(reportMonth.value.slice(0, 4))
     const mVal = parseInt(reportMonth.value.slice(5, 7))
     try {
-      const [m, tr, at, ab, tb, p, fx, pa] = await Promise.allSettled([
+      const [m, tr, at, ab, tb, p, fx, pa, pr] = await Promise.allSettled([
         reportsApi.expenseMonthly(y, mVal),
         reportsApi.expenseTrend(6),
         reportsApi.assetTrend(trendPeriod.value),
@@ -149,6 +161,12 @@ export function useReportsPage() {
           benchmark: analyticsBenchmark.value,
           currency: 'CNY',
         }),
+        reportsApi.portfolioRebalance({
+          dimension: rebalanceDimension.value,
+          currency: 'CNY',
+          drift_threshold_pct: rebalanceThreshold.value,
+          additional_cash: rebalanceAdditionalCash.value,
+        }),
       ])
       if (isUnmounted || seq !== loadAllReqSeq) return
       if (m.status === 'fulfilled') monthly.value = m.value
@@ -159,8 +177,9 @@ export function useReportsPage() {
       if (p.status === 'fulfilled') perf.value = p.value
       if (fx.status === 'fulfilled') fxPnlData.value = fx.value
       if (pa.status === 'fulfilled') portfolioAnalytics.value = pa.value
+      if (pr.status === 'fulfilled') portfolioRebalance.value = pr.value
 
-      const results = [m, tr, at, ab, tb, p, fx, pa]
+      const results = [m, tr, at, ab, tb, p, fx, pa, pr]
       const failures = results.filter((r) => r.status === 'rejected')
       if (failures.length > 0) {
         ElMessage.warning(`部分报表数据加载失败（${failures.length}/${results.length}）`)
@@ -229,6 +248,48 @@ export function useReportsPage() {
 
   watch([analyticsPeriod, analyticsBenchmark], loadPortfolioAnalytics)
 
+  async function loadPortfolioRebalance() {
+    const seq = ++rebalanceReqSeq
+    rebalanceLoading.value = true
+    try {
+      const res = await reportsApi.portfolioRebalance({
+        dimension: rebalanceDimension.value,
+        currency: 'CNY',
+        drift_threshold_pct: rebalanceThreshold.value,
+        additional_cash: rebalanceAdditionalCash.value,
+      })
+      if (!isUnmounted && seq === rebalanceReqSeq) {
+        portfolioRebalance.value = res
+      }
+    } catch {
+      // http interceptor handles error toast
+    } finally {
+      if (!isUnmounted && seq === rebalanceReqSeq) {
+        rebalanceLoading.value = false
+      }
+    }
+  }
+
+  async function saveTargetAllocations(items: TargetAllocationInput[]) {
+    rebalanceSaving.value = true
+    try {
+      await reportsApi.saveTargetAllocations({
+        dimension: rebalanceDimension.value,
+        items,
+      })
+      ElMessage.success(items.length > 0 ? '目标资产配置已保存' : '已清空当前维度目标配置')
+      await loadPortfolioRebalance()
+    } catch {
+      // http interceptor handles error toast
+    } finally {
+      if (!isUnmounted) {
+        rebalanceSaving.value = false
+      }
+    }
+  }
+
+  watch([rebalanceDimension, rebalanceThreshold, rebalanceAdditionalCash], loadPortfolioRebalance)
+
   const printDate = computed(() => {
     const now = new Date()
     const y = now.getFullYear()
@@ -251,6 +312,7 @@ export function useReportsPage() {
     trendReqSeq++
     monthlyReqSeq++
     analyticsReqSeq++
+    rebalanceReqSeq++
   })
 
   return {
@@ -262,6 +324,12 @@ export function useReportsPage() {
     analyticsBenchmark,
     analyticsLoading,
     portfolioAnalytics,
+    rebalanceDimension,
+    rebalanceThreshold,
+    rebalanceAdditionalCash,
+    rebalanceLoading,
+    rebalanceSaving,
+    portfolioRebalance,
     monthly,
     trend,
     assetTrend,
@@ -276,6 +344,7 @@ export function useReportsPage() {
     hasFxData,
     printDate,
     loadMonthlyReport,
+    saveTargetAllocations,
     handlePrint,
   }
 }

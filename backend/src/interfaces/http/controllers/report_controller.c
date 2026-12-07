@@ -12,9 +12,13 @@
 #include "application/portfolio/usecases.h"
 #include "common/ctx.h"
 #include "common/db.h"
+#include "common/request_body.h"
 #include "common/response.h"
+#include "core/financial/rebalance.h"
 #include "csilk/csilk.h"
 #include <limits.h>
+#include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 /* ── 公共解析与响应辅助 ───────────────────────────────────────── */
@@ -425,6 +429,108 @@ report_position_overview_handler(csilk_ctx_t* c)
     report_respond(c, &res, true);
 }
 
+void
+report_portfolio_rebalance_handler(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id < 0) {
+        return;
+    }
+    int64_t ledger_id = ctx_ledger_id(c, user_id, "viewer");
+    if (ledger_id < 0) {
+        return;
+    }
+
+    const char* dim_s  = csilk_get_query(c, "dimension");
+    const char* cur_s  = csilk_get_query(c, "currency");
+    const char* thr_s  = csilk_get_query(c, "drift_threshold_pct");
+    const char* cash_s = csilk_get_query(c, "additional_cash");
+
+    query_portfolio_rebalance_cmd_t cmd = {
+        .user_id             = user_id,
+        .ledger_id           = ledger_id,
+        .dimension           = (dim_s && dim_s[0]) ? dim_s : "asset_class",
+        .base_currency       = (cur_s && cur_s[0]) ? cur_s : "CNY",
+        .drift_threshold_pct = (thr_s && thr_s[0]) ? strtod(thr_s, NULL) : 5.0,
+        .additional_cash     = (cash_s && cash_s[0]) ? strtod(cash_s, NULL) : 0.0,
+    };
+
+    csilk_json_t*              resp = NULL;
+    portfolio_usecase_result_t res  = {0};
+    int rc = portfolio_usecase_get_rebalance(db_get_pool(), &cmd, &resp, &res);
+
+    if (rc == 0 && res.code == 0) {
+        respond_ok(c, resp);
+    } else {
+        if (resp) {
+            csilk_json_free(resp);
+        }
+        respond_error(c, res.code ? res.code : 500, res.message[0] ? res.message : "查询失败");
+    }
+}
+
+void
+report_target_allocations_put_handler(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id < 0) {
+        return;
+    }
+    int64_t ledger_id = ctx_ledger_id(c, user_id, "editor");
+    if (ledger_id < 0) {
+        return;
+    }
+
+    csilk_json_t* body = mf_bind_json(c);
+    if (!body) {
+        respond_bad_request(c, "请求体必须为 JSON");
+        return;
+    }
+
+    const char*   dim   = csilk_json_get_string(body, "dimension");
+    csilk_json_t* items = csilk_json_get_array(body, "items");
+    size_t        n     = items ? csilk_json_array_size(items) : 0;
+
+    mf_target_allocation_entry_t* entries =
+        n > 0 ? (mf_target_allocation_entry_t*)calloc(n, sizeof(*entries)) : NULL;
+    if (n > 0 && !entries) {
+        csilk_json_free(body);
+        respond_error(c, 500, "内存分配失败");
+        return;
+    }
+
+    for (size_t i = 0; i < n; i++) {
+        csilk_json_t* row = csilk_json_array_get(items, i);
+        const char*   key = row ? csilk_json_get_string(row, "bucket_key") : NULL;
+        double        w   = row ? db_get_num(row, "target_weight_pct") : -1.0;
+        snprintf(entries[i].bucket_key, sizeof(entries[0].bucket_key), "%s", key ? key : "");
+        entries[i].target_weight_pct = w;
+    }
+    csilk_json_free(body);
+
+    save_target_allocations_cmd_t cmd = {
+        .user_id    = user_id,
+        .ledger_id  = ledger_id,
+        .dimension  = dim,
+        .items      = entries,
+        .item_count = n,
+    };
+
+    csilk_json_t*              resp = NULL;
+    portfolio_usecase_result_t res  = {0};
+    int rc = portfolio_usecase_save_target_allocations(db_get_pool(), &cmd, &resp, &res);
+    free(entries);
+
+    if (rc == 0 && res.code == 0) {
+        respond_ok(c, resp);
+    } else {
+        if (resp) {
+            csilk_json_free(resp);
+        }
+        respond_error(c, res.code ? res.code : 500, res.message[0] ? res.message : "保存失败");
+    }
+}
+
 /* ── 路由注册 ──────────────────────────────────────────────────── */
 
 void
@@ -554,4 +660,20 @@ register_report_routes(csilk_app_t* app)
         nullptr,
         "Portfolio analytics",
         "Returns TWRR curve, XIRR, max drawdown, annualized volatility, Sharpe ratio, and benchmark overlay");
+    csilk_app_get_ext(
+        app,
+        "/api/reports/portfolio/rebalance",
+        report_portfolio_rebalance_handler,
+        nullptr,
+        nullptr,
+        "Portfolio rebalance",
+        "Returns current vs target asset allocation weights, drift, and rebalancing trade amounts");
+    csilk_app_put_ext(
+        app,
+        "/api/reports/portfolio/target-allocations",
+        report_target_allocations_put_handler,
+        nullptr,
+        nullptr,
+        "Save target allocations",
+        "Saves or clears target allocation weights by dimension (asset_class/currency/market)");
 }
