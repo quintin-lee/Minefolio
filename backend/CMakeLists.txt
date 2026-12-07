@@ -284,6 +284,7 @@ set(FINANCIAL_CORE_SOURCES
     src/core/financial/rate.c
     src/core/financial/percentage.c
     src/core/financial/analytics.c
+    src/core/financial/amortization.c
     src/core/financial/rebalance.c
 )
 
@@ -334,6 +335,7 @@ add_financial_unit_test(test_rate tests/unit/test_rate.c)
 add_financial_unit_test(test_percentage tests/unit/test_percentage.c)
 add_financial_unit_test(test_pnl tests/unit/test_pnl.c)
 add_financial_unit_test(test_fx tests/unit/test_fx.c)
+add_financial_unit_test(test_amortization tests/unit/test_amortization.c)
 add_financial_unit_test(test_ledger_math tests/unit/test_ledger_math.c)
 add_financial_unit_test(test_ledger_engine tests/unit/test_ledger_engine.c test_db_setup)
 add_financial_unit_test(test_ledger_rebuild_checkpoint tests/unit/test_ledger_rebuild_checkpoint.c test_db_setup)
@@ -431,6 +433,7 @@ set(CORE_FINANCIAL_SRCS
     src/core/financial/rate.c
     src/core/financial/percentage.c
     src/core/financial/analytics.c
+    src/core/financial/amortization.c
     src/core/financial/rebalance.c
 )
 
