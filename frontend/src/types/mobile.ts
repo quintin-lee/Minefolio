@@ -10,6 +10,7 @@ export interface SyncQueueItem {
   conflict: number // 0|1
   ledger_id?: number
   idempotency_key?: string | null
+  base_version?: string | null
   remote_payload?: Record<string, unknown> // 冲突时服务端版本完整数据（pull 阶段填充）
 }
 

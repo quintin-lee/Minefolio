@@ -6,6 +6,12 @@ import { persist, query, rowsFrom, run } from '@/db/local'
 import { flattenCategoryTree, parseSyncTimestamp, upsertLocalRow } from './helpers'
 import { AUTH_FAIL_CODE, LEDGER_SCOPED_TABLES, type SyncApi } from './types'
 
+export interface SyncTombstoneEntry {
+  table_name: string
+  record_id: number
+  deleted_at?: string
+}
+
 export interface PullRemoteContext {
   tables: string[]
   getApi(table: string): SyncApi | undefined
@@ -14,6 +20,14 @@ export interface PullRemoteContext {
   markPendingResync(): void
   markConflict(queueId: number, remotePayload?: Record<string, unknown>): void
   pushedInCycle?: Map<string, Set<number>>
+  lastSyncAt?: string | null
+  lastSyncLedgerId?: number | null
+  forceFull?: boolean
+  listTombstones?: (
+    params?: { since?: string },
+    config?: { headers?: Record<string, string> },
+  ) => Promise<{ server_time?: string; tombstones?: SyncTombstoneEntry[] }>
+  onCursorCandidate?: (serverTime: string | undefined, ledgerId: number) => void
 }
 
 function reconcileDeletedLocalRows(
@@ -64,11 +78,82 @@ function reconcileDeletedLocalRows(
   }
 }
 
+function applyTombstonesForTable(
+  table: string,
+  tombstones: SyncTombstoneEntry[],
+  pushedIds: Set<number>,
+  seenUpdatedAt: Map<number, number>,
+): void {
+  if (tombstones.length === 0) return
+  const pendingIds = new Set(
+    rowsFrom(
+      query('SELECT DISTINCT record_id FROM sync_queue WHERE table_name = ? AND synced = 0', [
+        table,
+      ]),
+    ).map((r) => Number(r.record_id)),
+  )
+  for (const tomb of tombstones) {
+    const tid = Number(tomb.record_id)
+    if (!(tid > 0) || pendingIds.has(tid) || pushedIds.has(tid)) continue
+    const pulledAt = seenUpdatedAt.get(tid)
+    const deletedAt = parseSyncTimestamp(tomb.deleted_at)
+    if (pulledAt !== undefined && pulledAt > deletedAt) continue
+    if (table === 'daily_expenses') {
+      run('DELETE FROM expense_tags WHERE expense_id = ?', [tid])
+    }
+    run(`DELETE FROM ${table} WHERE id = ?`, [tid])
+  }
+}
+
 export async function pullRemoteTables(ctx: PullRemoteContext): Promise<boolean> {
   const pinnedLedgerId = ctx.getActiveLedgerId()
   const listConfig =
     pinnedLedgerId > 0 ? { headers: { 'X-Ledger-Id': String(pinnedLedgerId) } } : undefined
   let hadPullFailure = false
+
+  const since =
+    !ctx.forceFull && typeof ctx.lastSyncAt === 'string' && ctx.lastSyncAt.trim().length > 0
+      ? ctx.lastSyncAt.trim()
+      : null
+  const sameLedger =
+    ctx.lastSyncLedgerId === undefined ||
+    ctx.lastSyncLedgerId === null ||
+    ctx.lastSyncLedgerId === pinnedLedgerId
+
+  let incremental = false
+  let serverTime: string | undefined
+  const tombstonesByTable = new Map<string, SyncTombstoneEntry[]>()
+
+  if (since && sameLedger && ctx.listTombstones) {
+    try {
+      const tombRes = await ctx.listTombstones({ since }, listConfig)
+      if (!ctx.isEpochCurrent()) return false
+      if (ctx.getActiveLedgerId() !== pinnedLedgerId) {
+        ctx.markPendingResync()
+        return false
+      }
+      incremental = true
+      if (typeof tombRes?.server_time === 'string' && tombRes.server_time.trim().length > 0) {
+        serverTime = tombRes.server_time.trim()
+      }
+      for (const item of tombRes?.tombstones ?? []) {
+        if (!item || typeof item.table_name !== 'string') continue
+        const list = tombstonesByTable.get(item.table_name) ?? []
+        list.push(item)
+        tombstonesByTable.set(item.table_name, list)
+      }
+    } catch (err: any) {
+      if (!ctx.isEpochCurrent()) return false
+      const code = Number(err?.response?.data?.code || 0)
+      if (code === AUTH_FAIL_CODE) {
+        throw err
+      }
+      // 非鉴权失败时降级为全量拉取，确保不会遗漏删除一致性
+      incremental = false
+      tombstonesByTable.clear()
+      console.warn('[sync] 增量墓碑查询失败，降级为全量拉取:', err)
+    }
+  }
 
   for (const table of ctx.tables) {
     if (!ctx.isEpochCurrent()) return false
@@ -85,12 +170,16 @@ export async function pullRemoteTables(ctx: PullRemoteContext): Promise<boolean>
       const pageSize = 500
       const seenIds = new Set<number>()
       const seenLedgerIds = new Set<number>([0])
+      const seenUpdatedAt = new Map<number, number>()
       let completedAllPages = false
 
       while (true) {
         const params: Record<string, any> = { page, page_size: pageSize }
         if (table === 'accounts') {
           params.include_archived = 1
+        }
+        if (incremental && since) {
+          params.updated_since = since
         }
         const res: any = listConfig ? await api.list(params, listConfig) : await api.list(params)
         if (!ctx.isEpochCurrent()) return false
@@ -109,6 +198,9 @@ export async function pullRemoteTables(ctx: PullRemoteContext): Promise<boolean>
           const localRow = rowsFrom(query(`SELECT * FROM ${table} WHERE id = ?`, [remote.id]))[0]
           const localUpdated = parseSyncTimestamp(localRow?.updated_at)
           const remoteUpdated = parseSyncTimestamp(remote.updated_at)
+          if (remote?.id !== undefined && remote?.id !== null) {
+            seenUpdatedAt.set(Number(remote.id), remoteUpdated)
+          }
           const pendingItem = rowsFrom(
             query(
               'SELECT id FROM sync_queue WHERE table_name = ? AND record_id = ? AND synced = 0',
@@ -150,14 +242,24 @@ export async function pullRemoteTables(ctx: PullRemoteContext): Promise<boolean>
           ctx.markPendingResync()
           return false
         }
-        reconcileDeletedLocalRows(
-          table,
-          isLedgerScoped,
-          pinnedLedgerId,
-          seenIds,
-          seenLedgerIds,
-          ctx.pushedInCycle?.get(table) ?? new Set<number>(),
-        )
+        const pushedIds = ctx.pushedInCycle?.get(table) ?? new Set<number>()
+        if (incremental) {
+          applyTombstonesForTable(
+            table,
+            tombstonesByTable.get(table) ?? [],
+            pushedIds,
+            seenUpdatedAt,
+          )
+        } else {
+          reconcileDeletedLocalRows(
+            table,
+            isLedgerScoped,
+            pinnedLedgerId,
+            seenIds,
+            seenLedgerIds,
+            pushedIds,
+          )
+        }
       }
     } catch (err: any) {
       if (!ctx.isEpochCurrent()) return false
@@ -171,6 +273,9 @@ export async function pullRemoteTables(ctx: PullRemoteContext): Promise<boolean>
   }
 
   if (!ctx.isEpochCurrent()) return false
+  if (!hadPullFailure) {
+    ctx.onCursorCandidate?.(serverTime, pinnedLedgerId)
+  }
   persist()
   return !hadPullFailure
 }

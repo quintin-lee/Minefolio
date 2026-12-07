@@ -171,6 +171,7 @@ function migrateColumns(database: Database): void {
     'ALTER TABLE sync_queue ADD COLUMN ledger_id INTEGER DEFAULT 0',
     'ALTER TABLE sync_queue ADD COLUMN remote_payload TEXT',
     'ALTER TABLE sync_queue ADD COLUMN idempotency_key TEXT',
+    'ALTER TABLE sync_queue ADD COLUMN base_version TEXT',
     "ALTER TABLE assets ADD COLUMN symbol TEXT DEFAULT ''",
     "ALTER TABLE assets ADD COLUMN quote_source TEXT DEFAULT ''",
     'ALTER TABLE assets ADD COLUMN last_sync_at TEXT',

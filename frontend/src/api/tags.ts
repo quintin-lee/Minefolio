@@ -17,8 +17,10 @@ export const tagsApi = {
    * 分页获取当前用户的标签列表
    * @route GET /api/tags
    */
-  list: (params?: { page?: number; page_size?: number }, config?: AxiosRequestConfig) =>
-    http.get<PageResult<OaTag>>('/tags', { ...config, params }),
+  list: (
+    params?: { page?: number; page_size?: number; updated_since?: string },
+    config?: AxiosRequestConfig,
+  ) => http.get<PageResult<OaTag>>('/tags', { ...config, params }),
 
   /**
    * 创建新的自定义标签

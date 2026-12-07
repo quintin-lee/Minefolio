@@ -150,7 +150,8 @@ CREATE TABLE IF NOT EXISTS sync_queue (
   synced        INTEGER DEFAULT 0,
   conflict      INTEGER DEFAULT 0,
   remote_payload TEXT DEFAULT NULL,
-  idempotency_key TEXT DEFAULT NULL
+  idempotency_key TEXT DEFAULT NULL,
+  base_version  TEXT DEFAULT NULL
 );
 
 CREATE TABLE IF NOT EXISTS sync_meta (

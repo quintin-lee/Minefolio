@@ -33,7 +33,12 @@ export const accountsApi = {
    * @param params.page_size 每页条数 (默认 20，最大 500)
    */
   list: (
-    params?: { include_archived?: number; page?: number; page_size?: number },
+    params?: {
+      include_archived?: number
+      page?: number
+      page_size?: number
+      updated_since?: string
+    },
     config?: AxiosRequestConfig,
   ) => http.get<PageResult<OaAccount>>('/accounts', { ...config, params }),
 

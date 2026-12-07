@@ -41,6 +41,7 @@ export const dailyExpensesApi = {
       end_date?: string
       page?: number
       page_size?: number
+      updated_since?: string
     },
     config?: AxiosRequestConfig,
   ) =>

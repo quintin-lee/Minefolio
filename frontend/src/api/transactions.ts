@@ -41,6 +41,7 @@ export const transactionsApi = {
       end_date?: string
       page?: number
       page_size?: number
+      updated_since?: string
     },
     config?: AxiosRequestConfig,
   ) => http.get<PageResult<OaTransaction>>('/transactions', { ...config, params }),

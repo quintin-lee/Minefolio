@@ -19,7 +19,13 @@ export const categoriesApi = {
    * @param params 筛选与分页参数
    */
   list: (
-    params?: { type?: string; keyword?: string; page?: number; page_size?: number },
+    params?: {
+      type?: string
+      keyword?: string
+      page?: number
+      page_size?: number
+      updated_since?: string
+    },
     config?: AxiosRequestConfig,
   ) => http.get<PageResult<OaCategory>>('/categories', { ...config, params }),
 

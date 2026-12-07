@@ -30,6 +30,7 @@ export const assetsApi = {
       account_id?: number
       page?: number
       page_size?: number
+      updated_since?: string
     },
     config?: AxiosRequestConfig,
   ) => http.get<PageResult<OaAsset>>('/assets', { ...config, params }),

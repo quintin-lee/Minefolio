@@ -9,6 +9,7 @@ import { accountsApi } from '@/api/accounts'
 import { assetsApi } from '@/api/assets'
 import { categoriesApi } from '@/api/categories'
 import { dailyExpensesApi } from '@/api/daily_expenses'
+import { syncApi } from '@/api/sync'
 import { tagsApi } from '@/api/tags'
 import { transactionsApi } from '@/api/transactions'
 import type { SyncQueueItem } from '@/types/mobile'
@@ -59,6 +60,8 @@ export class SyncEngine {
   private queue: SyncQueueItem[] = []
   private syncing = false
   private lastSyncAt: string | null = null
+  private lastSyncLedgerId: number | null = null
+  private lastPullCursor: { serverTime?: string; ledgerId: number } | null = null
   private pushErrors: PushError[] = []
   private syncEpoch = 0
   private pendingResync = false
@@ -107,6 +110,8 @@ export class SyncEngine {
     this.pendingResync = false
     this.queue = []
     this.lastSyncAt = null
+    this.lastSyncLedgerId = null
+    this.lastPullCursor = null
     this.syncing = false
     this.pushErrors = []
     resetLocalDb()
@@ -152,6 +157,12 @@ export class SyncEngine {
     const res = query("SELECT value FROM sync_meta WHERE key = 'last_sync_at'")
     const value = (res as any)?.[0]?.values?.[0]?.[0]
     if (typeof value === 'string') this.lastSyncAt = value
+    const ledgerRes = query("SELECT value FROM sync_meta WHERE key = 'last_sync_ledger_id'")
+    const ledgerRaw = (ledgerRes as any)?.[0]?.values?.[0]?.[0]
+    if (ledgerRaw !== undefined && ledgerRaw !== null && ledgerRaw !== '') {
+      const parsedLedger = Number(ledgerRaw)
+      if (!Number.isNaN(parsedLedger)) this.lastSyncLedgerId = parsedLedger
+    }
     this.loadQueue()
     this.emitStateChanged()
   }
@@ -160,7 +171,7 @@ export class SyncEngine {
 
   private loadQueue(): void {
     const res = query(
-      'SELECT id, table_name, record_id, operation, payload, local_version, synced, conflict, ledger_id, remote_payload, idempotency_key FROM sync_queue WHERE synced = 0 ORDER BY id ASC',
+      'SELECT id, table_name, record_id, operation, payload, local_version, synced, conflict, ledger_id, remote_payload, idempotency_key, base_version FROM sync_queue WHERE synced = 0 ORDER BY id ASC',
     )
     this.queue = rowsFrom(res).map((r) => ({
       id: Number(r.id),
@@ -173,6 +184,7 @@ export class SyncEngine {
       conflict: Number(r.conflict),
       ledger_id: Number(r.ledger_id || 0),
       idempotency_key: r.idempotency_key ? String(r.idempotency_key) : null,
+      base_version: r.base_version ? String(r.base_version) : null,
       remote_payload: parseRemotePayload(r.remote_payload),
     }))
     this.emitStateChanged()
@@ -196,9 +208,15 @@ export class SyncEngine {
     this.loadQueue()
   }
 
-  private setLastSync(at: string): void {
+  private setLastSync(at: string, ledgerId?: number): void {
     this.lastSyncAt = at
     run("INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('last_sync_at', ?)", [at])
+    if (ledgerId !== undefined) {
+      this.lastSyncLedgerId = ledgerId
+      run("INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('last_sync_ledger_id', ?)", [
+        String(ledgerId),
+      ])
+    }
     persist()
     this.emitStateChanged()
   }
@@ -232,6 +250,20 @@ export class SyncEngine {
           ? idempotencyKey.trim()
           : generateSyncIdempotencyKey(tableName)
         : null
+    let baseVersion: string | null = null
+    if ((operation === 'update' || operation === 'delete') && recordId > 0) {
+      try {
+        const existingRow = rowsFrom(
+          query(`SELECT updated_at, created_at FROM ${tableName} WHERE id = ?`, [recordId]),
+        )[0]
+        const ver = existingRow?.updated_at ?? existingRow?.created_at
+        if (typeof ver === 'string' && ver.trim().length > 0) {
+          baseVersion = ver.trim()
+        }
+      } catch {
+        // 查询失败时不阻断入队，降级为无 If-Match
+      }
+    }
     try {
       writeLocalRow(tableName, operation, recordId, queuePayload)
     } catch (err) {
@@ -241,7 +273,7 @@ export class SyncEngine {
     }
 
     run(
-      'INSERT INTO sync_queue (table_name, record_id, operation, payload, local_version, ledger_id, remote_payload, idempotency_key) VALUES (?, ?, ?, ?, ?, ?, NULL, ?)',
+      'INSERT INTO sync_queue (table_name, record_id, operation, payload, local_version, ledger_id, remote_payload, idempotency_key, base_version) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)',
       [
         tableName,
         recordId,
@@ -250,6 +282,7 @@ export class SyncEngine {
         new Date().toISOString(),
         activeLedger,
         resolvedKey,
+        baseVersion,
       ],
     )
     persist()
@@ -273,12 +306,10 @@ export class SyncEngine {
     newId: number,
   ): void {
     run(`UPDATE ${tableName} SET id = ? WHERE id = ?`, [newId, oldId])
-    run('UPDATE sync_queue SET record_id = ? WHERE table_name = ? AND record_id = ? AND id > ?', [
-      newId,
-      tableName,
-      oldId,
-      queueId,
-    ])
+    run(
+      'UPDATE sync_queue SET record_id = ?, base_version = NULL WHERE table_name = ? AND record_id = ? AND id > ?',
+      [newId, tableName, oldId, queueId],
+    )
     if (tableName === 'assets') {
       this.remapHandlers?.onAssetRemap(oldId, newId, queueId)
     } else if (tableName === 'accounts') {
@@ -310,7 +341,7 @@ export class SyncEngine {
       // 逐条重读 DB：record_id / payload 可能被本轮更早的 create remap 改写
       const fresh = rowsFrom(
         query(
-          'SELECT record_id, operation, payload, ledger_id, conflict, idempotency_key FROM sync_queue WHERE id = ?',
+          'SELECT record_id, operation, payload, ledger_id, conflict, idempotency_key, base_version FROM sync_queue WHERE id = ?',
           [item.id],
         ),
       )[0]
@@ -328,6 +359,12 @@ export class SyncEngine {
           item.table_name,
           fresh.idempotency_key,
         )
+      } else if (
+        (operation === 'update' || operation === 'delete') &&
+        typeof fresh.base_version === 'string' &&
+        fresh.base_version.trim().length > 0
+      ) {
+        headers['If-Match'] = fresh.base_version.trim()
       }
       const config = Object.keys(headers).length > 0 ? { headers } : undefined
       try {
@@ -377,8 +414,13 @@ export class SyncEngine {
             status !== 422 &&
             status !== 429)
         ) {
-          // 业务冲突：1004 响应不含记录数据，remote_payload 留空
-          this.markConflict(item.id)
+          const remoteConflictPayload =
+            e?.response?.data?.data?.remote_payload ?? e?.response?.data?.remote_payload
+          const remoteRecord =
+            remoteConflictPayload && typeof remoteConflictPayload === 'object'
+              ? (remoteConflictPayload as Record<string, unknown>)
+              : undefined
+          this.markConflict(item.id, remoteRecord)
           if (operation === 'create') {
             this.markDependentQueueConflicts(item.table_name, recordId, item.id)
           }
@@ -403,8 +445,12 @@ export class SyncEngine {
     return pushedInCycle
   }
 
-  async pullRemote(pushedInCycle?: Map<string, Set<number>>): Promise<boolean> {
+  async pullRemote(
+    pushedInCycle?: Map<string, Set<number>>,
+    options?: { forceFull?: boolean },
+  ): Promise<boolean> {
     const epoch = this.syncEpoch
+    this.lastPullCursor = null
     const ok = await pullRemoteTables({
       tables: Object.keys(API_BY_TABLE),
       getApi: (table) => this.registeredTables.get(table)?.api ?? API_BY_TABLE[table],
@@ -415,6 +461,13 @@ export class SyncEngine {
       },
       markConflict: (queueId, remotePayload) => this.markConflict(queueId, remotePayload),
       pushedInCycle,
+      lastSyncAt: this.lastSyncAt,
+      lastSyncLedgerId: this.lastSyncLedgerId,
+      forceFull: options?.forceFull,
+      listTombstones: (params, config) => syncApi.listTombstones(params, config),
+      onCursorCandidate: (serverTime, ledgerId) => {
+        this.lastPullCursor = { serverTime, ledgerId }
+      },
     })
     if (epoch === this.syncEpoch) {
       this.emitStateChanged()
@@ -440,7 +493,9 @@ export class SyncEngine {
           continue
         }
         if (pullSucceeded && !this.pendingResync) {
-          this.setLastSync(new Date().toISOString())
+          const cursorAt = this.lastPullCursor?.serverTime || new Date().toISOString()
+          const cursorLedger = this.lastPullCursor?.ledgerId ?? this.getActiveLedgerId()
+          this.setLastSync(cursorAt, cursorLedger)
         }
         break
       }
@@ -459,7 +514,10 @@ export class SyncEngine {
 
   async resolveConflict(queueId: number, action: 'retry' | 'discard'): Promise<void> {
     if (action === 'retry') {
-      run('UPDATE sync_queue SET conflict = 0, remote_payload = NULL WHERE id = ?', [queueId])
+      run(
+        'UPDATE sync_queue SET conflict = 0, remote_payload = NULL, base_version = NULL WHERE id = ?',
+        [queueId],
+      )
       persist()
       this.loadQueue()
       await this.syncNow()
@@ -501,7 +559,7 @@ export class SyncEngine {
       this.loadQueue()
       if (needsPullAfterDiscard) {
         try {
-          await this.pullRemote()
+          await this.pullRemote(undefined, { forceFull: true })
         } catch {
           // 离线降级：updated_at=NULL 已保证下次 pull 时由远端完整覆盖
         }
