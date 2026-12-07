@@ -19,6 +19,29 @@ set(CSILK_ENABLE_CSV           ON CACHE BOOL "Enable csilk RFC 4180 CSV parser/s
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(FETCHCONTENT_UPDATES_DISCONNECTED ON CACHE BOOL "Don't update already-populated dependencies" FORCE)
 
+# Optional csilk DB driver controls. Minefolio only uses SQLite and PostgreSQL
+# (and desktop builds only use embedded SQLite); disabling unused drivers avoids
+# accidentally linking runner-installed libraries such as libmysqlclient.so.21.
+option(MINEFOLIO_ENABLE_MYSQL    "Enable csilk MySQL driver" OFF)
+option(MINEFOLIO_ENABLE_POSTGRES "Enable PostgreSQL (libpq) driver" ON)
+option(MINEFOLIO_ENABLE_MONGODB  "Enable csilk MongoDB driver" OFF)
+option(MINEFOLIO_ENABLE_REDIS    "Enable csilk Redis (hiredis) driver" OFF)
+
+function(_minefolio_toggle_csilk_dep enabled)
+    foreach(var_name IN LISTS ARGN)
+        if(NOT ${enabled})
+            set(${var_name} OFF CACHE STRING "Disabled by Minefolio build option" FORCE)
+        elseif(DEFINED CACHE{${var_name}} AND "$CACHE{${var_name}}" STREQUAL "OFF")
+            unset(${var_name} CACHE)
+        endif()
+    endforeach()
+endfunction()
+
+_minefolio_toggle_csilk_dep(MINEFOLIO_ENABLE_MYSQL    MYSQL_LIB MYSQL_INCLUDE_DIR)
+_minefolio_toggle_csilk_dep(MINEFOLIO_ENABLE_POSTGRES PQ_LIB PQ_INCLUDE_DIR)
+_minefolio_toggle_csilk_dep(MINEFOLIO_ENABLE_MONGODB  MONGOC_LIB MONGOC_INCLUDE_DIR BSON_LIB BSON_INCLUDE_DIR)
+_minefolio_toggle_csilk_dep(MINEFOLIO_ENABLE_REDIS    HIREDIS_LIB HIREDIS_INCLUDE_DIR)
+
 # csilk 版本可通过 -DMINEFOLIO_CSILK_GIT_TAG=... 覆盖，便于升级演练与兼容性验证；
 # 本地 deps/csilk checkout 优先，逻辑保持不变（见 docs/design/csilk-dependency-contingency.md）。
 set(MINEFOLIO_CSILK_GIT_TAG "v1.4.0" CACHE STRING "csilk framework git tag/branch to fetch when no local checkout exists")
@@ -88,12 +111,19 @@ if(MINEFOLIO_TSAN)
     add_link_options(-fsanitize=thread)
 endif()
 
-# Find libpq for PostgreSQL support
-find_package(PkgConfig QUIET)
-pkg_check_modules(PQ libpq)
-if(PQ_FOUND)
-    add_compile_definitions(HAVE_LIBPQ)
+# Find libpq for PostgreSQL support (opt-out for SQLite-only desktop builds)
+if(MINEFOLIO_ENABLE_POSTGRES)
+    find_package(PkgConfig QUIET)
+    pkg_check_modules(PQ libpq)
+    if(PQ_FOUND)
+        add_compile_definitions(HAVE_LIBPQ)
+    endif()
+else()
+    set(PQ_LIBRARIES "")
+    set(PQ_INCLUDE_DIRS "")
 endif()
+
+find_package(OpenSSL 1.1.1 REQUIRED)
 
 # Minefolio sources (recursive glob for all subdirectories)
 file(GLOB_RECURSE SOURCES "src/*.c")
@@ -125,7 +155,7 @@ target_compile_options(minefolio_core PRIVATE
     -fstack-protector-strong -Wformat -Wformat-security
     $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=2>
 )
-target_link_libraries(minefolio_core PUBLIC csilk crypto CURL::libcurl ${PQ_LIBRARIES} m)
+target_link_libraries(minefolio_core PUBLIC csilk OpenSSL::Crypto CURL::libcurl ${PQ_LIBRARIES} m)
 
 add_executable(minefolio src/main.c)
 target_compile_options(minefolio PRIVATE
@@ -159,7 +189,7 @@ target_compile_options(reset-password PRIVATE
 if(UNIX AND NOT APPLE)
     target_link_options(reset-password PRIVATE -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack)
 endif()
-target_link_libraries(reset-password PRIVATE csilk crypto pthread ${PQ_LIBRARIES})
+target_link_libraries(reset-password PRIVATE csilk OpenSSL::Crypto pthread ${PQ_LIBRARIES})
 
 add_executable(delete-user
     tools/delete-user.c
@@ -181,7 +211,7 @@ target_compile_options(delete-user PRIVATE
 if(UNIX AND NOT APPLE)
     target_link_options(delete-user PRIVATE -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack)
 endif()
-target_link_libraries(delete-user PRIVATE csilk crypto pthread sqlite3 ${PQ_LIBRARIES})
+target_link_libraries(delete-user PRIVATE csilk OpenSSL::Crypto pthread sqlite3 ${PQ_LIBRARIES})
 
 # ---------------------------------------------------------------------------
 # Pre-build auto-format: keep src/**/*.{c,h} conformant to .clang-format
@@ -519,6 +549,9 @@ add_dependencies(test_tag_usecases copy_assets)
 add_minefolio_unit_test(test_sync_incremental tests/unit/test_sync_incremental.c)
 add_dependencies(test_sync_incremental copy_assets)
 
+add_minefolio_unit_test(test_budget_and_probe_usecases tests/unit/test_budget_and_probe_usecases.c)
+add_dependencies(test_budget_and_probe_usecases copy_assets)
+
 add_minefolio_unit_test(test_insight_usecases tests/unit/test_insight_usecases.c)
 add_dependencies(test_insight_usecases copy_assets)
 
@@ -646,7 +679,7 @@ if(PQ_INCLUDE_DIRS)
 endif()
 target_compile_definitions(test_user_purge PRIVATE _GNU_SOURCE)
 target_compile_options(test_user_purge PRIVATE -Wall -Wextra -Wpedantic -Wno-unused-parameter -UNDEBUG)
-target_link_libraries(test_user_purge PRIVATE test_db_setup csilk crypto pthread sqlite3 ${PQ_LIBRARIES} m)
+target_link_libraries(test_user_purge PRIVATE test_db_setup csilk OpenSSL::Crypto pthread sqlite3 ${PQ_LIBRARIES} m)
 add_dependencies(test_user_purge copy_assets)
 add_test(NAME test_user_purge COMMAND test_user_purge)
 
@@ -663,7 +696,7 @@ if(PQ_INCLUDE_DIRS)
 endif()
 target_compile_definitions(test_user_purge_edge PRIVATE _GNU_SOURCE)
 target_compile_options(test_user_purge_edge PRIVATE -Wall -Wextra -Wpedantic -Wno-unused-parameter -UNDEBUG)
-target_link_libraries(test_user_purge_edge PRIVATE test_db_setup csilk crypto pthread sqlite3 ${PQ_LIBRARIES} m)
+target_link_libraries(test_user_purge_edge PRIVATE test_db_setup csilk OpenSSL::Crypto pthread sqlite3 ${PQ_LIBRARIES} m)
 add_dependencies(test_user_purge_edge copy_assets)
 add_test(NAME test_user_purge_edge COMMAND test_user_purge_edge)
 
