@@ -4,13 +4,16 @@
  */
 
 import http from '@/utils/http'
+import type { DcaPlanListParams, PageResult } from '@/types'
 import type {
-  DcaPlan,
-  DcaExecution,
-  DcaPlanListParams,
-  DcaPlanPageResult,
-  DcaPlanSummary,
-} from '@/types'
+  OaDcaConfirmRequest,
+  OaDcaConfirmResult,
+  OaDcaExecution,
+  OaDcaPlan,
+  OaDcaPlanStatus,
+  OaDcaPlanSummary,
+  OaIdResult,
+} from '@/types/openapi.generated'
 
 /**
  * 定投管理 API 服务对象
@@ -22,14 +25,15 @@ export const dcaApi = {
    * @param params 分页与状态过滤参数
    * @returns 分页定投计划及汇总数据
    */
-  listPlans: (params?: DcaPlanListParams) => http.get<DcaPlanPageResult>('/dca/plans', { params }),
+  listPlans: (params?: DcaPlanListParams) =>
+    http.get<PageResult<OaDcaPlan> & { summary?: OaDcaPlanSummary }>('/dca/plans', { params }),
 
   /**
    * 获取定投计划全局统计指标
    * @route GET /api/dca/plans/summary
    * @returns 定投统计汇总对象
    */
-  getPlanSummary: () => http.get<DcaPlanSummary>('/dca/plans/summary'),
+  getPlanSummary: () => http.get<OaDcaPlanSummary>('/dca/plans/summary'),
 
   /**
    * 创建新的定投计划
@@ -45,7 +49,7 @@ export const dcaApi = {
    * @param data.end_date 截止日期 (可选)
    * @returns 创建成功后的新计划 ID
    */
-  createPlan: (data: Partial<DcaPlan>) => http.post<{ id: number }>('/dca/plans', data),
+  createPlan: (data: Partial<OaDcaPlan>) => http.post<OaIdResult>('/dca/plans', data),
 
   /**
    * 获取指定 ID 的定投计划详情
@@ -53,7 +57,7 @@ export const dcaApi = {
    * @param id 定投计划 ID
    * @returns 定投计划实体
    */
-  getPlan: (id: number) => http.get<DcaPlan>(`/dca/plans/${id}`),
+  getPlan: (id: number) => http.get<OaDcaPlan>(`/dca/plans/${id}`),
 
   /**
    * 更新定投计划配置
@@ -62,7 +66,7 @@ export const dcaApi = {
    * @param data 更新的数据载荷
    * @returns 空响应
    */
-  updatePlan: (id: number, data: Partial<DcaPlan>) => http.put<void>(`/dca/plans/${id}`, data),
+  updatePlan: (id: number, data: Partial<OaDcaPlan>) => http.put<void>(`/dca/plans/${id}`, data),
 
   /**
    * 设置定投计划的运行状态 (启用/暂停/已完成)
@@ -71,7 +75,7 @@ export const dcaApi = {
    * @param status 目标状态 ('active': 活跃运行, 'paused': 暂停定投, 'completed': 归档结束)
    * @returns 空响应
    */
-  setPlanStatus: (id: number, status: 'active' | 'paused' | 'completed') =>
+  setPlanStatus: (id: number, status: OaDcaPlanStatus) =>
     http.put<void>(`/dca/plans/${id}/status`, { status }),
 
   /**
@@ -88,14 +92,14 @@ export const dcaApi = {
    * @param planId 定投计划 ID
    * @returns 该计划的定投执行记录数组
    */
-  listExecutions: (planId: number) => http.get<DcaExecution[]>(`/dca/plans/${planId}/executions`),
+  listExecutions: (planId: number) => http.get<OaDcaExecution[]>(`/dca/plans/${planId}/executions`),
 
   /**
    * 获取所有当前待确认/待执行的定投任务列表
    * @route GET /api/dca/executions/pending
    * @returns 待执行的定投记录数组
    */
-  listPendingExecutions: () => http.get<DcaExecution[]>('/dca/executions/pending'),
+  listPendingExecutions: () => http.get<OaDcaExecution[]>('/dca/executions/pending'),
 
   /**
    * 确认执行一笔定投买入 (可填入实际买入价格与实际扣款金额，自动生成交易记录与持仓份额变动)
@@ -106,13 +110,8 @@ export const dcaApi = {
    * @param data.executed_price 实际成交单价 (可选)
    * @returns 执行结果 (包含生成的交易 ID、成交金额、单价与新增份额)
    */
-  confirmExecution: (id: number, data?: { actual_amount?: number; executed_price?: number }) =>
-    http.post<{
-      transaction_id: number
-      actual_amount: number
-      executed_price: number
-      executed_quantity: number
-    }>(`/dca/executions/${id}/confirm`, data || {}),
+  confirmExecution: (id: number, data?: OaDcaConfirmRequest) =>
+    http.post<OaDcaConfirmResult>(`/dca/executions/${id}/confirm`, data || {}),
 
   /**
    * 跳过本期定投计划执行

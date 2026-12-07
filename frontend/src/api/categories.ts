@@ -6,7 +6,8 @@
 // frontend/src/api/categories.ts
 import http from '@/utils/http'
 import type { AxiosRequestConfig } from 'axios'
-import type { Category, CategoryInput, PageResult } from '@/types'
+import type { PageResult } from '@/types'
+import type { OaCategory, OaCategoryInput, OaIdResult } from '@/types/openapi.generated'
 
 /**
  * 分类管理 API 服务对象
@@ -20,7 +21,7 @@ export const categoriesApi = {
   list: (
     params?: { type?: string; keyword?: string; page?: number; page_size?: number },
     config?: AxiosRequestConfig,
-  ) => http.get<PageResult<Category>>('/categories', { ...config, params }),
+  ) => http.get<PageResult<OaCategory>>('/categories', { ...config, params }),
 
   /**
    * 按父分类 ID 懒加载获取直接子分类列表
@@ -28,7 +29,7 @@ export const categoriesApi = {
    * @param id 父分类 ID
    * @returns 子分类实体对象数组
    */
-  children: (id: number) => http.get<Category[]>(`/categories/${id}/children`),
+  children: (id: number) => http.get<OaCategory[]>(`/categories/${id}/children`),
 
   /**
    * 创建新的分类节点
@@ -42,8 +43,8 @@ export const categoriesApi = {
    * @param config Axios 请求配置 (可选，用于转发如 X-Ledger-Id 等请求头)
    * @returns 创建的分类 ID
    */
-  create: (data: CategoryInput, config?: AxiosRequestConfig) =>
-    http.post<{ id: number }>('/categories', data, config),
+  create: (data: OaCategoryInput, config?: AxiosRequestConfig) =>
+    http.post<OaIdResult>('/categories', data, config),
 
   /**
    * 更新指定分类信息
@@ -53,7 +54,7 @@ export const categoriesApi = {
    * @param config Axios 请求配置 (可选，用于转发如 X-Ledger-Id 等请求头)
    * @returns 空响应
    */
-  update: (id: number, data: CategoryInput, config?: AxiosRequestConfig) =>
+  update: (id: number, data: OaCategoryInput, config?: AxiosRequestConfig) =>
     http.put<void>(`/categories/${id}`, data, config),
 
   /**

@@ -6,7 +6,8 @@
 // frontend/src/api/tags.ts
 import http from '@/utils/http'
 import type { AxiosRequestConfig } from 'axios'
-import type { Tag, PageResult } from '@/types'
+import type { PageResult } from '@/types'
+import type { OaTag, OaTagCreateInput, OaTagUpdateInput } from '@/types/openapi.generated'
 
 /**
  * 交易标签 API 服务对象
@@ -17,7 +18,7 @@ export const tagsApi = {
    * @route GET /api/tags
    */
   list: (params?: { page?: number; page_size?: number }, config?: AxiosRequestConfig) =>
-    http.get<PageResult<Tag>>('/tags', { ...config, params }),
+    http.get<PageResult<OaTag>>('/tags', { ...config, params }),
 
   /**
    * 创建新的自定义标签
@@ -28,7 +29,7 @@ export const tagsApi = {
    * @param config Axios 请求配置 (可选，用于转发如 X-Ledger-Id 等请求头)
    * @returns 空响应
    */
-  create: (data: { name: string; color?: string }, config?: AxiosRequestConfig) =>
+  create: (data: OaTagCreateInput, config?: AxiosRequestConfig) =>
     http.post<void>('/tags', data, config),
 
   /**
@@ -39,7 +40,7 @@ export const tagsApi = {
    * @param config Axios 请求配置 (可选，用于转发如 X-Ledger-Id 等请求头)
    * @returns 空响应
    */
-  update: (id: number, data: { name?: string; color?: string }, config?: AxiosRequestConfig) =>
+  update: (id: number, data: OaTagUpdateInput, config?: AxiosRequestConfig) =>
     http.put<void>(`/tags/${id}`, data, config),
 
   /**
@@ -57,5 +58,5 @@ export const tagsApi = {
    * @param q 搜索输入前缀
    * @returns 匹配的标签建议列表
    */
-  suggestions: (q?: string) => http.get<Tag[]>('/tags/suggestions', { params: { q } }),
+  suggestions: (q?: string) => http.get<OaTag[]>('/tags/suggestions', { params: { q } }),
 }

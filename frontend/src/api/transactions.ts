@@ -7,7 +7,13 @@
 import http from '@/utils/http'
 import { resolveMaybeAsync, type AsyncTaskSubmission, type PollTaskOptions } from './tasks'
 import type { AxiosRequestConfig } from 'axios'
-import type { PageResult, Transaction, TransactionInput, TransactionMonthly } from '@/types'
+import type { PageResult } from '@/types'
+import type {
+  OaIdResult,
+  OaTransaction,
+  OaTransactionInput,
+  OaTransactionMonthly,
+} from '@/types/openapi.generated'
 
 /**
  * 资产交易流水 API 服务对象
@@ -37,7 +43,7 @@ export const transactionsApi = {
       page_size?: number
     },
     config?: AxiosRequestConfig,
-  ) => http.get<PageResult<Transaction>>('/transactions', { ...config, params }),
+  ) => http.get<PageResult<OaTransaction>>('/transactions', { ...config, params }),
 
   /**
    * 获取指定月份的交易统计概览
@@ -46,7 +52,7 @@ export const transactionsApi = {
    * @returns 月度交易聚合统计数据
    */
   monthly: (month: string) =>
-    http.get<TransactionMonthly>('/transactions/monthly', {
+    http.get<OaTransactionMonthly>('/transactions/monthly', {
       params: { month },
     }),
 
@@ -65,8 +71,8 @@ export const transactionsApi = {
    * @param data.note 备注说明 (可选)
    * @returns 空响应
    */
-  create: (data: TransactionInput, config?: AxiosRequestConfig) =>
-    http.post<{ id: number }>('/transactions', data, config),
+  create: (data: OaTransactionInput, config?: AxiosRequestConfig) =>
+    http.post<OaIdResult>('/transactions', data, config),
 
   /**
    * 修改交易流水记录 (自动计算并回滚旧影响后再应用新影响)
@@ -75,7 +81,7 @@ export const transactionsApi = {
    * @param data 更新的数据载荷
    * @returns 空响应
    */
-  update: (id: number, data: TransactionInput, config?: AxiosRequestConfig) =>
+  update: (id: number, data: OaTransactionInput, config?: AxiosRequestConfig) =>
     http.put<void>(`/transactions/${id}`, data, config),
 
   /**

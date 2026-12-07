@@ -7,7 +7,13 @@
 import http from '@/utils/http'
 import { resolveMaybeAsync, type AsyncTaskSubmission, type PollTaskOptions } from './tasks'
 import type { AxiosRequestConfig } from 'axios'
-import type { DailyExpense, DailyExpenseInput, ExpenseMonthly, PageResult } from '@/types'
+import type { PageResult } from '@/types'
+import type {
+  OaDailyExpense,
+  OaDailyExpenseInput,
+  OaExpenseMonthly,
+  OaIdResult,
+} from '@/types/openapi.generated'
 
 /**
  * 日常收支记账 API 服务对象
@@ -38,7 +44,7 @@ export const dailyExpensesApi = {
     },
     config?: AxiosRequestConfig,
   ) =>
-    http.get<PageResult<DailyExpense>>('/daily-expenses', {
+    http.get<PageResult<OaDailyExpense>>('/daily-expenses', {
       ...config,
       params,
     }),
@@ -57,8 +63,8 @@ export const dailyExpensesApi = {
    * @param data.tags 关联标签列表 (可选)
    * @returns 创建的收支记录 ID
    */
-  create: (data: DailyExpenseInput, config?: AxiosRequestConfig) =>
-    http.post<{ id: number }>('/daily-expenses', data, config),
+  create: (data: OaDailyExpenseInput, config?: AxiosRequestConfig) =>
+    http.post<OaIdResult>('/daily-expenses', data, config),
 
   /**
    * 修改日常收支记录
@@ -67,7 +73,7 @@ export const dailyExpensesApi = {
    * @param data 更新的数据载荷
    * @returns 空响应
    */
-  update: (id: number, data: DailyExpenseInput, config?: AxiosRequestConfig) =>
+  update: (id: number, data: OaDailyExpenseInput, config?: AxiosRequestConfig) =>
     http.put<void>(`/daily-expenses/${id}`, data, config),
 
   /**
@@ -87,7 +93,7 @@ export const dailyExpensesApi = {
    * @returns 月度收支分析聚合对象
    */
   monthly: (year: number, month: number) =>
-    http.get<ExpenseMonthly>(`/daily-expenses/monthly`, {
+    http.get<OaExpenseMonthly>(`/daily-expenses/monthly`, {
       params: { year, month },
     }),
 

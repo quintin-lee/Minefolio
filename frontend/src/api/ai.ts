@@ -8,6 +8,7 @@ import http, { getCookie, buildApiUrl, handleAuthError } from '@/utils/http'
 import { decryptSseFrame, fetchEncryptedStreamResponse } from '@/utils/payload-crypto'
 import { useAuthStore } from '@/stores/auth'
 import type { WorkflowDef, WorkflowRunState, WorkflowConfigState } from '@/types'
+import type { OaAiSession, OaAiSessionUpdateRequest, OaIdResult } from '@/types/openapi.generated'
 import type { AiPageContext } from '@/stores/copilot'
 
 /**
@@ -25,22 +26,7 @@ export interface AiModelOption {
 /**
  * AI 对话会话信息
  */
-export interface AiSession {
-  /** 会话唯一标识 ID */
-  id: number
-  /** 所属用户 ID */
-  user_id: number
-  /** 会话标题 */
-  title: string
-  /** 当前会话使用的模型名称 */
-  model: string
-  /** 当前会话使用的模型提供商 */
-  provider: string
-  /** 创建时间 (ISO 8601 字符串) */
-  created_at: string
-  /** 更新时间 (ISO 8601 字符串) */
-  updated_at: string
-}
+export type AiSession = OaAiSession
 
 /**
  * AI 对话单条消息结构
@@ -207,8 +193,8 @@ export async function listSessions(params?: { page?: number; page_size?: number 
 export async function createSession(
   model?: string,
   provider?: string,
-): Promise<{ id: number } | AiSession> {
-  return http.post<{ id: number } | AiSession>('/ai/sessions', { model, provider })
+): Promise<OaIdResult | OaAiSession> {
+  return http.post<OaIdResult | OaAiSession>('/ai/sessions', { model, provider })
 }
 
 /**
@@ -218,7 +204,7 @@ export async function createSession(
  * @returns 会话详情数据
  */
 export async function getSession(id: number) {
-  return http.get<AiSession>(`/ai/sessions/${id}`)
+  return http.get<OaAiSession>(`/ai/sessions/${id}`)
 }
 
 /**
@@ -230,10 +216,7 @@ export async function getSession(id: number) {
  * @param data.model 新的模型名称
  * @returns 更新结果
  */
-export async function updateSession(
-  id: number,
-  data: { title?: string; model?: string },
-): Promise<void> {
+export async function updateSession(id: number, data: OaAiSessionUpdateRequest): Promise<void> {
   return http.put<void>(`/ai/sessions/${id}`, data)
 }
 

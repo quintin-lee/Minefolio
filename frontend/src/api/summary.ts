@@ -5,7 +5,7 @@
 
 // frontend/src/api/summary.ts
 import http from '@/utils/http'
-import type { Summary } from '@/types'
+import type { OaSummaryReport } from '@/types/openapi.generated'
 
 /**
  * 仪表盘财务总览 API 服务对象
@@ -16,5 +16,5 @@ export const summaryApi = {
    * @route GET /api/summary
    * @returns 财务总览摘要对象 (含总资产、总负债、净资产、当月收支等)
    */
-  get: () => http.get<Summary>('/summary'),
+  get: () => http.get<OaSummaryReport>('/summary'),
 }

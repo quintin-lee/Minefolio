@@ -4,51 +4,22 @@
  */
 import http from '@/utils/http'
 import type { AxiosRequestConfig } from 'axios'
+import type { AccountPermission, AccountPermissionBatchItem, PageResult } from '@/types'
 import type {
-  Account,
-  AccountInput,
-  AccountUpdate,
-  AccountPermission,
-  AccountPermissionBatchItem,
-  PageResult,
-} from '@/types'
+  OaAccount,
+  OaAccountInput,
+  OaAccountReconcileCommitRequest,
+  OaAccountReconcileCommitResult,
+  OaAccountReconcilePreviewRequest,
+  OaAccountReconcilePreviewResult,
+  OaAccountUpdate,
+  OaIdResult,
+  OaReconcileAssetItem,
+} from '@/types/openapi.generated'
 
-export interface ReconcileAssetItem {
-  asset_id: number
-  asset_name: string
-  asset_type: string
-  currency: string
-  reconcilable: boolean
-  is_liability: boolean
-  status:
-    'matched' | 'needs_adjustment' | 'unsupported_investment' | 'invalid' | 'skipped_duplicate'
-  tx_type: string
-  book_balance: string
-  statement_balance: string
-  delta: string
-  abs_delta: string
-  error?: string
-}
-
-export interface AccountReconcilePreviewResult {
-  account_id: number
-  reconcile_date: string
-  needs_adjustment_count: number
-  matched_count: number
-  unsupported_count: number
-  invalid_count: number
-  items: ReconcileAssetItem[]
-}
-
-export interface AccountReconcileCommitResult {
-  account_id: number
-  reconcile_date: string
-  reconciled_count: number
-  matched_count: number
-  skipped_count: number
-  tx_ids: number[]
-  items: ReconcileAssetItem[]
-}
+export type ReconcileAssetItem = OaReconcileAssetItem
+export type AccountReconcilePreviewResult = OaAccountReconcilePreviewResult
+export type AccountReconcileCommitResult = OaAccountReconcileCommitResult
 
 /**
  * 账户 API 服务对象
@@ -64,14 +35,14 @@ export const accountsApi = {
   list: (
     params?: { include_archived?: number; page?: number; page_size?: number },
     config?: AxiosRequestConfig,
-  ) => http.get<PageResult<Account>>('/accounts', { ...config, params }),
+  ) => http.get<PageResult<OaAccount>>('/accounts', { ...config, params }),
 
   /**
    * 获取指定账户详情
    * @route GET /api/accounts/:id
    * @param id 账户 ID
    */
-  get: (id: number) => http.get<Account>(`/accounts/${id}`),
+  get: (id: number) => http.get<OaAccount>(`/accounts/${id}`),
 
   /**
    * 创建新账户
@@ -79,8 +50,8 @@ export const accountsApi = {
    * @param data 账户创建载荷
    * @returns 新建账户 ID
    */
-  create: (data: AccountInput, config?: AxiosRequestConfig) =>
-    http.post<{ id: number }>('/accounts', data, config),
+  create: (data: OaAccountInput, config?: AxiosRequestConfig) =>
+    http.post<OaIdResult>('/accounts', data, config),
 
   /**
    * 更新账户字段（省略的字段保持不变）；archived 归档/恢复
@@ -88,7 +59,7 @@ export const accountsApi = {
    * @param id 账户 ID
    * @param data 更新载荷
    */
-  update: (id: number, data: AccountUpdate, config?: AxiosRequestConfig) =>
+  update: (id: number, data: OaAccountUpdate, config?: AxiosRequestConfig) =>
     http.put<void>(`/accounts/${id}`, data, config),
 
   /**
@@ -160,14 +131,8 @@ export const accountsApi = {
    * 预览指定账户的对账差异（空 items 时返回账户下所有资产的账面余额快照）
    * @route POST /api/accounts/:id/reconcile/preview
    */
-  previewReconcile: (
-    accountId: number,
-    payload?: {
-      reconcile_date?: string
-      items?: Array<{ asset_id: number; statement_balance: string }>
-    },
-  ) =>
-    http.post<AccountReconcilePreviewResult>(
+  previewReconcile: (accountId: number, payload?: OaAccountReconcilePreviewRequest) =>
+    http.post<OaAccountReconcilePreviewResult>(
       `/accounts/${accountId}/reconcile/preview`,
       payload ?? {},
     ),
@@ -176,13 +141,6 @@ export const accountsApi = {
    * 原子提交账户对账并生成 128 位定点校准交易
    * @route POST /api/accounts/:id/reconcile/commit
    */
-  commitReconcile: (
-    accountId: number,
-    payload: {
-      reconcile_date?: string
-      note?: string
-      batch_id?: string
-      items: Array<{ asset_id: number; statement_balance: string }>
-    },
-  ) => http.post<AccountReconcileCommitResult>(`/accounts/${accountId}/reconcile/commit`, payload),
+  commitReconcile: (accountId: number, payload: OaAccountReconcileCommitRequest) =>
+    http.post<OaAccountReconcileCommitResult>(`/accounts/${accountId}/reconcile/commit`, payload),
 }

@@ -4,7 +4,14 @@
  */
 
 import http from '@/utils/http'
-import type { CashflowSchedule, MonthlyCashflowSummary, PageResult } from '@/types'
+import type { PageResult } from '@/types'
+import type {
+  OaCashflowConfirmRequest,
+  OaCashflowConfirmResult,
+  OaCashflowSchedule,
+  OaIdResult,
+  OaMonthlyCashflowSummary,
+} from '@/types/openapi.generated'
 
 /**
  * 现金流排期与日历 API 服务对象
@@ -15,7 +22,7 @@ export const cashflowApi = {
    * @route GET /api/cashflow/schedules
    */
   listSchedules: (params?: { page?: number; page_size?: number }) =>
-    http.get<PageResult<CashflowSchedule>>('/cashflow/schedules', { params }),
+    http.get<PageResult<OaCashflowSchedule>>('/cashflow/schedules', { params }),
 
   /**
    * 创建新的现金流排期计划
@@ -32,8 +39,8 @@ export const cashflowApi = {
    * @param data.category_id 对应分类 ID
    * @returns 创建成功后的新排期 ID
    */
-  createSchedule: (data: Partial<CashflowSchedule>) =>
-    http.post<{ id: number }>('/cashflow/schedules', data),
+  createSchedule: (data: Partial<OaCashflowSchedule>) =>
+    http.post<OaIdResult>('/cashflow/schedules', data),
 
   /**
    * 获取指定 ID 的现金流排期详情
@@ -41,7 +48,7 @@ export const cashflowApi = {
    * @param id 排期计划 ID
    * @returns 现金流排期计划实体
    */
-  getSchedule: (id: number) => http.get<CashflowSchedule>(`/cashflow/schedules/${id}`),
+  getSchedule: (id: number) => http.get<OaCashflowSchedule>(`/cashflow/schedules/${id}`),
 
   /**
    * 更新现金流排期计划
@@ -50,7 +57,7 @@ export const cashflowApi = {
    * @param data 更新的数据载荷
    * @returns 空响应
    */
-  updateSchedule: (id: number, data: Partial<CashflowSchedule>) =>
+  updateSchedule: (id: number, data: Partial<OaCashflowSchedule>) =>
     http.put<void>(`/cashflow/schedules/${id}`, data),
 
   /**
@@ -69,7 +76,7 @@ export const cashflowApi = {
    * @returns 月度现金流汇总与日历详情
    */
   getCalendar: (year?: number, month?: number) =>
-    http.get<MonthlyCashflowSummary>('/cashflow/calendar', {
+    http.get<OaMonthlyCashflowSummary>('/cashflow/calendar', {
       params: { year, month },
     }),
 
@@ -85,12 +92,6 @@ export const cashflowApi = {
    * @param data.note 备注说明 (可选)
    * @returns 创建成功的交易 ID 及金额
    */
-  confirmIncome: (data: {
-    target_asset_id: number
-    source_asset_id?: number
-    amount: number
-    date: string
-    name?: string
-    note?: string
-  }) => http.post<{ transaction_id: number; amount: number }>('/cashflow/confirm', data),
+  confirmIncome: (data: OaCashflowConfirmRequest) =>
+    http.post<OaCashflowConfirmResult>('/cashflow/confirm', data),
 }

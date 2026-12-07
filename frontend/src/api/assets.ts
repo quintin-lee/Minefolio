@@ -7,7 +7,8 @@
 import http from '@/utils/http'
 import { resolveMaybeAsync, type AsyncTaskSubmission } from './tasks'
 import type { AxiosRequestConfig } from 'axios'
-import type { Asset, AssetInput, PageResult } from '@/types'
+import type { PageResult } from '@/types'
+import type { OaAsset, OaAssetInput, OaIdResult } from '@/types/openapi.generated'
 
 /**
  * 资产与账户 API 服务对象
@@ -31,7 +32,7 @@ export const assetsApi = {
       page_size?: number
     },
     config?: AxiosRequestConfig,
-  ) => http.get<PageResult<Asset>>('/assets', { ...config, params }),
+  ) => http.get<PageResult<OaAsset>>('/assets', { ...config, params }),
 
   /**
    * 创建新的资产或账户 (如银行卡、现金、证券账户、信用卡等)
@@ -48,8 +49,8 @@ export const assetsApi = {
    * @param data.note 备注信息 (可选)
    * @returns 创建的资产 ID
    */
-  create: (data: AssetInput, config?: AxiosRequestConfig) =>
-    http.post<{ id: number }>('/assets', data, config),
+  create: (data: OaAssetInput, config?: AxiosRequestConfig) =>
+    http.post<OaIdResult>('/assets', data, config),
 
   /**
    * 更新指定资产或账户信息
@@ -58,7 +59,7 @@ export const assetsApi = {
    * @param data 更新的数据载荷 (属性与创建类似)
    * @returns 空响应
    */
-  update: (id: number, data: AssetInput, config?: AxiosRequestConfig) =>
+  update: (id: number, data: OaAssetInput, config?: AxiosRequestConfig) =>
     http.put<void>(`/assets/${id}`, data, config),
 
   /**
@@ -75,7 +76,7 @@ export const assetsApi = {
    * @param id 资产 ID
    * @returns 资产详情对象
    */
-  detail: (id: number) => http.get<Asset>(`/assets/${id}`),
+  detail: (id: number) => http.get<OaAsset>(`/assets/${id}`),
 
   /**
    * 触发单资产从底层交易事实重建持仓或余额

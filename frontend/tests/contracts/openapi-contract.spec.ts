@@ -7,15 +7,34 @@ import type {
   AccountUpdate,
   Asset,
   AssetInput,
+  Category,
   CategoryInput,
   CategoryType,
   DailyExpenseInput,
   Direction,
+  ExpenseMonthly,
   ExpenseType,
+  Summary,
+  Tag,
   Transaction,
   TransactionInput,
+  TransactionMonthly,
   TransactionType,
 } from '@/types/core'
+import type {
+  CashflowCalendarEvent,
+  CashflowSchedule,
+  DcaExecution,
+  DcaPlan,
+  DcaPlanSummary,
+  MonthlyCashflowSummary,
+} from '@/types/planning'
+import type { AiSession } from '@/api/ai'
+import type {
+  AccountReconcileCommitResult,
+  AccountReconcilePreviewResult,
+  ReconcileAssetItem,
+} from '@/api/accounts'
 import type {
   HoldingsReport,
   PortfolioAnalyticsReport,
@@ -28,23 +47,38 @@ import type { ApiEnvelope } from '@/utils/http'
 import type {
   OaAccount,
   OaAccountInput,
+  OaAccountReconcileCommitResult,
+  OaAccountReconcilePreviewResult,
   OaAccountUpdate,
+  OaAiSession,
   OaAsset,
   OaAssetInput,
+  OaCashflowCalendarEvent,
+  OaCashflowSchedule,
+  OaCategory,
   OaCategoryInput,
   OaCategoryType,
   OaDailyExpenseInput,
+  OaDcaExecution,
+  OaDcaPlan,
+  OaDcaPlanSummary,
   OaDirection,
   OaErrorEnvelope,
+  OaExpenseMonthly,
   OaExpenseType,
   OaHoldingsReport,
+  OaMonthlyCashflowSummary,
   OaPortfolioAnalyticsReport,
   OaPortfolioRebalanceReport,
   OaRebalanceDimension,
+  OaReconcileAssetItem,
   OaSaveTargetAllocationsResp,
+  OaSummaryReport,
+  OaTag,
   OaTargetAllocationInput,
   OaTransaction,
   OaTransactionInput,
+  OaTransactionMonthly,
   OaTransactionType,
   OpenApiPaths,
 } from '@/types/openapi.generated'
@@ -62,6 +96,7 @@ const _txTypeParity: [
 ] = [true, true, true, true, true]
 
 const _domainModelParity: [
+  AssertMutual<Category, OaCategory>,
   AssertMutual<CategoryInput, OaCategoryInput>,
   AssertMutual<AccountInput, OaAccountInput>,
   AssertMutual<AccountUpdate, OaAccountUpdate>,
@@ -76,7 +111,51 @@ const _domainModelParity: [
   AssertMutual<PortfolioRebalanceReport, OaPortfolioRebalanceReport>,
   AssertMutual<TargetAllocationInput, OaTargetAllocationInput>,
   AssertMutual<SaveTargetAllocationsResp, OaSaveTargetAllocationsResp>,
-] = [true, true, true, true, true, true, true, true, true, true, true, true, true, true]
+  AssertMutual<Tag, OaTag>,
+  AssertMutual<ReconcileAssetItem, OaReconcileAssetItem>,
+  AssertMutual<AccountReconcilePreviewResult, OaAccountReconcilePreviewResult>,
+  AssertMutual<AccountReconcileCommitResult, OaAccountReconcileCommitResult>,
+  AssertMutual<Summary, OaSummaryReport>,
+  AssertMutual<ExpenseMonthly, OaExpenseMonthly>,
+  AssertMutual<TransactionMonthly, OaTransactionMonthly>,
+  AssertMutual<DcaPlan, OaDcaPlan>,
+  AssertMutual<DcaPlanSummary, OaDcaPlanSummary>,
+  AssertMutual<DcaExecution, OaDcaExecution>,
+  AssertMutual<CashflowSchedule, OaCashflowSchedule>,
+  AssertMutual<CashflowCalendarEvent, OaCashflowCalendarEvent>,
+  AssertMutual<MonthlyCashflowSummary, OaMonthlyCashflowSummary>,
+  AssertMutual<AiSession, OaAiSession>,
+] = [
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+  true,
+]
 
 // Ensure ApiEnvelope error shape satisfies OaErrorEnvelope and core routes exist with expected methods.
 type EnvelopeToError = Pick<ApiEnvelope, 'code' | 'error_key' | 'message'>
@@ -96,7 +175,15 @@ const _coreEndpoints: [
   AssertHasMethod<'/api/reports/portfolio/target-allocations', 'PUT'>,
   AssertHasMethod<'/api/market/indices', 'GET'>,
   AssertHasMethod<'/api/dca/plans', 'GET' | 'POST'>,
+  AssertHasMethod<'/api/dca/plans/summary', 'GET'>,
+  AssertHasMethod<'/api/dca/executions/pending', 'GET'>,
+  AssertHasMethod<'/api/cashflow/schedules', 'GET' | 'POST'>,
   AssertHasMethod<'/api/cashflow/calendar', 'GET'>,
+  AssertHasMethod<'/api/cashflow/confirm', 'POST'>,
+  AssertHasMethod<'/api/daily-expenses/monthly', 'GET'>,
+  AssertHasMethod<'/api/transactions/monthly', 'GET'>,
+  AssertHasMethod<'/api/summary', 'GET'>,
+  AssertHasMethod<'/api/ai/sessions', 'GET' | 'POST'>,
   AssertHasMethod<'/api/notifications', 'GET'>,
 ] = [
   'POST',
@@ -110,6 +197,14 @@ const _coreEndpoints: [
   'GET',
   'GET',
   'PUT',
+  'GET',
+  'GET',
+  'GET',
+  'GET',
+  'GET',
+  'GET',
+  'POST',
+  'GET',
   'GET',
   'GET',
   'GET',
@@ -128,7 +223,7 @@ describe('OpenAPI 3.1 contract baseline', () => {
     expect(_txTypeParity.every(Boolean)).toBe(true)
     expect(_domainModelParity.every(Boolean)).toBe(true)
     expect(_errEnvelopeParity).toBe(true)
-    expect(_coreEndpoints.length).toBe(15)
+    expect(_coreEndpoints.length).toBe(23)
   })
 
   it('defines OpenAPI 3.1.0 envelope, auth security schemes, and ledger/idempotency headers', () => {
@@ -151,9 +246,26 @@ describe('OpenAPI 3.1 contract baseline', () => {
       '/api/reports/portfolio/target-allocations',
       '/api/market/indices',
       '/api/transactions',
+      '/api/transactions/monthly',
       '/api/daily-expenses',
+      '/api/daily-expenses/monthly',
+      '/api/summary',
+      '/api/dca/plans',
+      '/api/dca/plans/summary',
+      '/api/cashflow/schedules',
+      '/api/cashflow/calendar',
+      '/api/ai/sessions',
+      '/api/accounts',
+      '/api/assets',
+      '/api/categories',
+      '/api/tags',
+      '/api/transfers',
     ]) {
       expect(generatedText).toContain(`'${endpoint}':`)
     }
+    expect(generatedText).toContain('OaTag')
+    expect(generatedText).toContain('OaAccountReconcileCommitResult')
+    expect(generatedText).toContain('OaExpenseMonthly')
+    expect(generatedText).toContain('OaMonthlyCashflowSummary')
   })
 })
