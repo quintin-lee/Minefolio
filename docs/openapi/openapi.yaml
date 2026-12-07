@@ -142,6 +142,7 @@ paths:
       description: Create a new account (bank card, platform, broker, etc.)
       parameters:
       - *id001
+      - $ref: '#/components/parameters/IdempotencyKeyHeader'
       requestBody:
         required: true
         content:
@@ -276,13 +277,35 @@ paths:
       operationId: postAccountsByIdReconcileCommit
       summary: Commit account balance reconciliation
       description: Atomically generates calibration transactions for account assets
+      parameters:
+      - *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountReconcileCommitRequest'
       responses:
         '200':
-          description: Success
+          description: Reconciliation commit result
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/AccountReconcileCommitResult'
+        '400': *id002
         default:
           $ref: '#/components/responses/ErrorResponse'
   /api/accounts/{id}/reconcile/preview:
@@ -299,13 +322,35 @@ paths:
       operationId: postAccountsByIdReconcilePreview
       summary: Preview account balance reconciliation
       description: Compares book balances vs statement balances for assets in an account
+      parameters:
+      - *id001
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountReconcilePreviewRequest'
       responses:
         '200':
-          description: Success
+          description: Reconciliation preview result
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/AccountReconcilePreviewResult'
+        '400': *id002
         default:
           $ref: '#/components/responses/ErrorResponse'
   /api/admin/users:
@@ -1124,13 +1169,45 @@ paths:
       - AI Chat & Workflows
       operationId: getAiSessions
       summary: List sessions
+      parameters:
+      - *id003
+      - *id004
       responses:
         '200':
-          description: Success
+          description: Paginated AI sessions
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    type: object
+                    required:
+                    - list
+                    - total
+                    - page
+                    - page_size
+                    properties:
+                      list:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AiSession'
+                      total:
+                        type: integer
+                      page:
+                        type: integer
+                      page_size:
+                        type: integer
         default:
           $ref: '#/components/responses/ErrorResponse'
     post:
@@ -1138,13 +1215,32 @@ paths:
       - AI Chat & Workflows
       operationId: postAiSessions
       summary: Create session
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiSessionCreateRequest'
       responses:
         '200':
-          description: Success
+          description: Created session ID
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/IdResult'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /api/ai/sessions/{id}:
@@ -1162,11 +1258,24 @@ paths:
       summary: Get session
       responses:
         '200':
-          description: Success
+          description: AI session details
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/AiSession'
         default:
           $ref: '#/components/responses/ErrorResponse'
     put:
@@ -1554,6 +1663,7 @@ paths:
       description: Create a new asset (cash, investment, liability, etc.)
       parameters:
       - *id001
+      - $ref: '#/components/parameters/IdempotencyKeyHeader'
       requestBody:
         required: true
         content:
@@ -2005,13 +2115,36 @@ paths:
       operationId: getCashflowCalendar
       summary: Cashflow calendar
       description: Returns calendar projections and actual events for month
+      parameters:
+      - *id001
+      - name: year
+        in: query
+        schema:
+          type: integer
+      - name: month
+        in: query
+        schema:
+          type: integer
       responses:
         '200':
-          description: Success
+          description: Monthly cashflow calendar summary
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/MonthlyCashflowSummary'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /api/cashflow/confirm:
@@ -2021,13 +2154,34 @@ paths:
       operationId: postCashflowConfirm
       summary: Confirm income
       description: Confirms passive income received and logs transaction
+      parameters:
+      - *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CashflowConfirmRequest'
       responses:
         '200':
-          description: Success
+          description: Confirmed cashflow result
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/CashflowConfirmResult'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /api/cashflow/schedules:
@@ -2037,13 +2191,46 @@ paths:
       operationId: getCashflowSchedules
       summary: List cashflow schedules
       description: Returns all passive cashflow schedules for user
+      parameters:
+      - *id001
+      - *id003
+      - *id004
       responses:
         '200':
-          description: Success
+          description: Paginated cashflow schedules
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    type: object
+                    required:
+                    - list
+                    - total
+                    - page
+                    - page_size
+                    properties:
+                      list:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/CashflowSchedule'
+                      total:
+                        type: integer
+                      page:
+                        type: integer
+                      page_size:
+                        type: integer
         default:
           $ref: '#/components/responses/ErrorResponse'
     post:
@@ -2052,13 +2239,28 @@ paths:
       operationId: postCashflowSchedules
       summary: Create cashflow schedule
       description: Creates a new passive cashflow schedule
+      parameters:
+      - *id001
       responses:
         '200':
-          description: Success
+          description: Created schedule ID
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/IdResult'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /api/cashflow/schedules/{id}:
@@ -2075,13 +2277,28 @@ paths:
       operationId: getCashflowSchedulesById
       summary: Get cashflow schedule
       description: Returns single schedule details
+      parameters:
+      - *id001
       responses:
         '200':
-          description: Success
+          description: Cashflow schedule details
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/CashflowSchedule'
         default:
           $ref: '#/components/responses/ErrorResponse'
     put:
@@ -2155,6 +2372,7 @@ paths:
       description: Create a category
       parameters:
       - *id001
+      - $ref: '#/components/parameters/IdempotencyKeyHeader'
       requestBody:
         required: true
         content:
@@ -2361,13 +2579,38 @@ paths:
       operationId: getDailyExpensesMonthly
       summary: Monthly daily expenses
       description: Returns monthly aggregated daily expense data
+      parameters:
+      - *id001
+      - name: year
+        in: query
+        required: true
+        schema:
+          type: integer
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: integer
       responses:
         '200':
-          description: Success
+          description: Monthly daily expenses summary
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/ExpenseMonthly'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /api/daily-expenses/{id}:
@@ -2436,13 +2679,30 @@ paths:
       operationId: getDcaExecutionsPending
       summary: List pending executions
       description: Get pending DCA tasks for user
+      parameters:
+      - *id001
       responses:
         '200':
-          description: Success
+          description: Pending DCA execution list
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DcaExecution'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /api/dca/executions/{id}/confirm:
@@ -2459,13 +2719,34 @@ paths:
       operationId: postDcaExecutionsByIdConfirm
       summary: Confirm DCA execution
       description: Confirm and execute DCA buy transaction
+      parameters:
+      - *id001
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DcaConfirmRequest'
       responses:
         '200':
-          description: Success
+          description: DCA confirm result
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/DcaConfirmResult'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /api/dca/executions/{id}/skip:
@@ -2538,6 +2819,8 @@ paths:
                         type: integer
                       page_size:
                         type: integer
+                      summary:
+                        $ref: '#/components/schemas/DcaPlanSummary'
         default:
           $ref: '#/components/responses/ErrorResponse'
     post:
@@ -2546,13 +2829,28 @@ paths:
       operationId: postDcaPlans
       summary: Create DCA plan
       description: Create a new DCA plan
+      parameters:
+      - *id001
       responses:
         '200':
-          description: Success
+          description: Created DCA plan ID
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/IdResult'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /api/dca/plans/summary:
@@ -2562,13 +2860,28 @@ paths:
       operationId: getDcaPlansSummary
       summary: Get DCA plans summary
       description: Get overall DCA statistics and metrics
+      parameters:
+      - *id001
       responses:
         '200':
-          description: Success
+          description: DCA plans summary
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/DcaPlanSummary'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /api/dca/plans/{id}:
@@ -2585,13 +2898,28 @@ paths:
       operationId: getDcaPlansById
       summary: Get DCA plan
       description: Get DCA plan details
+      parameters:
+      - *id001
       responses:
         '200':
-          description: Success
+          description: DCA plan details
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/DcaPlan'
         default:
           $ref: '#/components/responses/ErrorResponse'
     put:
@@ -2638,13 +2966,30 @@ paths:
       operationId: getDcaPlansByIdExecutions
       summary: List DCA executions
       description: Get execution history for plan
+      parameters:
+      - *id001
       responses:
         '200':
-          description: Success
+          description: DCA execution list
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DcaExecution'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /api/dca/plans/{id}/status:
@@ -5046,14 +5391,46 @@ paths:
       - Tags
       operationId: getTags
       summary: List tags
-      description: Returns all tags for the current user
+      description: Returns paginated tags for the current user
+      parameters:
+      - *id003
+      - *id004
       responses:
         '200':
-          description: Success
+          description: Paginated tags
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    type: object
+                    required:
+                    - list
+                    - total
+                    - page
+                    - page_size
+                    properties:
+                      list:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Tag'
+                      total:
+                        type: integer
+                      page:
+                        type: integer
+                      page_size:
+                        type: integer
         default:
           $ref: '#/components/responses/ErrorResponse'
     post:
@@ -5062,13 +5439,35 @@ paths:
       operationId: postTags
       summary: Create tag
       description: Create a new tag
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TagCreateInput'
       responses:
         '200':
-          description: Success
+          description: Created tag ID
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/IdResult'
+        '400': *id002
         default:
           $ref: '#/components/responses/ErrorResponse'
   /api/tags/suggestions:
@@ -5078,13 +5477,34 @@ paths:
       operationId: getTagsSuggestions
       summary: Tag suggestions
       description: Returns tag suggestions for autocomplete
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
       responses:
         '200':
-          description: Success
+          description: Suggested tags
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Tag'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /api/tags/{id}:
@@ -5101,9 +5521,15 @@ paths:
       operationId: putTagsById
       summary: Update tag
       description: Update an existing tag by ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TagUpdateInput'
       responses:
         '200':
-          description: Success
+          description: Updated
           content:
             application/json:
               schema:
@@ -5258,13 +5684,33 @@ paths:
       operationId: getTransactionsMonthly
       summary: Monthly transaction summary
       description: Returns monthly aggregated transaction totals
+      parameters:
+      - *id001
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: string
       responses:
         '200':
-          description: Success
+          description: Monthly transaction summary
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    $ref: '#/components/schemas/TransactionMonthly'
         default:
           $ref: '#/components/responses/ErrorResponse'
   /api/transactions/{id}:
@@ -5347,7 +5793,20 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelope'
+                type: object
+                required:
+                - code
+                - message
+                - data
+                properties:
+                  code:
+                    type: integer
+                    example: 0
+                  message:
+                    type: string
+                    example: ok
+                  data:
+                    type: 'null'
         '400': *id002
         default:
           $ref: '#/components/responses/ErrorResponse'
@@ -5555,6 +6014,7 @@ components:
       required:
       - id
       - name
+      - parent_id
       - type
       - currency
       - sort_order
@@ -6373,12 +6833,34 @@ components:
           type: integer
         target_weight_sum_pct:
           type: number
+    SummaryCategoryItem:
+      type: object
+      required:
+      - category
+      - value
+      properties:
+        category:
+          type: string
+        value:
+          type: number
+    SummaryTrendPoint:
+      type: object
+      required:
+      - date
+      - net_worth
+      properties:
+        date:
+          type: string
+        net_worth:
+          type: number
     SummaryReport:
       type: object
       required:
       - total_assets
       - total_liabilities
       - net_worth
+      - category_breakdown
+      - trend
       properties:
         total_assets:
           type: number
@@ -6389,21 +6871,23 @@ components:
         category_breakdown:
           type: array
           items:
-            type: object
-            properties:
-              category:
-                type: string
-              value:
-                type: number
+            $ref: '#/components/schemas/SummaryCategoryItem'
         trend:
           type: array
           items:
-            type: object
-            properties:
-              date:
-                type: string
-              net_worth:
-                type: number
+            $ref: '#/components/schemas/SummaryTrendPoint'
+    DcaFrequency:
+      type: string
+      enum:
+      - weekly
+      - biweekly
+      - monthly
+    DcaPlanStatus:
+      type: string
+      enum:
+      - active
+      - paused
+      - completed
     DcaPlan:
       type: object
       required:
@@ -6413,8 +6897,14 @@ components:
       - funding_asset_id
       - name
       - frequency
+      - day_of_period
       - amount
+      - target_profit_rate
+      - target_total_amount
+      - target_total_periods
       - status
+      - created_at
+      - updated_at
       properties:
         id:
           type: integer
@@ -6427,23 +6917,53 @@ components:
         name:
           type: string
         frequency:
-          type: string
-          enum:
-          - weekly
-          - biweekly
-          - monthly
+          $ref: '#/components/schemas/DcaFrequency'
         day_of_period:
           type: integer
         amount:
           type: number
         target_profit_rate:
           type: number
+        target_total_amount:
+          type: number
+        target_total_periods:
+          type: integer
         status:
+          $ref: '#/components/schemas/DcaPlanStatus'
+        note:
           type: string
-          enum:
-          - active
-          - paused
-          - completed
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        target_asset_name:
+          type: string
+        target_symbol:
+          type: string
+        target_net_value:
+          type: number
+        target_quantity:
+          type: number
+        target_cost_basis:
+          type: number
+        target_current_value:
+          type: number
+        target_quote_source:
+          type: string
+        target_currency:
+          type: string
+        funding_asset_name:
+          type: string
+        funding_currency:
+          type: string
+        executed_periods:
+          type: integer
+        total_invested_amount:
+          type: number
+        profit_rate:
+          type: number
+        profit_target_reached:
+          type: boolean
     NotificationItem:
       type: object
       required:
@@ -6473,4 +6993,578 @@ components:
         is_read:
           type: integer
         created_at:
+          type: string
+    IdResult:
+      type: object
+      required:
+      - id
+      properties:
+        id:
+          type: integer
+    TagCreateInput:
+      type: object
+      required:
+      - name
+      properties:
+        name:
+          type: string
+        color:
+          type: string
+    TagUpdateInput:
+      type: object
+      properties:
+        name:
+          type: string
+        color:
+          type: string
+    ReconcileAssetStatus:
+      type: string
+      enum:
+      - matched
+      - needs_adjustment
+      - unsupported_investment
+      - invalid
+      - skipped_duplicate
+    ReconcileAssetItem:
+      type: object
+      required:
+      - asset_id
+      - asset_name
+      - asset_type
+      - currency
+      - reconcilable
+      - is_liability
+      - status
+      - tx_type
+      - book_balance
+      - statement_balance
+      - delta
+      - abs_delta
+      properties:
+        asset_id:
+          type: integer
+        asset_name:
+          type: string
+        asset_type:
+          type: string
+        currency:
+          type: string
+        reconcilable:
+          type: boolean
+        is_liability:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/ReconcileAssetStatus'
+        tx_type:
+          type: string
+        book_balance:
+          type: string
+        statement_balance:
+          type: string
+        delta:
+          type: string
+        abs_delta:
+          type: string
+        error:
+          type: string
+    AccountReconcilePreviewRequest:
+      type: object
+      properties:
+        reconcile_date:
+          type: string
+        items:
+          type: array
+          items:
+            type: object
+            required:
+            - asset_id
+            - statement_balance
+            properties:
+              asset_id:
+                type: integer
+              statement_balance:
+                type: string
+    AccountReconcilePreviewResult:
+      type: object
+      required:
+      - account_id
+      - reconcile_date
+      - needs_adjustment_count
+      - matched_count
+      - unsupported_count
+      - invalid_count
+      - items
+      properties:
+        account_id:
+          type: integer
+        reconcile_date:
+          type: string
+        needs_adjustment_count:
+          type: integer
+        matched_count:
+          type: integer
+        unsupported_count:
+          type: integer
+        invalid_count:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReconcileAssetItem'
+    AccountReconcileCommitRequest:
+      type: object
+      required:
+      - items
+      properties:
+        reconcile_date:
+          type: string
+        note:
+          type: string
+        batch_id:
+          type: string
+        items:
+          type: array
+          items:
+            type: object
+            required:
+            - asset_id
+            - statement_balance
+            properties:
+              asset_id:
+                type: integer
+              statement_balance:
+                type: string
+    AccountReconcileCommitResult:
+      type: object
+      required:
+      - account_id
+      - reconcile_date
+      - reconciled_count
+      - matched_count
+      - skipped_count
+      - tx_ids
+      - items
+      properties:
+        account_id:
+          type: integer
+        reconcile_date:
+          type: string
+        reconciled_count:
+          type: integer
+        matched_count:
+          type: integer
+        skipped_count:
+          type: integer
+        tx_ids:
+          type: array
+          items:
+            type: integer
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReconcileAssetItem'
+    ExpenseMonthlyCategoryItem:
+      type: object
+      required:
+      - name
+      - type
+      - amount
+      - pct
+      properties:
+        name:
+          type: string
+        type:
+          $ref: '#/components/schemas/ExpenseType'
+        amount:
+          type: number
+        pct:
+          type: number
+    ExpenseMonthlyTagItem:
+      type: object
+      required:
+      - tag_name
+      - amount
+      - count
+      properties:
+        tag_name:
+          type: string
+        amount:
+          type: number
+        count:
+          type: integer
+    ExpenseMonthlyDailyItem:
+      type: object
+      required:
+      - date
+      - income
+      - expense
+      properties:
+        date:
+          type: string
+        income:
+          type: number
+        expense:
+          type: number
+    ExpenseMonthly:
+      type: object
+      required:
+      - year
+      - month
+      - total_income
+      - total_expense
+      - balance
+      - by_category
+      - by_tag
+      - daily_breakdown
+      properties:
+        year:
+          type: integer
+        month:
+          type: integer
+        total_income:
+          type: number
+        total_expense:
+          type: number
+        balance:
+          type: number
+        by_category:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExpenseMonthlyCategoryItem'
+        by_tag:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExpenseMonthlyTagItem'
+        daily_breakdown:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExpenseMonthlyDailyItem'
+    TransactionMonthly:
+      type: object
+      required:
+      - total_volume
+      - inflows
+      - outflows
+      - count
+      properties:
+        total_volume:
+          type: number
+        inflows:
+          type: number
+        outflows:
+          type: number
+        count:
+          type: integer
+    DcaPlanSummary:
+      type: object
+      required:
+      - total_plans
+      - active_count
+      - total_invested
+      - total_current_value
+      - total_pnl
+      - total_pnl_pct
+      properties:
+        total_plans:
+          type: integer
+        active_count:
+          type: integer
+        total_invested:
+          type: number
+        total_current_value:
+          type: number
+        total_pnl:
+          type: number
+        total_pnl_pct:
+          type: number
+    DcaExecutionStatus:
+      type: string
+      enum:
+      - pending
+      - confirmed
+      - skipped
+    DcaExecution:
+      type: object
+      required:
+      - id
+      - plan_id
+      - user_id
+      - period_date
+      - planned_amount
+      - actual_amount
+      - executed_price
+      - executed_quantity
+      - status
+      - created_at
+      properties:
+        id:
+          type: integer
+        plan_id:
+          type: integer
+        user_id:
+          type: integer
+        period_date:
+          type: string
+        planned_amount:
+          type: number
+        actual_amount:
+          type: number
+        executed_price:
+          type: number
+        executed_quantity:
+          type: number
+        transaction_id:
+          type: integer
+        status:
+          $ref: '#/components/schemas/DcaExecutionStatus'
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        plan_name:
+          type: string
+        target_asset_id:
+          type: integer
+        funding_asset_id:
+          type: integer
+        target_profit_rate:
+          type: number
+        target_asset_name:
+          type: string
+        target_symbol:
+          type: string
+        target_net_value:
+          type: number
+        target_currency:
+          type: string
+        funding_asset_name:
+          type: string
+        funding_currency:
+          type: string
+    DcaConfirmRequest:
+      type: object
+      properties:
+        actual_amount:
+          type: number
+        executed_price:
+          type: number
+    DcaConfirmResult:
+      type: object
+      required:
+      - transaction_id
+      - actual_amount
+      - executed_price
+      - executed_quantity
+      properties:
+        transaction_id:
+          type: integer
+        actual_amount:
+          type: number
+        executed_price:
+          type: number
+        executed_quantity:
+          type: number
+    CashflowFrequency:
+      type: string
+      enum:
+      - once
+      - monthly
+      - quarterly
+      - semi_annual
+      - annual
+    CashflowScheduleStatus:
+      type: string
+      enum:
+      - active
+      - completed
+      - cancelled
+    CashflowSchedule:
+      type: object
+      required:
+      - id
+      - user_id
+      - source_asset_id
+      - target_asset_id
+      - name
+      - flow_type
+      - frequency
+      - start_date
+      - expected_amount
+      - status
+      - created_at
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        source_asset_id:
+          type: integer
+        target_asset_id:
+          type: integer
+        name:
+          type: string
+        flow_type:
+          type: string
+        frequency:
+          $ref: '#/components/schemas/CashflowFrequency'
+        start_date:
+          type: string
+        end_date:
+          type: string
+        expected_amount:
+          type: number
+        status:
+          $ref: '#/components/schemas/CashflowScheduleStatus'
+        note:
+          type: string
+        created_at:
+          type: string
+        updated_at:
+          type: string
+        source_asset_name:
+          type: string
+        source_symbol:
+          type: string
+        target_asset_name:
+          type: string
+        target_currency:
+          type: string
+    CashflowEventStatus:
+      type: string
+      enum:
+      - confirmed
+      - projected
+    CashflowCalendarEvent:
+      type: object
+      required:
+      - date
+      - name
+      - flow_type
+      - amount
+      - currency
+      - is_actual
+      - status
+      properties:
+        id:
+          type: integer
+        schedule_id:
+          type: integer
+        source_asset_id:
+          type: integer
+        target_asset_id:
+          type: integer
+        date:
+          type: string
+        name:
+          type: string
+        source_asset_name:
+          type: string
+        target_asset_name:
+          type: string
+        flow_type:
+          type: string
+        amount:
+          type: number
+        currency:
+          type: string
+        is_actual:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/CashflowEventStatus'
+    MonthlyCashflowSummary:
+      type: object
+      required:
+      - year
+      - month
+      - year_month
+      - actual_total
+      - projected_total
+      - annual_projected_total
+      - events
+      properties:
+        year:
+          type: integer
+        month:
+          type: integer
+        year_month:
+          type: string
+        actual_total:
+          type: number
+        projected_total:
+          type: number
+        annual_projected_total:
+          type: number
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/CashflowCalendarEvent'
+    CashflowConfirmRequest:
+      type: object
+      required:
+      - target_asset_id
+      - amount
+      - date
+      properties:
+        target_asset_id:
+          type: integer
+        source_asset_id:
+          type: integer
+        amount:
+          type: number
+        date:
+          type: string
+        name:
+          type: string
+        note:
+          type: string
+    CashflowConfirmResult:
+      type: object
+      required:
+      - transaction_id
+      - amount
+      properties:
+        transaction_id:
+          type: integer
+        amount:
+          type: number
+    AiSession:
+      type: object
+      required:
+      - id
+      - user_id
+      - title
+      - model
+      - provider
+      - created_at
+      - updated_at
+      properties:
+        id:
+          type: integer
+        user_id:
+          type: integer
+        title:
+          type: string
+        model:
+          type: string
+        provider:
+          type: string
+        created_at:
+          type: string
+        updated_at:
+          type: string
+    AiSessionCreateRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        model:
+          type: string
+        provider:
+          type: string
+    AiSessionUpdateRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        model:
           type: string

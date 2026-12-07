@@ -23,7 +23,7 @@ def schema_to_ts(schema: dict, indent: int = 0) -> str:
     if "enum" in schema:
         vals = [f"'{v}'" if isinstance(v, str) else str(v).lower() for v in schema["enum"]]
         joined = " | ".join(vals)
-        if len(joined) <= 72:
+        if len(joined) <= 98:
             return joined
         pad = " " * (indent + 2)
         return "\n" + "\n".join(f"{pad}| {v}" for v in vals)
@@ -82,10 +82,13 @@ def render_ts(spec: dict) -> str:
             out.append(f"export interface {ts_name} {body}")
         else:
             rhs = schema_to_ts(schema, 0)
+            prefix = f"export type {ts_name} ="
             if rhs.startswith("\n"):
-                out.append(f"export type {ts_name} ={rhs}")
+                out.append(f"{prefix}{rhs}")
+            elif len(prefix) + 1 + len(rhs) > 100:
+                out.append(f"{prefix}\n  {rhs}")
             else:
-                out.append(f"export type {ts_name} = {rhs}")
+                out.append(f"{prefix} {rhs}")
         out.append("")
 
     out.append("export type OpenApiHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'")

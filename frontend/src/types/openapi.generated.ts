@@ -71,7 +71,7 @@ export interface OaCategoryInput {
 export interface OaCategory {
   id: number
   name: string
-  parent_id?: number | null
+  parent_id: number | null
   type: OaCategoryType
   asset_type?: string
   currency: string
@@ -406,19 +406,27 @@ export interface OaSaveTargetAllocationsResp {
   target_weight_sum_pct: number
 }
 
+export interface OaSummaryCategoryItem {
+  category: string
+  value: number
+}
+
+export interface OaSummaryTrendPoint {
+  date: string
+  net_worth: number
+}
+
 export interface OaSummaryReport {
   total_assets: number
   total_liabilities: number
   net_worth: number
-  category_breakdown?: Array<{
-    category?: string
-    value?: number
-  }>
-  trend?: Array<{
-    date?: string
-    net_worth?: number
-  }>
+  category_breakdown: OaSummaryCategoryItem[]
+  trend: OaSummaryTrendPoint[]
 }
+
+export type OaDcaFrequency = 'weekly' | 'biweekly' | 'monthly'
+
+export type OaDcaPlanStatus = 'active' | 'paused' | 'completed'
 
 export interface OaDcaPlan {
   id: number
@@ -426,11 +434,30 @@ export interface OaDcaPlan {
   target_asset_id: number
   funding_asset_id: number
   name: string
-  frequency: 'weekly' | 'biweekly' | 'monthly'
-  day_of_period?: number
+  frequency: OaDcaFrequency
+  day_of_period: number
   amount: number
-  target_profit_rate?: number
-  status: 'active' | 'paused' | 'completed'
+  target_profit_rate: number
+  target_total_amount: number
+  target_total_periods: number
+  status: OaDcaPlanStatus
+  note?: string
+  created_at: string
+  updated_at: string
+  target_asset_name?: string
+  target_symbol?: string
+  target_net_value?: number
+  target_quantity?: number
+  target_cost_basis?: number
+  target_current_value?: number
+  target_quote_source?: string
+  target_currency?: string
+  funding_asset_name?: string
+  funding_currency?: string
+  executed_periods?: number
+  total_invested_amount?: number
+  profit_rate?: number
+  profit_target_reached?: boolean
 }
 
 export interface OaNotificationItem {
@@ -444,6 +471,250 @@ export interface OaNotificationItem {
   action_url?: string
   is_read: number
   created_at: string
+}
+
+export interface OaIdResult {
+  id: number
+}
+
+export interface OaTagCreateInput {
+  name: string
+  color?: string
+}
+
+export interface OaTagUpdateInput {
+  name?: string
+  color?: string
+}
+
+export type OaReconcileAssetStatus =
+  'matched' | 'needs_adjustment' | 'unsupported_investment' | 'invalid' | 'skipped_duplicate'
+
+export interface OaReconcileAssetItem {
+  asset_id: number
+  asset_name: string
+  asset_type: string
+  currency: string
+  reconcilable: boolean
+  is_liability: boolean
+  status: OaReconcileAssetStatus
+  tx_type: string
+  book_balance: string
+  statement_balance: string
+  delta: string
+  abs_delta: string
+  error?: string
+}
+
+export interface OaAccountReconcilePreviewRequest {
+  reconcile_date?: string
+  items?: Array<{
+    asset_id: number
+    statement_balance: string
+  }>
+}
+
+export interface OaAccountReconcilePreviewResult {
+  account_id: number
+  reconcile_date: string
+  needs_adjustment_count: number
+  matched_count: number
+  unsupported_count: number
+  invalid_count: number
+  items: OaReconcileAssetItem[]
+}
+
+export interface OaAccountReconcileCommitRequest {
+  reconcile_date?: string
+  note?: string
+  batch_id?: string
+  items: Array<{
+    asset_id: number
+    statement_balance: string
+  }>
+}
+
+export interface OaAccountReconcileCommitResult {
+  account_id: number
+  reconcile_date: string
+  reconciled_count: number
+  matched_count: number
+  skipped_count: number
+  tx_ids: number[]
+  items: OaReconcileAssetItem[]
+}
+
+export interface OaExpenseMonthlyCategoryItem {
+  name: string
+  type: OaExpenseType
+  amount: number
+  pct: number
+}
+
+export interface OaExpenseMonthlyTagItem {
+  tag_name: string
+  amount: number
+  count: number
+}
+
+export interface OaExpenseMonthlyDailyItem {
+  date: string
+  income: number
+  expense: number
+}
+
+export interface OaExpenseMonthly {
+  year: number
+  month: number
+  total_income: number
+  total_expense: number
+  balance: number
+  by_category: OaExpenseMonthlyCategoryItem[]
+  by_tag: OaExpenseMonthlyTagItem[]
+  daily_breakdown: OaExpenseMonthlyDailyItem[]
+}
+
+export interface OaTransactionMonthly {
+  total_volume: number
+  inflows: number
+  outflows: number
+  count: number
+}
+
+export interface OaDcaPlanSummary {
+  total_plans: number
+  active_count: number
+  total_invested: number
+  total_current_value: number
+  total_pnl: number
+  total_pnl_pct: number
+}
+
+export type OaDcaExecutionStatus = 'pending' | 'confirmed' | 'skipped'
+
+export interface OaDcaExecution {
+  id: number
+  plan_id: number
+  user_id: number
+  period_date: string
+  planned_amount: number
+  actual_amount: number
+  executed_price: number
+  executed_quantity: number
+  transaction_id?: number
+  status: OaDcaExecutionStatus
+  created_at: string
+  updated_at?: string
+  plan_name?: string
+  target_asset_id?: number
+  funding_asset_id?: number
+  target_profit_rate?: number
+  target_asset_name?: string
+  target_symbol?: string
+  target_net_value?: number
+  target_currency?: string
+  funding_asset_name?: string
+  funding_currency?: string
+}
+
+export interface OaDcaConfirmRequest {
+  actual_amount?: number
+  executed_price?: number
+}
+
+export interface OaDcaConfirmResult {
+  transaction_id: number
+  actual_amount: number
+  executed_price: number
+  executed_quantity: number
+}
+
+export type OaCashflowFrequency = 'once' | 'monthly' | 'quarterly' | 'semi_annual' | 'annual'
+
+export type OaCashflowScheduleStatus = 'active' | 'completed' | 'cancelled'
+
+export interface OaCashflowSchedule {
+  id: number
+  user_id: number
+  source_asset_id: number
+  target_asset_id: number
+  name: string
+  flow_type: string
+  frequency: OaCashflowFrequency
+  start_date: string
+  end_date?: string
+  expected_amount: number
+  status: OaCashflowScheduleStatus
+  note?: string
+  created_at: string
+  updated_at?: string
+  source_asset_name?: string
+  source_symbol?: string
+  target_asset_name?: string
+  target_currency?: string
+}
+
+export type OaCashflowEventStatus = 'confirmed' | 'projected'
+
+export interface OaCashflowCalendarEvent {
+  id?: number
+  schedule_id?: number
+  source_asset_id?: number
+  target_asset_id?: number
+  date: string
+  name: string
+  source_asset_name?: string
+  target_asset_name?: string
+  flow_type: string
+  amount: number
+  currency: string
+  is_actual: boolean
+  status: OaCashflowEventStatus
+}
+
+export interface OaMonthlyCashflowSummary {
+  year: number
+  month: number
+  year_month: string
+  actual_total: number
+  projected_total: number
+  annual_projected_total: number
+  events: OaCashflowCalendarEvent[]
+}
+
+export interface OaCashflowConfirmRequest {
+  target_asset_id: number
+  source_asset_id?: number
+  amount: number
+  date: string
+  name?: string
+  note?: string
+}
+
+export interface OaCashflowConfirmResult {
+  transaction_id: number
+  amount: number
+}
+
+export interface OaAiSession {
+  id: number
+  user_id: number
+  title: string
+  model: string
+  provider: string
+  created_at: string
+  updated_at: string
+}
+
+export interface OaAiSessionCreateRequest {
+  title?: string
+  model?: string
+  provider?: string
+}
+
+export interface OaAiSessionUpdateRequest {
+  title?: string
+  model?: string
 }
 
 export type OpenApiHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'

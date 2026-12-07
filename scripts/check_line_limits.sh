@@ -27,7 +27,7 @@ files = subprocess.check_output(
     text=True,
 ).splitlines()
 skip_prefixes = ('frontend/src/db/generated/', 'backend/sql/migrations/', 'deps/')
-skip_names = ('components.d.ts', 'components.mobile.d.ts', 'auto-imports.d.ts', 'auto-imports.mobile.d.ts')
+skip_names = ('components.d.ts', 'components.mobile.d.ts', 'auto-imports.d.ts', 'auto-imports.mobile.d.ts', 'openapi.generated.ts')
 rows = []
 for f in sorted(files):
     if f.startswith(skip_prefixes) or f.endswith(skip_names):
@@ -63,7 +63,7 @@ files = subprocess.check_output(
     text=True,
 ).splitlines()
 skip_prefixes = ('frontend/src/db/generated/', 'backend/sql/migrations/', 'deps/')
-skip_names = ('components.d.ts', 'components.mobile.d.ts', 'auto-imports.d.ts', 'auto-imports.mobile.d.ts')
+skip_names = ('components.d.ts', 'components.mobile.d.ts', 'auto-imports.d.ts', 'auto-imports.mobile.d.ts', 'openapi.generated.ts')
 
 violations = []
 for f in files:
