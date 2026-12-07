@@ -26,7 +26,12 @@ export interface PullRemoteContext {
   listTombstones?: (
     params?: { since?: string },
     config?: { headers?: Record<string, string> },
-  ) => Promise<{ server_time?: string; tombstones?: SyncTombstoneEntry[] }>
+  ) => Promise<{
+    server_time?: string
+    tombstones?: SyncTombstoneEntry[]
+    truncated?: boolean
+    retention_cutoff?: string
+  }>
   onCursorCandidate?: (serverTime: string | undefined, ledgerId: number) => void
 }
 
@@ -132,15 +137,21 @@ export async function pullRemoteTables(ctx: PullRemoteContext): Promise<boolean>
         ctx.markPendingResync()
         return false
       }
-      incremental = true
       if (typeof tombRes?.server_time === 'string' && tombRes.server_time.trim().length > 0) {
         serverTime = tombRes.server_time.trim()
       }
-      for (const item of tombRes?.tombstones ?? []) {
-        if (!item || typeof item.table_name !== 'string') continue
-        const list = tombstonesByTable.get(item.table_name) ?? []
-        list.push(item)
-        tombstonesByTable.set(item.table_name, list)
+      if (tombRes?.truncated === true) {
+        // 离线游标早于保留期或墓碑被分页截断 → 主动降级全量拉取与完整差集清理
+        incremental = false
+        tombstonesByTable.clear()
+      } else {
+        incremental = true
+        for (const item of tombRes?.tombstones ?? []) {
+          if (!item || typeof item.table_name !== 'string') continue
+          const list = tombstonesByTable.get(item.table_name) ?? []
+          list.push(item)
+          tombstonesByTable.set(item.table_name, list)
+        }
       }
     } catch (err: any) {
       if (!ctx.isEpochCurrent()) return false

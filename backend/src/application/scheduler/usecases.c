@@ -15,6 +15,7 @@
 #include "infrastructure/repositories/scheduler_repo_impl.h"
 #include "services/ai/memory/memory_sync.h"
 #include "services/notification/wechat_push_service.h"
+#include "application/sync/usecases.h"
 
 #include "usecases_internal.h"
 

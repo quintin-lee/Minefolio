@@ -101,14 +101,14 @@ mf_sync_normalize_ts(const char* raw, char* out, size_t cap)
 }
 
 void
-mf_sync_utc_now(char* out, size_t cap)
+mf_sync_utc_offset(int64_t delta_sec, char* out, size_t cap)
 {
     if (!out || cap < 20) {
         return;
     }
-    time_t    now = time(NULL);
+    time_t    target = time(NULL) + (time_t)delta_sec;
     struct tm tm_utc;
-    gmtime_r(&now, &tm_utc);
+    gmtime_r(&target, &tm_utc);
     snprintf(out,
              cap,
              "%04d-%02d-%02d %02d:%02d:%02d",
@@ -118,6 +118,25 @@ mf_sync_utc_now(char* out, size_t cap)
              tm_utc.tm_hour,
              tm_utc.tm_min,
              tm_utc.tm_sec);
+}
+
+void
+mf_sync_utc_now(char* out, size_t cap)
+{
+    mf_sync_utc_offset(0, out, cap);
+}
+
+int
+mf_sync_tombstone_retention_days(void)
+{
+    const char* env_v = getenv("MINEFOLIO_SYNC_TOMBSTONE_RETENTION_DAYS");
+    int         days = (env_v && env_v[0]) ? atoi(env_v) : 90;
+    if (days <= 0) {
+        days = 90;
+    } else if (days > 3650) {
+        days = 3650;
+    }
+    return days;
 }
 
 void
@@ -290,8 +309,12 @@ mf_sync_list_tombstones(void*          pool,
                         int64_t        ledger_id,
                         const char*    since_ts,
                         int64_t        limit,
-                        csilk_json_t** out_list)
+                        csilk_json_t** out_list,
+                        bool*          out_has_more)
 {
+    if (out_has_more) {
+        *out_has_more = false;
+    }
     if (!out_list) {
         return -1;
     }
@@ -329,7 +352,7 @@ mf_sync_list_tombstones(void*          pool,
         mf_sql_bind_i64(&qb, user_id);
     }
     mf_sql_append(&qb, " ORDER BY st.deleted_at ASC, st.id ASC LIMIT ?");
-    mf_sql_bind_i64(&qb, limit);
+    mf_sql_bind_i64(&qb, limit + 1);
     if (!mf_sql_ok(&qb)) {
         return -1;
     }
@@ -343,7 +366,14 @@ mf_sync_list_tombstones(void*          pool,
 
     csilk_json_t* arr = csilk_json_array();
     size_t        n = csilk_json_array_size(rows);
-    for (size_t i = 0; i < n; i++) {
+    size_t        emit_n = n;
+    if (n > (size_t)limit) {
+        emit_n = (size_t)limit;
+        if (out_has_more) {
+            *out_has_more = true;
+        }
+    }
+    for (size_t i = 0; i < emit_n; i++) {
         csilk_json_t* r = csilk_json_array_get(rows, i);
         const char*   tname = csilk_json_get_string(r, "table_name");
         int64_t       rec_id = db_get_int(r, "record_id");
@@ -357,4 +387,30 @@ mf_sync_list_tombstones(void*          pool,
     csilk_json_free(rows);
     *out_list = arr;
     return 0;
+}
+
+int
+mf_sync_prune_tombstones(void* pool, int retention_days)
+{
+    if (!pool) {
+        return -1;
+    }
+    int days = (retention_days > 0) ? retention_days : mf_sync_tombstone_retention_days();
+    if (days > 3650) {
+        days = 3650;
+    }
+    char cutoff[32] = {0};
+    mf_sync_utc_offset(-(int64_t)days * 86400, cutoff, sizeof(cutoff));
+
+    char             sql_buf[192];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql_buf, sizeof(sql_buf));
+    mf_sql_append(&qb,
+                  db_is_postgres() ? "DELETE FROM sync_tombstones WHERE deleted_at < CAST(? AS TIMESTAMP)"
+                                   : "DELETE FROM sync_tombstones WHERE deleted_at < ?");
+    mf_sql_bind_str(&qb, cutoff);
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
+    return csilk_db_exec_param((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }

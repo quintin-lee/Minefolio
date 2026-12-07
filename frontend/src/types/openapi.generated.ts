@@ -726,6 +726,8 @@ export interface OaSyncTombstone {
 export interface OaSyncTombstonesResponse {
   server_time: string
   tombstones: OaSyncTombstone[]
+  truncated?: boolean
+  retention_cutoff?: string
 }
 
 export type OpenApiHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'

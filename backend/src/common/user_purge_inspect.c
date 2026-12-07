@@ -159,6 +159,9 @@ static const mf_purge_table_spec_t k_purge_tables[] = {
     {"notifications",
      "SELECT COUNT(*) AS v FROM notifications WHERE user_id = ?",              "DELETE FROM notifications WHERE user_id = ?",
      1                                                                                                                                      },
+    {"sync_tombstones",
+     "SELECT COUNT(*) AS v FROM sync_tombstones WHERE user_id = ?",            "DELETE FROM sync_tombstones WHERE user_id = ? OR ledger_id IN ("
+     "SELECT id FROM ledgers WHERE owner_id = ?)",                  2},
     {"ledger_members",
      "SELECT COUNT(*) AS v FROM ledger_members WHERE user_id = ?",             "DELETE FROM ledger_members WHERE user_id = ? OR ledger_id IN ("
      "SELECT id FROM ledgers WHERE owner_id = ?)",                       2},

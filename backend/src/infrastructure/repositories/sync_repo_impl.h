@@ -8,6 +8,7 @@
 #include "common/db.h"
 #include "common/sql_builder.h"
 #include "csilk/csilk.h"
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -21,6 +22,16 @@ int mf_sync_normalize_ts(const char* raw, char* out, size_t cap);
  * @brief 获取当前 UTC 时间字符串 'YYYY-MM-DD HH:MM:SS'
  */
 void mf_sync_utc_now(char* out, size_t cap);
+
+/**
+ * @brief 获取当前 UTC 时间偏移 delta_sec 秒后的字符串 'YYYY-MM-DD HH:MM:SS'
+ */
+void mf_sync_utc_offset(int64_t delta_sec, char* out, size_t cap);
+
+/**
+ * @brief 读取同步墓碑保留天数（MINEFOLIO_SYNC_TOMBSTONE_RETENTION_DAYS，默认 90，范围 1..3650）
+ */
+int mf_sync_tombstone_retention_days(void);
 
 /**
  * @brief 将 updated_since 查询过滤条件追加到 sql_builder（带双方言时间戳转换）
@@ -60,11 +71,17 @@ int mf_sync_record_tombstone(
     void* pool, int64_t user_id, int64_t ledger_id, const char* table_name, int64_t record_id);
 
 /**
- * @brief 按账本与时间游标查询删除墓碑列表
+ * @brief 按账本与时间游标查询删除墓碑列表（多查 1 条判断是否存在截断 out_has_more）
  */
 int mf_sync_list_tombstones(void*          pool,
                             int64_t        user_id,
                             int64_t        ledger_id,
                             const char*    since_ts,
                             int64_t        limit,
-                            csilk_json_t** out_list);
+                            csilk_json_t** out_list,
+                            bool*          out_has_more);
+
+/**
+ * @brief 按 TTL 保留天数清理过期 sync_tombstones（retention_days<=0 时取环境配置）
+ */
+int mf_sync_prune_tombstones(void* pool, int retention_days);

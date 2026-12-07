@@ -194,12 +194,56 @@ main(void)
            0);
     assert(ts_resp != NULL);
     assert(csilk_json_get_string(ts_resp, "server_time") != NULL);
+    assert(csilk_json_get_string(ts_resp, "retention_cutoff") != NULL);
+    assert(!csilk_json_get_bool(ts_resp, "truncated"));
     const csilk_json_t* tombstones = csilk_json_get(ts_resp, "tombstones");
     assert(tombstones && csilk_json_array_size(tombstones) == 1);
     const csilk_json_t* t0 = csilk_json_array_get(tombstones, 0);
     assert(strcmp(csilk_json_get_string(t0, "table_name"), "tags") == 0);
     assert(db_get_int(t0, "record_id") == tag_id);
     csilk_json_free(ts_resp);
+
+    /* 5. Truncated flag for cursors older than retention window, plus TTL pruning */
+    csilk_json_t* old_resp = NULL;
+    assert(sync_usecase_list_tombstones(pool, user_id, ledger_id, "2020-01-01 00:00:00", &old_resp) ==
+           0);
+    assert(old_resp != NULL);
+    assert(csilk_json_get_bool(old_resp, "truncated") == true);
+    csilk_json_free(old_resp);
+
+    /* Seed one stale tombstone (100 days old) and one recent tombstone (today UTC) */
+    char stale_ts[32] = {0}, recent_ts[32] = {0};
+    mf_sync_utc_offset(-100LL * 86400LL, stale_ts, sizeof(stale_ts));
+    mf_sync_utc_now(recent_ts, sizeof(recent_ts));
+    char sql_upd1[160], sql_upd2[160];
+    snprintf(sql_upd1,
+             sizeof(sql_upd1),
+             "UPDATE sync_tombstones SET deleted_at='%s' WHERE table_name='accounts'",
+             stale_ts);
+    snprintf(sql_upd2,
+             sizeof(sql_upd2),
+             "UPDATE sync_tombstones SET deleted_at='%s' WHERE table_name='tags'",
+             recent_ts);
+    assert(csilk_db_exec(pool, sql_upd1) == 0);
+    assert(csilk_db_exec(pool, sql_upd2) == 0);
+
+    assert(mf_sync_prune_tombstones(pool, 90) == 0);
+    csilk_json_t* after_prune = NULL;
+    assert(sync_usecase_list_tombstones(
+               pool, user_id, ledger_id, recent_ts, &after_prune) == 0);
+    const csilk_json_t* rem = csilk_json_get(after_prune, "tombstones");
+    assert(rem && csilk_json_array_size(rem) == 1);
+    assert(strcmp(csilk_json_get_string(csilk_json_array_get(rem, 0), "table_name"), "tags") == 0);
+    csilk_json_free(after_prune);
+
+    /* Stale row must be physically deleted from DB even when queried from epoch */
+    csilk_json_t* raw_list = NULL;
+    bool          has_more = false;
+    assert(mf_sync_list_tombstones(
+               pool, user_id, ledger_id, "2000-01-01 00:00:00", 100, &raw_list, &has_more) == 0);
+    assert(raw_list && csilk_json_array_size(raw_list) == 1);
+    assert(!has_more);
+    csilk_json_free(raw_list);
 
     unlink(TEST_DB_PATH);
     printf("PASS: test_sync_incremental completed successfully\n");

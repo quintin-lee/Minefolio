@@ -28,6 +28,7 @@ scheduler_engine_enqueue_hook(void* pool, const scheduler_push_enqueue_args_t* a
 int
 scheduler_engine_expire_stale_hook(void* pool)
 {
+    (void)sync_usecase_prune_tombstones(pool);
     return im_push_usecase_expire_stale(pool);
 }
 

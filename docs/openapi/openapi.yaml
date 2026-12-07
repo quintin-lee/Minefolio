@@ -7639,3 +7639,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SyncTombstone'
+        truncated:
+          type: boolean
+        retention_cutoff:
+          type: string

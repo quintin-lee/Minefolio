@@ -318,4 +318,30 @@ describe('SyncEngine incremental pull, tombstones & If-Match', () => {
       { headers: { 'X-Ledger-Id': '1' } },
     )
   })
+
+  it('falls back to full pull and reconciles deletions when listTombstones reports truncated: true', async () => {
+    localStorage.setItem('minefolio_active_ledger_id', '6')
+    mockAllListsEmpty()
+    const engine = SyncEngine.getInstance()
+    await engine.syncNow()
+
+    run(
+      "INSERT INTO accounts (id, ledger_id, name, currency, updated_at, __deleted) VALUES (77, 6, '超期已删账户', 'CNY', '2026-01-01 00:00:00', 0)",
+    )
+    vi.clearAllMocks()
+    mockAllListsEmpty()
+    ;(syncApi.listTombstones as any).mockResolvedValue({
+      server_time: '2026-12-07 08:00:00',
+      tombstones: [],
+      truncated: true,
+      retention_cutoff: '2026-09-08 08:00:00',
+    })
+
+    await engine.syncNow()
+
+    expect(syncApi.listTombstones).toHaveBeenCalledTimes(1)
+    expect((accountsApi.list as any).mock.calls[0][0].updated_since).toBeUndefined()
+    expect(rowsFrom(query('SELECT id FROM accounts WHERE id = 77'))).toHaveLength(0)
+    expect(engine.getState().lastSyncAt).toBe('2026-12-07 08:00:00')
+  })
 })

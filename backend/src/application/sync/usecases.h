@@ -32,7 +32,12 @@ void sync_usecase_record_tombstone(
     void* pool, int64_t user_id, int64_t ledger_id, const char* table_name, int64_t record_id);
 
 /**
- * @brief 查询增量删除墓碑，返回 {server_time, tombstones}
+ * @brief 查询增量删除墓碑，返回 {server_time, tombstones, truncated, retention_cutoff}
  */
 int sync_usecase_list_tombstones(
     void* pool, int64_t user_id, int64_t ledger_id, const char* since_ts, csilk_json_t** out_resp);
+
+/**
+ * @brief 按 TTL 周期性清理过期删除墓碑（节流为每小时最多执行一次）
+ */
+int sync_usecase_prune_tombstones(void* pool);

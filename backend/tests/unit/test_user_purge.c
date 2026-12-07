@@ -282,6 +282,10 @@ seed_user_all_42_tables(csilk_db_pool_t* pool,
             "INSERT INTO notifications (user_id, ledger_id, category, severity, title, content) "
             "VALUES (?, ?, 'system', 'info', 'notif_' || ?, 'body')",
             (const char*[]){u, ls, u, NULL});
+    exec_ok(pool,
+            "INSERT INTO sync_tombstones (user_id, ledger_id, table_name, record_id) "
+            "VALUES (?, ?, 'accounts', 999)",
+            (const char*[]){u, ls, NULL});
 
     exec_ok(pool,
             "INSERT INTO im_bot_bindings (platform, im_user_id, mf_user_id) VALUES ('wechat', 'im_' || ?, ?)",
@@ -388,6 +392,7 @@ test_purge_inspect_and_execute_full_42_tables(void)
         "SELECT COUNT(*) AS v FROM user_notification_channels WHERE user_id = ?",
         "SELECT COUNT(*) AS v FROM async_tasks WHERE user_id = ?",
         "SELECT COUNT(*) AS v FROM notifications WHERE user_id = ?",
+        "SELECT COUNT(*) AS v FROM sync_tombstones WHERE user_id = ?",
         "SELECT COUNT(*) AS v FROM ledger_members WHERE user_id = ?",
         "SELECT COUNT(*) AS v FROM ledgers WHERE owner_id = ?",
         NULL};
@@ -399,6 +404,7 @@ test_purge_inspect_and_execute_full_42_tables(void)
     snprintf(bob_s, sizeof(bob_s), "%lld", (long long)bob_id);
     assert(query_int64(pool, "SELECT COUNT(*) AS v FROM users WHERE id = ?", bob_s) == 1);
     assert(query_int64(pool, "SELECT COUNT(*) AS v FROM savings_goals WHERE user_id = ?", bob_s) == 1);
+    assert(query_int64(pool, "SELECT COUNT(*) AS v FROM sync_tombstones WHERE user_id = ?", bob_s) == 1);
     assert(query_int64(pool, "SELECT COUNT(*) AS v FROM im_push_outbox WHERE mf_user_id = ?", bob_s) == 1);
 
     csilk_db_pool_free(pool);

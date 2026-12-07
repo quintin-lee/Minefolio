@@ -5,6 +5,11 @@
 
 #include "application/sync/usecases.h"
 #include "infrastructure/repositories/sync_repo_impl.h"
+#include <stdatomic.h>
+#include <string.h>
+#include <time.h>
+
+static _Atomic int64_t s_last_prune_ts = 0;
 
 int
 sync_usecase_normalize_ts(const char* raw, char* out, size_t cap)
@@ -66,15 +71,45 @@ sync_usecase_list_tombstones(
     *out_resp = NULL;
 
     csilk_json_t* list = NULL;
-    if (mf_sync_list_tombstones(pool, user_id, ledger_id, since_ts, 1000, &list) != 0) {
+    bool          has_more = false;
+    if (mf_sync_list_tombstones(pool, user_id, ledger_id, since_ts, 1000, &list, &has_more) != 0) {
         return -1;
     }
     char now[32] = {0};
     mf_sync_utc_now(now, sizeof(now));
 
+    int  days = mf_sync_tombstone_retention_days();
+    char cutoff[32] = {0};
+    mf_sync_utc_offset(-(int64_t)days * 86400, cutoff, sizeof(cutoff));
+
+    char since_norm[32] = {0};
+    bool since_ok =
+        since_ts && since_ts[0] && mf_sync_normalize_ts(since_ts, since_norm, sizeof(since_norm)) == 0;
+    bool truncated = has_more || (since_ok && strcmp(since_norm, cutoff) < 0);
+
     csilk_json_t* resp = csilk_json_object();
     csilk_json_add_string(resp, "server_time", now);
     csilk_json_add_array(resp, "tombstones", list ? list : csilk_json_array());
+    csilk_json_add_bool(resp, "truncated", truncated);
+    csilk_json_add_string(resp, "retention_cutoff", cutoff);
     *out_resp = resp;
     return 0;
+}
+
+int
+sync_usecase_prune_tombstones(void* pool)
+{
+    if (!pool) {
+        return -1;
+    }
+    int64_t now = (int64_t)time(NULL);
+    int64_t prev = atomic_load_explicit(&s_last_prune_ts, memory_order_acquire);
+    if (prev > 0 && (now - prev) < 3600) {
+        return 0;
+    }
+    if (!atomic_compare_exchange_strong_explicit(
+            &s_last_prune_ts, &prev, now, memory_order_acq_rel, memory_order_acquire)) {
+        return 0;
+    }
+    return mf_sync_prune_tombstones(pool, 0);
 }
