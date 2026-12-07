@@ -1,11 +1,19 @@
 <template>
   <div class="chat-mobile">
     <header class="chat-header">
-      <el-button text @click="sessionDrawer = true">会话</el-button>
-      <span class="chat-title">{{ currentSession?.title || 'AI 助手' }}</span>
+      <el-button text @click="sessionDrawer = true">{{
+        t('viewsMobileCore.chat.sessionsBtn')
+      }}</el-button>
+      <span class="chat-title">{{
+        currentSession?.title || t('viewsMobileCore.chat.defaultTitle')
+      }}</span>
       <div class="chat-head-right">
-        <el-button text @click="memoryDrawer = true">记忆</el-button>
-        <el-button text type="primary" @click="newSession">新建</el-button>
+        <el-button text @click="memoryDrawer = true">{{
+          t('viewsMobileCore.chat.memoryBtn')
+        }}</el-button>
+        <el-button text type="primary" @click="newSession">{{
+          t('viewsMobileCore.chat.newBtn')
+        }}</el-button>
       </div>
     </header>
 
@@ -23,7 +31,7 @@
               v-for="(imgSrc, imgIdx) in msg.images"
               :key="imgIdx"
               :src="imgSrc"
-              :alt="`附件图片 ${imgIdx + 1}`"
+              :alt="t('viewsMobileCore.chat.userImageAlt', { index: imgIdx + 1 })"
               class="mobile-user-thumb"
             />
           </div>
@@ -50,11 +58,11 @@
               v-if="msg.content || msg.thinking_content"
               type="button"
               class="msg-action-btn"
-              aria-label="复制消息"
+              :aria-label="t('viewsMobileCore.chat.copyMessageAria')"
               @click="copyMessage(msg.content || msg.thinking_content || '')"
             >
               <Icon icon="ph:copy" />
-              <span>复制</span>
+              <span>{{ t('viewsMobileCore.chat.copyBtn') }}</span>
             </button>
             <button
               v-if="
@@ -64,11 +72,11 @@
               "
               type="button"
               class="msg-action-btn"
-              aria-label="重新生成"
+              :aria-label="t('viewsMobileCore.chat.regenerateAria')"
               @click="handleRegenerate"
             >
               <Icon icon="ph:arrows-clockwise" />
-              <span>重新生成</span>
+              <span>{{ t('viewsMobileCore.chat.regenerateBtn') }}</span>
             </button>
           </div>
         </div>
@@ -83,18 +91,26 @@
     </div>
 
     <div class="input-bar" @paste="handlePaste">
-      <div v-if="!isOnline" class="offline-hint">当前离线，输入内容会保存为草稿</div>
+      <div v-if="!isOnline" class="offline-hint">
+        {{ t('viewsMobileCore.chat.offlineDraftHint') }}
+      </div>
 
       <div v-if="attachedImage" class="attachment-pill">
-        <img :src="attachedImage.dataUrl" class="attachment-thumb" alt="图片附件" />
+        <img
+          :src="attachedImage.dataUrl"
+          class="attachment-thumb"
+          :alt="t('viewsMobileCore.chat.attachmentImgAlt')"
+        />
         <div class="attachment-meta">
           <span class="attachment-name">{{ attachedImage.name }}</span>
-          <span class="attachment-size">{{ attachedImage.sizeText }} · 待 AI 多模态解析</span>
+          <span class="attachment-size">{{
+            t('viewsMobileCore.chat.pendingMultimodalHint', { size: attachedImage.sizeText })
+          }}</span>
         </div>
         <button
           type="button"
           class="attachment-remove-btn"
-          aria-label="移除图片"
+          :aria-label="t('viewsMobileCore.chat.removeImageAria')"
           @click="removeAttachment"
         >
           <Icon icon="ph:x-bold" />
@@ -106,16 +122,24 @@
         v-model="inputText"
         class="input-field"
         rows="2"
-        placeholder="输入消息，或上传票据截图…"
+        :placeholder="t('viewsMobileCore.chat.inputPlaceholder')"
         :disabled="chat.isStreaming || isScanningReceipt"
         @keydown.enter.exact.prevent="handleSendAction"
       />
 
       <div class="input-actions-row">
         <div class="input-tools-left">
-          <label class="tool-pill-btn" :class="{ active: !!attachedImage }" title="上传截图或票据">
+          <label
+            class="tool-pill-btn"
+            :class="{ active: !!attachedImage }"
+            :title="t('viewsMobileCore.chat.uploadImageTitle')"
+          >
             <Icon icon="ph:image-square-bold" />
-            <span>{{ attachedImage ? '更换图片' : '图片' }}</span>
+            <span>{{
+              attachedImage
+                ? t('viewsMobileCore.chat.replaceImageBtn')
+                : t('viewsMobileCore.chat.imageBtn')
+            }}</span>
             <input type="file" accept="image/*" style="display: none" @change="handleFileSelect" />
           </label>
           <button
@@ -123,15 +147,17 @@
             type="button"
             class="tool-pill-btn"
             :class="{ active: Boolean(chat.enableThinking) }"
-            aria-label="切换深度思考"
+            :aria-label="t('viewsMobileCore.chat.toggleThinkingAria')"
             @click="chat.toggleThinking?.()"
           >
             <Icon :icon="chat.enableThinking ? 'ph:brain-fill' : 'ph:brain'" />
-            <span>深度思考</span>
+            <span>{{ t('viewsMobileCore.chat.deepThinkingBtn') }}</span>
           </button>
         </div>
 
-        <el-button v-if="chat.isStreaming" type="danger" @click="handleStop"> 停止 </el-button>
+        <el-button v-if="chat.isStreaming" type="danger" @click="handleStop">
+          {{ t('viewsMobileCore.chat.stopBtn') }}
+        </el-button>
         <el-button
           v-else
           type="primary"
@@ -139,15 +165,21 @@
           :disabled="!isOnline || isScanningReceipt || (!inputText.trim() && !attachedImage)"
           @click="handleSendAction"
         >
-          {{ isScanningReceipt ? '识别中' : '发送' }}
+          {{
+            isScanningReceipt
+              ? t('viewsMobileCore.chat.scanningBtn')
+              : t('viewsMobileCore.chat.sendBtn')
+          }}
         </el-button>
       </div>
     </div>
 
     <el-drawer v-model="sessionDrawer" direction="ltr" size="82%" :with-header="false">
       <div class="session-head">
-        <strong>历史会话</strong>
-        <el-button text @click="sessionDrawer = false">关闭</el-button>
+        <strong>{{ t('viewsMobileCore.chat.historySessionsTitle') }}</strong>
+        <el-button text @click="sessionDrawer = false">{{
+          t('viewsMobileCore.chat.closeBtn')
+        }}</el-button>
       </div>
       <div
         v-for="s in chat.sessions"
@@ -156,13 +188,15 @@
         :class="{ active: s.id === chat.currentSessionId }"
         @click="selectSession(s.id)"
       >
-        <span class="session-title">{{ s.title || `会话 ${s.id}` }}</span>
+        <span class="session-title">{{
+          s.title || t('viewsMobileCore.chat.sessionFallbackTitle', { id: s.id })
+        }}</span>
         <div class="session-item-actions" @click.stop>
           <button
             v-if="typeof chat.renameSession === 'function'"
             type="button"
             class="session-act-btn"
-            aria-label="重命名会话"
+            :aria-label="t('viewsMobileCore.chat.renameSessionAria')"
             @click="handleRenameSession(s)"
           >
             <Icon icon="ph:pencil-simple" />
@@ -171,14 +205,16 @@
             v-if="typeof chat.deleteSessionById === 'function'"
             type="button"
             class="session-act-btn danger"
-            aria-label="删除会话"
+            :aria-label="t('viewsMobileCore.chat.deleteSessionAria')"
             @click="handleDeleteSession(s.id)"
           >
             <Icon icon="ph:trash" />
           </button>
         </div>
       </div>
-      <div v-if="chat.sessions.length === 0" class="session-empty">暂无历史会话</div>
+      <div v-if="chat.sessions.length === 0" class="session-empty">
+        {{ t('viewsMobileCore.chat.emptySessions') }}
+      </div>
     </el-drawer>
 
     <MobileMemoryDrawer v-model="memoryDrawer" :session-id="chat.currentSessionId" />
@@ -199,7 +235,9 @@ import ChatMessageContent from '@/components/ChatMessageContent.vue'
 import PromptStarters from '@/components/PromptStarters.vue'
 import WorkflowBar from '@/components/WorkflowBar.vue'
 import MobileMemoryDrawer from '@/components/mobile/MobileMemoryDrawer.vue'
+import { useI18n } from '@/composables/useI18n'
 
+const { t } = useI18n()
 const chat = useChatStore()
 const currentScopeKey = computed(() =>
   chat.currentSessionId ? `session:${chat.currentSessionId}` : 'new',
@@ -277,9 +315,9 @@ function handleActionExecuted(msg: any, payload: { draftToken: string }) {
 async function copyMessage(text: string) {
   try {
     await navigator.clipboard.writeText(text)
-    ElMessage.success('已复制到剪贴板')
+    ElMessage.success(t('viewsMobileCore.chat.copySuccess'))
   } catch {
-    ElMessage.error('复制失败，请手动复制')
+    ElMessage.error(t('viewsMobileCore.chat.copyFailed'))
   }
 }
 
@@ -296,15 +334,19 @@ function handleStop() {
 
 async function handleRenameSession(s: { id: number; title?: string }) {
   try {
-    const res = await ElMessageBox.prompt('请输入新的会话名称', '重命名会话', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
-      inputValue: s.title || '',
-    })
+    const res = await ElMessageBox.prompt(
+      t('viewsMobileCore.chat.renamePromptMessage'),
+      t('viewsMobileCore.chat.renamePromptTitle'),
+      {
+        confirmButtonText: t('viewsMobileCore.chat.confirmBtn'),
+        cancelButtonText: t('viewsMobileCore.chat.cancelBtn'),
+        inputValue: s.title || '',
+      },
+    )
     const title = res.value?.trim()
     if (title) {
       await chat.renameSession?.(s.id, title)
-      ElMessage.success('会话重命名成功')
+      ElMessage.success(t('viewsMobileCore.chat.renameSuccess'))
     }
   } catch {
     /* cancelled */
@@ -313,9 +355,13 @@ async function handleRenameSession(s: { id: number; title?: string }) {
 
 async function handleDeleteSession(id: number) {
   try {
-    await ElMessageBox.confirm('确定删除此会话记录？', '确认删除', { type: 'warning' })
+    await ElMessageBox.confirm(
+      t('viewsMobileCore.chat.deleteConfirmMessage'),
+      t('viewsMobileCore.chat.deleteConfirmTitle'),
+      { type: 'warning' },
+    )
     await chat.deleteSessionById?.(id)
-    ElMessage.success('会话已删除')
+    ElMessage.success(t('viewsMobileCore.chat.deleteSuccess'))
   } catch {
     /* cancelled */
   }

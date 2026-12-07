@@ -9,25 +9,25 @@
       </div>
       <el-button type="primary" plain @click="openScanner">
         <Icon icon="ph:camera-bold" style="margin-right: 4px" />
-        扫票记账
+        {{ t('viewsMobileFinance.dailyExpenses.scanBookkeepingBtn') }}
       </el-button>
     </div>
 
     <div class="summary-strip-card">
       <div class="strip-col">
-        <span class="strip-lbl">收入</span>
+        <span class="strip-lbl">{{ t('viewsMobileFinance.dailyExpenses.income') }}</span>
         <span class="strip-val income mf-amount-mask">{{
           formatCurrency(month?.total_income ?? 0)
         }}</span>
       </div>
       <div class="strip-col">
-        <span class="strip-lbl">支出</span>
+        <span class="strip-lbl">{{ t('viewsMobileFinance.dailyExpenses.expense') }}</span>
         <span class="strip-val expense mf-amount-mask">{{
           formatCurrency(month?.total_expense ?? 0)
         }}</span>
       </div>
       <div class="strip-col">
-        <span class="strip-lbl">结余</span>
+        <span class="strip-lbl">{{ t('viewsMobileFinance.dailyExpenses.balance') }}</span>
         <span class="strip-val mf-amount-mask">{{
           formatCurrency(month?.balance ?? (month?.total_income ?? 0) - (month?.total_expense ?? 0))
         }}</span>
@@ -40,7 +40,7 @@
         v-model="filters.month"
         type="month"
         value-format="YYYY-MM"
-        placeholder="全部月份"
+        :placeholder="t('viewsMobileFinance.dailyExpenses.monthPlaceholder')"
         clearable
         :editable="false"
         class="month-picker"
@@ -60,7 +60,8 @@
       </div>
       <el-button plain class="filter-trigger-btn" @click="openFilterDrawer">
         <Icon icon="ph:funnel-simple" style="margin-right: 4px" />
-        筛选<span v-if="activeFilterCount > 0" class="filter-count">{{ activeFilterCount }}</span>
+        {{ t('viewsMobileFinance.dailyExpenses.filterBtn')
+        }}<span v-if="activeFilterCount > 0" class="filter-count">{{ activeFilterCount }}</span>
       </el-button>
     </div>
 
@@ -69,14 +70,18 @@
       v-else-if="list.length === 0"
       compact
       icon="ph:receipt-duotone"
-      title="暂无收支记录"
-      description="点击下方按钮或右上角扫票快速记一笔"
+      :title="t('viewsMobileFinance.dailyExpenses.emptyTitle')"
+      :description="t('viewsMobileFinance.dailyExpenses.emptyDesc')"
     >
-      <el-button type="primary" @click="create">记一笔</el-button>
+      <el-button type="primary" @click="create">{{
+        t('viewsMobileFinance.dailyExpenses.createBtn')
+      }}</el-button>
     </EmptyState>
     <div v-for="e in list" :key="e.id" class="expense-card" @click="edit(e)">
       <div class="top">
-        <span class="cat">{{ e.category_name || '未分类' }}</span>
+        <span class="cat">{{
+          e.category_name || t('viewsMobileFinance.dailyExpenses.uncategorized')
+        }}</span>
         <span :class="[e.expense_type === 'income' ? 'income' : 'expense', 'mf-amount-mask']">
           {{ e.expense_type === 'income' ? '+' : '-' }}{{ formatCurrency(e.amount, e.currency) }}
         </span>
@@ -103,7 +108,7 @@
 
     <div v-if="list.length > 0 && hasMore" class="load-more-wrap">
       <el-button plain class="load-more-btn" :loading="loading" @click="loadMore">
-        加载更多
+        {{ t('viewsMobileFinance.dailyExpenses.loadMoreBtn') }}
       </el-button>
     </div>
 
@@ -115,15 +120,15 @@
       v-model="filterDrawer"
       direction="btt"
       size="auto"
-      title="筛选收支记录"
+      :title="t('viewsMobileFinance.dailyExpenses.filterDrawerTitle')"
       class="mobile-filter-drawer"
     >
       <div class="drawer-form">
         <div class="drawer-field">
-          <label>分类</label>
+          <label>{{ t('viewsMobileFinance.dailyExpenses.categoryLabel') }}</label>
           <el-select
             v-model="filters.category_id"
-            placeholder="全部分类"
+            :placeholder="t('viewsMobileFinance.dailyExpenses.allCategoriesPlaceholder')"
             clearable
             style="width: 100%"
           >
@@ -136,12 +141,12 @@
           </el-select>
         </div>
         <div class="drawer-field">
-          <label>标签</label>
+          <label>{{ t('viewsMobileFinance.dailyExpenses.tagsLabel') }}</label>
           <el-select
             v-model="filters.tag_ids"
             multiple
             collapse-tags
-            placeholder="全部标签"
+            :placeholder="t('viewsMobileFinance.dailyExpenses.allTagsPlaceholder')"
             clearable
             style="width: 100%"
           >
@@ -149,12 +154,20 @@
           </el-select>
         </div>
         <div class="drawer-field">
-          <label>备注关键字</label>
-          <el-input v-model="filters.keyword" placeholder="搜索备注内容…" clearable />
+          <label>{{ t('viewsMobileFinance.dailyExpenses.keywordLabel') }}</label>
+          <el-input
+            v-model="filters.keyword"
+            :placeholder="t('viewsMobileFinance.dailyExpenses.keywordPlaceholder')"
+            clearable
+          />
         </div>
         <div class="drawer-actions">
-          <el-button @click="resetFilters">重置</el-button>
-          <el-button type="primary" @click="applyFilters">应用筛选</el-button>
+          <el-button @click="resetFilters">{{
+            t('viewsMobileFinance.dailyExpenses.resetBtn')
+          }}</el-button>
+          <el-button type="primary" @click="applyFilters">{{
+            t('viewsMobileFinance.dailyExpenses.applyBtn')
+          }}</el-button>
         </div>
       </div>
     </el-drawer>
@@ -173,12 +186,14 @@ import { useCategoryStore } from '@/stores/category'
 import { query, rowsFrom } from '@/db/local'
 import { formatCurrency, localThisMonth, endOfDayBound } from '@/utils/format'
 import { fetchAllPages } from '@/utils/pagination'
-import { t } from '@/utils/locale'
+import { useI18n } from '@/composables/useI18n'
 import type { DailyExpense, ExpenseMonthly, Tag, Category } from '@/types'
 import ExpenseQuickSheet from './ExpenseQuickSheet.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 import ReceiptScannerModal from '@/components/ReceiptScannerModal.vue'
+
+const { t } = useI18n()
 
 const PAGE_SIZE = 20
 const list = ref<DailyExpense[]>([])
@@ -203,11 +218,11 @@ const filters = reactive({
   keyword: '',
 })
 
-const typeOptions = [
-  { label: '全部', value: '' },
-  { label: '支出', value: 'expense' },
-  { label: '收入', value: 'income' },
-]
+const typeOptions = computed(() => [
+  { label: t('viewsMobileFinance.dailyExpenses.typeAll'), value: '' },
+  { label: t('viewsMobileFinance.dailyExpenses.typeExpense'), value: 'expense' },
+  { label: t('viewsMobileFinance.dailyExpenses.typeIncome'), value: 'income' },
+])
 
 const activeFilterCount = computed(() => {
   let count = 0
@@ -509,7 +524,7 @@ function applyFilters() {
 
 function openScanner() {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    ElMessage.warning('扫票记账需要网络连接')
+    ElMessage.warning(t('viewsMobileFinance.dailyExpenses.scannerRequiresNetwork'))
     return
   }
   scannerOpen.value = true

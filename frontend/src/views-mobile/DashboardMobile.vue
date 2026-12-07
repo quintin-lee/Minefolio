@@ -6,14 +6,15 @@
     <div class="page-header">
       <div class="brand-title">
         <AppLogo :size="24" :with-text="false" />
-        <h2>首页</h2>
+        <h2>{{ t('viewsMobileCore.dashboard.title') }}</h2>
       </div>
     </div>
 
     <div v-if="pendingDcaCount > 0" class="dca-alert-pill" @click="$router.push('/m/plans')">
       <span class="dca-dot" />
       <span
-        >您有 <strong>{{ pendingDcaCount }}</strong> 项定投计划待执行</span
+        >{{ t('viewsMobileCore.dashboard.dcaPendingPrefix') }}<strong>{{ pendingDcaCount }}</strong
+        >{{ t('viewsMobileCore.dashboard.dcaPendingSuffix') }}</span
       >
       <Icon icon="ph:arrow-right" class="dca-arrow" />
     </div>
@@ -21,8 +22,8 @@
     <button class="ai-entry-card" @click="$router.push('/m/chat')">
       <Icon icon="ph:sparkle-fill" class="ai-entry-icon" />
       <div class="ai-entry-text">
-        <b>AI 助手</b>
-        <span>智能问答 · 账单解析 · 投资分析</span>
+        <b>{{ t('viewsMobileCore.dashboard.aiAssistantTitle') }}</b>
+        <span>{{ t('viewsMobileCore.dashboard.aiAssistantDesc') }}</span>
       </div>
       <Icon icon="ph:arrow-right" class="ai-entry-arrow" />
     </button>
@@ -30,19 +31,19 @@
     <div class="quick-actions-grid">
       <button type="button" class="quick-action-item" @click="openScanner">
         <Icon icon="ph:camera-duotone" class="qa-icon" />
-        <span>扫票记账</span>
+        <span>{{ t('viewsMobileCore.dashboard.quickScan') }}</span>
       </button>
       <button type="button" class="quick-action-item" @click="$router.push('/m/market')">
         <Icon icon="ph:chart-line-up-duotone" class="qa-icon" />
-        <span>市场行情</span>
+        <span>{{ t('viewsMobileCore.dashboard.quickMarket') }}</span>
       </button>
       <button type="button" class="quick-action-item" @click="$router.push('/m/news')">
         <Icon icon="ph:newspaper-duotone" class="qa-icon" />
-        <span>财经早报</span>
+        <span>{{ t('viewsMobileCore.dashboard.quickNews') }}</span>
       </button>
       <button type="button" class="quick-action-item" @click="$router.push('/m/plans')">
         <Icon icon="ph:calendar-check-duotone" class="qa-icon" />
-        <span>定投计划</span>
+        <span>{{ t('viewsMobileCore.dashboard.quickPlans') }}</span>
       </button>
     </div>
 
@@ -59,39 +60,51 @@
     <template v-else>
       <div class="kpi-row">
         <div class="kpi-card green hero-kpi">
-          <span>净资产</span
-          ><b class="mf-amount-mask tabular-nums">{{ formatCurrency(animNetWorth) }}</b>
+          <span>{{ t('viewsMobileCore.dashboard.netWorth') }}</span><b
+            class="mf-amount-mask tabular-nums"
+            >{{ formatCurrency(animNetWorth) }}</b
+          >
         </div>
         <div class="kpi-card cyan">
-          <span>总资产</span
-          ><b class="mf-amount-mask tabular-nums">{{ formatCurrency(animTotalAssets) }}</b>
+          <span>{{ t('viewsMobileCore.dashboard.totalAssets') }}</span><b
+            class="mf-amount-mask tabular-nums"
+            >{{ formatCurrency(animTotalAssets) }}</b
+          >
         </div>
         <div class="kpi-card red">
-          <span>总负债</span
-          ><b class="mf-amount-mask tabular-nums">{{ formatCurrency(animTotalLiabilities) }}</b>
+          <span>{{ t('viewsMobileCore.dashboard.totalLiabilities') }}</span><b
+            class="mf-amount-mask tabular-nums"
+            >{{ formatCurrency(animTotalLiabilities) }}</b
+          >
         </div>
       </div>
 
-      <h3 class="section-title">本月收支</h3>
+      <h3 class="section-title">{{ t('viewsMobileCore.dashboard.monthCashflowTitle') }}</h3>
       <div class="mini-row">
         <div>
-          <span>收入</span
-          ><b class="income mf-amount-mask tabular-nums">{{ formatCurrency(animMonthIncome) }}</b>
+          <span>{{ t('viewsMobileCore.dashboard.income') }}</span><b
+            class="income mf-amount-mask tabular-nums"
+            >{{ formatCurrency(animMonthIncome) }}</b
+          >
         </div>
         <div>
-          <span>支出</span
-          ><b class="expense mf-amount-mask tabular-nums">{{ formatCurrency(animMonthExpense) }}</b>
+          <span>{{ t('viewsMobileCore.dashboard.expense') }}</span><b
+            class="expense mf-amount-mask tabular-nums"
+            >{{ formatCurrency(animMonthExpense) }}</b
+          >
         </div>
         <div>
-          <span>结余</span
-          ><b class="mf-amount-mask tabular-nums">{{ formatCurrency(animMonthBalance) }}</b>
+          <span>{{ t('viewsMobileCore.dashboard.balance') }}</span><b
+            class="mf-amount-mask tabular-nums"
+            >{{ formatCurrency(animMonthBalance) }}</b
+          >
         </div>
       </div>
     </template>
 
     <div v-if="assetTrend?.labels?.length" class="chart-card">
       <div class="chart-card-head">
-        <span>净资产走势（近30天）</span>
+        <span>{{ t('viewsMobileCore.dashboard.trendChartTitle') }}</span>
       </div>
       <div class="trend-chart-wrap">
         <AssetTrendLine :data="assetTrend" />
@@ -100,23 +113,23 @@
 
     <div v-if="assetBreakdownData.length > 0" class="chart-card">
       <div class="chart-card-head">
-        <span>资产配置分布</span>
+        <span>{{ t('viewsMobileCore.dashboard.allocationChartTitle') }}</span>
       </div>
       <div class="pie-chart-wrap">
         <AssetBreakdownPie :data="assetBreakdownData" />
       </div>
     </div>
 
-    <h3 class="section-title">最近记录</h3>
+    <h3 class="section-title">{{ t('viewsMobileCore.dashboard.recentRecordsTitle') }}</h3>
     <EmptyState
       v-if="recent.length === 0 && !loading"
       compact
       icon="ph:receipt-duotone"
-      title="暂无交易记录"
-      description="点击上方扫票记账或前往收支页记录第一笔账单"
+      :title="t('viewsMobileCore.dashboard.emptyTitle')"
+      :description="t('viewsMobileCore.dashboard.emptyDesc')"
     />
     <div v-for="e in recent" :key="e.id" class="record-card" @click="$router.push('/m/expenses')">
-      <span class="cat">{{ e.category_name || '未分类' }}</span>
+      <span class="cat">{{ e.category_name || t('viewsMobileCore.dashboard.uncategorized') }}</span>
       <span :class="[e.expense_type === 'income' ? 'income' : 'expense', 'mf-amount-mask']">
         {{ e.expense_type === 'income' ? '+' : '-' }}{{ formatCurrency(e.amount, e.currency) }}
       </span>
@@ -145,8 +158,10 @@ import AssetTrendLine from '@/components/AssetTrendLine.vue'
 import AssetBreakdownPie from '@/components/AssetBreakdownPie.vue'
 import ReceiptScannerModal from '@/components/ReceiptScannerModal.vue'
 import { useCountUp } from '@/composables/useCountUp'
+import { useI18n } from '@/composables/useI18n'
 import type { Summary, DailyExpense, ExpenseMonthly } from '@/types'
 
+const { t } = useI18n()
 const ledgerStore = useLedgerStore()
 const summary = ref<Summary>({
   total_assets: 0,
@@ -173,7 +188,7 @@ const assetBreakdownData = computed(() => {
   const rows = (summary.value.category_breakdown ?? []).filter((r) => Number(r.value) > 0)
   const total = rows.reduce((sum, r) => sum + (Number(r.value) || 0), 0)
   return rows.map((r) => ({
-    category_name: r.category || '未分类',
+    category_name: r.category || t('viewsMobileCore.dashboard.uncategorized'),
     value: Number(r.value) || 0,
     pct: total > 0 ? ((Number(r.value) || 0) / total) * 100 : 0,
   }))
@@ -181,7 +196,7 @@ const assetBreakdownData = computed(() => {
 
 function openScanner() {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    ElMessage.warning('扫票记账需要网络连接')
+    ElMessage.warning(t('viewsMobileCore.dashboard.scannerRequiresNetwork'))
     return
   }
   scannerOpen.value = true

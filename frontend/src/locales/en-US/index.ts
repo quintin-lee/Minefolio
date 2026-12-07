@@ -5,6 +5,8 @@ import { enUSErrors } from './errors'
 import { enUSViewsCore } from './viewsCore'
 import { enUSViewsPortfolio } from './viewsPortfolio'
 import { enUSViewsAi } from './viewsAi'
+import { enUSViewsMobileCore } from './viewsMobileCore'
+import { enUSViewsMobileFinance } from './viewsMobileFinance'
 
 export const enUS = {
   ...enUSCore,
@@ -14,4 +16,6 @@ export const enUS = {
   ...enUSViewsCore,
   ...enUSViewsPortfolio,
   ...enUSViewsAi,
+  ...enUSViewsMobileCore,
+  ...enUSViewsMobileFinance,
 }

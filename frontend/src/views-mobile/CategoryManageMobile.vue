@@ -1,24 +1,35 @@
 <template>
   <div class="category-manage-mobile">
     <div class="page-header">
-      <button type="button" class="back-btn" aria-label="返回" @click="router.back()">
+      <button
+        type="button"
+        class="back-btn"
+        :aria-label="t('viewsMobileCore.categoryManage.backAriaLabel')"
+        @click="router.back()"
+      >
         <Icon icon="ph:arrow-left-bold" />
       </button>
-      <h2>分类与标签</h2>
+      <h2>{{ t('viewsMobileCore.categoryManage.title') }}</h2>
     </div>
 
     <div class="segmented">
-      <button :class="{ active: tab === 'categories' }" @click="tab = 'categories'">分类</button>
-      <button :class="{ active: tab === 'tags' }" @click="tab = 'tags'">标签</button>
+      <button :class="{ active: tab === 'categories' }" @click="tab = 'categories'">
+        {{ t('viewsMobileCore.categoryManage.tabCategories') }}
+      </button>
+      <button :class="{ active: tab === 'tags' }" @click="tab = 'tags'">
+        {{ t('viewsMobileCore.categoryManage.tabTags') }}
+      </button>
     </div>
 
     <template v-if="tab === 'categories'">
-      <el-button type="primary" plain class="add-btn" @click="openCategory()">新增分类</el-button>
+      <el-button type="primary" plain class="add-btn" @click="openCategory()">{{
+        t('viewsMobileCore.categoryManage.addCategoryBtn')
+      }}</el-button>
       <EmptyState
         v-if="categories.length === 0"
         compact
         icon="ph:folders-duotone"
-        title="暂无分类数据"
+        :title="t('viewsMobileCore.categoryManage.emptyCategories')"
       />
       <div
         v-for="c in categories"
@@ -26,44 +37,78 @@
         class="manage-row"
         :style="{ paddingLeft: `${c.parent_id ? 24 : 12}px` }"
       >
-        <span class="row-main">{{ c.name }}<small v-if="c.parent_id"> · 子分类</small></span>
+        <span class="row-main"
+          >{{ c.name
+          }}<small v-if="c.parent_id">
+            · {{ t('viewsMobileCore.categoryManage.subCategorySuffix') }}</small
+          ></span
+        >
         <span class="row-actions">
-          <el-button text type="primary" @click="openCategory(c)">编辑</el-button>
-          <el-button text type="danger" @click="removeCategory(c)">删除</el-button>
+          <el-button text type="primary" @click="openCategory(c)">{{
+            t('viewsMobileCore.categoryManage.editBtn')
+          }}</el-button>
+          <el-button text type="danger" @click="removeCategory(c)">{{
+            t('viewsMobileCore.categoryManage.deleteBtn')
+          }}</el-button>
         </span>
       </div>
       <div v-if="catTotal > catPageSize" class="mobile-pager">
-        <el-button :disabled="catPage <= 1" @click="changeCatPage(catPage - 1)">上一页</el-button>
-        <span class="pager-info"
-          >{{ catPage }} / {{ Math.max(1, Math.ceil(catTotal / catPageSize)) }}（共
-          {{ catTotal }}）</span
-        >
-        <el-button :disabled="catPage * catPageSize >= catTotal" @click="changeCatPage(catPage + 1)"
-          >下一页</el-button
+        <el-button :disabled="catPage <= 1" @click="changeCatPage(catPage - 1)">{{
+          t('viewsMobileCore.categoryManage.prevPageBtn')
+        }}</el-button>
+        <span class="pager-info">{{
+          t('viewsMobileCore.categoryManage.pagerInfo', {
+            page: catPage,
+            pages: Math.max(1, Math.ceil(catTotal / catPageSize)),
+            total: catTotal,
+          })
+        }}</span>
+        <el-button
+          :disabled="catPage * catPageSize >= catTotal"
+          @click="changeCatPage(catPage + 1)"
+          >{{ t('viewsMobileCore.categoryManage.nextPageBtn') }}</el-button
         >
       </div>
     </template>
 
     <template v-else>
-      <el-button type="primary" plain class="add-btn" @click="openTag()">新增标签</el-button>
-      <EmptyState v-if="tags.length === 0" compact icon="ph:tag-duotone" title="暂无标签数据" />
+      <el-button type="primary" plain class="add-btn" @click="openTag()">{{
+        t('viewsMobileCore.categoryManage.addTagBtn')
+      }}</el-button>
+      <EmptyState
+        v-if="tags.length === 0"
+        compact
+        icon="ph:tag-duotone"
+        :title="t('viewsMobileCore.categoryManage.emptyTags')"
+      />
       <div v-for="tag in tags" :key="tag.id" class="manage-row">
         <span class="row-main"
           ><i class="dot" :style="{ background: tag.color || '#888' }" />{{ tag.name }}</span
         >
         <span class="row-actions">
-          <el-button text type="primary" @click="openTag(tag)">编辑</el-button>
-          <el-button text type="danger" @click="removeTag(tag)">删除</el-button>
+          <el-button text type="primary" @click="openTag(tag)">{{
+            t('viewsMobileCore.categoryManage.editBtn')
+          }}</el-button>
+          <el-button text type="danger" @click="removeTag(tag)">{{
+            t('viewsMobileCore.categoryManage.deleteBtn')
+          }}</el-button>
         </span>
       </div>
       <div v-if="tagTotal > tagPageSize" class="mobile-pager">
-        <el-button :disabled="tagPage <= 1" @click="changeTagPage(tagPage - 1)">上一页</el-button>
-        <span class="pager-info"
-          >{{ tagPage }} / {{ Math.max(1, Math.ceil(tagTotal / tagPageSize)) }}（共
-          {{ tagTotal }}）</span
-        >
-        <el-button :disabled="tagPage * tagPageSize >= tagTotal" @click="changeTagPage(tagPage + 1)"
-          >下一页</el-button
+        <el-button :disabled="tagPage <= 1" @click="changeTagPage(tagPage - 1)">{{
+          t('viewsMobileCore.categoryManage.prevPageBtn')
+        }}</el-button>
+        <span class="pager-info">{{
+          t('viewsMobileCore.categoryManage.pagerInfo', {
+            page: tagPage,
+            pages: Math.max(1, Math.ceil(tagTotal / tagPageSize)),
+            total: tagTotal,
+          })
+        }}</span>
+        <el-button
+          :disabled="tagPage * tagPageSize >= tagTotal"
+          @click="changeTagPage(tagPage + 1)"
+          >{{ t('viewsMobileCore.categoryManage.nextPageBtn') }}</el-button
         >
       </div>
     </template>
@@ -92,8 +137,10 @@ import EmptyState from '@/components/EmptyState.vue'
 import CategorySheet from '@/components/mobile/CategorySheet.vue'
 import TagSheet from '@/components/mobile/TagSheet.vue'
 import { fetchAllPages } from '@/utils/pagination'
+import { useI18n } from '@/composables/useI18n'
 import type { Category, Tag } from '@/types'
 
+const { t } = useI18n()
 const router = useRouter()
 const categoryStore = useCategoryStore()
 const tab = ref<'categories' | 'tags'>('categories')
@@ -220,19 +267,33 @@ function openTag(record: Tag | null = null) {
 
 async function removeCategory(c: Category) {
   try {
-    await ElMessageBox.confirm(`删除分类「${c.name}」？`, '确认删除', { type: 'warning' })
+    await ElMessageBox.confirm(
+      t('viewsMobileCore.categoryManage.deleteCategoryConfirm', { name: c.name }),
+      t('viewsMobileCore.categoryManage.deleteConfirmTitle'),
+      { type: 'warning' },
+    )
     await offlineApi.delete(`/categories/${c.id}`)
     categoryStore.invalidate()
     await load()
   } catch (err: any) {
     if (err !== 'cancel' && err !== 'close')
-      ElMessage.error(String(err?.response?.data?.message || err?.message || '删除失败'))
+      ElMessage.error(
+        String(
+          err?.response?.data?.message ||
+            err?.message ||
+            t('viewsMobileCore.categoryManage.deleteFailed'),
+        ),
+      )
   }
 }
 
 async function removeTag(tag: Tag) {
   try {
-    await ElMessageBox.confirm(`删除标签「${tag.name}」？`, '确认删除', { type: 'warning' })
+    await ElMessageBox.confirm(
+      t('viewsMobileCore.categoryManage.deleteTagConfirm', { name: tag.name }),
+      t('viewsMobileCore.categoryManage.deleteConfirmTitle'),
+      { type: 'warning' },
+    )
     await offlineApi.delete(`/tags/${tag.id}`)
     try {
       run('UPDATE expense_tags SET __deleted = 1 WHERE tag_id = ?', [tag.id])
@@ -243,7 +304,13 @@ async function removeTag(tag: Tag) {
     await load()
   } catch (err: any) {
     if (err !== 'cancel' && err !== 'close')
-      ElMessage.error(String(err?.response?.data?.message || err?.message || '删除失败'))
+      ElMessage.error(
+        String(
+          err?.response?.data?.message ||
+            err?.message ||
+            t('viewsMobileCore.categoryManage.deleteFailed'),
+        ),
+      )
   }
 }
 

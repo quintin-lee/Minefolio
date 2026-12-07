@@ -8,11 +8,13 @@
     <div class="server-bar" role="button" tabindex="0" @click="showServerDialog = true">
       <el-icon class="server-bar-icon"><Connection /></el-icon>
       <div class="server-bar-info">
-        <span class="server-bar-label">服务端：</span>
+        <span class="server-bar-label">{{ t('viewsMobileCore.login.serverLabel') }}</span>
         <span class="server-bar-url">{{ displayUrl }}</span>
       </div>
       <el-tag size="small" :type="isCustom ? 'warning' : 'info'" class="server-bar-tag">
-        {{ isCustom ? '自定义' : '默认' }}
+        {{
+          isCustom ? t('viewsMobileCore.login.tagCustom') : t('viewsMobileCore.login.tagDefault')
+        }}
       </el-tag>
       <el-icon class="server-bar-arrow"><ArrowRight /></el-icon>
     </div>
@@ -21,23 +23,23 @@
 
     <el-alert
       v-if="auth.isInitialized === false"
-      title="系统尚未初始化"
       type="warning"
-      description="检测到服务端尚未创建管理员账号，请先通过桌面端浏览器访问 /setup 完成系统初始设置后即可使用移动端。"
       show-icon
+      :title="t('viewsMobileCore.login.uninitTitle')"
+      :description="t('viewsMobileCore.login.uninitDesc')"
       :closable="false"
     />
 
     <div v-if="isTwoFactorStep" class="two-factor-mobile-box">
       <p class="two-factor-hint">
-        当前账号已开启两步验证，请输入身份验证器动态码或 8 位应急备用码：
+        {{ t('viewsMobileCore.login.twoFactorHint') }}
       </p>
       <el-form label-position="top" @submit.prevent>
-        <el-form-item label="动态验证码 / 备用码">
+        <el-form-item :label="t('viewsMobileCore.login.twoFactorLabel')">
           <div class="two-factor-input-row">
             <el-input
               v-model="twoFactorCode"
-              placeholder="请输入 6 位动态验证码或备用码"
+              :placeholder="t('viewsMobileCore.login.twoFactorPlaceholder')"
               size="large"
               autofocus
               autocomplete="one-time-code"
@@ -47,61 +49,81 @@
               @keyup.enter="handle2FaSubmit"
             />
             <el-button type="info" plain size="large" class="paste-btn" @click="handlePasteCode">
-              粘贴
+              {{ t('viewsMobileCore.login.pasteBtn') }}
             </el-button>
           </div>
         </el-form-item>
         <el-button type="primary" :loading="loading" class="submit-btn" @click="handle2FaSubmit">
-          验证并登录
+          {{ t('viewsMobileCore.login.verifyAndLoginBtn') }}
         </el-button>
         <div class="switch-mode-mobile">
-          <el-button link type="info" @click="handleBackToPassword"> 返回密码登录 </el-button>
+          <el-button link type="info" @click="handleBackToPassword">
+            {{ t('viewsMobileCore.login.backToPasswordBtn') }}
+          </el-button>
         </div>
       </el-form>
     </div>
 
     <el-form v-else :model="form" label-position="top" @submit.prevent="submit">
-      <el-form-item label="用户名">
+      <el-form-item :label="t('viewsMobileCore.login.usernameLabel')">
         <el-input
           v-model="form.username"
-          placeholder="请输入用户名"
+          :placeholder="t('viewsMobileCore.login.usernamePlaceholder')"
           autocapitalize="off"
           autocomplete="username"
         />
       </el-form-item>
-      <el-form-item label="密码">
+      <el-form-item :label="t('viewsMobileCore.login.passwordLabel')">
         <el-input
           v-model="form.password"
           type="password"
           show-password
-          :placeholder="isRegister ? '请设置密码 (≥6位)' : '请输入密码'"
+          :placeholder="
+            isRegister
+              ? t('viewsMobileCore.login.registerPasswordPlaceholder')
+              : t('viewsMobileCore.login.loginPasswordPlaceholder')
+          "
           :autocomplete="isRegister ? 'new-password' : 'current-password'"
           @keyup.enter="submit"
         />
       </el-form-item>
-      <el-form-item v-if="isRegister" label="确认密码">
+      <el-form-item v-if="isRegister" :label="t('viewsMobileCore.login.confirmPasswordLabel')">
         <el-input
           v-model="form.confirmPassword"
           type="password"
           show-password
-          placeholder="请再次输入密码"
+          :placeholder="t('viewsMobileCore.login.confirmPasswordPlaceholder')"
           autocomplete="new-password"
           @keyup.enter="submit"
         />
       </el-form-item>
       <el-button type="primary" :loading="loading" class="submit-btn" @click="submit">
-        {{ isRegister ? '注册并登录' : '登录系统' }}
+        {{
+          isRegister
+            ? t('viewsMobileCore.login.registerSubmitBtn')
+            : t('viewsMobileCore.login.loginSubmitBtn')
+        }}
       </el-button>
 
       <div class="switch-mode-mobile">
-        <span>{{ isRegister ? '已有账号？' : '还没有账号？' }}</span>
+        <span>{{
+          isRegister
+            ? t('viewsMobileCore.login.hasAccountHint')
+            : t('viewsMobileCore.login.noAccountHint')
+        }}</span>
         <el-button link type="primary" @click="isRegister = !isRegister">
-          {{ isRegister ? '返回登录' : '立即注册' }}
+          {{
+            isRegister
+              ? t('viewsMobileCore.login.switchToLoginBtn')
+              : t('viewsMobileCore.login.switchToRegisterBtn')
+          }}
         </el-button>
       </div>
 
       <div v-if="oauthProviders.length > 0" class="oauth-mobile-section">
-        <div class="oauth-divider-mobile"><span>第三方登录</span></div>
+        <div class="oauth-divider-mobile">
+          <span>{{ t('viewsMobileCore.login.oauthDivider') }}</span>
+        </div>
         <button
           v-for="p in oauthProviders"
           :key="p.id"
@@ -109,7 +131,7 @@
           class="oauth-btn-mobile"
           @click="handleOAuth(p)"
         >
-          {{ p.name }} 登录
+          {{ p.name }}{{ t('viewsMobileCore.login.oauthButtonSuffix') }}
         </button>
       </div>
     </el-form>
@@ -127,6 +149,7 @@ import { isNetworkError } from '@/utils/http'
 import AppLogo from '@/components/AppLogo.vue'
 import ServerConfigDialog from '@/components/mobile/ServerConfigDialog.vue'
 import { useServerUrl } from '@/composables/useServerUrl'
+import { useI18n } from '@/composables/useI18n'
 import type { OAuthProvider } from '@/types'
 import { buildOAuthAuthUrl } from '@/utils/oauth-state'
 import {
@@ -136,6 +159,7 @@ import {
   clear2FaTempSession,
 } from '@/utils/two-factor'
 
+const { t } = useI18n()
 const router = useRouter()
 const auth = useAuthStore()
 const { displayUrl, isCustom } = useServerUrl()
@@ -179,14 +203,14 @@ async function handlePasteCode() {
       const text = await navigator.clipboard.readText()
       if (text) {
         twoFactorCode.value = normalize2FaCode(text)
-        ElMessage.success('已从剪贴板粘贴')
+        ElMessage.success(t('viewsMobileCore.login.pastedFromClipboard'))
         return
       }
     }
   } catch {
     /* clipboard unavailable */
   }
-  ElMessage.info('未能自动读取剪贴板，请长按输入框选择粘贴')
+  ElMessage.info(t('viewsMobileCore.login.clipboardManualHint'))
 }
 
 onMounted(async () => {
@@ -206,17 +230,20 @@ function handleBackToPassword() {
 }
 
 async function submit() {
-  if (!form.username || !form.password) return ElMessage.warning('请输入用户名和密码')
+  if (!form.username || !form.password)
+    return ElMessage.warning(t('viewsMobileCore.login.missingCredentialsWarning'))
   if (isRegister.value) {
-    if (form.password.length < 6) return ElMessage.warning('密码至少需6个字符')
-    if (form.password !== form.confirmPassword) return ElMessage.warning('两次输入的密码不一致')
+    if (form.password.length < 6)
+      return ElMessage.warning(t('viewsMobileCore.login.passwordMinWarning'))
+    if (form.password !== form.confirmPassword)
+      return ElMessage.warning(t('viewsMobileCore.login.passwordMismatchWarning'))
   }
 
   loading.value = true
   try {
     if (isRegister.value) {
       await auth.register(form.username, form.password)
-      ElMessage.success('注册成功')
+      ElMessage.success(t('viewsMobileCore.login.registerSuccess'))
       router.replace('/m/dashboard')
     } else {
       const res = await auth.login(form.username, form.password)
@@ -227,22 +254,25 @@ async function submit() {
           save2FaTempSession(tempToken.value)
         }
         twoFactorCode.value = ''
-        ElMessage.info('请输入两步验证动态码或备用码')
+        ElMessage.info(t('viewsMobileCore.login.twoFactorRequiredInfo'))
         return
       }
-      ElMessage.success('登录成功')
+      ElMessage.success(t('viewsMobileCore.login.loginSuccess'))
       router.replace('/m/dashboard')
     }
   } catch (e: any) {
     const isNetworkErr = isNetworkError(e)
     if (isNetworkErr) {
-      ElMessage.error('无法连接到服务端，请点击上方“服务端”检查地址与网络')
+      ElMessage.error(t('viewsMobileCore.login.networkError'))
     } else if (e?.crypto_failed) {
-      ElMessage.error(
-        '密码加密失败：当前环境不支持 WebCrypto，请确认服务端使用 HTTPS 或 localhost 访问',
-      )
+      ElMessage.error(t('viewsMobileCore.login.cryptoFailedError'))
     } else {
-      ElMessage.error(e?.response?.data?.message || (isRegister.value ? '注册失败' : '登录失败'))
+      ElMessage.error(
+        e?.response?.data?.message ||
+          (isRegister.value
+            ? t('viewsMobileCore.login.registerFailed')
+            : t('viewsMobileCore.login.loginFailed')),
+      )
     }
   } finally {
     loading.value = false
@@ -255,14 +285,14 @@ async function handle2FaSubmit() {
     tempToken.value = load2FaTempSession() || ''
   }
   if (!tempToken.value) {
-    ElMessage.warning('验证会话已过期，请重新输入密码登录')
+    ElMessage.warning(t('viewsMobileCore.login.sessionExpiredWarning'))
     handleBackToPassword()
     return
   }
 
   const cleanCode = normalize2FaCode(twoFactorCode.value)
   if (!cleanCode) {
-    ElMessage.warning('请输入 6 位动态验证码或备用码')
+    ElMessage.warning(t('viewsMobileCore.login.missing2FaCodeWarning'))
     return
   }
   twoFactorCode.value = cleanCode
@@ -270,19 +300,23 @@ async function handle2FaSubmit() {
   try {
     await auth.verify2FaLogin(tempToken.value, cleanCode)
     clear2FaTempSession()
-    ElMessage.success('登录成功')
+    ElMessage.success(t('viewsMobileCore.login.loginSuccess'))
     router.replace('/m/dashboard')
   } catch (e: any) {
     const isNetworkErr = isNetworkError(e)
     if (isNetworkErr) {
-      ElMessage.error('无法连接到服务端，请点击上方“服务端”检查地址与网络')
+      ElMessage.error(t('viewsMobileCore.login.networkError'))
     } else {
       // 2FA 失败时后端会返回 data.server_unix_ts + data.hint (时钟诊断)，一并展示
       const body = e?.response?.data
       const hint = body?.data?.hint as string | undefined
       const ts = body?.data?.server_unix_ts as number | undefined
-      const base = body?.message || '动态验证码错误或备用码失效'
-      const tsLine = ts ? `（服务端时间 ${new Date(ts * 1000).toLocaleString('zh-CN')}）` : ''
+      const base = body?.message || t('viewsMobileCore.login.invalid2FaCodeError')
+      const tsLine = ts
+        ? t('viewsMobileCore.login.serverTimeNote', {
+            time: new Date(ts * 1000).toLocaleString(),
+          })
+        : ''
       const hintLine = hint ? `\n${hint}` : ''
       ElMessage.error({
         message: `${base}${tsLine}${hintLine}`,

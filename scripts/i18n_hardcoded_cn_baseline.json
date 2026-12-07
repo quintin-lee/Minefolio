@@ -1,14 +1,1 @@
-{
-  "frontend/src/views-mobile/AssetsMobile.vue": 26,
-  "frontend/src/views-mobile/CategoryManageMobile.vue": 23,
-  "frontend/src/views-mobile/ChatMobile.vue": 18,
-  "frontend/src/views-mobile/DailyExpensesMobile.vue": 24,
-  "frontend/src/views-mobile/DashboardMobile.vue": 23,
-  "frontend/src/views-mobile/ExpenseQuickSheet.vue": 20,
-  "frontend/src/views-mobile/HoldingsMobile.vue": 29,
-  "frontend/src/views-mobile/LoginMobile.vue": 38,
-  "frontend/src/views-mobile/PlansMobile.vue": 75,
-  "frontend/src/views-mobile/ReportsMobile.vue": 31,
-  "frontend/src/views-mobile/SettingsMobile.vue": 43,
-  "frontend/src/views-mobile/TransactionsMobile.vue": 30
-}
+{}

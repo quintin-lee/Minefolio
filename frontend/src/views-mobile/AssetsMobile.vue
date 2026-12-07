@@ -12,8 +12,12 @@
       </div>
     </div>
     <div class="fab-row">
-      <el-button plain @click="openAccount()">新增账户</el-button>
-      <el-button type="primary" @click="openAsset()">新增资产</el-button>
+      <el-button plain @click="openAccount()">{{
+        t('viewsMobileFinance.assets.addAccountBtn')
+      }}</el-button>
+      <el-button type="primary" @click="openAsset()">{{
+        t('viewsMobileFinance.assets.addAssetBtn')
+      }}</el-button>
     </div>
     <CardGridSkeleton v-if="loading && groups.length === 0" variant="list" :count="4" />
     <div v-for="group in groups" :key="group.key" class="account-group">
@@ -24,14 +28,20 @@
             <span class="name">{{ group.label }}</span>
             <span v-if="group.institution" class="currency-tag">{{ group.institution }}</span>
           </div>
-          <div class="account-header-sub">{{ group.assets.length }} 项资产</div>
+          <div class="account-header-sub">
+            {{ t('viewsMobileFinance.assets.assetCount', { count: group.assets.length }) }}
+          </div>
         </div>
         <span class="group-actions" @click.stop>
-          <el-button v-if="group.account" text type="primary" @click="openAccount(group.account)"
-            >编辑</el-button
-          >
-          <el-button v-if="group.account" text type="danger" @click="removeAccount(group.account)"
-            >删除</el-button
+          <el-button v-if="group.account" text type="primary" @click="openAccount(group.account)">{{
+            t('viewsMobileFinance.assets.editBtn')
+          }}</el-button>
+          <el-button
+            v-if="group.account"
+            text
+            type="danger"
+            @click="removeAccount(group.account)"
+            >{{ t('viewsMobileFinance.assets.deleteBtn') }}</el-button
           >
         </span>
         <el-icon class="chevron" :class="{ collapsed: isCollapsed(group.key) }">
@@ -52,8 +62,12 @@
             }}</span>
           </div>
           <div class="asset-actions" @click.stop>
-            <el-button text type="primary" @click="openAsset(a)">编辑</el-button>
-            <el-button text type="danger" @click="removeAsset(a)">删除</el-button>
+            <el-button text type="primary" @click="openAsset(a)">{{
+              t('viewsMobileFinance.assets.editBtn')
+            }}</el-button>
+            <el-button text type="danger" @click="removeAsset(a)">{{
+              t('viewsMobileFinance.assets.deleteBtn')
+            }}</el-button>
           </div>
           <div class="value-col">
             <span class="value mf-amount-mask">{{
@@ -77,8 +91,8 @@
           v-if="group.assets.length === 0"
           compact
           icon="ph:wallet-duotone"
-          title="暂无资产"
-          description="点击上方「新增资产」添加"
+          :title="t('viewsMobileFinance.assets.emptyGroupTitle')"
+          :description="t('viewsMobileFinance.assets.emptyGroupDesc')"
         />
       </div>
     </div>
@@ -86,21 +100,24 @@
       v-if="groups.length === 0 && !loading"
       compact
       icon="ph:wallet-duotone"
-      title="暂无账户与资产数据"
-      description="先创建一个现金、银行卡或投资账户"
+      :title="t('viewsMobileFinance.assets.emptyAllTitle')"
+      :description="t('viewsMobileFinance.assets.emptyAllDesc')"
     />
     <div v-if="accountTotal > accountPageSize" class="mobile-pager">
-      <el-button :disabled="accountPage <= 1" @click="changeAccountPage(accountPage - 1)"
-        >上一页</el-button
-      >
-      <span class="pager-info"
-        >{{ accountPage }} / {{ Math.max(1, Math.ceil(accountTotal / accountPageSize)) }}（共
-        {{ accountTotal }} 户）</span
-      >
+      <el-button :disabled="accountPage <= 1" @click="changeAccountPage(accountPage - 1)">{{
+        t('viewsMobileFinance.assets.prevPageBtn')
+      }}</el-button>
+      <span class="pager-info">{{
+        t('viewsMobileFinance.assets.pagerInfo', {
+          page: accountPage,
+          pages: Math.max(1, Math.ceil(accountTotal / accountPageSize)),
+          total: accountTotal,
+        })
+      }}</span>
       <el-button
         :disabled="accountPage * accountPageSize >= accountTotal"
         @click="changeAccountPage(accountPage + 1)"
-        >下一页</el-button
+        >{{ t('viewsMobileFinance.assets.nextPageBtn') }}</el-button
       >
     </div>
     <AssetSheet
@@ -126,7 +143,7 @@ import { useLedgerStore } from '@/stores/ledger'
 import { query, rowsFrom } from '@/db/local'
 import { offlineApi } from '@/utils/offline-http'
 import { formatCurrency } from '@/utils/format'
-import { t } from '@/utils/locale'
+import { useI18n } from '@/composables/useI18n'
 import EmptyState from '@/components/EmptyState.vue'
 import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 import AssetSheet from '@/components/mobile/AssetSheet.vue'
@@ -134,6 +151,7 @@ import AccountSheet from '@/components/mobile/AccountSheet.vue'
 import { fetchAllPages } from '@/utils/pagination'
 import type { Asset, Account, Category } from '@/types'
 
+const { t } = useI18n()
 const ledgerStore = useLedgerStore()
 const list = ref<Asset[]>([])
 const accounts = ref<Account[]>([])
@@ -161,33 +179,53 @@ function openAccount(account: Account | null = null) {
 
 async function removeAsset(asset: Asset) {
   try {
-    await ElMessageBox.confirm(`删除资产「${asset.name}」？`, '确认删除', { type: 'warning' })
+    await ElMessageBox.confirm(
+      t('viewsMobileFinance.assets.deleteAssetConfirm', { name: asset.name }),
+      t('viewsMobileFinance.assets.deleteConfirmTitle'),
+      { type: 'warning' },
+    )
     await offlineApi.delete(`/assets/${asset.id}`)
     await load()
   } catch (err: any) {
     if (err !== 'cancel' && err !== 'close')
-      ElMessage.error(String(err?.response?.data?.message || err?.message || '删除失败'))
+      ElMessage.error(
+        String(
+          err?.response?.data?.message ||
+            err?.message ||
+            t('viewsMobileFinance.assets.deleteFailed'),
+        ),
+      )
   }
 }
 
 async function removeAccount(account: Account) {
   try {
-    await ElMessageBox.confirm(`删除账户「${account.name}」？`, '确认删除', { type: 'warning' })
+    await ElMessageBox.confirm(
+      t('viewsMobileFinance.assets.deleteAccountConfirm', { name: account.name }),
+      t('viewsMobileFinance.assets.deleteConfirmTitle'),
+      { type: 'warning' },
+    )
     await offlineApi.delete(`/accounts/${account.id}`)
     await load()
   } catch (err: any) {
     if (err !== 'cancel' && err !== 'close')
-      ElMessage.error(String(err?.response?.data?.message || err?.message || '删除失败'))
+      ElMessage.error(
+        String(
+          err?.response?.data?.message ||
+            err?.message ||
+            t('viewsMobileFinance.assets.deleteFailed'),
+        ),
+      )
   }
 }
 
-const institutionLabels: Record<string, string> = {
-  bank_card: '银行卡',
-  platform: '平台账户',
-  broker: '券商',
-  fund_platform: '基金平台',
-  cash_wallet: '现金钱包',
-  other: '其他',
+const institutionLabelKeys: Record<string, string> = {
+  bank_card: 'viewsMobileFinance.assets.instBankCard',
+  platform: 'viewsMobileFinance.assets.instPlatform',
+  broker: 'viewsMobileFinance.assets.instBroker',
+  fund_platform: 'viewsMobileFinance.assets.instFundPlatform',
+  cash_wallet: 'viewsMobileFinance.assets.instCashWallet',
+  other: 'viewsMobileFinance.assets.instOther',
 }
 
 const groups = computed(() => {
@@ -201,11 +239,12 @@ const groups = computed(() => {
   }
   const byKey = new Map<string, Group>()
   for (const acc of accounts.value) {
+    const instKey = institutionLabelKeys[acc.institution]
     byKey.set(`acct-${acc.id}`, {
       key: `acct-${acc.id}`,
       label: acc.name,
       icon: acc.icon || 'ph:wallet',
-      institution: institutionLabels[acc.institution] || acc.institution,
+      institution: instKey ? t(instKey) : acc.institution,
       account: acc,
       assets: [],
     })
@@ -221,7 +260,13 @@ const groups = computed(() => {
     }
     let g = byKey.get(key)
     if (!g) {
-      g = { key: 'ungrouped', label: '未分组', icon: 'ph:wallet', institution: '', assets: [] }
+      g = {
+        key: 'ungrouped',
+        label: t('viewsMobileFinance.assets.ungrouped'),
+        icon: 'ph:wallet',
+        institution: '',
+        assets: [],
+      }
       byKey.set(key, g)
     }
     g.assets.push(a)

@@ -2,12 +2,19 @@
   <div class="plans-mobile">
     <div class="page-header">
       <div class="header-left">
-        <button type="button" class="back-btn" aria-label="返回" @click="router.back()">
+        <button
+          type="button"
+          class="back-btn"
+          :aria-label="t('viewsMobileFinance.plans.backAriaLabel')"
+          @click="router.back()"
+        >
           <Icon icon="ph:arrow-left-bold" />
         </button>
         <div>
-          <h2>计划与日历</h2>
-          <span v-if="cacheAt" class="cache-pill">缓存于 {{ cacheAt }}</span>
+          <h2>{{ t('viewsMobileFinance.plans.title') }}</h2>
+          <span v-if="cacheAt" class="cache-pill">{{
+            t('viewsMobileFinance.plans.cachedAtPill', { time: cacheAt })
+          }}</span>
         </div>
       </div>
       <el-button
@@ -15,7 +22,11 @@
         :disabled="!isOnline"
         @click="activeTab === 'dca' ? openDcaModal() : openScheduleModal()"
       >
-        + 新增{{ activeTab === 'dca' ? '定投' : '现金流' }}
+        {{
+          activeTab === 'dca'
+            ? t('viewsMobileFinance.plans.addDcaBtn')
+            : t('viewsMobileFinance.plans.addCashflowBtn')
+        }}
       </el-button>
     </div>
 
@@ -23,18 +34,22 @@
     <div class="tab-switch">
       <button :class="{ active: activeTab === 'dca' }" @click="activeTab = 'dca'">
         <Icon icon="ph:target-duotone" class="tab-icon" />
-        <span>定投计划 ({{ dcaPlans.length }})</span>
+        <span>{{ t('viewsMobileFinance.plans.tabDca', { count: dcaPlans.length }) }}</span>
       </button>
       <button :class="{ active: activeTab === 'cashflow' }" @click="activeTab = 'cashflow'">
         <Icon icon="ph:calendar-dots-duotone" class="tab-icon" />
-        <span>现金流日历 ({{ calendarEvents.length }})</span>
+        <span>{{
+          t('viewsMobileFinance.plans.tabCashflow', { count: calendarEvents.length })
+        }}</span>
       </button>
     </div>
 
     <!-- DCA 待办执行横幅 -->
     <div v-if="activeTab === 'dca' && pendingExecutions.length > 0" class="pending-banner">
       <div class="banner-hdr">
-        <span>⚡ 今日待执行定投 ({{ pendingExecutions.length }})</span>
+        <span>{{
+          t('viewsMobileFinance.plans.pendingBannerTitle', { count: pendingExecutions.length })
+        }}</span>
       </div>
       <div v-for="exec in pendingExecutions" :key="exec.id" class="pending-card">
         <div class="p-info">
@@ -51,9 +66,11 @@
             :loading="confirmingId === exec.id"
             @click="handleConfirmDca(exec)"
           >
-            执行
+            {{ t('viewsMobileFinance.plans.executeBtn') }}
           </el-button>
-          <el-button text :disabled="!isOnline" @click="handleSkipDca(exec)"> 跳过 </el-button>
+          <el-button text :disabled="!isOnline" @click="handleSkipDca(exec)">
+            {{ t('viewsMobileFinance.plans.skipBtn') }}
+          </el-button>
         </div>
       </div>
     </div>
@@ -65,8 +82,8 @@
         v-else-if="dcaPlans.length === 0"
         compact
         icon="ph:calendar-check-duotone"
-        title="暂无定投计划"
-        description="点击右上角新增周期定投计划"
+        :title="t('viewsMobileFinance.plans.emptyDcaTitle')"
+        :description="t('viewsMobileFinance.plans.emptyDcaDesc')"
       />
 
       <div v-for="plan in dcaPlans" :key="plan.id" class="plan-card">
@@ -74,7 +91,11 @@
           <div class="plan-name-wrap">
             <span class="plan-name">{{ plan.name }}</span>
             <el-tag size="small" :type="plan.status === 'active' ? 'success' : 'info'">
-              {{ plan.status === 'active' ? '运行中' : '已暂停' }}
+              {{
+                plan.status === 'active'
+                  ? t('viewsMobileFinance.plans.statusActive')
+                  : t('viewsMobileFinance.plans.statusPaused')
+              }}
             </el-tag>
           </div>
           <div class="plan-amount">
@@ -85,13 +106,17 @@
 
         <div class="card-meta">
           <div class="meta-row">
-            <span class="lbl">标的:</span> <span class="val">{{ plan.target_asset_name }}</span>
-            <span class="lbl ml">扣款:</span> <span class="val">{{ plan.funding_asset_name }}</span>
+            <span class="lbl">{{ t('viewsMobileFinance.plans.targetLabel') }}</span>
+            <span class="val">{{ plan.target_asset_name }}</span>
+            <span class="lbl ml">{{ t('viewsMobileFinance.plans.debitLabel') }}</span>
+            <span class="val">{{ plan.funding_asset_name }}</span>
           </div>
           <div class="meta-row">
-            <span class="lbl">已投期数:</span>
-            <span class="val">{{ plan.executed_periods || 0 }} 期</span>
-            <span class="lbl ml">累计投入:</span>
+            <span class="lbl">{{ t('viewsMobileFinance.plans.investedPeriodsLabel') }}</span>
+            <span class="val">{{
+              t('viewsMobileFinance.plans.periodsUnit', { count: plan.executed_periods || 0 })
+            }}</span>
+            <span class="lbl ml">{{ t('viewsMobileFinance.plans.totalInvestedLabel') }}</span>
             <span class="val highlight mf-amount-mask"
               >¥{{ Number(plan.total_invested_amount || 0).toFixed(2) }}</span
             >
@@ -100,10 +125,14 @@
 
         <div class="card-actions">
           <el-button text type="primary" :disabled="!isOnline" @click="toggleDcaStatus(plan)">
-            {{ plan.status === 'active' ? '暂停' : '恢复' }}
+            {{
+              plan.status === 'active'
+                ? t('viewsMobileFinance.plans.pauseBtn')
+                : t('viewsMobileFinance.plans.resumeBtn')
+            }}
           </el-button>
           <el-button text type="danger" :disabled="!isOnline" @click="handleDeleteDca(plan)">
-            删除
+            {{ t('viewsMobileFinance.plans.deleteBtn') }}
           </el-button>
         </div>
       </div>
@@ -113,16 +142,20 @@
     <div v-else v-loading="loading && calendarEvents.length > 0" class="card-list">
       <!-- 月度预测汇总 -->
       <div v-if="cashflowSummary" class="cashflow-summary-card">
-        <div class="s-title">{{ cashflowSummary.year_month }} 现金流预测</div>
+        <div class="s-title">
+          {{
+            t('viewsMobileFinance.plans.cashflowForecastTitle', { ym: cashflowSummary.year_month })
+          }}
+        </div>
         <div class="s-grid">
           <div class="s-item">
-            <span class="s-lbl">已确认入账</span>
+            <span class="s-lbl">{{ t('viewsMobileFinance.plans.actualIncomeLabel') }}</span>
             <span class="s-val income"
               >¥{{ Number(cashflowSummary.actual_total || 0).toFixed(2) }}</span
             >
           </div>
           <div class="s-item">
-            <span class="s-lbl">预计待入账</span>
+            <span class="s-lbl">{{ t('viewsMobileFinance.plans.projectedIncomeLabel') }}</span>
             <span class="s-val highlight mf-amount-mask"
               >¥{{ Number(cashflowSummary.projected_total || 0).toFixed(2) }}</span
             >
@@ -135,7 +168,7 @@
         v-else-if="calendarEvents.length === 0"
         compact
         icon="ph:repeat-duotone"
-        title="本月暂无现金流计划"
+        :title="t('viewsMobileFinance.plans.emptyCashflowTitle')"
       />
 
       <div v-for="evt in calendarEvents" :key="`${evt.schedule_id}-${evt.date}`" class="plan-card">
@@ -143,7 +176,11 @@
           <div class="plan-name-wrap">
             <span class="plan-name">{{ evt.name }}</span>
             <el-tag size="small" :type="evt.is_actual ? 'success' : 'warning'">
-              {{ evt.is_actual ? '已入账' : '预测中' }}
+              {{
+                evt.is_actual
+                  ? t('viewsMobileFinance.plans.statusActual')
+                  : t('viewsMobileFinance.plans.statusProjected')
+              }}
             </el-tag>
           </div>
           <div class="plan-amount" :class="evt.amount >= 0 ? 'income' : 'expense'">
@@ -153,14 +190,15 @@
 
         <div class="card-meta">
           <div class="meta-row">
-            <span class="lbl">日期:</span> <span class="val">{{ evt.date }}</span>
-            <span class="lbl ml">类型:</span>
+            <span class="lbl">{{ t('viewsMobileFinance.plans.dateLabel') }}</span>
+            <span class="val">{{ evt.date }}</span>
+            <span class="lbl ml">{{ t('viewsMobileFinance.plans.typeLabel') }}</span>
             <span class="val">{{ formatFlowType(evt.flow_type) }}</span>
           </div>
           <div class="meta-row">
-            <span class="lbl">来源:</span>
+            <span class="lbl">{{ t('viewsMobileFinance.plans.sourceLabel') }}</span>
             <span class="val">{{ evt.source_asset_name || '-' }}</span>
-            <span class="lbl ml">收款:</span>
+            <span class="lbl ml">{{ t('viewsMobileFinance.plans.recipientLabel') }}</span>
             <span class="val">{{ evt.target_asset_name || '-' }}</span>
           </div>
         </div>
@@ -173,46 +211,62 @@
             :loading="confirmingCashflowKey === `${evt.schedule_id}-${evt.date}`"
             @click="handleConfirmCashflow(evt)"
           >
-            一键入账确认
+            {{ t('viewsMobileFinance.plans.confirmCashflowBtn') }}
           </el-button>
         </div>
       </div>
     </div>
 
     <!-- DCA 创建抽屉 -->
-    <el-dialog v-model="dcaModalOpen" title="新建定投计划" width="90%" :append-to-body="true">
+    <el-dialog
+      v-model="dcaModalOpen"
+      :title="t('viewsMobileFinance.plans.dialogTitle')"
+      width="90%"
+      :append-to-body="true"
+    >
       <el-form label-position="top">
-        <el-form-item label="计划名称">
-          <el-input v-model="dcaForm.name" placeholder="如: 沪深300指数定投" />
+        <el-form-item :label="t('viewsMobileFinance.plans.planNameLabel')">
+          <el-input
+            v-model="dcaForm.name"
+            :placeholder="t('viewsMobileFinance.plans.planNamePlaceholder')"
+          />
         </el-form-item>
-        <el-form-item label="标的资产 (购买)">
-          <el-select v-model="dcaForm.target_asset_id" placeholder="选择资产" style="width: 100%">
-            <el-option v-for="a in assets" :key="a.id" :label="assetLabel(a)" :value="a.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="扣款账户 (出资)">
+        <el-form-item :label="t('viewsMobileFinance.plans.targetAssetLabel')">
           <el-select
-            v-model="dcaForm.funding_asset_id"
-            placeholder="选择出资账户"
+            v-model="dcaForm.target_asset_id"
+            :placeholder="t('viewsMobileFinance.plans.selectAssetPlaceholder')"
             style="width: 100%"
           >
             <el-option v-for="a in assets" :key="a.id" :label="assetLabel(a)" :value="a.id" />
           </el-select>
         </el-form-item>
-        <el-form-item label="定投金额 (元)">
+        <el-form-item :label="t('viewsMobileFinance.plans.fundingAssetLabel')">
+          <el-select
+            v-model="dcaForm.funding_asset_id"
+            :placeholder="t('viewsMobileFinance.plans.selectFundingPlaceholder')"
+            style="width: 100%"
+          >
+            <el-option v-for="a in assets" :key="a.id" :label="assetLabel(a)" :value="a.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item :label="t('viewsMobileFinance.plans.amountLabel')">
           <el-input-number v-model="dcaForm.amount" :min="1" :step="100" style="width: 100%" />
         </el-form-item>
-        <el-form-item label="执行周期">
+        <el-form-item :label="t('viewsMobileFinance.plans.frequencyLabel')">
           <el-select v-model="dcaForm.frequency" style="width: 100%">
-            <el-option label="每周" value="weekly" />
-            <el-option label="每双周" value="biweekly" />
-            <el-option label="每月" value="monthly" />
+            <el-option :label="t('viewsMobileFinance.plans.freqWeekly')" value="weekly" />
+            <el-option :label="t('viewsMobileFinance.plans.freqBiweekly')" value="biweekly" />
+            <el-option :label="t('viewsMobileFinance.plans.freqMonthly')" value="monthly" />
           </el-select>
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="dcaModalOpen = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="submitDca">创建</el-button>
+        <el-button @click="dcaModalOpen = false">{{
+          t('viewsMobileFinance.plans.cancelBtn')
+        }}</el-button>
+        <el-button type="primary" :loading="saving" @click="submitDca">{{
+          t('viewsMobileFinance.plans.createBtn')
+        }}</el-button>
       </template>
     </el-dialog>
   </div>
@@ -231,6 +285,7 @@ import { assetsApi } from '@/api/assets'
 import { assetLabel } from '@/utils/format'
 import { query, rowsFrom } from '@/db/local'
 import { loadViewCache, saveViewCache } from '@/composables/mobile/useViewCache'
+import { useI18n } from '@/composables/useI18n'
 import type {
   DcaPlan,
   DcaExecution,
@@ -238,6 +293,8 @@ import type {
   MonthlyCashflowSummary,
   Asset,
 } from '@/types'
+
+const { t } = useI18n()
 
 const router = useRouter()
 const activeTab = ref<'dca' | 'cashflow'>('dca')
@@ -256,7 +313,7 @@ const cacheAt = ref<string | null>(null)
 
 function requireOnline(): boolean {
   if (navigator.onLine) return true
-  ElMessage.info('定投/现金流操作需联网，当前离线')
+  ElMessage.info(t('viewsMobileFinance.plans.offlineNotice'))
   return false
 }
 
@@ -288,24 +345,26 @@ const dcaForm = ref({
 })
 
 function formatFreq(f: string) {
-  const map: Record<string, string> = {
-    daily: '每天',
-    weekly: '每周',
-    biweekly: '双周',
-    monthly: '每月',
+  const keyMap: Record<string, string> = {
+    daily: 'viewsMobileFinance.plans.freqDaily',
+    weekly: 'viewsMobileFinance.plans.freqWeekly',
+    biweekly: 'viewsMobileFinance.plans.freqBiweekly',
+    monthly: 'viewsMobileFinance.plans.freqMonthly',
   }
-  return map[f] || f
+  const key = keyMap[f]
+  return key ? t(key) : f
 }
 
-function formatFlowType(t: string) {
-  const map: Record<string, string> = {
-    dividend: '分红股息',
-    interest: '利息收益',
-    rental: '房租收入',
-    salary: '工资入账',
-    other_income: '其他收入',
+function formatFlowType(flowType: string) {
+  const keyMap: Record<string, string> = {
+    dividend: 'viewsMobileFinance.plans.flowDividend',
+    interest: 'viewsMobileFinance.plans.flowInterest',
+    rental: 'viewsMobileFinance.plans.flowRental',
+    salary: 'viewsMobileFinance.plans.flowSalary',
+    other_income: 'viewsMobileFinance.plans.flowOtherIncome',
   }
-  return map[t] || t
+  const key = keyMap[flowType]
+  return key ? t(key) : flowType
 }
 
 async function loadData() {
@@ -365,7 +424,8 @@ async function loadData() {
     }
   } catch (err: any) {
     // 有缓存时保留缓存数据，不弹阻塞错误
-    if (!plansCache.data && !cfCache.data) ElMessage.error(err.message || '加载计划数据失败')
+    if (!plansCache.data && !cfCache.data)
+      ElMessage.error(err.message || t('viewsMobileFinance.plans.loadFailed'))
   } finally {
     loading.value = false
   }
@@ -376,10 +436,10 @@ async function handleConfirmDca(exec: DcaExecution) {
   confirmingId.value = exec.id
   try {
     await dcaApi.confirmExecution(exec.id)
-    ElMessage.success('定投买入成功入账！')
+    ElMessage.success(t('viewsMobileFinance.plans.confirmBuySuccess'))
     await loadData()
   } catch (e: any) {
-    ElMessage.error(e.message || '执行失败')
+    ElMessage.error(e.message || t('viewsMobileFinance.plans.executeFailed'))
   } finally {
     confirmingId.value = null
   }
@@ -388,17 +448,21 @@ async function handleConfirmDca(exec: DcaExecution) {
 async function handleSkipDca(exec: DcaExecution) {
   if (!requireOnline()) return
   try {
-    await ElMessageBox.confirm(`确定跳过本期 "${exec.plan_name}" 定投吗？`, '跳过确认', {
-      type: 'warning',
-      confirmButtonText: '确定跳过',
-      cancelButtonText: '取消',
-    })
+    await ElMessageBox.confirm(
+      t('viewsMobileFinance.plans.skipConfirmMessage', { name: exec.plan_name }),
+      t('viewsMobileFinance.plans.skipConfirmTitle'),
+      {
+        type: 'warning',
+        confirmButtonText: t('viewsMobileFinance.plans.skipConfirmBtn'),
+        cancelButtonText: t('viewsMobileFinance.plans.cancelBtn'),
+      },
+    )
     await dcaApi.skipExecution(exec.id)
-    ElMessage.info('已跳过本期定投')
+    ElMessage.info(t('viewsMobileFinance.plans.skipSuccess'))
     await loadData()
   } catch (e: any) {
     if (e !== 'cancel') {
-      ElMessage.error(e.message || '操作失败')
+      ElMessage.error(e.message || t('viewsMobileFinance.plans.opFailed'))
     }
   }
 }
@@ -408,25 +472,31 @@ async function toggleDcaStatus(plan: DcaPlan) {
   const newStatus = plan.status === 'active' ? 'paused' : 'active'
   try {
     await dcaApi.setPlanStatus(plan.id, newStatus)
-    ElMessage.success(newStatus === 'active' ? '计划已恢复' : '计划已暂停')
+    ElMessage.success(
+      newStatus === 'active'
+        ? t('viewsMobileFinance.plans.planResumed')
+        : t('viewsMobileFinance.plans.planPaused'),
+    )
     await loadData()
   } catch (e: any) {
-    ElMessage.error(e.message || '更新失败')
+    ElMessage.error(e.message || t('viewsMobileFinance.plans.updateFailed'))
   }
 }
 
 async function handleDeleteDca(plan: DcaPlan) {
   if (!requireOnline()) return
   try {
-    await ElMessageBox.confirm(`确定删除定投计划 "${plan.name}" 吗？`, '删除确认', {
-      type: 'warning',
-    })
+    await ElMessageBox.confirm(
+      t('viewsMobileFinance.plans.deleteDcaConfirmMessage', { name: plan.name }),
+      t('viewsMobileFinance.plans.deleteDcaConfirmTitle'),
+      { type: 'warning' },
+    )
     await dcaApi.deletePlan(plan.id)
-    ElMessage.success('定投计划已删除')
+    ElMessage.success(t('viewsMobileFinance.plans.deleteDcaSuccess'))
     await loadData()
   } catch (e: any) {
     if (e !== 'cancel') {
-      ElMessage.error(e?.message || '删除失败')
+      ElMessage.error(e?.message || t('viewsMobileFinance.plans.deleteFailed'))
     }
   }
 }
@@ -436,7 +506,7 @@ async function handleConfirmCashflow(evt: CashflowCalendarEvent) {
   const key = `${evt.schedule_id}-${evt.date}`
   if (confirmingCashflowKey.value === key) return
   if (!evt.target_asset_id) {
-    ElMessage.warning('现金流事件缺少收款账户')
+    ElMessage.warning(t('viewsMobileFinance.plans.missingCashflowTargetWarning'))
     return
   }
   confirmingCashflowKey.value = key
@@ -448,10 +518,10 @@ async function handleConfirmCashflow(evt: CashflowCalendarEvent) {
       date: evt.date,
       name: evt.name,
     })
-    ElMessage.success('现金流已确认入账！')
+    ElMessage.success(t('viewsMobileFinance.plans.cashflowConfirmedSuccess'))
     await loadData()
   } catch (e: any) {
-    ElMessage.error(e.message || '入账失败')
+    ElMessage.error(e.message || t('viewsMobileFinance.plans.cashflowRecordFailed'))
   } finally {
     confirmingCashflowKey.value = null
   }
@@ -470,22 +540,22 @@ function openDcaModal() {
 }
 
 function openScheduleModal() {
-  ElMessage.info('可通过桌面端管理更复杂的现金流周期排程')
+  ElMessage.info(t('viewsMobileFinance.plans.desktopScheduleHint'))
 }
 
 async function submitDca() {
   if (!requireOnline()) return
   if (saving.value) return
   if (!dcaForm.value.name || !dcaForm.value.target_asset_id || !dcaForm.value.funding_asset_id) {
-    ElMessage.warning('请填写完整的计划名称与出入账户')
+    ElMessage.warning(t('viewsMobileFinance.plans.missingPlanFieldsWarning'))
     return
   }
   if (!Number.isFinite(Number(dcaForm.value.amount)) || Number(dcaForm.value.amount) <= 0) {
-    ElMessage.warning('定投金额必须大于 0')
+    ElMessage.warning(t('viewsMobileFinance.plans.invalidAmountWarning'))
     return
   }
   if (dcaForm.value.target_asset_id === dcaForm.value.funding_asset_id) {
-    ElMessage.warning('标的资产与扣款账户不能相同')
+    ElMessage.warning(t('viewsMobileFinance.plans.sameAccountWarning'))
     return
   }
   saving.value = true
@@ -498,11 +568,11 @@ async function submitDca() {
       frequency: dcaForm.value.frequency as 'weekly' | 'biweekly' | 'monthly',
       status: 'active',
     })
-    ElMessage.success('定投计划创建成功！')
+    ElMessage.success(t('viewsMobileFinance.plans.createSuccess'))
     dcaModalOpen.value = false
     await loadData()
   } catch (e: any) {
-    ElMessage.error(e.message || '创建失败')
+    ElMessage.error(e.message || t('viewsMobileFinance.plans.createFailed'))
   } finally {
     saving.value = false
   }
@@ -527,6 +597,7 @@ onBeforeUnmount(() => {
 })
 </script>
 
+<style scoped src="@/styles/plans-mobile.css"></style>
 <style scoped>
 .plans-mobile {
   padding-bottom: 8px;
@@ -571,198 +642,5 @@ onBeforeUnmount(() => {
   font-weight: 600;
   color: var(--mf-text-main);
   margin: 0;
-}
-.tab-switch {
-  display: flex;
-  background: var(--mf-surface-card);
-  border: 1px solid var(--mf-border);
-  border-radius: 10px;
-  padding: 4px;
-  margin-bottom: 14px;
-}
-.tab-switch button {
-  flex: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border: none;
-  background: transparent;
-  padding: 8px 12px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--mf-text-regular);
-  cursor: pointer;
-  transition: all 0.2s;
-}
-.tab-icon {
-  font-size: 16px;
-}
-.tab-switch button.active {
-  background: var(--mf-primary);
-  color: var(--mf-on-primary);
-}
-.pending-banner {
-  background: rgba(245, 158, 11, 0.1);
-  border: 1px solid rgba(245, 158, 11, 0.3);
-  border-radius: 12px;
-  padding: 12px;
-  margin-bottom: 14px;
-}
-.banner-hdr {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--mf-warning);
-  margin-bottom: 8px;
-}
-.pending-card {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  background: var(--mf-surface-card);
-  padding: 10px;
-  border-radius: 8px;
-  margin-top: 6px;
-}
-.p-info {
-  min-width: 0;
-  flex: 1;
-}
-.p-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--mf-text-main);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.p-sub {
-  font-size: 12px;
-  color: var(--mf-text-regular);
-}
-.p-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-}
-.p-actions :deep(.el-button) {
-  min-height: 32px;
-  padding: 6px 12px;
-}
-.card-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.cashflow-summary-card {
-  background: linear-gradient(135deg, var(--mf-primary-light), var(--mf-income-light));
-  border: 1px solid var(--mf-border);
-  border-radius: 12px;
-  padding: 14px;
-}
-.s-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--mf-text-main);
-  margin-bottom: 10px;
-}
-.s-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-.s-lbl {
-  display: block;
-  font-size: 11px;
-  color: var(--mf-text-regular);
-}
-.s-val {
-  font-size: 16px;
-  font-weight: 700;
-}
-.income {
-  color: var(--mf-income);
-}
-.expense {
-  color: var(--mf-expense);
-}
-.highlight {
-  color: var(--mf-primary);
-}
-.plan-card {
-  background: var(--mf-surface-card);
-  border: 1px solid var(--mf-border);
-  border-radius: 12px;
-  padding: 14px;
-}
-.card-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-.plan-name-wrap {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  flex: 1;
-}
-.plan-name {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--mf-text-main);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.plan-amount {
-  flex-shrink: 0;
-  white-space: nowrap;
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--mf-text-main);
-}
-.freq {
-  font-size: 12px;
-  font-weight: normal;
-  color: var(--mf-text-regular);
-}
-.card-meta {
-  font-size: 12px;
-  color: var(--mf-text-regular);
-  border-top: 1px dashed var(--mf-border);
-  padding-top: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.meta-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  row-gap: 4px;
-}
-.lbl {
-  color: var(--mf-text-muted);
-}
-.val {
-  color: var(--mf-text-regular);
-  margin-left: 4px;
-}
-.ml {
-  margin-left: 12px;
-}
-.card-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 1px solid var(--mf-border-subtle);
 }
 </style>

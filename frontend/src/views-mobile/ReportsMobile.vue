@@ -2,7 +2,9 @@
   <div class="reports-mobile">
     <div class="page-header">
       <h2>{{ t('nav.reports') }}</h2>
-      <span v-if="localOnly" class="cache-pill">离线报表（本地计算）</span>
+      <span v-if="localOnly" class="cache-pill">{{
+        t('viewsMobileFinance.reports.offlineLocalPill')
+      }}</span>
     </div>
 
     <div class="report-tabs">
@@ -20,10 +22,10 @@
 
     <el-alert
       v-if="loadError"
-      title="无法获取报表数据（当前离线或服务端不可达）"
       type="warning"
-      :closable="false"
       show-icon
+      :title="t('viewsMobileFinance.reports.loadErrorAlert')"
+      :closable="false"
       style="margin-bottom: 12px"
     />
 
@@ -41,34 +43,34 @@
 
       <div v-if="monthly" class="summary-strip">
         <div class="strip-col">
-          <span class="strip-lbl">收入</span>
+          <span class="strip-lbl">{{ t('viewsMobileFinance.reports.income') }}</span>
           <span class="strip-val income mf-amount-mask">{{
             formatCurrency(monthly.total_income)
           }}</span>
         </div>
         <div class="strip-col">
-          <span class="strip-lbl">支出</span>
+          <span class="strip-lbl">{{ t('viewsMobileFinance.reports.expense') }}</span>
           <span class="strip-val expense mf-amount-mask">{{
             formatCurrency(monthly.total_expense)
           }}</span>
         </div>
         <div class="strip-col">
-          <span class="strip-lbl">结余</span>
+          <span class="strip-lbl">{{ t('viewsMobileFinance.reports.balance') }}</span>
           <span class="strip-val mf-amount-mask">{{ formatCurrency(monthly.balance) }}</span>
         </div>
       </div>
 
       <div class="chart-block">
-        <h4>分类占比</h4>
+        <h4>{{ t('viewsMobileFinance.reports.categoryBreakdownTitle') }}</h4>
         <div class="pie-wrap"><ExpenseCategoryPie :data="monthly?.by_category ?? []" /></div>
       </div>
       <div class="chart-block">
-        <h4>月度收支</h4>
+        <h4>{{ t('viewsMobileFinance.reports.monthlyCashflowTitle') }}</h4>
         <div class="monthly-wrap"><MonthlyChart :data="monthly" min-height="240px" /></div>
       </div>
 
       <div v-if="monthly?.by_tag?.length" class="chart-block">
-        <h4>标签统计</h4>
+        <h4>{{ t('viewsMobileFinance.reports.tagStatsTitle') }}</h4>
         <div class="tag-chips">
           <div v-for="tg in monthly.by_tag" :key="tg.tag_name" class="tag-stat-item">
             <span class="tag-name">{{ tg.tag_name }} ({{ tg.count }})</span>
@@ -81,7 +83,7 @@
     <!-- Tab 2: 收支趋势 -->
     <template v-else-if="activeTab === 'trend'">
       <div v-loading="tabLoading" class="chart-block">
-        <h4>收支趋势（近6月）</h4>
+        <h4>{{ t('viewsMobileFinance.reports.trendTitle') }}</h4>
         <div v-if="trend?.labels?.length" class="trend-wrap">
           <ExpenseTrendBar :data="trend" />
         </div>
@@ -89,7 +91,7 @@
           v-else-if="!tabLoading"
           compact
           icon="ph:chart-bar-duotone"
-          title="暂无近 6 个月趋势数据"
+          :title="t('viewsMobileFinance.reports.emptyTrendTitle')"
         />
       </div>
     </template>
@@ -106,7 +108,7 @@
         @change="loadYearly"
       />
       <div v-loading="tabLoading" class="chart-block">
-        <h4>{{ reportYear }} 年度月收支对比</h4>
+        <h4>{{ t('viewsMobileFinance.reports.yearlyCompareTitle', { year: reportYear }) }}</h4>
         <div v-if="yearly?.labels?.length" class="yearly-wrap">
           <YearlyChart :data="yearly" min-height="250px" />
         </div>
@@ -114,7 +116,7 @@
           v-else-if="!tabLoading"
           compact
           icon="ph:chart-bar-duotone"
-          title="暂无年度对比数据"
+          :title="t('viewsMobileFinance.reports.emptyYearlyTitle')"
         />
       </div>
     </template>
@@ -136,19 +138,19 @@
 
       <div v-if="assetBreakdown" class="summary-strip">
         <div class="strip-col">
-          <span class="strip-lbl">总资产</span>
+          <span class="strip-lbl">{{ t('viewsMobileFinance.reports.totalAssets') }}</span>
           <span class="strip-val mf-amount-mask">{{
             formatCurrency(assetBreakdown.total_assets)
           }}</span>
         </div>
         <div class="strip-col">
-          <span class="strip-lbl">总负债</span>
+          <span class="strip-lbl">{{ t('viewsMobileFinance.reports.totalLiabilities') }}</span>
           <span class="strip-val expense mf-amount-mask">{{
             formatCurrency(Math.abs(assetBreakdown.total_liabilities))
           }}</span>
         </div>
         <div class="strip-col">
-          <span class="strip-lbl">净资产</span>
+          <span class="strip-lbl">{{ t('viewsMobileFinance.reports.netWorth') }}</span>
           <span class="strip-val income mf-amount-mask">{{
             formatCurrency(assetBreakdown.net_worth)
           }}</span>
@@ -156,7 +158,7 @@
       </div>
 
       <div v-loading="tabLoading" class="chart-block">
-        <h4>净资产趋势</h4>
+        <h4>{{ t('viewsMobileFinance.reports.netWorthTrendTitle') }}</h4>
         <div v-if="assetTrend?.labels?.length" class="asset-chart-wrap">
           <AssetTrendLine :data="assetTrend" />
         </div>
@@ -164,12 +166,12 @@
           v-else-if="!tabLoading"
           compact
           icon="ph:chart-line-duotone"
-          title="暂无净资产趋势数据"
+          :title="t('viewsMobileFinance.reports.emptyAssetTrendTitle')"
         />
       </div>
 
       <div v-loading="tabLoading" class="chart-block">
-        <h4>资产分布</h4>
+        <h4>{{ t('viewsMobileFinance.reports.assetDistributionTitle') }}</h4>
         <div v-if="assetPieData.length > 0" class="asset-chart-wrap">
           <AssetBreakdownPie :data="assetPieData" />
         </div>
@@ -177,7 +179,7 @@
           v-else-if="!tabLoading"
           compact
           icon="ph:chart-pie-duotone"
-          title="暂无资产分布数据"
+          :title="t('viewsMobileFinance.reports.emptyAssetDistTitle')"
         />
       </div>
     </template>
@@ -206,23 +208,24 @@ import { localThisMonth, formatCurrency } from '@/utils/format'
 import { aggregateMonthlyReport } from '@/composables/mobile/useLocalMonthlyReport'
 import { loadViewCache, saveViewCache } from '@/composables/mobile/useViewCache'
 import { notifyMobileReadError } from '@/utils/http'
-import { t } from '@/utils/locale'
+import { useI18n } from '@/composables/useI18n'
 import type { ExpenseMonthly } from '@/types'
 
+const { t } = useI18n()
 type ReportTab = 'monthly' | 'trend' | 'yearly' | 'asset'
 
-const reportTabs: { label: string; value: ReportTab }[] = [
-  { label: '月度收支', value: 'monthly' },
-  { label: '收支趋势', value: 'trend' },
-  { label: '年度对比', value: 'yearly' },
-  { label: '资产分析', value: 'asset' },
-]
+const reportTabs = computed<{ label: string; value: ReportTab }[]>(() => [
+  { label: t('viewsMobileFinance.reports.tabMonthly'), value: 'monthly' },
+  { label: t('viewsMobileFinance.reports.tabTrend'), value: 'trend' },
+  { label: t('viewsMobileFinance.reports.tabYearly'), value: 'yearly' },
+  { label: t('viewsMobileFinance.reports.tabAsset'), value: 'asset' },
+])
 
-const periodOptions = [
-  { label: '近30天', value: '30d' },
-  { label: '近90天', value: '90d' },
-  { label: '近1年', value: '365d' },
-]
+const periodOptions = computed(() => [
+  { label: t('viewsMobileFinance.reports.period30d'), value: '30d' },
+  { label: t('viewsMobileFinance.reports.period90d'), value: '90d' },
+  { label: t('viewsMobileFinance.reports.period365d'), value: '365d' },
+])
 
 const ledgerStore = useLedgerStore()
 const activeTab = ref<ReportTab>('monthly')
@@ -256,7 +259,7 @@ onBeforeUnmount(() => {
 const assetPieData = computed(() => {
   const rows = assetBreakdown.value?.assets ?? []
   return rows.map((a: any) => ({
-    category_name: a.category_name ?? a.name ?? '未分类',
+    category_name: a.category_name ?? a.name ?? t('viewsMobileFinance.reports.uncategorized'),
     value: Number(a.value) || 0,
     pct: Number(a.pct) || 0,
   }))
@@ -295,7 +298,7 @@ async function load() {
     if (isUnmounted || reqId !== loadReqSeq) return
     if (!hasLocalData) {
       loadError.value = true
-      notifyMobileReadError(e, '报表数据')
+      notifyMobileReadError(e, t('viewsMobileFinance.reports.readErrMonthly'))
     }
     localOnly.value = hasLocalData
     console.error('[ReportsMobile] remote load failed, using local aggregate:', e)
@@ -317,7 +320,7 @@ async function loadTrend() {
     }
   } catch (e) {
     if (isUnmounted || reqId !== trendReqSeq) return
-    if (!trend.value) notifyMobileReadError(e, '收支趋势')
+    if (!trend.value) notifyMobileReadError(e, t('viewsMobileFinance.reports.readErrTrend'))
   } finally {
     if (!isUnmounted && reqId === trendReqSeq) {
       tabLoading.value = false
@@ -341,7 +344,7 @@ async function loadYearly() {
     }
   } catch (e) {
     if (isUnmounted || reqId !== yearlyReqSeq) return
-    if (!yearly.value) notifyMobileReadError(e, '年度报表')
+    if (!yearly.value) notifyMobileReadError(e, t('viewsMobileFinance.reports.readErrYearly'))
   } finally {
     if (!isUnmounted && reqId === yearlyReqSeq) {
       tabLoading.value = false
@@ -380,7 +383,7 @@ async function loadAssetAnalysis() {
   } catch (e) {
     if (isUnmounted || reqId !== assetReqSeq) return
     if (!assetTrend.value && !assetBreakdown.value) {
-      notifyMobileReadError(e, '资产分析')
+      notifyMobileReadError(e, t('viewsMobileFinance.reports.readErrAsset'))
     }
   } finally {
     if (!isUnmounted && reqId === assetReqSeq) {

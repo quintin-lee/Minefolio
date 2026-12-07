@@ -19,27 +19,36 @@
           :disabled="!isOnline"
           @click="syncQuotes"
         >
-          同步
+          {{ t('viewsMobileFinance.holdings.syncBtn') }}
         </el-button>
         <el-button size="small" plain :disabled="!isOnline" @click="screenshotSyncOpen = true">
-          识图
+          {{ t('viewsMobileFinance.holdings.ocrBtn') }}
         </el-button>
-        <el-button :icon="Refresh" circle aria-label="刷新持仓" @click="load" />
+        <el-button
+          :icon="Refresh"
+          circle
+          :aria-label="t('viewsMobileFinance.holdings.refreshAriaLabel')"
+          @click="load"
+        />
       </div>
     </div>
     <div v-if="approximate || ratesCachedAt" class="cache-row">
-      <span v-if="approximate" class="cache-pill">离线近似 · 已实现盈亏未更新</span>
-      <span v-if="ratesCachedAt" class="cache-pill">汇率缓存于 {{ ratesCachedAt }}</span>
+      <span v-if="approximate" class="cache-pill">{{
+        t('viewsMobileFinance.holdings.offlineApproxPill')
+      }}</span>
+      <span v-if="ratesCachedAt" class="cache-pill">{{
+        t('viewsMobileFinance.holdings.ratesCachedPill', { time: ratesCachedAt })
+      }}</span>
     </div>
 
     <!-- 汇总卡片 -->
     <div class="summary-row">
       <div class="kpi-card">
-        <span class="label">总市值</span>
+        <span class="label">{{ t('viewsMobileFinance.holdings.totalMarketValue') }}</span>
         <b class="value mf-amount-mask">{{ formatCurrency(summary.total_market_value) }}</b>
       </div>
       <div class="kpi-card" :class="pnlCardClass(summary.total_daily_pnl ?? 0)">
-        <span class="label">当日盈亏</span>
+        <span class="label">{{ t('viewsMobileFinance.holdings.dailyPnl') }}</span>
         <b class="value mf-amount-mask">{{ formatSigned(summary.total_daily_pnl ?? 0) }}</b>
         <span class="sub-meta">
           {{ (summary.daily_pnl_pct ?? 0) > 0 ? '+' : ''
@@ -48,11 +57,11 @@
         </span>
       </div>
       <div class="kpi-card" :class="pnlCardClass(summary.total_floating_pnl)">
-        <span class="label">浮动盈亏</span>
+        <span class="label">{{ t('viewsMobileFinance.holdings.floatingPnl') }}</span>
         <b class="value mf-amount-mask">{{ formatSigned(summary.total_floating_pnl) }}</b>
       </div>
       <div class="kpi-card">
-        <span class="label">已实现盈亏</span>
+        <span class="label">{{ t('viewsMobileFinance.holdings.realizedPnl') }}</span>
         <b class="value mf-amount-mask">{{ formatSigned(summary.total_realized_pnl) }}</b>
       </div>
     </div>
@@ -71,7 +80,7 @@
             :class="{ active: chartTab === 'pie' }"
             @click="chartTab = 'pie'"
           >
-            资产配置
+            {{ t('viewsMobileFinance.holdings.tabAllocation') }}
           </button>
           <button
             type="button"
@@ -79,7 +88,7 @@
             :class="{ active: chartTab === 'bar' }"
             @click="chartTab = 'bar'"
           >
-            成本对比
+            {{ t('viewsMobileFinance.holdings.tabCostCompare') }}
           </button>
           <button
             type="button"
@@ -87,7 +96,7 @@
             :class="{ active: chartTab === 'calendar' }"
             @click="chartTab = 'calendar'"
           >
-            收益日历
+            {{ t('viewsMobileFinance.holdings.tabCalendar') }}
           </button>
         </div>
       </div>
@@ -101,10 +110,10 @@
     <!-- 持仓列表 -->
     <el-alert
       v-if="loadError"
-      title="无法获取最新持仓数据（当前离线或服务端不可达）"
       type="warning"
-      :closable="false"
       show-icon
+      :title="t('viewsMobileFinance.holdings.loadErrorAlert')"
+      :closable="false"
       style="margin-bottom: 12px"
     />
     <CardGridSkeleton v-if="loading && holdings.length === 0" variant="list" :count="4" />
@@ -112,8 +121,8 @@
       v-else-if="holdings.length === 0 && !loadError"
       compact
       icon="ph:chart-line-up-duotone"
-      title="暂无持仓数据"
-      description="录入买入交易后，这里会自动计算成本、市值与当日盈亏"
+      :title="t('viewsMobileFinance.holdings.emptyTitle')"
+      :description="t('viewsMobileFinance.holdings.emptyDesc')"
     />
     <div
       v-for="h in holdings"
@@ -134,10 +143,11 @@
       </div>
       <div class="card-row">
         <span class="meta"
-          >份额 <span class="mf-amount-mask">{{ h.quantity.toFixed(2) }}</span></span
+          >{{ t('viewsMobileFinance.holdings.sharesLabel') }}
+          <span class="mf-amount-mask">{{ h.quantity.toFixed(2) }}</span></span
         >
         <span class="meta"
-          >成本
+          >{{ t('viewsMobileFinance.holdings.costLabel') }}
           <span class="mf-amount-mask">{{ formatCurrency(h.cost_basis, h.currency) }}</span></span
         >
       </div>
@@ -166,9 +176,19 @@
       </div>
       <div v-if="h.has_daily_pnl" class="card-row daily-row">
         <span class="meta">
-          {{ h.nav_updated_today ? '当日盈亏' : `最新 ${h.nav_date?.slice(5) ?? ''}` }}
-          <span v-if="h.is_opening_day" class="opening-mini-tag">建仓</span>
-          <span v-if="h.is_estimated" class="est-mini-tag">估</span>
+          {{
+            h.nav_updated_today
+              ? t('viewsMobileFinance.holdings.dailyPnl')
+              : t('viewsMobileFinance.holdings.latestDatePrefix', {
+                  date: h.nav_date?.slice(5) ?? '',
+                })
+          }}
+          <span v-if="h.is_opening_day" class="opening-mini-tag">{{
+            t('viewsMobileFinance.holdings.openingMiniTag')
+          }}</span>
+          <span v-if="h.is_estimated" class="est-mini-tag">{{
+            t('viewsMobileFinance.holdings.estimatedMiniTag')
+          }}</span>
         </span>
         <span :class="['pnl', pnlClass(h.daily_pnl ?? 0)]">
           <span class="mf-amount-mask">{{ formatSigned(h.daily_pnl ?? 0, h.currency) }}</span>
@@ -209,12 +229,14 @@ import { notifyMobileReadError } from '@/utils/http'
 import { useOnlineStatus } from '@/composables/useOnlineStatus'
 import { deriveLocalHoldings } from '@/composables/mobile/useLocalHoldings'
 import { loadViewCache, saveViewCache } from '@/composables/mobile/useViewCache'
-import { t } from '@/utils/locale'
+import { useI18n } from '@/composables/useI18n'
 import ConcentrationBadge from '@/components/ConcentrationBadge.vue'
 import HoldingsTypePie from '@/components/HoldingsTypePie.vue'
 import HoldingsCostBar from '@/components/HoldingsCostBar.vue'
 import HoldingsDailyPnlPanel from '@/components/HoldingsDailyPnlPanel.vue'
 import HoldingScreenshotSyncDialog from '@/components/holdings/HoldingScreenshotSyncDialog.vue'
+
+const { t } = useI18n()
 
 const report = ref<HoldingsReport | null>(null)
 const loading = ref(false)
@@ -243,7 +265,7 @@ const mobileDailyHint = computed(() => {
   const active = s.active_holding_count ?? 0
   if (active <= 0) return ''
   const upd = (s.updated_today_count ?? 0) + (s.estimated_today_count ?? 0)
-  if (upd > 0) return `更新 ${upd}/${active}`
+  if (upd > 0) return t('viewsMobileFinance.holdings.dailyUpdatedHint', { updated: upd, active })
   if (s.latest_nav_date) return s.latest_nav_date.slice(5)
   return ''
 })
@@ -293,13 +315,14 @@ function pnlCardClass(v: number) {
   return ''
 }
 function typeLabel(tp: string) {
-  const map: Record<string, string> = {
-    stock: '股票',
-    fund: '基金',
-    bond: '债券',
-    crypto: '加密货币',
+  const keyMap: Record<string, string> = {
+    stock: 'viewsMobileFinance.holdings.typeStock',
+    fund: 'viewsMobileFinance.holdings.typeFund',
+    bond: 'viewsMobileFinance.holdings.typeBond',
+    crypto: 'viewsMobileFinance.holdings.typeCrypto',
   }
-  return map[tp] ?? tp
+  const key = keyMap[tp]
+  return key ? t(key) : tp
 }
 
 let isUnmounted = false
@@ -343,7 +366,7 @@ async function load() {
     } else if (hRes.status === 'rejected') {
       if (!hadLocalHoldings) {
         loadError.value = true
-        notifyMobileReadError(hRes.reason, '持仓数据')
+        notifyMobileReadError(hRes.reason, t('viewsMobileFinance.holdings.readErrResource'))
       }
       approximate.value = hadLocalHoldings
       console.error('[HoldingsMobile] remote holdings failed, using local derived:', hRes.reason)
@@ -357,7 +380,7 @@ async function load() {
     if (isUnmounted || reqId !== loadReqSeq) return
     if (!hadLocalHoldings) {
       loadError.value = true
-      notifyMobileReadError(e, '持仓数据')
+      notifyMobileReadError(e, t('viewsMobileFinance.holdings.readErrResource'))
     }
     console.error('[HoldingsMobile] onMounted failed:', e)
   } finally {
@@ -376,11 +399,11 @@ async function syncQuotes() {
     await load()
     if (isUnmounted) return
     pnlRefreshKey.value++
-    ElMessage.success('净值已同步')
+    ElMessage.success(t('viewsMobileFinance.holdings.syncSuccess'))
   } catch (e) {
     if (!isUnmounted) {
       console.error('[HoldingsMobile] syncQuotes failed:', e)
-      ElMessage.error('同步净值失败')
+      ElMessage.error(t('viewsMobileFinance.holdings.syncFailed'))
     }
   } finally {
     if (!isUnmounted) {

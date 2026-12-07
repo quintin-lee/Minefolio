@@ -5,9 +5,13 @@
     </div>
 
     <div class="theme-card">
-      <div class="card-title">外观主题</div>
-      <p class="card-hint">选择深色 / 浅色 / 跟随系统</p>
-      <div class="theme-options" role="radiogroup" aria-label="外观主题">
+      <div class="card-title">{{ t('viewsMobileCore.settings.themeTitle') }}</div>
+      <p class="card-hint">{{ t('viewsMobileCore.settings.themeHint') }}</p>
+      <div
+        class="theme-options"
+        role="radiogroup"
+        :aria-label="t('viewsMobileCore.settings.themeTitle')"
+      >
         <button
           v-for="opt in themeOptions"
           :key="opt.value"
@@ -23,25 +27,31 @@
           <el-icon v-if="theme.mode === opt.value" :size="15" class="opt-check"><Select /></el-icon>
         </button>
       </div>
-      <div class="theme-current">当前主题：{{ resolvedLabel }}</div>
+      <div class="theme-current">
+        {{ t('viewsMobileCore.settings.themeCurrent', { label: resolvedLabel }) }}
+      </div>
     </div>
 
     <!-- 服务端地址设置卡片 -->
     <div class="server-card">
       <div class="server-card-header">
         <div>
-          <div class="card-title">服务端地址</div>
-          <p class="card-hint">配置 Minefolio 后端服务接口地址</p>
+          <div class="card-title">{{ t('viewsMobileCore.settings.serverTitle') }}</div>
+          <p class="card-hint">{{ t('viewsMobileCore.settings.serverHint') }}</p>
         </div>
         <el-tag :type="isCustom ? 'warning' : 'info'" size="small">
-          {{ isCustom ? '自定义' : '默认' }}
+          {{
+            isCustom
+              ? t('viewsMobileCore.settings.tagCustom')
+              : t('viewsMobileCore.settings.tagDefault')
+          }}
         </el-tag>
       </div>
 
       <div class="server-input-row">
         <el-input
           v-model="inputUrl"
-          placeholder="例如 http://192.168.1.100:8080"
+          :placeholder="t('viewsMobileCore.settings.serverPlaceholder')"
           clearable
           :disabled="testing || saving"
         >
@@ -52,7 +62,7 @@
       </div>
 
       <div class="server-tips">
-        <span>支持输入局域网 IP 或公网域名；留空表示使用默认地址。</span>
+        <span>{{ t('viewsMobileCore.settings.serverTips') }}</span>
       </div>
 
       <div
@@ -67,7 +77,9 @@
       </div>
 
       <div class="server-actions">
-        <el-button :loading="testing" @click="handleTest"> 测试连接 </el-button>
+        <el-button :loading="testing" @click="handleTest">
+          {{ t('viewsMobileCore.settings.testConnectionBtn') }}
+        </el-button>
         <el-button
           v-if="isCustom || inputUrl !== serverUrl"
           type="info"
@@ -75,19 +87,19 @@
           :disabled="testing || saving"
           @click="handleReset"
         >
-          恢复默认
+          {{ t('viewsMobileCore.settings.resetDefaultBtn') }}
         </el-button>
         <el-button type="primary" :loading="saving" :disabled="testing" @click="handleSave">
-          保存设置
+          {{ t('viewsMobileCore.settings.saveSettingsBtn') }}
         </el-button>
       </div>
     </div>
 
     <div class="display-card">
-      <div class="card-title">显示偏好</div>
-      <p class="card-hint">控制金额是否全局显示</p>
+      <div class="card-title">{{ t('viewsMobileCore.settings.displayTitle') }}</div>
+      <p class="card-hint">{{ t('viewsMobileCore.settings.displayHint') }}</p>
       <div class="display-row">
-        <span class="display-label">显示金额</span>
+        <span class="display-label">{{ t('viewsMobileCore.settings.showAmountLabel') }}</span>
         <el-switch
           :model-value="displaySettings.showAmount"
           @change="(val) => displaySettings.set(Boolean(val))"
@@ -97,22 +109,28 @@
 
     <div class="sync-status">
       <span
-        >待同步：{{ pending
-        }}<template v-if="syncConflicts.length"
-          >（含 {{ syncConflicts.length }} 条冲突）</template
-        ></span
+        >{{ t('viewsMobileCore.settings.pendingSync', { count: pending })
+        }}<template v-if="syncConflicts.length">{{
+          t('viewsMobileCore.settings.conflictSuffix', { count: syncConflicts.length })
+        }}</template></span
       >
-      <span>上次同步：{{ lastSync || '从未' }}</span>
-      <el-button :loading="syncing" @click="syncNow">立即同步</el-button>
+      <span>{{
+        t('viewsMobileCore.settings.lastSync', {
+          time: lastSync || t('viewsMobileCore.settings.neverSynced'),
+        })
+      }}</span>
+      <el-button :loading="syncing" @click="syncNow">{{
+        t('viewsMobileCore.settings.syncNowBtn')
+      }}</el-button>
     </div>
 
     <div v-if="dbStatus.decryptFailed || dbStatus.quotaExceeded" class="sync-warning-banner">
-      <div class="card-title">本地离线库提醒</div>
+      <div class="card-title">{{ t('viewsMobileCore.settings.localDbNoticeTitle') }}</div>
       <p class="card-hint">
-        <template v-if="dbStatus.decryptFailed"
-          >检测到无法解密的本地离线库备份，已保留密文备份并重建空库。</template
-        >
-        <template v-else>浏览器本地存储空间不足，离线变更可能未能持久化。</template>
+        <template v-if="dbStatus.decryptFailed">{{
+          t('viewsMobileCore.settings.localDbDecryptFailed')
+        }}</template>
+        <template v-else>{{ t('viewsMobileCore.settings.localDbQuotaExceeded') }}</template>
       </p>
     </div>
 
@@ -122,12 +140,24 @@
       @discard="handleDiscardConflict"
     />
     <div class="action-buttons-group">
-      <el-button class="full-width-btn" @click="goMarket">市场行情与汇率</el-button>
-      <el-button class="full-width-btn" @click="goNews">财经早报</el-button>
-      <el-button class="full-width-btn" @click="goPlans">定投计划与现金流日历</el-button>
-      <el-button class="full-width-btn" @click="exportCsv">导出 CSV</el-button>
-      <el-button class="full-width-btn" @click="goCategories">分类管理</el-button>
-      <el-button class="full-width-btn danger-btn" @click="logout">退出登录</el-button>
+      <el-button class="full-width-btn" @click="goMarket">{{
+        t('viewsMobileCore.settings.goMarketBtn')
+      }}</el-button>
+      <el-button class="full-width-btn" @click="goNews">{{
+        t('viewsMobileCore.settings.goNewsBtn')
+      }}</el-button>
+      <el-button class="full-width-btn" @click="goPlans">{{
+        t('viewsMobileCore.settings.goPlansBtn')
+      }}</el-button>
+      <el-button class="full-width-btn" @click="exportCsv">{{
+        t('viewsMobileCore.settings.exportCsvBtn')
+      }}</el-button>
+      <el-button class="full-width-btn" @click="goCategories">{{
+        t('viewsMobileCore.settings.goCategoriesBtn')
+      }}</el-button>
+      <el-button class="full-width-btn danger-btn" @click="logout">{{
+        t('viewsMobileCore.settings.logoutBtn')
+      }}</el-button>
     </div>
   </div>
 </template>
@@ -153,8 +183,9 @@ import { getLocalDbStatus } from '@/db/local'
 import { dailyExpensesApi } from '@/api/daily_expenses'
 import ConflictList from '@/components/mobile/ConflictList.vue'
 import { useServerUrl, type ServerConnectionTestResult } from '@/composables/useServerUrl'
-import { t } from '@/utils/locale'
+import { useI18n } from '@/composables/useI18n'
 
+const { t } = useI18n()
 const router = useRouter()
 const sync = useSyncStore()
 const auth = useAuthStore()
@@ -179,12 +210,16 @@ watch(serverUrl, (val) => {
   inputUrl.value = val
 })
 
-const themeOptions: { value: ThemeMode; label: string; icon: typeof Moon }[] = [
-  { value: 'dark', label: '深色模式', icon: Moon },
-  { value: 'light', label: '浅色模式', icon: Sunny },
-  { value: 'auto', label: '跟随系统', icon: Monitor },
-]
-const resolvedLabel = computed(() => (theme.resolvedTheme === 'dark' ? '深色' : '浅色'))
+const themeOptions = computed<{ value: ThemeMode; label: string; icon: typeof Moon }[]>(() => [
+  { value: 'dark', label: t('viewsMobileCore.settings.themeDark'), icon: Moon },
+  { value: 'light', label: t('viewsMobileCore.settings.themeLight'), icon: Sunny },
+  { value: 'auto', label: t('viewsMobileCore.settings.themeAuto'), icon: Monitor },
+])
+const resolvedLabel = computed(() =>
+  theme.resolvedTheme === 'dark'
+    ? t('viewsMobileCore.settings.themeDarkShort')
+    : t('viewsMobileCore.settings.themeLightShort'),
+)
 
 const pending = computed(() => sync.activePendingCount)
 const syncConflicts = computed(() => sync.conflicts)
@@ -217,7 +252,7 @@ async function handleRetryConflict(id: number) {
 }
 function handleDiscardConflict(id: number) {
   sync.resolveConflictDiscard(id)
-  ElMessage.info('已移除冲突任务')
+  ElMessage.info(t('viewsMobileCore.settings.conflictDiscardedInfo'))
 }
 function goMarket() {
   router.push('/m/market')
@@ -235,7 +270,7 @@ function goCategories() {
 async function handleTest() {
   const target = inputUrl.value.trim()
   if (target && !isValidServerUrl(target)) {
-    ElMessage.warning('请输入有效的 URL 地址')
+    ElMessage.warning(t('viewsMobileCore.settings.invalidUrlWarning'))
     return
   }
 
@@ -257,16 +292,20 @@ async function handleTest() {
 async function handleSave() {
   const target = inputUrl.value.trim()
   if (target && !isValidServerUrl(target)) {
-    ElMessage.warning('请输入有效的 URL 地址 (如 http://192.168.1.100:8080)')
+    ElMessage.warning(t('viewsMobileCore.settings.invalidUrlExampleWarning'))
     return
   }
 
   if (sync.pendingCount > 0) {
     try {
       await ElMessageBox.confirm(
-        `当前有 ${sync.pendingCount} 条离线数据待同步，更换服务端地址可能会将离线数据同步到不同实例。是否继续保存？`,
-        '提示',
-        { confirmButtonText: '继续保存', cancelButtonText: '取消', type: 'warning' },
+        t('viewsMobileCore.settings.unsyncedSaveConfirm', { count: sync.pendingCount }),
+        t('viewsMobileCore.settings.confirmTitle'),
+        {
+          confirmButtonText: t('viewsMobileCore.settings.continueSaveBtn'),
+          cancelButtonText: t('viewsMobileCore.settings.cancelBtn'),
+          type: 'warning',
+        },
       )
     } catch {
       return
@@ -278,7 +317,7 @@ async function handleSave() {
     const normalized = normalizeServerUrl(target)
     setUrl(normalized)
     inputUrl.value = normalized
-    ElMessage.success('服务端地址已保存并应用')
+    ElMessage.success(t('viewsMobileCore.settings.serverSavedSuccess'))
   } finally {
     saving.value = false
   }
@@ -288,7 +327,7 @@ function handleReset() {
   resetUrl()
   inputUrl.value = ''
   testResult.value = null
-  ElMessage.info('已恢复为默认服务端地址')
+  ElMessage.info(t('viewsMobileCore.settings.serverResetInfo'))
 }
 
 async function exportCsv() {
@@ -306,11 +345,15 @@ async function exportCsv() {
 }
 async function logout() {
   try {
-    await ElMessageBox.confirm('确定要退出当前账号吗？', '退出登录', {
-      type: 'warning',
-      confirmButtonText: '退出',
-      cancelButtonText: '取消',
-    })
+    await ElMessageBox.confirm(
+      t('viewsMobileCore.settings.logoutConfirmMessage'),
+      t('viewsMobileCore.settings.logoutConfirmTitle'),
+      {
+        type: 'warning',
+        confirmButtonText: t('viewsMobileCore.settings.logoutConfirmBtn'),
+        cancelButtonText: t('viewsMobileCore.settings.cancelBtn'),
+      },
+    )
     await auth.logout()
     router.replace('/m/login')
   } catch {

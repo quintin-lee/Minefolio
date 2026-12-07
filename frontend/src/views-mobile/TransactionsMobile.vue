@@ -12,17 +12,19 @@
     <!-- 本月交易概览 -->
     <div v-if="monthSummary" class="summary-strip-card">
       <div class="strip-col">
-        <span class="strip-lbl">本月笔数</span>
-        <span class="strip-val">{{ monthSummary.count }} 笔</span>
+        <span class="strip-lbl">{{ t('viewsMobileFinance.transactions.monthCountLabel') }}</span>
+        <span class="strip-val">{{
+          t('viewsMobileFinance.transactions.monthCountVal', { count: monthSummary.count })
+        }}</span>
       </div>
       <div class="strip-col">
-        <span class="strip-lbl">资金流入</span>
+        <span class="strip-lbl">{{ t('viewsMobileFinance.transactions.inflowsLabel') }}</span>
         <span class="strip-val income mf-amount-mask">{{
           formatCurrency(monthSummary.inflows)
         }}</span>
       </div>
       <div class="strip-col">
-        <span class="strip-lbl">资金流出</span>
+        <span class="strip-lbl">{{ t('viewsMobileFinance.transactions.outflowsLabel') }}</span>
         <span class="strip-val expense mf-amount-mask">{{
           formatCurrency(monthSummary.outflows)
         }}</span>
@@ -30,7 +32,9 @@
     </div>
 
     <div class="fab-row">
-      <el-button type="primary" @click="openTransaction()">新增交易</el-button>
+      <el-button type="primary" @click="openTransaction()">{{
+        t('viewsMobileFinance.transactions.addTxBtn')
+      }}</el-button>
     </div>
 
     <!-- 紧凑筛选栏 -->
@@ -49,7 +53,8 @@
       </div>
       <el-button plain class="filter-trigger-btn" @click="openFilterDrawer">
         <Icon icon="ph:funnel-simple" style="margin-right: 4px" />
-        筛选<span v-if="activeFilterCount > 0" class="filter-count">{{ activeFilterCount }}</span>
+        {{ t('viewsMobileFinance.transactions.filterBtn')
+        }}<span v-if="activeFilterCount > 0" class="filter-count">{{ activeFilterCount }}</span>
       </el-button>
     </div>
 
@@ -58,10 +63,12 @@
       v-else-if="list.length === 0"
       compact
       icon="ph:arrows-left-right-duotone"
-      title="暂无交易记录"
-      description="记录买入、卖出或调账后，持仓与余额将自动更新"
+      :title="t('viewsMobileFinance.transactions.emptyTitle')"
+      :description="t('viewsMobileFinance.transactions.emptyDesc')"
     >
-      <el-button type="primary" @click="openTransaction()">记一笔交易</el-button>
+      <el-button type="primary" @click="openTransaction()">{{
+        t('viewsMobileFinance.transactions.recordTxBtn')
+      }}</el-button>
     </EmptyState>
     <div v-for="item in list" :key="item.id" class="tx-card">
       <div class="top">
@@ -74,14 +81,18 @@
         <span>{{ item.transaction_date }}</span>
         <span>{{ item.asset_name }}</span>
         <span class="row-actions">
-          <el-button text type="primary" @click="openTransaction(item)">编辑</el-button>
-          <el-button text type="danger" @click="removeTransaction(item)">删除</el-button>
+          <el-button text type="primary" @click="openTransaction(item)">{{
+            t('viewsMobileFinance.transactions.editBtn')
+          }}</el-button>
+          <el-button text type="danger" @click="removeTransaction(item)">{{
+            t('viewsMobileFinance.transactions.deleteBtn')
+          }}</el-button>
         </span>
       </div>
     </div>
     <div v-if="list.length > 0 && hasMore" class="load-more-wrap">
       <el-button plain class="load-more-btn" :loading="loading" @click="loadMore">
-        加载更多
+        {{ t('viewsMobileFinance.transactions.loadMoreBtn') }}
       </el-button>
     </div>
     <TransactionSheet
@@ -96,13 +107,18 @@
       v-model="filterDrawer"
       direction="btt"
       size="auto"
-      title="筛选交易流水"
+      :title="t('viewsMobileFinance.transactions.filterDrawerTitle')"
       class="mobile-filter-drawer"
     >
       <div class="drawer-form">
         <div class="drawer-field">
-          <label>交易类型</label>
-          <el-select v-model="filters.type" placeholder="全部类型" clearable style="width: 100%">
+          <label>{{ t('viewsMobileFinance.transactions.txTypeLabel') }}</label>
+          <el-select
+            v-model="filters.type"
+            :placeholder="t('viewsMobileFinance.transactions.allTypesPlaceholder')"
+            clearable
+            style="width: 100%"
+          >
             <el-option
               v-for="opt in allTransactionTypes"
               :key="opt.value"
@@ -112,10 +128,10 @@
           </el-select>
         </div>
         <div class="drawer-field">
-          <label>资产账户</label>
+          <label>{{ t('viewsMobileFinance.transactions.assetAccountLabel') }}</label>
           <el-select
             v-model="filters.asset_id"
-            placeholder="全部资产"
+            :placeholder="t('viewsMobileFinance.transactions.allAssetsPlaceholder')"
             clearable
             style="width: 100%"
           >
@@ -129,24 +145,24 @@
         </div>
         <div class="drawer-date-row">
           <div class="drawer-field">
-            <label>开始日期</label>
+            <label>{{ t('viewsMobileFinance.transactions.startDateLabel') }}</label>
             <el-date-picker
               v-model="filters.start_date"
               type="date"
               value-format="YYYY-MM-DD"
-              placeholder="起始"
+              :placeholder="t('viewsMobileFinance.transactions.startDatePlaceholder')"
               clearable
               :editable="false"
               style="width: 100%"
             />
           </div>
           <div class="drawer-field">
-            <label>结束日期</label>
+            <label>{{ t('viewsMobileFinance.transactions.endDateLabel') }}</label>
             <el-date-picker
               v-model="filters.end_date"
               type="date"
               value-format="YYYY-MM-DD"
-              placeholder="截止"
+              :placeholder="t('viewsMobileFinance.transactions.endDatePlaceholder')"
               clearable
               :editable="false"
               style="width: 100%"
@@ -154,8 +170,12 @@
           </div>
         </div>
         <div class="drawer-actions">
-          <el-button @click="resetFilters">重置</el-button>
-          <el-button type="primary" @click="applyFilters">应用筛选</el-button>
+          <el-button @click="resetFilters">{{
+            t('viewsMobileFinance.transactions.resetBtn')
+          }}</el-button>
+          <el-button type="primary" @click="applyFilters">{{
+            t('viewsMobileFinance.transactions.applyBtn')
+          }}</el-button>
         </div>
       </div>
     </el-drawer>
@@ -176,14 +196,16 @@ import {
   assetLabel,
   endOfDayBound,
 } from '@/utils/format'
-import { t } from '@/utils/locale'
+import { TRANSACTION_TYPES } from '@/utils/transaction-types'
 import { query, rowsFrom } from '@/db/local'
 import { offlineApi } from '@/utils/offline-http'
-import { TRANSACTION_TYPES } from '@/utils/transaction-types'
+import { useI18n } from '@/composables/useI18n'
 import EmptyState from '@/components/EmptyState.vue'
 import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 import TransactionSheet from '@/components/mobile/TransactionSheet.vue'
 import type { Transaction, TransactionMonthly, Asset, Category } from '@/types'
+
+const { t } = useI18n()
 
 const PAGE_SIZE = 30
 const list = ref<Transaction[]>([])
@@ -205,13 +227,13 @@ const filters = reactive({
   end_date: '',
 })
 
-const quickTypeOptions = [
-  { label: '全部', value: '' },
-  { label: '买入', value: 'buy' },
-  { label: '卖出', value: 'sell' },
-  { label: '转出', value: 'transfer_out' },
-  { label: '收益', value: 'income' },
-]
+const quickTypeOptions = computed(() => [
+  { label: t('viewsMobileFinance.transactions.quickAll'), value: '' },
+  { label: t('viewsMobileFinance.transactions.quickBuy'), value: 'buy' },
+  { label: t('viewsMobileFinance.transactions.quickSell'), value: 'sell' },
+  { label: t('viewsMobileFinance.transactions.quickTransferOut'), value: 'transfer_out' },
+  { label: t('viewsMobileFinance.transactions.quickIncome'), value: 'income' },
+])
 
 const allTransactionTypes = TRANSACTION_TYPES.map(({ value, label }) => ({ value, label }))
 
@@ -299,12 +321,22 @@ function applyFilters() {
 
 async function removeTransaction(record: Transaction) {
   try {
-    await ElMessageBox.confirm('删除这条交易记录？', '确认删除', { type: 'warning' })
+    await ElMessageBox.confirm(
+      t('viewsMobileFinance.transactions.deleteConfirmMessage'),
+      t('viewsMobileFinance.transactions.deleteConfirmTitle'),
+      { type: 'warning' },
+    )
     await offlineApi.delete(`/transactions/${record.id}`)
     await refresh()
   } catch (err: any) {
     if (err !== 'cancel' && err !== 'close')
-      ElMessage.error(String(err?.response?.data?.message || err?.message || '删除失败'))
+      ElMessage.error(
+        String(
+          err?.response?.data?.message ||
+            err?.message ||
+            t('viewsMobileFinance.transactions.deleteFailed'),
+        ),
+      )
   }
 }
 

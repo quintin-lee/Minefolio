@@ -4,8 +4,12 @@
       <div class="sheet-header-actions">
         <div class="type-switch">
           <el-radio-group v-model="form.expense_type">
-            <el-radio-button value="expense">支出</el-radio-button>
-            <el-radio-button value="income">收入</el-radio-button>
+            <el-radio-button value="expense">{{
+              t('viewsMobileCore.expenseQuickSheet.expenseType')
+            }}</el-radio-button>
+            <el-radio-button value="income">{{
+              t('viewsMobileCore.expenseQuickSheet.incomeType')
+            }}</el-radio-button>
           </el-radio-group>
         </div>
         <el-button
@@ -15,7 +19,8 @@
           class="ocr-btn"
           @click="triggerFilePick"
         >
-          <Icon icon="ph:camera-bold" class="ocr-icon" /> 识单
+          <Icon icon="ph:camera-bold" class="ocr-icon" />
+          {{ t('viewsMobileCore.expenseQuickSheet.ocrScanBtn') }}
         </el-button>
         <input
           ref="fileInputRef"
@@ -40,7 +45,7 @@
       </div>
 
       <el-form label-position="top">
-        <el-form-item label="分类">
+        <el-form-item :label="t('viewsMobileCore.expenseQuickSheet.categoryLabel')">
           <el-cascader
             v-model="form.category_id"
             :options="categoryTree as any"
@@ -51,14 +56,19 @@
               label: 'name',
               children: 'children',
             }"
-            placeholder="选择分类"
+            :placeholder="t('viewsMobileCore.expenseQuickSheet.categoryPlaceholder')"
             style="width: 100%"
             clearable
             filterable
           />
         </el-form-item>
-        <el-form-item label="资产">
-          <el-select v-model="form.asset_id" filterable placeholder="选择资产" style="width: 100%">
+        <el-form-item :label="t('viewsMobileCore.expenseQuickSheet.assetLabel')">
+          <el-select
+            v-model="form.asset_id"
+            filterable
+            :placeholder="t('viewsMobileCore.expenseQuickSheet.assetPlaceholder')"
+            style="width: 100%"
+          >
             <el-option
               v-for="a in assets"
               :key="a.id"
@@ -67,7 +77,7 @@
             />
           </el-select>
         </el-form-item>
-        <el-form-item label="日期">
+        <el-form-item :label="t('viewsMobileCore.expenseQuickSheet.dateLabel')">
           <el-date-picker
             v-model="form.expense_date"
             type="datetime"
@@ -76,17 +86,20 @@
             style="width: 100%"
           />
         </el-form-item>
-        <el-form-item label="备注">
-          <el-input v-model="form.note" placeholder="可选" />
+        <el-form-item :label="t('viewsMobileCore.expenseQuickSheet.noteLabel')">
+          <el-input
+            v-model="form.note"
+            :placeholder="t('viewsMobileCore.expenseQuickSheet.notePlaceholder')"
+          />
         </el-form-item>
-        <el-form-item label="标签">
+        <el-form-item :label="t('viewsMobileCore.expenseQuickSheet.tagsLabel')">
           <TagPicker ref="tagPickerRef" v-model="form.tags" size="default" />
         </el-form-item>
       </el-form>
 
-      <el-button type="primary" size="large" :loading="saving" class="save-btn" @click="save"
-        >保存</el-button
-      >
+      <el-button type="primary" size="large" :loading="saving" class="save-btn" @click="save">{{
+        t('viewsMobileCore.expenseQuickSheet.saveBtn')
+      }}</el-button>
     </div>
   </el-drawer>
 </template>
@@ -103,8 +116,11 @@ import { receiptsApi } from '@/api/receipts'
 import { query, rowsFrom } from '@/db/local'
 import { localNow, assetLabel, normalizeDateTime } from '@/utils/format'
 import { prepareCategoryTree, isIdInTree, findCategoryByName } from '@/utils/category-tree'
+import { useI18n } from '@/composables/useI18n'
 import TagPicker, { type PickedTag } from '@/components/TagPicker.vue'
 import type { DailyExpense, Category, Asset } from '@/types'
+
+const { t } = useI18n()
 
 const props = defineProps<{ modelValue?: boolean; record?: DailyExpense | null }>()
 const emit = defineEmits<{ (e: 'saved'): void; (e: 'update:modelValue', v: boolean): void }>()
@@ -185,7 +201,7 @@ async function onFileSelected(e: Event) {
   const file = (e.target as HTMLInputElement).files?.[0]
   if (!file) return
   if (!file.type.startsWith('image/')) {
-    ElMessage.warning('请选择票据图片文件')
+    ElMessage.warning(t('viewsMobileCore.expenseQuickSheet.selectReceiptWarning'))
     if (fileInputRef.value) fileInputRef.value.value = ''
     return
   }
@@ -215,10 +231,12 @@ async function onFileSelected(e: Event) {
         if (noteParts.length > 0) {
           form.note = noteParts.join(' - ')
         }
-        ElMessage.success(`票据识别成功！金额 ¥${res.amount || 0}`)
+        ElMessage.success(
+          t('viewsMobileCore.expenseQuickSheet.scanSuccess', { amount: res.amount || 0 }),
+        )
       }
     } catch (err: any) {
-      ElMessage.error(err?.message || '票据识别失败，请手动录入')
+      ElMessage.error(err?.message || t('viewsMobileCore.expenseQuickSheet.scanFailed'))
     } finally {
       scanning.value = false
       if (fileInputRef.value) fileInputRef.value.value = ''
@@ -229,7 +247,7 @@ async function onFileSelected(e: Event) {
     activeScanReader = null
     scanning.value = false
     if (fileInputRef.value) fileInputRef.value.value = ''
-    ElMessage.error('读取图片失败')
+    ElMessage.error(t('viewsMobileCore.expenseQuickSheet.readImageFailed'))
   }
   reader.readAsDataURL(file)
 }
@@ -246,15 +264,18 @@ function normalizeTags(raw: unknown): PickedTag[] {
   }
   if (!Array.isArray(list)) return []
   return list
-    .filter((t): t is Record<string, any> =>
+    .filter((tagItem): tagItem is Record<string, any> =>
       Boolean(
-        t && typeof t === 'object' && typeof (t as any).name === 'string' && (t as any).name.trim(),
+        tagItem &&
+        typeof tagItem === 'object' &&
+        typeof (tagItem as any).name === 'string' &&
+        (tagItem as any).name.trim(),
       ),
     )
-    .map((t) => ({
-      id: Number(t.id || 0),
-      name: String(t.name).trim(),
-      color: t.color ? String(t.color) : undefined,
+    .map((tagItem) => ({
+      id: Number(tagItem.id || 0),
+      name: String(tagItem.name).trim(),
+      color: tagItem.color ? String(tagItem.color) : undefined,
     }))
 }
 
@@ -340,8 +361,10 @@ onMounted(async () => {
 async function save() {
   if (saving.value) return
   const amt = Number(form.amount)
-  if (!Number.isFinite(amt) || amt <= 0) return ElMessage.warning('请输入有效金额')
-  if (!form.category_id || !form.asset_id) return ElMessage.warning('请选择分类和资产')
+  if (!Number.isFinite(amt) || amt <= 0)
+    return ElMessage.warning(t('viewsMobileCore.expenseQuickSheet.invalidAmountWarning'))
+  if (!form.category_id || !form.asset_id)
+    return ElMessage.warning(t('viewsMobileCore.expenseQuickSheet.missingFieldsWarning'))
   saving.value = true
   const selectedAsset = assets.value.find((a) => Number(a.id) === Number(form.asset_id))
   const payload: Record<string, unknown> = {
@@ -353,20 +376,29 @@ async function save() {
     expense_date: form.expense_date,
     note: form.note,
     ledger_id: ledgerStore.currentLedgerId || 0,
-    tags: form.tags.map((t) => ({
-      ...(t.id > 0 ? { id: t.id } : {}),
-      name: t.name,
-      ...(t.color ? { color: t.color } : {}),
+    tags: form.tags.map((tagItem) => ({
+      ...(tagItem.id > 0 ? { id: tagItem.id } : {}),
+      name: tagItem.name,
+      ...(tagItem.color ? { color: tagItem.color } : {}),
     })),
   }
   try {
     if (props.record) await offlineApi.put(`/daily-expenses/${props.record.id}`, payload)
     else await offlineApi.post('/daily-expenses', payload)
-    ElMessage.success(`已记录 ${payload.currency} ${amt}`)
+    ElMessage.success(
+      t('viewsMobileCore.expenseQuickSheet.savedSuccess', {
+        currency: payload.currency,
+        amount: amt,
+      }),
+    )
     visible.value = false
     emit('saved')
   } catch (err: any) {
-    ElMessage.error(err?.response?.data?.message || err?.message || '保存失败')
+    ElMessage.error(
+      err?.response?.data?.message ||
+        err?.message ||
+        t('viewsMobileCore.expenseQuickSheet.saveFailed'),
+    )
   } finally {
     saving.value = false
   }

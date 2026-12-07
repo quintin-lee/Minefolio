@@ -5,6 +5,8 @@ import { zhCNErrors } from './errors'
 import { zhCNViewsCore } from './viewsCore'
 import { zhCNViewsPortfolio } from './viewsPortfolio'
 import { zhCNViewsAi } from './viewsAi'
+import { zhCNViewsMobileCore } from './viewsMobileCore'
+import { zhCNViewsMobileFinance } from './viewsMobileFinance'
 
 export const zhCN = {
   ...zhCNCore,
@@ -14,4 +16,6 @@ export const zhCN = {
   ...zhCNViewsCore,
   ...zhCNViewsPortfolio,
   ...zhCNViewsAi,
+  ...zhCNViewsMobileCore,
+  ...zhCNViewsMobileFinance,
 }
