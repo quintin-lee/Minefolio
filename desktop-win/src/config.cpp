@@ -60,6 +60,27 @@ parse_bool(const std::string& val)
 } // namespace
 
 bool
+is_http_or_https_url(const std::string& uri)
+{
+    if (uri.empty() || has_control_or_space(uri)) {
+        return false;
+    }
+    size_t scheme_pos = uri.find("://");
+    if (scheme_pos == std::string::npos || scheme_pos == 0) {
+        return false;
+    }
+    std::string scheme = to_lower_ascii(uri.substr(0, scheme_pos));
+    if (scheme != "http" && scheme != "https") {
+        return false;
+    }
+    std::string rest = uri.substr(scheme_pos + 3);
+    if (rest.empty() || rest[0] == '/' || rest[0] == '?' || rest[0] == '#') {
+        return false;
+    }
+    return true;
+}
+
+bool
 normalize_server_url(const std::string& raw, std::string& out_url, std::string& out_err)
 {
     out_url.clear();

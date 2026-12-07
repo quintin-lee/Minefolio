@@ -25,6 +25,7 @@ struct CliOptions {
     bool        show_version = false;
 };
 
+bool        is_http_or_https_url(const std::string& uri);
 bool        normalize_server_url(const std::string& raw,
                                  std::string&       out_url,
                                  std::string&       out_err);

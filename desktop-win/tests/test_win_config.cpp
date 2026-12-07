@@ -58,6 +58,23 @@ test_origin_helpers()
 }
 
 void
+test_is_http_or_https_url()
+{
+    assert(mf_win::is_http_or_https_url("http://example.com"));
+    assert(mf_win::is_http_or_https_url("https://app.local:8443/path?x=1"));
+    assert(mf_win::is_http_or_https_url("HTTPS://EXAMPLE.COM"));
+
+    assert(!mf_win::is_http_or_https_url(""));
+    assert(!mf_win::is_http_or_https_url("file:///C:/Windows/win.ini"));
+    assert(!mf_win::is_http_or_https_url("javascript:alert(1)"));
+    assert(!mf_win::is_http_or_https_url("ms-msdt:/id"));
+    assert(!mf_win::is_http_or_https_url("mailto:a@b.com"));
+    assert(!mf_win::is_http_or_https_url("http:///nohost"));
+    assert(!mf_win::is_http_or_https_url("https://bad host"));
+    assert(!mf_win::is_http_or_https_url("https://example.com/\n"));
+}
+
+void
 test_config_roundtrip()
 {
     const std::string path = make_temp_ini_path();
@@ -135,6 +152,7 @@ main()
 {
     test_normalize_server_url();
     test_origin_helpers();
+    test_is_http_or_https_url();
     test_config_roundtrip();
     test_parse_cli_args();
     test_setup_and_offline_html();

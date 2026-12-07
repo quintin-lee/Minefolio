@@ -167,7 +167,7 @@ navigate_to_server(AppState* st)
 void
 open_external_browser(HWND hwnd, const std::string& uri)
 {
-    if (uri.empty()) {
+    if (!is_http_or_https_url(uri)) {
         return;
     }
     const std::wstring wuri = utf8_to_wide(uri);
@@ -312,6 +312,32 @@ attach_webview_handlers(AppState* st)
         });
     st->webview->add_WebMessageReceived(msg_handler, &tok);
     msg_handler->Release();
+
+    auto* nav_start_handler = make_handler<
+        ICoreWebView2NavigationStartingEventHandler,
+        ICoreWebView2*,
+        ICoreWebView2NavigationStartingEventArgs*>(
+        [st](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
+            if (st->is_internal_page || !args || st->cfg->server_url.empty()) {
+                return S_OK;
+            }
+            LPWSTR uri_w = nullptr;
+            if (SUCCEEDED(args->get_Uri(&uri_w)) && uri_w) {
+                const std::string uri = wide_to_utf8(uri_w);
+                CoTaskMemFree(uri_w);
+                if (uri.rfind("about:", 0) == 0 || uri.rfind("data:", 0) == 0 ||
+                    is_same_origin(st->cfg->server_url, uri)) {
+                    return S_OK;
+                }
+                args->put_Cancel(TRUE);
+                if (is_http_or_https_url(uri)) {
+                    open_external_browser(st->hwnd, uri);
+                }
+            }
+            return S_OK;
+        });
+    st->webview->add_NavigationStarting(nav_start_handler, &tok);
+    nav_start_handler->Release();
 
     auto* nav_handler = make_handler<
         ICoreWebView2NavigationCompletedEventHandler,
