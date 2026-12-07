@@ -238,6 +238,45 @@ test_e2e_rebalance_usecases(csilk_db_pool_t* pool)
     assert(strcmp(csilk_json_get_string(csilk_json_array_get(mb, 0), "bucket_key"), "cn") == 0);
     csilk_json_free(resp);
 
+    /* Verify ledger_id == 0 path (3 SQL bind params: a.user_id + MF_RBAC_ASSET_UNMASKED_SQL) */
+    query_portfolio_rebalance_cmd_t all_l_cmd = qcmd;
+    all_l_cmd.ledger_id                       = 0;
+    all_l_cmd.dimension                       = "asset_class";
+    resp                                      = NULL;
+    assert(portfolio_usecase_get_rebalance(pool, &all_l_cmd, &resp, &res) == 0);
+    assert(resp && csilk_json_get_bool(resp, "has_data") == true);
+    assert_near(db_get_num(csilk_json_get_object(resp, "summary"), "total_value"),
+                100000.0,
+                0.1,
+                "E2E ledger_id=0 total_value");
+    csilk_json_free(resp);
+
+    /* Verify MF_RBAC_ASSET_UNMASKED_SQL excludes masked accounts for non-owner viewer */
+    int64_t member_uid = 0;
+    assert(mf_auth_repo_create(pool, "rebalance_member", "hash_pw_123456", &member_uid) == 0);
+    char s_lid[32], s_mid[32];
+    snprintf(s_lid, sizeof(s_lid), "%lld", (long long)lid);
+    snprintf(s_mid, sizeof(s_mid), "%lld", (long long)member_uid);
+    assert(csilk_db_exec_param(
+               pool,
+               "INSERT INTO ledger_members (ledger_id, user_id, role) VALUES (?, ?, 'viewer')",
+               (const char*[]){s_lid, s_mid, NULL}) >= 0);
+    account_usecase_result_t acres = {0};
+    assert(account_permission_usecase_set(
+               pool, uid, lid, acc_id, member_uid, "viewer", 1, 0, &acres) == 0);
+
+    query_portfolio_rebalance_cmd_t mem_cmd = qcmd;
+    mem_cmd.user_id                         = member_uid;
+    mem_cmd.dimension                       = "asset_class";
+    resp                                    = NULL;
+    assert(portfolio_usecase_get_rebalance(pool, &mem_cmd, &resp, &res) == 0);
+    assert(resp && csilk_json_get_bool(resp, "has_data") == false);
+    assert_near(db_get_num(csilk_json_get_object(resp, "summary"), "total_value"),
+                0.0,
+                0.001,
+                "E2E masked member total_value");
+    csilk_json_free(resp);
+
     printf("  ✓ E2E SQLite target allocation persistence & rebalance tests passed.\n");
 }
 

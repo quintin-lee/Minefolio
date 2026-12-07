@@ -132,6 +132,8 @@ mf_target_allocation_repo_get_assets(void* pool, int64_t user_id, int64_t ledger
                   " AND a.current_value > 0 "
                   "AND COALESCE(c.asset_type, '') NOT IN ('loan','credit_card','other_liability') "
                   "AND " MF_RBAC_ASSET_UNMASKED_SQL("a"));
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
     if (!mf_sql_ok(&qb)) {
         return csilk_json_array();
     }
