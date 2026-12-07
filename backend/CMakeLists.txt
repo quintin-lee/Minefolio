@@ -585,6 +585,9 @@ add_dependencies(test_ai_memory_auto_merge copy_assets)
 add_minefolio_unit_test(test_ai_write_tools tests/unit/test_ai_write_tools.c)
 add_dependencies(test_ai_write_tools copy_assets)
 
+add_minefolio_unit_test(test_recurring_ai_insight tests/unit/test_recurring_ai_insight.c)
+add_dependencies(test_recurring_ai_insight copy_assets)
+
 add_minefolio_unit_test(test_ai_privacy_mode tests/unit/test_ai_privacy_mode.c)
 add_dependencies(test_ai_privacy_mode copy_assets)
 

@@ -690,5 +690,11 @@ mf_insight_collect_candidates(void*              pool,
         }
     }
 
+    /* Rule 6: 7-day Recurring Bill Balance Shortfalls (max 2) */
+    if (cnt < cap) {
+        cnt += mf_insight_detect_recurring_shortfalls(
+            pool, user_id, ledger_id, today_ymd, &out_items[cnt], cap - cnt);
+    }
+
     return cnt;
 }

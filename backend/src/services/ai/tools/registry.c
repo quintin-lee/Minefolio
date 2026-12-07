@@ -14,6 +14,7 @@
 #include "services/ai/tools/budget_tool.h"
 #include "services/ai/tools/memory_tool.h"
 #include "services/ai/tools/dca_tool.h"
+#include "services/ai/tools/recurring_tool.h"
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -88,6 +89,7 @@ registry_init_impl(void)
     ai_tool_budget_register_all();
     ai_tool_memory_register_all();
     ai_tool_dca_register_all();
+    ai_tool_recurring_register_all();
 
     pthread_mutex_lock(&s_registry_mutex);
     rebuild_caches_locked();

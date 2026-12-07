@@ -28,3 +28,9 @@ size_t        mf_insight_collect_candidates(void*              pool,
                                             const char*        today_ymd,
                                             mf_insight_item_t* items,
                                             size_t             max_items);
+size_t        mf_insight_detect_recurring_shortfalls(void*              pool,
+                                                     int64_t            user_id,
+                                                     int64_t            ledger_id,
+                                                     const char*        today_ymd,
+                                                     mf_insight_item_t* out_items,
+                                                     size_t             cap);
