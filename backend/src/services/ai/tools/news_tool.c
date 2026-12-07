@@ -10,6 +10,7 @@
 #include "services/ai/tools/news_tool.h"
 #include "services/ai/tools/tool_spec.h"
 #include "services/ai/tools/registry.h"
+#include "domain/ai/repository.h"
 #include "common/db.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,38 +35,13 @@ exec_get_market_pulse(const ai_tool_t* tool, const ai_tool_context_t* ctx, const
         days = 90;
     }
 
-    char uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)ctx->user_id);
-
     int64_t ledger_id = args ? db_get_int(args, "ledger_id") : 0;
     if (ledger_id <= 0 && ctx->metadata) {
         ledger_id = db_get_int(ctx->metadata, "ledger_id");
     }
-    char lid_str[32];
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
 
-    csilk_json_t* result = NULL;
-    if (date_str && date_str[0]) {
-        /* 指定日期 */
-        result = csilk_db_query_param_json(
-            ctx->pool,
-            "SELECT report_date, title, analysis, status, error_msg, model_used, "
-            "       created_at FROM ai_news_reports "
-            "WHERE user_id=? AND (? <= 0 OR ledger_id=?) AND report_date=? LIMIT 1",
-            (const char*[]){uid_str, lid_str, lid_str, date_str, NULL});
-    } else {
-        /* 最近 N 天 */
-        char sql[512];
-        snprintf(sql,
-                 sizeof(sql),
-                 "SELECT report_date, title, analysis, status, error_msg, model_used, "
-                 "       created_at FROM ai_news_reports "
-                 "WHERE user_id=? AND (? <= 0 OR ledger_id=?) AND status IN ('done','error') "
-                 "ORDER BY report_date DESC LIMIT %lld",
-                 (long long)days);
-        result = csilk_db_query_param_json(
-            ctx->pool, sql, (const char*[]){uid_str, lid_str, lid_str, NULL});
-    }
+    csilk_json_t* result =
+        mf_ai_repo_news_reports_query(ctx->pool, ctx->user_id, ledger_id, date_str, days);
 
     if (!result || csilk_json_array_size(result) == 0) {
         csilk_json_free(result);

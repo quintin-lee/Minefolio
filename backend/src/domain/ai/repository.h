@@ -261,3 +261,23 @@ int mf_ai_repo_monthly_tx_inflows_ledger(void*       pool,
                                          const char* month_pattern,
                                          double*     out_total,
                                          int64_t*    out_count);
+
+/**
+ * @brief 从 exchange_rates 查询货币对的最新汇率（支持反向倒数折算）
+ */
+bool mf_ai_repo_exchange_rate_lookup(void*       pool,
+                                     const char* base,
+                                     const char* target,
+                                     double*     out_rate);
+
+/**
+ * @brief 查询用户/账本的每日市场脉搏报告（指定日期或最近 N 天）
+ */
+csilk_json_t* mf_ai_repo_news_reports_query(
+    void* pool, int64_t user_id, int64_t ledger_id, const char* date_str, int64_t days);
+
+/**
+ * @brief 按月统计用户/账本的日常收入与支出趋势（RBAC 过滤，按月份降序 limit 条）
+ */
+csilk_json_t*
+mf_ai_repo_monthly_cashflow_trend(void* pool, int64_t user_id, int64_t ledger_id, int limit);

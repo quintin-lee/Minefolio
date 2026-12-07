@@ -56,6 +56,16 @@ if [ -d "$WF_DIR" ]; then
   fi
 fi
 
+TOOLS_DIR="$ROOT_DIR/backend/src/services/ai/tools"
+if [ -d "$TOOLS_DIR" ]; then
+  TOOLS_SQL_MATCHES=$(grep -rnE 'csilk_db_query_|csilk_db_exec_' "$TOOLS_DIR" 2>/dev/null || true)
+  if [ -n "$TOOLS_SQL_MATCHES" ]; then
+    echo "❌ Forbidden naked csilk_db_* SQL detected in AI tools (use domain/ai/repository.h):"
+    echo "$TOOLS_SQL_MATCHES"
+    exit 1
+  fi
+fi
+
 # Prevent bypassing request_body.h decrypted payload wrapper in controllers and services
 for dir in "$ROOT_DIR/backend/src/interfaces/http/controllers" "$ROOT_DIR/backend/src/services"; do
   if [ -d "$dir" ]; then

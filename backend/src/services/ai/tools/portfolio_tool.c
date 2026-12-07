@@ -56,43 +56,7 @@ exec_analyze_financial_health(const ai_tool_t*         tool,
         csilk_json_free(list);
     }
 
-    char uid_str[32], lid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)ctx->user_id);
-    csilk_json_t* burn_res = NULL;
-    if (ledger_id > 0) {
-        snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-        const char* p[] = {lid_str, uid_str, uid_str, uid_str, uid_str, uid_str, NULL};
-        burn_res = csilk_db_query_param_json(
-            ctx->pool,
-            "SELECT AVG(monthly_sum) as avg_burn FROM ("
-            "  SELECT SUM(de.amount) as monthly_sum FROM daily_expenses de "
-            "  LEFT JOIN assets _ra ON de.asset_id = _ra.id "
-            "  WHERE " MF_LEDGER_SHARED_ACCESS_SQL("de") " AND de.expense_type = 'expense' "
-            "  AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra") " "
-            "  GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 7)"
-            ") sub",
-            p);
-    } else {
-        const char* p[] = {uid_str, uid_str, uid_str, NULL};
-        burn_res = csilk_db_query_param_json(
-            ctx->pool,
-            "SELECT AVG(monthly_sum) as avg_burn FROM ("
-            "  SELECT SUM(de.amount) as monthly_sum FROM daily_expenses de "
-            "  LEFT JOIN assets _ra ON de.asset_id = _ra.id "
-            "  WHERE de.user_id = ? AND de.expense_type = 'expense' "
-            "  AND " MF_RBAC_ASSET_UNMASKED_SQL(
-                "_ra") " "
-                       "  GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 7)"
-                       ") sub",
-            p);
-    }
-    double avg_monthly_burn = 0.0;
-    if (burn_res && csilk_json_array_size(burn_res) > 0) {
-        avg_monthly_burn = db_get_num(csilk_json_array_get(burn_res, 0), "avg_burn");
-    }
-    if (burn_res) {
-        csilk_json_free(burn_res);
-    }
+    double avg_monthly_burn = mf_ai_repo_avg_monthly_burn_ledger(ctx->pool, ctx->user_id, ledger_id);
 
     double runway_months = (avg_monthly_burn > 0.0) ? (liquid_cash / avg_monthly_burn)
                                                     : (liquid_cash > 0.0 ? 12.0 : 0.0);

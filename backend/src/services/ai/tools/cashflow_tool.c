@@ -117,41 +117,7 @@ exec_get_exchange_rate(const ai_tool_t*         tool,
     }
 
     if (!found && ctx && ctx->pool) {
-        const char*   p[] = {base, target, NULL};
-        csilk_json_t* q =
-            csilk_db_query_param_json(ctx->pool,
-                                      "SELECT rate FROM exchange_rates WHERE base_currency=? AND "
-                                      "target_currency=? ORDER BY id DESC LIMIT 1",
-                                      p);
-        if (q && csilk_json_array_size(q) > 0) {
-            double db_r = db_get_num(csilk_json_array_get(q, 0), "rate");
-            if (db_r > 0.0) {
-                rate = db_r;
-                found = true;
-            }
-        }
-        if (q) {
-            csilk_json_free(q);
-        }
-
-        if (!found) {
-            const char*   p_inv[] = {target, base, NULL};
-            csilk_json_t* q_inv = csilk_db_query_param_json(
-                ctx->pool,
-                "SELECT rate FROM exchange_rates WHERE base_currency=? AND "
-                "target_currency=? ORDER BY id DESC LIMIT 1",
-                p_inv);
-            if (q_inv && csilk_json_array_size(q_inv) > 0) {
-                double inv_r = db_get_num(csilk_json_array_get(q_inv, 0), "rate");
-                if (inv_r > 0.0) {
-                    rate = 1.0 / inv_r;
-                    found = true;
-                }
-            }
-            if (q_inv) {
-                csilk_json_free(q_inv);
-            }
-        }
+        found = mf_ai_repo_exchange_rate_lookup(ctx->pool, base, target, &rate);
     }
 
     if (!found) {

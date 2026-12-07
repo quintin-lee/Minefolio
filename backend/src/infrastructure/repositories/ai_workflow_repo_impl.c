@@ -484,3 +484,118 @@ mf_ai_repo_monthly_tx_inflows(void*       pool,
 {
     return mf_ai_repo_monthly_tx_inflows_ledger(pool, user_id, 0, month_pattern, out_total, out_count);
 }
+
+bool
+mf_ai_repo_exchange_rate_lookup(void* pool, const char* base, const char* target, double* out_rate)
+{
+    if (!pool || !base || !base[0] || !target || !target[0] || !out_rate) {
+        return false;
+    }
+    const char*   p[] = {base, target, NULL};
+    csilk_json_t* q = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "SELECT rate FROM exchange_rates WHERE base_currency=? AND target_currency=? "
+        "ORDER BY id DESC LIMIT 1",
+        p);
+    if (q && csilk_json_array_size(q) > 0) {
+        double db_r = db_get_num(csilk_json_array_get(q, 0), "rate");
+        if (db_r > 0.0) {
+            *out_rate = db_r;
+            csilk_json_free(q);
+            return true;
+        }
+    }
+    if (q) {
+        csilk_json_free(q);
+    }
+
+    const char*   p_inv[] = {target, base, NULL};
+    csilk_json_t* q_inv = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "SELECT rate FROM exchange_rates WHERE base_currency=? AND target_currency=? "
+        "ORDER BY id DESC LIMIT 1",
+        p_inv);
+    if (q_inv && csilk_json_array_size(q_inv) > 0) {
+        double inv_r = db_get_num(csilk_json_array_get(q_inv, 0), "rate");
+        if (inv_r > 0.0) {
+            *out_rate = 1.0 / inv_r;
+            csilk_json_free(q_inv);
+            return true;
+        }
+    }
+    if (q_inv) {
+        csilk_json_free(q_inv);
+    }
+    return false;
+}
+
+csilk_json_t*
+mf_ai_repo_news_reports_query(
+    void* pool, int64_t user_id, int64_t ledger_id, const char* date_str, int64_t days)
+{
+    if (!pool || user_id <= 0) {
+        return NULL;
+    }
+    char uid_str[32], lid_str[32];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
+
+    if (date_str && date_str[0]) {
+        return csilk_db_query_param_json(
+            (csilk_db_pool_t*)pool,
+            "SELECT report_date, title, analysis, status, error_msg, model_used, "
+            "       created_at FROM ai_news_reports "
+            "WHERE user_id=? AND (? <= 0 OR ledger_id=?) AND report_date=? LIMIT 1",
+            (const char*[]){uid_str, lid_str, lid_str, date_str, NULL});
+    }
+
+    int  lim = clamp_limit((int)days, 1, 30, 1);
+    char sql[512];
+    snprintf(sql,
+             sizeof(sql),
+             "SELECT report_date, title, analysis, status, error_msg, model_used, "
+             "       created_at FROM ai_news_reports "
+             "WHERE user_id=? AND (? <= 0 OR ledger_id=?) AND status IN ('done','error') "
+             "ORDER BY report_date DESC LIMIT %d",
+             lim);
+    return csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool, sql, (const char*[]){uid_str, lid_str, lid_str, NULL});
+}
+
+csilk_json_t*
+mf_ai_repo_monthly_cashflow_trend(void* pool, int64_t user_id, int64_t ledger_id, int limit)
+{
+    if (!pool || user_id <= 0) {
+        return NULL;
+    }
+    int  lim = clamp_limit(limit, 1, 24, 6);
+    char uid_str[32], lid_str[32], lim_str[16];
+    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    snprintf(lim_str, sizeof(lim_str), "%d", lim);
+
+    if (ledger_id > 0) {
+        snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
+        const char* p[] = {lid_str, uid_str, uid_str, uid_str, uid_str, uid_str, lim_str, NULL};
+        return csilk_db_query_param_json(
+            (csilk_db_pool_t*)pool,
+            "SELECT substr(CAST(de.expense_date AS TEXT), 1, 7) as month, "
+            "       SUM(CASE WHEN de.expense_type='income' THEN de.amount ELSE 0 END) as income, "
+            "       SUM(CASE WHEN de.expense_type='expense' THEN de.amount ELSE 0 END) as expense "
+            "FROM daily_expenses de LEFT JOIN assets _ra ON de.asset_id = _ra.id "
+            "WHERE " MF_LEDGER_SHARED_ACCESS_SQL("de") " AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra") " "
+            "GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 7) "
+            "ORDER BY month DESC LIMIT ?",
+            p);
+    }
+    const char* p[] = {uid_str, uid_str, uid_str, lim_str, NULL};
+    return csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "SELECT substr(CAST(de.expense_date AS TEXT), 1, 7) as month, "
+        "       SUM(CASE WHEN de.expense_type='income' THEN de.amount ELSE 0 END) as income, "
+        "       SUM(CASE WHEN de.expense_type='expense' THEN de.amount ELSE 0 END) as expense "
+        "FROM daily_expenses de LEFT JOIN assets _ra ON de.asset_id = _ra.id "
+        "WHERE de.user_id=? AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra") " "
+        "GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 7) "
+        "ORDER BY month DESC LIMIT ?",
+        p);
+}

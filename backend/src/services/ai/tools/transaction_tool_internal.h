@@ -77,40 +77,10 @@ exec_get_expense_trend(const ai_tool_t*         tool,
         }
     }
 
-    int64_t ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
-    int     sql_lim = (months < 24) ? (months + 1) : 24;
-    char    uid_str[32], lid_str[32], lim_str[16];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)ctx->user_id);
-    snprintf(lim_str, sizeof(lim_str), "%d", sql_lim);
-
-    csilk_json_t* trend = NULL;
-    if (ledger_id > 0) {
-        snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-        const char* p[] = {lid_str, uid_str, uid_str, uid_str, uid_str, uid_str, lim_str, NULL};
-        trend = csilk_db_query_param_json(
-            ctx->pool,
-            "SELECT substr(CAST(de.expense_date AS TEXT), 1, 7) as month, "
-            "       SUM(CASE WHEN de.expense_type='income' THEN de.amount ELSE 0 END) as income, "
-            "       SUM(CASE WHEN de.expense_type='expense' THEN de.amount ELSE 0 END) as expense "
-            "FROM daily_expenses de LEFT JOIN assets _ra ON de.asset_id = _ra.id "
-            "WHERE " MF_LEDGER_SHARED_ACCESS_SQL("de") " AND " MF_RBAC_ASSET_UNMASKED_SQL("_ra") " "
-            "GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 7) "
-            "ORDER BY month DESC LIMIT ?",
-            p);
-    } else {
-        const char* p[] = {uid_str, uid_str, uid_str, lim_str, NULL};
-        trend = csilk_db_query_param_json(
-            ctx->pool,
-            "SELECT substr(CAST(de.expense_date AS TEXT), 1, 7) as month, "
-            "       SUM(CASE WHEN de.expense_type='income' THEN de.amount ELSE 0 END) as income, "
-            "       SUM(CASE WHEN de.expense_type='expense' THEN de.amount ELSE 0 END) as expense "
-            "FROM daily_expenses de LEFT JOIN assets _ra ON de.asset_id = _ra.id "
-            "WHERE de.user_id=? AND " MF_RBAC_ASSET_UNMASKED_SQL(
-                "_ra") " "
-                       "GROUP BY substr(CAST(de.expense_date AS TEXT), 1, 7) "
-                       "ORDER BY month DESC LIMIT ?",
-            p);
-    }
+    int64_t       ledger_id = ai_tool_resolve_ledger_id(ctx, args, false);
+    int           sql_lim = (months < 24) ? (months + 1) : 24;
+    csilk_json_t* trend =
+        mf_ai_repo_monthly_cashflow_trend(ctx->pool, ctx->user_id, ledger_id, sql_lim);
 
     if (ai_tool_effective_privacy_mode(ctx) == AI_PRIVACY_RATIO_ONLY) {
         csilk_json_t* ratio_trend = csilk_json_array();
