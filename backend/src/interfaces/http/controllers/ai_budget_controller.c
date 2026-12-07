@@ -1,9 +1,6 @@
 #include "interfaces/http/controllers/ai_memory_controller_internal.h"
+#include "application/budget/usecases.h"
 #include "common/ledger_utils.h"
-#include "domain/category/repository.h"
-#include "infrastructure/repositories/budget_repo_impl.h"
-#include "services/ai/memory/user_memory.h"
-#include <math.h>
 #include <string.h>
 
 void
@@ -18,7 +15,7 @@ api_budgets_list_handler(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* list = mf_budget_repo_list(db_get_pool(), user_id, ledger_id);
+    csilk_json_t* list = budget_usecase_list(db_get_pool(), user_id, ledger_id);
     csilk_json_t* resp = csilk_json_object();
     csilk_json_add_number(resp, "ledger_id", (double)ledger_id);
     csilk_json_add_array(resp, "budgets", list ? list : csilk_json_array());
@@ -55,49 +52,35 @@ api_budgets_upsert_handler(csilk_ctx_t* c)
         ledger_id = body_lid;
     }
 
-    int64_t     category_id = db_get_int(body, "category_id");
-    double      monthly_limit = db_get_num(body, "monthly_limit");
-    double      threshold = csilk_json_get(body, "alert_threshold_pct")
-                                ? db_get_num(body, "alert_threshold_pct")
-                                : 80.0;
-    const char* note = csilk_json_get_string(body, "note");
-
-    if (category_id < 0) {
-        csilk_json_free(body);
-        respond_bad_request(c, "category_id 不能为负数");
-        return;
-    }
-    if (!isfinite(monthly_limit) || monthly_limit <= 0.0) {
-        csilk_json_free(body);
-        respond_bad_request(c, "monthly_limit 必须大于 0");
-        return;
-    }
-    if (category_id > 0 &&
-        mf_category_repo_exists(db_get_pool(), user_id, ledger_id, category_id) <= 0) {
-        csilk_json_free(body);
-        respond_error(c, 1003, "指定分类不存在");
-        return;
+    budget_upsert_cmd_t cmd = {
+        .user_id = user_id,
+        .ledger_id = ledger_id,
+        .category_id = db_get_int(body, "category_id"),
+    };
+    (void)db_get_decimal_str(body, "monthly_limit", cmd.monthly_limit_str, sizeof(cmd.monthly_limit_str));
+    if (csilk_json_get(body, "alert_threshold_pct")) {
+        (void)db_get_decimal_str(body,
+                                 "alert_threshold_pct",
+                                 cmd.alert_threshold_pct_str,
+                                 sizeof(cmd.alert_threshold_pct_str));
+    } else {
+        snprintf(cmd.alert_threshold_pct_str, sizeof(cmd.alert_threshold_pct_str), "80");
     }
 
-    char clean_note[256];
-    ai_user_memory_sanitize_text(note ? note : "", clean_note, sizeof(clean_note));
+    char        note_buf[512] = {0};
+    const char* raw_note = csilk_json_get_string(body, "note");
+    if (raw_note && raw_note[0]) {
+        snprintf(note_buf, sizeof(note_buf), "%s", raw_note);
+    }
+    cmd.note = note_buf;
     csilk_json_free(body);
 
-    int64_t out_id = 0;
-    if (mf_budget_repo_upsert(db_get_pool(),
-                              user_id,
-                              ledger_id,
-                              category_id,
-                              monthly_limit,
-                              threshold,
-                              clean_note,
-                              &out_id) != 0 ||
-        out_id <= 0) {
-        respond_error(c, 500, "保存预算失败");
+    csilk_json_t*           saved = NULL;
+    budget_usecase_result_t ures = {0};
+    if (budget_usecase_upsert(db_get_pool(), &cmd, &saved, &ures) != 0) {
+        mf_ai_mem_respond_usecase_err(c, ures.code, ures.message);
         return;
     }
-
-    csilk_json_t* saved = mf_budget_repo_get_by_id(db_get_pool(), user_id, out_id);
     respond_ok(c, saved ? saved : csilk_json_object());
 }
 
@@ -114,25 +97,13 @@ api_budgets_delete_handler(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* cur = mf_budget_repo_get_by_id(db_get_pool(), user_id, budget_id);
-    if (!cur) {
-        respond_error(c, 1003, "预算条目不存在或无权限");
-        return;
-    }
-    int64_t b_lid = db_get_int(cur, "ledger_id");
-    csilk_json_free(cur);
-
-    if (b_lid > 0) {
-        char role[32] = {0};
-        if (!ledger_get_user_role(db_get_pool(), b_lid, user_id, role, sizeof(role)) ||
-            (strcmp(role, "owner") != 0 && strcmp(role, "editor") != 0)) {
-            respond_error(c, 1004, "Forbidden: editor permission required");
-            return;
-        }
-    }
-
-    if (mf_budget_repo_delete_by_id(db_get_pool(), user_id, budget_id) != 0) {
-        respond_error(c, 1003, "预算条目不存在或无权限");
+    budget_delete_cmd_t cmd = {
+        .user_id = user_id,
+        .budget_id = budget_id,
+    };
+    budget_usecase_result_t ures = {0};
+    if (budget_usecase_delete(db_get_pool(), &cmd, &ures) != 0) {
+        mf_ai_mem_respond_usecase_err(c, ures.code, ures.message);
         return;
     }
     csilk_json_t* resp = csilk_json_object();

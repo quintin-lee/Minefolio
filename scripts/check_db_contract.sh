@@ -68,5 +68,26 @@ for dir in "$ROOT_DIR/backend/src/interfaces/http/controllers" "$ROOT_DIR/backen
   fi
 done
 
+# Enforce controller -> application layering (controllers must never include infrastructure repositories)
+CTRL_DIR="$ROOT_DIR/backend/src/interfaces/http/controllers"
+if [ -d "$CTRL_DIR" ]; then
+  CTRL_REPO_MATCHES=$(grep -rnE '#include\s+"infrastructure/repositories/' "$CTRL_DIR" 2>/dev/null || true)
+  if [ -n "$CTRL_REPO_MATCHES" ]; then
+    echo "❌ Forbidden direct repository include in controller (route via application/* usecases):"
+    echo "$CTRL_REPO_MATCHES"
+    exit 1
+  fi
+fi
+
+# Enforce ADR-006: ban mf_sql_bind_f64 in repositories
+if [ -d "$REPO_DIR" ]; then
+  F64_BIND_MATCHES=$(grep -rn 'mf_sql_bind_f64' "$REPO_DIR" 2>/dev/null || true)
+  if [ -n "$F64_BIND_MATCHES" ]; then
+    echo "❌ Forbidden mf_sql_bind_f64 call in repositories (ADR-006 requires string/decimal bindings):"
+    echo "$F64_BIND_MATCHES"
+    exit 1
+  fi
+fi
+
 echo "✅ DB JSON stringification and unified SQL builder contract checks passed."
 exit 0
