@@ -110,6 +110,15 @@ function applyTombstonesForTable(
   }
 }
 
+function extractErrorCode(err: unknown): number {
+  if (!err || typeof err !== 'object') return 0
+  const resp = (err as { response?: unknown }).response
+  if (!resp || typeof resp !== 'object') return 0
+  const data = (resp as { data?: unknown }).data
+  if (!data || typeof data !== 'object') return 0
+  return Number((data as { code?: unknown }).code || 0)
+}
+
 export async function pullRemoteTables(ctx: PullRemoteContext): Promise<boolean> {
   const pinnedLedgerId = ctx.getActiveLedgerId()
   const listConfig =
@@ -153,9 +162,9 @@ export async function pullRemoteTables(ctx: PullRemoteContext): Promise<boolean>
           tombstonesByTable.set(item.table_name, list)
         }
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (!ctx.isEpochCurrent()) return false
-      const code = Number(err?.response?.data?.code || 0)
+      const code = extractErrorCode(err)
       if (code === AUTH_FAIL_CODE) {
         throw err
       }
@@ -185,20 +194,31 @@ export async function pullRemoteTables(ctx: PullRemoteContext): Promise<boolean>
       let completedAllPages = false
 
       while (true) {
-        const params: Record<string, any> = { page, page_size: pageSize }
+        const params: Record<string, unknown> = { page, page_size: pageSize }
         if (table === 'accounts') {
           params.include_archived = 1
         }
         if (incremental && since) {
           params.updated_since = since
         }
-        const res: any = listConfig ? await api.list(params, listConfig) : await api.list(params)
+        const res: unknown = listConfig
+          ? await api.list(params, listConfig)
+          : await api.list(params)
         if (!ctx.isEpochCurrent()) return false
         if (ctx.getActiveLedgerId() !== pinnedLedgerId) {
           ctx.markPendingResync()
           return false
         }
-        const rawRows = (res?.list ?? (Array.isArray(res) ? res : [])) as any[]
+        const resObj =
+          res && typeof res === 'object' && !Array.isArray(res)
+            ? (res as Record<string, unknown>)
+            : null
+        const rawRows: Record<string, unknown>[] = Array.isArray(resObj?.list)
+          ? (resObj.list as Record<string, unknown>[])
+          : Array.isArray(res)
+            ? (res as Record<string, unknown>[])
+            : []
+        const resTotal = typeof resObj?.total === 'number' ? resObj.total : undefined
         const remoteRows = table === 'categories' ? flattenCategoryTree(rawRows) : rawRows
 
         for (const remote of remoteRows) {
@@ -206,7 +226,9 @@ export async function pullRemoteTables(ctx: PullRemoteContext): Promise<boolean>
           if (remote?.ledger_id !== undefined && remote?.ledger_id !== null) {
             seenLedgerIds.add(Number(remote.ledger_id))
           }
-          const localRow = rowsFrom(query(`SELECT * FROM ${table} WHERE id = ?`, [remote.id]))[0]
+          const localRow = rowsFrom(
+            query(`SELECT * FROM ${table} WHERE id = ?`, [Number(remote.id)]),
+          )[0]
           const localUpdated = parseSyncTimestamp(localRow?.updated_at)
           const remoteUpdated = parseSyncTimestamp(remote.updated_at)
           if (remote?.id !== undefined && remote?.id !== null) {
@@ -215,12 +237,12 @@ export async function pullRemoteTables(ctx: PullRemoteContext): Promise<boolean>
           const pendingItem = rowsFrom(
             query(
               'SELECT id FROM sync_queue WHERE table_name = ? AND record_id = ? AND synced = 0',
-              [table, remote.id],
+              [table, Number(remote.id)],
             ),
           )[0]
           if (pendingItem) {
             // 本地有未推送变更 → 冲突，保留本地行与 payload，填充远端版本
-            ctx.markConflict(Number(pendingItem.id), remote as Record<string, unknown>)
+            ctx.markConflict(Number(pendingItem.id), remote)
             continue
           }
           if (!localRow || remoteUpdated >= localUpdated) {
@@ -240,7 +262,7 @@ export async function pullRemoteTables(ctx: PullRemoteContext): Promise<boolean>
           rawRows.length === 0 ||
           Array.isArray(res) ||
           rawRows.length < pageSize ||
-          (res?.total !== undefined && page * pageSize >= res.total)
+          (resTotal !== undefined && page * pageSize >= resTotal)
         ) {
           completedAllPages = true
           break
@@ -272,9 +294,9 @@ export async function pullRemoteTables(ctx: PullRemoteContext): Promise<boolean>
           )
         }
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (!ctx.isEpochCurrent()) return false
-      const code = Number(err?.response?.data?.code || 0)
+      const code = extractErrorCode(err)
       if (code === AUTH_FAIL_CODE) {
         throw err
       }

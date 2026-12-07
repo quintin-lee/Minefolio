@@ -40,15 +40,42 @@ import {
 export { parseSyncTimestamp }
 export type { PushError, RemapHandlers, SyncApi, SyncOperation, SyncStateSnapshot, SyncTableDef }
 
-// 各 API 模块的 create/update 入参是具体 Input 类型，运行时接收宽松 payload；
-// 这里保持 any 映射，避免把具体 DTO 类型强行收窄成 SyncApi 造成类型不兼容。
-const API_BY_TABLE: Record<string, any> = {
-  accounts: accountsApi,
-  categories: categoriesApi,
-  tags: tagsApi,
-  assets: assetsApi,
-  transactions: transactionsApi,
-  daily_expenses: dailyExpensesApi,
+function extractSyncHttpError(err: unknown): {
+  code: number
+  status: number
+  message: string
+  remotePayload?: Record<string, unknown>
+} {
+  const errObj = err && typeof err === 'object' ? (err as Record<string, unknown>) : null
+  const resp =
+    errObj?.response && typeof errObj.response === 'object'
+      ? (errObj.response as Record<string, unknown>)
+      : null
+  const data =
+    resp?.data && typeof resp.data === 'object' ? (resp.data as Record<string, unknown>) : null
+  const nestedData =
+    data?.data && typeof data.data === 'object' ? (data.data as Record<string, unknown>) : null
+  const remoteRaw = nestedData?.remote_payload ?? data?.remote_payload
+  return {
+    code: Number(data?.code || 0),
+    status: Number(resp?.status || 0),
+    message: String(data?.message || errObj?.message || '离线数据同步失败'),
+    remotePayload:
+      remoteRaw && typeof remoteRaw === 'object'
+        ? (remoteRaw as Record<string, unknown>)
+        : undefined,
+  }
+}
+
+// 各 API 模块的 create/update 入参是具体 Input 类型，运行时接收宽松 Record 载荷，
+// 在引擎边界统一适配为 SyncApi 契约。
+const API_BY_TABLE: Record<string, SyncApi> = {
+  accounts: accountsApi as unknown as SyncApi,
+  categories: categoriesApi as unknown as SyncApi,
+  tags: tagsApi as unknown as SyncApi,
+  assets: assetsApi as unknown as SyncApi,
+  transactions: transactionsApi as unknown as SyncApi,
+  daily_expenses: dailyExpensesApi as unknown as SyncApi,
 }
 
 export class SyncEngine {
@@ -155,10 +182,10 @@ export class SyncEngine {
     // 清理历史遗留的已同步队列行，释放离线库空间
     run('DELETE FROM sync_queue WHERE synced = 1')
     const res = query("SELECT value FROM sync_meta WHERE key = 'last_sync_at'")
-    const value = (res as any)?.[0]?.values?.[0]?.[0]
+    const value = rowsFrom(res)[0]?.value
     if (typeof value === 'string') this.lastSyncAt = value
     const ledgerRes = query("SELECT value FROM sync_meta WHERE key = 'last_sync_ledger_id'")
-    const ledgerRaw = (ledgerRes as any)?.[0]?.values?.[0]?.[0]
+    const ledgerRaw = rowsFrom(ledgerRes)[0]?.value
     if (ledgerRaw !== undefined && ledgerRaw !== null && ledgerRaw !== '') {
       const parsedLedger = Number(ledgerRaw)
       if (!Number.isNaN(parsedLedger)) this.lastSyncLedgerId = parsedLedger
@@ -236,10 +263,7 @@ export class SyncEngine {
     }
     const queuePayload: Record<string, unknown> = { ...payload }
     const activeLedger = Number(
-      ledgerId ??
-        (payload as any)?.ledger_id ??
-        localStorage.getItem('minefolio_active_ledger_id') ??
-        0,
+      ledgerId ?? payload.ledger_id ?? localStorage.getItem('minefolio_active_ledger_id') ?? 0,
     )
     if (queuePayload.ledger_id === undefined && activeLedger > 0) {
       queuePayload.ledger_id = activeLedger
@@ -370,12 +394,19 @@ export class SyncEngine {
       try {
         let effectiveId = recordId
         if (operation === 'create') {
-          const res: any = config
+          const res: unknown = config
             ? await def.api.create(payload, config)
             : await def.api.create(payload)
           if (epoch !== this.syncEpoch) return pushedInCycle
-          const newId = res?.id ?? (typeof res === 'number' ? res : null)
-          if (newId) effectiveId = Number(newId)
+          const rawId =
+            typeof res === 'number'
+              ? res
+              : res && typeof res === 'object' && 'id' in res
+                ? (res as { id?: unknown }).id
+                : null
+          const newId =
+            typeof rawId === 'number' || typeof rawId === 'string' ? Number(rawId) : null
+          if (newId) effectiveId = newId
           if (newId && newId !== recordId) {
             this.applyCreatedIdRemap(item.table_name, item.id, recordId, newId)
           }
@@ -397,10 +428,9 @@ export class SyncEngine {
           }
           set.add(effectiveId)
         }
-      } catch (e: any) {
+      } catch (e: unknown) {
         if (epoch !== this.syncEpoch) return pushedInCycle
-        const code = Number(e?.response?.data?.code || 0)
-        const status = Number(e?.response?.status || 0)
+        const { code, status, message, remotePayload } = extractSyncHttpError(e)
         if (code === AUTH_FAIL_CODE) {
           throw e
         }
@@ -414,19 +444,12 @@ export class SyncEngine {
             status !== 422 &&
             status !== 429)
         ) {
-          const remoteConflictPayload =
-            e?.response?.data?.data?.remote_payload ?? e?.response?.data?.remote_payload
-          const remoteRecord =
-            remoteConflictPayload && typeof remoteConflictPayload === 'object'
-              ? (remoteConflictPayload as Record<string, unknown>)
-              : undefined
-          this.markConflict(item.id, remoteRecord)
+          this.markConflict(item.id, remotePayload)
           if (operation === 'create') {
             this.markDependentQueueConflicts(item.table_name, recordId, item.id)
           }
         } else if (VALIDATION_CODES.has(code) || status === 400 || status === 422) {
           // 校验/权限类永久失败：放弃队列项，记录错误供设置页提示；create 失败一并清理本地占位行，并将依赖该临时 ID 的后续项标为冲突以防级联丢失
-          const message = String(e?.response?.data?.message || e?.message || '离线数据同步失败')
           if (operation === 'create') {
             this.markDependentQueueConflicts(item.table_name, recordId, item.id)
             if (item.table_name === 'daily_expenses') {
@@ -499,10 +522,10 @@ export class SyncEngine {
         }
         break
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       if (epoch !== this.syncEpoch) return
       // 网络/超时静默；鉴权失效统一由 syncNow 触发 handler（pushLocal / pullRemote 遇 1001 均直接抛出）
-      const code = Number(e?.response?.data?.code || 0)
+      const { code } = extractSyncHttpError(e)
       if (code === AUTH_FAIL_CODE) this.authFailHandler?.()
     } finally {
       if (epoch === this.syncEpoch) {

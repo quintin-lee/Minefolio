@@ -91,6 +91,7 @@ export default [
       'src/types/**/*.ts',
       'src/db/**/*.ts',
       'src/stores/**/*.ts',
+      'src/sync/**/*.ts',
       'src/utils/**/*.ts',
     ],
     rules: {

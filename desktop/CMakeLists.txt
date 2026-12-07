@@ -16,7 +16,7 @@ target_compile_options(minefolio_desktop_env PRIVATE
     -Wall -Wextra -Wno-unused-parameter
     -fstack-protector-strong -Wformat -Wformat-security
 )
-target_link_libraries(minefolio_desktop_env PUBLIC crypto)
+target_link_libraries(minefolio_desktop_env PUBLIC OpenSSL::Crypto)
 
 add_executable(minefolio-desktop
     src/main.c
@@ -44,6 +44,12 @@ target_compile_options(minefolio-desktop PRIVATE
 )
 if(UNIX AND NOT APPLE)
     target_link_options(minefolio-desktop PRIVATE -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack)
+    if(OPENSSL_USE_STATIC_LIBS)
+        target_link_options(minefolio-desktop PRIVATE
+            -Wl,--exclude-libs,libssl.a
+            -Wl,--exclude-libs,libcrypto.a
+        )
+    endif()
 endif()
 target_link_libraries(minefolio-desktop PRIVATE
     minefolio_desktop_env

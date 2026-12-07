@@ -30,6 +30,7 @@ Options:
 Environment:
   MINEFOLIO_DESKTOP_BUILD_DIR  CMake build directory (default: backend/build-desktop)
   MINEFOLIO_BUILD_TYPE         CMake build type (default: Release)
+  MINEFOLIO_STATIC_OPENSSL     Static link OpenSSL: auto (default), 1, or 0
   APPIMAGETOOL                 Path to appimagetool executable (optional)
 EOF
 }
@@ -82,12 +83,46 @@ if [ ! -f "$ROOT_DIR/frontend/dist/index.html" ]; then
   exit 1
 fi
 
+detect_static_openssl() {
+  local mode="${MINEFOLIO_STATIC_OPENSSL:-auto}"
+  case "$mode" in
+    1|ON|on|TRUE|true|yes) return 0 ;;
+    0|OFF|off|FALSE|false|no) return 1 ;;
+  esac
+
+  local dirs=()
+  if command -v pkg-config >/dev/null 2>&1; then
+    local pc_libdir
+    pc_libdir="$(pkg-config --variable=libdir openssl 2>/dev/null || true)"
+    [ -n "$pc_libdir" ] && dirs+=("$pc_libdir")
+  fi
+  dirs+=("/usr/lib/x86_64-linux-gnu" "/usr/lib64" "/usr/lib")
+
+  local d
+  for d in "${dirs[@]}"; do
+    if [ -f "$d/libssl.a" ] && [ -f "$d/libcrypto.a" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 if [ "$SKIP_BUILD" -eq 0 ]; then
   echo "[build-desktop] Configuring CMake ($BUILD_TYPE) in $BUILD_DIR..."
+  CMAKE_EXTRA_ARGS=()
+  if detect_static_openssl; then
+    echo "[build-desktop] Using static OpenSSL (libssl.a + libcrypto.a)"
+    CMAKE_EXTRA_ARGS+=(-DOPENSSL_USE_STATIC_LIBS=TRUE)
+  fi
   cmake -S "$ROOT_DIR/backend" -B "$BUILD_DIR" \
     -G "Unix Makefiles" \
     -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
-    -DMINEFOLIO_BUILD_DESKTOP=ON
+    -DMINEFOLIO_BUILD_DESKTOP=ON \
+    -DMINEFOLIO_ENABLE_POSTGRES=OFF \
+    -DMINEFOLIO_ENABLE_MYSQL=OFF \
+    -DMINEFOLIO_ENABLE_MONGODB=OFF \
+    -DMINEFOLIO_ENABLE_REDIS=OFF \
+    "${CMAKE_EXTRA_ARGS[@]}"
 
   echo "[build-desktop] Building minefolio-desktop ($BUILD_JOBS, cap $BUILD_MEM)..."
   if command -v run_mem_capped >/dev/null 2>&1; then
@@ -117,6 +152,22 @@ bundle_safe_libs() {
   local lib_dir="$2"
   mkdir -p "$lib_dir"
 
+  if ! command -v patchelf >/dev/null 2>&1; then
+    if [ "$BUILD_APPIMAGE" -eq 1 ]; then
+      echo "[build-desktop] ERROR: patchelf is required to build a portable AppImage." >&2
+      exit 1
+    fi
+    echo "[build-desktop] WARNING: patchelf not found; skipping RPATH rewrite for local AppDir." >&2
+  fi
+
+  local missing
+  missing="$(LC_ALL=C ldd "$bin_path" | grep 'not found' || true)"
+  if [ -n "$missing" ]; then
+    echo "[build-desktop] ERROR: unresolved shared libraries in $bin_path:" >&2
+    printf '%s\n' "$missing" >&2
+    exit 1
+  fi
+
   # Only bundle portable non-system application/framework libs; leave glibc,
   # GTK3, WebKitGTK 4.1, GL/Wayland/X11, libcurl, sqlite3, zlib on host.
   local lib_path base_name
@@ -125,22 +176,83 @@ bundle_safe_libs() {
     base_name="$(basename "$lib_path")"
     case "$base_name" in
       libuv.so*|libyaml-*.so*|libnghttp2.so*|libllhttp.so*|\
-      libayatana-appindicator3.so*|libayatana-ido3-*.so*|\
+      libayatana-appindicator3.so*|libayatana-indicator3.so*|libayatana-ido3-*.so*|\
       libdbusmenu-glib.so*|libdbusmenu-gtk3.so*|\
       libcrypto.so.*|libssl.so.*)
         cp -L "$lib_path" "$lib_dir/$base_name"
         chmod 0755 "$lib_dir/$base_name"
         ;;
     esac
-  done < <(ldd "$bin_path" | awk '/=> \// {print $3}')
+  done < <(LC_ALL=C ldd "$bin_path" | awk '/=> \// {print $3}')
 
   if command -v patchelf >/dev/null 2>&1; then
     patchelf --set-rpath '$ORIGIN/../lib' "$bin_path"
+    local so_file
     for so_file in "$lib_dir"/*.so*; do
       [ -f "$so_file" ] || continue
       patchelf --set-rpath '$ORIGIN' "$so_file" || true
     done
   fi
+}
+
+is_allowed_host_lib() {
+  case "$1" in
+    linux-vdso.so.*|ld-linux-*.so.*|\
+    libc.so.*|libm.so.*|libpthread.so.*|libdl.so.*|librt.so.*|\
+    libgcc_s.so.*|libresolv.so.*|libz.so.*|libzstd.so.*|libbrotli*.so.*|\
+    libcurl.so.*|libsqlite3.so.*|\
+    libgtk-3.so.*|libgdk-3.so.*|libgdk_pixbuf-2.0.so.*|\
+    libglib-2.0.so.*|libgobject-2.0.so.*|libgio-2.0.so.*|libgmodule-2.0.so.*|\
+    libpango-1.0.so.*|libpangocairo-1.0.so.*|libcairo.so.*|libcairo-gobject.so.*|\
+    libatk-1.0.so.*|libharfbuzz.so.*|libfontconfig.so.*|libfreetype.so.*|\
+    libX11.so.*|libXext.so.*|libXfixes.so.*|libXi.so.*|libXrender.so.*|\
+    libwayland-*.so.*|libepoxy.so.*|\
+    libwebkit2gtk-4.1.so.*|libjavascriptcoregtk-4.1.so.*|libsoup-3.0.so.*)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+audit_appdir_libs() {
+  local bin_path="$1"
+  local lib_dir="$2"
+
+  local target needed
+  for target in "$bin_path" "$lib_dir"/*.so*; do
+    [ -f "$target" ] || continue
+    local missing
+    missing="$(LC_ALL=C ldd "$target" | grep 'not found' || true)"
+    if [ -n "$missing" ]; then
+      echo "[build-desktop] ERROR: unresolved shared library in $target:" >&2
+      printf '%s\n' "$missing" >&2
+      exit 1
+    fi
+    while IFS= read -r needed; do
+      [ -n "$needed" ] || continue
+      case "$needed" in
+        libmysqlclient*|libmariadb*|libpq*|libhiredis*|libmongoc*|libbson*)
+          echo "[build-desktop] ERROR: forbidden database driver library '$needed' linked by $target" >&2
+          exit 1
+          ;;
+      esac
+      if [ -f "$lib_dir/$needed" ]; then
+        continue
+      fi
+      if ! is_allowed_host_lib "$needed"; then
+        echo "[build-desktop] ERROR: unbundled non-baseline library '$needed' required by $target" >&2
+        exit 1
+      fi
+    done < <(LC_ALL=C readelf -d "$target" | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p')
+  done
+
+  echo "[build-desktop] AppDir library audit passed."
+  echo "[build-desktop] Bundled libs in $lib_dir:"
+  ls -1 "$lib_dir" || true
+  echo "[build-desktop] Direct NEEDED of $bin_path:"
+  LC_ALL=C readelf -d "$bin_path" | sed -n 's/.*Shared library: \[\(.*\)\]/  \1/p'
 }
 
 stage_appdir() {
@@ -173,6 +285,7 @@ stage_appdir() {
   fi
 
   bundle_safe_libs "$APPDIR_PATH/usr/bin/minefolio-desktop" "$APPDIR_PATH/usr/lib"
+  audit_appdir_libs "$APPDIR_PATH/usr/bin/minefolio-desktop" "$APPDIR_PATH/usr/lib"
 
   cat > "$APPDIR_PATH/AppRun" <<'EOF'
 #!/usr/bin/env bash

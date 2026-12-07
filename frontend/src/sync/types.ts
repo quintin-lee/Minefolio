@@ -4,11 +4,15 @@
 
 export type SyncOperation = 'create' | 'update' | 'delete'
 
+export interface SyncRequestConfig {
+  headers?: Record<string, string>
+}
+
 export interface SyncApi {
-  create(payload: Record<string, unknown>, config?: any): Promise<any>
-  update(id: number, payload: Record<string, unknown>, config?: any): Promise<any>
-  delete(id: number, config?: any): Promise<any>
-  list(params?: any, config?: any): Promise<any>
+  create(payload: Record<string, unknown>, config?: SyncRequestConfig): Promise<unknown>
+  update(id: number, payload: Record<string, unknown>, config?: SyncRequestConfig): Promise<unknown>
+  delete(id: number, config?: SyncRequestConfig): Promise<unknown>
+  list(params?: Record<string, unknown>, config?: SyncRequestConfig): Promise<unknown>
 }
 
 export interface SyncTableDef {

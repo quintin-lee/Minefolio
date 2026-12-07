@@ -935,7 +935,13 @@ jobs:
       - name: Build Linux desktop & run unit tests
         run: |
           CC=gcc-14 CXX=g++-14 cmake -S backend -B backend/build-desktop \
-            -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DMINEFOLIO_BUILD_DESKTOP=ON
+            -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
+            -DMINEFOLIO_BUILD_DESKTOP=ON \
+            -DMINEFOLIO_ENABLE_POSTGRES=OFF \
+            -DMINEFOLIO_ENABLE_MYSQL=OFF \
+            -DMINEFOLIO_ENABLE_MONGODB=OFF \
+            -DMINEFOLIO_ENABLE_REDIS=OFF \
+            -DOPENSSL_USE_STATIC_LIBS=TRUE
           JOBS=$(($(nproc) / 2)); [ "$JOBS" -lt 1 ] && JOBS=1
           cmake --build backend/build-desktop --target minefolio-desktop test_desktop_env test_desktop_config --parallel "$JOBS"
           ctest --test-dir backend/build-desktop -R 'test_desktop_(env|config)' --output-on-failure

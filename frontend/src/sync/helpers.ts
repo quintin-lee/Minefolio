@@ -38,18 +38,19 @@ export function parseRemotePayload(raw: unknown): Record<string, unknown> | unde
 }
 
 /** 递归展平分类树，确保各级子分类进入本地 SQLite 且不被差异清理误删 */
-export function flattenCategoryTree(nodes: any[]): any[] {
-  const flat: any[] = []
+export function flattenCategoryTree(nodes: Record<string, unknown>[]): Record<string, unknown>[] {
+  const flat: Record<string, unknown>[] = []
   const visited = new Set<number>()
-  const visit = (items: any[]) => {
+  const visit = (items: unknown[]) => {
     for (const item of items) {
       if (!item || typeof item !== 'object') continue
-      if (item.id !== undefined && item.id !== null) {
-        const id = Number(item.id)
+      const row = item as Record<string, unknown>
+      if (row.id !== undefined && row.id !== null) {
+        const id = Number(row.id)
         if (visited.has(id)) continue
         visited.add(id)
       }
-      const { children, ...rest } = item
+      const { children, ...rest } = row
       flat.push(rest)
       if (Array.isArray(children) && children.length > 0) {
         visit(children)
@@ -73,16 +74,12 @@ export function syncLocalExpenseTags(expenseId: number, rawTags: unknown): void 
   if (!Array.isArray(tagList)) return
   run('DELETE FROM expense_tags WHERE expense_id = ?', [expenseId])
   for (const item of tagList) {
-    let tagId = typeof item === 'number' ? item : Number((item as any)?.id || 0)
-    if (
-      !(tagId > 0) &&
-      item &&
-      typeof item === 'object' &&
-      typeof (item as any).name === 'string'
-    ) {
+    const itemObj = item && typeof item === 'object' ? (item as Record<string, unknown>) : null
+    let tagId = typeof item === 'number' ? item : Number(itemObj?.id || 0)
+    if (!(tagId > 0) && itemObj && typeof itemObj.name === 'string') {
       const match = rowsFrom(
         query('SELECT id FROM tags WHERE name = ? AND __deleted = 0 LIMIT 1', [
-          String((item as any).name),
+          String(itemObj.name),
         ]),
       )[0]
       if (match?.id) tagId = Number(match.id)

@@ -111,7 +111,7 @@ export function remapTagRefs(oldId: number, newId: number, afterQueueId: number)
           changed = true
           return newId
         }
-        if (t && typeof t === 'object' && Number((t as any).id) === oldId) {
+        if (t && typeof t === 'object' && Number((t as Record<string, unknown>).id) === oldId) {
           changed = true
           return { ...(t as Record<string, unknown>), id: newId }
         }
@@ -186,7 +186,10 @@ export function findDependentQueueIds(
       }
       if (!fkMatch && Array.isArray(p.tags)) {
         fkMatch = p.tags.some(
-          (t: any) => Number(t) === failedTempId || Number(t?.id) === failedTempId,
+          (t: unknown) =>
+            Number(t) === failedTempId ||
+            (Boolean(t && typeof t === 'object') &&
+              Number((t as Record<string, unknown>).id) === failedTempId),
         )
       }
     }
