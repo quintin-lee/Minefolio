@@ -675,6 +675,9 @@ add_dependencies(test_core_repositories copy_assets)
 add_minefolio_unit_test(test_recurring_repo tests/unit/test_recurring_repo.c test_db_setup)
 add_dependencies(test_recurring_repo copy_assets)
 
+add_minefolio_unit_test(test_recurring_usecases tests/unit/test_recurring_usecases.c test_db_setup)
+add_dependencies(test_recurring_usecases copy_assets)
+
 add_minefolio_unit_test(test_migration_upgrade_path tests/unit/test_migration_upgrade_path.c)
 add_dependencies(test_migration_upgrade_path copy_assets)
 

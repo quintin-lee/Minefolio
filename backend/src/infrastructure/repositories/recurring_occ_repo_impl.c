@@ -363,6 +363,7 @@ recurring_repo_list_occurrences_paged(void*    pool,
                   "CAST(o.actual_amount AS TEXT) AS actual_amount, "
                   "o.status, COALESCE(o.expense_id, 0) AS expense_id, "
                   "COALESCE(o.transfer_id, 0) AS transfer_id, "
+                  "b.currency, "
                   "o.last_error, COALESCE(o.executed_at, '') AS executed_at, o.created_at ");
     mf_sql_append_clause(&qb, &from_where);
     mf_sql_append(&qb, " ORDER BY o.period_no DESC, o.id DESC LIMIT ? OFFSET ?");

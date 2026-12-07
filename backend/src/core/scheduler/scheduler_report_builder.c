@@ -5,6 +5,7 @@
 #include "core/scheduler/scheduler_engine_internal.h"
 #include "application/insight/usecases.h"
 #include "application/portfolio/usecases.h"
+#include "application/recurring/usecases.h"
 #include "application/report/usecases.h"
 #include "common/ledger_utils.h"
 #include "infrastructure/repositories/market_repo_impl.h"
@@ -597,6 +598,22 @@ mf_sched_build_builtin_result(void* pool, const char* handler, int64_t user_id,
         sb_appendf(out_md, md_cap, &off, "\n---\n*Minefolio 系统内置任务调度*");
         snprintf(out_summary, summary_cap,
                  "定投计划巡检完成 (今日到期: %d 笔, 待确认总计: %d 笔)", due_cnt, pending_cnt);
+    } else if (handler && strcmp(handler, "recurring_bill_tick") == 0) {
+        char today_str[16];
+        format_local_today(today_str, sizeof(today_str));
+        int created = 0, auto_posted = 0, failed = 0, shortfalls = 0;
+        recurring_usecase_run_daily_tick(
+            pool, today_str, &created, &auto_posted, &failed, &shortfalls);
+        snprintf(out_summary, summary_cap,
+                 "周期账单巡检完成 (新生成: %d, 自动入账: %d, 失败转待确认: %d, 余额预警: %d)",
+                 created, auto_posted, failed, shortfalls);
+        sb_appendf(out_md, md_cap, &off,
+                   "### 🧾 周期账单与还款每日巡检\n\n> **触发源**: %s | **执行时间**: %s\n\n"
+                   "- **新生成期次**: %d 笔\n- **自动入账**: %d 笔\n"
+                   "- **失败降级待确认**: %d 笔\n- **7日余额缺口预警**: %d 条\n\n"
+                   "---\n*Minefolio 系统内置任务调度*",
+                   trigger_reason ? trigger_reason : "cron_tick", now_str ? now_str : "",
+                   created, auto_posted, failed, shortfalls);
     } else if (handler && strcmp(handler, "ai_news_digest") == 0) {
         build_ai_news_digest_result(pool, trigger_reason, now_str, out_md, md_cap, out_summary,
                                     summary_cap);
