@@ -132,6 +132,7 @@ import { ref, reactive, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { cashflowApi } from '@/api/cashflow'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import { localToday, assetLabel } from '@/utils/format'
 import { maskAmountText } from '@/stores/display-settings'
 import { useResponsiveFormLabel } from '@/composables/useResponsiveFormLabel'
@@ -184,7 +185,7 @@ function open(sch?: CashflowSchedule) {
     form.flow_type = sch.flow_type || 'dividend'
     form.source_asset_id = sch.source_asset_id
     form.target_asset_id = sch.target_asset_id
-    form.frequency = (sch.frequency as any) || 'monthly'
+    form.frequency = (sch.frequency as typeof form.frequency) || 'monthly'
     form.start_date = sch.start_date
     form.end_date = sch.end_date || ''
     form.expected_amount = sch.expected_amount
@@ -219,8 +220,8 @@ async function handleSubmit() {
       }
       visible.value = false
       emit('success')
-    } catch (err: any) {
-      ElMessage.error(err?.message || '保存现金流计划失败')
+    } catch (err: unknown) {
+      ElMessage.error(extractErrorMessage(err, '保存现金流计划失败'))
     } finally {
       submitting.value = false
     }

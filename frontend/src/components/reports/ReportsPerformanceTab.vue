@@ -199,6 +199,7 @@ import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { Icon } from '@iconify/vue'
 import EmptyState from '@/components/EmptyState.vue'
 import echarts, { type ECharts } from '@/utils/echarts'
+import type { LineSeriesOption } from 'echarts/charts'
 import { resolveChartPalette, useChartThemeSync, withAlpha } from '@/utils/echarts-theme'
 import { formatCurrency, formatSigned, amountClass } from '@/utils/format'
 import { useCopilotStore } from '@/stores/copilot'
@@ -317,7 +318,7 @@ function renderCharts() {
   const hasBench = Boolean(bench.value.has_data)
 
   if (curveChart) {
-    const series: any[] = [
+    const series: LineSeriesOption[] = [
       {
         name: '我的组合',
         type: 'line',
@@ -363,7 +364,7 @@ function renderCharts() {
           borderColor: P.border,
           borderWidth: 1,
           textStyle: { color: P.textMain },
-          valueFormatter: (v: any) => `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(2)}%`,
+          valueFormatter: (v: unknown) => `${Number(v) > 0 ? '+' : ''}${Number(v).toFixed(2)}%`,
         },
         legend: {
           top: 4,
@@ -401,7 +402,7 @@ function renderCharts() {
           borderColor: P.border,
           borderWidth: 1,
           textStyle: { color: P.textMain },
-          valueFormatter: (v: any) => `${Number(v).toFixed(2)}%`,
+          valueFormatter: (v: unknown) => `${Number(v).toFixed(2)}%`,
         },
         grid: { left: 48, right: 20, top: 18, bottom: 24, containLabel: true },
         xAxis: {

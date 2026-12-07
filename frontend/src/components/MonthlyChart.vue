@@ -109,7 +109,7 @@ function updateChart() {
       borderWidth: 1,
       shadowColor: P.primaryLight,
       shadowBlur: 16,
-      valueFormatter: (v: any) => (masked ? '****' : String(v)),
+      valueFormatter: (v: unknown) => (masked ? '****' : String(v)),
     },
     legend: {
       data: ['收入', '支出'],

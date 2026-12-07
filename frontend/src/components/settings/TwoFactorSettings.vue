@@ -221,14 +221,19 @@ async function openTwoFactorSetup() {
         console.error('Failed to render 2FA QR code:', err)
       }
     }, 100)
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (isUnmounted) return
-    ElMessage.error(e?.response?.data?.message || t('settings.secretFetchFailed'))
+    ElMessage.error(getApiErrorMsg(e, t('settings.secretFetchFailed')))
   } finally {
     if (!isUnmounted) {
       twoFactorLoading.value = false
     }
   }
+}
+
+function getApiErrorMsg(err: unknown, fallback: string): string {
+  const msg = (err as { response?: { data?: { message?: unknown } } })?.response?.data?.message
+  return typeof msg === 'string' && msg ? msg : fallback
 }
 
 async function copySecret() {
@@ -256,8 +261,8 @@ async function confirmEnableTwoFactor() {
     backupCodes.value = res.backup_codes || []
     backupCodesVisible.value = true
     ElMessage.success(t('settings.twoFactorEnabledMsg'))
-  } catch (e: any) {
-    ElMessage.error(e?.response?.data?.message || t('settings.activationFailed'))
+  } catch (e: unknown) {
+    ElMessage.error(getApiErrorMsg(e, t('settings.activationFailed')))
   } finally {
     twoFactorLoading.value = false
   }
@@ -280,9 +285,9 @@ async function handleDisableTwoFactor() {
     await authApi.disable2Fa({ password_enc })
     twoFactorEnabled.value = false
     ElMessage.success(t('settings.twoFactorDisabled'))
-  } catch (e: any) {
+  } catch (e: unknown) {
     if (e !== 'cancel') {
-      ElMessage.error(e?.response?.data?.message || t('settings.disableFailed'))
+      ElMessage.error(getApiErrorMsg(e, t('settings.disableFailed')))
     }
   } finally {
     twoFactorLoading.value = false

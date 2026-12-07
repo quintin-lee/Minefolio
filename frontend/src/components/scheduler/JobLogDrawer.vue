@@ -104,7 +104,7 @@
 
           <el-table-column label="操作" width="70" fixed="right">
             <template #default="{ row }">
-              <el-button type="primary" link size="small" @click="previewLog(row as any)">
+              <el-button type="primary" link size="small" @click="previewLog(asJobLog(row))">
                 详情
               </el-button>
             </template>
@@ -208,6 +208,11 @@ function isAbortError(err: unknown): boolean {
   return e?.name === 'AbortError' || e?.name === 'CanceledError' || e?.code === 'ERR_CANCELED'
 }
 
+function getLogErrorMsg(err: unknown, fallback: string): string {
+  const msg = (err as { message?: unknown })?.message
+  return typeof msg === 'string' && msg ? msg : fallback
+}
+
 watch(visible, (val) => {
   if (!val) {
     reqSeq++
@@ -256,9 +261,9 @@ const fetchLogs = async () => {
     if (isUnmounted || seq !== reqSeq || controller.signal.aborted) return
     logs.value = res.items || []
     total.value = res.total || 0
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (isUnmounted || seq !== reqSeq || controller.signal.aborted || isAbortError(err)) return
-    ElMessage.error(err.message || '获取执行日志失败')
+    ElMessage.error(getLogErrorMsg(err, '获取执行日志失败'))
   } finally {
     if (activeAbortController === controller) {
       activeAbortController = null
@@ -268,6 +273,8 @@ const fetchLogs = async () => {
     }
   }
 }
+
+const asJobLog = (row: unknown): JobRunLog => row as JobRunLog
 
 const previewLog = (row: JobRunLog) => {
   selectedLog.value = row

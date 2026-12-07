@@ -72,7 +72,7 @@
       <el-form-item v-if="form.recordType !== 'transfer'" label="分类" prop="category_id">
         <el-cascader
           v-model="form.category_id"
-          :options="categoryOptions as any"
+          :options="categoryOptions as unknown as CascaderOption[]"
           :props="{
             checkStrictly: true,
             emitPath: false,
@@ -117,7 +117,8 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, watch, onMounted } from 'vue'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { ElMessage, type CascaderOption, type FormInstance, type FormRules } from 'element-plus'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import { assetsApi } from '@/api/assets'
 import { dailyExpensesApi } from '@/api/daily_expenses'
 import { transactionsApi } from '@/api/transactions'
@@ -248,8 +249,8 @@ async function handleSubmit() {
           : ['expenses', 'assets', 'reports'],
         'quick-record',
       )
-    } catch (err: any) {
-      ElMessage.error(err.message || '记账失败，请检查输入')
+    } catch (err: unknown) {
+      ElMessage.error(extractErrorMessage(err, '记账失败，请检查输入'))
     } finally {
       submitting.value = false
     }

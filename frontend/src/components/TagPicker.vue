@@ -67,12 +67,19 @@ const model = defineModel<PickedTag[]>({ default: () => [] })
 const input = ref('')
 const allTags = ref<PickedTag[]>([])
 
-function mapTags(rows: any[]): PickedTag[] {
+function mapTags(rows: unknown[]): PickedTag[] {
   return rows
-    .filter((t) => t && typeof t.name === 'string' && t.name.trim().length > 0)
+    .filter((t): t is { id?: unknown; name: string; color?: unknown } =>
+      Boolean(
+        t &&
+        typeof t === 'object' &&
+        typeof (t as { name?: unknown }).name === 'string' &&
+        (t as { name: string }).name.trim().length > 0,
+      ),
+    )
     .map((t) => ({
       id: Number(t.id),
-      name: String(t.name).trim(),
+      name: t.name.trim(),
       color: t.color ? String(t.color) : undefined,
     }))
 }

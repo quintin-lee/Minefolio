@@ -37,7 +37,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { Icon } from '@iconify/vue'
-import echarts, { type ECharts, type EChartsOption } from '@/utils/echarts'
+import echarts, { firstTooltipItem, type ECharts, type EChartsOption } from '@/utils/echarts'
 import { marketApi } from '@/api/market'
 import type { PriceHistoryItem } from '@/types'
 import { resolveChartPalette, useChartThemeSync, withAlpha } from '@/utils/echarts-theme'
@@ -107,10 +107,10 @@ function renderChart() {
       backgroundColor: P.surfaceCard,
       borderColor: P.border,
       textStyle: { color: P.textMain },
-      formatter: (params: any) => {
-        const p = params[0]
+      formatter: (params: unknown) => {
+        const p = firstTooltipItem(params)
         const valText = masked ? '****' : `${Number(p.value).toFixed(4)} ${props.currency || 'CNY'}`
-        return `${p.name}<br/><strong>净值/价格: ${valText}</strong>`
+        return `${p.name ?? ''}<br/><strong>净值/价格: ${valText}</strong>`
       },
     },
     grid: {

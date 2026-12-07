@@ -100,14 +100,15 @@ import AssetTrendLine from '@/components/AssetTrendLine.vue'
 import AssetBreakdownPie from '@/components/AssetBreakdownPie.vue'
 import { formatCurrency, amountClass, positiveAmountClass } from '@/utils/format'
 import { useCopilotStore } from '@/stores/copilot'
+import type { AssetBreakdown, AssetTrend } from '@/api/reports'
 
 const copilotStore = useCopilotStore()
 
 defineProps<{
   hasAssetData: boolean
   trendPeriod: string
-  assetTrend: any
-  assetBreakdown: any
+  assetTrend: AssetTrend | null
+  assetBreakdown: AssetBreakdown | null
   assetPieData: { category_name: string; value: number; pct: number }[]
 }>()
 

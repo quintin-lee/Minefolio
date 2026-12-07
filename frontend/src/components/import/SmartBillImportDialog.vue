@@ -181,6 +181,8 @@ import {
   type CustomColumnMapping,
   type ImportFormatId,
 } from '@/utils/importers'
+import type { UploadFile } from 'element-plus'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import CustomColumnMapper from './CustomColumnMapper.vue'
 import BillImportPreviewTable, { type RowOverride } from './BillImportPreviewTable.vue'
 
@@ -278,7 +280,7 @@ function closeDialog() {
   if (shouldNotify) emit('imported')
 }
 
-function handleFileChange(raw: any) {
+function handleFileChange(raw: UploadFile) {
   activeReader?.abort()
   activeReader = null
   const file = raw?.raw as File | undefined
@@ -375,8 +377,8 @@ async function runPreview() {
       default_category_id: defaultCategoryId.value,
       rows: buildCommitRows(),
     })
-  } catch (err: any) {
-    ElMessage.error(err?.message || '预览去重校验失败')
+  } catch (err: unknown) {
+    ElMessage.error(extractErrorMessage(err, '预览去重校验失败'))
   } finally {
     previewLoading.value = false
   }
@@ -420,8 +422,8 @@ async function handleCommit() {
       ElMessage.success(`成功导入 ${res.imported} 条记录`)
       emit('imported')
     }
-  } catch (err: any) {
-    ElMessage.error(err?.message || '提交导入失败')
+  } catch (err: unknown) {
+    ElMessage.error(extractErrorMessage(err, '提交导入失败'))
   } finally {
     committing.value = false
   }

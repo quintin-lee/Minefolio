@@ -37,7 +37,7 @@ function updateChart() {
       backgroundColor: P.surfaceCard,
       borderColor: P.border,
       textStyle: { color: P.textMain },
-      valueFormatter: (v: any) => (masked ? '****' : String(v)),
+      valueFormatter: (v: unknown) => (masked ? '****' : String(v)),
     },
     legend: { bottom: 0, textStyle: { color: P.textMuted } },
     grid: { left: 16, right: 16, top: 32, bottom: 48, containLabel: true },

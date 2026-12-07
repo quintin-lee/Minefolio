@@ -11,7 +11,7 @@
       <el-form-item label="分类" prop="category_id">
         <el-cascader
           :model-value="form._catPath"
-          :options="assetCategoryOptions as any"
+          :options="assetCategoryOptions as unknown as CascaderOption[]"
           :props="{ checkStrictly: true, value: 'id', label: 'name', children: 'children' }"
           placeholder="选择分类"
           style="width: 100%"
@@ -202,6 +202,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import type { CascaderOption, FormInstance, FormRules } from 'element-plus'
 import SymbolSelect from '@/components/SymbolSelect.vue'
 import { formatCurrency } from '@/utils/format'
 import { detectSuspiciousUnitCostInput, resolveTotalCostBasis } from '@/utils/investment-cost'
@@ -214,7 +215,7 @@ const props = defineProps<{
   editingId: number | null
   saving: boolean
   form: AssetFormState
-  rules: Record<string, any>
+  rules: FormRules
   assetCategoryOptions: CategoryCascaderNode[]
   accountOptions: Account[]
 }>()
@@ -222,12 +223,12 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:visible': [v: boolean]
   'update-field': [field: keyof AssetFormState, value: unknown]
-  'cat-change': [val: any]
+  'cat-change': [val: number[] | null | undefined]
   'select-symbol': [item: MarketSearchItem]
-  submit: [formEl: any]
+  submit: [formEl: FormInstance | undefined]
 }>()
 
-const formRef = ref()
+const formRef = ref<FormInstance>()
 
 const previewMarketValue = computed(() =>
   Number(((Number(props.form.quantity) || 0) * (Number(props.form.net_value) || 0)).toFixed(2)),
@@ -272,9 +273,10 @@ function convertUnitCostToTotal() {
   emit('update-field', 'cost_basis', suspiciousUnitCost.value.suggestedTotalCost)
 }
 
-function onCatSelect(val: any) {
-  emit('update-field', '_catPath', Array.isArray(val) ? val : [])
-  emit('cat-change', val)
+function onCatSelect(val: unknown) {
+  const path = Array.isArray(val) ? (val as number[]) : []
+  emit('update-field', '_catPath', path)
+  emit('cat-change', path.length ? path : null)
 }
 </script>
 

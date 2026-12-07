@@ -287,7 +287,7 @@ async function handleExportSingleSession(s: { id: number; title: string }) {
 
   try {
     const res = await getMessages(s.id, 1, 100)
-    const msgs = (res && (res as any).list) || []
+    const msgs = res?.list || []
     if (msgs.length === 0) {
       ElMessage.info('该会话暂无消息内容')
       return

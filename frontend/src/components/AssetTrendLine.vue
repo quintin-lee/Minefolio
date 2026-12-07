@@ -61,7 +61,7 @@ function update() {
       borderWidth: 1,
       shadowColor: P.primaryLight,
       shadowBlur: 16,
-      valueFormatter: (v: any) => (masked ? '****' : String(v)),
+      valueFormatter: (v: unknown) => (masked ? '****' : String(v)),
     },
     grid: { left: 50, right: 20, top: 40, bottom: 20, containLabel: true },
     xAxis: {

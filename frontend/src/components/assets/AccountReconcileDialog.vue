@@ -109,6 +109,7 @@ import { computed, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { accountsApi, type ReconcileAssetItem } from '@/api/accounts'
 import type { Account } from '@/types'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import { localToday } from '@/utils/format'
 
 interface EditableReconcileRow extends ReconcileAssetItem {
@@ -201,9 +202,9 @@ async function loadInitialSnapshot() {
       ...it,
       statement_input: it.statement_balance || it.book_balance,
     }))
-  } catch (err: any) {
+  } catch (err: unknown) {
     rows.value = []
-    loadError.value = err?.response?.data?.message || err?.message || '无法加载账户对账快照'
+    loadError.value = extractErrorMessage(err, '无法加载账户对账快照')
   } finally {
     loading.value = false
   }
@@ -244,8 +245,8 @@ async function handleServerPreview() {
     ElMessage.success(
       `校验完成：${res.needs_adjustment_count} 项需校准，${res.matched_count} 项已平账`,
     )
-  } catch (err: any) {
-    ElMessage.error(err?.response?.data?.message || err?.message || '校验差异失败')
+  } catch (err: unknown) {
+    ElMessage.error(extractErrorMessage(err, '校验差异失败'))
   } finally {
     loading.value = false
   }
@@ -265,8 +266,8 @@ async function handleCommit() {
     ElMessage.success(`对账完成：已生成 ${res.reconciled_count} 笔校准分录`)
     emit('reconciled')
     emit('update:visible', false)
-  } catch (err: any) {
-    ElMessage.error(err?.response?.data?.message || err?.message || '生成校准分录失败')
+  } catch (err: unknown) {
+    ElMessage.error(extractErrorMessage(err, '生成校准分录失败'))
   } finally {
     committing.value = false
   }

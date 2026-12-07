@@ -46,7 +46,7 @@
       <el-form-item label="上级分类">
         <el-cascader
           :model-value="form._parentPath"
-          :options="parentOptions as any"
+          :options="parentOptions as unknown as CascaderOption[]"
           :props="{ value: 'id', label: 'name', checkStrictly: true }"
           placeholder="无（一级分类）"
           style="width: 100%"
@@ -102,6 +102,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import type { CascaderOption, FormInstance, FormRules } from 'element-plus'
 import type { CategoryFormState } from '@/composables/useCategoriesPage'
 import type { Category, CategoryType } from '@/types'
 
@@ -110,7 +111,7 @@ defineProps<{
   editingId: number | null
   saving: boolean
   form: CategoryFormState
-  rules: Record<string, any>
+  rules: FormRules
   iconOptions: { label: string; value: string }[]
   assetTypes: { label: string; value: string }[]
   parentOptions: Category[]
@@ -120,20 +121,21 @@ const emit = defineEmits<{
   'update:visible': [v: boolean]
   'update-field': [field: keyof CategoryFormState, value: unknown]
   'form-type-change': []
-  'parent-change': [val: any]
-  submit: [formEl: any]
+  'parent-change': [val: number[] | null | undefined]
+  submit: [formEl: FormInstance | undefined]
 }>()
 
-const formRef = ref()
+const formRef = ref<FormInstance>()
 
 function onTypeSelect(val: CategoryType) {
   emit('update-field', 'type', val)
   emit('form-type-change')
 }
 
-function onParentSelect(val: any) {
-  emit('update-field', '_parentPath', Array.isArray(val) ? val : [])
-  emit('parent-change', val)
+function onParentSelect(val: unknown) {
+  const path = Array.isArray(val) ? (val as number[]) : []
+  emit('update-field', '_parentPath', path)
+  emit('parent-change', path.length ? path : null)
 }
 </script>
 

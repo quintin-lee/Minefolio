@@ -64,6 +64,7 @@
 import { ref, reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { marketApi } from '@/api/market'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import { t } from '@/utils/locale'
 import { useResponsiveFormLabel } from '@/composables/useResponsiveFormLabel'
 import type { MarketSettings, TestProxyResult } from '@/types'
@@ -104,8 +105,8 @@ async function saveMarketSettings() {
       market_sync_mode: marketForm.market_sync_mode,
     })
     ElMessage.success(t('settings.marketSaved'))
-  } catch (err: any) {
-    ElMessage.error(err?.message || t('settings.saveFailed'))
+  } catch (err: unknown) {
+    ElMessage.error(extractErrorMessage(err, t('settings.saveFailed')))
   } finally {
     savingMarket.value = false
   }
@@ -117,10 +118,10 @@ async function testMarketProxy() {
   try {
     const res = await marketApi.testProxy({ market_proxy: marketForm.market_proxy })
     marketTestResult.value = res
-  } catch (err: any) {
+  } catch (err: unknown) {
     marketTestResult.value = {
       success: false,
-      message: err?.message || t('settings.marketTestFailed'),
+      message: extractErrorMessage(err, t('settings.marketTestFailed')),
       latency_ms: 0,
     }
   } finally {

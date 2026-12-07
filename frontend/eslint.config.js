@@ -86,17 +86,7 @@ export default [
     },
   },
   {
-    files: [
-      'src/api/**/*.ts',
-      'src/types/**/*.ts',
-      'src/db/**/*.ts',
-      'src/stores/**/*.ts',
-      'src/sync/**/*.ts',
-      'src/utils/**/*.ts',
-      'src/composables/**/*.ts',
-      'src/views/**/*.vue',
-      'src/views-mobile/**/*.vue',
-    ],
+    files: ['src/**/*.{ts,tsx,mts,cts,vue}'],
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
     },

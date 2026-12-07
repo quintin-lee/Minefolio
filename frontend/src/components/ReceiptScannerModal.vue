@@ -178,10 +178,11 @@ import { dailyExpensesApi } from '@/api/daily_expenses'
 import { assetsApi } from '@/api/assets'
 import { getSettings } from '@/api/ai'
 import { useCategoryStore } from '@/stores/category'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import { localNow, assetLabel, normalizeDateTime } from '@/utils/format'
 import { isMobileMode } from '@/utils/http'
 import type { Category, Asset } from '@/types'
-import type { FormInstance, FormRules } from 'element-plus'
+import type { FormInstance, FormRules, UploadFile } from 'element-plus'
 
 const props = defineProps<{
   modelValue: boolean
@@ -200,7 +201,7 @@ const visible = computed({
 const categoryStore = useCategoryStore()
 const assets = ref<Asset[]>([])
 const allCategories = ref<Category[]>([])
-const aiProviders = ref<any[]>([])
+const aiProviders = ref<Array<{ id: string; name?: string; models?: string[] }>>([])
 const selectedModel = ref('')
 const selectedProvider = ref('')
 
@@ -244,7 +245,7 @@ const formRules: FormRules = {
 watch(selectedModel, (modelName) => {
   if (!modelName) return
   const owner = aiProviders.value.find(
-    (p: any) => Array.isArray(p.models) && p.models.includes(modelName),
+    (p) => Array.isArray(p.models) && p.models.includes(modelName),
   )
   if (owner?.id) {
     selectedProvider.value = owner.id
@@ -282,8 +283,9 @@ function updateCatPathFromId(catId: number | null) {
   catPath.value = [catId]
 }
 
-function handleCatChange(val: any) {
-  const last = (val as any[])?.[(val as any[]).length - 1]
+function handleCatChange(val: unknown) {
+  const arr = Array.isArray(val) ? val : []
+  const last = arr[arr.length - 1]
   form.category_id = last != null ? Number(last) : null
 }
 
@@ -424,18 +426,19 @@ async function processImageBase64(base64: string, seq = ++scanSeq) {
 
       ElMessage.success('票据识别成功')
     }
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const e = err as { name?: string; code?: string }
     if (
       isUnmounted ||
       seq !== scanSeq ||
       err instanceof TaskCancelledError ||
-      err?.name === 'AbortError' ||
-      err?.name === 'CanceledError' ||
-      err?.code === 'ERR_CANCELED'
+      e?.name === 'AbortError' ||
+      e?.name === 'CanceledError' ||
+      e?.code === 'ERR_CANCELED'
     ) {
       return
     }
-    const msg = err.response?.data?.message || err.message || 'AI 识别失败，请手动填写记账信息'
+    const msg = extractErrorMessage(err, 'AI 识别失败，请手动填写记账信息')
     ElMessage.warning(msg)
     if (!form.asset_id && assets.value.length > 0 && assets.value[0]) {
       form.asset_id = assets.value[0].id
@@ -450,7 +453,7 @@ async function processImageBase64(base64: string, seq = ++scanSeq) {
   }
 }
 
-async function handleFileChange(uploadFile: any) {
+async function handleFileChange(uploadFile: UploadFile) {
   const file = uploadFile.raw
   if (!file) return
   const seq = ++scanSeq
@@ -558,7 +561,7 @@ async function loadData() {
       allCategories.value = categoryStore.buildTree(categoryStore.allNodes)
     }
     if (aiRes.status === 'fulfilled') {
-      const settings = aiRes.value as any
+      const settings = aiRes.value
       aiProviders.value = settings.providers || []
       if (!selectedModel.value) {
         selectedModel.value = settings.default_model || ''

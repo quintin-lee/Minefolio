@@ -35,7 +35,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch, computed } from 'vue'
 import { Icon } from '@iconify/vue'
-import echarts, { type ECharts } from '@/utils/echarts'
+import echarts, { firstTooltipItem, type ECharts } from '@/utils/echarts'
 import {
   resolveChartPalette,
   useChartThemeSync,
@@ -139,14 +139,15 @@ function updateChart() {
           type: 'dashed',
         },
       },
-      formatter: (p: any) => {
-        const item = p[0]
-        const val = masked ? '****' : formatCurrency(item.value)
-        const diff = item.value - firstVal
+      formatter: (params: unknown) => {
+        const item = firstTooltipItem(params)
+        const numVal = Number(item.value ?? 0)
+        const val = masked ? '****' : formatCurrency(numVal)
+        const diff = numVal - firstVal
         const diffPct = firstVal !== 0 ? ((diff / Math.abs(firstVal)) * 100).toFixed(2) : '0.00'
         const sign = diff >= 0 ? '+' : ''
         const diffColor = diff >= 0 ? P.gain : P.loss
-        return `<div style="font-size:12px;color:${P.textMuted};margin-bottom:4px;font-family:var(--mf-font-mono)">${item.name}</div>
+        return `<div style="font-size:12px;color:${P.textMuted};margin-bottom:4px;font-family:var(--mf-font-mono)">${item.name ?? ''}</div>
                 <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px">
                   <span style="font-weight:700;font-family:var(--mf-font-mono);font-size:15px;color:${P.textMain}">${val}</span>
                   <span style="font-size:12px;font-weight:600;font-family:var(--mf-font-mono);color:${diffColor}">${sign}${diffPct}%</span>

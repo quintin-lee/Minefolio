@@ -159,6 +159,7 @@
 import { ref, reactive, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import { dcaApi } from '@/api/dca'
 import { assetLabel } from '@/utils/format'
 import { maskAmountText } from '@/stores/display-settings'
@@ -269,8 +270,8 @@ async function handleSubmit() {
       }
       visible.value = false
       emit('success')
-    } catch (err: any) {
-      ElMessage.error(err?.message || '保存定投计划失败')
+    } catch (err: unknown) {
+      ElMessage.error(extractErrorMessage(err, '保存定投计划失败'))
     } finally {
       submitting.value = false
     }

@@ -83,6 +83,7 @@ import { confirmAction as confirmAiAction } from '@/api/ai'
 import { useCategoryStore } from '@/stores/category'
 import { useChatStore } from '@/stores/chat'
 import { localNow, normalizeDateTime } from '@/utils/format'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import { emitDataUpdated, mapActionTypeToDomains } from '@/utils/data-events'
 import { ACTION_UI_META, type ActionType } from '@/utils/normalize-action'
 import ActionCardDiffSection from '@/components/chat/ActionCardDiffSection.vue'
@@ -508,8 +509,8 @@ async function handleConfirm() {
     cardStatus.value = 'executed'
     ElMessage.success(successBannerText.value)
     notifyExecuted()
-  } catch (err: any) {
-    const errMsg = err?.message || err?.response?.data?.message || '操作失败，请重试'
+  } catch (err: unknown) {
+    const errMsg = extractErrorMessage(err, '操作失败，请重试')
     if (errMsg.includes('已被使用') || errMsg.toLowerCase().includes('replay')) {
       cardStatus.value = 'executed'
       ElMessage.info('该操作此前已记账入库')

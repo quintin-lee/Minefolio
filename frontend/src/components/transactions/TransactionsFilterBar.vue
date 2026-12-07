@@ -14,7 +14,7 @@
     <el-form-item label="交易分类">
       <el-cascader
         :model-value="filters.category_id"
-        :options="categoryTree as any"
+        :options="categoryTree as unknown as CascaderOption[]"
         :props="{
           checkStrictly: true,
           value: 'id',
@@ -63,6 +63,7 @@
 </template>
 
 <script setup lang="ts">
+import type { CascaderOption } from 'element-plus'
 import { assetLabel } from '@/utils/format'
 import type { CategoryCascaderNode } from '@/utils/category-tree'
 import type { Asset, Transaction } from '@/types'

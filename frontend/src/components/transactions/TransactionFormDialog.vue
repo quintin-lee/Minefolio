@@ -317,7 +317,7 @@
             <el-form-item label="交易分类" prop="category_id">
               <el-cascader
                 :model-value="form._catPath"
-                :options="categoryTree as any"
+                :options="categoryTree as unknown as CascaderOption[]"
                 :props="{ checkStrictly: true, value: 'id', label: 'name', children: 'children' }"
                 placeholder="选择交易分类"
                 style="width: 100%"
@@ -377,6 +377,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import type { CascaderOption, FormInstance, FormRules } from 'element-plus'
 import { assetLabel, formatCurrency } from '@/utils/format'
 import { isOpeningPriceDeviation } from '@/utils/daily-pnl-display'
 import { isCorporateActionType, isInvestmentPositionType } from '@/utils/transaction-types'
@@ -391,7 +392,7 @@ const props = defineProps<{
   step: number
   saving: boolean
   form: TransactionFormState
-  rules: Record<string, any>
+  rules: FormRules
   transactionTypes: { value: Transaction['transaction_type']; label: string }[]
   currencyOptions: string[]
   categoryTree: CategoryCascaderNode[]
@@ -409,13 +410,13 @@ const emit = defineEmits<{
   'update-field': [field: keyof TransactionFormState, value: unknown]
   'type-change': [type: string]
   'asset-change': [assetId: number | null]
-  'cat-change': [val: any]
+  'cat-change': [val: number | number[] | null | undefined]
   'calculate-amount': []
   'next-step': []
-  submit: [formEl: any]
+  submit: [formEl: FormInstance | undefined]
 }>()
 
-const formRef = ref()
+const formRef = ref<FormInstance>()
 
 const selectedTargetAsset = computed(
   () => props.selectableTargetAssets.find((a) => a.id === props.form.asset_id) ?? null,
@@ -448,9 +449,10 @@ function onAssetSelect(val: number | null) {
   emit('asset-change', val)
 }
 
-function onCatSelect(val: any) {
-  emit('update-field', '_catPath', Array.isArray(val) ? val : [])
-  emit('cat-change', val)
+function onCatSelect(val: unknown) {
+  const path = Array.isArray(val) ? (val as number[]) : []
+  emit('update-field', '_catPath', path)
+  emit('cat-change', path.length ? path : typeof val === 'number' ? val : null)
 }
 </script>
 

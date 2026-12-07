@@ -16,7 +16,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, watch, computed, nextTick } from 'vue'
 import EmptyState from '@/components/EmptyState.vue'
-import echarts, { type ECharts } from '@/utils/echarts'
+import echarts, { firstTooltipItem, type ECharts } from '@/utils/echarts'
 import {
   resolveChartPalette,
   useChartThemeSync,
@@ -67,20 +67,22 @@ function ensureChart() {
   lastH = el.clientHeight
   syncCompactLayout()
   chart = echarts.init(el)
-  chart.on('mouseover', 'series.pie', (params: any) => {
-    if (params.data) {
+  chart.on('mouseover', 'series.pie', (params: unknown) => {
+    const data = firstTooltipItem(params).data
+    if (data && data.name !== undefined && data.value !== undefined && data.pct !== undefined) {
       activeItem.value = {
-        name: params.data.name,
-        value: params.data.value,
-        pct: params.data.pct,
+        name: data.name,
+        value: data.value,
+        pct: data.pct,
       }
     }
   })
   chart.on('mouseout', 'series.pie', () => {
     activeItem.value = null
   })
-  chart.on('click', 'series.pie', (params: any) => {
-    if (params?.data?.name) emit('select', params.data.name)
+  chart.on('click', 'series.pie', (params: unknown) => {
+    const name = firstTooltipItem(params).data?.name
+    if (name) emit('select', name)
   })
   updateChart()
 }
@@ -155,11 +157,12 @@ function updateChart() {
     tooltip: {
       ...modernTooltipConfig(P),
       trigger: 'item',
-      formatter: (p: any) => {
-        const val = masked ? '****' : formatCurrency(p.data.value)
-        return `<div style="font-weight:700;color:${p.color};margin-bottom:4px;font-family:var(--mf-font-mono)">${p.data.name}</div>
+      formatter: (params: unknown) => {
+        const p = firstTooltipItem(params)
+        const val = masked ? '****' : formatCurrency(Number(p.data?.value ?? 0))
+        return `<div style="font-weight:700;color:${p.color ?? ''};margin-bottom:4px;font-family:var(--mf-font-mono)">${p.data?.name ?? ''}</div>
                 <div style="color:${P.textRegular};font-family:var(--mf-font-mono)">金额: ${val}</div>
-                <div style="color:${P.textMuted};font-family:var(--mf-font-mono)">占比: ${p.data.pct.toFixed(1)}%</div>`
+                <div style="color:${P.textMuted};font-family:var(--mf-font-mono)">占比: ${(p.data?.pct ?? 0).toFixed(1)}%</div>`
       },
     },
     legend: compact

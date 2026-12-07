@@ -49,6 +49,7 @@
 import { ref, reactive } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import { t } from '@/utils/locale'
 import { useResponsiveFormLabel } from '@/composables/useResponsiveFormLabel'
 import type { FormInstance, FormRules } from 'element-plus'
@@ -65,7 +66,7 @@ const form = reactive({
   confirmPassword: '',
 })
 
-const validateConfirm = (rule: any, value: string, callback: any) => {
+const validateConfirm = (_rule: unknown, value: string, callback: (err?: Error) => void) => {
   if (value !== form.new_password) {
     callback(new Error(t('settings.passwordMismatch')))
   } else {
@@ -96,9 +97,14 @@ async function submit() {
       form.old_password = ''
       form.new_password = ''
       form.confirmPassword = ''
-    } catch (err: any) {
-      if (!err?.response) {
-        ElMessage.error(err?.message || t('settings.passwordFailed'))
+    } catch (err: unknown) {
+      const hasResponse =
+        err !== null &&
+        typeof err === 'object' &&
+        'response' in err &&
+        Boolean((err as { response?: unknown }).response)
+      if (!hasResponse) {
+        ElMessage.error(extractErrorMessage(err, t('settings.passwordFailed')))
       }
     } finally {
       loading.value = false

@@ -161,6 +161,7 @@ import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { ArrowLeft, ArrowRight, Plus } from '@element-plus/icons-vue'
 import { cashflowApi } from '@/api/cashflow'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import { localToday } from '@/utils/format'
 import type { MonthlyCashflowSummary, CashflowCalendarEvent } from '@/types'
 
@@ -301,8 +302,8 @@ async function submitConfirmIncome() {
     confirmDialogVisible.value = false
     loadCalendar()
     emit('income-recorded')
-  } catch (err: any) {
-    ElMessage.error(err?.message || '确认入账失败')
+  } catch (err: unknown) {
+    ElMessage.error(extractErrorMessage(err, '确认入账失败'))
   } finally {
     confirming.value = false
   }

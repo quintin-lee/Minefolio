@@ -177,6 +177,7 @@ import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { importRulesApi } from '@/api/importRules'
 import type { ImportRule, ImportRuleCreatePayload } from '@/api/importRules'
+import type { PageResult } from '@/types'
 import { useCategoryStore } from '@/stores/category'
 import { t } from '@/utils/locale'
 
@@ -227,7 +228,10 @@ const flatCategories = computed(() => {
 async function loadImportRules() {
   rulesLoading.value = true
   try {
-    const res: any = await importRulesApi.list({ page: page.value, page_size: pageSize.value })
+    const res = (await importRulesApi.list({
+      page: page.value,
+      page_size: pageSize.value,
+    })) as PageResult<ImportRule> | ImportRule[]
     const list: ImportRule[] = Array.isArray(res) ? res : Array.isArray(res?.list) ? res.list : []
     const srvTotal = Array.isArray(res)
       ? res.length

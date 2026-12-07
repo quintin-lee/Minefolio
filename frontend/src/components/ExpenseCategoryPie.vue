@@ -7,7 +7,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, onMounted, onUnmounted, watch } from 'vue'
 import EmptyState from '@/components/EmptyState.vue'
-import echarts, { type ECharts } from '@/utils/echarts'
+import echarts, { firstTooltipItem, type ECharts } from '@/utils/echarts'
 import { resolveChartPalette, useChartThemeSync } from '@/utils/echarts-theme'
 import { useDisplaySettingsStore } from '@/stores/display-settings'
 import { formatCurrency } from '@/utils/format'
@@ -125,11 +125,12 @@ function update() {
       borderWidth: 1,
       shadowColor: P.primaryLight,
       shadowBlur: 16,
-      formatter: (p: any) => {
-        const val = masked ? '****' : formatCurrency(p.data.value)
-        return `<div style="font-weight:bold;color:${p.color};margin-bottom:4px">${p.data.name}</div>
+      formatter: (params: unknown) => {
+        const p = firstTooltipItem(params)
+        const val = masked ? '****' : formatCurrency(Number(p.data?.value ?? 0))
+        return `<div style="font-weight:bold;color:${p.color ?? ''};margin-bottom:4px">${p.data?.name ?? ''}</div>
                 <div style="color:${P.textMuted}">金额: ${val}</div>
-                <div style="color:${P.textMuted}">占比: ${Number(p.data.pct ?? 0).toFixed(2)}%</div>`
+                <div style="color:${P.textMuted}">占比: ${Number(p.data?.pct ?? 0).toFixed(2)}%</div>`
       },
     },
     legend: isNarrow

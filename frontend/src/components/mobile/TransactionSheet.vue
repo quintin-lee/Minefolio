@@ -161,6 +161,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useI18n } from '@/composables/useI18n'
 import { offlineApi } from '@/utils/offline-http'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import { isOpeningPriceDeviation } from '@/utils/daily-pnl-display'
 import { localNow, normalizeDateTime } from '@/utils/format'
 import {
@@ -311,13 +312,9 @@ async function save() {
     else await offlineApi.post('/transactions', payload)
     emit('saved')
     visible.value = false
-  } catch (err: any) {
+  } catch (err: unknown) {
     ElMessage.error(
-      String(
-        err?.response?.data?.message ||
-          err?.message ||
-          t('viewsMobileCore.mobileComponents.common.saveFailed'),
-      ),
+      extractErrorMessage(err, t('viewsMobileCore.mobileComponents.common.saveFailed')),
     )
   } finally {
     saving.value = false

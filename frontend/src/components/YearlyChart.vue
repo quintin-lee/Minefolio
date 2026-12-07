@@ -93,7 +93,7 @@ function updateChart() {
       ...modernTooltipConfig(P),
       trigger: 'axis',
       axisPointer: { type: 'shadow', shadowStyle: { color: P.primaryLight } },
-      valueFormatter: (v: any) => (masked ? '****' : String(v)),
+      valueFormatter: (v: unknown) => (masked ? '****' : String(v)),
     },
     legend: {
       data: ['收入', '支出'],

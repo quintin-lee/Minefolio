@@ -8,7 +8,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import EmptyState from '@/components/EmptyState.vue'
-import echarts, { type ECharts } from '@/utils/echarts'
+import echarts, { firstTooltipItem, type ECharts } from '@/utils/echarts'
 import { resolveChartPalette, useChartThemeSync, seriesColor } from '@/utils/echarts-theme'
 import { useDisplaySettingsStore } from '@/stores/display-settings'
 
@@ -41,7 +41,10 @@ function updateChart() {
   chart.setOption({
     tooltip: {
       trigger: 'item',
-      formatter: (p: any) => `${p.name}: ${masked ? '****' : `¥${p.value}`} (${p.percent}%)`,
+      formatter: (params: unknown) => {
+        const p = firstTooltipItem(params)
+        return `${p.name ?? ''}: ${masked ? '****' : `¥${p.value ?? 0}`} (${p.percent ?? 0}%)`
+      },
       backgroundColor: P.surfaceCard,
       borderColor: P.border,
       textStyle: { color: P.textMain },

@@ -510,7 +510,7 @@ function renderChart() {
         borderColor: P.border,
         borderWidth: 1,
         textStyle: { color: P.textMain },
-        valueFormatter: (v: any) => `${Number(v).toFixed(2)}%`,
+        valueFormatter: (v: unknown) => `${Number(v).toFixed(2)}%`,
       },
       legend: {
         top: 4,

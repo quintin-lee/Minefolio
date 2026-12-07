@@ -120,10 +120,11 @@
 
 <script setup lang="ts">
 import { onActivated, onMounted, reactive, ref } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, type FormInstance } from 'element-plus'
 import EmptyState from '@/components/EmptyState.vue'
 import { tagsApi } from '@/api/tags'
-import type { Tag } from '@/types'
+import { extractErrorMessage } from '@/utils/error-i18n'
+import type { PageResult, Tag } from '@/types'
 
 const tags = ref<Tag[]>([])
 const tagTotal = ref(0)
@@ -132,7 +133,7 @@ const tagPageSize = ref(20)
 const tagDialogVisible = ref(false)
 const tagEditingId = ref<number | null>(null)
 const tagSaving = ref(false)
-const tagFormRef = ref()
+const tagFormRef = ref<FormInstance>()
 const tagForm = reactive({ name: '', color: '#c8a46b' })
 const tagRules = {
   name: [{ required: true, message: '请填写标签名称', trigger: 'blur' }],
@@ -140,7 +141,10 @@ const tagRules = {
 
 async function loadTags() {
   try {
-    const res: any = await tagsApi.list({ page: tagPage.value, page_size: tagPageSize.value })
+    const res = (await tagsApi.list({
+      page: tagPage.value,
+      page_size: tagPageSize.value,
+    })) as PageResult<Tag> | Tag[]
     const list: Tag[] = Array.isArray(res) ? res : Array.isArray(res?.list) ? res.list : []
     const total = Array.isArray(res)
       ? res.length
@@ -174,6 +178,7 @@ function openTagDialog(tag?: Tag | null) {
 
 async function submitTag() {
   if (tagSaving.value) return
+  if (!tagFormRef.value) return
   await tagFormRef.value.validate(async (valid: boolean) => {
     if (!valid || tagSaving.value) return
     tagSaving.value = true
@@ -186,8 +191,8 @@ async function submitTag() {
       ElMessage.success('保存成功')
       tagDialogVisible.value = false
       await loadTags()
-    } catch (err: any) {
-      ElMessage.error(String(err?.response?.data?.message || err?.message || '保存标签失败'))
+    } catch (err: unknown) {
+      ElMessage.error(extractErrorMessage(err, '保存标签失败'))
     } finally {
       tagSaving.value = false
     }
@@ -206,8 +211,8 @@ async function deleteTag(tag: Tag) {
     await tagsApi.delete(tag.id)
     ElMessage.success('删除成功')
     await loadTags()
-  } catch (err: any) {
-    ElMessage.error(String(err?.response?.data?.message || err?.message || '删除标签失败'))
+  } catch (err: unknown) {
+    ElMessage.error(extractErrorMessage(err, '删除标签失败'))
   }
 }
 

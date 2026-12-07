@@ -3,6 +3,7 @@ import { ref, reactive, watch } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import { accountsApi } from '@/api/accounts'
+import { extractErrorMessage, extractErrorStatus } from '@/utils/error-i18n'
 import type { Account } from '@/types'
 
 const props = defineProps<{
@@ -93,9 +94,9 @@ async function handleSubmit() {
     }
     emit('saved')
     emit('update:visible', false)
-  } catch (err: any) {
-    if (!err?.response?.data?.code) {
-      ElMessage.error(err?.response?.data?.message || err?.message || '保存失败')
+  } catch (err: unknown) {
+    if (!extractErrorStatus(err).code) {
+      ElMessage.error(extractErrorMessage(err, '保存失败'))
     }
   } finally {
     submitting.value = false
@@ -110,9 +111,9 @@ async function handleToggleArchive() {
     const isArchived = Number(acc.archived) === 1
     await accountsApi.update(acc.id, { archived: !isArchived })
     emit('saved')
-  } catch (err: any) {
-    if (!err?.response?.data?.code) {
-      ElMessage.error(err?.response?.data?.message || err?.message || '操作失败')
+  } catch (err: unknown) {
+    if (!extractErrorStatus(err).code) {
+      ElMessage.error(extractErrorMessage(err, '操作失败'))
     }
   } finally {
     archiving.value = false
@@ -141,9 +142,9 @@ async function handleDelete() {
     ElMessage.success('账户删除成功')
     emit('saved')
     emit('update:visible', false)
-  } catch (err: any) {
-    if (!err?.response?.data?.code) {
-      ElMessage.error(err?.response?.data?.message || err?.message || '删除失败')
+  } catch (err: unknown) {
+    if (!extractErrorStatus(err).code) {
+      ElMessage.error(extractErrorMessage(err, '删除失败'))
     }
   }
 }

@@ -91,7 +91,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '@iconify/vue'
 import EmptyState from '@/components/EmptyState.vue'
-import echarts, { type ECharts, type EChartsOption } from '@/utils/echarts'
+import echarts, { firstTooltipItem, type ECharts, type EChartsOption } from '@/utils/echarts'
 import { useMarketStore } from '@/stores/market'
 import { calculatePeriodStats, computeFxYAxisBounds, formatRate, calcCrossRate } from '@/utils/fx'
 import { localToday } from '@/utils/format'
@@ -139,9 +139,9 @@ function updateChart() {
   const option: EChartsOption = {
     tooltip: {
       trigger: 'axis',
-      formatter: (params: any) => {
-        const item = params[0]
-        return `${item.name}<br/><b>1 ${marketStore.selectedCurrency} = ${item.value} ${marketStore.baseCurrency}</b>`
+      formatter: (params: unknown) => {
+        const item = firstTooltipItem(params)
+        return `${item.name ?? ''}<br/><b>1 ${marketStore.selectedCurrency} = ${item.value ?? ''} ${marketStore.baseCurrency}</b>`
       },
     },
     grid: {

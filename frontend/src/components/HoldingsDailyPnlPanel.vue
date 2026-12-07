@@ -248,8 +248,9 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { reportsApi, type HoldingDailyPnlDay, type HoldingDailyPnlReport } from '@/api/reports'
 import { marketApi } from '@/api/market'
-import echarts, { type ECharts } from '@/utils/echarts'
+import echarts, { firstTooltipItem, type ECharts } from '@/utils/echarts'
 import { resolveChartPalette, useChartThemeSync } from '@/utils/echarts-theme'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import { useDisplaySettingsStore } from '@/stores/display-settings'
 import { formatDailyPnlPct, openingDayTooltip } from '@/utils/daily-pnl-display'
 import { formatSigned, localThisMonth } from '@/utils/format'
@@ -428,9 +429,9 @@ async function triggerBackfill() {
     await load(true)
     if (isUnmounted) return
     emit('backfilled')
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (!isUnmounted) {
-      ElMessage.error(err?.message || '历史净值回补失败')
+      ElMessage.error(extractErrorMessage(err, '历史净值回补失败'))
     }
   } finally {
     if (!isUnmounted) {
@@ -508,8 +509,8 @@ function updateChart() {
       backgroundColor: P.surfaceCard,
       borderColor: P.border,
       textStyle: { color: P.textMain },
-      formatter: (params: any) => {
-        const p = Array.isArray(params) ? params[0] : params
+      formatter: (params: unknown) => {
+        const p = firstTooltipItem(params)
         const d = days[p?.dataIndex ?? 0]
         if (!d) return ''
         const val = masked ? '****' : formatSigned(d.daily_pnl)
@@ -573,7 +574,7 @@ function ensureChart() {
   const el = chartRef.value
   if (!el.clientWidth || !el.clientHeight) return
   chart = echarts.init(el)
-  chart.on('click', (params: any) => {
+  chart.on('click', (params: { dataIndex?: number }) => {
     const idx = params?.dataIndex
     const d = typeof idx === 'number' ? chartDays.value[idx] : undefined
     if (d) {

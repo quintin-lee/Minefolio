@@ -61,7 +61,7 @@ function render() {
       backgroundColor: P.surfaceCard,
       borderColor: P.border,
       textStyle: { color: P.textMain },
-      valueFormatter: (v: any) => (masked ? '****' : String(v)),
+      valueFormatter: (v: unknown) => (masked ? '****' : String(v)),
     },
     series: [
       {

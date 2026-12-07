@@ -22,7 +22,7 @@
         <el-cascader
           :key="form.expense_type"
           :model-value="form._catPath"
-          :options="categoryTree as any"
+          :options="categoryTree as unknown as CascaderOption[]"
           :props="{ checkStrictly: true, value: 'id', label: 'name', children: 'children' }"
           placeholder="选择分类"
           style="width: 100%"
@@ -118,6 +118,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import type { CascaderOption, FormInstance, FormRules } from 'element-plus'
 import TagPicker from '@/components/TagPicker.vue'
 import { assetLabel } from '@/utils/format'
 import { maskAmountText } from '@/stores/display-settings'
@@ -130,7 +131,7 @@ defineProps<{
   editingId: number | null
   saving: boolean
   form: ExpenseFormState
-  rules: Record<string, any>
+  rules: FormRules
   categoryTree: CategoryCascaderNode[]
   allAssets: Asset[]
 }>()
@@ -138,15 +139,16 @@ defineProps<{
 const emit = defineEmits<{
   'update:visible': [v: boolean]
   'update-field': [field: keyof ExpenseFormState, value: unknown]
-  'cat-change': [val: any]
-  submit: [formEl: any]
+  'cat-change': [val: number[] | null | undefined]
+  submit: [formEl: FormInstance | undefined]
 }>()
 
-const formRef = ref()
+const formRef = ref<FormInstance>()
 
-function onCatSelect(val: any) {
-  emit('update-field', '_catPath', Array.isArray(val) ? val : [])
-  emit('cat-change', val)
+function onCatSelect(val: unknown) {
+  const path = Array.isArray(val) ? (val as number[]) : []
+  emit('update-field', '_catPath', path)
+  emit('cat-change', path.length ? path : null)
 }
 </script>
 

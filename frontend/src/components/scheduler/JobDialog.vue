@@ -281,6 +281,7 @@ import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import { schedulerApi, toSchedulerFlag } from '@/api/scheduler'
+import { extractErrorMessage } from '@/utils/error-i18n'
 import type { ScheduledJob, JobType, TriggerType, DeliveryChannel } from '@/types'
 
 const emit = defineEmits<{
@@ -577,9 +578,9 @@ const handleSave = async () => {
     if (isUnmounted) return
     visible.value = false
     emit('saved')
-  } catch (err: any) {
+  } catch (err: unknown) {
     if (!isUnmounted) {
-      ElMessage.error(err.message || '保存任务失败')
+      ElMessage.error(extractErrorMessage(err, '保存任务失败'))
     }
   } finally {
     if (!isUnmounted) {
