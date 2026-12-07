@@ -152,7 +152,7 @@ mf_recurring_occ_get(void*                      pool,
                   "CAST(o.actual_amount AS TEXT) AS actual_amount, "
                   "o.status, COALESCE(o.expense_id, 0) AS expense_id, "
                   "COALESCE(o.transfer_id, 0) AS transfer_id, "
-                  "o.idempotency_key, o.last_error, COALESCE(o.executed_at, '') AS executed_at, "
+                  "o.idempotency_key, o.last_error, COALESCE(CAST(o.executed_at AS TEXT), '') AS executed_at, "
                   "o.created_at, o.updated_at, b.currency "
                   "FROM recurring_bill_occurrences o "
                   "JOIN recurring_bills b ON b.id = o.bill_id "
@@ -209,14 +209,20 @@ mf_recurring_occ_mark_posted(void*       pool,
                   "UPDATE recurring_bill_occurrences SET "
                   "status = ?, actual_amount = ?, "
                   "expense_id = NULLIF(?, 0), transfer_id = NULLIF(?, 0), "
-                  "last_error = '', executed_at = COALESCE(NULLIF(?, ''), CURRENT_TIMESTAMP), "
-                  "updated_at = CURRENT_TIMESTAMP "
-                  "WHERE id = ? AND status = 'pending' RETURNING id");
+                  "last_error = '', ");
     mf_sql_bind_str(&qb, status);
     mf_sql_bind_str(&qb, act_s);
     mf_sql_bind_i64(&qb, expense_id);
     mf_sql_bind_i64(&qb, transfer_id);
-    mf_sql_bind_str(&qb, executed_at ? executed_at : "");
+    if (executed_at && executed_at[0]) {
+        mf_sql_append(&qb, "executed_at = ?, ");
+        mf_sql_bind_str(&qb, executed_at);
+    } else {
+        mf_sql_append(&qb, "executed_at = CURRENT_TIMESTAMP, ");
+    }
+    mf_sql_append(&qb,
+                  "updated_at = CURRENT_TIMESTAMP "
+                  "WHERE id = ? AND status = 'pending' RETURNING id");
     mf_sql_bind_i64(&qb, occ_id);
     if (!mf_sql_ok(&qb)) {
         return -1;
@@ -240,11 +246,16 @@ mf_recurring_occ_mark_skipped(void* pool, int64_t occ_id, const char* executed_a
     mf_sql_builder_t qb;
     mf_sql_init(&qb, sql, sizeof(sql));
     mf_sql_append(&qb,
-                  "UPDATE recurring_bill_occurrences SET status = 'skipped', last_error = '', "
-                  "executed_at = COALESCE(NULLIF(?, ''), CURRENT_TIMESTAMP), "
+                  "UPDATE recurring_bill_occurrences SET status = 'skipped', last_error = '', ");
+    if (executed_at && executed_at[0]) {
+        mf_sql_append(&qb, "executed_at = ?, ");
+        mf_sql_bind_str(&qb, executed_at);
+    } else {
+        mf_sql_append(&qb, "executed_at = CURRENT_TIMESTAMP, ");
+    }
+    mf_sql_append(&qb,
                   "updated_at = CURRENT_TIMESTAMP "
                   "WHERE id = ? AND status = 'pending' RETURNING id");
-    mf_sql_bind_str(&qb, executed_at ? executed_at : "");
     mf_sql_bind_i64(&qb, occ_id);
     if (!mf_sql_ok(&qb)) {
         return -1;
@@ -364,7 +375,7 @@ recurring_repo_list_occurrences_paged(void*    pool,
                   "o.status, COALESCE(o.expense_id, 0) AS expense_id, "
                   "COALESCE(o.transfer_id, 0) AS transfer_id, "
                   "b.currency, "
-                  "o.last_error, COALESCE(o.executed_at, '') AS executed_at, o.created_at ");
+                  "o.last_error, COALESCE(CAST(o.executed_at AS TEXT), '') AS executed_at, o.created_at ");
     mf_sql_append_clause(&qb, &from_where);
     mf_sql_append(&qb, " ORDER BY o.period_no DESC, o.id DESC LIMIT ? OFFSET ?");
     mf_sql_bind_i64(&qb, page_size);
@@ -449,7 +460,7 @@ recurring_repo_get_asset_balance_info(void*   pool,
                   "SELECT a.name, a.currency, "
                   "CAST(a.current_value AS TEXT) AS current_value, "
                   "COALESCE(c.asset_type, '') AS asset_type, "
-                  "CAST(COALESCE(ac.archived, 0) AS INTEGER) AS account_archived, ");
+                  "COALESCE(CAST(ac.archived AS INTEGER), 0) AS account_archived, ");
     mf_sql_appendf(&qb, "%s AS mask_balance ", MF_RBAC_MASK_BALANCE_COL("a"));
     mf_sql_append(&qb,
                   "FROM assets a "
