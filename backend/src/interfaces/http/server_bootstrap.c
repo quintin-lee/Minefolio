@@ -48,6 +48,7 @@
 #include "middlewares/cors_middleware.h"
 #include "middlewares/csrf_middleware.h"
 #include "middlewares/jwt_middleware.h"
+#include "middlewares/openapi_spec_middleware.h"
 #include "middlewares/payload_crypto_middleware.h"
 #include "middlewares/rate_limit.h"
 #include "middlewares/security_headers_middleware.h"
@@ -521,7 +522,9 @@ minefolio_server_create(const minefolio_server_options_t* opts,
         char        openapi_buf[16] = {0};
         const char* openapi_val =
             config_env_get("ENABLE_OPENAPI", openapi_buf, sizeof(openapi_buf), NULL);
-        csilk_app_enable_openapi(app, env_flag_is_true(openapi_val) ? 1 : 0);
+        int openapi_enabled = env_flag_is_true(openapi_val) ? 1 : 0;
+        csilk_app_enable_openapi(app, openapi_enabled);
+        mf_openapi_spec_init(openapi_enabled);
     }
     {
         csilk_config_t* scfg_wrap = csilk_app_config(app);
@@ -541,6 +544,7 @@ minefolio_server_create(const minefolio_server_options_t* opts,
     csilk_app_use(app, csilk_request_id_middleware);
     csilk_app_use(app, metrics_middleware_wrapper);
     csilk_app_use(app, security_headers_middleware);
+    csilk_app_use(app, mf_openapi_spec_middleware);
     csilk_app_use_group(app, "/api", rate_limit_auth_middleware);
 
     if (!config_env_get("CORS_ORIGIN", NULL, 0, NULL)) {

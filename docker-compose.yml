@@ -41,6 +41,9 @@ services:
       MINEFOLIO_DB_USER: ${MINEFOLIO_DB_USER:-minefolio}
       MINEFOLIO_DB_NAME: ${MINEFOLIO_DB_NAME:-minefolio}
       MINEFOLIO_ENABLE_CSRF: "1"
+      # Serve canonical OpenAPI 3.1 JSON at GET /openapi.json (nginx exposes it
+      # only to internal networks via an IP allow-list).
+      ENABLE_OPENAPI: "1"
       TRUST_PROXY: "1"
       TZ: "Asia/Shanghai"
       npm_config_cache: "/app/data/.npm"

@@ -360,6 +360,9 @@ COPY --from=backend-build \
     /src/deps/csilk/share/swagger-ui \
     /src/deps/csilk/share/swagger-ui
 
+# Canonical OpenAPI 3.1 document served at GET /openapi.json when ENABLE_OPENAPI=1.
+COPY docs/openapi/openapi.json /app/share/openapi.json
+
 
 # NOTE: llhttp is built STATICALLY via FetchContent in the Docker build
 # (csilk cmake/dependencies.cmake sets LLHTTP_BUILD_STATIC_LIBS ON when no

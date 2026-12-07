@@ -172,3 +172,4 @@ print(
 PY
 
 python3 "$GEN_SCRIPT" --check
+python3 "$SCRIPT_DIR/generate_openapi_json.py" --check
