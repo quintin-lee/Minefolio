@@ -96,6 +96,21 @@ describe('price direction preference', () => {
     expect(incomePill).toMatch(/--mf-income/)
   })
 
+  it('exposes the direction toggle in desktop and mobile settings with i18n labels', () => {
+    const desktop = readSrc('src/components/settings/AppearanceSettings.vue')
+    expect(desktop).toMatch(/settings\.priceDirection/)
+    expect(desktop).toMatch(/displaySettings\.setPriceDirection/)
+
+    const mobile = readSrc('src/views-mobile/SettingsMobile.vue')
+    expect(mobile).toMatch(/priceDirectionLabel/)
+    expect(mobile).toMatch(/displaySettings\.setPriceDirection/)
+
+    for (const locale of ['zh-CN', 'en-US']) {
+      expect(readSrc(`src/locales/${locale}/settings.ts`)).toMatch(/priceDirectionRedUp:/)
+      expect(readSrc(`src/locales/${locale}/viewsMobileCore.ts`)).toMatch(/priceDirectionLabel:/)
+    }
+  })
+
   it('chart palette reads live gain/loss tokens and re-renders on direction change', async () => {
     const root = document.documentElement
     root.style.setProperty('--mf-gain', '#111111')

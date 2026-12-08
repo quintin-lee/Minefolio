@@ -129,6 +129,36 @@
           @change="(val) => displaySettings.set(Boolean(val))"
         />
       </div>
+      <div class="display-row">
+        <span class="display-label">{{ t('viewsMobileCore.settings.priceDirectionLabel') }}</span>
+        <div
+          class="mobile-segmented"
+          role="radiogroup"
+          :aria-label="t('viewsMobileCore.settings.priceDirectionLabel')"
+        >
+          <button
+            type="button"
+            class="segmented-item"
+            :class="{ active: displaySettings.priceDirection === 'red-up' }"
+            role="radio"
+            :aria-checked="displaySettings.priceDirection === 'red-up'"
+            @click="displaySettings.setPriceDirection('red-up')"
+          >
+            {{ t('viewsMobileCore.settings.priceDirectionRedUp') }}
+          </button>
+          <button
+            type="button"
+            class="segmented-item"
+            :class="{ active: displaySettings.priceDirection === 'green-up' }"
+            role="radio"
+            :aria-checked="displaySettings.priceDirection === 'green-up'"
+            @click="displaySettings.setPriceDirection('green-up')"
+          >
+            {{ t('viewsMobileCore.settings.priceDirectionGreenUp') }}
+          </button>
+        </div>
+      </div>
+      <p class="card-hint">{{ t('viewsMobileCore.settings.priceDirectionHint') }}</p>
     </div>
 
     <div class="sync-status">
