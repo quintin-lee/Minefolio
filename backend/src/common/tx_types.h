@@ -41,16 +41,6 @@ const tx_type_t* tx_type_lookup(const char* type);
 money_t tx_delta_m(const char* type, money_t amount, price_t price, quantity_t qty);
 
 /**
- * @brief 兼容接口：计算主目标资产在特定交易类型下的余额变动量
- */
-double tx_delta(const char* type, double amount, double price, double qty);
-
-/**
  * @brief 计算关联资金账户在特定交易下的实际余额变动量 (money_t 强类型)
  */
 money_t tx_effective_ldelta_m(const char* type, money_t amount, money_t tdelta);
-
-/**
- * @brief 兼容接口：计算关联资金账户在特定交易下的实际余额变动量
- */
-double tx_effective_ldelta(const char* type, double amount, double tdelta);

@@ -49,20 +49,6 @@ tx_delta_m(const char* type, money_t amount, price_t price, quantity_t qty)
     return strcmp(t->balance_dir, "in") == 0 ? amount : money_neg(amount);
 }
 
-double
-tx_delta(const char* type, double amount, double price, double qty)
-{
-    money_t    m_amt;
-    price_t    p;
-    quantity_t q;
-    money_from_double(amount, CURRENCY_CNY, &m_amt);
-    price_from_double(price, 4, CURRENCY_CNY, &p);
-    quantity_from_double(qty, 4, &q);
-
-    money_t res = tx_delta_m(type, m_amt, p, q);
-    return money_to_double(res);
-}
-
 static money_t
 tx_linked_delta_m(const char* type, money_t amount)
 {
@@ -83,15 +69,4 @@ tx_effective_ldelta_m(const char* type, money_t amount, money_t tdelta)
         return money_neg(tdelta);
     }
     return tx_linked_delta_m(type, amount);
-}
-
-double
-tx_effective_ldelta(const char* type, double amount, double tdelta)
-{
-    money_t m_amt, m_tdelta;
-    money_from_double(amount, CURRENCY_CNY, &m_amt);
-    money_from_double(tdelta, CURRENCY_CNY, &m_tdelta);
-
-    money_t res = tx_effective_ldelta_m(type, m_amt, m_tdelta);
-    return money_to_double(res);
 }
