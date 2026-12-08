@@ -1,17 +1,23 @@
 // frontend/tests/price-direction.spec.ts
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { setActivePinia, createPinia } from 'pinia'
+import { defineComponent, h, nextTick } from 'vue'
+import { mount } from '@vue/test-utils'
+import { setActivePinia, createPinia, type Pinia } from 'pinia'
 import { useDisplaySettingsStore } from '@/stores/display-settings'
+import { resolveChartPalette, useChartThemeSync } from '@/utils/echarts-theme'
 import { readGlobalCss } from './support/styles'
 
 const STORAGE_KEY = 'minefolio_display_settings'
 const readSrc = (rel: string) => readFileSync(resolve(process.cwd(), rel), 'utf8')
 
 describe('price direction preference', () => {
+  let pinia: Pinia
+
   beforeEach(() => {
-    setActivePinia(createPinia())
+    pinia = createPinia()
+    setActivePinia(pinia)
     localStorage.clear()
     document.documentElement.removeAttribute('data-price-direction')
   })
@@ -88,5 +94,30 @@ describe('price direction preference', () => {
     const incomePill = src.match(/\.pill-income\s*\{([^}]*)\}/)?.[1] ?? ''
     expect(expensePill).toMatch(/--mf-expense/)
     expect(incomePill).toMatch(/--mf-income/)
+  })
+
+  it('chart palette reads live gain/loss tokens and re-renders on direction change', async () => {
+    const root = document.documentElement
+    root.style.setProperty('--mf-gain', '#111111')
+    root.style.setProperty('--mf-loss', '#222222')
+    expect(resolveChartPalette().gain).toBe('#111111')
+    expect(resolveChartPalette().loss).toBe('#222222')
+
+    const rerender = vi.fn()
+    const wrapper = mount(
+      defineComponent({
+        setup() {
+          useChartThemeSync(rerender)
+          return () => h('div')
+        },
+      }),
+      { global: { plugins: [pinia] } },
+    )
+    useDisplaySettingsStore().setPriceDirection('green-up')
+    await nextTick()
+    expect(rerender).toHaveBeenCalled()
+    wrapper.unmount()
+    root.style.removeProperty('--mf-gain')
+    root.style.removeProperty('--mf-loss')
   })
 })

@@ -7,13 +7,15 @@
  * receive concrete color values.
  *
  * This module reads the active `--mf-*` design tokens from the DOM (which
- * reflect the current `data-theme`) and exposes:
+ * reflect the current `data-theme` and `data-price-direction`) and exposes:
  *  - `resolveChartPalette()`  -> concrete color map for chart options
  *  - `withAlpha()`            -> rgba() variant of a palette color
- *  - `useChartThemeSync()`    -> re-render a chart whenever the theme changes
+ *  - `useChartThemeSync()`    -> re-render a chart when theme or price direction changes
  */
 import { watch } from 'vue'
+import { getActivePinia } from 'pinia'
 import { useThemeStore } from '@/stores/theme'
+import { useDisplaySettingsStore } from '@/stores/display-settings'
 
 export interface MfChartPalette {
   isLight: boolean
@@ -216,12 +218,19 @@ export function shade(color: string, factor: number): string {
 
 /**
  * Register a watcher that re-renders the chart when the resolved theme
- * (dark/light) changes. Call once inside `<script setup>`.
+ * (dark/light) or the market price direction (red-up/green-up) changes.
+ * Call once inside `<script setup>`.
+ *
+ * `resolveChartPalette()` itself is not reactive — it reads DOM tokens at call
+ * time — so charts must re-run their option builders when either attribute flips.
+ * Falls back to the default direction when no Pinia instance is active (isolated
+ * unit tests).
  */
 export function useChartThemeSync(rerender: () => void): void {
   const theme = useThemeStore()
+  const display = getActivePinia() ? useDisplaySettingsStore() : null
   watch(
-    () => theme.resolvedTheme,
+    [() => theme.resolvedTheme, () => display?.priceDirection ?? 'red-up'],
     () => rerender(),
   )
 }
