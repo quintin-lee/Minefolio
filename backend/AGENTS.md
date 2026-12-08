@@ -4,7 +4,7 @@
 
 ## Architecture & Layering (STRICT)
 
-One-way dependencies across all 21 business domains (`tag`, `category`, `ledger`, `daily_expense`, `transfer`, `dca`, `report`, `file`, `import_export`, `auth`, `ai`, `market`, `asset`, `transaction`, `portfolio`, `cashflow`, `account`, `mcp`, `scheduler`, `skill`, `task`):
+One-way dependencies across all business domains (25 `domain/` dirs, 26 `application/` dirs: `account`, `ai`, `asset`, `auth`, `budget`, `cashflow`, `category`, `daily_expense`, `dca`, `file`, `holding_import`, `import_export`, `insight`, `ledger`, `market`, `mcp`, `notification`, `portfolio`, `recurring`, `report`, `scheduler`, `skill`, `sync`, `tag`, `task`, `transaction`, `transfer`):
 
 - `main.c` → includes **only** `interfaces/http/controllers/*_controller.h`
 - `interfaces/http/controllers/*` → `application/*`, `dtos/` (never include repo headers directly)

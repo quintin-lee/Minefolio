@@ -99,13 +99,13 @@ graph TB
 | **Financial Core** | **新增 v1.0**: 128 位定点高精度金融数学 + 强类型领域模型 | `backend/src/core/financial/` |
 | **Ledger Engine** | **新增 v1.0**: 事件溯源账本,原子 `ledger_apply_tx` / `ledger_reverse_tx`,支持 `ledger_rebuild_*` | `backend/src/core/ledger/` |
 | **Common** | 跨域通用: DB 池、JWT (HS256)、RSA-OAEP、tx_type 注册表、balance 符号翻转、RBAC 视野过滤（CSV 流式解析与 TOTP 2FA 下沉至 csilk 官方库） | `backend/src/common/` |
-| **Unified AI Runtime** | **统一 AI 运行时架构**: 彻底解耦 Controller/Workflow 与 LLM 直接调用;session(会话持久化与标题)、context(统一容器与状态机)、model(模型提供者适配与估算)、tools(25 个内置工具注册项与 MCP)、policy(五级风控与防重放)、trace(端到端Span与成本统计)、memory(滑动窗口截断与系统提示词保护)、workflow(DAG 编排与 13 个内置工作流) | `backend/src/services/ai/{runtime,memory,model,policy,tools,trace,workflow,workflows}/*.c/.h` |
-| **Scheduler & Market** | 后台调度中心（5 段式 Cron + 动态休眠）+ 多源行情与汇率定时拉取 (`quote_driver` 东方财富/腾讯/Yahoo/Crypto) + 微信/Webhook 推送 | `backend/src/services/{scheduler,market,notification}/` |
+| **Unified AI Runtime** | **统一 AI 运行时架构**: 彻底解耦 Controller/Workflow 与 LLM 直接调用;session(会话持久化与标题)、context(统一容器与状态机)、model(模型提供者适配与估算)、tools(78 个内置工具注册项与 MCP)、policy(五级风控与防重放)、trace(端到端Span与成本统计)、memory(滑动窗口截断与系统提示词保护)、workflow(工作流编排与 13 个内置工作流) | `backend/src/services/ai/{runtime,memory,model,policy,tools,trace,workflow,workflows}/*.c/.h` |
+| **Scheduler & Market** | 后台调度中心（5 段式 Cron + 动态休眠）+ 多源行情与汇率定时拉取 (`quote_driver` 东方财富/腾讯/Yahoo/Crypto) + 微信/Webhook 推送 | `backend/src/core/scheduler/`、`backend/src/services/{market,notification}/` |
 | **IM Gateway (`gateway/`)** | 独立零依赖 Node.js 网关，桥接 QQ (OneBot v11) / WeChat 至 `/api/im/*` 只读查账接口（支持 `im_bind` 与 `/bind-auth` 自助绑定） | `gateway/{index.js,cli.js,adapters/}` |
 | **Migration Engine** | **原生 C 语言版本化迁移引擎**: 下沉至 csilk 框架驱动层（`<csilk/drivers/db/migration.h>`），提供 Flyway 规范发现与严格版本排序（`V001`~`V059`）、SHA-256 CRLF 规范化防篡改校验和、分布式互斥锁 (`schema_migration_lock`)、PostgreSQL 原生 Prepared Statement 支持，以及自动基线 (Auto-Baseline) 平滑升级 | `backend/sql/migrations/` (59 组脚本), `<csilk/drivers/db/migration.h>` |
 | **SQLite / PostgreSQL** | 数据持久化;通过 `csilk_db_pool_t` 连接池，支持 PostgreSQL 原生 Prepared Statement (`?` -> `$N`) | `backend/sql/migration.sql`、`migration_postgres.sql` (57 张表) |
 
-**DDD 22 域覆盖状态:**
+**DDD 域覆盖状态（25 个 Domain 目录 / 26 个 Application 目录）:**
 
 | 域 | Domain | Application | Infrastructure | Interfaces | 状态 |
 |----|:------:|:-----------:|:--------------:|:----------:|:----:|
@@ -122,11 +122,11 @@ graph TB
 
 | 组件 | 状态 | 说明 |
 |------|:----:|------|
-| AI Tools (25 个内置工具注册项 + MCP) | ✅ | 经 Policy 五级风控与 `ai_repo_impl` 等仓储访问数据 |
-| AI Workflows (13 个注册工作流) | ✅ | DAG 图编排（含条件分支与 Saga 补偿）委托 Runtime 执行 |
+| AI Tools (78 个内置工具注册项 + MCP；22 个 `internal_only`，56 个对 LLM 可见) | ✅ | 经 Policy 五级风控与 `ai_repo_impl` 等仓储访问数据 |
+| AI Workflows (13 个注册工作流) | ✅ | 支持条件分支与 Saga 补偿钩子（当前 13 个内置只读工作流按线性步进执行）委托 Runtime 执行 |
 | AI Runtime + Skills + News | ✅ | 独立运行时 + Skills (`V022`) + Market Pulse (`V024`/`V028`) |
 
-> **说明**: Legacy `repositories/` 目录已完全删除，全部 SQL 统一收敛于 `infrastructure/repositories/*_repo_impl.c`（40 个仓储实现文件）。
+> **说明**: Legacy `repositories/` 目录已完全删除，全部 SQL 统一收敛于 `infrastructure/repositories/`（40 个 `*_repo_impl.c` + `asset_repo_write.c`）。
 
 **通信协议清单:**
 
@@ -177,7 +177,7 @@ graph TB
         auth_init["fa:fa-key RSA key init"]
         ai_init["fa:fa-robot AI runtime init"]
         market_start["fa:fa-clock market scheduler start"]
-        routes["fa:fa-route 路由注册<br/>(27 组控制器)"]
+        routes["fa:fa-route 路由注册<br/>(34 组路由 / 37 个控制器)"]
     end
 
     subgraph ctrl_new["fa:fa-plug Interfaces 层"]
@@ -791,10 +791,10 @@ graph LR
 }}%%
 graph TB
     subgraph shared["fa:fa-cubes 共享层"]
-        api["fa:fa-plug api/*.ts<br/>27 个域文件"]
-        types["fa:fa-tags types/index.ts"]
-        components["fa:fa-th-large components/*.vue<br/>46 个组件"]
-        stores["fa:fa-boxes stores/<br/>auth, category, chat, display-settings,<br/>ledger, market, sync, theme (8 个)"]
+        api["fa:fa-plug api/*.ts<br/>34 个域文件"]
+        types["fa:fa-tags types/*.ts"]
+        components["fa:fa-th-large components/**/*.vue<br/>149 个组件"]
+        stores["fa:fa-boxes stores/<br/>auth, category, chat, copilot, display-settings,<br/>ledger, market, notification, sync, theme (10 Store + helper)"]
         http["fa:fa-globe utils/http.ts<br/>axios + JWT + CSRF"]
     end
 
@@ -1071,7 +1071,7 @@ cd android && ./gradlew clean assembleDebug
 cmake --build backend/build --parallel && npm --prefix frontend run build
 ```
 
-**集成测试套件 (`backend/tests/*.sh`, 共 21 个脚本, 其中 13 个支持 `db_helper.sh` 双引擎):**
+**集成测试套件 (`backend/tests/test_*.sh`, 共 30 个脚本, `scripts/test.sh` 纳管 26 个 canonical fast 套件):**
 
 | 脚本 | 覆盖范围 | 说明 |
 |------|---------|------|
@@ -1095,9 +1095,9 @@ cmake --build backend/build --parallel && npm --prefix frontend run build
 | `test_scheduler.sh` | 调度中心 CRUD、内置任务、启停开关、运行日志与通知通道 | 双引擎 |
 | `test_im_bot.sh` / `test_im_bind_auth.sh` / `test_gateway.sh` | IM 机器人绑定、自助 `bind-auth`、防抢占与 Gateway CLI 全链路 | 双引擎 |
 
-另有辅助调试脚本 `test_link_nocleanup.sh`。Gateway 适配器单测：`npm --prefix gateway run test:adapters`（11 个测试）。
+另有辅助调试脚本 `test_link_nocleanup.sh`。Gateway 单测：`npm --prefix gateway test`（17 个测试文件，覆盖 OneBot / WeChat / iLink）。
 
-**CTest 单元测试 (`backend/tests/unit/`, 81 套件 = 62 联动 `minefolio_core` + 19 纯金融/领域独立套件):**
+**CTest 单元测试 (`backend/tests/unit/`, 131 个 C 单测 + 1 个 CLI 测试共 132 项 CTest 目标):**
 
 核心测试覆盖矩阵：
 - **金融核心与账本引擎**: `test_currency`, `test_decimal`, `test_money`, `test_quantity`, `test_price`, `test_rate`, `test_pnl`, `test_fx`, `test_fx_semantics`, `test_ledger_math`, `test_ledger_engine`, `test_ledger_rebuild_checkpoint`, `test_transaction_lots`, `test_cost_basis_fifo`, `test_financial_precision_edge`
@@ -1130,7 +1130,7 @@ cmake --build backend/build --parallel && npm --prefix frontend run build
 | 迁移成本 | 低 (当前) | 中 (需逐步迁移,双注册过渡期) |
 | 长期维护 | 业务规则随 Service 膨胀 | **规则明确,接口契约清晰** |
 
-**结论**: 选 DDD 四层是 Minefolio v1.2+ 的核心架构决策。当前全部 **21 个业务域** 已完成迁移，Legacy 双轨代码已完全清除。
+**结论**: 选 DDD 四层是 Minefolio v1.2+ 的核心架构决策。当前全部 **25 个 Domain / 26 个 Application 业务域** 已完成迁移，Legacy 双轨代码已完全清除。
 
 ### 8.2 后端语言: C23 vs Go vs Rust
 
@@ -1252,13 +1252,13 @@ Minefolio 采用下沉至 csilk 框架的原生**正式版本化迁移系统 (Da
 
 | 路径 | 用途 |
 |------|------|
-| `backend/src/main.c` | 入口、middleware 栈、27 组路由注册、服务初始化 |
+| `backend/src/interfaces/http/server_bootstrap.c` | 服务装配、middleware 栈、34 组路由注册、服务初始化 |
 | `backend/src/interfaces/http/controllers/*_controller.c` | 37 个 HTTP 控制器 (全部委托到 application 层) |
 | `backend/src/application/*/` | 26 个应用域模块 (含 `usecases.c` 及拆分子模块 + `async_task_manager.c`) |
 | `backend/src/domain/*/entity.h` | 25 个领域目录中的纯业务实体定义 |
 | `backend/src/domain/*/repository.h` | 对应业务域的仓储契约接口 |
 | `backend/src/domain/*/rules.h` | 对应业务域的业务规则函数 (含 `rules.c` 实现) |
-| `backend/src/infrastructure/repositories/*_repo_impl.c` | 40 个 SQL 仓储实现 (零 legacy repo 残留) |
+| `backend/src/infrastructure/repositories/*_repo_impl.c` | 40 个 `*_repo_impl.c` + `asset_repo_write.c` SQL 仓储实现 (零 legacy repo 残留) |
 | `backend/src/core/financial/decimal.h` | 128 位定点十进制引擎 |
 | `backend/src/core/financial/money.h` | 绑定 currency 的金额强类型 |
 | `backend/src/core/financial/currency.h` | ISO 4217 货币模型 |
@@ -1267,11 +1267,11 @@ Minefolio 采用下沉至 csilk 框架的原生**正式版本化迁移系统 (Da
 | `backend/src/services/ai/model/` | AI 请求/响应/provider/model |
 | `backend/src/services/ai/policy/` | AI 五级风控策略 |
 | `backend/src/services/ai/runtime/` | AI 会话/循环/上下文/预算运行时 |
-| `backend/src/services/ai/tools/` | AI 工具注册/分发/Schema (26 内置工具 + MCP 客户端池) |
+| `backend/src/services/ai/tools/` | AI 工具注册/分发/Schema (78 内置工具 [22 internal_only / 56 LLM 可见] + MCP 客户端池) |
 | `backend/src/services/ai/trace/` | AI 追踪 Span/导出器 |
 | `backend/src/services/ai/workflow/` | AI 工作流 Graph/Executor/Engine |
 | `backend/src/services/ai/workflows/` | 13 个注册财务工作流实现 |
-| `backend/src/services/scheduler/` | Cron 调度中心引擎与动态休眠工作池 |
+| `backend/src/core/scheduler/` | Cron 调度中心引擎与动态休眠工作池 |
 | `backend/src/common/balance.h` | 余额符号翻转 + 持仓核算 |
 | `backend/tools/reset-password.c` | 独立运维 CLI 工具 (`reset` / `verify` / `list` / `disable-2fa`) |
 | `csilk (csilk/drivers/db/migration.h)` | 数据库迁移引擎 (下沉至 csilk `v1.2.0`，提供 checksum、分布式锁、auto-baseline) |
@@ -1282,11 +1282,11 @@ Minefolio 采用下沉至 csilk 框架的原生**正式版本化迁移系统 (Da
 | `backend/tests/test_*.sh` | 30 个集成与辅助脚本（支持 SQLite / PostgreSQL 双引擎验证） |
 | `backend/tests/unit/test_*.c` | 131 个 C 单元测试源文件 |
 | `desktop/` / `desktop-win/` | Linux (GTK3+WebKitGTK 双模式) 与 Windows (Win32+WebView2 瘦客户端) 原生桌面端 |
-| `gateway/` | IM 机器人网关 (Node >= 18，OneBot / WeChaty + 11 适配器单测) |
+| `gateway/` | IM 机器人网关 (Node >= 18，OneBot / WeChaty / iLink + 17 个测试文件) |
 | `frontend/src/utils/http.ts` | axios + JWT + CSRF |
 | `frontend/src/stores/chat.ts` | SmoothStreamWriter |
 | `frontend/src/components/ChatMessageContent.vue` | 流式渲染分层 |
-| `frontend/src/router/index.ts` / `mobile.ts` | 桌面 (24 视图) / 移动 (13 视图) 独立路由 |
+| `frontend/src/router/index.ts` / `mobile.ts` | 桌面 (25 视图) / 移动 (13 视图) 独立路由 |
 | `frontend/src/db/schema.ts` | 移动端离线 schema (12 张表，支持 WebCrypto IDB 加密) |
 | `Dockerfile` | 多阶段构建（含 `minefolio` 与 `reset-password`） |
 | `docker-compose.yml` | 生产编排（支持 `postgres` 与 `im` profiles） |
@@ -1295,16 +1295,16 @@ Minefolio 采用下沉至 csilk 框架的原生**正式版本化迁移系统 (Da
 ### 11.3 版本与维护
 
 - **后端标准**: C23 (gcc-14),CMake 3.16+,必须 Unix Makefiles
-- **前端标准**: Node.js 20,npm,vue-tsc strict mode 必传
+- **前端标准**: Node.js 20+ (CI 使用 Node 22),npm,vue-tsc strict mode 必传
 - **数据库**: SQLite ≥ 3.35 (WAL, 支持 RETURNING 语法) 或 PostgreSQL ≥ 14 (推荐 16)
 - **构建产物**: 后端 4-5MB 二进制,前端主包 + 按路由懒加载分块
 - **CI 验证命令**:
   ```bash
-  ./backend/tests/run_isolated.sh -m 4G -j 4 unit build   # 88 个 CTest 单测（内存隔离）
+  ./backend/tests/run_isolated.sh -m 4G -j 4 unit backend/build-asan  # 131 个 CTest 单测（内存隔离）
   npm --prefix frontend run build
-  npm --prefix frontend test                             # 91 个前端 Vitest 套件
-  npm --prefix gateway run test:adapters                 # 11 个 IM 网关适配器用例
-  ./backend/tests/test_link.sh                           # 核心集成回归 (SQLite)
+  npm --prefix frontend test                                          # 137 个前端 Vitest 套件
+  npm --prefix gateway test                                           # 17 个 IM 网关测试文件
+  ./backend/tests/test_link.sh                                        # 核心集成回归 (SQLite)
   # PostgreSQL 集成测试验证 (CI 自动执行)：
   MINEFOLIO_DB_DRIVER=postgres MINEFOLIO_DB_DSN="host=localhost port=5432 user=postgres password=postgres_password dbname=minefolio_test sslmode=disable" ./backend/tests/test_link.sh
   ```
