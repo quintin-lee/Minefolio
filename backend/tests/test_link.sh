@@ -185,6 +185,22 @@ BAL_CC=$(sqlite3 "$DB" "SELECT printf('%.1f', current_value) FROM assets WHERE i
 check "转账转出钱包 -100" "-8300.0" "$BAL"
 check "转账转入信用卡（负债方向） -100" "-100.0" "$BAL_CC"
 
+echo "== 12b. 转账创建与删除回滚（双方余额正确恢复）=="
+curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/assets" -d "{\"name\":\"临时银行卡\",\"category_id\":$ASSET_CAT,\"current_value\":5000,\"currency\":\"CNY\"}" >/dev/null
+TMP_BANK_ID=$(sqlite3 "$DB" "SELECT id FROM assets WHERE name='临时银行卡' LIMIT 1")
+XFER_CREATE_CODE=$(curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/transfers" -d "{\"from_asset_id\":$WALLET_ID,\"to_asset_id\":$TMP_BANK_ID,\"amount\":250,\"transfer_date\":\"2026-08-08\",\"note\":\"link_xfer_del\"}" | jq -r '.code | floor')
+check "12b 创建转账 code=0" "0" "$XFER_CREATE_CODE"
+check "12b 创建后转出钱包=-8550.0" "-8550.0" "$(sqlite3 "$DB" "SELECT printf('%.1f', current_value) FROM assets WHERE id=$WALLET_ID")"
+check "12b 创建后转入银行卡=5250.0" "5250.0" "$(sqlite3 "$DB" "SELECT printf('%.1f', current_value) FROM assets WHERE id=$TMP_BANK_ID")"
+XFER_OUT_ID=$(sqlite3 "$DB" "SELECT id FROM transactions WHERE transaction_type='transfer_out' AND note='link_xfer_del' ORDER BY id DESC LIMIT 1")
+XFER_DEL_CODE=$(curl -s -X DELETE -H "$AUTH" "$BASE/transactions/$XFER_OUT_ID" | jq -r '.code | floor')
+check "12b 删除 transfer_out code=0" "0" "$XFER_DEL_CODE"
+check "12b 删除后转出钱包恢复=-8300.0" "-8300.0" "$(sqlite3 "$DB" "SELECT printf('%.1f', current_value) FROM assets WHERE id=$WALLET_ID")"
+check "12b 删除后转入银行卡恢复=5000.0" "5000.0" "$(sqlite3 "$DB" "SELECT printf('%.1f', current_value) FROM assets WHERE id=$TMP_BANK_ID")"
+check "12b 配对 transfer_in 已级联清理" "0" "$(sqlite3 "$DB" "SELECT COUNT(*) FROM transactions WHERE transaction_type='transfer_in' AND note='link_xfer_del'")"
+check "12b 配对 transfers 已清理" "0" "$(sqlite3 "$DB" "SELECT COUNT(*) FROM transfers WHERE note='link_xfer_del'")"
+curl -s -X DELETE -H "$AUTH" "$BASE/assets/$TMP_BANK_ID" >/dev/null
+
 echo "== 13. 更新时切换关联资产 A→B（钱包→信用卡）=="
 # 将步骤 5 的收入记录（800，原资产=钱包）切到信用卡；信用卡是负债（direction=-1），收入 → 欠款减少 → 期望 -800
 LOG_CNT_BEFORE=$(sqlite3 "$DB" "SELECT COUNT(*) FROM asset_balance_logs")

@@ -342,6 +342,40 @@ check "自转账 code=1002" "1002" "$SELF"
 NEG=$(extract_code "$(req_auth POST /transfers "{\"from_asset_id\":$WALLET,\"to_asset_id\":$BANK,\"amount\":-100,\"transfer_date\":\"2026-08-07\"}" "$TOKEN")")
 check "负数转账 code=1002" "1002" "$NEG"
 
+TR1_OUT_ID=$(sqlite3 "$DB" "SELECT id FROM transactions WHERE transaction_type='transfer_out' AND user_id=$UID1 ORDER BY id DESC LIMIT 1")
+TR_UPD_CODE=$(extract_code "$(req_auth PUT /transactions/$TR1_OUT_ID "{\"asset_id\":$WALLET,\"linked_asset_id\":$BANK,\"transaction_type\":\"transfer_out\",\"amount\":3500,\"currency\":\"CNY\",\"transaction_date\":\"2026-08-05\"}" "$TOKEN")")
+check "转账记录局部更新被拒 code=1002" "1002" "$TR_UPD_CODE"
+check "拒绝更新后转出钱包余额不变=16700" "16700.0" "$(sqlite3 "$DB" "SELECT printf('%.1f', current_value) FROM assets WHERE id=$WALLET")"
+check "拒绝更新后转入银行卡余额不变=53000" "53000.0" "$(sqlite3 "$DB" "SELECT printf('%.1f', current_value) FROM assets WHERE id=$BANK")"
+
+# 创建转账 → 删除 transfer_out → 验证双方余额恢复且配对记录清理
+TR2=$(extract_code "$(req_auth POST /transfers "{\"from_asset_id\":$WALLET,\"to_asset_id\":$BANK,\"amount\":500,\"transfer_date\":\"2026-08-05\",\"note\":\"待删转账-out\"}" "$TOKEN")")
+check "创建待删转账(out) code=0" "0" "$TR2"
+check "转出钱包扣款后=16200" "16200.0" "$(sqlite3 "$DB" "SELECT printf('%.1f', current_value) FROM assets WHERE id=$WALLET")"
+check "转入银行卡入账后=53500" "53500.0" "$(sqlite3 "$DB" "SELECT printf('%.1f', current_value) FROM assets WHERE id=$BANK")"
+TR2_OUT_ID=$(sqlite3 "$DB" "SELECT id FROM transactions WHERE transaction_type='transfer_out' AND user_id=$UID1 AND note='待删转账-out' ORDER BY id DESC LIMIT 1")
+TR2_DEL=$(extract_code "$(req_auth DELETE /transactions/$TR2_OUT_ID "" "$TOKEN")")
+check "删除 transfer_out code=0" "0" "$TR2_DEL"
+check "删除 transfer_out 后转出钱包恢复=16700" "16700.0" "$(sqlite3 "$DB" "SELECT printf('%.1f', current_value) FROM assets WHERE id=$WALLET")"
+check "删除 transfer_out 后转入银行卡恢复=53000" "53000.0" "$(sqlite3 "$DB" "SELECT printf('%.1f', current_value) FROM assets WHERE id=$BANK")"
+check "删除 transfer_out 后仅保留原转账 out 行=1" "1" "$(sqlite3 "$DB" "SELECT COUNT(*) FROM transactions WHERE transaction_type='transfer_out' AND user_id=$UID1")"
+check "删除 transfer_out 后仅保留原转账 in 行=1" "1" "$(sqlite3 "$DB" "SELECT COUNT(*) FROM transactions WHERE transaction_type='transfer_in' AND user_id=$UID1")"
+check "删除 transfer_out 后 transfers 仅保留 1 条" "1" "$(sqlite3 "$DB" "SELECT COUNT(*) FROM transfers WHERE user_id=$UID1")"
+
+# 创建转账 → 删除 transfer_in → 验证双方余额恢复且配对记录清理
+TR3=$(extract_code "$(req_auth POST /transfers "{\"from_asset_id\":$WALLET,\"to_asset_id\":$BANK,\"amount\":200,\"transfer_date\":\"2026-08-05\",\"note\":\"待删转账-in\"}" "$TOKEN")")
+check "创建待删转账(in) code=0" "0" "$TR3"
+check "转出钱包扣款后=16500" "16500.0" "$(sqlite3 "$DB" "SELECT printf('%.1f', current_value) FROM assets WHERE id=$WALLET")"
+check "转入银行卡入账后=53200" "53200.0" "$(sqlite3 "$DB" "SELECT printf('%.1f', current_value) FROM assets WHERE id=$BANK")"
+TR3_IN_ID=$(sqlite3 "$DB" "SELECT id FROM transactions WHERE transaction_type='transfer_in' AND user_id=$UID1 AND note='待删转账-in' ORDER BY id DESC LIMIT 1")
+TR3_DEL=$(extract_code "$(req_auth DELETE /transactions/$TR3_IN_ID "" "$TOKEN")")
+check "删除 transfer_in code=0" "0" "$TR3_DEL"
+check "删除 transfer_in 后转出钱包恢复=16700" "16700.0" "$(sqlite3 "$DB" "SELECT printf('%.1f', current_value) FROM assets WHERE id=$WALLET")"
+check "删除 transfer_in 后转入银行卡恢复=53000" "53000.0" "$(sqlite3 "$DB" "SELECT printf('%.1f', current_value) FROM assets WHERE id=$BANK")"
+check "删除 transfer_in 后仅保留原转账 out 行=1" "1" "$(sqlite3 "$DB" "SELECT COUNT(*) FROM transactions WHERE transaction_type='transfer_out' AND user_id=$UID1")"
+check "删除 transfer_in 后仅保留原转账 in 行=1" "1" "$(sqlite3 "$DB" "SELECT COUNT(*) FROM transactions WHERE transaction_type='transfer_in' AND user_id=$UID1")"
+check "删除 transfer_in 后 transfers 仅保留 1 条" "1" "$(sqlite3 "$DB" "SELECT COUNT(*) FROM transfers WHERE user_id=$UID1")"
+
 # ============================================================
 echo "== G. 持仓交易：买入建仓 =="
 BUY1=$(extract_code "$(req_auth POST /transactions "{\"asset_id\":$STOCK,\"linked_asset_id\":$WALLET,\"category_id\":$STOCK_CAT,\"transaction_type\":\"buy\",\"amount\":1500,\"price_per_unit\":150,\"quantity\":10,\"currency\":\"USD\",\"transaction_date\":\"2026-08-10\",\"note\":\"首笔买入\"}" "$TOKEN")")
