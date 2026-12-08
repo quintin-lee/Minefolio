@@ -57,9 +57,14 @@ generate_android() {
     rsvg-convert -w "$l_size" -h "$l_size" "$SVG_SRC" -o "$target_dir/ic_launcher.png"
     
     # 2. Circular launcher icon (ic_launcher_round.png)
+    # Render the shield centered inside an obsidian circle so corners are never clipped flat
+    round_inner_size=$((l_size * 82 / 100))
     radius=$((l_size / 2))
     center=$radius
-    magick "$target_dir/ic_launcher.png" \
+    rsvg-convert -w "$round_inner_size" -h "$round_inner_size" "$SVG_SRC" -o "$TMP_DIR/round_inner_${density}.png"
+    magick -size "${l_size}x${l_size}" xc:none -fill "#0C0B0A" \
+      -draw "circle $center,$center $center,1" \
+      "$TMP_DIR/round_inner_${density}.png" -gravity center -composite \
       \( -size "${l_size}x${l_size}" xc:none -fill white -draw "circle $center,$center $center,1" \) \
       -alpha set -compose DstIn -composite "$target_dir/ic_launcher_round.png"
       
@@ -74,7 +79,7 @@ generate_android() {
     echo "  ✓ Generated mipmap-$density (launcher: ${l_size}px, fg: ${fg_size}px)"
   done
   
-  # 4. Splash screens (centered logo on #060B18)
+  # 4. Splash screens (centered logo on #0C0B0A)
   # Format: folder:width:height
   SPLASH_SPECS=(
     "drawable:480:320"
@@ -101,7 +106,7 @@ generate_android() {
     if [ "$logo_sz" -lt 64 ]; then logo_sz=64; fi
     
     rsvg-convert -w "$logo_sz" -h "$logo_sz" "$SVG_SRC" -o "$TMP_DIR/splash_logo_${folder}.png"
-    magick -size "${width}x${height}" xc:"#060B18" \
+    magick -size "${width}x${height}" xc:"#0C0B0A" \
       "$TMP_DIR/splash_logo_${folder}.png" -gravity center -composite \
       "$s_dir/splash.png"
     echo "  ✓ Generated $folder/splash.png (${width}x${height})"

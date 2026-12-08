@@ -16,7 +16,7 @@ const config: CapacitorConfig = {
   plugins: {
     SplashScreen: {
       launchAutoHide: false,
-      backgroundColor: '#060b18',
+      backgroundColor: '#0c0b0a',
       showSpinner: false,
       splashFullScreen: false,
       splashImmersive: false,
@@ -24,7 +24,7 @@ const config: CapacitorConfig = {
   },
   android: {
     allowMixedContent: allowCleartextDev,
-    backgroundColor: '#060b18',
+    backgroundColor: '#0c0b0a',
   },
 }
 

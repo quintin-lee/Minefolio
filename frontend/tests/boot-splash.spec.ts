@@ -83,4 +83,30 @@ describe('mobile boot splash', () => {
     expect(mainMobile).toContain('hideNativeSplash')
     expect(mainMobile).toContain('dismissBootSplash')
   })
+
+  it('keeps native mobile splash, launcher background, and icon generator aligned on obsidian theme', () => {
+    const capConfig = readFileSync(resolve(process.cwd(), 'capacitor.config.ts'), 'utf8')
+    const launcherBgColor = readFileSync(
+      resolve(process.cwd(), 'android/app/src/main/res/values/ic_launcher_background.xml'),
+      'utf8',
+    )
+    const launcherBgDrawable = readFileSync(
+      resolve(process.cwd(), 'android/app/src/main/res/drawable/ic_launcher_background.xml'),
+      'utf8',
+    )
+    const iconScript = readFileSync(resolve(process.cwd(), 'scripts/generate-icons.sh'), 'utf8')
+
+    expect(capConfig).toContain("backgroundColor: '#0c0b0a'")
+    expect(capConfig.toLowerCase()).not.toContain('#060b18')
+
+    expect(launcherBgColor.toLowerCase()).toContain('#0c0b0a')
+    expect(launcherBgColor.toLowerCase()).not.toContain('#060b18')
+
+    expect(launcherBgDrawable.toLowerCase()).toContain('#0c0b0a')
+    expect(launcherBgDrawable.toLowerCase()).not.toContain('#060b18')
+    expect(launcherBgDrawable.toLowerCase()).not.toContain('#1000d4ff')
+
+    expect(iconScript.toLowerCase()).toContain('#0c0b0a')
+    expect(iconScript.toLowerCase()).not.toContain('#060b18')
+  })
 })
