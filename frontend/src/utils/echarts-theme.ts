@@ -229,10 +229,7 @@ export function shade(color: string, factor: number): string {
 export function useChartThemeSync(rerender: () => void): void {
   const theme = useThemeStore()
   const display = getActivePinia() ? useDisplaySettingsStore() : null
-  watch(
-    [() => theme.resolvedTheme, () => display?.priceDirection ?? 'red-up'],
-    () => rerender(),
-  )
+  watch([() => theme.resolvedTheme, () => display?.priceDirection ?? 'red-up'], () => rerender())
 }
 
 /**
