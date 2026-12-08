@@ -549,11 +549,17 @@ exchange_rate_backfill_history(csilk_db_pool_t* pool,
         "VALUES (?, 'CNY', ?, ?) "
         "ON CONFLICT(rate_date, base_currency, target_currency) DO UPDATE SET rate = excluded.rate";
     for (int i = 0; i < count; i++) {
-        if (bars[i].close_price <= 0.0 || strlen(bars[i].date) < 10) {
+        if (!isfinite(bars[i].close_price) || bars[i].close_price <= 0.0 ||
+            strlen(bars[i].date) < 10) {
             continue;
         }
-        char rate_str[32];
-        snprintf(rate_str, sizeof(rate_str), "%.6f", bars[i].close_price);
+        decimal_t dec = decimal_zero();
+        if (decimal_from_double(bars[i].close_price, 6, &dec) != DECIMAL_OK ||
+            !decimal_is_positive(dec)) {
+            continue;
+        }
+        char rate_str[64];
+        decimal_to_string_fixed(dec, 6, rate_str, sizeof(rate_str));
         csilk_db_exec_param(pool, sql, (const char*[]){bars[i].date, code_upper, rate_str, NULL});
     }
 

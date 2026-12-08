@@ -11,6 +11,7 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -547,6 +548,50 @@ int main(void) {
 
         csilk_db_pool_free(ppool);
         unlink(preload_db);
+    }
+
+    /* 5.5 Backfill normalizes rates via decimal_from_double(6) and skips non-positive bars */
+    {
+        const char* backfill_db = "/tmp/test_fx_backfill_dec.db";
+        unlink(backfill_db);
+        csilk_db_pool_t* bpool = csilk_db_pool_new("sqlite", backfill_db);
+        assert(bpool != NULL);
+        assert(csilk_db_exec(
+                   bpool,
+                   "CREATE TABLE exchange_rate_history ("
+                   "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                   "rate_date TEXT NOT NULL, "
+                   "base_currency TEXT NOT NULL DEFAULT 'CNY', "
+                   "target_currency TEXT NOT NULL, "
+                   "rate DECIMAL(18,6) NOT NULL, "
+                   "UNIQUE (rate_date, base_currency, target_currency)"
+                   ");") == 0);
+
+        setenv("MINEFOLIO_MARKET_MOCK", "1", 1);
+        setenv("MINEFOLIO_MARKET_MOCK_HISTORY",
+               "2026-04-01:0.0000001,2026-04-02:7.2345678,2026-04-03:-1.5",
+               1);
+
+        assert(exchange_rate_backfill_history(
+                   bpool, currency_from_str("USD"), "2026-04-01", "2026-04-05") == 0);
+
+        csilk_json_t* rows = csilk_db_query_param_json(
+            bpool,
+            "SELECT rate_date, CAST(rate AS TEXT) AS rate "
+            "FROM exchange_rate_history WHERE target_currency = ? "
+            "ORDER BY rate_date ASC",
+            (const char*[]){"USD", NULL});
+        assert(rows && csilk_json_array_size(rows) == 1);
+        const csilk_json_t* row = csilk_json_array_get(rows, 0);
+        assert(strcmp(csilk_json_get_string(row, "rate_date"), "2026-04-02") == 0);
+        decimal_t expected = decimal_zero();
+        assert(decimal_from_string("7.234568", &expected) == DECIMAL_OK);
+        assert(decimal_cmp(db_get_decimal(row, "rate"), expected) == 0);
+        csilk_json_free(rows);
+
+        unsetenv("MINEFOLIO_MARKET_MOCK_HISTORY");
+        csilk_db_pool_free(bpool);
+        unlink(backfill_db);
     }
 
     printf("PASS: test_fx_semantics\n");
