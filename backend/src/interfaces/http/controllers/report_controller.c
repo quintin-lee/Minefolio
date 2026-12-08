@@ -16,12 +16,54 @@
 #include "common/response.h"
 #include "core/financial/rebalance.h"
 #include "csilk/csilk.h"
+#include <ctype.h>
+#include <errno.h>
 #include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 /* ── 公共解析与响应辅助 ───────────────────────────────────────── */
+
+/**
+ * @brief 严格解析有界浮点数查询参数，非法/非数字/NaN/Inf/越界时回落默认值
+ */
+static double
+parse_float_bounded(const char* s, double def, double lo, double hi)
+{
+    if (!s || !s[0]) {
+        return def;
+    }
+    errno = 0;
+    char*  end = NULL;
+    double v   = strtod(s, &end);
+    if (errno != 0 || !end || end == s) {
+        return def;
+    }
+    while (*end && isspace((unsigned char)*end)) {
+        end++;
+    }
+    if (*end != '\0' || !isfinite(v) || v < lo || v > hi) {
+        return def;
+    }
+    return v;
+}
+
+/**
+ * @brief 严格解析有界整数查询参数，非法/非数字/越界时回落默认值
+ */
+static int
+parse_int_bounded(const char* s, int def, int lo, int hi)
+{
+    if (!s || !s[0]) {
+        return def;
+    }
+    int64_t v = parse_query_int_strict(s, (int64_t)def);
+    if (v < (int64_t)lo || v > (int64_t)hi) {
+        return def;
+    }
+    return (int)v;
+}
 
 /**
  * @brief 解析 user/ledger 并填充 report_query_t 的 user_id/ledger_id 字段
@@ -288,7 +330,7 @@ report_holdings_daily_pnl_handler(csilk_ctx_t* c)
         .user_id = user_id,
         .ledger_id = ledger_id,
         .asset_id = (asset_s && asset_s[0]) ? strtoll(asset_s, NULL, 10) : 0,
-        .days = (days_s && days_s[0]) ? atoi(days_s) : 30,
+        .days = parse_int_bounded(days_s, 30, 1, 365),
         .month = (month_s && month_s[0]) ? month_s : NULL,
         .base_currency = (cur_s && cur_s[0]) ? cur_s : "CNY",
     };
@@ -397,7 +439,7 @@ report_portfolio_analytics_handler(csilk_ctx_t* c)
         .benchmark_symbol = (bench_s && bench_s[0]) ? bench_s : "sh000300",
         .base_currency    = (cur_s && cur_s[0]) ? cur_s : "CNY",
         .as_of_date       = NULL,
-        .risk_free_annual = (rf_s && rf_s[0]) ? strtod(rf_s, NULL) : 0.02,
+        .risk_free_annual = parse_float_bounded(rf_s, 0.02, 0.0, 1.0),
         .allow_backfill   = true,
     };
 
@@ -451,8 +493,8 @@ report_portfolio_rebalance_handler(csilk_ctx_t* c)
         .ledger_id           = ledger_id,
         .dimension           = (dim_s && dim_s[0]) ? dim_s : "asset_class",
         .base_currency       = (cur_s && cur_s[0]) ? cur_s : "CNY",
-        .drift_threshold_pct = (thr_s && thr_s[0]) ? strtod(thr_s, NULL) : 5.0,
-        .additional_cash     = (cash_s && cash_s[0]) ? strtod(cash_s, NULL) : 0.0,
+        .drift_threshold_pct = parse_float_bounded(thr_s, 5.0, 0.0, 100.0),
+        .additional_cash     = parse_float_bounded(cash_s, 0.0, 0.0, 1e12),
     };
 
     csilk_json_t*              resp = NULL;

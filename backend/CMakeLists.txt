@@ -719,6 +719,8 @@ add_dependencies(test_user_purge_edge copy_assets)
 add_test(NAME test_user_purge_edge COMMAND test_user_purge_edge)
 
 add_minefolio_unit_test(test_payload_crypto tests/unit/test_payload_crypto.c)
+add_minefolio_unit_test(test_report_controller_parse tests/unit/test_report_controller_parse.c test_db_setup)
+add_dependencies(test_report_controller_parse copy_assets)
 
 add_test(
     NAME test_delete_user_cli
