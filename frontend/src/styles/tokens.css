@@ -78,7 +78,8 @@
   --mf-table-sticky-header-bg: #1e1c19;
   --mf-table-sticky-hover-bg: #24211d;
 
-  /* Investment Return Colors (Red for Positive Returns, Green for Negative Returns) */
+  /* Investment Return Colors — default red-up / green-down (A-share convention).
+     Flipped globally by [data-price-direction='green-up'] at the end of this file. */
   --mf-gain: #e05a66;
   --mf-gain-light: rgba(224, 90, 102, 0.14);
   --mf-gain-border: rgba(224, 90, 102, 0.3);
@@ -329,7 +330,8 @@
   --mf-table-sticky-header-bg: #f0ede6;
   --mf-table-sticky-hover-bg: #efece5;
 
-  /* Investment Return Colors (Red for Positive Returns, Green for Negative Returns) */
+  /* Investment Return Colors — default red-up / green-down (A-share convention).
+     Flipped globally by [data-price-direction='green-up'] at the end of this file. */
   --mf-gain: #c93b4b;
   --mf-gain-light: rgba(201, 59, 75, 0.1);
   --mf-gain-border: rgba(201, 59, 75, 0.25);
@@ -476,4 +478,21 @@
   --el-menu-text-color: var(--mf-text-muted);
   --el-menu-active-color: var(--mf-primary);
   --el-menu-hover-bg-color: var(--mf-primary-light);
+}
+
+/* =========================================================================
+   Price Direction Override (green-up / red-down, international convention)
+   -------------------------------------------------------------------------
+   Only the market semantic tokens (gain/loss) are flipped here. Cashflow
+   semantics stay fixed: --mf-income is always green, --mf-expense always red,
+   so "支出=绿" never happens. Aliasing to income/expense keeps every theme
+   (dark/light) and both gain/light/border variants in sync automatically.
+   ========================================================================= */
+[data-price-direction='green-up'] {
+  --mf-gain: var(--mf-income);
+  --mf-gain-light: var(--mf-income-light);
+  --mf-gain-border: var(--mf-income-border);
+  --mf-loss: var(--mf-expense);
+  --mf-loss-light: var(--mf-expense-light);
+  --mf-loss-border: var(--mf-expense-border);
 }
