@@ -12,6 +12,14 @@
 #   MINEFOLIO_VERIFY_SKIP=1   bypass (used by the pre-commit hook escape hatch)
 #   MINEFOLIO_VERIFY_BUILD_DIR  backend build dir for --all (default: backend/build-verify)
 #
+# NOTE (--all): the default build-verify dir is a plain out-of-source build that
+# must be pre-configured before running --all, since fullstack E2E launches
+# $BUILD_DIR/minefolio directly (an ASan build cannot start without LD_PRELOAD).
+# Configure once with:
+#   cmake -S backend -B backend/build-verify -G "Unix Makefiles" \
+#     -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMINEFOLIO_SANITIZE=OFF -DMINEFOLIO_COVERAGE=OFF
+# or point at an existing configured dir via MINEFOLIO_VERIFY_BUILD_DIR.
+#
 # The fast mode mirrors CONTRIBUTING.md's pre-commit checklist; heavy work is left to CI.
 
 set -uo pipefail
@@ -37,6 +45,8 @@ usage() {
 环境变量:
   MINEFOLIO_VERIFY_SKIP=1          跳过全部检查
   MINEFOLIO_VERIFY_BUILD_DIR=...   --all 时后端构建目录（默认 backend/build-verify；也用于 fullstack E2E）
+                                   该目录需预先 cmake 配置为 plain 构建（无 ASan，fullstack E2E 直启服务），
+                                   见脚本头部 NOTE(--all)
 EOF
 }
 
