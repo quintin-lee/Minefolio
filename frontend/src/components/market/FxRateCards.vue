@@ -175,25 +175,25 @@ function handleSelect(code: string) {
 }
 
 .flash-up {
-  animation: flash-green 1.2s ease;
+  animation: flash-gain 1.2s ease;
 }
 
 .flash-down {
-  animation: flash-red 1.2s ease;
+  animation: flash-loss 1.2s ease;
 }
 
-@keyframes flash-green {
+@keyframes flash-gain {
   0% {
-    background: var(--el-color-success-light-8);
+    background: var(--mf-gain-light);
   }
   100% {
     background: var(--mf-surface-card);
   }
 }
 
-@keyframes flash-red {
+@keyframes flash-loss {
   0% {
-    background: var(--el-color-danger-light-8);
+    background: var(--mf-loss-light);
   }
   100% {
     background: var(--mf-surface-card);
@@ -236,13 +236,13 @@ function handleSelect(code: string) {
 }
 
 .rate-badge.is-up {
-  color: var(--el-color-success);
-  background: var(--el-color-success-light-9);
+  color: var(--mf-gain);
+  background: var(--mf-gain-light);
 }
 
 .rate-badge.is-down {
-  color: var(--el-color-danger);
-  background: var(--el-color-danger-light-9);
+  color: var(--mf-loss);
+  background: var(--mf-loss-light);
 }
 
 .card-rate {

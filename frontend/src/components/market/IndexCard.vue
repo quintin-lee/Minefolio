@@ -30,19 +30,15 @@
       <svg viewBox="0 0 200 40" preserveAspectRatio="none" class="sparkline-svg">
         <defs>
           <linearGradient :id="`grad-${item.symbol}`" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" :stop-color="isPositive ? '#67c23a' : '#f56c6c'" stop-opacity="0.3" />
-            <stop
-              offset="100%"
-              :stop-color="isPositive ? '#67c23a' : '#f56c6c'"
-              stop-opacity="0.0"
-            />
+            <stop offset="0%" :stop-color="changeColor" stop-opacity="0.3" />
+            <stop offset="100%" :stop-color="changeColor" stop-opacity="0.0" />
           </linearGradient>
         </defs>
         <polygon :points="areaPoints" :fill="`url(#grad-${item.symbol})`" />
         <polyline
           :points="linePoints"
           fill="none"
-          :stroke="isPositive ? '#67c23a' : '#f56c6c'"
+          :stroke="changeColor"
           stroke-width="2"
           stroke-linecap="round"
           stroke-linejoin="round"
@@ -60,6 +56,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from '@/composables/useI18n'
+import { useThemeStore } from '@/stores/theme'
+import { useDisplaySettingsStore } from '@/stores/display-settings'
+import { resolveChartPalette } from '@/utils/echarts-theme'
 import type { GlobalIndexItem } from '@/types'
 
 const props = defineProps<{
@@ -72,8 +71,21 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const theme = useThemeStore()
+const displaySettings = useDisplaySettingsStore()
 
 const isPositive = computed(() => Number(props.item.change_percent) >= 0)
+
+/**
+ * SVG 无法解析 CSS 变量，因此从 DOM token 解析具体色值。
+ * 显式依赖主题与涨跌配色偏好，确保切换时描边/渐变即时更新。
+ */
+const changeColor = computed(() => {
+  void theme.resolvedTheme
+  void displaySettings.priceDirection
+  const palette = resolveChartPalette()
+  return isPositive.value ? palette.gain : palette.loss
+})
 
 function formatNumber(val: number | string | undefined | null) {
   if (val === undefined || val === null || val === '') return '0.00'
@@ -187,12 +199,12 @@ const areaPoints = computed(() => {
   border-radius: 4px;
 }
 .pill-up {
-  color: var(--el-color-success);
-  background: var(--el-color-success-light-9);
+  color: var(--mf-gain);
+  background: var(--mf-gain-light);
 }
 .pill-down {
-  color: var(--el-color-danger);
-  background: var(--el-color-danger-light-9);
+  color: var(--mf-loss);
+  background: var(--mf-loss-light);
 }
 .card-sparkline {
   height: 40px;
@@ -210,22 +222,22 @@ const areaPoints = computed(() => {
   color: var(--el-text-color-secondary);
 }
 .flash-up {
-  animation: flash-green 1.2s ease;
+  animation: flash-gain 1.2s ease;
 }
 .flash-down {
-  animation: flash-red 1.2s ease;
+  animation: flash-loss 1.2s ease;
 }
-@keyframes flash-green {
+@keyframes flash-gain {
   0% {
-    background: var(--el-color-success-light-8);
+    background: var(--mf-gain-light);
   }
   100% {
     background: var(--mf-surface-card);
   }
 }
-@keyframes flash-red {
+@keyframes flash-loss {
   0% {
-    background: var(--el-color-danger-light-8);
+    background: var(--mf-loss-light);
   }
   100% {
     background: var(--mf-surface-card);

@@ -474,15 +474,15 @@ function onSectionChange() {
 }
 
 .pill-expense {
-  color: var(--el-color-success);
-  background-color: var(--el-color-success-light-9);
-  border-color: var(--el-color-success-light-8);
+  color: var(--mf-expense);
+  background-color: var(--mf-expense-light);
+  border-color: var(--mf-expense-border);
 }
 
 .pill-income {
-  color: var(--el-color-danger);
-  background-color: var(--el-color-danger-light-9);
-  border-color: var(--el-color-danger-light-8);
+  color: var(--mf-income);
+  background-color: var(--mf-income-light);
+  border-color: var(--mf-income-border);
 }
 
 .pill-transaction {

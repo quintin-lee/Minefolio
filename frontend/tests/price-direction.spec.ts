@@ -1,10 +1,13 @@
 // frontend/tests/price-direction.spec.ts
 import { beforeEach, describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { setActivePinia, createPinia } from 'pinia'
 import { useDisplaySettingsStore } from '@/stores/display-settings'
 import { readGlobalCss } from './support/styles'
 
 const STORAGE_KEY = 'minefolio_display_settings'
+const readSrc = (rel: string) => readFileSync(resolve(process.cwd(), rel), 'utf8')
 
 describe('price direction preference', () => {
   beforeEach(() => {
@@ -57,5 +60,33 @@ describe('price direction preference', () => {
     // cashflow tokens must not appear in the override block
     const override = css.match(/\[data-price-direction=['"]green-up['"]\]\s*\{([^}]*)\}/)?.[1] ?? ''
     expect(override).not.toMatch(/--mf-(income|expense):/)
+  })
+
+  it('market components use semantic gain/loss tokens instead of inverted status colors', () => {
+    const marketFiles = [
+      'src/components/market/IndexCard.vue',
+      'src/components/market/IndexDetailDrawer.vue',
+      'src/components/market/FxRateCards.vue',
+      'src/components/market/FxTrendChart.vue',
+      'src/components/market/FxHoldingsSummary.vue',
+      'src/components/market/GlobalIndicesPlaceholder.vue',
+    ]
+    for (const file of marketFiles) {
+      const src = readSrc(file)
+      expect(src, file).not.toMatch(/var\(--el-color-(success|danger)/)
+      expect(src, file).not.toMatch(/#[0-9a-f]{6}/i)
+    }
+    const indexCard = readSrc('src/components/market/IndexCard.vue')
+    expect(indexCard).toMatch(/--mf-gain/)
+    expect(indexCard).toMatch(/--mf-loss/)
+    expect(indexCard).toMatch(/resolveChartPalette\(\)/)
+  })
+
+  it('category income/expense pills use cashflow tokens, not status colors', () => {
+    const src = readSrc('src/views/Categories.vue')
+    const expensePill = src.match(/\.pill-expense\s*\{([^}]*)\}/)?.[1] ?? ''
+    const incomePill = src.match(/\.pill-income\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(expensePill).toMatch(/--mf-expense/)
+    expect(incomePill).toMatch(/--mf-income/)
   })
 })

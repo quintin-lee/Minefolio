@@ -204,10 +204,10 @@ onBeforeUnmount(() => {
   margin-top: 4px;
 }
 .trend-up .price-delta {
-  color: var(--el-color-success);
+  color: var(--mf-gain);
 }
 .trend-down .price-delta {
-  color: var(--el-color-danger);
+  color: var(--mf-loss);
 }
 .quote-time-tag {
   font-size: 11px;

@@ -116,13 +116,13 @@ const { t } = useI18n()
 .index-up {
   font-size: 11px;
   font-weight: 600;
-  color: var(--el-color-success);
+  color: var(--mf-gain);
 }
 
 .index-down {
   font-size: 11px;
   font-weight: 600;
-  color: var(--el-color-danger);
+  color: var(--mf-loss);
 }
 
 @media (max-width: 768px) {

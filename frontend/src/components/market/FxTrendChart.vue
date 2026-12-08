@@ -391,11 +391,11 @@ onUnmounted(() => {
 }
 
 .text-success {
-  color: var(--el-color-success);
+  color: var(--mf-gain);
 }
 
 .text-danger {
-  color: var(--el-color-danger);
+  color: var(--mf-loss);
 }
 
 .chart-canvas {
