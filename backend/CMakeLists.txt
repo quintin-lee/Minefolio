@@ -55,7 +55,7 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../deps/csilk/CMakeLists.txt")
 else()
     FetchContent_Declare(
         csilk
-        GIT_REPOSITORY https://github.com/quintin-lee/csilk.git
+        GIT_REPOSITORY https://github.com/csilk-dev/csilk.git
         GIT_TAG        ${MINEFOLIO_CSILK_GIT_TAG}
     )
 endif()

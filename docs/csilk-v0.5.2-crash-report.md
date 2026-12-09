@@ -256,7 +256,7 @@ curl http://127.0.0.1:8080/api/auth/public-key
 ## 十、联系信息
 
 - **Minefolio 项目**: https://github.com/quintin-lee/Minefolio
-- **csilk 框架**: https://github.com/quintin-lee/csilk
+- **csilk 框架**: https://github.com/csilk-dev/csilk
 - **问题报告**: 请附上完整堆栈跟踪和复现步骤
 
 ---
