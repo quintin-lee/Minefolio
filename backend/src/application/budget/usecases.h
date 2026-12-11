@@ -41,6 +41,29 @@ int budget_usecase_delete(void*                      pool,
                           const budget_delete_cmd_t* cmd,
                           budget_usecase_result_t*   out_res);
 
+/* ── Budget Progress & Alert Check ── */
+
+typedef struct {
+    int     alert_needed;
+    char    alert_title[256];
+    char    alert_content[1024];
+    char    alert_severity[16];
+    int64_t budget_id;
+    int64_t category_id;
+    double  spent_pct;
+} budget_check_result_t;
+
+budget_check_result_t budget_usecase_check_after_expense(void*       pool,
+                                                         int64_t     user_id,
+                                                         int64_t     ledger_id,
+                                                         int64_t     category_id,
+                                                         const char* expense_date);
+
+int budget_usecase_refresh_snapshot(void*       pool,
+                                    int64_t     user_id,
+                                    int64_t     budget_id,
+                                    const char* today);
+
 #ifdef __cplusplus
 }
 #endif
