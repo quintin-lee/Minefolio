@@ -160,6 +160,14 @@ db_start_server() {
   # presence reliably flags an ASan build.
   local apply_vlimit=1
   [ -n "${ASAN_OPTIONS:-}" ] && apply_vlimit=0
+  # Always capture server output to diagnose startup failures. If caller passed
+  # /dev/null (the default), use a temp file we can show on failure.
+  local actual_log="$log_file"
+  local temp_log=""
+  if [ "$log_file" = "/dev/null" ]; then
+    temp_log=$(mktemp /tmp/minefolio-server.XXXXXX.log 2>/dev/null || echo "/tmp/minefolio-server.$$.log")
+    actual_log="$temp_log"
+  fi
   (
     cd "$build_dir"
     if [ "$apply_vlimit" -eq 1 ]; then
@@ -170,13 +178,15 @@ db_start_server() {
     export MINEFOLIO_PORT="$port"
     export PORT="$port"
     export MINEFOLIO_JWT_SECRET="${TEST_JWT_SECRET:-test_jwt_secret_12345678901234567890}"
-    mf_exec_isolated ./minefolio > "$log_file" 2>&1
+    mf_exec_isolated ./minefolio > "$actual_log" 2>&1
   ) &
   SERVER_PID=$!
 
   # Poll health endpoint until server is ready
+  # PostgreSQL with many migrations may need more time than SQLite, especially
+  # under CI load. 100 iterations * 0.2s = 20 seconds max wait.
   local ready=0
-  for _i in $(seq 1 40); do
+  for _i in $(seq 1 100); do
     if curl -sf "http://127.0.0.1:${port}/healthz" >/dev/null 2>&1; then
       ready=1
       break
@@ -186,13 +196,18 @@ db_start_server() {
 
   if [ "$ready" -ne 1 ]; then
     echo "❌ Server failed to start on port $port (PID: $SERVER_PID)"
-    if [ -f "$log_file" ] && [ "$log_file" != "/dev/null" ]; then
-      tail -n 20 "$log_file"
+    if [ -f "$actual_log" ]; then
+      echo "--- Server log (last 30 lines) ---"
+      tail -n 30 "$actual_log"
+      echo "--- End server log ---"
     fi
     kill "$SERVER_PID" 2>/dev/null || true
+    [ -n "$temp_log" ] && rm -f "$temp_log"
     return 1
   fi
 
+  # Server started successfully; clean up temp log if we created one
+  [ -n "$temp_log" ] && rm -f "$temp_log"
   return 0
 }
 
