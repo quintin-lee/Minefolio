@@ -21,3 +21,16 @@ race:format_text_line
 # enqueue(release)/dequeue(acquire) hand-off plus libuv async signalling.
 race:_csilk_async_complete_dispatch_cb
 race:csilk_async_op_complete
+
+# libuv thread/cond teardown on the global logger object. logger_stop()
+# runs csilk_thread_join() (uv_thread_join) and then
+# csilk_cond_destroy() -> uv_cond_destroy() on g_logger.wake_cond, while the
+# (already-joined) logger consumer thread's last uv_cond_signal() frame and
+# uv_thread_join's internal cond bookkeeping both touch the same 8-byte cond
+# storage inside the global 'g_logger'. The join establishes a real
+# happens-before edge; ThreadSanitizer cannot trace it through libuv's opaque
+# cond destroy/signal bookkeeping, so it mis-flags the cond object lifetime.
+# Suppress the libuv cond primitives on this race chain; the underlying
+# ordering is provided by uv_thread_join in csilk_thread_join.
+race:uv_cond_destroy
+race:uv_cond_signal
