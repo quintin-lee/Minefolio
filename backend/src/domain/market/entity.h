@@ -52,3 +52,32 @@ typedef struct mf_exchange_rate {
     double rate;                /**< 折算汇率 */
     char   updated_at[64];
 } mf_exchange_rate_t;
+
+/**
+ * @brief 行情源用户偏好实体 (Market Source Preference Entity)
+ */
+typedef struct mf_market_source_pref {
+    int64_t id;
+    int64_t user_id;
+    char    source_type[32];
+    char    driver_name[32];
+    int     priority;
+    bool    enabled;
+    char    config_json[512];
+    char    created_at[64];
+    char    updated_at[64];
+} mf_market_source_pref_t;
+
+/**
+ * @brief 行情源健康度统计实体 (Market Source Health Entity)
+ */
+typedef struct mf_market_source_health {
+    int64_t id;
+    char    driver_name[32];
+    char    stat_date[16];
+    int     total_calls;
+    int     success_calls;
+    int     avg_latency_ms;
+    char    last_error[256];
+    char    updated_at[64];
+} mf_market_source_health_t;

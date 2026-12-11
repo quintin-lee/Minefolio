@@ -1,0 +1,84 @@
+#include "application/market/source_usecases.h"
+#include "domain/market/repository.h"
+#include "common/db.h"
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+
+int
+market_source_usecase_list_prefs(void*                    pool,
+                                 int64_t                  user_id,
+                                 mf_market_source_pref_t* out_prefs,
+                                 int                      max_prefs)
+{
+    if (user_id <= 0 || !out_prefs || max_prefs <= 0) {
+        return 0;
+    }
+    return mf_market_repo_list_source_prefs(pool, user_id, out_prefs, max_prefs);
+}
+
+int
+market_source_usecase_upsert_pref(void* pool, const market_source_pref_cmd_t* cmd)
+{
+    if (!pool || !cmd || cmd->user_id <= 0 || !cmd->source_type[0] || !cmd->driver_name[0]) {
+        return -1;
+    }
+
+    mf_market_source_pref_t pref;
+    memset(&pref, 0, sizeof(pref));
+    pref.user_id = cmd->user_id;
+    strncpy(pref.source_type, cmd->source_type, sizeof(pref.source_type) - 1);
+    strncpy(pref.driver_name, cmd->driver_name, sizeof(pref.driver_name) - 1);
+    pref.priority = cmd->priority;
+    pref.enabled = cmd->enabled != 0;
+    strncpy(pref.config_json,
+            cmd->config_json[0] ? cmd->config_json : "{}",
+            sizeof(pref.config_json) - 1);
+
+    return mf_market_repo_upsert_source_pref(pool, &pref);
+}
+
+int
+market_source_usecase_delete_pref(void* pool, int64_t user_id, int64_t pref_id)
+{
+    if (user_id <= 0 || pref_id <= 0) {
+        return -1;
+    }
+    return mf_market_repo_delete_source_pref(pool, user_id, pref_id);
+}
+
+int
+market_source_usecase_record_health(void*       pool,
+                                    const char* driver_name,
+                                    int         success,
+                                    int         latency_ms,
+                                    const char* error_msg)
+{
+    if (!pool || !driver_name || !driver_name[0]) {
+        return -1;
+    }
+
+    time_t    now = time(NULL);
+    struct tm tm_now;
+    gmtime_r(&now, &tm_now);
+    char today[16];
+    strftime(today, sizeof(today), "%Y-%m-%d", &tm_now);
+
+    return mf_market_repo_record_health(pool, driver_name, today, 1, success ? 1 : 0,
+                                        latency_ms > 0 ? latency_ms : 0,
+                                        error_msg ? error_msg : "");
+}
+
+int
+market_source_usecase_list_health(void*                      pool,
+                                  const char*                driver_name,
+                                  const char*                start_date,
+                                  const char*                end_date,
+                                  mf_market_source_health_t* out_rows,
+                                  int                        max_rows)
+{
+    if (!pool || !out_rows || max_rows <= 0) {
+        return 0;
+    }
+    return mf_market_repo_list_health(pool, driver_name, start_date, end_date, out_rows, max_rows);
+}

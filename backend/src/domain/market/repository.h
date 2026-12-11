@@ -97,3 +97,32 @@ int mf_market_repo_get_day_prev_price(void*       pool,
  * @brief 更新资产的最新市场行情净值/价格
  */
 int mf_market_repo_update_asset_quote(void* pool, int64_t user_id, int64_t asset_id, price_t price);
+
+/* ── Market Source Preferences ── */
+
+int mf_market_repo_list_source_prefs(void*                   pool,
+                                     int64_t                 user_id,
+                                     mf_market_source_pref_t* out_prefs,
+                                     int                     max_prefs);
+
+int mf_market_repo_upsert_source_pref(void*                         pool,
+                                      const mf_market_source_pref_t* pref);
+
+int mf_market_repo_delete_source_pref(void* pool, int64_t user_id, int64_t pref_id);
+
+/* ── Market Source Health ── */
+
+int mf_market_repo_record_health(void* pool,
+                                 const char* driver_name,
+                                 const char* stat_date,
+                                 int         total_delta,
+                                 int         success_delta,
+                                 int         latency_ms,
+                                 const char* error_msg);
+
+int mf_market_repo_list_health(void*                     pool,
+                               const char*               driver_name,
+                               const char*               start_date,
+                               const char*               end_date,
+                               mf_market_source_health_t* out_rows,
+                               int                        max_rows);

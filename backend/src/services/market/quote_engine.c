@@ -313,6 +313,7 @@ quote_engine_search(const char* keyword, market_search_item_t* out_items, int ma
     quote_driver_t* drivers[] = {get_eastmoney_driver(),
                                  get_tencent_driver(),
                                  get_crypto_driver(),
+                                 get_coingecko_driver(),
                                  get_yahoo_driver(),
                                  NULL};
 
@@ -341,6 +342,10 @@ driver_matches_source(const quote_driver_t* drv, const char* source_type)
     }
     if (strcmp(drv->source_type, "crypto") == 0 &&
         (strcasecmp(source_type, "binance") == 0 || strcasecmp(source_type, "okx") == 0)) {
+        return true;
+    }
+    if (strcmp(drv->source_type, "coingecko") == 0 &&
+        (strcasecmp(source_type, "coingecko") == 0)) {
         return true;
     }
     if (strcmp(drv->source_type, "stock_cn") == 0 &&
@@ -404,6 +409,7 @@ quote_engine_fetch_quote(const char* symbol, const char* source_type, market_quo
     quote_driver_t* em = get_eastmoney_driver();
     quote_driver_t* tc = get_tencent_driver();
     quote_driver_t* cr = get_crypto_driver();
+    quote_driver_t* cg = get_coingecko_driver();
     quote_driver_t* yh = get_yahoo_driver();
 
     quote_driver_t* order[8] = {NULL};
@@ -423,8 +429,8 @@ quote_engine_fetch_quote(const char* symbol, const char* source_type, market_quo
             order[n_order++] = tc;
         }
     } else if (source_type && source_type[0]) {
-        quote_driver_t* candidates[4] = {em, tc, cr, yh};
-        for (int d = 0; d < 4; d++) {
+        quote_driver_t* candidates[5] = {em, tc, cr, cg, yh};
+        for (int d = 0; d < 5; d++) {
             if (driver_matches_source(candidates[d], source_type)) {
                 order[n_order++] = candidates[d];
             }
@@ -434,18 +440,20 @@ quote_engine_fetch_quote(const char* symbol, const char* source_type, market_quo
             order[n_order++] = em;
             order[n_order++] = tc;
             order[n_order++] = cr;
+            order[n_order++] = cg;
             order[n_order++] = yh;
         }
     } else {
         order[n_order++] = em;
         order[n_order++] = tc;
         order[n_order++] = cr;
+        order[n_order++] = cg;
         order[n_order++] = yh;
     }
 
     /* 兜底补全：主顺序失败后再试未列出的驱动（去重，避免重复 HTTP） */
-    quote_driver_t* fallback[4] = {em, tc, cr, yh};
-    for (int d = 0; d < 4; d++) {
+    quote_driver_t* fallback[5] = {em, tc, cr, cg, yh};
+    for (int d = 0; d < 5; d++) {
         if (d == 0 && sge_gold) {
             continue; /* 黄金不兜底：tencent/crypto/yahoo 无 SGE 行情 */
         }
@@ -499,15 +507,19 @@ quote_engine_fetch_history(const char*           symbol,
 
     quote_driver_t* em = get_eastmoney_driver();
     quote_driver_t* tc = get_tencent_driver();
+    quote_driver_t* cg = get_coingecko_driver();
     quote_driver_t* yh = get_yahoo_driver();
 
-    quote_driver_t* order[4] = {NULL};
+    quote_driver_t* order[5] = {NULL};
     int             n_order = 0;
 
     if (symbol_looks_sge_gold(symbol) ||
         (source_type && source_type[0] && driver_matches_source(em, source_type))) {
         order[n_order++] = em;
         order[n_order++] = tc;
+        order[n_order++] = yh;
+    } else if (source_type && source_type[0] && driver_matches_source(cg, source_type)) {
+        order[n_order++] = cg;
         order[n_order++] = yh;
     } else if (source_type && source_type[0] && driver_matches_source(tc, source_type)) {
         order[n_order++] = tc;
@@ -527,6 +539,7 @@ quote_engine_fetch_history(const char*           symbol,
         order[n_order++] = yh;
     } else {
         order[n_order++] = yh;
+        order[n_order++] = cg;
         order[n_order++] = tc;
         order[n_order++] = em;
     }

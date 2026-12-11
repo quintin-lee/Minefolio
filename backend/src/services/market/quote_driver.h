@@ -24,6 +24,7 @@ quote_driver_t* get_eastmoney_driver(void);
 quote_driver_t* get_tencent_driver(void);
 quote_driver_t* get_crypto_driver(void);
 quote_driver_t* get_yahoo_driver(void);
+quote_driver_t* get_coingecko_driver(void);
 
 void driver_tencent_normalize_symbol(const char* in, char* out, size_t out_cap);
 int  driver_tencent_parse_line(const char* line, market_quote_t* out_quote);
