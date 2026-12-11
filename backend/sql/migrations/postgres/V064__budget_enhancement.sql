@@ -1,11 +1,11 @@
 -- V064: Budget enhancement - yearly/custom periods, snapshots, alert preferences
 
-ALTER TABLE budgets ADD COLUMN period TEXT NOT NULL DEFAULT 'monthly';
-ALTER TABLE budgets ADD COLUMN custom_start TEXT DEFAULT '';
-ALTER TABLE budgets ADD COLUMN custom_end TEXT DEFAULT '';
+ALTER TABLE budgets ADD COLUMN IF NOT EXISTS period TEXT NOT NULL DEFAULT 'monthly';
+ALTER TABLE budgets ADD COLUMN IF NOT EXISTS custom_start TEXT DEFAULT '';
+ALTER TABLE budgets ADD COLUMN IF NOT EXISTS custom_end TEXT DEFAULT '';
 
 CREATE TABLE IF NOT EXISTS budget_snapshots (
-    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    id                  SERIAL PRIMARY KEY,
     user_id             INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     budget_id           INTEGER NOT NULL REFERENCES budgets(id) ON DELETE CASCADE,
     snapshot_date       TEXT NOT NULL,
@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS budget_snapshots (
 );
 
 CREATE TABLE IF NOT EXISTS budget_alert_prefs (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    id              SERIAL PRIMARY KEY,
     user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     ledger_id       INTEGER NOT NULL DEFAULT 1,
     realtime_check  INTEGER NOT NULL DEFAULT 1,
