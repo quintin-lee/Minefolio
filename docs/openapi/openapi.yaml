@@ -4332,6 +4332,120 @@ paths:
                 $ref: '#/components/schemas/ApiEnvelope'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /api/market/sources:
+    get:
+      tags:
+      - Market & FX
+      operationId: getMarketSources
+      summary: List available market drivers
+      description: List all available market data source drivers
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/market/sources/health:
+    get:
+      tags:
+      - Market & FX
+      operationId: getMarketSourceHealth
+      summary: Get source health stats
+      description: Get market source driver health statistics
+      parameters:
+      - name: driver
+        in: query
+        schema:
+          type: string
+      - name: days
+        in: query
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/market/sources/prefs:
+    get:
+      tags:
+      - Market & FX
+      operationId: getMarketSourcePrefs
+      summary: List source preferences
+      description: List user market source preferences
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      tags:
+      - Market & FX
+      operationId: upsertMarketSourcePrefs
+      summary: Upsert source preference
+      description: Create or update market source preference
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                source_type:
+                  type: string
+                driver_name:
+                  type: string
+                priority:
+                  type: integer
+                enabled:
+                  type: boolean
+                config_json:
+                  type: string
+              required:
+              - source_type
+              - driver_name
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/market/sources/prefs/{id}:
+    delete:
+      tags:
+      - Market & FX
+      operationId: deleteMarketSourcePrefs
+      summary: Delete source preference
+      description: Delete a market source preference
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /api/market/quote:
     get:
       tags:
