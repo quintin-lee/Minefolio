@@ -778,40 +778,5 @@ register_market_routes(csilk_app_t* app)
                       "Get global indices",
                       "Get real-time global market indices and trading clocks");
 
-    /* Market source management routes */
-    csilk_app_get_ext(app,
-                      "/api/market/sources",
-                      api_market_source_drivers,
-                      NULL,
-                      NULL,
-                      "List available market drivers",
-                      "List all available market data source drivers");
-    csilk_app_get_ext(app,
-                      "/api/market/sources/prefs",
-                      api_market_source_list_prefs,
-                      NULL,
-                      NULL,
-                      "List source preferences",
-                      "List user market source preferences");
-    csilk_app_post_ext(app,
-                       "/api/market/sources/prefs",
-                       api_market_source_upsert_pref,
-                       NULL,
-                       NULL,
-                       "Upsert source preference",
-                       "Create or update market source preference");
-    csilk_app_delete_ext(app,
-                         "/api/market/sources/prefs/:id",
-                         api_market_source_delete_pref,
-                         NULL,
-                         NULL,
-                         "Delete source preference",
-                         "Delete a market source preference");
-    csilk_app_get_ext(app,
-                      "/api/market/sources/health",
-                      api_market_source_health,
-                      NULL,
-                      NULL,
-                      "Get source health stats",
-                      "Get market source driver health statistics");
+    register_market_source_routes(app);
 }
