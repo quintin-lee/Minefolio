@@ -21,6 +21,21 @@ int mf_import_apply_smart_rules(csilk_json_t* rules_arr,
                                 char*         io_target_type,
                                 size_t        target_type_cap);
 
+typedef struct {
+    int64_t category_id;
+    int64_t matched_rule_id;
+    char    target_type[16];
+    char    tag_ids[256];
+    int     mark_transfer;
+} mf_smart_rule_match_v2_t;
+
+int mf_import_apply_smart_rules_v2(csilk_json_t*              rules_arr,
+                                   const char*                desc,
+                                   const char*                counterparty,
+                                   const char*                note,
+                                   const decimal_t*           amount,
+                                   mf_smart_rule_match_v2_t*  out_match);
+
 void mf_import_append_error(char* buf, size_t cap, const char* fmt, ...);
 
 int mf_import_resolve_asset_by_name(csilk_db_pool_t* pool,

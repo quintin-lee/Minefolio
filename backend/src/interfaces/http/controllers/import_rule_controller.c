@@ -146,6 +146,11 @@ import_rule_service_create(csilk_ctx_t* c)
     int64_t     category_id = db_get_int(body, "category_id");
     int         priority = (int)db_get_int(body, "priority");
     int         is_active = import_rule_parse_is_active(body);
+    const char* tag_ids = csilk_json_get_string(body, "tag_ids");
+    int         mark_transfer = db_get_bool(body, "mark_transfer");
+    const char* amount_min = csilk_json_get_string(body, "amount_min");
+    const char* amount_max = csilk_json_get_string(body, "amount_max");
+    const char* rule_group = csilk_json_get_string(body, "rule_group");
 
     if (!keyword || !keyword[0]) {
         csilk_json_free(body);
@@ -153,15 +158,36 @@ import_rule_service_create(csilk_ctx_t* c)
         return;
     }
 
-    int64_t new_id = import_rule_usecase_create(db_get_pool(),
-                                                user_id,
-                                                keyword,
-                                                match_field,
-                                                match_type,
-                                                category_id,
-                                                target_type,
-                                                priority,
-                                                is_active);
+    int has_v2 = (tag_ids && tag_ids[0]) || mark_transfer || (amount_min && amount_min[0]) ||
+                 (amount_max && amount_max[0]) || (rule_group && rule_group[0]);
+
+    int64_t new_id;
+    if (has_v2) {
+        new_id = import_rule_usecase_create_v2(db_get_pool(),
+                                               user_id,
+                                               keyword,
+                                               match_field,
+                                               match_type,
+                                               category_id,
+                                               target_type,
+                                               priority,
+                                               is_active,
+                                               tag_ids,
+                                               mark_transfer,
+                                               amount_min,
+                                               amount_max,
+                                               rule_group);
+    } else {
+        new_id = import_rule_usecase_create(db_get_pool(),
+                                            user_id,
+                                            keyword,
+                                            match_field,
+                                            match_type,
+                                            category_id,
+                                            target_type,
+                                            priority,
+                                            is_active);
+    }
     csilk_json_free(body);
 
     if (new_id <= 0) {
@@ -202,6 +228,11 @@ import_rule_service_update(csilk_ctx_t* c)
     int64_t     category_id = db_get_int(body, "category_id");
     int         priority = (int)db_get_int(body, "priority");
     int         is_active = import_rule_parse_is_active(body);
+    const char* tag_ids = csilk_json_get_string(body, "tag_ids");
+    int         mark_transfer = db_get_bool(body, "mark_transfer");
+    const char* amount_min = csilk_json_get_string(body, "amount_min");
+    const char* amount_max = csilk_json_get_string(body, "amount_max");
+    const char* rule_group = csilk_json_get_string(body, "rule_group");
 
     if (!keyword || !keyword[0]) {
         csilk_json_free(body);
@@ -209,7 +240,28 @@ import_rule_service_update(csilk_ctx_t* c)
         return;
     }
 
-    int ok = import_rule_usecase_update(db_get_pool(),
+    int has_v2 = (tag_ids && tag_ids[0]) || mark_transfer || (amount_min && amount_min[0]) ||
+                 (amount_max && amount_max[0]) || (rule_group && rule_group[0]);
+
+    int ok;
+    if (has_v2) {
+        ok = import_rule_usecase_update_v2(db_get_pool(),
+                                           user_id,
+                                           id,
+                                           keyword,
+                                           match_field,
+                                           match_type,
+                                           category_id,
+                                           target_type,
+                                           priority,
+                                           is_active,
+                                           tag_ids,
+                                           mark_transfer,
+                                           amount_min,
+                                           amount_max,
+                                           rule_group);
+    } else {
+        ok = import_rule_usecase_update(db_get_pool(),
                                         user_id,
                                         id,
                                         keyword,
@@ -219,6 +271,7 @@ import_rule_service_update(csilk_ctx_t* c)
                                         target_type,
                                         priority,
                                         is_active);
+    }
     csilk_json_free(body);
 
     if (!ok) {

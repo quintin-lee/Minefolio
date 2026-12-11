@@ -3,8 +3,10 @@
 #include "infrastructure/repositories/account_permission_repo_impl.h"
 #include <ctype.h>
 #include <openssl/evp.h>
+#include <regex.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const char*
@@ -115,6 +117,134 @@ mf_import_apply_smart_rules(csilk_json_t* rules_arr,
             }
             return 1;
         }
+    }
+    return 0;
+}
+
+static int
+match_keyword(const char* text, const char* keyword, const char* match_type)
+{
+    if (!text || !keyword || !keyword[0]) {
+        return 0;
+    }
+    if (!match_type || !match_type[0] || strcmp(match_type, "contains") == 0) {
+        return ci_strstr(text, keyword) != NULL;
+    }
+    if (strcmp(match_type, "exact") == 0) {
+        return strcasecmp(text, keyword) == 0;
+    }
+    if (strcmp(match_type, "regex") == 0) {
+        regex_t reg;
+        int     rc = regcomp(&reg, keyword, REG_EXTENDED | REG_ICASE | REG_NOSUB);
+        if (rc != 0) {
+            return 0;
+        }
+        rc = regexec(&reg, text, 0, NULL, 0);
+        regfree(&reg);
+        return rc == 0;
+    }
+    return 0;
+}
+
+static int
+match_amount_range(const decimal_t* amount, const char* min_str, const char* max_str)
+{
+    if (!amount) {
+        return 1;
+    }
+    decimal_t abs_amt = decimal_abs(*amount);
+
+    if (min_str && min_str[0]) {
+        decimal_t min_val = decimal_zero();
+        if (decimal_from_string(min_str, &min_val) == DECIMAL_OK) {
+            if (decimal_cmp(abs_amt, min_val) < 0) {
+                return 0;
+            }
+        }
+    }
+    if (max_str && max_str[0]) {
+        decimal_t max_val = decimal_zero();
+        if (decimal_from_string(max_str, &max_val) == DECIMAL_OK) {
+            if (decimal_cmp(abs_amt, max_val) > 0) {
+                return 0;
+            }
+        }
+    }
+    return 1;
+}
+
+int
+mf_import_apply_smart_rules_v2(csilk_json_t*             rules_arr,
+                               const char*               desc,
+                               const char*               counterparty,
+                               const char*               note,
+                               const decimal_t*          amount,
+                               mf_smart_rule_match_v2_t* out_match)
+{
+    if (!rules_arr || !out_match) {
+        return 0;
+    }
+    memset(out_match, 0, sizeof(*out_match));
+
+    size_t count = csilk_json_array_size(rules_arr);
+    for (size_t i = 0; i < count; i++) {
+        csilk_json_t* r = csilk_json_array_get(rules_arr, i);
+        if (!r) {
+            continue;
+        }
+        int is_active = csilk_json_get(r, "is_active") ? db_get_bool(r, "is_active") : 1;
+        if (!is_active) {
+            continue;
+        }
+
+        const char* kw = csilk_json_get_string(r, "keyword");
+        if (!kw || !kw[0]) {
+            continue;
+        }
+
+        const char* field = csilk_json_get_string(r, "match_field");
+        if (!field) {
+            field = "all";
+        }
+        const char* mtype = csilk_json_get_string(r, "match_type");
+
+        int matched = 0;
+        if (strcmp(field, "all") == 0) {
+            matched = match_keyword(desc, kw, mtype) || match_keyword(counterparty, kw, mtype) ||
+                      match_keyword(note, kw, mtype);
+        } else if (strcmp(field, "description") == 0) {
+            matched = match_keyword(desc, kw, mtype);
+        } else if (strcmp(field, "counterparty") == 0) {
+            matched = match_keyword(counterparty, kw, mtype);
+        } else if (strcmp(field, "note") == 0) {
+            matched = match_keyword(note, kw, mtype);
+        }
+
+        if (!matched) {
+            continue;
+        }
+
+        const char* amt_min = csilk_json_get_string(r, "amount_min");
+        const char* amt_max = csilk_json_get_string(r, "amount_max");
+        if (!match_amount_range(amount, amt_min, amt_max)) {
+            continue;
+        }
+
+        out_match->matched_rule_id = db_get_int(r, "id");
+        int64_t rule_cid = db_get_int(r, "category_id");
+        if (rule_cid > 0) {
+            out_match->category_id = rule_cid;
+        }
+        const char* rule_tt = csilk_json_get_string(r, "target_type");
+        if (rule_tt && rule_tt[0]) {
+            snprintf(out_match->target_type, sizeof(out_match->target_type), "%s", rule_tt);
+        }
+        const char* tids = csilk_json_get_string(r, "tag_ids");
+        if (tids && tids[0]) {
+            strncpy(out_match->tag_ids, tids, sizeof(out_match->tag_ids) - 1);
+        }
+        out_match->mark_transfer = db_get_bool(r, "mark_transfer");
+        return 1;
     }
     return 0;
 }

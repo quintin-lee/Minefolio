@@ -93,6 +93,78 @@ import_rule_usecase_delete(void* pool, int64_t user_id, int64_t id)
     return mf_import_rule_delete((csilk_db_pool_t*)pool, user_id, id);
 }
 
+int64_t
+import_rule_usecase_create_v2(void*       pool,
+                              int64_t     user_id,
+                              const char* keyword,
+                              const char* match_field,
+                              const char* match_type,
+                              int64_t     category_id,
+                              const char* target_type,
+                              int         priority,
+                              int         is_active,
+                              const char* tag_ids,
+                              int         mark_transfer,
+                              const char* amount_min,
+                              const char* amount_max,
+                              const char* rule_group)
+{
+    if (!pool || user_id <= 0 || !keyword || !keyword[0]) {
+        return -1;
+    }
+    return mf_import_rule_insert_v2((csilk_db_pool_t*)pool,
+                                    user_id,
+                                    keyword,
+                                    match_field ? match_field : "all",
+                                    match_type ? match_type : "contains",
+                                    category_id,
+                                    target_type ? target_type : "expense",
+                                    priority > 0 ? priority : 100,
+                                    is_active,
+                                    tag_ids,
+                                    mark_transfer,
+                                    amount_min,
+                                    amount_max,
+                                    rule_group);
+}
+
+int
+import_rule_usecase_update_v2(void*       pool,
+                              int64_t     user_id,
+                              int64_t     id,
+                              const char* keyword,
+                              const char* match_field,
+                              const char* match_type,
+                              int64_t     category_id,
+                              const char* target_type,
+                              int         priority,
+                              int         is_active,
+                              const char* tag_ids,
+                              int         mark_transfer,
+                              const char* amount_min,
+                              const char* amount_max,
+                              const char* rule_group)
+{
+    if (!pool || user_id <= 0 || id <= 0 || !keyword || !keyword[0]) {
+        return 0;
+    }
+    return mf_import_rule_update_v2((csilk_db_pool_t*)pool,
+                                    user_id,
+                                    id,
+                                    keyword,
+                                    match_field ? match_field : "all",
+                                    match_type ? match_type : "contains",
+                                    category_id,
+                                    target_type ? target_type : "expense",
+                                    priority > 0 ? priority : 100,
+                                    is_active,
+                                    tag_ids,
+                                    mark_transfer,
+                                    amount_min,
+                                    amount_max,
+                                    rule_group);
+}
+
 csilk_json_t*
 import_rule_usecase_reset_defaults(void* pool, int64_t user_id)
 {

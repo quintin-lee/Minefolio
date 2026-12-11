@@ -180,6 +180,126 @@ mf_import_rule_update(csilk_db_pool_t* pool,
     return ok;
 }
 
+int64_t
+mf_import_rule_insert_v2(csilk_db_pool_t* pool,
+                         int64_t          user_id,
+                         const char*      keyword,
+                         const char*      match_field,
+                         const char*      match_type,
+                         int64_t          category_id,
+                         const char*      target_type,
+                         int              priority,
+                         int              is_active,
+                         const char*      tag_ids,
+                         int              mark_transfer,
+                         const char*      amount_min,
+                         const char*      amount_max,
+                         const char*      rule_group)
+{
+    char uid[32], cid[32], prio[32], act[16], mt_val[8], rg[64];
+    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
+    snprintf(cid, sizeof(cid), "%lld", (long long)category_id);
+    snprintf(prio, sizeof(prio), "%d", priority);
+    snprintf(act, sizeof(act), "%d", is_active ? 1 : 0);
+    snprintf(mt_val, sizeof(mt_val), "%d", mark_transfer ? 1 : 0);
+    const char* mf = match_field ? match_field : "all";
+    const char* mt = match_type ? match_type : "contains";
+    const char* tt = target_type ? target_type : "expense";
+    const char* tids = (tag_ids && tag_ids[0]) ? tag_ids : "";
+    const char* amin = (amount_min && amount_min[0]) ? amount_min : "";
+    const char* amax = (amount_max && amount_max[0]) ? amount_max : "";
+    snprintf(rg, sizeof(rg), "%s", (rule_group && rule_group[0]) ? rule_group : "");
+
+    csilk_json_t* res;
+    if (category_id > 0) {
+        const char* params[] = {uid, keyword, mf, mt, cid, tt, prio, act,
+                                tids, mt_val, amin, amax, rg, NULL};
+        res = csilk_db_query_param_json(
+            pool,
+            "INSERT INTO import_rules (user_id, keyword, match_field, match_type, category_id, "
+            "target_type, priority, is_active, tag_ids, mark_transfer, amount_min, amount_max, "
+            "rule_group) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            params);
+    } else {
+        const char* params[] = {uid, keyword, mf, mt, tt, prio, act, tids, mt_val, amin, amax, rg, NULL};
+        res = csilk_db_query_param_json(
+            pool,
+            "INSERT INTO import_rules (user_id, keyword, match_field, match_type, category_id, "
+            "target_type, priority, is_active, tag_ids, mark_transfer, amount_min, amount_max, "
+            "rule_group) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            params);
+    }
+    int64_t new_id = 0;
+    if (res && csilk_json_array_size(res) > 0) {
+        new_id = db_get_int(csilk_json_array_get(res, 0), "id");
+    }
+    if (res) {
+        csilk_json_free(res);
+    }
+    return new_id;
+}
+
+int
+mf_import_rule_update_v2(csilk_db_pool_t* pool,
+                         int64_t          user_id,
+                         int64_t          id,
+                         const char*      keyword,
+                         const char*      match_field,
+                         const char*      match_type,
+                         int64_t          category_id,
+                         const char*      target_type,
+                         int              priority,
+                         int              is_active,
+                         const char*      tag_ids,
+                         int              mark_transfer,
+                         const char*      amount_min,
+                         const char*      amount_max,
+                         const char*      rule_group)
+{
+    char uid[32], rid[32], cid[32], prio[32], act[16], mt_val[8], rg[64];
+    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
+    snprintf(rid, sizeof(rid), "%lld", (long long)id);
+    snprintf(cid, sizeof(cid), "%lld", (long long)category_id);
+    snprintf(prio, sizeof(prio), "%d", priority);
+    snprintf(act, sizeof(act), "%d", is_active ? 1 : 0);
+    snprintf(mt_val, sizeof(mt_val), "%d", mark_transfer ? 1 : 0);
+    const char* mf = match_field ? match_field : "all";
+    const char* mt = match_type ? match_type : "contains";
+    const char* tt = target_type ? target_type : "expense";
+    const char* tids = (tag_ids && tag_ids[0]) ? tag_ids : "";
+    const char* amin = (amount_min && amount_min[0]) ? amount_min : "";
+    const char* amax = (amount_max && amount_max[0]) ? amount_max : "";
+    snprintf(rg, sizeof(rg), "%s", (rule_group && rule_group[0]) ? rule_group : "");
+
+    csilk_json_t* res;
+    if (category_id > 0) {
+        const char* params[] = {keyword, mf, mt, cid, tt, prio, act, tids, mt_val,
+                                amin, amax, rg, uid, rid, NULL};
+        res = csilk_db_query_param_json(
+            pool,
+            "UPDATE import_rules SET keyword = ?, match_field = ?, match_type = ?, "
+            "category_id = ?, target_type = ?, priority = ?, is_active = ?, "
+            "tag_ids = ?, mark_transfer = ?, amount_min = ?, amount_max = ?, rule_group = ? "
+            "WHERE user_id = ? AND id = ?",
+            params);
+    } else {
+        const char* params[] = {keyword, mf, mt, tt, prio, act, tids, mt_val,
+                                amin, amax, rg, uid, rid, NULL};
+        res = csilk_db_query_param_json(
+            pool,
+            "UPDATE import_rules SET keyword = ?, match_field = ?, match_type = ?, "
+            "category_id = NULL, target_type = ?, priority = ?, is_active = ?, "
+            "tag_ids = ?, mark_transfer = ?, amount_min = ?, amount_max = ?, rule_group = ? "
+            "WHERE user_id = ? AND id = ?",
+            params);
+    }
+    int ok = res ? csilk_json_array_size(res) > 0 : 0;
+    if (res) {
+        csilk_json_free(res);
+    }
+    return ok;
+}
+
 int
 mf_import_rule_delete(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {

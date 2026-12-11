@@ -38,6 +38,24 @@ int64_t mf_import_rule_insert(csilk_db_pool_t* pool,
                               int              is_active);
 
 /**
+ * @brief 插入一条新的导入分类规则（v2，含标签绑定和金额区间）
+ */
+int64_t mf_import_rule_insert_v2(csilk_db_pool_t* pool,
+                                 int64_t          user_id,
+                                 const char*      keyword,
+                                 const char*      match_field,
+                                 const char*      match_type,
+                                 int64_t          category_id,
+                                 const char*      target_type,
+                                 int              priority,
+                                 int              is_active,
+                                 const char*      tag_ids,
+                                 int              mark_transfer,
+                                 const char*      amount_min,
+                                 const char*      amount_max,
+                                 const char*      rule_group);
+
+/**
  * @brief 更新指定的导入匹配规则
  */
 int mf_import_rule_update(csilk_db_pool_t* pool,
@@ -50,6 +68,25 @@ int mf_import_rule_update(csilk_db_pool_t* pool,
                           const char*      target_type,
                           int              priority,
                           int              is_active);
+
+/**
+ * @brief 更新指定的导入匹配规则（v2，含标签绑定和金额区间）
+ */
+int mf_import_rule_update_v2(csilk_db_pool_t* pool,
+                             int64_t          user_id,
+                             int64_t          id,
+                             const char*      keyword,
+                             const char*      match_field,
+                             const char*      match_type,
+                             int64_t          category_id,
+                             const char*      target_type,
+                             int              priority,
+                             int              is_active,
+                             const char*      tag_ids,
+                             int              mark_transfer,
+                             const char*      amount_min,
+                             const char*      amount_max,
+                             const char*      rule_group);
 
 /**
  * @brief 删除指定的导入规则
