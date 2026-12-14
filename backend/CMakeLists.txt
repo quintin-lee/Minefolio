@@ -11,11 +11,12 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build static libraries by default" FORCE)
 set(BUILD_STATIC_LIBS ON CACHE BOOL "Build static libraries" FORCE)
 set(CSILK_BUILD_SHARED OFF CACHE BOOL "Build shared library (in addition to static)" FORCE)
 set(CSILK_ENABLE_DB            ON CACHE BOOL "Enable csilk DB drivers & migrations" FORCE)
-set(CSILK_ENABLE_AI            ON CACHE BOOL "Enable csilk AI LLM drivers & tool registry" FORCE)
-set(CSILK_ENABLE_MCP           ON CACHE BOOL "Enable csilk MCP server/client" FORCE)
-set(CSILK_ENABLE_WORKFLOW      ON CACHE BOOL "Enable csilk workflow/skill sandbox" FORCE)
+set(CSILK_ENABLE_MIDDLEWARE    ON CACHE BOOL "Enable csilk middleware & JWT" FORCE)
 set(CSILK_ENABLE_OBSERVABILITY ON CACHE BOOL "Enable csilk observability & admin dashboard" FORCE)
-set(CSILK_ENABLE_CSV           ON CACHE BOOL "Enable csilk RFC 4180 CSV parser/serializer" FORCE)
+set(CSILK_ENABLE_MQ            ON CACHE BOOL "Enable csilk messaging/MQ" FORCE)
+set(CSILK_ENABLE_OPENAPI       ON CACHE BOOL "Enable csilk OpenAPI / reflection module" FORCE)
+set(CSILK_BUILD_TESTS          OFF CACHE BOOL "Disable csilk internal tests" FORCE)
+set(CSILK_BUILD_EXAMPLES       OFF CACHE BOOL "Disable csilk internal examples" FORCE)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(FETCHCONTENT_UPDATES_DISCONNECTED ON CACHE BOOL "Don't update already-populated dependencies" FORCE)
 
@@ -43,11 +44,17 @@ _minefolio_toggle_csilk_dep(MINEFOLIO_ENABLE_MONGODB  MONGOC_LIB MONGOC_INCLUDE_
 _minefolio_toggle_csilk_dep(MINEFOLIO_ENABLE_REDIS    HIREDIS_LIB HIREDIS_INCLUDE_DIR)
 
 # csilk 版本可通过 -DMINEFOLIO_CSILK_GIT_TAG=... 覆盖，便于升级演练与兼容性验证；
-# 本地 deps/csilk checkout 优先，逻辑保持不变（见 docs/design/csilk-dependency-contingency.md）。
-set(MINEFOLIO_CSILK_GIT_TAG "v1.4.0" CACHE STRING "csilk framework git tag/branch to fetch when no local checkout exists")
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../deps/csilk/CMakeLists.txt")
-    # Local deps/csilk checkout exists: use it directly without triggering an
-    # offline FetchContent git-update check against GIT_TAG.
+# 可选通过 -DMINEFOLIO_CSILK_SOURCE_DIR=... 指定本地 checkout（或使用 deps/csilk）。
+set(MINEFOLIO_CSILK_GIT_TAG    "v2.0.3" CACHE STRING "csilk framework git tag/branch to fetch when no local checkout exists")
+set(MINEFOLIO_CSILK_AI_GIT_TAG "v2.1.1" CACHE STRING "csilk-ai git tag/branch to fetch when no local checkout exists")
+set(MINEFOLIO_CMOD_GIT_TAG     "v0.1.0" CACHE STRING "cmod git tag/branch to fetch when no local checkout exists")
+set(MINEFOLIO_CSILK_SOURCE_DIR    "" CACHE PATH "Optional local path to csilk v2.x source checkout")
+set(MINEFOLIO_CSILK_AI_SOURCE_DIR "" CACHE PATH "Optional local path to csilk-ai source checkout")
+set(MINEFOLIO_CMOD_SOURCE_DIR     "" CACHE PATH "Optional local path to cmod source checkout")
+
+if(MINEFOLIO_CSILK_SOURCE_DIR AND EXISTS "${MINEFOLIO_CSILK_SOURCE_DIR}/CMakeLists.txt")
+    FetchContent_Declare(csilk SOURCE_DIR "${MINEFOLIO_CSILK_SOURCE_DIR}")
+elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../deps/csilk/CMakeLists.txt")
     FetchContent_Declare(
         csilk
         SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../deps/csilk"
@@ -61,6 +68,90 @@ else()
 endif()
 
 FetchContent_MakeAvailable(csilk)
+
+set(CMODEL_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+set(CMODEL_BUILD_STATIC ON CACHE BOOL "" FORCE)
+set(CMODEL_WITH_LIBUV OFF CACHE BOOL "" FORCE)
+set(CMODEL_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(CMODEL_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(CMODEL_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
+set(CMODEL_ENABLE_FUZZ OFF CACHE BOOL "" FORCE)
+if(MINEFOLIO_CMOD_SOURCE_DIR AND EXISTS "${MINEFOLIO_CMOD_SOURCE_DIR}/CMakeLists.txt")
+    FetchContent_Declare(cmodel SOURCE_DIR "${MINEFOLIO_CMOD_SOURCE_DIR}")
+else()
+    FetchContent_Declare(
+        cmodel
+        GIT_REPOSITORY https://github.com/csilk-dev/cmod.git
+        GIT_TAG        ${MINEFOLIO_CMOD_GIT_TAG}
+        GIT_SHALLOW    TRUE
+        GIT_SUBMODULES ""
+    )
+endif()
+if(TARGET yyjson AND NOT TARGET yyjson::yyjson)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/yyjson-shim")
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/yyjson-shim/yyjson-config.cmake"
+        "add_library(yyjson::yyjson INTERFACE IMPORTED)\n"
+        "set_target_properties(yyjson::yyjson PROPERTIES INTERFACE_LINK_LIBRARIES yyjson)\n")
+    set(yyjson_DIR "${CMAKE_CURRENT_BINARY_DIR}/yyjson-shim")
+endif()
+FetchContent_MakeAvailable(cmodel)
+
+if(MINEFOLIO_CSILK_AI_SOURCE_DIR AND EXISTS "${MINEFOLIO_CSILK_AI_SOURCE_DIR}/packages/ai/CMakeLists.txt")
+    set(csilk_ai_SOURCE_DIR "${MINEFOLIO_CSILK_AI_SOURCE_DIR}")
+else()
+    FetchContent_Declare(
+        csilk_ai
+        GIT_REPOSITORY https://github.com/csilk-dev/csilk-ai.git
+        GIT_TAG        ${MINEFOLIO_CSILK_AI_GIT_TAG}
+        GIT_SHALLOW    TRUE
+        GIT_SUBMODULES ""
+    )
+    FetchContent_GetProperties(csilk_ai)
+    if(NOT csilk_ai_POPULATED)
+        FetchContent_Populate(csilk_ai)
+    endif()
+endif()
+
+find_package(CURL REQUIRED)
+add_library(csilk_ai STATIC
+    "${csilk_ai_SOURCE_DIR}/packages/ai/src/ai.c"
+    "${csilk_ai_SOURCE_DIR}/packages/ai/src/ai_monitor.c"
+    "${csilk_ai_SOURCE_DIR}/packages/ai/src/ai_context.c"
+    "${csilk_ai_SOURCE_DIR}/packages/ai/src/ai_trace.c"
+    "${csilk_ai_SOURCE_DIR}/packages/ai/src/cmodel_driver.c"
+    "${csilk_ai_SOURCE_DIR}/packages/ai/src/cmodel_driver_specs.c"
+    "${csilk_ai_SOURCE_DIR}/packages/ai/src/tool_registry.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/agent/skill.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/agent/skill_exec.c"
+)
+add_library(csilk_ai::ai ALIAS csilk_ai)
+target_compile_features(csilk_ai PUBLIC c_std_23)
+target_include_directories(csilk_ai PUBLIC
+    "${csilk_ai_SOURCE_DIR}/packages/ai/include"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/include"
+    "${csilk_ai_SOURCE_DIR}/packages/vector/include"
+    "${csilk_ai_SOURCE_DIR}/packages/raft/include"
+    PRIVATE
+    "${csilk_ai_SOURCE_DIR}/packages/ai/src"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/agent"
+)
+target_link_libraries(csilk_ai
+    PUBLIC
+    csilk::app
+    csilk::http
+    csilk::runtime
+    csilk::base
+    csilk::mq
+    CURL::libcurl
+    PRIVATE
+    cmodel_static
+)
+if(UNIX)
+    target_link_libraries(csilk_ai PUBLIC m ${CMAKE_DL_LIBS})
+    if(NOT APPLE)
+        target_compile_definitions(csilk_ai PRIVATE CSILK_HAS_SECCOMP_SANDBOX=1)
+    endif()
+endif()
 
 # Opt-in sanitizer build for dev (default flags untouched):
 #   cmake -S backend -B backend/build-asan -DMINEFOLIO_SANITIZE=ON
@@ -155,7 +246,7 @@ target_compile_options(minefolio_core PRIVATE
     -fstack-protector-strong -Wformat -Wformat-security
     $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=2>
 )
-target_link_libraries(minefolio_core PUBLIC csilk OpenSSL::Crypto CURL::libcurl ${PQ_LIBRARIES} m)
+target_link_libraries(minefolio_core PUBLIC csilk csilk_ai::ai OpenSSL::Crypto CURL::libcurl ${PQ_LIBRARIES} m)
 
 add_executable(minefolio src/main.c)
 target_compile_options(minefolio PRIVATE
@@ -180,7 +271,8 @@ target_link_libraries(minefolio PRIVATE minefolio_core)
 # + pthread。工具二进制随 build 目录产出，Dockerfile 将其拷入 /usr/local/bin，
 # 使 `docker exec minefolio /usr/local/bin/reset-password ...` 可直接用于后台维护。
 # ---------------------------------------------------------------------------
-add_executable(reset-password tools/reset-password.c)
+add_executable(reset-password tools/reset-password.c src/common/mf_bcrypt.c)
+target_include_directories(reset-password PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_options(reset-password PRIVATE
     -Wall -Wextra -Wpedantic -Wno-unused-parameter
     -fstack-protector-strong -Wformat -Wformat-security
