@@ -123,6 +123,7 @@ add_library(csilk_ai STATIC
     "${csilk_ai_SOURCE_DIR}/packages/ai/src/tool_registry.c"
     "${csilk_ai_SOURCE_DIR}/packages/workflow/src/agent/skill.c"
     "${csilk_ai_SOURCE_DIR}/packages/workflow/src/agent/skill_exec.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/csilk_ai_skill_stubs.c"
 )
 add_library(csilk_ai::ai ALIAS csilk_ai)
 target_compile_features(csilk_ai PUBLIC c_std_23)
