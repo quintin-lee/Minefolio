@@ -9,7 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [1.6.2] - 2026-12-14
+
 ### Added
+- **Mobile Biometric Login & Device-Bound Refresh Tokens (`V065`)**: Added Capacitor biometric authentication + Keychain/Keystore storage, 30-day rotating device-bound refresh tokens (`/api/auth/mobile/biometric/{register,revoke}`, `/api/auth/mobile/refresh`), and aligned PC/Web JWT TTL to 24 hours (`86400s`).
+- **Yearly/Custom Budget Periods & Real-Time Overspend Alerts**: Added yearly and custom budget period support alongside real-time overspend threshold alerts.
+- **Market Source Management & CoinGecko Driver**: Added CoinGecko market data driver, market source CRUD/toggle APIs, and OpenAPI schema coverage.
+- **Import Rule Engine Enhancements**: Added regex/exact matching, amount range filters, and automatic tag binding to import rules.
+- **Price Direction Preference Toggle**: Added persisted red-up / green-up price direction preference (`data-price-direction`) with dynamic ECharts re-rendering.
 - **Recurring Bills, Subscriptions & Loan/Installment Amortization Engine (`V059`, Milestone M1)**:
   - **128-bit Amortization Core (`core/financial/amortization.{h,c}`)**: Added integer-scaled fixed-point repayment calculators supporting `equal_installment` (等额本息), `equal_principal` (等额本金), `interest_only` (先息后本), and `fixed_fee_installment` (分期本金 + 固定费率), plus calendar due-date stepping (`weekly`, `biweekly`, `monthly`, `quarterly`, `semi_annual`, `annual`) and stock-loan `completed_periods` progress derivation.
   - **Dual-Dialect Schema & Domain (`V059__recurring_bills_and_amortization.sql`, `domain/recurring/`, `infrastructure/repositories/recurring_*`)**: Added `recurring_bills` and `recurring_bill_occurrences` tables (57 total tables across SQLite & PostgreSQL), idempotent creation/execution guards, user-purge cascading/transfer wiring, and explicit `remaining_principal` stock-loan override support alongside `credit_card_bill` (`auto_post=false` + positive debt suggested payment).
