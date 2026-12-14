@@ -1202,7 +1202,7 @@ Minefolio 采用下沉至 csilk 框架的原生**正式版本化迁移系统 (Da
 
 | # | 风险 | 影响 | 缓解措施 |
 |:-:|------|------|----------|
-| 1 | csilk 上游偶发崩溃（历史 v0.5.2 记录） | 服务中断 | 见 `docs/csilk-v0.5.2-crash-report.md`;当前 GIT_TAG 固定为 `v1.4.0`，遇回归可追踪升级 |
+| 1 | csilk 上游偶发崩溃（历史 v0.5.2 记录） | 服务中断 | 见 `docs/csilk-v0.5.2-crash-report.md`;当前 `GIT_TAG` 固定为 `v2.0.3`（`CSILK_ENABLE_OPENAPI=OFF` 绕过 CMake 3.31 链接冲突），遇回归可追踪升级 |
 | 2 | 移动端 sql.js WASM 体积大 (~1MB base64) | APK 增大 | 已接受;考虑用 `vite-plugin-compress` |
 | 3 | 单写者 SQLite 写入瓶颈 | 高并发写阻塞 | PG 可选;热点表可考虑分片 |
 | 4 | AI 流式 SSE 长连接占用 fd 与事件循环 | 高并发流式推送阻塞 | `common/sse_async` 将推理与工具循环卸载到独立线程池，`csilk_ctx_acquire_async` + `csilk_dispatch` 回写事件循环；前端配 `AbortController` |
