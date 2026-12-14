@@ -130,7 +130,9 @@ RUN --mount=type=bind,source=hosts,target=/etc/hosts \
     rm -f /src/deps/hosts \
     && mkdir -p /src/deps \
     && cd /src/deps \
-    && (test -d csilk || git clone --depth 1 -b v1.4.0 https://github.com/csilk-dev/csilk.git csilk) \
+    && (test -d csilk || git clone --depth 1 -b v2.0.3 https://github.com/csilk-dev/csilk.git csilk) \
+    && (test -d csilk-ai || git clone --depth 1 -b v2.1.1 https://github.com/csilk-dev/csilk-ai.git csilk-ai) \
+    && (test -d cmod || git clone --depth 1 -b v0.1.0 https://github.com/csilk-dev/cmod.git cmod) \
     && (test -d llhttp || git clone --depth 1 -b release/v9.4.1 https://github.com/nodejs/llhttp.git llhttp) \
     && (test -d yyjson || git clone --depth 1 -b 0.12.0 https://github.com/ibireme/yyjson.git yyjson) \
     && (test -d nghttp2 || git clone --depth 1 -b v1.61.0 https://github.com/nghttp2/nghttp2.git nghttp2)
@@ -148,6 +150,8 @@ RUN --mount=type=bind,source=hosts,target=/etc/hosts \
     -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON \
     -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
     -DFETCHCONTENT_SOURCE_DIR_CSILK=/src/deps/csilk \
+    -DMINEFOLIO_CSILK_AI_SOURCE_DIR=/src/deps/csilk-ai \
+    -DMINEFOLIO_CMOD_SOURCE_DIR=/src/deps/cmod \
     -DFETCHCONTENT_SOURCE_DIR_LLHTTP=/src/deps/llhttp \
     -DFETCHCONTENT_SOURCE_DIR_YYJSON=/src/deps/yyjson \
     -DFETCHCONTENT_SOURCE_DIR_NGHTTP2=/src/deps/nghttp2 \
