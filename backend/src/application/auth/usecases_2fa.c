@@ -220,7 +220,7 @@ mf_totp_verify_lenient(const char* base32_secret,
         }
         uint64_t t = (uint64_t)cand_step * 30ULL;
         char     expected[8] = {0};
-        if (csilk_totp_generate_code(base32_secret, t, expected, sizeof(expected)) == 0 &&
+        if (mf_totp_generate_code(base32_secret, t, expected, sizeof(expected)) == 0 &&
             strlen(expected) == 6 && CRYPTO_memcmp(expected, digits, 6) == 0) {
             if (out_matched_step) {
                 *out_matched_step = cand_step;
@@ -297,7 +297,7 @@ auth_usecase_2fa_setup(void*                  pool,
     }
 
     char secret[64];
-    if (csilk_totp_generate_secret(secret, sizeof(secret)) != 0) {
+    if (mf_totp_generate_secret(secret, sizeof(secret)) != 0) {
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "生成 2FA 密钥失败");
         return -1;
@@ -316,7 +316,7 @@ auth_usecase_2fa_setup(void*                  pool,
     }
 
     char otpauth[512];
-    csilk_totp_build_uri("Minefolio", uname, secret, otpauth, sizeof(otpauth));
+    mf_totp_build_uri("Minefolio", uname, secret, otpauth, sizeof(otpauth));
 
     csilk_json_t* resp = csilk_json_object();
     csilk_json_add_string(resp, "secret", secret);
@@ -374,7 +374,7 @@ auth_usecase_2fa_enable(void*                   pool,
     }
 
     char backup_codes[8][16];
-    csilk_totp_generate_backup_codes(backup_codes);
+    mf_totp_generate_backup_codes(backup_codes);
 
     csilk_json_t* codes_arr = csilk_json_array();
     for (int i = 0; i < 8; i++) {
@@ -612,7 +612,7 @@ auth_usecase_2fa_verify_login(void*                         pool,
         }
 
         for (int i = 0; i < try_count; i++) {
-            if (csilk_totp_verify_and_consume_backup_code(
+            if (mf_totp_verify_and_consume_backup_code(
                     user.totp_backup_codes, try_codes[i], updated_codes, sizeof(updated_codes))) {
                 db_tx_scope_t cas_scope;
                 if (db_tx_scope_begin((csilk_db_pool_t*)pool, "mf_2fa_backup_cas", &cas_scope) ==

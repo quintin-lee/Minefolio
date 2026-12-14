@@ -9,7 +9,7 @@
 #include "common/tx_types.h"
 #include "core/ledger/ledger_engine.h"
 #include "csilk/csilk.h"
-#include "csilk/util/csv.h"
+#include "common/mf_csv.h"
 #include "domain/daily_expense/repository.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "infrastructure/repositories/import_rule_repo_impl.h"
@@ -208,7 +208,7 @@ import_transactions_csv_execute(csilk_db_pool_t* pool,
             fields[i][0] = '\0';
         }
         int fc = 0;
-        csilk_csv_parse_row(line_start, line_len, fields, &fc);
+        mf_csv_parse_row(line_start, line_len, fields, &fc);
         if (fc < 6) {
             errors++;
             mf_import_append_error(
@@ -529,7 +529,7 @@ import_daily_expenses_csv_execute(csilk_db_pool_t* pool,
             fields[i][0] = '\0';
         }
         int fc = 0;
-        csilk_csv_parse_row(line_start, line_len, fields, &fc);
+        mf_csv_parse_row(line_start, line_len, fields, &fc);
         if (fc < 5) {
             errors++;
             mf_import_append_error(

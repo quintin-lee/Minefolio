@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include "csilk/core/totp.h"
+#include "common/mf_totp.h"
 #include "common/db.h"
 #include "common/jwt.h"
 #include "config/secret.h"
@@ -133,7 +133,7 @@ int main(void) {
     const char* temp_tok_fw = csilk_json_get_string(login_data, "temp_token");
 
     char drift_totp[8] = {0};
-    assert(csilk_totp_generate_code("JBSWY3DPEHPK3PXP", (uint64_t)time(NULL) - 150, drift_totp, sizeof(drift_totp)) == 0);
+    assert(mf_totp_generate_code("JBSWY3DPEHPK3PXP", (uint64_t)time(NULL) - 150, drift_totp, sizeof(drift_totp)) == 0);
     char fullwidth_totp[32] = {0};
     size_t fw_len = 0;
     for (int i = 0; i < 6; i++) {
@@ -163,7 +163,7 @@ int main(void) {
     const char* temp_tok_totp = csilk_json_get_string(login_data, "temp_token");
 
     char valid_totp[8] = {0};
-    assert(csilk_totp_generate_code("JBSWY3DPEHPK3PXP", (uint64_t)time(NULL), valid_totp, sizeof(valid_totp)) == 0);
+    assert(mf_totp_generate_code("JBSWY3DPEHPK3PXP", (uint64_t)time(NULL), valid_totp, sizeof(valid_totp)) == 0);
     char totp_with_space[16] = {0};
     snprintf(totp_with_space, sizeof(totp_with_space), " %.3s %.3s ", valid_totp, valid_totp + 3);
 

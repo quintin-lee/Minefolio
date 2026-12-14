@@ -56,10 +56,10 @@
 
 #include <csilk/csilk.h>
 #include <csilk/drivers/db.h>
-#include <csilk/crypto/bcrypt.h>
+#include "common/mf_bcrypt.h"
 
-#ifndef CSILK_BCRYPT_DEFAULT_COST
-#define CSILK_BCRYPT_DEFAULT_COST 12
+#ifndef MF_BCRYPT_DEFAULT_COST
+#define MF_BCRYPT_DEFAULT_COST 12
 #endif
 
 #define MAX_PASSWORD_LEN 256
@@ -342,8 +342,8 @@ cmd_reset(csilk_db_pool_t*        pool,
         }
     }
 
-    char hash[CSILK_BCRYPT_HASH_LEN];
-    csilk_bcrypt_hash(new_password, strlen(new_password), CSILK_BCRYPT_DEFAULT_COST, hash);
+    char hash[MF_BCRYPT_HASH_LEN];
+    mf_bcrypt_hash(new_password, strlen(new_password), MF_BCRYPT_DEFAULT_COST, hash);
 
     int wr = write_new_password(pool, user.id, hash, user.username);
     if (wr != 0) {
@@ -357,7 +357,7 @@ cmd_reset(csilk_db_pool_t*        pool,
         pool, "SELECT password FROM users WHERE id = ?", (const char*[]){idstr, NULL});
     if (res && csilk_json_array_size(res) > 0) {
         const char* readback_hash = csilk_json_get_string(csilk_json_array_get(res, 0), "password");
-        if (readback_hash && csilk_bcrypt_verify(new_password, strlen(new_password), readback_hash)
+        if (readback_hash && mf_bcrypt_verify(new_password, strlen(new_password), readback_hash)
                 != 0) {
             fprintf(stderr, "[警告] 回读验证失败：新密码无法匹配已写回库的 hash！\n");
         } else {
@@ -400,7 +400,7 @@ cmd_verify(csilk_db_pool_t* pool, const char* username, const char* password)
     int                 two_fa = csilk_json_as_bool(csilk_json_get(row, "totp_enabled"), 0);
 
     if (hash && hash[0]) {
-        int match = csilk_bcrypt_verify(password, strlen(password), hash) == 0;
+        int match = mf_bcrypt_verify(password, strlen(password), hash) == 0;
         printf("%s 密码匹配：%s%s\n", match ? "[OK]" : "[X]", match ? "是" : "否",
                two_fa ? "（该用户启用了 2FA，登录时还需 6 位 TOTP/备用码）" : "");
         if (match) {
@@ -522,7 +522,7 @@ print_help(const char* prog)
     printf("     （也接受 MINEFOLIO_DB_DRIVER_FILE / MINEFOLIO_DB_DSN_FILE 文件路径）\n");
     printf("  3. 缺省: sqlite -> ./data/minefolio.db ; postgres -> host=localhost user=minefolio dbname=minefolio\n");
     printf("\n安全:\n");
-    printf("  - 密码哈希: bcrypt, cost=%d（与 Web 登录路径一致）\n", CSILK_BCRYPT_DEFAULT_COST);
+    printf("  - 密码哈希: bcrypt, cost=%d（与 Web 登录路径一致）\n", MF_BCRYPT_DEFAULT_COST);
     printf("  - 重置后所有现存 JWT 自动失效 (token_version+1)\n");
     printf("  - 非交互/CI 必须提供 --yes；交互模式会在破坏性操作前二次确认\n");
     printf("  - 优先使用 --password-file / --password-stdin 而非 --password（避免 argv 泄漏到 /proc）\n");

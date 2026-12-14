@@ -19,7 +19,7 @@
 #include "common/db.h"
 #include "common/jwt.h"
 #include "common/ledger_utils.h"
-#include "csilk/crypto/bcrypt.h"
+#include "common/mf_bcrypt.h"
 #include <openssl/crypto.h>
 #include <openssl/rand.h>
 #include <ctype.h>
@@ -551,7 +551,7 @@ im_bot_usecase_bind_auth(void*          pool,
     int rc = mf_auth_repo_find_by_username(db_pool, username, &user);
 
     if (rc != 0 || user.id <= 0 || user.password_hash[0] == 0) {
-        csilk_bcrypt_verify(password_buf,
+        mf_bcrypt_verify(password_buf,
                             strlen(password_buf),
                             "$2b$12$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ01234");
         OPENSSL_cleanse(password_buf, sizeof(password_buf));

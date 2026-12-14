@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include "csilk/util/csv.h"
+#include "common/mf_csv.h"
 #include <ctype.h>
 
 static void
@@ -109,7 +109,7 @@ mf_csv_safe_escape(char* out, size_t out_sz, const char* in)
         return;
     }
     if (!in || !in[0]) {
-        csilk_csv_escape(out, out_sz, "");
+        mf_csv_escape(out, out_sz, "");
         return;
     }
     bool danger = (in[0] == '=' || in[0] == '+' || in[0] == '@' || in[0] == '\t' || in[0] == '\r');
@@ -117,7 +117,7 @@ mf_csv_safe_escape(char* out, size_t out_sz, const char* in)
         danger = true;
     }
     if (!danger) {
-        csilk_csv_escape(out, out_sz, in);
+        mf_csv_escape(out, out_sz, in);
         csv_finalize_truncated_quotes(out, out_sz);
         return;
     }
@@ -129,13 +129,13 @@ mf_csv_safe_escape(char* out, size_t out_sz, const char* in)
         stack_buf[0] = '\'';
         memcpy(stack_buf + 1, in, copy_len);
         stack_buf[1 + copy_len] = '\0';
-        csilk_csv_escape(out, out_sz, stack_buf);
+        mf_csv_escape(out, out_sz, stack_buf);
         csv_finalize_truncated_quotes(out, out_sz);
         return;
     }
     prefixed[0] = '\'';
     memcpy(prefixed + 1, in, slen + 1);
-    csilk_csv_escape(out, out_sz, prefixed);
+    mf_csv_escape(out, out_sz, prefixed);
     csv_finalize_truncated_quotes(out, out_sz);
     if (prefixed != stack_buf) {
         free(prefixed);
@@ -327,8 +327,8 @@ transactions_export_csv(csilk_ctx_t* c)
     snprintf(fname, sizeof(fname), "attachment; filename=\"transactions_%s.csv\"", date_str);
 
     csilk_status(c, CSILK_STATUS_OK);
-    csilk_set_header(c, "Content-Type", "text/csv; charset=utf-8");
-    csilk_set_header(c, "Content-Disposition", fname);
+    csilk_ctx_set_header(c, "Content-Type", "text/csv; charset=utf-8");
+    csilk_ctx_set_header(c, "Content-Disposition", fname);
     csilk_response_write(c, (const uint8_t*)csv, csv_len);
     csilk_response_end(c);
     free(csv);
@@ -429,8 +429,8 @@ daily_expenses_export_csv(csilk_ctx_t* c)
     snprintf(fname, sizeof(fname), "attachment; filename=\"daily_expenses_%s.csv\"", date_str);
 
     csilk_status(c, CSILK_STATUS_OK);
-    csilk_set_header(c, "Content-Type", "text/csv; charset=utf-8");
-    csilk_set_header(c, "Content-Disposition", fname);
+    csilk_ctx_set_header(c, "Content-Type", "text/csv; charset=utf-8");
+    csilk_ctx_set_header(c, "Content-Disposition", fname);
     csilk_response_write(c, (const uint8_t*)csv, csv_len);
     csilk_response_end(c);
     free(csv);

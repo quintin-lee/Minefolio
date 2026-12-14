@@ -21,7 +21,7 @@ mf_auth_invalidate_user_jwt(int64_t user_id)
 void
 mf_auth_store_bcrypt_hash(const char* password, char* out)
 {
-    csilk_bcrypt_hash(password, strlen(password), MINEFOLIO_BCRYPT_COST, out);
+    mf_bcrypt_hash(password, strlen(password), MINEFOLIO_BCRYPT_COST, out);
 }
 
 int
@@ -32,7 +32,7 @@ auth_usecase_verify_and_upgrade_password(
         return -1;
     }
 
-    if (csilk_bcrypt_verify(password, password_len, stored_hash) == 0) {
+    if (mf_bcrypt_verify(password, password_len, stored_hash) == 0) {
         return 0;
     }
 
@@ -40,8 +40,8 @@ auth_usecase_verify_and_upgrade_password(
         mf_legacy_bcrypt_v090_verify(password, password_len, stored_hash) == 0) {
         /* 兼容升级：将 csilk < v1.2.0 遗留算法哈希透明升级为当前 OpenBSD bcrypt 哈希 */
         if (pool && user_id > 0) {
-            char upgraded[CSILK_BCRYPT_HASH_LEN];
-            csilk_bcrypt_hash(password, password_len, MINEFOLIO_BCRYPT_COST, upgraded);
+            char upgraded[MF_BCRYPT_HASH_LEN];
+            mf_bcrypt_hash(password, password_len, MINEFOLIO_BCRYPT_COST, upgraded);
             mf_auth_repo_update_password((csilk_db_pool_t*)pool, user_id, upgraded);
             OPENSSL_cleanse(upgraded, sizeof(upgraded));
         }
@@ -166,7 +166,7 @@ auth_usecase_register(void*                      pool,
         return -1;
     }
 
-    char hashed[CSILK_BCRYPT_HASH_LEN];
+    char hashed[MF_BCRYPT_HASH_LEN];
     mf_auth_store_bcrypt_hash(password, hashed);
     OPENSSL_cleanse(password_buf, sizeof(password_buf));
 
@@ -398,7 +398,7 @@ auth_usecase_change_password(void*                        pool,
     (void)c;
     int    rc = -1;
     char   old_pt[512] = {0}, new_pt[512] = {0};
-    char   new_hashed[CSILK_BCRYPT_HASH_LEN] = {0};
+    char   new_hashed[MF_BCRYPT_HASH_LEN] = {0};
     size_t old_len = sizeof(old_pt), new_len = sizeof(new_pt);
 
     if (auth_key_decrypt(cmd->old_password_enc, old_pt, &old_len) != 0 || old_len == 0) {
