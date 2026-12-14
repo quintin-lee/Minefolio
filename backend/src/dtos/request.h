@@ -1,6 +1,10 @@
 #pragma once
 #include <stdint.h>
+#ifdef CSILK_HAS_OPENAPI
 #include "csilk/openapi/reflect.h"
+#else
+#define CSILK_REGISTER_REFLECT(type, map)
+#endif
 
 /* System setup request */
 typedef struct {

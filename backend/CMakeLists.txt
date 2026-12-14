@@ -14,7 +14,7 @@ set(CSILK_ENABLE_DB            ON CACHE BOOL "Enable csilk DB drivers & migratio
 set(CSILK_ENABLE_MIDDLEWARE    ON CACHE BOOL "Enable csilk middleware & JWT" FORCE)
 set(CSILK_ENABLE_OBSERVABILITY ON CACHE BOOL "Enable csilk observability & admin dashboard" FORCE)
 set(CSILK_ENABLE_MQ            ON CACHE BOOL "Enable csilk messaging/MQ" FORCE)
-set(CSILK_ENABLE_OPENAPI       ON CACHE BOOL "Enable csilk OpenAPI / reflection module" FORCE)
+set(CSILK_ENABLE_OPENAPI       OFF CACHE BOOL "Disable csilk OpenAPI module" FORCE)
 set(CSILK_BUILD_TESTS          OFF CACHE BOOL "Disable csilk internal tests" FORCE)
 set(CSILK_BUILD_EXAMPLES       OFF CACHE BOOL "Disable csilk internal examples" FORCE)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
