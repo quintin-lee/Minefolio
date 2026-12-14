@@ -73,6 +73,10 @@ test.describe('Full-stack Desktop E2E (Real C23 Backend)', () => {
     const dialog = page.getByRole('dialog')
     await expect(dialog).toBeVisible()
 
+    // 必填校验：空表单提交不应关闭弹窗
+    await dialog.getByRole('button', { name: /保存资产/ }).click()
+    await expect(dialog).toBeVisible()
+
     // 选择第一个资产分类（流动资产 -> 现金账户）
     await dialog.locator('.el-cascader').click()
     await page.getByRole('menuitem', { name: '流动资产' }).click()
@@ -159,7 +163,28 @@ test.describe('Full-stack Desktop E2E (Real C23 Backend)', () => {
       }
     })
 
-    for (const route of ['/transactions', '/holdings', '/reports', '/categories', '/settings']) {
+    const allPrimaryRoutes = [
+      '/dashboard',
+      '/assets',
+      '/holdings',
+      '/transactions',
+      '/daily-expenses',
+      '/plans',
+      '/categories',
+      '/reports',
+      '/market',
+      '/scheduler',
+      '/audit-logs',
+      '/settings',
+      '/chat',
+      '/skills',
+      '/mcp',
+      '/news',
+      '/notifications',
+      '/ai-traces',
+    ]
+
+    for (const route of allPrimaryRoutes) {
       await page.goto(route)
       await expect(page).toHaveTitle(/Minefolio/)
       await expect(page.locator('body')).not.toBeEmpty()
