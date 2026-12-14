@@ -71,6 +71,7 @@ done
 # stops a new gate from silently drifting out of the local runner.
 CONTRACT_GATES=(
   check_db_contract.sh
+  check_layering_contract.sh
   check_migration_versions.sh
   check_test_manifest.sh
   check_flaky_registry.sh

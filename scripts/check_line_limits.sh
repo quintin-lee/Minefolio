@@ -22,17 +22,20 @@ if [ "${1:-}" = "--update" ]; then
   python3 - "$ROOT_DIR" "$BASELINE_FILE" "$LIMIT" <<'PY'
 import subprocess, sys
 root, out_path, limit = sys.argv[1], sys.argv[2], int(sys.argv[3])
-files = subprocess.check_output(
+files = sorted(set(subprocess.check_output(
     ['git', '-C', root, 'ls-files', '*.c', '*.h', '*.cpp', '*.hpp', '*.ts', '*.vue', '*.js', '*.mjs', '*.sh'],
     text=True,
-).splitlines()
+).splitlines()))
 skip_prefixes = ('frontend/src/db/generated/', 'backend/sql/migrations/', 'deps/')
 skip_names = ('components.d.ts', 'components.mobile.d.ts', 'auto-imports.d.ts', 'auto-imports.mobile.d.ts', 'openapi.generated.ts')
 rows = []
-for f in sorted(files):
+for f in files:
     if f.startswith(skip_prefixes) or f.endswith(skip_names):
         continue
-    with open(f"{root}/{f}", 'rb') as fh:
+    full = f"{root}/{f}"
+    if not os.path.isfile(full):
+        continue
+    with open(full, 'rb') as fh:
         n = sum(1 for _ in fh)
     if n >= limit:
         rows.append(f"{n}\t{f}\n")
@@ -46,7 +49,7 @@ fi
 [ -f "$BASELINE_FILE" ] || { echo "[line-limit] ERROR: missing baseline $BASELINE_FILE" >&2; exit 2; }
 
 python3 - "$ROOT_DIR" "$BASELINE_FILE" "$LIMIT" <<'PY'
-import subprocess, sys
+import os, subprocess, sys
 
 root, baseline_path, limit = sys.argv[1], sys.argv[2], int(sys.argv[3])
 baseline = {}
@@ -58,18 +61,25 @@ with open(baseline_path, encoding='utf-8') as fh:
         cnt_s, path = line.split('\t', 1)
         baseline[path] = int(cnt_s)
 
-files = subprocess.check_output(
-    ['git', '-C', root, 'ls-files', '*.c', '*.h', '*.cpp', '*.hpp', '*.ts', '*.vue', '*.js', '*.mjs', '*.sh'],
-    text=True,
+exts = ['*.c', '*.h', '*.cpp', '*.hpp', '*.ts', '*.vue', '*.js', '*.mjs', '*.sh']
+tracked = subprocess.check_output(['git', '-C', root, 'ls-files', *exts], text=True).splitlines()
+untracked = subprocess.check_output(
+    ['git', '-C', root, 'ls-files', '--others', '--exclude-standard', *exts], text=True
 ).splitlines()
+files = sorted(set(tracked) | set(untracked))
 skip_prefixes = ('frontend/src/db/generated/', 'backend/sql/migrations/', 'deps/')
 skip_names = ('components.d.ts', 'components.mobile.d.ts', 'auto-imports.d.ts', 'auto-imports.mobile.d.ts', 'openapi.generated.ts')
 
 violations = []
+checked = 0
 for f in files:
     if f.startswith(skip_prefixes) or f.endswith(skip_names):
         continue
-    with open(f"{root}/{f}", 'rb') as fh:
+    full = f"{root}/{f}"
+    if not os.path.isfile(full):
+        continue
+    checked += 1
+    with open(full, 'rb') as fh:
         n = sum(1 for _ in fh)
     cap = baseline.get(f, limit - 1)
     if f in baseline:
@@ -83,5 +93,5 @@ if violations:
     print("\n".join(violations), file=sys.stderr)
     sys.exit(1)
 
-print(f"[line-limit] PASS: checked {len(files)} files (limit={limit}, baseline={len(baseline)} legacy files)")
+print(f"[line-limit] PASS: checked {checked} files (limit={limit}, baseline={len(baseline)} legacy files)")
 PY

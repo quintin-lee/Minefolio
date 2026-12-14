@@ -23,6 +23,9 @@ jobs:
       - name: Verify DB JSON Contract
         run: ./scripts/check_db_contract.sh
 
+      - name: Verify Backend Architectural Layering Contract
+        run: ./scripts/check_layering_contract.sh
+
       - name: Verify Migration Version Contract
         run: ./scripts/check_migration_versions.sh
 
@@ -45,7 +48,9 @@ jobs:
         run: ./scripts/check_openapi_contract.sh
 
       - name: Verify Local/CI Gate Parity
-        run: ./scripts/check_verify_ci_parity.sh
+        run: |
+          ./scripts/check_verify_ci_parity.sh
+          ./scripts/check_verify_ci_parity.sh --self-test
 
       - name: Verify YAML and shell syntax
         run: |
