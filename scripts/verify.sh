@@ -76,6 +76,7 @@ CONTRACT_GATES=(
   check_test_manifest.sh
   check_flaky_registry.sh
   check_e2e_manifest.sh
+  check_e2e_route_coverage.sh
   check_line_limits.sh
   check_i18n_hardcoded_cn.sh
   check_openapi_contract.sh

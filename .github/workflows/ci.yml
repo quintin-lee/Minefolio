@@ -38,6 +38,9 @@ jobs:
       - name: Verify E2E Manifest
         run: ./scripts/check_e2e_manifest.sh
 
+      - name: Verify E2E Primary Route Coverage
+        run: ./scripts/check_e2e_route_coverage.sh
+
       - name: Verify 800-Line Ratchet
         run: ./scripts/check_line_limits.sh
 
