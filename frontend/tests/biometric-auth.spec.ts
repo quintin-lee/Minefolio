@@ -1,0 +1,110 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+
+const biometricMocks = vi.hoisted(() => ({
+  verifyBiometricPrompt: vi.fn(),
+  getOrCreateDeviceId: vi.fn(() => 'dev-uuid-123'),
+  getMobileDeviceName: vi.fn(() => 'Android Device'),
+  saveBiometricCredential: vi.fn(),
+  authenticateAndGetRefreshToken: vi.fn(),
+  updateStoredRefreshToken: vi.fn(),
+  clearBiometricCredential: vi.fn(),
+  isBiometricLoginEnabled: vi.fn(() => false),
+  checkBiometricSupport: vi.fn(async () => ({ isAvailable: true, biometryType: 3, reason: '' })),
+  isNativeMobile: vi.fn(() => true),
+  getBiometricUsername: vi.fn(() => 'alice'),
+}))
+
+const authApiMocks = vi.hoisted(() => ({
+  me: vi.fn(async () => ({
+    id: 1,
+    username: 'alice',
+    role: 'user',
+    created_at: '2026-01-01T00:00:00Z',
+  })),
+  logout: vi.fn(async () => undefined),
+  mobileBiometricRegister: vi.fn(async () => ({
+    refresh_token: 'rt-initial-001',
+    refresh_expires_in: 2592000,
+  })),
+  mobileRefresh: vi.fn(async () => ({
+    token: 'jwt-new-24h',
+    expires_in: 86400,
+    refresh_token: 'rt-rotated-002',
+    refresh_expires_in: 2592000,
+  })),
+  mobileBiometricRevoke: vi.fn(async () => undefined),
+}))
+
+vi.mock('@/utils/biometric-auth', () => biometricMocks)
+vi.mock('@/api/auth', () => ({ authApi: authApiMocks }))
+vi.mock('@/db/local', () => ({ initLocalDb: vi.fn(async () => undefined) }))
+vi.mock('@/stores/sync', () => ({ useSyncStore: () => ({ adoptOwner: vi.fn() }) }))
+
+import { useAuthStore } from '@/stores/auth'
+
+describe('authStore mobile biometric flow', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    vi.clearAllMocks()
+  })
+
+  it('enables biometric login and saves 30-day refresh token', async () => {
+    const auth = useAuthStore()
+    auth.setToken('jwt-initial')
+    auth.setUser({ id: 1, username: 'alice', created_at: '2026-01-01T00:00:00Z' })
+
+    await auth.enableBiometricLogin('Verify to enable')
+
+    expect(biometricMocks.verifyBiometricPrompt).toHaveBeenCalledWith('Verify to enable', undefined)
+    expect(authApiMocks.mobileBiometricRegister).toHaveBeenCalledWith(
+      'dev-uuid-123',
+      'Android Device',
+    )
+    expect(biometricMocks.saveBiometricCredential).toHaveBeenCalledWith('rt-initial-001', 'alice')
+    expect(auth.biometricEnabled).toBe(true)
+  })
+
+  it('logs in with biometric prompt, rotates refresh token, and stores 24h JWT', async () => {
+    biometricMocks.authenticateAndGetRefreshToken.mockResolvedValueOnce('rt-initial-001')
+    const auth = useAuthStore()
+
+    const res = await auth.loginWithBiometric('Verify to sign in', 'Cancel')
+
+    expect(biometricMocks.authenticateAndGetRefreshToken).toHaveBeenCalledWith(
+      'Verify to sign in',
+      'Cancel',
+    )
+    expect(authApiMocks.mobileRefresh).toHaveBeenCalledWith('dev-uuid-123', 'rt-initial-001')
+    expect(res.token).toBe('jwt-new-24h')
+    expect(auth.token).toBe('jwt-new-24h')
+    expect(localStorage.getItem('token')).toBe('jwt-new-24h')
+    expect(biometricMocks.updateStoredRefreshToken).toHaveBeenCalledWith('rt-rotated-002')
+  })
+
+  it('clears local biometric credential when server rejects with 401/1001', async () => {
+    biometricMocks.authenticateAndGetRefreshToken.mockResolvedValueOnce('rt-expired')
+    authApiMocks.mobileRefresh.mockRejectedValueOnce({
+      response: { status: 401, data: { code: 1001 } },
+    })
+    const auth = useAuthStore()
+    auth.biometricEnabled = true
+
+    await expect(auth.loginWithBiometric('Verify')).rejects.toBeTruthy()
+    expect(biometricMocks.clearBiometricCredential).toHaveBeenCalled()
+    expect(auth.biometricEnabled).toBe(false)
+  })
+
+  it('revokes device credential when disabling biometric login', async () => {
+    const auth = useAuthStore()
+    auth.setToken('jwt-active')
+    auth.biometricEnabled = true
+
+    await auth.disableBiometricLogin()
+
+    expect(authApiMocks.mobileBiometricRevoke).toHaveBeenCalledWith('dev-uuid-123')
+    expect(biometricMocks.clearBiometricCredential).toHaveBeenCalled()
+    expect(auth.biometricEnabled).toBe(false)
+  })
+})

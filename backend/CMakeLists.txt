@@ -501,6 +501,7 @@ add_minefolio_unit_test(test_mcp_unauth_protocol tests/unit/test_mcp_unauth_prot
 add_minefolio_unit_test(test_nonce_persistence tests/unit/test_nonce_persistence.c)
 add_minefolio_unit_test(test_file_parser_mkstemps tests/unit/test_file_parser_mkstemps.c)
 add_minefolio_unit_test(test_auth_2fa_lifecycle tests/unit/test_auth_2fa_lifecycle.c)
+add_minefolio_unit_test(test_auth_mobile_refresh tests/unit/test_auth_mobile_refresh.c)
 add_minefolio_unit_test(test_oauth_security tests/unit/test_oauth_security.c)
 add_minefolio_unit_test(test_ai_prompt_injection_defense tests/unit/test_ai_prompt_injection_defense.c)
 

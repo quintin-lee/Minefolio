@@ -646,7 +646,7 @@ auth_usecase_oauth_callback(void*                       pool,
     char*         token = jwt_generate_token(NULL, user_id, token_version);
     csilk_json_t* resp = csilk_json_object();
     csilk_json_add_string(resp, "token", token ? token : "");
-    csilk_json_add_number(resp, "expires_in", 604800);
+    csilk_json_add_number(resp, "expires_in", 86400);
 
     csilk_json_t* u_obj = csilk_json_object();
     csilk_json_add_number(u_obj, "id", (double)user_id);

@@ -65,3 +65,19 @@ typedef struct mf_oauth_user {
     char username[64];
     char email[128];
 } mf_oauth_user_t;
+
+/**
+ * @brief 移动端设备绑定 Refresh Token 实体 (V065)
+ */
+typedef struct mf_refresh_token {
+    int64_t id;
+    int64_t user_id;
+    char    device_id[128];
+    char    device_name[128];
+    char    token_hash[65];
+    int64_t token_version;
+    int64_t expires_at;
+    int64_t last_used_at;
+    int64_t revoked_at;
+    int64_t created_at;
+} mf_refresh_token_t;

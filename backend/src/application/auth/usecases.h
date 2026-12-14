@@ -70,6 +70,21 @@ int auth_usecase_oauth_callback(void*                       pool,
                                 csilk_json_t**              out_data,
                                 auth_usecase_result_t*      out_res);
 
+int auth_usecase_mobile_biometric_register(void*                                  pool,
+                                           const mobile_biometric_register_cmd_t* cmd,
+                                           csilk_json_t**                         out_data,
+                                           auth_usecase_result_t*                 out_res);
+
+int auth_usecase_mobile_refresh(void*                       pool,
+                                const mobile_refresh_cmd_t* cmd,
+                                csilk_ctx_t*                c,
+                                csilk_json_t**              out_data,
+                                auth_usecase_result_t*      out_res);
+
+int auth_usecase_mobile_biometric_revoke(void*                                pool,
+                                         const mobile_biometric_revoke_cmd_t* cmd,
+                                         auth_usecase_result_t*               out_res);
+
 /**
  * @brief 校验 OIDC ID Token（声明检查 + 可选 JWKS RS256/ES256 验签）并提取 sub 与用户名
  * @return 0 校验通过；-1 校验失败

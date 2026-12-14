@@ -110,3 +110,47 @@ int mf_auth_repo_delete_user_cascade(void* pool, int64_t user_id);
  */
 int
 mf_auth_repo_delete_user_cascade_ex(void* pool, int64_t user_id, char* out_err, size_t out_err_sz);
+
+/**
+ * @brief 创建或覆盖指定设备的移动端 Refresh Token 记录（同一用户+设备先吊销旧记录）
+ */
+int mf_auth_repo_create_refresh_token(void*       pool,
+                                      int64_t     user_id,
+                                      const char* device_id,
+                                      const char* device_name,
+                                      const char* token_hash,
+                                      int64_t     token_version,
+                                      int64_t     expires_at,
+                                      int64_t     now_ts);
+
+/**
+ * @brief 根据 token_hash 查询未吊销的 Refresh Token 记录
+ * @return 0 找到；-1 未找到或数据库错误
+ */
+int mf_auth_repo_find_refresh_token_by_hash(void*               pool,
+                                            const char*         token_hash,
+                                            mf_refresh_token_t* out_record);
+
+/**
+ * @brief 原子轮换 Refresh Token（CAS 校验旧 token_hash 且未吊销，更新为新 hash 与新过期时间）
+ * @return 0 轮换成功；-2 并发冲突/已吊销；-1 数据库错误
+ */
+int mf_auth_repo_rotate_refresh_token(void*       pool,
+                                      int64_t     record_id,
+                                      const char* old_token_hash,
+                                      const char* new_token_hash,
+                                      int64_t     new_expires_at,
+                                      int64_t     now_ts);
+
+/**
+ * @brief 吊销指定用户在指定设备上的 Refresh Token
+ */
+int mf_auth_repo_revoke_refresh_token_by_device(void*       pool,
+                                                int64_t     user_id,
+                                                const char* device_id,
+                                                int64_t     now_ts);
+
+/**
+ * @brief 吊销指定用户的所有 Refresh Token
+ */
+int mf_auth_repo_revoke_all_refresh_tokens(void* pool, int64_t user_id, int64_t now_ts);

@@ -19,6 +19,7 @@ static const char* s_csrf_exclude_paths[] = {"/api/auth/login",
                                              "/api/system/setup",
                                              "/api/auth/2fa/verify-login",
                                              "/api/auth/oauth/callback",
+                                             "/api/auth/mobile/refresh",
                                              "/api/im/qq/bind-auth",
                                              "/api/im/wechat/bind-auth",
                                              NULL};

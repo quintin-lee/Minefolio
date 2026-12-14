@@ -1944,6 +1944,90 @@ paths:
                 $ref: '#/components/schemas/ApiEnvelope'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /api/auth/mobile/biometric/register:
+    post:
+      tags:
+      - Auth
+      operationId: postAuthMobileBiometricRegister
+      summary: Register mobile biometric refresh token
+      description: Issue a 30-day device-bound refresh token for mobile biometric unlock
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - device_id
+              properties:
+                device_id:
+                  type: string
+                device_name:
+                  type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/auth/mobile/biometric/revoke:
+    post:
+      tags:
+      - Auth
+      operationId: postAuthMobileBiometricRevoke
+      summary: Revoke mobile biometric refresh token
+      description: Revoke biometric refresh token(s) for current device or all user devices
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                device_id:
+                  type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/auth/mobile/refresh:
+    post:
+      tags:
+      - Auth
+      operationId: postAuthMobileRefresh
+      summary: Refresh mobile JWT token
+      description: Rotate mobile refresh token and issue a fresh 24-hour JWT access token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - device_id
+              - refresh_token
+              properties:
+                device_id:
+                  type: string
+                refresh_token:
+                  type: string
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /api/auth/me:
     get:
       tags:

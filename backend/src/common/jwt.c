@@ -36,14 +36,15 @@ jwt_secret(void)
  * @return char* 生成的 JWT 字符串指针，需由调用者 free()
  */
 char*
-jwt_generate_token(csilk_ctx_t* c, int64_t user_id, int token_version)
+jwt_generate_token_with_ttl(csilk_ctx_t* c, int64_t user_id, int token_version, int expire_sec)
 {
     csilk_json_t* payload = csilk_json_object();
     int64_t       now = (int64_t)time(NULL);
+    int           ttl = expire_sec > 0 ? expire_sec : MF_JWT_DEFAULT_TTL_SEC;
     csilk_json_add_int(payload, "sub", user_id);
     csilk_json_add_int(payload, "iat", now);
-    csilk_json_add_int(payload, "exp", now + 604800); /* 7 天有效 */
-    csilk_json_add_int(payload, "v", token_version);  /* 版本号用于批量注销 */
+    csilk_json_add_int(payload, "exp", now + ttl);
+    csilk_json_add_int(payload, "v", token_version); /* 版本号用于批量注销 */
 
     const char* secret = jwt_secret();
     if (!secret) {
@@ -54,6 +55,12 @@ jwt_generate_token(csilk_ctx_t* c, int64_t user_id, int token_version)
     char* token = csilk_jwt_generate(c, payload, secret);
     csilk_json_free(payload);
     return token;
+}
+
+char*
+jwt_generate_token(csilk_ctx_t* c, int64_t user_id, int token_version)
+{
+    return jwt_generate_token_with_ttl(c, user_id, token_version, MF_JWT_DEFAULT_TTL_SEC);
 }
 
 char*

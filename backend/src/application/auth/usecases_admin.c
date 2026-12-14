@@ -130,7 +130,7 @@ auth_usecase_setup_first_admin(void*                  pool,
     char*         token = jwt_generate_token(c, user_id, 0);
     csilk_json_t* resp = csilk_json_object();
     csilk_json_add_string(resp, "token", token ? token : "");
-    csilk_json_add_number(resp, "expires_in", 604800);
+    csilk_json_add_number(resp, "expires_in", 86400);
     free(token);
 
     *out_data = resp;

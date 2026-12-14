@@ -319,6 +319,94 @@ api_auth_oauth_callback(csilk_ctx_t* c)
 }
 
 void
+api_auth_mobile_biometric_register(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id <= 0) {
+        return;
+    }
+
+    csilk_json_t* body = mf_bind_json(c);
+    if (!body) {
+        respond_bad_request(c, "请求体必须为 JSON");
+        return;
+    }
+
+    mobile_biometric_register_cmd_t cmd = {
+        .user_id = user_id,
+        .device_id = csilk_json_get_string(body, "device_id"),
+        .device_name = csilk_json_get_string(body, "device_name"),
+    };
+
+    csilk_json_t*         out_data = NULL;
+    auth_usecase_result_t res = {0};
+    int                   rc =
+        auth_usecase_mobile_biometric_register(db_get_pool(), &cmd, &out_data, &res);
+    csilk_json_free(body);
+
+    if (rc == 0 && res.code == 0) {
+        respond_ok(c, out_data);
+    } else {
+        respond_error(c, res.code ? res.code : 1002, res.message);
+    }
+}
+
+void
+api_auth_mobile_refresh(csilk_ctx_t* c)
+{
+    csilk_json_t* body = mf_bind_json(c);
+    if (!body) {
+        respond_bad_request(c, "请求体必须为 JSON");
+        return;
+    }
+
+    mobile_refresh_cmd_t cmd = {
+        .device_id = csilk_json_get_string(body, "device_id"),
+        .refresh_token = csilk_json_get_string(body, "refresh_token"),
+    };
+
+    csilk_json_t*         out_data = NULL;
+    auth_usecase_result_t res = {0};
+    int                   rc = auth_usecase_mobile_refresh(db_get_pool(), &cmd, c, &out_data, &res);
+    csilk_json_free(body);
+
+    if (rc == 0 && res.code == 0) {
+        respond_ok(c, out_data);
+    } else {
+        respond_error(c, res.code ? res.code : 1001, res.message);
+    }
+}
+
+void
+api_auth_mobile_biometric_revoke(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id <= 0) {
+        return;
+    }
+
+    csilk_json_t* body = mf_bind_json(c);
+    const char*   device_id = body ? csilk_json_get_string(body, "device_id") : NULL;
+
+    mobile_biometric_revoke_cmd_t cmd = {
+        .user_id = user_id,
+        .device_id = device_id,
+    };
+
+    auth_usecase_result_t res = {0};
+    int                   rc = auth_usecase_mobile_biometric_revoke(db_get_pool(), &cmd, &res);
+    if (body) {
+        csilk_json_free(body);
+    }
+
+    if (rc == 0 && res.code == 0) {
+        respond_ok(c, NULL);
+    } else {
+        respond_error(c, res.code ? res.code : 500, res.message);
+    }
+}
+
+void
 register_auth_routes(csilk_app_t* app)
 {
     csilk_app_post_ext(app,
@@ -412,4 +500,25 @@ register_auth_routes(csilk_app_t* app)
                        NULL,
                        "OAuth callback",
                        "Exchange code for token and authenticate/provision user");
+    csilk_app_post_ext(app,
+                       "/api/auth/mobile/biometric/register",
+                       api_auth_mobile_biometric_register,
+                       NULL,
+                       NULL,
+                       "Register mobile biometric refresh token",
+                       "Issue a 30-day device-bound refresh token for mobile biometric unlock");
+    csilk_app_post_ext(app,
+                       "/api/auth/mobile/refresh",
+                       api_auth_mobile_refresh,
+                       NULL,
+                       NULL,
+                       "Refresh mobile JWT token",
+                       "Rotate mobile refresh token and issue a fresh 24-hour JWT access token");
+    csilk_app_post_ext(app,
+                       "/api/auth/mobile/biometric/revoke",
+                       api_auth_mobile_biometric_revoke,
+                       NULL,
+                       NULL,
+                       "Revoke mobile biometric refresh token",
+                       "Revoke biometric refresh token(s) for current device or all user devices");
 }

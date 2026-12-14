@@ -10,10 +10,16 @@
 
 #include "csilk/csilk.h"
 
+/** 默认 Web/PC 端 Access Token 有效期：24 小时（86400 秒） */
+#define MF_JWT_DEFAULT_TTL_SEC 86400
+
+/** 移动端指纹/生物识别 Refresh Token 有效期：30 天（2592000 秒） */
+#define MF_MOBILE_REFRESH_TTL_SEC 2592000
+
 /**
- * @brief 为指定用户与版本号生成已签名的 JWT 认证令牌
+ * @brief 为指定用户与版本号生成已签名的 JWT 认证令牌（默认 24 小时有效）
  *
- * 构建包含 sub (用户ID)、iat (签发时间戳)、exp (过期时间戳，默认7天)、以及 v (Token版本号，用于批量失效控制)
+ * 构建包含 sub (用户ID)、iat (签发时间戳)、exp (过期时间戳)、以及 v (Token版本号，用于批量失效控制)
  * 的 JSON 载荷，使用环境变量 MINEFOLIO_JWT_SECRET 通过 HS256 算法生成 JWT 字符串。
  *
  * @param[in,out] c csilk HTTP 上下文指针，不可为 NULL
@@ -26,6 +32,19 @@
  * @note 线程安全性：线程安全（依赖环境变量只读访问与 csilk 加密库）。
  */
 char* jwt_generate_token(csilk_ctx_t* c, int64_t user_id, int token_version);
+
+/**
+ * @brief 为指定用户与版本号生成指定有效期的 JWT 认证令牌
+ *
+ * @param[in,out] c csilk HTTP 上下文指针，可为 NULL
+ * @param[in] user_id 目标用户主键 ID
+ * @param[in] token_version 当前用户的 Token 版本号
+ * @param[in] expire_sec 有效期秒数（<=0 时回退为 MF_JWT_DEFAULT_TTL_SEC）
+ *
+ * @return char* 堆分配的 JWT 字符串，调用方需 free()
+ */
+char*
+jwt_generate_token_with_ttl(csilk_ctx_t* c, int64_t user_id, int token_version, int expire_sec);
 
 /**
  * @brief 生成 2FA 临时受限 JWT 令牌 (type: "2fa_pending")

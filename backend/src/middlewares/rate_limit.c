@@ -281,7 +281,8 @@ rate_limit_auth_middleware(csilk_ctx_t* c)
     if (!is_im_bind && strcmp(path, "/api/auth/login") != 0 &&
         strcmp(path, "/api/auth/register") != 0 && strcmp(path, "/api/system/setup") != 0 &&
         strcmp(path, "/api/auth/2fa/verify-login") != 0 &&
-        strcmp(path, "/api/auth/oauth/callback") != 0) {
+        strcmp(path, "/api/auth/oauth/callback") != 0 &&
+        strcmp(path, "/api/auth/mobile/refresh") != 0) {
         csilk_next(c);
         return;
     }

@@ -47,6 +47,13 @@ export const useAuthStore = defineStore('auth', () => {
   const token = ref<string>(localStorage.getItem('token') || '')
   /** 当前登录用户信息 */
   const user = ref<User | null>(null)
+  /** 移动端是否已开启指纹/面容登录 */
+  const biometricEnabled = ref<boolean>(
+    typeof __IS_MOBILE__ !== 'undefined' &&
+      __IS_MOBILE__ &&
+      typeof localStorage !== 'undefined' &&
+      localStorage.getItem('minefolio_biometric_enabled') === '1',
+  )
   /** 当前登录用户是否为系统管理员 */
   const isAdmin = computed(() => user.value?.role === 'admin' || user.value?.is_admin === true)
   /** 系统是否完成首次初始化安装 (null 表示尚未检测) */
@@ -244,6 +251,75 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /**
+   * 移动端：开启指纹/面容免密登录并向服务端注册 30 天设备 Refresh Token
+   */
+  async function enableBiometricLogin(reason: string, cancelTitle?: string) {
+    const bio = await import('@/utils/biometric-auth')
+    await bio.verifyBiometricPrompt(reason, cancelTitle)
+    const deviceId = bio.getOrCreateDeviceId()
+    const deviceName = bio.getMobileDeviceName()
+    const raw = (await authApi.mobileBiometricRegister(deviceId, deviceName)) as unknown
+    const res = unwrapAuthPayload<{ refresh_token: string; refresh_expires_in: number }>(raw)
+    if (!res?.refresh_token) {
+      throw new Error('Failed to obtain biometric refresh token')
+    }
+    await bio.saveBiometricCredential(res.refresh_token, user.value?.username || '')
+    biometricEnabled.value = true
+  }
+
+  /**
+   * 移动端：关闭指纹/面容登录并吊销服务端当前设备凭证
+   */
+  async function disableBiometricLogin(skipServer = false) {
+    const bio = await import('@/utils/biometric-auth')
+    const deviceId = bio.getOrCreateDeviceId()
+    if (!skipServer && token.value) {
+      try {
+        await authApi.mobileBiometricRevoke(deviceId)
+      } catch {
+        // 服务端吊销失败不阻塞本地清理
+      }
+    }
+    await bio.clearBiometricCredential()
+    biometricEnabled.value = false
+  }
+
+  /**
+   * 移动端：通过指纹/面容验证解锁本地 Refresh Token 并换取新的 24h JWT
+   */
+  async function loginWithBiometric(reason: string, cancelTitle?: string) {
+    const bio = await import('@/utils/biometric-auth')
+    const refreshToken = await bio.authenticateAndGetRefreshToken(reason, cancelTitle)
+    const deviceId = bio.getOrCreateDeviceId()
+    try {
+      const raw = (await authApi.mobileRefresh(deviceId, refreshToken)) as unknown
+      const res = unwrapAuthPayload<{
+        token: string
+        expires_in: number
+        refresh_token: string
+        refresh_expires_in: number
+      }>(raw)
+      if (!res?.token || !res?.refresh_token) {
+        throw new Error('Invalid refresh response')
+      }
+      authSessionEpoch++
+      token.value = res.token
+      localStorage.setItem('token', res.token)
+      await bio.updateStoredRefreshToken(res.refresh_token)
+      await fetchUser()
+      await reinitLocalDb()
+      return res
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number; data?: { code?: number } } })?.response
+      if (status?.status === 401 || status?.data?.code === 1001) {
+        await bio.clearBiometricCredential()
+        biometricEnabled.value = false
+      }
+      throw err
+    }
+  }
+
+  /**
    * 退出登录 (清除本地 Token、用户信息并重置状态)
    *
    * Token/用户态的清理是同步的；聊天等按账号缓存的内存状态随后通过动态 import 清理，
@@ -289,6 +365,15 @@ export const useAuthStore = defineStore('auth', () => {
         // 服务端吊销失败不阻塞本地状态清理
       }
     }
+    if (__IS_MOBILE__) {
+      try {
+        const bio = await import('@/utils/biometric-auth')
+        await bio.clearBiometricCredential()
+        biometricEnabled.value = false
+      } catch {
+        // 忽略清理失败
+      }
+    }
     try {
       // 动态 import 各 store：避免把聊天/账本/分类/同步模块静态打入首屏包
       const [
@@ -326,6 +411,7 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     token,
     user,
+    biometricEnabled,
     isAdmin,
     isInitialized,
     checkSystemStatus,
@@ -339,5 +425,8 @@ export const useAuthStore = defineStore('auth', () => {
     setToken,
     setUser,
     reinitLocalDb,
+    enableBiometricLogin,
+    disableBiometricLogin,
+    loginWithBiometric,
   }
 })

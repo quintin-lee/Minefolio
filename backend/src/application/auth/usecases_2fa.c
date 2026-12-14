@@ -650,7 +650,7 @@ auth_usecase_2fa_verify_login(void*                         pool,
     char*         token = jwt_generate_token(NULL, user_id, user.token_version);
     csilk_json_t* resp = csilk_json_object();
     csilk_json_add_string(resp, "token", token ? token : "");
-    csilk_json_add_number(resp, "expires_in", 604800);
+    csilk_json_add_number(resp, "expires_in", 86400);
     if (token) {
         free(token);
     }

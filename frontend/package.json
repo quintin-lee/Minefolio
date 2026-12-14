@@ -26,6 +26,8 @@
     "posttest:coverage": "bash ../scripts/coverage_run_meta.sh write coverage frontend"
   },
   "dependencies": {
+    "@aparajita/capacitor-biometric-auth": "^6.0.1",
+    "@aparajita/capacitor-secure-storage": "^6.0.1",
     "@capacitor/android": "^6.2.1",
     "@capacitor/app": "^6.0.0",
     "@capacitor/core": "^6.0.0",

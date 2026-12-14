@@ -72,3 +72,19 @@ typedef struct admin_reset_password_cmd {
     const char* new_password_enc;
     const char* plain_password;
 } admin_reset_password_cmd_t;
+
+typedef struct mobile_biometric_register_cmd {
+    int64_t     user_id;
+    const char* device_id;
+    const char* device_name;
+} mobile_biometric_register_cmd_t;
+
+typedef struct mobile_refresh_cmd {
+    const char* device_id;
+    const char* refresh_token;
+} mobile_refresh_cmd_t;
+
+typedef struct mobile_biometric_revoke_cmd {
+    int64_t     user_id;
+    const char* device_id; /* NULL/空表示吊销该用户全部设备 */
+} mobile_biometric_revoke_cmd_t;

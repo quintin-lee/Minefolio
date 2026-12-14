@@ -21,6 +21,21 @@
 
     <ServerConfigDialog v-model="showServerDialog" @saved="handleServerSaved" />
 
+    <div v-if="biometricReady && !isTwoFactorStep" class="biometric-mobile-card">
+      <div v-if="biometricUsername" class="biometric-user-hint">
+        {{ t('viewsMobileCore.login.biometricUserHint', { username: biometricUsername }) }}
+      </div>
+      <el-button
+        type="success"
+        plain
+        :loading="biometricLoading"
+        class="biometric-btn"
+        @click="handleBiometricLogin(false)"
+      >
+        {{ t('viewsMobileCore.login.biometricLoginBtn') }}
+      </el-button>
+    </div>
+
     <el-alert
       v-if="auth.isInitialized === false"
       type="warning"
@@ -158,6 +173,11 @@ import {
   load2FaTempSession,
   clear2FaTempSession,
 } from '@/utils/two-factor'
+import {
+  checkBiometricSupport,
+  getBiometricUsername,
+  isBiometricLoginEnabled,
+} from '@/utils/biometric-auth'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -172,6 +192,9 @@ const isTwoFactorStep = ref(false)
 const tempToken = ref('')
 const twoFactorCode = ref('')
 const oauthProviders = ref<OAuthProvider[]>([])
+const biometricReady = ref(false)
+const biometricLoading = ref(false)
+const biometricUsername = ref('')
 
 function handleOAuth(p: OAuthProvider) {
   if (p.auth_url) {
@@ -213,12 +236,54 @@ async function handlePasteCode() {
   ElMessage.info(t('viewsMobileCore.login.clipboardManualHint'))
 }
 
+async function handleBiometricLogin(silentCancel: boolean) {
+  if (biometricLoading.value) return
+  biometricLoading.value = true
+  try {
+    await auth.loginWithBiometric(
+      t('viewsMobileCore.login.biometricPromptReason'),
+      t('viewsMobileCore.login.biometricCancelBtn'),
+    )
+    ElMessage.success(t('viewsMobileCore.login.biometricSuccess'))
+    router.replace('/m/dashboard')
+  } catch (err: unknown) {
+    const code = (err as { code?: string })?.code
+    const respStatus = (err as { response?: { status?: number; data?: { code?: number } } })
+      ?.response
+    if (respStatus?.status === 401 || respStatus?.data?.code === 1001) {
+      biometricReady.value = false
+      ElMessage.warning(t('viewsMobileCore.login.biometricExpired'))
+      return
+    }
+    if (code === 'userCancel' || code === 'systemCancel' || code === 'appCancel') {
+      if (!silentCancel) ElMessage.info(t('viewsMobileCore.login.biometricCancelled'))
+      return
+    }
+    if (!silentCancel) {
+      ElMessage.error(
+        err instanceof Error ? err.message : t('viewsMobileCore.login.biometricExpired'),
+      )
+    }
+  } finally {
+    biometricLoading.value = false
+  }
+}
+
 onMounted(async () => {
   await loadOAuthProviders()
   const saved = load2FaTempSession()
   if (saved) {
     tempToken.value = saved
     isTwoFactorStep.value = true
+    return
+  }
+  if (isBiometricLoginEnabled()) {
+    const support = await checkBiometricSupport()
+    if (support.isAvailable) {
+      biometricReady.value = true
+      biometricUsername.value = getBiometricUsername()
+      void handleBiometricLogin(true)
+    }
   }
 })
 
@@ -462,6 +527,26 @@ async function handle2FaSubmit() {
 .submit-btn {
   width: 100%;
   margin-top: 12px;
+  height: 42px;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 8px;
+}
+.biometric-mobile-card {
+  margin: 12px 0 16px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--mf-border);
+  background: var(--mf-surface-card);
+}
+.biometric-user-hint {
+  font-size: 12px;
+  color: var(--mf-text-muted);
+  margin-bottom: 8px;
+  text-align: center;
+}
+.biometric-btn {
+  width: 100%;
   height: 42px;
   font-size: 15px;
   font-weight: 600;

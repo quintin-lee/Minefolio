@@ -176,4 +176,33 @@ export const authApi = {
     oauth_id?: string
     username?: string
   }) => http.post<LoginResponse>('/auth/oauth/callback', data),
+
+  /**
+   * 为移动端设备注册指纹/面容免密刷新凭证 (30 天有效)
+   * @route POST /api/auth/mobile/biometric/register
+   */
+  mobileBiometricRegister: (device_id: string, device_name?: string) =>
+    http.post<{ refresh_token: string; refresh_expires_in: number }>(
+      '/auth/mobile/biometric/register',
+      { device_id, device_name },
+    ),
+
+  /**
+   * 使用移动端设备 Refresh Token 轮换并获取新的 24h JWT
+   * @route POST /api/auth/mobile/refresh
+   */
+  mobileRefresh: (device_id: string, refresh_token: string) =>
+    http.post<{
+      token: string
+      expires_in: number
+      refresh_token: string
+      refresh_expires_in: number
+    }>('/auth/mobile/refresh', { device_id, refresh_token }),
+
+  /**
+   * 吊销移动端设备指纹登录凭证
+   * @route POST /api/auth/mobile/biometric/revoke
+   */
+  mobileBiometricRevoke: (device_id?: string) =>
+    http.post<void>('/auth/mobile/biometric/revoke', device_id ? { device_id } : {}),
 }

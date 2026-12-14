@@ -161,6 +161,23 @@
       <p class="card-hint">{{ t('viewsMobileCore.settings.priceDirectionHint') }}</p>
     </div>
 
+    <div v-if="isNativeApp" class="display-card">
+      <div class="card-title">{{ t('viewsMobileCore.settings.biometricTitle') }}</div>
+      <p class="card-hint">{{ t('viewsMobileCore.settings.biometricHint') }}</p>
+      <div class="display-row">
+        <span class="display-label">{{ t('viewsMobileCore.settings.biometricSwitchLabel') }}</span>
+        <el-switch
+          :model-value="auth.biometricEnabled"
+          :loading="biometricLoading"
+          :disabled="!biometricSupported && !auth.biometricEnabled"
+          @change="handleBiometricToggle"
+        />
+      </div>
+      <p v-if="!biometricSupported" class="card-hint">
+        {{ t('viewsMobileCore.settings.biometricUnsupported') }}
+      </p>
+    </div>
+
     <div class="sync-status">
       <span
         >{{ t('viewsMobileCore.settings.pendingSync', { count: pending })
@@ -238,6 +255,7 @@ import { dailyExpensesApi } from '@/api/daily_expenses'
 import ConflictList from '@/components/mobile/ConflictList.vue'
 import { useServerUrl, type ServerConnectionTestResult } from '@/composables/useServerUrl'
 import { useI18n, type AppLocale } from '@/composables/useI18n'
+import { checkBiometricSupport, isNativeMobile } from '@/utils/biometric-auth'
 
 const { t, locale, setLocale } = useI18n()
 const router = useRouter()
@@ -284,14 +302,41 @@ const syncConflicts = computed(() => sync.conflicts)
 const lastSync = computed(() => sync.lastSyncAt)
 const syncing = computed(() => sync.syncing)
 const dbStatus = ref(getLocalDbStatus())
+const isNativeApp = isNativeMobile()
+const biometricSupported = ref(false)
+const biometricLoading = ref(false)
 
 function refreshDbStatus() {
   dbStatus.value = getLocalDbStatus()
 }
 
-onMounted(() => {
+async function handleBiometricToggle(val: string | number | boolean) {
+  const next = Boolean(val)
+  biometricLoading.value = true
+  try {
+    if (next) {
+      await auth.enableBiometricLogin(t('viewsMobileCore.settings.biometricEnableReason'))
+      ElMessage.success(t('viewsMobileCore.settings.biometricEnableSuccess'))
+    } else {
+      await auth.disableBiometricLogin()
+      ElMessage.success(t('viewsMobileCore.settings.biometricDisableSuccess'))
+    }
+  } catch (err: unknown) {
+    const msg =
+      err instanceof Error ? err.message : t('viewsMobileCore.settings.biometricEnableFailed')
+    ElMessage.error(msg || t('viewsMobileCore.settings.biometricEnableFailed'))
+  } finally {
+    biometricLoading.value = false
+  }
+}
+
+onMounted(async () => {
   refreshDbStatus()
   window.addEventListener('minefolio:localdb-quota-exceeded', refreshDbStatus)
+  if (isNativeApp) {
+    const info = await checkBiometricSupport()
+    biometricSupported.value = info.isAvailable
+  }
 })
 
 onBeforeUnmount(() => {
