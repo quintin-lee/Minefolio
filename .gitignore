@@ -6,6 +6,9 @@ backend/build-cov/
 backend/build-bench/
 backend/build-desktop/
 backend/build-verify/
+backend/build-tsan/
+backend/build-v2/
+backend/build-v2-asan/
 Minefolio.AppDir/
 *.AppImage
 *.AppImage.sha256
