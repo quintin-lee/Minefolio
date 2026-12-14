@@ -14,9 +14,27 @@ extern "C" {
 const ai_provider_t* ai_model_find_provider(const ai_config_t* cfg, const char* provider_id);
 
 /**
+ * @brief 规范化并校验显式 AI 驱动名称 ("openai" / "anthropic" / "ollama")
+ * @return 规范化后的静态字符串指针；若为 NULL/空串或未知值则返回 NULL
+ */
+const char* ai_provider_normalize_driver(const char* driver);
+
+/**
  * @brief 根据 provider_id 与 base_url 解析底层 csilk AI 驱动名称 ("ollama" / "anthropic" / "openai")
  */
 const char* ai_model_resolve_driver(const char* provider_id, const char* base_url);
+
+/**
+ * @brief 优先使用显式驱动声明，否则回退至 provider_id/base_url 推断
+ */
+const char* ai_model_resolve_driver_ex(const char* explicit_driver,
+                                       const char* provider_id,
+                                       const char* base_url);
+
+/**
+ * @brief 解析 ai_provider_t 的底层 csilk AI 驱动名称（优先 prov->driver，未设置时回退推断）
+ */
+const char* ai_provider_resolve_driver(const ai_provider_t* provider);
 
 /**
  * @brief 构建指定服务商的聊天补全端点 URL

@@ -473,7 +473,7 @@ ai_service_stream_report_ex(csilk_ctx_t* c,
     bool           has_key =
         (prov && ai_provider_resolve_api_key(prov, key_chk, sizeof(key_chk)) == 0);
     explicit_bzero(key_chk, sizeof(key_chk));
-    const char* dname = prov ? ai_model_resolve_driver(prov->id, prov->base_url) : "";
+    const char* dname = prov ? ai_provider_resolve_driver(prov) : "";
     if (!prov || (!has_key && strcmp(dname, "ollama") != 0)) {
         ai_config_release(cfg);
         return 0;

@@ -85,6 +85,7 @@ ai_config_parse_root(const csilk_json_t* root, ai_config_t* out)
                 const csilk_json_t* p = csilk_json_array_get(prov_arr, i);
                 const char*         pid = csilk_json_get_string(p, "id");
                 const char*         pname = csilk_json_get_string(p, "name");
+                const char*         pdrv = csilk_json_get_string(p, "driver");
                 const char*         pkey = csilk_json_get_string(p, "api_key");
                 const char*         pburl = csilk_json_get_string(p, "base_url");
                 snprintf(out->providers[i].id, sizeof(out->providers[i].id), "%s", pid ? pid : "");
@@ -92,6 +93,10 @@ ai_config_parse_root(const csilk_json_t* root, ai_config_t* out)
                          sizeof(out->providers[i].name),
                          "%s",
                          pname ? pname : "");
+                snprintf(out->providers[i].driver,
+                         sizeof(out->providers[i].driver),
+                         "%s",
+                         pdrv ? pdrv : "");
                 snprintf(out->providers[i].api_key,
                          sizeof(out->providers[i].api_key),
                          "%s",
@@ -251,6 +256,9 @@ ai_config_save(const char* path, const ai_config_t* cfg)
         csilk_json_t* p = csilk_json_object();
         csilk_json_add_string(p, "id", cfg->providers[i].id);
         csilk_json_add_string(p, "name", cfg->providers[i].name);
+        if (cfg->providers[i].driver[0] != '\0') {
+            csilk_json_add_string(p, "driver", cfg->providers[i].driver);
+        }
         csilk_json_add_string(p, "api_key", cfg->providers[i].api_key);
         csilk_json_add_string(p, "base_url", cfg->providers[i].base_url);
         csilk_json_t* ml = csilk_json_array();

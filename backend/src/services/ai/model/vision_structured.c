@@ -205,7 +205,7 @@ ai_vision_call_structured(const ai_vision_structured_req_t* req,
 
     const char* driver = "openai";
     if (prov) {
-        driver = ai_model_resolve_driver(prov->id, prov->base_url);
+        driver = ai_provider_resolve_driver(prov);
     } else if (req->provider_override && req->provider_override[0]) {
         driver = ai_model_resolve_driver(req->provider_override, NULL);
     }

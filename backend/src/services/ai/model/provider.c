@@ -28,6 +28,24 @@ contains_ci(const char* haystack, const char* needle)
 }
 
 const char*
+ai_provider_normalize_driver(const char* driver)
+{
+    if (!driver || !driver[0]) {
+        return NULL;
+    }
+    if (strcasecmp(driver, "openai") == 0) {
+        return "openai";
+    }
+    if (strcasecmp(driver, "anthropic") == 0) {
+        return "anthropic";
+    }
+    if (strcasecmp(driver, "ollama") == 0) {
+        return "ollama";
+    }
+    return NULL;
+}
+
+const char*
 ai_model_resolve_driver(const char* provider_id, const char* base_url)
 {
     if (provider_id && provider_id[0]) {
@@ -46,6 +64,27 @@ ai_model_resolve_driver(const char* provider_id, const char* base_url)
         return "anthropic";
     }
     return "openai";
+}
+
+const char*
+ai_model_resolve_driver_ex(const char* explicit_driver,
+                           const char* provider_id,
+                           const char* base_url)
+{
+    const char* norm = ai_provider_normalize_driver(explicit_driver);
+    if (norm) {
+        return norm;
+    }
+    return ai_model_resolve_driver(provider_id, base_url);
+}
+
+const char*
+ai_provider_resolve_driver(const ai_provider_t* provider)
+{
+    if (!provider) {
+        return "openai";
+    }
+    return ai_model_resolve_driver_ex(provider->driver, provider->id, provider->base_url);
 }
 
 const ai_provider_t*
@@ -69,7 +108,7 @@ ai_model_build_chat_url(const ai_provider_t* provider, char* out_url, size_t sz)
     if (!provider || !out_url || sz == 0) {
         return -1;
     }
-    const char* dname = ai_model_resolve_driver(provider->id, provider->base_url);
+    const char* dname = ai_provider_resolve_driver(provider);
     bool        is_anthropic = (strcmp(dname, "anthropic") == 0);
     const char* base = provider->base_url;
     if (!base || !base[0]) {

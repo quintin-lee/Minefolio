@@ -106,6 +106,9 @@ ai_usecase_settings_get(csilk_json_t** out_data, ai_usecase_result_t* out_res)
         csilk_json_t* p = csilk_json_object();
         csilk_json_add_string(p, "id", cfg->providers[i].id);
         csilk_json_add_string(p, "name", cfg->providers[i].name);
+        if (cfg->providers[i].driver[0] != '\0') {
+            csilk_json_add_string(p, "driver", cfg->providers[i].driver);
+        }
         csilk_json_add_string(p, "base_url", cfg->providers[i].base_url);
         csilk_json_add_bool(p, "has_api_key", cfg->providers[i].api_key[0] != '\0');
         csilk_json_t* ml = csilk_json_array();
@@ -224,9 +227,53 @@ ai_usecase_settings_update_locked(void* pool, const csilk_json_t* body, ai_useca
                         new_provs[i].api_key[_copy_len] = '\0';
                     }
                 }
+                const char* in_drv = csilk_json_get_string(p, "driver");
+                if (in_drv && in_drv[0]) {
+                    const char* norm_drv = ai_provider_normalize_driver(in_drv);
+                    if (!norm_drv) {
+                        for (int k_i = 0; k_i <= i; k_i++) {
+                            explicit_bzero(new_provs[k_i].api_key, sizeof(new_provs[k_i].api_key));
+                            if (new_provs[k_i].models) {
+                                for (int m_j = 0; new_provs[k_i].models[m_j]; m_j++) {
+                                    free(new_provs[k_i].models[m_j]);
+                                }
+                                free(new_provs[k_i].models);
+                            }
+                        }
+                        free(new_provs);
+                        ai_config_free(&cfg);
+                        out_res->code = 1002;
+                        snprintf(out_res->message,
+                                 sizeof(out_res->message),
+                                 "不支持的 AI 驱动类型");
+                        return -1;
+                    }
+                    snprintf(new_provs[i].driver, sizeof(new_provs[i].driver), "%s", norm_drv);
+                } else {
+                    ai_provider_t* old_drv_p = ai_config_find_provider(&cfg, pid);
+                    if (old_drv_p && old_drv_p->driver[0]) {
+                        snprintf(new_provs[i].driver,
+                                 sizeof(new_provs[i].driver),
+                                 "%s",
+                                 old_drv_p->driver);
+                    } else {
+                        ai_config_t* snap = ai_config_acquire();
+                        if (snap) {
+                            ai_provider_t* snap_p = ai_config_find_provider(snap, pid);
+                            if (snap_p && snap_p->driver[0]) {
+                                snprintf(new_provs[i].driver,
+                                         sizeof(new_provs[i].driver),
+                                         "%s",
+                                         snap_p->driver);
+                            }
+                            ai_config_release(snap);
+                        }
+                    }
+                }
                 const char* in_burl = csilk_json_get_string(p, "base_url");
                 if (in_burl && in_burl[0]) {
-                    const char* dname = ai_model_resolve_driver(pid, in_burl);
+                    const char* dname =
+                        ai_model_resolve_driver_ex(new_provs[i].driver, pid, in_burl);
                     bool        allow_local = ai_provider_allow_local(dname);
                     if (mf_http_validate_and_resolve_url(in_burl, 512, allow_local, true, NULL, 0) !=
                         0) {

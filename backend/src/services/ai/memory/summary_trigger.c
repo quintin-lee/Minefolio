@@ -176,7 +176,7 @@ enqueue_summary_task(csilk_db_pool_t* pool, ai_runtime_context_t* ctx, bool is_t
         }
     }
     if (prov) {
-        const char* dname = ai_model_resolve_driver(prov->id, prov->base_url);
+        const char* dname = ai_provider_resolve_driver(prov);
         bool        is_ollama = (strcmp(dname, "ollama") == 0);
         bool        has_resolved =
             (ai_provider_resolve_api_key(prov, task->api_key, sizeof(task->api_key)) == 0);

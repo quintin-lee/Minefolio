@@ -44,6 +44,37 @@ test_driver_resolution(void)
     assert(ai_model_build_chat_url(&oai_prov, url, sizeof(url)) == 0);
     assert(strcmp(url, "https://api.openai.com/v1/chat/completions") == 0);
 
+    /* Explicit driver declarations & fallback */
+    assert(strcmp(ai_provider_normalize_driver("OpenAI"), "openai") == 0);
+    assert(strcmp(ai_provider_normalize_driver("ANTHROPIC"), "anthropic") == 0);
+    assert(strcmp(ai_provider_normalize_driver("ollama"), "ollama") == 0);
+    assert(ai_provider_normalize_driver("") == NULL);
+    assert(ai_provider_normalize_driver("gemini") == NULL);
+
+    assert(strcmp(ai_model_resolve_driver_ex(
+                      "anthropic", "my-relay", "https://relay.example.com/v1"),
+                  "anthropic") == 0);
+    assert(strcmp(ai_model_resolve_driver_ex("openai", "claude-compat", NULL), "openai") == 0);
+    assert(strcmp(ai_model_resolve_driver_ex(NULL, "ollama-local", NULL), "ollama") == 0);
+
+    ai_provider_t custom_anth = {0};
+    snprintf(custom_anth.id, sizeof(custom_anth.id), "my-relay");
+    snprintf(custom_anth.driver, sizeof(custom_anth.driver), "anthropic");
+    snprintf(custom_anth.base_url, sizeof(custom_anth.base_url), "https://relay.example.com/v1");
+    assert(strcmp(ai_provider_resolve_driver(&custom_anth), "anthropic") == 0);
+    assert(ai_model_build_chat_url(&custom_anth, url, sizeof(url)) == 0);
+    assert(strcmp(url, "https://relay.example.com/v1/messages") == 0);
+
+    ai_config_t cfg_drv = {0};
+    assert(ai_config_load_json(
+               "{\"providers\":[{\"id\":\"custom-p\",\"name\":\"Relay\",\"driver\":\"anthropic\","
+               "\"base_url\":\"https://relay.example.com/v1\"}]}",
+               &cfg_drv) == 0);
+    assert(cfg_drv.provider_count == 1);
+    assert(strcmp(cfg_drv.providers[0].driver, "anthropic") == 0);
+    assert(strcmp(ai_provider_resolve_driver(&cfg_drv.providers[0]), "anthropic") == 0);
+    ai_config_free(&cfg_drv);
+
     printf("PASS: test_driver_resolution\n");
 }
 

@@ -1,43 +1,18 @@
 #include "services/ai/memory/memory_merge.h"
+#include "services/ai/memory/memory_merge_internal.h"
 #include "application/ai/config_provider.h"
 #include "application/ai/memory_usecases.h"
 #include "common/ai_config.h"
 #include "common/db.h"
-#include "common/http_safety.h"
 #include "infrastructure/repositories/ai_memory_repo_impl.h"
 #include "services/ai/memory/embedding_client.h"
-#include "services/ai/memory/memory_distill_internal.h"
 #include "services/ai/memory/memory_ranker.h"
 #include "services/ai/memory/memory_sync.h"
 #include "services/ai/memory/user_memory.h"
-#include "services/ai/model/provider.h"
-#include "services/ai/tools/mask.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#define MERGE_MAX_ITEMS 128
-#define MERGE_MAX_CLUSTERS_PER_RUN 10
-#define MERGE_VEC_COS_THRESHOLD 0.88f
-#define MERGE_LEX_CLUSTER_THRESHOLD 0.75
-#define MERGE_LEX_RULE_ONLY_THRESHOLD 0.88
-
-typedef struct {
-    int64_t id;
-    int64_t ledger_id;
-    int64_t linked_entity_id;
-    int64_t hit_count;
-    bool    is_user;
-    bool    has_expiry;
-    char    kind[16];
-    char    entity_type[24];
-    char    expires_at[32];
-    char    updated_at[32];
-    char    title[200];
-    char    content[960];
-    char    embed_text[1200];
-} merge_item_t;
 
 static bool
 same_bucket(const merge_item_t* a, const merge_item_t* b)
@@ -99,238 +74,6 @@ is_better_primary(const merge_item_t* cand, const merge_item_t* cur)
         return cmp > 0;
     }
     return cand->id < cur->id;
-}
-
-static mf_memory_merge_llm_test_fn_t s_llm_test_fn = NULL;
-static void*                         s_llm_test_ud = NULL;
-
-void
-mf_memory_merge_set_llm_test_fn(mf_memory_merge_llm_test_fn_t fn, void* user_data)
-{
-    s_llm_test_fn = fn;
-    s_llm_test_ud = user_data;
-}
-
-static bool
-cluster_is_rule_only(const merge_item_t* items, const int* members, int mcnt, int primary_idx)
-{
-    if (items[primary_idx].is_user) {
-        return true;
-    }
-    const char* pc = items[primary_idx].content;
-    for (int i = 0; i < mcnt; i++) {
-        int idx = members[i];
-        if (idx == primary_idx) {
-            continue;
-        }
-        const char* sc = items[idx].content;
-        bool        contained = (strstr(pc, sc) != NULL);
-        if (!contained &&
-            ai_memory_lexical_overlap(items[primary_idx].embed_text, items[idx].embed_text) <
-                MERGE_LEX_RULE_ONLY_THRESHOLD) {
-            return false;
-        }
-    }
-    return true;
-}
-
-static bool
-resolve_llm_for_merge(char*  dname,
-                      size_t dname_sz,
-                      char*  api_key,
-                      size_t key_sz,
-                      char*  base_url,
-                      size_t url_sz,
-                      char*  model,
-                      size_t model_sz)
-{
-    ai_config_t*      cfg = ai_config_acquire();
-    ai_provider_t*    prov = cfg ? ai_config_default_provider(cfg) : NULL;
-    ai_privacy_mode_t pm =
-        ai_privacy_mode_effective(ai_privacy_mode_from_env(),
-                                  ai_privacy_mode_parse(cfg ? cfg->privacy_mode : NULL),
-                                  AI_PRIVACY_FULL);
-    if (!prov) {
-        if (cfg) {
-            ai_config_release(cfg);
-        }
-        return false;
-    }
-    const char* resolved_drv = ai_model_resolve_driver(prov->id, prov->base_url);
-    bool        is_ollama = (strcmp(resolved_drv, "ollama") == 0);
-    bool        is_local_ollama =
-        is_ollama && (!prov->base_url[0] || ai_embedding_is_local_endpoint(prov->base_url, NULL));
-    if (pm != AI_PRIVACY_FULL && !is_local_ollama) {
-        ai_config_release(cfg);
-        return false;
-    }
-    bool has_key = (ai_provider_resolve_api_key(prov, api_key, key_sz) == 0);
-    bool url_ok =
-        !prov->base_url[0] ||
-        (mf_http_validate_and_resolve_url(
-             prov->base_url, 512, ai_provider_allow_local(resolved_drv), false, NULL, 0) == 0);
-    if ((!has_key && !is_ollama) || !url_ok) {
-        explicit_bzero(api_key, key_sz);
-        ai_config_release(cfg);
-        return false;
-    }
-    snprintf(dname, dname_sz, "%s", resolved_drv);
-    snprintf(base_url, url_sz, "%s", prov->base_url[0] ? prov->base_url : "");
-    snprintf(model,
-             model_sz,
-             "%s",
-             cfg->default_model[0]
-                 ? cfg->default_model
-                 : ((prov->models && prov->model_count > 0 && prov->models[0]) ? prov->models[0]
-                                                                               : "gpt-4o-mini"));
-    ai_config_release(cfg);
-    return true;
-}
-
-static bool
-parse_merged_json(const char* raw, char* out_title, size_t t_sz, char* out_content, size_t c_sz)
-{
-    if (!raw || !raw[0]) {
-        return false;
-    }
-    const char* lb = strchr(raw, '{');
-    const char* rb = strrchr(raw, '}');
-    if (!lb || !rb || rb <= lb) {
-        return false;
-    }
-    size_t len = (size_t)(rb - lb + 1);
-    if (len > 4096) {
-        return false;
-    }
-    char* slice = (char*)malloc(len + 1);
-    if (!slice) {
-        return false;
-    }
-    memcpy(slice, lb, len);
-    slice[len] = '\0';
-    csilk_json_t* obj = csilk_json_parse(slice);
-    free(slice);
-    if (!obj || !csilk_json_is_object(obj)) {
-        if (obj) {
-            csilk_json_free(obj);
-        }
-        return false;
-    }
-    const char* t = csilk_json_get_string(obj, "title");
-    const char* c = csilk_json_get_string(obj, "content");
-    if (!c || !c[0]) {
-        csilk_json_free(obj);
-        return false;
-    }
-    char clean_t[200], clean_c[960];
-    ai_user_memory_sanitize_text(t ? t : "", clean_t, sizeof(clean_t));
-    ai_user_memory_sanitize_text(c, clean_c, sizeof(clean_c));
-    csilk_json_free(obj);
-    if (!clean_c[0]) {
-        return false;
-    }
-    mf_memory_distill_utf8_copy_safe(out_title, t_sz, clean_t, t_sz - 1);
-    mf_memory_distill_utf8_copy_safe(out_content, c_sz, clean_c, c_sz - 1);
-    return out_content[0] != '\0';
-}
-
-static bool
-try_llm_synthesize(const merge_item_t* items,
-                   const int*          members,
-                   int                 mcnt,
-                   char*               out_title,
-                   size_t              t_sz,
-                   char*               out_content,
-                   size_t              c_sz)
-{
-    char dname[16] = {0}, api_key[512] = {0}, base_url[512] = {0}, model[128] = {0};
-    if (!resolve_llm_for_merge(dname,
-                               sizeof(dname),
-                               api_key,
-                               sizeof(api_key),
-                               base_url,
-                               sizeof(base_url),
-                               model,
-                               sizeof(model))) {
-        return false;
-    }
-    size_t need = 128;
-    for (int i = 0; i < mcnt; i++) {
-        const merge_item_t* it = &items[members[i]];
-        need += strlen(it->title) + strlen(it->content) + 48;
-    }
-    if (need > 262144) {
-        explicit_bzero(api_key, sizeof(api_key));
-        return false;
-    }
-    char* prompt = (char*)malloc(need);
-    if (!prompt) {
-        explicit_bzero(api_key, sizeof(api_key));
-        return false;
-    }
-    int w = snprintf(prompt, need, "请将以下同一主题的长期财务记忆合并为一条精炼记忆：\n");
-    if (w < 0 || (size_t)w >= need) {
-        free(prompt);
-        explicit_bzero(api_key, sizeof(api_key));
-        return false;
-    }
-    size_t off = (size_t)w;
-    for (int i = 0; i < mcnt; i++) {
-        const merge_item_t* it = &items[members[i]];
-        w = snprintf(prompt + off,
-                     need - off,
-                     "%d. 标题:%s | 内容:%s\n",
-                     i + 1,
-                     it->title,
-                     it->content);
-        if (w < 0 || (size_t)w >= (need - off)) {
-            free(prompt);
-            explicit_bzero(api_key, sizeof(api_key));
-            return false;
-        }
-        off += (size_t)w;
-    }
-    ai_mask_pii_text(prompt, prompt, off + 1);
-
-    if (s_llm_test_fn) {
-        char mock_resp[4096] = {0};
-        int  trc = s_llm_test_fn(prompt, mock_resp, sizeof(mock_resp), s_llm_test_ud);
-        free(prompt);
-        explicit_bzero(api_key, sizeof(api_key));
-        return (trc == 0 && mock_resp[0] &&
-                parse_merged_json(mock_resp, out_title, t_sz, out_content, c_sz));
-    }
-
-    csilk_ai_t* inst = csilk_ai_new(dname, api_key, base_url[0] ? base_url : NULL);
-    explicit_bzero(api_key, sizeof(api_key));
-    if (!inst) {
-        free(prompt);
-        return false;
-    }
-    csilk_ai_message_t msgs[2] = {
-        {.role = "system",
-         .content = "你是个人财务长期记忆整理助手。请把多条相似记忆融合成一条，保留所有关键数字、规"
-                    "则与实体，"
-                    "去除重复表述。仅输出纯 JSON "
-                    "对象：{\"title\":\"<=30字标题\",\"content\":\"<=200字正文\"}。"},
-        {.role = "user",   .content = prompt                                                  },
-    };
-    csilk_ai_chat_request_t req = {
-        .model = model,
-        .messages = msgs,
-        .message_count = 2,
-        .temperature = 0.1,
-        .max_tokens = (strcmp(dname, "openai") == 0) ? 0 : 512,
-        .stream = 0,
-        .timeout_ms = 30000,
-    };
-    csilk_ai_chat_response_t res = {0};
-    bool ok = (csilk_ai_chat(inst, &req, &res) == 0 && res.content && res.content[0] &&
-               parse_merged_json(res.content, out_title, t_sz, out_content, c_sz));
-    csilk_ai_chat_response_free(&res);
-    csilk_ai_free(inst);
-    free(prompt);
-    return ok;
 }
 
 static int
@@ -672,21 +415,18 @@ mf_memory_merge_run_for_user(void*         pool,
         const char* upd_title = NULL;
         const char* upd_content = NULL;
 
-        if (!cluster_is_rule_only(items, members, mcnt, primary_idx)) {
+        if (!mf_memory_merge_cluster_is_rule_only(items, members, mcnt, primary_idx)) {
             if (dry_run) {
-                char dk[16], ak[512], bu[512], md[128];
-                if (resolve_llm_for_merge(
-                        dk, sizeof(dk), ak, sizeof(ak), bu, sizeof(bu), md, sizeof(md))) {
-                    explicit_bzero(ak, sizeof(ak));
+                if (mf_memory_merge_can_use_llm()) {
                     mode = "merged_llm";
                 }
-            } else if (try_llm_synthesize(items,
-                                          members,
-                                          mcnt,
-                                          synth_title,
-                                          sizeof(synth_title),
-                                          synth_content,
-                                          sizeof(synth_content))) {
+            } else if (mf_memory_merge_try_llm_synthesize(items,
+                                                          members,
+                                                          mcnt,
+                                                          synth_title,
+                                                          sizeof(synth_title),
+                                                          synth_content,
+                                                          sizeof(synth_content))) {
                 mode = "merged_llm";
                 upd_title = synth_title[0] ? synth_title : items[primary_idx].title;
                 upd_content = synth_content;

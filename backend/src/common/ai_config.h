@@ -18,6 +18,7 @@
 typedef struct {
     char   id[64];        /**< 服务商唯一标识（如 "openai", "deepseek", "ollama"） */
     char   name[128];     /**< 服务商显示名称（如 "DeepSeek AI", "OpenAI"） */
+    char   driver[32];    /**< 可选显式驱动（"openai" / "anthropic" / "ollama"），为空时按 id/base_url 推断 */
     char   api_key[512];  /**< API 请求密钥 */
     char   base_url[512]; /**< API 基础请求路径（如 "https://api.deepseek.com/v1"） */
     char** models;        /**< 动态字符串指针数组：该服务商下支持的模型列表 */

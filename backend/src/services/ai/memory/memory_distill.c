@@ -343,7 +343,7 @@ ai_memory_distill_enqueue_session(void* pool, int64_t user_id, int64_t session_i
     t->session_id = session_id;
     t->ledger_id = ledger_id > 0 ? ledger_id : 0;
 
-    const char* dname = ai_model_resolve_driver(prov->id, prov->base_url);
+    const char* dname = ai_provider_resolve_driver(prov);
     bool        is_ollama = (strcmp(dname, "ollama") == 0);
     bool        has_key =
         (ai_provider_resolve_api_key(prov, t->api_key, sizeof(t->api_key)) == 0);

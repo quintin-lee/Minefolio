@@ -247,7 +247,7 @@ mf_sched_run_job_task(void* arg)
             bool           ai_ran_ok = false;
             bool           ai_attempted = false;
             ai_provider_t* prov = cfg ? ai_config_default_provider(cfg) : NULL;
-            const char*    drv = prov ? ai_model_resolve_driver(prov->id, prov->base_url) : NULL;
+            const char*    drv = prov ? ai_provider_resolve_driver(prov) : NULL;
             bool           is_ollama = (drv && strcmp(drv, "ollama") == 0);
             if (prov && (is_ollama || prov->api_key[0] != '\0')) {
                 ai_attempted = true;

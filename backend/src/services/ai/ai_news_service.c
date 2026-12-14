@@ -353,7 +353,7 @@ ai_news_has_configured_provider(void)
         ai_config_release(cfg);
         return false;
     }
-    const char* drv = ai_model_resolve_driver(prov->id, prov->base_url);
+    const char* drv = ai_provider_resolve_driver(prov);
     bool        is_ollama = (drv && strcmp(drv, "ollama") == 0);
     if (is_ollama) {
         ai_config_release(cfg);

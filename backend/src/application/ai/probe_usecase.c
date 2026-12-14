@@ -89,7 +89,10 @@ ai_usecase_test_connection(const csilk_json_t*  body,
         }
     }
 
-    const char* dname = ai_model_resolve_driver(id, base_url);
+    const char* req_drv = csilk_json_get_string(body, "driver");
+    const ai_provider_t* old_drv_p = ai_config_find_provider(cfg, id);
+    const char* eff_drv = (req_drv && req_drv[0]) ? req_drv : (old_drv_p ? old_drv_p->driver : NULL);
+    const char* dname = ai_model_resolve_driver_ex(eff_drv, id, base_url);
     if (base_url && base_url[0]) {
         bool allow_local = ai_provider_allow_local(dname);
         if (mf_http_validate_and_resolve_url(base_url, 512, allow_local, false, NULL, 0) != 0) {
@@ -222,7 +225,10 @@ ai_usecase_fetch_models(const csilk_json_t*  body,
         }
     }
 
-    const char* dname = ai_model_resolve_driver(id, base_url);
+    const char* req_drv = csilk_json_get_string(body, "driver");
+    const ai_provider_t* old_drv_p = ai_config_find_provider(cfg, id);
+    const char* eff_drv = (req_drv && req_drv[0]) ? req_drv : (old_drv_p ? old_drv_p->driver : NULL);
+    const char* dname = ai_model_resolve_driver_ex(eff_drv, id, base_url);
     bool        is_anthropic = (strcmp(dname, "anthropic") == 0);
 
     char url[512];

@@ -126,7 +126,7 @@ ai_config_provider_reload(void* pool)
             (ai_provider_resolve_api_key(prov, api_key_buf, sizeof(api_key_buf)) == 0)
                 ? api_key_buf
                 : "";
-        const char* dname = ai_model_resolve_driver(prov->id, prov->base_url);
+        const char* dname = ai_provider_resolve_driver(prov);
         new_inst = csilk_ai_new(dname, key, prov->base_url[0] ? prov->base_url : NULL);
         explicit_bzero(api_key_buf, sizeof(api_key_buf));
         if (!new_inst) {
