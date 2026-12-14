@@ -166,7 +166,7 @@ file_parse_task_fn(void*   pool,
 static bool
 file_should_parse_async(csilk_ctx_t* c, const char* filename, size_t data_len)
 {
-    const char* async_q = csilk_get_query(c, "async");
+    const char* async_q = csilk_ctx_get_query(c, "async");
     if (async_q && (strcmp(async_q, "1") == 0 || strcasecmp(async_q, "true") == 0)) {
         return true;
     }

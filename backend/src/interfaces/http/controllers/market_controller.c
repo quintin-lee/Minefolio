@@ -29,7 +29,7 @@ void
 api_market_search(csilk_ctx_t* c)
 {
     search_market_cmd_t cmd = {
-        .keyword = csilk_get_query(c, "keyword"),
+        .keyword = csilk_ctx_get_query(c, "keyword"),
     };
 
     csilk_json_t*           list = NULL;
@@ -47,8 +47,8 @@ void
 api_market_quote(csilk_ctx_t* c)
 {
     fetch_quote_cmd_t cmd = {
-        .symbol = csilk_get_query(c, "symbol"),
-        .source = csilk_get_query(c, "source"),
+        .symbol = csilk_ctx_get_query(c, "symbol"),
+        .source = csilk_ctx_get_query(c, "source"),
     };
 
     csilk_json_t*           quote = NULL;
@@ -170,7 +170,7 @@ api_market_sync_single(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "asset_id");
+    const char* id_str = csilk_ctx_get_param(c, "asset_id");
     int64_t     aid = parse_query_int_strict(id_str, -1);
     if (aid <= 0) {
         respond_bad_request(c, "缺少或无效的 asset_id");
@@ -225,14 +225,14 @@ api_market_price_history(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "asset_id");
+    const char* id_str = csilk_ctx_get_param(c, "asset_id");
     int64_t     aid = parse_query_int_strict(id_str, -1);
     if (aid <= 0) {
         respond_bad_request(c, "缺少或无效的 asset_id");
         return;
     }
 
-    const char* lim_str = csilk_get_query(c, "limit");
+    const char* lim_str = csilk_ctx_get_query(c, "limit");
     int         limit = (int)parse_query_int_strict(lim_str, 90);
     if (limit <= 0) {
         limit = 90;
@@ -395,7 +395,7 @@ api_market_backfill_single(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "asset_id");
+    const char* id_str = csilk_ctx_get_param(c, "asset_id");
     int64_t     aid = parse_query_int_strict(id_str, -1);
     if (aid <= 0) {
         respond_bad_request(c, "缺少或无效的 asset_id");
@@ -608,8 +608,8 @@ api_market_update_exchange_rate(csilk_ctx_t* c)
 void
 api_market_get_fx_history(csilk_ctx_t* c)
 {
-    const char* currency = csilk_get_query(c, "currency");
-    const char* days_str = csilk_get_query(c, "days");
+    const char* currency = csilk_ctx_get_query(c, "currency");
+    const char* days_str = csilk_ctx_get_query(c, "days");
     int64_t     days_val = 30;
     if (days_str && days_str[0]) {
         days_val = parse_query_int_strict(days_str, -1);
@@ -629,7 +629,7 @@ api_market_get_fx_history(csilk_ctx_t* c)
 void
 api_market_get_indices(csilk_ctx_t* c)
 {
-    const char*             category = csilk_get_query(c, "category");
+    const char*             category = csilk_ctx_get_query(c, "category");
     csilk_json_t*           data = NULL;
     market_usecase_result_t res = {0};
 

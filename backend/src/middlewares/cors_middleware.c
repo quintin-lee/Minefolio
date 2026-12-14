@@ -38,7 +38,7 @@ cors_middleware_wrapper(csilk_ctx_t* c)
     }
     cors.allow_methods = "GET,POST,PUT,DELETE,OPTIONS";
     cors.allow_headers = MF_CORS_ALLOW_HEADERS;
-    csilk_set_header(c, "Access-Control-Expose-Headers", "X-Enc-Version,X-Enc-Orig-Type");
+    csilk_ctx_set_header(c, "Access-Control-Expose-Headers", "X-Enc-Version,X-Enc-Orig-Type");
     csilk_cors_middleware(c, &cors);
 }
 
@@ -64,6 +64,6 @@ cors_preflight_handler(csilk_ctx_t* c)
     }
     cors.allow_methods = "GET,POST,PUT,DELETE,OPTIONS";
     cors.allow_headers = MF_CORS_ALLOW_HEADERS;
-    csilk_set_header(c, "Access-Control-Expose-Headers", "X-Enc-Version,X-Enc-Orig-Type");
+    csilk_ctx_set_header(c, "Access-Control-Expose-Headers", "X-Enc-Version,X-Enc-Orig-Type");
     csilk_cors_middleware(c, &cors);
 }

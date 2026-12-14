@@ -205,7 +205,7 @@ static void inject_test_jwt_middleware(csilk_ctx_t* c) {
     if (g_mcp_test_user_id > 0) {
         csilk_json_t* payload = csilk_json_object();
         csilk_json_add_int(payload, "sub", g_mcp_test_user_id);
-        csilk_set_ex(c, "jwt_payload", payload, (void (*)(void*))csilk_json_free);
+        csilk_ctx_set_ex(c, "jwt_payload", payload, (void (*)(void*))csilk_json_free);
     }
     csilk_next(c);
 }

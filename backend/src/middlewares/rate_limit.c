@@ -98,19 +98,19 @@ rate_limit_effective_ip(csilk_ctx_t* c, char* out, size_t out_cap)
         return;
     }
     /* 未开启 TRUST_PROXY 时，临时屏蔽 X-Forwarded-For / X-Real-IP 请求头，
-     * 使原版 csilk v1.2.0 的 csilk_get_client_ip(c) 退回到底层 TCP socket 对端真实 IP；
+     * 使原版 csilk v1.2.0 的 csilk_ctx_get_client_ip(c) 退回到底层 TCP socket 对端真实 IP；
      * 开启 TRUST_PROXY 时，优先信任可信反代设置的 X-Real-IP 或最右一跳 X-Forwarded-For，
      * 防止客户端伪造最左侧 X-Forwarded-For 绕过限流。 */
     bool trust_proxy = rate_limit_trust_proxy();
     if (trust_proxy) {
-        const char* xreal = csilk_get_header(c, "X-Real-IP");
+        const char* xreal = csilk_ctx_get_header(c, "X-Real-IP");
         if (xreal && xreal[0] != '\0') {
             sanitize_ip_token(xreal, out, out_cap);
             if (out[0] != '\0') {
                 return;
             }
         }
-        const char* xff = csilk_get_header(c, "X-Forwarded-For");
+        const char* xff = csilk_ctx_get_header(c, "X-Forwarded-For");
         if (extract_rightmost_xff_ip(xff, out, out_cap)) {
             return;
         }
@@ -122,31 +122,31 @@ rate_limit_effective_ip(csilk_ctx_t* c, char* out, size_t out_cap)
     char xreal_save[256] = {0};
 
     if (!trust_proxy) {
-        const char* orig_xff = csilk_get_header(c, "X-Forwarded-For");
+        const char* orig_xff = csilk_ctx_get_header(c, "X-Forwarded-For");
         if (orig_xff && orig_xff[0] != '\0') {
             snprintf(xff_save, sizeof(xff_save), "%s", orig_xff);
             has_xff = true;
-            csilk_set_request_header(c, "X-Forwarded-For", "");
+            csilk_ctx_set_request_header(c, "X-Forwarded-For", "");
         }
-        const char* orig_xreal = csilk_get_header(c, "X-Real-IP");
+        const char* orig_xreal = csilk_ctx_get_header(c, "X-Real-IP");
         if (orig_xreal && orig_xreal[0] != '\0') {
             snprintf(xreal_save, sizeof(xreal_save), "%s", orig_xreal);
             has_xreal = true;
-            csilk_set_request_header(c, "X-Real-IP", "");
+            csilk_ctx_set_request_header(c, "X-Real-IP", "");
         }
     }
 
-    const char* ip = csilk_get_client_ip(c);
+    const char* ip = csilk_ctx_get_client_ip(c);
     sanitize_ip_token(ip, out, out_cap);
     if (out[0] == '\0') {
         snprintf(out, out_cap, "unknown");
     }
 
     if (has_xff) {
-        csilk_set_request_header(c, "X-Forwarded-For", xff_save);
+        csilk_ctx_set_request_header(c, "X-Forwarded-For", xff_save);
     }
     if (has_xreal) {
-        csilk_set_request_header(c, "X-Real-IP", xreal_save);
+        csilk_ctx_set_request_header(c, "X-Real-IP", xreal_save);
     }
 }
 
@@ -269,7 +269,7 @@ auth_find_or_alloc_bucket(const char* limit_path, const char* safe_ip, int64_t n
 void
 rate_limit_auth_middleware(csilk_ctx_t* c)
 {
-    const char* path = csilk_get_path(c);
+    const char* path = csilk_ctx_get_path(c);
     if (!path) {
         csilk_next(c);
         return;
@@ -300,7 +300,7 @@ rate_limit_auth_middleware(csilk_ctx_t* c)
         csilk_json_t* resp = csilk_json_object();
         csilk_json_add_number(resp, "code", 1004);
         csilk_json_add_string(resp, "message", "请求过于频繁，请稍后再试");
-        csilk_set_header(c, "Retry-After", "60");
+        csilk_ctx_set_header(c, "Retry-After", "60");
         csilk_json(c, CSILK_STATUS_TOO_MANY_REQUESTS, resp);
         csilk_abort(c);
         return;
@@ -423,7 +423,7 @@ mcp_send_rate_limited(csilk_ctx_t* c)
     csilk_json_add_number(er, "code", -32005);
     csilk_json_add_string(er, "message", "rate limited: too many MCP requests");
     csilk_json_add_object(resp, "error", er);
-    csilk_set_header(c, "Retry-After", "60");
+    csilk_ctx_set_header(c, "Retry-After", "60");
     csilk_json(c, CSILK_STATUS_TOO_MANY_REQUESTS, resp);
     csilk_abort(c);
 }
@@ -431,7 +431,7 @@ mcp_send_rate_limited(csilk_ctx_t* c)
 void
 mcp_rate_limit_middleware(csilk_ctx_t* c)
 {
-    const char* path = csilk_get_path(c);
+    const char* path = csilk_ctx_get_path(c);
     if (!path || strcmp(path, "/mcp") != 0) {
         csilk_next(c);
         return;

@@ -144,7 +144,7 @@ decrypt_request_body(csilk_ctx_t* c, mf_enc_ctx_t* enc, const char* raw_body, si
         return -1;
     }
 
-    const char* ct_header = csilk_get_header(c, "Content-Type");
+    const char* ct_header = csilk_ctx_get_header(c, "Content-Type");
     if (ct_header && strstr(ct_header, "application/vnd.minefolio.enc-bin") != NULL) {
         if (raw_len < MF_MFEC_HDR_LEN + MF_GCM_TAG_LEN || memcmp(raw_body, "MFEC", 4) != 0 ||
             (uint8_t)raw_body[4] != 0x01) {
@@ -169,7 +169,7 @@ decrypt_request_body(csilk_ctx_t* c, mf_enc_ctx_t* enc, const char* raw_body, si
         enc->req_plain_body = plain;
         enc->req_plain_len = pt_len;
         enc->is_binary_req = true;
-        const char* orig_ct = csilk_get_header(c, "X-Enc-Orig-Type");
+        const char* orig_ct = csilk_ctx_get_header(c, "X-Enc-Orig-Type");
         if (orig_ct && orig_ct[0]) {
             snprintf(enc->orig_content_type, sizeof(enc->orig_content_type), "%s", orig_ct);
         }
@@ -238,12 +238,12 @@ decrypt_request_body(csilk_ctx_t* c, mf_enc_ctx_t* enc, const char* raw_body, si
 static void
 encrypt_response_payload(csilk_ctx_t* c, const mf_enc_ctx_t* enc)
 {
-    if (!c || !enc || enc->sse_active || csilk_get_file_fd(c) >= 0) {
+    if (!c || !enc || enc->sse_active || csilk_ctx_get_file_fd(c) >= 0) {
         return;
     }
 
     size_t      resp_len = 0;
-    const char* resp_body = csilk_get_response_body(c, &resp_len);
+    const char* resp_body = csilk_ctx_get_response_body(c, &resp_len);
     if (!resp_body || resp_len == 0) {
         return;
     }
@@ -260,7 +260,7 @@ encrypt_response_payload(csilk_ctx_t* c, const mf_enc_ctx_t* enc)
         return;
     }
 
-    const char* resp_ct = csilk_get_response_header(c, "Content-Type");
+    const char* resp_ct = csilk_ctx_get_response_header(c, "Content-Type");
     bool        is_json = (!resp_ct || strstr(resp_ct, "application/json") != NULL);
 
     if (is_json) {
@@ -305,9 +305,9 @@ encrypt_response_payload(csilk_ctx_t* c, const mf_enc_ctx_t* enc)
             free(json_buf);
             return;
         }
-        csilk_set_response_body_ex(c, json_buf, (size_t)jlen, CSILK_OWN_HEAP);
-        csilk_set_header(c, "X-Enc-Version", "1");
-        csilk_set_header(c, "Content-Type", "application/vnd.minefolio.enc+json");
+        csilk_ctx_set_response_body_ex(c, json_buf, (size_t)jlen, CSILK_OWN_HEAP);
+        csilk_ctx_set_header(c, "X-Enc-Version", "1");
+        csilk_ctx_set_header(c, "Content-Type", "application/vnd.minefolio.enc+json");
     } else {
         size_t   bin_cap = MF_MFEC_HDR_LEN + resp_len + MF_GCM_TAG_LEN;
         uint8_t* bin_buf = (uint8_t*)malloc(bin_cap);
@@ -330,13 +330,13 @@ encrypt_response_payload(csilk_ctx_t* c, const mf_enc_ctx_t* enc)
             free(bin_buf);
             return;
         }
-        csilk_set_response_body_ex(
+        csilk_ctx_set_response_body_ex(
             c, (const char*)bin_buf, MF_MFEC_HDR_LEN + ct_len, CSILK_OWN_HEAP);
-        csilk_set_header(c, "X-Enc-Version", "1");
+        csilk_ctx_set_header(c, "X-Enc-Version", "1");
         if (resp_ct && resp_ct[0]) {
-            csilk_set_header(c, "X-Enc-Orig-Type", resp_ct);
+            csilk_ctx_set_header(c, "X-Enc-Orig-Type", resp_ct);
         }
-        csilk_set_header(c, "Content-Type", "application/vnd.minefolio.enc-bin");
+        csilk_ctx_set_header(c, "Content-Type", "application/vnd.minefolio.enc-bin");
     }
 }
 
@@ -347,15 +347,15 @@ payload_crypto_middleware(csilk_ctx_t* c)
         return;
     }
     mf_enc_mode_t mode = auth_key_get_enc_mode();
-    const char*   method = csilk_get_method(c);
-    const char*   path = csilk_get_path(c);
+    const char*   method = csilk_ctx_get_method(c);
+    const char*   path = csilk_ctx_get_path(c);
 
     if (mode == MF_ENC_MODE_OFF || is_exempt_request(method, path)) {
         csilk_next(c);
         return;
     }
 
-    const char* enc_ver = csilk_get_header(c, "X-Enc-Version");
+    const char* enc_ver = csilk_ctx_get_header(c, "X-Enc-Version");
     if (!enc_ver || !enc_ver[0]) {
         if (mode == MF_ENC_MODE_REQUIRED) {
             respond_error(c, 1012, "ENCRYPTION_REQUIRED");
@@ -369,7 +369,7 @@ payload_crypto_middleware(csilk_ctx_t* c)
     char client_ip[64];
     mf_effective_client_ip(c, client_ip, sizeof(client_ip));
     if (mf_ip_is_penalized(client_ip)) {
-        csilk_set_header(c, "Retry-After", "60");
+        csilk_ctx_set_header(c, "Retry-After", "60");
         csilk_respond_fail(c, 429, 429, "RATE_LIMITED");
         csilk_abort(c);
         return;
@@ -382,10 +382,10 @@ payload_crypto_middleware(csilk_ctx_t* c)
         return;
     }
 
-    const char* kid = csilk_get_header(c, "X-Enc-Kid");
-    const char* enc_key = csilk_get_header(c, "X-Enc-Key");
-    const char* ts_hdr = csilk_get_header(c, "X-Enc-Ts");
-    const char* nonce = csilk_get_header(c, "X-Enc-Nonce");
+    const char* kid = csilk_ctx_get_header(c, "X-Enc-Kid");
+    const char* enc_key = csilk_ctx_get_header(c, "X-Enc-Key");
+    const char* ts_hdr = csilk_ctx_get_header(c, "X-Enc-Ts");
+    const char* nonce = csilk_ctx_get_header(c, "X-Enc-Nonce");
     if (!kid || !kid[0] || !enc_key || !enc_key[0] || !ts_hdr || !ts_hdr[0] || !nonce ||
         !nonce[0] || strlen(kid) >= 32 || strlen(nonce) >= 64 || strlen(ts_hdr) >= 32) {
         mf_ip_record_decrypt_failure(client_ip);
@@ -451,7 +451,7 @@ payload_crypto_middleware(csilk_ctx_t* c)
     snprintf(enc_ctx->nonce, sizeof(enc_ctx->nonce), "%s", nonce);
     snprintf(enc_ctx->kid, sizeof(enc_ctx->kid), "%s", kid);
 
-    const char* enc_query = csilk_get_header(c, "X-Enc-Query");
+    const char* enc_query = csilk_ctx_get_header(c, "X-Enc-Query");
     if (enc_query && enc_query[0]) {
         if (decrypt_query_header(c, enc_ctx, enc_query) != 0) {
             mf_enc_ctx_free(enc_ctx);
@@ -463,7 +463,7 @@ payload_crypto_middleware(csilk_ctx_t* c)
     }
 
     size_t      raw_len = 0;
-    const char* raw_body = csilk_get_body(c, &raw_len);
+    const char* raw_body = csilk_ctx_get_body(c, &raw_len);
     if (raw_body && raw_len > 0) {
         if (decrypt_request_body(c, enc_ctx, raw_body, raw_len) != 0) {
             mf_enc_ctx_free(enc_ctx);
@@ -474,7 +474,7 @@ payload_crypto_middleware(csilk_ctx_t* c)
         }
     }
 
-    csilk_set_ex(c, MF_ENC_CTX_KEY, enc_ctx, mf_enc_ctx_free);
+    csilk_ctx_set_ex(c, MF_ENC_CTX_KEY, enc_ctx, mf_enc_ctx_free);
     csilk_next(c);
     if (csilk_is_async(c)) {
         return;

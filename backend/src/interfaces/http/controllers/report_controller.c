@@ -88,14 +88,14 @@ report_ctx_resolve(csilk_ctx_t* c, report_query_t* q)
 static void
 report_ctx_resolve_year_month(csilk_ctx_t* c, report_query_t* q)
 {
-    q->year = csilk_get_query(c, "year");
-    q->month = csilk_get_query(c, "month");
+    q->year = csilk_ctx_get_query(c, "year");
+    q->month = csilk_ctx_get_query(c, "month");
 }
 
 static int
 report_ctx_resolve_days(csilk_ctx_t* c, report_query_t* q)
 {
-    const char* s = csilk_get_query(c, "months");
+    const char* s = csilk_ctx_get_query(c, "months");
     if (!s || !s[0]) {
         q->days = 0;
         return 0;
@@ -112,13 +112,13 @@ report_ctx_resolve_days(csilk_ctx_t* c, report_query_t* q)
 static void
 report_ctx_resolve_period(csilk_ctx_t* c, report_query_t* q)
 {
-    q->period = csilk_get_query(c, "period");
+    q->period = csilk_ctx_get_query(c, "period");
 }
 
 static void
 report_ctx_resolve_base_currency(csilk_ctx_t* c, report_query_t* q)
 {
-    q->base_currency = csilk_get_query(c, "base_currency");
+    q->base_currency = csilk_ctx_get_query(c, "base_currency");
 }
 
 /**
@@ -287,7 +287,7 @@ report_holdings_handler(csilk_ctx_t* c)
         return;
     }
 
-    const char*           req_cur = csilk_get_query(c, "currency");
+    const char*           req_cur = csilk_ctx_get_query(c, "currency");
     query_portfolio_cmd_t cmd = {
         .user_id = user_id,
         .ledger_id = ledger_id,
@@ -321,10 +321,10 @@ report_holdings_daily_pnl_handler(csilk_ctx_t* c)
         return;
     }
 
-    const char* days_s = csilk_get_query(c, "days");
-    const char* month_s = csilk_get_query(c, "month");
-    const char* asset_s = csilk_get_query(c, "asset_id");
-    const char* cur_s = csilk_get_query(c, "currency");
+    const char* days_s = csilk_ctx_get_query(c, "days");
+    const char* month_s = csilk_ctx_get_query(c, "month");
+    const char* asset_s = csilk_ctx_get_query(c, "asset_id");
+    const char* cur_s = csilk_ctx_get_query(c, "currency");
 
     query_daily_pnl_cmd_t cmd = {
         .user_id = user_id,
@@ -427,10 +427,10 @@ report_portfolio_analytics_handler(csilk_ctx_t* c)
         return;
     }
 
-    const char* period_s = csilk_get_query(c, "period");
-    const char* bench_s  = csilk_get_query(c, "benchmark");
-    const char* cur_s    = csilk_get_query(c, "currency");
-    const char* rf_s     = csilk_get_query(c, "risk_free_rate");
+    const char* period_s = csilk_ctx_get_query(c, "period");
+    const char* bench_s  = csilk_ctx_get_query(c, "benchmark");
+    const char* cur_s    = csilk_ctx_get_query(c, "currency");
+    const char* rf_s     = csilk_ctx_get_query(c, "risk_free_rate");
 
     query_portfolio_analytics_cmd_t cmd = {
         .user_id          = user_id,
@@ -483,10 +483,10 @@ report_portfolio_rebalance_handler(csilk_ctx_t* c)
         return;
     }
 
-    const char* dim_s  = csilk_get_query(c, "dimension");
-    const char* cur_s  = csilk_get_query(c, "currency");
-    const char* thr_s  = csilk_get_query(c, "drift_threshold_pct");
-    const char* cash_s = csilk_get_query(c, "additional_cash");
+    const char* dim_s  = csilk_ctx_get_query(c, "dimension");
+    const char* cur_s  = csilk_ctx_get_query(c, "currency");
+    const char* thr_s  = csilk_ctx_get_query(c, "drift_threshold_pct");
+    const char* cash_s = csilk_ctx_get_query(c, "additional_cash");
 
     query_portfolio_rebalance_cmd_t cmd = {
         .user_id             = user_id,

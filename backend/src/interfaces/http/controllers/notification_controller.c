@@ -27,7 +27,7 @@ parse_optional_ledger_scope(csilk_ctx_t*     c,
 {
     *out_ledger_id = 0;
     int64_t     lid = 0;
-    const char* lid_query = csilk_get_query(c, "ledger_id");
+    const char* lid_query = csilk_ctx_get_query(c, "ledger_id");
     if (body_ledger_id > 0) {
         lid = body_ledger_id;
     } else if (lid_query && lid_query[0]) {
@@ -68,13 +68,13 @@ api_notifications_list(csilk_ctx_t* c)
         page_size = 100;
     }
 
-    const char* category = csilk_get_query(c, "category");
+    const char* category = csilk_ctx_get_query(c, "category");
     if (category && category[0] && !mf_notification_rule_valid_category(category)) {
         respond_bad_request(c, "Invalid notification category");
         return;
     }
 
-    const char* unread_str = csilk_get_query(c, "unread_only");
+    const char* unread_str = csilk_ctx_get_query(c, "unread_only");
     bool        unread_only =
         (unread_str && (strcmp(unread_str, "1") == 0 || strcmp(unread_str, "true") == 0));
 
@@ -113,7 +113,7 @@ api_notifications_mark_read(csilk_ctx_t* c)
     if (user_id < 0) {
         return;
     }
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = (id_str && id_str[0]) ? parse_query_int_strict(id_str, -1) : -1;
     if (id <= 0) {
         respond_bad_request(c, "Invalid notification id");
@@ -157,7 +157,7 @@ api_notifications_mark_all_read(csilk_ctx_t* c)
         csilk_json_free(body);
     }
 
-    const char* qcat = csilk_get_query(c, "category");
+    const char* qcat = csilk_ctx_get_query(c, "category");
     if (!cat_buf[0] && qcat && qcat[0]) {
         snprintf(cat_buf, sizeof(cat_buf), "%s", qcat);
     }
@@ -188,7 +188,7 @@ api_notifications_delete(csilk_ctx_t* c)
     if (user_id < 0) {
         return;
     }
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = (id_str && id_str[0]) ? parse_query_int_strict(id_str, -1) : -1;
     if (id <= 0) {
         respond_bad_request(c, "Invalid notification id");
@@ -218,7 +218,7 @@ api_notifications_clear_read(csilk_ctx_t* c)
     }
     csilk_db_pool_t* pool = db_get_pool();
 
-    const char* category = csilk_get_query(c, "category");
+    const char* category = csilk_ctx_get_query(c, "category");
     if (category && category[0] && !mf_notification_rule_valid_category(category)) {
         respond_bad_request(c, "Invalid notification category");
         return;

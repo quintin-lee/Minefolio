@@ -10,7 +10,7 @@ api_ai_memories_list_handler(csilk_ctx_t* c)
         return;
     }
 
-    const char* q_lid = csilk_get_query(c, "ledger_id");
+    const char* q_lid = csilk_ctx_get_query(c, "ledger_id");
     int64_t     ledger_id = 0;
     if (q_lid && q_lid[0]) {
         ledger_id = mf_ai_mem_parse_id_strict(q_lid);
@@ -19,12 +19,12 @@ api_ai_memories_list_handler(csilk_ctx_t* c)
         }
     }
 
-    const char* kind = csilk_get_query(c, "kind");
-    const char* status = csilk_get_query(c, "status");
-    const char* source = csilk_get_query(c, "source");
-    const char* inc_dis_str = csilk_get_query(c, "include_disabled");
+    const char* kind = csilk_ctx_get_query(c, "kind");
+    const char* status = csilk_ctx_get_query(c, "status");
+    const char* source = csilk_ctx_get_query(c, "source");
+    const char* inc_dis_str = csilk_ctx_get_query(c, "include_disabled");
     bool        include_disabled = !inc_dis_str || strcmp(inc_dis_str, "0") != 0;
-    const char* inc_exp_str = csilk_get_query(c, "include_expired");
+    const char* inc_exp_str = csilk_ctx_get_query(c, "include_expired");
     bool        include_expired = !inc_exp_str || strcmp(inc_exp_str, "0") != 0;
 
     csilk_json_t* resp = NULL;
@@ -103,7 +103,7 @@ api_ai_memories_update_handler(csilk_ctx_t* c)
     if (user_id < 0) {
         return;
     }
-    int64_t mem_id = mf_ai_mem_parse_id_strict(csilk_get_param(c, "id"));
+    int64_t mem_id = mf_ai_mem_parse_id_strict(csilk_ctx_get_param(c, "id"));
     if (mem_id <= 0) {
         respond_bad_request(c, "无效的记忆 ID");
         return;
@@ -186,7 +186,7 @@ api_ai_memories_delete_handler(csilk_ctx_t* c)
     if (user_id < 0) {
         return;
     }
-    int64_t mem_id = mf_ai_mem_parse_id_strict(csilk_get_param(c, "id"));
+    int64_t mem_id = mf_ai_mem_parse_id_strict(csilk_ctx_get_param(c, "id"));
     if (mem_id <= 0) {
         respond_bad_request(c, "无效的记忆 ID");
         return;

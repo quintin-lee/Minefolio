@@ -231,8 +231,8 @@ static void
 handler_search_get(csilk_ctx_t* c)
 {
     csilk_json_t* data = csilk_json_object();
-    const char*   aid = csilk_get_query(c, "asset_id");
-    const char*   kw = csilk_get_query(c, "keyword");
+    const char*   aid = csilk_ctx_get_query(c, "asset_id");
+    const char*   kw = csilk_ctx_get_query(c, "keyword");
     csilk_json_add_string(data, "asset_id", aid ? aid : "");
     csilk_json_add_string(data, "keyword", kw ? kw : "");
     respond_ok(c, data);
@@ -264,7 +264,7 @@ handler_upload_binary(csilk_ctx_t* c)
     assert(strcmp(g_mp_filename, "receipt.png") == 0);
     assert(strcmp(g_mp_ctype, "image/png") == 0);
     assert(g_mp_bytes_len == 6);
-    csilk_set_header(c, "Content-Type", "text/csv");
+    csilk_ctx_set_header(c, "Content-Type", "text/csv");
     csilk_string(c, 200, "col1,col2\n1,2\n");
 }
 

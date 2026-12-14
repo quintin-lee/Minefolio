@@ -75,7 +75,7 @@ api_insights_restore_handler(csilk_ctx_t* c)
         return;
     }
 
-    const char*              fp = csilk_get_query(c, "fingerprint");
+    const char*              fp = csilk_ctx_get_query(c, "fingerprint");
     int64_t                  restored = 0;
     insight_usecase_result_t res = {0};
     if (insight_usecase_restore_dismissals(

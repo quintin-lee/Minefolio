@@ -66,7 +66,7 @@ mf_get_body(csilk_ctx_t* c, size_t* out_len)
         }
         return enc->req_plain_body;
     }
-    return csilk_get_body(c, out_len);
+    return csilk_ctx_get_body(c, out_len);
 }
 
 static const char*

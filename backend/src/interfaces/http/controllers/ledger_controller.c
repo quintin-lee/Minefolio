@@ -82,7 +82,7 @@ ledger_service_get(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     lid = parse_query_int_strict(id_str, -1);
     if (lid <= 0) {
         respond_bad_request(c, "缺少或无效的账本 id");
@@ -107,7 +107,7 @@ ledger_service_update(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     lid = parse_query_int_strict(id_str, -1);
     if (lid <= 0) {
         respond_bad_request(c, "缺少或无效的账本 id");
@@ -151,7 +151,7 @@ ledger_service_delete(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     lid = parse_query_int_strict(id_str, -1);
     if (lid <= 0) {
         respond_bad_request(c, "缺少或无效的账本 id");
@@ -178,7 +178,7 @@ ledger_service_list_members(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     lid = parse_query_int_strict(id_str, -1);
     if (lid <= 0) {
         respond_bad_request(c, "缺少或无效的账本 id");
@@ -203,7 +203,7 @@ ledger_service_add_member(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     lid = parse_query_int_strict(id_str, -1);
     if (lid <= 0) {
         respond_bad_request(c, "缺少或无效的账本 id");
@@ -243,8 +243,8 @@ ledger_service_update_member(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
-    const char* uid_str = csilk_get_param(c, "user_id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
+    const char* uid_str = csilk_ctx_get_param(c, "user_id");
     int64_t     lid = parse_query_int_strict(id_str, -1);
     int64_t     target_uid = parse_query_int_strict(uid_str, -1);
     if (lid <= 0 || target_uid <= 0) {
@@ -285,8 +285,8 @@ ledger_service_remove_member(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
-    const char* uid_str = csilk_get_param(c, "user_id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
+    const char* uid_str = csilk_ctx_get_param(c, "user_id");
     int64_t     lid = parse_query_int_strict(id_str, -1);
     int64_t     target_uid = parse_query_int_strict(uid_str, -1);
     if (lid <= 0 || target_uid <= 0) {
@@ -320,7 +320,7 @@ ledger_service_create_invite_code(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     lid = parse_query_int_strict(id_str, -1);
     if (lid <= 0) {
         respond_bad_request(c, "缺少或无效的账本 id");

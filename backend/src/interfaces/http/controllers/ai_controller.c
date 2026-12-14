@@ -125,7 +125,7 @@ api_ai_sessions_get_handler(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, -1);
     if (id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -152,7 +152,7 @@ api_ai_sessions_update_handler(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, -1);
     if (id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -188,7 +188,7 @@ api_ai_sessions_delete_handler(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, -1);
     if (id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -214,7 +214,7 @@ api_ai_messages_list_handler(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     session_id = parse_query_int_strict(id_str, -1);
     if (session_id <= 0) {
         respond_bad_request(c, "缺少或无效的 session_id");
@@ -299,8 +299,8 @@ api_ai_action_confirm_handler(csilk_ctx_t* c)
     /* 透传 confirm 参数（剔除 action_type / draft_token / session_id）并强制回填
        draft_token，防止模型伪造参数或篡改会话上下文绕过令牌绑定 */
     int64_t     session_id = db_get_int(body, "session_id");
-    const char* lid_header = csilk_get_header(c, "X-Ledger-Id");
-    const char* lid_query = csilk_get_query(c, "ledger_id");
+    const char* lid_header = csilk_ctx_get_header(c, "X-Ledger-Id");
+    const char* lid_query = csilk_ctx_get_query(c, "ledger_id");
     int64_t     body_lid = db_get_int(body, "ledger_id");
     bool    has_explicit_ledger = ai_confirm_has_explicit_ledger(lid_header, lid_query, body_lid);
     int64_t ledger_id = ctx_ledger_id(c, user_id, "editor");

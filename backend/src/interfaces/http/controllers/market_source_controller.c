@@ -43,7 +43,7 @@ api_market_source_upsert_pref(csilk_ctx_t* c)
         return;
     }
 
-    const char* body = csilk_get_body_str(c);
+    const char* body = csilk_ctx_get_body_str(c);
     if (!body || !body[0]) {
         respond_bad_request(c, "请求体为空");
         return;
@@ -95,7 +95,7 @@ api_market_source_delete_pref(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t pref_id = parse_query_int_strict(id_str, -1);
     if (pref_id <= 0) {
         respond_bad_request(c, "无效的 id");
@@ -119,8 +119,8 @@ api_market_source_health(csilk_ctx_t* c)
         return;
     }
 
-    const char* driver = csilk_get_query(c, "driver");
-    const char* days_str = csilk_get_query(c, "days");
+    const char* driver = csilk_ctx_get_query(c, "driver");
+    const char* days_str = csilk_ctx_get_query(c, "days");
     int days = 7;
     if (days_str && days_str[0]) {
         int d = atoi(days_str);

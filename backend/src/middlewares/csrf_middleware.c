@@ -85,7 +85,7 @@ csrf_should_set_secure(const csilk_ctx_t* c)
         }
     }
 
-    const char* xf_proto = csilk_get_header((csilk_ctx_t*)c, "X-Forwarded-Proto");
+    const char* xf_proto = csilk_ctx_get_header((csilk_ctx_t*)c, "X-Forwarded-Proto");
     if (xf_proto && xf_proto[0]) {
         /* 多跳代理常返回逗号分隔链 "https, http"，取首个原始客户端协议并忽略首尾空白 */
         const char* p = xf_proto;
@@ -101,12 +101,12 @@ csrf_should_set_secure(const csilk_ctx_t* c)
         }
     }
 
-    const char* xf_ssl = csilk_get_header((csilk_ctx_t*)c, "X-Forwarded-Ssl");
+    const char* xf_ssl = csilk_ctx_get_header((csilk_ctx_t*)c, "X-Forwarded-Ssl");
     if (xf_ssl && strcasecmp(xf_ssl, "on") == 0) {
         return 1;
     }
 
-    const char* forwarded = csilk_get_header((csilk_ctx_t*)c, "Forwarded");
+    const char* forwarded = csilk_ctx_get_header((csilk_ctx_t*)c, "Forwarded");
     if (forwarded) {
         const char* p = forwarded;
         while (*p) {
@@ -126,26 +126,26 @@ csrf_should_set_secure(const csilk_ctx_t* c)
 static bool
 csrf_skip_if_bearer_or_seed(csilk_ctx_t* c)
 {
-    const char* path = csilk_get_path(c);
+    const char* path = csilk_ctx_get_path(c);
     if (path && strncmp(path, "/api/gateway/", 13) == 0 && strstr(path, "..") == NULL) {
         return true;
     }
     const bool  excluded = is_csrf_excluded_path(path);
-    const char* cookie = csilk_get_cookie(c, "csrf_token");
+    const char* cookie = csilk_ctx_get_cookie(c, "csrf_token");
     if (!cookie || !cookie[0]) {
         /* 若携带了 Bearer 鉴权头，直接放行，避免 API/移动端客户端因缺少 cookie 被拦截 */
-        const char* auth_hdr = csilk_get_header(c, "Authorization");
+        const char* auth_hdr = csilk_ctx_get_header(c, "Authorization");
         if (auth_hdr && strncmp(auth_hdr, "Bearer ", 7) == 0) {
             return true;
         }
         /* 仅对安全方法或初始化/登录免检路径下发 csrf_token Cookie，避免在 403 拒绝响应中签发令牌；
          * 下发后直接返回 true 放行，防止底层 csilk_csrf_middleware_ext 再次签发硬编码 Secure=1 的重复 Cookie */
-        const char* method = csilk_get_method(c);
+        const char* method = csilk_ctx_get_method(c);
         if (is_safe_http_method(method) || excluded) {
             char buf[33];
             if (csilk_csrf_generate_token(buf, sizeof(buf)) == 0) {
                 int secure = csrf_should_set_secure(c);
-                csilk_set_cookie_ex(c, "csrf_token", buf, 86400, "/", NULL, secure, 0, "Lax");
+                csilk_ctx_set_cookie_ex(c, "csrf_token", buf, 86400, "/", NULL, secure, 0, "Lax");
             }
             OPENSSL_cleanse(buf, sizeof(buf));
             return true;

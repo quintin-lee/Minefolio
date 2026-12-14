@@ -25,7 +25,7 @@ api_scheduler_jobs_get(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     if (!id_str || !*id_str) {
         respond_bad_request(c, "Missing job id");
         return;
@@ -54,7 +54,7 @@ api_scheduler_jobs_update(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     if (!id_str || !*id_str) {
         respond_bad_request(c, "Missing job id");
         return;
@@ -180,7 +180,7 @@ api_scheduler_jobs_delete(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     if (!id_str || !*id_str) {
         respond_bad_request(c, "Missing job id");
         return;
@@ -214,7 +214,7 @@ api_scheduler_jobs_toggle(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     if (!id_str || !*id_str) {
         respond_bad_request(c, "Missing job id");
         return;
@@ -259,7 +259,7 @@ api_scheduler_jobs_run(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     if (!id_str || !*id_str) {
         respond_bad_request(c, "Missing job id");
         return;
@@ -294,18 +294,18 @@ api_scheduler_jobs_logs(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     job_id = id_str ? parse_query_int_strict(id_str, 0) : 0;
 
     bool is_admin = is_current_user_admin(user_id);
 
     int64_t     page = 1;
     int64_t     page_size = 20;
-    const char* p_str = csilk_get_query(c, "page");
+    const char* p_str = csilk_ctx_get_query(c, "page");
     if (p_str && *p_str) {
         page = parse_query_int_strict(p_str, 1);
     }
-    const char* ps_str = csilk_get_query(c, "page_size");
+    const char* ps_str = csilk_ctx_get_query(c, "page_size");
     if (ps_str && *ps_str) {
         page_size = parse_query_int_strict(ps_str, 20);
     }
@@ -541,7 +541,7 @@ send_channel_test_async_json(csilk_ctx_t* c, int rc, const char* err_msg)
     size_t            out_len = body ? body_len : (sizeof(kFallbackErr) - 1);
 
     csilk_status(c, CSILK_STATUS_OK);
-    csilk_set_header(c, "Content-Type", "application/json");
+    csilk_ctx_set_header(c, "Content-Type", "application/json");
     (void)csilk_response_write(c, (const uint8_t*)out_buf, out_len);
     free(body);
     csilk_response_end(c);

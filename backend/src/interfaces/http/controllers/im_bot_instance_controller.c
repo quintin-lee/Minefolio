@@ -445,7 +445,7 @@ api_gateway_instance_push_ack(csilk_ctx_t* c)
         return;
     }
     int64_t id = im_instance_parse_id(c);
-    int64_t push_id = parse_query_int_strict(csilk_get_param(c, "push_id"), -1);
+    int64_t push_id = parse_query_int_strict(csilk_ctx_get_param(c, "push_id"), -1);
     if (id <= 0 || push_id <= 0) {
         respond_bad_request(c, "无效的实例或推送 ID");
         return;
@@ -576,7 +576,7 @@ api_gateway_instance_task(csilk_ctx_t* c)
         respond_bad_request(c, "无效的实例 ID");
         return;
     }
-    int64_t task_id = parse_query_int_strict(csilk_get_param(c, "task_id"), -1);
+    int64_t task_id = parse_query_int_strict(csilk_ctx_get_param(c, "task_id"), -1);
     if (task_id <= 0) {
         respond_bad_request(c, "无效的任务 ID");
         return;

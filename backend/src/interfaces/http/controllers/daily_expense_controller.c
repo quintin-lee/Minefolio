@@ -31,12 +31,12 @@ daily_expenses_list(csilk_ctx_t* c)
     int64_t page = 1, page_size = 20;
     parse_page_params(c, &page, &page_size);
 
-    const char* type = csilk_get_query(c, "expense_type");
-    const char* cat_id = csilk_get_query(c, "category_id");
-    const char* tag_ids = csilk_get_query(c, "tag_ids");
-    const char* start = csilk_get_query(c, "start_date");
-    const char* end = csilk_get_query(c, "end_date");
-    const char* updated_since = csilk_get_query(c, "updated_since");
+    const char* type = csilk_ctx_get_query(c, "expense_type");
+    const char* cat_id = csilk_ctx_get_query(c, "category_id");
+    const char* tag_ids = csilk_ctx_get_query(c, "tag_ids");
+    const char* start = csilk_ctx_get_query(c, "start_date");
+    const char* end = csilk_ctx_get_query(c, "end_date");
+    const char* updated_since = csilk_ctx_get_query(c, "updated_since");
 
     int64_t       total = 0;
     csilk_json_t* result = NULL;
@@ -68,8 +68,8 @@ daily_expenses_monthly(csilk_ctx_t* c)
         return;
     }
 
-    const char* year_str = csilk_get_query(c, "year");
-    const char* month_str = csilk_get_query(c, "month");
+    const char* year_str = csilk_ctx_get_query(c, "year");
+    const char* month_str = csilk_ctx_get_query(c, "month");
     int64_t     ledger_id = ctx_ledger_id(c, user_id, "viewer");
     if (ledger_id < 0) {
         return;
@@ -136,7 +136,7 @@ daily_expenses_create(csilk_ctx_t* c)
         .currency = csilk_json_get_string(body, "currency"),
         .expense_date = csilk_json_get_string(body, "expense_date"),
         .note = csilk_json_get_string(body, "note"),
-        .idempotency_key = csilk_get_header(c, "Idempotency-Key"),
+        .idempotency_key = csilk_ctx_get_header(c, "Idempotency-Key"),
     };
 
     const csilk_json_t* tags = csilk_json_get(body, "tags");
@@ -167,7 +167,7 @@ daily_expenses_update(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, -1);
     if (id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -180,7 +180,7 @@ daily_expenses_update(csilk_ctx_t* c)
                                            id,
                                            user_id,
                                            ledger_id,
-                                           csilk_get_header(c, "If-Match"),
+                                           csilk_ctx_get_header(c, "If-Match"),
                                            &conflict_data) == 1) {
         respond_error_key_data(
             c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
@@ -236,7 +236,7 @@ daily_expenses_delete(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, -1);
     if (id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -249,7 +249,7 @@ daily_expenses_delete(csilk_ctx_t* c)
                                            id,
                                            user_id,
                                            ledger_id,
-                                           csilk_get_header(c, "If-Match"),
+                                           csilk_ctx_get_header(c, "If-Match"),
                                            &conflict_data) == 1) {
         respond_error_key_data(
             c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);

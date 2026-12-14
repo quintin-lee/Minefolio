@@ -24,7 +24,7 @@ api_accounts_list(csilk_ctx_t* c)
         return;
     }
     int         include_archived = 0;
-    const char* inc_str = csilk_get_query(c, "include_archived");
+    const char* inc_str = csilk_ctx_get_query(c, "include_archived");
     if (inc_str) {
         include_archived = (int)parse_query_int_strict(inc_str, 0) != 0;
     }
@@ -32,7 +32,7 @@ api_accounts_list(csilk_ctx_t* c)
     int64_t page = 1;
     int64_t page_size = 20;
     parse_page_params(c, &page, &page_size);
-    const char* updated_since = csilk_get_query(c, "updated_since");
+    const char* updated_since = csilk_ctx_get_query(c, "updated_since");
 
     csilk_json_t* rows = NULL;
     int64_t       total = 0;
@@ -65,7 +65,7 @@ api_accounts_get(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     aid = parse_query_int_strict(id_str, -1);
     if (aid <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -115,7 +115,7 @@ api_accounts_create(csilk_ctx_t* c)
         .icon = csilk_json_get_string(body, "icon"),
         .note = csilk_json_get_string(body, "note"),
         .sort_order = db_get_int(body, "sort_order"),
-        .idempotency_key = csilk_get_header(c, "Idempotency-Key"),
+        .idempotency_key = csilk_ctx_get_header(c, "Idempotency-Key"),
     };
 
     account_usecase_result_t res = {0};
@@ -148,7 +148,7 @@ api_accounts_update(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     aid = parse_query_int_strict(id_str, -1);
     if (aid <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -161,7 +161,7 @@ api_accounts_update(csilk_ctx_t* c)
                                            aid,
                                            user_id,
                                            ledger_id,
-                                           csilk_get_header(c, "If-Match"),
+                                           csilk_ctx_get_header(c, "If-Match"),
                                            &conflict_data) == 1) {
         respond_error_key_data(
             c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
@@ -224,7 +224,7 @@ api_accounts_delete(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     aid = parse_query_int_strict(id_str, -1);
     if (aid <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -237,7 +237,7 @@ api_accounts_delete(csilk_ctx_t* c)
                                            aid,
                                            user_id,
                                            ledger_id,
-                                           csilk_get_header(c, "If-Match"),
+                                           csilk_ctx_get_header(c, "If-Match"),
                                            &conflict_data) == 1) {
         respond_error_key_data(
             c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
@@ -276,9 +276,9 @@ api_account_permissions_list(csilk_ctx_t* c)
         return;
     }
 
-    const char* lid_str = csilk_get_param(c, "ledger_id");
+    const char* lid_str = csilk_ctx_get_param(c, "ledger_id");
     int64_t     lid = parse_query_int_strict(lid_str, -1);
-    const char* aid_str = csilk_get_param(c, "id");
+    const char* aid_str = csilk_ctx_get_param(c, "id");
     int64_t     aid = parse_query_int_strict(aid_str, -1);
 
     if (lid <= 0 || aid <= 0) {
@@ -307,9 +307,9 @@ api_account_permissions_batch_set(csilk_ctx_t* c)
         return;
     }
 
-    const char* lid_str = csilk_get_param(c, "ledger_id");
+    const char* lid_str = csilk_ctx_get_param(c, "ledger_id");
     int64_t     lid = parse_query_int_strict(lid_str, -1);
-    const char* aid_str = csilk_get_param(c, "id");
+    const char* aid_str = csilk_ctx_get_param(c, "id");
     int64_t     aid = parse_query_int_strict(aid_str, -1);
 
     if (lid <= 0 || aid <= 0) {
@@ -352,9 +352,9 @@ api_member_account_permissions_list(csilk_ctx_t* c)
         return;
     }
 
-    const char* lid_str = csilk_get_param(c, "ledger_id");
+    const char* lid_str = csilk_ctx_get_param(c, "ledger_id");
     int64_t     lid = parse_query_int_strict(lid_str, -1);
-    const char* uid_str = csilk_get_param(c, "user_id");
+    const char* uid_str = csilk_ctx_get_param(c, "user_id");
     int64_t     target_uid = parse_query_int_strict(uid_str, -1);
 
     if (lid <= 0 || target_uid <= 0) {
@@ -383,9 +383,9 @@ api_member_account_permissions_batch_set(csilk_ctx_t* c)
         return;
     }
 
-    const char* lid_str = csilk_get_param(c, "ledger_id");
+    const char* lid_str = csilk_ctx_get_param(c, "ledger_id");
     int64_t     lid = parse_query_int_strict(lid_str, -1);
-    const char* uid_str = csilk_get_param(c, "user_id");
+    const char* uid_str = csilk_ctx_get_param(c, "user_id");
     int64_t     target_uid = parse_query_int_strict(uid_str, -1);
 
     if (lid <= 0 || target_uid <= 0) {
@@ -429,11 +429,11 @@ api_account_permissions_delete(csilk_ctx_t* c)
         return;
     }
 
-    const char* lid_str = csilk_get_param(c, "ledger_id");
+    const char* lid_str = csilk_ctx_get_param(c, "ledger_id");
     int64_t     lid = parse_query_int_strict(lid_str, -1);
-    const char* aid_str = csilk_get_param(c, "id");
+    const char* aid_str = csilk_ctx_get_param(c, "id");
     int64_t     aid = parse_query_int_strict(aid_str, -1);
-    const char* uid_str = csilk_get_param(c, "user_id");
+    const char* uid_str = csilk_ctx_get_param(c, "user_id");
     int64_t     target_uid = parse_query_int_strict(uid_str, -1);
 
     if (lid <= 0 || aid <= 0 || target_uid <= 0) {
@@ -463,7 +463,7 @@ api_accounts_reconcile_preview(csilk_ctx_t* c)
     if (ledger_id < 0) {
         return;
     }
-    int64_t aid = parse_query_int_strict(csilk_get_param(c, "id"), -1);
+    int64_t aid = parse_query_int_strict(csilk_ctx_get_param(c, "id"), -1);
     if (aid <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
         return;
@@ -503,7 +503,7 @@ api_accounts_reconcile_commit(csilk_ctx_t* c)
     if (ledger_id < 0) {
         return;
     }
-    int64_t aid = parse_query_int_strict(csilk_get_param(c, "id"), -1);
+    int64_t aid = parse_query_int_strict(csilk_ctx_get_param(c, "id"), -1);
     if (aid <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
         return;

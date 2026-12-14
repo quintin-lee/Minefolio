@@ -35,9 +35,9 @@ api_assets_list(csilk_ctx_t* c)
         .user_id = user_id,
         .caller_user_id = user_id,
         .ledger_id = ledger_id,
-        .category_id = csilk_get_query(c, "category_id"),
-        .account_id = parse_query_int_strict(csilk_get_query(c, "account_id"), 0),
-        .updated_since = csilk_get_query(c, "updated_since"),
+        .category_id = csilk_ctx_get_query(c, "category_id"),
+        .account_id = parse_query_int_strict(csilk_ctx_get_query(c, "account_id"), 0),
+        .updated_since = csilk_ctx_get_query(c, "updated_since"),
         .page = page,
         .page_size = page_size,
     };
@@ -94,7 +94,7 @@ api_assets_create(csilk_ctx_t* c)
         .symbol = csilk_json_get_string(body, "symbol"),
         .quote_source = csilk_json_get_string(body, "quote_source"),
         .cost_method = csilk_json_get_string(body, "cost_method"),
-        .idempotency_key = csilk_get_header(c, "Idempotency-Key"),
+        .idempotency_key = csilk_ctx_get_header(c, "Idempotency-Key"),
     };
 
     asset_usecase_result_t res = {0};
@@ -127,7 +127,7 @@ api_assets_update(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     aid = parse_query_int_strict(id_str, -1);
     if (aid <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -140,7 +140,7 @@ api_assets_update(csilk_ctx_t* c)
                                            aid,
                                            user_id,
                                            ledger_id,
-                                           csilk_get_header(c, "If-Match"),
+                                           csilk_ctx_get_header(c, "If-Match"),
                                            &conflict_data) == 1) {
         respond_error_key_data(
             c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
@@ -212,7 +212,7 @@ api_assets_delete(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     aid = parse_query_int_strict(id_str, -1);
     if (aid <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -225,7 +225,7 @@ api_assets_delete(csilk_ctx_t* c)
                                            aid,
                                            user_id,
                                            ledger_id,
-                                           csilk_get_header(c, "If-Match"),
+                                           csilk_ctx_get_header(c, "If-Match"),
                                            &conflict_data) == 1) {
         respond_error_key_data(
             c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
@@ -260,7 +260,7 @@ api_assets_detail(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     aid = parse_query_int_strict(id_str, -1);
     if (aid <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -300,7 +300,7 @@ api_assets_logs_list(csilk_ctx_t* c)
     query_asset_log_filter_t filter = {
         .user_id = user_id,
         .caller_user_id = user_id,
-        .asset_id = csilk_get_query(c, "asset_id"),
+        .asset_id = csilk_ctx_get_query(c, "asset_id"),
         .page = page,
         .page_size = page_size,
     };
@@ -393,7 +393,7 @@ api_assets_rebuild_single(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     aid = parse_query_int_strict(id_str, -1);
     if (aid <= 0) {
         respond_bad_request(c, "缺少或无效的 id");

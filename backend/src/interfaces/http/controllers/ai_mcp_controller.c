@@ -28,7 +28,7 @@ api_ai_mcp_servers_update(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     server_id = parse_query_int_strict(id_str, -1);
     if (server_id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -98,7 +98,7 @@ api_ai_mcp_servers_delete(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     server_id = parse_query_int_strict(id_str, -1);
     if (server_id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -154,7 +154,7 @@ api_ai_mcp_servers_get(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, -1);
     if (id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -183,7 +183,7 @@ api_ai_mcp_servers_tools(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, -1);
     if (id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -302,7 +302,7 @@ api_ai_mcp_servers_test(csilk_ctx_t* c)
     if (user_id <= 0) {
         return;
     }
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, -1);
     if (id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -318,7 +318,7 @@ api_ai_mcp_servers_refresh(csilk_ctx_t* c)
     if (user_id <= 0) {
         return;
     }
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, -1);
     if (id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -637,7 +637,7 @@ api_ai_mcp_scripts_delete(csilk_ctx_t* c)
         return;
     }
 
-    const char* filename = csilk_get_param(c, "filename");
+    const char* filename = csilk_ctx_get_param(c, "filename");
     if (!filename || !filename[0]) {
         respond_bad_request(c, "缺少文件名");
         return;

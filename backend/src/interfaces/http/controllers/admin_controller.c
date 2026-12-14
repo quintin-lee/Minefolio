@@ -122,7 +122,7 @@ system_backup_download(csilk_ctx_t* c)
         return;
     }
 
-    const char* filename = csilk_get_param(c, "filename");
+    const char* filename = csilk_ctx_get_param(c, "filename");
     if (!filename || !backup_usecase_is_valid_filename(filename)) {
         respond_error(c, 1002, "非法文件名或检测到路径穿越");
         return;
@@ -141,8 +141,8 @@ system_backup_download(csilk_ctx_t* c)
     snprintf(disp, sizeof(disp), "attachment; filename=\"%s\"", filename);
 
     csilk_status(c, CSILK_STATUS_OK);
-    csilk_set_header(c, "Content-Type", "application/x-sqlite3");
-    csilk_set_header(c, "Content-Disposition", disp);
+    csilk_ctx_set_header(c, "Content-Type", "application/x-sqlite3");
+    csilk_ctx_set_header(c, "Content-Disposition", disp);
 
     uint8_t buf[16384];
     size_t  n;
@@ -164,7 +164,7 @@ system_backup_delete(csilk_ctx_t* c)
         return;
     }
 
-    const char* filename = csilk_get_param(c, "filename");
+    const char* filename = csilk_ctx_get_param(c, "filename");
     if (!filename || !backup_usecase_is_valid_filename(filename)) {
         respond_error(c, 1002, "非法文件名或检测到路径穿越");
         return;
@@ -195,9 +195,9 @@ api_admin_users_list(csilk_ctx_t* c)
     admin_list_users_cmd_t cmd = {
         .page = page,
         .page_size = page_size,
-        .keyword = csilk_get_query(c, "keyword"),
-        .role = csilk_get_query(c, "role"),
-        .status = csilk_get_query(c, "status"),
+        .keyword = csilk_ctx_get_query(c, "keyword"),
+        .role = csilk_ctx_get_query(c, "role"),
+        .status = csilk_ctx_get_query(c, "status"),
     };
 
     csilk_json_t*         out_data = NULL;
@@ -252,7 +252,7 @@ api_admin_users_update(csilk_ctx_t* c)
         return;
     }
 
-    int64_t target_id = parse_query_int_strict(csilk_get_param(c, "id"), -1);
+    int64_t target_id = parse_query_int_strict(csilk_ctx_get_param(c, "id"), -1);
     if (target_id <= 0) {
         respond_bad_request(c, "无效的用户 ID");
         return;
@@ -302,7 +302,7 @@ api_admin_users_reset_password(csilk_ctx_t* c)
         return;
     }
 
-    int64_t target_id = parse_query_int_strict(csilk_get_param(c, "id"), -1);
+    int64_t target_id = parse_query_int_strict(csilk_ctx_get_param(c, "id"), -1);
     if (target_id <= 0) {
         respond_bad_request(c, "无效的用户 ID");
         return;
@@ -339,7 +339,7 @@ api_admin_users_disable_2fa(csilk_ctx_t* c)
         return;
     }
 
-    int64_t target_id = parse_query_int_strict(csilk_get_param(c, "id"), -1);
+    int64_t target_id = parse_query_int_strict(csilk_ctx_get_param(c, "id"), -1);
     if (target_id <= 0) {
         respond_bad_request(c, "无效的用户 ID");
         return;
@@ -363,7 +363,7 @@ api_admin_users_delete(csilk_ctx_t* c)
         return;
     }
 
-    int64_t target_id = parse_query_int_strict(csilk_get_param(c, "id"), -1);
+    int64_t target_id = parse_query_int_strict(csilk_ctx_get_param(c, "id"), -1);
     if (target_id <= 0) {
         respond_bad_request(c, "无效的用户 ID");
         return;

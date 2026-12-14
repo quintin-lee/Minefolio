@@ -72,8 +72,8 @@ api_ai_news_list(csilk_ctx_t* c)
     int64_t     page_size = 7;
     int         limit = 7;
     int         offset = 0;
-    const char* page_str = csilk_get_query(c, "page");
-    const char* ps_str = csilk_get_query(c, "page_size");
+    const char* page_str = csilk_ctx_get_query(c, "page");
+    const char* ps_str = csilk_ctx_get_query(c, "page_size");
 
     if ((page_str && page_str[0]) || (ps_str && ps_str[0])) {
         parse_page_params(c, &page, &page_size);
@@ -84,7 +84,7 @@ api_ai_news_list(csilk_ctx_t* c)
         int64_t calc_offset = (page - 1) * page_size;
         offset = (calc_offset > INT_MAX) ? INT_MAX : (int)calc_offset;
     } else {
-        const char* limit_str = csilk_get_query(c, "limit");
+        const char* limit_str = csilk_ctx_get_query(c, "limit");
         if (limit_str && limit_str[0]) {
             int64_t parsed = parse_query_int_strict(limit_str, -1);
             if (parsed <= 0) {
@@ -94,7 +94,7 @@ api_ai_news_list(csilk_ctx_t* c)
             limit = (parsed <= 30) ? (int)parsed : 30;
         }
 
-        const char* offset_str = csilk_get_query(c, "offset");
+        const char* offset_str = csilk_ctx_get_query(c, "offset");
         if (offset_str && offset_str[0]) {
             int64_t parsed = parse_query_int_strict(offset_str, -1);
             if (parsed < 0 || parsed > INT_MAX) {
@@ -149,7 +149,7 @@ api_ai_news_get_date(csilk_ctx_t* c)
         return;
     }
 
-    const char* date_str = csilk_get_param(c, "date");
+    const char* date_str = csilk_ctx_get_param(c, "date");
     if (!date_str || !date_str[0] || strlen(date_str) != 10) {
         respond_bad_request(c, "Invalid report_date format");
         return;
@@ -207,7 +207,7 @@ api_ai_news_delete(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     report_id = (id_str && id_str[0]) ? parse_query_int_strict(id_str, -1) : -1;
     if (report_id <= 0) {
         respond_bad_request(c, "Invalid report id");

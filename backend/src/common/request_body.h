@@ -52,7 +52,7 @@ mf_enc_ctx_t* mf_enc_ctx_get(csilk_ctx_t* c);
 csilk_json_t* mf_bind_json(csilk_ctx_t* c);
 
 /**
- * @brief 获取原始请求体指针与字节长度（优先返回解密后的明文缓冲，否则回退 csilk_get_body）
+ * @brief 获取原始请求体指针与字节长度（优先返回解密后的明文缓冲，否则回退 csilk_ctx_get_body）
  */
 const char* mf_get_body(csilk_ctx_t* c, size_t* out_len);
 

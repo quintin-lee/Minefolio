@@ -3,7 +3,7 @@
 static int64_t
 im_instance_parse_id(csilk_ctx_t* c)
 {
-    return parse_query_int_strict(csilk_get_param(c, "id"), -1);
+    return parse_query_int_strict(csilk_ctx_get_param(c, "id"), -1);
 }
 
 static const char*
@@ -138,7 +138,7 @@ send_claim_async_json(csilk_ctx_t* c, int code, const char* err_msg, csilk_json_
     size_t            out_len = body ? body_len : (sizeof(kFallbackErr) - 1);
 
     csilk_status(c, CSILK_STATUS_OK);
-    csilk_set_header(c, "Content-Type", "application/json");
+    csilk_ctx_set_header(c, "Content-Type", "application/json");
     (void)csilk_response_write(c, (const uint8_t*)out_buf, out_len);
     free(body);
     csilk_response_end(c);

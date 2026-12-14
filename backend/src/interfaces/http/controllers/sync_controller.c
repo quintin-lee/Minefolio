@@ -22,7 +22,7 @@ api_sync_tombstones_list(csilk_ctx_t* c)
         return;
     }
 
-    const char*   since = csilk_get_query(c, "since");
+    const char*   since = csilk_ctx_get_query(c, "since");
     csilk_json_t* resp = NULL;
     if (sync_usecase_list_tombstones(db_get_pool(), user_id, ledger_id, since, &resp) != 0 ||
         !resp) {

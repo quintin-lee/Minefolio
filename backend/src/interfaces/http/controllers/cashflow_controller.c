@@ -95,7 +95,7 @@ api_cashflow_get_schedule(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, -1);
     if (id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -128,7 +128,7 @@ api_cashflow_update_schedule(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, -1);
     if (id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -183,7 +183,7 @@ api_cashflow_delete_schedule(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, -1);
     if (id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -213,10 +213,10 @@ api_cashflow_get_calendar(csilk_ctx_t* c)
         return;
     }
 
-    const char* year_str = csilk_get_query(c, "year");
-    const char* month_str = csilk_get_query(c, "month");
-    const char* inc_out_str = csilk_get_query(c, "include_outflows");
-    const char* horizon_str = csilk_get_query(c, "horizon_days");
+    const char* year_str = csilk_ctx_get_query(c, "year");
+    const char* month_str = csilk_ctx_get_query(c, "month");
+    const char* inc_out_str = csilk_ctx_get_query(c, "include_outflows");
+    const char* horizon_str = csilk_ctx_get_query(c, "horizon_days");
 
     int inc_out = (inc_out_str &&
                    (strcmp(inc_out_str, "true") == 0 || strcmp(inc_out_str, "1") == 0))

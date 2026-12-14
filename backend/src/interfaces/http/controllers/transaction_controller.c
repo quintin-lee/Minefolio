@@ -59,7 +59,7 @@ api_transactions_create(csilk_ctx_t* c)
         .note = csilk_json_get_string(body, "note"),
         .date = csilk_json_get_string(body, "transaction_date"),
         .source_type = src_type,
-        .idempotency_key = csilk_get_header(c, "Idempotency-Key"),
+        .idempotency_key = csilk_ctx_get_header(c, "Idempotency-Key"),
         .is_opening =
             (csilk_json_get_bool(body, "is_opening") || db_get_int(body, "is_opening") != 0),
     };
@@ -96,7 +96,7 @@ api_transactions_update(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     tx_id_val = parse_query_int_strict(id_str, -1);
     if (tx_id_val <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -109,7 +109,7 @@ api_transactions_update(csilk_ctx_t* c)
                                            tx_id_val,
                                            user_id,
                                            ledger_id,
-                                           csilk_get_header(c, "If-Match"),
+                                           csilk_ctx_get_header(c, "If-Match"),
                                            &conflict_data) == 1) {
         respond_error_key_data(
             c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
@@ -188,7 +188,7 @@ api_transactions_delete(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     tx_id_val = parse_query_int_strict(id_str, -1);
     if (tx_id_val <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -201,7 +201,7 @@ api_transactions_delete(csilk_ctx_t* c)
                                            tx_id_val,
                                            user_id,
                                            ledger_id,
-                                           csilk_get_header(c, "If-Match"),
+                                           csilk_ctx_get_header(c, "If-Match"),
                                            &conflict_data) == 1) {
         respond_error_key_data(
             c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
@@ -246,8 +246,8 @@ api_transactions_list(csilk_ctx_t* c)
     int64_t page = 1, page_size = 20;
     parse_page_params(c, &page, &page_size);
 
-    const char* aid_str = csilk_get_query(c, "asset_id");
-    const char* cid_str = csilk_get_query(c, "category_id");
+    const char* aid_str = csilk_ctx_get_query(c, "asset_id");
+    const char* cid_str = csilk_ctx_get_query(c, "category_id");
     int64_t     aid_val = 0;
     if (aid_str && aid_str[0]) {
         aid_val = parse_query_int_strict(aid_str, -1);
@@ -264,14 +264,14 @@ api_transactions_list(csilk_ctx_t* c)
             return;
         }
     }
-    const char* type = csilk_get_query(c, "transaction_type");
+    const char* type = csilk_ctx_get_query(c, "transaction_type");
     if (!type || strlen(type) == 0) {
-        type = csilk_get_query(c, "type");
+        type = csilk_ctx_get_query(c, "type");
     }
-    const char* source_type = csilk_get_query(c, "source_type");
-    const char* start_date = csilk_get_query(c, "start_date");
-    const char* end_date = csilk_get_query(c, "end_date");
-    const char* updated_since = csilk_get_query(c, "updated_since");
+    const char* source_type = csilk_ctx_get_query(c, "source_type");
+    const char* start_date = csilk_ctx_get_query(c, "start_date");
+    const char* end_date = csilk_ctx_get_query(c, "end_date");
+    const char* updated_since = csilk_ctx_get_query(c, "updated_since");
 
     query_tx_filter_t filter = {
         .user_id = user_id,
@@ -311,7 +311,7 @@ api_transactions_monthly(csilk_ctx_t* c)
         return;
     }
 
-    const char*         month = csilk_get_query(c, "month");
+    const char*         month = csilk_ctx_get_query(c, "month");
     tx_usecase_result_t res = {0};
     int                 rc = tx_usecase_monthly(db_get_pool(), user_id, ledger_id, month, &res);
     if (rc != 0 || res.code != 0) {

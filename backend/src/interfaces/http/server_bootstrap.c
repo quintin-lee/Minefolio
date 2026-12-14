@@ -127,27 +127,27 @@ loopback_only_middleware(csilk_ctx_t* c)
     char xff_save[512] = {0};
     char xreal_save[256] = {0};
 
-    const char* orig_xff = csilk_get_header(c, "X-Forwarded-For");
+    const char* orig_xff = csilk_ctx_get_header(c, "X-Forwarded-For");
     if (orig_xff && orig_xff[0] != '\0') {
         snprintf(xff_save, sizeof(xff_save), "%s", orig_xff);
         has_xff = true;
-        csilk_set_request_header(c, "X-Forwarded-For", "");
+        csilk_ctx_set_request_header(c, "X-Forwarded-For", "");
     }
-    const char* orig_xreal = csilk_get_header(c, "X-Real-IP");
+    const char* orig_xreal = csilk_ctx_get_header(c, "X-Real-IP");
     if (orig_xreal && orig_xreal[0] != '\0') {
         snprintf(xreal_save, sizeof(xreal_save), "%s", orig_xreal);
         has_xreal = true;
-        csilk_set_request_header(c, "X-Real-IP", "");
+        csilk_ctx_set_request_header(c, "X-Real-IP", "");
     }
 
-    const char* ip = csilk_get_client_ip(c);
+    const char* ip = csilk_ctx_get_client_ip(c);
     bool        allowed = minefolio_is_loopback_ip(ip);
 
     if (has_xff) {
-        csilk_set_request_header(c, "X-Forwarded-For", xff_save);
+        csilk_ctx_set_request_header(c, "X-Forwarded-For", xff_save);
     }
     if (has_xreal) {
-        csilk_set_request_header(c, "X-Real-IP", xreal_save);
+        csilk_ctx_set_request_header(c, "X-Real-IP", xreal_save);
     }
 
     if (!allowed) {
@@ -316,19 +316,19 @@ serve_local_file_sync(csilk_ctx_t* c, const char* file_path)
     close(fd);
 
     const char* mime = mime_type_for_path(file_path);
-    csilk_set_header(c, "Content-Type", mime);
+    csilk_ctx_set_header(c, "Content-Type", mime);
     const char* dot = strrchr(file_path, '.');
     if (dot && (strcasecmp(dot, ".html") == 0 || strcasecmp(dot, ".htm") == 0)) {
-        csilk_set_header(c, "Cache-Control", "no-cache");
+        csilk_ctx_set_header(c, "Cache-Control", "no-cache");
     }
     csilk_status(c, CSILK_STATUS_OK);
-    csilk_set_response_body_ex(c, buf, sz, CSILK_OWN_HEAP);
+    csilk_ctx_set_response_body_ex(c, buf, sz, CSILK_OWN_HEAP);
 }
 
 static void
 spa_static_handler(csilk_ctx_t* c)
 {
-    const char* path = csilk_get_path(c);
+    const char* path = csilk_ctx_get_path(c);
     if (!path || !path[0]) {
         path = "/";
     }

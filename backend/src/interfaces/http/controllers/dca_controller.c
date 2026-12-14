@@ -30,7 +30,7 @@ dca_service_list_plans(csilk_ctx_t* c)
 
     int64_t page = 1, page_size = 20;
     parse_page_params(c, &page, &page_size);
-    const char* status = csilk_get_query(c, "status");
+    const char* status = csilk_ctx_get_query(c, "status");
 
     int64_t       total = 0;
     csilk_json_t* list =
@@ -135,7 +135,7 @@ dca_service_get_plan(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, -1);
     if (id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -165,7 +165,7 @@ dca_service_update_plan(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, -1);
     if (id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -226,7 +226,7 @@ dca_service_set_plan_status(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, -1);
     if (id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -271,7 +271,7 @@ dca_service_delete_plan(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, -1);
     if (id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -303,7 +303,7 @@ dca_service_list_executions(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     plan_id = parse_query_int_strict(id_str, -1);
     if (plan_id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -344,7 +344,7 @@ dca_service_confirm_execution(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     exec_id = parse_query_int_strict(id_str, -1);
     if (exec_id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -400,7 +400,7 @@ dca_service_skip_execution(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     exec_id = parse_query_int_strict(id_str, -1);
     if (exec_id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");

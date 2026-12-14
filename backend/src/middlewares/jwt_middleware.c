@@ -125,7 +125,7 @@ jwt_authenticate_ctx(csilk_ctx_t* c, int64_t* out_user_id)
         return false;
     }
 
-    const char* path = csilk_get_path(c);
+    const char* path = csilk_ctx_get_path(c);
     if (path) {
         for (int i = 0; s_jwt_exclude_paths[i]; i++) {
             if (strcmp(path, s_jwt_exclude_paths[i]) == 0) {
@@ -163,7 +163,7 @@ jwt_authenticate_ctx(csilk_ctx_t* c, int64_t* out_user_id)
 
     bool is_mcp_path = (path && strcmp(path, "/mcp") == 0);
 
-    const char* auth_header = csilk_get_header(c, "Authorization");
+    const char* auth_header = csilk_ctx_get_header(c, "Authorization");
     if (!auth_header || strncmp(auth_header, "Bearer ", 7) != 0) {
         if (is_mcp_path) {
             /* Pass through unauthenticated so mcp_endpoint_handler returns JSON-RPC -32001 */
@@ -292,7 +292,7 @@ jwt_authenticate_ctx(csilk_ctx_t* c, int64_t* out_user_id)
     }
 
     /* All checks passed: attach payload to context for authenticated requests */
-    csilk_set_ex(c, "jwt_payload", payload, (void (*)(void*))csilk_json_free);
+    csilk_ctx_set_ex(c, "jwt_payload", payload, (void (*)(void*))csilk_json_free);
     if (out_user_id) {
         *out_user_id = user_id;
     }

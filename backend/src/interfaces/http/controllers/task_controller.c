@@ -24,15 +24,15 @@ api_tasks_list(csilk_ctx_t* c)
         return;
     }
 
-    const char* status = csilk_get_query(c, "status");
-    const char* task_type = csilk_get_query(c, "task_type");
+    const char* status = csilk_ctx_get_query(c, "status");
+    const char* task_type = csilk_ctx_get_query(c, "task_type");
 
     int64_t page = 1;
     int64_t page_size = 20;
     parse_page_params(c, &page, &page_size);
 
-    const char* ps_str = csilk_get_query(c, "page_size");
-    const char* lim_str = csilk_get_query(c, "limit");
+    const char* ps_str = csilk_ctx_get_query(c, "page_size");
+    const char* lim_str = csilk_ctx_get_query(c, "limit");
     if ((!ps_str || !ps_str[0]) && lim_str && lim_str[0]) {
         int64_t limit = parse_query_int_strict(lim_str, -1);
         if (limit <= 0) {
@@ -56,7 +56,7 @@ api_tasks_get(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     task_id = parse_query_int_strict(id_str, -1);
     if (task_id <= 0) {
         respond_bad_request(c, "缺少或无效的 task_id");

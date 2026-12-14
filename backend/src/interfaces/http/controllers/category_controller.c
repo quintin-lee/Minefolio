@@ -368,10 +368,10 @@ send_categories_tree_response(csilk_ctx_t*         c,
     uint64_t h = fnv1a_hash64(json_str, len);
     char     etag[48];
     snprintf(etag, sizeof(etag), "W/\"cat-%016llx\"", (unsigned long long)h);
-    csilk_set_header(c, "ETag", etag);
-    csilk_set_header(c, "Cache-Control", "private, no-cache");
+    csilk_ctx_set_header(c, "ETag", etag);
+    csilk_ctx_set_header(c, "Cache-Control", "private, no-cache");
 
-    const char* inm = csilk_get_header(c, "If-None-Match");
+    const char* inm = csilk_ctx_get_header(c, "If-None-Match");
     if (inm && strcmp(inm, etag) == 0) {
         free(json_str);
         csilk_status(c, CSILK_STATUS_NOT_MODIFIED);
@@ -379,8 +379,8 @@ send_categories_tree_response(csilk_ctx_t*         c,
     }
 
     csilk_status(c, CSILK_STATUS_OK);
-    csilk_set_header(c, "Content-Type", "application/json");
-    csilk_set_response_body_ex(c, json_str, len, CSILK_OWN_HEAP);
+    csilk_ctx_set_header(c, "Content-Type", "application/json");
+    csilk_ctx_set_response_body_ex(c, json_str, len, CSILK_OWN_HEAP);
 }
 
 void
@@ -397,9 +397,9 @@ api_categories_list(csilk_ctx_t* c)
 
     category_usecase_seed_defaults(db_get_pool(), user_id, ledger_id);
     account_usecase_seed_default(db_get_pool(), user_id, ledger_id);
-    const char* type_query = csilk_get_query(c, "type");
-    const char* keyword = csilk_get_query(c, "keyword");
-    const char* updated_since = csilk_get_query(c, "updated_since");
+    const char* type_query = csilk_ctx_get_query(c, "type");
+    const char* keyword = csilk_ctx_get_query(c, "keyword");
+    const char* updated_since = csilk_ctx_get_query(c, "updated_since");
     int64_t     page = 1;
     int64_t     page_size = 20;
     parse_page_params(c, &page, &page_size);
@@ -490,7 +490,7 @@ api_categories_create(csilk_ctx_t* c)
         .currency = csilk_json_get_string(body, "currency"),
         .icon = csilk_json_get_string(body, "icon"),
         .sort_order = (int)db_get_num(body, "sort_order"),
-        .idempotency_key = csilk_get_header(c, "Idempotency-Key"),
+        .idempotency_key = csilk_ctx_get_header(c, "Idempotency-Key"),
     };
 
     int64_t                   new_id = 0;
@@ -517,7 +517,7 @@ api_categories_update(csilk_ctx_t* c)
     if (ledger_id < 0) {
         return;
     }
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     cid = parse_query_int_strict(id_str, -1);
     if (cid <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -529,7 +529,7 @@ api_categories_update(csilk_ctx_t* c)
                                            cid,
                                            user_id,
                                            ledger_id,
-                                           csilk_get_header(c, "If-Match"),
+                                           csilk_ctx_get_header(c, "If-Match"),
                                            &conflict_data) == 1) {
         respond_error_key_data(
             c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
@@ -574,7 +574,7 @@ api_categories_delete(csilk_ctx_t* c)
     if (ledger_id < 0) {
         return;
     }
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     cid = parse_query_int_strict(id_str, -1);
     if (cid <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -586,7 +586,7 @@ api_categories_delete(csilk_ctx_t* c)
                                            cid,
                                            user_id,
                                            ledger_id,
-                                           csilk_get_header(c, "If-Match"),
+                                           csilk_ctx_get_header(c, "If-Match"),
                                            &conflict_data) == 1) {
         respond_error_key_data(
             c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
@@ -622,7 +622,7 @@ api_categories_children(csilk_ctx_t* c)
     if (ledger_id < 0) {
         return;
     }
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     cid = parse_query_int_strict(id_str, -1);
     if (cid <= 0) {
         respond_bad_request(c, "缺少或无效的 id");

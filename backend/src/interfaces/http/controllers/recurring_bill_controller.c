@@ -44,8 +44,8 @@ api_recurring_list(csilk_ctx_t* c)
     int64_t page_size = 20;
     parse_page_params(c, &page, &page_size);
 
-    const char* bill_type = csilk_get_query(c, "bill_type");
-    const char* status = csilk_get_query(c, "status");
+    const char* bill_type = csilk_ctx_get_query(c, "bill_type");
+    const char* status = csilk_ctx_get_query(c, "status");
 
     csilk_json_t*              list = NULL;
     int64_t                    total = 0;
@@ -67,7 +67,7 @@ api_recurring_get(csilk_ctx_t* c)
         return;
     }
 
-    int64_t id = parse_query_int_strict(csilk_get_param(c, "id"), -1);
+    int64_t id = parse_query_int_strict(csilk_ctx_get_param(c, "id"), -1);
     if (id <= 0) {
         respond_bad_request(c, "缺少或无效的周期账单 ID");
         return;
@@ -129,7 +129,7 @@ api_recurring_create(csilk_ctx_t* c)
         .end_date = csilk_json_get_string(body, "end_date"),
         .lead_days = csilk_json_get(body, "lead_days") ? (int)db_get_int(body, "lead_days") : 3,
         .auto_post = db_get_bool(body, "auto_post") != 0,
-        .idempotency_key = csilk_get_header(c, "Idempotency-Key"),
+        .idempotency_key = csilk_ctx_get_header(c, "Idempotency-Key"),
         .note = csilk_json_get_string(body, "note"),
     };
 
@@ -161,7 +161,7 @@ api_recurring_update(csilk_ctx_t* c)
         return;
     }
 
-    int64_t id = parse_query_int_strict(csilk_get_param(c, "id"), -1);
+    int64_t id = parse_query_int_strict(csilk_ctx_get_param(c, "id"), -1);
     if (id <= 0) {
         respond_bad_request(c, "缺少或无效的周期账单 ID");
         return;
@@ -236,7 +236,7 @@ api_recurring_delete(csilk_ctx_t* c)
         return;
     }
 
-    int64_t id = parse_query_int_strict(csilk_get_param(c, "id"), -1);
+    int64_t id = parse_query_int_strict(csilk_ctx_get_param(c, "id"), -1);
     if (id <= 0) {
         respond_bad_request(c, "缺少或无效的周期账单 ID");
         return;
@@ -329,7 +329,7 @@ api_recurring_list_occurrences(csilk_ctx_t* c)
         return;
     }
 
-    int64_t bill_id = parse_query_int_strict(csilk_get_param(c, "id"), -1);
+    int64_t bill_id = parse_query_int_strict(csilk_ctx_get_param(c, "id"), -1);
     if (bill_id <= 0) {
         respond_bad_request(c, "缺少或无效的周期账单 ID");
         return;
@@ -359,7 +359,7 @@ api_recurring_confirm_occurrence(csilk_ctx_t* c)
         return;
     }
 
-    int64_t occ_id = parse_query_int_strict(csilk_get_param(c, "occ_id"), -1);
+    int64_t occ_id = parse_query_int_strict(csilk_ctx_get_param(c, "occ_id"), -1);
     if (occ_id <= 0) {
         respond_bad_request(c, "缺少或无效的期次 ID");
         return;
@@ -413,7 +413,7 @@ api_recurring_skip_occurrence(csilk_ctx_t* c)
         return;
     }
 
-    int64_t occ_id = parse_query_int_strict(csilk_get_param(c, "occ_id"), -1);
+    int64_t occ_id = parse_query_int_strict(csilk_ctx_get_param(c, "occ_id"), -1);
     if (occ_id <= 0) {
         respond_bad_request(c, "缺少或无效的期次 ID");
         return;

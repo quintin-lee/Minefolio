@@ -86,8 +86,8 @@ ctx_ledger_id(csilk_ctx_t* c, int64_t user_id, const char* required_role)
         return -1;
     }
 
-    const char* lid_header = csilk_get_header(c, "X-Ledger-Id");
-    const char* lid_query = csilk_get_query(c, "ledger_id");
+    const char* lid_header = csilk_ctx_get_header(c, "X-Ledger-Id");
+    const char* lid_query = csilk_ctx_get_query(c, "ledger_id");
     int64_t     lid = 0;
     if (lid_header && lid_header[0]) {
         lid = parse_query_int_strict(lid_header, -1);

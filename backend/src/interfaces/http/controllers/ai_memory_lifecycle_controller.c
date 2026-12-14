@@ -113,7 +113,7 @@ handle_memory_id_transition(csilk_ctx_t* c, bool is_approve)
     if (user_id < 0) {
         return;
     }
-    int64_t mem_id = mf_ai_mem_parse_id_strict(csilk_get_param(c, "id"));
+    int64_t mem_id = mf_ai_mem_parse_id_strict(csilk_ctx_get_param(c, "id"));
     if (mem_id <= 0) {
         respond_bad_request(c, "无效的记忆 ID");
         return;
@@ -178,7 +178,7 @@ api_ai_memories_export_handler(csilk_ctx_t* c)
     if (user_id < 0) {
         return;
     }
-    const char*   fmt = csilk_get_query(c, "format");
+    const char*   fmt = csilk_ctx_get_query(c, "format");
     csilk_json_t* json_doc = NULL;
     char*         md_str = NULL;
     int           code = 0;
@@ -190,8 +190,8 @@ api_ai_memories_export_handler(csilk_ctx_t* c)
     }
     if (md_str) {
         csilk_status(c, CSILK_STATUS_OK);
-        csilk_set_header(c, "Content-Type", "text/markdown; charset=utf-8");
-        csilk_set_header(
+        csilk_ctx_set_header(c, "Content-Type", "text/markdown; charset=utf-8");
+        csilk_ctx_set_header(
             c, "Content-Disposition", "attachment; filename=\"minefolio-memories.md\"");
         (void)csilk_response_write(c, (const uint8_t*)md_str, strlen(md_str));
         csilk_response_end(c);

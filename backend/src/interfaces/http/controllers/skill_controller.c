@@ -28,8 +28,8 @@ api_ai_skills_list(csilk_ctx_t* c)
         return;
     }
 
-    const char* category = csilk_get_query(c, "category");
-    const char* en_str = csilk_get_query(c, "enabled_only");
+    const char* category = csilk_ctx_get_query(c, "category");
+    const char* en_str = csilk_ctx_get_query(c, "enabled_only");
     int         enabled_only = (en_str && strcmp(en_str, "1") == 0) ? 1 : 0;
 
     int64_t page = 1;
@@ -67,7 +67,7 @@ api_ai_skills_get(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, 0);
     if (id <= 0) {
         respond_error(c, 1002, "无效的技能 ID");
@@ -195,7 +195,7 @@ api_ai_skills_update(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, 0);
     if (id <= 0) {
         respond_error(c, 1002, "无效的技能 ID");
@@ -296,7 +296,7 @@ api_ai_skills_delete(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, 0);
     if (id <= 0) {
         respond_error(c, 1002, "无效的技能 ID");
@@ -319,7 +319,7 @@ api_ai_skills_toggle(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, 0);
     if (id <= 0) {
         respond_error(c, 1002, "无效的技能 ID");
@@ -401,7 +401,7 @@ api_ai_skills_test(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, 0);
     if (id <= 0) {
         respond_error(c, 1002, "无效的技能 ID");
@@ -528,7 +528,7 @@ api_ai_skills_export(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     id = parse_query_int_strict(id_str, 0);
     if (id <= 0) {
         respond_error(c, 1002, "无效的技能 ID");

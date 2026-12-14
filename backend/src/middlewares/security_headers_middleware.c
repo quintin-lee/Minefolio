@@ -25,8 +25,8 @@
 void
 security_headers_middleware(csilk_ctx_t* c)
 {
-    csilk_set_header(c, "X-Frame-Options", "DENY");
-    csilk_set_header(c, "X-Content-Type-Options", "nosniff");
-    csilk_set_header(c, "Referrer-Policy", "strict-origin-when-cross-origin");
+    csilk_ctx_set_header(c, "X-Frame-Options", "DENY");
+    csilk_ctx_set_header(c, "X-Content-Type-Options", "nosniff");
+    csilk_ctx_set_header(c, "Referrer-Policy", "strict-origin-when-cross-origin");
     csilk_next(c);
 }

@@ -16,7 +16,7 @@ gateway_auth_check(csilk_ctx_t* c)
         return 0;
     }
 
-    const char* got = csilk_get_header(c, "X-Gateway-Token");
+    const char* got = csilk_ctx_get_header(c, "X-Gateway-Token");
     if (got == NULL) {
         respond_error(c, 1001, "网关鉴权失败");
         return 0;

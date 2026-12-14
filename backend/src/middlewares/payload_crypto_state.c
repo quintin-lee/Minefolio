@@ -289,12 +289,12 @@ mf_effective_client_ip(csilk_ctx_t* c, char* out, size_t out_cap)
 
     bool trust_proxy = should_trust_proxy();
     if (trust_proxy) {
-        const char* xreal = csilk_get_header(c, "X-Real-IP");
+        const char* xreal = csilk_ctx_get_header(c, "X-Real-IP");
         if (xreal && xreal[0]) {
             snprintf(out, out_cap, "%s", xreal);
             return;
         }
-        const char* xff = csilk_get_header(c, "X-Forwarded-For");
+        const char* xff = csilk_ctx_get_header(c, "X-Forwarded-For");
         if (xff && xff[0]) {
             const char* comma = strrchr(xff, ',');
             const char* p = comma ? (comma + 1) : xff;
@@ -313,28 +313,28 @@ mf_effective_client_ip(csilk_ctx_t* c, char* out, size_t out_cap)
     char xff_save[256] = {0};
     char xreal_save[128] = {0};
     if (!trust_proxy) {
-        const char* orig_xff = csilk_get_header(c, "X-Forwarded-For");
+        const char* orig_xff = csilk_ctx_get_header(c, "X-Forwarded-For");
         if (orig_xff && orig_xff[0]) {
             snprintf(xff_save, sizeof(xff_save), "%s", orig_xff);
             has_xff = true;
-            csilk_set_request_header(c, "X-Forwarded-For", "");
+            csilk_ctx_set_request_header(c, "X-Forwarded-For", "");
         }
-        const char* orig_xreal = csilk_get_header(c, "X-Real-IP");
+        const char* orig_xreal = csilk_ctx_get_header(c, "X-Real-IP");
         if (orig_xreal && orig_xreal[0]) {
             snprintf(xreal_save, sizeof(xreal_save), "%s", orig_xreal);
             has_xreal = true;
-            csilk_set_request_header(c, "X-Real-IP", "");
+            csilk_ctx_set_request_header(c, "X-Real-IP", "");
         }
     }
 
-    const char* ip = csilk_get_client_ip(c);
+    const char* ip = csilk_ctx_get_client_ip(c);
     snprintf(out, out_cap, "%s", (ip && ip[0]) ? ip : "unknown");
 
     if (has_xff) {
-        csilk_set_request_header(c, "X-Forwarded-For", xff_save);
+        csilk_ctx_set_request_header(c, "X-Forwarded-For", xff_save);
     }
     if (has_xreal) {
-        csilk_set_request_header(c, "X-Real-IP", xreal_save);
+        csilk_ctx_set_request_header(c, "X-Real-IP", xreal_save);
     }
 }
 

@@ -5,7 +5,7 @@
  * @brief 全接口混合加密中间件（RSA-OAEP-SHA256 + AES-256-GCM）
  *
  * 在不修改 deps/csilk 的前提下，通过 Header 携带密钥信封（X-Enc-*）、
- * 上下文挂载解密载荷（common/request_body.h）与 csilk_set_response_body_ex()
+ * 上下文挂载解密载荷（common/request_body.h）与 csilk_ctx_set_response_body_ex()
  * 实现请求体、敏感 Query 与响应体的透明加解密、防重放及抗 RSA CPU DoS 限流。
  */
 

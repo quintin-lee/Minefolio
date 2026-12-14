@@ -91,7 +91,7 @@ api_budgets_delete_handler(csilk_ctx_t* c)
     if (user_id < 0) {
         return;
     }
-    int64_t budget_id = mf_ai_mem_parse_id_strict(csilk_get_param(c, "id"));
+    int64_t budget_id = mf_ai_mem_parse_id_strict(csilk_ctx_get_param(c, "id"));
     if (budget_id <= 0) {
         respond_bad_request(c, "无效的预算 ID");
         return;

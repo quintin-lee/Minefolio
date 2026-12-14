@@ -11,12 +11,12 @@ api_market_correct_price_single(csilk_ctx_t* c)
     int64_t user_id = ctx_user_id(c);
     if (user_id <= 0) return;
 
-    const char* id_str = csilk_get_param(c, "asset_id");
+    const char* id_str = csilk_ctx_get_param(c, "asset_id");
     int64_t     aid = parse_query_int_strict(id_str, -1);
     if (aid <= 0) { respond_bad_request(c, "缺少或无效的 asset_id"); return; }
 
-    const char* start_date = csilk_get_query(c, "start_date");
-    const char* end_date   = csilk_get_query(c, "end_date");
+    const char* start_date = csilk_ctx_get_query(c, "start_date");
+    const char* end_date   = csilk_ctx_get_query(c, "end_date");
 
     csilk_db_pool_t* pool = db_get_pool();
     market_usecase_result_t res = {0};

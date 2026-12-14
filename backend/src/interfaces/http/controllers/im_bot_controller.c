@@ -29,7 +29,7 @@ im_platform_valid(const char* p)
 static int
 im_platform_param_safe(csilk_ctx_t* c, char* out, size_t sz)
 {
-    const char* p = csilk_get_param(c, "platform");
+    const char* p = csilk_ctx_get_param(c, "platform");
     if (p) {
         snprintf(out, sz, "%s", p);
     }
@@ -159,7 +159,7 @@ api_im_task_get(csilk_ctx_t* c)
         return;
     }
 
-    int64_t task_id = parse_query_int_strict(csilk_get_param(c, "id"), -1);
+    int64_t task_id = parse_query_int_strict(csilk_ctx_get_param(c, "id"), -1);
     if (task_id <= 0) {
         respond_bad_request(c, "无效的任务 ID");
         return;

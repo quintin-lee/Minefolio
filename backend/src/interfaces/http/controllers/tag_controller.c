@@ -19,7 +19,7 @@ api_tags_list(csilk_ctx_t* c)
     tag_usecase_seed_defaults(db_get_pool(), user_id);
 
     /* Single tag by ID */
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     if (id_str) {
         int64_t tag_id = parse_query_int_strict(id_str, -1);
         if (tag_id <= 0) {
@@ -50,7 +50,7 @@ api_tags_list(csilk_ctx_t* c)
     int64_t page = 1;
     int64_t page_size = 20;
     parse_page_params(c, &page, &page_size);
-    const char* updated_since = csilk_get_query(c, "updated_since");
+    const char* updated_since = csilk_ctx_get_query(c, "updated_since");
 
     csilk_json_t* list = NULL;
     int64_t       total = 0;
@@ -80,7 +80,7 @@ api_tags_create(csilk_ctx_t* c)
         .user_id = user_id,
         .name = csilk_json_get_string(body, "name"),
         .color = csilk_json_get_string(body, "color"),
-        .idempotency_key = csilk_get_header(c, "Idempotency-Key"),
+        .idempotency_key = csilk_ctx_get_header(c, "Idempotency-Key"),
     };
 
     int64_t              new_id = 0;
@@ -105,7 +105,7 @@ api_tags_update(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     tag_id = parse_query_int_strict(id_str, -1);
     if (tag_id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -118,7 +118,7 @@ api_tags_update(csilk_ctx_t* c)
                                            tag_id,
                                            user_id,
                                            0,
-                                           csilk_get_header(c, "If-Match"),
+                                           csilk_ctx_get_header(c, "If-Match"),
                                            &conflict_data) == 1) {
         respond_error_key_data(
             c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
@@ -159,7 +159,7 @@ api_tags_delete(csilk_ctx_t* c)
         return;
     }
 
-    const char* id_str = csilk_get_param(c, "id");
+    const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     tag_id = parse_query_int_strict(id_str, -1);
     if (tag_id <= 0) {
         respond_bad_request(c, "缺少或无效的 id");
@@ -172,7 +172,7 @@ api_tags_delete(csilk_ctx_t* c)
                                            tag_id,
                                            user_id,
                                            0,
-                                           csilk_get_header(c, "If-Match"),
+                                           csilk_ctx_get_header(c, "If-Match"),
                                            &conflict_data) == 1) {
         respond_error_key_data(
             c, 1004, "conflict", "记录已被其他设备更新，请刷新后重试", conflict_data);
@@ -208,7 +208,7 @@ api_tags_suggestions(csilk_ctx_t* c)
     /* 懒种子：记账输入联想里也能看到默认标签 */
     tag_usecase_seed_defaults(db_get_pool(), user_id);
 
-    const char*   q = csilk_get_query(c, "q");
+    const char*   q = csilk_ctx_get_query(c, "q");
     csilk_json_t* list = NULL;
     if (tag_usecase_suggestions(db_get_pool(), user_id, q, &list) != 0) {
         respond_error(c, 500, "查询标签建议失败");

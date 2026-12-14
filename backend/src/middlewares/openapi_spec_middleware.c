@@ -98,14 +98,14 @@ mf_openapi_spec_middleware(csilk_ctx_t* c)
         return;
     }
 
-    const char* method = csilk_get_method(c);
-    const char* path = csilk_get_path(c);
+    const char* method = csilk_ctx_get_method(c);
+    const char* path = csilk_ctx_get_path(c);
     if (!method || !path || strcmp(method, "GET") != 0 || strcmp(path, "/openapi.json") != 0) {
         csilk_next(c);
         return;
     }
 
-    csilk_set_header(c, "Content-Type", "application/json; charset=utf-8");
+    csilk_ctx_set_header(c, "Content-Type", "application/json; charset=utf-8");
     csilk_string(c, CSILK_STATUS_OK, s_spec_json);
     csilk_abort(c);
 }

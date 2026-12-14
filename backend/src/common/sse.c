@@ -20,21 +20,21 @@ mf_sse_init(csilk_ctx_t* c)
     }
 
     csilk_status(c, CSILK_STATUS_OK);
-    csilk_set_header(c, "Content-Type", "text/event-stream");
-    csilk_set_header(c, "Cache-Control", "no-cache");
-    csilk_set_header(c, "X-Accel-Buffering", "no");
+    csilk_ctx_set_header(c, "Content-Type", "text/event-stream");
+    csilk_ctx_set_header(c, "Cache-Control", "no-cache");
+    csilk_ctx_set_header(c, "X-Accel-Buffering", "no");
 
     mf_enc_ctx_t* enc = mf_enc_ctx_get(c);
     if (enc) {
         enc->sse_active = true;
         enc->sse_seq = 0;
-        csilk_set_header(c, "X-Enc-Version", "1");
+        csilk_ctx_set_header(c, "X-Enc-Version", "1");
     }
 
     /* 强制按短连接收尾：确保同步处理器末尾调用 csilk_response_end() 输出 "0\r\n\r\n" 后
        立即切入 CSILK_CONN_CLOSING，既避免 _csilk_dispatch_request 二次发包，也防止客户端
        复用 keep-alive 连接池命中已停读的句柄。 */
-    csilk_set_request_header(c, "Connection", "close");
+    csilk_ctx_set_request_header(c, "Connection", "close");
 
     return csilk_response_write(c, (const uint8_t*)"", 0);
 }
