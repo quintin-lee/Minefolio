@@ -798,6 +798,10 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
           cache: 'gradle'
+          cache-dependency-path: |
+            frontend/android/**/*.gradle*
+            frontend/android/gradle/wrapper/gradle-wrapper.properties
+            frontend/package-lock.json
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -832,7 +836,16 @@ jobs:
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew clean assembleRelease --no-daemon
+          for attempt in 1 2 3; do
+            if ./gradlew clean assembleRelease --no-daemon; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "Gradle build failed (attempt $attempt/3), retrying in 15s..."
+            sleep 15
+          done
 
       - name: Verify APK signature
         run: |
