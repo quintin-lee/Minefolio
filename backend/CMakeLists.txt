@@ -113,6 +113,72 @@ else()
 endif()
 
 find_package(CURL REQUIRED)
+find_package(Threads REQUIRED)
+find_package(PkgConfig QUIET)
+if(NOT TARGET csilk::yaml)
+    if(PKG_CONFIG_FOUND)
+        pkg_check_modules(WF_YAML QUIET IMPORTED_TARGET yaml-0.1)
+    endif()
+    if(TARGET PkgConfig::WF_YAML)
+        add_library(csilk_wf_yaml INTERFACE)
+        target_link_libraries(csilk_wf_yaml INTERFACE PkgConfig::WF_YAML)
+    else()
+        find_library(WF_YAML_LIB NAMES yaml libyaml REQUIRED)
+        find_path(WF_YAML_INCLUDE_DIR yaml.h PATH_SUFFIXES yaml REQUIRED)
+        add_library(csilk_wf_yaml INTERFACE)
+        target_include_directories(csilk_wf_yaml INTERFACE "${WF_YAML_INCLUDE_DIR}")
+        target_link_libraries(csilk_wf_yaml INTERFACE "${WF_YAML_LIB}")
+    endif()
+    set(_csilk_wf_yaml_target csilk_wf_yaml)
+else()
+    set(_csilk_wf_yaml_target csilk::yaml)
+endif()
+
+add_library(csilk_vector STATIC
+    "${csilk_ai_SOURCE_DIR}/packages/vector/src/vector_hnsw.c"
+    "${csilk_ai_SOURCE_DIR}/packages/vector/src/vector_hnsw_io.c"
+    "${csilk_ai_SOURCE_DIR}/packages/vector/src/vector_simd.c"
+    "${csilk_ai_SOURCE_DIR}/packages/vector/src/vector_embedded.c"
+    "${csilk_ai_SOURCE_DIR}/packages/vector/src/hnsw_plugin.c"
+    "${csilk_ai_SOURCE_DIR}/packages/vector/src/vector.c"
+    "${csilk_ai_SOURCE_DIR}/packages/vector/src/milvus.c"
+    "${csilk_ai_SOURCE_DIR}/packages/vector/src/qdrant.c"
+)
+add_library(csilk_vector::vector ALIAS csilk_vector)
+target_compile_features(csilk_vector PUBLIC c_std_23)
+target_include_directories(csilk_vector
+    PUBLIC
+    "${csilk_ai_SOURCE_DIR}/packages/vector/include"
+    PRIVATE
+    "${csilk_ai_SOURCE_DIR}/packages/vector/src"
+)
+target_link_libraries(csilk_vector PUBLIC csilk::runtime csilk::base CURL::libcurl)
+if(UNIX)
+    target_link_libraries(csilk_vector PUBLIC m)
+endif()
+
+add_library(csilk_raft STATIC
+    "${csilk_ai_SOURCE_DIR}/packages/raft/src/common/wal.c"
+    "${csilk_ai_SOURCE_DIR}/packages/raft/src/raft_wal.c"
+    "${csilk_ai_SOURCE_DIR}/packages/raft/src/raft_consensus.c"
+    "${csilk_ai_SOURCE_DIR}/packages/raft/src/raft_transport.c"
+    "${csilk_ai_SOURCE_DIR}/packages/raft/src/raft_rpc.c"
+    "${csilk_ai_SOURCE_DIR}/packages/raft/src/raft_snapshot.c"
+    "${csilk_ai_SOURCE_DIR}/packages/raft/src/raft_membership.c"
+)
+add_library(csilk_raft::raft ALIAS csilk_raft)
+target_compile_features(csilk_raft PUBLIC c_std_23)
+target_include_directories(csilk_raft
+    PUBLIC
+    "${csilk_ai_SOURCE_DIR}/packages/raft/include"
+    PRIVATE
+    "${csilk_ai_SOURCE_DIR}/packages/raft/src"
+)
+target_link_libraries(csilk_raft PUBLIC csilk::runtime csilk::base Threads::Threads)
+if(UNIX)
+    target_link_libraries(csilk_raft PUBLIC m)
+endif()
+
 add_library(csilk_ai STATIC
     "${csilk_ai_SOURCE_DIR}/packages/ai/src/ai.c"
     "${csilk_ai_SOURCE_DIR}/packages/ai/src/ai_monitor.c"
@@ -121,20 +187,14 @@ add_library(csilk_ai STATIC
     "${csilk_ai_SOURCE_DIR}/packages/ai/src/cmodel_driver.c"
     "${csilk_ai_SOURCE_DIR}/packages/ai/src/cmodel_driver_specs.c"
     "${csilk_ai_SOURCE_DIR}/packages/ai/src/tool_registry.c"
-    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/agent/skill.c"
-    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/agent/skill_exec.c"
-    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/csilk_ai_skill_stubs.c"
 )
 add_library(csilk_ai::ai ALIAS csilk_ai)
 target_compile_features(csilk_ai PUBLIC c_std_23)
-target_include_directories(csilk_ai PUBLIC
+target_include_directories(csilk_ai
+    PUBLIC
     "${csilk_ai_SOURCE_DIR}/packages/ai/include"
-    "${csilk_ai_SOURCE_DIR}/packages/workflow/include"
-    "${csilk_ai_SOURCE_DIR}/packages/vector/include"
-    "${csilk_ai_SOURCE_DIR}/packages/raft/include"
     PRIVATE
     "${csilk_ai_SOURCE_DIR}/packages/ai/src"
-    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/agent"
 )
 target_link_libraries(csilk_ai
     PUBLIC
@@ -149,10 +209,98 @@ target_link_libraries(csilk_ai
 )
 if(UNIX)
     target_link_libraries(csilk_ai PUBLIC m ${CMAKE_DL_LIBS})
-    if(NOT APPLE)
-        target_compile_definitions(csilk_ai PRIVATE CSILK_HAS_SECCOMP_SANDBOX=1)
-    endif()
 endif()
+
+add_library(csilk_workflow_core STATIC
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/common/wal.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/wf_ctx.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/dag/wf_graph.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/dag/wf_node.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/dag/wf_run.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/dag/wf_resume.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/dag/workflow_loader.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/dag/workflow_dsl.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/dag/workflow_manager.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/policy/wf_monitor.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/policy/wf_trace.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/policy/workflow_wal.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/policy/workflow_debug.c"
+)
+add_library(csilk_workflow::core ALIAS csilk_workflow_core)
+target_compile_features(csilk_workflow_core PUBLIC c_std_23)
+target_include_directories(csilk_workflow_core
+    PUBLIC
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/include"
+    PRIVATE
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src"
+)
+target_link_libraries(csilk_workflow_core
+    PUBLIC
+    csilk_ai::ai
+    csilk_vector::vector
+    csilk_raft::raft
+    csilk::app
+    csilk::http
+    csilk::runtime
+    csilk::base
+    csilk::mq
+    Threads::Threads
+    PRIVATE
+    ${_csilk_wf_yaml_target}
+)
+if(UNIX)
+    target_link_libraries(csilk_workflow_core PUBLIC m)
+endif()
+
+add_library(csilk_workflow_agent STATIC
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/agent/wf_ai_utils.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/agent/wf_ai_nodes.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/agent/wf_ai_agents.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/agent/wf_ai_react_loop.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/agent/skill.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/agent/skill_remote.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/agent/skill_exec.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/agent/wf_tools.c"
+)
+add_library(csilk_workflow::agent ALIAS csilk_workflow_agent)
+target_compile_features(csilk_workflow_agent PUBLIC c_std_23)
+target_include_directories(csilk_workflow_agent
+    PUBLIC
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/include"
+    PRIVATE
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src"
+)
+target_link_libraries(csilk_workflow_agent
+    PUBLIC
+    csilk_workflow::core
+    csilk_ai::ai
+    csilk_vector::vector
+    csilk::mq
+)
+if(UNIX AND NOT APPLE)
+    target_compile_definitions(csilk_workflow_agent PRIVATE CSILK_HAS_SECCOMP_SANDBOX=1)
+endif()
+
+add_library(csilk_workflow_grid STATIC
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/grid/wf_grid.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/grid/wf_cluster_sm.c"
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src/grid/wf_distributed.c"
+)
+add_library(csilk_workflow::grid ALIAS csilk_workflow_grid)
+target_compile_features(csilk_workflow_grid PUBLIC c_std_23)
+target_compile_definitions(csilk_workflow_grid PRIVATE CSILK_WF_CLUSTER_MAX_BINDINGS=128)
+target_include_directories(csilk_workflow_grid
+    PUBLIC
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/include"
+    PRIVATE
+    "${csilk_ai_SOURCE_DIR}/packages/workflow/src"
+)
+target_link_libraries(csilk_workflow_grid
+    PUBLIC
+    csilk_workflow::core
+    csilk_raft::raft
+    csilk::mq
+)
 
 # Opt-in sanitizer build for dev (default flags untouched):
 #   cmake -S backend -B backend/build-asan -DMINEFOLIO_SANITIZE=ON
@@ -247,7 +395,19 @@ target_compile_options(minefolio_core PRIVATE
     -fstack-protector-strong -Wformat -Wformat-security
     $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=2>
 )
-target_link_libraries(minefolio_core PUBLIC csilk csilk_ai::ai OpenSSL::Crypto CURL::libcurl ${PQ_LIBRARIES} m)
+target_link_libraries(minefolio_core PUBLIC
+    csilk
+    csilk_ai::ai
+    csilk_workflow::core
+    csilk_workflow::agent
+    csilk_workflow::grid
+    csilk_vector::vector
+    csilk_raft::raft
+    OpenSSL::Crypto
+    CURL::libcurl
+    ${PQ_LIBRARIES}
+    m
+)
 
 add_executable(minefolio src/main.c)
 target_compile_options(minefolio PRIVATE
