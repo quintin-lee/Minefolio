@@ -194,4 +194,31 @@ test.describe('Full-stack Desktop E2E (Real C23 Backend)', () => {
     expect(serverErrors).toEqual([])
     await context.close()
   })
+
+  test('5. 未登录拦截重定向与 404 未知路由安全兜底', async ({ browser }) => {
+    // 匿名上下文访问受保护路由应重定向至 /login
+    const anonCtx = await browser.newContext()
+    const anonPage = await anonCtx.newPage()
+    const anonErrors: string[] = []
+    anonPage.on('pageerror', (e) => anonErrors.push(e.message))
+
+    await anonPage.goto('/assets')
+    await anonPage.waitForURL(/\/login/, { timeout: 15_000 })
+    expect(anonErrors).toEqual([])
+    await anonCtx.close()
+
+    // 已登录上下文访问未知路由应正常渲染 404 兜底页且无异常
+    expect(savedStorageState).not.toBeNull()
+    const authCtx = await browser.newContext({ storageState: savedStorageState! })
+    const authPage = await authCtx.newPage()
+    const authErrors: string[] = []
+    authPage.on('pageerror', (e) => authErrors.push(e.message))
+
+    await authPage.goto('/nonexistent-e2e-route-404')
+    await expect(authPage).toHaveTitle(/Minefolio/)
+    await expect(authPage.locator('body')).not.toBeEmpty()
+    await expect(authPage.getByText(/404|未找到|不存在/).first()).toBeVisible({ timeout: 10_000 })
+    expect(authErrors).toEqual([])
+    await authCtx.close()
+  })
 })
