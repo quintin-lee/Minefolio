@@ -1,5 +1,6 @@
 #pragma once
 #include "csilk/csilk.h"
+#include "csilk/drivers/ai.h"
 #include "services/ai/policy/permission.h"
 #include "services/ai/policy/risk.h"
 #include "services/ai/tools/context.h"

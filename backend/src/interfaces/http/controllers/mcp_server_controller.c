@@ -1,6 +1,6 @@
 #include "interfaces/http/controllers/mcp_server_controller.h"
 
-#include "csilk/protocols/mcp.h"
+#include "csilk/csilk.h"
 #include "common/ctx.h"
 #include "common/jwt.h"
 #include "common/db.h"

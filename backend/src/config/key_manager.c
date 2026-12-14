@@ -6,7 +6,7 @@
 #include "config/key_manager.h"
 #include "config/secret.h"
 #include "common/response.h"
-#include "csilk/crypto/crypto_dispatch.h"
+#include "csilk/crypto/cipher.h"
 #include "csilk/drivers/cipher.h"
 #include "csilk/core/primitives/codec.h"
 #include <openssl/evp.h>
@@ -159,11 +159,10 @@ generate_slot(rsa_key_slot_t* out_slot, const char* key_path)
     if (!loaded) {
         size_t pub_cap = sizeof(out_slot->pub_pem);
         size_t priv_cap = sizeof(out_slot->priv_pem);
-        if (_csilk_generate_keypair(NULL,
-                                    out_slot->pub_pem,
-                                    &pub_cap,
-                                    out_slot->priv_pem,
-                                    &priv_cap) != 0) {
+        if (csilk_rsa_generate_keypair(out_slot->pub_pem,
+                                       &pub_cap,
+                                       out_slot->priv_pem,
+                                       &priv_cap) != 0) {
             return -1;
         }
     }
@@ -458,8 +457,8 @@ auth_key_decrypt_for_kid(const char* kid,
     }
 
     size_t pt_len = *out_len;
-    int    rc = _csilk_asymmetric_decrypt(
-        NULL, priv_pem, priv_len, ct_buf, (size_t)ct_len, out_buf, &pt_len);
+    int    rc = csilk_rsa_decrypt(
+        priv_pem, priv_len, ct_buf, (size_t)ct_len, (uint8_t*)out_buf, &pt_len);
     OPENSSL_cleanse(priv_pem, sizeof(priv_pem));
     OPENSSL_cleanse(ct_buf, sizeof(ct_buf));
     if (rc != 0 || pt_len == 0) {
@@ -506,13 +505,13 @@ auth_key_decrypt(const char* ciphertext_b64url, char* out_buf, size_t* out_len)
     size_t pt_len = *out_len - 1;
     int    rc = -1;
     if (has_active) {
-        rc = _csilk_asymmetric_decrypt(
-            NULL, active_priv, active_len, ct_buf, (size_t)ct_len, (uint8_t*)out_buf, &pt_len);
+        rc = csilk_rsa_decrypt(
+            active_priv, active_len, ct_buf, (size_t)ct_len, (uint8_t*)out_buf, &pt_len);
     }
     if ((rc != 0 || pt_len == 0) && has_prev) {
         pt_len = *out_len - 1;
-        rc = _csilk_asymmetric_decrypt(
-            NULL, prev_priv, prev_len, ct_buf, (size_t)ct_len, (uint8_t*)out_buf, &pt_len);
+        rc = csilk_rsa_decrypt(
+            prev_priv, prev_len, ct_buf, (size_t)ct_len, (uint8_t*)out_buf, &pt_len);
     }
 
     OPENSSL_cleanse(active_priv, sizeof(active_priv));

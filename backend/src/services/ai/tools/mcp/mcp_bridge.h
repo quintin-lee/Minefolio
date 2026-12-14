@@ -4,7 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "csilk/protocols/mcp.h"
+#include "csilk/csilk.h"
+#include "csilk/drivers/ai.h"
 #include "domain/mcp/entity.h"
 #include "domain/mcp/repository.h"
 #include "services/ai/tools/context.h"

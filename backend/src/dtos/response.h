@@ -1,6 +1,6 @@
 #pragma once
 #include <stdint.h>
-#include "csilk/reflection/reflect.h"
+#include "csilk/openapi/reflect.h"
 
 /* Token response */
 typedef struct {

@@ -1,5 +1,6 @@
 #pragma once
 #include "csilk/csilk.h"
+#include "csilk/drivers/ai.h"
 #include "common/db.h"
 
 /**

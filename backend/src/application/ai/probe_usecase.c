@@ -141,7 +141,7 @@ ai_usecase_test_connection(const csilk_json_t*  body,
         .messages = &msg,
         .message_count = 1,
         .stream = 0,
-        .timeout_ms = 10000,
+        .timeout_ms = 2000,
     };
     csilk_ai_chat_response_t res = {0};
     int                      rc = csilk_ai_chat(test_ai, &req, &res);

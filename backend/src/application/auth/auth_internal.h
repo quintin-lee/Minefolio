@@ -13,9 +13,10 @@
 #include "common/legacy_bcrypt.h"
 #include "config/key_manager.h"
 #include "csilk/core/primitives/codec.h"
-#include "csilk/core/totp.h"
-#include "csilk/crypto/bcrypt.h"
-#include "csilk/crypto/crypto_dispatch.h"
+#include "common/mf_totp.h"
+#include "common/mf_bcrypt.h"
+#include "csilk/crypto/cipher.h"
+#include "csilk/crypto/crypto.h"
 #include "csilk/csilk.h"
 #include "csilk/drivers/cipher.h"
 #include "domain/auth/entity.h"
@@ -39,7 +40,7 @@
 #include <strings.h>
 #include <time.h>
 
-#define MINEFOLIO_BCRYPT_COST CSILK_BCRYPT_DEFAULT_COST
+#define MINEFOLIO_BCRYPT_COST MF_BCRYPT_DEFAULT_COST
 
 void mf_auth_invalidate_user_jwt(int64_t user_id);
 void mf_auth_store_bcrypt_hash(const char* password, char* out);

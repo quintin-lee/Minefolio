@@ -67,13 +67,12 @@ auth_usecase_setup_first_admin(void*                  pool,
         snprintf(out_res->message, sizeof(out_res->message), "密码格式错误");
         return -1;
     }
-    if (_csilk_asymmetric_decrypt(c,
-                                  auth_key_get_private_pem(),
-                                  strlen(auth_key_get_private_pem()),
-                                  ct_buf,
-                                  CSILK_RSA_KEY_SIZE,
-                                  pt_buf,
-                                  &pt_len) != 0 ||
+    if (csilk_rsa_decrypt(auth_key_get_private_pem(),
+                          strlen(auth_key_get_private_pem()),
+                          ct_buf,
+                          CSILK_RSA_KEY_SIZE,
+                          pt_buf,
+                          &pt_len) != 0 ||
         pt_len == 0) {
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "密码解密失败");
@@ -87,8 +86,8 @@ auth_usecase_setup_first_admin(void*                  pool,
     pt_buf[pt_len] = '\0';
     const char* password = (const char*)pt_buf;
 
-    char hashed[CSILK_BCRYPT_HASH_LEN];
-    csilk_bcrypt_hash(password, strlen(password), CSILK_BCRYPT_DEFAULT_COST, hashed);
+    char hashed[MF_BCRYPT_HASH_LEN];
+    mf_bcrypt_hash(password, strlen(password), MF_BCRYPT_DEFAULT_COST, hashed);
     OPENSSL_cleanse(pt_buf, sizeof(pt_buf));
 
     db_tx_scope_t scope;
@@ -296,7 +295,7 @@ auth_usecase_admin_create_user(void*                          pool,
         return -1;
     }
 
-    char hashed[CSILK_BCRYPT_HASH_LEN];
+    char hashed[MF_BCRYPT_HASH_LEN];
     mf_auth_store_bcrypt_hash(password, hashed);
     OPENSSL_cleanse(password_buf, sizeof(password_buf));
 
@@ -474,7 +473,7 @@ auth_usecase_admin_reset_password(void*                             pool,
 
     int         rc = -1;
     char        password_buf[512] = {0};
-    char        new_hashed[CSILK_BCRYPT_HASH_LEN] = {0};
+    char        new_hashed[MF_BCRYPT_HASH_LEN] = {0};
     const char* password = NULL;
     size_t      password_len = 0;
     if (mf_auth_decrypt_password_if_needed(c,
