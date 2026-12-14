@@ -90,7 +90,7 @@ describe('http interceptors', () => {
     mock.onGet('/system/status').reply(401, { code: 1001, message: 'unauthorized', data: null })
 
     await expect(httpInstance.get('/system/status')).rejects.toBeDefined()
-    expect(state.logout).toHaveBeenCalledWith({ skipServer: true })
+    expect(state.logout).toHaveBeenCalledWith({ skipServer: true, preserveBiometric: true })
     expect(onAuthError).toHaveBeenCalledTimes(1)
 
     // handleAuthError releases its re-entry guard after 1s.

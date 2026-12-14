@@ -203,6 +203,10 @@ export const authApi = {
    * 吊销移动端设备指纹登录凭证
    * @route POST /api/auth/mobile/biometric/revoke
    */
-  mobileBiometricRevoke: (device_id?: string) =>
-    http.post<void>('/auth/mobile/biometric/revoke', device_id ? { device_id } : {}),
+  mobileBiometricRevoke: (device_id?: string, token?: string) =>
+    http.post<void>(
+      '/auth/mobile/biometric/revoke',
+      device_id ? { device_id } : {},
+      token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
+    ),
 }

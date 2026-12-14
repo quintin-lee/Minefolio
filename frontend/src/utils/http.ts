@@ -123,7 +123,7 @@ export function setAuthErrorHandler(handler: AuthErrorHandler | null): void {
 export function handleAuthError() {
   if (isHandlingAuthError) return
   isHandlingAuthError = true
-  useAuthStore().logout({ skipServer: true })
+  useAuthStore().logout({ skipServer: true, preserveBiometric: true })
 
   if (customAuthErrorHandler) {
     try {

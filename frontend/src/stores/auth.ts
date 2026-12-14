@@ -325,7 +325,7 @@ export const useAuthStore = defineStore('auth', () => {
    * Token/用户态的清理是同步的；聊天等按账号缓存的内存状态随后通过动态 import 清理，
    * 避免把 AI 聊天模块静态打入首屏包，同时防止上一账号的会话/消息/草稿泄露给下一位用户。
    */
-  async function logout(options?: { skipServer?: boolean }) {
+  async function logout(options?: { skipServer?: boolean; preserveBiometric?: boolean }) {
     const logoutEpoch = ++authSessionEpoch
     const prevToken =
       token.value ||
@@ -359,13 +359,23 @@ export const useAuthStore = defineStore('auth', () => {
     clearCryptoKeyCache()
     clearChatMarkdownCaches()
     if (!options?.skipServer && prevToken) {
+      if (__IS_MOBILE__ && !options?.preserveBiometric) {
+        try {
+          const bio = await import('@/utils/biometric-auth')
+          if (biometricEnabled.value || bio.isBiometricLoginEnabled()) {
+            await authApi.mobileBiometricRevoke?.(bio.getOrCreateDeviceId(), prevToken)
+          }
+        } catch {
+          // 设备凭证吊销失败不阻塞登出清理
+        }
+      }
       try {
         await authApi.logout?.(prevToken)
       } catch {
         // 服务端吊销失败不阻塞本地状态清理
       }
     }
-    if (__IS_MOBILE__) {
+    if (__IS_MOBILE__ && !options?.preserveBiometric) {
       try {
         const bio = await import('@/utils/biometric-auth')
         await bio.clearBiometricCredential()

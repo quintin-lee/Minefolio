@@ -107,4 +107,32 @@ describe('authStore mobile biometric flow', () => {
     expect(biometricMocks.clearBiometricCredential).toHaveBeenCalled()
     expect(auth.biometricEnabled).toBe(false)
   })
+
+  it('preserves biometric credential on 401 session expiry logout', async () => {
+    const auth = useAuthStore()
+    auth.setToken('jwt-expired')
+    auth.biometricEnabled = true
+    biometricMocks.isBiometricLoginEnabled.mockReturnValue(true)
+
+    await auth.logout({ skipServer: true, preserveBiometric: true })
+
+    expect(auth.token).toBe('')
+    expect(authApiMocks.mobileBiometricRevoke).not.toHaveBeenCalled()
+    expect(biometricMocks.clearBiometricCredential).not.toHaveBeenCalled()
+    expect(auth.biometricEnabled).toBe(true)
+  })
+
+  it('revokes device credential and clears local storage on explicit logout', async () => {
+    const auth = useAuthStore()
+    auth.setToken('jwt-active')
+    auth.biometricEnabled = true
+    biometricMocks.isBiometricLoginEnabled.mockReturnValue(true)
+
+    await auth.logout()
+
+    expect(authApiMocks.mobileBiometricRevoke).toHaveBeenCalledWith('dev-uuid-123', 'jwt-active')
+    expect(authApiMocks.logout).toHaveBeenCalledWith('jwt-active')
+    expect(biometricMocks.clearBiometricCredential).toHaveBeenCalled()
+    expect(auth.biometricEnabled).toBe(false)
+  })
 })
