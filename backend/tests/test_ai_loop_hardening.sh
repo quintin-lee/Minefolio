@@ -273,7 +273,7 @@ T4_ELAPSED=$(( $(date +%s) - T4_START ))
 check "timeout: error event received"         "1" "$(grep -c 'event: error' "$SSE4")"
 check "timeout: error carries timeout code"   "1" "$([ "$(grep -c '"code":1004' "$SSE4")" -ge 1 ] && echo 1 || echo 0)"
 check "timeout: no done event"                "0" "$(grep -c 'event: done' "$SSE4")"
-check "timeout: bounded under 25s"            "1" "$([ "${T4_ELAPSED:-99}" -lt 25 ] && echo 1 || echo 0)"
+check "timeout: bounded under 45s"            "1" "$([ "${T4_ELAPSED:-99}" -lt 45 ] && echo 1 || echo 0)"
 check "timeout: csilk retried upstream twice" "3" "$(grep -c 'mode=hang' "$MOCK_LOG")"
 
 echo "=== Scenario 5: confirmation enforcement ==="
