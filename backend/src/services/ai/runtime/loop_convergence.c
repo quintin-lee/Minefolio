@@ -33,14 +33,11 @@
 int
 loop_effective_max_tokens(bool is_openai_driver, int requested_max_tokens)
 {
-    /* csilk v1.4.0 openai.c serializes max_tokens via csilk_json_add_number()
-     * (yyjson double -> e.g. "4096.0"), which strict OpenAI-compatible gateways/APIs
-     * reject with HTTP 400. Omit max_tokens for the openai driver while keeping it for
-     * anthropic (uses csilk_json_add_int) and other drivers. */
-    if (is_openai_driver) {
-        return 0;
-    }
-    return requested_max_tokens;
+    /* cmod v0.1.0 serializes max_tokens / max_completion_tokens as integer
+     * via yyjson_mut_obj_add_int(), so OpenAI-compatible drivers no longer
+     * need the legacy csilk v1.4.0 float-format workaround. */
+    (void)is_openai_driver;
+    return requested_max_tokens > 0 ? requested_max_tokens : 0;
 }
 
 bool

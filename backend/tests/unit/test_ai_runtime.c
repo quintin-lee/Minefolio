@@ -475,12 +475,14 @@ test_loop_finalize_trace_preserves_detail(void)
 }
 
 static void
-test_loop_effective_max_tokens_openai_workaround(void)
+test_loop_effective_max_tokens_passthrough(void)
 {
-    assert(loop_effective_max_tokens(true, 4096) == 0);
+    assert(loop_effective_max_tokens(true, 4096) == 4096);
     assert(loop_effective_max_tokens(false, 4096) == 4096);
+    assert(loop_effective_max_tokens(true, 0) == 0);
     assert(loop_effective_max_tokens(false, 0) == 0);
-    printf("PASS: test_loop_effective_max_tokens_openai_workaround\n");
+    assert(loop_effective_max_tokens(true, -1) == 0);
+    printf("PASS: test_loop_effective_max_tokens_passthrough\n");
 }
 
 typedef struct {
@@ -612,7 +614,7 @@ test_runtime_non_stream_openai_loopback(void)
     config_secret_set_test_override("MINEFOLIO_AI_ALLOW_LOCAL", "1");
     ai_config_provider_init(NULL);
 
-    /* Request 1: 200 OK non-stream JSON with max_tokens=4096 omitted */
+    /* Request 1: 200 OK non-stream JSON with integer max_tokens=4096 */
     ai_runtime_context_t ctx1;
     ai_runtime_context_init(&ctx1);
     ctx1.user_id = 1;
@@ -635,7 +637,7 @@ test_runtime_non_stream_openai_loopback(void)
     assert(r1.final_content != NULL);
     assert(strstr(r1.final_content, "黄金价格 620 元/克") != NULL);
     assert(strstr(srv.bodies[0], "4096.0") == NULL);
-    assert(strstr(srv.bodies[0], "\"max_tokens\"") == NULL);
+    assert(strstr(srv.bodies[0], "\"max_tokens\":4096") != NULL);
     assert(strstr(srv.bodies[0], "\"stream\":true") == NULL);
     free(r1.final_content);
     ai_runtime_context_free(&ctx1);
@@ -685,7 +687,7 @@ int main(void) {
     test_loop_stream_large_first_chunk();
     test_runtime_disable_tools_context();
     test_loop_finalize_trace_preserves_detail();
-    test_loop_effective_max_tokens_openai_workaround();
+    test_loop_effective_max_tokens_passthrough();
     test_runtime_non_stream_openai_loopback();
     printf("All runtime unit and edge tests passed!\n");
     return 0;
