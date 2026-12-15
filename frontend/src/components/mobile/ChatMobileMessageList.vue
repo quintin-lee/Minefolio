@@ -8,12 +8,7 @@
     </div>
     <PromptStarters v-if="messages.length === 0" @select="emit('quick-prompt', $event)" />
     <template v-else>
-      <div
-        v-for="(msg, idx) in messages"
-        :key="msg.id"
-        class="message-row"
-        :class="msg.role"
-      >
+      <div v-for="(msg, idx) in messages" :key="msg.id" class="message-row" :class="msg.role">
         <div v-if="msg.role === 'user' && msg.images?.length" class="mobile-user-images">
           <img
             v-for="(imgSrc, imgIdx) in msg.images"
@@ -31,9 +26,7 @@
           :memory-refs="msg.memory_refs"
           :workflow-data="msg.workflowData"
           :workflow-config="msg.workflowConfig"
-          :is-streaming="
-            isStreaming && idx === messages.length - 1 && msg.role === 'assistant'
-          "
+          :is-streaming="isStreaming && idx === messages.length - 1 && msg.role === 'assistant'"
           :enable-buffer="Boolean(enableTypewriterBuffer)"
           @action-executed="emit('action-executed', msg, $event)"
         />
@@ -53,11 +46,7 @@
             <span>{{ t('viewsMobileCore.chat.copyBtn') }}</span>
           </button>
           <button
-            v-if="
-              msg.role === 'assistant' &&
-              idx === messages.length - 1 &&
-              canRegenerate
-            "
+            v-if="msg.role === 'assistant' && idx === messages.length - 1 && canRegenerate"
             type="button"
             class="msg-action-btn"
             :aria-label="t('viewsMobileCore.chat.regenerateAria')"
@@ -160,11 +149,7 @@ watch(
 watch(
   () => props.messages,
   () => {
-    if (
-      loadMoreTrigger.value &&
-      listRef.value &&
-      typeof IntersectionObserver !== 'undefined'
-    ) {
+    if (loadMoreTrigger.value && listRef.value && typeof IntersectionObserver !== 'undefined') {
       loadMoreObserver?.disconnect()
       loadMoreObserver = new IntersectionObserver(
         (entries) => {
