@@ -401,6 +401,16 @@ mf_sse_async_send(csilk_ctx_t* c, const char* event, const char* data)
     return 1;
 }
 
+static void
+release_channel_on_end_abort(mf_sse_async_channel_t* ch)
+{
+    atomic_store_explicit(&ch->closed, true, memory_order_release);
+    pthread_mutex_lock(&s_bp_lock);
+    pthread_cond_broadcast(&s_bp_cond);
+    pthread_mutex_unlock(&s_bp_lock);
+    csilk_ctx_release_async(&ch->token);
+}
+
 void
 mf_sse_async_end(csilk_ctx_t* c)
 {
@@ -414,6 +424,7 @@ mf_sse_async_end(csilk_ctx_t* c)
 
     mf_sse_async_frame_t* frame = (mf_sse_async_frame_t*)calloc(1, sizeof(*frame));
     if (!frame) {
+        release_channel_on_end_abort(ch);
         return;
     }
 
@@ -421,6 +432,7 @@ mf_sse_async_end(csilk_ctx_t* c)
     if (!atomic_load_explicit(&s_loop_alive, memory_order_acquire)) {
         pthread_mutex_unlock(&s_dispatch_lock);
         free(frame);
+        release_channel_on_end_abort(ch);
         return;
     }
     frame->ch = ch;

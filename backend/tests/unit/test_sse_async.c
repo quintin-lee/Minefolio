@@ -90,11 +90,30 @@ test_server_bootstrap_rollbacks(void)
     printf("[PASS] test_server_bootstrap_rollbacks\n");
 }
 
+static void
+test_end_noop_when_unbound_and_stopping(void)
+{
+    int          dummy_ctx_sentinel = 1;
+    csilk_ctx_t* fake_ctx = (csilk_ctx_t*)&dummy_ctx_sentinel;
+
+    /* Unbound end calls must be safe no-ops in both stopped and running pool states */
+    mf_sse_async_end(NULL);
+    mf_sse_async_end(fake_ctx);
+
+    assert(mf_sse_async_pool_init(2) == 0);
+    mf_sse_async_request_stop();
+    mf_sse_async_end(fake_ctx);
+    mf_sse_async_pool_shutdown();
+    assert(!mf_sse_async_is_available());
+    printf("[PASS] test_end_noop_when_unbound_and_stopping\n");
+}
+
 int
 main(void)
 {
     test_uninitialized_and_lifecycle_cycles();
     test_server_bootstrap_rollbacks();
+    test_end_noop_when_unbound_and_stopping();
     printf("All sse_async & server_bootstrap tests passed!\n");
     return 0;
 }
