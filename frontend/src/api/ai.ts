@@ -99,8 +99,12 @@ export interface AiProviderConfig {
   name: string
   /** API 基础服务地址 (Base URL) */
   base_url: string
-  /** 协议驱动类型（留空时由后端按 id / base_url 自动识别） */
-  driver?: Exclude<AiProviderDriver, 'auto'> | ''
+  /**
+   * 协议驱动类型：请求体中字段缺失时由后端继承旧值；
+   * 显式 "auto" 为重置契约（清空旧驱动，按 provider id / base_url 重新推断）；
+   * 显式 "" 同样清空驱动
+   */
+  driver?: AiProviderDriver
   /** 明文 API Key (仅前端提交时携带) */
   api_key?: string
   /** 加密存储的 API Key (后端返回脱敏或加密后的值) */

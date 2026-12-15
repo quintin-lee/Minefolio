@@ -43,6 +43,10 @@ ai_provider_normalize_driver(const char* driver)
     if (strcasecmp(driver, "ollama") == 0) {
         return "ollama";
     }
+    if (strcasecmp(driver, "auto") == 0) {
+        /* 显式“自动”：按 provider id / base_url 推断，等效清空旧驱动值 */
+        return "auto";
+    }
     return NULL;
 }
 
@@ -73,9 +77,10 @@ ai_model_resolve_driver_ex(const char* explicit_driver,
                            const char* base_url)
 {
     const char* norm = ai_provider_normalize_driver(explicit_driver);
-    if (norm) {
+    if (norm && strcmp(norm, "auto") != 0) {
         return norm;
     }
+    /* norm==NULL（字段缺失）或 "auto" 均走推断 */
     return ai_model_resolve_driver(provider_id, base_url);
 }
 

@@ -97,7 +97,7 @@
             <el-form-item label="凭据引用名 (Secret Ref, 可选)">
               <el-input
                 v-model="form.secret_ref"
-                placeholder="例如: OPENAI_API_KEY (存放在 Secret 仓库中)"
+                placeholder="例如: MCP_SECRET_OPENAI_KEY (存放在 Secret 仓库中)"
               />
             </el-form-item>
           </template>

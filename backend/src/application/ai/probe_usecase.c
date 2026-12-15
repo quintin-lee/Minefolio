@@ -91,7 +91,12 @@ ai_usecase_test_connection(const csilk_json_t*  body,
 
     const char* req_drv = csilk_json_get_string(body, "driver");
     const ai_provider_t* old_drv_p = ai_config_find_provider(cfg, id);
-    const char* eff_drv = (req_drv && req_drv[0]) ? req_drv : (old_drv_p ? old_drv_p->driver : NULL);
+    /* driver 显式 "auto" 为重置契约：丢弃已存储驱动，仅按 provider id / base_url 推断 */
+    const bool req_drv_reset = (req_drv && req_drv[0] && strcmp(req_drv, "auto") == 0);
+    const char* eff_drv =
+        (req_drv && req_drv[0] && !req_drv_reset)
+            ? req_drv
+            : (req_drv_reset ? NULL : (old_drv_p ? old_drv_p->driver : NULL));
     const char* dname = ai_model_resolve_driver_ex(eff_drv, id, base_url);
     /* 若请求未提供 base_url，则复用已保存的 provider base_url；需对其做与请求 base_url 相同的校验 */
     const char* eff_base_url = (base_url && base_url[0]) ? base_url : NULL;
@@ -235,7 +240,12 @@ ai_usecase_fetch_models(const csilk_json_t*  body,
 
     const char* req_drv = csilk_json_get_string(body, "driver");
     const ai_provider_t* old_drv_p = ai_config_find_provider(cfg, id);
-    const char* eff_drv = (req_drv && req_drv[0]) ? req_drv : (old_drv_p ? old_drv_p->driver : NULL);
+    /* driver 显式 "auto" 为重置契约：丢弃已存储驱动，仅按 provider id / base_url 推断 */
+    const bool req_drv_reset = (req_drv && req_drv[0] && strcmp(req_drv, "auto") == 0);
+    const char* eff_drv =
+        (req_drv && req_drv[0] && !req_drv_reset)
+            ? req_drv
+            : (req_drv_reset ? NULL : (old_drv_p ? old_drv_p->driver : NULL));
     const char* dname = ai_model_resolve_driver_ex(eff_drv, id, base_url);
     bool        is_anthropic = (strcmp(dname, "anthropic") == 0);
 

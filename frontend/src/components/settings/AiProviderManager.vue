@@ -407,7 +407,7 @@ async function handleTestConnection(index: number) {
     const res = await testAiConnection({
       id: p.id,
       base_url: p.base_url,
-      driver: p.driver !== 'auto' ? p.driver : undefined,
+      driver: p.driver,
       api_key_enc,
       model: p.modelsStr.split(',')[0]?.trim() || undefined,
     })
@@ -440,7 +440,7 @@ async function handleFetchModels(index: number) {
     const models = await fetchAiModels({
       id: p.id,
       base_url: p.base_url,
-      driver: p.driver !== 'auto' ? p.driver : undefined,
+      driver: p.driver,
       api_key_enc,
     })
     if (models && models.length > 0) {
@@ -491,7 +491,7 @@ async function saveAiSettings() {
           id: p.id,
           name: p.name,
           base_url: p.base_url,
-          driver: p.driver && p.driver !== 'auto' ? p.driver : undefined,
+          driver: p.driver,
           api_key_enc,
           api_key: api_key_enc,
           models: p.modelsStr

@@ -233,29 +233,50 @@ ai_usecase_settings_update_locked(void* pool, const csilk_json_t* body, ai_useca
                         new_provs[i].api_key[_copy_len] = '\0';
                     }
                 }
+                /* 区分“字段缺失”(JSON 中无 driver 键) 与“显式值"(包括空串/"auto"/已知驱动)
+                 * - 缺失：继承旧驱动（避免前端表单未提交时误覆盖）
+                 * - 显式 ""或 "auto"：清空，运行时按 provider id / base_url 重新推断
+                 * - 显式已知驱动 (openai/anthropic/ollama)：存储规范化值
+                 * - 显式未知驱动：报错拒绝 */
+                const csilk_json_t* drv_field = csilk_json_get(p, "driver");
                 const char* in_drv = csilk_json_get_string(p, "driver");
-                if (in_drv && in_drv[0]) {
-                    const char* norm_drv = ai_provider_normalize_driver(in_drv);
-                    if (!norm_drv) {
-                        for (int k_i = 0; k_i <= i; k_i++) {
-                            explicit_bzero(new_provs[k_i].api_key, sizeof(new_provs[k_i].api_key));
-                            if (new_provs[k_i].models) {
-                                for (int m_j = 0; new_provs[k_i].models[m_j]; m_j++) {
-                                    free(new_provs[k_i].models[m_j]);
+                if (drv_field && csilk_json_is_string(drv_field)) {
+                    /* 显式携带 driver 字段（含空串） */
+                    if (in_drv && in_drv[0]) {
+                        const char* norm_drv = ai_provider_normalize_driver(in_drv);
+                        if (!norm_drv) {
+                            for (int k_i = 0; k_i <= i; k_i++) {
+                                explicit_bzero(new_provs[k_i].api_key, sizeof(new_provs[k_i].api_key));
+                                if (new_provs[k_i].models) {
+                                    for (int m_j = 0; new_provs[k_i].models[m_j]; m_j++) {
+                                        free(new_provs[k_i].models[m_j]);
+                                    }
+                                    free(new_provs[k_i].models);
                                 }
-                                free(new_provs[k_i].models);
                             }
+                            free(new_provs);
+                            ai_config_free(&cfg);
+                            out_res->code = 1002;
+                            snprintf(out_res->message,
+                                     sizeof(out_res->message),
+                                     "不支持的 AI 驱动类型");
+                            return -1;
                         }
-                        free(new_provs);
-                        ai_config_free(&cfg);
-                        out_res->code = 1002;
-                        snprintf(out_res->message,
-                                 sizeof(out_res->message),
-                                 "不支持的 AI 驱动类型");
-                        return -1;
+                        if (strcmp(norm_drv, "auto") == 0) {
+                            /* 显式 "auto"：清空旧驱动值 */
+                            new_provs[i].driver[0] = '\0';
+                        } else {
+                            snprintf(new_provs[i].driver,
+                                     sizeof(new_provs[i].driver),
+                                     "%s",
+                                     norm_drv);
+                        }
+                    } else {
+                        /* 显式空串：清空旧驱动值 */
+                        new_provs[i].driver[0] = '\0';
                     }
-                    snprintf(new_provs[i].driver, sizeof(new_provs[i].driver), "%s", norm_drv);
                 } else {
+                    /* 字段缺失：继承旧驱动 */
                     ai_provider_t* old_drv_p = ai_config_find_provider(&cfg, pid);
                     if (old_drv_p && old_drv_p->driver[0]) {
                         snprintf(new_provs[i].driver,

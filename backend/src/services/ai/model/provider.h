@@ -14,8 +14,9 @@ extern "C" {
 const ai_provider_t* ai_model_find_provider(const ai_config_t* cfg, const char* provider_id);
 
 /**
- * @brief 规范化并校验显式 AI 驱动名称 ("openai" / "anthropic" / "ollama")
- * @return 规范化后的静态字符串指针；若为 NULL/空串或未知值则返回 NULL
+ * @brief 规范化并校验显式 AI 驱动名称 ("openai" / "anthropic" / "ollama" / "auto")
+ * @return 规范化后的静态字符串指针；"auto" 表示清空旧值、按 provider id / base_url
+ *         重新推断；NULL/空串或未知值则返回 NULL
  */
 const char* ai_provider_normalize_driver(const char* driver);
 
@@ -25,7 +26,7 @@ const char* ai_provider_normalize_driver(const char* driver);
 const char* ai_model_resolve_driver(const char* provider_id, const char* base_url);
 
 /**
- * @brief 优先使用显式驱动声明，否则回退至 provider_id/base_url 推断
+ * @brief 优先使用显式驱动声明（"auto" 等效缺失），否则回退至 provider_id/base_url 推断
  */
 const char* ai_model_resolve_driver_ex(const char* explicit_driver,
                                        const char* provider_id,
