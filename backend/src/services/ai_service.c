@@ -245,7 +245,6 @@ ai_chat_handler(csilk_ctx_t* c)
 
     /* 获取 AI 配置快照引用（整个 handler 期间持有，热重载不会使 prov/cfg 指针悬空） */
     ai_config_t* cfg = ai_config_acquire();
-    csilk_ai_t*  snap_ai = ai_snapshot_ai_instance(cfg);
 
     if (!effective_content) {
         csilk_json_free(body);
@@ -254,7 +253,7 @@ ai_chat_handler(csilk_ctx_t* c)
         return;
     }
 
-    if (!snap_ai) {
+    if (!cfg || cfg->provider_count <= 0) {
         csilk_json_free(body);
         respond_error(c, 500, "AI 服务未配置，请先在设置中配置供应商");
         ai_config_release(cfg);
@@ -299,6 +298,15 @@ ai_chat_handler(csilk_ctx_t* c)
     if (!prov) {
         csilk_json_free(body);
         respond_error(c, 500, "未找到可用 AI 供应商");
+        ai_config_release(cfg);
+        return;
+    }
+    char key_chk[512] = {0};
+    bool has_key = (ai_provider_resolve_api_key(prov, key_chk, sizeof(key_chk)) == 0);
+    explicit_bzero(key_chk, sizeof(key_chk));
+    if (!has_key && strcmp(ai_provider_resolve_driver(prov), "ollama") != 0) {
+        csilk_json_free(body);
+        respond_error(c, 500, "AI 服务未配置，请先在设置中配置供应商");
         ai_config_release(cfg);
         return;
     }

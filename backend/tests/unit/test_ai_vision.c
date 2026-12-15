@@ -1,4 +1,6 @@
 #include "services/ai/model/vision.h"
+#include "services/ai/model/provider.h"
+#include "config/secret.h"
 #include "csilk/csilk.h"
 #include <assert.h>
 #include <stdio.h>
@@ -193,11 +195,21 @@ test_analyze_guardrails_no_network(void)
     assert(ai_vision_analyze_images(&prov, "gpt-4o", NULL, urls, 1, AI_PRIVACY_FULL, &res) != 0);
     assert(strstr(res.error, "API Key") != NULL);
 
-    /* Non-ollama loopback URL blocked by SSRF guard */
+    /* Non-ollama loopback URL blocked by SSRF guard by default */
     snprintf(prov.api_key, sizeof(prov.api_key), "sk-test-key");
-    snprintf(prov.base_url, sizeof(prov.base_url), "http://127.0.0.1:18080/v1");
+    snprintf(prov.base_url, sizeof(prov.base_url), "http://127.0.0.1:59998/v1");
+    config_secret_set_test_mode(true);
+    config_secret_set_test_override("MINEFOLIO_AI_ALLOW_LOCAL", NULL);
+    assert(!ai_provider_allow_local("openai"));
     assert(ai_vision_analyze_images(&prov, "gpt-4o", NULL, urls, 1, AI_PRIVACY_FULL, &res) != 0);
     assert(strstr(res.error, "SSRF") != NULL);
+
+    /* With MINEFOLIO_AI_ALLOW_LOCAL=1, openai driver local URL passes SSRF check */
+    config_secret_set_test_override("MINEFOLIO_AI_ALLOW_LOCAL", "1");
+    assert(ai_provider_allow_local("openai"));
+    assert(ai_vision_analyze_images(&prov, "gpt-4o", NULL, urls, 1, AI_PRIVACY_FULL, &res) != 0);
+    assert(strstr(res.error, "SSRF") == NULL);
+    config_secret_set_test_override("MINEFOLIO_AI_ALLOW_LOCAL", NULL);
 
     /* Even ollama blocks cloud metadata 169.254.169.254 */
     snprintf(prov.id, sizeof(prov.id), "ollama");

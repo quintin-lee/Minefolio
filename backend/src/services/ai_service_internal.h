@@ -2,6 +2,7 @@
 
 #include "services/ai_service.h"
 #include "services/ai_tools.h"
+#include "services/ai/model/provider.h"
 #include "services/ai/model/vision.h"
 #include "services/ai/runtime/runtime.h"
 #include "services/ai/runtime/page_context.h"

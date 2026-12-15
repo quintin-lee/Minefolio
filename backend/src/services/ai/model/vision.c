@@ -393,8 +393,12 @@ ai_vision_analyze_images(const ai_provider_t* prov,
     build_vision_endpoint_url(prov, driver, url, sizeof(url));
 
     char resolve_entry[320] = {0};
-    if (mf_http_validate_and_resolve_url(
-            url, sizeof(url), is_ollama, false, resolve_entry, sizeof(resolve_entry)) != 0) {
+    if (mf_http_validate_and_resolve_url(url,
+                                         sizeof(url),
+                                         ai_provider_allow_local(driver),
+                                         false,
+                                         resolve_entry,
+                                         sizeof(resolve_entry)) != 0) {
         explicit_bzero(resolved_key, sizeof(resolved_key));
         snprintf(out_res->error,
                  sizeof(out_res->error),
