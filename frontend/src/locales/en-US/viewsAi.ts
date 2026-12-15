@@ -153,6 +153,7 @@ export const enUSViewsAi = {
       deleteSuccess: 'Market Pulse report deleted',
       deleteFailed: 'Failed to delete report',
       generatedReady: 'AI analysis report is ready',
+      generatedFailed: 'AI analysis report generation failed',
     },
     skills: {
       subtitle:

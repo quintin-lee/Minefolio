@@ -89,7 +89,10 @@
                   msg.error || '',
                   msg.usage?.total_tokens ?? -1,
                   extractedSegmentIdMap[msg.id]?.join(',') || '',
-                  idx === chat.messages.length - 1 ? followUpSuggestions.join('|') : '',
+                  idx === chat.messages.length - 1
+                    ? followUpSuggestions.map((s) => s.text).join('|')
+                    : '',
+                  msg.memory_refs?.length ?? 0,
                   chat.enableTypewriterBuffer ? 1 : 0,
                 ]"
                 class="message-row"

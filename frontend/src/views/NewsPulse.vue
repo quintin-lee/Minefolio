@@ -439,6 +439,8 @@ function startPolling() {
   if (pollTimer) return
   let pollCount = 0
   let pollInFlight = false
+  /* 绑定触发时的账本键: 轮询窗口内切账本后旧账本的生成结果不再提示 (防竞态) */
+  const triggerLedgerKey = currentLedgerKey()
   pollTimer = setInterval(async () => {
     if (isUnmounted) {
       stopPolling()
@@ -454,7 +456,7 @@ function startPolling() {
     try {
       /* 轻量轮询: page_size=1 只探顶部一条, 不拉全量正文 */
       const res = await listNewsReports(1, 1)
-      if (isUnmounted) {
+      if (isUnmounted || currentLedgerKey() !== triggerLedgerKey) {
         stopPolling()
         return
       }
@@ -462,7 +464,11 @@ function startPolling() {
         stopPolling()
         await loadReports()
         if (!isUnmounted) {
-          ElMessage.success(t('viewsAi.newsPulse.generatedReady'))
+          if (res.list[0].status === 'done') {
+            ElMessage.success(t('viewsAi.newsPulse.generatedReady'))
+          } else {
+            ElMessage.error(t('viewsAi.newsPulse.generatedFailed'))
+          }
         }
       }
     } catch {

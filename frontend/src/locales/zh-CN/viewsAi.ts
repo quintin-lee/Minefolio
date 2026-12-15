@@ -150,6 +150,7 @@ export const zhCNViewsAi = {
       deleteSuccess: '市场脉搏报告已删除',
       deleteFailed: '删除报告失败',
       generatedReady: 'AI 分析报告已生成完毕',
+      generatedFailed: 'AI 分析报告生成失败',
     },
     skills: {
       subtitle:
