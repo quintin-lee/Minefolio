@@ -80,7 +80,7 @@ async function handleRename(s: { id: number; title?: string }) {
     )
     const title = res.value?.trim()
     if (title) {
-      emit('rename', s)
+      emit('rename', { id: s.id, title })
     }
   } catch {
     /* cancelled */
