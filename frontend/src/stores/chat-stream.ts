@@ -105,7 +105,10 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
     }
   }
 
-  function adoptServerMessageId(targetMsg: AiMessage, chunk: ChatStreamChunk | WorkflowStreamChunk) {
+  function adoptServerMessageId(
+    targetMsg: AiMessage,
+    chunk: ChatStreamChunk | WorkflowStreamChunk,
+  ) {
     if (chunk.type !== 'user_message_id' && chunk.type !== 'assistant_message_id') return
     const targetRole = chunk.type === 'user_message_id' ? 'user' : 'assistant'
     const serverId = Number(chunk.id)
@@ -126,7 +129,7 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
     if (chunk.type === 'user_message_id' || chunk.type === 'assistant_message_id') {
       /* user_message_id 绑定发起本次流的用户消息 (ownerMsg, 由 sendMessage/editAndResend 捕获); */
       /* assistant_message_id 绑定目标消息自身, 二者均不反扫消息列表 */
-      const owner = chunk.type === 'user_message_id' ? ownerMsg ?? targetMsg : targetMsg
+      const owner = chunk.type === 'user_message_id' ? (ownerMsg ?? targetMsg) : targetMsg
       adoptServerMessageId(owner, chunk)
       return true
     }
