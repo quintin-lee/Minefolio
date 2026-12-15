@@ -184,6 +184,11 @@ check "非管理员可读 AI 元数据（聊天/OCR 依赖）code=0" "0" "$NON_A
 AI_SETTINGS_3=$(curl -s -H "$AUTH" "$BASE/settings/ai")
 check "非管理员被拒后配置未被篡改" "30" "$(echo "$AI_SETTINGS_3" | jq -r '.data.context_size | floor')"
 
+# 5. 清理 Case 35 写入的假外部 AI Provider，避免后续工作流集成测试请求公网 apihub.agnes-ai.com 导致 LLM 报错终止
+AI_RESET_RES=$(curl -s -X PUT -H "$AUTH" -H "Content-Type: application/json" "$BASE/settings/ai" \
+  -d '{"providers":[],"default_provider":"","default_model":""}')
+check "清理测试 AI Provider 配置 code=0" "0" "$(echo "$AI_RESET_RES" | jq -r '.code | floor')"
+
 # =========================================================================
 # Case 36: AI 财务工作流 (Workflows List & Execution Engine)
 # =========================================================================

@@ -15,8 +15,14 @@ PASS=0; FAIL=0
 cleanup() {
   db_stop_server
   db_clean
+  rm -f "${AI_CFG_TMP:-}"
 }
 trap cleanup EXIT INT TERM
+
+# Isolate AI_CONFIG so PUT /api/settings/ai does not mutate repo/build config/ai.json
+AI_CFG_TMP="/tmp/mf_link_ai_$$.json"
+printf '{}' > "$AI_CFG_TMP"
+export AI_CONFIG="$AI_CFG_TMP"
 
 # Generate a random JWT secret for this test run
 export TEST_JWT_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")

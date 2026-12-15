@@ -12,6 +12,7 @@ WF_HS_RUN=$(curl -s -N -H "$AUTH" -H "Content-Type: application/json" \
 WF_HS_HAS_DATA=$(echo "$WF_HS_RUN" | grep -c "健康分" || true)
 test "$WF_HS_HAS_DATA" -ge 1 && HS_PASS="1" || HS_PASS="0"
 check "财务健康分工作流提取真实数据并产出健康分" "1" "$HS_PASS"
+check "财务健康分工作流 SSE 包含 workflow_complete 事件" "1" "$(echo "$WF_HS_RUN" | grep -c "event: workflow_complete" || true)"
 
 # 2. 运行应急备用金工作流
 WF_EF_RUN=$(curl -s -N -H "$AUTH" -H "Content-Type: application/json" \
@@ -21,6 +22,7 @@ WF_EF_RUN=$(curl -s -N -H "$AUTH" -H "Content-Type: application/json" \
 WF_EF_HAS_DATA=$(echo "$WF_EF_RUN" | grep -c "流动现金" || true)
 test "$WF_EF_HAS_DATA" -ge 1 && EF_PASS="1" || EF_PASS="0"
 check "应急备用金工作流提取真实流动现金与月均支出" "1" "$EF_PASS"
+check "应急备用金工作流 SSE 包含 workflow_complete 事件" "1" "$(echo "$WF_EF_RUN" | grep -c "event: workflow_complete" || true)"
 
 # 3. 运行账单日历工作流
 WF_BC_RUN=$(curl -s -N -H "$AUTH" -H "Content-Type: application/json" \
@@ -30,6 +32,7 @@ WF_BC_RUN=$(curl -s -N -H "$AUTH" -H "Content-Type: application/json" \
 WF_BC_HAS_DATA=$(echo "$WF_BC_RUN" | grep -c "账单" || true)
 test "$WF_BC_HAS_DATA" -ge 1 && BC_PASS="1" || BC_PASS="0"
 check "账单日历工作流提取真实排期与负债账单" "1" "$BC_PASS"
+check "账单日历工作流 SSE 包含 workflow_complete 事件" "1" "$(echo "$WF_BC_RUN" | grep -c "event: workflow_complete" || true)"
 
 # =========================================================================
 # Case 38: Ledger Engine 事件溯源状态重建接口验证 (Single & Portfolio Rebuild)
