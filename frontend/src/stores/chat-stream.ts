@@ -64,6 +64,8 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
   let activeAbortController: AbortController | null = null
   /** 当前活动的打字机写入器 */
   let activeWriter: SmoothStreamWriter | null = null
+  /** stageWorkflow 在途标记: ensureNewSession 的 await 窗口内防止二次入队重复卡片 */
+  let stagingInFlight = false
 
   function abortCurrentStream(resetStreaming = true) {
     if (activeAbortController) {
@@ -103,18 +105,15 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
     }
   }
 
-  function adoptServerMessageId(chunk: ChatStreamChunk | WorkflowStreamChunk) {
+  function adoptServerMessageId(targetMsg: AiMessage, chunk: ChatStreamChunk | WorkflowStreamChunk) {
     if (chunk.type !== 'user_message_id' && chunk.type !== 'assistant_message_id') return
     const targetRole = chunk.type === 'user_message_id' ? 'user' : 'assistant'
     const serverId = Number(chunk.id)
     if (!serverId) return
-    for (let i = ctx.messages.value.length - 1; i >= 0; i--) {
-      const m = ctx.messages.value[i]!
-      if (m.role === targetRole) {
-        m.server_id = serverId
-        return
-      }
-    }
+    /* 仅回填本次流携带的目标消息自身: 消息引用即本次流占位符, 不反扫 ctx.messages,
+       避免会话切换/历史前置加载后新消息 ID 被错绑到同角色的其他消息上 */
+    if (targetMsg.role !== targetRole) return
+    targetMsg.server_id = serverId
   }
 
   function applyCommonAiChunk(
@@ -122,9 +121,13 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
     targetMsg: AiMessage,
     writer: SmoothStreamWriter,
     errFallback: string,
+    ownerMsg?: AiMessage,
   ): boolean {
     if (chunk.type === 'user_message_id' || chunk.type === 'assistant_message_id') {
-      adoptServerMessageId(chunk)
+      /* user_message_id 绑定发起本次流的用户消息 (ownerMsg, 由 sendMessage/editAndResend 捕获); */
+      /* assistant_message_id 绑定目标消息自身, 二者均不反扫消息列表 */
+      const owner = chunk.type === 'user_message_id' ? ownerMsg ?? targetMsg : targetMsg
+      adoptServerMessageId(owner, chunk)
       return true
     }
     if (chunk.type === 'memory_context') {
@@ -199,6 +202,7 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
     assistantMsg: AiMessage,
     streamFactory: (signal: AbortSignal) => AsyncIterable<ChatStreamChunk>,
     onComplete?: () => Promise<void>,
+    ownerMsg?: AiMessage,
   ) {
     abortCurrentStream(false)
     activeAbortController = new AbortController()
@@ -211,9 +215,14 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
 
     try {
       for await (const chunk of streamFactory(signal)) {
-        applyCommonAiChunk(chunk, assistantMsg, writer, '请求失败')
+        /* 传 ownerMsg: user_message_id 绑定发起本次流的用户消息而非 assistant 占位符 */
+        applyCommonAiChunk(chunk, assistantMsg, writer, '请求失败', ownerMsg)
       }
       await writer.finish()
+      if (signal.aborted || activeAbortController !== myCtrl) {
+        /* 本流已被中止或被新流顶替: 不再执行 onComplete, 避免取消的流误触发会话标题等副作用 */
+        return
+      }
       if (onComplete) {
         await onComplete()
       }
@@ -225,8 +234,10 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
     } finally {
       if (activeWriter === writer) activeWriter = null
       writer.flushNow()
-      ctx.enableTypewriterBuffer.value = false
       if (activeAbortController === myCtrl) {
+        /* 仅本控制器仍为当前流时才关闭打字机缓冲: 会话已切走/新流接管时,
+           打字机开关归新流的 consume* 所有, 防止取消/切会话误关新流的缓冲 */
+        ctx.enableTypewriterBuffer.value = false
         ctx.isStreaming.value = false
         activeAbortController = null
       }
@@ -269,24 +280,28 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
       activeLedgerId = null
     }
     const targetImages = target.images && target.images.length > 0 ? target.images : undefined
-    await consumeChatStream(assistantMsg, (signal) =>
-      chatStream(
-        {
-          session_id: ctx.currentSessionId.value ?? undefined,
-          content: trimmed,
-          model: ctx.currentModel.value,
-          provider: ctx.currentProvider.value,
-          enable_thinking: ctx.enableThinking.value,
-          privacy_mode: ctx.effectivePrivacyMode.value,
-          truncate_from_id:
-            typeof target.server_id === 'number' && target.server_id > 0
-              ? target.server_id
-              : undefined,
-          ...(activeLedgerId ? { ledger_id: activeLedgerId } : {}),
-          ...(targetImages ? { images: targetImages } : {}),
-        },
-        signal,
-      ),
+    await consumeChatStream(
+      assistantMsg,
+      (signal) =>
+        chatStream(
+          {
+            session_id: ctx.currentSessionId.value ?? undefined,
+            content: trimmed,
+            model: ctx.currentModel.value,
+            provider: ctx.currentProvider.value,
+            enable_thinking: ctx.enableThinking.value,
+            privacy_mode: ctx.effectivePrivacyMode.value,
+            truncate_from_id:
+              typeof target.server_id === 'number' && target.server_id > 0
+                ? target.server_id
+                : undefined,
+            ...(activeLedgerId ? { ledger_id: activeLedgerId } : {}),
+            ...(targetImages ? { images: targetImages } : {}),
+          },
+          signal,
+        ),
+      undefined,
+      target,
     )
   }
 
@@ -315,21 +330,25 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
       activeLedgerId = null
     }
     const userImages = userMsg.images && userMsg.images.length > 0 ? userMsg.images : undefined
-    await consumeChatStream(assistantMsg, (signal) =>
-      chatStream(
-        {
-          session_id: ctx.currentSessionId.value ?? undefined,
-          content: userMsg.content,
-          model: ctx.currentModel.value,
-          provider: ctx.currentProvider.value,
-          regenerate: true,
-          enable_thinking: ctx.enableThinking.value,
-          privacy_mode: ctx.effectivePrivacyMode.value,
-          ...(activeLedgerId ? { ledger_id: activeLedgerId } : {}),
-          ...(userImages ? { images: userImages } : {}),
-        },
-        signal,
-      ),
+    await consumeChatStream(
+      assistantMsg,
+      (signal) =>
+        chatStream(
+          {
+            session_id: ctx.currentSessionId.value ?? undefined,
+            content: userMsg.content,
+            model: ctx.currentModel.value,
+            provider: ctx.currentProvider.value,
+            regenerate: true,
+            enable_thinking: ctx.enableThinking.value,
+            privacy_mode: ctx.effectivePrivacyMode.value,
+            ...(activeLedgerId ? { ledger_id: activeLedgerId } : {}),
+            ...(userImages ? { images: userImages } : {}),
+          },
+          signal,
+        ),
+      undefined,
+      userMsg,
     )
   }
 
@@ -395,6 +414,7 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
           signal,
         ),
       () => refreshSessionTitle(originSessionId),
+      userMsg,
     )
   }
 
@@ -434,6 +454,7 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
     wfState: WorkflowRunState,
     originSessionId: number | null,
     streamFactory: (signal: AbortSignal) => AsyncIterable<WorkflowStreamChunk>,
+    ownerMsg?: AiMessage,
   ) {
     abortCurrentStream(false)
     activeAbortController = new AbortController()
@@ -446,10 +467,13 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
 
     try {
       for await (const chunk of streamFactory(signal)) {
+        /* 循环内每帧检查控制器身份与中止信号: 本流被 abortCurrentStream/新流顶替后,
+           继续消费残留帧会把取消的工作流误标 completed */
+        if (signal.aborted || activeAbortController !== myCtrl) break
         if (chunk.type === 'error') {
           wfState.status = 'error'
         }
-        if (applyCommonAiChunk(chunk, activeMsg, writer, '工作流执行失败')) {
+        if (applyCommonAiChunk(chunk, activeMsg, writer, '工作流执行失败', ownerMsg)) {
           continue
         }
         if (chunk.type === 'workflow_start') {
@@ -517,6 +541,10 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
         }
       }
       await writer.finish()
+      if (signal.aborted || activeAbortController !== myCtrl) {
+        /* 本流已被中止或顶替: 不将残留 running 标记为 completed, 交由 finally 归 cancelled */
+        return
+      }
       if (wfState.status === 'running') {
         wfState.status = 'completed'
         wfState.steps.forEach((st) => {
@@ -540,8 +568,9 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
       if (wfState.status === 'running') {
         wfState.status = 'cancelled'
       }
-      ctx.enableTypewriterBuffer.value = false
       if (activeAbortController === myCtrl) {
+        /* 仅本控制器仍为当前流时才关闭打字机缓冲, 避免取消/切会话误关新流缓冲 */
+        ctx.enableTypewriterBuffer.value = false
         ctx.isStreaming.value = false
         activeAbortController = null
       }
@@ -587,25 +616,36 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
     const activeMsg = ctx.messages.value[ctx.messages.value.length - 1]!
     const originSessionId = ctx.currentSessionId.value
 
-    await consumeWorkflowStream(activeMsg, wfState, originSessionId, (signal) =>
-      runWorkflowStream(
-        {
-          workflow_id: workflowId,
-          session_id: originSessionId ?? undefined,
-          content: userMsg.content,
-          params,
-          privacy_mode: ctx.effectivePrivacyMode.value,
-        },
-        signal,
-      ),
+    await consumeWorkflowStream(
+      activeMsg,
+      wfState,
+      originSessionId,
+      (signal) =>
+        runWorkflowStream(
+          {
+            workflow_id: workflowId,
+            session_id: originSessionId ?? undefined,
+            content: userMsg.content,
+            params,
+            privacy_mode: ctx.effectivePrivacyMode.value,
+          },
+          signal,
+        ),
+      userMsg,
     )
   }
 
   async function stageWorkflow(workflowId: string, initialParams?: Record<string, unknown>) {
-    if (ctx.isStreaming.value) return
+    if (ctx.isStreaming.value || stagingInFlight) return
     const targetWf = ctx.workflows.value.find((w) => w.id === workflowId)
     if (!targetWf) return
-    if (!ctx.currentSessionId.value && !(await ctx.ensureNewSession())) return
+    /* 防重入锁: ensureNewSession 的 await 窗口内同步的第二次调用不得再入队重复卡片 */
+    stagingInFlight = true
+    try {
+      if (!ctx.currentSessionId.value && !(await ctx.ensureNewSession())) return
+    } finally {
+      stagingInFlight = false
+    }
 
     const configMsg: AiMessage = reactive({
       id: Date.now(),
@@ -640,15 +680,16 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
 
     const userPrompt = `🪄 启动工作流：【${wfTitle}】`
     const msgIdx = ctx.messages.value.indexOf(msg)
+    let stagedUserMsg: AiMessage | undefined
     if (msgIdx >= 0) {
-      const userMsg: AiMessage = {
+      stagedUserMsg = {
         id: Date.now(),
         session_id: ctx.currentSessionId.value!,
         role: 'user',
         content: userPrompt,
         created_at: new Date().toISOString(),
       }
-      ctx.messages.value.splice(msgIdx, 0, userMsg)
+      ctx.messages.value.splice(msgIdx, 0, stagedUserMsg)
     }
 
     const wfState = createWorkflowState(workflowId, wfTitle, targetWf)
@@ -657,17 +698,22 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
     ctx.activeWorkflow.value = wfState
     const originSessionId = ctx.currentSessionId.value
 
-    await consumeWorkflowStream(msg, wfState, originSessionId, (signal) =>
-      runWorkflowStream(
-        {
-          workflow_id: workflowId,
-          session_id: originSessionId ?? undefined,
-          content: userPrompt,
-          params,
-          privacy_mode: ctx.effectivePrivacyMode.value,
-        },
-        signal,
-      ),
+    await consumeWorkflowStream(
+      msg,
+      wfState,
+      originSessionId,
+      (signal) =>
+        runWorkflowStream(
+          {
+            workflow_id: workflowId,
+            session_id: originSessionId ?? undefined,
+            content: userPrompt,
+            params,
+            privacy_mode: ctx.effectivePrivacyMode.value,
+          },
+          signal,
+        ),
+      stagedUserMsg,
     )
   }
 
