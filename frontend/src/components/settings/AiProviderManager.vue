@@ -63,6 +63,14 @@
               :placeholder="t('settings.aiBaseUrlPlaceholder')"
             />
           </el-form-item>
+          <el-form-item :label="t('settings.aiDriver')">
+            <el-select v-model="provider.driver" style="width: 100%">
+              <el-option :label="t('settings.aiDriverAuto')" value="auto" />
+              <el-option :label="t('settings.aiDriverOpenai')" value="openai" />
+              <el-option :label="t('settings.aiDriverAnthropic')" value="anthropic" />
+              <el-option :label="t('settings.aiDriverOllama')" value="ollama" />
+            </el-select>
+          </el-form-item>
           <el-form-item :label="t('settings.aiApiKey')">
             <el-input
               v-model="provider.api_key"
@@ -221,7 +229,13 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import { Edit, Delete, Plus } from '@element-plus/icons-vue'
 import { getSettings, updateSettings, testAiConnection, fetchAiModels } from '@/api/ai'
-import type { AiPrivacyMode, AiSettings, AiTestConnectionResult, AiVectorSettings } from '@/api/ai'
+import type {
+  AiPrivacyMode,
+  AiProviderDriver,
+  AiSettings,
+  AiTestConnectionResult,
+  AiVectorSettings,
+} from '@/api/ai'
 import AiVectorSettingsSection from '@/components/settings/AiVectorSettingsSection.vue'
 import { useChatStore } from '@/stores/chat'
 import { encryptText } from '@/utils/crypto'
@@ -235,6 +249,7 @@ interface ProviderItem {
   id: string
   name: string
   base_url: string
+  driver: AiProviderDriver
   api_key?: string
   has_api_key?: boolean
   modelsStr: string
@@ -321,6 +336,7 @@ async function loadAiSettings() {
         id: p.id || '',
         name: p.name || p.id || '',
         base_url: p.base_url || '',
+        driver: (p.driver as AiProviderDriver) || 'auto',
         api_key: '',
         has_api_key: !!p.has_api_key,
         modelsStr: Array.isArray(p.models) ? p.models.join(', ') : '',
@@ -356,6 +372,7 @@ function addProvider() {
     id: '',
     name: '',
     base_url: '',
+    driver: 'auto',
     api_key: '',
     modelsStr: '',
   })
@@ -390,6 +407,7 @@ async function handleTestConnection(index: number) {
     const res = await testAiConnection({
       id: p.id,
       base_url: p.base_url,
+      driver: p.driver !== 'auto' ? p.driver : undefined,
       api_key_enc,
       model: p.modelsStr.split(',')[0]?.trim() || undefined,
     })
@@ -422,6 +440,7 @@ async function handleFetchModels(index: number) {
     const models = await fetchAiModels({
       id: p.id,
       base_url: p.base_url,
+      driver: p.driver !== 'auto' ? p.driver : undefined,
       api_key_enc,
     })
     if (models && models.length > 0) {
@@ -472,6 +491,7 @@ async function saveAiSettings() {
           id: p.id,
           name: p.name,
           base_url: p.base_url,
+          driver: p.driver && p.driver !== 'auto' ? p.driver : undefined,
           api_key_enc,
           api_key: api_key_enc,
           models: p.modelsStr

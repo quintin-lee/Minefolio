@@ -90,6 +90,8 @@ export interface AiMessage {
 /**
  * AI 提供商配置项
  */
+export type AiProviderDriver = 'auto' | 'openai' | 'anthropic' | 'ollama'
+
 export interface AiProviderConfig {
   /** 提供商标识 (如 'openai', 'anthropic', 'custom' 等) */
   id: string
@@ -97,6 +99,8 @@ export interface AiProviderConfig {
   name: string
   /** API 基础服务地址 (Base URL) */
   base_url: string
+  /** 协议驱动类型（留空时由后端按 id / base_url 自动识别） */
+  driver?: Exclude<AiProviderDriver, 'auto'> | ''
   /** 明文 API Key (仅前端提交时携带) */
   api_key?: string
   /** 加密存储的 API Key (后端返回脱敏或加密后的值) */
@@ -566,6 +570,7 @@ export interface AiTestConnectionResult {
 export async function testAiConnection(data: {
   id: string
   base_url?: string
+  driver?: string
   api_key?: string
   api_key_enc?: string
   model?: string
@@ -583,6 +588,7 @@ export async function testAiConnection(data: {
 export async function fetchAiModels(data: {
   id: string
   base_url?: string
+  driver?: string
   api_key?: string
   api_key_enc?: string
 }): Promise<string[]> {
