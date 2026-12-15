@@ -16,7 +16,7 @@ vi.mock('@/api/ai', () => ({
   runWorkflowStream: vi.fn(),
 }))
 
-import { chatStream } from '@/api/ai'
+import { chatStream, getSession, runWorkflowStream } from '@/api/ai'
 
 describe('chat store stream failure handling', () => {
   beforeEach(() => {
@@ -144,5 +144,97 @@ describe('chat store streaming pacing', () => {
 
     await sending
     vi.unstubAllGlobals()
+  })
+
+  it('handles thinking, tool_call, tool_result, delta and done in workflow stream', async () => {
+    async function* workflowStream() {
+      yield { type: 'workflow_start' as const, title: '月度复盘', total_steps: 1 }
+      yield { type: 'thinking' as const, content: '先核对现金流' }
+      yield { type: 'tool_call' as const, id: 'tc1', name: 'query_cashflow', args: '{"days":30}' }
+      yield {
+        type: 'tool_result' as const,
+        id: 'tc1',
+        name: 'query_cashflow',
+        result: '{"net":100}',
+      }
+      yield { type: 'delta' as const, content: '工作流总结完成' }
+      yield {
+        type: 'done' as const,
+        prompt_tokens: 12,
+        completion_tokens: 8,
+        total_tokens: 20,
+        finish_reason: 'stop',
+      }
+    }
+    ;(runWorkflowStream as any).mockReturnValue(workflowStream())
+
+    const store = useChatStore()
+    store.currentSessionId = 1
+    await store.runWorkflow('wf_monthly_review')
+
+    const assistantMsg = store.messages.find((m) => m.role === 'assistant')
+    expect(assistantMsg?.thinking_content).toBe('先核对现金流')
+    expect(assistantMsg?.tool_calls).toEqual([
+      { id: 'tc1', name: 'query_cashflow', args: '{"days":30}', result: '{"net":100}' },
+    ])
+    expect(assistantMsg?.content).toBe('工作流总结完成')
+    expect(assistantMsg?.usage?.total_tokens).toBe(20)
+  })
+
+  it('guards editAndResend truncate_from_id on server_id presence', async () => {
+    async function* emptyDoneStream() {
+      yield { type: 'done' as const, finish_reason: 'stop' }
+    }
+    ;(chatStream as any).mockImplementation(() => emptyDoneStream())
+
+    const store = useChatStore()
+    store.currentSessionId = 1
+    store.messages = [
+      {
+        id: 1700000000000,
+        session_id: 1,
+        role: 'user',
+        content: '原问题',
+        created_at: new Date().toISOString(),
+      },
+    ]
+
+    await store.editAndResend(0, '无 server_id 修改')
+    expect((chatStream as any).mock.calls[0][0].truncate_from_id).toBeUndefined()
+
+    store.messages[0]!.server_id = 42
+    await store.editAndResend(0, '带 server_id 修改')
+    expect((chatStream as any).mock.calls[1][0].truncate_from_id).toBe(42)
+  })
+
+  it('updates session title from both object and legacy array getSession responses', async () => {
+    async function* okStream() {
+      yield { type: 'delta' as const, content: '完成' }
+      yield { type: 'done' as const, finish_reason: 'stop' }
+    }
+
+    const store = useChatStore()
+    store.currentSessionId = 1
+    store.sessions = [
+      {
+        id: 1,
+        user_id: 1,
+        title: '初始标题',
+        model: 'gpt-4o',
+        provider: 'openai',
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+      },
+    ]
+
+    ;(chatStream as any).mockReturnValueOnce(okStream())
+    ;(getSession as any).mockResolvedValueOnce({ data: { id: 1, title: '对象标题' } })
+    await store.sendMessage('触发对象刷新')
+    expect(store.sessions[0]?.title).toBe('对象标题')
+
+    ;(chatStream as any).mockReturnValueOnce(okStream())
+    ;(getSession as any).mockResolvedValueOnce({ data: [{ id: 1, title: '数组兼容标题' }] })
+    await store.sendMessage('触发数组刷新')
+    expect(store.sessions[0]?.title).toBe('数组兼容标题')
   })
 })

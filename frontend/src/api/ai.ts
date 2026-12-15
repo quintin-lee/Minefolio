@@ -472,6 +472,38 @@ async function* readSseJsonEvents(
   }
 }
 
+function mapStreamTelemetryFields(parsed: Record<string, unknown>) {
+  return {
+    content: typeof parsed.content === 'string' ? parsed.content : undefined,
+    items: Array.isArray(parsed.items)
+      ? (parsed.items as AiMemoryRefItem[])
+      : Array.isArray(parsed.memory_refs)
+        ? (parsed.memory_refs as AiMemoryRefItem[])
+        : undefined,
+    name: typeof parsed.name === 'string' ? parsed.name : undefined,
+    args:
+      typeof parsed.arguments === 'string'
+        ? parsed.arguments
+        : typeof parsed.args === 'string'
+          ? parsed.args
+          : undefined,
+    result:
+      parsed.result !== undefined
+        ? typeof parsed.result === 'string'
+          ? parsed.result
+          : JSON.stringify(parsed.result)
+        : undefined,
+    finish_reason: typeof parsed.finish_reason === 'string' ? parsed.finish_reason : undefined,
+    prompt_tokens: typeof parsed.prompt_tokens === 'number' ? parsed.prompt_tokens : undefined,
+    completion_tokens:
+      typeof parsed.completion_tokens === 'number' ? parsed.completion_tokens : undefined,
+    total_tokens: typeof parsed.total_tokens === 'number' ? parsed.total_tokens : undefined,
+    cost_usd: typeof parsed.cost_usd === 'number' ? parsed.cost_usd : undefined,
+    elapsed_ms: typeof parsed.elapsed_ms === 'number' ? parsed.elapsed_ms : undefined,
+    message: typeof parsed.message === 'string' ? parsed.message : undefined,
+  }
+}
+
 export async function* chatStream(
   params: {
     session_id?: number
@@ -491,35 +523,13 @@ export async function* chatStream(
   for await (const { event, data: parsed } of readSseJsonEvents('/ai/chat', params, signal)) {
     yield {
       type: event as ChatStreamChunk['type'],
-      content: typeof parsed.content === 'string' ? parsed.content : undefined,
-      items: Array.isArray(parsed.items) ? (parsed.items as AiMemoryRefItem[]) : undefined,
+      ...mapStreamTelemetryFields(parsed),
       id:
         typeof parsed.id === 'string'
           ? parsed.id
           : typeof parsed.tool_call_id === 'string'
             ? parsed.tool_call_id
             : undefined,
-      name: typeof parsed.name === 'string' ? parsed.name : undefined,
-      args:
-        typeof parsed.arguments === 'string'
-          ? parsed.arguments
-          : typeof parsed.args === 'string'
-            ? parsed.args
-            : undefined,
-      result:
-        parsed.result !== undefined
-          ? typeof parsed.result === 'string'
-            ? parsed.result
-            : JSON.stringify(parsed.result)
-          : undefined,
-      finish_reason: typeof parsed.finish_reason === 'string' ? parsed.finish_reason : undefined,
-      prompt_tokens: typeof parsed.prompt_tokens === 'number' ? parsed.prompt_tokens : undefined,
-      completion_tokens:
-        typeof parsed.completion_tokens === 'number' ? parsed.completion_tokens : undefined,
-      total_tokens: typeof parsed.total_tokens === 'number' ? parsed.total_tokens : undefined,
-      cost_usd: typeof parsed.cost_usd === 'number' ? parsed.cost_usd : undefined,
-      elapsed_ms: typeof parsed.elapsed_ms === 'number' ? parsed.elapsed_ms : undefined,
-      message: typeof parsed.message === 'string' ? parsed.message : undefined,
       code: typeof parsed.code === 'number' ? parsed.code : undefined,
     }
   }
@@ -664,7 +674,7 @@ export async function getWorkflows(): Promise<WorkflowDef[]> {
  * 工作流流式执行返回的数据分块 (SSE Chunk)
  */
 export interface WorkflowStreamChunk {
-  /** 分块事件类型 (工作流开始/步骤开始/进度更新/步骤完成/增量输出/执行完毕/错误/服务端消息 ID 回传) */
+  /** 分块事件类型 */
   type:
     | 'workflow_start'
     | 'step_start'
@@ -674,48 +684,54 @@ export interface WorkflowStreamChunk {
     | 'step_compensated'
     | 'workflow_cancelled'
     | 'delta'
+    | 'thinking'
+    | 'tool_call'
+    | 'tool_result'
     | 'memory_context'
     | 'workflow_complete'
+    | 'done'
     | 'error'
     | 'user_message_id'
     | 'assistant_message_id'
-  /** 本轮参考的长期记忆列表 (当 type 为 'memory_context' 时) */
   items?: AiMemoryRefItem[]
-  /** 服务端消息 ID (当 type 为 'user_message_id' 或 'assistant_message_id' 时) */
   id?: number | string
-  /** 工作流唯一标识 ID */
   workflow_id?: string
-  /** 工作流标题或步骤标题 */
   title?: string
-  /** 工作流总步骤数量 */
   total_steps?: number
-  /** 当前正在执行的步骤索引 (从 0 开始) */
   step_index?: number
-  /** 当前步骤标识 ID */
   step_id?: string
-  /** 整体执行进度 (0~1，step_progress 事件携带) */
   progress?: number
-  /** 步骤或工作流状态 ('pending' | 'running' | 'completed' | 'error') */
   status?: string
-  /** 步骤完成后的执行摘要 */
   summary?: string
-  /** 增量文本输出内容 */
   content?: string
-  /** 关联的会话 ID */
+  name?: string
+  args?: string
+  result?: string
+  result_summary?: string
+  ok?: boolean
+  duration_ms?: number
+  finish_reason?: string
+  prompt_tokens?: number
+  completion_tokens?: number
+  total_tokens?: number
+  cost_usd?: number
+  elapsed_ms?: number
+  usage?: {
+    prompt_tokens?: number
+    completion_tokens?: number
+    total_tokens?: number
+    cost_usd?: number
+    elapsed_ms?: number
+    finish_reason?: string
+  }
+  action?: Record<string, unknown>
   session_id?: number
-  /** 异常错误描述信息 */
   message?: string
 }
 
 /**
  * 启动并流式执行指定的智能财务工作流 (Server-Sent Events)
  * @route POST /api/ai/workflows/run
- * @param params 运行工作流参数
- * @param params.workflow_id 工作流标识 (如 wf_monthly_review, wf_portfolio_rebalance)
- * @param params.session_id 绑定的对话会话 ID (可选)
- * @param params.params 工作流自定义入参 (如月份、资产类别、预警阈值等)
- * @param signal 中断请求的 AbortSignal
- * @returns 异步可迭代的工作流流式分块生成器 AsyncIterable<WorkflowStreamChunk>
  */
 export async function* runWorkflowStream(
   params: {
@@ -734,7 +750,13 @@ export async function* runWorkflowStream(
   )) {
     yield {
       type: event as WorkflowStreamChunk['type'],
-      id: typeof parsed.id === 'number' || typeof parsed.id === 'string' ? parsed.id : undefined,
+      ...mapStreamTelemetryFields(parsed),
+      id:
+        typeof parsed.id === 'number' || typeof parsed.id === 'string'
+          ? parsed.id
+          : typeof parsed.tool_call_id === 'string'
+            ? parsed.tool_call_id
+            : undefined,
       workflow_id: typeof parsed.workflow_id === 'string' ? parsed.workflow_id : undefined,
       title: typeof parsed.title === 'string' ? parsed.title : undefined,
       total_steps: typeof parsed.total_steps === 'number' ? parsed.total_steps : undefined,
@@ -743,14 +765,18 @@ export async function* runWorkflowStream(
       progress: typeof parsed.progress === 'number' ? parsed.progress : undefined,
       status: typeof parsed.status === 'string' ? parsed.status : undefined,
       summary: typeof parsed.summary === 'string' ? parsed.summary : undefined,
-      content: typeof parsed.content === 'string' ? parsed.content : undefined,
-      items: Array.isArray(parsed.items)
-        ? (parsed.items as AiMemoryRefItem[])
-        : Array.isArray(parsed.memory_refs)
-          ? (parsed.memory_refs as AiMemoryRefItem[])
+      result_summary: typeof parsed.result_summary === 'string' ? parsed.result_summary : undefined,
+      ok: typeof parsed.ok === 'boolean' ? parsed.ok : undefined,
+      duration_ms: typeof parsed.duration_ms === 'number' ? parsed.duration_ms : undefined,
+      usage:
+        parsed.usage && typeof parsed.usage === 'object'
+          ? (parsed.usage as WorkflowStreamChunk['usage'])
+          : undefined,
+      action:
+        parsed.action && typeof parsed.action === 'object'
+          ? (parsed.action as Record<string, unknown>)
           : undefined,
       session_id: typeof parsed.session_id === 'number' ? parsed.session_id : undefined,
-      message: typeof parsed.message === 'string' ? parsed.message : undefined,
     }
   }
 }

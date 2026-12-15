@@ -83,11 +83,9 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
     if (!sessionId) return
     try {
       const r = (await getSession(sessionId)) as unknown
-      const raw = (
-        r && typeof r === 'object' && 'data' in r
-          ? (r as { data: Record<string, unknown> }).data
-          : r
-      ) as Record<string, unknown>
+      const payload = r && typeof r === 'object' && 'data' in r ? (r as { data: unknown }).data : r
+      const raw = (Array.isArray(payload) ? payload[0] : payload) as
+        Record<string, unknown> | null | undefined
       if (raw && raw.id) {
         const numId = Number(raw.id)
         const idx = ctx.sessions.value.findIndex((s) => Number(s.id) === numId)
@@ -119,6 +117,81 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
     }
   }
 
+  function applyCommonAiChunk(
+    chunk: ChatStreamChunk | WorkflowStreamChunk,
+    targetMsg: AiMessage,
+    writer: SmoothStreamWriter,
+    errFallback: string,
+  ): boolean {
+    if (chunk.type === 'user_message_id' || chunk.type === 'assistant_message_id') {
+      adoptServerMessageId(chunk)
+      return true
+    }
+    if (chunk.type === 'memory_context') {
+      if (Array.isArray(chunk.items)) {
+        targetMsg.memory_refs = chunk.items as AiMemoryRefItem[]
+      }
+      return true
+    }
+    if (chunk.type === 'thinking') {
+      if (chunk.content) {
+        if (!targetMsg.thinking_content) {
+          targetMsg.thinking_content = ''
+        }
+        targetMsg.thinking_content += chunk.content
+      }
+      return true
+    }
+    if (chunk.type === 'tool_call') {
+      if (!targetMsg.tool_calls) targetMsg.tool_calls = []
+      targetMsg.tool_calls.push({
+        id: chunk.id != null ? String(chunk.id) : '',
+        name: chunk.name || '',
+        args: chunk.args,
+      })
+      return true
+    }
+    if (chunk.type === 'tool_result') {
+      if (!targetMsg.tool_calls) targetMsg.tool_calls = []
+      const tcId = chunk.id != null ? String(chunk.id) : ''
+      const tc =
+        (tcId ? targetMsg.tool_calls.find((t) => t.id === tcId) : undefined) ||
+        targetMsg.tool_calls[targetMsg.tool_calls.length - 1]
+      if (tc) {
+        const wfRes = (chunk as WorkflowStreamChunk).result_summary
+        tc.result = chunk.result ?? wfRes
+        if (tc.name === 'save_user_memory' || tc.name === 'delete_user_memory') {
+          emitDataUpdated(['ai_memory'], 'copilot')
+        }
+      }
+      return true
+    }
+    if (chunk.type === 'delta') {
+      if (chunk.content) {
+        writer.push(chunk.content)
+      }
+      return true
+    }
+    if (chunk.type === 'done') {
+      const wfUsage = (chunk as WorkflowStreamChunk).usage
+      targetMsg.usage = {
+        prompt_tokens: chunk.prompt_tokens ?? wfUsage?.prompt_tokens ?? 0,
+        completion_tokens: chunk.completion_tokens ?? wfUsage?.completion_tokens ?? 0,
+        total_tokens: chunk.total_tokens ?? wfUsage?.total_tokens ?? 0,
+        cost_usd: chunk.cost_usd ?? wfUsage?.cost_usd ?? 0,
+        elapsed_ms: chunk.elapsed_ms ?? wfUsage?.elapsed_ms ?? 0,
+        finish_reason: chunk.finish_reason ?? wfUsage?.finish_reason ?? 'stop',
+      }
+      return true
+    }
+    if (chunk.type === 'error') {
+      writer.flushNow()
+      targetMsg.error = chunk.message || errFallback
+      return true
+    }
+    return false
+  }
+
   /**
    * 共享 chatStream SSE 消费循环：统一驱动打字机缓冲、thinking/tool_call/usage 状态及中止清理
    */
@@ -138,48 +211,7 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
 
     try {
       for await (const chunk of streamFactory(signal)) {
-        if (chunk.type === 'user_message_id' || chunk.type === 'assistant_message_id') {
-          adoptServerMessageId(chunk)
-        } else if (chunk.type === 'memory_context' && Array.isArray(chunk.items)) {
-          assistantMsg.memory_refs = chunk.items as AiMemoryRefItem[]
-        } else if (chunk.type === 'thinking' && chunk.content) {
-          if (!assistantMsg.thinking_content) {
-            assistantMsg.thinking_content = ''
-          }
-          assistantMsg.thinking_content += chunk.content
-        } else if (chunk.type === 'tool_call') {
-          if (!assistantMsg.tool_calls) assistantMsg.tool_calls = []
-          assistantMsg.tool_calls.push({
-            id: chunk.id || '',
-            name: chunk.name || '',
-            args: chunk.args,
-          })
-        } else if (chunk.type === 'tool_result') {
-          if (!assistantMsg.tool_calls) assistantMsg.tool_calls = []
-          const tc =
-            assistantMsg.tool_calls.find((t) => t.id === chunk.id) ||
-            assistantMsg.tool_calls[assistantMsg.tool_calls.length - 1]
-          if (tc) {
-            tc.result = chunk.result
-            if (tc.name === 'save_user_memory' || tc.name === 'delete_user_memory') {
-              emitDataUpdated(['ai_memory'], 'copilot')
-            }
-          }
-        } else if (chunk.type === 'delta' && chunk.content) {
-          writer.push(chunk.content)
-        } else if (chunk.type === 'done') {
-          assistantMsg.usage = {
-            prompt_tokens: chunk.prompt_tokens ?? 0,
-            completion_tokens: chunk.completion_tokens ?? 0,
-            total_tokens: chunk.total_tokens ?? 0,
-            cost_usd: chunk.cost_usd ?? 0,
-            elapsed_ms: chunk.elapsed_ms ?? 0,
-            finish_reason: chunk.finish_reason ?? 'stop',
-          }
-        } else if (chunk.type === 'error') {
-          writer.flushNow()
-          assistantMsg.error = chunk.message || '请求失败'
-        }
+        applyCommonAiChunk(chunk, assistantMsg, writer, '请求失败')
       }
       await writer.finish()
       if (onComplete) {
@@ -246,7 +278,10 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
           provider: ctx.currentProvider.value,
           enable_thinking: ctx.enableThinking.value,
           privacy_mode: ctx.effectivePrivacyMode.value,
-          truncate_from_id: target.server_id ?? target.id,
+          truncate_from_id:
+            typeof target.server_id === 'number' && target.server_id > 0
+              ? target.server_id
+              : undefined,
           ...(activeLedgerId ? { ledger_id: activeLedgerId } : {}),
           ...(targetImages ? { images: targetImages } : {}),
         },
@@ -411,11 +446,13 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
 
     try {
       for await (const chunk of streamFactory(signal)) {
-        if (chunk.type === 'user_message_id' || chunk.type === 'assistant_message_id') {
-          adoptServerMessageId(chunk)
-        } else if (chunk.type === 'memory_context' && Array.isArray(chunk.items)) {
-          activeMsg.memory_refs = chunk.items as AiMemoryRefItem[]
-        } else if (chunk.type === 'workflow_start') {
+        if (chunk.type === 'error') {
+          wfState.status = 'error'
+        }
+        if (applyCommonAiChunk(chunk, activeMsg, writer, '工作流执行失败')) {
+          continue
+        }
+        if (chunk.type === 'workflow_start') {
           if (chunk.title) wfState.title = chunk.title
           if (chunk.total_steps) wfState.total_steps = chunk.total_steps
         } else if (chunk.type === 'step_start' && typeof chunk.step_index === 'number') {
@@ -469,8 +506,6 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
         } else if (chunk.type === 'workflow_cancelled') {
           wfState.status = 'cancelled'
           writer.flushNow()
-        } else if (chunk.type === 'delta' && chunk.content) {
-          writer.push(chunk.content)
         } else if (chunk.type === 'workflow_complete') {
           wfState.status = 'completed'
           wfState.progress = 1
@@ -479,10 +514,6 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
               st.status = 'completed'
             }
           })
-        } else if (chunk.type === 'error') {
-          wfState.status = 'error'
-          writer.flushNow()
-          activeMsg.error = chunk.message || '工作流执行失败'
         }
       }
       await writer.finish()
