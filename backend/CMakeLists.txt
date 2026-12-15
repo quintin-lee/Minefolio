@@ -815,6 +815,9 @@ add_dependencies(test_sync_incremental copy_assets)
 add_minefolio_unit_test(test_budget_and_probe_usecases tests/unit/test_budget_and_probe_usecases.c)
 add_dependencies(test_budget_and_probe_usecases copy_assets)
 
+add_minefolio_unit_test(test_ai_contract_and_workers tests/unit/test_ai_contract_and_workers.c)
+add_dependencies(test_ai_contract_and_workers copy_assets)
+
 add_minefolio_unit_test(test_insight_usecases tests/unit/test_insight_usecases.c)
 add_dependencies(test_insight_usecases copy_assets)
 
