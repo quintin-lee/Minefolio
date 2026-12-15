@@ -484,6 +484,8 @@ test_outbox_coalescing_bulk_reindex_and_archive_expired(csilk_db_pool_t* pool)
 
     int drained = ai_memory_sync_process_pending_sync(pool);
     assert(drained >= 22);
+    /* Re-running immediately after inflight release must cleanly yield 0 (no stuck inflight IDs) */
+    assert(ai_memory_sync_process_pending_sync(pool) == 0);
 
     int64_t act = 0, idx = 0, pnd = 0, fail = 0;
     assert(mf_ai_memory_repo_vector_stats_ex(pool, 1, &act, &idx, &pnd, &fail) == 0);

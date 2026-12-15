@@ -95,6 +95,34 @@ inflight_release(int64_t outbox_id)
     pthread_mutex_unlock(&s_inflight_lock);
 }
 
+static size_t
+count_inflight(void)
+{
+    size_t cnt = 0;
+    pthread_mutex_lock(&s_inflight_lock);
+    for (size_t i = 0; i < SYNC_INFLIGHT_CAP; i++) {
+        if (s_inflight_ids[i] != 0) {
+            cnt++;
+        }
+    }
+    pthread_mutex_unlock(&s_inflight_lock);
+    return cnt;
+}
+
+static size_t
+count_pending_completions(void)
+{
+    size_t cnt = 0;
+    pthread_mutex_lock(&s_comp_lock);
+    for (size_t i = 0; i < SYNC_COMPLETION_CAP; i++) {
+        if (s_completions[i].used) {
+            cnt++;
+        }
+    }
+    pthread_mutex_unlock(&s_comp_lock);
+    return cnt;
+}
+
 static void
 stage_completion(const sync_completion_t* c)
 {
@@ -357,7 +385,11 @@ ai_memory_sync_kick(void* pool)
     }
 
     size_t n = csilk_json_array_size(rows);
+    size_t reserved = count_pending_completions() + count_inflight();
     for (size_t i = 0; i < n; i++) {
+        if (reserved >= SYNC_COMPLETION_CAP) {
+            break;
+        }
         const csilk_json_t* row = csilk_json_array_get(rows, i);
         int64_t             oid = row ? db_get_int(row, "id") : 0;
         int64_t             attempts = row ? db_get_int(row, "attempts") : 0;
@@ -381,6 +413,7 @@ ai_memory_sync_kick(void* pool)
         s_pool.queue[s_pool.tail] = t;
         s_pool.tail = (s_pool.tail + 1) % SYNC_QUEUE_CAP;
         s_pool.count++;
+        reserved++;
         pthread_cond_signal(&s_pool.not_empty);
         pthread_mutex_unlock(&s_pool.lock);
     }
@@ -431,9 +464,15 @@ ai_memory_sync_process_pending_sync(void* pool)
         size_t       tcnt = 0;
         for (size_t i = 0; i < n && tcnt < 64; i++) {
             const csilk_json_t* row = csilk_json_array_get(rows, i);
-            sync_task_t*        t = row ? build_task_from_row(row, &vcfg, &ep, pm) : NULL;
+            int64_t             oid = row ? db_get_int(row, "id") : 0;
+            if (oid <= 0 || !inflight_try_acquire(oid)) {
+                continue;
+            }
+            sync_task_t* t = build_task_from_row(row, &vcfg, &ep, pm);
             if (t) {
                 tasks[tcnt++] = t;
+            } else {
+                inflight_release(oid);
             }
         }
         for (size_t idx = 0; idx < tcnt;) {
@@ -450,6 +489,7 @@ ai_memory_sync_process_pending_sync(void* pool)
                     batch_ok++;
                     total_processed++;
                 }
+                inflight_release(tasks[idx + j]->outbox_id);
                 task_destroy(tasks[idx + j]);
             }
             idx += run;
