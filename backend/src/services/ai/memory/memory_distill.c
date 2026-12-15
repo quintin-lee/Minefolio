@@ -178,7 +178,7 @@ run_distill_task(distill_task_t* t)
         .messages = msgs,
         .message_count = 2,
         .temperature = 0.1,
-        .max_tokens = (strcmp(t->dname, "openai") == 0) ? 0 : 1024,
+        .max_tokens = 1024,
         .stream = 0,
         .timeout_ms = 60000,
     };
@@ -506,6 +506,32 @@ ai_memory_distill_stage_test_items(int64_t       user_id,
     stage_distill_result(user_id, session_id, ledger_id, items);
 }
 
+static void
+find_throttle_slot_locked(int64_t session_id,
+                          ssize_t* out_slot,
+                          ssize_t* out_free,
+                          ssize_t* out_oldest)
+{
+    ssize_t slot = -1;
+    ssize_t free_slot = -1;
+    ssize_t oldest_slot = 0;
+    for (size_t i = 0; i < DISTILL_THROTTLE_CAP; i++) {
+        if (s_throttle[i].session_id == session_id) {
+            slot = (ssize_t)i;
+            break;
+        }
+        if (s_throttle[i].session_id == 0 && free_slot < 0) {
+            free_slot = (ssize_t)i;
+        }
+        if (s_throttle[i].last_ts < s_throttle[oldest_slot].last_ts) {
+            oldest_slot = (ssize_t)i;
+        }
+    }
+    *out_slot = slot;
+    *out_free = free_slot;
+    *out_oldest = oldest_slot;
+}
+
 void
 ai_memory_distill_maybe_trigger(void* pool, int64_t user_id, int64_t session_id, int64_t ledger_id)
 {
@@ -528,23 +554,10 @@ ai_memory_distill_maybe_trigger(void* pool, int64_t user_id, int64_t session_id,
         return;
     }
 
-    time_t now = time(NULL);
+    time_t  now = time(NULL);
+    ssize_t slot = -1, free_slot = -1, oldest_slot = 0;
     pthread_mutex_lock(&s_throttle_lock);
-    ssize_t slot = -1;
-    ssize_t free_slot = -1;
-    ssize_t oldest_slot = 0;
-    for (size_t i = 0; i < DISTILL_THROTTLE_CAP; i++) {
-        if (s_throttle[i].session_id == session_id) {
-            slot = (ssize_t)i;
-            break;
-        }
-        if (s_throttle[i].session_id == 0 && free_slot < 0) {
-            free_slot = (ssize_t)i;
-        }
-        if (s_throttle[i].last_ts < s_throttle[oldest_slot].last_ts) {
-            oldest_slot = (ssize_t)i;
-        }
-    }
+    find_throttle_slot_locked(session_id, &slot, &free_slot, &oldest_slot);
     if (slot >= 0) {
         bool enough_new = (total_msgs - s_throttle[slot].last_msg_count) >= 4;
         bool enough_time = (now - s_throttle[slot].last_ts) >= 120;
@@ -566,6 +579,7 @@ ai_memory_distill_maybe_trigger(void* pool, int64_t user_id, int64_t session_id,
 
     if (ai_memory_distill_enqueue_session(pool, user_id, session_id, ledger_id) == 0) {
         pthread_mutex_lock(&s_throttle_lock);
+        find_throttle_slot_locked(session_id, &slot, &free_slot, &oldest_slot);
         ssize_t target = (slot >= 0) ? slot : ((free_slot >= 0) ? free_slot : oldest_slot);
         s_throttle[target].session_id = session_id;
         s_throttle[target].last_msg_count = total_msgs;

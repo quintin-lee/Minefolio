@@ -144,7 +144,7 @@ ai_usecase_test_connection(const csilk_json_t*  body,
         .messages = &msg,
         .message_count = 1,
         .stream = 0,
-        .timeout_ms = 2000,
+        .timeout_ms = 10000,
     };
     csilk_ai_chat_response_t res = {0};
     int                      rc = csilk_ai_chat(test_ai, &req, &res);
@@ -273,7 +273,7 @@ ai_usecase_fetch_models(const csilk_json_t*  body,
     }
 
     struct curl_slist* headers = NULL;
-    char               auth_hdr[512];
+    char               auth_hdr[600];
     if (is_anthropic) {
         snprintf(auth_hdr, sizeof(auth_hdr), "x-api-key: %s", key_buf);
         explicit_bzero(key_buf, sizeof(key_buf));

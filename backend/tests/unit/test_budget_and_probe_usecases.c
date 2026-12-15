@@ -19,6 +19,8 @@
 #include <math.h>
 #include <netinet/in.h>
 #include <pthread.h>
+#include <poll.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -62,28 +64,39 @@ typedef struct {
     int                      listen_fd;
     const mock_http_reply_t* replies;
     size_t                   count;
+    _Atomic size_t           active_idx;
+    _Atomic int              stop;
 } mock_http_server_t;
 
 static void*
 mock_http_server_thread(void* raw)
 {
     mock_http_server_t* srv = (mock_http_server_t*)raw;
-    for (size_t i = 0; i < srv->count; i++) {
+    while (!atomic_load(&srv->stop)) {
+        struct pollfd pfd = {.fd = srv->listen_fd, .events = POLLIN};
+        int           pr = poll(&pfd, 1, 50);
+        if (pr <= 0 || !(pfd.revents & POLLIN)) {
+            continue;
+        }
         int cfd = accept(srv->listen_fd, NULL, NULL);
         if (cfd < 0) {
-            break;
+            continue;
         }
         char buf[4096];
         (void)read(cfd, buf, sizeof(buf) - 1);
 
-        const char* body = srv->replies[i].body;
+        size_t idx = atomic_load(&srv->active_idx);
+        if (idx >= srv->count) {
+            idx = srv->count - 1;
+        }
+        const char* body = srv->replies[idx].body;
         size_t      blen = strlen(body);
         char        hdr[512];
         int         hlen = snprintf(hdr,
                             sizeof(hdr),
                             "%s\r\nContent-Type: application/json\r\n"
                             "Content-Length: %zu\r\nConnection: close\r\n\r\n",
-                            srv->replies[i].status_line,
+                            srv->replies[idx].status_line,
                             blen);
         if (hlen > 0) {
             (void)write(cfd, hdr, (size_t)hlen);
@@ -319,6 +332,8 @@ test_ai_probe_usecases(csilk_db_pool_t* pool)
         .listen_fd = -1,
         .replies = kReplies,
         .count = sizeof(kReplies) / sizeof(kReplies[0]),
+        .active_idx = 0,
+        .stop = 0,
     };
     pthread_t tid;
     int       port = 0;
@@ -334,12 +349,14 @@ test_ai_probe_usecases(csilk_db_pool_t* pool)
     csilk_json_add_string(body, "api_key", "local-test-key");
 
     /* 1. 200 OK */
+    atomic_store(&srv.active_idx, 0);
     assert(ai_usecase_test_connection(body, &resp, &aires) == 0 && resp != NULL);
     assert(db_get_bool(resp, "success") == 1);
     csilk_json_free(resp);
 
     /* 2. 401 / 429 / 500 error formatting paths */
     for (int i = 0; i < 3; i++) {
+        atomic_store(&srv.active_idx, (size_t)(i + 1));
         resp = NULL;
         assert(ai_usecase_test_connection(body, &resp, &aires) == 0 && resp != NULL);
         assert(db_get_bool(resp, "success") == 0);
@@ -349,6 +366,7 @@ test_ai_probe_usecases(csilk_db_pool_t* pool)
     }
 
     /* 3. fetch_models */
+    atomic_store(&srv.active_idx, 4);
     resp = NULL;
     assert(ai_usecase_fetch_models(body, &resp, &aires) == 0 && resp != NULL);
     const csilk_json_t* models = csilk_json_get(resp, "models");
@@ -356,6 +374,7 @@ test_ai_probe_usecases(csilk_db_pool_t* pool)
     csilk_json_free(resp);
 
     csilk_json_free(body);
+    atomic_store(&srv.stop, 1);
     pthread_join(tid, NULL);
     close(srv.listen_fd);
     ai_config_provider_shutdown();

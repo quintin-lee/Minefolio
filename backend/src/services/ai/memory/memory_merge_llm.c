@@ -245,7 +245,7 @@ mf_memory_merge_try_llm_synthesize(const merge_item_t* items,
         .messages = msgs,
         .message_count = 2,
         .temperature = 0.1,
-        .max_tokens = (strcmp(dname, "openai") == 0) ? 0 : 512,
+        .max_tokens = 512,
         .stream = 0,
         .timeout_ms = 30000,
     };

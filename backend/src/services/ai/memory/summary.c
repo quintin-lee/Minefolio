@@ -296,7 +296,7 @@ summary_worker(summary_task_t* task)
         .messages = messages,
         .message_count = 2,
         .temperature = 0.2,
-        .max_tokens = (strcmp(task->dname, "openai") == 0) ? 0 : max_out,
+        .max_tokens = max_out,
         .stream = 0,
         .timeout_ms = task->is_topic ? 60000 : 120000,
     };
