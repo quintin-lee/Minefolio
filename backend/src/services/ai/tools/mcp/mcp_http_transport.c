@@ -11,12 +11,81 @@
 #include <sys/wait.h>
 #include <ctype.h>
 #include <limits.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <strings.h>
 #include <time.h>
 #include <unistd.h>
 #include <poll.h>
+
+static void
+set_http_err(char* out_err, size_t err_sz, const char* fmt, ...)
+{
+    if (!out_err || err_sz == 0) {
+        return;
+    }
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(out_err, err_sz, fmt, ap);
+    va_end(ap);
+}
+
+static bool
+http_is_jsonrpc_notification(const csilk_json_t* msg)
+{
+    if (!msg || !csilk_json_is_object(msg)) {
+        return false;
+    }
+    const csilk_json_t* id_node = csilk_json_get(msg, "id");
+    bool has_id = (id_node != NULL && !csilk_json_is_null(id_node));
+    bool has_res = (csilk_json_get(msg, "result") != NULL || csilk_json_get(msg, "error") != NULL);
+    return !has_id && !has_res;
+}
+
+static csilk_json_t*
+parse_sse_jsonrpc_response(const char* body)
+{
+    if (!body || !body[0]) {
+        return NULL;
+    }
+    const char* p = body;
+    while (*p) {
+        const char* nl = strchr(p, '\n');
+        size_t      line_len = nl ? (size_t)(nl - p) : strlen(p);
+        while (line_len > 0 && p[line_len - 1] == '\r') {
+            line_len--;
+        }
+        if (line_len >= 5 && strncmp(p, "data:", 5) == 0) {
+            const char* payload = p + 5;
+            size_t      plen = line_len - 5;
+            while (plen > 0 && (*payload == ' ' || *payload == '\t')) {
+                payload++;
+                plen--;
+            }
+            if (plen > 0) {
+                char* tmp = malloc(plen + 1);
+                if (tmp) {
+                    memcpy(tmp, payload, plen);
+                    tmp[plen] = '\0';
+                    csilk_json_t* item = csilk_json_parse(tmp);
+                    free(tmp);
+                    if (item) {
+                        if (!http_is_jsonrpc_notification(item)) {
+                            return item;
+                        }
+                        csilk_json_free(item);
+                    }
+                }
+            }
+        }
+        if (!nl) {
+            break;
+        }
+        p = nl + 1;
+    }
+    return NULL;
+}
 
 static size_t
 curl_header_cb(char* buffer, size_t size, size_t nitems, void* userdata)
@@ -137,26 +206,20 @@ mf_mcp_http_call(mf_mcp_client_t*    c,
                                          false,
                                          resolve_entry,
                                          sizeof(resolve_entry)) != 0) {
-        if (out_err && err_sz > 0) {
-            snprintf(out_err, err_sz, "blocked MCP server URL by SSRF policy");
-        }
+        set_http_err(out_err, err_sz, "blocked MCP server URL by SSRF policy");
         return NULL;
     }
 
     CURL* curl = curl_easy_init();
     if (!curl) {
-        if (out_err && err_sz > 0) {
-            snprintf(out_err, err_sz, "curl init failed");
-        }
+        set_http_err(out_err, err_sz, "curl init failed");
         return NULL;
     }
 
     mf_curl_buf_t chunk = {.data = malloc(1), .size = 0, .cap = 1, .max_bytes = MF_CURL_MAX_8MB};
     if (!chunk.data) {
         curl_easy_cleanup(curl);
-        if (out_err && err_sz > 0) {
-            snprintf(out_err, err_sz, "oom");
-        }
+        set_http_err(out_err, err_sz, "oom");
         return NULL;
     }
     chunk.data[0] = '\0';
@@ -211,57 +274,37 @@ mf_mcp_http_call(mf_mcp_client_t*    c,
         if (out_headers) {
             *out_headers = NULL;
         }
-        if (out_err && err_sz > 0) {
-            snprintf(out_err, err_sz, "http transport error: %s", curl_easy_strerror(res));
-        }
+        set_http_err(out_err, err_sz, "http transport error: %s", curl_easy_strerror(res));
         curl_easy_cleanup(curl);
         free(chunk.data);
         return NULL;
     }
 
-    if (out_headers) {
-        *out_headers = headers;
-    } else {
-        curl_slist_free_all(headers);
-    }
     curl_easy_cleanup(curl);
 
     /* 处理 SSE 数据帧（"data: {...}" 行）：MCP streamable-HTTP 可能返回 text/event-stream */
     csilk_json_t* parsed = csilk_json_parse(chunk.data);
     if (!parsed) {
-        /* 尝试抽取 SSE data 行 */
-        char*         sse = strstr(chunk.data, "data:");
-        csilk_json_t* sse_json = NULL;
-        if (sse) {
-            sse += 5;
-            while (*sse == ' ' || *sse == '\t') {
-                sse++;
-            }
-            /* 取到行尾 */
-            char* eol = strchr(sse, '\n');
-            if (eol) {
-                size_t n = (size_t)(eol - sse);
-                char*  tmp = malloc(n + 1);
-                if (tmp) {
-                    memcpy(tmp, sse, n);
-                    tmp[n] = '\0';
-                    sse_json = csilk_json_parse(tmp);
-                    free(tmp);
-                }
-            }
-        }
-        if (sse_json) {
+        parsed = parse_sse_jsonrpc_response(chunk.data);
+        if (!parsed) {
             free(chunk.data);
-            char* out = csilk_json_serialize(sse_json, NULL);
-            csilk_json_free(sse_json);
-            return out;
+            curl_slist_free_all(headers);
+            set_http_err(out_err, err_sz, "http response not valid JSON");
+            return NULL;
         }
-        free(chunk.data);
-        snprintf(out_err, err_sz, "http response not valid JSON");
-        return NULL;
     }
     free(chunk.data);
     char* out = csilk_json_serialize(parsed, NULL);
     csilk_json_free(parsed);
+    if (!out) {
+        curl_slist_free_all(headers);
+        set_http_err(out_err, err_sz, "oom");
+        return NULL;
+    }
+    if (out_headers) {
+        *out_headers = headers;
+    } else {
+        curl_slist_free_all(headers);
+    }
     return out;
 }

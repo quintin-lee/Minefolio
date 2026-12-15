@@ -1,17 +1,49 @@
+#include <arpa/inet.h>
 #include <assert.h>
+#include <netinet/in.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <time.h>
 #include <unistd.h>
 #include "services/ai/tools/mcp/mcp_client.h"
+#include "services/ai/tools/mcp/mcp_client_internal.h"
 
 typedef struct {
     int    pipe_fd;
     size_t total_bytes;
 } feeder_arg_t;
+
+typedef struct {
+    int         listen_fd;
+    const char* bodies[2];
+    const char* content_types[2];
+} http_mock_arg_t;
+
+static void* http_sse_mock_server(void* raw) {
+    http_mock_arg_t* m = (http_mock_arg_t*)raw;
+    for (int i = 0; i < 2; i++) {
+        int cfd = accept(m->listen_fd, NULL, NULL);
+        if (cfd < 0) break;
+        char buf[2048];
+        (void)read(cfd, buf, sizeof(buf) - 1);
+        size_t blen = strlen(m->bodies[i]);
+        char   hdr[512];
+        int    hlen = snprintf(hdr, sizeof(hdr),
+                            "HTTP/1.1 200 OK\r\nContent-Type: %s\r\n"
+                            "Content-Length: %zu\r\nConnection: close\r\n\r\n",
+                            m->content_types[i], blen);
+        if (hlen > 0) {
+            (void)write(cfd, hdr, (size_t)hlen);
+            (void)write(cfd, m->bodies[i], blen);
+        }
+        close(cfd);
+    }
+    return NULL;
+}
 
 static void* huge_stream_feeder(void* arg) {
     feeder_arg_t* a = (feeder_arg_t*)arg;
@@ -136,6 +168,89 @@ int main(void) {
         assert(strstr(err_t, "timed out") != NULL);
         assert(elapsed_ms >= 180 && elapsed_ms < 500);
         mf_mcp_client_free(ct);
+    }
+
+    /* Test 6: NULL out_err / err_sz == 0 does not crash on stdio failure or success */
+    {
+        mf_mcp_server_t s_null = {.name = "null_err_fail",
+                                  .transport = MCP_TRANSPORT_STDIO,
+                                  .command = "/nonexistent_mcp_bin_xyz_999",
+                                  .timeout_ms = 500};
+        mf_mcp_client_t* cn = mf_mcp_client_new(&s_null);
+        assert(cn != NULL);
+        char* rfail = mf_mcp_stdio_call(cn, "{}", NULL, 0);
+        assert(rfail == NULL);
+        mf_mcp_client_free(cn);
+
+        int p_out[2], p_in[2];
+        assert(pipe(p_out) == 0 && pipe(p_in) == 0);
+        mf_mcp_server_t s_ok = {.transport = MCP_TRANSPORT_STDIO, .timeout_ms = 500};
+        mf_mcp_client_t* cok = mf_mcp_client_new(&s_ok);
+        assert(cok != NULL);
+        cok->read_fd = p_out[0];
+        cok->write_fd = p_in[1];
+        const char* ok_frame = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"null-err-ok\"}]}}\n";
+        assert(write(p_out[1], ok_frame, strlen(ok_frame)) == (ssize_t)strlen(ok_frame));
+        char* rok = mf_mcp_client_call_tool(cok, "dummy", "{}", NULL, 0);
+        assert(rok != NULL && strcmp(rok, "null-err-ok") == 0);
+        free(rok);
+        close(p_out[1]);
+        close(p_in[0]);
+        mf_mcp_client_free(cok);
+    }
+
+    /* Test 7: HTTP SSE skips notification frames & NULL out_err / invalid JSON leaves out_headers NULL */
+    {
+        setenv("MINEFOLIO_MCP_ALLOW_LOCAL", "1", 1);
+        int lfd = socket(AF_INET, SOCK_STREAM, 0);
+        assert(lfd >= 0);
+        int yes = 1;
+        setsockopt(lfd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+        struct sockaddr_in addr = {0};
+        addr.sin_family = AF_INET;
+        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        addr.sin_port = 0;
+        assert(bind(lfd, (struct sockaddr*)&addr, sizeof(addr)) == 0);
+        assert(listen(lfd, 4) == 0);
+        socklen_t alen = sizeof(addr);
+        assert(getsockname(lfd, (struct sockaddr*)&addr, &alen) == 0);
+
+        http_mock_arg_t marg = {
+            .listen_fd = lfd,
+            .content_types = {"text/event-stream", "text/plain"},
+            .bodies =
+                {
+                    "event: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\",\"params\":{\"progress\":1}}\n\n"
+                    "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"sse-ok\"}]}}\n\n",
+                    "not-valid-json",
+                },
+        };
+        pthread_t htid;
+        assert(pthread_create(&htid, NULL, http_sse_mock_server, &marg) == 0);
+
+        mf_mcp_server_t sh = {
+            .name = "http_sse_test",
+            .transport = MCP_TRANSPORT_HTTP,
+            .timeout_ms = 2000,
+        };
+        snprintf(sh.url, sizeof(sh.url), "http://127.0.0.1:%u/mcp", (unsigned)ntohs(addr.sin_port));
+        mf_mcp_client_t* ch = mf_mcp_client_new(&sh);
+        assert(ch != NULL);
+
+        char herr[256] = {0};
+        char* sse_res = mf_mcp_client_call_tool(ch, "dummy", "{}", herr, sizeof(herr));
+        assert(sse_res != NULL && strcmp(sse_res, "sse-ok") == 0);
+        free(sse_res);
+
+        struct curl_slist* leak_check_hdrs = (struct curl_slist*)(uintptr_t)0x1;
+        int http_code = 0;
+        char* bad_res = mf_mcp_http_call(ch, "{}", 2000, &leak_check_hdrs, NULL, 0, &http_code);
+        assert(bad_res == NULL);
+        assert(leak_check_hdrs == NULL);
+
+        mf_mcp_client_free(ch);
+        pthread_join(htid, NULL);
+        close(lfd);
     }
 
     printf("PASS: test_mcp_client_io completed successfully\n");

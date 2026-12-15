@@ -11,6 +11,7 @@
 #include <sys/wait.h>
 #include <ctype.h>
 #include <limits.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <strings.h>
@@ -19,6 +20,18 @@
 #include <poll.h>
 
 extern char** environ;
+
+static void
+set_stdio_err(char* out_err, size_t err_sz, const char* fmt, ...)
+{
+    if (!out_err || err_sz == 0) {
+        return;
+    }
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(out_err, err_sz, fmt, ap);
+    va_end(ap);
+}
 
 /* PATH 查找：把裸命令名（不含 '/'）解析为可执行绝对路径。成功 0 / 未找到 1 */
 static int
@@ -150,22 +163,33 @@ build_argv(const mf_mcp_server_t* s, size_t* out_argc)
                 interp = resolved;
             }
             char** shifted = malloc((argc + 2) * sizeof(char*));
-            if (shifted) {
-                shifted[0] = strdup(interp);
-                for (int k = 0; k < argc; k++) {
-                    shifted[k + 1] = stack_argv[k];
+            if (!shifted) {
+                for (int i = 0; i < argc; i++) {
+                    free(stack_argv[i]);
                 }
-                shifted[argc + 1] = NULL;
-                /* 解释器须为 argv[0]（execve 执行目标），原 argv 顺移到 1..argc。
-                   shifted 已排好 [interp, 原0, ...]，整体回填 stack_argv；
-                   堆串所有权随之转移到 result 数组，由尾部统一 free。 */
-                for (int k = 0; k < argc + 2; k++) {
-                    stack_argv[k] = shifted[k];
-                }
-                argc++;
-                stack_argv[argc] = NULL;
-                free(shifted);
+                return NULL;
             }
+            shifted[0] = strdup(interp);
+            if (!shifted[0]) {
+                free(shifted);
+                for (int i = 0; i < argc; i++) {
+                    free(stack_argv[i]);
+                }
+                return NULL;
+            }
+            for (int k = 0; k < argc; k++) {
+                shifted[k + 1] = stack_argv[k];
+            }
+            shifted[argc + 1] = NULL;
+            /* 解释器须为 argv[0]（execve 执行目标），原 argv 顺移到 1..argc。
+               shifted 已排好 [interp, 原0, ...]，整体回填 stack_argv；
+               堆串所有权随之转移到 result 数组，由尾部统一 free。 */
+            for (int k = 0; k < argc + 2; k++) {
+                stack_argv[k] = shifted[k];
+            }
+            argc++;
+            stack_argv[argc] = NULL;
+            free(shifted);
         }
     }
 
@@ -418,7 +442,7 @@ mf_mcp_stdio_call(mf_mcp_client_t* c, const char* request_json, char* out_err, s
         size_t argc = 0;
         char** argv = build_argv(s, &argc);
         if (!argv) {
-            snprintf(out_err, err_sz, "stdio argv build failed");
+            set_stdio_err(out_err, err_sz, "stdio argv build failed");
             return NULL;
         }
         size_t envc = 0;
@@ -449,7 +473,7 @@ mf_mcp_stdio_call(mf_mcp_client_t* c, const char* request_json, char* out_err, s
             if (envp) {
                 free_envp(envp, env_basec, envc);
             }
-            snprintf(out_err, err_sz, "pipe() failed: %s", strerror(errno));
+            set_stdio_err(out_err, err_sz, "pipe() failed: %s", strerror(errno));
             return NULL;
         }
         fcntl(err_pipe[0], F_SETFL, O_NONBLOCK);
@@ -496,7 +520,7 @@ mf_mcp_stdio_call(mf_mcp_client_t* c, const char* request_json, char* out_err, s
             if (envp) {
                 free_envp(envp, env_basec, envc);
             }
-            snprintf(out_err, err_sz, "fork failed: %s", strerror(errno));
+            set_stdio_err(out_err, err_sz, "fork failed: %s", strerror(errno));
             return NULL;
         }
         if (pid == 0) {
@@ -582,7 +606,7 @@ mf_mcp_stdio_call(mf_mcp_client_t* c, const char* request_json, char* out_err, s
     size_t frame_len = req_len + 1;
     char*  frame = malloc(frame_len + 1);
     if (!frame) {
-        snprintf(out_err, err_sz, "oom");
+        set_stdio_err(out_err, err_sz, "oom");
         return NULL;
     }
     memcpy(frame, request_json, req_len);
@@ -598,7 +622,7 @@ mf_mcp_stdio_call(mf_mcp_client_t* c, const char* request_json, char* out_err, s
     c->last_error[0] = '\0';
     char* resp = (char*)malloc(MCP_MAX_FRAME_SIZE + MCP_IO_BUFFER_SIZE + 1);
     if (!resp) {
-        snprintf(out_err, err_sz, "oom allocating stdio response buffer");
+        set_stdio_err(out_err, err_sz, "oom allocating stdio response buffer");
         return NULL;
     }
     size_t n = 0;
@@ -651,7 +675,7 @@ mf_mcp_stdio_call(mf_mcp_client_t* c, const char* request_json, char* out_err, s
                 if (errno == EINTR) {
                     continue;
                 }
-                snprintf(out_err, err_sz, "stdio poll failed: %s", strerror(errno));
+                set_stdio_err(out_err, err_sz, "stdio poll failed: %s", strerror(errno));
                 c->framer.head = c->framer.tail = 0;
                 free(resp);
                 return NULL;
@@ -662,13 +686,14 @@ mf_mcp_stdio_call(mf_mcp_client_t* c, const char* request_json, char* out_err, s
                 if (c->last_error[0] != '\0') {
                     /* 显式精度截断：last_error(1024B) 可能超出调用方 256B 的 out_err，
                        保留前 100 字节以容纳前缀文案与结尾 NUL，消除 -Wformat-truncation */
-                    snprintf(out_err,
-                             err_sz,
-                             "stdio read timed out after %d ms. %.100s",
-                             timeout_ms,
-                             c->last_error);
+                    set_stdio_err(out_err,
+                                  err_sz,
+                                  "stdio read timed out after %d ms. %.100s",
+                                  timeout_ms,
+                                  c->last_error);
                 } else {
-                    snprintf(out_err, err_sz, "stdio read timed out after %d ms", timeout_ms);
+                    set_stdio_err(
+                        out_err, err_sz, "stdio read timed out after %d ms", timeout_ms);
                 }
                 c->framer.head = c->framer.tail = 0;
                 free(resp);
@@ -681,14 +706,14 @@ mf_mcp_stdio_call(mf_mcp_client_t* c, const char* request_json, char* out_err, s
                 drain_stderr_nonblocking(c);
             }
             if (pfds[0].revents & POLLNVAL) {
-                snprintf(out_err, err_sz, "stdio read failed: descriptor invalid (POLLNVAL)");
+                set_stdio_err(out_err, err_sz, "stdio read failed: descriptor invalid (POLLNVAL)");
                 c->framer.head = c->framer.tail = 0;
                 free(resp);
                 return NULL;
             }
             if ((pfds[0].revents & POLLERR) && !(pfds[0].revents & POLLIN)) {
                 drain_stderr_nonblocking(c);
-                snprintf(out_err, err_sz, "stdio read failed: pipe error");
+                set_stdio_err(out_err, err_sz, "stdio read failed: pipe error");
                 c->framer.head = c->framer.tail = 0;
                 free(resp);
                 return NULL;
@@ -710,9 +735,9 @@ mf_mcp_stdio_call(mf_mcp_client_t* c, const char* request_json, char* out_err, s
                     if (c->last_error[0] != '\0') {
                         /* 显式精度截断：last_error(1024B) 可能超出调用方 256B 的 out_err，
                            最多保留 250 字节以容纳结尾 NUL，消除 -Wformat-truncation */
-                        snprintf(out_err, err_sz, "%.250s", c->last_error);
+                        set_stdio_err(out_err, err_sz, "%.250s", c->last_error);
                     } else {
-                        snprintf(out_err, err_sz, "stdio child produced no response");
+                        set_stdio_err(out_err, err_sz, "stdio child produced no response");
                     }
                     c->framer.head = c->framer.tail = 0;
                     free(resp);
@@ -722,7 +747,7 @@ mf_mcp_stdio_call(mf_mcp_client_t* c, const char* request_json, char* out_err, s
                     if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) {
                         continue;
                     }
-                    snprintf(out_err, err_sz, "stdio read failed: %s", strerror(errno));
+                    set_stdio_err(out_err, err_sz, "stdio read failed: %s", strerror(errno));
                     c->framer.head = c->framer.tail = 0;
                     free(resp);
                     return NULL;
@@ -734,7 +759,7 @@ mf_mcp_stdio_call(mf_mcp_client_t* c, const char* request_json, char* out_err, s
 
     /* 超过 1MB 阈值 */
     c->framer.head = c->framer.tail = 0;
-    snprintf(out_err, err_sz, "stdio response frame exceeded 1MB limit");
+    set_stdio_err(out_err, err_sz, "stdio response frame exceeded 1MB limit");
     free(resp);
     return NULL;
 }
