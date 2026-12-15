@@ -185,7 +185,6 @@ im_chat_task_fn(void*   pool,
                 char*   err_buf,
                 size_t  err_cap)
 {
-    (void)ledger_id;
     im_chat_task_arg_t* targ = (im_chat_task_arg_t*)arg;
     if (!targ || targ->session_id <= 0 || !targ->message) {
         snprintf(err_buf, err_cap, "参数错误");
@@ -331,7 +330,7 @@ im_chat_task_fn(void*   pool,
     char im_mem_buf[3072] = {0};
     ai_user_memory_retrieve_prompt(db_pool,
                                    user_id,
-                                   ledger_id,
+                                   eff_ledger_id,
                                    im_mem_query[0] ? im_mem_query : targ->message,
                                    "im_chat",
                                    effective_mode,
@@ -373,7 +372,7 @@ im_chat_task_fn(void*   pool,
     cbs.on_message_persisted = im_on_message_persisted;
     ai_runtime_result_t res =
         ai_runtime_execute_with_callbacks(db_pool, &rctx, &cbs, &capture, NULL);
-    ai_memory_distill_maybe_trigger(db_pool, user_id, targ->session_id, ledger_id);
+    ai_memory_distill_maybe_trigger(db_pool, user_id, targ->session_id, eff_ledger_id);
     ai_summary_maybe_trigger_topic(db_pool, &rctx);
     ai_runtime_context_free(&rctx);
     free(routed_tools);
