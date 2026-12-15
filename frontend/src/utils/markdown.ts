@@ -46,8 +46,14 @@ export function renderSafeMarkdown(text?: string): string {
   try {
     const rawHtml = marked.parse(text, { async: false, breaks: true }) as string
     const transformed = transformCopilotLinks(rawHtml)
+    // FORBID_TAGS 防御纵深：DOMPurify 默认允许 img，Prompt Injection 外链图片
+    // 会绕过 safeLinkHook（仅校验 <a href>）向外部端点发起 GET 请求外泄数据；
+    // 与 backend loop_safety.c ai_strip_markdown_images 配合，模型侧已剥离
+    // Markdown 图片语法，前端渲染层再禁用 img/picture/source/iframe/object/embed
+    // 彻底封堵 <untrusted_tool_result> 标签逃逸注入的 HTML 媒体标签。
     return DOMPurify.sanitize(transformed, {
       ADD_ATTR: ['data-copilot-href', 'role', 'tabindex'],
+      FORBID_TAGS: ['img', 'picture', 'source', 'iframe', 'object', 'embed'],
     })
   } catch {
     const escaped = text
