@@ -227,7 +227,7 @@ CROSS_CODE=$(echo "$CROSS_RUN_RES" | jq -r 'if .code != null then (.code | floor
 check "用户 2 越权指定用户 1 session_id 执行工作流被拦截 code=1003" "1003" "$CROSS_CODE"
 
 # 3. 用户 1 在自身 session_id 下正常执行月末财务复盘工作流 (SSE Stream)
-WF_RUN_RES=$(curl -s -N -H "$AUTH" -H "Content-Type: application/json" \
+WF_RUN_RES=$(curl -s -N --max-time 30 -H "$AUTH" -H "Content-Type: application/json" \
   -d "{\"workflow_id\":\"wf_monthly_review\",\"session_id\":$SESS_U1_ID}" \
   "$BASE/ai/workflows/run")
 
