@@ -68,6 +68,12 @@ void ai_embedding_format_http_error(long        http_code,
                                     char*       err_buf,
                                     size_t      err_sz);
 
+/* 线程局部「传输中止」开关：供停机/取消路径在 worker 线程内 set(true)，
+ * 使进行中的 embedding curl 传输在下一个 XFERINFO 回调点立即中断。
+ * 声明定义于 embedding_internal.h，实现于 embedding_http.c。 */
+void ai_embedding_abort_set(bool abort_requested);
+bool ai_embedding_abort_get(void);
+
 /**
  * @brief 生成单段文本的向量表示，支持显式指定 input_type（"query" / "passage"，调用方负责 free(*out_vec)）
  * @return 0 成功，-1 失败（err_buf 写入原因）

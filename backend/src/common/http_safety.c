@@ -401,6 +401,21 @@ mf_curl_bounded_write_cb(void* contents, size_t size, size_t nmemb, void* userda
     return realsize;
 }
 
+int
+mf_curl_abort_xferinfo_cb(void* clientp,
+                          curl_off_t dltotal,
+                          curl_off_t dlnow,
+                          curl_off_t ultotal,
+                          curl_off_t ulnow)
+{
+    (void)dltotal;
+    (void)dlnow;
+    (void)ultotal;
+    (void)ulnow;
+    const bool* flag = (const bool*)clientp;
+    return (flag && *flag) ? 1 : 0;
+}
+
 /* -------------------------------------------------------------------------- */
 /* mf_http_same_origin / mf_http_is_local_url                                */
 /* -------------------------------------------------------------------------- */

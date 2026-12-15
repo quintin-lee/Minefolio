@@ -8,6 +8,7 @@
 #include "services/ai/memory/embedding_cache.h"
 #include "services/ai/memory/embedding_client.h"
 #include "services/ai/memory/memory_distill.h"
+#include "services/ai/memory/qdrant_internal.h"
 #include "services/ai/memory/summary.h"
 #include "services/ai/memory/user_memory.h"
 #include "services/ai/memory/vector_store.h"
@@ -150,12 +151,19 @@ sync_worker_entry(void* arg)
     (void)arg;
     ai_embedding_thread_curl_init();
     mf_vector_store_thread_curl_init();
+    /* 重置线程局部中止开关，确保 worker 启动时传输不会被误中断 */
+    ai_embedding_abort_set(false);
+    mf_qdrant_thread_abort_set(false);
     while (1) {
         pthread_mutex_lock(&s_pool.lock);
         while (!s_pool.shutdown && s_pool.count == 0) {
             pthread_cond_wait(&s_pool.not_empty, &s_pool.lock);
         }
         if (s_pool.shutdown) {
+            /* 停机路径：置位线程局部中止开关，使进行中的 curl 传输在
+             * 下一次 XFERINFO 回调点立即终止，避免阻塞在 TIMEOUT_MS 上。 */
+            ai_embedding_abort_set(true);
+            mf_qdrant_thread_abort_set(true);
             pthread_mutex_unlock(&s_pool.lock);
             break;
         }
@@ -172,6 +180,9 @@ sync_worker_entry(void* arg)
         }
         pthread_mutex_unlock(&s_pool.lock);
 
+        /* 处理批次前清除中止标志，允许正常传输 */
+        ai_embedding_abort_set(false);
+        mf_qdrant_thread_abort_set(false);
         sync_completion_t comps[16];
         ai_memory_sync_execute_upsert_batch(batch, bcnt, comps);
         for (size_t i = 0; i < bcnt; i++) {

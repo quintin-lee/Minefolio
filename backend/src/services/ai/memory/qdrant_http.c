@@ -19,6 +19,16 @@ typedef struct {
 static qdrant_col_cache_t s_col_cache = {0};
 static pthread_mutex_t    s_col_cache_lock = PTHREAD_MUTEX_INITIALIZER;
 static _Thread_local CURL* tl_qdrant_curl = NULL;
+/* 线程局部中止标志：停机路径 set(true) 后，进行中的 qdrant curl 传输会在下一次
+ * XFERINFO 回调点返回非零从而被立即中断。 */
+static _Thread_local bool tl_qd_abort = false;
+
+int
+mf_qdrant_thread_abort_set(bool abort_requested)
+{
+    tl_qd_abort = abort_requested;
+    return tl_qd_abort ? 1 : 0;
+}
 
 void
 mf_vector_store_thread_curl_init(void)
@@ -123,6 +133,8 @@ qdrant_http_req(const ai_vector_config_t* cfg,
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &resp_buf);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 1500L);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, timeout_ms > 0 ? timeout_ms : 2500L);
+    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, mf_curl_abort_xferinfo_cb);
+    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &tl_qd_abort);
 
     CURLcode crc = curl_easy_perform(curl);
     long     code = 0;

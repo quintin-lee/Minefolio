@@ -32,6 +32,10 @@ bool qdrant_col_cache_lookup(const ai_vector_config_t* cfg, const char* col, siz
 
 void qdrant_col_cache_invalidate(const ai_vector_config_t* cfg, const char* col);
 
+/* 线程局部中止开关：停机路径在 worker 线程内 set(true) 后，进行中的 qdrant
+ * curl 传输会在下一次 XFERINFO 回调点返回非零从而被立即中断。 */
+int mf_qdrant_thread_abort_set(bool abort_requested);
+
 csilk_json_t* qdrant_float_vec_to_json(const float* vec, size_t dim);
 
 void qdrant_append_match_int(csilk_json_t* arr, const char* key, int64_t val);

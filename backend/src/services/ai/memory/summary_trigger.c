@@ -75,25 +75,24 @@ build_history_transcript(const csilk_json_t* msgs)
 static bool
 enqueue_summary_task(csilk_db_pool_t* pool, ai_runtime_context_t* ctx, bool is_topic)
 {
-    ai_config_t*   cfg_chk = ai_config_acquire();
-    ai_provider_t* prov_chk = NULL;
-    if (cfg_chk) {
-        prov_chk =
-            ai_config_find_provider(cfg_chk, ctx->provider_id[0] ? ctx->provider_id : NULL);
-        if (!prov_chk) {
-            prov_chk = ai_config_default_provider(cfg_chk);
+    ai_config_t*   cfg = ai_config_acquire();
+    ai_provider_t* prov = NULL;
+    if (cfg) {
+        prov = ai_config_find_provider(cfg, ctx->provider_id[0] ? ctx->provider_id : NULL);
+        if (!prov) {
+            prov = ai_config_default_provider(cfg);
         }
     }
     const char* req_pm =
         ctx->metadata ? csilk_json_get_string(ctx->metadata, "privacy_mode") : NULL;
     ai_privacy_mode_t effective_mode =
         ai_privacy_mode_effective(ai_privacy_mode_from_env(),
-                                  ai_privacy_mode_parse(cfg_chk ? cfg_chk->privacy_mode : NULL),
+                                  ai_privacy_mode_parse(cfg ? cfg->privacy_mode : NULL),
                                   ai_privacy_mode_parse(req_pm));
     bool block_cloud_summary =
-        (effective_mode == AI_PRIVACY_RATIO_ONLY && !ai_provider_is_local_ollama(prov_chk));
-    ai_config_release(cfg_chk);
+        (effective_mode == AI_PRIVACY_RATIO_ONLY && !ai_provider_is_local_ollama(prov));
     if (block_cloud_summary) {
+        ai_config_release(cfg);
         return false;
     }
 
@@ -166,14 +165,6 @@ enqueue_summary_task(csilk_db_pool_t* pool, ai_runtime_context_t* ctx, bool is_t
     task->inflight_idx = idx;
     task->user_prompt = user_prompt;
 
-    ai_config_t*   cfg = ai_config_acquire();
-    ai_provider_t* prov = NULL;
-    if (cfg) {
-        prov = ai_config_find_provider(cfg, ctx->provider_id[0] ? ctx->provider_id : NULL);
-        if (!prov) {
-            prov = ai_config_default_provider(cfg);
-        }
-    }
     if (prov) {
         const char* dname = ai_provider_resolve_driver(prov);
         bool        is_ollama = (strcmp(dname, "ollama") == 0);

@@ -82,6 +82,16 @@ struct curl_slist* mf_http_curl_apply_security(CURL*       curl,
 size_t mf_curl_bounded_write_cb(void* contents, size_t size, size_t nmemb, void* userdata);
 
 /**
+ * @brief 线程局部中止开关驱动的 XFERINFO 回调：userdata 必须为 bool*，
+ * 当其值为 true 时返回 1 让 curl 立即中断传输。供停机/取消路径使用。
+ */
+int mf_curl_abort_xferinfo_cb(void* clientp,
+                              curl_off_t dltotal,
+                              curl_off_t dlnow,
+                              curl_off_t ultotal,
+                              curl_off_t ulnow);
+
+/**
  * @brief 判断两个 URL 是否同一源（scheme + host + port 完全一致，忽略路径）
  *
  * 用于 API key 安全复用：仅当请求 URL 与已保存配置的 base_url 同源时才复用已存密钥。

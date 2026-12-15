@@ -393,12 +393,16 @@ mf_mcp_stdio_pool_shutdown(void)
     size_t i = 0;
     while (i < s_pool_count) {
         if (!s_pool[i].in_use && !s_pool[i].in_progress) {
+            /* 闲置条目：立即摘除并 free 子进程 */
             if (s_pool[i].client && dead_count < MF_MCP_STDIO_POOL_CAP) {
                 dead[dead_count++] = s_pool[i].client;
             }
             s_pool[i] = s_pool[--s_pool_count];
             count++;
         } else {
+            /* 活跃/进行中条目：标记 stale，使持有线程 release/回填时立即销毁
+             * 子进程，而非保持存活供复用。 */
+            s_pool[i].stale = true;
             i++;
         }
     }

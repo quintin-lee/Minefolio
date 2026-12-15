@@ -134,6 +134,9 @@ ai_news_get_by_date(csilk_db_pool_t* pool, int64_t user_id, const char* report_d
     return ai_news_get_by_date_ledger(pool, user_id, 0, report_date);
 }
 
+/* 前向声明：ai_news_worker_submit 定义在 worker pool 基础设施之后 */
+static bool ai_news_worker_submit(news_worker_arg_t* arg);
+
 int64_t
 ai_news_trigger_ledger(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
@@ -198,11 +201,7 @@ ai_news_trigger_ledger(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id
             arg->user_id = user_id;
             arg->ledger_id = resolved_lid;
             arg->report_id = report_id;
-            pthread_t tid;
-            int       trc = pthread_create(&tid, NULL, ai_news_execute_analysis_wrapper, arg);
-            if (trc == 0) {
-                pthread_detach(tid);
-            } else {
+            if (!ai_news_worker_submit(arg)) {
                 ai_news_worker_release(user_id, resolved_lid);
                 char id_str[32];
                 snprintf(id_str, sizeof(id_str), "%lld", (long long)report_id);
@@ -210,8 +209,7 @@ ai_news_trigger_ledger(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id
                     pool,
                     "UPDATE ai_news_reports SET status='error', error_msg=? WHERE id=? AND "
                     "user_id=?",
-                    (const char*[]){"worker spawn failed", id_str, uid_str, NULL});
-                free(arg);
+                    (const char*[]){"worker pool full or shutting down", id_str, uid_str, NULL});
             }
         } else {
             ai_news_worker_release(user_id, resolved_lid);
@@ -250,6 +248,10 @@ static bool                 s_news_shutting_down = false;
 static atomic_bool          s_news_stop_requested = false;
 static pthread_mutex_t      s_news_tick_lock = PTHREAD_MUTEX_INITIALIZER;
 static news_inflight_slot_t s_news_inflight[MF_AI_NEWS_MAX_CONCURRENT_WORKERS];
+/* joinable worker 线程 ID 跟踪：shutdown 时 join 所有已 spawn 但尚未 join 的线程，
+ * 消除 detached 线程跨线程写共享 SQLite 池的窗口。有界数组防止无界增长。 */
+static pthread_t s_news_worker_tids[MF_AI_NEWS_MAX_CONCURRENT_WORKERS];
+static int       s_news_worker_join_count = 0;
 
 static bool
 ai_news_should_stop(void)
@@ -329,6 +331,28 @@ ai_news_worker_release(int64_t user_id, int64_t ledger_id)
     pthread_mutex_unlock(&s_news_worker_lock);
 }
 
+static bool
+ai_news_worker_submit(news_worker_arg_t* arg)
+{
+    /* 提交到受限 joinable worker：ai_news_worker_try_acquire 已递增 s_news_workers_active，
+     * 此处仅 spawn + 记录 thread ID；shutdown 时统一 join。 */
+    pthread_t tid;
+    int       trc = pthread_create(&tid, NULL, ai_news_execute_analysis_wrapper, arg);
+    if (trc != 0) {
+        /* spawn 失败：先回退 try_acquire 的计数，再释放参数 */
+        ai_news_worker_release(arg->user_id, arg->ledger_id);
+        free(arg);
+        return false;
+    }
+    /* 记录 thread ID 供 shutdown 时 join；有界数组防止无界增长 */
+    pthread_mutex_lock(&s_news_worker_lock);
+    if (s_news_worker_join_count < MF_AI_NEWS_MAX_CONCURRENT_WORKERS) {
+        s_news_worker_tids[s_news_worker_join_count++] = tid;
+    }
+    pthread_mutex_unlock(&s_news_worker_lock);
+    return true;
+}
+
 void
 ai_news_shutdown(void)
 {
@@ -338,6 +362,20 @@ ai_news_shutdown(void)
     while (s_news_workers_active > 0) {
         pthread_cond_wait(&s_news_worker_cond, &s_news_worker_lock);
     }
+    /* 同步等待调度器 tick 锁空闲，确保没有正在执行的 tick
+     * 跨线程写共享 SQLite 池 */
+    pthread_mutex_lock(&s_news_tick_lock);
+    pthread_mutex_unlock(&s_news_tick_lock);
+    int join_count = s_news_worker_join_count;
+    pthread_mutex_unlock(&s_news_worker_lock);
+    /* join 所有已 spawn 的 joinable worker 线程，确保资源确定性回收。
+     * 此时 s_news_workers_active 已为 0，所有 worker 均已调用 release，
+     * join 不会与 worker 内部的锁获取产生死锁。 */
+    for (int i = 0; i < join_count; i++) {
+        pthread_join(s_news_worker_tids[i], NULL);
+    }
+    pthread_mutex_lock(&s_news_worker_lock);
+    s_news_worker_join_count = 0;
     pthread_mutex_unlock(&s_news_worker_lock);
 }
 
