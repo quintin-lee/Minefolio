@@ -285,7 +285,19 @@ loop_dispatch_parallel_tools(ai_runtime_context_t*         ctx,
             tasks[t].args =
                 tasks[t].raw_arguments ? csilk_json_parse(tasks[t].raw_arguments) : NULL;
             if (!tasks[t].args) {
-                tasks[t].args = csilk_json_object();
+                /* 畸形 tool arguments：返回 JSON 错误而非静默回退空对象，
+                 * 让模型在下一轮感知并修正参数 */
+                size_t elen = 0;
+                csilk_json_t* err_obj = csilk_json_object();
+                csilk_json_add_string(err_obj, "error", "invalid_tool_arguments");
+                csilk_json_add_string(err_obj,
+                                      "reason",
+                                      "tool arguments are not valid JSON; re-invoke with well-formed arguments");
+                tasks[t].result_str = csilk_json_serialize(err_obj, &elen);
+                csilk_json_free(err_obj);
+                tasks[t].args = csilk_json_object(); /* 保 policy 评估可用 */
+                tasks[t].executed = false;
+                continue;
             }
 
             if (cbs && cbs->on_tool_call) {
@@ -468,8 +480,10 @@ loop_dispatch_sequential_tools(csilk_db_pool_t*              pool,
         }
 
         csilk_json_t* args = csilk_json_parse(tc->arguments ? tc->arguments : "{}");
+        bool          malformed_args = false;
         if (!args) {
             args = csilk_json_object();
+            malformed_args = (tc->arguments != NULL && tc->arguments[0] != '\0');
         }
 
         ai_policy_decision_t* decision =
@@ -480,7 +494,17 @@ loop_dispatch_sequential_tools(csilk_db_pool_t*              pool,
         struct timespec t0, t1;
         clock_gettime(CLOCK_MONOTONIC, &t0);
 
-        if (!decision || !decision->allowed) {
+        if (malformed_args) {
+            csilk_json_t* err_obj = csilk_json_object();
+            csilk_json_add_string(err_obj, "error", "invalid_tool_arguments");
+            csilk_json_add_string(err_obj,
+                                  "reason",
+                                  "tool arguments are not valid JSON; re-invoke with well-formed arguments");
+            size_t elen = 0;
+            result_str = csilk_json_serialize(err_obj, &elen);
+            csilk_json_free(err_obj);
+            executed = 0;
+        } else if (!decision || !decision->allowed) {
             csilk_json_t* err_obj = csilk_json_object();
             csilk_json_add_string(err_obj, "error", "policy_denied");
             csilk_json_add_string(err_obj,

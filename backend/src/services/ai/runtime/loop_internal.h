@@ -83,7 +83,7 @@ typedef struct {
     size_t               call_idx;
     int64_t              user_id;
     int64_t              session_id;
-    char                 tool_call_id[64];
+    char                 tool_call_id[128];
     char*                tool_name;
     char*                raw_arguments;
     csilk_json_t*        args;

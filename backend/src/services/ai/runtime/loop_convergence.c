@@ -57,6 +57,10 @@ loop_execute_budget_wrap(csilk_db_pool_t*              pool,
                          void*                         user_data,
                          ai_runtime_status_t*          status)
 {
+    /* 取消已置位时跳过收敛调用，避免在已取消状态下仍发起额外模型请求 */
+    if (ctx->cancel_token && *(ctx->cancel_token)) {
+        return false;
+    }
     if (bridge->accumulated) {
         bridge->accumulated[0] = '\0';
         bridge->accumulated_len = 0;
@@ -225,15 +229,20 @@ ai_runtime_execute_stream(csilk_db_pool_t*              pool,
             rc = csilk_ai_chat(env.ai_inst, &req, &ai_res);
         }
 
-        /* 记录 Token 消耗与费用 */
+        /* 记录 Token 消耗与费用
+         * 流式模式下部分驱动不报告 usage；用累积缓冲区长度估算 token 兜底预算 */
+        int est_prompt = ai_res.prompt_tokens;
+        int est_completion = ai_res.completion_tokens;
+        if (req.stream && est_completion == 0 &&
+            (bridge.accumulated_len > 0 || bridge.thinking_accumulated_len > 0)) {
+            /* 粗略估算：英文约 4 chars/token，中文约 1.5 chars/token，取保守 2.5 */
+            est_completion = (int)((bridge.accumulated_len + bridge.thinking_accumulated_len) / 2 + 1);
+        }
         double step_cost = 0.0;
-        mf_ai_rule_calculate_token_cost(ai_res.prompt_tokens,
-                                        ai_res.completion_tokens,
-                                        env.eff_price_in,
-                                        env.eff_price_out,
-                                        &step_cost);
+        mf_ai_rule_calculate_token_cost(
+            est_prompt, est_completion, env.eff_price_in, env.eff_price_out, &step_cost);
         ai_runtime_limits_record_tokens(
-            &ctx->stats, ai_res.prompt_tokens, ai_res.completion_tokens, step_cost);
+            &ctx->stats, est_prompt, est_completion, step_cost);
 
         /* 客户端断开 → 协作取消 */
         if (ctx->cancel_token && *(ctx->cancel_token)) {
@@ -320,7 +329,7 @@ ai_runtime_execute_stream(csilk_db_pool_t*              pool,
             break;
         }
 
-        /* 检查当前批次是否全为无状态网络只读工具 */
+        /* 检查当前批次是否全为无状态网络只读工具（上限 8 个） */
         const char* tool_names[8];
         bool        batch_eligible = (n_calls > 1 && n_calls <= 8);
         if (batch_eligible) {
