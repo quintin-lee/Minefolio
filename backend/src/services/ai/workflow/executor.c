@@ -178,15 +178,22 @@ ai_workflow_execute_stream(csilk_ctx_t* c, const ai_workflow_graph_t* graph, ai_
 
         if (i == graph->node_count - 1) {
             char* cur_ctx_str = csilk_json_serialize(ctx_obj, &slen);
-            int   streamed_by_model = ai_service_stream_report_ex(c,
-                                                                user_id,
-                                                                session_id,
-                                                                graph->title,
-                                                                cur_ctx_str,
-                                                                ctx->user_prompt,
-                                                                ctx->privacy_mode);
+            int stream_rc = ai_service_stream_report_ex(c,
+                                                        user_id,
+                                                        session_id,
+                                                        graph->title,
+                                                        cur_ctx_str,
+                                                        ctx->user_prompt,
+                                                        ctx->privacy_mode,
+                                                        cancel_token);
 
-            if (!streamed_by_model) {
+            /*
+             * stream_rc 契约：
+             *   0  = 未配置可回退 → 执行模板报告回退（旧行为）
+             *   1  = 模型流式报告成功 → 跳过模板回退，模型已自行落库
+             *  -1  = 已开流后出错或取消 → 不得再叠加二次模板报告/双写 DB
+             */
+            if (stream_rc == 0) {
                 int   max_attempts = (node->max_retries > 0) ? (node->max_retries + 1) : 1;
                 char* step_out = NULL;
                 for (int attempt = 0; attempt < max_attempts; attempt++) {
@@ -282,8 +289,28 @@ ai_workflow_execute_stream(csilk_ctx_t* c, const ai_workflow_graph_t* graph, ai_
                 }
                 free(step_out);
                 snprintf(summary_buf, sizeof(summary_buf), "财务复盘与图表渲染完毕");
-            } else {
+            } else if (stream_rc == 1) {
+                /* 模型流式报告成功：跳过模板回退，避免 DB 双写 */
                 snprintf(summary_buf, sizeof(summary_buf), "AI 大模型已完成深度诊断与图表生成");
+            } else {
+                /* stream_rc == -1：已开流后出错或取消，不得叠加二次模板报告 */
+                snprintf(summary_buf, sizeof(summary_buf), "AI 大模型执行异常已终止");
+                exec_saga_compensate(
+                    c, pool, user_id, graph, succeeded_steps, succeeded_count, ctx_obj);
+                csilk_json_t* ev_err = csilk_json_object();
+                csilk_json_add_string(ev_err, "type", "error");
+                csilk_json_add_number(ev_err, "step_index", (double)i);
+                csilk_json_add_string(ev_err, "step_id", node->node_id ? node->node_id : "");
+                csilk_json_add_string(ev_err, "message", "AI stream report failed or cancelled");
+                csilk_json_add_string(ev_err, "error", "AI stream report failed or cancelled");
+                char* err_str = csilk_json_serialize(ev_err, &slen);
+                csilk_json_free(ev_err);
+                mf_sse_send(c, "error", err_str ? err_str : "{}");
+                free(err_str);
+                free(cur_ctx_str);
+                mf_sse_end(c);
+                csilk_json_free(ctx_obj);
+                return -1;
             }
             free(cur_ctx_str);
             succeeded_steps[succeeded_count++] = i;

@@ -451,22 +451,23 @@ ai_service_stream_report(csilk_ctx_t* c,
                          const char*  user_prompt)
 {
     return ai_service_stream_report_ex(
-        c, user_id, session_id, workflow_title, structured_data_json, user_prompt, NULL);
+        c, user_id, session_id, workflow_title, structured_data_json, user_prompt, NULL, NULL);
 }
 
 int
-ai_service_stream_report_ex(csilk_ctx_t* c,
-                            int64_t      user_id,
-                            int64_t      session_id,
-                            const char*  workflow_title,
-                            const char*  structured_data_json,
-                            const char*  user_prompt,
-                            const char*  req_privacy_mode)
+ai_service_stream_report_ex(csilk_ctx_t*   c,
+                            int64_t        user_id,
+                            int64_t        session_id,
+                            const char*    workflow_title,
+                            const char*    structured_data_json,
+                            const char*    user_prompt,
+                            const char*    req_privacy_mode,
+                            volatile bool* cancel_token)
 {
     ai_config_t* cfg = ai_config_acquire();
     if (!cfg || !cfg->default_provider[0] || !cfg->default_model[0]) {
         ai_config_release(cfg);
-        return 0;
+        return 0; /* 未配置 → 调用方可回退模板报告 */
     }
     ai_provider_t* prov = ai_config_find_provider(cfg, cfg->default_provider);
     char           key_chk[512] = {0};
@@ -476,7 +477,7 @@ ai_service_stream_report_ex(csilk_ctx_t* c,
     const char* dname = prov ? ai_provider_resolve_driver(prov) : "";
     if (!prov || (!has_key && strcmp(dname, "ollama") != 0)) {
         ai_config_release(cfg);
-        return 0;
+        return 0; /* 未配置可回退 → 调用方可回退模板报告 */
     }
     if (prov->base_url[0]) {
         char url_buf[512];
@@ -618,7 +619,9 @@ ai_service_stream_report_ex(csilk_ctx_t* c,
     volatile bool client_gone = false;
 
     csilk_arena_t* arena = csilk_arena_new(16384);
-    sse_bridge_t   sse_bridge = {
+    /* 调用方取消 token（ctx->cancel_token）与内部 SSE 写失败标志合并：
+     * 任一置位即视为取消，杜绝报错/取消后叠加二次模板报告并双写 DB */
+    sse_bridge_t sse_bridge = {
           .ctx = c,
           .last_send_time = {0},
           .sse_initialized = 1,
@@ -627,6 +630,12 @@ ai_service_stream_report_ex(csilk_ctx_t* c,
           .cancel_token = &client_gone,
     };
     clock_gettime(CLOCK_MONOTONIC, &sse_bridge.last_send_time);
+
+    /* 若调用方传入 cancel_token，立即同步初始状态；
+     * Runtime 通过 rctx.cancel_token 检查（与 SSE 写失败合并判断） */
+    if (cancel_token && *cancel_token) {
+        client_gone = true;
+    }
 
     ai_runtime_callbacks_t cbs = {
         .on_text_chunk = mf_ai_sse_bridge_text_chunk,
@@ -710,5 +719,11 @@ ai_service_stream_report_ex(csilk_ctx_t* c,
     ai_trace_free(&trace);
     ai_runtime_context_free(&rctx);
 
-    return (status.code == AI_RUNTIME_ERR_OK) ? 1 : 0;
+    /*
+     * 已开流后的契约：
+     *  - 成功：返回 1，调用方跳过模板回退（模型已自行落库）
+     *  - 失败 / 取消：返回 -1，调用方不得再叠加二次模板报告或 DB 双写
+     * 调用方仅当收到 0 时才应执行模板报告回退。
+     */
+    return (status.code == AI_RUNTIME_ERR_OK) ? 1 : -1;
 }

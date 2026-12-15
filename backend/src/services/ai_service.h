@@ -57,10 +57,21 @@ int ai_service_stream_report(csilk_ctx_t* c,
                              const char*  structured_data_json,
                              const char*  user_prompt);
 
-int ai_service_stream_report_ex(csilk_ctx_t* c,
-                                int64_t      user_id,
-                                int64_t      session_id,
-                                const char*  workflow_title,
-                                const char*  structured_data_json,
-                                const char*  user_prompt,
-                                const char*  req_privacy_mode);
+/**
+ * @brief 执行深度财务诊断工作流（扩展版：支持隐私模式与外部取消标志）
+ *
+ * @param req_privacy_mode 请求级隐私模式覆盖（可 NULL）
+ * @param cancel_token     调用方持有的协作取消标志（可 NULL）；非 NULL 时透传给 Runtime，
+ *                         置位后停止后续轮次，避免重复模板报告叠加双写 DB
+ * @return int  0 = 未配置可回退（无默认 provider/model/key，调用方应回退模板报告）
+ *           1 = 模型流式报告成功（调用方应跳过模板回退与模板 DB 双写）
+ *          -1 = 已开流后出错或取消（调用方不得再叠加二次模板报告/双写）
+ */
+int ai_service_stream_report_ex(csilk_ctx_t*   c,
+                                int64_t        user_id,
+                                int64_t        session_id,
+                                const char*    workflow_title,
+                                const char*    structured_data_json,
+                                const char*    user_prompt,
+                                const char*    req_privacy_mode,
+                                volatile bool* cancel_token);
