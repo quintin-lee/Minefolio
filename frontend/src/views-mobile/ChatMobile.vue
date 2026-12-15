@@ -17,77 +17,18 @@
       </div>
     </header>
 
-    <div ref="listRef" class="message-list" @scroll.passive="handleListScroll">
-      <!-- 历史消息加载哨兵: 触顶时通过 IntersectionObserver 拉取更早 50 条 -->
-      <div ref="loadMoreTrigger" class="load-more-trigger" aria-hidden="true"></div>
-      <div v-if="chat.loadingMoreMessages" class="load-more-spinner">
-        <span class="spinner-dot"></span><span class="spinner-dot"></span>
-        <span class="spinner-dot"></span>
-      </div>
-      <PromptStarters v-if="chat.messages.length === 0" @select="onQuickPrompt" />
-      <template v-else>
-        <div
-          v-for="(msg, idx) in chat.messages"
-          :key="msg.id"
-          class="message-row"
-          :class="msg.role"
-        >
-          <div v-if="msg.role === 'user' && msg.images?.length" class="mobile-user-images">
-            <img
-              v-for="(imgSrc, imgIdx) in msg.images"
-              :key="imgIdx"
-              :src="imgSrc"
-              :alt="t('viewsMobileCore.chat.userImageAlt', { index: imgIdx + 1 })"
-              class="mobile-user-thumb"
-            />
-          </div>
-          <ChatMessageContent
-            :message-id="msg.id"
-            :content="msg.content"
-            :thinking-content="msg.thinking_content"
-            :tool-calls="msg.tool_calls"
-            :memory-refs="msg.memory_refs"
-            :workflow-data="msg.workflowData"
-            :workflow-config="msg.workflowConfig"
-            :is-streaming="
-              chat.isStreaming && idx === chat.messages.length - 1 && msg.role === 'assistant'
-            "
-            :enable-buffer="Boolean(chat.enableTypewriterBuffer)"
-            @action-executed="handleActionExecuted(msg, $event)"
-          />
-          <div v-if="msg.error" class="message-error">{{ msg.error }}</div>
-          <div
-            v-if="!chat.isStreaming && (msg.content || msg.thinking_content || msg.error)"
-            class="message-actions"
-          >
-            <button
-              v-if="msg.content || msg.thinking_content"
-              type="button"
-              class="msg-action-btn"
-              :aria-label="t('viewsMobileCore.chat.copyMessageAria')"
-              @click="copyMessage(msg.content || msg.thinking_content || '')"
-            >
-              <Icon icon="ph:copy" />
-              <span>{{ t('viewsMobileCore.chat.copyBtn') }}</span>
-            </button>
-            <button
-              v-if="
-                msg.role === 'assistant' &&
-                idx === chat.messages.length - 1 &&
-                typeof chat.regenerateLastMessage === 'function'
-              "
-              type="button"
-              class="msg-action-btn"
-              :aria-label="t('viewsMobileCore.chat.regenerateAria')"
-              @click="handleRegenerate"
-            >
-              <Icon icon="ph:arrows-clockwise" />
-              <span>{{ t('viewsMobileCore.chat.regenerateBtn') }}</span>
-            </button>
-          </div>
-        </div>
-      </template>
-    </div>
+    <ChatMobileMessageList
+      :messages="chat.messages"
+      :is-streaming="chat.isStreaming"
+      :loading-more-messages="chat.loadingMoreMessages"
+      :enable-typewriter-buffer="chat.enableTypewriterBuffer"
+      :can-regenerate="typeof chat.regenerateLastMessage === 'function'"
+      @load-more="chat.loadMoreMessages"
+      @action-executed="handleActionExecuted"
+      @copy-message="copyMessage"
+      @regenerate="handleRegenerate"
+      @quick-prompt="onQuickPrompt"
+    />
 
     <div
       v-if="isOnline && !isWorkflowCollapsed && Array.isArray(chat.workflows)"
@@ -124,7 +65,6 @@
       </div>
 
       <textarea
-        ref="textareaRef"
         v-model="inputText"
         class="input-field"
         rows="2"
@@ -180,56 +120,24 @@
       </div>
     </div>
 
-    <el-drawer v-model="sessionDrawer" direction="ltr" size="82%" :with-header="false">
-      <div class="session-head">
-        <strong>{{ t('viewsMobileCore.chat.historySessionsTitle') }}</strong>
-        <el-button text @click="sessionDrawer = false">{{
-          t('viewsMobileCore.chat.closeBtn')
-        }}</el-button>
-      </div>
-      <div
-        v-for="s in chat.sessions"
-        :key="s.id"
-        class="session-item"
-        :class="{ active: s.id === chat.currentSessionId }"
-        @click="selectSession(s.id)"
-      >
-        <span class="session-title">{{
-          s.title || t('viewsMobileCore.chat.sessionFallbackTitle', { id: s.id })
-        }}</span>
-        <div class="session-item-actions" @click.stop>
-          <button
-            v-if="typeof chat.renameSession === 'function'"
-            type="button"
-            class="session-act-btn"
-            :aria-label="t('viewsMobileCore.chat.renameSessionAria')"
-            @click="handleRenameSession(s)"
-          >
-            <Icon icon="ph:pencil-simple" />
-          </button>
-          <button
-            v-if="typeof chat.deleteSessionById === 'function'"
-            type="button"
-            class="session-act-btn danger"
-            :aria-label="t('viewsMobileCore.chat.deleteSessionAria')"
-            @click="handleDeleteSession(s.id)"
-          >
-            <Icon icon="ph:trash" />
-          </button>
-        </div>
-      </div>
-      <div v-if="chat.sessions.length === 0" class="session-empty">
-        {{ t('viewsMobileCore.chat.emptySessions') }}
-      </div>
-    </el-drawer>
+    <ChatMobileSessionDrawer
+      v-model="sessionDrawer"
+      :sessions="chat.sessions"
+      :current-session-id="chat.currentSessionId"
+      :can-rename="typeof chat.renameSession === 'function'"
+      :can-delete="typeof chat.deleteSessionById === 'function'"
+      @select="selectSession"
+      @rename="handleRenameSession"
+      @delete="handleDeleteSession"
+    />
 
     <MobileMemoryDrawer v-model="memoryDrawer" :session-id="chat.currentSessionId" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import { Icon } from '@iconify/vue'
 import { useChatStore } from '@/stores/chat'
 import { receiptsApi } from '@/api/receipts'
@@ -241,6 +149,8 @@ import ChatMessageContent from '@/components/ChatMessageContent.vue'
 import PromptStarters from '@/components/PromptStarters.vue'
 import WorkflowBar from '@/components/WorkflowBar.vue'
 import MobileMemoryDrawer from '@/components/mobile/MobileMemoryDrawer.vue'
+import ChatMobileMessageList from '@/components/mobile/ChatMobileMessageList.vue'
+import ChatMobileSessionDrawer from '@/components/mobile/ChatMobileSessionDrawer.vue'
 import { useI18n } from '@/composables/useI18n'
 import type { AiMessage } from '@/api/ai'
 
@@ -255,19 +165,8 @@ let isUnmounted = false
 const sessionDrawer = ref(false)
 const memoryDrawer = ref(false)
 const { isOnline } = useOnlineStatus()
-const listRef = ref<HTMLElement | null>(null)
-const textareaRef = ref<HTMLTextAreaElement | null>(null)
-const loadMoreTrigger = ref<HTMLElement | null>(null)
 /* 会话切换单调纪元: 流式中切会话/新建时, 旧的异步返回不得清空目标会话草稿 */
 let sessionEpoch = 0
-let loadMoreObserver: IntersectionObserver | null = null
-/* 流式输出时是否保持贴底: 用户上滑则暂停自动滚底, 回到底部恢复 */
-const stickToBottom = ref(true)
-function handleListScroll() {
-  const el = listRef.value
-  if (!el) return
-  stickToBottom.value = el.scrollHeight - el.scrollTop - el.clientHeight < 60
-}
 const currentSession = computed(
   () => chat.sessions.find((s) => s.id === chat.currentSessionId) ?? null,
 )
@@ -311,50 +210,6 @@ watch(inputText, () => {
   }, 300)
 })
 
-function scrollToBottom() {
-  nextTick(() => {
-    const el = listRef.value
-    if (!el) return
-    el.scrollTop = chat.messages.length === 0 ? 0 : el.scrollHeight
-  })
-}
-
-// 只监听最后一条消息 ID，避免历史分页前置加载触发误滚动（AGENTS.md 第 12 条）
-watch(
-  () => chat.messages[chat.messages.length - 1]?.id,
-  () => {
-    stickToBottom.value = true
-    scrollToBottom()
-  },
-)
-
-// 流式自动滚底: 最后一条消息内容/思考/工具帧增长时, 若流式中且用户贴底则跟随
-watch(
-  () => {
-    const last = chat.messages[chat.messages.length - 1]
-    if (!last) return 0
-    const thinking = last.thinking_content?.length ?? 0
-    const tools = last.tool_calls?.length ?? 0
-    return last.content.length + thinking + tools
-  },
-  () => {
-    if (chat.isStreaming && stickToBottom.value) scrollToBottom()
-  },
-)
-
-// 历史前置加载: 保持视口不跳变 (记录前置前高度, 前置后补偿 scrollTop)
-watch(
-  () => chat.messages.length,
-  async (len, prevLen) => {
-    if (prevLen === undefined || len <= prevLen) return
-    const el = listRef.value
-    if (!el) return
-    const prevHeight = el.scrollHeight
-    await nextTick()
-    el.scrollTop += el.scrollHeight - prevHeight
-  },
-)
-
 function handleActionExecuted(msg: AiMessage, payload: { draftToken: string }) {
   if (!msg || !payload?.draftToken) return
   markMessageActionExecuted(msg, payload.draftToken)
@@ -372,7 +227,6 @@ async function copyMessage(text: string) {
 async function handleRegenerate() {
   if (chat.isStreaming) return
   await chat.regenerateLastMessage?.()
-  scrollToBottom()
 }
 
 function handleStop() {
@@ -380,38 +234,21 @@ function handleStop() {
   chat.abortCurrentStream()
 }
 
-async function handleRenameSession(s: { id: number; title?: string }) {
+async function handleRenameSession(s: { id: number; title: string }) {
   try {
-    const res = await ElMessageBox.prompt(
-      t('viewsMobileCore.chat.renamePromptMessage'),
-      t('viewsMobileCore.chat.renamePromptTitle'),
-      {
-        confirmButtonText: t('viewsMobileCore.chat.confirmBtn'),
-        cancelButtonText: t('viewsMobileCore.chat.cancelBtn'),
-        inputValue: s.title || '',
-      },
-    )
-    const title = res.value?.trim()
-    if (title) {
-      await chat.renameSession?.(s.id, title)
-      ElMessage.success(t('viewsMobileCore.chat.renameSuccess'))
-    }
+    await chat.renameSession?.(s.id, s.title)
+    ElMessage.success(t('viewsMobileCore.chat.renameSuccess'))
   } catch {
-    /* cancelled */
+    /* rename failed */
   }
 }
 
 async function handleDeleteSession(id: number) {
   try {
-    await ElMessageBox.confirm(
-      t('viewsMobileCore.chat.deleteConfirmMessage'),
-      t('viewsMobileCore.chat.deleteConfirmTitle'),
-      { type: 'warning' },
-    )
     await chat.deleteSessionById?.(id)
     ElMessage.success(t('viewsMobileCore.chat.deleteSuccess'))
   } catch {
-    /* cancelled */
+    /* delete failed */
   }
 }
 
@@ -434,7 +271,6 @@ async function newSession() {
   if (isUnmounted || epoch !== sessionEpoch) return
   inputText.value = loadDraft(currentScopeKey.value)
   sessionDrawer.value = false
-  scrollToBottom()
 }
 
 async function selectSession(id: number) {
@@ -454,12 +290,10 @@ async function selectSession(id: number) {
   if (isUnmounted || epoch !== sessionEpoch) return
   inputText.value = loadDraft(currentScopeKey.value)
   sessionDrawer.value = false
-  scrollToBottom()
 }
 
 function onQuickPrompt(prompt: string) {
   inputText.value = prompt
-  nextTick(() => textareaRef.value?.focus())
 }
 
 async function send() {
@@ -486,7 +320,6 @@ async function send() {
     clearDraft(currentScopeKey.value)
     inputText.value = ''
   }
-  scrollToBottom()
 }
 
 async function handleSendAction() {
@@ -520,7 +353,6 @@ async function handleSendAction() {
     clearDraft(currentScopeKey.value)
     inputText.value = ''
   }
-  scrollToBottom()
 }
 
 onMounted(async () => {
@@ -535,21 +367,7 @@ onMounted(async () => {
     console.error('[ChatMobile] init failed:', e)
   }
   if (isUnmounted) return
-  /* 历史消息加载: 哨兵进入滚动容器顶部 200px 内且未触底时拉取下一页 */
-  if (loadMoreTrigger.value && listRef.value && typeof IntersectionObserver !== 'undefined') {
-    loadMoreObserver = new IntersectionObserver(
-      (entries) => {
-        const hit = entries.some((en) => en.isIntersecting)
-        if (hit && chat.currentSessionId && !chat.isStreaming && !chat.loadingMoreMessages) {
-          void chat.loadMoreMessages()
-        }
-      },
-      { root: listRef.value, rootMargin: '200px 0px 0px 0px' },
-    )
-    loadMoreObserver.observe(loadMoreTrigger.value)
-  }
   inputText.value = loadDraft(currentScopeKey.value)
-  scrollToBottom()
 })
 
 onBeforeUnmount(() => {
@@ -560,8 +378,6 @@ onBeforeUnmount(() => {
     // 确保草稿持久化异常不阻断中止流式响应
   }
   chat.abortCurrentStream()
-  loadMoreObserver?.disconnect()
-  loadMoreObserver = null
 })
 </script>
 
@@ -588,91 +404,6 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.message-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 12px;
-  overscroll-behavior: contain;
-}
-.load-more-trigger {
-  height: 1px;
-}
-.load-more-spinner {
-  display: flex;
-  justify-content: center;
-  gap: 4px;
-  padding: 6px 0;
-}
-.spinner-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--mf-text-muted);
-  animation: mf-spin-pulse 1s ease-in-out infinite;
-}
-.spinner-dot:nth-child(2) {
-  animation-delay: 0.15s;
-}
-.spinner-dot:nth-child(3) {
-  animation-delay: 0.3s;
-}
-@keyframes mf-spin-pulse {
-  0%,
-  100% {
-    opacity: 0.3;
-    transform: scale(0.8);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-.message-row {
-  margin-bottom: 14px;
-}
-.message-row.user {
-  padding-left: 14%;
-}
-.mobile-user-images {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 6px;
-  justify-content: flex-end;
-}
-.mobile-user-thumb {
-  max-width: 140px;
-  max-height: 140px;
-  border-radius: 8px;
-  object-fit: cover;
-  border: 1px solid var(--mf-border);
-}
-.message-row.assistant {
-  padding-right: 4%;
-}
-.message-error {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--mf-danger);
-}
-.message-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 6px;
-}
-.msg-action-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--mf-border);
-  background: var(--mf-surface);
-  color: var(--mf-text-muted);
-  font-size: 11px;
-  cursor: pointer;
 }
 .mobile-workflow-wrap {
   padding: 4px 10px 0;
@@ -769,55 +500,5 @@ onBeforeUnmount(() => {
   color: var(--mf-primary);
   border-color: var(--mf-primary-border);
   background: var(--mf-primary-light);
-}
-.session-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 0 12px;
-}
-.session-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 11px 8px;
-  border-bottom: 1px solid var(--mf-border);
-  font-size: 13px;
-  cursor: pointer;
-}
-.session-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.session-item.active {
-  color: var(--mf-primary);
-  font-weight: 600;
-}
-.session-item-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-.session-act-btn {
-  border: none;
-  background: transparent;
-  color: var(--mf-text-muted);
-  padding: 4px 6px;
-  cursor: pointer;
-  font-size: 14px;
-}
-.session-act-btn.danger {
-  color: var(--mf-danger);
-}
-.session-empty {
-  padding: 24px 0;
-  text-align: center;
-  color: var(--mf-text-secondary);
-  font-size: 13px;
 }
 </style>
