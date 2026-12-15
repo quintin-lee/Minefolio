@@ -81,6 +81,22 @@ struct curl_slist* mf_http_curl_apply_security(CURL*       curl,
  */
 size_t mf_curl_bounded_write_cb(void* contents, size_t size, size_t nmemb, void* userdata);
 
+/**
+ * @brief 判断两个 URL 是否同一源（scheme + host + port 完全一致，忽略路径）
+ *
+ * 用于 API key 安全复用：仅当请求 URL 与已保存配置的 base_url 同源时才复用已存密钥。
+ * 省略的 URL（NULL 或空）视为同源。
+ */
+bool mf_http_same_origin(const char* url_a, const char* url_b);
+
+/**
+ * @brief 判断 URL 是否指向本地（loopback / RFC1918 / link-local）
+ *
+ * 使用 inet_aton 排除公网整数 IPv4，拒绝 @（userinfo）形式，用于 embedding / vision 等
+ * 隐私敏感场景：AI_PRIVACY_RATIO_ONLY 下禁止将原图外传公网端点。
+ */
+bool mf_http_is_local_url(const char* url);
+
 #ifdef __cplusplus
 }
 #endif

@@ -359,6 +359,12 @@ ai_vision_analyze_images(const ai_provider_t* prov,
     }
     memset(out_res, 0, sizeof(*out_res));
 
+    /* AI_PRIVACY_RATIO_ONLY 下，禁止将原图发送到非本地 Ollama 端点 */
+    if (privacy_mode == AI_PRIVACY_RATIO_ONLY && !ai_provider_is_local_ollama(prov)) {
+        snprintf(out_res->error, sizeof(out_res->error), "隐私模式下禁止将原图外传至非本地视觉模型");
+        return -1;
+    }
+
     if (!prov || !data_urls || image_count <= 0 || image_count > AI_VISION_MAX_IMAGES) {
         snprintf(out_res->error, sizeof(out_res->error), "无效的图片附件参数");
         return -1;

@@ -216,7 +216,10 @@ ai_vision_call_structured(const ai_vision_structured_req_t* req,
         ai_privacy_mode_from_env(),
         ai_privacy_mode_parse(cfg ? cfg->privacy_mode : NULL),
         AI_PRIVACY_FULL);
-    if (eff_pm == AI_PRIVACY_RATIO_ONLY && !is_ollama) {
+    /* 基于实际 base_url 判定是否为本地 Ollama，而非 driver 字符串：
+     * 公网 Ollama 端点不得被视为本地而放行原图外传 */
+    bool local_ollama = prov && ai_provider_is_local_ollama(prov);
+    if (eff_pm == AI_PRIVACY_RATIO_ONLY && !local_ollama) {
         if (cfg) {
             ai_config_release(cfg);
         }

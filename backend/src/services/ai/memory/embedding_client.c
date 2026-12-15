@@ -50,26 +50,20 @@ extract_url_host(const char* url, char* host_out, size_t host_cap)
 bool
 ai_embedding_is_local_endpoint(const char* base_url, const char* provider_id)
 {
-    if (provider_id && provider_id[0]) {
-        const char* drv = ai_model_resolve_driver(provider_id, base_url);
-        if (drv && strcmp(drv, "ollama") == 0) {
-            return true;
-        }
+    /* 基于实际 base_url 判定：公网 URL 即使 provider_id 为 "ollama" 也视为外传，
+     * 不再因 provider_id == "ollama" 忽略公网 URL 的安全风险 */
+    if (mf_http_is_local_url(base_url)) {
+        return true;
     }
+    /* 省略 base_url 且 provider 是 ollama → 默认走本地 11434 */
     if (!base_url || !base_url[0]) {
+        if (provider_id && provider_id[0]) {
+            const char* drv = ai_model_resolve_driver(provider_id, NULL);
+            return drv != NULL && strcmp(drv, "ollama") == 0;
+        }
         return false;
     }
-    char host[256];
-    if (!extract_url_host(base_url, host, sizeof(host))) {
-        return false;
-    }
-    if (mf_http_host_is_private_literal(host)) {
-        return true;
-    }
-    /* Docker Compose 内部单标签服务名（如 ollama / tei）视为本地网络 */
-    if (strchr(host, '.') == NULL && strchr(host, ':') == NULL) {
-        return true;
-    }
+    /* 有 base_url 但不是本地（公网）→ 非本地 */
     return false;
 }
 

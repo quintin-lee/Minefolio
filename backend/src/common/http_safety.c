@@ -400,3 +400,146 @@ mf_curl_bounded_write_cb(void* contents, size_t size, size_t nmemb, void* userda
     mem->data[mem->size] = '\0';
     return realsize;
 }
+
+/* -------------------------------------------------------------------------- */
+/* mf_http_same_origin / mf_http_is_local_url                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 从 URL 提取规范化 origin："scheme://host[:port]"（去尾部/，忽略 path/query/fragment）。
+ * 失败或省略（NULL/空）返回 NULL（省略 URL 视为与任何配置同源）。
+ */
+static char* mf_http_origin_canonical(const char* url, char* buf, size_t cap)
+{
+    if (!url || !url[0]) {
+        return NULL;
+    }
+    const char* scheme_end;
+    const char* host_start;
+    if (strncasecmp(url, "http://", 7) == 0) {
+        host_start = url + 7;
+    } else if (strncasecmp(url, "https://", 8) == 0) {
+        host_start = url + 8;
+    } else {
+        return NULL; /* not http/https */
+    }
+    const char* hp_end = host_start;
+    while (*hp_end && *hp_end != '/' && *hp_end != '?' && *hp_end != '#') {
+        hp_end++;
+    }
+    size_t hp_len = (size_t)(hp_end - host_start);
+    if (hp_len == 0 || hp_len + 10 >= cap) {
+        return NULL;
+    }
+    const char* scheme = (url[4] == 's') ? "https" : "http"; /* http:// → http, https:// → https */
+    int n = snprintf(buf, cap, "%s://%.*s", scheme, (int)hp_len, host_start);
+    if (n < 0 || (size_t)n >= cap) {
+        return NULL;
+    }
+    /* strip trailing slash */
+    size_t L = (size_t)n;
+    while (L > 0 && buf[L - 1] == '/') {
+        buf[--L] = '\0';
+    }
+    return buf;
+}
+
+bool
+mf_http_same_origin(const char* url_a, const char* url_b)
+{
+    /* NULL or empty → omitted → always same-origin */
+    if (!url_a || !url_a[0] || !url_b || !url_b[0]) {
+        return true;
+    }
+    char oa[512], ob[512];
+    char* ra = mf_http_origin_canonical(url_a, oa, sizeof(oa));
+    char* rb = mf_http_origin_canonical(url_b, ob, sizeof(ob));
+    if (!ra || !rb) {
+        return true; /* cannot determine → caller treats as same-origin */
+    }
+    return strcasecmp(ra, rb) == 0;
+}
+
+/**
+ * 提取 URL 的 host 部分（scheme:// 之后、第一个 / 或 ? 或 # 之前），去除可选端口，
+ * 返回指向 buf 的字符串；host 过长返回 NULL。
+ */
+static const char* mf_http_extract_host(const char* url, char* buf, size_t cap)
+{
+    const char* host_start;
+    if (strncasecmp(url, "http://", 7) == 0) {
+        host_start = url + 7;
+    } else if (strncasecmp(url, "https://", 8) == 0) {
+        host_start = url + 8;
+    } else {
+        return NULL;
+    }
+    const char* p = host_start;
+    while (*p && *p != '/' && *p != '?' && *p != '#' && *p != ':') {
+        p++;
+    }
+    size_t host_len = (size_t)(p - host_start);
+    if (host_len == 0 || host_len >= cap) {
+        return NULL;
+    }
+    memcpy(buf, host_start, host_len);
+    buf[host_len] = '\0';
+    return buf;
+}
+
+bool
+mf_http_is_local_url(const char* url)
+{
+    if (!url || !url[0]) {
+        return false;
+    }
+    /* 拒绝含 @ userinfo 的 URL（SSRF 绕过） */
+    if (strchr(url, '@') != NULL) {
+        return false;
+    }
+    char host[256] = {0};
+    const char* h = mf_http_extract_host(url, host, sizeof(host));
+    if (!h) {
+        return false;
+    }
+    /* 字面量 IPv4 检查 */
+    struct in_addr addr;
+    if (inet_aton(host, &addr) != 0) {
+        uint32_t ip = ntohl(addr.s_addr);
+        uint8_t*  b = (const uint8_t*)&ip;
+        /* 127.0.0.0/8 loopback */
+        if (b[0] == 127) {
+            return true;
+        }
+        /* 0.0.0.0 */
+        if (ip == 0) {
+            return true;
+        }
+        /* RFC1918 */
+        if (b[0] == 10) {
+            return true;
+        }
+        if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) {
+            return true;
+        }
+        if (b[0] == 192 && b[1] == 168) {
+            return true;
+        }
+        /* 链路本地 169.254/16 */
+        if (b[0] == 169 && b[1] == 254) {
+            return true;
+        }
+        /* 公网 IP → 非本地 */
+        return false;
+    }
+    /* hostname 形式 */
+    if (strcasecmp(host, "localhost") == 0) {
+        return true;
+    }
+    if (host[0] == '[' && host[1] == 'f' && host[2] == 'e') {
+        /* [fe80::/10] IPv6 link-local */
+        return true;
+    }
+    return false;
+}
+
