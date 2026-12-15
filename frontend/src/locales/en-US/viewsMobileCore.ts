@@ -186,6 +186,10 @@ export const enUSViewsMobileCore = {
       deleteConfirmMessage: 'Delete this chat session?',
       deleteConfirmTitle: 'Confirm Delete',
       deleteSuccess: 'Session deleted',
+      offlineNewSessionHint: 'Offline — cannot create a new session. Please reconnect.',
+      newSessionError: 'Failed to create a new session. Please try again later.',
+      offlineSelectSessionHint: 'Offline — cannot load history session. Please reconnect.',
+      selectSessionError: 'Failed to load the session. Please try again later.',
     },
     categoryManage: {
       backAriaLabel: 'Back',

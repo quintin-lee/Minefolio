@@ -132,6 +132,7 @@ import { ElMessage } from 'element-plus'
 import { aiMemoryApi, type AiMemoryKind } from '@/api/ai-memory'
 import type { AiMemoryRefItem } from '@/api/ai'
 import { emitDataUpdated } from '@/utils/data-events'
+import { isMobileMode } from '@/utils/http'
 
 const props = defineProps<{
   messageId?: number
@@ -312,7 +313,8 @@ async function handleLockRef(item: AiMemoryRefItem) {
 }
 
 function goManageMemory() {
-  router?.push('/settings')
+  /* 移动端使用独立路由体系 (/m/*): 跳 /settings 在移动端会 404 */
+  router?.push(isMobileMode() ? '/m/settings' : '/settings')
 }
 
 async function handleUndoSave(mem: SavedMemoryFeedback) {

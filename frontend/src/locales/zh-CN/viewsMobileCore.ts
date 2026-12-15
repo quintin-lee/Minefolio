@@ -183,6 +183,10 @@ export const zhCNViewsMobileCore = {
       deleteConfirmMessage: '确定删除此会话记录？',
       deleteConfirmTitle: '确认删除',
       deleteSuccess: '会话已删除',
+      offlineNewSessionHint: '当前离线，无法创建新会话，请先连接网络',
+      newSessionError: '创建新会话失败，请稍后重试',
+      offlineSelectSessionHint: '当前离线，无法加载历史会话，请先连接网络',
+      selectSessionError: '加载会话失败，请稍后重试',
     },
     categoryManage: {
       backAriaLabel: '返回',

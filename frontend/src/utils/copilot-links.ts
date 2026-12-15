@@ -1,7 +1,16 @@
 import type { RouteLocationRaw } from 'vue-router'
+import { isMobileMode } from '@/utils/http'
 
 const POSITIVE_INT_RE = /^[1-9]\d{0,15}$/
 const MONTH_RE = /^(19|20)\d{2}-(0[1-9]|1[0-2])$/
+
+/**
+ * 路由前缀: 移动端 (/m/*) 与桌面端 (/) 使用两套独立路由,
+ * minefolio:// 内部链接必须解析到当前激活的路由体系, 否则移动端跳 404
+ */
+function basePath(p: string): string {
+  return isMobileMode() ? `/m/${p}` : `/${p}`
+}
 
 /**
  * Resolve an allowlisted minefolio:// internal link to a Vue Router target.
@@ -23,25 +32,25 @@ export function resolveInternalLink(href: string): RouteLocationRaw | null {
     if (queryPart) return null
     const id = pathPart.slice('asset/'.length)
     if (!POSITIVE_INT_RE.test(id)) return null
-    return { path: `/assets/${id}` }
+    return { path: basePath('assets') + `/${id}` }
   }
 
   if (pathPart === 'holdings' && !queryPart) {
-    return { path: '/holdings' }
+    return { path: basePath('holdings') }
   }
 
   if (pathPart === 'plans' && !queryPart) {
-    return { path: '/plans' }
+    return { path: basePath('plans') }
   }
 
   if (pathPart === 'daily-expenses' || pathPart === 'reports') {
     const params = new URLSearchParams(queryPart)
     const keys = Array.from(params.keys())
-    if (keys.length === 0) return { path: `/${pathPart}` }
+    if (keys.length === 0) return { path: basePath(pathPart) }
     if (keys.length !== 1 || keys[0] !== 'month') return null
     const month = params.get('month') || ''
     if (!MONTH_RE.test(month)) return null
-    return { path: `/${pathPart}`, query: { month } }
+    return { path: basePath(pathPart), query: { month } }
   }
 
   if (pathPart === 'transactions') {
@@ -50,7 +59,7 @@ export function resolveInternalLink(href: string): RouteLocationRaw | null {
     if (keys.length !== 1 || keys[0] !== 'asset_id') return null
     const assetId = params.get('asset_id') || ''
     if (!POSITIVE_INT_RE.test(assetId)) return null
-    return { path: '/transactions', query: { asset_id: assetId } }
+    return { path: basePath('transactions'), query: { asset_id: assetId } }
   }
 
   return null
