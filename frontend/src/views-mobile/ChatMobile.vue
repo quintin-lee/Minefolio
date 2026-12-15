@@ -145,8 +145,6 @@ import { useChatAttachments } from '@/composables/chat/useChatAttachments'
 import { loadDraft, saveDraft, clearDraft } from '@/utils/chat-draft'
 import { useOnlineStatus } from '@/composables/useOnlineStatus'
 import { markMessageActionExecuted } from '@/utils/chat-action-state'
-import ChatMessageContent from '@/components/ChatMessageContent.vue'
-import PromptStarters from '@/components/PromptStarters.vue'
 import WorkflowBar from '@/components/WorkflowBar.vue'
 import MobileMemoryDrawer from '@/components/mobile/MobileMemoryDrawer.vue'
 import ChatMobileMessageList from '@/components/mobile/ChatMobileMessageList.vue'
@@ -234,9 +232,11 @@ function handleStop() {
   chat.abortCurrentStream()
 }
 
-async function handleRenameSession(s: { id: number; title: string }) {
+async function handleRenameSession(s: { id: number; title?: string }) {
   try {
-    await chat.renameSession?.(s.id, s.title)
+    const title = s.title
+    if (!title) return
+    await chat.renameSession?.(s.id, title)
     ElMessage.success(t('viewsMobileCore.chat.renameSuccess'))
   } catch {
     /* rename failed */

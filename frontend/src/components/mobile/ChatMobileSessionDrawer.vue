@@ -2,7 +2,7 @@
   <el-drawer v-model="modelValue" direction="ltr" size="82%" :with-header="false">
     <div class="session-head">
       <strong>{{ t('viewsMobileCore.chat.historySessionsTitle') }}</strong>
-      <el-button text @click="emit('update:modelValue', false)">{{
+      <el-button text @click="modelValue = false">{{
         t('viewsMobileCore.chat.closeBtn')
       }}</el-button>
     </div>
@@ -51,8 +51,10 @@ import type { AiSession } from '@/api/ai'
 
 const { t } = useI18n()
 
-const props = defineProps<{
-  modelValue: boolean
+/* 双向绑定 prop，避免直接 mutate prop 触发 vue/no-mutating-props */
+const modelValue = defineModel<boolean>()
+
+const { sessions, currentSessionId, canRename, canDelete } = defineProps<{
   sessions: AiSession[]
   currentSessionId: number | null
   canRename: boolean
@@ -60,7 +62,6 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'update:modelValue', value: boolean): void
   (e: 'select', id: number): void
   (e: 'rename', session: { id: number; title?: string }): void
   (e: 'delete', id: number): void
