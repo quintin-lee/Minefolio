@@ -678,15 +678,23 @@ watch(
   },
 )
 
+let isUnmounted = false
+let scrollStickTimer: ReturnType<typeof setTimeout> | null = null
+
 watch(
   () => chat.isStreaming,
   (streaming, prevStreaming) => {
     if (!streaming && prevStreaming) {
       if (autoStickToBottom.value) {
         nextTick(() => {
+          if (isUnmounted) return
           scrollToBottom(false)
-          setTimeout(() => {
-            if (autoStickToBottom.value) scrollToBottom(false)
+          if (scrollStickTimer) {
+            clearTimeout(scrollStickTimer)
+          }
+          scrollStickTimer = setTimeout(() => {
+            scrollStickTimer = null
+            if (!isUnmounted && autoStickToBottom.value) scrollToBottom(false)
           }, 80)
         })
       }
@@ -711,8 +719,6 @@ function onGlobalKeydown(e: KeyboardEvent) {
     handleStop()
   }
 }
-
-let isUnmounted = false
 
 onMounted(async () => {
   loadPanelWidth()
@@ -761,6 +767,10 @@ onMounted(async () => {
 
 onUnmounted(() => {
   isUnmounted = true
+  if (scrollStickTimer) {
+    clearTimeout(scrollStickTimer)
+    scrollStickTimer = null
+  }
   window.removeEventListener('keydown', onGlobalKeydown)
   window.removeEventListener('resize', checkMobile)
   chat.abortCurrentStream()

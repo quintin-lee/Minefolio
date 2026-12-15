@@ -141,6 +141,7 @@ export function useChatAttachments(options: UseChatAttachmentsOptions) {
       const rawDataUrl = e.target?.result as string
       if (rawDataUrl) {
         const dataUrl = await compressOversizedImageDataUrl(rawDataUrl)
+        if (isUnmounted) return
         attachedImage.value = {
           file,
           dataUrl,
