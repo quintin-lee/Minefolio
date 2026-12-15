@@ -1,4 +1,5 @@
 #include "services/ai/memory/summary.h"
+#include "application/ai/usecases.h"
 #include "test_db_setup.h"
 #include "services/ai_service.h"
 #include "services/ai/memory/memory.h"
@@ -169,6 +170,20 @@ main(void)
     if (hist) {
         csilk_json_free(hist);
     }
+
+    /* 验证 ai_usecase_sessions_get 返回解包后的单会话对象 */
+    ai_usecase_result_t aires = {0};
+    csilk_json_t*       sess_obj = NULL;
+    assert(ai_usecase_sessions_get(pool, 1, 1, &sess_obj, &aires) == 0);
+    assert(sess_obj != NULL && csilk_json_is_object(sess_obj));
+    const char* got_title = csilk_json_get_string(sess_obj, "title");
+    assert(got_title != NULL && strcmp(got_title, "测试会话") == 0);
+    csilk_json_free(sess_obj);
+
+    sess_obj = NULL;
+    assert(ai_usecase_sessions_get(pool, 1, 99999, &sess_obj, &aires) == -1);
+    assert(aires.code == 1003 && sess_obj == NULL);
+    printf("PASS: ai_usecase_sessions_get returns single session object\n");
 
     ai_runtime_context_free(&ctx);
     ai_shutdown();

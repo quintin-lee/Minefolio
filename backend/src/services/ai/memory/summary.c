@@ -160,8 +160,12 @@ flush_staged_summary_entry(csilk_db_pool_t* pool,
     }
     mf_ai_summary_upsert(pool, session_id, user_id, text, tokens);
     if (user_id > 0) {
-        csilk_json_t* sess = mf_ai_session_get(pool, user_id, session_id);
-        const char*   stitle = sess ? csilk_json_get_string(sess, "title") : NULL;
+        csilk_json_t*       sess = mf_ai_session_get(pool, user_id, session_id);
+        const csilk_json_t* s0 =
+            (sess && csilk_json_is_array(sess) && csilk_json_array_size(sess) > 0)
+                ? csilk_json_array_get(sess, 0)
+                : sess;
+        const char* stitle = s0 ? csilk_json_get_string(s0, "title") : NULL;
         csilk_json_t* sp = csilk_json_object();
         int64_t       pid = 1000000000000LL + session_id;
         csilk_json_add_int(sp, "point_id", pid);

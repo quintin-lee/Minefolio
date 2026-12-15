@@ -100,13 +100,28 @@ ai_usecase_sessions_get(
     }
 
     csilk_json_t* r = mf_ai_session_get((csilk_db_pool_t*)pool, user_id, id);
-    if (!r) {
+    if (!r || !csilk_json_is_array(r) || csilk_json_array_size(r) == 0) {
+        if (r) {
+            csilk_json_free(r);
+        }
         out_res->code = 1003;
         snprintf(out_res->message, sizeof(out_res->message), "会话不存在");
         return -1;
     }
 
-    *out_data = r;
+    const csilk_json_t* first = csilk_json_array_get(r, 0);
+    size_t              slen = 0;
+    char*               s = first ? csilk_json_serialize(first, &slen) : NULL;
+    csilk_json_t*       obj = s ? csilk_json_parse(s) : NULL;
+    free(s);
+    csilk_json_free(r);
+    if (!obj) {
+        out_res->code = 5000;
+        snprintf(out_res->message, sizeof(out_res->message), "会话解析失败");
+        return -1;
+    }
+
+    *out_data = obj;
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "ok");
     return 0;
