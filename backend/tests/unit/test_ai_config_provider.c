@@ -5,7 +5,10 @@
 #include <pthread.h>
 #include <unistd.h>
 #include "application/ai/config_provider.h"
+#include "application/ai/usecases.h"
+#include "common/db.h"
 #include "config/secret.h"
+#include "infrastructure/repositories/ai_settings_repo_impl.h"
 
 /**
  * @brief 测试用最小 AI 配置（写在临时文件里）
@@ -174,6 +177,82 @@ static void test_rcu_hot_reload_isolation(void) {
     printf("PASS: test_rcu_hot_reload_isolation\n");
 }
 
+static void
+test_settings_driver_db_persistence(void)
+{
+    char db_path[256];
+    snprintf(db_path, sizeof(db_path), "/tmp/mf_test_ai_drv_%d.db", (int)getpid());
+    unlink(db_path);
+
+    csilk_db_init();
+    csilk_db_pool_t* pool = csilk_db_pool_new("sqlite", db_path);
+    assert(pool != NULL);
+    int crc = csilk_db_exec(pool,
+                            "CREATE TABLE IF NOT EXISTS ai_settings ("
+                            "id INTEGER PRIMARY KEY CHECK(id = 1),"
+                            "config_json TEXT NOT NULL DEFAULT '{}',"
+                            "updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)");
+    assert(crc == 0);
+
+    ai_config_provider_init(pool);
+
+    csilk_json_t* body = csilk_json_object();
+    csilk_json_t* provs = csilk_json_array();
+    csilk_json_t* p1 = csilk_json_object();
+    csilk_json_add_string(p1, "id", "custom-claude-proxy");
+    csilk_json_add_string(p1, "name", "Claude Relay");
+    csilk_json_add_string(p1, "driver", "anthropic");
+    csilk_json_add_string(p1, "base_url", "https://relay.example.com/v1");
+    csilk_json_t* m1 = csilk_json_array();
+    csilk_json_array_append(m1, csilk_json_string_new("claude-sonnet-4"));
+    csilk_json_add_array(p1, "models", m1);
+    csilk_json_array_append(provs, p1);
+    csilk_json_add_array(body, "providers", provs);
+    csilk_json_add_string(body, "default_provider", "custom-claude-proxy");
+    csilk_json_add_string(body, "default_model", "claude-sonnet-4");
+
+    ai_usecase_result_t res = {0};
+    assert(ai_usecase_settings_update(pool, body, &res) == 0);
+    csilk_json_free(body);
+
+    /* Ensure persisted DB JSON itself preserves provider.driver */
+    char* saved_db_json = mf_ai_settings_repo_load(pool);
+    assert(saved_db_json != NULL);
+    csilk_json_t* saved_doc = csilk_json_parse(saved_db_json);
+    assert(saved_doc != NULL);
+    csilk_json_t* saved_provs = csilk_json_get(saved_doc, "providers");
+    assert(saved_provs && csilk_json_array_size(saved_provs) == 1);
+    const char* saved_drv = csilk_json_get_string(csilk_json_array_get(saved_provs, 0), "driver");
+    assert(saved_drv != NULL && strcmp(saved_drv, "anthropic") == 0);
+    csilk_json_free(saved_doc);
+    free(saved_db_json);
+
+    /* Reload from DB and verify driver survives reload */
+    assert(ai_config_provider_reload(pool) == 0);
+    ai_config_t* cfg = ai_config_acquire();
+    assert(cfg != NULL);
+    ai_provider_t* found = ai_config_find_provider(cfg, "custom-claude-proxy");
+    assert(found != NULL);
+    assert(strcmp(found->driver, "anthropic") == 0);
+    ai_config_release(cfg);
+
+    /* Clearing providers with empty JSON array must reset provider_count to 0 */
+    csilk_json_t* clear_body = csilk_json_object();
+    csilk_json_add_array(clear_body, "providers", csilk_json_array());
+    assert(ai_usecase_settings_update(pool, clear_body, &res) == 0);
+    csilk_json_free(clear_body);
+
+    cfg = ai_config_acquire();
+    assert(cfg != NULL);
+    assert(cfg->provider_count == 0);
+    ai_config_release(cfg);
+
+    ai_config_provider_shutdown();
+    csilk_db_pool_free(pool);
+    unlink(db_path);
+    printf("PASS: test_settings_driver_db_persistence\n");
+}
+
 int main(void) {
     printf("Running AI config provider unit tests...\n");
     /* config 必须由测试自己提供：config/ai.json 未被 git 跟踪（.gitignore
@@ -187,6 +266,7 @@ int main(void) {
     test_lifecycle_and_scope();
     test_concurrent_acquire_release();
     test_rcu_hot_reload_isolation();
+    test_settings_driver_db_persistence();
 
     teardown_temp_config();
     printf("ALL AI CONFIG PROVIDER TESTS PASSED!\n");

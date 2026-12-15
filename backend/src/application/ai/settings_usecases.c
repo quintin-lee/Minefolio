@@ -170,9 +170,15 @@ ai_usecase_settings_update_locked(void* pool, const csilk_json_t* body, ai_useca
     const csilk_json_t* prov_arr = csilk_json_get(body, "providers");
     if (prov_arr && csilk_json_is_array(prov_arr)) {
         int            pc = (int)csilk_json_array_size(prov_arr);
-        ai_provider_t* new_provs = (ai_provider_t*)malloc(sizeof(ai_provider_t) * (size_t)pc);
-        if (new_provs) {
-            memset(new_provs, 0, sizeof(ai_provider_t) * (size_t)pc);
+        ai_provider_t* new_provs = NULL;
+        if (pc > 0) {
+            new_provs = (ai_provider_t*)calloc((size_t)pc, sizeof(ai_provider_t));
+            if (!new_provs) {
+                ai_config_free(&cfg);
+                out_res->code = 500;
+                snprintf(out_res->message, sizeof(out_res->message), "内存不足");
+                return -1;
+            }
             for (int i = 0; i < pc; i++) {
                 const csilk_json_t* p = csilk_json_array_get(prov_arr, i);
                 const char*         pid =
@@ -342,7 +348,8 @@ ai_usecase_settings_update_locked(void* pool, const csilk_json_t* body, ai_useca
                     }
                 }
             }
-            if (cfg.providers) {
+        }
+        if (cfg.providers) {
                 for (int i = 0; i < cfg.provider_count; i++) {
                     explicit_bzero(cfg.providers[i].api_key, sizeof(cfg.providers[i].api_key));
                     if (cfg.providers[i].models) {
@@ -356,7 +363,6 @@ ai_usecase_settings_update_locked(void* pool, const csilk_json_t* body, ai_useca
             }
             cfg.providers = new_provs;
             cfg.provider_count = pc;
-        }
     }
 
     const char* dp = csilk_json_get_string(body, "default_provider");
@@ -406,6 +412,9 @@ ai_usecase_settings_update_locked(void* pool, const csilk_json_t* body, ai_useca
         csilk_json_t* p = csilk_json_object();
         csilk_json_add_string(p, "id", cfg.providers[i].id);
         csilk_json_add_string(p, "name", cfg.providers[i].name);
+        if (cfg.providers[i].driver[0] != '\0') {
+            csilk_json_add_string(p, "driver", cfg.providers[i].driver);
+        }
         csilk_json_add_string(p, "api_key", cfg.providers[i].api_key);
         csilk_json_add_string(p, "base_url", cfg.providers[i].base_url);
         csilk_json_t* ml = csilk_json_array();
