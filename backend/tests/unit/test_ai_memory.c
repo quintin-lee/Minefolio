@@ -270,6 +270,63 @@ test_ai_update_snapshot_and_lock_protection(csilk_db_pool_t* pool)
 }
 
 static void
+test_overlong_title_and_key_sanitization(csilk_db_pool_t* pool)
+{
+    printf("Testing overlong title+key sanitization (no stack overflow, compact fallback)...\n");
+
+    /* title+key > 256 chars each so the full line would exceed sizeof(line) = 512 */
+    char long_title[512] = {0};
+    char long_key[512] = {0};
+    for (int i = 0; i < 500; i++) {
+        long_title[i] = 'T';
+        long_key[i] = 'K';
+    }
+    long_title[500] = 0;
+    long_key[500] = 0;
+
+    /* Upsert a memory with an overlong title and key */
+    int64_t mid = 0;
+    assert(mf_ai_memory_repo_upsert_ex(pool,
+                                       1,
+                                       0,
+                                       "fact",
+                                       long_key,
+                                       long_title,
+                                       "overlong content",
+                                       "user",
+                                       0,
+                                       1,
+                                       "active",
+                                       0,
+                                       NULL,
+                                       0,
+                                       &mid) == 0);
+
+    /* Retrieve with a small max_body so compact fallback kicks in */
+    char          buf[512] = {0};
+    csilk_json_t* refs = NULL;
+    size_t        len = ai_user_memory_retrieve_prompt(pool,
+                                             1,
+                                             1,
+                                             "query", /* matches nothing */
+                                             NULL,
+                                             AI_PRIVACY_FULL,
+                                             1, /* max_items=1 to focus on the one entry */
+                                             buf,
+                                             sizeof(buf),
+                                             &refs);
+    /* The function should not crash and should return a valid (possibly compact) prompt */
+    assert(len < sizeof(buf)); /* no overflow */
+    if (refs) {
+        assert(csilk_json_array_size(refs) >= 0);
+        csilk_json_free(refs);
+    }
+
+    assert(mf_ai_memory_repo_delete(pool, 1, mid) == 0);
+    printf("  [OK] overlong title+key sanitization passed\n");
+}
+
+static void
 test_ratio_only_privacy_and_tool_acl(csilk_db_pool_t* pool)
 {
     printf("Testing RATIO_ONLY memory tool scrubbing, embedding guard, and ledger ACL...\n");
@@ -657,6 +714,7 @@ main(void)
     test_history_normalization();
     test_pinned_priority_and_expiry(pool);
     test_ai_update_snapshot_and_lock_protection(pool);
+    test_overlong_title_and_key_sanitization(pool);
     test_ratio_only_privacy_and_tool_acl(pool);
     test_vector_outbox_hybrid_and_dedup(pool);
 

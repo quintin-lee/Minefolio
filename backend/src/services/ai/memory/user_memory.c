@@ -380,47 +380,40 @@ ai_user_memory_retrieve_prompt(void*             pool,
         }
 
         char line[1400];
-        int  w = 0;
+        int w;
         if (safe_title[0]) {
             if (mlid > 0) {
-                w = snprintf(line,
-                             sizeof(line),
-                             "- (%s, ledger=%lld) %s: %s (key=%s)\n",
-                             kind ? kind : "fact",
-                             (long long)mlid,
-                             safe_title,
-                             safe_content,
-                             safe_key);
+                w = snprintf(line, sizeof(line), "- (%s, ledger=%lld) %s: %s (key=%s)\n", kind ? kind : "fact", (long long)mlid, safe_title, safe_content, safe_key);
             } else {
-                w = snprintf(line,
-                             sizeof(line),
-                             "- (%s) %s: %s (key=%s)\n",
-                             kind ? kind : "fact",
-                             safe_title,
-                             safe_content,
-                             safe_key);
+                w = snprintf(line, sizeof(line), "- (%s) %s: %s (key=%s)\n", kind ? kind : "fact", safe_title, safe_content, safe_key);
             }
         } else {
-            w = snprintf(line,
-                         sizeof(line),
-                         "- (%s) %s (key=%s)\n",
-                         kind ? kind : "fact",
-                         safe_content,
-                         safe_key);
+            w = snprintf(line, sizeof(line), "- (%s) %s (key=%s)\n", kind ? kind : "fact", safe_content, safe_key);
+        }
+        /* snprintf truncation safety: w > 0 but truncated means it requested more than
+         * sizeof(line); clamp so we never read beyond the buffer boundary.  */
+        if (w < 0 || (size_t)w >= sizeof(line)) {
+            w = (int)(sizeof(line) - 1);
+            line[w] = '\0';
+        } else {
+            w = (int)strlen(line);
         }
 
         const char* write_ptr = line;
         int         write_len = w;
         char        compact[320];
-        if (w <= 0 || off + (size_t)w >= max_body) {
+        int         cw;
+        if (off + (size_t)w >= max_body) {
             const char* label = safe_title[0] ? safe_title : safe_key;
-            int cw = snprintf(compact,
-                              sizeof(compact),
-                              "- (%s) %s (key=%s) [内容已略，可调 list_user_memories 查看]\n",
-                              kind ? kind : "fact",
-                              label,
-                              safe_key);
-            if (cw <= 0 || off + (size_t)cw >= max_body) {
+            cw = snprintf(compact, sizeof(compact), "- (%s) %s (key=%s) [内容已略，可调 list_user_memories 查看]\n", kind ? kind : "fact", label, safe_key);
+            /* clamp truncated compact */
+            if (cw < 0 || (size_t)cw >= sizeof(compact)) {
+                cw = (int)(sizeof(compact) - 1);
+                compact[cw] = '\0';
+            } else {
+                cw = (int)strlen(compact);
+            }
+            if (off + (size_t)cw >= max_body) {
                 break;
             }
             write_ptr = compact;
