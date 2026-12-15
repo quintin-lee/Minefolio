@@ -335,10 +335,14 @@ ai_trace_calculate_tokens_and_cost(ai_trace_t* t, int prompt_tokens, int complet
     } else if (strstr(t->provider, "qwen") || strstr(t->model, "qwen")) {
         in_price_per_1m = 0.20;
         out_price_per_1m = 0.60;
-    } else if (strstr(t->provider, "ollama")) {
+    } else if (strstr(t->provider, "ollama") || strstr(t->model, "ollama")) {
+        /* 本地 Ollama：不计量云端费用 */
         in_price_per_1m = 0.0;
         out_price_per_1m = 0.0;
     }
+
+    /* 仅当 trace 未显式注入价格（provider 配置价/默认价表）且 provider 非本地 Ollama
+     * 时才走默认价表，避免把本地 Ollama 误计为云端费率。 */
 
     t->cost_usd = ((double)t->prompt_tokens * in_price_per_1m / 1000000.0) +
                   ((double)t->completion_tokens * out_price_per_1m / 1000000.0);
