@@ -91,8 +91,7 @@ enqueue_summary_task(csilk_db_pool_t* pool, ai_runtime_context_t* ctx, bool is_t
                                   ai_privacy_mode_parse(cfg_chk ? cfg_chk->privacy_mode : NULL),
                                   ai_privacy_mode_parse(req_pm));
     bool block_cloud_summary =
-        (effective_mode == AI_PRIVACY_RATIO_ONLY &&
-         (!prov_chk || strcmp(prov_chk->id, "ollama") != 0));
+        (effective_mode == AI_PRIVACY_RATIO_ONLY && !ai_provider_is_local_ollama(prov_chk));
     ai_config_release(cfg_chk);
     if (block_cloud_summary) {
         return false;

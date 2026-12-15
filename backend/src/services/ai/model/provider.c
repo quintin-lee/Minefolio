@@ -1,4 +1,5 @@
 #include "services/ai/model/provider.h"
+#include "common/http_safety.h"
 #include "config/secret.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -174,4 +175,82 @@ ai_provider_allow_local(const char* driver_name)
     }
     const char* v = config_secret_get("MINEFOLIO_AI_ALLOW_LOCAL", NULL, 0);
     return v && strcmp(v, "1") == 0;
+}
+
+static bool
+extract_provider_url_host(const char* url, char* host_out, size_t host_cap)
+{
+    if (!url || !host_out || host_cap < 2) {
+        return false;
+    }
+    host_out[0] = '\0';
+    const char* p = NULL;
+    if (strncasecmp(url, "https://", 8) == 0) {
+        p = url + 8;
+    } else if (strncasecmp(url, "http://", 7) == 0) {
+        p = url + 7;
+    } else {
+        return false;
+    }
+    const char* auth_end = p;
+    while (*auth_end && *auth_end != '/' && *auth_end != '?' && *auth_end != '#') {
+        if (*auth_end == '@') {
+            return false;
+        }
+        auth_end++;
+    }
+    if (auth_end == p) {
+        return false;
+    }
+    if (*p == '[') {
+        p++;
+        const char* endb = memchr(p, ']', (size_t)(auth_end - p));
+        if (!endb || endb == p) {
+            return false;
+        }
+        size_t len = (size_t)(endb - p);
+        if (len >= host_cap) {
+            return false;
+        }
+        memcpy(host_out, p, len);
+        host_out[len] = '\0';
+        return true;
+    }
+    size_t i = 0;
+    while (p + i < auth_end && p[i] != ':') {
+        if (i + 1 >= host_cap) {
+            return false;
+        }
+        host_out[i] = p[i];
+        i++;
+    }
+    host_out[i] = '\0';
+    return i > 0;
+}
+
+bool
+ai_provider_is_local_ollama(const ai_provider_t* provider)
+{
+    if (!provider) {
+        return false;
+    }
+    const char* drv = ai_provider_resolve_driver(provider);
+    if (!drv || strcmp(drv, "ollama") != 0) {
+        return false;
+    }
+    if (!provider->base_url[0]) {
+        return true;
+    }
+    char host[256];
+    if (!extract_provider_url_host(provider->base_url, host, sizeof(host))) {
+        return false;
+    }
+    if (mf_http_host_is_private_literal(host)) {
+        return true;
+    }
+    /* Docker Compose 内部单标签服务名（如 ollama）视为本地网络 */
+    if (strchr(host, '.') == NULL && strchr(host, ':') == NULL) {
+        return true;
+    }
+    return false;
 }

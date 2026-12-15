@@ -58,6 +58,11 @@ int ai_provider_resolve_api_key(const ai_provider_t* provider, char* out_buf, si
  */
 bool ai_provider_allow_local(const char* driver_name);
 
+/**
+ * @brief 判断供应商是否为解析驱动为 ollama 且端点属于本地/内网的模型实例
+ */
+bool ai_provider_is_local_ollama(const ai_provider_t* provider);
+
 #ifdef __cplusplus
 }
 #endif

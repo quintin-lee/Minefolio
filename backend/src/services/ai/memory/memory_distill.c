@@ -323,7 +323,7 @@ ai_memory_distill_enqueue_session(void* pool, int64_t user_id, int64_t session_i
         ai_privacy_mode_from_env(),
         ai_privacy_mode_parse(cfg ? cfg->privacy_mode : NULL),
         AI_PRIVACY_FULL);
-    if (!prov || (pm == AI_PRIVACY_RATIO_ONLY && strcmp(prov->id, "ollama") != 0)) {
+    if (!prov || (pm == AI_PRIVACY_RATIO_ONLY && !ai_provider_is_local_ollama(prov))) {
         if (cfg) {
             ai_config_release(cfg);
         }

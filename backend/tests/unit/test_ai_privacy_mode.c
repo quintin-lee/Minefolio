@@ -5,6 +5,7 @@
 #include "core/ledger/ledger_engine.h"
 #include "csilk/csilk.h"
 #include "infrastructure/repositories/budget_repo_impl.h"
+#include "services/ai/model/provider.h"
 #include "services/ai/policy/policy.h"
 #include "services/ai/tools/context.h"
 #include "services/ai/tools/dispatcher.h"
@@ -480,6 +481,55 @@ test_ai_settings_privacy_mode_roundtrip(csilk_db_pool_t* pool)
     printf("  [OK] settings privacy_mode round-trip passed\n");
 }
 
+static void
+test_ratio_only_local_ollama_gate(void)
+{
+    printf("Testing ratio_only local ollama privacy gate...\n");
+
+    ai_provider_t spoofed_id_openai = {0};
+    snprintf(spoofed_id_openai.id, sizeof(spoofed_id_openai.id), "ollama");
+    snprintf(spoofed_id_openai.driver, sizeof(spoofed_id_openai.driver), "openai");
+    snprintf(spoofed_id_openai.base_url,
+             sizeof(spoofed_id_openai.base_url),
+             "https://api.openai.com/v1");
+    assert(!ai_provider_is_local_ollama(&spoofed_id_openai));
+
+    ai_provider_t remote_ollama = {0};
+    snprintf(remote_ollama.id, sizeof(remote_ollama.id), "ollama");
+    snprintf(remote_ollama.base_url,
+             sizeof(remote_ollama.base_url),
+             "https://remote.example.com/v1");
+    assert(!ai_provider_is_local_ollama(&remote_ollama));
+
+    ai_provider_t userinfo_spoof = {0};
+    snprintf(userinfo_spoof.id, sizeof(userinfo_spoof.id), "ollama");
+    snprintf(userinfo_spoof.base_url,
+             sizeof(userinfo_spoof.base_url),
+             "http://127.0.0.1@evil.example.com/v1");
+    assert(!ai_provider_is_local_ollama(&userinfo_spoof));
+
+    ai_provider_t custom_local = {0};
+    snprintf(custom_local.id, sizeof(custom_local.id), "local-qwen");
+    snprintf(custom_local.driver, sizeof(custom_local.driver), "ollama");
+    snprintf(custom_local.base_url,
+             sizeof(custom_local.base_url),
+             "http://127.0.0.1:11434/v1");
+    assert(ai_provider_is_local_ollama(&custom_local));
+
+    ai_provider_t docker_local = {0};
+    snprintf(docker_local.id, sizeof(docker_local.id), "local-qwen");
+    snprintf(docker_local.driver, sizeof(docker_local.driver), "ollama");
+    snprintf(docker_local.base_url, sizeof(docker_local.base_url), "http://ollama:11434/v1");
+    assert(ai_provider_is_local_ollama(&docker_local));
+
+    ai_provider_t default_local = {0};
+    snprintf(default_local.id, sizeof(default_local.id), "ollama");
+    assert(ai_provider_is_local_ollama(&default_local));
+
+    assert(!ai_provider_is_local_ollama(NULL));
+    printf("  [OK] ratio_only local ollama privacy gate passed\n");
+}
+
 int
 main(void)
 {
@@ -492,6 +542,7 @@ main(void)
     test_ratio_only_read_tools(pool);
     test_ratio_only_write_gate_and_allowed_tools(pool);
     test_ai_settings_privacy_mode_roundtrip(pool);
+    test_ratio_only_local_ollama_gate();
 
     csilk_db_pool_free(pool);
     unlink(TEST_DB_PATH);
