@@ -93,9 +93,14 @@ ai_usecase_test_connection(const csilk_json_t*  body,
     const ai_provider_t* old_drv_p = ai_config_find_provider(cfg, id);
     const char* eff_drv = (req_drv && req_drv[0]) ? req_drv : (old_drv_p ? old_drv_p->driver : NULL);
     const char* dname = ai_model_resolve_driver_ex(eff_drv, id, base_url);
-    if (base_url && base_url[0]) {
+    /* 若请求未提供 base_url，则复用已保存的 provider base_url；需对其做与请求 base_url 相同的校验 */
+    const char* eff_base_url = (base_url && base_url[0]) ? base_url : NULL;
+    if (!eff_base_url && old_drv_p && old_drv_p->base_url[0]) {
+        eff_base_url = old_drv_p->base_url;
+    }
+    if (eff_base_url && eff_base_url[0]) {
         bool allow_local = ai_provider_allow_local(dname);
-        if (mf_http_validate_and_resolve_url(base_url, 512, allow_local, false, NULL, 0) != 0) {
+        if (mf_http_validate_and_resolve_url(eff_base_url, 512, allow_local, false, NULL, 0) != 0) {
             explicit_bzero(key_buf, sizeof(key_buf));
             ai_config_release(cfg);
             out_res->code = 1002;
@@ -103,7 +108,7 @@ ai_usecase_test_connection(const csilk_json_t*  body,
             return -1;
         }
     }
-    csilk_ai_t* test_ai = csilk_ai_new(dname, key_buf, (base_url && base_url[0]) ? base_url : NULL);
+    csilk_ai_t* test_ai = csilk_ai_new(dname, key_buf, eff_base_url);
     explicit_bzero(key_buf, sizeof(key_buf));
     if (!test_ai) {
         csilk_json_t* resp = csilk_json_object();
@@ -214,8 +219,11 @@ ai_usecase_fetch_models(const csilk_json_t*  body,
             key_buf[_copy_len] = '\0';
         }
     } else {
+        /* API Key 安全复用：仅当请求与已保存 provider 同源时复用其 Key，
+         * 避免把其他域名的密钥泄露给攻击者可控的 base_url */
         ai_provider_t* old_p = ai_config_find_provider(cfg, id);
-        if (old_p && old_p->api_key[0]) {
+        if (old_p && old_p->api_key[0] &&
+            mf_http_same_origin(base_url, old_p->base_url)) {
             size_t _src_len = strlen(old_p->api_key);
             size_t _copy_len = _src_len < sizeof(key_buf) - 1 ? _src_len : sizeof(key_buf) - 1;
             memcpy(key_buf, old_p->api_key, _copy_len);
