@@ -27,6 +27,7 @@
 #include "common/ai_trace.h"
 #include "middlewares/jwt_middleware.h"
 #include "services/ai/ai_news_service.h"
+#include "services/ai/ai_news_service_internal.h"
 
 static const char* TEST_DB_PATH = "/tmp/test_mf_ai_news_privacy.db";
 
@@ -649,6 +650,20 @@ int main(void) {
         config_secret_set_test_override("AI_CONFIG", NULL);
         unlink(cfg_path);
     }
+
+    /* 5c. 并发去重与上限校验 */
+    assert(ai_news_worker_try_acquire(101, 1) == 0);
+    assert(ai_news_worker_try_acquire(101, 1) == 1); /* duplicate in-flight */
+    assert(ai_news_worker_try_acquire(101, 2) == 0);
+    assert(ai_news_worker_try_acquire(102, 1) == 0);
+    assert(ai_news_worker_try_acquire(103, 1) == 0);
+    assert(ai_news_worker_try_acquire(104, 1) == -2); /* concurrency cap = 4 */
+    ai_news_worker_release(101, 1);
+    ai_news_worker_release(101, 2);
+    ai_news_worker_release(102, 1);
+    ai_news_worker_release(103, 1);
+    assert(ai_news_worker_try_acquire(104, 1) == 0);
+    ai_news_worker_release(104, 1);
 
     unlink(TEST_DB_PATH);
     {

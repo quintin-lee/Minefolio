@@ -182,6 +182,10 @@ api_ai_news_trigger(csilk_ctx_t* c)
 
     csilk_db_pool_t* pool = db_get_pool();
     int64_t          report_id = ai_news_trigger_ledger(pool, user_id, ledger_id);
+    if (report_id == -2) {
+        respond_error(c, 1004, "当前分析任务并发已满，请稍后再试");
+        return;
+    }
     if (report_id < 0) {
         respond_error(c, 1004, "Failed to trigger news analysis");
         return;

@@ -148,6 +148,28 @@ ai_news_trigger_ledger(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id
     char lid_str[32];
     snprintf(lid_str, sizeof(lid_str), "%lld", (long long)resolved_lid);
 
+    int acq = ai_news_worker_try_acquire(user_id, resolved_lid);
+    if (acq == -1) {
+        return -1;
+    }
+    if (acq == -2) {
+        return -2;
+    }
+    if (acq == 1) {
+        csilk_json_t* existing = csilk_db_query_param_json(
+            pool,
+            "SELECT id FROM ai_news_reports WHERE user_id=? AND ledger_id=? AND report_date=?",
+            (const char*[]){uid_str, lid_str, date_str, NULL});
+        int64_t existing_id = -1;
+        if (existing && csilk_json_array_size(existing) > 0) {
+            existing_id = db_get_int(csilk_json_array_get(existing, 0), "id");
+        }
+        if (existing) {
+            csilk_json_free(existing);
+        }
+        return existing_id;
+    }
+
     /* 插入或重置当日对应账本的 pending 记录 */
     csilk_db_exec_param(
         pool,
@@ -170,12 +192,7 @@ ai_news_trigger_ledger(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id
     }
 
     if (report_id > 0) {
-        extern void ai_news_worker_track_begin(bool* out_ok);
-        extern void ai_news_worker_track_end(void);
-        bool        can_spawn = false;
-        ai_news_worker_track_begin(&can_spawn);
-        news_worker_arg_t* arg =
-            can_spawn ? (news_worker_arg_t*)malloc(sizeof(news_worker_arg_t)) : NULL;
+        news_worker_arg_t* arg = (news_worker_arg_t*)malloc(sizeof(news_worker_arg_t));
         if (arg) {
             arg->pool = pool;
             arg->user_id = user_id;
@@ -186,7 +203,7 @@ ai_news_trigger_ledger(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id
             if (trc == 0) {
                 pthread_detach(tid);
             } else {
-                ai_news_worker_track_end();
+                ai_news_worker_release(user_id, resolved_lid);
                 char id_str[32];
                 snprintf(id_str, sizeof(id_str), "%lld", (long long)report_id);
                 csilk_db_exec_param(
@@ -197,18 +214,17 @@ ai_news_trigger_ledger(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id
                 free(arg);
             }
         } else {
-            if (can_spawn) {
-                ai_news_worker_track_end();
-            }
-            const char* fail_reason = can_spawn ? "out of memory" : "service shutting down";
-            char        id_str[32];
+            ai_news_worker_release(user_id, resolved_lid);
+            char id_str[32];
             snprintf(id_str, sizeof(id_str), "%lld", (long long)report_id);
             csilk_db_exec_param(
                 pool,
                 "UPDATE ai_news_reports SET status='error', error_msg=? WHERE id=? AND "
                 "user_id=?",
-                (const char*[]){fail_reason, id_str, uid_str, NULL});
+                (const char*[]){"out of memory", id_str, uid_str, NULL});
         }
+    } else {
+        ai_news_worker_release(user_id, resolved_lid);
     }
     return report_id;
 }
@@ -219,12 +235,21 @@ ai_news_trigger(csilk_db_pool_t* pool, int64_t user_id)
     return ai_news_trigger_ledger(pool, user_id, 0);
 }
 
-static pthread_mutex_t s_news_worker_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t  s_news_worker_cond = PTHREAD_COND_INITIALIZER;
-static int             s_news_workers_active = 0;
-static bool            s_news_shutting_down = false;
-static atomic_bool     s_news_stop_requested = false;
-static pthread_mutex_t s_news_tick_lock = PTHREAD_MUTEX_INITIALIZER;
+#define MF_AI_NEWS_MAX_CONCURRENT_WORKERS 4
+
+typedef struct {
+    bool    active;
+    int64_t user_id;
+    int64_t ledger_id;
+} news_inflight_slot_t;
+
+static pthread_mutex_t      s_news_worker_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t       s_news_worker_cond = PTHREAD_COND_INITIALIZER;
+static int                  s_news_workers_active = 0;
+static bool                 s_news_shutting_down = false;
+static atomic_bool          s_news_stop_requested = false;
+static pthread_mutex_t      s_news_tick_lock = PTHREAD_MUTEX_INITIALIZER;
+static news_inflight_slot_t s_news_inflight[MF_AI_NEWS_MAX_CONCURRENT_WORKERS];
 
 static bool
 ai_news_should_stop(void)
@@ -250,23 +275,51 @@ ai_news_reset_stop(void)
     atomic_store(&s_news_stop_requested, false);
 }
 
-void
-ai_news_worker_track_begin(bool* out_ok)
+int
+ai_news_worker_try_acquire(int64_t user_id, int64_t ledger_id)
 {
     pthread_mutex_lock(&s_news_worker_lock);
     if (s_news_shutting_down) {
-        *out_ok = false;
-    } else {
-        s_news_workers_active++;
-        *out_ok = true;
+        pthread_mutex_unlock(&s_news_worker_lock);
+        return -1;
     }
+    ssize_t free_idx = -1;
+    for (size_t i = 0; i < MF_AI_NEWS_MAX_CONCURRENT_WORKERS; i++) {
+        if (s_news_inflight[i].active) {
+            if (s_news_inflight[i].user_id == user_id &&
+                s_news_inflight[i].ledger_id == ledger_id) {
+                pthread_mutex_unlock(&s_news_worker_lock);
+                return 1;
+            }
+        } else if (free_idx < 0) {
+            free_idx = (ssize_t)i;
+        }
+    }
+    if (free_idx < 0 || s_news_workers_active >= MF_AI_NEWS_MAX_CONCURRENT_WORKERS) {
+        pthread_mutex_unlock(&s_news_worker_lock);
+        return -2;
+    }
+    s_news_inflight[free_idx].active = true;
+    s_news_inflight[free_idx].user_id = user_id;
+    s_news_inflight[free_idx].ledger_id = ledger_id;
+    s_news_workers_active++;
     pthread_mutex_unlock(&s_news_worker_lock);
+    return 0;
 }
 
 void
-ai_news_worker_track_end(void)
+ai_news_worker_release(int64_t user_id, int64_t ledger_id)
 {
     pthread_mutex_lock(&s_news_worker_lock);
+    for (size_t i = 0; i < MF_AI_NEWS_MAX_CONCURRENT_WORKERS; i++) {
+        if (s_news_inflight[i].active && s_news_inflight[i].user_id == user_id &&
+            s_news_inflight[i].ledger_id == ledger_id) {
+            s_news_inflight[i].active = false;
+            s_news_inflight[i].user_id = 0;
+            s_news_inflight[i].ledger_id = 0;
+            break;
+        }
+    }
     if (s_news_workers_active > 0) {
         s_news_workers_active--;
     }
@@ -292,12 +345,14 @@ void*
 ai_news_execute_analysis_wrapper(void* p)
 {
     news_worker_arg_t* arg = (news_worker_arg_t*)p;
+    int64_t            uid = arg ? arg->user_id : 0;
+    int64_t            lid = arg ? arg->ledger_id : 0;
     if (arg) {
         ai_news_execute_analysis(
             arg->pool, arg->user_id, arg->ledger_id, arg->report_id, NULL);
         free(arg);
     }
-    ai_news_worker_track_end();
+    ai_news_worker_release(uid, lid);
     return NULL;
 }
 
