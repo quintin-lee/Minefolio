@@ -215,11 +215,12 @@ jwt_authenticate_ctx(csilk_ctx_t* c, int64_t* out_user_id)
         }
     }
     /* IM 绑定码 (type=im_bind) 仅放行 /api/im/{platform}/bind、/api/im/{platform}/chat 与
-     * /api/im/tasks/*；禁止访问 '..'、/api/im/instances 与 /api/im/bindings* 令牌签发/解绑接口。 */
+     * /api/im/tasks/*；禁止访问 '..'、/api/im/instances、/api/im/bindings* 与 /api/im/pending-actions*。 */
     if (token_type && strcmp(token_type, "im_bind") == 0) {
         if (!path || strncmp(path, "/api/im/", 8) != 0 ||
             strncmp(path, "/api/im/instances", 17) == 0 ||
-            strncmp(path, "/api/im/bindings", 16) == 0 || strstr(path, "..") != NULL) {
+            strncmp(path, "/api/im/bindings", 16) == 0 ||
+            strncmp(path, "/api/im/pending-actions", 23) == 0 || strstr(path, "..") != NULL) {
             csilk_json_free(payload);
             csilk_json_error(c,
                              CSILK_STATUS_UNAUTHORIZED,
@@ -228,12 +229,18 @@ jwt_authenticate_ctx(csilk_ctx_t* c, int64_t* out_user_id)
             return false;
         }
     }
-    /* IM 长效对话令牌 (type=im_chat) 严格仅放行 /api/im/{qq,wechat}/chat 与 /api/im/tasks/*，
-     * 严禁访问 /bind、/bind-auth 或任何绑定管理接口。 */
+    /* IM 长效对话令牌 (type=im_chat) 严格仅放行 /api/im/{qq,wechat}/{chat,confirm,cancel,pending}
+     * 与 /api/im/tasks/*，严禁访问 /bind、/bind-auth 或任何绑定管理接口。 */
     if (token_type && strcmp(token_type, "im_chat") == 0) {
         bool allowed_im_chat =
             (path && strstr(path, "..") == NULL &&
              (strcmp(path, "/api/im/qq/chat") == 0 || strcmp(path, "/api/im/wechat/chat") == 0 ||
+              strcmp(path, "/api/im/qq/confirm") == 0 ||
+              strcmp(path, "/api/im/wechat/confirm") == 0 ||
+              strcmp(path, "/api/im/qq/cancel") == 0 ||
+              strcmp(path, "/api/im/wechat/cancel") == 0 ||
+              strcmp(path, "/api/im/qq/pending") == 0 ||
+              strcmp(path, "/api/im/wechat/pending") == 0 ||
               strncmp(path, "/api/im/tasks/", 14) == 0));
         if (!allowed_im_chat) {
             csilk_json_free(payload);

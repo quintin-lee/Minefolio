@@ -184,6 +184,59 @@ mf_im_bot_repo_unbind(csilk_db_pool_t* pool,
     return rc;
 }
 
+int
+mf_im_bot_repo_set_scope(csilk_db_pool_t* pool,
+                         int64_t          mf_user_id,
+                         const char*      platform,
+                         const char*      im_user_id,
+                         const char*      scope)
+{
+    if (!pool || mf_user_id <= 0 || !platform || !platform[0] || !im_user_id || !im_user_id[0] ||
+        !scope || !scope[0]) {
+        return -1;
+    }
+    if (strcmp(scope, "readonly") != 0 && strcmp(scope, "query+confirm") != 0) {
+        return -1;
+    }
+    char uid_str[32];
+    mf_im_id_str(mf_user_id, uid_str, sizeof(uid_str));
+
+    db_tx_scope_t tx;
+    if (db_tx_scope_begin(pool, "im_binding_set_scope", &tx) != 0) {
+        return -1;
+    }
+    csilk_json_t* updated = csilk_db_query_param_json(
+        pool,
+        "UPDATE im_bot_bindings SET scope=? "
+        "WHERE platform=? AND im_user_id=? AND mf_user_id=? RETURNING id",
+        (const char*[]){scope, platform, im_user_id, uid_str, NULL});
+    if (!updated) {
+        db_tx_scope_rollback(pool, &tx);
+        return -1;
+    }
+    size_t n = csilk_json_is_array(updated) ? csilk_json_array_size(updated) : 0;
+    csilk_json_free(updated);
+    if (n == 0) {
+        db_tx_scope_rollback(pool, &tx);
+        return -3;
+    }
+    if (strcmp(platform, "wechat") == 0) {
+        if (csilk_db_exec_param(
+                pool,
+                "UPDATE im_bot_instances SET capability=?, updated_at=CURRENT_TIMESTAMP "
+                "WHERE mf_user_id=? AND platform=? AND im_user_id=?",
+                (const char*[]){scope, uid_str, platform, im_user_id, NULL}) != 0) {
+            db_tx_scope_rollback(pool, &tx);
+            return -1;
+        }
+    }
+    if (db_tx_scope_commit(pool, &tx) != 0) {
+        db_tx_scope_rollback(pool, &tx);
+        return -1;
+    }
+    return 0;
+}
+
 static int
 im_parse_2d(const char* p, int min_v, int max_v)
 {
@@ -420,89 +473,5 @@ mf_im_bot_instance_set_capability(csilk_db_pool_t* pool,
         db_tx_scope_rollback(pool, &scope);
         return -1;
     }
-    return 0;
-}
-
-int
-mf_im_bot_pending_action_insert(csilk_db_pool_t* pool,
-                                const char*      code,
-                                int64_t          user_id,
-                                int64_t          session_id,
-                                const char*      action_type,
-                                const char*      draft_token,
-                                const char*      args_json,
-                                int64_t          expires_at)
-{
-    if (!pool || !code || !code[0] || !draft_token || !draft_token[0] || !args_json ||
-        !args_json[0] || user_id <= 0 || session_id <= 0) {
-        return -1;
-    }
-    char uid[32], sid[32], exp[32];
-    mf_im_id_str(user_id, uid, sizeof(uid));
-    mf_im_id_str(session_id, sid, sizeof(sid));
-    mf_im_id_str(expires_at, exp, sizeof(exp));
-    const char* at = action_type && action_type[0] ? action_type : "daily_expense";
-    return csilk_db_exec_param(
-        pool,
-        "INSERT INTO im_pending_actions "
-        "(code, user_id, session_id, action_type, draft_token, args_json, expires_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?)",
-        (const char*[]){code, uid, sid, at, draft_token, args_json, exp, NULL});
-}
-
-csilk_json_t*
-mf_im_bot_pending_action_get(
-    csilk_db_pool_t* pool, const char* code, int64_t user_id, int64_t session_id, int64_t now)
-{
-    if (!pool || !code || !code[0] || user_id <= 0 || session_id <= 0) {
-        return NULL;
-    }
-    char uid[32], sid[32], now_s[32];
-    mf_im_id_str(user_id, uid, sizeof(uid));
-    mf_im_id_str(session_id, sid, sizeof(sid));
-    mf_im_id_str(now, now_s, sizeof(now_s));
-    csilk_json_t* res = csilk_db_query_param_json(
-        pool,
-        "SELECT code, user_id, session_id, action_type, draft_token, args_json, expires_at "
-        "FROM im_pending_actions "
-        "WHERE code=? AND user_id=? AND session_id=? AND consumed_at IS NULL AND expires_at>? "
-        "LIMIT 1",
-        (const char*[]){code, uid, sid, now_s, NULL});
-    if (!res || !csilk_json_is_array(res) || csilk_json_array_size(res) == 0) {
-        if (res) {
-            csilk_json_free(res);
-        }
-        return NULL;
-    }
-    csilk_json_t* copy = csilk_json_copy(csilk_json_array_get(res, 0));
-    csilk_json_free(res);
-    return copy;
-}
-
-int
-mf_im_bot_pending_action_consume(csilk_db_pool_t* pool,
-                                 const char*      code,
-                                 int64_t          user_id,
-                                 int64_t          session_id)
-{
-    if (!pool || !code || !code[0] || user_id <= 0 || session_id <= 0) {
-        return -1;
-    }
-    char uid[32], sid[32], now_s[32];
-    mf_im_id_str(user_id, uid, sizeof(uid));
-    mf_im_id_str(session_id, sid, sizeof(sid));
-    mf_im_id_str((int64_t)time(NULL), now_s, sizeof(now_s));
-    csilk_json_t* res = csilk_db_query_param_json(
-        pool,
-        "UPDATE im_pending_actions SET consumed_at=? "
-        "WHERE code=? AND user_id=? AND session_id=? AND consumed_at IS NULL RETURNING code",
-        (const char*[]){now_s, code, uid, sid, NULL});
-    if (!res || !csilk_json_is_array(res) || csilk_json_array_size(res) == 0) {
-        if (res) {
-            csilk_json_free(res);
-        }
-        return -1;
-    }
-    csilk_json_free(res);
     return 0;
 }

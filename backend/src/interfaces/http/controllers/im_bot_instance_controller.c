@@ -566,6 +566,80 @@ api_gateway_instance_confirm(csilk_ctx_t* c)
 }
 
 static void
+api_gateway_instance_cancel(csilk_ctx_t* c)
+{
+    if (!gateway_auth_check(c)) {
+        return;
+    }
+    int64_t id = im_instance_parse_id(c);
+    if (id <= 0) {
+        respond_bad_request(c, "无效的实例 ID");
+        return;
+    }
+    csilk_json_t* body = mf_bind_json(c);
+    const char*   im_user_id = im_instance_json_string(body, "im_user_id");
+    const char*   confirm_code = im_instance_json_string(body, "code");
+    if (!im_user_id || im_user_id[0] == 0 || !confirm_code || confirm_code[0] == 0) {
+        if (body) {
+            csilk_json_free(body);
+        }
+        respond_bad_request(c, "im_user_id 与 code 不能为空");
+        return;
+    }
+    char uid[256] = {0}, code_buf[32] = {0};
+    strncpy(uid, im_user_id, sizeof(uid) - 1);
+    strncpy(code_buf, confirm_code, sizeof(code_buf) - 1);
+    if (body) {
+        csilk_json_free(body);
+    }
+
+    int  code = 1002;
+    char err[256] = {0};
+    int  rc = im_instance_gateway_cancel(db_get_pool(), id, uid, code_buf, &code, err, sizeof(err));
+    if (rc != 0) {
+        im_instance_respond_error(c, code, err);
+        return;
+    }
+    csilk_json_t* data = csilk_json_object();
+    csilk_json_add_string(data, "code", code_buf);
+    csilk_json_add_string(data, "status", "cancelled");
+    respond_ok(c, data);
+}
+
+static void
+api_gateway_instance_pending(csilk_ctx_t* c)
+{
+    if (!gateway_auth_check(c)) {
+        return;
+    }
+    int64_t id = im_instance_parse_id(c);
+    if (id <= 0) {
+        respond_bad_request(c, "无效的实例 ID");
+        return;
+    }
+    const char* raw_uid = csilk_ctx_get_query(c, "im_user_id");
+    if (!raw_uid || !raw_uid[0]) {
+        respond_bad_request(c, "缺少 im_user_id");
+        return;
+    }
+    char uid[256] = {0};
+    strncpy(uid, raw_uid, sizeof(uid) - 1);
+
+    csilk_json_t* list = NULL;
+    int           code = 1002;
+    char          err[256] = {0};
+    int           rc =
+        im_instance_gateway_pending(db_get_pool(), id, uid, &list, &code, err, sizeof(err));
+    if (rc != 0) {
+        im_instance_respond_error(c, code, err);
+        return;
+    }
+    csilk_json_t* data = csilk_json_object();
+    csilk_json_add_object(data, "list", list ? list : csilk_json_array());
+    respond_ok(c, data);
+}
+
+static void
 api_gateway_instance_task(csilk_ctx_t* c)
 {
     if (!gateway_auth_check(c)) {
@@ -628,5 +702,7 @@ register_im_bot_instance_routes(csilk_app_t* app)
         app, "/api/gateway/im/instances/:id/pushes/:push_id/ack", api_gateway_instance_push_ack);
     csilk_app_post(app, "/api/gateway/im/instances/:id/chat", api_gateway_instance_chat);
     csilk_app_post(app, "/api/gateway/im/instances/:id/confirm", api_gateway_instance_confirm);
+    csilk_app_post(app, "/api/gateway/im/instances/:id/cancel", api_gateway_instance_cancel);
+    csilk_app_get(app, "/api/gateway/im/instances/:id/pending", api_gateway_instance_pending);
     csilk_app_get(app, "/api/gateway/im/instances/:id/tasks/:task_id", api_gateway_instance_task);
 }

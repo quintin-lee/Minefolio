@@ -3159,6 +3159,150 @@ paths:
                 $ref: '#/components/schemas/ApiEnvelope'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /api/gateway/im/bindings/tasks/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      description: Path parameter `id`
+      schema:
+        type: integer
+    get:
+      tags:
+      - IM Integration
+      operationId: getGatewayImBindingsTasksById
+      summary: GET /api/gateway/im/bindings/tasks/{id}
+      security:
+      - GatewayToken: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/gateway/im/bindings/{platform}/bind:
+    parameters:
+    - name: platform
+      in: path
+      required: true
+      description: Path parameter `platform`
+      schema:
+        type: string
+    post:
+      tags:
+      - IM Integration
+      operationId: postGatewayImBindingsByPlatformBind
+      summary: POST /api/gateway/im/bindings/{platform}/bind
+      security:
+      - GatewayToken: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/gateway/im/bindings/{platform}/cancel:
+    parameters:
+    - name: platform
+      in: path
+      required: true
+      description: Path parameter `platform`
+      schema:
+        type: string
+    post:
+      tags:
+      - IM Integration
+      operationId: postGatewayImBindingsByPlatformCancel
+      summary: POST /api/gateway/im/bindings/{platform}/cancel
+      security:
+      - GatewayToken: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/gateway/im/bindings/{platform}/chat:
+    parameters:
+    - name: platform
+      in: path
+      required: true
+      description: Path parameter `platform`
+      schema:
+        type: string
+    post:
+      tags:
+      - IM Integration
+      operationId: postGatewayImBindingsByPlatformChat
+      summary: POST /api/gateway/im/bindings/{platform}/chat
+      security:
+      - GatewayToken: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/gateway/im/bindings/{platform}/confirm:
+    parameters:
+    - name: platform
+      in: path
+      required: true
+      description: Path parameter `platform`
+      schema:
+        type: string
+    post:
+      tags:
+      - IM Integration
+      operationId: postGatewayImBindingsByPlatformConfirm
+      summary: POST /api/gateway/im/bindings/{platform}/confirm
+      security:
+      - GatewayToken: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/gateway/im/bindings/{platform}/pending:
+    parameters:
+    - name: platform
+      in: path
+      required: true
+      description: Path parameter `platform`
+      schema:
+        type: string
+    get:
+      tags:
+      - IM Integration
+      operationId: getGatewayImBindingsByPlatformPending
+      summary: GET /api/gateway/im/bindings/{platform}/pending
+      security:
+      - GatewayToken: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /api/gateway/im/instances:
     get:
       tags:
@@ -3189,6 +3333,30 @@ paths:
       - IM Instances & Gateway
       operationId: getGatewayImInstancesById
       summary: GET /api/gateway/im/instances/{id}
+      security:
+      - GatewayToken: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/gateway/im/instances/{id}/cancel:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      description: Path parameter `id`
+      schema:
+        type: integer
+    post:
+      tags:
+      - IM Instances & Gateway
+      operationId: postGatewayImInstancesByIdCancel
+      summary: POST /api/gateway/im/instances/{id}/cancel
       security:
       - GatewayToken: []
       responses:
@@ -3261,6 +3429,30 @@ paths:
       - IM Instances & Gateway
       operationId: postGatewayImInstancesByIdHeartbeat
       summary: POST /api/gateway/im/instances/{id}/heartbeat
+      security:
+      - GatewayToken: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/gateway/im/instances/{id}/pending:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      description: Path parameter `id`
+      schema:
+        type: integer
+    get:
+      tags:
+      - IM Instances & Gateway
+      operationId: getGatewayImInstancesByIdPending
+      summary: GET /api/gateway/im/instances/{id}/pending
       security:
       - GatewayToken: []
       responses:
@@ -3432,6 +3624,21 @@ paths:
       - IM Integration
       operationId: deleteImBindings
       summary: DELETE /api/im/bindings
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/im/bindings/capability:
+    put:
+      tags:
+      - IM Integration
+      operationId: putImBindingsCapability
+      summary: PUT /api/im/bindings/capability
       responses:
         '200':
           description: Success
@@ -3631,6 +3838,65 @@ paths:
                 $ref: '#/components/schemas/ApiEnvelope'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /api/im/pending-actions:
+    get:
+      tags:
+      - IM Integration
+      operationId: getImPendingActions
+      summary: GET /api/im/pending-actions
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/im/pending-actions/{code}/cancel:
+    parameters:
+    - name: code
+      in: path
+      required: true
+      description: Path parameter `code`
+      schema:
+        type: string
+    post:
+      tags:
+      - IM Integration
+      operationId: postImPendingActionsByCodeCancel
+      summary: POST /api/im/pending-actions/{code}/cancel
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/im/pending-actions/{code}/confirm:
+    parameters:
+    - name: code
+      in: path
+      required: true
+      description: Path parameter `code`
+      schema:
+        type: string
+    post:
+      tags:
+      - IM Integration
+      operationId: postImPendingActionsByCodeConfirm
+      summary: POST /api/im/pending-actions/{code}/confirm
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /api/im/tasks/{id}:
     parameters:
     - name: id
@@ -3697,6 +3963,28 @@ paths:
                 $ref: '#/components/schemas/ApiEnvelope'
         default:
           $ref: '#/components/responses/ErrorResponse'
+  /api/im/{platform}/cancel:
+    parameters:
+    - name: platform
+      in: path
+      required: true
+      description: Path parameter `platform`
+      schema:
+        type: string
+    post:
+      tags:
+      - IM Integration
+      operationId: postImByPlatformCancel
+      summary: POST /api/im/{platform}/cancel
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
   /api/im/{platform}/chat:
     parameters:
     - name: platform
@@ -3710,6 +3998,50 @@ paths:
       - IM Integration
       operationId: postImByPlatformChat
       summary: POST /api/im/{platform}/chat
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/im/{platform}/confirm:
+    parameters:
+    - name: platform
+      in: path
+      required: true
+      description: Path parameter `platform`
+      schema:
+        type: string
+    post:
+      tags:
+      - IM Integration
+      operationId: postImByPlatformConfirm
+      summary: POST /api/im/{platform}/confirm
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelope'
+        default:
+          $ref: '#/components/responses/ErrorResponse'
+  /api/im/{platform}/pending:
+    parameters:
+    - name: platform
+      in: path
+      required: true
+      description: Path parameter `platform`
+      schema:
+        type: string
+    get:
+      tags:
+      - IM Integration
+      operationId: getImByPlatformPending
+      summary: GET /api/im/{platform}/pending
       responses:
         '200':
           description: Success

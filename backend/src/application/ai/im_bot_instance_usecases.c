@@ -1,5 +1,6 @@
 #include "application/ai/im_bot_instance_usecases.h"
 
+#include "application/ai/im_bot_confirm_usecases.h"
 #include "application/ai/im_bot_usecases.h"
 #include "application/ai/usecases.h"
 #include "application/task/async_task_manager.h"
@@ -8,8 +9,6 @@
 #include "config/secret.h"
 #include "infrastructure/repositories/ai_session_repo_impl.h"
 #include "infrastructure/repositories/im_bot_repo_impl.h"
-#include "services/ai/tools/context.h"
-#include "services/ai/tools/dispatcher.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -485,31 +484,19 @@ im_instance_gateway_chat(void*          pool,
     return rc;
 }
 
-int
-im_instance_gateway_confirm(void*       pool,
-                            int64_t     id,
-                            const char* im_user_id,
-                            const char* confirm_code,
-                            char**      out_reply,
-                            int*        code,
-                            char*       err,
-                            size_t      err_cap)
+static int
+load_validated_instance(void*       pool,
+                        int64_t     id,
+                        const char* im_user_id,
+                        bool        require_confirm_cap,
+                        int64_t*    out_owner,
+                        char*       out_plat,
+                        size_t      plat_cap,
+                        int64_t*    out_session_id,
+                        int*        code,
+                        char*       err,
+                        size_t      err_cap)
 {
-    if (out_reply) {
-        *out_reply = NULL;
-    }
-    if (code) {
-        *code = 0;
-    }
-    im_inst_err(err, err_cap, "");
-    if (!im_user_id || !im_user_id[0] || !confirm_code || !confirm_code[0]) {
-        im_inst_err(err, err_cap, "im_user_id 与确认码不能为空");
-        if (code) {
-            *code = 1002;
-        }
-        return -1;
-    }
-
     csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
     csilk_json_t*    inst = mf_im_bot_instance_get_any(db_pool, id);
     if (!inst) {
@@ -551,7 +538,7 @@ im_instance_gateway_confirm(void*       pool,
         }
         return -1;
     }
-    if (strcmp(cap, "query+confirm") != 0) {
+    if (require_confirm_cap && strcmp(cap, "query+confirm") != 0) {
         im_inst_err(err, err_cap, "该实例未开启微信记账能力");
         if (code) {
             *code = 1004;
@@ -562,6 +549,48 @@ im_instance_gateway_confirm(void*       pool,
     char title[192];
     snprintf(title, sizeof(title), "IM: %s@%s", plat, im_user_id);
     int64_t session_id = mf_ai_session_find_by_title(db_pool, owner, title);
+    *out_owner = owner;
+    if (out_plat && plat_cap > 0) {
+        snprintf(out_plat, plat_cap, "%s", plat);
+    }
+    if (out_session_id) {
+        *out_session_id = session_id;
+    }
+    return 0;
+}
+
+int
+im_instance_gateway_confirm(void*       pool,
+                            int64_t     id,
+                            const char* im_user_id,
+                            const char* confirm_code,
+                            char**      out_reply,
+                            int*        code,
+                            char*       err,
+                            size_t      err_cap)
+{
+    if (out_reply) {
+        *out_reply = NULL;
+    }
+    if (code) {
+        *code = 0;
+    }
+    im_inst_err(err, err_cap, "");
+    if (!im_user_id || !im_user_id[0] || !confirm_code || !confirm_code[0]) {
+        im_inst_err(err, err_cap, "im_user_id 与确认码不能为空");
+        if (code) {
+            *code = 1002;
+        }
+        return -1;
+    }
+
+    int64_t owner = 0, session_id = 0;
+    char    plat[32] = "wechat";
+    if (load_validated_instance(
+            pool, id, im_user_id, true, &owner, plat, sizeof(plat), &session_id, code, err, err_cap) !=
+        0) {
+        return -1;
+    }
     if (session_id <= 0) {
         im_inst_err(err, err_cap, "没有待确认的记账草案");
         if (code) {
@@ -569,135 +598,100 @@ im_instance_gateway_confirm(void*       pool,
         }
         return -1;
     }
-    csilk_json_t* draft =
-        mf_im_bot_pending_action_get(db_pool, confirm_code, owner, session_id, (int64_t)time(NULL));
-    if (!draft) {
-        im_inst_err(err, err_cap, "确认码无效、已过期或已使用");
-        if (code) {
-            *code = 1004;
-        }
-        return -1;
-    }
-    const char* action_type = csilk_json_get_string(draft, "action_type");
-    const char* token_ptr = csilk_json_get_string(draft, "draft_token");
-    const char* args_ptr = csilk_json_get_string(draft, "args_json");
-    char        token_buf[600] = {0};
-    char*       args_buf = NULL;
-    if (token_ptr && token_ptr[0]) {
-        snprintf(token_buf, sizeof(token_buf), "%s", token_ptr);
-    }
-    if (args_ptr && args_ptr[0]) {
-        args_buf = strdup(args_ptr);
-    }
-    if (!action_type || strcmp(action_type, "daily_expense") != 0 || !token_buf[0] || !args_buf) {
-        csilk_json_free(draft);
-        free(args_buf);
-        im_inst_err(err, err_cap, "不支持的确认草案类型");
-        if (code) {
-            *code = 1004;
-        }
-        return -1;
-    }
+    /* iLink 历史单测可能仅写入 session_id 而不带 platform/im_user_id，这里传 NULL 过滤并强校验 session_id。 */
+    return im_bot_usecase_confirm_action(pool,
+                                         owner,
+                                         NULL,
+                                         NULL,
+                                         session_id,
+                                         confirm_code,
+                                         NULL,
+                                         false,
+                                         out_reply,
+                                         NULL,
+                                         code,
+                                         err,
+                                         err_cap);
+}
 
-    int64_t ledger_id = ledger_get_default(db_pool, owner);
-    char    role[32] = {0};
-    if (ledger_id <= 0 || !ledger_get_user_role(db_pool, ledger_id, owner, role, sizeof(role)) ||
-        (strcmp(role, "owner") != 0 && strcmp(role, "editor") != 0)) {
-        csilk_json_free(draft);
-        free(args_buf);
-        im_inst_err(err, err_cap, "默认账本无编辑权限");
-        if (code) {
-            *code = 1004;
-        }
-        return -1;
+int
+im_instance_gateway_cancel(void*       pool,
+                           int64_t     id,
+                           const char* im_user_id,
+                           const char* confirm_code,
+                           int*        code,
+                           char*       err,
+                           size_t      err_cap)
+{
+    if (code) {
+        *code = 0;
     }
-
-    csilk_json_t* parsed_args = csilk_json_parse(args_buf);
-    csilk_json_free(draft);
-    free(args_buf);
-    if (!parsed_args || !csilk_json_is_object(parsed_args)) {
-        if (parsed_args) {
-            csilk_json_free(parsed_args);
-        }
-        im_inst_err(err, err_cap, "草案参数损坏");
-        if (code) {
-            *code = 1004;
-        }
-        return -1;
-    }
-    /* 解析出的 JSON 为只读视图，需复制到可变对象后才能追加 draft_token。 */
-    csilk_json_t* args = csilk_json_object();
-    size_t        nargs = csilk_json_object_size(parsed_args);
-    for (size_t i = 0; i < nargs; i++) {
-        const char*         key = csilk_json_object_key(parsed_args, i);
-        const csilk_json_t* val = csilk_json_object_val(parsed_args, i);
-        if (key && val) {
-            csilk_json_add_object(args, key, csilk_json_copy((csilk_json_t*)val));
-        }
-    }
-    csilk_json_free(parsed_args);
-    csilk_json_add_string(args, "draft_token", token_buf);
-
-    ai_tool_context_t* ctx = ai_tool_context_create(db_pool, owner, session_id, NULL);
-    if (!ctx) {
-        csilk_json_free(args);
-        im_inst_err(err, err_cap, "确认执行失败");
+    im_inst_err(err, err_cap, "");
+    if (!im_user_id || !im_user_id[0] || !confirm_code || !confirm_code[0]) {
+        im_inst_err(err, err_cap, "im_user_id 与确认码不能为空");
         if (code) {
             *code = 1002;
         }
         return -1;
     }
-    csilk_json_add_int(ctx->metadata, "ledger_id", ledger_id);
-    const char* type_ptr = csilk_json_get_string(args, "type");
-    double      amount_val = csilk_json_get_number(args, "amount");
-    char        type_buf[16] = "expense";
-    char        amount_buf[64] = "0.00";
-    if (type_ptr && type_ptr[0]) {
-        snprintf(type_buf, sizeof(type_buf), "%s", type_ptr);
+    int64_t owner = 0, session_id = 0;
+    char    plat[32] = "wechat";
+    if (load_validated_instance(pool,
+                                id,
+                                im_user_id,
+                                false,
+                                &owner,
+                                plat,
+                                sizeof(plat),
+                                &session_id,
+                                code,
+                                err,
+                                err_cap) != 0) {
+        return -1;
     }
-    snprintf(amount_buf, sizeof(amount_buf), "%.2f", amount_val);
+    return im_bot_usecase_cancel_action(pool, owner, NULL, NULL, confirm_code, code, err, err_cap);
+}
 
-    char* result = ai_tool_dispatch_parsed(ctx, "confirm_proposed_expense", args);
-    ai_tool_context_free(ctx);
-    csilk_json_free(args);
-
-    if (!result) {
-        im_inst_err(err, err_cap, "确认执行失败");
+int
+im_instance_gateway_pending(void*          pool,
+                            int64_t        id,
+                            const char*    im_user_id,
+                            csilk_json_t** out_list,
+                            int*           code,
+                            char*          err,
+                            size_t         err_cap)
+{
+    if (out_list) {
+        *out_list = NULL;
+    }
+    if (code) {
+        *code = 0;
+    }
+    im_inst_err(err, err_cap, "");
+    if (!im_user_id || !im_user_id[0]) {
+        im_inst_err(err, err_cap, "im_user_id 不能为空");
         if (code) {
             *code = 1002;
         }
         return -1;
     }
-    csilk_json_t* parsed = csilk_json_parse(result);
-    if (!parsed || !csilk_json_get_bool(parsed, "success")) {
-        const char* em = parsed ? csilk_json_get_string(parsed, "error") : NULL;
-        im_inst_err(err, err_cap, em && em[0] ? em : "草案已过期或已被使用");
-        if (code) {
-            *code = 1004;
-        }
-        if (parsed) {
-            csilk_json_free(parsed);
-        }
-        free(result);
+    int64_t owner = 0, session_id = 0;
+    char    plat[32] = "wechat";
+    if (load_validated_instance(pool,
+                                id,
+                                im_user_id,
+                                false,
+                                &owner,
+                                plat,
+                                sizeof(plat),
+                                &session_id,
+                                code,
+                                err,
+                                err_cap) != 0) {
         return -1;
     }
-    csilk_json_free(parsed);
-    free(result);
-
-    mf_im_bot_pending_action_consume(db_pool, confirm_code, owner, session_id);
-    ai_usecase_mark_action_executed(db_pool, owner, token_buf);
-
-    if (out_reply) {
-        size_t need = strlen(amount_buf) + 128;
-        char*  reply = (char*)malloc(need);
-        if (reply) {
-            snprintf(reply,
-                     need,
-                     "已记账：%s ¥%s，已写入默认账本并同步账户余额。",
-                     strcmp(type_buf, "income") == 0 ? "收入" : "支出",
-                     amount_buf);
-            *out_reply = reply;
-        }
+    if (out_list) {
+        *out_list = im_bot_usecase_list_pending_actions(pool, owner, plat, im_user_id, "pending");
     }
     return 0;
 }

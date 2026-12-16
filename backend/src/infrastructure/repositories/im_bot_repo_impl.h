@@ -26,6 +26,13 @@ int mf_im_bot_repo_upsert(csilk_db_pool_t* pool,
                           int64_t          mf_user_id,
                           const char*      scope);
 
+/** 更新绑定能力档（readonly / query+confirm），若存在对应实例同步更新；非本人绑定返回 -3。 */
+int mf_im_bot_repo_set_scope(csilk_db_pool_t* pool,
+                             int64_t          mf_user_id,
+                             const char*      platform,
+                             const char*      im_user_id,
+                             const char*      scope);
+
 /** 列出某用户的全部 IM 绑定。返回 JSON 数组（可能为空）。 */
 csilk_json_t* mf_im_bot_repo_list_for_user(csilk_db_pool_t* pool, int64_t mf_user_id);
 
@@ -120,7 +127,58 @@ int mf_im_bot_instance_set_capability(csilk_db_pool_t* pool,
                                       int64_t          id,
                                       const char*      capability);
 
-/** 写入短码确认草案（iLink 微信记账提案）。 */
+/** V067 扩展待确认草案入参。 */
+typedef struct {
+    const char* code;
+    int64_t     user_id;
+    int64_t     session_id;
+    int64_t     ledger_id;
+    const char* platform;
+    const char* im_user_id;
+    const char* action_type;
+    const char* source;
+    const char* draft_token;
+    const char* args_json;
+    const char* summary_json;
+    int64_t     expires_at;
+} mf_im_pending_action_create_t;
+
+/** 写入待确认草案（V067 扩展版）。 */
+int mf_im_bot_pending_action_insert_v2(csilk_db_pool_t*                     pool,
+                                       const mf_im_pending_action_create_t* req);
+
+/** 查询未消费且未过期的待确认草案（支持可选 platform / im_user_id / session_id 过滤）。 */
+csilk_json_t* mf_im_bot_pending_action_get_v2(csilk_db_pool_t* pool,
+                                              const char*      code,
+                                              int64_t          user_id,
+                                              const char*      platform_opt,
+                                              const char*      im_user_id_opt,
+                                              int64_t          session_id_opt,
+                                              int64_t          now);
+
+/** 列出用户待确认/历史草案（永不返回 draft_token）。 */
+csilk_json_t* mf_im_bot_pending_action_list(csilk_db_pool_t* pool,
+                                            int64_t          user_id,
+                                            const char*      platform_opt,
+                                            const char*      im_user_id_opt,
+                                            const char*      status_opt,
+                                            int64_t          now,
+                                            int64_t          limit);
+
+/** 原子消费待确认草案（status='confirmed' + consumed_at）；已被消费或不存在返回 -1。 */
+int mf_im_bot_pending_action_consume_v2(csilk_db_pool_t* pool,
+                                        const char*      code,
+                                        int64_t          user_id,
+                                        int64_t          session_id_opt);
+
+/** 取消待确认草案（status='cancelled'）；不存在或非 pending 返回 -3，其他错误返回 -1。 */
+int mf_im_bot_pending_action_cancel(csilk_db_pool_t* pool,
+                                    const char*      code,
+                                    int64_t          user_id,
+                                    const char*      platform_opt,
+                                    const char*      im_user_id_opt);
+
+/** 写入短码确认草案（iLink 微信记账提案，兼容 v1 包装）。 */
 int mf_im_bot_pending_action_insert(csilk_db_pool_t* pool,
                                     const char*      code,
                                     int64_t          user_id,

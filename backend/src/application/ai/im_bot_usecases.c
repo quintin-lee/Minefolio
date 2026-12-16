@@ -1,5 +1,6 @@
 #include "application/ai/im_bot_usecases.h"
 #include "application/ai/config_provider.h"
+#include "application/ai/im_bot_confirm_usecases.h"
 #include "application/auth/usecases.h"
 #include "application/task/async_task_manager.h"
 #include "domain/auth/repository.h"
@@ -27,19 +28,28 @@
 #include <stdlib.h>
 #include <string.h>
 
-/** iLink 记账草案短码捕获上下文（仅 query+confirm 能力档使用）。 */
+#define IM_MAX_DRAFTS_PER_TURN 5
+
+/** IM 记账草案短码捕获上下文（仅 query+confirm 能力档使用，支持单轮最多 5 条）。 */
 typedef struct {
     csilk_db_pool_t* pool;
     int64_t          user_id;
     int64_t          session_id;
-    char             code[16];
+    int64_t          ledger_id;
+    char             platform[32];
+    char             im_user_id[256];
+    char             codes[IM_MAX_DRAFTS_PER_TURN][16];
+    char             action_types[IM_MAX_DRAFTS_PER_TURN][32];
+    size_t           count;
     int64_t          persisted_assistant_id;
 } im_propose_capture_t;
 
 typedef struct {
     int64_t session_id;
     char*   message;
-    char    capability[16];
+    char    capability[32];
+    char    platform[32];
+    char    im_user_id[256];
 } im_chat_task_arg_t;
 
 static void
@@ -98,14 +108,33 @@ im_generate_confirm_code(char* out, size_t cap)
     return 0;
 }
 
-/** 捕获 propose_daily_expense 的工具结果，落短码草案。 */
+static const char*
+im_resolve_propose_action_type(const char* tool_name)
+{
+    if (!tool_name) {
+        return NULL;
+    }
+    if (strcmp(tool_name, "propose_daily_expense") == 0) {
+        return "daily_expense";
+    }
+    if (strcmp(tool_name, "propose_transfer") == 0) {
+        return "transfer";
+    }
+    if (strcmp(tool_name, "propose_transaction") == 0) {
+        return "transaction";
+    }
+    return NULL;
+}
+
+/** 捕获 propose_* 工具结果，写入 V067 待确认草案。 */
 static void
 im_on_tool_result(const char* id, const char* name, const char* result_json, void* udata)
 {
     (void)id;
     im_propose_capture_t* cap = (im_propose_capture_t*)udata;
-    if (!cap || !cap->pool || !name || strcmp(name, "propose_daily_expense") != 0 || !result_json ||
-        cap->code[0]) {
+    const char*           action_type = im_resolve_propose_action_type(name);
+    if (!cap || !cap->pool || !action_type || !result_json ||
+        cap->count >= IM_MAX_DRAFTS_PER_TURN) {
         return;
     }
     csilk_json_t* res = csilk_json_parse(result_json);
@@ -113,54 +142,47 @@ im_on_tool_result(const char* id, const char* name, const char* result_json, voi
         return;
     }
     const char* draft = csilk_json_get_string(res, "draft_token");
-    if (!draft || !draft[0]) {
+    const char* raw_args = csilk_json_get_string(res, "draft_args_json");
+    if (!draft || !draft[0] || !raw_args || !raw_args[0]) {
         csilk_json_free(res);
         return;
     }
-    /* 优先使用工具回传的原始参数快照，避免结果脱敏/量化造成的参数哈希漂移。 */
-    const char* raw_args = csilk_json_get_string(res, "draft_args_json");
-    char*       args_json = NULL;
-    if (raw_args && raw_args[0]) {
-        args_json = strdup(raw_args);
-    } else {
-        const char*   type = csilk_json_get_string(res, "type");
-        const char*   date = csilk_json_get_string(res, "date");
-        const char*   note = csilk_json_get_string(res, "note");
-        double        amount = csilk_json_get_number(res, "amount");
-        int64_t       cat_id = (int64_t)csilk_json_get_number(res, "category_id");
-        int64_t       asset_id = (int64_t)csilk_json_get_number(res, "asset_id");
-        csilk_json_t* args = csilk_json_object();
-        csilk_json_add_string(args, "type", (type && type[0]) ? type : "expense");
-        csilk_json_add_number(args, "amount", amount);
-        csilk_json_add_string(args, "date", date ? date : "");
-        csilk_json_add_number(args, "category_id", (double)cat_id);
-        csilk_json_add_number(args, "asset_id", (double)asset_id);
-        csilk_json_add_string(args, "note", note ? note : "");
-        args_json = csilk_json_serialize(args, NULL);
-        csilk_json_free(args);
-    }
+    char* summary_json = im_bot_build_action_summary_json(action_type, res);
+    char* args_json = strdup(raw_args);
     csilk_json_free(res);
     if (!args_json) {
+        free(summary_json);
         return;
     }
 
     char code[9];
     if (im_generate_confirm_code(code, sizeof(code)) != 0) {
         free(args_json);
+        free(summary_json);
         return;
     }
-    int64_t now = (int64_t)time(NULL);
-    if (mf_im_bot_pending_action_insert(cap->pool,
-                                        code,
-                                        cap->user_id,
-                                        cap->session_id,
-                                        "daily_expense",
-                                        draft,
-                                        args_json,
-                                        now + 300) == 0) {
-        snprintf(cap->code, sizeof(cap->code), "%s", code);
+    int64_t                       now = (int64_t)time(NULL);
+    mf_im_pending_action_create_t req = {
+        .code = code,
+        .user_id = cap->user_id,
+        .session_id = cap->session_id,
+        .ledger_id = cap->ledger_id,
+        .platform = cap->platform[0] ? cap->platform : "wechat",
+        .im_user_id = cap->im_user_id,
+        .action_type = action_type,
+        .source = "chat",
+        .draft_token = draft,
+        .args_json = args_json,
+        .summary_json = summary_json ? summary_json : "{}",
+        .expires_at = now + 300,
+    };
+    if (mf_im_bot_pending_action_insert_v2(cap->pool, &req) == 0) {
+        size_t idx = cap->count++;
+        snprintf(cap->codes[idx], sizeof(cap->codes[idx]), "%s", code);
+        snprintf(cap->action_types[idx], sizeof(cap->action_types[idx]), "%s", action_type);
     }
     free(args_json);
+    free(summary_json);
 }
 
 static void
@@ -237,7 +259,7 @@ im_chat_task_fn(void*   pool,
         rctx.enable_thinking = true;
     }
 
-    /* 工具白名单：只读集恒定可用；query+confirm 仅额外放行 propose_daily_expense。
+    /* 工具白名单：只读集恒定可用；query+confirm 额外放行收支/转账/交易提案。
        confirm_* 为 internal_only，这里永远不会暴露给模型。 */
     csilk_ai_tool_t        tools[AI_TOOL_MAX_TOOLS];
     size_t                 ntools = 0;
@@ -246,17 +268,17 @@ im_chat_task_fn(void*   pool,
     for (size_t i = 0; i < ro_count && ntools < AI_TOOL_MAX_TOOLS; i++) {
         tools[ntools++] = ro_tools[i];
     }
-    csilk_ai_tool_t propose_exp_tool = {0};
-    bool            has_propose_exp = false;
+    static const char* const kWriteNames[] = {
+        "propose_daily_expense", "propose_transfer", "propose_transaction"};
+    csilk_ai_tool_t pinned_write[3] = {0};
+    size_t          pinned_cnt = 0;
     if (can_book) {
-        static const char* const write_names[] = {"propose_daily_expense"};
-        size_t                   added = ai_tool_get_csilk_definitions_subset(
-            write_names, 1, tools + ntools, AI_TOOL_MAX_TOOLS - ntools);
-        if (added > 0) {
-            propose_exp_tool = tools[ntools];
-            has_propose_exp = true;
-            ntools += added;
+        pinned_cnt = ai_tool_get_csilk_definitions_subset(
+            kWriteNames, 3, tools + ntools, AI_TOOL_MAX_TOOLS - ntools);
+        for (size_t i = 0; i < pinned_cnt && i < 3; i++) {
+            pinned_write[i] = tools[ntools + i];
         }
+        ntools += pinned_cnt;
     }
 
     csilk_ai_tool_t  effective_tools[AI_TOOL_MAX_TOOLS];
@@ -265,16 +287,22 @@ im_chat_task_fn(void*   pool,
         ai_tool_router_select(tools, ntools, targ->message, NULL, &routed_cnt);
     if (routed_tools && routed_cnt > 0) {
         size_t eff_cnt = 0;
-        bool   propose_included = false;
         for (size_t i = 0; i < routed_cnt && eff_cnt < AI_TOOL_MAX_TOOLS; i++) {
             effective_tools[eff_cnt++] = routed_tools[i];
-            if (has_propose_exp && routed_tools[i].function.name &&
-                strcmp(routed_tools[i].function.name, "propose_daily_expense") == 0) {
-                propose_included = true;
-            }
         }
-        if (has_propose_exp && !propose_included && eff_cnt < AI_TOOL_MAX_TOOLS) {
-            effective_tools[eff_cnt++] = propose_exp_tool;
+        for (size_t w = 0; w < pinned_cnt && eff_cnt < AI_TOOL_MAX_TOOLS; w++) {
+            const char* wn = pinned_write[w].function.name;
+            bool        seen = false;
+            for (size_t j = 0; j < eff_cnt; j++) {
+                if (wn && effective_tools[j].function.name &&
+                    strcmp(effective_tools[j].function.name, wn) == 0) {
+                    seen = true;
+                    break;
+                }
+            }
+            if (!seen) {
+                effective_tools[eff_cnt++] = pinned_write[w];
+            }
         }
         rctx.tools = effective_tools;
         rctx.tool_count = eff_cnt;
@@ -286,9 +314,10 @@ im_chat_task_fn(void*   pool,
     int           ctx_size = (cfg && cfg->context_size > 0) ? cfg->context_size : 20;
     csilk_json_t* history = mf_ai_message_recent(db_pool, targ->session_id, ctx_size);
     static const char kIlinkBookInstruction[] =
-        "当前为微信 iLink 记账通道。用户要求记账时只能调用 propose_daily_expense 生成草案，"
-        "并用中文简述金额、分类与支付账户；不得要求用户提供 draft_token，不得自行确认或"
-        "声称已记账。系统会自动发送确认码，用户回复后才会真正落账。";
+        "当前为 IM 记账通道。用户要求记账、转账或证券交易时，只能调用 propose_daily_expense、"
+        "propose_transfer 或 propose_transaction 生成草案，并用中文简述核心要素（金额/分类/"
+        "账户/标的/数量/单价）；不得要求用户提供 draft_token，不得自行确认或声称已记账。"
+        "系统会自动发送确认码，用户回复后才会真正落账。";
     static const char kIlinkRatioOnlyBlock[] =
         "[PRIVACY_MODE: RATIO_ONLY]\n"
         "当前已开启「纯比例隐私模式」：所有账户、资产、收支与预算工具仅返回占比与无量纲指标，"
@@ -366,7 +395,12 @@ im_chat_task_fn(void*   pool,
     free(merged_sys);
     csilk_json_free(history);
 
-    im_propose_capture_t   capture = {db_pool, user_id, targ->session_id, "", 0};
+    im_propose_capture_t capture = {.pool = db_pool,
+                                    .user_id = user_id,
+                                    .session_id = targ->session_id,
+                                    .ledger_id = eff_ledger_id};
+    snprintf(capture.platform, sizeof(capture.platform), "%s", targ->platform);
+    snprintf(capture.im_user_id, sizeof(capture.im_user_id), "%s", targ->im_user_id);
     ai_runtime_callbacks_t cbs = {0};
     cbs.on_tool_result = im_on_tool_result;
     cbs.on_message_persisted = im_on_message_persisted;
@@ -383,15 +417,35 @@ im_chat_task_fn(void*   pool,
     const char* final_text = res.final_content ? res.final_content : "";
     char*       clean = im_strip_draft_tokens(final_text);
     char*       reply = clean ? clean : strdup("");
-    if (capture.code[0]) {
-        size_t need = strlen(reply) + 160;
+    if (capture.count > 0) {
+        const char* pub_url = getenv("MINEFOLIO_PUBLIC_URL");
+        bool        has_pub = pub_url && (strncmp(pub_url, "http://", 7) == 0 ||
+                                   strncmp(pub_url, "https://", 8) == 0);
+        size_t      pub_len = has_pub ? strlen(pub_url) : 0;
+        while (pub_len > 0 && pub_url[pub_len - 1] == '/') {
+            pub_len--;
+        }
+        size_t need = strlen(reply) + capture.count * (192 + (has_pub ? pub_len + 48 : 0)) + 64;
         char*  with_code = (char*)malloc(need);
         if (with_code) {
-            snprintf(with_code,
-                     need,
-                     "%s\n\n回复「确认 %s」完成记账（5 分钟内有效，仅你本人微信可用）。",
-                     reply,
-                     capture.code);
+            size_t pos = (size_t)snprintf(with_code, need, "%s\n", reply);
+            for (size_t i = 0; i < capture.count && pos + 16 < need; i++) {
+                const char* cstr = capture.codes[i];
+                pos += (size_t)snprintf(
+                    with_code + pos,
+                    need - pos,
+                    "\n回复「确认 %s」记账，或「取消 %s」作废（5 分钟内有效，仅你本人可用）。",
+                    cstr,
+                    cstr);
+                if (has_pub && pos + pub_len + 48 < need) {
+                    pos += (size_t)snprintf(with_code + pos,
+                                            need - pos,
+                                            "\nApp 编辑确认：%.*s/settings?tab=im&confirm=%s",
+                                            (int)pub_len,
+                                            pub_url,
+                                            cstr);
+                }
+            }
             free(reply);
             reply = with_code;
         }
@@ -695,6 +749,8 @@ im_bot_usecase_chat_submit(void*          pool,
     }
     arg->session_id = session_id;
     snprintf(arg->capability, sizeof(arg->capability), "%s", scope);
+    snprintf(arg->platform, sizeof(arg->platform), "%s", platform ? platform : "wechat");
+    snprintf(arg->im_user_id, sizeof(arg->im_user_id), "%s", im_user_id ? im_user_id : "");
     arg->message = strdup(message);
     if (!arg->message) {
         free(arg);

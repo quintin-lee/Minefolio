@@ -3,6 +3,8 @@
  * @brief IM 机器人 (QQ / 微信个人号) 只读查账 HTTP 接口层。
  */
 #include "interfaces/http/controllers/im_bot_controller.h"
+#include "interfaces/http/controllers/im_bot_gateway_controller.h"
+#include "application/ai/im_bot_confirm_usecases.h"
 #include "application/ai/im_bot_usecases.h"
 #include "application/task/async_task_manager.h"
 #include "services/ai/policy/confirmation.h"
@@ -14,13 +16,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define IM_PLATFORM_QQ "qq"
-#define IM_PLATFORM_WECHAT "wechat"
-
 static int
 im_platform_valid(const char* p)
 {
-    return p && (strcmp(p, IM_PLATFORM_QQ) == 0 || strcmp(p, IM_PLATFORM_WECHAT) == 0);
+    return im_bot_platform_is_valid(p) ? 1 : 0;
 }
 
 /**
@@ -173,6 +172,22 @@ api_im_task_get(csilk_ctx_t* c)
     respond_ok(c, task);
 }
 
+static int
+im_chat_token_matches(csilk_ctx_t* c, const char* platform, const char* im_user_id)
+{
+    csilk_json_t* jp = (csilk_json_t*)csilk_get(c, "jwt_payload");
+    const char*   jtype = jp ? csilk_json_get_string(jp, "type") : NULL;
+    if (jtype && strcmp(jtype, "im_chat") == 0) {
+        const char* tok_p = csilk_json_get_string(jp, "im_p");
+        const char* tok_u = csilk_json_get_string(jp, "im_u");
+        if (!tok_p || strcmp(tok_p, platform) != 0 || !tok_u ||
+            strcmp(tok_u, im_user_id) != 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static void
 api_im_chat(csilk_ctx_t* c)
 {
@@ -204,17 +219,10 @@ api_im_chat(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t* jp = (csilk_json_t*)csilk_get(c, "jwt_payload");
-    const char*   jtype = jp ? csilk_json_get_string(jp, "type") : NULL;
-    if (jtype && strcmp(jtype, "im_chat") == 0) {
-        const char* tok_p = csilk_json_get_string(jp, "im_p");
-        const char* tok_u = csilk_json_get_string(jp, "im_u");
-        if (!tok_p || strcmp(tok_p, platform_buf) != 0 || !tok_u ||
-            strcmp(tok_u, im_user_id) != 0) {
-            csilk_json_free(body);
-            respond_error(c, 1004, "IM 令牌与当前账号不匹配");
-            return;
-        }
+    if (!im_chat_token_matches(c, platform_buf, im_user_id)) {
+        csilk_json_free(body);
+        respond_error(c, 1004, "IM 令牌与当前账号不匹配");
+        return;
     }
 
     csilk_json_t* sync_data = NULL;
@@ -299,6 +307,270 @@ api_im_bind_auth(csilk_ctx_t* c)
     respond_ok(c, data);
 }
 
+static void
+api_im_bindings_capability(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id <= 0) {
+        return;
+    }
+    csilk_json_t* body = mf_bind_json(c);
+    const char*   platform = body ? csilk_json_get_string(body, "platform") : NULL;
+    const char*   im_user_id = body ? csilk_json_get_string(body, "im_user_id") : NULL;
+    const char*   scope = body ? csilk_json_get_string(body, "scope") : NULL;
+    if (!im_platform_valid(platform) || !im_user_id || !im_user_id[0] || !im_bot_scope_is_valid(scope)) {
+        if (body) {
+            csilk_json_free(body);
+        }
+        respond_bad_request(c, "缺少合法的 platform、im_user_id 或 scope");
+        return;
+    }
+    char plat_buf[16] = {0}, uid_buf[256] = {0}, scope_buf[32] = {0};
+    snprintf(plat_buf, sizeof(plat_buf), "%s", platform);
+    snprintf(uid_buf, sizeof(uid_buf), "%s", im_user_id);
+    snprintf(scope_buf, sizeof(scope_buf), "%s", scope);
+    csilk_json_free(body);
+
+    int  code = 0;
+    char err[256] = {0};
+    int  rc = im_bot_usecase_set_binding_scope(
+        db_get_pool(), user_id, plat_buf, uid_buf, scope_buf, &code, err, sizeof(err));
+    if (rc != 0) {
+        respond_error(c, code ? code : 500, err[0] ? err : "更新能力档失败");
+        return;
+    }
+    csilk_json_t* data = csilk_json_object();
+    csilk_json_add_string(data, "platform", plat_buf);
+    csilk_json_add_string(data, "im_user_id", uid_buf);
+    csilk_json_add_string(data, "scope", scope_buf);
+    respond_ok(c, data);
+}
+
+static void
+api_im_pending_list(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id <= 0) {
+        return;
+    }
+    const char* q_plat = csilk_ctx_get_query(c, "platform");
+    const char* q_status = csilk_ctx_get_query(c, "status");
+    char        plat_buf[16] = {0}, status_buf[32] = {0};
+    if (q_plat && q_plat[0]) {
+        if (!im_platform_valid(q_plat)) {
+            respond_bad_request(c, "未知的 IM 平台");
+            return;
+        }
+        snprintf(plat_buf, sizeof(plat_buf), "%s", q_plat);
+    }
+    if (q_status && q_status[0]) {
+        snprintf(status_buf, sizeof(status_buf), "%s", q_status);
+    }
+    csilk_json_t* list = im_bot_usecase_list_pending_actions(
+        db_get_pool(), user_id, plat_buf[0] ? plat_buf : NULL, NULL, status_buf[0] ? status_buf : NULL);
+    csilk_json_t* data = csilk_json_object();
+    csilk_json_add_object(data, "list", list ? list : csilk_json_array());
+    respond_ok(c, data);
+}
+
+static void
+api_im_pending_confirm(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id <= 0) {
+        return;
+    }
+    const char* raw_code = csilk_ctx_get_param(c, "code");
+    char        code_buf[32] = {0};
+    if (raw_code) {
+        snprintf(code_buf, sizeof(code_buf), "%s", raw_code);
+    }
+    csilk_json_t* body = mf_bind_json(c);
+    csilk_json_t* overrides = body ? csilk_json_get(body, "overrides") : NULL;
+
+    char*   reply = NULL;
+    int64_t record_id = 0;
+    int     code = 0;
+    char    err[256] = {0};
+    int     rc = im_bot_usecase_confirm_action(db_get_pool(),
+                                           user_id,
+                                           NULL,
+                                           NULL,
+                                           0,
+                                           code_buf,
+                                           overrides,
+                                           false,
+                                           &reply,
+                                           &record_id,
+                                           &code,
+                                           err,
+                                           sizeof(err));
+    if (body) {
+        csilk_json_free(body);
+    }
+    if (rc != 0) {
+        respond_error(c, code ? code : 1004, err[0] ? err : "确认失败");
+        return;
+    }
+    csilk_json_t* data = csilk_json_object();
+    csilk_json_add_string(data, "reply", reply ? reply : "");
+    csilk_json_add_int(data, "record_id", record_id);
+    free(reply);
+    respond_ok(c, data);
+}
+
+static void
+api_im_pending_cancel(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id <= 0) {
+        return;
+    }
+    const char* raw_code = csilk_ctx_get_param(c, "code");
+    char        code_buf[32] = {0};
+    if (raw_code) {
+        snprintf(code_buf, sizeof(code_buf), "%s", raw_code);
+    }
+    int  code = 0;
+    char err[256] = {0};
+    int  rc =
+        im_bot_usecase_cancel_action(db_get_pool(), user_id, NULL, NULL, code_buf, &code, err, sizeof(err));
+    if (rc != 0) {
+        respond_error(c, code ? code : 1004, err[0] ? err : "取消失败");
+        return;
+    }
+    csilk_json_t* data = csilk_json_object();
+    csilk_json_add_string(data, "code", code_buf);
+    csilk_json_add_string(data, "status", "cancelled");
+    respond_ok(c, data);
+}
+
+static void
+api_im_platform_confirm(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id <= 0) {
+        return;
+    }
+    char plat[16] = {0};
+    if (!im_platform_param_safe(c, plat, sizeof(plat))) {
+        respond_bad_request(c, "未知的 IM 平台");
+        return;
+    }
+    csilk_json_t* body = mf_bind_json(c);
+    const char*   im_uid = body ? csilk_json_get_string(body, "im_user_id") : NULL;
+    const char*   confirm_code = body ? csilk_json_get_string(body, "code") : NULL;
+    if (!im_uid || !im_uid[0] || !confirm_code || !confirm_code[0]) {
+        if (body) {
+            csilk_json_free(body);
+        }
+        respond_bad_request(c, "缺少 im_user_id 或 code");
+        return;
+    }
+    if (!im_chat_token_matches(c, plat, im_uid)) {
+        csilk_json_free(body);
+        respond_error(c, 1004, "IM 令牌与当前账号不匹配");
+        return;
+    }
+    char* reply = NULL;
+    int   code = 0;
+    char  err[256] = {0};
+    int   rc = im_bot_usecase_confirm_action(db_get_pool(),
+                                           user_id,
+                                           plat,
+                                           im_uid,
+                                           0,
+                                           confirm_code,
+                                           NULL,
+                                           true,
+                                           &reply,
+                                           NULL,
+                                           &code,
+                                           err,
+                                           sizeof(err));
+    csilk_json_free(body);
+    if (rc != 0) {
+        respond_error(c, code ? code : 1004, err[0] ? err : "确认失败");
+        return;
+    }
+    csilk_json_t* data = csilk_json_object();
+    csilk_json_add_string(data, "reply", reply ? reply : "");
+    free(reply);
+    respond_ok(c, data);
+}
+
+static void
+api_im_platform_cancel(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id <= 0) {
+        return;
+    }
+    char plat[16] = {0};
+    if (!im_platform_param_safe(c, plat, sizeof(plat))) {
+        respond_bad_request(c, "未知的 IM 平台");
+        return;
+    }
+    csilk_json_t* body = mf_bind_json(c);
+    const char*   im_uid = body ? csilk_json_get_string(body, "im_user_id") : NULL;
+    const char*   confirm_code = body ? csilk_json_get_string(body, "code") : NULL;
+    if (!im_uid || !im_uid[0] || !confirm_code || !confirm_code[0]) {
+        if (body) {
+            csilk_json_free(body);
+        }
+        respond_bad_request(c, "缺少 im_user_id 或 code");
+        return;
+    }
+    if (!im_chat_token_matches(c, plat, im_uid)) {
+        csilk_json_free(body);
+        respond_error(c, 1004, "IM 令牌与当前账号不匹配");
+        return;
+    }
+    char code_copy[32] = {0};
+    snprintf(code_copy, sizeof(code_copy), "%s", confirm_code);
+    int  code = 0;
+    char err[256] = {0};
+    int  rc =
+        im_bot_usecase_cancel_action(db_get_pool(), user_id, plat, im_uid, code_copy, &code, err, sizeof(err));
+    csilk_json_free(body);
+    if (rc != 0) {
+        respond_error(c, code ? code : 1004, err[0] ? err : "取消失败");
+        return;
+    }
+    csilk_json_t* data = csilk_json_object();
+    csilk_json_add_string(data, "code", code_copy);
+    csilk_json_add_string(data, "status", "cancelled");
+    respond_ok(c, data);
+}
+
+static void
+api_im_platform_pending(csilk_ctx_t* c)
+{
+    int64_t user_id = ctx_user_id(c);
+    if (user_id <= 0) {
+        return;
+    }
+    char plat[16] = {0};
+    if (!im_platform_param_safe(c, plat, sizeof(plat))) {
+        respond_bad_request(c, "未知的 IM 平台");
+        return;
+    }
+    const char* raw_uid = csilk_ctx_get_query(c, "im_user_id");
+    if (!raw_uid || !raw_uid[0]) {
+        respond_bad_request(c, "缺少 im_user_id");
+        return;
+    }
+    if (!im_chat_token_matches(c, plat, raw_uid)) {
+        respond_error(c, 1004, "IM 令牌与当前账号不匹配");
+        return;
+    }
+    csilk_json_t* list =
+        im_bot_usecase_list_pending_actions(db_get_pool(), user_id, plat, raw_uid, "pending");
+    csilk_json_t* data = csilk_json_object();
+    csilk_json_add_object(data, "list", list ? list : csilk_json_array());
+    respond_ok(c, data);
+}
+
 void
 register_im_bot_routes(csilk_app_t* app)
 {
@@ -308,8 +580,16 @@ register_im_bot_routes(csilk_app_t* app)
     csilk_app_post(app, "/api/im/bindings/token", api_im_bindings_token);
     csilk_app_get(app, "/api/im/bindings", api_im_bindings_list);
     csilk_app_delete(app, "/api/im/bindings", api_im_bindings_unbind);
+    csilk_app_put(app, "/api/im/bindings/capability", api_im_bindings_capability);
+    csilk_app_get(app, "/api/im/pending-actions", api_im_pending_list);
+    csilk_app_post(app, "/api/im/pending-actions/:code/confirm", api_im_pending_confirm);
+    csilk_app_post(app, "/api/im/pending-actions/:code/cancel", api_im_pending_cancel);
     csilk_app_post(app, "/api/im/:platform/bind", api_im_bind);
     csilk_app_post(app, "/api/im/:platform/bind-auth", api_im_bind_auth);
     csilk_app_post(app, "/api/im/:platform/chat", api_im_chat);
+    csilk_app_post(app, "/api/im/:platform/confirm", api_im_platform_confirm);
+    csilk_app_post(app, "/api/im/:platform/cancel", api_im_platform_cancel);
+    csilk_app_get(app, "/api/im/:platform/pending", api_im_platform_pending);
     csilk_app_get(app, "/api/im/tasks/:id", api_im_task_get);
+    register_im_bot_gateway_routes(app);
 }

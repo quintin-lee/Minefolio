@@ -72,4 +72,18 @@ int           im_instance_gateway_confirm(void*       pool,
                                           int*        code,
                                           char*       err,
                                           size_t      err_cap);
+int           im_instance_gateway_cancel(void*       pool,
+                                         int64_t     id,
+                                         const char* im_user_id,
+                                         const char* confirm_code,
+                                         int*        code,
+                                         char*       err,
+                                         size_t      err_cap);
+int           im_instance_gateway_pending(void*          pool,
+                                          int64_t        id,
+                                          const char*    im_user_id,
+                                          csilk_json_t** out_list,
+                                          int*           code,
+                                          char*          err,
+                                          size_t         err_cap);
 csilk_json_t* im_instance_gateway_task(void* pool, int64_t id, int64_t task_id, int* code);

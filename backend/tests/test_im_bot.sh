@@ -23,6 +23,8 @@ trap cleanup EXIT INT TERM
 
 # 随机 JWT secret，避免与宿主机其它实例/库交叉
 export TEST_JWT_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
+GW_TOK="${MINEFOLIO_GATEWAY_TOKEN:-test-im-bot-gateway-token}"
+export MINEFOLIO_GATEWAY_TOKEN="$GW_TOK"
 
 db_clean
 db_start_server "$PORT" "$BUILD_DIR"
@@ -34,6 +36,22 @@ req() { # req METHOD PATH [JSON] [TOKEN]
     curl -s -X "$method" -H 'Content-Type: application/json' -H "$auth" "$BASE$path" -d "$data"
   else
     curl -s -X "$method" -H "$auth" "$BASE$path"
+  fi
+}
+gw_req() { # gw_req METHOD PATH [JSON] [GW_TOKEN]
+  local method="$1" path="$2" data="${3:-}" tok="${4:-}"
+  if [ -n "$data" ]; then
+    if [ -n "$tok" ]; then
+      curl -s -X "$method" -H 'Content-Type: application/json' -H "X-Gateway-Token: $tok" "$BASE$path" -d "$data"
+    else
+      curl -s -X "$method" -H 'Content-Type: application/json' "$BASE$path" -d "$data"
+    fi
+  else
+    if [ -n "$tok" ]; then
+      curl -s -X "$method" -H "X-Gateway-Token: $tok" "$BASE$path"
+    else
+      curl -s -X "$method" "$BASE$path"
+    fi
   fi
 }
 check() { # check DESC ACTUAL EXPECTED
@@ -157,6 +175,37 @@ grep_check "chat: bound → task_type=im_chat" '"task_type":"im_chat"' "$CHAT_BO
 CHAT_BOUND_RES=$(db_poll_task "http://127.0.0.1:${PORT}" "Authorization: Bearer $CHAT_TOKEN" "$CHAT_BOUND_SUB" 120 "/api/im/tasks")
 grep_check "chat: bound 轮询完成包含 reply" '"reply":' "$CHAT_BOUND_RES"
 grep_check "chat: bound 轮询完成 bound=1" '"bound":1' "$CHAT_BOUND_RES"
+
+# --- Case 11: V067 能力档切换与 App 待确认列表鉴权 ---
+CAP_BAD=$(req PUT /im/bindings/capability '{"platform":"qq","im_user_id":"qq_user_001","scope":"admin"}' "$TOKEN")
+grep_check "capability: 非法 scope 被拒" '"code":1002' "$CAP_BAD"
+CAP_OK=$(req PUT /im/bindings/capability '{"platform":"qq","im_user_id":"qq_user_001","scope":"query+confirm"}' "$TOKEN")
+grep_check "capability: 切换至 query+confirm 成功" '"scope":"query\+confirm"' "$CAP_OK"
+
+PA_LIST=$(req GET /im/pending-actions "" "$TOKEN")
+grep_check "pending-actions: App JWT 返回 list" '"list":\[\]' "$PA_LIST"
+PA_LEAK=$(req GET /im/pending-actions "" "$BIND_TOKEN")
+grep_check "pending-actions: im_bind token 被拒" 'IM bind token is only valid' "$PA_LEAK"
+
+# --- Case 12: 网关托管路由 /api/gateway/im/bindings/* (X-Gateway-Token) ---
+GW_BAD=$(gw_req GET "/gateway/im/bindings/qq/pending?im_user_id=qq_user_001" "" "wrong-token")
+grep_check "gateway bindings: 错误 token 返回 1001" '"code":1001' "$GW_BAD"
+
+GW_BIND_TOK=$(req POST /im/bindings/token "" "$TOKEN" | jq -r '.data.bind_token')
+GW_BIND_OK=$(gw_req POST /gateway/im/bindings/qq/bind "{\"im_user_id\":\"qq_gw_002\",\"bind_token\":\"$GW_BIND_TOK\"}" "$GW_TOK")
+grep_check "gateway bindings: /bind 成功" "绑定成功" "$GW_BIND_OK"
+
+GW_PEND=$(gw_req GET "/gateway/im/bindings/qq/pending?im_user_id=qq_gw_002" "" "$GW_TOK")
+grep_check "gateway bindings: /pending 成功" '"list":\[\]' "$GW_PEND"
+
+GW_UNBOUND=$(gw_req POST /gateway/im/bindings/qq/chat '{"im_user_id":"qq_nobody","message":"查持仓"}' "$GW_TOK")
+grep_check "gateway bindings: 未绑定引导" '"bound":0' "$GW_UNBOUND"
+
+GW_CHAT_SUB=$(gw_req POST /gateway/im/bindings/qq/chat '{"im_user_id":"qq_gw_002","message":"查持仓"}' "$GW_TOK")
+grep_check "gateway bindings: 已绑定 chat 返回 task_id" '"task_id":' "$GW_CHAT_SUB"
+GW_TID=$(echo "$GW_CHAT_SUB" | jq -r '.data.task_id')
+GW_TASK_RES=$(gw_req GET "/gateway/im/bindings/tasks/${GW_TID}?platform=qq&im_user_id=qq_gw_002" "" "$GW_TOK")
+grep_check "gateway bindings: tasks/:id 查询成功" '"code":0' "$GW_TASK_RES"
 
 echo "----------------------"
 echo "PASS: $PASS  FAIL: $FAIL"
