@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Tracked post-merge hook. Installed by scripts/install-hooks.sh.
+set -u
+
+HOOKS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+OLD_REF="$(git rev-parse --verify -q ORIG_HEAD 2>/dev/null || git rev-parse --verify -q 'HEAD@{1}' 2>/dev/null || true)"
+[ -z "$OLD_REF" ] && exit 0
+
+exec "$HOOKS_DIR/serena-sync-index.sh" post-merge "$OLD_REF" HEAD
