@@ -44,6 +44,37 @@ tx_internal_validate_asset_compatibility(void*       pool,
     if (!type) {
         return 0;
     }
+    if (strcmp(type, "transfer_out") == 0) {
+        char asset_type[64] = {0};
+        if (tx_asset_get_type(
+                (csilk_db_pool_t*)pool, user_id, asset_id, asset_type, sizeof(asset_type)) != 0) {
+            if (err_buf && err_len) {
+                snprintf(err_buf, err_len, "标的资产不存在");
+            }
+            return -1;
+        }
+        if (tx_internal_is_investment_asset_type(asset_type)) {
+            if (err_buf && err_len) {
+                snprintf(err_buf, err_len, "投资持仓资产不支持直接划转，请使用买入/卖出交易");
+            }
+            return -1;
+        }
+        if (linked_asset_id > 0) {
+            char linked_type[64] = {0};
+            if (tx_asset_get_type((csilk_db_pool_t*)pool,
+                                  user_id,
+                                  linked_asset_id,
+                                  linked_type,
+                                  sizeof(linked_type)) == 0 &&
+                tx_internal_is_investment_asset_type(linked_type)) {
+                if (err_buf && err_len) {
+                    snprintf(err_buf, err_len, "投资持仓资产不支持直接划转，请使用买入/卖出交易");
+                }
+                return -1;
+            }
+        }
+        return 0;
+    }
     bool require_investment_target =
         (strcmp(type, "sell") == 0) || (strcmp(type, "buy") == 0) ||
         (strcmp(type, "split") == 0) || (strcmp(type, "reverse_split") == 0) ||
@@ -107,11 +138,11 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
         snprintf(out_res->message, sizeof(out_res->message), "未知交易类型");
         return -1;
     }
-    if (cmd->type && (strcmp(cmd->type, "transfer_out") == 0 || strcmp(cmd->type, "transfer_in") == 0)) {
+    if (cmd->type && strcmp(cmd->type, "transfer_in") == 0) {
         out_res->code = 1002;
         snprintf(out_res->message,
                  sizeof(out_res->message),
-                 "划转交易请通过专用转账接口创建");
+                 "划转转入记录由系统自动配对生成，请使用划转转出或专用转账接口");
         return -1;
     }
 
@@ -199,6 +230,11 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
     }
 
     int64_t eff_linked_id = is_corp_action ? 0 : cmd->linked_asset_id;
+    if (strcmp(cmd->type, "transfer_out") == 0 && eff_linked_id <= 0) {
+        out_res->code = 1002;
+        snprintf(out_res->message, sizeof(out_res->message), "划转转出交易必须指定目标关联资产");
+        return -1;
+    }
     if (eff_linked_id > 0 && eff_linked_id == cmd->asset_id) {
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "关联资金账户不能与投资目标资产相同");

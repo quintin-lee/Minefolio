@@ -364,18 +364,103 @@ test_lifecycle_validation_and_child_fee_guards(csilk_db_pool_t* pool)
                                 &ares) != 0 &&
            ares.code == 1002);
 
-    /* Transaction guards: direct transfer_out rejected, negative fee rejected, child fee protected */
+    /* Transaction guards: transfer_in rejected, missing-target/investment transfer_out rejected,
+     * cash-to-cash transfer_out succeeds & deletes cleanly, negative fee & child fee protected */
+    asset_usecase_result_t tmp_ares = {0};
+    assert(asset_usecase_create(pool,
+                                &(create_asset_cmd_t){.user_id = 1,
+                                                      .ledger_id = 1,
+                                                      .category_id = 10,
+                                                      .account_id = 100,
+                                                      .name = "Transfer Source Cash",
+                                                      .current_value_str = "500.00",
+                                                      .currency = "CNY"},
+                                &tmp_ares) == 0);
+    int64_t src_cash_id = tmp_ares.id;
+    assert(asset_usecase_create(pool,
+                                &(create_asset_cmd_t){.user_id = 1,
+                                                      .ledger_id = 1,
+                                                      .category_id = 10,
+                                                      .account_id = 100,
+                                                      .name = "Transfer Target Cash",
+                                                      .current_value_str = "200.00",
+                                                      .currency = "CNY"},
+                                &tmp_ares) == 0);
+    int64_t dst_cash_id = tmp_ares.id;
+
     tx_usecase_result_t tres = {0};
     assert(tx_usecase_create(pool,
                              &(create_tx_cmd_t){.user_id = 1,
                                                 .ledger_id = 1,
-                                                .asset_id = stock_id,
+                                                .asset_id = dst_cash_id,
+                                                .linked_asset_id = src_cash_id,
+                                                .type = "transfer_in",
+                                                .amount_str = "10.00",
+                                                .currency = "CNY",
+                                                .date = "2026-10-04"},
+                             &tres) != 0 &&
+           tres.code == 1002);
+    assert(tx_usecase_create(pool,
+                             &(create_tx_cmd_t){.user_id = 1,
+                                                .ledger_id = 1,
+                                                .asset_id = src_cash_id,
                                                 .type = "transfer_out",
                                                 .amount_str = "10.00",
                                                 .currency = "CNY",
                                                 .date = "2026-10-04"},
                              &tres) != 0 &&
            tres.code == 1002);
+    assert(tx_usecase_create(pool,
+                             &(create_tx_cmd_t){.user_id = 1,
+                                                .ledger_id = 1,
+                                                .asset_id = stock_id,
+                                                .linked_asset_id = src_cash_id,
+                                                .type = "transfer_out",
+                                                .amount_str = "10.00",
+                                                .currency = "CNY",
+                                                .date = "2026-10-04"},
+                             &tres) != 0 &&
+           tres.code == 1002);
+    assert(tx_usecase_create(pool,
+                             &(create_tx_cmd_t){.user_id = 1,
+                                                .ledger_id = 1,
+                                                .asset_id = src_cash_id,
+                                                .linked_asset_id = stock_id,
+                                                .type = "transfer_out",
+                                                .amount_str = "10.00",
+                                                .currency = "CNY",
+                                                .date = "2026-10-04"},
+                             &tres) != 0 &&
+           tres.code == 1002);
+    assert(tx_usecase_create(pool,
+                             &(create_tx_cmd_t){.user_id = 1,
+                                                .ledger_id = 1,
+                                                .asset_id = src_cash_id,
+                                                .linked_asset_id = dst_cash_id,
+                                                .type = "transfer_out",
+                                                .amount_str = "25.00",
+                                                .currency = "CNY",
+                                                .date = "2026-10-04"},
+                             &tres) == 0 &&
+           tres.created_id > 0);
+    assert(tx_usecase_delete(pool,
+                             &(delete_tx_cmd_t){.user_id = 1, .tx_id = tres.created_id, .ledger_id = 1},
+                             &tres) == 0);
+    /* Deleting dst_cash_id keeps orphaned balance logs visible only in owner's default ledger */
+    assert(asset_usecase_delete(pool,
+                                &(delete_asset_cmd_t){.user_id = 1, .id = dst_cash_id, .ledger_id = 1},
+                                &tmp_ares) == 0);
+    char dst_id_s[32];
+    snprintf(dst_id_s, sizeof(dst_id_s), "%lld", (long long)dst_cash_id);
+    int64_t l1_log_total = 0, l2_log_total = 0;
+    csilk_json_t* l1_logs = asset_balance_logs_list_for_ledger(
+        pool, 1, 1, 1, 1, 20, dst_id_s, &l1_log_total);
+    assert(l1_logs != NULL && l1_log_total >= 1);
+    csilk_json_free(l1_logs);
+    csilk_json_t* l2_logs = asset_balance_logs_list_for_ledger(
+        pool, 1, 1, 2, 1, 20, dst_id_s, &l2_log_total);
+    assert(l2_logs != NULL && l2_log_total == 0);
+    csilk_json_free(l2_logs);
     assert(tx_usecase_create(pool,
                              &(create_tx_cmd_t){.user_id = 1,
                                                 .ledger_id = 1,

@@ -398,8 +398,14 @@ asset_balance_logs_list_for_ledger(csilk_db_pool_t* pool,
     mf_sql_clause_bind_i64(&where, ruid);
     mf_sql_clause_bind_i64(&where, ruid);
     if (ledger_id > 0) {
-        mf_sql_clause_append(&where, " AND a.ledger_id=?");
+        mf_sql_clause_append(
+            &where,
+            " AND (a.ledger_id=? OR (a.id IS NULL AND abl.user_id=? AND EXISTS ("
+            "SELECT 1 FROM ledgers _ld WHERE _ld.id=? AND _ld.owner_id=? AND _ld.is_default=1)))");
         mf_sql_clause_bind_i64(&where, ledger_id);
+        mf_sql_clause_bind_i64(&where, ruid);
+        mf_sql_clause_bind_i64(&where, ledger_id);
+        mf_sql_clause_bind_i64(&where, ruid);
     }
     if (has_asset) {
         mf_sql_clause_append(&where, " AND abl.asset_id=?");
@@ -409,7 +415,7 @@ asset_balance_logs_list_for_ledger(csilk_db_pool_t* pool,
         return NULL;
     }
 
-    char             data_buf[1536], cnt_buf[1024];
+    char             data_buf[2048], cnt_buf[1536];
     mf_sql_builder_t data_qb, cnt_qb;
     mf_sql_init(&data_qb, data_buf, sizeof(data_buf));
     mf_sql_init(&cnt_qb, cnt_buf, sizeof(cnt_buf));

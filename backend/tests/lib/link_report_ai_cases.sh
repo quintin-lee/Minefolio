@@ -123,7 +123,7 @@ I1_POS3=$(sqlite3 "$DB" "SELECT printf('%.2f',quantity)||'|'||printf('%.2f',cost
 check "I2 PUT 份额+成本 → quantity=600 cost=1500 current=600×3.0=1800" "600.00|1500.00|3.00|1800.00" "$I1_POS3"
 
 # I3: 非投资类资产创建不受影响 — current_value 透传
-I3_CAT=$(sqlite3 "$DB" "SELECT id FROM categories WHERE name='流动资产' ORDER BY id DESC LIMIT 1")
+I3_CAT=$(sqlite3 "$DB" "SELECT id FROM categories WHERE user_id=1 AND name='流动资产' ORDER BY id DESC LIMIT 1")
 curl -s -H "$AUTH" -H "Content-Type: application/json" -X POST "$BASE/assets" \
   -d "{\"name\":\"普通钱包测试\",\"category_id\":$I3_CAT,\"current_value\":8888,\"currency\":\"CNY\"}" > /dev/null
 I3_POS=$(sqlite3 "$DB" "SELECT printf('%.2f',current_value) FROM assets WHERE name='普通钱包测试' ORDER BY id DESC LIMIT 1")

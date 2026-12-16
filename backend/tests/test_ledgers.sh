@@ -215,6 +215,7 @@ CR_ACCT_A=$(curl -s -X POST "$BASE/accounts" \
 test "$(echo "$CR_ACCT_A" | jq -r '.code | floor')" = "0"
 ACCT_A_ID=$(echo "$CR_ACCT_A" | jq -r '.data.id')
 
+# Alice creates Account B
 CR_ACCT_B=$(curl -s -X POST "$BASE/accounts" \
   -H "Authorization: Bearer $TOKEN_A" \
   -H "X-Ledger-Id: $FAM_LID" \
@@ -223,12 +224,22 @@ CR_ACCT_B=$(curl -s -X POST "$BASE/accounts" \
 test "$(echo "$CR_ACCT_B" | jq -r '.code | floor')" = "0"
 ACCT_B_ID=$(echo "$CR_ACCT_B" | jq -r '.data.id')
 
+# Alice creates a Family-ledger cash asset category (ledger-scoped; do not call GET /categories before section 10.6)
+CR_FAM_ASSET_CAT=$(curl -s -X POST "$BASE/categories" \
+  -H "Authorization: Bearer $TOKEN_A" \
+  -H "X-Ledger-Id: $FAM_LID" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"家庭活期分类","type":"asset","asset_type":"cash","currency":"CNY"}')
+test "$(echo "$CR_FAM_ASSET_CAT" | jq -r '.code | floor')" = "0"
+FAM_ASSET_CAT_ID=$(echo "$CR_FAM_ASSET_CAT" | jq -r '.data.id | floor')
+test -n "$FAM_ASSET_CAT_ID" && test "$FAM_ASSET_CAT_ID" -gt 0
+
 # Alice creates Asset A under Account A
 CR_ASSET_A=$(curl -s -X POST "$BASE/assets" \
   -H "Authorization: Bearer $TOKEN_A" \
   -H "X-Ledger-Id: $FAM_LID" \
   -H "Content-Type: application/json" \
-  -d "{\"name\":\"家庭活期\",\"category_id\":1,\"account_id\":$ACCT_A_ID,\"current_value\":3000}")
+  -d "{\"name\":\"家庭活期\",\"category_id\":$FAM_ASSET_CAT_ID,\"account_id\":$ACCT_A_ID,\"current_value\":3000}")
 test "$(echo "$CR_ASSET_A" | jq -r '.code | floor')" = "0"
 
 # Alice configures Bob's permissions:
@@ -271,7 +282,7 @@ BOB_ASSET_FAIL=$(curl -s -X POST "$BASE/assets" \
   -H "Authorization: Bearer $TOKEN_B" \
   -H "X-Ledger-Id: $FAM_LID" \
   -H "Content-Type: application/json" \
-  -d "{\"name\":\"Bob活期卡\",\"category_id\":1,\"account_id\":$ACCT_A_ID,\"current_value\":500}")
+  -d "{\"name\":\"Bob活期卡\",\"category_id\":$FAM_ASSET_CAT_ID,\"account_id\":$ACCT_A_ID,\"current_value\":500}")
 test "$(echo "$BOB_ASSET_FAIL" | jq -r '.code | floor')" = "1004"
 echo "✅ Account RBAC: Bob creating asset under viewer Account A rejected with 1004"
 
@@ -287,7 +298,7 @@ BOB_ASSET_OK=$(curl -s -X POST "$BASE/assets" \
   -H "Authorization: Bearer $TOKEN_B" \
   -H "X-Ledger-Id: $FAM_LID" \
   -H "Content-Type: application/json" \
-  -d "{\"name\":\"Bob活期卡\",\"category_id\":1,\"account_id\":$ACCT_A_ID,\"current_value\":500}")
+  -d "{\"name\":\"Bob活期卡\",\"category_id\":$FAM_ASSET_CAT_ID,\"account_id\":$ACCT_A_ID,\"current_value\":500}")
 test "$(echo "$BOB_ASSET_OK" | jq -r '.code | floor')" = "0"
 BOB_ASSETS_LIST=$(curl -s -H "Authorization: Bearer $TOKEN_B" -H "X-Ledger-Id: $FAM_LID" "$BASE/assets")
 BOB_ASSET_ID=$(echo "$BOB_ASSETS_LIST" | jq -r '.data.list[] | select(.name == "Bob活期卡") | .id')
@@ -356,7 +367,7 @@ CR_ASSET_JOINT=$(curl -s -X POST "$BASE/assets" \
   -H "Authorization: Bearer $TOKEN_A" \
   -H "X-Ledger-Id: $FAM_LID" \
   -H "Content-Type: application/json" \
-  -d '{"name":"家庭联名招行卡","category_id":1,"current_value":1000}')
+  -d "{\"name\":\"家庭联名招行卡\",\"category_id\":$FAM_ASSET_CAT_ID,\"current_value\":1000}")
 test "$(echo "$CR_ASSET_JOINT" | jq -r '.code | floor')" = "0"
 ALICE_ASSETS=$(curl -s -H "Authorization: Bearer $TOKEN_A" -H "X-Ledger-Id: $FAM_LID" "$BASE/assets")
 ASSET_JOINT_ID=$(echo "$ALICE_ASSETS" | jq -r ".data.list[] | select(.name == \"家庭联名招行卡\") | .id | floor")
