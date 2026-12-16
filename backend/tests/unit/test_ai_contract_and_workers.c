@@ -21,11 +21,14 @@
 #include "config/secret.h"
 #include "csilk/csilk.h"
 #include "services/ai/ai_news_service.h"
+#include "services/ai/ai_news_service_internal.h"
 #include "services/ai/memory/embedding_client.h"
 #include "services/ai/memory/qdrant_internal.h"
 #include "services/ai/runtime/loop_internal.h"
 #include "services/ai/tools/mcp/mcp_stdio_pool.h"
 #include <assert.h>
+#include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -244,21 +247,44 @@ test_loop_budget_and_malformed_args(void)
 /* 3. 后台 Worker 并发与停机                                           */
 /* ------------------------------------------------------------------ */
 
+static void*
+cross_thread_emb_abort_reader(void* arg)
+{
+    bool* seen = (bool*)arg;
+    *seen = ai_embedding_abort_get();
+    return NULL;
+}
+
 static void
 test_worker_shutdown_paths(void)
 {
-    /* 3a. ai_news_service: shutdown 同步 tick_lock + join worker 线程 */
+    /* 3a. ai_news_service: 多轮并发槽位获取/释放 + 同用户账本去重 + shutdown 回收 */
+    for (int round = 0; round < 8; round++) {
+        assert(ai_news_worker_try_acquire(100 + round, 1) == 0);
+        assert(ai_news_worker_try_acquire(100 + round, 1) == 1); /* 去重 */
+        ai_news_worker_release(100 + round, 1);
+    }
     ai_news_shutdown();
-    printf("  [OK] ai_news_shutdown tick_lock sync + worker join verified\n");
+    printf("  [OK] ai_news_shutdown tick_lock sync + slot reuse verified\n");
 
-    /* 3b. memory_sync: curl XFERINFO 响应 shutdown 中断 */
+    /* 3b. memory_sync: curl XFERINFO 跨线程响应 shutdown 原子中断 */
     ai_embedding_abort_set(true);
-    assert(ai_embedding_abort_get());
+    bool      seen_in_worker = false;
+    pthread_t tid;
+    assert(pthread_create(&tid, NULL, cross_thread_emb_abort_reader, &seen_in_worker) == 0);
+    pthread_join(tid, NULL);
+    assert(seen_in_worker);
+
+    atomic_bool xfer_flag = true;
+    assert(mf_curl_abort_xferinfo_cb(&xfer_flag, 0, 0, 0, 0) == 1);
+    atomic_store(&xfer_flag, false);
+    assert(mf_curl_abort_xferinfo_cb(&xfer_flag, 0, 0, 0, 0) == 0);
+
     ai_embedding_abort_set(false);
     assert(!ai_embedding_abort_get());
     mf_qdrant_thread_abort_set(true);
     mf_qdrant_thread_abort_set(false);
-    printf("  [OK] memory_sync curl XFERINFO abort flags verified\n");
+    printf("  [OK] memory_sync cross-thread curl XFERINFO abort flags verified\n");
 
     /* 3c. mcp_stdio_pool: 停机清理活跃子进程 */
     int freed = mf_mcp_stdio_pool_shutdown();

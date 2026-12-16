@@ -5,6 +5,7 @@
 #include "services/ai/model/provider.h"
 #include "csilk/csilk.h"
 #include <curl/curl.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,21 +14,20 @@ static ai_embedding_test_fn_t s_test_fn = NULL;
 static void*                  s_test_ud = NULL;
 static _Thread_local CURL*    tl_emb_curl = NULL;
 
-/* 线程局部「传输中止」开关：停机路径在 worker 线程内 set(true) 后，
- * 进行中的 embedding curl 传输会在下一次 XFERINFO 回调点返回非零从而被
- * curl 立即中断，避免停机时阻塞在 CURLOPT_TIMEOUT_MS 上。 */
-static _Thread_local bool tl_emb_abort = false;
+/* 跨线程原子中止开关：停机路径在其他线程 set(true) 后，进行中的 embedding
+ * curl 传输会在下一次 XFERINFO 回调点返回非零从而立即中断（需 NOPROGRESS=0L）。 */
+static atomic_bool s_emb_abort = false;
 
 void
 ai_embedding_abort_set(bool abort_requested)
 {
-    tl_emb_abort = abort_requested;
+    atomic_store_explicit(&s_emb_abort, abort_requested, memory_order_release);
 }
 
 bool
 ai_embedding_abort_get(void)
 {
-    return tl_emb_abort;
+    return atomic_load_explicit(&s_emb_abort, memory_order_acquire);
 }
 
 void
@@ -149,10 +149,10 @@ perform_embedding_http(const ai_embedding_endpoint_t* ep,
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, conn_ms);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, total_ms);
 
-    /* 传输进度回调：检测线程局部中止开关，若已请求中断则返回非零让 curl 立即
-     * 终止本次传输（CURLOPT_XFERINFOFUNCTION 在收发过程中周期性被调用）。 */
+    /* 进度回调必须显式关闭 NOPROGRESS，配合跨线程原子中止标志实现停机即时中断 */
+    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
     curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, mf_curl_abort_xferinfo_cb);
-    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &tl_emb_abort);
+    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &s_emb_abort);
 
     CURLcode crc = curl_easy_perform(curl);
     long     http_code = 0;

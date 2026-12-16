@@ -96,9 +96,41 @@ enqueue_summary_task(csilk_db_pool_t* pool, ai_runtime_context_t* ctx, bool is_t
         return false;
     }
 
+    /* 提前将所需 provider 字段拷贝到栈上并立即释放 cfg 引用计数，
+     * 防止后续多条早期返回路径漏调 ai_config_release(cfg) 导致配置对象与 API Key 泄漏 */
+    char prov_dname[32] = {0};
+    char prov_api_key[512] = {0};
+    char prov_base_url[512] = {0};
+    char prov_first_model[128] = {0};
+    bool prov_ready = false;
+    if (prov) {
+        const char* dname = ai_provider_resolve_driver(prov);
+        bool        is_ollama = (strcmp(dname, "ollama") == 0);
+        bool        has_resolved =
+            (ai_provider_resolve_api_key(prov, prov_api_key, sizeof(prov_api_key)) == 0);
+        bool url_ok = true;
+        if (prov->base_url[0]) {
+            url_ok = (mf_http_validate_and_resolve_url(
+                          prov->base_url, 512, ai_provider_allow_local(dname), false, NULL, 0) == 0);
+        }
+        if ((has_resolved || is_ollama) && url_ok) {
+            prov_ready = true;
+            snprintf(prov_dname, sizeof(prov_dname), "%s", dname);
+            snprintf(prov_base_url,
+                     sizeof(prov_base_url),
+                     "%s",
+                     prov->base_url[0] ? prov->base_url : "");
+            if (prov->models && prov->model_count > 0 && prov->models[0] && prov->models[0][0]) {
+                snprintf(prov_first_model, sizeof(prov_first_model), "%s", prov->models[0]);
+            }
+        }
+    }
+    ai_config_release(cfg);
+
     int    found = 0;
     size_t idx = ai_summary_internal_inflight_acquire(ctx->session_id, &found);
     if (found) {
+        explicit_bzero(prov_api_key, sizeof(prov_api_key));
         return false;
     }
 
@@ -111,6 +143,7 @@ enqueue_summary_task(csilk_db_pool_t* pool, ai_runtime_context_t* ctx, bool is_t
     }
     if (!transcript) {
         free(prev);
+        explicit_bzero(prov_api_key, sizeof(prov_api_key));
         ai_summary_internal_inflight_release(idx);
         return false;
     }
@@ -148,6 +181,7 @@ enqueue_summary_task(csilk_db_pool_t* pool, ai_runtime_context_t* ctx, bool is_t
     free(transcript);
     free(prev);
     if (!user_prompt) {
+        explicit_bzero(prov_api_key, sizeof(prov_api_key));
         ai_summary_internal_inflight_release(idx);
         return false;
     }
@@ -155,6 +189,7 @@ enqueue_summary_task(csilk_db_pool_t* pool, ai_runtime_context_t* ctx, bool is_t
     summary_task_t* task = (summary_task_t*)calloc(1, sizeof(summary_task_t));
     if (!task) {
         free(user_prompt);
+        explicit_bzero(prov_api_key, sizeof(prov_api_key));
         ai_summary_internal_inflight_release(idx);
         return false;
     }
@@ -165,35 +200,19 @@ enqueue_summary_task(csilk_db_pool_t* pool, ai_runtime_context_t* ctx, bool is_t
     task->inflight_idx = idx;
     task->user_prompt = user_prompt;
 
-    if (prov) {
-        const char* dname = ai_provider_resolve_driver(prov);
-        bool        is_ollama = (strcmp(dname, "ollama") == 0);
-        bool        has_resolved =
-            (ai_provider_resolve_api_key(prov, task->api_key, sizeof(task->api_key)) == 0);
-        bool url_ok = true;
-        if (prov->base_url[0]) {
-            url_ok = (mf_http_validate_and_resolve_url(
-                          prov->base_url, 512, ai_provider_allow_local(dname), false, NULL, 0) == 0);
-        }
-        if ((has_resolved || is_ollama) && url_ok) {
-            task->has_key = 1;
-            snprintf(task->dname, sizeof(task->dname), "%s", dname);
-            snprintf(task->base_url,
-                     sizeof(task->base_url),
-                     "%s",
-                     prov->base_url[0] ? prov->base_url : "");
-            snprintf(task->model,
-                     sizeof(task->model),
-                     "%s",
-                     ctx->model_name[0]
-                         ? ctx->model_name
-                         : ((prov->models && prov->model_count > 0 && prov->models[0] &&
-                             prov->models[0][0])
-                                ? prov->models[0]
-                                : "gpt-4o-mini"));
-        }
+    if (prov_ready) {
+        task->has_key = 1;
+        snprintf(task->dname, sizeof(task->dname), "%s", prov_dname);
+        snprintf(task->api_key, sizeof(task->api_key), "%s", prov_api_key);
+        snprintf(task->base_url, sizeof(task->base_url), "%s", prov_base_url);
+        snprintf(task->model,
+                 sizeof(task->model),
+                 "%s",
+                 ctx->model_name[0]
+                     ? ctx->model_name
+                     : (prov_first_model[0] ? prov_first_model : "gpt-4o-mini"));
     }
-    ai_config_release(cfg);
+    explicit_bzero(prov_api_key, sizeof(prov_api_key));
     if (!task->has_key || !ai_summary_internal_queue_push(task)) {
         ai_summary_internal_task_destroy(task);
         ai_summary_internal_inflight_release(idx);

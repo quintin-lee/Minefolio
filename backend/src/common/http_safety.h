@@ -82,8 +82,8 @@ struct curl_slist* mf_http_curl_apply_security(CURL*       curl,
 size_t mf_curl_bounded_write_cb(void* contents, size_t size, size_t nmemb, void* userdata);
 
 /**
- * @brief 线程局部中止开关驱动的 XFERINFO 回调：userdata 必须为 bool*，
- * 当其值为 true 时返回 1 让 curl 立即中断传输。供停机/取消路径使用。
+ * @brief 跨线程原子中止开关驱动的 XFERINFO 回调：userdata 必须为 atomic_bool*，
+ * 当其值为 true 时返回 1 让 curl 立即中断传输。需配合 CURLOPT_NOPROGRESS=0L 使用。
  */
 int mf_curl_abort_xferinfo_cb(void* clientp,
                               curl_off_t dltotal,

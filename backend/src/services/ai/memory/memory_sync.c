@@ -180,9 +180,6 @@ sync_worker_entry(void* arg)
         }
         pthread_mutex_unlock(&s_pool.lock);
 
-        /* 处理批次前清除中止标志，允许正常传输 */
-        ai_embedding_abort_set(false);
-        mf_qdrant_thread_abort_set(false);
         sync_completion_t comps[16];
         ai_memory_sync_execute_upsert_batch(batch, bcnt, comps);
         for (size_t i = 0; i < bcnt; i++) {
@@ -205,6 +202,8 @@ ai_memory_sync_init(void)
         return;
     }
     s_pool.shutdown = false;
+    ai_embedding_abort_set(false);
+    mf_qdrant_thread_abort_set(false);
     s_pool.head = 0;
     s_pool.tail = 0;
     s_pool.count = 0;
@@ -222,6 +221,9 @@ ai_memory_sync_shutdown(void)
         return;
     }
     s_pool.shutdown = true;
+    /* 在通知并 join worker 前先置位跨线程 curl 中止开关，立即唤醒阻塞于 perform 的 HTTP 请求 */
+    ai_embedding_abort_set(true);
+    mf_qdrant_thread_abort_set(true);
     bool join_w = s_pool.worker_started;
     s_pool.worker_started = false;
     pthread_cond_broadcast(&s_pool.not_empty);

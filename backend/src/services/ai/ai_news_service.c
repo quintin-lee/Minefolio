@@ -231,6 +231,7 @@ ai_news_trigger_ledger(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id
             arg->ledger_id = resolved_lid;
             arg->report_id = report_id;
             if (!ai_news_worker_submit(arg)) {
+                /* ai_news_worker_submit 失败时不内部 release，仅由此处单点释放并发槽位 */
                 ai_news_worker_release(user_id, resolved_lid);
                 char id_str[32];
                 snprintf(id_str, sizeof(id_str), "%lld", (long long)report_id);
@@ -265,9 +266,12 @@ ai_news_trigger(csilk_db_pool_t* pool, int64_t user_id)
 #define MF_AI_NEWS_MAX_CONCURRENT_WORKERS 4
 
 typedef struct {
-    bool    active;
-    int64_t user_id;
-    int64_t ledger_id;
+    bool      active;
+    int64_t   user_id;
+    int64_t   ledger_id;
+    bool      has_thread;
+    bool      thread_done;
+    pthread_t tid;
 } news_inflight_slot_t;
 
 static pthread_mutex_t      s_news_worker_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -277,10 +281,6 @@ static bool                 s_news_shutting_down = false;
 static atomic_bool          s_news_stop_requested = false;
 static pthread_mutex_t      s_news_tick_lock = PTHREAD_MUTEX_INITIALIZER;
 static news_inflight_slot_t s_news_inflight[MF_AI_NEWS_MAX_CONCURRENT_WORKERS];
-/* joinable worker 线程 ID 跟踪：shutdown 时 join 所有已 spawn 但尚未 join 的线程，
- * 消除 detached 线程跨线程写共享 SQLite 池的窗口。有界数组防止无界增长。 */
-static pthread_t s_news_worker_tids[MF_AI_NEWS_MAX_CONCURRENT_WORKERS];
-static int       s_news_worker_join_count = 0;
 
 static bool
 ai_news_should_stop(void)
@@ -306,9 +306,32 @@ ai_news_reset_stop(void)
     atomic_store(&s_news_stop_requested, false);
 }
 
+static size_t
+reap_finished_slots_locked(pthread_t* out_tids, size_t max_out)
+{
+    size_t n = 0;
+    for (size_t i = 0; i < MF_AI_NEWS_MAX_CONCURRENT_WORKERS; i++) {
+        if (!s_news_inflight[i].active && s_news_inflight[i].has_thread &&
+            s_news_inflight[i].thread_done && n < max_out) {
+            out_tids[n++] = s_news_inflight[i].tid;
+            s_news_inflight[i].has_thread = false;
+            s_news_inflight[i].thread_done = false;
+        }
+    }
+    return n;
+}
+
 int
 ai_news_worker_try_acquire(int64_t user_id, int64_t ledger_id)
 {
+    pthread_t to_join[MF_AI_NEWS_MAX_CONCURRENT_WORKERS];
+    pthread_mutex_lock(&s_news_worker_lock);
+    size_t join_cnt = reap_finished_slots_locked(to_join, MF_AI_NEWS_MAX_CONCURRENT_WORKERS);
+    pthread_mutex_unlock(&s_news_worker_lock);
+    for (size_t j = 0; j < join_cnt; j++) {
+        pthread_join(to_join[j], NULL);
+    }
+
     pthread_mutex_lock(&s_news_worker_lock);
     if (s_news_shutting_down) {
         pthread_mutex_unlock(&s_news_worker_lock);
@@ -322,7 +345,7 @@ ai_news_worker_try_acquire(int64_t user_id, int64_t ledger_id)
                 pthread_mutex_unlock(&s_news_worker_lock);
                 return 1;
             }
-        } else if (free_idx < 0) {
+        } else if (!s_news_inflight[i].has_thread && free_idx < 0) {
             free_idx = (ssize_t)i;
         }
     }
@@ -333,6 +356,8 @@ ai_news_worker_try_acquire(int64_t user_id, int64_t ledger_id)
     s_news_inflight[free_idx].active = true;
     s_news_inflight[free_idx].user_id = user_id;
     s_news_inflight[free_idx].ledger_id = ledger_id;
+    s_news_inflight[free_idx].has_thread = false;
+    s_news_inflight[free_idx].thread_done = false;
     s_news_workers_active++;
     pthread_mutex_unlock(&s_news_worker_lock);
     return 0;
@@ -348,6 +373,9 @@ ai_news_worker_release(int64_t user_id, int64_t ledger_id)
             s_news_inflight[i].active = false;
             s_news_inflight[i].user_id = 0;
             s_news_inflight[i].ledger_id = 0;
+            if (s_news_inflight[i].has_thread) {
+                s_news_inflight[i].thread_done = true;
+            }
             break;
         }
     }
@@ -363,20 +391,22 @@ ai_news_worker_release(int64_t user_id, int64_t ledger_id)
 static bool
 ai_news_worker_submit(news_worker_arg_t* arg)
 {
-    /* 提交到受限 joinable worker：ai_news_worker_try_acquire 已递增 s_news_workers_active，
-     * 此处仅 spawn + 记录 thread ID；shutdown 时统一 join。 */
+    /* 提交到可复用 joinable 槽位：ai_news_worker_try_acquire 已分配槽位并递增 s_news_workers_active；
+     * spawn 失败仅释放 arg，由调用方单点调用 ai_news_worker_release()，避免双重 release。 */
     pthread_t tid;
     int       trc = pthread_create(&tid, NULL, ai_news_execute_analysis_wrapper, arg);
     if (trc != 0) {
-        /* spawn 失败：先回退 try_acquire 的计数，再释放参数 */
-        ai_news_worker_release(arg->user_id, arg->ledger_id);
         free(arg);
         return false;
     }
-    /* 记录 thread ID 供 shutdown 时 join；有界数组防止无界增长 */
     pthread_mutex_lock(&s_news_worker_lock);
-    if (s_news_worker_join_count < MF_AI_NEWS_MAX_CONCURRENT_WORKERS) {
-        s_news_worker_tids[s_news_worker_join_count++] = tid;
+    for (size_t i = 0; i < MF_AI_NEWS_MAX_CONCURRENT_WORKERS; i++) {
+        if (s_news_inflight[i].active && s_news_inflight[i].user_id == arg->user_id &&
+            s_news_inflight[i].ledger_id == arg->ledger_id && !s_news_inflight[i].has_thread) {
+            s_news_inflight[i].tid = tid;
+            s_news_inflight[i].has_thread = true;
+            break;
+        }
     }
     pthread_mutex_unlock(&s_news_worker_lock);
     return true;
@@ -391,21 +421,24 @@ ai_news_shutdown(void)
     while (s_news_workers_active > 0) {
         pthread_cond_wait(&s_news_worker_cond, &s_news_worker_lock);
     }
-    /* 同步等待调度器 tick 锁空闲，确保没有正在执行的 tick
-     * 跨线程写共享 SQLite 池 */
+    /* 同步等待调度器 tick 锁空闲，确保没有正在执行的 tick 跨线程写共享 SQLite 池 */
     pthread_mutex_lock(&s_news_tick_lock);
     pthread_mutex_unlock(&s_news_tick_lock);
-    int join_count = s_news_worker_join_count;
-    pthread_mutex_unlock(&s_news_worker_lock);
-    /* join 所有已 spawn 的 joinable worker 线程，确保资源确定性回收。
-     * 此时 s_news_workers_active 已为 0，所有 worker 均已调用 release，
-     * join 不会与 worker 内部的锁获取产生死锁。 */
-    for (int i = 0; i < join_count; i++) {
-        pthread_join(s_news_worker_tids[i], NULL);
+
+    pthread_t to_join[MF_AI_NEWS_MAX_CONCURRENT_WORKERS];
+    size_t    join_count = 0;
+    for (size_t i = 0; i < MF_AI_NEWS_MAX_CONCURRENT_WORKERS; i++) {
+        if (s_news_inflight[i].has_thread) {
+            to_join[join_count++] = s_news_inflight[i].tid;
+            s_news_inflight[i].has_thread = false;
+            s_news_inflight[i].thread_done = false;
+        }
     }
-    pthread_mutex_lock(&s_news_worker_lock);
-    s_news_worker_join_count = 0;
     pthread_mutex_unlock(&s_news_worker_lock);
+    /* 解锁后统一 join 所有残留可连接槽位，确定性回收线程栈与内核句柄 */
+    for (size_t i = 0; i < join_count; i++) {
+        pthread_join(to_join[i], NULL);
+    }
 }
 
 void*
@@ -637,11 +670,18 @@ ai_news_scheduler_tick_ex(csilk_db_pool_t* pool, ai_news_tick_stats_t* out_stats
                 continue;
             }
 
+            /* 与手动触发路径共享并发去重互斥：避免同时分析同一 (user_id, ledger_id) */
+            int acq = ai_news_worker_try_acquire(uid, lid);
+            if (acq != 0) {
+                stats.skipped++;
+                continue;
+            }
             if (ai_news_execute_analysis(pool, uid, lid, report_id, date_str) == 0) {
                 stats.generated++;
             } else {
                 stats.failed++;
             }
+            ai_news_worker_release(uid, lid);
         }
     }
 

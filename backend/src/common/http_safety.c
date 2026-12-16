@@ -4,6 +4,7 @@
 #include <ctype.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -412,8 +413,8 @@ mf_curl_abort_xferinfo_cb(void* clientp,
     (void)dlnow;
     (void)ultotal;
     (void)ulnow;
-    const bool* flag = (const bool*)clientp;
-    return (flag && *flag) ? 1 : 0;
+    const atomic_bool* flag = (const atomic_bool*)clientp;
+    return (flag && atomic_load_explicit(flag, memory_order_relaxed)) ? 1 : 0;
 }
 
 /* -------------------------------------------------------------------------- */

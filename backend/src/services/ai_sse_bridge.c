@@ -615,27 +615,21 @@ ai_service_stream_report_ex(csilk_ctx_t*   c,
         }
     }
 
-    /* 客户端断开协作取消标志：SSE 写失败即置位，Runtime 停止后续轮次 */
-    volatile bool client_gone = false;
+    /* 客户端断开协作取消标志：外部传入 cancel_token 时直接绑定指针（流期间随时感知），
+     * 否则退回局部 client_gone；SSE 写失败时同步置位，杜绝出错/取消后叠加模板报告 */
+    volatile bool  client_gone = false;
+    volatile bool* eff_cancel = cancel_token ? cancel_token : &client_gone;
 
     csilk_arena_t* arena = csilk_arena_new(16384);
-    /* 调用方取消 token（ctx->cancel_token）与内部 SSE 写失败标志合并：
-     * 任一置位即视为取消，杜绝报错/取消后叠加二次模板报告并双写 DB */
-    sse_bridge_t sse_bridge = {
+    sse_bridge_t   sse_bridge = {
           .ctx = c,
           .last_send_time = {0},
           .sse_initialized = 1,
           .trace = &trace,
           .arena = arena,
-          .cancel_token = &client_gone,
+          .cancel_token = eff_cancel,
     };
     clock_gettime(CLOCK_MONOTONIC, &sse_bridge.last_send_time);
-
-    /* 若调用方传入 cancel_token，立即同步初始状态；
-     * Runtime 通过 rctx.cancel_token 检查（与 SSE 写失败合并判断） */
-    if (cancel_token && *cancel_token) {
-        client_gone = true;
-    }
 
     ai_runtime_callbacks_t cbs = {
         .on_text_chunk = mf_ai_sse_bridge_text_chunk,
@@ -684,7 +678,7 @@ ai_service_stream_report_ex(csilk_ctx_t*   c,
                 csilk_json_add_string(rctx.metadata, "_memory_refs_json", rstr);
                 free(rstr);
             }
-            if (!client_gone) {
+            if (!(*eff_cancel)) {
                 csilk_json_t* mem_ev = csilk_json_object();
                 csilk_json_add_array(mem_ev, "items", wf_mem_refs);
                 size_t mlen = 0;
@@ -692,7 +686,7 @@ ai_service_stream_report_ex(csilk_ctx_t*   c,
                 csilk_json_free(mem_ev);
                 if (mstr) {
                     if (mf_sse_send(c, "memory_context", mstr) < 0) {
-                        client_gone = true;
+                        *eff_cancel = true;
                     }
                     free(mstr);
                 }
@@ -709,7 +703,7 @@ ai_service_stream_report_ex(csilk_ctx_t*   c,
         sys_prompt, NULL, llm_prompt, 1, NULL, wf_mem_buf[0] ? wf_mem_buf : NULL);
     free(llm_prompt);
     rctx.trace = &trace;
-    rctx.cancel_token = &client_gone;
+    rctx.cancel_token = eff_cancel;
 
     ai_runtime_status_t status = ai_runtime_execute_stream(db_get_pool(), &rctx, &cbs, &sse_bridge);
     if (arena) {
