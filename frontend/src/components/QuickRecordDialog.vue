@@ -121,7 +121,7 @@ import { ElMessage, type CascaderOption, type FormInstance, type FormRules } fro
 import { extractErrorMessage } from '@/utils/error-i18n'
 import { assetsApi } from '@/api/assets'
 import { dailyExpensesApi } from '@/api/daily_expenses'
-import { transactionsApi } from '@/api/transactions'
+import { transfersApi } from '@/api/transfers'
 import { useCategoryStore } from '@/stores/category'
 import { formatCurrency, localNow, assetLabel } from '@/utils/format'
 import { emitDataUpdated } from '@/utils/data-events'
@@ -216,16 +216,18 @@ async function handleSubmit() {
     submitting.value = true
     try {
       if (form.recordType === 'transfer') {
+        if (form.asset_id === form.target_asset_id) {
+          ElMessage.warning('转出账户和转入账户不能相同')
+          return
+        }
         const selectedAsset = assets.value.find((a) => a.id === form.asset_id)
-        // 转账：通过 transactions API
-        await transactionsApi.create({
-          asset_id: form.asset_id!,
-          linked_asset_id: form.target_asset_id,
-          transaction_type: 'transfer_out',
+        // 转账：统一走 /api/transfers
+        await transfersApi.create({
+          from_asset_id: form.asset_id!,
+          to_asset_id: form.target_asset_id!,
           amount: form.amount!,
-          transaction_date: form.date.length === 10 ? `${form.date} 12:00:00` : form.date,
+          transfer_date: form.date.length === 10 ? `${form.date} 12:00:00` : form.date,
           currency: selectedAsset?.currency || 'CNY',
-          category_id: 0,
           note: form.note || '账户间转账',
         })
       } else {
