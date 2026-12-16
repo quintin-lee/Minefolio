@@ -727,3 +727,62 @@ ai_service_stream_report_ex(csilk_ctx_t*   c,
      */
     return (status.code == AI_RUNTIME_ERR_OK) ? 1 : -1;
 }
+
+bool
+mf_ai_history_tail_matches_user(const csilk_json_t* history, const char* content)
+{
+    if (!history || !content || !csilk_json_is_array(history)) {
+        return false;
+    }
+    size_t sz = csilk_json_array_size(history);
+    if (sz == 0) {
+        return false;
+    }
+    const csilk_json_t* last = csilk_json_array_get(history, sz - 1);
+    const char*         role = csilk_json_get_string(last, "role");
+    const char*         msg = csilk_json_get_string(last, "content");
+    return role && strcmp(role, "user") == 0 && msg && strcmp(msg, content) == 0;
+}
+
+void
+mf_ai_trace_populate_input_messages(ai_trace_t*         trace,
+                                    const char*         system_prompt,
+                                    const char*         runtime_ctx_buf,
+                                    const csilk_json_t* history,
+                                    const char*         append_user_content)
+{
+    if (!trace) {
+        return;
+    }
+    csilk_json_t* input_arr = csilk_json_array();
+    csilk_json_t* sys_msg = csilk_json_object();
+    csilk_json_add_string(sys_msg, "role", "system");
+    csilk_json_add_string(sys_msg, "content", system_prompt ? system_prompt : "");
+    csilk_json_array_append(input_arr, sys_msg);
+    if (runtime_ctx_buf && runtime_ctx_buf[0]) {
+        csilk_json_t* ctx_trace_msg = csilk_json_object();
+        csilk_json_add_string(ctx_trace_msg, "role", "system");
+        csilk_json_add_string(ctx_trace_msg, "content", runtime_ctx_buf);
+        csilk_json_array_append(input_arr, ctx_trace_msg);
+    }
+    int hsz = history ? (int)csilk_json_array_size(history) : 0;
+    for (int i = 0; i < hsz; i++) {
+        const csilk_json_t* m = csilk_json_array_get(history, i);
+        csilk_json_t*       im = csilk_json_object();
+        csilk_json_add_string(
+            im, "role", csilk_json_get_string(m, "role") ? csilk_json_get_string(m, "role") : "");
+        csilk_json_add_string(im,
+                              "content",
+                              csilk_json_get_string(m, "content") ? csilk_json_get_string(m, "content")
+                                                                  : "");
+        csilk_json_array_append(input_arr, im);
+    }
+    if (append_user_content && append_user_content[0]) {
+        csilk_json_t* usr_msg = csilk_json_object();
+        csilk_json_add_string(usr_msg, "role", "user");
+        csilk_json_add_string(usr_msg, "content", append_user_content);
+        csilk_json_array_append(input_arr, usr_msg);
+    }
+    ai_trace_serialize_messages(trace, input_arr);
+    csilk_json_free(input_arr);
+}

@@ -58,10 +58,18 @@ ai_news_list_ledger_paged(csilk_db_pool_t* pool,
     snprintf(off_str, sizeof(off_str), "%d", offset);
 
     int64_t       total = 0;
-    csilk_json_t* c_rows = csilk_db_query_param_json(
-        pool,
-        "SELECT COUNT(*) AS cnt FROM ai_news_reports WHERE user_id=? AND (? <= 0 OR ledger_id=?)",
-        (const char*[]){uid_str, lid_str, lid_str, NULL});
+    csilk_json_t* c_rows = NULL;
+    if (ledger_id > 0) {
+        c_rows = csilk_db_query_param_json(
+            pool,
+            "SELECT COUNT(*) AS cnt FROM ai_news_reports WHERE user_id=? AND ledger_id=?",
+            (const char*[]){uid_str, lid_str, NULL});
+    } else {
+        c_rows = csilk_db_query_param_json(
+            pool,
+            "SELECT COUNT(*) AS cnt FROM ai_news_reports WHERE user_id=?",
+            (const char*[]){uid_str, NULL});
+    }
     if (c_rows && csilk_json_array_size(c_rows) > 0) {
         total = db_get_int(csilk_json_array_get(c_rows, 0), "cnt");
     }
@@ -72,13 +80,26 @@ ai_news_list_ledger_paged(csilk_db_pool_t* pool,
         *out_total = total;
     }
 
-    const char*   sql = "SELECT id, user_id, ledger_id, report_date, digest_id, title, summary, "
-                        "       holdings_snapshot, affected_assets, model_used, token_cost, status, "
-                        "error_msg, created_at "
-                        "FROM ai_news_reports WHERE user_id=? AND (? <= 0 OR ledger_id=?) "
-                        "ORDER BY report_date DESC LIMIT ? OFFSET ?";
-    csilk_json_t* rows = csilk_db_query_param_json(
-        pool, sql, (const char*[]){uid_str, lid_str, lid_str, lim_str, off_str, NULL});
+    csilk_json_t* rows = NULL;
+    if (ledger_id > 0) {
+        rows = csilk_db_query_param_json(
+            pool,
+            "SELECT id, user_id, ledger_id, report_date, digest_id, title, summary, "
+            "       holdings_snapshot, affected_assets, model_used, token_cost, status, "
+            "error_msg, created_at "
+            "FROM ai_news_reports WHERE user_id=? AND ledger_id=? "
+            "ORDER BY report_date DESC LIMIT ? OFFSET ?",
+            (const char*[]){uid_str, lid_str, lim_str, off_str, NULL});
+    } else {
+        rows = csilk_db_query_param_json(
+            pool,
+            "SELECT id, user_id, ledger_id, report_date, digest_id, title, summary, "
+            "       holdings_snapshot, affected_assets, model_used, token_cost, status, "
+            "error_msg, created_at "
+            "FROM ai_news_reports WHERE user_id=? "
+            "ORDER BY report_date DESC LIMIT ? OFFSET ?",
+            (const char*[]){uid_str, lim_str, off_str, NULL});
+    }
 
     int returned = (rows && csilk_json_is_array(rows)) ? (int)csilk_json_array_size(rows) : 0;
     if (out_has_more) {
@@ -118,14 +139,22 @@ ai_news_get_by_date_ledger(csilk_db_pool_t* pool,
     char lid_str[32];
     snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
 
+    if (ledger_id > 0) {
+        return csilk_db_query_param_json(
+            pool,
+            "SELECT id, user_id, ledger_id, report_date, digest_id, title, summary, analysis, "
+            "       holdings_snapshot, affected_assets, sources, model_used, token_cost, status, "
+            "error_msg, created_at "
+            "FROM ai_news_reports WHERE user_id=? AND ledger_id=? AND report_date=? LIMIT 1",
+            (const char*[]){uid_str, lid_str, report_date, NULL});
+    }
     return csilk_db_query_param_json(
         pool,
         "SELECT id, user_id, ledger_id, report_date, digest_id, title, summary, analysis, "
         "       holdings_snapshot, affected_assets, sources, model_used, token_cost, status, "
         "error_msg, created_at "
-        "FROM ai_news_reports WHERE user_id=? AND (? <= 0 OR ledger_id=?) AND report_date=? LIMIT "
-        "1",
-        (const char*[]){uid_str, lid_str, lid_str, report_date, NULL});
+        "FROM ai_news_reports WHERE user_id=? AND report_date=? LIMIT 1",
+        (const char*[]){uid_str, report_date, NULL});
 }
 
 csilk_json_t*
@@ -408,10 +437,18 @@ ai_news_delete_ledger(csilk_db_pool_t* pool,
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
     snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
 
-    csilk_json_t* existing = csilk_db_query_param_json(
-        pool,
-        "SELECT id FROM ai_news_reports WHERE id=? AND user_id=? AND (? <= 0 OR ledger_id=?) LIMIT 1",
-        (const char*[]){id_str, uid_str, lid_str, lid_str, NULL});
+    csilk_json_t* existing = NULL;
+    if (ledger_id > 0) {
+        existing = csilk_db_query_param_json(
+            pool,
+            "SELECT id FROM ai_news_reports WHERE id=? AND user_id=? AND ledger_id=? LIMIT 1",
+            (const char*[]){id_str, uid_str, lid_str, NULL});
+    } else {
+        existing = csilk_db_query_param_json(
+            pool,
+            "SELECT id FROM ai_news_reports WHERE id=? AND user_id=? LIMIT 1",
+            (const char*[]){id_str, uid_str, NULL});
+    }
     if (!existing) {
         return -1;
     }
@@ -421,10 +458,18 @@ ai_news_delete_ledger(csilk_db_pool_t* pool,
         return 1;
     }
 
-    int rc = csilk_db_exec_param(
-        pool,
-        "DELETE FROM ai_news_reports WHERE id=? AND user_id=? AND (? <= 0 OR ledger_id=?)",
-        (const char*[]){id_str, uid_str, lid_str, lid_str, NULL});
+    int rc = 0;
+    if (ledger_id > 0) {
+        rc = csilk_db_exec_param(
+            pool,
+            "DELETE FROM ai_news_reports WHERE id=? AND user_id=? AND ledger_id=?",
+            (const char*[]){id_str, uid_str, lid_str, NULL});
+    } else {
+        rc = csilk_db_exec_param(
+            pool,
+            "DELETE FROM ai_news_reports WHERE id=? AND user_id=?",
+            (const char*[]){id_str, uid_str, NULL});
+    }
     return (rc == 0) ? 0 : -1;
 }
 

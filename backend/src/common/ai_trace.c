@@ -30,11 +30,13 @@ ai_trace_init(ai_trace_t* t, int64_t user_id, int64_t session_id)
     t->user_id = user_id;
     t->session_id = session_id;
     t->input_messages = strdup("[]");
-    t->output_cap = 1024;
     t->output_len = 0;
-    t->output_content = (char*)malloc(t->output_cap);
+    t->output_content = (char*)malloc(1024);
     if (t->output_content) {
+        t->output_cap = 1024;
         t->output_content[0] = '\0';
+    } else {
+        t->output_cap = 0;
     }
     t->system_prompt = strdup("");
     t->error_message = strdup("");
@@ -199,7 +201,7 @@ ai_trace_append_output(ai_trace_t* t, const char* chunk)
     size_t clen = strlen(chunk);
     size_t required = t->output_len + clen + 1;
 
-    if (required > t->output_cap) {
+    if (!t->output_content || required > t->output_cap) {
         size_t new_cap = t->output_cap ? (t->output_cap * 2) : 1024;
         while (new_cap < required) {
             new_cap *= 2;
@@ -301,8 +303,9 @@ ai_trace_calculate_tokens_and_cost(ai_trace_t* t, int prompt_tokens, int complet
     } else {
         int  est_in = ai_estimate_tokens_from_text(t->input_messages);
         bool sys_already_in_msgs =
-            (strstr(t->input_messages, "\"role\":\"system\"") != NULL ||
-             strstr(t->input_messages, "\"role\": \"system\"") != NULL);
+            (t->input_messages != NULL &&
+             (strstr(t->input_messages, "\"role\":\"system\"") != NULL ||
+              strstr(t->input_messages, "\"role\": \"system\"") != NULL));
         int est_sys = sys_already_in_msgs ? 0 : ai_estimate_tokens_from_text(t->system_prompt);
         t->prompt_tokens = est_in + est_sys + 8; /* 附加对话消息包装开销 */
     }
@@ -323,6 +326,10 @@ ai_trace_calculate_tokens_and_cost(ai_trace_t* t, int prompt_tokens, int complet
     if (t->price_in_per_m > 0.0 || t->price_out_per_m > 0.0) {
         in_price_per_1m = t->price_in_per_m;
         out_price_per_1m = t->price_out_per_m;
+    } else if (strstr(t->provider, "ollama") || strstr(t->model, "ollama")) {
+        /* 本地 Ollama（即使运行 qwen/deepseek 等模型）：不计量云端费用，必须在云端模型表之前判断 */
+        in_price_per_1m = 0.0;
+        out_price_per_1m = 0.0;
     } else if (strstr(t->model, "gpt-4o-mini") || strstr(t->model, "4o-mini")) {
         in_price_per_1m = 0.15;
         out_price_per_1m = 0.60;
@@ -335,10 +342,6 @@ ai_trace_calculate_tokens_and_cost(ai_trace_t* t, int prompt_tokens, int complet
     } else if (strstr(t->provider, "qwen") || strstr(t->model, "qwen")) {
         in_price_per_1m = 0.20;
         out_price_per_1m = 0.60;
-    } else if (strstr(t->provider, "ollama") || strstr(t->model, "ollama")) {
-        /* 本地 Ollama：不计量云端费用 */
-        in_price_per_1m = 0.0;
-        out_price_per_1m = 0.0;
     }
 
     /* 仅当 trace 未显式注入价格（provider 配置价/默认价表）且 provider 非本地 Ollama

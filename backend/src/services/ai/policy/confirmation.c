@@ -85,7 +85,9 @@ ai_confirmation_verify_and_consume(int64_t             user_id,
         return AI_CONFIRM_ERR_SIGNATURE;
     }
     char expected_mac[SHA256_DIGEST_LENGTH * 2 + 1];
-    compute_hmac_hex(canonical, secret, expected_mac, sizeof(expected_mac));
+    if (!compute_hmac_hex(canonical, secret, expected_mac, sizeof(expected_mac))) {
+        return AI_CONFIRM_ERR_SIGNATURE;
+    }
 
     size_t sig_len = strlen(signature);
     if (sig_len != strlen(expected_mac)) {
@@ -249,7 +251,9 @@ ai_confirmation_create_batch_token(int64_t             user_id,
         return NULL;
     }
     char mac[SHA256_DIGEST_LENGTH * 2 + 1];
-    compute_hmac_hex(canonical, secret, mac, sizeof(mac));
+    if (!compute_hmac_hex(canonical, secret, mac, sizeof(mac))) {
+        return NULL;
+    }
 
     /* 返回格式: mf_batch_v1.<canonical>.<mac> */
     size_t out_sz = strlen(canonical) + strlen(mac) + 32;
@@ -298,7 +302,9 @@ ai_confirmation_verify_and_consume_batch(int64_t             user_id,
         return AI_CONFIRM_ERR_SIGNATURE;
     }
     char expected_mac[SHA256_DIGEST_LENGTH * 2 + 1];
-    compute_hmac_hex(canonical, secret, expected_mac, sizeof(expected_mac));
+    if (!compute_hmac_hex(canonical, secret, expected_mac, sizeof(expected_mac))) {
+        return AI_CONFIRM_ERR_SIGNATURE;
+    }
 
     size_t sig_len = strlen(signature);
     if (sig_len != strlen(expected_mac)) {

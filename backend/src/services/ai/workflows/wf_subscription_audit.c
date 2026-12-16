@@ -107,9 +107,10 @@ step_sa_analyze(csilk_db_pool_t*    pool,
     csilk_json_t* s0 = root ? csilk_json_get(root, "sa_collect") : NULL;
     csilk_json_t* recent = s0 ? csilk_json_get(s0, "recent") : NULL;
     csilk_json_t* grouped = s0 ? csilk_json_get(s0, "grouped") : NULL;
-    const char*   since = s0 ? csilk_json_get_string(s0, "since_date") : "";
-    if (!since) {
-        since = "";
+    const char*   since_raw = s0 ? csilk_json_get_string(s0, "since_date") : NULL;
+    char          since_buf[32] = {0};
+    if (since_raw && since_raw[0]) {
+        snprintf(since_buf, sizeof(since_buf), "%s", since_raw);
     }
 
     csilk_json_t* subs = csilk_json_array();
@@ -222,7 +223,7 @@ step_sa_analyze(csilk_db_pool_t*    pool,
                     continue;
                 }
                 double a = db_get_num(row, "amount");
-                if (fabs(a - amt) > 0.01 && fabs(a - amt) / amt < 0.30 && a > amt) {
+                if (amt > 0.0 && fabs(a - amt) > 0.01 && fabs(a - amt) / amt < 0.30 && a > amt) {
                     alt_amt = a;
                 }
             }
@@ -263,7 +264,7 @@ step_sa_analyze(csilk_db_pool_t*    pool,
         csilk_json_free(root);
     }
     csilk_json_t* out = csilk_json_object();
-    csilk_json_add_string(out, "since_date", since);
+    csilk_json_add_string(out, "since_date", since_buf);
     csilk_json_add_number(out, "sub_count", (double)csilk_json_array_size(subs));
     csilk_json_add_number(out, "total_monthly", total_monthly);
     csilk_json_add_number(out, "total_annual", total_monthly * 12.0);

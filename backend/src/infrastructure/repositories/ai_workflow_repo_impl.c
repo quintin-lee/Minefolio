@@ -541,25 +541,41 @@ mf_ai_repo_news_reports_query(
     snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
 
     if (date_str && date_str[0]) {
+        if (ledger_id > 0) {
+            return csilk_db_query_param_json(
+                (csilk_db_pool_t*)pool,
+                "SELECT report_date, title, analysis, status, error_msg, model_used, "
+                "       created_at FROM ai_news_reports "
+                "WHERE user_id=? AND ledger_id=? AND report_date=? LIMIT 1",
+                (const char*[]){uid_str, lid_str, date_str, NULL});
+        }
         return csilk_db_query_param_json(
             (csilk_db_pool_t*)pool,
             "SELECT report_date, title, analysis, status, error_msg, model_used, "
             "       created_at FROM ai_news_reports "
-            "WHERE user_id=? AND (? <= 0 OR ledger_id=?) AND report_date=? LIMIT 1",
-            (const char*[]){uid_str, lid_str, lid_str, date_str, NULL});
+            "WHERE user_id=? AND report_date=? LIMIT 1",
+            (const char*[]){uid_str, date_str, NULL});
     }
 
     int  lim = clamp_limit((int)days, 1, 30, 1);
-    char sql[512];
-    snprintf(sql,
-             sizeof(sql),
-             "SELECT report_date, title, analysis, status, error_msg, model_used, "
-             "       created_at FROM ai_news_reports "
-             "WHERE user_id=? AND (? <= 0 OR ledger_id=?) AND status IN ('done','error') "
-             "ORDER BY report_date DESC LIMIT %d",
-             lim);
+    char lim_str[16];
+    snprintf(lim_str, sizeof(lim_str), "%d", lim);
+    if (ledger_id > 0) {
+        return csilk_db_query_param_json(
+            (csilk_db_pool_t*)pool,
+            "SELECT report_date, title, analysis, status, error_msg, model_used, "
+            "       created_at FROM ai_news_reports "
+            "WHERE user_id=? AND ledger_id=? AND status IN ('done','error') "
+            "ORDER BY report_date DESC LIMIT ?",
+            (const char*[]){uid_str, lid_str, lim_str, NULL});
+    }
     return csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool, sql, (const char*[]){uid_str, lid_str, lid_str, NULL});
+        (csilk_db_pool_t*)pool,
+        "SELECT report_date, title, analysis, status, error_msg, model_used, "
+        "       created_at FROM ai_news_reports "
+        "WHERE user_id=? AND status IN ('done','error') "
+        "ORDER BY report_date DESC LIMIT ?",
+        (const char*[]){uid_str, lim_str, NULL});
 }
 
 csilk_json_t*

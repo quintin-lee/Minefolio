@@ -333,10 +333,9 @@ ai_config_save(const char* path, const ai_config_t* cfg)
         }
         written += (size_t)w;
     }
-    if (write_err != 0 || fsync(fd) != 0 || close(fd) != 0) {
-        if (write_err != 0) {
-            close(fd);
-        }
+    int fsync_err = (write_err == 0) ? fsync(fd) : -1;
+    int close_err = close(fd);
+    if (write_err != 0 || fsync_err != 0 || close_err != 0) {
         unlink(tmp_path);
         explicit_bzero(json, slen);
         free(json);

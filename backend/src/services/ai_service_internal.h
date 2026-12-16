@@ -57,3 +57,10 @@ void mf_ai_sse_bridge_tool_result(const char* id,
 void mf_ai_sse_bridge_error(const ai_runtime_status_t* status, void* udata);
 void mf_ai_sse_bridge_done(const ai_runtime_stats_t* stats, void* udata);
 void mf_ai_sse_bridge_message_persisted(const char* role, int64_t message_id, void* udata);
+
+bool mf_ai_history_tail_matches_user(const csilk_json_t* history, const char* content);
+void mf_ai_trace_populate_input_messages(ai_trace_t*         trace,
+                                         const char*         system_prompt,
+                                         const char*         runtime_ctx_buf,
+                                         const csilk_json_t* history,
+                                         const char*         append_user_content);

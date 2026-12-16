@@ -470,7 +470,7 @@ ai_chat_async_run(csilk_ctx_t* c, void* raw)
             client_gone = true;
         }
         if (!client_gone) {
-            ai_vision_result_t vision_res;
+            ai_vision_result_t vision_res = {0};
             int                vision_rc = ai_vision_analyze_images(prov,
                                                      model_buf,
                                                      effective_content,
@@ -704,10 +704,12 @@ ai_chat_async_run(csilk_ctx_t* c, void* raw)
             history_token_budget = v;
         }
     }
+    bool tail_has_current = !regenerate && mf_ai_history_tail_matches_user(history, effective_content);
+    const char* extra_prompt = (regenerate || tail_has_current) ? NULL : effective_content;
     rctx.messages = ai_memory_build_messages_budgeted(
         cfg->system_prompt,
         history,
-        regenerate ? NULL : effective_content,
+        extra_prompt,
         ctx_size,
         history_token_budget,
         summary,
@@ -720,38 +722,8 @@ ai_chat_async_run(csilk_ctx_t* c, void* raw)
     ai_trace_set_provider(&trace, job->provider_id, model_buf);
     ai_trace_set_params(&trace, job->req_temperature, job->req_max_tokens, job->req_top_p);
     ai_trace_set_system_prompt(&trace, cfg->system_prompt);
-
-    csilk_json_t* input_arr = csilk_json_array();
-    csilk_json_t* sys_msg = csilk_json_object();
-    csilk_json_add_string(sys_msg, "role", "system");
-    csilk_json_add_string(sys_msg, "content", cfg->system_prompt);
-    csilk_json_array_append(input_arr, sys_msg);
-    if (runtime_ctx_buf[0]) {
-        csilk_json_t* ctx_trace_msg = csilk_json_object();
-        csilk_json_add_string(ctx_trace_msg, "role", "system");
-        csilk_json_add_string(ctx_trace_msg, "content", runtime_ctx_buf);
-        csilk_json_array_append(input_arr, ctx_trace_msg);
-    }
-    int hsz = history ? (int)csilk_json_array_size(history) : 0;
-    for (int i = 0; i < hsz; i++) {
-        csilk_json_t* m = csilk_json_array_get(history, i);
-        csilk_json_t* im = csilk_json_object();
-        csilk_json_add_string(
-            im, "role", csilk_json_get_string(m, "role") ? csilk_json_get_string(m, "role") : "");
-        csilk_json_add_string(
-            im,
-            "content",
-            csilk_json_get_string(m, "content") ? csilk_json_get_string(m, "content") : "");
-        csilk_json_array_append(input_arr, im);
-    }
-    if (!regenerate) {
-        csilk_json_t* usr_msg = csilk_json_object();
-        csilk_json_add_string(usr_msg, "role", "user");
-        csilk_json_add_string(usr_msg, "content", effective_content);
-        csilk_json_array_append(input_arr, usr_msg);
-    }
-    ai_trace_serialize_messages(&trace, input_arr);
-    csilk_json_free(input_arr);
+    mf_ai_trace_populate_input_messages(
+        &trace, cfg->system_prompt, runtime_ctx_buf, history, extra_prompt);
 
     rctx.trace = &trace;
     rctx.cancel_token = &client_gone;

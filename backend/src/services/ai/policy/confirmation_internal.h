@@ -106,25 +106,35 @@ ai_confirmation_constant_time_memcmp(const void* a, const void* b, size_t len)
     return diff != 0;
 }
 
-static void
+static bool
 compute_hmac_hex(const char* data, const char* secret, char* out_hex, size_t out_sz)
 {
+    if (!data || !secret || !secret[0] || !out_hex || out_sz < SHA256_DIGEST_LENGTH * 2 + 1) {
+        if (out_hex && out_sz > 0) {
+            out_hex[0] = '\0';
+        }
+        return false;
+    }
     unsigned char md[SHA256_DIGEST_LENGTH];
     unsigned int  mdlen = 0;
-    HMAC(EVP_sha256(),
-         secret,
-         (int)strlen(secret),
-         (const unsigned char*)data,
-         strlen(data),
-         md,
-         &mdlen);
+    if (!HMAC(EVP_sha256(),
+              secret,
+              (int)strlen(secret),
+              (const unsigned char*)data,
+              strlen(data),
+              md,
+              &mdlen) ||
+        mdlen != SHA256_DIGEST_LENGTH) {
+        out_hex[0] = '\0';
+        return false;
+    }
     static const char* hex = "0123456789abcdef";
-    size_t             i = 0;
-    for (; i < mdlen && i * 2 + 1 < out_sz; i++) {
+    for (size_t i = 0; i < SHA256_DIGEST_LENGTH; i++) {
         out_hex[i * 2] = hex[md[i] >> 4];
         out_hex[i * 2 + 1] = hex[md[i] & 0xf];
     }
-    out_hex[i * 2] = '\0';
+    out_hex[SHA256_DIGEST_LENGTH * 2] = '\0';
+    return true;
 }
 
 static int
@@ -327,7 +337,9 @@ ai_confirmation_create_bound_token(int64_t             user_id,
         return NULL;
     }
     char mac[SHA256_DIGEST_LENGTH * 2 + 1];
-    compute_hmac_hex(canonical, secret, mac, sizeof(mac));
+    if (!compute_hmac_hex(canonical, secret, mac, sizeof(mac))) {
+        return NULL;
+    }
 
     /* 返回格式: v2.<canonical>.<mac> */
     size_t out_sz = strlen(canonical) + strlen(mac) + 16;

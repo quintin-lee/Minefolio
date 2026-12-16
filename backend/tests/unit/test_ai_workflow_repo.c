@@ -1,6 +1,10 @@
+#include "common/ai_trace.h"
 #include "common/db.h"
 #include "config/secret.h"
 #include "domain/ai/repository.h"
+#include "services/ai/ai_news_service.h"
+#include "services/ai/workflow/engine.h"
+#include "services/ai/workflows/cashflow_forecast.h"
 #include "csilk/csilk.h"
 #include <assert.h>
 #include <math.h>
@@ -257,6 +261,57 @@ main(void)
 
     test_workflow_queries_and_rbac(pool);
     printf("PASS: test_workflow_queries_and_rbac\n");
+
+    /* SQLite ledger_id=0 查询/删除验证 */
+    exec_sql(pool,
+             "INSERT INTO ai_news_reports "
+             "(id, user_id, ledger_id, report_date, title, status) VALUES "
+             "(901, 1, 10, '2026-12-01', 'Ledger10Report', 'done');");
+    int64_t       ntotal = 0;
+    int           has_more = 0;
+    csilk_json_t* plist = ai_news_list_ledger_paged(pool, 1, 0, 10, 0, &ntotal, &has_more);
+    assert(ntotal == 1 && plist && csilk_json_array_size(plist) == 1);
+    csilk_json_free(plist);
+
+    csilk_json_t* drow = ai_news_get_by_date_ledger(pool, 1, 0, "2026-12-01");
+    assert(drow && csilk_json_array_size(drow) == 1);
+    csilk_json_free(drow);
+
+    csilk_json_t* qrow = mf_ai_repo_news_reports_query(pool, 1, 0, "2026-12-01", 1);
+    assert(qrow && csilk_json_array_size(qrow) == 1);
+    csilk_json_free(qrow);
+
+    assert(ai_news_delete_ledger(pool, 1, 0, 901) == 0);
+    plist = ai_news_list_ledger_paged(pool, 1, 0, 10, 0, &ntotal, &has_more);
+    assert(ntotal == 0 && plist && csilk_json_array_size(plist) == 0);
+    csilk_json_free(plist);
+    printf("PASS: test_sqlite_ledger_zero_filter\n");
+
+    /* wf_subscription_audit step_sa_analyze 无 Heap UAF 与零金额保护 */
+    const ai_workflow_graph_t* sa = ai_workflow_subscription_audit_get_graph();
+    assert(sa && sa->node_count >= 2 && sa->nodes[1].execute != NULL);
+    const char* sa_ctx =
+        "{\"sa_collect\":{\"since_date\":\"2026-06-01\","
+        "\"grouped\":[{\"category_id\":1,\"category_name\":\"Subs\",\"amount\":0,"
+        "\"cnt\":3,\"first_date\":\"2026-07-01\",\"last_date\":\"2026-09-01\",\"notes\":\"Zero\"}],"
+        "\"recent\":[{\"category_id\":1,\"amount\":0,\"expense_date\":\"2026-07-01\"},"
+        "{\"category_id\":1,\"amount\":0,\"expense_date\":\"2026-08-01\"},"
+        "{\"category_id\":1,\"amount\":10,\"expense_date\":\"2026-09-01\"}]}}";
+    char* sa_out = sa->nodes[1].execute(pool, 1, NULL, sa_ctx);
+    assert(sa_out != NULL && strstr(sa_out, "2026-06-01") != NULL);
+    free(sa_out);
+    printf("PASS: test_subscription_audit_no_uaf\n");
+
+    /* Ollama 运行 qwen2.5 计费归零 + input_messages=NULL 容错 */
+    ai_trace_t tr;
+    ai_trace_init(&tr, 1, 1);
+    ai_trace_set_provider(&tr, "ollama", "qwen2.5:7b");
+    free(tr.input_messages);
+    tr.input_messages = NULL;
+    ai_trace_calculate_tokens_and_cost(&tr, 0, 100);
+    assert(fabs(tr.cost_usd) < 1e-9);
+    ai_trace_free(&tr);
+    printf("PASS: test_trace_ollama_zero_pricing\n");
 
     teardown_test_db(pool);
     printf("=== All AI Workflow Repository Tests Passed! ===\n");
