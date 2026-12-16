@@ -1,144 +1,93 @@
 # Minefolio IM 网关 (gateway/)
 
-桥接 QQ / 微信消息到后端只读查账端点 `/api/im/*`。零外部依赖，仅用 Node ≥ 18 内置 `fetch`。
+桥接 QQ (OneBot v11) / 微信 (iLink) 消息、控制指令与小票图片到 Minefolio 后端 `/api/gateway/im/*`（及兼容 `/api/im/*`）。**零外部运行时依赖**，仅使用 Node ≥ 18 内置 API（`fetch`、`crypto` 等）。
 
 ## 文件
 
 | 文件 | 职责 |
 |------|------|
-| `index.js` | 网关核心：`handleImMessage(platform, imUserId, text, bindToken)` + `/bind` / `/bind <user> <pass>` 处理 + `im_bindings.json` 持久化 + `refreshBindToken` |
-| `cli.js` | CLI 模拟 IM 用户，跑通「绑定 → 查账 → 写操作收敛」闭环（不依赖真实 QQ/微信 运行时） |
-| `package.json` | 零依赖，`npm start` / `npm run cli` |
+| `index.js` | 网关核心：`handleImMessage()`、控制指令分发（`确认`/`取消`/`待确认`）、`MINEFOLIO_GATEWAY_TOKEN`（`X-Gateway-Token` 托管模式）与兼容用户 JWT 模式、`formatPendingListReply` |
+| `lib/media.js` | 零依赖媒体与命令解析工具：OneBot 消息段/CQ 码解析、`http/https` SSRF 防护、4 MiB 流式下载上限、JPEG/PNG/WebP 头魔数校验 |
+| `cli.js` | CLI 模拟 IM 用户，跑通「绑定 → 查账 → 记账提案/确认」闭环 |
+| `adapters/onebot.js` & `onebot-server.js` | QQ OneBot v11 适配器（支持私聊文本 + 图片小票下载识别） |
+| `ilink/{server,runner,monitor,client,api,state}.js` | 微信 iLink 用户级独立实例监督与长轮询循环（文本、语音、AES-128-ECB 图片下载解密与控制指令） |
 
 ## 数据流
 
 ```
-IM 框架 (NapCat/OneBot | wechaty | cli.js)
-   │  收消息 handleImMessage(platform, imUserId, text, bindToken)
-   ▼
-gateway/index.js
-   │  /bind <code>  → POST /api/im/{platform}/bind   (code 作 Bearer)
-   │  其他文本      → POST /api/im/{platform}/chat    (bindToken 作 Bearer)
-   ▼
-backend /api/im/*  (P0: 只读工具白名单 + 抢占防护 + bound==user 一致性校验)
+QQ (NapCat/OneBot) / 微信 (iLink) / cli.js
+   ├─ /bind <code>                      → POST .../bind
+   ├─ 确认 <8位码>  (/confirm <码>)     → POST .../confirm
+   ├─ 取消 <8位码>  (/cancel <码>)      → POST .../cancel
+   ├─ 待确认        (/pending)          → GET  .../pending
+   └─ 文本 / [图片] (Data URI <= 4MiB)  → POST .../chat { message?, image_data_uri? }
+                                              │
+                                              ▼
+backend (/api/gateway/im/{bindings,instances}/* 或兼容 /api/im/:platform/*)
 ```
 
-## 最小闭环（CLI，无真实 IM 运行时）
+## 网关鉴权模式
+
+1. **托管网关模式（推荐，`MINEFOLIO_GATEWAY_TOKEN`）**：
+   - 设置 `MINEFOLIO_GATEWAY_TOKEN` 后，`gateway/index.js` 通过 `X-Gateway-Token` 请求 `/api/gateway/im/bindings/:platform/{bind,chat,confirm,cancel,pending}`，后端查 `im_bot_bindings` 解析 `user_id`、`scope` 与 `enabled`，无需维护每用户绑定码缓存或定时刷新。
+2. **兼容直连模式（未设 `MINEFOLIO_GATEWAY_TOKEN`）**：
+   - 回退至 `/api/im/:platform/*`（保留 `/bind`、`/bind-auth`、`/chat`、`/confirm`、`/cancel`、`/pending` 与 `im_bindings.json` 缓存）。
+
+## 最小闭环（CLI）
 
 ```bash
-# 1. 起后端 (配好 AI 模型, 让只读查账 LLM 可用)
-./backend/build/minefolio            # 默认 :8080
-
-# 2. App 侧拿绑定码 (此处用 curl 模拟; 真实场景是 App「IM 机器人」卡片)
+./backend/build/minefolio
 APP_TOKEN=$(curl -s -X POST -H 'Content-Type: application/json' \
   http://localhost:8080/api/auth/login -d '{"username":"u","password":"p"}' | jq -r .data.token)
 BIND=$(curl -s -X POST -H "Authorization: Bearer $APP_TOKEN" \
   http://localhost:8080/api/im/bindings/token | jq -r .data.bind_token)
 
-# 3. CLI 模拟 QQ 用户
-node gateway/cli.js qq 12345 "$BIND" "/bind $BIND"        # 绑定
-node gateway/cli.js qq 12345 "$BIND" "我最近一个月花了多少"  # 只读查账
-node gateway/cli.js qq 12345 "$BIND" "帮我记一笔 500 吃饭"   # 写操作 → 只读收敛, 不产生动账
+node gateway/cli.js qq 12345 "$BIND" "/bind $BIND"
+node gateway/cli.js qq 12345 "$BIND" "我最近一个月花了多少"
 ```
 
-## QQ / 微信 适配（P1，本仓库已实现核心桥接）
-
-`gateway/adapters/` 提供 transport-agnostic 适配器，复用 `handleImMessage`：
-
-| 文件 | 职责 |
-|------|------|
-| `adapters/onebot.js` | OneBot v11 协议桥接（通吃 NapCat/LLObot/go-cqhttp）；可注入 `getBindToken` + `transport`，只处理私聊 |
-| `adapters/onebot-server.js` | 可运行 QQ 服务：连 OneBot WS 收事件，HTTP `send_private_msg` 回复（零依赖，仅 `ws` 可选） |
-| `adapters/wechaty.js` | wechaty 桥接（可选依赖 `npm i wechaty <puppet>`），1:1 只读 |
-| `adapters/mock-events.js` | 测试用 mock transport + OneBot 事件构造 |
-
-### 启动 QQ 网关（NapCat）
-
-```bash
-cd gateway
-# NapCat 开 OneBot: 3001 端口 (WS + HTTP)
-export ONEBOT_WS_URL=ws://127.0.0.1:3001
-export ONEBOT_API_URL=http://127.0.0.1:3001
-export ONEBOT_ACCESS_TOKEN=...            # NapCat access token
-export ONEBOT_BIND_TOKEN=<某用户的 im_bind 码>   # 单一服务码 (P1)
-# 或按 uid 区分:
-export ONEBOT_BIND_MAP='{"12345":"<bind_token>"}'
-npm run onebot
-```
-
-除静态配置（`ONEBOT_BIND_TOKEN`/`ONEBOT_BIND_MAP`）外，现已支持通过后端 `/api/im/{platform}/bind-auth` 实现 IM 端账号密码自助绑定，并将绑定关系持久化至 `im_bindings.json`（已开启 2FA 的账号需回到 App 生成一次性绑定码进行绑定）。
-
-### 测试（不连真 IM）
-
-```bash
-cd gateway
-npm run test:adapters      # node --test adapters/test/  (11 用例: 桥接/群忽略/wechaty guard/缓存)
-```
-
-
-绑定码管理（生产）：
-- `refreshBindToken(appToken)` 可周期刷新某用户的 300s 绑定码；
-- 更稳的是网关持服务账号 + 后端网关鉴权（设计文档 §5.1），避免 300s 码频繁过期。
-
-## 安全不变量（后端 P0 已保证，网关无需重复）
-
-- 绑定码 `type=im_bind`，仅放行 `/api/im/*`（路径白名单）
-- `bound == ctx_user_id` 一致性校验：绑定码不可被未绑定他人借用
-- 抢占防护：`im_user_id` 归属不可被他人绑定码改写（1004）
-- 只读工具白名单：LLM 物理上无写工具，写操作回"请回 App 完成"
-
-## 测试
-
-```bash
-./backend/tests/test_gateway.sh            # 起后端 + CLI 模拟: 未绑定引导/查账/写收敛/抢占防护
-./backend/tests/test_im_bot_instance.sh    # iLink 用户级独立实例后端集成测试 (42 断言)
-```
-
----
-
-## 微信 iLink 用户级独立实例 (`ilink-server.js`)
-
-每个 Minefolio 用户可在 App「设置 -> IM 机器人」创建 1 个独立的 iLink 微信机器人实例：
-
-- `ilink-server.js`：supervisor 进程，每 5s 轮询 `GET /api/gateway/im/instances` 对账，按实例派生独立 `ilink/runner.js` 子进程。
-- `ilink/state.js`：凭证 `account.json`、游标 `cursor.json`、去重 `dedup.json` 原子写入 `<ILINK_STATE_DIR>/<instance_id>/`（目录 `0700`、文件 `0600`），`bot_token` 永不上库；实例删除时自动清理子进程与目录。
-- `ilink/login.js` / `ilink/monitor.js`：扫码、redirect、PIN 验证码、`-14` 过期停机、只响应 owner 私聊。
-
-#### 微信对话记账（可选能力）
-
-默认仍为只读查账。用户在 App「IM 机器人」中把实例能力切换为 `query+confirm` 后：
-
-1. 微信里说「记一笔午餐 30 元」，机器人调用 `propose_daily_expense` 生成草案，回复摘要 + 8 位短码（如 `确认 A7K2M9PQ`）；
-2. 用户回复「确认 A7K2M9PQ」，网关识别后调用 `POST /api/gateway/im/instances/:id/confirm` 落账（服务端验签 + 默认账本 editor 权限校验，不经过 LLM）；
-3. 短码 5 分钟内一次性有效，重复回复会被拒绝。
-
-注意：再次扫码登录不会重置能力开关；关闭能力后残留短码也将被拒绝。
-
-### 启动 iLink 网关
+## QQ OneBot 网关
 
 ```bash
 cd gateway
 export MINEFOLIO_API=http://localhost:8080
-export MINEFOLIO_GATEWAY_TOKEN=<与后端一致的强随机 token>
-export ILINK_STATE_DIR=./.ilink-state
-npm run ilink
+export MINEFOLIO_GATEWAY_TOKEN=<与后端一致的网关令牌>
+export ONEBOT_WS_URL=ws://127.0.0.1:3001
+export ONEBOT_API_URL=http://127.0.0.1:3001
+export ONEBOT_ACCESS_TOKEN=...
+# 若 NapCat 位于 Docker 内网或本机回环地址，允许拉取图片 URL：
+export ONEBOT_MEDIA_ALLOW_PRIVATE=1
+npm run onebot
 ```
 
-### 环境变量
+> 默认策略在拉取 QQ 图片 URL 时屏蔽云元数据（`169.254.169.254`）及高危私有网段；同机/Docker 内网部署 NapCat 请显式开启 `ONEBOT_MEDIA_ALLOW_PRIVATE=1`。
+
+## 微信 iLink 独立实例 (`ilink-server.js`)
+
+每个 Minefolio 用户可在 App「设置 -> IM 机器人」创建 1 个独立的 iLink 微信机器人实例（默认 `readonly`，可按需切换 `query+confirm`）：
+
+- 开启 `query+confirm` 后，支持：
+  1. **自然语言提案**：收支（`daily_expense`）、转账（`transfer`）、证券交易（`transaction`），单轮最多返回 5 条待确认短码；
+  2. **图片小票 / 支付截图**：`ilink/monitor.js` 拉取并经 `client.downloadImage()` 解密校验后送往后端视觉 OCR，直接生成 10 分钟待确认草案；
+  3. **指令控制与 App 深链**：支持微信回复 `确认 <8位码>` / `取消 <8位码>` / `待确认`；若后端配置了 `MINEFOLIO_PUBLIC_URL`，小票草案回复将附带 `/settings?tab=im&confirm=<8位码>` 编辑确认链接。
+
+### 常用环境变量
 
 | 变量 | 默认 | 说明 |
 |------|------|------|
 | `MINEFOLIO_API` | `http://localhost:8080` | 后端地址 |
-| `MINEFOLIO_GATEWAY_TOKEN` | **必填** | 与后端 `MINEFOLIO_GATEWAY_TOKEN` 一致，未设置立即退出 |
-| `ILINK_STATE_DIR` | `gateway/.ilink-state` | 实例凭证与游标根目录（含敏感 `bot_token`，需妥善保管权限） |
-| `ILINK_SUPERVISOR_POLL_MS` | `5000` | 对账间隔（ms） |
+| `MINEFOLIO_GATEWAY_TOKEN` | 必填（iLink）/ 可选（OneBot 托管模式） | 与后端 `MINEFOLIO_GATEWAY_TOKEN` 一致 |
+| `ONEBOT_MEDIA_ALLOW_PRIVATE` | `0` | 设 `1` 允许从内网/本机 NapCat 拉取 QQ 图片 |
+| `ILINK_STATE_DIR` | `gateway/.ilink-state` | 实例凭证与游标目录（`0700`/`0600`） |
+| `ILINK_SUPERVISOR_POLL_MS` | `5000` | 实例对账间隔（ms） |
 | `ILINK_HTTP_TIMEOUT_MS` | `45000` | iLink 长轮询请求超时（ms） |
-| `ILINK_MAX_QUEUE` | `8` | 每实例串行消息队列上限 |
+| `ILINK_MAX_QUEUE` | `8` | 每实例串行队列上限 |
 | `ILINK_REPLY_CHUNK` | `1800` | 长回复分片长度 |
-| `ILINK_MAX_INSTANCES` | `20` | supervisor 允许的最大并发实例子进程数 |
+| `ILINK_MAX_INSTANCES` | `20` | 最大并发实例子进程数 |
 
-### 网关单测
+## 网关单测与覆盖率
 
 ```bash
-npm --prefix gateway test
+npm --prefix gateway test            # 21 个测试文件 / 88 条用例（含媒体 SSRF/魔数、AES 解密与控制指令）
+npm --prefix gateway run test:coverage
 ```

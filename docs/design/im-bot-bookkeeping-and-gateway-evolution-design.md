@@ -2,7 +2,7 @@
 
 > **版本基线**: `v1.6.3`（`master` HEAD） · **目标版本**: `v1.7.x` · **下一迁移号**: `V067`
 >
-> **状态**: 待评审（Design Draft） · **日期**: `2026-12-16`
+> **状态**: 已实现（M1–M4，v1.7.x） · **日期**: `2026-12-16`
 >
 > **覆盖范围**: C23 后端（`/api/im/*`、`/api/gateway/im/*`、OCR 管道、SQLite/PostgreSQL 双方言迁移）、Node IM 网关（`gateway/`，聚焦 QQ OneBot v11 与微信 iLink）、Vue 3 桌面端与移动端。
 

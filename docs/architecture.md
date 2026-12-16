@@ -101,8 +101,8 @@ graph TB
 | **Common** | 跨域通用: DB 池、JWT (HS256)、RSA-OAEP、tx_type 注册表、balance 符号翻转、RBAC 视野过滤（CSV、bcrypt 与 TOTP 2FA 基于 `csilk v2.0.3` + `csilk-ai v2.1.1` + `cmod v0.1.0` 基线本地化于 `common/mf_{csv,bcrypt,totp}.{c,h}`） | `backend/src/common/` |
 | **Unified AI Runtime** | **统一 AI 运行时架构**: 彻底解耦 Controller/Workflow 与 LLM 直接调用;session(会话持久化与标题)、context(统一容器与状态机)、model(模型提供者适配与估算)、tools(78 个内置工具注册项与 MCP)、policy(五级风控与防重放)、trace(端到端Span与成本统计)、memory(滑动窗口截断与系统提示词保护)、workflow(工作流编排与 13 个内置工作流) | `backend/src/services/ai/{runtime,memory,model,policy,tools,trace,workflow,workflows}/*.c/.h` |
 | **Scheduler & Market** | 后台调度中心（5 段式 Cron + 动态休眠）+ 多源行情与汇率定时拉取 (`quote_driver` 东方财富/腾讯/Yahoo/Crypto) + 微信/Webhook 推送 | `backend/src/core/scheduler/`、`backend/src/services/{market,notification}/` |
-| **IM Gateway (`gateway/`)** | 独立零依赖 Node.js 网关，桥接 QQ (OneBot v11) / WeChat 至 `/api/im/*` 只读查账接口（支持 `im_bind` 与 `/bind-auth` 自助绑定） | `gateway/{index.js,cli.js,adapters/}` |
-| **Migration Engine** | **原生 C 语言版本化迁移引擎**: 托管于 csilk 框架驱动层（`<csilk/drivers/db/migration.h>`，当前基线 `csilk v2.0.3`），提供 Flyway 规范发现与严格版本排序（`V001`~`V066`，含 65 组脚本，跳过 `V063`）、SHA-256 CRLF 规范化防篡改校验和、分布式互斥锁 (`schema_migration_lock`)、PostgreSQL 原生 Prepared Statement 支持，以及自动基线 (Auto-Baseline) 平滑升级 | `backend/sql/migrations/` (65 组脚本), `<csilk/drivers/db/migration.h>` |
+| **IM Gateway (`gateway/`)** | 独立零依赖 Node.js 网关，支持 QQ (OneBot v11) / 微信 (iLink) 对话查账、图片小票 OCR 草案与 `确认`/`取消`/`待确认` 控制指令；支持 `X-Gateway-Token` 托管路由（`/api/gateway/im/*`）与兼容 `/api/im/*` | `gateway/{index.js,lib/media.js,adapters/,ilink/}` |
+| **Migration Engine** | **原生 C 语言版本化迁移引擎**: 托管于 csilk 框架驱动层（`<csilk/drivers/db/migration.h>`，当前基线 `csilk v2.0.3`），提供 Flyway 规范发现与严格版本排序（`V001`~`V067`，含 66 组脚本，跳过 `V063`）、SHA-256 CRLF 规范化防篡改校验和、分布式互斥锁 (`schema_migration_lock`)、PostgreSQL 原生 Prepared Statement 支持，以及自动基线 (Auto-Baseline) 平滑升级 | `backend/sql/migrations/` (66 组脚本), `<csilk/drivers/db/migration.h>` |
 | **SQLite / PostgreSQL** | 数据持久化;通过 `csilk_db_pool_t` 连接池，支持 PostgreSQL 原生 Prepared Statement (`?` -> `$N`) | `backend/sql/migration.sql`、`migration_postgres.sql` (57 张基线表) + `V060`–`V066` 增量 (共 63 张业务表) |
 
 **DDD 域覆盖状态（25 个 Domain 目录 / 26 个 Application 目录）:**
@@ -451,7 +451,7 @@ erDiagram
 | `transaction_lots` (V021) | 投资持仓交易批次（FIFO 成本核减与剩余份额台账） |
 | `ai_skills` (V022) | Agent Skills 技能库定义（L1-L3 执行模式、Markdown 同步与启停状态） |
 | `market_news_digests` + `ai_news_reports` (V024/V028) | Market Pulse 财经早报缓存与按账本/用户隔离的持仓解析报告 |
-| `im_bot_bindings` (V027) | QQ / WeChat IM 用户与本系统用户的绑定映射及抢占隔离 |
+| `im_bot_bindings` / `im_bot_instances` / `im_pending_actions` (V027/V035/V039/V067) | QQ / WeChat 绑定权限档（`readonly`/`query+confirm`）、iLink 实例状态与统一待确认记账草案队列（含 `platform`、`source`、`status`、`ledger_id`、`summary_json`） |
 | `scheduled_jobs` + `user_notification_channels` + `job_run_logs` (V029/V030) | 调度中心任务、微信/Webhook 推送通道与执行审计日志 |
 | `account_permissions` (V031) | 共享账本下账户级可见性与字段脱敏（`mask_balance`/`mask_account_no`）授权表 |
 | `async_tasks` (V033) | 异步后台任务表（行情批量同步、备份、重算、OCR、导入等进度追踪与取消） |
@@ -1095,7 +1095,7 @@ cmake --build backend/build --parallel && npm --prefix frontend run build
 | `test_scheduler.sh` | 调度中心 CRUD、内置任务、启停开关、运行日志与通知通道 | 双引擎 |
 | `test_im_bot.sh` / `test_im_bind_auth.sh` / `test_gateway.sh` | IM 机器人绑定、自助 `bind-auth`、防抢占与 Gateway CLI 全链路 | 双引擎 |
 
-另有辅助调试脚本 `test_link_nocleanup.sh`。Gateway 单测：`npm --prefix gateway test`（17 个测试文件，覆盖 OneBot / WeChat / iLink）。
+另有辅助调试脚本 `test_link_nocleanup.sh`。Gateway 单测：`npm --prefix gateway test`（21 个测试文件 / 88 条用例，覆盖 OneBot / WeChat / iLink / 媒体安全校验）。
 
 **CTest 单元测试 (`backend/tests/unit/`, 131 个 C 单测 + 1 个 CLI 测试共 132 项 CTest 目标):**
 
@@ -1275,14 +1275,14 @@ Minefolio 采用下沉至 csilk 框架的原生**正式版本化迁移系统 (Da
 | `backend/src/common/balance.h` | 余额符号翻转 + 持仓核算 |
 | `backend/tools/reset-password.c` | 独立运维 CLI 工具 (`reset` / `verify` / `list` / `disable-2fa`) |
 | `csilk (csilk/drivers/db/migration.h)` | 数据库迁移引擎 (自 csilk `v1.2.0` 起下沉，当前基线 `csilk v2.0.3`，提供 checksum、分布式锁、auto-baseline) |
-| `backend/sql/migrations/{sqlite,postgres}/` | 版本化迁移文件 (`V001`~`V066`，65 组脚本，跳过 `V063`) |
+| `backend/sql/migrations/{sqlite,postgres}/` | 版本化迁移文件 (`V001`~`V067`，66 组脚本，跳过 `V063`) |
 | `backend/sql/migration.sql` | SQLite 57 表全量基线（叠加 `V060`–`V066` 增量共 63 张业务表） |
 | `backend/sql/migration_postgres.sql` | PostgreSQL 57 表全量基线（叠加 `V060`–`V066` 增量共 63 张业务表） |
 | `backend/tests/test_link.sh` | 核心闭环集成测试 (~257 assertions) |
 | `backend/tests/test_*.sh` | 30 个集成与辅助脚本（支持 SQLite / PostgreSQL 双引擎验证） |
 | `backend/tests/unit/test_*.c` | 131 个 C 单元测试源文件 |
 | `desktop/` / `desktop-win/` | Linux (GTK3+WebKitGTK 双模式) 与 Windows (Win32+WebView2 瘦客户端) 原生桌面端 |
-| `gateway/` | IM 机器人网关 (Node >= 18，OneBot / WeChaty / iLink + 17 个测试文件) |
+| `gateway/` | IM 机器人网关 (Node >= 18，OneBot / iLink / 媒体 OCR 预校验 + 21 个测试文件) |
 | `frontend/src/utils/http.ts` | axios + JWT + CSRF |
 | `frontend/src/stores/chat.ts` | SmoothStreamWriter |
 | `frontend/src/components/ChatMessageContent.vue` | 流式渲染分层 |
@@ -1302,8 +1302,8 @@ Minefolio 采用下沉至 csilk 框架的原生**正式版本化迁移系统 (Da
   ```bash
   ./backend/tests/run_isolated.sh -m 4G -j 4 unit backend/build-asan  # 131 个 CTest 单测（内存隔离）
   npm --prefix frontend run build
-  npm --prefix frontend test                                          # 137 个前端 Vitest 套件
-  npm --prefix gateway test                                           # 17 个 IM 网关测试文件
+  npm --prefix frontend test                                          # 143 个前端 Vitest 套件
+  npm --prefix gateway test                                           # 21 个 IM 网关测试文件 / 88 条用例
   ./backend/tests/test_link.sh                                        # 核心集成回归 (SQLite)
   # PostgreSQL 集成测试验证 (CI 自动执行)：
   MINEFOLIO_DB_DRIVER=postgres MINEFOLIO_DB_DSN="host=localhost port=5432 user=postgres password=postgres_password dbname=minefolio_test sslmode=disable" ./backend/tests/test_link.sh

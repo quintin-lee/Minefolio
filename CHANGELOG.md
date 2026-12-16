@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Unified IM Bookkeeping Proposals, Receipt OCR Drafts & Dual-Channel Confirmation (`V067`)**:
+  - Generalized `im_pending_actions` across QQ (OneBot v11) and WeChat (iLink) (`V067__im_pending_actions_v2.sql` in SQLite & PostgreSQL) with opt-in per-binding capability (`readonly` / `query+confirm` via `PUT /api/im/bindings/capability`), multi-proposal capture (`propose_daily_expense`, `propose_transfer`, `propose_transaction`, up to 5 drafts/turn) preserving ADR-006 decimal strings, and atomic confirm/cancel APIs (`/api/im/pending-actions*`, `确认`/`取消`/`待确认`).
+  - Added IM receipt/payment-screenshot OCR-to-draft pipeline (`im_bot_ocr_usecases.c`) reusing `receipt_scan_extract_structured()` with strict Base64 JPEG/PNG/WebP `<= 4 MiB` + magic-byte validation, SSRF-safe media fetching & iLink AES-128-ECB image decryption in `gateway/` (`gateway/lib/media.js`), and `MINEFOLIO_GATEWAY_TOKEN` (`X-Gateway-Token`) binding-route auth (`/api/gateway/im/bindings/*`).
+  - Added IM Pending Drafts queue (`ImPendingActionsPanel.vue`), field-override review drawer (`ImPendingEditDrawer.vue`), per-binding capability switches (`ImBotSettings.vue` / `SettingsMobile.vue`), and `minefolio://im-pending?code=<8-CHAR>` deep-link routing on desktop and mobile.
+
 ---
 
 ## [1.6.3] - 2026-12-16
