@@ -70,9 +70,20 @@ kill_tree() {
 
 find_desktop_pid() {
   local root_pid="$1"
-  local comm
+  local exe_path="" argv0="" comm=""
+  exe_path="$(readlink -f "/proc/$root_pid/exe" 2>/dev/null || true)"
+  exe_path="${exe_path% (deleted)}"
+  if [ -n "$exe_path" ] && [ "${exe_path##*/}" = "minefolio-desktop" ]; then
+    echo "$root_pid"
+    return 0
+  fi
+  IFS= read -r -d '' argv0 < "/proc/$root_pid/cmdline" 2>/dev/null || true
+  if [ -n "$argv0" ] && [ "${argv0##*/}" = "minefolio-desktop" ]; then
+    echo "$root_pid"
+    return 0
+  fi
   comm="$(cat "/proc/$root_pid/comm" 2>/dev/null || true)"
-  if [ "$comm" = "minefolio-desktop" ]; then
+  if [ "$comm" = "minefolio-desktop" ] || [ "$comm" = "minefolio-deskt" ]; then
     echo "$root_pid"
     return 0
   fi
@@ -357,7 +368,16 @@ if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
 fi
 
 # Verify graceful SIGTERM shutdown and embedded server cleanup
-TARGET_TERM_PID="$(find_desktop_pid "$APP_PID" || echo "$APP_PID")"
+TARGET_TERM_PID="$(find_desktop_pid "$APP_PID" || true)"
+if [ -z "$TARGET_TERM_PID" ]; then
+  if [ "$TARGET_IS_APPIMAGE" -eq 1 ]; then
+    echo "[linux-smoke] ERROR: could not locate minefolio-desktop child under AppImage pid=$APP_PID" >&2
+    ps -eo pid,ppid,comm,args >&2 || true
+    exit 1
+  fi
+  TARGET_TERM_PID="$APP_PID"
+fi
+echo "[linux-smoke] Sending SIGTERM to minefolio-desktop pid=$TARGET_TERM_PID (root=$APP_PID)..."
 kill -TERM "$TARGET_TERM_PID"
 
 STOP_DEADLINE=$(( $(date +%s) + 15 ))
@@ -376,8 +396,8 @@ if [ "$EXITED" -ne 1 ]; then
   exit 1
 fi
 
-wait "$APP_PID"
-EXIT_CODE=$?
+EXIT_CODE=0
+wait "$APP_PID" || EXIT_CODE=$?
 APP_PID=""
 if [ "$EXIT_CODE" -ne 0 ]; then
   echo "[linux-smoke] ERROR: desktop exited with non-zero code $EXIT_CODE on SIGTERM" >&2
