@@ -55,7 +55,15 @@ apply_expense_delta(csilk_db_pool_t* pool,
     if (db_tx_scope_begin(pool, scope_name, &scope) != 0) {
         return -1;
     }
-    if (balance_apply_delta_m(pool, asset_id, user_id, delta, source_type, expense_id, note) != 0) {
+    if (balance_apply_delta_m_fx_at_dec(pool,
+                                        asset_id,
+                                        user_id,
+                                        delta,
+                                        decimal_zero(),
+                                        event_date,
+                                        source_type,
+                                        expense_id,
+                                        note) != 0) {
         db_tx_scope_rollback(pool, &scope);
         return -1;
     }
@@ -194,6 +202,9 @@ ledger_reverse_position_fallback(csilk_db_pool_t* pool,
                                  const char*      tx_date,
                                  money_t*         out_position_delta)
 {
+    if (out_position_delta) {
+        *out_position_delta = money_zero(cur);
+    }
     int64_t pos_owner_id = user_id;
     bool    is_fifo = false;
     if (ledger_internal_resolve_asset_owner(
@@ -318,7 +329,7 @@ ledger_reverse_position_fallback(csilk_db_pool_t* pool,
         new_net = old_net;
     } else {
         csilk_json_free(pos);
-        return 0;
+        return -1;
     }
 
     money_t new_val;
@@ -430,14 +441,16 @@ ledger_reverse_tx(csilk_db_pool_t* pool, int64_t user_id, int64_t tx_id)
     }
 
     if (is_inv) {
-        if (is_fifo && (ltype == LEDGER_TX_BUY || ltype == LEDGER_TX_DRIP ||
-                        ltype == LEDGER_TX_STOCK_DIVIDEND)) {
-            tx_lots_delete_by_buy_tx(pool, pos_owner_id, tx_id);
+        if (is_fifo &&
+            (ltype == LEDGER_TX_BUY || ltype == LEDGER_TX_DRIP ||
+             ltype == LEDGER_TX_STOCK_DIVIDEND) &&
+            tx_lots_delete_by_buy_tx(pool, pos_owner_id, tx_id) != 0) {
+            goto fail_rollback;
         }
         if (ledger_rebuild_position_ex(pool, user_id, asset_id, NULL, tx_id) != 0) {
             /* 当被回滚的交易是后续事件的依据时（如删除支撑某次卖出的买入），
              * 检查点重放可能不一致；退回遗留的有界手工回滚以保持回归行为。 */
-            money_t fallback_delta;
+            money_t fallback_delta = money_zero(cur);
             if (ledger_reverse_position_fallback(pool,
                                                  user_id,
                                                  asset_id,
@@ -731,13 +744,14 @@ ledger_apply_transfer(csilk_db_pool_t* pool,
  * @return 0 成功；<0 失败（已回滚）
  */
 int
-ledger_reverse_transfer(csilk_db_pool_t* pool,
-                        int64_t          user_id,
-                        int64_t          from_asset_id,
-                        int64_t          to_asset_id,
-                        money_t          amount,
-                        int64_t          transfer_id,
-                        const char*      note)
+ledger_reverse_transfer_dated(csilk_db_pool_t* pool,
+                              int64_t          user_id,
+                              int64_t          from_asset_id,
+                              int64_t          to_asset_id,
+                              money_t          amount,
+                              int64_t          transfer_id,
+                              const char*      note,
+                              const char*      transfer_date)
 {
     return apply_transfer_deltas(pool,
                                  user_id,
@@ -749,6 +763,19 @@ ledger_reverse_transfer(csilk_db_pool_t* pool,
                                  "transfer_in_reversal",
                                  transfer_id,
                                  note,
-                                 NULL,
+                                 transfer_date,
                                  "mf_ledger_reverse_transfer");
+}
+
+int
+ledger_reverse_transfer(csilk_db_pool_t* pool,
+                        int64_t          user_id,
+                        int64_t          from_asset_id,
+                        int64_t          to_asset_id,
+                        money_t          amount,
+                        int64_t          transfer_id,
+                        const char*      note)
+{
+    return ledger_reverse_transfer_dated(
+        pool, user_id, from_asset_id, to_asset_id, amount, transfer_id, note, NULL);
 }

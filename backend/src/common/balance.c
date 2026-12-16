@@ -20,8 +20,14 @@ balance_register_hooks(const mf_balance_hooks_t* hooks)
         if (hooks->get_fx_to_cny_safe) {
             s_balance_hooks.get_fx_to_cny_safe = hooks->get_fx_to_cny_safe;
         }
+        if (hooks->get_fx_to_cny_dec) {
+            s_balance_hooks.get_fx_to_cny_dec = hooks->get_fx_to_cny_dec;
+        }
         if (hooks->get_fx_historical_or_latest) {
             s_balance_hooks.get_fx_historical_or_latest = hooks->get_fx_historical_or_latest;
+        }
+        if (hooks->get_fx_historical_or_latest_dec) {
+            s_balance_hooks.get_fx_historical_or_latest_dec = hooks->get_fx_historical_or_latest_dec;
         }
         if (hooks->calc_sell_position) {
             s_balance_hooks.calc_sell_position = hooks->calc_sell_position;
@@ -46,6 +52,30 @@ balance_register_hooks(const mf_balance_hooks_t* hooks)
 }
 
 #include "balance_internal.h"
+
+int
+balance_convert_money_fx_checked(csilk_db_pool_t* pool,
+                                 money_t          delta,
+                                 currency_t       asset_cur,
+                                 decimal_t        fx_rate_to_cny,
+                                 const char*      tx_date,
+                                 money_t*         out_delta)
+{
+    return balance_convert_money_fx_checked_impl(
+        pool, delta, asset_cur, fx_rate_to_cny, tx_date, out_delta);
+}
+
+int
+balance_convert_price_fx_checked(csilk_db_pool_t* pool,
+                                 price_t          price,
+                                 currency_t       asset_cur,
+                                 decimal_t        fx_rate_to_cny,
+                                 const char*      tx_date,
+                                 price_t*         out_price)
+{
+    return balance_convert_price_fx_checked_impl(
+        pool, price, asset_cur, fx_rate_to_cny, tx_date, out_price);
+}
 
 static bool
 balance_fx_double_to_dec(double r, decimal_t* out)
@@ -182,18 +212,8 @@ balance_apply_delta_m_impl(csilk_db_pool_t* pool,
         return -2;
     }
 
-    char asset_id_str[32], user_id_str[32];
-    snprintf(asset_id_str, sizeof(asset_id_str), "%lld", (long long)asset_id);
-    snprintf(user_id_str, sizeof(user_id_str), "%lld", (long long)user_id);
-
-    // 1. 查询资产归属与类型
-    const char*   params1[] = {asset_id_str, NULL};
-    csilk_json_t* row = csilk_db_query_param_json(
-        pool,
-        "SELECT a.current_value, a.currency, a.ledger_id, a.user_id, c.asset_type "
-        "FROM assets a JOIN categories c ON a.category_id = c.id "
-        "WHERE a.id=?",
-        params1);
+    // 1. 查询资产归属与类型（PG 下加 FOR UPDATE 行锁，并用 CAST AS TEXT 防科学计数法/浮点损失）
+    csilk_json_t* row = balance_query_asset_for_update(pool, asset_id, false);
     if (!row) {
         db_tx_scope_rollback(pool, &scope);
         return -2;
@@ -219,6 +239,7 @@ balance_apply_delta_m_impl(csilk_db_pool_t* pool,
     const char* asset_type = csilk_json_get_string(asset, "asset_type");
     const char* asset_cur_str = csilk_json_get_string(asset, "currency");
     currency_t  asset_cur = currency_from_str(asset_cur_str);
+    money_t     old_balance = db_get_money(asset, "current_value", asset_cur);
 
     /* Multi-currency normalization: convert delta to the asset's native currency if different */
     money_t target_delta;
@@ -239,55 +260,38 @@ balance_apply_delta_m_impl(csilk_db_pool_t* pool,
     }
     csilk_json_free(row);
 
-    // 3. 原子更新余额并读取变动后余额（RETURNING 合并两次查询为一次）
-    char signed_delta_str[64];
-    money_to_string(signed_delta, signed_delta_str, sizeof(signed_delta_str));
+    // 3. 在 C 层用定点数精确计算变动后余额并通过 typed API 落库（杜绝 SQLite 浮点加减与 double 强制转换）
+    money_t balance_after;
+    if (money_add(old_balance, signed_delta, &balance_after) != DECIMAL_OK) {
+        db_tx_scope_rollback(pool, &scope);
+        return -1;
+    }
 
-    const char*   params3[] = {signed_delta_str, asset_id_str, NULL};
-    csilk_json_t* res3 =
-        csilk_db_query_param_json(pool,
-                                  "UPDATE assets SET current_value = current_value + ?, "
-                                  "updated_at = CURRENT_TIMESTAMP WHERE id=? "
-                                  "RETURNING current_value",
-                                  params3);
-    if (!res3 || csilk_json_array_size(res3) == 0) {
-        if (res3) {
-            csilk_json_free(res3);
-        }
+    char signed_delta_str[64], balance_after_str[64];
+    money_to_string(signed_delta, signed_delta_str, sizeof(signed_delta_str));
+    money_to_string(balance_after, balance_after_str, sizeof(balance_after_str));
+
+    if (balance_update_current_value_typed(pool, asset_id, asset_owner_uid, balance_after_str) != 0) {
         CSILK_LOG_E("balance_apply_delta: failed to update balance asset_id=%lld",
                     (long long)asset_id);
         db_tx_scope_rollback(pool, &scope);
         return -2;
     }
-    money_t balance_after = db_get_money(csilk_json_array_get(res3, 0), "current_value", asset_cur);
-    csilk_json_free(res3);
 
-    // 5. 写审计日志
-    char balance_after_str[64], source_id_str[32];
-    money_to_string(balance_after, balance_after_str, sizeof(balance_after_str));
-    snprintf(source_id_str, sizeof(source_id_str), "%lld", (long long)source_id);
-
-    const char*   params5[] = {asset_id_str,
-                               user_id_str,
-                               signed_delta_str,
-                               balance_after_str,
-                               source_type,
-                               source_id_str,
-                             note ? note : "",
-                               NULL};
-    csilk_json_t* res5 = csilk_db_query_param_json(
-        pool,
-        "INSERT INTO asset_balance_logs (asset_id, user_id, delta, balance_after, "
-        "source_type, source_id, note) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?)",
-        params5);
-    if (!res5) {
+    // 5. 写审计日志（typed SQL）
+    if (balance_insert_audit_log_typed(pool,
+                                       asset_id,
+                                       user_id,
+                                       signed_delta_str,
+                                       balance_after_str,
+                                       source_type,
+                                       source_id,
+                                       note) != 0) {
         CSILK_LOG_E("balance_apply_delta: failed to insert audit log asset_id=%lld",
                     (long long)asset_id);
         db_tx_scope_rollback(pool, &scope);
         return -2;
     }
-    csilk_json_free(res5);
 
     if (db_tx_scope_commit(pool, &scope) != 0) {
         db_tx_scope_rollback(pool, &scope);
@@ -381,7 +385,9 @@ balance_apply_delta(csilk_db_pool_t* pool,
     }
 
     money_t delta_m;
-    money_from_double(delta, cur, &delta_m);
+    if (money_from_double(delta, cur, &delta_m) != DECIMAL_OK) {
+        return -1;
+    }
     return balance_apply_delta_m(pool, asset_id, user_id, delta_m, source_type, source_id, note);
 }
 
@@ -469,12 +475,7 @@ apply_position_fc_dated_dec(csilk_db_pool_t* pool,
     }
     char aid_str[32];
     snprintf(aid_str, sizeof(aid_str), "%lld", (long long)asset_id);
-    csilk_json_t* pos = csilk_db_query_param_json(
-        pool,
-        "SELECT a.quantity, a.cost_basis, a.net_value, a.current_value, a.currency, a.cost_method, "
-        "a.user_id, a.ledger_id, c.asset_type "
-        "FROM assets a JOIN categories c ON a.category_id=c.id WHERE a.id=?",
-        (const char*[]){aid_str, NULL});
+    csilk_json_t* pos = balance_query_asset_for_update(pool, asset_id, true);
     if (!pos || csilk_json_array_size(pos) == 0) {
         if (pos) {
             csilk_json_free(pos);
@@ -489,12 +490,10 @@ apply_position_fc_dated_dec(csilk_db_pool_t* pool,
         csilk_json_free(pos);
         return -1;
     }
-    char owner_uid_str[32];
-    snprintf(owner_uid_str, sizeof(owner_uid_str), "%lld", (long long)asset_owner_uid);
     const char* atype = csilk_json_get_string(pr, "asset_type");
     if (!is_investment_type(atype)) {
         csilk_json_free(pos);
-        return 0;
+        return -1;
     }
 
     const char* cur_str = csilk_json_get_string(pr, "currency");
@@ -521,9 +520,16 @@ apply_position_fc_dated_dec(csilk_db_pool_t* pool,
     price_t    new_net;
 
     if (strcmp(type, "buy") == 0) {
+        money_t eff_amt = amount;
+        if (money_is_zero(eff_amt) && decimal_is_positive(price.unit_price)) {
+            if (price_times_quantity(price, qty, &eff_amt) != DECIMAL_OK) {
+                csilk_json_free(pos);
+                return -1;
+            }
+        }
         money_t tmp;
         if (quantity_add(old_qty, qty, &new_qty) != DECIMAL_OK ||
-            money_add(old_cost, amount, &tmp) != DECIMAL_OK ||
+            money_add(old_cost, eff_amt, &tmp) != DECIMAL_OK ||
             money_add(tmp, fee, &new_cost) != DECIMAL_OK) {
             csilk_json_free(pos);
             CSILK_LOG_W("apply_position: buy arithmetic overflow asset_id=%lld",
@@ -625,16 +631,10 @@ apply_position_fc_dated_dec(csilk_db_pool_t* pool,
     money_to_string(new_cost, nc, sizeof(nc));
     price_to_string_fixed(new_net, 8, nv, sizeof(nv));
 
-    const char*   p[] = {nq, nc, nv, aid_str, owner_uid_str, NULL};
-    csilk_json_t* upd_res = csilk_db_query_param_json(
-        pool,
-        "UPDATE assets SET quantity=?, cost_basis=?, net_value=? WHERE id=? AND user_id=?",
-        p);
-    if (!upd_res) {
+    if (balance_update_position_typed(pool, asset_id, asset_owner_uid, nq, nc, nv) != 0) {
         csilk_json_free(pos);
         return -2;
     }
-    csilk_json_free(upd_res);
     csilk_json_free(pos);
     return 0;
 }
@@ -715,10 +715,12 @@ apply_position(csilk_db_pool_t* pool,
     price_t    price_p;
     quantity_t qty_q;
 
-    money_from_double(amount, cur, &amount_m);
-    money_from_double(fee, cur, &fee_m);
-    price_from_double(price, 8, cur, &price_p);
-    quantity_from_double(qty, 8, &qty_q);
+    if (money_from_double(amount, cur, &amount_m) != DECIMAL_OK ||
+        money_from_double(fee, cur, &fee_m) != DECIMAL_OK ||
+        price_from_double(price, 8, cur, &price_p) != DECIMAL_OK ||
+        quantity_from_double(qty, 8, &qty_q) != DECIMAL_OK) {
+        return -1;
+    }
 
     int rc = apply_position_fc(
         pool, asset_id, user_id, type, amount_m, fee_m, price_p, qty_q, 0.0, &delta_m);

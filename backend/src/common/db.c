@@ -629,6 +629,18 @@ db_tx_scope_commit(csilk_db_pool_t* pool, db_tx_scope_t* scope)
 {
     bool was_active = (pool != NULL && scope != NULL && scope->active);
     bool is_sp = was_active ? scope->is_savepoint : false;
+    if (was_active && !is_sp && g_is_postgres) {
+        csilk_json_t* probe = csilk_db_query_json(pool, "SELECT 1");
+        if (!probe) {
+            CSILK_LOG_E("db_tx_scope_commit: PostgreSQL transaction is aborted (25P02); "
+                        "forcing rollback");
+            (void)csilk_db_tx_scope_rollback(pool, scope);
+            pg_release_pinned_conn();
+            return -1;
+        }
+        csilk_json_free(probe);
+    }
+
     char sp_name[64] = {0};
     if (was_active && is_sp) {
         snprintf(sp_name, sizeof(sp_name), "%s", scope->name);

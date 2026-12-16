@@ -178,7 +178,10 @@ price_times_quantity(price_t p, quantity_t q, money_t* out)
     /* 舍入到计价币种的标准精度（如 CNY 2 位、BTC 8 位） */
     uint8_t   prec = currency_precision(p.currency);
     decimal_t rounded;
-    decimal_round(total_amt, (int32_t)prec, ROUND_HALF_UP, &rounded);
+    err = decimal_round(total_amt, (int32_t)prec, ROUND_HALF_UP, &rounded);
+    if (err != DECIMAL_OK) {
+        return err;
+    }
 
     out->amount = rounded;
     out->currency = p.currency;

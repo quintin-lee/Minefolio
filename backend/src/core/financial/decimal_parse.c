@@ -39,6 +39,7 @@ decimal_from_string(const char* str, decimal_t* out)
     unsigned __int128 integer_part = 0;
     unsigned __int128 frac_part = 0;
     int32_t           scale = 0;
+    int32_t           exp_offset = 0;
     bool              has_dot = false;
     bool              has_digits = false;
     bool              last_was_comma = false;
@@ -75,6 +76,32 @@ decimal_from_string(const char* str, decimal_t* out)
                 return DECIMAL_ERR_PARSE;
             }
             last_was_comma = true;
+        } else if (ch == 'e' || ch == 'E') {
+            if (!has_digits || last_was_comma) {
+                *out = decimal_zero();
+                return DECIMAL_ERR_PARSE;
+            }
+            str++;
+            int exp_sign = 1;
+            if (*str == '-') {
+                exp_sign = -1;
+                str++;
+            } else if (*str == '+') {
+                str++;
+            }
+            if (*str < '0' || *str > '9') {
+                *out = decimal_zero();
+                return DECIMAL_ERR_PARSE;
+            }
+            int32_t exp_val = 0;
+            while (*str >= '0' && *str <= '9') {
+                if (exp_val < 100000) {
+                    exp_val = exp_val * 10 + (*str - '0');
+                }
+                str++;
+            }
+            exp_offset = exp_sign * exp_val;
+            break;
         } else if (isspace(ch)) {
             break;
         } else {
@@ -97,22 +124,67 @@ decimal_from_string(const char* str, decimal_t* out)
     u256_t scaled = u128_mul_u128(integer_part, pow10_u128(scale));
     scaled = u256_add(scaled, u256_from_u128(frac_part));
     if (scaled.hi != 0) {
+        *out = decimal_zero();
         return DECIMAL_ERR_OVERFLOW;
+    }
+
+    int32_t eff_scale = scale - exp_offset;
+    if (scaled.lo == 0) {
+        out->mantissa = 0;
+        if (eff_scale < 0) {
+            out->scale = 0;
+        } else if (eff_scale > DECIMAL_MAX_SCALE) {
+            out->scale = DECIMAL_MAX_SCALE;
+        } else {
+            out->scale = eff_scale;
+        }
+        return DECIMAL_OK;
+    }
+
+    if (eff_scale < 0) {
+        int32_t shift = -eff_scale;
+        if (shift > 38) {
+            *out = decimal_zero();
+            return DECIMAL_ERR_OVERFLOW;
+        }
+        u256_t p = u128_mul_u128(scaled.lo, pow10_u128(shift));
+        if (p.hi != 0) {
+            *out = decimal_zero();
+            return DECIMAL_ERR_OVERFLOW;
+        }
+        scaled.lo = p.lo;
+        eff_scale = 0;
+    } else if (eff_scale > DECIMAL_MAX_SCALE) {
+        int32_t drop = eff_scale - DECIMAL_MAX_SCALE;
+        if (drop > 38) {
+            scaled.lo = 0;
+        } else {
+            unsigned __int128 div = pow10_u128(drop);
+            unsigned __int128 q = scaled.lo / div;
+            unsigned __int128 rem = scaled.lo % div;
+            if (rem >= div / 2) {
+                q++;
+            }
+            scaled.lo = q;
+        }
+        eff_scale = DECIMAL_MAX_SCALE;
     }
 
     if (sign < 0) {
         if (scaled.lo > ((unsigned __int128)1 << 127)) {
+            *out = decimal_zero();
             return DECIMAL_ERR_OVERFLOW;
         }
         out->mantissa = (__int128_t)(-(unsigned __int128)scaled.lo);
     } else {
         if (scaled.lo > (((unsigned __int128)1 << 127) - 1)) {
+            *out = decimal_zero();
             return DECIMAL_ERR_OVERFLOW;
         }
         out->mantissa = (__int128_t)scaled.lo;
     }
 
-    out->scale = scale;
+    out->scale = eff_scale;
     return DECIMAL_OK;
 }
 
@@ -211,9 +283,16 @@ decimal_to_string_fixed(decimal_t d, int32_t target_scale, char* buf, size_t buf
         target_scale = DECIMAL_MAX_SCALE;
     }
 
+    if (d.scale < 0 || d.scale > DECIMAL_MAX_SCALE) {
+        return snprintf(buf, buf_size, "0");
+    }
+
     decimal_t rounded = d;
     if (d.scale > target_scale) {
-        decimal_round(d, target_scale, ROUND_HALF_UP, &rounded);
+        if (decimal_round(d, target_scale, ROUND_HALF_UP, &rounded) != DECIMAL_OK ||
+            rounded.scale < 0 || rounded.scale > DECIMAL_MAX_SCALE) {
+            return snprintf(buf, buf_size, "0");
+        }
     }
 
     bool              is_neg = (rounded.mantissa < 0);

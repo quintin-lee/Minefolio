@@ -1,5 +1,6 @@
 #include "core/financial/amortization.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static bool
@@ -524,13 +525,18 @@ mf_amort_calc_period(const mf_amort_params_t* params,
         sub.principal = current_remaining_principal;
         sub.total_periods = remaining_periods;
         /* 固定费率分期若按原总本金收每期费率，仍沿用原 params->principal 计算手续费 */
-        mf_amort_period_t rows[MF_AMORT_MAX_PERIODS];
-        size_t            cnt = 0;
+        mf_amort_period_t* rows = calloc(MF_AMORT_MAX_PERIODS, sizeof(*rows));
+        if (!rows) {
+            return -1;
+        }
+        size_t cnt = 0;
         if (mf_amort_generate_schedule(&sub, rows, MF_AMORT_MAX_PERIODS, &cnt, NULL) != 0 ||
             cnt == 0) {
+            free(rows);
             return -1;
         }
         *out_period = rows[0];
+        free(rows);
         out_period->period_no = period_no;
         if (params->method == MF_AMORT_FIXED_FEE_INSTALLMENT) {
             decimal_t rate_dec = decimal_zero();
@@ -561,12 +567,17 @@ mf_amort_calc_period(const mf_amort_params_t* params,
     if (period_no > params->total_periods || params->total_periods > MF_AMORT_MAX_PERIODS) {
         return -1;
     }
-    mf_amort_period_t rows[MF_AMORT_MAX_PERIODS];
-    size_t            cnt = 0;
+    mf_amort_period_t* rows = calloc(MF_AMORT_MAX_PERIODS, sizeof(*rows));
+    if (!rows) {
+        return -1;
+    }
+    size_t cnt = 0;
     if (mf_amort_generate_schedule(params, rows, MF_AMORT_MAX_PERIODS, &cnt, NULL) != 0 ||
         (size_t)period_no > cnt) {
+        free(rows);
         return -1;
     }
     *out_period = rows[period_no - 1];
+    free(rows);
     return 0;
 }

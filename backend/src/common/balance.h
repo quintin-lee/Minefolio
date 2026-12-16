@@ -145,6 +145,26 @@ price_t balance_convert_price_fx_at(csilk_db_pool_t* pool,
 price_t balance_convert_price_fx(price_t price, currency_t asset_cur, double fx_rate_to_cny);
 
 /**
+ * @brief 将金额严格按历史或指定汇率折算为目标资产本币（失败返回 -1，绝不 1:1 放行）
+ */
+int balance_convert_money_fx_checked(csilk_db_pool_t* pool,
+                                     money_t          delta,
+                                     currency_t       asset_cur,
+                                     decimal_t        fx_rate_to_cny,
+                                     const char*      tx_date,
+                                     money_t*         out_delta);
+
+/**
+ * @brief 将单价严格按历史或指定汇率折算为目标资产本币（失败返回 -1）
+ */
+int balance_convert_price_fx_checked(csilk_db_pool_t* pool,
+                                     price_t          price,
+                                     currency_t       asset_cur,
+                                     decimal_t        fx_rate_to_cny,
+                                     const char*      tx_date,
+                                     price_t*         out_price);
+
+/**
  * @brief 对资产余额应用高精度金额增减变动，并同步写入资产流水审计日志
  *
  * @param[in] pool 数据库连接池指针

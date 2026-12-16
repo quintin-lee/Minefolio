@@ -18,16 +18,11 @@ tx_lot_create(csilk_db_pool_t* pool,
         return -1;
     }
 
-    char uid_str[32], ast_str[32], tx_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(ast_str, sizeof(ast_str), "%lld", (long long)asset_id);
-    snprintf(tx_str, sizeof(tx_str), "%lld", (long long)buy_tx_id);
-
     char qty_str[64] = "0.00000000";
     quantity_to_string_fixed(qty, 8, qty_str, sizeof(qty_str));
 
-    char cpu_str[64] = "0.00";
-    price_to_string(cost_per_unit, cpu_str, sizeof(cpu_str));
+    char cpu_str[64] = "0.00000000";
+    price_to_string_fixed(cost_per_unit, 8, cpu_str, sizeof(cpu_str));
 
     char fee_str[64] = "0.00";
     money_to_string(fee, fee_str, sizeof(fee_str));
@@ -38,10 +33,19 @@ tx_lot_create(csilk_db_pool_t* pool,
         "cost_per_unit, fee_allocated, status) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open') RETURNING id";
 
-    const char* params[] = {
-        uid_str, ast_str, tx_str, buy_date, qty_str, qty_str, cpu_str, fee_str, NULL};
+    const csilk_db_param_t params[] = {
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = asset_id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = buy_tx_id},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = buy_date},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = qty_str},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = qty_str},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = cpu_str},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = fee_str},
+        csilk_db_params_end(),
+    };
 
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, params);
+    csilk_json_t* res = csilk_db_query_param_json_typed(pool, sql, params);
     int64_t       id = -1;
     if (res && csilk_json_array_size(res) > 0) {
         id = db_get_int(csilk_json_array_get(res, 0), "id");
@@ -62,22 +66,31 @@ tx_lots_get_open(csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id)
         return NULL;
     }
 
-    char uid_str[32], ast_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(ast_str, sizeof(ast_str), "%lld", (long long)asset_id);
-
     const char* sql =
-        "SELECT id, user_id, asset_id, buy_tx_id, buy_date, "
-        "CAST(original_quantity AS TEXT) AS original_quantity, "
-        "CAST(remaining_quantity AS TEXT) AS remaining_quantity, "
-        "CAST(cost_per_unit AS TEXT) AS cost_per_unit, "
-        "CAST(fee_allocated AS TEXT) AS fee_allocated, status "
-        "FROM transaction_lots "
-        "WHERE user_id=? AND asset_id=? AND status='open' "
-        "ORDER BY buy_date ASC, id ASC";
+        db_is_postgres()
+            ? "SELECT id, user_id, asset_id, buy_tx_id, buy_date, "
+              "CAST(original_quantity AS TEXT) AS original_quantity, "
+              "CAST(remaining_quantity AS TEXT) AS remaining_quantity, "
+              "CAST(cost_per_unit AS TEXT) AS cost_per_unit, "
+              "CAST(fee_allocated AS TEXT) AS fee_allocated, status "
+              "FROM transaction_lots "
+              "WHERE user_id=? AND asset_id=? AND status='open' "
+              "ORDER BY buy_date ASC, id ASC FOR UPDATE"
+            : "SELECT id, user_id, asset_id, buy_tx_id, buy_date, "
+              "CAST(original_quantity AS TEXT) AS original_quantity, "
+              "CAST(remaining_quantity AS TEXT) AS remaining_quantity, "
+              "CAST(cost_per_unit AS TEXT) AS cost_per_unit, "
+              "CAST(fee_allocated AS TEXT) AS fee_allocated, status "
+              "FROM transaction_lots "
+              "WHERE user_id=? AND asset_id=? AND status='open' "
+              "ORDER BY buy_date ASC, id ASC";
 
-    const char* params[] = {uid_str, ast_str, NULL};
-    return csilk_db_query_param_json(pool, sql, params);
+    const csilk_db_param_t params[] = {
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = asset_id},
+        csilk_db_params_end(),
+    };
+    return csilk_db_query_param_json_typed(pool, sql, params);
 }
 
 int
@@ -97,16 +110,17 @@ tx_lot_deduct(csilk_db_pool_t* pool,
     quantity_to_string_fixed(new_remaining_qty, 8, rem_qty_str, sizeof(rem_qty_str));
 
     const char* status_str = is_closed ? "closed" : "open";
-    char        lot_id_str[32];
-    snprintf(lot_id_str, sizeof(lot_id_str), "%lld", (long long)lot_id);
-    char uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-
     const char* sql = "UPDATE transaction_lots SET remaining_quantity=?, status=? WHERE id=? AND "
                       "user_id=? RETURNING id";
-    const char* params[] = {rem_qty_str, status_str, lot_id_str, uid_str, NULL};
+    const csilk_db_param_t params[] = {
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = rem_qty_str},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = status_str},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = lot_id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
+        csilk_db_params_end(),
+    };
 
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, params);
+    csilk_json_t* res = csilk_db_query_param_json_typed(pool, sql, params);
     if (!res) {
         return -1;
     }
@@ -175,8 +189,6 @@ tx_lots_scale_by_asset(csilk_db_pool_t* pool,
         return -1;
     }
     size_t n = csilk_json_array_size(lots);
-    char   uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
 
     for (size_t i = 0; i < n; i++) {
         const csilk_json_t* lot_obj = csilk_json_array_get(lots, i);
@@ -209,14 +221,20 @@ tx_lots_scale_by_asset(csilk_db_pool_t* pool,
             }
         }
 
-        char orig_str[64], rem_str[64], cpu_str[64], lid_str[32];
+        char orig_str[64], rem_str[64], cpu_str[64];
         decimal_to_string_fixed(new_orig, 8, orig_str, sizeof(orig_str));
         decimal_to_string_fixed(new_rem, 8, rem_str, sizeof(rem_str));
         decimal_to_string_fixed(new_cpu, 8, cpu_str, sizeof(cpu_str));
-        snprintf(lid_str, sizeof(lid_str), "%lld", (long long)lot_id);
 
-        const char*   params[] = {orig_str, rem_str, cpu_str, lid_str, uid_str, NULL};
-        csilk_json_t* upd = csilk_db_query_param_json(
+        const csilk_db_param_t params[] = {
+            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = orig_str},
+            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = rem_str},
+            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = cpu_str},
+            {.kind = CSILK_DB_PARAM_INT64, .int64_val = lot_id},
+            {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
+            csilk_db_params_end(),
+        };
+        csilk_json_t* upd = csilk_db_query_param_json_typed(
             pool,
             "UPDATE transaction_lots SET original_quantity=?, remaining_quantity=?, "
             "cost_per_unit=? WHERE id=? AND user_id=? RETURNING id",

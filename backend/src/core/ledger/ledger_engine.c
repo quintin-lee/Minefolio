@@ -41,24 +41,25 @@
  * @param out_is_fifo     输出是否为 FIFO 成本法（可选）
  * @return 0 成功；<0 资产不存在、无权限或参数非法
  */
-int
-ledger_internal_resolve_asset_owner(csilk_db_pool_t* pool,
-                                    int64_t          asset_id,
-                                    int64_t          caller_user_id,
-                                    bool             require_write,
-                                    int64_t*         out_owner_id,
-                                    bool*            out_is_fifo)
+static int
+ledger_resolve_asset_meta(csilk_db_pool_t* pool,
+                          int64_t          asset_id,
+                          int64_t          caller_user_id,
+                          bool             require_write,
+                          int64_t*         out_owner_id,
+                          bool*            out_is_fifo,
+                          currency_t*      out_currency)
 {
     if (!pool || asset_id <= 0 || caller_user_id <= 0) {
         return -1;
     }
-    char ast_str[32];
-    snprintf(ast_str, sizeof(ast_str), "%lld", (long long)asset_id);
+    const csilk_db_param_t params[] = {
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = asset_id},
+        csilk_db_params_end(),
+    };
 
-    csilk_json_t* rows =
-        csilk_db_query_param_json(pool,
-                                  "SELECT user_id, ledger_id, cost_method FROM assets WHERE id=?",
-                                  (const char*[]){ast_str, NULL});
+    csilk_json_t* rows = csilk_db_query_param_json_typed(
+        pool, "SELECT user_id, ledger_id, cost_method, currency FROM assets WHERE id=?", params);
     if (!rows || csilk_json_array_size(rows) == 0) {
         if (rows) {
             csilk_json_free(rows);
@@ -70,6 +71,7 @@ ledger_internal_resolve_asset_owner(csilk_db_pool_t* pool,
     int64_t             ledger_id = db_get_int(r, "ledger_id");
     const char*         cm = csilk_json_get_string(r, "cost_method");
     bool                is_fifo = (cm && strcmp(cm, "fifo") == 0);
+    currency_t          asset_cur = currency_from_str(csilk_json_get_string(r, "currency"));
     csilk_json_free(rows);
 
     if (owner_id != caller_user_id) {
@@ -92,7 +94,22 @@ ledger_internal_resolve_asset_owner(csilk_db_pool_t* pool,
     if (out_is_fifo) {
         *out_is_fifo = is_fifo;
     }
+    if (out_currency) {
+        *out_currency = asset_cur;
+    }
     return 0;
+}
+
+int
+ledger_internal_resolve_asset_owner(csilk_db_pool_t* pool,
+                                    int64_t          asset_id,
+                                    int64_t          caller_user_id,
+                                    bool             require_write,
+                                    int64_t*         out_owner_id,
+                                    bool*            out_is_fifo)
+{
+    return ledger_resolve_asset_meta(
+        pool, asset_id, caller_user_id, require_write, out_owner_id, out_is_fifo, NULL);
 }
 
 /**
@@ -300,6 +317,41 @@ ledger_internal_invalidate_asset_snapshot_safe(csilk_db_pool_t* pool,
  * @param tx   交易描述符（输入输出，id 可能被回填或重置）
  * @return 0 成功；<0 任一步失败（已整体回滚）
  */
+static bool
+ledger_has_newer_position_tx(csilk_db_pool_t* pool,
+                             int64_t          asset_id,
+                             const char*      tx_date,
+                             int64_t          tx_id)
+{
+    if (!pool || asset_id <= 0 || !tx_date || !tx_date[0]) {
+        return false;
+    }
+    const csilk_db_param_t params[] = {
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = asset_id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = tx_id},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = tx_date},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = tx_date},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = tx_id},
+        csilk_db_params_end(),
+    };
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
+        "SELECT 1 FROM transactions "
+        "WHERE asset_id = ? "
+        "AND transaction_type IN ('buy', 'sell', 'split', 'reverse_split', 'stock_dividend', "
+        "'drip') "
+        "AND id != ? "
+        "AND (transaction_date > ? OR (transaction_date = ? AND id > ?)) "
+        "LIMIT 1",
+        params);
+    if (!res) {
+        return false;
+    }
+    bool found = csilk_json_array_size(res) > 0;
+    csilk_json_free(res);
+    return found;
+}
+
 int
 ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
 {
@@ -361,7 +413,22 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
      * 带引号的 'datetime('now')' 会被当成普通字符串存储，故在 C 侧格式化。 */
     char now_fallback[32];
     ledger_internal_format_now_timestamp(now_fallback, sizeof(now_fallback));
-    const char* effective_date = tx->tx_date ? tx->tx_date : now_fallback;
+    const char* effective_date = (tx->tx_date && tx->tx_date[0]) ? tx->tx_date : now_fallback;
+
+    /* 写前鉴权：防止无写权限调用方在交易插入后触发快照失效或审计越权 */
+    int64_t    asset_owner_id = tx->user_id;
+    bool       asset_is_fifo = false;
+    currency_t asset_cur = tx->amount.currency;
+    if (ledger_resolve_asset_meta(
+            pool, tx->asset_id, tx->user_id, true, &asset_owner_id, &asset_is_fifo, &asset_cur) !=
+        0) {
+        goto fail_rollback;
+    }
+    if (tx->linked_asset_id > 0 &&
+        ledger_internal_resolve_asset_owner(
+            pool, tx->linked_asset_id, tx->user_id, true, NULL, NULL) != 0) {
+        goto fail_rollback;
+    }
 
     /* 历史汇率：把业务时点的 CNY 汇率 stamp 到交易行，并在后续所有余额/持仓
      * 换算中复用同一汇率，确保跨币种交易不会随今日牌价漂移。 */
@@ -410,63 +477,80 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
 
     // 2. 持仓变更（投资类交易与公司行动）
     bool    is_investment_tx = ledger_tx_type_is_position_event(tx->type);
+    bool    used_chronological_rebuild = false;
     money_t pos_delta = money_zero(tx->amount.currency);
 
     if (is_investment_tx) {
-        int pos_rc = apply_position_fc_dated_dec(pool,
-                                                 tx->asset_id,
-                                                 tx->user_id,
-                                                 tx_type_str,
-                                                 tx->amount,
-                                                 tx->fee,
-                                                 tx->price,
-                                                 tx->quantity,
-                                                 fx_dec,
-                                                 effective_date,
-                                                 tx->id,
-                                                 &pos_delta);
-        if (pos_rc < 0) {
-            goto fail_rollback;
-        }
+        if (ledger_has_newer_position_tx(pool, tx->asset_id, effective_date, tx->id)) {
+            if (ledger_internal_invalidate_asset_snapshot_safe(
+                    pool, tx->user_id, tx->asset_id, effective_date) != 0 ||
+                ledger_rebuild_position_ex(pool, tx->user_id, tx->asset_id, NULL, 0) != 0) {
+                goto fail_rollback;
+            }
+            used_chronological_rebuild = true;
+        } else {
+            int pos_rc = apply_position_fc_dated_dec(pool,
+                                                     tx->asset_id,
+                                                     tx->user_id,
+                                                     tx_type_str,
+                                                     tx->amount,
+                                                     tx->fee,
+                                                     tx->price,
+                                                     tx->quantity,
+                                                     fx_dec,
+                                                     effective_date,
+                                                     tx->id,
+                                                     &pos_delta);
+            if (pos_rc < 0) {
+                goto fail_rollback;
+            }
 
-        // FIFO 资产批次同步：买入/DRIP 建仓，送股建零成本仓，拆股/合股按比例缩放未平仓批次
-        int64_t pos_owner_id = tx->user_id;
-        bool    is_fifo = false;
-        if (ledger_internal_resolve_asset_owner(
-                pool, tx->asset_id, tx->user_id, true, &pos_owner_id, &is_fifo) == 0 &&
-            is_fifo) {
-            if (tx->type == LEDGER_TX_BUY || tx->type == LEDGER_TX_DRIP) {
-                int64_t lot_id = ledger_internal_create_buy_lot(pool,
-                                                                pos_owner_id,
-                                                                tx->asset_id,
-                                                                tx->id,
-                                                                effective_date,
-                                                                tx->amount,
-                                                                tx->price,
-                                                                tx->quantity,
-                                                                tx->fee);
-                if (lot_id <= 0) {
+            // FIFO 资产批次同步：买入/DRIP 按资产本币折算后建仓，送股建零成本仓，拆合股缩放未平仓批次
+            if (asset_is_fifo) {
+                money_t lot_amt = tx->amount;
+                money_t lot_fee = tx->fee;
+                price_t lot_price = tx->price;
+                if (balance_convert_money_fx_checked(
+                        pool, lot_amt, asset_cur, fx_dec, effective_date, &lot_amt) != 0 ||
+                    balance_convert_money_fx_checked(
+                        pool, lot_fee, asset_cur, fx_dec, effective_date, &lot_fee) != 0 ||
+                    balance_convert_price_fx_checked(
+                        pool, lot_price, asset_cur, fx_dec, effective_date, &lot_price) != 0) {
                     goto fail_rollback;
                 }
-            } else if (tx->type == LEDGER_TX_STOCK_DIVIDEND) {
-                int64_t lot_id = tx_lot_create(pool,
-                                               pos_owner_id,
+                if (tx->type == LEDGER_TX_BUY || tx->type == LEDGER_TX_DRIP) {
+                    int64_t lot_id = ledger_internal_create_buy_lot(pool,
+                                                                    asset_owner_id,
+                                                                    tx->asset_id,
+                                                                    tx->id,
+                                                                    effective_date,
+                                                                    lot_amt,
+                                                                    lot_price,
+                                                                    tx->quantity,
+                                                                    lot_fee);
+                    if (lot_id <= 0) {
+                        goto fail_rollback;
+                    }
+                } else if (tx->type == LEDGER_TX_STOCK_DIVIDEND) {
+                    int64_t lot_id = tx_lot_create(pool,
+                                                   asset_owner_id,
+                                                   tx->asset_id,
+                                                   tx->id,
+                                                   effective_date,
+                                                   tx->quantity,
+                                                   price_zero(asset_cur),
+                                                   money_zero(asset_cur));
+                    if (lot_id <= 0) {
+                        goto fail_rollback;
+                    }
+                } else if (tx->type == LEDGER_TX_SPLIT || tx->type == LEDGER_TX_REVERSE_SPLIT) {
+                    if (tx_lots_scale_by_asset(pool,
+                                               asset_owner_id,
                                                tx->asset_id,
-                                               tx->id,
-                                               effective_date,
-                                               tx->quantity,
-                                               price_zero(tx->amount.currency),
-                                               money_zero(tx->amount.currency));
-                if (lot_id <= 0) {
-                    goto fail_rollback;
-                }
-            } else if (tx->type == LEDGER_TX_SPLIT || tx->type == LEDGER_TX_REVERSE_SPLIT) {
-                if (tx_lots_scale_by_asset(pool,
-                                           pos_owner_id,
-                                           tx->asset_id,
-                                           tx->quantity.units,
-                                           tx->type == LEDGER_TX_REVERSE_SPLIT) != 0) {
-                    goto fail_rollback;
+                                               tx->quantity.units,
+                                               tx->type == LEDGER_TX_REVERSE_SPLIT) != 0) {
+                        goto fail_rollback;
+                    }
                 }
             }
         }
@@ -491,15 +575,16 @@ ledger_apply_tx(csilk_db_pool_t* pool, ledger_tx_t* tx)
 
     // 4. 标的资产余额变动
     if (is_investment_tx) {
-        if (!money_is_zero(pos_delta) && balance_apply_delta_m_fx_at_dec(pool,
-                                                                          tx->asset_id,
-                                                                          tx->user_id,
-                                                                          pos_delta,
-                                                                          fx_dec,
-                                                                          effective_date,
-                                                                          "transaction",
-                                                                          tx->id,
-                                                                          tx->note) != 0) {
+        if (!used_chronological_rebuild && !money_is_zero(pos_delta) &&
+            balance_apply_delta_m_fx_at_dec(pool,
+                                            tx->asset_id,
+                                            tx->user_id,
+                                            pos_delta,
+                                            fx_dec,
+                                            effective_date,
+                                            "transaction",
+                                            tx->id,
+                                            tx->note) != 0) {
             goto fail_rollback;
         }
     } else if (tx->type == LEDGER_TX_FEE && tx->linked_asset_id > 0) {

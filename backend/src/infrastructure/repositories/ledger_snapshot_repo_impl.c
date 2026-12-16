@@ -49,10 +49,12 @@ ledger_snapshot_get_latest(csilk_db_pool_t* pool,
             params);
     }
 
-    if (!res || csilk_json_array_size(res) == 0) {
-        if (res) {
-            csilk_json_free(res);
-        }
+    if (!res) {
+        *out_snapshot = NULL;
+        return -1;
+    }
+    if (csilk_json_array_size(res) == 0) {
+        csilk_json_free(res);
         *out_snapshot = NULL;
         return 0;
     }
@@ -92,7 +94,7 @@ ledger_snapshot_save(csilk_db_pool_t*               pool,
     if (pos) {
         quantity_to_string_fixed(pos->quantity, 8, qty_str, sizeof(qty_str));
         money_to_string(pos->cost_basis, cost_str, sizeof(cost_str));
-        price_to_string(pos->net_value, nv_str, sizeof(nv_str));
+        price_to_string_fixed(pos->net_value, 8, nv_str, sizeof(nv_str));
         money_to_string(pos->current_value, cv_str, sizeof(cv_str));
         money_to_string(pos->realized_pnl, rpnl_str, sizeof(rpnl_str));
     }

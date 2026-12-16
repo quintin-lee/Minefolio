@@ -9,6 +9,7 @@
  */
 
 #include "csilk/drivers/db.h"
+#include "csilk/core/log.h"
 #include "core/financial/currency.h"
 #include "core/financial/decimal.h"
 #include "core/financial/money.h"
@@ -280,6 +281,9 @@ db_get_decimal(const csilk_json_t* obj, const char* key)
         decimal_t d;
         if (decimal_from_string(s, &d) == DECIMAL_OK) {
             return d;
+        }
+        if (s[0] != '\0') {
+            CSILK_LOG_W("db_get_decimal: failed to parse key='%s' value='%s'", key ? key : "", s);
         }
         return decimal_zero();
     }

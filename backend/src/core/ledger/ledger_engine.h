@@ -205,6 +205,18 @@ int ledger_apply_transfer(csilk_db_pool_t* pool,
                           const char*      note);
 
 /**
+ * @brief 按指定业务日期逆向回滚资产间调拨转账事件，并使双方历史快照失效
+ */
+int ledger_reverse_transfer_dated(csilk_db_pool_t* pool,
+                                  int64_t          user_id,
+                                  int64_t          from_asset_id,
+                                  int64_t          to_asset_id,
+                                  money_t          amount,
+                                  int64_t          transfer_id,
+                                  const char*      note,
+                                  const char*      transfer_date);
+
+/**
  * @brief 逆向回滚资产间调拨转账事件
  */
 int ledger_reverse_transfer(csilk_db_pool_t* pool,

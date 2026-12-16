@@ -43,19 +43,21 @@ resolve_currency_to_cny_dec_strict(csilk_db_pool_t* pool,
 
         decimal_t hist_dec = decimal_zero();
         if (hooks.get_fx_historical_or_latest_dec != NULL) {
-            (void)hooks.get_fx_historical_or_latest_dec(pool, cur, tx_date, &hist_dec);
+            if (hooks.get_fx_historical_or_latest_dec(pool, cur, tx_date, &hist_dec) == 0 &&
+                decimal_is_positive(hist_dec)) {
+                *out_rate = hist_dec;
+                return true;
+            }
+            return false;
         } else if (hooks.get_fx_historical_or_latest != NULL) {
             double hist = hooks.get_fx_historical_or_latest(pool, cur, tx_date);
-            if (isfinite(hist) && hist > 0.0) {
-                decimal_from_double(hist, 8, &hist_dec);
+            if (isfinite(hist) && hist > 0.0 &&
+                decimal_from_double(hist, 8, &hist_dec) == DECIMAL_OK &&
+                (has_safe || decimal_cmp(hist_dec, decimal_one()) != 0) &&
+                decimal_is_positive(hist_dec)) {
+                *out_rate = hist_dec;
+                return true;
             }
-        }
-
-        if ((has_safe ||
-             (decimal_is_positive(hist_dec) && decimal_cmp(hist_dec, decimal_one()) != 0)) &&
-            decimal_is_positive(hist_dec)) {
-            *out_rate = hist_dec;
-            return true;
         }
         return false;
     }
@@ -84,12 +86,12 @@ resolve_currency_to_cny_dec_strict(csilk_db_pool_t* pool,
  * 当源/目标汇率缺失或 <= 0、或定点运算溢出时严格返回 -1，不再静默按 1:1 放行或篡改币种标签。
  */
 static int
-balance_convert_money_fx_checked(csilk_db_pool_t* pool,
-                                 money_t          delta,
-                                 currency_t       asset_cur,
-                                 decimal_t        fx_rate_to_cny,
-                                 const char*      tx_date,
-                                 money_t*         out_delta)
+balance_convert_money_fx_checked_impl(csilk_db_pool_t* pool,
+                                      money_t          delta,
+                                      currency_t       asset_cur,
+                                      decimal_t        fx_rate_to_cny,
+                                      const char*      tx_date,
+                                      money_t*         out_delta)
 {
     if (!out_delta) {
         return -1;
@@ -126,12 +128,12 @@ balance_convert_money_fx_checked(csilk_db_pool_t* pool,
 }
 
 static int
-balance_convert_price_fx_checked(csilk_db_pool_t* pool,
-                                 price_t          price,
-                                 currency_t       asset_cur,
-                                 decimal_t        fx_rate_to_cny,
-                                 const char*      tx_date,
-                                 price_t*         out_price)
+balance_convert_price_fx_checked_impl(csilk_db_pool_t* pool,
+                                      price_t          price,
+                                      currency_t       asset_cur,
+                                      decimal_t        fx_rate_to_cny,
+                                      const char*      tx_date,
+                                      price_t*         out_price)
 {
     if (!out_price) {
         return -1;
@@ -162,6 +164,114 @@ balance_convert_price_fx_checked(csilk_db_pool_t* pool,
     }
     *out_price = price_from_decimal(rounded, asset_cur);
     return 0;
+}
+
+static csilk_json_t*
+balance_query_asset_for_update(csilk_db_pool_t* pool, int64_t asset_id, bool include_pos)
+{
+    const char* sql =
+        include_pos
+            ? (db_is_postgres()
+                   ? "SELECT CAST(a.quantity AS TEXT) AS quantity, "
+                     "CAST(a.cost_basis AS TEXT) AS cost_basis, "
+                     "CAST(a.net_value AS TEXT) AS net_value, "
+                     "CAST(a.current_value AS TEXT) AS current_value, "
+                     "a.currency, a.cost_method, a.user_id, a.ledger_id, c.asset_type "
+                     "FROM assets a JOIN categories c ON a.category_id=c.id WHERE a.id=? "
+                     "FOR UPDATE OF a"
+                   : "SELECT CAST(a.quantity AS TEXT) AS quantity, "
+                     "CAST(a.cost_basis AS TEXT) AS cost_basis, "
+                     "CAST(a.net_value AS TEXT) AS net_value, "
+                     "CAST(a.current_value AS TEXT) AS current_value, "
+                     "a.currency, a.cost_method, a.user_id, a.ledger_id, c.asset_type "
+                     "FROM assets a JOIN categories c ON a.category_id=c.id WHERE a.id=?")
+            : (db_is_postgres()
+                   ? "SELECT CAST(a.current_value AS TEXT) AS current_value, "
+                     "a.currency, a.ledger_id, a.user_id, c.asset_type "
+                     "FROM assets a JOIN categories c ON a.category_id = c.id WHERE a.id=? "
+                     "FOR UPDATE OF a"
+                   : "SELECT CAST(a.current_value AS TEXT) AS current_value, "
+                     "a.currency, a.ledger_id, a.user_id, c.asset_type "
+                     "FROM assets a JOIN categories c ON a.category_id = c.id WHERE a.id=?");
+    const csilk_db_param_t params[] = {
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = asset_id},
+        csilk_db_params_end(),
+    };
+    return csilk_db_query_param_json_typed(pool, sql, params);
+}
+
+static int
+balance_update_current_value_typed(csilk_db_pool_t* pool,
+                                   int64_t          asset_id,
+                                   int64_t          owner_uid,
+                                   const char*      balance_after_str)
+{
+    const csilk_db_param_t params[] = {
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = balance_after_str},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = asset_id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = owner_uid},
+        csilk_db_params_end(),
+    };
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
+        "UPDATE assets SET current_value = ?, updated_at = CURRENT_TIMESTAMP "
+        "WHERE id = ? AND user_id = ? RETURNING id",
+        params);
+    if (!res) {
+        return -1;
+    }
+    int ok = csilk_json_array_size(res) > 0 ? 0 : -1;
+    csilk_json_free(res);
+    return ok;
+}
+
+static int
+balance_insert_audit_log_typed(csilk_db_pool_t* pool,
+                               int64_t          asset_id,
+                               int64_t          user_id,
+                               const char*      signed_delta_str,
+                               const char*      balance_after_str,
+                               const char*      source_type,
+                               int64_t          source_id,
+                               const char*      note)
+{
+    const csilk_db_param_t params[] = {
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = asset_id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = signed_delta_str},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = balance_after_str},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = source_type},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = source_id},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = note ? note : ""},
+        csilk_db_params_end(),
+    };
+    return csilk_db_exec_param_typed(pool,
+                                     "INSERT INTO asset_balance_logs (asset_id, user_id, delta, "
+                                     "balance_after, source_type, source_id, note) "
+                                     "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                     params);
+}
+
+static int
+balance_update_position_typed(csilk_db_pool_t* pool,
+                              int64_t          asset_id,
+                              int64_t          owner_uid,
+                              const char*      qty_str,
+                              const char*      cost_str,
+                              const char*      nv_str)
+{
+    const csilk_db_param_t params[] = {
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = qty_str},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = cost_str},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = nv_str},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = asset_id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = owner_uid},
+        csilk_db_params_end(),
+    };
+    return csilk_db_exec_param_typed(
+        pool,
+        "UPDATE assets SET quantity=?, cost_basis=?, net_value=? WHERE id=? AND user_id=?",
+        params);
 }
 
 static int

@@ -490,7 +490,9 @@ ledger_calc_unrealized_pnl(quantity_t qty,
         return -1;
     }
     money_t mkt_val;
-    price_times_quantity(net_val, qty, &mkt_val);
+    if (price_times_quantity(net_val, qty, &mkt_val) != DECIMAL_OK) {
+        return -1;
+    }
     return money_sub(mkt_val, cost_basis, out_unrealized_pnl) == DECIMAL_OK ? 0 : -1;
 }
 

@@ -1,8 +1,10 @@
 #include "core/ledger/ledger_internal.h"
 #include "infrastructure/repositories/ledger_snapshot_repo_impl.h"
+#include "common/balance.h"
 #include "csilk/csilk.h"
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 /**
  * @file ledger_rebuild.c
@@ -65,23 +67,45 @@ replay_position_transactions(csilk_db_pool_t* pool,
         }
 
         const char* type = csilk_json_get_string(r, "transaction_type");
-        price_t     p = db_get_price(r, "price_per_unit", cur);
+        const char* tx_cur_str = csilk_json_get_string(r, "currency");
+        currency_t  tx_cur =
+            (tx_cur_str && tx_cur_str[0]) ? currency_from_str(tx_cur_str) : cur;
+        decimal_t fx_rate = db_get_decimal(r, "fx_rate_to_cny");
+        if (!decimal_is_positive(fx_rate)) {
+            fx_rate = decimal_zero();
+        } else if (tx_cur_str && tx_cur_str[0] && strcasecmp(tx_cur_str, "CNY") != 0 &&
+                   strcasecmp(tx_cur_str, "RMB") != 0 && decimal_cmp(fx_rate, decimal_one()) == 0) {
+            fx_rate = decimal_zero();
+        }
+        price_t     p = db_get_price(r, "price_per_unit", tx_cur);
         quantity_t  q = db_get_quantity(r, "quantity");
-        money_t     f = db_get_money(r, "fee", cur);
+        money_t     f = db_get_money(r, "fee", tx_cur);
+        money_t     amt = db_get_money(r, "amount", tx_cur);
         const char* tx_date = csilk_json_get_string(r, "transaction_date");
         if (!tx_date || !tx_date[0]) {
             tx_date = "1970-01-01 00:00:00";
         }
+        if (balance_convert_money_fx_checked(pool, amt, cur, fx_rate, tx_date, &amt) != 0 ||
+            balance_convert_money_fx_checked(pool, f, cur, fx_rate, tx_date, &f) != 0 ||
+            balance_convert_price_fx_checked(pool, p, cur, fx_rate, tx_date, &p) != 0) {
+            return -1;
+        }
 
         if (type && strcmp(type, "buy") == 0) {
-            if (ledger_calc_buy_position(*curr_qty, *curr_cost, q, p, f, curr_qty, curr_cost) !=
-                0) {
+            if (!money_is_zero(amt)) {
+                money_t tmp;
+                if (quantity_add(*curr_qty, q, curr_qty) != DECIMAL_OK ||
+                    money_add(*curr_cost, amt, &tmp) != DECIMAL_OK ||
+                    money_add(tmp, f, curr_cost) != DECIMAL_OK) {
+                    return -1;
+                }
+            } else if (ledger_calc_buy_position(*curr_qty, *curr_cost, q, p, f, curr_qty, curr_cost) !=
+                       0) {
                 return -1;
             }
             if (is_fifo) {
-                money_t buy_amt = db_get_money(r, "amount", cur);
                 if (ledger_internal_create_buy_lot(
-                        pool, user_id, asset_id, tx_id, tx_date, buy_amt, p, q, f) <= 0) {
+                        pool, user_id, asset_id, tx_id, tx_date, amt, p, q, f) <= 0) {
                     return -1;
                 }
             }
@@ -145,14 +169,13 @@ replay_position_transactions(csilk_db_pool_t* pool,
                 *latest_price = p;
             }
         } else if (type && strcmp(type, "drip") == 0) {
-            money_t drip_amt = db_get_money(r, "amount", cur);
             if (ledger_calc_drip_position(
-                    *curr_qty, *curr_cost, q, p, drip_amt, f, curr_qty, curr_cost) != 0) {
+                    *curr_qty, *curr_cost, q, p, amt, f, curr_qty, curr_cost) != 0) {
                 return -1;
             }
             if (is_fifo &&
                 ledger_internal_create_buy_lot(
-                    pool, user_id, asset_id, tx_id, tx_date, drip_amt, p, q, f) <= 0) {
+                    pool, user_id, asset_id, tx_id, tx_date, amt, p, q, f) <= 0) {
                 return -1;
             }
             if (!decimal_is_zero(p.unit_price)) {
@@ -210,13 +233,25 @@ ledger_rebuild_position_ex(csilk_db_pool_t*         pool,
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)owner_id);
     snprintf(ast_str, sizeof(ast_str), "%lld", (long long)asset_id);
 
-    // 1. Fetch asset metadata, quantity, cost_basis, net_value & currency
-    csilk_json_t* a_rows = csilk_db_query_param_json(
-        pool,
-        "SELECT a.currency, a.quantity, a.cost_basis, a.net_value, a.current_value, "
-        "a.cost_method, c.asset_type "
-        "FROM assets a JOIN categories c ON a.category_id=c.id WHERE a.id=? AND a.user_id=?",
-        (const char*[]){ast_str, uid_str, NULL});
+    // 1. Fetch asset metadata, quantity, cost_basis, net_value & currency (FOR UPDATE on PG)
+    const char* a_sql =
+        db_is_postgres()
+            ? "SELECT a.currency, CAST(a.quantity AS TEXT) AS quantity, "
+              "CAST(a.cost_basis AS TEXT) AS cost_basis, "
+              "CAST(a.net_value AS TEXT) AS net_value, "
+              "CAST(a.current_value AS TEXT) AS current_value, "
+              "a.cost_method, c.asset_type "
+              "FROM assets a JOIN categories c ON a.category_id=c.id "
+              "WHERE a.id=? AND a.user_id=? FOR UPDATE OF a"
+            : "SELECT a.currency, CAST(a.quantity AS TEXT) AS quantity, "
+              "CAST(a.cost_basis AS TEXT) AS cost_basis, "
+              "CAST(a.net_value AS TEXT) AS net_value, "
+              "CAST(a.current_value AS TEXT) AS current_value, "
+              "a.cost_method, c.asset_type "
+              "FROM assets a JOIN categories c ON a.category_id=c.id "
+              "WHERE a.id=? AND a.user_id=?";
+    csilk_json_t* a_rows =
+        csilk_db_query_param_json(pool, a_sql, (const char*[]){ast_str, uid_str, NULL});
     if (!a_rows || csilk_json_array_size(a_rows) == 0) {
         if (a_rows) {
             csilk_json_free(a_rows);
@@ -252,8 +287,12 @@ ledger_rebuild_position_ex(csilk_db_pool_t*         pool,
     }
     bool had_snapshot = (snap != NULL);
 
-    if (is_fifo) {
-        tx_lots_delete_by_asset(pool, owner_id, asset_id);
+    if (is_fifo && tx_lots_delete_by_asset(pool, owner_id, asset_id) != 0) {
+        if (snap) {
+            csilk_json_free(snap);
+        }
+        db_tx_scope_rollback(pool, &scope);
+        return -1;
     }
 
     quantity_t curr_qty;
@@ -269,12 +308,16 @@ ledger_rebuild_position_ex(csilk_db_pool_t*         pool,
         latest_price = db_get_price(snap, "net_value", cur);
         cum_realized = db_get_money(snap, "realized_pnl", cur);
 
+        char        ckpt_date_buf[32] = {0};
         const char* ckpt_date = csilk_json_get_string(snap, "tx_checkpoint_date");
         if (!ckpt_date || !ckpt_date[0]) {
-            ckpt_date = csilk_json_get_string(snap, "snapshot_date");
-        }
-        if (!ckpt_date) {
-            ckpt_date = "";
+            const char* snap_date = csilk_json_get_string(snap, "snapshot_date");
+            if (snap_date && strlen(snap_date) >= 10) {
+                snprintf(ckpt_date_buf, sizeof(ckpt_date_buf), "%.10s 23:59:59", snap_date);
+                ckpt_date = ckpt_date_buf;
+            } else {
+                ckpt_date = "";
+            }
         }
         int64_t ckpt_id = db_get_int(snap, "tx_checkpoint_id");
         char    ckpt_id_str[32];
@@ -283,7 +326,10 @@ ledger_rebuild_position_ex(csilk_db_pool_t*         pool,
         const char* sub_params[] = {ast_str, ckpt_date, ckpt_date, ckpt_id_str, NULL};
         tx_rows = csilk_db_query_param_json(
             pool,
-            "SELECT id, transaction_type, amount, price_per_unit, quantity, fee, transaction_date "
+            "SELECT id, transaction_type, CAST(amount AS TEXT) AS amount, "
+            "CAST(price_per_unit AS TEXT) AS price_per_unit, "
+            "CAST(quantity AS TEXT) AS quantity, CAST(fee AS TEXT) AS fee, currency, "
+            "CAST(fx_rate_to_cny AS TEXT) AS fx_rate_to_cny, transaction_date "
             "FROM transactions WHERE asset_id=? AND transaction_type IN ('buy', "
             "'sell', 'split', 'reverse_split', 'stock_dividend', 'drip') "
             "AND (transaction_date > ? OR (transaction_date = ? AND id > ?)) "
@@ -299,14 +345,21 @@ ledger_rebuild_position_ex(csilk_db_pool_t*         pool,
 
         tx_rows = csilk_db_query_param_json(
             pool,
-            "SELECT id, transaction_type, amount, price_per_unit, quantity, fee, transaction_date "
+            "SELECT id, transaction_type, CAST(amount AS TEXT) AS amount, "
+            "CAST(price_per_unit AS TEXT) AS price_per_unit, "
+            "CAST(quantity AS TEXT) AS quantity, CAST(fee AS TEXT) AS fee, currency, "
+            "CAST(fx_rate_to_cny AS TEXT) AS fx_rate_to_cny, transaction_date "
             "FROM transactions WHERE asset_id=? AND transaction_type IN ('buy', "
             "'sell', 'split', 'reverse_split', 'stock_dividend', 'drip') "
             "ORDER BY transaction_date ASC, id ASC",
             (const char*[]){ast_str, NULL});
     }
 
-    if (tx_rows && csilk_json_array_size(tx_rows) > 0) {
+    if (!tx_rows) {
+        db_tx_scope_rollback(pool, &scope);
+        return -1;
+    }
+    if (csilk_json_array_size(tx_rows) > 0) {
         int replay_rc = replay_position_transactions(pool,
                                                      owner_id,
                                                      asset_id,
@@ -324,9 +377,7 @@ ledger_rebuild_position_ex(csilk_db_pool_t*         pool,
             return -1;
         }
     } else {
-        if (tx_rows) {
-            csilk_json_free(tx_rows);
-        }
+        csilk_json_free(tx_rows);
         // No transactions found: if no snapshot was present, preserve baseline initial quantity and
         // cost basis
         if (!had_snapshot && exclude_tx_id <= 0) {
@@ -352,25 +403,30 @@ ledger_rebuild_position_ex(csilk_db_pool_t*         pool,
         return -1;
     }
 
-    // 3. Update assets table with rebuilt state
+    // 3. Update assets table with rebuilt state (typed SQL preserves fixed-point text & precision)
     char qty_str[64], cost_str[64], nv_str[64], cv_str[64];
     quantity_to_string_fixed(curr_qty, 8, qty_str, sizeof(qty_str));
     money_to_string(curr_cost, cost_str, sizeof(cost_str));
-    price_to_string(latest_price, nv_str, sizeof(nv_str));
+    price_to_string_fixed(latest_price, 8, nv_str, sizeof(nv_str));
     money_to_string(curr_mkt_val, cv_str, sizeof(cv_str));
 
-    const char*   upd_params[] = {qty_str, cost_str, nv_str, cv_str, ast_str, uid_str, NULL};
-    csilk_json_t* upd_res =
-        csilk_db_query_param_json(pool,
-                                  "UPDATE assets SET quantity=?, cost_basis=?, net_value=?, "
-                                  "current_value=?, updated_at=CURRENT_TIMESTAMP "
-                                  "WHERE id=? AND user_id=?",
-                                  upd_params);
-    if (!upd_res) {
+    const csilk_db_param_t upd_params[] = {
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = qty_str},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = cost_str},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = nv_str},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = cv_str},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = asset_id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = owner_id},
+        csilk_db_params_end(),
+    };
+    if (csilk_db_exec_param_typed(
+            pool,
+            "UPDATE assets SET quantity=?, cost_basis=?, net_value=?, "
+            "current_value=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?",
+            upd_params) != 0) {
         db_tx_scope_rollback(pool, &scope);
         return -1;
     }
-    csilk_json_free(upd_res);
 
     if (out_state) {
         out_state->asset_id = asset_id;
@@ -450,12 +506,16 @@ ledger_rebuild_account(csilk_db_pool_t*        pool,
     snprintf(ast_str, sizeof(ast_str), "%lld", (long long)asset_id);
 
     // 1. Fetch asset currency, baseline current_value & category liability flag
+    const char* acc_sql =
+        db_is_postgres()
+            ? "SELECT a.currency, CAST(a.current_value AS TEXT) AS current_value, c.asset_type "
+              "FROM assets a JOIN categories c ON a.category_id=c.id "
+              "WHERE a.id=? AND a.user_id=? FOR UPDATE OF a"
+            : "SELECT a.currency, CAST(a.current_value AS TEXT) AS current_value, c.asset_type "
+              "FROM assets a JOIN categories c ON a.category_id=c.id "
+              "WHERE a.id=? AND a.user_id=?";
     csilk_json_t* a_rows =
-        csilk_db_query_param_json(pool,
-                                  "SELECT a.currency, a.current_value, c.asset_type FROM assets a "
-                                  "JOIN categories c ON a.category_id=c.id "
-                                  "WHERE a.id=? AND a.user_id=?",
-                                  (const char*[]){ast_str, uid_str, NULL});
+        csilk_db_query_param_json(pool, acc_sql, (const char*[]){ast_str, uid_str, NULL});
 
     if (!a_rows || csilk_json_array_size(a_rows) == 0) {
         if (a_rows) {
@@ -470,17 +530,21 @@ ledger_rebuild_account(csilk_db_pool_t*        pool,
     money_t       orig_current_val = db_get_money(a_obj, "current_value", cur);
     csilk_json_free(a_rows);
 
-    // 2. Replay all balance audit logs in chronological order
+    // 2. Replay all balance audit logs ordered by auto-increment id (PG CURRENT_TIMESTAMP is tx-start)
     csilk_json_t* log_rows = csilk_db_query_param_json(
         pool,
-        "SELECT delta, balance_after, source_type FROM asset_balance_logs WHERE asset_id=? ORDER "
-        "BY created_at ASC, id ASC",
+        "SELECT CAST(delta AS TEXT) AS delta, CAST(balance_after AS TEXT) AS balance_after, "
+        "source_type FROM asset_balance_logs WHERE asset_id=? ORDER BY id ASC",
         (const char*[]){ast_str, NULL});
+    if (!log_rows) {
+        db_tx_scope_rollback(pool, &scope);
+        return -1;
+    }
 
     money_t cum_bal = money_zero(cur);
     int64_t tx_count = 0;
 
-    if (log_rows && csilk_json_array_size(log_rows) > 0) {
+    if (csilk_json_array_size(log_rows) > 0) {
         size_t n = csilk_json_array_size(log_rows);
         tx_count = (int64_t)n;
 
@@ -511,26 +575,28 @@ ledger_rebuild_account(csilk_db_pool_t*        pool,
         }
         csilk_json_free(log_rows);
     } else {
-        if (log_rows) {
-            csilk_json_free(log_rows);
-        }
+        csilk_json_free(log_rows);
         // No logs found: preserve original current_value
         cum_bal = orig_current_val;
     }
 
-    // 3. Update assets current_value
+    // 3. Update assets current_value (typed SQL)
     char bal_str[64];
     money_to_string(cum_bal, bal_str, sizeof(bal_str));
-    const char*   upd_params[] = {bal_str, ast_str, uid_str, NULL};
-    csilk_json_t* upd_res = csilk_db_query_param_json(
-        pool,
-        "UPDATE assets SET current_value=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=?",
-        upd_params);
-    if (!upd_res) {
+    const csilk_db_param_t acc_upd_params[] = {
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = bal_str},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = asset_id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = owner_id},
+        csilk_db_params_end(),
+    };
+    if (csilk_db_exec_param_typed(
+            pool,
+            "UPDATE assets SET current_value=?, updated_at=CURRENT_TIMESTAMP "
+            "WHERE id=? AND user_id=?",
+            acc_upd_params) != 0) {
         db_tx_scope_rollback(pool, &scope);
         return -1;
     }
-    csilk_json_free(upd_res);
 
     if (db_tx_scope_commit(pool, &scope) != 0) {
         db_tx_scope_rollback(pool, &scope);
@@ -577,11 +643,8 @@ ledger_rebuild_portfolio(csilk_db_pool_t* pool, int64_t user_id)
                                                      (const char*[]){uid_str, NULL});
 
     if (!assets) {
-        if (db_tx_scope_commit(pool, &scope) != 0) {
-            db_tx_scope_rollback(pool, &scope);
-            return -1;
-        }
-        return 0;
+        db_tx_scope_rollback(pool, &scope);
+        return -1;
     }
 
     size_t n = csilk_json_array_size(assets);
