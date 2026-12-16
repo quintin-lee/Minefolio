@@ -242,10 +242,9 @@ export function sanitizeMermaidSvg(rawSvg: string): string {
       'alignment-baseline',
       'xmlns',
       'xmlns:xlink',
-      'xlink:href',
     ],
-    FORBID_TAGS: ['script', 'iframe', 'object', 'embed'],
-    FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover'],
+    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'image'],
+    FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'xlink:href'],
   })
 }
 

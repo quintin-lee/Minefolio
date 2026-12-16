@@ -255,4 +255,28 @@ describe('chat store streaming pacing', () => {
     await store.sendMessage('触发数组刷新')
     expect(store.sessions[0]?.title).toBe('数组兼容标题')
   })
+
+  it('stops consuming late chunks once abortCurrentStream is called mid-stream', async () => {
+    let releaseSecond!: () => void
+    const gate = new Promise<void>((resolve) => {
+      releaseSecond = resolve
+    })
+    async function* slowMockStream() {
+      yield { type: 'delta' as const, content: '前段' }
+      await gate
+      yield { type: 'delta' as const, content: '违例后缀' }
+    }
+    ;(chatStream as any).mockReturnValueOnce(slowMockStream())
+
+    const store = useChatStore()
+    store.currentSessionId = 1
+    const sending = store.sendMessage('中断测试')
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    store.abortCurrentStream(false)
+    releaseSecond()
+    await sending
+
+    const assistantMsg = store.messages.find((m) => m.role === 'assistant')
+    expect(assistantMsg?.content).not.toContain('违例后缀')
+  })
 })

@@ -21,6 +21,7 @@
       :messages="chat.messages"
       :is-streaming="chat.isStreaming"
       :loading-more-messages="chat.loadingMoreMessages"
+      :has-more-messages="chat.messages.length < chat.messageTotal"
       :enable-typewriter-buffer="chat.enableTypewriterBuffer"
       :can-regenerate="typeof chat.regenerateLastMessage === 'function'"
       @load-more="chat.loadMoreMessages"
@@ -297,6 +298,7 @@ function onQuickPrompt(prompt: string) {
 }
 
 async function send() {
+  const epoch = sessionEpoch
   const text = inputText.value.trim()
   if (!text || chat.isStreaming || !isOnline.value) return
   const oldScope = currentScopeKey.value
@@ -309,10 +311,10 @@ async function send() {
   // doSendMessage 把流式异常写入 assistant.error 且不 reject（stores/chat.ts:798-804），
   // 因此必须等 isStreaming 归 false 后按 assistant 消息判定成功。
   while (chat.isStreaming) {
-    if (isUnmounted) return
+    if (isUnmounted || epoch !== sessionEpoch) return
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
-  if (isUnmounted) return
+  if (isUnmounted || epoch !== sessionEpoch) return
   const assistant = chat.messages.slice(beforeLen).find((m) => m.role === 'assistant')
   const failed = !assistant || Boolean(assistant.error)
   if (!failed) {
@@ -329,6 +331,7 @@ async function handleSendAction() {
     await send()
     return
   }
+  const epoch = sessionEpoch
   const rawText = inputText.value.trim()
   const oldScope = currentScopeKey.value
   if (draftTimer) {
@@ -337,14 +340,14 @@ async function handleSendAction() {
   }
   /* 发送前保留 attachedImage: 发送失败时图片附件不丢失, 用户可直接重发 */
   const payload = prepareMultimodalPayload(img, rawText)
-  if (isUnmounted) return
+  if (isUnmounted || epoch !== sessionEpoch) return
   const beforeLen = chat.messages.length
   await chat.sendMessage(payload.content, { images: payload.images })
   while (chat.isStreaming) {
-    if (isUnmounted) return
+    if (isUnmounted || epoch !== sessionEpoch) return
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
-  if (isUnmounted) return
+  if (isUnmounted || epoch !== sessionEpoch) return
   const assistant = chat.messages.slice(beforeLen).find((m) => m.role === 'assistant')
   const failed = !assistant || Boolean(assistant.error)
   if (!failed) {

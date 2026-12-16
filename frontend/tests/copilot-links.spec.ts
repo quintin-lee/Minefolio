@@ -1,8 +1,22 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+
+const linkMocks = vi.hoisted(() => ({ isMobile: false }))
+
+vi.mock('@/utils/http', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/utils/http')>()
+  return {
+    ...actual,
+    isMobileMode: () => linkMocks.isMobile,
+  }
+})
+
 import { resolveInternalLink } from '@/utils/copilot-links'
 import { renderSafeMarkdown } from '@/utils/markdown'
 
 describe('copilot-links allowlist & markdown rendering', () => {
+  afterEach(() => {
+    linkMocks.isMobile = false
+  })
   it('resolves all 6 allowlisted minefolio:// routes with valid parameters', () => {
     expect(resolveInternalLink('minefolio://asset/42')).toEqual({ path: '/assets/42' })
     expect(resolveInternalLink('minefolio://daily-expenses?month=2026-11')).toEqual({
@@ -42,5 +56,18 @@ describe('copilot-links allowlist & markdown rendering', () => {
     expect(html).toContain('腾讯控股')
     expect(html).not.toContain('data-copilot-href="minefolio://settings"')
     expect(html).not.toContain('javascript:')
+  })
+
+  it('maps minefolio://daily-expenses to /m/expenses in mobile mode', () => {
+    linkMocks.isMobile = true
+    expect(resolveInternalLink('minefolio://daily-expenses')).toEqual({ path: '/m/expenses' })
+    expect(resolveInternalLink('minefolio://daily-expenses?month=2026-04')).toEqual({
+      path: '/m/expenses',
+      query: { month: '2026-04' },
+    })
+    expect(resolveInternalLink('minefolio://reports?month=2026-04')).toEqual({
+      path: '/m/reports',
+      query: { month: '2026-04' },
+    })
   })
 })

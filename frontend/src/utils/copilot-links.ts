@@ -44,13 +44,19 @@ export function resolveInternalLink(href: string): RouteLocationRaw | null {
   }
 
   if (pathPart === 'daily-expenses' || pathPart === 'reports') {
+    const resolvedPath =
+      pathPart === 'daily-expenses'
+        ? isMobileMode()
+          ? '/m/expenses'
+          : '/daily-expenses'
+        : basePath('reports')
     const params = new URLSearchParams(queryPart)
     const keys = Array.from(params.keys())
-    if (keys.length === 0) return { path: basePath(pathPart) }
+    if (keys.length === 0) return { path: resolvedPath }
     if (keys.length !== 1 || keys[0] !== 'month') return null
     const month = params.get('month') || ''
     if (!MONTH_RE.test(month)) return null
-    return { path: basePath(pathPart), query: { month } }
+    return { path: resolvedPath, query: { month } }
   }
 
   if (pathPart === 'transactions') {

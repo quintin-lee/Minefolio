@@ -62,7 +62,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { AiMessage } from '@/api/ai'
 import { useI18n } from '@/composables/useI18n'
@@ -75,6 +75,7 @@ const props = defineProps<{
   messages: AiMessage[]
   isStreaming: boolean
   loadingMoreMessages: boolean
+  hasMoreMessages?: boolean
   enableTypewriterBuffer: boolean
   canRegenerate: boolean
 }>()
@@ -133,9 +134,16 @@ watch(
 
 // 历史前置加载: 保持视口不跳变 (记录前置前高度, 前置后补偿 scrollTop)
 watch(
-  () => props.messages.length,
-  async (len, prevLen) => {
-    if (prevLen === undefined || len <= prevLen) return
+  () =>
+    [
+      props.messages.length,
+      props.messages[0]?.id,
+      props.messages[props.messages.length - 1]?.id,
+    ] as const,
+  async ([len, firstId, lastId], prev) => {
+    if (!prev) return
+    const [prevLen, prevFirstId, prevLastId] = prev
+    if (len <= prevLen || firstId === prevFirstId || lastId !== prevLastId) return
     const el = listRef.value
     if (!el) return
     const prevHeight = el.scrollHeight
@@ -145,26 +153,25 @@ watch(
 )
 
 /* 会话切换单调纪元由父组件管理, 此处只负责滚动 */
-// onMounted: 初始化 IntersectionObserver
-watch(
-  () => props.messages,
-  () => {
-    if (loadMoreTrigger.value && listRef.value && typeof IntersectionObserver !== 'undefined') {
-      loadMoreObserver?.disconnect()
-      loadMoreObserver = new IntersectionObserver(
-        (entries) => {
-          const hit = entries.some((en) => en.isIntersecting)
-          if (hit && !props.isStreaming && !props.loadingMoreMessages) {
-            emit('load-more')
-          }
-        },
-        { root: listRef.value, rootMargin: '200px 0px 0px 0px' },
-      )
-      loadMoreObserver.observe(loadMoreTrigger.value)
-    }
-  },
-  { immediate: true },
-)
+onMounted(() => {
+  if (loadMoreTrigger.value && listRef.value && typeof IntersectionObserver !== 'undefined') {
+    loadMoreObserver = new IntersectionObserver(
+      (entries) => {
+        const hit = entries.some((en) => en.isIntersecting)
+        if (
+          hit &&
+          props.hasMoreMessages !== false &&
+          !props.isStreaming &&
+          !props.loadingMoreMessages
+        ) {
+          emit('load-more')
+        }
+      },
+      { root: listRef.value, rootMargin: '200px 0px 0px 0px' },
+    )
+    loadMoreObserver.observe(loadMoreTrigger.value)
+  }
+})
 
 onUnmounted(() => {
   loadMoreObserver?.disconnect()

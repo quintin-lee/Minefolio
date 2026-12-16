@@ -339,21 +339,18 @@ export async function assertStreamResponseOk(
     throw new Error('HTTP 401: Unauthorized')
   }
   const contentType = resp.headers?.get('content-type') || ''
-  if (
+  const isJsonContentType =
     contentType.includes('application/json') ||
-    contentType.includes('application/vnd.minefolio.enc+json') ||
-    (!resp.ok && typeof resp.json === 'function')
-  ) {
-    let body: { code?: number; message?: string; error?: string } | null
-    if (preParsedBody !== undefined) {
-      body = preParsedBody as { code?: number; message?: string; error?: string } | null
-    } else {
-      try {
-        body = (await resp.json()) as { code?: number; message?: string; error?: string }
-      } catch {
-        body = null
-      }
-    }
+    contentType.includes('application/vnd.minefolio.enc+json')
+  if (isJsonContentType || (!resp.ok && typeof resp.json === 'function')) {
+    const body =
+      preParsedBody !== undefined
+        ? (preParsedBody as { code?: number; message?: string; error?: string } | null)
+        : ((await resp.json().catch(() => null)) as {
+            code?: number
+            message?: string
+            error?: string
+          } | null)
     if (body && typeof body.code === 'number') {
       if (body.code === 1001) {
         handleAuthError()
@@ -368,6 +365,9 @@ export async function assertStreamResponseOk(
     }
     if (!resp.ok) {
       throw new Error(body?.message || `HTTP ${resp.status}`)
+    }
+    if (isJsonContentType) {
+      throw new Error(body?.message || '服务端返回非流式 JSON 响应，无法建立 SSE 连接')
     }
   }
   if (!resp.ok || !resp.body) {

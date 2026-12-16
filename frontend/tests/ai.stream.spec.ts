@@ -141,4 +141,16 @@ describe('AI SSE auth envelope alignment', () => {
     const iter = chatStream({ content: 'aborted' }, ctrl.signal)[Symbol.asyncIterator]()
     await expect(iter.next()).rejects.toThrow(TypeError)
   })
+
+  it('throws clear error instead of returning disturbed body when HTTP 200 returns application/json code=0', async () => {
+    global.fetch = vi.fn().mockResolvedValue({
+      status: 200,
+      ok: true,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({ code: 0, data: {} }),
+    }) as any
+
+    const iter = chatStream({ content: 'hello' })[Symbol.asyncIterator]()
+    await expect(iter.next()).rejects.toThrow(/非流式 JSON/)
+  })
 })

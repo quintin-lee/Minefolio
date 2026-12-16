@@ -43,6 +43,15 @@ describe('Mermaid utilities & theming', () => {
       expect(sanitized.toLowerCase()).toContain('<foreignobject')
       expect(sanitized).not.toContain('<script')
     })
+
+    it('strips image tags and xlink:href external URLs', () => {
+      const svg =
+        '<svg><image xlink:href="https://evil.test/x" /><image href="https://evil.test/y" /><a xlink:href="https://evil.test/z"><text>ok</text></a></svg>'
+      const sanitized = sanitizeMermaidSvg(svg)
+      expect(sanitized.toLowerCase()).not.toContain('<image')
+      expect(sanitized.toLowerCase()).not.toContain('xlink:href')
+      expect(sanitized).not.toContain('evil.test')
+    })
   })
 
   describe('Theme variables & contrast', () => {

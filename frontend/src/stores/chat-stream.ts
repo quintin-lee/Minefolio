@@ -225,6 +225,7 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
     let receivedChunk = false
     try {
       for await (const chunk of streamFactory(signal)) {
+        if (signal.aborted || activeAbortController !== myCtrl) break
         receivedChunk = true
         /* 传 ownerMsg: user_message_id 绑定发起本次流的用户消息而非 assistant 占位符 */
         applyCommonAiChunk(chunk, assistantMsg, writer, '请求失败', ownerMsg)
