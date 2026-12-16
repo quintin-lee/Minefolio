@@ -441,16 +441,14 @@ async function* readSseJsonEvents(
   }
   try {
     while (true) {
-      let readResult: ReadableStreamReadResult<Uint8Array>
+      let readResult: ReadableStreamReadResult<Uint8Array> | null = null
       try {
         readResult = await reader.read()
       } catch (err) {
-        if (err instanceof TypeError && !signal?.aborted) {
-          throw new Error('流式输出中途连接中断（服务端提前关闭或代理超时），请重试', {
-            cause: err,
-          })
-        }
-        throw err
+        if (!(err instanceof TypeError) || signal?.aborted) throw err
+      }
+      if (!readResult) {
+        throw new Error('流式输出中途连接中断（服务端提前关闭或代理超时），请重试')
       }
       const { done, value } = readResult
       if (done) break
