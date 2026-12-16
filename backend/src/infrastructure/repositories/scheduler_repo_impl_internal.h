@@ -1,7 +1,7 @@
 #pragma once
 
-static void
-get_now_str(char* buf, size_t len)
+static inline void
+mf_scheduler_repo_get_now_str(char* buf, size_t len)
 {
     time_t    now = time(NULL);
     struct tm tm_now;
@@ -9,21 +9,12 @@ get_now_str(char* buf, size_t len)
     strftime(buf, len, "%Y-%m-%d %H:%M:%S", &tm_now);
 }
 
-static const char* const k_job_int_keys[] = {
-    "id", "user_id", "enabled", "is_builtin", "last_run_duration_ms"};
-static const char* const k_job_str_keys[] = {
-    "name",          "description",   "job_type",        "trigger_type",    "trigger_config",
-    "payload_config", "delivery_channel", "delivery_config", "last_run_at",    "last_run_status",
-    "next_run_at",   "created_at",    "updated_at"};
-static const char* const k_log_int_keys[] = {
-    "id", "job_id", "user_id", "duration_ms", "notif_sync_sent", "notif_sync_failed"};
-static const char* const k_log_str_keys[] = {
-    "started_at", "completed_at", "status", "trigger_reason",
-    "output_summary", "error_message", "notification_status"};
-
 static csilk_json_t*
-normalize_row(const csilk_json_t* row, const char* const* int_keys, size_t n_int,
-              const char* const* str_keys, size_t n_str)
+mf_scheduler_normalize_row(const csilk_json_t* row,
+                           const char* const*  int_keys,
+                           size_t              n_int,
+                           const char* const*  str_keys,
+                           size_t              n_str)
 {
     if (!row) {
         return NULL;
@@ -42,9 +33,12 @@ normalize_row(const csilk_json_t* row, const char* const* int_keys, size_t n_int
     return obj;
 }
 
-static csilk_json_t*
-normalize_row_array(csilk_json_t* raw, const char* const* int_keys, size_t n_int,
-                    const char* const* str_keys, size_t n_str)
+static inline csilk_json_t*
+mf_scheduler_normalize_row_array(csilk_json_t*      raw,
+                                 const char* const* int_keys,
+                                 size_t             n_int,
+                                 const char* const* str_keys,
+                                 size_t             n_str)
 {
     if (!raw) {
         return NULL;
@@ -57,8 +51,8 @@ normalize_row_array(csilk_json_t* raw, const char* const* int_keys, size_t n_int
     if (csilk_json_is_array(raw)) {
         size_t n = csilk_json_array_size(raw);
         for (size_t i = 0; i < n; ++i) {
-            csilk_json_t* item =
-                normalize_row(csilk_json_array_get(raw, i), int_keys, n_int, str_keys, n_str);
+            csilk_json_t* item = mf_scheduler_normalize_row(
+                csilk_json_array_get(raw, i), int_keys, n_int, str_keys, n_str);
             if (item) {
                 csilk_json_array_append(out, item);
             }

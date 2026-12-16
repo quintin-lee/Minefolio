@@ -79,17 +79,3 @@ mf_tx_repo_find_by_id(void* db_pool, int64_t user_id, int64_t id, mf_transaction
     csilk_json_free(res);
     return 0;
 }
-
-static void
-format_tx_amount_and_qty(
-    const mf_transaction_t* tx, char* amt_str, size_t amt_sz, char* qty_str, size_t qty_sz)
-{
-    quantity_to_string_fixed(tx->amount, 8, qty_str, qty_sz);
-    money_t total_m;
-    if (decimal_is_positive(tx->price.unit_price) && quantity_is_positive(tx->amount) &&
-        price_times_quantity(tx->price, tx->amount, &total_m) == DECIMAL_OK) {
-        money_to_string(total_m, amt_str, amt_sz);
-    } else {
-        quantity_to_string_fixed(tx->amount, 8, amt_str, amt_sz);
-    }
-}
