@@ -100,8 +100,10 @@ perform_embedding_http(const ai_embedding_endpoint_t* ep,
             env_proxy = getenv("HTTP_PROXY");
         }
     }
-    bool has_proxy = (env_proxy && env_proxy[0]);
-    bool allow_local = ep->is_local || ai_provider_allow_local(ep->provider_id);
+    bool        has_proxy = (env_proxy && env_proxy[0]);
+    const char* eff_drv =
+        ep->driver[0] ? ep->driver : ai_model_resolve_driver(ep->provider_id, ep->base_url);
+    bool allow_local = ep->is_local || ai_provider_allow_local(eff_drv);
     char resolve_entry[320] = {0};
     if (mf_http_validate_and_resolve_url(
             url, sizeof(url), allow_local, has_proxy, resolve_entry, sizeof(resolve_entry)) != 0) {

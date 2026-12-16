@@ -48,23 +48,31 @@ extract_url_host(const char* url, char* host_out, size_t host_cap)
 }
 
 bool
-ai_embedding_is_local_endpoint(const char* base_url, const char* provider_id)
+ai_embedding_is_local_endpoint_ex(const char* base_url,
+                                  const char* provider_id,
+                                  const char* explicit_driver)
 {
-    /* 基于实际 base_url 判定：公网 URL 即使 provider_id 为 "ollama" 也视为外传，
+    /* 基于实际 base_url 判定：公网 URL 即使 provider_id/driver 为 "ollama" 也视为外传，
      * 不再因 provider_id == "ollama" 忽略公网 URL 的安全风险 */
     if (mf_http_is_local_url(base_url)) {
         return true;
     }
-    /* 省略 base_url 且 provider 是 ollama → 默认走本地 11434 */
+    /* 省略 base_url 且解析驱动为 ollama → 默认走本地 11434 */
     if (!base_url || !base_url[0]) {
-        if (provider_id && provider_id[0]) {
-            const char* drv = ai_model_resolve_driver(provider_id, NULL);
+        if ((explicit_driver && explicit_driver[0]) || (provider_id && provider_id[0])) {
+            const char* drv = ai_model_resolve_driver_ex(explicit_driver, provider_id, NULL);
             return drv != NULL && strcmp(drv, "ollama") == 0;
         }
         return false;
     }
     /* 有 base_url 但不是本地（公网）→ 非本地 */
     return false;
+}
+
+bool
+ai_embedding_is_local_endpoint(const char* base_url, const char* provider_id)
+{
+    return ai_embedding_is_local_endpoint_ex(base_url, provider_id, NULL);
 }
 
 void
@@ -118,14 +126,24 @@ ai_embedding_resolve_endpoint(const ai_config_t*        cfg,
     if (eff.embedding_model[0]) {
         snprintf(out->model, sizeof(out->model), "%s", eff.embedding_model);
     } else if (out->base_url[0]) {
-        bool local_hint = ai_embedding_is_local_endpoint(out->base_url, out->provider_id);
+        const char* resolved_drv_tmp =
+            prov ? ai_provider_resolve_driver(prov)
+                 : ai_model_resolve_driver(out->provider_id, out->base_url);
+        bool local_hint =
+            ai_embedding_is_local_endpoint_ex(out->base_url, out->provider_id, resolved_drv_tmp);
         snprintf(out->model,
                  sizeof(out->model),
                  "%s",
                  local_hint ? "bge-m3" : "text-embedding-3-small");
     }
 
-    out->is_local = ai_embedding_is_local_endpoint(out->base_url, out->provider_id);
+    const char* resolved_drv =
+        prov ? ai_provider_resolve_driver(prov)
+             : ai_model_resolve_driver(out->provider_id, out->base_url);
+    snprintf(out->driver, sizeof(out->driver), "%s", resolved_drv ? resolved_drv : "");
+
+    out->is_local =
+        ai_embedding_is_local_endpoint_ex(out->base_url, out->provider_id, out->driver);
     out->configured = (out->base_url[0] != '\0' && out->model[0] != '\0');
     explicit_bzero(eff.api_key, sizeof(eff.api_key));
     explicit_bzero(eff.embedding_api_key, sizeof(eff.embedding_api_key));

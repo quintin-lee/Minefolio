@@ -368,6 +368,35 @@ test_ratio_only_privacy_and_tool_acl(csilk_db_pool_t* pool)
     assert(ai_embedding_allowed_for_privacy(AI_PRIVACY_RATIO_ONLY, &local_ep) == true);
     assert(ai_embedding_allowed_for_privacy(AI_PRIVACY_FULL, &cloud_ep) == true);
 
+    /* Explicit provider->driver overrides custom provider ID heuristics while preserving
+     * fail-closed SSRF/privacy checks when base_url is public */
+    assert(ai_embedding_is_local_endpoint_ex(NULL, "custom-id", "ollama") == true);
+    assert(ai_embedding_is_local_endpoint_ex(NULL, "custom-id", "openai") == false);
+    assert(ai_embedding_is_local_endpoint_ex("https://ollama.example.com/v1", "custom-id", "ollama") ==
+           false);
+
+    ai_provider_t custom_ollama = {0};
+    snprintf(custom_ollama.id, sizeof(custom_ollama.id), "my-local-llm");
+    snprintf(custom_ollama.driver, sizeof(custom_ollama.driver), "ollama");
+    ai_vector_config_t vcfg_local = {0};
+    snprintf(vcfg_local.embedding_provider, sizeof(vcfg_local.embedding_provider), "my-local-llm");
+    ai_config_t cfg_custom = {0};
+    cfg_custom.providers = &custom_ollama;
+    cfg_custom.provider_count = 1;
+    ai_embedding_endpoint_t resolved_local = {0};
+    ai_embedding_resolve_endpoint(&cfg_custom, &vcfg_local, &resolved_local);
+    assert(strcmp(resolved_local.driver, "ollama") == 0);
+    assert(strcmp(resolved_local.base_url, "http://localhost:11434/v1") == 0);
+    assert(resolved_local.is_local == true);
+    assert(ai_embedding_allowed_for_privacy(AI_PRIVACY_RATIO_ONLY, &resolved_local) == true);
+
+    snprintf(custom_ollama.base_url, sizeof(custom_ollama.base_url), "https://ollama.example.com/v1");
+    ai_embedding_endpoint_t resolved_pub = {0};
+    ai_embedding_resolve_endpoint(&cfg_custom, &vcfg_local, &resolved_pub);
+    assert(strcmp(resolved_pub.driver, "ollama") == 0);
+    assert(resolved_pub.is_local == false);
+    assert(ai_embedding_allowed_for_privacy(AI_PRIVACY_RATIO_ONLY, &resolved_pub) == false);
+
     /* Bob (user 2) cannot write into Alice's ledger (ledger_id=1) */
     ai_tool_context_t* bob_ctx = ai_tool_context_create(pool, 2, 202, NULL);
     csilk_json_t*      ba = csilk_json_object();

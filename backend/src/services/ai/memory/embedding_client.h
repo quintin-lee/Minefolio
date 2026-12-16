@@ -18,6 +18,7 @@ typedef struct {
     char api_key[512];
     char model[128];
     char provider_id[64];
+    char driver[32];
     bool is_local;
     bool configured;
 } ai_embedding_endpoint_t;
@@ -31,6 +32,13 @@ typedef int (*ai_embedding_test_fn_t)(const char* text,
  * @brief 注册/清除测试用 Embedding 钩子（传 NULL 恢复真实 HTTP 请求）
  */
 void ai_embedding_set_test_fn(ai_embedding_test_fn_t fn, void* user_data);
+
+/**
+ * @brief 判断给定 Embedding 端点是否属于本地/内网可信环境（支持显式 driver）
+ */
+bool ai_embedding_is_local_endpoint_ex(const char* base_url,
+                                      const char* provider_id,
+                                      const char* explicit_driver);
 
 /**
  * @brief 判断给定 Embedding 端点是否属于本地/内网可信环境

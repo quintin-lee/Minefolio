@@ -478,8 +478,16 @@ mf_memory_usecase_vector_settings_apply(ai_config_t*        cfg,
     if (csilk_json_get(vec, "embedding_base_url")) {
         const char* ebu = csilk_json_get_string(vec, "embedding_base_url");
         if (ebu && ebu[0]) {
-            bool local_ok = ai_embedding_is_local_endpoint(ebu, cfg->vector.embedding_provider) ||
-                            ai_provider_allow_local(cfg->vector.embedding_provider);
+            const ai_provider_t* emb_prov =
+                cfg->vector.embedding_provider[0]
+                    ? ai_config_find_provider(cfg, cfg->vector.embedding_provider)
+                    : NULL;
+            const char* emb_drv =
+                emb_prov ? ai_provider_resolve_driver(emb_prov)
+                         : ai_model_resolve_driver(cfg->vector.embedding_provider, ebu);
+            bool local_ok =
+                ai_embedding_is_local_endpoint_ex(ebu, cfg->vector.embedding_provider, emb_drv) ||
+                ai_provider_allow_local(emb_drv);
             if (mf_http_validate_and_resolve_url(ebu, 512, local_ok, has_proxy, NULL, 0) != 0) {
                 if (out_err && err_sz > 0) {
                     snprintf(out_err, err_sz, "非法的 Embedding Base URL");
