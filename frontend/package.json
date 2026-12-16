@@ -23,7 +23,8 @@
     "test:e2e:fullstack": "playwright test --config playwright.fullstack.config.ts",
     "pretest:coverage": "bash ../scripts/coverage_run_meta.sh clean coverage",
     "test:coverage": "vitest run --config vite.config.mobile.ts --coverage",
-    "posttest:coverage": "bash ../scripts/coverage_run_meta.sh write coverage frontend"
+    "posttest:coverage": "bash ../scripts/coverage_run_meta.sh write coverage frontend",
+    "ios:configure": "python3 scripts/configure-ios-plist.py --plist ios/App/App/Info.plist --package-json package.json"
   },
   "dependencies": {
     "@aparajita/capacitor-biometric-auth": "^6.0.1",

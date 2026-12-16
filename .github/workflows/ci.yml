@@ -908,6 +908,17 @@ jobs:
           fi
           npx cap sync ios
 
+      - name: Configure & Verify iOS Info.plist
+        run: |
+          python3 scripts/configure-ios-plist.py \
+            --plist ios/App/App/Info.plist \
+            --package-json package.json \
+            --build-number "${{ github.run_number }}"
+          python3 scripts/configure-ios-plist.py \
+            --plist ios/App/App/Info.plist \
+            --package-json package.json \
+            --verify
+
       - name: Build unsigned iOS App & Archive
         run: |
           cd ios/App
@@ -924,6 +935,11 @@ jobs:
 
           mkdir -p build/Payload
           cp -r build/App.xcarchive/Products/Applications/App.app build/Payload/
+          test -f build/Payload/App.app/public/index.html
+          python3 ../../scripts/configure-ios-plist.py \
+            --plist build/Payload/App.app/Info.plist \
+            --package-json ../../package.json \
+            --verify
           cd build && zip -r Minefolio-iOS-unsigned.ipa Payload
 
       - name: Upload iOS Package
@@ -932,6 +948,17 @@ jobs:
           name: minefolio-ios-unsigned-ipa
           path: frontend/ios/App/build/Minefolio-iOS-unsigned.ipa
           if-no-files-found: error
+
+      - name: Run iOS Simulator Smoke Test
+        run: bash scripts/ios-simulator-smoke.sh --output-dir ios-smoke-artifacts
+
+      - name: Upload iOS Simulator Smoke Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: minefolio-ios-simulator-smoke
+          path: frontend/ios-smoke-artifacts/
+          if-no-files-found: warn
 
   desktop-appimage:
     name: Build Linux Desktop AppImage
@@ -1129,4 +1156,4 @@ jobs:
             * **`minefolio-desktop-${{ github.ref_name }}-windows-x86_64-setup.exe`** / **`-portable.zip`**：Windows x86_64 桌面端安装包与便携压缩包（含 `.sha256` 校验文件，Win32 + Edge WebView2）
             * **`minefolio-frontend-dist.tar.gz`**：Vue 3 + TypeScript 桌面端 SPA 生产静态资源包
             * **`minefolio-android-${{ github.ref_name }}.apk`**：Android 原生移动端应用包（内嵌 SQLite WASM 纯离线引擎）
-            * **`minefolio-ios-${{ github.ref_name }}-unsigned.ipa`**：iOS 移动端应用安装包（未签名测试包）
+            * **`minefolio-ios-${{ github.ref_name }}-unsigned.ipa`**：iOS 移动端应用安装包（未签名测试包，需通过 AltStore / Sideloadly 等工具自签安装）

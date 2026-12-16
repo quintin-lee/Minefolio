@@ -26,6 +26,11 @@ const config: CapacitorConfig = {
     allowMixedContent: allowCleartextDev,
     backgroundColor: '#0c0b0a',
   },
+  ios: {
+    backgroundColor: '#0c0b0a',
+    contentInset: 'never',
+    allowsLinkPreview: false,
+  },
 }
 
 export default config

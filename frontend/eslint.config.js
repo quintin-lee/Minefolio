@@ -12,6 +12,8 @@ export default [
       'dist-mobile/**',
       'coverage/**',
       'android/**',
+      'ios/**',
+      'ios-smoke-artifacts/**',
       'node_modules/**',
       'node_modules.broken/**',
       'src/db/generated/**',
