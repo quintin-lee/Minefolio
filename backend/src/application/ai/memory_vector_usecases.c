@@ -361,6 +361,47 @@ apply_secret_field(const csilk_json_t* obj,
     explicit_bzero(dec, sizeof(dec));
 }
 
+static bool
+is_valid_qdrant_collection(const char* col)
+{
+    if (!col || !col[0]) {
+        return false;
+    }
+    size_t len = strlen(col);
+    if (len > 64 || strstr(col, "..") != NULL) {
+        return false;
+    }
+    for (size_t i = 0; i < len; i++) {
+        unsigned char ch = (unsigned char)col[i];
+        if (!((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') ||
+              ch == '.' || ch == '_' || ch == '-')) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool
+env_has_http_proxy(void)
+{
+    const char* keys[] = {"HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy", NULL};
+    for (int i = 0; keys[i]; i++) {
+        const char* v = getenv(keys[i]);
+        if (v && v[0]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool
+json_has_nonempty_secret(const csilk_json_t* obj, const char* key, const char* enc_key)
+{
+    const char* v1 = enc_key ? csilk_json_get_string(obj, enc_key) : NULL;
+    const char* v2 = key ? csilk_json_get_string(obj, key) : NULL;
+    return (v1 && v1[0] != '\0') || (v2 && v2[0] != '\0');
+}
+
 int
 mf_memory_usecase_vector_settings_apply(ai_config_t*        cfg,
                                         const csilk_json_t* body,
@@ -386,14 +427,24 @@ mf_memory_usecase_vector_settings_apply(ai_config_t*        cfg,
         snprintf(cfg->vector.driver, sizeof(cfg->vector.driver), "%s", drv);
     }
 
+    bool has_proxy = env_has_http_proxy();
+    char old_endpoint[512];
+    char old_emb_base[512];
+    snprintf(old_endpoint, sizeof(old_endpoint), "%s", cfg->vector.endpoint);
+    snprintf(old_emb_base, sizeof(old_emb_base), "%s", cfg->vector.embedding_base_url);
+
     if (csilk_json_get(vec, "endpoint")) {
         const char* ep = csilk_json_get_string(vec, "endpoint");
         if (ep && ep[0]) {
-            if (mf_http_validate_and_resolve_url(ep, 512, true, true, NULL, 0) != 0) {
+            if (mf_http_validate_and_resolve_url(ep, 512, true, has_proxy, NULL, 0) != 0) {
                 if (out_err && err_sz > 0) {
                     snprintf(out_err, err_sz, "非法的 Qdrant endpoint URL");
                 }
                 return -1;
+            }
+            if (old_endpoint[0] && !mf_http_same_origin(ep, old_endpoint) &&
+                !json_has_nonempty_secret(vec, "api_key", "api_key_enc")) {
+                explicit_bzero(cfg->vector.api_key, sizeof(cfg->vector.api_key));
             }
         }
         snprintf(cfg->vector.endpoint, sizeof(cfg->vector.endpoint), "%s", ep ? ep : "");
@@ -404,6 +455,14 @@ mf_memory_usecase_vector_settings_apply(ai_config_t*        cfg,
 
     if (csilk_json_get(vec, "collection")) {
         const char* col = csilk_json_get_string(vec, "collection");
+        if (col && col[0] && !is_valid_qdrant_collection(col)) {
+            if (out_err && err_sz > 0) {
+                snprintf(out_err,
+                         err_sz,
+                         "非法的 vector.collection，仅允许 1~64 位字母数字及 . _ - 且禁止 ..");
+            }
+            return -1;
+        }
         snprintf(cfg->vector.collection,
                  sizeof(cfg->vector.collection),
                  "%s",
@@ -421,11 +480,16 @@ mf_memory_usecase_vector_settings_apply(ai_config_t*        cfg,
         if (ebu && ebu[0]) {
             bool local_ok = ai_embedding_is_local_endpoint(ebu, cfg->vector.embedding_provider) ||
                             ai_provider_allow_local(cfg->vector.embedding_provider);
-            if (mf_http_validate_and_resolve_url(ebu, 512, local_ok, true, NULL, 0) != 0) {
+            if (mf_http_validate_and_resolve_url(ebu, 512, local_ok, has_proxy, NULL, 0) != 0) {
                 if (out_err && err_sz > 0) {
                     snprintf(out_err, err_sz, "非法的 Embedding Base URL");
                 }
                 return -1;
+            }
+            if (old_emb_base[0] && !mf_http_same_origin(ebu, old_emb_base) &&
+                !json_has_nonempty_secret(vec, "embedding_api_key", "embedding_api_key_enc")) {
+                explicit_bzero(
+                    cfg->vector.embedding_api_key, sizeof(cfg->vector.embedding_api_key));
             }
         }
         snprintf(cfg->vector.embedding_base_url,

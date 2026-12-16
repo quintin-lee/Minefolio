@@ -78,8 +78,10 @@ ai_usecase_test_connection(const csilk_json_t*  body,
             key_buf[_copy_len] = '\0';
         }
     } else {
+        /* API Key 安全复用：仅当请求与已保存 provider 同源时复用其 Key，
+         * 避免把已保存密钥泄露给调用方提供的外部 base_url */
         ai_provider_t* old_p = ai_config_find_provider(cfg, id);
-        if (old_p && old_p->api_key[0]) {
+        if (old_p && old_p->api_key[0] && mf_http_same_origin(base_url, old_p->base_url)) {
             size_t _src_len = strlen(old_p->api_key);
             size_t _copy_len = _src_len < sizeof(key_buf) - 1 ? _src_len : sizeof(key_buf) - 1;
             memcpy(key_buf, old_p->api_key, _copy_len);

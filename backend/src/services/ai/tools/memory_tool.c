@@ -108,8 +108,10 @@ serialize_with_privacy(csilk_json_t* obj, ai_privacy_mode_t mode)
         return ai_tool_json_serialize_free(obj);
     }
     csilk_json_t* scrubbed = clone_scrubbed_value(obj);
+    /* scrubbed 借用 obj 的 key 指针（csilk_json_add_* 不深拷 key），必须在 free(obj) 前完成序列化 */
+    char* out = ai_tool_json_serialize_free(scrubbed);
     csilk_json_free(obj);
-    return ai_tool_json_serialize_free(scrubbed);
+    return out;
 }
 
 static char*

@@ -136,6 +136,29 @@ ai_tool_dispatch_parsed(const ai_tool_context_t* ctx,
        不进入内置 ai_tool_find / schema / 业务校验；R-MCP 策略与审计在 bridge 内完成。
        远端结果同样必须 PII 脱敏后再回灌 LLM。 */
     if (strncmp(tool_name, "mcp:", 4) == 0) {
+        if (privacy_mode == AI_PRIVACY_RATIO_ONLY) {
+            ai_audit_record_t audit = {
+                .stage = AI_AUDIT_STAGE_REJECTION,
+                .actor_id = ctx->user_id,
+                .session_id = ctx->session_id,
+                .risk = AI_RISK_MEDIUM,
+                .timestamp = (int64_t)time(NULL),
+                .success = false,
+            };
+            snprintf(audit.tool, sizeof(audit.tool), "%s", tool_name);
+            snprintf(audit.arguments_hash, sizeof(audit.arguments_hash), "%s", args_hash);
+            snprintf(audit.error_message,
+                     sizeof(audit.error_message),
+                     "%s",
+                     "MCP tool blocked in AI ratio_only privacy mode");
+            snprintf(audit.result_summary,
+                     sizeof(audit.result_summary),
+                     "%s",
+                     "Blocked external MCP call under ratio_only privacy mode");
+            ai_audit_log(&audit);
+            return strdup("{\"error\":\"当前已开启 AI "
+                          "纯比例隐私模式（ratio_only），已禁止调用外部 MCP 工具。\"}");
+        }
         char* mcp_result = mcp_bridge_dispatch(ctx, tool_name, args);
         char* masked = ai_mask_tool_result_ex(tool_name, mcp_result, privacy_mode);
         free(mcp_result);

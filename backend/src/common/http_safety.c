@@ -424,82 +424,55 @@ mf_curl_abort_xferinfo_cb(void* clientp,
  * 从 URL 提取规范化 origin："scheme://host[:port]"（去尾部/，忽略 path/query/fragment）。
  * 失败或省略（NULL/空）返回 NULL（省略 URL 视为与任何配置同源）。
  */
-static char* mf_http_origin_canonical(const char* url, char* buf, size_t cap)
+static char
+ascii_lower(char c)
 {
-    if (!url || !url[0]) {
-        return NULL;
+    return (char)tolower((unsigned char)c);
+}
+
+static bool
+extract_scheme_is_https(const char* url, bool* is_https_out)
+{
+    if (!url || !is_https_out) {
+        return false;
     }
-    const char* scheme_end;
-    const char* host_start;
+    if (strncasecmp(url, "https://", 8) == 0) {
+        *is_https_out = true;
+        return true;
+    }
     if (strncasecmp(url, "http://", 7) == 0) {
-        host_start = url + 7;
-    } else if (strncasecmp(url, "https://", 8) == 0) {
-        host_start = url + 8;
-    } else {
-        return NULL; /* not http/https */
+        *is_https_out = false;
+        return true;
     }
-    const char* hp_end = host_start;
-    while (*hp_end && *hp_end != '/' && *hp_end != '?' && *hp_end != '#') {
-        hp_end++;
-    }
-    size_t hp_len = (size_t)(hp_end - host_start);
-    if (hp_len == 0 || hp_len + 10 >= cap) {
-        return NULL;
-    }
-    const char* scheme = (url[4] == 's') ? "https" : "http"; /* http:// → http, https:// → https */
-    int n = snprintf(buf, cap, "%s://%.*s", scheme, (int)hp_len, host_start);
-    if (n < 0 || (size_t)n >= cap) {
-        return NULL;
-    }
-    /* strip trailing slash */
-    size_t L = (size_t)n;
-    while (L > 0 && buf[L - 1] == '/') {
-        buf[--L] = '\0';
-    }
-    return buf;
+    return false;
 }
 
 bool
 mf_http_same_origin(const char* url_a, const char* url_b)
 {
-    /* NULL or empty → omitted → always same-origin */
+    /* NULL 或空串表示请求省略 URL，保留复用已保存配置自身 URL 的语义 */
     if (!url_a || !url_a[0] || !url_b || !url_b[0]) {
         return true;
     }
-    char oa[512], ob[512];
-    char* ra = mf_http_origin_canonical(url_a, oa, sizeof(oa));
-    char* rb = mf_http_origin_canonical(url_b, ob, sizeof(ob));
-    if (!ra || !rb) {
-        return true; /* cannot determine → caller treats as same-origin */
+    bool https_a = false;
+    bool https_b = false;
+    if (!extract_scheme_is_https(url_a, &https_a) || !extract_scheme_is_https(url_b, &https_b)) {
+        return false;
     }
-    return strcasecmp(ra, rb) == 0;
-}
-
-/**
- * 提取 URL 的 host 部分（scheme:// 之后、第一个 / 或 ? 或 # 之前），去除可选端口，
- * 返回指向 buf 的字符串；host 过长返回 NULL。
- */
-static const char* mf_http_extract_host(const char* url, char* buf, size_t cap)
-{
-    const char* host_start;
-    if (strncasecmp(url, "http://", 7) == 0) {
-        host_start = url + 7;
-    } else if (strncasecmp(url, "https://", 8) == 0) {
-        host_start = url + 8;
-    } else {
-        return NULL;
+    char host_a[256] = {0}, port_a[16] = {0};
+    char host_b[256] = {0}, port_b[16] = {0};
+    char norm_a[2048];
+    char norm_b[2048];
+    /* 规范化大小写方案头以复用 extract_host_and_port */
+    snprintf(norm_a, sizeof(norm_a), "%s%s", https_a ? "https://" : "http://",
+             url_a + (https_a ? 8 : 7));
+    snprintf(norm_b, sizeof(norm_b), "%s%s", https_b ? "https://" : "http://",
+             url_b + (https_b ? 8 : 7));
+    if (!extract_host_and_port(norm_a, host_a, sizeof(host_a), port_a, sizeof(port_a)) ||
+        !extract_host_and_port(norm_b, host_b, sizeof(host_b), port_b, sizeof(port_b))) {
+        return false; /* fail-closed: 解析失败或含 @ userinfo 一律视为异源 */
     }
-    const char* p = host_start;
-    while (*p && *p != '/' && *p != '?' && *p != '#' && *p != ':') {
-        p++;
-    }
-    size_t host_len = (size_t)(p - host_start);
-    if (host_len == 0 || host_len >= cap) {
-        return NULL;
-    }
-    memcpy(buf, host_start, host_len);
-    buf[host_len] = '\0';
-    return buf;
+    return https_a == https_b && strcmp(host_a, host_b) == 0 && strcmp(port_a, port_b) == 0;
 }
 
 bool
@@ -508,53 +481,58 @@ mf_http_is_local_url(const char* url)
     if (!url || !url[0]) {
         return false;
     }
-    /* 拒绝含 @ userinfo 的 URL（SSRF 绕过） */
-    if (strchr(url, '@') != NULL) {
+    bool is_https = false;
+    if (!extract_scheme_is_https(url, &is_https)) {
         return false;
     }
-    char host[256] = {0};
-    const char* h = mf_http_extract_host(url, host, sizeof(host));
-    if (!h) {
+    char norm[2048];
+    snprintf(norm, sizeof(norm), "%s%s", is_https ? "https://" : "http://",
+             url + (is_https ? 8 : 7));
+    char host[256] = {0}, port[16] = {0};
+    if (!extract_host_and_port(norm, host, sizeof(host), port, sizeof(port))) {
+        return false; /* 拒绝含 @ userinfo 或畸形 authority */
+    }
+    size_t hlen = strlen(host);
+    while (hlen > 0 && host[hlen - 1] == '.') {
+        host[--hlen] = '\0';
+    }
+    if (hlen == 0) {
         return false;
     }
-    /* 字面量 IPv4 检查 */
+
     struct in_addr addr;
     if (inet_aton(host, &addr) != 0) {
         uint32_t ip = ntohl(addr.s_addr);
-        uint8_t*  b = (const uint8_t*)&ip;
-        /* 127.0.0.0/8 loopback */
-        if (b[0] == 127) {
-            return true;
+        /* 拒绝云元数据 169.254.0.0/16：禁止在本地判断中放行 */
+        if ((ip >> 16) == ((169U << 8) | 254U)) {
+            return false;
         }
-        /* 0.0.0.0 */
-        if (ip == 0) {
-            return true;
-        }
-        /* RFC1918 */
-        if (b[0] == 10) {
-            return true;
-        }
-        if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) {
-            return true;
-        }
-        if (b[0] == 192 && b[1] == 168) {
-            return true;
-        }
-        /* 链路本地 169.254/16 */
-        if (b[0] == 169 && b[1] == 254) {
-            return true;
-        }
-        /* 公网 IP → 非本地 */
-        return false;
+        return (ip >> 24) == 127U ||                 /* 127.0.0.0/8 */
+               ip == 0U ||                           /* 0.0.0.0 */
+               (ip >> 24) == 10U ||                  /* 10.0.0.0/8 */
+               (ip >> 20) == ((172U << 4) | 1U) ||   /* 172.16.0.0/12 */
+               (ip >> 16) == ((192U << 8) | 168U);   /* 192.168.0.0/16 */
     }
-    /* hostname 形式 */
-    if (strcasecmp(host, "localhost") == 0) {
-        return true;
+
+    struct in6_addr in6;
+    if (inet_pton(AF_INET6, host, &in6) == 1) {
+        if (IN6_IS_ADDR_LINKLOCAL(&in6)) {
+            return false;
+        }
+        if (IN6_IS_ADDR_V4MAPPED(&in6)) {
+            uint32_t v4 = 0;
+            memcpy(&v4, &in6.s6_addr[12], sizeof(v4));
+            uint32_t ip = ntohl(v4);
+            if ((ip >> 16) == ((169U << 8) | 254U)) {
+                return false;
+            }
+            return (ip >> 24) == 127U || ip == 0U || (ip >> 24) == 10U ||
+                   (ip >> 20) == ((172U << 4) | 1U) || (ip >> 16) == ((192U << 8) | 168U);
+        }
+        return IN6_IS_ADDR_LOOPBACK(&in6) || ((in6.s6_addr[0] & 0xfe) == 0xfc);
     }
-    if (host[0] == '[' && host[1] == 'f' && host[2] == 'e') {
-        /* [fe80::/10] IPv6 link-local */
-        return true;
-    }
-    return false;
+
+    (void)ascii_lower;
+    return strcmp(host, "localhost") == 0 || strcmp(host, "host.docker.internal") == 0;
 }
 

@@ -9,8 +9,13 @@
  */
 #define _POSIX_C_SOURCE 200809L
 #include "application/ai/usecases.h"
+#include "application/ai/memory_usecases.h"
 #include "application/ai/probe_usecase.h"
 #include "application/ai/config_provider.h"
+#include "common/http_safety.h"
+#include "services/ai_tools.h"
+#include "services/ai/tools/dispatcher.h"
+#include "services/ai/policy/policy.h"
 #include "domain/auth/repository.h"
 #include "common/db.h"
 #include "config/secret.h"
@@ -136,29 +141,44 @@ test_driver_auto_probe(csilk_db_pool_t* pool, int64_t uid)
 {
     ai_config_provider_init(pool);
 
-    /* 先设置 driver="openai" */
+    /* 先设置 id="ollama" 却显式 driver="openai" */
     csilk_json_t* setup_body = csilk_json_parse(
-        "{\"providers\":[{\"id\":\"openai\",\"name\":\"OpenAI\","
+        "{\"providers\":[{\"id\":\"ollama\",\"name\":\"Ollama\","
         "\"driver\":\"openai\","
-        "\"base_url\":\"https://api.openai.com/v1\","
-        "\"models\":[\"gpt-4o-mini\"]}],"
-        "\"default_provider\":\"openai\",\"default_model\":\"gpt-4o-mini\"}");
+        "\"models\":[\"llama3\"]}],"
+        "\"default_provider\":\"ollama\",\"default_model\":\"llama3\"}");
     ai_usecase_result_t res = {0};
     assert(ai_usecase_settings_update(pool, setup_body, &res) == 0);
     csilk_json_free(setup_body);
 
-    /* 探测时 driver="auto" → 丢弃已存储 "openai"，按 id/base_url 推断 */
-    csilk_json_t* probe_body = csilk_json_parse(
-        "{\"id\":\"openai\","
-        "\"base_url\":\"https://api.openai.com/v1\","
-        "\"driver\":\"auto\","
-        "\"model\":\"gpt-4o-mini\","
+    /* 1. 未传 driver 时继承旧的 "openai" → 对 127.0.0.1 触发 SSRF 拦截 (1002) */
+    csilk_json_t* inherit_probe = csilk_json_parse(
+        "{\"id\":\"ollama\","
+        "\"base_url\":\"http://127.0.0.1:19999/v1\","
+        "\"model\":\"llama3\","
         "\"api_key\":\"sk-test-dummy\"}");
     memset(&res, 0, sizeof(res));
     csilk_json_t* out_resp = NULL;
-    int           rc = ai_usecase_test_connection(probe_body, &out_resp, &res);
-    /* 无有效 API key → 可能返回 401 或连接失败，但不应报 1002（参数错误） */
-    assert(res.code != 1002 || res.code != 1002); /* 编译期占位 */
+    int           rc = ai_usecase_test_connection(inherit_probe, &out_resp, &res);
+    assert(rc != 0 && res.code == 1002);
+    if (out_resp) {
+        csilk_json_free(out_resp);
+        out_resp = NULL;
+    }
+    csilk_json_free(inherit_probe);
+
+    /* 2. 显式 driver="auto" → 丢弃已存储 "openai"，按 id 推断为 "ollama"，
+     * 允许 loopback URL 通过离线校验（不会报 1002 SSRF 拒绝） */
+    csilk_json_t* probe_body = csilk_json_parse(
+        "{\"id\":\"ollama\","
+        "\"base_url\":\"http://127.0.0.1:19999/v1\","
+        "\"driver\":\"auto\","
+        "\"model\":\"llama3\","
+        "\"api_key\":\"sk-test-dummy\"}");
+    memset(&res, 0, sizeof(res));
+    rc = ai_usecase_test_connection(probe_body, &out_resp, &res);
+    (void)rc;
+    assert(res.code != 1002);
     if (out_resp) {
         csilk_json_free(out_resp);
     }
@@ -246,6 +266,66 @@ test_worker_shutdown_paths(void)
     printf("  [OK] mcp_stdio_pool shutdown active subprocess cleanup verified\n");
 }
 
+/* ------------------------------------------------------------------ */
+/* 4. HTTP 安全判定、向量配置校验与 MCP 隐私边界                        */
+/* ------------------------------------------------------------------ */
+
+static void
+test_http_safety_and_mcp_ratio_only(void)
+{
+    /* 小端字节序 IPv4 本地与公网判定 */
+    assert(mf_http_is_local_url("http://127.0.0.1:11434"));
+    assert(mf_http_is_local_url("http://192.168.1.5:11434"));
+    assert(mf_http_is_local_url("http://10.0.0.8:11434"));
+    assert(mf_http_is_local_url("http://172.16.0.5:11434"));
+    assert(mf_http_is_local_url("http://[::1]:11434"));
+    assert(mf_http_is_local_url("http://host.docker.internal:11434"));
+    assert(!mf_http_is_local_url("http://1.2.3.127:11434"));
+    assert(!mf_http_is_local_url("http://1.2.3.10:11434"));
+    assert(!mf_http_is_local_url("http://169.254.169.254/latest"));
+    assert(!mf_http_is_local_url("http://127.0.0.1@evil.com/v1"));
+
+    /* 同源 fail-closed 判定 */
+    assert(mf_http_same_origin("https://api.openai.com:443/v1", "HTTPS://api.openai.com/v2"));
+    assert(!mf_http_same_origin("https://api.openai.com@evil.com/v1", "https://api.openai.com/v1"));
+    assert(!mf_http_same_origin("ftp://evil.com/v1", "https://api.openai.com/v1"));
+    assert(!mf_http_same_origin("https://evil.com:8443/v1", "https://evil.com/v1"));
+
+    /* Qdrant collection 路径穿越拒绝 + 异源 endpoint 清空旧密钥 */
+    ai_config_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    snprintf(cfg.vector.endpoint, sizeof(cfg.vector.endpoint), "%s", "http://127.0.0.1:6333");
+    snprintf(cfg.vector.api_key, sizeof(cfg.vector.api_key), "%s", "qdrant-secret-key");
+    csilk_json_t* bad_col = csilk_json_parse("{\"vector\":{\"collection\":\"../cluster\"}}");
+    char err[128] = {0};
+    assert(mf_memory_usecase_vector_settings_apply(&cfg, bad_col, err, sizeof(err)) == -1);
+    csilk_json_free(bad_col);
+
+    csilk_json_t* xorigin =
+        csilk_json_parse("{\"vector\":{\"endpoint\":\"http://127.0.0.1:6334\"}}");
+    assert(mf_memory_usecase_vector_settings_apply(&cfg, xorigin, err, sizeof(err)) == 0);
+    assert(cfg.vector.api_key[0] == '\0');
+    csilk_json_free(xorigin);
+
+    /* AI_PRIVACY_RATIO_ONLY 下阻止 mcp:* 分发 */
+    csilk_json_t* meta = csilk_json_object();
+    csilk_json_add_string(meta, "privacy_mode", "ratio_only");
+    ai_tool_context_t ctx = {
+        .user_id = 1,
+        .session_id = 1,
+        .permissions = (1u << AI_PERM_READ) | (1u << AI_PERM_WRITE),
+        .metadata = meta,
+    };
+    csilk_json_t* args = csilk_json_object();
+    char* res = ai_tool_dispatch_parsed(&ctx, "mcp:1:search", args);
+    assert(res != NULL && strstr(res, "ratio_only") != NULL);
+    free(res);
+    csilk_json_free(args);
+    csilk_json_free(meta);
+
+    printf("  [OK] http_safety endianness, fail-closed origin, vector traversal, and MCP ratio_only gate verified\n");
+}
+
 int
 main(void)
 {
@@ -263,6 +343,9 @@ main(void)
 
     /* 2. Agent Loop 预算/畸形参数 */
     test_loop_budget_and_malformed_args();
+
+    /* 4. HTTP 安全、向量配置与 MCP 隐私边界 */
+    test_http_safety_and_mcp_ratio_only();
 
     /* ai_shutdown 会调用 ai_news_shutdown + ai_memory_sync_shutdown + ai_summary_pool_shutdown + mf_mcp_stdio_pool_shutdown */
     test_worker_shutdown_paths();

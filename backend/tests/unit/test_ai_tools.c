@@ -38,9 +38,11 @@ make_confirm_json(const char* draft_args_json,
     csilk_json_t* mut = csilk_json_copy(parsed);
     csilk_json_free(parsed);
     assert(mut != NULL);
+    csilk_json_t* next = NULL;
+    csilk_json_t* target = mut;
     if (tamper_key && tamper_val) {
-        csilk_json_t* next = csilk_json_object();
-        size_t        n = csilk_json_object_size(mut);
+        next = csilk_json_object();
+        size_t n = csilk_json_object_size(mut);
         for (size_t i = 0; i < n; i++) {
             const char*         k = csilk_json_object_key(mut, i);
             const csilk_json_t* v = csilk_json_object_val(mut, i);
@@ -56,11 +58,14 @@ make_confirm_json(const char* draft_args_json,
             }
         }
         csilk_json_add_string(next, tamper_key, tamper_val);
-        csilk_json_free(mut);
-        mut = next;
+        target = next;
     }
-    csilk_json_add_string(mut, "draft_token", token);
-    char* out = csilk_json_serialize(mut, NULL);
+    csilk_json_add_string(target, "draft_token", token);
+    /* next 借用了 mut 的 key 指针，必须先序列化再释放 next 与 mut */
+    char* out = csilk_json_serialize(target, NULL);
+    if (next) {
+        csilk_json_free(next);
+    }
     csilk_json_free(mut);
     return out;
 }
