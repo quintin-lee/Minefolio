@@ -14,6 +14,8 @@
 #include "resource.h"
 #include "setup_page.h"
 
+#include <cctype>
+#include <cstdio>
 #include <cstring>
 #include <string>
 #include <utility>
@@ -61,6 +63,48 @@ wide_to_utf8(const wchar_t* s)
     std::string out(static_cast<size_t>(len - 1), '\0');
     WideCharToMultiByte(CP_UTF8, 0, s, -1, &out[0], len, nullptr, nullptr);
     return out;
+}
+
+std::string
+get_env_utf8_win(const wchar_t* name)
+{
+    DWORD needed = GetEnvironmentVariableW(name, nullptr, 0);
+    if (needed == 0) {
+        return {};
+    }
+    std::wstring buf(needed, L'\0');
+    DWORD        written = GetEnvironmentVariableW(name, &buf[0], needed);
+    if (written == 0 || written >= needed) {
+        return {};
+    }
+    return wide_to_utf8(buf.c_str());
+}
+
+bool
+is_no_dialogs_enabled()
+{
+    std::string val = get_env_utf8_win(L"MINEFOLIO_DESKTOP_NO_DIALOGS");
+    for (char& c : val) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return val == "1" || val == "true" || val == "yes";
+}
+
+void
+write_smoke_marker(const std::string& status, const std::string& detail)
+{
+    const std::string path = get_env_utf8_win(L"MINEFOLIO_DESKTOP_SMOKE_MARKER_FILE");
+    if (path.empty() || status.empty()) {
+        return;
+    }
+    const std::wstring wpath = utf8_to_wide(path);
+    FILE*              fp = _wfopen(wpath.c_str(), L"wb");
+    if (!fp) {
+        return;
+    }
+    std::fprintf(fp, "%s %s\n", status.c_str(), detail.c_str());
+    std::fflush(fp);
+    std::fclose(fp);
 }
 
 template <typename Interface, typename Fn, typename... Args>
@@ -125,6 +169,7 @@ struct AppState {
     bool                       is_internal_page = false;
     bool                       tray_added = false;
     bool                       quitting = false;
+    int                        exit_code = 0;
 };
 
 void
@@ -349,13 +394,27 @@ attach_webview_handlers(AppState* st)
             }
             BOOL ok = FALSE;
             args->get_IsSuccess(&ok);
-            if (!ok) {
+            if (ok) {
+                std::string uri = st->cfg->server_url;
+                LPWSTR      uri_w = nullptr;
+                if (SUCCEEDED(st->webview->get_Source(&uri_w)) && uri_w) {
+                    const std::string src = wide_to_utf8(uri_w);
+                    CoTaskMemFree(uri_w);
+                    if (!src.empty()) {
+                        uri = src;
+                    }
+                }
+                write_smoke_marker("OK", uri);
+                std::fprintf(stderr, "[minefolio-desktop] navigation-completed: %s\n", uri.c_str());
+                std::fflush(stderr);
+            } else {
                 COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
                 args->get_WebErrorStatus(&status);
                 if (status != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED) {
                     st->is_internal_page = true;
                     std::string reason =
                         "WebView2 navigation error (" + std::to_string(static_cast<int>(status)) + ")";
+                    write_smoke_marker("FAILED", reason);
                     const std::wstring html =
                         utf8_to_wide(render_offline_html(st->cfg->server_url, reason));
                     st->webview->NavigateToString(html.c_str());
@@ -440,12 +499,23 @@ init_webview2(AppState* st)
         ICoreWebView2Environment*>(
         [st](HRESULT hr, ICoreWebView2Environment* env) -> HRESULT {
             if (FAILED(hr) || !env) {
-                MessageBoxW(
-                    st->hwnd,
-                    L"Microsoft Edge WebView2 Runtime is required.\n"
-                    L"Please install the WebView2 Evergreen Runtime from Microsoft and retry.",
-                    L"Minefolio Desktop",
-                    MB_OK | MB_ICONERROR);
+                st->exit_code = 1;
+                char msg[128];
+                std::snprintf(msg,
+                              sizeof(msg),
+                              "WebView2 environment creation failed (0x%08lx)",
+                              static_cast<unsigned long>(hr));
+                std::fprintf(stderr, "[minefolio-desktop] %s\n", msg);
+                std::fflush(stderr);
+                write_smoke_marker("FAILED", msg);
+                if (!is_no_dialogs_enabled()) {
+                    MessageBoxW(
+                        st->hwnd,
+                        L"Microsoft Edge WebView2 Runtime is required.\n"
+                        L"Please install the WebView2 Evergreen Runtime from Microsoft and retry.",
+                        L"Minefolio Desktop",
+                        MB_OK | MB_ICONERROR);
+                }
                 st->quitting = true;
                 DestroyWindow(st->hwnd);
                 return S_OK;
@@ -457,6 +527,15 @@ init_webview2(AppState* st)
                 ICoreWebView2Controller*>(
                 [st](HRESULT chr, ICoreWebView2Controller* controller) -> HRESULT {
                     if (FAILED(chr) || !controller) {
+                        st->exit_code = 1;
+                        char msg[128];
+                        std::snprintf(msg,
+                                      sizeof(msg),
+                                      "WebView2 controller creation failed (0x%08lx)",
+                                      static_cast<unsigned long>(chr));
+                        std::fprintf(stderr, "[minefolio-desktop] %s\n", msg);
+                        std::fflush(stderr);
+                        write_smoke_marker("FAILED", msg);
                         st->quitting = true;
                         DestroyWindow(st->hwnd);
                         return S_OK;
@@ -464,6 +543,10 @@ init_webview2(AppState* st)
                     st->controller = controller;
                     st->controller->AddRef();
                     if (FAILED(st->controller->get_CoreWebView2(&st->webview)) || !st->webview) {
+                        st->exit_code = 1;
+                        std::fprintf(stderr, "[minefolio-desktop] get_CoreWebView2 failed\n");
+                        std::fflush(stderr);
+                        write_smoke_marker("FAILED", "get_CoreWebView2 failed");
                         st->quitting = true;
                         DestroyWindow(st->hwnd);
                         return S_OK;
@@ -483,6 +566,15 @@ init_webview2(AppState* st)
             HRESULT c_hr = env->CreateCoreWebView2Controller(st->hwnd, ctrl_handler);
             ctrl_handler->Release();
             if (FAILED(c_hr)) {
+                st->exit_code = 1;
+                char msg[128];
+                std::snprintf(msg,
+                              sizeof(msg),
+                              "CreateCoreWebView2Controller failed (0x%08lx)",
+                              static_cast<unsigned long>(c_hr));
+                std::fprintf(stderr, "[minefolio-desktop] %s\n", msg);
+                std::fflush(stderr);
+                write_smoke_marker("FAILED", msg);
                 st->quitting = true;
                 DestroyWindow(st->hwnd);
             }
@@ -493,12 +585,23 @@ init_webview2(AppState* st)
         nullptr, data_dir.empty() ? nullptr : data_dir.c_str(), nullptr, env_handler);
     env_handler->Release();
     if (FAILED(hr)) {
-        MessageBoxW(
-            st->hwnd,
-            L"Failed to initialize WebView2 environment.\n"
-            L"Ensure WebView2Loader.dll and Microsoft Edge WebView2 Runtime are installed.",
-            L"Minefolio Desktop",
-            MB_OK | MB_ICONERROR);
+        st->exit_code = 1;
+        char msg[128];
+        std::snprintf(msg,
+                      sizeof(msg),
+                      "CreateCoreWebView2EnvironmentWithOptions failed (0x%08lx)",
+                      static_cast<unsigned long>(hr));
+        std::fprintf(stderr, "[minefolio-desktop] %s\n", msg);
+        std::fflush(stderr);
+        write_smoke_marker("FAILED", msg);
+        if (!is_no_dialogs_enabled()) {
+            MessageBoxW(
+                st->hwnd,
+                L"Failed to initialize WebView2 environment.\n"
+                L"Ensure WebView2Loader.dll and Microsoft Edge WebView2 Runtime are installed.",
+                L"Minefolio Desktop",
+                MB_OK | MB_ICONERROR);
+        }
         st->quitting = true;
         DestroyWindow(st->hwnd);
     }
@@ -580,7 +683,7 @@ wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
             st->controller->Release();
             st->controller = nullptr;
         }
-        PostQuitMessage(0);
+        PostQuitMessage(st->exit_code);
         return 0;
     default:
         break;

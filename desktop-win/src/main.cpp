@@ -79,6 +79,11 @@ ensure_dir_exists(const std::wstring& dir)
 std::string
 resolve_appdata_dir()
 {
+    const std::string override_dir = get_env_utf8(L"MINEFOLIO_DESKTOP_DATA_DIR");
+    if (!override_dir.empty()) {
+        ensure_dir_exists(utf8_to_wide(override_dir));
+        return override_dir;
+    }
     PWSTR raw = nullptr;
     if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &raw)) && raw) {
         std::wstring base(raw);

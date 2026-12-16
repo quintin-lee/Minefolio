@@ -3,10 +3,12 @@
 #include "setup_page.h"
 
 #include <gdk/gdkkeysyms.h>
+#include <glib-unix.h>
 #include <gtk/gtk.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <webkit2/webkit2.h>
 
 #ifdef MINEFOLIO_HAVE_APPINDICATOR
@@ -29,12 +31,48 @@ typedef struct {
     bool            startup_failed;
     bool            quitting;
     int             exit_code;
+    guint           sigterm_id;
+    guint           sigint_id;
 
 #ifdef MINEFOLIO_HAVE_APPINDICATOR
     AppIndicator* indicator;
     GtkWidget*    tray_menu;
 #endif
 } mf_gtk_state_t;
+
+static bool
+env_flag_enabled(const char* name)
+{
+    const char* v = getenv(name);
+    if (!v || !v[0]) {
+        return false;
+    }
+    return strcmp(v, "1") == 0 || strcasecmp(v, "true") == 0 || strcasecmp(v, "yes") == 0;
+}
+
+static void
+write_smoke_marker(const char* status, const char* detail)
+{
+    const char* path = getenv("MINEFOLIO_DESKTOP_SMOKE_MARKER_FILE");
+    if (!path || !path[0] || !status || !status[0]) {
+        return;
+    }
+    char tmp_path[PATH_MAX];
+    int  n = snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", path);
+    const char* target = (n > 0 && (size_t)n < sizeof(tmp_path)) ? tmp_path : path;
+    FILE*       fp = fopen(target, "w");
+    if (!fp) {
+        return;
+    }
+    fprintf(fp, "%s %s\n", status, (detail && detail[0]) ? detail : "");
+    fflush(fp);
+    fclose(fp);
+    if (target == tmp_path) {
+        if (rename(tmp_path, path) != 0) {
+            remove(tmp_path);
+        }
+    }
+}
 
 static void
 update_origin_from_cfg(mf_gtk_state_t* st)
@@ -226,6 +264,8 @@ load_failed_cb(WebKitWebView*  webview,
     const char*     reason = (error && error->message) ? error->message : "Unknown error";
     const char*     target = (failing_uri && failing_uri[0]) ? failing_uri : st->cfg->url;
 
+    write_smoke_marker("FAILED", reason);
+
     char* html = mf_desktop_render_offline_html(
         target, reason, (mf_desktop_mode_t)st->cfg->mode);
     if (!html) {
@@ -236,6 +276,21 @@ load_failed_cb(WebKitWebView*  webview,
     webkit_web_view_load_html(webview, html, "about:blank");
     free(html);
     return TRUE;
+}
+
+static void
+load_changed_cb(WebKitWebView* webview, WebKitLoadEvent load_event, gpointer user_data)
+{
+    mf_gtk_state_t* st = (mf_gtk_state_t*)user_data;
+    if (!st || st->showing_internal_page || load_event != WEBKIT_LOAD_FINISHED) {
+        return;
+    }
+    const gchar* uri = webkit_web_view_get_uri(webview);
+    if (uri && uri[0]) {
+        write_smoke_marker("OK", uri);
+        fprintf(stderr, "[minefolio-desktop] load-finished: %s\n", uri);
+        fflush(stderr);
+    }
 }
 
 static void
@@ -467,13 +522,21 @@ setup_tray_indicator(mf_gtk_state_t* st)
 static void
 show_startup_error_dialog(const char* msg)
 {
+    const char* detail = (msg && msg[0]) ? msg : "Unknown initialization error";
+    fprintf(stderr, "[minefolio-desktop] startup error: %s\n", detail);
+    fflush(stderr);
+    write_smoke_marker("FAILED", detail);
+
+    if (env_flag_enabled("MINEFOLIO_DESKTOP_NO_DIALOGS")) {
+        return;
+    }
+
     GtkWidget* dlg = gtk_message_dialog_new(NULL,
                                             GTK_DIALOG_MODAL,
                                             GTK_MESSAGE_ERROR,
                                             GTK_BUTTONS_CLOSE,
                                             "Minefolio Desktop Failed to Start");
-    gtk_message_dialog_format_secondary_text(
-        GTK_MESSAGE_DIALOG(dlg), "%s", (msg && msg[0]) ? msg : "Unknown initialization error");
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dlg), "%s", detail);
     gtk_dialog_run(GTK_DIALOG(dlg));
     gtk_widget_destroy(dlg);
 }
@@ -490,6 +553,7 @@ app_startup_cb(GApplication* app, gpointer user_data)
             st->startup_failed = true;
             st->exit_code = 1;
             show_startup_error_dialog(err_buf);
+            g_application_quit(app);
             return;
         }
     }
@@ -569,6 +633,7 @@ app_activate_cb(GApplication* app, gpointer user_data)
 
     g_signal_connect(webview, "decide-policy", G_CALLBACK(decide_policy_cb), st);
     g_signal_connect(webview, "create", G_CALLBACK(create_web_view_cb), st);
+    g_signal_connect(webview, "load-changed", G_CALLBACK(load_changed_cb), st);
     g_signal_connect(webview, "load-failed", G_CALLBACK(load_failed_cb), st);
     g_signal_connect(window, "key-press-event", G_CALLBACK(key_press_cb), st);
     g_signal_connect(window, "delete-event", G_CALLBACK(window_delete_cb), st);
@@ -610,6 +675,26 @@ app_shutdown_cb(GApplication* app, gpointer user_data)
     }
 }
 
+static gboolean
+unix_signal_quit_cb(gpointer user_data)
+{
+    mf_gtk_state_t* st = (mf_gtk_state_t*)user_data;
+    if (st) {
+        guint cur_id = g_source_get_id(g_main_current_source());
+        if (st->sigterm_id == cur_id) {
+            st->sigterm_id = 0;
+        }
+        if (st->sigint_id == cur_id) {
+            st->sigint_id = 0;
+        }
+        st->quitting = true;
+        if (st->app) {
+            g_application_quit(G_APPLICATION(st->app));
+        }
+    }
+    return G_SOURCE_REMOVE;
+}
+
 int
 mf_desktop_run_gui(int                         argc,
                    char**                      argv,
@@ -645,7 +730,20 @@ mf_desktop_run_gui(int                         argc,
     g_signal_connect(app, "activate", G_CALLBACK(app_activate_cb), &st);
     g_signal_connect(app, "shutdown", G_CALLBACK(app_shutdown_cb), &st);
 
+    st.sigterm_id = g_unix_signal_add(SIGTERM, unix_signal_quit_cb, &st);
+    st.sigint_id = g_unix_signal_add(SIGINT, unix_signal_quit_cb, &st);
+
     int status = g_application_run(G_APPLICATION(app), argc, argv);
+
+    if (st.sigterm_id > 0) {
+        g_source_remove(st.sigterm_id);
+        st.sigterm_id = 0;
+    }
+    if (st.sigint_id > 0) {
+        g_source_remove(st.sigint_id);
+        st.sigint_id = 0;
+    }
+
     g_object_unref(app);
     return st.exit_code != 0 ? st.exit_code : status;
 }
