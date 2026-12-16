@@ -273,75 +273,63 @@ mf_ai_memory_repo_update_ex(void*       pool,
     if (!pool || user_id <= 0 || id <= 0) {
         return -1;
     }
-    csilk_json_t* cur = mf_ai_memory_repo_get(pool, user_id, id);
-    if (!cur) {
+    if (kind && kind[0] && !mf_ai_mem_is_valid_kind(kind)) {
+        return -1;
+    }
+    if (status && status[0] && !mf_ai_mem_is_valid_status(status)) {
         return -1;
     }
 
-    int64_t     cur_lid = db_get_int(cur, "ledger_id");
-    const char* cur_kind = csilk_json_get_string(cur, "kind");
-    const char* cur_title = csilk_json_get_string(cur, "title");
-    const char* cur_content = csilk_json_get_string(cur, "content");
-    const char* cur_status = csilk_json_get_string(cur, "status");
-    const char* cur_exp = csilk_json_get_string(cur, "expires_at");
-    int64_t     cur_pinned = db_get_int(cur, "pinned");
-    int64_t     cur_enabled = db_get_int(cur, "enabled");
-    int64_t     cur_locked = db_get_int(cur, "locked");
-
-    int64_t     next_lid = (ledger_id >= 0) ? ledger_id : cur_lid;
-    const char* next_kind = (kind && kind[0]) ? kind : (cur_kind ? cur_kind : "fact");
-    if (!mf_ai_mem_is_valid_kind(next_kind)) {
-        csilk_json_free(cur);
+    char             sql[1024];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    bool has_set = false;
+    mf_sql_append(&qb, "UPDATE ai_user_memories SET ");
+    mf_sql_set_raw(&qb, &has_set, "updated_at = CURRENT_TIMESTAMP");
+    if (ledger_id >= 0) {
+        mf_sql_set_i64(&qb, &has_set, "ledger_id", ledger_id);
+    }
+    if (kind && kind[0]) {
+        mf_sql_set_str(&qb, &has_set, "kind", kind);
+    }
+    if (title) {
+        mf_sql_set_str(&qb, &has_set, "title", title);
+    }
+    if (content && content[0]) {
+        mf_sql_set_str(&qb, &has_set, "content", content);
+    }
+    if (pinned >= 0) {
+        mf_sql_set_i64(&qb, &has_set, "pinned", pinned ? 1 : 0);
+    }
+    if (enabled >= 0) {
+        mf_sql_set_i64(&qb, &has_set, "enabled", enabled ? 1 : 0);
+    }
+    if (locked >= 0) {
+        mf_sql_set_i64(&qb, &has_set, "locked", locked ? 1 : 0);
+    }
+    if (status && status[0]) {
+        mf_sql_set_str(&qb, &has_set, "status", status);
+    }
+    if (clear_expires_at) {
+        mf_sql_set_raw(&qb, &has_set, "expires_at = NULL");
+    } else if (expires_at) {
+        mf_sql_set_raw(&qb, &has_set, "expires_at = NULLIF(?, '')");
+        mf_sql_bind_str(&qb, expires_at);
+    }
+    mf_sql_append(&qb, " WHERE id = ? AND user_id = ? RETURNING id");
+    mf_sql_bind_i64(&qb, id);
+    mf_sql_bind_i64(&qb, user_id);
+    if (!mf_sql_ok(&qb)) {
         return -1;
     }
-    const char* next_status = (status && status[0]) ? status : (cur_status ? cur_status : "active");
-    if (!mf_ai_mem_is_valid_status(next_status)) {
-        csilk_json_free(cur);
+    csilk_json_t* r = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    if (!r) {
         return -1;
     }
-    const char* next_title = title ? title : (cur_title ? cur_title : "");
-    const char* next_content = (content && content[0]) ? content : (cur_content ? cur_content : "");
-    int         next_pinned = (pinned >= 0) ? (pinned ? 1 : 0) : (cur_pinned ? 1 : 0);
-    int         next_enabled = (enabled >= 0) ? (enabled ? 1 : 0) : (cur_enabled ? 1 : 0);
-    int         next_locked = (locked >= 0) ? (locked ? 1 : 0) : (cur_locked ? 1 : 0);
-
-    char next_exp_buf[64] = {0};
-    if (!clear_expires_at) {
-        if (expires_at) {
-            snprintf(next_exp_buf, sizeof(next_exp_buf), "%s", expires_at);
-        } else if (cur_exp) {
-            snprintf(next_exp_buf, sizeof(next_exp_buf), "%s", cur_exp);
-        }
-    }
-
-    char lid_s[32], pin_s[16], en_s[16], lck_s[16], id_s[32], uid_s[32];
-    mf_ai_mem_fmt_i64(next_lid, lid_s);
-    snprintf(pin_s, sizeof(pin_s), "%d", next_pinned);
-    snprintf(en_s, sizeof(en_s), "%d", next_enabled);
-    snprintf(lck_s, sizeof(lck_s), "%d", next_locked);
-    mf_ai_mem_fmt_i64(id, id_s);
-    mf_ai_mem_fmt_i64(user_id, uid_s);
-
-    int rc = csilk_db_exec_param(
-        (csilk_db_pool_t*)pool,
-        "UPDATE ai_user_memories SET ledger_id = ?, kind = ?, title = ?, content = ?, "
-        "pinned = ?, enabled = ?, locked = ?, status = ?, expires_at = NULLIF(?, ''), "
-        "updated_at = CURRENT_TIMESTAMP "
-        "WHERE id = ? AND user_id = ?",
-        (const char*[]){lid_s,
-                        next_kind,
-                        next_title,
-                        next_content,
-                        pin_s,
-                        en_s,
-                        lck_s,
-                        next_status,
-                        next_exp_buf,
-                        id_s,
-                        uid_s,
-                        NULL});
-    csilk_json_free(cur);
-    return rc;
+    int affected = (int)csilk_json_array_size(r);
+    csilk_json_free(r);
+    return affected > 0 ? 0 : -1;
 }
 
 int

@@ -173,8 +173,9 @@ archive_expired_scoped(void*    pool,
     }
     char today[16];
     mf_ai_mem_local_today_str(today);
-    char lim_s[16];
-    snprintf(lim_s, sizeof(lim_s), "%zu", max_rows > 64 ? 64 : max_rows);
+    size_t capped_rows = (max_rows == 0 || max_rows > 60) ? 60 : max_rows;
+    char   lim_s[16];
+    snprintf(lim_s, sizeof(lim_s), "%zu", capped_rows);
 
     csilk_json_t* rows = NULL;
     if (user_id > 0) {
@@ -207,7 +208,7 @@ archive_expired_scoped(void*    pool,
     }
     int64_t ids[64];
     size_t  cnt = 0;
-    for (size_t i = 0; i < n && cnt < 64 && cnt < max_rows; i++) {
+    for (size_t i = 0; i < n && cnt < capped_rows; i++) {
         const csilk_json_t* r = csilk_json_array_get(rows, i);
         int64_t             mid = r ? db_get_int(r, "id") : 0;
         int64_t             uid = r ? db_get_int(r, "user_id") : 0;
@@ -240,6 +241,10 @@ archive_expired_scoped(void*    pool,
                       "CURRENT_TIMESTAMP WHERE id IN ");
     }
     mf_sql_append_in_i64(&qb, ids, (int)cnt);
+    mf_sql_append(&qb,
+                  " AND status = 'active' AND expires_at IS NOT NULL AND expires_at != '' "
+                  "AND expires_at < ?");
+    mf_sql_bind_str(&qb, today);
     if (!mf_sql_ok(&qb) ||
         csilk_db_exec_param((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb)) != 0) {
         return -1;
@@ -439,7 +444,7 @@ mf_ai_memory_repo_add_hits(void* pool, int64_t user_id, int64_t id, int64_t delt
 }
 
 csilk_json_t*
-mf_ai_memory_repo_list_consolidation_users(void* pool, int limit)
+mf_ai_memory_repo_list_consolidation_users_after(void* pool, int64_t after_user_id, int limit)
 {
     if (!pool) {
         return NULL;
@@ -447,11 +452,18 @@ mf_ai_memory_repo_list_consolidation_users(void* pool, int limit)
     if (limit <= 0 || limit > 64) {
         limit = 32;
     }
-    char lim_s[16];
+    char uid_s[32], lim_s[16];
+    mf_ai_mem_fmt_i64(after_user_id > 0 ? after_user_id : 0, uid_s);
     snprintf(lim_s, sizeof(lim_s), "%d", limit);
     return csilk_db_query_param_json((csilk_db_pool_t*)pool,
                                      "SELECT DISTINCT user_id FROM ai_user_memories "
-                                     "WHERE status IN ('active', 'candidate') "
+                                     "WHERE status IN ('active', 'candidate') AND user_id > ? "
                                      "ORDER BY user_id ASC LIMIT ?",
-                                     (const char*[]){lim_s, NULL});
+                                     (const char*[]){uid_s, lim_s, NULL});
+}
+
+csilk_json_t*
+mf_ai_memory_repo_list_consolidation_users(void* pool, int limit)
+{
+    return mf_ai_memory_repo_list_consolidation_users_after(pool, 0, limit);
 }

@@ -1,4 +1,5 @@
 #include "services/ai/workflows/monthly_review.h"
+#include "services/ai/workflows/cashflow_forecast_common.h"
 #include "services/ai/workflow/context.h"
 #include "services/ai/tools/tool_helpers.h"
 #include "infrastructure/repositories/ai_repo_impl.h"
@@ -43,12 +44,7 @@ step_mr_aggregate(csilk_db_pool_t*    pool,
     int64_t     ledger_id = ai_wf_ctx_ledger_id(ctx_json);
     char        month[32];
     const char* m_in = csilk_json_get_string(params, "month");
-    if (m_in && m_in[0]) {
-        strncpy(month, m_in, sizeof(month) - 1);
-        month[sizeof(month) - 1] = '\0';
-    } else {
-        mr_get_current_month_str(month, sizeof(month));
-    }
+    cf_normalize_month_str(m_in, month, sizeof(month));
 
     char date_pattern[64];
     snprintf(date_pattern, sizeof(date_pattern), "%s%%", month);
@@ -139,12 +135,7 @@ step_mr_trends(csilk_db_pool_t*    pool,
     (void)ctx_json;
     char        month[32];
     const char* m_in = csilk_json_get_string(params, "month");
-    if (m_in && m_in[0]) {
-        strncpy(month, m_in, sizeof(month) - 1);
-        month[sizeof(month) - 1] = '\0';
-    } else {
-        mr_get_current_month_str(month, sizeof(month));
-    }
+    cf_normalize_month_str(m_in, month, sizeof(month));
 
     char prev_month[32];
     mr_get_prev_month_str(month, prev_month, sizeof(prev_month));
@@ -300,12 +291,10 @@ step_mr_generate_report(csilk_db_pool_t*    pool,
     csilk_json_t* s1 = root ? csilk_json_get(root, "analyze_trends") : NULL;
     csilk_json_t* s2 = root ? csilk_json_get(root, "health_diagnosis") : NULL;
 
-    char cur_month_fallback[32];
-    mr_get_current_month_str(cur_month_fallback, sizeof(cur_month_fallback));
-    const char* month = s0 ? csilk_json_get_string(s0, "month") : cur_month_fallback;
-    if (!month || !month[0]) {
-        month = cur_month_fallback;
-    }
+    char        month[32];
+    const char* raw_month = s0 ? csilk_json_get_string(s0, "month") : NULL;
+    cf_normalize_month_str(raw_month, month, sizeof(month));
+    (void)mr_get_current_month_str;
     double expense = s0 ? db_get_num(s0, "total_expense") : 0.0;
     double income = s0 ? db_get_num(s0, "total_income") : 0.0;
     double net_worth = s0 ? db_get_num(s0, "net_worth") : 0.0;

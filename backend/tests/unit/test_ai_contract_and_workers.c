@@ -35,11 +35,13 @@
 #include <unistd.h>
 
 static const char* TEST_DB_PATH = "/tmp/test_mf_ai_contract.db";
+static const char* TEST_AI_CONFIG_PATH = "/tmp/test_mf_ai_contract_ai.json";
 
 static void
 cleanup_db_files(void)
 {
     unlink(TEST_DB_PATH);
+    unlink(TEST_AI_CONFIG_PATH);
     char shm[256], wal[256];
     snprintf(shm, sizeof(shm), "%s-shm", TEST_DB_PATH);
     snprintf(wal, sizeof(wal), "%s-wal", TEST_DB_PATH);
@@ -55,6 +57,7 @@ setup_test_db(void)
     config_secret_set_test_override("DB_DRIVER", "sqlite");
     config_secret_set_test_override("DB_DSN", TEST_DB_PATH);
     config_secret_set_test_override("JWT_SECRET", "test_jwt_secret_ai_contract_32b!");
+    config_secret_set_test_override("AI_CONFIG", TEST_AI_CONFIG_PATH);
 
     csilk_db_pool_t* pool = NULL;
     assert(db_init(&pool) == 0 && pool != NULL);

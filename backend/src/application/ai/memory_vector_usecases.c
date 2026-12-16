@@ -576,6 +576,7 @@ mf_memory_vector_try_dedup(void*                       pool,
     float* vec = NULL;
     size_t dim = 0;
     char   err[128] = {0};
+    int64_t eff_lid = (cmd->ledger_id > 0) ? cmd->ledger_id : 0;
     if (ai_embedding_generate_ex(
             &ep, qtext, "query", ep.is_local ? 2000 : 5000, &vec, &dim, err, sizeof(err)) == 0 &&
         vec && dim > 0) {
@@ -585,7 +586,7 @@ mf_memory_vector_try_dedup(void*                       pool,
                                             vec,
                                             dim,
                                             cmd->user_id,
-                                            cmd->ledger_id,
+                                            eff_lid,
                                             3,
                                             0.85f,
                                             hits,
@@ -609,7 +610,7 @@ mf_memory_vector_try_dedup(void*                       pool,
                     continue;
                 }
                 if (hits[i].score >= 0.92f && !*io_existing &&
-                    db_get_int(cand, "ledger_id") == cmd->ledger_id &&
+                    db_get_int(cand, "ledger_id") == eff_lid &&
                     db_get_int(cand, "locked") == 0 && db_get_int(cand, "enabled") == 1 &&
                     strcmp(csilk_json_get_string(cand, "kind") ? csilk_json_get_string(cand, "kind")
                                                                : "",
@@ -655,8 +656,9 @@ mf_memory_lexical_try_dedup(void*                       pool,
     if (!pool || !cmd || !io_existing || *io_existing || !clean_content || !clean_content[0]) {
         return;
     }
+    int64_t       eff_lid = (cmd->ledger_id > 0) ? cmd->ledger_id : 0;
     csilk_json_t* list = mf_ai_memory_repo_list_ex(
-        pool, cmd->user_id, cmd->ledger_id, false, false, cmd->kind, "active", NULL);
+        pool, cmd->user_id, eff_lid, false, false, cmd->kind, "active", NULL);
     if (!list || !csilk_json_is_array(list)) {
         if (list) {
             csilk_json_free(list);
@@ -670,7 +672,7 @@ mf_memory_lexical_try_dedup(void*                       pool,
     size_t n = csilk_json_array_size(list);
     for (size_t i = 0; i < n; i++) {
         const csilk_json_t* cand = csilk_json_array_get(list, i);
-        if (!cand || db_get_int(cand, "ledger_id") != cmd->ledger_id) {
+        if (!cand || db_get_int(cand, "ledger_id") != eff_lid) {
             continue;
         }
         const char* ct = csilk_json_get_string(cand, "title");

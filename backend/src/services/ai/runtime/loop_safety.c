@@ -32,15 +32,43 @@ ai_strip_markdown_images(const char* text)
 
     while (*src) {
         if (src[0] == '!' && src[1] == '[') {
-            const char* bracket_start = src + 1;
-            const char* bracket_end = strchr(bracket_start, ']');
-            if (bracket_end && *(bracket_end + 1) == '(') {
-                const char* paren_start = bracket_end + 1;
-                const char* paren_end = strchr(paren_start, ')');
-                if (paren_end) {
-                    src = paren_end + 1;
+            const char* p = src + 2;
+            while (*p && *p != '\n') {
+                if (*p == '\\' && p[1]) {
+                    p += 2;
                     continue;
                 }
+                if (*p == ']') {
+                    break;
+                }
+                p++;
+            }
+            if (*p == ']' && p[1] == '(') {
+                const char* q = p + 2;
+                while (*q && *q != '\n') {
+                    if (*q == '\\' && q[1]) {
+                        q += 2;
+                        continue;
+                    }
+                    if (*q == ')') {
+                        src = q + 1;
+                        break;
+                    }
+                    q++;
+                }
+                if (*q == ')') {
+                    continue;
+                }
+            }
+        }
+        /* 同步剥离 <img ...> HTML 媒体标签（不区分大小写） */
+        if (src[0] == '<' && strncasecmp(src, "<img", 4) == 0 &&
+            (src[4] == ' ' || src[4] == '\t' || src[4] == '/' || src[4] == '>' ||
+             src[4] == '\n' || src[4] == '\r')) {
+            const char* gt = strchr(src, '>');
+            if (gt) {
+                src = gt + 1;
+                continue;
             }
         }
         *dst++ = *src++;
@@ -73,23 +101,38 @@ is_untrusted_tool(const char* tool_name)
     return false;
 }
 
+static bool
+match_closing_untrusted_tag(const char* p, size_t* match_len_out)
+{
+    const char* prefix = "</untrusted_tool_result";
+    size_t      plen = 23;
+    if (strncasecmp(p, prefix, plen) != 0) {
+        return false;
+    }
+    size_t k = plen;
+    while (p[k] == ' ' || p[k] == '\t' || p[k] == '\r' || p[k] == '\n') {
+        k++;
+    }
+    if (p[k] != '>') {
+        return false;
+    }
+    *match_len_out = k + 1;
+    return true;
+}
+
 static char*
 ai_escape_untrusted_closing_tags(const char* text)
 {
     if (!text) {
         return strdup("");
     }
-    const char* target = "</untrusted_tool_result>";
-    size_t      target_len = strlen(target);
-    const char* repl = "&lt;/untrusted_tool_result&gt;";
-    size_t      repl_len = strlen(repl);
-
     size_t      count = 0;
     const char* p = text;
     while (*p) {
-        if (strncasecmp(p, target, target_len) == 0) {
+        size_t mlen = 0;
+        if (p[0] == '<' && match_closing_untrusted_tag(p, &mlen)) {
             count++;
-            p += target_len;
+            p += mlen;
         } else {
             p++;
         }
@@ -100,7 +143,8 @@ ai_escape_untrusted_closing_tags(const char* text)
     }
 
     size_t orig_len = strlen(text);
-    size_t new_len = orig_len + count * (repl_len - target_len);
+    /* 每个匹配 "</untrusted_tool_result...>" 替换 "<" / ">" 为 "&lt;" / "&gt;" 增加 6 字节 */
+    size_t new_len = orig_len + count * 6;
     char*  out = (char*)malloc(new_len + 1);
     if (!out) {
         return strdup(text);
@@ -109,10 +153,15 @@ ai_escape_untrusted_closing_tags(const char* text)
     p = text;
     char* d = out;
     while (*p) {
-        if (strncasecmp(p, target, target_len) == 0) {
-            memcpy(d, repl, repl_len);
-            d += repl_len;
-            p += target_len;
+        size_t mlen = 0;
+        if (p[0] == '<' && match_closing_untrusted_tag(p, &mlen)) {
+            memcpy(d, "&lt;", 4);
+            d += 4;
+            memcpy(d, p + 1, mlen - 2);
+            d += mlen - 2;
+            memcpy(d, "&gt;", 4);
+            d += 4;
+            p += mlen;
         } else {
             *d++ = *p++;
         }
@@ -121,12 +170,34 @@ ai_escape_untrusted_closing_tags(const char* text)
     return out;
 }
 
+static void
+sanitize_tool_attr(const char* raw, char* out, size_t cap)
+{
+    if (!out || cap == 0) {
+        return;
+    }
+    if (!raw || !raw[0]) {
+        snprintf(out, cap, "%s", "unknown");
+        return;
+    }
+    size_t i = 0;
+    for (; raw[i] && i < cap - 1; i++) {
+        unsigned char c = (unsigned char)raw[i];
+        bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
+                  c == ':' || c == '_' || c == '.' || c == '-';
+        out[i] = ok ? (char)c : '_';
+    }
+    out[i] = '\0';
+}
+
 char*
 ai_sanitize_untrusted_content(const char* tool_name, const char* raw_content)
 {
     if (!is_untrusted_tool(tool_name)) {
         return strdup(raw_content ? raw_content : "");
     }
+    char safe_tool[128];
+    sanitize_tool_attr(tool_name, safe_tool, sizeof(safe_tool));
     const char* content = raw_content ? raw_content : "";
     char*       escaped = ai_escape_untrusted_closing_tags(content);
     if (!escaped) {
@@ -135,7 +206,7 @@ ai_sanitize_untrusted_content(const char* tool_name, const char* raw_content)
 
     const char* prefix_fmt = "<untrusted_tool_result source=\"external\" tool=\"%s\">\n";
     const char* suffix = "\n</untrusted_tool_result>";
-    size_t      prefix_len = strlen(prefix_fmt) + strlen(tool_name);
+    size_t      prefix_len = strlen(prefix_fmt) + strlen(safe_tool);
     size_t      total_len = prefix_len + strlen(escaped) + strlen(suffix) + 1;
 
     char* out = (char*)malloc(total_len);
@@ -147,7 +218,7 @@ ai_sanitize_untrusted_content(const char* tool_name, const char* raw_content)
         out,
         total_len,
         "<untrusted_tool_result source=\"external\" tool=\"%s\">\n%s\n</untrusted_tool_result>",
-        tool_name,
+        safe_tool,
         escaped);
     free(escaped);
     return out;

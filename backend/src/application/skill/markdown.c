@@ -163,46 +163,63 @@ skill_usecase_export_markdown(void* pool, int64_t user_id, int64_t id, char** ou
 
     const char* raw_desc = desc ? desc : "";
     const char* raw_comp = (comp && comp[0]) ? comp : "minefolio >= 1.0";
+    const char* raw_lic = (lic && lic[0]) ? lic : "MIT";
+    const char* raw_cat = (cat && cat[0]) ? cat : "finance";
+    const char* raw_tags = (tags && tags[0]) ? tags : "";
     size_t      esc_desc_cap = strlen(raw_desc) * 2 + 1;
     size_t      esc_comp_cap = strlen(raw_comp) * 2 + 1;
+    size_t      esc_lic_cap = strlen(raw_lic) * 2 + 1;
+    size_t      esc_cat_cap = strlen(raw_cat) * 2 + 1;
+    size_t      esc_tags_cap = strlen(raw_tags) * 2 + 1;
     char*       esc_desc = malloc(esc_desc_cap);
     char*       esc_comp = malloc(esc_comp_cap);
+    char*       esc_lic = malloc(esc_lic_cap);
+    char*       esc_cat = malloc(esc_cat_cap);
+    char*       esc_tags = malloc(esc_tags_cap);
 
-    size_t est_size = 256 + (name ? strlen(name) : 0) + esc_desc_cap + (lic ? strlen(lic) : 0) +
-                      esc_comp_cap + (cat ? strlen(cat) : 0) + (tags ? strlen(tags) : 0) +
-                      (l2 ? strlen(l2) : 0);
+    size_t est_size = 256 + (name ? strlen(name) : 0) + esc_desc_cap + esc_lic_cap +
+                      esc_comp_cap + esc_cat_cap + esc_tags_cap + (l2 ? strlen(l2) : 0);
     char* buf = malloc(est_size);
-    if (!esc_desc || !esc_comp || !buf) {
+    if (!esc_desc || !esc_comp || !esc_lic || !esc_cat || !esc_tags || !buf) {
         free(esc_desc);
         free(esc_comp);
+        free(esc_lic);
+        free(esc_cat);
+        free(esc_tags);
         free(buf);
         csilk_json_free(sk);
         return -1;
     }
     yaml_append_escaped(esc_desc, esc_desc_cap, raw_desc);
     yaml_append_escaped(esc_comp, esc_comp_cap, raw_comp);
+    yaml_append_escaped(esc_lic, esc_lic_cap, raw_lic);
+    yaml_append_escaped(esc_cat, esc_cat_cap, raw_cat);
+    yaml_append_escaped(esc_tags, esc_tags_cap, raw_tags);
 
     snprintf(buf,
              est_size,
              "---\n"
              "name: %s\n"
              "description: \"%s\"\n"
-             "license: %s\n"
+             "license: \"%s\"\n"
              "compatibility: \"%s\"\n"
-             "category: %s\n"
-             "tags: %s\n"
+             "category: \"%s\"\n"
+             "tags: \"%s\"\n"
              "---\n\n"
              "%s",
              name ? name : "",
              esc_desc,
-             lic && lic[0] ? lic : "MIT",
+             esc_lic,
              esc_comp,
-             cat && cat[0] ? cat : "finance",
-             tags && tags[0] ? tags : "",
+             esc_cat,
+             esc_tags,
              l2 ? l2 : "");
 
     free(esc_desc);
     free(esc_comp);
+    free(esc_lic);
+    free(esc_cat);
+    free(esc_tags);
     csilk_json_free(sk);
     *out_md = buf;
     return 0;

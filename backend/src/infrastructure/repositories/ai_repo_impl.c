@@ -11,6 +11,8 @@
 #include "common/db.h"
 #include "common/sql_builder.h"
 #include "common/ledger_utils.h"
+#include "core/financial/decimal.h"
+#include <math.h>
 #include <string.h>
 #include <time.h>
 
@@ -32,7 +34,14 @@ mf_ai_repo_daily_expense_insert(void*       pool,
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
     snprintf(cat, sizeof(cat), "%lld", (long long)category_id);
     snprintf(ast, sizeof(ast), "%lld", (long long)asset_id);
-    snprintf(amt, sizeof(amt), "%.6f", amount);
+    if (!isfinite(amount)) {
+        return 0;
+    }
+    decimal_t amt_dec;
+    if (decimal_from_double(amount, 6, &amt_dec) != DECIMAL_OK ||
+        decimal_to_string(amt_dec, amt, sizeof(amt)) <= 0) {
+        return 0;
+    }
 
     if (!expense_date || !expense_date[0]) {
         time_t    now = time(NULL);
@@ -42,10 +51,11 @@ mf_ai_repo_daily_expense_insert(void*       pool,
         expense_date = date_buf;
     }
     if (ledger_id <= 0 && asset_id > 0) {
-        csilk_json_t* a_rows =
-            csilk_db_query_param_json((csilk_db_pool_t*)pool,
-                                      "SELECT ledger_id FROM assets WHERE id = ?",
-                                      (const char*[]){ast, NULL});
+        csilk_json_t* a_rows = csilk_db_query_param_json(
+            (csilk_db_pool_t*)pool,
+            "SELECT ledger_id FROM assets WHERE id = ? AND "
+            "(user_id = ? OR ledger_id IN (SELECT ledger_id FROM ledger_members WHERE user_id = ?))",
+            (const char*[]){ast, uid, uid, NULL});
         if (a_rows && csilk_json_array_size(a_rows) > 0) {
             ledger_id = db_get_int(csilk_json_array_get(a_rows, 0), "ledger_id");
         }
@@ -355,7 +365,14 @@ mf_ai_repo_transfer_insert(void*       pool,
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
     snprintf(fid, sizeof(fid), "%lld", (long long)from_asset_id);
     snprintf(tid, sizeof(tid), "%lld", (long long)to_asset_id);
-    snprintf(amt, sizeof(amt), "%.6f", amount);
+    if (!isfinite(amount)) {
+        return 0;
+    }
+    decimal_t amt_dec;
+    if (decimal_from_double(amount, 6, &amt_dec) != DECIMAL_OK ||
+        decimal_to_string(amt_dec, amt, sizeof(amt)) <= 0) {
+        return 0;
+    }
 
     if (!transfer_date || !transfer_date[0]) {
         time_t    now = time(NULL);
@@ -386,33 +403,6 @@ mf_ai_repo_transfer_insert(void*       pool,
         csilk_json_free(res);
     }
     return id;
-}
-
-static char*
-ai_repo_str_replace_first(const char* src, const char* target, const char* replacement)
-{
-    if (!src || !target || !replacement) {
-        return NULL;
-    }
-    const char* pos = strstr(src, target);
-    if (!pos) {
-        return NULL;
-    }
-    size_t target_len = strlen(target);
-    size_t repl_len = strlen(replacement);
-    size_t prefix_len = (size_t)(pos - src);
-    size_t suffix_len = strlen(pos + target_len);
-    size_t new_len = prefix_len + repl_len + suffix_len;
-
-    char* out = (char*)malloc(new_len + 1);
-    if (!out) {
-        return NULL;
-    }
-    memcpy(out, src, prefix_len);
-    memcpy(out + prefix_len, replacement, repl_len);
-    memcpy(out + prefix_len + repl_len, pos + target_len, suffix_len);
-    out[new_len] = '\0';
-    return out;
 }
 
 static const char*

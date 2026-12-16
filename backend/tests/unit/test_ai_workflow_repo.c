@@ -2,9 +2,13 @@
 #include "common/db.h"
 #include "config/secret.h"
 #include "domain/ai/repository.h"
+#include "infrastructure/repositories/ai_memory_repo_impl.h"
 #include "services/ai/ai_news_service.h"
+#include "services/ai/policy/permission.h"
+#include "services/ai/policy/risk.h"
 #include "services/ai/workflow/engine.h"
 #include "services/ai/workflows/cashflow_forecast.h"
+#include "services/ai/workflows/cashflow_forecast_common.h"
 #include "csilk/csilk.h"
 #include <assert.h>
 #include <math.h>
@@ -312,6 +316,42 @@ main(void)
     assert(fabs(tr.cost_usd) < 1e-9);
     ai_trace_free(&tr);
     printf("PASS: test_trace_ollama_zero_pricing\n");
+
+    /* 月份校验与越界保护 + 未知币种高风险 + delete/draft 权限 + memory 局部更新与游标分页 */
+    char norm_m[16];
+    cf_normalize_month_str("%", norm_m, sizeof(norm_m));
+    assert(strlen(norm_m) == 7 && norm_m[4] == '-' && strchr(norm_m, '%') == NULL);
+    cf_normalize_month_str("2026-08", norm_m, sizeof(norm_m));
+    assert(strcmp(norm_m, "2026-08") == 0);
+    assert(cf_days_in_month(2026, 0) == 30 && cf_days_in_month(2026, 13) == 30);
+
+    csilk_json_t* btc_args = csilk_json_parse("{\"monthly_limit\":1.5,\"currency\":\"UNKNOWN_COIN\"}");
+    double        max_a = 0.0, tot_a = 0.0;
+    ai_risk_extract_amounts(btc_args, &max_a, &tot_a);
+    assert(max_a >= 1e17);
+    csilk_json_free(btc_args);
+    assert(ai_permission_get_level("delete_budget") == AI_PERM_SENSITIVE);
+    assert(ai_permission_get_level("draft_expense") == AI_PERM_WRITE);
+    assert(ai_permission_get_level("delete_user_memory") == AI_PERM_WRITE);
+
+    int64_t mid = 0;
+    assert(mf_ai_memory_repo_upsert_ex(
+               pool, 1, 0, "fact", "k_partial", "InitTitle", "InitBody", "user", 0, 1, "active", 0, NULL, 0, &mid) == 0);
+    assert(mf_ai_memory_repo_update_ex(pool, 1, mid, -1, NULL, "NewTitle", NULL, 1, -1, -1, NULL, NULL, false) == 0);
+    csilk_json_t* got = mf_ai_memory_repo_get(pool, 1, mid);
+    assert(got != NULL);
+    assert(strcmp(csilk_json_get_string(got, "title"), "NewTitle") == 0);
+    assert(strcmp(csilk_json_get_string(got, "content"), "InitBody") == 0);
+    assert(db_get_int(got, "pinned") == 1);
+    csilk_json_free(got);
+
+    csilk_json_t* u_after0 = mf_ai_memory_repo_list_consolidation_users_after(pool, 0, 10);
+    assert(u_after0 && csilk_json_array_size(u_after0) == 1);
+    csilk_json_free(u_after0);
+    csilk_json_t* u_after1 = mf_ai_memory_repo_list_consolidation_users_after(pool, 1, 10);
+    assert(u_after1 && csilk_json_array_size(u_after1) == 0);
+    csilk_json_free(u_after1);
+    printf("PASS: test_workflow_policy_and_memory_repo_hardening\n");
 
     teardown_test_db(pool);
     printf("=== All AI Workflow Repository Tests Passed! ===\n");

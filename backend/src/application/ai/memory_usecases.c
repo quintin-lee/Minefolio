@@ -399,7 +399,8 @@ mf_memory_usecase_save(void*                       pool,
                                           cmd->expires_at,
                                           cmd->source_session_id,
                                           &mem_id);
-    if (urc != 0 || mem_id <= 0) {
+    if (urc != 0 || mem_id <= 0 ||
+        (!existing && mf_ai_memory_repo_count(pool, cmd->user_id) > MF_AI_MEMORY_MAX_PER_USER)) {
         db_tx_scope_rollback(db, &scope);
         if (existing) {
             csilk_json_free(existing);
@@ -410,7 +411,7 @@ mf_memory_usecase_save(void*                       pool,
         if (similar_arr) {
             csilk_json_free(similar_arr);
         }
-        set_err_out(out_code, out_msg, msg_sz, 500, "保存记忆失败");
+        set_err_out(out_code, out_msg, msg_sz, urc == 0 && mem_id > 0 ? 1004 : 500, "保存记忆失败或超出上限");
         return -1;
     }
 

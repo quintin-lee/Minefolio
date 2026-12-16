@@ -116,7 +116,7 @@ ai_usecase_sessions_get(
     free(s);
     csilk_json_free(r);
     if (!obj) {
-        out_res->code = 5000;
+        out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "会话解析失败");
         return -1;
     }
@@ -246,6 +246,11 @@ ai_usecase_messages_list(void*                pool,
     int64_t       total = 0;
     csilk_json_t* list =
         mf_ai_message_list((csilk_db_pool_t*)pool, session_id, page, page_size, &total);
+    if (!list) {
+        out_res->code = 500;
+        snprintf(out_res->message, sizeof(out_res->message), "查询会话消息失败");
+        return -1;
+    }
 
     *out_data = list;
     *out_total = total;

@@ -348,11 +348,27 @@ mf_memory_usecase_run_scheduled_consolidation(void* pool)
         return;
     }
 
-    csilk_json_t* users = mf_ai_memory_repo_list_consolidation_users(pool, 32);
-    if (users && csilk_json_is_array(users)) {
+    int64_t after_uid = 0;
+    for (;;) {
+        csilk_json_t* users =
+            mf_ai_memory_repo_list_consolidation_users_after(pool, after_uid, 32);
+        if (!users || !csilk_json_is_array(users)) {
+            if (users) {
+                csilk_json_free(users);
+            }
+            break;
+        }
         size_t un = csilk_json_array_size(users);
+        if (un == 0) {
+            csilk_json_free(users);
+            break;
+        }
+        int64_t batch_last_uid = after_uid;
         for (size_t i = 0; i < un; i++) {
             int64_t uid = db_get_int(csilk_json_array_get(users, i), "user_id");
+            if (uid > batch_last_uid) {
+                batch_last_uid = uid;
+            }
             if (uid > 0) {
                 csilk_json_t* cr = NULL;
                 if (mf_memory_usecase_consolidate(pool, uid, false, &cr, NULL, NULL, 0) == 0 &&
@@ -361,8 +377,10 @@ mf_memory_usecase_run_scheduled_consolidation(void* pool)
                 }
             }
         }
-    }
-    if (users) {
         csilk_json_free(users);
+        if (un < 32 || batch_last_uid <= after_uid) {
+            break;
+        }
+        after_uid = batch_last_uid;
     }
 }

@@ -14,8 +14,9 @@ api_ai_memories_list_handler(csilk_ctx_t* c)
     int64_t     ledger_id = 0;
     if (q_lid && q_lid[0]) {
         ledger_id = mf_ai_mem_parse_id_strict(q_lid);
-        if (ledger_id <= 0) {
-            ledger_id = 0;
+        if (ledger_id < 0) {
+            respond_bad_request(c, "无效的 ledger_id");
+            return;
         }
     }
 

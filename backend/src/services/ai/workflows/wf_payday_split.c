@@ -21,12 +21,7 @@ step_payday_detect(csilk_db_pool_t*    pool,
     int64_t     ledger_id = ai_wf_ctx_ledger_id(ctx_json);
     char        month[32];
     const char* m_in = params ? csilk_json_get_string(params, "month") : NULL;
-    if (m_in && m_in[0]) {
-        strncpy(month, m_in, sizeof(month) - 1);
-        month[sizeof(month) - 1] = '\0';
-    } else {
-        cf_get_current_month_str(month, sizeof(month));
-    }
+    cf_normalize_month_str(m_in, month, sizeof(month));
     char pat[64];
     snprintf(pat, sizeof(pat), "%s%%", month);
 
@@ -196,12 +191,9 @@ step_payday_report(csilk_db_pool_t*    pool,
     csilk_json_t* root = ctx_json ? csilk_json_parse(ctx_json) : NULL;
     csilk_json_t* s0 = root ? csilk_json_get(root, "payday_detect") : NULL;
     csilk_json_t* s1 = root ? csilk_json_get(root, "payday_allocate") : NULL;
-    const char*   month = s0 ? csilk_json_get_string(s0, "month") : NULL;
-    char          month_fb[32];
-    if (!month || !month[0]) {
-        cf_get_current_month_str(month_fb, sizeof(month_fb));
-        month = month_fb;
-    }
+    char        month[32];
+    const char* raw_month = s0 ? csilk_json_get_string(s0, "month") : NULL;
+    cf_normalize_month_str(raw_month, month, sizeof(month));
     double      total = s0 ? db_get_num(s0, "total_income") : 0.0;
     double      liquid = s0 ? db_get_num(s0, "liquid_cash") : 0.0;
     double      r_l = s1 ? db_get_num(s1, "ratio_living") : 50.0;

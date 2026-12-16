@@ -237,6 +237,9 @@ int mf_ai_memory_repo_add_hits(void* pool, int64_t user_id, int64_t id, int64_t 
  * @brief 列出存在 active 或 candidate 记忆的用户 ID 列表（供周期衰减与合并巡检）
  */
 csilk_json_t* mf_ai_memory_repo_list_consolidation_users(void* pool, int limit);
+csilk_json_t* mf_ai_memory_repo_list_consolidation_users_after(void*   pool,
+                                                                 int64_t after_user_id,
+                                                                 int     limit);
 
 #ifdef __cplusplus
 }

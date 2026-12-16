@@ -57,8 +57,19 @@ extract_object_amount(const csilk_json_t* obj, const char* fallback_currency)
         return 0.0;
     }
 
-    static const char* const k_amount_keys[] = {
-        "amount", "total_amount", "transfer_amount", "value", "cost", "fee", NULL};
+    static const char* const k_amount_keys[] = {"amount",
+                                              "total_amount",
+                                              "transfer_amount",
+                                              "value",
+                                              "cost",
+                                              "fee",
+                                              "current_value",
+                                              "cost_basis",
+                                              "net_value",
+                                              "monthly_limit",
+                                              "target_amount",
+                                              "remaining_principal",
+                                              NULL};
 
     double max_field = 0.0;
     for (int i = 0; k_amount_keys[i]; i++) {
@@ -98,15 +109,14 @@ extract_object_amount(const csilk_json_t* obj, const char* fallback_currency)
             cur = fallback_currency;
         }
         if (cur && cur[0] && strcasecmp(cur, "CNY") != 0 && strcasecmp(cur, "RMB") != 0) {
-            double fx = exchange_rate_get_to_cny(cur);
-            if (!isfinite(fx)) {
+            double fx = 0.0;
+            if (exchange_rate_get_to_cny_safe(cur, &fx) != 0 || !isfinite(fx) || fx <= 0.0) {
+                /* 未知币种（如加密货币 BTC/ETH）无法获取 CNY 汇率：保守升级为高风险触发人工确认 */
                 return k_risk_overflow_amount;
             }
-            if (fx > 0.0) {
-                max_field *= fx;
-                if (!isfinite(max_field)) {
-                    return k_risk_overflow_amount;
-                }
+            max_field *= fx;
+            if (!isfinite(max_field)) {
+                return k_risk_overflow_amount;
             }
         }
     }

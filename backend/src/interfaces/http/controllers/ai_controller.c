@@ -159,7 +159,11 @@ api_ai_sessions_update_handler(csilk_ctx_t* c)
         return;
     }
 
-    csilk_json_t*           body = mf_bind_json(c);
+    csilk_json_t* body = mf_bind_json(c);
+    if (!body) {
+        respond_bad_request(c, "请求体必须为合法 JSON");
+        return;
+    }
     ai_update_session_cmd_t cmd = {
         .user_id = user_id,
         .id = id,
@@ -298,7 +302,18 @@ api_ai_action_confirm_handler(csilk_ctx_t* c)
 
     /* 透传 confirm 参数（剔除 action_type / draft_token / session_id）并强制回填
        draft_token，防止模型伪造参数或篡改会话上下文绕过令牌绑定 */
-    int64_t     session_id = db_get_int(body, "session_id");
+    int64_t session_id = db_get_int(body, "session_id");
+    if (session_id > 0) {
+        csilk_json_t*       sess_chk = NULL;
+        ai_usecase_result_t sess_res = {0};
+        if (ai_usecase_sessions_get(pool, user_id, session_id, &sess_chk, &sess_res) != 0) {
+            csilk_json_free(body);
+            respond_error(c, sess_res.code ? sess_res.code : 1003,
+                          sess_res.message[0] ? sess_res.message : "会话不存在");
+            return;
+        }
+        csilk_json_free(sess_chk);
+    }
     const char* lid_header = csilk_ctx_get_header(c, "X-Ledger-Id");
     const char* lid_query = csilk_ctx_get_query(c, "ledger_id");
     int64_t     body_lid = db_get_int(body, "ledger_id");
@@ -361,7 +376,7 @@ api_ai_action_confirm_handler(csilk_ctx_t* c)
         }
         respond_ok(c, parsed);
     } else {
-        respond_ok_null(c);
+        respond_error(c, 500, "确认执行结果解析失败");
     }
     free(result);
 }
@@ -430,8 +445,20 @@ api_ai_action_confirm_batch_handler(csilk_ctx_t* c)
         return;
     }
 
-    int64_t               effective_ledger_id = (body_lid > 0) ? body_lid : ledger_id;
-    int64_t               session_id = db_get_int(body, "session_id");
+    int64_t effective_ledger_id = (body_lid > 0) ? body_lid : ledger_id;
+    int64_t session_id = db_get_int(body, "session_id");
+    if (session_id > 0) {
+        csilk_json_t*       sess_chk = NULL;
+        ai_usecase_result_t sess_res = {0};
+        if (ai_usecase_sessions_get(
+                db_get_pool(), user_id, session_id, &sess_chk, &sess_res) != 0) {
+            csilk_json_free(body);
+            respond_error(c, sess_res.code ? sess_res.code : 1003,
+                          sess_res.message[0] ? sess_res.message : "会话不存在");
+            return;
+        }
+        csilk_json_free(sess_chk);
+    }
     ai_policy_decision_t* dec =
         ai_policy_evaluate(user_id, session_id, "confirm_batch_actions", body, AI_RISK_NO_OVERRIDE);
     if (!dec || !dec->allowed) {

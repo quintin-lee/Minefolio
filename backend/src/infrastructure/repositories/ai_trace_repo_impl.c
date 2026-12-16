@@ -69,6 +69,12 @@ mf_ai_trace_list(csilk_db_pool_t* pool,
                    fp_t,
                    fp_t);
     mf_sql_append_clause(&list_qb, &where);
+    if (page < 1) {
+        page = 1;
+    }
+    if (page_size < 1 || page_size > 500) {
+        page_size = (page_size < 1) ? 20 : 500;
+    }
     mf_sql_append(&list_qb, " ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?");
     mf_sql_bind_i64(&list_qb, page_size);
     mf_sql_bind_i64(&list_qb, (page - 1) * page_size);

@@ -50,18 +50,31 @@ mf_ai_memory_outbox_enqueue(
     char uid_s[32], mid_s[32];
     fmt_i64(user_id, uid_s);
     fmt_i64(memory_id > 0 ? memory_id : 0, mid_s);
-    if (memory_id > 0 && (strcmp(op, "upsert") == 0 || strcmp(op, "delete") == 0)) {
-        (void)csilk_db_exec_param(
-            (csilk_db_pool_t*)pool,
-            "DELETE FROM ai_memory_sync_outbox "
-            "WHERE user_id = ? AND memory_id = ? AND op IN ('upsert', 'delete')",
-            (const char*[]){uid_s, mid_s, NULL});
+    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+    db_tx_scope_t    scope;
+    if (db_tx_scope_begin(db, "ai_mem_outbox_enqueue", &scope) != 0) {
+        return -1;
     }
-    return csilk_db_exec_param(
-        (csilk_db_pool_t*)pool,
+    if (memory_id > 0 && (strcmp(op, "upsert") == 0 || strcmp(op, "delete") == 0)) {
+        if (csilk_db_exec_param(
+                db,
+                "DELETE FROM ai_memory_sync_outbox "
+                "WHERE user_id = ? AND memory_id = ? AND op IN ('upsert', 'delete')",
+                (const char*[]){uid_s, mid_s, NULL}) != 0) {
+            db_tx_scope_rollback(db, &scope);
+            return -1;
+        }
+    }
+    int rc = csilk_db_exec_param(
+        db,
         "INSERT INTO ai_memory_sync_outbox (user_id, memory_id, op, payload_json) "
         "VALUES (?, ?, ?, ?)",
         (const char*[]){uid_s, mid_s, op, payload_json ? payload_json : "", NULL});
+    if (rc != 0 || db_tx_scope_commit(db, &scope) != 0) {
+        db_tx_scope_rollback(db, &scope);
+        return -1;
+    }
+    return 0;
 }
 
 csilk_json_t*
@@ -255,6 +268,7 @@ mf_ai_memory_repo_list_users_with_links(void* pool, int limit)
     return csilk_db_query_param_json(
         (csilk_db_pool_t*)pool,
         "SELECT DISTINCT user_id FROM ai_user_memories "
-        "WHERE status = 'active' AND linked_entity_id > 0 LIMIT ?",
+        "WHERE status = 'active' AND linked_entity_id > 0 "
+        "ORDER BY user_id ASC LIMIT ?",
         (const char*[]){lim_s, NULL});
 }

@@ -21,6 +21,12 @@ csilk_json_t*
 mf_ai_session_list(
     csilk_db_pool_t* pool, int64_t user_id, int64_t page, int64_t page_size, int64_t* total)
 {
+    if (page < 1) {
+        page = 1;
+    }
+    if (page_size < 1 || page_size > 500) {
+        page_size = (page_size < 1) ? 20 : 500;
+    }
     char uid[32], lim[32], off[32];
     uid_str(user_id, uid);
     snprintf(lim, 32, "%lld", (long long)page_size);
@@ -30,11 +36,15 @@ mf_ai_session_list(
         csilk_db_query_param_json(pool,
                                   "SELECT COUNT(*) as cnt FROM ai_sessions WHERE user_id=?",
                                   (const char*[]){uid, NULL});
-    *total = 0;
-    if (cnt && csilk_json_array_size(cnt) > 0) {
-        *total = db_get_int(csilk_json_array_get(cnt, 0), "cnt");
+    if (total) {
+        *total = 0;
+        if (cnt && csilk_json_array_size(cnt) > 0) {
+            *total = db_get_int(csilk_json_array_get(cnt, 0), "cnt");
+        }
     }
-    csilk_json_free(cnt);
+    if (cnt) {
+        csilk_json_free(cnt);
+    }
 
     return csilk_db_query_param_json(
         pool,
@@ -201,6 +211,12 @@ csilk_json_t*
 mf_ai_message_list(
     csilk_db_pool_t* pool, int64_t session_id, int64_t page, int64_t page_size, int64_t* total)
 {
+    if (page < 1) {
+        page = 1;
+    }
+    if (page_size < 1 || page_size > 500) {
+        page_size = (page_size < 1) ? 20 : 500;
+    }
     char sid[32], lim[32], off[32];
     sid_str(session_id, sid);
     snprintf(lim, 32, "%lld", (long long)page_size);

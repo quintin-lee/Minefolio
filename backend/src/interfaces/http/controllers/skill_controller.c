@@ -53,7 +53,10 @@ api_ai_skills_list(csilk_ctx_t* c)
     }
 
     if (rc != 0 || !data) {
-        respond_page_ok(c, csilk_json_array(), 0, page, page_size);
+        if (data) {
+            csilk_json_free(data);
+        }
+        respond_error(c, 500, "查询技能列表失败");
         return;
     }
     respond_page_ok(c, data, total, page, page_size);

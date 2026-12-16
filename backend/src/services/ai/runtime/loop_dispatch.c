@@ -282,12 +282,19 @@ loop_dispatch_parallel_tools(ai_runtime_context_t*         ctx,
                 tasks[t].tool_call_id, tc->id ? tc->id : "", sizeof(tasks[t].tool_call_id) - 1);
             tasks[t].tool_name = strdup(tc->name ? tc->name : "");
             tasks[t].raw_arguments = strdup(tc->arguments ? tc->arguments : "{}");
+            if (cbs && cbs->on_tool_call) {
+                cbs->on_tool_call(tc->id, tc->name, tc->arguments, user_data);
+            }
+
             tasks[t].args =
                 tasks[t].raw_arguments ? csilk_json_parse(tasks[t].raw_arguments) : NULL;
-            if (!tasks[t].args) {
-                /* 畸形 tool arguments：返回 JSON 错误而非静默回退空对象，
-                 * 让模型在下一轮感知并修正参数 */
-                size_t elen = 0;
+            if (!tasks[t].args || !csilk_json_is_object(tasks[t].args)) {
+                /* 畸形或非 Object tool arguments：返回 JSON 错误而非静默回退空对象，
+                 * 且确保先配对发送 on_tool_call 供前端展示工具卡 */
+                if (tasks[t].args) {
+                    csilk_json_free(tasks[t].args);
+                }
+                size_t        elen = 0;
                 csilk_json_t* err_obj = csilk_json_object();
                 csilk_json_add_string(err_obj, "error", "invalid_tool_arguments");
                 csilk_json_add_string(err_obj,
@@ -298,10 +305,6 @@ loop_dispatch_parallel_tools(ai_runtime_context_t*         ctx,
                 tasks[t].args = csilk_json_object(); /* 保 policy 评估可用 */
                 tasks[t].executed = false;
                 continue;
-            }
-
-            if (cbs && cbs->on_tool_call) {
-                cbs->on_tool_call(tc->id, tc->name, tc->arguments, user_data);
             }
 
             const ai_tool_t* reg_tool = tasks[t].tool_name ? ai_tool_find(tasks[t].tool_name) : NULL;
@@ -481,9 +484,14 @@ loop_dispatch_sequential_tools(csilk_db_pool_t*              pool,
 
         csilk_json_t* args = csilk_json_parse(tc->arguments ? tc->arguments : "{}");
         bool          malformed_args = false;
-        if (!args) {
+        if (!args || !csilk_json_is_object(args)) {
+            if (args) {
+                csilk_json_free(args);
+                malformed_args = true;
+            } else {
+                malformed_args = (tc->arguments != NULL && tc->arguments[0] != '\0');
+            }
             args = csilk_json_object();
-            malformed_args = (tc->arguments != NULL && tc->arguments[0] != '\0');
         }
 
         ai_policy_decision_t* decision =
