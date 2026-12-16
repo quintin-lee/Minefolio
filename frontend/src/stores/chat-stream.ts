@@ -18,14 +18,20 @@ import type { AiPageContext } from '@/stores/copilot'
 /**
  * 将流式请求异常转换为可诊断的用户提示文本，避免吞掉网络/HTTP/CORS 根因信息
  */
-export function formatStreamError(err: unknown, fallback: string): string {
+export function formatStreamError(
+  err: unknown,
+  fallback: string,
+  hasReceivedChunk = false,
+): string {
   if (err && typeof err === 'object') {
     const msg =
       typeof (err as { message?: unknown }).message === 'string'
         ? (err as { message: string }).message.trim()
         : ''
     if (msg === 'Failed to fetch' || err instanceof TypeError) {
-      return '无法连接服务端（请检查网络、服务端地址或跨域配置）'
+      return hasReceivedChunk
+        ? '流式输出中途连接中断（服务端提前关闭或代理超时），请重试'
+        : '无法连接服务端（请检查网络、服务端地址或跨域配置）'
     }
     if (msg) return msg
   }
@@ -216,8 +222,10 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
     const writer = new SmoothStreamWriter(assistantMsg)
     activeWriter = writer
 
+    let receivedChunk = false
     try {
       for await (const chunk of streamFactory(signal)) {
+        receivedChunk = true
         /* 传 ownerMsg: user_message_id 绑定发起本次流的用户消息而非 assistant 占位符 */
         applyCommonAiChunk(chunk, assistantMsg, writer, '请求失败', ownerMsg)
       }
@@ -232,7 +240,7 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
     } catch (err: unknown) {
       if (!isAbortError(err)) {
         writer.flushNow()
-        assistantMsg.error = formatStreamError(err, '请求发生异常')
+        assistantMsg.error = formatStreamError(err, '请求发生异常', receivedChunk)
       }
     } finally {
       if (activeWriter === writer) activeWriter = null
@@ -468,8 +476,10 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
     const writer = new SmoothStreamWriter(activeMsg)
     activeWriter = writer
 
+    let receivedChunk = false
     try {
       for await (const chunk of streamFactory(signal)) {
+        receivedChunk = true
         /* 循环内每帧检查控制器身份与中止信号: 本流被 abortCurrentStream/新流顶替后,
            继续消费残留帧会把取消的工作流误标 completed */
         if (signal.aborted || activeAbortController !== myCtrl) break
@@ -563,7 +573,7 @@ export function createChatStreamActions(ctx: ChatStreamContext) {
       } else {
         wfState.status = 'error'
         writer.flushNow()
-        activeMsg.error = formatStreamError(err, '工作流执行发生异常')
+        activeMsg.error = formatStreamError(err, '工作流执行发生异常', receivedChunk)
       }
     } finally {
       if (activeWriter === writer) activeWriter = null

@@ -108,12 +108,29 @@ test_end_noop_when_unbound_and_stopping(void)
     printf("[PASS] test_end_noop_when_unbound_and_stopping\n");
 }
 
+static void
+test_server_read_timeout_resolution(void)
+{
+    assert(minefolio_server_resolve_read_timeout_ms(NULL) == 0);
+    assert(minefolio_server_resolve_read_timeout_ms("") == 0);
+    assert(minefolio_server_resolve_read_timeout_ms("0") == 0);
+    assert(minefolio_server_resolve_read_timeout_ms("45000") == 45000);
+    assert(minefolio_server_resolve_read_timeout_ms("3600000") == 3600000);
+    assert(minefolio_server_resolve_read_timeout_ms("-1") == 0);
+    assert(minefolio_server_resolve_read_timeout_ms("3600001") == 0);
+    assert(minefolio_server_resolve_read_timeout_ms("abc") == 0);
+    assert(minefolio_server_resolve_read_timeout_ms("123ms") == 0);
+    assert(minefolio_server_read_timeout_ms(NULL) == 0);
+    printf("[PASS] test_server_read_timeout_resolution\n");
+}
+
 int
 main(void)
 {
     test_uninitialized_and_lifecycle_cycles();
     test_server_bootstrap_rollbacks();
     test_end_noop_when_unbound_and_stopping();
+    test_server_read_timeout_resolution();
     printf("All sse_async & server_bootstrap tests passed!\n");
     return 0;
 }

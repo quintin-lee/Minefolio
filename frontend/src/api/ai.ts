@@ -441,7 +441,18 @@ async function* readSseJsonEvents(
   }
   try {
     while (true) {
-      const { done, value } = await reader.read()
+      let readResult: ReadableStreamReadResult<Uint8Array>
+      try {
+        readResult = await reader.read()
+      } catch (err) {
+        if (err instanceof TypeError && !signal?.aborted) {
+          throw new Error('流式输出中途连接中断（服务端提前关闭或代理超时），请重试', {
+            cause: err,
+          })
+        }
+        throw err
+      }
+      const { done, value } = readResult
       if (done) break
       buffer += decoder.decode(value, { stream: true })
       const lines = buffer.split('\n')

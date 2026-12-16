@@ -109,6 +109,36 @@ metrics_middleware_wrapper(csilk_ctx_t* c)
     csilk_metrics_middleware(c, NULL);
 }
 
+unsigned int
+minefolio_server_resolve_read_timeout_ms(const char* env_val)
+{
+    if (!env_val || !env_val[0]) {
+        return 0;
+    }
+    errno = 0;
+    char* end = NULL;
+    long  val = strtol(env_val, &end, 10);
+    if (errno != 0 || end == env_val || *end != '\0' || val < 0 || val > 3600000L) {
+        return 0;
+    }
+    return (unsigned int)val;
+}
+
+unsigned int
+minefolio_server_read_timeout_ms(const minefolio_server_t* srv)
+{
+    if (!srv || !srv->app) {
+        return 0;
+    }
+    csilk_config_t* cfg = csilk_app_config(srv->app);
+    if (!cfg) {
+        return 0;
+    }
+    unsigned int timeout = cfg->server.read_timeout_ms;
+    free(cfg);
+    return timeout;
+}
+
 bool
 minefolio_is_loopback_ip(const char* ip)
 {
@@ -539,6 +569,11 @@ minefolio_server_create(const minefolio_server_options_t* opts,
         if (scfg_wrap) {
             csilk_server_config_t scfg = scfg_wrap->server;
             scfg.worker_threads = workers;
+            /* csilk 默认开启 30s read_timeout_ms，但异步 SSE 流不走 _csilk_handle_post_response
+             * 停止 read_timer，导致长文本输出满 30s 被服务端强断连接。默认禁用（0），
+             * 如需启用可通过 MINEFOLIO_READ_TIMEOUT_MS 覆盖。 */
+            scfg.read_timeout_ms =
+                minefolio_server_resolve_read_timeout_ms(getenv("MINEFOLIO_READ_TIMEOUT_MS"));
             csilk_app_set_server_config(app, scfg);
             free(scfg_wrap);
         }

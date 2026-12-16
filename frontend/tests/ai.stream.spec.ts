@@ -93,4 +93,52 @@ describe('AI SSE auth envelope alignment', () => {
     const wfCall = fetchMock.mock.calls.find(([u]) => String(u).includes('/ai/workflows/run'))
     expect(wfCall?.[1]?.credentials).toBe('same-origin')
   })
+
+  it('distinguishes mid-stream TypeError disconnect from initial connection failure', async () => {
+    const encoder = new TextEncoder()
+    let pulls = 0
+    const brokenBody = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulls += 1
+        if (pulls === 1) {
+          controller.enqueue(encoder.encode('event: delta\ndata: {"content":"前半段"}\n\n'))
+          return
+        }
+        controller.error(new TypeError('network error'))
+      },
+    })
+    global.fetch = vi.fn().mockResolvedValue({
+      status: 200,
+      ok: true,
+      headers: new Headers({ 'content-type': 'text/event-stream' }),
+      body: brokenBody,
+    }) as any
+
+    const received: Array<{ type: string; content?: string }> = []
+    await expect(async () => {
+      for await (const chunk of chatStream({ content: 'long reply' })) {
+        received.push(chunk)
+      }
+    }).rejects.toThrow(/流式输出中途连接中断/)
+    expect(received).toEqual([expect.objectContaining({ type: 'delta', content: '前半段' })])
+  })
+
+  it('does not rewrite read error to disconnect message when request is already aborted', async () => {
+    const ctrl = new AbortController()
+    const abortedBody = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        ctrl.abort()
+        controller.error(new TypeError('network error'))
+      },
+    })
+    global.fetch = vi.fn().mockResolvedValue({
+      status: 200,
+      ok: true,
+      headers: new Headers({ 'content-type': 'text/event-stream' }),
+      body: abortedBody,
+    }) as any
+
+    const iter = chatStream({ content: 'aborted' }, ctrl.signal)[Symbol.asyncIterator]()
+    await expect(iter.next()).rejects.toThrow(TypeError)
+  })
 })

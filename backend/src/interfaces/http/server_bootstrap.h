@@ -21,3 +21,5 @@ int  minefolio_server_run(minefolio_server_t* srv);
 void minefolio_server_stop(minefolio_server_t* srv);
 void minefolio_server_destroy(minefolio_server_t* srv);
 bool minefolio_is_loopback_ip(const char* ip);
+unsigned int minefolio_server_resolve_read_timeout_ms(const char* env_val);
+unsigned int minefolio_server_read_timeout_ms(const minefolio_server_t* srv);

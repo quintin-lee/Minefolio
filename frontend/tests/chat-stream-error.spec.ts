@@ -85,6 +85,24 @@ describe('chat store stream failure handling', () => {
     expect(assistantMsg?.error).toContain('无法连接服务端')
     expect(store.isStreaming).toBe(false)
   })
+
+  it('reports mid-stream interruption instead of connection failure when TypeError occurs after chunks', async () => {
+    async function* droppedMidStream() {
+      yield { type: 'delta' as const, content: '已生成的部分正文' }
+      throw new TypeError('network error')
+    }
+    ;(chatStream as any).mockReturnValue(droppedMidStream())
+
+    const store = useChatStore()
+    store.currentSessionId = 1
+    await store.sendMessage('长文本断流场景')
+
+    const assistantMsg = store.messages.find((m) => m.role === 'assistant')
+    expect(assistantMsg?.content).toBe('已生成的部分正文')
+    expect(assistantMsg?.error).toContain('流式输出中途连接中断')
+    expect(assistantMsg?.error).not.toContain('无法连接服务端')
+    expect(store.isStreaming).toBe(false)
+  })
 })
 
 describe('chat store streaming pacing', () => {
