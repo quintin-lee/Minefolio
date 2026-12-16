@@ -51,6 +51,7 @@ frontend/src/components.mobile.d.ts
 .omp/
 .qoder
 .openviking/
+.serena/
 .superpowers/
 */.jeikcode/
 deps/
