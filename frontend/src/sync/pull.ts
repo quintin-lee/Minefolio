@@ -213,6 +213,13 @@ export async function pullRemoteTables(ctx: PullRemoteContext): Promise<boolean>
           res && typeof res === 'object' && !Array.isArray(res)
             ? (res as Record<string, unknown>)
             : null
+        if (
+          !serverTime &&
+          typeof resObj?.server_time === 'string' &&
+          resObj.server_time.trim().length > 0
+        ) {
+          serverTime = resObj.server_time.trim()
+        }
         const rawRows: Record<string, unknown>[] = Array.isArray(resObj?.list)
           ? (resObj.list as Record<string, unknown>[])
           : Array.isArray(res)

@@ -199,3 +199,51 @@ export function findDependentQueueIds(
   }
   return matchedIds
 }
+
+/** 若存在更早创建且尚未获配真实服务端 ID 的父实体（负临时 ID），则暂缓推送子项以免被误删 */
+export function hasPendingParentTempDependency(
+  queueId: number,
+  tableName: string,
+  recordId: number,
+  payload: Record<string, unknown>,
+): boolean {
+  const pendingCreates = rowsFrom(
+    query(
+      "SELECT table_name, record_id FROM sync_queue WHERE synced = 0 AND operation = 'create' AND record_id < 0 AND id < ?",
+      [queueId],
+    ),
+  )
+  if (pendingCreates.length === 0) return false
+
+  const pendingIds = new Set<number>()
+  for (const row of pendingCreates) {
+    const rid = Number(row.record_id)
+    if (String(row.table_name) === tableName && rid === recordId) {
+      return true
+    }
+    if (rid < 0) pendingIds.add(rid)
+  }
+
+  for (const col of DEPENDENT_FK_COLS) {
+    const fkVal = Number(payload[col])
+    if (fkVal < 0 && pendingIds.has(fkVal)) {
+      return true
+    }
+  }
+
+  if (Array.isArray(payload.tags)) {
+    for (const tag of payload.tags) {
+      const tid =
+        typeof tag === 'number' || typeof tag === 'string'
+          ? Number(tag)
+          : tag && typeof tag === 'object'
+            ? Number((tag as Record<string, unknown>).id)
+            : NaN
+      if (tid < 0 && pendingIds.has(tid)) {
+        return true
+      }
+    }
+  }
+
+  return false
+}

@@ -16,6 +16,7 @@ interface AuthLoginPayload {
   expires_in?: number
   require_2fa?: boolean
   temp_token?: string
+  user?: { id?: number }
 }
 
 function tagCryptoError(err: unknown): unknown {
@@ -189,13 +190,27 @@ export const useAuthStore = defineStore('auth', () => {
       authSessionEpoch++
       token.value = res.token
       localStorage.setItem('token', res.token)
+      let ownerAdopted = false
       try {
         await fetchUser()
+        ownerAdopted = true
       } catch (err) {
         console.warn('[auth] fetchUser failed after 2fa verify, continuing login:', err)
+        const fallbackUid = Number(res.user?.id || 0)
+        if (__IS_MOBILE__ && fallbackUid > 0) {
+          try {
+            const { useSyncStore } = await import('./sync')
+            useSyncStore().adoptOwner(fallbackUid)
+            ownerAdopted = true
+          } catch {
+            // 同步模块不可用时不强行挂载离线库
+          }
+        }
       }
-      // 同 login：恢复登出时被重置的离线本地库
-      await reinitLocalDb()
+      // 仅在明确确认归属账号后恢复离线库，避免在拉取用户失败时误挂载前一位用户的数据
+      if (ownerAdopted || !__IS_MOBILE__) {
+        await reinitLocalDb()
+      }
     }
     return res
   }
@@ -358,6 +373,15 @@ export const useAuthStore = defineStore('auth', () => {
     }
     clearCryptoKeyCache()
     clearChatMarkdownCaches()
+    if (typeof __IS_MOBILE__ !== 'undefined' && __IS_MOBILE__) {
+      void import('./sync')
+        .then(({ useSyncStore }) => {
+          if (logoutEpoch === authSessionEpoch) {
+            useSyncStore().abortInFlight?.()
+          }
+        })
+        .catch(() => {})
+    }
     if (!options?.skipServer && prevToken) {
       if (__IS_MOBILE__ && !options?.preserveBiometric) {
         try {
@@ -411,6 +435,10 @@ export const useAuthStore = defineStore('auth', () => {
       useNotificationStore().reset()
       useCopilotStore().reset()
       resetFinancialEntities()
+      if (typeof __IS_MOBILE__ !== 'undefined' && __IS_MOBILE__) {
+        const { flushPersist } = await import('@/db/local')
+        await flushPersist()
+      }
       // 不在此处删除本地离线库：其中可能包含尚未同步的队列；
       // 同账号重新登录会保留并继续推送，切换账号由 adoptOwner() 负责清空
     } catch {

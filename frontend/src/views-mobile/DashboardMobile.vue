@@ -159,6 +159,7 @@ import AssetBreakdownPie from '@/components/AssetBreakdownPie.vue'
 import ReceiptScannerModal from '@/components/ReceiptScannerModal.vue'
 import { useCountUp } from '@/composables/useCountUp'
 import { useI18n } from '@/composables/useI18n'
+import { computeOfflineSummaryFromRows } from '@/utils/mobile-offline-summary'
 import type { Summary, DailyExpense, ExpenseMonthly } from '@/types'
 
 const { t } = useI18n()
@@ -202,12 +203,20 @@ function openScanner() {
   scannerOpen.value = true
 }
 
+let dashboardLoadSeq = 0
+
 async function loadDashboard() {
+  const seq = ++dashboardLoadSeq
   loading.value = true
   try {
     const now = new Date()
     const currentLedgerId = ledgerStore.currentLedgerId || 0
+    const summaryCacheKey = `dashboard_summary:${currentLedgerId}`
     const trendCacheKey = `dashboard_asset_trend:${currentLedgerId}`
+    const cachedSummary = loadViewCache<Summary>(summaryCacheKey)
+    if (cachedSummary.data) {
+      summary.value = cachedSummary.data
+    }
     const cachedTrend = loadViewCache<AssetTrend>(trendCacheKey)
     if (cachedTrend.data) {
       assetTrend.value = cachedTrend.data
@@ -224,9 +233,29 @@ async function loadDashboard() {
         ? reportsApi.assetTrend('30d')
         : Promise.resolve(null),
     ])
+    if (seq !== dashboardLoadSeq) return
 
     if (sRes.status === 'fulfilled' && sRes.value) {
       summary.value = sRes.value
+      saveViewCache(summaryCacheKey, sRes.value)
+    } else {
+      try {
+        const rows = rowsFrom(
+          query(
+            `SELECT a.current_value, c.asset_type, c.name AS category_name
+             FROM assets a
+             LEFT JOIN categories c ON c.id = a.category_id
+             WHERE a.__deleted = 0 AND (a.ledger_id = ? OR a.ledger_id = 0)`,
+            [currentLedgerId],
+          ),
+        )
+        summary.value = computeOfflineSummaryFromRows(
+          rows,
+          cachedSummary.data?.trend ?? summary.value.trend,
+        )
+      } catch {
+        /* localDb unavailable; preserve cachedSummary if loaded */
+      }
     }
     if (mRes.status === 'fulfilled' && mRes.value) {
       month.value = mRes.value
@@ -287,7 +316,9 @@ async function loadDashboard() {
   } catch (e) {
     console.error('[DashboardMobile] onMounted error:', e)
   } finally {
-    loading.value = false
+    if (seq === dashboardLoadSeq) {
+      loading.value = false
+    }
   }
 }
 

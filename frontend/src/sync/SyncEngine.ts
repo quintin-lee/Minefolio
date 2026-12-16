@@ -4,7 +4,8 @@
  *              统一处理入队、幂等推送、远端拉取、冲突手动确认、ID 重映射与状态事件派发。
  */
 
-import { persist, query, resetLocalDb, rowsFrom, run } from '@/db/local'
+import { flushPersist, persist, query, resetLocalDb, rowsFrom, run } from '@/db/local'
+import { getServerUrl, isCustomServerUrl } from '@/utils/server-url'
 import { accountsApi } from '@/api/accounts'
 import { assetsApi } from '@/api/assets'
 import { categoriesApi } from '@/api/categories'
@@ -22,7 +23,11 @@ import {
 } from './helpers'
 import { ensureQueueIdempotencyKey, generateSyncIdempotencyKey } from './idempotency'
 import { pullRemoteTables } from './pull'
-import { createDefaultRemapHandlers, findDependentQueueIds } from './remap'
+import {
+  createDefaultRemapHandlers,
+  findDependentQueueIds,
+  hasPendingParentTempDependency,
+} from './remap'
 import {
   AUTH_FAIL_CODE,
   CONFLICT_CODE,
@@ -145,14 +150,36 @@ export class SyncEngine {
     this.emitStateChanged()
   }
 
-  /** 本地离线库归属用户；切换账号时清空旧账号数据，避免未同步队列跨账号推送 */
-  adoptOwner(userId: number): void {
+  private buildOwnerScope(userId: number, serverUrl?: string): { server: string; key: string } {
+    const raw = (serverUrl ?? getServerUrl() ?? '').trim()
+    const server = raw || 'origin'
+    return { server, key: `${server}::${userId}` }
+  }
+
+  /** 本地离线库归属用户与服务端作用域；切换账号或服务端时清空旧库，避免跨库/跨账号推送 */
+  adoptOwner(userId: number, serverUrl?: string): void {
     if (!userId || typeof localStorage === 'undefined') return
-    const prev = Number(localStorage.getItem(SYNC_OWNER_KEY) || 0)
-    if (prev > 0 && prev !== userId) {
+    const prevRaw = (localStorage.getItem(SYNC_OWNER_KEY) || '').trim()
+    const { server, key: nextKey } = this.buildOwnerScope(userId, serverUrl)
+    const isSameLegacyOrigin =
+      (server === 'origin' || !isCustomServerUrl()) && prevRaw === String(userId)
+    if (prevRaw && prevRaw !== nextKey && !isSameLegacyOrigin) {
       this.reset()
     }
-    localStorage.setItem(SYNC_OWNER_KEY, String(userId))
+    localStorage.setItem(SYNC_OWNER_KEY, nextKey)
+  }
+
+  /** 立即中止在途同步周期并使过期异步结果失效 */
+  abortInFlight(): void {
+    this.syncEpoch += 1
+    this.pendingResync = false
+    this.syncing = false
+    this.emitStateChanged()
+  }
+
+  /** 等待所有排队的本地 SQLite 加密持久化落盘完成 */
+  async flushLocalPersistence(): Promise<void> {
+    await flushPersist()
   }
 
   getState(): SyncStateSnapshot {
@@ -374,6 +401,10 @@ export class SyncEngine {
       const operation = fresh.operation as SyncOperation
       const itemLedgerId = Number(fresh.ledger_id || item.ledger_id || 0)
       const payload = parsePayload(fresh.payload)
+      if (hasPendingParentTempDependency(item.id, item.table_name, recordId, payload)) {
+        // 父实体仍在等待获配真实服务端 ID（如 500 重试窗口期）-> 暂缓推送子项，保持 queued 状态
+        continue
+      }
       // 账本为入队时快照，不读取当前活跃账本
       const headers: Record<string, string> = {}
       if (itemLedgerId > 0) headers['X-Ledger-Id'] = String(itemLedgerId)

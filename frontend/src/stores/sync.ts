@@ -106,8 +106,13 @@ export const useSyncStore = defineStore('sync', () => {
     syncFromEngine()
   }
 
-  function adoptOwner(userId: number): void {
-    engine.adoptOwner(userId)
+  function adoptOwner(userId: number, serverUrl?: string): void {
+    engine.adoptOwner(userId, serverUrl)
+    syncFromEngine()
+  }
+
+  function abortInFlight(): void {
+    engine.abortInFlight()
     syncFromEngine()
   }
 
@@ -130,5 +135,6 @@ export const useSyncStore = defineStore('sync', () => {
     clearPushErrors,
     reset,
     adoptOwner,
+    abortInFlight,
   }
 })

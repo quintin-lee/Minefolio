@@ -81,11 +81,13 @@ export function useDashboardData() {
     loadDashboard,
   )
 
-  const activeLedgerId =
-    typeof localStorage !== 'undefined'
-      ? localStorage.getItem('minefolio_active_ledger_id') || 'default'
-      : 'default'
-  const DASHBOARD_CACHE_KEY = `minefolio_cache_dashboard_summary_${activeLedgerId}`
+  function getDashboardCacheKey(): string {
+    const ledgerKey =
+      typeof localStorage !== 'undefined'
+        ? localStorage.getItem('minefolio_active_ledger_id') || 'default'
+        : 'default'
+    return `minefolio_cache_dashboard_summary_${ledgerKey}`
+  }
 
   const defaultSummary: Summary = {
     total_assets: 0,
@@ -95,7 +97,7 @@ export function useDashboardData() {
     trend: [],
   }
 
-  const cachedSummary = getSwrCache<Summary | null>(DASHBOARD_CACHE_KEY, null)
+  const cachedSummary = getSwrCache<Summary | null>(getDashboardCacheKey(), null)
   const hasCachedData = Boolean(
     cachedSummary &&
     (cachedSummary.net_worth !== undefined || cachedSummary.total_assets !== undefined),
@@ -216,14 +218,22 @@ export function useDashboardData() {
     }
   }
 
+  let dashboardReqSeq = 0
+
   async function loadDashboard() {
-    if (!hasCachedData) {
+    const reqSeq = ++dashboardReqSeq
+    const cacheKey = getDashboardCacheKey()
+    const cached = getSwrCache<Summary | null>(cacheKey, null)
+    if (cached && (cached.net_worth !== undefined || cached.total_assets !== undefined)) {
+      summary.value = cached
+    } else if (!hasCachedData) {
       loading.value = true
     }
     try {
       const res = await summaryApi.get()
+      if (reqSeq !== dashboardReqSeq) return
       summary.value = res
-      setSwrCache(DASHBOARD_CACHE_KEY, res)
+      setSwrCache(cacheKey, res)
       await Promise.allSettled([
         loadYearly(),
         loadCurrentMonth(),
@@ -233,12 +243,14 @@ export function useDashboardData() {
         loadPositionOverview(),
       ])
     } catch (e: unknown) {
-      if (!hasCachedData) {
+      if (reqSeq === dashboardReqSeq && !hasCachedData) {
         ElMessage.error(extractErrorMessage(e, '仪表盘数据加载失败'))
       }
     } finally {
-      loading.value = false
-      isFirstLoad.value = false
+      if (reqSeq === dashboardReqSeq) {
+        loading.value = false
+        isFirstLoad.value = false
+      }
     }
   }
 

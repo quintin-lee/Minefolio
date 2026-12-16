@@ -25,7 +25,8 @@ import {
   isTradingType,
   type TransactionTypeOption,
 } from '@/utils/transaction-types'
-import type { Asset, Category, Transaction, TransactionInput, TransactionMonthly } from '@/types'
+import { buildTransactionRequestPayload } from '@/utils/transaction-payload'
+import type { Asset, Category, Transaction, TransactionMonthly } from '@/types'
 
 export const CURRENCY_OPTIONS = [
   'CNY',
@@ -471,26 +472,6 @@ export function useTransactionsPage(options: {
     dialogVisible.value = true
   }
 
-  function buildTransactionPayload(): TransactionInput {
-    const isCorp = isCorporateActionType(form.transaction_type)
-    const zeroAmt = allowsZeroAmountType(form.transaction_type)
-    const payload: TransactionInput = {
-      asset_id: Number(form.asset_id),
-      transaction_type: form.transaction_type,
-      amount: zeroAmt ? 0 : Number(form.amount),
-      transaction_date: form.transaction_date,
-    }
-    if (form.currency) payload.currency = form.currency
-    if (form.category_id) payload.category_id = Number(form.category_id)
-    if (!isCorp && form.linked_asset_id) payload.linked_asset_id = Number(form.linked_asset_id)
-    if (form.quantity) payload.quantity = Number(form.quantity)
-    if (!zeroAmt && form.price_per_unit) payload.price_per_unit = Number(form.price_per_unit)
-    if (!zeroAmt && form.fee) payload.fee = Number(form.fee)
-    if (form.note) payload.note = form.note
-    if (form.transaction_type === 'buy') payload.is_opening = Boolean(form.is_opening)
-    return payload
-  }
-
   async function submitTransactionForm(formEl: FormInstance | undefined | null) {
     if (!formEl || saving.value) return
     const stepErr = validateStepZeroFields()
@@ -521,7 +502,7 @@ export function useTransactionsPage(options: {
     }
     saving.value = true
     try {
-      const payload = buildTransactionPayload()
+      const payload = buildTransactionRequestPayload(form, Boolean(editingId.value))
       if (editingId.value) {
         await transactionsApi.update(editingId.value, payload)
       } else {

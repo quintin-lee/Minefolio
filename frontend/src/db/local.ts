@@ -160,7 +160,7 @@ export async function initLocalDb(): Promise<Database> {
 /**
  * 旧本地库补列迁移（列已存在时 ALTER 会抛错，捕获后忽略）
  */
-function migrateColumns(database: Database): void {
+export function migrateColumns(database: Database): void {
   const stmts = [
     'ALTER TABLE categories ADD COLUMN ledger_id INTEGER DEFAULT 0',
     'ALTER TABLE assets ADD COLUMN account_id INTEGER',
@@ -178,6 +178,12 @@ function migrateColumns(database: Database): void {
     "ALTER TABLE assets ADD COLUMN cost_method TEXT DEFAULT 'weighted_average'",
     'ALTER TABLE transactions ADD COLUMN parent_tx_id INTEGER',
     'ALTER TABLE transactions ADD COLUMN fx_rate_to_cny REAL DEFAULT 1.0',
+    'ALTER TABLE accounts ADD COLUMN updated_at TEXT',
+    'ALTER TABLE assets ADD COLUMN updated_at TEXT',
+    'ALTER TABLE transactions ADD COLUMN updated_at TEXT',
+    'ALTER TABLE daily_expenses ADD COLUMN updated_at TEXT',
+    'ALTER TABLE categories ADD COLUMN updated_at TEXT',
+    'ALTER TABLE tags ADD COLUMN updated_at TEXT',
   ]
   for (const sql of stmts) {
     try {
