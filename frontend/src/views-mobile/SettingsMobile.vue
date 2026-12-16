@@ -205,6 +205,8 @@
       </p>
     </div>
 
+    <ImPendingActionsPanel compact :highlight-code="imConfirmCode" />
+
     <ConflictList
       :conflicts="syncConflicts"
       @retry="handleRetryConflict"
@@ -253,6 +255,7 @@ import { useAuthStore } from '@/stores/auth'
 import { getLocalDbStatus } from '@/db/local'
 import { dailyExpensesApi } from '@/api/daily_expenses'
 import ConflictList from '@/components/mobile/ConflictList.vue'
+import ImPendingActionsPanel from '@/components/settings/ImPendingActionsPanel.vue'
 import { useServerUrl, type ServerConnectionTestResult } from '@/composables/useServerUrl'
 import { useI18n, type AppLocale } from '@/composables/useI18n'
 import { checkBiometricSupport, isNativeMobile } from '@/utils/biometric-auth'
@@ -305,6 +308,10 @@ const dbStatus = ref(getLocalDbStatus())
 const isNativeApp = isNativeMobile()
 const biometricSupported = ref(false)
 const biometricLoading = ref(false)
+const imConfirmCode = computed(() => {
+  const q = router.currentRoute?.value?.query?.confirm
+  return typeof q === 'string' ? q.trim().toUpperCase() : ''
+})
 
 function refreshDbStatus() {
   dbStatus.value = getLocalDbStatus()

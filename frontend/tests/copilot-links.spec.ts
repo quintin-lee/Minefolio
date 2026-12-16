@@ -33,6 +33,14 @@ describe('copilot-links allowlist & markdown rendering', () => {
     })
     expect(resolveInternalLink('minefolio://holdings')).toEqual({ path: '/holdings' })
     expect(resolveInternalLink('minefolio://plans')).toEqual({ path: '/plans' })
+    expect(resolveInternalLink('minefolio://im-pending')).toEqual({
+      path: '/settings',
+      query: { tab: 'im' },
+    })
+    expect(resolveInternalLink('minefolio://im-pending?code=K9M4P2TX')).toEqual({
+      path: '/settings',
+      query: { tab: 'im', confirm: 'K9M4P2TX' },
+    })
   })
 
   it('rejects malformed params, traversal, unknown routes, and XSS schemes', () => {
@@ -42,6 +50,9 @@ describe('copilot-links allowlist & markdown rendering', () => {
     expect(resolveInternalLink('minefolio://daily-expenses?month=2026-13')).toBeNull()
     expect(resolveInternalLink('minefolio://reports?month=bad')).toBeNull()
     expect(resolveInternalLink('minefolio://transactions?asset_id=abc')).toBeNull()
+    expect(resolveInternalLink('minefolio://im-pending?code=lowercase')).toBeNull()
+    expect(resolveInternalLink('minefolio://im-pending?code=SHORT')).toBeNull()
+    expect(resolveInternalLink('minefolio://im-pending?code=K9M4P2TX&extra=1')).toBeNull()
     expect(resolveInternalLink('minefolio://settings')).toBeNull()
     expect(resolveInternalLink('javascript:alert(1)')).toBeNull()
     expect(resolveInternalLink('https://example.com')).toBeNull()
@@ -68,6 +79,10 @@ describe('copilot-links allowlist & markdown rendering', () => {
     expect(resolveInternalLink('minefolio://reports?month=2026-04')).toEqual({
       path: '/m/reports',
       query: { month: '2026-04' },
+    })
+    expect(resolveInternalLink('minefolio://im-pending?code=K9M4P2TX')).toEqual({
+      path: '/m/settings',
+      query: { tab: 'im', confirm: 'K9M4P2TX' },
     })
   })
 })

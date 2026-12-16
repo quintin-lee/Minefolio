@@ -67,6 +67,7 @@ export function useImBotSettings() {
   const bindToken = ref<string | null>(null)
   const remainingSeconds = ref<number>(0)
   const unbindingKey = ref<string | null>(null)
+  const updatingBindingKey = ref<string | null>(null)
   let timerId: ReturnType<typeof setInterval> | null = null
 
   const instance = ref<ImBotInstance | null>(null)
@@ -423,6 +424,30 @@ export function useImBotSettings() {
     }
   }
 
+  async function handleBindingCapabilityChange(
+    platform: string,
+    imUserId: string,
+    enabled: boolean,
+  ) {
+    if (isUnmounted || typeof imApi.setBindingCapability !== 'function') return
+    const key = `${platform}:${imUserId}`
+    updatingBindingKey.value = key
+    try {
+      await imApi.setBindingCapability(platform, imUserId, enabled ? 'query+confirm' : 'readonly')
+      if (isUnmounted) return
+      ElMessage.success(t('settings.imBindingCapabilityUpdated'))
+      await Promise.all([fetchBindings(), fetchInstances()])
+    } catch (err: unknown) {
+      if (isUnmounted) return
+      console.error('Failed to update IM binding capability:', err)
+      ElMessage.error(extractErrorMessage(err) || t('settings.imBindingCapabilityFailed'))
+    } finally {
+      if (!isUnmounted) {
+        updatingBindingKey.value = null
+      }
+    }
+  }
+
   onMounted(() => {
     void refreshAll()
   })
@@ -446,6 +471,7 @@ export function useImBotSettings() {
     bindToken,
     remainingSeconds,
     unbindingKey,
+    updatingBindingKey,
     instance,
     instancePage,
     instancePageSize,
@@ -470,5 +496,6 @@ export function useImBotSettings() {
     handleGenerateToken,
     copyBindCommand,
     handleUnbind,
+    handleBindingCapabilityChange,
   }
 }

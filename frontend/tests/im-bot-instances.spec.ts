@@ -4,6 +4,7 @@ const { httpMock, toDataURLMock } = vi.hoisted(() => ({
   httpMock: {
     get: vi.fn(),
     post: vi.fn(),
+    put: vi.fn(),
     delete: vi.fn(),
   },
   toDataURLMock: vi.fn(async (text: string) => `data:image/png;base64,MOCK(${text})`),
@@ -69,6 +70,35 @@ describe('imApi & iLink QR rendering', () => {
 
     await imApi.deleteInstance(7)
     expect(httpMock.delete).toHaveBeenCalledWith('/im/instances/7')
+  })
+
+  it('calls binding capability and pending-action endpoints', async () => {
+    httpMock.put.mockResolvedValue({ platform: 'qq', im_user_id: '12345', scope: 'query+confirm' })
+    httpMock.get.mockResolvedValue({ list: [] })
+    httpMock.post.mockResolvedValue({ reply: 'ok', record_id: 99 })
+
+    await imApi.setBindingCapability('qq', '12345', 'query+confirm')
+    expect(httpMock.put).toHaveBeenCalledWith('/im/bindings/capability', {
+      platform: 'qq',
+      im_user_id: '12345',
+      scope: 'query+confirm',
+    })
+
+    await imApi.listPendingActions({ status: 'pending' })
+    expect(httpMock.get).toHaveBeenCalledWith('/im/pending-actions', {
+      params: { status: 'pending' },
+    })
+
+    await imApi.confirmPendingAction('K9M4P2TX')
+    expect(httpMock.post).toHaveBeenCalledWith('/im/pending-actions/K9M4P2TX/confirm', {})
+
+    await imApi.confirmPendingAction('K9M4P2TX', { amount: '68.50', category_id: 12 })
+    expect(httpMock.post).toHaveBeenCalledWith('/im/pending-actions/K9M4P2TX/confirm', {
+      overrides: { amount: '68.50', category_id: 12 },
+    })
+
+    await imApi.cancelPendingAction('K9M4P2TX')
+    expect(httpMock.post).toHaveBeenCalledWith('/im/pending-actions/K9M4P2TX/cancel', {})
   })
 
   it('passes through data image URIs and encodes URL/raw QR payloads via qrcode', async () => {

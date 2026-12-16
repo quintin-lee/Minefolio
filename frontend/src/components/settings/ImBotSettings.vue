@@ -15,12 +15,15 @@
           <Icon icon="ph:key-bold" width="16" style="margin-right: 6px" />
           {{ t('settings.generateBindToken') }}
         </el-button>
-        <el-button :loading="loading" @click="refreshAll">
+        <el-button :loading="loading" @click="handleRefreshAll">
           <Icon icon="ph:arrows-clockwise" width="16" style="margin-right: 6px" />
           {{ t('common.refresh') }}
         </el-button>
       </div>
     </div>
+
+    <!-- 待确认记账草案 -->
+    <ImPendingActionsPanel ref="pendingPanelRef" :highlight-code="highlightCode" />
 
     <!-- 微信 iLink 独立实例 -->
     <ImBotIlinkSection
@@ -96,12 +99,50 @@
             </template>
           </el-table-column>
 
-          <el-table-column prop="scope" :label="t('settings.imScope')" width="160">
+          <el-table-column prop="scope" :label="t('settings.imScope')" width="260">
             <template #default="{ row }">
-              <el-tag size="small" type="success" effect="plain">
-                <Icon icon="ph:lock-key-bold" width="12" style="margin-right: 4px" />
-                {{ row.scope === 'readonly' ? t('settings.imScopeReadonly') : row.scope }}
-              </el-tag>
+              <div class="scope-cell">
+                <el-tag
+                  size="small"
+                  :type="row.scope === 'query+confirm' ? 'warning' : 'success'"
+                  effect="plain"
+                >
+                  <Icon icon="ph:lock-key-bold" width="12" style="margin-right: 4px" />
+                  {{
+                    row.scope === 'query+confirm'
+                      ? t('settings.imScopeQueryConfirm')
+                      : row.scope === 'readonly'
+                        ? t('settings.imScopeReadonly')
+                        : row.scope
+                  }}
+                </el-tag>
+                <el-popconfirm
+                  v-if="row.scope !== 'query+confirm'"
+                  :title="t('settings.imBindingCapabilityEnableConfirm')"
+                  :confirm-button-text="t('settings.imBindingCapabilityEnableBtn')"
+                  @confirm="handleBindingCapabilityChange(row.platform, row.im_user_id, true)"
+                >
+                  <template #reference>
+                    <el-button
+                      type="primary"
+                      link
+                      size="small"
+                      :loading="updatingBindingKey === `${row.platform}:${row.im_user_id}`"
+                    >
+                      {{ t('settings.imBindingCapabilityEnableBtn') }}
+                    </el-button>
+                  </template>
+                </el-popconfirm>
+                <el-button
+                  v-else
+                  link
+                  size="small"
+                  :loading="updatingBindingKey === `${row.platform}:${row.im_user_id}`"
+                  @click="handleBindingCapabilityChange(row.platform, row.im_user_id, false)"
+                >
+                  {{ t('settings.imBindingCapabilityDisableBtn') }}
+                </el-button>
+              </div>
             </template>
           </el-table-column>
 
@@ -157,11 +198,19 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import { t } from '@/utils/locale'
 import ImBotIlinkSection from '@/components/settings/ImBotIlinkSection.vue'
 import ImBotBindTokenCard from '@/components/settings/ImBotBindTokenCard.vue'
+import ImPendingActionsPanel from '@/components/settings/ImPendingActionsPanel.vue'
 import { useImBotSettings, formatTime } from '@/composables/useImBotSettings'
+
+defineProps<{
+  highlightCode?: string
+}>()
+
+const pendingPanelRef = ref<{ refresh: () => Promise<void> } | null>(null)
 
 const {
   loading,
@@ -173,6 +222,7 @@ const {
   bindToken,
   remainingSeconds,
   unbindingKey,
+  updatingBindingKey,
   instance,
   instancePage,
   instancePageSize,
@@ -197,7 +247,12 @@ const {
   handleGenerateToken,
   copyBindCommand,
   handleUnbind,
+  handleBindingCapabilityChange,
 } = useImBotSettings()
+
+async function handleRefreshAll() {
+  await Promise.all([refreshAll(), pendingPanelRef.value?.refresh() ?? Promise.resolve()])
+}
 </script>
 
 <style scoped>
@@ -301,6 +356,13 @@ const {
 .user-id-text {
   font-size: 13px;
   color: var(--mf-text-main);
+}
+
+.scope-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .mono {

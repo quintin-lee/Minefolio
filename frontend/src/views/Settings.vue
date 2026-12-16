@@ -83,7 +83,7 @@
           <Icon icon="ph:robot" width="16" />
           <span class="tab-label">{{ t('settings.tabImBot') }}</span>
         </template>
-        <ImBotSettings />
+        <ImBotSettings :highlight-code="confirmCode" />
       </el-tab-pane>
 
       <el-tab-pane v-if="auth.isAdmin" name="users" lazy>
@@ -106,7 +106,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onErrorCaptured, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onErrorCaptured, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Icon } from '@iconify/vue'
@@ -143,10 +143,25 @@ const ALLOWED_TABS = new Set([
 ])
 // 仅实例管理员可用的设置项（后端 /api/settings/ai 写接口、/api/system/backup/* 与 /api/admin/* 均已做 admin 校验）
 const ADMIN_TABS = new Set(['ai', 'users', 'backup'])
-const rawTab = typeof route?.query?.tab === 'string' ? route.query.tab : ''
+const rawTabParam = typeof route?.query?.tab === 'string' ? route.query.tab : ''
+const rawTab = rawTabParam === 'im' ? 'im-bot' : rawTabParam
 const initialTab =
   ALLOWED_TABS.has(rawTab) && (!ADMIN_TABS.has(rawTab) || auth.isAdmin) ? rawTab : 'profile'
 const activeTab = ref(initialTab)
+const confirmCode = computed(() =>
+  typeof route?.query?.confirm === 'string' ? route.query.confirm.trim().toUpperCase() : '',
+)
+
+watch(
+  () => route?.query?.tab,
+  (nextTab) => {
+    const raw = typeof nextTab === 'string' ? nextTab : ''
+    const normalized = raw === 'im' ? 'im-bot' : raw
+    if (ALLOWED_TABS.has(normalized) && (!ADMIN_TABS.has(normalized) || auth.isAdmin)) {
+      activeTab.value = normalized
+    }
+  },
+)
 
 // 会话期间角色被撤销/登出时，避免停留在已隐藏的受保护 tab 造成空白页
 watch(

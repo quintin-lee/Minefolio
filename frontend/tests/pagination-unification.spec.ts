@@ -93,6 +93,10 @@ vi.mock('@/api/im', () => ({
     listInstances: mocks.imInstances,
     generateBindToken: vi.fn(),
     unbind: vi.fn(),
+    setBindingCapability: vi.fn(),
+    listPendingActions: vi.fn().mockResolvedValue({ list: [] }),
+    confirmPendingAction: vi.fn(),
+    cancelPendingAction: vi.fn(),
   },
   renderQrContentToImage: vi.fn().mockResolvedValue(''),
 }))

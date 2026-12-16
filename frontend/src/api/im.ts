@@ -8,6 +8,68 @@ import http from '@/utils/http'
 import type { ImBotInstance, PageResult } from '@/types'
 import type { OaImBindTokenResult } from '@/types/openapi.generated'
 
+export type ImCapability = 'readonly' | 'query+confirm'
+export type ImPendingActionType = 'daily_expense' | 'transfer' | 'transaction' | string
+export type ImPendingActionSource = 'chat' | 'receipt_ocr' | string
+export type ImPendingActionStatus = 'pending' | 'confirmed' | 'cancelled' | 'expired' | string
+
+export interface ImPendingActionSummary {
+  action_type?: string
+  amount?: string
+  currency?: string
+  date?: string
+  note?: string
+  type?: string
+  category_name?: string
+  asset_name?: string
+  from_asset_name?: string
+  to_asset_name?: string
+  transaction_type?: string
+  linked_asset_name?: string
+  quantity?: string
+  price?: string
+  fee?: string
+}
+
+export type ImPendingActionArgs = Record<string, string | number | boolean | null | undefined>
+
+export interface ImPendingActionItem {
+  code: string
+  action_type: ImPendingActionType
+  source: ImPendingActionSource
+  status: ImPendingActionStatus
+  platform: string
+  im_user_id: string
+  ledger_id: number
+  session_id: number
+  expires_at: number
+  created_at: number
+  args: ImPendingActionArgs
+  summary: ImPendingActionSummary
+}
+
+export type ImPendingActionOverrides = Record<string, string | number>
+
+export interface ImPendingActionListResult {
+  list: ImPendingActionItem[]
+}
+
+export interface ImPendingConfirmResult {
+  reply: string
+  record_id: number
+}
+
+export interface ImPendingCancelResult {
+  code: string
+  status: string
+}
+
+export interface ImBindingCapabilityResult {
+  platform: string
+  im_user_id: string
+  scope: ImCapability
+}
+
 export interface ImBindingItem {
   platform: 'qq' | 'wechat' | string
   im_user_id: string
@@ -50,6 +112,37 @@ export const imApi = {
     http.delete<void>('/im/bindings', {
       data: { platform, im_user_id },
     }),
+
+  /**
+   * 切换 IM 账号绑定能力档：readonly（仅查账）/ query+confirm（对话记账 + 短码确认）
+   */
+  setBindingCapability: (platform: string, im_user_id: string, scope: ImCapability) =>
+    http.put<ImBindingCapabilityResult>('/im/bindings/capability', {
+      platform,
+      im_user_id,
+      scope,
+    }),
+
+  /**
+   * 查询待确认的 IM 记账草案列表
+   */
+  listPendingActions: (params?: { status?: string; platform?: string }) =>
+    http.get<ImPendingActionListResult>('/im/pending-actions', { params }),
+
+  /**
+   * 在 App / Web 端确认（支持可选字段微调）IM 待确认记账草案
+   */
+  confirmPendingAction: (code: string, overrides?: ImPendingActionOverrides) =>
+    http.post<ImPendingConfirmResult>(
+      `/im/pending-actions/${encodeURIComponent(code)}/confirm`,
+      overrides && Object.keys(overrides).length > 0 ? { overrides } : {},
+    ),
+
+  /**
+   * 取消 IM 待确认记账草案
+   */
+  cancelPendingAction: (code: string) =>
+    http.post<ImPendingCancelResult>(`/im/pending-actions/${encodeURIComponent(code)}/cancel`, {}),
 
   /**
    * 分页列出当前用户的 iLink 微信机器人实例

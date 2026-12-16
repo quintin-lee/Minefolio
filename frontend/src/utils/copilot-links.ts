@@ -3,6 +3,7 @@ import { isMobileMode } from '@/utils/http'
 
 const POSITIVE_INT_RE = /^[1-9]\d{0,15}$/
 const MONTH_RE = /^(19|20)\d{2}-(0[1-9]|1[0-2])$/
+const IM_CONFIRM_CODE_RE = /^[A-Z0-9]{8}$/
 
 /**
  * 路由前缀: 移动端 (/m/*) 与桌面端 (/) 使用两套独立路由,
@@ -66,6 +67,18 @@ export function resolveInternalLink(href: string): RouteLocationRaw | null {
     const assetId = params.get('asset_id') || ''
     if (!POSITIVE_INT_RE.test(assetId)) return null
     return { path: basePath('transactions'), query: { asset_id: assetId } }
+  }
+
+  if (pathPart === 'im-pending') {
+    const params = new URLSearchParams(queryPart)
+    const keys = Array.from(params.keys())
+    if (keys.length === 0) {
+      return { path: basePath('settings'), query: { tab: 'im' } }
+    }
+    if (keys.length !== 1 || keys[0] !== 'code') return null
+    const code = params.get('code') || ''
+    if (!IM_CONFIRM_CODE_RE.test(code)) return null
+    return { path: basePath('settings'), query: { tab: 'im', confirm: code } }
   }
 
   return null

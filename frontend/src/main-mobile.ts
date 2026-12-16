@@ -15,6 +15,7 @@ import { SyncEngine } from '@/sync/SyncEngine'
 import { registerNetworkListeners } from '@/utils/sync-network'
 import { setMobileMode, setAuthErrorHandler } from '@/utils/http'
 import { hideNativeSplash, dismissBootSplash } from '@/utils/boot-splash'
+import { resolveInternalLink } from '@/utils/copilot-links'
 
 setMobileMode(true)
 const handleMobileAuthFail = () => {
@@ -55,6 +56,17 @@ async function bootstrap() {
   app.mount('#app')
   await router.isReady()
   dismissBootSplash()
+
+  import('@capacitor/app')
+    .then(({ App }) =>
+      App.addListener('appUrlOpen', ({ url }: { url: string }) => {
+        const target = resolveInternalLink(url)
+        if (target) {
+          void router.push(target)
+        }
+      }),
+    )
+    .catch(() => {})
 }
 
 bootstrap().catch((err) => {
