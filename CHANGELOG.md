@@ -11,6 +11,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.6.3] - 2026-12-16
+
+### Added
+- **csilk v2.0.3 + csilk-ai + cmod Stack Upgrade**: Upgraded backend runtime to `csilk v2.0.3` with `csilk-ai`, `cmod`, and full `csilk_workflow` / `csilk_raft` / `csilk_vector` integration; localized `csv`, `bcrypt`, and `totp` modules; migrated accessors to `csilk_ctx_*` and updated Dockerfile pre-fetch.
+- **Explicit AI Provider Driver Selection**: Added persisted explicit AI provider driver configuration (`openai` / `anthropic` / `ollama` + auto reset contract) across backend settings, probe endpoint, and frontend AI settings UI.
+- **Expanded CI, Layering & Fullstack E2E Gates**: Added backend layering contract gate, hardened `<800`-line limit enforcement, full 18-route desktop E2E coverage (including auth redirect, 404 fallback, and iLink), and iOS plist configuration + simulator smoke verification.
+
+### Fixed
+- **Ledger & Asset Management Infrastructure Hardening (`V066`)**:
+  - Hardened fixed-point decimal parsing/multiplication, amortization heap safety, ledger rebuild & balance hooks, and PostgreSQL `25P02` transaction commit safety.
+  - Closed shared-ledger RBAC & removed-member creator bypasses, transfer/holding-import/rebuild/delete isolation, reconcile duplicate-asset & ledger lifecycle guards, and preserved cash `transfer_out` and deleted-asset audit log contracts.
+  - Unified FX manual-override precedence (`manual=1 > exchange_rate_history > seed`), account/portfolio valuation math, and added dual-dialect `V066` hot-path composite indexes.
+- **Offline Sync & Frontend Data Integrity**: Added parent temp-ID dependency deferral in `SyncEngine`, multi-server/2FA local DB isolation, `updated_at` local SQLite column migration, `server_time` cursor capture, explicit edit-payload clearing on `PUT /api/transactions`, SWR race guards, and offline mobile dashboard summaries.
+- **AI Runtime, Security, Memory & Chat Reliability**: Hardened worker concurrency/shutdown & cross-thread curl/SSE cancellation, blocked prompt-injection external image leakage, fixed `http_safety` endianness & fail-closed same-origin checks, enforced `ratio_only` MCP/local-host gates, fixed subscription/JSON UAF & buffer issues, and hardened desktop/mobile chat SSE streaming, Mermaid SVG sanitization, and session routing.
+- **Mobile Biometric Auth Lifecycle**: Preserved biometric credentials across 401 token expiry and revoked them cleanly on logout.
+
+### Refactored
+- **AI & Skill Modularization**: Split oversized backend AI modules, skill usecases, and `ChatMobile.vue` cleanly below the 800-line repository limit; removed temporary workflow stubs and untracked generated `components*.d.ts` files.
+
+---
+
 ## [1.6.2] - 2026-12-14
 
 ### Added
