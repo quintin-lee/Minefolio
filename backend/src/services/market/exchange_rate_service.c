@@ -65,14 +65,78 @@ exchange_rate_upsert_sql(void)
 }
 
 static int
+query_manual_override_dec_from_db(csilk_db_pool_t* pool,
+                                  const char*      cur_upper,
+                                  decimal_t*       out_dec)
+{
+    if (!pool || !cur_upper || !cur_upper[0] || !out_dec) {
+        return -1;
+    }
+    const char* sql =
+        "SELECT CAST(rate AS TEXT) AS rate, 0 AS inv FROM exchange_rates "
+        "WHERE manual = 1 AND base_currency = ? AND target_currency = 'CNY' AND rate > 0 "
+        "UNION ALL "
+        "SELECT CAST(rate AS TEXT) AS rate, 1 AS inv FROM exchange_rates "
+        "WHERE manual = 1 AND base_currency = 'CNY' AND target_currency = ? AND rate > 0 "
+        "LIMIT 1";
+    csilk_json_t* rows =
+        csilk_db_query_param_json(pool, sql, (const char*[]){cur_upper, cur_upper, NULL});
+    int ok = -1;
+    if (rows) {
+        if (csilk_json_array_size(rows) > 0) {
+            const csilk_json_t* row = csilk_json_array_get(rows, 0);
+            decimal_t           val = db_get_decimal(row, "rate");
+            int                 inv = (int)db_get_int(row, "inv");
+            if (decimal_is_positive(val)) {
+                if (inv) {
+                    decimal_t inv_d = decimal_zero();
+                    if (decimal_div(decimal_one(), val, 8, ROUND_HALF_UP, &inv_d) == DECIMAL_OK &&
+                        decimal_is_positive(inv_d)) {
+                        *out_dec = inv_d;
+                        ok = 0;
+                    }
+                } else {
+                    *out_dec = val;
+                    ok = 0;
+                }
+            }
+        }
+        csilk_json_free(rows);
+    }
+    return ok;
+}
+
+bool
+exchange_rate_has_manual_override(csilk_db_pool_t* pool, const char* currency)
+{
+    if (!pool || !currency || !currency[0]) {
+        return false;
+    }
+    char   cur_upper[16];
+    size_t len = strlen(currency);
+    if (len >= sizeof(cur_upper)) {
+        len = sizeof(cur_upper) - 1;
+    }
+    for (size_t i = 0; i < len; i++) {
+        cur_upper[i] = (char)toupper((unsigned char)currency[i]);
+    }
+    cur_upper[len] = '\0';
+    decimal_t dummy = decimal_zero();
+    return query_manual_override_dec_from_db(pool, cur_upper, &dummy) == 0;
+}
+
+static int
 query_latest_rate_dec_from_db(csilk_db_pool_t* pool, const char* cur_upper, decimal_t* out_dec)
 {
     if (!pool || !cur_upper || !cur_upper[0] || !out_dec) {
         return -1;
     }
+    if (query_manual_override_dec_from_db(pool, cur_upper, out_dec) == 0) {
+        return 0;
+    }
     const char*   sql = "SELECT CAST(rate AS TEXT) AS rate FROM exchange_rate_history "
-                        "WHERE target_currency = ? "
-                        "ORDER BY rate_date DESC LIMIT 1";
+                        "WHERE base_currency = 'CNY' AND target_currency = ? "
+                        "ORDER BY rate_date DESC, id DESC LIMIT 1";
     csilk_json_t* rows = csilk_db_query_param_json(pool, sql, (const char*[]){cur_upper, NULL});
     int           ok = -1;
     if (rows) {
@@ -100,7 +164,8 @@ exchange_rate_preload_from_db(csilk_db_pool_t* pool)
                         "  SELECT target_currency, rate, "
                         "         ROW_NUMBER() OVER (PARTITION BY target_currency "
                         "                            ORDER BY rate_date DESC, id DESC) AS rn "
-                        "  FROM exchange_rate_history"
+                        "  FROM exchange_rate_history "
+                        "  WHERE base_currency = 'CNY'"
                         ") t "
                         "WHERE rn = 1";
     csilk_json_t* rows = csilk_db_query_json(pool, sql);
@@ -128,6 +193,47 @@ exchange_rate_preload_from_db(csilk_db_pool_t* pool)
     }
     pthread_mutex_unlock(&g_rate_mutex);
     csilk_json_free(rows);
+
+    csilk_json_t* manual_rows = csilk_db_query_json(
+        pool,
+        "SELECT base_currency, target_currency, CAST(rate AS TEXT) AS rate "
+        "FROM exchange_rates WHERE manual = 1 AND rate > 0");
+    if (manual_rows) {
+        size_t mcnt = csilk_json_array_size(manual_rows);
+        pthread_mutex_lock(&g_rate_mutex);
+        for (size_t i = 0; i < mcnt; i++) {
+            const csilk_json_t* mr = csilk_json_array_get(manual_rows, i);
+            const char*         bcur = csilk_json_get_string(mr, "base_currency");
+            const char*         tcur = csilk_json_get_string(mr, "target_currency");
+            decimal_t           r_raw = db_get_decimal(mr, "rate");
+            const char*         target = NULL;
+            decimal_t           r_eff = decimal_zero();
+            if (bcur && tcur && decimal_is_positive(r_raw)) {
+                if (strcasecmp(tcur, "CNY") == 0) {
+                    target = bcur;
+                    r_eff = r_raw;
+                } else if (strcasecmp(bcur, "CNY") == 0) {
+                    target = tcur;
+                    if (decimal_div(decimal_one(), r_raw, 8, ROUND_HALF_UP, &r_eff) != DECIMAL_OK) {
+                        target = NULL;
+                    }
+                }
+            }
+            if (target && decimal_is_positive(r_eff)) {
+                for (int j = 0; g_rates[j].currency[0] != '\0'; j++) {
+                    if (strcasecmp(g_rates[j].currency, target) == 0) {
+                        g_rates[j].rate_dec = r_eff;
+                        g_rates[j].dec_init = true;
+                        g_rates[j].rate_to_cny = decimal_to_double(r_eff);
+                        g_rates[j].last_updated = now;
+                        break;
+                    }
+                }
+            }
+        }
+        pthread_mutex_unlock(&g_rate_mutex);
+        csilk_json_free(manual_rows);
+    }
     return 0;
 }
 
@@ -388,7 +494,7 @@ exchange_rate_history_list(const char* target_currency, int days)
         list = csilk_db_query_param_json(pool,
                                          "SELECT rate_date, rate, base_currency, target_currency "
                                          "FROM exchange_rate_history "
-                                         "WHERE target_currency = ? "
+                                         "WHERE base_currency = 'CNY' AND target_currency = ? "
                                          "ORDER BY rate_date ASC LIMIT ?",
                                          (const char*[]){cur_upper, days_str, NULL});
     }
@@ -454,8 +560,8 @@ exchange_rate_get_historical_or_latest_dec(csilk_db_pool_t* pool,
         snprintf(sample_day, sizeof(sample_day), "%.10s", sample_date);
 
         const char*   sql = "SELECT CAST(rate AS TEXT) AS rate FROM exchange_rate_history "
-                            "WHERE target_currency = ? AND rate_date <= ? "
-                            "ORDER BY rate_date DESC LIMIT 1";
+                            "WHERE base_currency = 'CNY' AND target_currency = ? AND rate_date <= ? "
+                            "ORDER BY rate_date DESC, id DESC LIMIT 1";
         csilk_json_t* rows =
             csilk_db_query_param_json(pool, sql, (const char*[]){code_upper, sample_day, NULL});
         if (rows) {

@@ -162,7 +162,9 @@ market_usecase_sync_exchange_rates(csilk_json_t** out_rates, market_usecase_resu
 
     exchange_rate_refresh_all();
 
-    *out_rates = exchange_rate_list_all();
+    csilk_db_pool_t* pool = db_get_pool();
+    csilk_json_t*    db_rates = pool ? mf_market_repo_get_all_exchange_rates(pool) : NULL;
+    *out_rates = db_rates ? db_rates : exchange_rate_list_all();
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "ok");
     return 0;

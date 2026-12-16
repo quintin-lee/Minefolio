@@ -17,18 +17,25 @@ exchange_rate_store_dec(
     const char* currency, decimal_t rate_to_cny, time_t now, csilk_db_pool_t* pool, const char* src)
 {
     double rate_d = decimal_to_double(rate_to_cny);
-    pthread_mutex_lock(&g_rate_mutex);
-    for (int i = 0; g_rates[i].currency[0] != '\0'; i++) {
-        if (strcmp(g_rates[i].currency, currency) == 0) {
-            g_rates[i].rate_dec = rate_to_cny;
-            g_rates[i].dec_init = true;
-            g_rates[i].rate_to_cny = rate_d;
-            g_rates[i].last_updated = now;
-            break;
+    bool   pinned = exchange_rate_has_manual_override(pool, currency);
+    if (!pinned) {
+        pthread_mutex_lock(&g_rate_mutex);
+        for (int i = 0; g_rates[i].currency[0] != '\0'; i++) {
+            if (strcmp(g_rates[i].currency, currency) == 0) {
+                g_rates[i].rate_dec = rate_to_cny;
+                g_rates[i].dec_init = true;
+                g_rates[i].rate_to_cny = rate_d;
+                g_rates[i].last_updated = now;
+                break;
+            }
         }
+        pthread_mutex_unlock(&g_rate_mutex);
     }
-    pthread_mutex_unlock(&g_rate_mutex);
-    CSILK_LOG_I("Refreshed exchange rate %s -> CNY: %.4f (%s)", currency, rate_d, src);
+    CSILK_LOG_I("Refreshed exchange rate %s -> CNY: %.4f (%s%s)",
+                currency,
+                rate_d,
+                src,
+                pinned ? ", manual pin preserved" : "");
 
     if (pool) {
         char rate_str[64];

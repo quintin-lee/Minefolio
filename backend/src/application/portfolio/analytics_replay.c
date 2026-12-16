@@ -294,7 +294,7 @@ analytics_apply_tx_to_asset(analytics_asset_state_t*  st,
         decimal_t net_out = decimal_zero();
         decimal_sub(gross, tx->fee.amount, &net_out);
         if (decimal_is_negative(net_out)) {
-            net_out = gross;
+            net_out = decimal_zero();
         }
         ext_cf = decimal_neg(net_out);
 

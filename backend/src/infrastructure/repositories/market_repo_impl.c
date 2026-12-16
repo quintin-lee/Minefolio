@@ -562,36 +562,12 @@ mf_market_repo_get_all_exchange_rates(void* pool)
      *
      *  实现: 两条独立查询, 先装实时基础集, 再用手动表覆盖已命中 key (csilk_json_set)。
      */
-    const char* live_sql =
-        "SELECT target_currency as currency, rate FROM exchange_rate_history "
-        "WHERE base_currency = 'CNY' AND rate_date = ("
-        "  SELECT MAX(rate_date) FROM exchange_rate_history WHERE base_currency = 'CNY') "
-        "AND rate > 0";
-
+    /* 权威优先级：manual=1 手动钉住 > exchange_rate_history 最新实时 > V007 种子兑底。
+     * 按优先级由高到低依次写入，并通过 !csilk_json_get(out, cur) 去重，避免 yyjson 同名键冲突。 */
     csilk_json_t* out = csilk_json_object();
     csilk_json_add_number(out, "CNY", 1.0);
     csilk_json_add_number(out, "RMB", 1.0);
 
-    csilk_json_t* live_rows =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, live_sql, (const char*[]){NULL});
-    if (live_rows && csilk_json_is_array(live_rows)) {
-        size_t n = csilk_json_array_size(live_rows);
-        for (size_t i = 0; i < n; i++) {
-            csilk_json_t* r = csilk_json_array_get(live_rows, i);
-            const char*   cur = csilk_json_get_string(r, "currency");
-            double        rate = db_get_num(r, "rate");
-            if (cur && cur[0] && rate > 0.0) {
-                csilk_json_add_number(out, cur, rate);
-            }
-        }
-    }
-    if (live_rows) {
-        csilk_json_free(live_rows);
-    }
-
-    /* 手动钉住层: 仅 manual=1 的行; csilk_json_add_number 底层 yyjson_mut_obj_add
-     * 对已存在 key 语义为覆盖, 故手动值天然压在实时基础集之上 (先到先得 -> 手动优先)。
-     * 仅当该币种已存在于实时基础集时才覆盖, 避免手动表凭空引入未知币种。 */
     const char* manual_sql_final =
         "SELECT base_currency as currency, rate FROM exchange_rates "
         "WHERE target_currency = 'CNY' AND rate > 0 AND manual = 1 "
@@ -607,13 +583,39 @@ mf_market_repo_get_all_exchange_rates(void* pool)
             csilk_json_t* r = csilk_json_array_get(manual_rows, i);
             const char*   cur = csilk_json_get_string(r, "currency");
             double        rate = db_get_num(r, "rate");
-            if (cur && cur[0] && rate > 0.0 && csilk_json_get(out, cur)) {
+            if (cur && cur[0] && rate > 0.0 && !csilk_json_get(out, cur)) {
                 csilk_json_add_number(out, cur, rate);
             }
         }
     }
     if (manual_rows) {
         csilk_json_free(manual_rows);
+    }
+
+    const char* live_sql =
+        "SELECT target_currency as currency, rate FROM ("
+        "  SELECT target_currency, rate, "
+        "         ROW_NUMBER() OVER (PARTITION BY target_currency "
+        "                            ORDER BY rate_date DESC, id DESC) AS rn "
+        "  FROM exchange_rate_history "
+        "  WHERE base_currency = 'CNY' AND rate > 0"
+        ") t WHERE rn = 1";
+
+    csilk_json_t* live_rows =
+        csilk_db_query_param_json((csilk_db_pool_t*)pool, live_sql, (const char*[]){NULL});
+    if (live_rows && csilk_json_is_array(live_rows)) {
+        size_t n = csilk_json_array_size(live_rows);
+        for (size_t i = 0; i < n; i++) {
+            csilk_json_t* r = csilk_json_array_get(live_rows, i);
+            const char*   cur = csilk_json_get_string(r, "currency");
+            double        rate = db_get_num(r, "rate");
+            if (cur && cur[0] && rate > 0.0 && !csilk_json_get(out, cur)) {
+                csilk_json_add_number(out, cur, rate);
+            }
+        }
+    }
+    if (live_rows) {
+        csilk_json_free(live_rows);
     }
 
     /* 种子兑底层: 实时同步表与手动钉住层都缺失某币种时 (如全新库尚未同步 / 离线测试

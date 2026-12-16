@@ -2,10 +2,13 @@
 #include "application/notification/usecases.h"
 #include "domain/account/rules.h"
 #include "domain/account/entity.h"
+#include "domain/asset/entity.h"
 #include "infrastructure/repositories/account_repo_impl.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
+#include "services/market/exchange_rate_service.h"
 #include "common/db.h"
 #include "common/ledger_utils.h"
+#include <math.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -71,19 +74,59 @@ account_seed_cache_evict(const void* pool, int64_t user_id, int64_t ledger_id)
 
 /* ===== Internal helpers ===== */
 
+static double
+account_sum_fx_total_from_rows(const csilk_json_t* asset_rows,
+                               int64_t             account_id,
+                               const char*         acct_currency)
+{
+    const char* target_code = (acct_currency && acct_currency[0]) ? acct_currency : "CNY";
+    currency_t  target_cur = currency_from_str(target_code);
+    money_t     sum_m = money_zero(target_cur);
+    if (!asset_rows) {
+        return 0.0;
+    }
+    size_t n = csilk_json_array_size(asset_rows);
+    for (size_t i = 0; i < n; i++) {
+        const csilk_json_t* ar = csilk_json_array_get(asset_rows, i);
+        if (db_get_int(ar, "account_id") != account_id) {
+            continue;
+        }
+        const char* acur_s = csilk_json_get_string(ar, "currency");
+        currency_t  acur = currency_from_str((acur_s && acur_s[0]) ? acur_s : "CNY");
+        money_t     val_m = db_get_money(ar, "current_value", acur);
+        money_t     conv_m = exchange_rate_convert_m(val_m, target_cur);
+        const char* atype = csilk_json_get_string(ar, "asset_type");
+        money_t     next_m;
+        if (mf_asset_is_liability_type_str(atype)) {
+            if (money_sub(sum_m, conv_m, &next_m) == DECIMAL_OK) {
+                sum_m = next_m;
+            }
+        } else {
+            if (money_add(sum_m, conv_m, &next_m) == DECIMAL_OK) {
+                sum_m = next_m;
+            }
+        }
+    }
+    return round(money_to_double(sum_m) * 100.0) / 100.0;
+}
+
 static csilk_json_t*
-format_account_row(const csilk_json_t* row, const char* ledger_role)
+format_account_row_fx(const csilk_json_t* row,
+                      const char*         ledger_role,
+                      const csilk_json_t* fx_asset_rows)
 {
     if (!row) {
         return NULL;
     }
+    int64_t       acct_id = db_get_int(row, "id");
+    const char*   acct_cur = csilk_json_get_string(row, "currency");
     csilk_json_t* obj = csilk_json_object();
-    csilk_json_add_int(obj, "id", db_get_int(row, "id"));
+    csilk_json_add_int(obj, "id", acct_id);
     csilk_json_add_int(obj, "user_id", db_get_int(row, "user_id"));
     csilk_json_add_int(obj, "ledger_id", db_get_int(row, "ledger_id"));
     csilk_json_add_string(obj, "name", csilk_json_get_string(row, "name"));
     csilk_json_add_string(obj, "institution", csilk_json_get_string(row, "institution"));
-    csilk_json_add_string(obj, "currency", csilk_json_get_string(row, "currency"));
+    csilk_json_add_string(obj, "currency", acct_cur);
     csilk_json_add_string(obj, "icon", csilk_json_get_string(row, "icon"));
     csilk_json_add_string(obj, "note", csilk_json_get_string(row, "note"));
     csilk_json_add_int(obj, "sort_order", db_get_int(row, "sort_order"));
@@ -105,13 +148,15 @@ format_account_row(const csilk_json_t* row, const char* ledger_role)
         csilk_json_add_bool(obj, "is_account_no_masked", false);
     }
 
-    /* 2. 金额脱敏 */
+    /* 2. 金额脱敏与多币种/负债符号估值对齐 */
     int mask_bal = db_get_int(row, "mask_balance");
     if (mask_bal != 0) {
         csilk_json_add_number(obj, "total_value", 0.0);
         csilk_json_add_bool(obj, "is_balance_masked", true);
     } else {
-        csilk_json_add_number(obj, "total_value", db_get_num(row, "total_value"));
+        double tv = fx_asset_rows ? account_sum_fx_total_from_rows(fx_asset_rows, acct_id, acct_cur)
+                                  : db_get_num(row, "total_value");
+        csilk_json_add_number(obj, "total_value", tv);
         csilk_json_add_bool(obj, "is_balance_masked", false);
     }
 
@@ -582,13 +627,27 @@ account_usecase_query_paged_since(void*          pool,
         return 0;
     }
 
+    char lid_s[32];
+    snprintf(lid_s, sizeof(lid_s), "%lld", (long long)ledger_id);
+    csilk_json_t* fx_assets = csilk_db_query_param_json(
+        db_pool,
+        "SELECT a.account_id, CAST(a.current_value AS TEXT) AS current_value, a.currency, "
+        "c.asset_type "
+        "FROM assets a LEFT JOIN categories c ON a.category_id = c.id "
+        "WHERE a.ledger_id = ?",
+        (const char*[]){lid_s, NULL});
+
     csilk_json_t* formatted_arr = csilk_json_array();
     size_t        count = csilk_json_array_size(raw_rows);
     for (size_t i = 0; i < count; i++) {
-        csilk_json_t* formatted = format_account_row(csilk_json_array_get(raw_rows, i), role);
+        csilk_json_t* formatted =
+            format_account_row_fx(csilk_json_array_get(raw_rows, i), role, fx_assets);
         if (formatted) {
             csilk_json_array_append(formatted_arr, formatted);
         }
+    }
+    if (fx_assets) {
+        csilk_json_free(fx_assets);
     }
     csilk_json_free(raw_rows);
 
@@ -661,7 +720,19 @@ account_usecase_get(void*                     pool,
     char    role[32] = {0};
     ledger_get_user_role(db_pool, role_lid, user_id, role, sizeof(role));
 
-    csilk_json_t* formatted = format_account_row(row, role);
+    char aid_s[32];
+    snprintf(aid_s, sizeof(aid_s), "%lld", (long long)account_id);
+    csilk_json_t* fx_assets = csilk_db_query_param_json(
+        db_pool,
+        "SELECT a.account_id, CAST(a.current_value AS TEXT) AS current_value, a.currency, "
+        "c.asset_type "
+        "FROM assets a LEFT JOIN categories c ON a.category_id = c.id "
+        "WHERE a.account_id = ?",
+        (const char*[]){aid_s, NULL});
+    csilk_json_t* formatted = format_account_row_fx(row, role, fx_assets);
+    if (fx_assets) {
+        csilk_json_free(fx_assets);
+    }
     csilk_json_free(cur);
 
     if (out_obj) {

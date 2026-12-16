@@ -317,21 +317,31 @@ mf_price_validation_backfill_asset(void*                          pool,
                     decimal_t d_bar = decimal_zero();
                     decimal_t d_ast = decimal_zero();
                     decimal_t factor, prod, rounded;
+                    bool      fx_ok = false;
                     if (exchange_rate_get_historical_or_latest_dec(
                             (csilk_db_pool_t*)pool, bcur, bars[i].date, &d_bar) == 0 &&
                         exchange_rate_get_historical_or_latest_dec(
                             (csilk_db_pool_t*)pool, asset_cur, bars[i].date, &d_ast) == 0 &&
                         decimal_is_positive(d_bar) && decimal_is_positive(d_ast) &&
-                        decimal_div(d_bar, d_ast, 8, ROUND_HALF_UP, &factor) == DECIMAL_OK) {
-                        if (decimal_mul(p_new.unit_price, factor, &prod) == DECIMAL_OK &&
-                            decimal_round(prod, 8, ROUND_HALF_UP, &rounded) == DECIMAL_OK) {
-                            p_new.unit_price = rounded;
-                        }
+                        decimal_div(d_bar, d_ast, 8, ROUND_HALF_UP, &factor) == DECIMAL_OK &&
+                        decimal_mul(p_new.unit_price, factor, &prod) == DECIMAL_OK &&
+                        decimal_round(prod, 8, ROUND_HALF_UP, &rounded) == DECIMAL_OK) {
+                        p_new.unit_price = rounded;
+                        fx_ok = true;
                         if (decimal_is_positive(p_prev.unit_price) &&
                             decimal_mul(p_prev.unit_price, factor, &prod) == DECIMAL_OK &&
                             decimal_round(prod, 8, ROUND_HALF_UP, &rounded) == DECIMAL_OK) {
                             p_prev.unit_price = rounded;
                         }
+                    }
+                    if (!fx_ok) {
+                        CSILK_LOG_W("price_validation: skip bar %s for asset %lld (FX %s->%s "
+                                    "unavailable)",
+                                    bars[i].date,
+                                    (long long)asset_id,
+                                    currency_code(&bcur),
+                                    currency_code(&asset_cur));
+                        continue;
                     }
                 }
                 int write_rc = force_correct

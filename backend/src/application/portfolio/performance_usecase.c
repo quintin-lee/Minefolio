@@ -157,7 +157,8 @@ portfolio_usecase_get_performance(void*                        db_pool,
                 money_sub(amt, fee, &realized_m);
             }
 
-            money_t conv_realized = exchange_rate_convert_m(realized_m, base_cur);
+            money_t conv_realized = realized_m;
+            portfolio_internal_normalize_money_to_currency(db_pool, &conv_realized, base_cur, date_s);
             money_t acc;
             if (money_add(total_realized_m, conv_realized, &acc) == DECIMAL_OK) {
                 total_realized_m = acc;
@@ -175,7 +176,8 @@ portfolio_usecase_get_performance(void*                        db_pool,
         } else if (type && (strcmp(type, "income") == 0 || strcmp(type, "dividend") == 0)) {
             total_trades++;
             realized_m = amt;
-            money_t conv_realized = exchange_rate_convert_m(realized_m, base_cur);
+            money_t conv_realized = realized_m;
+            portfolio_internal_normalize_money_to_currency(db_pool, &conv_realized, base_cur, date_s);
             money_t acc;
             if (money_add(total_realized_m, conv_realized, &acc) == DECIMAL_OK) {
                 total_realized_m = acc;
@@ -195,7 +197,8 @@ portfolio_usecase_get_performance(void*                        db_pool,
             total_trades++;
             money_t fee_amt = money_is_positive(amt) ? amt : fee;
             realized_m = money_neg(fee_amt);
-            money_t conv_realized = exchange_rate_convert_m(realized_m, base_cur);
+            money_t conv_realized = realized_m;
+            portfolio_internal_normalize_money_to_currency(db_pool, &conv_realized, base_cur, date_s);
             money_t acc;
             if (money_add(total_realized_m, conv_realized, &acc) == DECIMAL_OK) {
                 total_realized_m = acc;

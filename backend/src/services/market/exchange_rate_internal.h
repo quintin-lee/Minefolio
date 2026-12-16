@@ -1,5 +1,6 @@
 #pragma once
 #include "core/financial/decimal.h"
+#include "csilk/csilk.h"
 #include <pthread.h>
 #include <stdbool.h>
 #include <time.h>
@@ -22,3 +23,6 @@ extern pthread_mutex_t      g_rate_mutex;
 
 /* INSERT ... ON CONFLICT upsert for exchange_rate_history (dialect aware). */
 const char* exchange_rate_upsert_sql(void);
+
+/* True when exchange_rates has an active manual=1 pin for currency <-> CNY. */
+bool exchange_rate_has_manual_override(csilk_db_pool_t* pool, const char* currency);
