@@ -319,6 +319,7 @@ int ledger_rebuild_account(csilk_db_pool_t*        pool,
  * @return 0 成功；< 0 失败
  */
 int ledger_rebuild_portfolio(csilk_db_pool_t* pool, int64_t user_id);
+int ledger_rebuild_portfolio_in_ledger(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id);
 
 /**
  * @brief 向 common/balance 注册账本核算、持仓重建及汇率查询回调钩子

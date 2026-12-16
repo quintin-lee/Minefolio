@@ -155,41 +155,8 @@ balance_verify_asset_write(csilk_db_pool_t* pool,
                            int64_t          asset_ledger_id,
                            int64_t          user_id)
 {
-    if (asset_owner_uid == user_id) {
-        return 0;
-    }
-    if (asset_ledger_id <= 0) {
-        CSILK_LOG_W("balance: permission denied (asset_id=%lld, user_id=%lld)",
-                    (long long)asset_id,
-                    (long long)user_id);
-        return -1;
-    }
-    char lid_str[32], user_id_str[32];
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)asset_ledger_id);
-    snprintf(user_id_str, sizeof(user_id_str), "%lld", (long long)user_id);
-    const char*   mem_params[] = {lid_str, user_id_str, NULL};
-    csilk_json_t* mem_row = csilk_db_query_param_json(
-        pool, "SELECT role FROM ledger_members WHERE ledger_id=? AND user_id=?", mem_params);
-    if (!mem_row || csilk_json_array_size(mem_row) == 0) {
-        if (mem_row) {
-            csilk_json_free(mem_row);
-        }
-        CSILK_LOG_W("balance: permission denied (user_id=%lld not in ledger_id=%lld)",
-                    (long long)user_id,
-                    (long long)asset_ledger_id);
-        return -1;
-    }
-    const char* role = csilk_json_get_string(csilk_json_array_get(mem_row, 0), "role");
-    int         can_write = (role && (strcmp(role, "owner") == 0 || strcmp(role, "editor") == 0));
-    if (!can_write) {
-        CSILK_LOG_W("balance: permission denied (user_id=%lld has role '%s')",
-                    (long long)user_id,
-                    role ? role : "unknown");
-        csilk_json_free(mem_row);
-        return -1;
-    }
-    csilk_json_free(mem_row);
-    return 0;
+    return balance_verify_asset_write_impl(
+        pool, asset_id, asset_owner_uid, asset_ledger_id, user_id);
 }
 
 static int

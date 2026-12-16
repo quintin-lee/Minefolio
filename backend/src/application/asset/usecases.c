@@ -77,6 +77,30 @@ asset_usecase_create(void* pool, const create_asset_cmd_t* cmd, asset_usecase_re
     const char* currency = (cmd->currency && cmd->currency[0]) ? cmd->currency : "CNY";
     currency_t  cur = currency_from_str(currency);
 
+    {
+        char cid_s[32];
+        snprintf(cid_s, sizeof(cid_s), "%lld", (long long)cmd->category_id);
+        csilk_json_t* cat_rows = csilk_db_query_param_json(
+            (csilk_db_pool_t*)pool,
+            "SELECT COALESCE(ledger_id, 0) AS ledger_id FROM categories WHERE id=?",
+            (const char*[]){cid_s, NULL});
+        if (!cat_rows || csilk_json_array_size(cat_rows) == 0) {
+            if (cat_rows) {
+                csilk_json_free(cat_rows);
+            }
+            out_res->code = 1002;
+            snprintf(out_res->message, sizeof(out_res->message), "资产分类不存在");
+            return -1;
+        }
+        int64_t cat_lid = db_get_int(csilk_json_array_get(cat_rows, 0), "ledger_id");
+        csilk_json_free(cat_rows);
+        if (cmd->ledger_id > 0 && cat_lid > 0 && cat_lid != cmd->ledger_id) {
+            out_res->code = 1002;
+            snprintf(out_res->message, sizeof(out_res->message), "资产分类不属于当前账本");
+            return -1;
+        }
+    }
+
     char* asset_type =
         asset_get_category_type((csilk_db_pool_t*)pool, cmd->user_id, cmd->category_id);
 
@@ -350,23 +374,73 @@ asset_usecase_update(void* pool, const update_asset_cmd_t* cmd, asset_usecase_re
 
         quantity_t qty_obj = old_qty_q;
         if (cmd->has_quantity) {
-            mf_parse_quantity_str(cmd->quantity_str, &qty_obj);
+            if (cmd->quantity_str && cmd->quantity_str[0] &&
+                quantity_from_string(cmd->quantity_str, &qty_obj) != DECIMAL_OK) {
+                csilk_json_free(cur);
+                out_res->code = 1002;
+                snprintf(out_res->message, sizeof(out_res->message), "持仓份额格式无效");
+                return -1;
+            }
+            if (!(cmd->quantity_str && cmd->quantity_str[0])) {
+                qty_obj = quantity_zero();
+            }
+            if (quantity_is_negative(qty_obj)) {
+                csilk_json_free(cur);
+                out_res->code = 1002;
+                snprintf(out_res->message, sizeof(out_res->message), "持仓份额不能为负数");
+                return -1;
+            }
         }
 
         price_t net_obj = old_net_p;
         if (cmd->has_net_value) {
-            mf_parse_price_str(cmd->net_value_str, asset_currency, &net_obj);
+            if (cmd->net_value_str && cmd->net_value_str[0] &&
+                price_from_string(cmd->net_value_str, asset_currency, &net_obj) != DECIMAL_OK) {
+                csilk_json_free(cur);
+                out_res->code = 1002;
+                snprintf(out_res->message, sizeof(out_res->message), "最新净值格式无效");
+                return -1;
+            }
+            if (!(cmd->net_value_str && cmd->net_value_str[0])) {
+                net_obj = price_zero(asset_currency);
+            }
+            if (decimal_is_negative(net_obj.unit_price)) {
+                csilk_json_free(cur);
+                out_res->code = 1002;
+                snprintf(out_res->message, sizeof(out_res->message), "最新净值不能为负数");
+                return -1;
+            }
         }
 
         money_t cost_obj = old_cost_m;
         if (cmd->has_cost_basis) {
-            mf_parse_money_str(cmd->cost_basis_str, asset_currency, &cost_obj);
-        } else if (cmd->has_unit_cost && (cmd->unit_cost_str && cmd->unit_cost_str[0]) &&
-                   quantity_is_positive(qty_obj)) {
+            if (cmd->cost_basis_str && cmd->cost_basis_str[0] &&
+                money_from_string(cmd->cost_basis_str, asset_currency, &cost_obj) != DECIMAL_OK) {
+                csilk_json_free(cur);
+                out_res->code = 1002;
+                snprintf(out_res->message, sizeof(out_res->message), "成本基础格式无效");
+                return -1;
+            }
+            if (!(cmd->cost_basis_str && cmd->cost_basis_str[0])) {
+                cost_obj = money_zero(asset_currency);
+            }
+            if (money_is_negative(cost_obj)) {
+                csilk_json_free(cur);
+                out_res->code = 1002;
+                snprintf(out_res->message, sizeof(out_res->message), "成本基础不能为负数");
+                return -1;
+            }
+        } else if (cmd->has_unit_cost && (cmd->unit_cost_str && cmd->unit_cost_str[0])) {
             price_t uc_obj;
             money_t uc_total;
-            mf_parse_price_str(cmd->unit_cost_str, asset_currency, &uc_obj);
-            if (!decimal_is_negative(uc_obj.unit_price) &&
+            if (price_from_string(cmd->unit_cost_str, asset_currency, &uc_obj) != DECIMAL_OK ||
+                decimal_is_negative(uc_obj.unit_price)) {
+                csilk_json_free(cur);
+                out_res->code = 1002;
+                snprintf(out_res->message, sizeof(out_res->message), "单位成本无效或不能为负数");
+                return -1;
+            }
+            if (quantity_is_positive(qty_obj) &&
                 price_times_quantity(uc_obj, qty_obj, &uc_total) == DECIMAL_OK) {
                 cost_obj = uc_total;
             }
@@ -478,19 +552,28 @@ asset_usecase_update(void* pool, const update_asset_cmd_t* cmd, asset_usecase_re
                 decimal_cmp(net_obj.unit_price, old_net_p.unit_price) != 0) {
                 p_prev = old_net_p;
             }
-            mf_market_repo_record_price_history_ex(
-                db_pool, cmd->id, today_str, net_obj, p_prev, asset_currency, false, "manual");
-            if (quantity_is_positive(qty_obj) && decimal_is_positive(p_prev.unit_price)) {
-                portfolio_usecase_record_asset_daily_pnl(db_pool,
-                                                         cmd->user_id,
-                                                         cur_ledger_id,
-                                                         cmd->id,
-                                                         today_str,
-                                                         qty_obj,
-                                                         p_prev,
-                                                         net_obj,
-                                                         asset_currency,
-                                                         false);
+            db_tx_scope_t pnl_sp;
+            if (db_tx_scope_begin(db_pool, "mf_asset_update_pnl_sp", &pnl_sp) == 0) {
+                int sp_rc = mf_market_repo_record_price_history_ex(
+                    db_pool, cmd->id, today_str, net_obj, p_prev, asset_currency, false, "manual");
+                if (sp_rc == 0 && quantity_is_positive(qty_obj) &&
+                    decimal_is_positive(p_prev.unit_price)) {
+                    (void)portfolio_usecase_record_asset_daily_pnl(db_pool,
+                                                                   cmd->user_id,
+                                                                   cur_ledger_id,
+                                                                   cmd->id,
+                                                                   today_str,
+                                                                   qty_obj,
+                                                                   p_prev,
+                                                                   net_obj,
+                                                                   asset_currency,
+                                                                   false);
+                }
+                if (sp_rc == 0 && db_tx_scope_commit(db_pool, &pnl_sp) == 0) {
+                    /* optional daily snapshot recorded */
+                } else {
+                    db_tx_scope_rollback(db_pool, &pnl_sp);
+                }
             }
         }
 
@@ -526,7 +609,8 @@ asset_usecase_update(void* pool, const update_asset_cmd_t* cmd, asset_usecase_re
     }
 
     currency_t upd_cur_t = currency_from_str(currency);
-    money_t    upd_val_m = db_get_money(cr, "current_value", upd_cur_t);
+    money_t    old_cash_val_m = db_get_money(cr, "current_value", upd_cur_t);
+    money_t    upd_val_m = old_cash_val_m;
     if (cmd->current_value_str && cmd->current_value_str[0]) {
         mf_parse_money_str(cmd->current_value_str, upd_cur_t, &upd_val_m);
     }
@@ -557,6 +641,15 @@ asset_usecase_update(void* pool, const update_asset_cmd_t* cmd, asset_usecase_re
         return -1;
     }
 
+    if (money_cmp(upd_val_m, old_cash_val_m) != 0 &&
+        ledger_snapshot_invalidate_from(db_pool, cmd->user_id, cmd->id, "1970-01-01") != 0) {
+        db_tx_scope_rollback(db_pool, &scope);
+        csilk_json_free(cur);
+        out_res->code = 1004;
+        snprintf(out_res->message, sizeof(out_res->message), "失效账本快照失败");
+        return -1;
+    }
+
     if (db_tx_scope_commit(db_pool, &scope) != 0) {
         db_tx_scope_rollback(db_pool, &scope);
         csilk_json_free(cur);
@@ -569,6 +662,32 @@ asset_usecase_update(void* pool, const update_asset_cmd_t* cmd, asset_usecase_re
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "ok");
     return 0;
+}
+
+static int64_t
+asset_count_optional_ref(csilk_db_pool_t*  db_pool,
+                         const char*       sp_name,
+                         const char*       sql,
+                         const char* const params[])
+{
+    db_tx_scope_t ref_sp;
+    if (db_tx_scope_begin(db_pool, sp_name, &ref_sp) != 0) {
+        return 0;
+    }
+    int64_t       cnt = 0;
+    csilk_json_t* rows = csilk_db_query_param_json(db_pool, sql, (const char**)params);
+    if (rows) {
+        if (csilk_json_array_size(rows) > 0) {
+            cnt = db_get_int(csilk_json_array_get(rows, 0), "cnt");
+        }
+        csilk_json_free(rows);
+        if (db_tx_scope_commit(db_pool, &ref_sp) != 0) {
+            db_tx_scope_rollback(db_pool, &ref_sp);
+        }
+    } else {
+        db_tx_scope_rollback(db_pool, &ref_sp);
+    }
+    return cnt;
 }
 
 int
@@ -588,23 +707,39 @@ asset_usecase_delete(void* pool, const delete_asset_cmd_t* cmd, asset_usecase_re
     csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
 
     int64_t del_ledger = 0, del_acct = 0;
-    if (asset_get_ledger_and_account(db_pool, cmd->id, &del_ledger, &del_acct) == 0 &&
-        (del_acct > 0 || del_ledger > 0)) {
-        if (account_usecase_check_permission(
-                pool, del_ledger, cmd->user_id, del_acct, MF_ACCOUNT_ACTION_WRITE_TX) != 0) {
-            out_res->code = 1004;
-            snprintf(out_res->message, sizeof(out_res->message), "Forbidden: 关联账户无操作权限");
+    if (asset_get_ledger_and_account(db_pool, cmd->id, &del_ledger, &del_acct) == 0) {
+        if (cmd->ledger_id > 0 && del_ledger > 0 && del_ledger != cmd->ledger_id) {
+            out_res->code = 1003;
+            snprintf(out_res->message, sizeof(out_res->message), "资产不存在");
             return -1;
         }
+        if (del_acct > 0 || del_ledger > 0) {
+            if (account_usecase_check_permission(
+                    pool, del_ledger, cmd->user_id, del_acct, MF_ACCOUNT_ACTION_WRITE_TX) != 0) {
+                out_res->code = 1004;
+                snprintf(
+                    out_res->message, sizeof(out_res->message), "Forbidden: 关联账户无操作权限");
+                return -1;
+            }
+        }
+    }
+
+    db_tx_scope_t scope;
+    if (db_tx_scope_begin(db_pool, "mf_asset_delete", &scope) != 0) {
+        out_res->code = 500;
+        snprintf(out_res->message, sizeof(out_res->message), "开启数据库事务失败");
+        return -1;
     }
 
     int has_tx = 0;
     if (asset_has_transactions(db_pool, cmd->user_id, cmd->id, &has_tx) != 0) {
+        db_tx_scope_rollback(db_pool, &scope);
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "查询关联交易失败");
         return -1;
     }
     if (has_tx) {
+        db_tx_scope_rollback(db_pool, &scope);
         out_res->code = 1004;
         snprintf(out_res->message,
                  sizeof(out_res->message),
@@ -612,9 +747,43 @@ asset_usecase_delete(void* pool, const delete_asset_cmd_t* cmd, asset_usecase_re
         return -1;
     }
 
+    {
+        char aid_s[32];
+        snprintf(aid_s, sizeof(aid_s), "%lld", (long long)cmd->id);
+        int64_t ref_cnt = asset_count_optional_ref(
+            db_pool,
+            "mf_asset_del_ref_dca",
+            "SELECT COUNT(*) AS cnt FROM dca_plans WHERE target_asset_id=? OR funding_asset_id=?",
+            (const char*[]){aid_s, aid_s, NULL});
+        if (ref_cnt == 0) {
+            ref_cnt = asset_count_optional_ref(
+                db_pool,
+                "mf_asset_del_ref_rec",
+                "SELECT COUNT(*) AS cnt FROM recurring_bills "
+                "WHERE funding_asset_id=? OR liability_asset_id=?",
+                (const char*[]){aid_s, aid_s, NULL});
+        }
+        if (ref_cnt > 0) {
+            db_tx_scope_rollback(db_pool, &scope);
+            out_res->code = 1004;
+            snprintf(out_res->message,
+                     sizeof(out_res->message),
+                     "该资产仍被定投计划或周期账单引用，无法删除");
+            return -1;
+        }
+    }
+
     if (!asset_delete(db_pool, cmd->user_id, cmd->id)) {
+        db_tx_scope_rollback(db_pool, &scope);
         out_res->code = 1003;
         snprintf(out_res->message, sizeof(out_res->message), "资产不存在或删除失败");
+        return -1;
+    }
+
+    if (db_tx_scope_commit(db_pool, &scope) != 0) {
+        db_tx_scope_rollback(db_pool, &scope);
+        out_res->code = 500;
+        snprintf(out_res->message, sizeof(out_res->message), "提交删除事务失败");
         return -1;
     }
 

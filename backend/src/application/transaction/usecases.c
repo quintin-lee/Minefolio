@@ -107,6 +107,13 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
         snprintf(out_res->message, sizeof(out_res->message), "未知交易类型");
         return -1;
     }
+    if (cmd->type && (strcmp(cmd->type, "transfer_out") == 0 || strcmp(cmd->type, "transfer_in") == 0)) {
+        out_res->code = 1002;
+        snprintf(out_res->message,
+                 sizeof(out_res->message),
+                 "划转交易请通过专用转账接口创建");
+        return -1;
+    }
 
     if (cmd->source_type && strcmp(cmd->source_type, "income") != 0 &&
         strcmp(cmd->source_type, "expense") != 0) {
@@ -166,7 +173,9 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
     if (cmd->fee_str && cmd->fee_str[0]) {
         if (money_from_string(cmd->fee_str, cur, &fee_m) != DECIMAL_OK ||
             money_is_negative(fee_m)) {
-            fee_m = money_zero(cur);
+            out_res->code = 1002;
+            snprintf(out_res->message, sizeof(out_res->message), "手续费无效或不能为负数");
+            return -1;
         }
     }
 
@@ -413,9 +422,26 @@ tx_usecase_delete(void* pool, const delete_tx_cmd_t* cmd, tx_usecase_result_t* o
 
     csilk_json_t* tx_row = csilk_json_array_get(tx_rows, 0);
     const char*   type = csilk_json_get_string(tx_row, "transaction_type");
+    int64_t       tx_ledger_id = (int64_t)db_get_int(tx_row, "ledger_id");
     int64_t       parent_tx_id = (int64_t)db_get_int(tx_row, "parent_tx_id");
     int64_t       asset_id = (int64_t)db_get_int(tx_row, "asset_id");
     int64_t       linked_asset_id = (int64_t)db_get_int(tx_row, "linked_asset_id");
+    if (cmd->ledger_id > 0 && tx_ledger_id > 0 && tx_ledger_id != cmd->ledger_id) {
+        csilk_json_free(tx_rows);
+        db_tx_scope_rollback(pool, &scope);
+        out_res->code = 1003;
+        snprintf(out_res->message, sizeof(out_res->message), "交易不存在");
+        return -1;
+    }
+    if (parent_tx_id > 0 && type && strcmp(type, "fee") == 0) {
+        csilk_json_free(tx_rows);
+        db_tx_scope_rollback(pool, &scope);
+        out_res->code = 1002;
+        snprintf(out_res->message,
+                 sizeof(out_res->message),
+                 "子手续费交易请随关联交易一并修改或删除");
+        return -1;
+    }
     double        amount = db_get_num(tx_row, "amount");
     const char*   tx_date_s = csilk_json_get_string(tx_row, "transaction_date");
     char          del_type_buf[32] = {0};

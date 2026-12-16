@@ -145,7 +145,13 @@ holding_import_usecase_commit(void*                           raw_pool,
         return -1;
     }
 
-    int64_t eff_ledger_id = (ledger_id > 0) ? ledger_id : db_get_int(body, "ledger_id");
+    int64_t body_lid = db_get_int(body, "ledger_id");
+    if (ledger_id > 0 && body_lid > 0 && body_lid != ledger_id) {
+        out_res->code = 1004;
+        snprintf(out_res->message, sizeof(out_res->message), "Forbidden: 请求账本与当前账本上下文不匹配");
+        return -1;
+    }
+    int64_t eff_ledger_id = (ledger_id > 0) ? ledger_id : body_lid;
     if (eff_ledger_id <= 0) {
         eff_ledger_id = ledger_get_default(pool, user_id);
     }
@@ -153,6 +159,17 @@ holding_import_usecase_commit(void*                           raw_pool,
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "无效账本");
         return -1;
+    }
+
+    {
+        char commit_role[32] = {0};
+        if (!ledger_get_user_role(
+                pool, eff_ledger_id, user_id, commit_role, sizeof(commit_role)) ||
+            (strcmp(commit_role, "owner") != 0 && strcmp(commit_role, "editor") != 0)) {
+            out_res->code = 1004;
+            snprintf(out_res->message, sizeof(out_res->message), "Forbidden: 无当前账本写入权限");
+            return -1;
+        }
     }
 
     int64_t account_id = db_get_int(body, "account_id");
@@ -163,19 +180,15 @@ holding_import_usecase_commit(void*                           raw_pool,
             snprintf(out_res->message, sizeof(out_res->message), "Forbidden: 目标账户无写入权限");
             return -1;
         }
-        char role[32] = {0};
-        if (ledger_get_user_role(pool, eff_ledger_id, user_id, role, sizeof(role)) &&
-            strcmp(role, "owner") == 0) {
-            account_usecase_result_t ac_res;
-            if (account_usecase_get(pool, user_id, eff_ledger_id, account_id, NULL, &ac_res) !=
-                0) {
-                out_res->code = ac_res.code ? ac_res.code : 1003;
-                snprintf(out_res->message,
-                         sizeof(out_res->message),
-                         "%s",
-                         ac_res.message[0] ? ac_res.message : "目标账户不存在");
-                return -1;
-            }
+        account_usecase_result_t ac_res;
+        if (account_usecase_get(pool, user_id, eff_ledger_id, account_id, NULL, &ac_res) !=
+            0) {
+            out_res->code = ac_res.code ? ac_res.code : 1003;
+            snprintf(out_res->message,
+                     sizeof(out_res->message),
+                     "%s",
+                     ac_res.message[0] ? ac_res.message : "目标账户不存在");
+            return -1;
         }
     }
 
@@ -334,6 +347,24 @@ holding_import_usecase_commit(void*                           raw_pool,
                 return fail_commit(pool, &scope, out_res, 1003, i, "匹配的目标资产不存在");
             }
             const csilk_json_t*   lr = csilk_json_array_get(live_rows, 0);
+            int64_t               tgt_ledger_id = db_get_int(lr, "ledger_id");
+            int64_t               tgt_acct_id = db_get_int(lr, "account_id");
+            if (tgt_ledger_id != eff_ledger_id) {
+                csilk_json_free(live_rows);
+                return fail_commit(
+                    pool, &scope, out_res, 1004, i, "Forbidden: 目标资产不属于当前账本");
+            }
+            if (account_id > 0 && tgt_acct_id != account_id) {
+                csilk_json_free(live_rows);
+                return fail_commit(
+                    pool, &scope, out_res, 1004, i, "Forbidden: 目标资产不属于选定账户");
+            }
+            if (account_usecase_check_permission(
+                    pool, eff_ledger_id, user_id, tgt_acct_id, MF_ACCOUNT_ACTION_WRITE_TX) != 0) {
+                csilk_json_free(live_rows);
+                return fail_commit(
+                    pool, &scope, out_res, 1004, i, "Forbidden: 目标资产所属账户无写入权限");
+            }
             mf_holding_existing_t ex = {0};
             ex.asset_id = matched_asset_id;
             safe_copy(ex.name, sizeof(ex.name), csilk_json_get_string(lr, "name"));
@@ -478,6 +509,7 @@ holding_import_usecase_commit(void*                           raw_pool,
                 .current_value_str = mv_clean,
                 .currency = currency,
                 .note = cash_note,
+                .idempotency_key = idem_key,
             };
             asset_usecase_result_t ares;
             if (asset_usecase_create(pool, &acmd, &ares) != 0 || ares.id <= 0) {
@@ -489,6 +521,36 @@ holding_import_usecase_commit(void*                           raw_pool,
         } else if (strcmp(action, "update_value") == 0) {
             if (matched_asset_id <= 0 || !t_mv_s[0]) {
                 return fail_commit(pool, &scope, out_res, 1002, i, "更新市值缺少资产 ID 或金额");
+            }
+            csilk_json_t* val_rows = asset_get_raw(pool, user_id, matched_asset_id);
+            if (!val_rows || csilk_json_array_size(val_rows) == 0) {
+                if (val_rows) {
+                    csilk_json_free(val_rows);
+                }
+                return fail_commit(pool, &scope, out_res, 1003, i, "匹配的目标资产不存在");
+            }
+            const csilk_json_t* vr = csilk_json_array_get(val_rows, 0);
+            int64_t             v_ledger_id = db_get_int(vr, "ledger_id");
+            int64_t             v_acct_id = db_get_int(vr, "account_id");
+            const char*         v_atype = csilk_json_get_string(vr, "asset_type");
+            bool                v_is_inv = mf_asset_is_investment_type_str(v_atype);
+            csilk_json_free(val_rows);
+            if (v_ledger_id != eff_ledger_id) {
+                return fail_commit(
+                    pool, &scope, out_res, 1004, i, "Forbidden: 目标资产不属于当前账本");
+            }
+            if (account_id > 0 && v_acct_id != account_id) {
+                return fail_commit(
+                    pool, &scope, out_res, 1004, i, "Forbidden: 目标资产不属于选定账户");
+            }
+            if (account_usecase_check_permission(
+                    pool, eff_ledger_id, user_id, v_acct_id, MF_ACCOUNT_ACTION_WRITE_TX) != 0) {
+                return fail_commit(
+                    pool, &scope, out_res, 1004, i, "Forbidden: 目标资产所属账户无写入权限");
+            }
+            if (v_is_inv) {
+                return fail_commit(
+                    pool, &scope, out_res, 1002, i, "投资持仓资产请使用份额/净值对账更新");
             }
             char mv_clean[64];
             decimal_to_string_fixed(target.market_value, 2, mv_clean, sizeof(mv_clean));

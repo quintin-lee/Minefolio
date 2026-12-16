@@ -275,6 +275,67 @@ balance_update_position_typed(csilk_db_pool_t* pool,
 }
 
 static int
+balance_verify_asset_write_impl(csilk_db_pool_t* pool,
+                                int64_t          asset_id,
+                                int64_t          asset_owner_uid,
+                                int64_t          asset_ledger_id,
+                                int64_t          user_id)
+{
+    if (asset_ledger_id > 0) {
+        const csilk_db_param_t lparams[] = {
+            {.kind = CSILK_DB_PARAM_INT64, .int64_val = asset_ledger_id},
+            csilk_db_params_end(),
+        };
+        csilk_json_t* lrow = csilk_db_query_param_json_typed(
+            pool, "SELECT owner_id FROM ledgers WHERE id=?", lparams);
+        if (!lrow) {
+            return -1;
+        }
+        if (csilk_json_array_size(lrow) > 0) {
+            int64_t ledger_owner_id = db_get_int(csilk_json_array_get(lrow, 0), "owner_id");
+            csilk_json_free(lrow);
+            if (ledger_owner_id == user_id) {
+                return 0;
+            }
+            const csilk_db_param_t mparams[] = {
+                {.kind = CSILK_DB_PARAM_INT64, .int64_val = asset_ledger_id},
+                {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
+                csilk_db_params_end(),
+            };
+            csilk_json_t* mem_row = csilk_db_query_param_json_typed(
+                pool, "SELECT role FROM ledger_members WHERE ledger_id=? AND user_id=?", mparams);
+            if (!mem_row || csilk_json_array_size(mem_row) == 0) {
+                if (mem_row) {
+                    csilk_json_free(mem_row);
+                }
+                CSILK_LOG_W("balance: permission denied (user_id=%lld not in ledger_id=%lld)",
+                            (long long)user_id,
+                            (long long)asset_ledger_id);
+                return -1;
+            }
+            const char* role = csilk_json_get_string(csilk_json_array_get(mem_row, 0), "role");
+            int can_write = (role && (strcmp(role, "owner") == 0 || strcmp(role, "editor") == 0));
+            if (!can_write) {
+                CSILK_LOG_W("balance: permission denied (user_id=%lld has role '%s')",
+                            (long long)user_id,
+                            role ? role : "unknown");
+            }
+            csilk_json_free(mem_row);
+            return can_write ? 0 : -1;
+        }
+        csilk_json_free(lrow);
+    }
+
+    if (asset_owner_uid == user_id) {
+        return 0;
+    }
+    CSILK_LOG_W("balance: permission denied (asset_id=%lld, user_id=%lld)",
+                (long long)asset_id,
+                (long long)user_id);
+    return -1;
+}
+
+static int
 balance_apply_corporate_action_hook(const mf_balance_hooks_t* hooks,
                                     const char*               type,
                                     quantity_t                old_qty,

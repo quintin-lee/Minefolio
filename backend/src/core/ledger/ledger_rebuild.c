@@ -623,7 +623,7 @@ ledger_rebuild_account(csilk_db_pool_t*        pool,
  * @return 0 成功（含跳过项）；<0 参数非法或提交失败
  */
 int
-ledger_rebuild_portfolio(csilk_db_pool_t* pool, int64_t user_id)
+ledger_rebuild_portfolio_in_ledger(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     if (!pool || user_id <= 0) {
         return -1;
@@ -633,14 +633,33 @@ ledger_rebuild_portfolio(csilk_db_pool_t* pool, int64_t user_id)
         return -1;
     }
 
-    char uid_str[32];
+    char uid_str[32], lid_str[32];
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
 
-    csilk_json_t* assets = csilk_db_query_param_json(pool,
-                                                     "SELECT a.id, c.asset_type FROM assets a "
-                                                     "JOIN categories c ON a.category_id=c.id "
-                                                     "WHERE a.user_id=?",
-                                                     (const char*[]){uid_str, NULL});
+    csilk_json_t* assets = NULL;
+    if (ledger_id > 0) {
+        assets = csilk_db_query_param_json(
+            pool,
+            "SELECT a.id, c.asset_type FROM assets a "
+            "JOIN categories c ON a.category_id=c.id "
+            "WHERE a.ledger_id=? AND ("
+            "(a.user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id=a.ledger_id)) OR "
+            "EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id=a.ledger_id AND _l.owner_id=?) OR "
+            "EXISTS (SELECT 1 FROM ledger_members _lm WHERE _lm.ledger_id=a.ledger_id AND "
+            "_lm.user_id=? AND _lm.role IN ('owner','editor'))) "
+            "AND (a.account_id IS NULL OR a.account_id<=0 OR "
+            "EXISTS (SELECT 1 FROM ledgers _lo WHERE _lo.id=a.ledger_id AND _lo.owner_id=?) OR "
+            "NOT EXISTS (SELECT 1 FROM account_permissions _ap WHERE _ap.account_id=a.account_id "
+            "AND _ap.user_id=? AND _ap.permission_level IN ('none','viewer')))",
+            (const char*[]){lid_str, uid_str, uid_str, uid_str, uid_str, uid_str, NULL});
+    } else {
+        assets = csilk_db_query_param_json(pool,
+                                           "SELECT a.id, c.asset_type FROM assets a "
+                                           "JOIN categories c ON a.category_id=c.id "
+                                           "WHERE a.user_id=?",
+                                           (const char*[]){uid_str, NULL});
+    }
 
     if (!assets) {
         db_tx_scope_rollback(pool, &scope);
@@ -673,4 +692,10 @@ ledger_rebuild_portfolio(csilk_db_pool_t* pool, int64_t user_id)
         return -1;
     }
     return 0;
+}
+
+int
+ledger_rebuild_portfolio(csilk_db_pool_t* pool, int64_t user_id)
+{
+    return ledger_rebuild_portfolio_in_ledger(pool, user_id, 0);
 }

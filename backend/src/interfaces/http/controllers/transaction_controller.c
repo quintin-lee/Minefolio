@@ -211,6 +211,7 @@ api_transactions_delete(csilk_ctx_t* c)
     delete_tx_cmd_t cmd = {
         .user_id = user_id,
         .tx_id = tx_id_val,
+        .ledger_id = ledger_id,
     };
 
     tx_usecase_result_t res = {0};

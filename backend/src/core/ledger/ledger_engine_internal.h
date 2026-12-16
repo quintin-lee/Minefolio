@@ -170,6 +170,8 @@ upsert_parent_tx_row(csilk_db_pool_t* pool,
                                 opening_str,
                                 id_str,
                                 uid_str,
+                                uid_str,
+                                uid_str,
                                 NULL};
 
     csilk_json_t* upd_res = csilk_db_query_param_json(
@@ -181,7 +183,16 @@ upsert_parent_tx_row(csilk_db_pool_t* pool,
         "source_type=?, "
         "linked_asset_id=NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), "
         "is_opening=? "
-        "WHERE id=? AND user_id=? RETURNING id",
+        "WHERE id=? AND ("
+        "(user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id = "
+        "COALESCE(NULLIF(ledger_id, 0), (SELECT ledger_id FROM assets WHERE id = asset_id)))) "
+        "OR EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id = "
+        "COALESCE(NULLIF(ledger_id, 0), (SELECT ledger_id FROM assets WHERE id = asset_id)) "
+        "AND _l.owner_id=?) "
+        "OR EXISTS (SELECT 1 FROM ledger_members _lm WHERE _lm.ledger_id = "
+        "COALESCE(NULLIF(ledger_id, 0), (SELECT ledger_id FROM assets WHERE id = asset_id)) "
+        "AND _lm.user_id=? AND _lm.role IN ('owner', 'editor'))"
+        ") RETURNING id",
         upd_params);
 
     if (!upd_res || csilk_json_array_size(upd_res) == 0) {

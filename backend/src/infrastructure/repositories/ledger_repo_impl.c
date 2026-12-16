@@ -6,6 +6,7 @@
  */
 
 #include "infrastructure/repositories/ledger_repo_impl.h"
+#include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "common/db.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -61,7 +62,8 @@ mf_ledger_repo_list_by_user_paged(void*                   db_pool,
         "       m.role AS my_role, "
         "       u.username AS owner_username, "
         "       (SELECT COUNT(*) FROM ledger_members WHERE ledger_id = l.id) AS member_count, "
-        "       (SELECT COALESCE(SUM(current_value), 0) FROM assets WHERE ledger_id = l.id) AS "
+        "       (SELECT COALESCE(SUM(a.current_value), 0) FROM assets a "
+        "        WHERE a.ledger_id = l.id AND " MF_RBAC_ASSET_UNMASKED_SQL("a") ") AS "
         "total_assets "
         "FROM ledgers l "
         "JOIN ledger_members m ON m.ledger_id = l.id AND m.user_id = ? "
@@ -69,7 +71,7 @@ mf_ledger_repo_list_by_user_paged(void*                   db_pool,
         "ORDER BY l.is_default DESC, l.id ASC LIMIT ? OFFSET ?";
 
     csilk_json_t* rows =
-        csilk_db_query_param_json(pool, sql, (const char*[]){uid, lim_s, off_s, NULL});
+        csilk_db_query_param_json(pool, sql, (const char*[]){uid, uid, uid, lim_s, off_s, NULL});
     if (!rows) {
         *out_list = NULL;
         *out_count = 0;
@@ -339,6 +341,21 @@ mf_ledger_repo_delete(void* db_pool, int64_t ledger_id)
     }
 
     const char* lid_p[] = {lid, NULL};
+    const char* opt_sqls[] = {
+        "DELETE FROM recurring_occurrences WHERE bill_id IN (SELECT id FROM recurring_bills "
+        "WHERE ledger_id = ?)",
+        "DELETE FROM recurring_bills WHERE ledger_id = ?",
+        NULL};
+    for (int i = 0; opt_sqls[i]; i++) {
+        db_tx_scope_t opt_sp;
+        if (db_tx_scope_begin(pool, "mf_ledger_del_opt", &opt_sp) == 0) {
+            if (csilk_db_exec_param(pool, opt_sqls[i], lid_p) != 0 ||
+                db_tx_scope_commit(pool, &opt_sp) != 0) {
+                db_tx_scope_rollback(pool, &opt_sp);
+            }
+        }
+    }
+
     const char* del_sqls[] = {
         "DELETE FROM dca_plans WHERE ledger_id = ?",
         "DELETE FROM cashflow_schedules WHERE ledger_id = ?",
@@ -359,7 +376,7 @@ mf_ledger_repo_delete(void* db_pool, int64_t ledger_id)
         NULL};
     for (int i = 0; del_sqls[i]; i++) {
         const char*  p2[] = {lid, lid, NULL};
-        const char** use_p = (i == 7) ? p2 : lid_p;
+        const char** use_p = (strstr(del_sqls[i], "OR account_id") != NULL) ? p2 : lid_p;
         if (csilk_db_exec_param(pool, del_sqls[i], use_p) != 0) {
             db_tx_scope_rollback(pool, &scope);
             return -1;

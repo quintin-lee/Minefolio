@@ -159,6 +159,14 @@ csilk_json_t* asset_balance_logs_list(csilk_db_pool_t* pool,
                                       int64_t          page_size,
                                       const char*      asset_id_str,
                                       int64_t*         total);
+csilk_json_t* asset_balance_logs_list_for_ledger(csilk_db_pool_t* pool,
+                                                 int64_t          user_id,
+                                                 int64_t          caller_user_id,
+                                                 int64_t          ledger_id,
+                                                 int64_t          page,
+                                                 int64_t          page_size,
+                                                 const char*      asset_id_str,
+                                                 int64_t*         total);
 
 /**
  * @brief 汇总指定资产在 [start_date, end_date] 区间的余额变动 delta 总和

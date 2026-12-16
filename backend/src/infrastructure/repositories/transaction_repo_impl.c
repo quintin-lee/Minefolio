@@ -108,9 +108,7 @@ mf_tx_repo_update(void* db_pool, const mf_transaction_t* tx)
         "transaction_type=?, "
         "amount=?, price_per_unit=?, quantity=?, fee=?, currency=?, note=?, transaction_date=?, "
         "updated_at=CURRENT_TIMESTAMP "
-        "WHERE id=? AND (user_id=? OR (ledger_id > 0 AND EXISTS "
-        "(SELECT 1 FROM ledger_members lm WHERE lm.ledger_id=transactions.ledger_id AND "
-        "lm.user_id=? AND lm.role IN ('owner','editor')))) RETURNING id",
+        "WHERE id=? AND " MF_LEDGER_SHARED_WRITE_FALLBACK_SQL("transactions", "asset_id") " RETURNING id",
         (const char*[]){asset_id_str,
                         linked_asset_id_str,
                         tx->type,
@@ -122,6 +120,7 @@ mf_tx_repo_update(void* db_pool, const mf_transaction_t* tx)
                         note,
                         date,
                         id_str,
+                        uid_str,
                         uid_str,
                         uid_str,
                         NULL});
@@ -219,10 +218,9 @@ tx_delete(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
     snprintf(idstr, sizeof(idstr), "%lld", (long long)id);
     csilk_json_t* res = csilk_db_query_param_json(
         pool,
-        "DELETE FROM transactions WHERE id=? AND (user_id=? OR (ledger_id > 0 AND EXISTS "
-        "(SELECT 1 FROM ledger_members lm WHERE lm.ledger_id=transactions.ledger_id AND "
-        "lm.user_id=? AND lm.role IN ('owner','editor')))) RETURNING id",
-        (const char*[]){idstr, uid, uid, NULL});
+        "DELETE FROM transactions WHERE id=? AND "
+        MF_LEDGER_SHARED_WRITE_FALLBACK_SQL("transactions", "asset_id") " RETURNING id",
+        (const char*[]){idstr, uid, uid, uid, NULL});
     int ok = res ? csilk_json_array_size(res) > 0 : 0;
     if (res) {
         csilk_json_free(res);
@@ -238,9 +236,11 @@ tx_asset_exists(csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id)
     snprintf(ast, sizeof(ast), "%lld", (long long)asset_id);
     csilk_json_t* res = csilk_db_query_param_json(
         pool,
-        "SELECT a.id FROM assets a WHERE a.id=? AND (a.user_id=? OR (a.ledger_id > 0 AND EXISTS "
-        "(SELECT 1 FROM ledger_members lm WHERE lm.ledger_id = a.ledger_id AND lm.user_id=?)))",
-        (const char*[]){ast, uid, uid, NULL});
+        "SELECT a.id FROM assets a WHERE a.id=? AND ("
+        "(a.user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id=a.ledger_id)) OR "
+        "EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id=a.ledger_id AND _l.owner_id=?) OR "
+        "EXISTS (SELECT 1 FROM ledger_members lm WHERE lm.ledger_id=a.ledger_id AND lm.user_id=?))",
+        (const char*[]){ast, uid, uid, uid, NULL});
     int ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
@@ -372,11 +372,7 @@ tx_list_since(csilk_db_pool_t* pool,
     mf_sql_clause_init(&where);
     mf_sql_clause_append(&where, " WHERE ");
     if (ledger_id > 0) {
-        mf_sql_clause_append(
-            &where,
-            "t.ledger_id=? AND (t.user_id=? OR EXISTS (SELECT 1 FROM ledgers _l WHERE "
-            "_l.id=t.ledger_id AND _l.owner_id=?) OR EXISTS (SELECT 1 FROM ledger_members lm "
-            "WHERE lm.ledger_id=t.ledger_id AND lm.user_id=?))");
+        mf_sql_clause_append(&where, MF_LEDGER_SHARED_ACCESS_SQL("t"));
         mf_sql_clause_bind_i64(&where, ledger_id);
         mf_sql_clause_bind_i64(&where, user_id);
         mf_sql_clause_bind_i64(&where, user_id);
@@ -522,7 +518,7 @@ tx_list(csilk_db_pool_t* pool,
 csilk_json_t*
 tx_monthly(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, const char* pattern)
 {
-    char             sql[1024];
+    char             sql[1536];
     mf_sql_builder_t qb;
     mf_sql_init(&qb, sql, sizeof(sql));
     mf_sql_append(
@@ -531,12 +527,10 @@ tx_monthly(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, const char
         "COALESCE(SUM(CASE WHEN t.direction='in' THEN t.amount ELSE 0 END),0) AS inflows, "
         "COALESCE(SUM(CASE WHEN t.direction='out' THEN t.amount ELSE 0 END),0) AS "
         "outflows, COUNT(*) AS count FROM transactions t "
-        "LEFT JOIN assets a ON t.asset_id=a.id WHERE ");
+        "LEFT JOIN assets a ON t.asset_id=a.id "
+        "LEFT JOIN assets la ON t.linked_asset_id=la.id WHERE ");
     if (ledger_id > 0) {
-        mf_sql_append(&qb,
-                      "t.ledger_id=? AND (t.user_id=? OR EXISTS (SELECT 1 FROM ledgers _l WHERE "
-                      "_l.id=t.ledger_id AND _l.owner_id=?) OR EXISTS (SELECT 1 FROM "
-                      "ledger_members lm WHERE lm.ledger_id=t.ledger_id AND lm.user_id=?))");
+        mf_sql_append(&qb, MF_LEDGER_SHARED_ACCESS_SQL("t"));
         mf_sql_bind_i64(&qb, ledger_id);
         mf_sql_bind_i64(&qb, user_id);
         mf_sql_bind_i64(&qb, user_id);
@@ -545,9 +539,12 @@ tx_monthly(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, const char
         mf_sql_append(&qb, "t.user_id=?");
         mf_sql_bind_i64(&qb, user_id);
     }
-    mf_sql_append(
-        &qb, " AND CAST(t.transaction_date AS TEXT) LIKE ? AND " MF_RBAC_ASSET_UNMASKED_SQL("a"));
+    mf_sql_append(&qb,
+                  " AND CAST(t.transaction_date AS TEXT) LIKE ? AND "
+                  MF_RBAC_ASSET_UNMASKED_SQL("a") " AND " MF_RBAC_ASSET_UNMASKED_SQL("la"));
     mf_sql_bind_str(&qb, pattern);
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
     mf_sql_bind_i64(&qb, user_id);
     mf_sql_bind_i64(&qb, user_id);
     if (!mf_sql_ok(&qb)) {
@@ -630,8 +627,9 @@ tx_update_fx_rate(void* pool, int64_t user_id, int64_t tx_id, double fx_rate)
     snprintf(rate_str, sizeof(rate_str), "%.8f", fx_rate);
     csilk_json_t* fx_res = csilk_db_query_param_json(
         (csilk_db_pool_t*)pool,
-        "UPDATE transactions SET fx_rate_to_cny = ? WHERE id = ? AND user_id = ? RETURNING id",
-        (const char*[]){rate_str, tid_str, uid_str, NULL});
+        "UPDATE transactions SET fx_rate_to_cny = ? WHERE id = ? AND "
+        MF_LEDGER_SHARED_WRITE_FALLBACK_SQL("transactions", "asset_id") " RETURNING id",
+        (const char*[]){rate_str, tid_str, uid_str, uid_str, uid_str, NULL});
     if (!fx_res || csilk_json_array_size(fx_res) == 0) {
         if (fx_res) {
             csilk_json_free(fx_res);
@@ -678,8 +676,15 @@ tx_get_raw(void* pool, int64_t user_id, int64_t id)
     return csilk_db_query_param_json(
         (csilk_db_pool_t*)pool,
         "SELECT id, transaction_type, parent_tx_id, asset_id, linked_asset_id, amount, "
-        "transaction_date FROM transactions WHERE id = ? AND user_id = ?",
-        (const char*[]){tid_str, uid_str, NULL});
+        "transaction_date, ledger_id FROM transactions WHERE id = ? AND ("
+        "(user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id = "
+        "COALESCE(NULLIF(ledger_id, 0), (SELECT ledger_id FROM assets WHERE id = asset_id)))) OR "
+        "EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id = "
+        "COALESCE(NULLIF(ledger_id, 0), (SELECT ledger_id FROM assets WHERE id = asset_id)) "
+        "AND _l.owner_id=?) OR EXISTS (SELECT 1 FROM ledger_members _lm WHERE _lm.ledger_id = "
+        "COALESCE(NULLIF(ledger_id, 0), (SELECT ledger_id FROM assets WHERE id = asset_id)) "
+        "AND _lm.user_id=?))",
+        (const char*[]){tid_str, uid_str, uid_str, uid_str, NULL});
 }
 
 int
@@ -698,8 +703,9 @@ tx_delete_transfer_in_by_parent(void*   pool,
     snprintf(tid_str, sizeof(tid_str), "%lld", (long long)parent_tx_id);
     csilk_json_t* in_del = csilk_db_query_param_json(
         (csilk_db_pool_t*)pool,
-        "DELETE FROM transactions WHERE user_id=? AND parent_tx_id=? RETURNING id",
-        (const char*[]){uid_str, tid_str, NULL});
+        "DELETE FROM transactions WHERE parent_tx_id=? AND "
+        MF_LEDGER_SHARED_WRITE_FALLBACK_SQL("transactions", "asset_id") " RETURNING id",
+        (const char*[]){tid_str, uid_str, uid_str, uid_str, NULL});
     if (!in_del) {
         return -1;
     }
@@ -712,9 +718,11 @@ tx_delete_transfer_in_by_parent(void*   pool,
         csilk_json_t* fb_del = csilk_db_query_param_json(
             (csilk_db_pool_t*)pool,
             "DELETE FROM transactions WHERE id IN ("
-            "  SELECT id FROM transactions WHERE user_id=? AND transaction_type='transfer_in' "
-            "  AND asset_id=? AND linked_asset_id=? AND amount=? ORDER BY id DESC LIMIT 1)",
-            (const char*[]){uid_str, laid_str, aid_str, amt_str, NULL});
+            "  SELECT id FROM transactions WHERE transaction_type='transfer_in' "
+            "  AND asset_id=? AND linked_asset_id=? AND amount=? AND "
+            MF_LEDGER_SHARED_WRITE_FALLBACK_SQL("transactions", "asset_id")
+            " ORDER BY id DESC LIMIT 1)",
+            (const char*[]){laid_str, aid_str, amt_str, uid_str, uid_str, uid_str, NULL});
         if (!fb_del) {
             rc = -1;
         } else {
@@ -740,9 +748,10 @@ tx_find_transfer_out_by_match(
 
     csilk_json_t* f_rows = csilk_db_query_param_json(
         (csilk_db_pool_t*)pool,
-        "SELECT id FROM transactions WHERE user_id=? AND transaction_type='transfer_out' "
-        "AND asset_id=? AND linked_asset_id=? AND amount=? ORDER BY id DESC LIMIT 1",
-        (const char*[]){uid_str, laid_str, aid_str, amt_str, NULL});
+        "SELECT id FROM transactions WHERE transaction_type='transfer_out' "
+        "AND asset_id=? AND linked_asset_id=? AND amount=? AND "
+        MF_LEDGER_SHARED_WRITE_FALLBACK_SQL("transactions", "asset_id") " ORDER BY id DESC LIMIT 1",
+        (const char*[]){laid_str, aid_str, amt_str, uid_str, uid_str, uid_str, NULL});
     int64_t found_id = 0;
     if (f_rows && csilk_json_array_size(f_rows) > 0) {
         found_id = (int64_t)db_get_int(csilk_json_array_get(f_rows, 0), "id");
@@ -764,8 +773,9 @@ tx_delete_by_id_or_parent(void* pool, int64_t user_id, int64_t id)
     snprintf(id_str, sizeof(id_str), "%lld", (long long)id);
     csilk_json_t* res = csilk_db_query_param_json(
         (csilk_db_pool_t*)pool,
-        "DELETE FROM transactions WHERE user_id=? AND (id=? OR parent_tx_id=?)",
-        (const char*[]){uid_str, id_str, id_str, NULL});
+        "DELETE FROM transactions WHERE (id=? OR parent_tx_id=?) AND "
+        MF_LEDGER_SHARED_WRITE_FALLBACK_SQL("transactions", "asset_id"),
+        (const char*[]){id_str, id_str, uid_str, uid_str, uid_str, NULL});
     if (!res) {
         return -1;
     }

@@ -30,6 +30,16 @@ int asset_usecase_get(
     void* pool, int64_t user_id, int64_t caller_user_id, int64_t id, csilk_json_t** out_json);
 
 /**
+ * @brief 按账本边界校验并查询单条资产详情
+ */
+int asset_usecase_get_in_ledger(void*           pool,
+                                int64_t         user_id,
+                                int64_t         caller_user_id,
+                                int64_t         ledger_id,
+                                int64_t         id,
+                                csilk_json_t** out_json);
+
+/**
  * @brief 分页查询资产列表
  */
 int asset_usecase_query(void*                       pool,
@@ -52,6 +62,11 @@ int asset_usecase_validate_rebuild_single(void*                   pool,
                                           int64_t                 user_id,
                                           int64_t                 id,
                                           asset_usecase_result_t* out_res);
+int asset_usecase_validate_rebuild_single_in_ledger(void*                   pool,
+                                                    int64_t                 user_id,
+                                                    int64_t                 ledger_id,
+                                                    int64_t                 id,
+                                                    asset_usecase_result_t* out_res);
 
 /**
  * @brief 单资产从底层交易事实重建重算
@@ -61,8 +76,18 @@ int asset_usecase_rebuild_single(void*                   pool,
                                  int64_t                 id,
                                  csilk_json_t**          out_data,
                                  asset_usecase_result_t* out_res);
+int asset_usecase_rebuild_single_in_ledger(void*                   pool,
+                                           int64_t                 user_id,
+                                           int64_t                 ledger_id,
+                                           int64_t                 id,
+                                           csilk_json_t**          out_data,
+                                           asset_usecase_result_t* out_res);
 
 /**
  * @brief 整个投资组合从底层交易事实全量重建重算
  */
 int asset_usecase_rebuild_all(void* pool, int64_t user_id, asset_usecase_result_t* out_res);
+int asset_usecase_rebuild_all_in_ledger(void*                   pool,
+                                        int64_t                 user_id,
+                                        int64_t                 ledger_id,
+                                        asset_usecase_result_t* out_res);

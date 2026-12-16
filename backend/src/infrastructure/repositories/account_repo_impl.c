@@ -45,8 +45,7 @@ account_list_paged_since(void*       pool,
         "LEFT JOIN account_permissions ap ON ap.account_id = ac.id AND ap.user_id = ? "
         "WHERE ac.ledger_id = ? "
         "  AND ( "
-        "      ac.user_id = ? "
-        "      OR l.owner_id = ? "
+        "      l.owner_id = ? "
         "      OR ( "
         "          EXISTS (SELECT 1 FROM ledger_members lm WHERE lm.ledger_id = ac.ledger_id AND "
         "lm.user_id = ?) "
@@ -55,7 +54,6 @@ account_list_paged_since(void*       pool,
         "  )");
     mf_sql_clause_bind_i64(&from_where, user_id);
     mf_sql_clause_bind_i64(&from_where, ledger_id);
-    mf_sql_clause_bind_i64(&from_where, user_id);
     mf_sql_clause_bind_i64(&from_where, user_id);
     mf_sql_clause_bind_i64(&from_where, user_id);
     if (!include_archived) {
@@ -150,15 +148,14 @@ account_get(void* pool, int64_t user_id, int64_t id)
         "LEFT JOIN account_permissions ap ON ap.account_id = ac.id AND ap.user_id = ? "
         "WHERE ac.id = ? "
         "  AND ( "
-        "      ac.user_id = ? "
-        "      OR l.owner_id = ? "
+        "      l.owner_id = ? "
         "      OR ( "
         "          EXISTS (SELECT 1 FROM ledger_members lm WHERE lm.ledger_id = ac.ledger_id AND "
         "lm.user_id = ?) "
         "          AND (ap.permission_level IS NULL OR ap.permission_level != 'none') "
         "      ) "
         "  )",
-        (const char*[]){uid, idstr, uid, uid, uid, NULL});
+        (const char*[]){uid, idstr, uid, uid, NULL});
 }
 
 int64_t
@@ -263,8 +260,10 @@ account_update(void*       pool,
     if (has_archived) {
         mf_sql_set_str(&qb, &has_set, "archived", account_archived_literal(archived));
     }
-    mf_sql_append(&qb, " WHERE id=? AND user_id=? RETURNING id");
+    mf_sql_append(&qb, " WHERE id=? AND " MF_LEDGER_ENTITY_WRITE_SQL("accounts") " RETURNING id");
     mf_sql_bind_i64(&qb, id);
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
     mf_sql_bind_i64(&qb, user_id);
     if (!mf_sql_ok(&qb)) {
         return -1;
@@ -285,10 +284,10 @@ account_delete(void* pool, int64_t user_id, int64_t id)
     char uid[32], idstr[32];
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
     snprintf(idstr, sizeof(idstr), "%lld", (long long)id);
-    csilk_json_t* res =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool,
-                                  "DELETE FROM accounts WHERE id=? AND user_id=? RETURNING id",
-                                  (const char*[]){idstr, uid, NULL});
+    csilk_json_t* res = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "DELETE FROM accounts WHERE id=? AND " MF_LEDGER_ENTITY_WRITE_SQL("accounts") " RETURNING id",
+        (const char*[]){idstr, uid, uid, uid, NULL});
     int ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
@@ -386,7 +385,7 @@ account_exists_name(
         return 0;
     }
 
-    char             sql[512];
+    char             sql[1024];
     mf_sql_builder_t qb;
     mf_sql_init(&qb, sql, sizeof(sql));
     mf_sql_append(&qb, "SELECT id FROM accounts WHERE user_id=? AND ledger_id=? AND name=?");

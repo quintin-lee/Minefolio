@@ -44,9 +44,10 @@ ledger_list_item_to_json(const mf_ledger_list_item_t* item)
     csilk_json_add_string(obj, "currency", item->currency);
     csilk_json_add_string(obj, "icon", item->icon);
     csilk_json_add_string(obj, "color", item->color);
+    bool is_owner = (strcmp(item->my_role, "owner") == 0);
     csilk_json_add_bool(obj, "is_default", item->is_default);
-    csilk_json_add_string(obj, "invite_code", item->invite_code);
-    csilk_json_add_string(obj, "invite_expires_at", item->invite_expires_at);
+    csilk_json_add_string(obj, "invite_code", is_owner ? item->invite_code : "");
+    csilk_json_add_string(obj, "invite_expires_at", is_owner ? item->invite_expires_at : "");
     csilk_json_add_string(obj, "created_at", item->created_at);
     csilk_json_add_string(obj, "updated_at", item->updated_at);
     csilk_json_add_string(obj, "my_role", item->my_role);
@@ -60,8 +61,9 @@ ledger_list_item_to_json(const mf_ledger_list_item_t* item)
  * @brief 将账本详情转换为 JSON 对象
  */
 static csilk_json_t*
-ledger_to_json(const mf_ledger_t* ledger)
+ledger_to_json(const mf_ledger_t* ledger, const char* role)
 {
+    bool is_owner = (role && strcmp(role, "owner") == 0);
     csilk_json_t* obj = csilk_json_object();
     csilk_json_add_int(obj, "id", ledger->id);
     csilk_json_add_int(obj, "owner_id", ledger->owner_id);
@@ -71,8 +73,8 @@ ledger_to_json(const mf_ledger_t* ledger)
     csilk_json_add_string(obj, "icon", ledger->icon);
     csilk_json_add_string(obj, "color", ledger->color);
     csilk_json_add_bool(obj, "is_default", ledger->is_default);
-    csilk_json_add_string(obj, "invite_code", ledger->invite_code);
-    csilk_json_add_string(obj, "invite_expires_at", ledger->invite_expires_at);
+    csilk_json_add_string(obj, "invite_code", is_owner ? ledger->invite_code : "");
+    csilk_json_add_string(obj, "invite_expires_at", is_owner ? ledger->invite_expires_at : "");
     csilk_json_add_string(obj, "created_at", ledger->created_at);
     csilk_json_add_string(obj, "updated_at", ledger->updated_at);
     return obj;
@@ -156,7 +158,7 @@ ledger_usecase_get(void* pool, int64_t user_id, int64_t ledger_id, ledger_usecas
         snprintf(out_res->message, sizeof(out_res->message), "Database error");
         return NULL;
     }
-    return ledger_to_json(&ledger);
+    return ledger_to_json(&ledger, role);
 }
 
 int64_t
@@ -204,21 +206,40 @@ ledger_usecase_update(void* pool, const update_ledger_cmd_t* cmd, ledger_usecase
         return -1;
     }
 
-    mf_ledger_t ledger = {0};
+    mf_ledger_t existing = {0};
+    int         get_rc = mf_ledger_repo_get(pool, cmd->ledger_id, &existing);
+    if (get_rc == 1) {
+        out_res->code = 1003;
+        snprintf(out_res->message, sizeof(out_res->message), "Ledger not found");
+        return -1;
+    }
+    if (get_rc != 0) {
+        out_res->code = 500;
+        snprintf(out_res->message, sizeof(out_res->message), "Database error");
+        return -1;
+    }
+
+    if (cmd->name && !mf_ledger_rule_validate_name(cmd->name)) {
+        out_res->code = 1002;
+        snprintf(out_res->message, sizeof(out_res->message), "Ledger name is required");
+        return -1;
+    }
+
+    mf_ledger_t ledger = existing;
     if (cmd->name) {
-        strncpy(ledger.name, cmd->name, sizeof(ledger.name) - 1);
+        snprintf(ledger.name, sizeof(ledger.name), "%s", cmd->name);
     }
     if (cmd->description) {
-        strncpy(ledger.description, cmd->description, sizeof(ledger.description) - 1);
+        snprintf(ledger.description, sizeof(ledger.description), "%s", cmd->description);
     }
-    if (cmd->currency) {
-        strncpy(ledger.currency, cmd->currency, sizeof(ledger.currency) - 1);
+    if (cmd->currency && cmd->currency[0]) {
+        snprintf(ledger.currency, sizeof(ledger.currency), "%s", cmd->currency);
     }
-    if (cmd->icon) {
-        strncpy(ledger.icon, cmd->icon, sizeof(ledger.icon) - 1);
+    if (cmd->icon && cmd->icon[0]) {
+        snprintf(ledger.icon, sizeof(ledger.icon), "%s", cmd->icon);
     }
-    if (cmd->color) {
-        strncpy(ledger.color, cmd->color, sizeof(ledger.color) - 1);
+    if (cmd->color && cmd->color[0]) {
+        snprintf(ledger.color, sizeof(ledger.color), "%s", cmd->color);
     }
 
     int rc = mf_ledger_repo_update(pool, cmd->ledger_id, &ledger);
@@ -241,6 +262,14 @@ ledger_usecase_delete(void*                    pool,
         out_res->code = 1004;
         snprintf(
             out_res->message, sizeof(out_res->message), "Forbidden: owner permission required");
+        return -1;
+    }
+
+    mf_ledger_t existing = {0};
+    int         get_rc = mf_ledger_repo_get(pool, ledger_id, &existing);
+    if (get_rc == 0 && existing.is_default) {
+        out_res->code = 1004;
+        snprintf(out_res->message, sizeof(out_res->message), "默认账本不可删除");
         return -1;
     }
 
@@ -350,6 +379,12 @@ ledger_usecase_update_member(void*                      pool,
         out_res->code = 1004;
         snprintf(
             out_res->message, sizeof(out_res->message), "Forbidden: owner permission required");
+        return -1;
+    }
+
+    if (cmd->target_user_id == cmd->user_id) {
+        out_res->code = 1002;
+        snprintf(out_res->message, sizeof(out_res->message), "Owner cannot modify own role");
         return -1;
     }
 

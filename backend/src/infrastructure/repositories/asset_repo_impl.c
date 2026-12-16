@@ -281,8 +281,11 @@ asset_get_raw(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
         "a.cost_method "
         "FROM "
         "assets a LEFT JOIN categories c ON a.category_id=c.id "
-        "LEFT JOIN accounts ac ON a.account_id=ac.id WHERE a.id=? AND a.user_id=?",
-        (const char*[]){idstr, uid, NULL});
+        "LEFT JOIN accounts ac ON a.account_id=ac.id WHERE a.id=? AND ("
+        "(a.user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id=a.ledger_id)) OR "
+        "EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id=a.ledger_id AND _l.owner_id=?) OR "
+        "EXISTS (SELECT 1 FROM ledger_members _lm WHERE _lm.ledger_id=a.ledger_id AND _lm.user_id=?))",
+        (const char*[]){idstr, uid, uid, uid, NULL});
 }
 
 csilk_json_t*
@@ -310,10 +313,11 @@ asset_get(csilk_db_pool_t* pool, int64_t user_id, int64_t caller_user_id, int64_
                  "LEFT JOIN categories c ON a.category_id=c.id "
                  "LEFT JOIN accounts ac ON a.account_id=ac.id "
                  "WHERE a.id=? AND ( "
-                 "  a.user_id=? OR (a.ledger_id > 0 AND EXISTS (SELECT 1 FROM ledger_members lm "
-                 "WHERE lm.ledger_id=a.ledger_id AND lm.user_id=?)) "
+                 "  (a.user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id=a.ledger_id)) OR "
+                 "  EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id=a.ledger_id AND _l.owner_id=?) OR "
+                 "  EXISTS (SELECT 1 FROM ledger_members lm WHERE lm.ledger_id=a.ledger_id AND lm.user_id=?) "
                  ") AND " MF_RBAC_ASSET_VISIBLE_SQL("a"),
-        (const char*[]){ruid, ruid, ruid, ruid, idstr, uid, ruid, ruid, ruid, NULL});
+        (const char*[]){ruid, ruid, ruid, ruid, idstr, uid, ruid, ruid, ruid, ruid, NULL});
     return rows ? format_asset_rows(rows, true) : NULL;
 }
 
@@ -478,12 +482,14 @@ asset_update_basic_str(csilk_db_pool_t* pool,
     const csilk_db_param_t prev_params[] = {
         {.kind = CSILK_DB_PARAM_INT64, .int64_val = id},
         {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
         csilk_db_params_end(),
     };
     csilk_json_t* prev_row = csilk_db_query_param_json_typed(
         pool,
         "SELECT CAST(current_value AS TEXT) AS current_value, currency "
-        "FROM assets WHERE id=? AND user_id=?",
+        "FROM assets WHERE id=? AND " MF_LEDGER_ENTITY_WRITE_SQL("assets"),
         prev_params);
     if (prev_row && csilk_json_array_size(prev_row) > 0) {
         const csilk_json_t* pr = csilk_json_array_get(prev_row, 0);
@@ -512,13 +518,16 @@ asset_update_basic_str(csilk_db_pool_t* pool,
         {.kind = CSILK_DB_PARAM_TEXT,  .text_val = quote_source ? quote_source : ""},
         {.kind = CSILK_DB_PARAM_INT64, .int64_val = id},
         {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
         csilk_db_params_end(),
     };
     csilk_json_t* res = csilk_db_query_param_json_typed(
         pool,
         "UPDATE assets SET "
         "name=?,account_no=?,current_value=?,currency=?,note=?,symbol=?,"
-        "quote_source=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? RETURNING id",
+        "quote_source=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND "
+        MF_LEDGER_ENTITY_WRITE_SQL("assets") " RETURNING id",
         upd_params);
     int ok = res ? csilk_json_array_size(res) > 0 : 0;
     if (res) {
@@ -575,22 +584,24 @@ asset_update_basic(csilk_db_pool_t* pool,
 int
 asset_update_account(csilk_db_pool_t* pool, int64_t user_id, int64_t id, int64_t account_id)
 {
-    char             sql[512];
+    char             sql[1024];
     mf_sql_builder_t qb;
     mf_sql_init(&qb, sql, sizeof(sql));
     if (account_id > 0) {
         mf_sql_append(&qb,
                       "UPDATE assets SET account_id=?, ledger_id=COALESCE((SELECT ledger_id FROM "
                       "accounts WHERE id=?), ledger_id), updated_at=CURRENT_TIMESTAMP WHERE id=? "
-                      "AND user_id=? RETURNING id");
+                      "AND " MF_LEDGER_ENTITY_WRITE_SQL("assets") " RETURNING id");
         mf_sql_bind_i64(&qb, account_id);
         mf_sql_bind_i64(&qb, account_id);
     } else {
         mf_sql_append(&qb,
                       "UPDATE assets SET account_id=NULL, updated_at=CURRENT_TIMESTAMP WHERE id=? "
-                      "AND user_id=? RETURNING id");
+                      "AND " MF_LEDGER_ENTITY_WRITE_SQL("assets") " RETURNING id");
     }
     mf_sql_bind_i64(&qb, id);
+    mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, user_id);
     mf_sql_bind_i64(&qb, user_id);
     if (!mf_sql_ok(&qb)) {
         return -1;
@@ -618,8 +629,8 @@ asset_update_cost_method(csilk_db_pool_t* pool,
     csilk_json_t* res =
         csilk_db_query_param_json(pool,
                                   "UPDATE assets SET cost_method=?, updated_at=CURRENT_TIMESTAMP "
-                                  "WHERE id=? AND user_id=? RETURNING id",
-                                  (const char*[]){method, idstr, uid, NULL});
+                                  "WHERE id=? AND " MF_LEDGER_ENTITY_WRITE_SQL("assets") " RETURNING id",
+                                  (const char*[]){method, idstr, uid, uid, uid, NULL});
     int ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);

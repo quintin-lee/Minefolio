@@ -67,8 +67,8 @@ asset_update_position_str(csilk_db_pool_t* pool,
     csilk_json_t* res = csilk_db_query_param_json(
         pool,
         "UPDATE assets SET net_value=?,quantity=?,cost_basis=?,updated_at=CURRENT_TIMESTAMP WHERE "
-        "id=? AND user_id=? RETURNING id",
-        (const char*[]){nv, qty, cb, idstr, uid, NULL});
+        "id=? AND " MF_LEDGER_ENTITY_WRITE_SQL("assets") " RETURNING id",
+        (const char*[]){nv, qty, cb, idstr, uid, uid, uid, NULL});
     int ok = res ? csilk_json_array_size(res) > 0 : 0;
     if (res) {
         csilk_json_free(res);
@@ -94,17 +94,17 @@ asset_update_position(csilk_db_pool_t* pool,
 int
 asset_has_transactions(csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id, int* out_flag)
 {
-    if (!pool || user_id <= 0 || asset_id <= 0 || !out_flag) {
+    (void)user_id;
+    if (!pool || asset_id <= 0 || !out_flag) {
         return -1;
     }
-    char uid[32], aid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
+    char aid[32];
     snprintf(aid, sizeof(aid), "%lld", (long long)asset_id);
     csilk_json_t* res =
         csilk_db_query_param_json(pool,
                                   "SELECT 1 AS hit FROM transactions "
-                                  "WHERE user_id=? AND (asset_id=? OR linked_asset_id=?) LIMIT 1",
-                                  (const char*[]){uid, aid, aid, NULL});
+                                  "WHERE asset_id=? OR linked_asset_id=? LIMIT 1",
+                                  (const char*[]){aid, aid, NULL});
     *out_flag = (res && csilk_json_array_size(res) > 0) ? 1 : 0;
     if (res) {
         csilk_json_free(res);
@@ -119,15 +119,20 @@ asset_delete(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
     snprintf(idstr, sizeof(idstr), "%lld", (long long)id);
 
-    csilk_json_free(csilk_db_query_param_json(
+    csilk_json_t* xres = csilk_db_query_param_json(
         pool,
-        "DELETE FROM transfers WHERE (from_asset_id=? OR to_asset_id=?) AND user_id=?",
-        (const char*[]){idstr, idstr, uid, NULL}));
+        "DELETE FROM transfers WHERE (from_asset_id=? OR to_asset_id=?) AND "
+        MF_LEDGER_SHARED_WRITE_FALLBACK_SQL("transfers", "from_asset_id"),
+        (const char*[]){idstr, idstr, uid, uid, uid, NULL});
+    if (!xres) {
+        return 0;
+    }
+    csilk_json_free(xres);
 
-    csilk_json_t* res =
-        csilk_db_query_param_json(pool,
-                                  "DELETE FROM assets WHERE id=? AND user_id=? RETURNING id",
-                                  (const char*[]){idstr, uid, NULL});
+    csilk_json_t* res = csilk_db_query_param_json(
+        pool,
+        "DELETE FROM assets WHERE id=? AND " MF_LEDGER_ENTITY_WRITE_SQL("assets") " RETURNING id",
+        (const char*[]){idstr, uid, uid, uid, NULL});
     int ok = res ? csilk_json_array_size(res) > 0 : 0;
     if (res) {
         csilk_json_free(res);
@@ -200,9 +205,11 @@ asset_exists(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
     snprintf(idstr, sizeof(idstr), "%lld", (long long)id);
     csilk_json_t* res = csilk_db_query_param_json(
         pool,
-        "SELECT a.id FROM assets a WHERE a.id=? AND (a.user_id=? OR (a.ledger_id > 0 AND EXISTS "
-        "(SELECT 1 FROM ledger_members lm WHERE lm.ledger_id = a.ledger_id AND lm.user_id=?)))",
-        (const char*[]){idstr, uid, uid, NULL});
+        "SELECT a.id FROM assets a WHERE a.id=? AND ("
+        "(a.user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id=a.ledger_id)) OR "
+        "EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id=a.ledger_id AND _l.owner_id=?) OR "
+        "EXISTS (SELECT 1 FROM ledger_members lm WHERE lm.ledger_id=a.ledger_id AND lm.user_id=?))",
+        (const char*[]){idstr, uid, uid, uid, NULL});
     int ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
@@ -282,10 +289,11 @@ asset_get_currency_for_user(
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
     csilk_json_t* res = csilk_db_query_param_json(
         pool,
-        "SELECT a.currency FROM assets a "
-        "WHERE a.id=? AND (a.user_id=? OR (a.ledger_id > 0 AND EXISTS ("
-        "  SELECT 1 FROM ledger_members lm WHERE lm.ledger_id=a.ledger_id AND lm.user_id=?)))",
-        (const char*[]){aid_str, uid_str, uid_str, NULL});
+        "SELECT a.currency FROM assets a WHERE a.id=? AND ("
+        "(a.user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id=a.ledger_id)) OR "
+        "EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id=a.ledger_id AND _l.owner_id=?) OR "
+        "EXISTS (SELECT 1 FROM ledger_members lm WHERE lm.ledger_id=a.ledger_id AND lm.user_id=?))",
+        (const char*[]){aid_str, uid_str, uid_str, uid_str, NULL});
     if (!res || csilk_json_array_size(res) == 0) {
         if (res) {
             csilk_json_free(res);
@@ -310,10 +318,11 @@ asset_get_category_type(csilk_db_pool_t* pool, int64_t user_id, int64_t category
     snprintf(cat, sizeof(cat), "%lld", (long long)category_id);
     csilk_json_t* res = csilk_db_query_param_json(
         pool,
-        "SELECT c.asset_type FROM categories c WHERE c.id=? AND (c.user_id=? OR (c.ledger_id > 0 "
-        "AND EXISTS "
-        "(SELECT 1 FROM ledger_members lm WHERE lm.ledger_id = c.ledger_id AND lm.user_id=?)))",
-        (const char*[]){cat, uid, uid, NULL});
+        "SELECT c.asset_type FROM categories c WHERE c.id=? AND ("
+        "(c.user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id=c.ledger_id)) OR "
+        "EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id=c.ledger_id AND _l.owner_id=?) OR "
+        "EXISTS (SELECT 1 FROM ledger_members lm WHERE lm.ledger_id=c.ledger_id AND lm.user_id=?))",
+        (const char*[]){cat, uid, uid, uid, NULL});
     char* result = NULL;
     if (res && csilk_json_array_size(res) > 0) {
         const char* atype = csilk_json_get_string(csilk_json_array_get(res, 0), "asset_type");
@@ -360,13 +369,14 @@ asset_transactions(csilk_db_pool_t* pool, int64_t user_id, int64_t caller_user_i
 }
 
 csilk_json_t*
-asset_balance_logs_list(csilk_db_pool_t* pool,
-                        int64_t          user_id,
-                        int64_t          caller_user_id,
-                        int64_t          page,
-                        int64_t          page_size,
-                        const char*      asset_id_str,
-                        int64_t*         total)
+asset_balance_logs_list_for_ledger(csilk_db_pool_t* pool,
+                                   int64_t          user_id,
+                                   int64_t          caller_user_id,
+                                   int64_t          ledger_id,
+                                   int64_t          page,
+                                   int64_t          page_size,
+                                   const char*      asset_id_str,
+                                   int64_t*         total)
 {
     int     member_view = (caller_user_id > 0 && caller_user_id != user_id);
     int64_t ruid = member_view ? caller_user_id : user_id;
@@ -378,13 +388,19 @@ asset_balance_logs_list(csilk_db_pool_t* pool,
         &where,
         " FROM asset_balance_logs abl "
         "LEFT JOIN assets a ON abl.asset_id = a.id "
-        "WHERE (abl.user_id=? OR (a.ledger_id > 0 AND EXISTS "
-        "(SELECT 1 FROM ledger_members lm WHERE lm.ledger_id = a.ledger_id AND lm.user_id = ?))) "
-        "AND " MF_RBAC_ASSET_VISIBLE_SQL("a"));
+        "WHERE ((abl.user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id = "
+        "a.ledger_id)) OR EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id = a.ledger_id AND "
+        "_l.owner_id = ?) OR EXISTS (SELECT 1 FROM ledger_members lm WHERE lm.ledger_id = "
+        "a.ledger_id AND lm.user_id = ?)) AND " MF_RBAC_ASSET_VISIBLE_SQL("a"));
     mf_sql_clause_bind_i64(&where, user_id);
     mf_sql_clause_bind_i64(&where, ruid);
     mf_sql_clause_bind_i64(&where, ruid);
     mf_sql_clause_bind_i64(&where, ruid);
+    mf_sql_clause_bind_i64(&where, ruid);
+    if (ledger_id > 0) {
+        mf_sql_clause_append(&where, " AND a.ledger_id=?");
+        mf_sql_clause_bind_i64(&where, ledger_id);
+    }
     if (has_asset) {
         mf_sql_clause_append(&where, " AND abl.asset_id=?");
         mf_sql_clause_bind_i64(&where, (int64_t)strtoll(asset_id_str, NULL, 10));
@@ -435,6 +451,19 @@ asset_balance_logs_list(csilk_db_pool_t* pool,
     }
 
     return format_balance_log_rows(result);
+}
+
+csilk_json_t*
+asset_balance_logs_list(csilk_db_pool_t* pool,
+                        int64_t          user_id,
+                        int64_t          caller_user_id,
+                        int64_t          page,
+                        int64_t          page_size,
+                        const char*      asset_id_str,
+                        int64_t*         total)
+{
+    return asset_balance_logs_list_for_ledger(
+        pool, user_id, caller_user_id, 0, page, page_size, asset_id_str, total);
 }
 
 /* --- Domain repository implementation (mf_asset_repo_*) --- */
@@ -612,16 +641,16 @@ mf_asset_repo_get_category_type(
 int
 asset_count_transactions(void* pool, int64_t user_id, int64_t asset_id)
 {
-    if (!pool || user_id <= 0 || asset_id <= 0) {
+    (void)user_id;
+    if (!pool || asset_id <= 0) {
         return 0;
     }
-    char uid_str[32], aid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
+    char aid_str[32];
     snprintf(aid_str, sizeof(aid_str), "%lld", (long long)asset_id);
     csilk_json_t* tx_check = csilk_db_query_param_json(
         (csilk_db_pool_t*)pool,
-        "SELECT COUNT(*) as cnt FROM transactions WHERE user_id=? AND asset_id=?",
-        (const char*[]){uid_str, aid_str, NULL});
+        "SELECT COUNT(*) as cnt FROM transactions WHERE asset_id=?",
+        (const char*[]){aid_str, NULL});
     int64_t tx_cnt = 0;
     if (tx_check && csilk_json_array_size(tx_check) > 0) {
         tx_cnt = db_get_int(csilk_json_array_get(tx_check, 0), "cnt");
@@ -642,10 +671,14 @@ asset_get_ledger_id(void* pool, int64_t user_id, int64_t asset_id)
     snprintf(aid_buf, sizeof(aid_buf), "%lld", (long long)asset_id);
     snprintf(uid_buf, sizeof(uid_buf), "%lld", (long long)user_id);
     int64_t       asset_ledger = 0;
-    csilk_json_t* lid_res =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool,
-                                  "SELECT ledger_id FROM assets WHERE id=? AND user_id=?",
-                                  (const char*[]){aid_buf, uid_buf, NULL});
+    csilk_json_t* lid_res = csilk_db_query_param_json(
+        (csilk_db_pool_t*)pool,
+        "SELECT ledger_id FROM assets WHERE id=? AND ("
+        "(user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id=assets.ledger_id)) OR "
+        "EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id=assets.ledger_id AND _l.owner_id=?) OR "
+        "EXISTS (SELECT 1 FROM ledger_members _lm WHERE _lm.ledger_id=assets.ledger_id AND "
+        "_lm.user_id=?))",
+        (const char*[]){aid_buf, uid_buf, uid_buf, uid_buf, NULL});
     if (lid_res && csilk_json_array_size(lid_res) > 0) {
         asset_ledger = db_get_int(csilk_json_array_get(lid_res, 0), "ledger_id");
     }

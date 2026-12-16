@@ -74,18 +74,34 @@ ledger_resolve_asset_meta(csilk_db_pool_t* pool,
     currency_t          asset_cur = currency_from_str(csilk_json_get_string(r, "currency"));
     csilk_json_free(rows);
 
-    if (owner_id != caller_user_id) {
-        if (ledger_id <= 0) {
+    if (ledger_id > 0) {
+        const csilk_db_param_t lparams[] = {
+            {.kind = CSILK_DB_PARAM_INT64, .int64_val = ledger_id},
+            csilk_db_params_end(),
+        };
+        csilk_json_t* lrows =
+            csilk_db_query_param_json_typed(pool, "SELECT owner_id FROM ledgers WHERE id=?", lparams);
+        if (!lrows) {
             return -1;
         }
-        char role[32] = {0};
-        if (!ledger_get_user_role(pool, ledger_id, caller_user_id, role, sizeof(role)) ||
-            !role[0]) {
-            return -1;
+        if (csilk_json_array_size(lrows) > 0) {
+            csilk_json_free(lrows);
+            char role[32] = {0};
+            if (!ledger_get_user_role(pool, ledger_id, caller_user_id, role, sizeof(role)) ||
+                !role[0]) {
+                return -1;
+            }
+            if (require_write && strcmp(role, "owner") != 0 && strcmp(role, "editor") != 0) {
+                return -1;
+            }
+        } else {
+            csilk_json_free(lrows);
+            if (owner_id != caller_user_id) {
+                return -1;
+            }
         }
-        if (require_write && strcmp(role, "owner") != 0 && strcmp(role, "editor") != 0) {
-            return -1;
-        }
+    } else if (owner_id != caller_user_id) {
+        return -1;
     }
 
     if (out_owner_id) {

@@ -121,8 +121,16 @@ tx_get_old(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
         "CAST(quantity AS TEXT) AS quantity, CAST(fee AS TEXT) AS fee, currency, "
         "CAST(fx_rate_to_cny AS TEXT) AS fx_rate_to_cny, "
         "transaction_date, note, COALESCE(is_opening, 0) AS is_opening FROM transactions "
-        "WHERE id=? AND user_id=?",
-        (const char*[]){id_str, uid_str, NULL});
+        "WHERE id=? AND ("
+        "(user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id = "
+        "COALESCE(NULLIF(ledger_id, 0), (SELECT ledger_id FROM assets WHERE id = asset_id)))) "
+        "OR EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id = "
+        "COALESCE(NULLIF(ledger_id, 0), (SELECT ledger_id FROM assets WHERE id = asset_id)) "
+        "AND _l.owner_id=?) "
+        "OR EXISTS (SELECT 1 FROM ledger_members _lm WHERE _lm.ledger_id = "
+        "COALESCE(NULLIF(ledger_id, 0), (SELECT ledger_id FROM assets WHERE id = asset_id)) "
+        "AND _lm.user_id=? AND _lm.role IN ('owner', 'editor')))",
+        (const char*[]){id_str, uid_str, uid_str, uid_str, NULL});
 }
 
 csilk_json_t*
@@ -135,8 +143,16 @@ tx_child_fee_rows(csilk_db_pool_t* pool, int64_t user_id, int64_t parent_tx_id)
         pool,
         "SELECT id, asset_id, linked_asset_id, CAST(amount AS TEXT) AS amount, "
         "CAST(fee AS TEXT) AS fee, currency, note FROM transactions "
-        "WHERE parent_tx_id=? AND user_id=? AND transaction_type='fee'",
-        (const char*[]){ptx_str, uid_str, NULL});
+        "WHERE parent_tx_id=? AND transaction_type='fee' AND ("
+        "(user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id = "
+        "COALESCE(NULLIF(ledger_id, 0), (SELECT ledger_id FROM assets WHERE id = asset_id)))) "
+        "OR EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id = "
+        "COALESCE(NULLIF(ledger_id, 0), (SELECT ledger_id FROM assets WHERE id = asset_id)) "
+        "AND _l.owner_id=?) "
+        "OR EXISTS (SELECT 1 FROM ledger_members _lm WHERE _lm.ledger_id = "
+        "COALESCE(NULLIF(ledger_id, 0), (SELECT ledger_id FROM assets WHERE id = asset_id)) "
+        "AND _lm.user_id=? AND _lm.role IN ('owner', 'editor')))",
+        (const char*[]){ptx_str, uid_str, uid_str, uid_str, NULL});
 }
 
 int
@@ -147,9 +163,17 @@ tx_delete_fee_children(csilk_db_pool_t* pool, int64_t user_id, int64_t parent_tx
     snprintf(ptx_str, sizeof(ptx_str), "%lld", (long long)parent_tx_id);
     csilk_json_t* res = csilk_db_query_param_json(
         pool,
-        "DELETE FROM transactions WHERE parent_tx_id=? AND user_id=? AND transaction_type='fee'"
+        "DELETE FROM transactions WHERE parent_tx_id=? AND transaction_type='fee' AND ("
+        "(user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id = "
+        "COALESCE(NULLIF(ledger_id, 0), (SELECT ledger_id FROM assets WHERE id = asset_id)))) "
+        "OR EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id = "
+        "COALESCE(NULLIF(ledger_id, 0), (SELECT ledger_id FROM assets WHERE id = asset_id)) "
+        "AND _l.owner_id=?) "
+        "OR EXISTS (SELECT 1 FROM ledger_members _lm WHERE _lm.ledger_id = "
+        "COALESCE(NULLIF(ledger_id, 0), (SELECT ledger_id FROM assets WHERE id = asset_id)) "
+        "AND _lm.user_id=? AND _lm.role IN ('owner', 'editor')))"
         " RETURNING id",
-        (const char*[]){ptx_str, uid_str, NULL});
+        (const char*[]){ptx_str, uid_str, uid_str, uid_str, NULL});
     if (!res) {
         return -1;
     }

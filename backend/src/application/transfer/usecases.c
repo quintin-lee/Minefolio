@@ -13,6 +13,7 @@
 #include "core/financial/money.h"
 #include "core/financial/currency.h"
 #include "core/ledger/ledger_engine.h"
+#include "domain/asset/entity.h"
 #include "common/db.h"
 #include "common/response.h"
 #include "services/market/exchange_rate_service.h"
@@ -67,6 +68,41 @@ transfer_usecase_create(void*                        pool,
         out_res->code = 1004;
         snprintf(out_res->message, sizeof(out_res->message), "Forbidden: 不支持跨账本划转");
         return -1;
+    }
+    if (cmd->ledger_id > 0 &&
+        ((from_ledger_id > 0 && from_ledger_id != cmd->ledger_id) ||
+         (to_ledger_id > 0 && to_ledger_id != cmd->ledger_id))) {
+        out_res->code = 1004;
+        snprintf(out_res->message, sizeof(out_res->message), "Forbidden: 资产不属于当前账本");
+        return -1;
+    }
+    int64_t eff_ledger_id =
+        cmd->ledger_id > 0 ? cmd->ledger_id : (from_ledger_id > 0 ? from_ledger_id : to_ledger_id);
+
+    {
+        int64_t chk_ids[2] = {cmd->from_asset_id, cmd->to_asset_id};
+        for (int idx = 0; idx < 2; idx++) {
+            csilk_json_t* ar = asset_get_raw((csilk_db_pool_t*)pool, cmd->user_id, chk_ids[idx]);
+            if (!ar || csilk_json_array_size(ar) == 0) {
+                if (ar) {
+                    csilk_json_free(ar);
+                }
+                out_res->code = 1003;
+                snprintf(out_res->message, sizeof(out_res->message), "资产不存在");
+                return -1;
+            }
+            const csilk_json_t* row = csilk_json_array_get(ar, 0);
+            const char*         atype = csilk_json_get_string(row, "asset_type");
+            bool                is_inv = mf_asset_is_investment_type_str(atype);
+            csilk_json_free(ar);
+            if (is_inv) {
+                out_res->code = 1002;
+                snprintf(out_res->message,
+                         sizeof(out_res->message),
+                         "投资持仓资产不支持直接划转，请使用买入/卖出交易");
+                return -1;
+            }
+        }
     }
 
     int64_t chk_from_lid = from_ledger_id > 0 ? from_ledger_id : cmd->ledger_id;
@@ -132,7 +168,7 @@ transfer_usecase_create(void*                        pool,
                                                                        fx_str,
                                                                        cmd->transfer_date,
                                                                        note,
-                                                                       cmd->ledger_id);
+                                                                       eff_ledger_id);
     if (out_tx_id <= 0) {
         db_tx_scope_rollback(pool, &scope);
         out_res->code = 500;
@@ -151,7 +187,7 @@ transfer_usecase_create(void*                        pool,
                                                                      cmd->transfer_date,
                                                                      note,
                                                                      out_tx_id,
-                                                                     cmd->ledger_id);
+                                                                     eff_ledger_id);
     if (in_tx_id <= 0) {
         db_tx_scope_rollback(pool, &scope);
         out_res->code = 500;
@@ -166,7 +202,7 @@ transfer_usecase_create(void*                        pool,
     transfer.to_asset_id = cmd->to_asset_id;
     transfer.amount = money_to_double(amt_m);
     snprintf(transfer.amount_str, sizeof(transfer.amount_str), "%s", amt_str);
-    transfer.ledger_id = cmd->ledger_id;
+    transfer.ledger_id = eff_ledger_id;
     transfer.from_tx_id = out_tx_id;
     transfer.to_tx_id = in_tx_id;
     strncpy(transfer.currency, cur, sizeof(transfer.currency) - 1);

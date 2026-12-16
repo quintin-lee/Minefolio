@@ -36,4 +36,5 @@ typedef struct {
 typedef struct {
     int64_t user_id;
     int64_t id;
+    int64_t ledger_id;
 } delete_account_cmd_t;

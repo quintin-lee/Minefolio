@@ -634,6 +634,21 @@ holding_import_usecase_scan_submit(void*                            pool,
         return -1;
     }
 
+    {
+        char scan_role[32] = {0};
+        if (!ledger_get_user_role(
+                (csilk_db_pool_t*)pool, ledger_id, cmd->user_id, scan_role, sizeof(scan_role)) ||
+            (strcmp(scan_role, "owner") != 0 && strcmp(scan_role, "editor") != 0)) {
+            if (out_code) {
+                *out_code = 1004;
+            }
+            if (out_err && err_cap > 0) {
+                snprintf(out_err, err_cap, "Forbidden: 无当前账本写入权限");
+            }
+            return -1;
+        }
+    }
+
     if (cmd->account_id > 0) {
         if (account_usecase_check_permission(
                 pool, ledger_id, cmd->user_id, cmd->account_id, MF_ACCOUNT_ACTION_WRITE_TX) != 0) {
@@ -645,23 +660,19 @@ holding_import_usecase_scan_submit(void*                            pool,
             }
             return -1;
         }
-        char role[32] = {0};
-        if (ledger_get_user_role((csilk_db_pool_t*)pool, ledger_id, cmd->user_id, role, sizeof(role)) &&
-            strcmp(role, "owner") == 0) {
-            account_usecase_result_t ac_res;
-            if (account_usecase_get(pool, cmd->user_id, ledger_id, cmd->account_id, NULL, &ac_res) !=
-                0) {
-                if (out_code) {
-                    *out_code = ac_res.code ? ac_res.code : 1003;
-                }
-                if (out_err && err_cap > 0) {
-                    snprintf(out_err,
-                             err_cap,
-                             "%s",
-                             ac_res.message[0] ? ac_res.message : "目标账户不存在");
-                }
-                return -1;
+        account_usecase_result_t ac_res;
+        if (account_usecase_get(pool, cmd->user_id, ledger_id, cmd->account_id, NULL, &ac_res) !=
+            0) {
+            if (out_code) {
+                *out_code = ac_res.code ? ac_res.code : 1003;
             }
+            if (out_err && err_cap > 0) {
+                snprintf(out_err,
+                         err_cap,
+                         "%s",
+                         ac_res.message[0] ? ac_res.message : "目标账户不存在");
+            }
+            return -1;
         }
     }
 

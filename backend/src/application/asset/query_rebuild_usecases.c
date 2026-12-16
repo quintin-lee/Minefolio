@@ -313,21 +313,43 @@ asset_usecase_query_logs(void*                           pool,
     if (!out_list || !out_total || !filter) {
         return -1;
     }
-    *out_list = asset_balance_logs_list((csilk_db_pool_t*)pool,
-                                        filter->user_id,
-                                        filter->caller_user_id,
-                                        filter->page,
-                                        filter->page_size,
-                                        filter->asset_id,
-                                        out_total);
+    *out_list = asset_balance_logs_list_for_ledger((csilk_db_pool_t*)pool,
+                                                   filter->user_id,
+                                                   filter->caller_user_id,
+                                                   filter->ledger_id,
+                                                   filter->page,
+                                                   filter->page_size,
+                                                   filter->asset_id,
+                                                   out_total);
     return (*out_list != NULL) ? 0 : -1;
 }
 
 int
-asset_usecase_validate_rebuild_single(void*                   pool,
-                                      int64_t                 user_id,
-                                      int64_t                 id,
-                                      asset_usecase_result_t* out_res)
+asset_usecase_get_in_ledger(void*           pool,
+                            int64_t         user_id,
+                            int64_t         caller_user_id,
+                            int64_t         ledger_id,
+                            int64_t         id,
+                            csilk_json_t**  out_json)
+{
+    int rc = asset_usecase_get(pool, user_id, caller_user_id, id, out_json);
+    if (rc != 0 || !out_json || !*out_json) {
+        return rc;
+    }
+    if (ledger_id > 0 && db_get_int(*out_json, "ledger_id") != ledger_id) {
+        csilk_json_free(*out_json);
+        *out_json = NULL;
+        return 1003;
+    }
+    return 0;
+}
+
+int
+asset_usecase_validate_rebuild_single_in_ledger(void*                   pool,
+                                                int64_t                 user_id,
+                                                int64_t                 ledger_id,
+                                                int64_t                 id,
+                                                asset_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -348,16 +370,41 @@ asset_usecase_validate_rebuild_single(void*                   pool,
         snprintf(out_res->message, sizeof(out_res->message), "资产不存在");
         return -1;
     }
+    const csilk_json_t* row = csilk_json_array_get(cur, 0);
+    int64_t             asset_lid = db_get_int(row, "ledger_id");
+    int64_t             asset_acct_id = db_get_int(row, "account_id");
     csilk_json_free(cur);
+
+    if (ledger_id > 0 && asset_lid != ledger_id) {
+        out_res->code = 1003;
+        snprintf(out_res->message, sizeof(out_res->message), "资产不属于当前账本");
+        return -1;
+    }
+    if (account_usecase_check_permission(
+            pool, asset_lid, user_id, asset_acct_id, MF_ACCOUNT_ACTION_WRITE_TX) != 0) {
+        out_res->code = 1004;
+        snprintf(out_res->message, sizeof(out_res->message), "Forbidden: 关联账户无操作权限");
+        return -1;
+    }
     return 0;
 }
 
 int
-asset_usecase_rebuild_single(void*                   pool,
-                             int64_t                 user_id,
-                             int64_t                 id,
-                             csilk_json_t**          out_data,
-                             asset_usecase_result_t* out_res)
+asset_usecase_validate_rebuild_single(void*                   pool,
+                                      int64_t                 user_id,
+                                      int64_t                 id,
+                                      asset_usecase_result_t* out_res)
+{
+    return asset_usecase_validate_rebuild_single_in_ledger(pool, user_id, 0, id, out_res);
+}
+
+int
+asset_usecase_rebuild_single_in_ledger(void*                   pool,
+                                       int64_t                 user_id,
+                                       int64_t                 ledger_id,
+                                       int64_t                 id,
+                                       csilk_json_t**          out_data,
+                                       asset_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -376,9 +423,29 @@ asset_usecase_rebuild_single(void*                   pool,
     }
 
     const csilk_json_t* row = csilk_json_array_get(cur, 0);
+    int64_t             asset_lid = db_get_int(row, "ledger_id");
+    int64_t             asset_acct_id = db_get_int(row, "account_id");
     const char*         asset_type = csilk_json_get_string(row, "asset_type");
     int                 is_investment = mf_asset_is_investment_type_str(asset_type);
     csilk_json_free(cur);
+
+    if (ledger_id > 0 && asset_lid != ledger_id) {
+        out_res->code = 1003;
+        snprintf(out_res->message, sizeof(out_res->message), "资产不属于当前账本");
+        return -1;
+    }
+    if (account_usecase_check_permission(
+            pool, asset_lid, user_id, asset_acct_id, MF_ACCOUNT_ACTION_WRITE_TX) != 0) {
+        out_res->code = 1004;
+        snprintf(out_res->message, sizeof(out_res->message), "Forbidden: 关联账户无操作权限");
+        return -1;
+    }
+
+    int mask_bal = 0, mask_acc = 0;
+    if (asset_acct_id > 0) {
+        account_perm_get_effective_masks(
+            db_pool, asset_lid, asset_acct_id, user_id, &mask_bal, &mask_acc);
+    }
 
     csilk_json_t* data = csilk_json_object();
 
@@ -390,21 +457,32 @@ asset_usecase_rebuild_single(void*                   pool,
             snprintf(out_res->message, sizeof(out_res->message), "持仓重建失败");
             return -1;
         }
-        char q_buf[64], c_buf[64], nv_buf[64], cv_buf[64], rp_buf[64], up_buf[64];
-        quantity_to_string(pos_state.quantity, q_buf, sizeof(q_buf));
-        money_to_string(pos_state.cost_basis, c_buf, sizeof(c_buf));
-        price_to_string(pos_state.net_value, nv_buf, sizeof(nv_buf));
-        money_to_string(pos_state.current_value, cv_buf, sizeof(cv_buf));
-        money_to_string(pos_state.realized_pnl, rp_buf, sizeof(rp_buf));
-        money_to_string(pos_state.unrealized_pnl, up_buf, sizeof(up_buf));
-
         csilk_json_add_number(data, "asset_id", (double)id);
-        csilk_json_add_string(data, "quantity", q_buf);
-        csilk_json_add_string(data, "cost_basis", c_buf);
-        csilk_json_add_string(data, "net_value", nv_buf);
-        csilk_json_add_string(data, "current_value", cv_buf);
-        csilk_json_add_string(data, "realized_pnl", rp_buf);
-        csilk_json_add_string(data, "unrealized_pnl", up_buf);
+        if (mask_bal) {
+            csilk_json_add_string(data, "quantity", "0");
+            csilk_json_add_string(data, "cost_basis", "0.00");
+            csilk_json_add_string(data, "net_value", "0.00");
+            csilk_json_add_string(data, "current_value", "0.00");
+            csilk_json_add_string(data, "realized_pnl", "0.00");
+            csilk_json_add_string(data, "unrealized_pnl", "0.00");
+            csilk_json_add_bool(data, "is_balance_masked", true);
+        } else {
+            char q_buf[64], c_buf[64], nv_buf[64], cv_buf[64], rp_buf[64], up_buf[64];
+            quantity_to_string(pos_state.quantity, q_buf, sizeof(q_buf));
+            money_to_string(pos_state.cost_basis, c_buf, sizeof(c_buf));
+            price_to_string(pos_state.net_value, nv_buf, sizeof(nv_buf));
+            money_to_string(pos_state.current_value, cv_buf, sizeof(cv_buf));
+            money_to_string(pos_state.realized_pnl, rp_buf, sizeof(rp_buf));
+            money_to_string(pos_state.unrealized_pnl, up_buf, sizeof(up_buf));
+
+            csilk_json_add_string(data, "quantity", q_buf);
+            csilk_json_add_string(data, "cost_basis", c_buf);
+            csilk_json_add_string(data, "net_value", nv_buf);
+            csilk_json_add_string(data, "current_value", cv_buf);
+            csilk_json_add_string(data, "realized_pnl", rp_buf);
+            csilk_json_add_string(data, "unrealized_pnl", up_buf);
+            csilk_json_add_bool(data, "is_balance_masked", false);
+        }
     } else {
         ledger_account_state_t acc_state = {0};
         if (ledger_rebuild_account(db_pool, user_id, id, &acc_state) != 0) {
@@ -413,11 +491,16 @@ asset_usecase_rebuild_single(void*                   pool,
             snprintf(out_res->message, sizeof(out_res->message), "账户余额重建失败");
             return -1;
         }
-        char bal_buf[64];
-        money_to_string(acc_state.balance, bal_buf, sizeof(bal_buf));
-
         csilk_json_add_number(data, "asset_id", (double)id);
-        csilk_json_add_string(data, "balance", bal_buf);
+        if (mask_bal) {
+            csilk_json_add_string(data, "balance", "0.00");
+            csilk_json_add_bool(data, "is_balance_masked", true);
+        } else {
+            char bal_buf[64];
+            money_to_string(acc_state.balance, bal_buf, sizeof(bal_buf));
+            csilk_json_add_string(data, "balance", bal_buf);
+            csilk_json_add_bool(data, "is_balance_masked", false);
+        }
         csilk_json_add_number(data, "tx_count", (double)acc_state.tx_count);
     }
 
@@ -433,7 +516,20 @@ asset_usecase_rebuild_single(void*                   pool,
 }
 
 int
-asset_usecase_rebuild_all(void* pool, int64_t user_id, asset_usecase_result_t* out_res)
+asset_usecase_rebuild_single(void*                   pool,
+                             int64_t                 user_id,
+                             int64_t                 id,
+                             csilk_json_t**          out_data,
+                             asset_usecase_result_t* out_res)
+{
+    return asset_usecase_rebuild_single_in_ledger(pool, user_id, 0, id, out_data, out_res);
+}
+
+int
+asset_usecase_rebuild_all_in_ledger(void*                   pool,
+                                    int64_t                 user_id,
+                                    int64_t                 ledger_id,
+                                    asset_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -441,7 +537,16 @@ asset_usecase_rebuild_all(void* pool, int64_t user_id, asset_usecase_result_t* o
     memset(out_res, 0, sizeof(*out_res));
 
     csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
-    if (ledger_rebuild_portfolio(db_pool, user_id) != 0) {
+    if (ledger_id > 0) {
+        char role[32] = {0};
+        if (!ledger_get_user_role(db_pool, ledger_id, user_id, role, sizeof(role)) ||
+            (strcmp(role, "owner") != 0 && strcmp(role, "editor") != 0)) {
+            out_res->code = 1004;
+            snprintf(out_res->message, sizeof(out_res->message), "Forbidden: 无当前账本写入权限");
+            return -1;
+        }
+    }
+    if (ledger_rebuild_portfolio_in_ledger(db_pool, user_id, ledger_id) != 0) {
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "组合账本重建失败");
         return -1;
@@ -450,4 +555,10 @@ asset_usecase_rebuild_all(void* pool, int64_t user_id, asset_usecase_result_t* o
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "ok");
     return 0;
+}
+
+int
+asset_usecase_rebuild_all(void* pool, int64_t user_id, asset_usecase_result_t* out_res)
+{
+    return asset_usecase_rebuild_all_in_ledger(pool, user_id, 0, out_res);
 }

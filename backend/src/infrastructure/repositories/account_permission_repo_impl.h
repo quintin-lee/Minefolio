@@ -55,7 +55,9 @@
  * @brief 共享账本成员资产归属可见性谓词（需要绑定 4 个参数：[ledger_id, user_id, user_id, user_id]）
  */
 #define MF_LEDGER_SHARED_ACCESS_SQL(alias)                                                         \
-    "(" alias ".ledger_id = ? AND (" alias ".user_id = ? OR EXISTS (SELECT 1 FROM ledgers _l "     \
+    "(" alias ".ledger_id = ? AND ((" alias                                                        \
+    ".user_id = ? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id = " alias                 \
+    ".ledger_id)) OR EXISTS (SELECT 1 FROM ledgers _l "                                            \
     "WHERE _l.id = " alias ".ledger_id AND _l.owner_id = ?) OR EXISTS (SELECT 1 FROM "             \
     "ledger_members _lm WHERE _lm.ledger_id = " alias ".ledger_id AND _lm.user_id = ?)))"
 
@@ -63,7 +65,9 @@
  * @brief 共享账本成员余额变动日志归属谓词（需要绑定 4 个参数：[ledger_id, user_id, user_id, user_id]）
  */
 #define MF_LEDGER_SHARED_BALANCE_LOG_SQL(log_alias, asset_alias)                                   \
-    "(" asset_alias ".ledger_id = ? AND (" log_alias ".user_id = ? OR EXISTS (SELECT 1 FROM "      \
+    "(" asset_alias ".ledger_id = ? AND ((" log_alias                                              \
+    ".user_id = ? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id = " asset_alias           \
+    ".ledger_id)) OR EXISTS (SELECT 1 FROM "                                                      \
     "ledgers _l WHERE _l.id = " asset_alias ".ledger_id AND _l.owner_id = ?) OR EXISTS (SELECT 1 " \
     "FROM ledger_members _lm WHERE _lm.ledger_id = " asset_alias                                   \
     ".ledger_id AND _lm.user_id = ?)))"
@@ -73,23 +77,35 @@
  *        需要绑定 4 个参数：[ledger_id, user_id, user_id, user_id]
  */
 #define MF_LEDGER_SHARED_ACCESS_FALLBACK_SQL(alias, asset_alias)                                   \
-    "(COALESCE(NULLIF(" alias ".ledger_id, 0), " asset_alias ".ledger_id) = ? AND (" alias         \
-    ".user_id = ? OR EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id = "                              \
+    "(COALESCE(NULLIF(" alias ".ledger_id, 0), " asset_alias ".ledger_id) = ? AND ((" alias        \
+    ".user_id = ? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id = COALESCE(NULLIF(" alias \
+    ".ledger_id, 0), " asset_alias ".ledger_id))) OR EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id = " \
     "COALESCE(NULLIF(" alias ".ledger_id, 0), " asset_alias ".ledger_id) AND _l.owner_id = ?) "    \
     "OR EXISTS (SELECT 1 FROM ledger_members _lm WHERE _lm.ledger_id = "                           \
     "COALESCE(NULLIF(" alias ".ledger_id, 0), " asset_alias ".ledger_id) AND _lm.user_id = ?)))"
 
 /**
- * @brief 兼容历史 NULL/0 ledger_id 行的共享账本写谓词（创建者或账本 owner/editor 可改删）
+ * @brief 兼容历史 NULL/0 ledger_id 行的共享账本写谓词（仅未绑定有效账本的创建者或活跃账本 owner/editor 可改删）
  *        需要绑定 3 个参数：[user_id, user_id, user_id]
  */
 #define MF_LEDGER_SHARED_WRITE_FALLBACK_SQL(tbl, asset_subquery_col)                               \
-    "(" tbl ".user_id = ? OR EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id = "                      \
+    "((" tbl ".user_id = ? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id = "              \
+    "COALESCE(NULLIF(" tbl ".ledger_id, 0), (SELECT ledger_id FROM assets WHERE id = " tbl         \
+    "." asset_subquery_col ")))) OR EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id = "              \
     "COALESCE(NULLIF(" tbl ".ledger_id, 0), (SELECT ledger_id FROM assets WHERE id = " tbl         \
     "." asset_subquery_col ")) AND _l.owner_id = ?) "                                              \
     "OR EXISTS (SELECT 1 FROM ledger_members _lm WHERE _lm.ledger_id = "                           \
     "COALESCE(NULLIF(" tbl ".ledger_id, 0), (SELECT ledger_id FROM assets WHERE id = " tbl         \
     "." asset_subquery_col ")) AND _lm.user_id = ? AND _lm.role IN ('owner', 'editor')))"
+
+/**
+ * @brief 带 ledger_id 的实体共享写谓词（需要绑定 3 个参数：[user_id, user_id, user_id]）
+ */
+#define MF_LEDGER_ENTITY_WRITE_SQL(tbl)                                                            \
+    "((" tbl ".user_id = ? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id = " tbl          \
+    ".ledger_id)) OR EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id = " tbl                          \
+    ".ledger_id AND _l.owner_id = ?) OR EXISTS (SELECT 1 FROM ledger_members _lm WHERE "           \
+    "_lm.ledger_id = " tbl ".ledger_id AND _lm.user_id = ? AND _lm.role IN ('owner', 'editor')))"
 
 /**
  * @brief 资产归属账户是否对当前用户开启了金额脱敏（非所有者且 mask_balance != 0）

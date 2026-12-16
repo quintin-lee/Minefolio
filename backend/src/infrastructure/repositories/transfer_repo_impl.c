@@ -4,6 +4,7 @@
  */
 
 #include "infrastructure/repositories/transfer_repo_impl.h"
+#include "infrastructure/repositories/account_permission_repo_impl.h"
 #include "common/db.h"
 #include <math.h>
 #include <stdio.h>
@@ -21,9 +22,11 @@ mf_transfer_repo_asset_check(void* db_pool, int64_t user_id, int64_t from_id, in
     csilk_json_t* res = csilk_db_query_param_json(
         pool,
         "SELECT COUNT(*) as cnt FROM assets a "
-        "WHERE a.id IN (?, ?) AND (a.user_id=? OR (a.ledger_id > 0 AND EXISTS "
-        "(SELECT 1 FROM ledger_members lm WHERE lm.ledger_id = a.ledger_id AND lm.user_id=?)))",
-        (const char*[]){fid, tid, uid, uid, NULL});
+        "WHERE a.id IN (?, ?) AND ("
+        "(a.user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id=a.ledger_id)) OR "
+        "EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id=a.ledger_id AND _l.owner_id=?) OR "
+        "EXISTS (SELECT 1 FROM ledger_members lm WHERE lm.ledger_id=a.ledger_id AND lm.user_id=?))",
+        (const char*[]){fid, tid, uid, uid, uid, NULL});
     int ok = 0;
     if (res && csilk_json_array_size(res) > 0) {
         ok = (db_get_num(csilk_json_array_get(res, 0), "cnt") == 2);
@@ -276,8 +279,9 @@ transfer_repo_delete_paired(void*   pool,
     if (tx_id > 0) {
         del_res = csilk_db_query_param_json(
             (csilk_db_pool_t*)pool,
-            "DELETE FROM transfers WHERE user_id=? AND (from_tx_id=? OR to_tx_id=?) RETURNING id",
-            (const char*[]){uid_str, tid_str, tid_str, NULL});
+            "DELETE FROM transfers WHERE (from_tx_id=? OR to_tx_id=?) AND "
+            MF_LEDGER_SHARED_WRITE_FALLBACK_SQL("transfers", "from_asset_id") " RETURNING id",
+            (const char*[]){tid_str, tid_str, uid_str, uid_str, uid_str, NULL});
         if (!del_res) {
             return -1;
         }
@@ -290,13 +294,14 @@ transfer_repo_delete_paired(void*   pool,
             snprintf(fa_str, sizeof(fa_str), "%lld", (long long)from_asset_id);
             snprintf(ta_str, sizeof(ta_str), "%lld", (long long)to_asset_id);
             snprintf(amt_str, sizeof(amt_str), "%.6f", amount);
-            csilk_json_t* fb_res =
-                csilk_db_query_param_json((csilk_db_pool_t*)pool,
-                                          "DELETE FROM transfers WHERE id IN ("
-                                          "  SELECT id FROM transfers WHERE user_id=? AND "
-                                          "from_asset_id=? AND to_asset_id=? AND amount=? "
-                                          "  ORDER BY id DESC LIMIT 1)",
-                                          (const char*[]){uid_str, fa_str, ta_str, amt_str, NULL});
+            csilk_json_t* fb_res = csilk_db_query_param_json(
+                (csilk_db_pool_t*)pool,
+                "DELETE FROM transfers WHERE id IN ("
+                "  SELECT id FROM transfers WHERE "
+                "from_asset_id=? AND to_asset_id=? AND amount=? AND "
+                MF_LEDGER_SHARED_WRITE_FALLBACK_SQL("transfers", "from_asset_id")
+                "  ORDER BY id DESC LIMIT 1)",
+                (const char*[]){fa_str, ta_str, amt_str, uid_str, uid_str, uid_str, NULL});
             if (!fb_res) {
                 rc = -1;
             } else {

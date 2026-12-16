@@ -59,6 +59,7 @@ typedef struct update_asset_cmd {
 typedef struct delete_asset_cmd {
     int64_t user_id;
     int64_t id;
+    int64_t ledger_id;
 } delete_asset_cmd_t;
 
 /**
@@ -81,6 +82,7 @@ typedef struct query_asset_filter {
 typedef struct query_asset_log_filter {
     int64_t     user_id;
     int64_t     caller_user_id;
+    int64_t     ledger_id;
     const char* asset_id;
     int64_t     page;
     int64_t     page_size;

@@ -531,9 +531,14 @@ test_stage3_fx_adr006_web_and_workflows(csilk_db_pool_t* pool)
     csilk_json_free(sum_res);
 
     /* 2. ADR-006 decimal string amount confirmation on transfer & DCA */
+    assert(csilk_db_exec(
+               pool,
+               "INSERT INTO assets (id, user_id, category_id, account_id, ledger_id, name, "
+               "current_value, quantity, cost_basis, net_value, currency) VALUES "
+               "(105, 1, 10, 100, 1, '备用现金', 1000.0, 1.0, 1000.0, 1000.0, 'CNY')") == 0);
     csilk_json_t* tp = csilk_json_object();
-    csilk_json_add_number(tp, "from_asset_id", 101);
-    csilk_json_add_number(tp, "to_asset_id", 102);
+    csilk_json_add_string(tp, "from_asset_name", "现金钱包");
+    csilk_json_add_string(tp, "to_asset_name", "备用现金");
     csilk_json_add_string(tp, "amount", "123.45");
     csilk_json_t* tprop = call_tool_json(ctx, "propose_transfer", tp);
     csilk_json_free(tp);

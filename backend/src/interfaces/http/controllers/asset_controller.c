@@ -235,6 +235,7 @@ api_assets_delete(csilk_ctx_t* c)
     delete_asset_cmd_t cmd = {
         .user_id = user_id,
         .id = aid,
+        .ledger_id = ledger_id,
     };
 
     asset_usecase_result_t res = {0};
@@ -273,7 +274,8 @@ api_assets_detail(csilk_ctx_t* c)
     }
 
     csilk_json_t* resp = NULL;
-    int           rc = asset_usecase_get(db_get_pool(), user_id, user_id, aid, &resp);
+    int           rc =
+        asset_usecase_get_in_ledger(db_get_pool(), user_id, user_id, ledger_id, aid, &resp);
     if (rc == 1003 || !resp) {
         respond_not_found(c);
         return;
@@ -300,6 +302,7 @@ api_assets_logs_list(csilk_ctx_t* c)
     query_asset_log_filter_t filter = {
         .user_id = user_id,
         .caller_user_id = user_id,
+        .ledger_id = ledger_id,
         .asset_id = csilk_ctx_get_query(c, "asset_id"),
         .page = page,
         .page_size = page_size,
@@ -328,7 +331,6 @@ asset_rebuild_single_task_fn(void*   pool,
                              char*   err_buf,
                              size_t  err_cap)
 {
-    (void)ledger_id;
     asset_rebuild_single_task_arg_t* targ = (asset_rebuild_single_task_arg_t*)arg;
     if (!targ || targ->asset_id <= 0) {
         snprintf(err_buf, err_cap, "参数错误");
@@ -339,7 +341,8 @@ asset_rebuild_single_task_fn(void*   pool,
 
     csilk_json_t*          data = NULL;
     asset_usecase_result_t res = {0};
-    int rc = asset_usecase_rebuild_single(pool, user_id, targ->asset_id, &data, &res);
+    int                    rc = asset_usecase_rebuild_single_in_ledger(
+        pool, user_id, ledger_id, targ->asset_id, &data, &res);
     if (rc == 0 && res.code == 0 && data) {
         if (out_result_json) {
             *out_result_json = csilk_json_serialize(data, NULL);
@@ -365,12 +368,11 @@ asset_rebuild_all_task_fn(void*   pool,
                           char*   err_buf,
                           size_t  err_cap)
 {
-    (void)ledger_id;
     (void)arg;
     mf_async_task_update_progress(pool, task_id, 20, "正在从交易事实全量重建投资组合");
 
     asset_usecase_result_t res = {0};
-    int                    rc = asset_usecase_rebuild_all(pool, user_id, &res);
+    int                    rc = asset_usecase_rebuild_all_in_ledger(pool, user_id, ledger_id, &res);
     if (rc == 0 && res.code == 0) {
         csilk_json_t* data = csilk_json_object();
         csilk_json_add_string(data, "status", "rebuilt");
@@ -392,6 +394,10 @@ api_assets_rebuild_single(csilk_ctx_t* c)
     if (user_id <= 0) {
         return;
     }
+    int64_t ledger_id = ctx_ledger_id(c, user_id, "editor");
+    if (ledger_id < 0) {
+        return;
+    }
 
     const char* id_str = csilk_ctx_get_param(c, "id");
     int64_t     aid = parse_query_int_strict(id_str, -1);
@@ -402,9 +408,12 @@ api_assets_rebuild_single(csilk_ctx_t* c)
 
     csilk_db_pool_t*       pool = db_get_pool();
     asset_usecase_result_t res = {0};
-    if (asset_usecase_validate_rebuild_single(pool, user_id, aid, &res) != 0) {
+    if (asset_usecase_validate_rebuild_single_in_ledger(pool, user_id, ledger_id, aid, &res) !=
+        0) {
         if (res.code == 1003) {
             respond_not_found(c);
+        } else if (res.code == 1004) {
+            respond_forbidden(c, res.message[0] ? res.message : "Forbidden");
         } else {
             respond_error(c, res.code ? res.code : 500, res.message[0] ? res.message : "重建失败");
         }
@@ -419,12 +428,12 @@ api_assets_rebuild_single(csilk_ctx_t* c)
     arg->asset_id = aid;
 
     char dedupe_key[64];
-    snprintf(dedupe_key, sizeof(dedupe_key), "ledger:rebuild:%lld", (long long)aid);
+    snprintf(dedupe_key, sizeof(dedupe_key), "ledger:rebuild:%lld:%lld", (long long)ledger_id, (long long)aid);
 
     bool    deduplicated = false;
     int64_t task_id = mf_async_task_submit(pool,
                                            user_id,
-                                           0,
+                                           ledger_id,
                                            "asset_rebuild_single",
                                            dedupe_key,
                                            "正在排队重建资产账本",
@@ -447,13 +456,20 @@ api_assets_rebuild_all(csilk_ctx_t* c)
     if (user_id <= 0) {
         return;
     }
+    int64_t ledger_id = ctx_ledger_id(c, user_id, "editor");
+    if (ledger_id < 0) {
+        return;
+    }
+
+    char dedupe_key[64];
+    snprintf(dedupe_key, sizeof(dedupe_key), "ledger:rebuild:all:%lld", (long long)ledger_id);
 
     bool    deduplicated = false;
     int64_t task_id = mf_async_task_submit(db_get_pool(),
                                            user_id,
-                                           0,
+                                           ledger_id,
                                            "asset_rebuild_all",
-                                           "ledger:rebuild:all",
+                                           dedupe_key,
                                            "正在排队全量重建投资组合账本",
                                            asset_rebuild_all_task_fn,
                                            NULL,

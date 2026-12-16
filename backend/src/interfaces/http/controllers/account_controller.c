@@ -247,6 +247,7 @@ api_accounts_delete(csilk_ctx_t* c)
     delete_account_cmd_t cmd = {
         .user_id = user_id,
         .id = aid,
+        .ledger_id = ledger_id,
     };
 
     account_usecase_result_t res = {0};

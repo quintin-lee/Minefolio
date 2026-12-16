@@ -428,7 +428,13 @@ account_usecase_delete(void*                       pool,
 
     const csilk_json_t* cr = csilk_json_array_get(cur, 0);
     int64_t             ledger_id = db_get_int(cr, "ledger_id");
-    int                 perm_chk = account_usecase_check_permission(
+    if (cmd->ledger_id > 0 && ledger_id != cmd->ledger_id) {
+        csilk_json_free(cur);
+        out_res->code = 1003;
+        snprintf(out_res->message, sizeof(out_res->message), "账户不存在");
+        return -1;
+    }
+    int perm_chk = account_usecase_check_permission(
         db_pool, ledger_id, cmd->user_id, cmd->id, MF_ACCOUNT_ACTION_MANAGE);
     csilk_json_free(cur);
     if (perm_chk != 0) {

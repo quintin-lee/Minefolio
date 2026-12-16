@@ -60,7 +60,9 @@ api_holding_import_scan(csilk_ctx_t* c)
     if (body_lid_node) {
         int64_t body_lid = db_get_int(body, "ledger_id");
         if (body_lid > 0 && body_lid != ledger_id) {
-            ledger_id = body_lid;
+            csilk_json_free(body);
+            respond_forbidden(c, "Forbidden: 请求账本与当前账本上下文不匹配");
+            return;
         }
     }
 

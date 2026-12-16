@@ -66,9 +66,27 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
     const csilk_json_t* old_row = csilk_json_array_get(old_rows, 0);
 
     int64_t     old_asset_id = db_get_int(old_row, "asset_id");
+    int64_t     old_ledger_id = db_get_int(old_row, "ledger_id");
+    int64_t     old_parent_tx_id = db_get_int(old_row, "parent_tx_id");
     const char* old_type = csilk_json_get_string(old_row, "transaction_type");
     if (!old_type || strlen(old_type) == 0) {
         old_type = csilk_json_get_string(old_row, "type");
+    }
+    if (cmd->ledger_id > 0 && old_ledger_id > 0 && old_ledger_id != cmd->ledger_id) {
+        csilk_json_free(old_rows);
+        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        out_res->code = 1003;
+        snprintf(out_res->message, sizeof(out_res->message), "未找到交易记录");
+        return -1;
+    }
+    if (old_parent_tx_id > 0 && old_type && strcmp(old_type, "fee") == 0) {
+        csilk_json_free(old_rows);
+        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        out_res->code = 1002;
+        snprintf(out_res->message,
+                 sizeof(out_res->message),
+                 "子手续费交易请通过主交易修改");
+        return -1;
     }
     const char* old_date = csilk_json_get_string(old_row, "transaction_date");
     char        old_type_buf[32] = {0};
@@ -120,31 +138,42 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
     price_t price_p = price_zero(cur);
     if (cmd->price_str && cmd->price_str[0]) {
         price_t parsed_p = price_zero(cur);
-        if (price_from_string(cmd->price_str, cur, &parsed_p) == DECIMAL_OK &&
-            decimal_is_positive(parsed_p.unit_price)) {
-            price_p = parsed_p;
-        } else {
-            price_p = db_get_price(old_row, "price_per_unit", cur);
+        if (price_from_string(cmd->price_str, cur, &parsed_p) != DECIMAL_OK ||
+            decimal_is_negative(parsed_p.unit_price)) {
+            csilk_json_free(old_rows);
+            db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+            out_res->code = 1002;
+            snprintf(out_res->message, sizeof(out_res->message), "交易单价无效或不能为负数");
+            return -1;
         }
+        price_p = parsed_p;
     } else {
         price_p = db_get_price(old_row, "price_per_unit", cur);
     }
     quantity_t qty_q = quantity_zero();
     if (cmd->quantity_str && cmd->quantity_str[0]) {
         quantity_t parsed_q = quantity_zero();
-        if (quantity_from_string(cmd->quantity_str, &parsed_q) == DECIMAL_OK &&
-            quantity_is_positive(parsed_q)) {
-            qty_q = parsed_q;
-        } else {
-            qty_q = db_get_quantity(old_row, "quantity");
+        if (quantity_from_string(cmd->quantity_str, &parsed_q) != DECIMAL_OK ||
+            quantity_is_negative(parsed_q)) {
+            csilk_json_free(old_rows);
+            db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+            out_res->code = 1002;
+            snprintf(out_res->message, sizeof(out_res->message), "交易数量无效或不能为负数");
+            return -1;
         }
+        qty_q = parsed_q;
     } else {
         qty_q = db_get_quantity(old_row, "quantity");
     }
     money_t fee_m = money_zero(cur);
     if (cmd->fee_str && cmd->fee_str[0]) {
-        if (money_from_string(cmd->fee_str, cur, &fee_m) != DECIMAL_OK) {
-            fee_m = money_zero(cur);
+        if (money_from_string(cmd->fee_str, cur, &fee_m) != DECIMAL_OK ||
+            money_is_negative(fee_m)) {
+            csilk_json_free(old_rows);
+            db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+            out_res->code = 1002;
+            snprintf(out_res->message, sizeof(out_res->message), "手续费无效或不能为负数");
+            return -1;
         }
     } else {
         fee_m = db_get_money(old_row, "fee", cur);
@@ -233,7 +262,8 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
     int64_t acct_ledger_id = 0, acct_id = 0;
     asset_get_ledger_and_account(
         (csilk_db_pool_t*)pool, target_asset_id, &acct_ledger_id, &acct_id);
-    if (cmd->ledger_id > 0 && acct_ledger_id > 0 && acct_ledger_id != cmd->ledger_id) {
+    if ((cmd->ledger_id > 0 && acct_ledger_id > 0 && acct_ledger_id != cmd->ledger_id) ||
+        (old_ledger_id > 0 && acct_ledger_id > 0 && acct_ledger_id != old_ledger_id)) {
         csilk_json_free(old_rows);
         db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
         out_res->code = 1002;

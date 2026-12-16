@@ -55,6 +55,7 @@ typedef struct update_tx_cmd {
 typedef struct delete_tx_cmd {
     int64_t user_id;
     int64_t tx_id;
+    int64_t ledger_id;
 } delete_tx_cmd_t;
 
 /**

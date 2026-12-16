@@ -375,10 +375,19 @@ account_reconcile_usecase_commit(void*               raw_pool,
         return -1;
     }
 
-    csilk_json_t* assets = account_list_reconcile_assets(pool, user_id, ledger_id, account_id);
-    if (!assets) {
-        set_err(out_code, out_err, err_cap, 500, "查询账户资产失败");
-        return -1;
+    for (size_t i = 0; i < req_cnt; i++) {
+        const csilk_json_t* it_i = csilk_json_array_get(req_items, i);
+        int64_t             aid_i = it_i ? db_get_int(it_i, "asset_id") : 0;
+        if (aid_i <= 0) {
+            continue;
+        }
+        for (size_t j = i + 1; j < req_cnt; j++) {
+            const csilk_json_t* it_j = csilk_json_array_get(req_items, j);
+            if (it_j && db_get_int(it_j, "asset_id") == aid_i) {
+                set_err(out_code, out_err, err_cap, 1002, "items 中存在重复的 asset_id");
+                return -1;
+            }
+        }
     }
 
     char rec_date[16];
@@ -389,8 +398,14 @@ account_reconcile_usecase_commit(void*               raw_pool,
 
     db_tx_scope_t scope;
     if (db_tx_scope_begin(pool, "mf_acct_reconcile", &scope) != 0) {
-        csilk_json_free(assets);
         set_err(out_code, out_err, err_cap, 500, "开启对账事务失败");
+        return -1;
+    }
+
+    csilk_json_t* assets = account_list_reconcile_assets(pool, user_id, ledger_id, account_id);
+    if (!assets) {
+        db_tx_scope_rollback(pool, &scope);
+        set_err(out_code, out_err, err_cap, 500, "查询账户资产失败");
         return -1;
     }
 
