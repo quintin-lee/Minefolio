@@ -98,12 +98,12 @@ graph TB
 | **Infrastructure Layer** | 实现 Domain Repository 契约,执行 SQL,返回领域实体；含数据库适配器与 SQLite 热备份 (`db_backup.c`) | `backend/src/infrastructure/repositories/*_repo_impl.c` (40 个) |
 | **Financial Core** | **新增 v1.0**: 128 位定点高精度金融数学 + 强类型领域模型 | `backend/src/core/financial/` |
 | **Ledger Engine** | **新增 v1.0**: 事件溯源账本,原子 `ledger_apply_tx` / `ledger_reverse_tx`,支持 `ledger_rebuild_*` | `backend/src/core/ledger/` |
-| **Common** | 跨域通用: DB 池、JWT (HS256)、RSA-OAEP、tx_type 注册表、balance 符号翻转、RBAC 视野过滤（CSV 流式解析与 TOTP 2FA 下沉至 csilk 官方库） | `backend/src/common/` |
+| **Common** | 跨域通用: DB 池、JWT (HS256)、RSA-OAEP、tx_type 注册表、balance 符号翻转、RBAC 视野过滤（CSV、bcrypt 与 TOTP 2FA 基于 `csilk v2.0.3` + `csilk-ai v2.1.1` + `cmod v0.1.0` 基线本地化于 `common/mf_{csv,bcrypt,totp}.{c,h}`） | `backend/src/common/` |
 | **Unified AI Runtime** | **统一 AI 运行时架构**: 彻底解耦 Controller/Workflow 与 LLM 直接调用;session(会话持久化与标题)、context(统一容器与状态机)、model(模型提供者适配与估算)、tools(78 个内置工具注册项与 MCP)、policy(五级风控与防重放)、trace(端到端Span与成本统计)、memory(滑动窗口截断与系统提示词保护)、workflow(工作流编排与 13 个内置工作流) | `backend/src/services/ai/{runtime,memory,model,policy,tools,trace,workflow,workflows}/*.c/.h` |
 | **Scheduler & Market** | 后台调度中心（5 段式 Cron + 动态休眠）+ 多源行情与汇率定时拉取 (`quote_driver` 东方财富/腾讯/Yahoo/Crypto) + 微信/Webhook 推送 | `backend/src/core/scheduler/`、`backend/src/services/{market,notification}/` |
 | **IM Gateway (`gateway/`)** | 独立零依赖 Node.js 网关，桥接 QQ (OneBot v11) / WeChat 至 `/api/im/*` 只读查账接口（支持 `im_bind` 与 `/bind-auth` 自助绑定） | `gateway/{index.js,cli.js,adapters/}` |
-| **Migration Engine** | **原生 C 语言版本化迁移引擎**: 下沉至 csilk 框架驱动层（`<csilk/drivers/db/migration.h>`），提供 Flyway 规范发现与严格版本排序（`V001`~`V059`）、SHA-256 CRLF 规范化防篡改校验和、分布式互斥锁 (`schema_migration_lock`)、PostgreSQL 原生 Prepared Statement 支持，以及自动基线 (Auto-Baseline) 平滑升级 | `backend/sql/migrations/` (59 组脚本), `<csilk/drivers/db/migration.h>` |
-| **SQLite / PostgreSQL** | 数据持久化;通过 `csilk_db_pool_t` 连接池，支持 PostgreSQL 原生 Prepared Statement (`?` -> `$N`) | `backend/sql/migration.sql`、`migration_postgres.sql` (57 张表) |
+| **Migration Engine** | **原生 C 语言版本化迁移引擎**: 托管于 csilk 框架驱动层（`<csilk/drivers/db/migration.h>`，当前基线 `csilk v2.0.3`），提供 Flyway 规范发现与严格版本排序（`V001`~`V066`，含 65 组脚本，跳过 `V063`）、SHA-256 CRLF 规范化防篡改校验和、分布式互斥锁 (`schema_migration_lock`)、PostgreSQL 原生 Prepared Statement 支持，以及自动基线 (Auto-Baseline) 平滑升级 | `backend/sql/migrations/` (65 组脚本), `<csilk/drivers/db/migration.h>` |
+| **SQLite / PostgreSQL** | 数据持久化;通过 `csilk_db_pool_t` 连接池，支持 PostgreSQL 原生 Prepared Statement (`?` -> `$N`) | `backend/sql/migration.sql`、`migration_postgres.sql` (57 张基线表) + `V060`–`V066` 增量 (共 63 张业务表) |
 
 **DDD 域覆盖状态（25 个 Domain 目录 / 26 个 Application 目录）:**
 
@@ -367,7 +367,7 @@ Model (请求/响应) → Policy (五级风控) → Runtime (会话/循环)
 
 ### 3.1 总
 
-Minefolio 数据模型围绕**"资产 (Asset) — 交易 (Transaction) — 余额联动"**三核心组织,辅以**账户 (Account) 分组容器与账户/字段 RBAC (`V017`/`V031`)**、分类树、标签、多账本与成员、**持仓批次 (`V021`)**、行情与外汇历史、**账本检查点快照 (`V020`)**、AI 会话/消息/追踪/技能/财经早报、IM 绑定、调度中心与异步后台任务 (`V033`)、幂等导入/对账/同步与再平衡扩展 (`V051`–`V058`) 以及**周期账单与贷款分期摊还 (`V059`)** 共 **57 张表**（迁移 `V001`~`V059`）。SQLite 与 PostgreSQL 两套 schema 语义对齐,迁移在启动时由 csilk 迁移引擎应用。**Ledger Engine** 作为账本事件溯源引擎,所有交易通过 `ledger_tx_t` 事件对象驱动,支持原子 apply/reverse 及 `ledger_rebuild_*` 重算——V020 起重建从最近有效检查点快照增量推进,回溯改账自动级联失效下游快照。**余额方向**在 `common/balance.c` 集中处理:对 `loan / credit_card / other_liability` 类资产符号翻转,使 net worth 计算永远 `assets - liabilities` 正确。
+Minefolio 数据模型围绕**"资产 (Asset) — 交易 (Transaction) — 余额联动"**三核心组织,辅以**账户 (Account) 分组容器与账户/字段 RBAC (`V017`/`V031`)**、分类树、标签、多账本与成员、**持仓批次 (`V021`)**、行情与外汇历史、**账本检查点快照 (`V020`)**、AI 会话/消息/追踪/技能/财经早报、IM 绑定、调度中心与异步后台任务 (`V033`)、幂等导入/对账/同步与再平衡扩展 (`V051`–`V058`)、**周期账单与贷款分期摊还 (`V059`)** 以及**行情源配置与健康统计 (`V060`)、导入规则 v2 (`V061`)、交易标签关联 (`V062`)、预算周期与告警增强 (`V064`)、移动端生物识别刷新令牌 (`V065`)、账本/资产/流水/汇率复合索引 (`V066`)** 共 **63 张业务表**（57 张全量基线表 + `V060`–`V065` 新增 6 张增量表，跨 `V001`~`V066` 共 65 组迁移脚本，跳过 `V063`）。SQLite 与 PostgreSQL 两套 schema 语义对齐,迁移在启动时由 csilk 迁移引擎应用。**Ledger Engine** 作为账本事件溯源引擎,所有交易通过 `ledger_tx_t` 事件对象驱动,支持原子 apply/reverse 及 `ledger_rebuild_*` 重算——V020 起重建从最近有效检查点快照增量推进,回溯改账自动级联失效下游快照。**余额方向**在 `common/balance.c` 集中处理:对 `loan / credit_card / other_liability` 类资产符号翻转,使 net worth 计算永远 `assets - liabilities` 正确。
 
 ### 3.2 图
 
@@ -1157,7 +1157,7 @@ cmake --build backend/build --parallel && npm --prefix frontend run build
 | **适合场景** | 单用户/家庭自托管 | 多租户/集群 |
 
 Minefolio 采用下沉至 csilk 框架的原生**正式版本化迁移系统 (Database Migration System)**（`<csilk/drivers/db/migration.h>`），彻底替换历史上的动态字段检测与硬编码 ALTER TABLE：
-- **规范化版本脚本**：按 Flyway 规范统一组织于 `backend/sql/migrations/{sqlite,postgres}/`，文件命名格式 `V<num>__<name>.sql`（`V001`~`V059`）。
+- **规范化版本脚本**：按 Flyway 规范统一组织于 `backend/sql/migrations/{sqlite,postgres}/`，文件命名格式 `V<num>__<name>.sql`（`V001`~`V066` 共 65 组脚本，跳过 `V063`，其中 `V060`–`V066` 覆盖行情源配置、导入规则 v2、交易标签、预算增强、刷新令牌与账本/资产复合索引）。
 - **版本记录与审计 (`schema_migrations`)**：记录每个已应用的迁移版本、名称、SHA-256 校验和、应用时间及执行毫秒耗时。
 - **分布式并发互斥锁 (`schema_migration_lock`)**：通过数据库行锁与租约超时防死锁机制，有效防止多实例并行迁移竞争。
 - **PostgreSQL 原生 Prepared Statement 支持**：csilk PostgreSQL 驱动原生实现 `?` 转 `$1, $2, ...` 重写、`PQprepare`/`PQexecPrepared` 编译与执行、类型绑定与 `DEALLOCATE` 释放，确保并发锁及迁移语句在 SQLite / PostgreSQL 下均稳定执行。
@@ -1274,10 +1274,10 @@ Minefolio 采用下沉至 csilk 框架的原生**正式版本化迁移系统 (Da
 | `backend/src/core/scheduler/` | Cron 调度中心引擎与动态休眠工作池 |
 | `backend/src/common/balance.h` | 余额符号翻转 + 持仓核算 |
 | `backend/tools/reset-password.c` | 独立运维 CLI 工具 (`reset` / `verify` / `list` / `disable-2fa`) |
-| `csilk (csilk/drivers/db/migration.h)` | 数据库迁移引擎 (下沉至 csilk `v1.2.0`，提供 checksum、分布式锁、auto-baseline) |
-| `backend/sql/migrations/{sqlite,postgres}/` | 版本化迁移文件 (V001~V059) |
-| `backend/sql/migration.sql` | SQLite 57 表全量基准 |
-| `backend/sql/migration_postgres.sql` | PostgreSQL 57 表全量基准 |
+| `csilk (csilk/drivers/db/migration.h)` | 数据库迁移引擎 (自 csilk `v1.2.0` 起下沉，当前基线 `csilk v2.0.3`，提供 checksum、分布式锁、auto-baseline) |
+| `backend/sql/migrations/{sqlite,postgres}/` | 版本化迁移文件 (`V001`~`V066`，65 组脚本，跳过 `V063`) |
+| `backend/sql/migration.sql` | SQLite 57 表全量基线（叠加 `V060`–`V066` 增量共 63 张业务表） |
+| `backend/sql/migration_postgres.sql` | PostgreSQL 57 表全量基线（叠加 `V060`–`V066` 增量共 63 张业务表） |
 | `backend/tests/test_link.sh` | 核心闭环集成测试 (~257 assertions) |
 | `backend/tests/test_*.sh` | 30 个集成与辅助脚本（支持 SQLite / PostgreSQL 双引擎验证） |
 | `backend/tests/unit/test_*.c` | 131 个 C 单元测试源文件 |
