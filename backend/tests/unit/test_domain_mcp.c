@@ -42,9 +42,12 @@ static void test_validate_transport(void)
 
 static void test_validate_url(void)
 {
-    /* valid public https URL */
-    assert(mf_mcp_rule_validate_url("https://api.github.com/mcp", false) == true);
-    assert(mf_mcp_rule_validate_url("http://example.com/mcp", false) == true);
+    /* valid public https/http URLs: use RFC 5737 / RFC 3849 public IP literals
+     * instead of live public domains (e.g. api.github.com) whose DNS resolution
+     * on CI runners or VPN/proxy hosts can intermittently return restricted IPs */
+    assert(mf_mcp_rule_validate_url("https://203.0.113.10/mcp", false) == true);
+    assert(mf_mcp_rule_validate_url("http://198.51.100.42:8080/mcp", false) == true);
+    assert(mf_mcp_rule_validate_url("https://[2001:db8::1]/mcp", false) == true);
 
     /* bad schemes */
     assert(mf_mcp_rule_validate_url("ftp://example.com", false) == false);

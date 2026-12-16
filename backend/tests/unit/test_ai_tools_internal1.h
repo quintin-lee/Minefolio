@@ -70,9 +70,9 @@ test_ai_ssrf_url_validation(void)
     assert(!mf_ai_rule_validate_url(NULL, 4096));
     assert(!mf_ai_rule_validate_url("", 4096));
 
-    /* Scheme checks */
-    assert(mf_ai_rule_validate_url("https://blogs.nvidia.cn/blog/test", 4096));
-    assert(mf_ai_rule_validate_url("http://example.com/path?a=1&b=2", 4096));
+    /* Scheme checks: use RFC 5737 public IP literals to avoid live runner DNS flakiness */
+    assert(mf_ai_rule_validate_url("https://203.0.113.10/blog/test", 4096));
+    assert(mf_ai_rule_validate_url("http://198.51.100.42/path?a=1&b=2", 4096));
     assert(!mf_ai_rule_validate_url("ftp://example.com", 4096));
     assert(!mf_ai_rule_validate_url("file:///etc/passwd", 4096));
     assert(!mf_ai_rule_validate_url("javascript:alert(1)", 4096));
@@ -110,7 +110,7 @@ test_ai_ssrf_url_validation(void)
     /* Length limits */
     char long_url[5000];
     memset(long_url, 'a', sizeof(long_url));
-    memcpy(long_url, "https://example.com/", 20);
+    memcpy(long_url, "https://203.0.113.1/", 20);
     long_url[4000] = '\0';
     assert(mf_ai_rule_validate_url(long_url, 4096)); /* 4000 <= 4096 */
 

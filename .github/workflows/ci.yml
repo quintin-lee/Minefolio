@@ -100,22 +100,7 @@ jobs:
           cmake --build build --parallel "$JOBS"
 
       - name: Run backend CTest unit tests
-        # One CI-only retry keeps a transient DNS hiccup from breaking the build:
-        # test_domain_mcp's test_validate_url resolves real public domains
-        # (api.github.com / example.com) through getaddrinfo, so a flaky
-        # runner DNS timeout intermittently fails the whole suite. A persistent
-        # assertion failure will still fail the retry and break the build.
-        run: |
-          set -o pipefail
-          for attempt in 1 2; do
-            echo "[ctest] unit-test run ${attempt}/2"
-            if ctest --test-dir backend/build --output-on-failure -j2; then
-              exit 0
-            fi
-            [ "$attempt" -lt 2 ] && echo "[ctest] transient failure; retrying once after 5s" && sleep 5
-          done
-          echo "[ctest] FAILED on both attempts" >&2
-          exit 1
+        run: ctest --test-dir backend/build --output-on-failure -j2
 
       - name: Run backend integration tests
         run: |
