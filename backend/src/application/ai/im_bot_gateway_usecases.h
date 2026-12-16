@@ -34,6 +34,20 @@ int im_bot_gateway_chat(void*          pool,
                         char*          err,
                         size_t         err_cap);
 
+/** 网关提交 IM 查账/识图记账任务（支持 image_data_uri）。 */
+int im_bot_gateway_chat_ext(void*          pool,
+                            const char*    platform,
+                            const char*    im_user_id,
+                            const char*    message,
+                            const char*    image_data_uri,
+                            csilk_json_t** out_sync,
+                            int64_t*       out_task_id,
+                            bool*          out_dedup,
+                            int64_t*       out_session_id,
+                            int*           out_code,
+                            char*          err,
+                            size_t         err_cap);
+
 /** 网关确认待处理草案（校验 binding scope == 'query+confirm'）。 */
 int im_bot_gateway_confirm(void*       pool,
                            const char* platform,

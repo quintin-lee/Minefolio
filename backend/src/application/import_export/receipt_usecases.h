@@ -5,7 +5,9 @@
  * @brief 票据 AI OCR 识别应用层用例接口
  */
 
+#include "csilk/csilk.h"
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /**
@@ -26,3 +28,16 @@ int64_t receipt_usecase_scan_submit_ledger(void*       pool,
                                            const char* model_override,
                                            const char* provider_override,
                                            bool*       out_deduplicated);
+
+/**
+ * @brief 同步执行结构化小票多模态 OCR 抽取与分类/规则匹配（供票据扫码与 IM 识图共享）
+ */
+int receipt_scan_extract_structured(void*          pool,
+                                    int64_t        user_id,
+                                    int64_t        ledger_id,
+                                    const char*    image_url,
+                                    const char*    model_override,
+                                    const char*    provider_override,
+                                    csilk_json_t** out_receipt,
+                                    char*          err_buf,
+                                    size_t         err_cap);

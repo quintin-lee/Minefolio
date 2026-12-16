@@ -114,17 +114,18 @@ im_bot_gateway_bind(void*          pool,
 }
 
 int
-im_bot_gateway_chat(void*          pool,
-                    const char*    platform,
-                    const char*    im_user_id,
-                    const char*    message,
-                    csilk_json_t** out_sync,
-                    int64_t*       out_task_id,
-                    bool*          out_dedup,
-                    int64_t*       out_session_id,
-                    int*           out_code,
-                    char*          err,
-                    size_t         err_cap)
+im_bot_gateway_chat_ext(void*          pool,
+                        const char*    platform,
+                        const char*    im_user_id,
+                        const char*    message,
+                        const char*    image_data_uri,
+                        csilk_json_t** out_sync,
+                        int64_t*       out_task_id,
+                        bool*          out_dedup,
+                        int64_t*       out_session_id,
+                        int*           out_code,
+                        char*          err,
+                        size_t         err_cap)
 {
     if (out_sync) {
         *out_sync = NULL;
@@ -134,12 +135,14 @@ im_bot_gateway_chat(void*          pool,
     }
     gw_set_err(err, err_cap, "");
 
+    bool has_msg = (message && message[0] != '\0');
+    bool has_img = (image_data_uri && image_data_uri[0] != '\0');
     if (!pool || !im_bot_platform_is_valid(platform) || !im_user_id || !im_user_id[0] ||
-        !message || !message[0]) {
+        (!has_msg && !has_img)) {
         if (out_code) {
             *out_code = 1002;
         }
-        gw_set_err(err, err_cap, "缺少 platform、im_user_id 或 message");
+        gw_set_err(err, err_cap, "缺少 platform、im_user_id 或消息/图片内容");
         return -1;
     }
 
@@ -156,19 +159,47 @@ im_bot_gateway_chat(void*          pool,
         *out_sync = data;
         return 0;
     }
-    return im_bot_usecase_chat_submit(pool,
-                                      mf_uid,
-                                      platform,
-                                      im_user_id,
-                                      message,
-                                      scope,
-                                      out_sync,
-                                      out_task_id,
-                                      out_dedup,
-                                      out_session_id,
-                                      out_code,
-                                      err,
-                                      err_cap);
+    return im_bot_usecase_chat_submit_ext(pool,
+                                          mf_uid,
+                                          platform,
+                                          im_user_id,
+                                          message,
+                                          image_data_uri,
+                                          scope,
+                                          out_sync,
+                                          out_task_id,
+                                          out_dedup,
+                                          out_session_id,
+                                          out_code,
+                                          err,
+                                          err_cap);
+}
+
+int
+im_bot_gateway_chat(void*          pool,
+                    const char*    platform,
+                    const char*    im_user_id,
+                    const char*    message,
+                    csilk_json_t** out_sync,
+                    int64_t*       out_task_id,
+                    bool*          out_dedup,
+                    int64_t*       out_session_id,
+                    int*           out_code,
+                    char*          err,
+                    size_t         err_cap)
+{
+    return im_bot_gateway_chat_ext(pool,
+                                   platform,
+                                   im_user_id,
+                                   message,
+                                   NULL,
+                                   out_sync,
+                                   out_task_id,
+                                   out_dedup,
+                                   out_session_id,
+                                   out_code,
+                                   err,
+                                   err_cap);
 }
 
 int

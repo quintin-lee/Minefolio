@@ -881,6 +881,9 @@ add_dependencies(test_im_bookkeeping copy_assets)
 add_minefolio_unit_test(test_im_unified_confirm tests/unit/test_im_unified_confirm.c pthread)
 add_dependencies(test_im_unified_confirm copy_assets)
 
+add_minefolio_unit_test(test_im_ocr_bookkeeping tests/unit/test_im_ocr_bookkeeping.c pthread)
+add_dependencies(test_im_ocr_bookkeeping copy_assets)
+
 add_minefolio_unit_test(test_migration_checksum_heal tests/unit/test_migration_checksum_heal.c)
 add_dependencies(test_migration_checksum_heal copy_assets)
 

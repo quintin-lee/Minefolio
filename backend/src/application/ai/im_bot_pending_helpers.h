@@ -18,3 +18,9 @@ int im_pending_validate_overrides(const char*         action_type,
                                   csilk_json_t**      out_norm,
                                   char*               err,
                                   size_t              err_cap);
+
+/** 剥离模型可能回显的 draft_token（纵深防御）。 */
+char* im_bot_strip_draft_tokens(const char* text);
+
+/** 生成 8 位大写确认短码（排除 O/0/I/1）。 */
+int im_bot_generate_confirm_code(char* out, size_t cap);

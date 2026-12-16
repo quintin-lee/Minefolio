@@ -109,10 +109,14 @@ function createGatewayApi({
   }
 
   async function chat(id, imUserId, message, opts = {}) {
-    return request('POST', `/api/gateway/im/instances/${id}/chat`, {
+    const body = {
       im_user_id: imUserId,
       message,
-    }, opts);
+    };
+    if (opts.imageDataUri) {
+      body.image_data_uri = opts.imageDataUri;
+    }
+    return request('POST', `/api/gateway/im/instances/${id}/chat`, body, opts);
   }
 
   async function confirm(id, imUserId, code, opts = {}) {
@@ -120,6 +124,22 @@ function createGatewayApi({
       im_user_id: imUserId,
       code,
     }, opts);
+  }
+
+  async function cancel(id, imUserId, code, opts = {}) {
+    return request('POST', `/api/gateway/im/instances/${id}/cancel`, {
+      im_user_id: imUserId,
+      code,
+    }, opts);
+  }
+
+  async function pending(id, imUserId, opts = {}) {
+    return request(
+      'GET',
+      `/api/gateway/im/instances/${id}/pending?im_user_id=${encodeURIComponent(imUserId || '')}`,
+      undefined,
+      opts
+    );
   }
 
   async function getTask(id, taskId, opts = {}) {
@@ -174,6 +194,8 @@ function createGatewayApi({
     heartbeat,
     chat,
     confirm,
+    cancel,
+    pending,
     getTask,
     pollTask,
     claimPushes,

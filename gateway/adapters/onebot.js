@@ -16,6 +16,7 @@
  */
 
 const { handleImMessage, redactLogText } = require('../index.js');
+const { extractOneBotMessage, downloadImageAsDataUri } = require('../lib/media.js');
 
 /**
  * Build a OneBot v11 QQ adapter.
@@ -25,10 +26,22 @@ const { handleImMessage, redactLogText } = require('../index.js');
  * @param {{sendPrivateMsg:(uid:string, text:string)=>Promise<void>}} opts.transport
  *        reply channel (OneBot send_private_msg, or a mock in tests).
  * @param {object} [opts.log]  optional {info,warn} logger (defaults to console).
+ * @param {Function} [opts.fetchImpl]  optional fetch implementation for media download.
+ * @param {boolean} [opts.allowPrivateMedia]  allow downloading media from private/loopback OneBot URLs.
+ * @param {string} [opts.gatewayToken]  optional X-Gateway-Token for binding gateway routes.
+ * @param {number} [opts.mediaTimeoutMs]  optional media fetch timeout.
  * @returns {{ onEvent:(event:object)=>Promise<void>, platform:string }}
  */
 
-function createOneBotAdapter({ getBindToken, transport, log }) {
+function createOneBotAdapter({
+  getBindToken,
+  transport,
+  log,
+  fetchImpl = fetch,
+  allowPrivateMedia = process.env.ONEBOT_MEDIA_ALLOW_PRIVATE === '1',
+  gatewayToken = '',
+  mediaTimeoutMs = 15000,
+}) {
   const logger = log || { info: (...a) => console.log('[onebot]', ...a), warn: (...a) => console.warn('[onebot]', ...a) };
 
   async function onEvent(event) {
@@ -42,14 +55,40 @@ function createOneBotAdapter({ getBindToken, transport, log }) {
     if (!imUserId) {
       return;
     }
-    // OneBot 文本消息: event.raw_message (plain text). 非文本/系统消息跳过。
-    const text = String(event.raw_message || '').trim();
-    if (!text) {
+    const { text, imageUrl } = extractOneBotMessage(event);
+    if (!text && !imageUrl) {
       return;
     }
+    let imageDataUri = '';
+    if (imageUrl) {
+      try {
+        imageDataUri = await downloadImageAsDataUri(imageUrl, {
+          fetchImpl,
+          allowPrivate: allowPrivateMedia,
+          timeoutMs: mediaTimeoutMs,
+        });
+      } catch (err) {
+        const reason = (err && err.message) || '下载失败';
+        await transport.sendPrivateMsg(
+          imUserId,
+          `图片处理失败：${reason}（仅支持 4MB 以内的 JPG/PNG/WebP 图片）`
+        );
+        return;
+      }
+    }
     const bindToken = await getBindToken(imUserId);
-    const reply = await handleImMessage('qq', imUserId, text, bindToken);
-    logger.info('qq', imUserId, '<-', redactLogText(text), '->', `[reply len=${String(reply || '').length}]`);
+    const reply = await handleImMessage('qq', imUserId, text, bindToken, {
+      imageDataUri,
+      gatewayToken,
+    });
+    logger.info(
+      'qq',
+      imUserId,
+      '<-',
+      redactLogText(imageDataUri ? `[image] ${text}` : text),
+      '->',
+      `[reply len=${String(reply || '').length}]`
+    );
     await transport.sendPrivateMsg(imUserId, reply);
   }
 

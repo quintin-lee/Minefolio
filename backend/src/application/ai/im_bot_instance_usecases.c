@@ -408,17 +408,18 @@ im_instance_gateway_heartbeat(
 }
 
 int
-im_instance_gateway_chat(void*          pool,
-                         int64_t        id,
-                         const char*    im_user_id,
-                         const char*    message,
-                         csilk_json_t** out_sync,
-                         int64_t*       task_id,
-                         bool*          dedup,
-                         int64_t*       session_id,
-                         int*           code,
-                         char*          err,
-                         size_t         err_cap)
+im_instance_gateway_chat_ext(void*          pool,
+                             int64_t        id,
+                             const char*    im_user_id,
+                             const char*    message,
+                             const char*    image_data_uri,
+                             csilk_json_t** out_sync,
+                             int64_t*       task_id,
+                             bool*          dedup,
+                             int64_t*       session_id,
+                             int*           code,
+                             char*          err,
+                             size_t         err_cap)
 {
     if (out_sync) {
         *out_sync = NULL;
@@ -427,8 +428,10 @@ im_instance_gateway_chat(void*          pool,
         *code = 0;
     }
     im_inst_err(err, err_cap, "");
-    if (!message || !message[0] || !im_user_id || !im_user_id[0]) {
-        im_inst_err(err, err_cap, "message and im_user_id are required");
+    bool has_msg = (message && message[0] != '\0');
+    bool has_img = (image_data_uri && image_data_uri[0] != '\0');
+    if ((!has_msg && !has_img) || !im_user_id || !im_user_id[0]) {
+        im_inst_err(err, err_cap, "message/image_data_uri and im_user_id are required");
         if (code) {
             *code = 1002;
         }
@@ -468,12 +471,40 @@ im_instance_gateway_chat(void*          pool,
         }
         return -1;
     }
-    int rc = im_bot_usecase_chat_submit(pool,
-                                        owner,
-                                        "wechat",
+    return im_bot_usecase_chat_submit_ext(pool,
+                                          owner,
+                                          "wechat",
+                                          im_user_id,
+                                          message,
+                                          image_data_uri,
+                                          capability,
+                                          out_sync,
+                                          task_id,
+                                          dedup,
+                                          session_id,
+                                          code,
+                                          err,
+                                          err_cap);
+}
+
+int
+im_instance_gateway_chat(void*          pool,
+                         int64_t        id,
+                         const char*    im_user_id,
+                         const char*    message,
+                         csilk_json_t** out_sync,
+                         int64_t*       task_id,
+                         bool*          dedup,
+                         int64_t*       session_id,
+                         int*           code,
+                         char*          err,
+                         size_t         err_cap)
+{
+    return im_instance_gateway_chat_ext(pool,
+                                        id,
                                         im_user_id,
                                         message,
-                                        capability,
+                                        NULL,
                                         out_sync,
                                         task_id,
                                         dedup,
@@ -481,7 +512,6 @@ im_instance_gateway_chat(void*          pool,
                                         code,
                                         err,
                                         err_cap);
-    return rc;
 }
 
 static int

@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('crypto');
+const { MAX_IMAGE_BYTES, detectImageMime, downloadImageBuffer } = require('../lib/media');
 
 const BASE_URL = 'https://ilinkai.weixin.qq.com';
 const APP_ID = 'bot';
@@ -236,11 +237,57 @@ function createIlinkClient({
     });
   }
 
+  function decodeAesKey(rawKey) {
+    if (!rawKey || typeof rawKey !== 'string') return null;
+    const s = rawKey.trim();
+    if (/^[0-9a-f]{32}$/i.test(s)) return Buffer.from(s, 'hex');
+    const b = Buffer.from(s, 'base64');
+    return b.length === 16 ? b : null;
+  }
+
+  async function downloadImage({
+    account,
+    imageItem,
+    timeoutMs: reqTimeoutMs = 15000,
+    maxBytes = MAX_IMAGE_BYTES,
+    signal,
+  } = {}) {
+    const media = (imageItem && imageItem.media) || {};
+    const url = (imageItem && imageItem.url) || media.url || '';
+    if (!url || !/^https?:\/\//i.test(url)) {
+      throw new Error('图片链接不可用');
+    }
+    const headers = {};
+    if (account && account.bot_token) {
+      headers.Authorization = `Bearer ${account.bot_token}`;
+    }
+    let buf = await downloadImageBuffer(url, {
+      fetchImpl,
+      timeoutMs: reqTimeoutMs,
+      maxBytes,
+      headers,
+      signal,
+    });
+    if (!detectImageMime(buf)) {
+      const aesKey = decodeAesKey((imageItem && imageItem.aeskey) || media.aes_key || '');
+      if (aesKey) {
+        const dec = crypto.createDecipheriv('aes-128-ecb', aesKey, null);
+        buf = Buffer.concat([dec.update(buf), dec.final()]);
+      }
+    }
+    const mime = detectImageMime(buf);
+    if (!mime) {
+      throw new Error('不支持或无法解密的图片格式');
+    }
+    return `data:${mime};base64,${buf.toString('base64')}`;
+  }
+
   return {
     getBotQrcode,
     getQrcodeStatus,
     getUpdates,
     sendText,
+    downloadImage,
   };
 }
 

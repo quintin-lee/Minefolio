@@ -83,11 +83,12 @@ api_gateway_binding_chat(csilk_ctx_t* c)
     csilk_json_t* body = mf_bind_json(c);
     const char*   im_uid = body ? csilk_json_get_string(body, "im_user_id") : NULL;
     const char*   msg = body ? csilk_json_get_string(body, "message") : NULL;
-    if (!im_uid || !im_uid[0] || !msg || !msg[0]) {
+    const char*   img = body ? csilk_json_get_string(body, "image_data_uri") : NULL;
+    if (!im_uid || !im_uid[0] || ((!msg || !msg[0]) && (!img || !img[0]))) {
         if (body) {
             csilk_json_free(body);
         }
-        respond_bad_request(c, "缺少 im_user_id 或 message");
+        respond_bad_request(c, "缺少 im_user_id 或消息/图片内容");
         return;
     }
 
@@ -96,17 +97,18 @@ api_gateway_binding_chat(csilk_ctx_t* c)
     bool          dedup = false;
     int           code = 0;
     char          err[256] = {0};
-    int           rc = im_bot_gateway_chat(db_get_pool(),
-                                 plat,
-                                 im_uid,
-                                 msg,
-                                 &sync_data,
-                                 &task_id,
-                                 &dedup,
-                                 &session_id,
-                                 &code,
-                                 err,
-                                 sizeof(err));
+    int           rc = im_bot_gateway_chat_ext(db_get_pool(),
+                                     plat,
+                                     im_uid,
+                                     msg,
+                                     img,
+                                     &sync_data,
+                                     &task_id,
+                                     &dedup,
+                                     &session_id,
+                                     &code,
+                                     err,
+                                     sizeof(err));
     csilk_json_free(body);
     if (rc != 0) {
         respond_error(c, code ? code : 500, err[0] ? err : "提交 IM 查询失败");

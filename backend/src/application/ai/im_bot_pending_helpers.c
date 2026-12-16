@@ -5,6 +5,9 @@
 #include "core/financial/decimal.h"
 #include "infrastructure/repositories/im_bot_repo_impl.h"
 
+#include <ctype.h>
+#include <openssl/crypto.h>
+#include <openssl/rand.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -328,4 +331,47 @@ im_bot_build_action_summary_json(const char* action_type, const csilk_json_t* to
     char* s = csilk_json_serialize(sum, NULL);
     csilk_json_free(sum);
     return s ? s : strdup("{}");
+}
+
+char*
+im_bot_strip_draft_tokens(const char* text)
+{
+    if (!text) {
+        return NULL;
+    }
+    size_t len = strlen(text);
+    char*  out = (char*)malloc(len + 1);
+    if (!out) {
+        return NULL;
+    }
+    size_t j = 0;
+    for (size_t i = 0; i < len;) {
+        if (strncmp(text + i, "mf_v2.", 6) == 0) {
+            i += 6;
+            while (i < len && !isspace((unsigned char)text[i])) {
+                i++;
+            }
+            continue;
+        }
+        out[j++] = text[i++];
+    }
+    out[j] = '\0';
+    return out;
+}
+
+int
+im_bot_generate_confirm_code(char* out, size_t cap)
+{
+    static const char alphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const size_t      alen = sizeof(alphabet) - 1;
+    unsigned char     rnd[8];
+    if (!out || cap < 9 || RAND_bytes(rnd, (int)sizeof(rnd)) != 1) {
+        return -1;
+    }
+    for (size_t i = 0; i < 8; i++) {
+        out[i] = alphabet[rnd[i] % alen];
+    }
+    out[8] = '\0';
+    OPENSSL_cleanse(rnd, sizeof(rnd));
+    return 0;
 }

@@ -20,6 +20,7 @@
 const fs = require('fs');
 const path = require('path');
 const { writeJsonAtomic } = require('./ilink/state');
+const { parseImControlCommand, formatPendingListReply } = require('./lib/media');
 
 const API_BASE = process.env.MINEFOLIO_API || 'http://localhost:8080';
 const TOKEN_CACHE = new Map(); // `${platform}:${imUserId}` -> { token, expiresAt }
@@ -181,6 +182,9 @@ async function callImApi(platform, op, body, bearer) {
     op === 'chat' ? `/api/im/${platform}/chat` :
     op === 'bind' ? `/api/im/${platform}/bind` :
     op === 'bind-auth' ? `/api/im/${platform}/bind-auth` :
+    op === 'confirm' ? `/api/im/${platform}/confirm` :
+    op === 'cancel' ? `/api/im/${platform}/cancel` :
+    op === 'pending' ? `/api/im/${platform}/pending?im_user_id=${encodeURIComponent(body.im_user_id || '')}` :
     op === 'token' ? '/api/im/bindings/token' :
     null;
 
@@ -188,12 +192,11 @@ async function callImApi(platform, op, body, bearer) {
     return { code: 1002, data: null, message: 'invalid operation', http: 400 };
   }
 
-  const headers = {
-    'Content-Type': 'application/json',
-  };
+  const isGet = op === 'pending';
+  const headers = isGet ? {} : { 'Content-Type': 'application/json' };
   if (bearer) {
     headers['Authorization'] = `Bearer ${bearer}`;
-  } else {
+  } else if (!isGet) {
     const csrf = await getCsrfToken();
     if (csrf) {
       headers['Cookie'] = `csrf_token=${csrf}`;
@@ -204,12 +207,12 @@ async function callImApi(platform, op, body, bearer) {
   let res;
   try {
     res = await fetch((process.env.MINEFOLIO_API || API_BASE) + path, {
-      method: 'POST',
+      method: isGet ? 'GET' : 'POST',
       headers,
-      body: JSON.stringify(body || {}),
+      ...(isGet ? {} : { body: JSON.stringify(body || {}) }),
       signal: AbortSignal.timeout(getHttpTimeoutMs()),
     });
-    if (res.status === 403 && !bearer) {
+    if (res.status === 403 && !bearer && !isGet) {
       cachedCsrfToken = '';
       const freshCsrf = await getCsrfToken();
       if (freshCsrf) {
@@ -242,25 +245,78 @@ async function callImApi(platform, op, body, bearer) {
   return { code: json ? json.code : -1, data: json ? json.data : null, message: json ? json.message : 'empty response', http: res.status };
 }
 
-/**
- * Poll GET /api/im/tasks/:id until completion or failure.
- * @param {number} taskId
- * @param {string} bearer
- * @param {{intervalMs?:number, timeoutMs?:number}} [opts]
- */
-async function pollImTask(taskId, bearer, opts) {
+async function callGatewayBindingApi(platform, op, body, gatewayToken) {
+  if (!isValidPlatform(platform)) {
+    return { code: 1002, data: null, message: 'invalid platform', http: 400 };
+  }
+  const isGet = op === 'pending' || op === 'task';
+  let reqPath = null;
+  if (op === 'bind' || op === 'chat' || op === 'confirm' || op === 'cancel') {
+    reqPath = `/api/gateway/im/bindings/${platform}/${op}`;
+  } else if (op === 'pending') {
+    reqPath = `/api/gateway/im/bindings/${platform}/pending?im_user_id=${encodeURIComponent(body.im_user_id || '')}`;
+  } else if (op === 'task') {
+    reqPath = `/api/gateway/im/bindings/tasks/${body.taskId}?platform=${encodeURIComponent(platform)}&im_user_id=${encodeURIComponent(body.im_user_id || '')}`;
+  }
+  if (!reqPath) {
+    return { code: 1002, data: null, message: 'invalid operation', http: 400 };
+  }
+  const headers = { 'X-Gateway-Token': gatewayToken };
+  if (!isGet) headers['Content-Type'] = 'application/json';
+  let res;
+  try {
+    res = await fetch((process.env.MINEFOLIO_API || API_BASE) + reqPath, {
+      method: isGet ? 'GET' : 'POST',
+      headers,
+      ...(isGet ? {} : { body: JSON.stringify(body || {}) }),
+      signal: AbortSignal.timeout(getHttpTimeoutMs()),
+    });
+  } catch (err) {
+    const isTimeout = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
+    return {
+      code: isTimeout ? 504 : -1,
+      data: null,
+      message: isTimeout ? 'request timeout' : (err && err.message) || 'network error',
+      http: isTimeout ? 504 : 502,
+    };
+  }
+  let json = null;
+  try {
+    json = await res.json();
+  } catch {
+    json = null;
+  }
+  return {
+    code: json ? json.code : -1,
+    data: json ? json.data : null,
+    message: json ? json.message : 'empty response',
+    http: res.status,
+  };
+}
+
+async function pollImTaskWithFetch(fetchTaskFn, opts) {
   const intervalMs = Math.max(20, (opts && opts.intervalMs) || 150);
   const timeoutMs = Math.max(1000, (opts && opts.timeoutMs) || 60000);
   const deadline = Date.now() + timeoutMs;
-  const baseUrl = process.env.MINEFOLIO_API || API_BASE;
-
   while (true) {
     const remainingMs = deadline - Date.now();
-    if (remainingMs <= 0) {
-      return { code: 504, message: '查询超时，请稍后再试', http: 504 };
-    }
+    if (remainingMs <= 0) return { code: 504, message: '查询超时，请稍后再试', http: 504 };
     const perReqTimeoutMs = Math.min(getHttpTimeoutMs(), Math.max(50, remainingMs));
+    const r = await fetchTaskFn(perReqTimeoutMs);
+    if (r.code !== 0 || !r.data) return r;
+    const task = r.data;
+    if (task.status === 'completed') return { code: 0, data: task.result || {}, http: r.http };
+    if (task.status === 'failed' || task.status === 'cancelled') {
+      return { code: 500, message: task.error_message || task.message || '后台任务执行失败', http: r.http };
+    }
+    if (Date.now() >= deadline) return { code: 504, message: '查询超时，请稍后再试', http: 504 };
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+}
 
+async function pollImTask(taskId, bearer, opts) {
+  const baseUrl = process.env.MINEFOLIO_API || API_BASE;
+  return pollImTaskWithFetch(async (perReqTimeoutMs) => {
     let res;
     try {
       res = await fetch(`${baseUrl}/api/im/tasks/${taskId}`, {
@@ -272,11 +328,10 @@ async function pollImTask(taskId, bearer, opts) {
       const isTimeout = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
       return {
         code: isTimeout ? 504 : -1,
-        message: isTimeout ? '查询超时，请稍后再试' : ((err && err.message) || 'network error'),
+        message: isTimeout ? '查询超时，请稍后再试' : (err && err.message) || 'network error',
         http: isTimeout ? 504 : 502,
       };
     }
-
     let json = null;
     try {
       json = await res.json();
@@ -284,28 +339,10 @@ async function pollImTask(taskId, bearer, opts) {
       json = null;
     }
     if (!json || json.code !== 0 || !json.data) {
-      return {
-        code: json ? json.code : -1,
-        message: (json && json.message) || 'poll failed',
-        http: res.status,
-      };
+      return { code: json ? json.code : -1, message: (json && json.message) || 'poll failed', http: res.status };
     }
-    const task = json.data;
-    if (task.status === 'completed') {
-      return { code: 0, data: task.result || {}, http: res.status };
-    }
-    if (task.status === 'failed' || task.status === 'cancelled') {
-      return {
-        code: 500,
-        message: task.error_message || task.message || '后台任务执行失败',
-        http: res.status,
-      };
-    }
-    if (Date.now() >= deadline) {
-      return { code: 504, message: '查询超时，请稍后再试', http: 504 };
-    }
-    await new Promise((r) => setTimeout(r, intervalMs));
-  }
+    return { code: 0, data: json.data, http: res.status };
+  }, opts);
 }
 
 function evictCachedToken(key, failedToken) {
@@ -343,8 +380,12 @@ async function fetchFreshToken(platform, imUserId, opts) {
   return null;
 }
 
-async function executeImChat(platform, imUserId, message, token) {
-  const r = await callImApi(platform, 'chat', { im_user_id: imUserId, message }, token);
+async function executeImChat(platform, imUserId, message, token, opts = {}) {
+  const payload = { im_user_id: imUserId, message };
+  if (opts.imageDataUri) {
+    payload.image_data_uri = opts.imageDataUri;
+  }
+  const r = await callImApi(platform, 'chat', payload, token);
   if (r.code === 0) {
     if (r.data && typeof r.data.reply === 'string') {
       return { ok: true, authFailed: false, reply: r.data.reply || '（无回复）' };
@@ -373,6 +414,65 @@ async function executeImChat(platform, imUserId, message, token) {
   };
 }
 
+async function handleGatewayTokenMessage(platform, imUserId, trimmed, gatewayToken, opts = {}) {
+  if (/^\/bind\b/.test(trimmed)) {
+    const rawArgs = trimmed.replace(/^\/bind\b/, '').trim();
+    if (!rawArgs || /\s/.test(rawArgs)) {
+      return '用法: /bind <绑定码>（请在 App「IM 机器人」生成一次性绑定码）';
+    }
+    const r = await callGatewayBindingApi(
+      platform,
+      'bind',
+      { im_user_id: imUserId, bind_token: rawArgs },
+      gatewayToken
+    );
+    if (r.code === 0) {
+      return (r.data && r.data.message) || '绑定成功，现在可以问我持仓/汇率了';
+    }
+    return `绑定失败: ${r.message || ('HTTP ' + r.http)}`;
+  }
+
+  const cmd = !opts.imageDataUri ? parseImControlCommand(trimmed) : null;
+  if (cmd && cmd.type === 'confirm') {
+    const r = await callGatewayBindingApi(
+      platform,
+      'confirm',
+      { im_user_id: imUserId, code: cmd.code },
+      gatewayToken
+    );
+    return r.code === 0 ? ((r.data && r.data.reply) || '记账确认完成。') : `记账确认失败: ${r.message || ('HTTP ' + r.http)}`;
+  }
+  if (cmd && cmd.type === 'cancel') {
+    const r = await callGatewayBindingApi(
+      platform,
+      'cancel',
+      { im_user_id: imUserId, code: cmd.code },
+      gatewayToken
+    );
+    return r.code === 0 ? `已取消待确认草案 ${cmd.code}。` : `取消草案失败: ${r.message || ('HTTP ' + r.http)}`;
+  }
+  if (cmd && cmd.type === 'pending') {
+    const r = await callGatewayBindingApi(platform, 'pending', { im_user_id: imUserId }, gatewayToken);
+    if (r.code === 0) return formatPendingListReply(r.data && r.data.list);
+    return `查询待确认失败: ${r.message || ('HTTP ' + r.http)}`;
+  }
+
+  const chatBody = { im_user_id: imUserId, message: trimmed };
+  if (opts.imageDataUri) chatBody.image_data_uri = opts.imageDataUri;
+  const r = await callGatewayBindingApi(platform, 'chat', chatBody, gatewayToken);
+  if (r.code !== 0) return `查询失败: ${r.message || ('HTTP ' + r.http)}`;
+  if (r.data && typeof r.data.reply === 'string') return r.data.reply || '（无回复）';
+  if (r.data && Number(r.data.task_id) > 0) {
+    const tid = Number(r.data.task_id);
+    const polled = await pollImTaskWithFetch(() =>
+      callGatewayBindingApi(platform, 'task', { taskId: tid, im_user_id: imUserId }, gatewayToken)
+    );
+    if (polled.code === 0) return (polled.data && polled.data.reply) || '（无回复）';
+    return `查询失败: ${polled.message || ('HTTP ' + polled.http)}`;
+  }
+  return '（无回复）';
+}
+
 /**
  * Handle an incoming IM message and return the reply string.
  *
@@ -399,11 +499,15 @@ function getBindHintMessage(prefix) {
   return `${prefix}。`;
 }
 
-async function handleImMessage(platform, imUserId, text, bindToken, opts) {
+async function handleImMessage(platform, imUserId, text, bindToken, opts = {}) {
   if (!isValidPlatform(platform)) {
     return '不支持的 IM 平台';
   }
   const trimmed = String(text || '').trim();
+  const gwToken = (opts && opts.gatewayToken) || process.env.MINEFOLIO_GATEWAY_TOKEN || '';
+  if (gwToken) {
+    return handleGatewayTokenMessage(platform, imUserId, trimmed, gwToken, opts);
+  }
 
   // /bind <code> (or /bind <username> <password> when IM_ALLOW_PASSWORD_BIND=1)
   if (/^\/bind\b/.test(trimmed)) {
@@ -448,14 +552,29 @@ async function handleImMessage(platform, imUserId, text, bindToken, opts) {
     return `绑定失败: ${r.message || ('HTTP ' + r.http)}`;
   }
 
-  // Read-only query: per-user /bind cached token takes precedence over static fallback.
+  // Read-only query / confirm / cancel / pending: per-user /bind cached token takes precedence.
   const key = `${platform}:${imUserId}`;
   const cachedToken = getCachedToken(key);
   const activeToken = cachedToken || bindToken;
   if (!activeToken) {
     return getBindHintMessage('尚未绑定。请先到 App「IM 机器人」生成绑定码，发送 /bind <码> 完成绑定');
   }
-  const res = await executeImChat(platform, imUserId, trimmed, activeToken);
+
+  const cmd = !opts.imageDataUri ? parseImControlCommand(trimmed) : null;
+  if (cmd && cmd.type === 'confirm') {
+    const r = await callImApi(platform, 'confirm', { im_user_id: imUserId, code: cmd.code }, activeToken);
+    return r.code === 0 ? ((r.data && r.data.reply) || '记账确认完成。') : `记账确认失败: ${r.message || ('HTTP ' + r.http)}`;
+  }
+  if (cmd && cmd.type === 'cancel') {
+    const r = await callImApi(platform, 'cancel', { im_user_id: imUserId, code: cmd.code }, activeToken);
+    return r.code === 0 ? `已取消待确认草案 ${cmd.code}。` : `取消草案失败: ${r.message || ('HTTP ' + r.http)}`;
+  }
+  if (cmd && cmd.type === 'pending') {
+    const r = await callImApi(platform, 'pending', { im_user_id: imUserId }, activeToken);
+    return r.code === 0 ? formatPendingListReply(r.data && r.data.list) : `查询待确认失败: ${r.message || ('HTTP ' + r.http)}`;
+  }
+
+  const res = await executeImChat(platform, imUserId, trimmed, activeToken, opts);
   if (res.ok) {
     return res.reply;
   }
@@ -464,7 +583,7 @@ async function handleImMessage(platform, imUserId, text, bindToken, opts) {
     evictCachedToken(key, activeToken);
     const refreshed = await fetchFreshToken(platform, imUserId, opts);
     if (refreshed && refreshed.token && refreshed.token !== activeToken) {
-      const retryRes = await executeImChat(platform, imUserId, trimmed, refreshed.token);
+      const retryRes = await executeImChat(platform, imUserId, trimmed, refreshed.token, opts);
       if (retryRes.ok) {
         if (refreshed.cacheable) {
           setCachedToken(key, refreshed.token, refreshed.ttlMs);

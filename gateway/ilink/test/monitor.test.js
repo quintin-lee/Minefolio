@@ -127,7 +127,7 @@ describe('ilink/monitor', () => {
       assert.strictEqual(replies.length, 2);
       assert.strictEqual(replies[0].contextToken, 'ctx_abc');
       assert.strictEqual(replies[1].contextToken, 'ctx_def');
-      assert.ok(sent.some((s) => s.text === '目前仅支持文字消息' && s.contextToken === 'ctx_def'));
+      assert.ok(sent.some((s) => s.text === '目前仅支持文字与图片消息' && s.contextToken === 'ctx_def'));
       assert.strictEqual(statusUpdates[0].status, 'session_expired');
       assert.strictEqual(state.readContext().context_token, 'ctx_def');
       assert.strictEqual(state.readContext().invalidated, false);

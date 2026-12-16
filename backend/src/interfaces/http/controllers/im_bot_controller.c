@@ -208,14 +208,15 @@ api_im_chat(csilk_ctx_t* c)
     }
     const char* im_user_id = csilk_json_get_string(body, "im_user_id");
     const char* message = csilk_json_get_string(body, "message");
+    const char* image_data_uri = csilk_json_get_string(body, "image_data_uri");
     if (!im_user_id || im_user_id[0] == 0) {
         csilk_json_free(body);
         respond_bad_request(c, "缺少 im_user_id");
         return;
     }
-    if (!message || message[0] == 0) {
+    if ((!message || message[0] == 0) && (!image_data_uri || image_data_uri[0] == 0)) {
         csilk_json_free(body);
-        respond_bad_request(c, "message 不能为空");
+        respond_bad_request(c, "message 与 image_data_uri 不能同时为空");
         return;
     }
 
@@ -232,19 +233,20 @@ api_im_chat(csilk_ctx_t* c)
     int           code = 0;
     char          err_buf[256] = {0};
 
-    int rc = im_bot_usecase_chat_submit(db_get_pool(),
-                                        user_id,
-                                        platform_buf,
-                                        im_user_id,
-                                        message,
-                                        NULL,
-                                        &sync_data,
-                                        &task_id,
-                                        &deduplicated,
-                                        &session_id,
-                                        &code,
-                                        err_buf,
-                                        sizeof(err_buf));
+    int rc = im_bot_usecase_chat_submit_ext(db_get_pool(),
+                                            user_id,
+                                            platform_buf,
+                                            im_user_id,
+                                            message,
+                                            image_data_uri,
+                                            NULL,
+                                            &sync_data,
+                                            &task_id,
+                                            &deduplicated,
+                                            &session_id,
+                                            &code,
+                                            err_buf,
+                                            sizeof(err_buf));
     csilk_json_free(body);
 
     if (rc != 0) {

@@ -76,7 +76,9 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
                           char*                    err_buf,
                           size_t                   err_cap)
 {
-    mf_async_task_update_progress(pool, task_id, 15, "正在调用多模态模型识别票据");
+    if (task_id > 0) {
+        mf_async_task_update_progress(pool, task_id, 15, "正在调用多模态模型识别票据");
+    }
 
     static const char kReceiptPrompt[] =
         "你是一个专业的财务发票与票据识别助手。请识别用户上传的票据/发票/收据/"
@@ -111,7 +113,9 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
         return NULL;
     }
 
-    mf_async_task_update_progress(pool, task_id, 80, "正在匹配账本分类与智能规则");
+    if (task_id > 0) {
+        mf_async_task_update_progress(pool, task_id, 80, "正在匹配账本分类与智能规则");
+    }
 
     char*         json_str = ai_vision_extract_json_block(ai_content);
     csilk_json_t* parsed_result = json_str ? csilk_json_parse(json_str) : NULL;
@@ -122,6 +126,9 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
     if (parsed_result && csilk_json_is_object(parsed_result)) {
         const char* date = csilk_json_get_string(parsed_result, "date");
         double      amount = db_get_num(parsed_result, "amount");
+        char        amt_buf[64] = {0};
+        const char* amt_str =
+            db_get_decimal_str(parsed_result, "amount", amt_buf, sizeof(amt_buf));
         const char* type = csilk_json_get_string(parsed_result, "type");
         const char* cat_name = csilk_json_get_string(parsed_result, "category");
         const char* cp = csilk_json_get_string(parsed_result, "counterparty");
@@ -131,6 +138,7 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
 
         csilk_json_add_string(result, "date", date ? date : "");
         csilk_json_add_number(result, "amount", amount);
+        csilk_json_add_string(result, "amount_str", (amt_str && amt_str[0]) ? amt_str : "0");
         csilk_json_add_string(
             result, "type", (type && strcmp(type, "income") == 0) ? "income" : "expense");
         receipt_add_masked_string(result, "counterparty", cp);
@@ -313,4 +321,48 @@ receipt_usecase_scan_submit(void*       pool,
 {
     return receipt_usecase_scan_submit_ledger(
         pool, user_id, 0, image_url, model_override, provider_override, out_deduplicated);
+}
+
+int
+receipt_scan_extract_structured(void*          pool,
+                                int64_t        user_id,
+                                int64_t        ledger_id,
+                                const char*    image_url,
+                                const char*    model_override,
+                                const char*    provider_override,
+                                csilk_json_t** out_receipt,
+                                char*          err_buf,
+                                size_t         err_cap)
+{
+    if (out_receipt) {
+        *out_receipt = NULL;
+    }
+    if (!pool || user_id <= 0 || !image_url || !image_url[0]) {
+        if (err_buf && err_cap > 0) {
+            snprintf(err_buf, err_cap, "未提供票据图片数据");
+        }
+        return -1;
+    }
+    if (err_buf && err_cap > 0) {
+        err_buf[0] = '\0';
+    }
+    receipt_scan_task_arg_t targ = {
+        .image_url = (char*)image_url,
+        .model_override = (char*)model_override,
+        .provider_override = (char*)provider_override,
+    };
+    csilk_json_t* res = receipt_scan_execute_json(
+        (csilk_db_pool_t*)pool, 0, user_id, ledger_id, &targ, err_buf, err_cap);
+    if (!res) {
+        if (err_buf && err_cap > 0 && err_buf[0] == '\0') {
+            snprintf(err_buf, err_cap, "票据识别失败");
+        }
+        return -1;
+    }
+    if (out_receipt) {
+        *out_receipt = res;
+    } else {
+        csilk_json_free(res);
+    }
+    return 0;
 }

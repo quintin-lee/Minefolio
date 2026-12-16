@@ -124,6 +124,8 @@ function createOneBotServer({
   accessToken = '',
   bindToken = '',
   bindMap = {},
+  gatewayToken = process.env.MINEFOLIO_GATEWAY_TOKEN || '',
+  allowPrivateMedia = process.env.ONEBOT_MEDIA_ALLOW_PRIVATE === '1',
   WebSocketImpl = WebSocket,
   fetchImpl = fetch,
   fetchTimeoutMs = DEFAULT_FETCH_TIMEOUT_MS,
@@ -168,7 +170,14 @@ function createOneBotServer({
     fetchTimeoutMs,
     log,
   });
-  const adapter = createOneBotAdapter({ getBindToken, transport, log });
+  const adapter = createOneBotAdapter({
+    getBindToken,
+    transport,
+    log,
+    fetchImpl,
+    gatewayToken,
+    allowPrivateMedia,
+  });
 
   let ws = null;
   let reconnectTimer = null;

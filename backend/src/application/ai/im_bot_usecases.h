@@ -56,3 +56,18 @@ int im_bot_usecase_chat_submit(void*          pool,
                                int*           out_code,
                                char*          err_buf,
                                size_t         err_cap);
+
+int im_bot_usecase_chat_submit_ext(void*          pool,
+                                   int64_t        user_id,
+                                   const char*    platform,
+                                   const char*    im_user_id,
+                                   const char*    message,
+                                   const char*    image_data_uri,
+                                   const char*    scope_override,
+                                   csilk_json_t** out_sync_data,
+                                   int64_t*       out_task_id,
+                                   bool*          out_deduplicated,
+                                   int64_t*       out_session_id,
+                                   int*           out_code,
+                                   char*          err_buf,
+                                   size_t         err_cap);

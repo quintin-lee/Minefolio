@@ -480,11 +480,14 @@ api_gateway_instance_chat(csilk_ctx_t* c)
     csilk_json_t* body = mf_bind_json(c);
     const char*   im_user_id = im_instance_json_string(body, "im_user_id");
     const char*   message = im_instance_json_string(body, "message");
-    if (im_user_id == NULL || im_user_id[0] == '\0' || message == NULL || message[0] == '\0') {
+    const char*   image_data_uri = im_instance_json_string(body, "image_data_uri");
+    if (im_user_id == NULL || im_user_id[0] == '\0' ||
+        ((message == NULL || message[0] == '\0') &&
+         (image_data_uri == NULL || image_data_uri[0] == '\0'))) {
         if (body) {
             csilk_json_free(body);
         }
-        respond_bad_request(c, "im_user_id 与 message 不能为空");
+        respond_bad_request(c, "im_user_id 与 message/image_data_uri 不能同时为空");
         return;
     }
 
@@ -494,17 +497,18 @@ api_gateway_instance_chat(csilk_ctx_t* c)
     bool          deduplicated = false;
     int           code = 1002;
     char          err[256] = {0};
-    int           rc = im_instance_gateway_chat(db_get_pool(),
-                                                id,
-                                                im_user_id,
-                                                message,
-                                                &sync_data,
-                                                &task_id,
-                                                &deduplicated,
-                                                &session_id,
-                                                &code,
-                                                err,
-                                                sizeof(err));
+    int           rc = im_instance_gateway_chat_ext(db_get_pool(),
+                                                    id,
+                                                    im_user_id,
+                                                    message,
+                                                    image_data_uri,
+                                                    &sync_data,
+                                                    &task_id,
+                                                    &deduplicated,
+                                                    &session_id,
+                                                    &code,
+                                                    err,
+                                                    sizeof(err));
     if (body) {
         csilk_json_free(body);
     }
