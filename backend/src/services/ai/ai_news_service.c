@@ -199,7 +199,7 @@ ai_news_trigger_ledger(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id
         if (existing) {
             csilk_json_free(existing);
         }
-        return existing_id;
+        return (existing_id > 0) ? existing_id : -3;
     }
 
     /* 插入或重置当日对应账本的 pending 记录 */
@@ -207,7 +207,9 @@ ai_news_trigger_ledger(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id
         pool,
         "INSERT INTO ai_news_reports (user_id, ledger_id, report_date, title, status) "
         "VALUES (?, ?, ?, '正在生成今日市场脉搏…', 'pending') "
-        "ON CONFLICT(user_id, ledger_id, report_date) DO UPDATE SET status='pending', error_msg=''",
+        "ON CONFLICT(user_id, ledger_id, report_date) DO UPDATE SET "
+        "title='正在生成今日市场脉搏…', summary='', status='pending', error_msg='', "
+        "created_at=CURRENT_TIMESTAMP",
         (const char*[]){uid_str, lid_str, date_str, NULL});
 
     csilk_json_t* row = csilk_db_query_param_json(
@@ -279,8 +281,34 @@ static pthread_cond_t       s_news_worker_cond = PTHREAD_COND_INITIALIZER;
 static int                  s_news_workers_active = 0;
 static bool                 s_news_shutting_down = false;
 static atomic_bool          s_news_stop_requested = false;
+static volatile bool        s_news_cancel_flag = false;
 static pthread_mutex_t      s_news_tick_lock = PTHREAD_MUTEX_INITIALIZER;
 static news_inflight_slot_t s_news_inflight[MF_AI_NEWS_MAX_CONCURRENT_WORKERS];
+
+volatile bool*
+ai_news_cancel_token(void)
+{
+    return &s_news_cancel_flag;
+}
+
+int64_t
+ai_news_stage_timeout_ms(int64_t default_ms)
+{
+    const char* env = getenv("MINEFOLIO_AI_NEWS_TIMEOUT_MS");
+    if (env && env[0]) {
+        char* endp = NULL;
+        long  v = strtol(env, &endp, 10);
+        if (endp != env && *endp == '\0' && v > 0) {
+            if (v < 1000L) {
+                v = 1000L;
+            } else if (v > 300000L) {
+                v = 300000L;
+            }
+            return (int64_t)v;
+        }
+    }
+    return default_ms;
+}
 
 static bool
 ai_news_should_stop(void)
@@ -297,12 +325,14 @@ ai_news_should_stop(void)
 void
 ai_news_request_stop(void)
 {
+    s_news_cancel_flag = true;
     atomic_store(&s_news_stop_requested, true);
 }
 
 void
 ai_news_reset_stop(void)
 {
+    s_news_cancel_flag = false;
     atomic_store(&s_news_stop_requested, false);
 }
 
@@ -391,18 +421,21 @@ ai_news_worker_release(int64_t user_id, int64_t ledger_id)
 static bool
 ai_news_worker_submit(news_worker_arg_t* arg)
 {
-    /* 提交到可复用 joinable 槽位：ai_news_worker_try_acquire 已分配槽位并递增 s_news_workers_active；
-     * spawn 失败仅释放 arg，由调用方单点调用 ai_news_worker_release()，避免双重 release。 */
+    /* 提交到可复用 joinable 槽位：持有 s_news_worker_lock 期间创建线程并登记 tid，
+     * 防止 worker 在主线程登记前完成并触发 ai_news_worker_release() 导致槽位状态竞态与 UAF。 */
+    int64_t   uid = arg->user_id;
+    int64_t   lid = arg->ledger_id;
     pthread_t tid;
-    int       trc = pthread_create(&tid, NULL, ai_news_execute_analysis_wrapper, arg);
+    pthread_mutex_lock(&s_news_worker_lock);
+    int trc = pthread_create(&tid, NULL, ai_news_execute_analysis_wrapper, arg);
     if (trc != 0) {
+        pthread_mutex_unlock(&s_news_worker_lock);
         free(arg);
         return false;
     }
-    pthread_mutex_lock(&s_news_worker_lock);
     for (size_t i = 0; i < MF_AI_NEWS_MAX_CONCURRENT_WORKERS; i++) {
-        if (s_news_inflight[i].active && s_news_inflight[i].user_id == arg->user_id &&
-            s_news_inflight[i].ledger_id == arg->ledger_id && !s_news_inflight[i].has_thread) {
+        if (s_news_inflight[i].active && s_news_inflight[i].user_id == uid &&
+            s_news_inflight[i].ledger_id == lid && !s_news_inflight[i].has_thread) {
             s_news_inflight[i].tid = tid;
             s_news_inflight[i].has_thread = true;
             break;
@@ -415,6 +448,7 @@ ai_news_worker_submit(news_worker_arg_t* arg)
 void
 ai_news_shutdown(void)
 {
+    s_news_cancel_flag = true;
     atomic_store(&s_news_stop_requested, true);
     pthread_mutex_lock(&s_news_worker_lock);
     s_news_shutting_down = true;
@@ -702,4 +736,34 @@ void
 ai_news_scheduler_tick(csilk_db_pool_t* pool)
 {
     ai_news_scheduler_tick_ex(pool, NULL);
+}
+
+int
+ai_news_recover_stale_pending(csilk_db_pool_t* pool)
+{
+    if (!pool) {
+        return -1;
+    }
+    static const char sql[] =
+        "UPDATE ai_news_reports SET status='error', error_msg=? WHERE status='pending'";
+    static const char msg[] = "上次分析因服务中断未能完成，请点击「立即生成」重试";
+    csilk_stmt_t*     stmt = NULL;
+    if (csilk_stmt_prepare(pool, sql, &stmt) != 0 || !stmt) {
+        return -1;
+    }
+    if (csilk_stmt_bind_text(stmt, 1, msg) != 0) {
+        csilk_stmt_close(stmt);
+        return -1;
+    }
+    int64_t affected = 0;
+    int     rc = csilk_stmt_execute(stmt, &affected);
+    csilk_stmt_close(stmt);
+    if (rc != 0) {
+        return -1;
+    }
+    if (affected > 0) {
+        CSILK_LOG_W("ai_news_recover_stale_pending: recovered %lld stale pending report(s)",
+                    (long long)affected);
+    }
+    return (int)affected;
 }

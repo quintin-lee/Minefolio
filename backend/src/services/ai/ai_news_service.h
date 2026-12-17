@@ -126,6 +126,12 @@ void ai_news_reset_stop(void);
  */
 void ai_news_shutdown(void);
 
+/**
+ * @brief 服务启动恢复：将上次进程中断遗留的 pending 市场脉搏记录标记为 error，便于前端重试
+ * @return int 恢复的记录数 (>=0)，失败返回 -1
+ */
+int ai_news_recover_stale_pending(csilk_db_pool_t* pool);
+
 #ifdef __cplusplus
 }
 #endif

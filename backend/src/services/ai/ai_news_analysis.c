@@ -247,11 +247,13 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
     ctx.user_id = user_id;
     ctx.session_id = 0;
     ctx.disable_tools = true;
-    ctx.disable_stream = true;
+    ctx.disable_stream = false;
     ctx.limits.max_iterations = 1;
+    ctx.limits.timeout_ms = ai_news_stage_timeout_ms(90000);
     ctx.limits.token_budget = 16384;
     ctx.temperature = 0.3;
-    ctx.max_tokens = 2048;
+    ctx.max_tokens = 3072;
+    ctx.cancel_token = ai_news_cancel_token();
     if (ctx.metadata) {
         if (ledger_id > 0) {
             csilk_json_add_int(ctx.metadata, "ledger_id", ledger_id);
@@ -303,13 +305,39 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
     const char* snapshot_to_save = holdings_snapshot_str ? holdings_snapshot_str : "[]";
     const char* affected_to_save = affected_assets_str ? affected_assets_str : "[]";
 
-    if (res.status.code != AI_RUNTIME_ERR_OK || !res.final_content) {
-        const char* err_msg = res.status.detail[0] ? res.status.detail : res.status.message;
+    if (res.status.code != AI_RUNTIME_ERR_OK || !res.final_content || !res.final_content[0]) {
+        char        err_buf[512];
+        const char* raw_detail =
+            res.status.detail[0] ? res.status.detail
+                                 : (res.status.message[0] ? res.status.message : "未知错误");
+        if (res.status.code == AI_RUNTIME_ERR_TIMEOUT) {
+            snprintf(err_buf,
+                     sizeof(err_buf),
+                     "AI 请求超时，请稍后重试或检查模型服务商连接（%.380s）",
+                     raw_detail);
+        } else if (res.status.code == AI_RUNTIME_ERR_CANCELLED) {
+            snprintf(err_buf, sizeof(err_buf), "分析任务已取消（服务正在关闭或任务被中断）");
+        } else if (res.status.code == AI_RUNTIME_ERR_OK) {
+            snprintf(err_buf,
+                     sizeof(err_buf),
+                     "AI 返回内容为空（可能思考过程耗尽输出配额或模型响应异常），请重试");
+        } else if (res.status.detail[0]) {
+            snprintf(err_buf, sizeof(err_buf), "%s", res.status.detail);
+        } else if (res.status.message[0] && strcmp(res.status.message, "OK") != 0) {
+            snprintf(err_buf, sizeof(err_buf), "%s", res.status.message);
+        } else {
+            snprintf(err_buf, sizeof(err_buf), "AI 分析请求失败，请检查模型配置后重试");
+        }
+        CSILK_LOG_W("ai_news_execute_analysis failed (uid=%lld, lid=%lld, code=%d): %s",
+                    (long long)user_id,
+                    (long long)ledger_id,
+                    (int)res.status.code,
+                    err_buf);
         csilk_db_exec_param(
             pool,
-            "UPDATE ai_news_reports SET status='error', error_msg=?, holdings_snapshot=?, "
-            "digest_id=? WHERE id=? AND user_id=?",
-            (const char*[]){err_msg, snapshot_to_save, did_str, id_str, uid_str, NULL});
+            "UPDATE ai_news_reports SET status='error', summary='', error_msg=?, "
+            "holdings_snapshot=?, digest_id=? WHERE id=? AND user_id=?",
+            (const char*[]){err_buf, snapshot_to_save, did_str, id_str, uid_str, NULL});
         free(res.final_content);
         free(holdings_snapshot_str);
         free(affected_assets_str);
@@ -336,7 +364,7 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
     csilk_db_exec_param(
         pool,
         "UPDATE ai_news_reports SET title=?, summary=?, analysis=?, holdings_snapshot=?, "
-        "affected_assets=?, digest_id=?, model_used=?, token_cost=?, status='done' "
+        "affected_assets=?, digest_id=?, model_used=?, token_cost=?, error_msg='', status='done' "
         "WHERE id=? AND user_id=?",
         (const char*[]){title_buf,
                         summary_buf,

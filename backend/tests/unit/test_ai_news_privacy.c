@@ -534,6 +534,7 @@ int main(void) {
         mock_news_openai_srv_t msrv = {.listen_fd = lfd};
         atomic_init(&msrv.stop, 0);
         atomic_init(&msrv.req_count, 0);
+        atomic_init(&msrv.mode, 0);
         pthread_t mtid;
         assert(pthread_create(&mtid, NULL, mock_news_openai_thread, &msrv) == 0);
 
@@ -642,6 +643,73 @@ int main(void) {
             (const char*[]){ua_s, NULL});
         assert(notif_cnt && db_get_int(csilk_json_array_get(notif_cnt, 0), "cnt") == 2);
         csilk_json_free(notif_cnt);
+
+        /* 8. 回归：超时不进行 3× 放大重试、空正文不写 error_msg='OK'、重启遗留 pending 可恢复 */
+        {
+            char today_s[32];
+            get_local_date_str(today_s, sizeof(today_s));
+            assert(csilk_db_exec_param(
+                       pool,
+                       "INSERT INTO ai_news_reports (user_id, ledger_id, report_date, title, status) "
+                       "VALUES (?, ?, ?, '正在生成…', 'pending')",
+                       (const char*[]){ua_s, la1_s, today_s, NULL}) == 0);
+            csilk_json_t* rrow = csilk_db_query_param_json(
+                pool,
+                "SELECT id FROM ai_news_reports WHERE user_id=? AND ledger_id=? AND report_date=?",
+                (const char*[]){ua_s, la1_s, today_s, NULL});
+            assert(rrow && csilk_json_array_size(rrow) == 1);
+            int64_t rpt_test_id = db_get_int(csilk_json_array_get(rrow, 0), "id");
+            csilk_json_free(rrow);
+            char rpt_test_s[32];
+            snprintf(rpt_test_s, sizeof(rpt_test_s), "%lld", (long long)rpt_test_id);
+
+            /* 8a. 超时场景：仅 1 次 LLM 请求（无外层 3× 重试），status='error' 且包含超时提示 */
+            setenv("MINEFOLIO_AI_NEWS_TIMEOUT_MS", "1000", 1);
+            atomic_store(&msrv.mode, 1);
+            int reqs_before = atomic_load(&msrv.req_count);
+            assert(ai_news_execute_analysis(pool, uid_a, lid_a1, rpt_test_id, NULL) == -1);
+            assert(atomic_load(&msrv.req_count) == reqs_before + 1);
+            unsetenv("MINEFOLIO_AI_NEWS_TIMEOUT_MS");
+
+            csilk_json_t* chk_to = csilk_db_query_param_json(
+                pool, "SELECT status, error_msg FROM ai_news_reports WHERE id=?", (const char*[]){rpt_test_s, NULL});
+            assert(chk_to && csilk_json_array_size(chk_to) == 1);
+            const csilk_json_t* to_row = csilk_json_array_get(chk_to, 0);
+            assert(strcmp(csilk_json_get_string(to_row, "status"), "error") == 0);
+            assert(strcmp(csilk_json_get_string(to_row, "error_msg"), "OK") != 0);
+            assert(strstr(csilk_json_get_string(to_row, "error_msg"), "超时") != NULL);
+            csilk_json_free(chk_to);
+
+            /* 8b. 空正文场景：status='error'，error_msg 不为 'OK' 且提示内容为空 */
+            atomic_store(&msrv.mode, 2);
+            assert(csilk_db_exec_param(
+                       pool,
+                       "UPDATE ai_news_reports SET status='pending', error_msg='' WHERE id=?",
+                       (const char*[]){rpt_test_s, NULL}) == 0);
+            assert(ai_news_execute_analysis(pool, uid_a, lid_a1, rpt_test_id, NULL) == -1);
+            csilk_json_t* chk_em = csilk_db_query_param_json(
+                pool, "SELECT status, error_msg FROM ai_news_reports WHERE id=?", (const char*[]){rpt_test_s, NULL});
+            assert(chk_em && csilk_json_array_size(chk_em) == 1);
+            const csilk_json_t* em_row = csilk_json_array_get(chk_em, 0);
+            assert(strcmp(csilk_json_get_string(em_row, "status"), "error") == 0);
+            assert(strcmp(csilk_json_get_string(em_row, "error_msg"), "OK") != 0);
+            assert(strstr(csilk_json_get_string(em_row, "error_msg"), "为空") != NULL);
+            csilk_json_free(chk_em);
+
+            /* 8c. 启动遗留 pending 恢复 */
+            assert(csilk_db_exec_param(
+                       pool,
+                       "UPDATE ai_news_reports SET status='pending', error_msg='' WHERE id=?",
+                       (const char*[]){rpt_test_s, NULL}) == 0);
+            assert(ai_news_recover_stale_pending(pool) >= 1);
+            csilk_json_t* chk_rec = csilk_db_query_param_json(
+                pool, "SELECT status, error_msg FROM ai_news_reports WHERE id=?", (const char*[]){rpt_test_s, NULL});
+            assert(chk_rec && csilk_json_array_size(chk_rec) == 1);
+            const csilk_json_t* rec_row = csilk_json_array_get(chk_rec, 0);
+            assert(strcmp(csilk_json_get_string(rec_row, "status"), "error") == 0);
+            assert(strlen(csilk_json_get_string(rec_row, "error_msg")) > 0);
+            csilk_json_free(chk_rec);
+        }
 
         atomic_store(&msrv.stop, 1);
         pthread_join(mtid, NULL);

@@ -219,11 +219,13 @@ ai_news_get_or_create_digest_for_user(csilk_db_pool_t* pool,
         ctx.user_id = digest_uid;
         ctx.session_id = 0;
         ctx.disable_tools = true;
-        ctx.disable_stream = true;
+        ctx.disable_stream = false;
         ctx.limits.max_iterations = 1;
+        ctx.limits.timeout_ms = ai_news_stage_timeout_ms(60000);
         ctx.limits.token_budget = 8192;
         ctx.temperature = 0.3;
-        ctx.max_tokens = 1024;
+        ctx.max_tokens = 1536;
+        ctx.cancel_token = ai_news_cancel_token();
         if (ctx.metadata) {
             csilk_json_add_string(ctx.metadata, "privacy_mode", "ratio_only");
         }
@@ -263,9 +265,23 @@ ai_news_get_or_create_digest_for_user(csilk_db_pool_t* pool,
             "ai_news_get_or_create_digest: no valid user in users table, using fallback digest");
     }
 
+    bool used_llm =
+        (res.status.code == AI_RUNTIME_ERR_OK && res.final_content && res.final_content[0] != '\0');
+    if (!used_llm) {
+        if (digest_uid > 0) {
+            CSILK_LOG_W("ai_news_get_or_create_digest(%s): LLM unavailable (code=%d, msg=%s, "
+                        "detail=%s), using fallback digest",
+                        date_buf,
+                        (int)res.status.code,
+                        res.status.message,
+                        res.status.detail);
+        }
+        model_used[0] = '\0';
+    }
+
     char title_buf[128];
     snprintf(title_buf, sizeof(title_buf), "每日市场脉搏 — %s", date_buf);
-    const char* macro_summary = res.final_content
+    const char* macro_summary = used_llm
                                     ? res.final_content
                                     : "今日宏观偏暖，降息预期推动核心资产与权益市场反弹。";
 
@@ -275,19 +291,26 @@ ai_news_get_or_create_digest_for_user(csilk_db_pool_t* pool,
         "{\"sector\":\"债市/固收\",\"trend\":\"利好\",\"reason\":\"10年期国债收益率下行\"}]";
 
     char cost_buf[32] = "0.0";
-    if (res.stats.total_cost > 0) {
+    if (used_llm && res.stats.total_cost > 0) {
         snprintf(cost_buf, sizeof(cost_buf), "%.6f", res.stats.total_cost);
     }
 
+    const char* upsert_sql =
+        used_llm ? "INSERT INTO market_news_digests (digest_date, title, macro_summary, "
+                   "sector_impacts, sources, model_used, token_cost) "
+                   "VALUES (?, ?, ?, ?, '[]', ?, ?) "
+                   "ON CONFLICT(digest_date) DO UPDATE SET "
+                   "title=excluded.title, macro_summary=excluded.macro_summary, "
+                   "sector_impacts=excluded.sector_impacts, "
+                   "model_used=excluded.model_used, token_cost=excluded.token_cost"
+                 : "INSERT INTO market_news_digests (digest_date, title, macro_summary, "
+                   "sector_impacts, sources, model_used, token_cost) "
+                   "VALUES (?, ?, ?, ?, '[]', ?, ?) "
+                   "ON CONFLICT(digest_date) DO NOTHING";
+
     csilk_db_exec_param(
         pool,
-        "INSERT INTO market_news_digests (digest_date, title, macro_summary, sector_impacts, "
-        "sources, model_used, token_cost) "
-        "VALUES (?, ?, ?, ?, '[]', ?, ?) "
-        "ON CONFLICT(digest_date) DO UPDATE SET "
-        "title=excluded.title, macro_summary=excluded.macro_summary, "
-        "sector_impacts=excluded.sector_impacts, "
-        "model_used=excluded.model_used, token_cost=excluded.token_cost",
+        upsert_sql,
         (const char*[]){
             date_buf, title_buf, macro_summary, sector_impacts, model_used, cost_buf, NULL});
 

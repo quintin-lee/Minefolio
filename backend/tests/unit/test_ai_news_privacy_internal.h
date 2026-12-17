@@ -177,7 +177,21 @@ typedef struct {
     int        listen_fd;
     atomic_int stop;
     atomic_int req_count;
+    atomic_int mode; /* 0: normal, 1: hang/timeout, 2: empty content */
 } mock_news_openai_srv_t;
+
+static void
+send_all_fd(int fd, const char* data, size_t len)
+{
+    size_t sent = 0;
+    while (sent < len) {
+        ssize_t w = send(fd, data + sent, len - sent, MSG_NOSIGNAL);
+        if (w <= 0) {
+            break;
+        }
+        sent += (size_t)w;
+    }
+}
 
 static void*
 mock_news_openai_thread(void* arg)
@@ -187,6 +201,24 @@ mock_news_openai_thread(void* arg)
         "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":"
         "\"## 今日市场分析\\n宏观情绪偏暖，建议稳健配置核心资产。\"}}],"
         "\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":10,\"total_tokens\":22}}";
+    static const char* sse_body =
+        "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\","
+        "\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\","
+        "\"content\":\"## 今日市场分析\\n宏观情绪偏暖，建议稳健配置核心资产。\"},"
+        "\"finish_reason\":null}]}\n\n"
+        "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\","
+        "\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],"
+        "\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":10,\"total_tokens\":22}}\n\n"
+        "data: [DONE]\n\n";
+    static const char* empty_sse_body =
+        "data: {\"id\":\"chatcmpl-empty\",\"object\":\"chat.completion.chunk\","
+        "\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\"},"
+        "\"finish_reason\":null}]}\n\n"
+        "data: {\"id\":\"chatcmpl-empty\",\"object\":\"chat.completion.chunk\","
+        "\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"length\"}]}\n\n"
+        "data: [DONE]\n\n";
+    static const char* empty_json_body =
+        "{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"\"}}]}";
 
     while (!atomic_load(&srv->stop)) {
         struct pollfd pfd = {.fd = srv->listen_fd, .events = POLLIN, .revents = 0};
@@ -229,25 +261,46 @@ mock_news_openai_thread(void* arg)
         }
 
         atomic_fetch_add(&srv->req_count, 1);
-
-        char http_resp[1024];
-        int  rlen = snprintf(http_resp,
-                            sizeof(http_resp),
-                            "HTTP/1.1 200 OK\r\n"
-                            "Content-Type: application/json\r\n"
-                            "Content-Length: %zu\r\n"
-                            "Connection: close\r\n\r\n%s",
-                            strlen(resp_body),
-                            resp_body);
-        if (rlen > 0) {
-            size_t sent = 0;
-            while (sent < (size_t)rlen) {
-                ssize_t w = send(cfd, http_resp + sent, (size_t)rlen - sent, MSG_NOSIGNAL);
-                if (w <= 0) {
-                    break;
+        int mode = atomic_load(&srv->mode);
+        if (mode == 1) {
+            for (int w = 0; w < 200 && !atomic_load(&srv->stop); w++) {
+                struct pollfd hpfd = {.fd = cfd, .events = POLLIN, .revents = 0};
+                int           hpr = poll(&hpfd, 1, 50);
+                if (hpr > 0) {
+                    char tmp[16];
+                    if (recv(cfd, tmp, sizeof(tmp), MSG_PEEK | MSG_DONTWAIT) == 0) {
+                        break;
+                    }
                 }
-                sent += (size_t)w;
             }
+            close(cfd);
+            continue;
+        }
+
+        bool        is_stream = (strstr(buf, "\"stream\":true") != NULL ||
+                                 strstr(buf, "\"stream\": true") != NULL);
+        const char* body_to_send = NULL;
+        const char* ctype = "application/json";
+        if (mode == 2) {
+            body_to_send = is_stream ? empty_sse_body : empty_json_body;
+            ctype = is_stream ? "text/event-stream" : "application/json";
+        } else {
+            body_to_send = is_stream ? sse_body : resp_body;
+            ctype = is_stream ? "text/event-stream" : "application/json";
+        }
+
+        char http_resp[2048];
+        int  rlen = snprintf(http_resp,
+                             sizeof(http_resp),
+                             "HTTP/1.1 200 OK\r\n"
+                             "Content-Type: %s\r\n"
+                             "Content-Length: %zu\r\n"
+                             "Connection: close\r\n\r\n%s",
+                             ctype,
+                             strlen(body_to_send),
+                             body_to_send);
+        if (rlen > 0) {
+            send_all_fd(cfd, http_resp, (size_t)rlen);
         }
         close(cfd);
     }

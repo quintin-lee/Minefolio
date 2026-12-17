@@ -186,6 +186,10 @@ api_ai_news_trigger(csilk_ctx_t* c)
         respond_error(c, 1004, "当前分析任务并发已满，请稍后再试");
         return;
     }
+    if (report_id == -3) {
+        respond_error(c, 1004, "当前账本已有分析任务正在进行中，请稍候");
+        return;
+    }
     if (report_id < 0) {
         respond_error(c, 1004, "Failed to trigger news analysis");
         return;

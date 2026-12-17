@@ -29,7 +29,9 @@ int         ai_news_execute_analysis(csilk_db_pool_t* pool,
                                      int64_t          ledger_id,
                                      int64_t          report_id,
                                      const char*      report_date);
-void*       ai_news_execute_analysis_wrapper(void* p);
+void*          ai_news_execute_analysis_wrapper(void* p);
+volatile bool* ai_news_cancel_token(void);
+int64_t        ai_news_stage_timeout_ms(int64_t default_ms);
 
 #ifdef __cplusplus
 }

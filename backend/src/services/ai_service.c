@@ -103,6 +103,9 @@ void
 ai_init(csilk_db_pool_t* pool)
 {
     ai_config_provider_init(pool);
+    if (pool) {
+        (void)ai_news_recover_stale_pending(pool);
+    }
     ai_summary_pool_init();
     ai_memory_sync_init();
     ai_memory_distill_pool_init();
