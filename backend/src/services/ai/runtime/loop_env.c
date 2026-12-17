@@ -18,6 +18,7 @@
 #include "domain/ai/rules.h"
 #include "infrastructure/repositories/ai_session_repo_impl.h"
 #include "infrastructure/repositories/skill_repo_impl.h"
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -448,7 +449,14 @@ loop_prepare_env(ai_runtime_context_t*         ctx,
         }
     }
 
-    env->http_timeout_ms = loop_ai_http_timeout_ms();
+    int base_timeout = loop_ai_http_timeout_ms();
+    if (ctx->limits.timeout_ms > 0) {
+        int limit_ms = (ctx->limits.timeout_ms > INT_MAX) ? INT_MAX : (int)ctx->limits.timeout_ms;
+        if (base_timeout <= 0 || limit_ms < base_timeout) {
+            base_timeout = limit_ms;
+        }
+    }
+    env->http_timeout_ms = base_timeout;
 
     return status;
 }

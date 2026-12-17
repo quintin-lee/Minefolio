@@ -121,6 +121,43 @@ loop_execute_budget_wrap(csilk_db_pool_t*              pool,
     return success;
 }
 
+static bool
+is_timeout_error_msg(const char* emsg)
+{
+    if (!emsg || !emsg[0]) {
+        return false;
+    }
+    return strstr(emsg, "CURL error (28)") != NULL ||
+           strstr(emsg, "Timeout was reached") != NULL ||
+           strstr(emsg, "Timeout") != NULL ||
+           strstr(emsg, "timed out") != NULL ||
+           strstr(emsg, "Timed out") != NULL ||
+           strstr(emsg, "HTTP 408") != NULL ||
+           strstr(emsg, "HTTP 504") != NULL ||
+           strstr(emsg, "HTTP 524") != NULL;
+}
+
+static bool
+is_non_retryable_runtime_error(const char* emsg)
+{
+    if (!emsg || !emsg[0]) {
+        return false;
+    }
+    static const char* const k_tokens[] = {
+        "400",          "401",      "403",       "404",       "408",
+        "429",          "502",      "503",       "504",       "524",
+        "CURL error",   "Timeout",  "timed out", "Network",   "TLS",
+        "Auth",         "RateLimit","Quota",     "Cancelled", "InvalidArgument",
+        "Unsupported",  "Protocol", "SSRF",
+    };
+    for (size_t i = 0; i < sizeof(k_tokens) / sizeof(k_tokens[0]); i++) {
+        if (strstr(emsg, k_tokens[i]) != NULL) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* -------------------------------------------------------------------------- */
 /* 主 Agent 循环                                                                */
 /* -------------------------------------------------------------------------- */
@@ -210,13 +247,11 @@ ai_runtime_execute_stream(csilk_db_pool_t*              pool,
         csilk_ai_chat_response_t ai_res = {0};
         int                      rc = csilk_ai_chat(env.ai_inst, &req, &ai_res);
 
-        /* Runtime 层兜底重试：仅当本轮尚未向客户端流出正文时生效 */
+        /* Runtime 层兜底重试：仅当本轮尚未向客户端流出正文且错误非 cmodel/HTTP 不可重试类时生效 */
         for (int attempt = 0; rc != 0 && attempt < 2; attempt++) {
             const char* emsg =
                 (ai_res.error_message && ai_res.error_message[0]) ? ai_res.error_message : "";
-            if (bridge.accumulated_len > 0 || strstr(emsg, "400") || strstr(emsg, "401") ||
-                strstr(emsg, "403") || strstr(emsg, "404") || strstr(emsg, "CURL error") ||
-                strstr(emsg, "429") || strstr(emsg, "502") || strstr(emsg, "503") ||
+            if (bridge.accumulated_len > 0 || is_non_retryable_runtime_error(emsg) ||
                 (ctx->cancel_token && *(ctx->cancel_token))) {
                 break;
             }
@@ -258,8 +293,7 @@ ai_runtime_execute_stream(csilk_db_pool_t*              pool,
             const char* emsg = (ai_res.error_message && ai_res.error_message[0])
                                    ? ai_res.error_message
                                    : "AI model invocation error";
-            int         timed_out = (strstr(emsg, "CURL error (28)") != NULL) ||
-                                    (strstr(emsg, "Timeout was reached") != NULL);
+            int         timed_out = is_timeout_error_msg(emsg);
             ai_runtime_status_set(&status,
                                   timed_out ? AI_RUNTIME_ERR_TIMEOUT : AI_RUNTIME_ERR_MODEL,
                                   timed_out ? "AI model request timed out"
