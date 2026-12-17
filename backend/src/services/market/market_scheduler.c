@@ -254,8 +254,6 @@ scheduler_loop(void* arg)
 
     time_t last_sync_time = 0;
     time_t last_nightly_time = 0;
-    int    last_dca_check_day = -1;
-    int    last_news_check_day = -1;
     int    last_notif_purge_day = -1;
     time_t last_indices_sync = 0;
     time_t last_fx_sync = 0;
@@ -268,23 +266,6 @@ scheduler_loop(void* arg)
 
         bool should_sync = false;
 
-        /* Check DCA plans once per day */
-        if (g_pool && tm_now.tm_yday != last_dca_check_day) {
-            last_dca_check_day = tm_now.tm_yday;
-            bool stopped = false;
-            if (scheduler_is_builtin_enabled_unlocked("dca_plan_trigger", &stopped)) {
-                csilk_db_pool_t* pool = g_pool;
-                pthread_mutex_unlock(&g_sched_mutex);
-                check_and_trigger_dca_plans(pool, &tm_now);
-                pthread_mutex_lock(&g_sched_mutex);
-                if (!g_sched_running) {
-                    break;
-                }
-            } else if (stopped) {
-                break;
-            }
-        }
-
         /* 每日自动清理过期站内消息（已读超 30 天 / 未读超 90 天） */
         if (g_pool && tm_now.tm_yday != last_notif_purge_day) {
             last_notif_purge_day = tm_now.tm_yday;
@@ -293,24 +274,6 @@ scheduler_loop(void* arg)
             notification_usecase_purge_expired(pool, 30, 90);
             pthread_mutex_lock(&g_sched_mutex);
             if (!g_sched_running) {
-                break;
-            }
-        }
-
-        /* AI 每日金融资讯分析（每个 tm_yday 触发一次，约在 08:00 后执行） */
-        if (g_pool && tm_now.tm_yday != last_news_check_day && tm_now.tm_hour >= 8) {
-            last_news_check_day = tm_now.tm_yday;
-            bool stopped = false;
-            if (scheduler_is_builtin_enabled_unlocked("ai_news_digest", &stopped)) {
-                csilk_db_pool_t* pool = g_pool;
-                pthread_mutex_unlock(&g_sched_mutex);
-                CSILK_LOG_I("Scheduler: triggering daily AI news analysis");
-                ai_news_scheduler_tick(pool);
-                pthread_mutex_lock(&g_sched_mutex);
-                if (!g_sched_running) {
-                    break;
-                }
-            } else if (stopped) {
                 break;
             }
         }
