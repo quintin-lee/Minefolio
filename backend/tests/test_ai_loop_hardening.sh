@@ -12,8 +12,9 @@
 #   3. provider dies mid-stream (mock killed) → typed MODEL error (1001), no
 #      done event, and only the partial text the client had seen is persisted;
 #   4. upstream stalls (accepts the request, never responds) → the HTTP timeout
-#      bounds the block: error(1004), no done, csilk retried twice, and the
-#      overall request finishes in seconds instead of hanging forever.
+#      bounds the block: error(1004), no done, no runtime retry amplification
+#      on post-send timeout (1 upstream attempt), and the overall request
+#      finishes in seconds instead of hanging forever.
 #
 # Harness mirrors tests/test_ai_tool_call.sh: real backend + mock OpenAI server.
 set -euo pipefail
@@ -274,7 +275,7 @@ check "timeout: error event received"         "1" "$(grep -c 'event: error' "$SS
 check "timeout: error carries timeout code"   "1" "$([ "$(grep -c '"code":1004' "$SSE4")" -ge 1 ] && echo 1 || echo 0)"
 check "timeout: no done event"                "0" "$(grep -c 'event: done' "$SSE4")"
 check "timeout: bounded under 45s"            "1" "$([ "${T4_ELAPSED:-99}" -lt 45 ] && echo 1 || echo 0)"
-check "timeout: csilk retried upstream twice" "3" "$(grep -c 'mode=hang' "$MOCK_LOG")"
+check "timeout: no retry amplification on stalled upstream" "1" "$(grep -c 'mode=hang' "$MOCK_LOG")"
 
 echo "=== Scenario 5: confirmation enforcement ==="
 # 场景 5a：mock LLM 发 confirm_proposed_expense（伪造令牌）→ 不落账 + error 结果
