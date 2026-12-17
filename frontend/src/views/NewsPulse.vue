@@ -121,7 +121,17 @@
               <el-skeleton :rows="3" animated />
             </div>
             <div v-else-if="report.status === 'error'" class="report-error">
-              {{ report.error_msg || t('viewsAi.newsPulse.errorFallback') }}
+              <span>{{ report.error_msg || t('viewsAi.newsPulse.errorFallback') }}</span>
+              <el-button
+                text
+                type="primary"
+                size="small"
+                class="retry-report-btn"
+                :loading="triggering"
+                :disabled="!isOnline || triggering"
+                @click.stop="handleTrigger"
+                >{{ t('viewsAi.newsPulse.retryBtn') }}</el-button
+              >
             </div>
             <div v-else class="report-expand-hint">{{ t('viewsAi.newsPulse.expandHint') }}</div>
           </div>
@@ -265,14 +275,19 @@ async function expandReport(report: AiNewsReport) {
     ) {
       report.analysis = body
     }
-  } catch {
+  } catch (err: unknown) {
     if (
       !isUnmounted &&
       seq === expandSeq &&
       expandedId.value === report.id &&
       currentLedgerKey() === reqLedgerKey
     ) {
+      expandedId.value = -1
       report.analysis = ''
+      const e = err as { response?: { data?: { message?: string } }; message?: string }
+      ElMessage.error(
+        e?.response?.data?.message || e?.message || t('viewsAi.newsPulse.detailLoadFailed'),
+      )
     }
   } finally {
     if (!isUnmounted && seq === expandSeq) {
@@ -339,6 +354,11 @@ async function loadReports() {
     if (isUnmounted || reqId !== loadReqSeq) return
     reports.value = res.list
     total.value = typeof res.total === 'number' ? res.total : res.list.length
+    if (reports.value.some((r) => r.status === 'pending')) {
+      startPolling()
+    } else if (currentPage.value === 1) {
+      stopPolling()
+    }
   } catch (err: unknown) {
     if (isUnmounted || reqId !== loadReqSeq) return
     const e = err as { response?: { data?: { message?: string } }; message?: string }
@@ -361,6 +381,7 @@ async function handleTrigger() {
   try {
     await triggerNewsAnalysis()
     if (isUnmounted) return
+    currentPage.value = 1
     ElMessage.success(t('viewsAi.newsPulse.triggeredSuccess'))
     startPolling()
     /* 刷新首屏 (最新一条 pending -> 完成后转为 done) */
@@ -438,6 +459,7 @@ async function handleDelete(report: AiNewsReport) {
 function startPolling() {
   if (pollTimer) return
   let pollCount = 0
+  let consecutiveErrors = 0
   let pollInFlight = false
   /* 绑定触发时的账本键: 轮询窗口内切账本后旧账本的生成结果不再提示 (防竞态) */
   const triggerLedgerKey = currentLedgerKey()
@@ -448,35 +470,47 @@ function startPolling() {
     }
     if (pollInFlight) return
     pollCount++
-    if (pollCount > 30) {
+    if (pollCount > 60) {
       stopPolling()
+      void loadReports()
+      ElMessage.warning(t('viewsAi.newsPulse.pollTimeout'))
       return
     }
     pollInFlight = true
     try {
       /* 轻量轮询: page_size=1 只探顶部一条, 不拉全量正文 */
       const res = await listNewsReports(1, 1)
+      consecutiveErrors = 0
       if (isUnmounted || currentLedgerKey() !== triggerLedgerKey) {
         stopPolling()
         return
       }
-      if (res.list.length > 0 && res.list[0] && res.list[0].status !== 'pending') {
+      if (res.list.length === 0) {
+        stopPolling()
+        return
+      }
+      const top = res.list[0]
+      if (top && top.status !== 'pending') {
         stopPolling()
         await loadReports()
         if (!isUnmounted) {
-          if (res.list[0].status === 'done') {
+          if (top.status === 'done') {
             ElMessage.success(t('viewsAi.newsPulse.generatedReady'))
           } else {
-            ElMessage.error(t('viewsAi.newsPulse.generatedFailed'))
+            ElMessage.error(top.error_msg || t('viewsAi.newsPulse.generatedFailed'))
           }
         }
       }
     } catch {
-      // silent
+      consecutiveErrors++
+      if (consecutiveErrors >= 5) {
+        stopPolling()
+        if (!isUnmounted) ElMessage.warning(t('viewsAi.newsPulse.pollTimeout'))
+      }
     } finally {
       pollInFlight = false
     }
-  }, 5000)
+  }, 3000)
 }
 
 function stopPolling() {
@@ -707,6 +741,10 @@ onUnmounted(() => {
 
 .report-error {
   margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 13px;
   color: var(--el-color-danger);
 }

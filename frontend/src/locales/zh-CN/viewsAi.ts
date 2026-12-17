@@ -151,6 +151,9 @@ export const zhCNViewsAi = {
       deleteFailed: '删除报告失败',
       generatedReady: 'AI 分析报告已生成完毕',
       generatedFailed: 'AI 分析报告生成失败',
+      retryBtn: '重试生成',
+      detailLoadFailed: '加载报告正文失败，请重试',
+      pollTimeout: '报告生成等待超时，请点击「刷新」查看结果或重试',
     },
     skills: {
       subtitle:

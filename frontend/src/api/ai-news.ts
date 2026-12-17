@@ -16,7 +16,8 @@ function buildNewsRequestConfig(
     params: Record<string, number>
     headers?: Record<string, string>
     signal?: AbortSignal
-  } = { params }
+    timeout: number
+  } = { params, timeout: 20000 }
   if (ledgerId && ledgerId > 0) {
     params.ledger_id = ledgerId
     config.headers = { 'X-Ledger-Id': String(ledgerId) }

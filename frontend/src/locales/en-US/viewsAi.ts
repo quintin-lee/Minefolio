@@ -154,6 +154,9 @@ export const enUSViewsAi = {
       deleteFailed: 'Failed to delete report',
       generatedReady: 'AI analysis report is ready',
       generatedFailed: 'AI analysis report generation failed',
+      retryBtn: 'Retry',
+      detailLoadFailed: 'Failed to load report details, please retry',
+      pollTimeout: 'Report generation timed out while waiting; click Refresh or retry',
     },
     skills: {
       subtitle:
