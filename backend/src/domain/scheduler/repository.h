@@ -92,3 +92,5 @@ int mf_scheduler_repo_log_update_notif(void*       pool,
                                        int64_t     log_id,
                                        const char* notif_status,
                                        const char* error_msg);
+int mf_scheduler_log_retention_days(void);
+int mf_scheduler_repo_log_prune(void* pool, int retention_days);

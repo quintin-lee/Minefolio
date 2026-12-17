@@ -1,5 +1,10 @@
 #pragma once
 
+#include <stdatomic.h>
+
+#define SCHEDULER_LOG_PRUNE_INTERVAL_SEC 3600
+static _Atomic int64_t s_last_log_prune_ts = 0;
+
 static void
 get_today_start_str(char* buf, size_t len)
 {
@@ -26,9 +31,28 @@ scheduler_engine_enqueue_hook(void* pool, const scheduler_push_enqueue_args_t* a
 }
 
 int
+scheduler_usecase_prune_old_logs(void* pool)
+{
+    if (!pool) {
+        return -1;
+    }
+    int64_t now = (int64_t)time(NULL);
+    int64_t prev = atomic_load_explicit(&s_last_log_prune_ts, memory_order_acquire);
+    if (prev > 0 && (now - prev) < SCHEDULER_LOG_PRUNE_INTERVAL_SEC) {
+        return 0;
+    }
+    if (!atomic_compare_exchange_strong_explicit(
+            &s_last_log_prune_ts, &prev, now, memory_order_acq_rel, memory_order_acquire)) {
+        return 0;
+    }
+    return mf_scheduler_repo_log_prune(pool, 0);
+}
+
+int
 scheduler_engine_expire_stale_hook(void* pool)
 {
     (void)sync_usecase_prune_tombstones(pool);
+    (void)scheduler_usecase_prune_old_logs(pool);
     return im_push_usecase_expire_stale(pool);
 }
 

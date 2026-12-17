@@ -1,6 +1,7 @@
 #include "infrastructure/repositories/scheduler_repo_impl.h"
 #include "common/db.h"
 #include "common/sql_builder.h"
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -208,6 +209,49 @@ mf_scheduler_repo_log_update_notif(void*       pool,
         (csilk_db_pool_t*)pool,
         "UPDATE job_run_logs SET notification_status = ?, error_message = ? WHERE id = ?",
         (const char*[]){notif_status, error_msg ? error_msg : "", lid, NULL});
+}
+
+int
+mf_scheduler_log_retention_days(void)
+{
+    const char* env_v = getenv("MINEFOLIO_SCHEDULER_LOG_RETENTION_DAYS");
+    if (!env_v || !env_v[0]) {
+        return 30;
+    }
+    errno = 0;
+    char* endp = NULL;
+    long  parsed = strtol(env_v, &endp, 10);
+    if (endp == env_v || *endp != '\0' || parsed <= 0) {
+        return 30;
+    }
+    if (errno == ERANGE || parsed > 3650) {
+        return 3650;
+    }
+    return (int)parsed;
+}
+
+int
+mf_scheduler_repo_log_prune(void* pool, int retention_days)
+{
+    if (!pool) {
+        return -1;
+    }
+    int days = (retention_days > 0) ? retention_days : mf_scheduler_log_retention_days();
+    if (days > 3650) {
+        days = 3650;
+    }
+
+    time_t    cutoff_t = time(NULL) - (time_t)days * 86400;
+    struct tm cutoff_tm;
+    gmtime_r(&cutoff_t, &cutoff_tm);
+    char cutoff[32];
+    strftime(cutoff, sizeof(cutoff), "%Y-%m-%d %H:%M:%S", &cutoff_tm);
+
+    const char* sql =
+        db_is_postgres() ? "DELETE FROM job_run_logs WHERE started_at < CAST(? AS TIMESTAMP)"
+                         : "DELETE FROM job_run_logs WHERE started_at < ?";
+
+    return csilk_db_exec_param((csilk_db_pool_t*)pool, sql, (const char*[]){cutoff, NULL});
 }
 
 csilk_json_t*

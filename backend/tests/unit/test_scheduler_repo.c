@@ -7,6 +7,7 @@
 #include "csilk/csilk.h"
 #include "csilk/drivers/db.h"
 #include "csilk/drivers/db/migration.h"
+#include "application/scheduler/usecases.h"
 #include "common/db.h"
 #include "infrastructure/repositories/scheduler_repo_impl.h"
 
@@ -218,6 +219,82 @@ main(void)
     assert(strcmp(csilk_json_get_string(l0, "status"), "success") == 0);
     assert(strcmp(csilk_json_get_string(l0, "output_summary"), "Brief generated OK") == 0);
     assert(strcmp(csilk_json_get_string(l0, "notification_status"), "sent") == 0);
+    csilk_json_free(logs);
+
+    /* 9b. Test Job Run Log Retention Prune */
+    assert(mf_scheduler_repo_log_prune(NULL, 30) == -1);
+    assert(scheduler_usecase_prune_old_logs(NULL) == -1);
+
+    unsetenv("MINEFOLIO_SCHEDULER_LOG_RETENTION_DAYS");
+    assert(mf_scheduler_log_retention_days() == 30);
+    setenv("MINEFOLIO_SCHEDULER_LOG_RETENTION_DAYS", "14", 1);
+    assert(mf_scheduler_log_retention_days() == 14);
+    setenv("MINEFOLIO_SCHEDULER_LOG_RETENTION_DAYS", "0", 1);
+    assert(mf_scheduler_log_retention_days() == 30);
+    setenv("MINEFOLIO_SCHEDULER_LOG_RETENTION_DAYS", "abc", 1);
+    assert(mf_scheduler_log_retention_days() == 30);
+    setenv("MINEFOLIO_SCHEDULER_LOG_RETENTION_DAYS", "14abc", 1);
+    assert(mf_scheduler_log_retention_days() == 30);
+    setenv("MINEFOLIO_SCHEDULER_LOG_RETENTION_DAYS", "99999", 1);
+    assert(mf_scheduler_log_retention_days() == 3650);
+    unsetenv("MINEFOLIO_SCHEDULER_LOG_RETENTION_DAYS");
+
+    int64_t old_log_id = mf_scheduler_repo_log_create(pool, job_id, 1, "cron_tick");
+    int64_t recent_log_id = mf_scheduler_repo_log_create(pool, job_id, 1, "cron_tick");
+    assert(old_log_id > 0 && recent_log_id > 0);
+    char old_lid_s[32], recent_lid_s[32];
+    snprintf(old_lid_s, sizeof(old_lid_s), "%lld", (long long)old_log_id);
+    snprintf(recent_lid_s, sizeof(recent_lid_s), "%lld", (long long)recent_log_id);
+    assert(csilk_db_exec_param(
+               pool,
+               "UPDATE job_run_logs SET started_at = datetime('now', '-31 days') WHERE id = ?",
+               (const char*[]){old_lid_s, NULL}) == 0);
+    assert(csilk_db_exec_param(
+               pool,
+               "UPDATE job_run_logs SET started_at = datetime('now', '-5 days') WHERE id = ?",
+               (const char*[]){recent_lid_s, NULL}) == 0);
+
+    logs = mf_scheduler_repo_log_list(pool, 1, false, job_id, 1, 10, &log_total);
+    assert(logs != NULL && log_total == 3);
+    csilk_json_free(logs);
+
+    assert(mf_scheduler_repo_log_prune(pool, 30) == 0);
+    logs = mf_scheduler_repo_log_list(pool, 1, false, job_id, 1, 10, &log_total);
+    assert(logs != NULL && log_total == 2);
+    csilk_json_free(logs);
+
+    int64_t stale_log_id = mf_scheduler_repo_log_create(pool, job_id, 1, "cron_tick");
+    assert(stale_log_id > 0);
+    char stale_lid_s[32];
+    snprintf(stale_lid_s, sizeof(stale_lid_s), "%lld", (long long)stale_log_id);
+    assert(csilk_db_exec_param(
+               pool,
+               "UPDATE job_run_logs SET started_at = datetime('now', '-45 days') WHERE id = ?",
+               (const char*[]){stale_lid_s, NULL}) == 0);
+
+    assert(scheduler_usecase_prune_old_logs(pool) == 0);
+    logs = mf_scheduler_repo_log_list(pool, 1, false, job_id, 1, 10, &log_total);
+    assert(logs != NULL && log_total == 2);
+    csilk_json_free(logs);
+
+    int64_t throttled_log_id = mf_scheduler_repo_log_create(pool, job_id, 1, "cron_tick");
+    assert(throttled_log_id > 0);
+    char throttled_lid_s[32];
+    snprintf(throttled_lid_s, sizeof(throttled_lid_s), "%lld", (long long)throttled_log_id);
+    assert(csilk_db_exec_param(
+               pool,
+               "UPDATE job_run_logs SET started_at = datetime('now', '-45 days') WHERE id = ?",
+               (const char*[]){throttled_lid_s, NULL}) == 0);
+
+    /* Second call within 3600s window must be throttled */
+    assert(scheduler_usecase_prune_old_logs(pool) == 0);
+    logs = mf_scheduler_repo_log_list(pool, 1, false, job_id, 1, 10, &log_total);
+    assert(logs != NULL && log_total == 3);
+    csilk_json_free(logs);
+
+    assert(mf_scheduler_repo_log_prune(pool, 30) == 0);
+    logs = mf_scheduler_repo_log_list(pool, 1, false, job_id, 1, 10, &log_total);
+    assert(logs != NULL && log_total == 2);
     csilk_json_free(logs);
 
     /* 10. Test Job Delete */

@@ -53,6 +53,8 @@ int scheduler_usecase_save_channel(void* pool, int64_t user_id, const channel_sa
 
 int scheduler_usecase_seed_builtin_jobs(void* pool);
 
+int scheduler_usecase_prune_old_logs(void* pool);
+
 int scheduler_usecase_test_channel(void* pool, int64_t user_id, char* err_buf, size_t err_len);
 
 int scheduler_usecase_test_channel_cancellable(void*   pool,
