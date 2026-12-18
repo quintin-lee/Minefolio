@@ -175,4 +175,90 @@ describe('crypto RSA utility', () => {
       vi.useRealTimers()
     }
   })
+
+  it('prevents stale in-flight fetch from overwriting cache or clearing promise after concurrent forceRefresh', async () => {
+    let resolveSlow!: (v: unknown) => void
+    let resolveFast!: (v: unknown) => void
+    const slowPromise = new Promise((r) => {
+      resolveSlow = r
+    })
+    const fastPromise = new Promise((r) => {
+      resolveFast = r
+    })
+
+    global.fetch = vi.fn().mockReturnValueOnce(slowPromise).mockReturnValueOnce(fastPromise) as any
+
+    const firstReq = getServerCryptoMeta()
+    const refreshReq = getServerCryptoMeta({ forceRefresh: true })
+    // 第三个并发调用应复用第二次 forceRefresh 的 promise，不触发第三次 fetch
+    const joinedReq = getServerCryptoMeta()
+    expect(global.fetch).toHaveBeenCalledTimes(2)
+
+    // 旧的 in-flight 请求先返回 old-kid，此时不得覆盖缓存或清空第二次的 metaPromise
+    resolveSlow({
+      ok: true,
+      json: async () => ({
+        code: 0,
+        data: { public_key: mockJwk, kid: 'old-kid', enc_mode: 'required' },
+      }),
+    })
+    const firstMeta = await firstReq
+    expect(firstMeta?.kid).toBe('old-kid')
+
+    // 新的 forceRefresh 返回 new-kid
+    resolveFast({
+      ok: true,
+      json: async () => ({
+        code: 0,
+        data: { public_key: mockJwk, kid: 'new-kid', enc_mode: 'required' },
+      }),
+    })
+    const [refreshedMeta, joinedMeta] = await Promise.all([refreshReq, joinedReq])
+    expect(refreshedMeta?.kid).toBe('new-kid')
+    expect(joinedMeta?.kid).toBe('new-kid')
+
+    // 后续读取缓存必须拿到 new-kid，且不重发请求
+    const cachedAfter = await getServerCryptoMeta()
+    expect(cachedAfter?.kid).toBe('new-kid')
+    expect(global.fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('prevents stale in-flight encryptPassword importKey from populating cache after clearCryptoKeyCache', async () => {
+    let resolveSlowFetch!: (v: unknown) => void
+    let resolveFastFetch!: (v: unknown) => void
+    global.fetch = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((r) => (resolveSlowFetch = r)))
+      .mockImplementationOnce(() => new Promise((r) => (resolveFastFetch = r))) as any
+
+    const oldJwk = { kty: 'RSA', n: 'oldN', e: 'AQAB' }
+    const newJwk = { kty: 'RSA', n: 'newN', e: 'AQAB' }
+    const oldKeyObj = { id: 'old-key' } as unknown as CryptoKey
+    const newKeyObj = { id: 'new-key' } as unknown as CryptoKey
+    vi.spyOn(crypto.subtle, 'importKey').mockImplementation(async (_fmt, keyData) => {
+      const n = (keyData as { n?: string }).n
+      return n === 'newN' ? newKeyObj : oldKeyObj
+    })
+
+    const p1 = encryptPassword('secret-1')
+    clearCryptoKeyCache()
+    const p2 = encryptPassword('secret-2')
+
+    resolveFastFetch({
+      ok: true,
+      json: async () => ({ code: 0, data: { public_key: newJwk, kid: 'k-new' } }),
+    })
+    await p2
+
+    resolveSlowFetch({
+      ok: true,
+      json: async () => ({ code: 0, data: { public_key: oldJwk, kid: 'k-old' } }),
+    })
+    await p1
+
+    await encryptPassword('secret-3')
+    // 第三次加密必须命中第二次导入的 newKeyObj，而不是被 p1 晚归写回的 oldKeyObj
+    const encCalls = vi.mocked(crypto.subtle.encrypt).mock.calls
+    expect(encCalls[encCalls.length - 1]?.[1]).toBe(newKeyObj)
+  })
 })

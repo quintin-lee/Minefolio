@@ -40,6 +40,7 @@ onServerUrlChange(() => {
   clearCryptoKeyCache()
 })
 
+let cacheGeneration = 0
 let cachedMeta: ServerCryptoMeta | null = null
 let metaPromise: Promise<ServerCryptoMeta> | null = null
 let cachedCryptoKey: CryptoKey | null = null
@@ -51,6 +52,7 @@ let fallbackKeyPromise: Promise<RsaPublicParams> | null = null
  * 清除 RSA 公钥及加密协商缓存（在密钥轮换、401/1010/1011 重试或重新初始化时调用）
  */
 export function clearCryptoKeyCache(): void {
+  cacheGeneration += 1
   cachedMeta = null
   metaPromise = null
   cachedCryptoKey = null
@@ -87,7 +89,11 @@ async function fetchServerCryptoMeta(): Promise<ServerCryptoMeta> {
     return metaPromise
   }
 
-  metaPromise = (async () => {
+  const gen = cacheGeneration
+  let settled = false
+  let pending: Promise<ServerCryptoMeta> | null = null
+
+  pending = (async () => {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), PUBLIC_KEY_FETCH_TIMEOUT_MS)
     try {
@@ -112,15 +118,23 @@ async function fetchServerCryptoMeta(): Promise<ServerCryptoMeta> {
         alg,
         clockOffsetSec,
       }
-      cachedMeta = meta
+      if (gen === cacheGeneration && (metaPromise === null || metaPromise === pending)) {
+        cachedMeta = meta
+      }
       return meta
     } finally {
+      settled = true
       clearTimeout(timer)
-      metaPromise = null
+      if (metaPromise === pending) {
+        metaPromise = null
+      }
     }
   })()
 
-  return metaPromise
+  if (!settled && gen === cacheGeneration) {
+    metaPromise = pending
+  }
+  return pending
 }
 
 /**
@@ -147,7 +161,11 @@ async function getCryptoKey(subtle: SubtleCrypto, providedJwk?: RsaJwk): Promise
     return keyPromise
   }
 
-  keyPromise = (async () => {
+  const gen = cacheGeneration
+  let settled = false
+  let pending: Promise<CryptoKey> | null = null
+
+  pending = (async () => {
     try {
       const jwk = providedJwk ?? (await fetchServerCryptoMeta()).jwk
       const key = await subtle.importKey(
@@ -161,14 +179,22 @@ async function getCryptoKey(subtle: SubtleCrypto, providedJwk?: RsaJwk): Promise
         false,
         ['encrypt'],
       )
-      cachedCryptoKey = key
+      if (gen === cacheGeneration && (keyPromise === null || keyPromise === pending)) {
+        cachedCryptoKey = key
+      }
       return key
     } finally {
-      keyPromise = null
+      settled = true
+      if (keyPromise === pending) {
+        keyPromise = null
+      }
     }
   })()
 
-  return keyPromise
+  if (!settled && gen === cacheGeneration) {
+    keyPromise = pending
+  }
+  return pending
 }
 
 async function getFallbackKey(providedJwk?: RsaJwk): Promise<RsaPublicParams> {
@@ -179,18 +205,33 @@ async function getFallbackKey(providedJwk?: RsaJwk): Promise<RsaPublicParams> {
     return fallbackKeyPromise
   }
 
-  fallbackKeyPromise = (async () => {
+  const gen = cacheGeneration
+  let settled = false
+  let pending: Promise<RsaPublicParams> | null = null
+
+  pending = (async () => {
     try {
       const jwk = providedJwk ?? (await fetchServerCryptoMeta()).jwk
       const params = parseRsaJwk(jwk)
-      cachedFallbackKey = params
+      if (
+        gen === cacheGeneration &&
+        (fallbackKeyPromise === null || fallbackKeyPromise === pending)
+      ) {
+        cachedFallbackKey = params
+      }
       return params
     } finally {
-      fallbackKeyPromise = null
+      settled = true
+      if (fallbackKeyPromise === pending) {
+        fallbackKeyPromise = null
+      }
     }
   })()
 
-  return fallbackKeyPromise
+  if (!settled && gen === cacheGeneration) {
+    fallbackKeyPromise = pending
+  }
+  return pending
 }
 
 async function encryptRsaBytes(bytes: Uint8Array, providedJwk?: RsaJwk): Promise<string> {

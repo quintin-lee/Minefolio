@@ -222,10 +222,36 @@ describe('http utils', () => {
   })
 
   describe('isNetworkError', () => {
-    it('returns true for network errors without response and false for HTTP responses or call TypeErrors', () => {
+    it('returns true only for explicit transport-layer errors and false for cancelled/crypto/JSON/local errors', () => {
       expect(isNetworkError(new Error('Network Error'))).toBe(true)
+      expect(isNetworkError(new TypeError('Failed to fetch'))).toBe(true)
+      expect(isNetworkError(new TypeError('Load failed'))).toBe(true)
+      expect(isNetworkError({ code: 'ERR_NETWORK', message: 'net err' })).toBe(true)
+      expect(isNetworkError({ code: 'ECONNABORTED', message: 'timeout of 10000ms exceeded' })).toBe(
+        true,
+      )
+      expect(isNetworkError({ code: 'ETIMEDOUT', message: 'connect ETIMEDOUT' })).toBe(true)
+      expect(isNetworkError({ isAxiosError: true, request: {}, message: 'socket down' })).toBe(true)
+
       expect(isNetworkError({ response: { status: 500 } })).toBe(false)
+      expect(isNetworkError(Object.assign(new Error('canceled'), { code: 'ERR_CANCELED' }))).toBe(
+        false,
+      )
+      expect(isNetworkError(Object.assign(new Error('Aborted'), { name: 'AbortError' }))).toBe(
+        false,
+      )
+      expect(isNetworkError(Object.assign(new Error('canceled'), { name: 'CanceledError' }))).toBe(
+        false,
+      )
+      expect(isNetworkError(new SyntaxError('Unexpected token in JSON'))).toBe(false)
+      expect(
+        isNetworkError(Object.assign(new Error('decrypt err'), { name: 'OperationError' })),
+      ).toBe(false)
+      expect(
+        isNetworkError(Object.assign(new Error('WebCrypto err'), { crypto_failed: true })),
+      ).toBe(false)
       expect(isNetworkError(new TypeError('foo is not a function'))).toBe(false)
+      expect(isNetworkError(new Error('arbitrary local invariant error'))).toBe(false)
       expect(isNetworkError(null)).toBe(false)
     })
   })

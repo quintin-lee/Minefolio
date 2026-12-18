@@ -60,17 +60,98 @@ export function isMobileMode(): boolean {
   return mobileMode
 }
 
+const NETWORK_ERROR_CODES = new Set([
+  'ERR_NETWORK',
+  'ECONNABORTED',
+  'ETIMEDOUT',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'ERR_INTERNET_DISCONNECTED',
+  'ERR_NAME_NOT_RESOLVED',
+  'ERR_CONNECTION_REFUSED',
+  'ERR_CONNECTION_RESET',
+  'ERR_CONNECTION_TIMED_OUT',
+  'ERR_TIMED_OUT',
+])
+
+const NON_NETWORK_ERROR_NAMES = new Set([
+  'AbortError',
+  'CanceledError',
+  'SyntaxError',
+  'ReferenceError',
+  'RangeError',
+  'URIError',
+  'EvalError',
+  'OperationError',
+  'InvalidAccessError',
+  'DataError',
+  'NotSupportedError',
+  'QuotaExceededError',
+])
+
+const NETWORK_MESSAGE_RE =
+  /^(?:network error|failed to fetch|load failed|fetch failed|network request failed)$/i
+const NETWORK_DETAIL_RE =
+  /^networkerror\b|^timeout of \d+ms exceeded|network unreachable|connection refused|connection reset|socket hang up|internet connection appears to be offline/i
+
 /**
- * 判断错误是否为无服务端响应的纯网络/超时故障（排除已有 HTTP response 及代码调用 TypeError）
+ * 严格判定错误是否为无服务端响应的传输层网络/超时故障：
+ * 排除取消请求 (AbortError / CanceledError / ERR_CANCELED)、HTTP 响应错误、加密/JSON/本地代码逻辑错误。
  */
 export function isNetworkError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false
-  const e = err as { response?: unknown; message?: unknown }
+  if (axios.isCancel(err)) return false
+
+  const e = err as {
+    response?: unknown
+    request?: unknown
+    isAxiosError?: unknown
+    code?: unknown
+    name?: unknown
+    message?: unknown
+    crypto_failed?: unknown
+  }
   if (e.response !== undefined && e.response !== null) return false
-  if (err instanceof TypeError && String(e.message || '').includes('is not a function')) {
+  if (e.crypto_failed === true) return false
+
+  const code = typeof e.code === 'string' ? e.code : ''
+  const name = typeof e.name === 'string' ? e.name : ''
+  if (code === 'ERR_CANCELED' || code === 'ABORT_ERR') return false
+  if (NON_NETWORK_ERROR_NAMES.has(name)) return false
+  if (
+    err instanceof SyntaxError ||
+    err instanceof ReferenceError ||
+    err instanceof RangeError ||
+    err instanceof URIError ||
+    err instanceof EvalError ||
+    err instanceof TypeError
+  ) {
+    // Safari / Firefox / Chrome 在 fetch 断网时常抛出无 response 的 TypeError("Failed to fetch" / "Load failed")
+    const typeMsg = typeof e.message === 'string' ? e.message.trim() : ''
+    if (
+      err instanceof TypeError &&
+      (NETWORK_MESSAGE_RE.test(typeMsg) || NETWORK_DETAIL_RE.test(typeMsg))
+    ) {
+      return true
+    }
     return false
   }
-  return true
+
+  if (code && NETWORK_ERROR_CODES.has(code)) {
+    return true
+  }
+  const msg = typeof e.message === 'string' ? e.message.trim() : ''
+  if (NETWORK_MESSAGE_RE.test(msg) || NETWORK_DETAIL_RE.test(msg)) {
+    return true
+  }
+  if (e.isAxiosError === true && Boolean(e.request) && !code) {
+    return true
+  }
+  return false
 }
 
 /**
@@ -307,7 +388,12 @@ function createHttp(): AxiosInstance {
         } else if (err?.code !== 'ERR_CANCELED') {
           showDebouncedError(resolveApiErrorMessage(err.response.data, err.response.status))
         }
-      } else if (!mobileMode && err?.code !== 'ERR_CANCELED') {
+      } else if (
+        !mobileMode &&
+        err?.code !== 'ERR_CANCELED' &&
+        err?.name !== 'AbortError' &&
+        err?.name !== 'CanceledError'
+      ) {
         showDebouncedError(i18n.global.t('errors.networkError'))
       }
       return Promise.reject(err)
