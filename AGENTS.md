@@ -8,6 +8,7 @@ Only read the guide matching the area you are modifying:
 
 | When touching | Read |
 |---|---|
+| Locating modules / entry points | [`docs/CODE_MAP.md`](docs/CODE_MAP.md) (compact `<80`-line repo entry index) |
 | `backend/**` | [`backend/AGENTS.md`](backend/AGENTS.md) |
 | `frontend/**` | [`frontend/AGENTS.md`](frontend/AGENTS.md) |
 | `deps/csilk/**` | [`deps/csilk/AGENTS.md`](deps/csilk/AGENTS.md) (**never read otherwise**) |
