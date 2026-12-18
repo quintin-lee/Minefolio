@@ -552,6 +552,19 @@ int main(void) {
     assert(rc != 0 && res.code == 1001);
     printf("PASS: test_oauth_callback_rejects_expired_state\n");
 
+    /* 3.0c provider mismatch state MUST fail with 1001 */
+    issue_provider_params(
+        pool, "github", state_buf, sizeof(state_buf), chal_buf, sizeof(chal_buf), NULL, 0);
+    oauth_callback_cmd_t mismatch_state_cmd = {
+        .provider = "oidc",
+        .code = "mock_code_user99",
+        .state = state_buf,
+    };
+    memset(&res, 0, sizeof(res));
+    rc = auth_usecase_oauth_callback(pool, &mismatch_state_cmd, &out_data, &res);
+    assert(rc != 0 && res.code == 1001);
+    printf("PASS: test_oauth_callback_rejects_provider_mismatch_state\n");
+
     /* 3.1 失败的 Mock Code（携带有效 state）：必须报错 1002 */
     issue_provider_params(
         pool, "github", state_buf, sizeof(state_buf), chal_buf, sizeof(chal_buf), NULL, 0);

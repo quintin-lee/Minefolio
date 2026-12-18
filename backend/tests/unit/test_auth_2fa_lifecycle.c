@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include "common/mf_totp.h"
 #include "common/mf_totp_crypto.h"
@@ -420,6 +421,11 @@ int main(void) {
         int64_t next_step = ((int64_t)time(NULL) / 30LL) + 1LL;
         assert(mf_auth_repo_totp_consume_step(
                    p2, u1.id, next_step, (next_step + 12LL) * 30LL, (int64_t)time(NULL)) == 0);
+        /* Same (user_id, time_step) duplicate MUST fail; distinct user_id on same step succeeds */
+        assert(mf_auth_repo_totp_consume_step(
+                   p2, u1.id, next_step, (next_step + 12LL) * 30LL, (int64_t)time(NULL)) != 0);
+        assert(mf_auth_repo_totp_consume_step(
+                   p2, u1.id + 1, next_step, (next_step + 12LL) * 30LL, (int64_t)time(NULL)) == 0);
         csilk_json_t* exp_chk = csilk_db_query_param_json(
             p2,
             "SELECT COUNT(*) AS c FROM totp_used_steps WHERE user_id = ? AND time_step = 1",
@@ -430,6 +436,44 @@ int main(void) {
         csilk_db_pool_free(p2);
         unlink(restart_db);
         printf("PASS: test_2fa_aead_and_cross_restart_replay_rejected\n");
+    }
+
+    /* 11. Login for nonexistent user executes dummy bcrypt without leaking user existence */
+    {
+        uint64_t before_dummy = auth_usecase_dummy_bcrypt_count();
+
+        login_user_cmd_t bad_pw_cmd = {
+            .username = "user_2fa_test",
+            .plain_password = "WrongPassword999!",
+        };
+        csilk_json_t*         bad_pw_data = NULL;
+        auth_usecase_result_t bad_pw_res = {0};
+        assert(auth_usecase_login(pool, &bad_pw_cmd, NULL, &bad_pw_data, &bad_pw_res) == -1);
+        assert(bad_pw_res.code == 1001);
+        assert(strcmp(bad_pw_res.message, "用户名或密码错误") == 0);
+        assert(bad_pw_data == NULL);
+        assert(auth_usecase_dummy_bcrypt_count() == before_dummy);
+
+        struct timespec t0, t1;
+        clock_gettime(CLOCK_MONOTONIC, &t0);
+        login_user_cmd_t missing_user_cmd = {
+            .username = "definitely_no_such_user_xyz",
+            .plain_password = "AnyCandidatePassword123!",
+        };
+        csilk_json_t*         missing_data = NULL;
+        auth_usecase_result_t missing_res = {0};
+        assert(auth_usecase_login(pool, &missing_user_cmd, NULL, &missing_data, &missing_res) == -1);
+        clock_gettime(CLOCK_MONOTONIC, &t1);
+
+        int64_t elapsed_ms =
+            (t1.tv_sec - t0.tv_sec) * 1000LL + (t1.tv_nsec - t0.tv_nsec) / 1000000LL;
+        assert(missing_res.code == 1001);
+        assert(strcmp(missing_res.message, "用户名或密码错误") == 0);
+        assert(missing_data == NULL);
+        assert(auth_usecase_dummy_bcrypt_count() == before_dummy + 1);
+        assert(elapsed_ms >= 5LL);
+        printf("PASS: test_login_nonexistent_user_runs_dummy_bcrypt (elapsed=%lld ms)\n",
+               (long long)elapsed_ms);
     }
 
     free(temp_token);

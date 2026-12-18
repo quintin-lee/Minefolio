@@ -154,6 +154,11 @@ int auth_usecase_verify_and_upgrade_password(void*       pool,
                                              const char* stored_hash);
 
 /**
+ * @brief 获取不存在用户登录触发 dummy bcrypt 校验的累计次数（仅测试/可观测使用）
+ */
+uint64_t auth_usecase_dummy_bcrypt_count(void);
+
+/**
  * @brief 首次初始化创建管理员账号并播种默认数据（事务内完成）
  */
 int auth_usecase_setup_first_admin(void*                  pool,

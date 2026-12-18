@@ -2,6 +2,15 @@
 #include <stdatomic.h>
 
 static _Atomic(mf_auth_jwt_invalidator_fn) g_jwt_invalidator = NULL;
+static _Atomic uint64_t                    g_dummy_bcrypt_count = 0;
+static const char k_dummy_bcrypt_hash[] =
+    "$2a$12$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUVWXYZ01234";
+
+uint64_t
+auth_usecase_dummy_bcrypt_count(void)
+{
+    return atomic_load_explicit(&g_dummy_bcrypt_count, memory_order_relaxed);
+}
 
 void
 auth_usecase_set_jwt_invalidator(mf_auth_jwt_invalidator_fn fn)
@@ -275,7 +284,10 @@ auth_usecase_login(void*                   pool,
     }
 
     mf_user_t user = {0};
-    if (mf_auth_repo_find_by_username(pool, cmd->username, &user) != 0) {
+    if (mf_auth_repo_find_by_username(pool, cmd->username, &user) != 0 ||
+        user.password_hash[0] == '\0') {
+        (void)mf_bcrypt_verify(password, password_len, k_dummy_bcrypt_hash);
+        atomic_fetch_add_explicit(&g_dummy_bcrypt_count, 1, memory_order_relaxed);
         out_res->code = 1001;
         snprintf(out_res->message, sizeof(out_res->message), "用户名或密码错误");
         goto cleanup;

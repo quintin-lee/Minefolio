@@ -13,6 +13,15 @@ typedef struct minefolio_server_options_s {
     bool        enable_spa_fallback;
 } minefolio_server_options_t;
 
+typedef struct minefolio_server_scheduler_hooks_s {
+    int (*market_start)(void* pool);
+    void (*market_stop)(void);
+    int (*engine_start)(void* pool);
+    void (*engine_stop)(void);
+} minefolio_server_scheduler_hooks_t;
+
+void minefolio_server_set_scheduler_hooks(const minefolio_server_scheduler_hooks_t* hooks);
+
 int  minefolio_server_create(const minefolio_server_options_t* opts,
                              minefolio_server_t**              out_srv,
                              char*                             err_buf,

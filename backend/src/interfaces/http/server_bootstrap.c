@@ -80,6 +80,51 @@ struct minefolio_server_s {
 
 static char g_spa_dist_dir[PATH_MAX] = {0};
 static char g_spa_index_html[PATH_MAX] = {0};
+static minefolio_server_scheduler_hooks_t g_sched_hooks = {0};
+
+void
+minefolio_server_set_scheduler_hooks(const minefolio_server_scheduler_hooks_t* hooks)
+{
+    if (!hooks) {
+        memset(&g_sched_hooks, 0, sizeof(g_sched_hooks));
+        return;
+    }
+    g_sched_hooks = *hooks;
+}
+
+static int
+call_market_scheduler_start(csilk_db_pool_t* pool)
+{
+    return g_sched_hooks.market_start ? g_sched_hooks.market_start(pool)
+                                      : market_scheduler_start(pool);
+}
+
+static void
+call_market_scheduler_stop(void)
+{
+    if (g_sched_hooks.market_stop) {
+        g_sched_hooks.market_stop();
+    } else {
+        market_scheduler_stop();
+    }
+}
+
+static int
+call_scheduler_engine_start(csilk_db_pool_t* pool)
+{
+    return g_sched_hooks.engine_start ? g_sched_hooks.engine_start(pool)
+                                      : scheduler_engine_start(pool);
+}
+
+static void
+call_scheduler_engine_stop(void)
+{
+    if (g_sched_hooks.engine_stop) {
+        g_sched_hooks.engine_stop();
+    } else {
+        scheduler_engine_stop();
+    }
+}
 
 static void
 set_err(char* err_buf, size_t err_cap, const char* fmt, ...)
@@ -655,12 +700,12 @@ minefolio_server_create(const minefolio_server_options_t* opts,
     /* Register iLink push hooks so the scheduler engine can enqueue outbox rows,
        expire stale entries, and seed built-in jobs without including application headers. */
     scheduler_application_register_push_hooks();
-    if (market_scheduler_start(pool) != 0) {
+    if (call_market_scheduler_start(pool) != 0) {
         set_err(err_buf, err_cap, "Failed to start market scheduler");
         goto fail;
     }
     market_sched_ready = true;
-    if (scheduler_engine_start(pool) != 0) {
+    if (call_scheduler_engine_start(pool) != 0) {
         set_err(err_buf, err_cap, "Failed to start scheduler engine");
         goto fail;
     }
@@ -672,10 +717,10 @@ minefolio_server_create(const minefolio_server_options_t* opts,
 
 fail:
     if (sched_engine_ready) {
-        scheduler_engine_stop();
+        call_scheduler_engine_stop();
     }
     if (market_sched_ready) {
-        market_scheduler_stop();
+        call_market_scheduler_stop();
     }
     free(srv);
     if (sse_pool_ready) {
@@ -731,8 +776,8 @@ minefolio_server_destroy(minefolio_server_t* srv)
     }
     mf_sse_async_pool_shutdown();
     if (srv->schedulers_started) {
-        market_scheduler_stop();
-        scheduler_engine_stop();
+        call_market_scheduler_stop();
+        call_scheduler_engine_stop();
     }
     task_controller_shutdown();
     if (srv->app) {

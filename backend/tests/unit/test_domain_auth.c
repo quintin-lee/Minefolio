@@ -70,6 +70,13 @@ static void test_backup_code_verification(void) {
     assert(mf_auth_rule_verify_backup_code(sparse_codes, 3, "LAST9999", &matched_idx) == true);
     assert(matched_idx == 2);
 
+    /* 单字节差异（末字节不同）、超长前缀与空输入/零数量边界 */
+    assert(mf_auth_rule_verify_backup_code(backup_codes, 3, "DEF67891", &matched_idx) == false);
+    assert(mf_auth_rule_verify_backup_code(backup_codes, 3, "DEF67890X", &matched_idx) == false);
+    assert(mf_auth_rule_verify_backup_code(backup_codes, 3, "", &matched_idx) == false);
+    assert(mf_auth_rule_verify_backup_code(backup_codes, 3, NULL, &matched_idx) == false);
+    assert(mf_auth_rule_verify_backup_code(backup_codes, 0, "DEF67890", &matched_idx) == false);
+
     printf("PASS: test_backup_code_verification\n");
 }
 

@@ -90,6 +90,121 @@ test_server_bootstrap_rollbacks(void)
     printf("[PASS] test_server_bootstrap_rollbacks\n");
 }
 
+static int g_hook_market_start_rc = 0;
+static int g_hook_engine_start_rc = 0;
+static int g_hook_market_start_calls = 0;
+static int g_hook_market_stop_calls = 0;
+static int g_hook_engine_start_calls = 0;
+static int g_hook_engine_stop_calls = 0;
+
+static int
+stub_market_start(void* pool)
+{
+    (void)pool;
+    g_hook_market_start_calls++;
+    return g_hook_market_start_rc;
+}
+
+static void
+stub_market_stop(void)
+{
+    g_hook_market_stop_calls++;
+}
+
+static int
+stub_engine_start(void* pool)
+{
+    (void)pool;
+    g_hook_engine_start_calls++;
+    return g_hook_engine_start_rc;
+}
+
+static void
+stub_engine_stop(void)
+{
+    g_hook_engine_stop_calls++;
+}
+
+static void
+reset_sched_hook_counters(int m_rc, int e_rc)
+{
+    g_hook_market_start_rc = m_rc;
+    g_hook_engine_start_rc = e_rc;
+    g_hook_market_start_calls = 0;
+    g_hook_market_stop_calls = 0;
+    g_hook_engine_start_calls = 0;
+    g_hook_engine_stop_calls = 0;
+}
+
+static void
+test_server_bootstrap_scheduler_start_failure_rollbacks(void)
+{
+    char                err[256] = {0};
+    minefolio_server_t* srv = NULL;
+    char                db_path[128];
+    snprintf(db_path, sizeof(db_path), "/tmp/test_bootstrap_sched_%d.db", (int)getpid());
+    unlink(db_path);
+
+    setenv("MINEFOLIO_DB_DRIVER", "sqlite", 1);
+    setenv("MINEFOLIO_DB_DSN", db_path, 1);
+    setenv("MINEFOLIO_JWT_SECRET", "test-bootstrap-scheduler-secret-key-32-chars!!", 1);
+
+    minefolio_server_scheduler_hooks_t hooks = {
+        .market_start = stub_market_start,
+        .market_stop = stub_market_stop,
+        .engine_start = stub_engine_start,
+        .engine_stop = stub_engine_stop,
+    };
+    minefolio_server_set_scheduler_hooks(&hooks);
+
+    minefolio_server_options_t opts = {
+        .port = 18091,
+        .workers = 1,
+        .enable_spa_fallback = false,
+        .static_dir = "/tmp",
+    };
+
+    /* Case A: market_scheduler_start fails -> nothing marked started, engine_start skipped */
+    reset_sched_hook_counters(-1, 0);
+    memset(err, 0, sizeof(err));
+    assert(minefolio_server_create(&opts, &srv, err, sizeof(err)) == -1);
+    assert(srv == NULL);
+    assert(strstr(err, "market scheduler") != NULL);
+    assert(g_hook_market_start_calls == 1);
+    assert(g_hook_market_stop_calls == 0);
+    assert(g_hook_engine_start_calls == 0);
+    assert(g_hook_engine_stop_calls == 0);
+    assert(!mf_sse_async_is_available());
+
+    /* Case B: market_scheduler_start succeeds, scheduler_engine_start fails -> market rolled back */
+    reset_sched_hook_counters(0, -1);
+    memset(err, 0, sizeof(err));
+    assert(minefolio_server_create(&opts, &srv, err, sizeof(err)) == -1);
+    assert(srv == NULL);
+    assert(strstr(err, "scheduler engine") != NULL);
+    assert(g_hook_market_start_calls == 1);
+    assert(g_hook_market_stop_calls == 1);
+    assert(g_hook_engine_start_calls == 1);
+    assert(g_hook_engine_stop_calls == 0);
+    assert(!mf_sse_async_is_available());
+
+    /* Case C: both succeed -> destroy stops both schedulers cleanly */
+    reset_sched_hook_counters(0, 0);
+    memset(err, 0, sizeof(err));
+    assert(minefolio_server_create(&opts, &srv, err, sizeof(err)) == 0);
+    assert(srv != NULL);
+    assert(g_hook_market_start_calls == 1);
+    assert(g_hook_engine_start_calls == 1);
+    minefolio_server_destroy(srv);
+    assert(g_hook_market_stop_calls == 1);
+    assert(g_hook_engine_stop_calls == 1);
+    assert(!mf_sse_async_is_available());
+
+    minefolio_server_set_scheduler_hooks(NULL);
+    unlink(db_path);
+    printf("[PASS] test_server_bootstrap_scheduler_start_failure_rollbacks\n");
+}
+
 static void
 test_end_noop_when_unbound_and_stopping(void)
 {
@@ -129,6 +244,7 @@ main(void)
 {
     test_uninitialized_and_lifecycle_cycles();
     test_server_bootstrap_rollbacks();
+    test_server_bootstrap_scheduler_start_failure_rollbacks();
     test_end_noop_when_unbound_and_stopping();
     test_server_read_timeout_resolution();
     printf("All sse_async & server_bootstrap tests passed!\n");

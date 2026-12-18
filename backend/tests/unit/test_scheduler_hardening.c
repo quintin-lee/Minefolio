@@ -140,6 +140,12 @@ test_worker_pool_bounded_queue_no_leak(void)
     free(c3);
     assert(scheduler_worker_pool_queued_count(wp) == 2);
 
+    /* Invalid NULL function / NULL pool guards */
+    assert(scheduler_worker_pool_submit(wp, NULL, NULL) < 0);
+    assert(scheduler_worker_pool_submit(NULL, counting_worker_task, NULL) < 0);
+    assert(scheduler_worker_pool_queued_count(NULL) == 0);
+    assert(scheduler_worker_pool_max_queue_size(NULL) == 0);
+
     /* Unblock worker and drain cleanly */
     pthread_mutex_lock(&mu);
     release = true;
@@ -154,12 +160,58 @@ test_worker_pool_bounded_queue_no_leak(void)
     printf("PASS: test_worker_pool_bounded_queue_no_leak\n");
 }
 
+static void
+test_scheduler_null_pool_and_dropped_table_recovery(void)
+{
+    scheduler_event_reset();
+    assert(scheduler_engine_start(NULL) == 0);
+    assert(scheduler_engine_is_running() == true);
+    scheduler_event_publish_price_spike(1, "NULL_POOL_SYM", 10.0);
+    scheduler_engine_stop();
+    assert(scheduler_engine_is_running() == false);
+
+    csilk_db_pool_t* pool = csilk_db_pool_new("sqlite", ":memory:");
+    assert(pool != NULL);
+    assert(csilk_db_exec(pool,
+                         "CREATE TABLE scheduled_jobs ("
+                         "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                         "user_id INTEGER NOT NULL,"
+                         "trigger_type TEXT NOT NULL,"
+                         "trigger_config TEXT,"
+                         "enabled INTEGER NOT NULL DEFAULT 1)") == 0);
+
+    scheduler_event_reset();
+    assert(scheduler_engine_start(pool) == 0);
+    assert(scheduler_engine_is_running() == true);
+
+    /* Simulate runtime DB query failure returning NULL by dropping the table while running */
+    assert(csilk_db_exec(pool, "DROP TABLE scheduled_jobs") == 0);
+    for (int i = 0; i < 5; i++) {
+        scheduler_event_publish_price_spike(100 + i, "DROP_TBL", 12.5);
+        scheduler_event_publish_market_closed("DROP_MKT");
+    }
+
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    scheduler_engine_stop();
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+
+    int64_t stop_ms = elapsed_ms(t0, t1);
+    printf("PASS: test_scheduler_null_pool_and_dropped_table_recovery (stop=%lld ms)\n",
+           (long long)stop_ms);
+    assert(stop_ms < 1000LL);
+    assert(scheduler_engine_is_running() == false);
+
+    csilk_db_pool_free(pool);
+}
+
 int
 main(void)
 {
     printf("=== Running test_scheduler_hardening ===\n");
     csilk_db_init();
     test_scheduler_null_rows_stop_fast();
+    test_scheduler_null_pool_and_dropped_table_recovery();
     test_worker_pool_bounded_queue_no_leak();
     printf("=== All test_scheduler_hardening tests passed ===\n");
     return 0;
