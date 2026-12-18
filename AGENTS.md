@@ -22,12 +22,12 @@ Only read the guide matching the area you are modifying:
 - **Backend build**: always out-of-source in `backend/build/` with `-G "Unix Makefiles"` (never Ninja — stale-dependency bugs; never in-source `cmake .`).
 - **Mandatory local memory isolation**: never run bare `cmake --build --parallel` or bare `ctest` locally. Always wrap with `run_isolated.sh` (cgroups v2 + ASan RSS cap; `-j 4` max if cgroups v2 unavailable):
   ```bash
-  ./backend/tests/run_isolated.sh build backend/build-asan
-  ./backend/tests/run_isolated.sh unit backend/build-asan
-  ./backend/tests/run_isolated.sh integration backend/build-asan
+  ./backend/tests/run_isolated.sh -q build backend/build-asan       # optional: --target <bin>
+  ./backend/tests/run_isolated.sh -q unit backend/build-asan        # optional: -R <regex>
+  ./backend/tests/run_isolated.sh -q integration backend/build-asan # full logs in /tmp/minefolio-*.log on fail
   ```
 - **Runtime env**: DB configured solely via `MINEFOLIO_DB_DRIVER` (`sqlite`/`postgres`) + `MINEFOLIO_DB_DSN` (`config/db.json` is ignored). `MINEFOLIO_JWT_SECRET` is mandatory in production (process exits if missing).
-- **Scripts**: `./scripts/dev.sh` (local `:8080` + `:5173`), `./scripts/build.sh` (Release build), `npm --prefix frontend run check|lint|format:check|test|build|build:mobile`.
+- **Scripts**: `./scripts/dev.sh` (local `:8080` + `:5173`), `./scripts/build.sh` (Release build), `cd frontend && npm run check|lint|format:check|test|build|build:mobile`.
 - **Coverage gates (CI + local)**: backend (`-DMINEFOLIO_COVERAGE=ON`, local mirror `./scripts/backend_coverage.sh`) `lines≥40 / functions≥50 / branches≥29`, financial+ledger core `lines≥75 / functions≥90 / branches≥60`; frontend `lines≥50 / functions≥42 / branches≥65 / statements≥50`; gateway (`npm --prefix gateway run test:coverage`) `lines≥80 / functions≥78 / branches≥75`. Add tests rather than lowering thresholds. Coverage must come from a clean run of the current commit: `npm run test:coverage` wipes `frontend/coverage` and stamps `coverage-run.json` with the commit SHA and a source fingerprint; `scripts/diff_coverage_gate.sh` rejects stale reports or reports from a different commit/source state.
 
 ## Universal Rules & Cross-Cutting Gotchas
