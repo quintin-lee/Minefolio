@@ -4,6 +4,7 @@
 #include "csilk/core/config/hooks.h"
 #include "csilk/core/ctx/context.h"
 #include "csilk/core/ctx/response.h"
+#include "csilk/core/log.h"
 #include <errno.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -298,9 +299,11 @@ mf_sse_async_submit(csilk_ctx_t*              c,
     job->arg = arg;
     job->cleanup = cleanup;
 
-    if (scheduler_worker_pool_submit(pool, sse_async_worker_entry, job) != 0) {
+    int sub_rc = scheduler_worker_pool_submit(pool, sse_async_worker_entry, job);
+    if (sub_rc != 0) {
         csilk_async_token_t tok = ch->token;
         pthread_mutex_unlock(&s_dispatch_lock);
+        CSILK_LOG_W("mf_sse_async_submit: worker pool submit failed rc=%d", sub_rc);
         csilk_ctx_release_async(&tok);
         free(job);
         free(ch);

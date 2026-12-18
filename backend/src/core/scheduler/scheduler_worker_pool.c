@@ -21,14 +21,16 @@ typedef struct scheduler_task_node {
 
 /** 线程池内部结构（对外不透明） */
 struct scheduler_worker_pool {
-    pthread_t*             threads;     /**< 工作线程 ID 数组 */
-    bool*                  started;     /**< 各线程是否成功启动 */
-    int                    num_threads; /**< 线程数量 */
-    scheduler_task_node_t* head;        /**< 队列头 */
-    scheduler_task_node_t* tail;        /**< 队列尾 */
-    pthread_mutex_t        lock;        /**< 保护队列与 shutdown 标志 */
-    pthread_cond_t         cond;        /**< 队列非空/关闭通知 */
-    bool                   shutdown;    /**< 是否已请求关闭 */
+    pthread_t*             threads;        /**< 工作线程 ID 数组 */
+    bool*                  started;        /**< 各线程是否成功启动 */
+    int                    num_threads;    /**< 线程数量 */
+    scheduler_task_node_t* head;           /**< 队列头 */
+    scheduler_task_node_t* tail;           /**< 队列尾 */
+    size_t                 queued;         /**< 当前队列中的待执行任务数 */
+    size_t                 max_queue_size; /**< 队列长度上限 */
+    pthread_mutex_t        lock;           /**< 保护队列与 shutdown 标志 */
+    pthread_cond_t         cond;           /**< 队列非空/关闭通知 */
+    bool                   shutdown;       /**< 是否已请求关闭 */
 };
 
 /**
@@ -64,6 +66,9 @@ worker_thread(void* arg)
             if (!pool->head) {
                 pool->tail = NULL;
             }
+            if (pool->queued > 0) {
+                pool->queued--;
+            }
         }
         pthread_mutex_unlock(&pool->lock);
 
@@ -89,10 +94,13 @@ worker_thread(void* arg)
  * @return 线程池句柄；失败返回 NULL
  */
 scheduler_worker_pool_t*
-scheduler_worker_pool_create(int num_threads)
+scheduler_worker_pool_create_ex(int num_threads, size_t max_queue_size)
 {
     if (num_threads <= 0) {
         num_threads = 3;
+    }
+    if (max_queue_size == 0) {
+        max_queue_size = SCHEDULER_WORKER_POOL_DEFAULT_MAX_QUEUE;
     }
 
     scheduler_worker_pool_t* pool =
@@ -102,6 +110,7 @@ scheduler_worker_pool_create(int num_threads)
     }
 
     pool->num_threads = num_threads;
+    pool->max_queue_size = max_queue_size;
     pool->threads = (pthread_t*)calloc((size_t)num_threads, sizeof(pthread_t));
     pool->started = (bool*)calloc((size_t)num_threads, sizeof(bool));
     if (!pool->threads || !pool->started) {
@@ -129,6 +138,36 @@ scheduler_worker_pool_create(int num_threads)
     return pool;
 }
 
+scheduler_worker_pool_t*
+scheduler_worker_pool_create(int num_threads)
+{
+    return scheduler_worker_pool_create_ex(num_threads, SCHEDULER_WORKER_POOL_DEFAULT_MAX_QUEUE);
+}
+
+size_t
+scheduler_worker_pool_queued_count(scheduler_worker_pool_t* pool)
+{
+    if (!pool) {
+        return 0;
+    }
+    pthread_mutex_lock(&pool->lock);
+    size_t q = pool->queued;
+    pthread_mutex_unlock(&pool->lock);
+    return q;
+}
+
+size_t
+scheduler_worker_pool_max_queue_size(scheduler_worker_pool_t* pool)
+{
+    if (!pool) {
+        return 0;
+    }
+    pthread_mutex_lock(&pool->lock);
+    size_t m = pool->max_queue_size;
+    pthread_mutex_unlock(&pool->lock);
+    return m;
+}
+
 /**
  * @brief 提交任务入队（FIFO），唤醒一个工作线程
  *
@@ -144,12 +183,12 @@ int
 scheduler_worker_pool_submit(scheduler_worker_pool_t* pool, scheduler_task_func_t func, void* arg)
 {
     if (!pool || !func) {
-        return -1;
+        return SCHEDULER_WORKER_POOL_ERR_INVALID;
     }
 
     scheduler_task_node_t* node = (scheduler_task_node_t*)malloc(sizeof(scheduler_task_node_t));
     if (!node) {
-        return -1;
+        return SCHEDULER_WORKER_POOL_ERR_NOMEM;
     }
     node->func = func;
     node->arg = arg;
@@ -159,7 +198,12 @@ scheduler_worker_pool_submit(scheduler_worker_pool_t* pool, scheduler_task_func_
     if (pool->shutdown) {
         pthread_mutex_unlock(&pool->lock);
         free(node);
-        return -1;
+        return SCHEDULER_WORKER_POOL_ERR_SHUTDOWN;
+    }
+    if (pool->queued >= pool->max_queue_size) {
+        pthread_mutex_unlock(&pool->lock);
+        free(node);
+        return SCHEDULER_WORKER_POOL_ERR_FULL;
     }
 
     if (!pool->head) {
@@ -169,6 +213,7 @@ scheduler_worker_pool_submit(scheduler_worker_pool_t* pool, scheduler_task_func_
         pool->tail->next = node;
         pool->tail = node;
     }
+    pool->queued++;
 
     pthread_cond_signal(&pool->cond);
     pthread_mutex_unlock(&pool->lock);
@@ -209,6 +254,9 @@ scheduler_worker_pool_destroy(scheduler_worker_pool_t* pool)
         free(cur);
         cur = next;
     }
+    pool->head = NULL;
+    pool->tail = NULL;
+    pool->queued = 0;
 
     pthread_mutex_destroy(&pool->lock);
     pthread_cond_destroy(&pool->cond);

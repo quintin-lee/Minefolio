@@ -486,6 +486,8 @@ minefolio_server_create(const minefolio_server_options_t* opts,
     bool                ai_ready = false;
     bool                sse_pool_ready = false;
     bool                task_ready = false;
+    bool                market_sched_ready = false;
+    bool                sched_engine_ready = false;
     csilk_db_pool_t*    pool = NULL;
     csilk_app_t*        app = NULL;
     minefolio_server_t* srv = NULL;
@@ -653,14 +655,28 @@ minefolio_server_create(const minefolio_server_options_t* opts,
     /* Register iLink push hooks so the scheduler engine can enqueue outbox rows,
        expire stale entries, and seed built-in jobs without including application headers. */
     scheduler_application_register_push_hooks();
-    market_scheduler_start(pool);
-    scheduler_engine_start(pool);
+    if (market_scheduler_start(pool) != 0) {
+        set_err(err_buf, err_cap, "Failed to start market scheduler");
+        goto fail;
+    }
+    market_sched_ready = true;
+    if (scheduler_engine_start(pool) != 0) {
+        set_err(err_buf, err_cap, "Failed to start scheduler engine");
+        goto fail;
+    }
+    sched_engine_ready = true;
     srv->schedulers_started = true;
 
     *out_srv = srv;
     return 0;
 
 fail:
+    if (sched_engine_ready) {
+        scheduler_engine_stop();
+    }
+    if (market_sched_ready) {
+        market_scheduler_stop();
+    }
     free(srv);
     if (sse_pool_ready) {
         mf_sse_async_pool_shutdown();

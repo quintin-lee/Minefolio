@@ -229,10 +229,19 @@ mf_async_task_submit(void*                      pool,
     item->arg = arg;
     item->cleanup = cleanup;
 
-    if (scheduler_worker_pool_submit(worker_pool, execute_task_worker, item) != 0) {
+    int sub_rc = scheduler_worker_pool_submit(worker_pool, execute_task_worker, item);
+    if (sub_rc != 0) {
         pthread_mutex_unlock(&s_mgr_mutex);
+        CSILK_LOG_W("async_task_submit failed to enqueue task_id=%lld type=%s rc=%d",
+                    (long long)task_id,
+                    task_type,
+                    sub_rc);
         free(item);
-        mf_async_task_repo_mark_failed(db_pool, task_id, "后台任务队列已关闭");
+        mf_async_task_repo_mark_failed(
+            db_pool,
+            task_id,
+            sub_rc == SCHEDULER_WORKER_POOL_ERR_FULL ? "后台任务队列已满，请稍后重试"
+                                                     : "后台任务队列已关闭");
         if (cleanup) {
             cleanup(arg);
         }

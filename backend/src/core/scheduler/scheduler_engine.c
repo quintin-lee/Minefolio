@@ -1,4 +1,7 @@
 #include "core/scheduler/scheduler_engine_internal.h"
+#include <errno.h>
+
+#define SCHEDULER_STOP_INFLIGHT_TIMEOUT_SEC 5
 
 /**
  * @file scheduler_engine.c
@@ -18,13 +21,36 @@ static pthread_t                s_engine_thread;
 static bool                     s_engine_thread_started = false;
 static pthread_mutex_t          s_engine_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t           s_engine_cond = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t           s_inflight_cond = PTHREAD_COND_INITIALIZER;
+static bool                     s_conds_monotonic_init = false;
 static bool                     s_running = false;
 static bool                     s_stopping = false;
 static bool                     s_reload_requested = false;
 static int                      s_last_sleep_sec = 60;
 static atomic_int               s_ai_jobs_running = 0;
 static atomic_int               s_inflight_events = 0;
+static int                      s_last_inflight_event_type = 0;
+static char                     s_last_inflight_event_key[64] = {0};
+static int64_t                  s_events_started_total = 0;
+static int64_t                  s_events_finished_total = 0;
 static scheduler_push_hooks_t   s_push_hooks = {0};
+
+static void
+ensure_monotonic_conds_locked(void)
+{
+    if (s_conds_monotonic_init) {
+        return;
+    }
+    pthread_condattr_t cattr;
+    pthread_condattr_init(&cattr);
+    pthread_condattr_setclock(&cattr, CLOCK_MONOTONIC);
+    pthread_cond_destroy(&s_engine_cond);
+    pthread_cond_init(&s_engine_cond, &cattr);
+    pthread_cond_destroy(&s_inflight_cond);
+    pthread_cond_init(&s_inflight_cond, &cattr);
+    pthread_condattr_destroy(&cattr);
+    s_conds_monotonic_init = true;
+}
 
 /**
  * @brief 获取已注册的推送/内置任务钩子表
@@ -174,8 +200,14 @@ scheduler_engine_trigger_job_now(int64_t job_id, int64_t user_id, const char* re
     pthread_mutex_unlock(&s_engine_lock);
 
     if (rc != 0) {
+        CSILK_LOG_W("scheduler_engine_trigger_job_now: submit failed job_id=%lld user_id=%lld "
+                    "reason=%s rc=%d",
+                    (long long)job_id,
+                    (long long)user_id,
+                    reason ? reason : "manual_invoke",
+                    rc);
         free(ctx);
-        return -1;
+        return rc;
     }
     return 0;
 }
@@ -206,12 +238,15 @@ on_market_event_received(int event_type, const char* key, double val, void* user
         return;
     }
     atomic_fetch_add(&s_inflight_events, 1);
+    s_events_started_total++;
+    s_last_inflight_event_type = event_type;
+    snprintf(s_last_inflight_event_key, sizeof(s_last_inflight_event_key), "%s", key ? key : "");
     pthread_mutex_unlock(&s_engine_lock);
 
     /* 查询所有启用的市场事件触发任务 */
     csilk_json_t* rows = scheduler_repo_list_enabled_by_trigger(db_pool, "market_event");
     if (!rows) {
-        return;
+        goto cleanup;
     }
 
     size_t count = csilk_json_array_size(rows);
@@ -256,12 +291,27 @@ on_market_event_received(int event_type, const char* key, double val, void* user
         }
 
         if (should_trigger) {
-            scheduler_engine_trigger_job_now(job_id, user_id, trigger_reason);
+            int trig_rc = scheduler_engine_trigger_job_now(job_id, user_id, trigger_reason);
+            if (trig_rc != 0) {
+                CSILK_LOG_W("on_market_event_received: trigger failed job_id=%lld reason=%s rc=%d",
+                            (long long)job_id,
+                            trigger_reason,
+                            trig_rc);
+            }
         }
     }
 
-    csilk_json_free(rows);
-    atomic_fetch_sub(&s_inflight_events, 1);
+cleanup:
+    if (rows) {
+        csilk_json_free(rows);
+    }
+    pthread_mutex_lock(&s_engine_lock);
+    int prev = atomic_fetch_sub(&s_inflight_events, 1);
+    s_events_finished_total++;
+    if (prev <= 1 || s_stopping) {
+        pthread_cond_broadcast(&s_inflight_cond);
+    }
+    pthread_mutex_unlock(&s_engine_lock);
 }
 
 /**
@@ -366,7 +416,15 @@ scheduler_engine_thread(void* arg)
                             int claimed = mf_scheduler_repo_job_claim_cron_run(
                                 db_pool, job_id, next_run, next_buf);
                             if (claimed) {
-                                scheduler_engine_trigger_job_now(job_id, user_id, "cron_tick");
+                                int trig_rc =
+                                    scheduler_engine_trigger_job_now(job_id, user_id, "cron_tick");
+                                if (trig_rc != 0) {
+                                    CSILK_LOG_E("scheduler_engine_thread: cron trigger failed "
+                                                "job_id=%lld user_id=%lld rc=%d",
+                                                (long long)job_id,
+                                                (long long)user_id,
+                                                trig_rc);
+                                }
                             }
                         }
                     } else {
@@ -435,6 +493,10 @@ int
 scheduler_engine_start(void* pool)
 {
     pthread_mutex_lock(&s_engine_lock);
+    ensure_monotonic_conds_locked();
+    while (s_stopping) {
+        pthread_cond_wait(&s_engine_cond, &s_engine_lock);
+    }
     if (s_running) {
         pthread_mutex_unlock(&s_engine_lock);
         return 0;
@@ -450,16 +512,10 @@ scheduler_engine_start(void* pool)
 
     s_worker_pool = scheduler_worker_pool_create(3);
     if (!s_worker_pool) {
+        s_db_pool = NULL;
         pthread_mutex_unlock(&s_engine_lock);
         return -1;
     }
-
-    pthread_condattr_t cattr;
-    pthread_condattr_init(&cattr);
-    pthread_condattr_setclock(&cattr, CLOCK_MONOTONIC);
-    pthread_cond_destroy(&s_engine_cond);
-    pthread_cond_init(&s_engine_cond, &cattr);
-    pthread_condattr_destroy(&cattr);
 
     s_running = true;
     s_reload_requested = false;
@@ -510,11 +566,32 @@ scheduler_engine_stop(void)
     pthread_cond_broadcast(&s_engine_cond);
     pthread_mutex_unlock(&s_engine_lock);
 
-    /* 必须先取消事件订阅，并等待所有在途事件回调退出，再销毁工作池与数据库连接池 */
+    /* 必须先取消事件订阅，并等待所有在途事件回调退出（基于 CLOCK_MONOTONIC 超时防忙等卡死） */
     scheduler_event_reset();
+    pthread_mutex_lock(&s_engine_lock);
+    ensure_monotonic_conds_locked();
+    struct timespec deadline;
+    clock_gettime(CLOCK_MONOTONIC, &deadline);
+    deadline.tv_sec += SCHEDULER_STOP_INFLIGHT_TIMEOUT_SEC;
     while (atomic_load(&s_inflight_events) > 0) {
-        usleep(1000);
+        int wrc = pthread_cond_timedwait(&s_inflight_cond, &s_engine_lock, &deadline);
+        if (wrc == ETIMEDOUT) {
+            int remaining = atomic_load(&s_inflight_events);
+            if (remaining > 0) {
+                CSILK_LOG_W(
+                    "scheduler_engine_stop timed out after %ds waiting for inflight market "
+                    "events: inflight=%d last_event_type=%d last_key=%s started=%lld finished=%lld",
+                    SCHEDULER_STOP_INFLIGHT_TIMEOUT_SEC,
+                    remaining,
+                    s_last_inflight_event_type,
+                    s_last_inflight_event_key[0] ? s_last_inflight_event_key : "(none)",
+                    (long long)s_events_started_total,
+                    (long long)s_events_finished_total);
+            }
+            break;
+        }
     }
+    pthread_mutex_unlock(&s_engine_lock);
 
     if (join_engine) {
         pthread_join(s_engine_thread, NULL);

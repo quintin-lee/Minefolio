@@ -890,6 +890,9 @@ add_dependencies(test_migration_checksum_heal copy_assets)
 add_minefolio_unit_test(test_scheduler_engine tests/unit/test_scheduler_engine.c pthread)
 add_dependencies(test_scheduler_engine copy_assets)
 
+add_minefolio_unit_test(test_scheduler_hardening tests/unit/test_scheduler_hardening.c pthread)
+add_dependencies(test_scheduler_hardening copy_assets)
+
 add_minefolio_unit_test(test_scheduler_idle_sleep tests/unit/test_scheduler_idle_sleep.c pthread)
 add_dependencies(test_scheduler_idle_sleep copy_assets)
 
