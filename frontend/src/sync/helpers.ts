@@ -8,6 +8,22 @@ import type { SqlValue } from '@/types/mobile'
 import type { SyncOperation } from './types'
 
 /** 统一解析后端无时区后缀的 UTC 时间字符串 */
+export const LEGACY_POSITIVE_TEMP_ID_MIN = 1_000_000_000_000
+
+/** 判断 ID 是否为历史正时间戳临时 ID */
+export function isLegacyPositiveTempId(id: unknown): boolean {
+  return typeof id === 'number' && Number.isSafeInteger(id) && id >= LEGACY_POSITIVE_TEMP_ID_MIN
+}
+
+/** 统一临时 ID 判定：负临时 ID 或历史正时间戳临时 ID */
+export function isTempId(id: unknown): boolean {
+  return (
+    typeof id === 'number' &&
+    Number.isSafeInteger(id) &&
+    (id < 0 || id >= LEGACY_POSITIVE_TEMP_ID_MIN)
+  )
+}
+
 export function parseSyncTimestamp(ts: unknown): number {
   if (!ts || typeof ts !== 'string') return 0
   const trimmed = ts.trim()
@@ -76,7 +92,7 @@ export function syncLocalExpenseTags(expenseId: number, rawTags: unknown): void 
   for (const item of tagList) {
     const itemObj = item && typeof item === 'object' ? (item as Record<string, unknown>) : null
     let tagId = typeof item === 'number' ? item : Number(itemObj?.id || 0)
-    if (!(tagId > 0) && itemObj && typeof itemObj.name === 'string') {
+    if (tagId === 0 && itemObj && typeof itemObj.name === 'string') {
       const match = rowsFrom(
         query('SELECT id FROM tags WHERE name = ? AND __deleted = 0 LIMIT 1', [
           String(itemObj.name),
@@ -84,7 +100,7 @@ export function syncLocalExpenseTags(expenseId: number, rawTags: unknown): void 
       )[0]
       if (match?.id) tagId = Number(match.id)
     }
-    if (tagId > 0) {
+    if (Number.isSafeInteger(tagId) && tagId !== 0) {
       run('INSERT OR REPLACE INTO expense_tags (expense_id, tag_id, __deleted) VALUES (?, ?, 0)', [
         expenseId,
         tagId,

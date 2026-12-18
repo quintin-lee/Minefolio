@@ -3,7 +3,7 @@ import { setActivePinia, createPinia } from 'pinia'
 import { initLocalDb, query, run, rowsFrom, resetLocalDb } from '@/db/local'
 import { useSyncStore } from '@/stores/sync'
 import { SyncEngine } from '@/sync/SyncEngine'
-import { offlineApi } from '@/utils/offline-http'
+import { offlineApi, nextLocalId, isTempId } from '@/utils/offline-http'
 
 vi.mock('@/utils/http', async (importOriginal) => {
   const actual = (await importOriginal()) as any
@@ -57,6 +57,8 @@ describe('offline-http', () => {
     })
     expect(res.offline).toBe(true)
     expect(typeof res.id).toBe('number')
+    expect(res.id as number).toBeLessThan(0)
+    expect(isTempId(res.id)).toBe(true)
     // 本地行必须带上与同步队列一致的显式 id，否则同步重映射会失配
     const rows = rowsFrom(query('SELECT * FROM daily_expenses WHERE id = ?', [res.id as number]))
     expect(rows.length).toBe(1)
@@ -237,4 +239,52 @@ describe('offline-http', () => {
       spy.mockRestore()
     }
   })
+
+  it('generates collision-free negative temp IDs via nextLocalId', () => {
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(1_752_300_000_000)
+    try {
+      run(
+        'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date) VALUES (?,?,?,?,?,?,?)',
+        [-1_752_300_000_000, 1, 1, 'expense', 10, 'CNY', '2026-08-13'],
+      )
+      run(
+        "INSERT INTO sync_queue (table_name, record_id, operation, payload, local_version, synced, conflict) VALUES ('assets', ?, 'create', '{}', '2026-08-13T00:00:00Z', 0, 0)",
+        [-1_752_300_000_001],
+      )
+      const generated = nextLocalId('daily_expenses')
+      expect(generated).toBe(-1_752_300_000_002)
+      expect(isTempId(generated)).toBe(true)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it.each([
+    ['AbortError DOMException', Object.assign(new Error('Aborted'), { name: 'AbortError' })],
+    [
+      'CanceledError',
+      Object.assign(new Error('canceled'), { name: 'CanceledError', code: 'ERR_CANCELED' }),
+    ],
+    ['JSON SyntaxError', new SyntaxError('Unexpected token < in JSON')],
+    ['crypto error', Object.assign(new Error('Operation failed'), { name: 'OperationError' })],
+    ['crypto_failed marker', Object.assign(new Error('encrypt failed'), { crypto_failed: true })],
+    ['generic local Error', new Error('unexpected null pointer in hook')],
+  ])(
+    'does not enqueue cancelled, crypto, JSON, or generic local errors (%s)',
+    async (_label, err) => {
+      ;(http.request as any).mockRejectedValueOnce(err)
+      await expect(
+        offlineApi.post('/daily-expenses', {
+          amount: 55,
+          expense_type: 'expense',
+          category_id: 1,
+          asset_id: 1,
+          currency: 'CNY',
+          expense_date: '2026-08-13',
+        }),
+      ).rejects.toThrow()
+      expect(rowsFrom(query('SELECT * FROM daily_expenses'))).toHaveLength(0)
+      expect(rowsFrom(query('SELECT * FROM sync_queue'))).toHaveLength(0)
+    },
+  )
 })

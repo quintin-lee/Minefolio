@@ -41,6 +41,7 @@
 
 <script setup lang="ts">
 import { useI18n } from '@/composables/useI18n'
+import { isTempId } from '@/sync/helpers'
 import type { SyncQueueItem } from '@/types/mobile'
 
 const { t } = useI18n()
@@ -60,7 +61,7 @@ function parseLocal(item: SyncQueueItem): Record<string, unknown> {
 }
 
 function isPlaceholder(item: SyncQueueItem): boolean {
-  return item.operation === 'create' && item.record_id > 1_000_000_000_000
+  return item.operation === 'create' && isTempId(item.record_id)
 }
 
 function changedKeys(item: SyncQueueItem): string[] {

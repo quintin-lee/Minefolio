@@ -3,7 +3,7 @@
  */
 
 import { persist, query, rowsFrom, run } from '@/db/local'
-import { parsePayload } from './helpers'
+import { isTempId, LEGACY_POSITIVE_TEMP_ID_MIN, parsePayload } from './helpers'
 import type { RemapHandlers } from './types'
 
 const DEPENDENT_FK_COLS = [
@@ -200,7 +200,7 @@ export function findDependentQueueIds(
   return matchedIds
 }
 
-/** 若存在更早创建且尚未获配真实服务端 ID 的父实体（负临时 ID），则暂缓推送子项以免被误删 */
+/** 若存在更早创建且尚未获配真实服务端 ID 的父实体（负临时 ID 或历史正临时 ID），则暂缓推送子项以免被误删 */
 export function hasPendingParentTempDependency(
   queueId: number,
   tableName: string,
@@ -209,7 +209,7 @@ export function hasPendingParentTempDependency(
 ): boolean {
   const pendingCreates = rowsFrom(
     query(
-      "SELECT table_name, record_id FROM sync_queue WHERE synced = 0 AND operation = 'create' AND record_id < 0 AND id < ?",
+      "SELECT table_name, record_id FROM sync_queue WHERE synced = 0 AND operation = 'create' AND id < ?",
       [queueId],
     ),
   )
@@ -218,15 +218,17 @@ export function hasPendingParentTempDependency(
   const pendingIds = new Set<number>()
   for (const row of pendingCreates) {
     const rid = Number(row.record_id)
+    if (!isTempId(rid)) continue
     if (String(row.table_name) === tableName && rid === recordId) {
       return true
     }
-    if (rid < 0) pendingIds.add(rid)
+    pendingIds.add(rid)
   }
+  if (pendingIds.size === 0) return false
 
   for (const col of DEPENDENT_FK_COLS) {
     const fkVal = Number(payload[col])
-    if (fkVal < 0 && pendingIds.has(fkVal)) {
+    if (isTempId(fkVal) && pendingIds.has(fkVal)) {
       return true
     }
   }
@@ -239,11 +241,70 @@ export function hasPendingParentTempDependency(
           : tag && typeof tag === 'object'
             ? Number((tag as Record<string, unknown>).id)
             : NaN
-      if (tid < 0 && pendingIds.has(tid)) {
+      if (isTempId(tid) && pendingIds.has(tid)) {
         return true
       }
     }
   }
 
   return false
+}
+
+function allocateMigratedNegativeId(tableName: string, oldId: number): number {
+  let candidate = -Math.max(1, Math.abs(oldId))
+  while (
+    rowsFrom(query(`SELECT id FROM ${tableName} WHERE id = ? LIMIT 1`, [candidate])).length > 0 ||
+    rowsFrom(query('SELECT id FROM sync_queue WHERE record_id = ? LIMIT 1', [candidate])).length > 0
+  ) {
+    candidate -= 1
+  }
+  return candidate
+}
+
+/** 将历史遗留的正时间戳临时 ID（>= 1e12）统一迁移为负临时 ID，并同步更新本地表外键与后续队列 */
+export function migrateLegacyPositiveTempIds(
+  registeredTables: Set<string>,
+  remapHandlers: RemapHandlers | null,
+): number {
+  const legacyCreates = rowsFrom(
+    query(
+      "SELECT id, table_name, record_id FROM sync_queue WHERE synced = 0 AND operation = 'create' AND record_id >= ? ORDER BY id ASC",
+      [LEGACY_POSITIVE_TEMP_ID_MIN],
+    ),
+  )
+  let migrated = 0
+  for (const row of legacyCreates) {
+    const queueId = Number(row.id)
+    const tableName = String(row.table_name)
+    const oldId = Number(row.record_id)
+    if (!registeredTables.has(tableName) || !(oldId >= LEGACY_POSITIVE_TEMP_ID_MIN)) continue
+
+    const newId = allocateMigratedNegativeId(tableName, oldId)
+    run(`UPDATE ${tableName} SET id = ? WHERE id = ?`, [newId, oldId])
+    run('UPDATE sync_queue SET record_id = ? WHERE table_name = ? AND record_id = ? AND id >= ?', [
+      newId,
+      tableName,
+      oldId,
+      queueId,
+    ])
+    if (tableName === 'assets') {
+      remapHandlers?.onAssetRemap(oldId, newId, queueId)
+    } else if (tableName === 'accounts') {
+      remapHandlers?.onAccountRemap(oldId, newId, queueId)
+    } else if (tableName === 'categories') {
+      remapHandlers?.onCategoryRemap?.(oldId, newId, queueId)
+    } else if (tableName === 'tags') {
+      remapHandlers?.onTagRemap?.(oldId, newId, queueId)
+    } else if (tableName === 'daily_expenses') {
+      run('UPDATE OR IGNORE expense_tags SET expense_id = ? WHERE expense_id = ?', [newId, oldId])
+      run('DELETE FROM expense_tags WHERE expense_id = ?', [oldId])
+    } else if (tableName === 'transactions') {
+      remapHandlers?.onTransactionRemap?.(oldId, newId, queueId)
+    }
+    migrated += 1
+  }
+  if (migrated > 0) {
+    persist()
+  }
+  return migrated
 }

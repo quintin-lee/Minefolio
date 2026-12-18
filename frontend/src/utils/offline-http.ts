@@ -4,13 +4,17 @@
  */
 
 // frontend/src/utils/offline-http.ts
+import type { AxiosRequestConfig } from 'axios'
 import http, { isNetworkError } from './http'
 export { isNetworkError }
 import { query, rowsFrom } from '@/db/local'
 import { useAuthStore } from '@/stores/auth'
 import { SyncEngine } from '@/sync/SyncEngine'
+import { isTempId } from '@/sync/helpers'
 import { generateSyncIdempotencyKey } from '@/sync/idempotency'
 import { ElMessage } from 'element-plus'
+
+export { isTempId }
 
 /** URL 路径片段到本地 SQLite 数据库表名的映射 */
 const TABLE_BY_PATH: Record<string, string> = {
@@ -31,33 +35,36 @@ const TABLE_BY_PATH: Record<string, string> = {
  */
 function tableNameFromUrl(url: string): string | null {
   const m = url.match(
-    /^(?:\/api)?\/(daily-expenses|transactions|assets|accounts|categories|tags)(?:\/\d+)?(?:\?|$)/,
+    /^(?:\/api)?\/(daily-expenses|transactions|assets|accounts|categories|tags)(?:\/-?\d+)?(?:\?|$)/,
   )
   if (!m || !m[1]) return null
   return TABLE_BY_PATH[m[1]] ?? null
 }
 
 /**
- * 从 RESTful URL 路径中提取末尾资源数字 ID
- * @param url 请求路径 (如 "/assets/123")
+ * 从 RESTful URL 路径中提取末尾资源数字 ID（支持负临时 ID）
+ * @param url 请求路径 (如 "/assets/123" 或 "/assets/-1752120000000")
  * @returns 资源 ID 数字，若无返回 null
  */
 function extractId(url: string): number | null {
-  const m = url.match(/\/(\d+)(?:\?|$)/)
+  const m = url.match(/\/(-?\d+)(?:\?|$)/)
   return m ? Number(m[1]) : null
 }
 
 /**
- * 生成一个不与本地现有行冲突的记录 ID (基于时间戳，遇冲突自增)。
+ * 生成一个不与本地现有行和待同步队列冲突的负临时 ID (基于负时间戳，遇冲突递减)。
  * 离线创建的本地行、同步队列 record_id、外键引用必须使用同一 ID，
  * 否则同步完成后的 ID 重映射会失配并产生重复记录。
  * @param table 目标表名
- * @returns 可用的本地记录 ID
+ * @returns 可用的负临时记录 ID
  */
-function nextLocalId(table: string): number {
-  let candidate = Date.now()
-  while (rowsFrom(query(`SELECT id FROM ${table} WHERE id = ? LIMIT 1`, [candidate])).length > 0) {
-    candidate += 1
+export function nextLocalId(table: string): number {
+  let candidate = -Math.max(1, Date.now())
+  while (
+    rowsFrom(query(`SELECT id FROM ${table} WHERE id = ? LIMIT 1`, [candidate])).length > 0 ||
+    rowsFrom(query('SELECT id FROM sync_queue WHERE record_id = ? LIMIT 1', [candidate])).length > 0
+  ) {
+    candidate -= 1
   }
   return candidate
 }
@@ -96,7 +103,9 @@ function enqueueOfflineWrite(
   data: Record<string, unknown> | undefined,
   idempotencyKey: string | undefined,
 ): { offline: true; id: number } {
-  const recordId = id ?? (data?.id as number) ?? nextLocalId(table)
+  const rawPayloadId =
+    typeof data?.id === 'number' && Number.isSafeInteger(data.id) ? data.id : null
+  const recordId = id ?? rawPayloadId ?? nextLocalId(table)
   SyncEngine.getInstance().enqueue(
     table,
     recordId,
@@ -113,6 +122,7 @@ export async function offlineRequest<T = Record<string, unknown>>(
   method: 'get' | 'post' | 'put' | 'delete',
   url: string,
   data?: Record<string, unknown>,
+  config?: AxiosRequestConfig,
 ): Promise<OfflineRequestResult<T>> {
   const table = tableNameFromUrl(url)
   if (table) {
@@ -120,7 +130,13 @@ export async function offlineRequest<T = Record<string, unknown>>(
     const operation: 'create' | 'update' | 'delete' =
       method === 'post' ? 'create' : method === 'put' ? 'update' : 'delete'
     const idempotencyKey = operation === 'create' ? generateSyncIdempotencyKey(table) : undefined
-    if (method !== 'get' && typeof navigator !== 'undefined' && navigator.onLine === false) {
+    const isAborted = Boolean(config?.signal?.aborted)
+    if (
+      method !== 'get' &&
+      !isAborted &&
+      typeof navigator !== 'undefined' &&
+      navigator.onLine === false
+    ) {
       return enqueueOfflineWrite(
         table,
         id,
@@ -130,20 +146,29 @@ export async function offlineRequest<T = Record<string, unknown>>(
       ) as OfflineRequestResult<T>
     }
     try {
-      const res = await http.request<T>({
+      const mergedHeaders = idempotencyKey
+        ? {
+            ...((config?.headers as Record<string, string> | undefined) ?? {}),
+            'Idempotency-Key': idempotencyKey,
+          }
+        : config?.headers
+      const reqConfig: AxiosRequestConfig = {
+        ...config,
         method,
         url,
         data,
-        ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
-      })
+        ...(mergedHeaders ? { headers: mergedHeaders } : {}),
+      }
+      const res = await http.request<T>(reqConfig)
       return res as OfflineRequestResult<T>
     } catch (err: unknown) {
       if (isAuthError(err)) {
         await useAuthStore().logout?.({ skipServer: true })
         throw err
       }
-      // 仅对网络故障下的写操作做离线落库；读操作与服务端响应错误(4xx/5xx/业务码)直接抛出
-      if (method === 'get' || !isNetworkError(err)) throw err
+      // 仅对明确传输层网络故障或当前明确离线状态下的写操作做离线落库；取消请求、JSON/加密/代码异常与服务端 4xx/5xx 直接抛出
+      const isExplicitOffline = typeof navigator !== 'undefined' && navigator.onLine === false
+      if (method === 'get' || (!isNetworkError(err) && !isExplicitOffline)) throw err
       return enqueueOfflineWrite(
         table,
         id,
@@ -154,7 +179,7 @@ export async function offlineRequest<T = Record<string, unknown>>(
     }
   }
   // 非业务表请求（如 summary、reports）→ 直接透传
-  return (await http.request<T>({ method, url, data })) as OfflineRequestResult<T>
+  return (await http.request<T>({ ...config, method, url, data })) as OfflineRequestResult<T>
 }
 
 /**
@@ -162,13 +187,21 @@ export async function offlineRequest<T = Record<string, unknown>>(
  */
 export const offlineApi = {
   /** 发送 GET 请求 */
-  get: <T = Record<string, unknown>>(url: string) => offlineRequest<T>('get', url),
+  get: <T = Record<string, unknown>>(url: string, config?: AxiosRequestConfig) =>
+    offlineRequest<T>('get', url, undefined, config),
   /** 发送 POST 请求 (离线自动落库) */
-  post: <T = Record<string, unknown>>(url: string, data?: Record<string, unknown>) =>
-    offlineRequest<T>('post', url, data),
+  post: <T = Record<string, unknown>>(
+    url: string,
+    data?: Record<string, unknown>,
+    config?: AxiosRequestConfig,
+  ) => offlineRequest<T>('post', url, data, config),
   /** 发送 PUT 请求 (离线自动落库) */
-  put: <T = Record<string, unknown>>(url: string, data?: Record<string, unknown>) =>
-    offlineRequest<T>('put', url, data),
+  put: <T = Record<string, unknown>>(
+    url: string,
+    data?: Record<string, unknown>,
+    config?: AxiosRequestConfig,
+  ) => offlineRequest<T>('put', url, data, config),
   /** 发送 DELETE 请求 (离线自动落库) */
-  delete: <T = Record<string, unknown>>(url: string) => offlineRequest<T>('delete', url),
+  delete: <T = Record<string, unknown>>(url: string, config?: AxiosRequestConfig) =>
+    offlineRequest<T>('delete', url, undefined, config),
 }

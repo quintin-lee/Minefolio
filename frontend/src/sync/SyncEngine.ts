@@ -15,6 +15,7 @@ import { tagsApi } from '@/api/tags'
 import { transactionsApi } from '@/api/transactions'
 import type { SyncQueueItem } from '@/types/mobile'
 import {
+  isTempId,
   parsePayload,
   parseRemotePayload,
   parseSyncTimestamp,
@@ -27,6 +28,7 @@ import {
   createDefaultRemapHandlers,
   findDependentQueueIds,
   hasPendingParentTempDependency,
+  migrateLegacyPositiveTempIds,
 } from './remap'
 import {
   AUTH_FAIL_CODE,
@@ -42,7 +44,7 @@ import {
   type SyncTableDef,
 } from './types'
 
-export { parseSyncTimestamp }
+export { isTempId, parseSyncTimestamp }
 export type { PushError, RemapHandlers, SyncApi, SyncOperation, SyncStateSnapshot, SyncTableDef }
 
 function extractSyncHttpError(err: unknown): {
@@ -208,6 +210,7 @@ export class SyncEngine {
   init(): void {
     // 清理历史遗留的已同步队列行，释放离线库空间
     run('DELETE FROM sync_queue WHERE synced = 1')
+    migrateLegacyPositiveTempIds(new Set(this.registeredTables.keys()), this.remapHandlers)
     const res = query("SELECT value FROM sync_meta WHERE key = 'last_sync_at'")
     const value = rowsFrom(res)[0]?.value
     if (typeof value === 'string') this.lastSyncAt = value
@@ -302,7 +305,7 @@ export class SyncEngine {
           : generateSyncIdempotencyKey(tableName)
         : null
     let baseVersion: string | null = null
-    if ((operation === 'update' || operation === 'delete') && recordId > 0) {
+    if ((operation === 'update' || operation === 'delete') && recordId > 0 && !isTempId(recordId)) {
       try {
         const existingRow = rowsFrom(
           query(`SELECT updated_at, created_at FROM ${tableName} WHERE id = ?`, [recordId]),
@@ -480,6 +483,11 @@ export class SyncEngine {
             this.markDependentQueueConflicts(item.table_name, recordId, item.id)
           }
         } else if (VALIDATION_CODES.has(code) || status === 400 || status === 422) {
+          // 仍依赖未完成父实体的子项不得被误删（保留于冲突队列待用户/重映射恢复）
+          if (hasPendingParentTempDependency(item.id, item.table_name, recordId, payload)) {
+            this.markConflict(item.id, remotePayload)
+            continue
+          }
           // 校验/权限类永久失败：放弃队列项，记录错误供设置页提示；create 失败一并清理本地占位行，并将依赖该临时 ID 的后续项标为冲突以防级联丢失
           if (operation === 'create') {
             this.markDependentQueueConflicts(item.table_name, recordId, item.id)
@@ -492,8 +500,10 @@ export class SyncEngine {
           this.pushErrors.push({ queueId: item.id, table: item.table_name, message })
           persist()
           this.loadQueue()
+        } else {
+          // 429 / 5xx / 超时 / 网络瞬时错误：保留当前队列项并中断本轮推送，确保父实体未就绪时不继续推送后续依赖项
+          break
         }
-        // 429 / 5xx / 超时：保持 synced=0，下次 syncNow 重试
       }
     }
     return pushedInCycle

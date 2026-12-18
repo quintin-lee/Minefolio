@@ -3,7 +3,7 @@
  */
 
 import { persist, query, rowsFrom, run } from '@/db/local'
-import { flattenCategoryTree, parseSyncTimestamp, upsertLocalRow } from './helpers'
+import { flattenCategoryTree, isTempId, parseSyncTimestamp, upsertLocalRow } from './helpers'
 import { AUTH_FAIL_CODE, LEDGER_SCOPED_TABLES, type SyncApi } from './types'
 
 export interface SyncTombstoneEntry {
@@ -74,7 +74,13 @@ function reconcileDeletedLocalRows(
   }
   for (const lr of localRows) {
     const lid = Number(lr.id)
-    if (lid > 0 && !seenIds.has(lid) && !pendingIds.has(lid) && !pushedIds.has(lid)) {
+    if (
+      lid > 0 &&
+      !isTempId(lid) &&
+      !seenIds.has(lid) &&
+      !pendingIds.has(lid) &&
+      !pushedIds.has(lid)
+    ) {
       if (table === 'daily_expenses') {
         run('DELETE FROM expense_tags WHERE expense_id = ?', [lid])
       }

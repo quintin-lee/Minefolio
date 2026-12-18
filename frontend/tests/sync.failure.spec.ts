@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { initLocalDb, resetLocalDb } from '@/db/local'
+import { initLocalDb, query, resetLocalDb, rowsFrom, run } from '@/db/local'
 import { SyncEngine } from '@/sync/SyncEngine'
+import { isTempId } from '@/sync/helpers'
 
 vi.mock('@/api/daily_expenses', () => ({
   dailyExpensesApi: {
@@ -51,6 +52,7 @@ vi.mock('@/api/tags', () => ({
   },
 }))
 
+import { assetsApi } from '@/api/assets'
 import { dailyExpensesApi } from '@/api/daily_expenses'
 
 const COMPLETE_EXPENSE = {
@@ -136,5 +138,120 @@ describe('SyncEngine failure semantics', () => {
       .mockResolvedValueOnce({ id: 1000 })
     await engine().syncNow()
     expect(engine().getState().queue.length).toBe(0)
+  })
+
+  it.each([429, 500])(
+    'breaks pushLocal on parent HTTP %i so dependent child stays queued and remaps after parent retry succeeds',
+    async (status) => {
+      const parentTempId = -1752100000001
+      const childTempId = -1752100000002
+
+      engine().enqueue('assets', parentTempId, 'create', {
+        name: '离线新钱包',
+        category_id: 1,
+        currency: 'CNY',
+      })
+      engine().enqueue('daily_expenses', childTempId, 'create', {
+        ...COMPLETE_EXPENSE,
+        asset_id: parentTempId,
+      })
+
+      ;(assetsApi.create as any)
+        .mockRejectedValueOnce({ response: { status, data: { message: 'temporary failure' } } })
+        .mockResolvedValueOnce({ id: 801 })
+      ;(dailyExpensesApi.create as any).mockResolvedValueOnce({ id: 901 })
+
+      // 第一轮：父项 500/429，pushLocal 立即 break，子项不被推送且双方占位行保留
+      await engine().pushLocal()
+      expect(assetsApi.create).toHaveBeenCalledTimes(1)
+      expect(dailyExpensesApi.create).not.toHaveBeenCalled()
+      expect(engine().getState().queue.length).toBe(2)
+      expect(engine().getConflicts().length).toBe(0)
+      expect(rowsFrom(query('SELECT id FROM assets WHERE id = ?', [parentTempId])).length).toBe(1)
+      expect(
+        rowsFrom(query('SELECT id, asset_id FROM daily_expenses WHERE id = ?', [childTempId])),
+      ).toEqual([{ id: childTempId, asset_id: parentTempId }])
+
+      // 第二轮：父项成功获得 801，子项 remap 后成功以 asset_id=801 推送
+      await engine().pushLocal()
+      expect(engine().getState().queue.length).toBe(0)
+      expect(dailyExpensesApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({ asset_id: 801 }),
+        expect.any(Object),
+      )
+      expect(rowsFrom(query('SELECT id FROM assets WHERE id = 801')).length).toBe(1)
+      expect(rowsFrom(query('SELECT id, asset_id FROM daily_expenses WHERE id = 901'))).toEqual([
+        { id: 901, asset_id: 801 },
+      ])
+    },
+  )
+
+  it('does not delete child row on 400/422 if parent temp dependency is still pending', async () => {
+    const parentTempId = -1752100000010
+    const childTempId = -1752100000011
+    engine().enqueue('assets', parentTempId, 'create', {
+      name: 'Pending Parent',
+      category_id: 1,
+      currency: 'CNY',
+    })
+    engine().enqueue('daily_expenses', childTempId, 'create', {
+      ...COMPLETE_EXPENSE,
+      asset_id: parentTempId,
+    })
+    const parentQid = engine().getState().queue[0].id
+    // 先暂时标为 conflict=0 & synced=1 模拟并发场景下的在途状态变化，进入 dailyExpensesApi.create 后父项仍处于 synced=0
+    run('UPDATE sync_queue SET synced = 1 WHERE id = ?', [parentQid])
+    ;(dailyExpensesApi.create as any).mockImplementationOnce(async () => {
+      run('UPDATE sync_queue SET synced = 0 WHERE id = ?', [parentQid])
+      throw { response: { status: 422, data: { message: 'parent asset missing' } } }
+    })
+
+    await engine().pushLocal()
+
+    expect(
+      rowsFrom(query('SELECT id FROM daily_expenses WHERE id = ?', [childTempId])).length,
+    ).toBe(1)
+    expect(
+      rowsFrom(query('SELECT id, conflict FROM sync_queue WHERE record_id = ?', [childTempId])),
+    ).toEqual([{ id: expect.any(Number), conflict: 1 }])
+    expect(isTempId(parentTempId)).toBe(true)
+    expect(isTempId(1_752_100_000_001)).toBe(true)
+    expect(isTempId(801)).toBe(false)
+  })
+
+  it('migrates legacy positive temp IDs (>= 1e12) to negative IDs during init()', () => {
+    const legacyParentId = 1_752_200_000_001
+    const legacyChildId = 1_752_200_000_002
+    run('INSERT INTO assets (id, category_id, name, currency) VALUES (?,?,?,?)', [
+      legacyParentId,
+      1,
+      '历史正临时资产',
+      'CNY',
+    ])
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date) VALUES (?,?,?,?,?,?,?)',
+      [legacyChildId, 1, legacyParentId, 'expense', 30, 'CNY', '2026-11-26'],
+    )
+    run(
+      "INSERT INTO sync_queue (table_name, record_id, operation, payload, local_version, synced, conflict) VALUES ('assets', ?, 'create', ?, '2026-11-26T00:00:00Z', 0, 0)",
+      [legacyParentId, JSON.stringify({ name: '历史正临时资产', category_id: 1, currency: 'CNY' })],
+    )
+    run(
+      "INSERT INTO sync_queue (table_name, record_id, operation, payload, local_version, synced, conflict) VALUES ('daily_expenses', ?, 'create', ?, '2026-11-26T00:00:00Z', 0, 0)",
+      [legacyChildId, JSON.stringify({ ...COMPLETE_EXPENSE, asset_id: legacyParentId })],
+    )
+
+    engine().init()
+
+    const q = engine().getState().queue
+    expect(q.length).toBe(2)
+    expect(q[0].record_id).toBeLessThan(0)
+    expect(q[1].record_id).toBeLessThan(0)
+    expect(JSON.parse(q[1].payload).asset_id).toBe(q[0].record_id)
+    expect(rowsFrom(query('SELECT id FROM assets WHERE id = ?', [q[0].record_id])).length).toBe(1)
+    expect(
+      rowsFrom(query('SELECT asset_id FROM daily_expenses WHERE id = ?', [q[1].record_id]))[0]
+        ?.asset_id,
+    ).toBe(q[0].record_id)
   })
 })
