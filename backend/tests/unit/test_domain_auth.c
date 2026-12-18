@@ -64,6 +64,12 @@ static void test_backup_code_verification(void) {
     ok = mf_auth_rule_verify_backup_code(backup_codes, 3, "WRONG999", &matched_idx);
     assert(ok == false);
 
+    /* 空槽前置与长度不等边界（CRYPTO_memcmp 常量时间路径） */
+    char sparse_codes[16][16] = {"", "SHORT", "LAST9999"};
+    assert(mf_auth_rule_verify_backup_code(sparse_codes, 3, "LAST999", &matched_idx) == false);
+    assert(mf_auth_rule_verify_backup_code(sparse_codes, 3, "LAST9999", &matched_idx) == true);
+    assert(matched_idx == 2);
+
     printf("PASS: test_backup_code_verification\n");
 }
 

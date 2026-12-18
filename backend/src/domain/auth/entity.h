@@ -13,7 +13,7 @@ typedef struct mf_user {
     char    password_hash[256];
     int64_t token_version;
     bool    totp_enabled;
-    char    totp_secret[64];
+    char    totp_secret[256];
     char    totp_backup_codes[1024];
     char    oauth_provider[32];
     char    role[16];
@@ -65,6 +65,18 @@ typedef struct mf_oauth_user {
     char username[64];
     char email[128];
 } mf_oauth_user_t;
+
+/**
+ * @brief OAuth 授权状态实体（带 PKCE code_verifier、OIDC nonce 与 TTL）
+ */
+typedef struct mf_oauth_state {
+    char    state[128];
+    char    provider[32];
+    char    code_verifier[128];
+    char    nonce[128];
+    int64_t expires_at;
+    int64_t created_at;
+} mf_oauth_state_t;
 
 /**
  * @brief 移动端设备绑定 Refresh Token 实体 (V065)

@@ -109,86 +109,30 @@ mf_totp_window_steps(void)
     return (int)v;
 }
 
-#define MF_TOTP_REPLAY_CAP 1024
-
-typedef struct {
-    bool    in_use;
-    int64_t user_id;
-    int64_t last_step;
-    time_t  updated_at;
-} mf_totp_replay_entry_t;
-
-static mf_totp_replay_entry_t g_totp_replay[MF_TOTP_REPLAY_CAP];
-static pthread_mutex_t        g_totp_replay_mutex = PTHREAD_MUTEX_INITIALIZER;
-
-/* 基于进程内滑动步长防重放：同一用户在相同或更早 TOTP 时间步内禁止重复使用动态码。 */
+/* 通过数据库唯一约束 (user_id, time_step) 原子防重放，并清理过期窗口。 */
 static bool
-totp_replay_check_and_record(int64_t user_id, int64_t matched_step)
+totp_replay_consume_db(void* pool, int64_t user_id, int64_t matched_step)
 {
-    if (user_id <= 0) {
+    if (!pool || user_id <= 0 || matched_step < 0) {
         return false;
     }
-    if (pthread_mutex_lock(&g_totp_replay_mutex) != 0) {
-        return false;
-    }
-
-    int    free_idx = -1;
-    int    oldest_idx = 0;
-    time_t oldest_ts = g_totp_replay[0].updated_at;
-    time_t now_ts = time(NULL);
-
-    for (int i = 0; i < MF_TOTP_REPLAY_CAP; i++) {
-        if (!g_totp_replay[i].in_use) {
-            if (free_idx < 0) {
-                free_idx = i;
-            }
-            continue;
-        }
-        if (g_totp_replay[i].user_id == user_id) {
-            bool allowed = (matched_step > g_totp_replay[i].last_step);
-            if (allowed) {
-                g_totp_replay[i].last_step = matched_step;
-                g_totp_replay[i].updated_at = now_ts;
-            }
-            pthread_mutex_unlock(&g_totp_replay_mutex);
-            return allowed;
-        }
-        if (g_totp_replay[i].updated_at < oldest_ts) {
-            oldest_ts = g_totp_replay[i].updated_at;
-            oldest_idx = i;
-        }
-    }
-
-    int target = (free_idx >= 0) ? free_idx : oldest_idx;
-    g_totp_replay[target].in_use = true;
-    g_totp_replay[target].user_id = user_id;
-    g_totp_replay[target].last_step = matched_step;
-    g_totp_replay[target].updated_at = now_ts;
-    pthread_mutex_unlock(&g_totp_replay_mutex);
-    return true;
+    int64_t now_ts = (int64_t)time(NULL);
+    /* 覆盖最大可配置 ±10 步长（300s）及边界余量（共 12 步 = 360s） */
+    int64_t expires_at = (matched_step + 12LL) * 30LL;
+    return mf_auth_repo_totp_consume_step(pool, user_id, matched_step, expires_at, now_ts) == 0;
 }
 
 void
-mf_auth_totp_replay_clear_user(int64_t user_id)
+mf_auth_totp_replay_clear_user(void* pool, int64_t user_id)
 {
-    if (user_id <= 0) {
+    if (!pool || user_id <= 0) {
         return;
     }
-    if (pthread_mutex_lock(&g_totp_replay_mutex) != 0) {
-        return;
-    }
-    for (int i = 0; i < MF_TOTP_REPLAY_CAP; i++) {
-        if (g_totp_replay[i].in_use && g_totp_replay[i].user_id == user_id) {
-            memset(&g_totp_replay[i], 0, sizeof(g_totp_replay[i]));
-            break;
-        }
-    }
-    pthread_mutex_unlock(&g_totp_replay_mutex);
+    mf_auth_repo_totp_clear_user_steps(pool, user_id);
 }
 
 /* TOTP 验证包装：按配置步长窗口（默认 ±2 步 = ±60s，可通过 MINEFOLIO_TOTP_WINDOW_STEPS 调整）
-   校验动态码，使用 CRYPTO_memcmp 常时间比较避免时序侧信道。
-   验证失败时回填服务器当前 Unix 时间戳，供前端提示用户校准本地时钟。 */
+   遍历完整窗口并以 CRYPTO_memcmp 常量时间比较，避免提前返回泄露匹配时间步位置。 */
 static bool
 mf_totp_verify_lenient(const char* base32_secret,
                        const char* code,
@@ -208,11 +152,16 @@ mf_totp_verify_lenient(const char* base32_secret,
     char clean[32] = {0};
     char digits[32] = {0};
     normalize_auth_code(code, clean, digits, sizeof(clean));
-    if (strlen(digits) != 6) {
+    size_t dlen = strlen(digits);
+    OPENSSL_cleanse(clean, sizeof(clean));
+    if (dlen != 6U) {
+        OPENSSL_cleanse(digits, sizeof(digits));
         return false;
     }
     int     window = mf_totp_window_steps();
     int64_t base_step = (int64_t)(now / 30ULL);
+    bool    matched = false;
+    int64_t best_step = 0;
     for (int step = -window; step <= window; step++) {
         int64_t cand_step = base_step + step;
         if (cand_step < 0) {
@@ -221,14 +170,17 @@ mf_totp_verify_lenient(const char* base32_secret,
         uint64_t t = (uint64_t)cand_step * 30ULL;
         char     expected[8] = {0};
         if (mf_totp_generate_code(base32_secret, t, expected, sizeof(expected)) == 0 &&
-            strlen(expected) == 6 && CRYPTO_memcmp(expected, digits, 6) == 0) {
-            if (out_matched_step) {
-                *out_matched_step = cand_step;
-            }
-            return true;
+            strlen(expected) == 6U && CRYPTO_memcmp(expected, digits, 6U) == 0 && !matched) {
+            matched = true;
+            best_step = cand_step;
         }
+        OPENSSL_cleanse(expected, sizeof(expected));
     }
-    return false;
+    OPENSSL_cleanse(digits, sizeof(digits));
+    if (matched && out_matched_step) {
+        *out_matched_step = best_step;
+    }
+    return matched;
 }
 
 int
@@ -303,11 +255,22 @@ auth_usecase_2fa_setup(void*                  pool,
         return -1;
     }
 
-    if (mf_auth_repo_set_totp_secret(pool, user_id, secret) != 0) {
+    char encrypted_secret[256] = {0};
+    if (mf_totp_secret_encrypt(user_id, secret, encrypted_secret, sizeof(encrypted_secret)) != 0) {
+        OPENSSL_cleanse(secret, sizeof(secret));
+        out_res->code = 500;
+        snprintf(out_res->message, sizeof(out_res->message), "加密 2FA 密钥失败");
+        return -1;
+    }
+
+    if (mf_auth_repo_set_totp_secret(pool, user_id, encrypted_secret) != 0) {
+        OPENSSL_cleanse(secret, sizeof(secret));
+        OPENSSL_cleanse(encrypted_secret, sizeof(encrypted_secret));
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "保存 2FA 密钥失败");
         return -1;
     }
+    OPENSSL_cleanse(encrypted_secret, sizeof(encrypted_secret));
 
     mf_user_t   user = {0};
     const char* uname = "user";
@@ -321,6 +284,8 @@ auth_usecase_2fa_setup(void*                  pool,
     csilk_json_t* resp = csilk_json_object();
     csilk_json_add_string(resp, "secret", secret);
     csilk_json_add_string(resp, "otpauth_url", otpauth);
+    OPENSSL_cleanse(secret, sizeof(secret));
+    OPENSSL_cleanse(otpauth, sizeof(otpauth));
 
     *out_data = resp;
     out_res->code = 0;
@@ -363,8 +328,20 @@ auth_usecase_2fa_enable(void*                   pool,
         return -1;
     }
 
-    uint64_t _ts_unused;
-    if (!mf_totp_verify_lenient(user.totp_secret, digits, &_ts_unused, NULL)) {
+    char plain_secret[128] = {0};
+    if (mf_totp_secret_decrypt(user.id, user.totp_secret, plain_secret, sizeof(plain_secret)) != 0) {
+        OPENSSL_cleanse(&user, sizeof(user));
+        out_res->code = 500;
+        snprintf(out_res->message, sizeof(out_res->message), "解密 2FA 密钥失败");
+        return -1;
+    }
+
+    uint64_t _ts_unused = 0;
+    int64_t  matched_step = 0;
+    bool     verified = mf_totp_verify_lenient(plain_secret, digits, &_ts_unused, &matched_step);
+    OPENSSL_cleanse(plain_secret, sizeof(plain_secret));
+    OPENSSL_cleanse(&user, sizeof(user));
+    if (!verified) {
         out_res->code = 1002;
         snprintf(out_res->message,
                  sizeof(out_res->message),
@@ -392,7 +369,7 @@ auth_usecase_2fa_enable(void*                   pool,
         snprintf(out_res->message, sizeof(out_res->message), "启用 2FA 失败");
         return -1;
     }
-    mf_auth_totp_replay_clear_user(cmd->user_id);
+    mf_auth_totp_replay_clear_user(pool, cmd->user_id);
     if (codes_json) {
         free(codes_json);
     }
@@ -445,17 +422,23 @@ auth_usecase_2fa_disable(void*                    pool,
         }
     }
 
-    /* 2. 或验证当前有效的 6 位 TOTP 动态码 (配置步长容差 + 防同步长重放) */
+    /* 2. 或验证当前有效的 6 位 TOTP 动态码 (配置步长容差 + 数据库原子唯一约束防重放) */
     if (!authenticated && cmd->code && cmd->code[0] && user.totp_secret[0]) {
-        uint64_t _ts_unused;
-        int64_t  matched_step = 0;
-        if (mf_totp_verify_lenient(user.totp_secret, cmd->code, &_ts_unused, &matched_step) &&
-            totp_replay_check_and_record(user.id, matched_step)) {
-            authenticated = true;
+        char plain_secret[128] = {0};
+        if (mf_totp_secret_decrypt(user.id, user.totp_secret, plain_secret, sizeof(plain_secret)) ==
+            0) {
+            uint64_t _ts_unused = 0;
+            int64_t  matched_step = 0;
+            if (mf_totp_verify_lenient(plain_secret, cmd->code, &_ts_unused, &matched_step) &&
+                totp_replay_consume_db(pool, user.id, matched_step)) {
+                authenticated = true;
+            }
         }
+        OPENSSL_cleanse(plain_secret, sizeof(plain_secret));
     }
 
     OPENSSL_cleanse(pw_buf, sizeof(pw_buf));
+    OPENSSL_cleanse(&user, sizeof(user));
 
     if (!authenticated) {
         out_res->code = 1002;
@@ -480,7 +463,7 @@ auth_usecase_2fa_disable(void*                    pool,
         return -1;
     }
     mf_auth_invalidate_user_jwt(cmd->user_id);
-    mf_auth_totp_replay_clear_user(cmd->user_id);
+    mf_auth_totp_replay_clear_user(pool, cmd->user_id);
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "ok");
     return 0;
@@ -556,12 +539,19 @@ auth_usecase_2fa_verify_login(void*                         pool,
     uint64_t server_ts = (uint64_t)time(NULL);
     int64_t  matched_step = 0;
 
-    /* 1. 若提取出 6 位数字，优先进行 TOTP 动态码校验 (可配置步长容差 + 进程内步长防重放) */
-    if (strlen(digits_code) == 6 &&
-        mf_totp_verify_lenient(user.totp_secret, digits_code, &server_ts, &matched_step) &&
-        totp_replay_check_and_record(user.id, matched_step)) {
-        ok = true;
-    } else if (user.totp_backup_codes[0] != '\0') {
+    /* 1. 若提取出 6 位数字，优先进行 TOTP 动态码校验 (可配置步长容差 + DB 原子步长防重放) */
+    if (strlen(digits_code) == 6 && user.totp_secret[0]) {
+        char plain_secret[128] = {0};
+        if (mf_totp_secret_decrypt(user.id, user.totp_secret, plain_secret, sizeof(plain_secret)) ==
+            0) {
+            if (mf_totp_verify_lenient(plain_secret, digits_code, &server_ts, &matched_step) &&
+                totp_replay_consume_db(pool, user.id, matched_step)) {
+                ok = true;
+            }
+        }
+        OPENSSL_cleanse(plain_secret, sizeof(plain_secret));
+    }
+    if (!ok && user.totp_backup_codes[0] != '\0') {
         char updated_codes[1024];
         /* 2. 依次按原大小写、全小写、全大写，以及带/不带 '-' 变体匹配备用码 */
         char clean_lower[32] = {0};

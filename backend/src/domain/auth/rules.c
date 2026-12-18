@@ -1,4 +1,5 @@
 #include "domain/auth/rules.h"
+#include <openssl/crypto.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -72,15 +73,22 @@ mf_auth_rule_verify_backup_code(char        backup_codes[16][16],
         return false;
     }
 
+    size_t in_len = strlen(input_code);
+    int    matched = -1;
     for (int i = 0; i < count; i++) {
-        if (backup_codes[i][0] != '\0' && strcmp(backup_codes[i], input_code) == 0) {
-            if (out_matched_index) {
-                *out_matched_index = i;
-            }
-            return true;
+        size_t code_len = strnlen(backup_codes[i], sizeof(backup_codes[i]));
+        if (code_len > 0 && code_len == in_len &&
+            CRYPTO_memcmp(backup_codes[i], input_code, code_len) == 0 && matched < 0) {
+            matched = i;
         }
     }
 
+    if (matched >= 0) {
+        if (out_matched_index) {
+            *out_matched_index = matched;
+        }
+        return true;
+    }
     return false;
 }
 

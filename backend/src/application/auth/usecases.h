@@ -63,7 +63,9 @@ int auth_usecase_2fa_verify_login(void*                         pool,
                                   csilk_json_t**                out_data,
                                   auth_usecase_result_t*        out_res);
 
-int auth_usecase_oauth_providers(csilk_json_t** out_data, auth_usecase_result_t* out_res);
+int auth_usecase_oauth_providers(void*                  pool,
+                                 csilk_json_t**         out_data,
+                                 auth_usecase_result_t* out_res);
 
 int auth_usecase_oauth_callback(void*                       pool,
                                 const oauth_callback_cmd_t* cmd,
@@ -84,6 +86,21 @@ int auth_usecase_mobile_refresh(void*                       pool,
 int auth_usecase_mobile_biometric_revoke(void*                                pool,
                                          const mobile_biometric_revoke_cmd_t* cmd,
                                          auth_usecase_result_t*               out_res);
+
+/**
+ * @brief 校验 OIDC ID Token（声明检查 + 可选 JWKS RS256/ES256 验签 + 可选 nonce 校验）并提取 sub 与用户名
+ * @return 0 校验通过；-1 校验失败
+ */
+int auth_oidc_verify_id_token_ex(const char* id_token,
+                                 const char* expected_client_id,
+                                 const char* expected_issuer,
+                                 const char* expected_nonce,
+                                 const char* jwks_json,
+                                 int64_t     now_ts,
+                                 char*       out_sub,
+                                 size_t      sub_cap,
+                                 char*       out_username,
+                                 size_t      un_cap);
 
 /**
  * @brief 校验 OIDC ID Token（声明检查 + 可选 JWKS RS256/ES256 验签）并提取 sub 与用户名

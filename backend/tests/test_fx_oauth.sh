@@ -310,20 +310,39 @@ assert_eq "GET /api/auth/oauth/providers returns code 0" "$P_CODE" "0"
 HAS_GH=$(echo "$PROV_RES" | jq -r '.data.providers[0].id')
 assert_eq "Providers contains GitHub" "$HAS_GH" "github"
 
-# Test OAuth Callback user provision
+GH_AUTH_URL=$(echo "$PROV_RES" | jq -r '.data.providers[0].auth_url')
+GH_STATE1=$(python3 -c "import sys, urllib.parse as u; q=u.parse_qs(u.urlparse(sys.argv[1]).query); print(q.get('state',[''])[0])" "$GH_AUTH_URL")
+assert_nonzero "GitHub auth_url includes state" "$GH_STATE1"
+
+# Test OAuth callback rejects missing state (1001)
+NO_STATE_RES=$(curl -s -X POST "$BASE/auth/oauth/callback" \
+    -H "Content-Type: application/json" \
+    -d '{"provider":"github","code":"mock_code_gh_user_9988"}')
+assert_eq "OAuth callback rejects missing state (1001)" "$(echo "$NO_STATE_RES" | jq -r '.code | floor')" "1001"
+
+# Test OAuth Callback user provision with valid state
 CALLBACK_RES=$(curl -s -X POST "$BASE/auth/oauth/callback" \
     -H "Content-Type: application/json" \
-    -d '{"provider":"github","code":"mock_code_gh_user_9988","username":"octocat"}')
+    -d "{\"provider\":\"github\",\"code\":\"mock_code_gh_user_9988\",\"state\":\"$GH_STATE1\",\"username\":\"octocat\"}")
 CB_CODE=$(echo "$CALLBACK_RES" | jq -r '.code | floor')
 assert_eq "OAuth callback creates user and returns code 0" "$CB_CODE" "0"
 
 CB_TOKEN=$(echo "$CALLBACK_RES" | jq -r '.data.token')
 assert_nonzero "OAuth login returns JWT token" "$CB_TOKEN"
 
-# Test OAuth login with same user retrieves existing user
+# Test replaying the consumed state fails with 1001
+REPLAY_RES=$(curl -s -X POST "$BASE/auth/oauth/callback" \
+    -H "Content-Type: application/json" \
+    -d "{\"provider\":\"github\",\"code\":\"mock_code_gh_user_9988\",\"state\":\"$GH_STATE1\"}")
+assert_eq "OAuth callback rejects replayed state (1001)" "$(echo "$REPLAY_RES" | jq -r '.code | floor')" "1001"
+
+# Test OAuth login with same user retrieves existing user using fresh state
+PROV_RES2=$(curl -s "$BASE/auth/oauth/providers")
+GH_AUTH_URL2=$(echo "$PROV_RES2" | jq -r '.data.providers[0].auth_url')
+GH_STATE2=$(python3 -c "import sys, urllib.parse as u; q=u.parse_qs(u.urlparse(sys.argv[1]).query); print(q.get('state',[''])[0])" "$GH_AUTH_URL2")
 CALLBACK_RES2=$(curl -s -X POST "$BASE/auth/oauth/callback" \
     -H "Content-Type: application/json" \
-    -d '{"provider":"github","code":"mock_code_gh_user_9988"}')
+    -d "{\"provider\":\"github\",\"code\":\"mock_code_gh_user_9988\",\"state\":\"$GH_STATE2\"}")
 CB_CODE2=$(echo "$CALLBACK_RES2" | jq -r '.code | floor')
 assert_eq "OAuth callback for existing user returns code 0" "$CB_CODE2" "0"
 

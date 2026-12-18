@@ -154,3 +154,37 @@ int mf_auth_repo_revoke_refresh_token_by_device(void*       pool,
  * @brief 吊销指定用户的所有 Refresh Token
  */
 int mf_auth_repo_revoke_all_refresh_tokens(void* pool, int64_t user_id, int64_t now_ts);
+
+/**
+ * @brief 持久化一条带 PKCE code_verifier、OIDC nonce 和 TTL 的一次性 OAuth state
+ * @return 0 成功；-1 失败
+ */
+int mf_auth_repo_oauth_state_create(void*       pool,
+                                    const char* state,
+                                    const char* provider,
+                                    const char* code_verifier,
+                                    const char* nonce,
+                                    int64_t     expires_at,
+                                    int64_t     now_ts);
+
+/**
+ * @brief 原子删除并校验 OAuth state 与 provider
+ * @return 0 消费成功且未过期；-2 已被消费但已过期；-1 不存在、重放、provider 不匹配或 DB 错误
+ */
+int mf_auth_repo_oauth_state_consume(void*             pool,
+                                     const char*       state,
+                                     const char*       provider,
+                                     int64_t           now_ts,
+                                     mf_oauth_state_t* out_state);
+
+/**
+ * @brief 通过数据库唯一约束 (user_id, time_step) 原子消费 TOTP 时间步并清理过期窗口
+ * @return 0 成功消费；1 已消费（重放）；-1 参数非法或 DB 错误
+ */
+int mf_auth_repo_totp_consume_step(
+    void* pool, int64_t user_id, int64_t time_step, int64_t expires_at, int64_t now_ts);
+
+/**
+ * @brief 清除指定用户的 TOTP 已消费时间步记录（2FA 启用/停用/删号时调用）
+ */
+int mf_auth_repo_totp_clear_user_steps(void* pool, int64_t user_id);

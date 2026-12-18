@@ -256,11 +256,11 @@ mf_totp_verify_and_consume_backup_code(const char* backup_codes_json,
             continue;
         }
         size_t c_len = strlen(c);
-        if ((c_len == in_len && CRYPTO_memcmp(c, input_code, c_len) == 0) ||
-            (c_len == 9 && in_len == 8 && CRYPTO_memcmp(c, input_code, 4) == 0 &&
-             CRYPTO_memcmp(c + 5, input_code + 4, 4) == 0)) {
+        bool   eq_full = (c_len == in_len && CRYPTO_memcmp(c, input_code, c_len) == 0);
+        bool   eq_nodash = (c_len == 9 && in_len == 8 && CRYPTO_memcmp(c, input_code, 4) == 0 &&
+                          CRYPTO_memcmp(c + 5, input_code + 4, 4) == 0);
+        if ((eq_full || eq_nodash) && match_idx < 0) {
             match_idx = (int)i;
-            break;
         }
     }
 

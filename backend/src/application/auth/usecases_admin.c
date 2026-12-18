@@ -559,7 +559,7 @@ auth_usecase_admin_disable_2fa(void* pool, int64_t target_user_id, auth_usecase_
     }
 
     mf_auth_invalidate_user_jwt(target_user_id);
-    mf_auth_totp_replay_clear_user(target_user_id);
+    mf_auth_totp_replay_clear_user(pool, target_user_id);
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "已关闭该用户的两步验证");
     return 0;
@@ -644,7 +644,7 @@ auth_usecase_admin_delete_user(void*                  pool,
     }
 
     mf_auth_invalidate_user_jwt(target_user_id);
-    mf_auth_totp_replay_clear_user(target_user_id);
+    mf_auth_totp_replay_clear_user(pool, target_user_id);
     ai_memory_sync_on_user_purged(target_user_id);
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "用户已删除");

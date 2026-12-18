@@ -246,15 +246,44 @@ oidc_verify_jws_signature(const char* signing_input,
 }
 
 int
-auth_oidc_verify_id_token(const char* id_token,
-                          const char* expected_client_id,
-                          const char* expected_issuer,
-                          const char* jwks_json,
-                          int64_t     now_ts,
-                          char*       out_sub,
-                          size_t      sub_cap,
-                          char*       out_username,
-                          size_t      un_cap)
+mf_oauth_generate_random_token(char* out_buf, size_t out_cap)
+{
+    if (!out_buf || out_cap < 45U) {
+        return -1;
+    }
+    uint8_t raw[32];
+    if (RAND_bytes(raw, sizeof(raw)) != 1) {
+        return -1;
+    }
+    csilk_base64url_encode(raw, sizeof(raw), out_buf);
+    OPENSSL_cleanse(raw, sizeof(raw));
+    return 0;
+}
+
+int
+mf_oauth_pkce_s256_challenge(const char* verifier, char* out_challenge, size_t out_cap)
+{
+    if (!verifier || !verifier[0] || !out_challenge || out_cap < 45U) {
+        return -1;
+    }
+    uint8_t digest[SHA256_DIGEST_LENGTH];
+    SHA256((const unsigned char*)verifier, strlen(verifier), digest);
+    csilk_base64url_encode(digest, sizeof(digest), out_challenge);
+    OPENSSL_cleanse(digest, sizeof(digest));
+    return 0;
+}
+
+int
+auth_oidc_verify_id_token_ex(const char* id_token,
+                             const char* expected_client_id,
+                             const char* expected_issuer,
+                             const char* expected_nonce,
+                             const char* jwks_json,
+                             int64_t     now_ts,
+                             char*       out_sub,
+                             size_t      sub_cap,
+                             char*       out_username,
+                             size_t      un_cap)
 {
     if (!id_token || !id_token[0] || !out_sub || sub_cap == 0) {
         return -1;
@@ -397,6 +426,17 @@ auth_oidc_verify_id_token(const char* id_token,
         }
     }
 
+    if (expected_nonce && expected_nonce[0]) {
+        const char* tok_nonce = csilk_json_get_string(pay, "nonce");
+        size_t      exp_nlen = strlen(expected_nonce);
+        if (!tok_nonce || strlen(tok_nonce) != exp_nlen ||
+            CRYPTO_memcmp(tok_nonce, expected_nonce, exp_nlen) != 0) {
+            csilk_json_free(hdr);
+            csilk_json_free(pay);
+            return -1;
+        }
+    }
+
     snprintf(out_sub, sub_cap, "%s", sub);
     if (out_username && un_cap > 0) {
         const char* pref = csilk_json_get_string(pay, "preferred_username");
@@ -411,6 +451,29 @@ auth_oidc_verify_id_token(const char* id_token,
     csilk_json_free(hdr);
     csilk_json_free(pay);
     return 0;
+}
+
+int
+auth_oidc_verify_id_token(const char* id_token,
+                          const char* expected_client_id,
+                          const char* expected_issuer,
+                          const char* jwks_json,
+                          int64_t     now_ts,
+                          char*       out_sub,
+                          size_t      sub_cap,
+                          char*       out_username,
+                          size_t      un_cap)
+{
+    return auth_oidc_verify_id_token_ex(id_token,
+                                        expected_client_id,
+                                        expected_issuer,
+                                        NULL,
+                                        jwks_json,
+                                        now_ts,
+                                        out_sub,
+                                        sub_cap,
+                                        out_username,
+                                        un_cap);
 }
 
 int

@@ -14,6 +14,7 @@
 #include "config/key_manager.h"
 #include "csilk/core/primitives/codec.h"
 #include "common/mf_totp.h"
+#include "common/mf_totp_crypto.h"
 #include "common/mf_bcrypt.h"
 #include "csilk/crypto/cipher.h"
 #include "csilk/crypto/crypto.h"
@@ -31,6 +32,8 @@
 #include <openssl/ecdsa.h>
 #include <openssl/evp.h>
 #include <openssl/param_build.h>
+#include <openssl/rand.h>
+#include <openssl/sha.h>
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -54,7 +57,24 @@ int  mf_auth_decrypt_password_if_needed(csilk_ctx_t* c,
 bool mf_auth_is_registration_allowed(void);
 void mf_auth_seed_new_user_defaults(csilk_db_pool_t* db_pool, int64_t user_id);
 
-void mf_auth_totp_replay_clear_user(int64_t user_id);
+void mf_auth_totp_replay_clear_user(void* pool, int64_t user_id);
+
+int mf_oauth_generate_random_token(char* out_buf, size_t out_cap);
+int mf_oauth_pkce_s256_challenge(const char* verifier, char* out_challenge, size_t out_cap);
+
+int mf_auth_oauth_exchange_github(const char* code,
+                                  const char* code_verifier,
+                                  char*       out_oauth_id,
+                                  size_t      id_cap,
+                                  char*       out_username,
+                                  size_t      un_cap);
+int mf_auth_oauth_exchange_oidc(const char* code,
+                                const char* code_verifier,
+                                const char* expected_nonce,
+                                char*       out_oauth_id,
+                                size_t      id_cap,
+                                char*       out_username,
+                                size_t      un_cap);
 
 int mf_auth_oidc_http_request(const char*        url,
                               const char*        post_body,

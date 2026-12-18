@@ -280,7 +280,7 @@ api_auth_oauth_providers(csilk_ctx_t* c)
 {
     csilk_json_t*         out_data = NULL;
     auth_usecase_result_t res = {0};
-    int                   rc = auth_usecase_oauth_providers(&out_data, &res);
+    int                   rc = auth_usecase_oauth_providers(db_get_pool(), &out_data, &res);
 
     if (rc == 0 && res.code == 0) {
         respond_ok(c, out_data);
@@ -298,9 +298,15 @@ api_auth_oauth_callback(csilk_ctx_t* c)
         return;
     }
 
+    const char* state = csilk_json_get_string(body, "state");
+    if (!state || !state[0]) {
+        state = csilk_ctx_get_query(c, "state");
+    }
+
     oauth_callback_cmd_t cmd = {
         .provider = csilk_json_get_string(body, "provider"),
         .code = csilk_json_get_string(body, "code"),
+        .state = state,
         .username = csilk_json_get_string(body, "username"),
     };
 

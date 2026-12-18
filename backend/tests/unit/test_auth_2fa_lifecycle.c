@@ -4,6 +4,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "common/mf_totp.h"
+#include "common/mf_totp_crypto.h"
 #include "common/db.h"
 #include "common/jwt.h"
 #include "config/secret.h"
@@ -326,6 +327,110 @@ int main(void) {
     assert(after_dis.totp_enabled == 0);
     assert(after_dis.token_version == before_dis.token_version + 1);
     printf("PASS: test_2fa_disable_increments_token_version\n");
+
+    /* 10. AEAD TOTP secret encryption at rest + cross-restart replay protection */
+    {
+        const char* restart_db = "/tmp/test_auth_2fa_restart.db";
+        unlink(restart_db);
+        setenv("MINEFOLIO_DB_DSN", restart_db, 1);
+
+        csilk_db_pool_t* p1 = NULL;
+        assert(db_init(&p1) == 0 && p1 != NULL);
+        assert(db_run_migrations(p1) == 0);
+
+        register_user_cmd_t r1 = {.username = "totp_aead_u1", .plain_password = "Password123!"};
+        csilk_json_t*       r1_data = NULL;
+        auth_usecase_result_t r1_res = {0};
+        assert(auth_usecase_register(p1, &r1, NULL, &r1_data, &r1_res) == 0);
+        csilk_json_free(r1_data);
+
+        mf_user_t u1 = {0};
+        assert(mf_auth_repo_find_by_username(p1, "totp_aead_u1", &u1) == 0);
+
+        csilk_json_t*         sdata = NULL;
+        auth_usecase_result_t sres = {0};
+        assert(auth_usecase_2fa_setup(p1, u1.id, &sdata, &sres) == 0 && sdata != NULL);
+        const char* plain_sec_ptr = csilk_json_get_string(sdata, "secret");
+        assert(plain_sec_ptr != NULL && strlen(plain_sec_ptr) >= 16);
+        char plain_sec[64] = {0};
+        snprintf(plain_sec, sizeof(plain_sec), "%s", plain_sec_ptr);
+        csilk_json_free(sdata);
+
+        mf_user_t stored_u1 = {0};
+        assert(mf_auth_repo_get_by_id(p1, u1.id, &stored_u1) == 0);
+        assert(mf_totp_secret_is_encrypted(stored_u1.totp_secret));
+        assert(strcmp(stored_u1.totp_secret, plain_sec) != 0);
+
+        char dec_check[64] = {0};
+        assert(mf_totp_secret_decrypt(u1.id, stored_u1.totp_secret, dec_check, sizeof(dec_check)) ==
+               0);
+        assert(strcmp(dec_check, plain_sec) == 0);
+        /* Cross-user AAD binding must reject copied ciphertext */
+        assert(mf_totp_secret_decrypt(
+                   u1.id + 1, stored_u1.totp_secret, dec_check, sizeof(dec_check)) != 0);
+        /* Tampered ciphertext must reject */
+        char tampered[256] = {0};
+        snprintf(tampered, sizeof(tampered), "%s", stored_u1.totp_secret);
+        size_t tlen = strlen(tampered);
+        tampered[tlen - 2] = (tampered[tlen - 2] == 'A') ? 'B' : 'A';
+        assert(mf_totp_secret_decrypt(u1.id, tampered, dec_check, sizeof(dec_check)) != 0);
+
+        char cur_code[8] = {0};
+        assert(mf_totp_generate_code(plain_sec, (uint64_t)time(NULL), cur_code, sizeof(cur_code)) ==
+               0);
+        enable_2fa_cmd_t      en_cmd = {.user_id = u1.id, .code = cur_code};
+        csilk_json_t*         en_data = NULL;
+        auth_usecase_result_t en_res = {0};
+        assert(auth_usecase_2fa_enable(p1, &en_cmd, &en_data, &en_res) == 0);
+        csilk_json_free(en_data);
+
+        /* First verify-login succeeds on pool1 */
+        char* tmp1 = jwt_generate_temp_token(NULL, u1.id, 0, 300);
+        assert(tmp1 != NULL);
+        verify_2fa_login_cmd_t v1 = {.temp_token = tmp1, .code = cur_code};
+        csilk_json_t*          v1_data = NULL;
+        auth_usecase_result_t  v1_res = {0};
+        assert(auth_usecase_2fa_verify_login(p1, &v1, &v1_data, &v1_res) == 0);
+        csilk_json_free(v1_data);
+        free(tmp1);
+
+        /* Simulate full process restart: drop pool1, reopen fresh pool2 on same DB file */
+        csilk_db_pool_free(p1);
+        csilk_db_pool_t* p2 = csilk_db_pool_new("sqlite", restart_db);
+        assert(p2 != NULL);
+
+        char* tmp2 = jwt_generate_temp_token(NULL, u1.id, 0, 300);
+        assert(tmp2 != NULL);
+        verify_2fa_login_cmd_t v2 = {.temp_token = tmp2, .code = cur_code};
+        csilk_json_t*          v2_data = NULL;
+        auth_usecase_result_t  v2_res = {0};
+        assert(auth_usecase_2fa_verify_login(p2, &v2, &v2_data, &v2_res) != 0);
+        assert(v2_res.code == 1002);
+        csilk_json_free(v2_data);
+        free(tmp2);
+
+        /* Verify expired replay rows are purged on subsequent TOTP consumption */
+        char uid_s[32];
+        snprintf(uid_s, sizeof(uid_s), "%lld", (long long)u1.id);
+        assert(csilk_db_exec_param(
+                   p2,
+                   "INSERT INTO totp_used_steps (user_id, time_step, expires_at, used_at) "
+                   "VALUES (?, 1, 100, 100)",
+                   (const char*[]){uid_s, NULL}) == 0);
+        int64_t next_step = ((int64_t)time(NULL) / 30LL) + 1LL;
+        assert(mf_auth_repo_totp_consume_step(
+                   p2, u1.id, next_step, (next_step + 12LL) * 30LL, (int64_t)time(NULL)) == 0);
+        csilk_json_t* exp_chk = csilk_db_query_param_json(
+            p2,
+            "SELECT COUNT(*) AS c FROM totp_used_steps WHERE user_id = ? AND time_step = 1",
+            (const char*[]){uid_s, NULL});
+        assert(exp_chk && db_get_int(csilk_json_array_get(exp_chk, 0), "c") == 0);
+        csilk_json_free(exp_chk);
+
+        csilk_db_pool_free(p2);
+        unlink(restart_db);
+        printf("PASS: test_2fa_aead_and_cross_restart_replay_rejected\n");
+    }
 
     free(temp_token);
     unlink("/tmp/test_auth_2fa_lifecycle.db");
