@@ -297,9 +297,9 @@ check "伪造 oauth_id 且缺少 code 返回 code=1002" "1002" "$(echo "$OAUTH_S
 OAUTH_EMPTY_CODE_RES=$(curl -s -H "Content-Type: application/json" -X POST "$BASE/auth/oauth/callback" -d '{"provider":"github","code":""}')
 check "传入空 code 返回 code=1002" "1002" "$(echo "$OAUTH_EMPTY_CODE_RES" | jq -r '.code | floor')"
 
-# 3.3 未配置服务端 Secret 或无效 Code 拒绝置换返回 code=1002
-OAUTH_BAD_CODE_RES=$(curl -s -H "Content-Type: application/json" -X POST "$BASE/auth/oauth/callback" -d '{"provider":"github","code":"invalid_code"}')
-check "无效 Code 拒绝置换返回 code=1002" "1002" "$(echo "$OAUTH_BAD_CODE_RES" | jq -r '.code | floor')"
+# 3.3 携带有效 code 但缺失 state 时必须被 state 校验拦截返回 code=1001
+OAUTH_NO_STATE_RES=$(curl -s -H "Content-Type: application/json" -X POST "$BASE/auth/oauth/callback" -d '{"provider":"github","code":"invalid_code"}')
+check "缺少 OAuth state 拒绝回调返回 code=1001" "1001" "$(echo "$OAUTH_NO_STATE_RES" | jq -r '.code | floor')"
 
 # =========================================================================
 # Case 42b: 用户删除级联回归 (User Delete Cascade Regression)
