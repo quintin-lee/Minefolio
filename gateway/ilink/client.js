@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { MAX_IMAGE_BYTES, detectImageMime, downloadImageBuffer } = require('../lib/media');
 
 const BASE_URL = 'https://ilinkai.weixin.qq.com';
+const DEFAULT_MEDIA_HOST_SUFFIXES = ['weixin.qq.com', 'qpic.cn', 'wechat.com'];
 const APP_ID = 'bot';
 const CLIENT_VERSION = '196608';
 const CHANNEL_VERSION = '3.0.0-minefolio';
@@ -86,6 +87,39 @@ function classifyPayloadError(data) {
   return err;
 }
 
+function isAllowedIlinkMediaHost(hostname, allowedSuffixes = DEFAULT_MEDIA_HOST_SUFFIXES) {
+  const host = String(hostname || '').toLowerCase().replace(/\.+$/, '');
+  if (!host || host.startsWith('.') || host.includes('..')) {
+    return false;
+  }
+  const suffixes = Array.isArray(allowedSuffixes) && allowedSuffixes.length > 0
+    ? allowedSuffixes
+    : DEFAULT_MEDIA_HOST_SUFFIXES;
+  return suffixes.some((rawSuffix) => {
+    const suffix = String(rawSuffix || '').trim().toLowerCase().replace(/^\.+|\.+$/g, '');
+    return Boolean(suffix) && (host === suffix || host.endsWith(`.${suffix}`));
+  });
+}
+
+function isAllowedIlinkMediaUrl(rawUrl, allowedSuffixes = DEFAULT_MEDIA_HOST_SUFFIXES) {
+  let u;
+  try {
+    u = new URL(String(rawUrl || ''));
+  } catch {
+    return false;
+  }
+  if (u.protocol !== 'https:' || u.username || u.password) {
+    return false;
+  }
+  return isAllowedIlinkMediaHost(u.hostname, allowedSuffixes);
+}
+
+function assertAllowedIlinkMediaUrl(rawUrl, allowedSuffixes = DEFAULT_MEDIA_HOST_SUFFIXES) {
+  if (!isAllowedIlinkMediaUrl(rawUrl, allowedSuffixes)) {
+    throw new Error('图片链接域名不在 iLink 官方白名单内');
+  }
+}
+
 function isTimeoutErr(err) {
   if (!err) return false;
   if (err.name === 'TimeoutError' || err.name === 'AbortError') return true;
@@ -94,11 +128,14 @@ function isTimeoutErr(err) {
 }
 
 function createIlinkClient({
-  fetchImpl = fetch,
+  fetchImpl,
+  lookupImpl,
+  allowedMediaHosts = DEFAULT_MEDIA_HOST_SUFFIXES,
   baseUrl = BASE_URL,
   timeoutMs = Number(process.env.ILINK_HTTP_TIMEOUT_MS || 45000),
 } = {}) {
   const defaultBase = String(baseUrl).replace(/\/+$/, '');
+  const jsonFetch = fetchImpl || fetch;
 
   async function requestJson(url, { method = 'GET', headers, body, reqTimeoutMs, signal } = {}) {
     if (signal && signal.aborted) {
@@ -111,20 +148,31 @@ function createIlinkClient({
     const combinedSignal =
       typeof AbortSignal.any === 'function' ? AbortSignal.any(signals) : signals[0];
     let res;
+    let text;
     try {
-      res = await fetchImpl(url, {
+      res = await jsonFetch(url, {
         method,
         headers,
         body,
+        redirect: 'manual',
         signal: combinedSignal,
       });
+      if (res && res.status >= 300 && res.status < 400) {
+        if (res.body && typeof res.body.cancel === 'function') {
+          await res.body.cancel().catch(() => {});
+        }
+        throw new Error(`iLink unexpected redirect (${res.status})`);
+      }
+      text = await res.text();
     } catch (err) {
+      if (res && res.body && typeof res.body.cancel === 'function') {
+        await res.body.cancel().catch(() => {});
+      }
       if (isTimeoutErr(err) && !(signal && signal.aborted)) {
         throw new IlinkTimeoutError(err.message);
       }
       throw err;
     }
-    const text = await res.text();
     let data = null;
     if (text) {
       try {
@@ -246,7 +294,7 @@ function createIlinkClient({
   }
 
   async function downloadImage({
-    account,
+    account: _account,
     imageItem,
     timeoutMs: reqTimeoutMs = 15000,
     maxBytes = MAX_IMAGE_BYTES,
@@ -257,17 +305,24 @@ function createIlinkClient({
     if (!url || !/^https?:\/\//i.test(url)) {
       throw new Error('图片链接不可用');
     }
-    const headers = {};
-    if (account && account.bot_token) {
-      headers.Authorization = `Bearer ${account.bot_token}`;
+    assertAllowedIlinkMediaUrl(url, allowedMediaHosts);
+    let buf;
+    try {
+      buf = await downloadImageBuffer(url, {
+        fetchImpl,
+        lookupImpl,
+        timeoutMs: reqTimeoutMs,
+        maxBytes,
+        headers: {},
+        signal,
+        validateUrl: (hopUrl) => assertAllowedIlinkMediaUrl(hopUrl, allowedMediaHosts),
+      });
+    } catch (err) {
+      if (isTimeoutErr(err) && !(signal && signal.aborted)) {
+        throw new IlinkTimeoutError(err.message);
+      }
+      throw err;
     }
-    let buf = await downloadImageBuffer(url, {
-      fetchImpl,
-      timeoutMs: reqTimeoutMs,
-      maxBytes,
-      headers,
-      signal,
-    });
     if (!detectImageMime(buf)) {
       const aesKey = decodeAesKey((imageItem && imageItem.aeskey) || media.aes_key || '');
       if (aesKey) {
@@ -293,6 +348,7 @@ function createIlinkClient({
 
 module.exports = {
   BASE_URL,
+  DEFAULT_MEDIA_HOST_SUFFIXES,
   APP_ID,
   CLIENT_VERSION,
   CHANNEL_VERSION,
@@ -302,6 +358,9 @@ module.exports = {
   IlinkTimeoutError,
   buildHeaders,
   baseInfo,
+  isAllowedIlinkMediaHost,
+  isAllowedIlinkMediaUrl,
+  assertAllowedIlinkMediaUrl,
   isSessionExpiredPayload,
   classifyPayloadError,
   createIlinkClient,

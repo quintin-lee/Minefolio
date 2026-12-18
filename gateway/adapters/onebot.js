@@ -27,6 +27,7 @@ const { extractOneBotMessage, downloadImageAsDataUri } = require('../lib/media.j
  *        reply channel (OneBot send_private_msg, or a mock in tests).
  * @param {object} [opts.log]  optional {info,warn} logger (defaults to console).
  * @param {Function} [opts.fetchImpl]  optional fetch implementation for media download.
+ * @param {Function} [opts.lookupImpl] optional DNS lookup implementation for SSRF checks.
  * @param {boolean} [opts.allowPrivateMedia]  allow downloading media from private/loopback OneBot URLs.
  * @param {string} [opts.gatewayToken]  optional X-Gateway-Token for binding gateway routes.
  * @param {number} [opts.mediaTimeoutMs]  optional media fetch timeout.
@@ -37,7 +38,8 @@ function createOneBotAdapter({
   getBindToken,
   transport,
   log,
-  fetchImpl = fetch,
+  fetchImpl,
+  lookupImpl,
   allowPrivateMedia = process.env.ONEBOT_MEDIA_ALLOW_PRIVATE === '1',
   gatewayToken = '',
   mediaTimeoutMs = 15000,
@@ -64,15 +66,21 @@ function createOneBotAdapter({
       try {
         imageDataUri = await downloadImageAsDataUri(imageUrl, {
           fetchImpl,
+          lookupImpl,
           allowPrivate: allowPrivateMedia,
           timeoutMs: mediaTimeoutMs,
         });
       } catch (err) {
         const reason = (err && err.message) || '下载失败';
-        await transport.sendPrivateMsg(
-          imUserId,
-          `图片处理失败：${reason}（仅支持 4MB 以内的 JPG/PNG/WebP 图片）`
-        );
+        logger.warn('qq', imUserId, 'image download failed:', reason);
+        try {
+          await transport.sendPrivateMsg(
+            imUserId,
+            `图片处理失败：${reason}（仅支持 4MB 以内的 JPG/PNG/WebP 图片）`
+          );
+        } catch (sendErr) {
+          logger.warn('qq', imUserId, 'failed to send image error reply:', (sendErr && sendErr.message) || sendErr);
+        }
         return;
       }
     }

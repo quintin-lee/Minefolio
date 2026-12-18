@@ -36,6 +36,17 @@ const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
 const WEBP_BYTES = Buffer.from([0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50]);
 
+const PUBLIC_LOOKUP = async () => [{ address: '93.184.216.34', family: 4 }];
+
+function makeStreamBody(buf) {
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(buf);
+      controller.close();
+    },
+  });
+}
+
 describe('gateway/lib/media', () => {
   test('detectImageMime detects jpeg, png, webp and rejects unknown/short buffers', () => {
     assert.equal(detectImageMime(JPEG_BYTES), 'image/jpeg');
@@ -79,19 +90,21 @@ describe('gateway/lib/media', () => {
     assert.equal(isBlockedUrl('http://localhost/a.png', { allowPrivate: true }), false);
   });
 
-  test('downloadImageAsDataUri supports arrayBuffer and stream bodies and enforces limits/mime', async () => {
+  test('downloadImageAsDataUri supports stream bodies and enforces limits/mime', async () => {
     const okUri = await downloadImageAsDataUri('https://img.example.com/1.jpg', {
+      lookupImpl: PUBLIC_LOOKUP,
       fetchImpl: async () => ({
         ok: true,
         status: 200,
         headers: new Headers({ 'content-length': String(JPEG_BYTES.length) }),
-        arrayBuffer: async () => JPEG_BYTES,
+        body: makeStreamBody(JPEG_BYTES),
       }),
     });
     assert.ok(okUri.startsWith('data:image/jpeg;base64,'));
 
     // Streaming body path
     const streamUri = await downloadImageAsDataUri('https://img.example.com/2.png', {
+      lookupImpl: PUBLIC_LOOKUP,
       fetchImpl: async () => ({
         ok: true,
         status: 200,
@@ -114,12 +127,17 @@ describe('gateway/lib/media', () => {
     assert.ok(streamUri.startsWith('data:image/png;base64,'));
 
     await assert.rejects(
-      () => downloadImageAsDataUri('http://127.0.0.1/a.jpg', { fetchImpl: async () => ({ ok: true }) }),
+      () =>
+        downloadImageAsDataUri('http://127.0.0.1/a.jpg', {
+          lookupImpl: PUBLIC_LOOKUP,
+          fetchImpl: async () => ({ ok: true, body: makeStreamBody(JPEG_BYTES) }),
+        }),
       /不受允许/
     );
     await assert.rejects(
       () =>
         downloadImageAsDataUri('https://img.example.com/err.jpg', {
+          lookupImpl: PUBLIC_LOOKUP,
           fetchImpl: async () => ({ ok: false, status: 403 }),
         }),
       /403/
@@ -128,6 +146,7 @@ describe('gateway/lib/media', () => {
       () =>
         downloadImageBuffer('https://img.example.com/big.jpg', {
           maxBytes: 10,
+          lookupImpl: PUBLIC_LOOKUP,
           fetchImpl: async () => ({
             ok: true,
             status: 200,
@@ -140,6 +159,7 @@ describe('gateway/lib/media', () => {
       () =>
         downloadImageBuffer('https://img.example.com/stream-big.jpg', {
           maxBytes: 8,
+          lookupImpl: PUBLIC_LOOKUP,
           fetchImpl: async () => ({
             ok: true,
             status: 200,
@@ -165,11 +185,12 @@ describe('gateway/lib/media', () => {
     await assert.rejects(
       () =>
         downloadImageAsDataUri('https://img.example.com/bad-mime.bin', {
+          lookupImpl: PUBLIC_LOOKUP,
           fetchImpl: async () => ({
             ok: true,
             status: 200,
             headers: new Headers(),
-            arrayBuffer: async () => Buffer.from('not-an-image-0000'),
+            body: makeStreamBody(Buffer.from('not-an-image-0000')),
           }),
         }),
       /不支持的图片格式/
@@ -364,11 +385,12 @@ describe('gateway/index.js X-Gateway-Token and legacy command paths', () => {
       const adapter = createOneBotAdapter({
         getBindToken: async () => 'BIND_TOK',
         transport,
+        lookupImpl: PUBLIC_LOOKUP,
         fetchImpl: async () => ({
           ok: true,
           status: 200,
           headers: new Headers(),
-          arrayBuffer: async () => JPEG_BYTES,
+          body: makeStreamBody(JPEG_BYTES),
         }),
       });
       await adapter.onEvent({
@@ -384,6 +406,7 @@ describe('gateway/index.js X-Gateway-Token and legacy command paths', () => {
       const badAdapter = createOneBotAdapter({
         getBindToken: async () => 'BIND_TOK',
         transport,
+        lookupImpl: PUBLIC_LOOKUP,
         fetchImpl: async () => ({ ok: false, status: 404 }),
       });
       await badAdapter.onEvent({
@@ -417,7 +440,7 @@ describe('gateway/ilink image decrypt, api & monitor bookkeeping flow', () => {
           ok: true,
           status: 200,
           headers: new Headers(),
-          arrayBuffer: async () => encPng,
+          body: makeStreamBody(encPng),
         };
       }
       return {
@@ -442,6 +465,7 @@ describe('gateway/ilink image decrypt, api & monitor bookkeeping flow', () => {
       baseUrl: 'https://ilinkai.weixin.qq.com',
       token: 'bot_tok',
       fetchImpl: fetchMock,
+      lookupImpl: PUBLIC_LOOKUP,
     });
     const uri = await client.downloadImage({
       account: { bot_token: 'bot_tok' },
@@ -451,17 +475,20 @@ describe('gateway/ilink image decrypt, api & monitor bookkeeping flow', () => {
       },
     });
     assert.equal(uri, `data:image/png;base64,${PNG_BYTES.toString('base64')}`);
+    const dlCall = calls.find((c) => c.url === 'https://download.weixin.qq.com/media/1');
+    assert.ok(dlCall);
+    assert.equal(dlCall.init.headers.Authorization, undefined);
 
-    // Also cover unencrypted WebP + base64 aes_key fallback
+    // Also cover unencrypted WebP on official qpic CDN + base64 aes_key fallback
     const rawFetch = async () => ({
       ok: true,
       status: 200,
       headers: new Headers(),
-      arrayBuffer: async () => WEBP_BYTES,
+      body: makeStreamBody(WEBP_BYTES),
     });
-    const rawClient = createIlinkClient({ fetchImpl: rawFetch });
+    const rawClient = createIlinkClient({ fetchImpl: rawFetch, lookupImpl: PUBLIC_LOOKUP });
     const webpUri = await rawClient.downloadImage({
-      imageItem: { media: { url: 'https://cdn.example.com/w.webp', aes_key: key.toString('base64') } },
+      imageItem: { media: { url: 'https://mmbiz.qpic.cn/w.webp', aes_key: key.toString('base64') } },
     });
     assert.equal(webpUri, `data:image/webp;base64,${WEBP_BYTES.toString('base64')}`);
   });
