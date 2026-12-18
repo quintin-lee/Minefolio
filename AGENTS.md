@@ -13,7 +13,7 @@ Only read the guide matching the area you are modifying:
 | `frontend/**` | [`frontend/AGENTS.md`](frontend/AGENTS.md) |
 | `deps/csilk/**` | [`deps/csilk/AGENTS.md`](deps/csilk/AGENTS.md) (**never read otherwise**) |
 | Before `git commit` | [`CONTRIBUTING.md`](CONTRIBUTING.md) (commit format, scopes, pre-commit checklist) |
-| Deep schema / AI / ops | [`docs/architecture.md`](docs/architecture.md), [`docs/adr/`](docs/adr/), [`docs/ops/cli-tools.md`](docs/ops/cli-tools.md) |
+| Deep schema / AI / ops | [`docs/architecture.md`](docs/architecture.md) (1,314 lines — `quick_outline`/`batch_search` + ranged `read_file` only; never read whole file), [`docs/adr/`](docs/adr/), [`docs/ops/cli-tools.md`](docs/ops/cli-tools.md) |
 
 ## Build, Test & Verify
 
@@ -27,14 +27,14 @@ Only read the guide matching the area you are modifying:
   ./backend/tests/run_isolated.sh -q integration backend/build-asan # full logs in /tmp/minefolio-*.log on fail
   ```
 - **Runtime env**: DB configured solely via `MINEFOLIO_DB_DRIVER` (`sqlite`/`postgres`) + `MINEFOLIO_DB_DSN` (`config/db.json` is ignored). `MINEFOLIO_JWT_SECRET` is mandatory in production (process exits if missing).
-- **Scripts**: `./scripts/dev.sh` (local `:8080` + `:5173`), `./scripts/build.sh` (Release build), `cd frontend && npm run check|lint|format:check|test|build|build:mobile`.
-- **Coverage gates (CI + local)**: backend (`-DMINEFOLIO_COVERAGE=ON`, local mirror `./scripts/backend_coverage.sh`) `lines≥40 / functions≥50 / branches≥29`, financial+ledger core `lines≥75 / functions≥90 / branches≥60`; frontend `lines≥50 / functions≥42 / branches≥65 / statements≥50`; gateway (`npm --prefix gateway run test:coverage`) `lines≥80 / functions≥78 / branches≥75`. Add tests rather than lowering thresholds. Coverage must come from a clean run of the current commit: `npm run test:coverage` wipes `frontend/coverage` and stamps `coverage-run.json` with the commit SHA and a source fingerprint; `scripts/diff_coverage_gate.sh` rejects stale reports or reports from a different commit/source state.
+- **Scripts**: `./scripts/dev.sh` (local `:8080` + `:5173`), `./scripts/build.sh -q` (Release build, compact output), `cd frontend && npm run check|lint|format:check|test|build|build:mobile`.
+- **Coverage gates (CI + local)**: backend (`-DMINEFOLIO_COVERAGE=ON`, local mirror `./scripts/backend_coverage.sh -q`) `lines≥40 / functions≥50 / branches≥29`, financial+ledger core `lines≥75 / functions≥90 / branches≥60`; frontend `lines≥50 / functions≥42 / branches≥65 / statements≥50`; gateway (`cd gateway && npm run test:coverage`) `lines≥80 / functions≥78 / branches≥75`. Add tests rather than lowering thresholds. Coverage must come from a clean run of the current commit: `npm run test:coverage` wipes `frontend/coverage` and stamps `coverage-run.json` with the commit SHA and a source fingerprint; `scripts/diff_coverage_gate.sh` rejects stale reports or reports from a different commit/source state.
 
 ## Universal Rules & Cross-Cutting Gotchas
 
 - **File size limit**: handwritten files strictly `< 800` lines; split rather than appending past the limit (exempt: `components*.d.ts`, `auto-imports*.d.ts`, `frontend/src/types/openapi.generated.ts`, `frontend/src/db/generated/**`, SQL schema/migrations).
 - **Password length**: `>= 6` chars enforced at all entry points.
-- **Generated / auto-formatted churn**: `backend/CMakeLists.txt` runs `clang-format` during builds — revert unrelated formatting diffs on untouched `backend/src/` files (`git checkout -- ...`). `components*.d.ts` are gitignored generated artifacts (never hand-edit or force-add; regenerated locally by Vite).
+- **Generated / auto-formatted churn**: `format_sources` in `backend/CMakeLists.txt` is an opt-in manual target (`cmake --build build --target format_sources`), so normal builds do not mutate tracked `backend/src/` files. `components*.d.ts` are gitignored generated artifacts (never hand-edit or force-add; regenerated locally by Vite).
 - **Integration test `curl`**: use `curl --data-binary @file` or heredoc for CSV (`-d` strips newlines).
 - **Commit discipline**: `type(scope): <emoji> subject` (lowercase imperative English; emoji matches type in [`CONTRIBUTING.md`](CONTRIBUTING.md)). One commit per task, verify first, explicit `git add <path>`, local commits only (never push unasked).
 

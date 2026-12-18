@@ -34,4 +34,4 @@
   npm run build:mobile && npx cap sync ios && npm run ios:configure && bash scripts/ios-simulator-smoke.sh
   ```
   CI runs `ios-build` + Simulator smoke verification on `macos-15` for `workflow_dispatch` and `v*` tags.
-- **Commands & coverage**: `npm test`, `npm run test:coverage` (`lines≥50 / functions≥42 / branches≥65 / statements≥50`), `npm run test:e2e`, `npm run build`. Under cgroups v2, cap Vitest (`--pool=forks --poolOptions.forks.maxForks=2` with `-m 12G`).
+- **Commands & coverage**: `npm run test`, `npm run test:coverage` (`lines≥50 / functions≥42 / branches≥65 / statements≥50`), `npm run test:e2e`, `npm run build`. Under cgroups v2, cap Vitest (`--pool=forks --poolOptions.forks.maxForks=2` with `-m 12G`).

@@ -1,9 +1,33 @@
 #!/usr/bin/env bash
 # scripts/run_fullstack_e2e.sh — 启动临时 SQLite 真实 C23 后端 + Vite 桌面端并执行 Playwright 全栈 E2E
 #
-# 用法: ./scripts/run_fullstack_e2e.sh [backend-build-dir]
+# 用法: ./scripts/run_fullstack_e2e.sh [-q|--quiet|-v|--verbose] [backend-build-dir]
 
 set -euo pipefail
+
+QUIET="${MINEFOLIO_QUIET:-0}"
+
+usage() {
+  cat <<'EOF'
+Usage: ./scripts/run_fullstack_e2e.sh [-q|--quiet|-v|--verbose] [backend-build-dir]
+
+Options:
+  -q, --quiet    Compact Playwright output (--reporter=dot)
+  -v, --verbose  Default Playwright reporter (overrides MINEFOLIO_QUIET=1)
+  -h, --help     Show this help
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -q|--quiet)   QUIET=1; shift ;;
+    -v|--verbose) QUIET=0; shift ;;
+    -h|--help)    usage; exit 0 ;;
+    --)           shift; break ;;
+    -*)           echo "[fullstack-e2e] ERROR: 未知参数: $1" >&2; usage >&2; exit 2 ;;
+    *)            break ;;
+  esac
+done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -109,5 +133,9 @@ curl -fsS "http://127.0.0.1:$FRONTEND_PORT/" >/dev/null || {
 }
 
 cd "$FRONTEND_DIR"
+PW_ARGS=(--config playwright.fullstack.config.ts)
+if [ "$QUIET" -eq 1 ]; then
+  PW_ARGS+=(--reporter=dot)
+fi
 E2E_FULLSTACK_URL="http://127.0.0.1:$FRONTEND_PORT" \
-  npx playwright test --config playwright.fullstack.config.ts
+  npx playwright test "${PW_ARGS[@]}"

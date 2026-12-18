@@ -40,3 +40,8 @@
 - **IM Gateway (`gateway/`)**: `index.js`, `cli.js`, `ilink-server.js`, `ilink/`, `adapters/{onebot,onebot-server,wechaty}.js`, `lib/media.js`, `tests/`
 - **Desktop Wrappers**: Linux GTK3 `desktop/src/{main,embedded_server,window_gtk3,desktop_config,setup_page}.c` · Windows Win32 `desktop-win/src/{main,window_win32,config,setup_page}.cpp`
 - **Verification & Tooling (`scripts/`)**: `verify.sh` (staged fast checks & `--all`), `check_*.sh` (DB/layering/migration/manifest/line-limit/i18n/OpenAPI/CI-parity gates), `backend_coverage.sh`, `diff_coverage_gate.sh`, `dev.sh`, `build.sh`, `build-desktop.sh`, `generate_openapi_{json,types}.py`
+
+## Architecture Doc Index (`docs/architecture.md`, 1,314 lines — read by range only)
+
+- `§0–1` Overview & Topology (`L9-144`) · `§2` Backend DDD (`L145-365`) · `§3` Schema (`L366-478`) · `§4` Data Flows (`L479-770`)
+- `§5` Frontend & Mobile (`L771-868`) · `§6` Security (`L869-968`) · `§7` Deploy & Build (`L969-1120`) · `§8–11` Choices/SLO/Appendix (`L1121-1314`)
