@@ -287,4 +287,24 @@ describe('offline-http', () => {
       expect(rowsFrom(query('SELECT * FROM sync_queue'))).toHaveLength(0)
     },
   )
+
+  it('does not enqueue PUT or DELETE on AbortError / ERR_CANCELED cancellation', async () => {
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, expense_type, amount, currency, expense_date) VALUES (?,?,?,?,?,?,?)',
+      [21, 1, 1, 'expense', 40, 'CNY', '2026-08-13'],
+    )
+    ;(http.request as any)
+      .mockRejectedValueOnce(new DOMException('Aborted', 'AbortError'))
+      .mockRejectedValueOnce(
+        Object.assign(new Error('canceled'), { name: 'CanceledError', code: 'ERR_CANCELED' }),
+      )
+
+    await expect(offlineApi.put('/daily-expenses/21', { amount: 999 })).rejects.toThrow()
+    await expect(offlineApi.delete('/daily-expenses/21')).rejects.toThrow()
+
+    expect(rowsFrom(query('SELECT amount, __deleted FROM daily_expenses WHERE id = 21'))).toEqual([
+      { amount: 40, __deleted: 0 },
+    ])
+    expect(rowsFrom(query('SELECT * FROM sync_queue'))).toHaveLength(0)
+  })
 })

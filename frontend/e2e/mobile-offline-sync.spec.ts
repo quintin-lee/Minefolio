@@ -522,3 +522,147 @@ test('增量同步游标 → 墓碑清理 → truncated 降级全量 → If-Matc
   })
   expect(afterDiscard).toEqual([{ id: 501, amount: 888, note: 'remote-v3' }])
 })
+
+test('离线父子创建 → 父项 500 阻塞子项 → 恢复后重映射落库', async ({ page }) => {
+  await seedAuth(page)
+  let serverPhase: 'offline' | 'parent_500' | 'healthy' = 'offline'
+  const postedExpenses: Array<Record<string, unknown>> = []
+
+  await page.route(
+    (url) => url.pathname.startsWith('/api/'),
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 0, message: 'ok', data: { list: [], total: 0 } }),
+      }),
+  )
+  await page.route(
+    (url) => url.pathname === '/api/system/status',
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 0, message: 'ok', data: { initialized: true } }),
+      }),
+  )
+  await page.route(
+    (url) => url.pathname === '/api/auth/me',
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          code: 0,
+          message: 'ok',
+          data: { id: 1, username: 'e2e-user', role: 'user' },
+        }),
+      }),
+  )
+  await page.route(
+    (url) => url.pathname === '/api/assets',
+    (route) => {
+      if (route.request().method() !== 'POST') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 0, message: 'ok', data: { list: [], total: 0 } }),
+        })
+      }
+      if (serverPhase === 'offline') return route.abort('failed')
+      if (serverPhase === 'parent_500') {
+        return route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 500, message: 'internal error' }),
+        })
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 0, message: 'ok', data: { id: 9101 } }),
+      })
+    },
+  )
+  await page.route(
+    (url) => url.pathname === '/api/daily-expenses',
+    (route) => {
+      if (route.request().method() !== 'POST') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ code: 0, message: 'ok', data: { list: [], total: 0 } }),
+        })
+      }
+      if (serverPhase === 'offline') return route.abort('failed')
+      postedExpenses.push(JSON.parse(route.request().postData() || '{}'))
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 0, message: 'ok', data: { id: 9201 } }),
+      })
+    },
+  )
+
+  await page.goto(`${BASE}/m/dashboard`)
+  await waitForAppReady(page)
+
+  // Wait for any initial boot sync to settle
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(async () => {
+          const { SyncEngine } = await import('/src/sync/SyncEngine.ts')
+          return SyncEngine.getInstance().getState().syncing
+        }),
+      { timeout: 10000 },
+    )
+    .toBe(false)
+
+  // 1. 断网先后创建父资产 + 子支出，确认分配负临时 ID 且均进入队列
+  const createdIds = await page.evaluate(async () => {
+    const { offlineApi } = await import('/src/utils/offline-http.ts')
+    const parent = await offlineApi.post('/assets', {
+      name: 'E2E 离线钱包',
+      category_id: 1,
+      currency: 'CNY',
+    })
+    const child = await offlineApi.post('/daily-expenses', {
+      category_id: 1,
+      asset_id: parent.id,
+      expense_type: 'expense',
+      amount: 66.5,
+      currency: 'CNY',
+      expense_date: '2026-11-26',
+    })
+    return { parentId: Number(parent.id), childId: Number(child.id) }
+  })
+  expect(createdIds.parentId).toBeLessThan(0)
+  expect(createdIds.childId).toBeLessThan(0)
+  expect(await pendingCount(page)).toBe(2)
+
+  // 2. 服务端对父资产返回 500：子支出绝对不能发起 POST，且双方本地行保留
+  serverPhase = 'parent_500'
+  await page.evaluate(async () => {
+    const { SyncEngine } = await import('/src/sync/SyncEngine.ts')
+    await SyncEngine.getInstance().syncNow()
+  })
+  expect(postedExpenses.length).toBe(0)
+  expect(await pendingCount(page)).toBe(2)
+
+  // 3. 服务端恢复正常：父项拿回 9101，子项 remap 后携带 asset_id=9101 成功落库
+  serverPhase = 'healthy'
+  await page.evaluate(async () => {
+    const { SyncEngine } = await import('/src/sync/SyncEngine.ts')
+    await SyncEngine.getInstance().syncNow()
+  })
+  expect(await pendingCount(page)).toBe(0)
+  expect(postedExpenses.length).toBe(1)
+  expect(postedExpenses[0]?.asset_id).toBe(9101)
+
+  const localExpense = await page.evaluate(async () => {
+    const { query, rowsFrom } = await import('/src/db/local.ts')
+    return rowsFrom(query('SELECT id, asset_id FROM daily_expenses WHERE id = 9201'))
+  })
+  expect(localExpense).toEqual([{ id: 9201, asset_id: 9101 }])
+})

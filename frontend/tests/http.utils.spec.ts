@@ -252,6 +252,22 @@ describe('http utils', () => {
       ).toBe(false)
       expect(isNetworkError(new TypeError('foo is not a function'))).toBe(false)
       expect(isNetworkError(new Error('arbitrary local invariant error'))).toBe(false)
+      expect(isNetworkError(new DOMException('Aborted', 'AbortError'))).toBe(false)
+      expect(isNetworkError(new DOMException('Bad key', 'InvalidAccessError'))).toBe(false)
+      expect(
+        isNetworkError({
+          isAxiosError: true,
+          request: {},
+          code: 'ERR_CANCELED',
+          message: 'aborted',
+        }),
+      ).toBe(false)
+      expect(isNetworkError({ isAxiosError: true, request: {}, response: { status: 429 } })).toBe(
+        false,
+      )
+      expect(isNetworkError(undefined)).toBe(false)
+      expect(isNetworkError('')).toBe(false)
+      expect(isNetworkError({})).toBe(false)
       expect(isNetworkError(null)).toBe(false)
     })
   })

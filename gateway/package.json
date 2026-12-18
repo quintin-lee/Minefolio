@@ -14,6 +14,7 @@
     "onebot": "node adapters/onebot-server.js",
     "ilink": "node ilink-server.js",
     "test": "node --test ilink/test/*.test.js adapters/test/*.test.js tests/*.test.js",
+    "test:security": "node --test tests/media-security.test.js tests/gateway-hardening.test.js tests/gateway-hardening-2.test.js",
     "test:adapters": "node --test adapters/test/*.test.js",
     "pretest:coverage": "bash ../scripts/coverage_run_meta.sh clean coverage && mkdir -p coverage",
     "test:coverage": "node --experimental-test-coverage --test-coverage-lines=80 --test-coverage-branches=75 --test-coverage-functions=78 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info --test ilink/test/*.test.js adapters/test/*.test.js tests/*.test.js",

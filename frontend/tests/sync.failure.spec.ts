@@ -53,6 +53,7 @@ vi.mock('@/api/tags', () => ({
 }))
 
 import { assetsApi } from '@/api/assets'
+import { categoriesApi } from '@/api/categories'
 import { dailyExpensesApi } from '@/api/daily_expenses'
 
 const COMPLETE_EXPENSE = {
@@ -253,5 +254,104 @@ describe('SyncEngine failure semantics', () => {
       rowsFrom(query('SELECT asset_id FROM daily_expenses WHERE id = ?', [q[1].record_id]))[0]
         ?.asset_id,
     ).toBe(q[0].record_id)
+  })
+
+  it.each([
+    ['ECONNABORTED timeout', { code: 'ECONNABORTED', message: 'timeout of 5000ms exceeded' }],
+    ['Network Error', new Error('Network Error')],
+  ])(
+    'breaks pushLocal on parent transient error (%s) and keeps dependent child queued',
+    async (_label, err) => {
+      const parentTempId = -1752300000001
+      const childTempId = -1752300000002
+
+      engine().enqueue('assets', parentTempId, 'create', {
+        name: '超时钱包',
+        category_id: 1,
+        currency: 'CNY',
+      })
+      engine().enqueue('daily_expenses', childTempId, 'create', {
+        ...COMPLETE_EXPENSE,
+        asset_id: parentTempId,
+      })
+
+      ;(assetsApi.create as any).mockRejectedValueOnce(err)
+
+      await engine().pushLocal()
+      expect(assetsApi.create).toHaveBeenCalledTimes(1)
+      expect(dailyExpensesApi.create).not.toHaveBeenCalled()
+      expect(engine().getState().queue.length).toBe(2)
+      expect(engine().getConflicts().length).toBe(0)
+    },
+  )
+
+  it('preserves child local row on HTTP 400 when parent temp dependency is still pending', async () => {
+    const parentTempId = -1752300000010
+    const childTempId = -1752300000011
+    engine().enqueue('assets', parentTempId, 'create', {
+      name: 'Pending Asset 400',
+      category_id: 1,
+      currency: 'CNY',
+    })
+    engine().enqueue('daily_expenses', childTempId, 'create', {
+      ...COMPLETE_EXPENSE,
+      asset_id: parentTempId,
+    })
+    const parentQid = engine().getState().queue[0].id
+    run('UPDATE sync_queue SET synced = 1 WHERE id = ?', [parentQid])
+    ;(dailyExpensesApi.create as any).mockImplementationOnce(async () => {
+      run('UPDATE sync_queue SET synced = 0 WHERE id = ?', [parentQid])
+      throw { response: { status: 400, data: { message: 'invalid parent ref' } } }
+    })
+
+    await engine().pushLocal()
+
+    expect(
+      rowsFrom(query('SELECT id FROM daily_expenses WHERE id = ?', [childTempId])).length,
+    ).toBe(1)
+    expect(
+      rowsFrom(query('SELECT conflict FROM sync_queue WHERE record_id = ?', [childTempId])),
+    ).toEqual([{ conflict: 1 }])
+  })
+
+  it('remaps multiple parent temp IDs (category + asset) into dependent expense on pushLocal', async () => {
+    const catTempId = -1752300000021
+    const assetTempId = -1752300000022
+    const expTempId = -1752300000023
+
+    engine().enqueue('categories', catTempId, 'create', {
+      name: '离线分类Multi',
+      type: 'expense',
+      currency: 'CNY',
+    })
+    engine().enqueue('assets', assetTempId, 'create', {
+      name: '离线钱包Multi',
+      category_id: catTempId,
+      currency: 'CNY',
+    })
+    engine().enqueue('daily_expenses', expTempId, 'create', {
+      ...COMPLETE_EXPENSE,
+      category_id: catTempId,
+      asset_id: assetTempId,
+    })
+
+    ;(categoriesApi.create as any).mockResolvedValueOnce({ id: 701 })
+    ;(assetsApi.create as any).mockResolvedValueOnce({ id: 802 })
+    ;(dailyExpensesApi.create as any).mockResolvedValueOnce({ id: 903 })
+
+    await engine().pushLocal()
+
+    expect(engine().getState().queue.length).toBe(0)
+    expect(assetsApi.create).toHaveBeenCalledWith(
+      expect.objectContaining({ category_id: 701 }),
+      expect.any(Object),
+    )
+    expect(dailyExpensesApi.create).toHaveBeenCalledWith(
+      expect.objectContaining({ category_id: 701, asset_id: 802 }),
+      expect.any(Object),
+    )
+    expect(
+      rowsFrom(query('SELECT id, category_id, asset_id FROM daily_expenses WHERE id = 903')),
+    ).toEqual([{ id: 903, category_id: 701, asset_id: 802 }])
   })
 })

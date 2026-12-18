@@ -261,4 +261,66 @@ describe('crypto RSA utility', () => {
     const encCalls = vi.mocked(crypto.subtle.encrypt).mock.calls
     expect(encCalls[encCalls.length - 1]?.[1]).toBe(newKeyObj)
   })
+
+  it('prevents stale in-flight fallback key import from overwriting cachedFallbackKey after clearCryptoKeyCache', async () => {
+    const nodeCrypto = await import('crypto')
+    const oldPair = nodeCrypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const newPair = nodeCrypto.generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const oldJwk = oldPair.publicKey.export({ format: 'jwk' }) as {
+      kty: string
+      n: string
+      e: string
+    }
+    const newJwk = newPair.publicKey.export({ format: 'jwk' }) as {
+      kty: string
+      n: string
+      e: string
+    }
+
+    let resolveSlowFetch!: (v: unknown) => void
+    let resolveFastFetch!: (v: unknown) => void
+    global.fetch = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((r) => (resolveSlowFetch = r)))
+      .mockImplementationOnce(() => new Promise((r) => (resolveFastFetch = r))) as any
+
+    const origCrypto = globalThis.crypto
+    vi.stubGlobal('crypto', {
+      getRandomValues: origCrypto.getRandomValues.bind(origCrypto),
+      subtle: undefined,
+    })
+    try {
+      const p1 = encryptPassword('fallback-old-ignored')
+      clearCryptoKeyCache()
+      const p2 = encryptPassword('fallback-new-active')
+
+      resolveFastFetch({
+        ok: true,
+        json: async () => ({ code: 0, data: { public_key: newJwk, kid: 'fb-new' } }),
+      })
+      await p2
+
+      resolveSlowFetch({
+        ok: true,
+        json: async () => ({ code: 0, data: { public_key: oldJwk, kid: 'fb-old' } }),
+      })
+      await p1
+
+      const thirdCipher = await encryptPassword('verify-new-fallback-key')
+      const b64 = thirdCipher.replace(/-/g, '+').replace(/_/g, '/')
+      const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4)
+      const decrypted = nodeCrypto.privateDecrypt(
+        {
+          key: newPair.privateKey,
+          padding: nodeCrypto.constants.RSA_PKCS1_OAEP_PADDING,
+          oaepHash: 'sha256',
+        },
+        Buffer.from(padded, 'base64'),
+      )
+      expect(decrypted.toString('utf8')).toBe('verify-new-fallback-key')
+      expect(global.fetch).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })

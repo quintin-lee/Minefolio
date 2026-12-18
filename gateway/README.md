@@ -88,6 +88,7 @@ npm run onebot
 ## 网关单测与覆盖率
 
 ```bash
-npm --prefix gateway test            # 21 个测试文件 / 88 条用例（含媒体 SSRF/魔数、AES 解密与控制指令）
+npm --prefix gateway test            # 全量测试（含媒体 SSRF/重定向/流式限制、AES 解密、iLink 凭证隔离与控制指令）
+npm --prefix gateway run test:security
 npm --prefix gateway run test:coverage
 ```

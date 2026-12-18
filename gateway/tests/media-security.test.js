@@ -34,12 +34,47 @@ function streamFromChunks(chunks) {
 
 describe('gateway SSRF, redirect, stream limits, and credential isolation', () => {
   test('assertSafeMediaUrl blocks DNS resolving to 127.x, 169.254.x, 10.x, ::ffff:127.0.0.1 and userinfo', async () => {
-    for (const ip of ['127.0.0.1', '127.1.2.3', '169.254.169.254', '10.0.0.8', '172.16.0.1', '192.168.1.5', '::ffff:127.0.0.1', '::ffff:7f00:1', '::1', 'fe80::1']) {
+    for (const ip of [
+      '127.0.0.1',
+      '127.1.2.3',
+      '169.254.169.254',
+      '10.0.0.8',
+      '172.16.0.1',
+      '192.168.1.5',
+      '100.64.0.1',
+      '0.0.0.0',
+      '::ffff:127.0.0.1',
+      '::ffff:7f00:1',
+      '::ffff:169.254.169.254',
+      '::ffff:10.0.0.1',
+      '::1',
+      'fc00::1',
+      'fe80::1',
+    ]) {
       await assert.rejects(
         () =>
           assertSafeMediaUrl('https://img.example.com/a.jpg', {
             lookupImpl: async () => [{ address: ip, family: ip.includes(':') ? 6 : 4 }],
           }),
+        /不受允许/
+      );
+    }
+
+    // Literal IPv6-mapped IPv4, non-HTTP protocols (file/gopher/ftp/data), and metadata hosts
+    for (const badUrl of [
+      'http://[::ffff:127.0.0.1]/a.jpg',
+      'http://[::ffff:7f00:1]/a.jpg',
+      'http://[::ffff:169.254.169.254]/latest/meta-data/',
+      'http://[::ffff:10.0.0.1]/a.jpg',
+      'file:///etc/passwd',
+      'gopher://127.0.0.1:6379/_INFO',
+      'ftp://files.example.com/img.png',
+      'data:image/png;base64,iVBORw0KGgo=',
+      'http://metadata.google.internal/computeMetadata/v1/',
+    ]) {
+      assert.equal(isBlockedUrl(badUrl), true, `expected blocked URL: ${badUrl}`);
+      await assert.rejects(
+        () => assertSafeMediaUrl(badUrl, { lookupImpl: PUBLIC_LOOKUP }),
         /不受允许/
       );
     }
@@ -56,13 +91,19 @@ describe('gateway SSRF, redirect, stream limits, and credential isolation', () =
       /不受允许/
     );
 
-    // URL userinfo rejected
-    await assert.rejects(
-      () => assertSafeMediaUrl('https://user:pass@img.example.com/a.jpg', { lookupImpl: PUBLIC_LOOKUP }),
-      /认证信息/
-    );
+    // URL userinfo rejected (both username:password and username-only)
+    for (const authUrl of [
+      'https://user:pass@img.example.com/a.jpg',
+      'https://token@img.example.com/a.jpg',
+    ]) {
+      assert.equal(isBlockedUrl(authUrl), true);
+      await assert.rejects(
+        () => assertSafeMediaUrl(authUrl, { lookupImpl: PUBLIC_LOOKUP }),
+        /认证信息/
+      );
+    }
 
-    // allowPrivate permits private RFC1918/loopback but STILL blocks 169.254 / fe80
+    // allowPrivate permits private RFC1918/loopback but STILL blocks 169.254 / fe80 / metadata / file / gopher
     const okPrivate = await assertSafeMediaUrl('http://internal.local/a.jpg', {
       allowPrivate: true,
       lookupImpl: async () => [{ address: '10.0.0.2', family: 4 }],
@@ -76,10 +117,49 @@ describe('gateway SSRF, redirect, stream limits, and credential isolation', () =
         }),
       /不受允许/
     );
+    await assert.rejects(
+      () => assertSafeMediaUrl('file:///etc/hosts', { allowPrivate: true, lookupImpl: PUBLIC_LOOKUP }),
+      /不受允许/
+    );
+    await assert.rejects(
+      () => assertSafeMediaUrl('gopher://127.0.0.1:6379/_PING', { allowPrivate: true, lookupImpl: PUBLIC_LOOKUP }),
+      /不受允许/
+    );
     assert.equal(isBlockedIp('224.0.0.1', { allowPrivate: true }), true);
     assert.equal(isBlockedIp('fe80::1%eth0', { allowPrivate: true }), true);
     assert.equal(isBlockedUrl('https://u@example.com/a.jpg'), true);
     assert.equal(isBlockedUrl('http://host.internal/a.jpg'), true);
+  });
+
+  test('downloadImageBuffer rejects 302 redirects to metadata, file/gopher schemes, and URL userinfo', async () => {
+    for (const redirTarget of [
+      'http://169.254.169.254/latest/meta-data/',
+      'http://metadata.google.internal/computeMetadata/v1/',
+      'file:///etc/passwd',
+      'gopher://127.0.0.1:6379/_SET',
+      'https://user:pass@cdn.example.com/leak.jpg',
+    ]) {
+      let bodyCancelled = false;
+      await assert.rejects(
+        () =>
+          downloadImageBuffer('https://cdn.example.com/start.jpg', {
+            allowPrivate: true,
+            lookupImpl: PUBLIC_LOOKUP,
+            fetchImpl: async () => ({
+              ok: false,
+              status: 302,
+              headers: new Headers({ location: redirTarget }),
+              body: {
+                cancel: async () => {
+                  bodyCancelled = true;
+                },
+              },
+            }),
+          }),
+        /不受允许|认证信息/
+      );
+      assert.equal(bodyCancelled, true, `expected cancelled stream on 302 -> ${redirTarget}`);
+    }
   });
 
   test('downloadImageBuffer uses redirect:manual, blocks 302 to private targets, and caps hops at 3', async () => {
@@ -309,6 +389,54 @@ describe('gateway SSRF, redirect, stream limits, and credential isolation', () =
       /白名单/
     );
     assert.equal(cancelled, true);
+
+    // 302 redirect from whitelisted domain to another whitelisted domain keeps Authorization absent
+    const hopAuth = [];
+    let hopNo = 0;
+    const okRedirClient = createIlinkClient({
+      lookupImpl: PUBLIC_LOOKUP,
+      fetchImpl: async (_url, init) => {
+        hopNo += 1;
+        hopAuth.push(init && init.headers ? init.headers.Authorization : undefined);
+        if (hopNo === 1) {
+          return {
+            ok: false,
+            status: 302,
+            headers: new Headers({ location: 'https://mmbiz.qpic.cn/mmbiz_jpg/final' }),
+            body: { cancel: async () => {} },
+          };
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          body: streamFromChunks([JPEG_BYTES]),
+        };
+      },
+    });
+    const okRedir = await okRedirClient.downloadImage({
+      account: { bot_token: 'SUPER_SECRET_BOT_TOKEN' },
+      imageItem: { url: 'https://download.weixin.qq.com/media/step1' },
+    });
+    assert.ok(okRedir.startsWith('data:image/jpeg;base64,'));
+    assert.deepEqual(hopAuth, [undefined, undefined]);
+
+    // Reject file://, gopher://, metadata IP, and URL userinfo even if host looks official
+    for (const maliciousUrl of [
+      'file:///etc/passwd',
+      'gopher://127.0.0.1:6379/_INFO',
+      'http://169.254.169.254/latest/meta-data/',
+      'https://bot:secret@download.weixin.qq.com/media/abc',
+    ]) {
+      await assert.rejects(
+        () =>
+          client.downloadImage({
+            account: { bot_token: 'SUPER_SECRET_BOT_TOKEN' },
+            imageItem: { url: maliciousUrl },
+          }),
+        /白名单|认证信息|不受允许|图片链接不可用/
+      );
+    }
 
     // Timeout during downloadImage maps cleanly to IlinkTimeoutError
     const timeoutClient = createIlinkClient({

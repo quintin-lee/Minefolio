@@ -204,4 +204,4 @@ jobs:
           TSAN_OPTIONS: "halt_on_error=1:second_deadlock_stack=1:suppressions=${{ github.workspace }}/backend/tests/.tsan-suppressions"
         run: |
           ctest --test-dir backend/build-tsan --output-on-failure -j2 \
-            -R "^(test_token_version_cache|test_async_task_manager|test_scheduler_engine|test_scheduler_idle_sleep|test_scheduler_channel|test_im_push_outbox|test_summary_worker_pool|test_ai_parallel_tools|test_wal_checkpoint|test_db_backup|test_tx_scope_nesting)$"
+            -R "^(test_token_version_cache|test_async_task_manager|test_scheduler_engine|test_scheduler_hardening|test_scheduler_idle_sleep|test_scheduler_channel|test_im_push_outbox|test_summary_worker_pool|test_ai_parallel_tools|test_wal_checkpoint|test_db_backup|test_tx_scope_nesting)$"
