@@ -3,10 +3,14 @@
 
 # Auto-generated & oversized assets
 frontend/src/db/generated/
+frontend/src/types/openapi.generated.ts
 frontend/components*.d.ts
 frontend/auto-imports*.d.ts
 frontend/package-lock.json
 docs/architecture/
+docs/openapi/openapi.yaml
+docs/openapi/openapi.json
+backend/compile_commands.json
 
 # Historical plans, audits & changelogs (high search noise)
 docs/superpowers/
@@ -19,3 +23,23 @@ CHANGELOG.md
 docs/benchmarks/
 backend/benchmarks/
 frontend/android/
+frontend/ios/
+
+# Build outputs, vendored deps & test artifacts
+backend/build*/
+backend/Testing/
+backend/_deps/
+frontend/dist/
+frontend/dist-mobile/
+desktop-win/build/
+desktop-win/dist/
+desktop-win/third_party/
+deps/
+output/
+Minefolio.AppDir/
+*.AppImage
+*.AppImage.sha256
+coverage/
+playwright-report/
+test-results/
+test-artifacts/
