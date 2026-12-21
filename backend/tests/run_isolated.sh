@@ -34,7 +34,7 @@ usage() {
 
 环境变量:
   SINGLE_SUITE_TIMEOUT_SECS  integration 模式下单个测试脚本超时秒数 (默认 180)
-  MINEFOLIO_QUIET=1          默认启用紧凑输出模式
+  MINEFOLIO_QUIET=1          启用紧凑输出模式（默认 0，完整输出）
 EOF
 }
 

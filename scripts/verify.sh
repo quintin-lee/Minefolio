@@ -47,7 +47,7 @@ usage() {
   -v, --verbose  完整输出（覆盖 MINEFOLIO_QUIET=1）
 
 环境变量:
-  MINEFOLIO_QUIET=1                默认开启紧凑输出
+  MINEFOLIO_QUIET=1                开启紧凑输出（默认 0，完整输出）
   MINEFOLIO_VERIFY_SKIP=1          跳过全部检查
   MINEFOLIO_VERIFY_BUILD_DIR=...   --all 时后端构建目录（默认 backend/build-verify；也用于 fullstack E2E）
                                    该目录需预先 cmake 配置为 plain 构建（无 ASan，fullstack E2E 直启服务），
