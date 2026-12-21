@@ -11,8 +11,10 @@
 #include "csilk/app/app.h"
 #include "csilk/core/ctx/context.h"
 #include "csilk/core/ctx/response.h"
+#include "csilk/core/json/json.h"
 #include "csilk/core/middleware.h"
 #include "dtos/request.h"
+#include "infrastructure/database/instance_guard.h"
 #include "interfaces/http/controllers/task_controller.h"
 #include "interfaces/http/server_routes.h"
 #include "interfaces/http/server_spa_static.h"
@@ -35,11 +37,12 @@
 #include <strings.h>
 
 struct minefolio_server_s {
-    csilk_app_t*     app;
-    csilk_db_pool_t* pool;
-    int              port;
-    int              workers;
-    bool             schedulers_started;
+    csilk_app_t*         app;
+    csilk_db_pool_t*     pool;
+    mf_instance_guard_t* instance_guard;
+    int                  port;
+    int                  workers;
+    bool                 schedulers_started;
 };
 
 static minefolio_server_scheduler_hooks_t g_sched_hooks = {0};
@@ -114,6 +117,34 @@ static void
 metrics_middleware_wrapper(csilk_ctx_t* c)
 {
     csilk_metrics_middleware(c, NULL);
+}
+
+void
+minefolio_healthz_handler(csilk_ctx_t* c)
+{
+    if (!c) {
+        return;
+    }
+
+    mf_instance_status_t st;
+    mf_instance_guard_get_active_status(&st);
+
+    csilk_json_t* root = csilk_json_object();
+    csilk_json_add_string(root, "status", "up");
+    if (st.active) {
+        csilk_ctx_set_header(c, "X-Minefolio-Instance-Id", st.instance_id);
+        csilk_json_add_string(root, "instance_id", st.instance_id);
+        csilk_json_add_int(root, "started_at", st.started_at);
+        csilk_json_add_int(root, "active_instances", (int64_t)st.active_instances);
+        csilk_json_add_bool(root, "multi_replica_detected", st.multi_replica_detected);
+        if (st.multi_replica_detected) {
+            csilk_json_add_string(root, "warning", MF_INSTANCE_MULTI_REPLICA_WARNING);
+        }
+        if (st.probe_degraded) {
+            csilk_json_add_bool(root, "probe_degraded", true);
+        }
+    }
+    csilk_json(c, CSILK_STATUS_OK, root);
 }
 
 unsigned int
@@ -209,15 +240,16 @@ minefolio_server_create(const minefolio_server_options_t* opts,
     }
     *out_srv = NULL;
 
-    bool                curl_ready = false;
-    bool                ai_ready = false;
-    bool                sse_pool_ready = false;
-    bool                task_ready = false;
-    bool                market_sched_ready = false;
-    bool                sched_engine_ready = false;
-    csilk_db_pool_t*    pool = NULL;
-    csilk_app_t*        app = NULL;
-    minefolio_server_t* srv = NULL;
+    bool                 curl_ready = false;
+    bool                 ai_ready = false;
+    bool                 sse_pool_ready = false;
+    bool                 task_ready = false;
+    bool                 market_sched_ready = false;
+    bool                 sched_engine_ready = false;
+    csilk_db_pool_t*     pool = NULL;
+    mf_instance_guard_t* instance_guard = NULL;
+    csilk_app_t*         app = NULL;
+    minefolio_server_t*  srv = NULL;
 
     /* libcurl 全局初始化必须在任何线程创建前显式完成：
        csilk worker/market_scheduler/AI summary/MCP 均调用 curl_easy_*，
@@ -244,6 +276,26 @@ minefolio_server_create(const minefolio_server_options_t* opts,
         goto fail;
     }
     printf("Database initialized and migrations applied.\n");
+
+    {
+        mf_instance_guard_options_t guard_opts = {
+            .start_heartbeat_thread = true,
+        };
+        if (mf_instance_guard_start(pool, &guard_opts, &instance_guard) == 0 && instance_guard) {
+            mf_instance_status_t st;
+            mf_instance_guard_get_status(instance_guard, &st);
+            if (env_flag_is_true(getenv("MINEFOLIO_SINGLE_INSTANCE_STRICT")) &&
+                st.multi_replica_detected) {
+                set_err(err_buf,
+                        err_cap,
+                        "Multi-replica deployment blocked by MINEFOLIO_SINGLE_INSTANCE_STRICT "
+                        "(%d active instances)",
+                        st.active_instances);
+                goto fail;
+            }
+            mf_instance_guard_set_active(instance_guard);
+        }
+    }
 
     int workers = opts->workers;
     if (workers <= 0) {
@@ -327,7 +379,7 @@ minefolio_server_create(const minefolio_server_options_t* opts,
     }
     csilk_app_use(app, cors_middleware_wrapper);
 
-    csilk_app_get(app, "/healthz", csilk_health_check_handler);
+    csilk_app_get(app, "/healthz", minefolio_healthz_handler);
     csilk_app_options(app, "/api/*path", cors_preflight_handler);
     csilk_app_options(app, "/mcp", cors_preflight_handler);
 
@@ -361,6 +413,7 @@ minefolio_server_create(const minefolio_server_options_t* opts,
 
     srv->app = app;
     srv->pool = pool;
+    srv->instance_guard = instance_guard;
     srv->port = opts->port;
     srv->workers = workers;
 
@@ -401,6 +454,9 @@ fail:
     }
     if (ai_ready) {
         ai_shutdown();
+    }
+    if (instance_guard) {
+        mf_instance_guard_stop(instance_guard);
     }
     if (pool) {
         csilk_db_pool_free(pool);
@@ -452,6 +508,10 @@ minefolio_server_destroy(minefolio_server_t* srv)
         srv->app = NULL;
     }
     ai_shutdown();
+    if (srv->instance_guard) {
+        mf_instance_guard_stop(srv->instance_guard);
+        srv->instance_guard = NULL;
+    }
     if (srv->pool) {
         db_wal_checkpoint(srv->pool);
         csilk_db_pool_free(srv->pool);

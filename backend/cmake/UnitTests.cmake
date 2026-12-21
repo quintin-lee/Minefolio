@@ -276,6 +276,9 @@ add_dependencies(test_async_task_manager copy_assets)
 add_minefolio_unit_test(test_sse_async tests/unit/test_sse_async.c pthread)
 add_dependencies(test_sse_async copy_assets)
 
+add_minefolio_unit_test(test_instance_guard tests/unit/test_instance_guard.c pthread)
+add_dependencies(test_instance_guard copy_assets)
+
 add_minefolio_unit_test(test_admin_user_management tests/unit/test_admin_user_management.c)
 add_dependencies(test_admin_user_management copy_assets)
 

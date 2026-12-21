@@ -1246,7 +1246,7 @@ Minefolio 采用下沉至 csilk 框架的原生**正式版本化迁移系统 (Da
 | 调度中心 & IM | `/api/scheduler/*`, `/api/im/*` | `scheduler_controller.c` / `im_bot_controller.c` | |
 | 异步任务 & 管理员/备份 | `/api/tasks*`, `/api/system/backup/*` | `task_controller.c` / `admin_controller.c` | |
 | 移动端增量同步 | `/api/sync/tombstones` + 6 实体 `?updated_since` / `If-Match` | `interfaces/http/controllers/sync_controller.c` → `application/sync/` | |
-| 健康检查 | `/healthz` | — | — |
+| 健康检查 | `/healthz` | `interfaces/http/server_bootstrap.c` (`minefolio_healthz_handler`) | 暴露不透明 `instance_id`、`started_at`、`active_instances`、`multi_replica_detected` 及 `X-Minefolio-Instance-Id` 响应头；依赖 `runtime_instances` 租约表（V069 / `instance_guard`）做启动期与心跳多副本探测 |
 
 ### 11.2 关键文件索引
 
