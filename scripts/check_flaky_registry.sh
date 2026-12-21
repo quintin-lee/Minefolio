@@ -13,16 +13,30 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REGISTRY="$ROOT_DIR/frontend/tests/flaky-registry.json"
+QUIET="${MINEFOLIO_QUIET:-0}"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -q|--quiet)   QUIET=1; shift ;;
+    -v|--verbose) QUIET=0; shift ;;
+    -h|--help)
+      echo "Usage: $(basename "$0") [-q|--quiet|-v|--verbose]"
+      exit 0 ;;
+    *)
+      echo "[flaky-registry] ERROR: unknown argument: $1" >&2
+      exit 2 ;;
+  esac
+done
 
 [ -f "$REGISTRY" ] || { echo "[flaky-registry] ERROR: missing $REGISTRY" >&2; exit 2; }
 
-python3 - "$REGISTRY" "$ROOT_DIR/frontend" <<'PY'
+python3 - "$REGISTRY" "$ROOT_DIR/frontend" "$QUIET" <<'PY'
 import datetime
 import json
 import os
 import sys
 
-registry_path, frontend_dir = sys.argv[1], sys.argv[2]
+registry_path, frontend_dir, quiet = sys.argv[1], sys.argv[2], sys.argv[3] == '1'
 
 try:
     with open(registry_path, encoding='utf-8') as fh:
@@ -76,5 +90,6 @@ if errors:
         print(f'  - {err}', file=sys.stderr)
     sys.exit(1)
 
-print(f'[flaky-registry] OK — {len(entries)} tracked flaky test(s)')
+if not quiet:
+    print(f'[flaky-registry] OK — {len(entries)} tracked flaky test(s)')
 PY

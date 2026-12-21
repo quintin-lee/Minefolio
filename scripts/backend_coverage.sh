@@ -86,7 +86,7 @@ fail() { printf '[backend-cov] FAIL: %s\n' "$*" >&2; exit 1; }
 command -v "$GCOVR_BIN" >/dev/null 2>&1 || \
   fail "$GCOVR_BIN not found (pip install gcovr, or set MINEFOLIO_GCOVR)"
 
-printf '[backend-cov] build=%s gcovr=%s gcov=%s\n' "$BUILD_DIR" "$GCOVR_BIN" "$GCOV_BIN"
+[ "$QUIET" -eq 0 ] && printf '[backend-cov] build=%s gcovr=%s gcov=%s\n' "$BUILD_DIR" "$GCOVR_BIN" "$GCOV_BIN"
 
 # ---- configure + build (coverage instrumentation) --------------------------
 # Out-of-source, Unix Makefiles (never Ninja / in-source — see AGENTS.md).
@@ -134,27 +134,27 @@ if [ "$QUIET" -eq 1 ]; then
   CORE_TXT_ARGS=(--txt coverage/core-summary.txt --txt-summary)
 fi
 
-printf '[backend-cov] overall gate: lines>=40 functions>=50 branches>=29\n'
+[ "$QUIET" -eq 0 ] && printf '[backend-cov] overall gate: lines>=40 functions>=50 branches>=29\n'
 run_gcovr -f 'src/.*' -e 'tests/.*' \
   "${OVERALL_TXT_ARGS[@]}" --xml coverage.xml --html-details coverage/index.html \
   --fail-under-line 40 --fail-under-function 50 --fail-under-branch 29 \
   || fail "overall coverage below gate (lines 40 / functions 50 / branches 29)"
 
-printf '[backend-cov] core gate: lines>=75 functions>=90 branches>=60\n'
+[ "$QUIET" -eq 0 ] && printf '[backend-cov] core gate: lines>=75 functions>=90 branches>=60\n'
 run_gcovr -f 'src/core/financial/.*' -f 'src/core/ledger/.*' -e 'tests/.*' \
   "${CORE_TXT_ARGS[@]}" \
   --fail-under-line 75 --fail-under-function 90 --fail-under-branch 60 \
   || fail "financial/ledger core coverage below gate (lines 75 / functions 90 / branches 60)"
 
 # Provenance: the diff-coverage gate rejects reports without matching metadata.
-"$SCRIPT_DIR/coverage_run_meta.sh" write coverage backend || fail "coverage provenance stamp"
+"$SCRIPT_DIR/coverage_run_meta.sh" "${RUNNER_ARGS[@]}" write coverage backend || fail "coverage provenance stamp"
 
 if [ "${MINEFOLIO_SKIP_DIFF_COVER:-0}" = "1" ]; then
-  printf '[backend-cov] MINEFOLIO_SKIP_DIFF_COVER=1 — diff-coverage gate skipped\n'
+  [ "$QUIET" -eq 0 ] && printf '[backend-cov] MINEFOLIO_SKIP_DIFF_COVER=1 — diff-coverage gate skipped\n'
   exit 0
 fi
 
-"$SCRIPT_DIR/diff_coverage_gate.sh" backend/coverage.xml \
+"$SCRIPT_DIR/diff_coverage_gate.sh" "${RUNNER_ARGS[@]}" backend/coverage.xml \
   || fail "diff coverage below threshold"
 
 printf '[backend-cov] PASS\n'

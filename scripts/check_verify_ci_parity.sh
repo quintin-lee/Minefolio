@@ -35,19 +35,26 @@ fi
 
 usage() {
   cat <<'EOF'
-用法: check_verify_ci_parity.sh [--self-test]
+用法: check_verify_ci_parity.sh [--self-test] [-q|--quiet|-v|--verbose]
 
 校验 scripts/verify.sh 的仓库级契约门禁与 CI workflow 的门禁集合一致，
 防止门禁只在 CI 生效（本地无法拦截）或只在本地生效（CI 不设防）。
+  -q, --quiet    静默通过（仅失败时输出到 stderr；支持 MINEFOLIO_QUIET=1）
+  -v, --verbose  完整输出（覆盖 MINEFOLIO_QUIET=1）
 EOF
 }
 
-case "${1:-}" in
-  -h|--help) usage; exit 0 ;;
-  --self-test) SELF_TEST=1 ;;
-  '') SELF_TEST=0 ;;
-  *) printf '[verify-parity] ERROR: unknown argument: %s\n' "$1" >&2; exit 2 ;;
-esac
+QUIET="${MINEFOLIO_QUIET:-0}"
+SELF_TEST=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -q|--quiet)   QUIET=1; shift ;;
+    -v|--verbose) QUIET=0; shift ;;
+    --self-test)  SELF_TEST=1; shift ;;
+    -h|--help)    usage; exit 0 ;;
+    *)            printf '[verify-parity] ERROR: unknown argument: %s\n' "$1" >&2; exit 2 ;;
+  esac
+done
 
 [ -f "$VERIFY_SH" ] || { printf '[verify-parity] ERROR: missing %s\n' "$VERIFY_SH" >&2; exit 2; }
 [ "${#WORKFLOWS[@]}" -gt 0 ] || { printf '[verify-parity] ERROR: no workflows found\n' >&2; exit 2; }
@@ -55,13 +62,14 @@ esac
 # Single source of truth for the comparison: the self-test calls this same
 # function against a tampered verify.sh, so it cannot drift from the real check.
 run_parity_check() {
-  python3 - "$ROOT_DIR" "$1" "${WORKFLOWS[@]}" <<'PY'
+  python3 - "$ROOT_DIR" "$1" "$QUIET" "${WORKFLOWS[@]}" <<'PY'
 import os
 import re
 import subprocess
 import sys
 
-root, verify_sh, workflows = sys.argv[1], sys.argv[2], sys.argv[3:]
+root, verify_sh, quiet = sys.argv[1], sys.argv[2], sys.argv[3] == '1'
+workflows = sys.argv[4:]
 GATE_RE = re.compile(r'scripts/(check_[a-z0-9_]+\.sh)')
 
 def fail(msg):
@@ -122,8 +130,9 @@ if problems:
           'preflight job in sync.', file=sys.stderr)
     sys.exit(1)
 
-print(f'[verify-parity] PASS: {len(local_gates)} gate(s) enforced by both '
-      f'verify.sh and CI ({", ".join(sorted(local_gates))})')
+if not quiet:
+    print(f'[verify-parity] PASS: {len(local_gates)} gate(s) enforced by both '
+          f'verify.sh and CI ({", ".join(sorted(local_gates))})')
 PY
 }
 
@@ -173,5 +182,5 @@ if run_parity_check "$TAMPERED" >/dev/null 2>&1; then
   exit 1
 fi
 
-printf '[verify-parity] SELF-TEST PASS: drifted verify.sh rejected\n'
+[ "$QUIET" -eq 0 ] && printf '[verify-parity] SELF-TEST PASS: drifted verify.sh rejected\n'
 exit 0

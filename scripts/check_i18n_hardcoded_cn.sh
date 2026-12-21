@@ -9,21 +9,23 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BASELINE_FILE="$SCRIPT_DIR/i18n_hardcoded_cn_baseline.json"
 
+QUIET="${MINEFOLIO_QUIET:-0}"
 UPDATE=0
-case "${1:-}" in
-  --update-baseline) UPDATE=1 ;;
-  '') ;;
-  -h|--help)
-    echo "Usage: $0 [--update-baseline]"
-    exit 0
-    ;;
-  *)
-    echo "[i18n-cn] ERROR: unknown argument: $1" >&2
-    exit 2
-    ;;
-esac
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -q|--quiet)        QUIET=1; shift ;;
+    -v|--verbose)      QUIET=0; shift ;;
+    --update-baseline) UPDATE=1; shift ;;
+    -h|--help)
+      echo "Usage: $(basename "$0") [--update-baseline] [-q|--quiet|-v|--verbose]"
+      exit 0 ;;
+    *)
+      echo "[i18n-cn] ERROR: unknown argument: $1" >&2
+      exit 2 ;;
+  esac
+done
 
-python3 - "$ROOT_DIR" "$BASELINE_FILE" "$UPDATE" <<'PY'
+python3 - "$ROOT_DIR" "$BASELINE_FILE" "$UPDATE" "$QUIET" <<'PY'
 import glob
 import json
 import os
@@ -33,6 +35,7 @@ import sys
 root = sys.argv[1]
 baseline_path = sys.argv[2]
 update_mode = sys.argv[3] == "1"
+quiet = sys.argv[4] == "1"
 
 CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
@@ -61,7 +64,8 @@ if update_mode:
     with open(baseline_path, "w", encoding="utf-8") as fh:
         json.dump(non_zero, fh, indent=2, sort_keys=True)
         fh.write("\n")
-    print(f"[i18n-cn] Updated baseline: {len(non_zero)} files ({sum(non_zero.values())} lines).")
+    if not quiet:
+        print(f"[i18n-cn] Updated baseline: {len(non_zero)} files ({sum(non_zero.values())} lines).")
     sys.exit(0)
 
 if not os.path.isfile(baseline_path):
@@ -91,8 +95,9 @@ if errors:
     sys.exit(1)
 
 total_remaining = sum(current.values())
-print(
-    f"[i18n-cn] PASS: checked {len(current)} view/mobile/settings component files "
-    f"(baseline files={len(baseline)}, remaining CJK lines={total_remaining})."
-)
+if not quiet:
+    print(
+        f"[i18n-cn] PASS: checked {len(current)} view/mobile/settings component files "
+        f"(baseline files={len(baseline)}, remaining CJK lines={total_remaining})."
+    )
 PY

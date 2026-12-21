@@ -78,7 +78,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "[fullstack-e2e] workdir=$WORK_DIR backend=:$BACKEND_PORT frontend=:$FRONTEND_PORT"
+[ "$QUIET" -eq 0 ] && echo "[fullstack-e2e] workdir=$WORK_DIR backend=:$BACKEND_PORT frontend=:$FRONTEND_PORT"
 
 # 在独立工作目录运行后端，避免污染仓库 config/ 或 data/
 mkdir -p "$WORK_DIR/data"

@@ -22,13 +22,27 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 usage() {
   cat <<'EOF'
-用法: coverage_run_meta.sh <clean|write|check> <dir|file> [prefix]
+用法: coverage_run_meta.sh [-q|--quiet|-v|--verbose] <clean|write|check> <dir|file> [prefix]
   clean <dir>             删除覆盖率输出目录
   write <dir> [prefix]    写入 <dir>/coverage-run.json（commit SHA / 源码指纹 / 时间 / run id）
   check <file>            校验元数据与当前 HEAD 及源码一致，否则退出 1
+  -q, --quiet             静默通过（仅失败时输出到 stderr；支持 MINEFOLIO_QUIET=1）
+  -v, --verbose           完整输出（覆盖 MINEFOLIO_QUIET=1）
 EOF
   exit 2
 }
+
+QUIET="${MINEFOLIO_QUIET:-0}"
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -q|--quiet)   QUIET=1; shift ;;
+    -v|--verbose) QUIET=0; shift ;;
+    -h|--help)    usage ;;
+    --)           shift; break ;;
+    -*)           echo "[coverage-meta] ERROR: unknown option: $1" >&2; usage ;;
+    *)            break ;;
+  esac
+done
 
 [ "$#" -ge 2 ] || usage
 CMD="$1"
@@ -49,7 +63,7 @@ case "$CMD" in
   write)
     PREFIX="${3:-$(basename "$PWD")}"
     mkdir -p "$TARGET"
-    python3 - "$TARGET/coverage-run.json" "$ROOT_DIR" "$PREFIX" <<'PY'
+    python3 - "$TARGET/coverage-run.json" "$ROOT_DIR" "$PREFIX" "$QUIET" <<'PY'
 import datetime
 import hashlib
 import json
@@ -57,7 +71,7 @@ import os
 import subprocess
 import sys
 
-out, root, prefix = sys.argv[1], sys.argv[2], sys.argv[3]
+out, root, prefix, quiet = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == '1'
 EXTS = ('.c', '.h', '.ts', '.vue', '.js', '.mjs')
 
 def source_hash():
@@ -88,23 +102,25 @@ meta = {
 with open(out, 'w', encoding='utf-8') as fh:
     json.dump(meta, fh, indent=2)
     fh.write('\n')
-print(f'[coverage-meta] wrote {out} (sha={sha[:12]}, sources of {prefix}/)')
+if not quiet:
+    print(f'[coverage-meta] wrote {out} (sha={sha[:12]}, sources of {prefix}/)')
 PY
     ;;
 
   check)
-    python3 - "$TARGET" "$ROOT_DIR" "${MINEFOLIO_DIFF_COV_ALLOW_STALE:-0}" <<'PY'
+    python3 - "$TARGET" "$ROOT_DIR" "${MINEFOLIO_DIFF_COV_ALLOW_STALE:-0}" "$QUIET" <<'PY'
 import hashlib
 import json
 import os
 import subprocess
 import sys
 
-path, root, allow = sys.argv[1], sys.argv[2], sys.argv[3] == '1'
+path, root, allow, quiet = sys.argv[1], sys.argv[2], sys.argv[3] == '1', sys.argv[4] == '1'
 EXTS = ('.c', '.h', '.ts', '.vue', '.js', '.mjs')
 
 def bail(message):
-    print(message)
+    if not quiet:
+        print(message)
     print(message, file=sys.stderr)
     sys.exit(0 if allow else 1)
 
@@ -152,7 +168,8 @@ if not source or source != source_hash(prefix):
         f'请重新运行覆盖率测试'
     )
 
-print(f'[coverage-meta] OK: sha={sha[:12]} generatedAt={meta.get("generatedAt", "?")}')
+if not quiet:
+    print(f'[coverage-meta] OK: sha={sha[:12]} generatedAt={meta.get("generatedAt", "?")}')
 PY
     ;;
 

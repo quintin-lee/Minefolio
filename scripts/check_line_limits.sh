@@ -17,11 +17,27 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BASELINE_FILE="$SCRIPT_DIR/line-limit-baseline.txt"
 LIMIT=800
+QUIET="${MINEFOLIO_QUIET:-0}"
+UPDATE=0
 
-if [ "${1:-}" = "--update" ]; then
-  python3 - "$ROOT_DIR" "$BASELINE_FILE" "$LIMIT" <<'PY'
-import subprocess, sys
-root, out_path, limit = sys.argv[1], sys.argv[2], int(sys.argv[3])
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -q|--quiet)   QUIET=1; shift ;;
+    -v|--verbose) QUIET=0; shift ;;
+    --update)     UPDATE=1; shift ;;
+    -h|--help)
+      echo "Usage: $(basename "$0") [--update] [-q|--quiet|-v|--verbose]"
+      exit 0 ;;
+    *)
+      echo "[line-limit] ERROR: unknown argument: $1" >&2
+      exit 2 ;;
+  esac
+done
+
+if [ "$UPDATE" -eq 1 ]; then
+  python3 - "$ROOT_DIR" "$BASELINE_FILE" "$LIMIT" "$QUIET" <<'PY'
+import os, subprocess, sys
+root, out_path, limit, quiet = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4] == '1'
 files = sorted(set(subprocess.check_output(
     ['git', '-C', root, 'ls-files', '*.c', '*.h', '*.cpp', '*.hpp', '*.ts', '*.vue', '*.js', '*.mjs', '*.sh'],
     text=True,
@@ -41,17 +57,18 @@ for f in files:
         rows.append(f"{n}\t{f}\n")
 with open(out_path, 'w', encoding='utf-8') as out:
     out.writelines(rows)
-print(f"[line-limit] updated {out_path} ({len(rows)} baseline files)")
+if not quiet:
+    print(f"[line-limit] updated {out_path} ({len(rows)} baseline files)")
 PY
   exit 0
 fi
 
 [ -f "$BASELINE_FILE" ] || { echo "[line-limit] ERROR: missing baseline $BASELINE_FILE" >&2; exit 2; }
 
-python3 - "$ROOT_DIR" "$BASELINE_FILE" "$LIMIT" <<'PY'
+python3 - "$ROOT_DIR" "$BASELINE_FILE" "$LIMIT" "$QUIET" <<'PY'
 import os, subprocess, sys
 
-root, baseline_path, limit = sys.argv[1], sys.argv[2], int(sys.argv[3])
+root, baseline_path, limit, quiet = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4] == '1'
 baseline = {}
 with open(baseline_path, encoding='utf-8') as fh:
     for raw in fh:
@@ -93,5 +110,6 @@ if violations:
     print("\n".join(violations), file=sys.stderr)
     sys.exit(1)
 
-print(f"[line-limit] PASS: checked {checked} files (limit={limit}, baseline={len(baseline)} legacy files)")
+if not quiet:
+    print(f"[line-limit] PASS: checked {checked} files (limit={limit}, baseline={len(baseline)} legacy files)")
 PY

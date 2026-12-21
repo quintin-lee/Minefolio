@@ -25,15 +25,28 @@ WORKFLOWS=("$ROOT_DIR/.github/workflows/ci.yml" "$ROOT_DIR/.github/workflows/san
 # provision; verify.sh --all and the fullstack job cover the browser paths.
 CI_SKIPPED_PROJECTS="chromium-desktop"
 
-if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then
-  cat <<'EOF'
-用法: check_e2e_manifest.sh [--self-test]
-  --self-test  用临时孤儿 spec 验证本检查器确实会报错（预期退出码 1）
+QUIET="${MINEFOLIO_QUIET:-0}"
+SELF_TEST=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -q|--quiet)   QUIET=1; shift ;;
+    -v|--verbose) QUIET=0; shift ;;
+    --self-test)  SELF_TEST=1; shift ;;
+    -h|--help)
+      cat <<'EOF'
+用法: check_e2e_manifest.sh [--self-test] [-q|--quiet|-v|--verbose]
+  --self-test    用临时孤儿 spec 验证本检查器确实会报错（预期退出码 1）
+  -q, --quiet    静默通过（仅失败时输出到 stderr；支持 MINEFOLIO_QUIET=1）
+  -v, --verbose  完整输出（覆盖 MINEFOLIO_QUIET=1）
 EOF
-  exit 0
-fi
+      exit 0 ;;
+    *)
+      printf '[e2e-manifest] ERROR: unknown argument: %s\n' "$1" >&2
+      exit 2 ;;
+  esac
+done
 
-if [ "${1:-}" = "--self-test" ]; then
+if [ "$SELF_TEST" -eq 1 ]; then
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
   : > "$tmp/orphan.spec.ts"
@@ -41,11 +54,11 @@ if [ "${1:-}" = "--self-test" ]; then
     printf '[e2e-manifest] self-test FAILED: orphan spec was not detected\n' >&2
     exit 1
   fi
-  printf '[e2e-manifest] self-test PASS: orphan spec detected\n'
+  [ "$QUIET" -eq 0 ] && printf '[e2e-manifest] self-test PASS: orphan spec detected\n'
   exit 0
 fi
 
-python3 - "$E2E_DIR" "$MAIN_CONFIG" "$FULLSTACK_CONFIG" "${WORKFLOWS[*]}" "$CI_SKIPPED_PROJECTS" <<'PY'
+python3 - "$E2E_DIR" "$MAIN_CONFIG" "$FULLSTACK_CONFIG" "${WORKFLOWS[*]}" "$CI_SKIPPED_PROJECTS" "$QUIET" <<'PY'
 import fnmatch
 import glob
 import os
@@ -53,6 +66,7 @@ import re
 import sys
 
 e2e_dir, main_config, fullstack_config, workflow_paths, skipped = sys.argv[1:6]
+quiet = sys.argv[6] == '1'
 skipped_projects = set(skipped.split())
 violations = []
 
@@ -134,8 +148,9 @@ if violations:
         print(f'  - {item}', file=sys.stderr)
     sys.exit(1)
 
-print(
-    f'[e2e-manifest] OK — {len(specs)} specs, {len(projects)} projects, '
-    f'{len(ignores)} ignored, {len(skipped_projects)} CI-skipped'
-)
+if not quiet:
+    print(
+        f'[e2e-manifest] OK — {len(specs)} specs, {len(projects)} projects, '
+        f'{len(ignores)} ignored, {len(skipped_projects)} CI-skipped'
+    )
 PY

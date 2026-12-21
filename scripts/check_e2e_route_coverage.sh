@@ -10,14 +10,29 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+QUIET="${MINEFOLIO_QUIET:-0}"
 
-python3 - "$ROOT_DIR" <<'PY'
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -q|--quiet)   QUIET=1; shift ;;
+    -v|--verbose) QUIET=0; shift ;;
+    -h|--help)
+      echo "Usage: $(basename "$0") [-q|--quiet|-v|--verbose]"
+      exit 0 ;;
+    *)
+      echo "[e2e-route-coverage] ERROR: unknown argument: $1" >&2
+      exit 2 ;;
+  esac
+done
+
+python3 - "$ROOT_DIR" "$QUIET" <<'PY'
 import glob
 import os
 import re
 import sys
 
 root = sys.argv[1]
+quiet = sys.argv[2] == '1'
 router_path = os.path.join(root, 'frontend/src/router/index.ts')
 with open(router_path, encoding='utf-8') as fh:
     router_src = fh.read()
@@ -52,5 +67,6 @@ if missing:
         print(f'  {r}', file=sys.stderr)
     sys.exit(1)
 
-print(f'[e2e-route-coverage] PASS: all {len(primary_routes)} primary desktop routes covered by fullstack E2E')
+if not quiet:
+    print(f'[e2e-route-coverage] PASS: all {len(primary_routes)} primary desktop routes covered by fullstack E2E')
 PY

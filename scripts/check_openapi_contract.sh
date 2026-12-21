@@ -7,13 +7,27 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 SPEC_PATH="$ROOT_DIR/docs/openapi/openapi.yaml"
 CONTROLLERS_DIR="$ROOT_DIR/backend/src/interfaces/http/controllers"
 GEN_SCRIPT="$SCRIPT_DIR/generate_openapi_types.py"
+QUIET="${MINEFOLIO_QUIET:-0}"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -q|--quiet)   QUIET=1; shift ;;
+    -v|--verbose) QUIET=0; shift ;;
+    -h|--help)
+      echo "Usage: $(basename "$0") [-q|--quiet|-v|--verbose]"
+      exit 0 ;;
+    *)
+      echo "[openapi] ERROR: unknown argument: $1" >&2
+      exit 2 ;;
+  esac
+done
 
 [ -f "$SPEC_PATH" ] || {
   echo "[openapi] FAIL: missing OpenAPI specification: $SPEC_PATH" >&2
   exit 1
 }
 
-python3 - "$SPEC_PATH" "$CONTROLLERS_DIR" <<'PY'
+python3 - "$SPEC_PATH" "$CONTROLLERS_DIR" "$QUIET" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -21,6 +35,7 @@ import yaml
 
 spec_path = Path(sys.argv[1])
 ctrl_dir = Path(sys.argv[2])
+quiet = sys.argv[3] == "1"
 
 spec = yaml.safe_load(spec_path.read_text(encoding="utf-8"))
 if not isinstance(spec, dict):
@@ -164,12 +179,18 @@ if errors:
     print("[openapi] FAIL:\n" + "\n".join(errors), file=sys.stderr)
     sys.exit(1)
 
-print(
-    f"[openapi] PASS: OpenAPI {openapi_ver} valid, "
-    f"{len(spec_routes)}/{len(backend_routes)} /api/* routes covered, "
-    f"{len(components['schemas'])} schemas."
-)
+if not quiet:
+    print(
+        f"[openapi] PASS: OpenAPI {openapi_ver} valid, "
+        f"{len(spec_routes)}/{len(backend_routes)} /api/* routes covered, "
+        f"{len(components['schemas'])} schemas."
+    )
 PY
 
-python3 "$GEN_SCRIPT" --check
-python3 "$SCRIPT_DIR/generate_openapi_json.py" --check
+if [ "$QUIET" -eq 1 ]; then
+  python3 "$GEN_SCRIPT" --check >/dev/null
+  python3 "$SCRIPT_DIR/generate_openapi_json.py" --check >/dev/null
+else
+  python3 "$GEN_SCRIPT" --check
+  python3 "$SCRIPT_DIR/generate_openapi_json.py" --check
+fi

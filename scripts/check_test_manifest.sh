@@ -24,14 +24,26 @@ TEST_SCRIPTS_DIR="${MINEFOLIO_MANIFEST_TEST_DIR:-$ROOT_DIR/backend/tests}"
 
 usage() {
   cat <<'EOF'
-用法: check_test_manifest.sh [--self-test]
+用法: check_test_manifest.sh [--self-test] [-q|--quiet|-v|--verbose]
 
 校验 scripts/test.sh 的 canonical fast 清单与磁盘测试脚本、CI workflow 一致。
---self-test  用一个临时的孤儿脚本验证本检查器确实会报错（预期退出码 1）。
+--self-test    用一个临时的孤儿脚本验证本检查器确实会报错（预期退出码 1）。
+-q, --quiet    静默通过（仅失败时输出到 stderr；支持 MINEFOLIO_QUIET=1）
+-v, --verbose  完整输出（覆盖 MINEFOLIO_QUIET=1）
 EOF
 }
 
-if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ]; then usage; exit 0; fi
+QUIET="${MINEFOLIO_QUIET:-0}"
+SELF_TEST=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -q|--quiet)   QUIET=1; shift ;;
+    -v|--verbose) QUIET=0; shift ;;
+    --self-test)  SELF_TEST=1; shift ;;
+    -h|--help)    usage; exit 0 ;;
+    *)            printf '[manifest] ERROR: unknown argument: %s\n' "$1" >&2; exit 2 ;;
+  esac
+done
 
 canonical_names() {
   "$TEST_SH" list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//' | sort -u
@@ -92,7 +104,7 @@ while IFS= read -r name; do
   in_list "$name" "$CLASSIFIED" || VIOLATIONS+=("hardcoded test script in workflow (use canonical list instead): $name")
 done < <(grep -hoE 'tests/test_[a-z0-9_]+\.sh' "${WORKFLOWS[@]}" 2>/dev/null | sed 's#.*/##' | sort -u)
 
-if [ "${1:-}" = "--self-test" ]; then
+if [ "$SELF_TEST" -eq 1 ]; then
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
   : > "$tmp/test_orphan_manifest.sh"
@@ -100,7 +112,7 @@ if [ "${1:-}" = "--self-test" ]; then
     printf '[manifest] self-test FAILED: orphan script was not detected\n' >&2
     exit 1
   fi
-  printf '[manifest] self-test PASS: orphan script detected\n'
+  [ "$QUIET" -eq 0 ] && printf '[manifest] self-test PASS: orphan script detected\n'
   exit 0
 fi
 
@@ -110,6 +122,7 @@ if [ "${#VIOLATIONS[@]}" -gt 0 ]; then
   exit 1
 fi
 
-printf '[manifest] OK — %d canonical scripts, %d classified slow/excluded\n' \
+[ "$QUIET" -eq 0 ] && printf '[manifest] OK — %d canonical scripts, %d classified slow/excluded\n' \
   "$(printf '%s\n' "$CANONICAL" | sed '/^$/d' | wc -l)" \
   "$(printf '%s\n' "$CLASSIFIED" | sed '/^$/d' | wc -l)"
+exit 0

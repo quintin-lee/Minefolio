@@ -22,6 +22,20 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+QUIET="${MINEFOLIO_QUIET:-0}"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -q|--quiet)   QUIET=1; shift ;;
+    -v|--verbose) QUIET=0; shift ;;
+    -h|--help)
+      echo "Usage: $(basename "$0") [-q|--quiet|-v|--verbose]"
+      exit 0 ;;
+    *)
+      echo "[migration-versions] ERROR: unknown argument: $1" >&2
+      exit 2 ;;
+  esac
+done
 
 MIGRATION_ROOT="$ROOT_DIR/backend/sql/migrations"
 DIALECTS=(sqlite postgres)
@@ -34,7 +48,7 @@ VIOLATIONS=0
 for dialect in "${DIALECTS[@]}"; do
     dir="$MIGRATION_ROOT/$dialect"
     if [ ! -d "$dir" ]; then
-        echo "❌ Missing migration directory: $dir"
+        echo "❌ Missing migration directory: $dir" >&2
         VIOLATIONS=$((VIOLATIONS + 1))
         continue
     fi
@@ -46,10 +60,10 @@ for dialect in "${DIALECTS[@]}"; do
         | uniq -d)
 
     if [ -n "$dup_versions" ]; then
-        echo "❌ Duplicate migration version(s) in $dialect: $(echo "$dup_versions" | tr '\n' ' ')"
+        echo "❌ Duplicate migration version(s) in $dialect: $(echo "$dup_versions" | tr '\n' ' ')" >&2
         while IFS= read -r v; do
             [ -z "$v" ] && continue
-            ls -1 "$dir"/V"$v"__*.sql | sed 's/^/     /'
+            ls -1 "$dir"/V"$v"__*.sql | sed 's/^/     /' >&2
         done <<< "$dup_versions"
         VIOLATIONS=$((VIOLATIONS + 1))
     fi
@@ -61,7 +75,7 @@ for dialect in "${DIALECTS[@]}"; do
     # filename order usually means a renumbering half-finished.
     unsorted=$(ls -1 "$dir" 2>/dev/null | sed -n 's/^V\([0-9][0-9]*\)__.*\.sql$/\1/p')
     if [ -n "$unsorted" ] && [ "$unsorted" != "$(printf '%s\n' "$unsorted" | sort -n)" ]; then
-        echo "❌ $dialect migration versions are not in ascending numeric order"
+        echo "❌ $dialect migration versions are not in ascending numeric order" >&2
         VIOLATIONS=$((VIOLATIONS + 1))
     fi
 done
@@ -69,9 +83,9 @@ done
 sqlite_versions="${DIALECT_VERSIONS[sqlite]:-}"
 pg_versions="${DIALECT_VERSIONS[postgres]:-}"
 if [ -n "$sqlite_versions" ] && [ -n "$pg_versions" ] && [ "$sqlite_versions" != "$pg_versions" ]; then
-    echo "❌ sqlite and postgres migration version sets diverge:"
+    echo "❌ sqlite and postgres migration version sets diverge:" >&2
     diff <(printf '%s\n' "$sqlite_versions") <(printf '%s\n' "$pg_versions") \
-        | sed 's/^/     /' || true
+        | sed 's/^/     /' >&2 || true
     VIOLATIONS=$((VIOLATIONS + 1))
 fi
 
@@ -106,22 +120,24 @@ if [ -d "$sdir" ] && [ -d "$odir" ]; then
         o_sig=$(printf '%s\n' "$o_sig_raw" | LC_ALL=C sort | LC_ALL=C uniq -c | awk '{t=$2" "$3; c=$1; print t"="c}' | LC_ALL=C sort | tr '\n' '|')
 
         if [ "$s_sig" != "$o_sig" ]; then
-            echo "❌ V$v: DDL signature mismatch between dialects:"
-            echo "   sqlite:   $s_sig"
-            echo "   postgres: $o_sig"
+            echo "❌ V$v: DDL signature mismatch between dialects:" >&2
+            echo "   sqlite:   $s_sig" >&2
+            echo "   postgres: $o_sig" >&2
             VIOLATIONS=$((VIOLATIONS + 1))
         fi
     done
 fi
 
 if [ "$VIOLATIONS" -gt 0 ]; then
-    echo ""
-    echo "Error: duplicate or divergent migration versions make csilk's discovery fail,"
-    echo "breaking every DB-backed unit test and all integration servers."
-    echo "Pick the next free V<num> for BOTH dialects."
+    echo "" >&2
+    echo "Error: duplicate or divergent migration versions make csilk's discovery fail," >&2
+    echo "breaking every DB-backed unit test and all integration servers." >&2
+    echo "Pick the next free V<num> for BOTH dialects." >&2
     exit 1
 fi
 
-echo "✅ Migration version contract check passed: unique & aligned versions in sqlite/ and postgres/."
-echo "✅ Content-alignment guard passed: DDL object sets match across both dialects."
+if [ "$QUIET" -eq 0 ]; then
+    echo "✅ Migration version contract check passed: unique & aligned versions in sqlite/ and postgres/."
+    echo "✅ Content-alignment guard passed: DDL object sets match across both dialects."
+fi
 exit 0

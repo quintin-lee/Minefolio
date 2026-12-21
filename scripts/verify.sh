@@ -34,7 +34,7 @@ RUNNER="$ROOT_DIR/backend/tests/run_isolated.sh"
 
 usage() {
   cat <<'EOF'
-用法: verify.sh [模式]
+用法: verify.sh [模式] [选项]
 
 模式:
   --staged   只校验 staged 改动（默认，快检查）
@@ -42,7 +42,12 @@ usage() {
   --list     干跑，打印将执行的命令（可与 --all 组合）
   --print-gates  打印仓库级契约门禁清单后退出（供 check_verify_ci_parity.sh 使用）
 
+选项:
+  -q, --quiet    紧凑输出（成功仅打印 1 行汇总，失败保留尾部错误；支持 MINEFOLIO_QUIET=1）
+  -v, --verbose  完整输出（覆盖 MINEFOLIO_QUIET=1）
+
 环境变量:
+  MINEFOLIO_QUIET=1                默认开启紧凑输出
   MINEFOLIO_VERIFY_SKIP=1          跳过全部检查
   MINEFOLIO_VERIFY_BUILD_DIR=...   --all 时后端构建目录（默认 backend/build-verify；也用于 fullstack E2E）
                                    该目录需预先 cmake 配置为 plain 构建（无 ASan，fullstack E2E 直启服务），
@@ -53,12 +58,15 @@ EOF
 MODE="staged"
 DRY_RUN=0
 PRINT_GATES=0
+QUIET="${MINEFOLIO_QUIET:-0}"
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --staged) MODE="staged"; shift ;;
     --all) MODE="all"; shift ;;
     --list) DRY_RUN=1; shift ;;
     --print-gates) PRINT_GATES=1; shift ;;
+    -q|--quiet) QUIET=1; shift ;;
+    -v|--verbose) QUIET=0; shift ;;
     -h|--help) usage; exit 0 ;;
     *) printf '[verify] ERROR: unknown argument: %s\n' "$1" >&2; exit 2 ;;
   esac
@@ -89,9 +97,13 @@ if [ "$PRINT_GATES" -eq 1 ]; then
 fi
 
 if [ "${MINEFOLIO_VERIFY_SKIP:-0}" = "1" ] && [ "$DRY_RUN" -eq 0 ]; then
-  printf '[verify] MINEFOLIO_VERIFY_SKIP=1 — skipped\n'
+  [ "$QUIET" -eq 0 ] && printf '[verify] MINEFOLIO_VERIFY_SKIP=1 — skipped\n'
   exit 0
 fi
+
+export MINEFOLIO_QUIET="$QUIET"
+CHILD_Q=""
+[ "$QUIET" -eq 1 ] && CHILD_Q="-q "
 
 declare -a CHECK_DESC=()
 declare -a CHECK_CMD=()
@@ -154,9 +166,9 @@ fi
 if [ "$BACKEND_CHANGED" -eq 1 ] || [ "$MODE" = "all" ]; then
   # DB contract + migration versions are contract gates (see CONTRACT_GATES).
   if [ "$MODE" = "all" ]; then
-    add_check "backend: isolated build" "$(printf '%q' "$RUNNER") build $(printf '%q' "$BUILD_DIR")"
-    add_check "backend: isolated CTest" "$(printf '%q' "$RUNNER") unit $(printf '%q' "$BUILD_DIR")"
-    add_check "backend: unit coverage gate" "$(printf '%q' "$ROOT_DIR/scripts/backend_coverage.sh")"
+    add_check "backend: isolated build" "$(printf '%q' "$RUNNER") ${CHILD_Q}build $(printf '%q' "$BUILD_DIR")"
+    add_check "backend: isolated CTest" "$(printf '%q' "$RUNNER") ${CHILD_Q}unit $(printf '%q' "$BUILD_DIR")"
+    add_check "backend: unit coverage gate" "$(printf '%q' "$ROOT_DIR/scripts/backend_coverage.sh")${CHILD_Q:+ -q}"
   fi
 fi
 
@@ -170,39 +182,47 @@ fi
 
 # --all only: process/browser-boundary checks (never in pre-commit fast mode).
 if [ "$MODE" = "all" ]; then
-  add_check "backend: isolated integration" "$(printf '%q' "$RUNNER") integration $(printf '%q' "$BUILD_DIR")"
+  add_check "backend: isolated integration" "$(printf '%q' "$RUNNER") ${CHILD_Q}integration $(printf '%q' "$BUILD_DIR")"
   # CI=1 keeps Playwright deterministic (workers=1, retries=1) and skips the
   # local globalSetup login attempt against a deployed desktop service.
   add_check "frontend: E2E mobile" \
     "cd $(printf '%q' "$FRONTEND_DIR") && CI=1 timeout -k 30s 15m npm run test:e2e -- --project=chromium-mobile"
   add_check "frontend: E2E fullstack" \
-    "timeout -k 30s 15m $(printf '%q' "$ROOT_DIR/scripts/run_fullstack_e2e.sh") $(printf '%q' "$BUILD_DIR")"
+    "timeout -k 30s 15m $(printf '%q' "$ROOT_DIR/scripts/run_fullstack_e2e.sh") ${CHILD_Q}$(printf '%q' "$BUILD_DIR")"
 fi
 
 # ---- execute ---------------------------------------------------------------
 if [ "${#CHECK_DESC[@]}" -eq 0 ]; then
-  printf '[verify] nothing to check (mode=%s)\n' "$MODE"
+  [ "$QUIET" -eq 0 ] && printf '[verify] nothing to check (mode=%s)\n' "$MODE"
   exit 0
 fi
 
-printf '[verify] mode=%s, %d checks\n' "$MODE" "${#CHECK_DESC[@]}"
+TOTAL_START=$SECONDS
+if [ "$QUIET" -eq 0 ] || [ "$DRY_RUN" -eq 1 ]; then
+  printf '[verify] mode=%s, %d checks\n' "$MODE" "${#CHECK_DESC[@]}"
+fi
 
 FAIL=0
 for i in "${!CHECK_DESC[@]}"; do
   desc="${CHECK_DESC[$i]}"
   cmd="${CHECK_CMD[$i]}"
-  printf '[verify] %-44s' "$desc"
   if [ "$DRY_RUN" -eq 1 ]; then
-    printf ' PLAN\n'
+    printf '[verify] %-44s PLAN\n' "$desc"
     continue
   fi
+  [ "$QUIET" -eq 0 ] && printf '[verify] %-44s' "$desc"
   start=$SECONDS
   if output="$(cd "$ROOT_DIR" && bash -c "$cmd" 2>&1)"; then
-    printf ' PASS (%ss)\n' "$((SECONDS - start))"
+    [ "$QUIET" -eq 0 ] && printf ' PASS (%ss)\n' "$((SECONDS - start))"
   else
     rc=$?
-    printf ' FAIL (%ss, exit=%s)\n' "$((SECONDS - start))" "$rc"
-    printf '%s\n' "$output" | tail -n 30 | sed 's/^/       /'
+    if [ "$QUIET" -eq 1 ]; then
+      printf '[verify] FAIL: %s (%ss, exit=%s)\n' "$desc" "$((SECONDS - start))" "$rc" >&2
+      printf '%s\n' "$output" | tail -n 30 | sed 's/^/       /' >&2
+    else
+      printf ' FAIL (%ss, exit=%s)\n' "$((SECONDS - start))" "$rc"
+      printf '%s\n' "$output" | tail -n 30 | sed 's/^/       /'
+    fi
     FAIL=$((FAIL + 1))
   fi
 done
@@ -212,5 +232,14 @@ if [ "$DRY_RUN" -eq 1 ]; then
   exit 0
 fi
 
-printf '\n[verify] %d checks, %d failed\n' "${#CHECK_DESC[@]}" "$FAIL"
+TOTAL_DUR=$((SECONDS - TOTAL_START))
+if [ "$QUIET" -eq 1 ]; then
+  if [ "$FAIL" -eq 0 ]; then
+    printf '[verify] PASS (mode=%s, %d checks, %ss)\n' "$MODE" "${#CHECK_DESC[@]}" "$TOTAL_DUR"
+  else
+    printf '[verify] FAIL (mode=%s, %d/%d failed, %ss)\n' "$MODE" "$FAIL" "${#CHECK_DESC[@]}" "$TOTAL_DUR" >&2
+  fi
+else
+  printf '\n[verify] %d checks, %d failed\n' "${#CHECK_DESC[@]}" "$FAIL"
+fi
 [ "$FAIL" -eq 0 ]

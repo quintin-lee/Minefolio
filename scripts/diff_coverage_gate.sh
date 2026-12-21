@@ -36,9 +36,18 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
+QUIET="${MINEFOLIO_QUIET:-0}"
+
 # Surface every skip/failure reason in the CI step summary as well as the log.
-note() {
-  printf '%s\n' "$*"
+note_info() {
+  [ "$QUIET" -eq 0 ] && printf '%s\n' "$*"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    printf '%s\n' "$*" >> "$GITHUB_STEP_SUMMARY"
+  fi
+}
+
+note_err() {
+  printf '%s\n' "$*" >&2
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     printf '%s\n' "$*" >> "$GITHUB_STEP_SUMMARY"
   fi
@@ -52,12 +61,28 @@ record_diff_output() {
 }
 
 usage() {
-  echo "用法: $0 <coverage-report> [threshold]"
-  echo "  coverage-report: 相对仓库根目录的 Cobertura XML 或 lcov 报告路径"
-  exit 2
+  local rc="${1:-2}"
+  cat <<'EOF'
+用法: diff_coverage_gate.sh [-q|--quiet|-v|--verbose] <coverage-report> [threshold]
+  coverage-report  相对仓库根目录的 Cobertura XML 或 lcov 报告路径
+  -q, --quiet      静默通过（仅失败时输出到 stderr；支持 MINEFOLIO_QUIET=1）
+  -v, --verbose    完整输出（覆盖 MINEFOLIO_QUIET=1）
+EOF
+  exit "$rc"
 }
 
-[ $# -ge 1 ] || usage
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -q|--quiet)   QUIET=1; shift ;;
+    -v|--verbose) QUIET=0; shift ;;
+    -h|--help)    usage 0 ;;
+    --)           shift; break ;;
+    -*)           echo "[diff-cov] ERROR: unknown option: $1" >&2; usage 2 ;;
+    *)            break ;;
+  esac
+done
+
+[ $# -ge 1 ] || usage 2
 REPORT="$1"
 THRESHOLD="${2:-${MINEFOLIO_DIFF_COV_MIN:-80}}"
 
@@ -69,8 +94,10 @@ cd "$REPO_ROOT" || exit 2
 
 # --- 报告新鲜度：拒绝旧快照 / 单 spec 运行留下的脏报告 ---------------------
 META_FILE="$PREFIX/coverage/coverage-run.json"
-if ! "$SCRIPT_DIR/coverage_run_meta.sh" check "$META_FILE"; then
-  note "[diff-cov] FAIL: 覆盖率报告不是当前 commit 生成的，拒绝作为门禁依据"
+META_ARGS=()
+[ "$QUIET" -eq 1 ] && META_ARGS=(-q)
+if ! "$SCRIPT_DIR/coverage_run_meta.sh" "${META_ARGS[@]}" check "$META_FILE"; then
+  note_err "[diff-cov] FAIL: 覆盖率报告不是当前 commit 生成的，拒绝作为门禁依据"
   exit 1
 fi
 
@@ -96,7 +123,7 @@ resolve_base() {
 }
 
 BASE="$(resolve_base)" || {
-  note "[diff-cov] WARN: 无法解析 diff 基线（浅克隆/首次推送），跳过门禁"
+  note_info "[diff-cov] WARN: 无法解析 diff 基线（浅克隆/首次推送），跳过门禁"
   exit 0
 }
 
@@ -108,7 +135,7 @@ git diff --relative="$PREFIX" --unified=0 "$BASE" -- "$PREFIX/" > "$DIFF_FILE"
 
 # 只统计被覆盖率报告测量的源码文件；无源码变更则跳过门禁。
 if ! grep -Eq '^\+\+\+ b/.*\.(c|h|ts|vue|js)$' "$DIFF_FILE"; then
-  note "[diff-cov] diff 中无被测量的源码变更（$PREFIX/），跳过门禁"
+  note_info "[diff-cov] diff 中无被测量的源码变更（$PREFIX/），跳过门禁"
   exit 0
 fi
 
@@ -116,11 +143,11 @@ fi
 # CI 中 diff-cover 由 workflow 预先安装（pip install diff-cover）；
 # 本地/兜底安装失败不阻塞（门禁降级为 skip），仅门禁判定本身失败才 exit 1。
 if ! command -v diff-cover >/dev/null 2>&1; then
-  note "[diff-cov] diff-cover 未安装，尝试本地安装 ..."
+  note_info "[diff-cov] diff-cover 未安装，尝试本地安装 ..."
   if python3 -m pip install --quiet --user --break-system-packages diff-cover 2>/dev/null; then
     :
   elif ! command -v diff-cover >/dev/null 2>&1; then
-    note "[diff-cov] WARN: diff-cover 不可用，跳过门禁"
+    note_info "[diff-cov] WARN: diff-cover 不可用，跳过门禁"
     exit 0
   fi
 fi
@@ -129,15 +156,29 @@ fi
 # 故 diff-cover 需在 $PREFIX 下运行；diff 文件用绝对路径传入。
 REL_REPORT="${REPORT#"$PREFIX"/}"
 cd "$PREFIX" || exit 2
-note "[diff-cov] 报告: $REPORT | 基线: $BASE | 前缀: $PREFIX | 阈值: ${THRESHOLD}%"
+note_info "[diff-cov] 报告: $REPORT | 基线: $BASE | 前缀: $PREFIX | 阈值: ${THRESHOLD}%"
+if [ "$QUIET" -eq 1 ]; then
+  if diff-cover "$REL_REPORT" \
+      --diff-file "$DIFF_FILE" \
+      --fail-under "$THRESHOLD" >"$DIFF_OUT" 2>&1; then
+    record_diff_output
+    note_info "[diff-cov] PASS"
+    exit 0
+  fi
+  cat "$DIFF_OUT" >&2
+  record_diff_output
+  note_err "[diff-cov] FAIL: 变更行覆盖率低于 ${THRESHOLD}%"
+  exit 1
+fi
+
 if diff-cover "$REL_REPORT" \
     --diff-file "$DIFF_FILE" \
     --fail-under "$THRESHOLD" 2>&1 | tee "$DIFF_OUT"; then
   record_diff_output
-  note "[diff-cov] PASS"
+  note_info "[diff-cov] PASS"
   exit 0
 fi
 
 record_diff_output
-note "[diff-cov] FAIL: 变更行覆盖率低于 ${THRESHOLD}%"
+note_err "[diff-cov] FAIL: 变更行覆盖率低于 ${THRESHOLD}%"
 exit 1
