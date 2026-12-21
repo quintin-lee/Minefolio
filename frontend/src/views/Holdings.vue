@@ -28,6 +28,7 @@
         :label="t('viewsPortfolio.holdings.totalMarketValue')"
         :value="formatCurrency(report?.summary.total_market_value ?? 0)"
         :type="(report?.summary.total_market_value ?? 0) > 0 ? 'asset' : 'neutral'"
+        :loading="loading && !report"
       />
       <SummaryCard
         :label="t('viewsPortfolio.holdings.dailyPnl')"
@@ -49,6 +50,7 @@
         "
         :subtext="dailyStatusText"
         :extra-class="dailyCardClass"
+        :loading="loading && !report"
       />
       <div>
         <SummaryCard
@@ -70,6 +72,7 @@
                 : 'neutral'
           "
           :extra-class="floatCardClass"
+          :loading="loading && !report"
         />
         <el-progress
           v-if="Math.abs(report?.summary.floating_pct ?? 0) > 0"
@@ -97,6 +100,7 @@
               ? 'loss'
               : 'neutral'
         "
+        :loading="loading && !report"
       />
     </div>
 
@@ -419,7 +423,7 @@ const handleCompactTableChange = (e: MediaQueryListEvent) => {
 
 const report = ref<HoldingsReport | null>(null)
 const exchangeRates = ref<Record<string, number>>({})
-const loading = ref(false)
+const loading = ref(true)
 const syncing = ref(false)
 const screenshotSyncOpen = ref(false)
 const pnlRefreshKey = ref(0)

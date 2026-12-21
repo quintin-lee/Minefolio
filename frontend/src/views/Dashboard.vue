@@ -26,7 +26,11 @@
     <DashboardSkeleton v-if="loading && isFirstLoad" />
 
     <!-- 正常已加载内容 -->
-    <div v-else class="dashboard-content" :class="{ 'dashboard-content-loading': loading }">
+    <div
+      v-else
+      class="dashboard-content"
+      :class="{ 'dashboard-content-loading': loading || refreshing }"
+    >
       <!-- 待办定投灵动胶囊 -->
       <DashboardPendingDcaCapsule :count="pendingDcaTasks.length" @handle="router.push('/plans')" />
 
@@ -239,6 +243,7 @@ const {
   copilotStore,
   loading,
   isFirstLoad,
+  refreshing,
   quickRecordVisible,
   selectedCurrency,
   multiCurrency,

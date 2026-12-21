@@ -405,11 +405,45 @@ test_search_unicode_decode_and_eastmoney_filter(void)
     printf("PASS: test_search_unicode_decode_and_eastmoney_filter\n");
 }
 
+static void
+test_quote_search_driver_routing(void)
+{
+    bool em = false, tc = false, cr = false, cg = false, yh = false;
+
+    quote_search_select_drivers("600519", &em, &tc, &cr, &cg, &yh);
+    assert(em && tc && !cr && !cg && !yh);
+
+    quote_search_select_drivers(" sh600519 ", &em, &tc, &cr, &cg, &yh);
+    assert(em && tc && !cr && !cg && !yh);
+
+    quote_search_select_drivers("00700", &em, &tc, &cr, &cg, &yh);
+    assert(!em && tc && !cr && !cg && !yh);
+
+    quote_search_select_drivers("贵州茅台", &em, &tc, &cr, &cg, &yh);
+    assert(em && tc && cr && !cg && yh);
+
+    quote_search_select_drivers("AAPL", &em, &tc, &cr, &cg, &yh);
+    assert(!em && tc && cr && cg && yh);
+
+    quote_search_select_drivers("BTC", &em, &tc, &cr, &cg, &yh);
+    assert(!em && tc && cr && cg && yh);
+
+    quote_search_select_drivers("gold", &em, &tc, &cr, &cg, &yh);
+    assert(em && tc && cr && cg && yh);
+
+    quote_search_select_drivers("AU9999", &em, &tc, &cr, &cg, &yh);
+    assert(em && tc && cr && cg && yh);
+
+    quote_search_cache_clear();
+    printf("PASS: test_quote_search_driver_routing\n");
+}
+
 int main(void) {
     setenv("MINEFOLIO_MARKET_MOCK", "1", 1);
     printf("=== Running Unit Test: Market Indices & Clocks ===\n");
     test_tencent_parse_empty_fields_and_ohlc();
     test_search_unicode_decode_and_eastmoney_filter();
+    test_quote_search_driver_routing();
     test_crypto_symbol_normalization();
     test_yahoo_encode_and_parse();
     test_market_clocks_calc();

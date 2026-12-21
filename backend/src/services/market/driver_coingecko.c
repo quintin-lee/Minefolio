@@ -97,7 +97,7 @@ coingecko_search(const char* keyword, market_search_item_t* out_items, int max_i
     snprintf(url, sizeof(url), "https://api.coingecko.com/api/v3/search?query=%s", keyword);
 
     size_t len = 0;
-    char*  body = quote_engine_http_get(url, NULL, 6, &len);
+    char*  body = quote_engine_http_get(url, NULL, 3, &len);
     if (!body || len == 0) {
         return 0;
     }

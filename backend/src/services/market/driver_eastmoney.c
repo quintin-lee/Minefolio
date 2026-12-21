@@ -152,7 +152,7 @@ eastmoney_search(const char* keyword, market_search_item_t* out_items, int max_i
              keyword);
 
     size_t len = 0;
-    char*  body = quote_engine_http_get(url, NULL, 4, &len);
+    char*  body = quote_engine_http_get(url, NULL, 3, &len);
     if (!body || len == 0) {
         free(body);
         return found;

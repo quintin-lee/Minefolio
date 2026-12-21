@@ -63,7 +63,7 @@ export function useDailyExpensesPage(options: {
   const dialogVisible = ref(false)
   const importDialogVisible = ref(false)
   const editingId = ref<number | null>(null)
-  const loading = ref(false)
+  const loading = ref(true)
   const saving = ref(false)
   const selectedExpenses = ref<DailyExpense[]>([])
   const isBatchDeleting = ref(false)

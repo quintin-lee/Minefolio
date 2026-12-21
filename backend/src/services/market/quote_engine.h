@@ -10,8 +10,15 @@ char* quote_engine_http_get(const char* url, const char* proxy, int timeout_sec,
 void        quote_engine_set_proxy(const char* proxy);
 const char* quote_engine_get_proxy(void);
 
-/* Search across all market drivers */
-int quote_engine_search(const char* keyword, market_search_item_t* out_items, int max_items);
+/* Search across market drivers (parallel + cached) */
+int  quote_engine_search(const char* keyword, market_search_item_t* out_items, int max_items);
+void quote_search_select_drivers(const char* keyword,
+                                 bool*       use_eastmoney,
+                                 bool*       use_tencent,
+                                 bool*       use_crypto,
+                                 bool*       use_coingecko,
+                                 bool*       use_yahoo);
+void quote_search_cache_clear(void);
 
 /* Fetch quote for a single symbol */
 int

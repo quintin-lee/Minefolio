@@ -39,16 +39,19 @@
         :label="t('dashboard.totalAssets')"
         :value="formatCurrency(totalAssets)"
         :type="totalAssets > 0 ? 'asset' : 'neutral'"
+        :loading="loading && !hasLoaded"
       />
       <SummaryCard
         :label="t('dashboard.totalLiabilities')"
         :value="formatCurrency(totalLiabilities)"
         :type="Math.abs(totalLiabilities) > 0 ? 'liability' : 'neutral'"
+        :loading="loading && !hasLoaded"
       />
       <SummaryCard
         :label="t('dashboard.netWorth')"
         :value="formatCurrency(netWorth)"
         :type="netWorth > 0 ? 'asset' : netWorth < 0 ? 'expense' : 'neutral'"
+        :loading="loading && !hasLoaded"
       />
     </div>
 
@@ -344,6 +347,7 @@ const {
   selectedHistoryAsset,
   editingId,
   loading,
+  hasLoaded,
   saving,
   syncingAll,
   syncingId,

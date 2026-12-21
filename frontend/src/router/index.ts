@@ -100,10 +100,19 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to, _from, next) => {
+  if (to.name === 'NotFound') {
+    return next()
+  }
+
   const auth = useAuthStore()
 
   if (auth.isInitialized === null) {
-    await auth.checkSystemStatus()
+    if (auth.token) {
+      auth.isInitialized = true
+      void auth.checkSystemStatus({ timeout: 3000 })
+    } else {
+      await auth.checkSystemStatus({ timeout: 3000 })
+    }
   }
 
   if (auth.isInitialized === false) {

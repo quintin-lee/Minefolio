@@ -62,7 +62,8 @@ export function useAssetsPage() {
   const historyDialogVisible = ref(false)
   const selectedHistoryAsset = ref<Asset | null>(null)
   const editingId = ref<number | null>(null)
-  const loading = ref(false)
+  const loading = ref(true)
+  const hasLoaded = ref(false)
   const saving = ref(false)
   const syncingAll = ref(false)
   const syncingId = ref<number | null>(null)
@@ -154,6 +155,7 @@ export function useAssetsPage() {
       console.error('[Assets] loadAssets failed:', err)
     } finally {
       loading.value = false
+      hasLoaded.value = true
     }
   }
 
@@ -598,6 +600,7 @@ export function useAssetsPage() {
     selectedHistoryAsset,
     editingId,
     loading,
+    hasLoaded,
     saving,
     syncingAll,
     syncingId,

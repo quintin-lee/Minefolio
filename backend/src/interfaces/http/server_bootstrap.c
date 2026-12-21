@@ -565,7 +565,7 @@ minefolio_server_create(const minefolio_server_options_t* opts,
 
     int workers = opts->workers;
     if (workers <= 0) {
-        workers = 2;
+        workers = 4;
         const char* workers_env = getenv("MINEFOLIO_WORKERS");
         if (workers_env && workers_env[0]) {
             int parsed_w = atoi(workers_env);

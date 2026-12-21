@@ -4,21 +4,25 @@
     <div class="card-glow-mesh" :class="glowClass" />
     <div class="card-header">
       <div class="summary-label">{{ label }}</div>
-      <div v-if="badge" class="trend-badge" :class="badgeClass">
+      <div v-if="badge && !loading" class="trend-badge" :class="badgeClass">
         <span v-if="badgeArrow" class="badge-arrow">{{ badgeArrow }}</span>
         <span>{{ badge }}</span>
       </div>
     </div>
-    <div class="summary-value tabular-nums" :class="[valueClass, { 'mf-amount-mask': maskable }]">
-      {{ animatedValue }}
+    <div v-if="loading" class="summary-value-skeleton mf-skeleton-block" aria-busy="true" />
+    <div
+      v-else
+      class="summary-value tabular-nums"
+      :class="[valueClass, { 'mf-amount-mask': maskable }]"
+    >
+      {{ displayValue }}
     </div>
-    <div v-if="subtext" class="summary-subtext">{{ subtext }}</div>
+    <div v-if="subtext && !loading" class="summary-subtext">{{ subtext }}</div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useAnimatedText } from '@/composables/useCountUp'
 
 const props = withDefaults(
   defineProps<{
@@ -30,13 +34,15 @@ const props = withDefaults(
     subtext?: string
     extraClass?: string
     maskable?: boolean
+    loading?: boolean
   }>(),
   {
     maskable: true,
+    loading: false,
   },
 )
 
-const animatedValue = useAnimatedText(() => props.value)
+const displayValue = computed(() => String(props.value ?? ''))
 
 const typeClass = computed(() => {
   const map: Record<string, string> = {
@@ -245,6 +251,13 @@ html.light .summary-card:hover .card-glow-mesh {
   font-family: var(--mf-font-mono);
   color: var(--mf-text-main);
   line-height: 1.2;
+}
+
+.summary-value-skeleton {
+  height: 31px;
+  width: 68%;
+  max-width: 180px;
+  border-radius: 6px;
 }
 
 .summary-subtext {

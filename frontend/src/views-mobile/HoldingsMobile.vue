@@ -239,7 +239,7 @@ import HoldingScreenshotSyncDialog from '@/components/holdings/HoldingScreenshot
 const { t } = useI18n()
 
 const report = ref<HoldingsReport | null>(null)
-const loading = ref(false)
+const loading = ref(true)
 const syncing = ref(false)
 const screenshotSyncOpen = ref(false)
 const pnlRefreshKey = ref(0)

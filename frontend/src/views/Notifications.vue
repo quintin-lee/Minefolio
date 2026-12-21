@@ -184,7 +184,7 @@ try {
 const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true)
 const isMobileRoute = computed(() => route.path.startsWith('/m/'))
 
-const loading = ref(false)
+const loading = ref(true)
 const items = ref<NotificationItem[]>([])
 const total = ref(0)
 const unreadCount = ref(0)

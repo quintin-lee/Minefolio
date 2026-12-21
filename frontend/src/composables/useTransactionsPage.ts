@@ -73,7 +73,8 @@ export function useTransactionsPage(options: {
   const route = useRoute()
   const categoryStore = useCategoryStore()
 
-  const loading = ref(false)
+  const loading = ref(true)
+  const hasLoaded = ref(false)
   const saving = ref(false)
   const dialogVisible = ref(false)
   const importDialogVisible = ref(false)
@@ -406,6 +407,7 @@ export function useTransactionsPage(options: {
     } finally {
       if (reqId === loadReqSeq) {
         loading.value = false
+        hasLoaded.value = true
       }
     }
   }
@@ -710,6 +712,7 @@ export function useTransactionsPage(options: {
 
   return {
     loading,
+    hasLoaded,
     saving,
     dialogVisible,
     importDialogVisible,

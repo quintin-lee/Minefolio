@@ -27,7 +27,7 @@
         <div class="metric-card">
           <div class="metric-label">{{ t('viewsPortfolio.assetDetail.marketValue') }}</div>
           <div class="metric-value tabular-nums mf-amount-mask">
-            {{ formatCurrency(animCurrentValue, assetDetail.currency) }}
+            {{ formatCurrency(assetDetail.current_value, assetDetail.currency) }}
           </div>
         </div>
         <div class="metric-card">
@@ -59,7 +59,7 @@
         <div class="metric-card">
           <div class="metric-label">{{ t('viewsPortfolio.assetDetail.floatingPnl') }}</div>
           <div :class="['metric-value tabular-nums mf-amount-mask', pnlClass(unrealized)]">
-            {{ formatCurrency(animUnrealized, assetDetail.currency) }}
+            {{ formatCurrency(unrealized, assetDetail.currency) }}
           </div>
         </div>
         <div class="metric-card">
@@ -266,7 +266,6 @@ import IntervalReturnTabs from '@/components/IntervalReturnTabs.vue'
 import HoldingsDailyPnlPanel from '@/components/HoldingsDailyPnlPanel.vue'
 import { formatCurrency, formatSigned } from '@/utils/format'
 import { formatDailyPnlPct, openingDayTooltip } from '@/utils/daily-pnl-display'
-import { useCountUp } from '@/composables/useCountUp'
 import { useI18n } from '@/composables/useI18n'
 import { isNetworkError } from '@/utils/http'
 import type { AssetDetailResponse, PriceHistoryItem } from '@/types'
@@ -285,9 +284,6 @@ const unrealized = computed(() => {
   if (!assetDetail.value) return 0
   return assetDetail.value.current_value - assetDetail.value.cost_basis
 })
-
-const animCurrentValue = useCountUp(() => assetDetail.value?.current_value ?? 0)
-const animUnrealized = useCountUp(() => unrealized.value)
 
 const unrealizedPct = computed(() => {
   if (!assetDetail.value || assetDetail.value.cost_basis <= 0) return 0

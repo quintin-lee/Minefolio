@@ -216,7 +216,7 @@ quote_engine_http_get(const char* url, const char* proxy, int timeout_sec, size_
         curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
         curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, quote_curl_xferinfo_cb);
         curl_easy_setopt(curl, CURLOPT_TIMEOUT, timeout_sec > 0 ? (long)timeout_sec : 3L);
-        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 3L);
+        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, (timeout_sec > 0 && timeout_sec <= 3) ? 2L : 3L);
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, mf_curl_bounded_write_cb);
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, &buf);
         curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, quote_header_location_cb);
@@ -295,40 +295,6 @@ quote_engine_http_get(const char* url, const char* proxy, int timeout_sec, size_
     }
 
     return NULL;
-}
-
-int
-quote_engine_search(const char* keyword, market_search_item_t* out_items, int max_items)
-{
-    if (!keyword || !keyword[0] || !out_items || max_items <= 0) {
-        return 0;
-    }
-
-    if (market_mock_enabled()) {
-        return market_mock_search(keyword, out_items, max_items);
-    }
-
-    int total_found = 0;
-
-    quote_driver_t* drivers[] = {get_eastmoney_driver(),
-                                 get_tencent_driver(),
-                                 get_crypto_driver(),
-                                 get_coingecko_driver(),
-                                 get_yahoo_driver(),
-                                 NULL};
-
-    for (int d = 0; drivers[d] != NULL && total_found < max_items; d++) {
-        quote_driver_t* drv = drivers[d];
-        if (drv->search) {
-            int remaining = max_items - total_found;
-            int n = drv->search(keyword, out_items + total_found, remaining);
-            if (n > 0) {
-                total_found += n;
-            }
-        }
-    }
-
-    return total_found;
 }
 
 static bool

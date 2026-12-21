@@ -30,6 +30,7 @@
             :value="formatCurrency(monthlyTotalVolume)"
             :type="monthlyTotalVolume > 0 ? 'highlight' : 'neutral'"
             extra-class="font-mono"
+            :loading="loading && !hasLoaded"
           />
         </div>
       </el-col>
@@ -43,6 +44,7 @@
             :value="monthlyInflows > 0 ? '+' + formatCurrency(monthlyInflows) : formatCurrency(0)"
             :type="monthlyInflows > 0 ? 'income' : 'neutral'"
             extra-class="font-mono"
+            :loading="loading && !hasLoaded"
           />
         </div>
       </el-col>
@@ -56,6 +58,7 @@
             :value="monthlyOutflows > 0 ? '-' + formatCurrency(monthlyOutflows) : formatCurrency(0)"
             :type="monthlyOutflows > 0 ? 'expense' : 'neutral'"
             extra-class="font-mono"
+            :loading="loading && !hasLoaded"
           />
         </div>
       </el-col>
@@ -67,6 +70,7 @@
             :type="monthlyCount > 0 ? 'highlight' : 'neutral'"
             extra-class="font-mono"
             :maskable="false"
+            :loading="loading && !hasLoaded"
           />
         </div>
       </el-col>
@@ -386,6 +390,7 @@ const tableRef = ref()
 
 const {
   loading,
+  hasLoaded,
   saving,
   dialogVisible,
   importDialogVisible,

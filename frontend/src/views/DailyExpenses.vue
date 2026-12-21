@@ -65,6 +65,7 @@
                 :label="t('viewsCore.dailyExpensesPage.monthIncome')"
                 :value="formatCurrency(monthSummary?.total_income ?? 0)"
                 :type="(monthSummary?.total_income ?? 0) > 0 ? 'income' : 'neutral'"
+                :loading="loading && !monthSummary"
               />
             </el-col>
             <el-col :xs="24" :sm="8">
@@ -72,6 +73,7 @@
                 :label="t('viewsCore.dailyExpensesPage.monthExpense')"
                 :value="formatCurrency(monthSummary?.total_expense ?? 0)"
                 :type="(monthSummary?.total_expense ?? 0) > 0 ? 'expense' : 'neutral'"
+                :loading="loading && !monthSummary"
               />
             </el-col>
             <el-col :xs="24" :sm="8">
@@ -85,6 +87,7 @@
                       ? 'expense'
                       : 'neutral'
                 "
+                :loading="loading && !monthSummary"
               />
             </el-col>
           </el-row>

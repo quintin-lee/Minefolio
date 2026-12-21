@@ -82,6 +82,7 @@
               :value="t('viewsPortfolio.plans.activePlanCountValue', { count: activePlanCount })"
               :type="activePlanCount > 0 ? 'highlight' : 'neutral'"
               :maskable="false"
+              :loading="loading && dcaPlans.length === 0"
             />
           </el-col>
           <el-col :xs="12" :sm="12" :lg="6">
@@ -89,6 +90,7 @@
               :label="t('viewsPortfolio.plans.totalDcaInvestedLabel')"
               :value="`¥${formatNumber(totalDcaInvested)}`"
               :type="totalDcaInvested > 0 ? 'asset' : 'neutral'"
+              :loading="loading && dcaPlans.length === 0"
             />
           </el-col>
           <el-col :xs="12" :sm="12" :lg="6">
@@ -96,6 +98,7 @@
               :label="t('viewsPortfolio.plans.totalDcaValueLabel')"
               :value="`¥${formatNumber(totalDcaCurrentValue)}`"
               :type="totalDcaCurrentValue > 0 ? 'asset' : 'neutral'"
+              :loading="loading && dcaPlans.length === 0"
             />
           </el-col>
           <el-col :xs="12" :sm="12" :lg="6">
@@ -105,6 +108,7 @@
               :badge="`${totalDcaPnlPct > 0 ? '+' : ''}${totalDcaPnlPct.toFixed(2)}%`"
               :badge-type="totalDcaPnl > 0 ? 'gain' : totalDcaPnl < 0 ? 'loss' : 'neutral'"
               :type="totalDcaPnl > 0 ? 'gain' : totalDcaPnl < 0 ? 'loss' : 'neutral'"
+              :loading="loading && dcaPlans.length === 0"
             />
           </el-col>
         </el-row>

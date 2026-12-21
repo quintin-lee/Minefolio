@@ -62,19 +62,19 @@
         <div class="kpi-card green hero-kpi">
           <span>{{ t('viewsMobileCore.dashboard.netWorth') }}</span><b
             class="mf-amount-mask tabular-nums"
-            >{{ formatCurrency(animNetWorth) }}</b
+            >{{ formatCurrency(summary.net_worth) }}</b
           >
         </div>
         <div class="kpi-card cyan">
           <span>{{ t('viewsMobileCore.dashboard.totalAssets') }}</span><b
             class="mf-amount-mask tabular-nums"
-            >{{ formatCurrency(animTotalAssets) }}</b
+            >{{ formatCurrency(summary.total_assets) }}</b
           >
         </div>
         <div class="kpi-card red">
           <span>{{ t('viewsMobileCore.dashboard.totalLiabilities') }}</span><b
             class="mf-amount-mask tabular-nums"
-            >{{ formatCurrency(animTotalLiabilities) }}</b
+            >{{ formatCurrency(Math.abs(summary.total_liabilities)) }}</b
           >
         </div>
       </div>
@@ -84,19 +84,19 @@
         <div>
           <span>{{ t('viewsMobileCore.dashboard.income') }}</span><b
             class="income mf-amount-mask tabular-nums"
-            >{{ formatCurrency(animMonthIncome) }}</b
+            >{{ formatCurrency(month?.total_income ?? 0) }}</b
           >
         </div>
         <div>
           <span>{{ t('viewsMobileCore.dashboard.expense') }}</span><b
             class="expense mf-amount-mask tabular-nums"
-            >{{ formatCurrency(animMonthExpense) }}</b
+            >{{ formatCurrency(month?.total_expense ?? 0) }}</b
           >
         </div>
         <div>
           <span>{{ t('viewsMobileCore.dashboard.balance') }}</span><b
             class="mf-amount-mask tabular-nums"
-            >{{ formatCurrency(animMonthBalance) }}</b
+            >{{ formatCurrency(month?.balance ?? 0) }}</b
           >
         </div>
       </div>
@@ -157,7 +157,6 @@ import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 import AssetTrendLine from '@/components/AssetTrendLine.vue'
 import AssetBreakdownPie from '@/components/AssetBreakdownPie.vue'
 import ReceiptScannerModal from '@/components/ReceiptScannerModal.vue'
-import { useCountUp } from '@/composables/useCountUp'
 import { useI18n } from '@/composables/useI18n'
 import { computeOfflineSummaryFromRows } from '@/utils/mobile-offline-summary'
 import type { Summary, DailyExpense, ExpenseMonthly } from '@/types'
@@ -177,13 +176,6 @@ const pendingDcaCount = ref(0)
 const assetTrend = ref<AssetTrend | null>(null)
 const loading = ref(false)
 const scannerOpen = ref(false)
-
-const animNetWorth = useCountUp(() => summary.value.net_worth)
-const animTotalAssets = useCountUp(() => summary.value.total_assets)
-const animTotalLiabilities = useCountUp(() => Math.abs(summary.value.total_liabilities))
-const animMonthIncome = useCountUp(() => month.value?.total_income ?? 0)
-const animMonthExpense = useCountUp(() => month.value?.total_expense ?? 0)
-const animMonthBalance = useCountUp(() => month.value?.balance ?? 0)
 
 const assetBreakdownData = computed(() => {
   const rows = (summary.value.category_breakdown ?? []).filter((r) => Number(r.value) > 0)

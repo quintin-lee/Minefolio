@@ -22,10 +22,11 @@
       </template>
     </PageHeader>
 
-    <el-tabs class="premium-tabs" type="card">
-      <el-tab-pane :label="t('viewsPortfolio.reports.tabs.expense')">
+    <el-tabs v-model="activeTab" class="premium-tabs" type="card">
+      <el-tab-pane name="expense" :label="t('viewsPortfolio.reports.tabs.expense')">
+        <CardGridSkeleton v-if="loading && !hasExpenseData" variant="metrics" :count="4" />
         <EmptyState
-          v-if="!hasExpenseData"
+          v-else-if="!hasExpenseData"
           icon="ph:chart-pie-slice-duotone"
           :title="t('viewsPortfolio.reports.emptyAll')"
         />
@@ -70,7 +71,7 @@
                         class="metric-value tabular-nums mf-amount-mask"
                         :class="positiveAmountClass(monthly?.total_income, 'income-text')"
                       >
-                        {{ formatCurrency(animTotalIncome) }}
+                        {{ formatCurrency(monthly?.total_income ?? 0) }}
                       </div>
                     </div>
                     <div class="metric-card">
@@ -79,7 +80,7 @@
                         class="metric-value tabular-nums mf-amount-mask"
                         :class="positiveAmountClass(monthly?.total_expense, 'expense-text')"
                       >
-                        {{ formatCurrency(animTotalExpense) }}
+                        {{ formatCurrency(monthly?.total_expense ?? 0) }}
                       </div>
                     </div>
                     <div class="metric-card highlight">
@@ -88,7 +89,7 @@
                         class="metric-value tabular-nums mf-amount-mask"
                         :class="amountClass(monthly?.balance)"
                       >
-                        {{ formatCurrency(animBalance) }}
+                        {{ formatCurrency(monthly?.balance ?? 0) }}
                       </div>
                     </div>
                   </div>
@@ -292,7 +293,7 @@
         </template>
       </el-tab-pane>
 
-      <el-tab-pane :label="t('viewsPortfolio.reports.tabs.asset')">
+      <el-tab-pane name="asset" :label="t('viewsPortfolio.reports.tabs.asset')">
         <ReportsAssetTab
           v-model:trend-period="trendPeriod"
           :has-asset-data="hasAssetData"
@@ -303,7 +304,7 @@
       </el-tab-pane>
 
       <!-- 投资绩效与基准对比 -->
-      <el-tab-pane :label="t('viewsPortfolio.reports.tabs.performance')">
+      <el-tab-pane name="performance" :label="t('viewsPortfolio.reports.tabs.performance')">
         <ReportsPerformanceTab
           v-model:period="analyticsPeriod"
           v-model:benchmark="analyticsBenchmark"
@@ -313,7 +314,7 @@
       </el-tab-pane>
 
       <!-- 目标配置与再平衡 -->
-      <el-tab-pane :label="t('viewsPortfolio.reports.tabs.rebalance')">
+      <el-tab-pane name="rebalance" :label="t('viewsPortfolio.reports.tabs.rebalance')">
         <ReportsRebalanceTab
           v-model:dimension="rebalanceDimension"
           v-model:threshold="rebalanceThreshold"
@@ -326,7 +327,7 @@
       </el-tab-pane>
 
       <!-- 外汇与汇兑损益 -->
-      <el-tab-pane :label="t('viewsPortfolio.reports.tabs.fx')">
+      <el-tab-pane name="fx" :label="t('viewsPortfolio.reports.tabs.fx')">
         <ReportsFxTab :has-fx-data="hasFxData" :fx-pnl-data="fxPnlData" />
       </el-tab-pane>
     </el-tabs>
@@ -337,6 +338,7 @@
 import { Icon } from '@iconify/vue'
 import { Printer } from '@element-plus/icons-vue'
 import PageHeader from '@/components/PageHeader.vue'
+import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ExpenseCategoryPie from '@/components/ExpenseCategoryPie.vue'
 import ExpenseTrendBar from '@/components/ExpenseTrendBar.vue'
@@ -346,7 +348,6 @@ import ReportsRebalanceTab from '@/components/reports/ReportsRebalanceTab.vue'
 import ReportsFxTab from '@/components/reports/ReportsFxTab.vue'
 import { formatCurrency, amountClass, positiveAmountClass } from '@/utils/format'
 import { useReportsPage } from '@/composables/useReportsPage'
-import { useCountUp } from '@/composables/useCountUp'
 import { useI18n } from '@/composables/useI18n'
 import '@/styles/reports-print.css'
 
@@ -355,6 +356,7 @@ const { t } = useI18n()
 const {
   copilotStore,
   loading,
+  activeTab,
   reportMonth,
   trendPeriod,
   analyticsPeriod,
@@ -384,10 +386,6 @@ const {
   saveTargetAllocations,
   handlePrint,
 } = useReportsPage()
-
-const animTotalIncome = useCountUp(() => monthly.value?.total_income ?? 0)
-const animTotalExpense = useCountUp(() => monthly.value?.total_expense ?? 0)
-const animBalance = useCountUp(() => monthly.value?.balance ?? 0)
 </script>
 
 <style scoped>

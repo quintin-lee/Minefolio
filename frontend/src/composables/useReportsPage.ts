@@ -27,6 +27,9 @@ export function useReportsPage() {
   const copilotStore = useCopilotStore()
 
   const loading = ref(true)
+  const activeTab = ref<'expense' | 'asset' | 'performance' | 'rebalance' | 'fx'>('expense')
+  let performanceLoaded = false
+  let rebalanceLoaded = false
   const reportMonth = ref(
     typeof route?.query?.month === 'string' && MONTH_QUERY_RE.test(route.query.month)
       ? route.query.month
@@ -155,11 +158,13 @@ export function useReportsPage() {
   async function loadAll() {
     const seq = ++loadAllReqSeq
     loading.value = true
+    performanceLoaded = false
+    rebalanceLoaded = false
     if (!reportMonth.value) reportMonth.value = localThisMonth()
     const y = parseInt(reportMonth.value.slice(0, 4))
     const mVal = parseInt(reportMonth.value.slice(5, 7))
     try {
-      const [m, tr, at, ab, tb, p, fx, pa, pr] = await Promise.allSettled([
+      const [m, tr, at, ab, tb, p, fx] = await Promise.allSettled([
         reportsApi.expenseMonthly(y, mVal),
         reportsApi.expenseTrend(6),
         reportsApi.assetTrend(trendPeriod.value),
@@ -167,17 +172,6 @@ export function useReportsPage() {
         reportsApi.expenseTag(y, mVal),
         reportsApi.transactionPerformance(),
         reportsApi.fxPnl('CNY'),
-        reportsApi.portfolioAnalytics({
-          period: analyticsPeriod.value,
-          benchmark: analyticsBenchmark.value,
-          currency: 'CNY',
-        }),
-        reportsApi.portfolioRebalance({
-          dimension: rebalanceDimension.value,
-          currency: 'CNY',
-          drift_threshold_pct: rebalanceThreshold.value,
-          additional_cash: rebalanceAdditionalCash.value,
-        }),
       ])
       if (isUnmounted || seq !== loadAllReqSeq) return
       if (m.status === 'fulfilled') monthly.value = m.value
@@ -187,13 +181,18 @@ export function useReportsPage() {
       if (tb.status === 'fulfilled') tagBreakdown.value = tb.value
       if (p.status === 'fulfilled') perf.value = p.value
       if (fx.status === 'fulfilled') fxPnlData.value = fx.value
-      if (pa.status === 'fulfilled') portfolioAnalytics.value = pa.value
-      if (pr.status === 'fulfilled') portfolioRebalance.value = pr.value
 
-      const results = [m, tr, at, ab, tb, p, fx, pa, pr]
+      const results = [m, tr, at, ab, tb, p, fx]
       const failures = results.filter((r) => r.status === 'rejected')
       if (failures.length > 0) {
         ElMessage.warning(`部分报表数据加载失败（${failures.length}/${results.length}）`)
+      }
+      if (activeTab.value === 'performance') {
+        performanceLoaded = true
+        void loadPortfolioAnalytics()
+      } else if (activeTab.value === 'rebalance') {
+        rebalanceLoaded = true
+        void loadPortfolioRebalance()
       }
     } catch (e: unknown) {
       if (!isUnmounted && seq === loadAllReqSeq) {
@@ -257,7 +256,22 @@ export function useReportsPage() {
     }
   }
 
-  watch([analyticsPeriod, analyticsBenchmark], loadPortfolioAnalytics)
+  watch(activeTab, (tab) => {
+    if (tab === 'performance' && !performanceLoaded) {
+      performanceLoaded = true
+      void loadPortfolioAnalytics()
+    } else if (tab === 'rebalance' && !rebalanceLoaded) {
+      rebalanceLoaded = true
+      void loadPortfolioRebalance()
+    }
+  })
+
+  watch([analyticsPeriod, analyticsBenchmark], () => {
+    if (performanceLoaded || activeTab.value === 'performance') {
+      performanceLoaded = true
+      void loadPortfolioAnalytics()
+    }
+  })
 
   async function loadPortfolioRebalance() {
     const seq = ++rebalanceReqSeq
@@ -299,7 +313,12 @@ export function useReportsPage() {
     }
   }
 
-  watch([rebalanceDimension, rebalanceThreshold, rebalanceAdditionalCash], loadPortfolioRebalance)
+  watch([rebalanceDimension, rebalanceThreshold, rebalanceAdditionalCash], () => {
+    if (rebalanceLoaded || activeTab.value === 'rebalance') {
+      rebalanceLoaded = true
+      void loadPortfolioRebalance()
+    }
+  })
 
   const printDate = computed(() => {
     const now = new Date()
@@ -329,6 +348,7 @@ export function useReportsPage() {
   return {
     copilotStore,
     loading,
+    activeTab,
     reportMonth,
     trendPeriod,
     analyticsPeriod,

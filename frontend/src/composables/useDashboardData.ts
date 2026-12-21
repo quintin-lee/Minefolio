@@ -97,14 +97,9 @@ export function useDashboardData() {
     trend: [],
   }
 
-  const cachedSummary = getSwrCache<Summary | null>(getDashboardCacheKey(), null)
-  const hasCachedData = Boolean(
-    cachedSummary &&
-    (cachedSummary.net_worth !== undefined || cachedSummary.total_assets !== undefined),
-  )
-
-  const loading = ref(!hasCachedData)
-  const isFirstLoad = ref(!hasCachedData)
+  const loading = ref(true)
+  const isFirstLoad = ref(true)
+  const refreshing = ref(false)
   const quickRecordVisible = ref(false)
   const selectedCurrency = ref('CNY')
   const multiCurrency = ref<MultiCurrencySummary | null>(null)
@@ -118,7 +113,7 @@ export function useDashboardData() {
   const dailyPnlPct = computed(() => Number(positionOverview.value?.daily_pnl_pct ?? 0))
   const dailyPnlDate = computed(() => positionOverview.value?.daily_pnl_date ?? '')
 
-  const summary = ref<Summary>(cachedSummary || defaultSummary)
+  const summary = ref<Summary>(defaultSummary)
 
   const displayNetWorth = computed(() =>
     selectedCurrency.value !== 'CNY' && convertedSummary.value
@@ -223,18 +218,35 @@ export function useDashboardData() {
   async function loadDashboard() {
     const reqSeq = ++dashboardReqSeq
     const cacheKey = getDashboardCacheKey()
-    const cached = getSwrCache<Summary | null>(cacheKey, null)
-    if (cached && (cached.net_worth !== undefined || cached.total_assets !== undefined)) {
-      summary.value = cached
-    } else if (!hasCachedData) {
+    if (isFirstLoad.value) {
       loading.value = true
+    } else {
+      refreshing.value = true
     }
+
+    const summaryTask = summaryApi
+      .get()
+      .then((res) => {
+        if (reqSeq !== dashboardReqSeq) return
+        summary.value = res
+        setSwrCache(cacheKey, res)
+        loading.value = false
+        isFirstLoad.value = false
+      })
+      .catch((e: unknown) => {
+        if (reqSeq !== dashboardReqSeq) return
+        if (isFirstLoad.value) {
+          const cached = getSwrCache<Summary | null>(cacheKey, null)
+          if (cached && (cached.net_worth !== undefined || cached.total_assets !== undefined)) {
+            summary.value = cached
+          }
+          ElMessage.error(extractErrorMessage(e, '仪表盘数据加载失败'))
+        }
+      })
+
     try {
-      const res = await summaryApi.get()
-      if (reqSeq !== dashboardReqSeq) return
-      summary.value = res
-      setSwrCache(cacheKey, res)
       await Promise.allSettled([
+        summaryTask,
         loadYearly(),
         loadCurrentMonth(),
         loadRecent(),
@@ -242,14 +254,11 @@ export function useDashboardData() {
         loadMultiCurrency(),
         loadPositionOverview(),
       ])
-    } catch (e: unknown) {
-      if (reqSeq === dashboardReqSeq && !hasCachedData) {
-        ElMessage.error(extractErrorMessage(e, '仪表盘数据加载失败'))
-      }
     } finally {
       if (reqSeq === dashboardReqSeq) {
         loading.value = false
         isFirstLoad.value = false
+        refreshing.value = false
       }
     }
   }
@@ -299,6 +308,7 @@ export function useDashboardData() {
     copilotStore,
     loading,
     isFirstLoad,
+    refreshing,
     quickRecordVisible,
     selectedCurrency,
     multiCurrency,
