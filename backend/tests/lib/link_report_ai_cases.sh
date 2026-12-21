@@ -30,7 +30,7 @@ H2_ASSET=$(sqlite3 "$DB" "SELECT id FROM assets WHERE name='基金二号' LIMIT 
 
 # H2: 建仓浮动盈亏 — 买 1000×2，PUT net_value=2.5 → floating=500, pct=25
 curl -s -H "$AUTH" -H "Content-Type: application/json" -X POST "$BASE/transactions" \
-  -d "{\"asset_id\":$H2_ASSET,\"linked_asset_id\":$WALLET_ID,\"category_id\":$H2_CAT,\"transaction_type\":\"buy\",\"amount\":2000,\"quantity\":1000,\"price_per_unit\":2,\"currency\":\"CNY\",\"transaction_date\":\"2026-01-01\"}" > /dev/null
+  -d "{\"asset_id\":$H2_ASSET,\"linked_asset_id\":$WALLET_ID,\"category_id\":$H2_CAT,\"transaction_type\":\"buy\",\"amount\":2000,\"quantity\":1000,\"price_per_unit\":2,\"currency\":\"CNY\",\"transaction_date\":\"2026-01-01\",\"allow_overdraft\":true}" > /dev/null
 curl -s -H "$AUTH" -H "Content-Type: application/json" -X PUT "$BASE/assets/$H2_ASSET" \
   -d '{"net_value":2.5}' > /dev/null
 H2=$(curl -s -H "$AUTH" "$BASE/reports/holdings")
@@ -45,7 +45,7 @@ curl -s -H "$AUTH" -H "Content-Type: application/json" -X POST "$BASE/assets" \
   -d "{\"name\":\"基金三号\",\"category_id\":$H2_CAT,\"current_value\":0,\"currency\":\"CNY\"}" > /dev/null
 H2B_ASSET=$(sqlite3 "$DB" "SELECT id FROM assets WHERE name='基金三号' LIMIT 1")
 curl -s -H "$AUTH" -H "Content-Type: application/json" -X POST "$BASE/transactions" \
-  -d "{\"asset_id\":$H2B_ASSET,\"linked_asset_id\":$WALLET_ID,\"category_id\":$H2_CAT,\"transaction_type\":\"buy\",\"amount\":2000,\"quantity\":1000,\"price_per_unit\":2,\"fee\":1,\"currency\":\"CNY\",\"transaction_date\":\"2026-01-02\"}" > /dev/null
+  -d "{\"asset_id\":$H2B_ASSET,\"linked_asset_id\":$WALLET_ID,\"category_id\":$H2_CAT,\"transaction_type\":\"buy\",\"amount\":2000,\"quantity\":1000,\"price_per_unit\":2,\"fee\":1,\"currency\":\"CNY\",\"transaction_date\":\"2026-01-02\",\"allow_overdraft\":true}" > /dev/null
 curl -s -H "$AUTH" -H "Content-Type: application/json" -X POST "$BASE/transactions" \
   -d "{\"asset_id\":$H2B_ASSET,\"linked_asset_id\":$WALLET_ID,\"category_id\":$H2_CAT,\"transaction_type\":\"sell\",\"amount\":250,\"quantity\":100,\"price_per_unit\":2.5,\"currency\":\"CNY\",\"transaction_date\":\"2026-01-03\"}" > /dev/null
 H2B=$(curl -s -H "$AUTH" "$BASE/reports/holdings")
@@ -57,7 +57,7 @@ curl -s -H "$AUTH" -H "Content-Type: application/json" -X POST "$BASE/assets" \
   -d "{\"name\":\"基金四号\",\"category_id\":$H2_CAT,\"current_value\":0,\"currency\":\"CNY\"}" > /dev/null
 H3_ASSET=$(sqlite3 "$DB" "SELECT id FROM assets WHERE name='基金四号' LIMIT 1")
 curl -s -H "$AUTH" -H "Content-Type: application/json" -X POST "$BASE/transactions" \
-  -d "{\"asset_id\":$H3_ASSET,\"linked_asset_id\":$WALLET_ID,\"category_id\":$H2_CAT,\"transaction_type\":\"buy\",\"amount\":2000,\"quantity\":1000,\"price_per_unit\":2,\"currency\":\"CNY\",\"transaction_date\":\"2026-02-01\"}" > /dev/null
+  -d "{\"asset_id\":$H3_ASSET,\"linked_asset_id\":$WALLET_ID,\"category_id\":$H2_CAT,\"transaction_type\":\"buy\",\"amount\":2000,\"quantity\":1000,\"price_per_unit\":2,\"currency\":\"CNY\",\"transaction_date\":\"2026-02-01\",\"allow_overdraft\":true}" > /dev/null
 curl -s -H "$AUTH" -H "Content-Type: application/json" -X POST "$BASE/transactions" \
   -d "{\"asset_id\":$H3_ASSET,\"linked_asset_id\":$WALLET_ID,\"category_id\":$H2_CAT,\"transaction_type\":\"sell\",\"amount\":1200,\"quantity\":400,\"price_per_unit\":3,\"currency\":\"CNY\",\"transaction_date\":\"2026-02-02\"}" > /dev/null
 H3=$(curl -s -H "$AUTH" "$BASE/reports/holdings")

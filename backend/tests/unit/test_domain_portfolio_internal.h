@@ -393,4 +393,31 @@ void test_portfolio_missing_fx_rate_fails() {
     printf("PASS: test_portfolio_missing_fx_rate_fails\n");
 }
 
+void test_portfolio_negative_balance_weight_and_hhi_bounded() {
+    currency_t cny = CURRENCY_CNY;
+    mf_fx_rate_table_t fx_table;
+    mf_fx_rate_table_init(&fx_table);
+
+    mf_position_t positions[2];
+    memset(positions, 0, sizeof(positions));
+    positions[0].asset_id = 1;
+    positions[0].currency = cny;
+    positions[0].valuation.market_value = m_make(10000.0, cny);
+
+    positions[1].asset_id = 2;
+    positions[1].currency = cny;
+    positions[1].valuation.market_value = m_make(-2000.0, cny);
+
+    mf_portfolio_t pf;
+    assert(mf_portfolio_aggregate(positions, 2, cny, &fx_table, &pf) == 0);
+    assert(fabs(pf.items[0].weight - 1.0) < 1e-6);
+    assert(fabs(pf.items[1].weight - 0.0) < 1e-6);
+    assert(fabs(pf.max_holding_weight - 1.0) < 1e-6);
+    assert(fabs(pf.herfindahl_index - 1.0) < 1e-6);
+
+    mf_portfolio_free(&pf);
+    mf_fx_rate_table_free(&fx_table);
+    printf("PASS: test_portfolio_negative_balance_weight_and_hhi_bounded\n");
+}
+
 /* 1e. R1 回归：买入 fee 入成本、卖出 fee 扣净收入，与写路径/performance 口径一致 */

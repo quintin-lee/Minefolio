@@ -297,6 +297,13 @@ export const zhCNViewsMobileCore = {
         openingHint: '保留累计成本，不计入当日盈亏价差',
         deviationAlertTitle: '单价与当前净值偏差超 20%，若为老仓建议开启期初补录',
         setOpeningBtn: '设为期初补录',
+        overdraftAlertTitle: '扣款账户余额不足，扣款后将变为 {balance}',
+        overdraftAlertDesc:
+          '当前可用 {current}，含手续费需扣款 {debit}；保存时将确认是否允许透支买入。',
+        overdraftConfirmTitle: '余额不足确认',
+        overdraftConfirmMessage:
+          '账户「{name}」当前可用 {current}，本次买入含手续费需扣款 {debit}，扣款后余额将变为 {balance}。是否确认透支买入？',
+        overdraftConfirmBtn: '确认透支买入',
         amountLabel: '金额',
         categoryLabel: '分类',
         priceLabel: '单价',

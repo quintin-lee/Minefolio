@@ -283,6 +283,26 @@
               >
                 期初补录通常无需扣减当前资金账户余额，可留空
               </div>
+              <el-alert
+                v-if="overdraftPreview?.willOverdraft"
+                type="warning"
+                :closable="false"
+                show-icon
+                class="overdraft-alert"
+                style="margin-top: 8px"
+              >
+                <template #title>
+                  扣款账户「{{ overdraftPreview.assetName }}」余额不足，扣款后将变为
+                  {{ formatCurrency(overdraftPreview.projectedBalance, overdraftPreview.currency) }}
+                </template>
+                <div class="opening-sub-hint" style="margin-top: 0">
+                  当前可用余额
+                  {{ formatCurrency(overdraftPreview.currentBalance, overdraftPreview.currency) }}，
+                  本次买入含手续费需扣款
+                  {{ formatCurrency(overdraftPreview.requiredDebit, overdraftPreview.currency) }}。
+                  保存时将二次确认是否透支，或可更换资金账户/留空扣款账户。
+                </div>
+              </el-alert>
             </el-form-item>
           </el-col>
         </el-row>
@@ -377,11 +397,14 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { getActivePinia } from 'pinia'
 import type { CascaderOption, FormInstance, FormRules } from 'element-plus'
 import { assetLabel, formatCurrency } from '@/utils/format'
 import { isOpeningPriceDeviation } from '@/utils/daily-pnl-display'
+import { computeBuyOverdraftPreview } from '@/utils/transaction-overdraft'
 import { isCorporateActionType, isInvestmentPositionType } from '@/utils/transaction-types'
 import { maskAmountText } from '@/stores/display-settings'
+import { useMarketStore } from '@/stores/market'
 import type { TransactionFormState } from '@/composables/useTransactionsPage'
 import type { CategoryCascaderNode } from '@/utils/category-tree'
 import type { Asset, Transaction } from '@/types'
@@ -389,6 +412,7 @@ import type { Asset, Transaction } from '@/types'
 const props = defineProps<{
   visible: boolean
   editingId: number | null
+  editingTransaction?: Transaction | null
   step: number
   saving: boolean
   form: TransactionFormState
@@ -427,6 +451,22 @@ const showOpeningDeviationAlert = computed(
     props.form.transaction_type === 'buy' &&
     !props.form.is_opening &&
     isOpeningPriceDeviation(props.form.price_per_unit, selectedTargetAsset.value?.net_value),
+)
+
+const selectedLinkedAsset = computed(
+  () => props.selectableLinkedAssets.find((a) => a.id === props.form.linked_asset_id) ?? null,
+)
+
+const overdraftPreview = computed(() =>
+  computeBuyOverdraftPreview({
+    transactionType: props.form.transaction_type,
+    linkedAsset: selectedLinkedAsset.value,
+    amount: props.form.amount,
+    fee: props.form.fee,
+    currency: props.form.currency,
+    rates: getActivePinia() ? useMarketStore().rates : {},
+    editingRecord: props.editingTransaction ?? null,
+  }),
 )
 
 function onTypeSelect(val: Transaction['transaction_type']) {

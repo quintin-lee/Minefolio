@@ -329,6 +329,7 @@
       v-model:visible="dialogVisible"
       v-model:step="step"
       :editing-id="editingId"
+      :editing-transaction="editingTransaction"
       :saving="saving"
       :form="form"
       :rules="rules"
@@ -389,6 +390,7 @@ const {
   dialogVisible,
   importDialogVisible,
   editingId,
+  editingTransaction,
   step,
   selectedTransactions,
   isBatchDeleting,

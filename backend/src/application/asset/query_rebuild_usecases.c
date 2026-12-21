@@ -256,6 +256,9 @@ asset_usecase_get(
                 currency_t          item_cur = currency_from_str(cur_s ? cur_s : "CNY");
                 money_t             item_val = db_get_money(item, "current_value", item_cur);
                 money_t             item_base = exchange_rate_convert_m(item_val, base_cur);
+                if (!money_is_positive(item_base)) {
+                    continue;
+                }
                 money_t             sum;
                 if (money_add(total_mkt_base, item_base, &sum) == DECIMAL_OK) {
                     total_mkt_base = sum;

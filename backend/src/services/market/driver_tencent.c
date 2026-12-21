@@ -7,6 +7,160 @@
 #include <strings.h>
 #include <ctype.h>
 #include <iconv.h>
+#include <stdint.h>
+
+static void gbk_to_utf8(const char* in, char* out, size_t out_cap);
+
+static bool
+is_valid_utf8(const char* s)
+{
+    if (!s) {
+        return false;
+    }
+    for (const unsigned char* p = (const unsigned char*)s; *p;) {
+        if (*p < 0x80) {
+            p++;
+        } else if ((*p & 0xE0) == 0xC0) {
+            if (*p < 0xC2 || (p[1] & 0xC0) != 0x80) {
+                return false;
+            }
+            p += 2;
+        } else if ((*p & 0xF0) == 0xE0) {
+            if ((p[1] & 0xC0) != 0x80 || (p[2] & 0xC0) != 0x80) {
+                return false;
+            }
+            uint32_t cp = ((uint32_t)(*p & 0x0F) << 12) | ((uint32_t)(p[1] & 0x3F) << 6) |
+                          (uint32_t)(p[2] & 0x3F);
+            if (cp < 0x800 || (cp >= 0xD800 && cp <= 0xDFFF)) {
+                return false;
+            }
+            p += 3;
+        } else if ((*p & 0xF8) == 0xF0) {
+            if (*p > 0xF4 || (p[1] & 0xC0) != 0x80 || (p[2] & 0xC0) != 0x80 ||
+                (p[3] & 0xC0) != 0x80) {
+                return false;
+            }
+            uint32_t cp = ((uint32_t)(*p & 0x07) << 18) | ((uint32_t)(p[1] & 0x3F) << 12) |
+                          ((uint32_t)(p[2] & 0x3F) << 6) | (uint32_t)(p[3] & 0x3F);
+            if (cp < 0x10000 || cp > 0x10FFFF) {
+                return false;
+            }
+            p += 4;
+        } else {
+            return false;
+        }
+    }
+    return true;
+}
+
+static int
+parse_hex4(const char* p, uint32_t* out)
+{
+    uint32_t val = 0;
+    for (int i = 0; i < 4; i++) {
+        unsigned char c = (unsigned char)p[i];
+        int d = (c >= '0' && c <= '9')   ? (c - '0')
+                : (c >= 'a' && c <= 'f') ? (c - 'a' + 10)
+                : (c >= 'A' && c <= 'F') ? (c - 'A' + 10)
+                                         : -1;
+        if (d < 0) {
+            return -1;
+        }
+        val = (val << 4) | (uint32_t)d;
+    }
+    *out = val;
+    return 0;
+}
+
+static void
+append_utf8_cp(uint32_t cp, char* out, size_t* pos, size_t cap)
+{
+    size_t p = *pos;
+    if (cp <= 0x7F && p + 1 < cap) {
+        out[p++] = (char)cp;
+    } else if (cp <= 0x7FF && p + 2 < cap) {
+        out[p++] = (char)(0xC0 | (cp >> 6));
+        out[p++] = (char)(0x80 | (cp & 0x3F));
+    } else if (cp <= 0xFFFF && p + 3 < cap) {
+        out[p++] = (char)(0xE0 | (cp >> 12));
+        out[p++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+        out[p++] = (char)(0x80 | (cp & 0x3F));
+    } else if (cp <= 0x10FFFF && p + 4 < cap) {
+        out[p++] = (char)(0xF0 | (cp >> 18));
+        out[p++] = (char)(0x80 | ((cp >> 12) & 0x3F));
+        out[p++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+        out[p++] = (char)(0x80 | (cp & 0x3F));
+    }
+    *pos = p;
+}
+
+static void
+decode_tencent_field(const char* src, char* out, size_t out_cap)
+{
+    if (!out || out_cap == 0) {
+        return;
+    }
+    out[0] = '\0';
+    if (!src || !src[0]) {
+        return;
+    }
+
+    char   tmp[512];
+    size_t pos = 0;
+    bool   decoded_unicode = false;
+
+    for (const char* p = src; *p && pos + 1 < sizeof(tmp);) {
+        if (*p == '\\' && p[1] != '\0') {
+            if (p[1] == 'u') {
+                uint32_t hi = 0, lo = 0;
+                if (parse_hex4(p + 2, &hi) == 0) {
+                    uint32_t cp = hi;
+                    size_t   step = 6;
+                    if (hi >= 0xD800 && hi <= 0xDBFF && p[6] == '\\' && p[7] == 'u' &&
+                        parse_hex4(p + 8, &lo) == 0 && lo >= 0xDC00 && lo <= 0xDFFF) {
+                        cp = 0x10000 + (((hi - 0xD800) << 10) | (lo - 0xDC00));
+                        step = 12;
+                    }
+                    if (!(cp >= 0xD800 && cp <= 0xDFFF)) {
+                        append_utf8_cp(cp, tmp, &pos, sizeof(tmp));
+                        decoded_unicode = true;
+                        p += step;
+                        continue;
+                    }
+                }
+            } else if (p[1] == '\\' || p[1] == '"' || p[1] == '/') {
+                tmp[pos++] = p[1];
+                p += 2;
+                continue;
+            } else if (p[1] == 't' || p[1] == 'r' || p[1] == 'n') {
+                tmp[pos++] = (p[1] == 't') ? '\t' : (p[1] == 'r') ? '\r' : '\n';
+                p += 2;
+                continue;
+            }
+        }
+        tmp[pos++] = *p++;
+    }
+    tmp[pos] = '\0';
+
+    if (decoded_unicode || is_valid_utf8(tmp)) {
+        snprintf(out, out_cap, "%s", tmp);
+        return;
+    }
+    gbk_to_utf8(tmp, out, out_cap);
+    if (!out[0] && tmp[0]) {
+        snprintf(out, out_cap, "%s", tmp);
+    }
+}
+
+static void
+format_market_desc(char* dst, size_t cap, const char* label, const char* type_desc)
+{
+    if (type_desc && type_desc[0]) {
+        snprintf(dst, cap, "%s %s", label, type_desc);
+    } else {
+        snprintf(dst, cap, "%s", label);
+    }
+}
 
 static void
 gbk_to_utf8(const char* in, char* out, size_t out_cap)
@@ -144,6 +298,92 @@ normalize_tencent_symbol(const char* in, char* out, size_t out_cap)
     driver_tencent_normalize_symbol(in, out, out_cap);
 }
 
+int
+driver_tencent_parse_search(const char* body, market_search_item_t* out_items, int max_items)
+{
+    if (!body || !out_items || max_items <= 0) {
+        return 0;
+    }
+
+    /* Format: v_hint="sh~600519~贵州茅台~gzmt~GP-A^sz~000001~平安银行~payh~GP-A"; */
+    const char* p1 = strchr(body, '"');
+    const char* p2 = strrchr(body, '"');
+    if (!p1 || !p2 || p2 <= p1) {
+        return 0;
+    }
+
+    size_t content_len = (size_t)(p2 - (p1 + 1));
+    char*  buf = (char*)malloc(content_len + 1);
+    if (!buf) {
+        return 0;
+    }
+    memcpy(buf, p1 + 1, content_len);
+    buf[content_len] = '\0';
+
+    int   found = 0;
+    char* saveptr1 = NULL;
+    char* line = strtok_r(buf, "^", &saveptr1);
+    while (line && found < max_items) {
+        /* Line format: market~code~name~pinyin~type */
+        char* parts[8] = {0};
+        int   part_count = 0;
+        char* cur = line;
+        while (part_count < 8) {
+            parts[part_count++] = cur;
+            char* sep = strchr(cur, '~');
+            if (!sep) {
+                break;
+            }
+            *sep = '\0';
+            cur = sep + 1;
+        }
+
+        if (part_count >= 3 && parts[0][0] && parts[1][0]) {
+            const char* mkt = parts[0];
+            const char* code = parts[1];
+            const char* name = parts[2];
+            const char* type_desc = part_count >= 5 ? parts[4] : "";
+
+            char decoded_type[64];
+            decode_tencent_field(type_desc, decoded_type, sizeof(decoded_type));
+
+            market_search_item_t* res = &out_items[found];
+            memset(res, 0, sizeof(*res));
+            if (strcmp(mkt, "us") == 0) {
+                snprintf(res->symbol, sizeof(res->symbol), "us%s", code);
+                strncpy(res->source, "stock_us", sizeof(res->source) - 1);
+                strncpy(res->currency, "USD", sizeof(res->currency) - 1);
+                format_market_desc(res->market_desc, sizeof(res->market_desc), "美股", decoded_type);
+            } else if (strcmp(mkt, "hk") == 0) {
+                snprintf(res->symbol, sizeof(res->symbol), "hk%s", code);
+                strncpy(res->source, "stock_hk", sizeof(res->source) - 1);
+                strncpy(res->currency, "HKD", sizeof(res->currency) - 1);
+                format_market_desc(res->market_desc, sizeof(res->market_desc), "港股", decoded_type);
+            } else if (strcmp(mkt, "jj") == 0) {
+                snprintf(res->symbol, sizeof(res->symbol), "%s", code);
+                strncpy(res->source, "fund_cn", sizeof(res->source) - 1);
+                strncpy(res->currency, "CNY", sizeof(res->currency) - 1);
+                format_market_desc(
+                    res->market_desc, sizeof(res->market_desc), "公募基金", decoded_type);
+            } else {
+                snprintf(res->symbol, sizeof(res->symbol), "%s%s", mkt, code);
+                strncpy(res->source, "stock_cn", sizeof(res->source) - 1);
+                strncpy(res->currency, "CNY", sizeof(res->currency) - 1);
+                format_market_desc(
+                    res->market_desc, sizeof(res->market_desc), "A股/ETF", decoded_type);
+            }
+
+            decode_tencent_field(name, res->name, sizeof(res->name));
+            res->current_price = 0.0;
+            found++;
+        }
+        line = strtok_r(NULL, "^", &saveptr1);
+    }
+
+    free(buf);
+    return found;
+}
+
 static int
 tencent_search(const char* keyword, market_search_item_t* out_items, int max_items)
 {
@@ -157,75 +397,11 @@ tencent_search(const char* keyword, market_search_item_t* out_items, int max_ite
     size_t len = 0;
     char*  body = quote_engine_http_get(url, NULL, 4, &len);
     if (!body || len == 0) {
-        return 0;
-    }
-
-    /* Format: v_hint="sh~600519~贵州茅台~gzmt~GP-A^sz~000001~平安银行~payh~GP-A"; */
-    char* p1 = strchr(body, '"');
-    char* p2 = strrchr(body, '"');
-    if (!p1 || !p2 || p2 <= p1) {
         free(body);
         return 0;
     }
 
-    *p2 = '\0';
-    char* text = p1 + 1;
-
-    int   found = 0;
-    char* saveptr1 = NULL;
-    char* line = strtok_r(text, "^", &saveptr1);
-    while (line && found < max_items) {
-        /* Line format: market~code~name~pinyin~type */
-        char* parts[8] = {0};
-        int   part_count = 0;
-        char* saveptr2 = NULL;
-        char* token = strtok_r(line, "~", &saveptr2);
-        while (token && part_count < 8) {
-            parts[part_count++] = token;
-            token = strtok_r(NULL, "~", &saveptr2);
-        }
-
-        if (part_count >= 3) {
-            const char* mkt = parts[0];
-            const char* code = parts[1];
-            const char* name = parts[2];
-            const char* type_desc = part_count >= 5 ? parts[4] : "";
-
-            market_search_item_t* res = &out_items[found];
-            if (strcmp(mkt, "us") == 0) {
-                snprintf(res->symbol, sizeof(res->symbol), "us%s", code);
-                strncpy(res->source, "stock_us", sizeof(res->source) - 1);
-                strncpy(res->currency, "USD", sizeof(res->currency) - 1);
-                snprintf(res->market_desc, sizeof(res->market_desc), "美股 %s", type_desc);
-            } else if (strcmp(mkt, "hk") == 0) {
-                snprintf(res->symbol, sizeof(res->symbol), "hk%s", code);
-                strncpy(res->source, "stock_hk", sizeof(res->source) - 1);
-                strncpy(res->currency, "HKD", sizeof(res->currency) - 1);
-                snprintf(res->market_desc, sizeof(res->market_desc), "港股 %s", type_desc);
-            } else if (strcmp(mkt, "jj") == 0) {
-                snprintf(res->symbol, sizeof(res->symbol), "%s", code);
-                strncpy(res->source, "fund_cn", sizeof(res->source) - 1);
-                strncpy(res->currency, "CNY", sizeof(res->currency) - 1);
-                snprintf(res->market_desc, sizeof(res->market_desc), "公募基金 %s", type_desc);
-            } else {
-                snprintf(res->symbol, sizeof(res->symbol), "%s%s", mkt, code);
-                strncpy(res->source, "stock_cn", sizeof(res->source) - 1);
-                strncpy(res->currency, "CNY", sizeof(res->currency) - 1);
-                snprintf(res->market_desc, sizeof(res->market_desc), "A股/ETF %s", type_desc);
-            }
-
-            /* Convert name and type_desc from GBK/raw if needed, or copy */
-            gbk_to_utf8(name, res->name, sizeof(res->name));
-            if (!res->name[0]) {
-                strncpy(res->name, name, sizeof(res->name) - 1);
-            }
-
-            res->current_price = 0.0;
-            found++;
-        }
-        line = strtok_r(NULL, "^", &saveptr1);
-    }
-
+    int found = driver_tencent_parse_search(body, out_items, max_items);
     free(body);
     return found;
 }

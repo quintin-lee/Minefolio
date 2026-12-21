@@ -181,6 +181,8 @@ export interface TransactionInput {
   source_type?: 'income' | 'expense'
   /** 是否为历史期初持仓补录（仅买入生效，不将历史价差计入当日盈亏） */
   is_opening?: boolean
+  /** 资金账户余额不足时是否允许透支买入 */
+  allow_overdraft?: boolean
 }
 
 export type ExpenseType = 'income' | 'expense'

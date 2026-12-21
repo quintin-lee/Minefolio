@@ -4,6 +4,7 @@ import { ElMessage, ElMessageBox, type FormInstance } from 'element-plus'
 import { transactionsApi } from '@/api/transactions'
 import { assetsApi } from '@/api/assets'
 import { useCategoryStore } from '@/stores/category'
+import { useMarketStore } from '@/stores/market'
 import { extractErrorMessage } from '@/utils/error-i18n'
 import {
   assetLabel,
@@ -26,6 +27,7 @@ import {
   type TransactionTypeOption,
 } from '@/utils/transaction-types'
 import { buildTransactionRequestPayload } from '@/utils/transaction-payload'
+import { computeBuyOverdraftPreview } from '@/utils/transaction-overdraft'
 import type { Asset, Category, Transaction, TransactionMonthly } from '@/types'
 
 export const CURRENCY_OPTIONS = [
@@ -76,6 +78,7 @@ export function useTransactionsPage(options: {
   const dialogVisible = ref(false)
   const importDialogVisible = ref(false)
   const editingId = ref<number | null>(null)
+  const editingTransaction = ref<Transaction | null>(null)
   const step = ref(0)
   const selectedTransactions = ref<Transaction[]>([])
   const isBatchDeleting = ref(false)
@@ -418,6 +421,7 @@ export function useTransactionsPage(options: {
   function openDialog(txn?: Transaction) {
     isHydratingForm = true
     editingId.value = txn?.id ?? null
+    editingTransaction.value = txn ?? null
     step.value = txn?.id ? 1 : 0
     const cur = txn?.currency ? String(txn.currency) : 'CNY'
     const parsedAssetId = txn?.asset_id ? Number(txn.asset_id) : null
@@ -500,9 +504,34 @@ export function useTransactionsPage(options: {
     } catch {
       return
     }
+    let allowOverdraft = false
+    const linkedAsset = form.linked_asset_id
+      ? assets.value.find((a) => a.id === Number(form.linked_asset_id))
+      : null
+    const overdraft = computeBuyOverdraftPreview({
+      transactionType: form.transaction_type,
+      linkedAsset,
+      amount: form.amount,
+      fee: form.fee,
+      currency: form.currency,
+      rates: useMarketStore().rates,
+      editingRecord: editingTransaction.value,
+    })
+    if (overdraft?.willOverdraft) {
+      try {
+        await ElMessageBox.confirm(
+          `账户「${overdraft.assetName}」当前可用 ${formatCurrency(overdraft.currentBalance, overdraft.currency)}，本次买入含手续费需扣款 ${formatCurrency(overdraft.requiredDebit, overdraft.currency)}，扣款后余额将变为 ${formatCurrency(overdraft.projectedBalance, overdraft.currency)}。是否确认透支买入？`,
+          '余额不足确认',
+          { confirmButtonText: '确认透支买入', cancelButtonText: '取消', type: 'warning' },
+        )
+        allowOverdraft = true
+      } catch {
+        return
+      }
+    }
     saving.value = true
     try {
-      const payload = buildTransactionRequestPayload(form, Boolean(editingId.value))
+      const payload = buildTransactionRequestPayload(form, Boolean(editingId.value), allowOverdraft)
       if (editingId.value) {
         await transactionsApi.update(editingId.value, payload)
       } else {
@@ -685,6 +714,7 @@ export function useTransactionsPage(options: {
     dialogVisible,
     importDialogVisible,
     editingId,
+    editingTransaction,
     step,
     selectedTransactions,
     isBatchDeleting,

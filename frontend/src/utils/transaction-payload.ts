@@ -24,6 +24,7 @@ export interface TransactionPayloadForm {
 export function buildTransactionRequestPayload(
   form: TransactionPayloadForm,
   isEdit: boolean,
+  allowOverdraft = false,
 ): TransactionInput {
   const isCorp = isCorporateActionType(form.transaction_type)
   const zeroAmt = allowsZeroAmountType(form.transaction_type)
@@ -49,6 +50,9 @@ export function buildTransactionRequestPayload(
     if (!zeroAmt && form.fee) payload.fee = Number(form.fee)
     if (form.note) payload.note = form.note
   }
-  if (form.transaction_type === 'buy') payload.is_opening = Boolean(form.is_opening)
+  if (form.transaction_type === 'buy') {
+    payload.is_opening = Boolean(form.is_opening)
+    if (allowOverdraft) payload.allow_overdraft = true
+  }
   return payload
 }

@@ -56,6 +56,66 @@ date_to_compact(const char* ymd, char out[16])
     snprintf(out, 16, "%.4s%.2s%.2s", ymd, ymd + 5, ymd + 8);
 }
 
+int
+driver_eastmoney_parse_search(const char* body, market_search_item_t* out_items, int max_items)
+{
+    if (!body || !out_items || max_items <= 0) {
+        return 0;
+    }
+
+    csilk_json_t* root = csilk_json_parse(body);
+    if (!root) {
+        return 0;
+    }
+
+    int           found = 0;
+    csilk_json_t* datas = csilk_json_get(root, "Datas");
+    if (datas && csilk_json_is_array(datas)) {
+        size_t n = csilk_json_array_size(datas);
+        for (size_t i = 0; i < n && found < max_items; i++) {
+            csilk_json_t* item = csilk_json_array_get(datas, i);
+            csilk_json_t* cat_node = csilk_json_get(item, "CATEGORY");
+            if (cat_node != NULL) {
+                if (db_get_int(item, "CATEGORY") != 700) {
+                    continue;
+                }
+            } else {
+                const char* cat_desc = csilk_json_get_string(item, "CATEGORYDESC");
+                if (cat_desc && cat_desc[0] && strcmp(cat_desc, "基金") != 0) {
+                    continue;
+                }
+            }
+
+            const char* code = csilk_json_get_string(item, "CODE");
+            const char* name = csilk_json_get_string(item, "NAME");
+            if (!code || !code[0] || !name || !name[0]) {
+                continue;
+            }
+
+            csilk_json_t* fbi = csilk_json_get(item, "FundBaseInfo");
+            const char*   ftype =
+                (fbi && csilk_json_is_object(fbi)) ? csilk_json_get_string(fbi, "FTYPE") : NULL;
+
+            market_search_item_t* res = &out_items[found];
+            memset(res, 0, sizeof(*res));
+            strncpy(res->symbol, code, sizeof(res->symbol) - 1);
+            strncpy(res->name, name, sizeof(res->name) - 1);
+            strncpy(res->source, "fund_cn", sizeof(res->source) - 1);
+            if (ftype && ftype[0]) {
+                snprintf(res->market_desc, sizeof(res->market_desc), "公募基金 %s", ftype);
+            } else {
+                snprintf(res->market_desc, sizeof(res->market_desc), "公募基金");
+            }
+            res->current_price = 0.0;
+            strncpy(res->currency, "CNY", sizeof(res->currency) - 1);
+            found++;
+        }
+    }
+
+    csilk_json_free(root);
+    return found;
+}
+
 static int
 eastmoney_search(const char* keyword, market_search_item_t* out_items, int max_items)
 {
@@ -94,39 +154,12 @@ eastmoney_search(const char* keyword, market_search_item_t* out_items, int max_i
     size_t len = 0;
     char*  body = quote_engine_http_get(url, NULL, 4, &len);
     if (!body || len == 0) {
+        free(body);
         return found;
     }
 
-    csilk_json_t* root = csilk_json_parse(body);
+    found += driver_eastmoney_parse_search(body, out_items + found, max_items - found);
     free(body);
-    if (!root) {
-        return found;
-    }
-
-    csilk_json_t* datas = csilk_json_get(root, "Datas");
-    if (datas && csilk_json_is_array(datas)) {
-        size_t n = csilk_json_array_size(datas);
-        for (size_t i = 0; i < n && found < max_items; i++) {
-            csilk_json_t* item = csilk_json_array_get(datas, i);
-            const char*   code = csilk_json_get_string(item, "CODE");
-            const char*   name = csilk_json_get_string(item, "NAME");
-            const char*   ftype = csilk_json_get_string(item, "FundBaseInfo.FTYPE");
-            if (!code || !name) {
-                continue;
-            }
-
-            market_search_item_t* res = &out_items[found];
-            strncpy(res->symbol, code, sizeof(res->symbol) - 1);
-            strncpy(res->name, name, sizeof(res->name) - 1);
-            strncpy(res->source, "fund_cn", sizeof(res->source) - 1);
-            snprintf(res->market_desc, sizeof(res->market_desc), "公募基金 %s", ftype ? ftype : "");
-            res->current_price = 0.0;
-            strncpy(res->currency, "CNY", sizeof(res->currency) - 1);
-            found++;
-        }
-    }
-
-    csilk_json_free(root);
     return found;
 }
 

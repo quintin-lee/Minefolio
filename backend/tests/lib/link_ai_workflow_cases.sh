@@ -45,9 +45,9 @@ curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/assets" -d "{\"nam
 TEST_AST_ID=$(sqlite3 "$DB" "SELECT id FROM assets WHERE name='溯源重建测试基金' LIMIT 1")
 
 # 买入 1000 份 @ 2.00 (支出 2000，手续费 10)
-curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/transactions" -d "{\"asset_id\":$TEST_AST_ID,\"linked_asset_id\":$WALLET_ID,\"category_id\":$FUND_CAT,\"transaction_type\":\"buy\",\"amount\":2000,\"price_per_unit\":2.00,\"quantity\":1000,\"fee\":10,\"currency\":\"CNY\",\"transaction_date\":\"2026-08-20\"}" >/dev/null
+curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/transactions" -d "{\"asset_id\":$TEST_AST_ID,\"linked_asset_id\":$WALLET_ID,\"category_id\":$FUND_CAT,\"transaction_type\":\"buy\",\"amount\":2000,\"price_per_unit\":2.00,\"quantity\":1000,\"fee\":10,\"currency\":\"CNY\",\"transaction_date\":\"2026-08-20\",\"allow_overdraft\":true}" >/dev/null
 # 买入 500 份 @ 3.00 (支出 1500，手续费 5)
-curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/transactions" -d "{\"asset_id\":$TEST_AST_ID,\"linked_asset_id\":$WALLET_ID,\"category_id\":$FUND_CAT,\"transaction_type\":\"buy\",\"amount\":1500,\"price_per_unit\":3.00,\"quantity\":500,\"fee\":5,\"currency\":\"CNY\",\"transaction_date\":\"2026-08-21\"}" >/dev/null
+curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/transactions" -d "{\"asset_id\":$TEST_AST_ID,\"linked_asset_id\":$WALLET_ID,\"category_id\":$FUND_CAT,\"transaction_type\":\"buy\",\"amount\":1500,\"price_per_unit\":3.00,\"quantity\":500,\"fee\":5,\"currency\":\"CNY\",\"transaction_date\":\"2026-08-21\",\"allow_overdraft\":true}" >/dev/null
 # 卖出 300 份 @ 4.00 (收入 1200，手续费 8)
 curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/transactions" -d "{\"asset_id\":$TEST_AST_ID,\"linked_asset_id\":$WALLET_ID,\"category_id\":$FUND_CAT,\"transaction_type\":\"sell\",\"amount\":1200,\"price_per_unit\":4.00,\"quantity\":300,\"fee\":8,\"currency\":\"CNY\",\"transaction_date\":\"2026-08-22\"}" >/dev/null
 

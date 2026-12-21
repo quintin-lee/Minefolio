@@ -175,6 +175,7 @@ export interface OaTransactionInput {
   note?: string
   source_type?: OaExpenseType
   is_opening?: boolean
+  allow_overdraft?: boolean
 }
 
 export interface OaTransaction {

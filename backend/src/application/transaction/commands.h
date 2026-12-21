@@ -23,6 +23,7 @@ typedef struct create_tx_cmd {
     const char* source_type;
     const char* idempotency_key;
     bool        is_opening;
+    bool        allow_overdraft;
 } create_tx_cmd_t;
 
 /**
@@ -47,6 +48,7 @@ typedef struct update_tx_cmd {
     const char* date;
     bool        is_opening;
     bool        has_is_opening;
+    bool        allow_overdraft;
 } update_tx_cmd_t;
 
 /**

@@ -7225,6 +7225,8 @@ components:
           $ref: '#/components/schemas/ExpenseType'
         is_opening:
           type: boolean
+        allow_overdraft:
+          type: boolean
     Transaction:
       type: object
       required:

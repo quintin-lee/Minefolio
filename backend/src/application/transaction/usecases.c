@@ -372,6 +372,15 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
         .is_opening = (strcmp(cmd->type, "buy") == 0) ? cmd->is_opening : false,
     };
 
+    char bal_err[256] = {0};
+    if (tx_internal_validate_buy_funding_balance(
+            pool, cmd->user_id, cmd->type, eff_linked_id, amt_m, fee_m, cmd->date, cmd->allow_overdraft, bal_err, sizeof(bal_err)) != 0) {
+        db_tx_scope_rollback(pool, &scope);
+        out_res->code = 1002;
+        snprintf(out_res->message, sizeof(out_res->message), "%s", bal_err[0] ? bal_err : "关联资金账户余额不足");
+        return -1;
+    }
+
     int apply_rc = ledger_apply_tx(pool, &ltx);
     if (apply_rc != 0) {
         db_tx_scope_rollback(pool, &scope);

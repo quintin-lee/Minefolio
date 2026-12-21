@@ -273,6 +273,7 @@ report_position_overview(void* pool, const report_query_t* q, report_result_t* o
     csilk_json_t* rows = csilk_db_query_param_json((csilk_db_pool_t*)pool, asset_sql, params);
 
     decimal_t total_assets_d = decimal_zero();
+    decimal_t positive_assets_d = decimal_zero();
     decimal_t total_liabs_d = decimal_zero();
     decimal_t total_cost_d = decimal_zero();
     double    max_weight = 0.0;
@@ -326,6 +327,9 @@ report_position_overview(void* pool, const report_query_t* q, report_result_t* o
                 decimal_add(total_liabs_d, cv_d, &total_liabs_d);
             } else {
                 decimal_add(total_assets_d, cv_d, &total_assets_d);
+                if (decimal_is_positive(cv_d)) {
+                    decimal_add(positive_assets_d, cv_d, &positive_assets_d);
+                }
                 asset_cnt++;
 
                 decimal_t cb_orig = db_get_decimal(r, "cost_basis");
@@ -368,13 +372,13 @@ report_position_overview(void* pool, const report_query_t* q, report_result_t* o
             }
         }
 
-        /* Pass 2: 基于完整 total_assets 计算准确的持仓集中度 HHI 与最大单仓权重 */
-        double total_assets_f = decimal_to_double(total_assets_d);
-        if (total_assets_f > 0.0 && pos_items) {
+        /* Pass 2: 基于正值资产合计计算准确的持仓集中度 HHI 与最大单仓权重，避免负余额压低分母 */
+        double positive_assets_f = decimal_to_double(positive_assets_d);
+        if (positive_assets_f > 0.0 && pos_items) {
             for (size_t i = 0; i < pos_cnt; i++) {
                 double cv_f = decimal_to_double(pos_items[i].cv_d);
                 if (cv_f > 0.0) {
-                    double w = cv_f / total_assets_f;
+                    double w = cv_f / positive_assets_f;
                     hhi += w * w;
                     if (w > max_weight) {
                         max_weight = w;
@@ -459,17 +463,24 @@ report_position_overview(void* pool, const report_query_t* q, report_result_t* o
     csilk_json_add_string(resp, "max_holding_name", max_asset_name);
     csilk_json_add_number(resp, "asset_count", (double)asset_cnt);
 
+    decimal_t positive_cat_total_d = decimal_zero();
+    for (int k = 0; k < cat_cnt; k++) {
+        if (decimal_is_positive(cats[k].value_d)) {
+            decimal_add(positive_cat_total_d, cats[k].value_d, &positive_cat_total_d);
+        }
+    }
+
     csilk_json_t* cat_arr = csilk_json_array();
     for (int k = 0; k < cat_cnt; k++) {
         csilk_json_t* item = csilk_json_object();
         csilk_json_add_string(item, "name", cats[k].name);
         csilk_json_add_number(item, "value", decimal_to_double(cats[k].value_d));
         double cat_pct = 0.0;
-        if (decimal_is_positive(total_assets_d)) {
+        if (decimal_is_positive(cats[k].value_d) && decimal_is_positive(positive_cat_total_d)) {
             decimal_t v100 = decimal_zero();
             decimal_t pct_d = decimal_zero();
             if (decimal_mul(cats[k].value_d, decimal_from_int(100), &v100) == DECIMAL_OK &&
-                decimal_div(v100, total_assets_d, 4, ROUND_HALF_UP, &pct_d) == DECIMAL_OK) {
+                decimal_div(v100, positive_cat_total_d, 4, ROUND_HALF_UP, &pct_d) == DECIMAL_OK) {
                 cat_pct = decimal_to_double(pct_d);
             }
         }

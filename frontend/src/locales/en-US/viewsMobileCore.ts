@@ -301,6 +301,13 @@ export const enUSViewsMobileCore = {
         deviationAlertTitle:
           'Price deviates >20% from NAV; enable opening entry for existing holdings',
         setOpeningBtn: 'Set as Opening Entry',
+        overdraftAlertTitle: 'Insufficient balance; projected balance: {balance}',
+        overdraftAlertDesc:
+          'Available {current}, debit incl. fee {debit}. You will be asked to confirm overdraft when saving.',
+        overdraftConfirmTitle: 'Confirm Overdraft Purchase',
+        overdraftConfirmMessage:
+          'Account "{name}" has {current} available. This buy debits {debit} (incl. fee), leaving {balance}. Proceed with overdraft?',
+        overdraftConfirmBtn: 'Proceed',
         amountLabel: 'Amount',
         categoryLabel: 'Category',
         priceLabel: 'Unit Price',

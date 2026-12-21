@@ -172,7 +172,7 @@ curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/assets" -d "{\"nam
 LINK_FUND_ID=$(sqlite3 "$DB" "SELECT id FROM assets WHERE name='买入测试基金' LIMIT 1")
 ZQ_CODE=$(curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/transactions" -d "{\"asset_id\":$LINK_FUND_ID,\"linked_asset_id\":$WALLET_ID,\"category_id\":$LINK_FUND_CAT,\"transaction_type\":\"buy\",\"amount\":500,\"currency\":\"CNY\",\"transaction_date\":\"2026-08-09\"}" | jq -r '.code | floor')
 check "零数量买入拒绝 code=1002" "1002" "$ZQ_CODE"
-curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/transactions" -d "{\"asset_id\":$LINK_FUND_ID,\"linked_asset_id\":$WALLET_ID,\"category_id\":$LINK_FUND_CAT,\"transaction_type\":\"buy\",\"amount\":500,\"quantity\":1,\"price_per_unit\":500,\"currency\":\"CNY\",\"transaction_date\":\"2026-08-09\"}" >/dev/null
+curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/transactions" -d "{\"asset_id\":$LINK_FUND_ID,\"linked_asset_id\":$WALLET_ID,\"category_id\":$LINK_FUND_CAT,\"transaction_type\":\"buy\",\"amount\":500,\"quantity\":1,\"price_per_unit\":500,\"currency\":\"CNY\",\"transaction_date\":\"2026-08-09\",\"allow_overdraft\":true}" >/dev/null
 BAL_WALLET=$(sqlite3 "$DB" "SELECT printf('%.1f', current_value) FROM assets WHERE id=$WALLET_ID")
 LINKED_NAME=$(sqlite3 "$DB" "SELECT la.name FROM transactions t JOIN assets la ON t.linked_asset_id=la.id WHERE t.asset_id=$LINK_FUND_ID AND t.transaction_type='buy' LIMIT 1")
 check "买入从钱包扣款 -500" "-9600.0" "$BAL_WALLET"
@@ -320,7 +320,7 @@ FUND_CAT=$(sqlite3 "$DB" "SELECT id FROM categories WHERE name='基金' AND type
 curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/assets" -d "{\"name\":\"XX基金\",\"category_id\":$FUND_CAT,\"current_value\":0,\"currency\":\"CNY\"}" >/dev/null
 FUND_ID=$(sqlite3 "$DB" "SELECT id FROM assets WHERE name='XX基金' LIMIT 1")
 # 买 1000 份 × 2 元
-curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/transactions" -d "{\"asset_id\":$FUND_ID,\"linked_asset_id\":$WALLET_ID,\"category_id\":$FUND_CAT,\"transaction_type\":\"buy\",\"amount\":2000,\"quantity\":1000,\"price_per_unit\":2,\"currency\":\"CNY\",\"transaction_date\":\"2026-08-14\"}" >/dev/null
+curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/transactions" -d "{\"asset_id\":$FUND_ID,\"linked_asset_id\":$WALLET_ID,\"category_id\":$FUND_CAT,\"transaction_type\":\"buy\",\"amount\":2000,\"quantity\":1000,\"price_per_unit\":2,\"currency\":\"CNY\",\"transaction_date\":\"2026-08-14\",\"allow_overdraft\":true}" >/dev/null
 POS=$(sqlite3 "$DB" "SELECT quantity,cost_basis,net_value,current_value FROM assets WHERE id=$FUND_ID")
 check "T1 买入后 quantity=1000" "1000.0000" "$(echo "$POS" | cut -d'|' -f1)"
 check "T1 买入后 cost_basis=2000" "2000.0000" "$(echo "$POS" | cut -d'|' -f2)"
@@ -348,7 +348,7 @@ check "T4 浮动盈亏=300" "300" "$FLOATING"
 echo "== 32. 手续费 =="
 TX_BUY1=$(sqlite3 "$DB" "SELECT id FROM transactions WHERE asset_id=$FUND_ID AND transaction_type='buy' AND transaction_date='2026-08-14' LIMIT 1")
 # 买 100 份 × 2 元 + fee 5 元
-curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/transactions" -d "{\"asset_id\":$FUND_ID,\"linked_asset_id\":$WALLET_ID,\"category_id\":$FUND_CAT,\"transaction_type\":\"buy\",\"amount\":200,\"quantity\":100,\"price_per_unit\":2,\"fee\":5,\"currency\":\"CNY\",\"transaction_date\":\"2026-08-16\"}" >/dev/null
+curl -s -H "$AUTH" -H "Content-Type: application/json" "$BASE/transactions" -d "{\"asset_id\":$FUND_ID,\"linked_asset_id\":$WALLET_ID,\"category_id\":$FUND_CAT,\"transaction_type\":\"buy\",\"amount\":200,\"quantity\":100,\"price_per_unit\":2,\"fee\":5,\"currency\":\"CNY\",\"transaction_date\":\"2026-08-16\",\"allow_overdraft\":true}" >/dev/null
 CB=$(sqlite3 "$DB" "SELECT cost_basis FROM assets WHERE id=$FUND_ID")
 check "T5 cost_basis 含 fee" "2205" "$(echo "$CB" | awk '{printf "%d", $1}')"
 FEE_ROWS=$(sqlite3 "$DB" "SELECT COUNT(*) FROM transactions WHERE transaction_type='fee' AND note LIKE '%fee%'")

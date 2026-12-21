@@ -4,6 +4,7 @@
 #include "application/ledger/usecases.h"
 #include "application/transaction/usecases.h"
 #include "application/transfer/usecases.h"
+#include "services/report_asset_service.h"
 #include "common/db.h"
 #include "common/ledger_utils.h"
 #include "core/financial/decimal.h"
@@ -311,6 +312,146 @@ test_tx_update_deposit(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id
     printf("  [OK] tx_usecase_update deposit adjustment passed\n");
 }
 
+static void
+test_buy_overdraft_guard_and_negative_balance_ratios(csilk_db_pool_t* pool,
+                                                     int64_t          user_id,
+                                                     int64_t          ledger_id,
+                                                     int64_t          account_id,
+                                                     int64_t          cash_cat_id,
+                                                     int64_t          stock_cat_id)
+{
+    category_usecase_result_t cres = {0};
+    int64_t                   cc_cat_id = 0;
+    create_category_cmd_t     cc_cat_cmd = {
+            .user_id = user_id,
+            .ledger_id = ledger_id,
+            .name = "信用卡透支测试",
+            .type = "asset",
+            .asset_type = "credit_card",
+            .currency = "CNY",
+    };
+    assert(category_usecase_create(pool, &cc_cat_cmd, &cc_cat_id, &cres) == 0 && cc_cat_id > 0);
+
+    int64_t bank_id = create_asset(pool, user_id, ledger_id, account_id, cash_cat_id, "银行卡", "9965.00");
+    int64_t cc_id = create_asset(pool, user_id, ledger_id, account_id, cc_cat_id, "信用卡", "0.00");
+    int64_t stock_id = create_asset(pool, user_id, ledger_id, account_id, stock_cat_id, "贵州茅台", "0.00");
+
+    /* 1. 默认拦截透支买入 (9965 < 14500 + 5) */
+    tx_usecase_result_t res = {0};
+    create_tx_cmd_t     buy_over = {
+            .user_id = user_id,
+            .ledger_id = ledger_id,
+            .asset_id = stock_id,
+            .linked_asset_id = bank_id,
+            .type = "buy",
+            .amount_str = "14500.00",
+            .price_str = "1450.00",
+            .quantity_str = "10",
+            .fee_str = "5.00",
+            .currency = "CNY",
+            .date = "2026-12-01",
+            .note = "overdraft blocked",
+    };
+    assert(tx_usecase_create(pool, &buy_over, &res) != 0 && res.code == 1002);
+    assert_asset_value(pool, user_id, bank_id, 9965.00);
+    assert_asset_position(pool, user_id, stock_id, 0.0, 0.0);
+
+    /* 2. 显式确认透支后放行 */
+    buy_over.allow_overdraft = true;
+    assert(tx_usecase_create(pool, &buy_over, &res) == 0 && res.code == 0 && res.created_id > 0);
+    assert_asset_value(pool, user_id, bank_id, -4540.00);
+    assert_asset_position(pool, user_id, stock_id, 10.0, 14505.00);
+
+    /* 3. 负余额存在时，HHI / max_holding_weight / by_category.pct / portfolio_weight 均不超过 100% */
+    report_query_t  rq = {.user_id = user_id, .ledger_id = ledger_id, .base_currency = "CNY"};
+    report_result_t rres = {0};
+    report_position_overview(pool, &rq, &rres);
+    assert(rres.code == 0 && rres.data_payload != NULL);
+    double hhi = csilk_json_get_number(rres.data_payload, "hhi");
+    double max_w = csilk_json_get_number(rres.data_payload, "max_holding_weight");
+    double net_worth = csilk_json_get_number(rres.data_payload, "net_worth");
+    assert(fabs(hhi - 1.0) < 1e-4);
+    assert(fabs(max_w - 1.0) < 1e-4);
+    assert(fabs(net_worth - 9960.0) < 1e-2);
+    csilk_json_t* by_cat = csilk_json_get(rres.data_payload, "by_category");
+    assert(by_cat && csilk_json_is_array(by_cat));
+    for (size_t i = 0; i < csilk_json_array_size(by_cat); i++) {
+        double pct = csilk_json_get_number(csilk_json_array_get(by_cat, i), "pct");
+        assert(pct >= 0.0 && pct <= 100.0001);
+    }
+    csilk_json_free(rres.data_payload);
+
+    csilk_json_t* detail = NULL;
+    assert(asset_usecase_get(pool, user_id, user_id, stock_id, &detail) == 0 && detail);
+    double pw = csilk_json_get_number(detail, "portfolio_weight");
+    assert(fabs(pw - 1.0) < 1e-4);
+    csilk_json_free(detail);
+
+    /* 4. 信用卡（负债账户）买入不触发透支拦截 */
+    create_tx_cmd_t buy_cc = {
+        .user_id = user_id,
+        .ledger_id = ledger_id,
+        .asset_id = stock_id,
+        .linked_asset_id = cc_id,
+        .type = "buy",
+        .amount_str = "1000.00",
+        .price_str = "100.00",
+        .quantity_str = "10",
+        .fee_str = "0.00",
+        .currency = "CNY",
+        .date = "2026-12-02",
+        .note = "cc funded",
+    };
+    assert(tx_usecase_create(pool, &buy_cc, &res) == 0 && res.code == 0 && res.created_id > 0);
+    assert_asset_value(pool, user_id, cc_id, 1000.00);
+
+    /* 5. 更新交易增加金额导致余额不足时默认拦截并完整回滚原交易 */
+    int64_t bank2_id = create_asset(pool, user_id, ledger_id, account_id, cash_cat_id, "储蓄卡", "1000.00");
+    int64_t fund_id = create_asset(pool, user_id, ledger_id, account_id, stock_cat_id, "测试基金", "0.00");
+    create_tx_cmd_t small_buy = {
+        .user_id = user_id,
+        .ledger_id = ledger_id,
+        .asset_id = fund_id,
+        .linked_asset_id = bank2_id,
+        .type = "buy",
+        .amount_str = "600.00",
+        .price_str = "1.00",
+        .quantity_str = "600",
+        .fee_str = "0.00",
+        .currency = "CNY",
+        .date = "2026-12-03",
+    };
+    assert(tx_usecase_create(pool, &small_buy, &res) == 0 && res.created_id > 0);
+    assert_asset_value(pool, user_id, bank2_id, 400.00);
+
+    update_tx_cmd_t upd_over = {
+        .user_id = user_id,
+        .ledger_id = ledger_id,
+        .tx_id = res.created_id,
+        .asset_id = fund_id,
+        .has_asset_id = true,
+        .linked_asset_id = bank2_id,
+        .has_linked_asset_id = true,
+        .type = "buy",
+        .amount_str = "1200.00",
+        .price_str = "1.00",
+        .quantity_str = "1200",
+        .fee_str = "0.00",
+        .currency = "CNY",
+        .date = "2026-12-03",
+    };
+    assert(tx_usecase_update(pool, &upd_over, &res) != 0 && res.code == 1002);
+    assert_asset_value(pool, user_id, bank2_id, 400.00);
+    assert_asset_position(pool, user_id, fund_id, 600.0, 600.0);
+
+    upd_over.allow_overdraft = true;
+    assert(tx_usecase_update(pool, &upd_over, &res) == 0 && res.code == 0);
+    assert_asset_value(pool, user_id, bank2_id, -200.00);
+    assert_asset_position(pool, user_id, fund_id, 1200.0, 1200.0);
+
+    printf("  [OK] buy overdraft guard and negative balance ratio bounds passed\n");
+}
+
 int
 main(void)
 {
@@ -335,6 +476,10 @@ main(void)
     test_tx_validation_and_buy_fee_rollback(pool, u1, u2, l1, cash_a, stock_id);
     test_transfer_create_and_paired_delete(pool, u1, u2, l1, cash_a, cash_b);
     test_tx_update_deposit(pool, u1, l1, cash_b);
+
+    int64_t u3 = 0, l3 = 0, a3 = 0, cash_cat3 = 0, stock_cat3 = 0;
+    create_user_with_ledger_and_cats(pool, "tx_user_3", &u3, &l3, &a3, &cash_cat3, &stock_cat3);
+    test_buy_overdraft_guard_and_negative_balance_ratios(pool, u3, l3, a3, cash_cat3, stock_cat3);
 
     printf("ALL TRANSACTION & TRANSFER USECASE TESTS PASSED\n");
     return 0;

@@ -137,7 +137,7 @@ export function useDashboardData() {
   )
 
   const assetBreakdownData = computed(() => {
-    const rows = summary.value.category_breakdown ?? []
+    const rows = (summary.value.category_breakdown ?? []).filter((r) => Number(r.value) > 0)
     const total = rows.reduce((sum, r) => sum + (Number(r.value) || 0), 0)
     return rows.map((r) => ({
       category_name: r.category || '未分类',

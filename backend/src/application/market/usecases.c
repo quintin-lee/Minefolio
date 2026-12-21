@@ -48,7 +48,7 @@ market_usecase_search(const search_market_cmd_t* cmd,
         return -1;
     }
 
-    market_search_item_t items[30];
+    market_search_item_t items[30] = {0};
     int                  n = quote_engine_search(cmd->keyword, items, 30);
 
     csilk_json_t* arr = csilk_json_array();

@@ -126,6 +126,15 @@ mf_portfolio_aggregate(const mf_position_t*      positions,
     }
 
     // Calculate weights & risk metrics (Concentration: max_holding_weight and Herfindahl index HHI)
+    money_t positive_market_value = money_zero(reporting_currency);
+    for (size_t i = 0; i < pos_count; i++) {
+        if (money_is_positive(out_portfolio->items[i].converted_market_value)) {
+            money_add(positive_market_value,
+                      out_portfolio->items[i].converted_market_value,
+                      &positive_market_value);
+        }
+    }
+
     double  max_weight = 0.0;
     int64_t max_id = 0;
     double  hhi = 0.0;
@@ -133,9 +142,10 @@ mf_portfolio_aggregate(const mf_position_t*      positions,
     for (size_t i = 0; i < pos_count; i++) {
         mf_portfolio_item_t* item = &out_portfolio->items[i];
         decimal_t            weight_dec;
-        if (!money_is_zero(out_portfolio->total_market_value) &&
+        if (money_is_positive(positive_market_value) &&
+            money_is_positive(item->converted_market_value) &&
             decimal_div(item->converted_market_value.amount,
-                        out_portfolio->total_market_value.amount,
+                        positive_market_value.amount,
                         6,
                         ROUND_HALF_UP,
                         &weight_dec) == DECIMAL_OK) {

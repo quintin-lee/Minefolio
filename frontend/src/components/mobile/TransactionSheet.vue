@@ -37,6 +37,28 @@
           <el-option v-for="a in assets" :key="a.id" :label="a.name" :value="Number(a.id)" />
         </el-select>
       </el-form-item>
+      <el-alert
+        v-if="overdraftPreview?.willOverdraft"
+        type="warning"
+        :closable="false"
+        show-icon
+        class="overdraft-alert"
+        style="margin-bottom: 12px"
+      >
+        <template #title>{{
+          t('viewsMobileCore.mobileComponents.transactionSheet.overdraftAlertTitle', {
+            balance: formatCurrency(overdraftPreview.projectedBalance, overdraftPreview.currency),
+          })
+        }}</template>
+        <div class="opening-sheet-hint">
+          {{
+            t('viewsMobileCore.mobileComponents.transactionSheet.overdraftAlertDesc', {
+              current: formatCurrency(overdraftPreview.currentBalance, overdraftPreview.currency),
+              debit: formatCurrency(overdraftPreview.requiredDebit, overdraftPreview.currency),
+            })
+          }}
+        </div>
+      </el-alert>
       <el-form-item :label="t('viewsMobileCore.mobileComponents.transactionSheet.typeLabel')">
         <el-select v-model="form.transaction_type" style="width: 100%">
           <el-option
@@ -158,12 +180,15 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { getActivePinia } from 'pinia'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useI18n } from '@/composables/useI18n'
+import { useMarketStore } from '@/stores/market'
 import { offlineApi } from '@/utils/offline-http'
 import { extractErrorMessage } from '@/utils/error-i18n'
 import { isOpeningPriceDeviation } from '@/utils/daily-pnl-display'
-import { localNow, normalizeDateTime } from '@/utils/format'
+import { computeBuyOverdraftPreview } from '@/utils/transaction-overdraft'
+import { formatCurrency, localNow, normalizeDateTime } from '@/utils/format'
 import {
   TRANSACTION_TYPES,
   allowsZeroAmountType,
@@ -222,6 +247,22 @@ const showMobileDeviationAlert = computed(() => {
   if (form.transaction_type !== 'buy' || form.is_opening) return false
   const asset = props.assets.find((a) => Number(a.id) === Number(form.asset_id))
   return isOpeningPriceDeviation(form.price_per_unit, asset?.net_value)
+})
+
+const overdraftPreview = computed(() => {
+  const linked =
+    form.linked_asset_id == null
+      ? null
+      : props.assets.find((a) => Number(a.id) === Number(form.linked_asset_id))
+  return computeBuyOverdraftPreview({
+    transactionType: form.transaction_type,
+    linkedAsset: linked ?? null,
+    amount: form.amount,
+    fee: form.fee,
+    currency: form.currency || linked?.currency || 'CNY',
+    rates: getActivePinia() ? useMarketStore().rates : {},
+    editingRecord: props.record ?? null,
+  })
 })
 
 const isTradeType = (t: TransactionType) => t === 'buy' || t === 'sell'
@@ -306,6 +347,30 @@ async function save() {
   if (form.transaction_type === 'buy') payload.is_opening = Boolean(form.is_opening)
   if (form.note) payload.note = form.note
   // 注意：不写入 direction，本地列由服务端根据 transaction_type 回填
+  if (overdraftPreview.value?.willOverdraft) {
+    const ov = overdraftPreview.value
+    try {
+      await ElMessageBox.confirm(
+        t('viewsMobileCore.mobileComponents.transactionSheet.overdraftConfirmMessage', {
+          name: ov.assetName,
+          current: formatCurrency(ov.currentBalance, ov.currency),
+          debit: formatCurrency(ov.requiredDebit, ov.currency),
+          balance: formatCurrency(ov.projectedBalance, ov.currency),
+        }),
+        t('viewsMobileCore.mobileComponents.transactionSheet.overdraftConfirmTitle'),
+        {
+          confirmButtonText: t(
+            'viewsMobileCore.mobileComponents.transactionSheet.overdraftConfirmBtn',
+          ),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning',
+        },
+      )
+      payload.allow_overdraft = true
+    } catch {
+      return
+    }
+  }
   saving.value = true
   try {
     if (props.record) await offlineApi.put(`/transactions/${props.record.id}`, payload)

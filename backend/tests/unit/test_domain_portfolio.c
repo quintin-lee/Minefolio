@@ -490,6 +490,7 @@ int main() {
     test_portfolio_multi_currency_holding_weight();
     test_portfolio_multi_currency_aggregation_and_risk();
     test_portfolio_missing_fx_rate_fails();
+    test_portfolio_negative_balance_weight_and_hhi_bounded();
     test_portfolio_summary_no_per_item_fx_drift();
     test_portfolio_trade_replay_heals_stale_cost_basis();
     test_portfolio_daily_pnl_rules();

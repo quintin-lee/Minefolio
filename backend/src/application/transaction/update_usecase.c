@@ -10,11 +10,111 @@
 #include "application/account/usecases.h"
 #include "application/portfolio/usecases.h"
 #include "services/market/exchange_rate_service.h"
+#include "common/balance.h"
 #include "common/tx_types.h"
 #include "common/db.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+int
+tx_internal_validate_buy_funding_balance(void*       pool,
+                                         int64_t     user_id,
+                                         const char* type,
+                                         int64_t     linked_asset_id,
+                                         money_t     amount,
+                                         money_t     fee,
+                                         const char* tx_date,
+                                         bool        allow_overdraft,
+                                         char*       err_buf,
+                                         size_t      err_len)
+{
+    if (allow_overdraft || !pool || user_id <= 0 || !type || strcmp(type, "buy") != 0 ||
+        linked_asset_id <= 0) {
+        return 0;
+    }
+
+    csilk_json_t* rows = asset_get_raw((csilk_db_pool_t*)pool, user_id, linked_asset_id);
+    if (!rows || csilk_json_array_size(rows) == 0) {
+        if (rows) {
+            csilk_json_free(rows);
+        }
+        return 0;
+    }
+
+    const csilk_json_t* row = csilk_json_array_get(rows, 0);
+    const char*         asset_type = csilk_json_get_string(row, "asset_type");
+    if (balance_direction(asset_type) < 0) {
+        csilk_json_free(rows);
+        return 0;
+    }
+
+    const char* linked_name = csilk_json_get_string(row, "name");
+    const char* linked_cur_str = csilk_json_get_string(row, "currency");
+    currency_t  linked_cur =
+        currency_from_str((linked_cur_str && linked_cur_str[0]) ? linked_cur_str : "CNY");
+    money_t linked_bal = db_get_money(row, "current_value", linked_cur);
+
+    money_t total_debit = amount;
+    if (money_is_positive(fee)) {
+        money_t sum_m;
+        if (money_add(amount, fee, &sum_m) != DECIMAL_OK) {
+            csilk_json_free(rows);
+            if (err_buf && err_len > 0) {
+                snprintf(err_buf, err_len, "买入金额与手续费计算溢出");
+            }
+            return -1;
+        }
+        total_debit = sum_m;
+    }
+
+    decimal_t fx_dec = decimal_zero();
+    if (exchange_rate_get_historical_or_latest_dec(
+            (csilk_db_pool_t*)pool, total_debit.currency, tx_date, &fx_dec) != 0 ||
+        !decimal_is_positive(fx_dec)) {
+        csilk_json_free(rows);
+        return 0;
+    }
+
+    money_t debit_linked;
+    if (balance_convert_money_fx_checked(
+            (csilk_db_pool_t*)pool, total_debit, linked_cur, fx_dec, tx_date, &debit_linked) != 0) {
+        csilk_json_free(rows);
+        return 0;
+    }
+
+    money_t balance_after;
+    if (money_sub(linked_bal, debit_linked, &balance_after) != DECIMAL_OK) {
+        csilk_json_free(rows);
+        return 0;
+    }
+
+    if (money_is_negative(balance_after)) {
+        char bal_str[64], debit_str[64], after_str[64];
+        money_to_string(linked_bal, bal_str, sizeof(bal_str));
+        money_to_string(debit_linked, debit_str, sizeof(debit_str));
+        money_to_string(balance_after, after_str, sizeof(after_str));
+        const char* cur_code = currency_code(&linked_cur);
+        if (err_buf && err_len > 0) {
+            snprintf(
+                err_buf,
+                err_len,
+                "关联资金账户「%s」余额不足（当前 %s %s，本次买入需扣款 %s %s，扣款后余额将为 %s %s）；如需透支买入请确认并传入 allow_overdraft",
+                (linked_name && linked_name[0]) ? linked_name : "",
+                bal_str,
+                cur_code,
+                debit_str,
+                cur_code,
+                after_str,
+                cur_code);
+        }
+        csilk_json_free(rows);
+        return -1;
+    }
+
+    csilk_json_free(rows);
+    return 0;
+}
 
 int
 tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* out_res)
@@ -386,6 +486,29 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
     }
 
     /* 2. 应用新交易状态 */
+    {
+        char bal_err[256] = {0};
+        if (tx_internal_validate_buy_funding_balance(pool,
+                                                     cmd->user_id,
+                                                     type,
+                                                     target_linked_id,
+                                                     amt_m,
+                                                     fee_m,
+                                                     date,
+                                                     cmd->allow_overdraft,
+                                                     bal_err,
+                                                     sizeof(bal_err)) != 0) {
+            db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+            csilk_json_free(old_rows);
+            out_res->code = 1002;
+            snprintf(out_res->message,
+                     sizeof(out_res->message),
+                     "%s",
+                     bal_err[0] ? bal_err : "关联资金账户余额不足");
+            return -1;
+        }
+    }
+
     bool target_is_opening =
         (strcmp(type, "buy") == 0)
             ? (cmd->has_is_opening ? cmd->is_opening : (db_get_int(old_row, "is_opening") != 0))

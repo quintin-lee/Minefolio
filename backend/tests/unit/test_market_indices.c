@@ -362,10 +362,54 @@ test_failed_sync_never_overwrites_db_with_def_price(void)
     printf("PASS: test_failed_sync_never_overwrites_db_with_def_price\n");
 }
 
+static void
+test_search_unicode_decode_and_eastmoney_filter(void)
+{
+    const char* tencent_body =
+        "v_hint=\"sh~600519~\\u8d35\\u5dde\\u8305\\u53f0~gzmt~GP-A"
+        "^hk~00700~\\u817e\\u8baf\\u63a7\\u80a1~txkg~GP"
+        "^us~AAPL.OQ~\\u82f9\\u679c~pg~GP"
+        "^sz~000001~平安银行~payh~"
+        "^sh~600000~\\uD83D\\uDE80浦发~pf~GP-A\";";
+    market_search_item_t items[8];
+    int n = driver_tencent_parse_search(tencent_body, items, 8);
+    assert(n == 5);
+    assert(strcmp(items[0].symbol, "sh600519") == 0);
+    assert(strcmp(items[0].name, "贵州茅台") == 0);
+    assert(strcmp(items[0].source, "stock_cn") == 0);
+    assert(strcmp(items[0].market_desc, "A股/ETF GP-A") == 0);
+    assert(strcmp(items[1].symbol, "hk00700") == 0);
+    assert(strcmp(items[1].name, "腾讯控股") == 0);
+    assert(strcmp(items[1].market_desc, "港股 GP") == 0);
+    assert(strcmp(items[2].symbol, "usAAPL.OQ") == 0);
+    assert(strcmp(items[2].name, "苹果") == 0);
+    assert(strcmp(items[2].market_desc, "美股 GP") == 0);
+    assert(strcmp(items[3].symbol, "sz000001") == 0);
+    assert(strcmp(items[3].name, "平安银行") == 0);
+    assert(strcmp(items[3].market_desc, "A股/ETF") == 0);
+    assert(strcmp(items[4].name, "🚀浦发") == 0);
+
+    const char* em_body =
+        "{\"Datas\":["
+        "{\"CODE\":\"600519\",\"NAME\":\"贵州茅台\",\"CATEGORY\":100,\"CATEGORYDESC\":\"股票\",\"FundBaseInfo\":null},"
+        "{\"CODE\":\"110011\",\"NAME\":\"易方达中小盘混合\",\"CATEGORY\":700,\"CATEGORYDESC\":\"基金\",\"FundBaseInfo\":{\"FTYPE\":\"混合型-偏股\"}}"
+        "]}";
+    market_search_item_t em_items[8];
+    int em_n = driver_eastmoney_parse_search(em_body, em_items, 8);
+    assert(em_n == 1);
+    assert(strcmp(em_items[0].symbol, "110011") == 0);
+    assert(strcmp(em_items[0].name, "易方达中小盘混合") == 0);
+    assert(strcmp(em_items[0].source, "fund_cn") == 0);
+    assert(strcmp(em_items[0].market_desc, "公募基金 混合型-偏股") == 0);
+
+    printf("PASS: test_search_unicode_decode_and_eastmoney_filter\n");
+}
+
 int main(void) {
     setenv("MINEFOLIO_MARKET_MOCK", "1", 1);
     printf("=== Running Unit Test: Market Indices & Clocks ===\n");
     test_tencent_parse_empty_fields_and_ohlc();
+    test_search_unicode_decode_and_eastmoney_filter();
     test_crypto_symbol_normalization();
     test_yahoo_encode_and_parse();
     test_market_clocks_calc();

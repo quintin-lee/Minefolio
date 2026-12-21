@@ -28,6 +28,8 @@ quote_driver_t* get_coingecko_driver(void);
 
 void driver_tencent_normalize_symbol(const char* in, char* out, size_t out_cap);
 int  driver_tencent_parse_line(const char* line, market_quote_t* out_quote);
+int  driver_tencent_parse_search(const char* body, market_search_item_t* out_items, int max_items);
+int  driver_eastmoney_parse_search(const char* body, market_search_item_t* out_items, int max_items);
 void driver_crypto_normalize_pair(const char* symbol, char* out_pair, size_t out_cap);
 void driver_yahoo_encode_symbol(const char* symbol, char* out_buf, size_t out_cap);
 int  driver_yahoo_parse_chart_json(const char*     body,

@@ -389,8 +389,12 @@ NV=$(extract_code "$(req_auth PUT /assets/$STOCK '{"net_value":180}' "$TOKEN")")
 check "更新净值 code=0" "0" "$NV"
 check "净值=180 后 current_value=1800" "1800.0" "$(sqlite3 "$DB" "SELECT printf('%.1f', current_value) FROM assets WHERE id=$STOCK")"
 
-BUY2=$(extract_code "$(req_auth POST /transactions "{\"asset_id\":$STOCK,\"linked_asset_id\":$WALLET,\"category_id\":$STOCK_CAT,\"transaction_type\":\"buy\",\"amount\":850,\"price_per_unit\":170,\"quantity\":5,\"fee\":10,\"currency\":\"USD\",\"transaction_date\":\"2026-08-12\"}" "$TOKEN")")
-check "加仓 code=0" "0" "$BUY2"
+BUY2_BLOCKED=$(extract_code "$(req_auth POST /transactions "{\"asset_id\":$STOCK,\"linked_asset_id\":$WALLET,\"category_id\":$STOCK_CAT,\"transaction_type\":\"buy\",\"amount\":850,\"price_per_unit\":170,\"quantity\":5,\"fee\":10,\"currency\":\"USD\",\"transaction_date\":\"2026-08-12\"}" "$TOKEN")")
+check "余额不足未确认透支被拦截 code=1002" "1002" "$BUY2_BLOCKED"
+check "拦截后 quantity 保持=10" "10" "$(sqlite3 "$DB" "SELECT printf('%.0f', quantity) FROM assets WHERE id=$STOCK")"
+
+BUY2=$(extract_code "$(req_auth POST /transactions "{\"asset_id\":$STOCK,\"linked_asset_id\":$WALLET,\"category_id\":$STOCK_CAT,\"transaction_type\":\"buy\",\"amount\":850,\"price_per_unit\":170,\"quantity\":5,\"fee\":10,\"currency\":\"USD\",\"transaction_date\":\"2026-08-12\",\"allow_overdraft\":true}" "$TOKEN")")
+check "加仓(确认透支) code=0" "0" "$BUY2"
 check "加仓后 quantity=15" "15" "$(sqlite3 "$DB" "SELECT printf('%.0f', quantity) FROM assets WHERE id=$STOCK")"
 check "加仓后 cost_basis=2360" "2360.0000" "$(sqlite3 "$DB" "SELECT printf('%.4f', cost_basis) FROM assets WHERE id=$STOCK")"
 
@@ -401,7 +405,7 @@ check "卖出后 quantity=10" "10" "$(sqlite3 "$DB" "SELECT printf('%.0f', quant
 SELL_OVER=$(extract_code "$(req_auth POST /transactions "{\"asset_id\":$STOCK,\"linked_asset_id\":$WALLET,\"category_id\":$STOCK_CAT,\"transaction_type\":\"sell\",\"amount\":1000,\"price_per_unit\":200,\"quantity\":9999,\"currency\":\"USD\",\"transaction_date\":\"2026-08-16\"}" "$TOKEN")")
 check "超量卖出 code=1002" "1002" "$SELL_OVER"
 
-FBUY=$(extract_code "$(req_auth POST /transactions "{\"asset_id\":$FUND,\"linked_asset_id\":$WALLET,\"category_id\":$FUND_CAT,\"transaction_type\":\"buy\",\"amount\":1200,\"price_per_unit\":1.2,\"quantity\":1000,\"currency\":\"CNY\",\"transaction_date\":\"2026-08-11\"}" "$TOKEN")")
+FBUY=$(extract_code "$(req_auth POST /transactions "{\"asset_id\":$FUND,\"linked_asset_id\":$WALLET,\"category_id\":$FUND_CAT,\"transaction_type\":\"buy\",\"amount\":1200,\"price_per_unit\":1.2,\"quantity\":1000,\"currency\":\"CNY\",\"transaction_date\":\"2026-08-11\",\"allow_overdraft\":true}" "$TOKEN")")
 check "基金买入 code=0" "0" "$FBUY"
 check_num "基金 quantity=1000" "1000" "$(sqlite3 "$DB" "SELECT quantity FROM assets WHERE id=$FUND")"
 

@@ -62,6 +62,8 @@ api_transactions_create(csilk_ctx_t* c)
         .idempotency_key = csilk_ctx_get_header(c, "Idempotency-Key"),
         .is_opening =
             (csilk_json_get_bool(body, "is_opening") || db_get_int(body, "is_opening") != 0),
+        .allow_overdraft = (csilk_json_get_bool(body, "allow_overdraft") ||
+                            db_get_int(body, "allow_overdraft") != 0),
     };
 
     tx_usecase_result_t res = {0};
@@ -156,6 +158,8 @@ api_transactions_update(csilk_ctx_t* c)
         .is_opening =
             (csilk_json_get_bool(body, "is_opening") || db_get_int(body, "is_opening") != 0),
         .has_is_opening = (opening_node != NULL),
+        .allow_overdraft = (csilk_json_get_bool(body, "allow_overdraft") ||
+                            db_get_int(body, "allow_overdraft") != 0),
     };
 
     tx_usecase_result_t res = {0};
