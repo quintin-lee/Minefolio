@@ -13,7 +13,7 @@
 #include <unistd.h>
 
 #ifndef MINEFOLIO_VERSION
-#define MINEFOLIO_VERSION "1.6.3"
+#define MINEFOLIO_VERSION "1.6.4"
 #endif
 
 typedef struct {

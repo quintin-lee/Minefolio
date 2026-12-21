@@ -7,13 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased]
+## [1.6.4] - 2026-12-21
 
 ### Added
 - **Unified IM Bookkeeping Proposals, Receipt OCR Drafts & Dual-Channel Confirmation (`V067`)**:
   - Generalized `im_pending_actions` across QQ (OneBot v11) and WeChat (iLink) (`V067__im_pending_actions_v2.sql` in SQLite & PostgreSQL) with opt-in per-binding capability (`readonly` / `query+confirm` via `PUT /api/im/bindings/capability`), multi-proposal capture (`propose_daily_expense`, `propose_transfer`, `propose_transaction`, up to 5 drafts/turn) preserving ADR-006 decimal strings, and atomic confirm/cancel APIs (`/api/im/pending-actions*`, `确认`/`取消`/`待确认`).
   - Added IM receipt/payment-screenshot OCR-to-draft pipeline (`im_bot_ocr_usecases.c`) reusing `receipt_scan_extract_structured()` with strict Base64 JPEG/PNG/WebP `<= 4 MiB` + magic-byte validation, SSRF-safe media fetching & iLink AES-128-ECB image decryption in `gateway/` (`gateway/lib/media.js`), and `MINEFOLIO_GATEWAY_TOKEN` (`X-Gateway-Token`) binding-route auth (`/api/gateway/im/bindings/*`).
   - Added IM Pending Drafts queue (`ImPendingActionsPanel.vue`), field-override review drawer (`ImPendingEditDrawer.vue`), per-binding capability switches (`ImBotSettings.vue` / `SettingsMobile.vue`), and `minefolio://im-pending?code=<8-CHAR>` deep-link routing on desktop and mobile.
+- **Desktop Install/Runtime CI Verification & Developer Ergonomics**: Added Linux and Windows desktop install/runtime smoke checks in CI, compact `docs/CODE_MAP.md` entry index, quiet mode (`-q`) across build/test/isolated-runner scripts, and `post-merge`/`post-checkout` hook installers.
+
+### Performance
+- **Cold-Load Speedup, Parallel Quote Search & Unified Skeletons**: Accelerated cold-start loading, parallelized `/api/market/search` upstream requests, and unified loading skeleton states to eliminate stale cached-value flashes before fresh data loads.
+
+### Fixed
+- **Auth, Crypto & Gateway SSRF Hardening**: Hardened OAuth `state`/PKCE/`nonce` checks, encrypted persistent 2FA storage, added dummy bcrypt login timing guard, hardened gateway media SSRF / pinned redirect / iLink auth isolation, tightened frontend network error detection, and guarded crypto key cache.
+- **AI Runtime, Market Pulse Streaming & Scheduler Reliability**: Honored explicit AI provider driver in embedding local/SSRF checks, classified `cmodel` timeouts and honored runtime `timeout_ms`, hardened market pulse SSE streaming/timeouts/worker recovery and frontend polling resume, removed duplicate DCA/AI news triggers, bounded scheduler worker queue and stop/bootstrap lifecycle, and added periodic pruning of expired scheduler job run logs.
+- **Trading Guards, Search Decoding & Frontend Privacy/Localization**: Decoded Unicode escapes in market search results, bounded portfolio/HHI concentration ratios, added buy-overdraft balance validation, localized transaction type labels on the asset detail view, and redacted hidden amount text from the DOM and screen readers rather than relying solely on visual blur.
+- **Mobile Offline Sync Temp-ID & Error Handling**: Unified negative temporary IDs and paused offline sync cleanly on transient errors.
+
+### Refactored
+- **Typed Backend DB Pool, Typed SQL Params & File-Size Modularization**: Replaced `void*` DB pool parameters with typed `csilk_db_pool_t*` across application/repository layers, added typed SQL parameter helpers with compiler-enforced `MINEFOLIO_STRICT_DB_JSON` guards, and split near-800-line backend (`server_bootstrap.c`, `market_controller.c`, etc.) and frontend AI/chat/receipt files while unifying the transfers API.
+- **Declarative Mobile Sync Table Registry & Per-Table Recovery Cursors**: Replaced duplicated per-table FK/payload remap logic with a declarative sync table registry (`frontend/src/sync/registry.ts`) and 3-tier per-table discard recovery + incremental cursors (`frontend/src/sync/recovery.ts`).
 
 ---
 
