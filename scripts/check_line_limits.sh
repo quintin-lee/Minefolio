@@ -39,7 +39,7 @@ if [ "$UPDATE" -eq 1 ]; then
 import os, subprocess, sys
 root, out_path, limit, quiet = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4] == '1'
 files = sorted(set(subprocess.check_output(
-    ['git', '-C', root, 'ls-files', '*.c', '*.h', '*.cpp', '*.hpp', '*.ts', '*.vue', '*.js', '*.mjs', '*.sh'],
+    ['git', '-C', root, 'ls-files', '*.c', '*.h', '*.cpp', '*.hpp', '*.ts', '*.vue', '*.js', '*.mjs', '*.sh', '*CMakeLists.txt', '*.cmake'],
     text=True,
 ).splitlines()))
 skip_prefixes = ('frontend/src/db/generated/', 'backend/sql/migrations/', 'deps/')
@@ -78,7 +78,7 @@ with open(baseline_path, encoding='utf-8') as fh:
         cnt_s, path = line.split('\t', 1)
         baseline[path] = int(cnt_s)
 
-exts = ['*.c', '*.h', '*.cpp', '*.hpp', '*.ts', '*.vue', '*.js', '*.mjs', '*.sh']
+exts = ['*.c', '*.h', '*.cpp', '*.hpp', '*.ts', '*.vue', '*.js', '*.mjs', '*.sh', '*CMakeLists.txt', '*.cmake']
 tracked = subprocess.check_output(['git', '-C', root, 'ls-files', *exts], text=True).splitlines()
 untracked = subprocess.check_output(
     ['git', '-C', root, 'ls-files', '--others', '--exclude-standard', *exts], text=True

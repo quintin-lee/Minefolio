@@ -10,6 +10,7 @@ on:
       - '.github/workflows/sanitizers.yml'
       - 'backend/src/**'
       - 'backend/CMakeLists.txt'
+      - 'backend/cmake/**'
       - 'backend/tests/**'
   pull_request:
     branches: [ main, master ]
