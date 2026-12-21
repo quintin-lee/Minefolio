@@ -69,6 +69,11 @@ export const enUSFinance = {
       reverse_split: 'Reverse Split',
       stock_dividend: 'Stock Dividend',
       drip: 'DRIP',
+      withdraw: 'Withdrawal',
+      expense: 'Expense',
+      tax: 'Tax',
+      adjustment: 'Adjustment',
+      dividend: 'Dividend',
     },
   },
   dailyExpenses: {

@@ -196,7 +196,7 @@ import {
   assetLabel,
   endOfDayBound,
 } from '@/utils/format'
-import { TRANSACTION_TYPES } from '@/utils/transaction-types'
+import { TRANSACTION_TYPES, getTransactionTypeLabel } from '@/utils/transaction-types'
 import { query, rowsFrom } from '@/db/local'
 import { offlineApi } from '@/utils/offline-http'
 import { extractErrorMessage } from '@/utils/error-i18n'
@@ -238,12 +238,8 @@ const quickTypeOptions = computed(() => [
 
 const allTransactionTypes = TRANSACTION_TYPES.map(({ value, label }) => ({ value, label }))
 
-const TYPE_LABEL_MAP: Record<string, string> = Object.fromEntries(
-  allTransactionTypes.map((x) => [x.value, x.label]),
-)
-
 function typeLabel(tp: string): string {
-  return TYPE_LABEL_MAP[tp] ?? tp
+  return getTransactionTypeLabel(tp, t)
 }
 
 const activeFilterCount = computed(() => {

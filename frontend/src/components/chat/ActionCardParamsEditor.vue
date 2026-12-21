@@ -235,7 +235,13 @@
   <div v-else-if="actionData.action_type === 'transaction'" class="form-grid">
     <div class="form-item">
       <label>交易类型</label>
-      <div class="readonly-field">{{ actionData.data.transaction_type || '—' }}</div>
+      <div class="readonly-field">
+        {{
+          actionData.data.transaction_type
+            ? getTransactionTypeLabel(actionData.data.transaction_type)
+            : '—'
+        }}
+      </div>
     </div>
     <div class="form-item">
       <label>交易金额</label>
@@ -275,6 +281,7 @@
 <script setup lang="ts">
 import { assetLabel } from '@/utils/format'
 import { maskAmountText } from '@/stores/display-settings'
+import { getTransactionTypeLabel } from '@/utils/transaction-types'
 import type { ProposedAction } from '@/components/ActionCard.vue'
 import type { Asset, Category } from '@/types'
 

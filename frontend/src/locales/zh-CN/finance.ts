@@ -69,6 +69,11 @@ export const zhCNFinance = {
       reverse_split: '合股',
       stock_dividend: '送股',
       drip: '分红再投',
+      withdraw: '取出',
+      expense: '支出',
+      tax: '税金',
+      adjustment: '调整',
+      dividend: '分红',
     },
   },
   dailyExpenses: {

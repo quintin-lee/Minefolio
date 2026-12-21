@@ -5,6 +5,7 @@ import { transactionsApi } from '@/api/transactions'
 import { assetsApi } from '@/api/assets'
 import { useCategoryStore } from '@/stores/category'
 import { useMarketStore } from '@/stores/market'
+import { useI18n } from '@/composables/useI18n'
 import { extractErrorMessage } from '@/utils/error-i18n'
 import {
   assetLabel,
@@ -20,7 +21,9 @@ import { exportChartCsv } from '@/utils/chart-export'
 import {
   TRANSACTION_TYPES,
   allowsZeroAmountType,
+  getTransactionTypeLabel,
   getTransactionTypeOption,
+  getTransactionTypeTagType,
   isCorporateActionType,
   isInvestmentPositionType,
   isTradingType,
@@ -154,11 +157,11 @@ export function useTransactionsPage(options: {
   const monthlyOutflows = computed(() => monthlyStats.value.outflows)
   const monthlyCount = computed(() => monthlyStats.value.count)
 
-  const typeOption = (t: string) => getTransactionTypeOption(t)
-  const isIncomeType = (t: string) => typeOption(t)?.direction === 'in'
-  const typeLabel = (t: string) => typeOption(t)?.label || t
-  const typeTag = (t: string): 'success' | 'warning' | 'danger' | 'info' | 'primary' =>
-    typeOption(t)?.tagType || 'info'
+  const { t } = useI18n()
+  const typeOption = (tp: string) => getTransactionTypeOption(tp)
+  const isIncomeType = (tp: string) => typeOption(tp)?.direction === 'in'
+  const typeLabel = (tp: string) => getTransactionTypeLabel(tp, t)
+  const typeTag = (tp: string) => getTransactionTypeTagType(tp)
 
   function calculateAmount() {
     if (isTradingType(form.transaction_type) || form.transaction_type === 'drip') {

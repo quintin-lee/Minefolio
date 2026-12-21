@@ -159,21 +159,18 @@
             />
             <el-table-column
               prop="transaction_type"
-              width="108"
+              width="124"
               :label="t('viewsPortfolio.assetDetail.colType')"
             >
               <template #default="{ row }">
-                <span>{{ row.transaction_type }}</span>
-                <el-tag
-                  v-if="row.is_opening"
-                  size="small"
-                  type="info"
-                  effect="plain"
-                  round
-                  style="margin-left: 4px"
-                >
-                  {{ t('viewsPortfolio.assetDetail.openingTag') }}
-                </el-tag>
+                <div class="txn-type-cell">
+                  <el-tag :type="txTypeTag(row.transaction_type)" size="small" effect="light" round>
+                    {{ txTypeLabel(row.transaction_type) }}
+                  </el-tag>
+                  <el-tag v-if="row.is_opening" size="small" type="info" effect="plain" round>
+                    {{ t('viewsPortfolio.assetDetail.openingTag') }}
+                  </el-tag>
+                </div>
               </template>
             </el-table-column>
             <el-table-column
@@ -266,6 +263,7 @@ import IntervalReturnTabs from '@/components/IntervalReturnTabs.vue'
 import HoldingsDailyPnlPanel from '@/components/HoldingsDailyPnlPanel.vue'
 import { formatCurrency, formatSigned } from '@/utils/format'
 import { formatDailyPnlPct, openingDayTooltip } from '@/utils/daily-pnl-display'
+import { getTransactionTypeLabel, getTransactionTypeTagType } from '@/utils/transaction-types'
 import { useI18n } from '@/composables/useI18n'
 import { isNetworkError } from '@/utils/http'
 import type { AssetDetailResponse, PriceHistoryItem } from '@/types'
@@ -291,6 +289,9 @@ const unrealizedPct = computed(() => {
 })
 
 const dailyChange = computed(() => assetDetail.value?.daily_change ?? null)
+
+const txTypeLabel = (type: string) => getTransactionTypeLabel(type, t)
+const txTypeTag = (type: string) => getTransactionTypeTagType(type)
 
 function pnlClass(val: number): string {
   if (val > 0) return 'gain-text'
@@ -538,6 +539,13 @@ onBeforeUnmount(() => {
   width: 100%;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+}
+
+.txn-type-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
 }
 
 @media (max-width: 640px) {

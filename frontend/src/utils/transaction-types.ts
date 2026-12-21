@@ -32,12 +32,40 @@ export const TRANSACTION_TYPES: TransactionTypeOption[] = [
   { value: 'drip', label: '分红再投', direction: 'in', isTrading: false, tagType: 'success' },
 ]
 
+const EXTRA_TRANSACTION_TYPE_META: Record<
+  string,
+  { label: string; tagType: TransactionTypeOption['tagType'] }
+> = {
+  withdraw: { label: '取出', tagType: 'danger' },
+  expense: { label: '支出', tagType: 'danger' },
+  tax: { label: '税金', tagType: 'info' },
+  adjustment: { label: '调整', tagType: 'info' },
+  dividend: { label: '分红', tagType: 'success' },
+}
+
 const CORPORATE_ACTION_TYPES = new Set<string>(['split', 'reverse_split', 'stock_dividend', 'drip'])
 
 const ZERO_AMOUNT_TYPES = new Set<string>(['split', 'reverse_split', 'stock_dividend'])
 
 export function getTransactionTypeOption(t: string): TransactionTypeOption | undefined {
   return TRANSACTION_TYPES.find((x) => x.value === t)
+}
+
+export function getTransactionTypeLabel(type: string, translate?: (key: string) => string): string {
+  const fallback = getTransactionTypeOption(type)?.label ?? EXTRA_TRANSACTION_TYPE_META[type]?.label
+  if (!fallback) return type
+  if (translate) {
+    const key = `transactions.types.${type}`
+    const translated = translate(key)
+    if (translated && translated !== key) return translated
+  }
+  return fallback
+}
+
+export function getTransactionTypeTagType(type: string): TransactionTypeOption['tagType'] {
+  return (
+    getTransactionTypeOption(type)?.tagType ?? EXTRA_TRANSACTION_TYPE_META[type]?.tagType ?? 'info'
+  )
 }
 
 export function isTradingType(t: string): boolean {
