@@ -28,6 +28,7 @@
 #include "services/ai_service.h"
 #include "services/market/market_scheduler.h"
 
+#include <ctype.h>
 #include <curl/curl.h>
 #include <errno.h>
 #include <stdarg.h>
@@ -145,6 +146,29 @@ minefolio_healthz_handler(csilk_ctx_t* c)
         }
     }
     csilk_json(c, CSILK_STATUS_OK, root);
+}
+
+int
+minefolio_server_parse_port(const char* raw, int default_port, int* out_port)
+{
+    if (!out_port || default_port < 1 || default_port > 65535) {
+        return -1;
+    }
+    if (!raw || !raw[0]) {
+        *out_port = default_port;
+        return 0;
+    }
+    if (!isdigit((unsigned char)raw[0])) {
+        return -1;
+    }
+    errno = 0;
+    char* end = NULL;
+    long  val = strtol(raw, &end, 10);
+    if (errno != 0 || end == raw || *end != '\0' || val < 1 || val > 65535) {
+        return -1;
+    }
+    *out_port = (int)val;
+    return 0;
 }
 
 unsigned int

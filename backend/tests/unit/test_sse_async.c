@@ -240,6 +240,33 @@ test_server_read_timeout_resolution(void)
     printf("[PASS] test_server_read_timeout_resolution\n");
 }
 
+static void
+test_server_port_parsing(void)
+{
+    int port = 1234;
+    assert(minefolio_server_parse_port(NULL, 8080, &port) == 0 && port == 8080);
+    port = 1234;
+    assert(minefolio_server_parse_port("", 8080, &port) == 0 && port == 8080);
+    assert(minefolio_server_parse_port("1", 8080, &port) == 0 && port == 1);
+    assert(minefolio_server_parse_port("8080", 8080, &port) == 0 && port == 8080);
+    assert(minefolio_server_parse_port("65535", 8080, &port) == 0 && port == 65535);
+
+    port = 4321;
+    assert(minefolio_server_parse_port("0", 8080, &port) == -1 && port == 4321);
+    assert(minefolio_server_parse_port("-1", 8080, &port) == -1 && port == 4321);
+    assert(minefolio_server_parse_port("65536", 8080, &port) == -1 && port == 4321);
+    assert(minefolio_server_parse_port("99999999999999999999", 8080, &port) == -1 && port == 4321);
+    assert(minefolio_server_parse_port("abc", 8080, &port) == -1 && port == 4321);
+    assert(minefolio_server_parse_port("8080abc", 8080, &port) == -1 && port == 4321);
+    assert(minefolio_server_parse_port(" 8080", 8080, &port) == -1 && port == 4321);
+    assert(minefolio_server_parse_port("+8080", 8080, &port) == -1 && port == 4321);
+
+    assert(minefolio_server_parse_port("8080", 8080, NULL) == -1);
+    assert(minefolio_server_parse_port("8080", 0, &port) == -1);
+    assert(minefolio_server_parse_port("8080", 70000, &port) == -1);
+    printf("[PASS] test_server_port_parsing\n");
+}
+
 int
 main(void)
 {
@@ -248,6 +275,7 @@ main(void)
     test_server_bootstrap_scheduler_start_failure_rollbacks();
     test_end_noop_when_unbound_and_stopping();
     test_server_read_timeout_resolution();
+    test_server_port_parsing();
     printf("All sse_async & server_bootstrap tests passed!\n");
     return 0;
 }

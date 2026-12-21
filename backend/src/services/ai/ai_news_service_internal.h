@@ -6,7 +6,7 @@
 extern "C" {
 #endif
 
-/* 后台 worker 参数（堆分配，detached 线程使用） */
+/* 后台 worker 参数（堆分配，供可复用 joinable 槽位线程使用） */
 typedef struct {
     csilk_db_pool_t* pool;
     int64_t          user_id;
@@ -24,6 +24,7 @@ csilk_json_t* ai_news_get_or_create_digest_for_user(csilk_db_pool_t* pool,
 void        ai_news_build_summary(const char* markdown, char* out, size_t cap);
 int         ai_news_worker_try_acquire(int64_t user_id, int64_t ledger_id);
 void        ai_news_worker_release(int64_t user_id, int64_t ledger_id);
+bool        ai_news_worker_submit(news_worker_arg_t* arg);
 int         ai_news_execute_analysis(csilk_db_pool_t* pool,
                                      int64_t          user_id,
                                      int64_t          ledger_id,
