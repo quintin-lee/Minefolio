@@ -112,6 +112,8 @@ jobs:
             backend/build/minefolio
             backend/build/delete-user
             backend/build/reset-password
+            backend/build/test_ai_batch_confirmation
+            backend/build/test_ai_policy
             backend/build/config/
             backend/build/sql/
             backend/build/share/
@@ -154,7 +156,11 @@ jobs:
           path: backend/build
 
       - name: Mark backend binaries executable
-        run: chmod +x backend/build/minefolio backend/build/delete-user backend/build/reset-password
+        # Integration suites invoke CTest tool binaries (draft-token signer,
+        # policy-suite probe) alongside the release runtime bundle.
+        run: |
+          chmod +x backend/build/minefolio backend/build/delete-user backend/build/reset-password
+          chmod +x backend/build/test_ai_batch_confirmation backend/build/test_ai_policy
 
       - name: Install runtime dependencies
         uses: ./.github/actions/setup-backend-deps
@@ -237,7 +243,10 @@ jobs:
           path: backend/build
 
       - name: Mark backend binaries executable
-        run: chmod +x backend/build/minefolio backend/build/delete-user backend/build/reset-password
+        # See SQLite job: integration suites need the CTest tool binaries too.
+        run: |
+          chmod +x backend/build/minefolio backend/build/delete-user backend/build/reset-password
+          chmod +x backend/build/test_ai_batch_confirmation backend/build/test_ai_policy
 
       - name: Install runtime dependencies
         uses: ./.github/actions/setup-backend-deps
