@@ -133,6 +133,8 @@ add_domain_unit_test(test_domain_category tests/unit/test_domain_category.c)
 add_domain_unit_test(test_domain_ledger tests/unit/test_domain_ledger.c)
 add_domain_unit_test(test_domain_dca tests/unit/test_domain_dca.c)
 add_domain_unit_test(test_domain_insight tests/unit/test_domain_insight.c)
+add_domain_unit_test(test_domain_budget tests/unit/test_domain_budget.c m)
+add_domain_unit_test(test_domain_file tests/unit/test_domain_file.c)
 add_domain_unit_test(test_domain_holding_import tests/unit/test_domain_holding_import.c)
 
 add_cmocka_test(test_cmocka_smoke tests/unit/test_cmocka_smoke.c)
@@ -311,6 +313,12 @@ add_dependencies(test_tx_transfer_usecases copy_assets)
 
 add_minefolio_unit_test(test_core_repositories tests/unit/test_core_repositories.c test_db_setup)
 add_dependencies(test_core_repositories copy_assets)
+
+add_minefolio_unit_test(test_tx_tag_repo tests/unit/test_tx_tag_repo.c test_db_setup)
+add_dependencies(test_tx_tag_repo copy_assets)
+
+add_minefolio_unit_test(test_file_repo tests/unit/test_file_repo.c test_db_setup)
+add_dependencies(test_file_repo copy_assets)
 
 add_minefolio_unit_test(test_recurring_repo tests/unit/test_recurring_repo.c test_db_setup)
 add_dependencies(test_recurring_repo copy_assets)
