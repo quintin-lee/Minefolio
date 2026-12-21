@@ -80,19 +80,23 @@ Prefer the lowest layer that proves the behavior. Add an integration test only w
 
 ## Repo-Wide Contract Gates
 
-`scripts/verify.sh` enforces a `CONTRACT_GATES` list in **both** `--staged` and `--all`. These are sub-second, python3-only checks over invariants that no amount of local testing re-derives, so they must never be CI-only — a gate that cannot fail locally is exactly how CI ends up catching what the pre-commit check should have:
+`scripts/verify.sh` enforces a `CONTRACT_GATES` list in **both** `--staged` and `--all` (`./scripts/verify.sh --print-gates` is the canonical source of truth). These are sub-second, python3-only checks over invariants that no amount of local testing re-derives, so they must never be CI-only — a gate that cannot fail locally is exactly how CI ends up catching what the pre-commit check should have:
 
 | Gate | Guards |
 |---|---|
 | `check_db_contract.sh` | DB JSON contract |
+| `check_layering_contract.sh` | backend unidirectional layering & `#pragma once` header guard |
 | `check_migration_versions.sh` | migration version contract |
 | `check_test_manifest.sh` | integration suite list ⇄ CI parity |
 | `check_flaky_registry.sh` | flaky entries well-formed, not expired |
 | `check_e2e_manifest.sh` | every Playwright spec owned by a CI-executed project |
+| `check_e2e_route_coverage.sh` | primary desktop routes covered by fullstack E2E |
 | `check_line_limits.sh` | `< 800` line ratchet (baseline files may shrink, never grow) |
-| `check_verify_ci_parity.sh` | this table ⇄ CI preflight (see below) |
+| `check_i18n_hardcoded_cn.sh` | incremental ratchet against hardcoded CJK strings in Vue views/components |
+| `check_openapi_contract.sh` | OpenAPI 3.1.0 spec validity, route coverage & generated types sync |
+| `check_verify_ci_parity.sh` | `CONTRACT_GATES` ⇄ CI preflight parity |
 
-**Adding a gate**: append it to `CONTRACT_GATES` in `scripts/verify.sh` **and** add a step to the CI `preflight` job, then run `./scripts/check_verify_ci_parity.sh`. The parity guard fails when a gate is enforced on only one side — either it cannot fail locally, or CI does not enforce it at all. `--self-test` proves the guard rejects a drifted `verify.sh`.
+**Adding a gate**: before adding a new `check_*.sh` script, first evaluate whether the check can be folded into an existing gate (to avoid bloating the 11-script `CONTRACT_GATES` / CI `preflight` mirror). Only add a standalone script for a genuinely distinct domain, then register it in `CONTRACT_GATES` in `scripts/verify.sh` **and** add a step to the CI `preflight` job, and run `./scripts/check_verify_ci_parity.sh`. The parity guard fails when a gate is enforced on only one side — either it cannot fail locally, or CI does not enforce it at all. `--self-test` proves the guard rejects a drifted `verify.sh`.
 
 Note that line limits are enforced by `check_line_limits.sh` (ratchet baseline), not by an inline `< 800` threshold: the inline version flagged all 52 legacy baseline files and made `verify.sh --all` fail unconditionally.
 

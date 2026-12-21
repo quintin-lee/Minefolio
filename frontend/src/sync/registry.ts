@@ -23,29 +23,51 @@ export const DEFAULT_SYNC_TABLE_PATHS: Readonly<Record<string, string>> = {
   'daily-expenses': 'daily_expenses',
 }
 
-type DynamicApi = Record<string, ((...args: unknown[]) => Promise<unknown>) | undefined>
+type SyncGetMethod = 'get' | 'detail'
+type SyncGetFn = (id: number, config?: SyncRequestConfig) => Promise<unknown>
+
+interface SyncableCrudApi<TCreate, TUpdate, TListParams> {
+  create(data: TCreate, config?: SyncRequestConfig): Promise<unknown>
+  update(id: number, data: TUpdate, config?: SyncRequestConfig): Promise<unknown>
+  delete(id: number, config?: SyncRequestConfig): Promise<unknown>
+  list(params?: TListParams, config?: SyncRequestConfig): Promise<unknown>
+}
 
 /**
- * 将各域 API 对象动态适配为 SyncApi 契约，并保持调用参数个数不变
+ * 将各域 API 对象适配为 SyncApi 契约，并保持调用参数个数不变
  * （避免为省略的 config 传入多余的 undefined，兼容严格参数断言）。
  */
-function adaptSyncApi(api: object, getMethod?: 'get' | 'detail'): SyncApi {
-  const target = api as DynamicApi
+function adaptSyncApi<TCreate, TUpdate, TListParams, K extends SyncGetMethod>(
+  api: SyncableCrudApi<TCreate, TUpdate, TListParams> & Record<K, SyncGetFn>,
+  getMethod: K,
+): SyncApi
+function adaptSyncApi<TCreate, TUpdate, TListParams>(
+  api: SyncableCrudApi<TCreate, TUpdate, TListParams>,
+): SyncApi
+function adaptSyncApi<TCreate, TUpdate, TListParams, K extends SyncGetMethod>(
+  api: SyncableCrudApi<TCreate, TUpdate, TListParams> & Partial<Record<SyncGetMethod, SyncGetFn>>,
+  getMethod?: K,
+): SyncApi {
   const adapted: SyncApi = {
-    create: (payload: Record<string, unknown>, config?: SyncRequestConfig) =>
-      config ? target.create!(payload, config) : target.create!(payload),
-    update: (id: number, payload: Record<string, unknown>, config?: SyncRequestConfig) =>
-      config ? target.update!(id, payload, config) : target.update!(id, payload),
-    delete: (id: number, config?: SyncRequestConfig) =>
-      config ? target.delete!(id, config) : target.delete!(id),
-    list: (params?: Record<string, unknown>, config?: SyncRequestConfig) =>
-      config ? target.list!(params, config) : target.list!(params),
+    create: (payload, config) =>
+      config
+        ? api.create(payload as unknown as TCreate, config)
+        : api.create(payload as unknown as TCreate),
+    update: (id, payload, config) =>
+      config
+        ? api.update(id, payload as unknown as TUpdate, config)
+        : api.update(id, payload as unknown as TUpdate),
+    delete: (id, config) => (config ? api.delete(id, config) : api.delete(id)),
+    list: (params, config) =>
+      config
+        ? api.list(params as unknown as TListParams | undefined, config)
+        : api.list(params as unknown as TListParams | undefined),
   }
   if (getMethod) {
-    adapted.get = (id: number, config?: SyncRequestConfig) => {
-      const fn = target[getMethod]
+    adapted.get = (id, config) => {
+      const fn = api[getMethod]
       if (typeof fn !== 'function') return Promise.resolve(undefined)
-      return config ? fn(id, config) : fn(id)
+      return config ? fn.call(api, id, config) : fn.call(api, id)
     }
   }
   return adapted

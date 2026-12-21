@@ -18,7 +18,7 @@ Only read the guide matching the area you are modifying:
 ## Build, Test & Verify
 
 - **Fast verification (preferred)**: `./scripts/verify.sh` (staged fast checks: whitespace, repo-wide contract gates, lint/format/typecheck/unit tests for the touched area) · `./scripts/verify.sh --all` (full suite: isolated build/CTest + backend coverage gate + canonical integration suites + mobile/fullstack E2E).
-- **Contract gates run in both modes**: `scripts/verify.sh` enforces `CONTRACT_GATES` in `--staged` and `--all` (DB/migration contracts, integration + E2E manifests, flaky registry, `<800`-line ratchet, local/CI gate parity). A gate that exists only in CI cannot fail locally. When adding a gate, update `CONTRACT_GATES` **and** the CI `preflight` job, then run `./scripts/check_verify_ci_parity.sh` — it fails on one-sided gates.
+- **Contract gates run in both modes**: `scripts/verify.sh` enforces `CONTRACT_GATES` in `--staged` and `--all` (DB/migration contracts, integration + E2E manifests, flaky registry, `<800`-line ratchet, local/CI gate parity). A gate that exists only in CI cannot fail locally. Before introducing a new `scripts/check_*.sh` script, first check whether the invariant can be merged into an existing gate to prevent gate sprawl across `CONTRACT_GATES` and CI `preflight`. When adding a standalone gate, update `CONTRACT_GATES` **and** the CI `preflight` job, then run `./scripts/check_verify_ci_parity.sh` — it fails on one-sided gates.
 - **Backend build**: always out-of-source in `backend/build/` with `-G "Unix Makefiles"` (never Ninja — stale-dependency bugs; never in-source `cmake .`).
 - **Mandatory local memory isolation**: never run bare `cmake --build --parallel` or bare `ctest` locally. Always wrap with `run_isolated.sh` (cgroups v2 + ASan RSS cap; `-j 4` max if cgroups v2 unavailable):
   ```bash
@@ -40,5 +40,5 @@ Only read the guide matching the area you are modifying:
 
 ## Long-Term Architectural Constraints
 
-- **Market/FX single-instance only**: `exchange_rate_service.c` caches `g_rates[]` in process memory; multi-replica deployment causes valuation drift.
+- **Market/FX single-instance only**: both `exchange_rate_service.c` (`g_rates[]`) and `quote_indices.c` (`g_indices_cache`) cache state in process memory without cross-instance coordination; multi-replica deployment causes valuation and index-quote drift (currently enforced by deployment discipline rather than code-level guards).
 - **Offline sync idempotency boundary**: `transactions`, `daily_expenses`, `accounts`, `assets`, `categories`, and `tags` offline creates all generate and persist a per-queue-item UUID `Idempotency-Key` (`sync:<table>:<uuid>`) from the initial online attempt through `SyncEngine.pushLocal()` retries and enforce server-side idempotency deduplication on `create`.
