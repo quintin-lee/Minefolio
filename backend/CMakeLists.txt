@@ -56,10 +56,11 @@ if(MINEFOLIO_TSAN)
     add_link_options(-fsanitize=thread)
 endif()
 
-# Minefolio sources (recursive glob for all subdirectories)
-file(GLOB_RECURSE SOURCES "src/*.c")
-set(LIB_SOURCES ${SOURCES})
-list(FILTER LIB_SOURCES EXCLUDE REGEX "src/main.c$")
+# Pure-C financial core + domain rules (zero csilk / DB / HTTP dependencies)
+file(GLOB_RECURSE DOMAIN_SOURCES CONFIGURE_DEPENDS
+    "src/core/financial/*.c"
+    "src/domain/*.c"
+)
 
 # decimal.c / decimal_parse.c 在原生 __int128 后端下豁免 -Wpedantic；
 # 便携回退目标（MINEFOLIO_DECIMAL_PORTABLE_STRICT）不豁免，强制走严格 -Wpedantic -Werror
@@ -69,6 +70,23 @@ set_source_files_properties(
     PROPERTIES COMPILE_OPTIONS
         "$<$<AND:$<C_COMPILER_ID:GNU,Clang>,$<NOT:$<BOOL:$<TARGET_PROPERTY:MINEFOLIO_DECIMAL_PORTABLE_STRICT>>>>:-Wno-pedantic>"
 )
+
+add_library(minefolio_domain STATIC ${DOMAIN_SOURCES})
+target_include_directories(minefolio_domain PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+target_compile_definitions(minefolio_domain PUBLIC _GNU_SOURCE)
+target_compile_options(minefolio_domain PRIVATE
+    -Wall -Wextra -Wpedantic -Wno-unused-parameter
+    -fstack-protector-strong -Wformat -Wformat-security
+    $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=2>
+)
+target_link_libraries(minefolio_domain PUBLIC OpenSSL::Crypto m)
+
+# Minefolio application / infrastructure / interface sources
+file(GLOB_RECURSE SOURCES CONFIGURE_DEPENDS "src/*.c")
+set(LIB_SOURCES ${SOURCES})
+list(FILTER LIB_SOURCES EXCLUDE REGEX "src/(main\\.c$|core/financial/|domain/)")
 
 add_library(minefolio_core STATIC ${LIB_SOURCES})
 target_include_directories(minefolio_core PUBLIC
@@ -90,6 +108,7 @@ target_compile_options(minefolio_core PRIVATE
     $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=2>
 )
 target_link_libraries(minefolio_core PUBLIC
+    minefolio_domain
     csilk
     csilk_ai::ai
     csilk_workflow::core

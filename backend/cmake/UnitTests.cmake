@@ -3,20 +3,6 @@
 # ==========================================
 enable_testing()
 
-set(FINANCIAL_CORE_SOURCES
-    src/core/financial/currency.c
-    src/core/financial/decimal.c
-    src/core/financial/decimal_parse.c
-    src/core/financial/money.c
-    src/core/financial/quantity.c
-    src/core/financial/price.c
-    src/core/financial/rate.c
-    src/core/financial/percentage.c
-    src/core/financial/analytics.c
-    src/core/financial/amortization.c
-    src/core/financial/rebalance.c
-)
-
 # Shared helper: applies base schema + all dialect migrations to a fresh test DB.
 add_library(test_db_setup STATIC tests/util/test_db_setup.c)
 target_include_directories(test_db_setup PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/tests/util)
@@ -33,11 +19,10 @@ function(add_financial_unit_test test_target test_source)
     add_minefolio_unit_test(${test_target} ${test_source} ${ARGN})
 endfunction()
 
-function(add_domain_unit_test test_target)
-    add_executable(${test_target} ${ARGN})
-    target_include_directories(${test_target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+function(add_domain_unit_test test_target test_source)
+    add_executable(${test_target} ${test_source})
     target_compile_options(${test_target} PRIVATE -UNDEBUG)
-    target_link_libraries(${test_target} PRIVATE m)
+    target_link_libraries(${test_target} PRIVATE minefolio_domain ${ARGN})
     add_test(NAME ${test_target} COMMAND ${test_target})
 endfunction()
 
@@ -126,30 +111,29 @@ add_minefolio_unit_test(test_ai_config_provider tests/unit/test_ai_config_provid
 add_minefolio_unit_test(test_secret_provider tests/unit/test_secret_provider.c)
 add_minefolio_unit_test(test_legacy_bcrypt_compat tests/unit/test_legacy_bcrypt_compat.c)
 
-# Pure domain unit tests
-add_domain_unit_test(test_domain_transaction tests/unit/test_domain_transaction.c ${FINANCIAL_CORE_SOURCES} src/domain/transaction/rules.c)
-add_domain_unit_test(test_domain_asset tests/unit/test_domain_asset.c ${FINANCIAL_CORE_SOURCES} src/domain/asset/rules.c)
-add_domain_unit_test(test_domain_portfolio tests/unit/test_domain_portfolio.c ${FINANCIAL_CORE_SOURCES} src/domain/portfolio/portfolio.c src/domain/portfolio/fx_table.c src/domain/portfolio/rules.c src/domain/asset/cost_basis.c src/domain/asset/pnl.c)
-add_domain_unit_test(test_domain_cashflow tests/unit/test_domain_cashflow.c ${FINANCIAL_CORE_SOURCES} src/domain/cashflow/rules.c)
-add_domain_unit_test(test_domain_recurring tests/unit/test_domain_recurring.c ${FINANCIAL_CORE_SOURCES} src/domain/recurring/rules.c)
-add_domain_unit_test(test_domain_market tests/unit/test_domain_market.c ${FINANCIAL_CORE_SOURCES} src/domain/market/rules.c)
-add_domain_unit_test(test_domain_auth tests/unit/test_domain_auth.c src/domain/auth/rules.c)
-target_link_libraries(test_domain_auth PRIVATE OpenSSL::Crypto)
-add_domain_unit_test(test_domain_ai tests/unit/test_domain_ai.c src/domain/ai/rules.c)
-add_domain_unit_test(test_domain_mcp tests/unit/test_domain_mcp.c src/domain/mcp/rules.c)
-add_domain_unit_test(test_domain_skill tests/unit/test_domain_skill.c src/domain/skill/rules.c)
-add_domain_unit_test(test_domain_cost_basis tests/unit/test_domain_cost_basis.c src/domain/asset/cost_basis.c ${FINANCIAL_CORE_SOURCES})
-add_domain_unit_test(test_domain_pnl tests/unit/test_domain_pnl.c src/domain/asset/pnl.c ${FINANCIAL_CORE_SOURCES})
-add_domain_unit_test(test_domain_performance tests/unit/test_domain_performance.c src/domain/asset/performance.c ${FINANCIAL_CORE_SOURCES})
-add_domain_unit_test(test_domain_position tests/unit/test_domain_position.c src/domain/asset/position.c src/domain/asset/cost_basis.c src/domain/asset/pnl.c ${FINANCIAL_CORE_SOURCES})
-add_domain_unit_test(test_domain_multi_currency tests/unit/test_domain_multi_currency.c src/domain/portfolio/fx_table.c ${FINANCIAL_CORE_SOURCES})
-add_domain_unit_test(test_domain_account tests/unit/test_domain_account.c src/domain/account/rules.c)
-add_domain_unit_test(test_domain_tag tests/unit/test_domain_tag.c src/domain/tag/rules.c)
-add_domain_unit_test(test_domain_category tests/unit/test_domain_category.c src/domain/category/rules.c)
-add_domain_unit_test(test_domain_ledger tests/unit/test_domain_ledger.c src/domain/ledger/rules.c)
-add_domain_unit_test(test_domain_dca tests/unit/test_domain_dca.c src/domain/dca/rules.c)
-add_domain_unit_test(test_domain_insight tests/unit/test_domain_insight.c src/domain/insight/rules.c)
-add_domain_unit_test(test_domain_holding_import tests/unit/test_domain_holding_import.c ${FINANCIAL_CORE_SOURCES} src/domain/holding_import/rules.c)
+# Pure domain unit tests (linked against pure-C minefolio_domain)
+add_domain_unit_test(test_domain_transaction tests/unit/test_domain_transaction.c)
+add_domain_unit_test(test_domain_asset tests/unit/test_domain_asset.c)
+add_domain_unit_test(test_domain_portfolio tests/unit/test_domain_portfolio.c)
+add_domain_unit_test(test_domain_cashflow tests/unit/test_domain_cashflow.c)
+add_domain_unit_test(test_domain_recurring tests/unit/test_domain_recurring.c)
+add_domain_unit_test(test_domain_market tests/unit/test_domain_market.c)
+add_domain_unit_test(test_domain_auth tests/unit/test_domain_auth.c)
+add_domain_unit_test(test_domain_ai tests/unit/test_domain_ai.c)
+add_domain_unit_test(test_domain_mcp tests/unit/test_domain_mcp.c)
+add_domain_unit_test(test_domain_skill tests/unit/test_domain_skill.c)
+add_domain_unit_test(test_domain_cost_basis tests/unit/test_domain_cost_basis.c)
+add_domain_unit_test(test_domain_pnl tests/unit/test_domain_pnl.c)
+add_domain_unit_test(test_domain_performance tests/unit/test_domain_performance.c)
+add_domain_unit_test(test_domain_position tests/unit/test_domain_position.c)
+add_domain_unit_test(test_domain_multi_currency tests/unit/test_domain_multi_currency.c)
+add_domain_unit_test(test_domain_account tests/unit/test_domain_account.c)
+add_domain_unit_test(test_domain_tag tests/unit/test_domain_tag.c)
+add_domain_unit_test(test_domain_category tests/unit/test_domain_category.c)
+add_domain_unit_test(test_domain_ledger tests/unit/test_domain_ledger.c)
+add_domain_unit_test(test_domain_dca tests/unit/test_domain_dca.c)
+add_domain_unit_test(test_domain_insight tests/unit/test_domain_insight.c)
+add_domain_unit_test(test_domain_holding_import tests/unit/test_domain_holding_import.c)
 
 add_cmocka_test(test_cmocka_smoke tests/unit/test_cmocka_smoke.c)
 
