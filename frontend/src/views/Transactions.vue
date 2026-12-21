@@ -340,6 +340,7 @@
       :transaction-types="transactionTypes"
       :currency-options="currencyOptions"
       :category-tree="categoryTree"
+      :asset-categories="assetCategories"
       :quantity-unit="quantityUnit"
       :selectable-target-assets="selectableTargetAssets"
       :selectable-linked-assets="selectableLinkedAssets"
@@ -408,6 +409,7 @@ const {
   form,
   rules,
   categoryTree,
+  assetCategories,
   monthlyTotalVolume,
   monthlyInflows,
   monthlyOutflows,

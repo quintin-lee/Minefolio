@@ -12,30 +12,47 @@
     </div>
     <el-form label-position="top" class="sheet-form">
       <el-form-item :label="t('viewsMobileCore.mobileComponents.transactionSheet.assetLabel')">
-        <el-select
-          v-model="form.asset_id"
+        <el-cascader
+          :model-value="form.asset_id"
+          :options="targetAssetCascaderOptions as unknown as CascaderOption[]"
+          :props="{
+            emitPath: false,
+            value: 'value',
+            label: 'label',
+            children: 'children',
+            disabled: 'disabled',
+          }"
           filterable
+          clearable
+          separator=" / "
           :placeholder="t('viewsMobileCore.mobileComponents.transactionSheet.assetPlaceholder')"
           style="width: 100%"
-        >
-          <el-option v-for="a in assets" :key="a.id" :label="a.name" :value="Number(a.id)" />
-        </el-select>
+          @update:model-value="form.asset_id = normalizeAssetId($event)"
+        />
       </el-form-item>
       <el-form-item
         v-if="!isCorporateActionType(form.transaction_type)"
         :label="t('viewsMobileCore.mobileComponents.transactionSheet.linkedAssetLabel')"
       >
-        <el-select
-          v-model="form.linked_asset_id"
+        <el-cascader
+          :model-value="form.linked_asset_id"
+          :options="linkedAssetCascaderOptions as unknown as CascaderOption[]"
+          :props="{
+            emitPath: false,
+            value: 'value',
+            label: 'label',
+            children: 'children',
+            disabled: 'disabled',
+          }"
           filterable
           clearable
+          separator=" / "
           :placeholder="
             t('viewsMobileCore.mobileComponents.transactionSheet.linkedAssetPlaceholder')
           "
           style="width: 100%"
-        >
-          <el-option v-for="a in assets" :key="a.id" :label="a.name" :value="Number(a.id)" />
-        </el-select>
+          @update:model-value="form.linked_asset_id = normalizeAssetId($event)"
+        />
       </el-form-item>
       <el-alert
         v-if="overdraftPreview?.willOverdraft"
@@ -181,11 +198,13 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import { getActivePinia } from 'pinia'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, type CascaderOption } from 'element-plus'
 import { useI18n } from '@/composables/useI18n'
 import { useMarketStore } from '@/stores/market'
+import { maskAmountText } from '@/stores/display-settings'
 import { offlineApi } from '@/utils/offline-http'
 import { extractErrorMessage } from '@/utils/error-i18n'
+import { buildAssetCascaderOptions, formatAssetLeafBase } from '@/utils/asset-cascader'
 import { isOpeningPriceDeviation } from '@/utils/daily-pnl-display'
 import { computeBuyOverdraftPreview } from '@/utils/transaction-overdraft'
 import { formatCurrency, localNow, normalizeDateTime } from '@/utils/format'
@@ -213,6 +232,41 @@ const saving = ref(false)
 const typeOptions = computed(() =>
   TRANSACTION_TYPES.map(({ value }) => ({ value, label: t(`transactions.types.${value}`) })),
 )
+
+const assetCategoryList = computed(() => {
+  const assetCats = props.categories.filter(
+    (c) => c.type === 'asset' || (!c.type && Boolean(c.asset_type)),
+  )
+  return assetCats.length > 0 ? assetCats : props.categories
+})
+
+function formatMobileAssetLeaf(a: Asset): string {
+  const valText = maskAmountText(formatCurrency(Number(a.current_value || 0), a.currency))
+  return `${formatAssetLeafBase(a)} (${valText})`
+}
+
+const targetAssetCascaderOptions = computed(() =>
+  buildAssetCascaderOptions({
+    assets: props.assets,
+    categories: assetCategoryList.value,
+    formatAssetLabel: formatMobileAssetLeaf,
+  }),
+)
+
+const linkedAssetCascaderOptions = computed(() =>
+  buildAssetCascaderOptions({
+    assets: props.assets,
+    categories: assetCategoryList.value,
+    isAssetDisabled: (a) => Number(a.id) === Number(form.asset_id),
+    formatAssetLabel: formatMobileAssetLeaf,
+  }),
+)
+
+function normalizeAssetId(val: unknown): number | null {
+  if (val == null || val === '') return null
+  const n = Number(val)
+  return Number.isFinite(n) ? n : null
+}
 
 const quantityFieldLabel = computed(() => {
   if (form.transaction_type === 'split')

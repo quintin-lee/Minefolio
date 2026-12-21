@@ -43,6 +43,7 @@ const stubs = {
   'el-input': modelStub,
   'el-input-number': modelStub,
   'el-select': selectStub,
+  'el-cascader': selectStub,
   'el-option': { template: '<div><slot /></div>' },
   'el-date-picker': modelStub,
   'el-radio-group': selectStub,

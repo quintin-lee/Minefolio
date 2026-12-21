@@ -103,6 +103,7 @@ const sheetStubs = {
   'el-form': { template: `<form><slot /></form>` },
   'el-form-item': { template: `<div><slot /></div>` },
   'el-select': { template: `<select><slot /></select>` },
+  'el-cascader': { template: `<input />` },
   'el-option': { template: `<option />` },
   'el-input-number': { template: `<input />` },
   'el-input': { template: `<input />` },

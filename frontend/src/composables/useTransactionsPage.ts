@@ -151,6 +151,7 @@ export function useTransactionsPage(options: {
   }
 
   const categoryTree = computed(() => prepareCategoryTree(allCategories.value, 'all'))
+  const assetCategories = computed(() => categoryStore.assetCategories)
   const currentMonthPrefix = computed(() => localThisMonth())
   const monthlyTotalVolume = computed(() => monthlyStats.value.total_volume)
   const monthlyInflows = computed(() => monthlyStats.value.inflows)
@@ -733,6 +734,7 @@ export function useTransactionsPage(options: {
     form,
     rules,
     categoryTree,
+    assetCategories,
     monthlyTotalVolume,
     monthlyInflows,
     monthlyOutflows,

@@ -221,27 +221,27 @@
               :label="isInvestmentPositionType(form.transaction_type) ? '投资标的资产' : '资产账户'"
               prop="asset_id"
             >
-              <el-select
+              <el-cascader
                 :model-value="form.asset_id"
+                :options="targetAssetCascaderOptions as unknown as CascaderOption[]"
+                :props="{
+                  emitPath: false,
+                  value: 'value',
+                  label: 'label',
+                  children: 'children',
+                  disabled: 'disabled',
+                }"
                 :placeholder="
                   isInvestmentPositionType(form.transaction_type)
-                    ? '选择投资标的（股票/基金/债券/加密货币）'
-                    : '选择资产账户'
+                    ? '选择投资标的（账户 / 分类 / 资产）'
+                    : '选择资产账户（账户 / 分类 / 资产）'
                 "
                 style="width: 100%"
                 filterable
+                clearable
+                separator=" / "
                 @update:model-value="onAssetSelect"
-              >
-                <el-option
-                  v-for="a in selectableTargetAssets"
-                  :key="a.id"
-                  :disabled="
-                    form.transaction_type === 'sell' && !editingId && Number(a.quantity || 0) <= 0
-                  "
-                  :label="targetAssetOptionLabel(a)"
-                  :value="a.id"
-                />
-              </el-select>
+              />
             </el-form-item>
           </el-col>
           <el-col :xs="24" :sm="10">
@@ -261,22 +261,23 @@
         <el-row v-if="!isCorporateActionType(form.transaction_type)" :gutter="16">
           <el-col :span="24">
             <el-form-item :label="linkedAccountLabel" prop="linked_asset_id">
-              <el-select
+              <el-cascader
                 :model-value="form.linked_asset_id"
+                :options="linkedAssetCascaderOptions as unknown as CascaderOption[]"
+                :props="{
+                  emitPath: false,
+                  value: 'value',
+                  label: 'label',
+                  children: 'children',
+                  disabled: 'disabled',
+                }"
                 placeholder="选择资金账户（可选）"
                 clearable
                 style="width: 100%"
                 filterable
-                @update:model-value="emit('update-field', 'linked_asset_id', $event ?? null)"
-              >
-                <el-option
-                  v-for="a in selectableLinkedAssets"
-                  :key="a.id"
-                  :disabled="a.id === form.asset_id"
-                  :label="`${assetLabel(a)} (${maskAmountText(formatCurrency(a.current_value, a.currency))})`"
-                  :value="a.id"
-                />
-              </el-select>
+                separator=" / "
+                @update:model-value="onLinkedAssetSelect"
+              />
               <div
                 v-if="form.transaction_type === 'buy' && form.is_opening"
                 class="opening-sub-hint"
@@ -399,7 +400,8 @@
 import { computed, ref } from 'vue'
 import { getActivePinia } from 'pinia'
 import type { CascaderOption, FormInstance, FormRules } from 'element-plus'
-import { assetLabel, formatCurrency } from '@/utils/format'
+import { formatCurrency } from '@/utils/format'
+import { buildAssetCascaderOptions, formatAssetLeafBase } from '@/utils/asset-cascader'
 import { isOpeningPriceDeviation } from '@/utils/daily-pnl-display'
 import { computeBuyOverdraftPreview } from '@/utils/transaction-overdraft'
 import { isCorporateActionType, isInvestmentPositionType } from '@/utils/transaction-types'
@@ -407,7 +409,7 @@ import { maskAmountText } from '@/stores/display-settings'
 import { useMarketStore } from '@/stores/market'
 import type { TransactionFormState } from '@/composables/useTransactionsPage'
 import type { CategoryCascaderNode } from '@/utils/category-tree'
-import type { Asset, Transaction } from '@/types'
+import type { Asset, Category, Transaction } from '@/types'
 
 const props = defineProps<{
   visible: boolean
@@ -420,6 +422,7 @@ const props = defineProps<{
   transactionTypes: { value: Transaction['transaction_type']; label: string }[]
   currencyOptions: string[]
   categoryTree: CategoryCascaderNode[]
+  assetCategories?: Category[]
   quantityUnit: string
   selectableTargetAssets: Asset[]
   selectableLinkedAssets: Asset[]
@@ -457,6 +460,38 @@ const selectedLinkedAsset = computed(
   () => props.selectableLinkedAssets.find((a) => a.id === props.form.linked_asset_id) ?? null,
 )
 
+const targetAssetCascaderOptions = computed(() =>
+  buildAssetCascaderOptions({
+    assets: props.selectableTargetAssets,
+    categories: props.assetCategories,
+    isAssetDisabled: (a) =>
+      props.form.transaction_type === 'sell' && !props.editingId && Number(a.quantity || 0) <= 0,
+    formatAssetLabel: (a) => {
+      const valText = maskAmountText(formatCurrency(a.current_value, a.currency))
+      const base = formatAssetLeafBase(a)
+      if (isInvestmentPositionType(props.form.transaction_type)) {
+        const qty = Number(a.quantity || 0)
+        const suffix =
+          props.form.transaction_type === 'sell' && !props.editingId && qty <= 0
+            ? '无持仓'
+            : `持仓 ${maskAmountText(String(qty))}`
+        return `${base} (${suffix}, ${valText})`
+      }
+      return `${base} (${valText})`
+    },
+  }),
+)
+
+const linkedAssetCascaderOptions = computed(() =>
+  buildAssetCascaderOptions({
+    assets: props.selectableLinkedAssets,
+    categories: props.assetCategories,
+    isAssetDisabled: (a) => a.id === props.form.asset_id,
+    formatAssetLabel: (a) =>
+      `${formatAssetLeafBase(a)} (${maskAmountText(formatCurrency(a.current_value, a.currency))})`,
+  }),
+)
+
 const overdraftPreview = computed(() =>
   computeBuyOverdraftPreview({
     transactionType: props.form.transaction_type,
@@ -484,9 +519,20 @@ function onQtyUpdate(val: number | undefined) {
   emit('calculate-amount')
 }
 
-function onAssetSelect(val: number | null) {
-  emit('update-field', 'asset_id', val)
-  emit('asset-change', val)
+function normalizeAssetId(val: unknown): number | null {
+  if (val == null || val === '') return null
+  const n = Number(val)
+  return Number.isFinite(n) ? n : null
+}
+
+function onAssetSelect(val: unknown) {
+  const id = normalizeAssetId(val)
+  emit('update-field', 'asset_id', id)
+  emit('asset-change', id)
+}
+
+function onLinkedAssetSelect(val: unknown) {
+  emit('update-field', 'linked_asset_id', normalizeAssetId(val))
 }
 
 function onCatSelect(val: unknown) {

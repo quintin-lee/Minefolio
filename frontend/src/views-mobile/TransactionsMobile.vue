@@ -189,6 +189,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { transactionsApi } from '@/api/transactions'
 import { assetsApi } from '@/api/assets'
 import { useLedgerStore } from '@/stores/ledger'
+import { useCategoryStore } from '@/stores/category'
 import {
   formatCurrency,
   isIncomeTransaction,
@@ -215,6 +216,7 @@ const loading = ref(false)
 const page = ref(1)
 const hasMore = ref(true)
 const ledgerStore = useLedgerStore()
+const categoryStore = useCategoryStore()
 const assets = ref<Asset[]>([])
 const categories = ref<Category[]>([])
 const sheetVisible = ref(false)
@@ -263,7 +265,13 @@ function loadOptions() {
   try {
     assets.value = rowsFrom(
       query(
-        'SELECT * FROM assets WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0) ORDER BY id',
+        `SELECT a.*, ac.name AS account_name, ac.institution AS institution,
+                c.name AS category_name, c.asset_type AS asset_type
+         FROM assets a
+         LEFT JOIN accounts ac ON ac.id = a.account_id AND ac.__deleted = 0
+         LEFT JOIN categories c ON c.id = a.category_id AND c.__deleted = 0
+         WHERE a.__deleted = 0 AND (a.ledger_id = ? OR a.ledger_id = 0)
+         ORDER BY a.id`,
         [ledgerStore.currentLedgerId || 0],
       ),
     ) as unknown as Asset[]
@@ -280,6 +288,16 @@ function loadOptions() {
       .then((res) => {
         if (!isUnmounted && reqId === optionsReqSeq && res?.list?.length) {
           assets.value = res.list
+        }
+      })
+      .catch(() => {})
+  }
+  if (categories.value.length === 0 && typeof categoryStore.loadCategories === 'function') {
+    categoryStore
+      .loadCategories()
+      .then((list) => {
+        if (!isUnmounted && reqId === optionsReqSeq && list?.length) {
+          categories.value = list
         }
       })
       .catch(() => {})
