@@ -18,9 +18,9 @@ static pthread_mutex_t s_account_seed_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 #define ACCOUNT_SEED_CACHE_CAP 2048
 typedef struct {
-    const void* pool;
-    int64_t     user_id;
-    int64_t     ledger_id;
+    const csilk_db_pool_t* pool;
+    int64_t                user_id;
+    int64_t                ledger_id;
 } account_seed_cache_entry_t;
 
 static account_seed_cache_entry_t s_acct_seed_cache[ACCOUNT_SEED_CACHE_CAP];
@@ -28,7 +28,7 @@ static size_t                     s_acct_seed_cache_count = 0;
 static size_t                     s_acct_seed_cache_next = 0;
 
 static int
-account_seed_cache_contains(const void* pool, int64_t user_id, int64_t ledger_id)
+account_seed_cache_contains(const csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     if (!pool || user_id <= 0 || ledger_id <= 0) {
         return 0;
@@ -43,7 +43,7 @@ account_seed_cache_contains(const void* pool, int64_t user_id, int64_t ledger_id
 }
 
 static void
-account_seed_cache_add(const void* pool, int64_t user_id, int64_t ledger_id)
+account_seed_cache_add(const csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     if (!pool || user_id <= 0 || ledger_id <= 0 ||
         account_seed_cache_contains(pool, user_id, ledger_id)) {
@@ -58,7 +58,7 @@ account_seed_cache_add(const void* pool, int64_t user_id, int64_t ledger_id)
 }
 
 static void
-account_seed_cache_evict(const void* pool, int64_t user_id, int64_t ledger_id)
+account_seed_cache_evict(const csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     pthread_mutex_lock(&s_account_seed_mutex);
     for (size_t i = 0; i < s_acct_seed_cache_count;) {
@@ -170,8 +170,11 @@ format_account_row_fx(const csilk_json_t* row,
 }
 
 int
-account_usecase_check_permission(
-    void* pool, int64_t ledger_id, int64_t user_id, int64_t account_id, mf_account_action_t action)
+account_usecase_check_permission(csilk_db_pool_t*    pool,
+                                 int64_t             ledger_id,
+                                 int64_t             user_id,
+                                 int64_t             account_id,
+                                 mf_account_action_t action)
 {
     if (user_id <= 0) {
         return 1004;
@@ -180,7 +183,7 @@ account_usecase_check_permission(
         return (account_id > 0) ? 1004 : 0;
     }
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     char             role[32] = {0};
     if (!ledger_get_user_role(db_pool, ledger_id, user_id, role, sizeof(role))) {
         return 1004;
@@ -228,7 +231,7 @@ account_usecase_check_permission(
 }
 
 int
-account_usecase_create(void*                       pool,
+account_usecase_create(csilk_db_pool_t*            pool,
                        const create_account_cmd_t* cmd,
                        account_usecase_result_t*   out_res)
 {
@@ -259,7 +262,7 @@ account_usecase_create(void*                       pool,
     }
 
     /* 账本缺省 → 默认账本 */
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     int64_t          ledger_id = cmd->ledger_id;
     if (ledger_id <= 0) {
         ledger_id = ledger_get_default(db_pool, cmd->user_id);
@@ -287,8 +290,8 @@ account_usecase_create(void*                       pool,
         return -1;
     }
     if (idem_key) {
-        int64_t existing_id =
-            mf_db_find_id_by_idempotency_key(db_pool, MF_IDEM_TABLE_ACCOUNTS, cmd->user_id, idem_key);
+        int64_t existing_id = mf_db_find_id_by_idempotency_key(
+            db_pool, MF_IDEM_TABLE_ACCOUNTS, cmd->user_id, idem_key);
         if (existing_id > 0) {
             out_res->code = 0;
             out_res->id = existing_id;
@@ -342,7 +345,7 @@ account_usecase_create(void*                       pool,
 }
 
 int
-account_usecase_update(void*                       pool,
+account_usecase_update(csilk_db_pool_t*            pool,
                        const update_account_cmd_t* cmd,
                        account_usecase_result_t*   out_res)
 {
@@ -357,7 +360,7 @@ account_usecase_update(void*                       pool,
         return -1;
     }
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
 
     /* 归属校验与权限判定 */
     csilk_json_t* cur = account_get(db_pool, cmd->user_id, cmd->id);
@@ -445,7 +448,7 @@ account_usecase_update(void*                       pool,
 }
 
 int
-account_usecase_delete(void*                       pool,
+account_usecase_delete(csilk_db_pool_t*            pool,
                        const delete_account_cmd_t* cmd,
                        account_usecase_result_t*   out_res)
 {
@@ -460,7 +463,7 @@ account_usecase_delete(void*                       pool,
         return -1;
     }
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     csilk_json_t*    cur = account_get(db_pool, cmd->user_id, cmd->id);
     if (!cur || csilk_json_array_size(cur) == 0) {
         if (cur) {
@@ -524,8 +527,11 @@ account_usecase_delete(void*                       pool,
 }
 
 int
-account_usecase_archive(
-    void* pool, int64_t user_id, int64_t id, int archived, account_usecase_result_t* out_res)
+account_usecase_archive(csilk_db_pool_t*          pool,
+                        int64_t                   user_id,
+                        int64_t                   id,
+                        int                       archived,
+                        account_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -538,7 +544,7 @@ account_usecase_archive(
         return -1;
     }
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     csilk_json_t*    cur = account_get(db_pool, user_id, id);
     if (!cur || csilk_json_array_size(cur) == 0) {
         if (cur) {
@@ -592,17 +598,17 @@ account_usecase_archive(
 }
 
 int
-account_usecase_query_paged_since(void*          pool,
-                                  int64_t        user_id,
-                                  int64_t        ledger_id,
-                                  int            include_archived,
-                                  int64_t        page,
-                                  int64_t        page_size,
-                                  const char*    updated_since,
-                                  csilk_json_t** out_list,
-                                  int64_t*       out_total)
+account_usecase_query_paged_since(csilk_db_pool_t* pool,
+                                  int64_t          user_id,
+                                  int64_t          ledger_id,
+                                  int              include_archived,
+                                  int64_t          page,
+                                  int64_t          page_size,
+                                  const char*      updated_since,
+                                  csilk_json_t**   out_list,
+                                  int64_t*         out_total)
 {
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     if (ledger_id <= 0) {
         ledger_id = ledger_get_default(db_pool, user_id);
     }
@@ -611,14 +617,8 @@ account_usecase_query_paged_since(void*          pool,
     ledger_get_user_role(db_pool, ledger_id, user_id, role, sizeof(role));
 
     int64_t       total = 0;
-    csilk_json_t* raw_rows = account_list_paged_since(db_pool,
-                                                      user_id,
-                                                      ledger_id,
-                                                      include_archived != 0,
-                                                      page,
-                                                      page_size,
-                                                      updated_since,
-                                                      &total);
+    csilk_json_t* raw_rows = account_list_paged_since(
+        db_pool, user_id, ledger_id, include_archived != 0, page, page_size, updated_since, &total);
     if (!raw_rows) {
         *out_list = csilk_json_array();
         if (out_total) {
@@ -627,15 +627,13 @@ account_usecase_query_paged_since(void*          pool,
         return 0;
     }
 
-    char lid_s[32];
-    snprintf(lid_s, sizeof(lid_s), "%lld", (long long)ledger_id);
-    csilk_json_t* fx_assets = csilk_db_query_param_json(
+    csilk_json_t* fx_assets = csilk_db_query_param_json_typed(
         db_pool,
         "SELECT a.account_id, CAST(a.current_value AS TEXT) AS current_value, a.currency, "
         "c.asset_type "
         "FROM assets a LEFT JOIN categories c ON a.category_id = c.id "
         "WHERE a.ledger_id = ?",
-        (const char*[]){lid_s, NULL});
+        (const csilk_db_param_t[]){db_param_i64(ledger_id), csilk_db_params_end()});
 
     csilk_json_t* formatted_arr = csilk_json_array();
     size_t        count = csilk_json_array_size(raw_rows);
@@ -659,33 +657,33 @@ account_usecase_query_paged_since(void*          pool,
 }
 
 int
-account_usecase_query_paged(void*          pool,
-                            int64_t        user_id,
-                            int64_t        ledger_id,
-                            int            include_archived,
-                            int64_t        page,
-                            int64_t        page_size,
-                            csilk_json_t** out_list,
-                            int64_t*       out_total)
+account_usecase_query_paged(csilk_db_pool_t* pool,
+                            int64_t          user_id,
+                            int64_t          ledger_id,
+                            int              include_archived,
+                            int64_t          page,
+                            int64_t          page_size,
+                            csilk_json_t**   out_list,
+                            int64_t*         out_total)
 {
     return account_usecase_query_paged_since(
         pool, user_id, ledger_id, include_archived, page, page_size, NULL, out_list, out_total);
 }
 
 int
-account_usecase_query(void*          pool,
-                      int64_t        user_id,
-                      int64_t        ledger_id,
-                      int            include_archived,
-                      csilk_json_t** out_list,
-                      int64_t*       out_total)
+account_usecase_query(csilk_db_pool_t* pool,
+                      int64_t          user_id,
+                      int64_t          ledger_id,
+                      int              include_archived,
+                      csilk_json_t**   out_list,
+                      int64_t*         out_total)
 {
     return account_usecase_query_paged(
         pool, user_id, ledger_id, include_archived, 1, 500, out_list, out_total);
 }
 
 int
-account_usecase_get(void*                     pool,
+account_usecase_get(csilk_db_pool_t*          pool,
                     int64_t                   user_id,
                     int64_t                   ledger_id,
                     int64_t                   account_id,
@@ -697,7 +695,7 @@ account_usecase_get(void*                     pool,
     }
     memset(out_res, 0, sizeof(*out_res));
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     csilk_json_t*    cur = account_get(db_pool, user_id, account_id);
     if (!cur || csilk_json_array_size(cur) == 0) {
         if (cur) {
@@ -720,15 +718,13 @@ account_usecase_get(void*                     pool,
     char    role[32] = {0};
     ledger_get_user_role(db_pool, role_lid, user_id, role, sizeof(role));
 
-    char aid_s[32];
-    snprintf(aid_s, sizeof(aid_s), "%lld", (long long)account_id);
-    csilk_json_t* fx_assets = csilk_db_query_param_json(
+    csilk_json_t* fx_assets = csilk_db_query_param_json_typed(
         db_pool,
         "SELECT a.account_id, CAST(a.current_value AS TEXT) AS current_value, a.currency, "
         "c.asset_type "
         "FROM assets a LEFT JOIN categories c ON a.category_id = c.id "
         "WHERE a.account_id = ?",
-        (const char*[]){aid_s, NULL});
+        (const csilk_db_param_t[]){db_param_i64(account_id), csilk_db_params_end()});
     csilk_json_t* formatted = format_account_row_fx(row, role, fx_assets);
     if (fx_assets) {
         csilk_json_free(fx_assets);
@@ -745,12 +741,12 @@ account_usecase_get(void*                     pool,
 }
 
 void
-account_usecase_seed_default(void* pool, int64_t user_id, int64_t ledger_id)
+account_usecase_seed_default(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     if (user_id <= 0) {
         return;
     }
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     int64_t          lid = ledger_id;
     if (lid <= 0) {
         lid = ledger_get_default(db_pool, user_id);

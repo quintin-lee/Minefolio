@@ -187,7 +187,7 @@ sync_table_name(mf_idem_table_t table)
 }
 
 int
-mf_sync_check_expected_updated_at(void*           pool,
+mf_sync_check_expected_updated_at(csilk_db_pool_t*           pool,
                                   mf_idem_table_t table,
                                   int64_t         record_id,
                                   int64_t         user_id,
@@ -241,7 +241,7 @@ mf_sync_check_expected_updated_at(void*           pool,
     }
 
     csilk_json_t* rows =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+        csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!rows || !csilk_json_is_array(rows) || csilk_json_array_size(rows) == 0) {
         if (rows) {
             csilk_json_free(rows);
@@ -282,7 +282,7 @@ mf_sync_check_expected_updated_at(void*           pool,
 
 int
 mf_sync_record_tombstone(
-    void* pool, int64_t user_id, int64_t ledger_id, const char* table_name, int64_t record_id)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, const char* table_name, int64_t record_id)
 {
     if (!pool || user_id <= 0 || !table_name || !table_name[0] || record_id <= 0) {
         return -1;
@@ -300,11 +300,11 @@ mf_sync_record_tombstone(
     if (!mf_sql_ok(&qb)) {
         return -1;
     }
-    return csilk_db_exec_param((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_exec_param(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 int
-mf_sync_list_tombstones(void*          pool,
+mf_sync_list_tombstones(csilk_db_pool_t*          pool,
                         int64_t        user_id,
                         int64_t        ledger_id,
                         const char*    since_ts,
@@ -358,7 +358,7 @@ mf_sync_list_tombstones(void*          pool,
     }
 
     csilk_json_t* rows =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+        csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!rows) {
         *out_list = csilk_json_array();
         return 0;
@@ -390,7 +390,7 @@ mf_sync_list_tombstones(void*          pool,
 }
 
 int
-mf_sync_prune_tombstones(void* pool, int retention_days)
+mf_sync_prune_tombstones(csilk_db_pool_t* pool, int retention_days)
 {
     if (!pool) {
         return -1;
@@ -412,5 +412,5 @@ mf_sync_prune_tombstones(void* pool, int retention_days)
     if (!mf_sql_ok(&qb)) {
         return -1;
     }
-    return csilk_db_exec_param((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_exec_param(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }

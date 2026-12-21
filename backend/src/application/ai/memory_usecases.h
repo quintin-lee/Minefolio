@@ -3,6 +3,7 @@
  * @brief AI 长期记忆与向量索引应用层用例（统一收口 HTTP 与 AI Tool 权限、校验、去重与 Outbox）
  */
 #pragma once
+#include "common/pool_fwd.h"
 
 #include "common/ai_config.h"
 #include "csilk/csilk.h"
@@ -52,7 +53,7 @@ typedef struct {
     bool        clear_link;         /**< true 时清空实体关联 */
 } mf_memory_update_cmd_t;
 
-int mf_memory_usecase_list(void*          pool,
+int mf_memory_usecase_list(csilk_db_pool_t*          pool,
                            int64_t        user_id,
                            int64_t        ledger_id,
                            const char*    kind,
@@ -65,14 +66,14 @@ int mf_memory_usecase_list(void*          pool,
                            char*          out_msg,
                            size_t         msg_sz);
 
-int mf_memory_usecase_save(void*                       pool,
+int mf_memory_usecase_save(csilk_db_pool_t*                       pool,
                            const mf_memory_save_cmd_t* cmd,
                            csilk_json_t**              out_data,
                            int*                        out_code,
                            char*                       out_msg,
                            size_t                      msg_sz);
 
-int mf_memory_usecase_update(void*                         pool,
+int mf_memory_usecase_update(csilk_db_pool_t*                         pool,
                              const mf_memory_update_cmd_t* cmd,
                              csilk_json_t**                out_data,
                              int*                          out_code,
@@ -80,9 +81,9 @@ int mf_memory_usecase_update(void*                         pool,
                              size_t                        msg_sz);
 
 int mf_memory_usecase_delete(
-    void* pool, int64_t user_id, int64_t id, int* out_code, char* out_msg, size_t msg_sz);
+    csilk_db_pool_t* pool, int64_t user_id, int64_t id, int* out_code, char* out_msg, size_t msg_sz);
 
-int mf_memory_usecase_delete_ex(void*          pool,
+int mf_memory_usecase_delete_ex(csilk_db_pool_t*          pool,
                                 int64_t        user_id,
                                 int64_t        id,
                                 bool           from_ai,
@@ -91,7 +92,7 @@ int mf_memory_usecase_delete_ex(void*          pool,
                                 char*          out_msg,
                                 size_t         msg_sz);
 
-int mf_memory_usecase_delete_by_key(void*       pool,
+int mf_memory_usecase_delete_by_key(csilk_db_pool_t*       pool,
                                     int64_t     user_id,
                                     int64_t     ledger_id,
                                     const char* memory_key,
@@ -100,7 +101,7 @@ int mf_memory_usecase_delete_by_key(void*       pool,
                                     char*       out_msg,
                                     size_t      msg_sz);
 
-int mf_memory_usecase_delete_by_key_ex(void*          pool,
+int mf_memory_usecase_delete_by_key_ex(csilk_db_pool_t*          pool,
                                        int64_t        user_id,
                                        int64_t        ledger_id,
                                        const char*    memory_key,
@@ -111,14 +112,14 @@ int mf_memory_usecase_delete_by_key_ex(void*          pool,
                                        char*          out_msg,
                                        size_t         msg_sz);
 
-int mf_memory_usecase_vector_status(void*          pool,
+int mf_memory_usecase_vector_status(csilk_db_pool_t*          pool,
                                     int64_t        user_id,
                                     csilk_json_t** out_data,
                                     int*           out_code,
                                     char*          out_msg,
                                     size_t         msg_sz);
 
-int mf_memory_usecase_vector_reindex(void*          pool,
+int mf_memory_usecase_vector_reindex(csilk_db_pool_t*          pool,
                                      int64_t        user_id,
                                      csilk_json_t** out_data,
                                      int*           out_code,
@@ -128,7 +129,7 @@ int mf_memory_usecase_vector_reindex(void*          pool,
 int mf_memory_usecase_vector_test(
     const csilk_json_t* body, csilk_json_t** out_data, int* out_code, char* out_msg, size_t msg_sz);
 
-int mf_memory_usecase_vector_retry_failed(void*          pool,
+int mf_memory_usecase_vector_retry_failed(csilk_db_pool_t*          pool,
                                           int64_t        user_id,
                                           csilk_json_t** out_data,
                                           int*           out_code,
@@ -136,12 +137,12 @@ int mf_memory_usecase_vector_retry_failed(void*          pool,
                                           size_t         msg_sz);
 
 int mf_memory_usecase_vector_reset_collection(
-    void* pool, csilk_json_t** out_data, int* out_code, char* out_msg, size_t msg_sz);
+    csilk_db_pool_t* pool, csilk_json_t** out_data, int* out_code, char* out_msg, size_t msg_sz);
 
 /**
  * @brief AI 写入记忆时的向量语义去重（仅匹配 active 且未过期记忆）
  */
-void mf_memory_vector_try_dedup(void*                       pool,
+void mf_memory_vector_try_dedup(csilk_db_pool_t*                       pool,
                                 const mf_memory_save_cmd_t* cmd,
                                 const char*                 clean_title,
                                 const char*                 clean_content,
@@ -154,7 +155,7 @@ void mf_memory_vector_try_dedup(void*                       pool,
 /**
  * @brief 无向量库时的词法相似度去重兜底（仅匹配同用户同账本同 kind 的 active 未过期记忆）
  */
-void mf_memory_lexical_try_dedup(void*                       pool,
+void mf_memory_lexical_try_dedup(csilk_db_pool_t*                       pool,
                                  const mf_memory_save_cmd_t* cmd,
                                  const char*                 clean_title,
                                  const char*                 clean_content,
@@ -185,9 +186,9 @@ int mf_memory_usecase_vector_settings_apply(ai_config_t*        cfg,
 /**
  * @brief 在已开启的记忆事务内同步写入 Outbox（供 lifecycle 用例复用）
  */
-void mf_memory_usecase_enqueue_sync_in_tx(void* pool, int64_t user_id, const csilk_json_t* row);
+void mf_memory_usecase_enqueue_sync_in_tx(csilk_db_pool_t* pool, int64_t user_id, const csilk_json_t* row);
 
-int mf_memory_usecase_approve(void*          pool,
+int mf_memory_usecase_approve(csilk_db_pool_t*          pool,
                               int64_t        user_id,
                               int64_t        id,
                               csilk_json_t** out_data,
@@ -195,7 +196,7 @@ int mf_memory_usecase_approve(void*          pool,
                               char*          out_msg,
                               size_t         msg_sz);
 
-int mf_memory_usecase_restore(void*          pool,
+int mf_memory_usecase_restore(csilk_db_pool_t*          pool,
                               int64_t        user_id,
                               int64_t        id,
                               csilk_json_t** out_data,
@@ -203,7 +204,7 @@ int mf_memory_usecase_restore(void*          pool,
                               char*          out_msg,
                               size_t         msg_sz);
 
-int mf_memory_usecase_batch(void*               pool,
+int mf_memory_usecase_batch(csilk_db_pool_t*               pool,
                             int64_t             user_id,
                             const csilk_json_t* ids_arr,
                             const char*         action,
@@ -212,7 +213,7 @@ int mf_memory_usecase_batch(void*               pool,
                             char*               out_msg,
                             size_t              msg_sz);
 
-int mf_memory_usecase_export(void*          pool,
+int mf_memory_usecase_export(csilk_db_pool_t*          pool,
                              int64_t        user_id,
                              const char*    format,
                              csilk_json_t** out_json,
@@ -221,7 +222,7 @@ int mf_memory_usecase_export(void*          pool,
                              char*          out_msg,
                              size_t         msg_sz);
 
-int mf_memory_usecase_import(void*               pool,
+int mf_memory_usecase_import(csilk_db_pool_t*               pool,
                              int64_t             user_id,
                              const csilk_json_t* memories_arr,
                              const char*         conflict_mode,
@@ -230,7 +231,7 @@ int mf_memory_usecase_import(void*               pool,
                              char*               out_msg,
                              size_t              msg_sz);
 
-int mf_memory_usecase_distill_session(void*          pool,
+int mf_memory_usecase_distill_session(csilk_db_pool_t*          pool,
                                       int64_t        user_id,
                                       int64_t        session_id,
                                       csilk_json_t** out_data,
@@ -238,7 +239,7 @@ int mf_memory_usecase_distill_session(void*          pool,
                                       char*          out_msg,
                                       size_t         msg_sz);
 
-int mf_memory_usecase_check_stale(void*          pool,
+int mf_memory_usecase_check_stale(csilk_db_pool_t*          pool,
                                   int64_t        user_id,
                                   csilk_json_t** out_data,
                                   int*           out_code,
@@ -248,7 +249,7 @@ int mf_memory_usecase_check_stale(void*          pool,
 /**
  * @brief 执行用户长期记忆衰减归档、超时候选清理与相似记忆自动合并
  */
-int mf_memory_usecase_consolidate(void*          pool,
+int mf_memory_usecase_consolidate(csilk_db_pool_t*          pool,
                                   int64_t        user_id,
                                   bool           dry_run,
                                   csilk_json_t** out_data,
@@ -259,7 +260,7 @@ int mf_memory_usecase_consolidate(void*          pool,
 /**
  * @brief 后台周期维护入口：每 24 小时节流扫描活跃/候选用户并执行一次衰减与合并
  */
-void mf_memory_usecase_run_scheduled_consolidation(void* pool);
+void mf_memory_usecase_run_scheduled_consolidation(csilk_db_pool_t* pool);
 
 #ifdef __cplusplus
 }

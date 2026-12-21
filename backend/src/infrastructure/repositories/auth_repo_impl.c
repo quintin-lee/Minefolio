@@ -50,14 +50,14 @@ populate_user_from_row(const csilk_json_t* row, mf_user_t* out_user)
 }
 
 int
-mf_auth_repo_find_by_username(void* pool, const char* username, mf_user_t* out_user)
+mf_auth_repo_find_by_username(csilk_db_pool_t* pool, const char* username, mf_user_t* out_user)
 {
     if (!pool || !username || !username[0] || !out_user) {
         return -1;
     }
     memset(out_user, 0, sizeof(*out_user));
     csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "SELECT id, username, password, token_version, totp_secret, totp_enabled, "
         "totp_backup_codes, COALESCE(oauth_provider, '') AS oauth_provider, "
         "COALESCE(role, 'user') AS role, COALESCE(disabled, 0) AS disabled, "
@@ -76,22 +76,20 @@ mf_auth_repo_find_by_username(void* pool, const char* username, mf_user_t* out_u
 }
 
 int
-mf_auth_repo_get_by_id(void* pool, int64_t user_id, mf_user_t* out_user)
+mf_auth_repo_get_by_id(csilk_db_pool_t* pool, int64_t user_id, mf_user_t* out_user)
 {
     if (!pool || user_id <= 0 || !out_user) {
         return -1;
     }
     memset(out_user, 0, sizeof(*out_user));
-    char uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
         "SELECT id, username, password, token_version, totp_secret, totp_enabled, "
         "totp_backup_codes, COALESCE(oauth_provider, '') AS oauth_provider, "
         "COALESCE(role, 'user') AS role, COALESCE(disabled, 0) AS disabled, "
         "COALESCE(CAST(created_at AS TEXT), '') AS created_at "
         "FROM users WHERE id = ?",
-        (const char*[]){uid, NULL});
+        (const csilk_db_param_t[]){db_param_i64(user_id), csilk_db_params_end()});
     if (!res || csilk_json_array_size(res) == 0) {
         if (res) {
             csilk_json_free(res);
@@ -104,15 +102,18 @@ mf_auth_repo_get_by_id(void* pool, int64_t user_id, mf_user_t* out_user)
 }
 
 int
-mf_auth_repo_create_with_role(
-    void* pool, const char* username, const char* password_hash, const char* role, int64_t* out_id)
+mf_auth_repo_create_with_role(csilk_db_pool_t* pool,
+                              const char*      username,
+                              const char*      password_hash,
+                              const char*      role,
+                              int64_t*         out_id)
 {
     if (!pool || !username || !password_hash) {
         return -1;
     }
     const char*   safe_role = (role && strcmp(role, "admin") == 0) ? "admin" : "user";
     csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "INSERT INTO users (username, password, role) VALUES (?, ?, ?) RETURNING id",
         (const char*[]){username, password_hash, safe_role, NULL});
     int64_t id = 0;
@@ -132,23 +133,26 @@ mf_auth_repo_create_with_role(
 }
 
 int
-mf_auth_repo_create(void* pool, const char* username, const char* password_hash, int64_t* out_id)
+mf_auth_repo_create(csilk_db_pool_t* pool,
+                    const char*      username,
+                    const char*      password_hash,
+                    int64_t*         out_id)
 {
     return mf_auth_repo_create_with_role(pool, username, password_hash, "user", out_id);
 }
 
 int
-mf_auth_repo_update_password(void* pool, int64_t user_id, const char* password_hash)
+mf_auth_repo_update_password(csilk_db_pool_t* pool, int64_t user_id, const char* password_hash)
 {
     if (!pool || user_id <= 0 || !password_hash) {
         return -1;
     }
-    char uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    csilk_json_t* res = csilk_db_query_param_json((csilk_db_pool_t*)pool,
-                                                  "UPDATE users SET password = ? WHERE id = ?",
-                                                  (const char*[]){password_hash, uid, NULL});
-    int           ok = res ? csilk_json_array_size(res) > 0 : 0;
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
+        "UPDATE users SET password = ? WHERE id = ?",
+        (const csilk_db_param_t[]){
+            db_param_text(password_hash), db_param_i64(user_id), csilk_db_params_end()});
+    int ok = res ? csilk_json_array_size(res) > 0 : 0;
     if (res) {
         csilk_json_free(res);
     }
@@ -156,17 +160,15 @@ mf_auth_repo_update_password(void* pool, int64_t user_id, const char* password_h
 }
 
 int
-mf_auth_repo_update_token_version(void* pool, int64_t user_id)
+mf_auth_repo_update_token_version(csilk_db_pool_t* pool, int64_t user_id)
 {
     if (!pool || user_id <= 0) {
         return -1;
     }
-    char uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
         "UPDATE users SET token_version = token_version + 1 WHERE id = ? RETURNING id",
-        (const char*[]){uid, NULL});
+        (const csilk_db_param_t[]){db_param_i64(user_id), csilk_db_params_end()});
     int rc = (res && csilk_json_array_size(res) > 0) ? 0 : -1;
     if (res) {
         csilk_json_free(res);
@@ -175,17 +177,16 @@ mf_auth_repo_update_token_version(void* pool, int64_t user_id)
 }
 
 int
-mf_auth_repo_set_totp_secret(void* pool, int64_t user_id, const char* secret)
+mf_auth_repo_set_totp_secret(csilk_db_pool_t* pool, int64_t user_id, const char* secret)
 {
     if (!pool || user_id <= 0) {
         return -1;
     }
-    char uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
         "UPDATE users SET totp_secret = ? WHERE id = ? RETURNING id",
-        (const char*[]){secret, uid, NULL});
+        (const csilk_db_param_t[]){
+            db_param_text(secret), db_param_i64(user_id), csilk_db_params_end()});
     int rc = (res && csilk_json_array_size(res) > 0) ? 0 : -1;
     if (res) {
         csilk_json_free(res);
@@ -194,17 +195,16 @@ mf_auth_repo_set_totp_secret(void* pool, int64_t user_id, const char* secret)
 }
 
 int
-mf_auth_repo_enable_totp(void* pool, int64_t user_id, const char* backup_codes_json)
+mf_auth_repo_enable_totp(csilk_db_pool_t* pool, int64_t user_id, const char* backup_codes_json)
 {
     if (!pool || user_id <= 0) {
         return -1;
     }
-    char uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
         "UPDATE users SET totp_enabled = TRUE, totp_backup_codes = ? WHERE id = ? RETURNING id",
-        (const char*[]){backup_codes_json, uid, NULL});
+        (const csilk_db_param_t[]){
+            db_param_text(backup_codes_json), db_param_i64(user_id), csilk_db_params_end()});
     int rc = (res && csilk_json_array_size(res) > 0) ? 0 : -1;
     if (res) {
         csilk_json_free(res);
@@ -213,18 +213,16 @@ mf_auth_repo_enable_totp(void* pool, int64_t user_id, const char* backup_codes_j
 }
 
 int
-mf_auth_repo_disable_totp(void* pool, int64_t user_id)
+mf_auth_repo_disable_totp(csilk_db_pool_t* pool, int64_t user_id)
 {
     if (!pool || user_id <= 0) {
         return -1;
     }
-    char uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
         "UPDATE users SET totp_secret = '', totp_enabled = FALSE, totp_backup_codes = '' "
         "WHERE id = ? RETURNING id",
-        (const char*[]){uid, NULL});
+        (const csilk_db_param_t[]){db_param_i64(user_id), csilk_db_params_end()});
     int rc = (res && csilk_json_array_size(res) > 0) ? 0 : -1;
     if (res) {
         csilk_json_free(res);
@@ -233,17 +231,18 @@ mf_auth_repo_disable_totp(void* pool, int64_t user_id)
 }
 
 int
-mf_auth_repo_update_backup_codes(void* pool, int64_t user_id, const char* backup_codes_json)
+mf_auth_repo_update_backup_codes(csilk_db_pool_t* pool,
+                                 int64_t          user_id,
+                                 const char*      backup_codes_json)
 {
     if (!pool || user_id <= 0 || !backup_codes_json) {
         return -1;
     }
-    char uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
         "UPDATE users SET totp_backup_codes = ? WHERE id = ? RETURNING id",
-        (const char*[]){backup_codes_json, uid, NULL});
+        (const csilk_db_param_t[]){
+            db_param_text(backup_codes_json), db_param_i64(user_id), csilk_db_params_end()});
     int rc = (res && csilk_json_array_size(res) > 0) ? 0 : -1;
     if (res) {
         csilk_json_free(res);
@@ -252,21 +251,22 @@ mf_auth_repo_update_backup_codes(void* pool, int64_t user_id, const char* backup
 }
 
 int
-mf_auth_repo_cas_backup_codes(void*       pool,
-                              int64_t     user_id,
-                              const char* expected_backup_codes_json,
-                              const char* next_backup_codes_json)
+mf_auth_repo_cas_backup_codes(csilk_db_pool_t* pool,
+                              int64_t          user_id,
+                              const char*      expected_backup_codes_json,
+                              const char*      next_backup_codes_json)
 {
     if (!pool || user_id <= 0 || !expected_backup_codes_json || !next_backup_codes_json) {
         return -1;
     }
-    char uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
         "UPDATE users SET totp_backup_codes = ? WHERE id = ? AND totp_backup_codes = ? "
         "RETURNING id",
-        (const char*[]){next_backup_codes_json, uid, expected_backup_codes_json, NULL});
+        (const csilk_db_param_t[]){db_param_text(next_backup_codes_json),
+                                   db_param_i64(user_id),
+                                   db_param_text(expected_backup_codes_json),
+                                   csilk_db_params_end()});
     if (!res) {
         return -1;
     }
@@ -276,13 +276,13 @@ mf_auth_repo_cas_backup_codes(void*       pool,
 }
 
 int
-mf_auth_repo_count(void* pool)
+mf_auth_repo_count(csilk_db_pool_t* pool)
 {
     if (!pool) {
         return 0;
     }
     csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool, "SELECT COUNT(*) as count FROM users", (const char*[]){NULL});
+        pool, "SELECT COUNT(*) as count FROM users", (const char*[]){NULL});
     int count = 0;
     if (res && csilk_json_array_size(res) > 0) {
         count = (int)db_get_int(csilk_json_array_get(res, 0), "count");
@@ -294,7 +294,7 @@ mf_auth_repo_count(void* pool)
 }
 
 int
-mf_auth_repo_is_initialized(void* pool)
+mf_auth_repo_is_initialized(csilk_db_pool_t* pool)
 {
     if (!pool) {
         return 0;
@@ -303,12 +303,12 @@ mf_auth_repo_is_initialized(void* pool)
 }
 
 int64_t
-mf_auth_repo_get_instance_admin_id(void* pool)
+mf_auth_repo_get_instance_admin_id(csilk_db_pool_t* pool)
 {
     if (!pool) {
         return 0;
     }
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     csilk_json_t*    res = csilk_db_query_param_json(
         db_pool,
         "SELECT id as admin_id FROM users WHERE COALESCE(role, 'user') = 'admin' "
@@ -355,19 +355,17 @@ mf_auth_repo_get_instance_admin_id(void* pool)
 }
 
 int
-mf_auth_repo_is_instance_admin(void* pool, int64_t user_id)
+mf_auth_repo_is_instance_admin(csilk_db_pool_t* pool, int64_t user_id)
 {
     if (!pool || user_id <= 0) {
         return 0;
     }
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
-    char             uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    csilk_json_t* res = csilk_db_query_param_json(
+    csilk_db_pool_t* db_pool = pool;
+    csilk_json_t*    res = csilk_db_query_param_json_typed(
         db_pool,
         "SELECT COALESCE(role, 'user') AS role, COALESCE(disabled, 0) AS disabled "
-        "FROM users WHERE id = ?",
-        (const char*[]){uid, NULL});
+           "FROM users WHERE id = ?",
+        (const csilk_db_param_t[]){db_param_i64(user_id), csilk_db_params_end()});
     int  is_admin = 0;
     bool found_active = false;
     if (res && csilk_json_array_size(res) > 0) {
@@ -411,17 +409,17 @@ mf_auth_repo_is_instance_admin(void* pool, int64_t user_id)
 }
 
 int
-mf_auth_repo_find_by_oauth(void*       pool,
-                           const char* provider,
-                           const char* oauth_id,
-                           mf_user_t*  out_user)
+mf_auth_repo_find_by_oauth(csilk_db_pool_t* pool,
+                           const char*      provider,
+                           const char*      oauth_id,
+                           mf_user_t*       out_user)
 {
     if (!pool || !provider || !provider[0] || !oauth_id || !oauth_id[0] || !out_user) {
         return -1;
     }
     memset(out_user, 0, sizeof(*out_user));
     csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "SELECT id, username, token_version, totp_secret, totp_enabled, "
         "totp_backup_codes, COALESCE(oauth_provider, '') AS oauth_provider, "
         "COALESCE(role, 'user') AS role, COALESCE(disabled, 0) AS disabled, "
@@ -440,15 +438,18 @@ mf_auth_repo_find_by_oauth(void*       pool,
 }
 
 int
-mf_auth_repo_create_oauth(
-    void* pool, const char* username, const char* provider, const char* oauth_id, int64_t* out_id)
+mf_auth_repo_create_oauth(csilk_db_pool_t* pool,
+                          const char*      username,
+                          const char*      provider,
+                          const char*      oauth_id,
+                          int64_t*         out_id)
 {
     if (!pool || !username || !username[0] || !provider || !provider[0] || !oauth_id ||
         !oauth_id[0] || !out_id) {
         return -1;
     }
     csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "INSERT INTO users (username, password, token_version, oauth_provider, oauth_id, role) "
         "VALUES (?, '', 0, ?, ?, 'user') RETURNING id",
         (const char*[]){username, provider, oauth_id, NULL});
@@ -493,7 +494,7 @@ escape_like_pattern(const char* src, char* dst, size_t dst_cap)
 }
 
 int
-mf_auth_repo_list_users(void*               pool,
+mf_auth_repo_list_users(csilk_db_pool_t*    pool,
                         int64_t             page,
                         int64_t             page_size,
                         const char*         keyword,
@@ -546,7 +547,7 @@ mf_auth_repo_list_users(void*               pool,
         return -1;
     }
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
 
     if (out_total) {
         char             cnt_buf[768];
@@ -630,14 +631,14 @@ mf_auth_repo_list_users(void*               pool,
 }
 
 int
-mf_auth_repo_get_user_stats(void* pool, mf_user_stats_t* out_stats)
+mf_auth_repo_get_user_stats(csilk_db_pool_t* pool, mf_user_stats_t* out_stats)
 {
     if (!pool || !out_stats) {
         return -1;
     }
     memset(out_stats, 0, sizeof(*out_stats));
     csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "SELECT COUNT(*) AS total_users, "
         "SUM(CASE WHEN COALESCE(disabled, 0) = 0 THEN 1 ELSE 0 END) AS active_users, "
         "SUM(CASE WHEN COALESCE(role, 'user') = 'admin' THEN 1 ELSE 0 END) AS admin_users, "
@@ -662,18 +663,17 @@ mf_auth_repo_get_user_stats(void* pool, mf_user_stats_t* out_stats)
 }
 
 int
-mf_auth_repo_update_role(void* pool, int64_t user_id, const char* role)
+mf_auth_repo_update_role(csilk_db_pool_t* pool, int64_t user_id, const char* role)
 {
     if (!pool || user_id <= 0 || !role ||
         (strcmp(role, "admin") != 0 && strcmp(role, "user") != 0)) {
         return -1;
     }
-    char uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    csilk_json_t* res =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool,
-                                  "UPDATE users SET role = ? WHERE id = ? RETURNING id",
-                                  (const char*[]){role, uid, NULL});
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
+        "UPDATE users SET role = ? WHERE id = ? RETURNING id",
+        (const csilk_db_param_t[]){
+            db_param_text(role), db_param_i64(user_id), csilk_db_params_end()});
     int ok = (res && csilk_json_array_size(res) > 0);
     if (res) {
         csilk_json_free(res);
@@ -682,18 +682,17 @@ mf_auth_repo_update_role(void* pool, int64_t user_id, const char* role)
 }
 
 int
-mf_auth_repo_set_disabled(void* pool, int64_t user_id, bool disabled)
+mf_auth_repo_set_disabled(csilk_db_pool_t* pool, int64_t user_id, bool disabled)
 {
     if (!pool || user_id <= 0) {
         return -1;
     }
-    char uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
     const char*   val = disabled ? "1" : "0";
-    csilk_json_t* res =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool,
-                                  "UPDATE users SET disabled = ? WHERE id = ? RETURNING id",
-                                  (const char*[]){val, uid, NULL});
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
+        "UPDATE users SET disabled = ? WHERE id = ? RETURNING id",
+        (const csilk_db_param_t[]){
+            db_param_text(val), db_param_i64(user_id), csilk_db_params_end()});
     int ok = (res && csilk_json_array_size(res) > 0);
     if (res) {
         csilk_json_free(res);
@@ -702,13 +701,13 @@ mf_auth_repo_set_disabled(void* pool, int64_t user_id, bool disabled)
 }
 
 int
-mf_auth_repo_count_active_admins(void* pool)
+mf_auth_repo_count_active_admins(csilk_db_pool_t* pool)
 {
     if (!pool) {
         return 0;
     }
     csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "SELECT COUNT(*) AS cnt FROM users WHERE COALESCE(role, 'user') = 'admin' "
         "AND COALESCE(disabled, 0) = 0",
         (const char*[]){NULL});
@@ -723,7 +722,10 @@ mf_auth_repo_count_active_admins(void* pool)
 }
 
 int
-mf_auth_repo_delete_user_cascade_ex(void* pool, int64_t user_id, char* out_err, size_t out_err_sz)
+mf_auth_repo_delete_user_cascade_ex(csilk_db_pool_t* pool,
+                                    int64_t          user_id,
+                                    char*            out_err,
+                                    size_t           out_err_sz)
 {
     if (!pool || user_id <= 0) {
         if (out_err && out_err_sz > 0) {
@@ -734,11 +736,11 @@ mf_auth_repo_delete_user_cascade_ex(void* pool, int64_t user_id, char* out_err, 
     mf_user_purge_options_t opts = {
         .skip_admin_guard = true,
     };
-    return mf_user_purge_execute((csilk_db_pool_t*)pool, user_id, &opts, NULL, out_err, out_err_sz);
+    return mf_user_purge_execute(pool, user_id, &opts, NULL, out_err, out_err_sz);
 }
 
 int
-mf_auth_repo_delete_user_cascade(void* pool, int64_t user_id)
+mf_auth_repo_delete_user_cascade(csilk_db_pool_t* pool, int64_t user_id)
 {
     char err[256] = {0};
     return mf_auth_repo_delete_user_cascade_ex(pool, user_id, err, sizeof(err)) == 0 ? 0 : -1;

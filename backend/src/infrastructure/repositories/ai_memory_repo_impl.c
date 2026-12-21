@@ -1,19 +1,20 @@
+#include "common/db_params.h"
 #include "infrastructure/repositories/ai_memory_repo_internal.h"
 
 csilk_json_t*
-mf_ai_memory_repo_list_ex(void*       pool,
-                          int64_t     user_id,
-                          int64_t     ledger_id,
-                          bool        include_disabled,
-                          bool        include_expired,
-                          const char* kind_filter,
-                          const char* status_filter,
-                          const char* source_filter)
+mf_ai_memory_repo_list_ex(csilk_db_pool_t* pool,
+                          int64_t          user_id,
+                          int64_t          ledger_id,
+                          bool             include_disabled,
+                          bool             include_expired,
+                          const char*      kind_filter,
+                          const char*      status_filter,
+                          const char*      source_filter)
 {
     if (!pool || user_id <= 0) {
         return NULL;
     }
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db = pool;
     char             sql[1024];
     mf_sql_builder_t qb;
     mf_sql_init(&qb, sql, sizeof(sql));
@@ -55,15 +56,18 @@ mf_ai_memory_repo_list_ex(void*       pool,
 }
 
 csilk_json_t*
-mf_ai_memory_repo_list(
-    void* pool, int64_t user_id, int64_t ledger_id, bool include_disabled, const char* kind_filter)
+mf_ai_memory_repo_list(csilk_db_pool_t* pool,
+                       int64_t          user_id,
+                       int64_t          ledger_id,
+                       bool             include_disabled,
+                       const char*      kind_filter)
 {
     return mf_ai_memory_repo_list_ex(
         pool, user_id, ledger_id, include_disabled, true, kind_filter, "active", NULL);
 }
 
 csilk_json_t*
-mf_ai_memory_repo_get(void* pool, int64_t user_id, int64_t id)
+mf_ai_memory_repo_get(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {
     if (!pool || user_id <= 0 || id <= 0) {
         return NULL;
@@ -72,7 +76,7 @@ mf_ai_memory_repo_get(void* pool, int64_t user_id, int64_t id)
     mf_ai_mem_fmt_i64(user_id, uid_s);
     mf_ai_mem_fmt_i64(id, id_s);
     csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         MEMORY_SELECT_COLS "FROM ai_user_memories WHERE id = ? AND user_id = ?",
         (const char*[]){id_s, uid_s, NULL});
     if (!rows || !csilk_json_is_array(rows) || csilk_json_array_size(rows) == 0) {
@@ -87,10 +91,10 @@ mf_ai_memory_repo_get(void* pool, int64_t user_id, int64_t id)
 }
 
 csilk_json_t*
-mf_ai_memory_repo_find_by_key(void*       pool,
-                              int64_t     user_id,
-                              int64_t     ledger_id,
-                              const char* memory_key)
+mf_ai_memory_repo_find_by_key(csilk_db_pool_t* pool,
+                              int64_t          user_id,
+                              int64_t          ledger_id,
+                              const char*      memory_key)
 {
     if (!pool || user_id <= 0 || !memory_key || !memory_key[0]) {
         return NULL;
@@ -102,7 +106,7 @@ mf_ai_memory_repo_find_by_key(void*       pool,
     mf_ai_mem_fmt_i64(user_id, uid_s);
     mf_ai_mem_fmt_i64(ledger_id, lid_s);
     csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         MEMORY_SELECT_COLS
         "FROM ai_user_memories WHERE user_id = ? AND ledger_id = ? AND memory_key = ?",
         (const char*[]){uid_s, lid_s, memory_key, NULL});
@@ -118,21 +122,21 @@ mf_ai_memory_repo_find_by_key(void*       pool,
 }
 
 int
-mf_ai_memory_repo_upsert_ex(void*       pool,
-                            int64_t     user_id,
-                            int64_t     ledger_id,
-                            const char* kind,
-                            const char* memory_key,
-                            const char* title,
-                            const char* content,
-                            const char* source,
-                            int         pinned,
-                            int         enabled,
-                            const char* status,
-                            int         locked,
-                            const char* expires_at,
-                            int64_t     source_session_id,
-                            int64_t*    out_id)
+mf_ai_memory_repo_upsert_ex(csilk_db_pool_t* pool,
+                            int64_t          user_id,
+                            int64_t          ledger_id,
+                            const char*      kind,
+                            const char*      memory_key,
+                            const char*      title,
+                            const char*      content,
+                            const char*      source,
+                            int              pinned,
+                            int              enabled,
+                            const char*      status,
+                            int              locked,
+                            const char*      expires_at,
+                            int64_t          source_session_id,
+                            int64_t*         out_id)
 {
     if (!pool || user_id <= 0 || !mf_ai_mem_is_valid_kind(kind) || !memory_key || !memory_key[0] ||
         !content || !content[0]) {
@@ -151,22 +155,18 @@ mf_ai_memory_repo_upsert_ex(void*       pool,
     int         eff_locked = locked ? 1 : 0;
     int64_t     eff_sid = (source_session_id > 0) ? source_session_id : 0;
 
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
-    char             uid_s[32], lid_s[32], pin_s[16], ovp_s[16], en_s[16], lck_s[16], sid_s[32];
+    csilk_db_pool_t* db = pool;
+    char             uid_s[32], lid_s[32], sid_s[32];
     mf_ai_mem_fmt_i64(user_id, uid_s);
     mf_ai_mem_fmt_i64(ledger_id, lid_s);
     mf_ai_mem_fmt_i64(eff_sid, sid_s);
-    snprintf(pin_s, sizeof(pin_s), "%d", eff_pinned);
-    snprintf(ovp_s, sizeof(ovp_s), "%d", override_pin);
-    snprintf(en_s, sizeof(en_s), "%d", eff_enabled);
-    snprintf(lck_s, sizeof(lck_s), "%d", eff_locked);
 
     db_tx_scope_t scope;
     if (db_tx_scope_begin(db, "ai_memory_upsert", &scope) != 0) {
         return -1;
     }
 
-    csilk_json_t* ins = csilk_db_query_param_json(
+    csilk_json_t* ins = csilk_db_query_param_json_typed(
         db,
         "INSERT INTO ai_user_memories "
         "(user_id, ledger_id, kind, memory_key, title, content, source, pinned, enabled, "
@@ -185,21 +185,21 @@ mf_ai_memory_repo_upsert_ex(void*       pool,
         "archive_reason = '', merged_into_id = 0, "
         "updated_at = CURRENT_TIMESTAMP "
         "RETURNING id",
-        (const char*[]){uid_s,
-                        lid_s,
-                        kind,
-                        memory_key,
-                        eff_title,
-                        content,
-                        eff_source,
-                        pin_s,
-                        en_s,
-                        eff_status,
-                        lck_s,
-                        eff_exp,
-                        sid_s,
-                        ovp_s,
-                        NULL});
+        (const csilk_db_param_t[]){db_param_text(uid_s),
+                                   db_param_text(lid_s),
+                                   db_param_text(kind),
+                                   db_param_text(memory_key),
+                                   db_param_text(eff_title),
+                                   db_param_text(content),
+                                   db_param_text(eff_source),
+                                   db_param_i64(eff_pinned),
+                                   db_param_i64(eff_enabled),
+                                   db_param_text(eff_status),
+                                   db_param_i64(eff_locked),
+                                   db_param_text(eff_exp),
+                                   db_param_text(sid_s),
+                                   db_param_i64(override_pin),
+                                   csilk_db_params_end()});
     int     rc = 0;
     int64_t new_id = 0;
     if (ins) {
@@ -226,17 +226,17 @@ mf_ai_memory_repo_upsert_ex(void*       pool,
 }
 
 int
-mf_ai_memory_repo_upsert(void*       pool,
-                         int64_t     user_id,
-                         int64_t     ledger_id,
-                         const char* kind,
-                         const char* memory_key,
-                         const char* title,
-                         const char* content,
-                         const char* source,
-                         int         pinned,
-                         int         enabled,
-                         int64_t*    out_id)
+mf_ai_memory_repo_upsert(csilk_db_pool_t* pool,
+                         int64_t          user_id,
+                         int64_t          ledger_id,
+                         const char*      kind,
+                         const char*      memory_key,
+                         const char*      title,
+                         const char*      content,
+                         const char*      source,
+                         int              pinned,
+                         int              enabled,
+                         int64_t*         out_id)
 {
     return mf_ai_memory_repo_upsert_ex(pool,
                                        user_id,
@@ -256,19 +256,19 @@ mf_ai_memory_repo_upsert(void*       pool,
 }
 
 int
-mf_ai_memory_repo_update_ex(void*       pool,
-                            int64_t     user_id,
-                            int64_t     id,
-                            int64_t     ledger_id,
-                            const char* kind,
-                            const char* title,
-                            const char* content,
-                            int         pinned,
-                            int         enabled,
-                            int         locked,
-                            const char* status,
-                            const char* expires_at,
-                            bool        clear_expires_at)
+mf_ai_memory_repo_update_ex(csilk_db_pool_t* pool,
+                            int64_t          user_id,
+                            int64_t          id,
+                            int64_t          ledger_id,
+                            const char*      kind,
+                            const char*      title,
+                            const char*      content,
+                            int              pinned,
+                            int              enabled,
+                            int              locked,
+                            const char*      status,
+                            const char*      expires_at,
+                            bool             clear_expires_at)
 {
     if (!pool || user_id <= 0 || id <= 0) {
         return -1;
@@ -322,8 +322,7 @@ mf_ai_memory_repo_update_ex(void*       pool,
     if (!mf_sql_ok(&qb)) {
         return -1;
     }
-    csilk_json_t* r = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    csilk_json_t* r = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!r) {
         return -1;
     }
@@ -333,21 +332,21 @@ mf_ai_memory_repo_update_ex(void*       pool,
 }
 
 int
-mf_ai_memory_repo_update(void*       pool,
-                         int64_t     user_id,
-                         int64_t     id,
-                         const char* kind,
-                         const char* title,
-                         const char* content,
-                         int         pinned,
-                         int         enabled)
+mf_ai_memory_repo_update(csilk_db_pool_t* pool,
+                         int64_t          user_id,
+                         int64_t          id,
+                         const char*      kind,
+                         const char*      title,
+                         const char*      content,
+                         int              pinned,
+                         int              enabled)
 {
     return mf_ai_memory_repo_update_ex(
         pool, user_id, id, -1, kind, title, content, pinned, enabled, -1, NULL, NULL, false);
 }
 
 int
-mf_ai_memory_repo_delete(void* pool, int64_t user_id, int64_t id)
+mf_ai_memory_repo_delete(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {
     if (!pool || user_id <= 0 || id <= 0) {
         return -1;
@@ -356,7 +355,7 @@ mf_ai_memory_repo_delete(void* pool, int64_t user_id, int64_t id)
     mf_ai_mem_fmt_i64(user_id, uid_s);
     mf_ai_mem_fmt_i64(id, id_s);
     csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "DELETE FROM ai_user_memories WHERE id = ? AND user_id = ? RETURNING id",
         (const char*[]){id_s, uid_s, NULL});
     if (!res) {
@@ -368,8 +367,11 @@ mf_ai_memory_repo_delete(void* pool, int64_t user_id, int64_t id)
 }
 
 int
-mf_ai_memory_repo_delete_by_key(
-    void* pool, int64_t user_id, int64_t ledger_id, const char* memory_key, int64_t* out_deleted_id)
+mf_ai_memory_repo_delete_by_key(csilk_db_pool_t* pool,
+                                int64_t          user_id,
+                                int64_t          ledger_id,
+                                const char*      memory_key,
+                                int64_t*         out_deleted_id)
 {
     if (!pool || user_id <= 0 || !memory_key || !memory_key[0]) {
         return -1;
@@ -379,7 +381,7 @@ mf_ai_memory_repo_delete_by_key(
     mf_ai_mem_fmt_i64(ledger_id < 0 ? 0 : ledger_id, lid_s);
 
     csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "DELETE FROM ai_user_memories WHERE user_id = ? AND ledger_id = ? AND memory_key = ? "
         "RETURNING id",
         (const char*[]){uid_s, lid_s, memory_key, NULL});

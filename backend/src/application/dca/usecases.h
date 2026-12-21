@@ -4,6 +4,7 @@
  */
 
 #pragma once
+#include "common/pool_fwd.h"
 
 #include "application/dca/commands.h"
 #include "application/dca/dtos.h"
@@ -13,7 +14,7 @@
 /**
  * @brief 分页查询用户定投计划（含收益率计算）
  */
-csilk_json_t* dca_usecase_list_plans(void*       pool,
+csilk_json_t* dca_usecase_list_plans(csilk_db_pool_t*       pool,
                                      int64_t     user_id,
                                      int64_t     ledger_id,
                                      int64_t     page,
@@ -24,32 +25,32 @@ csilk_json_t* dca_usecase_list_plans(void*       pool,
 /**
  * @brief 查询用户定投计划全局统计指标
  */
-csilk_json_t* dca_usecase_plan_summary(void* pool, int64_t user_id, int64_t ledger_id);
+csilk_json_t* dca_usecase_plan_summary(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id);
 
 /**
  * @brief 获取单个定投计划详情
  */
 csilk_json_t* dca_usecase_get_plan(
-    void* pool, int64_t user_id, int64_t ledger_id, int64_t id, dca_usecase_result_t* out_res);
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t id, dca_usecase_result_t* out_res);
 
 /**
  * @brief 创建定投计划
  */
-int64_t dca_usecase_create_plan(void*                        pool,
+int64_t dca_usecase_create_plan(csilk_db_pool_t*                        pool,
                                 const create_dca_plan_cmd_t* cmd,
                                 dca_usecase_result_t*        out_res);
 
 /**
  * @brief 更新定投计划
  */
-int dca_usecase_update_plan(void*                        pool,
+int dca_usecase_update_plan(csilk_db_pool_t*                        pool,
                             const update_dca_plan_cmd_t* cmd,
                             dca_usecase_result_t*        out_res);
 
 /**
  * @brief 设置定投计划状态
  */
-int dca_usecase_set_plan_status(void*                 pool,
+int dca_usecase_set_plan_status(csilk_db_pool_t*                 pool,
                                 int64_t               user_id,
                                 int64_t               ledger_id,
                                 int64_t               id,
@@ -60,23 +61,23 @@ int dca_usecase_set_plan_status(void*                 pool,
  * @brief 删除定投计划
  */
 int dca_usecase_delete_plan(
-    void* pool, int64_t user_id, int64_t ledger_id, int64_t id, dca_usecase_result_t* out_res);
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t id, dca_usecase_result_t* out_res);
 
 /**
  * @brief 列出计划执行记录
  */
 csilk_json_t*
-dca_usecase_list_executions(void* pool, int64_t user_id, int64_t ledger_id, int64_t plan_id);
+dca_usecase_list_executions(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t plan_id);
 
 /**
  * @brief 列出所有待执行记录
  */
-csilk_json_t* dca_usecase_list_pending(void* pool, int64_t user_id, int64_t ledger_id);
+csilk_json_t* dca_usecase_list_pending(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id);
 
 /**
  * @brief 确认定投执行（含交易记录创建）
  */
-int dca_usecase_confirm_execution(void*                              pool,
+int dca_usecase_confirm_execution(csilk_db_pool_t*                              pool,
                                   const confirm_dca_execution_cmd_t* cmd,
                                   dca_confirm_result_t*              out_res);
 
@@ -84,4 +85,4 @@ int dca_usecase_confirm_execution(void*                              pool,
  * @brief 跳过定投执行
  */
 int dca_usecase_skip_execution(
-    void* pool, int64_t user_id, int64_t ledger_id, int64_t exec_id, dca_usecase_result_t* out_res);
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t exec_id, dca_usecase_result_t* out_res);

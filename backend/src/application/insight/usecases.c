@@ -2,7 +2,7 @@
 #include "application/notification/usecases.h"
 
 int
-insight_usecase_evaluate(void*                     pool,
+insight_usecase_evaluate(csilk_db_pool_t*                     pool,
                          int64_t                   user_id,
                          int64_t                   ledger_id,
                          csilk_json_t**            out_resp,
@@ -58,7 +58,7 @@ insight_usecase_evaluate(void*                     pool,
 }
 
 int
-insight_usecase_dismiss(void*                        pool,
+insight_usecase_dismiss(csilk_db_pool_t*                        pool,
                         const insight_dismiss_cmd_t* cmd,
                         csilk_json_t**               out_resp,
                         insight_usecase_result_t*    out_res)
@@ -92,7 +92,7 @@ insight_usecase_dismiss(void*                        pool,
 }
 
 int
-insight_usecase_restore_dismissals(void*                     pool,
+insight_usecase_restore_dismissals(csilk_db_pool_t*                     pool,
                                    int64_t                   user_id,
                                    int64_t                   ledger_id,
                                    const char*               fingerprint,
@@ -117,7 +117,7 @@ insight_usecase_restore_dismissals(void*                     pool,
 }
 
 int
-insight_usecase_get_push_pref(void*                     pool,
+insight_usecase_get_push_pref(csilk_db_pool_t*                     pool,
                               int64_t                   user_id,
                               int64_t                   ledger_id,
                               csilk_json_t**            out_resp,
@@ -142,7 +142,7 @@ insight_usecase_get_push_pref(void*                     pool,
 }
 
 int
-insight_usecase_set_push_pref(void*                     pool,
+insight_usecase_set_push_pref(csilk_db_pool_t*                     pool,
                               int64_t                   user_id,
                               int64_t                   ledger_id,
                               bool                      enabled,
@@ -216,7 +216,7 @@ build_digest_message(const csilk_json_t*   eval_resp,
 
 static int
 default_realtime_enqueue_fn(
-    void* pool, int64_t user_id, const char* title, const char* content, void* udata)
+    csilk_db_pool_t* pool, int64_t user_id, const char* title, const char* content, void* udata)
 {
     (void)udata;
     int64_t push_id = 0;
@@ -226,7 +226,7 @@ default_realtime_enqueue_fn(
 }
 
 int
-insight_usecase_run_daily_digest(void* pool, insight_push_enqueue_fn enqueue_fn, void* udata)
+insight_usecase_run_daily_digest(csilk_db_pool_t* pool, insight_push_enqueue_fn enqueue_fn, void* udata)
 {
     if (!pool || !enqueue_fn) {
         return -1;
@@ -245,7 +245,7 @@ insight_usecase_run_daily_digest(void* pool, insight_push_enqueue_fn enqueue_fn,
         const mf_insight_push_pref_t* p = &prefs[i];
         char                          role[32] = {0};
         if (!ledger_get_user_role(
-                (csilk_db_pool_t*)pool, p->ledger_id, p->user_id, role, sizeof(role))) {
+                pool, p->ledger_id, p->user_id, role, sizeof(role))) {
             continue;
         }
         if (strcmp(p->last_push_date, today_ymd) == 0) {
@@ -307,7 +307,7 @@ insight_usecase_run_daily_digest(void* pool, insight_push_enqueue_fn enqueue_fn,
 
 int
 insight_usecase_notify_realtime(
-    void* pool, int64_t user_id, int64_t ledger_id, insight_push_enqueue_fn enqueue_fn, void* udata)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, insight_push_enqueue_fn enqueue_fn, void* udata)
 {
     if (!pool || user_id <= 0 || ledger_id <= 0) {
         return -1;

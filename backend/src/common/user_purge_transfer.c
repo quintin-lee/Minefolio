@@ -9,12 +9,15 @@
 #include <string.h>
 
 static int
-query_id_str_list(
-    csilk_db_pool_t* pool, const char* sql, const char** params, int64_t** out_ids, size_t* out_cnt)
+query_id_str_list(csilk_db_pool_t*        pool,
+                  const char*             sql,
+                  const csilk_db_param_t* params,
+                  int64_t**               out_ids,
+                  size_t*                 out_cnt)
 {
     *out_ids = NULL;
     *out_cnt = 0;
-    csilk_json_t* rows = csilk_db_query_param_json(pool, sql, params);
+    csilk_json_t* rows = csilk_db_query_param_json_typed(pool, sql, params);
     if (!rows) {
         return -1;
     }
@@ -45,11 +48,6 @@ transfer_accounts_in_ledger(csilk_db_pool_t* pool,
                             char*            err_buf,
                             size_t           err_sz)
 {
-    char ls[32], fus[32], tus[32];
-    snprintf(ls, sizeof(ls), "%lld", (long long)ledger_id);
-    snprintf(fus, sizeof(fus), "%lld", (long long)from_uid);
-    snprintf(tus, sizeof(tus), "%lld", (long long)to_uid);
-
     const char* sql = only_cross_refs ? "SELECT a.id, a.name FROM accounts a "
                                         "WHERE a.ledger_id = ? AND a.user_id = ? "
                                         "AND EXISTS (SELECT 1 FROM assets ast WHERE ast.account_id "
@@ -58,9 +56,13 @@ transfer_accounts_in_ledger(csilk_db_pool_t* pool,
                                       : "SELECT a.id, a.name FROM accounts a WHERE a.ledger_id = ? "
                                         "AND a.user_id = ? ORDER BY a.id";
 
-    const char*   p2[] = {ls, fus, NULL};
-    const char*   p3[] = {ls, fus, fus, NULL};
-    csilk_json_t* rows = csilk_db_query_param_json(pool, sql, only_cross_refs ? p3 : p2);
+    const csilk_db_param_t p2[] = {
+        db_param_i64(ledger_id), db_param_i64(from_uid), csilk_db_params_end()};
+    const csilk_db_param_t p3[] = {db_param_i64(ledger_id),
+                                   db_param_i64(from_uid),
+                                   db_param_i64(from_uid),
+                                   csilk_db_params_end()};
+    csilk_json_t* rows = csilk_db_query_param_json_typed(pool, sql, only_cross_refs ? p3 : p2);
     if (!rows) {
         snprintf(err_buf, err_sz, "查询待过户账户失败");
         return -1;
@@ -74,8 +76,6 @@ transfer_accounts_in_ledger(csilk_db_pool_t* pool,
         if (aid <= 0 || !aname) {
             continue;
         }
-        char as[32];
-        snprintf(as, sizeof(as), "%lld", (long long)aid);
 
         char candidate[256];
         snprintf(candidate, sizeof(candidate), "%s", aname);
@@ -87,7 +87,11 @@ transfer_accounts_in_ledger(csilk_db_pool_t* pool,
                     pool,
                     "SELECT COUNT(*) AS v FROM accounts WHERE user_id = ? AND ledger_id = ? "
                     "AND name = ? AND id != ?",
-                    (const char*[]){tus, ls, candidate, as, NULL},
+                    (const csilk_db_param_t[]){db_param_i64(to_uid),
+                                               db_param_i64(ledger_id),
+                                               db_param_text(candidate),
+                                               db_param_i64(aid),
+                                               csilk_db_params_end()},
                     &clash) != 0) {
                 csilk_json_free(rows);
                 snprintf(err_buf, err_sz, "校验过户账户名称唯一性失败");
@@ -112,7 +116,10 @@ transfer_accounts_in_ledger(csilk_db_pool_t* pool,
         if (mf_user_purge_exec_checked(pool,
                                        "transfer account owner",
                                        "UPDATE accounts SET user_id = ?, name = ? WHERE id = ?",
-                                       (const char*[]){tus, candidate, as, NULL},
+                                       (const csilk_db_param_t[]){db_param_i64(to_uid),
+                                                                  db_param_text(candidate),
+                                                                  db_param_i64(aid),
+                                                                  csilk_db_params_end()},
                                        err_buf,
                                        err_sz) != 0) {
             csilk_json_free(rows);
@@ -131,19 +138,17 @@ transfer_tags_for_ledger_expenses(csilk_db_pool_t* pool,
                                   char*            err_buf,
                                   size_t           err_sz)
 {
-    char ls[32], fus[32], tus[32];
-    snprintf(ls, sizeof(ls), "%lld", (long long)ledger_id);
-    snprintf(fus, sizeof(fus), "%lld", (long long)from_uid);
-    snprintf(tus, sizeof(tus), "%lld", (long long)to_uid);
-
-    csilk_json_t* rows =
-        csilk_db_query_param_json(pool,
-                                  "SELECT DISTINCT t.id, t.name, COALESCE(t.color, '') AS color "
-                                  "FROM tags t "
-                                  "JOIN expense_tags et ON et.tag_id = t.id "
-                                  "JOIN daily_expenses e ON e.id = et.expense_id "
-                                  "WHERE t.user_id = ? AND e.user_id = ? AND e.ledger_id = ?",
-                                  (const char*[]){fus, fus, ls, NULL});
+    csilk_json_t* rows = csilk_db_query_param_json_typed(
+        pool,
+        "SELECT DISTINCT t.id, t.name, COALESCE(t.color, '') AS color "
+        "FROM tags t "
+        "JOIN expense_tags et ON et.tag_id = t.id "
+        "JOIN daily_expenses e ON e.id = et.expense_id "
+        "WHERE t.user_id = ? AND e.user_id = ? AND e.ledger_id = ?",
+        (const csilk_db_param_t[]){db_param_i64(from_uid),
+                                   db_param_i64(from_uid),
+                                   db_param_i64(ledger_id),
+                                   csilk_db_params_end()});
     if (!rows) {
         snprintf(err_buf, err_sz, "查询过户消费标签失败");
         return -1;
@@ -158,13 +163,12 @@ transfer_tags_for_ledger_expenses(csilk_db_pool_t* pool,
         if (src_tid <= 0 || !tname) {
             continue;
         }
-        char sts[32];
-        snprintf(sts, sizeof(sts), "%lld", (long long)src_tid);
 
-        csilk_json_t* dst =
-            csilk_db_query_param_json(pool,
-                                      "SELECT id FROM tags WHERE user_id = ? AND name = ? LIMIT 1",
-                                      (const char*[]){tus, tname, NULL});
+        csilk_json_t* dst = csilk_db_query_param_json_typed(
+            pool,
+            "SELECT id FROM tags WHERE user_id = ? AND name = ? LIMIT 1",
+            (const csilk_db_param_t[]){
+                db_param_i64(to_uid), db_param_text(tname), csilk_db_params_end()});
         if (!dst) {
             csilk_json_free(rows);
             snprintf(err_buf, err_sz, "查询接收人同名标签失败");
@@ -183,7 +187,10 @@ transfer_tags_for_ledger_expenses(csilk_db_pool_t* pool,
                     "SELECT COUNT(*) AS v FROM expense_tags et "
                     "JOIN daily_expenses e ON e.id = et.expense_id "
                     "WHERE et.tag_id = ? AND e.user_id = ? AND COALESCE(e.ledger_id, 0) != ?",
-                    (const char*[]){sts, fus, ls, NULL},
+                    (const csilk_db_param_t[]){db_param_i64(src_tid),
+                                               db_param_i64(from_uid),
+                                               db_param_i64(ledger_id),
+                                               csilk_db_params_end()},
                     &outside_cnt) != 0) {
                 csilk_json_free(rows);
                 snprintf(err_buf, err_sz, "检查标签跨账本引用失败");
@@ -193,7 +200,9 @@ transfer_tags_for_ledger_expenses(csilk_db_pool_t* pool,
                 if (mf_user_purge_exec_checked(pool,
                                                "transfer tag owner",
                                                "UPDATE tags SET user_id = ? WHERE id = ?",
-                                               (const char*[]){tus, sts, NULL},
+                                               (const csilk_db_param_t[]){db_param_i64(to_uid),
+                                                                          db_param_i64(src_tid),
+                                                                          csilk_db_params_end()},
                                                err_buf,
                                                err_sz) != 0) {
                     csilk_json_free(rows);
@@ -201,10 +210,13 @@ transfer_tags_for_ledger_expenses(csilk_db_pool_t* pool,
                 }
                 continue;
             }
-            csilk_json_t* ins = csilk_db_query_param_json(
+            csilk_json_t* ins = csilk_db_query_param_json_typed(
                 pool,
                 "INSERT INTO tags (user_id, name, color) VALUES (?, ?, ?) RETURNING id",
-                (const char*[]){tus, tname, tcolor ? tcolor : "", NULL});
+                (const csilk_db_param_t[]){db_param_i64(to_uid),
+                                           db_param_text(tname),
+                                           db_param_text(tcolor),
+                                           csilk_db_params_end()});
             if (!ins || csilk_json_array_size(ins) == 0) {
                 if (ins) {
                     csilk_json_free(ins);
@@ -217,8 +229,6 @@ transfer_tags_for_ledger_expenses(csilk_db_pool_t* pool,
             csilk_json_free(ins);
         }
 
-        char dts[32];
-        snprintf(dts, sizeof(dts), "%lld", (long long)dst_tid);
         if (mf_user_purge_exec_checked(pool,
                                        "copy expense_tags to target tag",
                                        "INSERT INTO expense_tags (expense_id, tag_id) "
@@ -228,7 +238,12 @@ transfer_tags_for_ledger_expenses(csilk_db_pool_t* pool,
                                        "AND NOT EXISTS (SELECT 1 FROM expense_tags et2 WHERE "
                                        "et2.expense_id = et.expense_id "
                                        "AND et2.tag_id = ?)",
-                                       (const char*[]){dts, sts, fus, ls, dts, NULL},
+                                       (const csilk_db_param_t[]){db_param_i64(dst_tid),
+                                                                  db_param_i64(src_tid),
+                                                                  db_param_i64(from_uid),
+                                                                  db_param_i64(ledger_id),
+                                                                  db_param_i64(dst_tid),
+                                                                  csilk_db_params_end()},
                                        err_buf,
                                        err_sz) != 0 ||
             mf_user_purge_exec_checked(
@@ -236,7 +251,10 @@ transfer_tags_for_ledger_expenses(csilk_db_pool_t* pool,
                 "delete old expense_tags link",
                 "DELETE FROM expense_tags WHERE tag_id = ? AND expense_id IN ("
                 "SELECT id FROM daily_expenses WHERE user_id = ? AND ledger_id = ?)",
-                (const char*[]){sts, fus, ls, NULL},
+                (const csilk_db_param_t[]){db_param_i64(src_tid),
+                                           db_param_i64(from_uid),
+                                           db_param_i64(ledger_id),
+                                           csilk_db_params_end()},
                 err_buf,
                 err_sz) != 0) {
             csilk_json_free(rows);
@@ -262,10 +280,9 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
         return -1;
     }
 
-    char ls[32], fus[32], tus[32];
-    snprintf(ls, sizeof(ls), "%lld", (long long)ledger_id);
-    snprintf(fus, sizeof(fus), "%lld", (long long)from_uid);
-    snprintf(tus, sizeof(tus), "%lld", (long long)to_uid);
+    const csilk_db_param_t ls_p = db_param_i64(ledger_id);
+    const csilk_db_param_t fus_p = db_param_i64(from_uid);
+    const csilk_db_param_t tus_p = db_param_i64(to_uid);
 
     if (only_cross_referenced_root_entities) {
         /* 必须先过户被他人引用的成员资产，再过户其依赖的 accounts 与 categories */
@@ -287,7 +304,16 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
                 "  OR EXISTS (SELECT 1 FROM transfers tr WHERE tr.user_id != ? AND "
                 "(tr.from_asset_id = assets.id OR tr.to_asset_id = assets.id))"
                 ")",
-                (const char*[]){tus, ls, fus, fus, fus, fus, fus, fus, fus, NULL},
+                (const csilk_db_param_t[]){tus_p,
+                                           ls_p,
+                                           fus_p,
+                                           fus_p,
+                                           fus_p,
+                                           fus_p,
+                                           fus_p,
+                                           fus_p,
+                                           fus_p,
+                                           csilk_db_params_end()},
                 err_buf,
                 err_sz) != 0 ||
             transfer_accounts_in_ledger(
@@ -317,7 +343,7 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
     size_t   asset_cnt = 0;
     if (query_id_str_list(pool,
                           "SELECT id FROM assets WHERE ledger_id = ?",
-                          (const char*[]){ls, NULL},
+                          (const csilk_db_param_t[]){ls_p, csilk_db_params_end()},
                           &asset_ids,
                           &asset_cnt) != 0) {
         snprintf(err_buf, err_sz, "查询待过户资产列表失败");
@@ -325,19 +351,19 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
     }
 
     for (size_t i = 0; i < asset_cnt; i++) {
-        char aid_s[32];
-        snprintf(aid_s, sizeof(aid_s), "%lld", (long long)asset_ids[i]);
-        const char* asset_sub_sqls[] = {
+        const csilk_db_param_t aid_p = db_param_i64(asset_ids[i]);
+        const char*            asset_sub_sqls[] = {
             "UPDATE asset_balance_logs SET user_id = ? WHERE asset_id = ? AND user_id = ?",
             "UPDATE transaction_lots SET user_id = ? WHERE asset_id = ? AND user_id = ?",
             NULL};
         for (int j = 0; asset_sub_sqls[j]; j++) {
-            if (mf_user_purge_exec_checked(pool,
-                                           "transfer asset sub-table owner",
-                                           asset_sub_sqls[j],
-                                           (const char*[]){tus, aid_s, fus, NULL},
-                                           err_buf,
-                                           err_sz) != 0) {
+            if (mf_user_purge_exec_checked(
+                    pool,
+                    "transfer asset sub-table owner",
+                    asset_sub_sqls[j],
+                    (const csilk_db_param_t[]){tus_p, aid_p, fus_p, csilk_db_params_end()},
+                    err_buf,
+                    err_sz) != 0) {
                 free(asset_ids);
                 return -1;
             }
@@ -349,14 +375,14 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
                 "DELETE FROM ledger_snapshots WHERE asset_id = ? AND user_id = ? AND EXISTS ("
                 "SELECT 1 FROM ledger_snapshots s2 WHERE s2.asset_id = ledger_snapshots.asset_id "
                 "AND s2.snapshot_date = ledger_snapshots.snapshot_date AND s2.user_id = ?)",
-                (const char*[]){aid_s, fus, tus, NULL},
+                (const csilk_db_param_t[]){aid_p, fus_p, tus_p, csilk_db_params_end()},
                 err_buf,
                 err_sz) != 0 ||
             mf_user_purge_exec_checked(
                 pool,
                 "transfer ledger_snapshots owner",
                 "UPDATE ledger_snapshots SET user_id = ? WHERE asset_id = ? AND user_id = ?",
-                (const char*[]){tus, aid_s, fus, NULL},
+                (const csilk_db_param_t[]){tus_p, aid_p, fus_p, csilk_db_params_end()},
                 err_buf,
                 err_sz) != 0) {
             free(asset_ids);
@@ -371,7 +397,7 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
             "transfer ledger tx transaction_lots owner",
             "UPDATE transaction_lots SET user_id = ? WHERE user_id = ? AND buy_tx_id IN ("
             "SELECT id FROM transactions WHERE ledger_id = ?)",
-            (const char*[]){tus, fus, ls, NULL},
+            (const csilk_db_param_t[]){tus_p, fus_p, ls_p, csilk_db_params_end()},
             err_buf,
             err_sz) != 0 ||
         mf_user_purge_exec_checked(
@@ -380,7 +406,7 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
             "UPDATE dca_executions SET user_id = ? WHERE user_id = ? AND ("
             "plan_id IN (SELECT id FROM dca_plans WHERE ledger_id = ?) OR "
             "transaction_id IN (SELECT id FROM transactions WHERE ledger_id = ?))",
-            (const char*[]){tus, fus, ls, ls, NULL},
+            (const csilk_db_param_t[]){tus_p, fus_p, ls_p, ls_p, csilk_db_params_end()},
             err_buf,
             err_sz) != 0 ||
         mf_user_purge_exec_checked(
@@ -388,7 +414,7 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
             "transfer recurring_bill_occurrences owner",
             "UPDATE recurring_bill_occurrences SET user_id = ? WHERE user_id = ? AND "
             "bill_id IN (SELECT id FROM recurring_bills WHERE ledger_id = ?)",
-            (const char*[]){tus, fus, ls, NULL},
+            (const csilk_db_param_t[]){tus_p, fus_p, ls_p, csilk_db_params_end()},
             err_buf,
             err_sz) != 0) {
         return -1;
@@ -405,12 +431,13 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
         "UPDATE async_tasks SET user_id = ? WHERE ledger_id = ? AND user_id = ?",
         NULL};
     for (int i = 0; ledger_updates[i]; i++) {
-        if (mf_user_purge_exec_checked(pool,
-                                       "transfer ledger-scoped records",
-                                       ledger_updates[i],
-                                       (const char*[]){tus, ls, fus, NULL},
-                                       err_buf,
-                                       err_sz) != 0) {
+        if (mf_user_purge_exec_checked(
+                pool,
+                "transfer ledger-scoped records",
+                ledger_updates[i],
+                (const csilk_db_param_t[]){tus_p, ls_p, fus_p, csilk_db_params_end()},
+                err_buf,
+                err_sz) != 0) {
             return -1;
         }
     }
@@ -440,18 +467,20 @@ mf_user_purge_transfer_ledger_data(csilk_db_pool_t* pool,
         {NULL,                                                                                  NULL                                                                              }
     };
     for (int i = 0; dedup_and_transfer[i][0]; i++) {
-        if (mf_user_purge_exec_checked(pool,
-                                       "dedup ledger unique state",
-                                       dedup_and_transfer[i][0],
-                                       (const char*[]){ls, fus, tus, NULL},
-                                       err_buf,
-                                       err_sz) != 0 ||
-            mf_user_purge_exec_checked(pool,
-                                       "transfer ledger unique state",
-                                       dedup_and_transfer[i][1],
-                                       (const char*[]){tus, ls, fus, NULL},
-                                       err_buf,
-                                       err_sz) != 0) {
+        if (mf_user_purge_exec_checked(
+                pool,
+                "dedup ledger unique state",
+                dedup_and_transfer[i][0],
+                (const csilk_db_param_t[]){ls_p, fus_p, tus_p, csilk_db_params_end()},
+                err_buf,
+                err_sz) != 0 ||
+            mf_user_purge_exec_checked(
+                pool,
+                "transfer ledger unique state",
+                dedup_and_transfer[i][1],
+                (const csilk_db_param_t[]){tus_p, ls_p, fus_p, csilk_db_params_end()},
+                err_buf,
+                err_sz) != 0) {
             return -1;
         }
     }

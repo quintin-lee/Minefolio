@@ -7,7 +7,7 @@
 #define MF_SKILL_IMPORT_MAX_BYTES (256 * 1024)
 
 int
-skill_usecase_import_markdown(void* pool, int64_t user_id, const char* md_content, int64_t* out_id)
+skill_usecase_import_markdown(csilk_db_pool_t* pool, int64_t user_id, const char* md_content, int64_t* out_id)
 {
     if (!pool || !md_content) {
         return -1;
@@ -141,14 +141,14 @@ yaml_append_escaped(char* dst, size_t cap, const char* src)
 }
 
 int
-skill_usecase_export_markdown(void* pool, int64_t user_id, int64_t id, char** out_md)
+skill_usecase_export_markdown(csilk_db_pool_t* pool, int64_t user_id, int64_t id, char** out_md)
 {
     if (!pool || !out_md) {
         return -1;
     }
     *out_md = NULL;
 
-    csilk_json_t* sk = skill_repo_get((csilk_db_pool_t*)pool, user_id, id);
+    csilk_json_t* sk = skill_repo_get(pool, user_id, id);
     if (!sk) {
         return 1002;
     }

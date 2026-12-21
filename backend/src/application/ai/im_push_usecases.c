@@ -104,7 +104,7 @@ rollup_expired_logs(csilk_db_pool_t* db_pool, int64_t* log_ids, size_t count)
 }
 
 int
-im_push_usecase_enqueue(void*       pool,
+im_push_usecase_enqueue(csilk_db_pool_t*       pool,
                         int64_t     user_id,
                         int64_t     job_run_log_id,
                         const char* kind,
@@ -128,7 +128,7 @@ im_push_usecase_enqueue(void*       pool,
         return -1;
     }
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     csilk_json_t*    inst = mf_im_bot_instance_get_by_user(db_pool, user_id, "wechat", "ilink");
     if (!inst) {
         push_set_err(err_buf,
@@ -176,7 +176,7 @@ im_push_usecase_enqueue(void*       pool,
 }
 
 int
-im_push_usecase_gateway_claim(void*          pool,
+im_push_usecase_gateway_claim(csilk_db_pool_t*          pool,
                               int64_t        instance_id,
                               bool           has_context,
                               const char*    context_updated_at,
@@ -201,7 +201,7 @@ im_push_usecase_gateway_claim(void*          pool,
         return -1;
     }
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     csilk_json_t*    inst = mf_im_bot_instance_get_any(db_pool, instance_id);
     if (!inst) {
         if (code) {
@@ -289,7 +289,7 @@ im_push_usecase_gateway_claim(void*          pool,
 }
 
 int
-im_push_usecase_gateway_ack(void*       pool,
+im_push_usecase_gateway_ack(csilk_db_pool_t*       pool,
                             int64_t     instance_id,
                             int64_t     push_id,
                             const char* result,
@@ -311,7 +311,7 @@ im_push_usecase_gateway_ack(void*       pool,
         return -1;
     }
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     int64_t          log_id = 0;
     int              rc = mf_im_push_outbox_ack(db_pool,
                                                 instance_id,
@@ -357,12 +357,12 @@ im_push_usecase_gateway_ack(void*       pool,
 }
 
 int
-im_push_usecase_expire_stale(void* pool)
+im_push_usecase_expire_stale(csilk_db_pool_t* pool)
 {
     if (!pool) {
         return -1;
     }
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     int64_t*         exp_logs = NULL;
     size_t           exp_cnt = 0;
     int              rc =
@@ -376,19 +376,19 @@ im_push_usecase_expire_stale(void* pool)
 }
 
 csilk_json_t*
-im_push_usecase_get(void* pool, int64_t push_id)
+im_push_usecase_get(csilk_db_pool_t* pool, int64_t push_id)
 {
-    return mf_im_push_outbox_get((csilk_db_pool_t*)pool, push_id);
+    return mf_im_push_outbox_get(pool, push_id);
 }
 
 int
-im_push_usecase_cancel_expired_test(void* pool, int64_t push_id, const char* reason)
+im_push_usecase_cancel_expired_test(csilk_db_pool_t* pool, int64_t push_id, const char* reason)
 {
-    return mf_im_push_outbox_mark_expired_by_id((csilk_db_pool_t*)pool, push_id, reason);
+    return mf_im_push_outbox_mark_expired_by_id(pool, push_id, reason);
 }
 
 csilk_json_t*
-im_push_usecase_build_ilink_status(void* pool, int64_t user_id)
+im_push_usecase_build_ilink_status(csilk_db_pool_t* pool, int64_t user_id)
 {
     csilk_json_t* st = csilk_json_object();
     if (!pool || user_id <= 0) {
@@ -396,7 +396,7 @@ im_push_usecase_build_ilink_status(void* pool, int64_t user_id)
         return st;
     }
     csilk_json_t* inst =
-        mf_im_bot_instance_get_by_user((csilk_db_pool_t*)pool, user_id, "wechat", "ilink");
+        mf_im_bot_instance_get_by_user(pool, user_id, "wechat", "ilink");
     if (!inst) {
         csilk_json_add_bool(st, "has_instance", false);
         return st;

@@ -22,16 +22,16 @@ set_res(budget_usecase_result_t* out_res, int code, const char* msg)
 }
 
 csilk_json_t*
-budget_usecase_list(void* pool, int64_t user_id, int64_t ledger_id)
+budget_usecase_list(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     return mf_budget_repo_list(pool, user_id, ledger_id);
 }
 
 int
-budget_usecase_upsert(void*                       pool,
-                      const budget_upsert_cmd_t*  cmd,
-                      csilk_json_t**              out_saved,
-                      budget_usecase_result_t*    out_res)
+budget_usecase_upsert(csilk_db_pool_t*           pool,
+                      const budget_upsert_cmd_t* cmd,
+                      csilk_json_t**             out_saved,
+                      budget_usecase_result_t*   out_res)
 {
     if (out_saved) {
         *out_saved = NULL;
@@ -84,7 +84,7 @@ budget_usecase_upsert(void*                       pool,
 }
 
 int
-budget_usecase_delete(void*                      pool,
+budget_usecase_delete(csilk_db_pool_t*           pool,
                       const budget_delete_cmd_t* cmd,
                       budget_usecase_result_t*   out_res)
 {
@@ -103,7 +103,7 @@ budget_usecase_delete(void*                      pool,
 
     if (b_lid > 0) {
         char role[32] = {0};
-        if (!ledger_get_user_role((csilk_db_pool_t*)pool, b_lid, cmd->user_id, role, sizeof(role)) ||
+        if (!ledger_get_user_role(pool, b_lid, cmd->user_id, role, sizeof(role)) ||
             (strcmp(role, "owner") != 0 && strcmp(role, "editor") != 0)) {
             set_res(out_res, 1004, "Forbidden: editor permission required");
             return -1;
@@ -138,26 +138,30 @@ query_period_expense(csilk_db_pool_t* pool,
                      const char*      period_start,
                      const char*      period_end)
 {
-    char uid[32], lid[32], cid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(cid, sizeof(cid), "%lld", (long long)category_id);
-
     csilk_json_t* rows;
     if (category_id > 0) {
-        rows = csilk_db_query_param_json(
+        rows = csilk_db_query_param_json_typed(
             pool,
             "SELECT COALESCE(SUM(ABS(amount)), '0') AS total FROM daily_expenses "
             "WHERE user_id = ? AND ledger_id = ? AND category_id = ? "
             "AND expense_type = 'expense' AND expense_date >= ? AND expense_date <= ?",
-            (const char*[]){uid, lid, cid, period_start, period_end, NULL});
+            (const csilk_db_param_t[]){db_param_i64(user_id),
+                                       db_param_i64(ledger_id),
+                                       db_param_i64(category_id),
+                                       db_param_text(period_start),
+                                       db_param_text(period_end),
+                                       csilk_db_params_end()});
     } else {
-        rows = csilk_db_query_param_json(
+        rows = csilk_db_query_param_json_typed(
             pool,
             "SELECT COALESCE(SUM(ABS(amount)), '0') AS total FROM daily_expenses "
             "WHERE user_id = ? AND ledger_id = ? AND expense_type = 'expense' "
             "AND expense_date >= ? AND expense_date <= ?",
-            (const char*[]){uid, lid, period_start, period_end, NULL});
+            (const csilk_db_param_t[]){db_param_i64(user_id),
+                                       db_param_i64(ledger_id),
+                                       db_param_text(period_start),
+                                       db_param_text(period_end),
+                                       csilk_db_params_end()});
     }
 
     decimal_t total = decimal_zero();
@@ -174,11 +178,11 @@ query_period_expense(csilk_db_pool_t* pool,
 }
 
 budget_check_result_t
-budget_usecase_check_after_expense(void*       pool,
-                                   int64_t     user_id,
-                                   int64_t     ledger_id,
-                                   int64_t     category_id,
-                                   const char* expense_date)
+budget_usecase_check_after_expense(csilk_db_pool_t* pool,
+                                   int64_t          user_id,
+                                   int64_t          ledger_id,
+                                   int64_t          category_id,
+                                   const char*      expense_date)
 {
     budget_check_result_t result = {0};
     if (!pool || user_id <= 0) {
@@ -194,19 +198,21 @@ budget_usecase_check_after_expense(void*       pool,
 
     csilk_json_t* budgets = mf_budget_repo_list(pool, user_id, ledger_id);
     if (!budgets || !csilk_json_is_array(budgets)) {
-        if (budgets) csilk_json_free(budgets);
+        if (budgets) {
+            csilk_json_free(budgets);
+        }
         return result;
     }
 
     size_t n = csilk_json_array_size(budgets);
     for (size_t i = 0; i < n; i++) {
         csilk_json_t* b = csilk_json_array_get(budgets, i);
-        int64_t b_cat = db_get_int(b, "category_id");
+        int64_t       b_cat = db_get_int(b, "category_id");
         if (b_cat != 0 && b_cat != category_id) {
             continue;
         }
 
-        const char* period_str = csilk_json_get_string(b, "period");
+        const char*        period_str = csilk_json_get_string(b, "period");
         mf_budget_period_t period = MF_BUDGET_MONTHLY;
         if (period_str && strcmp(period_str, "yearly") == 0) {
             period = MF_BUDGET_YEARLY;
@@ -221,22 +227,29 @@ budget_usecase_check_after_expense(void*       pool,
         mf_budget_rule_calc_period(period, cs, ce, today, p_start, p_end);
 
         const char* limit_str = csilk_json_get_string(b, "monthly_limit");
-        decimal_t limit = decimal_zero();
-        if (limit_str) decimal_from_string(limit_str, &limit);
-        if (!decimal_is_positive(limit)) continue;
+        decimal_t   limit = decimal_zero();
+        if (limit_str) {
+            decimal_from_string(limit_str, &limit);
+        }
+        if (!decimal_is_positive(limit)) {
+            continue;
+        }
 
-        decimal_t spent = query_period_expense((csilk_db_pool_t*)pool, user_id, ledger_id,
-                                               b_cat, p_start, p_end);
+        decimal_t spent = query_period_expense(pool, user_id, ledger_id, b_cat, p_start, p_end);
 
         double spent_pct = 0.0;
         if (decimal_is_positive(limit)) {
             double s = decimal_to_double(spent);
             double l = decimal_to_double(limit);
-            if (l > 0.0) spent_pct = (s / l) * 100.0;
+            if (l > 0.0) {
+                spent_pct = (s / l) * 100.0;
+            }
         }
 
         double threshold = db_get_num(b, "alert_threshold_pct");
-        if (threshold <= 0.0) threshold = 80.0;
+        if (threshold <= 0.0) {
+            threshold = 80.0;
+        }
 
         if (spent_pct >= threshold) {
             result.alert_needed = 1;
@@ -247,13 +260,17 @@ budget_usecase_check_after_expense(void*       pool,
             if (spent_pct > 100.0) {
                 snprintf(result.alert_severity, sizeof(result.alert_severity), "error");
                 snprintf(result.alert_title, sizeof(result.alert_title), "预算超支");
-                snprintf(result.alert_content, sizeof(result.alert_content),
-                         "支出已达预算 %.0f%%，超出限额", spent_pct);
+                snprintf(result.alert_content,
+                         sizeof(result.alert_content),
+                         "支出已达预算 %.0f%%，超出限额",
+                         spent_pct);
             } else {
                 snprintf(result.alert_severity, sizeof(result.alert_severity), "warning");
                 snprintf(result.alert_title, sizeof(result.alert_title), "预算预警");
-                snprintf(result.alert_content, sizeof(result.alert_content),
-                         "支出已达预算 %.0f%%，请注意控制", spent_pct);
+                snprintf(result.alert_content,
+                         sizeof(result.alert_content),
+                         "支出已达预算 %.0f%%，请注意控制",
+                         spent_pct);
             }
             break;
         }
@@ -264,7 +281,10 @@ budget_usecase_check_after_expense(void*       pool,
 }
 
 int
-budget_usecase_refresh_snapshot(void* pool, int64_t user_id, int64_t budget_id, const char* today)
+budget_usecase_refresh_snapshot(csilk_db_pool_t* pool,
+                                int64_t          user_id,
+                                int64_t          budget_id,
+                                const char*      today)
 {
     (void)pool;
     (void)user_id;

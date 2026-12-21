@@ -19,13 +19,13 @@
 /* ===== Internal helpers ===== */
 
 static void
-ensure_default(void* pool, int64_t user_id)
+ensure_default(csilk_db_pool_t* pool, int64_t user_id)
 {
     mf_ledger_repo_get_or_create_default(pool, user_id);
 }
 
 static bool
-check_member_role(void* pool, int64_t ledger_id, int64_t user_id, char* role, size_t len)
+check_member_role(csilk_db_pool_t* pool, int64_t ledger_id, int64_t user_id, char* role, size_t len)
 {
     return mf_ledger_repo_get_user_role(pool, ledger_id, user_id, role, len) != NULL;
 }
@@ -104,7 +104,7 @@ member_list_to_json(const mf_ledger_member_t* list, size_t count)
 
 csilk_json_t*
 ledger_usecase_list_paged(
-    void* pool, int64_t user_id, int64_t page, int64_t page_size, int64_t* out_total)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t page, int64_t page_size, int64_t* out_total)
 {
     ensure_default(pool, user_id);
 
@@ -131,13 +131,13 @@ ledger_usecase_list_paged(
 }
 
 csilk_json_t*
-ledger_usecase_list(void* pool, int64_t user_id)
+ledger_usecase_list(csilk_db_pool_t* pool, int64_t user_id)
 {
     return ledger_usecase_list_paged(pool, user_id, 1, 500, NULL);
 }
 
 csilk_json_t*
-ledger_usecase_get(void* pool, int64_t user_id, int64_t ledger_id, ledger_usecase_result_t* out_res)
+ledger_usecase_get(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, ledger_usecase_result_t* out_res)
 {
     char role[32] = {0};
     if (!check_member_role(pool, ledger_id, user_id, role, sizeof(role))) {
@@ -162,7 +162,7 @@ ledger_usecase_get(void* pool, int64_t user_id, int64_t ledger_id, ledger_usecas
 }
 
 int64_t
-ledger_usecase_create(void* pool, const create_ledger_cmd_t* cmd, ledger_usecase_result_t* out_res)
+ledger_usecase_create(csilk_db_pool_t* pool, const create_ledger_cmd_t* cmd, ledger_usecase_result_t* out_res)
 {
     if (!mf_ledger_rule_validate_name(cmd->name)) {
         out_res->code = 1002;
@@ -195,7 +195,7 @@ ledger_usecase_create(void* pool, const create_ledger_cmd_t* cmd, ledger_usecase
 }
 
 int
-ledger_usecase_update(void* pool, const update_ledger_cmd_t* cmd, ledger_usecase_result_t* out_res)
+ledger_usecase_update(csilk_db_pool_t* pool, const update_ledger_cmd_t* cmd, ledger_usecase_result_t* out_res)
 {
     char role[32] = {0};
     if (!check_member_role(pool, cmd->ledger_id, cmd->user_id, role, sizeof(role)) ||
@@ -251,7 +251,7 @@ ledger_usecase_update(void* pool, const update_ledger_cmd_t* cmd, ledger_usecase
 }
 
 int
-ledger_usecase_delete(void*                    pool,
+ledger_usecase_delete(csilk_db_pool_t*                    pool,
                       int64_t                  user_id,
                       int64_t                  ledger_id,
                       ledger_usecase_result_t* out_res)
@@ -282,7 +282,7 @@ ledger_usecase_delete(void*                    pool,
 }
 
 csilk_json_t*
-ledger_usecase_list_members(void*                    pool,
+ledger_usecase_list_members(csilk_db_pool_t*                    pool,
                             int64_t                  user_id,
                             int64_t                  ledger_id,
                             ledger_usecase_result_t* out_res)
@@ -308,7 +308,7 @@ ledger_usecase_list_members(void*                    pool,
 }
 
 int
-ledger_usecase_add_member(void* pool, const add_member_cmd_t* cmd, ledger_usecase_result_t* out_res)
+ledger_usecase_add_member(csilk_db_pool_t* pool, const add_member_cmd_t* cmd, ledger_usecase_result_t* out_res)
 {
     char role[32] = {0};
     if (!check_member_role(pool, cmd->ledger_id, cmd->user_id, role, sizeof(role)) ||
@@ -369,7 +369,7 @@ ledger_usecase_add_member(void* pool, const add_member_cmd_t* cmd, ledger_usecas
 }
 
 int
-ledger_usecase_update_member(void*                      pool,
+ledger_usecase_update_member(csilk_db_pool_t*                      pool,
                              const update_member_cmd_t* cmd,
                              ledger_usecase_result_t*   out_res)
 {
@@ -426,7 +426,7 @@ ledger_usecase_update_member(void*                      pool,
 }
 
 int
-ledger_usecase_remove_member(void*                      pool,
+ledger_usecase_remove_member(csilk_db_pool_t*                      pool,
                              const remove_member_cmd_t* cmd,
                              ledger_usecase_result_t*   out_res)
 {
@@ -481,7 +481,7 @@ ledger_usecase_remove_member(void*                      pool,
 }
 
 int
-ledger_usecase_create_invite_code(void*                   pool,
+ledger_usecase_create_invite_code(csilk_db_pool_t*                   pool,
                                   int64_t                 user_id,
                                   int64_t                 ledger_id,
                                   ledger_invite_result_t* out_res)
@@ -527,7 +527,7 @@ ledger_usecase_create_invite_code(void*                   pool,
     return 0;
 }
 int
-ledger_usecase_join_by_invite(void*                    pool,
+ledger_usecase_join_by_invite(csilk_db_pool_t*                    pool,
                               const join_ledger_cmd_t* cmd,
                               ledger_usecase_result_t* out_res,
                               int64_t*                 out_ledger_id)

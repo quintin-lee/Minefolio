@@ -13,7 +13,7 @@
 #include <string.h>
 
 int
-file_usecase_parse(void*                   pool,
+file_usecase_parse(csilk_db_pool_t*                   pool,
                    const char*             data,
                    size_t                  data_len,
                    const char*             filename,
@@ -29,7 +29,7 @@ file_usecase_parse(void*                   pool,
     out->size = data_len;
 
     int rc = file_parse(
-        (csilk_db_pool_t*)pool, data, data_len, filename, out->content, sizeof(out->content));
+        pool, data, data_len, filename, out->content, sizeof(out->content));
     if (rc == 0) {
         strncpy(out->status, "parsed", sizeof(out->status) - 1);
     } else {

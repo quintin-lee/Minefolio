@@ -3,7 +3,7 @@
 
 csilk_json_t*
 import_rule_usecase_list_paged(
-    void* pool, int64_t user_id, int64_t page, int64_t page_size, int64_t* out_total)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t page, int64_t page_size, int64_t* out_total)
 {
     if (!pool || user_id <= 0) {
         if (out_total) {
@@ -11,29 +11,29 @@ import_rule_usecase_list_paged(
         }
         return NULL;
     }
-    return mf_import_rule_list_paged((csilk_db_pool_t*)pool, user_id, page, page_size, out_total);
+    return mf_import_rule_list_paged(pool, user_id, page, page_size, out_total);
 }
 
 csilk_json_t*
-import_rule_usecase_list(void* pool, int64_t user_id)
+import_rule_usecase_list(csilk_db_pool_t* pool, int64_t user_id)
 {
     if (!pool || user_id <= 0) {
         return NULL;
     }
-    return mf_import_rule_list((csilk_db_pool_t*)pool, user_id);
+    return mf_import_rule_list(pool, user_id);
 }
 
 csilk_json_t*
-import_rule_usecase_get(void* pool, int64_t user_id, int64_t id)
+import_rule_usecase_get(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {
     if (!pool || user_id <= 0 || id <= 0) {
         return NULL;
     }
-    return mf_import_rule_get((csilk_db_pool_t*)pool, user_id, id);
+    return mf_import_rule_get(pool, user_id, id);
 }
 
 int64_t
-import_rule_usecase_create(void*       pool,
+import_rule_usecase_create(csilk_db_pool_t*       pool,
                            int64_t     user_id,
                            const char* keyword,
                            const char* match_field,
@@ -46,7 +46,7 @@ import_rule_usecase_create(void*       pool,
     if (!pool || user_id <= 0 || !keyword || !keyword[0]) {
         return -1;
     }
-    return mf_import_rule_insert((csilk_db_pool_t*)pool,
+    return mf_import_rule_insert(pool,
                                  user_id,
                                  keyword,
                                  match_field ? match_field : "all",
@@ -58,7 +58,7 @@ import_rule_usecase_create(void*       pool,
 }
 
 int
-import_rule_usecase_update(void*       pool,
+import_rule_usecase_update(csilk_db_pool_t*       pool,
                            int64_t     user_id,
                            int64_t     id,
                            const char* keyword,
@@ -72,7 +72,7 @@ import_rule_usecase_update(void*       pool,
     if (!pool || user_id <= 0 || id <= 0 || !keyword || !keyword[0]) {
         return 0;
     }
-    return mf_import_rule_update((csilk_db_pool_t*)pool,
+    return mf_import_rule_update(pool,
                                  user_id,
                                  id,
                                  keyword,
@@ -85,16 +85,16 @@ import_rule_usecase_update(void*       pool,
 }
 
 int
-import_rule_usecase_delete(void* pool, int64_t user_id, int64_t id)
+import_rule_usecase_delete(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {
     if (!pool || user_id <= 0 || id <= 0) {
         return -1;
     }
-    return mf_import_rule_delete((csilk_db_pool_t*)pool, user_id, id);
+    return mf_import_rule_delete(pool, user_id, id);
 }
 
 int64_t
-import_rule_usecase_create_v2(void*       pool,
+import_rule_usecase_create_v2(csilk_db_pool_t*       pool,
                               int64_t     user_id,
                               const char* keyword,
                               const char* match_field,
@@ -112,7 +112,7 @@ import_rule_usecase_create_v2(void*       pool,
     if (!pool || user_id <= 0 || !keyword || !keyword[0]) {
         return -1;
     }
-    return mf_import_rule_insert_v2((csilk_db_pool_t*)pool,
+    return mf_import_rule_insert_v2(pool,
                                     user_id,
                                     keyword,
                                     match_field ? match_field : "all",
@@ -129,7 +129,7 @@ import_rule_usecase_create_v2(void*       pool,
 }
 
 int
-import_rule_usecase_update_v2(void*       pool,
+import_rule_usecase_update_v2(csilk_db_pool_t*       pool,
                               int64_t     user_id,
                               int64_t     id,
                               const char* keyword,
@@ -148,7 +148,7 @@ import_rule_usecase_update_v2(void*       pool,
     if (!pool || user_id <= 0 || id <= 0 || !keyword || !keyword[0]) {
         return 0;
     }
-    return mf_import_rule_update_v2((csilk_db_pool_t*)pool,
+    return mf_import_rule_update_v2(pool,
                                     user_id,
                                     id,
                                     keyword,
@@ -166,11 +166,11 @@ import_rule_usecase_update_v2(void*       pool,
 }
 
 csilk_json_t*
-import_rule_usecase_reset_defaults(void* pool, int64_t user_id)
+import_rule_usecase_reset_defaults(csilk_db_pool_t* pool, int64_t user_id)
 {
     if (!pool || user_id <= 0) {
         return NULL;
     }
-    mf_import_rule_reset_defaults((csilk_db_pool_t*)pool, user_id);
-    return mf_import_rule_list((csilk_db_pool_t*)pool, user_id);
+    mf_import_rule_reset_defaults(pool, user_id);
+    return mf_import_rule_list(pool, user_id);
 }

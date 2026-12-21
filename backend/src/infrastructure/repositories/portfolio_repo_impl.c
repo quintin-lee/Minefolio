@@ -9,7 +9,7 @@
 #include "portfolio_repo_impl_internal.h"
 
 csilk_json_t*
-portfolio_repo_get_category_assets(void* pool, int64_t user_id, int64_t ledger_id)
+portfolio_repo_get_category_assets(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     char             sql[2048];
     mf_sql_builder_t qb;
@@ -26,11 +26,11 @@ portfolio_repo_get_category_assets(void* pool, int64_t user_id, int64_t ledger_i
     if (!mf_sql_ok(&qb)) {
         return NULL;
     }
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
-portfolio_repo_get_liability_assets(void* pool, int64_t user_id, int64_t ledger_id)
+portfolio_repo_get_liability_assets(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     char             sql[2048];
     mf_sql_builder_t qb;
@@ -47,7 +47,7 @@ portfolio_repo_get_liability_assets(void* pool, int64_t user_id, int64_t ledger_
     if (!mf_sql_ok(&qb)) {
         return NULL;
     }
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 static csilk_json_t*
@@ -92,7 +92,10 @@ format_recent_tx_rows(csilk_json_t* raw_rows)
 }
 
 csilk_json_t*
-portfolio_repo_get_recent_transactions(void* pool, int64_t user_id, int64_t ledger_id, int limit)
+portfolio_repo_get_recent_transactions(csilk_db_pool_t* pool,
+                                       int64_t          user_id,
+                                       int64_t          ledger_id,
+                                       int              limit)
 {
     char             sql[4096];
     mf_sql_builder_t qb;
@@ -127,13 +130,12 @@ portfolio_repo_get_recent_transactions(void* pool, int64_t user_id, int64_t ledg
         return NULL;
     }
 
-    csilk_json_t* raw_rows =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    csilk_json_t* raw_rows = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     return raw_rows ? format_recent_tx_rows(raw_rows) : NULL;
 }
 
 csilk_json_t*
-portfolio_repo_get_trend_assets(void* pool, int64_t user_id, int64_t ledger_id)
+portfolio_repo_get_trend_assets(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     char             sql[1536];
     mf_sql_builder_t qb;
@@ -150,14 +152,14 @@ portfolio_repo_get_trend_assets(void* pool, int64_t user_id, int64_t ledger_id)
     if (!mf_sql_ok(&qb)) {
         return NULL;
     }
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
-portfolio_repo_get_trend_balance_logs(void*       pool,
-                                      int64_t     user_id,
-                                      int64_t     ledger_id,
-                                      const char* start_date)
+portfolio_repo_get_trend_balance_logs(csilk_db_pool_t* pool,
+                                      int64_t          user_id,
+                                      int64_t          ledger_id,
+                                      const char*      start_date)
 {
     bool             is_pg = db_is_postgres();
     char             sql[1536];
@@ -191,11 +193,13 @@ portfolio_repo_get_trend_balance_logs(void*       pool,
     if (!mf_sql_ok(&qb)) {
         return NULL;
     }
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
-portfolio_repo_get_performance_transactions(void* pool, int64_t user_id, int64_t ledger_id)
+portfolio_repo_get_performance_transactions(csilk_db_pool_t* pool,
+                                            int64_t          user_id,
+                                            int64_t          ledger_id)
 {
     char             sql[2048];
     mf_sql_builder_t qb;
@@ -214,11 +218,11 @@ portfolio_repo_get_performance_transactions(void* pool, int64_t user_id, int64_t
     if (!mf_sql_ok(&qb)) {
         return NULL;
     }
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
-portfolio_repo_get_holdings_raw(void* pool, int64_t user_id, int64_t ledger_id)
+portfolio_repo_get_holdings_raw(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     char             sql[2048];
     mf_sql_builder_t qb;
@@ -227,19 +231,20 @@ portfolio_repo_get_holdings_raw(void* pool, int64_t user_id, int64_t ledger_id)
                   "SELECT a.cost_basis, a.current_value, a.currency "
                   "FROM assets a JOIN categories c ON a.category_id=c.id WHERE ");
     append_asset_scope(&qb, user_id, ledger_id);
-    mf_sql_append(&qb,
-                  " AND " MF_PNL_HOLDING_ASSET_SQL("a", "c") " "
-                  "AND " MF_RBAC_ASSET_UNMASKED_SQL("a"));
+    mf_sql_append(
+        &qb,
+        " AND " MF_PNL_HOLDING_ASSET_SQL("a", "c") " "
+                                                   "AND " MF_RBAC_ASSET_UNMASKED_SQL("a"));
     mf_sql_bind_i64(&qb, user_id);
     mf_sql_bind_i64(&qb, user_id);
     if (!mf_sql_ok(&qb)) {
         return NULL;
     }
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
-portfolio_repo_get_latest_nav_pairs(void* pool, int64_t user_id, int64_t ledger_id)
+portfolio_repo_get_latest_nav_pairs(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     if (!pool || user_id <= 0) {
         return NULL;
@@ -260,24 +265,26 @@ portfolio_repo_get_latest_nav_pairs(void* pool, int64_t user_id, int64_t ledger_
                   "  JOIN categories c ON a.category_id = c.id "
                   "  WHERE ");
     append_asset_scope(&qb, user_id, ledger_id);
-    mf_sql_append(&qb,
-                  " AND " MF_PNL_HOLDING_ASSET_SQL("a", "c") " "
-                  "AND " MF_RBAC_ASSET_UNMASKED_SQL(
-                      "a") ") SELECT asset_id, price_date, price, prev_price, is_estimated, rn "
-                           "FROM ranked WHERE rn <= 2 ORDER BY asset_id ASC, rn ASC");
+    mf_sql_append(
+        &qb,
+        " AND " MF_PNL_HOLDING_ASSET_SQL(
+            "a", "c") " "
+                      "AND " MF_RBAC_ASSET_UNMASKED_SQL(
+                          "a") ") SELECT asset_id, price_date, price, prev_price, is_estimated, rn "
+                               "FROM ranked WHERE rn <= 2 ORDER BY asset_id ASC, rn ASC");
     mf_sql_bind_i64(&qb, user_id);
     mf_sql_bind_i64(&qb, user_id);
     if (!mf_sql_ok(&qb)) {
         return NULL;
     }
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
-portfolio_repo_get_asset_day_trades(void*       pool,
-                                    int64_t     user_id,
-                                    int64_t     asset_id,
-                                    const char* tx_date)
+portfolio_repo_get_asset_day_trades(csilk_db_pool_t* pool,
+                                    int64_t          user_id,
+                                    int64_t          asset_id,
+                                    const char*      tx_date)
 {
     if (!pool || user_id <= 0 || asset_id <= 0 || !tx_date || !tx_date[0]) {
         return NULL;
@@ -303,27 +310,27 @@ portfolio_repo_get_asset_day_trades(void*       pool,
     if (!mf_sql_ok(&qb)) {
         return NULL;
     }
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 int
-portfolio_repo_upsert_daily_pnl(void*       pool,
-                                int64_t     user_id,
-                                int64_t     ledger_id,
-                                int64_t     asset_id,
-                                const char* pnl_date,
-                                const char* quantity_str,
-                                const char* prev_net_value_str,
-                                const char* net_value_str,
-                                const char* prev_market_value_str,
-                                const char* market_value_str,
-                                const char* daily_pnl_str,
-                                const char* daily_pnl_pct_str,
-                                const char* currency,
-                                const char* fx_rate_to_cny_str,
-                                const char* daily_pnl_cny_str,
-                                bool        is_estimated,
-                                bool        is_opening_day)
+portfolio_repo_upsert_daily_pnl(csilk_db_pool_t* pool,
+                                int64_t          user_id,
+                                int64_t          ledger_id,
+                                int64_t          asset_id,
+                                const char*      pnl_date,
+                                const char*      quantity_str,
+                                const char*      prev_net_value_str,
+                                const char*      net_value_str,
+                                const char*      prev_market_value_str,
+                                const char*      market_value_str,
+                                const char*      daily_pnl_str,
+                                const char*      daily_pnl_pct_str,
+                                const char*      currency,
+                                const char*      fx_rate_to_cny_str,
+                                const char*      daily_pnl_cny_str,
+                                bool             is_estimated,
+                                bool             is_opening_day)
 {
     if (!pool || user_id <= 0 || asset_id <= 0 || !pnl_date || !pnl_date[0]) {
         return -1;
@@ -390,16 +397,16 @@ portfolio_repo_upsert_daily_pnl(void*       pool,
     if (!mf_sql_ok(&qb)) {
         return -1;
     }
-    return csilk_db_exec_param((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_exec_param(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
-portfolio_repo_get_daily_pnl_history(void*       pool,
-                                     int64_t     user_id,
-                                     int64_t     ledger_id,
-                                     int64_t     asset_id,
-                                     const char* start_date,
-                                     const char* end_date)
+portfolio_repo_get_daily_pnl_history(csilk_db_pool_t* pool,
+                                     int64_t          user_id,
+                                     int64_t          ledger_id,
+                                     int64_t          asset_id,
+                                     const char*      start_date,
+                                     const char*      end_date)
 {
     if (!pool || user_id <= 0) {
         return NULL;
@@ -439,11 +446,11 @@ portfolio_repo_get_daily_pnl_history(void*       pool,
     if (!mf_sql_ok(&qb)) {
         return NULL;
     }
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
-portfolio_repo_get_asset_all_trades(void* pool, int64_t user_id, int64_t asset_id)
+portfolio_repo_get_asset_all_trades(csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id)
 {
     if (!pool || user_id <= 0 || asset_id <= 0) {
         return NULL;
@@ -469,11 +476,11 @@ portfolio_repo_get_asset_all_trades(void* pool, int64_t user_id, int64_t asset_i
     if (!mf_sql_ok(&qb)) {
         return NULL;
     }
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
-portfolio_repo_get_asset_price_series(void* pool, int64_t asset_id)
+portfolio_repo_get_asset_price_series(csilk_db_pool_t* pool, int64_t asset_id)
 {
     if (!pool || asset_id <= 0) {
         return NULL;
@@ -492,14 +499,14 @@ portfolio_repo_get_asset_price_series(void* pool, int64_t asset_id)
     if (!mf_sql_ok(&qb)) {
         return NULL;
     }
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 int
-portfolio_repo_delete_daily_pnl_from(void*       pool,
-                                     int64_t     user_id,
-                                     int64_t     asset_id,
-                                     const char* from_date)
+portfolio_repo_delete_daily_pnl_from(csilk_db_pool_t* pool,
+                                     int64_t          user_id,
+                                     int64_t          asset_id,
+                                     const char*      from_date)
 {
     if (!pool || user_id <= 0 || asset_id <= 0) {
         return -1;
@@ -517,12 +524,12 @@ portfolio_repo_delete_daily_pnl_from(void*       pool,
     if (!mf_sql_ok(&qb)) {
         return -1;
     }
-    return csilk_db_exec_param((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_exec_param(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 int
 portfolio_repo_get_latest_daily_pnl_date(
-    void* pool, int64_t user_id, int64_t ledger_id, int64_t asset_id, char out_date[16])
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t asset_id, char out_date[16])
 {
     if (out_date) {
         out_date[0] = '\0';
@@ -549,8 +556,7 @@ portfolio_repo_get_latest_daily_pnl_date(
     if (!mf_sql_ok(&qb)) {
         return -1;
     }
-    csilk_json_t* rows =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    csilk_json_t* rows = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!rows || csilk_json_array_size(rows) == 0) {
         if (rows) {
             csilk_json_free(rows);
@@ -568,18 +574,16 @@ portfolio_repo_get_latest_daily_pnl_date(
 }
 
 int64_t
-portfolio_repo_count_asset_daily_pnl(void* pool, int64_t user_id, int64_t asset_id)
+portfolio_repo_count_asset_daily_pnl(csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id)
 {
     if (!pool || user_id <= 0 || asset_id <= 0) {
         return 0;
     }
-    char ustr[32], astr[32];
-    snprintf(ustr, sizeof(ustr), "%lld", (long long)user_id);
-    snprintf(astr, sizeof(astr), "%lld", (long long)asset_id);
-    csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* rows = csilk_db_query_param_json_typed(
+        pool,
         "SELECT COUNT(*) AS cnt FROM holding_daily_pnl WHERE user_id = ? AND asset_id = ?",
-        (const char*[]){ustr, astr, NULL});
+        (const csilk_db_param_t[]){
+            db_param_i64(user_id), db_param_i64(asset_id), csilk_db_params_end()});
     int64_t cnt = 0;
     if (rows && csilk_json_array_size(rows) > 0) {
         cnt = db_get_int(csilk_json_array_get(rows, 0), "cnt");
@@ -591,7 +595,9 @@ portfolio_repo_count_asset_daily_pnl(void* pool, int64_t user_id, int64_t asset_
 }
 
 int
-portfolio_repo_get_asset_latest_price_date(void* pool, int64_t asset_id, char out_date[16])
+portfolio_repo_get_asset_latest_price_date(csilk_db_pool_t* pool,
+                                           int64_t          asset_id,
+                                           char             out_date[16])
 {
     if (out_date) {
         out_date[0] = '\0';
@@ -599,13 +605,11 @@ portfolio_repo_get_asset_latest_price_date(void* pool, int64_t asset_id, char ou
     if (!pool || asset_id <= 0 || !out_date) {
         return -1;
     }
-    char astr[32];
-    snprintf(astr, sizeof(astr), "%lld", (long long)asset_id);
-    csilk_json_t* rows =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool,
-                                  "SELECT MAX(CAST(price_date AS TEXT)) AS latest_date "
-                                  "FROM asset_price_history WHERE asset_id = ?",
-                                  (const char*[]){astr, NULL});
+    csilk_json_t* rows = csilk_db_query_param_json_typed(
+        pool,
+        "SELECT MAX(CAST(price_date AS TEXT)) AS latest_date "
+        "FROM asset_price_history WHERE asset_id = ?",
+        (const csilk_db_param_t[]){db_param_i64(asset_id), csilk_db_params_end()});
     int rc = -1;
     if (rows && csilk_json_array_size(rows) > 0) {
         const char* ld = csilk_json_get_string(csilk_json_array_get(rows, 0), "latest_date");

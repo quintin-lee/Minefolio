@@ -66,7 +66,7 @@ validate_cmd_common(const char*              name,
 
 /* 校验 secret_ref 权限与白名单：非空时仅实例管理员可配置（1004），且必须符合 MCP_SECRET_[A-Za-z0-9_]+（1002） */
 static int
-validate_secret_ref_cmd(void*                    pool,
+validate_secret_ref_cmd(csilk_db_pool_t*                    pool,
                         int64_t                  user_id,
                         const char*              secret_ref,
                         mf_mcp_usecase_result_t* res)
@@ -128,7 +128,7 @@ count_for_server(const mf_mcp_tool_count_t* pairs, size_t pair_count, int64_t se
 }
 
 int
-mf_mcp_usecase_list_paged(void*          pool,
+mf_mcp_usecase_list_paged(csilk_db_pool_t*          pool,
                           int64_t        user_id,
                           int64_t        page,
                           int64_t        page_size,
@@ -163,13 +163,13 @@ mf_mcp_usecase_list_paged(void*          pool,
 }
 
 int
-mf_mcp_usecase_list(void* pool, int64_t user_id, csilk_json_t** out_list)
+mf_mcp_usecase_list(csilk_db_pool_t* pool, int64_t user_id, csilk_json_t** out_list)
 {
     return mf_mcp_usecase_list_paged(pool, user_id, 1, 500, out_list, NULL);
 }
 
 int
-mf_mcp_usecase_get(void* pool, int64_t user_id, int64_t server_id, csilk_json_t** out_obj)
+mf_mcp_usecase_get(csilk_db_pool_t* pool, int64_t user_id, int64_t server_id, csilk_json_t** out_obj)
 {
     mf_mcp_server_t s = {0};
     int             rc = mf_mcp_server_repo_find_by_id(pool, user_id, server_id, &s);
@@ -191,7 +191,7 @@ mf_mcp_usecase_get(void* pool, int64_t user_id, int64_t server_id, csilk_json_t*
 }
 
 int
-mf_mcp_usecase_create(void*                      pool,
+mf_mcp_usecase_create(csilk_db_pool_t*                      pool,
                       const mf_mcp_create_cmd_t* cmd,
                       int64_t*                   out_id,
                       mf_mcp_usecase_result_t*   out_res)
@@ -254,7 +254,7 @@ mf_mcp_usecase_create(void*                      pool,
 }
 
 int
-mf_mcp_usecase_update(void* pool, const mf_mcp_update_cmd_t* cmd, mf_mcp_usecase_result_t* out_res)
+mf_mcp_usecase_update(csilk_db_pool_t* pool, const mf_mcp_update_cmd_t* cmd, mf_mcp_usecase_result_t* out_res)
 {
     mf_mcp_usecase_result_t local = {0};
     if (!out_res) {
@@ -319,7 +319,7 @@ mf_mcp_usecase_update(void* pool, const mf_mcp_update_cmd_t* cmd, mf_mcp_usecase
 }
 
 int
-mf_mcp_usecase_delete(void* pool, const mf_mcp_delete_cmd_t* cmd, mf_mcp_usecase_result_t* out_res)
+mf_mcp_usecase_delete(csilk_db_pool_t* pool, const mf_mcp_delete_cmd_t* cmd, mf_mcp_usecase_result_t* out_res)
 {
     mf_mcp_usecase_result_t local = {0};
     if (!out_res) {
@@ -341,7 +341,7 @@ mf_mcp_usecase_delete(void* pool, const mf_mcp_delete_cmd_t* cmd, mf_mcp_usecase
 }
 
 int
-mf_mcp_usecase_tools(void* pool, int64_t user_id, int64_t server_id, csilk_json_t** out_list)
+mf_mcp_usecase_tools(csilk_db_pool_t* pool, int64_t user_id, int64_t server_id, csilk_json_t** out_list)
 {
     mf_mcp_server_t s = {0};
     int             rc = mf_mcp_server_repo_find_by_id(pool, user_id, server_id, &s);

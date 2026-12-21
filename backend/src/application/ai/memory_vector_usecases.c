@@ -26,7 +26,7 @@ set_err_out(int* out_code, char* out_msg, size_t msg_sz, int code, const char* m
 }
 
 int
-mf_memory_usecase_vector_status(void*          pool,
+mf_memory_usecase_vector_status(csilk_db_pool_t*          pool,
                                 int64_t        user_id,
                                 csilk_json_t** out_data,
                                 int*           out_code,
@@ -103,7 +103,7 @@ mf_memory_usecase_vector_status(void*          pool,
 }
 
 int
-mf_memory_usecase_vector_reindex(void*          pool,
+mf_memory_usecase_vector_reindex(csilk_db_pool_t*          pool,
                                  int64_t        user_id,
                                  csilk_json_t** out_data,
                                  int*           out_code,
@@ -215,7 +215,7 @@ mf_memory_usecase_vector_test(const csilk_json_t* body,
 }
 
 int
-mf_memory_usecase_vector_retry_failed(void*          pool,
+mf_memory_usecase_vector_retry_failed(csilk_db_pool_t*          pool,
                                       int64_t        user_id,
                                       csilk_json_t** out_data,
                                       int*           out_code,
@@ -243,7 +243,7 @@ mf_memory_usecase_vector_retry_failed(void*          pool,
 }
 
 int
-mf_memory_usecase_vector_reset_collection(void*          pool,
+mf_memory_usecase_vector_reset_collection(csilk_db_pool_t*          pool,
                                           csilk_json_t** out_data,
                                           int*           out_code,
                                           char*          out_msg,
@@ -542,7 +542,7 @@ vec_is_expired_date(const char* expires_at)
 }
 
 void
-mf_memory_vector_try_dedup(void*                       pool,
+mf_memory_vector_try_dedup(csilk_db_pool_t*                       pool,
                            const mf_memory_save_cmd_t* cmd,
                            const char*                 clean_title,
                            const char*                 clean_content,
@@ -651,7 +651,7 @@ mf_memory_vector_try_dedup(void*                       pool,
 }
 
 void
-mf_memory_lexical_try_dedup(void*                       pool,
+mf_memory_lexical_try_dedup(csilk_db_pool_t*                       pool,
                             const mf_memory_save_cmd_t* cmd,
                             const char*                 clean_title,
                             const char*                 clean_content,

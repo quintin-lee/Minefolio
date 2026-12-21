@@ -18,7 +18,7 @@
 #include <time.h>
 
 int
-cashflow_usecase_list_schedules_paged(void*                      pool,
+cashflow_usecase_list_schedules_paged(csilk_db_pool_t*                      pool,
                                       int64_t                    user_id,
                                       int64_t                    ledger_id,
                                       int64_t                    page,
@@ -53,7 +53,7 @@ cashflow_usecase_list_schedules_paged(void*                      pool,
 }
 
 int
-cashflow_usecase_list_schedules(void*                      pool,
+cashflow_usecase_list_schedules(csilk_db_pool_t*                      pool,
                                 int64_t                    user_id,
                                 int64_t                    ledger_id,
                                 csilk_json_t**             out_list,
@@ -64,7 +64,7 @@ cashflow_usecase_list_schedules(void*                      pool,
 }
 
 int
-cashflow_usecase_get_schedule(void*                      pool,
+cashflow_usecase_get_schedule(csilk_db_pool_t*                      pool,
                               int64_t                    user_id,
                               int64_t                    ledger_id,
                               int64_t                    id,
@@ -98,7 +98,7 @@ cashflow_usecase_get_schedule(void*                      pool,
 }
 
 static int
-cashflow_validate_asset_perm(void*                      pool,
+cashflow_validate_asset_perm(csilk_db_pool_t*                      pool,
                              int64_t                    user_id,
                              int64_t                    req_ledger_id,
                              int64_t                    asset_id,
@@ -112,7 +112,7 @@ cashflow_validate_asset_perm(void*                      pool,
     if (asset_id <= 0) {
         return 0;
     }
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     if (!asset_exists(db_pool, user_id, asset_id)) {
         out_res->code = 1003;
         snprintf(out_res->message, sizeof(out_res->message), "关联资产不存在");
@@ -142,7 +142,7 @@ cashflow_validate_asset_perm(void*                      pool,
 }
 
 int
-cashflow_usecase_create_schedule(void*                        pool,
+cashflow_usecase_create_schedule(csilk_db_pool_t*                        pool,
                                  const create_cashflow_cmd_t* cmd,
                                  int64_t*                     out_id,
                                  cashflow_usecase_result_t*   out_res)
@@ -231,7 +231,7 @@ cashflow_usecase_create_schedule(void*                        pool,
 }
 
 int
-cashflow_usecase_update_schedule(void*                        pool,
+cashflow_usecase_update_schedule(csilk_db_pool_t*                        pool,
                                  const update_cashflow_cmd_t* cmd,
                                  cashflow_usecase_result_t*   out_res)
 {
@@ -340,7 +340,7 @@ cashflow_usecase_update_schedule(void*                        pool,
 
 int
 cashflow_usecase_delete_schedule(
-    void* pool, int64_t user_id, int64_t ledger_id, int64_t id, cashflow_usecase_result_t* out_res)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t id, cashflow_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -387,7 +387,7 @@ cashflow_usecase_delete_schedule(
 }
 
 int
-cashflow_usecase_get_calendar(void*                       pool,
+cashflow_usecase_get_calendar(csilk_db_pool_t*                       pool,
                               const query_calendar_cmd_t* cmd,
                               csilk_json_t**              out_resp,
                               cashflow_usecase_result_t*  out_res)
@@ -563,7 +563,7 @@ cashflow_usecase_get_calendar(void*                       pool,
 }
 
 int
-cashflow_usecase_confirm_income(void*                         pool,
+cashflow_usecase_confirm_income(csilk_db_pool_t*                         pool,
                                 const confirm_cashflow_cmd_t* cmd,
                                 int64_t*                      out_tx_id,
                                 cashflow_usecase_result_t*    out_res)
@@ -629,7 +629,7 @@ cashflow_usecase_confirm_income(void*                         pool,
         snprintf(full_date, sizeof(full_date), "%s 10:00:00", cmd->date ? cmd->date : "");
     }
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     db_tx_scope_t    scope;
     if (db_tx_scope_begin(db_pool, "mf_cashflow_confirm", &scope) != 0) {
         out_res->code = 1004;

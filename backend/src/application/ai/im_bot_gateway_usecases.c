@@ -21,7 +21,7 @@ gw_set_err(char* err, size_t cap, const char* msg)
 }
 
 int
-im_bot_gateway_bind(void*          pool,
+im_bot_gateway_bind(csilk_db_pool_t*          pool,
                     csilk_ctx_t*   c,
                     const char*    platform,
                     const char*    im_user_id,
@@ -74,9 +74,9 @@ im_bot_gateway_bind(void*          pool,
 
     const char* jtype = csilk_json_get_string(payload, "type");
     const char* jti = csilk_json_get_string(payload, "jti");
-    int64_t     uid = (int64_t)csilk_json_get_number(payload, "sub");
-    int64_t     ver = (int64_t)csilk_json_get_number(payload, "v");
-    int64_t     exp = (int64_t)csilk_json_get_number(payload, "exp");
+    int64_t     uid = csilk_json_as_int64(csilk_json_get(payload, "sub"), 0);
+    int64_t     ver = csilk_json_as_int64(csilk_json_get(payload, "v"), 0);
+    int64_t     exp = csilk_json_as_int64(csilk_json_get(payload, "exp"), 0);
     if (!jtype || strcmp(jtype, "im_bind") != 0 || uid <= 0 || !jti || !jti[0]) {
         csilk_json_free(payload);
         if (out_code) {
@@ -86,7 +86,7 @@ im_bot_gateway_bind(void*          pool,
         return -1;
     }
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     mf_user_t        user = {0};
     if (mf_auth_repo_get_by_id(db_pool, uid, &user) != 0 || user.id <= 0 || user.disabled ||
         user.token_version != ver) {
@@ -114,7 +114,7 @@ im_bot_gateway_bind(void*          pool,
 }
 
 int
-im_bot_gateway_chat_ext(void*          pool,
+im_bot_gateway_chat_ext(csilk_db_pool_t*          pool,
                         const char*    platform,
                         const char*    im_user_id,
                         const char*    message,
@@ -148,7 +148,7 @@ im_bot_gateway_chat_ext(void*          pool,
 
     char    scope[32] = "readonly";
     int64_t mf_uid =
-        mf_im_bot_repo_lookup((csilk_db_pool_t*)pool, platform, im_user_id, scope, sizeof(scope));
+        mf_im_bot_repo_lookup(pool, platform, im_user_id, scope, sizeof(scope));
     if (mf_uid <= 0) {
         csilk_json_t* data = csilk_json_object();
         csilk_json_add_string(data,
@@ -176,7 +176,7 @@ im_bot_gateway_chat_ext(void*          pool,
 }
 
 int
-im_bot_gateway_chat(void*          pool,
+im_bot_gateway_chat(csilk_db_pool_t*          pool,
                     const char*    platform,
                     const char*    im_user_id,
                     const char*    message,
@@ -203,7 +203,7 @@ im_bot_gateway_chat(void*          pool,
 }
 
 int
-im_bot_gateway_confirm(void*       pool,
+im_bot_gateway_confirm(csilk_db_pool_t*       pool,
                        const char* platform,
                        const char* im_user_id,
                        const char* confirm_code,
@@ -221,7 +221,7 @@ im_bot_gateway_confirm(void*       pool,
     }
     char    scope[32] = "readonly";
     int64_t mf_uid =
-        mf_im_bot_repo_lookup((csilk_db_pool_t*)pool, platform, im_user_id, scope, sizeof(scope));
+        mf_im_bot_repo_lookup(pool, platform, im_user_id, scope, sizeof(scope));
     if (mf_uid <= 0) {
         if (out_code) {
             *out_code = 1004;
@@ -245,7 +245,7 @@ im_bot_gateway_confirm(void*       pool,
 }
 
 int
-im_bot_gateway_cancel(void*       pool,
+im_bot_gateway_cancel(csilk_db_pool_t*       pool,
                       const char* platform,
                       const char* im_user_id,
                       const char* confirm_code,
@@ -262,7 +262,7 @@ im_bot_gateway_cancel(void*       pool,
     }
     char    scope[32] = "readonly";
     int64_t mf_uid =
-        mf_im_bot_repo_lookup((csilk_db_pool_t*)pool, platform, im_user_id, scope, sizeof(scope));
+        mf_im_bot_repo_lookup(pool, platform, im_user_id, scope, sizeof(scope));
     if (mf_uid <= 0) {
         if (out_code) {
             *out_code = 1004;
@@ -275,7 +275,7 @@ im_bot_gateway_cancel(void*       pool,
 }
 
 int
-im_bot_gateway_pending(void*          pool,
+im_bot_gateway_pending(csilk_db_pool_t*          pool,
                        const char*    platform,
                        const char*    im_user_id,
                        csilk_json_t** out_list,
@@ -299,7 +299,7 @@ im_bot_gateway_pending(void*          pool,
     }
     char    scope[32] = "readonly";
     int64_t mf_uid =
-        mf_im_bot_repo_lookup((csilk_db_pool_t*)pool, platform, im_user_id, scope, sizeof(scope));
+        mf_im_bot_repo_lookup(pool, platform, im_user_id, scope, sizeof(scope));
     if (mf_uid <= 0) {
         if (out_code) {
             *out_code = 1004;
@@ -316,7 +316,7 @@ im_bot_gateway_pending(void*          pool,
 
 csilk_json_t*
 im_bot_gateway_task(
-    void* pool, const char* platform, const char* im_user_id, int64_t task_id, int* out_code)
+    csilk_db_pool_t* pool, const char* platform, const char* im_user_id, int64_t task_id, int* out_code)
 {
     if (out_code) {
         *out_code = 0;
@@ -329,7 +329,7 @@ im_bot_gateway_task(
         return NULL;
     }
     int64_t mf_uid =
-        mf_im_bot_repo_lookup((csilk_db_pool_t*)pool, platform, im_user_id, NULL, 0);
+        mf_im_bot_repo_lookup(pool, platform, im_user_id, NULL, 0);
     if (mf_uid <= 0) {
         if (out_code) {
             *out_code = 1004;

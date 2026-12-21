@@ -24,7 +24,7 @@
 #include <time.h>
 
 void
-report_fx_pnl(void* pool, const report_query_t* q, report_result_t* out_res)
+report_fx_pnl(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!pool || !q || !out_res) {
         if (out_res) {
@@ -95,7 +95,7 @@ report_fx_pnl(void* pool, const report_query_t* q, report_result_t* out_res)
     params[pidx++] = uid_str;
     params[pidx] = NULL;
 
-    csilk_json_t* rows = csilk_db_query_param_json((csilk_db_pool_t*)pool, sql, params);
+    csilk_json_t* rows = csilk_db_query_param_json(pool, sql, params);
 
     csilk_json_t* items = csilk_json_array();
     currency_t    base_currency = currency_from_str(base_cur);
@@ -232,7 +232,7 @@ round_cny_4(decimal_t val)
 }
 
 void
-report_position_overview(void* pool, const report_query_t* q, report_result_t* out_res)
+report_position_overview(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!pool || !q || !out_res) {
         if (out_res) {
@@ -270,7 +270,7 @@ report_position_overview(void* pool, const report_query_t* q, report_result_t* o
     params[pidx++] = uid_str;
     params[pidx] = NULL;
 
-    csilk_json_t* rows = csilk_db_query_param_json((csilk_db_pool_t*)pool, asset_sql, params);
+    csilk_json_t* rows = csilk_db_query_param_json(pool, asset_sql, params);
 
     decimal_t total_assets_d = decimal_zero();
     decimal_t positive_assets_d = decimal_zero();

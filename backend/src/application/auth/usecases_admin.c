@@ -2,34 +2,34 @@
 #include "services/ai/memory/memory_sync.h"
 
 int
-auth_usecase_is_instance_admin(void* pool, int64_t user_id)
+auth_usecase_is_instance_admin(csilk_db_pool_t* pool, int64_t user_id)
 {
     if (!pool || user_id <= 0) {
         return 0;
     }
-    return mf_auth_repo_is_instance_admin((csilk_db_pool_t*)pool, user_id);
+    return mf_auth_repo_is_instance_admin(pool, user_id);
 }
 
 int64_t
-auth_usecase_get_instance_admin_id(void* pool)
+auth_usecase_get_instance_admin_id(csilk_db_pool_t* pool)
 {
     if (!pool) {
         return -1;
     }
-    return mf_auth_repo_get_instance_admin_id((csilk_db_pool_t*)pool);
+    return mf_auth_repo_get_instance_admin_id(pool);
 }
 
 int
-auth_usecase_user_count(void* pool)
+auth_usecase_user_count(csilk_db_pool_t* pool)
 {
     if (!pool) {
         return 0;
     }
-    return mf_auth_repo_count((csilk_db_pool_t*)pool);
+    return mf_auth_repo_count(pool);
 }
 
 int
-auth_usecase_setup_first_admin(void*                  pool,
+auth_usecase_setup_first_admin(csilk_db_pool_t*                  pool,
                                csilk_ctx_t*           c,
                                const char*            username,
                                const char*            password_enc,
@@ -46,7 +46,7 @@ auth_usecase_setup_first_admin(void*                  pool,
         return -1;
     }
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     if (mf_auth_repo_count(db_pool) > 0) {
         out_res->code = 1004;
         snprintf(out_res->message, sizeof(out_res->message), "系统已完成初始化，禁止重复设置");
@@ -171,7 +171,7 @@ user_summary_to_json(const mf_user_summary_t* u)
 }
 
 int
-auth_usecase_admin_list_users(void*                         pool,
+auth_usecase_admin_list_users(csilk_db_pool_t*                         pool,
                               const admin_list_users_cmd_t* cmd,
                               csilk_json_t**                out_data,
                               auth_usecase_result_t*        out_res)
@@ -239,7 +239,7 @@ auth_usecase_admin_list_users(void*                         pool,
 }
 
 int
-auth_usecase_admin_create_user(void*                          pool,
+auth_usecase_admin_create_user(csilk_db_pool_t*                          pool,
                                const admin_create_user_cmd_t* cmd,
                                csilk_ctx_t*                   c,
                                csilk_json_t**                 out_data,
@@ -299,7 +299,7 @@ auth_usecase_admin_create_user(void*                          pool,
     mf_auth_store_bcrypt_hash(password, hashed);
     OPENSSL_cleanse(password_buf, sizeof(password_buf));
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     db_tx_scope_t    scope;
     if (db_tx_scope_begin(db_pool, "mf_admin_create_user", &scope) != 0) {
         OPENSSL_cleanse(hashed, sizeof(hashed));
@@ -342,7 +342,7 @@ auth_usecase_admin_create_user(void*                          pool,
 }
 
 int
-auth_usecase_admin_update_user(void*                          pool,
+auth_usecase_admin_update_user(csilk_db_pool_t*                          pool,
                                const admin_update_user_cmd_t* cmd,
                                csilk_json_t**                 out_data,
                                auth_usecase_result_t*         out_res)
@@ -358,7 +358,7 @@ auth_usecase_admin_update_user(void*                          pool,
     }
 
     db_tx_scope_t scope;
-    if (db_tx_scope_begin((csilk_db_pool_t*)pool, "mf_admin_upd_user", &scope) != 0) {
+    if (db_tx_scope_begin(pool, "mf_admin_upd_user", &scope) != 0) {
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "数据库事务开启失败");
         return -1;
@@ -366,7 +366,7 @@ auth_usecase_admin_update_user(void*                          pool,
 
     mf_user_t target = {0};
     if (mf_auth_repo_get_by_id(pool, cmd->target_user_id, &target) != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 1003;
         snprintf(out_res->message, sizeof(out_res->message), "用户不存在");
         return -1;
@@ -378,7 +378,7 @@ auth_usecase_admin_update_user(void*                          pool,
     bool        target_is_active_admin = (strcmp(current_role, "admin") == 0 && !target.disabled);
     int         active_admin_count = mf_auth_repo_count_active_admins(pool);
     if (active_admin_count < 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "查询管理员数量失败");
         return -1;
@@ -393,7 +393,7 @@ auth_usecase_admin_update_user(void*                          pool,
                                      active_admin_count,
                                      err,
                                      sizeof(err)) != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 1004;
         snprintf(out_res->message, sizeof(out_res->message), "%s", err);
         return -1;
@@ -403,14 +403,14 @@ auth_usecase_admin_update_user(void*                          pool,
     bool changed_disabled = (cmd->has_disabled && cmd->disabled != target.disabled);
 
     if (changed_role && mf_auth_repo_update_role(pool, cmd->target_user_id, next_role) != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "更新用户角色失败");
         return -1;
     }
     if (changed_disabled &&
         mf_auth_repo_set_disabled(pool, cmd->target_user_id, next_disabled) != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "更新用户状态失败");
         return -1;
@@ -418,15 +418,15 @@ auth_usecase_admin_update_user(void*                          pool,
 
     if ((changed_disabled && next_disabled) || changed_role) {
         if (mf_auth_repo_update_token_version(pool, cmd->target_user_id) != 0) {
-            db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+            db_tx_scope_rollback(pool, &scope);
             out_res->code = 500;
             snprintf(out_res->message, sizeof(out_res->message), "吊销用户会话失败");
             return -1;
         }
     }
 
-    if (db_tx_scope_commit((csilk_db_pool_t*)pool, &scope) != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+    if (db_tx_scope_commit(pool, &scope) != 0) {
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "提交用户更新事务失败");
         return -1;
@@ -449,7 +449,7 @@ auth_usecase_admin_update_user(void*                          pool,
 }
 
 int
-auth_usecase_admin_reset_password(void*                             pool,
+auth_usecase_admin_reset_password(csilk_db_pool_t*                             pool,
                                   const admin_reset_password_cmd_t* cmd,
                                   csilk_ctx_t*                      c,
                                   auth_usecase_result_t*            out_res)
@@ -498,15 +498,15 @@ auth_usecase_admin_reset_password(void*                             pool,
     mf_auth_store_bcrypt_hash(password, new_hashed);
 
     db_tx_scope_t scope;
-    if (db_tx_scope_begin((csilk_db_pool_t*)pool, "mf_admin_reset_pw", &scope) != 0) {
+    if (db_tx_scope_begin(pool, "mf_admin_reset_pw", &scope) != 0) {
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "数据库事务开启失败");
         goto cleanup;
     }
     if (mf_auth_repo_update_password(pool, cmd->target_user_id, new_hashed) != 0 ||
         mf_auth_repo_update_token_version(pool, cmd->target_user_id) != 0 ||
-        db_tx_scope_commit((csilk_db_pool_t*)pool, &scope) != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_commit(pool, &scope) != 0) {
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "重置用户密码失败");
         goto cleanup;
@@ -524,7 +524,7 @@ cleanup:
 }
 
 int
-auth_usecase_admin_disable_2fa(void* pool, int64_t target_user_id, auth_usecase_result_t* out_res)
+auth_usecase_admin_disable_2fa(csilk_db_pool_t* pool, int64_t target_user_id, auth_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -544,15 +544,15 @@ auth_usecase_admin_disable_2fa(void* pool, int64_t target_user_id, auth_usecase_
     }
 
     db_tx_scope_t scope;
-    if (db_tx_scope_begin((csilk_db_pool_t*)pool, "mf_admin_dis_2fa", &scope) != 0) {
+    if (db_tx_scope_begin(pool, "mf_admin_dis_2fa", &scope) != 0) {
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "数据库事务开启失败");
         return -1;
     }
     if (mf_auth_repo_disable_totp(pool, target_user_id) != 0 ||
         mf_auth_repo_update_token_version(pool, target_user_id) != 0 ||
-        db_tx_scope_commit((csilk_db_pool_t*)pool, &scope) != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_commit(pool, &scope) != 0) {
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "关闭用户两步验证失败");
         return -1;
@@ -566,7 +566,7 @@ auth_usecase_admin_disable_2fa(void* pool, int64_t target_user_id, auth_usecase_
 }
 
 int
-auth_usecase_admin_delete_user(void*                  pool,
+auth_usecase_admin_delete_user(csilk_db_pool_t*                  pool,
                                int64_t                actor_user_id,
                                int64_t                target_user_id,
                                auth_usecase_result_t* out_res)
@@ -582,7 +582,7 @@ auth_usecase_admin_delete_user(void*                  pool,
     }
 
     db_tx_scope_t scope;
-    if (db_tx_scope_begin((csilk_db_pool_t*)pool, "mf_admin_del_user", &scope) != 0) {
+    if (db_tx_scope_begin(pool, "mf_admin_del_user", &scope) != 0) {
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "数据库事务开启失败");
         return -1;
@@ -590,7 +590,7 @@ auth_usecase_admin_delete_user(void*                  pool,
 
     mf_user_t target = {0};
     if (mf_auth_repo_get_by_id(pool, target_user_id, &target) != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 1003;
         snprintf(out_res->message, sizeof(out_res->message), "用户不存在");
         return -1;
@@ -600,7 +600,7 @@ auth_usecase_admin_delete_user(void*                  pool,
     bool        target_is_active_admin = (strcmp(current_role, "admin") == 0 && !target.disabled);
     int         active_admin_count = mf_auth_repo_count_active_admins(pool);
     if (active_admin_count < 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "查询管理员数量失败");
         return -1;
@@ -613,7 +613,7 @@ auth_usecase_admin_delete_user(void*                  pool,
                                      active_admin_count,
                                      err,
                                      sizeof(err)) != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 1004;
         snprintf(out_res->message, sizeof(out_res->message), "%s", err);
         return -1;
@@ -622,8 +622,8 @@ auth_usecase_admin_delete_user(void*                  pool,
     char del_err[256] = {0};
     int  del_rc =
         mf_auth_repo_delete_user_cascade_ex(pool, target_user_id, del_err, sizeof(del_err));
-    if (del_rc != 0 || db_tx_scope_commit((csilk_db_pool_t*)pool, &scope) != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+    if (del_rc != 0 || db_tx_scope_commit(pool, &scope) != 0) {
+        db_tx_scope_rollback(pool, &scope);
         if (del_rc == -2) {
             out_res->code = 1004;
             snprintf(out_res->message,

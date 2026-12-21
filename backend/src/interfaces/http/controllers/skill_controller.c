@@ -361,7 +361,7 @@ skill_test_task_cleanup(void* raw)
 }
 
 static int
-skill_test_task_fn(void*   pool,
+skill_test_task_fn(csilk_db_pool_t*   pool,
                    int64_t task_id,
                    int64_t user_id,
                    int64_t ledger_id,

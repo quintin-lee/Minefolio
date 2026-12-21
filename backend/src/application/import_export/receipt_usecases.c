@@ -231,7 +231,7 @@ receipt_scan_execute_json(csilk_db_pool_t*         pool,
 }
 
 static int
-receipt_scan_task_fn(void*   pool,
+receipt_scan_task_fn(csilk_db_pool_t*   pool,
                      int64_t task_id,
                      int64_t user_id,
                      int64_t ledger_id,
@@ -250,7 +250,7 @@ receipt_scan_task_fn(void*   pool,
         err_buf[0] = '\0';
     }
     csilk_json_t* result = receipt_scan_execute_json(
-        (csilk_db_pool_t*)pool, task_id, user_id, ledger_id, targ, err_buf, err_cap);
+        pool, task_id, user_id, ledger_id, targ, err_buf, err_cap);
     if (!result) {
         if (err_buf && err_cap > 0 && err_buf[0] == '\0') {
             snprintf(err_buf, err_cap, "票据识别失败");
@@ -266,7 +266,7 @@ receipt_scan_task_fn(void*   pool,
 }
 
 int64_t
-receipt_usecase_scan_submit_ledger(void*       pool,
+receipt_usecase_scan_submit_ledger(csilk_db_pool_t*       pool,
                                    int64_t     user_id,
                                    int64_t     ledger_id,
                                    const char* image_url,
@@ -295,7 +295,7 @@ receipt_usecase_scan_submit_ledger(void*       pool,
     }
 
     bool    dedup = false;
-    int64_t task_id = mf_async_task_submit((csilk_db_pool_t*)pool,
+    int64_t task_id = mf_async_task_submit(pool,
                                            user_id,
                                            ledger_id > 0 ? ledger_id : 0,
                                            "receipt_scan",
@@ -312,7 +312,7 @@ receipt_usecase_scan_submit_ledger(void*       pool,
 }
 
 int64_t
-receipt_usecase_scan_submit(void*       pool,
+receipt_usecase_scan_submit(csilk_db_pool_t*       pool,
                             int64_t     user_id,
                             const char* image_url,
                             const char* model_override,
@@ -324,7 +324,7 @@ receipt_usecase_scan_submit(void*       pool,
 }
 
 int
-receipt_scan_extract_structured(void*          pool,
+receipt_scan_extract_structured(csilk_db_pool_t*          pool,
                                 int64_t        user_id,
                                 int64_t        ledger_id,
                                 const char*    image_url,
@@ -352,7 +352,7 @@ receipt_scan_extract_structured(void*          pool,
         .provider_override = (char*)provider_override,
     };
     csilk_json_t* res = receipt_scan_execute_json(
-        (csilk_db_pool_t*)pool, 0, user_id, ledger_id, &targ, err_buf, err_cap);
+        pool, 0, user_id, ledger_id, &targ, err_buf, err_cap);
     if (!res) {
         if (err_buf && err_cap > 0 && err_buf[0] == '\0') {
             snprintf(err_buf, err_cap, "票据识别失败");

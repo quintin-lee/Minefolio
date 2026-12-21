@@ -18,7 +18,7 @@
 #include <string.h>
 
 int
-tx_internal_validate_buy_funding_balance(void*       pool,
+tx_internal_validate_buy_funding_balance(csilk_db_pool_t*       pool,
                                          int64_t     user_id,
                                          const char* type,
                                          int64_t     linked_asset_id,
@@ -34,7 +34,7 @@ tx_internal_validate_buy_funding_balance(void*       pool,
         return 0;
     }
 
-    csilk_json_t* rows = asset_get_raw((csilk_db_pool_t*)pool, user_id, linked_asset_id);
+    csilk_json_t* rows = asset_get_raw(pool, user_id, linked_asset_id);
     if (!rows || csilk_json_array_size(rows) == 0) {
         if (rows) {
             csilk_json_free(rows);
@@ -70,7 +70,7 @@ tx_internal_validate_buy_funding_balance(void*       pool,
 
     decimal_t fx_dec = decimal_zero();
     if (exchange_rate_get_historical_or_latest_dec(
-            (csilk_db_pool_t*)pool, total_debit.currency, tx_date, &fx_dec) != 0 ||
+            pool, total_debit.currency, tx_date, &fx_dec) != 0 ||
         !decimal_is_positive(fx_dec)) {
         csilk_json_free(rows);
         return 0;
@@ -78,7 +78,7 @@ tx_internal_validate_buy_funding_balance(void*       pool,
 
     money_t debit_linked;
     if (balance_convert_money_fx_checked(
-            (csilk_db_pool_t*)pool, total_debit, linked_cur, fx_dec, tx_date, &debit_linked) != 0) {
+            pool, total_debit, linked_cur, fx_dec, tx_date, &debit_linked) != 0) {
         csilk_json_free(rows);
         return 0;
     }
@@ -117,7 +117,7 @@ tx_internal_validate_buy_funding_balance(void*       pool,
 }
 
 int
-tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* out_res)
+tx_usecase_update(csilk_db_pool_t* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -147,18 +147,18 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
     }
 
     db_tx_scope_t scope;
-    if (db_tx_scope_begin((csilk_db_pool_t*)pool, "mf_tx_update", &scope) != 0) {
+    if (db_tx_scope_begin(pool, "mf_tx_update", &scope) != 0) {
         out_res->code = 1004;
         snprintf(out_res->message, sizeof(out_res->message), "数据库错误");
         return -1;
     }
 
-    csilk_json_t* old_rows = tx_get_old((csilk_db_pool_t*)pool, cmd->user_id, cmd->tx_id);
+    csilk_json_t* old_rows = tx_get_old(pool, cmd->user_id, cmd->tx_id);
     if (!old_rows || csilk_json_array_size(old_rows) == 0) {
         if (old_rows) {
             csilk_json_free(old_rows);
         }
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 1003;
         snprintf(out_res->message, sizeof(out_res->message), "未找到交易记录");
         return -1;
@@ -174,14 +174,14 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
     }
     if (cmd->ledger_id > 0 && old_ledger_id > 0 && old_ledger_id != cmd->ledger_id) {
         csilk_json_free(old_rows);
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 1003;
         snprintf(out_res->message, sizeof(out_res->message), "未找到交易记录");
         return -1;
     }
     if (old_parent_tx_id > 0 && old_type && strcmp(old_type, "fee") == 0) {
         csilk_json_free(old_rows);
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 1002;
         snprintf(out_res->message,
                  sizeof(out_res->message),
@@ -203,7 +203,7 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
          (strcmp(old_type, "transfer_out") == 0 || strcmp(old_type, "transfer_in") == 0)) ||
         (type && (strcmp(type, "transfer_out") == 0 || strcmp(type, "transfer_in") == 0))) {
         csilk_json_free(old_rows);
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 1002;
         snprintf(
             out_res->message, sizeof(out_res->message), "转账记录不支持局部编辑，请删除后重新创建");
@@ -213,7 +213,7 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
     const tx_type_t* ttype = tx_type_lookup(type ? type : "");
     if (!ttype) {
         csilk_json_free(old_rows);
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "未知交易类型");
         return -1;
@@ -241,7 +241,7 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
         if (price_from_string(cmd->price_str, cur, &parsed_p) != DECIMAL_OK ||
             decimal_is_negative(parsed_p.unit_price)) {
             csilk_json_free(old_rows);
-            db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+            db_tx_scope_rollback(pool, &scope);
             out_res->code = 1002;
             snprintf(out_res->message, sizeof(out_res->message), "交易单价无效或不能为负数");
             return -1;
@@ -256,7 +256,7 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
         if (quantity_from_string(cmd->quantity_str, &parsed_q) != DECIMAL_OK ||
             quantity_is_negative(parsed_q)) {
             csilk_json_free(old_rows);
-            db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+            db_tx_scope_rollback(pool, &scope);
             out_res->code = 1002;
             snprintf(out_res->message, sizeof(out_res->message), "交易数量无效或不能为负数");
             return -1;
@@ -270,7 +270,7 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
         if (money_from_string(cmd->fee_str, cur, &fee_m) != DECIMAL_OK ||
             money_is_negative(fee_m)) {
             csilk_json_free(old_rows);
-            db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+            db_tx_scope_rollback(pool, &scope);
             out_res->code = 1002;
             snprintf(out_res->message, sizeof(out_res->message), "手续费无效或不能为负数");
             return -1;
@@ -295,7 +295,7 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
 
     if (!allows_zero_amt && !money_is_positive(amt_m)) {
         csilk_json_free(old_rows);
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "交易金额必须大于 0");
         return -1;
@@ -303,14 +303,14 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
 
     if (cmd->asset_id < 0 || (cmd->has_asset_id && cmd->asset_id <= 0)) {
         csilk_json_free(old_rows);
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "asset_id 必须为正整数");
         return -1;
     }
     if (cmd->linked_asset_id < 0) {
         csilk_json_free(old_rows);
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "linked_asset_id 不能为负数");
         return -1;
@@ -319,7 +319,7 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
     int64_t target_asset_id = (cmd->asset_id > 0) ? cmd->asset_id : old_asset_id;
     if (target_asset_id <= 0) {
         csilk_json_free(old_rows);
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "无效的资产账户 ID");
         return -1;
@@ -344,7 +344,7 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
 
     if (target_linked_id > 0 && target_linked_id == target_asset_id) {
         csilk_json_free(old_rows);
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "关联资金账户不能与投资目标资产相同");
         return -1;
@@ -353,7 +353,7 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
     /* 校验目标资产存在性 */
     if (!tx_asset_exists(pool, cmd->user_id, target_asset_id)) {
         csilk_json_free(old_rows);
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 1003;
         snprintf(out_res->message, sizeof(out_res->message), "目标资产不存在");
         return -1;
@@ -361,11 +361,11 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
 
     int64_t acct_ledger_id = 0, acct_id = 0;
     asset_get_ledger_and_account(
-        (csilk_db_pool_t*)pool, target_asset_id, &acct_ledger_id, &acct_id);
+        pool, target_asset_id, &acct_ledger_id, &acct_id);
     if ((cmd->ledger_id > 0 && acct_ledger_id > 0 && acct_ledger_id != cmd->ledger_id) ||
         (old_ledger_id > 0 && acct_ledger_id > 0 && acct_ledger_id != old_ledger_id)) {
         csilk_json_free(old_rows);
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "标的资产不属于当前账本");
         return -1;
@@ -374,24 +374,24 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
     if (target_linked_id > 0) {
         if (!tx_asset_exists(pool, cmd->user_id, target_linked_id)) {
             csilk_json_free(old_rows);
-            db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+            db_tx_scope_rollback(pool, &scope);
             out_res->code = 1002;
             snprintf(out_res->message, sizeof(out_res->message), "关联资金账户无效");
             return -1;
         }
         int64_t linked_ledger_id = 0, linked_acct_id = 0;
         asset_get_ledger_and_account(
-            (csilk_db_pool_t*)pool, target_linked_id, &linked_ledger_id, &linked_acct_id);
+            pool, target_linked_id, &linked_ledger_id, &linked_acct_id);
         if (cmd->ledger_id > 0 && linked_ledger_id > 0 && linked_ledger_id != cmd->ledger_id) {
             csilk_json_free(old_rows);
-            db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+            db_tx_scope_rollback(pool, &scope);
             out_res->code = 1002;
             snprintf(out_res->message, sizeof(out_res->message), "关联资金账户不属于当前账本");
             return -1;
         }
         if (acct_ledger_id > 0 && linked_ledger_id > 0 && acct_ledger_id != linked_ledger_id) {
             csilk_json_free(old_rows);
-            db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+            db_tx_scope_rollback(pool, &scope);
             out_res->code = 1002;
             snprintf(
                 out_res->message, sizeof(out_res->message), "标的资产与关联资金账户不属于同一账本");
@@ -409,7 +409,7 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
                                             compat_err,
                                             sizeof(compat_err)) != 0) {
             csilk_json_free(old_rows);
-            db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+            db_tx_scope_rollback(pool, &scope);
             out_res->code = 1002;
             snprintf(out_res->message,
                      sizeof(out_res->message),
@@ -429,13 +429,13 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
             }
             int64_t alid = 0, aaid = 0;
             if (asset_get_ledger_and_account(
-                    (csilk_db_pool_t*)pool, check_assets[i], &alid, &aaid) == 0 &&
+                    pool, check_assets[i], &alid, &aaid) == 0 &&
                 (aaid > 0 || alid > 0)) {
                 int64_t chk_lid = alid > 0 ? alid : target_ledger_id;
                 if (account_usecase_check_permission(
                         pool, chk_lid, cmd->user_id, aaid, MF_ACCOUNT_ACTION_WRITE_TX) != 0) {
                     csilk_json_free(old_rows);
-                    db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+                    db_tx_scope_rollback(pool, &scope);
                     out_res->code = 1004;
                     snprintf(out_res->message,
                              sizeof(out_res->message),
@@ -466,7 +466,7 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
         char rule_err[256] = {0};
         if (mf_tx_rule_validate(&domain_tx, rule_err, sizeof(rule_err)) != 0) {
             csilk_json_free(old_rows);
-            db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+            db_tx_scope_rollback(pool, &scope);
             out_res->code = 1002;
             snprintf(out_res->message,
                      sizeof(out_res->message),
@@ -477,8 +477,8 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
     }
 
     /* 1. 回滚原有交易 */
-    if (ledger_reverse_tx((csilk_db_pool_t*)pool, cmd->user_id, cmd->tx_id) != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+    if (ledger_reverse_tx(pool, cmd->user_id, cmd->tx_id) != 0) {
+        db_tx_scope_rollback(pool, &scope);
         csilk_json_free(old_rows);
         out_res->code = 1004;
         snprintf(out_res->message, sizeof(out_res->message), "原交易回滚失败");
@@ -498,7 +498,7 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
                                                      cmd->allow_overdraft,
                                                      bal_err,
                                                      sizeof(bal_err)) != 0) {
-            db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+            db_tx_scope_rollback(pool, &scope);
             csilk_json_free(old_rows);
             out_res->code = 1002;
             snprintf(out_res->message,
@@ -533,9 +533,9 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
         .is_opening = target_is_opening,
     };
 
-    int apply_rc = ledger_apply_tx((csilk_db_pool_t*)pool, &ltx);
+    int apply_rc = ledger_apply_tx(pool, &ltx);
     if (apply_rc != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         csilk_json_free(old_rows);
         out_res->code = 1002;
         if (apply_rc == LEDGER_ERR_FX_UNAVAILABLE) {
@@ -551,17 +551,17 @@ tx_usecase_update(void* pool, const update_tx_cmd_t* cmd, tx_usecase_result_t* o
     }
 
     /* 更新交易对基准货币 (CNY) 的 Point-in-Time 历史汇率 */
-    double fx_rate = exchange_rate_get_historical_or_latest((csilk_db_pool_t*)pool, cur, date);
+    double fx_rate = exchange_rate_get_historical_or_latest(pool, cur, date);
     if (tx_update_fx_rate(pool, cmd->user_id, cmd->tx_id, fx_rate) != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         csilk_json_free(old_rows);
         out_res->code = 1004;
         snprintf(out_res->message, sizeof(out_res->message), "更新交易汇率失败");
         return -1;
     }
 
-    if (db_tx_scope_commit((csilk_db_pool_t*)pool, &scope) != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+    if (db_tx_scope_commit(pool, &scope) != 0) {
+        db_tx_scope_rollback(pool, &scope);
         csilk_json_free(old_rows);
         out_res->code = 1004;
         snprintf(out_res->message, sizeof(out_res->message), "提交事务失败");

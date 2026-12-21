@@ -143,7 +143,7 @@ ai_usecase_settings_get(csilk_json_t** out_data, ai_usecase_result_t* out_res)
 }
 
 static int
-ai_usecase_settings_update_locked(void* pool, const csilk_json_t* body, ai_usecase_result_t* out_res)
+ai_usecase_settings_update_locked(csilk_db_pool_t* pool, const csilk_json_t* body, ai_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -155,7 +155,7 @@ ai_usecase_settings_update_locked(void* pool, const csilk_json_t* body, ai_useca
         return -1;
     }
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     ai_config_t      cfg = {0};
     char*            db_json = db_pool ? mf_ai_settings_repo_load(db_pool) : NULL;
     if (db_json) {
@@ -488,7 +488,7 @@ ai_usecase_settings_update_locked(void* pool, const csilk_json_t* body, ai_useca
 }
 
 int
-ai_usecase_settings_update(void* pool, const csilk_json_t* body, ai_usecase_result_t* out_res)
+ai_usecase_settings_update(csilk_db_pool_t* pool, const csilk_json_t* body, ai_usecase_result_t* out_res)
 {
     pthread_mutex_lock(&s_settings_write_lock);
     int rc = ai_usecase_settings_update_locked(pool, body, out_res);

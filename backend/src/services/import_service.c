@@ -432,7 +432,7 @@ import_transactions_csv_execute(csilk_db_pool_t* pool,
 }
 
 static int
-transactions_import_csv_task_fn(void*   raw_pool,
+transactions_import_csv_task_fn(csilk_db_pool_t*   raw_pool,
                                 int64_t task_id,
                                 int64_t user_id,
                                 int64_t ledger_id,
@@ -441,7 +441,7 @@ transactions_import_csv_task_fn(void*   raw_pool,
                                 char*   err_buf,
                                 size_t  err_cap)
 {
-    csilk_db_pool_t*       pool = (csilk_db_pool_t*)raw_pool;
+    csilk_db_pool_t*       pool = raw_pool;
     csv_import_task_arg_t* arg = (csv_import_task_arg_t*)raw_arg;
     if (!pool || !arg || !arg->csv_data) {
         if (err_buf && err_cap > 0) {
@@ -716,7 +716,7 @@ import_daily_expenses_csv_execute(csilk_db_pool_t* pool,
 }
 
 static int
-daily_expenses_import_csv_task_fn(void*   raw_pool,
+daily_expenses_import_csv_task_fn(csilk_db_pool_t*   raw_pool,
                                   int64_t task_id,
                                   int64_t user_id,
                                   int64_t ledger_id,
@@ -725,7 +725,7 @@ daily_expenses_import_csv_task_fn(void*   raw_pool,
                                   char*   err_buf,
                                   size_t  err_cap)
 {
-    csilk_db_pool_t*       pool = (csilk_db_pool_t*)raw_pool;
+    csilk_db_pool_t*       pool = raw_pool;
     csv_import_task_arg_t* arg = (csv_import_task_arg_t*)raw_arg;
     if (!pool || !arg || !arg->csv_data) {
         if (err_buf && err_cap > 0) {

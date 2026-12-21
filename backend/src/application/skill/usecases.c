@@ -86,7 +86,7 @@ sanitize_skill_env(const char* def_env)
 /* --- Use Cases Implementations --- */
 
 int
-skill_usecase_list_paged(void*          pool,
+skill_usecase_list_paged(csilk_db_pool_t*          pool,
                          int64_t        user_id,
                          const char*    category,
                          int            enabled_only,
@@ -102,29 +102,29 @@ skill_usecase_list_paged(void*          pool,
         return -1;
     }
     *out_data = skill_repo_list_paged(
-        (csilk_db_pool_t*)pool, user_id, category, enabled_only, page, page_size, out_total);
+        pool, user_id, category, enabled_only, page, page_size, out_total);
     return (*out_data != NULL) ? 0 : -1;
 }
 
 int
 skill_usecase_list(
-    void* pool, int64_t user_id, const char* category, int enabled_only, csilk_json_t** out_data)
+    csilk_db_pool_t* pool, int64_t user_id, const char* category, int enabled_only, csilk_json_t** out_data)
 {
     return skill_usecase_list_paged(pool, user_id, category, enabled_only, 1, 500, out_data, NULL);
 }
 
 int
-skill_usecase_get(void* pool, int64_t user_id, int64_t id, csilk_json_t** out_data)
+skill_usecase_get(csilk_db_pool_t* pool, int64_t user_id, int64_t id, csilk_json_t** out_data)
 {
     if (!pool || !out_data) {
         return -1;
     }
-    *out_data = skill_repo_get((csilk_db_pool_t*)pool, user_id, id);
+    *out_data = skill_repo_get(pool, user_id, id);
     return (*out_data != NULL) ? 0 : 1; // 0 found, 1 not found
 }
 
 int
-skill_usecase_create(void* pool, int64_t user_id, const mf_skill_create_dto_t* dto, int64_t* out_id)
+skill_usecase_create(csilk_db_pool_t* pool, int64_t user_id, const mf_skill_create_dto_t* dto, int64_t* out_id)
 {
     if (!pool || !dto) {
         return -1;
@@ -152,13 +152,13 @@ skill_usecase_create(void* pool, int64_t user_id, const mf_skill_create_dto_t* d
         return 1002; // validation error
     }
 
-    csilk_json_t* exist = skill_repo_get_by_name((csilk_db_pool_t*)pool, user_id, sk.name);
+    csilk_json_t* exist = skill_repo_get_by_name(pool, user_id, sk.name);
     if (exist) {
         csilk_json_free(exist);
         return 1004; // duplicate name
     }
 
-    int64_t id = skill_repo_insert((csilk_db_pool_t*)pool, user_id, &sk);
+    int64_t id = skill_repo_insert(pool, user_id, &sk);
     if (id <= 0) {
         return -1;
     }
@@ -169,13 +169,13 @@ skill_usecase_create(void* pool, int64_t user_id, const mf_skill_create_dto_t* d
 }
 
 int
-skill_usecase_update(void* pool, int64_t user_id, int64_t id, const mf_skill_update_dto_t* dto)
+skill_usecase_update(csilk_db_pool_t* pool, int64_t user_id, int64_t id, const mf_skill_update_dto_t* dto)
 {
     if (!pool || !dto) {
         return -1;
     }
 
-    csilk_json_t* existing = skill_repo_get((csilk_db_pool_t*)pool, user_id, id);
+    csilk_json_t* existing = skill_repo_get(pool, user_id, id);
     if (!existing) {
         return 1002; // not found
     }
@@ -207,37 +207,37 @@ skill_usecase_update(void* pool, int64_t user_id, int64_t id, const mf_skill_upd
         return 1002;
     }
 
-    return (skill_repo_update((csilk_db_pool_t*)pool, user_id, id, &sk) == 0) ? 0 : -1;
+    return (skill_repo_update(pool, user_id, id, &sk) == 0) ? 0 : -1;
 }
 
 int
-skill_usecase_delete(void* pool, int64_t user_id, int64_t id)
+skill_usecase_delete(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {
     if (!pool) {
         return -1;
     }
-    return (skill_repo_delete((csilk_db_pool_t*)pool, user_id, id) == 0) ? 0 : -1;
+    return (skill_repo_delete(pool, user_id, id) == 0) ? 0 : -1;
 }
 
 int
-skill_usecase_toggle(void* pool, int64_t user_id, int64_t id, int enabled)
+skill_usecase_toggle(csilk_db_pool_t* pool, int64_t user_id, int64_t id, int enabled)
 {
     if (!pool) {
         return -1;
     }
-    return (skill_repo_toggle((csilk_db_pool_t*)pool, user_id, id, enabled) == 0) ? 0 : -1;
+    return (skill_repo_toggle(pool, user_id, id, enabled) == 0) ? 0 : -1;
 }
 
 int
 skill_usecase_test_execute(
-    void* pool, int64_t user_id, int64_t id, const char* args, csilk_json_t** out_res)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t id, const char* args, csilk_json_t** out_res)
 {
     if (!pool || !out_res) {
         return -1;
     }
     *out_res = NULL;
 
-    csilk_json_t* sk = skill_repo_get((csilk_db_pool_t*)pool, user_id, id);
+    csilk_json_t* sk = skill_repo_get(pool, user_id, id);
     if (!sk) {
         return 1002; // not found
     }

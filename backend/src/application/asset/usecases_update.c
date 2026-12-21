@@ -15,7 +15,7 @@
 #include <time.h>
 
 int
-asset_usecase_update(void* pool, const update_asset_cmd_t* cmd, asset_usecase_result_t* out_res)
+asset_usecase_update(csilk_db_pool_t* pool, const update_asset_cmd_t* cmd, asset_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -28,7 +28,7 @@ asset_usecase_update(void* pool, const update_asset_cmd_t* cmd, asset_usecase_re
         return -1;
     }
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     if (!asset_exists(db_pool, cmd->user_id, cmd->id)) {
         out_res->code = 1003;
         snprintf(out_res->message, sizeof(out_res->message), "资产不存在");

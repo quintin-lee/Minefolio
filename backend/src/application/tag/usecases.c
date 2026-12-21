@@ -6,7 +6,7 @@
 #include <string.h>
 
 int
-tag_usecase_list_paged_since(void*          pool,
+tag_usecase_list_paged_since(csilk_db_pool_t*          pool,
                              int64_t        user_id,
                              int64_t        page,
                              int64_t        page_size,
@@ -40,7 +40,7 @@ tag_usecase_list_paged_since(void*          pool,
 }
 
 int
-tag_usecase_list_paged(void*          pool,
+tag_usecase_list_paged(csilk_db_pool_t*          pool,
                        int64_t        user_id,
                        int64_t        page,
                        int64_t        page_size,
@@ -51,13 +51,13 @@ tag_usecase_list_paged(void*          pool,
 }
 
 int
-tag_usecase_list(void* pool, int64_t user_id, csilk_json_t** out_list)
+tag_usecase_list(csilk_db_pool_t* pool, int64_t user_id, csilk_json_t** out_list)
 {
     return tag_usecase_list_paged(pool, user_id, 1, 500, out_list, NULL);
 }
 
 int
-tag_usecase_suggestions(void* pool, int64_t user_id, const char* prefix, csilk_json_t** out_list)
+tag_usecase_suggestions(csilk_db_pool_t* pool, int64_t user_id, const char* prefix, csilk_json_t** out_list)
 {
     mf_tag_t* tags = NULL;
     size_t    count = 0;
@@ -78,7 +78,7 @@ tag_usecase_suggestions(void* pool, int64_t user_id, const char* prefix, csilk_j
 }
 
 int
-tag_usecase_create(void*                   pool,
+tag_usecase_create(csilk_db_pool_t*                   pool,
                    const create_tag_cmd_t* cmd,
                    int64_t*                out_id,
                    tag_usecase_result_t*   out_res)
@@ -104,7 +104,7 @@ tag_usecase_create(void*                   pool,
     }
     if (idem_key) {
         int64_t existing_id = mf_db_find_id_by_idempotency_key(
-            (csilk_db_pool_t*)pool, MF_IDEM_TABLE_TAGS, cmd->user_id, idem_key);
+            pool, MF_IDEM_TABLE_TAGS, cmd->user_id, idem_key);
         if (existing_id > 0) {
             if (out_id) {
                 *out_id = existing_id;
@@ -118,7 +118,7 @@ tag_usecase_create(void*                   pool,
     int rc = mf_tag_repo_create_key(pool, cmd->user_id, cmd->name, cmd->color, idem_key, out_id);
     if (rc != 0 && idem_key) {
         int64_t existing_id = mf_db_find_id_by_idempotency_key(
-            (csilk_db_pool_t*)pool, MF_IDEM_TABLE_TAGS, cmd->user_id, idem_key);
+            pool, MF_IDEM_TABLE_TAGS, cmd->user_id, idem_key);
         if (existing_id > 0) {
             if (out_id) {
                 *out_id = existing_id;
@@ -132,7 +132,7 @@ tag_usecase_create(void*                   pool,
 }
 
 int
-tag_usecase_update(void* pool, const update_tag_cmd_t* cmd, tag_usecase_result_t* out_res)
+tag_usecase_update(csilk_db_pool_t* pool, const update_tag_cmd_t* cmd, tag_usecase_result_t* out_res)
 {
     if (cmd->name && !mf_tag_rule_validate_name(cmd->name)) {
         out_res->code = 1002;
@@ -153,7 +153,7 @@ tag_usecase_update(void* pool, const update_tag_cmd_t* cmd, tag_usecase_result_t
 }
 
 int
-tag_usecase_get(void* pool, int64_t user_id, int64_t tag_id, mf_tag_t* out_tag)
+tag_usecase_get(csilk_db_pool_t* pool, int64_t user_id, int64_t tag_id, mf_tag_t* out_tag)
 {
     if (!pool || user_id < 0 || tag_id <= 0 || !out_tag) {
         return -1;
@@ -162,7 +162,7 @@ tag_usecase_get(void* pool, int64_t user_id, int64_t tag_id, mf_tag_t* out_tag)
 }
 
 int
-tag_usecase_delete(void* pool, const delete_tag_cmd_t* cmd, tag_usecase_result_t* out_res)
+tag_usecase_delete(csilk_db_pool_t* pool, const delete_tag_cmd_t* cmd, tag_usecase_result_t* out_res)
 {
     int rc = mf_tag_repo_delete(pool, cmd->user_id, cmd->tag_id);
     if (rc == 1) {
@@ -212,7 +212,7 @@ static const tag_seed_item_t s_default_tags[] = {
 };
 
 void
-tag_usecase_seed_defaults(void* pool, int64_t user_id)
+tag_usecase_seed_defaults(csilk_db_pool_t* pool, int64_t user_id)
 {
     if (!pool || user_id <= 0) {
         return;

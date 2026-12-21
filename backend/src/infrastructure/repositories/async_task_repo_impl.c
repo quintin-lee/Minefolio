@@ -1,3 +1,4 @@
+#include "common/db_params.h"
 #include "infrastructure/repositories/async_task_repo_impl.h"
 #include "domain/task/entity.h"
 #include "common/sql_builder.h"
@@ -112,15 +113,13 @@ mf_async_task_repo_find_active_dedupe(csilk_db_pool_t* pool,
         return 0;
     }
 
-    char uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-
-    const char*   params[] = {uid_str, dedupe_key, NULL};
-    csilk_json_t* rows =
-        csilk_db_query_param_json(pool,
-                                  "SELECT id FROM async_tasks WHERE user_id=? AND dedupe_key=? "
-                                  "AND status IN ('pending', 'running') ORDER BY id DESC LIMIT 1",
-                                  params);
+    const csilk_db_param_t params[] = {
+        db_param_i64(user_id), db_param_text(dedupe_key), csilk_db_params_end()};
+    csilk_json_t* rows = csilk_db_query_param_json_typed(
+        pool,
+        "SELECT id FROM async_tasks WHERE user_id=? AND dedupe_key=? "
+        "AND status IN ('pending', 'running') ORDER BY id DESC LIMIT 1",
+        params);
     if (!rows) {
         return -1;
     }
@@ -145,25 +144,21 @@ mf_async_task_repo_insert(csilk_db_pool_t* pool,
         return -1;
     }
 
-    char uid_str[32], lid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)(ledger_id > 0 ? ledger_id : 0));
-
     db_tx_scope_t scope;
     if (db_tx_scope_begin(pool, "mf_async_task_ins", &scope) != 0) {
         return -1;
     }
 
-    const char*   params[] = {uid_str,
-                              lid_str,
-                              task_type,
-                            initial_message ? initial_message : "",
-                            dedupe_key ? dedupe_key : "",
-                              NULL};
-    csilk_json_t* res = csilk_db_query_param_json(
+    const csilk_db_param_t params[] = {db_param_i64(user_id),
+                                       db_param_i64((ledger_id > 0 ? ledger_id : 0)),
+                                       db_param_text(task_type),
+                                       db_param_text(initial_message ? initial_message : ""),
+                                       db_param_text(dedupe_key ? dedupe_key : ""),
+                                       csilk_db_params_end()};
+    csilk_json_t*          res = csilk_db_query_param_json_typed(
         pool,
         "INSERT INTO async_tasks (user_id, ledger_id, task_type, status, progress, message, "
-        "dedupe_key) VALUES (?, ?, ?, 'pending', 0, ?, ?) RETURNING id",
+                 "dedupe_key) VALUES (?, ?, ?, 'pending', 0, ?, ?) RETURNING id",
         params);
     if (!res || csilk_json_array_size(res) == 0) {
         if (res) {
@@ -187,19 +182,21 @@ mf_async_task_repo_mark_running(csilk_db_pool_t* pool, int64_t task_id, const ch
     if (!pool || task_id <= 0) {
         return -1;
     }
-    char id_str[32], now_str[32];
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)task_id);
+    char now_str[32];
     format_now_str(now_str, sizeof(now_str));
 
     db_tx_scope_t scope;
     if (db_tx_scope_begin(pool, "mf_async_task_run", &scope) != 0) {
         return -1;
     }
-    const char* params[] = {message ? message : "", now_str, id_str, NULL};
-    int         rc = csilk_db_exec_param(
+    const csilk_db_param_t params[] = {db_param_text(message ? message : ""),
+                                       db_param_text(now_str),
+                                       db_param_i64(task_id),
+                                       csilk_db_params_end()};
+    int                    rc = csilk_db_exec_param_typed(
         pool,
         "UPDATE async_tasks SET status='running', progress=5, message=?, started_at=?, "
-                "updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                           "updated_at=CURRENT_TIMESTAMP WHERE id=?",
         params);
     if (rc != 0) {
         db_tx_scope_rollback(pool, &scope);
@@ -217,17 +214,17 @@ mf_async_task_repo_update_progress(csilk_db_pool_t* pool,
     if (!pool || task_id <= 0) {
         return -1;
     }
-    int  clamped = mf_task_clamp_progress(progress);
-    char id_str[32], prog_str[16];
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)task_id);
-    snprintf(prog_str, sizeof(prog_str), "%d", clamped);
+    int clamped = mf_task_clamp_progress(progress);
 
     db_tx_scope_t scope;
     if (db_tx_scope_begin(pool, "mf_async_task_prog", &scope) != 0) {
         return -1;
     }
-    const char* params[] = {prog_str, message ? message : "", id_str, NULL};
-    int         rc = csilk_db_exec_param(
+    const csilk_db_param_t params[] = {db_param_i64(clamped),
+                                       db_param_text(message ? message : ""),
+                                       db_param_i64(task_id),
+                                       csilk_db_params_end()};
+    int                    rc = csilk_db_exec_param_typed(
         pool,
         "UPDATE async_tasks SET progress=?, message=?, updated_at=CURRENT_TIMESTAMP WHERE id=?",
         params);
@@ -275,20 +272,23 @@ mf_async_task_repo_mark_failed(csilk_db_pool_t* pool, int64_t task_id, const cha
     if (!pool || task_id <= 0) {
         return -1;
     }
-    char id_str[32], now_str[32];
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)task_id);
+    char now_str[32];
     format_now_str(now_str, sizeof(now_str));
 
     db_tx_scope_t scope;
     if (db_tx_scope_begin(pool, "mf_async_task_fail", &scope) != 0) {
         return -1;
     }
-    const char* err = (error_msg && error_msg[0]) ? error_msg : "任务执行失败";
-    const char* params[] = {err, err, now_str, id_str, NULL};
-    int         rc = csilk_db_exec_param(
+    const char*            err = (error_msg && error_msg[0]) ? error_msg : "任务执行失败";
+    const csilk_db_param_t params[] = {db_param_text(err),
+                                       db_param_text(err),
+                                       db_param_text(now_str),
+                                       db_param_i64(task_id),
+                                       csilk_db_params_end()};
+    int                    rc = csilk_db_exec_param_typed(
         pool,
         "UPDATE async_tasks SET status='failed', error_message=?, message=?, completed_at=?, "
-                "updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                           "updated_at=CURRENT_TIMESTAMP WHERE id=?",
         params);
     if (rc != 0) {
         db_tx_scope_rollback(pool, &scope);
@@ -303,12 +303,10 @@ mf_async_task_repo_get(csilk_db_pool_t* pool, int64_t user_id, int64_t task_id)
     if (!pool || user_id <= 0 || task_id <= 0) {
         return NULL;
     }
-    char uid_str[32], id_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)task_id);
 
-    const char*   params[] = {id_str, uid_str, NULL};
-    csilk_json_t* rows = csilk_db_query_param_json(
+    const csilk_db_param_t params[] = {
+        db_param_i64(task_id), db_param_i64(user_id), csilk_db_params_end()};
+    csilk_json_t* rows = csilk_db_query_param_json_typed(
         pool,
         "SELECT id, user_id, ledger_id, task_type, status, progress, message, result_json, "
         "error_message, created_at, started_at, completed_at, updated_at "

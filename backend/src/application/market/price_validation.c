@@ -55,7 +55,7 @@ mf_price_source_is_auto(const char* source)
 
 /* 内部：按 force_correct 策略回补单资产历史价格并重算 daily_pnl */
 int
-mf_price_validation_backfill_asset(void*                          pool,
+mf_price_validation_backfill_asset(csilk_db_pool_t*                          pool,
                                    int64_t                        user_id,
                                    int64_t                        asset_id,
                                    const mf_price_backfill_opts_t* opts,
@@ -85,7 +85,7 @@ mf_price_validation_backfill_asset(void*                          pool,
         return -1;
     }
 
-    csilk_json_t* asset_rows = asset_get_raw((csilk_db_pool_t*)pool, user_id, asset_id);
+    csilk_json_t* asset_rows = asset_get_raw(pool, user_id, asset_id);
     if (!asset_rows || csilk_json_array_size(asset_rows) == 0) {
         if (asset_rows) {
             csilk_json_free(asset_rows);
@@ -159,7 +159,7 @@ mf_price_validation_backfill_asset(void*                          pool,
            受 1200 根 K 线抓取容量约束，仍向后留出安全边界。 */
         if (force_correct) {
             csilk_json_t* dates = mf_market_repo_price_history_range(
-                (csilk_db_pool_t*)pool, user_id, asset_id, "1970-01-01", eff_end);
+                pool, user_id, asset_id, "1970-01-01", eff_end);
             if (dates && csilk_json_array_size(dates) > 0) {
                 const char* pd = csilk_json_get_string(csilk_json_array_get(dates, 0), "price_date");
                 char        px_day[16] = {0};
@@ -225,12 +225,12 @@ mf_price_validation_backfill_asset(void*                          pool,
         quote_engine_fetch_history(sym, qsrc, fetch_start, eff_end, bars, 1200, &cnt);
 
         if (sync_fx && !currency_equals(asset_cur, CURRENCY_CNY)) {
-            exchange_rate_backfill_history((csilk_db_pool_t*)pool, asset_cur, fetch_start, eff_end);
+            exchange_rate_backfill_history(pool, asset_cur, fetch_start, eff_end);
         }
 
         if (cnt > 0) {
             db_tx_scope_t scope;
-            if (db_tx_scope_begin((csilk_db_pool_t*)pool, "mf_market_backfill", &scope) != 0) {
+            if (db_tx_scope_begin(pool, "mf_market_backfill", &scope) != 0) {
                 free(bars);
                 if (out_res) {
                     out_res->code = 1004;
@@ -257,7 +257,7 @@ mf_price_validation_backfill_asset(void*                          pool,
             if (force_correct) {
                 kept_dates = calloc(1200, 16);
                 if (!kept_dates) {
-                    db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+                    db_tx_scope_rollback(pool, &scope);
                     free(bars);
                     if (out_res) {
                         out_res->code = 500;
@@ -319,9 +319,9 @@ mf_price_validation_backfill_asset(void*                          pool,
                     decimal_t factor, prod, rounded;
                     bool      fx_ok = false;
                     if (exchange_rate_get_historical_or_latest_dec(
-                            (csilk_db_pool_t*)pool, bcur, bars[i].date, &d_bar) == 0 &&
+                            pool, bcur, bars[i].date, &d_bar) == 0 &&
                         exchange_rate_get_historical_or_latest_dec(
-                            (csilk_db_pool_t*)pool, asset_cur, bars[i].date, &d_ast) == 0 &&
+                            pool, asset_cur, bars[i].date, &d_ast) == 0 &&
                         decimal_is_positive(d_bar) && decimal_is_positive(d_ast) &&
                         decimal_div(d_bar, d_ast, 8, ROUND_HALF_UP, &factor) == DECIMAL_OK &&
                         decimal_mul(p_new.unit_price, factor, &prod) == DECIMAL_OK &&
@@ -381,7 +381,7 @@ mf_price_validation_backfill_asset(void*                          pool,
                    initial/manual/未知来源保留并计入 stale_preserved。
                    若本次没有任何成功写入，则不清理，避免误删全部已有记录。 */
                 csilk_json_t* stored = mf_market_repo_price_history_range(
-                    (csilk_db_pool_t*)pool, user_id, asset_id, eff_start, eff_end);
+                    pool, user_id, asset_id, eff_start, eff_end);
                 if (stored) {
                     size_t n = csilk_json_array_size(stored);
                     for (size_t k = 0; k < n; k++) {
@@ -405,7 +405,7 @@ mf_price_validation_backfill_asset(void*                          pool,
                         const char* psrc = csilk_json_get_string(row, "price_source");
                         if (mf_price_source_is_auto(psrc)) {
                             if (mf_market_repo_delete_price_history_at(
-                                    (csilk_db_pool_t*)pool, user_id, asset_id, pd) == 0) {
+                                    pool, user_id, asset_id, pd) == 0) {
                                 stale_removed++;
                             }
                         } else {
@@ -430,7 +430,7 @@ mf_price_validation_backfill_asset(void*                          pool,
                         price_t     manual_px = db_get_price(row, "price", asset_cur);
                         if (next_pd && decimal_is_positive(manual_px.unit_price) &&
                             mf_market_repo_update_price_history_prev(
-                                (csilk_db_pool_t*)pool,
+                                pool,
                                 user_id,
                                 asset_id,
                                 next_pd,
@@ -448,8 +448,8 @@ mf_price_validation_backfill_asset(void*                          pool,
                 prev_realigned_total = prev_realigned;
             }
 
-            if (db_tx_scope_commit((csilk_db_pool_t*)pool, &scope) != 0) {
-                db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+            if (db_tx_scope_commit(pool, &scope) != 0) {
+                db_tx_scope_rollback(pool, &scope);
                 free(bars);
                 if (out_res) {
                     out_res->code = 1004;
@@ -468,14 +468,14 @@ mf_price_validation_backfill_asset(void*                          pool,
         (latest_cmp > 0 || (force_correct && latest_cmp == 0) ||
          !decimal_is_positive(p_old.unit_price))) {
         db_tx_scope_t nv_scope;
-        if (db_tx_scope_begin((csilk_db_pool_t*)pool, "mf_backfill_align_nv", &nv_scope) == 0) {
+        if (db_tx_scope_begin(pool, "mf_backfill_align_nv", &nv_scope) == 0) {
             if (mf_market_repo_update_asset_quote(pool, user_id, asset_id, latest_bar_price) == 0 &&
                 quantity_is_positive(asset_qty)) {
                 money_t delta;
                 mf_market_rule_calc_sync_delta(
                     p_old, latest_bar_price, asset_qty, asset_cur, &delta);
                 if (!money_is_zero(delta)) {
-                    balance_apply_delta_m((csilk_db_pool_t*)pool,
+                    balance_apply_delta_m(pool,
                                           asset_id,
                                           user_id,
                                           delta,
@@ -484,8 +484,8 @@ mf_price_validation_backfill_asset(void*                          pool,
                                           "Historical backfill NAV sync");
                 }
             }
-            if (db_tx_scope_commit((csilk_db_pool_t*)pool, &nv_scope) != 0) {
-                db_tx_scope_rollback((csilk_db_pool_t*)pool, &nv_scope);
+            if (db_tx_scope_commit(pool, &nv_scope) != 0) {
+                db_tx_scope_rollback(pool, &nv_scope);
             }
         }
     }
@@ -512,7 +512,7 @@ mf_price_validation_backfill_asset(void*                          pool,
 
 /* 强制校正已有历史价格数据：忽略涨跌幅异常限制，以行情源数据覆盖已有错误记录 */
 int
-market_usecase_correct_price_history(void*                    pool,
+market_usecase_correct_price_history(csilk_db_pool_t*                    pool,
                                      int64_t                  user_id,
                                      int64_t                  asset_id,
                                      const char*              start_date,

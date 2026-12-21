@@ -13,7 +13,7 @@
 #include <string.h>
 
 int
-daily_expense_usecase_list_since(void*          pool,
+daily_expense_usecase_list_since(csilk_db_pool_t*          pool,
                                  int64_t        user_id,
                                  int64_t        ledger_id,
                                  int64_t        page,
@@ -43,7 +43,7 @@ daily_expense_usecase_list_since(void*          pool,
 }
 
 int
-daily_expense_usecase_list(void*          pool,
+daily_expense_usecase_list(csilk_db_pool_t*          pool,
                            int64_t        user_id,
                            int64_t        ledger_id,
                            int64_t        page,
@@ -71,7 +71,7 @@ daily_expense_usecase_list(void*          pool,
 }
 
 int
-daily_expense_usecase_monthly(void*                           pool,
+daily_expense_usecase_monthly(csilk_db_pool_t*                           pool,
                               int64_t                         user_id,
                               int64_t                         ledger_id,
                               int64_t                         year,

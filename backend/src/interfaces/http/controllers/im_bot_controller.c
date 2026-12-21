@@ -121,7 +121,7 @@ api_im_bind(csilk_ctx_t* c)
     const char*   jti = jp ? csilk_json_get_string(jp, "jti") : NULL;
     if (jtype && strcmp(jtype, "im_bind") == 0 && jti && jti[0]) {
         char    nonce_key[64];
-        int64_t exp = (int64_t)csilk_json_get_number(jp, "exp");
+        int64_t exp = csilk_json_as_int64(csilk_json_get(jp, "exp"), 0);
         snprintf(nonce_key, sizeof(nonce_key), "im_bind:%s", jti);
         if (ai_confirmation_consume_custom_nonce(nonce_key, user_id, exp) != AI_CONFIRM_OK) {
             csilk_json_free(body);

@@ -52,7 +52,7 @@ asset_internal_resolve_account_id(csilk_db_pool_t* pool,
 }
 
 int
-asset_usecase_create(void* pool, const create_asset_cmd_t* cmd, asset_usecase_result_t* out_res)
+asset_usecase_create(csilk_db_pool_t* pool, const create_asset_cmd_t* cmd, asset_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -81,7 +81,7 @@ asset_usecase_create(void* pool, const create_asset_cmd_t* cmd, asset_usecase_re
         char cid_s[32];
         snprintf(cid_s, sizeof(cid_s), "%lld", (long long)cmd->category_id);
         csilk_json_t* cat_rows = csilk_db_query_param_json(
-            (csilk_db_pool_t*)pool,
+            pool,
             "SELECT COALESCE(ledger_id, 0) AS ledger_id FROM categories WHERE id=?",
             (const char*[]){cid_s, NULL});
         if (!cat_rows || csilk_json_array_size(cat_rows) == 0) {
@@ -102,7 +102,7 @@ asset_usecase_create(void* pool, const create_asset_cmd_t* cmd, asset_usecase_re
     }
 
     char* asset_type =
-        asset_get_category_type((csilk_db_pool_t*)pool, cmd->user_id, cmd->category_id);
+        asset_get_category_type(pool, cmd->user_id, cmd->category_id);
 
     mf_asset_t asset = {0};
     asset.user_id = cmd->user_id;
@@ -164,7 +164,7 @@ asset_usecase_create(void* pool, const create_asset_cmd_t* cmd, asset_usecase_re
     }
     /* 账户维度：account_id > 0 需校验归属（查不到 → 1002）；account_id <= 0 兜底「默认账户」 */
     int64_t resolved_account_id = asset_internal_resolve_account_id(
-        (csilk_db_pool_t*)pool, cmd->user_id, cmd->ledger_id, cmd->account_id);
+        pool, cmd->user_id, cmd->ledger_id, cmd->account_id);
     if (cmd->account_id > 0 && resolved_account_id <= 0) {
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "账户不存在或不属于该用户");
@@ -184,7 +184,7 @@ asset_usecase_create(void* pool, const create_asset_cmd_t* cmd, asset_usecase_re
 
     if (idem_key) {
         int64_t existing_id = mf_db_find_id_by_idempotency_key(
-            (csilk_db_pool_t*)pool, MF_IDEM_TABLE_ASSETS, cmd->user_id, idem_key);
+            pool, MF_IDEM_TABLE_ASSETS, cmd->user_id, idem_key);
         if (existing_id > 0) {
             out_res->code = 0;
             out_res->id = existing_id;
@@ -199,7 +199,7 @@ asset_usecase_create(void* pool, const create_asset_cmd_t* cmd, asset_usecase_re
     money_to_string(asset.cost_basis, cb_str, sizeof(cb_str));
     price_to_string_fixed(asset.net_value, 8, nv_str, sizeof(nv_str));
 
-    int64_t id = asset_insert_str_key((csilk_db_pool_t*)pool,
+    int64_t id = asset_insert_str_key(pool,
                                       asset.user_id,
                                       asset.category_id,
                                       resolved_account_id,
@@ -218,7 +218,7 @@ asset_usecase_create(void* pool, const create_asset_cmd_t* cmd, asset_usecase_re
     if (id <= 0) {
         if (idem_key) {
             int64_t existing_id = mf_db_find_id_by_idempotency_key(
-                (csilk_db_pool_t*)pool, MF_IDEM_TABLE_ASSETS, cmd->user_id, idem_key);
+                pool, MF_IDEM_TABLE_ASSETS, cmd->user_id, idem_key);
             if (existing_id > 0) {
                 out_res->code = 0;
                 out_res->id = existing_id;
@@ -275,7 +275,7 @@ asset_count_optional_ref(csilk_db_pool_t*  db_pool,
 }
 
 int
-asset_usecase_delete(void* pool, const delete_asset_cmd_t* cmd, asset_usecase_result_t* out_res)
+asset_usecase_delete(csilk_db_pool_t* pool, const delete_asset_cmd_t* cmd, asset_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -288,7 +288,7 @@ asset_usecase_delete(void* pool, const delete_asset_cmd_t* cmd, asset_usecase_re
         return -1;
     }
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
 
     int64_t del_ledger = 0, del_acct = 0;
     if (asset_get_ledger_and_account(db_pool, cmd->id, &del_ledger, &del_acct) == 0) {

@@ -6,22 +6,18 @@
 #include <stdio.h>
 
 int
-mf_category_repo_list(void*           db_pool,
-                      int64_t         user_id,
-                      int64_t         ledger_id,
-                      const char*     type,
-                      mf_category_t** out_list,
-                      size_t*         out_count)
+mf_category_repo_list(csilk_db_pool_t* db_pool,
+                      int64_t          user_id,
+                      int64_t          ledger_id,
+                      const char*      type,
+                      mf_category_t**  out_list,
+                      size_t*          out_count)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid_str[32], lid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-
-    csilk_json_t* rows = NULL;
+    csilk_db_pool_t* pool = db_pool;
+    csilk_json_t*    rows = NULL;
     if (ledger_id > 0) {
         if (type && type[0]) {
-            rows = csilk_db_query_param_json(
+            rows = csilk_db_query_param_json_typed(
                 pool,
                 "SELECT c.id, c.name, c.parent_id, c.type, c.asset_type, c.currency, "
                 "c.icon, c.sort_order, c.created_at, COALESCE(c.updated_at, c.created_at) AS "
@@ -29,9 +25,9 @@ mf_category_repo_list(void*           db_pool,
                 "WHERE c.ledger_id=? AND (EXISTS (SELECT 1 FROM ledger_members lm WHERE "
                 "lm.ledger_id=c.ledger_id AND lm.user_id=?)) "
                 "AND c.type=? ORDER BY c.sort_order, c.name",
-                (const char*[]){lid_str, uid_str, type, NULL});
+                (const csilk_db_param_t[]){db_param_i64(ledger_id), db_param_i64(user_id), db_param_text(type), csilk_db_params_end()});
         } else {
-            rows = csilk_db_query_param_json(
+            rows = csilk_db_query_param_json_typed(
                 pool,
                 "SELECT c.id, c.name, c.parent_id, c.type, c.asset_type, c.currency, "
                 "c.icon, c.sort_order, c.created_at, COALESCE(c.updated_at, c.created_at) AS "
@@ -39,25 +35,25 @@ mf_category_repo_list(void*           db_pool,
                 "WHERE c.ledger_id=? AND (EXISTS (SELECT 1 FROM ledger_members lm WHERE "
                 "lm.ledger_id=c.ledger_id AND lm.user_id=?)) "
                 "ORDER BY c.sort_order, c.name",
-                (const char*[]){lid_str, uid_str, NULL});
+                (const csilk_db_param_t[]){db_param_i64(ledger_id), db_param_i64(user_id), csilk_db_params_end()});
         }
     } else {
         if (type && type[0]) {
-            rows = csilk_db_query_param_json(
+            rows = csilk_db_query_param_json_typed(
                 pool,
                 "SELECT c.id, c.name, c.parent_id, c.type, c.asset_type, c.currency, "
                 "c.icon, c.sort_order, c.created_at, COALESCE(c.updated_at, c.created_at) AS "
                 "updated_at FROM categories c "
                 "WHERE c.user_id=? AND c.ledger_id=? AND c.type=? ORDER BY c.sort_order, c.name",
-                (const char*[]){uid_str, lid_str, type, NULL});
+                (const csilk_db_param_t[]){db_param_i64(user_id), db_param_i64(ledger_id), db_param_text(type), csilk_db_params_end()});
         } else {
-            rows = csilk_db_query_param_json(
+            rows = csilk_db_query_param_json_typed(
                 pool,
                 "SELECT c.id, c.name, c.parent_id, c.type, c.asset_type, c.currency, "
                 "c.icon, c.sort_order, c.created_at, COALESCE(c.updated_at, c.created_at) AS "
                 "updated_at FROM categories c "
                 "WHERE c.user_id=? AND c.ledger_id=? ORDER BY c.sort_order, c.name",
-                (const char*[]){uid_str, lid_str, NULL});
+                (const csilk_db_param_t[]){db_param_i64(user_id), db_param_i64(ledger_id), csilk_db_params_end()});
         }
     }
     if (!rows) {
@@ -114,21 +110,17 @@ mf_category_repo_list(void*           db_pool,
 }
 
 int
-mf_category_repo_children(void*           db_pool,
-                          int64_t         user_id,
-                          int64_t         ledger_id,
-                          int64_t         parent_id,
-                          mf_category_t** out_list,
-                          size_t*         out_count)
+mf_category_repo_children(csilk_db_pool_t* db_pool,
+                          int64_t          user_id,
+                          int64_t          ledger_id,
+                          int64_t          parent_id,
+                          mf_category_t**  out_list,
+                          size_t*          out_count)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid_str[32], lid_str[32], pid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-    snprintf(pid_str, sizeof(pid_str), "%lld", (long long)parent_id);
-    csilk_json_t* rows = NULL;
+    csilk_db_pool_t* pool = db_pool;
+    csilk_json_t*    rows = NULL;
     if (ledger_id > 0) {
-        rows = csilk_db_query_param_json(
+        rows = csilk_db_query_param_json_typed(
             pool,
             "SELECT c.id, c.name, c.parent_id, c.type, c.asset_type, c.currency, c.icon, "
             "c.sort_order, "
@@ -136,16 +128,16 @@ mf_category_repo_children(void*           db_pool,
             "FROM categories c WHERE c.parent_id=? AND c.ledger_id=? AND (EXISTS (SELECT 1 FROM "
             "ledger_members lm WHERE lm.ledger_id=c.ledger_id AND lm.user_id=?)) "
             "ORDER BY c.sort_order, c.name",
-            (const char*[]){pid_str, lid_str, uid_str, NULL});
+            (const csilk_db_param_t[]){db_param_i64(parent_id), db_param_i64(ledger_id), db_param_i64(user_id), csilk_db_params_end()});
     } else {
-        rows = csilk_db_query_param_json(
+        rows = csilk_db_query_param_json_typed(
             pool,
             "SELECT c.id, c.name, c.parent_id, c.type, c.asset_type, c.currency, c.icon, "
             "c.sort_order, "
             "c.created_at, COALESCE(c.updated_at, c.created_at) AS updated_at "
             "FROM categories c WHERE c.parent_id=? AND c.user_id=? AND c.ledger_id=? "
             "ORDER BY c.sort_order, c.name",
-            (const char*[]){pid_str, uid_str, lid_str, NULL});
+            (const csilk_db_param_t[]){db_param_i64(parent_id), db_param_i64(user_id), db_param_i64(ledger_id), csilk_db_params_end()});
     }
     if (!rows) {
         *out_list = NULL;
@@ -200,26 +192,26 @@ mf_category_repo_children(void*           db_pool,
 }
 
 int
-mf_category_repo_count_children(
-    void* db_pool, int64_t user_id, int64_t ledger_id, int64_t parent_id, int64_t* out_count)
+mf_category_repo_count_children(csilk_db_pool_t* db_pool,
+                                int64_t          user_id,
+                                int64_t          ledger_id,
+                                int64_t          parent_id,
+                                int64_t*         out_count)
 {
-    char uid_str[32], lid_str[32], pid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-    snprintf(pid_str, sizeof(pid_str), "%lld", (long long)parent_id);
     csilk_json_t* rows = NULL;
     if (ledger_id > 0) {
-        rows = csilk_db_query_param_json(
-            (csilk_db_pool_t*)db_pool,
+        rows = csilk_db_query_param_json_typed(
+            db_pool,
             "SELECT COUNT(*) AS cnt FROM categories WHERE parent_id=? AND ledger_id=? "
             "AND (EXISTS (SELECT 1 FROM ledger_members lm WHERE lm.ledger_id=categories.ledger_id "
             "AND lm.user_id=?))",
-            (const char*[]){pid_str, lid_str, uid_str, NULL});
+            (const csilk_db_param_t[]){db_param_i64(parent_id), db_param_i64(ledger_id), db_param_i64(user_id), csilk_db_params_end()});
     } else {
-        rows = csilk_db_query_param_json((csilk_db_pool_t*)db_pool,
-                                         "SELECT COUNT(*) AS cnt FROM categories WHERE parent_id=? "
-                                         "AND user_id=? AND ledger_id=?",
-                                         (const char*[]){pid_str, uid_str, lid_str, NULL});
+        rows = csilk_db_query_param_json_typed(
+            db_pool,
+            "SELECT COUNT(*) AS cnt FROM categories WHERE parent_id=? "
+            "AND user_id=? AND ledger_id=?",
+            (const csilk_db_param_t[]){db_param_i64(parent_id), db_param_i64(user_id), db_param_i64(ledger_id), csilk_db_params_end()});
     }
     *out_count = (rows && csilk_json_array_size(rows) > 0)
                      ? (int64_t)db_get_num(csilk_json_array_get(rows, 0), "cnt")
@@ -231,7 +223,7 @@ mf_category_repo_count_children(
 }
 
 int
-mf_category_repo_create_key(void*                db_pool,
+mf_category_repo_create_key(csilk_db_pool_t*     db_pool,
                             int64_t              user_id,
                             int64_t              ledger_id,
                             const mf_category_t* cat,
@@ -255,8 +247,16 @@ mf_category_repo_create_key(void*                db_pool,
                                    sort,
                                    idem,
                                    NULL};
-    const char* params_root[] = {
-        uid, lid, cat->name, cat->type, cat->asset_type, cat->currency, cat->icon, sort, idem, NULL};
+    const char* params_root[] = {uid,
+                                 lid,
+                                 cat->name,
+                                 cat->type,
+                                 cat->asset_type,
+                                 cat->currency,
+                                 cat->icon,
+                                 sort,
+                                 idem,
+                                 NULL};
     const char* sql =
         cat->parent_id > 0
             ? "INSERT INTO categories (user_id, ledger_id, name, parent_id, type, asset_type, "
@@ -265,8 +265,8 @@ mf_category_repo_create_key(void*                db_pool,
             : "INSERT INTO categories (user_id, ledger_id, name, type, asset_type, currency, icon, "
               "sort_order, idempotency_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?,'')) "
               "RETURNING id";
-    csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)db_pool, sql, cat->parent_id > 0 ? params_parent : params_root);
+    csilk_json_t* res =
+        csilk_db_query_param_json(db_pool, sql, cat->parent_id > 0 ? params_parent : params_root);
     if (!res || csilk_json_array_size(res) == 0) {
         if (res) {
             csilk_json_free(res);
@@ -279,23 +279,24 @@ mf_category_repo_create_key(void*                db_pool,
 }
 
 int
-mf_category_repo_create(
-    void* db_pool, int64_t user_id, int64_t ledger_id, const mf_category_t* cat, int64_t* out_id)
+mf_category_repo_create(csilk_db_pool_t*     db_pool,
+                        int64_t              user_id,
+                        int64_t              ledger_id,
+                        const mf_category_t* cat,
+                        int64_t*             out_id)
 {
     return mf_category_repo_create_key(db_pool, user_id, ledger_id, cat, NULL, out_id);
 }
 
 int
-mf_category_repo_update(
-    void* db_pool, int64_t user_id, int64_t ledger_id, int64_t id, const mf_category_t* cat)
+mf_category_repo_update(csilk_db_pool_t*     db_pool,
+                        int64_t              user_id,
+                        int64_t              ledger_id,
+                        int64_t              id,
+                        const mf_category_t* cat)
 {
-    char uid[32], lid[32], ident[32], sort[16];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(ident, sizeof(ident), "%lld", (long long)id);
-    snprintf(sort, sizeof(sort), "%d", cat->sort_order);
-    csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)db_pool,
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        db_pool,
         "UPDATE categories SET name=?, type=?, asset_type=?, currency=?, icon=?, sort_order=?, "
         "updated_at=CURRENT_TIMESTAMP "
         "WHERE id=? AND ( "
@@ -305,18 +306,7 @@ mf_category_repo_update(
         "lm.user_id=? AND lm.role IN ('owner','editor') "
         "  )) "
         ") RETURNING id",
-        (const char*[]){cat->name,
-                        cat->type,
-                        cat->asset_type,
-                        cat->currency,
-                        cat->icon,
-                        sort,
-                        ident,
-                        uid,
-                        lid,
-                        lid,
-                        uid,
-                        NULL});
+        (const csilk_db_param_t[]){db_param_text(cat->name), db_param_text(cat->type), db_param_text(cat->asset_type), db_param_text(cat->currency), db_param_text(cat->icon), db_param_i64(cat->sort_order), db_param_i64(id), db_param_i64(user_id), db_param_i64(ledger_id), db_param_i64(ledger_id), db_param_i64(user_id), csilk_db_params_end()});
     int ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
@@ -325,14 +315,10 @@ mf_category_repo_update(
 }
 
 int
-mf_category_repo_delete(void* db_pool, int64_t user_id, int64_t ledger_id, int64_t id)
+mf_category_repo_delete(csilk_db_pool_t* db_pool, int64_t user_id, int64_t ledger_id, int64_t id)
 {
-    char uid[32], lid[32], ident[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(ident, sizeof(ident), "%lld", (long long)id);
-    csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)db_pool,
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        db_pool,
         "DELETE FROM categories WHERE id=? AND ( "
         "  (user_id=? AND ledger_id=?) OR "
         "  (ledger_id=? AND ledger_id > 0 AND EXISTS ( "
@@ -340,7 +326,7 @@ mf_category_repo_delete(void* db_pool, int64_t user_id, int64_t ledger_id, int64
         "lm.user_id=? AND lm.role IN ('owner','editor') "
         "  )) "
         ") RETURNING id",
-        (const char*[]){ident, uid, lid, lid, uid, NULL});
+        (const csilk_db_param_t[]){db_param_i64(id), db_param_i64(user_id), db_param_i64(ledger_id), db_param_i64(ledger_id), db_param_i64(user_id), csilk_db_params_end()});
     int ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
@@ -349,22 +335,16 @@ mf_category_repo_delete(void* db_pool, int64_t user_id, int64_t ledger_id, int64
 }
 
 int64_t
-mf_category_repo_find_or_create(void*       db_pool,
-                                int64_t     user_id,
-                                int64_t     ledger_id,
-                                const char* name,
-                                int64_t     parent_id,
-                                const char* type,
-                                const char* asset_type,
-                                const char* icon,
-                                int         sort_order)
+mf_category_repo_find_or_create(csilk_db_pool_t* db_pool,
+                                int64_t          user_id,
+                                int64_t          ledger_id,
+                                const char*      name,
+                                int64_t          parent_id,
+                                const char*      type,
+                                const char*      asset_type,
+                                const char*      icon,
+                                int              sort_order)
 {
-    char uid[32], lid[32], pid[32], sort[16];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(pid, sizeof(pid), "%lld", (long long)parent_id);
-    snprintf(sort, sizeof(sort), "%d", sort_order);
-
     const char* safe_type = (type && type[0]) ? type : "asset";
     const char* at = asset_type && asset_type[0] ? asset_type : "cash";
     const char* ic = icon && icon[0] ? icon : "";
@@ -387,14 +367,13 @@ mf_category_repo_find_or_create(void*       db_pool,
                         "?) RETURNING id";
     }
     csilk_json_t* res =
-        parent_id > 0 ? csilk_db_query_param_json(
-                            (csilk_db_pool_t*)db_pool,
-                            ins_sql,
-                            (const char*[]){uid, lid, name, pid, safe_type, at, ic, sort, NULL})
-                      : csilk_db_query_param_json(
-                            (csilk_db_pool_t*)db_pool,
-                            ins_sql,
-                            (const char*[]){uid, lid, name, safe_type, at, ic, sort, NULL});
+        parent_id > 0
+            ? csilk_db_query_param_json_typed(db_pool,
+                                              ins_sql,
+                                              (const csilk_db_param_t[]){db_param_i64(user_id), db_param_i64(ledger_id), db_param_text(name), db_param_i64(parent_id), db_param_text(safe_type), db_param_text(at), db_param_text(ic), db_param_i64(sort_order), csilk_db_params_end()})
+            : csilk_db_query_param_json_typed(db_pool,
+                                              ins_sql,
+                                              (const csilk_db_param_t[]){db_param_i64(user_id), db_param_i64(ledger_id), db_param_text(name), db_param_text(safe_type), db_param_text(at), db_param_text(ic), db_param_i64(sort_order), csilk_db_params_end()});
     int64_t id = (res && csilk_json_array_size(res) > 0)
                      ? db_get_int(csilk_json_array_get(res, 0), "id")
                      : 0;
@@ -408,26 +387,27 @@ mf_category_repo_find_or_create(void*       db_pool,
     /* 命中唯一索引（既有记录或并发插入）时回查 ID */
     csilk_json_t* chk = NULL;
     if (ledger_id > 0) {
-        chk = parent_id > 0
-                  ? csilk_db_query_param_json((csilk_db_pool_t*)db_pool,
-                                              "SELECT id FROM categories WHERE ledger_id=? AND "
-                                              "type=? AND name=? AND parent_id=?",
-                                              (const char*[]){lid, safe_type, name, pid, NULL})
-                  : csilk_db_query_param_json((csilk_db_pool_t*)db_pool,
-                                              "SELECT id FROM categories WHERE ledger_id=? AND "
-                                              "type=? AND name=? AND parent_id IS NULL",
-                                              (const char*[]){lid, safe_type, name, NULL});
+        chk = parent_id > 0 ? csilk_db_query_param_json_typed(
+                                  db_pool,
+                                  "SELECT id FROM categories WHERE ledger_id=? AND "
+                                  "type=? AND name=? AND parent_id=?",
+                                  (const csilk_db_param_t[]){db_param_i64(ledger_id), db_param_text(safe_type), db_param_text(name), db_param_i64(parent_id), csilk_db_params_end()})
+                            : csilk_db_query_param_json_typed(
+                                  db_pool,
+                                  "SELECT id FROM categories WHERE ledger_id=? AND "
+                                  "type=? AND name=? AND parent_id IS NULL",
+                                  (const csilk_db_param_t[]){db_param_i64(ledger_id), db_param_text(safe_type), db_param_text(name), csilk_db_params_end()});
     } else {
-        chk = parent_id > 0
-                  ? csilk_db_query_param_json((csilk_db_pool_t*)db_pool,
-                                              "SELECT id FROM categories WHERE user_id=? AND "
-                                              "ledger_id=? AND type=? AND name=? AND parent_id=?",
-                                              (const char*[]){uid, lid, safe_type, name, pid, NULL})
-                  : csilk_db_query_param_json(
-                        (csilk_db_pool_t*)db_pool,
-                        "SELECT id FROM categories WHERE user_id=? AND "
-                        "ledger_id=? AND type=? AND name=? AND parent_id IS NULL",
-                        (const char*[]){uid, lid, safe_type, name, NULL});
+        chk = parent_id > 0 ? csilk_db_query_param_json_typed(
+                                  db_pool,
+                                  "SELECT id FROM categories WHERE user_id=? AND "
+                                  "ledger_id=? AND type=? AND name=? AND parent_id=?",
+                                  (const csilk_db_param_t[]){db_param_i64(user_id), db_param_i64(ledger_id), db_param_text(safe_type), db_param_text(name), db_param_i64(parent_id), csilk_db_params_end()})
+                            : csilk_db_query_param_json_typed(
+                                  db_pool,
+                                  "SELECT id FROM categories WHERE user_id=? AND "
+                                  "ledger_id=? AND type=? AND name=? AND parent_id IS NULL",
+                                  (const csilk_db_param_t[]){db_param_i64(user_id), db_param_i64(ledger_id), db_param_text(safe_type), db_param_text(name), csilk_db_params_end()});
     }
     if (chk && csilk_json_array_size(chk) > 0) {
         id = db_get_int(csilk_json_array_get(chk, 0), "id");
@@ -439,7 +419,7 @@ mf_category_repo_find_or_create(void*       db_pool,
 }
 
 int
-mf_category_repo_insert_children_batch(void*                           db_pool,
+mf_category_repo_insert_children_batch(csilk_db_pool_t*                db_pool,
                                        int64_t                         user_id,
                                        int64_t                         ledger_id,
                                        int64_t                         parent_id,
@@ -496,8 +476,7 @@ mf_category_repo_insert_children_batch(void*                           db_pool,
             return -1;
         }
 
-        if (csilk_db_exec_param((csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb)) !=
-            0) {
+        if (csilk_db_exec_param(db_pool, mf_sql_str(&qb), mf_sql_params(&qb)) != 0) {
             return -1;
         }
     }
@@ -505,13 +484,13 @@ mf_category_repo_insert_children_batch(void*                           db_pool,
 }
 
 int
-mf_category_repo_exists_sibling(void*       db_pool,
-                                int64_t     user_id,
-                                int64_t     ledger_id,
-                                int64_t     parent_id,
-                                const char* type,
-                                const char* name,
-                                int64_t     exclude_id)
+mf_category_repo_exists_sibling(csilk_db_pool_t* db_pool,
+                                int64_t          user_id,
+                                int64_t          ledger_id,
+                                int64_t          parent_id,
+                                const char*      type,
+                                const char*      name,
+                                int64_t          exclude_id)
 {
     if (!db_pool || !name || !name[0]) {
         return 0;
@@ -550,9 +529,8 @@ mf_category_repo_exists_sibling(void*       db_pool,
         return 0;
     }
 
-    csilk_json_t* res =
-        csilk_db_query_param_json((csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
-    int found = (res && csilk_json_array_size(res) > 0) ? 1 : 0;
+    csilk_json_t* res = csilk_db_query_param_json(db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    int           found = (res && csilk_json_array_size(res) > 0) ? 1 : 0;
     if (res) {
         csilk_json_free(res);
     }
@@ -560,19 +538,17 @@ mf_category_repo_exists_sibling(void*       db_pool,
 }
 
 int
-mf_category_repo_get_parent_id(
-    void* db_pool, int64_t user_id, int64_t ledger_id, int64_t id, int64_t* out_parent_id)
+mf_category_repo_get_parent_id(csilk_db_pool_t* db_pool,
+                               int64_t          user_id,
+                               int64_t          ledger_id,
+                               int64_t          id,
+                               int64_t*         out_parent_id)
 {
     if (!db_pool || id <= 0 || !out_parent_id) {
         return -1;
     }
-    char uid[32], lid[32], ident[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(ident, sizeof(ident), "%lld", (long long)id);
-
-    csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)db_pool,
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        db_pool,
         "SELECT parent_id FROM categories WHERE id=? AND ( "
         "  (user_id=? AND ledger_id=?) OR "
         "  (ledger_id=? AND ledger_id > 0 AND EXISTS ( "
@@ -580,7 +556,7 @@ mf_category_repo_get_parent_id(
         "lm.user_id=? "
         "  )) "
         ") LIMIT 1",
-        (const char*[]){ident, uid, lid, lid, uid, NULL});
+        (const csilk_db_param_t[]){db_param_i64(id), db_param_i64(user_id), db_param_i64(ledger_id), db_param_i64(ledger_id), db_param_i64(user_id), csilk_db_params_end()});
     if (!res || csilk_json_array_size(res) == 0) {
         if (res) {
             csilk_json_free(res);
@@ -593,24 +569,20 @@ mf_category_repo_get_parent_id(
 }
 
 int
-mf_category_repo_exists(void* db_pool, int64_t user_id, int64_t ledger_id, int64_t id)
+mf_category_repo_exists(csilk_db_pool_t* db_pool, int64_t user_id, int64_t ledger_id, int64_t id)
 {
-    char uid[32], lid[32], ident[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(ident, sizeof(ident), "%lld", (long long)id);
     csilk_json_t* res = NULL;
     if (ledger_id > 0) {
-        res = csilk_db_query_param_json(
-            (csilk_db_pool_t*)db_pool,
+        res = csilk_db_query_param_json_typed(
+            db_pool,
             "SELECT id FROM categories WHERE id=? AND ledger_id=? AND (user_id=? OR EXISTS (SELECT "
             "1 FROM ledger_members lm WHERE lm.ledger_id=categories.ledger_id AND lm.user_id=?))",
-            (const char*[]){ident, lid, uid, uid, NULL});
+            (const csilk_db_param_t[]){db_param_i64(id), db_param_i64(ledger_id), db_param_i64(user_id), db_param_i64(user_id), csilk_db_params_end()});
     } else {
-        res = csilk_db_query_param_json(
-            (csilk_db_pool_t*)db_pool,
+        res = csilk_db_query_param_json_typed(
+            db_pool,
             "SELECT id FROM categories WHERE id=? AND user_id=? AND ledger_id=?",
-            (const char*[]){ident, uid, lid, NULL});
+            (const csilk_db_param_t[]){db_param_i64(id), db_param_i64(user_id), db_param_i64(ledger_id), csilk_db_params_end()});
     }
     int ok = res && csilk_json_array_size(res) > 0;
     if (res) {
@@ -620,22 +592,20 @@ mf_category_repo_exists(void* db_pool, int64_t user_id, int64_t ledger_id, int64
 }
 
 int
-mf_category_repo_is_seeded(void* db_pool, int64_t user_id, int64_t ledger_id)
+mf_category_repo_is_seeded(csilk_db_pool_t* db_pool, int64_t user_id, int64_t ledger_id)
 {
-    char uid[32], lid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
     csilk_json_t* res = NULL;
     if (ledger_id > 0) {
-        res = csilk_db_query_param_json((csilk_db_pool_t*)db_pool,
-                                        "SELECT 1 FROM category_seed_state WHERE ledger_id=? "
-                                        "UNION SELECT 1 FROM categories WHERE ledger_id=? LIMIT 1",
-                                        (const char*[]){lid, lid, NULL});
+        res = csilk_db_query_param_json_typed(
+            db_pool,
+            "SELECT 1 FROM category_seed_state WHERE ledger_id=? "
+            "UNION SELECT 1 FROM categories WHERE ledger_id=? LIMIT 1",
+            (const csilk_db_param_t[]){db_param_i64(ledger_id), db_param_i64(ledger_id), csilk_db_params_end()});
     } else {
-        res = csilk_db_query_param_json(
-            (csilk_db_pool_t*)db_pool,
+        res = csilk_db_query_param_json_typed(
+            db_pool,
             "SELECT 1 FROM category_seed_state WHERE user_id=? AND ledger_id=?",
-            (const char*[]){uid, lid, NULL});
+            (const csilk_db_param_t[]){db_param_i64(user_id), db_param_i64(ledger_id), csilk_db_params_end()});
     }
     int ok = res && csilk_json_array_size(res) > 0;
     if (res) {
@@ -645,18 +615,15 @@ mf_category_repo_is_seeded(void* db_pool, int64_t user_id, int64_t ledger_id)
 }
 
 void
-mf_category_repo_mark_seeded(void* db_pool, int64_t user_id, int64_t ledger_id)
+mf_category_repo_mark_seeded(csilk_db_pool_t* db_pool, int64_t user_id, int64_t ledger_id)
 {
-    char uid[32], lid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)db_pool,
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        db_pool,
         db_is_postgres()
             ? "INSERT INTO category_seed_state (user_id, ledger_id) VALUES (?, ?) "
               "ON CONFLICT (user_id, ledger_id) DO NOTHING"
             : "INSERT OR IGNORE INTO category_seed_state (user_id, ledger_id) VALUES (?, ?)",
-        (const char*[]){uid, lid, NULL});
+        (const csilk_db_param_t[]){db_param_i64(user_id), db_param_i64(ledger_id), csilk_db_params_end()});
     if (res) {
         csilk_json_free(res);
     }
@@ -670,36 +637,35 @@ mf_category_repo_free_list(mf_category_t* list, size_t count)
 }
 
 int
-mf_category_repo_find_by_name(void*       db_pool,
-                              int64_t     user_id,
-                              int64_t     ledger_id,
-                              const char* name,
-                              int64_t*    out_id,
-                              char*       out_name,
-                              size_t      out_name_size)
+mf_category_repo_find_by_name(csilk_db_pool_t* db_pool,
+                              int64_t          user_id,
+                              int64_t          ledger_id,
+                              const char*      name,
+                              int64_t*         out_id,
+                              char*            out_name,
+                              size_t           out_name_size)
 {
     if (!db_pool || user_id <= 0 || !name || !name[0]) {
         return -1;
     }
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid[32], lid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    csilk_json_t* res = NULL;
+    csilk_db_pool_t* pool = db_pool;
+    char             lid[32];
+    csilk_json_t*    res = NULL;
     if (ledger_id > 0) {
         snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-        res = csilk_db_query_param_json(
+        res = csilk_db_query_param_json_typed(
             pool,
             "SELECT id, name FROM categories WHERE user_id=? AND ledger_id=? AND name=?",
-            (const char*[]){uid, lid, name, NULL});
+            (const csilk_db_param_t[]){db_param_i64(user_id), db_param_text(lid), db_param_text(name), csilk_db_params_end()});
     }
     if (!res || csilk_json_array_size(res) == 0) {
         if (res) {
             csilk_json_free(res);
         }
-        res =
-            csilk_db_query_param_json(pool,
-                                      "SELECT id, name FROM categories WHERE user_id=? AND name=?",
-                                      (const char*[]){uid, name, NULL});
+        res = csilk_db_query_param_json_typed(
+            pool,
+            "SELECT id, name FROM categories WHERE user_id=? AND name=?",
+            (const csilk_db_param_t[]){db_param_i64(user_id), db_param_text(name), csilk_db_params_end()});
     }
     if (!res || csilk_json_array_size(res) == 0) {
         if (res) {
@@ -721,36 +687,35 @@ mf_category_repo_find_by_name(void*       db_pool,
 }
 
 int
-mf_category_repo_find_first_by_type(void*       db_pool,
-                                    int64_t     user_id,
-                                    int64_t     ledger_id,
-                                    const char* type,
-                                    int64_t*    out_id,
-                                    char*       out_name,
-                                    size_t      out_name_size)
+mf_category_repo_find_first_by_type(csilk_db_pool_t* db_pool,
+                                    int64_t          user_id,
+                                    int64_t          ledger_id,
+                                    const char*      type,
+                                    int64_t*         out_id,
+                                    char*            out_name,
+                                    size_t           out_name_size)
 {
     if (!db_pool || user_id <= 0 || !type || !type[0]) {
         return -1;
     }
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid[32], lid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    csilk_json_t* res = NULL;
+    csilk_db_pool_t* pool = db_pool;
+    char             lid[32];
+    csilk_json_t*    res = NULL;
     if (ledger_id > 0) {
         snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-        res = csilk_db_query_param_json(
+        res = csilk_db_query_param_json_typed(
             pool,
             "SELECT id, name FROM categories WHERE user_id=? AND ledger_id=? AND type=? LIMIT 1",
-            (const char*[]){uid, lid, type, NULL});
+            (const csilk_db_param_t[]){db_param_i64(user_id), db_param_text(lid), db_param_text(type), csilk_db_params_end()});
     }
     if (!res || csilk_json_array_size(res) == 0) {
         if (res) {
             csilk_json_free(res);
         }
-        res = csilk_db_query_param_json(
+        res = csilk_db_query_param_json_typed(
             pool,
             "SELECT id, name FROM categories WHERE user_id=? AND type=? LIMIT 1",
-            (const char*[]){uid, type, NULL});
+            (const csilk_db_param_t[]){db_param_i64(user_id), db_param_text(type), csilk_db_params_end()});
     }
     if (!res || csilk_json_array_size(res) == 0) {
         if (res) {

@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 #include "csilk/csilk.h"
 #include "application/market/dtos.h"
@@ -8,7 +9,7 @@
 #define MF_BACKFILL_PRICE_JUMP_MAX 0.50  /* 50% */
 
 /* 强制校正已有历史价格数据：忽略涨跌幅异常限制，以行情源数据覆盖已有错误记录 */
-int market_usecase_correct_price_history(void*                    pool,
+int market_usecase_correct_price_history(csilk_db_pool_t*                    pool,
                                          int64_t                  user_id,
                                          int64_t                  asset_id,
                                          const char*              start_date,
@@ -36,7 +37,7 @@ typedef struct {
 } mf_price_backfill_result_t;
 
 /* 内部：按 force_correct 策略回补单资产历史价格并重算 daily_pnl */
-int mf_price_validation_backfill_asset(void*                          pool,
+int mf_price_validation_backfill_asset(csilk_db_pool_t*                          pool,
                                        int64_t                        user_id,
                                        int64_t                        asset_id,
                                        const mf_price_backfill_opts_t* opts,

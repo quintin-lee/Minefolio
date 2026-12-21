@@ -104,10 +104,8 @@ mf_ai_trace_list(csilk_db_pool_t* pool,
 csilk_json_t*
 mf_ai_trace_get(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {
-    char uid[32], id_s[32];
+    char uid[32];
     uid_str(user_id, uid);
-    snprintf(id_s, 32, "%lld", (long long)id);
-
     CSILK_LOG_I("mf_ai_trace_get: user_id=%lld id=%lld", (long long)user_id, (long long)id);
     const char* get_sql =
         db_is_postgres()
@@ -137,8 +135,10 @@ mf_ai_trace_get(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
               "CASE WHEN status = 'ok' THEN '' ELSE COALESCE(error_message, '') END as "
               "error_message, metadata, created_at "
               "FROM ai_traces WHERE id=? AND user_id=?";
-    csilk_json_t* r =
-        csilk_db_query_param_json(pool, get_sql, (const char*[]){id_s, uid, NULL});
+    csilk_json_t* r = csilk_db_query_param_json_typed(
+        pool,
+        get_sql,
+        (const csilk_db_param_t[]){db_param_i64(id), db_param_text(uid), csilk_db_params_end()});
     if (!r || csilk_json_array_size(r) == 0) {
         CSILK_LOG_W(
             "mf_ai_trace_get: not found user_id=%lld id=%lld", (long long)user_id, (long long)id);
@@ -324,10 +324,8 @@ mf_ai_trace_save(csilk_db_pool_t* pool, ai_trace_t* t)
                 (const char*[]){uid, uid, limit_s, NULL});
             int purged = pr ? (int)csilk_json_array_size(pr) : -1;
             if (purged > 0) {
-                CSILK_LOG_I("trace retention purged=%d rows (limit=%d, user=%s)",
-                            purged,
-                            limit,
-                            uid);
+                CSILK_LOG_I(
+                    "trace retention purged=%d rows (limit=%d, user=%s)", purged, limit, uid);
             }
             if (pr) {
                 csilk_json_free(pr);
@@ -340,17 +338,15 @@ mf_ai_trace_save(csilk_db_pool_t* pool, ai_trace_t* t)
 }
 
 int
-mf_ai_trace_repo_delete_by_session(void* pool, int64_t user_id, int64_t session_id)
+mf_ai_trace_repo_delete_by_session(csilk_db_pool_t* pool, int64_t user_id, int64_t session_id)
 {
     if (!pool || user_id <= 0 || session_id <= 0) {
         return 0;
     }
-    char id_s[32], uid_s[32];
-    snprintf(id_s, sizeof(id_s), "%lld", (long long)session_id);
-    snprintf(uid_s, sizeof(uid_s), "%lld", (long long)user_id);
-
-    int rc = csilk_db_exec_param((csilk_db_pool_t*)pool,
-                                 "DELETE FROM ai_traces WHERE session_id=? AND user_id=?",
-                                 (const char*[]){id_s, uid_s, NULL});
+    int rc = csilk_db_exec_param_typed(pool,
+                                       "DELETE FROM ai_traces WHERE session_id=? AND user_id=?",
+                                       (const csilk_db_param_t[]){db_param_i64(session_id),
+                                                                  db_param_i64(user_id),
+                                                                  csilk_db_params_end()});
     return (rc == 0) ? 0 : -1;
 }

@@ -14,7 +14,7 @@
 #include "transaction_repo_impl_internal.h"
 
 int
-mf_tx_repo_find_fee_children(void*              db_pool,
+mf_tx_repo_find_fee_children(csilk_db_pool_t*   db_pool,
                              int64_t            user_id,
                              int64_t            parent_tx_id,
                              mf_transaction_t** out_list,
@@ -26,7 +26,7 @@ mf_tx_repo_find_fee_children(void*              db_pool,
     *out_list = NULL;
     *out_count = 0;
 
-    csilk_json_t* rows = tx_child_fee_rows((csilk_db_pool_t*)db_pool, user_id, parent_tx_id);
+    csilk_json_t* rows = tx_child_fee_rows(db_pool, user_id, parent_tx_id);
     if (!rows) {
         return 0;
     }
@@ -82,16 +82,17 @@ mf_tx_repo_free_list(mf_transaction_t* list, size_t count)
 int
 tx_asset_exists(csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id)
 {
-    char uid[32], ast[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(ast, sizeof(ast), "%lld", (long long)asset_id);
-    csilk_json_t* res = csilk_db_query_param_json(
+    csilk_json_t* res = csilk_db_query_param_json_typed(
         pool,
         "SELECT a.id FROM assets a WHERE a.id=? AND ("
         "(a.user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id=a.ledger_id)) OR "
         "EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id=a.ledger_id AND _l.owner_id=?) OR "
         "EXISTS (SELECT 1 FROM ledger_members lm WHERE lm.ledger_id=a.ledger_id AND lm.user_id=?))",
-        (const char*[]){ast, uid, uid, uid, NULL});
+        (const csilk_db_param_t[]){db_param_i64(asset_id),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
+                                   csilk_db_params_end()});
     int ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
@@ -107,16 +108,16 @@ tx_asset_get_type(
         return -1;
     }
     out_type[0] = '\0';
-    char uid[32], ast[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(ast, sizeof(ast), "%lld", (long long)asset_id);
-    csilk_json_t* res = csilk_db_query_param_json(
+    csilk_json_t* res = csilk_db_query_param_json_typed(
         pool,
         "SELECT COALESCE(c.asset_type, '') AS asset_type "
         "FROM assets a LEFT JOIN categories c ON a.category_id = c.id "
         "WHERE a.id=? AND (a.user_id=? OR (a.ledger_id > 0 AND EXISTS "
         "(SELECT 1 FROM ledger_members lm WHERE lm.ledger_id = a.ledger_id AND lm.user_id=?)))",
-        (const char*[]){ast, uid, uid, NULL});
+        (const csilk_db_param_t[]){db_param_i64(asset_id),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
+                                   csilk_db_params_end()});
     if (!res || csilk_json_array_size(res) == 0) {
         if (res) {
             csilk_json_free(res);
@@ -391,8 +392,8 @@ tx_monthly(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, const char
         mf_sql_bind_i64(&qb, user_id);
     }
     mf_sql_append(&qb,
-                  " AND CAST(t.transaction_date AS TEXT) LIKE ? AND "
-                  MF_RBAC_ASSET_UNMASKED_SQL("a") " AND " MF_RBAC_ASSET_UNMASKED_SQL("la"));
+                  " AND CAST(t.transaction_date AS TEXT) LIKE ? AND " MF_RBAC_ASSET_UNMASKED_SQL(
+                      "a") " AND " MF_RBAC_ASSET_UNMASKED_SQL("la"));
     mf_sql_bind_str(&qb, pattern);
     mf_sql_bind_i64(&qb, user_id);
     mf_sql_bind_i64(&qb, user_id);
@@ -405,18 +406,17 @@ tx_monthly(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, const char
 }
 
 int64_t
-tx_find_id_by_idempotency_key(void* pool, int64_t user_id, const char* key)
+tx_find_id_by_idempotency_key(csilk_db_pool_t* pool, int64_t user_id, const char* key)
 {
     if (!pool || user_id <= 0 || !key || !key[0]) {
         return 0;
     }
-    char uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* rows = csilk_db_query_param_json_typed(
+        pool,
         "SELECT id FROM transactions WHERE user_id = ? AND idempotency_key = ? "
         "ORDER BY id LIMIT 1",
-        (const char*[]){uid_str, key, NULL});
+        (const csilk_db_param_t[]){
+            db_param_i64(user_id), db_param_text(key), csilk_db_params_end()});
     if (!rows) {
         return 0;
     }
@@ -429,16 +429,13 @@ tx_find_id_by_idempotency_key(void* pool, int64_t user_id, const char* key)
 }
 
 csilk_json_t*
-tx_get_raw(void* pool, int64_t user_id, int64_t id)
+tx_get_raw(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {
     if (!pool || user_id <= 0 || id <= 0) {
         return NULL;
     }
-    char uid_str[32], tid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(tid_str, sizeof(tid_str), "%lld", (long long)id);
-    return csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    return csilk_db_query_param_json_typed(
+        pool,
         "SELECT id, transaction_type, parent_tx_id, asset_id, linked_asset_id, amount, "
         "transaction_date, ledger_id FROM transactions WHERE id = ? AND ("
         "(user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id = "
@@ -448,28 +445,39 @@ tx_get_raw(void* pool, int64_t user_id, int64_t id)
         "AND _l.owner_id=?) OR EXISTS (SELECT 1 FROM ledger_members _lm WHERE _lm.ledger_id = "
         "COALESCE(NULLIF(ledger_id, 0), (SELECT ledger_id FROM assets WHERE id = asset_id)) "
         "AND _lm.user_id=?))",
-        (const char*[]){tid_str, uid_str, uid_str, uid_str, NULL});
+        (const csilk_db_param_t[]){db_param_i64(id),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
+                                   csilk_db_params_end()});
 }
 
 int64_t
-tx_find_transfer_out_by_match(
-    void* pool, int64_t user_id, int64_t in_asset_id, int64_t out_asset_id, double amount)
+tx_find_transfer_out_by_match(csilk_db_pool_t* pool,
+                              int64_t          user_id,
+                              int64_t          in_asset_id,
+                              int64_t          out_asset_id,
+                              double           amount)
 {
     if (!pool || user_id <= 0) {
         return 0;
     }
-    char uid_str[32], laid_str[32], aid_str[32], amt_str[64];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(laid_str, sizeof(laid_str), "%lld", (long long)in_asset_id);
-    snprintf(aid_str, sizeof(aid_str), "%lld", (long long)out_asset_id);
+    char amt_str[64];
     snprintf(amt_str, sizeof(amt_str), "%.6f", amount);
 
-    csilk_json_t* f_rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* f_rows = csilk_db_query_param_json_typed(
+        pool,
         "SELECT id FROM transactions WHERE transaction_type='transfer_out' "
-        "AND asset_id=? AND linked_asset_id=? AND amount=? AND "
-        MF_LEDGER_SHARED_WRITE_FALLBACK_SQL("transactions", "asset_id") " ORDER BY id DESC LIMIT 1",
-        (const char*[]){laid_str, aid_str, amt_str, uid_str, uid_str, uid_str, NULL});
+        "AND asset_id=? AND linked_asset_id=? AND amount=? "
+        "AND " MF_LEDGER_SHARED_WRITE_FALLBACK_SQL("transactions",
+                                                   "asset_id") " ORDER BY id DESC LIMIT 1",
+        (const csilk_db_param_t[]){db_param_i64(in_asset_id),
+                                   db_param_i64(out_asset_id),
+                                   db_param_text(amt_str),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
+                                   csilk_db_params_end()});
     int64_t found_id = 0;
     if (f_rows && csilk_json_array_size(f_rows) > 0) {
         found_id = (int64_t)db_get_int(csilk_json_array_get(f_rows, 0), "id");

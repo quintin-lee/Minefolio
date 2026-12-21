@@ -5,16 +5,16 @@
 #include <stdio.h>
 
 int
-backup_usecase_get_status(void* pool, const char* backup_dir, csilk_json_t** out_status)
+backup_usecase_get_status(csilk_db_pool_t* pool, const char* backup_dir, csilk_json_t** out_status)
 {
     if (!pool || !backup_dir || !out_status) {
         return -1;
     }
-    return db_backup_get_status((csilk_db_pool_t*)pool, backup_dir, out_status);
+    return db_backup_get_status(pool, backup_dir, out_status);
 }
 
 static int
-backup_create_task_fn(void*   pool,
+backup_create_task_fn(csilk_db_pool_t*   pool,
                       int64_t task_id,
                       int64_t user_id,
                       int64_t ledger_id,
@@ -29,7 +29,7 @@ backup_create_task_fn(void*   pool,
     mf_async_task_update_progress(pool, task_id, 20, "正在执行 SQLite 在线热备份");
 
     char filename[128] = {0};
-    if (db_backup_create((csilk_db_pool_t*)pool, "data/backups", filename, sizeof(filename)) != 0) {
+    if (db_backup_create(pool, "data/backups", filename, sizeof(filename)) != 0) {
         snprintf(err_buf, err_cap, "执行数据库在线热备份失败");
         return -1;
     }
@@ -44,13 +44,13 @@ backup_create_task_fn(void*   pool,
 }
 
 int64_t
-backup_usecase_create_submit(void* pool, int64_t user_id, bool* out_deduplicated)
+backup_usecase_create_submit(csilk_db_pool_t* pool, int64_t user_id, bool* out_deduplicated)
 {
     if (!pool || user_id <= 0) {
         return -1;
     }
     bool    dedup = false;
-    int64_t task_id = mf_async_task_submit((csilk_db_pool_t*)pool,
+    int64_t task_id = mf_async_task_submit(pool,
                                            user_id,
                                            0,
                                            "system_backup_create",

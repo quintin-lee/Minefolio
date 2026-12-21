@@ -113,7 +113,7 @@ fail_commit(csilk_db_pool_t*                pool,
 }
 
 int
-holding_import_usecase_commit(void*                           raw_pool,
+holding_import_usecase_commit(csilk_db_pool_t*                           raw_pool,
                                 int64_t                         user_id,
                                 int64_t                         ledger_id,
                                 const csilk_json_t*             body,
@@ -124,7 +124,7 @@ holding_import_usecase_commit(void*                           raw_pool,
     }
     memset(out_res, 0, sizeof(*out_res));
 
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)raw_pool;
+    csilk_db_pool_t* pool = raw_pool;
     if (!pool || user_id <= 0 || !body || !csilk_json_is_object(body)) {
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "请求体格式无效");

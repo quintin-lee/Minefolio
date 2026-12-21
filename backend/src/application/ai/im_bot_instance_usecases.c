@@ -17,7 +17,7 @@
 #include "im_bot_instance_usecases_internal.h"
 
 int
-im_instance_usecase_create(void*          pool,
+im_instance_usecase_create(csilk_db_pool_t*          pool,
                            int64_t        user_id,
                            const char*    platform,
                            const char*    adapter,
@@ -53,7 +53,7 @@ im_instance_usecase_create(void*          pool,
         return -1;
     }
 
-    int64_t id = mf_im_bot_instance_create((csilk_db_pool_t*)pool, user_id, plat, adp);
+    int64_t id = mf_im_bot_instance_create(pool, user_id, plat, adp);
     if (id == -2) {
         im_inst_err(err, err_cap, "instance already exists");
         if (code) {
@@ -70,40 +70,40 @@ im_instance_usecase_create(void*          pool,
     }
     if (out) {
         *out = im_instance_normalize_owned(
-            mf_im_bot_instance_get((csilk_db_pool_t*)pool, user_id, id));
+            mf_im_bot_instance_get(pool, user_id, id));
     }
     return 0;
 }
 
 csilk_json_t*
 im_instance_usecase_list_paged(
-    void* pool, int64_t user_id, int64_t page, int64_t page_size, int64_t* out_total)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t page, int64_t page_size, int64_t* out_total)
 {
     return im_instance_normalize_list(
-        mf_im_bot_instance_list_paged((csilk_db_pool_t*)pool, user_id, page, page_size, out_total));
+        mf_im_bot_instance_list_paged(pool, user_id, page, page_size, out_total));
 }
 
 csilk_json_t*
-im_instance_usecase_list(void* pool, int64_t user_id)
+im_instance_usecase_list(csilk_db_pool_t* pool, int64_t user_id)
 {
     return im_instance_usecase_list_paged(pool, user_id, 1, 500, NULL);
 }
 
 csilk_json_t*
-im_instance_usecase_get(void* pool, int64_t user_id, int64_t id)
+im_instance_usecase_get(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {
-    return im_instance_normalize_owned(mf_im_bot_instance_get((csilk_db_pool_t*)pool, user_id, id));
+    return im_instance_normalize_owned(mf_im_bot_instance_get(pool, user_id, id));
 }
 
 int
 im_instance_usecase_relogin(
-    void* pool, int64_t user_id, int64_t id, int* code, char* err, size_t err_cap)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t id, int* code, char* err, size_t err_cap)
 {
     if (code) {
         *code = 0;
     }
     im_inst_err(err, err_cap, "");
-    int rc = mf_im_bot_instance_relogin((csilk_db_pool_t*)pool, user_id, id);
+    int rc = mf_im_bot_instance_relogin(pool, user_id, id);
     if (rc == -3) {
         im_inst_err(err, err_cap, "instance not found");
         if (code) {
@@ -122,7 +122,7 @@ im_instance_usecase_relogin(
 }
 
 int
-im_instance_usecase_verify_code(void*       pool,
+im_instance_usecase_verify_code(csilk_db_pool_t*       pool,
                                 int64_t     user_id,
                                 int64_t     id,
                                 const char* code,
@@ -134,7 +134,7 @@ im_instance_usecase_verify_code(void*       pool,
         *code_out = 0;
     }
     im_inst_err(err, err_cap, "");
-    int rc = mf_im_bot_instance_submit_verify_code((csilk_db_pool_t*)pool, user_id, id, code);
+    int rc = mf_im_bot_instance_submit_verify_code(pool, user_id, id, code);
     if (rc == -3) {
         im_inst_err(err, err_cap, "instance not found or not waiting for a code");
         if (code_out) {
@@ -161,13 +161,13 @@ im_instance_usecase_verify_code(void*       pool,
 
 int
 im_instance_usecase_set_enabled(
-    void* pool, int64_t user_id, int64_t id, int enabled, int* code, char* err, size_t err_cap)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t id, int enabled, int* code, char* err, size_t err_cap)
 {
     if (code) {
         *code = 0;
     }
     im_inst_err(err, err_cap, "");
-    int rc = mf_im_bot_instance_set_enabled((csilk_db_pool_t*)pool, user_id, id, enabled ? 1 : 0);
+    int rc = mf_im_bot_instance_set_enabled(pool, user_id, id, enabled ? 1 : 0);
     if (rc == -3) {
         im_inst_err(err, err_cap, "instance not found");
         if (code) {
@@ -186,7 +186,7 @@ im_instance_usecase_set_enabled(
 }
 
 int
-im_instance_usecase_set_capability(void*       pool,
+im_instance_usecase_set_capability(csilk_db_pool_t*       pool,
                                    int64_t     user_id,
                                    int64_t     id,
                                    const char* capability,
@@ -206,7 +206,7 @@ im_instance_usecase_set_capability(void*       pool,
         }
         return -1;
     }
-    int rc = mf_im_bot_instance_set_capability((csilk_db_pool_t*)pool, user_id, id, capability);
+    int rc = mf_im_bot_instance_set_capability(pool, user_id, id, capability);
     if (rc == -3) {
         im_inst_err(err, err_cap, "instance not found");
         if (code) {
@@ -226,13 +226,13 @@ im_instance_usecase_set_capability(void*       pool,
 
 int
 im_instance_usecase_delete(
-    void* pool, int64_t user_id, int64_t id, int* code, char* err, size_t err_cap)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t id, int* code, char* err, size_t err_cap)
 {
     if (code) {
         *code = 0;
     }
     im_inst_err(err, err_cap, "");
-    int rc = mf_im_bot_instance_delete((csilk_db_pool_t*)pool, user_id, id);
+    int rc = mf_im_bot_instance_delete(pool, user_id, id);
     if (rc == -3) {
         im_inst_err(err, err_cap, "instance not found");
         if (code) {
@@ -251,21 +251,21 @@ im_instance_usecase_delete(
 }
 
 csilk_json_t*
-im_instance_gateway_list(void* pool)
+im_instance_gateway_list(csilk_db_pool_t* pool)
 {
-    return im_instance_normalize_list(mf_im_bot_instance_list_all((csilk_db_pool_t*)pool));
+    return im_instance_normalize_list(mf_im_bot_instance_list_all(pool));
 }
 
 csilk_json_t*
-im_instance_gateway_get(void* pool, int64_t id)
+im_instance_gateway_get(csilk_db_pool_t* pool, int64_t id)
 {
     csilk_json_t* inst =
-        im_instance_normalize_owned(mf_im_bot_instance_get_any((csilk_db_pool_t*)pool, id));
+        im_instance_normalize_owned(mf_im_bot_instance_get_any(pool, id));
     if (!inst) {
         return NULL;
     }
     char pin[64] = {0};
-    if (mf_im_bot_instance_consume_verify_code((csilk_db_pool_t*)pool, id, pin, sizeof(pin)) == 1 &&
+    if (mf_im_bot_instance_consume_verify_code(pool, id, pin, sizeof(pin)) == 1 &&
         pin[0]) {
         csilk_json_add_string(inst, "verify_code", pin);
     }
@@ -274,7 +274,7 @@ im_instance_gateway_get(void* pool, int64_t id)
 
 int
 im_instance_gateway_status(
-    void* pool, int64_t id, csilk_json_t* body, int* code, char* err, size_t err_cap)
+    csilk_db_pool_t* pool, int64_t id, csilk_json_t* body, int* code, char* err, size_t err_cap)
 {
     if (code) {
         *code = 0;
@@ -300,7 +300,7 @@ im_instance_gateway_status(
         }
         char conflict[256] = {0};
         int  rc = mf_im_bot_instance_activate(
-            (csilk_db_pool_t*)pool, id, bot_id, user_id, conflict, sizeof(conflict));
+            pool, id, bot_id, user_id, conflict, sizeof(conflict));
         if (rc == -2 || rc == -3) {
             im_inst_err(err, err_cap, conflict[0] ? conflict : "instance or binding conflict");
             if (code) {
@@ -325,7 +325,7 @@ im_instance_gateway_status(
         }
         return -1;
     }
-    int rc = mf_im_bot_instance_update_status((csilk_db_pool_t*)pool,
+    int rc = mf_im_bot_instance_update_status(pool,
                                               id,
                                               status,
                                               qr,
@@ -349,7 +349,7 @@ im_instance_gateway_status(
 }
 
 int
-im_instance_gateway_heartbeat_ext(void*          pool,
+im_instance_gateway_heartbeat_ext(csilk_db_pool_t*          pool,
                                   int64_t        id,
                                   const char*    last_inbound_at,
                                   csilk_json_t** out,
@@ -368,7 +368,7 @@ im_instance_gateway_heartbeat_ext(void*          pool,
     int64_t epoch = 0;
     int     enabled = 0;
     int     rc = mf_im_bot_instance_heartbeat_with_inbound(
-        (csilk_db_pool_t*)pool, id, last_inbound_at, status, sizeof(status), &epoch, &enabled);
+        pool, id, last_inbound_at, status, sizeof(status), &epoch, &enabled);
     if (rc == -3) {
         im_inst_err(err, err_cap, "instance not found");
         if (code) {
@@ -402,13 +402,13 @@ im_instance_gateway_heartbeat_ext(void*          pool,
 
 int
 im_instance_gateway_heartbeat(
-    void* pool, int64_t id, csilk_json_t** out, int* code, char* err, size_t err_cap)
+    csilk_db_pool_t* pool, int64_t id, csilk_json_t** out, int* code, char* err, size_t err_cap)
 {
     return im_instance_gateway_heartbeat_ext(pool, id, NULL, out, code, err, err_cap);
 }
 
 int
-im_instance_gateway_chat_ext(void*          pool,
+im_instance_gateway_chat_ext(csilk_db_pool_t*          pool,
                              int64_t        id,
                              const char*    im_user_id,
                              const char*    message,
@@ -437,7 +437,7 @@ im_instance_gateway_chat_ext(void*          pool,
         }
         return -1;
     }
-    csilk_json_t* inst = mf_im_bot_instance_get_any((csilk_db_pool_t*)pool, id);
+    csilk_json_t* inst = mf_im_bot_instance_get_any(pool, id);
     if (!inst) {
         im_inst_err(err, err_cap, "instance not found");
         if (code) {
@@ -488,7 +488,7 @@ im_instance_gateway_chat_ext(void*          pool,
 }
 
 int
-im_instance_gateway_chat(void*          pool,
+im_instance_gateway_chat(csilk_db_pool_t*          pool,
                          int64_t        id,
                          const char*    im_user_id,
                          const char*    message,
@@ -515,7 +515,7 @@ im_instance_gateway_chat(void*          pool,
 }
 
 static int
-load_validated_instance(void*       pool,
+load_validated_instance(csilk_db_pool_t*       pool,
                         int64_t     id,
                         const char* im_user_id,
                         bool        require_confirm_cap,
@@ -527,7 +527,7 @@ load_validated_instance(void*       pool,
                         char*       err,
                         size_t      err_cap)
 {
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     csilk_json_t*    inst = mf_im_bot_instance_get_any(db_pool, id);
     if (!inst) {
         im_inst_err(err, err_cap, "instance not found");
@@ -590,7 +590,7 @@ load_validated_instance(void*       pool,
 }
 
 int
-im_instance_gateway_confirm(void*       pool,
+im_instance_gateway_confirm(csilk_db_pool_t*       pool,
                             int64_t     id,
                             const char* im_user_id,
                             const char* confirm_code,
@@ -645,7 +645,7 @@ im_instance_gateway_confirm(void*       pool,
 }
 
 int
-im_instance_gateway_cancel(void*       pool,
+im_instance_gateway_cancel(csilk_db_pool_t*       pool,
                            int64_t     id,
                            const char* im_user_id,
                            const char* confirm_code,
@@ -683,7 +683,7 @@ im_instance_gateway_cancel(void*       pool,
 }
 
 int
-im_instance_gateway_pending(void*          pool,
+im_instance_gateway_pending(csilk_db_pool_t*          pool,
                             int64_t        id,
                             const char*    im_user_id,
                             csilk_json_t** out_list,
@@ -727,12 +727,12 @@ im_instance_gateway_pending(void*          pool,
 }
 
 csilk_json_t*
-im_instance_gateway_task(void* pool, int64_t id, int64_t task_id, int* code)
+im_instance_gateway_task(csilk_db_pool_t* pool, int64_t id, int64_t task_id, int* code)
 {
     if (code) {
         *code = 0;
     }
-    csilk_json_t* inst = mf_im_bot_instance_get_any((csilk_db_pool_t*)pool, id);
+    csilk_json_t* inst = mf_im_bot_instance_get_any(pool, id);
     if (!inst) {
         if (code) {
             *code = 1003;
@@ -748,7 +748,7 @@ im_instance_gateway_task(void* pool, int64_t id, int64_t task_id, int* code)
         }
         return NULL;
     }
-    csilk_json_t* task = mf_async_task_get((csilk_db_pool_t*)pool, owner, task_id);
+    csilk_json_t* task = mf_async_task_get(pool, owner, task_id);
     if (!task) {
         if (code) {
             *code = 1003;

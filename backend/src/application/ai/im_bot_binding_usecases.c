@@ -17,11 +17,11 @@
 #include <string.h>
 
 char*
-im_bot_usecase_generate_bind_token(void* pool, csilk_ctx_t* c, int64_t user_id)
+im_bot_usecase_generate_bind_token(csilk_db_pool_t* pool, csilk_ctx_t* c, int64_t user_id)
 {
     int       token_version = 0;
     mf_user_t user = {0};
-    if (pool && mf_auth_repo_get_by_id((csilk_db_pool_t*)pool, user_id, &user) == 0) {
+    if (pool && mf_auth_repo_get_by_id(pool, user_id, &user) == 0) {
         token_version = (int)user.token_version;
     }
     return jwt_generate_im_bind_token(c, user_id, token_version, 300);
@@ -29,7 +29,7 @@ im_bot_usecase_generate_bind_token(void* pool, csilk_ctx_t* c, int64_t user_id)
 
 csilk_json_t*
 im_bot_usecase_list_bindings_paged(
-    void* pool, int64_t user_id, int64_t page, int64_t page_size, int64_t* out_total)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t page, int64_t page_size, int64_t* out_total)
 {
     if (!pool || user_id < 0) {
         if (out_total) {
@@ -38,27 +38,27 @@ im_bot_usecase_list_bindings_paged(
         return csilk_json_array();
     }
     csilk_json_t* list = mf_im_bot_repo_list_for_user_paged(
-        (csilk_db_pool_t*)pool, user_id, page, page_size, out_total);
+        pool, user_id, page, page_size, out_total);
     return list ? list : csilk_json_array();
 }
 
 csilk_json_t*
-im_bot_usecase_list_bindings(void* pool, int64_t user_id)
+im_bot_usecase_list_bindings(csilk_db_pool_t* pool, int64_t user_id)
 {
     return im_bot_usecase_list_bindings_paged(pool, user_id, 1, 500, NULL);
 }
 
 int
-im_bot_usecase_unbind(void* pool, const char* platform, const char* im_user_id, int64_t user_id)
+im_bot_usecase_unbind(csilk_db_pool_t* pool, const char* platform, const char* im_user_id, int64_t user_id)
 {
     if (!pool || !platform || !im_user_id || user_id < 0) {
         return -1;
     }
-    return mf_im_bot_repo_unbind((csilk_db_pool_t*)pool, platform, im_user_id, user_id);
+    return mf_im_bot_repo_unbind(pool, platform, im_user_id, user_id);
 }
 
 int
-im_bot_usecase_bind(void*          pool,
+im_bot_usecase_bind(csilk_db_pool_t*          pool,
                     csilk_ctx_t*   c,
                     int64_t        user_id,
                     const char*    platform,
@@ -68,7 +68,7 @@ im_bot_usecase_bind(void*          pool,
                     char*          err_buf,
                     size_t         err_cap)
 {
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     char             pre_scope[32] = "readonly";
     int64_t          pre_bound =
         mf_im_bot_repo_lookup(db_pool, platform, im_user_id, pre_scope, sizeof(pre_scope));
@@ -109,7 +109,7 @@ im_bot_usecase_bind(void*          pool,
 }
 
 int
-im_bot_usecase_bind_auth(void*          pool,
+im_bot_usecase_bind_auth(csilk_db_pool_t*          pool,
                          csilk_ctx_t*   c,
                          const char*    platform,
                          const char*    im_user_id,
@@ -120,7 +120,7 @@ im_bot_usecase_bind_auth(void*          pool,
                          char*          err_buf,
                          size_t         err_cap)
 {
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     char             password_buf[128];
     snprintf(password_buf, sizeof(password_buf), "%s", password);
 

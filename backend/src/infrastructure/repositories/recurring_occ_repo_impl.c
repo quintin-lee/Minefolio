@@ -47,7 +47,7 @@ hydrate_occ_from_row(const csilk_json_t* row, mf_recurring_occurrence_t* out)
 }
 
 int
-mf_recurring_occ_insert_if_absent(void*                            pool,
+mf_recurring_occ_insert_if_absent(csilk_db_pool_t*                            pool,
                                   const mf_recurring_occurrence_t* occ,
                                   int64_t*                         out_id,
                                   bool*                            out_inserted)
@@ -95,7 +95,7 @@ mf_recurring_occ_insert_if_absent(void*                            pool,
         return -1;
     }
     csilk_json_t* res =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+        csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!res) {
         return -1;
     }
@@ -112,7 +112,7 @@ mf_recurring_occ_insert_if_absent(void*                            pool,
         char bid_s[32];
         snprintf(bid_s, sizeof(bid_s), "%lld", (long long)occ->bill_id);
         csilk_json_t* exist = csilk_db_query_param_json(
-            (csilk_db_pool_t*)pool,
+            pool,
             "SELECT id FROM recurring_bill_occurrences WHERE bill_id = ? AND period_date = ? LIMIT 1",
             (const char*[]){bid_s, occ->period_date, NULL});
         if (!exist || csilk_json_array_size(exist) == 0) {
@@ -131,7 +131,7 @@ mf_recurring_occ_insert_if_absent(void*                            pool,
 }
 
 int
-mf_recurring_occ_get(void*                      pool,
+mf_recurring_occ_get(csilk_db_pool_t*                      pool,
                      int64_t                    user_id,
                      int64_t                    ledger_id,
                      int64_t                    occ_id,
@@ -176,7 +176,7 @@ mf_recurring_occ_get(void*                      pool,
         return -1;
     }
     csilk_json_t* rows =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+        csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!rows || csilk_json_array_size(rows) == 0) {
         if (rows) {
             csilk_json_free(rows);
@@ -189,7 +189,7 @@ mf_recurring_occ_get(void*                      pool,
 }
 
 int
-mf_recurring_occ_mark_posted(void*       pool,
+mf_recurring_occ_mark_posted(csilk_db_pool_t*       pool,
                              int64_t     occ_id,
                              const char* status,
                              money_t     actual_amount,
@@ -228,7 +228,7 @@ mf_recurring_occ_mark_posted(void*       pool,
         return -1;
     }
     csilk_json_t* res =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+        csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     bool ok = (res && csilk_json_array_size(res) > 0);
     if (res) {
         csilk_json_free(res);
@@ -237,7 +237,7 @@ mf_recurring_occ_mark_posted(void*       pool,
 }
 
 int
-mf_recurring_occ_mark_skipped(void* pool, int64_t occ_id, const char* executed_at)
+mf_recurring_occ_mark_skipped(csilk_db_pool_t* pool, int64_t occ_id, const char* executed_at)
 {
     if (!pool || occ_id <= 0) {
         return -1;
@@ -261,7 +261,7 @@ mf_recurring_occ_mark_skipped(void* pool, int64_t occ_id, const char* executed_a
         return -1;
     }
     csilk_json_t* res =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+        csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     bool ok = (res && csilk_json_array_size(res) > 0);
     if (res) {
         csilk_json_free(res);
@@ -270,7 +270,7 @@ mf_recurring_occ_mark_skipped(void* pool, int64_t occ_id, const char* executed_a
 }
 
 int
-mf_recurring_occ_record_error(void* pool, int64_t occ_id, const char* last_error)
+mf_recurring_occ_record_error(csilk_db_pool_t* pool, int64_t occ_id, const char* last_error)
 {
     if (!pool || occ_id <= 0) {
         return -1;
@@ -287,7 +287,7 @@ mf_recurring_occ_record_error(void* pool, int64_t occ_id, const char* last_error
         return -1;
     }
     csilk_json_t* res =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+        csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     bool ok = (res && csilk_json_array_size(res) > 0);
     if (res) {
         csilk_json_free(res);
@@ -296,7 +296,7 @@ mf_recurring_occ_record_error(void* pool, int64_t occ_id, const char* last_error
 }
 
 csilk_json_t*
-recurring_repo_list_occurrences_paged(void*    pool,
+recurring_repo_list_occurrences_paged(csilk_db_pool_t*    pool,
                                       int64_t  user_id,
                                       int64_t  ledger_id,
                                       int64_t  bill_id,
@@ -353,7 +353,7 @@ recurring_repo_list_occurrences_paged(void*    pool,
             return NULL;
         }
         csilk_json_t* cres = csilk_db_query_param_json(
-            (csilk_db_pool_t*)pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
+            pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
         *out_total = (cres && csilk_json_array_size(cres) > 0)
                          ? db_get_int(csilk_json_array_get(cres, 0), "cnt")
                          : 0;
@@ -383,11 +383,11 @@ recurring_repo_list_occurrences_paged(void*    pool,
     if (!mf_sql_ok(&qb)) {
         return NULL;
     }
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
-recurring_repo_list_pending_detailed(void* pool, int64_t user_id, int64_t ledger_id)
+recurring_repo_list_pending_detailed(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     if (!pool || user_id <= 0) {
         return NULL;
@@ -428,11 +428,11 @@ recurring_repo_list_pending_detailed(void* pool, int64_t user_id, int64_t ledger
     if (!mf_sql_ok(&qb)) {
         return NULL;
     }
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 int
-recurring_repo_get_asset_balance_info(void*   pool,
+recurring_repo_get_asset_balance_info(csilk_db_pool_t*   pool,
                                       int64_t user_id,
                                       int64_t asset_id,
                                       char*   out_balance_str,
@@ -476,7 +476,7 @@ recurring_repo_get_asset_balance_info(void*   pool,
         return -1;
     }
     csilk_json_t* rows =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+        csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!rows || csilk_json_array_size(rows) == 0) {
         if (rows) {
             csilk_json_free(rows);

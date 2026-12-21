@@ -14,7 +14,7 @@ fmt_i64(int64_t v, char out[static 32])
 }
 
 csilk_json_t*
-mf_target_allocation_repo_list(void*       pool,
+mf_target_allocation_repo_list(csilk_db_pool_t*       pool,
                                int64_t     user_id,
                                int64_t     ledger_id,
                                const char* dimension)
@@ -32,7 +32,7 @@ mf_target_allocation_repo_list(void*       pool,
     fmt_i64(ledger_id, lid_s);
 
     csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "SELECT id, bucket_key, CAST(target_weight AS TEXT) AS target_weight, updated_at "
         "FROM target_allocations "
         "WHERE user_id = ? AND ledger_id = ? AND dimension = ? "
@@ -48,7 +48,7 @@ mf_target_allocation_repo_list(void*       pool,
 }
 
 int
-mf_target_allocation_repo_replace(void*                               pool,
+mf_target_allocation_repo_replace(csilk_db_pool_t*                               pool,
                                   int64_t                             user_id,
                                   int64_t                             ledger_id,
                                   const char*                         dimension,
@@ -68,7 +68,7 @@ mf_target_allocation_repo_replace(void*                               pool,
     fmt_i64(ledger_id, lid_s);
 
     int del_rc = csilk_db_exec_param(
-        (csilk_db_pool_t*)pool,
+        pool,
         "DELETE FROM target_allocations WHERE user_id = ? AND ledger_id = ? AND dimension = ?",
         (const char*[]){uid_s, lid_s, dimension, NULL});
     if (del_rc < 0) {
@@ -86,7 +86,7 @@ mf_target_allocation_repo_replace(void*                               pool,
             continue;
         }
         int ins_rc = csilk_db_exec_param(
-            (csilk_db_pool_t*)pool,
+            pool,
             "INSERT INTO target_allocations (user_id, ledger_id, dimension, bucket_key, "
             "target_weight, created_at, updated_at) "
             "VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) "
@@ -102,7 +102,7 @@ mf_target_allocation_repo_replace(void*                               pool,
 }
 
 csilk_json_t*
-mf_target_allocation_repo_get_assets(void* pool, int64_t user_id, int64_t ledger_id)
+mf_target_allocation_repo_get_assets(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     if (!pool || user_id <= 0) {
         return csilk_json_array();
@@ -138,7 +138,7 @@ mf_target_allocation_repo_get_assets(void* pool, int64_t user_id, int64_t ledger
         return csilk_json_array();
     }
     csilk_json_t* rows =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+        csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!rows || !csilk_json_is_array(rows)) {
         if (rows) {
             csilk_json_free(rows);

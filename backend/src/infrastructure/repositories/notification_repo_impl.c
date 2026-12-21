@@ -41,7 +41,7 @@ append_scope_filters(mf_sql_builder_t* qb,
 }
 
 int
-mf_notification_repo_create(void* pool, const mf_notification_t* n, int64_t* out_id)
+mf_notification_repo_create(csilk_db_pool_t* pool, const mf_notification_t* n, int64_t* out_id)
 {
     if (out_id) {
         *out_id = 0;
@@ -50,7 +50,7 @@ mf_notification_repo_create(void* pool, const mf_notification_t* n, int64_t* out
         return -1;
     }
 
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db = pool;
     char             uid_s[32], lid_s[32];
     fmt_i64(n->user_id, uid_s);
     fmt_i64(n->ledger_id > 0 ? n->ledger_id : 0, lid_s);
@@ -141,7 +141,7 @@ mf_notification_repo_create(void* pool, const mf_notification_t* n, int64_t* out
 }
 
 void*
-mf_notification_repo_list_paged(void*       pool,
+mf_notification_repo_list_paged(csilk_db_pool_t*       pool,
                                 int64_t     user_id,
                                 int64_t     ledger_id,
                                 const char* category,
@@ -167,7 +167,7 @@ mf_notification_repo_list_paged(void*       pool,
     }
     int64_t offset = (page - 1) * page_size;
 
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db = pool;
 
     char             csql[512];
     mf_sql_builder_t cqb;
@@ -215,12 +215,12 @@ mf_notification_repo_list_paged(void*       pool,
 }
 
 int64_t
-mf_notification_repo_unread_count(void* pool, int64_t user_id, int64_t ledger_id)
+mf_notification_repo_unread_count(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     if (!pool || user_id <= 0) {
         return 0;
     }
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db = pool;
     char             sql[256];
     mf_sql_builder_t qb;
     mf_sql_init(&qb, sql, sizeof(sql));
@@ -242,12 +242,12 @@ mf_notification_repo_unread_count(void* pool, int64_t user_id, int64_t ledger_id
 }
 
 int
-mf_notification_repo_mark_read(void* pool, int64_t user_id, int64_t id)
+mf_notification_repo_mark_read(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {
     if (!pool || user_id <= 0 || id <= 0) {
         return -1;
     }
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db = pool;
     char             id_s[32], uid_s[32];
     fmt_i64(id, id_s);
     fmt_i64(user_id, uid_s);
@@ -330,7 +330,7 @@ exec_scoped_mutation(csilk_db_pool_t* db,
 
 int
 mf_notification_repo_mark_all_read(
-    void* pool, int64_t user_id, int64_t ledger_id, const char* category, int64_t* out_affected)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, const char* category, int64_t* out_affected)
 {
     if (out_affected) {
         *out_affected = 0;
@@ -338,7 +338,7 @@ mf_notification_repo_mark_all_read(
     if (!pool || user_id <= 0) {
         return -1;
     }
-    return exec_scoped_mutation((csilk_db_pool_t*)pool,
+    return exec_scoped_mutation(pool,
                                 "UPDATE notifications SET is_read = 1, read_at = CURRENT_TIMESTAMP WHERE",
                                 " AND is_read = 0",
                                 user_id,
@@ -348,12 +348,12 @@ mf_notification_repo_mark_all_read(
 }
 
 int
-mf_notification_repo_delete(void* pool, int64_t user_id, int64_t id)
+mf_notification_repo_delete(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {
     if (!pool || user_id <= 0 || id <= 0) {
         return -1;
     }
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db = pool;
     char             id_s[32], uid_s[32];
     fmt_i64(id, id_s);
     fmt_i64(user_id, uid_s);
@@ -372,7 +372,7 @@ mf_notification_repo_delete(void* pool, int64_t user_id, int64_t id)
 
 int
 mf_notification_repo_delete_read(
-    void* pool, int64_t user_id, int64_t ledger_id, const char* category, int64_t* out_affected)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, const char* category, int64_t* out_affected)
 {
     if (out_affected) {
         *out_affected = 0;
@@ -380,7 +380,7 @@ mf_notification_repo_delete_read(
     if (!pool || user_id <= 0) {
         return -1;
     }
-    return exec_scoped_mutation((csilk_db_pool_t*)pool,
+    return exec_scoped_mutation(pool,
                                 "DELETE FROM notifications WHERE",
                                 " AND is_read = 1",
                                 user_id,
@@ -390,7 +390,7 @@ mf_notification_repo_delete_read(
 }
 
 int
-mf_notification_repo_purge_expired(void* pool, int read_days, int unread_days)
+mf_notification_repo_purge_expired(csilk_db_pool_t* pool, int read_days, int unread_days)
 {
     if (!pool) {
         return -1;
@@ -422,17 +422,17 @@ mf_notification_repo_purge_expired(void* pool, int read_days, int unread_days)
               "(is_read = 0 AND created_at < ?)";
 
     return csilk_db_exec_param(
-        (csilk_db_pool_t*)pool, sql, (const char*[]){read_cutoff, unread_cutoff, NULL});
+        pool, sql, (const char*[]){read_cutoff, unread_cutoff, NULL});
 }
 
 void*
-mf_notification_repo_list_admin_ids(void* pool)
+mf_notification_repo_list_admin_ids(csilk_db_pool_t* pool)
 {
     if (!pool) {
         return csilk_json_array();
     }
     csilk_json_t* rows = csilk_db_query_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "SELECT id FROM users WHERE role = 'admin' AND disabled = 0 ORDER BY id ASC LIMIT 50");
     return rows ? rows : csilk_json_array();
 }

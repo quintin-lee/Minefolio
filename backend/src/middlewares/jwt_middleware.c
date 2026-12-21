@@ -46,11 +46,9 @@ jwt_validate_version_num(int64_t user_id, int jwt_version)
         return 0;
     }
 
-    char uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    csilk_db_pool_t* pool = db_get_pool();
-    const char*      params[] = {uid_str, NULL};
-    csilk_json_t*    row = csilk_db_query_param_json(
+    csilk_db_pool_t*       pool = db_get_pool();
+    const csilk_db_param_t params[] = {db_param_i64(user_id), csilk_db_params_end()};
+    csilk_json_t*          row = csilk_db_query_param_json_typed(
         pool,
         "SELECT token_version, COALESCE(disabled, 0) AS disabled FROM users WHERE id=?",
         params);
@@ -99,7 +97,7 @@ is_im_bind_auth_path(const char* path)
     for (size_t i = 0; i < seg_len; i++) {
         unsigned char ch = (unsigned char)path[8 + i];
         bool          ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
-                           (ch >= '0' && ch <= '9') || ch == '_' || ch == '-';
+                  (ch >= '0' && ch <= '9') || ch == '_' || ch == '-';
         if (!ok) {
             return false;
         }
@@ -244,9 +242,8 @@ jwt_authenticate_ctx(csilk_ctx_t* c, int64_t* out_user_id)
               strncmp(path, "/api/im/tasks/", 14) == 0));
         if (!allowed_im_chat) {
             csilk_json_free(payload);
-            csilk_json_error(c,
-                             CSILK_STATUS_UNAUTHORIZED,
-                             "IM chat token is only valid for IM chat endpoints");
+            csilk_json_error(
+                c, CSILK_STATUS_UNAUTHORIZED, "IM chat token is only valid for IM chat endpoints");
             csilk_abort(c);
             return false;
         }
@@ -268,8 +265,8 @@ jwt_authenticate_ctx(csilk_ctx_t* c, int64_t* out_user_id)
         return false;
     }
 
-    int64_t user_id = (int64_t)csilk_json_get_number(payload, "sub");
-    int     jwt_v = (int)csilk_json_get_number(payload, "v");
+    int64_t user_id = csilk_json_as_int64(csilk_json_get(payload, "sub"), 0);
+    int     jwt_v = (int)csilk_json_as_int64(csilk_json_get(payload, "v"), 0);
     if (user_id <= 0 || jwt_v < 0) {
         csilk_json_free(payload);
         if (is_mcp_path) {
@@ -332,13 +329,11 @@ jwt_admin_middleware_wrapper(csilk_ctx_t* c)
         return;
     }
 
-    char uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
     csilk_db_pool_t* pool = db_get_pool();
-    csilk_json_t*    rows = csilk_db_query_param_json(
+    csilk_json_t*    rows = csilk_db_query_param_json_typed(
         pool,
         "SELECT COALESCE(role, 'user') AS role FROM users WHERE id=? AND COALESCE(disabled, 0)=0",
-        (const char*[]){uid_str, NULL});
+        (const csilk_db_param_t[]){db_param_i64(user_id), csilk_db_params_end()});
     bool is_admin = false;
     if (rows && csilk_json_array_size(rows) > 0) {
         const char* role = csilk_json_get_string(csilk_json_array_get(rows, 0), "role");

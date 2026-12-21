@@ -1,10 +1,11 @@
+#include "common/pool_fwd.h"
 #include "application/insight/insight_internal.h"
 #include "application/recurring/usecases.h"
 #include "core/financial/currency.h"
 #include "core/financial/money.h"
 
 size_t
-mf_insight_detect_recurring_shortfalls(void*              pool,
+mf_insight_detect_recurring_shortfalls(csilk_db_pool_t*              pool,
                                        int64_t            user_id,
                                        int64_t            ledger_id,
                                        const char*        today_ymd,

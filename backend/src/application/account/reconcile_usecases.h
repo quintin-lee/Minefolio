@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 #include "csilk/csilk.h"
 #include <stddef.h>
@@ -11,7 +12,7 @@
 
 #define MF_ACCOUNT_RECONCILE_MAX_ITEMS 200
 
-int account_reconcile_usecase_preview(void*               pool,
+int account_reconcile_usecase_preview(csilk_db_pool_t*               pool,
                                       int64_t             user_id,
                                       int64_t             ledger_id,
                                       int64_t             account_id,
@@ -21,7 +22,7 @@ int account_reconcile_usecase_preview(void*               pool,
                                       char*               out_err,
                                       size_t              err_cap);
 
-int account_reconcile_usecase_commit(void*               pool,
+int account_reconcile_usecase_commit(csilk_db_pool_t*               pool,
                                      int64_t             user_id,
                                      int64_t             ledger_id,
                                      int64_t             account_id,

@@ -6,7 +6,7 @@
 #include <time.h>
 
 int
-market_source_usecase_list_prefs(void*                    pool,
+market_source_usecase_list_prefs(csilk_db_pool_t*                    pool,
                                  int64_t                  user_id,
                                  mf_market_source_pref_t* out_prefs,
                                  int                      max_prefs)
@@ -18,7 +18,7 @@ market_source_usecase_list_prefs(void*                    pool,
 }
 
 int
-market_source_usecase_upsert_pref(void* pool, const market_source_pref_cmd_t* cmd)
+market_source_usecase_upsert_pref(csilk_db_pool_t* pool, const market_source_pref_cmd_t* cmd)
 {
     if (!pool || !cmd || cmd->user_id <= 0 || !cmd->source_type[0] || !cmd->driver_name[0]) {
         return -1;
@@ -39,7 +39,7 @@ market_source_usecase_upsert_pref(void* pool, const market_source_pref_cmd_t* cm
 }
 
 int
-market_source_usecase_delete_pref(void* pool, int64_t user_id, int64_t pref_id)
+market_source_usecase_delete_pref(csilk_db_pool_t* pool, int64_t user_id, int64_t pref_id)
 {
     if (user_id <= 0 || pref_id <= 0) {
         return -1;
@@ -48,7 +48,7 @@ market_source_usecase_delete_pref(void* pool, int64_t user_id, int64_t pref_id)
 }
 
 int
-market_source_usecase_record_health(void*       pool,
+market_source_usecase_record_health(csilk_db_pool_t*       pool,
                                     const char* driver_name,
                                     int         success,
                                     int         latency_ms,
@@ -70,7 +70,7 @@ market_source_usecase_record_health(void*       pool,
 }
 
 int
-market_source_usecase_list_health(void*                      pool,
+market_source_usecase_list_health(csilk_db_pool_t*                      pool,
                                   const char*                driver_name,
                                   const char*                start_date,
                                   const char*                end_date,

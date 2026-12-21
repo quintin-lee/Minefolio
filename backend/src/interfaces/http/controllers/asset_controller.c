@@ -322,7 +322,7 @@ typedef struct {
 } asset_rebuild_single_task_arg_t;
 
 static int
-asset_rebuild_single_task_fn(void*   pool,
+asset_rebuild_single_task_fn(csilk_db_pool_t*   pool,
                              int64_t task_id,
                              int64_t user_id,
                              int64_t ledger_id,
@@ -359,7 +359,7 @@ asset_rebuild_single_task_fn(void*   pool,
 }
 
 static int
-asset_rebuild_all_task_fn(void*   pool,
+asset_rebuild_all_task_fn(csilk_db_pool_t*   pool,
                           int64_t task_id,
                           int64_t user_id,
                           int64_t ledger_id,

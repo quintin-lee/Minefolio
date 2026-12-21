@@ -52,7 +52,7 @@ accumulate_shortfall_bucket(asset_due_bucket_t*        buckets,
 }
 
 int
-mf_recurring_collect_shortfalls(void*          pool,
+mf_recurring_collect_shortfalls(csilk_db_pool_t*          pool,
                                 int64_t        user_id,
                                 int64_t        ledger_id,
                                 const char*    today_ymd,
@@ -151,7 +151,7 @@ mf_recurring_collect_shortfalls(void*          pool,
 }
 
 static void
-emit_bill_notif(void*       pool,
+emit_bill_notif(csilk_db_pool_t*       pool,
                 int64_t     user_id,
                 int64_t     ledger_id,
                 const char* cat,
@@ -174,7 +174,7 @@ emit_bill_notif(void*       pool,
 }
 
 int
-recurring_usecase_run_daily_tick(void*       pool,
+recurring_usecase_run_daily_tick(csilk_db_pool_t*       pool,
                                  const char* today_ymd,
                                  int*        out_created,
                                  int*        out_auto_posted,
@@ -333,7 +333,7 @@ recurring_usecase_run_daily_tick(void*       pool,
 }
 
 int
-recurring_usecase_build_calendar_outflows(void*          pool,
+recurring_usecase_build_calendar_outflows(csilk_db_pool_t*          pool,
                                           int64_t        user_id,
                                           int64_t        ledger_id,
                                           const char*    start_ymd,

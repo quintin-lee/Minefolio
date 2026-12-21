@@ -108,7 +108,7 @@ execute_task_worker(void* raw)
 }
 
 int
-mf_async_task_manager_init(void* pool, int num_threads)
+mf_async_task_manager_init(csilk_db_pool_t* pool, int num_threads)
 {
     pthread_mutex_lock(&s_mgr_mutex);
     s_mgr_shutdown = false;
@@ -122,7 +122,7 @@ mf_async_task_manager_init(void* pool, int num_threads)
         return -1;
     }
     if (pool) {
-        mf_async_task_repo_fail_stale((csilk_db_pool_t*)pool);
+        mf_async_task_repo_fail_stale(pool);
     }
     return 0;
 }
@@ -142,7 +142,7 @@ mf_async_task_manager_shutdown(void)
 }
 
 int64_t
-mf_async_task_submit(void*                      pool,
+mf_async_task_submit(csilk_db_pool_t*                      pool,
                      int64_t                    user_id,
                      int64_t                    ledger_id,
                      const char*                task_type,
@@ -163,7 +163,7 @@ mf_async_task_submit(void*                      pool,
         return -1;
     }
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
 
     pthread_mutex_lock(&s_mgr_mutex);
     if (s_mgr_shutdown) {
@@ -253,19 +253,19 @@ mf_async_task_submit(void*                      pool,
 }
 
 int
-mf_async_task_update_progress(void* pool, int64_t task_id, int progress, const char* message)
+mf_async_task_update_progress(csilk_db_pool_t* pool, int64_t task_id, int progress, const char* message)
 {
-    return mf_async_task_repo_update_progress((csilk_db_pool_t*)pool, task_id, progress, message);
+    return mf_async_task_repo_update_progress(pool, task_id, progress, message);
 }
 
 csilk_json_t*
-mf_async_task_get(void* pool, int64_t user_id, int64_t task_id)
+mf_async_task_get(csilk_db_pool_t* pool, int64_t user_id, int64_t task_id)
 {
-    return mf_async_task_repo_get((csilk_db_pool_t*)pool, user_id, task_id);
+    return mf_async_task_repo_get(pool, user_id, task_id);
 }
 
 csilk_json_t*
-mf_async_task_list_paged(void*       pool,
+mf_async_task_list_paged(csilk_db_pool_t*       pool,
                          int64_t     user_id,
                          const char* status,
                          const char* task_type,
@@ -274,14 +274,14 @@ mf_async_task_list_paged(void*       pool,
                          int64_t*    out_total)
 {
     return mf_async_task_repo_list_paged(
-        (csilk_db_pool_t*)pool, user_id, status, task_type, page, page_size, out_total);
+        pool, user_id, status, task_type, page, page_size, out_total);
 }
 
 csilk_json_t*
 mf_async_task_list(
-    void* pool, int64_t user_id, const char* status, const char* task_type, int limit)
+    csilk_db_pool_t* pool, int64_t user_id, const char* status, const char* task_type, int limit)
 {
-    return mf_async_task_repo_list((csilk_db_pool_t*)pool, user_id, status, task_type, limit);
+    return mf_async_task_repo_list(pool, user_id, status, task_type, limit);
 }
 
 void

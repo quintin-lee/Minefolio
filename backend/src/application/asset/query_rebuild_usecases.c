@@ -26,14 +26,14 @@
 
 int
 asset_usecase_get(
-    void* pool, int64_t user_id, int64_t caller_user_id, int64_t id, csilk_json_t** out_json)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t caller_user_id, int64_t id, csilk_json_t** out_json)
 {
     if (!out_json) {
         return -1;
     }
     *out_json = NULL;
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     csilk_json_t*    result = asset_get(db_pool, user_id, caller_user_id, id);
     if (!result || csilk_json_array_size(result) == 0) {
         if (result) {
@@ -286,7 +286,7 @@ asset_usecase_get(
 }
 
 int
-asset_usecase_query(void*                       pool,
+asset_usecase_query(csilk_db_pool_t*                       pool,
                     const query_asset_filter_t* filter,
                     csilk_json_t**              out_list,
                     int64_t*                    out_total)
@@ -294,7 +294,7 @@ asset_usecase_query(void*                       pool,
     if (!out_list || !out_total || !filter) {
         return -1;
     }
-    *out_list = asset_list_since((csilk_db_pool_t*)pool,
+    *out_list = asset_list_since(pool,
                                  filter->user_id,
                                  filter->caller_user_id,
                                  filter->ledger_id,
@@ -308,7 +308,7 @@ asset_usecase_query(void*                       pool,
 }
 
 int
-asset_usecase_query_logs(void*                           pool,
+asset_usecase_query_logs(csilk_db_pool_t*                           pool,
                          const query_asset_log_filter_t* filter,
                          csilk_json_t**                  out_list,
                          int64_t*                        out_total)
@@ -316,7 +316,7 @@ asset_usecase_query_logs(void*                           pool,
     if (!out_list || !out_total || !filter) {
         return -1;
     }
-    *out_list = asset_balance_logs_list_for_ledger((csilk_db_pool_t*)pool,
+    *out_list = asset_balance_logs_list_for_ledger(pool,
                                                    filter->user_id,
                                                    filter->caller_user_id,
                                                    filter->ledger_id,
@@ -328,7 +328,7 @@ asset_usecase_query_logs(void*                           pool,
 }
 
 int
-asset_usecase_get_in_ledger(void*           pool,
+asset_usecase_get_in_ledger(csilk_db_pool_t*           pool,
                             int64_t         user_id,
                             int64_t         caller_user_id,
                             int64_t         ledger_id,
@@ -348,7 +348,7 @@ asset_usecase_get_in_ledger(void*           pool,
 }
 
 int
-asset_usecase_validate_rebuild_single_in_ledger(void*                   pool,
+asset_usecase_validate_rebuild_single_in_ledger(csilk_db_pool_t*                   pool,
                                                 int64_t                 user_id,
                                                 int64_t                 ledger_id,
                                                 int64_t                 id,
@@ -364,7 +364,7 @@ asset_usecase_validate_rebuild_single_in_ledger(void*                   pool,
         return -1;
     }
 
-    csilk_json_t* cur = asset_get_raw((csilk_db_pool_t*)pool, user_id, id);
+    csilk_json_t* cur = asset_get_raw(pool, user_id, id);
     if (!cur || csilk_json_array_size(cur) == 0) {
         if (cur) {
             csilk_json_free(cur);
@@ -393,7 +393,7 @@ asset_usecase_validate_rebuild_single_in_ledger(void*                   pool,
 }
 
 int
-asset_usecase_validate_rebuild_single(void*                   pool,
+asset_usecase_validate_rebuild_single(csilk_db_pool_t*                   pool,
                                       int64_t                 user_id,
                                       int64_t                 id,
                                       asset_usecase_result_t* out_res)
@@ -402,7 +402,7 @@ asset_usecase_validate_rebuild_single(void*                   pool,
 }
 
 int
-asset_usecase_rebuild_single_in_ledger(void*                   pool,
+asset_usecase_rebuild_single_in_ledger(csilk_db_pool_t*                   pool,
                                        int64_t                 user_id,
                                        int64_t                 ledger_id,
                                        int64_t                 id,
@@ -414,7 +414,7 @@ asset_usecase_rebuild_single_in_ledger(void*                   pool,
     }
     memset(out_res, 0, sizeof(*out_res));
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     csilk_json_t*    cur = asset_get_raw(db_pool, user_id, id);
     if (!cur || csilk_json_array_size(cur) == 0) {
         if (cur) {
@@ -519,7 +519,7 @@ asset_usecase_rebuild_single_in_ledger(void*                   pool,
 }
 
 int
-asset_usecase_rebuild_single(void*                   pool,
+asset_usecase_rebuild_single(csilk_db_pool_t*                   pool,
                              int64_t                 user_id,
                              int64_t                 id,
                              csilk_json_t**          out_data,
@@ -529,7 +529,7 @@ asset_usecase_rebuild_single(void*                   pool,
 }
 
 int
-asset_usecase_rebuild_all_in_ledger(void*                   pool,
+asset_usecase_rebuild_all_in_ledger(csilk_db_pool_t*                   pool,
                                     int64_t                 user_id,
                                     int64_t                 ledger_id,
                                     asset_usecase_result_t* out_res)
@@ -539,7 +539,7 @@ asset_usecase_rebuild_all_in_ledger(void*                   pool,
     }
     memset(out_res, 0, sizeof(*out_res));
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     if (ledger_id > 0) {
         char role[32] = {0};
         if (!ledger_get_user_role(db_pool, ledger_id, user_id, role, sizeof(role)) ||
@@ -561,7 +561,7 @@ asset_usecase_rebuild_all_in_ledger(void*                   pool,
 }
 
 int
-asset_usecase_rebuild_all(void* pool, int64_t user_id, asset_usecase_result_t* out_res)
+asset_usecase_rebuild_all(csilk_db_pool_t* pool, int64_t user_id, asset_usecase_result_t* out_res)
 {
     return asset_usecase_rebuild_all_in_ledger(pool, user_id, 0, out_res);
 }

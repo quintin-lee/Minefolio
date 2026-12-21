@@ -27,7 +27,7 @@ mf_recurring_add_days_ymd(const char* base_ymd, int delta_days, char* out_ymd, s
 }
 
 static int64_t
-resolve_expense_category_id(void* pool, int64_t user_id, int64_t ledger_id, int64_t preferred_id)
+resolve_expense_category_id(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t preferred_id)
 {
     if (preferred_id > 0 && mf_category_repo_exists(pool, user_id, ledger_id, preferred_id) == 0) {
         return preferred_id;
@@ -87,7 +87,7 @@ parse_opt_money(const char* s, currency_t cur, money_t fallback, money_t* out)
 }
 
 int
-recurring_usecase_confirm_occurrence(void*                              pool,
+recurring_usecase_confirm_occurrence(csilk_db_pool_t*                              pool,
                                      const confirm_recurring_occ_cmd_t* cmd,
                                      csilk_json_t**                     out_resp,
                                      recurring_usecase_result_t*        out_res)
@@ -270,7 +270,7 @@ recurring_usecase_confirm_occurrence(void*                              pool,
 }
 
 int
-recurring_usecase_skip_occurrence(void*                       pool,
+recurring_usecase_skip_occurrence(csilk_db_pool_t*                       pool,
                                   int64_t                     user_id,
                                   int64_t                     ledger_id,
                                   int64_t                     occ_id,

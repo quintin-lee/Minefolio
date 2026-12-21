@@ -1,25 +1,27 @@
 #pragma once
+#include "common/db_params.h"
+#include "common/pool_fwd.h"
 
 int
-mf_tx_repo_find_by_id(void* db_pool, int64_t user_id, int64_t id, mf_transaction_t* out_tx)
+mf_tx_repo_find_by_id(csilk_db_pool_t*  db_pool,
+                      int64_t           user_id,
+                      int64_t           id,
+                      mf_transaction_t* out_tx)
 {
     if (!db_pool || user_id <= 0 || id <= 0 || !out_tx) {
         return -1;
     }
     memset(out_tx, 0, sizeof(*out_tx));
 
-    char uid_str[32], id_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)id);
-
-    csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)db_pool,
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        db_pool,
         "SELECT id, user_id, asset_id, linked_asset_id, parent_tx_id, transaction_type, "
         "amount, price_per_unit, quantity, fee, currency, note, transaction_date, created_at "
         "FROM transactions WHERE id=? AND (user_id=? OR (ledger_id > 0 AND EXISTS "
         "(SELECT 1 FROM ledger_members lm WHERE lm.ledger_id=transactions.ledger_id AND "
         "lm.user_id=?)))",
-        (const char*[]){id_str, uid_str, uid_str, NULL});
+        (const csilk_db_param_t[]){
+            db_param_i64(id), db_param_i64(user_id), db_param_i64(user_id), csilk_db_params_end()});
 
     if (!res || csilk_json_array_size(res) == 0) {
         if (res) {

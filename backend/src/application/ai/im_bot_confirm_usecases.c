@@ -144,7 +144,7 @@ format_confirm_reply(const char* action_type, const csilk_json_t* args)
 }
 
 int
-im_bot_usecase_set_binding_scope(void*       pool,
+im_bot_usecase_set_binding_scope(csilk_db_pool_t*       pool,
                                  int64_t     user_id,
                                  const char* platform,
                                  const char* im_user_id,
@@ -165,7 +165,7 @@ im_bot_usecase_set_binding_scope(void*       pool,
         set_err(err, err_cap, "参数无效：platform 或 scope 不合法");
         return -1;
     }
-    int rc = mf_im_bot_repo_set_scope((csilk_db_pool_t*)pool, user_id, platform, im_user_id, scope);
+    int rc = mf_im_bot_repo_set_scope(pool, user_id, platform, im_user_id, scope);
     if (rc == -3) {
         if (out_code) {
             *out_code = 1003;
@@ -184,7 +184,7 @@ im_bot_usecase_set_binding_scope(void*       pool,
 }
 
 int
-im_bot_usecase_confirm_action(void*               pool,
+im_bot_usecase_confirm_action(csilk_db_pool_t*               pool,
                               int64_t             user_id,
                               const char*         platform_opt,
                               const char*         im_user_id_opt,
@@ -218,7 +218,7 @@ im_bot_usecase_confirm_action(void*               pool,
         return -1;
     }
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     if (require_binding_confirm) {
         char    scope[32] = {0};
         int64_t bound =
@@ -401,7 +401,7 @@ im_bot_usecase_confirm_action(void*               pool,
     free(result);
     if (!parsed || !csilk_json_get_bool(parsed, "success")) {
         const char* em = parsed ? csilk_json_get_string(parsed, "error") : NULL;
-        int         tc = parsed ? (int)csilk_json_get_number(parsed, "code") : 0;
+        int         tc = parsed ? (int)csilk_json_as_int64(csilk_json_get(parsed, "code"), 0) : 0;
         db_tx_scope_rollback(db_pool, &tx);
         if (out_code) {
             *out_code = tc ? tc : 1004;
@@ -426,7 +426,7 @@ im_bot_usecase_confirm_action(void*               pool,
     }
 
     if (out_record_id) {
-        *out_record_id = (int64_t)csilk_json_get_number(parsed, "id");
+        *out_record_id = csilk_json_as_int64(csilk_json_get(parsed, "id"), 0);
     }
     csilk_json_free(parsed);
 
@@ -439,7 +439,7 @@ im_bot_usecase_confirm_action(void*               pool,
 }
 
 int
-im_bot_usecase_cancel_action(void*       pool,
+im_bot_usecase_cancel_action(csilk_db_pool_t*       pool,
                              int64_t     user_id,
                              const char* platform_opt,
                              const char* im_user_id_opt,
@@ -462,7 +462,7 @@ im_bot_usecase_cancel_action(void*       pool,
         return -1;
     }
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     csilk_json_t*    draft = mf_im_bot_pending_action_get_v2(
         db_pool, code_upper, user_id, platform_opt, im_user_id_opt, 0, (int64_t)time(NULL));
     if (!draft) {

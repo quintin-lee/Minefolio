@@ -13,7 +13,7 @@
 #include <string.h>
 
 int
-mf_ledger_repo_list_by_user_paged(void*                   db_pool,
+mf_ledger_repo_list_by_user_paged(csilk_db_pool_t*        db_pool,
                                   int64_t                 user_id,
                                   int64_t                 page,
                                   int64_t                 page_size,
@@ -21,7 +21,7 @@ mf_ledger_repo_list_by_user_paged(void*                   db_pool,
                                   size_t*                 out_count,
                                   int64_t*                out_total)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
+    csilk_db_pool_t* pool = db_pool;
     if (page < 1) {
         page = 1;
     }
@@ -33,18 +33,15 @@ mf_ledger_repo_list_by_user_paged(void*                   db_pool,
     }
     int64_t offset = (page - 1) * page_size;
 
-    char uid[32], lim_s[32], off_s[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lim_s, sizeof(lim_s), "%lld", (long long)page_size);
-    snprintf(off_s, sizeof(off_s), "%lld", (long long)offset);
-
     if (out_total) {
-        const char* count_sql =
-            "SELECT COUNT(*) AS cnt "
-            "FROM ledgers l "
-            "JOIN ledger_members m ON m.ledger_id = l.id AND m.user_id = ? "
-            "JOIN users u ON u.id = l.owner_id";
-        csilk_json_t* c_rows = csilk_db_query_param_json(pool, count_sql, (const char*[]){uid, NULL});
+        const char*   count_sql = "SELECT COUNT(*) AS cnt "
+                                  "FROM ledgers l "
+                                  "JOIN ledger_members m ON m.ledger_id = l.id AND m.user_id = ? "
+                                  "JOIN users u ON u.id = l.owner_id";
+        csilk_json_t* c_rows = csilk_db_query_param_json_typed(
+            pool,
+            count_sql,
+            (const csilk_db_param_t[]){db_param_i64(user_id), csilk_db_params_end()});
         *out_total = (c_rows && csilk_json_array_size(c_rows) > 0)
                          ? db_get_int(csilk_json_array_get(c_rows, 0), "cnt")
                          : 0;
@@ -63,15 +60,23 @@ mf_ledger_repo_list_by_user_paged(void*                   db_pool,
         "       u.username AS owner_username, "
         "       (SELECT COUNT(*) FROM ledger_members WHERE ledger_id = l.id) AS member_count, "
         "       (SELECT COALESCE(SUM(a.current_value), 0) FROM assets a "
-        "        WHERE a.ledger_id = l.id AND " MF_RBAC_ASSET_UNMASKED_SQL("a") ") AS "
-        "total_assets "
-        "FROM ledgers l "
-        "JOIN ledger_members m ON m.ledger_id = l.id AND m.user_id = ? "
-        "JOIN users u ON u.id = l.owner_id "
-        "ORDER BY l.is_default DESC, l.id ASC LIMIT ? OFFSET ?";
+        "        WHERE a.ledger_id = l.id AND " MF_RBAC_ASSET_UNMASKED_SQL(
+            "a") ") AS "
+                 "total_assets "
+                 "FROM ledgers l "
+                 "JOIN ledger_members m ON m.ledger_id = l.id AND m.user_id = ? "
+                 "JOIN users u ON u.id = l.owner_id "
+                 "ORDER BY l.is_default DESC, l.id ASC LIMIT ? OFFSET ?";
 
     csilk_json_t* rows =
-        csilk_db_query_param_json(pool, sql, (const char*[]){uid, uid, uid, lim_s, off_s, NULL});
+        csilk_db_query_param_json_typed(pool,
+                                        sql,
+                                        (const csilk_db_param_t[]){db_param_i64(user_id),
+                                                                   db_param_i64(user_id),
+                                                                   db_param_i64(user_id),
+                                                                   db_param_i64(page_size),
+                                                                   db_param_i64(offset),
+                                                                   csilk_db_params_end()});
     if (!rows) {
         *out_list = NULL;
         *out_count = 0;
@@ -142,7 +147,7 @@ mf_ledger_repo_list_by_user_paged(void*                   db_pool,
 }
 
 int
-mf_ledger_repo_list_by_user(void*                   db_pool,
+mf_ledger_repo_list_by_user(csilk_db_pool_t*        db_pool,
                             int64_t                 user_id,
                             mf_ledger_list_item_t** out_list,
                             size_t*                 out_count)
@@ -151,13 +156,10 @@ mf_ledger_repo_list_by_user(void*                   db_pool,
 }
 
 int
-mf_ledger_repo_get(void* db_pool, int64_t ledger_id, mf_ledger_t* out)
+mf_ledger_repo_get(csilk_db_pool_t* db_pool, int64_t ledger_id, mf_ledger_t* out)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             lid[32];
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-
-    const char* sql =
+    csilk_db_pool_t* pool = db_pool;
+    const char*      sql =
         "SELECT l.id, l.owner_id, l.name, l.description, l.currency, l.icon, l.color, "
         "       l.is_default, l.invite_code, "
         "       COALESCE(CAST(l.invite_expires_at AS TEXT), '') AS invite_expires_at, "
@@ -165,7 +167,8 @@ mf_ledger_repo_get(void* db_pool, int64_t ledger_id, mf_ledger_t* out)
         "       COALESCE(CAST(l.updated_at AS TEXT), '') AS updated_at "
         "FROM ledgers l WHERE l.id = ?";
 
-    csilk_json_t* arr = csilk_db_query_param_json(pool, sql, (const char*[]){lid, NULL});
+    csilk_json_t* arr = csilk_db_query_param_json_typed(
+        pool, sql, (const csilk_db_param_t[]){db_param_i64(ledger_id), csilk_db_params_end()});
     if (!arr || csilk_json_array_size(arr) == 0) {
         if (arr) {
             csilk_json_free(arr);
@@ -213,22 +216,20 @@ mf_ledger_repo_get(void* db_pool, int64_t ledger_id, mf_ledger_t* out)
 }
 
 int64_t
-mf_ledger_repo_get_or_create_default(void* db_pool, int64_t user_id)
+mf_ledger_repo_get_or_create_default(csilk_db_pool_t* db_pool, int64_t user_id)
 {
     if (user_id <= 0) {
         return 0;
     }
 
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
+    csilk_db_pool_t* pool = db_pool;
+    const char*      sql = "SELECT l.id FROM ledgers l "
+                           "WHERE l.owner_id = ? AND l.is_default = 1 "
+                           "LIMIT 1";
 
-    const char* sql = "SELECT l.id FROM ledgers l "
-                      "WHERE l.owner_id = ? AND l.is_default = 1 "
-                      "LIMIT 1";
-
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, (const char*[]){uid, NULL});
-    int64_t       id = 0;
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool, sql, (const csilk_db_param_t[]){db_param_i64(user_id), csilk_db_params_end()});
+    int64_t id = 0;
     if (res && csilk_json_array_size(res) > 0) {
         id = (int64_t)db_get_int(csilk_json_array_get(res, 0), "id");
     }
@@ -252,27 +253,24 @@ mf_ledger_repo_get_or_create_default(void* db_pool, int64_t user_id)
 }
 
 int64_t
-mf_ledger_repo_create(void* db_pool, int64_t owner_id, const mf_ledger_t* ledger)
+mf_ledger_repo_create(csilk_db_pool_t* db_pool, int64_t owner_id, const mf_ledger_t* ledger)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             oid[32], def_str[8];
-    snprintf(oid, sizeof(oid), "%lld", (long long)owner_id);
-    snprintf(def_str, sizeof(def_str), "%d", ledger->is_default ? 1 : 0);
-
-    const char* sql =
+    csilk_db_pool_t* pool = db_pool;
+    const char*      sql =
         "INSERT INTO ledgers (owner_id, name, description, currency, icon, color, is_default) "
         "VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id";
 
-    const char* params[] = {oid,
-                            ledger->name[0] ? ledger->name : "未命名账本",
-                            ledger->description[0] ? ledger->description : "",
-                            ledger->currency[0] ? ledger->currency : "CNY",
-                            ledger->icon[0] ? ledger->icon : "ph:wallet",
-                            ledger->color[0] ? ledger->color : "#3b82f6",
-                            def_str,
-                            NULL};
+    const csilk_db_param_t params[] = {
+        db_param_i64(owner_id),
+        db_param_text(ledger->name[0] ? ledger->name : "未命名账本"),
+        db_param_text(ledger->description[0] ? ledger->description : ""),
+        db_param_text(ledger->currency[0] ? ledger->currency : "CNY"),
+        db_param_text(ledger->icon[0] ? ledger->icon : "ph:wallet"),
+        db_param_text(ledger->color[0] ? ledger->color : "#3b82f6"),
+        db_param_i64(ledger->is_default ? 1 : 0),
+        csilk_db_params_end()};
 
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, params);
+    csilk_json_t* res = csilk_db_query_param_json_typed(pool, sql, params);
     int64_t       new_id = 0;
     if (res && csilk_json_array_size(res) > 0) {
         new_id = (int64_t)db_get_int(csilk_json_array_get(res, 0), "id");
@@ -284,11 +282,12 @@ mf_ledger_repo_create(void* db_pool, int64_t owner_id, const mf_ledger_t* ledger
     if (new_id > 0) {
         char nid[32];
         snprintf(nid, sizeof(nid), "%lld", (long long)new_id);
-        csilk_json_t* m_res =
-            csilk_db_query_param_json(pool,
-                                      "INSERT INTO ledger_members (ledger_id, user_id, role) "
-                                      "VALUES (?, ?, 'owner') RETURNING id",
-                                      (const char*[]){nid, oid, NULL});
+        csilk_json_t* m_res = csilk_db_query_param_json_typed(
+            pool,
+            "INSERT INTO ledger_members (ledger_id, user_id, role) "
+            "VALUES (?, ?, 'owner') RETURNING id",
+            (const csilk_db_param_t[]){
+                db_param_text(nid), db_param_i64(owner_id), csilk_db_params_end()});
         if (m_res) {
             csilk_json_free(m_res);
         }
@@ -298,26 +297,24 @@ mf_ledger_repo_create(void* db_pool, int64_t owner_id, const mf_ledger_t* ledger
 }
 
 int
-mf_ledger_repo_update(void* db_pool, int64_t ledger_id, const mf_ledger_t* ledger)
+mf_ledger_repo_update(csilk_db_pool_t* db_pool, int64_t ledger_id, const mf_ledger_t* ledger)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             lid[32];
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
+    csilk_db_pool_t* pool = db_pool;
+    const char*      sql = "UPDATE ledgers "
+                           "SET name = ?, description = ?, currency = ?, icon = ?, color = ?, "
+                           "updated_at = CURRENT_TIMESTAMP "
+                           "WHERE id = ? RETURNING id";
 
-    const char* sql = "UPDATE ledgers "
-                      "SET name = ?, description = ?, currency = ?, icon = ?, color = ?, "
-                      "updated_at = CURRENT_TIMESTAMP "
-                      "WHERE id = ? RETURNING id";
+    const csilk_db_param_t params[] = {
+        db_param_text(ledger->name[0] ? ledger->name : ""),
+        db_param_text(ledger->description[0] ? ledger->description : ""),
+        db_param_text(ledger->currency[0] ? ledger->currency : "CNY"),
+        db_param_text(ledger->icon[0] ? ledger->icon : "ph:wallet"),
+        db_param_text(ledger->color[0] ? ledger->color : "#3b82f6"),
+        db_param_i64(ledger_id),
+        csilk_db_params_end()};
 
-    const char* params[] = {ledger->name[0] ? ledger->name : "",
-                            ledger->description[0] ? ledger->description : "",
-                            ledger->currency[0] ? ledger->currency : "CNY",
-                            ledger->icon[0] ? ledger->icon : "ph:wallet",
-                            ledger->color[0] ? ledger->color : "#3b82f6",
-                            lid,
-                            NULL};
-
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, params);
+    csilk_json_t* res = csilk_db_query_param_json_typed(pool, sql, params);
     int           ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
@@ -326,9 +323,9 @@ mf_ledger_repo_update(void* db_pool, int64_t ledger_id, const mf_ledger_t* ledge
 }
 
 int
-mf_ledger_repo_delete(void* db_pool, int64_t ledger_id)
+mf_ledger_repo_delete(csilk_db_pool_t* db_pool, int64_t ledger_id)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
+    csilk_db_pool_t* pool = db_pool;
     if (!pool || ledger_id <= 0) {
         return -1;
     }
@@ -401,16 +398,13 @@ mf_ledger_repo_delete(void* db_pool, int64_t ledger_id)
 }
 
 int
-mf_ledger_repo_member_list(void*                db_pool,
+mf_ledger_repo_member_list(csilk_db_pool_t*     db_pool,
                            int64_t              ledger_id,
                            mf_ledger_member_t** out_list,
                            size_t*              out_count)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             lid[32];
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-
-    const char* sql =
+    csilk_db_pool_t* pool = db_pool;
+    const char*      sql =
         "SELECT m.id, m.ledger_id, m.user_id, u.username, m.role, "
         "       COALESCE(CAST(m.joined_at AS TEXT), '') AS joined_at "
         "FROM ledger_members m "
@@ -418,7 +412,8 @@ mf_ledger_repo_member_list(void*                db_pool,
         "WHERE m.ledger_id = ? "
         "ORDER BY CASE m.role WHEN 'owner' THEN 1 WHEN 'editor' THEN 2 ELSE 3 END, m.id ASC";
 
-    csilk_json_t* rows = csilk_db_query_param_json(pool, sql, (const char*[]){lid, NULL});
+    csilk_json_t* rows = csilk_db_query_param_json_typed(
+        pool, sql, (const csilk_db_param_t[]){db_param_i64(ledger_id), csilk_db_params_end()});
     if (!rows) {
         *out_list = NULL;
         *out_count = 0;
@@ -456,15 +451,15 @@ mf_ledger_repo_member_list(void*                db_pool,
 
 const char*
 mf_ledger_repo_get_user_role(
-    void* db_pool, int64_t ledger_id, int64_t user_id, char* out_role, size_t out_len)
+    csilk_db_pool_t* db_pool, int64_t ledger_id, int64_t user_id, char* out_role, size_t out_len)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             lid[32], uid[32];
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-
-    const char*   sql = "SELECT role FROM ledger_members WHERE ledger_id = ? AND user_id = ?";
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, (const char*[]){lid, uid, NULL});
+    csilk_db_pool_t* pool = db_pool;
+    const char*      sql = "SELECT role FROM ledger_members WHERE ledger_id = ? AND user_id = ?";
+    csilk_json_t*    res = csilk_db_query_param_json_typed(
+        pool,
+        sql,
+        (const csilk_db_param_t[]){
+            db_param_i64(ledger_id), db_param_i64(user_id), csilk_db_params_end()});
     if (!res || csilk_json_array_size(res) == 0) {
         if (res) {
             csilk_json_free(res);
@@ -482,19 +477,21 @@ mf_ledger_repo_get_user_role(
 }
 
 int
-mf_ledger_repo_member_add(void* db_pool, int64_t ledger_id, int64_t user_id, const char* role)
+mf_ledger_repo_member_add(csilk_db_pool_t* db_pool,
+                          int64_t          ledger_id,
+                          int64_t          user_id,
+                          const char*      role)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             lid[32], uid[32];
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
+    csilk_db_pool_t* pool = db_pool;
+    const char*      sql = "INSERT INTO ledger_members (ledger_id, user_id, role) "
+                           "VALUES (?, ?, ?) RETURNING id";
 
-    const char* sql = "INSERT INTO ledger_members (ledger_id, user_id, role) "
-                      "VALUES (?, ?, ?) RETURNING id";
-
-    const char*   params[] = {lid, uid, role ? role : "editor", NULL};
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, params);
-    int           ok = res && csilk_json_array_size(res) > 0;
+    const csilk_db_param_t params[] = {db_param_i64(ledger_id),
+                                       db_param_i64(user_id),
+                                       db_param_text(role ? role : "editor"),
+                                       csilk_db_params_end()};
+    csilk_json_t*          res = csilk_db_query_param_json_typed(pool, sql, params);
+    int                    ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
     }
@@ -502,22 +499,21 @@ mf_ledger_repo_member_add(void* db_pool, int64_t ledger_id, int64_t user_id, con
 }
 
 int
-mf_ledger_repo_member_update_role(void*       db_pool,
-                                  int64_t     ledger_id,
-                                  int64_t     user_id,
-                                  const char* new_role)
+mf_ledger_repo_member_update_role(csilk_db_pool_t* db_pool,
+                                  int64_t          ledger_id,
+                                  int64_t          user_id,
+                                  const char*      new_role)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             lid[32], uid[32];
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-
-    const char* sql =
+    csilk_db_pool_t* pool = db_pool;
+    const char*      sql =
         "UPDATE ledger_members SET role = ? WHERE ledger_id = ? AND user_id = ? RETURNING id";
 
-    const char*   params[] = {new_role ? new_role : "editor", lid, uid, NULL};
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, params);
-    int           ok = res && csilk_json_array_size(res) > 0;
+    const csilk_db_param_t params[] = {db_param_text(new_role ? new_role : "editor"),
+                                       db_param_i64(ledger_id),
+                                       db_param_i64(user_id),
+                                       csilk_db_params_end()};
+    csilk_json_t*          res = csilk_db_query_param_json_typed(pool, sql, params);
+    int                    ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
     }
@@ -525,16 +521,16 @@ mf_ledger_repo_member_update_role(void*       db_pool,
 }
 
 int
-mf_ledger_repo_member_remove(void* db_pool, int64_t ledger_id, int64_t user_id)
+mf_ledger_repo_member_remove(csilk_db_pool_t* db_pool, int64_t ledger_id, int64_t user_id)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             lid[32], uid[32];
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-
+    csilk_db_pool_t* pool = db_pool;
     const char* sql = "DELETE FROM ledger_members WHERE ledger_id = ? AND user_id = ? RETURNING id";
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, (const char*[]){lid, uid, NULL});
-    int           ok = res && csilk_json_array_size(res) > 0;
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
+        sql,
+        (const csilk_db_param_t[]){
+            db_param_i64(ledger_id), db_param_i64(user_id), csilk_db_params_end()});
+    int ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
     }
@@ -542,23 +538,22 @@ mf_ledger_repo_member_remove(void* db_pool, int64_t ledger_id, int64_t user_id)
 }
 
 int
-mf_ledger_repo_update_invite_code(void*       db_pool,
-                                  int64_t     ledger_id,
-                                  const char* invite_code,
-                                  const char* expires_at)
+mf_ledger_repo_update_invite_code(csilk_db_pool_t* db_pool,
+                                  int64_t          ledger_id,
+                                  const char*      invite_code,
+                                  const char*      expires_at)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             lid[32];
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-
-    const char* sql =
+    csilk_db_pool_t* pool = db_pool;
+    const char*      sql =
         "UPDATE ledgers SET invite_code = ?, invite_expires_at = ?, updated_at = CURRENT_TIMESTAMP "
         "WHERE id = ? RETURNING id";
 
-    const char* params[] = {
-        invite_code ? invite_code : "", expires_at ? expires_at : "", lid, NULL};
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, params);
-    int           ok = res && csilk_json_array_size(res) > 0;
+    const csilk_db_param_t params[] = {db_param_text(invite_code ? invite_code : ""),
+                                       db_param_text(expires_at ? expires_at : ""),
+                                       db_param_i64(ledger_id),
+                                       csilk_db_params_end()};
+    csilk_json_t*          res = csilk_db_query_param_json_typed(pool, sql, params);
+    int                    ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
     }
@@ -566,13 +561,15 @@ mf_ledger_repo_update_invite_code(void*       db_pool,
 }
 
 int
-mf_ledger_repo_find_by_invite_code(void* db_pool, const char* invite_code, mf_ledger_t* out)
+mf_ledger_repo_find_by_invite_code(csilk_db_pool_t* db_pool,
+                                   const char*      invite_code,
+                                   mf_ledger_t*     out)
 {
     if (!invite_code || !invite_code[0]) {
         return 1;
     }
 
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
+    csilk_db_pool_t* pool = db_pool;
 
     const char* sql =
         "SELECT l.id, l.owner_id, l.name, l.description, l.currency, l.icon, l.color, "
@@ -618,9 +615,9 @@ mf_ledger_repo_find_by_invite_code(void* db_pool, const char* invite_code, mf_le
 }
 
 int64_t
-mf_ledger_repo_find_user_by_username(void* db_pool, const char* username)
+mf_ledger_repo_find_user_by_username(csilk_db_pool_t* db_pool, const char* username)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
+    csilk_db_pool_t* pool = db_pool;
 
     csilk_json_t* res = csilk_db_query_param_json(
         pool, "SELECT id FROM users WHERE username = ?", (const char*[]){username, NULL});

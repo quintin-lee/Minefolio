@@ -97,13 +97,13 @@ format_dca_plan_rows(csilk_json_t* raw_rows)
 }
 
 csilk_json_t*
-mf_dca_repo_plan_list(void*       db_pool,
-                      int64_t     user_id,
-                      int64_t     ledger_id,
-                      int64_t     page,
-                      int64_t     page_size,
-                      const char* status,
-                      int64_t*    out_total)
+mf_dca_repo_plan_list(csilk_db_pool_t* db_pool,
+                      int64_t          user_id,
+                      int64_t          ledger_id,
+                      int64_t          page,
+                      int64_t          page_size,
+                      const char*      status,
+                      int64_t*         out_total)
 {
     if (out_total) {
         *out_total = 0;
@@ -139,8 +139,8 @@ mf_dca_repo_plan_list(void*       db_pool,
         return csilk_json_array();
     }
 
-    csilk_json_t* cnt_res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)db_pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
+    csilk_json_t* cnt_res =
+        csilk_db_query_param_json(db_pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
     int64_t total = 0;
     if (cnt_res && csilk_json_array_size(cnt_res) > 0) {
         total = db_get_int(csilk_json_array_get(cnt_res, 0), "cnt");
@@ -190,13 +190,13 @@ mf_dca_repo_plan_list(void*       db_pool,
         return csilk_json_array();
     }
 
-    csilk_json_t* list = csilk_db_query_param_json(
-        (csilk_db_pool_t*)db_pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb));
+    csilk_json_t* list =
+        csilk_db_query_param_json(db_pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb));
     return list ? format_dca_plan_rows(list) : csilk_json_array();
 }
 
 csilk_json_t*
-mf_dca_repo_plan_summary(void* db_pool, int64_t user_id, int64_t ledger_id)
+mf_dca_repo_plan_summary(csilk_db_pool_t* db_pool, int64_t user_id, int64_t ledger_id)
 {
     mf_sql_clause_t where;
     mf_sql_clause_init(&where);
@@ -223,10 +223,9 @@ mf_dca_repo_plan_summary(void* db_pool, int64_t user_id, int64_t ledger_id)
                   ") exec_sub ON exec_sub.plan_id = p.id");
     mf_sql_append_clause(&qb, &where);
 
-    csilk_json_t* arr = mf_sql_ok(&qb) ? csilk_db_query_param_json((csilk_db_pool_t*)db_pool,
-                                                                   mf_sql_str(&qb),
-                                                                   mf_sql_params(&qb))
-                                       : NULL;
+    csilk_json_t* arr =
+        mf_sql_ok(&qb) ? csilk_db_query_param_json(db_pool, mf_sql_str(&qb), mf_sql_params(&qb))
+                       : NULL;
     if (!arr || csilk_json_array_size(arr) == 0) {
         if (arr) {
             csilk_json_free(arr);
@@ -258,7 +257,7 @@ mf_dca_repo_plan_summary(void* db_pool, int64_t user_id, int64_t ledger_id)
 }
 
 csilk_json_t*
-mf_dca_repo_plan_get(void* db_pool, int64_t user_id, int64_t ledger_id, int64_t id)
+mf_dca_repo_plan_get(csilk_db_pool_t* db_pool, int64_t user_id, int64_t ledger_id, int64_t id)
 {
     mf_sql_clause_t where;
     mf_sql_clause_init(&where);
@@ -296,10 +295,9 @@ mf_dca_repo_plan_get(void* db_pool, int64_t user_id, int64_t ledger_id, int64_t 
     mf_sql_bind_i64(&qb, user_id);
     mf_sql_append_clause(&qb, &where);
 
-    csilk_json_t* arr = mf_sql_ok(&qb) ? csilk_db_query_param_json((csilk_db_pool_t*)db_pool,
-                                                                   mf_sql_str(&qb),
-                                                                   mf_sql_params(&qb))
-                                       : NULL;
+    csilk_json_t* arr =
+        mf_sql_ok(&qb) ? csilk_db_query_param_json(db_pool, mf_sql_str(&qb), mf_sql_params(&qb))
+                       : NULL;
     if (!arr || csilk_json_array_size(arr) == 0) {
         if (arr) {
             csilk_json_free(arr);
@@ -310,46 +308,42 @@ mf_dca_repo_plan_get(void* db_pool, int64_t user_id, int64_t ledger_id, int64_t 
 }
 
 int64_t
-mf_dca_repo_plan_create(void* db_pool, int64_t user_id, const mf_dca_plan_t* plan)
+mf_dca_repo_plan_create(csilk_db_pool_t* db_pool, int64_t user_id, const mf_dca_plan_t* plan)
 {
-    char uid[32], lid[32], tid[32], fid[32], amt[64], pr[64], tta[64], ttp[32], dop[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
+    char lid[32], amt[64], pr[64], tta[64];
     if (plan->ledger_id > 0) {
         snprintf(lid, sizeof(lid), "%lld", (long long)plan->ledger_id);
     } else {
         lid[0] = '\0';
     }
-    snprintf(tid, sizeof(tid), "%lld", (long long)plan->target_asset_id);
-    snprintf(fid, sizeof(fid), "%lld", (long long)plan->funding_asset_id);
     snprintf(amt, sizeof(amt), "%.4f", plan->amount);
     snprintf(pr, sizeof(pr), "%.4f", plan->target_profit_rate);
     snprintf(tta, sizeof(tta), "%.4f", plan->target_total_amount);
     const char* amt_val = plan->amount_str[0] ? plan->amount_str : amt;
     const char* pr_val = plan->target_profit_rate_str[0] ? plan->target_profit_rate_str : pr;
     const char* tta_val = plan->target_total_amount_str[0] ? plan->target_total_amount_str : tta;
-    snprintf(ttp, sizeof(ttp), "%lld", (long long)plan->target_total_periods);
-    snprintf(dop, sizeof(dop), "%lld", (long long)plan->day_of_period);
     const char* sql =
         "INSERT INTO dca_plans (user_id, ledger_id, target_asset_id, funding_asset_id, name, "
         "frequency, day_of_period, amount, target_profit_rate, "
         "target_total_amount, target_total_periods, note) "
         "VALUES (?, COALESCE(NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), "
         "(SELECT ledger_id FROM assets WHERE id = ?)), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id";
-    const char*   params[] = {uid,
-                              lid,
-                              tid,
-                              tid,
-                              fid,
-                            plan->name[0] ? plan->name : "",
-                            plan->frequency[0] ? plan->frequency : "monthly",
-                              dop,
-                              amt_val,
-                              pr_val,
-                              tta_val,
-                              ttp,
-                            plan->note[0] ? plan->note : "",
-                              NULL};
-    csilk_json_t* res = csilk_db_query_param_json((csilk_db_pool_t*)db_pool, sql, params);
+    const csilk_db_param_t params[] = {
+        db_param_i64(user_id),
+        db_param_text(lid),
+        db_param_i64(plan->target_asset_id),
+        db_param_i64(plan->target_asset_id),
+        db_param_i64(plan->funding_asset_id),
+        db_param_text(plan->name[0] ? plan->name : ""),
+        db_param_text(plan->frequency[0] ? plan->frequency : "monthly"),
+        db_param_i64(plan->day_of_period),
+        db_param_text(amt_val),
+        db_param_text(pr_val),
+        db_param_text(tta_val),
+        db_param_i64(plan->target_total_periods),
+        db_param_text(plan->note[0] ? plan->note : ""),
+        csilk_db_params_end()};
+    csilk_json_t* res = csilk_db_query_param_json_typed(db_pool, sql, params);
     int64_t       new_id = 0;
     if (res && csilk_json_array_size(res) > 0) {
         new_id = db_get_int(csilk_json_array_get(res, 0), "id");
@@ -361,8 +355,11 @@ mf_dca_repo_plan_create(void* db_pool, int64_t user_id, const mf_dca_plan_t* pla
 }
 
 int
-mf_dca_repo_plan_update(
-    void* db_pool, int64_t user_id, int64_t ledger_id, int64_t id, const mf_dca_plan_t* plan)
+mf_dca_repo_plan_update(csilk_db_pool_t*     db_pool,
+                        int64_t              user_id,
+                        int64_t              ledger_id,
+                        int64_t              id,
+                        const mf_dca_plan_t* plan)
 {
     char set_lid[32];
     if (plan->ledger_id > 0) {
@@ -421,9 +418,8 @@ mf_dca_repo_plan_update(
         return -1;
     }
 
-    csilk_json_t* res =
-        csilk_db_query_param_json((csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
-    int ok = res && csilk_json_array_size(res) > 0;
+    csilk_json_t* res = csilk_db_query_param_json(db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    int           ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
     }
@@ -432,7 +428,7 @@ mf_dca_repo_plan_update(
 
 int
 mf_dca_repo_plan_set_status(
-    void* db_pool, int64_t user_id, int64_t ledger_id, int64_t id, const char* status)
+    csilk_db_pool_t* db_pool, int64_t user_id, int64_t ledger_id, int64_t id, const char* status)
 {
     char             sql[1536];
     mf_sql_builder_t qb;
@@ -459,9 +455,8 @@ mf_dca_repo_plan_set_status(
         return -1;
     }
 
-    csilk_json_t* res =
-        csilk_db_query_param_json((csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
-    int ok = res && csilk_json_array_size(res) > 0;
+    csilk_json_t* res = csilk_db_query_param_json(db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    int           ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
     }
@@ -469,7 +464,7 @@ mf_dca_repo_plan_set_status(
 }
 
 int
-mf_dca_repo_plan_delete(void* db_pool, int64_t user_id, int64_t ledger_id, int64_t id)
+mf_dca_repo_plan_delete(csilk_db_pool_t* db_pool, int64_t user_id, int64_t ledger_id, int64_t id)
 {
     char             sql[1536];
     mf_sql_builder_t qb;
@@ -495,9 +490,8 @@ mf_dca_repo_plan_delete(void* db_pool, int64_t user_id, int64_t ledger_id, int64
         return -1;
     }
 
-    csilk_json_t* res =
-        csilk_db_query_param_json((csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
-    int ok = res && csilk_json_array_size(res) > 0;
+    csilk_json_t* res = csilk_db_query_param_json(db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    int           ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
     }
@@ -505,7 +499,7 @@ mf_dca_repo_plan_delete(void* db_pool, int64_t user_id, int64_t ledger_id, int64
 }
 
 csilk_json_t*
-mf_dca_repo_plan_list_all_active(void* db_pool)
+mf_dca_repo_plan_list_all_active(csilk_db_pool_t* db_pool)
 {
     const char* sql = "SELECT id, user_id, COALESCE(ledger_id, 0) AS ledger_id, "
                       "       target_asset_id, funding_asset_id, name, "
@@ -513,23 +507,26 @@ mf_dca_repo_plan_list_all_active(void* db_pool)
                       "       target_total_amount, target_total_periods, status "
                       "FROM dca_plans "
                       "WHERE status = 'active'";
-    return csilk_db_query_json((csilk_db_pool_t*)db_pool, sql);
+    return csilk_db_query_json(db_pool, sql);
 }
 
 int64_t
-mf_dca_repo_execution_create(
-    void* db_pool, int64_t plan_id, int64_t user_id, const char* period_date, double planned_amount)
+mf_dca_repo_execution_create(csilk_db_pool_t* db_pool,
+                             int64_t          plan_id,
+                             int64_t          user_id,
+                             const char*      period_date,
+                             double           planned_amount)
 {
-    char pid[32], uid[32], pamt[64];
-    snprintf(pid, sizeof(pid), "%lld", (long long)plan_id);
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
+    char pamt[64];
     snprintf(pamt, sizeof(pamt), "%.4f", planned_amount);
     /* 幂等：dca_executions(plan_id, period_date) 有 UNIQUE 索引，重复触发(含进程重启后)
        直接命中已有记录则复用其 id，避免调度器对已生成记录反复 INSERT 失败。 */
-    csilk_json_t* existing = csilk_db_query_param_json(
-        (csilk_db_pool_t*)db_pool,
+    csilk_json_t* existing = csilk_db_query_param_json_typed(
+        db_pool,
         "SELECT id FROM dca_executions WHERE plan_id = ? AND period_date = ? LIMIT 1",
-        (const char*[]){pid, period_date ? period_date : "", NULL});
+        (const csilk_db_param_t[]){db_param_i64(plan_id),
+                                   db_param_text(period_date ? period_date : ""),
+                                   csilk_db_params_end()});
     if (existing && csilk_json_array_size(existing) > 0) {
         int64_t prev_id = db_get_int(csilk_json_array_get(existing, 0), "id");
         csilk_json_free(existing);
@@ -541,9 +538,13 @@ mf_dca_repo_execution_create(
     const char* sql =
         "INSERT INTO dca_executions (plan_id, user_id, period_date, planned_amount, status) "
         "VALUES (?, ?, ?, ?, 'pending') RETURNING id";
-    const char*   params[] = {pid, uid, period_date ? period_date : "", pamt, NULL};
-    csilk_json_t* res = csilk_db_query_param_json((csilk_db_pool_t*)db_pool, sql, params);
-    int64_t       new_id = -1;
+    const csilk_db_param_t params[] = {db_param_i64(plan_id),
+                                       db_param_i64(user_id),
+                                       db_param_text(period_date ? period_date : ""),
+                                       db_param_text(pamt),
+                                       csilk_db_params_end()};
+    csilk_json_t*          res = csilk_db_query_param_json_typed(db_pool, sql, params);
+    int64_t                new_id = -1;
     if (res && csilk_json_array_size(res) > 0) {
         new_id = db_get_int(csilk_json_array_get(res, 0), "id");
     }
@@ -554,10 +555,10 @@ mf_dca_repo_execution_create(
 }
 
 csilk_json_t*
-mf_dca_repo_execution_list_by_plan(void*   db_pool,
-                                   int64_t user_id,
-                                   int64_t ledger_id,
-                                   int64_t plan_id)
+mf_dca_repo_execution_list_by_plan(csilk_db_pool_t* db_pool,
+                                   int64_t          user_id,
+                                   int64_t          ledger_id,
+                                   int64_t          plan_id)
 {
     mf_sql_clause_t where;
     mf_sql_clause_init(&where);
@@ -582,12 +583,11 @@ mf_dca_repo_execution_list_by_plan(void*   db_pool,
     if (!mf_sql_ok(&qb)) {
         return NULL;
     }
-    return csilk_db_query_param_json(
-        (csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_query_param_json(db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
-mf_dca_repo_execution_list_pending(void* db_pool, int64_t user_id, int64_t ledger_id)
+mf_dca_repo_execution_list_pending(csilk_db_pool_t* db_pool, int64_t user_id, int64_t ledger_id)
 {
     mf_sql_clause_t where;
     mf_sql_clause_init(&where);
@@ -611,12 +611,11 @@ mf_dca_repo_execution_list_pending(void* db_pool, int64_t user_id, int64_t ledge
     if (!mf_sql_ok(&qb)) {
         return NULL;
     }
-    return csilk_db_query_param_json(
-        (csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_query_param_json(db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 csilk_json_t*
-mf_dca_repo_execution_get(void* db_pool, int64_t user_id, int64_t ledger_id, int64_t id)
+mf_dca_repo_execution_get(csilk_db_pool_t* db_pool, int64_t user_id, int64_t ledger_id, int64_t id)
 {
     mf_sql_clause_t where;
     mf_sql_clause_init(&where);
@@ -644,10 +643,9 @@ mf_dca_repo_execution_get(void* db_pool, int64_t user_id, int64_t ledger_id, int
         "JOIN assets fa ON fa.id = p.funding_asset_id");
     mf_sql_append_clause(&qb, &where);
 
-    csilk_json_t* arr = mf_sql_ok(&qb) ? csilk_db_query_param_json((csilk_db_pool_t*)db_pool,
-                                                                   mf_sql_str(&qb),
-                                                                   mf_sql_params(&qb))
-                                       : NULL;
+    csilk_json_t* arr =
+        mf_sql_ok(&qb) ? csilk_db_query_param_json(db_pool, mf_sql_str(&qb), mf_sql_params(&qb))
+                       : NULL;
     if (!arr || csilk_json_array_size(arr) == 0) {
         if (arr) {
             csilk_json_free(arr);
@@ -658,26 +656,28 @@ mf_dca_repo_execution_get(void* db_pool, int64_t user_id, int64_t ledger_id, int
 }
 
 int
-mf_dca_repo_execution_update_confirmed_str(void*       db_pool,
-                                           int64_t     id,
-                                           const char* actual_amount_str,
-                                           const char* executed_price_str,
-                                           const char* executed_quantity_str,
-                                           int64_t     transaction_id)
+mf_dca_repo_execution_update_confirmed_str(csilk_db_pool_t* db_pool,
+                                           int64_t          id,
+                                           const char*      actual_amount_str,
+                                           const char*      executed_price_str,
+                                           const char*      executed_quantity_str,
+                                           int64_t          transaction_id)
 {
-    char eid[32], tid[32];
-    snprintf(eid, sizeof(eid), "%lld", (long long)id);
-    snprintf(tid, sizeof(tid), "%lld", (long long)transaction_id);
     const char* amt = (actual_amount_str && actual_amount_str[0]) ? actual_amount_str : "0";
     const char* ep = (executed_price_str && executed_price_str[0]) ? executed_price_str : "0";
     const char* eq =
         (executed_quantity_str && executed_quantity_str[0]) ? executed_quantity_str : "0";
-    const char*   sql = "UPDATE dca_executions SET actual_amount=?, executed_price=?, "
-                        "executed_quantity=?, transaction_id=?, status='confirmed', "
-                        "updated_at=CURRENT_TIMESTAMP WHERE id=? RETURNING id";
-    const char*   params[] = {amt, ep, eq, tid, eid, NULL};
-    csilk_json_t* res = csilk_db_query_param_json((csilk_db_pool_t*)db_pool, sql, params);
-    int           ok = res && csilk_json_array_size(res) > 0;
+    const char*            sql = "UPDATE dca_executions SET actual_amount=?, executed_price=?, "
+                                 "executed_quantity=?, transaction_id=?, status='confirmed', "
+                                 "updated_at=CURRENT_TIMESTAMP WHERE id=? RETURNING id";
+    const csilk_db_param_t params[] = {db_param_text(amt),
+                                       db_param_text(ep),
+                                       db_param_text(eq),
+                                       db_param_i64(transaction_id),
+                                       db_param_i64(id),
+                                       csilk_db_params_end()};
+    csilk_json_t*          res = csilk_db_query_param_json_typed(db_pool, sql, params);
+    int                    ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
     }
@@ -685,12 +685,12 @@ mf_dca_repo_execution_update_confirmed_str(void*       db_pool,
 }
 
 int
-mf_dca_repo_execution_update_confirmed(void*   db_pool,
-                                       int64_t id,
-                                       double  actual_amount,
-                                       double  executed_price,
-                                       double  executed_quantity,
-                                       int64_t transaction_id)
+mf_dca_repo_execution_update_confirmed(csilk_db_pool_t* db_pool,
+                                       int64_t          id,
+                                       double           actual_amount,
+                                       double           executed_price,
+                                       double           executed_quantity,
+                                       int64_t          transaction_id)
 {
     char amt[64], ep[64], eq[64];
     snprintf(amt, sizeof(amt), "%.4f", actual_amount);
@@ -701,7 +701,7 @@ mf_dca_repo_execution_update_confirmed(void*   db_pool,
 
 int
 mf_dca_repo_execution_update_status(
-    void* db_pool, int64_t user_id, int64_t ledger_id, int64_t id, const char* status)
+    csilk_db_pool_t* db_pool, int64_t user_id, int64_t ledger_id, int64_t id, const char* status)
 {
     char             sql[1536];
     mf_sql_builder_t qb;
@@ -731,9 +731,8 @@ mf_dca_repo_execution_update_status(
         return -1;
     }
 
-    csilk_json_t* res =
-        csilk_db_query_param_json((csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
-    int ok = res && csilk_json_array_size(res) > 0;
+    csilk_json_t* res = csilk_db_query_param_json(db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    int           ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
     }

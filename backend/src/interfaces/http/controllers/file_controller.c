@@ -134,7 +134,7 @@ build_file_parse_response(const char*                   filename,
 }
 
 static int
-file_parse_task_fn(void*   pool,
+file_parse_task_fn(csilk_db_pool_t*   pool,
                    int64_t task_id,
                    int64_t user_id,
                    int64_t ledger_id,

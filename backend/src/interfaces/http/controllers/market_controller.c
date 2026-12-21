@@ -1,4 +1,5 @@
 #include "interfaces/http/controllers/market_controller.h"
+#include "interfaces/http/controllers/market_controller_internal.h"
 #include "interfaces/http/controllers/price_validation_controller.h"
 #include "interfaces/http/controllers/market_source_controller.h"
 #include "application/auth/usecases.h"
@@ -11,8 +12,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int
-require_market_admin(csilk_ctx_t* c)
+int
+market_controller_require_admin(csilk_ctx_t* c)
 {
     int64_t user_id = ctx_user_id(c);
     if (user_id <= 0) {
@@ -67,7 +68,7 @@ typedef struct {
 } market_sync_single_task_arg_t;
 
 static int
-market_sync_all_task_fn(void*   pool,
+market_sync_all_task_fn(csilk_db_pool_t*   pool,
                         int64_t task_id,
                         int64_t user_id,
                         int64_t ledger_id,
@@ -99,7 +100,7 @@ market_sync_all_task_fn(void*   pool,
 }
 
 static int
-market_sync_single_task_fn(void*   pool,
+market_sync_single_task_fn(csilk_db_pool_t*   pool,
                            int64_t task_id,
                            int64_t user_id,
                            int64_t ledger_id,
@@ -245,204 +246,6 @@ api_market_price_history(csilk_ctx_t* c)
     respond_ok(c, rows ? rows : csilk_json_array());
 }
 
-typedef struct {
-    int64_t asset_id;
-    char    start_date[16];
-    char    end_date[16];
-    int     days;
-} market_backfill_task_arg_t;
-
-static void
-parse_backfill_body(csilk_ctx_t* c, market_backfill_task_arg_t* out)
-{
-    if (!out) {
-        return;
-    }
-    csilk_json_t* body = mf_bind_json(c);
-    if (!body) {
-        return;
-    }
-    const char* sd = csilk_json_get_string(body, "start_date");
-    const char* ed = csilk_json_get_string(body, "end_date");
-    int         days = (int)db_get_int(body, "days");
-    if (sd && sd[0]) {
-        snprintf(out->start_date, sizeof(out->start_date), "%.15s", sd);
-    }
-    if (ed && ed[0]) {
-        snprintf(out->end_date, sizeof(out->end_date), "%.15s", ed);
-    }
-    if (days > 0) {
-        out->days = days;
-    }
-    csilk_json_free(body);
-}
-
-static int
-market_backfill_all_task_fn(void*   pool,
-                            int64_t task_id,
-                            int64_t user_id,
-                            int64_t ledger_id,
-                            void*   arg,
-                            char**  out_result_json,
-                            char*   err_buf,
-                            size_t  err_cap)
-{
-    (void)ledger_id;
-    market_backfill_task_arg_t* targ = (market_backfill_task_arg_t*)arg;
-    mf_async_task_update_progress(pool, task_id, 10, "正在回补全部持仓历史净值与每日盈亏");
-
-    csilk_json_t*           data = NULL;
-    market_usecase_result_t res = {0};
-    int                     rc = market_usecase_backfill_all_history(pool,
-                                                 user_id,
-                                                 targ ? targ->start_date : NULL,
-                                                 targ ? targ->end_date : NULL,
-                                                 targ ? targ->days : 0,
-                                                 task_id,
-                                                 &data,
-                                                 &res);
-    if (rc == 0 && res.code == 0 && data) {
-        if (out_result_json) {
-            *out_result_json = csilk_json_serialize(data, NULL);
-        }
-        csilk_json_free(data);
-        return 0;
-    }
-    if (data) {
-        csilk_json_free(data);
-    }
-    snprintf(err_buf, err_cap, "%s", res.message[0] ? res.message : "回补历史净值失败");
-    return -1;
-}
-
-static int
-market_backfill_single_task_fn(void*   pool,
-                               int64_t task_id,
-                               int64_t user_id,
-                               int64_t ledger_id,
-                               void*   arg,
-                               char**  out_result_json,
-                               char*   err_buf,
-                               size_t  err_cap)
-{
-    (void)ledger_id;
-    market_backfill_task_arg_t* targ = (market_backfill_task_arg_t*)arg;
-    if (!targ || targ->asset_id <= 0) {
-        snprintf(err_buf, err_cap, "参数错误");
-        return -1;
-    }
-
-    mf_async_task_update_progress(pool, task_id, 20, "正在拉取历史净值并重算每日盈亏");
-
-    csilk_json_t*           data = NULL;
-    market_usecase_result_t res = {0};
-    int                     rc = market_usecase_backfill_asset_history(
-        pool, user_id, targ->asset_id, targ->start_date, targ->end_date, targ->days, false,
-        &data, &res);
-    if (rc == 0 && res.code == 0 && data) {
-        if (out_result_json) {
-            *out_result_json = csilk_json_serialize(data, NULL);
-        }
-        csilk_json_free(data);
-        return 0;
-    }
-    if (data) {
-        csilk_json_free(data);
-    }
-    snprintf(err_buf, err_cap, "%s", res.message[0] ? res.message : "回补资产历史净值失败");
-    return -1;
-}
-
-void
-api_market_backfill_all(csilk_ctx_t* c)
-{
-    int64_t user_id = ctx_user_id(c);
-    if (user_id <= 0) {
-        return;
-    }
-
-    market_backfill_task_arg_t* arg = calloc(1, sizeof(*arg));
-    if (!arg) {
-        respond_error(c, 500, "内存不足");
-        return;
-    }
-    parse_backfill_body(c, arg);
-
-    bool    deduplicated = false;
-    int64_t task_id = mf_async_task_submit(db_get_pool(),
-                                           user_id,
-                                           0,
-                                           "market_backfill_all",
-                                           "market:backfill:all",
-                                           "正在排队回补全部持仓历史净值",
-                                           market_backfill_all_task_fn,
-                                           arg,
-                                           free,
-                                           &deduplicated);
-    if (task_id <= 0) {
-        respond_error(c, 500, "提交异步历史回补任务失败");
-        return;
-    }
-
-    mf_async_task_respond_submitted(c, task_id, "market_backfill_all", deduplicated, NULL);
-}
-
-void
-api_market_backfill_single(csilk_ctx_t* c)
-{
-    int64_t user_id = ctx_user_id(c);
-    if (user_id <= 0) {
-        return;
-    }
-
-    const char* id_str = csilk_ctx_get_param(c, "asset_id");
-    int64_t     aid = parse_query_int_strict(id_str, -1);
-    if (aid <= 0) {
-        respond_bad_request(c, "缺少或无效的 asset_id");
-        return;
-    }
-
-    csilk_db_pool_t*        pool = db_get_pool();
-    market_usecase_result_t res = {0};
-    if (market_usecase_validate_backfill_asset(pool, user_id, aid, &res) != 0) {
-        if (res.code == 1003) {
-            respond_not_found(c);
-        } else {
-            respond_error(c, res.code ? res.code : 1002, res.message);
-        }
-        return;
-    }
-
-    market_backfill_task_arg_t* arg = calloc(1, sizeof(*arg));
-    if (!arg) {
-        respond_error(c, 500, "内存不足");
-        return;
-    }
-    arg->asset_id = aid;
-    parse_backfill_body(c, arg);
-
-    char dedupe_key[64];
-    snprintf(dedupe_key, sizeof(dedupe_key), "market:backfill:%lld", (long long)aid);
-
-    bool    deduplicated = false;
-    int64_t task_id = mf_async_task_submit(pool,
-                                           user_id,
-                                           0,
-                                           "market_backfill_single",
-                                           dedupe_key,
-                                           "正在排队回补资产历史净值",
-                                           market_backfill_single_task_fn,
-                                           arg,
-                                           free,
-                                           &deduplicated);
-    if (task_id <= 0) {
-        respond_error(c, 500, "提交异步历史回补任务失败");
-        return;
-    }
-
-    mf_async_task_respond_submitted(c, task_id, "market_backfill_single", deduplicated, NULL);
-}
-
 void
 api_market_get_settings(csilk_ctx_t* c)
 {
@@ -455,7 +258,7 @@ api_market_get_settings(csilk_ctx_t* c)
 void
 api_market_update_settings(csilk_ctx_t* c)
 {
-    if (!require_market_admin(c)) {
+    if (!market_controller_require_admin(c)) {
         return;
     }
 
@@ -487,7 +290,7 @@ api_market_update_settings(csilk_ctx_t* c)
 void
 api_market_test_proxy(csilk_ctx_t* c)
 {
-    if (!require_market_admin(c)) {
+    if (!market_controller_require_admin(c)) {
         return;
     }
 
@@ -502,143 +305,6 @@ api_market_test_proxy(csilk_ctx_t* c)
         csilk_json_free(body);
     }
     respond_ok(c, data);
-}
-
-void
-api_market_get_exchange_rates(csilk_ctx_t* c)
-{
-    csilk_json_t*           rates = NULL;
-    market_usecase_result_t res = {0};
-    market_usecase_get_exchange_rates(db_get_pool(), &rates, &res);
-    respond_ok(c, rates);
-}
-
-static int
-market_fx_sync_task_fn(void*   pool,
-                       int64_t task_id,
-                       int64_t user_id,
-                       int64_t ledger_id,
-                       void*   arg,
-                       char**  out_result_json,
-                       char*   err_buf,
-                       size_t  err_cap)
-{
-    (void)user_id;
-    (void)ledger_id;
-    (void)arg;
-    mf_async_task_update_progress(pool, task_id, 25, "正在同步全球法币汇率");
-
-    csilk_json_t*           rates = NULL;
-    market_usecase_result_t res = {0};
-    int                     rc = market_usecase_sync_exchange_rates(&rates, &res);
-    if (rc == 0 && res.code == 0) {
-        if (rates) {
-            if (out_result_json) {
-                *out_result_json = csilk_json_serialize(rates, NULL);
-            }
-            csilk_json_free(rates);
-        }
-        return 0;
-    }
-    if (rates) {
-        csilk_json_free(rates);
-    }
-
-    snprintf(err_buf, err_cap, "%s", res.message[0] ? res.message : "同步汇率失败");
-    return -1;
-}
-
-void
-api_market_sync_exchange_rates(csilk_ctx_t* c)
-{
-    int64_t user_id = ctx_user_id(c);
-    if (user_id <= 0) {
-        return;
-    }
-
-    bool    deduplicated = false;
-    int64_t task_id = mf_async_task_submit(db_get_pool(),
-                                           user_id,
-                                           0,
-                                           "market_fx_sync",
-                                           "market:fx:sync",
-                                           "正在排队同步实时汇率",
-                                           market_fx_sync_task_fn,
-                                           NULL,
-                                           NULL,
-                                           &deduplicated);
-    if (task_id <= 0) {
-        respond_error(c, 500, "提交异步汇率同步任务失败");
-        return;
-    }
-
-    mf_async_task_respond_submitted(c, task_id, "market_fx_sync", deduplicated, NULL);
-}
-
-void
-api_market_update_exchange_rate(csilk_ctx_t* c)
-{
-    if (!require_market_admin(c)) {
-        return;
-    }
-
-    csilk_json_t* body = mf_bind_json(c);
-    if (!body) {
-        respond_bad_request(c, "无效的 JSON 数据");
-        return;
-    }
-
-    char                       rate_buf[64] = {0};
-    update_exchange_rate_cmd_t cmd = {
-        .currency = csilk_json_get_string(body, "currency"),
-        .rate_str = db_get_decimal_str(body, "rate", rate_buf, sizeof(rate_buf)),
-    };
-
-    market_usecase_result_t res = {0};
-    int                     rc = market_usecase_update_exchange_rate(db_get_pool(), &cmd, &res);
-    csilk_json_free(body);
-
-    if (rc == 0 && res.code == 0) {
-        respond_ok_null(c);
-    } else {
-        respond_error(c, res.code ? res.code : 1002, res.message);
-    }
-}
-
-void
-api_market_get_fx_history(csilk_ctx_t* c)
-{
-    const char* currency = csilk_ctx_get_query(c, "currency");
-    const char* days_str = csilk_ctx_get_query(c, "days");
-    int64_t     days_val = 30;
-    if (days_str && days_str[0]) {
-        days_val = parse_query_int_strict(days_str, -1);
-        if (days_val <= 0 || days_val > 365) {
-            respond_bad_request(c, "Invalid days parameter (expected 1-365)");
-            return;
-        }
-    }
-    int days = (int)days_val;
-
-    csilk_json_t*           list = NULL;
-    market_usecase_result_t res = {0};
-    market_usecase_get_fx_history(currency, days, &list, &res);
-    respond_ok(c, list);
-}
-
-void
-api_market_get_indices(csilk_ctx_t* c)
-{
-    const char*             category = csilk_ctx_get_query(c, "category");
-    csilk_json_t*           data = NULL;
-    market_usecase_result_t res = {0};
-
-    int rc = market_usecase_get_indices(db_get_pool(), category, &data, &res);
-    if (rc == 0 && res.code == 0) {
-        respond_ok(c, data);
-    } else {
-        respond_error(c, res.code ? res.code : 500, res.message);
-    }
 }
 
 void

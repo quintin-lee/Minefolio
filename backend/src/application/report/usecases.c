@@ -6,6 +6,7 @@
  * 与 portfolio 域用例执行。controller 负责从 csilk_ctx_t 解析 user/ledger/query
  * 参数并填充 report_query_t，响应层封装 out_res->data_payload。
  */
+#include "common/pool_fwd.h"
 
 #include "application/report/usecases.h"
 #include "services/report_expense_service.h"
@@ -15,7 +16,7 @@
 /* ── 收支报表用例 ────────────────────────────────────────────────── */
 
 int
-report_usecase_expense_monthly(void* pool, const report_query_t* q, report_result_t* out_res)
+report_usecase_expense_monthly(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -25,7 +26,7 @@ report_usecase_expense_monthly(void* pool, const report_query_t* q, report_resul
 }
 
 int
-report_usecase_expense_trend(void* pool, const report_query_t* q, report_result_t* out_res)
+report_usecase_expense_trend(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -35,7 +36,7 @@ report_usecase_expense_trend(void* pool, const report_query_t* q, report_result_
 }
 
 int
-report_usecase_expense_yearly(void* pool, const report_query_t* q, report_result_t* out_res)
+report_usecase_expense_yearly(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -45,7 +46,7 @@ report_usecase_expense_yearly(void* pool, const report_query_t* q, report_result
 }
 
 int
-report_usecase_expense_category(void* pool, const report_query_t* q, report_result_t* out_res)
+report_usecase_expense_category(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -55,7 +56,7 @@ report_usecase_expense_category(void* pool, const report_query_t* q, report_resu
 }
 
 int
-report_usecase_expense_tag(void* pool, const report_query_t* q, report_result_t* out_res)
+report_usecase_expense_tag(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -67,7 +68,7 @@ report_usecase_expense_tag(void* pool, const report_query_t* q, report_result_t*
 /* ── 资产报表用例 ──────────────────────────────────────────────── */
 
 int
-report_usecase_asset_trend(void* pool, const report_query_t* q, report_result_t* out_res)
+report_usecase_asset_trend(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -77,7 +78,7 @@ report_usecase_asset_trend(void* pool, const report_query_t* q, report_result_t*
 }
 
 int
-report_usecase_asset_breakdown(void* pool, const report_query_t* q, report_result_t* out_res)
+report_usecase_asset_breakdown(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -87,7 +88,7 @@ report_usecase_asset_breakdown(void* pool, const report_query_t* q, report_resul
 }
 
 int
-report_usecase_asset_summary(void* pool, const report_query_t* q, report_result_t* out_res)
+report_usecase_asset_summary(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -97,7 +98,7 @@ report_usecase_asset_summary(void* pool, const report_query_t* q, report_result_
 }
 
 int
-report_usecase_multi_currency_summary(void* pool, const report_query_t* q, report_result_t* out_res)
+report_usecase_multi_currency_summary(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -107,7 +108,7 @@ report_usecase_multi_currency_summary(void* pool, const report_query_t* q, repor
 }
 
 int
-report_usecase_fx_pnl(void* pool, const report_query_t* q, report_result_t* out_res)
+report_usecase_fx_pnl(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -117,7 +118,7 @@ report_usecase_fx_pnl(void* pool, const report_query_t* q, report_result_t* out_
 }
 
 int
-report_usecase_position_overview(void* pool, const report_query_t* q, report_result_t* out_res)
+report_usecase_position_overview(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!out_res) {
         return -1;

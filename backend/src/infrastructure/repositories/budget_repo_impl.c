@@ -12,7 +12,7 @@ fmt_i64(int64_t v, char out[static 32])
 }
 
 csilk_json_t*
-mf_budget_repo_list(void* pool, int64_t user_id, int64_t ledger_id)
+mf_budget_repo_list(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     if (!pool || user_id <= 0) {
         return csilk_json_array();
@@ -25,7 +25,7 @@ mf_budget_repo_list(void* pool, int64_t user_id, int64_t ledger_id)
     fmt_i64(ledger_id, lid_s);
 
     csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "SELECT b.id, b.user_id, b.ledger_id, b.category_id, "
         "CAST(b.monthly_limit AS TEXT) AS monthly_limit, "
         "CAST(b.alert_threshold_pct AS TEXT) AS alert_threshold_pct, "
@@ -41,7 +41,7 @@ mf_budget_repo_list(void* pool, int64_t user_id, int64_t ledger_id)
 }
 
 csilk_json_t*
-mf_budget_repo_get(void* pool, int64_t user_id, int64_t ledger_id, int64_t category_id)
+mf_budget_repo_get(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t category_id)
 {
     if (!pool || user_id <= 0 || category_id < 0) {
         return NULL;
@@ -55,7 +55,7 @@ mf_budget_repo_get(void* pool, int64_t user_id, int64_t ledger_id, int64_t categ
     fmt_i64(category_id, cid_s);
 
     csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "SELECT b.id, b.user_id, b.ledger_id, b.category_id, "
         "CAST(b.monthly_limit AS TEXT) AS monthly_limit, "
         "CAST(b.alert_threshold_pct AS TEXT) AS alert_threshold_pct, "
@@ -78,7 +78,7 @@ mf_budget_repo_get(void* pool, int64_t user_id, int64_t ledger_id, int64_t categ
 }
 
 csilk_json_t*
-mf_budget_repo_get_by_id(void* pool, int64_t user_id, int64_t id)
+mf_budget_repo_get_by_id(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {
     if (!pool || user_id <= 0 || id <= 0) {
         return NULL;
@@ -88,7 +88,7 @@ mf_budget_repo_get_by_id(void* pool, int64_t user_id, int64_t id)
     fmt_i64(id, id_s);
 
     csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "SELECT b.id, b.user_id, b.ledger_id, b.category_id, "
         "CAST(b.monthly_limit AS TEXT) AS monthly_limit, "
         "CAST(b.alert_threshold_pct AS TEXT) AS alert_threshold_pct, "
@@ -111,7 +111,7 @@ mf_budget_repo_get_by_id(void* pool, int64_t user_id, int64_t id)
 }
 
 int
-mf_budget_repo_upsert_str(void*       pool,
+mf_budget_repo_upsert_str(csilk_db_pool_t*       pool,
                           int64_t     user_id,
                           int64_t     ledger_id,
                           int64_t     category_id,
@@ -146,7 +146,7 @@ mf_budget_repo_upsert_str(void*       pool,
     }
     const char* eff_note = note ? note : "";
 
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db = pool;
     char             uid_s[32], lid_s[32], cid_s[32];
     fmt_i64(user_id, uid_s);
     fmt_i64(ledger_id, lid_s);
@@ -213,7 +213,7 @@ mf_budget_repo_upsert_str(void*       pool,
 }
 
 int
-mf_budget_repo_upsert(void*       pool,
+mf_budget_repo_upsert(csilk_db_pool_t*       pool,
                       int64_t     user_id,
                       int64_t     ledger_id,
                       int64_t     category_id,
@@ -248,7 +248,7 @@ mf_budget_repo_upsert(void*       pool,
 }
 
 int
-mf_budget_repo_delete_by_id(void* pool, int64_t user_id, int64_t id)
+mf_budget_repo_delete_by_id(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {
     if (!pool || user_id <= 0 || id <= 0) {
         return -1;
@@ -257,7 +257,7 @@ mf_budget_repo_delete_by_id(void* pool, int64_t user_id, int64_t id)
     fmt_i64(user_id, uid_s);
     fmt_i64(id, id_s);
     csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "DELETE FROM budgets WHERE id = ? AND user_id = ? RETURNING id",
         (const char*[]){id_s, uid_s, NULL});
     if (!res) {
@@ -270,7 +270,7 @@ mf_budget_repo_delete_by_id(void* pool, int64_t user_id, int64_t id)
 
 int
 mf_budget_repo_delete(
-    void* pool, int64_t user_id, int64_t ledger_id, int64_t category_id, int64_t* out_deleted_id)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t category_id, int64_t* out_deleted_id)
 {
     if (!pool || user_id <= 0 || category_id < 0) {
         return -1;
@@ -283,7 +283,7 @@ mf_budget_repo_delete(
     fmt_i64(ledger_id, lid_s);
     fmt_i64(category_id, cid_s);
     csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "DELETE FROM budgets WHERE user_id = ? AND ledger_id = ? AND category_id = ? RETURNING id",
         (const char*[]){uid_s, lid_s, cid_s, NULL});
     if (!res) {

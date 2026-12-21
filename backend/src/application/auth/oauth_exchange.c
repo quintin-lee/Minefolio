@@ -191,7 +191,7 @@ mf_auth_oauth_exchange_github(const char* code,
         return -1;
     }
 
-    int64_t     gh_id = (int64_t)csilk_json_get_number(u_resp, "id");
+    int64_t     gh_id = csilk_json_as_int64(csilk_json_get(u_resp, "id"), 0);
     const char* gh_login = csilk_json_get_string(u_resp, "login");
     if (gh_id <= 0) {
         csilk_json_free(u_resp);

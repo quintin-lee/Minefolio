@@ -54,7 +54,7 @@ extract_query_param(const char* url, const char* key, char* out, size_t cap)
 }
 
 static void
-issue_provider_params(void*       pool,
+issue_provider_params(csilk_db_pool_t*       pool,
                       const char* provider_id,
                       char*       out_state,
                       size_t      state_cap,
@@ -125,7 +125,7 @@ make_signed_jwt(EVP_PKEY* pkey,
 }
 
 static void
-test_oidc_id_token_and_provider_gating(void* pool)
+test_oidc_id_token_and_provider_gating(csilk_db_pool_t* pool)
 {
     /* Generate test RSA keypair & JWKS */
     EVP_PKEY* pkey = EVP_RSA_gen(2048);
@@ -349,7 +349,7 @@ mock_oidc_server_thread(void* arg)
 }
 
 static void
-test_oidc_pkce_and_nonce_e2e(void* pool)
+test_oidc_pkce_and_nonce_e2e(csilk_db_pool_t* pool)
 {
     signal(SIGPIPE, SIG_IGN);
     EVP_PKEY* pkey = EVP_RSA_gen(2048);

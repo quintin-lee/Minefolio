@@ -1,3 +1,4 @@
+#include "common/db_params.h"
 #include "core/ledger/ledger_internal.h"
 #include "common/balance.h"
 #include "common/tx_types.h"
@@ -40,15 +41,13 @@ ledger_reverse_position_fallback(csilk_db_pool_t* pool,
         return 0;
     }
 
-    char aid_str[32], uid_str[32];
-    snprintf(aid_str, sizeof(aid_str), "%lld", (long long)asset_id);
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)pos_owner_id);
-    csilk_json_t* pos = csilk_db_query_param_json(
+    csilk_json_t* pos = csilk_db_query_param_json_typed(
         pool,
         "SELECT a.quantity, a.cost_basis, a.net_value, a.current_value, a.currency, a.cost_method, "
         "c.asset_type FROM assets a JOIN categories c ON a.category_id=c.id WHERE a.id=? AND "
         "a.user_id=?",
-        (const char*[]){aid_str, uid_str, NULL});
+        (const csilk_db_param_t[]){
+            db_param_i64(asset_id), db_param_i64(pos_owner_id), csilk_db_params_end()});
     if (!pos || csilk_json_array_size(pos) == 0) {
         if (pos) {
             csilk_json_free(pos);
@@ -174,8 +173,13 @@ ledger_reverse_position_fallback(csilk_db_pool_t* pool,
     money_to_string(new_cost, nc, sizeof(nc));
     price_to_string_fixed(new_net, 8, nv, sizeof(nv));
 
-    const char*   p[] = {nq, nc, nv, aid_str, uid_str, NULL};
-    csilk_json_t* upd_res = csilk_db_query_param_json(
+    const csilk_db_param_t p[] = {db_param_text(nq),
+                                  db_param_text(nc),
+                                  db_param_text(nv),
+                                  db_param_i64(asset_id),
+                                  db_param_i64(pos_owner_id),
+                                  csilk_db_params_end()};
+    csilk_json_t*          upd_res = csilk_db_query_param_json_typed(
         pool,
         "UPDATE assets SET quantity=?, cost_basis=?, net_value=? WHERE id=? AND user_id=?",
         p);
@@ -332,14 +336,14 @@ ledger_reverse_tx(csilk_db_pool_t* pool, int64_t user_id, int64_t tx_id)
         money_t          ldelta =
             money_neg(ledger_internal_compute_linked_delta(ltype, type, amount, price, qty));
         if (!money_is_zero(ldelta) && balance_apply_delta_m_fx_at_dec(pool,
-                                                                       linked_asset_id,
-                                                                       user_id,
-                                                                       ldelta,
-                                                                       fx_rate,
-                                                                       rev_date,
-                                                                       "transaction_linked_reversal",
-                                                                       tx_id,
-                                                                       "rollback") != 0) {
+                                                                      linked_asset_id,
+                                                                      user_id,
+                                                                      ldelta,
+                                                                      fx_rate,
+                                                                      rev_date,
+                                                                      "transaction_linked_reversal",
+                                                                      tx_id,
+                                                                      "rollback") != 0) {
             goto fail_rollback;
         }
     }

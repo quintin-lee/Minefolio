@@ -1,4 +1,5 @@
 #pragma once
+#include "common/db_params.h"
 
 static void
 derive_tx_directions(const ledger_tx_t* tx,
@@ -149,32 +150,29 @@ upsert_parent_tx_row(csilk_db_pool_t* pool,
         return 0;
     }
 
-    char id_str[32];
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)tx->id);
+    const csilk_db_param_t upd_params[] = {db_param_text(ast_str),
+                                           db_param_text(tx_type_str),
+                                           db_param_text(dir),
+                                           db_param_text(ldir),
+                                           db_param_text(amt_buf),
+                                           db_param_text(price_buf),
+                                           db_param_text(qty_buf),
+                                           db_param_text(fee_buf),
+                                           db_param_text(cur_str),
+                                           db_param_text(fx_buf),
+                                           db_param_text(effective_date),
+                                           db_param_text(tx->note ? tx->note : ""),
+                                           db_param_text(cat_str),
+                                           db_param_text(src_type),
+                                           db_param_text(last_str),
+                                           db_param_text(opening_str),
+                                           db_param_i64(tx->id),
+                                           db_param_text(uid_str),
+                                           db_param_text(uid_str),
+                                           db_param_text(uid_str),
+                                           csilk_db_params_end()};
 
-    const char* upd_params[] = {ast_str,
-                                tx_type_str,
-                                dir,
-                                ldir,
-                                amt_buf,
-                                price_buf,
-                                qty_buf,
-                                fee_buf,
-                                cur_str,
-                                fx_buf,
-                                effective_date,
-                                tx->note ? tx->note : "",
-                                cat_str,
-                                src_type,
-                                last_str,
-                                opening_str,
-                                id_str,
-                                uid_str,
-                                uid_str,
-                                uid_str,
-                                NULL};
-
-    csilk_json_t* upd_res = csilk_db_query_param_json(
+    csilk_json_t* upd_res = csilk_db_query_param_json_typed(
         pool,
         "UPDATE transactions SET "
         "asset_id=?, transaction_type=?, direction=?, linked_direction=NULLIF(?, ''), "
@@ -233,40 +231,37 @@ insert_and_apply_fee_child(csilk_db_pool_t*   pool,
                            decimal_t          fx_rate_to_cny)
 {
     int64_t fee_target_asset = (tx->linked_asset_id > 0) ? tx->linked_asset_id : tx->asset_id;
-    char    tx_id_str[32], fee_target_str[32];
-    snprintf(tx_id_str, sizeof(tx_id_str), "%lld", (long long)tx->id);
-    snprintf(fee_target_str, sizeof(fee_target_str), "%lld", (long long)fee_target_asset);
 
-    const char*   fee_note = (tx->note && tx->note[0]) ? tx->note : "fee";
-    const char*   fee_params[] = {uid_str,
-                                  ast_str,
-                                  fee_target_str,
-                                  cat_str,
-                                  "expense",
-                                  "fee",
-                                  "out",
-                                  fee_buf,
-                                  "0.00000000",
-                                  "0.00000000",
-                                  "0.00000000",
-                                  cur_str,
-                                  fx_buf,
-                                  effective_date,
-                                  fee_note,
-                                  tx_id_str,
-                                  lid_str,
-                                  NULL};
-    csilk_json_t* fee_res = csilk_db_query_param_json(
+    const char*            fee_note = (tx->note && tx->note[0]) ? tx->note : "fee";
+    const csilk_db_param_t fee_params[] = {db_param_text(uid_str),
+                                           db_param_text(ast_str),
+                                           db_param_i64(fee_target_asset),
+                                           db_param_text(cat_str),
+                                           db_param_text("expense"),
+                                           db_param_text("fee"),
+                                           db_param_text("out"),
+                                           db_param_text(fee_buf),
+                                           db_param_text("0.00000000"),
+                                           db_param_text("0.00000000"),
+                                           db_param_text("0.00000000"),
+                                           db_param_text(cur_str),
+                                           db_param_text(fx_buf),
+                                           db_param_text(effective_date),
+                                           db_param_text(fee_note),
+                                           db_param_i64(tx->id),
+                                           db_param_text(lid_str),
+                                           csilk_db_params_end()};
+    csilk_json_t*          fee_res = csilk_db_query_param_json_typed(
         pool,
         "INSERT INTO transactions (user_id, asset_id, linked_asset_id, category_id, "
-        "source_type, transaction_type, direction, linked_direction, "
-        "amount, price_per_unit, quantity, fee, currency, fx_rate_to_cny, "
-        "transaction_date, note, parent_tx_id, ledger_id) "
-        "VALUES (?, ?, NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), NULLIF(CAST(NULLIF(?, '') AS "
-        "BIGINT), 0), ?, ?, "
-        "?, NULL, ?, ?, ?, ?, ?, ?, ?, "
-        "?, ?, "
-        "NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0))",
+                 "source_type, transaction_type, direction, linked_direction, "
+                 "amount, price_per_unit, quantity, fee, currency, fx_rate_to_cny, "
+                 "transaction_date, note, parent_tx_id, ledger_id) "
+                 "VALUES (?, ?, NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), NULLIF(CAST(NULLIF(?, '') AS "
+                 "BIGINT), 0), ?, ?, "
+                 "?, NULL, ?, ?, ?, ?, ?, ?, ?, "
+                 "?, ?, "
+                 "NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0))",
         fee_params);
     if (!fee_res) {
         CSILK_LOG_E("insert_and_apply_fee_child: failed to insert child fee row for tx_id=%lld",

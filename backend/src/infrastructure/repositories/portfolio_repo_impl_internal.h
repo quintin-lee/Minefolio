@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 static void
 append_asset_scope(mf_sql_builder_t* qb, int64_t user_id, int64_t ledger_id)
@@ -31,7 +32,7 @@ append_tx_scope(mf_sql_builder_t* qb, int64_t user_id, int64_t ledger_id)
 }
 
 int
-mf_portfolio_repo_get_holdings(void*               db_pool,
+mf_portfolio_repo_get_holdings(csilk_db_pool_t*               db_pool,
                                int64_t             user_id,
                                int64_t             ledger_id,
                                mf_holding_item_t** out_items,
@@ -64,7 +65,7 @@ mf_portfolio_repo_get_holdings(void*               db_pool,
     }
 
     csilk_json_t* hold_rows =
-        csilk_db_query_param_json((csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
+        csilk_db_query_param_json(db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!hold_rows) {
         return -1;
     }
@@ -125,7 +126,7 @@ mf_portfolio_repo_free_holdings(mf_holding_item_t* items, size_t count)
 }
 
 int
-mf_portfolio_repo_get_trade_events(void*                        db_pool,
+mf_portfolio_repo_get_trade_events(csilk_db_pool_t*                        db_pool,
                                    int64_t                      user_id,
                                    int64_t                      ledger_id,
                                    mf_portfolio_trade_event_t** out_events,
@@ -162,7 +163,7 @@ mf_portfolio_repo_get_trade_events(void*                        db_pool,
     }
 
     csilk_json_t* tx_rows =
-        csilk_db_query_param_json((csilk_db_pool_t*)db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
+        csilk_db_query_param_json(db_pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!tx_rows) {
         return -1;
     }

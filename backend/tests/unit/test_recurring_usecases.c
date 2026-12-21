@@ -41,7 +41,7 @@ query_asset_value(csilk_db_pool_t* pool, int64_t asset_id)
 }
 
 static void
-test_preview_and_create_validation(void* pool)
+test_preview_and_create_validation(csilk_db_pool_t* pool)
 {
     preview_amortization_cmd_t pcmd = {
         .principal_str = "120000.00",

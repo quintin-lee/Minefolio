@@ -139,7 +139,8 @@ asset_list_filtered_since(csilk_db_pool_t* pool,
         mf_sql_clause_append(&where, " AND a.account_id=?");
         mf_sql_clause_bind_i64(&where, account_id);
     }
-    mf_sync_append_updated_since_clause(&where, "COALESCE(a.updated_at, a.created_at)", updated_since);
+    mf_sync_append_updated_since_clause(
+        &where, "COALESCE(a.updated_at, a.created_at)", updated_since);
     if (!mf_sql_clause_ok(&where)) {
         return NULL;
     }
@@ -258,17 +259,22 @@ asset_list(csilk_db_pool_t* pool,
            int64_t          account_id,
            int64_t*         total)
 {
-    return asset_list_filtered(
-        pool, user_id, caller_user_id, ledger_id, page, page_size, category_id, NULL, account_id, total);
+    return asset_list_filtered(pool,
+                               user_id,
+                               caller_user_id,
+                               ledger_id,
+                               page,
+                               page_size,
+                               category_id,
+                               NULL,
+                               account_id,
+                               total);
 }
 
 csilk_json_t*
 asset_get_raw(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {
-    char uid[32], idstr[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(idstr, sizeof(idstr), "%lld", (long long)id);
-    return csilk_db_query_param_json(
+    return csilk_db_query_param_json_typed(
         pool,
         "SELECT "
         "a.id,a.ledger_id,a.category_id,a.name,a.account_no,a.symbol,a.quote_source,CAST(a.last_"
@@ -284,21 +290,24 @@ asset_get_raw(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
         "LEFT JOIN accounts ac ON a.account_id=ac.id WHERE a.id=? AND ("
         "(a.user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id=a.ledger_id)) OR "
         "EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id=a.ledger_id AND _l.owner_id=?) OR "
-        "EXISTS (SELECT 1 FROM ledger_members _lm WHERE _lm.ledger_id=a.ledger_id AND _lm.user_id=?))",
-        (const char*[]){idstr, uid, uid, uid, NULL});
+        "EXISTS (SELECT 1 FROM ledger_members _lm WHERE _lm.ledger_id=a.ledger_id AND "
+        "_lm.user_id=?))",
+        (const csilk_db_param_t[]){db_param_i64(id),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
+                                   csilk_db_params_end()});
 }
 
 csilk_json_t*
 asset_get(csilk_db_pool_t* pool, int64_t user_id, int64_t caller_user_id, int64_t id)
 {
-    char uid[32], caller_uid[32], idstr[32];
+    char uid[32], caller_uid[32];
     snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
     snprintf(caller_uid, sizeof(caller_uid), "%lld", (long long)caller_user_id);
-    snprintf(idstr, sizeof(idstr), "%lld", (long long)id);
-
     const char* ruid = (caller_user_id > 0) ? caller_uid : uid;
 
-    csilk_json_t* rows = csilk_db_query_param_json(
+    csilk_json_t* rows = csilk_db_query_param_json_typed(
         pool,
         "SELECT "
         "a.id,a.ledger_id,a.category_id,a.name,a.account_no,a.symbol,a.quote_source,CAST(a.last_"
@@ -313,11 +322,23 @@ asset_get(csilk_db_pool_t* pool, int64_t user_id, int64_t caller_user_id, int64_
                  "LEFT JOIN categories c ON a.category_id=c.id "
                  "LEFT JOIN accounts ac ON a.account_id=ac.id "
                  "WHERE a.id=? AND ( "
-                 "  (a.user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id=a.ledger_id)) OR "
+                 "  (a.user_id=? AND NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE "
+                 "_l0.id=a.ledger_id)) OR "
                  "  EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id=a.ledger_id AND _l.owner_id=?) OR "
-                 "  EXISTS (SELECT 1 FROM ledger_members lm WHERE lm.ledger_id=a.ledger_id AND lm.user_id=?) "
+                 "  EXISTS (SELECT 1 FROM ledger_members lm WHERE lm.ledger_id=a.ledger_id AND "
+                 "lm.user_id=?) "
                  ") AND " MF_RBAC_ASSET_VISIBLE_SQL("a"),
-        (const char*[]){ruid, ruid, ruid, ruid, idstr, uid, ruid, ruid, ruid, ruid, NULL});
+        (const csilk_db_param_t[]){db_param_text(ruid),
+                                   db_param_text(ruid),
+                                   db_param_text(ruid),
+                                   db_param_text(ruid),
+                                   db_param_i64(id),
+                                   db_param_text(uid),
+                                   db_param_text(ruid),
+                                   db_param_text(ruid),
+                                   db_param_text(ruid),
+                                   db_param_text(ruid),
+                                   csilk_db_params_end()});
     return rows ? format_asset_rows(rows, true) : NULL;
 }
 
@@ -403,12 +424,12 @@ asset_insert_str_key(csilk_db_pool_t* pool,
     decimal_t val_dec = decimal_zero();
     if (id > 0 && decimal_from_string(val, &val_dec) == DECIMAL_OK && !decimal_is_zero(val_dec)) {
         const csilk_db_param_t log_params[] = {
-            {.kind = CSILK_DB_PARAM_INT64, .int64_val = id},
-            {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
-            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = val},
-            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = val},
-            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = "init"},
-            {.kind = CSILK_DB_PARAM_INT64, .int64_val = 0},
+            {.kind = CSILK_DB_PARAM_INT64, .int64_val = id              },
+            {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id         },
+            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = val              },
+            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = val              },
+            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = "init"           },
+            {.kind = CSILK_DB_PARAM_INT64, .int64_val = 0               },
             {.kind = CSILK_DB_PARAM_TEXT,  .text_val = "Initial balance"},
             csilk_db_params_end(),
         };
@@ -480,7 +501,7 @@ asset_update_basic_str(csilk_db_pool_t* pool,
     currency_t             cur_t = currency_from_str(eff_cur_s);
     money_t                prev_val_m = money_zero(cur_t);
     const csilk_db_param_t prev_params[] = {
-        {.kind = CSILK_DB_PARAM_INT64, .int64_val = id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = id     },
         {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
         {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
         {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
@@ -509,25 +530,25 @@ asset_update_basic_str(csilk_db_pool_t* pool,
     money_to_string(new_val_m, val, sizeof(val));
 
     const csilk_db_param_t upd_params[] = {
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = name ? name : ""},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = account_no ? account_no : ""},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = val},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = currency ? currency : "CNY"},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = note ? note : ""},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = symbol ? symbol : ""},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = name ? name : ""                },
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = account_no ? account_no : ""    },
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = val                             },
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = currency ? currency : "CNY"     },
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = note ? note : ""                },
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = symbol ? symbol : ""            },
         {.kind = CSILK_DB_PARAM_TEXT,  .text_val = quote_source ? quote_source : ""},
-        {.kind = CSILK_DB_PARAM_INT64, .int64_val = id},
-        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
-        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
-        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = id                             },
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id                        },
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id                        },
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id                        },
         csilk_db_params_end(),
     };
     csilk_json_t* res = csilk_db_query_param_json_typed(
         pool,
         "UPDATE assets SET "
         "name=?,account_no=?,current_value=?,currency=?,note=?,symbol=?,"
-        "quote_source=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND "
-        MF_LEDGER_ENTITY_WRITE_SQL("assets") " RETURNING id",
+        "quote_source=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND " MF_LEDGER_ENTITY_WRITE_SQL(
+            "assets") " RETURNING id",
         upd_params);
     int ok = res ? csilk_json_array_size(res) > 0 : 0;
     if (res) {
@@ -540,12 +561,12 @@ asset_update_basic_str(csilk_db_pool_t* pool,
         char delta_str[64];
         money_to_string(delta_m, delta_str, sizeof(delta_str));
         const csilk_db_param_t adj_params[] = {
-            {.kind = CSILK_DB_PARAM_INT64, .int64_val = id},
-            {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
-            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = delta_str},
-            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = val},
-            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = "adjustment"},
-            {.kind = CSILK_DB_PARAM_INT64, .int64_val = 0},
+            {.kind = CSILK_DB_PARAM_INT64, .int64_val = id                },
+            {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id           },
+            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = delta_str          },
+            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = val                },
+            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = "adjustment"       },
+            {.kind = CSILK_DB_PARAM_INT64, .int64_val = 0                 },
             {.kind = CSILK_DB_PARAM_TEXT,  .text_val = "Manual adjustment"},
             csilk_db_params_end(),
         };
@@ -621,16 +642,18 @@ asset_update_cost_method(csilk_db_pool_t* pool,
                          int64_t          id,
                          const char*      cost_method)
 {
-    char uid[32], idstr[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(idstr, sizeof(idstr), "%lld", (long long)id);
     const char* method = (cost_method && cost_method[0]) ? cost_method : "weighted_average";
 
-    csilk_json_t* res =
-        csilk_db_query_param_json(pool,
-                                  "UPDATE assets SET cost_method=?, updated_at=CURRENT_TIMESTAMP "
-                                  "WHERE id=? AND " MF_LEDGER_ENTITY_WRITE_SQL("assets") " RETURNING id",
-                                  (const char*[]){method, idstr, uid, uid, uid, NULL});
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
+        "UPDATE assets SET cost_method=?, updated_at=CURRENT_TIMESTAMP "
+        "WHERE id=? AND " MF_LEDGER_ENTITY_WRITE_SQL("assets") " RETURNING id",
+        (const csilk_db_param_t[]){db_param_text(method),
+                                   db_param_i64(id),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
+                                   csilk_db_params_end()});
     int ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
@@ -644,14 +667,11 @@ asset_update_market_quote(csilk_db_pool_t* pool,
                           int64_t          asset_id,
                           double           new_net_value)
 {
-    char val[64], aid[32], uid[32];
+    char val[64];
     snprintf(val, sizeof(val), "%.8f", new_net_value);
-    snprintf(aid, sizeof(aid), "%lld", (long long)asset_id);
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-
     csilk_json_t* res = NULL;
     if (user_id > 0) {
-        res = csilk_db_query_param_json(
+        res = csilk_db_query_param_json_typed(
             pool,
             "UPDATE assets SET "
             "net_value = ?, "
@@ -660,9 +680,13 @@ asset_update_market_quote(csilk_db_pool_t* pool,
             "last_sync_at = CURRENT_TIMESTAMP, "
             "updated_at = CURRENT_TIMESTAMP "
             "WHERE id = ? AND user_id = ? RETURNING id",
-            (const char*[]){val, val, aid, uid, NULL});
+            (const csilk_db_param_t[]){db_param_text(val),
+                                       db_param_text(val),
+                                       db_param_i64(asset_id),
+                                       db_param_i64(user_id),
+                                       csilk_db_params_end()});
     } else {
-        res = csilk_db_query_param_json(
+        res = csilk_db_query_param_json_typed(
             pool,
             "UPDATE assets SET "
             "net_value = ?, "
@@ -671,7 +695,10 @@ asset_update_market_quote(csilk_db_pool_t* pool,
             "last_sync_at = CURRENT_TIMESTAMP, "
             "updated_at = CURRENT_TIMESTAMP "
             "WHERE id = ? RETURNING id",
-            (const char*[]){val, val, aid, NULL});
+            (const csilk_db_param_t[]){db_param_text(val),
+                                       db_param_text(val),
+                                       db_param_i64(asset_id),
+                                       csilk_db_params_end()});
     }
     int updated = res ? (int)csilk_json_array_size(res) : 0;
     if (res) {
@@ -683,17 +710,15 @@ asset_update_market_quote(csilk_db_pool_t* pool,
 csilk_json_t*
 asset_list_for_sync(csilk_db_pool_t* pool, int64_t user_id)
 {
-    char uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
     if (user_id > 0) {
-        return csilk_db_query_param_json(
+        return csilk_db_query_param_json_typed(
             pool,
             "SELECT id, user_id, category_id, name, symbol, quote_source, "
             "COALESCE(CAST(net_value AS TEXT), '0') as net_value, "
             "COALESCE(CAST(quantity AS TEXT), '0') as quantity, "
             "currency, cost_method "
             "FROM assets WHERE user_id=? AND symbol IS NOT NULL AND symbol != ''",
-            (const char*[]){uid, NULL});
+            (const csilk_db_param_t[]){db_param_i64(user_id), csilk_db_params_end()});
     } else {
         return csilk_db_query_json(pool,
                                    "SELECT id, user_id, category_id, name, symbol, quote_source, "
@@ -710,9 +735,7 @@ asset_list_for_backfill(csilk_db_pool_t* pool, int64_t user_id)
     if (!pool || user_id <= 0) {
         return NULL;
     }
-    char uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    return csilk_db_query_param_json(
+    return csilk_db_query_param_json_typed(
         pool,
         "SELECT a.id, a.user_id, a.category_id, a.name, a.symbol, a.quote_source, "
         "COALESCE(CAST(a.net_value AS TEXT), '0') as net_value, "
@@ -724,5 +747,5 @@ asset_list_for_backfill(csilk_db_pool_t* pool, int64_t user_id)
         "AND ((a.symbol IS NOT NULL AND a.symbol != '') "
         "OR c.asset_type IN ('stock', 'fund', 'bond', 'crypto')) "
         "ORDER BY a.id ASC",
-        (const char*[]){uid, NULL});
+        (const csilk_db_param_t[]){db_param_i64(user_id), csilk_db_params_end()});
 }

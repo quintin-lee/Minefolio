@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 #include "common/ai_config.h"
 #include "csilk/csilk.h"
@@ -12,7 +13,7 @@ extern "C" {
  * @brief 初始化 AI 配置提供者（应用启动时调用一次）
  * @param pool 数据库连接池指针（可为 NULL，NULL 时回退读取本地配置文件）
  */
-void ai_config_provider_init(void* pool);
+void ai_config_provider_init(csilk_db_pool_t* pool);
 
 /**
  * @brief 关闭 AI 配置提供者并摘除写者持有的快照引用
@@ -25,7 +26,7 @@ void ai_config_provider_shutdown(void);
  * @param pool 数据库连接池指针
  * @return 0 成功，非 0 失败
  */
-int ai_config_provider_reload(void* pool);
+int ai_config_provider_reload(csilk_db_pool_t* pool);
 
 /**
  * @brief 读者获取当前配置快照引用（引用计数原子 +1）

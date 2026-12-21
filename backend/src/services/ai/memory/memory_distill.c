@@ -277,7 +277,7 @@ ai_memory_distill_pool_shutdown(void)
 }
 
 void
-ai_memory_distill_flush_pending(void* pool)
+ai_memory_distill_flush_pending(csilk_db_pool_t* pool)
 {
     if (!pool) {
         return;
@@ -302,7 +302,7 @@ ai_memory_distill_flush_pending(void* pool)
 }
 
 int
-ai_memory_distill_enqueue_session(void* pool, int64_t user_id, int64_t session_id, int64_t ledger_id)
+ai_memory_distill_enqueue_session(csilk_db_pool_t* pool, int64_t user_id, int64_t session_id, int64_t ledger_id)
 {
     if (!pool || user_id <= 0 || session_id <= 0) {
         return -1;
@@ -367,7 +367,7 @@ ai_memory_distill_enqueue_session(void* pool, int64_t user_id, int64_t session_i
                                                                                 : "gpt-4o-mini"));
     ai_config_release(cfg);
 
-    csilk_json_t* msgs = mf_ai_message_recent((csilk_db_pool_t*)pool, session_id, 20);
+    csilk_json_t* msgs = mf_ai_message_recent(pool, session_id, 20);
     if (!msgs || csilk_json_array_size(msgs) < 2) {
         if (msgs) {
             csilk_json_free(msgs);
@@ -533,7 +533,7 @@ find_throttle_slot_locked(int64_t session_id,
 }
 
 void
-ai_memory_distill_maybe_trigger(void* pool, int64_t user_id, int64_t session_id, int64_t ledger_id)
+ai_memory_distill_maybe_trigger(csilk_db_pool_t* pool, int64_t user_id, int64_t session_id, int64_t ledger_id)
 {
     if (!pool || user_id <= 0 || session_id <= 0) {
         return;
@@ -546,7 +546,7 @@ ai_memory_distill_maybe_trigger(void* pool, int64_t user_id, int64_t session_id,
     }
 
     int64_t       total_msgs = 0;
-    csilk_json_t* first_page = mf_ai_message_list((csilk_db_pool_t*)pool, session_id, 1, 1, &total_msgs);
+    csilk_json_t* first_page = mf_ai_message_list(pool, session_id, 1, 1, &total_msgs);
     if (first_page) {
         csilk_json_free(first_page);
     }
@@ -568,7 +568,7 @@ ai_memory_distill_maybe_trigger(void* pool, int64_t user_id, int64_t session_id,
     }
     pthread_mutex_unlock(&s_throttle_lock);
 
-    csilk_json_t* recent = mf_ai_message_recent((csilk_db_pool_t*)pool, session_id, 6);
+    csilk_json_t* recent = mf_ai_message_recent(pool, session_id, 6);
     bool          signal = has_memory_signal_in_recent(recent);
     if (recent) {
         csilk_json_free(recent);

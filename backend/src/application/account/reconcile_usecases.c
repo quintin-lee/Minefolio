@@ -233,7 +233,7 @@ eval_to_json(const reconcile_eval_t* e)
 }
 
 int
-account_reconcile_usecase_preview(void*               raw_pool,
+account_reconcile_usecase_preview(csilk_db_pool_t*               raw_pool,
                                   int64_t             user_id,
                                   int64_t             ledger_id,
                                   int64_t             account_id,
@@ -243,7 +243,7 @@ account_reconcile_usecase_preview(void*               raw_pool,
                                   char*               out_err,
                                   size_t              err_cap)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)raw_pool;
+    csilk_db_pool_t* pool = raw_pool;
     if (!out_data) {
         set_err(out_code, out_err, err_cap, 1002, "参数错误");
         return -1;
@@ -344,7 +344,7 @@ sanitize_batch_id(const char* raw, char out[64])
 }
 
 int
-account_reconcile_usecase_commit(void*               raw_pool,
+account_reconcile_usecase_commit(csilk_db_pool_t*               raw_pool,
                                  int64_t             user_id,
                                  int64_t             ledger_id,
                                  int64_t             account_id,
@@ -354,7 +354,7 @@ account_reconcile_usecase_commit(void*               raw_pool,
                                  char*               out_err,
                                  size_t              err_cap)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)raw_pool;
+    csilk_db_pool_t* pool = raw_pool;
     if (!out_data || !body || !csilk_json_is_object(body)) {
         set_err(out_code, out_err, err_cap, 1002, "请求体必须为 JSON 对象");
         return -1;

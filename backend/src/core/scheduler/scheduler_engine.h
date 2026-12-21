@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -39,17 +40,17 @@ typedef struct {
  */
 typedef struct {
     /** 把推送消息写入 iLink outbox（替代 im_push_usecase_enqueue） */
-    int (*enqueue)(void* pool, const scheduler_push_enqueue_args_t* args);
+    int (*enqueue)(csilk_db_pool_t* pool, const scheduler_push_enqueue_args_t* args);
     /** 清理过期 outbox 记录（替代 im_push_usecase_expire_stale） */
-    int (*expire_stale)(void* pool);
+    int (*expire_stale)(csilk_db_pool_t* pool);
     /** 幂等播种系统内置定时任务（替代 scheduler_usecase_seed_builtin_jobs） */
-    int (*seed_builtin_jobs)(void* pool);
+    int (*seed_builtin_jobs)(csilk_db_pool_t* pool);
     /** 执行每日 AI 主动财务预警 IM 汇总推送 */
-    int (*run_insight_digest)(void* pool);
+    int (*run_insight_digest)(csilk_db_pool_t* pool);
     /** outbox 提交后通知长轮询网关等待者 */
     void (*notify_pushed)(void);
     /** 发射站内消息（user_id>0 发给指定用户；user_id<=0 发给所有活跃管理员） */
-    int (*emit_notification)(void*       pool,
+    int (*emit_notification)(csilk_db_pool_t*       pool,
                              int64_t     user_id,
                              int64_t     ledger_id,
                              const char* category,
@@ -59,7 +60,7 @@ typedef struct {
                              const char* action_url,
                              const char* dedup_key);
     /** 长期记忆周期维护（过期自动归档 + Outbox 异步同步驱动） */
-    int (*memory_maintenance)(void* pool);
+    int (*memory_maintenance)(csilk_db_pool_t* pool);
 } scheduler_push_hooks_t;
 
 /**
@@ -77,7 +78,7 @@ void scheduler_engine_register_push_hooks(const scheduler_push_hooks_t* hooks);
  * @param pool 数据库连接池
  * @return 0 成功；<0 启动失败
  */
-int scheduler_engine_start(void* pool);
+int scheduler_engine_start(csilk_db_pool_t* pool);
 
 /**
  * @brief 优雅停止调度引擎，等待正在执行的任务结束并释放资源

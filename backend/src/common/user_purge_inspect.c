@@ -25,18 +25,14 @@ static const mf_purge_table_spec_t k_purge_tables[] = {
      "SELECT id FROM assets WHERE user_id = ?) OR target_asset_id IN ("
      "SELECT id FROM assets WHERE user_id = ?)",                     3},
     {"recurring_bill_occurrences",
-     "SELECT COUNT(*) AS v FROM recurring_bill_occurrences WHERE user_id = ?",
-     "DELETE FROM recurring_bill_occurrences WHERE user_id = ? OR bill_id IN ("
+     "SELECT COUNT(*) AS v FROM recurring_bill_occurrences WHERE user_id = ?", "DELETE FROM recurring_bill_occurrences WHERE user_id = ? OR bill_id IN ("
      "SELECT id FROM recurring_bills WHERE user_id = ? OR funding_asset_id IN ("
      "SELECT id FROM assets WHERE user_id = ?) OR liability_asset_id IN ("
-     "SELECT id FROM assets WHERE user_id = ?))",
-     4},
+     "SELECT id FROM assets WHERE user_id = ?))",            4},
     {"recurring_bills",
-     "SELECT COUNT(*) AS v FROM recurring_bills WHERE user_id = ?",
-     "DELETE FROM recurring_bills WHERE user_id = ? OR funding_asset_id IN ("
+     "SELECT COUNT(*) AS v FROM recurring_bills WHERE user_id = ?",            "DELETE FROM recurring_bills WHERE user_id = ? OR funding_asset_id IN ("
      "SELECT id FROM assets WHERE user_id = ?) OR liability_asset_id IN ("
-     "SELECT id FROM assets WHERE user_id = ?)",
-     3},
+     "SELECT id FROM assets WHERE user_id = ?)",                        3},
     {"asset_balance_logs",
      "SELECT COUNT(*) AS v FROM asset_balance_logs WHERE user_id = ?",         "DELETE FROM asset_balance_logs WHERE user_id = ? OR asset_id IN ("
      "SELECT id FROM assets WHERE user_id = ?)",                     2},
@@ -72,10 +68,8 @@ static const mf_purge_table_spec_t k_purge_tables[] = {
      "SELECT COUNT(*) AS v FROM budgets WHERE user_id = ?",                    "DELETE FROM budgets WHERE user_id = ? OR category_id IN ("
      "SELECT id FROM categories WHERE user_id = ?)",                            2},
     {"holding_daily_pnl",
-     "SELECT COUNT(*) AS v FROM holding_daily_pnl WHERE user_id = ?",
-     "DELETE FROM holding_daily_pnl WHERE user_id = ? OR asset_id IN ("
-     "SELECT id FROM assets WHERE user_id = ?)",
-     2},
+     "SELECT COUNT(*) AS v FROM holding_daily_pnl WHERE user_id = ?",          "DELETE FROM holding_daily_pnl WHERE user_id = ? OR asset_id IN ("
+     "SELECT id FROM assets WHERE user_id = ?)",                      2},
     {"asset_price_history",
      "SELECT COUNT(*) AS v FROM asset_price_history WHERE asset_id IN ("
      "SELECT id FROM assets WHERE user_id = ?)",                               "DELETE FROM asset_price_history WHERE asset_id IN ("
@@ -174,7 +168,7 @@ static const mf_purge_table_spec_t k_purge_tables[] = {
      1                                                                                                                                      },
     {"sync_tombstones",
      "SELECT COUNT(*) AS v FROM sync_tombstones WHERE user_id = ?",            "DELETE FROM sync_tombstones WHERE user_id = ? OR ledger_id IN ("
-     "SELECT id FROM ledgers WHERE owner_id = ?)",                  2},
+     "SELECT id FROM ledgers WHERE owner_id = ?)",                      2},
     {"ledger_members",
      "SELECT COUNT(*) AS v FROM ledger_members WHERE user_id = ?",             "DELETE FROM ledger_members WHERE user_id = ? OR ledger_id IN ("
      "SELECT id FROM ledgers WHERE owner_id = ?)",                       2},
@@ -208,19 +202,19 @@ mf_user_purge_find_user(csilk_db_pool_t* pool,
     }
     csilk_json_t* rows = NULL;
     if (user_id > 0) {
-        char id_str[32];
-        snprintf(id_str, sizeof(id_str), "%lld", (long long)user_id);
-        rows = csilk_db_query_param_json(pool,
-                                         "SELECT id, username, COALESCE(role, 'user') AS role, "
-                                         "COALESCE(disabled, 0) AS disabled "
-                                         "FROM users WHERE id = ?",
-                                         (const char*[]){id_str, NULL});
+        rows = csilk_db_query_param_json_typed(
+            pool,
+            "SELECT id, username, COALESCE(role, 'user') AS role, "
+            "COALESCE(disabled, 0) AS disabled "
+            "FROM users WHERE id = ?",
+            (const csilk_db_param_t[]){db_param_i64(user_id), csilk_db_params_end()});
     } else if (username_or_null && username_or_null[0]) {
-        rows = csilk_db_query_param_json(pool,
-                                         "SELECT id, username, COALESCE(role, 'user') AS role, "
-                                         "COALESCE(disabled, 0) AS disabled "
-                                         "FROM users WHERE upper(username) = upper(?)",
-                                         (const char*[]){username_or_null, NULL});
+        rows = csilk_db_query_param_json_typed(
+            pool,
+            "SELECT id, username, COALESCE(role, 'user') AS role, "
+            "COALESCE(disabled, 0) AS disabled "
+            "FROM users WHERE upper(username) = upper(?)",
+            (const csilk_db_param_t[]){db_param_text(username_or_null), csilk_db_params_end()});
     } else {
         return -1;
     }
@@ -273,13 +267,10 @@ inspect_ledger_conflicts(csilk_db_pool_t*        pool,
                          char*                   err_buf,
                          size_t                  err_sz)
 {
-    char uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)target_uid);
-
-    csilk_json_t* owned = csilk_db_query_param_json(
+    csilk_json_t* owned = csilk_db_query_param_json_typed(
         pool,
         "SELECT id, name, owner_id FROM ledgers WHERE owner_id = ? ORDER BY id",
-        (const char*[]){uid, NULL});
+        (const csilk_db_param_t[]){db_param_i64(target_uid), csilk_db_params_end()});
     if (!owned) {
         snprintf(err_buf, err_sz, "查询用户拥有的账本失败");
         return -1;
@@ -289,8 +280,6 @@ inspect_ledger_conflicts(csilk_db_pool_t*        pool,
         const csilk_json_t* row = csilk_json_array_get(owned, i);
         int64_t             lid = csilk_json_as_int64(csilk_json_get(row, "id"), 0);
         const char*         lname = csilk_json_get_string(row, "name");
-        char                ls[32];
-        snprintf(ls, sizeof(ls), "%lld", (long long)lid);
 
         mf_user_purge_ledger_conflict_t c = {0};
         c.ledger_id = lid;
@@ -298,20 +287,22 @@ inspect_ledger_conflicts(csilk_db_pool_t*        pool,
         c.owner_id = target_uid;
         snprintf(c.name, sizeof(c.name), "%s", lname ? lname : "");
 
+        const csilk_db_param_t pair_lu[] = {
+            db_param_i64(lid), db_param_i64(target_uid), csilk_db_params_end()};
         if (mf_user_purge_query_i64(
                 pool,
                 "SELECT COUNT(*) AS v FROM ledger_members WHERE ledger_id = ? AND user_id != ?",
-                (const char*[]){ls, uid, NULL},
+                pair_lu,
                 &c.other_members) != 0 ||
             mf_user_purge_query_i64(
                 pool,
                 "SELECT COUNT(*) AS v FROM accounts WHERE ledger_id = ? AND user_id != ?",
-                (const char*[]){ls, uid, NULL},
+                pair_lu,
                 &c.other_accounts) != 0 ||
             mf_user_purge_query_i64(
                 pool,
                 "SELECT COUNT(*) AS v FROM assets WHERE ledger_id = ? AND user_id != ?",
-                (const char*[]){ls, uid, NULL},
+                pair_lu,
                 &c.other_assets) != 0 ||
             mf_user_purge_query_i64(
                 pool,
@@ -325,8 +316,23 @@ inspect_ledger_conflicts(csilk_db_pool_t*        pool,
                 "(SELECT COUNT(*) FROM budgets WHERE ledger_id = ? AND user_id != ?) + "
                 "(SELECT COUNT(*) FROM categories WHERE ledger_id = ? AND user_id != ?)"
                 ") AS v",
-                (const char*[]){
-                    ls, uid, ls, uid, ls, uid, ls, uid, ls, uid, ls, uid, ls, uid, ls, uid, NULL},
+                (const csilk_db_param_t[]){db_param_i64(lid),
+                                           db_param_i64(target_uid),
+                                           db_param_i64(lid),
+                                           db_param_i64(target_uid),
+                                           db_param_i64(lid),
+                                           db_param_i64(target_uid),
+                                           db_param_i64(lid),
+                                           db_param_i64(target_uid),
+                                           db_param_i64(lid),
+                                           db_param_i64(target_uid),
+                                           db_param_i64(lid),
+                                           db_param_i64(target_uid),
+                                           db_param_i64(lid),
+                                           db_param_i64(target_uid),
+                                           db_param_i64(lid),
+                                           db_param_i64(target_uid),
+                                           csilk_db_params_end()},
                 &c.other_txs) != 0) {
             csilk_json_free(owned);
             snprintf(err_buf, err_sz, "统计共享账本成员数据失败");
@@ -341,7 +347,7 @@ inspect_ledger_conflicts(csilk_db_pool_t*        pool,
     }
     csilk_json_free(owned);
 
-    csilk_json_t* others = csilk_db_query_param_json(
+    csilk_json_t* others = csilk_db_query_param_json_typed(
         pool,
         "SELECT DISTINCT l.id, l.name, l.owner_id FROM ledgers l "
         "WHERE l.owner_id != ? AND ("
@@ -349,7 +355,12 @@ inspect_ledger_conflicts(csilk_db_pool_t*        pool,
         "  OR l.id IN (SELECT ledger_id FROM accounts WHERE user_id = ?) "
         "  OR l.id IN (SELECT ledger_id FROM categories WHERE user_id = ?) "
         "  OR l.id IN (SELECT ledger_id FROM assets WHERE user_id = ?)) ORDER BY l.id",
-        (const char*[]){uid, uid, uid, uid, uid, NULL});
+        (const csilk_db_param_t[]){db_param_i64(target_uid),
+                                   db_param_i64(target_uid),
+                                   db_param_i64(target_uid),
+                                   db_param_i64(target_uid),
+                                   db_param_i64(target_uid),
+                                   csilk_db_params_end()});
     if (!others) {
         snprintf(err_buf, err_sz, "查询参与的共享账本失败");
         return -1;
@@ -360,8 +371,6 @@ inspect_ledger_conflicts(csilk_db_pool_t*        pool,
         int64_t             lid = csilk_json_as_int64(csilk_json_get(row, "id"), 0);
         int64_t             oid = csilk_json_as_int64(csilk_json_get(row, "owner_id"), 0);
         const char*         lname = csilk_json_get_string(row, "name");
-        char                ls[32];
-        snprintf(ls, sizeof(ls), "%lld", (long long)lid);
 
         mf_user_purge_ledger_conflict_t c = {0};
         c.ledger_id = lid;
@@ -369,12 +378,14 @@ inspect_ledger_conflicts(csilk_db_pool_t*        pool,
         c.owner_id = oid;
         snprintf(c.name, sizeof(c.name), "%s", lname ? lname : "");
 
+        const csilk_db_param_t ls_p = db_param_i64(lid);
+        const csilk_db_param_t uid_p = db_param_i64(target_uid);
         if (mf_user_purge_query_i64(
                 pool,
                 "SELECT COUNT(*) AS v FROM assets a WHERE a.ledger_id = ? AND a.user_id != ? "
                 "AND (a.account_id IN (SELECT id FROM accounts WHERE user_id = ?) "
                 "OR a.category_id IN (SELECT id FROM categories WHERE user_id = ?))",
-                (const char*[]){ls, uid, uid, uid, NULL},
+                (const csilk_db_param_t[]){ls_p, uid_p, uid_p, uid_p, csilk_db_params_end()},
                 &c.other_assets) != 0 ||
             mf_user_purge_query_i64(
                 pool,
@@ -407,10 +418,23 @@ inspect_ledger_conflicts(csilk_db_pool_t*        pool,
                 "(SELECT COUNT(*) FROM categories ch WHERE ch.ledger_id = ? AND ch.user_id != ? "
                 " AND ch.parent_id IN (SELECT id FROM categories WHERE user_id = ?))"
                 ") AS v",
-                (const char*[]){ls,  uid, uid, uid, uid, ls,  uid, uid, uid, ls,  uid,
-                                uid, uid, ls,  uid, uid, uid, ls,  uid, uid, uid, ls,
-                                uid, uid, uid, uid, uid, ls,  uid, uid, ls,  uid, uid,
-                                NULL},
+                (const csilk_db_param_t[]){ls_p,  uid_p,
+                                           uid_p, uid_p,
+                                           uid_p, ls_p,
+                                           uid_p, uid_p,
+                                           uid_p, ls_p,
+                                           uid_p, uid_p,
+                                           uid_p, ls_p,
+                                           uid_p, uid_p,
+                                           uid_p, ls_p,
+                                           uid_p, uid_p,
+                                           uid_p, ls_p,
+                                           uid_p, uid_p,
+                                           uid_p, uid_p,
+                                           uid_p, ls_p,
+                                           uid_p, uid_p,
+                                           ls_p,  uid_p,
+                                           uid_p, csilk_db_params_end()},
                 &c.other_txs) != 0) {
             csilk_json_free(others);
             snprintf(err_buf, err_sz, "检查非拥有账本跨用户引用失败");
@@ -468,7 +492,7 @@ mf_user_purge_inspect(csilk_db_pool_t*        pool,
             pool,
             "SELECT COUNT(*) AS v FROM users WHERE COALESCE(role, 'user') = 'admin' "
             "AND COALESCE(disabled, 0) = 0",
-            (const char*[]){NULL},
+            (const csilk_db_param_t[]){csilk_db_params_end()},
             &out_report->active_admin_count) != 0) {
         if (err_buf && err_sz > 0) {
             snprintf(err_buf, err_sz, "统计活跃管理员数量失败");
@@ -488,14 +512,13 @@ mf_user_purge_inspect(csilk_db_pool_t*        pool,
     }
     out_report->table_count = n_tables;
 
-    char uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)target_uid);
     for (size_t i = 0; i < n_tables; i++) {
         out_report->tables[i].table = specs[i].table;
-        int64_t      cnt = 0;
-        const char*  p2[] = {uid, uid, NULL};
-        const char*  p1[] = {uid, NULL};
-        const char** use_p = (strcmp(specs[i].table, "expense_tags") == 0) ? p2 : p1;
+        int64_t                cnt = 0;
+        const csilk_db_param_t p2[] = {
+            db_param_i64(target_uid), db_param_i64(target_uid), csilk_db_params_end()};
+        const csilk_db_param_t  p1[] = {db_param_i64(target_uid), csilk_db_params_end()};
+        const csilk_db_param_t* use_p = (strcmp(specs[i].table, "expense_tags") == 0) ? p2 : p1;
         if (mf_user_purge_query_i64(pool, specs[i].count_sql, use_p, &cnt) != 0) {
             if (err_buf && err_sz > 0) {
                 snprintf(err_buf, err_sz, "统计表 %s 关联行数失败", specs[i].table);

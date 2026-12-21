@@ -27,7 +27,8 @@ balance_register_hooks(const mf_balance_hooks_t* hooks)
             s_balance_hooks.get_fx_historical_or_latest = hooks->get_fx_historical_or_latest;
         }
         if (hooks->get_fx_historical_or_latest_dec) {
-            s_balance_hooks.get_fx_historical_or_latest_dec = hooks->get_fx_historical_or_latest_dec;
+            s_balance_hooks.get_fx_historical_or_latest_dec =
+                hooks->get_fx_historical_or_latest_dec;
         }
         if (hooks->calc_sell_position) {
             s_balance_hooks.calc_sell_position = hooks->calc_sell_position;
@@ -238,7 +239,8 @@ balance_apply_delta_m_impl(csilk_db_pool_t* pool,
     money_to_string(signed_delta, signed_delta_str, sizeof(signed_delta_str));
     money_to_string(balance_after, balance_after_str, sizeof(balance_after_str));
 
-    if (balance_update_current_value_typed(pool, asset_id, asset_owner_uid, balance_after_str) != 0) {
+    if (balance_update_current_value_typed(pool, asset_id, asset_owner_uid, balance_after_str) !=
+        0) {
         CSILK_LOG_E("balance_apply_delta: failed to update balance asset_id=%lld",
                     (long long)asset_id);
         db_tx_scope_rollback(pool, &scope);
@@ -338,10 +340,10 @@ balance_apply_delta(csilk_db_pool_t* pool,
                     int64_t          source_id,
                     const char*      note)
 {
-    char asset_id_str[32];
-    snprintf(asset_id_str, sizeof(asset_id_str), "%lld", (long long)asset_id);
-    csilk_json_t* r = csilk_db_query_param_json(
-        pool, "SELECT currency FROM assets WHERE id=?", (const char*[]){asset_id_str, NULL});
+    csilk_json_t* r = csilk_db_query_param_json_typed(
+        pool,
+        "SELECT currency FROM assets WHERE id=?",
+        (const csilk_db_param_t[]){db_param_i64(asset_id), csilk_db_params_end()});
     currency_t cur = CURRENCY_CNY;
     if (r && csilk_json_array_size(r) > 0) {
         const char* cstr = csilk_json_get_string(csilk_json_array_get(r, 0), "currency");
@@ -624,8 +626,18 @@ apply_position_fc_dated(csilk_db_pool_t* pool,
     if (!balance_fx_double_to_dec(fx_rate_to_cny, &fx_dec)) {
         return -1;
     }
-    return apply_position_fc_dated_dec(
-        pool, asset_id, user_id, type, amount, fee, price, qty, fx_dec, tx_date, tx_id, out_position_delta);
+    return apply_position_fc_dated_dec(pool,
+                                       asset_id,
+                                       user_id,
+                                       type,
+                                       amount,
+                                       fee,
+                                       price,
+                                       qty,
+                                       fx_dec,
+                                       tx_date,
+                                       tx_id,
+                                       out_position_delta);
 }
 
 int
@@ -665,10 +677,10 @@ apply_position(csilk_db_pool_t* pool,
                double           qty,
                double*          out_position_delta)
 {
-    char aid_str[32];
-    snprintf(aid_str, sizeof(aid_str), "%lld", (long long)asset_id);
-    csilk_json_t* pos_cur = csilk_db_query_param_json(
-        pool, "SELECT currency FROM assets WHERE id=?", (const char*[]){aid_str, NULL});
+    csilk_json_t* pos_cur = csilk_db_query_param_json_typed(
+        pool,
+        "SELECT currency FROM assets WHERE id=?",
+        (const csilk_db_param_t[]){db_param_i64(asset_id), csilk_db_params_end()});
     currency_t cur = CURRENCY_CNY;
     if (pos_cur && csilk_json_array_size(pos_cur) > 0) {
         const char* cstr = csilk_json_get_string(csilk_json_array_get(pos_cur, 0), "currency");

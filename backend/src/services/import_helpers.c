@@ -307,13 +307,13 @@ mf_import_resolve_asset_by_name(csilk_db_pool_t* pool,
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
     snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
 
-    const char* sql =
-        "SELECT a.id, COALESCE(a.account_id, 0) AS account_id "
-        "FROM assets a "
-        "WHERE a.name = ? "
-        "AND " MF_LEDGER_SHARED_ACCESS_SQL("a") " "
-        "AND " MF_RBAC_ASSET_VISIBLE_SQL("a") " "
-        "ORDER BY a.id ASC LIMIT 1";
+    const char* sql = "SELECT a.id, COALESCE(a.account_id, 0) AS account_id "
+                      "FROM assets a "
+                      "WHERE a.name = ? "
+                      "AND " MF_LEDGER_SHARED_ACCESS_SQL("a") " "
+                                                              "AND " MF_RBAC_ASSET_VISIBLE_SQL(
+                                                                  "a") " "
+                                                                       "ORDER BY a.id ASC LIMIT 1";
     const char* params[] = {name, lid_str, uid_str, uid_str, uid_str, uid_str, uid_str, NULL};
     return resolve_asset_by_query(pool, sql, params, out_asset_id, out_account_id);
 }
@@ -339,8 +339,8 @@ mf_import_resolve_asset_by_id(csilk_db_pool_t* pool,
         "FROM assets a "
         "WHERE a.id = ? "
         "AND " MF_LEDGER_SHARED_ACCESS_SQL("a") " "
-        "AND " MF_RBAC_ASSET_VISIBLE_SQL("a") " "
-        "LIMIT 1";
+                                                "AND " MF_RBAC_ASSET_VISIBLE_SQL("a") " "
+                                                                                      "LIMIT 1";
     const char* params[] = {aid_str, lid_str, uid_str, uid_str, uid_str, uid_str, uid_str, NULL};
     return resolve_asset_by_query(pool, sql, params, out_asset_id, out_account_id);
 }
@@ -360,13 +360,13 @@ mf_import_resolve_asset_by_symbol(csilk_db_pool_t* pool,
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
     snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
 
-    const char* sql =
-        "SELECT a.id, COALESCE(a.account_id, 0) AS account_id "
-        "FROM assets a "
-        "WHERE UPPER(COALESCE(a.symbol, '')) = UPPER(?) "
-        "AND " MF_LEDGER_SHARED_ACCESS_SQL("a") " "
-        "AND " MF_RBAC_ASSET_VISIBLE_SQL("a") " "
-        "ORDER BY a.id ASC LIMIT 1";
+    const char* sql = "SELECT a.id, COALESCE(a.account_id, 0) AS account_id "
+                      "FROM assets a "
+                      "WHERE UPPER(COALESCE(a.symbol, '')) = UPPER(?) "
+                      "AND " MF_LEDGER_SHARED_ACCESS_SQL("a") " "
+                                                              "AND " MF_RBAC_ASSET_VISIBLE_SQL(
+                                                                  "a") " "
+                                                                       "ORDER BY a.id ASC LIMIT 1";
     const char* params[] = {symbol, lid_str, uid_str, uid_str, uid_str, uid_str, uid_str, NULL};
     return resolve_asset_by_query(pool, sql, params, out_asset_id, out_account_id);
 }
@@ -380,17 +380,18 @@ mf_import_resolve_category_by_name(csilk_db_pool_t* pool,
     if (!pool || user_id <= 0 || ledger_id <= 0 || !name || !name[0]) {
         return 0;
     }
-    char uid_str[32], lid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-
     const char* sql =
         "SELECT c.id FROM categories c "
         "WHERE c.name = ? AND " MF_LEDGER_SHARED_ACCESS_SQL("c") " "
-        "ORDER BY c.id ASC LIMIT 1";
-    const char*   params[] = {name, lid_str, uid_str, uid_str, uid_str, NULL};
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, params);
-    int64_t       cid = 0;
+                                                                 "ORDER BY c.id ASC LIMIT 1";
+    const csilk_db_param_t params[] = {db_param_text(name),
+                                       db_param_i64(ledger_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       csilk_db_params_end()};
+    csilk_json_t*          res = csilk_db_query_param_json_typed(pool, sql, params);
+    int64_t                cid = 0;
     if (res && csilk_json_array_size(res) > 0) {
         cid = db_get_int(csilk_json_array_get(res, 0), "id");
     }
@@ -409,16 +410,18 @@ mf_import_category_belongs_to_ledger(csilk_db_pool_t* pool,
     if (!pool || user_id <= 0 || ledger_id <= 0 || cat_id <= 0) {
         return false;
     }
-    char cid_str[32], uid_str[32], lid_str[32];
-    snprintf(cid_str, sizeof(cid_str), "%lld", (long long)cat_id);
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-
     const char* sql =
         "SELECT c.id FROM categories c WHERE c.id = ? AND " MF_LEDGER_SHARED_ACCESS_SQL(
             "c") " LIMIT 1";
-    csilk_json_t* res = csilk_db_query_param_json(
-        pool, sql, (const char*[]){cid_str, lid_str, uid_str, uid_str, uid_str, NULL});
+    csilk_json_t* res =
+        csilk_db_query_param_json_typed(pool,
+                                        sql,
+                                        (const csilk_db_param_t[]){db_param_i64(cat_id),
+                                                                   db_param_i64(ledger_id),
+                                                                   db_param_i64(user_id),
+                                                                   db_param_i64(user_id),
+                                                                   db_param_i64(user_id),
+                                                                   csilk_db_params_end()});
     bool ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
@@ -455,7 +458,7 @@ mf_import_compute_key(const char* source,
     if (!out_key || out_cap < 64) {
         return -1;
     }
-    char src[20] = {0};
+    char   src[20] = {0};
     size_t si = 0;
     if (source) {
         for (size_t i = 0; source[i] && si < 16; i++) {
@@ -474,17 +477,16 @@ mf_import_compute_key(const char* source,
         return (n > 0 && (size_t)n < out_cap) ? 0 : -1;
     }
 
-    const char*  payload = (external_id && external_id[0]) ? external_id
-                                                           : (canonical_fields ? canonical_fields : "");
-    EVP_MD_CTX*  ctx = EVP_MD_CTX_new();
+    const char* payload =
+        (external_id && external_id[0]) ? external_id : (canonical_fields ? canonical_fields : "");
+    EVP_MD_CTX*   ctx = EVP_MD_CTX_new();
     unsigned char digest[32] = {0};
     unsigned int  dlen = 0;
     if (!ctx) {
         return -1;
     }
     bool ok = EVP_DigestInit_ex(ctx, EVP_sha256(), NULL) == 1 &&
-              EVP_DigestUpdate(ctx, src, strlen(src)) == 1 &&
-              EVP_DigestUpdate(ctx, "|", 1) == 1 &&
+              EVP_DigestUpdate(ctx, src, strlen(src)) == 1 && EVP_DigestUpdate(ctx, "|", 1) == 1 &&
               EVP_DigestUpdate(ctx, payload, strlen(payload)) == 1 &&
               EVP_DigestFinal_ex(ctx, digest, &dlen) == 1;
     EVP_MD_CTX_free(ctx);

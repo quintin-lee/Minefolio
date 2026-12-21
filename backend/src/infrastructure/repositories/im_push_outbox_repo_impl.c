@@ -69,11 +69,10 @@ mf_im_push_outbox_enqueue(csilk_db_pool_t* pool,
     int64_t     now = (int64_t)time(NULL);
     int64_t     expires_at = now + eff_ttl;
 
-    char inst_s[32], uid_s[32], log_s[32], max_s[16], next_s[32], exp_s[32];
+    char inst_s[32], uid_s[32], log_s[32], next_s[32], exp_s[32];
     push_i64_str(instance_id, inst_s, sizeof(inst_s));
     push_i64_str(mf_user_id, uid_s, sizeof(uid_s));
     push_i64_str(job_run_log_id, log_s, sizeof(log_s));
-    snprintf(max_s, sizeof(max_s), "%d", eff_max);
     push_i64_str(now, next_s, sizeof(next_s));
     push_i64_str(expires_at, exp_s, sizeof(exp_s));
 
@@ -84,21 +83,35 @@ mf_im_push_outbox_enqueue(csilk_db_pool_t* pool,
             "(instance_id, mf_user_id, job_run_log_id, kind, title, content, "
             " status, attempts, max_attempts, lease_until_ts, next_attempt_at_ts, expires_at_ts) "
             "VALUES (?, ?, ?, ?, ?, ?, 'pending', 0, ?, 0, ?, ?) RETURNING id";
-        res = csilk_db_query_param_json(
-            pool,
-            sql,
-            (const char*[]){
-                inst_s, uid_s, log_s, eff_kind, title, content, max_s, next_s, exp_s, NULL});
+        res = csilk_db_query_param_json_typed(pool,
+                                              sql,
+                                              (const csilk_db_param_t[]){db_param_text(inst_s),
+                                                                         db_param_text(uid_s),
+                                                                         db_param_text(log_s),
+                                                                         db_param_text(eff_kind),
+                                                                         db_param_text(title),
+                                                                         db_param_text(content),
+                                                                         db_param_i64(eff_max),
+                                                                         db_param_text(next_s),
+                                                                         db_param_text(exp_s),
+                                                                         csilk_db_params_end()});
     } else {
         const char* sql =
             "INSERT INTO im_push_outbox "
             "(instance_id, mf_user_id, job_run_log_id, kind, title, content, "
             " status, attempts, max_attempts, lease_until_ts, next_attempt_at_ts, expires_at_ts) "
             "VALUES (?, ?, NULL, ?, ?, ?, 'pending', 0, ?, 0, ?, ?) RETURNING id";
-        res = csilk_db_query_param_json(
-            pool,
-            sql,
-            (const char*[]){inst_s, uid_s, eff_kind, title, content, max_s, next_s, exp_s, NULL});
+        res = csilk_db_query_param_json_typed(pool,
+                                              sql,
+                                              (const csilk_db_param_t[]){db_param_text(inst_s),
+                                                                         db_param_text(uid_s),
+                                                                         db_param_text(eff_kind),
+                                                                         db_param_text(title),
+                                                                         db_param_text(content),
+                                                                         db_param_i64(eff_max),
+                                                                         db_param_text(next_s),
+                                                                         db_param_text(exp_s),
+                                                                         csilk_db_params_end()});
     }
 
     int64_t id = -1;
@@ -509,16 +522,21 @@ mf_im_push_outbox_ack(csilk_db_pool_t* pool,
         new_status = "failed";
     }
 
-    char att_s[16], next_s[32];
-    snprintf(att_s, sizeof(att_s), "%d", new_attempts);
+    char next_s[32];
     push_i64_str(next_attempt, next_s, sizeof(next_s));
 
-    int urc = csilk_db_exec_param(
+    int urc = csilk_db_exec_param_typed(
         pool,
         "UPDATE im_push_outbox SET status=?, attempts=?, lease_until_ts=0, "
         "next_attempt_at_ts=?, last_error=?, updated_at=CURRENT_TIMESTAMP "
         "WHERE id=? AND instance_id=?",
-        (const char*[]){new_status, att_s, next_s, new_err, pid_s, inst_s, NULL});
+        (const csilk_db_param_t[]){db_param_text(new_status),
+                                   db_param_i64(new_attempts),
+                                   db_param_text(next_s),
+                                   db_param_text(new_err),
+                                   db_param_text(pid_s),
+                                   db_param_text(inst_s),
+                                   csilk_db_params_end()});
     csilk_json_free(res);
     if (urc != 0) {
         db_tx_scope_rollback(pool, &scope);

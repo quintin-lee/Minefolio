@@ -104,7 +104,7 @@ fill_tool_from_row(const csilk_json_t* r, mf_mcp_server_tool_t* t)
 }
 
 int
-mf_mcp_server_repo_list_paged(void*             db_pool,
+mf_mcp_server_repo_list_paged(csilk_db_pool_t*  db_pool,
                               int64_t           user_id,
                               int64_t           page,
                               int64_t           page_size,
@@ -112,7 +112,7 @@ mf_mcp_server_repo_list_paged(void*             db_pool,
                               size_t*           out_count,
                               int64_t*          out_total)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
+    csilk_db_pool_t* pool = db_pool;
     if (page < 1) {
         page = 1;
     }
@@ -124,16 +124,11 @@ mf_mcp_server_repo_list_paged(void*             db_pool,
     }
     int64_t offset = (page - 1) * page_size;
 
-    char uid_str[32], lim_s[32], off_s[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lim_s, sizeof(lim_s), "%lld", (long long)page_size);
-    snprintf(off_s, sizeof(off_s), "%lld", (long long)offset);
-
     if (out_total) {
-        csilk_json_t* c_rows = csilk_db_query_param_json(
+        csilk_json_t* c_rows = csilk_db_query_param_json_typed(
             pool,
             "SELECT COUNT(*) AS cnt FROM mcp_server WHERE user_id=?",
-            (const char*[]){uid_str, NULL});
+            (const csilk_db_param_t[]){db_param_i64(user_id), csilk_db_params_end()});
         *out_total = (c_rows && csilk_json_array_size(c_rows) > 0)
                          ? db_get_int(csilk_json_array_get(c_rows, 0), "cnt")
                          : 0;
@@ -142,14 +137,17 @@ mf_mcp_server_repo_list_paged(void*             db_pool,
         }
     }
 
-    csilk_json_t* rows = csilk_db_query_param_json(
+    csilk_json_t* rows = csilk_db_query_param_json_typed(
         pool,
         "SELECT id, user_id, name, transport, url, command, "
         "CAST(args AS TEXT) AS args, CAST(env AS TEXT) AS env, "
         "CAST(headers AS TEXT) AS headers, secret_ref, enabled, timeout_ms, discovered_at, "
         "created_at, updated_at "
         "FROM mcp_server WHERE user_id=? ORDER BY name LIMIT ? OFFSET ?",
-        (const char*[]){uid_str, lim_s, off_s, NULL});
+        (const csilk_db_param_t[]){db_param_i64(user_id),
+                                   db_param_i64(page_size),
+                                   db_param_i64(offset),
+                                   csilk_db_params_end()});
 
     if (!rows) {
         *out_list = NULL;
@@ -170,7 +168,7 @@ mf_mcp_server_repo_list_paged(void*             db_pool,
 }
 
 int
-mf_mcp_server_repo_list(void*             db_pool,
+mf_mcp_server_repo_list(csilk_db_pool_t*  db_pool,
                         int64_t           user_id,
                         mf_mcp_server_t** out_list,
                         size_t*           out_count)
@@ -179,21 +177,20 @@ mf_mcp_server_repo_list(void*             db_pool,
 }
 
 int
-mf_mcp_server_repo_find_by_id(void* db_pool, int64_t user_id, int64_t id, mf_mcp_server_t* out)
+mf_mcp_server_repo_find_by_id(csilk_db_pool_t* db_pool,
+                              int64_t          user_id,
+                              int64_t          id,
+                              mf_mcp_server_t* out)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid_str[32], id_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)id);
-
-    csilk_json_t* rows = csilk_db_query_param_json(
+    csilk_db_pool_t* pool = db_pool;
+    csilk_json_t*    rows = csilk_db_query_param_json_typed(
         pool,
         "SELECT id, user_id, name, transport, url, command, "
-        "CAST(args AS TEXT) AS args, CAST(env AS TEXT) AS env, "
-        "CAST(headers AS TEXT) AS headers, secret_ref, enabled, timeout_ms, discovered_at, "
-        "created_at, updated_at "
-        "FROM mcp_server WHERE id=? AND user_id=?",
-        (const char*[]){id_str, uid_str, NULL});
+           "CAST(args AS TEXT) AS args, CAST(env AS TEXT) AS env, "
+           "CAST(headers AS TEXT) AS headers, secret_ref, enabled, timeout_ms, discovered_at, "
+           "created_at, updated_at "
+           "FROM mcp_server WHERE id=? AND user_id=?",
+        (const csilk_db_param_t[]){db_param_i64(id), db_param_i64(user_id), csilk_db_params_end()});
 
     if (!rows) {
         return -1;
@@ -209,25 +206,20 @@ mf_mcp_server_repo_find_by_id(void* db_pool, int64_t user_id, int64_t id, mf_mcp
 }
 
 int
-mf_mcp_server_repo_create(void* db_pool, int64_t user_id, const mf_mcp_server_t* s, int64_t* out_id)
+mf_mcp_server_repo_create(csilk_db_pool_t*       db_pool,
+                          int64_t                user_id,
+                          const mf_mcp_server_t* s,
+                          int64_t*               out_id)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-
-    const char* transport = (s->transport == MCP_TRANSPORT_STDIO) ? "stdio" : "http";
-    const char* enabled = s->enabled ? "1" : "0";
-    char        timeout_str[16];
-    snprintf(timeout_str, sizeof(timeout_str), "%d", s->timeout_ms > 0 ? s->timeout_ms : 30000);
-
-    /* 空值字段传 ""（不能用 NULL——NULL 在参数数组中会终止列表，见 asset_repo 约定）。
-       注意 args/env/headers 在 PG 下为 jsonb，空值须为 "{}"（"" 非合法 jsonb，仅 SQLite 宽松放行） */
-    char url[512] = "";
-    char command[512] = "";
-    char args_json[1024] = "{}";
-    char env_json[2048] = "{}";
-    char headers_json[2048] = "{}";
-    char secret_ref[128] = "";
+    csilk_db_pool_t* pool = db_pool;
+    const char*      transport = (s->transport == MCP_TRANSPORT_STDIO) ? "stdio" : "http";
+    const char*      enabled = s->enabled ? "1" : "0";
+    char             url[512] = "";
+    char             command[512] = "";
+    char             args_json[1024] = "{}";
+    char             env_json[2048] = "{}";
+    char             headers_json[2048] = "{}";
+    char             secret_ref[128] = "";
     if (s->url[0]) {
         snprintf(url, sizeof(url), "%s", s->url);
     }
@@ -256,21 +248,21 @@ mf_mcp_server_repo_create(void* db_pool, int64_t user_id, const mf_mcp_server_t*
             : "INSERT INTO mcp_server (user_id, name, transport, url, command, "
               "args, env, headers, secret_ref, enabled, timeout_ms) "
               "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id";
-    csilk_json_t* res =
-        csilk_db_query_param_json(pool,
-                                  insert_sql,
-                                  (const char*[]){uid_str,
-                                                  s->name,
-                                                  transport,
-                                                  url,
-                                                  command,
-                                                  args_json,
-                                                  env_json,
-                                                  headers_json,
-                                                  secret_ref,
-                                                  enabled,
-                                                  timeout_str,
-                                                  NULL});
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
+        insert_sql,
+        (const csilk_db_param_t[]){db_param_i64(user_id),
+                                   db_param_text(s->name),
+                                   db_param_text(transport),
+                                   db_param_text(url),
+                                   db_param_text(command),
+                                   db_param_text(args_json),
+                                   db_param_text(env_json),
+                                   db_param_text(headers_json),
+                                   db_param_text(secret_ref),
+                                   db_param_text(enabled),
+                                   db_param_i64(s->timeout_ms > 0 ? s->timeout_ms : 30000),
+                                   csilk_db_params_end()});
 
     if (!res || csilk_json_array_size(res) == 0) {
         if (res) {
@@ -284,20 +276,14 @@ mf_mcp_server_repo_create(void* db_pool, int64_t user_id, const mf_mcp_server_t*
 }
 
 int
-mf_mcp_server_repo_update(void* db_pool, int64_t user_id, int64_t id, const mf_mcp_server_t* s)
+mf_mcp_server_repo_update(csilk_db_pool_t*       db_pool,
+                          int64_t                user_id,
+                          int64_t                id,
+                          const mf_mcp_server_t* s)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid_str[32], id_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)id);
-
-    const char* transport = (s->transport == MCP_TRANSPORT_STDIO) ? "stdio" : "http";
-    const char* enabled = s->enabled ? "1" : "0";
-    char        timeout_str[16];
-    snprintf(timeout_str, sizeof(timeout_str), "%d", s->timeout_ms > 0 ? s->timeout_ms : 30000);
-
-    /* 空值字段传 ""（NULL 会终止参数数组，见 asset_repo 约定）。
-       args/env/headers 在 PG 下为 jsonb，空值须为 "{}"（"" 非合法 jsonb，仅 SQLite 宽松放行） */
+    csilk_db_pool_t* pool = db_pool;
+    const char*      transport = (s->transport == MCP_TRANSPORT_STDIO) ? "stdio" : "http";
+    const char*      enabled = s->enabled ? "1" : "0";
     char url[512] = "", command[512] = "", args_json[1024] = "{}", env_json[2048] = "{}";
     char headers_json[2048] = "{}", secret_ref[128] = "";
     if (s->url[0]) {
@@ -320,30 +306,29 @@ mf_mcp_server_repo_update(void* db_pool, int64_t user_id, int64_t id, const mf_m
     }
 
     const char* update_sql =
-        db_is_postgres()
-            ? "UPDATE mcp_server SET name=?, transport=?, url=?, command=?, "
-              "args=CAST(? AS jsonb), env=CAST(? AS jsonb), headers=CAST(? AS jsonb), "
-              "secret_ref=?, enabled=CAST(? AS boolean), timeout_ms=?, "
-              "updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? RETURNING id"
-            : "UPDATE mcp_server SET name=?, transport=?, url=?, command=?, "
-              "args=?, env=?, headers=?, secret_ref=?, enabled=?, timeout_ms=?, "
-              "updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? RETURNING id";
-    csilk_json_t* res = csilk_db_query_param_json(
+        db_is_postgres() ? "UPDATE mcp_server SET name=?, transport=?, url=?, command=?, "
+                           "args=CAST(? AS jsonb), env=CAST(? AS jsonb), headers=CAST(? AS jsonb), "
+                           "secret_ref=?, enabled=CAST(? AS boolean), timeout_ms=?, "
+                           "updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? RETURNING id"
+                         : "UPDATE mcp_server SET name=?, transport=?, url=?, command=?, "
+                           "args=?, env=?, headers=?, secret_ref=?, enabled=?, timeout_ms=?, "
+                           "updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? RETURNING id";
+    csilk_json_t* res = csilk_db_query_param_json_typed(
         pool,
         update_sql,
-        (const char*[]){s->name,
-                        transport,
-                        url,
-                        command,
-                        args_json,
-                        env_json,
-                        headers_json,
-                        secret_ref,
-                        enabled,
-                        timeout_str,
-                        id_str,
-                        uid_str,
-                        NULL});
+        (const csilk_db_param_t[]){db_param_text(s->name),
+                                   db_param_text(transport),
+                                   db_param_text(url),
+                                   db_param_text(command),
+                                   db_param_text(args_json),
+                                   db_param_text(env_json),
+                                   db_param_text(headers_json),
+                                   db_param_text(secret_ref),
+                                   db_param_text(enabled),
+                                   db_param_i64(s->timeout_ms > 0 ? s->timeout_ms : 30000),
+                                   db_param_i64(id),
+                                   db_param_i64(user_id),
+                                   csilk_db_params_end()});
 
     int ok = (res && csilk_json_array_size(res) > 0) ? 0 : 1;
     if (res) {
@@ -353,17 +338,13 @@ mf_mcp_server_repo_update(void* db_pool, int64_t user_id, int64_t id, const mf_m
 }
 
 int
-mf_mcp_server_repo_delete(void* db_pool, int64_t user_id, int64_t id)
+mf_mcp_server_repo_delete(csilk_db_pool_t* db_pool, int64_t user_id, int64_t id)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid_str[32], id_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)id);
-
-    csilk_json_t* res =
-        csilk_db_query_param_json(pool,
-                                  "DELETE FROM mcp_server WHERE id=? AND user_id=? RETURNING id",
-                                  (const char*[]){id_str, uid_str, NULL});
+    csilk_db_pool_t* pool = db_pool;
+    csilk_json_t*    res = csilk_db_query_param_json_typed(
+        pool,
+        "DELETE FROM mcp_server WHERE id=? AND user_id=? RETURNING id",
+        (const csilk_db_param_t[]){db_param_i64(id), db_param_i64(user_id), csilk_db_params_end()});
 
     int ok = (res && csilk_json_array_size(res) > 0) ? 0 : 1;
     if (res) {
@@ -373,20 +354,18 @@ mf_mcp_server_repo_delete(void* db_pool, int64_t user_id, int64_t id)
 }
 
 int
-mf_mcp_server_repo_touch_discovered(void* db_pool, int64_t user_id, int64_t server_id)
+mf_mcp_server_repo_touch_discovered(csilk_db_pool_t* db_pool, int64_t user_id, int64_t server_id)
 {
     if (!db_pool || user_id <= 0 || server_id <= 0) {
         return -1;
     }
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             sid_str[32], uid_str[32];
-    snprintf(sid_str, sizeof(sid_str), "%lld", (long long)server_id);
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-
-    return csilk_db_exec_param(pool,
-                               "UPDATE mcp_server SET discovered_at = CURRENT_TIMESTAMP, "
-                               "updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?",
-                               (const char*[]){sid_str, uid_str, NULL});
+    csilk_db_pool_t* pool = db_pool;
+    return csilk_db_exec_param_typed(pool,
+                                     "UPDATE mcp_server SET discovered_at = CURRENT_TIMESTAMP, "
+                                     "updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?",
+                                     (const csilk_db_param_t[]){db_param_i64(server_id),
+                                                                db_param_i64(user_id),
+                                                                csilk_db_params_end()});
 }
 
 void
@@ -399,28 +378,27 @@ mf_mcp_server_repo_free_list(mf_mcp_server_t* list, size_t count)
 /* ---- mcp_server_tool 缓存操作 ---- */
 
 int
-mf_mcp_server_tool_repo_load(void*                  db_pool,
+mf_mcp_server_tool_repo_load(csilk_db_pool_t*       db_pool,
                              int64_t                user_id,
                              int64_t                server_id,
                              mf_mcp_server_tool_t** out_list,
                              size_t*                out_count)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid_str[32], sid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(sid_str, sizeof(sid_str), "%lld", (long long)server_id);
-
-    const char* load_sql =
+    csilk_db_pool_t* pool = db_pool;
+    const char*      load_sql =
         db_is_postgres()
-            ? "SELECT id, server_id, user_id, tool_name, qualified_name, description, "
-              "CAST(input_schema AS TEXT) AS input_schema, is_mutation, risk_level, "
-              "to_char(fetched_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS fetched_at "
-              "FROM mcp_server_tool WHERE user_id=? AND server_id=? ORDER BY tool_name"
-            : "SELECT id, server_id, user_id, tool_name, qualified_name, description, "
-              "input_schema, is_mutation, risk_level, fetched_at "
-              "FROM mcp_server_tool WHERE user_id=? AND server_id=? ORDER BY tool_name";
-    csilk_json_t* rows = csilk_db_query_param_json(
-        pool, load_sql, (const char*[]){uid_str, sid_str, NULL});
+                 ? "SELECT id, server_id, user_id, tool_name, qualified_name, description, "
+                   "CAST(input_schema AS TEXT) AS input_schema, is_mutation, risk_level, "
+                   "to_char(fetched_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS fetched_at "
+                   "FROM mcp_server_tool WHERE user_id=? AND server_id=? ORDER BY tool_name"
+                 : "SELECT id, server_id, user_id, tool_name, qualified_name, description, "
+                   "input_schema, is_mutation, risk_level, fetched_at "
+                   "FROM mcp_server_tool WHERE user_id=? AND server_id=? ORDER BY tool_name";
+    csilk_json_t* rows = csilk_db_query_param_json_typed(
+        pool,
+        load_sql,
+        (const csilk_db_param_t[]){
+            db_param_i64(user_id), db_param_i64(server_id), csilk_db_params_end()});
 
     if (!rows) {
         *out_list = NULL;
@@ -442,26 +420,24 @@ mf_mcp_server_tool_repo_load(void*                  db_pool,
 }
 
 int
-mf_mcp_server_tool_repo_upsert(void*                       db_pool,
+mf_mcp_server_tool_repo_upsert(csilk_db_pool_t*            db_pool,
                                int64_t                     user_id,
                                int64_t                     server_id,
                                const mf_mcp_server_tool_t* tools,
                                size_t                      count)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid_str[32], sid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(sid_str, sizeof(sid_str), "%lld", (long long)server_id);
-
-    db_tx_scope_t scope;
+    csilk_db_pool_t* pool = db_pool;
+    db_tx_scope_t    scope;
     if (db_tx_scope_begin(pool, "mf_mcp_tools_refresh", &scope) != 0) {
         return -1;
     }
 
     /* 先删旧缓存 */
-    if (csilk_db_exec_param(pool,
-                            "DELETE FROM mcp_server_tool WHERE user_id=? AND server_id=?",
-                            (const char*[]){uid_str, sid_str, NULL}) != 0) {
+    if (csilk_db_exec_param_typed(pool,
+                                  "DELETE FROM mcp_server_tool WHERE user_id=? AND server_id=?",
+                                  (const csilk_db_param_t[]){db_param_i64(user_id),
+                                                             db_param_i64(server_id),
+                                                             csilk_db_params_end()}) != 0) {
         db_tx_scope_rollback(pool, &scope);
         return -1;
     }
@@ -473,16 +449,15 @@ mf_mcp_server_tool_repo_upsert(void*                       db_pool,
     strftime(utc_now, sizeof(utc_now), "%Y-%m-%d %H:%M:%S", &tm_utc);
 
     const char* tool_ins_sql =
-        db_is_postgres()
-            ? "INSERT INTO mcp_server_tool "
-              "(user_id, server_id, tool_name, qualified_name, description, "
-              "input_schema, is_mutation, risk_level, fetched_at) "
-              "VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb), CAST(? AS boolean), ?, "
-              "CAST(? AS timestamptz))"
-            : "INSERT INTO mcp_server_tool "
-              "(user_id, server_id, tool_name, qualified_name, description, "
-              "input_schema, is_mutation, risk_level, fetched_at) "
-              "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        db_is_postgres() ? "INSERT INTO mcp_server_tool "
+                           "(user_id, server_id, tool_name, qualified_name, description, "
+                           "input_schema, is_mutation, risk_level, fetched_at) "
+                           "VALUES (?, ?, ?, ?, ?, CAST(? AS jsonb), CAST(? AS boolean), ?, "
+                           "CAST(? AS timestamptz))"
+                         : "INSERT INTO mcp_server_tool "
+                           "(user_id, server_id, tool_name, qualified_name, description, "
+                           "input_schema, is_mutation, risk_level, fetched_at) "
+                           "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
     for (size_t i = 0; i < count; i++) {
         const mf_mcp_server_tool_t* t = &tools[i];
@@ -499,18 +474,18 @@ mf_mcp_server_tool_repo_upsert(void*                       db_pool,
             snprintf(schema_buf, sizeof(schema_buf), "%s", t->input_schema);
         }
 
-        if (csilk_db_exec_param(pool,
-                                tool_ins_sql,
-                                (const char*[]){uid_str,
-                                                sid_str,
-                                                t->tool_name,
-                                                t->qualified_name,
-                                                desc_buf,
-                                                schema_buf,
-                                                is_mutation,
-                                                risk_level,
-                                                fetched_str,
-                                                NULL}) != 0) {
+        if (csilk_db_exec_param_typed(pool,
+                                      tool_ins_sql,
+                                      (const csilk_db_param_t[]){db_param_i64(user_id),
+                                                                 db_param_i64(server_id),
+                                                                 db_param_text(t->tool_name),
+                                                                 db_param_text(t->qualified_name),
+                                                                 db_param_text(desc_buf),
+                                                                 db_param_text(schema_buf),
+                                                                 db_param_text(is_mutation),
+                                                                 db_param_text(risk_level),
+                                                                 db_param_text(fetched_str),
+                                                                 csilk_db_params_end()}) != 0) {
             db_tx_scope_rollback(pool, &scope);
             return -1;
         }
@@ -523,29 +498,27 @@ mf_mcp_server_tool_repo_upsert(void*                       db_pool,
 }
 
 int
-mf_mcp_server_tool_repo_load_for_user(void*                  db_pool,
+mf_mcp_server_tool_repo_load_for_user(csilk_db_pool_t*       db_pool,
                                       int64_t                user_id,
                                       mf_mcp_server_tool_t** out_list,
                                       size_t*                out_count)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-
-    /* 仅返回启用服务器下的工具 */
-    const char* user_tools_sql =
+    csilk_db_pool_t* pool = db_pool;
+    const char*      user_tools_sql =
         db_is_postgres()
-            ? "SELECT t.id, t.server_id, t.user_id, t.tool_name, t.qualified_name, t.description, "
-              "CAST(t.input_schema AS TEXT) AS input_schema, t.is_mutation, t.risk_level, "
-              "to_char(t.fetched_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS fetched_at "
-              "FROM mcp_server_tool t JOIN mcp_server s ON t.server_id = s.id "
-              "WHERE t.user_id=? AND s.enabled = TRUE ORDER BY t.qualified_name"
-            : "SELECT t.id, t.server_id, t.user_id, t.tool_name, t.qualified_name, t.description, "
-              "t.input_schema, t.is_mutation, t.risk_level, t.fetched_at "
-              "FROM mcp_server_tool t JOIN mcp_server s ON t.server_id = s.id "
-              "WHERE t.user_id=? AND s.enabled = TRUE ORDER BY t.qualified_name";
-    csilk_json_t* rows =
-        csilk_db_query_param_json(pool, user_tools_sql, (const char*[]){uid_str, NULL});
+                 ? "SELECT t.id, t.server_id, t.user_id, t.tool_name, t.qualified_name, t.description, "
+                   "CAST(t.input_schema AS TEXT) AS input_schema, t.is_mutation, t.risk_level, "
+                   "to_char(t.fetched_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') AS fetched_at "
+                   "FROM mcp_server_tool t JOIN mcp_server s ON t.server_id = s.id "
+                   "WHERE t.user_id=? AND s.enabled = TRUE ORDER BY t.qualified_name"
+                 : "SELECT t.id, t.server_id, t.user_id, t.tool_name, t.qualified_name, t.description, "
+                   "t.input_schema, t.is_mutation, t.risk_level, t.fetched_at "
+                   "FROM mcp_server_tool t JOIN mcp_server s ON t.server_id = s.id "
+                   "WHERE t.user_id=? AND s.enabled = TRUE ORDER BY t.qualified_name";
+    csilk_json_t* rows = csilk_db_query_param_json_typed(
+        pool,
+        user_tools_sql,
+        (const csilk_db_param_t[]){db_param_i64(user_id), csilk_db_params_end()});
 
     if (!rows) {
         *out_list = NULL;
@@ -574,20 +547,16 @@ mf_mcp_server_tool_repo_free_list(mf_mcp_server_tool_t* list, size_t count)
 }
 
 int
-mf_mcp_server_tool_repo_counts_for_user(void*                 db_pool,
+mf_mcp_server_tool_repo_counts_for_user(csilk_db_pool_t*      db_pool,
                                         int64_t               user_id,
                                         mf_mcp_tool_count_t** out_pairs,
                                         size_t*               out_count)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-
-    /* 一条 GROUP BY 查询取回所有 (server_id -> COUNT) 对，替代逐 server 全量 load。 */
-    csilk_json_t* rows = csilk_db_query_param_json(
+    csilk_db_pool_t* pool = db_pool;
+    csilk_json_t*    rows = csilk_db_query_param_json_typed(
         pool,
         "SELECT server_id, COUNT(*) AS cnt FROM mcp_server_tool WHERE user_id=? GROUP BY server_id",
-        (const char*[]){uid_str, NULL});
+        (const csilk_db_param_t[]){db_param_i64(user_id), csilk_db_params_end()});
 
     if (!rows) {
         if (out_pairs) {

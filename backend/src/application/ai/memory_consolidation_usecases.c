@@ -120,7 +120,7 @@ should_expire_candidate_row(const csilk_json_t* row)
 }
 
 static int
-archive_rows_with_reason(void*               pool,
+archive_rows_with_reason(csilk_db_pool_t*               pool,
                          int64_t             user_id,
                          const csilk_json_t* list,
                          bool                is_candidate,
@@ -154,7 +154,7 @@ archive_rows_with_reason(void*               pool,
         return 0;
     }
 
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db = pool;
     db_tx_scope_t    scope;
     bool             tx_open = false;
     int              cnt = 0;
@@ -197,7 +197,7 @@ archive_rows_with_reason(void*               pool,
 }
 
 int
-mf_memory_usecase_consolidate(void*          pool,
+mf_memory_usecase_consolidate(csilk_db_pool_t*          pool,
                               int64_t        user_id,
                               bool           dry_run,
                               csilk_json_t** out_data,
@@ -217,7 +217,7 @@ mf_memory_usecase_consolidate(void*          pool,
 
     size_t expired = 0;
     if (!dry_run) {
-        csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+        csilk_db_pool_t* db = pool;
         db_tx_scope_t    scope;
         if (db_tx_scope_begin(db, "memory_consolidate_expired", &scope) != 0) {
             release_user_consolidation_lock(user_id);
@@ -328,7 +328,7 @@ mf_memory_usecase_consolidate(void*          pool,
 }
 
 void
-mf_memory_usecase_run_scheduled_consolidation(void* pool)
+mf_memory_usecase_run_scheduled_consolidation(csilk_db_pool_t* pool)
 {
     if (!pool) {
         return;

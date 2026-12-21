@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 #include "domain/portfolio/repository.h"
 #include "csilk/csilk.h"
@@ -6,28 +7,28 @@
 /**
  * @brief 查询资产分类聚合市值与币种（排除负债）
  */
-csilk_json_t* portfolio_repo_get_category_assets(void* pool, int64_t user_id, int64_t ledger_id);
+csilk_json_t* portfolio_repo_get_category_assets(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id);
 
 /**
  * @brief 查询负债类资产市值与币种
  */
-csilk_json_t* portfolio_repo_get_liability_assets(void* pool, int64_t user_id, int64_t ledger_id);
+csilk_json_t* portfolio_repo_get_liability_assets(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id);
 
 /**
  * @brief 查询最近 N 笔交易流水
  */
 csilk_json_t*
-portfolio_repo_get_recent_transactions(void* pool, int64_t user_id, int64_t ledger_id, int limit);
+portfolio_repo_get_recent_transactions(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int limit);
 
 /**
  * @brief 查询用于 30 天趋势计算的资产基础数据
  */
-csilk_json_t* portfolio_repo_get_trend_assets(void* pool, int64_t user_id, int64_t ledger_id);
+csilk_json_t* portfolio_repo_get_trend_assets(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id);
 
 /**
  * @brief 查询用于 30 天趋势计算的余额变动记录
  */
-csilk_json_t* portfolio_repo_get_trend_balance_logs(void*       pool,
+csilk_json_t* portfolio_repo_get_trend_balance_logs(csilk_db_pool_t*       pool,
                                                     int64_t     user_id,
                                                     int64_t     ledger_id,
                                                     const char* start_date);
@@ -36,22 +37,22 @@ csilk_json_t* portfolio_repo_get_trend_balance_logs(void*       pool,
  * @brief 查询交易表现中的全部关联交易
  */
 csilk_json_t*
-portfolio_repo_get_performance_transactions(void* pool, int64_t user_id, int64_t ledger_id);
+portfolio_repo_get_performance_transactions(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id);
 
 /**
  * @brief 查询投资类资产持仓原始成本与市值
  */
-csilk_json_t* portfolio_repo_get_holdings_raw(void* pool, int64_t user_id, int64_t ledger_id);
+csilk_json_t* portfolio_repo_get_holdings_raw(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id);
 
 /**
  * @brief 查询持仓资产最近两条价格历史（rn=1 最新净值日，rn=2 前一净值日）
  */
-csilk_json_t* portfolio_repo_get_latest_nav_pairs(void* pool, int64_t user_id, int64_t ledger_id);
+csilk_json_t* portfolio_repo_get_latest_nav_pairs(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id);
 
 /**
  * @brief 查询指定资产在某日的交易事件数组（写入持仓每日盈亏用）
  */
-csilk_json_t* portfolio_repo_get_asset_day_trades(void*       pool,
+csilk_json_t* portfolio_repo_get_asset_day_trades(csilk_db_pool_t*       pool,
                                                   int64_t     user_id,
                                                   int64_t     asset_id,
                                                   const char* tx_date);
@@ -59,7 +60,7 @@ csilk_json_t* portfolio_repo_get_asset_day_trades(void*       pool,
 /**
  * @brief 写入或更新某持仓标的在指定日期的每日盈亏记录（不降级已确认记录）
  */
-int portfolio_repo_upsert_daily_pnl(void*       pool,
+int portfolio_repo_upsert_daily_pnl(csilk_db_pool_t*       pool,
                                     int64_t     user_id,
                                     int64_t     ledger_id,
                                     int64_t     asset_id,
@@ -80,7 +81,7 @@ int portfolio_repo_upsert_daily_pnl(void*       pool,
 /**
  * @brief 查询 [start_date, end_date] 区间内持仓每日盈亏记录（按日期、资产升序）
  */
-csilk_json_t* portfolio_repo_get_daily_pnl_history(void*       pool,
+csilk_json_t* portfolio_repo_get_daily_pnl_history(csilk_db_pool_t*       pool,
                                                    int64_t     user_id,
                                                    int64_t     ledger_id,
                                                    int64_t     asset_id,
@@ -90,17 +91,17 @@ csilk_json_t* portfolio_repo_get_daily_pnl_history(void*       pool,
 /**
  * @brief 查询指定资产全部历史交易事件（按交易日期、ID 升序，用于每日盈亏全量/增量重放）
  */
-csilk_json_t* portfolio_repo_get_asset_all_trades(void* pool, int64_t user_id, int64_t asset_id);
+csilk_json_t* portfolio_repo_get_asset_all_trades(csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id);
 
 /**
  * @brief 查询指定资产全部历史价格/净值序列（按日期升序）
  */
-csilk_json_t* portfolio_repo_get_asset_price_series(void* pool, int64_t asset_id);
+csilk_json_t* portfolio_repo_get_asset_price_series(csilk_db_pool_t* pool, int64_t asset_id);
 
 /**
  * @brief 删除指定资产从 from_date 起（含）的持仓每日盈亏明细（from_date 为空时清空该资产全部）
  */
-int portfolio_repo_delete_daily_pnl_from(void*       pool,
+int portfolio_repo_delete_daily_pnl_from(csilk_db_pool_t*       pool,
                                          int64_t     user_id,
                                          int64_t     asset_id,
                                          const char* from_date);
@@ -109,14 +110,14 @@ int portfolio_repo_delete_daily_pnl_from(void*       pool,
  * @brief 查询用户（可选账本/单资产过滤）最新一条每日盈亏记录日期 YYYY-MM-DD
  */
 int portfolio_repo_get_latest_daily_pnl_date(
-    void* pool, int64_t user_id, int64_t ledger_id, int64_t asset_id, char out_date[16]);
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t asset_id, char out_date[16]);
 
 /**
  * @brief 统计指定资产已落库的每日盈亏天数
  */
-int64_t portfolio_repo_count_asset_daily_pnl(void* pool, int64_t user_id, int64_t asset_id);
+int64_t portfolio_repo_count_asset_daily_pnl(csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id);
 
 /**
  * @brief 查询指定资产在 asset_price_history 中的最新净值日期 YYYY-MM-DD
  */
-int portfolio_repo_get_asset_latest_price_date(void* pool, int64_t asset_id, char out_date[16]);
+int portfolio_repo_get_asset_latest_price_date(csilk_db_pool_t* pool, int64_t asset_id, char out_date[16]);

@@ -1,3 +1,4 @@
+#include "common/db_params.h"
 #include "core/ledger/ledger_internal.h"
 #include "infrastructure/repositories/ledger_snapshot_repo_impl.h"
 #include "common/balance.h"
@@ -68,9 +69,8 @@ replay_position_transactions(csilk_db_pool_t* pool,
 
         const char* type = csilk_json_get_string(r, "transaction_type");
         const char* tx_cur_str = csilk_json_get_string(r, "currency");
-        currency_t  tx_cur =
-            (tx_cur_str && tx_cur_str[0]) ? currency_from_str(tx_cur_str) : cur;
-        decimal_t fx_rate = db_get_decimal(r, "fx_rate_to_cny");
+        currency_t  tx_cur = (tx_cur_str && tx_cur_str[0]) ? currency_from_str(tx_cur_str) : cur;
+        decimal_t   fx_rate = db_get_decimal(r, "fx_rate_to_cny");
         if (!decimal_is_positive(fx_rate)) {
             fx_rate = decimal_zero();
         } else if (tx_cur_str && tx_cur_str[0] && strcasecmp(tx_cur_str, "CNY") != 0 &&
@@ -99,8 +99,8 @@ replay_position_transactions(csilk_db_pool_t* pool,
                     money_add(tmp, f, curr_cost) != DECIMAL_OK) {
                     return -1;
                 }
-            } else if (ledger_calc_buy_position(*curr_qty, *curr_cost, q, p, f, curr_qty, curr_cost) !=
-                       0) {
+            } else if (ledger_calc_buy_position(
+                           *curr_qty, *curr_cost, q, p, f, curr_qty, curr_cost) != 0) {
                 return -1;
             }
             if (is_fifo) {
@@ -145,8 +145,7 @@ replay_position_transactions(csilk_db_pool_t* pool,
                                            latest_price) != 0) {
                 return -1;
             }
-            if (is_fifo &&
-                tx_lots_scale_by_asset(pool, user_id, asset_id, q.units, is_rev) != 0) {
+            if (is_fifo && tx_lots_scale_by_asset(pool, user_id, asset_id, q.units, is_rev) != 0) {
                 return -1;
             }
         } else if (type && strcmp(type, "stock_dividend") == 0) {
@@ -155,17 +154,14 @@ replay_position_transactions(csilk_db_pool_t* pool,
                 0) {
                 return -1;
             }
-            if (is_fifo && tx_lot_create(pool,
-                                         user_id,
-                                         asset_id,
-                                         tx_id,
-                                         tx_date,
-                                         q,
-                                         price_zero(cur),
-                                         money_zero(cur)) <= 0) {
+            if (is_fifo &&
+                tx_lot_create(
+                    pool, user_id, asset_id, tx_id, tx_date, q, price_zero(cur), money_zero(cur)) <=
+                    0) {
                 return -1;
             }
-            if (!decimal_is_positive(latest_price->unit_price) && decimal_is_positive(p.unit_price)) {
+            if (!decimal_is_positive(latest_price->unit_price) &&
+                decimal_is_positive(p.unit_price)) {
                 *latest_price = p;
             }
         } else if (type && strcmp(type, "drip") == 0) {
@@ -173,9 +169,8 @@ replay_position_transactions(csilk_db_pool_t* pool,
                     *curr_qty, *curr_cost, q, p, amt, f, curr_qty, curr_cost) != 0) {
                 return -1;
             }
-            if (is_fifo &&
-                ledger_internal_create_buy_lot(
-                    pool, user_id, asset_id, tx_id, tx_date, amt, p, q, f) <= 0) {
+            if (is_fifo && ledger_internal_create_buy_lot(
+                               pool, user_id, asset_id, tx_id, tx_date, amt, p, q, f) <= 0) {
                 return -1;
             }
             if (!decimal_is_zero(p.unit_price)) {
@@ -229,29 +224,27 @@ ledger_rebuild_position_ex(csilk_db_pool_t*         pool,
         return -1;
     }
 
-    char uid_str[32], ast_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)owner_id);
-    snprintf(ast_str, sizeof(ast_str), "%lld", (long long)asset_id);
-
     // 1. Fetch asset metadata, quantity, cost_basis, net_value & currency (FOR UPDATE on PG)
-    const char* a_sql =
-        db_is_postgres()
-            ? "SELECT a.currency, CAST(a.quantity AS TEXT) AS quantity, "
-              "CAST(a.cost_basis AS TEXT) AS cost_basis, "
-              "CAST(a.net_value AS TEXT) AS net_value, "
-              "CAST(a.current_value AS TEXT) AS current_value, "
-              "a.cost_method, c.asset_type "
-              "FROM assets a JOIN categories c ON a.category_id=c.id "
-              "WHERE a.id=? AND a.user_id=? FOR UPDATE OF a"
-            : "SELECT a.currency, CAST(a.quantity AS TEXT) AS quantity, "
-              "CAST(a.cost_basis AS TEXT) AS cost_basis, "
-              "CAST(a.net_value AS TEXT) AS net_value, "
-              "CAST(a.current_value AS TEXT) AS current_value, "
-              "a.cost_method, c.asset_type "
-              "FROM assets a JOIN categories c ON a.category_id=c.id "
-              "WHERE a.id=? AND a.user_id=?";
-    csilk_json_t* a_rows =
-        csilk_db_query_param_json(pool, a_sql, (const char*[]){ast_str, uid_str, NULL});
+    const char*   a_sql = db_is_postgres()
+                              ? "SELECT a.currency, CAST(a.quantity AS TEXT) AS quantity, "
+                                "CAST(a.cost_basis AS TEXT) AS cost_basis, "
+                                "CAST(a.net_value AS TEXT) AS net_value, "
+                                "CAST(a.current_value AS TEXT) AS current_value, "
+                                "a.cost_method, c.asset_type "
+                                "FROM assets a JOIN categories c ON a.category_id=c.id "
+                                "WHERE a.id=? AND a.user_id=? FOR UPDATE OF a"
+                              : "SELECT a.currency, CAST(a.quantity AS TEXT) AS quantity, "
+                                "CAST(a.cost_basis AS TEXT) AS cost_basis, "
+                                "CAST(a.net_value AS TEXT) AS net_value, "
+                                "CAST(a.current_value AS TEXT) AS current_value, "
+                                "a.cost_method, c.asset_type "
+                                "FROM assets a JOIN categories c ON a.category_id=c.id "
+                                "WHERE a.id=? AND a.user_id=?";
+    csilk_json_t* a_rows = csilk_db_query_param_json_typed(
+        pool,
+        a_sql,
+        (const csilk_db_param_t[]){
+            db_param_i64(asset_id), db_param_i64(owner_id), csilk_db_params_end()});
     if (!a_rows || csilk_json_array_size(a_rows) == 0) {
         if (a_rows) {
             csilk_json_free(a_rows);
@@ -323,8 +316,12 @@ ledger_rebuild_position_ex(csilk_db_pool_t*         pool,
         char    ckpt_id_str[32];
         snprintf(ckpt_id_str, sizeof(ckpt_id_str), "%lld", (long long)ckpt_id);
 
-        const char* sub_params[] = {ast_str, ckpt_date, ckpt_date, ckpt_id_str, NULL};
-        tx_rows = csilk_db_query_param_json(
+        const csilk_db_param_t sub_params[] = {db_param_i64(asset_id),
+                                               db_param_text(ckpt_date),
+                                               db_param_text(ckpt_date),
+                                               db_param_text(ckpt_id_str),
+                                               csilk_db_params_end()};
+        tx_rows = csilk_db_query_param_json_typed(
             pool,
             "SELECT id, transaction_type, CAST(amount AS TEXT) AS amount, "
             "CAST(price_per_unit AS TEXT) AS price_per_unit, "
@@ -343,7 +340,7 @@ ledger_rebuild_position_ex(csilk_db_pool_t*         pool,
         latest_price = price_zero(cur);
         cum_realized = money_zero(cur);
 
-        tx_rows = csilk_db_query_param_json(
+        tx_rows = csilk_db_query_param_json_typed(
             pool,
             "SELECT id, transaction_type, CAST(amount AS TEXT) AS amount, "
             "CAST(price_per_unit AS TEXT) AS price_per_unit, "
@@ -352,7 +349,7 @@ ledger_rebuild_position_ex(csilk_db_pool_t*         pool,
             "FROM transactions WHERE asset_id=? AND transaction_type IN ('buy', "
             "'sell', 'split', 'reverse_split', 'stock_dividend', 'drip') "
             "ORDER BY transaction_date ASC, id ASC",
-            (const char*[]){ast_str, NULL});
+            (const csilk_db_param_t[]){db_param_i64(asset_id), csilk_db_params_end()});
     }
 
     if (!tx_rows) {
@@ -411,10 +408,10 @@ ledger_rebuild_position_ex(csilk_db_pool_t*         pool,
     money_to_string(curr_mkt_val, cv_str, sizeof(cv_str));
 
     const csilk_db_param_t upd_params[] = {
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = qty_str},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = cost_str},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = nv_str},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = cv_str},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = qty_str  },
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = cost_str },
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = nv_str   },
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = cv_str   },
         {.kind = CSILK_DB_PARAM_INT64, .int64_val = asset_id},
         {.kind = CSILK_DB_PARAM_INT64, .int64_val = owner_id},
         csilk_db_params_end(),
@@ -501,10 +498,6 @@ ledger_rebuild_account(csilk_db_pool_t*        pool,
         return -1;
     }
 
-    char uid_str[32], ast_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)owner_id);
-    snprintf(ast_str, sizeof(ast_str), "%lld", (long long)asset_id);
-
     // 1. Fetch asset currency, baseline current_value & category liability flag
     const char* acc_sql =
         db_is_postgres()
@@ -514,8 +507,11 @@ ledger_rebuild_account(csilk_db_pool_t*        pool,
             : "SELECT a.currency, CAST(a.current_value AS TEXT) AS current_value, c.asset_type "
               "FROM assets a JOIN categories c ON a.category_id=c.id "
               "WHERE a.id=? AND a.user_id=?";
-    csilk_json_t* a_rows =
-        csilk_db_query_param_json(pool, acc_sql, (const char*[]){ast_str, uid_str, NULL});
+    csilk_json_t* a_rows = csilk_db_query_param_json_typed(
+        pool,
+        acc_sql,
+        (const csilk_db_param_t[]){
+            db_param_i64(asset_id), db_param_i64(owner_id), csilk_db_params_end()});
 
     if (!a_rows || csilk_json_array_size(a_rows) == 0) {
         if (a_rows) {
@@ -531,11 +527,11 @@ ledger_rebuild_account(csilk_db_pool_t*        pool,
     csilk_json_free(a_rows);
 
     // 2. Replay all balance audit logs ordered by auto-increment id (PG CURRENT_TIMESTAMP is tx-start)
-    csilk_json_t* log_rows = csilk_db_query_param_json(
+    csilk_json_t* log_rows = csilk_db_query_param_json_typed(
         pool,
         "SELECT CAST(delta AS TEXT) AS delta, CAST(balance_after AS TEXT) AS balance_after, "
         "source_type FROM asset_balance_logs WHERE asset_id=? ORDER BY id ASC",
-        (const char*[]){ast_str, NULL});
+        (const csilk_db_param_t[]){db_param_i64(asset_id), csilk_db_params_end()});
     if (!log_rows) {
         db_tx_scope_rollback(pool, &scope);
         return -1;
@@ -584,16 +580,15 @@ ledger_rebuild_account(csilk_db_pool_t*        pool,
     char bal_str[64];
     money_to_string(cum_bal, bal_str, sizeof(bal_str));
     const csilk_db_param_t acc_upd_params[] = {
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = bal_str},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = bal_str  },
         {.kind = CSILK_DB_PARAM_INT64, .int64_val = asset_id},
         {.kind = CSILK_DB_PARAM_INT64, .int64_val = owner_id},
         csilk_db_params_end(),
     };
-    if (csilk_db_exec_param_typed(
-            pool,
-            "UPDATE assets SET current_value=?, updated_at=CURRENT_TIMESTAMP "
-            "WHERE id=? AND user_id=?",
-            acc_upd_params) != 0) {
+    if (csilk_db_exec_param_typed(pool,
+                                  "UPDATE assets SET current_value=?, updated_at=CURRENT_TIMESTAMP "
+                                  "WHERE id=? AND user_id=?",
+                                  acc_upd_params) != 0) {
         db_tx_scope_rollback(pool, &scope);
         return -1;
     }
@@ -633,13 +628,9 @@ ledger_rebuild_portfolio_in_ledger(csilk_db_pool_t* pool, int64_t user_id, int64
         return -1;
     }
 
-    char uid_str[32], lid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-
     csilk_json_t* assets = NULL;
     if (ledger_id > 0) {
-        assets = csilk_db_query_param_json(
+        assets = csilk_db_query_param_json_typed(
             pool,
             "SELECT a.id, c.asset_type FROM assets a "
             "JOIN categories c ON a.category_id=c.id "
@@ -652,13 +643,20 @@ ledger_rebuild_portfolio_in_ledger(csilk_db_pool_t* pool, int64_t user_id, int64
             "EXISTS (SELECT 1 FROM ledgers _lo WHERE _lo.id=a.ledger_id AND _lo.owner_id=?) OR "
             "NOT EXISTS (SELECT 1 FROM account_permissions _ap WHERE _ap.account_id=a.account_id "
             "AND _ap.user_id=? AND _ap.permission_level IN ('none','viewer')))",
-            (const char*[]){lid_str, uid_str, uid_str, uid_str, uid_str, uid_str, NULL});
+            (const csilk_db_param_t[]){db_param_i64(ledger_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       csilk_db_params_end()});
     } else {
-        assets = csilk_db_query_param_json(pool,
-                                           "SELECT a.id, c.asset_type FROM assets a "
-                                           "JOIN categories c ON a.category_id=c.id "
-                                           "WHERE a.user_id=?",
-                                           (const char*[]){uid_str, NULL});
+        assets = csilk_db_query_param_json_typed(
+            pool,
+            "SELECT a.id, c.asset_type FROM assets a "
+            "JOIN categories c ON a.category_id=c.id "
+            "WHERE a.user_id=?",
+            (const csilk_db_param_t[]){db_param_i64(user_id), csilk_db_params_end()});
     }
 
     if (!assets) {

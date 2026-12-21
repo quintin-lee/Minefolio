@@ -1,4 +1,6 @@
 #pragma once
+#include "common/db_params.h"
+#include "common/pool_fwd.h"
 
 static int
 parse_expense_period_parts(const char*      year_str,
@@ -54,7 +56,7 @@ parse_expense_period_parts(const char*      year_str,
 }
 
 void
-report_expense_monthly(void* pool, const report_query_t* q, report_result_t* out_res)
+report_expense_monthly(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!pool || !q || !out_res) {
         if (out_res) {
@@ -73,14 +75,17 @@ report_expense_monthly(void* pool, const report_query_t* q, report_result_t* out
     char date_pattern[32];
     snprintf(date_pattern, sizeof(date_pattern), "%04d-%02d-%%", year_val, month_val);
 
-    char uid_str[32], lid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)q->user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)q->ledger_id);
-    const char* params[] = {
-        lid_str, uid_str, uid_str, uid_str, date_pattern, uid_str, uid_str, NULL};
+    const csilk_db_param_t params[] = {db_param_i64(q->ledger_id),
+                                       db_param_i64(q->user_id),
+                                       db_param_i64(q->user_id),
+                                       db_param_i64(q->user_id),
+                                       db_param_text(date_pattern),
+                                       db_param_i64(q->user_id),
+                                       db_param_i64(q->user_id),
+                                       csilk_db_params_end()};
 
-    csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* rows = csilk_db_query_param_json_typed(
+        pool,
         "SELECT de.expense_date, de.expense_type, de.amount, de.currency, c.name as category_name "
         "FROM daily_expenses de LEFT JOIN categories c ON de.category_id=c.id "
         "LEFT JOIN assets a ON de.asset_id=a.id "
@@ -220,8 +225,8 @@ report_expense_monthly(void* pool, const report_query_t* q, report_result_t* out
         csilk_json_array_append(by_cat, item);
     }
 
-    csilk_json_t* tag_rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* tag_rows = csilk_db_query_param_json_typed(
+        pool,
         "SELECT t.name as tag_name, de.amount, de.currency "
         "FROM daily_expenses de JOIN expense_tags et ON de.id=et.expense_id "
         "JOIN tags t ON et.tag_id=t.id "

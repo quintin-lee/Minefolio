@@ -27,7 +27,7 @@ auth_oauth_mock_reset(void)
 }
 
 static int
-oauth_issue_pkce_state(void*       pool,
+oauth_issue_pkce_state(csilk_db_pool_t*       pool,
                        const char* provider,
                        bool        with_nonce,
                        int64_t     now_ts,
@@ -58,7 +58,7 @@ oauth_issue_pkce_state(void*       pool,
 }
 
 int
-auth_usecase_oauth_providers(void*                  pool,
+auth_usecase_oauth_providers(csilk_db_pool_t*                  pool,
                              csilk_json_t**         out_data,
                              auth_usecase_result_t* out_res)
 {
@@ -197,7 +197,7 @@ auth_usecase_oauth_providers(void*                  pool,
 }
 
 int
-auth_usecase_oauth_callback(void*                       pool,
+auth_usecase_oauth_callback(csilk_db_pool_t*                       pool,
                             const oauth_callback_cmd_t* cmd,
                             csilk_json_t**              out_data,
                             auth_usecase_result_t*      out_res)
@@ -359,7 +359,7 @@ auth_usecase_oauth_callback(void*                       pool,
             return -1;
         }
 
-        mf_auth_seed_new_user_defaults((csilk_db_pool_t*)pool, user_id);
+        mf_auth_seed_new_user_defaults(pool, user_id);
     }
 
     char*         token = jwt_generate_token(NULL, user_id, token_version);

@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 static void
 cleanup_db_files(void)
@@ -168,7 +169,7 @@ cleanup_dummy_arg(void* arg)
 }
 
 static int
-dummy_async_fn(void*   pool,
+dummy_async_fn(csilk_db_pool_t*   pool,
                int64_t task_id,
                int64_t user_id,
                int64_t ledger_id,

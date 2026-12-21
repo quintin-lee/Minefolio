@@ -34,14 +34,14 @@ tx_lot_create(csilk_db_pool_t* pool,
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open') RETURNING id";
 
     const csilk_db_param_t params[] = {
-        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
-        {.kind = CSILK_DB_PARAM_INT64, .int64_val = asset_id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id  },
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = asset_id },
         {.kind = CSILK_DB_PARAM_INT64, .int64_val = buy_tx_id},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = buy_date},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = qty_str},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = qty_str},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = cpu_str},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = fee_str},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = buy_date  },
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = qty_str   },
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = qty_str   },
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = cpu_str   },
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = fee_str   },
         csilk_db_params_end(),
     };
 
@@ -66,27 +66,25 @@ tx_lots_get_open(csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id)
         return NULL;
     }
 
-    const char* sql =
-        db_is_postgres()
-            ? "SELECT id, user_id, asset_id, buy_tx_id, buy_date, "
-              "CAST(original_quantity AS TEXT) AS original_quantity, "
-              "CAST(remaining_quantity AS TEXT) AS remaining_quantity, "
-              "CAST(cost_per_unit AS TEXT) AS cost_per_unit, "
-              "CAST(fee_allocated AS TEXT) AS fee_allocated, status "
-              "FROM transaction_lots "
-              "WHERE user_id=? AND asset_id=? AND status='open' "
-              "ORDER BY buy_date ASC, id ASC FOR UPDATE"
-            : "SELECT id, user_id, asset_id, buy_tx_id, buy_date, "
-              "CAST(original_quantity AS TEXT) AS original_quantity, "
-              "CAST(remaining_quantity AS TEXT) AS remaining_quantity, "
-              "CAST(cost_per_unit AS TEXT) AS cost_per_unit, "
-              "CAST(fee_allocated AS TEXT) AS fee_allocated, status "
-              "FROM transaction_lots "
-              "WHERE user_id=? AND asset_id=? AND status='open' "
-              "ORDER BY buy_date ASC, id ASC";
+    const char* sql = db_is_postgres() ? "SELECT id, user_id, asset_id, buy_tx_id, buy_date, "
+                                         "CAST(original_quantity AS TEXT) AS original_quantity, "
+                                         "CAST(remaining_quantity AS TEXT) AS remaining_quantity, "
+                                         "CAST(cost_per_unit AS TEXT) AS cost_per_unit, "
+                                         "CAST(fee_allocated AS TEXT) AS fee_allocated, status "
+                                         "FROM transaction_lots "
+                                         "WHERE user_id=? AND asset_id=? AND status='open' "
+                                         "ORDER BY buy_date ASC, id ASC FOR UPDATE"
+                                       : "SELECT id, user_id, asset_id, buy_tx_id, buy_date, "
+                                         "CAST(original_quantity AS TEXT) AS original_quantity, "
+                                         "CAST(remaining_quantity AS TEXT) AS remaining_quantity, "
+                                         "CAST(cost_per_unit AS TEXT) AS cost_per_unit, "
+                                         "CAST(fee_allocated AS TEXT) AS fee_allocated, status "
+                                         "FROM transaction_lots "
+                                         "WHERE user_id=? AND asset_id=? AND status='open' "
+                                         "ORDER BY buy_date ASC, id ASC";
 
     const csilk_db_param_t params[] = {
-        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id },
         {.kind = CSILK_DB_PARAM_INT64, .int64_val = asset_id},
         csilk_db_params_end(),
     };
@@ -114,9 +112,9 @@ tx_lot_deduct(csilk_db_pool_t* pool,
                       "user_id=? RETURNING id";
     const csilk_db_param_t params[] = {
         {.kind = CSILK_DB_PARAM_TEXT,  .text_val = rem_qty_str},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = status_str},
-        {.kind = CSILK_DB_PARAM_INT64, .int64_val = lot_id},
-        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = status_str },
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = lot_id    },
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id   },
         csilk_db_params_end(),
     };
 
@@ -136,14 +134,11 @@ tx_lots_delete_by_asset(csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id
         return -1;
     }
 
-    char uid_str[32], ast_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(ast_str, sizeof(ast_str), "%lld", (long long)asset_id);
+    const char*            sql = "DELETE FROM transaction_lots WHERE user_id=? AND asset_id=?";
+    const csilk_db_param_t params[] = {
+        db_param_i64(user_id), db_param_i64(asset_id), csilk_db_params_end()};
 
-    const char* sql = "DELETE FROM transaction_lots WHERE user_id=? AND asset_id=?";
-    const char* params[] = {uid_str, ast_str, NULL};
-
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, params);
+    csilk_json_t* res = csilk_db_query_param_json_typed(pool, sql, params);
     if (!res) {
         return -1;
     }
@@ -158,14 +153,11 @@ tx_lots_delete_by_buy_tx(csilk_db_pool_t* pool, int64_t user_id, int64_t buy_tx_
         return -1;
     }
 
-    char uid_str[32], tx_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(tx_str, sizeof(tx_str), "%lld", (long long)buy_tx_id);
+    const char*            sql = "DELETE FROM transaction_lots WHERE user_id=? AND buy_tx_id=?";
+    const csilk_db_param_t params[] = {
+        db_param_i64(user_id), db_param_i64(buy_tx_id), csilk_db_params_end()};
 
-    const char* sql = "DELETE FROM transaction_lots WHERE user_id=? AND buy_tx_id=?";
-    const char* params[] = {uid_str, tx_str, NULL};
-
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, params);
+    csilk_json_t* res = csilk_db_query_param_json_typed(pool, sql, params);
     if (!res) {
         return -1;
     }
@@ -174,11 +166,8 @@ tx_lots_delete_by_buy_tx(csilk_db_pool_t* pool, int64_t user_id, int64_t buy_tx_
 }
 
 int
-tx_lots_scale_by_asset(csilk_db_pool_t* pool,
-                       int64_t          user_id,
-                       int64_t          asset_id,
-                       decimal_t        ratio,
-                       bool             is_reverse)
+tx_lots_scale_by_asset(
+    csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id, decimal_t ratio, bool is_reverse)
 {
     if (!pool || user_id <= 0 || asset_id <= 0 || decimal_cmp(ratio, decimal_one()) <= 0) {
         return -1;
@@ -228,9 +217,9 @@ tx_lots_scale_by_asset(csilk_db_pool_t* pool,
 
         const csilk_db_param_t params[] = {
             {.kind = CSILK_DB_PARAM_TEXT,  .text_val = orig_str},
-            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = rem_str},
-            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = cpu_str},
-            {.kind = CSILK_DB_PARAM_INT64, .int64_val = lot_id},
+            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = rem_str },
+            {.kind = CSILK_DB_PARAM_TEXT,  .text_val = cpu_str },
+            {.kind = CSILK_DB_PARAM_INT64, .int64_val = lot_id },
             {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
             csilk_db_params_end(),
         };

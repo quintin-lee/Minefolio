@@ -79,7 +79,7 @@ analytics_cmp_bench_bar(const void* a, const void* b)
 }
 
 void
-analytics_fx_cache_init(analytics_fx_cache_t* cache, void* pool, size_t n_days)
+analytics_fx_cache_init(analytics_fx_cache_t* cache, csilk_db_pool_t* pool, size_t n_days)
 {
     memset(cache, 0, sizeof(*cache));
     cache->pool   = pool;
@@ -211,7 +211,7 @@ analytics_find_or_add_asset(analytics_asset_state_t** arr,
 }
 
 void
-analytics_load_asset_price_series(void* pool, analytics_asset_state_t* st)
+analytics_load_asset_price_series(csilk_db_pool_t* pool, analytics_asset_state_t* st)
 {
     csilk_json_t* rows = portfolio_repo_get_asset_price_series(pool, st->asset_id);
     if (!rows || !csilk_json_is_array(rows)) {

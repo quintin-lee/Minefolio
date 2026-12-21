@@ -80,13 +80,13 @@ mf_mem_build_snapshot(const csilk_json_t* row)
 }
 
 int
-mf_mem_check_ledger_perm(void* pool, int64_t user_id, int64_t ledger_id, bool need_write)
+mf_mem_check_ledger_perm(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, bool need_write)
 {
     if (ledger_id <= 0) {
         return 0;
     }
     char role[32] = {0};
-    if (!ledger_get_user_role((csilk_db_pool_t*)pool, ledger_id, user_id, role, sizeof(role))) {
+    if (!ledger_get_user_role(pool, ledger_id, user_id, role, sizeof(role))) {
         return -1;
     }
     if (need_write && strcmp(role, "owner") != 0 && strcmp(role, "editor") != 0) {
@@ -125,7 +125,7 @@ serialize_outbox_payload(int64_t     id,
 }
 
 void
-mf_memory_usecase_enqueue_sync_in_tx(void* pool, int64_t user_id, const csilk_json_t* row)
+mf_memory_usecase_enqueue_sync_in_tx(csilk_db_pool_t* pool, int64_t user_id, const csilk_json_t* row)
 {
     if (!row) {
         return;
@@ -155,13 +155,13 @@ mf_memory_usecase_enqueue_sync_in_tx(void* pool, int64_t user_id, const csilk_js
 }
 
 static void
-enqueue_memory_sync_in_tx(void* pool, int64_t user_id, const csilk_json_t* row)
+enqueue_memory_sync_in_tx(csilk_db_pool_t* pool, int64_t user_id, const csilk_json_t* row)
 {
     mf_memory_usecase_enqueue_sync_in_tx(pool, user_id, row);
 }
 
 int
-mf_memory_usecase_list(void*          pool,
+mf_memory_usecase_list(csilk_db_pool_t*          pool,
                        int64_t        user_id,
                        int64_t        ledger_id,
                        const char*    kind,
@@ -227,7 +227,7 @@ mf_memory_usecase_list(void*          pool,
 }
 
 int
-mf_memory_usecase_save(void*                       pool,
+mf_memory_usecase_save(csilk_db_pool_t*                       pool,
                        const mf_memory_save_cmd_t* cmd,
                        csilk_json_t**              out_data,
                        int*                        out_code,
@@ -367,7 +367,7 @@ mf_memory_usecase_save(void*                       pool,
         eff_locked = (cmd->locked > 0) ? 1 : 0;
     }
 
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db = pool;
     db_tx_scope_t    scope;
     if (db_tx_scope_begin(db, "memory_usecase_save", &scope) != 0) {
         if (existing) {

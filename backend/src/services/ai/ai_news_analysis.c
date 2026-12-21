@@ -114,10 +114,6 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
     }
     char uid_str[32];
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    char lid_str[32];
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-
-    /* 1. 获取 Stage 1 全局公共大盘摘要 */
     csilk_json_t* digest = ai_news_get_or_create_digest_for_user(pool, user_id, date_str, 0);
     int64_t       digest_id = 0;
     const char*   macro_summary = NULL;
@@ -131,7 +127,7 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
     /* 2. 获取用户指定账本持仓（非现金/非负债，遵守账户级 RBAC 与共享账本权限） */
     csilk_json_t* raw_assets = NULL;
     if (ledger_id > 0) {
-        raw_assets = csilk_db_query_param_json(
+        raw_assets = csilk_db_query_param_json_typed(
             pool,
             "SELECT a.id, a.name as asset_name, COALESCE(c.asset_type, '') as asset_type, "
             "       COALESCE(a.current_value, 0) as current_value "
@@ -149,7 +145,13 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
             "a.account_id AND _ap.user_id = ? AND (_ap.permission_level = 'none' OR "
             "_ap.mask_balance != 0))) "
             "ORDER BY a.current_value DESC LIMIT 15",
-            (const char*[]){lid_str, uid_str, uid_str, uid_str, uid_str, uid_str, NULL});
+            (const csilk_db_param_t[]){db_param_i64(ledger_id),
+                                       db_param_text(uid_str),
+                                       db_param_text(uid_str),
+                                       db_param_text(uid_str),
+                                       db_param_text(uid_str),
+                                       db_param_text(uid_str),
+                                       csilk_db_params_end()});
     } else {
         raw_assets = csilk_db_query_param_json(
             pool,
@@ -203,9 +205,15 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
     size_t      prompt_cap = strlen(s_macro) + strlen(s_sector) + strlen(s_holdings) + 1024;
     char*       prompt = (char*)malloc(prompt_cap);
     if (!prompt) {
-        if (digest) csilk_json_free(digest);
-        if (raw_assets) csilk_json_free(raw_assets);
-        if (masked_portfolio) csilk_json_free(masked_portfolio);
+        if (digest) {
+            csilk_json_free(digest);
+        }
+        if (raw_assets) {
+            csilk_json_free(raw_assets);
+        }
+        if (masked_portfolio) {
+            csilk_json_free(masked_portfolio);
+        }
         free(holdings_snapshot_str);
         free(affected_assets_str);
         char id_str_oom[32];
@@ -295,21 +303,18 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
     ai_runtime_context_free(&ctx);
 
     if (trace && trace->model[0]) {
-        snprintf(model_used, sizeof(model_used), "%.*s", (int)(sizeof(model_used) - 1), trace->model);
+        snprintf(
+            model_used, sizeof(model_used), "%.*s", (int)(sizeof(model_used) - 1), trace->model);
     }
 
-    char id_str[32];
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)report_id);
-    char did_str[32];
-    snprintf(did_str, sizeof(did_str), "%lld", (long long)digest_id);
     const char* snapshot_to_save = holdings_snapshot_str ? holdings_snapshot_str : "[]";
     const char* affected_to_save = affected_assets_str ? affected_assets_str : "[]";
 
     if (res.status.code != AI_RUNTIME_ERR_OK || !res.final_content || !res.final_content[0]) {
         char        err_buf[512];
-        const char* raw_detail =
-            res.status.detail[0] ? res.status.detail
-                                 : (res.status.message[0] ? res.status.message : "未知错误");
+        const char* raw_detail = res.status.detail[0]
+                                     ? res.status.detail
+                                     : (res.status.message[0] ? res.status.message : "未知错误");
         if (res.status.code == AI_RUNTIME_ERR_TIMEOUT) {
             snprintf(err_buf,
                      sizeof(err_buf),
@@ -333,11 +338,16 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
                     (long long)ledger_id,
                     (int)res.status.code,
                     err_buf);
-        csilk_db_exec_param(
+        csilk_db_exec_param_typed(
             pool,
             "UPDATE ai_news_reports SET status='error', summary='', error_msg=?, "
             "holdings_snapshot=?, digest_id=? WHERE id=? AND user_id=?",
-            (const char*[]){err_buf, snapshot_to_save, did_str, id_str, uid_str, NULL});
+            (const csilk_db_param_t[]){db_param_text(err_buf),
+                                       db_param_text(snapshot_to_save),
+                                       db_param_i64(digest_id),
+                                       db_param_i64(report_id),
+                                       db_param_text(uid_str),
+                                       csilk_db_params_end()});
         free(res.final_content);
         free(holdings_snapshot_str);
         free(affected_assets_str);
@@ -361,22 +371,22 @@ ai_news_execute_analysis(csilk_db_pool_t* pool,
         snprintf(cost_buf, sizeof(cost_buf), "%.6f", cost_val);
     }
 
-    csilk_db_exec_param(
+    csilk_db_exec_param_typed(
         pool,
         "UPDATE ai_news_reports SET title=?, summary=?, analysis=?, holdings_snapshot=?, "
         "affected_assets=?, digest_id=?, model_used=?, token_cost=?, error_msg='', status='done' "
         "WHERE id=? AND user_id=?",
-        (const char*[]){title_buf,
-                        summary_buf,
-                        res.final_content,
-                        snapshot_to_save,
-                        affected_to_save,
-                        did_str,
-                        model_used,
-                        cost_buf,
-                        id_str,
-                        uid_str,
-                        NULL});
+        (const csilk_db_param_t[]){db_param_text(title_buf),
+                                   db_param_text(summary_buf),
+                                   db_param_text(res.final_content),
+                                   db_param_text(snapshot_to_save),
+                                   db_param_text(affected_to_save),
+                                   db_param_i64(digest_id),
+                                   db_param_text(model_used),
+                                   db_param_text(cost_buf),
+                                   db_param_i64(report_id),
+                                   db_param_text(uid_str),
+                                   csilk_db_params_end()});
 
     {
         char dedup_key[96];

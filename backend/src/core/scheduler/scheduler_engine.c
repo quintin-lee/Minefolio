@@ -1,3 +1,4 @@
+#include "common/pool_fwd.h"
 #include "core/scheduler/scheduler_engine_internal.h"
 #include <errno.h>
 
@@ -15,7 +16,7 @@
  */
 
 /* 引擎全局状态（受 s_engine_lock 保护，除原子计数器外） */
-static void*                    s_db_pool = NULL;
+static csilk_db_pool_t*                    s_db_pool = NULL;
 static scheduler_worker_pool_t* s_worker_pool = NULL;
 static pthread_t                s_engine_thread;
 static bool                     s_engine_thread_started = false;
@@ -231,7 +232,7 @@ on_market_event_received(int event_type, const char* key, double val, void* user
     (void)user_data;
 
     pthread_mutex_lock(&s_engine_lock);
-    void*                    db_pool = s_running ? s_db_pool : NULL;
+    csilk_db_pool_t*                    db_pool = s_running ? s_db_pool : NULL;
     scheduler_worker_pool_t* wp = s_running ? s_worker_pool : NULL;
     if (!db_pool || !wp) {
         pthread_mutex_unlock(&s_engine_lock);
@@ -347,7 +348,7 @@ scheduler_engine_thread(void* arg)
         time_t min_future_sec = 0;
         size_t count = 0;
 
-        void* db_pool = NULL;
+        csilk_db_pool_t* db_pool = NULL;
         pthread_mutex_lock(&s_engine_lock);
         if (s_running) {
             db_pool = s_db_pool;
@@ -490,7 +491,7 @@ scheduler_engine_thread(void* arg)
  * @return 0 成功（已在运行时也返回 0）；<0 启动失败
  */
 int
-scheduler_engine_start(void* pool)
+scheduler_engine_start(csilk_db_pool_t* pool)
 {
     pthread_mutex_lock(&s_engine_lock);
     ensure_monotonic_conds_locked();

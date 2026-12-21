@@ -51,24 +51,19 @@ ai_news_list_ledger_paged(csilk_db_pool_t* pool,
     if (offset < 0) {
         offset = 0;
     }
-    char uid_str[32], lid_str[32], lim_str[16], off_str[16];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-    snprintf(lim_str, sizeof(lim_str), "%d", limit);
-    snprintf(off_str, sizeof(off_str), "%d", offset);
-
     int64_t       total = 0;
     csilk_json_t* c_rows = NULL;
     if (ledger_id > 0) {
-        c_rows = csilk_db_query_param_json(
+        c_rows = csilk_db_query_param_json_typed(
             pool,
             "SELECT COUNT(*) AS cnt FROM ai_news_reports WHERE user_id=? AND ledger_id=?",
-            (const char*[]){uid_str, lid_str, NULL});
+            (const csilk_db_param_t[]){
+                db_param_i64(user_id), db_param_i64(ledger_id), csilk_db_params_end()});
     } else {
-        c_rows = csilk_db_query_param_json(
+        c_rows = csilk_db_query_param_json_typed(
             pool,
             "SELECT COUNT(*) AS cnt FROM ai_news_reports WHERE user_id=?",
-            (const char*[]){uid_str, NULL});
+            (const csilk_db_param_t[]){db_param_i64(user_id), csilk_db_params_end()});
     }
     if (c_rows && csilk_json_array_size(c_rows) > 0) {
         total = db_get_int(csilk_json_array_get(c_rows, 0), "cnt");
@@ -82,23 +77,30 @@ ai_news_list_ledger_paged(csilk_db_pool_t* pool,
 
     csilk_json_t* rows = NULL;
     if (ledger_id > 0) {
-        rows = csilk_db_query_param_json(
+        rows = csilk_db_query_param_json_typed(
             pool,
             "SELECT id, user_id, ledger_id, report_date, digest_id, title, summary, "
             "       holdings_snapshot, affected_assets, model_used, token_cost, status, "
             "error_msg, created_at "
             "FROM ai_news_reports WHERE user_id=? AND ledger_id=? "
             "ORDER BY report_date DESC LIMIT ? OFFSET ?",
-            (const char*[]){uid_str, lid_str, lim_str, off_str, NULL});
+            (const csilk_db_param_t[]){db_param_i64(user_id),
+                                       db_param_i64(ledger_id),
+                                       db_param_i64(limit),
+                                       db_param_i64(offset),
+                                       csilk_db_params_end()});
     } else {
-        rows = csilk_db_query_param_json(
+        rows = csilk_db_query_param_json_typed(
             pool,
             "SELECT id, user_id, ledger_id, report_date, digest_id, title, summary, "
             "       holdings_snapshot, affected_assets, model_used, token_cost, status, "
             "error_msg, created_at "
             "FROM ai_news_reports WHERE user_id=? "
             "ORDER BY report_date DESC LIMIT ? OFFSET ?",
-            (const char*[]){uid_str, lim_str, off_str, NULL});
+            (const csilk_db_param_t[]){db_param_i64(user_id),
+                                       db_param_i64(limit),
+                                       db_param_i64(offset),
+                                       csilk_db_params_end()});
     }
 
     int returned = (rows && csilk_json_is_array(rows)) ? (int)csilk_json_array_size(rows) : 0;
@@ -134,27 +136,26 @@ ai_news_get_by_date_ledger(csilk_db_pool_t* pool,
     if (!pool || user_id <= 0 || !report_date || !report_date[0]) {
         return NULL;
     }
-    char uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    char lid_str[32];
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-
     if (ledger_id > 0) {
-        return csilk_db_query_param_json(
+        return csilk_db_query_param_json_typed(
             pool,
             "SELECT id, user_id, ledger_id, report_date, digest_id, title, summary, analysis, "
             "       holdings_snapshot, affected_assets, sources, model_used, token_cost, status, "
             "error_msg, created_at "
             "FROM ai_news_reports WHERE user_id=? AND ledger_id=? AND report_date=? LIMIT 1",
-            (const char*[]){uid_str, lid_str, report_date, NULL});
+            (const csilk_db_param_t[]){db_param_i64(user_id),
+                                       db_param_i64(ledger_id),
+                                       db_param_text(report_date),
+                                       csilk_db_params_end()});
     }
-    return csilk_db_query_param_json(
+    return csilk_db_query_param_json_typed(
         pool,
         "SELECT id, user_id, ledger_id, report_date, digest_id, title, summary, analysis, "
         "       holdings_snapshot, affected_assets, sources, model_used, token_cost, status, "
         "error_msg, created_at "
         "FROM ai_news_reports WHERE user_id=? AND report_date=? LIMIT 1",
-        (const char*[]){uid_str, report_date, NULL});
+        (const csilk_db_param_t[]){
+            db_param_i64(user_id), db_param_text(report_date), csilk_db_params_end()});
 }
 
 csilk_json_t*
@@ -177,9 +178,6 @@ ai_news_trigger_ledger(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id
     get_local_date_str(date_str, sizeof(date_str));
     char uid_str[32];
     snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    char lid_str[32];
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)resolved_lid);
-
     int acq = ai_news_worker_try_acquire(user_id, resolved_lid);
     if (acq == -1) {
         return -1;
@@ -188,10 +186,13 @@ ai_news_trigger_ledger(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id
         return -2;
     }
     if (acq == 1) {
-        csilk_json_t* existing = csilk_db_query_param_json(
+        csilk_json_t* existing = csilk_db_query_param_json_typed(
             pool,
             "SELECT id FROM ai_news_reports WHERE user_id=? AND ledger_id=? AND report_date=?",
-            (const char*[]){uid_str, lid_str, date_str, NULL});
+            (const csilk_db_param_t[]){db_param_text(uid_str),
+                                       db_param_i64(resolved_lid),
+                                       db_param_text(date_str),
+                                       csilk_db_params_end()});
         int64_t existing_id = -1;
         if (existing && csilk_json_array_size(existing) > 0) {
             existing_id = db_get_int(csilk_json_array_get(existing, 0), "id");
@@ -203,19 +204,25 @@ ai_news_trigger_ledger(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id
     }
 
     /* 插入或重置当日对应账本的 pending 记录 */
-    csilk_db_exec_param(
+    csilk_db_exec_param_typed(
         pool,
         "INSERT INTO ai_news_reports (user_id, ledger_id, report_date, title, status) "
         "VALUES (?, ?, ?, '正在生成今日市场脉搏…', 'pending') "
         "ON CONFLICT(user_id, ledger_id, report_date) DO UPDATE SET "
         "title='正在生成今日市场脉搏…', summary='', status='pending', error_msg='', "
         "created_at=CURRENT_TIMESTAMP",
-        (const char*[]){uid_str, lid_str, date_str, NULL});
+        (const csilk_db_param_t[]){db_param_text(uid_str),
+                                   db_param_i64(resolved_lid),
+                                   db_param_text(date_str),
+                                   csilk_db_params_end()});
 
-    csilk_json_t* row = csilk_db_query_param_json(
+    csilk_json_t* row = csilk_db_query_param_json_typed(
         pool,
         "SELECT id FROM ai_news_reports WHERE user_id=? AND ledger_id=? AND report_date=?",
-        (const char*[]){uid_str, lid_str, date_str, NULL});
+        (const csilk_db_param_t[]){db_param_text(uid_str),
+                                   db_param_i64(resolved_lid),
+                                   db_param_text(date_str),
+                                   csilk_db_params_end()});
 
     int64_t report_id = -1;
     if (row && csilk_json_array_size(row) > 0) {
@@ -482,8 +489,7 @@ ai_news_execute_analysis_wrapper(void* p)
     int64_t            uid = arg ? arg->user_id : 0;
     int64_t            lid = arg ? arg->ledger_id : 0;
     if (arg) {
-        ai_news_execute_analysis(
-            arg->pool, arg->user_id, arg->ledger_id, arg->report_id, NULL);
+        ai_news_execute_analysis(arg->pool, arg->user_id, arg->ledger_id, arg->report_id, NULL);
         free(arg);
     }
     ai_news_worker_release(uid, lid);
@@ -491,30 +497,26 @@ ai_news_execute_analysis_wrapper(void* p)
 }
 
 int
-ai_news_delete_ledger(csilk_db_pool_t* pool,
-                      int64_t          user_id,
-                      int64_t          ledger_id,
-                      int64_t          report_id)
+ai_news_delete_ledger(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t report_id)
 {
     if (!pool || user_id <= 0 || report_id <= 0) {
         return -1;
     }
-    char id_str[32], uid_str[32], lid_str[32];
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)report_id);
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-
     csilk_json_t* existing = NULL;
     if (ledger_id > 0) {
-        existing = csilk_db_query_param_json(
+        existing = csilk_db_query_param_json_typed(
             pool,
             "SELECT id FROM ai_news_reports WHERE id=? AND user_id=? AND ledger_id=? LIMIT 1",
-            (const char*[]){id_str, uid_str, lid_str, NULL});
+            (const csilk_db_param_t[]){db_param_i64(report_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(ledger_id),
+                                       csilk_db_params_end()});
     } else {
-        existing = csilk_db_query_param_json(
+        existing = csilk_db_query_param_json_typed(
             pool,
             "SELECT id FROM ai_news_reports WHERE id=? AND user_id=? LIMIT 1",
-            (const char*[]){id_str, uid_str, NULL});
+            (const csilk_db_param_t[]){
+                db_param_i64(report_id), db_param_i64(user_id), csilk_db_params_end()});
     }
     if (!existing) {
         return -1;
@@ -527,15 +529,19 @@ ai_news_delete_ledger(csilk_db_pool_t* pool,
 
     int rc = 0;
     if (ledger_id > 0) {
-        rc = csilk_db_exec_param(
+        rc = csilk_db_exec_param_typed(
             pool,
             "DELETE FROM ai_news_reports WHERE id=? AND user_id=? AND ledger_id=?",
-            (const char*[]){id_str, uid_str, lid_str, NULL});
+            (const csilk_db_param_t[]){db_param_i64(report_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(ledger_id),
+                                       csilk_db_params_end()});
     } else {
-        rc = csilk_db_exec_param(
-            pool,
-            "DELETE FROM ai_news_reports WHERE id=? AND user_id=?",
-            (const char*[]){id_str, uid_str, NULL});
+        rc = csilk_db_exec_param_typed(pool,
+                                       "DELETE FROM ai_news_reports WHERE id=? AND user_id=?",
+                                       (const csilk_db_param_t[]){db_param_i64(report_id),
+                                                                  db_param_i64(user_id),
+                                                                  csilk_db_params_end()});
     }
     return (rc == 0) ? 0 : -1;
 }
@@ -565,8 +571,8 @@ ai_news_has_configured_provider(void)
         return true;
     }
     char key_buf[512] = {0};
-    bool has_key = (ai_provider_resolve_api_key(prov, key_buf, sizeof(key_buf)) == 0 &&
-                    key_buf[0] != '\0');
+    bool has_key =
+        (ai_provider_resolve_api_key(prov, key_buf, sizeof(key_buf)) == 0 && key_buf[0] != '\0');
     explicit_bzero(key_buf, sizeof(key_buf));
     ai_config_release(cfg);
     return has_key;
@@ -591,40 +597,44 @@ ai_news_scheduler_tick_ex(csilk_db_pool_t* pool, ai_news_tick_stats_t* out_stats
     ai_news_tick_stats_t stats = {0};
 
     /* 查询所有拥有投资类持仓的目标 (user_id, ledger_id)，排除禁用用户与纯现金/负债资产 */
-    csilk_json_t* targets = csilk_db_query_json(
-        pool,
-        "SELECT DISTINCT t.user_id, t.ledger_id "
-        "FROM ("
-        "    SELECT a.user_id AS user_id, "
-        "           COALESCE("
-        "               NULLIF(a.ledger_id, 0), "
-        "               (SELECT l.id FROM ledgers l WHERE l.owner_id = a.user_id AND l.is_default = 1 LIMIT 1), "
-        "               0"
-        "           ) AS ledger_id "
-        "    FROM assets a "
-        "    INNER JOIN users u ON u.id = a.user_id AND u.disabled = 0 "
-        "    LEFT JOIN categories c ON c.id = a.category_id "
-        "    WHERE COALESCE(c.asset_type, '') NOT IN ('cash','loan','credit_card','other_liability') "
-        "    UNION "
-        "    SELECT l.owner_id AS user_id, l.id AS ledger_id "
-        "    FROM assets a "
-        "    INNER JOIN ledgers l ON l.id = a.ledger_id "
-        "    INNER JOIN users u ON u.id = l.owner_id AND u.disabled = 0 "
-        "    LEFT JOIN categories c ON c.id = a.category_id "
-        "    WHERE a.ledger_id IS NOT NULL AND a.ledger_id > 0 "
-        "      AND COALESCE(c.asset_type, '') NOT IN ('cash','loan','credit_card','other_liability') "
-        "    UNION "
-        "    SELECT lm.user_id AS user_id, lm.ledger_id AS ledger_id "
-        "    FROM assets a "
-        "    INNER JOIN ledger_members lm ON lm.ledger_id = a.ledger_id "
-        "    INNER JOIN users u ON u.id = lm.user_id AND u.disabled = 0 "
-        "    LEFT JOIN categories c ON c.id = a.category_id "
-        "    WHERE a.ledger_id IS NOT NULL AND a.ledger_id > 0 "
-        "      AND COALESCE(c.asset_type, '') NOT IN ('cash','loan','credit_card','other_liability')"
-        ") t "
-        "WHERE t.user_id > 0 "
-        "ORDER BY t.user_id ASC, t.ledger_id ASC "
-        "LIMIT 100");
+    csilk_json_t* targets =
+        csilk_db_query_json(pool,
+                            "SELECT DISTINCT t.user_id, t.ledger_id "
+                            "FROM ("
+                            "    SELECT a.user_id AS user_id, "
+                            "           COALESCE("
+                            "               NULLIF(a.ledger_id, 0), "
+                            "               (SELECT l.id FROM ledgers l WHERE l.owner_id = "
+                            "a.user_id AND l.is_default = 1 LIMIT 1), "
+                            "               0"
+                            "           ) AS ledger_id "
+                            "    FROM assets a "
+                            "    INNER JOIN users u ON u.id = a.user_id AND u.disabled = 0 "
+                            "    LEFT JOIN categories c ON c.id = a.category_id "
+                            "    WHERE COALESCE(c.asset_type, '') NOT IN "
+                            "('cash','loan','credit_card','other_liability') "
+                            "    UNION "
+                            "    SELECT l.owner_id AS user_id, l.id AS ledger_id "
+                            "    FROM assets a "
+                            "    INNER JOIN ledgers l ON l.id = a.ledger_id "
+                            "    INNER JOIN users u ON u.id = l.owner_id AND u.disabled = 0 "
+                            "    LEFT JOIN categories c ON c.id = a.category_id "
+                            "    WHERE a.ledger_id IS NOT NULL AND a.ledger_id > 0 "
+                            "      AND COALESCE(c.asset_type, '') NOT IN "
+                            "('cash','loan','credit_card','other_liability') "
+                            "    UNION "
+                            "    SELECT lm.user_id AS user_id, lm.ledger_id AS ledger_id "
+                            "    FROM assets a "
+                            "    INNER JOIN ledger_members lm ON lm.ledger_id = a.ledger_id "
+                            "    INNER JOIN users u ON u.id = lm.user_id AND u.disabled = 0 "
+                            "    LEFT JOIN categories c ON c.id = a.category_id "
+                            "    WHERE a.ledger_id IS NOT NULL AND a.ledger_id > 0 "
+                            "      AND COALESCE(c.asset_type, '') NOT IN "
+                            "('cash','loan','credit_card','other_liability')"
+                            ") t "
+                            "WHERE t.user_id > 0 "
+                            "ORDER BY t.user_id ASC, t.ledger_id ASC "
+                            "LIMIT 100");
 
     if (!targets || csilk_json_array_size(targets) == 0) {
         if (targets) {
@@ -658,15 +668,16 @@ ai_news_scheduler_tick_ex(csilk_db_pool_t* pool, ai_news_tick_stats_t* out_stats
                 continue;
             }
 
-            char uid_str[32], lid_str[32];
+            char uid_str[32];
             snprintf(uid_str, sizeof(uid_str), "%lld", (long long)uid);
-            snprintf(lid_str, sizeof(lid_str), "%lld", (long long)lid);
-
-            csilk_json_t* existing = csilk_db_query_param_json(
+            csilk_json_t* existing = csilk_db_query_param_json_typed(
                 pool,
                 "SELECT id, status FROM ai_news_reports "
                 "WHERE user_id=? AND ledger_id=? AND report_date=? LIMIT 1",
-                (const char*[]){uid_str, lid_str, date_str, NULL});
+                (const csilk_db_param_t[]){db_param_text(uid_str),
+                                           db_param_i64(lid),
+                                           db_param_text(date_str),
+                                           csilk_db_params_end()});
             if (existing && csilk_json_array_size(existing) > 0) {
                 csilk_json_free(existing);
                 stats.skipped++;
@@ -676,18 +687,24 @@ ai_news_scheduler_tick_ex(csilk_db_pool_t* pool, ai_news_tick_stats_t* out_stats
                 csilk_json_free(existing);
             }
 
-            csilk_db_exec_param(
+            csilk_db_exec_param_typed(
                 pool,
                 "INSERT INTO ai_news_reports (user_id, ledger_id, report_date, title, status) "
                 "VALUES (?, ?, ?, '正在生成今日市场脉搏…', 'pending') "
                 "ON CONFLICT(user_id, ledger_id, report_date) DO NOTHING",
-                (const char*[]){uid_str, lid_str, date_str, NULL});
+                (const csilk_db_param_t[]){db_param_text(uid_str),
+                                           db_param_i64(lid),
+                                           db_param_text(date_str),
+                                           csilk_db_params_end()});
 
-            csilk_json_t* inserted = csilk_db_query_param_json(
+            csilk_json_t* inserted = csilk_db_query_param_json_typed(
                 pool,
                 "SELECT id, status FROM ai_news_reports "
                 "WHERE user_id=? AND ledger_id=? AND report_date=? LIMIT 1",
-                (const char*[]){uid_str, lid_str, date_str, NULL});
+                (const csilk_db_param_t[]){db_param_text(uid_str),
+                                           db_param_i64(lid),
+                                           db_param_text(date_str),
+                                           csilk_db_params_end()});
             int64_t     report_id = -1;
             const char* st = NULL;
             if (inserted && csilk_json_array_size(inserted) > 0) {
@@ -747,7 +764,7 @@ ai_news_recover_stale_pending(csilk_db_pool_t* pool)
     static const char sql[] =
         "UPDATE ai_news_reports SET status='error', error_msg=? WHERE status='pending'";
     static const char msg[] = "上次分析因服务中断未能完成，请点击「立即生成」重试";
-    csilk_stmt_t*     stmt = NULL;
+    csilk_stmt_t* stmt = NULL;
     if (csilk_stmt_prepare(pool, sql, &stmt) != 0 || !stmt) {
         return -1;
     }

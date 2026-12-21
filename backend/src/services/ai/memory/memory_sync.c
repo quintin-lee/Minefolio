@@ -253,7 +253,7 @@ ai_memory_sync_shutdown(void)
 }
 
 static void
-apply_completion_to_db(void* pool, const sync_completion_t* c)
+apply_completion_to_db(csilk_db_pool_t* pool, const sync_completion_t* c)
 {
     if (c->success) {
         mf_ai_memory_outbox_delete(pool, c->outbox_id);
@@ -266,7 +266,7 @@ apply_completion_to_db(void* pool, const sync_completion_t* c)
 }
 
 void
-ai_memory_sync_flush_completions(void* pool)
+ai_memory_sync_flush_completions(csilk_db_pool_t* pool)
 {
     if (!pool) {
         return;
@@ -371,7 +371,7 @@ outbox_backoff_ready(int64_t attempts, const char* updated_at)
 }
 
 void
-ai_memory_sync_kick(void* pool)
+ai_memory_sync_kick(csilk_db_pool_t* pool)
 {
     if (!pool) {
         return;
@@ -437,7 +437,7 @@ ai_memory_sync_kick(void* pool)
 }
 
 int
-ai_memory_sync_process_pending_sync(void* pool)
+ai_memory_sync_process_pending_sync(csilk_db_pool_t* pool)
 {
     if (!pool) {
         return -1;
@@ -519,13 +519,13 @@ ai_memory_sync_process_pending_sync(void* pool)
 }
 
 int
-ai_memory_sync_maintenance(void* pool)
+ai_memory_sync_maintenance(csilk_db_pool_t* pool)
 {
     if (!pool) {
         return -1;
     }
     ai_memory_distill_flush_pending(pool);
-    ai_summary_flush_all_pending((csilk_db_pool_t*)pool);
+    ai_summary_flush_all_pending(pool);
     ai_memory_sync_flush_completions(pool);
     int64_t uids[64] = {0};
     int64_t mids[64] = {0};

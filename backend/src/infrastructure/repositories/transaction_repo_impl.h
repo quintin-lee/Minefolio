@@ -77,15 +77,15 @@ int           tx_delete_fee_children(csilk_db_pool_t* pool, int64_t user_id, int
 int           tx_asset_exists(csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id);
 int           tx_asset_get_type(
               csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id, char* out_type, size_t cap);
-int           tx_update_fx_rate(void* pool, int64_t user_id, int64_t tx_id, double fx_rate);
-int64_t       tx_find_id_by_idempotency_key(void* pool, int64_t user_id, const char* key);
-csilk_json_t* tx_get_raw(void* pool, int64_t user_id, int64_t id);
-int           tx_delete_transfer_in_by_parent(void*   pool,
+int           tx_update_fx_rate(csilk_db_pool_t* pool, int64_t user_id, int64_t tx_id, double fx_rate);
+int64_t       tx_find_id_by_idempotency_key(csilk_db_pool_t* pool, int64_t user_id, const char* key);
+csilk_json_t* tx_get_raw(csilk_db_pool_t* pool, int64_t user_id, int64_t id);
+int           tx_delete_transfer_in_by_parent(csilk_db_pool_t*   pool,
                                               int64_t user_id,
                                               int64_t parent_tx_id,
                                               int64_t in_asset_id,
                                               int64_t out_asset_id,
                                               double  amount);
 int64_t       tx_find_transfer_out_by_match(
-          void* pool, int64_t user_id, int64_t in_asset_id, int64_t out_asset_id, double amount);
-int tx_delete_by_id_or_parent(void* pool, int64_t user_id, int64_t id);
+          csilk_db_pool_t* pool, int64_t user_id, int64_t in_asset_id, int64_t out_asset_id, double amount);
+int tx_delete_by_id_or_parent(csilk_db_pool_t* pool, int64_t user_id, int64_t id);

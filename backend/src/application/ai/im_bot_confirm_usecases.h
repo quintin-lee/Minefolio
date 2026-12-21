@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 /**
  * @file im_bot_confirm_usecases.h
@@ -17,7 +18,7 @@ bool im_bot_platform_is_valid(const char* platform);
 bool im_bot_scope_is_valid(const char* scope);
 
 /** 更新当前用户的某条 IM 绑定能力档（readonly / query+confirm）。 */
-int im_bot_usecase_set_binding_scope(void*       pool,
+int im_bot_usecase_set_binding_scope(csilk_db_pool_t*       pool,
                                      int64_t     user_id,
                                      const char* platform,
                                      const char* im_user_id,
@@ -41,7 +42,7 @@ int im_bot_usecase_set_binding_scope(void*       pool,
  * @param out_record_id             可选输出落账记录 ID
  * @param out_code                  输出业务错误码（0/1002/1003/1004）
  */
-int im_bot_usecase_confirm_action(void*               pool,
+int im_bot_usecase_confirm_action(csilk_db_pool_t*               pool,
                                   int64_t             user_id,
                                   const char*         platform_opt,
                                   const char*         im_user_id_opt,
@@ -56,7 +57,7 @@ int im_bot_usecase_confirm_action(void*               pool,
                                   size_t              err_cap);
 
 /** 取消待确认草案并作废原始 HMAC 确认令牌。 */
-int im_bot_usecase_cancel_action(void*       pool,
+int im_bot_usecase_cancel_action(csilk_db_pool_t*       pool,
                                  int64_t     user_id,
                                  const char* platform_opt,
                                  const char* im_user_id_opt,
@@ -66,7 +67,7 @@ int im_bot_usecase_cancel_action(void*       pool,
                                  size_t      err_cap);
 
 /** 列出用户待确认（或指定状态）草案数组（已归一化字段，不含 draft_token）。 */
-csilk_json_t* im_bot_usecase_list_pending_actions(void*       pool,
+csilk_json_t* im_bot_usecase_list_pending_actions(csilk_db_pool_t*       pool,
                                                   int64_t     user_id,
                                                   const char* platform_opt,
                                                   const char* im_user_id_opt,

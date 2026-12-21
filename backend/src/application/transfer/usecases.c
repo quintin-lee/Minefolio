@@ -23,7 +23,7 @@
 #include <strings.h>
 
 int
-transfer_usecase_create(void*                        pool,
+transfer_usecase_create(csilk_db_pool_t*                        pool,
                         const create_transfer_cmd_t* cmd,
                         transfer_usecase_result_t*   out_res)
 {
@@ -59,10 +59,10 @@ transfer_usecase_create(void*                        pool,
 
     int64_t from_ledger_id = 0, from_acct_id = 0;
     asset_get_ledger_and_account(
-        (csilk_db_pool_t*)pool, cmd->from_asset_id, &from_ledger_id, &from_acct_id);
+        pool, cmd->from_asset_id, &from_ledger_id, &from_acct_id);
     int64_t to_ledger_id = 0, to_acct_id = 0;
     asset_get_ledger_and_account(
-        (csilk_db_pool_t*)pool, cmd->to_asset_id, &to_ledger_id, &to_acct_id);
+        pool, cmd->to_asset_id, &to_ledger_id, &to_acct_id);
 
     if (from_ledger_id > 0 && to_ledger_id > 0 && from_ledger_id != to_ledger_id) {
         out_res->code = 1004;
@@ -82,7 +82,7 @@ transfer_usecase_create(void*                        pool,
     {
         int64_t chk_ids[2] = {cmd->from_asset_id, cmd->to_asset_id};
         for (int idx = 0; idx < 2; idx++) {
-            csilk_json_t* ar = asset_get_raw((csilk_db_pool_t*)pool, cmd->user_id, chk_ids[idx]);
+            csilk_json_t* ar = asset_get_raw(pool, cmd->user_id, chk_ids[idx]);
             if (!ar || csilk_json_array_size(ar) == 0) {
                 if (ar) {
                     csilk_json_free(ar);
@@ -146,7 +146,7 @@ transfer_usecase_create(void*                        pool,
 
     if (strcasecmp(cur, "CNY") != 0 && strcasecmp(cur, "RMB") != 0) {
         if (exchange_rate_get_historical_or_latest_dec(
-                (csilk_db_pool_t*)pool, cur_t, cmd->transfer_date, &fx_rate_to_cny) != 0 ||
+                pool, cur_t, cmd->transfer_date, &fx_rate_to_cny) != 0 ||
             !decimal_is_positive(fx_rate_to_cny)) {
             db_tx_scope_rollback(pool, &scope);
             out_res->code = 1002;

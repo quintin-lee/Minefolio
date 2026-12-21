@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 /**
  * @file im_bot_ocr_usecases.h
@@ -23,7 +24,7 @@ int im_bot_validate_image_data_uri(const char* data_uri, char* err, size_t err_c
  *
  * @return 0 成功生成回复（含只读降级提示或未识别出金额提示），-1 内部/参数致命错误
  */
-int im_bot_ocr_execute(void*             pool,
+int im_bot_ocr_execute(csilk_db_pool_t*             pool,
                        int64_t           user_id,
                        int64_t           session_id,
                        int64_t           ledger_id,

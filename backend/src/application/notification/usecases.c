@@ -54,7 +54,7 @@ build_entity_from_cmd(const notification_emit_cmd_t* cmd,
 }
 
 int
-notification_usecase_emit(void* pool, const notification_emit_cmd_t* cmd, int64_t* out_id)
+notification_usecase_emit(csilk_db_pool_t* pool, const notification_emit_cmd_t* cmd, int64_t* out_id)
 {
     if (!pool || !cmd) {
         CSILK_LOG_W("notification_usecase_emit: missing pool or cmd");
@@ -88,7 +88,7 @@ notification_usecase_emit(void* pool, const notification_emit_cmd_t* cmd, int64_
 }
 
 int
-notification_usecase_emit_admins(void* pool, const notification_emit_cmd_t* cmd)
+notification_usecase_emit_admins(csilk_db_pool_t* pool, const notification_emit_cmd_t* cmd)
 {
     if (!pool || !cmd || !cmd->title || !cmd->title[0]) {
         return -1;
@@ -153,7 +153,7 @@ notification_usecase_format_row(const csilk_json_t* row)
 }
 
 int
-notification_usecase_list(void*          pool,
+notification_usecase_list(csilk_db_pool_t*          pool,
                           int64_t        user_id,
                           int64_t        ledger_id,
                           const char*    category,
@@ -205,20 +205,20 @@ notification_usecase_list(void*          pool,
 }
 
 int64_t
-notification_usecase_unread_count(void* pool, int64_t user_id, int64_t ledger_id)
+notification_usecase_unread_count(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     return mf_notification_repo_unread_count(pool, user_id, ledger_id);
 }
 
 int
-notification_usecase_mark_read(void* pool, int64_t user_id, int64_t id)
+notification_usecase_mark_read(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {
     return mf_notification_repo_mark_read(pool, user_id, id);
 }
 
 int
 notification_usecase_mark_all_read(
-    void* pool, int64_t user_id, int64_t ledger_id, const char* category, int64_t* out_affected)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, const char* category, int64_t* out_affected)
 {
     const char* eff_cat =
         (category && category[0] && mf_notification_rule_valid_category(category)) ? category : NULL;
@@ -226,14 +226,14 @@ notification_usecase_mark_all_read(
 }
 
 int
-notification_usecase_delete(void* pool, int64_t user_id, int64_t id)
+notification_usecase_delete(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {
     return mf_notification_repo_delete(pool, user_id, id);
 }
 
 int
 notification_usecase_clear_read(
-    void* pool, int64_t user_id, int64_t ledger_id, const char* category, int64_t* out_affected)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, const char* category, int64_t* out_affected)
 {
     const char* eff_cat =
         (category && category[0] && mf_notification_rule_valid_category(category)) ? category : NULL;
@@ -241,7 +241,7 @@ notification_usecase_clear_read(
 }
 
 int
-notification_usecase_purge_expired(void* pool, int read_days, int unread_days)
+notification_usecase_purge_expired(csilk_db_pool_t* pool, int read_days, int unread_days)
 {
     return mf_notification_repo_purge_expired(pool, read_days, unread_days);
 }

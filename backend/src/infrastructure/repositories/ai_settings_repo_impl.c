@@ -7,9 +7,9 @@
 #include <string.h>
 
 char*
-mf_ai_settings_repo_load(void* pool)
+mf_ai_settings_repo_load(csilk_db_pool_t* pool)
 {
-    csilk_json_t* r = csilk_db_query_param_json((csilk_db_pool_t*)pool,
+    csilk_json_t* r = csilk_db_query_param_json(pool,
                                                 "SELECT config_json FROM ai_settings WHERE id=1",
                                                 (const char*[]){NULL});
     if (!r || csilk_json_array_size(r) == 0) {
@@ -23,10 +23,10 @@ mf_ai_settings_repo_load(void* pool)
 }
 
 int
-mf_ai_settings_repo_save(void* pool, const char* config_json)
+mf_ai_settings_repo_save(csilk_db_pool_t* pool, const char* config_json)
 {
     csilk_json_t* r =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool,
+        csilk_db_query_param_json(pool,
                                   "INSERT INTO ai_settings (id, config_json, updated_at) "
                                   "VALUES (1, ?, CURRENT_TIMESTAMP) "
                                   "ON CONFLICT(id) DO UPDATE SET config_json=excluded.config_json, "

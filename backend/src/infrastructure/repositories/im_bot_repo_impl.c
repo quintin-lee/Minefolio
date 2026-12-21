@@ -1,4 +1,5 @@
 /** @file im_bot_repo_impl.c @brief IM 机器人绑定与实例仓储 (im_bot_bindings / im_bot_instances) */
+#include "common/db_params.h"
 
 #include "infrastructure/repositories/im_bot_repo_internal.h"
 
@@ -95,16 +96,18 @@ mf_im_bot_repo_upsert(csilk_db_pool_t* pool,
         mf_user_id <= 0) {
         return -1;
     }
-    const char* eff_scope = (scope && scope[0]) ? scope : "readonly";
-    char        uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)mf_user_id);
-    csilk_json_t* res = csilk_db_query_param_json(
+    const char*   eff_scope = (scope && scope[0]) ? scope : "readonly";
+    csilk_json_t* res = csilk_db_query_param_json_typed(
         pool,
         "INSERT INTO im_bot_bindings (platform, im_user_id, mf_user_id, scope, enabled) "
         "VALUES (?, ?, ?, ?, 1) "
         "ON CONFLICT(platform, im_user_id) DO UPDATE SET scope = excluded.scope, enabled = 1 "
         "WHERE im_bot_bindings.mf_user_id = excluded.mf_user_id RETURNING id",
-        (const char*[]){platform, im_user_id, uid_str, eff_scope, NULL});
+        (const csilk_db_param_t[]){db_param_text(platform),
+                                   db_param_text(im_user_id),
+                                   db_param_i64(mf_user_id),
+                                   db_param_text(eff_scope),
+                                   csilk_db_params_end()});
     if (!res) {
         return -1;
     }
@@ -134,16 +137,11 @@ mf_im_bot_repo_list_for_user_paged(
     }
     int64_t offset = (page - 1) * page_size;
 
-    char id_str[32], lim_s[32], off_s[32];
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)mf_user_id);
-    snprintf(lim_s, sizeof(lim_s), "%lld", (long long)page_size);
-    snprintf(off_s, sizeof(off_s), "%lld", (long long)offset);
-
     if (out_total) {
-        csilk_json_t* c_rows = csilk_db_query_param_json(
+        csilk_json_t* c_rows = csilk_db_query_param_json_typed(
             pool,
             "SELECT COUNT(*) AS cnt FROM im_bot_bindings WHERE mf_user_id=?",
-            (const char*[]){id_str, NULL});
+            (const csilk_db_param_t[]){db_param_i64(mf_user_id), csilk_db_params_end()});
         *out_total = (c_rows && csilk_json_array_size(c_rows) > 0)
                          ? db_get_int(csilk_json_array_get(c_rows, 0), "cnt")
                          : 0;
@@ -152,11 +150,14 @@ mf_im_bot_repo_list_for_user_paged(
         }
     }
 
-    return csilk_db_query_param_json(
+    return csilk_db_query_param_json_typed(
         pool,
         "SELECT platform, im_user_id, scope, enabled, created_at "
         "FROM im_bot_bindings WHERE mf_user_id=? ORDER BY platform, im_user_id LIMIT ? OFFSET ?",
-        (const char*[]){id_str, lim_s, off_s, NULL});
+        (const csilk_db_param_t[]){db_param_i64(mf_user_id),
+                                   db_param_i64(page_size),
+                                   db_param_i64(offset),
+                                   csilk_db_params_end()});
 }
 
 csilk_json_t*
@@ -175,12 +176,13 @@ mf_im_bot_repo_unbind(csilk_db_pool_t* pool,
         mf_user_id <= 0) {
         return -1;
     }
-    char id_str[32];
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)mf_user_id);
-    int rc = csilk_db_exec_param(
+    int rc = csilk_db_exec_param_typed(
         pool,
         "DELETE FROM im_bot_bindings WHERE platform=? AND im_user_id=? AND mf_user_id=?",
-        (const char*[]){platform, im_user_id, id_str, NULL});
+        (const csilk_db_param_t[]){db_param_text(platform),
+                                   db_param_text(im_user_id),
+                                   db_param_i64(mf_user_id),
+                                   csilk_db_params_end()});
     return rc;
 }
 
@@ -205,11 +207,11 @@ mf_im_bot_repo_set_scope(csilk_db_pool_t* pool,
     if (db_tx_scope_begin(pool, "im_binding_set_scope", &tx) != 0) {
         return -1;
     }
-    csilk_json_t* updated = csilk_db_query_param_json(
-        pool,
-        "UPDATE im_bot_bindings SET scope=? "
-        "WHERE platform=? AND im_user_id=? AND mf_user_id=? RETURNING id",
-        (const char*[]){scope, platform, im_user_id, uid_str, NULL});
+    csilk_json_t* updated =
+        csilk_db_query_param_json(pool,
+                                  "UPDATE im_bot_bindings SET scope=? "
+                                  "WHERE platform=? AND im_user_id=? AND mf_user_id=? RETURNING id",
+                                  (const char*[]){scope, platform, im_user_id, uid_str, NULL});
     if (!updated) {
         db_tx_scope_rollback(pool, &tx);
         return -1;

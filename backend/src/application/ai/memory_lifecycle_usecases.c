@@ -64,7 +64,7 @@ parse_ymd_days_old(const char* ts_str)
 }
 
 static int
-transition_status(void*          pool,
+transition_status(csilk_db_pool_t*          pool,
                   int64_t        user_id,
                   int64_t        id,
                   const char*    required_from,
@@ -110,7 +110,7 @@ transition_status(void*          pool,
     }
     csilk_json_free(cur);
 
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db = pool;
     db_tx_scope_t    scope;
     if (db_tx_scope_begin(db, "memory_transition", &scope) != 0) {
         set_err(out_code, out_msg, msg_sz, 500, "开启事务失败");
@@ -143,7 +143,7 @@ transition_status(void*          pool,
 }
 
 int
-mf_memory_usecase_approve(void*          pool,
+mf_memory_usecase_approve(csilk_db_pool_t*          pool,
                           int64_t        user_id,
                           int64_t        id,
                           csilk_json_t** out_data,
@@ -156,7 +156,7 @@ mf_memory_usecase_approve(void*          pool,
 }
 
 int
-mf_memory_usecase_restore(void*          pool,
+mf_memory_usecase_restore(csilk_db_pool_t*          pool,
                           int64_t        user_id,
                           int64_t        id,
                           csilk_json_t** out_data,
@@ -169,7 +169,7 @@ mf_memory_usecase_restore(void*          pool,
 }
 
 static int
-apply_single_batch_op(void* pool, int64_t user_id, int64_t id, const char* action)
+apply_single_batch_op(csilk_db_pool_t* pool, int64_t user_id, int64_t id, const char* action)
 {
     csilk_json_t* res = NULL;
     int           code = 0;
@@ -212,7 +212,7 @@ apply_single_batch_op(void* pool, int64_t user_id, int64_t id, const char* actio
 }
 
 int
-mf_memory_usecase_batch(void*               pool,
+mf_memory_usecase_batch(csilk_db_pool_t*               pool,
                         int64_t             user_id,
                         const csilk_json_t* ids_arr,
                         const char*         action,
@@ -303,7 +303,7 @@ md_append(md_buf_t* b, const char* s)
 }
 
 int
-mf_memory_usecase_export(void*          pool,
+mf_memory_usecase_export(csilk_db_pool_t*          pool,
                          int64_t        user_id,
                          const char*    format,
                          csilk_json_t** out_json,
@@ -415,7 +415,7 @@ mf_memory_usecase_export(void*          pool,
 }
 
 int
-mf_memory_usecase_import(void*               pool,
+mf_memory_usecase_import(csilk_db_pool_t*               pool,
                          int64_t             user_id,
                          const csilk_json_t* memories_arr,
                          const char*         conflict_mode,
@@ -541,7 +541,7 @@ mf_memory_usecase_import(void*               pool,
 }
 
 int
-mf_memory_usecase_distill_session(void*          pool,
+mf_memory_usecase_distill_session(csilk_db_pool_t*          pool,
                                   int64_t        user_id,
                                   int64_t        session_id,
                                   csilk_json_t** out_data,
@@ -554,7 +554,7 @@ mf_memory_usecase_distill_session(void*          pool,
         return -1;
     }
     ai_memory_distill_flush_pending(pool);
-    csilk_json_t* sess = mf_ai_session_get((csilk_db_pool_t*)pool, user_id, session_id);
+    csilk_json_t* sess = mf_ai_session_get(pool, user_id, session_id);
     if (!sess) {
         set_err(out_code, out_msg, msg_sz, 1003, "会话不存在或无权限");
         return -1;
@@ -575,7 +575,7 @@ mf_memory_usecase_distill_session(void*          pool,
 }
 
 static void
-evaluate_entity_stale(void*       pool,
+evaluate_entity_stale(csilk_db_pool_t*       pool,
                       int64_t     user_id,
                       int64_t     mem_lid,
                       const char* ent_type,
@@ -588,7 +588,7 @@ evaluate_entity_stale(void*       pool,
         return;
     }
     if (strcmp(ent_type, "asset") == 0) {
-        csilk_json_t* r = asset_get_raw((csilk_db_pool_t*)pool, user_id, ent_id);
+        csilk_json_t* r = asset_get_raw(pool, user_id, ent_id);
         bool          ok = r && csilk_json_is_array(r) && csilk_json_array_size(r) > 0;
         if (r) {
             csilk_json_free(r);
@@ -611,7 +611,7 @@ evaluate_entity_stale(void*       pool,
         }
     } else if (strcmp(ent_type, "category") == 0) {
         int64_t check_lid =
-            (mem_lid > 0) ? mem_lid : ledger_get_default((csilk_db_pool_t*)pool, user_id);
+            (mem_lid > 0) ? mem_lid : ledger_get_default(pool, user_id);
         int exists = mf_category_repo_exists(pool, user_id, check_lid, ent_id);
         if (!exists && check_lid > 0) {
             exists = mf_category_repo_exists(pool, user_id, 0, ent_id);
@@ -621,14 +621,14 @@ evaluate_entity_stale(void*       pool,
         }
     } else if (strcmp(ent_type, "ledger") == 0) {
         char role[32] = {0};
-        if (!ledger_get_user_role((csilk_db_pool_t*)pool, ent_id, user_id, role, sizeof(role))) {
+        if (!ledger_get_user_role(pool, ent_id, user_id, role, sizeof(role))) {
             snprintf(out_reason, reason_sz, "关联账本 #%lld 已不存在或无权限", (long long)ent_id);
         }
     }
 }
 
 int
-mf_memory_usecase_check_stale(void*          pool,
+mf_memory_usecase_check_stale(csilk_db_pool_t*          pool,
                               int64_t        user_id,
                               csilk_json_t** out_data,
                               int*           out_code,

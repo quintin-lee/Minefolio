@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 #include "csilk/csilk.h"
 #include <stdbool.h>
@@ -7,7 +8,7 @@
 
 /** @file iLink 实例用例：App owner 操作与网关 service-token 操作编排。 */
 
-int           im_instance_usecase_create(void*          pool,
+int           im_instance_usecase_create(csilk_db_pool_t*          pool,
                                          int64_t        user_id,
                                          const char*    platform,
                                          const char*    adapter,
@@ -15,13 +16,13 @@ int           im_instance_usecase_create(void*          pool,
                                          int*           code,
                                          char*          err,
                                          size_t         err_cap);
-csilk_json_t* im_instance_usecase_list(void* pool, int64_t user_id);
+csilk_json_t* im_instance_usecase_list(csilk_db_pool_t* pool, int64_t user_id);
 csilk_json_t* im_instance_usecase_list_paged(
-    void* pool, int64_t user_id, int64_t page, int64_t page_size, int64_t* out_total);
-csilk_json_t* im_instance_usecase_get(void* pool, int64_t user_id, int64_t id);
+    csilk_db_pool_t* pool, int64_t user_id, int64_t page, int64_t page_size, int64_t* out_total);
+csilk_json_t* im_instance_usecase_get(csilk_db_pool_t* pool, int64_t user_id, int64_t id);
 int           im_instance_usecase_relogin(
-    void* pool, int64_t user_id, int64_t id, int* code, char* err, size_t err_cap);
-int im_instance_usecase_verify_code(void*       pool,
+    csilk_db_pool_t* pool, int64_t user_id, int64_t id, int* code, char* err, size_t err_cap);
+int im_instance_usecase_verify_code(csilk_db_pool_t*       pool,
                                     int64_t     user_id,
                                     int64_t     id,
                                     const char* code,
@@ -29,8 +30,8 @@ int im_instance_usecase_verify_code(void*       pool,
                                     char*       err,
                                     size_t      err_cap);
 int im_instance_usecase_set_enabled(
-    void* pool, int64_t user_id, int64_t id, int enabled, int* code, char* err, size_t err_cap);
-int im_instance_usecase_set_capability(void*       pool,
+    csilk_db_pool_t* pool, int64_t user_id, int64_t id, int enabled, int* code, char* err, size_t err_cap);
+int im_instance_usecase_set_capability(csilk_db_pool_t*       pool,
                                        int64_t     user_id,
                                        int64_t     id,
                                        const char* capability,
@@ -38,13 +39,13 @@ int im_instance_usecase_set_capability(void*       pool,
                                        char*       err,
                                        size_t      err_cap);
 int im_instance_usecase_delete(
-    void* pool, int64_t user_id, int64_t id, int* code, char* err, size_t err_cap);
+    csilk_db_pool_t* pool, int64_t user_id, int64_t id, int* code, char* err, size_t err_cap);
 
-csilk_json_t* im_instance_gateway_list(void* pool);
-csilk_json_t* im_instance_gateway_get(void* pool, int64_t id);
+csilk_json_t* im_instance_gateway_list(csilk_db_pool_t* pool);
+csilk_json_t* im_instance_gateway_get(csilk_db_pool_t* pool, int64_t id);
 int           im_instance_gateway_status(
-    void* pool, int64_t id, csilk_json_t* body, int* code, char* err, size_t err_cap);
-int im_instance_gateway_heartbeat_ext(void*          pool,
+    csilk_db_pool_t* pool, int64_t id, csilk_json_t* body, int* code, char* err, size_t err_cap);
+int im_instance_gateway_heartbeat_ext(csilk_db_pool_t*          pool,
                                       int64_t        id,
                                       const char*    last_inbound_at,
                                       csilk_json_t** out,
@@ -52,8 +53,8 @@ int im_instance_gateway_heartbeat_ext(void*          pool,
                                       char*          err,
                                       size_t         err_cap);
 int im_instance_gateway_heartbeat(
-    void* pool, int64_t id, csilk_json_t** out, int* code, char* err, size_t err_cap);
-int           im_instance_gateway_chat(void*          pool,
+    csilk_db_pool_t* pool, int64_t id, csilk_json_t** out, int* code, char* err, size_t err_cap);
+int           im_instance_gateway_chat(csilk_db_pool_t*          pool,
                                        int64_t        id,
                                        const char*    im_user_id,
                                        const char*    message,
@@ -64,7 +65,7 @@ int           im_instance_gateway_chat(void*          pool,
                                        int*           code,
                                        char*          err,
                                        size_t         err_cap);
-int           im_instance_gateway_chat_ext(void*          pool,
+int           im_instance_gateway_chat_ext(csilk_db_pool_t*          pool,
                                            int64_t        id,
                                            const char*    im_user_id,
                                            const char*    message,
@@ -76,7 +77,7 @@ int           im_instance_gateway_chat_ext(void*          pool,
                                            int*           code,
                                            char*          err,
                                            size_t         err_cap);
-int           im_instance_gateway_confirm(void*       pool,
+int           im_instance_gateway_confirm(csilk_db_pool_t*       pool,
                                           int64_t     id,
                                           const char* im_user_id,
                                           const char* confirm_code,
@@ -84,18 +85,18 @@ int           im_instance_gateway_confirm(void*       pool,
                                           int*        code,
                                           char*       err,
                                           size_t      err_cap);
-int           im_instance_gateway_cancel(void*       pool,
+int           im_instance_gateway_cancel(csilk_db_pool_t*       pool,
                                          int64_t     id,
                                          const char* im_user_id,
                                          const char* confirm_code,
                                          int*        code,
                                          char*       err,
                                          size_t      err_cap);
-int           im_instance_gateway_pending(void*          pool,
+int           im_instance_gateway_pending(csilk_db_pool_t*          pool,
                                           int64_t        id,
                                           const char*    im_user_id,
                                           csilk_json_t** out_list,
                                           int*           code,
                                           char*          err,
                                           size_t         err_cap);
-csilk_json_t* im_instance_gateway_task(void* pool, int64_t id, int64_t task_id, int* code);
+csilk_json_t* im_instance_gateway_task(csilk_db_pool_t* pool, int64_t id, int64_t task_id, int* code);

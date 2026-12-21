@@ -12,7 +12,7 @@
 #include <string.h>
 
 int
-ai_usecase_sessions_list(void*                pool,
+ai_usecase_sessions_list(csilk_db_pool_t*                pool,
                          int64_t              user_id,
                          int64_t              page,
                          int64_t              page_size,
@@ -32,7 +32,7 @@ ai_usecase_sessions_list(void*                pool,
 
     int64_t       total = 0;
     csilk_json_t* list =
-        mf_ai_session_list((csilk_db_pool_t*)pool, user_id, page, page_size, &total);
+        mf_ai_session_list(pool, user_id, page, page_size, &total);
     if (!list) {
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "查询失败");
@@ -47,7 +47,7 @@ ai_usecase_sessions_list(void*                pool,
 }
 
 int
-ai_usecase_sessions_create(void*                          pool,
+ai_usecase_sessions_create(csilk_db_pool_t*                          pool,
                            const ai_create_session_cmd_t* cmd,
                            int64_t*                       out_id,
                            ai_usecase_result_t*           out_res)
@@ -72,7 +72,7 @@ ai_usecase_sessions_create(void*                          pool,
     }
 
     int64_t id = mf_ai_session_insert(
-        (csilk_db_pool_t*)pool, cmd->user_id, title_buf, cmd->model, cmd->provider);
+        pool, cmd->user_id, title_buf, cmd->model, cmd->provider);
     if (id <= 0) {
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "创建失败");
@@ -87,7 +87,7 @@ ai_usecase_sessions_create(void*                          pool,
 
 int
 ai_usecase_sessions_get(
-    void* pool, int64_t user_id, int64_t id, csilk_json_t** out_data, ai_usecase_result_t* out_res)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t id, csilk_json_t** out_data, ai_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -99,7 +99,7 @@ ai_usecase_sessions_get(
         return -1;
     }
 
-    csilk_json_t* r = mf_ai_session_get((csilk_db_pool_t*)pool, user_id, id);
+    csilk_json_t* r = mf_ai_session_get(pool, user_id, id);
     if (!r || !csilk_json_is_array(r) || csilk_json_array_size(r) == 0) {
         if (r) {
             csilk_json_free(r);
@@ -128,7 +128,7 @@ ai_usecase_sessions_get(
 }
 
 int
-ai_usecase_sessions_update(void*                          pool,
+ai_usecase_sessions_update(csilk_db_pool_t*                          pool,
                            const ai_update_session_cmd_t* cmd,
                            ai_usecase_result_t*           out_res)
 {
@@ -143,7 +143,7 @@ ai_usecase_sessions_update(void*                          pool,
     }
 
     int ok =
-        mf_ai_session_update((csilk_db_pool_t*)pool, cmd->user_id, cmd->id, cmd->title, cmd->model);
+        mf_ai_session_update(pool, cmd->user_id, cmd->id, cmd->title, cmd->model);
     if (!ok) {
         out_res->code = 1003;
         snprintf(out_res->message, sizeof(out_res->message), "会话不存在");
@@ -156,7 +156,7 @@ ai_usecase_sessions_update(void*                          pool,
 }
 
 int
-ai_usecase_sessions_delete(void* pool, int64_t user_id, int64_t id, ai_usecase_result_t* out_res)
+ai_usecase_sessions_delete(csilk_db_pool_t* pool, int64_t user_id, int64_t id, ai_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -168,7 +168,7 @@ ai_usecase_sessions_delete(void* pool, int64_t user_id, int64_t id, ai_usecase_r
         return -1;
     }
 
-    csilk_db_pool_t* p = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* p = pool;
 
     /* 先校验归属：FK 依赖要求子表(ai_traces)先删，而按 session_id 清 trace 必须在
      * 确认会话属于该用户之后执行，避免用他人会话 id 删掉其 trace */
@@ -216,7 +216,7 @@ ai_usecase_sessions_delete(void* pool, int64_t user_id, int64_t id, ai_usecase_r
 }
 
 int
-ai_usecase_messages_list(void*                pool,
+ai_usecase_messages_list(csilk_db_pool_t*                pool,
                          int64_t              user_id,
                          int64_t              session_id,
                          int64_t              page,
@@ -235,7 +235,7 @@ ai_usecase_messages_list(void*                pool,
         return -1;
     }
 
-    csilk_json_t* sess = mf_ai_session_get((csilk_db_pool_t*)pool, user_id, session_id);
+    csilk_json_t* sess = mf_ai_session_get(pool, user_id, session_id);
     if (!sess) {
         out_res->code = 1003;
         snprintf(out_res->message, sizeof(out_res->message), "会话不存在");
@@ -245,7 +245,7 @@ ai_usecase_messages_list(void*                pool,
 
     int64_t       total = 0;
     csilk_json_t* list =
-        mf_ai_message_list((csilk_db_pool_t*)pool, session_id, page, page_size, &total);
+        mf_ai_message_list(pool, session_id, page, page_size, &total);
     if (!list) {
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "查询会话消息失败");
@@ -280,7 +280,7 @@ ai_usecase_workflows_list(csilk_json_t** out_data, ai_usecase_result_t* out_res)
 }
 
 int
-ai_usecase_trace_list(void*                pool,
+ai_usecase_trace_list(csilk_db_pool_t*                pool,
                       int64_t              user_id,
                       int64_t              page,
                       int64_t              page_size,
@@ -302,7 +302,7 @@ ai_usecase_trace_list(void*                pool,
 
     int64_t       total = 0;
     csilk_json_t* list =
-        mf_ai_trace_list((csilk_db_pool_t*)pool, user_id, page, page_size, provider, model, &total);
+        mf_ai_trace_list(pool, user_id, page, page_size, provider, model, &total);
     if (!list) {
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "查询 Trace 失败");
@@ -317,7 +317,7 @@ ai_usecase_trace_list(void*                pool,
 }
 
 int
-ai_usecase_trace_stats(void*                pool,
+ai_usecase_trace_stats(csilk_db_pool_t*                pool,
                        int64_t              user_id,
                        csilk_json_t**       out_data,
                        ai_usecase_result_t* out_res)
@@ -332,7 +332,7 @@ ai_usecase_trace_stats(void*                pool,
         return -1;
     }
 
-    csilk_json_t* r = mf_ai_trace_stats((csilk_db_pool_t*)pool, user_id);
+    csilk_json_t* r = mf_ai_trace_stats(pool, user_id);
     if (!r) {
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "查询统计失败");
@@ -358,7 +358,7 @@ ai_usecase_trace_stats(void*                pool,
 
 int
 ai_usecase_trace_get(
-    void* pool, int64_t user_id, int64_t id, csilk_json_t** out_data, ai_usecase_result_t* out_res)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t id, csilk_json_t** out_data, ai_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -370,7 +370,7 @@ ai_usecase_trace_get(
         return -1;
     }
 
-    csilk_json_t* r = mf_ai_trace_get((csilk_db_pool_t*)pool, user_id, id);
+    csilk_json_t* r = mf_ai_trace_get(pool, user_id, id);
     if (!r || csilk_json_array_size(r) == 0) {
         if (r) {
             csilk_json_free(r);
@@ -413,10 +413,10 @@ ai_usecase_trace_get(
 }
 
 void
-ai_usecase_mark_action_executed(void* pool, int64_t user_id, const char* draft_token)
+ai_usecase_mark_action_executed(csilk_db_pool_t* pool, int64_t user_id, const char* draft_token)
 {
     if (!pool || user_id <= 0 || !draft_token || !draft_token[0]) {
         return;
     }
-    mf_ai_repo_mark_draft_executed((csilk_db_pool_t*)pool, user_id, draft_token);
+    mf_ai_repo_mark_draft_executed(pool, user_id, draft_token);
 }

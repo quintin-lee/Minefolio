@@ -4,6 +4,7 @@
  */
 
 #pragma once
+#include "common/pool_fwd.h"
 
 #include "application/daily_expense/commands.h"
 #include "application/daily_expense/dtos.h"
@@ -13,7 +14,7 @@
 /**
  * @brief 分页查询日常收支列表
  */
-int daily_expense_usecase_list(void*          pool,
+int daily_expense_usecase_list(csilk_db_pool_t*          pool,
                                int64_t        user_id,
                                int64_t        ledger_id,
                                int64_t        page,
@@ -26,7 +27,7 @@ int daily_expense_usecase_list(void*          pool,
                                csilk_json_t** out_json,
                                int64_t*       out_total);
 
-int daily_expense_usecase_list_since(void*          pool,
+int daily_expense_usecase_list_since(csilk_db_pool_t*          pool,
                                      int64_t        user_id,
                                      int64_t        ledger_id,
                                      int64_t        page,
@@ -43,7 +44,7 @@ int daily_expense_usecase_list_since(void*          pool,
 /**
  * @brief 月度聚合统计
  */
-int daily_expense_usecase_monthly(void*                           pool,
+int daily_expense_usecase_monthly(csilk_db_pool_t*                           pool,
                                   int64_t                         user_id,
                                   int64_t                         ledger_id,
                                   int64_t                         year,
@@ -56,7 +57,7 @@ int daily_expense_usecase_monthly(void*                           pool,
 /**
  * @brief 创建日常收支记录（含余额调整与标签绑定）
  */
-int daily_expense_usecase_create(void*                             pool,
+int daily_expense_usecase_create(csilk_db_pool_t*                             pool,
                                  const create_daily_expense_cmd_t* cmd,
                                  const csilk_json_t*               tags,
                                  daily_expense_usecase_result_t*   out_res);
@@ -64,7 +65,7 @@ int daily_expense_usecase_create(void*                             pool,
 /**
  * @brief 更新日常收支记录（含余额回滚与重新应用）
  */
-int daily_expense_usecase_update(void*                             pool,
+int daily_expense_usecase_update(csilk_db_pool_t*                             pool,
                                  const update_daily_expense_cmd_t* cmd,
                                  const csilk_json_t*               tags,
                                  daily_expense_usecase_result_t*   out_res);
@@ -72,7 +73,7 @@ int daily_expense_usecase_update(void*                             pool,
 /**
  * @brief 删除日常收支记录（含余额回滚）
  */
-int daily_expense_usecase_delete(void*                           pool,
+int daily_expense_usecase_delete(csilk_db_pool_t*                           pool,
                                  int64_t                         user_id,
                                  int64_t                         ledger_id,
                                  int64_t                         id,

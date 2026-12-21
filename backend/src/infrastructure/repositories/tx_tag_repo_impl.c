@@ -1,29 +1,26 @@
+#include "common/db_params.h"
 #include "infrastructure/repositories/tx_tag_repo_impl.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 int
-mf_tx_tag_repo_bind(csilk_db_pool_t* pool,
-                    int64_t          tx_id,
-                    int64_t          tag_id,
-                    int64_t          user_id,
-                    int64_t          ledger_id)
+mf_tx_tag_repo_bind(
+    csilk_db_pool_t* pool, int64_t tx_id, int64_t tag_id, int64_t user_id, int64_t ledger_id)
 {
     if (!pool || tx_id <= 0 || tag_id <= 0 || user_id <= 0) {
         return -1;
     }
-    char tid[32], tgid[32], uid[32], lid[32];
-    snprintf(tid, sizeof(tid), "%lld", (long long)tx_id);
-    snprintf(tgid, sizeof(tgid), "%lld", (long long)tag_id);
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)(ledger_id > 0 ? ledger_id : 1));
 
-    csilk_json_t* res = csilk_db_query_param_json(
+    csilk_json_t* res = csilk_db_query_param_json_typed(
         pool,
         "INSERT INTO transaction_tags (transaction_id, tag_id, user_id, ledger_id) "
         "VALUES (?, ?, ?, ?) ON CONFLICT(transaction_id, tag_id) DO NOTHING",
-        (const char*[]){tid, tgid, uid, lid, NULL});
+        (const csilk_db_param_t[]){db_param_i64(tx_id),
+                                   db_param_i64(tag_id),
+                                   db_param_i64(user_id),
+                                   db_param_i64((ledger_id > 0 ? ledger_id : 1)),
+                                   csilk_db_params_end()});
     if (res) {
         csilk_json_free(res);
     }
@@ -36,14 +33,12 @@ mf_tx_tag_repo_unbind(csilk_db_pool_t* pool, int64_t tx_id, int64_t tag_id)
     if (!pool || tx_id <= 0 || tag_id <= 0) {
         return -1;
     }
-    char tid[32], tgid[32];
-    snprintf(tid, sizeof(tid), "%lld", (long long)tx_id);
-    snprintf(tgid, sizeof(tgid), "%lld", (long long)tag_id);
 
-    csilk_json_t* res = csilk_db_query_param_json(
+    csilk_json_t* res = csilk_db_query_param_json_typed(
         pool,
         "DELETE FROM transaction_tags WHERE transaction_id = ? AND tag_id = ?",
-        (const char*[]){tid, tgid, NULL});
+        (const csilk_db_param_t[]){
+            db_param_i64(tx_id), db_param_i64(tag_id), csilk_db_params_end()});
     if (res) {
         csilk_json_free(res);
     }
@@ -65,7 +60,7 @@ mf_tx_tag_repo_bind_from_csv(csilk_db_pool_t* pool,
     strncpy(buf, tag_ids_csv, sizeof(buf) - 1);
     buf[sizeof(buf) - 1] = '\0';
 
-    int bound = 0;
+    int   bound = 0;
     char* saveptr = NULL;
     char* tok = strtok_r(buf, ",", &saveptr);
     while (tok) {
@@ -89,15 +84,13 @@ mf_tx_tag_repo_list_by_tx(csilk_db_pool_t* pool, int64_t tx_id)
     if (!pool || tx_id <= 0) {
         return csilk_json_array();
     }
-    char tid[32];
-    snprintf(tid, sizeof(tid), "%lld", (long long)tx_id);
 
-    csilk_json_t* rows = csilk_db_query_param_json(
+    csilk_json_t* rows = csilk_db_query_param_json_typed(
         pool,
         "SELECT tt.tag_id, t.name, t.color FROM transaction_tags tt "
         "JOIN tags t ON t.id = tt.tag_id "
         "WHERE tt.transaction_id = ? ORDER BY t.name",
-        (const char*[]){tid, NULL});
+        (const csilk_db_param_t[]){db_param_i64(tx_id), csilk_db_params_end()});
     if (!rows || !csilk_json_is_array(rows)) {
         if (rows) {
             csilk_json_free(rows);

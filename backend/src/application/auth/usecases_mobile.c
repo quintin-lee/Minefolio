@@ -1,3 +1,4 @@
+#include "common/pool_fwd.h"
 #include "application/auth/usecases.h"
 #include "common/jwt.h"
 #include "domain/auth/entity.h"
@@ -54,7 +55,7 @@ hash_refresh_token(const char* raw_token, char* out_hash, size_t hash_cap)
 }
 
 int
-auth_usecase_mobile_biometric_register(void*                                 pool,
+auth_usecase_mobile_biometric_register(csilk_db_pool_t*                                 pool,
                                        const mobile_biometric_register_cmd_t* cmd,
                                        csilk_json_t**                        out_data,
                                        auth_usecase_result_t*                out_res)
@@ -126,7 +127,7 @@ auth_usecase_mobile_biometric_register(void*                                 poo
 }
 
 int
-auth_usecase_mobile_refresh(void*                     pool,
+auth_usecase_mobile_refresh(csilk_db_pool_t*                     pool,
                             const mobile_refresh_cmd_t* cmd,
                             csilk_ctx_t*              c,
                             csilk_json_t**            out_data,
@@ -227,7 +228,7 @@ auth_usecase_mobile_refresh(void*                     pool,
 }
 
 int
-auth_usecase_mobile_biometric_revoke(void*                               pool,
+auth_usecase_mobile_biometric_revoke(csilk_db_pool_t*                               pool,
                                      const mobile_biometric_revoke_cmd_t* cmd,
                                      auth_usecase_result_t*              out_res)
 {

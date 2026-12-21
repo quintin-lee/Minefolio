@@ -390,6 +390,9 @@ target_compile_definitions(minefolio_core PUBLIC
     _GNU_SOURCE
     MINEFOLIO_VERSION="${PROJECT_VERSION}"
 )
+target_compile_definitions(minefolio_core PRIVATE
+    MINEFOLIO_STRICT_DB_JSON=1
+)
 target_compile_options(minefolio_core PRIVATE
     -Wall -Wextra -Wpedantic -Wno-unused-parameter
     -fstack-protector-strong -Wformat -Wformat-security

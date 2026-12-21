@@ -72,7 +72,7 @@ verify_target_member_in_ledger(csilk_db_pool_t*          pool,
 }
 
 int
-account_permission_usecase_list_by_account(void*                     pool,
+account_permission_usecase_list_by_account(csilk_db_pool_t*                     pool,
                                            int64_t                   user_id,
                                            int64_t                   ledger_id,
                                            int64_t                   account_id,
@@ -83,7 +83,7 @@ account_permission_usecase_list_by_account(void*                     pool,
         return -1;
     }
     memset(out_res, 0, sizeof(*out_res));
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
 
     if (verify_owner_permission(db_pool, ledger_id, user_id, out_res) != 0 ||
         verify_account_in_ledger(db_pool, user_id, ledger_id, account_id, out_res) != 0) {
@@ -97,7 +97,7 @@ account_permission_usecase_list_by_account(void*                     pool,
 }
 
 int
-account_permission_usecase_list_by_user(void*                     pool,
+account_permission_usecase_list_by_user(csilk_db_pool_t*                     pool,
                                         int64_t                   user_id,
                                         int64_t                   ledger_id,
                                         int64_t                   target_user_id,
@@ -108,7 +108,7 @@ account_permission_usecase_list_by_user(void*                     pool,
         return -1;
     }
     memset(out_res, 0, sizeof(*out_res));
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
 
     if (verify_owner_permission(db_pool, ledger_id, user_id, out_res) != 0 ||
         verify_target_member_in_ledger(db_pool, ledger_id, target_user_id, out_res) != 0) {
@@ -123,7 +123,7 @@ account_permission_usecase_list_by_user(void*                     pool,
 
 static void
 notify_account_permission_changed(
-    void* pool, int64_t actor_user_id, int64_t target_user_id, int64_t ledger_id)
+    csilk_db_pool_t* pool, int64_t actor_user_id, int64_t target_user_id, int64_t ledger_id)
 {
     if (!pool || target_user_id <= 0 || target_user_id == actor_user_id) {
         return;
@@ -141,7 +141,7 @@ notify_account_permission_changed(
 }
 
 int
-account_permission_usecase_set(void*                     pool,
+account_permission_usecase_set(csilk_db_pool_t*                     pool,
                                int64_t                   user_id,
                                int64_t                   ledger_id,
                                int64_t                   account_id,
@@ -155,7 +155,7 @@ account_permission_usecase_set(void*                     pool,
         return -1;
     }
     memset(out_res, 0, sizeof(*out_res));
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
 
     if (verify_owner_permission(db_pool, ledger_id, user_id, out_res) != 0 ||
         verify_account_in_ledger(db_pool, user_id, ledger_id, account_id, out_res) != 0 ||
@@ -193,7 +193,7 @@ account_permission_usecase_set(void*                     pool,
 }
 
 int
-account_permission_usecase_batch_set(void*                     pool,
+account_permission_usecase_batch_set(csilk_db_pool_t*                     pool,
                                      int64_t                   user_id,
                                      int64_t                   ledger_id,
                                      int64_t                   account_id,
@@ -204,7 +204,7 @@ account_permission_usecase_batch_set(void*                     pool,
         return -1;
     }
     memset(out_res, 0, sizeof(*out_res));
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
 
     if (verify_owner_permission(db_pool, ledger_id, user_id, out_res) != 0 ||
         verify_account_in_ledger(db_pool, user_id, ledger_id, account_id, out_res) != 0) {
@@ -265,7 +265,7 @@ account_permission_usecase_batch_set(void*                     pool,
 }
 
 int
-account_permission_usecase_batch_set_for_user(void*                     pool,
+account_permission_usecase_batch_set_for_user(csilk_db_pool_t*                     pool,
                                               int64_t                   user_id,
                                               int64_t                   ledger_id,
                                               int64_t                   target_user_id,
@@ -276,7 +276,7 @@ account_permission_usecase_batch_set_for_user(void*                     pool,
         return -1;
     }
     memset(out_res, 0, sizeof(*out_res));
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
 
     if (verify_owner_permission(db_pool, ledger_id, user_id, out_res) != 0 ||
         verify_target_member_in_ledger(db_pool, ledger_id, target_user_id, out_res) != 0) {
@@ -325,7 +325,7 @@ account_permission_usecase_batch_set_for_user(void*                     pool,
 }
 
 int
-account_permission_usecase_delete(void*                     pool,
+account_permission_usecase_delete(csilk_db_pool_t*                     pool,
                                   int64_t                   user_id,
                                   int64_t                   ledger_id,
                                   int64_t                   account_id,
@@ -336,7 +336,7 @@ account_permission_usecase_delete(void*                     pool,
         return -1;
     }
     memset(out_res, 0, sizeof(*out_res));
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
 
     if (verify_owner_permission(db_pool, ledger_id, user_id, out_res) != 0 ||
         verify_account_in_ledger(db_pool, user_id, ledger_id, account_id, out_res) != 0) {

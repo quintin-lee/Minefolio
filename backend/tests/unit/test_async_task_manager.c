@@ -15,7 +15,7 @@ typedef struct {
 } test_work_arg_t;
 
 static int
-sample_success_task(void*   pool,
+sample_success_task(csilk_db_pool_t*   pool,
                     int64_t task_id,
                     int64_t user_id,
                     int64_t ledger_id,
@@ -42,7 +42,7 @@ sample_success_task(void*   pool,
 
 /* Keeps a task active long enough to exercise dedupe of concurrent submissions. */
 static int
-slow_task(void*   pool,
+slow_task(csilk_db_pool_t*   pool,
           int64_t  task_id,
           int64_t  user_id,
           int64_t  ledger_id,

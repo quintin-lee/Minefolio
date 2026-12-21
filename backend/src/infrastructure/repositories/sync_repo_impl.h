@@ -54,7 +54,7 @@ void mf_sync_append_updated_since_clause(mf_sql_clause_t* clause,
  * @brief 校验记录的 expected_updated_at 是否与服务端一致（乐观锁）
  * @return 0 通过（未提供前置条件、记录不存在或时间戳匹配）；1 冲突（填充 out_remote_payload 与 out_server_ts）；-1 内部错误
  */
-int mf_sync_check_expected_updated_at(void*           pool,
+int mf_sync_check_expected_updated_at(csilk_db_pool_t*           pool,
                                       mf_idem_table_t table,
                                       int64_t         record_id,
                                       int64_t         user_id,
@@ -68,12 +68,12 @@ int mf_sync_check_expected_updated_at(void*           pool,
  * @brief 记录一条删除墓碑到 sync_tombstones
  */
 int mf_sync_record_tombstone(
-    void* pool, int64_t user_id, int64_t ledger_id, const char* table_name, int64_t record_id);
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, const char* table_name, int64_t record_id);
 
 /**
  * @brief 按账本与时间游标查询删除墓碑列表（多查 1 条判断是否存在截断 out_has_more）
  */
-int mf_sync_list_tombstones(void*          pool,
+int mf_sync_list_tombstones(csilk_db_pool_t*          pool,
                             int64_t        user_id,
                             int64_t        ledger_id,
                             const char*    since_ts,
@@ -84,4 +84,4 @@ int mf_sync_list_tombstones(void*          pool,
 /**
  * @brief 按 TTL 保留天数清理过期 sync_tombstones（retention_days<=0 时取环境配置）
  */
-int mf_sync_prune_tombstones(void* pool, int retention_days);
+int mf_sync_prune_tombstones(csilk_db_pool_t* pool, int retention_days);

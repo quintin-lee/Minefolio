@@ -35,7 +35,7 @@ mf_auth_store_bcrypt_hash(const char* password, char* out)
 
 int
 auth_usecase_verify_and_upgrade_password(
-    void* pool, int64_t user_id, const char* password, size_t password_len, const char* stored_hash)
+    csilk_db_pool_t* pool, int64_t user_id, const char* password, size_t password_len, const char* stored_hash)
 {
     if (!password || !stored_hash || stored_hash[0] == '\0') {
         return -1;
@@ -51,7 +51,7 @@ auth_usecase_verify_and_upgrade_password(
         if (pool && user_id > 0) {
             char upgraded[MF_BCRYPT_HASH_LEN];
             mf_bcrypt_hash(password, password_len, MINEFOLIO_BCRYPT_COST, upgraded);
-            mf_auth_repo_update_password((csilk_db_pool_t*)pool, user_id, upgraded);
+            mf_auth_repo_update_password(pool, user_id, upgraded);
             OPENSSL_cleanse(upgraded, sizeof(upgraded));
         }
         return 0;
@@ -117,7 +117,7 @@ mf_auth_seed_new_user_defaults(csilk_db_pool_t* db_pool, int64_t user_id)
 }
 
 int
-auth_usecase_register(void*                      pool,
+auth_usecase_register(csilk_db_pool_t*                      pool,
                       const register_user_cmd_t* cmd,
                       csilk_ctx_t*               c,
                       csilk_json_t**             out_data,
@@ -179,7 +179,7 @@ auth_usecase_register(void*                      pool,
     mf_auth_store_bcrypt_hash(password, hashed);
     OPENSSL_cleanse(password_buf, sizeof(password_buf));
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     db_tx_scope_t    scope;
     if (db_tx_scope_begin(db_pool, "mf_register_scope", &scope) != 0) {
         OPENSSL_cleanse(hashed, sizeof(hashed));
@@ -245,7 +245,7 @@ auth_usecase_register(void*                      pool,
 }
 
 int
-auth_usecase_login(void*                   pool,
+auth_usecase_login(csilk_db_pool_t*                   pool,
                    const login_user_cmd_t* cmd,
                    csilk_ctx_t*            c,
                    csilk_json_t**          out_data,
@@ -348,7 +348,7 @@ cleanup:
 }
 
 int
-auth_usecase_me(void*                  pool,
+auth_usecase_me(csilk_db_pool_t*                  pool,
                 int64_t                user_id,
                 csilk_json_t**         out_data,
                 auth_usecase_result_t* out_res)
@@ -392,7 +392,7 @@ auth_usecase_me(void*                  pool,
 }
 
 int
-auth_usecase_change_password(void*                        pool,
+auth_usecase_change_password(csilk_db_pool_t*                        pool,
                              const change_password_cmd_t* cmd,
                              csilk_ctx_t*                 c,
                              auth_usecase_result_t*       out_res)
@@ -462,15 +462,15 @@ auth_usecase_change_password(void*                        pool,
     mf_auth_store_bcrypt_hash((const char*)new_pt, new_hashed);
 
     db_tx_scope_t scope;
-    if (db_tx_scope_begin((csilk_db_pool_t*)pool, "mf_auth_change_pw", &scope) != 0) {
+    if (db_tx_scope_begin(pool, "mf_auth_change_pw", &scope) != 0) {
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "数据库事务开启失败");
         goto cleanup;
     }
     if (mf_auth_repo_update_password(pool, cmd->user_id, new_hashed) != 0 ||
         mf_auth_repo_update_token_version(pool, cmd->user_id) != 0 ||
-        db_tx_scope_commit((csilk_db_pool_t*)pool, &scope) != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_commit(pool, &scope) != 0) {
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "更新密码失败");
         goto cleanup;
@@ -489,7 +489,7 @@ cleanup:
 }
 
 int
-auth_usecase_logout(void* pool, int64_t user_id, auth_usecase_result_t* out_res)
+auth_usecase_logout(csilk_db_pool_t* pool, int64_t user_id, auth_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -501,14 +501,14 @@ auth_usecase_logout(void* pool, int64_t user_id, auth_usecase_result_t* out_res)
         return -1;
     }
     db_tx_scope_t scope;
-    if (db_tx_scope_begin((csilk_db_pool_t*)pool, "mf_auth_logout", &scope) != 0) {
+    if (db_tx_scope_begin(pool, "mf_auth_logout", &scope) != 0) {
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "注销会话失败");
         return -1;
     }
     if (mf_auth_repo_update_token_version(pool, user_id) != 0 ||
-        db_tx_scope_commit((csilk_db_pool_t*)pool, &scope) != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_commit(pool, &scope) != 0) {
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "注销会话失败");
         return -1;

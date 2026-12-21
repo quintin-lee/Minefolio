@@ -29,7 +29,7 @@ mf_recurring_set_res(recurring_usecase_result_t* res, int code, const char* msg,
 }
 
 int
-mf_recurring_validate_asset_perm(void*                       pool,
+mf_recurring_validate_asset_perm(csilk_db_pool_t*                       pool,
                                  int64_t                     user_id,
                                  int64_t                     req_ledger_id,
                                  int64_t                     asset_id,
@@ -73,7 +73,7 @@ mf_recurring_validate_asset_perm(void*                       pool,
     }
 
     int64_t alid = 0, aaid = 0;
-    if (asset_get_ledger_and_account((csilk_db_pool_t*)pool, asset_id, &alid, &aaid) == 0) {
+    if (asset_get_ledger_and_account(pool, asset_id, &alid, &aaid) == 0) {
         if (out_asset_ledger_id) {
             *out_asset_ledger_id = alid;
         }
@@ -163,7 +163,7 @@ populate_bill_from_create(const create_recurring_bill_cmd_t* cmd,
 }
 
 static csilk_json_t*
-build_create_response(void* pool, int64_t id, const mf_recurring_bill_t* bill)
+build_create_response(csilk_db_pool_t* pool, int64_t id, const mf_recurring_bill_t* bill)
 {
     csilk_json_t* out = csilk_json_object();
     csilk_json_add_int(out, "id", (int)id);
@@ -197,7 +197,7 @@ build_create_response(void* pool, int64_t id, const mf_recurring_bill_t* bill)
 }
 
 int
-recurring_usecase_create(void*                              pool,
+recurring_usecase_create(csilk_db_pool_t*                              pool,
                          const create_recurring_bill_cmd_t* cmd,
                          csilk_json_t**                     out_resp,
                          recurring_usecase_result_t*        out_res)
@@ -284,7 +284,7 @@ recurring_usecase_create(void*                              pool,
 }
 
 int
-recurring_usecase_get(void*                       pool,
+recurring_usecase_get(csilk_db_pool_t*                       pool,
                       int64_t                     user_id,
                       int64_t                     ledger_id,
                       int64_t                     id,
@@ -307,7 +307,7 @@ recurring_usecase_get(void*                       pool,
 }
 
 int
-recurring_usecase_list(void*                       pool,
+recurring_usecase_list(csilk_db_pool_t*                       pool,
                        int64_t                     user_id,
                        int64_t                     ledger_id,
                        const char*                 bill_type,
@@ -344,7 +344,7 @@ recurring_usecase_list(void*                       pool,
 }
 
 int
-recurring_usecase_update(void*                              pool,
+recurring_usecase_update(csilk_db_pool_t*                              pool,
                          const update_recurring_bill_cmd_t* cmd,
                          recurring_usecase_result_t*        out_res)
 {
@@ -482,7 +482,7 @@ recurring_usecase_update(void*                              pool,
 }
 
 int
-recurring_usecase_delete(void*                       pool,
+recurring_usecase_delete(csilk_db_pool_t*                       pool,
                          int64_t                     user_id,
                          int64_t                     ledger_id,
                          int64_t                     id,
@@ -509,7 +509,7 @@ recurring_usecase_delete(void*                       pool,
 }
 
 int
-recurring_usecase_list_occurrences(void*                       pool,
+recurring_usecase_list_occurrences(csilk_db_pool_t*                       pool,
                                    int64_t                     user_id,
                                    int64_t                     ledger_id,
                                    int64_t                     bill_id,
@@ -545,7 +545,7 @@ recurring_usecase_list_occurrences(void*                       pool,
 }
 
 int
-recurring_usecase_list_pending(void*                       pool,
+recurring_usecase_list_pending(csilk_db_pool_t*                       pool,
                                int64_t                     user_id,
                                int64_t                     ledger_id,
                                csilk_json_t**              out_resp,

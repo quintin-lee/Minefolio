@@ -18,7 +18,7 @@ typedef struct {
 } mock_push_capture_t;
 
 static int
-mock_enqueue_fn(void* pool, int64_t user_id, const char* title, const char* content, void* udata)
+mock_enqueue_fn(csilk_db_pool_t* pool, int64_t user_id, const char* title, const char* content, void* udata)
 {
     (void)pool;
     (void)user_id;

@@ -155,7 +155,7 @@ im_on_message_persisted(const char* role, int64_t message_id, void* udata)
 }
 
 static int
-im_chat_task_fn(void*   pool,
+im_chat_task_fn(csilk_db_pool_t*   pool,
                 int64_t task_id,
                 int64_t user_id,
                 int64_t ledger_id,
@@ -170,7 +170,7 @@ im_chat_task_fn(void*   pool,
         return -1;
     }
 
-    csilk_db_pool_t*  db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t*  db_pool = pool;
     ai_config_t*      cfg = ai_config_acquire();
     ai_privacy_mode_t effective_mode =
         ai_privacy_mode_effective(ai_privacy_mode_from_env(),
@@ -490,12 +490,12 @@ im_chat_task_fn(void*   pool,
 }
 
 csilk_json_t*
-im_bot_usecase_get_chat_task(void* pool, int64_t user_id, int64_t task_id)
+im_bot_usecase_get_chat_task(csilk_db_pool_t* pool, int64_t user_id, int64_t task_id)
 {
     if (!pool || user_id <= 0 || task_id <= 0) {
         return NULL;
     }
-    csilk_json_t* task = mf_async_task_get((csilk_db_pool_t*)pool, user_id, task_id);
+    csilk_json_t* task = mf_async_task_get(pool, user_id, task_id);
     if (!task) {
         return NULL;
     }
@@ -508,7 +508,7 @@ im_bot_usecase_get_chat_task(void* pool, int64_t user_id, int64_t task_id)
 }
 
 int
-im_bot_usecase_chat_submit_ext(void*          pool,
+im_bot_usecase_chat_submit_ext(csilk_db_pool_t*          pool,
                                int64_t        user_id,
                                const char*    platform,
                                const char*    im_user_id,
@@ -523,7 +523,7 @@ im_bot_usecase_chat_submit_ext(void*          pool,
                                char*          err_buf,
                                size_t         err_cap)
 {
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     bool             has_img = (image_data_uri && image_data_uri[0] != '\0');
     bool             has_msg = (message && message[0] != '\0');
     if (!has_img && !has_msg) {
@@ -622,7 +622,7 @@ im_bot_usecase_chat_submit_ext(void*          pool,
 }
 
 int
-im_bot_usecase_chat_submit(void*          pool,
+im_bot_usecase_chat_submit(csilk_db_pool_t*          pool,
                            int64_t        user_id,
                            const char*    platform,
                            const char*    im_user_id,

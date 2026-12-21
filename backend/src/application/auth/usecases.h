@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 #include "csilk/csilk.h"
 #include "application/auth/commands.h"
@@ -14,76 +15,76 @@ typedef void (*mf_auth_jwt_invalidator_fn)(int64_t user_id);
  */
 void auth_usecase_set_jwt_invalidator(mf_auth_jwt_invalidator_fn fn);
 
-int auth_usecase_register(void*                      pool,
+int auth_usecase_register(csilk_db_pool_t*                      pool,
                           const register_user_cmd_t* cmd,
                           csilk_ctx_t*               c,
                           csilk_json_t**             out_data,
                           auth_usecase_result_t*     out_res);
 
-int auth_usecase_login(void*                   pool,
+int auth_usecase_login(csilk_db_pool_t*                   pool,
                        const login_user_cmd_t* cmd,
                        csilk_ctx_t*            c,
                        csilk_json_t**          out_data,
                        auth_usecase_result_t*  out_res);
 
-int auth_usecase_me(void*                  pool,
+int auth_usecase_me(csilk_db_pool_t*                  pool,
                     int64_t                user_id,
                     csilk_json_t**         out_data,
                     auth_usecase_result_t* out_res);
 
-int auth_usecase_logout(void* pool, int64_t user_id, auth_usecase_result_t* out_res);
+int auth_usecase_logout(csilk_db_pool_t* pool, int64_t user_id, auth_usecase_result_t* out_res);
 
-int auth_usecase_change_password(void*                        pool,
+int auth_usecase_change_password(csilk_db_pool_t*                        pool,
                                  const change_password_cmd_t* cmd,
                                  csilk_ctx_t*                 c,
                                  auth_usecase_result_t*       out_res);
 
-int auth_usecase_2fa_status(void*                  pool,
+int auth_usecase_2fa_status(csilk_db_pool_t*                  pool,
                             int64_t                user_id,
                             csilk_json_t**         out_data,
                             auth_usecase_result_t* out_res);
 
-int auth_usecase_2fa_setup(void*                  pool,
+int auth_usecase_2fa_setup(csilk_db_pool_t*                  pool,
                            int64_t                user_id,
                            csilk_json_t**         out_data,
                            auth_usecase_result_t* out_res);
 
-int auth_usecase_2fa_enable(void*                   pool,
+int auth_usecase_2fa_enable(csilk_db_pool_t*                   pool,
                             const enable_2fa_cmd_t* cmd,
                             csilk_json_t**          out_data,
                             auth_usecase_result_t*  out_res);
 
-int auth_usecase_2fa_disable(void*                    pool,
+int auth_usecase_2fa_disable(csilk_db_pool_t*                    pool,
                              const disable_2fa_cmd_t* cmd,
                              csilk_ctx_t*             c,
                              auth_usecase_result_t*   out_res);
 
-int auth_usecase_2fa_verify_login(void*                         pool,
+int auth_usecase_2fa_verify_login(csilk_db_pool_t*                         pool,
                                   const verify_2fa_login_cmd_t* cmd,
                                   csilk_json_t**                out_data,
                                   auth_usecase_result_t*        out_res);
 
-int auth_usecase_oauth_providers(void*                  pool,
+int auth_usecase_oauth_providers(csilk_db_pool_t*                  pool,
                                  csilk_json_t**         out_data,
                                  auth_usecase_result_t* out_res);
 
-int auth_usecase_oauth_callback(void*                       pool,
+int auth_usecase_oauth_callback(csilk_db_pool_t*                       pool,
                                 const oauth_callback_cmd_t* cmd,
                                 csilk_json_t**              out_data,
                                 auth_usecase_result_t*      out_res);
 
-int auth_usecase_mobile_biometric_register(void*                                  pool,
+int auth_usecase_mobile_biometric_register(csilk_db_pool_t*                                  pool,
                                            const mobile_biometric_register_cmd_t* cmd,
                                            csilk_json_t**                         out_data,
                                            auth_usecase_result_t*                 out_res);
 
-int auth_usecase_mobile_refresh(void*                       pool,
+int auth_usecase_mobile_refresh(csilk_db_pool_t*                       pool,
                                 const mobile_refresh_cmd_t* cmd,
                                 csilk_ctx_t*                c,
                                 csilk_json_t**              out_data,
                                 auth_usecase_result_t*      out_res);
 
-int auth_usecase_mobile_biometric_revoke(void*                                pool,
+int auth_usecase_mobile_biometric_revoke(csilk_db_pool_t*                                pool,
                                          const mobile_biometric_revoke_cmd_t* cmd,
                                          auth_usecase_result_t*               out_res);
 
@@ -126,17 +127,17 @@ void auth_oauth_mock_reset(void);
 /**
  * @brief 判断指定用户是否为实例管理员（最早注册账号）
  */
-int auth_usecase_is_instance_admin(void* pool, int64_t user_id);
+int auth_usecase_is_instance_admin(csilk_db_pool_t* pool, int64_t user_id);
 
 /**
  * @brief 获取实例管理员用户 ID
  */
-int64_t auth_usecase_get_instance_admin_id(void* pool);
+int64_t auth_usecase_get_instance_admin_id(csilk_db_pool_t* pool);
 
 /**
  * @brief 获取系统已注册用户总数
  */
-int auth_usecase_user_count(void* pool);
+int auth_usecase_user_count(csilk_db_pool_t* pool);
 
 /**
  * @brief 验证登录密码，并在匹配 csilk < v1.2.0 遗留哈希时透明升级为当前 bcrypt 哈希
@@ -147,7 +148,7 @@ int auth_usecase_user_count(void* pool);
  * @param stored_hash  数据库存储的 bcrypt 哈希
  * @return 0 验证通过；-1 不匹配或参数非法
  */
-int auth_usecase_verify_and_upgrade_password(void*       pool,
+int auth_usecase_verify_and_upgrade_password(csilk_db_pool_t*       pool,
                                              int64_t     user_id,
                                              const char* password,
                                              size_t      password_len,
@@ -161,7 +162,7 @@ uint64_t auth_usecase_dummy_bcrypt_count(void);
 /**
  * @brief 首次初始化创建管理员账号并播种默认数据（事务内完成）
  */
-int auth_usecase_setup_first_admin(void*                  pool,
+int auth_usecase_setup_first_admin(csilk_db_pool_t*                  pool,
                                    csilk_ctx_t*           c,
                                    const char*            username,
                                    const char*            password_enc,
@@ -171,7 +172,7 @@ int auth_usecase_setup_first_admin(void*                  pool,
 /**
  * @brief 管理员分页查询用户列表与统计信息
  */
-int auth_usecase_admin_list_users(void*                         pool,
+int auth_usecase_admin_list_users(csilk_db_pool_t*                         pool,
                                   const admin_list_users_cmd_t* cmd,
                                   csilk_json_t**                out_data,
                                   auth_usecase_result_t*        out_res);
@@ -179,7 +180,7 @@ int auth_usecase_admin_list_users(void*                         pool,
 /**
  * @brief 管理员创建新用户并初始化默认账本与基础数据
  */
-int auth_usecase_admin_create_user(void*                          pool,
+int auth_usecase_admin_create_user(csilk_db_pool_t*                          pool,
                                    const admin_create_user_cmd_t* cmd,
                                    csilk_ctx_t*                   c,
                                    csilk_json_t**                 out_data,
@@ -188,7 +189,7 @@ int auth_usecase_admin_create_user(void*                          pool,
 /**
  * @brief 管理员更新用户角色或启用/禁用状态
  */
-int auth_usecase_admin_update_user(void*                          pool,
+int auth_usecase_admin_update_user(csilk_db_pool_t*                          pool,
                                    const admin_update_user_cmd_t* cmd,
                                    csilk_json_t**                 out_data,
                                    auth_usecase_result_t*         out_res);
@@ -196,7 +197,7 @@ int auth_usecase_admin_update_user(void*                          pool,
 /**
  * @brief 管理员重置指定用户密码并吊销其现有登录态
  */
-int auth_usecase_admin_reset_password(void*                             pool,
+int auth_usecase_admin_reset_password(csilk_db_pool_t*                             pool,
                                       const admin_reset_password_cmd_t* cmd,
                                       csilk_ctx_t*                      c,
                                       auth_usecase_result_t*            out_res);
@@ -205,12 +206,12 @@ int auth_usecase_admin_reset_password(void*                             pool,
  * @brief 管理员关闭指定用户的两步验证 (2FA)
  */
 int
-auth_usecase_admin_disable_2fa(void* pool, int64_t target_user_id, auth_usecase_result_t* out_res);
+auth_usecase_admin_disable_2fa(csilk_db_pool_t* pool, int64_t target_user_id, auth_usecase_result_t* out_res);
 
 /**
  * @brief 管理员删除指定用户并级联清理其业务数据
  */
-int auth_usecase_admin_delete_user(void*                  pool,
+int auth_usecase_admin_delete_user(csilk_db_pool_t*                  pool,
                                    int64_t                actor_user_id,
                                    int64_t                target_user_id,
                                    auth_usecase_result_t* out_res);

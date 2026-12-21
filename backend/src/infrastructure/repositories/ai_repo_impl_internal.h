@@ -1,7 +1,8 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 csilk_json_t*
-mf_ai_repo_asset_list_ledger(void*       pool,
+mf_ai_repo_asset_list_ledger(csilk_db_pool_t*       pool,
                              int64_t     user_id,
                              int64_t     ledger_id,
                              int64_t     page,
@@ -15,13 +16,13 @@ mf_ai_repo_asset_list_ledger(void*       pool,
 
 csilk_json_t*
 mf_ai_repo_asset_list(
-    void* pool, int64_t user_id, int64_t page, int64_t page_size, const char* type, int64_t* total)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t page, int64_t page_size, const char* type, int64_t* total)
 {
     return mf_ai_repo_asset_list_ledger(pool, user_id, 0, page, page_size, type, total);
 }
 
 csilk_json_t*
-mf_ai_repo_asset_get_ledger(void* pool, int64_t user_id, int64_t ledger_id, int64_t id)
+mf_ai_repo_asset_get_ledger(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t id)
 {
     csilk_json_t* rows = asset_get(pool, user_id, 0, id);
     if (ledger_id > 0 && rows && csilk_json_is_array(rows) && csilk_json_array_size(rows) > 0) {
@@ -35,19 +36,19 @@ mf_ai_repo_asset_get_ledger(void* pool, int64_t user_id, int64_t ledger_id, int6
 }
 
 csilk_json_t*
-mf_ai_repo_asset_get(void* pool, int64_t user_id, int64_t id)
+mf_ai_repo_asset_get(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {
     return asset_get(pool, user_id, 0, id);
 }
 
 csilk_json_t*
-mf_ai_repo_price_history_list(void* pool, int64_t user_id, int64_t asset_id, int64_t limit)
+mf_ai_repo_price_history_list(csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id, int64_t limit)
 {
     return mf_market_repo_price_history_list(pool, user_id, asset_id, limit);
 }
 
 csilk_json_t*
-mf_ai_repo_daily_expense_list_ledger(void*       pool,
+mf_ai_repo_daily_expense_list_ledger(csilk_db_pool_t*       pool,
                                      int64_t     user_id,
                                      int64_t     ledger_id,
                                      int64_t     page,
@@ -134,7 +135,7 @@ mf_ai_repo_daily_expense_list_ledger(void*       pool,
     }
 
     csilk_json_t* cnt_res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
+        pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
     if (total) {
         *total = 0;
         if (cnt_res && csilk_json_array_size(cnt_res) > 0) {
@@ -146,12 +147,12 @@ mf_ai_repo_daily_expense_list_ledger(void*       pool,
     }
 
     csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb));
+        pool, mf_sql_str(&list_qb), mf_sql_params(&list_qb));
     return res ? mf_format_expense_rows_with_tags(res) : NULL;
 }
 
 csilk_json_t*
-mf_ai_repo_daily_expense_list(void*       pool,
+mf_ai_repo_daily_expense_list(csilk_db_pool_t*       pool,
                               int64_t     user_id,
                               int64_t     page,
                               int64_t     page_size,

@@ -32,7 +32,7 @@ typedef struct {
 } asset_trend_log_t;
 
 void
-report_asset_trend(void* pool, const report_query_t* q, report_result_t* out_res)
+report_asset_trend(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!pool || !q || !out_res) {
         if (out_res) {
@@ -102,7 +102,7 @@ report_asset_trend(void* pool, const report_query_t* q, report_result_t* out_res
     asset_params[apidx++] = uid_str;
     asset_params[apidx] = NULL;
     csilk_json_t* asset_rows =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, asset_sql, asset_params);
+        csilk_db_query_param_json(pool, asset_sql, asset_params);
 
     size_t              num_assets = asset_rows ? csilk_json_array_size(asset_rows) : 0;
     asset_trend_item_t* assets =
@@ -161,7 +161,7 @@ report_asset_trend(void* pool, const report_query_t* q, report_result_t* out_res
     log_params[lp++] = uid_str;
     log_params[lp++] = uid_str;
     log_params[lp] = NULL;
-    csilk_json_t* log_rows = csilk_db_query_param_json((csilk_db_pool_t*)pool, log_sql, log_params);
+    csilk_json_t* log_rows = csilk_db_query_param_json(pool, log_sql, log_params);
 
     size_t             num_logs = log_rows ? csilk_json_array_size(log_rows) : 0;
     asset_trend_log_t* logs =

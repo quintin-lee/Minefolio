@@ -131,7 +131,7 @@ cluster_bucket_vector_or_lexical(merge_item_t*                  items,
 }
 
 static int
-commit_cluster_merge(void*               pool,
+commit_cluster_merge(csilk_db_pool_t*               pool,
                      int64_t             user_id,
                      const merge_item_t* items,
                      const int*          members,
@@ -143,7 +143,7 @@ commit_cluster_merge(void*               pool,
                      const char*         best_exp)
 {
     int64_t          primary_id = items[primary_idx].id;
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db = pool;
     db_tx_scope_t    scope;
     if (db_tx_scope_begin(db, "memory_auto_merge", &scope) != 0) {
         return -1;
@@ -239,7 +239,7 @@ commit_cluster_merge(void*               pool,
 }
 
 int
-mf_memory_merge_run_for_user(void*         pool,
+mf_memory_merge_run_for_user(csilk_db_pool_t*         pool,
                              int64_t       user_id,
                              bool          dry_run,
                              int*          out_clusters,

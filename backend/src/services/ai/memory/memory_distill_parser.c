@@ -184,7 +184,7 @@ format_distill_content(const char* raw_content, const char* evidence, char* out,
 }
 
 void
-mf_memory_distill_flush_items(void*               pool,
+mf_memory_distill_flush_items(csilk_db_pool_t*               pool,
                               int64_t             user_id,
                               int64_t             session_id,
                               int64_t             ledger_id,

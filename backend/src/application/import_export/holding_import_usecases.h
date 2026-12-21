@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 #include "csilk/csilk.h"
 #include <stdbool.h>
@@ -48,7 +49,7 @@ typedef struct {
  * @param out_deduplicated 是否命中任务去重
  * @return >0 任务 ID；<=0 失败
  */
-int64_t holding_import_usecase_scan_submit(void*                           pool,
+int64_t holding_import_usecase_scan_submit(csilk_db_pool_t*                           pool,
                                            const holding_import_scan_cmd_t* cmd,
                                            int*                            out_code,
                                            char*                           out_err,
@@ -65,7 +66,7 @@ int64_t holding_import_usecase_scan_submit(void*                           pool,
  * @param out_res   输出结果 DTO
  * @return 0 成功；-1 失败（事务已完整回滚）
  */
-int holding_import_usecase_commit(void*                           pool,
+int holding_import_usecase_commit(csilk_db_pool_t*                           pool,
                                   int64_t                         user_id,
                                   int64_t                         ledger_id,
                                   const csilk_json_t*             body,

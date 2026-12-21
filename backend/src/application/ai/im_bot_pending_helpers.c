@@ -228,7 +228,7 @@ im_pending_merge_args_with_overrides(const csilk_json_t* orig_args,
 }
 
 csilk_json_t*
-im_bot_usecase_list_pending_actions(void*       pool,
+im_bot_usecase_list_pending_actions(csilk_db_pool_t*       pool,
                                     int64_t     user_id,
                                     const char* platform_opt,
                                     const char* im_user_id_opt,
@@ -240,7 +240,7 @@ im_bot_usecase_list_pending_actions(void*       pool,
     }
     int64_t       now = (int64_t)time(NULL);
     csilk_json_t* rows = mf_im_bot_pending_action_list(
-        (csilk_db_pool_t*)pool, user_id, platform_opt, im_user_id_opt, status_opt, now, 50);
+        pool, user_id, platform_opt, im_user_id_opt, status_opt, now, 50);
     if (!rows || !csilk_json_is_array(rows)) {
         if (rows) {
             csilk_json_free(rows);

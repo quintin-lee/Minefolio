@@ -5,6 +5,7 @@
  * 实现了 SQLite / PostgreSQL 连接池的创建、运行期 WAL 优化设置、
  * 数据库多版本热迁移（Schema Migration 与数据回填）、以及全局连接池单例维护。
  */
+#include "common/db_params.h"
 
 #include "db.h"
 #include "config.h"
@@ -701,24 +702,25 @@ mf_db_find_id_by_idempotency_key(csilk_db_pool_t* pool,
             "SELECT id FROM accounts WHERE user_id = ? AND idempotency_key = ? ORDER BY id LIMIT 1",
         [MF_IDEM_TABLE_ASSETS] =
             "SELECT id FROM assets WHERE user_id = ? AND idempotency_key = ? ORDER BY id LIMIT 1",
-        [MF_IDEM_TABLE_CATEGORIES] =
-            "SELECT id FROM categories WHERE user_id = ? AND idempotency_key = ? ORDER BY id LIMIT 1",
+        [MF_IDEM_TABLE_CATEGORIES] = "SELECT id FROM categories WHERE user_id = ? AND "
+                                     "idempotency_key = ? ORDER BY id LIMIT 1",
         [MF_IDEM_TABLE_TAGS] =
             "SELECT id FROM tags WHERE user_id = ? AND idempotency_key = ? ORDER BY id LIMIT 1",
-        [MF_IDEM_TABLE_TRANSACTIONS] =
-            "SELECT id FROM transactions WHERE user_id = ? AND idempotency_key = ? ORDER BY id LIMIT 1",
-        [MF_IDEM_TABLE_DAILY_EXPENSES] =
-            "SELECT id FROM daily_expenses WHERE user_id = ? AND idempotency_key = ? ORDER BY id LIMIT 1",
+        [MF_IDEM_TABLE_TRANSACTIONS] = "SELECT id FROM transactions WHERE user_id = ? AND "
+                                       "idempotency_key = ? ORDER BY id LIMIT 1",
+        [MF_IDEM_TABLE_DAILY_EXPENSES] = "SELECT id FROM daily_expenses WHERE user_id = ? AND "
+                                         "idempotency_key = ? ORDER BY id LIMIT 1",
     };
     size_t idx = (size_t)table;
     if (idx >= sizeof(k_idem_queries) / sizeof(k_idem_queries[0]) || !k_idem_queries[idx]) {
         return 0;
     }
 
-    char uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    csilk_json_t* rows = csilk_db_query_param_json(
-        pool, k_idem_queries[idx], (const char*[]){uid, idempotency_key, NULL});
+    csilk_json_t* rows = csilk_db_query_param_json_typed(
+        pool,
+        k_idem_queries[idx],
+        (const csilk_db_param_t[]){
+            db_param_i64(user_id), db_param_text(idempotency_key), csilk_db_params_end()});
     if (!rows) {
         return 0;
     }

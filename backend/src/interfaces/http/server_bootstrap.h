@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -14,9 +15,9 @@ typedef struct minefolio_server_options_s {
 } minefolio_server_options_t;
 
 typedef struct minefolio_server_scheduler_hooks_s {
-    int (*market_start)(void* pool);
+    int (*market_start)(csilk_db_pool_t* pool);
     void (*market_stop)(void);
-    int (*engine_start)(void* pool);
+    int (*engine_start)(csilk_db_pool_t* pool);
     void (*engine_stop)(void);
 } minefolio_server_scheduler_hooks_t;
 

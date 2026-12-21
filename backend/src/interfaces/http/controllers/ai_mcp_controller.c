@@ -203,7 +203,7 @@ typedef struct {
 } mcp_refresh_task_arg_t;
 
 static int
-mcp_refresh_task_fn(void*   pool,
+mcp_refresh_task_fn(csilk_db_pool_t*   pool,
                     int64_t task_id,
                     int64_t user_id,
                     int64_t ledger_id,
@@ -224,7 +224,7 @@ mcp_refresh_task_fn(void*   pool,
     size_t tool_count = 0;
     char*  err = NULL;
     int    rc = mcp_bridge_refresh_server(
-        (csilk_db_pool_t*)pool, user_id, targ->server_id, &tool_count, &err);
+        pool, user_id, targ->server_id, &tool_count, &err);
 
     csilk_json_t* data = csilk_json_object();
     csilk_json_add_int(data, "server_id", targ->server_id);

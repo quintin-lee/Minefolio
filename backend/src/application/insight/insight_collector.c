@@ -1,3 +1,4 @@
+#include "common/pool_fwd.h"
 #include "application/insight/insight_internal.h"
 
 void
@@ -167,7 +168,7 @@ mf_insight_item_to_json(const mf_insight_item_t* it)
 }
 
 size_t
-mf_insight_collect_candidates(void*              pool,
+mf_insight_collect_candidates(csilk_db_pool_t*              pool,
                               int64_t            user_id,
                               int64_t            ledger_id,
                               const char*        today_ymd,

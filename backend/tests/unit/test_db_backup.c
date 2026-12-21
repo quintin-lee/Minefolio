@@ -129,6 +129,55 @@ main(void)
     csilk_json_free(status);
     printf("Test 6: Safe delete and traversal protection verified\n");
 
+    /* 7. Test typed SQL parameter helpers (common/db_params.h) */
+    csilk_db_exec(pool, "CREATE TABLE typed_params_test (id INTEGER, code TEXT, note TEXT);");
+    const int64_t          big_val = 9007199254740993LL;
+    const csilk_db_param_t ins_params[] = {
+        db_param_i64(big_val),
+        db_param_text("000519"),
+        db_param_nullable_text(NULL),
+        csilk_db_params_end(),
+    };
+    assert(csilk_db_exec_param_typed(
+               pool, "INSERT INTO typed_params_test (id, code, note) VALUES (?, ?, ?);", ins_params) ==
+           0);
+    const csilk_db_param_t ins_params2[] = {
+        db_param_i64(-42),
+        db_param_text(NULL),
+        db_param_null(),
+        csilk_db_params_end(),
+    };
+    assert(csilk_db_exec_param_typed(
+               pool, "INSERT INTO typed_params_test (id, code, note) VALUES (?, ?, ?);", ins_params2) ==
+           0);
+
+    const csilk_db_param_t q_params[] = {
+        db_param_i64(big_val),
+        csilk_db_params_end(),
+    };
+    csilk_json_t* q_rows = csilk_db_query_param_json_typed(
+        pool, "SELECT id, code, note FROM typed_params_test WHERE id = ?;", q_params);
+    assert(q_rows != NULL && csilk_json_array_size(q_rows) == 1);
+    csilk_json_t* r0 = csilk_json_array_get(q_rows, 0);
+    assert(db_get_int(r0, "id") == big_val);
+    assert(strcmp(csilk_json_get_string(r0, "code"), "000519") == 0);
+    assert(csilk_json_is_null(csilk_json_get(r0, "note")));
+    csilk_json_free(q_rows);
+
+    const csilk_db_param_t q_params2[] = {
+        db_param_i64(-42),
+        csilk_db_params_end(),
+    };
+    csilk_json_t* q_rows2 = csilk_db_query_param_json_typed(
+        pool, "SELECT id, code, note FROM typed_params_test WHERE id = ?;", q_params2);
+    assert(q_rows2 != NULL && csilk_json_array_size(q_rows2) == 1);
+    csilk_json_t* r1 = csilk_json_array_get(q_rows2, 0);
+    assert(db_get_int(r1, "id") == -42);
+    assert(strcmp(csilk_json_get_string(r1, "code"), "") == 0);
+    assert(csilk_json_is_null(csilk_json_get(r1, "note")));
+    csilk_json_free(q_rows2);
+    printf("Test 7: Typed SQL parameter helpers verified\n");
+
     /* Clean up */
     csilk_db_pool_free(pool);
     unlink(test_db_path);

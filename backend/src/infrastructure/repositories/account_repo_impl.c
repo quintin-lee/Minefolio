@@ -15,16 +15,16 @@ account_archived_literal(int archived)
 }
 
 csilk_json_t*
-account_list_paged_since(void*       pool,
-                         int64_t     user_id,
-                         int64_t     ledger_id,
-                         bool        include_archived,
-                         int64_t     page,
-                         int64_t     page_size,
-                         const char* updated_since,
-                         int64_t*    total)
+account_list_paged_since(csilk_db_pool_t* pool,
+                         int64_t          user_id,
+                         int64_t          ledger_id,
+                         bool             include_archived,
+                         int64_t          page,
+                         int64_t          page_size,
+                         const char*      updated_since,
+                         int64_t*         total)
 {
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     if (page < 1) {
         page = 1;
     }
@@ -110,31 +110,32 @@ account_list_paged_since(void*       pool,
 }
 
 csilk_json_t*
-account_list_paged(void*    pool,
-                   int64_t  user_id,
-                   int64_t  ledger_id,
-                   bool     include_archived,
-                   int64_t  page,
-                   int64_t  page_size,
-                   int64_t* total)
+account_list_paged(csilk_db_pool_t* pool,
+                   int64_t          user_id,
+                   int64_t          ledger_id,
+                   bool             include_archived,
+                   int64_t          page,
+                   int64_t          page_size,
+                   int64_t*         total)
 {
     return account_list_paged_since(
         pool, user_id, ledger_id, include_archived, page, page_size, NULL, total);
 }
 
 csilk_json_t*
-account_list(void* pool, int64_t user_id, int64_t ledger_id, bool include_archived, int64_t* total)
+account_list(csilk_db_pool_t* pool,
+             int64_t          user_id,
+             int64_t          ledger_id,
+             bool             include_archived,
+             int64_t*         total)
 {
     return account_list_paged(pool, user_id, ledger_id, include_archived, 1, 500, total);
 }
 
 csilk_json_t*
-account_get(void* pool, int64_t user_id, int64_t id)
+account_get(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {
-    char uid[32], idstr[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(idstr, sizeof(idstr), "%lld", (long long)id);
-    return csilk_db_query_param_json(
+    return csilk_db_query_param_json_typed(
         pool,
         "SELECT ac.id, ac.user_id, ac.ledger_id, ac.name, ac.institution, ac.account_no, "
         "ac.currency, ac.icon, "
@@ -155,32 +156,36 @@ account_get(void* pool, int64_t user_id, int64_t id)
         "          AND (ap.permission_level IS NULL OR ap.permission_level != 'none') "
         "      ) "
         "  )",
-        (const char*[]){uid, idstr, uid, uid, NULL});
+        (const csilk_db_param_t[]){db_param_i64(user_id),
+                                   db_param_i64(id),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
+                                   csilk_db_params_end()});
 }
 
 int64_t
-account_insert_key(void*       pool,
-                   int64_t     user_id,
-                   int64_t     ledger_id,
-                   const char* name,
-                   const char* institution,
-                   const char* account_no,
-                   const char* currency,
-                   const char* icon,
-                   const char* note,
-                   int64_t     sort_order,
-                   const char* idempotency_key)
+account_insert_key(csilk_db_pool_t* pool,
+                   int64_t          user_id,
+                   int64_t          ledger_id,
+                   const char*      name,
+                   const char*      institution,
+                   const char*      account_no,
+                   const char*      currency,
+                   const char*      icon,
+                   const char*      note,
+                   int64_t          sort_order,
+                   const char*      idempotency_key)
 {
     const csilk_db_param_t params[] = {
-        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id},
-        {.kind = CSILK_DB_PARAM_INT64, .int64_val = ledger_id},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = name ? name : ""},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = institution ? institution : "other"},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = account_no ? account_no : ""},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = currency ? currency : "CNY"},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = icon ? icon : ""},
-        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = note ? note : ""},
-        {.kind = CSILK_DB_PARAM_INT64, .int64_val = sort_order},
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = user_id                              },
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = ledger_id                            },
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = name ? name : ""                      },
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = institution ? institution : "other"   },
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = account_no ? account_no : ""          },
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = currency ? currency : "CNY"           },
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = icon ? icon : ""                      },
+        {.kind = CSILK_DB_PARAM_TEXT,  .text_val = note ? note : ""                      },
+        {.kind = CSILK_DB_PARAM_INT64, .int64_val = sort_order                           },
         {.kind = CSILK_DB_PARAM_TEXT,  .text_val = idempotency_key ? idempotency_key : ""},
         csilk_db_params_end(),
     };
@@ -203,16 +208,16 @@ account_insert_key(void*       pool,
 }
 
 int64_t
-account_insert(void*       pool,
-               int64_t     user_id,
-               int64_t     ledger_id,
-               const char* name,
-               const char* institution,
-               const char* account_no,
-               const char* currency,
-               const char* icon,
-               const char* note,
-               int64_t     sort_order)
+account_insert(csilk_db_pool_t* pool,
+               int64_t          user_id,
+               int64_t          ledger_id,
+               const char*      name,
+               const char*      institution,
+               const char*      account_no,
+               const char*      currency,
+               const char*      icon,
+               const char*      note,
+               int64_t          sort_order)
 {
     return account_insert_key(pool,
                               user_id,
@@ -228,19 +233,19 @@ account_insert(void*       pool,
 }
 
 int
-account_update(void*       pool,
-               int64_t     user_id,
-               int64_t     id,
-               const char* name,
-               const char* institution,
-               const char* account_no,
-               const char* currency,
-               const char* icon,
-               const char* note,
-               int64_t     sort_order,
-               int         has_sort_order,
-               int         has_archived,
-               int         archived)
+account_update(csilk_db_pool_t* pool,
+               int64_t          user_id,
+               int64_t          id,
+               const char*      name,
+               const char*      institution,
+               const char*      account_no,
+               const char*      currency,
+               const char*      icon,
+               const char*      note,
+               int64_t          sort_order,
+               int              has_sort_order,
+               int              has_archived,
+               int              archived)
 {
     char             sql[1024];
     mf_sql_builder_t qb;
@@ -271,23 +276,6 @@ account_update(void*       pool,
 
     csilk_json_t* res =
         csilk_db_query_param_json_typed(pool, mf_sql_str(&qb), mf_sql_typed_params(&qb));
-    int           ok = res && csilk_json_array_size(res) > 0;
-    if (res) {
-        csilk_json_free(res);
-    }
-    return ok ? 0 : 1;
-}
-
-int
-account_delete(void* pool, int64_t user_id, int64_t id)
-{
-    char uid[32], idstr[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(idstr, sizeof(idstr), "%lld", (long long)id);
-    csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
-        "DELETE FROM accounts WHERE id=? AND " MF_LEDGER_ENTITY_WRITE_SQL("accounts") " RETURNING id",
-        (const char*[]){idstr, uid, uid, uid, NULL});
     int ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
@@ -296,18 +284,35 @@ account_delete(void* pool, int64_t user_id, int64_t id)
 }
 
 int
-account_count_assets(void* pool, int64_t user_id, int64_t account_id, int64_t* out_count)
+account_delete(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
+{
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
+        "DELETE FROM accounts WHERE id=? AND " MF_LEDGER_ENTITY_WRITE_SQL(
+            "accounts") " RETURNING id",
+        (const csilk_db_param_t[]){db_param_i64(id),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
+                                   csilk_db_params_end()});
+    int ok = res && csilk_json_array_size(res) > 0;
+    if (res) {
+        csilk_json_free(res);
+    }
+    return ok ? 0 : 1;
+}
+
+int
+account_count_assets(csilk_db_pool_t* pool, int64_t user_id, int64_t account_id, int64_t* out_count)
 {
     (void)user_id;
     if (!pool || account_id <= 0 || !out_count) {
         return -1;
     }
-    char aid[32];
-    snprintf(aid, sizeof(aid), "%lld", (long long)account_id);
-    csilk_json_t* res =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool,
-                                  "SELECT COUNT(*) AS cnt FROM assets WHERE account_id=?",
-                                  (const char*[]){aid, NULL});
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
+        "SELECT COUNT(*) AS cnt FROM assets WHERE account_id=?",
+        (const csilk_db_param_t[]){db_param_i64(account_id), csilk_db_params_end()});
     *out_count = 0;
     if (res && csilk_json_array_size(res) > 0) {
         *out_count = db_get_int(csilk_json_array_get(res, 0), "cnt");
@@ -319,20 +324,19 @@ account_count_assets(void* pool, int64_t user_id, int64_t account_id, int64_t* o
 }
 
 int
-account_has_transactions(void* pool, int64_t user_id, int64_t account_id, int* out_flag)
+account_has_transactions(csilk_db_pool_t* pool, int64_t user_id, int64_t account_id, int* out_flag)
 {
     (void)user_id;
     if (!pool || account_id <= 0 || !out_flag) {
         return -1;
     }
-    char aid[32];
-    snprintf(aid, sizeof(aid), "%lld", (long long)account_id);
-    csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
         "SELECT 1 AS hit FROM transactions "
         "WHERE asset_id IN (SELECT id FROM assets WHERE account_id=?) OR "
         "linked_asset_id IN (SELECT id FROM assets WHERE account_id=?) LIMIT 1",
-        (const char*[]){aid, aid, NULL});
+        (const csilk_db_param_t[]){
+            db_param_i64(account_id), db_param_i64(account_id), csilk_db_params_end()});
     *out_flag = (res && csilk_json_array_size(res) > 0) ? 1 : 0;
     if (res) {
         csilk_json_free(res);
@@ -341,16 +345,14 @@ account_has_transactions(void* pool, int64_t user_id, int64_t account_id, int* o
 }
 
 int64_t
-account_find_default(void* pool, int64_t user_id, int64_t ledger_id)
+account_find_default(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
-    char uid[32], lid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(lid, sizeof(lid), "%lld", (long long)ledger_id);
-    csilk_json_t* res =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool,
-                                  "SELECT id FROM accounts WHERE user_id=? AND ledger_id=? AND "
-                                  "name='默认账户' ORDER BY id LIMIT 1",
-                                  (const char*[]){uid, lid, NULL});
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
+        "SELECT id FROM accounts WHERE user_id=? AND ledger_id=? AND "
+        "name='默认账户' ORDER BY id LIMIT 1",
+        (const csilk_db_param_t[]){
+            db_param_i64(user_id), db_param_i64(ledger_id), csilk_db_params_end()});
     int64_t id = 0;
     if (res && csilk_json_array_size(res) > 0) {
         id = db_get_int(csilk_json_array_get(res, 0), "id");
@@ -362,7 +364,7 @@ account_find_default(void* pool, int64_t user_id, int64_t ledger_id)
 }
 
 int64_t
-account_create_default(void* pool, int64_t user_id, int64_t ledger_id)
+account_create_default(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     int64_t id = account_find_default(pool, user_id, ledger_id);
     if (id > 0) {
@@ -379,7 +381,7 @@ account_create_default(void* pool, int64_t user_id, int64_t ledger_id)
 
 int
 account_exists_name(
-    void* pool, int64_t user_id, int64_t ledger_id, const char* name, int64_t exclude_id)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, const char* name, int64_t exclude_id)
 {
     if (!pool || user_id <= 0 || ledger_id <= 0 || !name || !name[0]) {
         return 0;
@@ -401,9 +403,8 @@ account_exists_name(
         return 0;
     }
 
-    csilk_json_t* res =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
-    int exists = (res && csilk_json_array_size(res) > 0) ? 1 : 0;
+    csilk_json_t* res = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    int           exists = (res && csilk_json_array_size(res) > 0) ? 1 : 0;
     if (res) {
         csilk_json_free(res);
     }
@@ -411,16 +412,14 @@ account_exists_name(
 }
 
 csilk_json_t*
-account_list_reconcile_assets(void* pool, int64_t user_id, int64_t ledger_id, int64_t account_id)
+account_list_reconcile_assets(csilk_db_pool_t* pool,
+                              int64_t          user_id,
+                              int64_t          ledger_id,
+                              int64_t          account_id)
 {
     if (!pool || user_id <= 0 || ledger_id <= 0 || account_id <= 0) {
         return NULL;
     }
-    char aid_str[32], uid_str[32], lid_str[32];
-    snprintf(aid_str, sizeof(aid_str), "%lld", (long long)account_id);
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-
     const char* sql =
         "SELECT a.id, a.name, a.category_id, a.currency, COALESCE(a.symbol, '') AS symbol, "
         "CAST(a.current_value AS TEXT) AS current_value, "
@@ -430,8 +429,16 @@ account_list_reconcile_assets(void* pool, int64_t user_id, int64_t ledger_id, in
         "LEFT JOIN categories c ON a.category_id = c.id "
         "WHERE a.account_id = ? "
         "AND " MF_LEDGER_SHARED_ACCESS_SQL("a") " "
-        "AND " MF_RBAC_ASSET_VISIBLE_SQL("a") " "
-        "ORDER BY a.id ASC";
-    const char* params[] = {aid_str, lid_str, uid_str, uid_str, uid_str, uid_str, uid_str, NULL};
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, sql, params);
+                                                "AND " MF_RBAC_ASSET_VISIBLE_SQL(
+                                                    "a") " "
+                                                         "ORDER BY a.id ASC";
+    const csilk_db_param_t params[] = {db_param_i64(account_id),
+                                       db_param_i64(ledger_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       csilk_db_params_end()};
+    return csilk_db_query_param_json_typed(pool, sql, params);
 }

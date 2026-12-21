@@ -14,7 +14,7 @@
 #include <math.h>
 
 int
-portfolio_usecase_get_performance(void*                        db_pool,
+portfolio_usecase_get_performance(csilk_db_pool_t*                        db_pool,
                                   const query_portfolio_cmd_t* cmd,
                                   csilk_json_t**               out_resp,
                                   portfolio_usecase_result_t*  out_res)

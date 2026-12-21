@@ -27,11 +27,8 @@ mf_ai_session_list(
     if (page_size < 1 || page_size > 500) {
         page_size = (page_size < 1) ? 20 : 500;
     }
-    char uid[32], lim[32], off[32];
+    char uid[32];
     uid_str(user_id, uid);
-    snprintf(lim, 32, "%lld", (long long)page_size);
-    snprintf(off, 32, "%lld", (long long)((page - 1) * page_size));
-
     csilk_json_t* cnt =
         csilk_db_query_param_json(pool,
                                   "SELECT COUNT(*) as cnt FROM ai_sessions WHERE user_id=?",
@@ -46,12 +43,15 @@ mf_ai_session_list(
         csilk_json_free(cnt);
     }
 
-    return csilk_db_query_param_json(
+    return csilk_db_query_param_json_typed(
         pool,
         "SELECT id, user_id, title, model, provider, "
         "created_at, updated_at "
         "FROM ai_sessions WHERE user_id=? ORDER BY updated_at DESC LIMIT ? OFFSET ?",
-        (const char*[]){uid, lim, off, NULL});
+        (const csilk_db_param_t[]){db_param_text(uid),
+                                   db_param_i64(page_size),
+                                   db_param_i64(((page - 1) * page_size)),
+                                   csilk_db_params_end()});
 }
 
 csilk_json_t*
@@ -193,13 +193,13 @@ mf_ai_messages_delete_from(csilk_db_pool_t* pool, int64_t session_id, int64_t fr
     if (!pool || session_id <= 0 || from_id <= 0) {
         return -1;
     }
-    char sid[32], fid[32];
+    char sid[32];
     sid_str(session_id, sid);
-    snprintf(fid, sizeof(fid), "%lld", (long long)from_id);
-    csilk_json_t* r = csilk_db_query_param_json(
+    csilk_json_t* r = csilk_db_query_param_json_typed(
         pool,
         "DELETE FROM ai_messages WHERE session_id=? AND id>=? RETURNING id",
-        (const char*[]){sid, fid, NULL});
+        (const csilk_db_param_t[]){
+            db_param_text(sid), db_param_i64(from_id), csilk_db_params_end()});
     int affected = r ? (int)csilk_json_array_size(r) : 0;
     if (r) {
         csilk_json_free(r);
@@ -217,11 +217,8 @@ mf_ai_message_list(
     if (page_size < 1 || page_size > 500) {
         page_size = (page_size < 1) ? 20 : 500;
     }
-    char sid[32], lim[32], off[32];
+    char sid[32];
     sid_str(session_id, sid);
-    snprintf(lim, 32, "%lld", (long long)page_size);
-    snprintf(off, 32, "%lld", (long long)((page - 1) * page_size));
-
     csilk_json_t* cnt =
         csilk_db_query_param_json(pool,
                                   "SELECT COUNT(*) as cnt FROM ai_messages WHERE session_id=?",
@@ -236,30 +233,35 @@ mf_ai_message_list(
         csilk_json_free(cnt);
     }
 
-    return csilk_db_query_param_json(
+    return csilk_db_query_param_json_typed(
         pool,
-        "SELECT id, session_id, role, content, thinking_content, tool_calls, memory_refs, model, created_at "
+        "SELECT id, session_id, role, content, thinking_content, tool_calls, memory_refs, model, "
+        "created_at "
         "FROM ("
-        "  SELECT id, session_id, role, content, thinking_content, tool_calls, memory_refs, model, created_at "
+        "  SELECT id, session_id, role, content, thinking_content, tool_calls, memory_refs, model, "
+        "created_at "
         "  FROM ai_messages WHERE session_id=? ORDER BY id DESC LIMIT ? OFFSET ?"
         ") t ORDER BY id ASC",
-        (const char*[]){sid, lim, off, NULL});
+        (const csilk_db_param_t[]){db_param_text(sid),
+                                   db_param_i64(page_size),
+                                   db_param_i64(((page - 1) * page_size)),
+                                   csilk_db_params_end()});
 }
 
 csilk_json_t*
 mf_ai_message_recent(csilk_db_pool_t* pool, int64_t session_id, int limit)
 {
-    char sid[32], lim[32];
+    char sid[32];
     sid_str(session_id, sid);
-    snprintf(lim, 32, "%d", limit);
-    return csilk_db_query_param_json(pool,
-                                     "SELECT role, content FROM ("
-                                     "  SELECT role, content, created_at, id "
-                                     "  FROM ai_messages WHERE session_id=? "
-                                     "  ORDER BY created_at DESC, id DESC "
-                                     "  LIMIT ?"
-                                     ") t ORDER BY created_at ASC, id ASC",
-                                     (const char*[]){sid, lim, NULL});
+    return csilk_db_query_param_json_typed(
+        pool,
+        "SELECT role, content FROM ("
+        "  SELECT role, content, created_at, id "
+        "  FROM ai_messages WHERE session_id=? "
+        "  ORDER BY created_at DESC, id DESC "
+        "  LIMIT ?"
+        ") t ORDER BY created_at ASC, id ASC",
+        (const csilk_db_param_t[]){db_param_text(sid), db_param_i64(limit), csilk_db_params_end()});
 }
 
 int64_t
@@ -333,11 +335,10 @@ mf_ai_summary_upsert(csilk_db_pool_t* pool,
                      const char*      summary_text,
                      int              token_count)
 {
-    char sid[32], uid[32], tc[32];
+    char sid[32], uid[32];
     sid_str(session_id, sid);
     uid_str(user_id, uid);
-    snprintf(tc, 32, "%d", token_count);
-    csilk_json_t* r = csilk_db_query_param_json(
+    csilk_json_t* r = csilk_db_query_param_json_typed(
         pool,
         "INSERT INTO ai_session_summaries (session_id, user_id, summary_text, token_count) "
         "VALUES (?, ?, ?, ?) "
@@ -345,7 +346,11 @@ mf_ai_summary_upsert(csilk_db_pool_t* pool,
         "summary_text = EXCLUDED.summary_text, "
         "token_count = EXCLUDED.token_count, "
         "updated_at = CURRENT_TIMESTAMP RETURNING id",
-        (const char*[]){sid, uid, summary_text ? summary_text : "", tc, NULL});
+        (const csilk_db_param_t[]){db_param_text(sid),
+                                   db_param_text(uid),
+                                   db_param_text(summary_text ? summary_text : ""),
+                                   db_param_i64(token_count),
+                                   csilk_db_params_end()});
     int affected = r ? (int)csilk_json_array_size(r) : 0;
     csilk_json_free(r);
     return affected > 0;
@@ -363,16 +368,19 @@ mf_ai_summary_list_recent(csilk_db_pool_t* pool,
     if (limit <= 0 || limit > 100) {
         limit = 60;
     }
-    char uid[32], ex_sid[32], lim[16];
+    char uid[32], ex_sid[32];
     uid_str(user_id, uid);
     sid_str(exclude_session_id > 0 ? exclude_session_id : 0, ex_sid);
-    snprintf(lim, sizeof(lim), "%d", limit);
-    return csilk_db_query_param_json(
+    return csilk_db_query_param_json_typed(
         pool,
         "SELECT s.session_id, COALESCE(sess.title, '') AS title, s.summary_text, s.updated_at "
         "FROM ai_session_summaries s "
         "JOIN ai_sessions sess ON sess.id = s.session_id "
         "WHERE s.user_id = ? AND sess.user_id = ? AND s.session_id != ? "
         "ORDER BY s.updated_at DESC, s.id DESC LIMIT ?",
-        (const char*[]){uid, uid, ex_sid, lim, NULL});
+        (const csilk_db_param_t[]){db_param_text(uid),
+                                   db_param_text(uid),
+                                   db_param_text(ex_sid),
+                                   db_param_i64(limit),
+                                   csilk_db_params_end()});
 }

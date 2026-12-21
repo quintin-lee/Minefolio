@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 #include "csilk/csilk.h"
 #include "application/ai/commands.h"
@@ -6,7 +7,7 @@
 
 int ai_usecase_models_list(csilk_json_t** out_data, ai_usecase_result_t* out_res);
 
-int ai_usecase_sessions_list(void*                pool,
+int ai_usecase_sessions_list(csilk_db_pool_t*                pool,
                              int64_t              user_id,
                              int64_t              page,
                              int64_t              page_size,
@@ -14,22 +15,22 @@ int ai_usecase_sessions_list(void*                pool,
                              int64_t*             out_total,
                              ai_usecase_result_t* out_res);
 
-int ai_usecase_sessions_create(void*                          pool,
+int ai_usecase_sessions_create(csilk_db_pool_t*                          pool,
                                const ai_create_session_cmd_t* cmd,
                                int64_t*                       out_id,
                                ai_usecase_result_t*           out_res);
 
 int ai_usecase_sessions_get(
-    void* pool, int64_t user_id, int64_t id, csilk_json_t** out_data, ai_usecase_result_t* out_res);
+    csilk_db_pool_t* pool, int64_t user_id, int64_t id, csilk_json_t** out_data, ai_usecase_result_t* out_res);
 
-int ai_usecase_sessions_update(void*                          pool,
+int ai_usecase_sessions_update(csilk_db_pool_t*                          pool,
                                const ai_update_session_cmd_t* cmd,
                                ai_usecase_result_t*           out_res);
 
 int
-ai_usecase_sessions_delete(void* pool, int64_t user_id, int64_t id, ai_usecase_result_t* out_res);
+ai_usecase_sessions_delete(csilk_db_pool_t* pool, int64_t user_id, int64_t id, ai_usecase_result_t* out_res);
 
-int ai_usecase_messages_list(void*                pool,
+int ai_usecase_messages_list(csilk_db_pool_t*                pool,
                              int64_t              user_id,
                              int64_t              session_id,
                              int64_t              page,
@@ -40,11 +41,11 @@ int ai_usecase_messages_list(void*                pool,
 
 int ai_usecase_settings_get(csilk_json_t** out_data, ai_usecase_result_t* out_res);
 
-int ai_usecase_settings_update(void* pool, const csilk_json_t* body, ai_usecase_result_t* out_res);
+int ai_usecase_settings_update(csilk_db_pool_t* pool, const csilk_json_t* body, ai_usecase_result_t* out_res);
 
 int ai_usecase_workflows_list(csilk_json_t** out_data, ai_usecase_result_t* out_res);
 
-int ai_usecase_trace_list(void*                pool,
+int ai_usecase_trace_list(csilk_db_pool_t*                pool,
                           int64_t              user_id,
                           int64_t              page,
                           int64_t              page_size,
@@ -54,12 +55,12 @@ int ai_usecase_trace_list(void*                pool,
                           int64_t*             out_total,
                           ai_usecase_result_t* out_res);
 
-int ai_usecase_trace_stats(void*                pool,
+int ai_usecase_trace_stats(csilk_db_pool_t*                pool,
                            int64_t              user_id,
                            csilk_json_t**       out_data,
                            ai_usecase_result_t* out_res);
 
 int ai_usecase_trace_get(
-    void* pool, int64_t user_id, int64_t id, csilk_json_t** out_data, ai_usecase_result_t* out_res);
+    csilk_db_pool_t* pool, int64_t user_id, int64_t id, csilk_json_t** out_data, ai_usecase_result_t* out_res);
 
-void ai_usecase_mark_action_executed(void* pool, int64_t user_id, const char* draft_token);
+void ai_usecase_mark_action_executed(csilk_db_pool_t* pool, int64_t user_id, const char* draft_token);

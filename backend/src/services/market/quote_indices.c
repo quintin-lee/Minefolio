@@ -1,3 +1,4 @@
+#include "common/pool_fwd.h"
 #include "services/market/quote_engine.h"
 #include "services/market/quote_driver.h"
 #include "services/market/driver_mock.h"
@@ -390,7 +391,7 @@ refresh_indices_cache_offlock(bool force_all)
 }
 
 static int
-quote_engine_sync_indices_to_db_internal(void* pool, bool force_all)
+quote_engine_sync_indices_to_db_internal(csilk_db_pool_t* pool, bool force_all)
 {
     if (!pool) {
         return -1;
@@ -498,13 +499,13 @@ quote_engine_sync_indices_to_db_internal(void* pool, bool force_all)
 }
 
 int
-quote_engine_sync_indices_to_db(void* pool)
+quote_engine_sync_indices_to_db(csilk_db_pool_t* pool)
 {
     return quote_engine_sync_indices_to_db_internal(pool, false);
 }
 
 int
-quote_engine_force_sync_indices_to_db(void* pool)
+quote_engine_force_sync_indices_to_db(csilk_db_pool_t* pool)
 {
     return quote_engine_sync_indices_to_db_internal(pool, true);
 }
@@ -624,7 +625,7 @@ quote_engine_lookup_index_name(const char* symbol)
 }
 
 int
-quote_engine_ensure_index_history(void*       pool,
+quote_engine_ensure_index_history(csilk_db_pool_t*       pool,
                                   const char* symbol,
                                   const char* start_date,
                                   const char* end_date,

@@ -1,3 +1,4 @@
+#include "common/pool_fwd.h"
 #include "common/sse_async.h"
 #include "interfaces/http/server_bootstrap.h"
 #include <assert.h>
@@ -98,7 +99,7 @@ static int g_hook_engine_start_calls = 0;
 static int g_hook_engine_stop_calls = 0;
 
 static int
-stub_market_start(void* pool)
+stub_market_start(csilk_db_pool_t* pool)
 {
     (void)pool;
     g_hook_market_start_calls++;
@@ -112,7 +113,7 @@ stub_market_stop(void)
 }
 
 static int
-stub_engine_start(void* pool)
+stub_engine_start(csilk_db_pool_t* pool)
 {
     (void)pool;
     g_hook_engine_start_calls++;

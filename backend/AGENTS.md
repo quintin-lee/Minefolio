@@ -11,14 +11,14 @@ One-way dependencies across all business domains (25 `domain/` dirs, 26 `applica
 - `application/*` → `domain/*`, `infrastructure/*`, `core/*`, `common/` (pure orchestration, **zero naked SQL**)
 - `domain/*` → pure C contracts + `core/financial/` (**zero** csilk/HTTP/JSON/DB deps)
 - `infrastructure/repositories/*_repo_impl.c` → `common/db.h`, `domain/*`, `core/financial/` (legacy `repositories/` is gone)
-- **Intentional `void* pool`**: `application/*/usecases.h` takes `void* pool` deliberately to decouple from infra headers and casts once inside `.c` — **do NOT "fix" to `csilk_db_pool_t*`**.
+- **Typed opaque pool (`common/pool_fwd.h`)**: `domain/` and `application/` headers include `common/pool_fwd.h` (zero-dependency forward declaration `typedef struct csilk_db_pool_s csilk_db_pool_t;`) and take `csilk_db_pool_t* pool` — never `void* pool`.
 
 ## Database, SQL & `csilk_json_t` Contract
 
-- **Parameterized SQL**: repos return `csilk_json_t*`; all SQL uses `?` with `csilk_db_query_param_json()`. Dynamic `WHERE`/`IN`/`UPDATE` MUST use `mf_sql_builder_t` (`common/sql_builder.h`). Verify with `./scripts/check_db_contract.sh` (bans `strncat`, `strcat`, `SQL_APPEND`, `SQL_FMT`, `csilk_json_get_number`).
+- **Parameterized SQL**: repos return `csilk_json_t*`; all SQL uses `?` with `csilk_db_query_param_json_typed()` / `csilk_db_exec_param_typed()` and `db_param_*()` (`common/db_params.h`) for native typed bindings. Dynamic `WHERE`/`IN`/`UPDATE` MUST use `mf_sql_builder_t` (`common/sql_builder.h`). Verify with `./scripts/check_db_contract.sh` (bans `strncat`, `strcat`, `SQL_APPEND`, `SQL_FMT`, `csilk_json_get_number`, `csilk_json_get_int` across all of `backend/src/`).
 - **Dynamic `%s` guard**: conditional fragments passed to `snprintf(sql, ..., cond)` are silently dropped if `%s` is missing in the format string.
 - **Stringified DB columns**: `csilk_db_query_param_json` serializes **every** column as `csilk_json_string_new`.
-  - Numbers/bools: **MUST** use `db_get_num/int/bool/decimal` (`common/db.h`); **NEVER** `csilk_json_get_number()` (always returns `0.0`).
+  - Numbers/bools: **MUST** use `db_get_num/int/bool/decimal` (`common/db.h`); **NEVER** `csilk_json_get_number()` or `csilk_json_get_int()` (compiler-poisoned in `minefolio_core` via `MINEFOLIO_STRICT_DB_JSON=1`).
   - Nested JSON columns (`tags`, `config_json`, `metadata`): returned as escaped strings — deserialize with `csilk_json_parse()` before returning to callers.
 - **JSON ownership**: attaching (`csilk_json_array_append`, `csilk_json_add_object`) transfers ownership (never free child after). `csilk_json_get` / `array_get` returns a **borrowed view** — use `csilk_json_copy()` before attaching to another document.
 - **Query/path ints**: parse with `parse_query_int_strict()` (`common/response.h`), never `atoll()`; fail with `1002`.

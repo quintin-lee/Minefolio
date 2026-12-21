@@ -111,7 +111,7 @@ mf_totp_window_steps(void)
 
 /* 通过数据库唯一约束 (user_id, time_step) 原子防重放，并清理过期窗口。 */
 static bool
-totp_replay_consume_db(void* pool, int64_t user_id, int64_t matched_step)
+totp_replay_consume_db(csilk_db_pool_t* pool, int64_t user_id, int64_t matched_step)
 {
     if (!pool || user_id <= 0 || matched_step < 0) {
         return false;
@@ -123,7 +123,7 @@ totp_replay_consume_db(void* pool, int64_t user_id, int64_t matched_step)
 }
 
 void
-mf_auth_totp_replay_clear_user(void* pool, int64_t user_id)
+mf_auth_totp_replay_clear_user(csilk_db_pool_t* pool, int64_t user_id)
 {
     if (!pool || user_id <= 0) {
         return;
@@ -184,7 +184,7 @@ mf_totp_verify_lenient(const char* base32_secret,
 }
 
 int
-auth_usecase_2fa_status(void*                  pool,
+auth_usecase_2fa_status(csilk_db_pool_t*                  pool,
                         int64_t                user_id,
                         csilk_json_t**         out_data,
                         auth_usecase_result_t* out_res)
@@ -233,7 +233,7 @@ auth_usecase_2fa_status(void*                  pool,
 }
 
 int
-auth_usecase_2fa_setup(void*                  pool,
+auth_usecase_2fa_setup(csilk_db_pool_t*                  pool,
                        int64_t                user_id,
                        csilk_json_t**         out_data,
                        auth_usecase_result_t* out_res)
@@ -294,7 +294,7 @@ auth_usecase_2fa_setup(void*                  pool,
 }
 
 int
-auth_usecase_2fa_enable(void*                   pool,
+auth_usecase_2fa_enable(csilk_db_pool_t*                   pool,
                         const enable_2fa_cmd_t* cmd,
                         csilk_json_t**          out_data,
                         auth_usecase_result_t*  out_res)
@@ -384,7 +384,7 @@ auth_usecase_2fa_enable(void*                   pool,
 }
 
 int
-auth_usecase_2fa_disable(void*                    pool,
+auth_usecase_2fa_disable(csilk_db_pool_t*                    pool,
                          const disable_2fa_cmd_t* cmd,
                          csilk_ctx_t*             c,
                          auth_usecase_result_t*   out_res)
@@ -449,15 +449,15 @@ auth_usecase_2fa_disable(void*                    pool,
     }
 
     db_tx_scope_t scope;
-    if (db_tx_scope_begin((csilk_db_pool_t*)pool, "mf_2fa_disable", &scope) != 0) {
+    if (db_tx_scope_begin(pool, "mf_2fa_disable", &scope) != 0) {
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "数据库事务开启失败");
         return -1;
     }
     if (mf_auth_repo_disable_totp(pool, cmd->user_id) != 0 ||
         mf_auth_repo_update_token_version(pool, cmd->user_id) != 0 ||
-        db_tx_scope_commit((csilk_db_pool_t*)pool, &scope) != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_commit(pool, &scope) != 0) {
+        db_tx_scope_rollback(pool, &scope);
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "解绑 2FA 失败");
         return -1;
@@ -470,7 +470,7 @@ auth_usecase_2fa_disable(void*                    pool,
 }
 
 int
-auth_usecase_2fa_verify_login(void*                         pool,
+auth_usecase_2fa_verify_login(csilk_db_pool_t*                         pool,
                               const verify_2fa_login_cmd_t* cmd,
                               csilk_json_t**                out_data,
                               auth_usecase_result_t*        out_res)
@@ -605,15 +605,15 @@ auth_usecase_2fa_verify_login(void*                         pool,
             if (mf_totp_verify_and_consume_backup_code(
                     user.totp_backup_codes, try_codes[i], updated_codes, sizeof(updated_codes))) {
                 db_tx_scope_t cas_scope;
-                if (db_tx_scope_begin((csilk_db_pool_t*)pool, "mf_2fa_backup_cas", &cas_scope) ==
+                if (db_tx_scope_begin(pool, "mf_2fa_backup_cas", &cas_scope) ==
                     0) {
                     int cas_rc = mf_auth_repo_cas_backup_codes(
                         pool, user_id, user.totp_backup_codes, updated_codes);
                     if (cas_rc == 0 &&
-                        db_tx_scope_commit((csilk_db_pool_t*)pool, &cas_scope) == 0) {
+                        db_tx_scope_commit(pool, &cas_scope) == 0) {
                         ok = true;
                     } else {
-                        db_tx_scope_rollback((csilk_db_pool_t*)pool, &cas_scope);
+                        db_tx_scope_rollback(pool, &cas_scope);
                     }
                 }
                 break;

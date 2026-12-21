@@ -107,7 +107,7 @@ market_usecase_quote(const fetch_quote_cmd_t* cmd,
 }
 
 static int
-market_apply_quote_tx(void*                    pool,
+market_apply_quote_tx(csilk_db_pool_t*                    pool,
                       int64_t                  user_id,
                       int64_t                  asset_id,
                       const market_quote_t*    q,
@@ -115,7 +115,7 @@ market_apply_quote_tx(void*                    pool,
                       double*                  out_new_nv,
                       market_usecase_result_t* out_res)
 {
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     db_tx_scope_t    scope;
     if (db_tx_scope_begin(db_pool, "mf_market_sync_asset", &scope) != 0) {
         if (out_res) {
@@ -320,9 +320,9 @@ market_apply_quote_tx(void*                    pool,
 }
 
 int
-market_usecase_do_sync_user(void* pool, int64_t user_id, int* out_synced, int* out_failed)
+market_usecase_do_sync_user(csilk_db_pool_t* pool, int64_t user_id, int* out_synced, int* out_failed)
 {
-    csilk_json_t* assets = asset_list_for_sync((csilk_db_pool_t*)pool, user_id);
+    csilk_json_t* assets = asset_list_for_sync(pool, user_id);
     if (!assets) {
         if (out_synced) {
             *out_synced = 0;
@@ -380,7 +380,7 @@ market_usecase_do_sync_user(void* pool, int64_t user_id, int* out_synced, int* o
 
 int
 market_usecase_sync_all(
-    void* pool, int64_t user_id, int* out_synced, int* out_failed, market_usecase_result_t* out_res)
+    csilk_db_pool_t* pool, int64_t user_id, int* out_synced, int* out_failed, market_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -412,7 +412,7 @@ market_usecase_sync_all(
 }
 
 static int
-market_load_syncable_asset(void*                    pool,
+market_load_syncable_asset(csilk_db_pool_t*                    pool,
                            int64_t                  user_id,
                            int64_t                  asset_id,
                            csilk_json_t**           out_asset_rows,
@@ -427,7 +427,7 @@ market_load_syncable_asset(void*                    pool,
         return -1;
     }
 
-    csilk_json_t* asset_rows = asset_get_raw((csilk_db_pool_t*)pool, user_id, asset_id);
+    csilk_json_t* asset_rows = asset_get_raw(pool, user_id, asset_id);
     if (!asset_rows || csilk_json_array_size(asset_rows) == 0) {
         if (asset_rows) {
             csilk_json_free(asset_rows);
@@ -455,7 +455,7 @@ market_load_syncable_asset(void*                    pool,
 }
 
 int
-market_usecase_validate_sync_single(void*                    pool,
+market_usecase_validate_sync_single(csilk_db_pool_t*                    pool,
                                     int64_t                  user_id,
                                     int64_t                  asset_id,
                                     market_usecase_result_t* out_res)
@@ -468,7 +468,7 @@ market_usecase_validate_sync_single(void*                    pool,
 }
 
 int
-market_usecase_sync_single(void*                    pool,
+market_usecase_sync_single(csilk_db_pool_t*                    pool,
                            int64_t                  user_id,
                            int64_t                  asset_id,
                            csilk_json_t**           out_res_data,
@@ -527,7 +527,7 @@ market_usecase_sync_single(void*                    pool,
 }
 
 int
-market_usecase_price_history(void*                    pool,
+market_usecase_price_history(csilk_db_pool_t*                    pool,
                              int64_t                  user_id,
                              int64_t                  asset_id,
                              int                      limit,

@@ -8,16 +8,16 @@
 #include <string.h>
 
 int
-mf_user_purge_query_i64(csilk_db_pool_t* pool,
-                        const char*      sql,
-                        const char**     params,
-                        int64_t*         out_val)
+mf_user_purge_query_i64(csilk_db_pool_t*        pool,
+                        const char*             sql,
+                        const csilk_db_param_t* params,
+                        int64_t*                out_val)
 {
     if (!pool || !sql || !out_val) {
         return -1;
     }
     *out_val = 0;
-    csilk_json_t* rows = csilk_db_query_param_json(pool, sql, params);
+    csilk_json_t* rows = csilk_db_query_param_json_typed(pool, sql, params);
     if (!rows) {
         return -1;
     }
@@ -30,14 +30,14 @@ mf_user_purge_query_i64(csilk_db_pool_t* pool,
 }
 
 int
-mf_user_purge_exec_checked(csilk_db_pool_t* pool,
-                           const char*      label,
-                           const char*      sql,
-                           const char**     params,
-                           char*            err_buf,
-                           size_t           err_sz)
+mf_user_purge_exec_checked(csilk_db_pool_t*        pool,
+                           const char*             label,
+                           const char*             sql,
+                           const csilk_db_param_t* params,
+                           char*                   err_buf,
+                           size_t                  err_sz)
 {
-    int rc = csilk_db_exec_param(pool, sql, params);
+    int rc = csilk_db_exec_param_typed(pool, sql, params);
     if (rc != 0) {
         if (err_buf && err_sz > 0) {
             snprintf(
@@ -49,12 +49,12 @@ mf_user_purge_exec_checked(csilk_db_pool_t* pool,
 }
 
 static void
-fill_uid_params(const char** out_params, const char* uid_str, int count)
+fill_uid_params(csilk_db_param_t* out_params, int64_t uid, int count)
 {
     for (int i = 0; i < count; i++) {
-        out_params[i] = uid_str;
+        out_params[i] = db_param_i64(uid);
     }
-    out_params[count] = NULL;
+    out_params[count] = csilk_db_params_end();
 }
 
 static int
@@ -146,11 +146,6 @@ transfer_owned_shared_ledger(csilk_db_pool_t* pool,
                              char*            err_buf,
                              size_t           err_sz)
 {
-    char ls[32], uid[32], tus[32];
-    snprintf(ls, sizeof(ls), "%lld", (long long)ledger_id);
-    snprintf(uid, sizeof(uid), "%lld", (long long)target_uid);
-    snprintf(tus, sizeof(tus), "%lld", (long long)recipient_uid);
-
     if (mf_user_purge_transfer_ledger_data(
             pool, ledger_id, target_uid, target_username, recipient_uid, false, err_buf, err_sz) !=
             0 ||
@@ -158,7 +153,9 @@ transfer_owned_shared_ledger(csilk_db_pool_t* pool,
                                    "transfer ledger owner",
                                    "UPDATE ledgers SET owner_id = ?, is_default = 0, updated_at = "
                                    "CURRENT_TIMESTAMP WHERE id = ?",
-                                   (const char*[]){tus, ls, NULL},
+                                   (const csilk_db_param_t[]){db_param_i64(recipient_uid),
+                                                              db_param_i64(ledger_id),
+                                                              csilk_db_params_end()},
                                    err_buf,
                                    err_sz) != 0) {
         return -1;
@@ -168,7 +165,8 @@ transfer_owned_shared_ledger(csilk_db_pool_t* pool,
     if (mf_user_purge_query_i64(
             pool,
             "SELECT COUNT(*) AS v FROM ledger_members WHERE ledger_id = ? AND user_id = ?",
-            (const char*[]){ls, tus, NULL},
+            (const csilk_db_param_t[]){
+                db_param_i64(ledger_id), db_param_i64(recipient_uid), csilk_db_params_end()},
             &mem_cnt) != 0) {
         return -1;
     }
@@ -177,7 +175,8 @@ transfer_owned_shared_ledger(csilk_db_pool_t* pool,
                 pool,
                 "promote recipient ledger_members role",
                 "UPDATE ledger_members SET role = 'owner' WHERE ledger_id = ? AND user_id = ?",
-                (const char*[]){ls, tus, NULL},
+                (const csilk_db_param_t[]){
+                    db_param_i64(ledger_id), db_param_i64(recipient_uid), csilk_db_params_end()},
                 err_buf,
                 err_sz) != 0) {
             return -1;
@@ -186,7 +185,8 @@ transfer_owned_shared_ledger(csilk_db_pool_t* pool,
                    pool,
                    "insert recipient ledger_members owner",
                    "INSERT INTO ledger_members (ledger_id, user_id, role) VALUES (?, ?, 'owner')",
-                   (const char*[]){ls, tus, NULL},
+                   (const csilk_db_param_t[]){
+                       db_param_i64(ledger_id), db_param_i64(recipient_uid), csilk_db_params_end()},
                    err_buf,
                    err_sz) != 0) {
         return -1;
@@ -195,14 +195,17 @@ transfer_owned_shared_ledger(csilk_db_pool_t* pool,
     if (mf_user_purge_exec_checked(pool,
                                    "remove old owner from transferred ledger",
                                    "DELETE FROM ledger_members WHERE ledger_id = ? AND user_id = ?",
-                                   (const char*[]){ls, uid, NULL},
+                                   (const csilk_db_param_t[]){db_param_i64(ledger_id),
+                                                              db_param_i64(target_uid),
+                                                              csilk_db_params_end()},
                                    err_buf,
                                    err_sz) != 0 ||
         mf_user_purge_exec_checked(
             pool,
             "remove old owner account_permissions",
             "DELETE FROM account_permissions WHERE ledger_id = ? AND user_id = ?",
-            (const char*[]){ls, uid, NULL},
+            (const csilk_db_param_t[]){
+                db_param_i64(ledger_id), db_param_i64(target_uid), csilk_db_params_end()},
             err_buf,
             err_sz) != 0) {
         return -1;
@@ -223,16 +226,14 @@ typedef struct {
 static int
 delete_categories_bottom_up(csilk_db_pool_t* pool, int64_t target_uid, char* err_buf, size_t err_sz)
 {
-    char uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)target_uid);
-
     /* 先将其他成员引用待删分类的 import_rules 置空（保持 schema ON DELETE SET NULL 语义） */
     if (mf_user_purge_exec_checked(
             pool,
             "clear foreign import_rules category ref",
             "UPDATE import_rules SET category_id = NULL WHERE user_id != ? "
             "AND category_id IN (SELECT id FROM categories WHERE user_id = ?)",
-            (const char*[]){uid, uid, NULL},
+            (const csilk_db_param_t[]){
+                db_param_i64(target_uid), db_param_i64(target_uid), csilk_db_params_end()},
             err_buf,
             err_sz) != 0) {
         return -1;
@@ -241,10 +242,11 @@ delete_categories_bottom_up(csilk_db_pool_t* pool, int64_t target_uid, char* err
     int64_t prev_rem = -1;
     for (int iter = 0; iter < 64; iter++) {
         int64_t rem = 0;
-        if (mf_user_purge_query_i64(pool,
-                                    "SELECT COUNT(*) AS v FROM categories WHERE user_id = ?",
-                                    (const char*[]){uid, NULL},
-                                    &rem) != 0) {
+        if (mf_user_purge_query_i64(
+                pool,
+                "SELECT COUNT(*) AS v FROM categories WHERE user_id = ?",
+                (const csilk_db_param_t[]){db_param_i64(target_uid), csilk_db_params_end()},
+                &rem) != 0) {
             snprintf(err_buf, err_sz, "统计待删分类剩余行数失败");
             return -1;
         }
@@ -263,7 +265,9 @@ delete_categories_bottom_up(csilk_db_pool_t* pool, int64_t target_uid, char* err
                                        "DELETE FROM categories WHERE user_id = ? AND NOT EXISTS ("
                                        "SELECT 1 FROM categories ch WHERE ch.user_id = ? AND "
                                        "ch.parent_id = categories.id)",
-                                       (const char*[]){uid, uid, NULL},
+                                       (const csilk_db_param_t[]){db_param_i64(target_uid),
+                                                                  db_param_i64(target_uid),
+                                                                  csilk_db_params_end()},
                                        err_buf,
                                        err_sz) != 0) {
             return -1;
@@ -337,14 +341,13 @@ purge_execute_conn_cb(void* conn, void* user_ctx)
         }
     }
 
-    char uid[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)target_uid);
-    if (mf_user_purge_exec_checked(pool,
-                                   "clear self-ref transaction parent",
-                                   "UPDATE transactions SET parent_tx_id = NULL WHERE user_id = ?",
-                                   (const char*[]){uid, NULL},
-                                   err_buf,
-                                   err_sz) != 0) {
+    if (mf_user_purge_exec_checked(
+            pool,
+            "clear self-ref transaction parent",
+            "UPDATE transactions SET parent_tx_id = NULL WHERE user_id = ?",
+            (const csilk_db_param_t[]){db_param_i64(target_uid), csilk_db_params_end()},
+            err_buf,
+            err_sz) != 0) {
         csilk_db_tx_scope_rollback(pool, &scope);
         mf_user_purge_report_free(&report);
         ctx->rc = -1;
@@ -358,8 +361,8 @@ purge_execute_conn_cb(void* conn, void* user_ctx)
         if (strcmp(specs[i].table, "categories") == 0) {
             step_rc = delete_categories_bottom_up(pool, target_uid, err_buf, err_sz);
         } else {
-            const char* params[8];
-            fill_uid_params(params, uid, specs[i].param_count);
+            csilk_db_param_t params[8];
+            fill_uid_params(params, target_uid, specs[i].param_count);
             step_rc = mf_user_purge_exec_checked(
                 pool, specs[i].table, specs[i].delete_sql, params, err_buf, err_sz);
         }
@@ -371,8 +374,10 @@ purge_execute_conn_cb(void* conn, void* user_ctx)
         }
     }
 
-    csilk_json_t* del_res = csilk_db_query_param_json(
-        pool, "DELETE FROM users WHERE id = ? RETURNING id", (const char*[]){uid, NULL});
+    csilk_json_t* del_res = csilk_db_query_param_json_typed(
+        pool,
+        "DELETE FROM users WHERE id = ? RETURNING id",
+        (const csilk_db_param_t[]){db_param_i64(target_uid), csilk_db_params_end()});
     int ok = (del_res && csilk_json_array_size(del_res) > 0);
     if (del_res) {
         csilk_json_free(del_res);

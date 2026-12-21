@@ -19,12 +19,6 @@ resolve_unique_cat_name(csilk_db_pool_t* pool,
                         char*            err_buf,
                         size_t           err_sz)
 {
-    char ls[32], ows[32], ps[32], ss[32];
-    snprintf(ls, sizeof(ls), "%lld", (long long)ledger_id);
-    snprintf(ows, sizeof(ows), "%lld", (long long)target_owner_id);
-    snprintf(ps, sizeof(ps), "%lld", (long long)parent_id);
-    snprintf(ss, sizeof(ss), "%lld", (long long)self_id);
-
     snprintf(out_name, out_sz, "%s", base_name);
     for (int suffix = 0; suffix < 10000; suffix++) {
         if (suffix == 1) {
@@ -39,7 +33,15 @@ resolve_unique_cat_name(csilk_db_pool_t* pool,
                 "SELECT COUNT(*) AS v FROM categories WHERE id != ? AND ("
                 "(user_id = ? AND COALESCE(parent_id, 0) = ? AND name = ?) OR "
                 "(ledger_id = ? AND COALESCE(parent_id, 0) = ? AND type = ? AND name = ?))",
-                (const char*[]){ss, ows, ps, out_name, ls, ps, ctype, out_name, NULL},
+                (const csilk_db_param_t[]){db_param_i64(self_id),
+                                           db_param_i64(target_owner_id),
+                                           db_param_i64(parent_id),
+                                           db_param_text(out_name),
+                                           db_param_i64(ledger_id),
+                                           db_param_i64(parent_id),
+                                           db_param_text(ctype),
+                                           db_param_text(out_name),
+                                           csilk_db_params_end()},
                 &clash) != 0) {
             snprintf(err_buf, err_sz, "检查分类唯一键冲突失败");
             return -1;
@@ -62,17 +64,14 @@ merge_or_reparent_children_of_cat(csilk_db_pool_t* pool,
                                   char*            err_buf,
                                   size_t           err_sz)
 {
-    char ls[32], ops[32], nps[32], tus[32];
-    snprintf(ls, sizeof(ls), "%lld", (long long)ledger_id);
-    snprintf(ops, sizeof(ops), "%lld", (long long)old_parent_id);
-    snprintf(nps, sizeof(nps), "%lld", (long long)new_parent_id);
-    snprintf(tus, sizeof(tus), "%lld", (long long)to_uid);
+    const csilk_db_param_t ls_p = db_param_i64(ledger_id);
+    const csilk_db_param_t nps_p = db_param_i64(new_parent_id);
 
-    csilk_json_t* children =
-        csilk_db_query_param_json(pool,
-                                  "SELECT id, user_id, name, type FROM categories "
-                                  "WHERE ledger_id = ? AND parent_id = ? ORDER BY id",
-                                  (const char*[]){ls, ops, NULL});
+    csilk_json_t* children = csilk_db_query_param_json_typed(
+        pool,
+        "SELECT id, user_id, name, type FROM categories "
+        "WHERE ledger_id = ? AND parent_id = ? ORDER BY id",
+        (const csilk_db_param_t[]){ls_p, db_param_i64(old_parent_id), csilk_db_params_end()});
     if (!children) {
         snprintf(err_buf, err_sz, "查询子分类失败");
         return -1;
@@ -88,14 +87,18 @@ merge_or_reparent_children_of_cat(csilk_db_pool_t* pool,
         if (cid <= 0 || !cname || !ctype) {
             continue;
         }
-        char cs[32];
-        snprintf(cs, sizeof(cs), "%lld", (long long)cid);
+        const csilk_db_param_t cs_p = db_param_i64(cid);
 
-        csilk_json_t* dup = csilk_db_query_param_json(
+        csilk_json_t* dup = csilk_db_query_param_json_typed(
             pool,
             "SELECT id FROM categories WHERE ledger_id = ? AND parent_id = ? AND type = ? AND "
             "name = ? AND id != ? LIMIT 1",
-            (const char*[]){ls, nps, ctype, cname, cs, NULL});
+            (const csilk_db_param_t[]){ls_p,
+                                       nps_p,
+                                       db_param_text(ctype),
+                                       db_param_text(cname),
+                                       cs_p,
+                                       csilk_db_params_end()});
         if (!dup) {
             csilk_json_free(children);
             snprintf(err_buf, err_sz, "检查目标子分类冲突失败");
@@ -106,8 +109,7 @@ merge_or_reparent_children_of_cat(csilk_db_pool_t* pool,
             int64_t canon_child =
                 csilk_json_as_int64(csilk_json_get(csilk_json_array_get(dup, 0), "id"), 0);
             csilk_json_free(dup);
-            char ccs[32];
-            snprintf(ccs, sizeof(ccs), "%lld", (long long)canon_child);
+            const csilk_db_param_t ccs_p = db_param_i64(canon_child);
 
             if (merge_or_reparent_children_of_cat(
                     pool, ledger_id, cid, canon_child, from_uid, to_uid, err_buf, err_sz) != 0) {
@@ -122,12 +124,13 @@ merge_or_reparent_children_of_cat(csilk_db_pool_t* pool,
                 "UPDATE import_rules SET category_id = ? WHERE category_id = ?",
                 NULL};
             for (int j = 0; fk_updates[j]; j++) {
-                if (mf_user_purge_exec_checked(pool,
-                                               "remap child category FK",
-                                               fk_updates[j],
-                                               (const char*[]){ccs, cs, NULL},
-                                               err_buf,
-                                               err_sz) != 0) {
+                if (mf_user_purge_exec_checked(
+                        pool,
+                        "remap child category FK",
+                        fk_updates[j],
+                        (const csilk_db_param_t[]){ccs_p, cs_p, csilk_db_params_end()},
+                        err_buf,
+                        err_sz) != 0) {
                     csilk_json_free(children);
                     return -1;
                 }
@@ -138,20 +141,20 @@ merge_or_reparent_children_of_cat(csilk_db_pool_t* pool,
                     "DELETE FROM budgets WHERE category_id = ? AND EXISTS ("
                     "SELECT 1 FROM budgets b2 WHERE b2.user_id = budgets.user_id "
                     "AND b2.ledger_id = budgets.ledger_id AND b2.category_id = ?)",
-                    (const char*[]){cs, ccs, NULL},
+                    (const csilk_db_param_t[]){cs_p, ccs_p, csilk_db_params_end()},
                     err_buf,
                     err_sz) != 0 ||
                 mf_user_purge_exec_checked(
                     pool,
                     "remap child category budget",
                     "UPDATE budgets SET category_id = ? WHERE category_id = ?",
-                    (const char*[]){ccs, cs, NULL},
+                    (const csilk_db_param_t[]){ccs_p, cs_p, csilk_db_params_end()},
                     err_buf,
                     err_sz) != 0 ||
                 mf_user_purge_exec_checked(pool,
                                            "delete merged child category",
                                            "DELETE FROM categories WHERE id = ?",
-                                           (const char*[]){cs, NULL},
+                                           (const csilk_db_param_t[]){cs_p, csilk_db_params_end()},
                                            err_buf,
                                            err_sz) != 0) {
                 csilk_json_free(children);
@@ -160,9 +163,7 @@ merge_or_reparent_children_of_cat(csilk_db_pool_t* pool,
         } else {
             csilk_json_free(dup);
             int64_t next_owner = (chid_uid == from_uid) ? to_uid : chid_uid;
-            char    next_ows[32];
-            snprintf(next_ows, sizeof(next_ows), "%lld", (long long)next_owner);
-            char resolved[256];
+            char    resolved[256];
             if (resolve_unique_cat_name(pool,
                                         ledger_id,
                                         next_owner,
@@ -181,7 +182,11 @@ merge_or_reparent_children_of_cat(csilk_db_pool_t* pool,
                     pool,
                     "reparent child category",
                     "UPDATE categories SET name = ?, parent_id = ?, user_id = ? WHERE id = ?",
-                    (const char*[]){resolved, nps, next_ows, cs, NULL},
+                    (const csilk_db_param_t[]){db_param_text(resolved),
+                                               nps_p,
+                                               db_param_i64(next_owner),
+                                               cs_p,
+                                               csilk_db_params_end()},
                     err_buf,
                     err_sz) != 0) {
                 csilk_json_free(children);
@@ -202,10 +207,9 @@ mf_user_purge_transfer_categories(csilk_db_pool_t* pool,
                                   char*            err_buf,
                                   size_t           err_sz)
 {
-    char ls[32], fus[32], tus[32];
-    snprintf(ls, sizeof(ls), "%lld", (long long)ledger_id);
-    snprintf(fus, sizeof(fus), "%lld", (long long)from_uid);
-    snprintf(tus, sizeof(tus), "%lld", (long long)to_uid);
+    const csilk_db_param_t ls_p = db_param_i64(ledger_id);
+    const csilk_db_param_t fus_p = db_param_i64(from_uid);
+    const csilk_db_param_t tus_p = db_param_i64(to_uid);
 
     for (int iter = 0; iter < 16; iter++) {
         const char* sql =
@@ -243,9 +247,21 @@ mf_user_purge_transfer_categories(csilk_db_pool_t* pool,
                   "  SELECT p.id FROM categories p WHERE p.ledger_id = ? AND p.user_id = ?)) "
                   "ORDER BY c.id";
 
-        const char*   p4[] = {ls, fus, ls, fus, NULL};
-        const char*   p12[] = {ls, fus, fus, fus, fus, fus, fus, fus, ls, fus, ls, fus, NULL};
-        csilk_json_t* rows = csilk_db_query_param_json(pool, sql, only_cross_refs ? p12 : p4);
+        const csilk_db_param_t p4[] = {ls_p, fus_p, ls_p, fus_p, csilk_db_params_end()};
+        const csilk_db_param_t p12[] = {ls_p,
+                                        fus_p,
+                                        fus_p,
+                                        fus_p,
+                                        fus_p,
+                                        fus_p,
+                                        fus_p,
+                                        fus_p,
+                                        ls_p,
+                                        fus_p,
+                                        ls_p,
+                                        fus_p,
+                                        csilk_db_params_end()};
+        csilk_json_t* rows = csilk_db_query_param_json_typed(pool, sql, only_cross_refs ? p12 : p4);
         if (!rows) {
             snprintf(err_buf, err_sz, "查询待过户分类失败");
             return -1;
@@ -265,15 +281,20 @@ mf_user_purge_transfer_categories(csilk_db_pool_t* pool,
             if (cid <= 0 || !cname || !ctype) {
                 continue;
             }
-            char cs[32], ps[32];
-            snprintf(cs, sizeof(cs), "%lld", (long long)cid);
-            snprintf(ps, sizeof(ps), "%lld", (long long)pid);
+            const csilk_db_param_t cs_p = db_param_i64(cid);
+            const csilk_db_param_t ps_p = db_param_i64(pid);
 
-            csilk_json_t* dup = csilk_db_query_param_json(
+            csilk_json_t* dup = csilk_db_query_param_json_typed(
                 pool,
                 "SELECT id FROM categories WHERE ledger_id = ? AND COALESCE(parent_id, 0) = ? "
                 "AND type = ? AND name = ? AND user_id = ? AND id != ? LIMIT 1",
-                (const char*[]){ls, ps, ctype, cname, tus, cs, NULL});
+                (const csilk_db_param_t[]){ls_p,
+                                           ps_p,
+                                           db_param_text(ctype),
+                                           db_param_text(cname),
+                                           tus_p,
+                                           cs_p,
+                                           csilk_db_params_end()});
             if (!dup) {
                 csilk_json_free(rows);
                 snprintf(err_buf, err_sz, "查询接收方同名分类失败");
@@ -284,8 +305,7 @@ mf_user_purge_transfer_categories(csilk_db_pool_t* pool,
                 int64_t canon_id =
                     csilk_json_as_int64(csilk_json_get(csilk_json_array_get(dup, 0), "id"), 0);
                 csilk_json_free(dup);
-                char cns[32];
-                snprintf(cns, sizeof(cns), "%lld", (long long)canon_id);
+                const csilk_db_param_t cns_p = db_param_i64(canon_id);
 
                 if (merge_or_reparent_children_of_cat(
                         pool, ledger_id, cid, canon_id, from_uid, to_uid, err_buf, err_sz) != 0) {
@@ -300,12 +320,13 @@ mf_user_purge_transfer_categories(csilk_db_pool_t* pool,
                     "UPDATE import_rules SET category_id = ? WHERE category_id = ?",
                     NULL};
                 for (int j = 0; remaps[j]; j++) {
-                    if (mf_user_purge_exec_checked(pool,
-                                                   "remap category FK",
-                                                   remaps[j],
-                                                   (const char*[]){cns, cs, NULL},
-                                                   err_buf,
-                                                   err_sz) != 0) {
+                    if (mf_user_purge_exec_checked(
+                            pool,
+                            "remap category FK",
+                            remaps[j],
+                            (const csilk_db_param_t[]){cns_p, cs_p, csilk_db_params_end()},
+                            err_buf,
+                            err_sz) != 0) {
                         csilk_json_free(rows);
                         return -1;
                     }
@@ -316,22 +337,23 @@ mf_user_purge_transfer_categories(csilk_db_pool_t* pool,
                         "DELETE FROM budgets WHERE category_id = ? AND EXISTS ("
                         "SELECT 1 FROM budgets b2 WHERE b2.user_id = budgets.user_id "
                         "AND b2.ledger_id = budgets.ledger_id AND b2.category_id = ?)",
-                        (const char*[]){cs, cns, NULL},
+                        (const csilk_db_param_t[]){cs_p, cns_p, csilk_db_params_end()},
                         err_buf,
                         err_sz) != 0 ||
                     mf_user_purge_exec_checked(
                         pool,
                         "remap merged category budget",
                         "UPDATE budgets SET category_id = ? WHERE category_id = ?",
-                        (const char*[]){cns, cs, NULL},
+                        (const csilk_db_param_t[]){cns_p, cs_p, csilk_db_params_end()},
                         err_buf,
                         err_sz) != 0 ||
-                    mf_user_purge_exec_checked(pool,
-                                               "delete duplicate category",
-                                               "DELETE FROM categories WHERE id = ?",
-                                               (const char*[]){cs, NULL},
-                                               err_buf,
-                                               err_sz) != 0) {
+                    mf_user_purge_exec_checked(
+                        pool,
+                        "delete duplicate category",
+                        "DELETE FROM categories WHERE id = ?",
+                        (const csilk_db_param_t[]){cs_p, csilk_db_params_end()},
+                        err_buf,
+                        err_sz) != 0) {
                     csilk_json_free(rows);
                     return -1;
                 }
@@ -349,13 +371,14 @@ mf_user_purge_transfer_categories(csilk_db_pool_t* pool,
                                             sizeof(resolved),
                                             err_buf,
                                             err_sz) != 0 ||
-                    mf_user_purge_exec_checked(pool,
-                                               "transfer category owner",
-                                               "UPDATE categories SET name = ?, user_id = ? WHERE "
-                                               "id = ?",
-                                               (const char*[]){resolved, tus, cs, NULL},
-                                               err_buf,
-                                               err_sz) != 0) {
+                    mf_user_purge_exec_checked(
+                        pool,
+                        "transfer category owner",
+                        "UPDATE categories SET name = ?, user_id = ? WHERE id = ?",
+                        (const csilk_db_param_t[]){
+                            db_param_text(resolved), tus_p, cs_p, csilk_db_params_end()},
+                        err_buf,
+                        err_sz) != 0) {
                     csilk_json_free(rows);
                     return -1;
                 }

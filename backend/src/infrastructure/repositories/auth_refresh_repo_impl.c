@@ -33,43 +33,49 @@ populate_refresh_token_from_row(const csilk_json_t* row, mf_refresh_token_t* out
 }
 
 int
-mf_auth_repo_create_refresh_token(void*       pool,
-                                  int64_t     user_id,
-                                  const char* device_id,
-                                  const char* device_name,
-                                  const char* token_hash,
-                                  int64_t     token_version,
-                                  int64_t     expires_at,
-                                  int64_t     now_ts)
+mf_auth_repo_create_refresh_token(csilk_db_pool_t* pool,
+                                  int64_t          user_id,
+                                  const char*      device_id,
+                                  const char*      device_name,
+                                  const char*      token_hash,
+                                  int64_t          token_version,
+                                  int64_t          expires_at,
+                                  int64_t          now_ts)
 {
     if (!pool || user_id <= 0 || !device_id || !device_id[0] || !token_hash || !token_hash[0]) {
         return -1;
     }
 
-    char uid[32], tv[32], exp_s[32], now_s[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(tv, sizeof(tv), "%lld", (long long)token_version);
-    snprintf(exp_s, sizeof(exp_s), "%lld", (long long)expires_at);
-    snprintf(now_s, sizeof(now_s), "%lld", (long long)now_ts);
     const char* safe_name = (device_name && device_name[0]) ? device_name : "";
 
     /* 同一用户在同一设备重新注册指纹时，先吊销该设备历史未吊销的 Refresh Token */
-    csilk_json_t* rev_res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* rev_res = csilk_db_query_param_json_typed(
+        pool,
         "UPDATE user_refresh_tokens SET revoked_at = ? "
         "WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL",
-        (const char*[]){now_s, uid, device_id, NULL});
+        (const csilk_db_param_t[]){db_param_i64(now_ts),
+                                   db_param_i64(user_id),
+                                   db_param_text(device_id),
+                                   csilk_db_params_end()});
     if (rev_res) {
         csilk_json_free(rev_res);
     }
 
-    csilk_json_t* ins_res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* ins_res = csilk_db_query_param_json_typed(
+        pool,
         "INSERT INTO user_refresh_tokens "
         "(user_id, device_id, device_name, token_hash, token_version, expires_at, last_used_at, "
         "created_at) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-        (const char*[]){uid, device_id, safe_name, token_hash, tv, exp_s, now_s, now_s, NULL});
+        (const csilk_db_param_t[]){db_param_i64(user_id),
+                                   db_param_text(device_id),
+                                   db_param_text(safe_name),
+                                   db_param_text(token_hash),
+                                   db_param_i64(token_version),
+                                   db_param_i64(expires_at),
+                                   db_param_i64(now_ts),
+                                   db_param_i64(now_ts),
+                                   csilk_db_params_end()});
     if (!ins_res) {
         return -1;
     }
@@ -79,7 +85,7 @@ mf_auth_repo_create_refresh_token(void*       pool,
 }
 
 int
-mf_auth_repo_find_refresh_token_by_hash(void*               pool,
+mf_auth_repo_find_refresh_token_by_hash(csilk_db_pool_t*    pool,
                                         const char*         token_hash,
                                         mf_refresh_token_t* out_record)
 {
@@ -89,7 +95,7 @@ mf_auth_repo_find_refresh_token_by_hash(void*               pool,
     memset(out_record, 0, sizeof(*out_record));
 
     csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "SELECT id, user_id, device_id, device_name, token_hash, token_version, "
         "expires_at, last_used_at, revoked_at, created_at "
         "FROM user_refresh_tokens "
@@ -109,30 +115,30 @@ mf_auth_repo_find_refresh_token_by_hash(void*               pool,
 }
 
 int
-mf_auth_repo_rotate_refresh_token(void*       pool,
-                                  int64_t     record_id,
-                                  const char* old_token_hash,
-                                  const char* new_token_hash,
-                                  int64_t     new_expires_at,
-                                  int64_t     now_ts)
+mf_auth_repo_rotate_refresh_token(csilk_db_pool_t* pool,
+                                  int64_t          record_id,
+                                  const char*      old_token_hash,
+                                  const char*      new_token_hash,
+                                  int64_t          new_expires_at,
+                                  int64_t          now_ts)
 {
     if (!pool || record_id <= 0 || !old_token_hash || !old_token_hash[0] || !new_token_hash ||
         !new_token_hash[0]) {
         return -1;
     }
 
-    char rid[32], exp_s[32], now_s[32];
-    snprintf(rid, sizeof(rid), "%lld", (long long)record_id);
-    snprintf(exp_s, sizeof(exp_s), "%lld", (long long)new_expires_at);
-    snprintf(now_s, sizeof(now_s), "%lld", (long long)now_ts);
-
-    csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
-        "UPDATE user_refresh_tokens "
-        "SET token_hash = ?, expires_at = ?, last_used_at = ? "
-        "WHERE id = ? AND token_hash = ? AND revoked_at IS NULL "
-        "RETURNING id",
-        (const char*[]){new_token_hash, exp_s, now_s, rid, old_token_hash, NULL});
+    csilk_json_t* res =
+        csilk_db_query_param_json_typed(pool,
+                                        "UPDATE user_refresh_tokens "
+                                        "SET token_hash = ?, expires_at = ?, last_used_at = ? "
+                                        "WHERE id = ? AND token_hash = ? AND revoked_at IS NULL "
+                                        "RETURNING id",
+                                        (const csilk_db_param_t[]){db_param_text(new_token_hash),
+                                                                   db_param_i64(new_expires_at),
+                                                                   db_param_i64(now_ts),
+                                                                   db_param_i64(record_id),
+                                                                   db_param_text(old_token_hash),
+                                                                   csilk_db_params_end()});
     if (!res) {
         return -1;
     }
@@ -142,24 +148,23 @@ mf_auth_repo_rotate_refresh_token(void*       pool,
 }
 
 int
-mf_auth_repo_revoke_refresh_token_by_device(void*       pool,
-                                            int64_t     user_id,
-                                            const char* device_id,
-                                            int64_t     now_ts)
+mf_auth_repo_revoke_refresh_token_by_device(csilk_db_pool_t* pool,
+                                            int64_t          user_id,
+                                            const char*      device_id,
+                                            int64_t          now_ts)
 {
     if (!pool || user_id <= 0 || !device_id || !device_id[0]) {
         return -1;
     }
 
-    char uid[32], now_s[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(now_s, sizeof(now_s), "%lld", (long long)now_ts);
-
-    csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
         "UPDATE user_refresh_tokens SET revoked_at = ? "
         "WHERE user_id = ? AND device_id = ? AND revoked_at IS NULL",
-        (const char*[]){now_s, uid, device_id, NULL});
+        (const csilk_db_param_t[]){db_param_i64(now_ts),
+                                   db_param_i64(user_id),
+                                   db_param_text(device_id),
+                                   csilk_db_params_end()});
     if (!res) {
         return -1;
     }
@@ -168,21 +173,18 @@ mf_auth_repo_revoke_refresh_token_by_device(void*       pool,
 }
 
 int
-mf_auth_repo_revoke_all_refresh_tokens(void* pool, int64_t user_id, int64_t now_ts)
+mf_auth_repo_revoke_all_refresh_tokens(csilk_db_pool_t* pool, int64_t user_id, int64_t now_ts)
 {
     if (!pool || user_id <= 0) {
         return -1;
     }
 
-    char uid[32], now_s[32];
-    snprintf(uid, sizeof(uid), "%lld", (long long)user_id);
-    snprintf(now_s, sizeof(now_s), "%lld", (long long)now_ts);
-
-    csilk_json_t* res = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
         "UPDATE user_refresh_tokens SET revoked_at = ? "
         "WHERE user_id = ? AND revoked_at IS NULL",
-        (const char*[]){now_s, uid, NULL});
+        (const csilk_db_param_t[]){
+            db_param_i64(now_ts), db_param_i64(user_id), csilk_db_params_end()});
     if (!res) {
         return -1;
     }

@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 /**
  * @file async_task_manager.h
@@ -19,7 +20,7 @@ extern "C" {
  * @param[out] out_result_json Heap-allocated JSON string owned by manager after return.
  * @return 0 on success, non-zero on failure.
  */
-typedef int (*mf_async_task_fn_t)(void*   pool,
+typedef int (*mf_async_task_fn_t)(csilk_db_pool_t*   pool,
                                   int64_t task_id,
                                   int64_t user_id,
                                   int64_t ledger_id,
@@ -33,7 +34,7 @@ typedef int (*mf_async_task_fn_t)(void*   pool,
  */
 typedef void (*mf_async_task_cleanup_fn_t)(void* arg);
 
-int mf_async_task_manager_init(void* pool, int num_threads);
+int mf_async_task_manager_init(csilk_db_pool_t* pool, int num_threads);
 
 void mf_async_task_manager_shutdown(void);
 
@@ -41,7 +42,7 @@ void mf_async_task_manager_shutdown(void);
  * @brief Submit an async background task (with optional active dedupe_key reuse).
  * @return task_id (>0) on success, -1 on failure (cleanup(arg) is still invoked).
  */
-int64_t mf_async_task_submit(void*                      pool,
+int64_t mf_async_task_submit(csilk_db_pool_t*                      pool,
                              int64_t                    user_id,
                              int64_t                    ledger_id,
                              const char*                task_type,
@@ -52,14 +53,14 @@ int64_t mf_async_task_submit(void*                      pool,
                              mf_async_task_cleanup_fn_t cleanup,
                              bool*                      out_deduplicated);
 
-int mf_async_task_update_progress(void* pool, int64_t task_id, int progress, const char* message);
+int mf_async_task_update_progress(csilk_db_pool_t* pool, int64_t task_id, int progress, const char* message);
 
-csilk_json_t* mf_async_task_get(void* pool, int64_t user_id, int64_t task_id);
+csilk_json_t* mf_async_task_get(csilk_db_pool_t* pool, int64_t user_id, int64_t task_id);
 
 csilk_json_t* mf_async_task_list(
-    void* pool, int64_t user_id, const char* status, const char* task_type, int limit);
+    csilk_db_pool_t* pool, int64_t user_id, const char* status, const char* task_type, int limit);
 
-csilk_json_t* mf_async_task_list_paged(void*       pool,
+csilk_json_t* mf_async_task_list_paged(csilk_db_pool_t*       pool,
                                        int64_t     user_id,
                                        const char* status,
                                        const char* task_type,

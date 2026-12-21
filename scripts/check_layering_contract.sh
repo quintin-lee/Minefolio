@@ -68,6 +68,16 @@ for p in hdrs:
         if '#pragma once' not in fh.read():
             violations.append(f'{rel}: missing #pragma once')
 
+# 5. Ban void* pool in domain/ and application/ headers (use common/pool_fwd.h)
+void_pool_re = re.compile(r'\b(?:const\s+)?void\s*\*\s*(?:db_)?pool\b')
+for sub in ('backend/src/application/**/*.h', 'backend/src/domain/**/*.h'):
+    for p in sorted(glob.glob(os.path.join(root, sub), recursive=True)):
+        rel = os.path.relpath(p, root)
+        with open(p, encoding='utf-8') as fh:
+            for lineno, line in enumerate(fh, 1):
+                if void_pool_re.search(line):
+                    violations.append(f'{rel}:{lineno}: forbidden void* pool (include common/pool_fwd.h and use csilk_db_pool_t*)')
+
 if violations:
     print('[layering] FAIL: backend architectural layering violation(s):', file=sys.stderr)
     for v in violations:

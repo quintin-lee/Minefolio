@@ -99,18 +99,16 @@ skill_repo_get(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
     if (!pool) {
         return NULL;
     }
-    char uid_str[32], id_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)id);
-
     const char* sql =
         "SELECT id, user_id, name, description, license, compatibility, category, tags, "
         "enabled, instructions_l2, backend, exec_root, exec_path, exec_args, exec_env, "
         "timeout_ms, max_output_bytes, is_builtin, created_at, updated_at "
         "FROM ai_skills WHERE user_id = ? AND id = ?";
 
-    csilk_json_t* arr =
-        csilk_db_query_param_json(pool, sql, (const char*[]){uid_str, id_str, NULL});
+    csilk_json_t* arr = csilk_db_query_param_json_typed(
+        pool,
+        sql,
+        (const csilk_db_param_t[]){db_param_i64(user_id), db_param_i64(id), csilk_db_params_end()});
     if (!arr) {
         return NULL;
     }
@@ -129,16 +127,17 @@ skill_repo_get_by_name(csilk_db_pool_t* pool, int64_t user_id, const char* name)
     if (!pool || !name) {
         return NULL;
     }
-    char uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-
     const char* sql =
         "SELECT id, user_id, name, description, license, compatibility, category, tags, "
         "enabled, instructions_l2, backend, exec_root, exec_path, exec_args, exec_env, "
         "timeout_ms, max_output_bytes, is_builtin, created_at, updated_at "
         "FROM ai_skills WHERE user_id = ? AND name = ?";
 
-    csilk_json_t* arr = csilk_db_query_param_json(pool, sql, (const char*[]){uid_str, name, NULL});
+    csilk_json_t* arr = csilk_db_query_param_json_typed(
+        pool,
+        sql,
+        (const csilk_db_param_t[]){
+            db_param_i64(user_id), db_param_text(name), csilk_db_params_end()});
     if (!arr) {
         return NULL;
     }
@@ -158,19 +157,6 @@ skill_repo_insert(csilk_db_pool_t* pool, int64_t user_id, const mf_skill_t* skil
         return -1;
     }
 
-    char uid_str[32], enabled_str[16], timeout_str[16], max_out_str[16], builtin_str[16];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(enabled_str, sizeof(enabled_str), "%d", skill->enabled);
-    snprintf(timeout_str,
-             sizeof(timeout_str),
-             "%d",
-             skill->exec_cfg.timeout_ms > 0 ? skill->exec_cfg.timeout_ms : 30000);
-    snprintf(max_out_str,
-             sizeof(max_out_str),
-             "%d",
-             skill->exec_cfg.max_output_bytes > 0 ? skill->exec_cfg.max_output_bytes : 65536);
-    snprintf(builtin_str, sizeof(builtin_str), "%d", skill->is_builtin ? 1 : 0);
-
     const char* backend_str = (skill->backend == MF_SKILL_BACKEND_REMOTE) ? "remote" : "local";
 
     const char* sql =
@@ -182,26 +168,28 @@ skill_repo_insert(csilk_db_pool_t* pool, int64_t user_id, const mf_skill_t* skil
         "CURRENT_TIMESTAMP) "
         "RETURNING id";
 
-    const char* params[] = {uid_str,
-                            skill->name,
-                            skill->description,
-                            skill->license[0] ? skill->license : "",
-                            skill->compatibility[0] ? skill->compatibility : "",
-                            skill->category[0] ? skill->category : "finance",
-                            skill->tags[0] ? skill->tags : "",
-                            enabled_str,
-                            skill->instructions_l2 ? skill->instructions_l2 : "",
-                            backend_str,
-                            skill->exec_cfg.root[0] ? skill->exec_cfg.root : "",
-                            skill->exec_cfg.path[0] ? skill->exec_cfg.path : "",
-                            skill->exec_cfg.args[0] ? skill->exec_cfg.args : "",
-                            skill->exec_cfg.env[0] ? skill->exec_cfg.env : "",
-                            timeout_str,
-                            max_out_str,
-                            builtin_str,
-                            NULL};
+    const csilk_db_param_t params[] = {
+        db_param_i64(user_id),
+        db_param_text(skill->name),
+        db_param_text(skill->description),
+        db_param_text(skill->license[0] ? skill->license : ""),
+        db_param_text(skill->compatibility[0] ? skill->compatibility : ""),
+        db_param_text(skill->category[0] ? skill->category : "finance"),
+        db_param_text(skill->tags[0] ? skill->tags : ""),
+        db_param_i64(skill->enabled),
+        db_param_text(skill->instructions_l2 ? skill->instructions_l2 : ""),
+        db_param_text(backend_str),
+        db_param_text(skill->exec_cfg.root[0] ? skill->exec_cfg.root : ""),
+        db_param_text(skill->exec_cfg.path[0] ? skill->exec_cfg.path : ""),
+        db_param_text(skill->exec_cfg.args[0] ? skill->exec_cfg.args : ""),
+        db_param_text(skill->exec_cfg.env[0] ? skill->exec_cfg.env : ""),
+        db_param_i64(skill->exec_cfg.timeout_ms > 0 ? skill->exec_cfg.timeout_ms : 30000),
+        db_param_i64(skill->exec_cfg.max_output_bytes > 0 ? skill->exec_cfg.max_output_bytes
+                                                          : 65536),
+        db_param_i64(skill->is_builtin ? 1 : 0),
+        csilk_db_params_end()};
 
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, params);
+    csilk_json_t* res = csilk_db_query_param_json_typed(pool, sql, params);
     if (!res) {
         return -1;
     }
@@ -222,19 +210,6 @@ skill_repo_update(csilk_db_pool_t* pool, int64_t user_id, int64_t id, const mf_s
         return -1;
     }
 
-    char uid_str[32], id_str[32], timeout_str[16], max_out_str[16], en_str[16];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)id);
-    snprintf(en_str, sizeof(en_str), "%d", skill->enabled ? 1 : 0);
-    snprintf(timeout_str,
-             sizeof(timeout_str),
-             "%d",
-             skill->exec_cfg.timeout_ms > 0 ? skill->exec_cfg.timeout_ms : 30000);
-    snprintf(max_out_str,
-             sizeof(max_out_str),
-             "%d",
-             skill->exec_cfg.max_output_bytes > 0 ? skill->exec_cfg.max_output_bytes : 65536);
-
     const char* backend_str = (skill->backend == MF_SKILL_BACKEND_REMOTE) ? "remote" : "local";
 
     const char* sql =
@@ -245,25 +220,27 @@ skill_repo_update(csilk_db_pool_t* pool, int64_t user_id, int64_t id, const mf_s
         "timeout_ms = ?, max_output_bytes = ?, updated_at = CURRENT_TIMESTAMP "
         "WHERE user_id = ? AND id = ? RETURNING id";
 
-    const char* params[] = {skill->description,
-                            skill->license[0] ? skill->license : "",
-                            skill->compatibility[0] ? skill->compatibility : "",
-                            skill->category[0] ? skill->category : "finance",
-                            skill->tags[0] ? skill->tags : "",
-                            en_str,
-                            skill->instructions_l2 ? skill->instructions_l2 : "",
-                            backend_str,
-                            skill->exec_cfg.root[0] ? skill->exec_cfg.root : "",
-                            skill->exec_cfg.path[0] ? skill->exec_cfg.path : "",
-                            skill->exec_cfg.args[0] ? skill->exec_cfg.args : "",
-                            skill->exec_cfg.env[0] ? skill->exec_cfg.env : "",
-                            timeout_str,
-                            max_out_str,
-                            uid_str,
-                            id_str,
-                            NULL};
+    const csilk_db_param_t params[] = {
+        db_param_text(skill->description),
+        db_param_text(skill->license[0] ? skill->license : ""),
+        db_param_text(skill->compatibility[0] ? skill->compatibility : ""),
+        db_param_text(skill->category[0] ? skill->category : "finance"),
+        db_param_text(skill->tags[0] ? skill->tags : ""),
+        db_param_i64(skill->enabled ? 1 : 0),
+        db_param_text(skill->instructions_l2 ? skill->instructions_l2 : ""),
+        db_param_text(backend_str),
+        db_param_text(skill->exec_cfg.root[0] ? skill->exec_cfg.root : ""),
+        db_param_text(skill->exec_cfg.path[0] ? skill->exec_cfg.path : ""),
+        db_param_text(skill->exec_cfg.args[0] ? skill->exec_cfg.args : ""),
+        db_param_text(skill->exec_cfg.env[0] ? skill->exec_cfg.env : ""),
+        db_param_i64(skill->exec_cfg.timeout_ms > 0 ? skill->exec_cfg.timeout_ms : 30000),
+        db_param_i64(skill->exec_cfg.max_output_bytes > 0 ? skill->exec_cfg.max_output_bytes
+                                                          : 65536),
+        db_param_i64(user_id),
+        db_param_i64(id),
+        csilk_db_params_end()};
 
-    csilk_json_t* res = csilk_db_query_param_json(pool, sql, params);
+    csilk_json_t* res = csilk_db_query_param_json_typed(pool, sql, params);
     if (!res) {
         return -1;
     }
@@ -278,13 +255,11 @@ skill_repo_delete(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
     if (!pool) {
         return -1;
     }
-    char uid_str[32], id_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)id);
-
     const char*   sql = "DELETE FROM ai_skills WHERE user_id = ? AND id = ? RETURNING id";
-    csilk_json_t* res =
-        csilk_db_query_param_json(pool, sql, (const char*[]){uid_str, id_str, NULL});
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        pool,
+        sql,
+        (const csilk_db_param_t[]){db_param_i64(user_id), db_param_i64(id), csilk_db_params_end()});
     if (!res) {
         return -1;
     }
@@ -299,15 +274,15 @@ skill_repo_toggle(csilk_db_pool_t* pool, int64_t user_id, int64_t id, int enable
     if (!pool) {
         return -1;
     }
-    char uid_str[32], id_str[32], en_str[16];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)id);
-    snprintf(en_str, sizeof(en_str), "%d", enabled ? 1 : 0);
-
     const char*   sql = "UPDATE ai_skills SET enabled = ?, updated_at = CURRENT_TIMESTAMP WHERE "
                         "user_id = ? AND id = ? RETURNING id";
     csilk_json_t* res =
-        csilk_db_query_param_json(pool, sql, (const char*[]){en_str, uid_str, id_str, NULL});
+        csilk_db_query_param_json_typed(pool,
+                                        sql,
+                                        (const csilk_db_param_t[]){db_param_i64(enabled ? 1 : 0),
+                                                                   db_param_i64(user_id),
+                                                                   db_param_i64(id),
+                                                                   csilk_db_params_end()});
     if (!res) {
         return -1;
     }

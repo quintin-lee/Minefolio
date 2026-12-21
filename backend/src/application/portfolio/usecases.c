@@ -27,7 +27,7 @@ typedef struct {
 } trend_log_t;
 
 static csilk_json_t*
-portfolio_usecase_build_trend_30d(void* pool, int64_t user_id, int64_t ledger_id)
+portfolio_usecase_build_trend_30d(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     time_t    now = time(NULL);
     struct tm cur_tm;
@@ -104,7 +104,7 @@ portfolio_usecase_build_trend_30d(void* pool, int64_t user_id, int64_t ledger_id
             if (!currency_equals(acur, CURRENCY_CNY)) {
                 decimal_t rate_dec = decimal_one();
                 if (exchange_rate_get_historical_or_latest_dec(
-                        (csilk_db_pool_t*)pool, acur, target_date, &rate_dec) != 0 ||
+                        pool, acur, target_date, &rate_dec) != 0 ||
                     !decimal_is_positive(rate_dec)) {
                     rate_dec = decimal_one();
                 }
@@ -154,7 +154,7 @@ portfolio_usecase_build_trend_30d(void* pool, int64_t user_id, int64_t ledger_id
 }
 
 int
-portfolio_usecase_get_current_holdings_totals_m(void*      pool,
+portfolio_usecase_get_current_holdings_totals_m(csilk_db_pool_t*      pool,
                                                 int64_t    user_id,
                                                 int64_t    ledger_id,
                                                 currency_t base_currency,
@@ -195,7 +195,7 @@ portfolio_usecase_get_current_holdings_totals_m(void*      pool,
 }
 
 void
-portfolio_internal_normalize_money_to_currency(void* pool, money_t* m, currency_t target_cur, const char* tx_date)
+portfolio_internal_normalize_money_to_currency(csilk_db_pool_t* pool, money_t* m, currency_t target_cur, const char* tx_date)
 {
     if (!m || currency_equals(m->currency, target_cur) || money_is_zero(*m)) {
         if (m) {
@@ -206,9 +206,9 @@ portfolio_internal_normalize_money_to_currency(void* pool, money_t* m, currency_
     decimal_t d_src = decimal_zero();
     decimal_t d_dst = decimal_zero();
     if (exchange_rate_get_historical_or_latest_dec(
-            (csilk_db_pool_t*)pool, m->currency, tx_date, &d_src) == 0 &&
+            pool, m->currency, tx_date, &d_src) == 0 &&
         exchange_rate_get_historical_or_latest_dec(
-            (csilk_db_pool_t*)pool, target_cur, tx_date, &d_dst) == 0 &&
+            pool, target_cur, tx_date, &d_dst) == 0 &&
         decimal_is_positive(d_src) && decimal_is_positive(d_dst)) {
         decimal_t factor;
         if (decimal_div(d_src, d_dst, 8, ROUND_HALF_UP, &factor) == DECIMAL_OK) {
@@ -224,7 +224,7 @@ portfolio_internal_normalize_money_to_currency(void* pool, money_t* m, currency_
 }
 
 void
-portfolio_internal_normalize_price_to_currency(void* pool, price_t* p, currency_t target_cur, const char* tx_date)
+portfolio_internal_normalize_price_to_currency(csilk_db_pool_t* pool, price_t* p, currency_t target_cur, const char* tx_date)
 {
     if (!p || currency_equals(p->currency, target_cur) || !decimal_is_positive(p->unit_price)) {
         if (p) {
@@ -235,9 +235,9 @@ portfolio_internal_normalize_price_to_currency(void* pool, price_t* p, currency_
     decimal_t d_src = decimal_zero();
     decimal_t d_dst = decimal_zero();
     if (exchange_rate_get_historical_or_latest_dec(
-            (csilk_db_pool_t*)pool, p->currency, tx_date, &d_src) == 0 &&
+            pool, p->currency, tx_date, &d_src) == 0 &&
         exchange_rate_get_historical_or_latest_dec(
-            (csilk_db_pool_t*)pool, target_cur, tx_date, &d_dst) == 0 &&
+            pool, target_cur, tx_date, &d_dst) == 0 &&
         decimal_is_positive(d_src) && decimal_is_positive(d_dst)) {
         decimal_t factor, prod, rounded;
         if (decimal_div(d_src, d_dst, 8, ROUND_HALF_UP, &factor) == DECIMAL_OK &&
@@ -251,7 +251,7 @@ portfolio_internal_normalize_price_to_currency(void* pool, price_t* p, currency_
 }
 
 void
-portfolio_internal_normalize_trade_event_currency(void* pool, mf_portfolio_trade_event_t* ev, currency_t asset_cur)
+portfolio_internal_normalize_trade_event_currency(csilk_db_pool_t* pool, mf_portfolio_trade_event_t* ev, currency_t asset_cur)
 {
     if (!ev) {
         return;
@@ -262,7 +262,7 @@ portfolio_internal_normalize_trade_event_currency(void* pool, mf_portfolio_trade
 }
 
 int
-portfolio_usecase_get_holdings(void*                        db_pool,
+portfolio_usecase_get_holdings(csilk_db_pool_t*                        db_pool,
                                const query_portfolio_cmd_t* cmd,
                                csilk_json_t**               out_resp,
                                portfolio_usecase_result_t*  out_res)
@@ -485,7 +485,7 @@ portfolio_usecase_get_holdings(void*                        db_pool,
 }
 
 int
-portfolio_usecase_get_dashboard_summary(void*                        db_pool,
+portfolio_usecase_get_dashboard_summary(csilk_db_pool_t*                        db_pool,
                                         const query_portfolio_cmd_t* cmd,
                                         csilk_json_t**               out_resp,
                                         portfolio_usecase_result_t*  out_res)

@@ -3,6 +3,7 @@
  * @brief 存量长期记忆双通道相似聚类与分级自动合并
  */
 #pragma once
+#include "common/pool_fwd.h"
 
 #include "csilk/csilk.h"
 #include <stdbool.h>
@@ -30,7 +31,7 @@ void mf_memory_merge_set_llm_test_fn(mf_memory_merge_llm_test_fn_t fn, void* use
  * @param merges_arr       非 NULL 时追加每簇合并摘要对象
  * @return 0 成功，-1 参数或持久化错误
  */
-int mf_memory_merge_run_for_user(void*         pool,
+int mf_memory_merge_run_for_user(csilk_db_pool_t*         pool,
                                  int64_t       user_id,
                                  bool          dry_run,
                                  int*          out_clusters,

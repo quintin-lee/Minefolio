@@ -9,6 +9,7 @@
  */
 
 #include "csilk/drivers/db.h"
+#include "common/db_params.h"
 #include "csilk/core/log.h"
 #include "core/financial/currency.h"
 #include "core/financial/decimal.h"
@@ -180,7 +181,8 @@ int db_tx_scope_rollback(csilk_db_pool_t* pool, db_tx_scope_t* scope);
  * 2. 读取任何 DB 字段必须走 db_get_num / db_get_int / db_get_bool / db_get_decimal：
  *    它们对 int / number / string / bool 节点透明解析，是消除上述双引擎差异的唯一正确入口。
  *    严禁直接调用 csilk_json_get_number()（对 string 节点返回 0.0）或
- *    csilk_json_get_int()，也严禁假设某字段"一定是字符串/一定是数字"。
+ *    csilk_json_get_int()（minefolio_core 已启用编译期 poison 且 check_db_contract.sh 全仓拦截），
+ *    也严禁假设某字段"一定是字符串/一定是数字"。
  *
  * 3. DB 中的 JSON 复合列（tags、config_json、metadata 等）：
  *    两条路径下它们都是【未解析的 JSON 字符串标量】——SQLite 驱动把 TEXT/BLOB
@@ -572,3 +574,7 @@ mf_round_to_decimals(double val, int decimals)
     }
     return round(val * factor) / factor;
 }
+
+#if defined(MINEFOLIO_STRICT_DB_JSON) && (defined(__GNUC__) || defined(__clang__))
+#pragma GCC poison csilk_json_get_number csilk_json_get_int
+#endif

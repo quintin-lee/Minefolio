@@ -33,7 +33,7 @@ tx_internal_is_daily_pnl_tx_type(const char* tp)
 }
 
 int
-tx_internal_validate_asset_compatibility(void*       pool,
+tx_internal_validate_asset_compatibility(csilk_db_pool_t*       pool,
                                 int64_t     user_id,
                                 const char* type,
                                 int64_t     asset_id,
@@ -47,7 +47,7 @@ tx_internal_validate_asset_compatibility(void*       pool,
     if (strcmp(type, "transfer_out") == 0) {
         char asset_type[64] = {0};
         if (tx_asset_get_type(
-                (csilk_db_pool_t*)pool, user_id, asset_id, asset_type, sizeof(asset_type)) != 0) {
+                pool, user_id, asset_id, asset_type, sizeof(asset_type)) != 0) {
             if (err_buf && err_len) {
                 snprintf(err_buf, err_len, "标的资产不存在");
             }
@@ -61,7 +61,7 @@ tx_internal_validate_asset_compatibility(void*       pool,
         }
         if (linked_asset_id > 0) {
             char linked_type[64] = {0};
-            if (tx_asset_get_type((csilk_db_pool_t*)pool,
+            if (tx_asset_get_type(pool,
                                   user_id,
                                   linked_asset_id,
                                   linked_type,
@@ -85,7 +85,7 @@ tx_internal_validate_asset_compatibility(void*       pool,
 
     char asset_type[64] = {0};
     if (tx_asset_get_type(
-            (csilk_db_pool_t*)pool, user_id, asset_id, asset_type, sizeof(asset_type)) != 0) {
+            pool, user_id, asset_id, asset_type, sizeof(asset_type)) != 0) {
         if (err_buf && err_len) {
             snprintf(err_buf, err_len, "标的资产不存在");
         }
@@ -103,7 +103,7 @@ tx_internal_validate_asset_compatibility(void*       pool,
 
     if (linked_asset_id > 0) {
         char linked_type[64] = {0};
-        if (tx_asset_get_type((csilk_db_pool_t*)pool,
+        if (tx_asset_get_type(pool,
                               user_id,
                               linked_asset_id,
                               linked_type,
@@ -119,7 +119,7 @@ tx_internal_validate_asset_compatibility(void*       pool,
 }
 
 int
-tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* out_res)
+tx_usecase_create(csilk_db_pool_t* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -249,7 +249,7 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
     }
 
     int64_t acct_ledger_id = 0, acct_id = 0;
-    asset_get_ledger_and_account((csilk_db_pool_t*)pool, cmd->asset_id, &acct_ledger_id, &acct_id);
+    asset_get_ledger_and_account(pool, cmd->asset_id, &acct_ledger_id, &acct_id);
     if (cmd->ledger_id > 0 && acct_ledger_id > 0 && acct_ledger_id != cmd->ledger_id) {
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "标的资产不属于当前账本");
@@ -274,7 +274,7 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
         }
         int64_t linked_ledger_id = 0, linked_acct_id = 0;
         asset_get_ledger_and_account(
-            (csilk_db_pool_t*)pool, eff_linked_id, &linked_ledger_id, &linked_acct_id);
+            pool, eff_linked_id, &linked_ledger_id, &linked_acct_id);
         if (cmd->ledger_id > 0 && linked_ledger_id > 0 && linked_ledger_id != cmd->ledger_id) {
             out_res->code = 1002;
             snprintf(out_res->message, sizeof(out_res->message), "关联资金账户不属于当前账本");
@@ -406,7 +406,7 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
     }
 
     /* 更新交易对基准货币 (CNY) 的 Point-in-Time 历史汇率 */
-    double fx_rate = exchange_rate_get_historical_or_latest((csilk_db_pool_t*)pool, cur, cmd->date);
+    double fx_rate = exchange_rate_get_historical_or_latest(pool, cur, cmd->date);
     if (tx_update_fx_rate(pool, cmd->user_id, ltx.id, fx_rate) != 0) {
         db_tx_scope_rollback(pool, &scope);
         out_res->code = 1004;
@@ -433,7 +433,7 @@ tx_usecase_create(void* pool, const create_tx_cmd_t* cmd, tx_usecase_result_t* o
 }
 
 int
-tx_usecase_delete(void* pool, const delete_tx_cmd_t* cmd, tx_usecase_result_t* out_res)
+tx_usecase_delete(csilk_db_pool_t* pool, const delete_tx_cmd_t* cmd, tx_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -507,7 +507,7 @@ tx_usecase_delete(void* pool, const delete_tx_cmd_t* cmd, tx_usecase_result_t* o
             }
             int64_t alid = 0, aaid = 0;
             if (asset_get_ledger_and_account(
-                    (csilk_db_pool_t*)pool, check_assets[i], &alid, &aaid) == 0 &&
+                    pool, check_assets[i], &alid, &aaid) == 0 &&
                 (aaid > 0 || alid > 0)) {
                 if (account_usecase_check_permission(
                         pool, alid, cmd->user_id, aaid, MF_ACCOUNT_ACTION_WRITE_TX) != 0) {
@@ -671,7 +671,7 @@ tx_usecase_delete(void* pool, const delete_tx_cmd_t* cmd, tx_usecase_result_t* o
 }
 
 int
-tx_usecase_query(void* pool, const query_tx_filter_t* filter, tx_usecase_result_t* out_res)
+tx_usecase_query(csilk_db_pool_t* pool, const query_tx_filter_t* filter, tx_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -698,7 +698,7 @@ tx_usecase_query(void* pool, const query_tx_filter_t* filter, tx_usecase_result_
     }
 
     int64_t       total = 0;
-    csilk_json_t* list = tx_list_since((csilk_db_pool_t*)pool,
+    csilk_json_t* list = tx_list_since(pool,
                                        filter->user_id,
                                        filter->ledger_id,
                                        filter->page,
@@ -721,7 +721,7 @@ tx_usecase_query(void* pool, const query_tx_filter_t* filter, tx_usecase_result_
 
 int
 tx_usecase_monthly(
-    void* pool, int64_t user_id, int64_t ledger_id, const char* month, tx_usecase_result_t* out_res)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, const char* month, tx_usecase_result_t* out_res)
 {
     if (!out_res) {
         return -1;
@@ -750,7 +750,7 @@ tx_usecase_monthly(
     char pattern[16];
     snprintf(pattern, sizeof(pattern), "%.4s-%.2s%%", month, month + 5);
 
-    csilk_json_t* res = tx_monthly((csilk_db_pool_t*)pool, user_id, ledger_id, pattern);
+    csilk_json_t* res = tx_monthly(pool, user_id, ledger_id, pattern);
     if (!res) {
         out_res->code = 1004;
         snprintf(out_res->message, sizeof(out_res->message), "查询失败");

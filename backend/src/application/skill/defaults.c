@@ -116,7 +116,7 @@ static const mf_skill_t S_DEFAULT_SKILLS[] = {
 static const size_t S_DEFAULT_SKILLS_COUNT = sizeof(S_DEFAULT_SKILLS) / sizeof(S_DEFAULT_SKILLS[0]);
 
 int
-skill_usecase_seed_defaults(void* pool, int64_t user_id)
+skill_usecase_seed_defaults(csilk_db_pool_t* pool, int64_t user_id)
 {
     if (!pool || user_id <= 0) {
         return -1;
@@ -124,18 +124,18 @@ skill_usecase_seed_defaults(void* pool, int64_t user_id)
 
     for (size_t i = 0; i < S_DEFAULT_SKILLS_COUNT; i++) {
         const mf_skill_t* def = &S_DEFAULT_SKILLS[i];
-        csilk_json_t* existing = skill_repo_get_by_name((csilk_db_pool_t*)pool, user_id, def->name);
+        csilk_json_t* existing = skill_repo_get_by_name(pool, user_id, def->name);
         if (existing) {
             csilk_json_free(existing);
             continue; // Already seeded, preserve user state
         }
-        skill_repo_insert((csilk_db_pool_t*)pool, user_id, def);
+        skill_repo_insert(pool, user_id, def);
     }
     return 0;
 }
 
 int
-skill_usecase_reset_defaults(void* pool, int64_t user_id)
+skill_usecase_reset_defaults(csilk_db_pool_t* pool, int64_t user_id)
 {
     if (!pool || user_id <= 0) {
         return -1;
@@ -143,13 +143,13 @@ skill_usecase_reset_defaults(void* pool, int64_t user_id)
 
     for (size_t i = 0; i < S_DEFAULT_SKILLS_COUNT; i++) {
         const mf_skill_t* def = &S_DEFAULT_SKILLS[i];
-        csilk_json_t* existing = skill_repo_get_by_name((csilk_db_pool_t*)pool, user_id, def->name);
+        csilk_json_t* existing = skill_repo_get_by_name(pool, user_id, def->name);
         if (existing) {
             int64_t id = (int64_t)db_get_num(existing, "id");
             csilk_json_free(existing);
-            skill_repo_update((csilk_db_pool_t*)pool, user_id, id, def);
+            skill_repo_update(pool, user_id, id, def);
         } else {
-            skill_repo_insert((csilk_db_pool_t*)pool, user_id, def);
+            skill_repo_insert(pool, user_id, def);
         }
     }
     return 0;

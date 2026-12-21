@@ -20,7 +20,7 @@
 #include "usecases_internal.h"
 
 int
-scheduler_usecase_job_list(void*          pool,
+scheduler_usecase_job_list(csilk_db_pool_t*          pool,
                            int64_t        user_id,
                            bool           is_admin,
                            int64_t        page,
@@ -47,7 +47,7 @@ scheduler_usecase_job_list(void*          pool,
 
 int
 scheduler_usecase_job_get(
-    void* pool, int64_t user_id, bool is_admin, int64_t job_id, csilk_json_t** out_job)
+    csilk_db_pool_t* pool, int64_t user_id, bool is_admin, int64_t job_id, csilk_json_t** out_job)
 {
     if (!pool || !out_job || job_id <= 0) {
         return -1;
@@ -108,7 +108,7 @@ scheduler_validate_cron_next(const char* trigger_type,
 }
 
 int
-scheduler_usecase_job_create(void*                   pool,
+scheduler_usecase_job_create(csilk_db_pool_t*                   pool,
                              int64_t                 user_id,
                              bool                    is_admin,
                              const job_create_dto_t* dto,
@@ -162,7 +162,7 @@ scheduler_usecase_job_create(void*                   pool,
 
 int
 scheduler_usecase_job_update(
-    void* pool, int64_t user_id, bool is_admin, int64_t job_id, const job_update_dto_t* dto)
+    csilk_db_pool_t* pool, int64_t user_id, bool is_admin, int64_t job_id, const job_update_dto_t* dto)
 {
     if (!pool || !dto || job_id <= 0) {
         return -1;
@@ -270,7 +270,7 @@ scheduler_usecase_job_update(
 }
 
 int
-scheduler_usecase_job_delete(void* pool, int64_t user_id, int64_t job_id)
+scheduler_usecase_job_delete(csilk_db_pool_t* pool, int64_t user_id, int64_t job_id)
 {
     if (!pool || job_id <= 0) {
         return -1;
@@ -305,7 +305,7 @@ scheduler_usecase_job_delete(void* pool, int64_t user_id, int64_t job_id)
 
 int
 scheduler_usecase_job_toggle(
-    void* pool, int64_t user_id, bool is_admin, int64_t job_id, bool enabled)
+    csilk_db_pool_t* pool, int64_t user_id, bool is_admin, int64_t job_id, bool enabled)
 {
     if (!pool || job_id <= 0) {
         return -1;
@@ -337,7 +337,7 @@ scheduler_usecase_job_toggle(
 }
 
 int
-scheduler_usecase_job_run_now(void* pool, int64_t user_id, bool is_admin, int64_t job_id)
+scheduler_usecase_job_run_now(csilk_db_pool_t* pool, int64_t user_id, bool is_admin, int64_t job_id)
 {
     if (!pool || job_id <= 0) {
         return -1;
@@ -361,7 +361,7 @@ scheduler_usecase_job_run_now(void* pool, int64_t user_id, bool is_admin, int64_
 }
 
 int
-scheduler_usecase_job_logs(void*          pool,
+scheduler_usecase_job_logs(csilk_db_pool_t*          pool,
                            int64_t        user_id,
                            bool           is_admin,
                            int64_t        job_id,
@@ -396,7 +396,7 @@ scheduler_usecase_job_logs(void*          pool,
 }
 
 int
-scheduler_usecase_get_channel(void* pool, int64_t user_id, csilk_json_t** out_resp)
+scheduler_usecase_get_channel(csilk_db_pool_t* pool, int64_t user_id, csilk_json_t** out_resp)
 {
     if (!pool || !out_resp) {
         return -1;
@@ -458,7 +458,7 @@ scheduler_channel_type_allowed(const char* ct)
 }
 
 int
-scheduler_usecase_save_channel(void* pool, int64_t user_id, const channel_save_dto_t* dto)
+scheduler_usecase_save_channel(csilk_db_pool_t* pool, int64_t user_id, const channel_save_dto_t* dto)
 {
     if (!pool || !dto) {
         return -1;
@@ -501,7 +501,7 @@ scheduler_usecase_save_channel(void* pool, int64_t user_id, const channel_save_d
 
 static bool
 check_ilink_test_push_status(
-    void* pool, int64_t push_id, char* err_buf, size_t err_len, int* out_done_rc)
+    csilk_db_pool_t* pool, int64_t push_id, char* err_buf, size_t err_len, int* out_done_rc)
 {
     csilk_json_t* pr = im_push_usecase_get(pool, push_id);
     if (!pr) {
@@ -539,7 +539,7 @@ monotonic_elapsed_ms(const struct timespec* start)
 }
 
 int
-scheduler_usecase_test_channel_cancellable(void*   pool,
+scheduler_usecase_test_channel_cancellable(csilk_db_pool_t*   pool,
                                            int64_t user_id,
                                            int (*is_alive_fn)(void*),
                                            void*  alive_ctx,
@@ -671,7 +671,7 @@ scheduler_usecase_test_channel_cancellable(void*   pool,
 }
 
 int
-scheduler_usecase_test_channel(void* pool, int64_t user_id, char* err_buf, size_t err_len)
+scheduler_usecase_test_channel(csilk_db_pool_t* pool, int64_t user_id, char* err_buf, size_t err_len)
 {
     return scheduler_usecase_test_channel_cancellable(pool, user_id, NULL, NULL, err_buf, err_len);
 }
@@ -685,7 +685,7 @@ typedef struct {
 } builtin_job_seed_t;
 
 int
-scheduler_usecase_seed_builtin_jobs(void* pool)
+scheduler_usecase_seed_builtin_jobs(csilk_db_pool_t* pool)
 {
     if (!pool) {
         return -1;

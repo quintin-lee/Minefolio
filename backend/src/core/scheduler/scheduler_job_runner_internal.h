@@ -1,7 +1,8 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 static void
-deliver_to_user_channel(void* pool, int64_t user_id, int64_t log_id, csilk_json_t* ch,
+deliver_to_user_channel(csilk_db_pool_t* pool, int64_t user_id, int64_t log_id, csilk_json_t* ch,
                         const char* title, const char* markdown_body, char* out_status,
                         size_t out_status_cap, char* err_buf, size_t err_cap)
 {

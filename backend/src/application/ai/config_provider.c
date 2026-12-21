@@ -96,9 +96,9 @@ ai_config_get_ai_instance(const ai_config_t* cfg)
 }
 
 int
-ai_config_provider_reload(void* pool)
+ai_config_provider_reload(csilk_db_pool_t* pool)
 {
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     ai_config_t      cfg_copy = {0};
     char*            json = db_pool ? mf_ai_settings_repo_load(db_pool) : NULL;
     int              loaded_from_db = 0;
@@ -158,7 +158,7 @@ ai_config_provider_reload(void* pool)
 }
 
 void
-ai_config_provider_init(void* pool)
+ai_config_provider_init(csilk_db_pool_t* pool)
 {
     ai_config_provider_reload(pool);
 }

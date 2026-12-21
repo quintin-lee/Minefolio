@@ -7,7 +7,7 @@
 #include <string.h>
 
 int
-mf_memory_usecase_update(void*                         pool,
+mf_memory_usecase_update(csilk_db_pool_t*                         pool,
                          const mf_memory_update_cmd_t* cmd,
                          csilk_json_t**                out_data,
                          int*                          out_code,
@@ -77,7 +77,7 @@ mf_memory_usecase_update(void*                         pool,
     }
     csilk_json_free(cur);
 
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db = pool;
     db_tx_scope_t    scope;
     if (db_tx_scope_begin(db, "memory_usecase_update", &scope) != 0) {
         mf_mem_set_err_out(out_code, out_msg, msg_sz, 500, "开启事务失败");
@@ -139,7 +139,7 @@ mf_memory_usecase_update(void*                         pool,
 }
 
 int
-mf_memory_usecase_delete_ex(void*          pool,
+mf_memory_usecase_delete_ex(csilk_db_pool_t*          pool,
                             int64_t        user_id,
                             int64_t        id,
                             bool           from_ai,
@@ -170,7 +170,7 @@ mf_memory_usecase_delete_ex(void*          pool,
     csilk_json_t* prev_snap = out_previous ? mf_mem_build_snapshot(existing) : NULL;
     csilk_json_free(existing);
 
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db = pool;
     db_tx_scope_t    scope;
     if (db_tx_scope_begin(db, "memory_usecase_delete", &scope) != 0) {
         if (prev_snap) {
@@ -206,14 +206,14 @@ mf_memory_usecase_delete_ex(void*          pool,
 
 int
 mf_memory_usecase_delete(
-    void* pool, int64_t user_id, int64_t id, int* out_code, char* out_msg, size_t msg_sz)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t id, int* out_code, char* out_msg, size_t msg_sz)
 {
     return mf_memory_usecase_delete_ex(
         pool, user_id, id, false, NULL, out_code, out_msg, msg_sz);
 }
 
 int
-mf_memory_usecase_delete_by_key_ex(void*          pool,
+mf_memory_usecase_delete_by_key_ex(csilk_db_pool_t*          pool,
                                    int64_t        user_id,
                                    int64_t        ledger_id,
                                    const char*    memory_key,
@@ -260,7 +260,7 @@ mf_memory_usecase_delete_by_key_ex(void*          pool,
     csilk_json_t* prev_snap = out_previous ? mf_mem_build_snapshot(existing) : NULL;
     csilk_json_free(existing);
 
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db = pool;
     db_tx_scope_t    scope;
     if (db_tx_scope_begin(db, "memory_usecase_del_key", &scope) != 0) {
         if (prev_snap) {
@@ -298,7 +298,7 @@ mf_memory_usecase_delete_by_key_ex(void*          pool,
 }
 
 int
-mf_memory_usecase_delete_by_key(void*       pool,
+mf_memory_usecase_delete_by_key(csilk_db_pool_t*       pool,
                                 int64_t     user_id,
                                 int64_t     ledger_id,
                                 const char* memory_key,

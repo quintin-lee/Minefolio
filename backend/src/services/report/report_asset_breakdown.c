@@ -18,7 +18,7 @@
 #include <string.h>
 
 void
-report_asset_breakdown(void* pool, const report_query_t* q, report_result_t* out_res)
+report_asset_breakdown(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!pool || !q || !out_res) {
         if (out_res) {
@@ -63,8 +63,8 @@ report_asset_breakdown(void* pool, const report_query_t* q, report_result_t* out
              "('loan','credit_card','other_liability') AND " MF_RBAC_ASSET_UNMASKED_SQL("a"),
              scope_cond);
 
-    csilk_json_t* assets = csilk_db_query_param_json((csilk_db_pool_t*)pool, assets_sql, params);
-    csilk_json_t* liabs = csilk_db_query_param_json((csilk_db_pool_t*)pool, liabs_sql, params);
+    csilk_json_t* assets = csilk_db_query_param_json(pool, assets_sql, params);
+    csilk_json_t* liabs = csilk_db_query_param_json(pool, liabs_sql, params);
 
     currency_t base_cur = currency_from_str("CNY");
     typedef struct {
@@ -199,7 +199,7 @@ report_asset_breakdown(void* pool, const report_query_t* q, report_result_t* out
 }
 
 void
-report_asset_summary(void* pool, const report_query_t* q, report_result_t* out_res)
+report_asset_summary(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!pool || !q || !out_res) {
         if (out_res) {
@@ -235,7 +235,7 @@ report_asset_summary(void* pool, const report_query_t* q, report_result_t* out_r
              "WHERE %s AND " MF_RBAC_ASSET_UNMASKED_SQL("a"),
              (q->ledger_id > 0) ? MF_LEDGER_SHARED_ACCESS_SQL("a") : "a.user_id=?");
 
-    csilk_json_t* rows = csilk_db_query_param_json((csilk_db_pool_t*)pool, sum_sql, params);
+    csilk_json_t* rows = csilk_db_query_param_json(pool, sum_sql, params);
     currency_t    base_cur = currency_from_str("CNY");
     money_t       current_assets = money_zero(base_cur), current_liabs = money_zero(base_cur);
     csilk_json_t* by_cat = csilk_json_array();
@@ -326,7 +326,7 @@ report_asset_summary(void* pool, const report_query_t* q, report_result_t* out_r
                                 "WHERE %s AND date(abl.created_at) >= date('now', '-30 days') "
                                 "AND " MF_RBAC_ASSET_UNMASKED_SQL("a"),
              (q->ledger_id > 0) ? MF_LEDGER_SHARED_BALANCE_LOG_SQL("abl", "a") : "abl.user_id=?");
-    csilk_json_t* logs = csilk_db_query_param_json((csilk_db_pool_t*)pool, logs_sql, params);
+    csilk_json_t* logs = csilk_db_query_param_json(pool, logs_sql, params);
     money_t       change_30d = money_zero(base_cur);
     if (logs) {
         size_t n = csilk_json_array_size(logs);
@@ -391,7 +391,7 @@ report_asset_summary(void* pool, const report_query_t* q, report_result_t* out_r
 }
 
 void
-report_multi_currency_summary(void* pool, const report_query_t* q, report_result_t* out_res)
+report_multi_currency_summary(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!pool || !q || !out_res) {
         if (out_res) {
@@ -431,7 +431,7 @@ report_multi_currency_summary(void* pool, const report_query_t* q, report_result
              "WHERE %s AND " MF_RBAC_ASSET_UNMASKED_SQL("a"),
              (q->ledger_id > 0) ? MF_LEDGER_SHARED_ACCESS_SQL("a") : "a.user_id=?");
 
-    csilk_json_t* rows = csilk_db_query_param_json((csilk_db_pool_t*)pool, mc_sql, params);
+    csilk_json_t* rows = csilk_db_query_param_json(pool, mc_sql, params);
 
     currency_t base_currency_t = currency_from_str(base_cur);
 

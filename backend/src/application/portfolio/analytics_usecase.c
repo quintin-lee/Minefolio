@@ -79,7 +79,7 @@ populate_empty_analytics_response(csilk_json_t* resp,
 }
 
 int
-portfolio_usecase_get_analytics(void*                                  pool,
+portfolio_usecase_get_analytics(csilk_db_pool_t*                                  pool,
                                 const query_portfolio_analytics_cmd_t* cmd,
                                 csilk_json_t**                         out_json,
                                 portfolio_usecase_result_t*            out_res)

@@ -14,7 +14,7 @@
 static const char* TEST_DB_PATH = "/tmp/test_mf_tag_usecases.db";
 
 static int
-find_tag_by_name(void* pool, int64_t user_id, const char* name, mf_tag_t* out)
+find_tag_by_name(csilk_db_pool_t* pool, int64_t user_id, const char* name, mf_tag_t* out)
 {
     mf_tag_t* list = NULL;
     size_t    count = 0;

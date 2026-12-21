@@ -122,7 +122,7 @@ market_usecase_test_proxy(const char*              proxy,
 }
 
 int
-market_usecase_get_exchange_rates(void*                    pool,
+market_usecase_get_exchange_rates(csilk_db_pool_t*                    pool,
                                   csilk_json_t**           out_rates,
                                   market_usecase_result_t* out_res)
 {
@@ -171,7 +171,7 @@ market_usecase_sync_exchange_rates(csilk_json_t** out_rates, market_usecase_resu
 }
 
 int
-market_usecase_update_exchange_rate(void*                             pool,
+market_usecase_update_exchange_rate(csilk_db_pool_t*                             pool,
                                     const update_exchange_rate_cmd_t* cmd,
                                     market_usecase_result_t*          out_res)
 {
@@ -237,7 +237,7 @@ market_usecase_get_fx_history(const char*              currency,
 }
 
 int
-market_usecase_get_indices(void*                    pool,
+market_usecase_get_indices(csilk_db_pool_t*                    pool,
                            const char*              category,
                            csilk_json_t**           out_data,
                            market_usecase_result_t* out_res)
@@ -358,7 +358,7 @@ shift_ymd(const char* ymd, int delta_days, char out[16])
 }
 
 int
-market_usecase_validate_backfill_asset(void*                    pool,
+market_usecase_validate_backfill_asset(csilk_db_pool_t*                    pool,
                                        int64_t                  user_id,
                                        int64_t                  asset_id,
                                        market_usecase_result_t* out_res)
@@ -372,7 +372,7 @@ market_usecase_validate_backfill_asset(void*                    pool,
         snprintf(out_res->message, sizeof(out_res->message), "参数错误");
         return -1;
     }
-    csilk_json_t* asset_rows = asset_get_raw((csilk_db_pool_t*)pool, user_id, asset_id);
+    csilk_json_t* asset_rows = asset_get_raw(pool, user_id, asset_id);
     if (!asset_rows || csilk_json_array_size(asset_rows) == 0) {
         if (asset_rows) {
             csilk_json_free(asset_rows);
@@ -386,7 +386,7 @@ market_usecase_validate_backfill_asset(void*                    pool,
 }
 
 int
-market_usecase_backfill_asset_history(void*                    pool,
+market_usecase_backfill_asset_history(csilk_db_pool_t*                    pool,
                                       int64_t                  user_id,
                                       int64_t                  asset_id,
                                       const char*              start_date,
@@ -440,7 +440,7 @@ market_usecase_backfill_asset_history(void*                    pool,
 }
 
 int
-market_usecase_backfill_all_history(void*                    pool,
+market_usecase_backfill_all_history(csilk_db_pool_t*                    pool,
                                     int64_t                  user_id,
                                     const char*              start_date,
                                     const char*              end_date,
@@ -459,7 +459,7 @@ market_usecase_backfill_all_history(void*                    pool,
         return -1;
     }
 
-    csilk_json_t* assets = asset_list_for_backfill((csilk_db_pool_t*)pool, user_id);
+    csilk_json_t* assets = asset_list_for_backfill(pool, user_id);
     size_t        n = assets ? csilk_json_array_size(assets) : 0;
 
     /* 先对涉及的各外币批量回补一次历史汇率，避免对每个资产重复拉取 */
@@ -494,7 +494,7 @@ market_usecase_backfill_all_history(void*                    pool,
         if (!seen && fx_seen_cnt < 16) {
             snprintf(fx_seen[fx_seen_cnt++], 16, "%s", cur_s);
             exchange_rate_backfill_history(
-                (csilk_db_pool_t*)pool, currency_from_str(cur_s), fx_start, fx_end);
+                pool, currency_from_str(cur_s), fx_start, fx_end);
         }
     }
 

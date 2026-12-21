@@ -13,7 +13,7 @@
 #include <math.h>
 
 static int
-persist_daily_pnl_row(void*                               pool,
+persist_daily_pnl_row(csilk_db_pool_t*                               pool,
                       int64_t                             user_id,
                       int64_t                             ledger_id,
                       int64_t                             asset_id,
@@ -25,7 +25,7 @@ persist_daily_pnl_row(void*                               pool,
     if (!currency_equals(asset_cur, CURRENCY_CNY)) {
         decimal_t fx_dec = decimal_one();
         if (exchange_rate_get_historical_or_latest_dec(
-                (csilk_db_pool_t*)pool, asset_cur, row->pnl_date, &fx_dec) == 0 &&
+                pool, asset_cur, row->pnl_date, &fx_dec) == 0 &&
             decimal_is_positive(fx_dec)) {
             rate_t r = rate_from_decimal(fx_dec, asset_cur, CURRENCY_CNY);
             rate_to_string_fixed(r, 6, fx_str, sizeof(fx_str));
@@ -72,7 +72,7 @@ persist_daily_pnl_row(void*                               pool,
 }
 
 int
-portfolio_usecase_compute_asset_daily_pnl(void*              pool,
+portfolio_usecase_compute_asset_daily_pnl(csilk_db_pool_t*              pool,
                                           int64_t            user_id,
                                           mf_holding_item_t* io_item,
                                           const char*        today_date)
@@ -124,7 +124,7 @@ portfolio_usecase_compute_asset_daily_pnl(void*              pool,
 }
 
 int
-portfolio_usecase_record_asset_daily_pnl(void*       pool,
+portfolio_usecase_record_asset_daily_pnl(csilk_db_pool_t*       pool,
                                          int64_t     user_id,
                                          int64_t     ledger_id,
                                          int64_t     asset_id,
@@ -174,7 +174,7 @@ portfolio_usecase_record_asset_daily_pnl(void*       pool,
 
 int
 portfolio_usecase_rebuild_asset_daily_pnl(
-    void* pool, int64_t user_id, int64_t asset_id, const char* from_date, int* out_days_written)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id, const char* from_date, int* out_days_written)
 {
     if (out_days_written) {
         *out_days_written = 0;
@@ -183,7 +183,7 @@ portfolio_usecase_rebuild_asset_daily_pnl(
         return -1;
     }
 
-    csilk_json_t* asset_rows = asset_get_raw((csilk_db_pool_t*)pool, user_id, asset_id);
+    csilk_json_t* asset_rows = asset_get_raw(pool, user_id, asset_id);
     if (!asset_rows || csilk_json_array_size(asset_rows) == 0) {
         if (asset_rows) {
             csilk_json_free(asset_rows);
@@ -333,27 +333,27 @@ portfolio_usecase_rebuild_asset_daily_pnl(
     }
 
     db_tx_scope_t scope;
-    if (db_tx_scope_begin((csilk_db_pool_t*)pool, "mf_rebuild_daily_pnl", &scope) != 0) {
+    if (db_tx_scope_begin(pool, "mf_rebuild_daily_pnl", &scope) != 0) {
         free(rows);
         return -1;
     }
 
     if (portfolio_repo_delete_daily_pnl_from(pool, user_id, asset_id, from_date) != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+        db_tx_scope_rollback(pool, &scope);
         free(rows);
         return -1;
     }
 
     for (size_t i = 0; i < row_count; i++) {
         if (persist_daily_pnl_row(pool, user_id, ledger_id, asset_id, asset_cur, &rows[i]) != 0) {
-            db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+            db_tx_scope_rollback(pool, &scope);
             free(rows);
             return -1;
         }
     }
 
-    if (db_tx_scope_commit((csilk_db_pool_t*)pool, &scope) != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &scope);
+    if (db_tx_scope_commit(pool, &scope) != 0) {
+        db_tx_scope_rollback(pool, &scope);
         free(rows);
         return -1;
     }
@@ -419,7 +419,7 @@ convert_daily_amount_to_base(money_t    amt,
 }
 
 int
-portfolio_usecase_get_daily_pnl_history(void*                        db_pool,
+portfolio_usecase_get_daily_pnl_history(csilk_db_pool_t*                        db_pool,
                                         const query_daily_pnl_cmd_t* cmd,
                                         csilk_json_t**               out_resp,
                                         portfolio_usecase_result_t*  out_res)

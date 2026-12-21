@@ -184,7 +184,7 @@ build_ocr_note(const char* cp, const char* desc, const char* caption, char* out,
 }
 
 int
-im_bot_ocr_execute(void*             pool,
+im_bot_ocr_execute(csilk_db_pool_t*             pool,
                    int64_t           user_id,
                    int64_t           session_id,
                    int64_t           ledger_id,
@@ -223,7 +223,7 @@ im_bot_ocr_execute(void*             pool,
         return 0;
     }
 
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     int64_t          eff_lid = ledger_id > 0 ? ledger_id : ledger_get_default(db_pool, user_id);
     csilk_json_t*    receipt = NULL;
     char             ocr_err[256] = {0};

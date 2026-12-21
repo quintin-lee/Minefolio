@@ -7,16 +7,16 @@
 #include <stdio.h>
 
 int
-mf_tag_repo_list_paged_since(void*       db_pool,
-                             int64_t     user_id,
-                             int64_t     page,
-                             int64_t     page_size,
-                             const char* updated_since,
-                             mf_tag_t**  out_list,
-                             size_t*     out_count,
-                             int64_t*    out_total)
+mf_tag_repo_list_paged_since(csilk_db_pool_t* db_pool,
+                             int64_t          user_id,
+                             int64_t          page,
+                             int64_t          page_size,
+                             const char*      updated_since,
+                             mf_tag_t**       out_list,
+                             size_t*          out_count,
+                             int64_t*         out_total)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
+    csilk_db_pool_t* pool = db_pool;
     if (page < 1) {
         page = 1;
     }
@@ -109,37 +109,33 @@ mf_tag_repo_list_paged_since(void*       db_pool,
 }
 
 int
-mf_tag_repo_list_paged(void*      db_pool,
-                       int64_t    user_id,
-                       int64_t    page,
-                       int64_t    page_size,
-                       mf_tag_t** out_list,
-                       size_t*    out_count,
-                       int64_t*   out_total)
+mf_tag_repo_list_paged(csilk_db_pool_t* db_pool,
+                       int64_t          user_id,
+                       int64_t          page,
+                       int64_t          page_size,
+                       mf_tag_t**       out_list,
+                       size_t*          out_count,
+                       int64_t*         out_total)
 {
     return mf_tag_repo_list_paged_since(
         db_pool, user_id, page, page_size, NULL, out_list, out_count, out_total);
 }
 
 int
-mf_tag_repo_list(void* db_pool, int64_t user_id, mf_tag_t** out_list, size_t* out_count)
+mf_tag_repo_list(csilk_db_pool_t* db_pool, int64_t user_id, mf_tag_t** out_list, size_t* out_count)
 {
     return mf_tag_repo_list_paged(db_pool, user_id, 1, 500, out_list, out_count, NULL);
 }
 
 int
-mf_tag_repo_find_by_id(void* db_pool, int64_t user_id, int64_t id, mf_tag_t* out)
+mf_tag_repo_find_by_id(csilk_db_pool_t* db_pool, int64_t user_id, int64_t id, mf_tag_t* out)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid_str[32], id_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)id);
-
-    csilk_json_t* rows = csilk_db_query_param_json(
+    csilk_db_pool_t* pool = db_pool;
+    csilk_json_t*    rows = csilk_db_query_param_json_typed(
         pool,
         "SELECT id, user_id, name, color, created_at, COALESCE(updated_at, created_at) AS "
-        "updated_at FROM tags WHERE id=? AND user_id=?",
-        (const char*[]){id_str, uid_str, NULL});
+           "updated_at FROM tags WHERE id=? AND user_id=?",
+        (const csilk_db_param_t[]){db_param_i64(id), db_param_i64(user_id), csilk_db_params_end()});
 
     if (!rows || csilk_json_array_size(rows) == 0) {
         if (rows) {
@@ -172,10 +168,13 @@ mf_tag_repo_find_by_id(void* db_pool, int64_t user_id, int64_t id, mf_tag_t* out
 }
 
 int
-mf_tag_repo_suggestions(
-    void* db_pool, int64_t user_id, const char* prefix, mf_tag_t** out_list, size_t* out_count)
+mf_tag_repo_suggestions(csilk_db_pool_t* db_pool,
+                        int64_t          user_id,
+                        const char*      prefix,
+                        mf_tag_t**       out_list,
+                        size_t*          out_count)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
+    csilk_db_pool_t* pool = db_pool;
     char             sql[256];
     mf_sql_builder_t qb;
     mf_sql_init(&qb, sql, sizeof(sql));
@@ -223,24 +222,25 @@ mf_tag_repo_suggestions(
 }
 
 int
-mf_tag_repo_create_key(void*       db_pool,
-                       int64_t     user_id,
-                       const char* name,
-                       const char* color,
-                       const char* idempotency_key,
-                       int64_t*    out_id)
+mf_tag_repo_create_key(csilk_db_pool_t* db_pool,
+                       int64_t          user_id,
+                       const char*      name,
+                       const char*      color,
+                       const char*      idempotency_key,
+                       int64_t*         out_id)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-
-    const char*   col = (color && color[0]) ? color : "#666666";
-    const char*   idem = idempotency_key ? idempotency_key : "";
-    csilk_json_t* res = csilk_db_query_param_json(
+    csilk_db_pool_t* pool = db_pool;
+    const char*      col = (color && color[0]) ? color : "#666666";
+    const char*      idem = idempotency_key ? idempotency_key : "";
+    csilk_json_t*    res = csilk_db_query_param_json_typed(
         pool,
         "INSERT INTO tags (user_id, name, color, idempotency_key) VALUES (?, ?, ?, NULLIF(?,'')) "
-        "RETURNING id",
-        (const char*[]){uid_str, name, col, idem, NULL});
+           "RETURNING id",
+        (const csilk_db_param_t[]){db_param_i64(user_id),
+                                      db_param_text(name),
+                                      db_param_text(col),
+                                      db_param_text(idem),
+                                      csilk_db_params_end()});
 
     if (!res || csilk_json_array_size(res) == 0) {
         if (res) {
@@ -255,27 +255,28 @@ mf_tag_repo_create_key(void*       db_pool,
 
 int
 mf_tag_repo_create(
-    void* db_pool, int64_t user_id, const char* name, const char* color, int64_t* out_id)
+    csilk_db_pool_t* db_pool, int64_t user_id, const char* name, const char* color, int64_t* out_id)
 {
     return mf_tag_repo_create_key(db_pool, user_id, name, color, NULL, out_id);
 }
 
 int
-mf_tag_repo_update(void* db_pool, int64_t user_id, int64_t id, const char* name, const char* color)
+mf_tag_repo_update(
+    csilk_db_pool_t* db_pool, int64_t user_id, int64_t id, const char* name, const char* color)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid_str[32], id_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)id);
+    csilk_db_pool_t* pool = db_pool;
+    const char*      n = name ? name : "";
+    const char*      c = (color && color[0]) ? color : "";
 
-    const char* n = name ? name : "";
-    const char* c = (color && color[0]) ? color : "";
-
-    csilk_json_t* res = csilk_db_query_param_json(
+    csilk_json_t* res = csilk_db_query_param_json_typed(
         pool,
         "UPDATE tags SET name=?, color=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND user_id=? "
         "RETURNING id",
-        (const char*[]){n, c, id_str, uid_str, NULL});
+        (const csilk_db_param_t[]){db_param_text(n),
+                                   db_param_text(c),
+                                   db_param_i64(id),
+                                   db_param_i64(user_id),
+                                   csilk_db_params_end()});
 
     int ok = (res && csilk_json_array_size(res) > 0) ? 0 : 1;
     if (res) {
@@ -285,17 +286,13 @@ mf_tag_repo_update(void* db_pool, int64_t user_id, int64_t id, const char* name,
 }
 
 int
-mf_tag_repo_delete(void* db_pool, int64_t user_id, int64_t id)
+mf_tag_repo_delete(csilk_db_pool_t* db_pool, int64_t user_id, int64_t id)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid_str[32], id_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(id_str, sizeof(id_str), "%lld", (long long)id);
-
-    csilk_json_t* res =
-        csilk_db_query_param_json(pool,
-                                  "DELETE FROM tags WHERE id=? AND user_id=? RETURNING id",
-                                  (const char*[]){id_str, uid_str, NULL});
+    csilk_db_pool_t* pool = db_pool;
+    csilk_json_t*    res = csilk_db_query_param_json_typed(
+        pool,
+        "DELETE FROM tags WHERE id=? AND user_id=? RETURNING id",
+        (const csilk_db_param_t[]){db_param_i64(id), db_param_i64(user_id), csilk_db_params_end()});
 
     int ok = (res && csilk_json_array_size(res) > 0) ? 0 : 1;
     if (res) {
@@ -312,16 +309,13 @@ mf_tag_repo_free_list(mf_tag_t* list, size_t count)
 }
 
 int
-mf_tag_repo_seed_version(void* db_pool, int64_t user_id)
+mf_tag_repo_seed_version(csilk_db_pool_t* db_pool, int64_t user_id)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-
-    csilk_json_t* res =
-        csilk_db_query_param_json(pool,
-                                  "SELECT seed_version FROM tag_seed_state WHERE user_id=?",
-                                  (const char*[]){uid_str, NULL});
+    csilk_db_pool_t* pool = db_pool;
+    csilk_json_t*    res = csilk_db_query_param_json_typed(
+        pool,
+        "SELECT seed_version FROM tag_seed_state WHERE user_id=?",
+        (const csilk_db_param_t[]){db_param_i64(user_id), csilk_db_params_end()});
     if (!res) {
         return -1;
     }
@@ -333,48 +327,45 @@ mf_tag_repo_seed_version(void* db_pool, int64_t user_id)
 }
 
 void
-mf_tag_repo_mark_seeded(void* db_pool, int64_t user_id, int version)
+mf_tag_repo_mark_seeded(csilk_db_pool_t* db_pool, int64_t user_id, int version)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
-    char             uid_str[32], ver_str[16];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(ver_str, sizeof(ver_str), "%d", version);
-
-    /* 先确保状态行存在（默认版本 1），再统一写入目标版本，兼容两方言且无需 upsert */
-    csilk_json_t* res = csilk_db_query_param_json(
+    csilk_db_pool_t* pool = db_pool;
+    csilk_json_t*    res = csilk_db_query_param_json_typed(
         pool,
         db_is_postgres() ? "INSERT INTO tag_seed_state (user_id) VALUES (?) "
-                           "ON CONFLICT (user_id) DO NOTHING"
-                         : "INSERT OR IGNORE INTO tag_seed_state (user_id) VALUES (?)",
-        (const char*[]){uid_str, NULL});
+                              "ON CONFLICT (user_id) DO NOTHING"
+                            : "INSERT OR IGNORE INTO tag_seed_state (user_id) VALUES (?)",
+        (const csilk_db_param_t[]){db_param_i64(user_id), csilk_db_params_end()});
     if (res) {
         csilk_json_free(res);
     }
 
-    res = csilk_db_query_param_json(pool,
-                                    "UPDATE tag_seed_state SET seed_version=? WHERE user_id=?",
-                                    (const char*[]){ver_str, uid_str, NULL});
+    res = csilk_db_query_param_json_typed(
+        pool,
+        "UPDATE tag_seed_state SET seed_version=? WHERE user_id=?",
+        (const csilk_db_param_t[]){
+            db_param_i64(version), db_param_i64(user_id), csilk_db_params_end()});
     if (res) {
         csilk_json_free(res);
     }
 }
 
 int64_t
-mf_tag_repo_find_or_create(void* db_pool, int64_t user_id, const char* name, const char* color)
+mf_tag_repo_find_or_create(csilk_db_pool_t* db_pool,
+                           int64_t          user_id,
+                           const char*      name,
+                           const char*      color)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)db_pool;
+    csilk_db_pool_t* pool = db_pool;
     if (!name || !name[0] || user_id <= 0) {
         return 0;
     }
 
-    char uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-
-    /* 先按唯一约束 (user_id, name) 查找，命中即复用 */
-    csilk_json_t* found =
-        csilk_db_query_param_json(pool,
-                                  "SELECT id FROM tags WHERE user_id=? AND name=?",
-                                  (const char*[]){uid_str, name, NULL});
+    csilk_json_t* found = csilk_db_query_param_json_typed(
+        pool,
+        "SELECT id FROM tags WHERE user_id=? AND name=?",
+        (const csilk_db_param_t[]){
+            db_param_i64(user_id), db_param_text(name), csilk_db_params_end()});
     if (!found) {
         return 0;
     }
@@ -387,13 +378,14 @@ mf_tag_repo_find_or_create(void* db_pool, int64_t user_id, const char* name, con
 
     /* 幂等插入：并发或重名时不会产生重复行 */
     const char*   col = (color && color[0]) ? color : "#666666";
-    csilk_json_t* inserted = csilk_db_query_param_json(
+    csilk_json_t* inserted = csilk_db_query_param_json_typed(
         pool,
         db_is_postgres()
             ? "INSERT INTO tags (user_id, name, color) VALUES (?, ?, ?) "
               "ON CONFLICT (user_id, name) DO NOTHING RETURNING id"
             : "INSERT OR IGNORE INTO tags (user_id, name, color) VALUES (?, ?, ?) RETURNING id",
-        (const char*[]){uid_str, name, col, NULL});
+        (const csilk_db_param_t[]){
+            db_param_i64(user_id), db_param_text(name), db_param_text(col), csilk_db_params_end()});
     int64_t id = (inserted && csilk_json_array_size(inserted) > 0)
                      ? db_get_int(csilk_json_array_get(inserted, 0), "id")
                      : 0;
@@ -405,10 +397,11 @@ mf_tag_repo_find_or_create(void* db_pool, int64_t user_id, const char* name, con
     }
 
     /* 冲突（或驱动未返回 id）时回查现有行 */
-    csilk_json_t* again =
-        csilk_db_query_param_json(pool,
-                                  "SELECT id FROM tags WHERE user_id=? AND name=?",
-                                  (const char*[]){uid_str, name, NULL});
+    csilk_json_t* again = csilk_db_query_param_json_typed(
+        pool,
+        "SELECT id FROM tags WHERE user_id=? AND name=?",
+        (const csilk_db_param_t[]){
+            db_param_i64(user_id), db_param_text(name), csilk_db_params_end()});
     if (!again || csilk_json_array_size(again) == 0) {
         if (again) {
             csilk_json_free(again);

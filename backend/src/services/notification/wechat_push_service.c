@@ -322,7 +322,7 @@ wechat_push_service_send_cancellable(const push_channel_config_t* cfg,
         csilk_json_t* res_json = csilk_json_parse(resp.data);
         if (res_json) {
             if (is_serverchan) {
-                int64_t code = csilk_json_get_int(res_json, "code");
+                int64_t code = csilk_json_as_int64(csilk_json_get(res_json, "code"), 0);
                 if (code != 0) {
                     const char* errmsg = csilk_json_get_string(res_json, "message");
                     char        msg[256];
@@ -337,7 +337,7 @@ wechat_push_service_send_cancellable(const push_channel_config_t* cfg,
                     return -1;
                 }
             } else if (is_pushdeer) {
-                int64_t code = csilk_json_get_int(res_json, "code");
+                int64_t code = csilk_json_as_int64(csilk_json_get(res_json, "code"), 0);
                 if (code != 0) {
                     const char* errmsg = csilk_json_get_string(res_json, "error");
                     char        msg[256];
@@ -352,7 +352,7 @@ wechat_push_service_send_cancellable(const push_channel_config_t* cfg,
                     return -1;
                 }
             } else if (is_wechat_work) {
-                int64_t errcode = csilk_json_get_int(res_json, "errcode");
+                int64_t errcode = csilk_json_as_int64(csilk_json_get(res_json, "errcode"), 0);
                 if (errcode != 0) {
                     const char* errmsg = csilk_json_get_string(res_json, "errmsg");
                     char        msg[256];

@@ -171,6 +171,6 @@ jwt_get_user_id(csilk_ctx_t* c)
         return -1;
     }
 
-    int64_t uid = (int64_t)csilk_json_get_number(payload, "sub");
+    int64_t uid = csilk_json_as_int64(csilk_json_get(payload, "sub"), 0);
     return uid <= 0 ? -1 : uid;
 }

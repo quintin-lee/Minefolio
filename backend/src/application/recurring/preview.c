@@ -27,7 +27,7 @@ parse_tag_ids_array(const char* raw_json)
 }
 
 money_t
-mf_recurring_lookup_card_debt(void* pool, const mf_recurring_bill_t* bill)
+mf_recurring_lookup_card_debt(csilk_db_pool_t* pool, const mf_recurring_bill_t* bill)
 {
     if (!pool || !bill || strcmp(bill->bill_type, "credit_card_bill") != 0 ||
         bill->liability_asset_id <= 0) {
@@ -183,7 +183,7 @@ mf_recurring_format_occ_row(const csilk_json_t* row)
 }
 
 int
-recurring_usecase_preview_amortization(void*                             pool,
+recurring_usecase_preview_amortization(csilk_db_pool_t*                             pool,
                                        const preview_amortization_cmd_t* cmd,
                                        csilk_json_t**                    out_resp,
                                        recurring_usecase_result_t*       out_res)

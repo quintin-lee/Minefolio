@@ -192,7 +192,7 @@ format_today_ymd(char out[16])
 }
 
 static int
-holding_scan_task_fn(void*   raw_pool,
+holding_scan_task_fn(csilk_db_pool_t*   raw_pool,
                      int64_t task_id,
                      int64_t user_id,
                      int64_t ledger_id,
@@ -201,7 +201,7 @@ holding_scan_task_fn(void*   raw_pool,
                      char*   err_buf,
                      size_t  err_cap)
 {
-    csilk_db_pool_t*         pool = (csilk_db_pool_t*)raw_pool;
+    csilk_db_pool_t*         pool = raw_pool;
     holding_scan_task_arg_t* targ = (holding_scan_task_arg_t*)raw_arg;
     if (!targ || !targ->images || targ->image_count == 0) {
         snprintf(err_buf, err_cap, "未提供持仓截图");
@@ -585,7 +585,7 @@ holding_scan_task_fn(void*   raw_pool,
 }
 
 int64_t
-holding_import_usecase_scan_submit(void*                            pool,
+holding_import_usecase_scan_submit(csilk_db_pool_t*                            pool,
                                     const holding_import_scan_cmd_t* cmd,
                                     int*                             out_code,
                                     char*                            out_err,
@@ -623,7 +623,7 @@ holding_import_usecase_scan_submit(void*                            pool,
     }
 
     int64_t ledger_id =
-        (cmd->ledger_id > 0) ? cmd->ledger_id : ledger_get_default((csilk_db_pool_t*)pool, cmd->user_id);
+        (cmd->ledger_id > 0) ? cmd->ledger_id : ledger_get_default(pool, cmd->user_id);
     if (ledger_id <= 0) {
         if (out_code) {
             *out_code = 1002;
@@ -637,7 +637,7 @@ holding_import_usecase_scan_submit(void*                            pool,
     {
         char scan_role[32] = {0};
         if (!ledger_get_user_role(
-                (csilk_db_pool_t*)pool, ledger_id, cmd->user_id, scan_role, sizeof(scan_role)) ||
+                pool, ledger_id, cmd->user_id, scan_role, sizeof(scan_role)) ||
             (strcmp(scan_role, "owner") != 0 && strcmp(scan_role, "editor") != 0)) {
             if (out_code) {
                 *out_code = 1004;
@@ -705,7 +705,7 @@ holding_import_usecase_scan_submit(void*                            pool,
     }
 
     bool    dedup = false;
-    int64_t task_id = mf_async_task_submit((csilk_db_pool_t*)pool,
+    int64_t task_id = mf_async_task_submit(pool,
                                            cmd->user_id,
                                            ledger_id,
                                            "holding_screenshot_scan",

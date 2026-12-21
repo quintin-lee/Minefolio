@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 #include <stdint.h>
 #include <stddef.h>
@@ -13,7 +14,7 @@
  * @brief 查询用户的所有投资标的持仓基线事实 (股票、基金、债券、加密资产)
  * @return 0: 成功, -1: 失败
  */
-int mf_portfolio_repo_get_holdings(void*               db_pool,
+int mf_portfolio_repo_get_holdings(csilk_db_pool_t*               db_pool,
                                    int64_t             user_id,
                                    int64_t             ledger_id,
                                    mf_holding_item_t** out_items,
@@ -28,7 +29,7 @@ void mf_portfolio_repo_free_holdings(mf_holding_item_t* items, size_t count);
  * @brief 查询用户用于持仓盈亏重放的时序交易事实列表 (按交易时间升序)
  * @return 0: 成功, -1: 失败
  */
-int mf_portfolio_repo_get_trade_events(void*                        db_pool,
+int mf_portfolio_repo_get_trade_events(csilk_db_pool_t*                        db_pool,
                                        int64_t                      user_id,
                                        int64_t                      ledger_id,
                                        mf_portfolio_trade_event_t** out_events,

@@ -24,7 +24,7 @@
 #include "report_expense_service_internal.h"
 
 void
-report_expense_trend(void* pool, const report_query_t* q, report_result_t* out_res)
+report_expense_trend(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!pool || !q || !out_res) {
         if (out_res) {
@@ -40,9 +40,7 @@ report_expense_trend(void* pool, const report_query_t* q, report_result_t* out_r
         months = 6;
     }
 
-    char uid_str[32], lid_str[32], cutoff_buf[16];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)q->user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)q->ledger_id);
+    char cutoff_buf[16];
     {
         time_t    now = time(NULL);
         struct tm tmv;
@@ -51,10 +49,17 @@ report_expense_trend(void* pool, const report_query_t* q, report_result_t* out_r
         mktime(&tmv);
         strftime(cutoff_buf, sizeof(cutoff_buf), "%Y-%m-%d", &tmv);
     }
-    const char* params[] = {lid_str, uid_str, uid_str, uid_str, cutoff_buf, uid_str, uid_str, NULL};
+    const csilk_db_param_t params[] = {db_param_i64(q->ledger_id),
+                                       db_param_i64(q->user_id),
+                                       db_param_i64(q->user_id),
+                                       db_param_i64(q->user_id),
+                                       db_param_text(cutoff_buf),
+                                       db_param_i64(q->user_id),
+                                       db_param_i64(q->user_id),
+                                       csilk_db_params_end()};
 
-    csilk_json_t* result = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* result = csilk_db_query_param_json_typed(
+        pool,
         "SELECT SUBSTR(CAST(de.expense_date AS TEXT),1,7) as period, "
         "de.expense_type, de.amount, de.currency "
         "FROM daily_expenses de LEFT JOIN assets a ON de.asset_id=a.id "
@@ -142,7 +147,7 @@ report_expense_trend(void* pool, const report_query_t* q, report_result_t* out_r
 }
 
 void
-report_expense_yearly(void* pool, const report_query_t* q, report_result_t* out_res)
+report_expense_yearly(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!pool || !q || !out_res) {
         if (out_res) {
@@ -160,13 +165,17 @@ report_expense_yearly(void* pool, const report_query_t* q, report_result_t* out_
     char year_buf[8] = {0};
     snprintf(year_buf, sizeof(year_buf), "%04d", year_val);
 
-    char uid_str[32], lid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)q->user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)q->ledger_id);
-    const char* params[] = {lid_str, uid_str, uid_str, uid_str, year_buf, uid_str, uid_str, NULL};
+    const csilk_db_param_t params[] = {db_param_i64(q->ledger_id),
+                                       db_param_i64(q->user_id),
+                                       db_param_i64(q->user_id),
+                                       db_param_i64(q->user_id),
+                                       db_param_text(year_buf),
+                                       db_param_i64(q->user_id),
+                                       db_param_i64(q->user_id),
+                                       csilk_db_params_end()};
 
-    csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* rows = csilk_db_query_param_json_typed(
+        pool,
         "SELECT CAST(SUBSTR(CAST(de.expense_date AS TEXT),6,2) AS INTEGER) as m, "
         "de.expense_type, de.amount, de.currency "
         "FROM daily_expenses de LEFT JOIN assets a ON de.asset_id=a.id "
@@ -235,7 +244,7 @@ report_expense_yearly(void* pool, const report_query_t* q, report_result_t* out_
 }
 
 void
-report_expense_category(void* pool, const report_query_t* q, report_result_t* out_res)
+report_expense_category(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!pool || !q || !out_res) {
         if (out_res) {
@@ -260,14 +269,17 @@ report_expense_category(void* pool, const report_query_t* q, report_result_t* ou
     }
     snprintf(period_pattern, sizeof(period_pattern), "%s%%", period);
 
-    char uid_str[32], lid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)q->user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)q->ledger_id);
-    const char* params[] = {
-        lid_str, uid_str, uid_str, uid_str, period_pattern, uid_str, uid_str, NULL};
+    const csilk_db_param_t params[] = {db_param_i64(q->ledger_id),
+                                       db_param_i64(q->user_id),
+                                       db_param_i64(q->user_id),
+                                       db_param_i64(q->user_id),
+                                       db_param_text(period_pattern),
+                                       db_param_i64(q->user_id),
+                                       db_param_i64(q->user_id),
+                                       csilk_db_params_end()};
 
-    csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* rows = csilk_db_query_param_json_typed(
+        pool,
         "SELECT COALESCE(NULLIF(TRIM(c.name), ''), '未分类') as name, de.amount, de.currency "
         "FROM daily_expenses de LEFT JOIN categories c ON de.category_id=c.id "
         "LEFT JOIN assets a ON de.asset_id=a.id "
@@ -390,7 +402,7 @@ report_expense_category(void* pool, const report_query_t* q, report_result_t* ou
 }
 
 void
-report_expense_tag(void* pool, const report_query_t* q, report_result_t* out_res)
+report_expense_tag(csilk_db_pool_t* pool, const report_query_t* q, report_result_t* out_res)
 {
     if (!pool || !q || !out_res) {
         if (out_res) {
@@ -415,14 +427,17 @@ report_expense_tag(void* pool, const report_query_t* q, report_result_t* out_res
     }
     snprintf(period_pattern, sizeof(period_pattern), "%s%%", period);
 
-    char uid_str[32], lid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)q->user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)q->ledger_id);
-    const char* params[] = {
-        lid_str, uid_str, uid_str, uid_str, period_pattern, uid_str, uid_str, NULL};
+    const csilk_db_param_t params[] = {db_param_i64(q->ledger_id),
+                                       db_param_i64(q->user_id),
+                                       db_param_i64(q->user_id),
+                                       db_param_i64(q->user_id),
+                                       db_param_text(period_pattern),
+                                       db_param_i64(q->user_id),
+                                       db_param_i64(q->user_id),
+                                       csilk_db_params_end()};
 
-    csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+    csilk_json_t* rows = csilk_db_query_param_json_typed(
+        pool,
         "SELECT t.name as tag_name, de.amount, de.currency "
         "FROM daily_expenses de JOIN expense_tags et ON de.id=et.expense_id "
         "JOIN tags t ON et.tag_id=t.id "

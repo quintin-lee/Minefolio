@@ -27,12 +27,12 @@
  * daily_expenses.asset_id FK at write time (500), while SQLite lets the write
  * through and fails later in apply_balance (1002). */
 static int
-check_asset_exists(void*                           pool,
+check_asset_exists(csilk_db_pool_t*                           pool,
                    int64_t                         user_id,
                    int64_t                         asset_id,
                    daily_expense_usecase_result_t* out_res)
 {
-    if (asset_exists((csilk_db_pool_t*)pool, user_id, asset_id)) {
+    if (asset_exists(pool, user_id, asset_id)) {
         return 0;
     }
     out_res->code = 1002;
@@ -41,7 +41,7 @@ check_asset_exists(void*                           pool,
 }
 
 static int
-apply_balance_m(void*       pool,
+apply_balance_m(csilk_db_pool_t*       pool,
                 int64_t     user_id,
                 int64_t     asset_id,
                 money_t     amt_m,
@@ -56,7 +56,7 @@ apply_balance_m(void*       pool,
 }
 
 static int
-reverse_balance(void*       pool,
+reverse_balance(csilk_db_pool_t*       pool,
                 int64_t     user_id,
                 int64_t     asset_id,
                 double      amount,
@@ -75,7 +75,7 @@ reverse_balance(void*       pool,
 }
 
 static int
-process_tags(void* pool, int64_t user_id, int64_t expense_id, const csilk_json_t* tags)
+process_tags(csilk_db_pool_t* pool, int64_t user_id, int64_t expense_id, const csilk_json_t* tags)
 {
     if (!tags || !csilk_json_is_array(tags)) {
         return 0;
@@ -101,7 +101,7 @@ process_tags(void* pool, int64_t user_id, int64_t expense_id, const csilk_json_t
 /* ===== Use case implementations ===== */
 
 int
-daily_expense_usecase_create(void*                             pool,
+daily_expense_usecase_create(csilk_db_pool_t*                             pool,
                              const create_daily_expense_cmd_t* cmd,
                              const csilk_json_t*               tags,
                              daily_expense_usecase_result_t*   out_res)
@@ -135,7 +135,7 @@ daily_expense_usecase_create(void*                             pool,
     }
 
     int64_t acct_lid = 0, acct_id = 0;
-    asset_get_ledger_and_account((csilk_db_pool_t*)pool, cmd->asset_id, &acct_lid, &acct_id);
+    asset_get_ledger_and_account(pool, cmd->asset_id, &acct_lid, &acct_id);
     if (acct_id > 0) {
         int64_t chk_lid = acct_lid > 0 ? acct_lid : cmd->ledger_id;
         int     perm_chk = account_usecase_check_permission(
@@ -241,7 +241,7 @@ daily_expense_usecase_create(void*                             pool,
 }
 
 int
-daily_expense_usecase_update(void*                             pool,
+daily_expense_usecase_update(csilk_db_pool_t*                             pool,
                              const update_daily_expense_cmd_t* cmd,
                              const csilk_json_t*               tags,
                              daily_expense_usecase_result_t*   out_res)
@@ -291,7 +291,7 @@ daily_expense_usecase_update(void*                             pool,
     }
 
     int64_t acct_lid = 0, acct_id = 0;
-    asset_get_ledger_and_account((csilk_db_pool_t*)pool, cmd->asset_id, &acct_lid, &acct_id);
+    asset_get_ledger_and_account(pool, cmd->asset_id, &acct_lid, &acct_id);
     if (acct_id > 0) {
         int64_t chk_lid = acct_lid > 0 ? acct_lid : cmd->ledger_id;
         int     perm_chk = account_usecase_check_permission(
@@ -305,7 +305,7 @@ daily_expense_usecase_update(void*                             pool,
 
     if (old.asset_id > 0 && old.asset_id != cmd->asset_id) {
         int64_t old_lid = 0, old_acct_id = 0;
-        asset_get_ledger_and_account((csilk_db_pool_t*)pool, old.asset_id, &old_lid, &old_acct_id);
+        asset_get_ledger_and_account(pool, old.asset_id, &old_lid, &old_acct_id);
         if (old_acct_id > 0) {
             int64_t chk_lid = old_lid > 0 ? old_lid : cmd->ledger_id;
             if (account_usecase_check_permission(
@@ -398,7 +398,7 @@ daily_expense_usecase_update(void*                             pool,
 }
 
 int
-daily_expense_usecase_delete(void*                           pool,
+daily_expense_usecase_delete(csilk_db_pool_t*                           pool,
                              int64_t                         user_id,
                              int64_t                         ledger_id,
                              int64_t                         id,
@@ -414,7 +414,7 @@ daily_expense_usecase_delete(void*                           pool,
 
     if (old.asset_id > 0) {
         int64_t old_lid = 0, old_acct_id = 0;
-        asset_get_ledger_and_account((csilk_db_pool_t*)pool, old.asset_id, &old_lid, &old_acct_id);
+        asset_get_ledger_and_account(pool, old.asset_id, &old_lid, &old_acct_id);
         if (old_acct_id > 0) {
             int64_t chk_lid = old_lid > 0 ? old_lid : ledger_id;
             if (account_usecase_check_permission(

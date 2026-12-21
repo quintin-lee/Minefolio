@@ -4,6 +4,7 @@
  */
 
 #pragma once
+#include "common/pool_fwd.h"
 
 #include "domain/file/entity.h"
 #include "csilk/csilk.h"
@@ -12,7 +13,7 @@
 /**
  * @brief 解析上传的文件
  */
-int file_usecase_parse(void*                   pool,
+int file_usecase_parse(csilk_db_pool_t*                   pool,
                        const char*             data,
                        size_t                  data_len,
                        const char*             filename,

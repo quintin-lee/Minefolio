@@ -352,7 +352,7 @@ validate_bill_request(const csilk_json_t* body,
 }
 
 int
-bill_import_usecase_preview(void*               raw_pool,
+bill_import_usecase_preview(csilk_db_pool_t*               raw_pool,
                             int64_t             user_id,
                             int64_t             ledger_id,
                             const csilk_json_t* body,
@@ -361,7 +361,7 @@ bill_import_usecase_preview(void*               raw_pool,
                             char*               out_err,
                             size_t              err_cap)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)raw_pool;
+    csilk_db_pool_t* pool = raw_pool;
     if (!pool || user_id <= 0 || ledger_id <= 0 || !out_data) {
         set_err(out_code, out_err, err_cap, 1002, "参数错误");
         return -1;
@@ -584,7 +584,7 @@ commit_single_transaction(csilk_db_pool_t*           pool,
 }
 
 int
-bill_import_usecase_commit(void*               raw_pool,
+bill_import_usecase_commit(csilk_db_pool_t*               raw_pool,
                            int64_t             user_id,
                            int64_t             ledger_id,
                            const csilk_json_t* body,
@@ -593,7 +593,7 @@ bill_import_usecase_commit(void*               raw_pool,
                            char*               out_err,
                            size_t              err_cap)
 {
-    csilk_db_pool_t* pool = (csilk_db_pool_t*)raw_pool;
+    csilk_db_pool_t* pool = raw_pool;
     if (!pool || user_id <= 0 || ledger_id <= 0 || !out_data) {
         set_err(out_code, out_err, err_cap, 1002, "参数错误");
         return -1;

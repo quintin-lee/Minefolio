@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 #include "core/financial/currency.h"
 #include "core/financial/decimal.h"
@@ -47,7 +48,7 @@ typedef struct analytics_fx_entry {
 } analytics_fx_entry_t;
 
 typedef struct analytics_fx_cache {
-    void*                 pool;
+    csilk_db_pool_t*                 pool;
     size_t                n_days;
     analytics_fx_entry_t* entries;
     size_t                count;
@@ -60,7 +61,7 @@ void                     analytics_resolve_today_ymd(char out[16]);
 bool                     analytics_is_supported_tx_type(const char* tp);
 int                      analytics_cmp_tx_rec(const void* a, const void* b);
 int                      analytics_cmp_bench_bar(const void* a, const void* b);
-void                     analytics_fx_cache_init(analytics_fx_cache_t* cache, void* pool, size_t n_days);
+void                     analytics_fx_cache_init(analytics_fx_cache_t* cache, csilk_db_pool_t* pool, size_t n_days);
 void                     analytics_fx_cache_free(analytics_fx_cache_t* cache);
 decimal_t                analytics_fx_cache_convert_to_base(analytics_fx_cache_t* cache,
                                                             decimal_t             amount,
@@ -72,7 +73,7 @@ analytics_asset_state_t* analytics_find_or_add_asset(analytics_asset_state_t** a
                                                      size_t*                   count,
                                                      size_t*                   cap,
                                                      int64_t                   asset_id);
-void                     analytics_load_asset_price_series(void* pool, analytics_asset_state_t* st);
+void                     analytics_load_asset_price_series(csilk_db_pool_t* pool, analytics_asset_state_t* st);
 decimal_t                analytics_apply_tx_to_asset(analytics_asset_state_t* st,
                                                      const analytics_tx_rec_t* tx,
                                                      bool                      has_px_on_day);

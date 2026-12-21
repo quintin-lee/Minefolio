@@ -16,13 +16,13 @@
 #include <string.h>
 
 static bool
-is_asset_masked_for_user(void* pool, int64_t user_id, int64_t ledger_id, int64_t asset_id)
+is_asset_masked_for_user(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t asset_id)
 {
     if (!pool || user_id <= 0 || asset_id <= 0) {
         return false;
     }
     int64_t alid = 0, account_id = 0;
-    if (asset_get_ledger_and_account((csilk_db_pool_t*)pool, asset_id, &alid, &account_id) != 0 ||
+    if (asset_get_ledger_and_account(pool, asset_id, &alid, &account_id) != 0 ||
         account_id <= 0) {
         return false;
     }
@@ -31,12 +31,12 @@ is_asset_masked_for_user(void* pool, int64_t user_id, int64_t ledger_id, int64_t
         return false;
     }
     char role[32] = {0};
-    if (!ledger_get_user_role((csilk_db_pool_t*)pool, eff_lid, user_id, role, sizeof(role)) ||
+    if (!ledger_get_user_role(pool, eff_lid, user_id, role, sizeof(role)) ||
         strcmp(role, "owner") == 0) {
         return false;
     }
     csilk_json_t* perm =
-        account_perm_get((csilk_db_pool_t*)pool, eff_lid, account_id, user_id);
+        account_perm_get(pool, eff_lid, account_id, user_id);
     bool masked = false;
     if (perm && csilk_json_is_array(perm) && csilk_json_array_size(perm) > 0) {
         const csilk_json_t* row = csilk_json_array_get(perm, 0);
@@ -60,7 +60,7 @@ redact_json_field_if_present(csilk_json_t* obj, const char* key)
 }
 
 static void
-mask_bills_array(void* pool, int64_t user_id, int64_t ledger_id, csilk_json_t* bills)
+mask_bills_array(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, csilk_json_t* bills)
 {
     if (!bills || !csilk_json_is_array(bills)) {
         return;
@@ -88,7 +88,7 @@ mask_bills_array(void* pool, int64_t user_id, int64_t ledger_id, csilk_json_t* b
 }
 
 static void
-mask_occurrences_array(void* pool, int64_t user_id, int64_t ledger_id, csilk_json_t* occs)
+mask_occurrences_array(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, csilk_json_t* occs)
 {
     if (!occs || !csilk_json_is_array(occs)) {
         return;

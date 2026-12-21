@@ -34,12 +34,10 @@ resolve_user_ledger_id(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id
     if (ledger_id > 0) {
         return ledger_id;
     }
-    char uid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    csilk_json_t* row = csilk_db_query_param_json(
+    csilk_json_t* row = csilk_db_query_param_json_typed(
         pool,
         "SELECT id FROM ledgers WHERE owner_id=? AND is_default=1 LIMIT 1",
-        (const char*[]){uid_str, NULL});
+        (const csilk_db_param_t[]){db_param_i64(user_id), csilk_db_params_end()});
     int64_t def_id = 0;
     if (row && csilk_json_array_size(row) > 0) {
         def_id = db_get_int(csilk_json_array_get(row, 0), "id");
@@ -281,9 +279,8 @@ ai_news_get_or_create_digest_for_user(csilk_db_pool_t* pool,
 
     char title_buf[128];
     snprintf(title_buf, sizeof(title_buf), "每日市场脉搏 — %s", date_buf);
-    const char* macro_summary = used_llm
-                                    ? res.final_content
-                                    : "今日宏观偏暖，降息预期推动核心资产与权益市场反弹。";
+    const char* macro_summary =
+        used_llm ? res.final_content : "今日宏观偏暖，降息预期推动核心资产与权益市场反弹。";
 
     const char* sector_impacts =
         "[{\"sector\":\"新能源/光伏\",\"trend\":\"利好\",\"reason\":\"板块领涨超3%\"},"

@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 #include "domain/insight/entity.h"
 #include <stdbool.h>
@@ -51,46 +52,46 @@ typedef struct {
     int64_t uncategorized_count;
 } mf_insight_hygiene_stats_t;
 
-int mf_insight_repo_purge_expired_dismissals(void*       pool,
+int mf_insight_repo_purge_expired_dismissals(csilk_db_pool_t*       pool,
                                              int64_t     user_id,
                                              int64_t     ledger_id,
                                              const char* today_str);
-int mf_insight_repo_is_dismissed(void*       pool,
+int mf_insight_repo_is_dismissed(csilk_db_pool_t*       pool,
                                  int64_t     user_id,
                                  int64_t     ledger_id,
                                  const char* fingerprint,
                                  const char* today_str,
                                  bool*       out_dismissed);
-int mf_insight_repo_upsert_dismissal(void*       pool,
+int mf_insight_repo_upsert_dismissal(csilk_db_pool_t*       pool,
                                      int64_t     user_id,
                                      int64_t     ledger_id,
                                      const char* fingerprint,
                                      const char* snooze_until);
-int mf_insight_repo_delete_dismissals(void*       pool,
+int mf_insight_repo_delete_dismissals(csilk_db_pool_t*       pool,
                                       int64_t     user_id,
                                       int64_t     ledger_id,
                                       const char* fingerprint,
                                       int64_t*    out_deleted);
 
-int mf_insight_repo_get_push_pref(void*                   pool,
+int mf_insight_repo_get_push_pref(csilk_db_pool_t*                   pool,
                                   int64_t                 user_id,
                                   int64_t                 ledger_id,
                                   mf_insight_push_pref_t* out_pref);
-int mf_insight_repo_upsert_push_pref(void*                 pool,
+int mf_insight_repo_upsert_push_pref(csilk_db_pool_t*                 pool,
                                      int64_t               user_id,
                                      int64_t               ledger_id,
                                      bool                  enabled,
                                      mf_insight_severity_t min_severity);
-int mf_insight_repo_list_enabled_push_prefs(void*                    pool,
+int mf_insight_repo_list_enabled_push_prefs(csilk_db_pool_t*                    pool,
                                             mf_insight_push_pref_t** out_list,
                                             size_t*                  out_count);
-int mf_insight_repo_mark_pushed(void*       pool,
+int mf_insight_repo_mark_pushed(csilk_db_pool_t*       pool,
                                 int64_t     user_id,
                                 int64_t     ledger_id,
                                 const char* push_date,
                                 const char* fp_hash);
 
-int mf_insight_repo_budget_stats(void*                         pool,
+int mf_insight_repo_budget_stats(csilk_db_pool_t*                         pool,
                                  int64_t                       user_id,
                                  int64_t                       ledger_id,
                                  const char*                   cur_month_prefix,
@@ -102,7 +103,7 @@ int mf_insight_repo_budget_stats(void*                         pool,
                                  mf_insight_cat_budget_row_t** out_cats,
                                  size_t*                       out_cat_count);
 
-int mf_insight_repo_recent_expenses(void*                      pool,
+int mf_insight_repo_recent_expenses(csilk_db_pool_t*                      pool,
                                     int64_t                    user_id,
                                     int64_t                    ledger_id,
                                     const char*                date_7d_ago,
@@ -110,13 +111,13 @@ int mf_insight_repo_recent_expenses(void*                      pool,
                                     mf_insight_expense_row_t** out_rows,
                                     size_t*                    out_count);
 
-int mf_insight_repo_investment_holdings(void*                      pool,
+int mf_insight_repo_investment_holdings(csilk_db_pool_t*                      pool,
                                         int64_t                    user_id,
                                         int64_t                    ledger_id,
                                         mf_insight_holding_row_t** out_rows,
                                         size_t*                    out_count);
 
-int mf_insight_repo_upcoming_schedules(void*                       pool,
+int mf_insight_repo_upcoming_schedules(csilk_db_pool_t*                       pool,
                                        int64_t                     user_id,
                                        int64_t                     ledger_id,
                                        mf_insight_cashflow_row_t** out_schedules,
@@ -124,7 +125,7 @@ int mf_insight_repo_upcoming_schedules(void*                       pool,
                                        int64_t*                    out_pending_dca_count,
                                        double*                     out_pending_dca_amount);
 
-int mf_insight_repo_monthly_hygiene(void*                       pool,
+int mf_insight_repo_monthly_hygiene(csilk_db_pool_t*                       pool,
                                     int64_t                     user_id,
                                     int64_t                     ledger_id,
                                     const char*                 month_prefix,

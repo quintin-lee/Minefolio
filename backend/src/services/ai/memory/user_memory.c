@@ -60,7 +60,7 @@ cmp_final_desc(const void* a, const void* b)
 }
 
 size_t
-ai_user_memory_retrieve_prompt(void*             pool,
+ai_user_memory_retrieve_prompt(csilk_db_pool_t*             pool,
                                int64_t           user_id,
                                int64_t           ledger_id,
                                const char*       query,
@@ -467,7 +467,7 @@ ai_user_memory_retrieve_prompt(void*             pool,
 }
 
 size_t
-ai_user_memory_format_prompt_for_query(void*       pool,
+ai_user_memory_format_prompt_for_query(csilk_db_pool_t*       pool,
                                        int64_t     user_id,
                                        int64_t     ledger_id,
                                        const char* query,
@@ -481,7 +481,7 @@ ai_user_memory_format_prompt_for_query(void*       pool,
 
 size_t
 ai_user_memory_format_prompt(
-    void* pool, int64_t user_id, int64_t ledger_id, char* out_buf, size_t out_sz)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, char* out_buf, size_t out_sz)
 {
     return ai_user_memory_format_prompt_for_query(
         pool, user_id, ledger_id, NULL, 30, out_buf, out_sz);

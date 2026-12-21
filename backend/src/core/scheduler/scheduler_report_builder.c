@@ -63,7 +63,7 @@ report_type_label(const char* report_type)
 }
 
 static void
-append_holdings_table(void* pool, int64_t user_id, int64_t ledger_id, char* out_md, size_t md_cap,
+append_holdings_table(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, char* out_md, size_t md_cap,
                       size_t* off, bool include_pnl, size_t max_rows)
 {
     if (!pool || user_id <= 0) {
@@ -143,7 +143,7 @@ append_holdings_table(void* pool, int64_t user_id, int64_t ledger_id, char* out_
 }
 
 void
-mf_sched_build_structured_report(void* pool, int64_t user_id, const char* job_name,
+mf_sched_build_structured_report(csilk_db_pool_t* pool, int64_t user_id, const char* job_name,
                                  const char* trigger_reason, const char* now_str,
                                  const char* payload_cfg, char* out_md, size_t md_cap,
                                  char* out_summary, size_t summary_cap)
@@ -183,7 +183,7 @@ mf_sched_build_structured_report(void* pool, int64_t user_id, const char* job_na
         return;
     }
 
-    int64_t ledger_id = ledger_get_default((csilk_db_pool_t*)pool, user_id);
+    int64_t ledger_id = ledger_get_default(pool, user_id);
     if (ledger_id <= 0) {
         ledger_id = 0;
     }
@@ -303,7 +303,7 @@ mf_sched_build_structured_report(void* pool, int64_t user_id, const char* job_na
 }
 
 int
-mf_sched_format_indices_markdown(void* pool, const char* trigger_reason, const char* now_str,
+mf_sched_format_indices_markdown(csilk_db_pool_t* pool, const char* trigger_reason, const char* now_str,
                                  int synced_hint, char* out_md, size_t md_cap, char* out_summary,
                                  size_t summary_cap)
 {
@@ -352,7 +352,7 @@ mf_sched_format_indices_markdown(void* pool, const char* trigger_reason, const c
 }
 
 int
-mf_sched_format_forex_markdown(void* pool, const char* trigger_reason, const char* now_str,
+mf_sched_format_forex_markdown(csilk_db_pool_t* pool, const char* trigger_reason, const char* now_str,
                                char* out_md, size_t md_cap, char* out_summary, size_t summary_cap)
 {
     size_t off = 0;
@@ -403,7 +403,7 @@ mf_sched_format_forex_markdown(void* pool, const char* trigger_reason, const cha
 }
 
 static void
-append_dca_pending_section(void* pool, int64_t user_id, const char* today_str, char* out_md,
+append_dca_pending_section(csilk_db_pool_t* pool, int64_t user_id, const char* today_str, char* out_md,
                            size_t md_cap, size_t* off, int* out_due_cnt, int* out_pending_cnt)
 {
     int due_cnt = 0;
@@ -412,7 +412,7 @@ append_dca_pending_section(void* pool, int64_t user_id, const char* today_str, c
         char uid_s[32];
         snprintf(uid_s, sizeof(uid_s), "%lld", (long long)user_id);
         csilk_json_t* rows = csilk_db_query_param_json(
-            (csilk_db_pool_t*)pool,
+            pool,
             "SELECT p.name AS plan_name, e.period_date, "
             "CAST(e.planned_amount AS TEXT) AS planned_amount "
             "FROM dca_executions e JOIN dca_plans p ON p.id = e.plan_id "
@@ -443,7 +443,7 @@ append_dca_pending_section(void* pool, int64_t user_id, const char* today_str, c
         }
     } else if (pool) {
         csilk_json_t* rows = csilk_db_query_param_json(
-            (csilk_db_pool_t*)pool,
+            pool,
             "SELECT COUNT(*) AS cnt FROM dca_executions WHERE period_date = ? AND status = 'pending'",
             (const char*[]){today_str ? today_str : "", NULL});
         if (rows && csilk_json_is_array(rows) && csilk_json_array_size(rows) > 0) {
@@ -465,18 +465,18 @@ append_dca_pending_section(void* pool, int64_t user_id, const char* today_str, c
 }
 
 static void
-build_ai_news_digest_result(void* pool, const char* trigger_reason, const char* now_str,
+build_ai_news_digest_result(csilk_db_pool_t* pool, const char* trigger_reason, const char* now_str,
                             char* out_md, size_t md_cap, char* out_summary, size_t summary_cap)
 {
     ai_news_tick_stats_t tick_stats = {0};
-    ai_news_scheduler_tick_ex((csilk_db_pool_t*)pool, &tick_stats);
+    ai_news_scheduler_tick_ex(pool, &tick_stats);
 
     char today_ymd[16];
     format_local_today(today_ymd, sizeof(today_ymd));
 
     csilk_json_t* rows =
         pool ? csilk_db_query_param_json(
-                   (csilk_db_pool_t*)pool,
+                   pool,
                    "SELECT digest_date, title, macro_summary, sector_impacts "
                    "FROM market_news_digests WHERE digest_date = ? LIMIT 1",
                    (const char*[]){today_ymd, NULL})
@@ -550,7 +550,7 @@ build_ai_news_digest_result(void* pool, const char* trigger_reason, const char* 
 }
 
 void
-mf_sched_build_builtin_result(void* pool, const char* handler, int64_t user_id,
+mf_sched_build_builtin_result(csilk_db_pool_t* pool, const char* handler, int64_t user_id,
                               const char* trigger_reason, const char* now_str, char* out_md,
                               size_t md_cap, char* out_summary, size_t summary_cap)
 {
@@ -569,7 +569,7 @@ mf_sched_build_builtin_result(void* pool, const char* handler, int64_t user_id,
                    trigger_reason ? trigger_reason : "cron_tick", now_str ? now_str : "", synced,
                    failed);
         if (user_id > 0) {
-            int64_t lid = ledger_get_default((csilk_db_pool_t*)pool, user_id);
+            int64_t lid = ledger_get_default(pool, user_id);
             append_holdings_table(pool, user_id, lid > 0 ? lid : 0, out_md, md_cap, &off, false,
                                   10);
         }
@@ -586,7 +586,7 @@ mf_sched_build_builtin_result(void* pool, const char* handler, int64_t user_id,
         time_t    now_sec = time(NULL);
         struct tm tm_now;
         localtime_r(&now_sec, &tm_now);
-        market_scheduler_check_and_trigger_dca((csilk_db_pool_t*)pool, &tm_now);
+        market_scheduler_check_and_trigger_dca(pool, &tm_now);
         char today_str[16];
         strftime(today_str, sizeof(today_str), "%Y-%m-%d", &tm_now);
         sb_appendf(out_md, md_cap, &off,
@@ -628,7 +628,7 @@ mf_sched_build_builtin_result(void* pool, const char* handler, int64_t user_id,
                    trigger_reason ? trigger_reason : "cron_tick", now_str ? now_str : "", evicted);
     } else if (handler && strcmp(handler, "db_auto_backup") == 0) {
         char backup_fn[128] = {0};
-        int  brc = db_backup_create((csilk_db_pool_t*)pool, "data/backups", backup_fn,
+        int  brc = db_backup_create(pool, "data/backups", backup_fn,
                                     sizeof(backup_fn));
         if (brc == 0) {
             double      size_kb = 0.0;
@@ -662,7 +662,7 @@ mf_sched_build_builtin_result(void* pool, const char* handler, int64_t user_id,
                    "### 🔔 AI 主动财务预警每日汇总\n\n> **触发源**: %s | **执行时间**: %s\n",
                    trigger_reason ? trigger_reason : "cron_tick", now_str ? now_str : "");
         if (user_id > 0) {
-            int64_t                  lid = ledger_get_default((csilk_db_pool_t*)pool, user_id);
+            int64_t                  lid = ledger_get_default(pool, user_id);
             csilk_json_t*            eval_resp = NULL;
             insight_usecase_result_t ires = {0};
             if (insight_usecase_evaluate(pool, user_id, lid > 0 ? lid : 0, &eval_resp, &ires) ==
@@ -711,7 +711,7 @@ mf_sched_build_builtin_result(void* pool, const char* handler, int64_t user_id,
 }
 
 bool
-mf_sched_build_builtin_user_result(void* pool, const char* handler, int64_t target_user_id,
+mf_sched_build_builtin_user_result(csilk_db_pool_t* pool, const char* handler, int64_t target_user_id,
                                    const char* base_markdown, char* out_md, size_t md_cap)
 {
     if (!pool || !handler || target_user_id <= 0 || !out_md || md_cap == 0) {
@@ -721,7 +721,7 @@ mf_sched_build_builtin_user_result(void* pool, const char* handler, int64_t targ
         size_t off = 0;
         out_md[0] = '\0';
         sb_appendf(out_md, md_cap, &off, "%s", base_markdown ? base_markdown : "");
-        int64_t lid = ledger_get_default((csilk_db_pool_t*)pool, target_user_id);
+        int64_t lid = ledger_get_default(pool, target_user_id);
         append_holdings_table(pool, target_user_id, lid > 0 ? lid : 0, out_md, md_cap, &off,
                               false, 10);
         return true;

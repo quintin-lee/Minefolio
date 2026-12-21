@@ -1,7 +1,8 @@
+#include "common/db_params.h"
 #include "infrastructure/repositories/ai_memory_repo_internal.h"
 
 int64_t
-mf_ai_memory_repo_count(void* pool, int64_t user_id)
+mf_ai_memory_repo_count(csilk_db_pool_t* pool, int64_t user_id)
 {
     if (!pool || user_id <= 0) {
         return -1;
@@ -9,7 +10,7 @@ mf_ai_memory_repo_count(void* pool, int64_t user_id)
     char uid_s[32];
     mf_ai_mem_fmt_i64(user_id, uid_s);
     csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "SELECT COUNT(*) AS cnt FROM ai_user_memories WHERE user_id = ? AND status != 'archived'",
         (const char*[]){uid_s, NULL});
     if (!rows) {
@@ -24,7 +25,10 @@ mf_ai_memory_repo_count(void* pool, int64_t user_id)
 }
 
 int
-mf_ai_memory_repo_record_hits(void* pool, int64_t user_id, const int64_t* ids, size_t count)
+mf_ai_memory_repo_record_hits(csilk_db_pool_t* pool,
+                              int64_t          user_id,
+                              const int64_t*   ids,
+                              size_t           count)
 {
     if (!pool || user_id <= 0 || !ids || count == 0) {
         return 0;
@@ -41,31 +45,36 @@ mf_ai_memory_repo_record_hits(void* pool, int64_t user_id, const int64_t* ids, s
     if (!mf_sql_ok(&qb)) {
         return -1;
     }
-    return csilk_db_exec_param((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_exec_param(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 int
-mf_ai_memory_repo_mark_embedded(void* pool, int64_t memory_id, const char* model, int dim)
+mf_ai_memory_repo_mark_embedded(csilk_db_pool_t* pool,
+                                int64_t          memory_id,
+                                const char*      model,
+                                int              dim)
 {
     if (!pool || memory_id <= 0) {
         return -1;
     }
-    char id_s[32], dim_s[16];
+    char id_s[32];
     mf_ai_mem_fmt_i64(memory_id, id_s);
-    snprintf(dim_s, sizeof(dim_s), "%d", dim > 0 ? dim : 0);
-    return csilk_db_exec_param(
-        (csilk_db_pool_t*)pool,
+    return csilk_db_exec_param_typed(
+        pool,
         "UPDATE ai_user_memories SET embedding_model = ?, embedding_dim = ? WHERE id = ?",
-        (const char*[]){model ? model : "", dim_s, id_s, NULL});
+        (const csilk_db_param_t[]){db_param_text(model ? model : ""),
+                                   db_param_i64(dim > 0 ? dim : 0),
+                                   db_param_text(id_s),
+                                   csilk_db_params_end()});
 }
 
 int
-mf_ai_memory_repo_vector_stats_ex(void*    pool,
-                                  int64_t  user_id,
-                                  int64_t* out_active,
-                                  int64_t* out_indexed,
-                                  int64_t* out_pending_outbox,
-                                  int64_t* out_failed_outbox)
+mf_ai_memory_repo_vector_stats_ex(csilk_db_pool_t* pool,
+                                  int64_t          user_id,
+                                  int64_t*         out_active,
+                                  int64_t*         out_indexed,
+                                  int64_t*         out_pending_outbox,
+                                  int64_t*         out_failed_outbox)
 {
     if (!pool || user_id <= 0) {
         return -1;
@@ -75,7 +84,7 @@ mf_ai_memory_repo_vector_stats_ex(void*    pool,
 
     if (out_active || out_indexed) {
         csilk_json_t* r1 = csilk_db_query_param_json(
-            (csilk_db_pool_t*)pool,
+            pool,
             "SELECT COUNT(*) AS total_cnt, "
             "SUM(CASE WHEN embedding_dim > 0 THEN 1 ELSE 0 END) AS idx_cnt "
             "FROM ai_user_memories WHERE user_id = ? AND enabled = 1 AND status = 'active'",
@@ -102,7 +111,7 @@ mf_ai_memory_repo_vector_stats_ex(void*    pool,
             *out_failed_outbox = 0;
         }
         csilk_json_t* r2 = csilk_db_query_param_json(
-            (csilk_db_pool_t*)pool,
+            pool,
             "SELECT SUM(CASE WHEN attempts < 5 THEN 1 ELSE 0 END) AS pending_cnt, "
             "SUM(CASE WHEN attempts >= 5 THEN 1 ELSE 0 END) AS failed_cnt "
             "FROM ai_memory_sync_outbox WHERE user_id = ?",
@@ -124,18 +133,18 @@ mf_ai_memory_repo_vector_stats_ex(void*    pool,
 }
 
 int
-mf_ai_memory_repo_vector_stats(void*    pool,
-                               int64_t  user_id,
-                               int64_t* out_active,
-                               int64_t* out_indexed,
-                               int64_t* out_pending_outbox)
+mf_ai_memory_repo_vector_stats(csilk_db_pool_t* pool,
+                               int64_t          user_id,
+                               int64_t*         out_active,
+                               int64_t*         out_indexed,
+                               int64_t*         out_pending_outbox)
 {
     return mf_ai_memory_repo_vector_stats_ex(
         pool, user_id, out_active, out_indexed, out_pending_outbox, NULL);
 }
 
 int
-mf_ai_memory_repo_last_embedded_dim(void* pool, int64_t user_id)
+mf_ai_memory_repo_last_embedded_dim(csilk_db_pool_t* pool, int64_t user_id)
 {
     if (!pool || user_id <= 0) {
         return 0;
@@ -143,7 +152,7 @@ mf_ai_memory_repo_last_embedded_dim(void* pool, int64_t user_id)
     char uid_s[32];
     mf_ai_mem_fmt_i64(user_id, uid_s);
     csilk_json_t* r = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "SELECT COALESCE(MAX(embedding_dim), 0) AS max_dim "
         "FROM ai_user_memories WHERE user_id = ? AND status = 'active' AND embedding_dim > 0",
         (const char*[]){uid_s, NULL});
@@ -158,12 +167,12 @@ mf_ai_memory_repo_last_embedded_dim(void* pool, int64_t user_id)
 }
 
 static int
-archive_expired_scoped(void*    pool,
-                       int64_t  user_id,
-                       int64_t* out_user_ids,
-                       int64_t* out_mem_ids,
-                       size_t   max_rows,
-                       size_t*  out_cnt)
+archive_expired_scoped(csilk_db_pool_t* pool,
+                       int64_t          user_id,
+                       int64_t*         out_user_ids,
+                       int64_t*         out_mem_ids,
+                       size_t           max_rows,
+                       size_t*          out_cnt)
 {
     if (out_cnt) {
         *out_cnt = 0;
@@ -174,26 +183,28 @@ archive_expired_scoped(void*    pool,
     char today[16];
     mf_ai_mem_local_today_str(today);
     size_t capped_rows = (max_rows == 0 || max_rows > 60) ? 60 : max_rows;
-    char   lim_s[16];
-    snprintf(lim_s, sizeof(lim_s), "%zu", capped_rows);
 
     csilk_json_t* rows = NULL;
     if (user_id > 0) {
         char uid_s[32];
         mf_ai_mem_fmt_i64(user_id, uid_s);
-        rows = csilk_db_query_param_json(
-            (csilk_db_pool_t*)pool,
+        rows = csilk_db_query_param_json_typed(
+            pool,
             "SELECT id, user_id FROM ai_user_memories "
             "WHERE user_id = ? AND status = 'active' AND expires_at IS NOT NULL "
             "AND expires_at != '' AND expires_at < ? LIMIT ?",
-            (const char*[]){uid_s, today, lim_s, NULL});
+            (const csilk_db_param_t[]){db_param_text(uid_s),
+                                       db_param_text(today),
+                                       db_param_i64((int64_t)(capped_rows)),
+                                       csilk_db_params_end()});
     } else {
-        rows = csilk_db_query_param_json(
-            (csilk_db_pool_t*)pool,
+        rows = csilk_db_query_param_json_typed(
+            pool,
             "SELECT id, user_id FROM ai_user_memories "
             "WHERE status = 'active' AND expires_at IS NOT NULL AND expires_at != '' "
             "AND expires_at < ? LIMIT ?",
-            (const char*[]){today, lim_s, NULL});
+            (const csilk_db_param_t[]){
+                db_param_text(today), db_param_i64((int64_t)(capped_rows)), csilk_db_params_end()});
     }
     if (!rows || !csilk_json_is_array(rows)) {
         if (rows) {
@@ -245,8 +256,7 @@ archive_expired_scoped(void*    pool,
                   " AND status = 'active' AND expires_at IS NOT NULL AND expires_at != '' "
                   "AND expires_at < ?");
     mf_sql_bind_str(&qb, today);
-    if (!mf_sql_ok(&qb) ||
-        csilk_db_exec_param((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb)) != 0) {
+    if (!mf_sql_ok(&qb) || csilk_db_exec_param(pool, mf_sql_str(&qb), mf_sql_params(&qb)) != 0) {
         return -1;
     }
     if (out_cnt) {
@@ -256,15 +266,18 @@ archive_expired_scoped(void*    pool,
 }
 
 int
-mf_ai_memory_repo_archive_expired(
-    void* pool, int64_t* out_user_ids, int64_t* out_mem_ids, size_t max_rows, size_t* out_cnt)
+mf_ai_memory_repo_archive_expired(csilk_db_pool_t* pool,
+                                  int64_t*         out_user_ids,
+                                  int64_t*         out_mem_ids,
+                                  size_t           max_rows,
+                                  size_t*          out_cnt)
 {
     return archive_expired_scoped(pool, 0, out_user_ids, out_mem_ids, max_rows, out_cnt);
 }
 
 int
 mf_ai_memory_repo_archive_expired_for_user(
-    void* pool, int64_t user_id, int64_t* out_mem_ids, size_t max_rows, size_t* out_cnt)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t* out_mem_ids, size_t max_rows, size_t* out_cnt)
 {
     if (user_id <= 0) {
         if (out_cnt) {
@@ -276,12 +289,12 @@ mf_ai_memory_repo_archive_expired_for_user(
 }
 
 int
-mf_ai_memory_repo_status_counts(void*    pool,
-                                int64_t  user_id,
-                                int64_t  ledger_id,
-                                int64_t* out_active,
-                                int64_t* out_candidate,
-                                int64_t* out_archived)
+mf_ai_memory_repo_status_counts(csilk_db_pool_t* pool,
+                                int64_t          user_id,
+                                int64_t          ledger_id,
+                                int64_t*         out_active,
+                                int64_t*         out_candidate,
+                                int64_t*         out_archived)
 {
     if (out_active) {
         *out_active = 0;
@@ -316,8 +329,7 @@ mf_ai_memory_repo_status_counts(void*    pool,
         return -1;
     }
 
-    csilk_json_t* rows =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    csilk_json_t* rows = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!rows) {
         return -1;
     }
@@ -338,14 +350,14 @@ mf_ai_memory_repo_status_counts(void*    pool,
 }
 
 int
-mf_ai_memory_repo_update_link_stale(void*       pool,
-                                    int64_t     user_id,
-                                    int64_t     id,
-                                    bool        update_link,
-                                    const char* entity_type,
-                                    int64_t     entity_id,
-                                    bool        update_stale,
-                                    const char* stale_reason)
+mf_ai_memory_repo_update_link_stale(csilk_db_pool_t* pool,
+                                    int64_t          user_id,
+                                    int64_t          id,
+                                    bool             update_link,
+                                    const char*      entity_type,
+                                    int64_t          entity_id,
+                                    bool             update_stale,
+                                    const char*      stale_reason)
 {
     if (!pool || user_id <= 0 || id <= 0) {
         return -1;
@@ -385,12 +397,15 @@ mf_ai_memory_repo_update_link_stale(void*       pool,
     if (!mf_sql_ok(&qb)) {
         return -1;
     }
-    return csilk_db_exec_param((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_exec_param(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 int
-mf_ai_memory_repo_archive_with_meta(
-    void* pool, int64_t user_id, int64_t id, const char* archive_reason, int64_t merged_into_id)
+mf_ai_memory_repo_archive_with_meta(csilk_db_pool_t* pool,
+                                    int64_t          user_id,
+                                    int64_t          id,
+                                    const char*      archive_reason,
+                                    int64_t          merged_into_id)
 {
     if (!pool || user_id <= 0 || id <= 0) {
         return -1;
@@ -400,7 +415,7 @@ mf_ai_memory_repo_archive_with_meta(
     mf_ai_mem_fmt_i64(merged_into_id > 0 ? merged_into_id : 0, target_s);
     mf_ai_mem_fmt_i64(user_id, uid_s);
     return csilk_db_exec_param(
-        (csilk_db_pool_t*)pool,
+        pool,
         "UPDATE ai_user_memories SET status = 'archived', "
         "archive_reason = ?, merged_into_id = ?, "
         "updated_at = CURRENT_TIMESTAMP "
@@ -409,7 +424,7 @@ mf_ai_memory_repo_archive_with_meta(
 }
 
 int
-mf_ai_memory_repo_clear_archive_meta(void* pool, int64_t user_id, int64_t id)
+mf_ai_memory_repo_clear_archive_meta(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {
     if (!pool || user_id <= 0 || id <= 0) {
         return -1;
@@ -418,14 +433,14 @@ mf_ai_memory_repo_clear_archive_meta(void* pool, int64_t user_id, int64_t id)
     mf_ai_mem_fmt_i64(id, mid_s);
     mf_ai_mem_fmt_i64(user_id, uid_s);
     return csilk_db_exec_param(
-        (csilk_db_pool_t*)pool,
+        pool,
         "UPDATE ai_user_memories SET archive_reason = '', merged_into_id = 0 "
         "WHERE id = ? AND user_id = ?",
         (const char*[]){mid_s, uid_s, NULL});
 }
 
 int
-mf_ai_memory_repo_add_hits(void* pool, int64_t user_id, int64_t id, int64_t delta_hits)
+mf_ai_memory_repo_add_hits(csilk_db_pool_t* pool, int64_t user_id, int64_t id, int64_t delta_hits)
 {
     if (!pool || user_id <= 0 || id <= 0) {
         return -1;
@@ -437,14 +452,16 @@ mf_ai_memory_repo_add_hits(void* pool, int64_t user_id, int64_t id, int64_t delt
     mf_ai_mem_fmt_i64(delta_hits, delta_s);
     mf_ai_mem_fmt_i64(id, mid_s);
     mf_ai_mem_fmt_i64(user_id, uid_s);
-    return csilk_db_exec_param((csilk_db_pool_t*)pool,
+    return csilk_db_exec_param(pool,
                                "UPDATE ai_user_memories SET hit_count = hit_count + ? "
                                "WHERE id = ? AND user_id = ?",
                                (const char*[]){delta_s, mid_s, uid_s, NULL});
 }
 
 csilk_json_t*
-mf_ai_memory_repo_list_consolidation_users_after(void* pool, int64_t after_user_id, int limit)
+mf_ai_memory_repo_list_consolidation_users_after(csilk_db_pool_t* pool,
+                                                 int64_t          after_user_id,
+                                                 int              limit)
 {
     if (!pool) {
         return NULL;
@@ -452,18 +469,19 @@ mf_ai_memory_repo_list_consolidation_users_after(void* pool, int64_t after_user_
     if (limit <= 0 || limit > 64) {
         limit = 32;
     }
-    char uid_s[32], lim_s[16];
+    char uid_s[32];
     mf_ai_mem_fmt_i64(after_user_id > 0 ? after_user_id : 0, uid_s);
-    snprintf(lim_s, sizeof(lim_s), "%d", limit);
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool,
-                                     "SELECT DISTINCT user_id FROM ai_user_memories "
-                                     "WHERE status IN ('active', 'candidate') AND user_id > ? "
-                                     "ORDER BY user_id ASC LIMIT ?",
-                                     (const char*[]){uid_s, lim_s, NULL});
+    return csilk_db_query_param_json_typed(
+        pool,
+        "SELECT DISTINCT user_id FROM ai_user_memories "
+        "WHERE status IN ('active', 'candidate') AND user_id > ? "
+        "ORDER BY user_id ASC LIMIT ?",
+        (const csilk_db_param_t[]){
+            db_param_text(uid_s), db_param_i64(limit), csilk_db_params_end()});
 }
 
 csilk_json_t*
-mf_ai_memory_repo_list_consolidation_users(void* pool, int limit)
+mf_ai_memory_repo_list_consolidation_users(csilk_db_pool_t* pool, int limit)
 {
     return mf_ai_memory_repo_list_consolidation_users_after(pool, 0, limit);
 }

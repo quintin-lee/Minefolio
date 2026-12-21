@@ -25,7 +25,7 @@ fmt_i64(int64_t val, char out[static 32])
 }
 
 int
-mf_insight_repo_purge_expired_dismissals(void*       pool,
+mf_insight_repo_purge_expired_dismissals(csilk_db_pool_t*       pool,
                                          int64_t     user_id,
                                          int64_t     ledger_id,
                                          const char* today_str)
@@ -37,14 +37,14 @@ mf_insight_repo_purge_expired_dismissals(void*       pool,
     fmt_i64(user_id, uid_s);
     fmt_i64(ledger_id, lid_s);
     return csilk_db_exec_param(
-        (csilk_db_pool_t*)pool,
+        pool,
         "DELETE FROM ai_insight_dismissals "
         "WHERE user_id = ? AND ledger_id = ? AND snooze_until < ? AND snooze_until != '9999-12-31'",
         (const char*[]){uid_s, lid_s, today_str, NULL});
 }
 
 int
-mf_insight_repo_is_dismissed(void*       pool,
+mf_insight_repo_is_dismissed(csilk_db_pool_t*       pool,
                              int64_t     user_id,
                              int64_t     ledger_id,
                              const char* fingerprint,
@@ -59,7 +59,7 @@ mf_insight_repo_is_dismissed(void*       pool,
     fmt_i64(user_id, uid_s);
     fmt_i64(ledger_id, lid_s);
     csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "SELECT 1 AS hit FROM ai_insight_dismissals "
         "WHERE user_id = ? AND ledger_id = ? AND fingerprint = ? AND snooze_until >= ? LIMIT 1",
         (const char*[]){uid_s, lid_s, fingerprint, today_str, NULL});
@@ -74,7 +74,7 @@ mf_insight_repo_is_dismissed(void*       pool,
 }
 
 int
-mf_insight_repo_upsert_dismissal(void*       pool,
+mf_insight_repo_upsert_dismissal(csilk_db_pool_t*       pool,
                                  int64_t     user_id,
                                  int64_t     ledger_id,
                                  const char* fingerprint,
@@ -87,7 +87,7 @@ mf_insight_repo_upsert_dismissal(void*       pool,
     fmt_i64(user_id, uid_s);
     fmt_i64(ledger_id, lid_s);
     return csilk_db_exec_param(
-        (csilk_db_pool_t*)pool,
+        pool,
         "INSERT INTO ai_insight_dismissals (user_id, ledger_id, fingerprint, snooze_until) "
         "VALUES (?, ?, ?, ?) "
         "ON CONFLICT(user_id, ledger_id, fingerprint) DO UPDATE SET "
@@ -96,7 +96,7 @@ mf_insight_repo_upsert_dismissal(void*       pool,
 }
 
 int
-mf_insight_repo_delete_dismissals(void*       pool,
+mf_insight_repo_delete_dismissals(csilk_db_pool_t*       pool,
                                   int64_t     user_id,
                                   int64_t     ledger_id,
                                   const char* fingerprint,
@@ -105,7 +105,7 @@ mf_insight_repo_delete_dismissals(void*       pool,
     if (!pool || user_id <= 0) {
         return -1;
     }
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db = pool;
     char             uid_s[32], lid_s[32];
     fmt_i64(user_id, uid_s);
     fmt_i64(ledger_id, lid_s);
@@ -158,7 +158,7 @@ mf_insight_repo_delete_dismissals(void*       pool,
 }
 
 int
-mf_insight_repo_get_push_pref(void*                   pool,
+mf_insight_repo_get_push_pref(csilk_db_pool_t*                   pool,
                               int64_t                 user_id,
                               int64_t                 ledger_id,
                               mf_insight_push_pref_t* out_pref)
@@ -177,7 +177,7 @@ mf_insight_repo_get_push_pref(void*                   pool,
     fmt_i64(ledger_id, lid_s);
 
     csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "SELECT enabled, min_severity, last_push_date, last_fingerprints_hash "
         "FROM ai_insight_push_prefs WHERE user_id = ? AND ledger_id = ?",
         (const char*[]){uid_s, lid_s, NULL});
@@ -203,7 +203,7 @@ mf_insight_repo_get_push_pref(void*                   pool,
 }
 
 int
-mf_insight_repo_upsert_push_pref(void*                 pool,
+mf_insight_repo_upsert_push_pref(csilk_db_pool_t*                 pool,
                                  int64_t               user_id,
                                  int64_t               ledger_id,
                                  bool                  enabled,
@@ -218,7 +218,7 @@ mf_insight_repo_upsert_push_pref(void*                 pool,
     const char* en_str = enabled ? "1" : "0";
     const char* sev_str = (min_severity == MF_INSIGHT_SEV_CRITICAL) ? "critical" : "warning";
     return csilk_db_exec_param(
-        (csilk_db_pool_t*)pool,
+        pool,
         "INSERT INTO ai_insight_push_prefs (user_id, ledger_id, enabled, min_severity) "
         "VALUES (?, ?, ?, ?) "
         "ON CONFLICT(user_id, ledger_id) DO UPDATE SET "
@@ -228,7 +228,7 @@ mf_insight_repo_upsert_push_pref(void*                 pool,
 }
 
 int
-mf_insight_repo_list_enabled_push_prefs(void*                    pool,
+mf_insight_repo_list_enabled_push_prefs(csilk_db_pool_t*                    pool,
                                         mf_insight_push_pref_t** out_list,
                                         size_t*                  out_count)
 {
@@ -238,7 +238,7 @@ mf_insight_repo_list_enabled_push_prefs(void*                    pool,
     *out_list = NULL;
     *out_count = 0;
     csilk_json_t* rows = csilk_db_query_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "SELECT user_id, ledger_id, enabled, min_severity, last_push_date, last_fingerprints_hash "
         "FROM ai_insight_push_prefs WHERE enabled = 1");
     if (!rows) {
@@ -275,7 +275,7 @@ mf_insight_repo_list_enabled_push_prefs(void*                    pool,
 }
 
 int
-mf_insight_repo_mark_pushed(void*       pool,
+mf_insight_repo_mark_pushed(csilk_db_pool_t*       pool,
                             int64_t     user_id,
                             int64_t     ledger_id,
                             const char* push_date,
@@ -288,14 +288,14 @@ mf_insight_repo_mark_pushed(void*       pool,
     fmt_i64(user_id, uid_s);
     fmt_i64(ledger_id, lid_s);
     return csilk_db_exec_param(
-        (csilk_db_pool_t*)pool,
+        pool,
         "UPDATE ai_insight_push_prefs SET last_push_date = ?, last_fingerprints_hash = ?, "
         "updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND ledger_id = ?",
         (const char*[]){push_date, fp_hash, uid_s, lid_s, NULL});
 }
 
 int
-mf_insight_repo_budget_stats(void*                         pool,
+mf_insight_repo_budget_stats(csilk_db_pool_t*                         pool,
                              int64_t                       user_id,
                              int64_t                       ledger_id,
                              const char*                   cur_month_prefix,
@@ -316,7 +316,7 @@ mf_insight_repo_budget_stats(void*                         pool,
     if (out_cats) *out_cats = NULL;
     if (out_cat_count) *out_cat_count = 0;
 
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db = pool;
     char             uid_s[32], lid_s[32], like_pat[32];
     fmt_i64(user_id, uid_s);
     fmt_i64(ledger_id, lid_s);
@@ -419,7 +419,7 @@ mf_insight_repo_budget_stats(void*                         pool,
 }
 
 int
-mf_insight_repo_recent_expenses(void*                      pool,
+mf_insight_repo_recent_expenses(csilk_db_pool_t*                      pool,
                                 int64_t                    user_id,
                                 int64_t                    ledger_id,
                                 const char*                date_7d_ago,
@@ -438,7 +438,7 @@ mf_insight_repo_recent_expenses(void*                      pool,
     fmt_i64(ledger_id, lid_s);
 
     csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "WITH cat_stats AS ("
         "  SELECT de.category_id, AVG(de.amount) AS avg_amt, COUNT(*) AS cnt "
         "  FROM daily_expenses de LEFT JOIN assets a ON a.id = de.asset_id "
@@ -491,7 +491,7 @@ mf_insight_repo_recent_expenses(void*                      pool,
 }
 
 int
-mf_insight_repo_investment_holdings(void*                      pool,
+mf_insight_repo_investment_holdings(csilk_db_pool_t*                      pool,
                                     int64_t                    user_id,
                                     int64_t                    ledger_id,
                                     mf_insight_holding_row_t** out_rows,
@@ -508,7 +508,7 @@ mf_insight_repo_investment_holdings(void*                      pool,
     fmt_i64(ledger_id, lid_s);
 
     csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "SELECT a.id AS asset_id, a.name, COALESCE(a.currency, 'CNY') AS currency, "
         "a.current_value, a.cost_basis, COALESCE(er.rate, 1.0) AS fx_to_cny "
         "FROM assets a "
@@ -549,7 +549,7 @@ mf_insight_repo_investment_holdings(void*                      pool,
 }
 
 int
-mf_insight_repo_upcoming_schedules(void*                       pool,
+mf_insight_repo_upcoming_schedules(csilk_db_pool_t*                       pool,
                                    int64_t                     user_id,
                                    int64_t                     ledger_id,
                                    mf_insight_cashflow_row_t** out_schedules,
@@ -565,7 +565,7 @@ mf_insight_repo_upcoming_schedules(void*                       pool,
     if (out_pending_dca_count) *out_pending_dca_count = 0;
     if (out_pending_dca_amount) *out_pending_dca_amount = 0.0;
 
-    csilk_db_pool_t* db = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db = pool;
     char             uid_s[32], lid_s[32];
     fmt_i64(user_id, uid_s);
     fmt_i64(ledger_id, lid_s);
@@ -637,7 +637,7 @@ mf_insight_repo_upcoming_schedules(void*                       pool,
 }
 
 int
-mf_insight_repo_monthly_hygiene(void*                       pool,
+mf_insight_repo_monthly_hygiene(csilk_db_pool_t*                       pool,
                                 int64_t                     user_id,
                                 int64_t                     ledger_id,
                                 const char*                 month_prefix,
@@ -653,7 +653,7 @@ mf_insight_repo_monthly_hygiene(void*                       pool,
     snprintf(like_pat, sizeof(like_pat), "%s%%", month_prefix);
 
     csilk_json_t* rows = csilk_db_query_param_json(
-        (csilk_db_pool_t*)pool,
+        pool,
         "SELECT COUNT(*) AS total_cnt, "
         "COALESCE(SUM(CASE WHEN NOT EXISTS (SELECT 1 FROM expense_tags et WHERE et.expense_id = de.id) "
         "  THEN 1 ELSE 0 END), 0) AS untagged_cnt, "

@@ -31,15 +31,15 @@ append_cashflow_scope_visible(mf_sql_clause_t* cl,
 }
 
 static csilk_json_t*
-query_cashflow_schedules_ext(void*    pool,
-                             int64_t  user_id,
-                             int64_t  ledger_id,
-                             int64_t  id,
-                             bool     only_active,
-                             bool     paged,
-                             int64_t  page,
-                             int64_t  page_size,
-                             int64_t* out_total)
+query_cashflow_schedules_ext(csilk_db_pool_t* pool,
+                             int64_t          user_id,
+                             int64_t          ledger_id,
+                             int64_t          id,
+                             bool             only_active,
+                             bool             paged,
+                             int64_t          page,
+                             int64_t          page_size,
+                             int64_t*         out_total)
 {
     if (paged) {
         if (page < 1) {
@@ -83,8 +83,8 @@ query_cashflow_schedules_ext(void*    pool,
         if (!mf_sql_ok(&cnt_qb)) {
             return NULL;
         }
-        csilk_json_t* c_rows = csilk_db_query_param_json(
-            (csilk_db_pool_t*)pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
+        csilk_json_t* c_rows =
+            csilk_db_query_param_json(pool, mf_sql_str(&cnt_qb), mf_sql_params(&cnt_qb));
         *out_total = (c_rows && csilk_json_array_size(c_rows) > 0)
                          ? db_get_int(csilk_json_array_get(c_rows, 0), "cnt")
                          : 0;
@@ -119,12 +119,12 @@ query_cashflow_schedules_ext(void*    pool,
         return NULL;
     }
 
-    return csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    return csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
 }
 
 static csilk_json_t*
 query_cashflow_schedules(
-    void* pool, int64_t user_id, int64_t ledger_id, int64_t id, bool only_active)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t id, bool only_active)
 {
     return query_cashflow_schedules_ext(
         pool, user_id, ledger_id, id, only_active, false, 1, 500, NULL);
@@ -210,7 +210,7 @@ convert_schedule_list(csilk_json_t*            json,
 }
 
 int
-mf_cashflow_repo_list(void*                    pool,
+mf_cashflow_repo_list(csilk_db_pool_t*         pool,
                       int64_t                  user_id,
                       int64_t                  ledger_id,
                       mf_cashflow_schedule_t** out_list,
@@ -238,7 +238,7 @@ mf_cashflow_repo_free_list(mf_cashflow_schedule_t* list, size_t count)
 }
 
 int
-mf_cashflow_repo_get(void*                   pool,
+mf_cashflow_repo_get(csilk_db_pool_t*        pool,
                      int64_t                 user_id,
                      int64_t                 ledger_id,
                      int64_t                 id,
@@ -261,37 +261,33 @@ mf_cashflow_repo_get(void*                   pool,
 }
 
 int
-mf_cashflow_repo_create(void* pool, const mf_cashflow_schedule_t* s, int64_t* out_id)
+mf_cashflow_repo_create(csilk_db_pool_t* pool, const mf_cashflow_schedule_t* s, int64_t* out_id)
 {
     if (!pool || !s) {
         return -1;
     }
-    char uid[32], lid[32], said[32], taid[32], eamt[64];
-    snprintf(uid, sizeof(uid), "%lld", (long long)s->user_id);
+    char lid[32], eamt[64];
     if (s->ledger_id > 0) {
         snprintf(lid, sizeof(lid), "%lld", (long long)s->ledger_id);
     } else {
         lid[0] = '\0';
     }
-    snprintf(said, sizeof(said), "%lld", (long long)s->source_asset_id);
-    snprintf(taid, sizeof(taid), "%lld", (long long)s->target_asset_id);
     money_to_string(s->expected_amount, eamt, sizeof(eamt));
-    const char*   params[] = {uid,
-                              lid,
-                              taid,
-                              said,
-                              taid,
-                            s->name[0] ? s->name : "",
-                            s->flow_type[0] ? s->flow_type : "dividend",
-                            s->frequency[0] ? s->frequency : "monthly",
-                            s->start_date[0] ? s->start_date : "",
-                            s->end_date[0] ? s->end_date : "",
-                              eamt,
-                            s->note[0] ? s->note : "",
-                              NULL};
-    csilk_json_t* res =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, SQL_SCHEDULE_CREATE, params);
-    int64_t id = -1;
+    const csilk_db_param_t params[] = {db_param_i64(s->user_id),
+                                       db_param_text(lid),
+                                       db_param_i64(s->target_asset_id),
+                                       db_param_i64(s->source_asset_id),
+                                       db_param_i64(s->target_asset_id),
+                                       db_param_text(s->name[0] ? s->name : ""),
+                                       db_param_text(s->flow_type[0] ? s->flow_type : "dividend"),
+                                       db_param_text(s->frequency[0] ? s->frequency : "monthly"),
+                                       db_param_text(s->start_date[0] ? s->start_date : ""),
+                                       db_param_text(s->end_date[0] ? s->end_date : ""),
+                                       db_param_text(eamt),
+                                       db_param_text(s->note[0] ? s->note : ""),
+                                       csilk_db_params_end()};
+    csilk_json_t*          res = csilk_db_query_param_json_typed(pool, SQL_SCHEDULE_CREATE, params);
+    int64_t                id = -1;
     if (res && csilk_json_array_size(res) > 0) {
         id = db_get_int(csilk_json_array_get(res, 0), "id");
     }
@@ -308,7 +304,7 @@ mf_cashflow_repo_create(void* pool, const mf_cashflow_schedule_t* s, int64_t* ou
 }
 
 int
-mf_cashflow_repo_update(void* pool, const mf_cashflow_schedule_t* s)
+mf_cashflow_repo_update(csilk_db_pool_t* pool, const mf_cashflow_schedule_t* s)
 {
     if (!pool || !s || s->id <= 0) {
         return -1;
@@ -365,9 +361,8 @@ mf_cashflow_repo_update(void* pool, const mf_cashflow_schedule_t* s)
         return -1;
     }
 
-    csilk_json_t* res =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
-    int ok = res && csilk_json_array_size(res) > 0;
+    csilk_json_t* res = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    int           ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
     }
@@ -375,7 +370,7 @@ mf_cashflow_repo_update(void* pool, const mf_cashflow_schedule_t* s)
 }
 
 int
-mf_cashflow_repo_delete(void* pool, int64_t user_id, int64_t ledger_id, int64_t id)
+mf_cashflow_repo_delete(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t id)
 {
     if (!pool || id <= 0) {
         return -1;
@@ -405,9 +400,8 @@ mf_cashflow_repo_delete(void* pool, int64_t user_id, int64_t ledger_id, int64_t 
         return -1;
     }
 
-    csilk_json_t* res =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
-    int ok = res && csilk_json_array_size(res) > 0;
+    csilk_json_t* res = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    int           ok = res && csilk_json_array_size(res) > 0;
     if (res) {
         csilk_json_free(res);
     }
@@ -415,7 +409,7 @@ mf_cashflow_repo_delete(void* pool, int64_t user_id, int64_t ledger_id, int64_t 
 }
 
 int
-mf_cashflow_repo_list_active(void*                    pool,
+mf_cashflow_repo_list_active(csilk_db_pool_t*         pool,
                              int64_t                  user_id,
                              int64_t                  ledger_id,
                              mf_cashflow_schedule_t** out_list,
@@ -434,7 +428,7 @@ mf_cashflow_repo_list_active(void*                    pool,
 }
 
 int
-mf_cashflow_repo_get_actual_events(void*                 pool,
+mf_cashflow_repo_get_actual_events(csilk_db_pool_t*      pool,
                                    int64_t               user_id,
                                    int64_t               ledger_id,
                                    const char*           year_month,
@@ -480,8 +474,7 @@ mf_cashflow_repo_get_actual_events(void*                 pool,
         return -1;
     }
 
-    csilk_json_t* actual_txs =
-        csilk_db_query_param_json((csilk_db_pool_t*)pool, mf_sql_str(&qb), mf_sql_params(&qb));
+    csilk_json_t* actual_txs = csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
     if (!actual_txs) {
         return 0;
     }
@@ -531,12 +524,12 @@ mf_cashflow_repo_free_events(mf_cashflow_event_t* events, size_t count)
 }
 
 csilk_json_t*
-cashflow_repo_list_detailed_paged(void*    pool,
-                                  int64_t  user_id,
-                                  int64_t  ledger_id,
-                                  int64_t  page,
-                                  int64_t  page_size,
-                                  int64_t* out_total)
+cashflow_repo_list_detailed_paged(csilk_db_pool_t* pool,
+                                  int64_t          user_id,
+                                  int64_t          ledger_id,
+                                  int64_t          page,
+                                  int64_t          page_size,
+                                  int64_t*         out_total)
 {
     if (!pool || user_id <= 0) {
         if (out_total) {
@@ -549,7 +542,7 @@ cashflow_repo_list_detailed_paged(void*    pool,
 }
 
 csilk_json_t*
-cashflow_repo_list_detailed(void* pool, int64_t user_id, int64_t ledger_id)
+cashflow_repo_list_detailed(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     if (!pool || user_id <= 0) {
         return NULL;
@@ -558,7 +551,7 @@ cashflow_repo_list_detailed(void* pool, int64_t user_id, int64_t ledger_id)
 }
 
 csilk_json_t*
-cashflow_repo_get_detailed(void* pool, int64_t user_id, int64_t ledger_id, int64_t id)
+cashflow_repo_get_detailed(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t id)
 {
     if (!pool || user_id <= 0 || id <= 0) {
         return NULL;

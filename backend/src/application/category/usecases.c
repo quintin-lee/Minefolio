@@ -10,7 +10,7 @@ static pthread_mutex_t s_category_seed_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 #define CATEGORY_SEED_CACHE_CAP 2048
 typedef struct {
-    const void* pool;
+    const csilk_db_pool_t* pool;
     int64_t     ledger_id;
 } category_seed_cache_entry_t;
 
@@ -19,7 +19,7 @@ static size_t                      s_cat_seed_cache_count = 0;
 static size_t                      s_cat_seed_cache_next = 0;
 
 static int
-cat_seed_cache_contains(const void* pool, int64_t ledger_id)
+cat_seed_cache_contains(const csilk_db_pool_t* pool, int64_t ledger_id)
 {
     if (!pool || ledger_id <= 0) {
         return 0;
@@ -33,7 +33,7 @@ cat_seed_cache_contains(const void* pool, int64_t ledger_id)
 }
 
 static void
-cat_seed_cache_add(const void* pool, int64_t ledger_id)
+cat_seed_cache_add(const csilk_db_pool_t* pool, int64_t ledger_id)
 {
     if (!pool || ledger_id <= 0 || cat_seed_cache_contains(pool, ledger_id)) {
         return;
@@ -61,7 +61,7 @@ typedef struct {
 } seed_parent_t;
 
 static void
-seed_type(void*          pool,
+seed_type(csilk_db_pool_t*          pool,
           int64_t        user_id,
           int64_t        ledger_id,
           const char*    type,
@@ -108,7 +108,7 @@ seed_type(void*          pool,
 }
 
 void
-category_usecase_seed_defaults(void* pool, int64_t user_id, int64_t ledger_id)
+category_usecase_seed_defaults(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     pthread_mutex_lock(&s_category_seed_mutex);
     int cached = (ledger_id > 0 && cat_seed_cache_contains(pool, ledger_id));
@@ -126,10 +126,10 @@ category_usecase_seed_defaults(void* pool, int64_t user_id, int64_t ledger_id)
     }
 
     db_tx_scope_t tx = {0};
-    int           tx_ok = (db_tx_scope_begin((csilk_db_pool_t*)pool, "mf_cat_seed", &tx) == 0);
+    int           tx_ok = (db_tx_scope_begin(pool, "mf_cat_seed", &tx) == 0);
     if (mf_category_repo_is_seeded(pool, user_id, ledger_id)) {
-        if (tx_ok && db_tx_scope_commit((csilk_db_pool_t*)pool, &tx) != 0) {
-            db_tx_scope_rollback((csilk_db_pool_t*)pool, &tx);
+        if (tx_ok && db_tx_scope_commit(pool, &tx) != 0) {
+            db_tx_scope_rollback(pool, &tx);
             return;
         }
         if (ledger_id > 0) {
@@ -272,8 +272,8 @@ category_usecase_seed_defaults(void* pool, int64_t user_id, int64_t ledger_id)
               asset_overrides);
 
     mf_category_repo_mark_seeded(pool, user_id, ledger_id);
-    if (tx_ok && db_tx_scope_commit((csilk_db_pool_t*)pool, &tx) != 0) {
-        db_tx_scope_rollback((csilk_db_pool_t*)pool, &tx);
+    if (tx_ok && db_tx_scope_commit(pool, &tx) != 0) {
+        db_tx_scope_rollback(pool, &tx);
         return;
     }
     if (ledger_id > 0) {
@@ -284,7 +284,7 @@ category_usecase_seed_defaults(void* pool, int64_t user_id, int64_t ledger_id)
 }
 
 int
-category_usecase_list_entities(void*           pool,
+category_usecase_list_entities(csilk_db_pool_t*           pool,
                                int64_t         user_id,
                                int64_t         ledger_id,
                                const char*     type,
@@ -302,7 +302,7 @@ category_usecase_free_list(mf_category_t* list, size_t count)
 
 int
 category_usecase_list(
-    void* pool, int64_t user_id, int64_t ledger_id, const char* type, csilk_json_t** out_list)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, const char* type, csilk_json_t** out_list)
 {
     mf_category_t* cats = NULL;
     size_t         count = 0;
@@ -337,7 +337,7 @@ category_usecase_list(
 
 int
 category_usecase_children(
-    void* pool, int64_t user_id, int64_t ledger_id, int64_t parent_id, csilk_json_t** out_list)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t parent_id, csilk_json_t** out_list)
 {
     mf_category_t* cats = NULL;
     size_t         count = 0;
@@ -371,7 +371,7 @@ category_usecase_children(
 }
 
 int
-category_usecase_create(void*                        pool,
+category_usecase_create(csilk_db_pool_t*                        pool,
                         const create_category_cmd_t* cmd,
                         int64_t*                     out_id,
                         category_usecase_result_t*   out_res)
@@ -398,7 +398,7 @@ category_usecase_create(void*                        pool,
     }
     if (idem_key) {
         int64_t existing_id = mf_db_find_id_by_idempotency_key(
-            (csilk_db_pool_t*)pool, MF_IDEM_TABLE_CATEGORIES, cmd->user_id, idem_key);
+            pool, MF_IDEM_TABLE_CATEGORIES, cmd->user_id, idem_key);
         if (existing_id > 0) {
             if (out_id) {
                 *out_id = existing_id;
@@ -433,7 +433,7 @@ category_usecase_create(void*                        pool,
     int rc = mf_category_repo_create_key(pool, cmd->user_id, cmd->ledger_id, &cat, idem_key, out_id);
     if (rc != 0 && idem_key) {
         int64_t existing_id = mf_db_find_id_by_idempotency_key(
-            (csilk_db_pool_t*)pool, MF_IDEM_TABLE_CATEGORIES, cmd->user_id, idem_key);
+            pool, MF_IDEM_TABLE_CATEGORIES, cmd->user_id, idem_key);
         if (existing_id > 0) {
             if (out_id) {
                 *out_id = existing_id;
@@ -447,7 +447,7 @@ category_usecase_create(void*                        pool,
 }
 
 int
-category_usecase_update(void*                        pool,
+category_usecase_update(csilk_db_pool_t*                        pool,
                         const update_category_cmd_t* cmd,
                         category_usecase_result_t*   out_res)
 {
@@ -492,7 +492,7 @@ category_usecase_update(void*                        pool,
 }
 
 int
-category_usecase_delete(void*                        pool,
+category_usecase_delete(csilk_db_pool_t*                        pool,
                         const delete_category_cmd_t* cmd,
                         category_usecase_result_t*   out_res)
 {

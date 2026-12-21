@@ -148,18 +148,13 @@ export_query_transactions_rows(csilk_db_pool_t* pool, int64_t user_id, int64_t l
     if (!pool || user_id <= 0 || ledger_id <= 0) {
         return NULL;
     }
-    char uid_str[32], lid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-
-    const char* sql =
-        "SELECT t.transaction_date, t.transaction_type, t.source_type, "
-        "CAST(t.amount AS TEXT) AS amount, "
-        "CAST(t.price_per_unit AS TEXT) AS price_per_unit, "
-        "CAST(t.quantity AS TEXT) AS quantity, "
-        "CAST(t.fee AS TEXT) AS fee, "
-        "t.currency, t.note, "
-        "a.name as asset_name, la.name as linked_asset_name, c.name as category_name "
+    const char* sql = "SELECT t.transaction_date, t.transaction_type, t.source_type, "
+                      "CAST(t.amount AS TEXT) AS amount, "
+                      "CAST(t.price_per_unit AS TEXT) AS price_per_unit, "
+                      "CAST(t.quantity AS TEXT) AS quantity, "
+                      "CAST(t.fee AS TEXT) AS fee, "
+                      "t.currency, t.note, "
+                      "a.name as asset_name, la.name as linked_asset_name, c.name as category_name "
                       "FROM transactions t "
                       "LEFT JOIN assets a ON t.asset_id=a.id "
                       "LEFT JOIN assets la ON t.linked_asset_id=la.id "
@@ -171,9 +166,16 @@ export_query_transactions_rows(csilk_db_pool_t* pool, int64_t user_id, int64_t l
                                         "AND " MF_RBAC_ASSET_UNMASKED_SQL(
                                             "la") " "
                                                   "ORDER BY t.transaction_date DESC, t.id DESC";
-    const char* params[] = {
-        lid_str, uid_str, uid_str, uid_str, uid_str, uid_str, uid_str, uid_str, NULL};
-    return csilk_db_query_param_json(pool, sql, params);
+    const csilk_db_param_t params[] = {db_param_i64(ledger_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       csilk_db_params_end()};
+    return csilk_db_query_param_json_typed(pool, sql, params);
 }
 
 csilk_json_t*
@@ -182,14 +184,9 @@ export_query_daily_expenses_rows(csilk_db_pool_t* pool, int64_t user_id, int64_t
     if (!pool || user_id <= 0 || ledger_id <= 0) {
         return NULL;
     }
-    char uid_str[32], lid_str[32];
-    snprintf(uid_str, sizeof(uid_str), "%lld", (long long)user_id);
-    snprintf(lid_str, sizeof(lid_str), "%lld", (long long)ledger_id);
-
-    const char* sql =
-        "SELECT de.expense_date, de.expense_type, "
-        "CAST(de.amount AS TEXT) AS amount, de.currency, de.note, "
-        "a.name as asset_name, c.name as category_name "
+    const char* sql = "SELECT de.expense_date, de.expense_type, "
+                      "CAST(de.amount AS TEXT) AS amount, de.currency, de.note, "
+                      "a.name as asset_name, c.name as category_name "
                       "FROM daily_expenses de "
                       "LEFT JOIN assets a ON de.asset_id=a.id "
                       "LEFT JOIN categories c ON de.category_id=c.id "
@@ -198,8 +195,14 @@ export_query_daily_expenses_rows(csilk_db_pool_t* pool, int64_t user_id, int64_t
                                 "AND " MF_RBAC_ASSET_UNMASKED_SQL(
                                     "a") " "
                                          "ORDER BY de.expense_date DESC, de.id DESC";
-    const char* params[] = {lid_str, uid_str, uid_str, uid_str, uid_str, uid_str, NULL};
-    return csilk_db_query_param_json(pool, sql, params);
+    const csilk_db_param_t params[] = {db_param_i64(ledger_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       db_param_i64(user_id),
+                                       csilk_db_params_end()};
+    return csilk_db_query_param_json_typed(pool, sql, params);
 }
 
 void

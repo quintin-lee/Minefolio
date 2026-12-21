@@ -226,7 +226,7 @@ test_domain_rules(void)
 }
 
 static int
-mock_async_ok_fn(void*   pool,
+mock_async_ok_fn(csilk_db_pool_t*   pool,
                  int64_t task_id,
                  int64_t user_id,
                  int64_t ledger_id,

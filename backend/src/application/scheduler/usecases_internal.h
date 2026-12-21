@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 #include <stdatomic.h>
 
@@ -15,7 +16,7 @@ get_today_start_str(char* buf, size_t len)
 }
 
 int
-scheduler_engine_enqueue_hook(void* pool, const scheduler_push_enqueue_args_t* args)
+scheduler_engine_enqueue_hook(csilk_db_pool_t* pool, const scheduler_push_enqueue_args_t* args)
 {
     int64_t push_id = 0;
     return im_push_usecase_enqueue(pool,
@@ -31,7 +32,7 @@ scheduler_engine_enqueue_hook(void* pool, const scheduler_push_enqueue_args_t* a
 }
 
 int
-scheduler_usecase_prune_old_logs(void* pool)
+scheduler_usecase_prune_old_logs(csilk_db_pool_t* pool)
 {
     if (!pool) {
         return -1;
@@ -49,7 +50,7 @@ scheduler_usecase_prune_old_logs(void* pool)
 }
 
 int
-scheduler_engine_expire_stale_hook(void* pool)
+scheduler_engine_expire_stale_hook(csilk_db_pool_t* pool)
 {
     (void)sync_usecase_prune_tombstones(pool);
     (void)scheduler_usecase_prune_old_logs(pool);
@@ -57,14 +58,14 @@ scheduler_engine_expire_stale_hook(void* pool)
 }
 
 int
-scheduler_engine_seed_builtin_hook(void* pool)
+scheduler_engine_seed_builtin_hook(csilk_db_pool_t* pool)
 {
     return scheduler_usecase_seed_builtin_jobs(pool);
 }
 
 static int
 insight_digest_push_adapter(
-    void* pool, int64_t user_id, const char* title, const char* content, void* udata)
+    csilk_db_pool_t* pool, int64_t user_id, const char* title, const char* content, void* udata)
 {
     (void)udata;
     int64_t push_id = 0;
@@ -74,7 +75,7 @@ insight_digest_push_adapter(
 }
 
 int
-scheduler_engine_insight_digest_hook(void* pool)
+scheduler_engine_insight_digest_hook(csilk_db_pool_t* pool)
 {
     return insight_usecase_run_daily_digest(pool, insight_digest_push_adapter, NULL);
 }
@@ -86,7 +87,7 @@ scheduler_engine_notify_pushed_hook(void)
 }
 
 static int
-scheduler_engine_emit_notification_hook(void*       pool,
+scheduler_engine_emit_notification_hook(csilk_db_pool_t*       pool,
                                         int64_t     user_id,
                                         int64_t     ledger_id,
                                         const char* category,
@@ -113,7 +114,7 @@ scheduler_engine_emit_notification_hook(void*       pool,
 }
 
 static int
-scheduler_engine_memory_maintenance_hook(void* pool)
+scheduler_engine_memory_maintenance_hook(csilk_db_pool_t* pool)
 {
     return ai_memory_sync_maintenance(pool);
 }
@@ -142,7 +143,7 @@ get_now_str(char* buf, size_t len)
 }
 
 int
-scheduler_usecase_dashboard(void* pool, int64_t user_id, bool is_admin, csilk_json_t** out_resp)
+scheduler_usecase_dashboard(csilk_db_pool_t* pool, int64_t user_id, bool is_admin, csilk_json_t** out_resp)
 {
     if (!pool || !out_resp) {
         return -1;

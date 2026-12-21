@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 
 /**
  * @file import_rule_usecases.h
@@ -8,14 +9,14 @@
 #include "csilk/csilk.h"
 #include <stdint.h>
 
-csilk_json_t* import_rule_usecase_list(void* pool, int64_t user_id);
+csilk_json_t* import_rule_usecase_list(csilk_db_pool_t* pool, int64_t user_id);
 
 csilk_json_t* import_rule_usecase_list_paged(
-    void* pool, int64_t user_id, int64_t page, int64_t page_size, int64_t* out_total);
+    csilk_db_pool_t* pool, int64_t user_id, int64_t page, int64_t page_size, int64_t* out_total);
 
-csilk_json_t* import_rule_usecase_get(void* pool, int64_t user_id, int64_t id);
+csilk_json_t* import_rule_usecase_get(csilk_db_pool_t* pool, int64_t user_id, int64_t id);
 
-int64_t import_rule_usecase_create(void*       pool,
+int64_t import_rule_usecase_create(csilk_db_pool_t*       pool,
                                    int64_t     user_id,
                                    const char* keyword,
                                    const char* match_field,
@@ -25,7 +26,7 @@ int64_t import_rule_usecase_create(void*       pool,
                                    int         priority,
                                    int         is_active);
 
-int64_t import_rule_usecase_create_v2(void*       pool,
+int64_t import_rule_usecase_create_v2(csilk_db_pool_t*       pool,
                                       int64_t     user_id,
                                       const char* keyword,
                                       const char* match_field,
@@ -40,7 +41,7 @@ int64_t import_rule_usecase_create_v2(void*       pool,
                                       const char* amount_max,
                                       const char* rule_group);
 
-int import_rule_usecase_update(void*       pool,
+int import_rule_usecase_update(csilk_db_pool_t*       pool,
                                int64_t     user_id,
                                int64_t     id,
                                const char* keyword,
@@ -51,7 +52,7 @@ int import_rule_usecase_update(void*       pool,
                                int         priority,
                                int         is_active);
 
-int import_rule_usecase_update_v2(void*       pool,
+int import_rule_usecase_update_v2(csilk_db_pool_t*       pool,
                                   int64_t     user_id,
                                   int64_t     id,
                                   const char* keyword,
@@ -67,6 +68,6 @@ int import_rule_usecase_update_v2(void*       pool,
                                   const char* amount_max,
                                   const char* rule_group);
 
-int import_rule_usecase_delete(void* pool, int64_t user_id, int64_t id);
+int import_rule_usecase_delete(csilk_db_pool_t* pool, int64_t user_id, int64_t id);
 
-csilk_json_t* import_rule_usecase_reset_defaults(void* pool, int64_t user_id);
+csilk_json_t* import_rule_usecase_reset_defaults(csilk_db_pool_t* pool, int64_t user_id);

@@ -153,7 +153,7 @@ normalize_bucket_key(const char* dimension, const char* raw, char out[64])
 }
 
 int
-portfolio_usecase_get_rebalance(void*                                  pool,
+portfolio_usecase_get_rebalance(csilk_db_pool_t*                                  pool,
                                 const query_portfolio_rebalance_cmd_t* cmd,
                                 csilk_json_t**                         out_json,
                                 portfolio_usecase_result_t*            out_res)
@@ -345,7 +345,7 @@ portfolio_usecase_get_rebalance(void*                                  pool,
 }
 
 int
-portfolio_usecase_save_target_allocations(void*                                pool,
+portfolio_usecase_save_target_allocations(csilk_db_pool_t*                                pool,
                                           const save_target_allocations_cmd_t* cmd,
                                           csilk_json_t**                       out_json,
                                           portfolio_usecase_result_t*          out_res)

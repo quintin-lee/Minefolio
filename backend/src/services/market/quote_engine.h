@@ -1,4 +1,5 @@
 #pragma once
+#include "common/pool_fwd.h"
 #include "common/market_types.h"
 #include <stddef.h>
 #include <time.h>
@@ -53,13 +54,13 @@ int quote_engine_get_indices(const char*          category,
                              int*                 out_clock_count);
 
 /* Synchronize global market indices directly to database, skipping closed markets when already live */
-int quote_engine_sync_indices_to_db(void* pool);
+int quote_engine_sync_indices_to_db(csilk_db_pool_t* pool);
 
 /* Force-synchronize all global market indices (including closed markets' latest close) to database */
-int quote_engine_force_sync_indices_to_db(void* pool);
+int quote_engine_force_sync_indices_to_db(csilk_db_pool_t* pool);
 
 /* Ensure historical daily bars for an index symbol exist in market_index_history, backfilling if needed */
-int quote_engine_ensure_index_history(void*       pool,
+int quote_engine_ensure_index_history(csilk_db_pool_t*       pool,
                                       const char* symbol,
                                       const char* start_date,
                                       const char* end_date,

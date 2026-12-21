@@ -37,7 +37,7 @@ add_profit_fields(csilk_json_t* item)
 /* ===== Use case implementations ===== */
 
 csilk_json_t*
-dca_usecase_list_plans(void*       pool,
+dca_usecase_list_plans(csilk_db_pool_t*       pool,
                        int64_t     user_id,
                        int64_t     ledger_id,
                        int64_t     page,
@@ -59,14 +59,14 @@ dca_usecase_list_plans(void*       pool,
 }
 
 csilk_json_t*
-dca_usecase_plan_summary(void* pool, int64_t user_id, int64_t ledger_id)
+dca_usecase_plan_summary(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     return mf_dca_repo_plan_summary(pool, user_id, ledger_id);
 }
 
 csilk_json_t*
 dca_usecase_get_plan(
-    void* pool, int64_t user_id, int64_t ledger_id, int64_t id, dca_usecase_result_t* out_res)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t id, dca_usecase_result_t* out_res)
 {
     csilk_json_t* res = mf_dca_repo_plan_get(pool, user_id, ledger_id, id);
     if (!res || csilk_json_array_size(res) == 0) {
@@ -83,7 +83,7 @@ dca_usecase_get_plan(
 }
 
 static int
-dca_validate_asset_perm(void*                 pool,
+dca_validate_asset_perm(csilk_db_pool_t*                 pool,
                         int64_t               user_id,
                         int64_t               req_ledger_id,
                         int64_t               asset_id,
@@ -96,7 +96,7 @@ dca_validate_asset_perm(void*                 pool,
     if (asset_id <= 0) {
         return 0;
     }
-    csilk_db_pool_t* db_pool = (csilk_db_pool_t*)pool;
+    csilk_db_pool_t* db_pool = pool;
     if (!asset_exists(db_pool, user_id, asset_id)) {
         out_res->code = 1003;
         snprintf(out_res->message, sizeof(out_res->message), "关联资产不存在");
@@ -127,7 +127,7 @@ dca_validate_asset_perm(void*                 pool,
 }
 
 int64_t
-dca_usecase_create_plan(void* pool, const create_dca_plan_cmd_t* cmd, dca_usecase_result_t* out_res)
+dca_usecase_create_plan(csilk_db_pool_t* pool, const create_dca_plan_cmd_t* cmd, dca_usecase_result_t* out_res)
 {
     decimal_t amt_dec = decimal_zero();
     mf_parse_decimal_str(cmd->amount_str, &amt_dec);
@@ -193,7 +193,7 @@ dca_usecase_create_plan(void* pool, const create_dca_plan_cmd_t* cmd, dca_usecas
 
 static int
 dca_validate_existing_plan_write_perm(
-    void* pool, int64_t user_id, int64_t ledger_id, int64_t plan_id, dca_usecase_result_t* out_res)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t plan_id, dca_usecase_result_t* out_res)
 {
     csilk_json_t* plan_arr = mf_dca_repo_plan_get(pool, user_id, ledger_id, plan_id);
     if (!plan_arr || csilk_json_array_size(plan_arr) == 0) {
@@ -217,7 +217,7 @@ dca_validate_existing_plan_write_perm(
 }
 
 int
-dca_usecase_update_plan(void* pool, const update_dca_plan_cmd_t* cmd, dca_usecase_result_t* out_res)
+dca_usecase_update_plan(csilk_db_pool_t* pool, const update_dca_plan_cmd_t* cmd, dca_usecase_result_t* out_res)
 {
     if (dca_validate_existing_plan_write_perm(
             pool, cmd->user_id, cmd->ledger_id, cmd->id, out_res) != 0) {
@@ -276,7 +276,7 @@ dca_usecase_update_plan(void* pool, const update_dca_plan_cmd_t* cmd, dca_usecas
 }
 
 int
-dca_usecase_set_plan_status(void*                 pool,
+dca_usecase_set_plan_status(csilk_db_pool_t*                 pool,
                             int64_t               user_id,
                             int64_t               ledger_id,
                             int64_t               id,
@@ -303,7 +303,7 @@ dca_usecase_set_plan_status(void*                 pool,
 
 int
 dca_usecase_delete_plan(
-    void* pool, int64_t user_id, int64_t ledger_id, int64_t id, dca_usecase_result_t* out_res)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t id, dca_usecase_result_t* out_res)
 {
     if (dca_validate_existing_plan_write_perm(pool, user_id, ledger_id, id, out_res) != 0) {
         return -1;
@@ -318,21 +318,21 @@ dca_usecase_delete_plan(
 }
 
 csilk_json_t*
-dca_usecase_list_executions(void* pool, int64_t user_id, int64_t ledger_id, int64_t plan_id)
+dca_usecase_list_executions(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t plan_id)
 {
     csilk_json_t* list = mf_dca_repo_execution_list_by_plan(pool, user_id, ledger_id, plan_id);
     return list ? list : csilk_json_array();
 }
 
 csilk_json_t*
-dca_usecase_list_pending(void* pool, int64_t user_id, int64_t ledger_id)
+dca_usecase_list_pending(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id)
 {
     csilk_json_t* list = mf_dca_repo_execution_list_pending(pool, user_id, ledger_id);
     return list ? list : csilk_json_array();
 }
 
 int
-dca_usecase_confirm_execution(void*                              pool,
+dca_usecase_confirm_execution(csilk_db_pool_t*                              pool,
                               const confirm_dca_execution_cmd_t* cmd,
                               dca_confirm_result_t*              out_res)
 {
@@ -517,7 +517,7 @@ dca_usecase_confirm_execution(void*                              pool,
 
 int
 dca_usecase_skip_execution(
-    void* pool, int64_t user_id, int64_t ledger_id, int64_t exec_id, dca_usecase_result_t* out_res)
+    csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t exec_id, dca_usecase_result_t* out_res)
 {
     csilk_json_t* exec_arr = mf_dca_repo_execution_get(pool, user_id, ledger_id, exec_id);
     if (!exec_arr || csilk_json_array_size(exec_arr) == 0) {
