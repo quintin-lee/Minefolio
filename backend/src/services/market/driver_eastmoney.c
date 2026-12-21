@@ -19,7 +19,7 @@ is_sge_gold_symbol(const char* symbol, char out_code[32])
     if (strncasecmp(s, "118.", 4) == 0 || strncasecmp(s, "SGE.", 4) == 0) {
         s += 4;
     }
-    char norm[32] = {0};
+    char   norm[32] = {0};
     size_t j = 0;
     for (size_t i = 0; s[i] && j + 1 < sizeof(norm); i++) {
         unsigned char c = (unsigned char)s[i];
@@ -132,7 +132,7 @@ eastmoney_search(const char* keyword, market_search_item_t* out_items, int max_i
             const char* name;
         } sge_presets[] = {
             {"AU9999", "黄金9999 (上金所人民币/克)"},
-            {"AUTD",   "黄金T+D (上金所人民币/克)"},
+            {"AUTD",   "黄金T+D (上金所人民币/克)" },
         };
         for (int i = 0; i < 2 && found < max_items; i++) {
             market_search_item_t* res = &out_items[found++];
@@ -437,12 +437,12 @@ eastmoney_fetch_sge_range(const char*           sge_code,
 
     /* 东财 push2his 对部分 OpenSSL 客户端 TLS 重置时，降级新浪国内黄金主力合约日线（人民币/克） */
     size_t slen = 0;
-    char*  sbody = quote_engine_http_get(
-        "https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var/"
-        "InnerFuturesNewService.getDailyKLine?symbol=AU0",
-        NULL,
-        8,
-        &slen);
+    char*  sbody =
+        quote_engine_http_get("https://stock2.finance.sina.com.cn/futures/api/jsonp.php/var/"
+                              "InnerFuturesNewService.getDailyKLine?symbol=AU0",
+                              NULL,
+                              8,
+                              &slen);
     if (!sbody || slen == 0) {
         return -1;
     }
@@ -498,7 +498,10 @@ eastmoney_fetch_single(const char* raw_symbol, market_quote_t* out_quote)
         snprintf(out_quote->nav_date, sizeof(out_quote->nav_date), "%s", last->date);
         snprintf(out_quote->quote_time, sizeof(out_quote->quote_time), "%s", last->date);
         if (cnt >= 2) {
-            snprintf(out_quote->prev_nav_date, sizeof(out_quote->prev_nav_date), "%s", bars[cnt - 2].date);
+            snprintf(out_quote->prev_nav_date,
+                     sizeof(out_quote->prev_nav_date),
+                     "%s",
+                     bars[cnt - 2].date);
         }
         out_quote->is_estimated = false;
         return 0;
@@ -523,9 +526,10 @@ eastmoney_fetch_single(const char* raw_symbol, market_quote_t* out_quote)
             free(body);
         }
         /* Fallback: try Tencent fund endpoint qt.gtimg.cn/q=jj{code} */
-        char jj_sym[32];
+        char            jj_sym[32];
+        quote_driver_t* tc = quote_driver_find("tencent");
         snprintf(jj_sym, sizeof(jj_sym), "jj%s", code);
-        return get_tencent_driver()->fetch_single(jj_sym, out_quote);
+        return (tc && tc->fetch_single) ? tc->fetch_single(jj_sym, out_quote) : -1;
     }
 
     /* Response format: jsonpgz({"fundcode":"110011","name":"易方达中小盘混合","jzrq":"2021-09-02","dwjz":"7.5250","gsz":"7.5250","gszzl":"0.00","gztime":"2026-08-28 15:00"}); */
@@ -586,10 +590,11 @@ eastmoney_fetch_single(const char* raw_symbol, market_quote_t* out_quote)
         (jz_date[0] != '\0' && gz_date[0] != '\0' && strcmp(jz_date, gz_date) >= 0);
 
     if (should_try_official) {
-        char           jj_sym[32];
-        market_quote_t official_q;
+        char            jj_sym[32];
+        market_quote_t  official_q;
+        quote_driver_t* tc = quote_driver_find("tencent");
         snprintf(jj_sym, sizeof(jj_sym), "jj%s", code);
-        if (get_tencent_driver()->fetch_single(jj_sym, &official_q) == 0 &&
+        if (tc && tc->fetch_single && tc->fetch_single(jj_sym, &official_q) == 0 &&
             official_q.current_price > 0.0 && official_q.nav_date[0] != '\0' &&
             (gz_date[0] == '\0' || strcmp(official_q.nav_date, gz_date) >= 0)) {
             *out_quote = official_q;
@@ -599,8 +604,7 @@ eastmoney_fetch_single(const char* raw_symbol, market_quote_t* out_quote)
             }
             if (dwjz > 0.0 && jz_date[0] != '\0' && strcmp(jz_date, official_q.nav_date) < 0) {
                 out_quote->prev_close = dwjz;
-                snprintf(
-                    out_quote->prev_nav_date, sizeof(out_quote->prev_nav_date), "%s", jz_date);
+                snprintf(out_quote->prev_nav_date, sizeof(out_quote->prev_nav_date), "%s", jz_date);
                 out_quote->change_amount = official_q.current_price - dwjz;
                 out_quote->change_percent = (out_quote->change_amount / dwjz) * 100.0;
             }
@@ -674,7 +678,8 @@ eastmoney_fetch_history(const char*           raw_symbol,
 
     char sge_code[32] = {0};
     if (is_sge_gold_symbol(symbol, sge_code)) {
-        return eastmoney_fetch_sge_range(sge_code, start_date, end_date, out_bars, max_bars, out_count);
+        return eastmoney_fetch_sge_range(
+            sge_code, start_date, end_date, out_bars, max_bars, out_count);
     }
 
     const char* code = symbol;
@@ -695,15 +700,30 @@ eastmoney_fetch_history(const char*           raw_symbol,
     if (!body || len == 0) {
         return -1;
     }
-    int rc =
-        driver_eastmoney_parse_pingzhongdata(body, start_date, end_date, out_bars, max_bars, out_count);
+    int rc = driver_eastmoney_parse_pingzhongdata(
+        body, start_date, end_date, out_bars, max_bars, out_count);
     free(body);
     return rc;
+}
+
+static const char* const k_eastmoney_aliases[] = {"fund", "commodity_cn", "gold_cn", NULL};
+
+static bool
+eastmoney_supports_search(const quote_search_hints_t* h)
+{
+    return h && (h->is_cn_code || h->has_non_ascii || h->looks_gold);
 }
 
 static quote_driver_t g_eastmoney_driver = {
     .name = "eastmoney",
     .source_type = "fund_cn",
+    .description = "东方财富 (A股/场内基金/商品/黄金)",
+    .source_aliases = k_eastmoney_aliases,
+    .search_async = true,
+    .allow_fallback = true,
+    .default_priority = 10,
+    .history_priority = 40,
+    .supports_search_hints = eastmoney_supports_search,
     .search = eastmoney_search,
     .fetch_single = eastmoney_fetch_single,
     .fetch_batch = NULL,

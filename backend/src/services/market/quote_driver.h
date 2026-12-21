@@ -1,14 +1,33 @@
 #pragma once
 #include "common/market_types.h"
 #include <ctype.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
+
+#define QUOTE_DRIVER_MAX_REGISTERED 16
+
+typedef struct {
+    bool is_cn_code;
+    bool is_hk_code;
+    bool is_pure_6digits;
+    bool is_sge_gold;
+    bool has_non_ascii;
+    bool looks_gold;
+} quote_search_hints_t;
 
 typedef struct quote_driver_s quote_driver_t;
 
 struct quote_driver_s {
-    const char* name;
-    const char* source_type;
+    const char*        name;
+    const char*        source_type;
+    const char*        description;
+    const char* const* source_aliases;   /**< NULL 结尾的来源别名列表 */
+    bool               search_async;     /**< 搜索时是否在独立线程并发执行 */
+    bool               allow_fallback;   /**< 未命中主来源时是否允许作为兜底驱动 */
+    int                default_priority; /**< 实时行情与搜索默认优先级（升序） */
+    int                history_priority; /**< 历史行情默认优先级（升序） */
+    bool (*supports_search_hints)(const quote_search_hints_t* hints);
     int (*search)(const char* keyword, market_search_item_t* out_items, int max_items);
     int (*fetch_single)(const char* symbol, market_quote_t* out_quote);
     int (*fetch_batch)(const char** symbols, int count, market_quote_t* out_quotes, int* out_count);
@@ -26,10 +45,27 @@ quote_driver_t* get_crypto_driver(void);
 quote_driver_t* get_yahoo_driver(void);
 quote_driver_t* get_coingecko_driver(void);
 
+/* 市场驱动注册表与统一路由 */
+void            quote_driver_registry_init(void);
+int             quote_driver_register(quote_driver_t* driver);
+int             quote_driver_unregister(const char* name);
+void            quote_driver_registry_reset(void);
+int             quote_driver_list(quote_driver_t** out_drivers, int max_drivers);
+quote_driver_t* quote_driver_find(const char* name_or_source);
+bool            quote_driver_matches_source(const quote_driver_t* drv, const char* source_type);
+int             quote_driver_route_quote(const char*      symbol,
+                                         const char*      source_type,
+                                         quote_driver_t** out_order,
+                                         int              max_order);
+int             quote_driver_route_history(const char*      symbol,
+                                           const char*      source_type,
+                                           quote_driver_t** out_order,
+                                           int              max_order);
+
 void driver_tencent_normalize_symbol(const char* in, char* out, size_t out_cap);
 int  driver_tencent_parse_line(const char* line, market_quote_t* out_quote);
 int  driver_tencent_parse_search(const char* body, market_search_item_t* out_items, int max_items);
-int  driver_eastmoney_parse_search(const char* body, market_search_item_t* out_items, int max_items);
+int driver_eastmoney_parse_search(const char* body, market_search_item_t* out_items, int max_items);
 void driver_crypto_normalize_pair(const char* symbol, char* out_pair, size_t out_cap);
 void driver_yahoo_encode_symbol(const char* symbol, char* out_buf, size_t out_cap);
 int  driver_yahoo_parse_chart_json(const char*     body,
@@ -103,7 +139,8 @@ driver_history_append_bar(market_history_bar_t* out_bars,
                           double                prev_close,
                           const char*           currency)
 {
-    if (!out_bars || max_bars <= 0 || !io_count || !date || strlen(date) < 10 || close_price <= 0.0) {
+    if (!out_bars || max_bars <= 0 || !io_count || !date || strlen(date) < 10 ||
+        close_price <= 0.0) {
         return;
     }
     int cnt = *io_count;

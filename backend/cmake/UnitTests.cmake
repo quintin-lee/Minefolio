@@ -144,6 +144,7 @@ add_minefolio_unit_test(test_migration_engine tests/unit/test_migration_engine.c
 add_dependencies(test_migration_engine copy_assets)
 add_minefolio_unit_test(test_domain_repositories tests/unit/test_domain_repositories.c)
 add_minefolio_unit_test(test_market_indices tests/unit/test_market_indices.c)
+add_minefolio_unit_test(test_quote_driver_registry tests/unit/test_quote_driver_registry.c)
 add_minefolio_unit_test(test_fx_semantics tests/unit/test_fx_semantics.c)
 add_minefolio_unit_test(test_portfolio_pnl_alignment tests/unit/test_portfolio_pnl_alignment.c)
 add_minefolio_unit_test(test_market_price_correction tests/unit/test_market_price_correction.c)

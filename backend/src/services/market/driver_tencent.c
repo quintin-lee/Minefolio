@@ -59,10 +59,10 @@ parse_hex4(const char* p, uint32_t* out)
     uint32_t val = 0;
     for (int i = 0; i < 4; i++) {
         unsigned char c = (unsigned char)p[i];
-        int d = (c >= '0' && c <= '9')   ? (c - '0')
-                : (c >= 'a' && c <= 'f') ? (c - 'a' + 10)
-                : (c >= 'A' && c <= 'F') ? (c - 'A' + 10)
-                                         : -1;
+        int           d = (c >= '0' && c <= '9')   ? (c - '0')
+                          : (c >= 'a' && c <= 'f') ? (c - 'a' + 10)
+                          : (c >= 'A' && c <= 'F') ? (c - 'A' + 10)
+                                                   : -1;
         if (d < 0) {
             return -1;
         }
@@ -204,8 +204,12 @@ driver_tencent_normalize_symbol(const char* raw_in, char* out, size_t out_cap)
     if (strncasecmp(in, "sh", 2) == 0 || strncasecmp(in, "sz", 2) == 0 ||
         strncasecmp(in, "bj", 2) == 0 || strncasecmp(in, "hk", 2) == 0 ||
         strncasecmp(in, "us", 2) == 0 || strncasecmp(in, "jj", 2) == 0) {
-        snprintf(out, out_cap, "%c%c%s", (char)tolower((unsigned char)in[0]),
-                 (char)tolower((unsigned char)in[1]), in + 2);
+        snprintf(out,
+                 out_cap,
+                 "%c%c%s",
+                 (char)tolower((unsigned char)in[0]),
+                 (char)tolower((unsigned char)in[1]),
+                 in + 2);
         return;
     }
     if (strncasecmp(in, "s_", 2) == 0 || strncasecmp(in, "hf_", 3) == 0) {
@@ -234,8 +238,8 @@ driver_tencent_normalize_symbol(const char* raw_in, char* out, size_t out_cap)
         } else if (strcasecmp(suffix, "HK") == 0) {
             /* tencent 港股代码为 5 位零填充 (hk00700)。按字符串补零，避免 atoi
              * 整数往返在异常输入下溢出或改动前导零；与相邻 sh/sz/bj/us 分支一致。 */
-            int    pad = (code_len > 5) ? 5 : code_len;
-            char   padded[8];
+            int  pad = (code_len > 5) ? 5 : code_len;
+            char padded[8];
             for (int i = 0; i < 5; i++) {
                 int idx = i - (5 - pad);
                 padded[i] = (idx >= 0 && idx < pad) ? in[idx] : '0';
@@ -353,12 +357,14 @@ driver_tencent_parse_search(const char* body, market_search_item_t* out_items, i
                 snprintf(res->symbol, sizeof(res->symbol), "us%s", code);
                 strncpy(res->source, "stock_us", sizeof(res->source) - 1);
                 strncpy(res->currency, "USD", sizeof(res->currency) - 1);
-                format_market_desc(res->market_desc, sizeof(res->market_desc), "美股", decoded_type);
+                format_market_desc(
+                    res->market_desc, sizeof(res->market_desc), "美股", decoded_type);
             } else if (strcmp(mkt, "hk") == 0) {
                 snprintf(res->symbol, sizeof(res->symbol), "hk%s", code);
                 strncpy(res->source, "stock_hk", sizeof(res->source) - 1);
                 strncpy(res->currency, "HKD", sizeof(res->currency) - 1);
-                format_market_desc(res->market_desc, sizeof(res->market_desc), "港股", decoded_type);
+                format_market_desc(
+                    res->market_desc, sizeof(res->market_desc), "港股", decoded_type);
             } else if (strcmp(mkt, "jj") == 0) {
                 snprintf(res->symbol, sizeof(res->symbol), "%s", code);
                 strncpy(res->source, "fund_cn", sizeof(res->source) - 1);
@@ -681,7 +687,8 @@ driver_tencent_parse_kline_json(const char*           body,
             continue;
         }
         if (mf_ymd_in_range(ymd, start_date, end_date)) {
-            driver_history_append_bar(out_bars, max_bars, out_count, ymd, close_val, last_close, cur);
+            driver_history_append_bar(
+                out_bars, max_bars, out_count, ymd, close_val, last_close, cur);
         }
         last_close = close_val;
     }
@@ -699,7 +706,7 @@ tencent_fetch_history_key(const char*           key,
                           int                   max_bars,
                           int*                  out_count)
 {
-    int limit = max_bars > 0 && max_bars < 1100 ? max_bars : 1100;
+    int  limit = max_bars > 0 && max_bars < 1100 ? max_bars : 1100;
     char url[512];
     snprintf(url,
              sizeof(url),
@@ -764,9 +771,18 @@ tencent_fetch_history(const char*           symbol,
         norm_sym, cur, start_date, end_date, out_bars, max_bars, out_count);
 }
 
+static const char* const k_tencent_aliases[] = {"stock_hk", "stock_us", NULL};
+
 static quote_driver_t g_tencent_driver = {
     .name = "tencent",
     .source_type = "stock_cn",
+    .description = "腾讯行情 (中港股票)",
+    .source_aliases = k_tencent_aliases,
+    .search_async = true,
+    .allow_fallback = true,
+    .default_priority = 20,
+    .history_priority = 30,
+    .supports_search_hints = NULL,
     .search = tencent_search,
     .fetch_single = tencent_fetch_single,
     .fetch_batch = tencent_fetch_batch,

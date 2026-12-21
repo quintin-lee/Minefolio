@@ -96,7 +96,7 @@ api_market_source_delete_pref(csilk_ctx_t* c)
     }
 
     const char* id_str = csilk_ctx_get_param(c, "id");
-    int64_t pref_id = parse_query_int_strict(id_str, -1);
+    int64_t     pref_id = parse_query_int_strict(id_str, -1);
     if (pref_id <= 0) {
         respond_bad_request(c, "无效的 id");
         return;
@@ -121,7 +121,7 @@ api_market_source_health(csilk_ctx_t* c)
 
     const char* driver = csilk_ctx_get_query(c, "driver");
     const char* days_str = csilk_ctx_get_query(c, "days");
-    int days = 7;
+    int         days = 7;
     if (days_str && days_str[0]) {
         int d = atoi(days_str);
         if (d > 0 && d <= 90) {
@@ -134,14 +134,14 @@ api_market_source_health(csilk_ctx_t* c)
     localtime_r(&now, &tm_now);
     char end_date[16], start_date[16];
     strftime(end_date, sizeof(end_date), "%Y-%m-%d", &tm_now);
-    time_t start_ts = now - (time_t)days * 86400;
+    time_t    start_ts = now - (time_t)days * 86400;
     struct tm tm_start;
     localtime_r(&start_ts, &tm_start);
     strftime(start_date, sizeof(start_date), "%Y-%m-%d", &tm_start);
 
     mf_market_source_health_t rows[128];
-    int count = market_source_usecase_list_health(db_get_pool(), driver, start_date, end_date,
-                                                  rows, 128);
+    int                       count =
+        market_source_usecase_list_health(db_get_pool(), driver, start_date, end_date, rows, 128);
 
     csilk_json_t* arr = csilk_json_array();
     for (int i = 0; i < count; i++) {
@@ -171,19 +171,10 @@ api_market_source_drivers(csilk_ctx_t* c)
 
     csilk_json_t* arr = csilk_json_array();
 
-    struct {
-        const char* name;
-        const char* source_type;
-        const char* description;
-    } drivers[] = {
-        {"eastmoney",    "fund_cn",     "东方财富 (A股/场内基金/商品/黄金)"},
-        {"tencent",      "stock_cn",    "腾讯行情 (中港股票)"},
-        {"crypto",       "crypto",      "Binance/OKX (主流加密货币)"},
-        {"coingecko",    "coingecko",   "CoinGecko (全币种加密货币)"},
-        {"yahoo",        "yahoo",       "Yahoo Finance (美股/外汇/全球指数)"},
-    };
+    mf_market_driver_info_t drivers[16];
+    int                     count = market_source_usecase_list_drivers(drivers, 16);
 
-    for (size_t i = 0; i < sizeof(drivers) / sizeof(drivers[0]); i++) {
+    for (int i = 0; i < count; i++) {
         csilk_json_t* item = csilk_json_object();
         csilk_json_add_string(item, "name", drivers[i].name);
         csilk_json_add_string(item, "source_type", drivers[i].source_type);

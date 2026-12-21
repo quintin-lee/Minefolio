@@ -86,11 +86,10 @@ driver_crypto_normalize_pair(const char* symbol, char* out_pair, size_t out_cap)
     out_pair[j] = '\0';
 
     if (j >= 3 && strcmp(out_pair + j - 3, "USD") == 0) {
-        bool stable_suffix =
-            (j >= 4 && strcmp(out_pair + j - 4, "BUSD") == 0) ||
-            (j >= 4 && strcmp(out_pair + j - 4, "TUSD") == 0) ||
-            (j >= 4 && strcmp(out_pair + j - 4, "USDP") == 0) ||
-            (j >= 5 && strcmp(out_pair + j - 5, "FDUSD") == 0);
+        bool stable_suffix = (j >= 4 && strcmp(out_pair + j - 4, "BUSD") == 0) ||
+                             (j >= 4 && strcmp(out_pair + j - 4, "TUSD") == 0) ||
+                             (j >= 4 && strcmp(out_pair + j - 4, "USDP") == 0) ||
+                             (j >= 5 && strcmp(out_pair + j - 5, "FDUSD") == 0);
         if (!stable_suffix && j + 1 < out_cap) {
             out_pair[j++] = 'T';
             out_pair[j] = '\0';
@@ -174,9 +173,24 @@ crypto_fetch_single(const char* symbol, market_quote_t* out_quote)
     return price > 0 ? 0 : -1;
 }
 
+static const char* const k_crypto_aliases[] = {"binance", "okx", NULL};
+
+static bool
+crypto_supports_search(const quote_search_hints_t* h)
+{
+    return h && !h->is_cn_code && !h->is_hk_code;
+}
+
 static quote_driver_t g_crypto_driver = {
     .name = "crypto",
     .source_type = "crypto",
+    .description = "Binance/OKX (主流加密货币)",
+    .source_aliases = k_crypto_aliases,
+    .search_async = false,
+    .allow_fallback = true,
+    .default_priority = 30,
+    .history_priority = 50,
+    .supports_search_hints = crypto_supports_search,
     .search = crypto_search,
     .fetch_single = crypto_fetch_single,
     .fetch_batch = NULL,

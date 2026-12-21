@@ -14,31 +14,31 @@ static struct {
     const char* coingecko_id;
     const char* display_name;
 } g_cg_id_map[] = {
-    {"BTCUSDT",    "bitcoin",           "Bitcoin (比特币)"},
-    {"ETHUSDT",    "ethereum",          "Ethereum (以太坊)"},
-    {"BNBUSDT",    "binancecoin",       "BNB (币安币)"},
-    {"SOLUSDT",    "solana",            "Solana"},
-    {"XRPUSDT",    "ripple",            "Ripple (瑞波币)"},
-    {"DOGEUSDT",   "dogecoin",          "Dogecoin (狗狗币)"},
-    {"ADAUSDT",    "cardano",           "Cardano (艾达币)"},
-    {"AVAXUSDT",   "avalanche-2",       "Avalanche"},
-    {"DOTUSDT",    "polkadot",          "Polkadot (波卡)"},
-    {"TRXUSDT",    "tron",              "TRON (波场)"},
-    {"LINKUSDT",   "chainlink",         "Chainlink"},
-    {"MATICUSDT",  "matic-network",     "Polygon"},
-    {"UNIUSDT",    "uniswap",           "Uniswap"},
-    {"ATOMUSDT",   "cosmos",            "Cosmos"},
-    {"LTCUSDT",    "litecoin",          "Litecoin (莱特币)"},
-    {"BCHUSDT",    "bitcoin-cash",      "Bitcoin Cash"},
-    {"FILUSDT",    "filecoin",          "Filecoin"},
-    {"APTUSDT",    "aptos",             "Aptos"},
-    {"ARBUSDT",    "arbitrum",          "Arbitrum"},
-    {"OPUSDT",     "optimism",          "Optimism"},
-    {"NEARUSDT",   "near",              "NEAR Protocol"},
-    {"SUIUSDT",    "sui",               "Sui"},
-    {"PEPEUSDT",   "pepe",              "Pepe"},
-    {"SHIBUSDT",   "shiba-inu",         "Shiba Inu"},
-    {NULL,         NULL,                NULL}
+    {"BTCUSDT",   "bitcoin",       "Bitcoin (比特币)" },
+    {"ETHUSDT",   "ethereum",      "Ethereum (以太坊)"},
+    {"BNBUSDT",   "binancecoin",   "BNB (币安币)"     },
+    {"SOLUSDT",   "solana",        "Solana"           },
+    {"XRPUSDT",   "ripple",        "Ripple (瑞波币)"  },
+    {"DOGEUSDT",  "dogecoin",      "Dogecoin (狗狗币)"},
+    {"ADAUSDT",   "cardano",       "Cardano (艾达币)" },
+    {"AVAXUSDT",  "avalanche-2",   "Avalanche"        },
+    {"DOTUSDT",   "polkadot",      "Polkadot (波卡)"  },
+    {"TRXUSDT",   "tron",          "TRON (波场)"      },
+    {"LINKUSDT",  "chainlink",     "Chainlink"        },
+    {"MATICUSDT", "matic-network", "Polygon"          },
+    {"UNIUSDT",   "uniswap",       "Uniswap"          },
+    {"ATOMUSDT",  "cosmos",        "Cosmos"           },
+    {"LTCUSDT",   "litecoin",      "Litecoin (莱特币)"},
+    {"BCHUSDT",   "bitcoin-cash",  "Bitcoin Cash"     },
+    {"FILUSDT",   "filecoin",      "Filecoin"         },
+    {"APTUSDT",   "aptos",         "Aptos"            },
+    {"ARBUSDT",   "arbitrum",      "Arbitrum"         },
+    {"OPUSDT",    "optimism",      "Optimism"         },
+    {"NEARUSDT",  "near",          "NEAR Protocol"    },
+    {"SUIUSDT",   "sui",           "Sui"              },
+    {"PEPEUSDT",  "pepe",          "Pepe"             },
+    {"SHIBUSDT",  "shiba-inu",     "Shiba Inu"        },
+    {NULL,        NULL,            NULL               }
 };
 
 static const char*
@@ -47,7 +47,7 @@ cg_lookup_id(const char* ticker_symbol)
     if (!ticker_symbol || !ticker_symbol[0]) {
         return NULL;
     }
-    char upper[64];
+    char   upper[64];
     size_t j = 0;
     for (size_t i = 0; ticker_symbol[i] && j + 1 < sizeof(upper); i++) {
         unsigned char ch = (unsigned char)ticker_symbol[i];
@@ -214,8 +214,8 @@ coingecko_fetch_single(const char* symbol, market_quote_t* out_quote)
     if (ticker) {
         strncpy(out_quote->symbol, ticker, sizeof(out_quote->symbol) - 1);
     } else {
-        snprintf(out_quote->symbol, sizeof(out_quote->symbol), "%sUSDT",
-                 coin_sym ? coin_sym : symbol);
+        snprintf(
+            out_quote->symbol, sizeof(out_quote->symbol), "%sUSDT", coin_sym ? coin_sym : symbol);
     }
 
     if (coin_name && coin_sym) {
@@ -241,7 +241,8 @@ coingecko_fetch_single(const char* symbol, market_quote_t* out_quote)
         time_t    now_t = time(NULL);
         struct tm tm_now;
         localtime_r(&now_t, &tm_now);
-        strftime(out_quote->quote_time, sizeof(out_quote->quote_time), "%Y-%m-%d %H:%M:%S", &tm_now);
+        strftime(
+            out_quote->quote_time, sizeof(out_quote->quote_time), "%Y-%m-%d %H:%M:%S", &tm_now);
         strftime(out_quote->nav_date, sizeof(out_quote->nav_date), "%Y-%m-%d", &tm_now);
     }
     out_quote->is_estimated = false;
@@ -251,10 +252,7 @@ coingecko_fetch_single(const char* symbol, market_quote_t* out_quote)
 }
 
 static int
-coingecko_fetch_batch(const char**  symbols,
-                      int            count,
-                      market_quote_t* out_quotes,
-                      int*           out_count)
+coingecko_fetch_batch(const char** symbols, int count, market_quote_t* out_quotes, int* out_count)
 {
     if (!symbols || count <= 0 || !out_quotes || !out_count) {
         return -1;
@@ -365,11 +363,11 @@ coingecko_fetch_history(const char*           symbol,
 
     int days = 90;
     if (start_date && end_date && strlen(start_date) >= 10 && strlen(end_date) >= 10) {
-        int sy = atoi(start_date), sm = atoi(start_date + 5), sd = atoi(start_date + 8);
-        int ey = atoi(end_date), em_m = atoi(end_date + 5), ed = atoi(end_date + 8);
+        int       sy = atoi(start_date), sm = atoi(start_date + 5), sd = atoi(start_date + 8);
+        int       ey = atoi(end_date), em_m = atoi(end_date + 5), ed = atoi(end_date + 8);
         struct tm ts = {.tm_year = sy - 1900, .tm_mon = sm - 1, .tm_mday = sd};
         struct tm te = {.tm_year = ey - 1900, .tm_mon = em_m - 1, .tm_mday = ed};
-        time_t tts = mktime(&ts), tte = mktime(&te);
+        time_t    tts = mktime(&ts), tte = mktime(&te);
         if (tte > tts) {
             days = (int)((tte - tts) / 86400) + 1;
         }
@@ -441,8 +439,7 @@ coingecko_fetch_history(const char*           symbol,
         strftime(ymd, sizeof(ymd), "%Y-%m-%d", &tm_val);
 
         if (mf_ymd_in_range(ymd, start_date, end_date)) {
-            driver_history_append_bar(
-                out_bars, max_bars, out_count, ymd, price, last_close, "USD");
+            driver_history_append_bar(out_bars, max_bars, out_count, ymd, price, last_close, "USD");
         }
         last_close = price;
     }
@@ -451,9 +448,22 @@ coingecko_fetch_history(const char*           symbol,
     return *out_count > 0 ? 0 : -1;
 }
 
+static bool
+coingecko_supports_search(const quote_search_hints_t* h)
+{
+    return h && !h->is_cn_code && !h->is_hk_code && !h->has_non_ascii;
+}
+
 static quote_driver_t g_coingecko_driver = {
     .name = "coingecko",
     .source_type = "coingecko",
+    .description = "CoinGecko (全币种加密货币)",
+    .source_aliases = NULL,
+    .search_async = true,
+    .allow_fallback = true,
+    .default_priority = 40,
+    .history_priority = 20,
+    .supports_search_hints = coingecko_supports_search,
     .search = coingecko_search,
     .fetch_single = coingecko_fetch_single,
     .fetch_batch = coingecko_fetch_batch,

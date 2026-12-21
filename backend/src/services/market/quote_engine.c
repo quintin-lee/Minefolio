@@ -216,7 +216,8 @@ quote_engine_http_get(const char* url, const char* proxy, int timeout_sec, size_
         curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
         curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, quote_curl_xferinfo_cb);
         curl_easy_setopt(curl, CURLOPT_TIMEOUT, timeout_sec > 0 ? (long)timeout_sec : 3L);
-        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, (timeout_sec > 0 && timeout_sec <= 3) ? 2L : 3L);
+        curl_easy_setopt(
+            curl, CURLOPT_CONNECTTIMEOUT, (timeout_sec > 0 && timeout_sec <= 3) ? 2L : 3L);
         curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, mf_curl_bounded_write_cb);
         curl_easy_setopt(curl, CURLOPT_WRITEDATA, &buf);
         curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, quote_header_location_cb);
@@ -297,66 +298,6 @@ quote_engine_http_get(const char* url, const char* proxy, int timeout_sec, size_
     return NULL;
 }
 
-static bool
-driver_matches_source(const quote_driver_t* drv, const char* source_type)
-{
-    if (!drv || !source_type || !source_type[0]) {
-        return false;
-    }
-    if (strcmp(drv->source_type, source_type) == 0 || strcmp(drv->name, source_type) == 0) {
-        return true;
-    }
-    if (strcmp(drv->source_type, "crypto") == 0 &&
-        (strcasecmp(source_type, "binance") == 0 || strcasecmp(source_type, "okx") == 0)) {
-        return true;
-    }
-    if (strcmp(drv->source_type, "coingecko") == 0 &&
-        (strcasecmp(source_type, "coingecko") == 0)) {
-        return true;
-    }
-    if (strcmp(drv->source_type, "stock_cn") == 0 &&
-        (strcasecmp(source_type, "stock_hk") == 0 || strcasecmp(source_type, "stock_us") == 0 ||
-         strcasecmp(source_type, "tencent") == 0)) {
-        return true;
-    }
-    if (strcmp(drv->source_type, "fund_cn") == 0 &&
-        (strcasecmp(source_type, "fund") == 0 || strcasecmp(source_type, "eastmoney") == 0 ||
-         strcasecmp(source_type, "commodity_cn") == 0 ||
-         strcasecmp(source_type, "gold_cn") == 0)) {
-        return true;
-    }
-    if (strcmp(drv->source_type, "yahoo") == 0 &&
-        (strcasecmp(source_type, "forex") == 0 || strcasecmp(source_type, "commodity") == 0 ||
-         strcasecmp(source_type, "index") == 0)) {
-        return true;
-    }
-    return false;
-}
-
-static bool
-symbol_looks_sge_gold(const char* sym)
-{
-    if (!sym || !sym[0]) {
-        return false;
-    }
-    return strcasestr(sym, "AU99") != NULL || strcasestr(sym, "AUTD") != NULL ||
-           strcasestr(sym, "Au(T+D)") != NULL;
-}
-
-static bool
-symbol_looks_pure_6digits(const char* sym)
-{
-    if (!sym || strlen(sym) != 6) {
-        return false;
-    }
-    for (int i = 0; i < 6; i++) {
-        if (!isdigit((unsigned char)sym[i])) {
-            return false;
-        }
-    }
-    return true;
-}
-
 int
 quote_engine_fetch_quote(const char* symbol, const char* source_type, market_quote_t* out_quote)
 {
@@ -372,68 +313,8 @@ quote_engine_fetch_quote(const char* symbol, const char* source_type, market_quo
         return market_mock_fetch_single(symbol, out_quote);
     }
 
-    quote_driver_t* em = get_eastmoney_driver();
-    quote_driver_t* tc = get_tencent_driver();
-    quote_driver_t* cr = get_crypto_driver();
-    quote_driver_t* cg = get_coingecko_driver();
-    quote_driver_t* yh = get_yahoo_driver();
-
-    quote_driver_t* order[8] = {NULL};
-    int             n_order = 0;
-    bool            sge_gold = symbol_looks_sge_gold(symbol);
-
-    /* 按品种特性区分路由：黄金只走 SGE K线（em 内含 sina 兜底），
-     * 6位纯数字按来源区分基金/股票，避免 6位股票代码被 fundgz/jj 错误吞掉 */
-    if (sge_gold) {
-        order[n_order++] = em;
-    } else if (symbol_looks_pure_6digits(symbol)) {
-        if (source_type && source_type[0] && driver_matches_source(tc, source_type)) {
-            order[n_order++] = tc;
-            order[n_order++] = em;
-        } else {
-            order[n_order++] = em;
-            order[n_order++] = tc;
-        }
-    } else if (source_type && source_type[0]) {
-        quote_driver_t* candidates[5] = {em, tc, cr, cg, yh};
-        for (int d = 0; d < 5; d++) {
-            if (driver_matches_source(candidates[d], source_type)) {
-                order[n_order++] = candidates[d];
-            }
-        }
-        if (n_order == 0) {
-            /* 未知来源：保持旧的默认顺序 */
-            order[n_order++] = em;
-            order[n_order++] = tc;
-            order[n_order++] = cr;
-            order[n_order++] = cg;
-            order[n_order++] = yh;
-        }
-    } else {
-        order[n_order++] = em;
-        order[n_order++] = tc;
-        order[n_order++] = cr;
-        order[n_order++] = cg;
-        order[n_order++] = yh;
-    }
-
-    /* 兜底补全：主顺序失败后再试未列出的驱动（去重，避免重复 HTTP） */
-    quote_driver_t* fallback[5] = {em, tc, cr, cg, yh};
-    for (int d = 0; d < 5; d++) {
-        if (d == 0 && sge_gold) {
-            continue; /* 黄金不兜底：tencent/crypto/yahoo 无 SGE 行情 */
-        }
-        bool listed = false;
-        for (int i = 0; i < n_order; i++) {
-            if (order[i] == fallback[d]) {
-                listed = true;
-                break;
-            }
-        }
-        if (!listed) {
-            order[n_order++] = fallback[d];
-        }
-    }
+    quote_driver_t* order[QUOTE_DRIVER_MAX_REGISTERED];
+    int n_order = quote_driver_route_quote(symbol, source_type, order, QUOTE_DRIVER_MAX_REGISTERED);
 
     for (int i = 0; i < n_order; i++) {
         quote_driver_t* drv = order[i];
@@ -471,44 +352,9 @@ quote_engine_fetch_history(const char*           symbol,
             symbol, start_date, end_date, out_bars, max_bars, out_count);
     }
 
-    quote_driver_t* em = get_eastmoney_driver();
-    quote_driver_t* tc = get_tencent_driver();
-    quote_driver_t* cg = get_coingecko_driver();
-    quote_driver_t* yh = get_yahoo_driver();
-
-    quote_driver_t* order[5] = {NULL};
-    int             n_order = 0;
-
-    if (symbol_looks_sge_gold(symbol) ||
-        (source_type && source_type[0] && driver_matches_source(em, source_type))) {
-        order[n_order++] = em;
-        order[n_order++] = tc;
-        order[n_order++] = yh;
-    } else if (source_type && source_type[0] && driver_matches_source(cg, source_type)) {
-        order[n_order++] = cg;
-        order[n_order++] = yh;
-    } else if (source_type && source_type[0] && driver_matches_source(tc, source_type)) {
-        order[n_order++] = tc;
-        order[n_order++] = yh;
-    } else if (source_type && source_type[0] && driver_matches_source(yh, source_type)) {
-        order[n_order++] = yh;
-        order[n_order++] = tc;
-    } else if (symbol_looks_pure_6digits(symbol)) {
-        order[n_order++] = em;
-        order[n_order++] = tc;
-        order[n_order++] = yh;
-    } else if (strncasecmp(symbol, "sh", 2) == 0 || strncasecmp(symbol, "sz", 2) == 0 ||
-               strncasecmp(symbol, "bj", 2) == 0 || strncasecmp(symbol, "hk", 2) == 0 ||
-               strcasestr(symbol, ".HK") != NULL || strcasestr(symbol, ".SH") != NULL ||
-               strcasestr(symbol, ".SZ") != NULL) {
-        order[n_order++] = tc;
-        order[n_order++] = yh;
-    } else {
-        order[n_order++] = yh;
-        order[n_order++] = cg;
-        order[n_order++] = tc;
-        order[n_order++] = em;
-    }
+    quote_driver_t* order[QUOTE_DRIVER_MAX_REGISTERED];
+    int             n_order =
+        quote_driver_route_history(symbol, source_type, order, QUOTE_DRIVER_MAX_REGISTERED);
 
     for (int i = 0; i < n_order; i++) {
         quote_driver_t* drv = order[i];
@@ -657,10 +503,10 @@ quote_engine_calc_market_clocks(time_t               now,
         int         pre_h, pre_m;
     } configs[] = {
         {"SSE_SZSE", "A股 (沪深)", "Asia/Shanghai",    8,             9, 30, 11, 30, 13, 0,  15, 0, 9, 15},
-        {"HKEX",     "港股",        "Asia/Hong_Kong",   8,             9, 30, 12, 0,  13, 0,  16, 0, 9, 0 },
-        {"TSE",      "东京",        "Asia/Tokyo",       9,             9, 0,  11, 30, 12, 30, 15, 0, 8, 30},
-        {"LSE",      "伦敦",        "Europe/London",    london_offset, 8, 0,  16, 30, 0,  0,  0,  0, 7, 0 },
-        {"NYSE",     "美股",        "America/New_York", ny_offset,     9, 30, 16, 0,  0,  0,  0,  0, 4, 0 },
+        {"HKEX",     "港股",       "Asia/Hong_Kong",   8,             9, 30, 12, 0,  13, 0,  16, 0, 9, 0 },
+        {"TSE",      "东京",       "Asia/Tokyo",       9,             9, 0,  11, 30, 12, 30, 15, 0, 8, 30},
+        {"LSE",      "伦敦",       "Europe/London",    london_offset, 8, 0,  16, 30, 0,  0,  0,  0, 7, 0 },
+        {"NYSE",     "美股",       "America/New_York", ny_offset,     9, 30, 16, 0,  0,  0,  0,  0, 4, 0 },
     };
 
     *out_count = 5;

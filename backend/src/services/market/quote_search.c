@@ -66,6 +66,44 @@ all_digits_range(const char* s, size_t len)
     return true;
 }
 
+static void
+analyze_search_keyword(const char* kw, quote_search_hints_t* out)
+{
+    memset(out, 0, sizeof(*out));
+    if (!kw || !kw[0]) {
+        return;
+    }
+    size_t len = strlen(kw);
+    for (size_t i = 0; i < len; i++) {
+        if ((unsigned char)kw[i] >= 0x80) {
+            out->has_non_ascii = true;
+            break;
+        }
+    }
+    out->is_pure_6digits = (len == 6 && all_digits_range(kw, 6));
+    out->is_cn_code =
+        out->is_pure_6digits || (len == 8 &&
+                                 (strncasecmp(kw, "sh", 2) == 0 || strncasecmp(kw, "sz", 2) == 0 ||
+                                  strncasecmp(kw, "bj", 2) == 0 || strncasecmp(kw, "jj", 2) == 0) &&
+                                 all_digits_range(kw + 2, 6));
+    out->is_hk_code = (len == 5 && all_digits_range(kw, 5)) ||
+                      ((len == 6 || len == 7) && strncasecmp(kw, "hk", 2) == 0 &&
+                       all_digits_range(kw + 2, len - 2));
+    out->is_sge_gold = (strcasestr(kw, "AU99") != NULL || strcasestr(kw, "AUTD") != NULL ||
+                        strcasestr(kw, "Au(T+D)") != NULL);
+    out->looks_gold = (strstr(kw, "黄金") != NULL || strstr(kw, "金") != NULL ||
+                       strcasestr(kw, "gold") != NULL || out->is_sge_gold);
+}
+
+static bool
+driver_enabled_for_hints(const quote_driver_t* drv, const quote_search_hints_t* hints)
+{
+    if (!drv || !drv->search) {
+        return false;
+    }
+    return !drv->supports_search_hints || drv->supports_search_hints(hints);
+}
+
 void
 quote_search_select_drivers(const char* keyword,
                             bool*       use_eastmoney,
@@ -76,44 +114,23 @@ quote_search_select_drivers(const char* keyword,
 {
     char kw[128];
     trim_keyword(keyword, kw, sizeof(kw));
-    size_t len = strlen(kw);
+    quote_search_hints_t hints;
+    analyze_search_keyword(kw, &hints);
 
-    bool has_non_ascii = false;
-    for (size_t i = 0; i < len; i++) {
-        if ((unsigned char)kw[i] >= 0x80) {
-            has_non_ascii = true;
-            break;
-        }
-    }
-
-    bool is_cn_code = (len == 6 && all_digits_range(kw, 6)) ||
-                      (len == 8 &&
-                       (strncasecmp(kw, "sh", 2) == 0 || strncasecmp(kw, "sz", 2) == 0 ||
-                        strncasecmp(kw, "bj", 2) == 0 || strncasecmp(kw, "jj", 2) == 0) &&
-                       all_digits_range(kw + 2, 6));
-
-    bool is_hk_code = (len == 5 && all_digits_range(kw, 5)) ||
-                      ((len == 6 || len == 7) && strncasecmp(kw, "hk", 2) == 0 &&
-                       all_digits_range(kw + 2, len - 2));
-
-    bool looks_gold = (strstr(kw, "黄金") != NULL || strstr(kw, "金") != NULL ||
-                       strcasestr(kw, "gold") != NULL || strcasestr(kw, "AU99") != NULL ||
-                       strcasestr(kw, "AUTD") != NULL);
-
-    if (use_tencent) {
-        *use_tencent = true;
-    }
     if (use_eastmoney) {
-        *use_eastmoney = is_cn_code || has_non_ascii || looks_gold;
+        *use_eastmoney = driver_enabled_for_hints(quote_driver_find("eastmoney"), &hints);
+    }
+    if (use_tencent) {
+        *use_tencent = driver_enabled_for_hints(quote_driver_find("tencent"), &hints);
     }
     if (use_crypto) {
-        *use_crypto = !is_cn_code && !is_hk_code;
+        *use_crypto = driver_enabled_for_hints(quote_driver_find("crypto"), &hints);
     }
     if (use_coingecko) {
-        *use_coingecko = !is_cn_code && !is_hk_code && !has_non_ascii;
+        *use_coingecko = driver_enabled_for_hints(quote_driver_find("coingecko"), &hints);
     }
     if (use_yahoo) {
-        *use_yahoo = !is_cn_code && !is_hk_code;
+        *use_yahoo = driver_enabled_for_hints(quote_driver_find("yahoo"), &hints);
     }
 }
 
@@ -228,37 +245,30 @@ quote_engine_search(const char* keyword, market_search_item_t* out_items, int ma
         return cached;
     }
 
-    bool use_em = false, use_tc = false, use_cr = false, use_cg = false, use_yh = false;
-    quote_search_select_drivers(kw, &use_em, &use_tc, &use_cr, &use_cg, &use_yh);
+    quote_search_hints_t hints;
+    analyze_search_keyword(kw, &hints);
 
     int limit = max_items < MF_SEARCH_MAX_ITEMS ? max_items : MF_SEARCH_MAX_ITEMS;
 
-    /* Canonical merge order: eastmoney -> tencent -> crypto -> coingecko -> yahoo */
-    struct {
-        bool            enabled;
-        quote_driver_t* driver;
-        bool            async;
-    } plan[5] = {
-        {use_em, get_eastmoney_driver(), true },
-        {use_tc, get_tencent_driver(),   true },
-        {use_cr, get_crypto_driver(),    false},
-        {use_cg, get_coingecko_driver(), true },
-        {use_yh, get_yahoo_driver(),     true },
-    };
+    /* Dynamic registry order (sorted by default_priority ascending) */
+    quote_driver_t* drivers[QUOTE_DRIVER_MAX_REGISTERED];
+    int             n_drivers = quote_driver_list(drivers, QUOTE_DRIVER_MAX_REGISTERED);
 
-    search_worker_ctx_t ctxs[5];
+    search_worker_ctx_t ctxs[QUOTE_DRIVER_MAX_REGISTERED];
     memset(ctxs, 0, sizeof(ctxs));
-    pthread_t threads[5];
-    bool      started[5] = {false};
+    pthread_t threads[QUOTE_DRIVER_MAX_REGISTERED];
+    bool      started[QUOTE_DRIVER_MAX_REGISTERED] = {false};
+    bool      enabled[QUOTE_DRIVER_MAX_REGISTERED] = {false};
 
-    for (int i = 0; i < 5; i++) {
-        if (!plan[i].enabled || !plan[i].driver || !plan[i].driver->search) {
+    for (int i = 0; i < n_drivers; i++) {
+        if (!driver_enabled_for_hints(drivers[i], &hints)) {
             continue;
         }
-        ctxs[i].driver = plan[i].driver;
+        enabled[i] = true;
+        ctxs[i].driver = drivers[i];
         ctxs[i].keyword = kw;
         ctxs[i].limit = limit;
-        if (plan[i].async) {
+        if (drivers[i]->search_async) {
             if (pthread_create(&threads[i], NULL, search_worker_thread, &ctxs[i]) == 0) {
                 started[i] = true;
             } else {
@@ -267,14 +277,14 @@ quote_engine_search(const char* keyword, market_search_item_t* out_items, int ma
         }
     }
 
-    /* Run fast in-memory crypto search inline while network threads are in flight */
-    for (int i = 0; i < 5; i++) {
-        if (plan[i].enabled && !plan[i].async && plan[i].driver && plan[i].driver->search) {
+    /* Run fast in-memory searches inline while network threads are in flight */
+    for (int i = 0; i < n_drivers; i++) {
+        if (enabled[i] && !drivers[i]->search_async) {
             search_worker_thread(&ctxs[i]);
         }
     }
 
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < n_drivers; i++) {
         if (started[i]) {
             pthread_join(threads[i], NULL);
         }
@@ -282,7 +292,7 @@ quote_engine_search(const char* keyword, market_search_item_t* out_items, int ma
 
     market_search_item_t merged[MF_SEARCH_MAX_ITEMS];
     int                  total_found = 0;
-    for (int i = 0; i < 5 && total_found < limit; i++) {
+    for (int i = 0; i < n_drivers && total_found < limit; i++) {
         for (int j = 0; j < ctxs[i].found && total_found < limit; j++) {
             const market_search_item_t* item = &ctxs[i].items[j];
             if (!item->symbol[0] || search_item_exists(merged, total_found, item)) {

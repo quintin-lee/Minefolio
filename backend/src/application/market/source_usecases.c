@@ -1,12 +1,45 @@
 #include "application/market/source_usecases.h"
 #include "domain/market/repository.h"
+#include "services/market/quote_driver.h"
 #include "common/db.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
 
 int
-market_source_usecase_list_prefs(csilk_db_pool_t*                    pool,
+market_source_usecase_list_drivers(mf_market_driver_info_t* out_drivers, int max_drivers)
+{
+    if (!out_drivers || max_drivers <= 0) {
+        return 0;
+    }
+    quote_driver_t* drivers[QUOTE_DRIVER_MAX_REGISTERED];
+    int             n = quote_driver_list(drivers, QUOTE_DRIVER_MAX_REGISTERED);
+    if (n > max_drivers) {
+        n = max_drivers;
+    }
+    for (int i = 0; i < n; i++) {
+        memset(&out_drivers[i], 0, sizeof(out_drivers[i]));
+        if (drivers[i]->name) {
+            snprintf(out_drivers[i].name, sizeof(out_drivers[i].name), "%s", drivers[i]->name);
+        }
+        if (drivers[i]->source_type) {
+            snprintf(out_drivers[i].source_type,
+                     sizeof(out_drivers[i].source_type),
+                     "%s",
+                     drivers[i]->source_type);
+        }
+        if (drivers[i]->description) {
+            snprintf(out_drivers[i].description,
+                     sizeof(out_drivers[i].description),
+                     "%s",
+                     drivers[i]->description);
+        }
+    }
+    return n;
+}
+
+int
+market_source_usecase_list_prefs(csilk_db_pool_t*         pool,
                                  int64_t                  user_id,
                                  mf_market_source_pref_t* out_prefs,
                                  int                      max_prefs)
@@ -48,11 +81,11 @@ market_source_usecase_delete_pref(csilk_db_pool_t* pool, int64_t user_id, int64_
 }
 
 int
-market_source_usecase_record_health(csilk_db_pool_t*       pool,
-                                    const char* driver_name,
-                                    int         success,
-                                    int         latency_ms,
-                                    const char* error_msg)
+market_source_usecase_record_health(csilk_db_pool_t* pool,
+                                    const char*      driver_name,
+                                    int              success,
+                                    int              latency_ms,
+                                    const char*      error_msg)
 {
     if (!pool || !driver_name || !driver_name[0]) {
         return -1;
@@ -64,13 +97,17 @@ market_source_usecase_record_health(csilk_db_pool_t*       pool,
     char today[16];
     strftime(today, sizeof(today), "%Y-%m-%d", &tm_now);
 
-    return mf_market_repo_record_health(pool, driver_name, today, 1, success ? 1 : 0,
+    return mf_market_repo_record_health(pool,
+                                        driver_name,
+                                        today,
+                                        1,
+                                        success ? 1 : 0,
                                         latency_ms > 0 ? latency_ms : 0,
                                         error_msg ? error_msg : "");
 }
 
 int
-market_source_usecase_list_health(csilk_db_pool_t*                      pool,
+market_source_usecase_list_health(csilk_db_pool_t*           pool,
                                   const char*                driver_name,
                                   const char*                start_date,
                                   const char*                end_date,
