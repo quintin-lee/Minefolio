@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { prepareCategoryTree, isIdInTree, findCategoryByName } from '@/utils/category-tree'
+import {
+  prepareCategoryTree,
+  isIdInTree,
+  findCategoryByName,
+  findCategoryPath,
+} from '@/utils/category-tree'
 import type { Category } from '@/types'
 
 describe('category-tree utility', () => {
@@ -236,6 +241,34 @@ describe('category-tree utility', () => {
       expect(findCategoryByName(tree, '')).toBeNull()
       expect(findCategoryByName(tree, '   ')).toBeNull()
       expect(findCategoryByName(tree, '股票投资')).toBeNull()
+    })
+  })
+
+  describe('findCategoryPath', () => {
+    it('resolves nested paths across tree and flat shapes', () => {
+      const nested: Category[] = [
+        {
+          id: 1,
+          name: '饮食',
+          type: 'expense',
+          parent_id: null,
+          sort_order: 0,
+          created_at: '',
+          children: [
+            {
+              id: 2,
+              name: '咖啡茶饮',
+              type: 'expense',
+              parent_id: 1,
+              sort_order: 0,
+              created_at: '',
+            },
+          ],
+        },
+      ]
+      expect(findCategoryPath(nested, 2)).toEqual([1, 2])
+      expect(findCategoryPath(nested, 999)).toEqual([999])
+      expect(findCategoryPath([], 999)).toEqual([])
     })
   })
 })

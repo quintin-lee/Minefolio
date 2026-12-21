@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import {
   detectDiagramType,
   sanitizeMermaid,
@@ -113,6 +115,23 @@ describe('Mermaid utilities & theming', () => {
       expect(lightCss).toContain('.classGroup rect')
       expect(lightCss).toContain('.statediagram-state rect')
       expect(lightCss).toContain('.er.entityBox')
+    })
+  })
+
+  describe('audit regression: securityLevel strict + XSS strip', () => {
+    it('mermaid.ts enforces securityLevel strict and strips XSS payloads in sanitizeMermaidSvg', () => {
+      const src = readFileSync(resolve(process.cwd(), 'src/utils/mermaid.ts'), 'utf8')
+      expect(src).not.toMatch(/securityLevel:\s*['"]loose['"]/)
+      expect(src).toMatch(/securityLevel:\s*['"]strict['"]/)
+      expect(src).not.toMatch(/HTML_INTEGRATION_POINTS/)
+
+      const dirty =
+        '<svg><style>.n{fill:red}</style><foreignObject><div><img src="x" onerror="alert(1)">Hello</div></foreignObject><script>alert(2)</script></svg>'
+      const clean = sanitizeMermaidSvg(dirty)
+      expect(clean).not.toContain('onerror')
+      expect(clean).not.toContain('<script')
+      expect(clean).toContain('<style>')
+      expect(clean.toLowerCase()).toContain('<foreignobject')
     })
   })
 })

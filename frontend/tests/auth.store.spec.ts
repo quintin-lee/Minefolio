@@ -38,6 +38,7 @@ import { authApi } from '@/api/auth'
 import { systemApi } from '@/api/system'
 import { clearCryptoKeyCache } from '@/utils/crypto'
 import { initLocalDb, getDb } from '@/db/local'
+import { useMarketStore } from '@/stores/market'
 
 describe('auth store', () => {
   beforeEach(() => {
@@ -285,5 +286,21 @@ describe('auth store', () => {
 
     expect(store.token).toBe('still-valid-token')
     expect(localStorage.getItem('token')).toBe('still-valid-token')
+  })
+
+  it('clears minefolio_pinned_sessions and resets marketStore on logout', async () => {
+    localStorage.setItem('minefolio_pinned_sessions', JSON.stringify(['sess-1']))
+    const market = useMarketStore()
+    market.holdingsSummary = { base_currency: 'USD', total_in_base: 100, currencies: [] }
+    market.historyPoints = [
+      { rate_date: '2026-01-01', rate: 7.2, base_currency: 'CNY', target_currency: 'USD' },
+    ]
+
+    const auth = useAuthStore()
+    await auth.logout()
+
+    expect(localStorage.getItem('minefolio_pinned_sessions')).toBeNull()
+    expect(market.holdingsSummary).toBeNull()
+    expect(market.historyPoints).toEqual([])
   })
 })

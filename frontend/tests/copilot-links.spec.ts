@@ -85,4 +85,13 @@ describe('copilot-links allowlist & markdown rendering', () => {
       query: { tab: 'im', confirm: 'K9M4P2TX' },
     })
   })
+
+  it('renderSafeMarkdown adds target="_blank" rel="noopener noreferrer" and strips javascript: hrefs', () => {
+    const safeHtml = renderSafeMarkdown('[OpenAI](https://openai.com)')
+    expect(safeHtml).toContain('target="_blank"')
+    expect(safeHtml).toContain('rel="noopener noreferrer"')
+
+    const xssHtml = renderSafeMarkdown('[Click](javascript:alert(1))')
+    expect(xssHtml.toLowerCase()).not.toContain('javascript:')
+  })
 })

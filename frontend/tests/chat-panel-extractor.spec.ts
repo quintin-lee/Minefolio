@@ -68,4 +68,21 @@ describe('chat-panel-extractor', () => {
     expect(result.panelItems[0].actionData?.data?.amount).toBe(86.5)
     expect(result.panelItems[0].actionData?.data?.draft_token).toBe('test_draft_token_123')
   })
+
+  it('assigns unique segmentIds across multiple tool proposals', () => {
+    const toolCalls = [
+      {
+        name: 'propose_daily_expense',
+        result: JSON.stringify({ propose_success: true, amount: 12, draft_token: 'tok1' }),
+      },
+      {
+        name: 'propose_transfer',
+        result: JSON.stringify({ propose_success: true, amount: 50, draft_token: 'tok2' }),
+      },
+    ]
+    const res = extractPanelItems(200, '已生成两笔待确认操作', undefined, undefined, toolCalls)
+    expect(res.panelItems.length).toBe(2)
+    expect(res.panelItems[0]?.segmentId).not.toBe(res.panelItems[1]?.segmentId)
+    expect(res.extractedSegmentIds.size).toBe(2)
+  })
 })

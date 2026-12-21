@@ -511,4 +511,53 @@ describe('chat store session pinning', () => {
       expect.any(AbortSignal),
     )
   })
+
+  it('keeps isStreaming === true throughout streaming and resets on completion', async () => {
+    vi.resetModules()
+    vi.doMock('@/api/ai', () => ({
+      listSessions: vi.fn().mockResolvedValue({ list: [] }),
+      createSession: vi.fn().mockResolvedValue({ data: { id: 42, user_id: 1, title: 'T' } }),
+      deleteSession: vi.fn(),
+      getSession: vi.fn().mockResolvedValue({ data: { id: 42, title: 'T' } }),
+      updateSession: vi.fn(),
+      getMessages: vi.fn(),
+      getModels: vi.fn(),
+      getSettings: vi.fn(),
+      getWorkflows: vi.fn(),
+      runWorkflowStream: vi.fn(),
+      chatStream: vi.fn(),
+    }))
+    try {
+      const aiMod = await import('@/api/ai')
+      const { useChatStore } = await import('@/stores/chat')
+      const store = useChatStore()
+
+      let streamingDuringChunk: boolean | null = null
+      let releaseSecondChunk!: () => void
+      const gate = new Promise<void>((resolve) => {
+        releaseSecondChunk = resolve
+      })
+
+      ;(aiMod.chatStream as any).mockImplementation(async function* () {
+        yield { type: 'delta', content: 'Hello ' }
+        streamingDuringChunk = store.isStreaming
+        await gate
+        yield { type: 'delta', content: 'world' }
+        yield { type: 'done', finish_reason: 'stop', total_tokens: 10 }
+      })
+
+      const sendPromise = store.sendMessage('hi')
+      // Wait a tick for stream to reach first chunk
+      await new Promise((r) => setTimeout(r, 20))
+      expect(store.isStreaming).toBe(true)
+      expect(streamingDuringChunk).toBe(true)
+
+      releaseSecondChunk()
+      await sendPromise
+      expect(store.isStreaming).toBe(false)
+    } finally {
+      vi.doUnmock('@/api/ai')
+      vi.resetModules()
+    }
+  })
 })

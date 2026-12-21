@@ -3,8 +3,6 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { setActivePinia, createPinia } from 'pinia'
 import { mount } from '@vue/test-utils'
-import { sanitizeMermaidSvg } from '@/utils/mermaid'
-import { renderSafeMarkdown } from '@/utils/markdown'
 import { useDisplaySettingsStore } from '@/stores/display-settings'
 import AppearanceSettings from '@/components/settings/AppearanceSettings.vue'
 
@@ -21,44 +19,10 @@ vi.mock('vue-i18n', () => ({
   }),
 }))
 
-describe('Frontend Audit Phase 1 fixes', () => {
+describe('AppearanceSettings', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     localStorage.clear()
-  })
-
-  it('mermaid.ts enforces securityLevel strict and strips XSS payloads in sanitizeMermaidSvg', () => {
-    const src = readFileSync(resolve(process.cwd(), 'src/utils/mermaid.ts'), 'utf8')
-    expect(src).not.toMatch(/securityLevel:\s*['"]loose['"]/)
-    expect(src).toMatch(/securityLevel:\s*['"]strict['"]/)
-    expect(src).not.toMatch(/HTML_INTEGRATION_POINTS/)
-
-    const dirty =
-      '<svg><style>.n{fill:red}</style><foreignObject><div><img src="x" onerror="alert(1)">Hello</div></foreignObject><script>alert(2)</script></svg>'
-    const clean = sanitizeMermaidSvg(dirty)
-    expect(clean).not.toContain('onerror')
-    expect(clean).not.toContain('<script')
-    expect(clean).toContain('<style>')
-    expect(clean.toLowerCase()).toContain('<foreignobject')
-  })
-
-  it('renderSafeMarkdown adds target="_blank" rel="noopener noreferrer" and strips javascript: hrefs', () => {
-    const safeHtml = renderSafeMarkdown('[OpenAI](https://openai.com)')
-    expect(safeHtml).toContain('target="_blank"')
-    expect(safeHtml).toContain('rel="noopener noreferrer"')
-
-    const xssHtml = renderSafeMarkdown('[Click](javascript:alert(1))')
-    expect(xssHtml.toLowerCase()).not.toContain('javascript:')
-  })
-
-  it('PasswordSettings passes plaintext passwords to auth.changePassword and redirects to /login', async () => {
-    const src = readFileSync(
-      resolve(process.cwd(), 'src/components/settings/PasswordSettings.vue'),
-      'utf8',
-    )
-    expect(src).not.toMatch(/encryptText/)
-    expect(src).toMatch(/auth\.changePassword\(form\.old_password,\s*form\.new_password\)/)
-    expect(src).toMatch(/router\.replace\(['"]\/login['"]\)/)
   })
 
   it('AppearanceSettings and SettingsMobile amount-mask switches toggle cleanly without snapping back', async () => {

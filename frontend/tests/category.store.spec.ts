@@ -255,4 +255,45 @@ describe('category store', () => {
     expect(tree).toHaveLength(1)
     expect(tree[0].children?.map((c) => c.name)).toEqual(['早餐', '午餐', '晚餐'])
   })
+
+  it('deduplicates concurrent loadCategories and preserves pre-nested children', async () => {
+    let resolveList!: (val: any) => void
+    const deferred = new Promise<any>((r) => {
+      resolveList = r
+    })
+    vi.mocked(categoriesApi.list).mockReturnValueOnce(deferred)
+
+    const store = useCategoryStore()
+    const p1 = store.loadCategories()
+    const p2 = store.loadCategories()
+    expect(categoriesApi.list).toHaveBeenCalledTimes(1)
+
+    const nestedInput: Category[] = [
+      {
+        id: 10,
+        name: '股票',
+        type: 'asset',
+        parent_id: null,
+        sort_order: 0,
+        created_at: '',
+        children: [
+          {
+            id: 11,
+            name: '港股',
+            type: 'asset',
+            parent_id: 10,
+            sort_order: 0,
+            created_at: '',
+          },
+        ],
+      },
+    ]
+    resolveList({ list: nestedInput, total: 1, page: 1, page_size: 500 })
+    await Promise.all([p1, p2])
+
+    const tree = store.buildTree(nestedInput)
+    expect(tree).toHaveLength(1)
+    expect(tree[0].children).toHaveLength(1)
+    expect(tree[0].children![0].id).toBe(11)
+  })
 })

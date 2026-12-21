@@ -307,4 +307,13 @@ describe('offline-http', () => {
     ])
     expect(rowsFrom(query('SELECT * FROM sync_queue'))).toHaveLength(0)
   })
+
+  it('does not route sub-action endpoints like /daily-expenses/import into offline SQLite writes', async () => {
+    vi.mocked(http.request).mockRejectedValueOnce(new Error('Network Error'))
+    await expect(offlineApi.post('/daily-expenses/import', { csv: 'a,b' })).rejects.toThrow(
+      'Network Error',
+    )
+    expect(rowsFrom(query('SELECT * FROM daily_expenses'))).toHaveLength(0)
+    expect(rowsFrom(query('SELECT * FROM sync_queue'))).toHaveLength(0)
+  })
 })

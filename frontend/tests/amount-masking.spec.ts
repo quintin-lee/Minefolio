@@ -325,4 +325,18 @@ describe('global amount masking', () => {
       expect(readSrc(file), `${file} should use maskAmountText`).toContain('maskAmountText')
     }
   })
+
+  it('displaySettings toggles data-amount-masked attribute for charts and views', () => {
+    const store = useDisplaySettingsStore()
+    expect(store.showAmount).toBe(true)
+    expect(document.documentElement.getAttribute('data-amount-masked')).toBeNull()
+
+    store.set(false)
+    expect(store.showAmount).toBe(false)
+    expect(document.documentElement.getAttribute('data-amount-masked')).toBe('true')
+
+    store.set(true)
+    expect(store.showAmount).toBe(true)
+    expect(document.documentElement.getAttribute('data-amount-masked')).toBeNull()
+  })
 })

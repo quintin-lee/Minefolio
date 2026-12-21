@@ -153,4 +153,39 @@ describe('AI SSE auth envelope alignment', () => {
     const iter = chatStream({ content: 'hello' })[Symbol.asyncIterator]()
     await expect(iter.next()).rejects.toThrow(/非流式 JSON/)
   })
+
+  it('resets currentEvent after blank lines and flushes trailing buffer without trailing newline', async () => {
+    const { chatStream } = await vi.importActual<typeof import('@/api/ai')>('@/api/ai')
+    const encoder = new TextEncoder()
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode(
+            'event: thinking\ndata: {"content":"hmm"}\n\ndata: {"content":"answer"}\nevent: done\ndata: {"finish_reason":"stop"}',
+          ),
+        )
+        controller.close()
+      },
+    })
+    const prevFetch = global.fetch
+    global.fetch = vi.fn().mockResolvedValue({
+      status: 200,
+      ok: true,
+      headers: new Headers({ 'content-type': 'text/event-stream' }),
+      body: stream,
+    }) as any
+
+    try {
+      const chunks = []
+      for await (const c of chatStream({ content: 'test' })) {
+        chunks.push(c)
+      }
+
+      expect(chunks.map((c) => c.type)).toEqual(['thinking', 'delta', 'done'])
+      expect(chunks[1]?.content).toBe('answer')
+      expect(chunks[2]?.finish_reason).toBe('stop')
+    } finally {
+      global.fetch = prevFetch
+    }
+  })
 })

@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import MockAdapter from 'axios-mock-adapter'
 import {
   getAxiosBaseUrl,
@@ -128,5 +130,11 @@ describe('http interceptors', () => {
     })
     await expect(httpInstance.get('/items/2')).rejects.toBeDefined()
     expect(state.elError).toHaveBeenCalledWith('金额必须大于 0')
+  })
+
+  it('surfaces non-code HTTP error responses and ignores ERR_CANCELED (source contract)', () => {
+    const src = readFileSync(resolve(process.cwd(), 'src/utils/http.ts'), 'utf8')
+    expect(src).toContain("err?.code !== 'ERR_CANCELED'")
+    expect(src).toContain('err.response.status === 401')
   })
 })
