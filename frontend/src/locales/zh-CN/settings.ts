@@ -127,6 +127,7 @@ export const zhCNSettings = {
     amountMaskHintOn: '金额已隐藏（点击显示）',
     amountMaskHintOff: '金额已显示（点击隐藏）',
     amountMaskHintLabel: '全局金额显示开关',
+    amountHiddenAria: '已隐藏金额',
     priceDirection: '涨跌配色',
     priceDirectionHint: '仅影响行情涨跌与盈亏配色，不改变收支颜色',
     priceDirectionRedUp: '红涨绿跌',

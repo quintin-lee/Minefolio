@@ -189,7 +189,7 @@
             align="right"
           >
             <template #default="{ row }"
-              ><span class="mf-mono">{{ row.quantity.toFixed(2) }}</span></template
+              ><span class="mf-mono mf-amount-mask">{{ row.quantity.toFixed(2) }}</span></template
             >
           </el-table-column>
           <el-table-column
@@ -200,7 +200,7 @@
           >
             <template #default="{ row }">
               <div class="stacked-cell">
-                <span class="mf-mono">{{ row.net_value.toFixed(4) }}</span>
+                <span class="mf-mono mf-amount-mask">{{ row.net_value.toFixed(4) }}</span>
                 <span v-if="row.nav_date" class="cny-converted-hint">
                   {{ row.nav_date.slice(5) }}
                   <span v-if="row.is_estimated" class="est-mini-tag">{{
@@ -224,7 +224,9 @@
                   justify-content: center;
                 "
               >
-                <span class="mf-mono">{{ formatCurrency(row.cost_basis, row.currency) }}</span>
+                <span class="mf-mono mf-amount-mask">{{
+                  formatCurrency(row.cost_basis, row.currency)
+                }}</span>
                 <span v-if="row.quantity > 0" class="cny-converted-hint mf-amount-mask">
                   {{
                     t('viewsPortfolio.holdings.unitPricePrefix', {
@@ -249,7 +251,9 @@
                   justify-content: center;
                 "
               >
-                <span class="mf-mono">{{ formatCurrency(row.current_value, row.currency) }}</span>
+                <span class="mf-mono mf-amount-mask">{{
+                  formatCurrency(row.current_value, row.currency)
+                }}</span>
                 <span
                   v-if="row.currency && row.currency !== 'CNY' && exchangeRates[row.currency]"
                   class="cny-converted-hint mf-amount-mask"

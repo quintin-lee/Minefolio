@@ -76,7 +76,7 @@
         <span class="metric-label">{{
           activeDetail.type === 'asset' ? '当前估值' : '账户总值'
         }}</span>
-        <span class="metric-value mono-val">
+        <span class="metric-value mono-val mf-amount-mask">
           {{ formatCurrency(activeDetail.currentValue ?? 0) }}
         </span>
       </div>
@@ -98,7 +98,7 @@
                   : 'neutral'
             "
           >
-            {{ formatSigned(activeDetail.floatingPnl ?? 0) }}
+            <span class="mf-amount-mask">{{ formatSigned(activeDetail.floatingPnl ?? 0) }}</span>
             <span v-if="activeDetail.floatingPct !== undefined" class="pnl-pct">
               ({{ (activeDetail.floatingPct ?? 0) >= 0 ? '+' : ''
               }}{{ Number(activeDetail.floatingPct ?? 0).toFixed(2) }}%)

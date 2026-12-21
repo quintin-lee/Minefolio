@@ -27,15 +27,22 @@
         <div class="hero-amount-group">
           <div class="hero-amount-row">
             <div class="hero-val-wrap">
-              <span class="currency-symbol" :class="{ 'zero-text': displayNetWorth === 0 }">{{
-                splitCurrency(displayNetWorth, selectedCurrency).symbol
-              }}</span>
+              <span
+                v-if="showAmount"
+                class="currency-symbol"
+                :class="{ 'zero-text': displayNetWorth === 0 }"
+                >{{ splitCurrency(displayNetWorth, selectedCurrency).symbol }}</span
+              >
               <span
                 class="hero-main-val mf-amount-mask tabular-nums"
                 :class="
                   displayNetWorth < 0 ? 'expense-text' : displayNetWorth === 0 ? 'zero-text' : ''
                 "
-                >{{ splitCurrency(displayNetWorth, selectedCurrency).value }}</span
+                :data-amount-redacted="!showAmount ? 'vue' : undefined"
+                :aria-label="!showAmount ? t('settings.amountHiddenAria') : undefined"
+                >{{
+                  showAmount ? splitCurrency(displayNetWorth, selectedCurrency).value : '****'
+                }}</span
               >
             </div>
             <div class="hero-quick-actions">
@@ -196,10 +203,16 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { getActivePinia } from 'pinia'
 import { Icon } from '@iconify/vue'
+import { useI18n } from '@/composables/useI18n'
+import { useDisplaySettingsStore } from '@/stores/display-settings'
 import type { MultiCurrencySummary } from '@/types'
 import { amountClass, localToday, positiveAmountClass } from '@/utils/format'
 import { formatCurrencyValue, splitCurrency } from '@/composables/useDashboardData'
+
+const { t } = useI18n()
+const showAmount = computed(() => (getActivePinia() ? useDisplaySettingsStore().showAmount : true))
 
 const fxColors = [
   'var(--mf-chart-1)',

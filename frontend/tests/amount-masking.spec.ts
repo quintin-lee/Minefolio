@@ -1,10 +1,12 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { nextTick } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 import { mount, flushPromises } from '@vue/test-utils'
 import { useDisplaySettingsStore, maskAmountText } from '@/stores/display-settings'
 import SummaryCard from '@/components/SummaryCard.vue'
+import DashboardBentoSummary from '@/components/dashboard/DashboardBentoSummary.vue'
 import PromptStarters from '@/components/PromptStarters.vue'
 import { summaryApi } from '@/api/summary'
 import { readGlobalCss } from './support/styles'
@@ -24,6 +26,13 @@ describe('global amount masking', () => {
     localStorage.clear()
     document.documentElement.removeAttribute('data-amount-masked')
     vi.clearAllMocks()
+  })
+
+  afterEach(() => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    useDisplaySettingsStore().set(true)
+    document.body.innerHTML = ''
   })
 
   it('maskAmountText falls back to raw text when Pinia is not active and masks reactively when active', () => {
@@ -49,16 +58,164 @@ describe('global amount masking', () => {
     expect(maskAmountText('¥123.45')).toBe('¥123.45')
   })
 
-  it('SummaryCard applies .mf-amount-mask by default and omits it when maskable is false', () => {
+  it('SummaryCard redacts real digits in DOM and restores them when unmasked', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useDisplaySettingsStore()
+    store.set(true)
+
     const defaultCard = mount(SummaryCard, {
       props: { label: '总资产', value: '¥1,000.00', type: 'asset' },
+      global: { plugins: [pinia] },
     })
-    expect(defaultCard.find('.summary-value').classes()).toContain('mf-amount-mask')
-
     const countCard = mount(SummaryCard, {
       props: { label: '本月交易笔数', value: '12 笔', type: 'highlight', maskable: false },
+      global: { plugins: [pinia] },
     })
+
+    expect(defaultCard.find('.summary-value').classes()).toContain('mf-amount-mask')
+    expect(defaultCard.find('.summary-value').text()).toBe('¥1,000.00')
     expect(countCard.find('.summary-value').classes()).not.toContain('mf-amount-mask')
+    expect(countCard.find('.summary-value').text()).toBe('12 笔')
+
+    store.set(false)
+    await nextTick()
+
+    const maskedVal = defaultCard.find('.summary-value')
+    expect(maskedVal.text()).toBe('****')
+    expect(maskedVal.text()).not.toContain('1,000')
+    expect(maskedVal.attributes('data-amount-redacted')).toBe('vue')
+    expect(maskedVal.attributes('aria-label')).toBe('已隐藏金额')
+    expect(countCard.find('.summary-value').text()).toBe('12 笔')
+
+    store.set(true)
+    await nextTick()
+
+    expect(defaultCard.find('.summary-value').text()).toBe('¥1,000.00')
+    expect(defaultCard.find('.summary-value').attributes('data-amount-redacted')).toBeUndefined()
+    expect(defaultCard.find('.summary-value').attributes('aria-label')).toBeUndefined()
+  })
+
+  it('DashboardBentoSummary hides currency symbol and redacts hero net worth text', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useDisplaySettingsStore()
+    store.set(true)
+
+    const wrapper = mount(DashboardBentoSummary, {
+      props: {
+        selectedCurrency: 'CNY',
+        multiCurrency: null,
+        displayNetWorth: -4540.5,
+        displayTotalAssets: 9965,
+        displayTotalLiabilities: 14505.5,
+        debtRatio: '145.6%',
+        currentMonthBalance: -1200,
+        dailyPnl: 350,
+        netWorthChange: null,
+      },
+      global: {
+        plugins: [pinia],
+        stubs: {
+          Icon: true,
+          'el-row': { template: '<div><slot /></div>' },
+          'el-col': { template: '<div><slot /></div>' },
+          'el-button': { template: '<button><slot /></button>' },
+        },
+      },
+    })
+
+    expect(wrapper.find('.currency-symbol').exists()).toBe(true)
+    expect(wrapper.find('.hero-main-val').text()).toContain('4,540.50')
+
+    store.set(false)
+    await nextTick()
+
+    expect(wrapper.find('.currency-symbol').exists()).toBe(false)
+    expect(wrapper.find('.hero-main-val').text()).toBe('****')
+    expect(wrapper.find('.hero-main-val').text()).not.toContain('4,540')
+    expect(wrapper.find('.hero-main-val').attributes('data-amount-redacted')).toBe('vue')
+
+    store.set(true)
+    await nextTick()
+
+    expect(wrapper.find('.currency-symbol').exists()).toBe(true)
+    expect(wrapper.find('.currency-symbol').text()).toBe('-¥')
+    expect(wrapper.find('.hero-main-val').text()).toContain('4,540.50')
+  })
+
+  it('redacts DOM text nodes, scrubs title, tracks mutations, and restores losslessly', async () => {
+    const pinia = createPinia()
+    setActivePinia(pinia)
+    const store = useDisplaySettingsStore()
+
+    const host = document.createElement('div')
+    host.innerHTML = [
+      '<span id="amt" class="mf-amount-mask" title="¥159,500.00">¥159,500.00</span>',
+      '<span id="multi" class="mf-amount-mask"></span>',
+      '<span id="dash" class="mf-amount-mask">—</span>',
+      '<span id="pill" class="mf-amount-pill">¥12,345.00</span>',
+      '<span id="pct" class="mf-amount-unmasked">12.5%</span>',
+      '<span id="latency" class="metric-value">42 ms</span>',
+    ].join('')
+    document.body.appendChild(host)
+
+    const multiEl = host.querySelector('#multi')!
+    multiEl.appendChild(document.createTextNode('+'))
+    multiEl.appendChild(document.createTextNode('¥35.00'))
+
+    store.set(false)
+
+    const amtEl = host.querySelector('#amt')!
+    const dashEl = host.querySelector('#dash')!
+    const pillEl = host.querySelector('#pill')!
+    const pctEl = host.querySelector('#pct')!
+    const latencyEl = host.querySelector('#latency')!
+
+    expect(amtEl.textContent).toBe('****')
+    expect(amtEl.hasAttribute('title')).toBe(false)
+    expect(amtEl.getAttribute('aria-label')).toBe('已隐藏金额')
+    expect(amtEl.getAttribute('data-amount-redacted')).toBe('true')
+    expect(multiEl.textContent).toBe('****')
+    expect(dashEl.textContent).toBe('—')
+    expect(pillEl.textContent).toBe('****')
+    expect(pctEl.textContent).toBe('12.5%')
+    expect(latencyEl.textContent).toBe('42 ms')
+    expect(host.textContent).not.toContain('159,500')
+    expect(host.textContent).not.toContain('35.00')
+    expect(host.textContent).not.toContain('12,345')
+
+    // Dynamic insertion while masked
+    const dynamicEl = document.createElement('span')
+    dynamicEl.id = 'dyn'
+    dynamicEl.className = 'mf-amount-mask'
+    dynamicEl.textContent = '$999.99'
+    host.appendChild(dynamicEl)
+
+    // Existing redacted text node updated externally (e.g. Vue reactivity)
+    amtEl.firstChild!.nodeValue = '¥200,000.00'
+
+    await nextTick()
+    await Promise.resolve()
+
+    expect(dynamicEl.textContent).toBe('****')
+    expect(amtEl.textContent).toBe('****')
+    expect(host.textContent).not.toContain('999.99')
+    expect(host.textContent).not.toContain('200,000')
+
+    // Restore reveals exact latest values and original attributes
+    store.set(true)
+
+    expect(amtEl.textContent).toBe('¥200,000.00')
+    expect(amtEl.getAttribute('title')).toBe('¥159,500.00')
+    expect(amtEl.hasAttribute('data-amount-redacted')).toBe(false)
+    expect(amtEl.hasAttribute('aria-label')).toBe(false)
+    expect(multiEl.textContent).toBe('+¥35.00')
+    expect(pillEl.textContent).toBe('¥12,345.00')
+    expect(dynamicEl.textContent).toBe('$999.99')
+    expect(dashEl.textContent).toBe('—')
+    expect(pctEl.textContent).toBe('12.5%')
+    expect(latencyEl.textContent).toBe('42 ms')
   })
 
   it('PromptStarters masks starter card descriptions when showAmount is false while keeping AI prompt unmasked', async () => {

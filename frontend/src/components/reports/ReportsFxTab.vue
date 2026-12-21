@@ -11,20 +11,20 @@
       <div class="metric-cards fx-metrics">
         <div class="metric-card">
           <div class="metric-label">境外资产现值 (折算 CNY)</div>
-          <div class="metric-value">
+          <div class="metric-value mf-amount-mask">
             {{ formatCurrency(fxPnlData.total_foreign_market_base) }}
           </div>
         </div>
         <div class="metric-card">
           <div class="metric-label">境外资产原成本 (折算 CNY)</div>
-          <div class="metric-value">
+          <div class="metric-value mf-amount-mask">
             {{ formatCurrency(fxPnlData.total_foreign_cost_base) }}
           </div>
         </div>
         <div class="metric-card">
           <div class="metric-label">资产自身价格盈亏</div>
           <div
-            class="metric-value"
+            class="metric-value mf-amount-mask"
             :class="amountClass(fxPnlData.total_asset_pnl_base, 'gain-text', 'loss-text')"
           >
             {{ fxPnlData.total_asset_pnl_base > 0 ? '+' : ''
@@ -34,7 +34,7 @@
         <div class="metric-card highlight">
           <div class="metric-label">纯汇率波动损益 (FX PnL)</div>
           <div
-            class="metric-value"
+            class="metric-value mf-amount-mask"
             :class="amountClass(fxPnlData.total_fx_pnl_base, 'gain-text', 'loss-text')"
           >
             {{ fxPnlData.total_fx_pnl_base > 0 ? '+' : ''
@@ -44,7 +44,7 @@
         <div class="metric-card">
           <div class="metric-label">综合总盈亏 (CNY)</div>
           <div
-            class="metric-value"
+            class="metric-value mf-amount-mask"
             :class="amountClass(fxPnlData.total_combined_pnl_base, 'gain-text', 'loss-text')"
           >
             {{ fxPnlData.total_combined_pnl_base > 0 ? '+' : ''

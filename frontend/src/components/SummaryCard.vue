@@ -14,6 +14,8 @@
       v-else
       class="summary-value tabular-nums"
       :class="[valueClass, { 'mf-amount-mask': maskable }]"
+      :data-amount-redacted="isMasked ? 'vue' : undefined"
+      :aria-label="isMasked ? t('settings.amountHiddenAria') : undefined"
     >
       {{ displayValue }}
     </div>
@@ -23,6 +25,11 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { getActivePinia } from 'pinia'
+import { useI18n } from '@/composables/useI18n'
+import { maskAmountText, useDisplaySettingsStore } from '@/stores/display-settings'
+
+const { t } = useI18n()
 
 const props = withDefaults(
   defineProps<{
@@ -42,7 +49,14 @@ const props = withDefaults(
   },
 )
 
-const displayValue = computed(() => String(props.value ?? ''))
+const isMasked = computed(
+  () => props.maskable && Boolean(getActivePinia()) && !useDisplaySettingsStore().showAmount,
+)
+
+const displayValue = computed(() => {
+  const raw = String(props.value ?? '')
+  return props.maskable ? maskAmountText(raw) : raw
+})
 
 const typeClass = computed(() => {
   const map: Record<string, string> = {

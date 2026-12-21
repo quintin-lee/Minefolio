@@ -129,6 +129,7 @@ export const enUSSettings = {
     amountMaskHintOn: 'Amounts hidden (click to show)',
     amountMaskHintOff: 'Amounts visible (click to hide)',
     amountMaskHintLabel: 'Global amount display toggle',
+    amountHiddenAria: 'Amount hidden',
     priceDirection: 'Price Colors',
     priceDirectionHint: 'Affects market moves and P&L only; cashflow colors stay unchanged',
     priceDirectionRedUp: 'Red Up / Green Down',

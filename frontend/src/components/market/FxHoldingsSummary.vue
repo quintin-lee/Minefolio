@@ -14,7 +14,7 @@
       <div class="metrics-grid">
         <div class="metric-card">
           <span class="metric-label">{{ t('market.holdings.totalForeign') }}</span>
-          <span class="metric-value">
+          <span class="metric-value mf-amount-mask">
             {{ formatCurrency(foreignAssetsTotal, marketStore.baseCurrency) }}
           </span>
         </div>
@@ -27,7 +27,7 @@
         <div class="metric-card">
           <span class="metric-label">{{ t('market.holdings.fxPnl') }}</span>
           <span
-            class="metric-value"
+            class="metric-value mf-amount-mask"
             :class="fxPnl === null ? '' : fxPnl >= 0 ? 'text-success' : 'text-danger'"
           >
             <template v-if="fxPnl === null">—</template>

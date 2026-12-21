@@ -111,7 +111,7 @@
             </el-tag>
           </div>
           <div class="plan-amount">
-            ¥{{ Number(plan.amount).toFixed(2) }}
+            <span class="mf-amount-mask">¥{{ Number(plan.amount).toFixed(2) }}</span>
             <span class="freq">/ {{ formatFreq(plan.frequency) }}</span>
           </div>
         </div>
@@ -170,7 +170,7 @@
         <div class="s-grid">
           <div class="s-item">
             <span class="s-lbl">{{ t('viewsMobileFinance.plans.actualIncomeLabel') }}</span>
-            <span class="s-val income"
+            <span class="s-val income mf-amount-mask"
               >¥{{ Number(cashflowSummary.actual_total || 0).toFixed(2) }}</span
             >
           </div>
@@ -215,7 +215,7 @@
               }}
             </el-tag>
           </div>
-          <div class="plan-amount" :class="evt.amount >= 0 ? 'income' : 'expense'">
+          <div class="plan-amount mf-amount-mask" :class="evt.amount >= 0 ? 'income' : 'expense'">
             {{ evt.amount >= 0 ? '+' : '' }}¥{{ Number(evt.amount).toFixed(2) }}
           </div>
         </div>

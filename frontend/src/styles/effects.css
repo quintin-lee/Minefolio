@@ -239,32 +239,32 @@ html.light .mf-skeleton-block {
 
 /* =========================================================================
    Amount Masking – when data-amount-masked="true" on <html>
-   Blurs all financial numeric values to protect privacy in shared screens.
+   Text nodes are redacted in DOM (see utils/amount-dom-mask.ts).
+   Blur remains only as a first-frame fallback for unredacted nodes.
    ========================================================================= */
-[data-amount-masked='true'] .mf-amount-mask,
-[data-amount-masked='true'] .mf-amount-pill,
-[data-amount-masked='true'] .stat-value,
-[data-amount-masked='true'] .amount-cell,
-[data-amount-masked='true'] .amount-text,
-[data-amount-masked='true'] .pnl-text,
-[data-amount-masked='true'] .balance-text,
-[data-amount-masked='true'] .mono-amount,
-[data-amount-masked='true'] .mf-mono,
-[data-amount-masked='true'] .hero-main-val,
-[data-amount-masked='true'] .currency-symbol,
-[data-amount-masked='true'] .sub-val,
-[data-amount-masked='true'] .metric-value,
-[data-amount-masked='true'] .group-subtotal,
-[data-amount-masked='true'] .kpi-card b,
-[data-amount-masked='true'] .income,
-[data-amount-masked='true'] .expense,
-[data-amount-masked='true'] .center-val,
-[data-amount-masked='true'] .plan-amount,
-[data-amount-masked='true'] .amount-tag {
+[data-amount-masked='true'] .mf-amount-mask:not([data-amount-redacted]),
+[data-amount-masked='true'] .mf-amount-pill:not([data-amount-redacted]),
+[data-amount-masked='true'] .amount-cell:not([data-amount-redacted]),
+[data-amount-masked='true'] .amount-text:not([data-amount-redacted]),
+[data-amount-masked='true'] .pnl-text:not([data-amount-redacted]),
+[data-amount-masked='true'] .balance-text:not([data-amount-redacted]),
+[data-amount-masked='true'] .mono-amount:not([data-amount-redacted]),
+[data-amount-masked='true'] .hero-main-val:not([data-amount-redacted]),
+[data-amount-masked='true'] .sub-val:not([data-amount-redacted]),
+[data-amount-masked='true'] .group-subtotal:not([data-amount-redacted]),
+[data-amount-masked='true'] .center-val:not([data-amount-redacted]),
+[data-amount-masked='true'] .amount-tag:not([data-amount-redacted]) {
   filter: blur(6px);
   user-select: none;
   -webkit-user-select: none;
   transition: filter 0.3s ease;
+}
+
+[data-amount-masked='true'] [data-amount-redacted] {
+  filter: none;
+  letter-spacing: 0.08em;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 [data-amount-masked='true'] .mf-amount-unmasked {
@@ -282,17 +282,15 @@ html.light .mf-skeleton-block {
 .mf-amount-mask,
 .mf-amount-pill,
 .mono-amount,
-.stat-value,
 .amount-cell,
 .amount-text,
 .pnl-text,
 .balance-text,
-.mf-mono,
 .hero-main-val,
-.currency-symbol,
 .sub-val,
-.metric-value,
-.group-subtotal {
+.group-subtotal,
+.center-val,
+.amount-tag {
   transition: filter 0.3s ease;
 }
 

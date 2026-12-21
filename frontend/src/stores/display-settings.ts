@@ -5,6 +5,7 @@
 
 import { defineStore, getActivePinia } from 'pinia'
 import { ref } from 'vue'
+import { syncAmountDomMask } from '@/utils/amount-dom-mask'
 
 const STORAGE_KEY = 'minefolio_display_settings'
 
@@ -51,6 +52,7 @@ function syncDomAttributes(settings: DisplaySettings) {
     document.documentElement.setAttribute('data-amount-masked', 'true')
   }
   document.documentElement.setAttribute('data-price-direction', settings.priceDirection)
+  syncAmountDomMask(!settings.showAmount)
 }
 
 export const useDisplaySettingsStore = defineStore('display-settings', () => {

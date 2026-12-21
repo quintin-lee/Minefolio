@@ -5,13 +5,17 @@
       <el-col :xs="24" :sm="8" :md="6">
         <div class="metric-card actual">
           <div class="metric-label">本月已到账被动收入</div>
-          <div class="metric-value">¥{{ formatNumber(summaryData?.actual_total || 0) }}</div>
+          <div class="metric-value mf-amount-mask">
+            ¥{{ formatNumber(summaryData?.actual_total || 0) }}
+          </div>
         </div>
       </el-col>
       <el-col :xs="24" :sm="8" :md="6">
         <div class="metric-card projected">
           <div class="metric-label">本月预期被动收入</div>
-          <div class="metric-value">¥{{ formatNumber(summaryData?.projected_total || 0) }}</div>
+          <div class="metric-value mf-amount-mask">
+            ¥{{ formatNumber(summaryData?.projected_total || 0) }}
+          </div>
         </div>
       </el-col>
       <el-col :xs="24" :sm="8" :md="4">
@@ -33,7 +37,7 @@
       <el-col :xs="24" :sm="12" :md="4">
         <div class="metric-card annual">
           <div class="metric-label">全年年化预期被动收益</div>
-          <div class="metric-value">
+          <div class="metric-value mf-amount-mask">
             ¥{{ formatNumber(summaryData?.annual_projected_total || 0) }}
           </div>
         </div>
