@@ -59,6 +59,7 @@ playwright-*/
 test-results/
 playwright-report/
 coverage/
+coverage-desktop/
 coverage.xml
 
 .npm_cache/

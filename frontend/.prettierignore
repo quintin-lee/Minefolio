@@ -1,6 +1,7 @@
 dist/
 dist-mobile/
 coverage/
+coverage-desktop/
 android/
 ios/
 ios-smoke-artifacts/

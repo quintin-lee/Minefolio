@@ -42,5 +42,19 @@ export default defineConfig({
     reporters: ['default', './tests/support/flaky-reporter.ts'],
     testTimeout: 10000,
     retry: process.env.CI ? 1 : 0,
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'lcov'],
+      reportsDirectory: 'coverage-desktop',
+      // Desktop-specific paths: not covered by the mobile suite (which owns the
+      // shared src/** + views-mobile). Measure the desktop views / entry / router
+      // so they get a coverage gate of their own.
+      include: ['src/views/**/*.{ts,vue}', 'src/main.ts', 'src/router/index.ts'],
+      exclude: ['src/**/*.d.ts', 'src/styles/**'],
+      // 0% baseline today: no ratchet thresholds yet. CI enforces diff coverage
+      // on new/changed lines in these files via scripts/diff_coverage_gate.sh
+      // against frontend/coverage-desktop/lcov.info. Ratchet thresholds up as
+      // desktop view tests land.
+    },
   },
 })

@@ -158,6 +158,7 @@ if [ "$FRONTEND_CHANGED" -eq 1 ] || [ "$MODE" = "all" ]; then
   add_check "frontend: unit tests" "cd $(printf '%q' "$FRONTEND_DIR") && npm test"
   if [ "$MODE" = "all" ]; then
     add_check "frontend: coverage gate" "cd $(printf '%q' "$FRONTEND_DIR") && npm run test:coverage"
+    add_check "frontend: desktop coverage gate" "cd $(printf '%q' "$FRONTEND_DIR") && npm run test:coverage:desktop"
     add_check "frontend: desktop build" "cd $(printf '%q' "$FRONTEND_DIR") && npm run build"
     add_check "frontend: mobile build" "cd $(printf '%q' "$FRONTEND_DIR") && npm run build:mobile"
   fi

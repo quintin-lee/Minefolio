@@ -24,6 +24,9 @@
     "pretest:coverage": "bash ../scripts/coverage_run_meta.sh clean coverage",
     "test:coverage": "vitest run --config vite.config.mobile.ts --coverage",
     "posttest:coverage": "bash ../scripts/coverage_run_meta.sh write coverage frontend",
+    "pretest:coverage:desktop": "bash ../scripts/coverage_run_meta.sh clean coverage-desktop",
+    "test:coverage:desktop": "vitest run --config vitest.config.desktop.ts --coverage",
+    "posttest:coverage:desktop": "bash ../scripts/coverage_run_meta.sh write coverage-desktop frontend",
     "ios:configure": "python3 scripts/configure-ios-plist.py --plist ios/App/App/Info.plist --package-json package.json"
   },
   "dependencies": {

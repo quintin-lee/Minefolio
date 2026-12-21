@@ -93,7 +93,13 @@ PREFIX="${REPORT%%/*}"
 cd "$REPO_ROOT" || exit 2
 
 # --- 报告新鲜度：拒绝旧快照 / 单 spec 运行留下的脏报告 ---------------------
-META_FILE="$PREFIX/coverage/coverage-run.json"
+# 元数据优先与报告同目录（如 frontend/coverage-desktop/），否则回退旧约定 <prefix>/coverage/。
+META_DIR="$(dirname "$REPORT")"
+if [ -f "$REPO_ROOT/$META_DIR/coverage-run.json" ]; then
+  META_FILE="$META_DIR/coverage-run.json"
+else
+  META_FILE="$PREFIX/coverage/coverage-run.json"
+fi
 META_ARGS=()
 [ "$QUIET" -eq 1 ] && META_ARGS=(-q)
 if ! "$SCRIPT_DIR/coverage_run_meta.sh" "${META_ARGS[@]}" check "$META_FILE"; then

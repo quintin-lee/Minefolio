@@ -509,6 +509,10 @@ jobs:
       - name: Run desktop-mode unit tests
         run: npm run test:desktop
 
+      - name: Run desktop-specific coverage gate
+        # Measures src/views/** + desktop entry/router (outside the mobile suite)
+        run: npm run test:coverage:desktop
+
       - name: Install diff-cover
         uses: ./.github/actions/setup-diff-cover
 
@@ -518,12 +522,23 @@ jobs:
         working-directory: .
         run: ./scripts/diff_coverage_gate.sh frontend/coverage/lcov.info
 
+      - name: Enforce diff coverage on changed desktop-specific lines
+        working-directory: .
+        run: ./scripts/diff_coverage_gate.sh frontend/coverage-desktop/lcov.info
+
       - name: Upload frontend coverage
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: frontend-coverage-${{ github.sha }}
           path: frontend/coverage/
+
+      - name: Upload frontend desktop coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-desktop-coverage-${{ github.sha }}
+          path: frontend/coverage-desktop/
 
   frontend-e2e-mobile:
     name: Frontend Mobile E2E

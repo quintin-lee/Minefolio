@@ -149,9 +149,14 @@ except Exception as exc:
     bail(f'[coverage-meta] FAIL: 无法读取 {path}: {exc}')
 
 normalized = path.replace('\\', '/')
-if '/coverage/' not in normalized:
+marker = normalized.find('/coverage')
+if marker < 0:
     bail('[coverage-meta] FAIL: 无法从元数据路径推导源码前缀')
-prefix = normalized.split('/coverage/', 1)[0]
+rest = normalized[marker + len('/coverage'):]
+# 兼容旧约定 <prefix>/coverage/ 与新约定 <prefix>/coverage-<suffix>/（如 coverage-desktop）
+if rest and rest[0] not in ('/', '-'):
+    bail('[coverage-meta] FAIL: 无法从元数据路径推导源码前缀')
+prefix = normalized[:marker]
 
 sha = str(meta.get('sha', '')).strip()
 head = subprocess.check_output(['git', '-C', root, 'rev-parse', 'HEAD'], text=True).strip()
