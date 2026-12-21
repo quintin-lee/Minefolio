@@ -1,100 +1,79 @@
 /**
  * @file 移动端离线同步引擎（单例）
  * @description 唯一执行者：队列持久化在本地 SQLite sync_queue，内存状态为其镜像；
- *              统一处理入队、幂等推送、远端拉取、冲突手动确认、ID 重映射与状态事件派发。
+ *              统一处理入队、幂等推送、分表增量拉取、冲突确认与分级恢复、表驱动 ID 重映射与状态派发。
  */
 
 import { flushPersist, persist, query, resetLocalDb, rowsFrom, run } from '@/db/local'
 import { getServerUrl, isCustomServerUrl } from '@/utils/server-url'
-import { accountsApi } from '@/api/accounts'
-import { assetsApi } from '@/api/assets'
-import { categoriesApi } from '@/api/categories'
-import { dailyExpensesApi } from '@/api/daily_expenses'
 import { syncApi } from '@/api/sync'
-import { tagsApi } from '@/api/tags'
-import { transactionsApi } from '@/api/transactions'
 import type { SyncQueueItem } from '@/types/mobile'
 import {
+  deleteLocalRowWithJoins,
   isTempId,
   parsePayload,
   parseRemotePayload,
   parseSyncTimestamp,
+  restoreLocalRowWithJoins,
   upsertLocalRow,
   writeLocalRow,
 } from './helpers'
 import { ensureQueueIdempotencyKey, generateSyncIdempotencyKey } from './idempotency'
 import { pullRemoteTables } from './pull'
+import { createDefaultSyncTables } from './registry'
 import {
-  createDefaultRemapHandlers,
   findDependentQueueIds,
   hasPendingParentTempDependency,
   migrateLegacyPositiveTempIds,
+  remapEntityRefs,
 } from './remap'
+import {
+  drainPendingDiscardRepairs,
+  extractSyncHttpError,
+  loadSyncMetaState,
+  repairDiscardedRecord,
+  saveLastSyncMeta,
+  savePendingDiscardRepairsMeta,
+  saveTableCursorsMeta,
+  type DiscardRepairContext,
+} from './recovery'
 import {
   AUTH_FAIL_CODE,
   CONFLICT_CODE,
   SYNC_OWNER_KEY,
   SYNC_STATE_EVENT,
   VALIDATION_CODES,
+  type PendingDiscardRepair,
   type PushError,
-  type RemapHandlers,
   type SyncApi,
   type SyncOperation,
   type SyncStateSnapshot,
   type SyncTableDef,
+  type TableCursor,
 } from './types'
 
 export { isTempId, parseSyncTimestamp }
-export type { PushError, RemapHandlers, SyncApi, SyncOperation, SyncStateSnapshot, SyncTableDef }
-
-function extractSyncHttpError(err: unknown): {
-  code: number
-  status: number
-  message: string
-  remotePayload?: Record<string, unknown>
-} {
-  const errObj = err && typeof err === 'object' ? (err as Record<string, unknown>) : null
-  const resp =
-    errObj?.response && typeof errObj.response === 'object'
-      ? (errObj.response as Record<string, unknown>)
-      : null
-  const data =
-    resp?.data && typeof resp.data === 'object' ? (resp.data as Record<string, unknown>) : null
-  const nestedData =
-    data?.data && typeof data.data === 'object' ? (data.data as Record<string, unknown>) : null
-  const remoteRaw = nestedData?.remote_payload ?? data?.remote_payload
-  return {
-    code: Number(data?.code || 0),
-    status: Number(resp?.status || 0),
-    message: String(data?.message || errObj?.message || '离线数据同步失败'),
-    remotePayload:
-      remoteRaw && typeof remoteRaw === 'object'
-        ? (remoteRaw as Record<string, unknown>)
-        : undefined,
-  }
-}
-
-// 各 API 模块的 create/update 入参是具体 Input 类型，运行时接收宽松 Record 载荷，
-// 在引擎边界统一适配为 SyncApi 契约。
-const API_BY_TABLE: Record<string, SyncApi> = {
-  accounts: accountsApi as unknown as SyncApi,
-  categories: categoriesApi as unknown as SyncApi,
-  tags: tagsApi as unknown as SyncApi,
-  assets: assetsApi as unknown as SyncApi,
-  transactions: transactionsApi as unknown as SyncApi,
-  daily_expenses: dailyExpensesApi as unknown as SyncApi,
+export type {
+  PendingDiscardRepair,
+  PushError,
+  SyncApi,
+  SyncOperation,
+  SyncStateSnapshot,
+  SyncTableDef,
+  TableCursor,
 }
 
 export class SyncEngine {
   private static instance: SyncEngine | null = null
 
   private readonly registeredTables = new Map<string, SyncTableDef>()
-  private remapHandlers: RemapHandlers | null = null
   private authFailHandler: (() => void) | null = null
   private queue: SyncQueueItem[] = []
   private syncing = false
   private lastSyncAt: string | null = null
   private lastSyncLedgerId: number | null = null
+  private tableCursors: Record<string, TableCursor> = {}
+  private pendingDiscardRepairs: PendingDiscardRepair[] = []
   private lastPullCursor: { serverTime?: string; ledgerId: number } | null = null
   private pushErrors: PushError[] = []
   private syncEpoch = 0
@@ -106,10 +85,7 @@ export class SyncEngine {
   }
 
   private constructor() {
-    for (const [table, api] of Object.entries(API_BY_TABLE)) {
-      this.registeredTables.set(table, { table, api })
-    }
-    this.remapHandlers = createDefaultRemapHandlers()
+    this.registerDefaultTables()
   }
 
   static getInstance(): SyncEngine {
@@ -123,15 +99,15 @@ export class SyncEngine {
     this.registeredTables.set(def.table, def)
   }
 
-  /** bootstrap 阶段显式注册 6 张可写表（构造函数已默认注册，重复调用幂等） */
-  registerDefaultTables(): void {
-    for (const [table, api] of Object.entries(API_BY_TABLE)) {
-      this.registerTable({ table, api })
-    }
+  unregisterTable(table: string): void {
+    this.registeredTables.delete(table)
   }
 
-  registerRemapHandlers(handlers: RemapHandlers): void {
-    this.remapHandlers = handlers
+  /** bootstrap 阶段显式注册默认可写表（构造函数已默认注册，重复调用幂等） */
+  registerDefaultTables(): void {
+    for (const def of createDefaultSyncTables()) {
+      this.registerTable(def)
+    }
   }
 
   /** 由 sync.ts 的 setSyncOnAuthFail 转发注入，避免引擎反向依赖 store 模块 */
@@ -145,6 +121,8 @@ export class SyncEngine {
     this.queue = []
     this.lastSyncAt = null
     this.lastSyncLedgerId = null
+    this.tableCursors = {}
+    this.pendingDiscardRepairs = []
     this.lastPullCursor = null
     this.syncing = false
     this.pushErrors = []
@@ -206,25 +184,24 @@ export class SyncEngine {
     this.emitStateChanged()
   }
 
-  /** 从 DB 装载队列与 last_sync_at；initLocalDb() 之后调用 */
+  /** 从 DB 装载队列与游标元数据；initLocalDb() 之后调用 */
   init(): void {
     // 清理历史遗留的已同步队列行，释放离线库空间
     run('DELETE FROM sync_queue WHERE synced = 1')
-    migrateLegacyPositiveTempIds(new Set(this.registeredTables.keys()), this.remapHandlers)
-    const res = query("SELECT value FROM sync_meta WHERE key = 'last_sync_at'")
-    const value = rowsFrom(res)[0]?.value
-    if (typeof value === 'string') this.lastSyncAt = value
-    const ledgerRes = query("SELECT value FROM sync_meta WHERE key = 'last_sync_ledger_id'")
-    const ledgerRaw = rowsFrom(ledgerRes)[0]?.value
-    if (ledgerRaw !== undefined && ledgerRaw !== null && ledgerRaw !== '') {
-      const parsedLedger = Number(ledgerRaw)
-      if (!Number.isNaN(parsedLedger)) this.lastSyncLedgerId = parsedLedger
-    }
+    migrateLegacyPositiveTempIds(this.registeredTables)
+
+    const meta = loadSyncMetaState()
+    this.lastSyncAt = meta.lastSyncAt
+    this.lastSyncLedgerId = meta.lastSyncLedgerId
+    this.lastPullCursor = null
+    this.tableCursors = meta.tableCursors
+    this.pendingDiscardRepairs = meta.pendingDiscardRepairs
+
     this.loadQueue()
     this.emitStateChanged()
   }
 
-  // ---- 队列内部操作 --------------------------------------------------------
+  // ---- 队列与游标内部操作 --------------------------------------------------
 
   private loadQueue(): void {
     const res = query(
@@ -265,17 +242,67 @@ export class SyncEngine {
     this.loadQueue()
   }
 
+  private enqueueDiscardRepair(repair: PendingDiscardRepair): void {
+    const exists = this.pendingDiscardRepairs.some(
+      (r) =>
+        r.table === repair.table &&
+        r.recordId === repair.recordId &&
+        r.ledgerId === repair.ledgerId,
+    )
+    if (!exists) {
+      this.pendingDiscardRepairs.push(repair)
+      savePendingDiscardRepairsMeta(this.pendingDiscardRepairs)
+    }
+  }
+
+  private removeDiscardRepair(repair: PendingDiscardRepair): void {
+    this.pendingDiscardRepairs = this.pendingDiscardRepairs.filter(
+      (r) =>
+        !(
+          r.table === repair.table &&
+          r.recordId === repair.recordId &&
+          r.ledgerId === repair.ledgerId
+        ),
+    )
+    savePendingDiscardRepairsMeta(this.pendingDiscardRepairs)
+  }
+
   private setLastSync(at: string, ledgerId?: number): void {
     this.lastSyncAt = at
-    run("INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('last_sync_at', ?)", [at])
     if (ledgerId !== undefined) {
       this.lastSyncLedgerId = ledgerId
-      run("INSERT OR REPLACE INTO sync_meta (key, value) VALUES ('last_sync_ledger_id', ?)", [
-        String(ledgerId),
-      ])
+      for (const table of this.registeredTables.keys()) {
+        this.tableCursors[table] = { serverTime: at, ledgerId }
+      }
     }
+    saveLastSyncMeta(at, ledgerId, this.tableCursors)
     persist()
     this.emitStateChanged()
+  }
+
+  private hasEffectiveCursorForTable(table: string, activeLedgerId: number): boolean {
+    const cursor = this.tableCursors[table]
+    if (cursor && cursor.ledgerId === activeLedgerId && cursor.serverTime.trim().length > 0) {
+      return true
+    }
+    return Boolean(
+      this.lastSyncAt &&
+      this.lastSyncAt.trim().length > 0 &&
+      (this.lastSyncLedgerId === null || this.lastSyncLedgerId === activeLedgerId),
+    )
+  }
+
+  private createRepairContext(epoch: number): DiscardRepairContext {
+    return {
+      getTableDef: (table) => this.registeredTables.get(table),
+      isEpochCurrent: () => epoch === this.syncEpoch,
+      getActiveLedgerId: () => this.getActiveLedgerId(),
+      hasEffectiveCursorForTable: (table, activeLedgerId) =>
+        this.hasEffectiveCursorForTable(table, activeLedgerId),
+      pullTable: (table, forceFull) => this.pullRemote(undefined, { tables: [table], forceFull }),
+      removeRepair: (repair) => this.removeDiscardRepair(repair),
+      emitStateChanged: () => this.emitStateChanged(),
+    }
   }
 
   // ---- 公开 API ------------------------------------------------------------
@@ -288,7 +315,8 @@ export class SyncEngine {
     ledgerId?: number,
     idempotencyKey?: string,
   ): void {
-    if (!this.registeredTables.has(tableName)) {
+    const tableDef = this.registeredTables.get(tableName)
+    if (!tableDef) {
       throw new Error(`[SyncEngine] 未注册的离线同步表: ${tableName}`)
     }
     const queuePayload: Record<string, unknown> = { ...payload }
@@ -319,7 +347,7 @@ export class SyncEngine {
       }
     }
     try {
-      writeLocalRow(tableName, operation, recordId, queuePayload)
+      writeLocalRow(tableName, operation, recordId, queuePayload, tableDef)
     } catch (err) {
       // 本地镜像写入失败（如 payload 缺少必填列）不阻断入队：
       // 变更仍可推送到服务端，下次 pull 会补齐本地缓存。
@@ -348,7 +376,12 @@ export class SyncEngine {
     failedTempId: number,
     afterQueueId: number,
   ): void {
-    for (const candId of findDependentQueueIds(failedTable, failedTempId, afterQueueId)) {
+    for (const candId of findDependentQueueIds(
+      failedTable,
+      failedTempId,
+      afterQueueId,
+      this.registeredTables.values(),
+    )) {
       this.markConflict(candId)
     }
   }
@@ -364,28 +397,13 @@ export class SyncEngine {
       'UPDATE sync_queue SET record_id = ?, base_version = NULL WHERE table_name = ? AND record_id = ? AND id > ?',
       [newId, tableName, oldId, queueId],
     )
-    if (tableName === 'assets') {
-      this.remapHandlers?.onAssetRemap(oldId, newId, queueId)
-    } else if (tableName === 'accounts') {
-      this.remapHandlers?.onAccountRemap(oldId, newId, queueId)
-    } else if (tableName === 'categories') {
-      this.remapHandlers?.onCategoryRemap?.(oldId, newId, queueId)
-    } else if (tableName === 'tags') {
-      this.remapHandlers?.onTagRemap?.(oldId, newId, queueId)
-    } else if (tableName === 'daily_expenses') {
-      run('UPDATE OR IGNORE expense_tags SET expense_id = ? WHERE expense_id = ?', [newId, oldId])
-      run('DELETE FROM expense_tags WHERE expense_id = ?', [oldId])
-      persist()
-    } else if (tableName === 'transactions') {
-      this.remapHandlers?.onTransactionRemap?.(oldId, newId, queueId)
-    } else {
-      persist()
-    }
+    remapEntityRefs(this.registeredTables.get(tableName), oldId, newId, queueId)
   }
 
   async pushLocal(): Promise<Map<string, Set<number>>> {
     const epoch = this.syncEpoch
     const pushedInCycle = new Map<string, Set<number>>()
+    const tableDefs = Array.from(this.registeredTables.values())
     this.loadQueue()
     for (const item of this.queue) {
       if (epoch !== this.syncEpoch) return pushedInCycle
@@ -404,7 +422,7 @@ export class SyncEngine {
       const operation = fresh.operation as SyncOperation
       const itemLedgerId = Number(fresh.ledger_id || item.ledger_id || 0)
       const payload = parsePayload(fresh.payload)
-      if (hasPendingParentTempDependency(item.id, item.table_name, recordId, payload)) {
+      if (hasPendingParentTempDependency(item.id, item.table_name, recordId, payload, tableDefs)) {
         // 父实体仍在等待获配真实服务端 ID（如 500 重试窗口期）-> 暂缓推送子项，保持 queued 状态
         continue
       }
@@ -484,17 +502,16 @@ export class SyncEngine {
           }
         } else if (VALIDATION_CODES.has(code) || status === 400 || status === 422) {
           // 仍依赖未完成父实体的子项不得被误删（保留于冲突队列待用户/重映射恢复）
-          if (hasPendingParentTempDependency(item.id, item.table_name, recordId, payload)) {
+          if (
+            hasPendingParentTempDependency(item.id, item.table_name, recordId, payload, tableDefs)
+          ) {
             this.markConflict(item.id, remotePayload)
             continue
           }
           // 校验/权限类永久失败：放弃队列项，记录错误供设置页提示；create 失败一并清理本地占位行，并将依赖该临时 ID 的后续项标为冲突以防级联丢失
           if (operation === 'create') {
             this.markDependentQueueConflicts(item.table_name, recordId, item.id)
-            if (item.table_name === 'daily_expenses') {
-              run('DELETE FROM expense_tags WHERE expense_id = ?', [recordId])
-            }
-            run(`DELETE FROM ${item.table_name} WHERE id = ?`, [recordId])
+            deleteLocalRowWithJoins(item.table_name, recordId, def)
           }
           run('DELETE FROM sync_queue WHERE id = ?', [item.id])
           this.pushErrors.push({ queueId: item.id, table: item.table_name, message })
@@ -511,13 +528,20 @@ export class SyncEngine {
 
   async pullRemote(
     pushedInCycle?: Map<string, Set<number>>,
-    options?: { forceFull?: boolean },
+    options?: { forceFull?: boolean; tables?: string[] },
   ): Promise<boolean> {
     const epoch = this.syncEpoch
+    const cursorBox: { value: { serverTime?: string; ledgerId: number } | null } = { value: null }
     this.lastPullCursor = null
+    const allTables = Array.from(this.registeredTables.keys())
+    const targetTables = options?.tables ?? allTables
+    const isSubsetPull = options?.tables !== undefined
+    const syncedTablesInPull = new Map<string, { serverTime?: string; ledgerId: number }>()
+
     const ok = await pullRemoteTables({
-      tables: Object.keys(API_BY_TABLE),
-      getApi: (table) => this.registeredTables.get(table)?.api ?? API_BY_TABLE[table],
+      tables: targetTables,
+      getApi: (table) => this.registeredTables.get(table)?.api,
+      getTableDef: (table) => this.registeredTables.get(table),
       isEpochCurrent: () => epoch === this.syncEpoch,
       getActiveLedgerId: () => this.getActiveLedgerId(),
       markPendingResync: () => {
@@ -527,15 +551,33 @@ export class SyncEngine {
       pushedInCycle,
       lastSyncAt: this.lastSyncAt,
       lastSyncLedgerId: this.lastSyncLedgerId,
+      tableCursors: this.tableCursors,
       forceFull: options?.forceFull,
       listTombstones: (params, config) => syncApi.listTombstones(params, config),
+      onTableSynced: (table, serverTime, ledgerId) => {
+        syncedTablesInPull.set(table, { serverTime, ledgerId })
+      },
       onCursorCandidate: (serverTime, ledgerId) => {
-        this.lastPullCursor = { serverTime, ledgerId }
+        cursorBox.value = { serverTime, ledgerId }
+        this.lastPullCursor = cursorBox.value
       },
     })
-    if (epoch === this.syncEpoch) {
-      this.emitStateChanged()
+
+    if (epoch !== this.syncEpoch) return false
+
+    if ((!ok || isSubsetPull) && syncedTablesInPull.size > 0) {
+      const fallbackAt = cursorBox.value?.serverTime || new Date().toISOString()
+      for (const [table, info] of syncedTablesInPull) {
+        this.tableCursors[table] = {
+          serverTime: info.serverTime || fallbackAt,
+          ledgerId: info.ledgerId,
+        }
+      }
+      saveTableCursorsMeta(this.tableCursors)
+      persist()
     }
+
+    this.emitStateChanged()
     return ok
   }
 
@@ -560,6 +602,10 @@ export class SyncEngine {
           const cursorAt = this.lastPullCursor?.serverTime || new Date().toISOString()
           const cursorLedger = this.lastPullCursor?.ledgerId ?? this.getActiveLedgerId()
           this.setLastSync(cursorAt, cursorLedger)
+          await drainPendingDiscardRepairs(
+            this.createRepairContext(epoch),
+            this.pendingDiscardRepairs,
+          )
         }
         break
       }
@@ -586,10 +632,10 @@ export class SyncEngine {
       this.loadQueue()
       await this.syncNow()
     } else {
-      let needsPullAfterDiscard = false
+      let pendingRepair: PendingDiscardRepair | null = null
       const row = rowsFrom(
         query(
-          'SELECT table_name, record_id, operation, remote_payload FROM sync_queue WHERE id = ?',
+          'SELECT table_name, record_id, operation, ledger_id, remote_payload FROM sync_queue WHERE id = ?',
           [queueId],
         ),
       )[0]
@@ -597,35 +643,46 @@ export class SyncEngine {
         const tableName = String(row.table_name)
         const recordId = Number(row.record_id)
         const operation = String(row.operation) as SyncOperation
+        const rowLedgerId = Number(row.ledger_id || 0)
         const remotePayload = parseRemotePayload(row.remote_payload)
-        if (this.registeredTables.has(tableName)) {
+        const tableDef = this.registeredTables.get(tableName)
+        if (tableDef) {
           if (operation === 'create') {
-            if (tableName === 'daily_expenses') {
-              run('DELETE FROM expense_tags WHERE expense_id = ?', [recordId])
-            }
-            run(`DELETE FROM ${tableName} WHERE id = ?`, [recordId])
+            deleteLocalRowWithJoins(tableName, recordId, tableDef)
           } else if (remotePayload) {
-            upsertLocalRow(tableName, { ...remotePayload, id: remotePayload.id ?? recordId })
+            upsertLocalRow(
+              tableName,
+              { ...remotePayload, id: remotePayload.id ?? recordId },
+              tableDef,
+            )
           } else if (operation === 'delete') {
-            run(`UPDATE ${tableName} SET __deleted = 0 WHERE id = ?`, [recordId])
-            if (tableName === 'daily_expenses') {
-              run('UPDATE expense_tags SET __deleted = 0 WHERE expense_id = ?', [recordId])
-            }
+            restoreLocalRowWithJoins(tableName, recordId, tableDef)
           } else if (operation === 'update') {
-            // 1004 更新冲突且缺少远端快照时，清空本地 updated_at 并触发一次拉取恢复远端状态
+            // 1004 更新冲突且缺少远端快照：清空本地 updated_at 并持久化待恢复记录，后续按分级策略精准恢复
             run(`UPDATE ${tableName} SET updated_at = NULL WHERE id = ?`, [recordId])
-            needsPullAfterDiscard = true
+            pendingRepair = {
+              table: tableName,
+              recordId,
+              ledgerId: rowLedgerId > 0 ? rowLedgerId : this.getActiveLedgerId(),
+            }
+            this.enqueueDiscardRepair(pendingRepair)
           }
         }
       }
       run('DELETE FROM sync_queue WHERE id = ?', [queueId])
       persist()
       this.loadQueue()
-      if (needsPullAfterDiscard) {
+      if (pendingRepair) {
+        const epoch = this.syncEpoch
         try {
-          await this.pullRemote(undefined, { forceFull: true })
-        } catch {
-          // 离线降级：updated_at=NULL 已保证下次 pull 时由远端完整覆盖
+          await repairDiscardedRecord(this.createRepairContext(epoch), pendingRepair)
+        } catch (err: unknown) {
+          if (epoch !== this.syncEpoch) return
+          const { code } = extractSyncHttpError(err)
+          if (code === AUTH_FAIL_CODE) {
+            this.authFailHandler?.()
+          }
+          // 离线/瞬时失败保留 pending_discard_repairs，下次 syncNow() 自动补齐
         }
       }
     }

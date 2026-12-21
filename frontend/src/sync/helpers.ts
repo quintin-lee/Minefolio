@@ -5,7 +5,7 @@
 import { persist, query, rowsFrom, run } from '@/db/local'
 import { TABLE_COLUMNS } from '@/db/schema'
 import type { SqlValue } from '@/types/mobile'
-import type { SyncOperation } from './types'
+import type { ChildJoinSpec, SyncOperation, SyncTableDef } from './types'
 
 /** 统一解析后端无时区后缀的 UTC 时间字符串 */
 export const LEGACY_POSITIVE_TEMP_ID_MIN = 1_000_000_000_000
@@ -109,17 +109,63 @@ export function syncLocalExpenseTags(expenseId: number, rawTags: unknown): void 
   }
 }
 
+function resolveChildJoins(table: string, tableDef?: SyncTableDef): readonly ChildJoinSpec[] {
+  if (tableDef?.childJoins) return tableDef.childJoins
+  if (!tableDef && table === 'daily_expenses') {
+    return [{ joinTable: 'expense_tags', ownerColumn: 'expense_id' }]
+  }
+  return []
+}
+
+/** 物理删除本地行及其声明的从属关联表记录 */
+export function deleteLocalRowWithJoins(
+  table: string,
+  recordId: number,
+  tableDef?: SyncTableDef,
+): void {
+  for (const join of resolveChildJoins(table, tableDef)) {
+    run(`DELETE FROM ${join.joinTable} WHERE ${join.ownerColumn} = ?`, [recordId])
+  }
+  run(`DELETE FROM ${table} WHERE id = ?`, [recordId])
+}
+
+/** 取消本地行及其声明的从属关联表记录的软删标记 */
+export function restoreLocalRowWithJoins(
+  table: string,
+  recordId: number,
+  tableDef?: SyncTableDef,
+): void {
+  run(`UPDATE ${table} SET __deleted = 0 WHERE id = ?`, [recordId])
+  for (const join of resolveChildJoins(table, tableDef)) {
+    run(`UPDATE ${join.joinTable} SET __deleted = 0 WHERE ${join.ownerColumn} = ?`, [recordId])
+  }
+}
+
+function runAfterLocalWrite(
+  table: string,
+  recordId: number,
+  record: Record<string, unknown>,
+  tableDef?: SyncTableDef,
+): void {
+  if (tableDef?.afterLocalWrite) {
+    tableDef.afterLocalWrite(recordId, record)
+  } else if (!tableDef && table === 'daily_expenses' && record.tags !== undefined) {
+    syncLocalExpenseTags(recordId, record.tags)
+  }
+}
+
 /** 本地 sqlite upsert（用于入队时写入本地镜像） */
 export function writeLocalRow(
   table: string,
   operation: SyncOperation,
   recordId: number,
   payload: Record<string, unknown>,
+  tableDef?: SyncTableDef,
 ): void {
   if (operation === 'delete') {
     run(`UPDATE ${table} SET __deleted = 1 WHERE id = ?`, [recordId])
-    if (table === 'daily_expenses') {
-      run('UPDATE expense_tags SET __deleted = 1 WHERE expense_id = ?', [recordId])
+    for (const join of resolveChildJoins(table, tableDef)) {
+      run(`UPDATE ${join.joinTable} SET __deleted = 1 WHERE ${join.ownerColumn} = ?`, [recordId])
     }
     persist()
     return
@@ -147,14 +193,16 @@ export function writeLocalRow(
       ],
     )
   }
-  if (table === 'daily_expenses' && payload.tags !== undefined) {
-    syncLocalExpenseTags(recordId, payload.tags)
-  }
+  runAfterLocalWrite(table, recordId, payload, tableDef)
   persist()
 }
 
 /** 从远端拉取的完整记录写入本地 sqlite */
-export function upsertLocalRow(table: string, record: Record<string, unknown>): void {
+export function upsertLocalRow(
+  table: string,
+  record: Record<string, unknown>,
+  tableDef?: SyncTableDef,
+): void {
   const allowed = TABLE_COLUMNS[table]
   const cols = Object.keys(record).filter(
     (k) => k !== '__deleted' && (!allowed || allowed.includes(k)) && record[k] !== undefined,
@@ -170,12 +218,7 @@ export function upsertLocalRow(table: string, record: Record<string, unknown>): 
       [...cols.map((c) => toSqlVal(record[c])), ...cols.map((c) => toSqlVal(record[c]))],
     )
   }
-  if (
-    table === 'daily_expenses' &&
-    record.tags !== undefined &&
-    record.id !== undefined &&
-    record.id !== null
-  ) {
-    syncLocalExpenseTags(Number(record.id), record.tags)
+  if (record.id !== undefined && record.id !== null) {
+    runAfterLocalWrite(table, Number(record.id), record, tableDef)
   }
 }

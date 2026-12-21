@@ -77,7 +77,8 @@ export const assetsApi = {
    * @param id 资产 ID
    * @returns 资产详情对象
    */
-  detail: (id: number) => http.get<OaAsset>(`/assets/${id}`),
+  detail: (id: number, config?: AxiosRequestConfig) =>
+    config ? http.get<OaAsset>(`/assets/${id}`, config) : http.get<OaAsset>(`/assets/${id}`),
 
   /**
    * 触发单资产从底层交易事实重建持仓或余额

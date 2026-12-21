@@ -12,19 +12,17 @@ import { useAuthStore } from '@/stores/auth'
 import { SyncEngine } from '@/sync/SyncEngine'
 import { isTempId } from '@/sync/helpers'
 import { generateSyncIdempotencyKey } from '@/sync/idempotency'
+import { DEFAULT_SYNC_TABLE_PATHS } from '@/sync/registry'
 import { ElMessage } from 'element-plus'
 
 export { isTempId }
 
-/** URL 路径片段到本地 SQLite 数据库表名的映射 */
-const TABLE_BY_PATH: Record<string, string> = {
-  'daily-expenses': 'daily_expenses',
-  transactions: 'transactions',
-  assets: 'assets',
-  accounts: 'accounts',
-  categories: 'categories',
-  tags: 'tags',
-}
+/** URL 路径片段到本地 SQLite 数据库表名的映射（复用同步注册表单一来源） */
+const TABLE_BY_PATH: Readonly<Record<string, string>> = DEFAULT_SYNC_TABLE_PATHS
+const TABLE_PATH_PATTERN = Object.keys(DEFAULT_SYNC_TABLE_PATHS)
+  .map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  .join('|')
+const TABLE_URL_REGEX = new RegExp(`^(?:\\/api)?\\/(${TABLE_PATH_PATTERN})(?:\\/-?\\d+)?(?:\\?|$)`)
 
 /**
  * 根据请求 URL 解析其对应的本地数据表名
@@ -34,9 +32,7 @@ const TABLE_BY_PATH: Record<string, string> = {
  * @returns 数据库表名，若不匹配返回 null
  */
 function tableNameFromUrl(url: string): string | null {
-  const m = url.match(
-    /^(?:\/api)?\/(daily-expenses|transactions|assets|accounts|categories|tags)(?:\/-?\d+)?(?:\?|$)/,
-  )
+  const m = url.match(TABLE_URL_REGEX)
   if (!m || !m[1]) return null
   return TABLE_BY_PATH[m[1]] ?? null
 }

@@ -9,23 +9,62 @@ export interface SyncRequestConfig {
 }
 
 export interface SyncApi {
+  get?(id: number, config?: SyncRequestConfig): Promise<unknown>
   create(payload: Record<string, unknown>, config?: SyncRequestConfig): Promise<unknown>
   update(id: number, payload: Record<string, unknown>, config?: SyncRequestConfig): Promise<unknown>
   delete(id: number, config?: SyncRequestConfig): Promise<unknown>
   list(params?: Record<string, unknown>, config?: SyncRequestConfig): Promise<unknown>
 }
 
+/** 标量外键引用：子表 column（及后续队列 payloadKey）指向当前表的 ID */
+export interface ScalarFkRef {
+  kind: 'scalar'
+  table: string
+  column: string
+  payloadKey?: string
+}
+
+/** 多对多/子关联表引用：joinTable.column 指向当前表 ID；可选重写队列中的数组字段 */
+export interface JoinTableRef {
+  kind: 'join'
+  joinTable: string
+  column: string
+  queueTable?: string
+  queueArrayKey?: string
+}
+
+export type TableRefSpec = ScalarFkRef | JoinTableRef
+
+/** 从属关联表声明：主行软删/恢复/硬删时联动处理的子关联表 */
+export interface ChildJoinSpec {
+  joinTable: string
+  ownerColumn: string
+}
+
+/** 单表增量拉取游标 */
+export interface TableCursor {
+  serverTime: string
+  ledgerId: number
+}
+
+/** 丢弃无远端快照的 update 冲突后，待恢复的持久化记录 */
+export interface PendingDiscardRepair {
+  table: string
+  recordId: number
+  ledgerId: number
+}
+
 export interface SyncTableDef {
   table: string
   api: SyncApi
-}
-
-export interface RemapHandlers {
-  onAssetRemap(oldId: number, newId: number, afterQueueId: number): void
-  onAccountRemap(oldId: number, newId: number, afterQueueId: number): void
-  onCategoryRemap?(oldId: number, newId: number, afterQueueId: number): void
-  onTagRemap?(oldId: number, newId: number, afterQueueId: number): void
-  onTransactionRemap?(oldId: number, newId: number, afterQueueId: number): void
+  apiPath?: string
+  ledgerScoped?: boolean
+  listParams?: Record<string, unknown>
+  normalizeRemoteRows?: (rows: Record<string, unknown>[]) => Record<string, unknown>[]
+  references?: readonly TableRefSpec[]
+  childJoins?: readonly ChildJoinSpec[]
+  afterLocalWrite?: (recordId: number, record: Record<string, unknown>) => void
+  onRemap?: (oldId: number, newId: number, afterQueueId: number) => void
 }
 
 export interface PushError {
@@ -50,6 +89,11 @@ export const VALIDATION_CODES = new Set([1002, 1003, 2001])
 
 export const SYNC_STATE_EVENT = 'minefolio:sync-state-changed'
 export const SYNC_OWNER_KEY = 'minefolio_sync_owner_id'
+
+export const SYNC_META_LAST_SYNC_AT = 'last_sync_at'
+export const SYNC_META_LAST_SYNC_LEDGER_ID = 'last_sync_ledger_id'
+export const SYNC_META_TABLE_CURSORS = 'table_cursors'
+export const SYNC_META_PENDING_DISCARD_REPAIRS = 'pending_discard_repairs'
 
 export const LEDGER_SCOPED_TABLES = new Set([
   'categories',

@@ -47,7 +47,10 @@ export const accountsApi = {
    * @route GET /api/accounts/:id
    * @param id 账户 ID
    */
-  get: (id: number) => http.get<OaAccount>(`/accounts/${id}`),
+  get: (id: number, config?: AxiosRequestConfig) =>
+    config
+      ? http.get<OaAccount>(`/accounts/${id}`, config)
+      : http.get<OaAccount>(`/accounts/${id}`),
 
   /**
    * 创建新账户
