@@ -10,9 +10,13 @@
             <el-radio-button value="income">{{
               t('viewsMobileCore.expenseQuickSheet.incomeType')
             }}</el-radio-button>
+            <el-radio-button v-if="!props.record" value="transfer">{{
+              t('viewsMobileCore.expenseQuickSheet.transferType')
+            }}</el-radio-button>
           </el-radio-group>
         </div>
         <el-button
+          v-if="!isTransferMode"
           type="primary"
           plain
           :loading="scanning"
@@ -23,6 +27,7 @@
           {{ t('viewsMobileCore.expenseQuickSheet.ocrScanBtn') }}
         </el-button>
         <input
+          v-if="!isTransferMode"
           ref="fileInputRef"
           type="file"
           accept="image/*"
@@ -45,7 +50,10 @@
       </div>
 
       <el-form label-position="top">
-        <el-form-item :label="t('viewsMobileCore.expenseQuickSheet.categoryLabel')">
+        <el-form-item
+          v-if="!isTransferMode"
+          :label="t('viewsMobileCore.expenseQuickSheet.categoryLabel')"
+        >
           <el-cascader
             v-model="form.category_id"
             :options="categoryTree as unknown as CascaderOption[]"
@@ -62,18 +70,47 @@
             filterable
           />
         </el-form-item>
-        <el-form-item :label="t('viewsMobileCore.expenseQuickSheet.assetLabel')">
+        <el-form-item
+          :label="
+            isTransferMode
+              ? t('viewsMobileCore.expenseQuickSheet.fromAssetLabel')
+              : t('viewsMobileCore.expenseQuickSheet.assetLabel')
+          "
+        >
           <el-select
             v-model="form.asset_id"
             filterable
-            :placeholder="t('viewsMobileCore.expenseQuickSheet.assetPlaceholder')"
+            :placeholder="
+              isTransferMode
+                ? t('viewsMobileCore.expenseQuickSheet.fromAssetPlaceholder')
+                : t('viewsMobileCore.expenseQuickSheet.assetPlaceholder')
+            "
             style="width: 100%"
           >
             <el-option
-              v-for="a in assets"
+              v-for="a in selectableAssets"
               :key="a.id"
               :label="assetLabel(a)"
               :value="Number(a.id)"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item
+          v-if="isTransferMode"
+          :label="t('viewsMobileCore.expenseQuickSheet.toAssetLabel')"
+        >
+          <el-select
+            v-model="form.target_asset_id"
+            filterable
+            :placeholder="t('viewsMobileCore.expenseQuickSheet.toAssetPlaceholder')"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="a in selectableAssets"
+              :key="a.id"
+              :label="assetLabel(a)"
+              :value="Number(a.id)"
+              :disabled="Number(a.id) === Number(form.asset_id)"
             />
           </el-select>
         </el-form-item>
@@ -89,10 +126,17 @@
         <el-form-item :label="t('viewsMobileCore.expenseQuickSheet.noteLabel')">
           <el-input
             v-model="form.note"
-            :placeholder="t('viewsMobileCore.expenseQuickSheet.notePlaceholder')"
+            :placeholder="
+              isTransferMode
+                ? t('viewsMobileCore.expenseQuickSheet.transferNotePlaceholder')
+                : t('viewsMobileCore.expenseQuickSheet.notePlaceholder')
+            "
           />
         </el-form-item>
-        <el-form-item :label="t('viewsMobileCore.expenseQuickSheet.tagsLabel')">
+        <el-form-item
+          v-if="!isTransferMode"
+          :label="t('viewsMobileCore.expenseQuickSheet.tagsLabel')"
+        >
           <TagPicker ref="tagPickerRef" v-model="form.tags" size="default" />
         </el-form-item>
       </el-form>
@@ -117,13 +161,19 @@ import { query, rowsFrom } from '@/db/local'
 import { localNow, assetLabel, normalizeDateTime } from '@/utils/format'
 import { prepareCategoryTree, isIdInTree, findCategoryByName } from '@/utils/category-tree'
 import { extractErrorMessage } from '@/utils/error-i18n'
+import { emitDataUpdated } from '@/utils/data-events'
+import { isTransferableAsset, submitMobileTransfer } from '@/utils/mobile-transfer'
 import { useI18n } from '@/composables/useI18n'
 import TagPicker, { type PickedTag } from '@/components/TagPicker.vue'
 import type { DailyExpense, Category, Asset } from '@/types'
 
 const { t } = useI18n()
 
-const props = defineProps<{ modelValue?: boolean; record?: DailyExpense | null }>()
+const props = defineProps<{
+  modelValue?: boolean
+  record?: DailyExpense | null
+  initialType?: 'expense' | 'income' | 'transfer'
+}>()
 const emit = defineEmits<{ (e: 'saved'): void; (e: 'update:modelValue', v: boolean): void }>()
 
 const visible = computed({
@@ -141,14 +191,21 @@ const categoryStore = useCategoryStore()
 const ledgerStore = useLedgerStore()
 
 const form = reactive({
-  expense_type: 'expense' as 'income' | 'expense',
+  expense_type: 'expense' as 'income' | 'expense' | 'transfer',
   category_id: null as number | null,
   asset_id: null as number | null,
+  target_asset_id: null as number | null,
   amount: '' as string | number,
   expense_date: localNow(),
   note: '',
   tags: [] as PickedTag[],
 })
+
+const isTransferMode = computed(() => form.expense_type === 'transfer')
+
+const selectableAssets = computed(() =>
+  isTransferMode.value ? assets.value.filter(isTransferableAsset) : assets.value,
+)
 
 const rawCategories = computed<Category[]>(() => {
   if (categoryStore.incomeExpenseCategories.length > 0) {
@@ -158,6 +215,7 @@ const rawCategories = computed<Category[]>(() => {
 })
 
 const categoryTree = computed(() => {
+  if (form.expense_type === 'transfer') return []
   return prepareCategoryTree(rawCategories.value, form.expense_type)
 })
 
@@ -179,9 +237,31 @@ watch(
   () => form.expense_type,
   (newType, oldType) => {
     if (oldType !== undefined && newType !== oldType) {
-      if (form.category_id && !isIdInTree(categoryTree.value, form.category_id)) {
+      if (newType === 'transfer') {
+        form.category_id = null
+        form.target_asset_id = null
+        if (form.asset_id != null) {
+          const picked = assets.value.find((a) => Number(a.id) === Number(form.asset_id))
+          if (picked && !isTransferableAsset(picked)) {
+            form.asset_id = null
+          }
+        }
+      } else if (form.category_id && !isIdInTree(categoryTree.value, form.category_id)) {
         form.category_id = null
       }
+    }
+  },
+)
+
+watch(
+  () => form.asset_id,
+  (newAssetId) => {
+    if (
+      newAssetId != null &&
+      form.target_asset_id != null &&
+      Number(form.target_asset_id) === Number(newAssetId)
+    ) {
+      form.target_asset_id = null
     }
   },
 )
@@ -285,14 +365,16 @@ function populateForm() {
     form.expense_type = props.record.expense_type
     form.category_id = Number(props.record.category_id)
     form.asset_id = Number(props.record.asset_id)
+    form.target_asset_id = null
     form.amount = props.record.amount
     form.expense_date = normalizeDateTime(props.record.expense_date, localNow())
     form.note = props.record.note ?? ''
     form.tags = normalizeTags(props.record.tags)
   } else {
-    form.expense_type = 'expense'
+    form.expense_type = props.initialType ?? 'expense'
     form.category_id = null
     form.asset_id = null
+    form.target_asset_id = null
     form.amount = ''
     form.expense_date = localNow()
     form.note = ''
@@ -343,7 +425,11 @@ onMounted(async () => {
     try {
       const currentLedgerId = ledgerStore.currentLedgerId || 0
       const res = query(
-        'SELECT * FROM assets WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0)',
+        `SELECT a.*, ac.name AS account_name, c.asset_type AS asset_type
+         FROM assets a
+         LEFT JOIN accounts ac ON ac.id = a.account_id AND ac.__deleted = 0
+         LEFT JOIN categories c ON c.id = a.category_id AND c.__deleted = 0
+         WHERE a.__deleted = 0 AND (a.ledger_id = ? OR a.ledger_id = 0)`,
         [currentLedgerId],
       )
       assets.value = rowsFrom(res) as unknown as Asset[]
@@ -364,6 +450,44 @@ async function save() {
   const amt = Number(form.amount)
   if (!Number.isFinite(amt) || amt <= 0)
     return ElMessage.warning(t('viewsMobileCore.expenseQuickSheet.invalidAmountWarning'))
+  if (isTransferMode.value) {
+    if (!form.asset_id || !form.target_asset_id)
+      return ElMessage.warning(
+        t('viewsMobileCore.expenseQuickSheet.missingTransferAccountsWarning'),
+      )
+    if (Number(form.asset_id) === Number(form.target_asset_id))
+      return ElMessage.warning(t('viewsMobileCore.expenseQuickSheet.sameTransferAccountWarning'))
+    saving.value = true
+    const selectedAsset = assets.value.find((a) => Number(a.id) === Number(form.asset_id))
+    const currency = selectedAsset?.currency || 'CNY'
+    try {
+      const res = await submitMobileTransfer({
+        from_asset_id: Number(form.asset_id),
+        to_asset_id: Number(form.target_asset_id),
+        amount: amt,
+        currency,
+        transfer_date: form.expense_date,
+        note: form.note.trim() || t('viewsMobileCore.expenseQuickSheet.defaultTransferNote'),
+        ledger_id: ledgerStore.currentLedgerId || 0,
+      })
+      if (!res.offline) {
+        ElMessage.success(
+          t('viewsMobileCore.expenseQuickSheet.transferSavedSuccess', {
+            currency,
+            amount: amt,
+          }),
+        )
+      }
+      emitDataUpdated(['transactions', 'assets', 'reports'], 'quick-record')
+      visible.value = false
+      emit('saved')
+    } catch (err: unknown) {
+      ElMessage.error(extractErrorMessage(err, t('viewsMobileCore.expenseQuickSheet.saveFailed')))
+    } finally {
+      saving.value = false
+    }
+    return
+  }
   if (!form.category_id || !form.asset_id)
     return ElMessage.warning(t('viewsMobileCore.expenseQuickSheet.missingFieldsWarning'))
   saving.value = true

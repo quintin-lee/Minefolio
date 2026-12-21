@@ -11,7 +11,13 @@
       }}</el-button>
     </div>
     <el-form label-position="top" class="sheet-form">
-      <el-form-item :label="t('viewsMobileCore.mobileComponents.transactionSheet.assetLabel')">
+      <el-form-item
+        :label="
+          isTransferOut
+            ? t('viewsMobileCore.mobileComponents.transactionSheet.fromAssetLabel')
+            : t('viewsMobileCore.mobileComponents.transactionSheet.assetLabel')
+        "
+      >
         <el-cascader
           :model-value="form.asset_id"
           :options="targetAssetCascaderOptions as unknown as CascaderOption[]"
@@ -25,14 +31,22 @@
           filterable
           clearable
           separator=" / "
-          :placeholder="t('viewsMobileCore.mobileComponents.transactionSheet.assetPlaceholder')"
+          :placeholder="
+            isTransferOut
+              ? t('viewsMobileCore.mobileComponents.transactionSheet.fromAssetPlaceholder')
+              : t('viewsMobileCore.mobileComponents.transactionSheet.assetPlaceholder')
+          "
           style="width: 100%"
           @update:model-value="form.asset_id = normalizeAssetId($event)"
         />
       </el-form-item>
       <el-form-item
         v-if="!isCorporateActionType(form.transaction_type)"
-        :label="t('viewsMobileCore.mobileComponents.transactionSheet.linkedAssetLabel')"
+        :label="
+          isTransferOut
+            ? t('viewsMobileCore.mobileComponents.transactionSheet.toAssetLabel')
+            : t('viewsMobileCore.mobileComponents.transactionSheet.linkedAssetLabel')
+        "
       >
         <el-cascader
           :model-value="form.linked_asset_id"
@@ -48,7 +62,9 @@
           clearable
           separator=" / "
           :placeholder="
-            t('viewsMobileCore.mobileComponents.transactionSheet.linkedAssetPlaceholder')
+            isTransferOut
+              ? t('viewsMobileCore.mobileComponents.transactionSheet.toAssetPlaceholder')
+              : t('viewsMobileCore.mobileComponents.transactionSheet.linkedAssetPlaceholder')
           "
           style="width: 100%"
           @update:model-value="form.linked_asset_id = normalizeAssetId($event)"
@@ -123,7 +139,10 @@
           style="width: 100%"
         />
       </el-form-item>
-      <el-form-item :label="t('viewsMobileCore.mobileComponents.transactionSheet.categoryLabel')">
+      <el-form-item
+        v-if="!isTransferOut"
+        :label="t('viewsMobileCore.mobileComponents.transactionSheet.categoryLabel')"
+      >
         <el-select
           v-model="form.category_id"
           filterable
@@ -135,7 +154,7 @@
         </el-select>
       </el-form-item>
       <el-form-item
-        v-if="!allowsZeroAmountType(form.transaction_type)"
+        v-if="!isTransferOut && !allowsZeroAmountType(form.transaction_type)"
         :label="t('viewsMobileCore.mobileComponents.transactionSheet.priceLabel')"
       >
         <el-input-number
@@ -145,7 +164,7 @@
           style="width: 100%"
         />
       </el-form-item>
-      <el-form-item :label="quantityFieldLabel">
+      <el-form-item v-if="!isTransferOut" :label="quantityFieldLabel">
         <el-input-number v-model="form.quantity" :precision="4" :step="1" style="width: 100%" />
       </el-form-item>
       <el-form-item
@@ -169,7 +188,10 @@
           style="width: 100%"
         />
       </el-form-item>
-      <el-form-item :label="t('viewsMobileCore.mobileComponents.transactionSheet.directionLabel')">
+      <el-form-item
+        v-if="!isTransferOut"
+        :label="t('viewsMobileCore.mobileComponents.transactionSheet.directionLabel')"
+      >
         <el-radio-group v-model="form.source_type">
           <el-radio-button value="">{{
             t('viewsMobileCore.mobileComponents.transactionSheet.directionAuto')
@@ -204,6 +226,8 @@ import { useMarketStore } from '@/stores/market'
 import { maskAmountText } from '@/stores/display-settings'
 import { offlineApi } from '@/utils/offline-http'
 import { extractErrorMessage } from '@/utils/error-i18n'
+import { emitDataUpdated } from '@/utils/data-events'
+import { isTransferableAsset, submitMobileTransfer } from '@/utils/mobile-transfer'
 import { buildAssetCascaderOptions, formatAssetLeafBase } from '@/utils/asset-cascader'
 import { isOpeningPriceDeviation } from '@/utils/daily-pnl-display'
 import { computeBuyOverdraftPreview } from '@/utils/transaction-overdraft'
@@ -230,7 +254,13 @@ const visible = computed({
 })
 const saving = ref(false)
 const typeOptions = computed(() =>
-  TRANSACTION_TYPES.map(({ value }) => ({ value, label: t(`transactions.types.${value}`) })),
+  TRANSACTION_TYPES.filter(({ value }) => {
+    if (!props.record) return value !== 'transfer_in'
+    if (value === 'transfer_out' || value === 'transfer_in') {
+      return value === props.record.transaction_type
+    }
+    return true
+  }).map(({ value }) => ({ value, label: t(`transactions.types.${value}`) })),
 )
 
 const assetCategoryList = computed(() => {
@@ -245,9 +275,13 @@ function formatMobileAssetLeaf(a: Asset): string {
   return `${formatAssetLeafBase(a)} (${valText})`
 }
 
+const candidateAssets = computed(() =>
+  isTransferOut.value ? props.assets.filter(isTransferableAsset) : props.assets,
+)
+
 const targetAssetCascaderOptions = computed(() =>
   buildAssetCascaderOptions({
-    assets: props.assets,
+    assets: candidateAssets.value,
     categories: assetCategoryList.value,
     formatAssetLabel: formatMobileAssetLeaf,
   }),
@@ -255,7 +289,7 @@ const targetAssetCascaderOptions = computed(() =>
 
 const linkedAssetCascaderOptions = computed(() =>
   buildAssetCascaderOptions({
-    assets: props.assets,
+    assets: candidateAssets.value,
     categories: assetCategoryList.value,
     isAssetDisabled: (a) => Number(a.id) === Number(form.asset_id),
     formatAssetLabel: formatMobileAssetLeaf,
@@ -297,6 +331,8 @@ function makeForm() {
 }
 const form = reactive(makeForm())
 
+const isTransferOut = computed(() => form.transaction_type === 'transfer_out')
+
 const showMobileDeviationAlert = computed(() => {
   if (form.transaction_type !== 'buy' || form.is_opening) return false
   const asset = props.assets.find((a) => Number(a.id) === Number(form.asset_id))
@@ -326,6 +362,21 @@ watch(
   (next) => {
     if (!isTradeType(next)) {
       form.fee = 0
+    }
+    if (next === 'transfer_out') {
+      if (form.asset_id != null) {
+        const picked = props.assets.find((a) => Number(a.id) === Number(form.asset_id))
+        if (picked && !isTransferableAsset(picked)) form.asset_id = null
+      }
+      if (form.linked_asset_id != null) {
+        const pickedLinked = props.assets.find((a) => Number(a.id) === Number(form.linked_asset_id))
+        if (
+          (pickedLinked && !isTransferableAsset(pickedLinked)) ||
+          Number(form.linked_asset_id) === Number(form.asset_id)
+        ) {
+          form.linked_asset_id = null
+        }
+      }
     }
   },
 )
@@ -384,6 +435,16 @@ async function save() {
     ElMessage.warning(t('viewsMobileCore.mobileComponents.transactionSheet.dateRequired'))
     return
   }
+  if (isTransferOut.value) {
+    if (!form.linked_asset_id) {
+      ElMessage.warning(t('viewsMobileCore.mobileComponents.transactionSheet.linkedAssetRequired'))
+      return
+    }
+    if (Number(form.linked_asset_id) === Number(form.asset_id)) {
+      ElMessage.warning(t('viewsMobileCore.mobileComponents.transactionSheet.sameAccountWarning'))
+      return
+    }
+  }
   const isCorp = isCorporateActionType(form.transaction_type)
   const payload: Record<string, unknown> = {
     asset_id: form.asset_id,
@@ -427,8 +488,25 @@ async function save() {
   }
   saving.value = true
   try {
-    if (props.record) await offlineApi.put(`/transactions/${props.record.id}`, payload)
-    else await offlineApi.post('/transactions', payload)
+    if (!props.record && isTransferOut.value) {
+      const currency =
+        form.currency ||
+        props.assets.find((a) => Number(a.id) === Number(form.asset_id))?.currency ||
+        'CNY'
+      await submitMobileTransfer({
+        from_asset_id: Number(form.asset_id),
+        to_asset_id: Number(form.linked_asset_id),
+        amount: Number(form.amount),
+        currency,
+        transfer_date: form.transaction_date,
+        note: form.note.trim() || t('viewsMobileCore.expenseQuickSheet.defaultTransferNote'),
+      })
+      emitDataUpdated(['transactions', 'assets', 'reports'], 'quick-record')
+    } else if (props.record) {
+      await offlineApi.put(`/transactions/${props.record.id}`, payload)
+    } else {
+      await offlineApi.post('/transactions', payload)
+    }
     emit('saved')
     visible.value = false
   } catch (err: unknown) {

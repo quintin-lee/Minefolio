@@ -35,6 +35,9 @@
       <el-button type="primary" @click="openTransaction()">{{
         t('viewsMobileFinance.transactions.addTxBtn')
       }}</el-button>
+      <el-button plain @click="openTransfer()">{{
+        t('viewsMobileFinance.transactions.addTransferBtn')
+      }}</el-button>
     </div>
 
     <!-- 紧凑筛选栏 -->
@@ -77,13 +80,18 @@
           {{ isIncome(item) ? '+' : '-' }}{{ formatCurrency(item.amount, item.currency) }}
         </span>
       </div>
+      <div v-if="item.note" class="tx-note">{{ item.note }}</div>
       <div class="bottom">
-        <span>{{ item.transaction_date }}</span>
-        <span>{{ item.asset_name }}</span>
+        <span class="tx-date">{{ item.transaction_date }}</span>
+        <span class="tx-route">{{ formatAccountRoute(item) }}</span>
         <span class="row-actions">
-          <el-button text type="primary" @click="openTransaction(item)">{{
-            t('viewsMobileFinance.transactions.editBtn')
-          }}</el-button>
+          <el-button
+            v-if="!isTransferTransactionType(item.transaction_type)"
+            text
+            type="primary"
+            @click="openTransaction(item)"
+            >{{ t('viewsMobileFinance.transactions.editBtn') }}</el-button
+          >
           <el-button text type="danger" @click="removeTransaction(item)">{{
             t('viewsMobileFinance.transactions.deleteBtn')
           }}</el-button>
@@ -102,6 +110,7 @@
       :categories="categories"
       @saved="refresh"
     />
+    <ExpenseQuickSheet v-model="transferSheetVisible" initial-type="transfer" @saved="refresh" />
 
     <el-drawer
       v-model="filterDrawer"
@@ -201,10 +210,12 @@ import { TRANSACTION_TYPES, getTransactionTypeLabel } from '@/utils/transaction-
 import { query, rowsFrom } from '@/db/local'
 import { offlineApi } from '@/utils/offline-http'
 import { extractErrorMessage } from '@/utils/error-i18n'
+import { isTransferTransactionType } from '@/utils/mobile-transfer'
 import { useI18n } from '@/composables/useI18n'
 import EmptyState from '@/components/EmptyState.vue'
 import CardGridSkeleton from '@/components/CardGridSkeleton.vue'
 import TransactionSheet from '@/components/mobile/TransactionSheet.vue'
+import ExpenseQuickSheet from './ExpenseQuickSheet.vue'
 import type { Transaction, TransactionMonthly, Asset, Category } from '@/types'
 
 const { t } = useI18n()
@@ -220,6 +231,7 @@ const categoryStore = useCategoryStore()
 const assets = ref<Asset[]>([])
 const categories = ref<Category[]>([])
 const sheetVisible = ref(false)
+const transferSheetVisible = ref(false)
 const filterDrawer = ref(false)
 const editing = ref<Transaction | null>(null)
 
@@ -235,13 +247,26 @@ const quickTypeOptions = computed(() => [
   { label: t('viewsMobileFinance.transactions.quickBuy'), value: 'buy' },
   { label: t('viewsMobileFinance.transactions.quickSell'), value: 'sell' },
   { label: t('viewsMobileFinance.transactions.quickTransferOut'), value: 'transfer_out' },
+  { label: t('viewsMobileFinance.transactions.quickTransferIn'), value: 'transfer_in' },
   { label: t('viewsMobileFinance.transactions.quickIncome'), value: 'income' },
 ])
 
-const allTransactionTypes = TRANSACTION_TYPES.map(({ value, label }) => ({ value, label }))
+const allTransactionTypes = computed(() =>
+  TRANSACTION_TYPES.map(({ value }) => ({ value, label: typeLabel(value) })),
+)
 
 function typeLabel(tp: string): string {
   return getTransactionTypeLabel(tp, t)
+}
+
+function formatAccountRoute(item: Transaction): string {
+  if (item.transaction_type === 'transfer_out' && item.linked_asset_name) {
+    return `${item.asset_name || ''} → ${item.linked_asset_name}`
+  }
+  if (item.transaction_type === 'transfer_in' && item.linked_asset_name) {
+    return `${item.linked_asset_name} → ${item.asset_name || ''}`
+  }
+  return item.asset_name || ''
 }
 
 const activeFilterCount = computed(() => {
@@ -310,6 +335,10 @@ function openTransaction(record: Transaction | null = null) {
   sheetVisible.value = true
 }
 
+function openTransfer() {
+  transferSheetVisible.value = true
+}
+
 function openFilterDrawer() {
   loadOptions()
   filterDrawer.value = true
@@ -336,8 +365,11 @@ function applyFilters() {
 
 async function removeTransaction(record: Transaction) {
   try {
+    const confirmMsg = isTransferTransactionType(record.transaction_type)
+      ? t('viewsMobileFinance.transactions.deleteTransferConfirmMessage')
+      : t('viewsMobileFinance.transactions.deleteConfirmMessage')
     await ElMessageBox.confirm(
-      t('viewsMobileFinance.transactions.deleteConfirmMessage'),
+      confirmMsg,
       t('viewsMobileFinance.transactions.deleteConfirmTitle'),
       { type: 'warning' },
     )
@@ -380,10 +412,11 @@ function loadLocalList(reset: boolean) {
 
   const res = query(
     `
-    SELECT t.*, c.name AS category_name, a.name AS asset_name
+    SELECT t.*, c.name AS category_name, a.name AS asset_name, la.name AS linked_asset_name
     FROM transactions t
     LEFT JOIN categories c ON c.id = t.category_id
     LEFT JOIN assets a ON a.id = t.asset_id
+    LEFT JOIN assets la ON la.id = t.linked_asset_id
     WHERE ${where.join(' AND ')}
     ORDER BY t.transaction_date DESC, t.id DESC
     LIMIT ? OFFSET ?
@@ -501,10 +534,11 @@ onBeforeUnmount(() => {
 }
 .fab-row {
   display: flex;
+  gap: 8px;
   margin-bottom: 10px;
 }
 .fab-row .el-button {
-  width: 100%;
+  flex: 1;
 }
 .filter-bar {
   display: flex;
@@ -581,6 +615,14 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.tx-note {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--mf-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .tx-card .bottom {
   display: flex;
   justify-content: space-between;
@@ -589,6 +631,15 @@ onBeforeUnmount(() => {
   color: var(--mf-text-muted);
   font-size: 12px;
   margin-top: 6px;
+}
+.tx-date {
+  flex-shrink: 0;
+}
+.tx-route {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .income {
   color: var(--mf-income);
