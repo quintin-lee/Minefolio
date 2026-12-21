@@ -796,11 +796,9 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-          cache: 'gradle'
-          cache-dependency-path: |
-            frontend/android/**/*.gradle*
-            frontend/android/gradle/wrapper/gradle-wrapper.properties
-            frontend/package-lock.json
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -833,17 +831,49 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          cat > "$RUNNER_TEMP/maven-central-mirror.gradle" <<'EOF'
+          beforeSettings { settings ->
+              settings.pluginManagement {
+                  repositories {
+                      google()
+                      maven {
+                          name = "GoogleMavenCentralMirror"
+                          url = "https://maven-central.storage-download.googleapis.com/maven2/"
+                      }
+                  }
+              }
+          }
+          allprojects {
+              buildscript {
+                  repositories {
+                      google()
+                      maven {
+                          name = "GoogleMavenCentralMirror"
+                          url = "https://maven-central.storage-download.googleapis.com/maven2/"
+                      }
+                  }
+              }
+              repositories {
+                  google()
+                  maven {
+                      name = "GoogleMavenCentralMirror"
+                      url = "https://maven-central.storage-download.googleapis.com/maven2/"
+                  }
+              }
+          }
+          EOF
           chmod +x android/gradlew
           cd android
           for attempt in 1 2 3; do
-            if ./gradlew clean assembleRelease --no-daemon; then
+            if ./gradlew clean assembleRelease --no-daemon --init-script "$RUNNER_TEMP/maven-central-mirror.gradle"; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then
               exit 1
             fi
-            echo "Gradle build failed (attempt $attempt/3), retrying in 15s..."
-            sleep 15
+            wait_secs=$((attempt * 30))
+            echo "Gradle build failed (attempt $attempt/3), retrying in ${wait_secs}s..."
+            sleep "$wait_secs"
           done
 
       - name: Verify APK signature
