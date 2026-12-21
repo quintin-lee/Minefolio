@@ -1,0 +1,294 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { initLocalDb, query, run, rowsFrom, resetLocalDb } from '@/db/local'
+import {
+  remapEntityRefs,
+  hasPendingParentTempDependency,
+  findDependentQueueIds,
+  collectDependencyKeys,
+} from '@/sync/remap'
+import { LEGACY_POSITIVE_TEMP_ID_MIN } from '@/sync/helpers'
+import type { SyncTableDef, SyncOperation } from '@/sync/types'
+
+function enqueue(
+  id: number,
+  tableName: string,
+  recordId: number,
+  payload: Record<string, unknown>,
+  opts: { operation?: SyncOperation; synced?: number; conflict?: number } = {},
+): void {
+  const { operation = 'update', synced = 0, conflict = 0 } = opts
+  run(
+    `INSERT INTO sync_queue (id, table_name, record_id, operation, payload, local_version, synced, conflict)
+     VALUES (?, ?, ?, ?, ?, '2026-01-01T00:00:00.000Z', ?, ?)`,
+    [id, tableName, recordId, operation, JSON.stringify(payload), synced, conflict],
+  )
+}
+
+function queuePayload(id: number): Record<string, unknown> {
+  const rows = rowsFrom(query('SELECT payload FROM sync_queue WHERE id = ?', [id]))
+  return JSON.parse(String(rows[0]?.payload ?? '{}'))
+}
+
+beforeEach(async () => {
+  vi.clearAllMocks()
+  localStorage.clear()
+  resetLocalDb()
+  await initLocalDb()
+})
+
+describe('remapEntityRefs', () => {
+  const assetsDef: SyncTableDef = {
+    table: 'assets',
+    api: {},
+    references: [
+      { kind: 'scalar', table: 'daily_expenses', column: 'asset_id', payloadKey: 'asset_id' },
+    ],
+  }
+
+  it('rewrites local scalar FK rows and later queue payloads only (scalar segment)', () => {
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, amount, expense_date) VALUES (?, ?, ?, ?, ?)',
+      [10, 5, -1, 12, '2026-01-02'],
+    )
+    enqueue(1, 'daily_expenses', -1, { asset_id: -1, category_id: 5 }, { operation: 'create' })
+    enqueue(2, 'daily_expenses', 10, { asset_id: -1 })
+    enqueue(3, 'transactions', 20, { asset_id: -1 })
+
+    remapEntityRefs(assetsDef, -1, 88, 1)
+
+    // local table FK updated
+    expect(rowsFrom(query('SELECT asset_id FROM daily_expenses WHERE id = 10'))[0]?.asset_id).toBe(
+      88,
+    )
+    // strictly id > afterQueueId is rewritten
+    expect(queuePayload(2).asset_id).toBe(88)
+    // boundary: id === afterQueueId untouched
+    expect(queuePayload(1).asset_id).toBe(-1)
+    // tables not in the reference rules untouched
+    expect(queuePayload(3).asset_id).toBe(-1)
+  })
+
+  it('ignores composite-PK conflicts in UPDATE OR IGNORE and purges stale join rows (join segment)', () => {
+    const tagsDef: SyncTableDef = {
+      table: 'tags',
+      api: {},
+      references: [
+        {
+          kind: 'join',
+          joinTable: 'expense_tags',
+          column: 'tag_id',
+          queueTable: 'daily_expenses',
+          queueArrayKey: 'tags',
+        },
+      ],
+    }
+    run('INSERT INTO expense_tags (expense_id, tag_id) VALUES (?, ?)', [1, -1])
+    run('INSERT INTO expense_tags (expense_id, tag_id) VALUES (?, ?)', [1, 99])
+    run('INSERT INTO expense_tags (expense_id, tag_id) VALUES (?, ?)', [2, -1])
+    run('INSERT INTO expense_tags (expense_id, tag_id) VALUES (?, ?)', [3, -1])
+
+    remapEntityRefs(tagsDef, -1, 99, 0)
+
+    const ids = rowsFrom(query('SELECT tag_id FROM expense_tags ORDER BY tag_id, expense_id')).map(
+      (r) => r.tag_id,
+    )
+    // no stale -1 rows; (1,99) was IGNOREd by the composite PK then the stale (1,-1) deleted
+    expect(ids).toEqual([99, 99, 99])
+    const single = rowsFrom(query('SELECT COUNT(*) AS c FROM expense_tags WHERE expense_id = 1'))
+    expect(single[0]?.c).toBe(1)
+  })
+
+  it('rewrites queue payload arrays (numbers and {id} objects) for join rules', () => {
+    const tagsDef: SyncTableDef = {
+      table: 'tags',
+      api: {},
+      references: [
+        {
+          kind: 'join',
+          joinTable: 'expense_tags',
+          column: 'tag_id',
+          queueTable: 'daily_expenses',
+          queueArrayKey: 'tags',
+        },
+      ],
+    }
+    run('INSERT INTO expense_tags (expense_id, tag_id) VALUES (?, ?)', [1, -1])
+    enqueue(1, 'daily_expenses', 1, { tags: [-1, { id: -1 }, 7] }, { operation: 'create' })
+    enqueue(2, 'daily_expenses', 2, { tags: [5] })
+    enqueue(3, 'daily_expenses', 3, { note: 'no tags key' })
+
+    remapEntityRefs(tagsDef, -1, 99, 0)
+
+    expect(queuePayload(1).tags).toEqual([99, { id: 99 }, 7])
+    expect(queuePayload(2).tags).toEqual([5])
+    expect(queuePayload(3)).toEqual({ note: 'no tags key' })
+  })
+
+  it('delegates to onRemap hooks and skips built-in SQL rewrites', () => {
+    const onRemap = vi.fn()
+    const def: SyncTableDef = { table: 'categories', api: {}, onRemap }
+    enqueue(1, 'daily_expenses', 1, { category_id: -5 })
+
+    remapEntityRefs(def, -5, 60, 1)
+
+    expect(onRemap).toHaveBeenCalledWith(-5, 60, 1)
+    expect(queuePayload(1).category_id).toBe(-5)
+  })
+
+  it('is a no-op (except persist) when the table has no definition', () => {
+    enqueue(1, 'daily_expenses', 1, { asset_id: -1 })
+    expect(() => remapEntityRefs(undefined, -1, 88, 0)).not.toThrow()
+    expect(queuePayload(1).asset_id).toBe(-1)
+  })
+})
+
+describe('hasPendingParentTempDependency', () => {
+  it('returns true when an earlier pending create on the same table+temp record exists', () => {
+    enqueue(3, 'daily_expenses', -100, {}, { operation: 'create' })
+    expect(hasPendingParentTempDependency(5, 'daily_expenses', -100, {})).toBe(true)
+    // same table but a real (non-temp) record id is not tracked as a pending parent
+    enqueue(4, 'daily_expenses', 200, {}, { operation: 'create' })
+    expect(hasPendingParentTempDependency(5, 'daily_expenses', 200, {})).toBe(false)
+  })
+
+  it('returns true when a scalar FK points at an earlier pending temp create', () => {
+    enqueue(1, 'categories', -1, {}, { operation: 'create' })
+    expect(hasPendingParentTempDependency(5, 'daily_expenses', 100, { category_id: -1 })).toBe(true)
+  })
+
+  it('returns true when a tags array holds an earlier pending temp create ({id} or scalar)', () => {
+    enqueue(1, 'tags', -2, {}, { operation: 'create' })
+    expect(
+      hasPendingParentTempDependency(5, 'daily_expenses', 100, { tags: [{ id: -2 }, 7] }),
+    ).toBe(true)
+    expect(hasPendingParentTempDependency(5, 'daily_expenses', 100, { tags: [-2] })).toBe(true)
+  })
+
+  it('returns false for real (non-temp) FK values and for temp ids with no pending create', () => {
+    expect(hasPendingParentTempDependency(5, 'daily_expenses', 100, { category_id: 1 })).toBe(false)
+    enqueue(1, 'categories', -9, {}, { operation: 'create' })
+    expect(hasPendingParentTempDependency(5, 'daily_expenses', 100, { category_id: -1 })).toBe(
+      false,
+    )
+    expect(hasPendingParentTempDependency(5, 'daily_expenses', 100, { category_id: 1 })).toBe(false)
+  })
+
+  it('ignores pending creates that are synced already or queued after the child', () => {
+    enqueue(1, 'categories', -8, {}, { operation: 'create', synced: 1 })
+    enqueue(10, 'categories', -7, {}, { operation: 'create' })
+    expect(hasPendingParentTempDependency(5, 'daily_expenses', 1, { category_id: -8 })).toBe(false)
+    expect(hasPendingParentTempDependency(5, 'daily_expenses', 1, { category_id: -7 })).toBe(false)
+  })
+
+  it('treats legacy positive temp ids (>= 1e12) as pending parents', () => {
+    enqueue(1, 'assets', LEGACY_POSITIVE_TEMP_ID_MIN, {}, { operation: 'create' })
+    expect(
+      hasPendingParentTempDependency(5, 'daily_expenses', 100, {
+        asset_id: LEGACY_POSITIVE_TEMP_ID_MIN,
+      }),
+    ).toBe(true)
+  })
+
+  it('respects the declared reference keys when explicit tables are supplied', () => {
+    const def: SyncTableDef = {
+      table: 'categories',
+      api: {},
+      references: [
+        {
+          kind: 'scalar',
+          table: 'daily_expenses',
+          column: 'expense_category_id',
+          payloadKey: 'expense_category_id',
+        },
+        {
+          kind: 'join',
+          joinTable: 'expense_chips',
+          column: 'chip_id',
+          queueTable: 'daily_expenses',
+          queueArrayKey: 'chips',
+        },
+      ],
+    }
+    enqueue(1, 'categories', -1, {}, { operation: 'create' })
+    enqueue(2, 'tags', -2, {}, { operation: 'create' })
+    // declared key matches a pending parent
+    expect(
+      hasPendingParentTempDependency(5, 'daily_expenses', 100, { expense_category_id: -1 }, [def]),
+    ).toBe(true)
+    expect(
+      hasPendingParentTempDependency(5, 'daily_expenses', 100, { chips: [{ id: -2 }] }, [def]),
+    ).toBe(true)
+    // default keys (category_id / tags) are NOT in the declared set
+    expect(
+      hasPendingParentTempDependency(5, 'daily_expenses', 100, { category_id: -1, tags: [-2] }, [
+        def,
+      ]),
+    ).toBe(false)
+  })
+})
+
+describe('collectDependencyKeys', () => {
+  it('falls back to default scalar/array key sets when no tables are given', () => {
+    const { scalarKeys, arrayKeys } = collectDependencyKeys()
+    expect([...scalarKeys].sort()).toEqual(
+      [
+        'account_id',
+        'asset_id',
+        'category_id',
+        'from_asset_id',
+        'ledger_id',
+        'linked_asset_id',
+        'parent_id',
+        'parent_tx_id',
+        'to_asset_id',
+      ].sort(),
+    )
+    expect([...arrayKeys]).toEqual(['tags'])
+  })
+
+  it('adds declared payload keys and queueArrayKey on top of the static FK set', () => {
+    const def: SyncTableDef = {
+      table: 'categories',
+      api: {},
+      references: [
+        {
+          kind: 'scalar',
+          table: 'daily_expenses',
+          column: 'expense_category_id',
+          payloadKey: 'expense_category_id',
+        },
+        {
+          kind: 'join',
+          joinTable: 'expense_tags',
+          column: 'tag_id',
+          queueTable: 'daily_expenses',
+          queueArrayKey: 'tags',
+        },
+      ],
+    }
+    const { scalarKeys, arrayKeys } = collectDependencyKeys([def])
+    expect(scalarKeys.has('expense_category_id')).toBe(true)
+    expect(scalarKeys.has('ledger_id')).toBe(true)
+    // join refs without payloadKey do not add scalar keys
+    expect(scalarKeys.has('tag_id')).toBe(false)
+    expect([...arrayKeys]).toEqual(['tags'])
+  })
+})
+
+describe('findDependentQueueIds', () => {
+  it('collects later conflict-free queue items matching the record, scalar FKs, or array FKs', () => {
+    enqueue(2, 'categories', -1, {})
+    enqueue(3, 'daily_expenses', 11, { category_id: -1 })
+    enqueue(4, 'daily_expenses', 12, { tags: [{ id: -1 }] })
+    enqueue(5, 'daily_expenses', 13, { asset_id: 2 })
+    enqueue(1, 'daily_expenses', 14, { category_id: -1 }) // not id > afterQueueId
+    enqueue(6, 'daily_expenses', 15, { category_id: -1 }, { conflict: 1 })
+
+    expect(findDependentQueueIds('categories', -1, 1)).toEqual([2, 3, 4])
+  })
+
+  it('returns empty when nothing depends on the failed temp id', () => {
+    enqueue(2, 'daily_expenses', 11, { asset_id: 3 })
+    expect(findDependentQueueIds('categories', -1, 1)).toEqual([])
+  })
+})
