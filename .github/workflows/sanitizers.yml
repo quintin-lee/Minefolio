@@ -9,13 +9,25 @@ on:
     paths:
       - '.github/workflows/sanitizers.yml'
       - 'backend/src/**'
+      - 'backend/sql/**'
       - 'backend/CMakeLists.txt'
       - 'backend/cmake/**'
       - 'backend/tests/**'
+      - 'scripts/test.sh'
   pull_request:
     branches: [ main, master ]
     paths:
       - '.github/workflows/sanitizers.yml'
+      - 'backend/src/**'
+      - 'backend/sql/**'
+      - 'backend/CMakeLists.txt'
+      - 'backend/cmake/**'
+      - 'backend/tests/**'
+      - 'scripts/test.sh'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend-sanitizers-sqlite:
