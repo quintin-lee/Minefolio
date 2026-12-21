@@ -5,6 +5,7 @@ import {
   hasPendingParentTempDependency,
   findDependentQueueIds,
   collectDependencyKeys,
+  migrateLegacyPositiveTempIds,
 } from '@/sync/remap'
 import { LEGACY_POSITIVE_TEMP_ID_MIN } from '@/sync/helpers'
 import type { SyncTableDef, SyncOperation } from '@/sync/types'
@@ -290,5 +291,117 @@ describe('findDependentQueueIds', () => {
   it('returns empty when nothing depends on the failed temp id', () => {
     enqueue(2, 'daily_expenses', 11, { asset_id: 3 })
     expect(findDependentQueueIds('categories', -1, 1)).toEqual([])
+  })
+})
+
+describe('migrateLegacyPositiveTempIds', () => {
+  const MIN = LEGACY_POSITIVE_TEMP_ID_MIN
+  const assetsDef: SyncTableDef = {
+    table: 'assets',
+    api: {},
+    references: [
+      { kind: 'scalar', table: 'daily_expenses', column: 'asset_id', payloadKey: 'asset_id' },
+    ],
+  }
+  const registry = new Map<string, SyncTableDef>([['assets', assetsDef]])
+
+  function insertAsset(id: number, name: string): void {
+    run('INSERT INTO assets (id, category_id, name, currency) VALUES (?, ?, ?, ?)', [
+      id,
+      5,
+      name,
+      'CNY',
+    ])
+  }
+
+  it('renames the local row, rewrites the queue record_id, local FKs, and later payloads', () => {
+    insertAsset(MIN, 'A')
+    run(
+      'INSERT INTO daily_expenses (id, category_id, asset_id, amount, expense_date) VALUES (?, ?, ?, ?, ?)',
+      [10, 5, MIN, 12, '2026-01-02'],
+    )
+    enqueue(1, 'assets', MIN, { name: 'A' }, { operation: 'create' })
+    enqueue(2, 'daily_expenses', 10, { asset_id: MIN })
+
+    expect(migrateLegacyPositiveTempIds(registry)).toBe(1)
+
+    // local row renamed to the deterministic negative id
+    expect(rowsFrom(query('SELECT name FROM assets WHERE id = ?', [-MIN]))[0]?.name).toBe('A')
+    expect(rowsFrom(query('SELECT id FROM assets WHERE id = ?', [MIN]))).toHaveLength(0)
+    // queue create now points at the migrated entity
+    expect(rowsFrom(query('SELECT record_id FROM sync_queue WHERE id = 1'))[0]?.record_id).toBe(
+      -MIN,
+    )
+    // local FK row rewritten
+    expect(rowsFrom(query('SELECT asset_id FROM daily_expenses WHERE id = 10'))[0]?.asset_id).toBe(
+      -MIN,
+    )
+    // later queue payloads rewritten
+    expect(queuePayload(2).asset_id).toBe(-MIN)
+  })
+
+  it('steps down one per collision when the target negative id already exists locally', () => {
+    insertAsset(-MIN, 'B')
+    insertAsset(MIN, 'A')
+    enqueue(1, 'assets', MIN, {}, { operation: 'create' })
+
+    expect(migrateLegacyPositiveTempIds(registry)).toBe(1)
+
+    expect(rowsFrom(query('SELECT name FROM assets WHERE id = ?', [-MIN - 1]))[0]?.name).toBe('A')
+    expect(rowsFrom(query('SELECT name FROM assets WHERE id = ?', [-MIN]))[0]?.name).toBe('B')
+    expect(rowsFrom(query('SELECT record_id FROM sync_queue WHERE id = 1'))[0]?.record_id).toBe(
+      -MIN - 1,
+    )
+  })
+
+  it('steps down when the target negative id is already claimed by a sync_queue record', () => {
+    insertAsset(MIN, 'A')
+    enqueue(1, 'assets', MIN, {}, { operation: 'create' })
+    enqueue(2, 'daily_expenses', -MIN, {}, { operation: 'delete' })
+
+    expect(migrateLegacyPositiveTempIds(registry)).toBe(1)
+
+    expect(rowsFrom(query('SELECT record_id FROM sync_queue WHERE id = 1'))[0]?.record_id).toBe(
+      -MIN - 1,
+    )
+    // the pre-existing claim on -MIN is untouched
+    expect(rowsFrom(query('SELECT record_id FROM sync_queue WHERE id = 2'))[0]?.record_id).toBe(
+      -MIN,
+    )
+  })
+
+  it('migrates several pending creates in ascending queue order to distinct negative ids', () => {
+    insertAsset(MIN, 'A')
+    insertAsset(MIN + 1, 'B')
+    enqueue(1, 'assets', MIN, {}, { operation: 'create' })
+    enqueue(2, 'assets', MIN + 1, {}, { operation: 'create' })
+
+    expect(migrateLegacyPositiveTempIds(registry)).toBe(2)
+
+    expect(rowsFrom(query('SELECT name FROM assets WHERE id = ?', [-MIN]))[0]?.name).toBe('A')
+    expect(rowsFrom(query('SELECT name FROM assets WHERE id = ?', [-MIN - 1]))[0]?.name).toBe('B')
+    const recs = rowsFrom(
+      query('SELECT record_id FROM sync_queue WHERE table_name = ? ORDER BY id', ['assets']),
+    ).map((r) => r.record_id)
+    expect(recs).toEqual([-MIN, -(MIN + 1)])
+  })
+
+  it('skips unregistered tables, below-threshold ids, synced rows, and non-create operations', () => {
+    insertAsset(MIN, 'A')
+    enqueue(1, 'categories', MIN, {}, { operation: 'create' }) // table has no registered def
+    enqueue(2, 'assets', MIN - 1, {}, { operation: 'create' }) // below the legacy threshold
+    enqueue(3, 'assets', MIN, {}, { operation: 'create', synced: 1 }) // already synced
+    enqueue(4, 'assets', MIN, {}, { operation: 'update' }) // not a create
+
+    expect(migrateLegacyPositiveTempIds(registry)).toBe(0)
+
+    // nothing renamed or rewritten
+    expect(rowsFrom(query('SELECT id FROM assets WHERE id = ?', [MIN]))).toHaveLength(1)
+    expect(rowsFrom(query('SELECT record_id FROM sync_queue WHERE id = 3'))[0]?.record_id).toBe(MIN)
+  })
+
+  it('returns 0 when there are no legacy pending creates', () => {
+    enqueue(1, 'assets', MIN, {}, { operation: 'create', synced: 1 })
+    expect(migrateLegacyPositiveTempIds(registry)).toBe(0)
   })
 })
