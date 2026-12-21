@@ -36,13 +36,14 @@ decimal_from_string(const char* str, decimal_t* out)
         str++;
     }
 
-    unsigned __int128 integer_part = 0;
-    unsigned __int128 frac_part = 0;
-    int32_t           scale = 0;
-    int32_t           exp_offset = 0;
-    bool              has_dot = false;
-    bool              has_digits = false;
-    bool              last_was_comma = false;
+    dec_u128_t integer_part = dec_u128_zero();
+    uint64_t   frac_part = 0;
+    int32_t    scale = 0;
+    int32_t    exp_offset = 0;
+    bool       has_dot = false;
+    bool       has_digits = false;
+    bool       last_was_comma = false;
+    dec_u128_t ten = dec_u128_from_u64(10ULL);
 
     while (*str) {
         unsigned char ch = (unsigned char)*str;
@@ -50,16 +51,16 @@ decimal_from_string(const char* str, decimal_t* out)
             has_digits = true;
             last_was_comma = false;
             if (!has_dot) {
-                u256_t p = u128_mul_u128(integer_part, 10);
-                p = u256_add(p, u256_from_u128((unsigned __int128)(ch - '0')));
-                if (p.hi != 0) {
+                u256_t p = u128_mul_u128(integer_part, ten);
+                p = u256_add(p, u256_from_u128(dec_u128_from_u64((uint64_t)(ch - '0'))));
+                if (!dec_u128_is_zero(p.hi)) {
                     *out = decimal_zero();
                     return DECIMAL_ERR_OVERFLOW;
                 }
                 integer_part = p.lo;
             } else {
                 if (scale < DECIMAL_MAX_SCALE) {
-                    frac_part = frac_part * 10 + (unsigned __int128)(ch - '0');
+                    frac_part = frac_part * 10ULL + (uint64_t)(ch - '0');
                     scale++;
                 }
             }
@@ -122,15 +123,15 @@ decimal_from_string(const char* str, decimal_t* out)
     }
 
     u256_t scaled = u128_mul_u128(integer_part, pow10_u128(scale));
-    scaled = u256_add(scaled, u256_from_u128(frac_part));
-    if (scaled.hi != 0) {
+    scaled = u256_add(scaled, u256_from_u128(dec_u128_from_u64(frac_part)));
+    if (!dec_u128_is_zero(scaled.hi)) {
         *out = decimal_zero();
         return DECIMAL_ERR_OVERFLOW;
     }
 
     int32_t eff_scale = scale - exp_offset;
-    if (scaled.lo == 0) {
-        out->mantissa = 0;
+    if (dec_u128_is_zero(scaled.lo)) {
+        out->mantissa = dec_i128_zero();
         if (eff_scale < 0) {
             out->scale = 0;
         } else if (eff_scale > DECIMAL_MAX_SCALE) {
@@ -148,7 +149,7 @@ decimal_from_string(const char* str, decimal_t* out)
             return DECIMAL_ERR_OVERFLOW;
         }
         u256_t p = u128_mul_u128(scaled.lo, pow10_u128(shift));
-        if (p.hi != 0) {
+        if (!dec_u128_is_zero(p.hi)) {
             *out = decimal_zero();
             return DECIMAL_ERR_OVERFLOW;
         }
@@ -157,13 +158,13 @@ decimal_from_string(const char* str, decimal_t* out)
     } else if (eff_scale > DECIMAL_MAX_SCALE) {
         int32_t drop = eff_scale - DECIMAL_MAX_SCALE;
         if (drop > 38) {
-            scaled.lo = 0;
+            scaled.lo = dec_u128_zero();
         } else {
-            unsigned __int128 div = pow10_u128(drop);
-            unsigned __int128 q = scaled.lo / div;
-            unsigned __int128 rem = scaled.lo % div;
-            if (rem >= div / 2) {
-                q++;
+            dec_u128_t div = pow10_u128(drop);
+            dec_u128_t q, rem;
+            dec_u128_div_rem(scaled.lo, div, &q, &rem);
+            if (dec_u128_cmp(rem, dec_u128_shr(div, 1)) >= 0) {
+                q = dec_u128_add(q, dec_u128_from_u64(1ULL));
             }
             scaled.lo = q;
         }
@@ -171,17 +172,17 @@ decimal_from_string(const char* str, decimal_t* out)
     }
 
     if (sign < 0) {
-        if (scaled.lo > ((unsigned __int128)1 << 127)) {
+        if (dec_u128_cmp(scaled.lo, dec_u128_min_neg_mag()) > 0) {
             *out = decimal_zero();
             return DECIMAL_ERR_OVERFLOW;
         }
-        out->mantissa = (__int128_t)(-(unsigned __int128)scaled.lo);
+        out->mantissa = decimal_negate_magnitude(scaled.lo);
     } else {
-        if (scaled.lo > (((unsigned __int128)1 << 127) - 1)) {
+        if (dec_u128_cmp(scaled.lo, dec_u128_max_pos_i128()) > 0) {
             *out = decimal_zero();
             return DECIMAL_ERR_OVERFLOW;
         }
-        out->mantissa = (__int128_t)scaled.lo;
+        out->mantissa = dec_i128_from_u128(scaled.lo);
     }
 
     out->scale = eff_scale;
@@ -190,17 +191,6 @@ decimal_from_string(const char* str, decimal_t* out)
 
 /**
  * @brief 由 double 构造定点数（系统对外的浮点转换边界）
- *
- * 做法：先用 snprintf("%.*f", scale, d) 按目标精度格式化为字符串，
- * 再交给 decimal_from_string() 解析。这样复用字符串解析的溢出检测，
- * 且不受二进制浮点表示误差的累积影响（仅在转换边界出现一次）。
- * NaN/Inf 拒绝；scale 钳制到 [0, DECIMAL_MAX_SCALE]。
- *
- * @param d     浮点值（不得为 NaN/Inf）
- * @param scale 目标小数位数
- * @param out   输出定点数，不可为 NULL
- * @return DECIMAL_OK 成功；DECIMAL_ERR_INVALID_ARG 参数/NAN/Inf；
- *         DECIMAL_ERR_OVERFLOW 格式化缓冲不足或数值溢出
  */
 decimal_err_t
 decimal_from_double(double d, int32_t scale, decimal_t* out)
@@ -230,25 +220,15 @@ decimal_from_double(double d, int32_t scale, decimal_t* out)
 
 /**
  * @brief 定点数转 double（仅供展示/DTO 边界使用）
- *
- * 计算 mantissa / 10^scale。结果可能丢失精度；禁止把返回值再喂回业务计算。
- *
- * @param d 定点数
- * @return 浮点数近似值
  */
 double
 decimal_to_double(decimal_t d)
 {
-    return (double)d.mantissa / (double)pow10_val(d.scale);
+    return dec_i128_to_double(d.mantissa) / dec_u128_to_double(pow10_u128(d.scale));
 }
 
 /**
  * @brief 按内部原始 scale 将定点数格式化为十进制字符串
- *
- * @param d        定点数
- * @param buf      输出缓冲区
- * @param buf_size 缓冲区容量
- * @return 写入字符数（不含结尾 '\0'）；缓冲区为空时返回 0
  */
 int
 decimal_to_string(decimal_t d, char* buf, size_t buf_size)
@@ -258,16 +238,6 @@ decimal_to_string(decimal_t d, char* buf, size_t buf_size)
 
 /**
  * @brief 按指定 scale 将定点数格式化为十进制字符串
- *
- * 若 d.scale > target_scale，先用 ROUND_HALF_UP 舍入；若 d.scale < target_scale，
- * 小数部分右侧补 '0'。例如 19.9 以 target_scale=2 输出 "19.90"。
- * 负零（mantissa 为 0）统一输出为 "0"。
- *
- * @param d            定点数
- * @param target_scale 目标小数位数（钳制到 [0, 18]）
- * @param buf          输出缓冲区
- * @param buf_size     缓冲区容量
- * @return 写入字符数（不含结尾 '\0'）；缓冲区为空时返回 0
  */
 int
 decimal_to_string_fixed(decimal_t d, int32_t target_scale, char* buf, size_t buf_size)
@@ -295,15 +265,17 @@ decimal_to_string_fixed(decimal_t d, int32_t target_scale, char* buf, size_t buf
         }
     }
 
-    bool              is_neg = (rounded.mantissa < 0);
-    unsigned __int128 u = is_neg ? (unsigned __int128)(-(unsigned __int128)rounded.mantissa)
-                                 : (unsigned __int128)rounded.mantissa;
+    bool       is_neg = dec_i128_is_neg(rounded.mantissa);
+    dec_u128_t u = dec_i128_abs_u128(rounded.mantissa);
 
-    unsigned __int128 p = pow10_u128(rounded.scale);
-    unsigned __int128 int_part = (p > 0) ? (u / p) : u;
-    unsigned __int128 frac_part = (p > 0) ? (u % p) : 0;
+    dec_u128_t p = pow10_u128(rounded.scale);
+    dec_u128_t int_part = u;
+    dec_u128_t frac_u = dec_u128_zero();
+    if (!dec_u128_is_zero(p)) {
+        dec_u128_div_rem(u, p, &int_part, &frac_u);
+    }
 
-    if (u == 0) {
+    if (dec_u128_is_zero(u)) {
         is_neg = false;
     }
 
@@ -311,13 +283,16 @@ decimal_to_string_fixed(decimal_t d, int32_t target_scale, char* buf, size_t buf
     char frac_str[64];
 
     /* Format int part */
-    if (int_part == 0) {
+    if (dec_u128_is_zero(int_part)) {
         strcpy(int_str, "0");
     } else {
-        int idx = 0;
-        while (int_part > 0) {
-            int_str[idx++] = (char)('0' + (int_part % 10));
-            int_part /= 10;
+        dec_u128_t ten = dec_u128_from_u64(10ULL);
+        int        idx = 0;
+        while (!dec_u128_is_zero(int_part)) {
+            dec_u128_t q, r;
+            dec_u128_div_rem(int_part, ten, &q, &r);
+            int_str[idx++] = (char)('0' + (int)dec_u128_lo64(r));
+            int_part = q;
         }
         int_str[idx] = '\0';
         /* Reverse */
@@ -330,11 +305,12 @@ decimal_to_string_fixed(decimal_t d, int32_t target_scale, char* buf, size_t buf
 
     /* Format frac part */
     if (target_scale > 0) {
-        int idx = rounded.scale;
+        uint64_t frac_part = dec_u128_lo64(frac_u);
+        int      idx = rounded.scale;
         frac_str[idx] = '\0';
         while (idx > 0) {
-            frac_str[--idx] = (char)('0' + (frac_part % 10));
-            frac_part /= 10;
+            frac_str[--idx] = (char)('0' + (int)(frac_part % 10ULL));
+            frac_part /= 10ULL;
         }
         int current_len = rounded.scale;
         while (current_len < target_scale && current_len < (int)sizeof(frac_str) - 1) {

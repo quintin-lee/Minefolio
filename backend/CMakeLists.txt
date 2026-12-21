@@ -372,11 +372,13 @@ list(FILTER LIB_SOURCES EXCLUDE REGEX "src/main.c$")
 
 find_package(CURL REQUIRED)
 
-# decimal.c / decimal_parse.c 的 __int128 定点数实现为故意设计，按文件豁免 -Wpedantic（头文件内另有 pragma 意图声明）
+# decimal.c / decimal_parse.c 在原生 __int128 后端下豁免 -Wpedantic；
+# 便携回退目标（MINEFOLIO_DECIMAL_PORTABLE_STRICT）不豁免，强制走严格 -Wpedantic -Werror
 set_source_files_properties(
     src/core/financial/decimal.c
     src/core/financial/decimal_parse.c
-    PROPERTIES COMPILE_OPTIONS -Wno-pedantic
+    PROPERTIES COMPILE_OPTIONS
+        "$<$<AND:$<C_COMPILER_ID:GNU,Clang>,$<NOT:$<BOOL:$<TARGET_PROPERTY:MINEFOLIO_DECIMAL_PORTABLE_STRICT>>>>:-Wno-pedantic>"
 )
 
 add_library(minefolio_core STATIC ${LIB_SOURCES})
@@ -584,6 +586,22 @@ endfunction()
 
 add_financial_unit_test(test_currency tests/unit/test_currency.c)
 add_financial_unit_test(test_decimal tests/unit/test_decimal.c)
+
+add_executable(test_decimal_portable
+    tests/unit/test_decimal.c
+    src/core/financial/decimal.c
+    src/core/financial/decimal_parse.c
+)
+target_include_directories(test_decimal_portable PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_definitions(test_decimal_portable PRIVATE MINEFOLIO_DECIMAL_FORCE_PORTABLE=1)
+set_target_properties(test_decimal_portable PROPERTIES MINEFOLIO_DECIMAL_PORTABLE_STRICT ON)
+if(MSVC)
+    target_compile_options(test_decimal_portable PRIVATE /W4 /WX /UNDEBUG)
+else()
+    target_compile_options(test_decimal_portable PRIVATE -Wall -Wextra -Wpedantic -Werror -UNDEBUG)
+endif()
+target_link_libraries(test_decimal_portable PRIVATE m)
+add_test(NAME test_decimal_portable COMMAND test_decimal_portable)
 add_financial_unit_test(test_money tests/unit/test_money.c)
 add_financial_unit_test(test_quantity tests/unit/test_quantity.c)
 add_financial_unit_test(test_price tests/unit/test_price.c)

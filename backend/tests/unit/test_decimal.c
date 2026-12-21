@@ -1,5 +1,7 @@
 #include "core/financial/decimal.h"
 #include <assert.h>
+#include <limits.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -51,7 +53,7 @@ main(void)
     decimal_t d_val, r_up, r_even, r_down;
     assert(decimal_from_string("2.5", &d_val) == DECIMAL_OK);
     assert(decimal_round(d_val, 0, ROUND_HALF_UP, &r_up) == DECIMAL_OK);
-    assert(decimal_cmp(r_up, decimal_from_int(3)) == 0); /* 2.5 -> 3 */
+    assert(decimal_cmp(r_up, decimal_from_int(3)) == 0);   /* 2.5 -> 3 */
 
     assert(decimal_round(d_val, 0, ROUND_HALF_EVEN, &r_even) == DECIMAL_OK);
     assert(decimal_cmp(r_even, decimal_from_int(2)) == 0); /* 2.5 -> 2 (even) */
@@ -130,7 +132,7 @@ main(void)
     assert(decimal_from_string("-2001", &d_neg_2001) == DECIMAL_OK);
 
     assert(decimal_div(d_neg_one, d_two, 0, ROUND_HALF_EVEN, &res) == DECIMAL_OK);
-    assert(decimal_cmp(res, decimal_from_int(0)) == 0); /* -0.5 -> 0 */
+    assert(decimal_cmp(res, decimal_from_int(0)) == 0);  /* -0.5 -> 0 */
 
     assert(decimal_div(d_neg_three, d_two, 0, ROUND_HALF_EVEN, &res) == DECIMAL_OK);
     assert(decimal_cmp(res, decimal_from_int(-2)) == 0); /* -1.5 -> -2 */
@@ -169,7 +171,7 @@ main(void)
     /* 7.6 Shift < 0 (divisor scaled up) */
     decimal_t d_small_a, d_large_b;
     assert(decimal_from_string("0.0000000001", &d_small_a) == DECIMAL_OK); /* scale 10 */
-    assert(decimal_from_string("100", &d_large_b) == DECIMAL_OK); /* scale 0 */
+    assert(decimal_from_string("100", &d_large_b) == DECIMAL_OK);          /* scale 0 */
     assert(decimal_div(d_small_a, d_large_b, 0, ROUND_UP, &res) == DECIMAL_OK);
     assert(decimal_cmp(res, decimal_from_int(1)) == 0);
     assert(decimal_div(d_small_a, d_large_b, 0, ROUND_DOWN, &res) == DECIMAL_OK);
@@ -185,7 +187,8 @@ main(void)
 
     /* Alignment scale overflow */
     decimal_t big_scale0, tiny_scale18;
-    assert(decimal_from_string("100000000000000000000000000000", &big_scale0) == DECIMAL_OK); /* 10^29, scale 0 */
+    assert(decimal_from_string("100000000000000000000000000000", &big_scale0) ==
+           DECIMAL_OK); /* 10^29, scale 0 */
     assert(decimal_from_string("0.000000000000000001", &tiny_scale18) == DECIMAL_OK); /* scale 18 */
     /* Aligning 10^29 to scale 18 requires 10^29 * 10^18 = 10^47, exceeding 128 bits */
     assert(decimal_add(big_scale0, tiny_scale18, &oflow_res) == DECIMAL_ERR_OVERFLOW);
@@ -205,14 +208,16 @@ main(void)
 
     /* 8.4 Division overflow (huge quotient) */
     decimal_t div_a, div_b;
-    assert(decimal_from_string("100000000000000000000000000000", &div_a) == DECIMAL_OK); /* 10^29, scale 0 */
+    assert(decimal_from_string("100000000000000000000000000000", &div_a) ==
+           DECIMAL_OK);                                                /* 10^29, scale 0 */
     assert(decimal_from_string("0.0000000001", &div_b) == DECIMAL_OK); /* 10^-10 */
     /* Result at target scale 18: 10^29 / 10^-10 * 10^18 = 10^57, overflows 128-bit */
     assert(decimal_div(div_a, div_b, 18, ROUND_HALF_UP, &oflow_res) == DECIMAL_ERR_OVERFLOW);
 
     /* 8.5 String parse overflow */
     decimal_t str_oflow;
-    assert(decimal_from_string("99999999999999999999999999999999999999999999999999", &str_oflow) == DECIMAL_ERR_OVERFLOW);
+    assert(decimal_from_string("99999999999999999999999999999999999999999999999999", &str_oflow) ==
+           DECIMAL_ERR_OVERFLOW);
 
     /* 8.6 Large intermediate operations that fit without premature overflow */
     /* 20.0 (scale 18) * 30.0 (scale 18) = 600.0 (scale 18) */
@@ -225,8 +230,9 @@ main(void)
 
     /* Intermediate division shift that does not overflow: 10^25 / 10^20 with target_scale 10 */
     decimal_t div_large1, div_large2, div_large_res;
-    assert(decimal_from_string("10000000000000000000000000", &div_large1) == DECIMAL_OK); /* 10^25 */
-    assert(decimal_from_string("100000000000000000000", &div_large2) == DECIMAL_OK);      /* 10^20 */
+    assert(decimal_from_string("10000000000000000000000000", &div_large1) ==
+           DECIMAL_OK);                                                              /* 10^25 */
+    assert(decimal_from_string("100000000000000000000", &div_large2) == DECIMAL_OK); /* 10^20 */
     assert(decimal_div(div_large1, div_large2, 10, ROUND_HALF_UP, &div_large_res) == DECIMAL_OK);
     decimal_to_string_fixed(div_large_res, 0, buf, sizeof(buf));
     assert(strcmp(buf, "100000") == 0);
@@ -254,6 +260,165 @@ main(void)
 
     /* Huge double causes snprintf truncation beyond 63 chars -> DECIMAL_ERR_OVERFLOW */
     assert(decimal_from_double(1e60, 18, &parsed) == DECIMAL_ERR_OVERFLOW);
+
+    /* 10. Multi-limb (2x64-bit) carry/borrow, INT128 boundaries, and helper coverage */
+    decimal_t u64_max, u64_one, u64_pow, u64_pow_plus, u64_neg, tmp;
+    assert(decimal_from_string("18446744073709551615", &u64_max) == DECIMAL_OK);
+    assert(decimal_from_string("1", &u64_one) == DECIMAL_OK);
+    assert(decimal_add(u64_max, u64_one, &u64_pow) == DECIMAL_OK);
+    decimal_to_string(u64_pow, buf, sizeof(buf));
+    assert(strcmp(buf, "18446744073709551616") == 0);
+    assert(decimal_mantissa_low64(u64_pow) == 0ULL);
+
+    assert(decimal_add(u64_pow, u64_one, &u64_pow_plus) == DECIMAL_OK);
+    assert(decimal_mantissa_low64(u64_pow_plus) == 1ULL);
+    assert(decimal_sub(u64_pow, u64_one, &tmp) == DECIMAL_OK);
+    assert(decimal_cmp(tmp, u64_max) == 0);
+
+    u64_neg = decimal_neg(u64_pow);
+    decimal_to_string(u64_neg, buf, sizeof(buf));
+    assert(strcmp(buf, "-18446744073709551616") == 0);
+    assert(decimal_is_negative(u64_neg));
+    assert(!decimal_is_positive(u64_neg));
+    assert(decimal_cmp(decimal_abs(u64_neg), u64_pow) == 0);
+    assert(decimal_cmp(decimal_min(u64_neg, u64_pow), u64_neg) == 0);
+    assert(decimal_cmp(decimal_max(u64_neg, u64_pow), u64_pow) == 0);
+    assert(decimal_is_positive(u64_pow));
+    assert(decimal_is_zero(decimal_zero()));
+
+    /* Exact 2^64 / 2^64 == 1 and >64-bit multiplication / division */
+    assert(decimal_div(u64_pow, u64_pow, 0, ROUND_HALF_UP, &tmp) == DECIMAL_OK);
+    assert(decimal_cmp(tmp, decimal_one()) == 0);
+
+    decimal_t e19, e20, e38;
+    assert(decimal_from_string("10000000000000000000", &e19) == DECIMAL_OK);
+    assert(decimal_from_string("100000000000000000000", &e20) == DECIMAL_OK);
+    assert(decimal_mul(e19, e19, &e38) == DECIMAL_OK);
+    decimal_to_string(e38, buf, sizeof(buf));
+    assert(strcmp(buf, "100000000000000000000000000000000000000") == 0);
+    assert(decimal_mul(e20, e19, &tmp) == DECIMAL_ERR_OVERFLOW);
+    assert(decimal_div(e38, e19, 0, ROUND_HALF_UP, &tmp) == DECIMAL_OK);
+    assert(decimal_cmp(tmp, e19) == 0);
+    assert(decimal_mul(e38, decimal_from_int(-1), &tmp) == DECIMAL_OK);
+    decimal_to_string(tmp, buf, sizeof(buf));
+    assert(strcmp(buf, "-100000000000000000000000000000000000000") == 0);
+
+    /* INT128_MAX and INT128_MIN exact round-trip and edge behavior */
+    decimal_to_string(max_dec, buf, sizeof(buf));
+    assert(strcmp(buf, "170141183460469231731687303715884105727") == 0);
+    decimal_to_string(min_dec, buf, sizeof(buf));
+    assert(strcmp(buf, "-170141183460469231731687303715884105728") == 0);
+    assert(decimal_cmp(decimal_abs(min_dec), min_dec) == 0);
+    assert(decimal_cmp(decimal_neg(min_dec), min_dec) == 0);
+    assert(decimal_from_string("170141183460469231731687303715884105728", &tmp) ==
+           DECIMAL_ERR_OVERFLOW);
+    assert(decimal_from_string("-170141183460469231731687303715884105729", &tmp) ==
+           DECIMAL_ERR_OVERFLOW);
+    assert(decimal_add(min_dec, max_dec, &tmp) == DECIMAL_OK);
+    assert(decimal_cmp(tmp, decimal_from_int(-1)) == 0);
+    assert(decimal_sub(max_dec, min_dec, &tmp) == DECIMAL_ERR_OVERFLOW);
+    assert(decimal_sub(decimal_zero(), min_dec, &tmp) == DECIMAL_ERR_OVERFLOW);
+    assert(decimal_mul(min_dec, decimal_from_int(-1), &tmp) == DECIMAL_ERR_OVERFLOW);
+    assert(decimal_mul(min_dec, decimal_from_int(1), &tmp) == DECIMAL_OK);
+    assert(decimal_cmp(tmp, min_dec) == 0);
+    assert(decimal_to_double(max_dec) > 1e38);
+    assert(decimal_to_double(min_dec) < -1e38);
+
+    /* >64-bit rounding across all 6 modes (positive and negative) */
+    decimal_t big_tie_pos, big_tie_neg, big_gt_tie;
+    assert(decimal_from_string("18446744073709551616.500000000000000000", &big_tie_pos) ==
+           DECIMAL_OK);
+    assert(decimal_from_string("-18446744073709551617.500000000000000000", &big_tie_neg) ==
+           DECIMAL_OK);
+    assert(decimal_from_string("18446744073709551616.500000000000000001", &big_gt_tie) ==
+           DECIMAL_OK);
+
+    assert(decimal_round(big_tie_pos, 0, ROUND_HALF_UP, &tmp) == DECIMAL_OK);
+    decimal_to_string(tmp, buf, sizeof(buf));
+    assert(strcmp(buf, "18446744073709551617") == 0);
+    assert(decimal_round(big_tie_pos, 0, ROUND_HALF_EVEN, &tmp) == DECIMAL_OK);
+    decimal_to_string(tmp, buf, sizeof(buf));
+    assert(strcmp(buf, "18446744073709551616") == 0);
+    assert(decimal_round(big_gt_tie, 0, ROUND_HALF_EVEN, &tmp) == DECIMAL_OK);
+    decimal_to_string(tmp, buf, sizeof(buf));
+    assert(strcmp(buf, "18446744073709551617") == 0);
+    assert(decimal_round(big_tie_pos, 0, ROUND_DOWN, &tmp) == DECIMAL_OK);
+    decimal_to_string(tmp, buf, sizeof(buf));
+    assert(strcmp(buf, "18446744073709551616") == 0);
+    assert(decimal_round(big_tie_pos, 0, ROUND_UP, &tmp) == DECIMAL_OK);
+    decimal_to_string(tmp, buf, sizeof(buf));
+    assert(strcmp(buf, "18446744073709551617") == 0);
+    assert(decimal_round(big_tie_pos, 0, ROUND_CEIL, &tmp) == DECIMAL_OK);
+    decimal_to_string(tmp, buf, sizeof(buf));
+    assert(strcmp(buf, "18446744073709551617") == 0);
+    assert(decimal_round(big_tie_pos, 0, ROUND_FLOOR, &tmp) == DECIMAL_OK);
+    decimal_to_string(tmp, buf, sizeof(buf));
+    assert(strcmp(buf, "18446744073709551616") == 0);
+
+    assert(decimal_round(big_tie_neg, 0, ROUND_HALF_UP, &tmp) == DECIMAL_OK);
+    decimal_to_string(tmp, buf, sizeof(buf));
+    assert(strcmp(buf, "-18446744073709551618") == 0);
+    assert(decimal_round(big_tie_neg, 0, ROUND_HALF_EVEN, &tmp) == DECIMAL_OK);
+    decimal_to_string(tmp, buf, sizeof(buf));
+    assert(strcmp(buf, "-18446744073709551618") == 0);
+    assert(decimal_round(big_tie_neg, 0, ROUND_DOWN, &tmp) == DECIMAL_OK);
+    decimal_to_string(tmp, buf, sizeof(buf));
+    assert(strcmp(buf, "-18446744073709551617") == 0);
+    assert(decimal_round(big_tie_neg, 0, ROUND_UP, &tmp) == DECIMAL_OK);
+    decimal_to_string(tmp, buf, sizeof(buf));
+    assert(strcmp(buf, "-18446744073709551618") == 0);
+    assert(decimal_round(big_tie_neg, 0, ROUND_CEIL, &tmp) == DECIMAL_OK);
+    decimal_to_string(tmp, buf, sizeof(buf));
+    assert(strcmp(buf, "-18446744073709551617") == 0);
+    assert(decimal_round(big_tie_neg, 0, ROUND_FLOOR, &tmp) == DECIMAL_OK);
+    decimal_to_string(tmp, buf, sizeof(buf));
+    assert(strcmp(buf, "-18446744073709551618") == 0);
+
+    /* Round scale expansion overflow and rescale */
+    assert(decimal_round(max_dec, 1, ROUND_HALF_UP, &tmp) == DECIMAL_ERR_OVERFLOW);
+    tmp = decimal_rescale(big_tie_pos, 2);
+    decimal_to_string(tmp, buf, sizeof(buf));
+    assert(strcmp(buf, "18446744073709551616.50") == 0);
+
+    /* Scientific notation with >64-bit magnitude drop rounding */
+    assert(decimal_from_string("1234567890123456789012345e-20", &tmp) == DECIMAL_OK);
+    decimal_to_string_fixed(tmp, 18, buf, sizeof(buf));
+    assert(strcmp(buf, "12345.678901234567890123") == 0);
+    assert(decimal_from_string("1234567890123456789012360e-20", &tmp) == DECIMAL_OK);
+    decimal_to_string_fixed(tmp, 18, buf, sizeof(buf));
+    assert(strcmp(buf, "12345.678901234567890124") == 0);
+    assert(decimal_from_string("1e38", &tmp) == DECIMAL_OK);
+    assert(decimal_from_string("1e39", &tmp) == DECIMAL_ERR_OVERFLOW);
+    assert(decimal_from_string("1e-50", &tmp) == DECIMAL_OK);
+    assert(decimal_is_zero(tmp));
+
+    /* decimal_from_parts positive/negative/extreme and decimal_from_double edge cases */
+    tmp = decimal_from_parts(19, 99, 2);
+    decimal_to_string(tmp, buf, sizeof(buf));
+    assert(strcmp(buf, "19.99") == 0);
+    tmp = decimal_from_parts(-19, 99, 2);
+    decimal_to_string(tmp, buf, sizeof(buf));
+    assert(strcmp(buf, "-19.99") == 0);
+    tmp = decimal_from_parts(INT64_MIN, 123456789012345678LL, 18);
+    decimal_to_string_fixed(tmp, 18, buf, sizeof(buf));
+    assert(strcmp(buf, "-9223372036854775808.123456789012345678") == 0);
+    tmp = decimal_from_parts(INT64_MAX, 123456789012345678LL, 18);
+    decimal_to_string_fixed(tmp, 18, buf, sizeof(buf));
+    assert(strcmp(buf, "9223372036854775807.123456789012345678") == 0);
+
+    assert(decimal_from_double(-42.25, 2, &tmp) == DECIMAL_OK);
+    decimal_to_string_fixed(tmp, 2, buf, sizeof(buf));
+    assert(strcmp(buf, "-42.25") == 0);
+    assert(decimal_from_double(NAN, 2, &tmp) == DECIMAL_ERR_INVALID_ARG);
+    assert(decimal_from_double(INFINITY, 2, &tmp) == DECIMAL_ERR_INVALID_ARG);
+
+    /* Large 256-bit division triggering hi-limb shifting */
+    decimal_t div_num, div_den;
+    assert(decimal_from_string("123456789012345678901234567890123456", &div_num) == DECIMAL_OK);
+    assert(decimal_from_string("98765432109876543210", &div_den) == DECIMAL_OK);
+    assert(decimal_div(div_num, div_den, 2, ROUND_HALF_UP, &tmp) == DECIMAL_OK);
+    decimal_to_string_fixed(tmp, 2, buf, sizeof(buf));
+    assert(strcmp(buf, "1249999988609375.00") == 0);
 
     printf("✓ All decimal arithmetic & rounding tests passed successfully!\n");
     return 0;

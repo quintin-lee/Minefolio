@@ -80,7 +80,8 @@ test_decimal_scientific_and_scale_safety(csilk_db_pool_t* pool)
     assert(decimal_is_zero(d));
 
     /* Out-of-range d.scale in decimal_to_string_fixed must not smash stack */
-    decimal_t corrupt = {.mantissa = 123, .scale = 99};
+    decimal_t corrupt = decimal_from_int(123);
+    corrupt.scale = 99;
     char      sbuf[32];
     int       wn = decimal_to_string_fixed(corrupt, 2, sbuf, sizeof(sbuf));
     assert(wn > 0 && strcmp(sbuf, "0") == 0);

@@ -141,7 +141,7 @@ int main(void) {
 
     decimal_t d_whole = db_get_decimal(num_obj, "whole_amt");
     assert(d_whole.scale == 0);
-    assert(d_whole.mantissa == 100);
+    assert(decimal_cmp(d_whole, decimal_from_int(100)) == 0);
     csilk_json_free(num_obj);
 
     assert(csilk_db_exec(

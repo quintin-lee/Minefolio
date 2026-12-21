@@ -46,7 +46,7 @@ op_buy(void* ctx)
     money_t    out_cost;
     g_sink += (uint64_t)ledger_calc_buy_position(
         g_prev_qty, g_prev_cost, g_delta_qty, g_price, g_fee, &out_qty, &out_cost);
-    return (double)(uint64_t)out_cost.amount.mantissa;
+    return (double)decimal_mantissa_low64(out_cost.amount);
 }
 
 static double
@@ -66,7 +66,7 @@ op_sell(void* ctx)
                                                   &out_cost,
                                                   &out_reduction,
                                                   &out_pnl);
-    return (double)(uint64_t)out_pnl.amount.mantissa;
+    return (double)decimal_mantissa_low64(out_pnl.amount);
 }
 
 static double
@@ -75,7 +75,7 @@ op_unrealized_pnl(void* ctx)
     (void)ctx;
     money_t out_pnl;
     g_sink += (uint64_t)ledger_calc_unrealized_pnl(g_prev_qty, g_price, g_prev_cost, &out_pnl);
-    return (double)(uint64_t)out_pnl.amount.mantissa;
+    return (double)decimal_mantissa_low64(out_pnl.amount);
 }
 
 int

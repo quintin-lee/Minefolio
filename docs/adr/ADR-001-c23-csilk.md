@@ -31,7 +31,7 @@ Minefolio 是个人自托管财务系统，部署形态包括 Docker、NAS 与�
 **负面 / 风险**
 
 - 单点依赖：csilk 由同一作者维护，若停止维护需自行分叉或替换；
-- `__int128` 与 GCC 扩展使 MSVC 不可用，跨平台限于 GCC/Clang；
+- 定点数核心（`core/financial/decimal*`）已通过双后端抽象提供纯 ISO C 2×64 位便携回退（兼容 MSVC 与 32 位目标），但后端整体仍依赖 csilk 及 POSIX/C23 生态，目前服务端构建限于 GCC/Clang；
 - 框架 API 使用面广（JSON 约 1.1 万处、DB 约 1900 处调用点），整体替换成本高。
 
 ## 替代方案

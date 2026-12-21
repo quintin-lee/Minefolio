@@ -38,19 +38,50 @@ typedef enum {
 } round_mode_t;
 
 /**
+ * @brief 128 位定点数后端选择
+ *
+ * - 支持 __SIZEOF_INT128__ 的编译器（如 64 位 GCC/Clang，含 x86_64 与 AArch64）
+ *   默认使用原生 __int128 快速路径；
+ * - MSVC 及 32 位目标（如 ARMv7、i686、wasm32）自动回退到纯 ISO C 2x64 位实现；
+ * - 定义 MINEFOLIO_DECIMAL_FORCE_PORTABLE=1 可在任意平台强制启用便携回退路径（供测试与门禁使用）。
+ */
+#if defined(MINEFOLIO_DECIMAL_FORCE_PORTABLE) && MINEFOLIO_DECIMAL_FORCE_PORTABLE
+#define MINEFOLIO_DECIMAL_USE_INT128 0
+#elif defined(__SIZEOF_INT128__)
+#define MINEFOLIO_DECIMAL_USE_INT128 1
+#else
+#define MINEFOLIO_DECIMAL_USE_INT128 0
+#endif
+
+/**
+ * @brief 128 位带符号尾数存储类型
+ */
+#if MINEFOLIO_DECIMAL_USE_INT128
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wpedantic"
+#endif
+typedef __int128_t decimal_i128_t;
+#if defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
+#else
+typedef struct {
+    uint64_t lo; /**< 低 64 位（无符号） */
+    int64_t  hi; /**< 高 64 位（补码有符号） */
+} decimal_i128_t;
+#endif
+
+/**
  * @brief 128 位定点数十进制模型
  *
  * 真实数值 = mantissa * 10^(-scale)
  * 例如 19.99 表示为 mantissa=1999, scale=2
  */
-/* __int128 为定点数核心设计（GCC 扩展），struct 定义处对包含者压制 -Wpedantic */
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wpedantic"
 typedef struct {
-    __int128_t mantissa; /**< 128 位带符号整数尾数 */
-    int32_t    scale;    /**< 小数位数 (0 <= scale <= 18) */
+    decimal_i128_t mantissa; /**< 128 位带符号整数尾数 */
+    int32_t        scale;    /**< 小数位数 (0 <= scale <= 18) */
 } decimal_t;
-#pragma GCC diagnostic pop
 
 /* 构造与常量 */
 decimal_t     decimal_zero(void);
@@ -81,3 +112,4 @@ decimal_err_t decimal_round(decimal_t d, int32_t target_scale, round_mode_t mode
 decimal_t     decimal_rescale(decimal_t d, int32_t target_scale);
 decimal_t     decimal_min(decimal_t a, decimal_t b);
 decimal_t     decimal_max(decimal_t a, decimal_t b);
+uint64_t      decimal_mantissa_low64(decimal_t d);

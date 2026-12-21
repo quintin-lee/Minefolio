@@ -38,7 +38,7 @@ op_add(void* ctx)
     (void)ctx;
     decimal_t out;
     g_sink += (uint64_t)decimal_add(g_a, g_b, &out);
-    return (double)(uint64_t)out.mantissa;
+    return (double)decimal_mantissa_low64(out);
 }
 
 static double
@@ -47,7 +47,7 @@ op_sub(void* ctx)
     (void)ctx;
     decimal_t out;
     g_sink += (uint64_t)decimal_sub(g_a, g_b, &out);
-    return (double)(uint64_t)out.mantissa;
+    return (double)decimal_mantissa_low64(out);
 }
 
 static double
@@ -56,7 +56,7 @@ op_mul(void* ctx)
     (void)ctx;
     decimal_t out;
     g_sink += (uint64_t)decimal_mul(g_price, g_qty, &out);
-    return (double)(uint64_t)out.mantissa;
+    return (double)decimal_mantissa_low64(out);
 }
 
 static double
@@ -65,7 +65,7 @@ op_div(void* ctx)
     (void)ctx;
     decimal_t out;
     g_sink += (uint64_t)decimal_div(g_a, g_price, 4, ROUND_HALF_UP, &out);
-    return (double)(uint64_t)out.mantissa;
+    return (double)decimal_mantissa_low64(out);
 }
 
 static double
@@ -74,7 +74,7 @@ op_round(void* ctx)
     (void)ctx;
     decimal_t out;
     g_sink += (uint64_t)decimal_round(g_a, 0, ROUND_HALF_EVEN, &out);
-    return (double)(uint64_t)out.mantissa;
+    return (double)decimal_mantissa_low64(out);
 }
 
 static double
@@ -83,7 +83,7 @@ op_from_string(void* ctx)
     (void)ctx;
     decimal_t out;
     g_sink += (uint64_t)decimal_from_string("1234.5678", &out);
-    return (double)(uint64_t)out.mantissa;
+    return (double)decimal_mantissa_low64(out);
 }
 
 static double
