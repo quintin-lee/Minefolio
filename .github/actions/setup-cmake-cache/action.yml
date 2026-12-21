@@ -1,0 +1,86 @@
+name: Setup CMake Cache
+description: Restore and configure FetchContent source cache and ccache for backend builds
+inputs:
+  cache-key:
+    description: Build profile key segment for ccache (e.g. release, asan, coverage, desktop, tsan, bench)
+    required: true
+  ccache-max-size:
+    description: Maximum ccache size
+    required: false
+    default: 500M
+  no-hash-dir:
+    description: Enable CCACHE_NOHASHDIR (set false for coverage builds so gcov-14 preserves exact paths)
+    required: false
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - name: Restore FetchContent source cache
+      id: fc-cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/mf-fc-src
+        key: cmake-fc-v1-${{ runner.os }}-${{ hashFiles('backend/cmake/Dependencies.cmake') }}
+
+    - name: Restore ccache
+      id: ccache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/mf-ccache
+        key: ccache-v1-${{ runner.os }}-${{ inputs.cache-key }}-${{ github.sha }}
+        restore-keys: |
+          ccache-v1-${{ runner.os }}-${{ inputs.cache-key }}-
+          ccache-v1-${{ runner.os }}-
+
+    - name: Configure ccache and FetchContent overrides
+      shell: bash
+      env:
+        FC_CACHE_DIR: ${{ runner.temp }}/mf-fc-src
+        FC_CACHE_HIT: ${{ steps.fc-cache.outputs.cache-hit }}
+        CCACHE_CACHE_DIR: ${{ runner.temp }}/mf-ccache
+        CCACHE_MAX_SIZE: ${{ inputs.ccache-max-size }}
+        NO_HASH_DIR: ${{ inputs.no-hash-dir }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$CCACHE_CACHE_DIR"
+
+        {
+          echo "CCACHE_DIR=$CCACHE_CACHE_DIR"
+          echo "CCACHE_MAXSIZE=$CCACHE_MAX_SIZE"
+          echo "CCACHE_COMPRESS=true"
+          echo "CCACHE_COMPRESSLEVEL=6"
+          echo "CCACHE_BASEDIR=${{ github.workspace }}"
+          echo "CCACHE_SLOPPINESS=time_macros,locale"
+          if [ "$NO_HASH_DIR" = "true" ]; then
+            echo "CCACHE_NOHASHDIR=true"
+          fi
+          echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+          echo "MINEFOLIO_FC_CACHE_DIR=$FC_CACHE_DIR"
+          echo "MINEFOLIO_FC_CACHE_HIT=${FC_CACHE_HIT:-false}"
+        } >> "$GITHUB_ENV"
+
+        if command -v ccache >/dev/null 2>&1; then
+          CCACHE_DIR="$CCACHE_CACHE_DIR" ccache --zero-stats
+        fi
+
+        FC_ARGS=""
+        CACHED_DEPS=()
+        if [ -d "$FC_CACHE_DIR" ]; then
+          for d in "$FC_CACHE_DIR"/*-src; do
+            [ -d "$d" ] || continue
+            base="$(basename "$d")"
+            name="${base%-src}"
+            if [ "$name" = "csilk_ai" ]; then
+              FC_ARGS+=" -DMINEFOLIO_CSILK_AI_SOURCE_DIR=$d"
+            else
+              upper="$(printf '%s' "$name" | tr '[:lower:]' '[:upper:]')"
+              FC_ARGS+=" -DFETCHCONTENT_SOURCE_DIR_${upper}=$d"
+            fi
+            CACHED_DEPS+=("$name")
+          done
+        fi
+        FC_ARGS="${FC_ARGS# }"
+        echo "MINEFOLIO_CMAKE_FC_ARGS=$FC_ARGS" >> "$GITHUB_ENV"
+
+        echo "FetchContent cache hit=${FC_CACHE_HIT:-false}, cached deps (${#CACHED_DEPS[@]}): ${CACHED_DEPS[*]:-none}"

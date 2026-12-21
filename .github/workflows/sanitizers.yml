@@ -30,39 +30,33 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  backend-sanitizers-sqlite:
-    name: Backend ASan & UBSan Tests (SQLite)
+  backend-sanitizers-build:
+    name: Backend ASan & UBSan Build & Unit Tests
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Install build dependencies
-        run: |
-          for f in /etc/apt/sources.list.d/*; do
-            if [ -f "$f" ] && grep -q "packages.microsoft.com" "$f"; then
-              sudo rm -f "$f"
-            fi
-          done
-          sudo apt-get update -o Acquire::Retries=3
-          sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends \
-            build-essential gcc-14 g++-14 cmake pkg-config \
-            libuv1-dev libyaml-dev libsqlite3-dev libssl-dev \
-            libcurl4-openssl-dev zlib1g-dev sqlite3 curl python3 nodejs jq libcmocka-dev
+        uses: ./.github/actions/setup-backend-deps
+        with:
+          mode: build
+          postgres: 'true'
+
+      - name: Setup CMake cache
+        uses: ./.github/actions/setup-cmake-cache
+        with:
+          cache-key: asan
 
       - name: Build backend with ASan & UBSan
         env:
           # ASan ~doubles every allocation; raise the build ceiling so the
           # csilk compile peak doesn't OOM the runner. See tests/memory_guard.sh.
           MINEFOLIO_BUILD_MEM_LIMIT: "12G"
-        run: |
-          cd backend
-          CC=gcc-14 CXX=g++-14 cmake -B build -G "Unix Makefiles" \
-            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DMINEFOLIO_SANITIZE=ON
-          # Throttle parallelism + hard memory cap for the ASan build.
-          JOBS=$(($(nproc) / 2)); [ "$JOBS" -lt 1 ] && JOBS=1
-          cmake --build build --parallel "$JOBS"
+        uses: ./.github/actions/cmake-build-backend
+        with:
+          build-dir: backend/build
+          cmake-args: -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMINEFOLIO_SANITIZE=ON
 
       - name: Run CTest unit tests (ASan & UBSan)
         env:
@@ -91,7 +85,49 @@ jobs:
             ctest --output-on-failure -j1
           fi
 
-      - name: Run full backend integration tests (SQLite, ASan & UBSan)
+      - name: Upload backend ASan runtime bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-asan-bin
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            backend/build/minefolio
+            backend/build/delete-user
+            backend/build/reset-password
+            backend/build/config/
+            backend/build/sql/
+            backend/build/share/
+
+  backend-sanitizers-sqlite:
+    name: Backend ASan & UBSan Integration (SQLite, shard ${{ matrix.shard }})
+    needs: [backend-sanitizers-build]
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download backend ASan binary
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-asan-bin
+          path: backend/build
+
+      - name: Mark backend binaries executable
+        run: chmod +x backend/build/minefolio backend/build/delete-user backend/build/reset-password
+
+      - name: Install runtime dependencies
+        uses: ./.github/actions/setup-backend-deps
+        with:
+          mode: runtime
+          postgres: 'true'
+          sanitizers: 'true'
+
+      - name: Run full backend integration tests (SQLite, ASan & UBSan, shard ${{ matrix.shard }}/2)
         env:
           ASAN_OPTIONS: "hard_rss_limit_mb=2048:detect_leaks=1:abort_on_error=1"
           UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1"
@@ -102,18 +138,45 @@ jobs:
           # cgroup RSS limit applied by mf_exec_isolated. Raise it so a healthy
           # ASan server isn't OOM-killed by the 2G default.
           MINEFOLIO_TEST_MEM_MAX: "8G"
+          SHARD_INDEX: "${{ matrix.shard }}"
+          SHARD_TOTAL: "2"
         run: |
           cd backend
-          while read -r suite; do
-            echo "== $suite =="
-            ./tests/"$suite" || exit 1
-          done < <(../scripts/test.sh list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//')
-          # Deliberately slow suite: keep it out of the local fast list.
-          ./tests/test_ai_loop_hardening.sh
+          LOG_FILE="$PWD/build/test-logs/sanitizers_sqlite_shard_${SHARD_INDEX}.log"
+          mkdir -p "$(dirname "$LOG_FILE")"
+          set -o pipefail
+          run_suites() {
+            mapfile -t ALL_SUITES < <(../scripts/test.sh list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//')
+            for i in "${!ALL_SUITES[@]}"; do
+              if [ $(( i % SHARD_TOTAL )) -eq "$SHARD_INDEX" ]; then
+                suite="${ALL_SUITES[$i]}"
+                echo "== [shard ${SHARD_INDEX}/${SHARD_TOTAL}] $suite =="
+                ./tests/"$suite" || exit 1
+              fi
+            done
+            # Deliberately slow suite: keep it out of the local fast list.
+            if [ "$SHARD_INDEX" -eq 1 ]; then
+              echo "== [shard ${SHARD_INDEX}/${SHARD_TOTAL}] test_ai_loop_hardening.sh =="
+              ./tests/test_ai_loop_hardening.sh
+            fi
+          }
+          run_suites 2>&1 | tee "$LOG_FILE"
+
+      - name: Upload SQLite ASan integration logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sanitizers-sqlite-logs-shard-${{ matrix.shard }}
+          path: backend/build/test-logs/
 
   backend-sanitizers-postgres:
-    name: Backend ASan & UBSan Tests (PostgreSQL)
+    name: Backend ASan & UBSan Integration (PostgreSQL, shard ${{ matrix.shard }})
+    needs: [backend-sanitizers-build]
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     services:
       postgres:
         image: postgres:16-alpine
@@ -132,33 +195,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install build dependencies
-        run: |
-          for f in /etc/apt/sources.list.d/*; do
-            if [ -f "$f" ] && grep -q "packages.microsoft.com" "$f"; then
-              sudo rm -f "$f"
-            fi
-          done
-          sudo apt-get update -o Acquire::Retries=3
-          sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends \
-            build-essential gcc-14 g++-14 cmake pkg-config \
-            libuv1-dev libyaml-dev libsqlite3-dev libssl-dev \
-            libcurl4-openssl-dev zlib1g-dev sqlite3 curl python3 \
-            libpq-dev postgresql-client nodejs jq libcmocka-dev
+      - name: Download backend ASan binary
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-asan-bin
+          path: backend/build
 
-      - name: Build backend with PostgreSQL support & ASan + UBSan
-        env:
-          MINEFOLIO_BUILD_MEM_LIMIT: "12G"
-        run: |
-          cd backend
-          CC=gcc-14 CXX=g++-14 cmake -B build -G "Unix Makefiles" \
-            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-            -DMINEFOLIO_SANITIZE=ON
-          # Throttle parallelism for the ASan build to halve the compile peak.
-          JOBS=$(($(nproc) / 2)); [ "$JOBS" -lt 1 ] && JOBS=1
-          cmake --build build --parallel "$JOBS"
+      - name: Mark backend binaries executable
+        run: chmod +x backend/build/minefolio backend/build/delete-user backend/build/reset-password
 
-      - name: Run full backend integration tests (PostgreSQL, ASan & UBSan)
+      - name: Install runtime dependencies
+        uses: ./.github/actions/setup-backend-deps
+        with:
+          mode: runtime
+          postgres: 'true'
+          sanitizers: 'true'
+
+      - name: Run full backend integration tests (PostgreSQL, ASan & UBSan, shard ${{ matrix.shard }}/2)
         env:
           ASAN_OPTIONS: "hard_rss_limit_mb=2048:detect_leaks=1:abort_on_error=1"
           UBSAN_OPTIONS: "print_stacktrace=1:halt_on_error=1"
@@ -172,14 +225,36 @@ jobs:
           PGUSER: postgres
           PGPASSWORD: postgres_password
           PGDATABASE: minefolio_test
+          SHARD_INDEX: "${{ matrix.shard }}"
+          SHARD_TOTAL: "2"
         run: |
           cd backend
-          while read -r suite; do
-            echo "== $suite =="
-            ./tests/"$suite" || exit 1
-          done < <(../scripts/test.sh list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//')
-          # Deliberately slow suite: keep it out of the local fast list.
-          ./tests/test_ai_loop_hardening.sh
+          LOG_FILE="$PWD/build/test-logs/sanitizers_postgres_shard_${SHARD_INDEX}.log"
+          mkdir -p "$(dirname "$LOG_FILE")"
+          set -o pipefail
+          run_suites() {
+            mapfile -t ALL_SUITES < <(../scripts/test.sh list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//')
+            for i in "${!ALL_SUITES[@]}"; do
+              if [ $(( i % SHARD_TOTAL )) -eq "$SHARD_INDEX" ]; then
+                suite="${ALL_SUITES[$i]}"
+                echo "== [shard ${SHARD_INDEX}/${SHARD_TOTAL}] $suite =="
+                ./tests/"$suite" || exit 1
+              fi
+            done
+            # Deliberately slow suite: keep it out of the local fast list.
+            if [ "$SHARD_INDEX" -eq 1 ]; then
+              echo "== [shard ${SHARD_INDEX}/${SHARD_TOTAL}] test_ai_loop_hardening.sh =="
+              ./tests/test_ai_loop_hardening.sh
+            fi
+          }
+          run_suites 2>&1 | tee "$LOG_FILE"
+
+      - name: Upload PostgreSQL ASan integration logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sanitizers-postgres-logs-shard-${{ matrix.shard }}
+          path: backend/build/test-logs/
 
   backend-tsan:
     name: Backend ThreadSanitizer Concurrency Tests
@@ -190,25 +265,22 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install build dependencies
-        run: |
-          for f in /etc/apt/sources.list.d/*; do
-            if [ -f "$f" ] && grep -q "packages.microsoft.com" "$f"; then
-              sudo rm -f "$f"
-            fi
-          done
-          sudo apt-get update -o Acquire::Retries=3
-          sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends \
-            build-essential gcc-14 g++-14 cmake pkg-config \
-            libuv1-dev libyaml-dev libsqlite3-dev libssl-dev \
-            libcurl4-openssl-dev zlib1g-dev sqlite3 curl python3 nodejs jq libcmocka-dev
+        uses: ./.github/actions/setup-backend-deps
+        with:
+          mode: build
+          postgres: 'false'
 
-      - name: Build backend with ThreadSanitizer
-        run: |
-          cd backend
-          CC=gcc-14 CXX=g++-14 cmake -B build-tsan -G "Unix Makefiles" \
-            -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMINEFOLIO_TSAN=ON
-          JOBS=$(($(nproc) / 2)); [ "$JOBS" -lt 1 ] && JOBS=1
-          cmake --build build-tsan --parallel "$JOBS"
+      - name: Setup CMake cache
+        uses: ./.github/actions/setup-cmake-cache
+        with:
+          cache-key: tsan
+
+      - name: Build backend TSan test targets
+        uses: ./.github/actions/cmake-build-backend
+        with:
+          build-dir: backend/build-tsan
+          cmake-args: -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMINEFOLIO_TSAN=ON
+          targets: copy_assets test_token_version_cache test_async_task_manager test_scheduler_engine test_scheduler_hardening test_scheduler_idle_sleep test_scheduler_channel test_im_push_outbox test_summary_worker_pool test_ai_parallel_tools test_wal_checkpoint test_db_backup test_tx_scope_nesting
 
       - name: Run multithreaded CTest unit suites under TSan
         env:

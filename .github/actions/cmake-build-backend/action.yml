@@ -1,0 +1,63 @@
+name: CMake Build Backend
+description: Configure and build the Minefolio backend with ccache and FetchContent source caching
+inputs:
+  build-dir:
+    description: Out-of-source CMake build directory relative to repository root
+    required: true
+  cmake-args:
+    description: Additional CMake configure arguments (space-separated)
+    required: false
+    default: ''
+  targets:
+    description: Optional space-separated CMake targets to build (empty builds ALL)
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Configure and build backend
+      shell: bash
+      env:
+        BUILD_DIR: ${{ inputs.build-dir }}
+        EXTRA_CMAKE_ARGS_STR: ${{ inputs.cmake-args }}
+        TARGETS_STR: ${{ inputs.targets }}
+      run: |
+        set -euo pipefail
+        FC_ARGS=()
+        if [ -n "${MINEFOLIO_CMAKE_FC_ARGS:-}" ]; then
+          read -r -a FC_ARGS <<< "$MINEFOLIO_CMAKE_FC_ARGS"
+        fi
+        EXTRA_ARGS=()
+        if [ -n "$EXTRA_CMAKE_ARGS_STR" ]; then
+          read -r -a EXTRA_ARGS <<< "$EXTRA_CMAKE_ARGS_STR"
+        fi
+
+        CC=gcc-14 CXX=g++-14 cmake -S backend -B "$BUILD_DIR" -G "Unix Makefiles" \
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+          "${FC_ARGS[@]}" \
+          "${EXTRA_ARGS[@]}"
+
+        if [ -n "${MINEFOLIO_FC_CACHE_DIR:-}" ] && [ "${MINEFOLIO_FC_CACHE_HIT:-false}" != "true" ] && [ -d "$BUILD_DIR/_deps" ]; then
+          mkdir -p "$MINEFOLIO_FC_CACHE_DIR"
+          for d in "$BUILD_DIR"/_deps/*-src; do
+            [ -d "$d" ] || continue
+            base="$(basename "$d")"
+            if [ ! -d "$MINEFOLIO_FC_CACHE_DIR/$base" ]; then
+              cp -a "$d" "$MINEFOLIO_FC_CACHE_DIR/$base"
+              rm -rf "$MINEFOLIO_FC_CACHE_DIR/$base/.git"
+            fi
+          done
+        fi
+
+        JOBS=$(($(nproc) / 2)); [ "$JOBS" -lt 1 ] && JOBS=1
+        if [ -n "$TARGETS_STR" ]; then
+          read -r -a TARGET_ARGS <<< "$TARGETS_STR"
+          cmake --build "$BUILD_DIR" --target "${TARGET_ARGS[@]}" --parallel "$JOBS"
+        else
+          cmake --build "$BUILD_DIR" --parallel "$JOBS"
+        fi
+
+        if command -v ccache >/dev/null 2>&1; then
+          ccache --show-stats
+        fi

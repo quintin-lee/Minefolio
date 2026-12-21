@@ -60,7 +60,11 @@ jobs:
           python3 - <<'PY'
           import glob
           import yaml
-          paths = glob.glob('.github/workflows/*.yml') + glob.glob('.gitea/workflows/*.yml')
+          paths = (
+              glob.glob('.github/workflows/*.yml')
+              + glob.glob('.github/actions/*/action.yml')
+              + glob.glob('.gitea/workflows/*.yml')
+          )
           paths += ['docker-compose.yml', 'docker-compose.im.yml', 'backend/config/minefolio.yaml']
           for path in paths:
               with open(path) as fh:
@@ -70,8 +74,8 @@ jobs:
           for f in $(git ls-files '*.sh'); do bash -n "$f" || exit 1; done
           echo "shell syntax OK"
 
-  backend:
-    name: Backend Build & Test
+  backend-build:
+    name: Backend Build & Unit Tests
     needs: [preflight]
     runs-on: ubuntu-24.04
     steps:
@@ -79,67 +83,49 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install build dependencies
-        run: |
-          for f in /etc/apt/sources.list.d/*; do
-            if [ -f "$f" ] && grep -q "packages.microsoft.com" "$f"; then
-              sudo rm -f "$f"
-            fi
-          done
-          sudo apt-get update -o Acquire::Retries=3
-          sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends \
-            build-essential gcc-14 g++-14 cmake pkg-config \
-            libuv1-dev libyaml-dev libsqlite3-dev libssl-dev \
-            libcurl4-openssl-dev zlib1g-dev sqlite3 curl python3 nodejs jq libcmocka-dev
+        uses: ./.github/actions/setup-backend-deps
+        with:
+          mode: build
+          postgres: 'true'
+
+      - name: Setup CMake cache
+        uses: ./.github/actions/setup-cmake-cache
+        with:
+          cache-key: release
 
       - name: Build backend
-        run: |
-          cd backend
-          CC=gcc-14 CXX=g++-14 cmake -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release
-          # Throttle parallelism + cap memory so a csilk compile peak cannot OOM the runner
-          JOBS=$(($(nproc) / 2)); [ "$JOBS" -lt 1 ] && JOBS=1
-          cmake --build build --parallel "$JOBS"
+        uses: ./.github/actions/cmake-build-backend
+        with:
+          build-dir: backend/build
+          cmake-args: -DCMAKE_BUILD_TYPE=Release
 
       - name: Run backend CTest unit tests
         run: ctest --test-dir backend/build --output-on-failure -j2
 
-      - name: Run backend integration tests
-        run: |
-          cd backend
-          # Each suite's long-lived server runs under a virtual-memory cap
-          # (see tests/memory_guard.sh / db_helper.sh) so a leak in one suite
-          # cannot exhaust runner memory and restart the host.
-          export MINEFOLIO_SERVER_MEM_LIMIT="${MINEFOLIO_SERVER_MEM_LIMIT:-4096M}"
-          # Mirror this step's full output into a persistent log so a failing
-          # suite's server.log tail (emitted on cleanup via db_helper.sh)
-          # survives even if GitHub's raw log is truncated; uploaded on failure.
-          LOG_FILE="$PWD/build/test-logs/ci_sqlite_integration.log"
-          mkdir -p "$(dirname "$LOG_FILE")"
-          set -o pipefail
-          run_suites() {
-            # Canonical fast list lives in scripts/test.sh; check_test_manifest.sh
-            # guards against drift so new suites cannot silently skip CI.
-            while read -r suite; do
-              echo "== $suite =="
-              ./tests/"$suite" || exit 1
-            done < <(../scripts/test.sh list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//')
-            # Deliberately slow suite: keep it out of the local fast list.
-            ./tests/test_ai_loop_hardening.sh
-          }
-          run_suites 2>&1 | tee "$LOG_FILE"
-
-      - name: Upload backend SQLite integration logs
-        if: failure()
+      - name: Upload backend release runtime bundle
         uses: actions/upload-artifact@v4
         with:
-          name: backend-sqlite-integration-logs
-          path: backend/build/test-logs/
+          name: backend-release-bin
+          retention-days: 1
+          if-no-files-found: error
+          path: |
+            backend/build/minefolio
+            backend/build/delete-user
+            backend/build/reset-password
+            backend/build/config/
+            backend/build/sql/
+            backend/build/share/
 
       - name: Package Linux Binary Archive
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           mkdir -p release-pkg/share
           cp backend/build/minefolio release-pkg/
-          cp -r backend/build/_deps/csilk-src/share/* release-pkg/share/ 2>/dev/null || true
+          if [ -d backend/build/share ] && [ -n "$(ls -A backend/build/share 2>/dev/null)" ]; then
+            cp -r backend/build/share/* release-pkg/share/
+          else
+            cp -r backend/build/_deps/csilk-src/share/* release-pkg/share/ 2>/dev/null || true
+          fi
           tar -czf minefolio-linux-x86_64.tar.gz -C release-pkg .
 
       - name: Upload Backend Binary Artifact
@@ -149,10 +135,83 @@ jobs:
           name: minefolio-linux-x86_64
           path: minefolio-linux-x86_64.tar.gz
 
-  backend-postgres:
-    name: Backend PostgreSQL Integration Tests
-    needs: [preflight]
+  backend:
+    name: Backend SQLite Integration (${{ matrix.shard }})
+    needs: [backend-build]
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download backend release binary
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-release-bin
+          path: backend/build
+
+      - name: Mark backend binaries executable
+        run: chmod +x backend/build/minefolio backend/build/delete-user backend/build/reset-password
+
+      - name: Install runtime dependencies
+        uses: ./.github/actions/setup-backend-deps
+        with:
+          mode: runtime
+          postgres: 'true'
+
+      - name: Run backend integration tests (shard ${{ matrix.shard }}/2)
+        env:
+          SHARD_INDEX: "${{ matrix.shard }}"
+          SHARD_TOTAL: "2"
+        run: |
+          cd backend
+          # Each suite's long-lived server runs under a virtual-memory cap
+          # (see tests/memory_guard.sh / db_helper.sh) so a leak in one suite
+          # cannot exhaust runner memory and restart the host.
+          export MINEFOLIO_SERVER_MEM_LIMIT="${MINEFOLIO_SERVER_MEM_LIMIT:-4096M}"
+          # Mirror this step's full output into a persistent log so a failing
+          # suite's server.log tail (emitted on cleanup via db_helper.sh)
+          # survives even if GitHub's raw log is truncated; uploaded on failure.
+          LOG_FILE="$PWD/build/test-logs/ci_sqlite_integration_shard_${SHARD_INDEX}.log"
+          mkdir -p "$(dirname "$LOG_FILE")"
+          set -o pipefail
+          run_suites() {
+            # Canonical fast list lives in scripts/test.sh; check_test_manifest.sh
+            # guards against drift so new suites cannot silently skip CI.
+            mapfile -t ALL_SUITES < <(../scripts/test.sh list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//')
+            for i in "${!ALL_SUITES[@]}"; do
+              if [ $(( i % SHARD_TOTAL )) -eq "$SHARD_INDEX" ]; then
+                suite="${ALL_SUITES[$i]}"
+                echo "== [shard ${SHARD_INDEX}/${SHARD_TOTAL}] $suite =="
+                ./tests/"$suite" || exit 1
+              fi
+            done
+            # Deliberately slow suite: keep it out of the local fast list.
+            if [ "$SHARD_INDEX" -eq 1 ]; then
+              echo "== [shard ${SHARD_INDEX}/${SHARD_TOTAL}] test_ai_loop_hardening.sh =="
+              ./tests/test_ai_loop_hardening.sh
+            fi
+          }
+          run_suites 2>&1 | tee "$LOG_FILE"
+
+      - name: Upload backend SQLite integration logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-sqlite-integration-logs-shard-${{ matrix.shard }}
+          path: backend/build/test-logs/
+
+  backend-postgres:
+    name: Backend PostgreSQL Integration (${{ matrix.shard }})
+    needs: [backend-build]
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     services:
       postgres:
         image: postgres:16-alpine
@@ -171,29 +230,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install build dependencies
-        run: |
-          for f in /etc/apt/sources.list.d/*; do
-            if [ -f "$f" ] && grep -q "packages.microsoft.com" "$f"; then
-              sudo rm -f "$f"
-            fi
-          done
-          sudo apt-get update -o Acquire::Retries=3
-          sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends \
-            build-essential gcc-14 g++-14 cmake pkg-config \
-            libuv1-dev libyaml-dev libsqlite3-dev libssl-dev \
-            libcurl4-openssl-dev zlib1g-dev sqlite3 curl python3 \
-            libpq-dev postgresql-client nodejs jq libcmocka-dev
+      - name: Download backend release binary
+        uses: actions/download-artifact@v4
+        with:
+          name: backend-release-bin
+          path: backend/build
 
-      - name: Build backend with PostgreSQL support
-        run: |
-          cd backend
-          CC=gcc-14 CXX=g++-14 cmake -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release
-          # Throttle parallelism + cap memory so a csilk compile peak cannot OOM the runner
-          JOBS=$(($(nproc) / 2)); [ "$JOBS" -lt 1 ] && JOBS=1
-          cmake --build build --parallel "$JOBS"
+      - name: Mark backend binaries executable
+        run: chmod +x backend/build/minefolio backend/build/delete-user backend/build/reset-password
 
-      - name: Run backend integration tests (PostgreSQL)
+      - name: Install runtime dependencies
+        uses: ./.github/actions/setup-backend-deps
+        with:
+          mode: runtime
+          postgres: 'true'
+
+      - name: Run backend integration tests (PostgreSQL, shard ${{ matrix.shard }}/2)
         env:
           MINEFOLIO_DB_DRIVER: postgres
           # Plain literal value: YAML `env:` blocks do NOT shell-expand `${VAR:-default}`,
@@ -206,19 +258,28 @@ jobs:
           PGUSER: postgres
           PGPASSWORD: postgres_password
           PGDATABASE: minefolio_test
+          SHARD_INDEX: "${{ matrix.shard }}"
+          SHARD_TOTAL: "2"
         run: |
           cd backend
           # Mirror this step's full output into a persistent log (see SQLite job
           # for rationale); uploaded on failure for flake diagnosis.
-          LOG_FILE="$PWD/build/test-logs/ci_postgres_integration.log"
+          LOG_FILE="$PWD/build/test-logs/ci_postgres_integration_shard_${SHARD_INDEX}.log"
           mkdir -p "$(dirname "$LOG_FILE")"
           set -o pipefail
           run_suites() {
-            while read -r suite; do
-              echo "== $suite =="
-              ./tests/"$suite" || exit 1
-            done < <(../scripts/test.sh list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//')
-            ./tests/test_ai_loop_hardening.sh
+            mapfile -t ALL_SUITES < <(../scripts/test.sh list fast | sed -E 's/^[[:space:]]*[0-9]+[[:space:]]+//')
+            for i in "${!ALL_SUITES[@]}"; do
+              if [ $(( i % SHARD_TOTAL )) -eq "$SHARD_INDEX" ]; then
+                suite="${ALL_SUITES[$i]}"
+                echo "== [shard ${SHARD_INDEX}/${SHARD_TOTAL}] $suite =="
+                ./tests/"$suite" || exit 1
+              fi
+            done
+            if [ "$SHARD_INDEX" -eq 1 ]; then
+              echo "== [shard ${SHARD_INDEX}/${SHARD_TOTAL}] test_ai_loop_hardening.sh =="
+              ./tests/test_ai_loop_hardening.sh
+            fi
           }
           run_suites 2>&1 | tee "$LOG_FILE"
 
@@ -226,7 +287,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: backend-postgres-integration-logs
+          name: backend-postgres-integration-logs-shard-${{ matrix.shard }}
           path: backend/build/test-logs/
 
   backend-asan:
@@ -238,25 +299,21 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install build dependencies
-        run: |
-          for f in /etc/apt/sources.list.d/*; do
-            if [ -f "$f" ] && grep -q "packages.microsoft.com" "$f"; then
-              sudo rm -f "$f"
-            fi
-          done
-          sudo apt-get update -o Acquire::Retries=3
-          sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends \
-            build-essential gcc-14 g++-14 cmake pkg-config \
-            libuv1-dev libyaml-dev libsqlite3-dev libssl-dev \
-            libcurl4-openssl-dev zlib1g-dev sqlite3 curl python3 nodejs jq libcmocka-dev
+        uses: ./.github/actions/setup-backend-deps
+        with:
+          mode: build
+          postgres: 'true'
+
+      - name: Setup CMake cache
+        uses: ./.github/actions/setup-cmake-cache
+        with:
+          cache-key: asan
 
       - name: Build backend with ASan + UBSan
-        run: |
-          cd backend
-          CC=gcc-14 CXX=g++-14 cmake -B build-asan -G "Unix Makefiles" \
-            -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMINEFOLIO_SANITIZE=ON
-          JOBS=$(($(nproc) / 2)); [ "$JOBS" -lt 1 ] && JOBS=1
-          cmake --build build-asan --parallel "$JOBS"
+        uses: ./.github/actions/cmake-build-backend
+        with:
+          build-dir: backend/build-asan
+          cmake-args: -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMINEFOLIO_SANITIZE=ON
 
       - name: Run CTest unit tests under ASan + UBSan
         env:
@@ -275,28 +332,26 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install build dependencies
-        run: |
-          for f in /etc/apt/sources.list.d/*; do
-            if [ -f "$f" ] && grep -q "packages.microsoft.com" "$f"; then
-              sudo rm -f "$f"
-            fi
-          done
-          sudo apt-get update -o Acquire::Retries=3
-          sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends \
-            build-essential gcc-14 g++-14 cmake pkg-config gcovr \
-            libuv1-dev libyaml-dev libsqlite3-dev libssl-dev \
-            libcurl4-openssl-dev zlib1g-dev sqlite3 curl python3 nodejs jq libcmocka-dev
+        uses: ./.github/actions/setup-backend-deps
+        with:
+          mode: build
+          postgres: 'false'
+          coverage: 'true'
+
+      - name: Setup CMake cache
+        uses: ./.github/actions/setup-cmake-cache
+        with:
+          cache-key: coverage
+          no-hash-dir: 'false'
 
       - name: Install diff-cover
-        run: python3 -m pip install --quiet --user diff-cover
+        uses: ./.github/actions/setup-diff-cover
 
       - name: Build backend with coverage
-        run: |
-          cd backend
-          CC=gcc-14 CXX=g++-14 cmake -B build-cov -G "Unix Makefiles" \
-            -DCMAKE_BUILD_TYPE=Debug -DMINEFOLIO_COVERAGE=ON
-          JOBS=$(($(nproc) / 2)); [ "$JOBS" -lt 1 ] && JOBS=1
-          cmake --build build-cov --parallel "$JOBS"
+        uses: ./.github/actions/cmake-build-backend
+        with:
+          build-dir: backend/build-cov
+          cmake-args: -DCMAKE_BUILD_TYPE=Debug -DMINEFOLIO_COVERAGE=ON
 
       - name: Run CTest unit tests with coverage
         run: |
@@ -365,7 +420,7 @@ jobs:
         run: npm run test:coverage
 
       - name: Install diff-cover
-        run: python3 -m pip install --quiet --user diff-cover
+        uses: ./.github/actions/setup-diff-cover
 
       - name: Enforce diff coverage on changed lines
         # Job default working-directory is gateway/; the script lives at repo
@@ -381,7 +436,7 @@ jobs:
           path: gateway/coverage/
 
   frontend:
-    name: Frontend Typecheck, Build & Test
+    name: Frontend Lint, Typecheck & Build
     needs: [preflight]
     runs-on: ubuntu-24.04
     defaults:
@@ -391,21 +446,62 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
+      - name: Setup Node.js and install dependencies
+        uses: ./.github/actions/setup-frontend
 
       - name: Lint frontend
         run: npm run lint
 
       - name: Check frontend formatting
         run: npm run format:check
+
+      - name: Desktop typecheck & build
+        run: npm run build
+
+      - name: Mobile typecheck & build
+        run: npm run build:mobile
+
+      - name: Upload frontend desktop dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          retention-days: 1
+          if-no-files-found: error
+          path: frontend/dist/
+
+      - name: Upload frontend mobile dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist-mobile
+          retention-days: 1
+          if-no-files-found: error
+          path: frontend/dist-mobile/
+
+      - name: Package Frontend Dist Archive
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          tar -czf frontend-dist.tar.gz -C dist .
+
+      - name: Upload Frontend Dist Artifact
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: minefolio-frontend-dist
+          path: frontend/frontend-dist.tar.gz
+
+  frontend-unit:
+    name: Frontend Unit Tests & Coverage
+    needs: [preflight]
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js and install dependencies
+        uses: ./.github/actions/setup-frontend
 
       - name: Run unit tests with coverage gate
         run: npm run test:coverage
@@ -414,7 +510,7 @@ jobs:
         run: npm run test:desktop
 
       - name: Install diff-cover
-        run: python3 -m pip install --quiet --user diff-cover
+        uses: ./.github/actions/setup-diff-cover
 
       - name: Enforce diff coverage on changed lines
         # Job default working-directory is frontend/; this script lives at repo
@@ -429,17 +525,22 @@ jobs:
           name: frontend-coverage-${{ github.sha }}
           path: frontend/coverage/
 
-      - name: Install Playwright browser
-        env:
-          DEBIAN_FRONTEND: noninteractive
-          NEEDRESTART_MODE: l
-        run: |
-          for f in /etc/apt/sources.list.d/*; do
-            if [ -f "$f" ] && grep -q "packages.microsoft.com" "$f"; then
-              sudo rm -f "$f"
-            fi
-          done
-          npx playwright install --with-deps chromium
+  frontend-e2e-mobile:
+    name: Frontend Mobile E2E
+    needs: [preflight]
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js and install dependencies
+        uses: ./.github/actions/setup-frontend
+
+      - name: Setup Playwright Chromium
+        uses: ./.github/actions/setup-playwright
 
       - name: Run E2E tests
         # Desktop E2E targets a locally deployed service (127.0.0.1) that CI
@@ -457,67 +558,34 @@ jobs:
           name: playwright-traces
           path: frontend/test-results/
 
-      - name: Desktop typecheck & build
-        run: npm run build
-
-      - name: Mobile typecheck & build
-        run: npm run build:mobile
-
-      - name: Package Frontend Dist Archive
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          tar -czf frontend-dist.tar.gz -C dist .
-
-      - name: Upload Frontend Dist Artifact
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/upload-artifact@v4
-        with:
-          name: minefolio-frontend-dist
-          path: frontend/frontend-dist.tar.gz
-
   e2e-fullstack:
     name: Full-stack Desktop E2E
-    needs: [preflight]
+    needs: [backend-build]
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install backend build dependencies
-        run: |
-          for f in /etc/apt/sources.list.d/*; do
-            if [ -f "$f" ] && grep -q "packages.microsoft.com" "$f"; then
-              sudo rm -f "$f"
-            fi
-          done
-          sudo apt-get update -o Acquire::Retries=3
-          sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends \
-            build-essential gcc-14 g++-14 cmake pkg-config \
-            libuv1-dev libyaml-dev libsqlite3-dev libssl-dev \
-            libcurl4-openssl-dev zlib1g-dev sqlite3 curl python3
-
-      - name: Build backend server binary
-        run: |
-          cd backend
-          CC=gcc-14 CXX=g++-14 cmake -B build -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release
-          JOBS=$(($(nproc) / 2)); [ "$JOBS" -lt 1 ] && JOBS=1
-          cmake --build build --target minefolio --parallel "$JOBS"
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Download backend release binary
+        uses: actions/download-artifact@v4
         with:
-          node-version: 22
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
+          name: backend-release-bin
+          path: backend/build
 
-      - name: Install frontend dependencies & Playwright browser
-        working-directory: frontend
-        env:
-          DEBIAN_FRONTEND: noninteractive
-          NEEDRESTART_MODE: l
-        run: |
-          npm ci
-          npx playwright install --with-deps chromium
+      - name: Mark backend binary executable
+        run: chmod +x backend/build/minefolio
+
+      - name: Install backend runtime dependencies
+        uses: ./.github/actions/setup-backend-deps
+        with:
+          mode: runtime
+          postgres: 'true'
+
+      - name: Setup Node.js and install frontend dependencies
+        uses: ./.github/actions/setup-frontend
+
+      - name: Setup Playwright Chromium
+        uses: ./.github/actions/setup-playwright
 
       - name: Run full-stack desktop E2E against real backend
         run: ./scripts/run_fullstack_e2e.sh backend/build
@@ -531,7 +599,7 @@ jobs:
 
   docker-build-frontend:
     name: Build Frontend Docker Image
-    needs: [frontend]
+    needs: [frontend, frontend-unit, frontend-e2e-mobile]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -699,7 +767,7 @@ jobs:
 
   docker-build:
     name: Build & Package Docker Image
-    needs: [backend, backend-postgres, backend-asan, frontend, gateway-test]
+    needs: [backend-build, backend, backend-postgres, backend-asan, frontend, frontend-unit, frontend-e2e-mobile, gateway-test]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -800,18 +868,14 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Setup Node.js and install dependencies
+        uses: ./.github/actions/setup-frontend
+
+      - name: Download frontend mobile dist
+        uses: actions/download-artifact@v4
         with:
-          node-version: 22
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build mobile assets
-        run: npm run build:mobile
+          name: frontend-dist-mobile
+          path: frontend/dist-mobile
 
       - name: Sync Capacitor Android
         run: npx cap sync android
@@ -903,18 +967,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Setup Node.js and install dependencies
+        uses: ./.github/actions/setup-frontend
+
+      - name: Download frontend mobile dist
+        uses: actions/download-artifact@v4
         with:
-          node-version: 22
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build mobile assets
-        run: npm run build:mobile
+          name: frontend-dist-mobile
+          path: frontend/dist-mobile
 
       - name: Initialize & Sync Capacitor iOS
         run: |
@@ -984,45 +1044,31 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Download frontend desktop dist
+        uses: actions/download-artifact@v4
         with:
-          node-version: 22
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
+          name: frontend-dist
+          path: frontend/dist
 
       - name: Install desktop build dependencies
-        run: |
-          for f in /etc/apt/sources.list.d/*; do
-            if [ -f "$f" ] && grep -q "packages.microsoft.com" "$f"; then
-              sudo rm -f "$f"
-            fi
-          done
-          sudo apt-get update -o Acquire::Retries=3
-          sudo apt-get install -y -o Acquire::Retries=3 --no-install-recommends \
-            build-essential gcc-14 g++-14 cmake pkg-config patchelf desktop-file-utils file curl \
-            libuv1-dev libyaml-dev libsqlite3-dev libssl-dev libcurl4-openssl-dev zlib1g-dev \
-            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
-            xvfb dbus-x11 xauth imagemagick
+        uses: ./.github/actions/setup-backend-deps
+        with:
+          mode: desktop
 
-      - name: Build frontend SPA
-        run: |
-          npm --prefix frontend ci
-          npm --prefix frontend run build
+      - name: Setup CMake cache
+        uses: ./.github/actions/setup-cmake-cache
+        with:
+          cache-key: desktop
 
       - name: Build Linux desktop & run unit tests
-        run: |
-          CC=gcc-14 CXX=g++-14 cmake -S backend -B backend/build-desktop \
-            -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release \
-            -DMINEFOLIO_BUILD_DESKTOP=ON \
-            -DMINEFOLIO_ENABLE_POSTGRES=OFF \
-            -DMINEFOLIO_ENABLE_MYSQL=OFF \
-            -DMINEFOLIO_ENABLE_MONGODB=OFF \
-            -DMINEFOLIO_ENABLE_REDIS=OFF \
-            -DOPENSSL_USE_STATIC_LIBS=TRUE
-          JOBS=$(($(nproc) / 2)); [ "$JOBS" -lt 1 ] && JOBS=1
-          cmake --build backend/build-desktop --target minefolio-desktop test_desktop_env test_desktop_config --parallel "$JOBS"
-          ctest --test-dir backend/build-desktop -R 'test_desktop_(env|config)' --output-on-failure
+        uses: ./.github/actions/cmake-build-backend
+        with:
+          build-dir: backend/build-desktop
+          cmake-args: -DCMAKE_BUILD_TYPE=Release -DMINEFOLIO_BUILD_DESKTOP=ON -DMINEFOLIO_ENABLE_POSTGRES=OFF -DMINEFOLIO_ENABLE_MYSQL=OFF -DMINEFOLIO_ENABLE_MONGODB=OFF -DMINEFOLIO_ENABLE_REDIS=OFF -DOPENSSL_USE_STATIC_LIBS=TRUE
+          targets: minefolio-desktop test_desktop_env test_desktop_config
+
+      - name: Run desktop unit tests
+        run: ctest --test-dir backend/build-desktop -R 'test_desktop_(env|config)' --output-on-failure
 
       - name: Download appimagetool
         run: |
@@ -1106,7 +1152,7 @@ jobs:
   release:
     name: Publish GitHub Release & Assets
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [backend, frontend, docker-build, docker-build-frontend, docker-build-gateway, android-build, ios-build, desktop-appimage, desktop-windows]
+    needs: [backend-build, backend, backend-postgres, frontend, frontend-unit, frontend-e2e-mobile, e2e-fullstack, docker-build, docker-build-frontend, docker-build-gateway, android-build, ios-build, desktop-appimage, desktop-windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -1117,6 +1163,7 @@ jobs:
       - name: Download all build artifacts
         uses: actions/download-artifact@v4
         with:
+          pattern: minefolio-*
           path: release-artifacts
 
       - name: Verify artifact integrity

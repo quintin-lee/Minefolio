@@ -1,0 +1,88 @@
+name: Setup Backend Dependencies
+description: Install apt dependencies for building, running, or packaging the Minefolio backend
+inputs:
+  mode:
+    description: Dependency profile (build, runtime, or desktop)
+    required: false
+    default: build
+  postgres:
+    description: Include PostgreSQL client/driver packages (true/false)
+    required: false
+    default: 'false'
+  coverage:
+    description: Include gcovr for coverage builds (true/false)
+    required: false
+    default: 'false'
+  sanitizers:
+    description: Include ASan/UBSan runtime libraries for runtime mode (true/false)
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Install backend apt dependencies
+      shell: bash
+      env:
+        DEBIAN_FRONTEND: noninteractive
+        DEPS_MODE: ${{ inputs.mode }}
+        DEPS_POSTGRES: ${{ inputs.postgres }}
+        DEPS_COVERAGE: ${{ inputs.coverage }}
+        DEPS_SANITIZERS: ${{ inputs.sanitizers }}
+      run: |
+        set -euo pipefail
+        for f in /etc/apt/sources.list.d/*; do
+          if [ -f "$f" ] && grep -q "packages.microsoft.com" "$f"; then
+            sudo rm -f "$f"
+          fi
+        done
+
+        case "$DEPS_MODE" in
+          build)
+            PKGS=(
+              build-essential gcc-14 g++-14 cmake pkg-config ccache
+              libuv1-dev libyaml-dev libsqlite3-dev libssl-dev
+              libcurl4-openssl-dev zlib1g-dev sqlite3 curl python3 jq libcmocka-dev
+            )
+            if ! command -v node >/dev/null 2>&1; then
+              PKGS+=(nodejs)
+            fi
+            if [ "$DEPS_POSTGRES" = "true" ]; then
+              PKGS+=(libpq-dev postgresql-client)
+            fi
+            if [ "$DEPS_COVERAGE" = "true" ]; then
+              PKGS+=(gcovr)
+            fi
+            ;;
+          runtime)
+            PKGS=(
+              libuv1 libyaml-0-2 libsqlite3-0 libssl3 libcurl4
+              zlib1g sqlite3 curl python3 jq
+            )
+            if ! command -v node >/dev/null 2>&1; then
+              PKGS+=(nodejs)
+            fi
+            if [ "$DEPS_POSTGRES" = "true" ]; then
+              PKGS+=(libpq5 postgresql-client)
+            fi
+            if [ "$DEPS_SANITIZERS" = "true" ]; then
+              PKGS+=(libasan8 libubsan1)
+            fi
+            ;;
+          desktop)
+            PKGS=(
+              build-essential gcc-14 g++-14 cmake pkg-config ccache
+              patchelf desktop-file-utils file curl
+              libuv1-dev libyaml-dev libsqlite3-dev libssl-dev
+              libcurl4-openssl-dev zlib1g-dev
+              libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
+              xvfb dbus-x11 xauth imagemagick
+            )
+            ;;
+          *)
+            echo "::error::Unsupported setup-backend-deps mode: $DEPS_MODE"
+            exit 1
+            ;;
+        esac
+
+        sudo DEBIAN_FRONTEND=noninteractive apt-get update -o Acquire::Retries=3
+        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -o Acquire::Retries=3 --no-install-recommends "${PKGS[@]}"

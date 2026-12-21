@@ -25,8 +25,24 @@ if ! command -v cmake >/dev/null 2>&1; then
 fi
 
 echo "[1/3] configuring micro-benchmark build at $BUILD_DIR"
+EXTRA_CMAKE_ARGS=()
+if [ -n "${MINEFOLIO_CMAKE_FC_ARGS:-}" ]; then
+  read -r -a EXTRA_CMAKE_ARGS <<< "$MINEFOLIO_CMAKE_FC_ARGS"
+fi
 cmake -S "$BACKEND_DIR" -B "$BUILD_DIR" -G "Unix Makefiles" \
-  -DCMAKE_BUILD_TYPE=Release -DMINEFOLIO_BUILD_BENCHMARKS=ON >/dev/null || exit 3
+  -DCMAKE_BUILD_TYPE=Release -DMINEFOLIO_BUILD_BENCHMARKS=ON "${EXTRA_CMAKE_ARGS[@]}" >/dev/null || exit 3
+
+if [ -n "${MINEFOLIO_FC_CACHE_DIR:-}" ] && [ "${MINEFOLIO_FC_CACHE_HIT:-false}" != "true" ] && [ -d "$BUILD_DIR/_deps" ]; then
+  mkdir -p "$MINEFOLIO_FC_CACHE_DIR"
+  for d in "$BUILD_DIR"/_deps/*-src; do
+    [ -d "$d" ] || continue
+    base="$(basename "$d")"
+    if [ ! -d "$MINEFOLIO_FC_CACHE_DIR/$base" ]; then
+      cp -a "$d" "$MINEFOLIO_FC_CACHE_DIR/$base"
+      rm -rf "$MINEFOLIO_FC_CACHE_DIR/$base/.git"
+    fi
+  done
+fi
 
 echo "[2/3] building benchmarks"
 cmake --build "$BUILD_DIR" --target bench_decimal bench_ledger_math --parallel "${JOBS:-2}" >/dev/null || exit 3

@@ -1,0 +1,16 @@
+name: Setup diff-cover
+description: Restore pip cache and install diff-cover for changed-line coverage gates
+runs:
+  using: composite
+  steps:
+    - name: Restore pip cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/pip
+        key: pip-diff-cover-v1-${{ runner.os }}
+        restore-keys: |
+          pip-diff-cover-v1-${{ runner.os }}
+
+    - name: Install diff-cover
+      shell: bash
+      run: python3 -m pip install --quiet --user diff-cover

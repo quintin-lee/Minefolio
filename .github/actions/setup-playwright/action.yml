@@ -1,0 +1,39 @@
+name: Setup Playwright
+description: Restore Playwright Chromium cache and install browser or OS dependencies
+runs:
+  using: composite
+  steps:
+    - name: Resolve Playwright version
+      id: pw-version
+      shell: bash
+      run: |
+        set -euo pipefail
+        PW_VER="$(node -p "require('./frontend/node_modules/@playwright/test/package.json').version")"
+        echo "version=$PW_VER" >> "$GITHUB_OUTPUT"
+
+    - name: Restore Playwright Chromium cache
+      id: pw-cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-chromium-v1-${{ runner.os }}-${{ steps.pw-version.outputs.version }}
+
+    - name: Install Chromium and OS dependencies
+      shell: bash
+      working-directory: frontend
+      env:
+        DEBIAN_FRONTEND: noninteractive
+        NEEDRESTART_MODE: l
+        PW_CACHE_HIT: ${{ steps.pw-cache.outputs.cache-hit }}
+      run: |
+        set -euo pipefail
+        for f in /etc/apt/sources.list.d/*; do
+          if [ -f "$f" ] && grep -q "packages.microsoft.com" "$f"; then
+            sudo rm -f "$f"
+          fi
+        done
+        if [ "$PW_CACHE_HIT" != "true" ]; then
+          npx playwright install --with-deps chromium
+        else
+          npx playwright install-deps chromium
+        fi
