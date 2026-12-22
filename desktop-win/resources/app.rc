@@ -18,11 +18,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Minefolio"
             VALUE "FileDescription", "Minefolio Windows Desktop Client"
-            VALUE "FileVersion", "1.6.4.0"
+            VALUE "FileVersion", "1.6.5.0"
             VALUE "InternalName", "minefolio-desktop"
             VALUE "OriginalFilename", "minefolio-desktop.exe"
             VALUE "ProductName", "Minefolio"
-            VALUE "ProductVersion", "1.6.4.0"
+            VALUE "ProductVersion", "1.6.5.0"
         END
     END
     BLOCK "VarFileInfo"

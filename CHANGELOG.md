@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.6.5] - 2026-12-22
+
+### Added
+- **AI Tool Router & Memory Recall**: Added data-driven keyword rules to the AI tool router and improved CJK memory-token recall via trigram fallback with wider stems.
+- **Transfer Idempotency**: Added server-side `Idempotency-Key` dedup to transfer create.
+- **Mobile Transfer Records**: Supported transfer records in the quick sheet and transactions view.
+- **Transactions Cascader**: Switched transaction entry to an account-category-asset cascader.
+- **Multi-Replica Safety**: Added multi-replica startup probe and healthz instance guard.
+
+### Fixed
+- **Mobile Offline Transfers**: Routed offline transfers through the transfers endpoint and aligned transfer currency fallback with `ExpenseQuickSheet`.
+- **CI Release Bundles**: Included CTest tool binaries in release/asan bundles.
+
+### Refactored
+- **Shared AI Rate-Limit Component**: Extracted the duplicated per-user LRU rate limiter in `policy.c` and `mcp_bridge.c` into a shared `ai_rate_limit_t` component with an explicit responsibility boundary (global AI policy vs MCP-specific `MINEFOLIO_MCP_RATE_PER_MIN`).
+- **Frontend Audit-Batch Specs**: Split audit-batch specs into per-module themed suites.
+- **Server Shutdown & Large Files**: Hardened server shutdown and port parsing and split large files.
+- **Market Drivers**: Replaced hardcoded drivers with a dynamic registry.
+- **Decimal Backend**: Added a portable 2x64-bit fallback backend for 128-bit decimal.
+
+### Tests
+- **MCP Rate-Limit Wiring**: Wired an end-to-end `mcp_rate_limited` assertion for `MINEFOLIO_MCP_RATE_PER_MIN` in `test_policy_mcp_risk`.
+- **Coverage Expansion**: Added transfer idempotency, mobile layout and dashboard coverage tests, whitebox unit tests for `migrateLegacyPositiveTempIds` and the sync entity-ref remap engine, and unit tests for budget/file rules and tag/file import repos.
+
+### Documentation
+- Split always-on `AGENTS.md` into on-demand rules.
+
+### Build & CI
+- Extracted the `minefolio_domain` target for domain unit tests and modularized backend CMake config with an enforced CMake line limit.
+- Added a desktop-specific frontend coverage gate to local and CI runs, deduplicated CI deps with CMake/ccache caching and split build/test jobs, and enabled PR-level ASan integration tests in the sanitizers workflow.
+
+---
+
 ## [1.6.4] - 2026-12-21
 
 ### Added

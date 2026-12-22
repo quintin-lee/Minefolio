@@ -14,7 +14,7 @@
 #include <stdio.h>
 
 #ifndef MINEFOLIO_VERSION
-#define MINEFOLIO_VERSION "1.6.4"
+#define MINEFOLIO_VERSION "1.6.5"
 #endif
 
 void
