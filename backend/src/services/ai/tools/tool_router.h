@@ -33,8 +33,41 @@ bool ai_tool_router_is_enabled(void);
 
 /**
  * @brief 根据用户输入与非持久化运行时页面上下文计算目标工具分组位掩码
+ *
+ * 内置编译期默认规则始终兜底；进程首次调用本函数时会惰性加载 JSON 规则文件
+ * （路径：MINEFOLIO_AI_TOOL_ROUTING_KEYWORDS / AI_TOOL_ROUTING_KEYWORDS 环境变量，
+ * 缺省 config/ai_tool_routing.json；文件缺失或无效时保持内置默认规则）。
  */
 uint32_t ai_tool_router_classify_intent(const char* user_prompt, const char* runtime_context);
+
+/**
+ * @brief 注入数据驱动的意图规则 JSON（覆盖文件配置；解析失败不改变当前规则集）
+ *
+ * JSON schema（示例见 backend/config/ai_tool_routing.sample.json）:
+ *   { "replace_defaults": false, "rules": [
+ *       { "group": "asset_tx" | ["calc", "asset_tx"] | 32, "keywords": ["加密", "tax"] } ] }
+ * group 支持分组名（core/expense/asset_tx/transfer/budget/dca/cashflow/goal/calc/
+ * web_news/meta_write，"all" 表示全量 AI_TOOL_GROUP_ALL）、数字位掩码值或混合数组。
+ * replace_defaults=true 时仅使用注入规则（空规则集将使路由回退全量）。
+ *
+ * @param[in] json JSON 字符串（关键词会在内部复制，调用方保留原指针所有权）
+ * @return 0 成功；-1 解析失败（保持原规则集）
+ */
+int ai_tool_router_apply_rules_json(const char* json);
+
+/**
+ * @brief 从文件加载规则 JSON；path 为 NULL 或空时解析默认路径
+ *        （MINEFOLIO_AI_TOOL_ROUTING_KEYWORDS / AI_TOOL_ROUTING_KEYWORDS 环境变量，
+ *        缺省 config/ai_tool_routing.json）
+ * @return 0 成功；-1 文件不存在/不可读/解析失败（不改变当前规则集）
+ */
+int ai_tool_router_load_rules_file(const char* path);
+
+/**
+ * @brief 清除已注入/加载的规则，恢复内置默认规则（供测试与运行时重载使用；
+ *        之后首次路由会重新触发惰性文件加载）
+ */
+void ai_tool_router_reset_rules(void);
 
 /**
  * @brief 按意图从全量工具列表中筛选浅拷贝子集（自动保留 CORE、mcp:* 及未映射工具）

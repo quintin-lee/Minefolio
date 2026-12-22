@@ -1,0 +1,22 @@
+{
+  "_comment": "示例文件（不会被自动加载）。复制为 config/ai_tool_routing.json 生效，或用 MINEFOLIO_AI_TOOL_ROUTING_KEYWORDS 指定其他路径。group 支持分组名(core/expense/asset_tx/transfer/budget/dca/cashflow/goal/calc/web_news/meta_write/all)、数字位掩码值或混合数组；replace_defaults=true 时禁用内置关键词仅用本文件规则。",
+  "replace_defaults": false,
+  "rules": [
+    {
+      "group": "asset_tx",
+      "keywords": ["加密货币", "币圈", "币价", "数字货币", "usdt", "交易所", "crypto"]
+    },
+    {
+      "group": ["asset_tx", "calc"],
+      "keywords": ["外汇", "换汇", "点差", "杠杆", "forex"]
+    },
+    {
+      "group": "calc",
+      "keywords": ["税务", "个税", "纳税", "退税", "报税", "税率", "income tax", "tax"]
+    },
+    {
+      "group": "all",
+      "keywords": ["财务全景", "年度总结"]
+    }
+  ]
+}

@@ -2,10 +2,12 @@
 #include "services/ai/tools/registry.h"
 #include "services/ai/tools/tool_router.h"
 #include <assert.h>
+#include <fcntl.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static bool
 contains_tool(const csilk_ai_tool_t* tools, size_t count, const char* name)
@@ -168,12 +170,118 @@ test_tool_routing(void)
     printf("PASS: test_tool_routing\n");
 }
 
+static void
+test_rule_json_injection(void)
+{
+    ai_tool_router_reset_rules();
+    ai_tool_registry_init();
+    size_t                 full_cnt = 0;
+    const csilk_ai_tool_t* full = ai_tool_get_csilk_definitions(&full_cnt);
+    assert(full != NULL && full_cnt > 0);
+
+    /* 1) Merge mode: injected tax/crypto rules, built-in defaults stay active */
+    assert(ai_tool_router_apply_rules_json(
+               "{\"rules\":[{\"group\":\"calc\",\"keywords\":[\"税务\",\"个税\",\"报税\"]},"
+               "{\"group\":[\"asset_tx\"],\"keywords\":[\"usdt\",\"交易所\"]}]}") == 0);
+
+    size_t           tax_cnt = 0;
+    csilk_ai_tool_t* tax_sub =
+        ai_tool_router_select(full, full_cnt, "帮我看看今年的税务情况", NULL, &tax_cnt);
+    assert(tax_sub != NULL && tax_cnt > 0 && tax_cnt < full_cnt);
+    assert(contains_tool(tax_sub, tax_cnt, "analyze_financial_health"));
+    assert(!contains_tool(tax_sub, tax_cnt, "propose_daily_expense"));
+    free(tax_sub);
+
+    size_t           exp_cnt = 0;
+    csilk_ai_tool_t* exp_sub =
+        ai_tool_router_select(full, full_cnt, "今天午饭花了 38 元", NULL, &exp_cnt);
+    assert(exp_sub != NULL && contains_tool(exp_sub, exp_cnt, "propose_daily_expense"));
+    free(exp_sub);
+
+    /* 2) Invalid / empty JSON never changes the current rule set */
+    assert(ai_tool_router_apply_rules_json("{\"rules\": [") == -1);
+    assert(ai_tool_router_apply_rules_json("not a json") == -1);
+    assert(ai_tool_router_apply_rules_json(NULL) == -1);
+    assert(ai_tool_router_apply_rules_json("{\"rules\":[]}") == -1);
+    tax_sub = ai_tool_router_select(full, full_cnt, "帮我看看今年的税务情况", NULL, &tax_cnt);
+    assert(tax_sub != NULL);
+    free(tax_sub);
+
+    /* 3) replace_defaults: built-in keywords disabled, injected rules only */
+    assert(ai_tool_router_apply_rules_json(
+               "{\"replace_defaults\":true,\"rules\":[{\"group\":\"expense\","
+               "\"keywords\":[\"午饭\"]}]}") == 0);
+    csilk_ai_tool_t* r1 = ai_tool_router_select(full, full_cnt, "午饭", NULL, &exp_cnt);
+    assert(r1 != NULL && contains_tool(r1, exp_cnt, "propose_daily_expense"));
+    free(r1);
+    size_t all_cnt = 99;
+    assert(ai_tool_router_select(full, full_cnt, "今天支出了 10 元", NULL, &all_cnt) == NULL);
+
+    /* 4) Numeric bitmask (32 = DCA) + "all" group */
+    ai_tool_router_reset_rules();
+    assert(ai_tool_router_apply_rules_json(
+               "{\"replace_defaults\":true,\"rules\":[{\"group\":32,"
+               "\"keywords\":[\"黄金定投\"]},{\"group\":\"all\",\"keywords\":[\"年度财务\"]}]}") == 0);
+    r1 = ai_tool_router_select(full, full_cnt, "看看我的黄金定投", NULL, &exp_cnt);
+    assert(r1 != NULL && contains_tool(r1, exp_cnt, "get_dca_plans"));
+    free(r1);
+    all_cnt = 99;
+    assert(ai_tool_router_select(full, full_cnt, "年度财务安排", NULL, &all_cnt) == NULL);
+
+    /* 5) File loading (env override, nonexistent & malformed file keep current set) */
+    char tmpl[] = "/tmp/mf_rr_rules_XXXXXX";
+    int  fd     = mkstemp(tmpl);
+    assert(fd >= 0);
+    const char* file_json =
+        "{\"replace_defaults\":true,\"rules\":[{\"group\":\"web_news\","
+        "\"keywords\":[\"usdt行情\"]}]}";
+    assert(write(fd, file_json, strlen(file_json)) == (ssize_t)strlen(file_json));
+    close(fd);
+
+    setenv("MINEFOLIO_AI_TOOL_ROUTING_KEYWORDS", tmpl, 1);
+    assert(ai_tool_router_load_rules_file(NULL) == 0);
+    r1 = ai_tool_router_select(full, full_cnt, "usdt行情", NULL, &exp_cnt);
+    assert(r1 != NULL && contains_tool(r1, exp_cnt, "web_search"));
+    assert(!contains_tool(r1, exp_cnt, "get_dca_plans"));
+    free(r1);
+
+    assert(ai_tool_router_load_rules_file("/nonexistent/mf_rr_rules.json") == -1);
+    r1 = ai_tool_router_select(full, full_cnt, "usdt行情", NULL, &exp_cnt);
+    assert(r1 != NULL && contains_tool(r1, exp_cnt, "web_search"));
+    free(r1);
+
+    char bad[] = "/tmp/mf_rr_rules_bad_XXXXXX";
+    int  bdf   = mkstemp(bad);
+    assert(bdf >= 0);
+    assert(write(bdf, "{", 1) == 1);
+    close(bdf);
+    assert(ai_tool_router_load_rules_file(bad) == -1);
+    r1 = ai_tool_router_select(full, full_cnt, "usdt行情", NULL, &exp_cnt);
+    assert(r1 != NULL && contains_tool(r1, exp_cnt, "web_search"));
+    free(r1);
+
+    unsetenv("MINEFOLIO_AI_TOOL_ROUTING_KEYWORDS");
+    unlink(tmpl);
+    unlink(bad);
+    ai_tool_router_reset_rules();
+
+    /* 6) After reset, built-in defaults are active again */
+    csilk_ai_tool_t* d1 =
+        ai_tool_router_select(full, full_cnt, "今天午饭花了 38 元", NULL, &exp_cnt);
+    assert(d1 != NULL && exp_cnt * 2 < full_cnt &&
+           contains_tool(d1, exp_cnt, "propose_daily_expense"));
+    free(d1);
+
+    printf("PASS: test_rule_json_injection\n");
+}
+
 int
 main(void)
 {
     printf("=== Starting AI Tool Router & Driver Resolution Tests ===\n");
     test_driver_resolution();
     test_tool_routing();
+    test_rule_json_injection();
     printf("=== All AI Tool Router Tests Passed! ===\n");
     return 0;
 }
