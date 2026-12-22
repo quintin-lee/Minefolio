@@ -190,6 +190,31 @@ test_transfer_delete_clean_rollback(csilk_db_pool_t* pool, int64_t user_id)
     assert(db_get_int(csilk_json_array_get(idem_rows, 0), "id") == transfer_idem_1);
     csilk_json_free(idem_rows);
 
+    // B2a: 幂等键超过 127 字节上限 → 1002 拒绝且不落库
+    static char long_key[200];
+    memset(long_key, 'a', sizeof(long_key) - 1);
+    long_key[sizeof(long_key) - 1] = '\0';
+    create_transfer_cmd_t cmd_long = cmd_idem;
+    cmd_long.idempotency_key = long_key;
+    rc = transfer_usecase_create(pool, &cmd_long, &res);
+    assert(rc == -1 && res.code == 1002);
+    csilk_json_t* long_rows = csilk_db_query_param_json(pool, "SELECT id FROM transfers WHERE user_id=? AND idempotency_key=?", (const char*[]){uid_str, long_key, NULL});
+    assert(!long_rows || csilk_json_array_size(long_rows) == 0);
+    if (long_rows) csilk_json_free(long_rows);
+
+    // B2b: 未提供幂等键 → 正常创建且列保持 NULL（不存空串）
+    create_transfer_cmd_t cmd_nok = cmd;
+    cmd_nok.amount_str = "40.00";
+    cmd_nok.transfer_date = "2026-10-16 10:00:00";
+    rc = transfer_usecase_create(pool, &cmd_nok, &res);
+    assert(rc == 0 && res.id > 0);
+    char nid[32];
+    snprintf(nid, sizeof(nid), "%lld", (long long)res.id);
+    csilk_json_t* null_rows = csilk_db_query_param_json(pool, "SELECT COUNT(*) AS c FROM transfers WHERE id=? AND idempotency_key IS NULL", (const char*[]){nid, NULL});
+    assert(null_rows && csilk_json_array_size(null_rows) == 1);
+    assert(db_get_num(csilk_json_array_get(null_rows, 0), "c") == 1);
+    csilk_json_free(null_rows);
+
     // Test Case C: Asset deletion cascades transfers cleanly
     rc = transfer_usecase_create(pool, &cmd, &res);
     assert(rc == 0);
