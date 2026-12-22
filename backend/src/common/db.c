@@ -710,6 +710,8 @@ mf_db_find_id_by_idempotency_key(csilk_db_pool_t* pool,
                                        "idempotency_key = ? ORDER BY id LIMIT 1",
         [MF_IDEM_TABLE_DAILY_EXPENSES] = "SELECT id FROM daily_expenses WHERE user_id = ? AND "
                                          "idempotency_key = ? ORDER BY id LIMIT 1",
+        [MF_IDEM_TABLE_TRANSFERS] = "SELECT id FROM transfers WHERE user_id = ? AND "
+                                    "idempotency_key = ? ORDER BY id LIMIT 1",
     };
     size_t idx = (size_t)table;
     if (idx >= sizeof(k_idem_queries) / sizeof(k_idem_queries[0]) || !k_idem_queries[idx]) {

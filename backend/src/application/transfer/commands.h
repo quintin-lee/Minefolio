@@ -19,4 +19,5 @@ typedef struct {
     const char* transfer_date;
     const char* note;
     int64_t     ledger_id;
+    const char* idempotency_key;
 } create_transfer_cmd_t;

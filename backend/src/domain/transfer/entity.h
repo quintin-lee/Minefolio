@@ -23,5 +23,6 @@ typedef struct {
     int64_t ledger_id;         /**< 账本 ID */
     int64_t from_tx_id;        /**< 关联 transfer_out 交易 ID */
     int64_t to_tx_id;          /**< 关联 transfer_in 交易 ID */
+    char    idempotency_key[128]; /**< 客户端幂等键 (离线同步去重) */
     char    created_at[32];    /**< 创建时间 */
 } mf_transfer_t;

@@ -41,6 +41,7 @@ api_transfers_create(csilk_ctx_t* c)
         .amount_str = db_get_decimal_str(body, "amount", amt_buf, sizeof(amt_buf)),
         .currency = csilk_json_get_string(body, "currency"),
         .note = csilk_json_get_string(body, "note"),
+        .idempotency_key = csilk_ctx_get_header(c, "Idempotency-Key"),
         .ledger_id = ledger_id,
     };
 

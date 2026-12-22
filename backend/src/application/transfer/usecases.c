@@ -126,6 +126,26 @@ transfer_usecase_create(csilk_db_pool_t*                        pool,
         }
     }
 
+    /* Idempotency-Key：离线同步去重 —— 命中已落库转账则直接返回既有记录 */
+    char        idem_buf[128] = {0};
+    const char* idem_key = NULL;
+    if (mf_normalize_idempotency_key(cmd->idempotency_key, idem_buf, sizeof(idem_buf), &idem_key) !=
+        0) {
+        out_res->code = 1002;
+        snprintf(out_res->message, sizeof(out_res->message), "Idempotency-Key 过长");
+        return -1;
+    }
+    if (idem_key) {
+        int64_t existing_id = mf_db_find_id_by_idempotency_key(
+            pool, MF_IDEM_TABLE_TRANSFERS, cmd->user_id, idem_key);
+        if (existing_id > 0) {
+            out_res->code = 0;
+            out_res->id = existing_id;
+            snprintf(out_res->message, sizeof(out_res->message), "OK");
+            return 0;
+        }
+    }
+
     /* Begin transaction */
     db_tx_scope_t scope;
     if (db_tx_scope_begin(pool, "mf_transfer_create", &scope) != 0) {
@@ -210,9 +230,22 @@ transfer_usecase_create(csilk_db_pool_t*                        pool,
     if (cmd->note) {
         strncpy(transfer.note, cmd->note, sizeof(transfer.note) - 1);
     }
+    strncpy(transfer.idempotency_key, idem_key ? idem_key : "", sizeof(transfer.idempotency_key) - 1);
 
     int64_t transfer_id = mf_transfer_repo_insert(pool, cmd->user_id, &transfer);
     if (transfer_id <= 0) {
+        /* 并发/重复请求可能已用同一键先落库（唯一索引冲突）：回滚本次配对话务并返回既有记录 */
+        if (idem_key) {
+            int64_t existing_id = mf_db_find_id_by_idempotency_key(
+                pool, MF_IDEM_TABLE_TRANSFERS, cmd->user_id, idem_key);
+            if (existing_id > 0) {
+                db_tx_scope_rollback(pool, &scope);
+                out_res->code = 0;
+                out_res->id = existing_id;
+                snprintf(out_res->message, sizeof(out_res->message), "OK");
+                return 0;
+            }
+        }
         db_tx_scope_rollback(pool, &scope);
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "转账失败");

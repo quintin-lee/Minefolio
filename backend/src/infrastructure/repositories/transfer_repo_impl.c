@@ -50,12 +50,13 @@ mf_transfer_repo_insert(csilk_db_pool_t* db_pool, int64_t user_id, const mf_tran
     csilk_json_t* res = csilk_db_query_param_json_typed(
         pool,
         "INSERT INTO transfers (user_id, from_asset_id, to_asset_id, amount, currency, "
-        "transfer_date, note, ledger_id, from_tx_id, to_tx_id) "
+        "transfer_date, note, ledger_id, from_tx_id, to_tx_id, idempotency_key) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, "
         "COALESCE(NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), (SELECT ledger_id FROM assets WHERE "
         "id=?)), "
         "NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), "
-        "NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0)) "
+        "NULLIF(CAST(NULLIF(?, '') AS BIGINT), 0), "
+        "NULLIF(?, '')) "
         "RETURNING id",
         (const csilk_db_param_t[]){
             db_param_i64(user_id),
@@ -69,6 +70,7 @@ mf_transfer_repo_insert(csilk_db_pool_t* db_pool, int64_t user_id, const mf_tran
             db_param_i64(transfer->from_asset_id),
             db_param_i64(transfer->from_tx_id),
             db_param_i64(transfer->to_tx_id),
+            db_param_text(transfer->idempotency_key[0] ? transfer->idempotency_key : ""),
             csilk_db_params_end()});
     int64_t id = 0;
     if (res && csilk_json_array_size(res) > 0) {

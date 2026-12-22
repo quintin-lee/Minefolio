@@ -135,6 +135,7 @@ CREATE TABLE IF NOT EXISTS transfers (
     ledger_id     INTEGER REFERENCES ledgers(id) ON DELETE SET NULL,
     from_tx_id    INTEGER REFERENCES transactions(id) ON DELETE CASCADE,
     to_tx_id      INTEGER REFERENCES transactions(id) ON DELETE CASCADE,
+    idempotency_key TEXT,
     created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_transfers_user ON transfers(user_id);
@@ -143,6 +144,7 @@ CREATE INDEX IF NOT EXISTS idx_transfers_from_asset ON transfers(from_asset_id);
 CREATE INDEX IF NOT EXISTS idx_transfers_to_asset ON transfers(to_asset_id);
 CREATE INDEX IF NOT EXISTS idx_transfers_from_tx ON transfers(from_tx_id);
 CREATE INDEX IF NOT EXISTS idx_transfers_to_tx ON transfers(to_tx_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_transfers_user_idempotency ON transfers(user_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS tags (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,

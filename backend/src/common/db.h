@@ -529,6 +529,7 @@ typedef enum {
     MF_IDEM_TABLE_TAGS,
     MF_IDEM_TABLE_TRANSACTIONS,
     MF_IDEM_TABLE_DAILY_EXPENSES,
+    MF_IDEM_TABLE_TRANSFERS,
 } mf_idem_table_t;
 
 /**

@@ -168,6 +168,28 @@ test_transfer_delete_clean_rollback(csilk_db_pool_t* pool, int64_t user_id)
     csilk_json_free(t_check);
     assert(t_val == 1000.0);
 
+    // Test Case B2: Idempotency-Key dedup — 同键重复创建返回同一转账 ID，仅落一条
+    create_transfer_cmd_t cmd_idem = {
+        .user_id = user_id,
+        .from_asset_id = from_asset,
+        .to_asset_id = to_asset,
+        .amount_str = "100.00",
+        .currency = "CNY",
+        .transfer_date = "2026-10-16 09:00:00",
+        .note = "Idempotent Transfer",
+        .idempotency_key = "sync:transfers:aaaaaa11-2222-4333-8444-555555555555",
+    };
+    rc = transfer_usecase_create(pool, &cmd_idem, &res);
+    assert(rc == 0 && res.id > 0);
+    int64_t transfer_idem_1 = res.id;
+    rc = transfer_usecase_create(pool, &cmd_idem, &res);
+    assert(rc == 0 && res.id == transfer_idem_1);
+    csilk_json_t* idem_rows =
+        csilk_db_query_param_json(pool, "SELECT id FROM transfers WHERE user_id=? AND idempotency_key=?", (const char*[]){uid_str, "sync:transfers:aaaaaa11-2222-4333-8444-555555555555", NULL});
+    assert(idem_rows && csilk_json_array_size(idem_rows) == 1);
+    assert(db_get_int(csilk_json_array_get(idem_rows, 0), "id") == transfer_idem_1);
+    csilk_json_free(idem_rows);
+
     // Test Case C: Asset deletion cascades transfers cleanly
     rc = transfer_usecase_create(pool, &cmd, &res);
     assert(rc == 0);
