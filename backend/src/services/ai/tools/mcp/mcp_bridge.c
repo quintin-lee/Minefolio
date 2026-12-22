@@ -22,6 +22,7 @@
 #include "services/ai/policy/risk.h"
 #include "services/ai/policy/permission.h"
 #include "services/ai/policy/audit.h"
+#include "services/ai/policy/rate_limit.h"
 #include "domain/auth/repository.h"
 #include "common/db.h"
 
@@ -30,7 +31,6 @@
 #include <string.h>
 #include <strings.h>
 #include <time.h>
-#include <pthread.h>
 
 /* 单个远端工具 description 最大长度（与 entity description[512] 对齐，截断 511） */
 #define MF_MCP_TOOL_DESC_MAX 512
@@ -39,25 +39,13 @@
 #define MF_MCP_TOOL_SCHEMA_MAX 16384
 
 /* ================================================================== */
-/* MCP 专属限频 LRU（设计 §5 rate_limited / §9 MINEFOLIO_MCP_RATE_PER_MIN）
+/* MCP 专属限频（设计 §5 rate_limited / §9 MINEFOLIO_MCP_RATE_PER_MIN）
  * 独立于 ai_policy 的全局 60/分 LRU，按 user_id 维度 + 独立上限。
- * 仿 policy.c 环形缓冲模式：满表覆写 head 槽位淘汰最旧。
- * ================================================================== */
-#define MF_MCP_RATE_LIMIT_USERS 256
+ * 复用共享组件 ai_rate_limit_t（services/ai/policy/rate_limit.h），
+ * 两者职责边界见该头文件注释，勿合并为同一实例。 */
+ai_rate_limit_t* s_mcp_rate_limit = NULL;
+pthread_mutex_t  s_mcp_rate_lock = PTHREAD_MUTEX_INITIALIZER;
 
-typedef struct {
-    int64_t user_id;
-    int64_t minute_window;
-    int     count;
-} mcp_user_rate_t;
-
-static mcp_user_rate_t s_mcp_rate_limits[MF_MCP_RATE_LIMIT_USERS];
-static size_t          s_mcp_rate_head = 0;
-static size_t          s_mcp_rate_count = 0;
-static pthread_mutex_t s_mcp_rate_lock = PTHREAD_MUTEX_INITIALIZER;
-
-/* 返回 true 表示限频通过；false 表示触发限流（调用方应拒绝）。
-   limit_per_min <= 0 表示未启用 MCP 专属限频，直接放行。 */
 #include "mcp_bridge_internal.h"
 
 const csilk_ai_tool_t*

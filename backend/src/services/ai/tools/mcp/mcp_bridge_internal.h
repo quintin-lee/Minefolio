@@ -1,47 +1,36 @@
 #pragma once
 
+#include <stdbool.h>
+#include <stdint.h>
+#include <time.h>
+#include <pthread.h>
+
+#include "services/ai/policy/rate_limit.h"
+
+/* MCP 专属限频实例状态与锁；实例由 mcp_rate_limit_check 惰性构造（s_mcp_rate_lock 保护）。
+   与 ai_policy 全局 60/分限频是两个独立实例，职责边界见 rate_limit.h。 */
+extern ai_rate_limit_t* s_mcp_rate_limit;
+extern pthread_mutex_t  s_mcp_rate_lock;
+
+/* 返回 true 表示限频通过；false 表示触发限流（调用方应拒绝）。
+   limit_per_min <= 0 表示未启用 MCP 专属限频，直接放行。
+   复用共享组件 ai_rate_limit_t（消除与 policy.c 双实例的重复实现）。 */
 static bool
 mcp_rate_limit_check(int64_t user_id, int limit_per_min)
 {
     if (user_id <= 0 || limit_per_min <= 0) {
         return true;
     }
-    int64_t current_minute = (int64_t)time(NULL) / 60;
 
     pthread_mutex_lock(&s_mcp_rate_lock);
-    size_t scan =
-        (s_mcp_rate_count < MF_MCP_RATE_LIMIT_USERS) ? s_mcp_rate_count : MF_MCP_RATE_LIMIT_USERS;
-    for (size_t i = 0; i < scan; i++) {
-        if (s_mcp_rate_limits[i].user_id == user_id) {
-            if (s_mcp_rate_limits[i].minute_window == current_minute) {
-                if (s_mcp_rate_limits[i].count >= limit_per_min) {
-                    pthread_mutex_unlock(&s_mcp_rate_lock);
-                    return false; /* 触发限流 */
-                }
-                s_mcp_rate_limits[i].count++;
-            } else {
-                s_mcp_rate_limits[i].minute_window = current_minute;
-                s_mcp_rate_limits[i].count = 1;
-            }
-            pthread_mutex_unlock(&s_mcp_rate_lock);
-            return true;
-        }
+    if (!s_mcp_rate_limit) {
+        s_mcp_rate_limit = ai_rate_limit_new(); /* 首次使用惰性构造 */
     }
-
-    /* 未命中：表未满追加，满则覆写 head 槽位淘汰最旧 */
-    if (s_mcp_rate_count < MF_MCP_RATE_LIMIT_USERS) {
-        s_mcp_rate_limits[s_mcp_rate_count].user_id = user_id;
-        s_mcp_rate_limits[s_mcp_rate_count].minute_window = current_minute;
-        s_mcp_rate_limits[s_mcp_rate_count].count = 1;
-        s_mcp_rate_count++;
-    } else {
-        s_mcp_rate_limits[s_mcp_rate_head].user_id = user_id;
-        s_mcp_rate_limits[s_mcp_rate_head].minute_window = current_minute;
-        s_mcp_rate_limits[s_mcp_rate_head].count = 1;
-        s_mcp_rate_head = (s_mcp_rate_head + 1) % MF_MCP_RATE_LIMIT_USERS;
-    }
+    bool ok = s_mcp_rate_limit
+                  ? ai_rate_limit_check(s_mcp_rate_limit, user_id, limit_per_min, true)
+                  : true; /* OOM：保守放行，不放大拒绝 */
     pthread_mutex_unlock(&s_mcp_rate_lock);
-    return true;
+    return ok;
 }
 
 /* ================================================================== */

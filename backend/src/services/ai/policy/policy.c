@@ -1,19 +1,10 @@
 #include "services/ai/policy/policy.h"
+#include "services/ai/policy/rate_limit.h"
 #include "common/db.h"
-#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 #include <pthread.h>
-
-#define MAX_RATE_LIMIT_USERS 256
-
-typedef struct {
-    int64_t user_id;
-    int64_t minute_window;
-    int     count;
-} user_rate_limit_t;
 
 static ai_policy_rules_t s_rules = {
     .single_amount_limit = 500000.0,
@@ -22,11 +13,12 @@ static ai_policy_rules_t s_rules = {
     .enforce_confirmation = true,
 };
 
-/* LRU 环形缓冲区：s_rate_limit_head 指向下一个可写槽位（满时即淘汰最旧条目） */
-static user_rate_limit_t s_rate_limits[MAX_RATE_LIMIT_USERS];
-static size_t            s_rate_limit_head = 0;
-static size_t            s_rate_limit_count = 0;
-static pthread_mutex_t   s_policy_lock = PTHREAD_MUTEX_INITIALIZER;
+/* 全局 AI 频次限流实例：覆盖所有 AI 工具调用（loop 外层评估计数，
+   dispatcher / mcp_bridge 二道门只读）。上限来自 s_rules 运行时可变；
+   与 MCP 专属限频（mcp_bridge.c 的另一实例）计数互相独立，勿合并。
+   LRU 组件实现见 services/ai/policy/rate_limit.h 职责边界注释。 */
+static ai_rate_limit_t* s_global_rate_limit = NULL;
+static pthread_mutex_t  s_policy_lock = PTHREAD_MUTEX_INITIALIZER;
 
 ai_policy_rules_t
 ai_policy_get_default_rules(void)
@@ -51,65 +43,7 @@ ai_policy_set_rules(const ai_policy_rules_t* rules)
 void
 ai_policy_reset_frequency_limits(void)
 {
-    pthread_mutex_lock(&s_policy_lock);
-    s_rate_limit_count = 0;
-    s_rate_limit_head = 0;
-    pthread_mutex_unlock(&s_policy_lock);
-}
-
-/* 在 s_rate_limits 内查找 user_id；命中返回下标，否则返回 SIZE_MAX。 */
-static size_t
-rate_limit_find(int64_t user_id)
-{
-    size_t scan =
-        (s_rate_limit_count < MAX_RATE_LIMIT_USERS) ? s_rate_limit_count : MAX_RATE_LIMIT_USERS;
-    for (size_t i = 0; i < scan; i++) {
-        if (s_rate_limits[i].user_id == user_id) {
-            return i;
-        }
-    }
-    return SIZE_MAX;
-}
-
-static bool
-check_frequency_locked(int64_t user_id, int max_per_minute, bool count)
-{
-    if (user_id <= 0 || max_per_minute <= 0) {
-        return true;
-    }
-    int64_t current_minute = (int64_t)time(NULL) / 60;
-
-    size_t idx = rate_limit_find(user_id);
-    if (idx != SIZE_MAX) {
-        if (s_rate_limits[idx].minute_window == current_minute) {
-            if (s_rate_limits[idx].count >= max_per_minute) {
-                return false; /* 触发限流 */
-            }
-            if (count) {
-                s_rate_limits[idx].count++;
-            }
-        } else {
-            /* 新的一分钟，重置计数 */
-            s_rate_limits[idx].minute_window = current_minute;
-            s_rate_limits[idx].count = count ? 1 : 0;
-        }
-        return true;
-    }
-
-    /* 未命中：表未填满则追加，已填满则覆写 head 槽位淘汰最旧条目 */
-    if (s_rate_limit_count < MAX_RATE_LIMIT_USERS) {
-        s_rate_limits[s_rate_limit_count].user_id = user_id;
-        s_rate_limits[s_rate_limit_count].minute_window = current_minute;
-        s_rate_limits[s_rate_limit_count].count = count ? 1 : 0;
-        s_rate_limit_count++;
-        return true;
-    }
-
-    s_rate_limits[s_rate_limit_head].user_id = user_id;
-    s_rate_limits[s_rate_limit_head].minute_window = current_minute;
-    s_rate_limits[s_rate_limit_head].count = count ? 1 : 0;
-    s_rate_limit_head = (s_rate_limit_head + 1) % MAX_RATE_LIMIT_USERS;
-    return true;
+    ai_rate_limit_reset(s_global_rate_limit);
 }
 
 ai_policy_decision_t*
@@ -173,7 +107,12 @@ ai_policy_evaluate_ex(int64_t             user_id,
     double single_limit = s_rules.single_amount_limit;
     double large_threshold = s_rules.large_amount_threshold;
     bool   enforce_confirm = s_rules.enforce_confirmation;
-    bool   freq_ok = check_frequency_locked(user_id, max_freq, count);
+    if (!s_global_rate_limit) {
+        s_global_rate_limit = ai_rate_limit_new(); /* 首次使用惰性构造（s_policy_lock 保护） */
+    }
+    bool freq_ok =
+        s_global_rate_limit ? ai_rate_limit_check(s_global_rate_limit, user_id, max_freq, count)
+                            : true; /* OOM：保守放行，不放大拒绝 */
     pthread_mutex_unlock(&s_policy_lock);
 
     if (!freq_ok) {
