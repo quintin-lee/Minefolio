@@ -489,10 +489,8 @@ async function save() {
   saving.value = true
   try {
     if (!props.record && isTransferOut.value) {
-      const currency =
-        form.currency ||
-        props.assets.find((a) => Number(a.id) === Number(form.asset_id))?.currency ||
-        'CNY'
+      const selectedAsset = props.assets.find((a) => Number(a.id) === Number(form.asset_id))
+      const currency = selectedAsset?.currency || 'CNY'
       await submitMobileTransfer({
         from_asset_id: Number(form.asset_id),
         to_asset_id: Number(form.linked_asset_id),
