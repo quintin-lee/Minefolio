@@ -259,7 +259,7 @@ describe('submitMobileTransfer', () => {
     expect(mockOfflinePost).not.toHaveBeenCalled()
   })
 
-  it('falls back to offlineApi.post(/transactions) when navigator.onLine is false', async () => {
+  it('falls back to offlineApi.post(/transfers) when navigator.onLine is false', async () => {
     setOnline(false)
     const res = await submitMobileTransfer({
       from_asset_id: 1,
@@ -273,13 +273,12 @@ describe('submitMobileTransfer', () => {
 
     expect(res).toEqual({ offline: true })
     expect(mockTransfersCreate).not.toHaveBeenCalled()
-    expect(mockOfflinePost).toHaveBeenCalledWith('/transactions', {
-      asset_id: 1,
-      linked_asset_id: 2,
-      transaction_type: 'transfer_out',
+    expect(mockOfflinePost).toHaveBeenCalledWith('/transfers', {
+      from_asset_id: 1,
+      to_asset_id: 2,
       amount: 100,
       currency: 'CNY',
-      transaction_date: '2026-12-21 09:30:00',
+      transfer_date: '2026-12-21 09:30:00',
       note: '离线转账',
       ledger_id: 1,
     })
@@ -420,11 +419,10 @@ describe('ExpenseQuickSheet transfer mode', () => {
 
     expect(mockTransfersCreate).not.toHaveBeenCalled()
     expect(mockOfflinePost).toHaveBeenCalledWith(
-      '/transactions',
+      '/transfers',
       expect.objectContaining({
-        asset_id: 1,
-        linked_asset_id: 2,
-        transaction_type: 'transfer_out',
+        from_asset_id: 1,
+        to_asset_id: 2,
         amount: 120,
       }),
     )
@@ -511,11 +509,10 @@ describe('TransactionSheet transfer handling', () => {
     await vm.save()
 
     expect(mockOfflinePost).toHaveBeenCalledWith(
-      '/transactions',
+      '/transfers',
       expect.objectContaining({
-        asset_id: 1,
-        linked_asset_id: 2,
-        transaction_type: 'transfer_out',
+        from_asset_id: 1,
+        to_asset_id: 2,
         amount: 60,
       }),
     )

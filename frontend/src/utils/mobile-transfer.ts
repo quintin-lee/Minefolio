@@ -39,7 +39,7 @@ function isAuthError(err: unknown): boolean {
 /**
  * 统一提交移动端账户间转账：
  * - 在线走 `POST /api/transfers` 创建配对流水（transfer_out + transfer_in）与 transfers 记录；
- * - 明确离线或网络传输故障时降级到 `offlineApi.post('/transactions', { transaction_type: 'transfer_out', ... })`（不写入 direction）；
+ * - 明确离线或网络传输故障时降级到 `offlineApi.post('/transfers', ...)`（与在线一致的 transfers 契约），联网后由 SyncEngine 推送同一端点，服务端仍创建配对流水；
  * - 鉴权错误与服务端 4xx/5xx 业务校验错误直接抛出，不静默吞错。
  */
 export async function submitMobileTransfer(
@@ -50,18 +50,17 @@ export async function submitMobileTransfer(
   const note = (input.note || '').trim()
 
   const offlinePayload: Record<string, unknown> = {
-    asset_id: input.from_asset_id,
-    linked_asset_id: input.to_asset_id,
-    transaction_type: 'transfer_out',
+    from_asset_id: input.from_asset_id,
+    to_asset_id: input.to_asset_id,
     amount: input.amount,
     currency,
-    transaction_date: transferDate,
+    transfer_date: transferDate,
     ...(note ? { note } : {}),
     ...(input.ledger_id ? { ledger_id: input.ledger_id } : {}),
   }
 
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    const res = await offlineApi.post('/transactions', offlinePayload)
+    const res = await offlineApi.post('/transfers', offlinePayload)
     return { offline: Boolean(res?.offline ?? true) }
   }
 
@@ -79,7 +78,7 @@ export async function submitMobileTransfer(
     if (isAuthError(err)) throw err
     const isExplicitOffline = typeof navigator !== 'undefined' && navigator.onLine === false
     if (!isNetworkError(err) && !isExplicitOffline) throw err
-    const res = await offlineApi.post('/transactions', offlinePayload)
+    const res = await offlineApi.post('/transfers', offlinePayload)
     return { offline: Boolean(res?.offline) }
   }
 }

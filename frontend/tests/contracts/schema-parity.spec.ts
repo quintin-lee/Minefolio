@@ -9,6 +9,7 @@ import { LOCAL_SCHEMA, TABLE_COLUMNS } from '@/db/schema'
 const MOBILE_ONLY_COLUMNS: Record<string, Set<string>> = {
   categories: new Set(['updated_at']),
   transactions: new Set(['updated_at']),
+  transfers: new Set(['updated_at']),
   tags: new Set(['updated_at']),
 }
 

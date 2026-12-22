@@ -10,6 +10,7 @@ import { categoriesApi } from '@/api/categories'
 import { dailyExpensesApi } from '@/api/daily_expenses'
 import { tagsApi } from '@/api/tags'
 import { transactionsApi } from '@/api/transactions'
+import { transfersApi, type CreateTransferRequest } from '@/api/transfers'
 import { flattenCategoryTree, syncLocalExpenseTags } from './helpers'
 import type { SyncApi, SyncRequestConfig, SyncTableDef } from './types'
 
@@ -20,6 +21,7 @@ export const DEFAULT_SYNC_TABLE_PATHS: Readonly<Record<string, string>> = {
   tags: 'tags',
   assets: 'assets',
   transactions: 'transactions',
+  transfers: 'transfers',
   'daily-expenses': 'daily_expenses',
 }
 
@@ -73,7 +75,24 @@ function adaptSyncApi<TCreate, TUpdate, TListParams, K extends SyncGetMethod>(
   return adapted
 }
 
-/** 创建默认 6 张可同步表的声明（按父 -> 子拓扑顺序排列） */
+/**
+ * transfers 服务端仅提供创建端点 (POST /api/transfers)：离线同步只推送 create，
+ * 未提供 list 时 pull 自动跳过该表；update/delete 不可用，触发时拒推并保留队列项。
+ */
+function transfersSyncApi(): SyncApi {
+  const notSupported = (): Promise<unknown> =>
+    Promise.reject(new Error('transfers 离线同步仅支持 create 操作'))
+  return {
+    create: (payload, config) =>
+      config
+        ? transfersApi.create(payload as unknown as CreateTransferRequest, config)
+        : transfersApi.create(payload as unknown as CreateTransferRequest),
+    update: notSupported,
+    delete: notSupported,
+  }
+}
+
+/** 创建默认可同步表的声明（按父 -> 子拓扑顺序排列） */
 export function createDefaultSyncTables(): SyncTableDef[] {
   return [
     {
@@ -121,6 +140,8 @@ export function createDefaultSyncTables(): SyncTableDef[] {
         { kind: 'scalar', table: 'daily_expenses', column: 'asset_id' },
         { kind: 'scalar', table: 'transactions', column: 'asset_id' },
         { kind: 'scalar', table: 'transactions', column: 'linked_asset_id' },
+        { kind: 'scalar', table: 'transfers', column: 'from_asset_id' },
+        { kind: 'scalar', table: 'transfers', column: 'to_asset_id' },
       ],
     },
     {
@@ -129,6 +150,12 @@ export function createDefaultSyncTables(): SyncTableDef[] {
       apiPath: 'transactions',
       ledgerScoped: true,
       references: [{ kind: 'scalar', table: 'transactions', column: 'parent_tx_id' }],
+    },
+    {
+      table: 'transfers',
+      api: transfersSyncApi(),
+      apiPath: 'transfers',
+      ledgerScoped: true,
     },
     {
       table: 'daily_expenses',

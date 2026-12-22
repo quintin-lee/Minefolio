@@ -69,6 +69,31 @@ describe('remapEntityRefs', () => {
     expect(queuePayload(3).asset_id).toBe(-1)
   })
 
+  it('rewrites local transfers rows and later transfers payloads when assets gain real ids', () => {
+    const def: SyncTableDef = {
+      table: 'assets',
+      api: {},
+      references: [
+        { kind: 'scalar', table: 'transfers', column: 'from_asset_id' },
+        { kind: 'scalar', table: 'transfers', column: 'to_asset_id' },
+      ],
+    }
+    run(
+      'INSERT INTO transfers (id, from_asset_id, to_asset_id, amount, transfer_date) VALUES (?, ?, ?, ?, ?)',
+      [10, -1, 20, 100, '2026-01-02'],
+    )
+    enqueue(1, 'transfers', -10, { from_asset_id: -1, to_asset_id: 20 }, { operation: 'create' })
+    enqueue(2, 'transfers', 10, { from_asset_id: -1, to_asset_id: 20 }, { operation: 'create' })
+
+    remapEntityRefs(def, -1, 88, 1)
+
+    const row = rowsFrom(query('SELECT from_asset_id, to_asset_id FROM transfers WHERE id = 10'))[0]
+    expect(row).toEqual({ from_asset_id: 88, to_asset_id: 20 })
+    expect(queuePayload(2).from_asset_id).toBe(88)
+    // boundary: id === afterQueueId untouched
+    expect(queuePayload(1).from_asset_id).toBe(-1)
+  })
+
   it('ignores composite-PK conflicts in UPDATE OR IGNORE and purges stale join rows (join segment)', () => {
     const tagsDef: SyncTableDef = {
       table: 'tags',

@@ -105,6 +105,21 @@ CREATE TABLE IF NOT EXISTS transactions (
   __deleted        INTEGER DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS transfers (
+  id            INTEGER PRIMARY KEY,
+  user_id       INTEGER DEFAULT 0,
+  ledger_id     INTEGER DEFAULT 0,
+  from_asset_id INTEGER NOT NULL,
+  to_asset_id   INTEGER NOT NULL,
+  amount        REAL NOT NULL,
+  currency      TEXT DEFAULT 'CNY',
+  transfer_date TEXT NOT NULL,
+  note          TEXT,
+  created_at    TEXT,
+  updated_at    TEXT,
+  __deleted     INTEGER DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS tags (
   id         INTEGER PRIMARY KEY,
   user_id    INTEGER DEFAULT 0,
@@ -259,6 +274,19 @@ export const TABLE_COLUMNS: Record<string, string[]> = {
     'note',
     'fx_rate_to_cny',
     'is_opening',
+    'created_at',
+    'updated_at',
+  ],
+  transfers: [
+    'id',
+    'user_id',
+    'ledger_id',
+    'from_asset_id',
+    'to_asset_id',
+    'amount',
+    'currency',
+    'transfer_date',
+    'note',
     'created_at',
     'updated_at',
   ],

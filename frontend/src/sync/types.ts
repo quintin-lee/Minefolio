@@ -13,7 +13,8 @@ export interface SyncApi {
   create(payload: Record<string, unknown>, config?: SyncRequestConfig): Promise<unknown>
   update(id: number, payload: Record<string, unknown>, config?: SyncRequestConfig): Promise<unknown>
   delete(id: number, config?: SyncRequestConfig): Promise<unknown>
-  list(params?: Record<string, unknown>, config?: SyncRequestConfig): Promise<unknown>
+  /** 仅创建端点（如 transfers）不提供 list 时 pull 自动跳过该表 */
+  list?(params?: Record<string, unknown>, config?: SyncRequestConfig): Promise<unknown>
 }
 
 /** 标量外键引用：子表 column（及后续队列 payloadKey）指向当前表的 ID */
@@ -101,5 +102,6 @@ export const LEDGER_SCOPED_TABLES = new Set([
   'accounts',
   'account_permissions',
   'transactions',
+  'transfers',
   'daily_expenses',
 ])
