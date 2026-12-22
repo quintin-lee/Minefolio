@@ -80,7 +80,10 @@ push_unique_token_capped(mem_query_token_t* out, size_t* count, size_t cap, cons
 static bool
 is_finance_cjk_stem(const unsigned char* p, size_t len)
 {
-    static const char* const kStems[] = {"股", "债", "房", "车", "税", "金", "卡", "险", "汇"};
+    /* 单字金融 stem（短查询兜底）：9 个基础字符 + 贷/息/仓/保/费/币/缴 扩展；
+     * 仅对短查询（≤18 字节）生效，避免长文本中单字误召回 */
+    static const char* const kStems[] = {"股", "债", "房", "车", "税", "金", "卡", "险", "汇",
+                                         "贷", "息", "仓", "保", "费", "币", "缴"};
     if (len != 3) {
         return false;
     }
@@ -132,6 +135,20 @@ tokenize_with_cap(const char* text, mem_query_token_t* out, size_t* count, size_
                     memcpy(bg, p, len1 + len2);
                     bg[len1 + len2] = '\0';
                     push_unique_token_capped(out, count, cap, bg);
+                }
+            }
+            /* 短查询（≤18 字节）trigram 兜底：让 3~4 字复合词（公积金、提前还款…）
+             * 以完整词面成为检索 token，弥补 bigram 跨边界切分的召回缺口 */
+            if (short_query && len1 >= 2 && p[len1] >= 0xC0) {
+                size_t len2 = utf8_char_byte_len(p + len1);
+                if (len2 >= 2 && p[len1 + len2] >= 0xC0) {
+                    size_t len3 = utf8_char_byte_len(p + len1 + len2);
+                    if (len3 >= 2 && len1 + len2 + len3 < sizeof(out[0].tok)) {
+                        char tg[24];
+                        memcpy(tg, p, len1 + len2 + len3);
+                        tg[len1 + len2 + len3] = '\0';
+                        push_unique_token_capped(out, count, cap, tg);
+                    }
                 }
             }
             p += len1;

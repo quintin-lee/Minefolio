@@ -163,6 +163,84 @@ find_id_by_key(const char* key)
 }
 
 static void
+test_tokenize_trigram_and_stems(void)
+{
+    printf("Testing short-query CJK trigram fallback & finance stems...\n");
+    mem_query_token_t toks[MEM_MAX_QUERY_TOKENS];
+    size_t           cnt = 0;
+
+    /* 1) 短复合词查询：bigram + trigram + stem
+     * （注意 "基金" 命中停用词表被过滤，属既有行为） */
+    ai_memory_tokenize("公积金提取", toks, &cnt);
+    static const char* const kWant1[] = {"公积", "公积金", "金提取", "金", "积金提"};
+    for (size_t w = 0; w < sizeof(kWant1) / sizeof(kWant1[0]); w++) {
+        bool found = false;
+        for (size_t i = 0; i < cnt; i++) {
+            if (strcmp(toks[i].tok, kWant1[w]) == 0) {
+                found = true;
+                break;
+            }
+        }
+        assert(found);
+    }
+
+    /* 2) 长查询（>18 字节）：trigram/stem 关闭，仅 bigram */
+    cnt = 0;
+    ai_memory_tokenize("帮我看看上个月的公积金提取和房贷利率变化", toks, &cnt);
+    static const char* const kAbsent[] = {"公积金", "金"};
+    for (size_t a = 0; a < sizeof(kAbsent) / sizeof(kAbsent[0]); a++) {
+        for (size_t i = 0; i < cnt; i++) {
+            assert(strcmp(toks[i].tok, kAbsent[a]) != 0);
+        }
+    }
+    bool has_big = false;
+    for (size_t i = 0; i < cnt; i++) {
+        if (strcmp(toks[i].tok, "公积") == 0) {
+            has_big = true;
+        }
+    }
+    assert(has_big);
+
+    /* 3) 扩展 stem：贷/息/币 对短查询生效 */
+    cnt = 0;
+    ai_memory_tokenize("房贷利息", toks, &cnt);
+    static const char* const kWant3[] = {"房贷", "利息", "房", "贷", "息"};
+    for (size_t w = 0; w < sizeof(kWant3) / sizeof(kWant3[0]); w++) {
+        bool found = false;
+        for (size_t i = 0; i < cnt; i++) {
+            if (strcmp(toks[i].tok, kWant3[w]) == 0) {
+                found = true;
+                break;
+            }
+        }
+        assert(found);
+    }
+    cnt = 0;
+    ai_memory_tokenize("币价", toks, &cnt);
+    static const char* const kWant4[] = {"币价", "币"};
+    for (size_t w = 0; w < sizeof(kWant4) / sizeof(kWant4[0]); w++) {
+        bool found = false;
+        for (size_t i = 0; i < cnt; i++) {
+            if (strcmp(toks[i].tok, kWant4[w]) == 0) {
+                found = true;
+                break;
+            }
+        }
+        assert(found);
+    }
+
+    /* 4) trigram 提升复合词词法得分（修复前仅 3 个 bigram 命中 = 36 分；
+     * 新增 trigram 公积金/积金提 后 4 命中 = 48 分） */
+    cnt = 0;
+    ai_memory_tokenize("公积金提取", toks, &cnt);
+    bool lex_hit = false;
+    int  score = ai_memory_score_lexical(NULL, NULL, "公积金余额 3200 元", toks, NULL, cnt, &lex_hit);
+    assert(lex_hit && score >= 40);
+
+    printf("PASS: test_tokenize_trigram_and_stems\n");
+}
+
+static void
 test_weak_vector_vs_strong_lexical_and_short_acronyms(csilk_db_pool_t* pool)
 {
     printf("Testing weak vector vs strong lexical rule & short acronyms...\n");
@@ -383,6 +461,7 @@ main(void)
     csilk_db_pool_t* pool = setup_db();
     seed_corpus(pool);
 
+    test_tokenize_trigram_and_stems();
     test_weak_vector_vs_strong_lexical_and_short_acronyms(pool);
     test_multiturn_query_and_layered_injection(pool);
     test_stale_demotion_and_notice(pool);
