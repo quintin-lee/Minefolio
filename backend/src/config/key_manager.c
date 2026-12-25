@@ -289,21 +289,12 @@ auth_key_has_valid_kid(const char* kid)
     return matched;
 }
 
-const char*
-auth_key_get_public_pem(void)
-{
-    return g_active_slot.pub_pem;
-}
-
-const char*
-auth_key_get_private_pem(void)
-{
-    return g_active_slot.priv_pem;
-}
-
 static int
 bn_to_b64url(const BIGNUM* bn, char* out, size_t out_cap)
 {
+    if (!bn || !out || out_cap == 0) {
+        return -1;
+    }
     int            len = BN_num_bytes(bn);
     unsigned char* buf = OPENSSL_malloc((size_t)len);
     if (!buf) {
@@ -322,12 +313,20 @@ bn_to_b64url(const BIGNUM* bn, char* out, size_t out_cap)
     OPENSSL_free(buf);
 
     size_t j = 0;
-    for (int i = 0; i < enc_len && j < out_cap - 1; i++) {
+    for (int i = 0; i < enc_len; i++) {
+        if (b64[i] == '=') {
+            continue;
+        }
+        if (j >= out_cap - 1) {
+            OPENSSL_free(b64);
+            out[0] = '\0';
+            return -1;
+        }
         if (b64[i] == '+') {
             out[j++] = '-';
         } else if (b64[i] == '/') {
             out[j++] = '_';
-        } else if (b64[i] != '=') {
+        } else {
             out[j++] = b64[i];
         }
     }
@@ -361,7 +360,7 @@ pem_to_jwk(const char* pem)
         return NULL;
     }
 
-    char n_str[512] = {0};
+    char n_str[1024] = {0};
     char e_str[64] = {0};
     if (bn_to_b64url(n, n_str, sizeof(n_str)) != 0 || bn_to_b64url(e, e_str, sizeof(e_str)) != 0) {
         BN_free(n);

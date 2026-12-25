@@ -59,32 +59,21 @@ auth_usecase_setup_first_admin(csilk_db_pool_t*                  pool,
         return -1;
     }
 
-    uint8_t pt_buf[512];
-    size_t  pt_len = sizeof(pt_buf);
-    uint8_t ct_buf[CSILK_RSA_KEY_SIZE];
-    if (csilk_base64url_decode(password_enc, ct_buf, sizeof(ct_buf)) < 0) {
-        out_res->code = 1002;
-        snprintf(out_res->message, sizeof(out_res->message), "密码格式错误");
-        return -1;
-    }
-    if (csilk_rsa_decrypt(auth_key_get_private_pem(),
-                          strlen(auth_key_get_private_pem()),
-                          ct_buf,
-                          CSILK_RSA_KEY_SIZE,
-                          pt_buf,
-                          &pt_len) != 0 ||
-        pt_len == 0) {
+    char   pt_buf[512];
+    size_t pt_len = sizeof(pt_buf);
+    if (auth_key_decrypt(password_enc, pt_buf, &pt_len) != 0 || pt_len == 0) {
+        OPENSSL_cleanse(pt_buf, sizeof(pt_buf));
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "密码解密失败");
         return -1;
     }
     if (pt_len < 6) {
+        OPENSSL_cleanse(pt_buf, sizeof(pt_buf));
         out_res->code = 1002;
         snprintf(out_res->message, sizeof(out_res->message), "密码需≥6字符");
         return -1;
     }
-    pt_buf[pt_len] = '\0';
-    const char* password = (const char*)pt_buf;
+    const char* password = pt_buf;
 
     char hashed[MF_BCRYPT_HASH_LEN];
     mf_bcrypt_hash(password, strlen(password), MF_BCRYPT_DEFAULT_COST, hashed);

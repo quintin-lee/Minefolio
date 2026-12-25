@@ -63,16 +63,6 @@ int auth_key_get_kid(char out_kid[17]);
 bool auth_key_has_valid_kid(const char* kid);
 
 /**
- * @brief 获取 PEM 编码的当前激活 RSA 公钥字符串（只读）
- */
-const char* auth_key_get_public_pem(void);
-
-/**
- * @brief 获取 PEM 编码的当前激活 RSA 私钥字符串（只读，严禁对外暴露）
- */
-const char* auth_key_get_private_pem(void);
-
-/**
  * @brief 使用指定 kid 对应的私钥解密 RSA-OAEP-SHA256 Base64URL 密文为原始字节（不追加 NUL）
  *
  * @param[in]  kid               公钥指纹
