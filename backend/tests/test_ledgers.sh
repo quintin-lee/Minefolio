@@ -234,6 +234,16 @@ test "$(echo "$CR_FAM_ASSET_CAT" | jq -r '.code | floor')" = "0"
 FAM_ASSET_CAT_ID=$(echo "$CR_FAM_ASSET_CAT" | jq -r '.data.id | floor')
 test -n "$FAM_ASSET_CAT_ID" && test "$FAM_ASSET_CAT_ID" -gt 0
 
+# Alice creates a Family-ledger expense category (ledger-scoped; distinct from section 10.6 "餐饮美食")
+CR_FAM_EXP_CAT=$(curl -s -X POST "$BASE/categories" \
+  -H "Authorization: Bearer $TOKEN_A" \
+  -H "X-Ledger-Id: $FAM_LID" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"家庭日常开销","type":"expense","icon":"ph:receipt"}')
+test "$(echo "$CR_FAM_EXP_CAT" | jq -r '.code | floor')" = "0"
+FAM_EXP_CAT_ID=$(echo "$CR_FAM_EXP_CAT" | jq -r '.data.id | floor')
+test -n "$FAM_EXP_CAT_ID" && test "$FAM_EXP_CAT_ID" -gt 0
+
 # Alice creates Asset A under Account A
 CR_ASSET_A=$(curl -s -X POST "$BASE/assets" \
   -H "Authorization: Bearer $TOKEN_A" \
@@ -321,7 +331,7 @@ BOB_WRITE_FAIL=$(curl -s -X POST "$BASE/daily-expenses" \
   -H "Authorization: Bearer $TOKEN_B" \
   -H "X-Ledger-Id: $FAM_LID" \
   -H "Content-Type: application/json" \
-  -d "{\"category_id\":1,\"amount\":100,\"expense_type\":\"expense\",\"asset_id\":$BOB_ASSET_ID,\"expense_date\":\"2026-11-20\",\"note\":\"Blocked expense\"}")
+  -d "{\"category_id\":$FAM_EXP_CAT_ID,\"amount\":100,\"expense_type\":\"expense\",\"asset_id\":$BOB_ASSET_ID,\"expense_date\":\"2026-11-20\",\"note\":\"Blocked expense\"}")
 BOB_WRITE_CODE=$(echo "$BOB_WRITE_FAIL" | jq -r '.code | floor')
 test "$BOB_WRITE_CODE" = "1004"
 echo "✅ Account RBAC: Bob write to viewer Account A rejected with 1004"
@@ -342,7 +352,7 @@ BOB_WRITE_OK=$(curl -s -X POST "$BASE/daily-expenses" \
   -H "Authorization: Bearer $TOKEN_B" \
   -H "X-Ledger-Id: $FAM_LID" \
   -H "Content-Type: application/json" \
-  -d "{\"category_id\":1,\"amount\":50,\"expense_type\":\"expense\",\"asset_id\":$BOB_ASSET_ID,\"expense_date\":\"2026-11-20\",\"note\":\"Restored expense\"}")
+  -d "{\"category_id\":$FAM_EXP_CAT_ID,\"amount\":50,\"expense_type\":\"expense\",\"asset_id\":$BOB_ASSET_ID,\"expense_date\":\"2026-11-20\",\"note\":\"Restored expense\"}")
 test "$(echo "$BOB_WRITE_OK" | jq -r '.code | floor')" = "0"
 echo "✅ Account RBAC: Resetting permission restores ledger editor role, write succeeds"
 

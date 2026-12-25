@@ -260,8 +260,9 @@ test_error_key_mapping(void)
     assert(strcmp(mf_default_error_key_for_code(1004), "conflict") == 0);
     assert(strcmp(mf_default_error_key_for_code(409), "conflict") == 0);
     assert(strcmp(mf_default_error_key_for_code(1010), "crypto_key_expired") == 0);
-    assert(strcmp(mf_default_error_key_for_code(1011), "crypto_decrypt_failed") == 0);
-    assert(strcmp(mf_default_error_key_for_code(1012), "crypto_replay_detected") == 0);
+    assert(strcmp(mf_default_error_key_for_code(1011), "crypto_replay_detected") == 0);
+    assert(strcmp(mf_default_error_key_for_code(1012), "crypto_encryption_required") == 0);
+    assert(strcmp(mf_default_error_key_for_code(1013), "crypto_decrypt_failed") == 0);
     assert(strcmp(mf_default_error_key_for_code(2001), "forbidden") == 0);
     assert(strcmp(mf_default_error_key_for_code(403), "forbidden") == 0);
     assert(strcmp(mf_default_error_key_for_code(429), "rate_limited") == 0);
