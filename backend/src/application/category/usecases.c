@@ -409,6 +409,19 @@ category_usecase_create(csilk_db_pool_t*                        pool,
         }
     }
 
+    if (cmd->parent_id > 0) {
+        int parent_ok =
+            mf_category_repo_exists(pool, cmd->user_id, cmd->ledger_id, cmd->parent_id);
+        if (parent_ok <= 0 && cmd->ledger_id > 0) {
+            parent_ok = mf_category_repo_exists(pool, cmd->user_id, 0, cmd->parent_id);
+        }
+        if (parent_ok <= 0) {
+            out_res->code = 1002;
+            snprintf(out_res->message, sizeof(out_res->message), "父分类不存在或无权访问");
+            return -1;
+        }
+    }
+
     if (mf_category_repo_exists_sibling(
             pool, cmd->user_id, cmd->ledger_id, cmd->parent_id, t, cmd->name, 0) > 0) {
         out_res->code = 1004;

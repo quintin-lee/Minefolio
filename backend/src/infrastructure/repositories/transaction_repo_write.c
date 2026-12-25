@@ -281,6 +281,7 @@ tx_delete_transfer_in_by_parent(csilk_db_pool_t* pool,
             "DELETE FROM transactions WHERE id IN ("
             "  SELECT id FROM transactions WHERE transaction_type='transfer_in' "
             "  AND asset_id=? AND linked_asset_id=? AND amount=? "
+            "  AND (parent_tx_id IS NULL OR parent_tx_id = 0) "
             "AND " MF_LEDGER_SHARED_WRITE_FALLBACK_SQL("transactions",
                                                        "asset_id") " ORDER BY id DESC LIMIT 1)",
             (const csilk_db_param_t[]){db_param_text(laid_str),

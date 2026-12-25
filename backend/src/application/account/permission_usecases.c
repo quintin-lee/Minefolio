@@ -217,6 +217,13 @@ account_permission_usecase_batch_set(csilk_db_pool_t*                     pool,
         return -1;
     }
 
+    db_tx_scope_t scope;
+    if (db_tx_scope_begin(db_pool, "mf_acct_perm_batch_set", &scope) != 0) {
+        out_res->code = 500;
+        snprintf(out_res->message, sizeof(out_res->message), "开启权限更新事务失败");
+        return -1;
+    }
+
     int64_t notified_uids[64] = {0};
     size_t  notified_cnt = 0;
     size_t  count = csilk_json_array_size(rules_arr);
@@ -233,16 +240,20 @@ account_permission_usecase_batch_set(csilk_db_pool_t*                     pool,
         }
 
         mf_account_perm_level_t lvl = mf_account_rule_parse_perm_level(perm);
-        if (lvl == MF_ACCOUNT_PERM_INHERIT) {
-            account_perm_delete(db_pool, ledger_id, account_id, target_uid);
-        } else {
-            account_perm_upsert(db_pool,
-                                ledger_id,
-                                account_id,
-                                target_uid,
-                                mf_account_rule_perm_level_to_string(lvl),
-                                mask_bal,
-                                mask_acc);
+        int                     wrc = (lvl == MF_ACCOUNT_PERM_INHERIT)
+                                          ? account_perm_delete(db_pool, ledger_id, account_id, target_uid)
+                                          : account_perm_upsert(db_pool,
+                                                                ledger_id,
+                                                                account_id,
+                                                                target_uid,
+                                                                mf_account_rule_perm_level_to_string(lvl),
+                                                                mask_bal,
+                                                                mask_acc);
+        if (wrc != 0) {
+            db_tx_scope_rollback(db_pool, &scope);
+            out_res->code = 500;
+            snprintf(out_res->message, sizeof(out_res->message), "更新账户权限失败");
+            return -1;
         }
         bool seen = false;
         for (size_t k = 0; k < notified_cnt; k++) {
@@ -254,6 +265,12 @@ account_permission_usecase_batch_set(csilk_db_pool_t*                     pool,
         if (!seen && notified_cnt < 64) {
             notified_uids[notified_cnt++] = target_uid;
         }
+    }
+    if (db_tx_scope_commit(db_pool, &scope) != 0) {
+        db_tx_scope_rollback(db_pool, &scope);
+        out_res->code = 500;
+        snprintf(out_res->message, sizeof(out_res->message), "提交账户权限事务失败");
+        return -1;
     }
     for (size_t k = 0; k < notified_cnt; k++) {
         notify_account_permission_changed(db_pool, user_id, notified_uids[k], ledger_id);
@@ -289,6 +306,13 @@ account_permission_usecase_batch_set_for_user(csilk_db_pool_t*                  
         return -1;
     }
 
+    db_tx_scope_t scope;
+    if (db_tx_scope_begin(db_pool, "mf_acct_perm_batch_user", &scope) != 0) {
+        out_res->code = 500;
+        snprintf(out_res->message, sizeof(out_res->message), "开启权限更新事务失败");
+        return -1;
+    }
+
     size_t count = csilk_json_array_size(rules_arr);
     for (size_t i = 0; i < count; i++) {
         const csilk_json_t* rule = csilk_json_array_get(rules_arr, i);
@@ -302,17 +326,27 @@ account_permission_usecase_batch_set_for_user(csilk_db_pool_t*                  
         }
 
         mf_account_perm_level_t lvl = mf_account_rule_parse_perm_level(perm);
-        if (lvl == MF_ACCOUNT_PERM_INHERIT) {
-            account_perm_delete(db_pool, ledger_id, aid, target_user_id);
-        } else {
-            account_perm_upsert(db_pool,
-                                ledger_id,
-                                aid,
-                                target_user_id,
-                                mf_account_rule_perm_level_to_string(lvl),
-                                mask_bal,
-                                mask_acc);
+        int                     wrc = (lvl == MF_ACCOUNT_PERM_INHERIT)
+                                          ? account_perm_delete(db_pool, ledger_id, aid, target_user_id)
+                                          : account_perm_upsert(db_pool,
+                                                                ledger_id,
+                                                                aid,
+                                                                target_user_id,
+                                                                mf_account_rule_perm_level_to_string(lvl),
+                                                                mask_bal,
+                                                                mask_acc);
+        if (wrc != 0) {
+            db_tx_scope_rollback(db_pool, &scope);
+            out_res->code = 500;
+            snprintf(out_res->message, sizeof(out_res->message), "更新账户权限失败");
+            return -1;
         }
+    }
+    if (db_tx_scope_commit(db_pool, &scope) != 0) {
+        db_tx_scope_rollback(db_pool, &scope);
+        out_res->code = 500;
+        snprintf(out_res->message, sizeof(out_res->message), "提交账户权限事务失败");
+        return -1;
     }
 
     if (count > 0) {
@@ -343,7 +377,11 @@ account_permission_usecase_delete(csilk_db_pool_t*                     pool,
         return -1;
     }
 
-    account_perm_delete(db_pool, ledger_id, account_id, target_user_id);
+    if (account_perm_delete(db_pool, ledger_id, account_id, target_user_id) != 0) {
+        out_res->code = 500;
+        snprintf(out_res->message, sizeof(out_res->message), "删除账户权限失败");
+        return -1;
+    }
     out_res->code = 0;
     snprintf(out_res->message, sizeof(out_res->message), "ok");
     return 0;

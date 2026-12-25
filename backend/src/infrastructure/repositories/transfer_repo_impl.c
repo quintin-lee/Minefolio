@@ -307,6 +307,7 @@ transfer_repo_delete_paired(csilk_db_pool_t* pool,
                 "DELETE FROM transfers WHERE id IN ("
                 "  SELECT id FROM transfers WHERE "
                 "from_asset_id=? AND to_asset_id=? AND amount=? "
+                "AND from_tx_id IS NULL AND to_tx_id IS NULL "
                 "AND " MF_LEDGER_SHARED_WRITE_FALLBACK_SQL(
                     "transfers", "from_asset_id") "  ORDER BY id DESC LIMIT 1)",
                 (const csilk_db_param_t[]){db_param_text(fa_str),

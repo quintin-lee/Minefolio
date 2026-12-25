@@ -5,6 +5,7 @@
 #include "domain/asset/performance.h"
 #include "domain/portfolio/rules.h"
 #include "infrastructure/repositories/asset_repo_impl.h"
+#include "infrastructure/repositories/category_repo_impl.h"
 #include "infrastructure/repositories/market_repo_impl.h"
 #include "infrastructure/repositories/portfolio_repo_impl.h"
 #include "common/balance.h"
@@ -78,31 +79,25 @@ asset_usecase_create(csilk_db_pool_t* pool, const create_asset_cmd_t* cmd, asset
     currency_t  cur = currency_from_str(currency);
 
     {
-        char cid_s[32];
-        snprintf(cid_s, sizeof(cid_s), "%lld", (long long)cmd->category_id);
-        csilk_json_t* cat_rows = csilk_db_query_param_json(
-            pool,
-            "SELECT COALESCE(ledger_id, 0) AS ledger_id FROM categories WHERE id=?",
-            (const char*[]){cid_s, NULL});
-        if (!cat_rows || csilk_json_array_size(cat_rows) == 0) {
-            if (cat_rows) {
-                csilk_json_free(cat_rows);
-            }
-            out_res->code = 1002;
-            snprintf(out_res->message, sizeof(out_res->message), "资产分类不存在");
-            return -1;
+        int cat_ok = mf_category_repo_exists(pool, cmd->user_id, cmd->ledger_id, cmd->category_id);
+        if (cat_ok <= 0 && cmd->ledger_id > 0) {
+            cat_ok = mf_category_repo_exists(pool, cmd->user_id, 0, cmd->category_id);
         }
-        int64_t cat_lid = db_get_int(csilk_json_array_get(cat_rows, 0), "ledger_id");
-        csilk_json_free(cat_rows);
-        if (cmd->ledger_id > 0 && cat_lid > 0 && cat_lid != cmd->ledger_id) {
+        if (cat_ok <= 0) {
             out_res->code = 1002;
-            snprintf(out_res->message, sizeof(out_res->message), "资产分类不属于当前账本");
+            snprintf(out_res->message, sizeof(out_res->message), "资产分类不存在或无权访问");
             return -1;
         }
     }
 
     char* asset_type =
         asset_get_category_type(pool, cmd->user_id, cmd->category_id);
+    if (!asset_type || !asset_type[0]) {
+        free(asset_type);
+        out_res->code = 1002;
+        snprintf(out_res->message, sizeof(out_res->message), "资产分类不存在或无权访问");
+        return -1;
+    }
 
     mf_asset_t asset = {0};
     asset.user_id = cmd->user_id;
