@@ -10,6 +10,7 @@ export const enUSErrors = {
     crypto_key_expired: 'Security key expired, retrying request',
     crypto_decrypt_failed: 'Failed to decrypt payload, please retry',
     crypto_replay_detected: 'Duplicate encrypted request detected, please retry',
+    crypto_encryption_required: 'Server requires encrypted requests, please refresh and retry',
     auth_invalid_credentials: 'Invalid username or password',
     auth_password_too_short: 'Password must be at least 6 characters',
     auth_2fa_required: 'Two-factor authentication code required',

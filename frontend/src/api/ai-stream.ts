@@ -106,6 +106,9 @@ async function* readSseJsonEvents(
   )
   const streamBody = await assertStreamResponseOk(resp, preParsedJson)
   const isEncryptedStream = Boolean(enc && resp.headers?.get('x-enc-version') === '1')
+  if (enc && enc.encMode === 'required' && !isEncryptedStream) {
+    throw new Error('Unexpected unencrypted SSE response in required encryption mode')
+  }
   let expectedSeq = 1
   const reader = streamBody.getReader()
   const decoder = new TextDecoder()

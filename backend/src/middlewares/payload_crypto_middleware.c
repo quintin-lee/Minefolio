@@ -42,7 +42,7 @@ is_exempt_request(const char* method, const char* path)
         strcmp(path, "/mcp") == 0) {
         return true;
     }
-    if (strncmp(path, "/api/auth/oauth/", 16) == 0) {
+    if (strncmp(path, "/api/auth/oauth/", 16) == 0 || strncmp(path, "/api/gateway/", 13) == 0) {
         return true;
     }
     return false;

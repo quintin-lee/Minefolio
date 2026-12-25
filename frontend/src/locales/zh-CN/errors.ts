@@ -10,6 +10,7 @@ export const zhCNErrors = {
     crypto_key_expired: '安全密钥已过期，正在重试请求',
     crypto_decrypt_failed: '安全信封解密失败，请重试',
     crypto_replay_detected: '检测到重复加密请求，请重试',
+    crypto_encryption_required: '服务端要求启用加密通信，请刷新后重试',
     auth_invalid_credentials: '用户名或密码错误',
     auth_password_too_short: '密码长度至少为 6 个字符',
     auth_2fa_required: '请输入两步验证动态码',

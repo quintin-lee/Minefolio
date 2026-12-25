@@ -125,6 +125,7 @@ export type TransactionType =
   | 'fee'
   | 'income'
   | 'loss'
+  | 'dividend'
   | 'interest'
   | 'split'
   | 'reverse_split'

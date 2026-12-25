@@ -30,6 +30,7 @@ export type OaTransactionType =
   | 'fee'
   | 'income'
   | 'loss'
+  | 'dividend'
   | 'interest'
   | 'split'
   | 'reverse_split'

@@ -31,6 +31,7 @@ export interface RequestEncryptionState {
   tsStr: string
   nonce: string
   kid: string
+  encMode?: string
   origUrl?: string
   origParams?: unknown
   origData?: unknown
@@ -273,6 +274,7 @@ export async function encryptAxiosRequest(
     tsStr: String(Math.floor(Date.now() / 1000) + meta.clockOffsetSec),
     nonce: bytesToBase64url(randomBytes(16)),
     kid: meta.kid,
+    encMode: meta.encMode,
     origUrl: config.url,
     origParams: config.params,
     origData: config.data,
@@ -342,6 +344,8 @@ async function readJsonEnvelope(data: unknown): Promise<{ iv: string; ct: string
   return { iv: rec.iv, ct: rec.ct }
 }
 
+const CRYPTO_HANDSHAKE_CODES = new Set([1010, 1011, 1012, 1013, 429])
+
 /**
  * 解密服务端返回的 AES-256-GCM JSON 或 MFEC 二进制响应载荷
  */
@@ -350,6 +354,15 @@ export async function decryptAxiosResponse(res: AxiosResponse): Promise<AxiosRes
   const enc = encConfig?.__mfEnc
   const encVer = getHeaderValue(res.headers, 'X-Enc-Version')
   if (!enc || encVer !== ENC_VERSION) {
+    if (enc && enc.encMode === 'required' && res.status >= 200 && res.status < 300) {
+      const code =
+        res.data && typeof res.data === 'object' && 'code' in (res.data as Record<string, unknown>)
+          ? Number((res.data as Record<string, unknown>).code)
+          : NaN
+      if (!CRYPTO_HANDSHAKE_CODES.has(code)) {
+        throw new Error('Unexpected unencrypted response in required encryption mode')
+      }
+    }
     return res
   }
 
@@ -451,6 +464,7 @@ export async function prepareEncryptedFetch(
     tsStr: String(Math.floor(Date.now() / 1000) + meta.clockOffsetSec),
     nonce: bytesToBase64url(randomBytes(16)),
     kid: meta.kid,
+    encMode: meta.encMode,
   }
   const ek = await wrapDekWithPublicKey(state.dek, meta)
   const bIv = randomBytes(12)

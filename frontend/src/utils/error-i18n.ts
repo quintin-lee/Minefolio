@@ -34,9 +34,11 @@ export function defaultErrorKeyForCode(code: unknown): string {
     case 1010:
       return 'crypto_key_expired'
     case 1011:
-      return 'crypto_decrypt_failed'
-    case 1012:
       return 'crypto_replay_detected'
+    case 1012:
+      return 'crypto_encryption_required'
+    case 1013:
+      return 'crypto_decrypt_failed'
     case 2001:
     case 403:
       return 'forbidden'
