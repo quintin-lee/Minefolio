@@ -175,13 +175,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { Plus } from '@element-plus/icons-vue'
 import { Icon } from '@iconify/vue'
 import { ElMessage } from 'element-plus'
 import { dailyExpensesApi } from '@/api/daily_expenses'
 import { tagsApi } from '@/api/tags'
 import { useLedgerStore } from '@/stores/ledger'
+import { useSyncStore } from '@/stores/sync'
 import { useCategoryStore } from '@/stores/category'
 import { query, rowsFrom } from '@/db/local'
 import { convertOfflineToCny, loadOfflineRates } from '@/composables/mobile/fx-cache'
@@ -208,6 +209,7 @@ const scannerOpen = ref(false)
 const filterDrawer = ref(false)
 const editing = ref<DailyExpense | null>(null)
 const ledgerStore = useLedgerStore()
+const syncStore = useSyncStore()
 const categoryStore = useCategoryStore()
 const tagOptions = ref<Tag[]>([])
 const localCategoryRows = ref<Category[]>([])
@@ -563,6 +565,16 @@ function onSaved() {
   loadFilterOptions()
   loadData(true)
 }
+
+watch(
+  () => syncStore.lastSyncAt,
+  (next, prev) => {
+    if (next && next !== prev) {
+      loadFilterOptions()
+      void loadData(true)
+    }
+  },
+)
 
 onMounted(() => {
   loadFilterOptions()

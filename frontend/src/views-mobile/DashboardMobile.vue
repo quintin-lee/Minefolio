@@ -140,7 +140,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { Icon } from '@iconify/vue'
 import { ElMessage } from 'element-plus'
 import { summaryApi } from '@/api/summary'
@@ -148,6 +148,7 @@ import { dailyExpensesApi } from '@/api/daily_expenses'
 import { dcaApi } from '@/api/dca'
 import { reportsApi, type AssetTrend } from '@/api/reports'
 import { useLedgerStore } from '@/stores/ledger'
+import { useSyncStore } from '@/stores/sync'
 import { query, rowsFrom } from '@/db/local'
 import { loadViewCache, saveViewCache } from '@/composables/mobile/useViewCache'
 import { convertOfflineToCny, loadOfflineRates } from '@/composables/mobile/fx-cache'
@@ -164,6 +165,7 @@ import type { Summary, DailyExpense, ExpenseMonthly } from '@/types'
 
 const { t } = useI18n()
 const ledgerStore = useLedgerStore()
+const syncStore = useSyncStore()
 const summary = ref<Summary>({
   total_assets: 0,
   total_liabilities: 0,
@@ -321,6 +323,15 @@ async function loadDashboard() {
     }
   }
 }
+
+watch(
+  () => syncStore.lastSyncAt,
+  (next, prev) => {
+    if (next && next !== prev) {
+      void loadDashboard()
+    }
+  },
+)
 
 onMounted(loadDashboard)
 </script>

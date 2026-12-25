@@ -132,7 +132,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowUp, ArrowRight } from '@element-plus/icons-vue'
 import { Icon } from '@iconify/vue'
@@ -140,6 +140,7 @@ import { assetsApi } from '@/api/assets'
 import { accountsApi } from '@/api/accounts'
 import { marketApi } from '@/api/market'
 import { useLedgerStore } from '@/stores/ledger'
+import { useSyncStore } from '@/stores/sync'
 import { query, rowsFrom } from '@/db/local'
 import { loadViewCache, saveViewCache } from '@/composables/mobile/useViewCache'
 import { offlineApi } from '@/utils/offline-http'
@@ -155,6 +156,7 @@ import type { Asset, Account, Category, PageResult } from '@/types'
 
 const { t } = useI18n()
 const ledgerStore = useLedgerStore()
+const syncStore = useSyncStore()
 const list = ref<Asset[]>([])
 const accounts = ref<Account[]>([])
 const allAccounts = ref<Account[]>([])
@@ -380,6 +382,15 @@ function changeAccountPage(nextPage: number) {
   accountPage.value = nextPage
   load()
 }
+
+watch(
+  () => syncStore.lastSyncAt,
+  (next, prev) => {
+    if (next && next !== prev) {
+      void load()
+    }
+  },
+)
 
 onMounted(load)
 onBeforeUnmount(() => {
