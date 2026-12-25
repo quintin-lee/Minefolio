@@ -237,6 +237,8 @@ api_market_price_history(csilk_ctx_t* c)
     int         limit = (int)parse_query_int_strict(lim_str, 90);
     if (limit <= 0) {
         limit = 90;
+    } else if (limit > 3650) {
+        limit = 3650;
     }
 
     csilk_json_t*           rows = NULL;

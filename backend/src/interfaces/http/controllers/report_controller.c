@@ -532,6 +532,11 @@ report_target_allocations_put_handler(csilk_ctx_t* c)
     const char*   dim   = csilk_json_get_string(body, "dimension");
     csilk_json_t* items = csilk_json_get_array(body, "items");
     size_t        n     = items ? csilk_json_array_size(items) : 0;
+    if (n > 100) {
+        csilk_json_free(body);
+        respond_bad_request(c, "目标配置项数量不能超过 100");
+        return;
+    }
 
     mf_target_allocation_entry_t* entries =
         n > 0 ? (mf_target_allocation_entry_t*)calloc(n, sizeof(*entries)) : NULL;

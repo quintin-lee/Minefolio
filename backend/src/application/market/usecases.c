@@ -1,3 +1,4 @@
+#include "application/account/usecases.h"
 #include "application/market/usecases.h"
 #include "application/market/internal.h"
 #include "application/market/price_validation.h"
@@ -427,6 +428,18 @@ market_load_syncable_asset(csilk_db_pool_t*                    pool,
         return -1;
     }
 
+    int64_t alid = 0, aaid = 0;
+    asset_get_ledger_and_account(pool, asset_id, &alid, &aaid);
+    if (aaid > 0 || alid > 0) {
+        if (account_usecase_check_permission(
+                pool, alid, user_id, aaid, MF_ACCOUNT_ACTION_WRITE_TX) != 0) {
+            out_res->code = 1004;
+            snprintf(
+                out_res->message, sizeof(out_res->message), "Forbidden: 无权同步该资产行情数据");
+            return -1;
+        }
+    }
+
     csilk_json_t* asset_rows = asset_get_raw(pool, user_id, asset_id);
     if (!asset_rows || csilk_json_array_size(asset_rows) == 0) {
         if (asset_rows) {
@@ -546,6 +559,8 @@ market_usecase_price_history(csilk_db_pool_t*                    pool,
 
     if (limit <= 0) {
         limit = 90;
+    } else if (limit > 3650) {
+        limit = 3650;
     }
     csilk_json_t* rows = mf_market_repo_price_history_list(pool, user_id, asset_id, limit);
     *out_rows = rows ? rows : csilk_json_array();
