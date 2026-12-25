@@ -444,6 +444,21 @@ async function handleSave() {
 
 async function handleReset() {
   const serverChanged = Boolean(serverUrl.value)
+  if (serverChanged && sync.pendingCount > 0) {
+    try {
+      await ElMessageBox.confirm(
+        t('viewsMobileCore.settings.unsyncedSaveConfirm', { count: sync.pendingCount }),
+        t('viewsMobileCore.settings.confirmTitle'),
+        {
+          confirmButtonText: t('viewsMobileCore.settings.continueSaveBtn'),
+          cancelButtonText: t('viewsMobileCore.settings.cancelBtn'),
+          type: 'warning',
+        },
+      )
+    } catch {
+      return
+    }
+  }
   const hadSession = Boolean(auth.token)
   if (serverChanged && hadSession) {
     sync.abortInFlight?.()

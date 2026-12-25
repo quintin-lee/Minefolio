@@ -76,12 +76,14 @@
 
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Connection, SuccessFilled, CircleCloseFilled } from '@element-plus/icons-vue'
 import { useI18n } from '@/composables/useI18n'
+import { useSyncStore } from '@/stores/sync'
 import { useServerUrl, type ServerConnectionTestResult } from '@/composables/useServerUrl'
 
 const { t } = useI18n()
+const sync = useSyncStore()
 
 const props = defineProps<{
   modelValue: boolean
@@ -148,6 +150,24 @@ async function handleTest() {
   }
 }
 
+async function confirmPendingSyncIfNeeded(serverChanged: boolean): Promise<boolean> {
+  if (!serverChanged || sync.pendingCount <= 0) return true
+  try {
+    await ElMessageBox.confirm(
+      t('viewsMobileCore.settings.unsyncedSaveConfirm', { count: sync.pendingCount }),
+      t('viewsMobileCore.settings.confirmTitle'),
+      {
+        confirmButtonText: t('viewsMobileCore.settings.continueSaveBtn'),
+        cancelButtonText: t('viewsMobileCore.settings.cancelBtn'),
+        type: 'warning',
+      },
+    )
+    return true
+  } catch {
+    return false
+  }
+}
+
 async function handleSave() {
   const target = inputUrl.value.trim()
   if (target && !isValidServerUrl(target)) {
@@ -155,9 +175,12 @@ async function handleSave() {
     return
   }
 
+  const normalized = normalizeServerUrl(target)
+  const serverChanged = normalized !== serverUrl.value
+  if (!(await confirmPendingSyncIfNeeded(serverChanged))) return
+
   saving.value = true
   try {
-    const normalized = normalizeServerUrl(target)
     setUrl(normalized)
     ElMessage.success(t('viewsMobileCore.mobileComponents.serverConfigDialog.savedSuccess'))
     emit('saved', normalized)
@@ -167,7 +190,8 @@ async function handleSave() {
   }
 }
 
-function handleReset() {
+async function handleReset() {
+  if (!(await confirmPendingSyncIfNeeded(Boolean(serverUrl.value)))) return
   resetUrl()
   inputUrl.value = ''
   testResult.value = null

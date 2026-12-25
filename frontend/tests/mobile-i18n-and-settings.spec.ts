@@ -247,6 +247,9 @@ describe('ServerConfigDialog.vue', () => {
     const okSpy = vi.spyOn(ElMessage, 'success').mockImplementation(() => ({}) as any)
     const infoSpy = vi.spyOn(ElMessage, 'info').mockImplementation(() => ({}) as any)
     const errSpy = vi.spyOn(ElMessage, 'error').mockImplementation(() => ({}) as any)
+    const confirmSpy = vi
+      .spyOn(ElMessageBox, 'confirm')
+      .mockResolvedValue('confirm' as unknown as Awaited<ReturnType<typeof ElMessageBox.confirm>>)
 
     const wrapper = mount(ServerConfigDialog, {
       props: { modelValue: false },
@@ -259,7 +262,7 @@ describe('ServerConfigDialog.vue', () => {
       inputUrl: string
       handleTest: () => Promise<void>
       handleSave: () => Promise<void>
-      handleReset: () => void
+      handleReset: () => Promise<void>
     }
 
     vm.inputUrl = 'invalid-url'
@@ -278,14 +281,17 @@ describe('ServerConfigDialog.vue', () => {
     expect(okSpy).toHaveBeenCalledWith('Healthy')
 
     await vm.handleSave()
+    expect(confirmSpy).toHaveBeenCalledTimes(1)
     expect(setUrlMock).toHaveBeenCalledWith('https://example.com')
     expect(wrapper.emitted('saved')?.[0]).toEqual(['https://example.com'])
 
-    vm.handleReset()
+    await vm.handleReset()
+    expect(confirmSpy).toHaveBeenCalledTimes(2)
     expect(resetUrlMock).toHaveBeenCalledTimes(1)
     expect(infoSpy).toHaveBeenCalledTimes(1)
     expect(wrapper.emitted('saved')?.[1]).toEqual([''])
 
+    confirmSpy.mockRestore()
     warnSpy.mockRestore()
     okSpy.mockRestore()
     infoSpy.mockRestore()

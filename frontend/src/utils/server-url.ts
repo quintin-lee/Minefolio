@@ -316,9 +316,13 @@ export async function testServerConnection(
       return { ok: false, message: '连接超时 (超过 6 秒)，请检查服务端是否运行', latency }
     }
     if (errMsg === 'Failed to fetch' || err instanceof TypeError) {
+      const isPlainHttp = /^http:\/\//i.test(norm)
+      const hint = isPlainHttp
+        ? '无法建立连接：请确认手机与服务端在同一 Wi-Fi、允许跨域访问；正式版 APK 默认禁用明文 HTTP，建议使用 HTTPS 或 debug 构建'
+        : '无法建立连接：请确认手机与服务端在同一 Wi-Fi，且服务端允许跨域访问'
       return {
         ok: false,
-        message: '无法建立连接：请确认手机与服务端在同一 Wi-Fi，且服务端允许跨域访问',
+        message: hint,
         latency,
       }
     }
