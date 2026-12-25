@@ -92,6 +92,7 @@ csilk_json_t* portfolio_repo_get_daily_pnl_history(csilk_db_pool_t*       pool,
  * @brief 查询指定资产全部历史交易事件（按交易日期、ID 升序，用于每日盈亏全量/增量重放）
  */
 csilk_json_t* portfolio_repo_get_asset_all_trades(csilk_db_pool_t* pool, int64_t user_id, int64_t asset_id);
+csilk_json_t* portfolio_repo_get_asset_all_trades_by_asset(csilk_db_pool_t* pool, int64_t asset_id);
 
 /**
  * @brief 查询指定资产全部历史价格/净值序列（按日期升序）
@@ -105,6 +106,9 @@ int portfolio_repo_delete_daily_pnl_from(csilk_db_pool_t*       pool,
                                          int64_t     user_id,
                                          int64_t     asset_id,
                                          const char* from_date);
+int portfolio_repo_delete_daily_pnl_by_asset_from(csilk_db_pool_t* pool,
+                                                  int64_t          asset_id,
+                                                  const char*      from_date);
 
 /**
  * @brief 查询用户（可选账本/单资产过滤）最新一条每日盈亏记录日期 YYYY-MM-DD

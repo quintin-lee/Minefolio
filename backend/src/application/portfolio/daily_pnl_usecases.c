@@ -191,13 +191,17 @@ portfolio_usecase_rebuild_asset_daily_pnl(
         return -1;
     }
     const csilk_json_t* asset_row = csilk_json_array_get(asset_rows, 0);
+    int64_t             asset_owner_id = db_get_int(asset_row, "user_id");
+    if (asset_owner_id <= 0) {
+        asset_owner_id = user_id;
+    }
     int64_t             ledger_id = db_get_int(asset_row, "ledger_id");
     const char*         cur_s = csilk_json_get_string(asset_row, "currency");
     currency_t          asset_cur = currency_from_str((cur_s && cur_s[0]) ? cur_s : "CNY");
     quantity_t          curr_asset_qty = db_get_quantity(asset_row, "quantity");
     csilk_json_free(asset_rows);
 
-    csilk_json_t* trade_rows = portfolio_repo_get_asset_all_trades(pool, user_id, asset_id);
+    csilk_json_t* trade_rows = portfolio_repo_get_asset_all_trades_by_asset(pool, asset_id);
     csilk_json_t* price_rows = portfolio_repo_get_asset_price_series(pool, asset_id);
 
     size_t                      ev_cnt = trade_rows ? csilk_json_array_size(trade_rows) : 0;
@@ -338,14 +342,15 @@ portfolio_usecase_rebuild_asset_daily_pnl(
         return -1;
     }
 
-    if (portfolio_repo_delete_daily_pnl_from(pool, user_id, asset_id, from_date) != 0) {
+    if (portfolio_repo_delete_daily_pnl_by_asset_from(pool, asset_id, from_date) != 0) {
         db_tx_scope_rollback(pool, &scope);
         free(rows);
         return -1;
     }
 
     for (size_t i = 0; i < row_count; i++) {
-        if (persist_daily_pnl_row(pool, user_id, ledger_id, asset_id, asset_cur, &rows[i]) != 0) {
+        if (persist_daily_pnl_row(pool, asset_owner_id, ledger_id, asset_id, asset_cur, &rows[i]) !=
+            0) {
             db_tx_scope_rollback(pool, &scope);
             free(rows);
             return -1;

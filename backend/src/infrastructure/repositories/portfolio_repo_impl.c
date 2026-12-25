@@ -433,7 +433,9 @@ portfolio_repo_get_daily_pnl_history(csilk_db_pool_t* pool,
                   "WHERE ");
     append_asset_scope(&qb, user_id, ledger_id);
     mf_sql_append(
-        &qb, " AND " MF_RBAC_ASSET_UNMASKED_SQL("a") " AND d.pnl_date >= ? AND d.pnl_date <= ?");
+        &qb,
+        " AND d.user_id = a.user_id AND " MF_RBAC_ASSET_UNMASKED_SQL("a")
+        " AND d.pnl_date >= ? AND d.pnl_date <= ?");
     mf_sql_bind_i64(&qb, user_id);
     mf_sql_bind_i64(&qb, user_id);
     mf_sql_bind_str(&qb, (start_date && start_date[0]) ? start_date : "1970-01-01");
@@ -480,6 +482,35 @@ portfolio_repo_get_asset_all_trades(csilk_db_pool_t* pool, int64_t user_id, int6
 }
 
 csilk_json_t*
+portfolio_repo_get_asset_all_trades_by_asset(csilk_db_pool_t* pool, int64_t asset_id)
+{
+    if (!pool || asset_id <= 0) {
+        return NULL;
+    }
+    char             sql[1024];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb,
+                  "SELECT t.asset_id, t.transaction_type, "
+                  "substr(CAST(t.transaction_date AS TEXT), 1, 10) AS transaction_date, "
+                  "CAST(t.quantity AS TEXT) AS quantity, CAST(t.amount AS TEXT) AS amount, "
+                  "CAST(t.price_per_unit AS TEXT) AS price_per_unit, "
+                  "CAST(t.fee AS TEXT) AS fee, t.currency, "
+                  "COALESCE(t.is_opening, 0) AS is_opening "
+                  "FROM transactions t "
+                  "WHERE t.asset_id = ? "
+                  "AND (t.parent_tx_id IS NULL OR t.parent_tx_id = 0) "
+                  "AND t.transaction_type IN ('buy','sell','income','dividend','interest',"
+                  "'split','reverse_split','stock_dividend','drip') "
+                  "ORDER BY substr(CAST(t.transaction_date AS TEXT), 1, 10) ASC, t.id ASC");
+    mf_sql_bind_i64(&qb, asset_id);
+    if (!mf_sql_ok(&qb)) {
+        return NULL;
+    }
+    return csilk_db_query_param_json(pool, mf_sql_str(&qb), mf_sql_params(&qb));
+}
+
+csilk_json_t*
 portfolio_repo_get_asset_price_series(csilk_db_pool_t* pool, int64_t asset_id)
 {
     if (!pool || asset_id <= 0) {
@@ -516,6 +547,29 @@ portfolio_repo_delete_daily_pnl_from(csilk_db_pool_t* pool,
     mf_sql_init(&qb, sql, sizeof(sql));
     mf_sql_append(&qb, "DELETE FROM holding_daily_pnl WHERE user_id = ? AND asset_id = ?");
     mf_sql_bind_i64(&qb, user_id);
+    mf_sql_bind_i64(&qb, asset_id);
+    if (from_date && strlen(from_date) >= 10) {
+        mf_sql_append(&qb, " AND pnl_date >= ?");
+        mf_sql_bind_str(&qb, from_date);
+    }
+    if (!mf_sql_ok(&qb)) {
+        return -1;
+    }
+    return csilk_db_exec_param(pool, mf_sql_str(&qb), mf_sql_params(&qb));
+}
+
+int
+portfolio_repo_delete_daily_pnl_by_asset_from(csilk_db_pool_t* pool,
+                                              int64_t          asset_id,
+                                              const char*      from_date)
+{
+    if (!pool || asset_id <= 0) {
+        return -1;
+    }
+    char             sql[512];
+    mf_sql_builder_t qb;
+    mf_sql_init(&qb, sql, sizeof(sql));
+    mf_sql_append(&qb, "DELETE FROM holding_daily_pnl WHERE asset_id = ?");
     mf_sql_bind_i64(&qb, asset_id);
     if (from_date && strlen(from_date) >= 10) {
         mf_sql_append(&qb, " AND pnl_date >= ?");
