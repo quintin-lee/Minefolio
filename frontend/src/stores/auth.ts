@@ -395,28 +395,15 @@ export const useAuthStore = defineStore('auth', () => {
         })
         .catch(() => {})
     }
-    if (!options?.skipServer && prevToken) {
-      if (__IS_MOBILE__ && !options?.preserveBiometric) {
-        try {
-          const bio = await import('@/utils/biometric-auth')
-          if (biometricEnabled.value || bio.isBiometricLoginEnabled()) {
-            await authApi.mobileBiometricRevoke?.(bio.getOrCreateDeviceId(), prevToken)
-          }
-        } catch {
-          // 设备凭证吊销失败不阻塞登出清理
-        }
-      }
-      try {
-        await authApi.logout?.(prevToken)
-      } catch {
-        // 服务端吊销失败不阻塞本地状态清理
-      }
-    }
-    if (__IS_MOBILE__ && !options?.preserveBiometric) {
+    let hadBiometric = false
+    if (__IS_MOBILE__ && !options?.preserveBiometric && logoutEpoch === authSessionEpoch) {
       try {
         const bio = await import('@/utils/biometric-auth')
-        await bio.clearBiometricCredential()
-        biometricEnabled.value = false
+        hadBiometric = Boolean(biometricEnabled.value || bio.isBiometricLoginEnabled())
+        if (logoutEpoch === authSessionEpoch) {
+          await bio.clearBiometricCredential()
+          biometricEnabled.value = false
+        }
       } catch {
         // 忽略清理失败
       }
@@ -440,15 +427,20 @@ export const useAuthStore = defineStore('auth', () => {
         import('./copilot'),
         import('@/composables/useFinancialEntities'),
       ])
-      if (logoutEpoch !== authSessionEpoch) return
-      useChatStore().resetState()
-      useLedgerStore().reset()
-      useCategoryStore().reset()
-      useMarketStore().reset()
-      useNotificationStore().reset()
-      useCopilotStore().reset()
-      resetFinancialEntities()
-      if (typeof __IS_MOBILE__ !== 'undefined' && __IS_MOBILE__) {
+      if (logoutEpoch === authSessionEpoch) {
+        useChatStore().resetState()
+        useLedgerStore().reset()
+        useCategoryStore().reset()
+        useMarketStore().reset()
+        useNotificationStore().reset()
+        useCopilotStore().reset()
+        resetFinancialEntities()
+      }
+      if (
+        typeof __IS_MOBILE__ !== 'undefined' &&
+        __IS_MOBILE__ &&
+        logoutEpoch === authSessionEpoch
+      ) {
         const { flushPersist } = await import('@/db/local')
         await flushPersist()
       }
@@ -456,6 +448,21 @@ export const useAuthStore = defineStore('auth', () => {
       // 同账号重新登录会保留并继续推送，切换账号由 adoptOwner() 负责清空
     } catch {
       // 清理失败不影响登出主流程
+    }
+    if (!options?.skipServer && prevToken) {
+      if (hadBiometric) {
+        try {
+          const bio = await import('@/utils/biometric-auth')
+          await authApi.mobileBiometricRevoke?.(bio.getOrCreateDeviceId(), prevToken)
+        } catch {
+          // 设备凭证吊销失败不阻塞登出清理
+        }
+      }
+      try {
+        await authApi.logout?.(prevToken)
+      } catch {
+        // 服务端吊销失败不阻塞本地状态清理
+      }
     }
   }
 

@@ -425,19 +425,37 @@ async function handleSave() {
   saving.value = true
   try {
     const normalized = normalizeServerUrl(target)
+    const serverChanged = normalized !== serverUrl.value
+    const hadSession = Boolean(auth.token)
+    if (serverChanged && hadSession) {
+      sync.abortInFlight?.()
+      await auth.logout({ skipServer: true })
+    }
     setUrl(normalized)
     inputUrl.value = normalized
     ElMessage.success(t('viewsMobileCore.settings.serverSavedSuccess'))
+    if (serverChanged && hadSession) {
+      await router.replace('/m/login')
+    }
   } finally {
     saving.value = false
   }
 }
 
-function handleReset() {
+async function handleReset() {
+  const serverChanged = Boolean(serverUrl.value)
+  const hadSession = Boolean(auth.token)
+  if (serverChanged && hadSession) {
+    sync.abortInFlight?.()
+    await auth.logout({ skipServer: true })
+  }
   resetUrl()
   inputUrl.value = ''
   testResult.value = null
   ElMessage.info(t('viewsMobileCore.settings.serverResetInfo'))
+  if (serverChanged && hadSession) {
+    await router.replace('/m/login')
+  }
 }
 
 async function exportCsv() {
