@@ -12,8 +12,13 @@ if (!gatewayToken) {
 
 const apiBase = process.env.MINEFOLIO_API || 'http://localhost:8080';
 const stateRoot = process.env.ILINK_STATE_DIR || path.resolve(__dirname, '.ilink-state');
-const pollMs = Number(process.env.ILINK_SUPERVISOR_POLL_MS || 5000);
-const maxInstances = Number(process.env.ILINK_MAX_INSTANCES || 20);
+function parsePositiveIntEnv(raw, fallback) {
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
+}
+
+const pollMs = parsePositiveIntEnv(process.env.ILINK_SUPERVISOR_POLL_MS, 5000);
+const maxInstances = parsePositiveIntEnv(process.env.ILINK_MAX_INSTANCES, 20);
 
 const api = createGatewayApi({ apiBase, gatewayToken });
 const supervisor = createSupervisor({ api, stateRoot, maxInstances });

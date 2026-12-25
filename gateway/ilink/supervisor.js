@@ -55,6 +55,7 @@ function createSupervisor({
   nowFn = () => Date.now(),
 } = {}) {
   const children = new Map(); // id -> { proc, epoch, stopping }
+  const stoppingChildren = new Set(); // entries still exiting after stopChildAndWait removed them from children
   const crashState = new Map(); // id -> { epoch: number, timestamps: number[], nextRetryAt: number, haltedEpoch: number | null }
   let shuttingDown = false;
   let tickInFlight = false;
@@ -79,24 +80,29 @@ function createSupervisor({
     if (!entry) return;
     entry.stopping = true;
     children.delete(id);
-    killImpl(entry.proc, 'SIGTERM');
-    if (entry.exited) return;
+    stoppingChildren.add(entry);
+    try {
+      killImpl(entry.proc, 'SIGTERM');
+      if (entry.exited) return;
 
-    let graceTimer;
-    const waitGrace = new Promise((resolve) => {
-      graceTimer = setTimeout(resolve, graceMs);
-    });
-    await Promise.race([entry.exitPromise, waitGrace]);
-    clearTimeout(graceTimer);
-
-    if (!entry.exited) {
-      killImpl(entry.proc, 'SIGKILL');
-      let killTimer;
-      const waitKill = new Promise((resolve) => {
-        killTimer = setTimeout(resolve, Math.min(graceMs, 500));
+      let graceTimer;
+      const waitGrace = new Promise((resolve) => {
+        graceTimer = setTimeout(resolve, graceMs);
       });
-      await Promise.race([entry.exitPromise, waitKill]);
-      clearTimeout(killTimer);
+      await Promise.race([entry.exitPromise, waitGrace]);
+      clearTimeout(graceTimer);
+
+      if (!entry.exited) {
+        killImpl(entry.proc, 'SIGKILL');
+        let killTimer;
+        const waitKill = new Promise((resolve) => {
+          killTimer = setTimeout(resolve, Math.min(graceMs, 500));
+        });
+        await Promise.race([entry.exitPromise, waitKill]);
+        clearTimeout(killTimer);
+      }
+    } finally {
+      stoppingChildren.delete(entry);
     }
   }
 
@@ -239,7 +245,7 @@ function createSupervisor({
 
   async function shutdown() {
     shuttingDown = true;
-    const active = Array.from(children.values());
+    const active = [...children.values(), ...stoppingChildren];
     for (const id of Array.from(children.keys())) {
       stopChild(id, 'SIGTERM');
     }

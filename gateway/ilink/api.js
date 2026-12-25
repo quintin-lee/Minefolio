@@ -156,7 +156,10 @@ function createGatewayApi({
       if (signal && signal.aborted) {
         throw new Error('aborted');
       }
-      const task = await getTask(id, taskId, { signal });
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) break;
+      const reqTimeoutMs = Math.min(timeoutMs, Math.max(50, remainingMs));
+      const task = await getTask(id, taskId, { signal, timeoutMs: reqTimeoutMs });
       if (task && task.status === 'completed') {
         return task.result || {};
       }

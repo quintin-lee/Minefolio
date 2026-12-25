@@ -245,7 +245,7 @@ async function callImApi(platform, op, body, bearer) {
   return { code: json ? json.code : -1, data: json ? json.data : null, message: json ? json.message : 'empty response', http: res.status };
 }
 
-async function callGatewayBindingApi(platform, op, body, gatewayToken) {
+async function callGatewayBindingApi(platform, op, body, gatewayToken, opts) {
   if (!isValidPlatform(platform)) {
     return { code: 1002, data: null, message: 'invalid platform', http: 400 };
   }
@@ -269,7 +269,11 @@ async function callGatewayBindingApi(platform, op, body, gatewayToken) {
       method: isGet ? 'GET' : 'POST',
       headers,
       ...(isGet ? {} : { body: JSON.stringify(body || {}) }),
-      signal: AbortSignal.timeout(getHttpTimeoutMs()),
+      signal: AbortSignal.timeout(
+        opts && Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0
+          ? opts.timeoutMs
+          : getHttpTimeoutMs()
+      ),
     });
   } catch (err) {
     const isTimeout = err && (err.name === 'TimeoutError' || err.name === 'AbortError');
@@ -464,8 +468,14 @@ async function handleGatewayTokenMessage(platform, imUserId, trimmed, gatewayTok
   if (r.data && typeof r.data.reply === 'string') return r.data.reply || '（无回复）';
   if (r.data && Number(r.data.task_id) > 0) {
     const tid = Number(r.data.task_id);
-    const polled = await pollImTaskWithFetch(() =>
-      callGatewayBindingApi(platform, 'task', { taskId: tid, im_user_id: imUserId }, gatewayToken)
+    const polled = await pollImTaskWithFetch((perReqTimeoutMs) =>
+      callGatewayBindingApi(
+        platform,
+        'task',
+        { taskId: tid, im_user_id: imUserId },
+        gatewayToken,
+        { timeoutMs: perReqTimeoutMs }
+      )
     );
     if (polled.code === 0) return (polled.data && polled.data.reply) || '（无回复）';
     return `查询失败: ${polled.message || ('HTTP ' + polled.http)}`;

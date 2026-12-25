@@ -159,7 +159,14 @@ function createOneBotServer({
   }
 
   async function getBindToken(imUserId) {
-    if (bindMap[imUserId]) return bindMap[imUserId];
+    if (
+      bindMap &&
+      Object.prototype.hasOwnProperty.call(bindMap, imUserId) &&
+      typeof bindMap[imUserId] === 'string' &&
+      bindMap[imUserId]
+    ) {
+      return bindMap[imUserId];
+    }
     return bindToken;
   }
 
@@ -303,14 +310,13 @@ function createOneBotServer({
       } catch {
         return;
       }
-      if (event && event.post_type === 'message' && event.message_type === 'private') {
-        if (eventQueue.length >= effectiveMaxQueue) {
-          log.warn?.(
-            `[onebot-server] event queue full (${effectiveMaxQueue}), dropping message`
-          );
-          return;
-        }
-      } else if (eventQueue.length >= effectiveMaxQueue) {
+      if (!(event && event.post_type === 'message' && event.message_type === 'private')) {
+        return;
+      }
+      if (eventQueue.length >= effectiveMaxQueue) {
+        log.warn?.(
+          `[onebot-server] event queue full (${effectiveMaxQueue}), dropping message`
+        );
         return;
       }
       eventQueue.push(event);
