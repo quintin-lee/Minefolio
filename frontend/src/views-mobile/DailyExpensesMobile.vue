@@ -106,7 +106,7 @@
       </div>
     </div>
 
-    <div v-if="list.length > 0 && hasMore" class="load-more-wrap">
+    <div v-if="hasMore && rawFetchedCount > 0" class="load-more-wrap">
       <el-button plain class="load-more-btn" :loading="loading" @click="loadMore">
         {{ t('viewsMobileFinance.dailyExpenses.loadMoreBtn') }}
       </el-button>
@@ -202,6 +202,7 @@ const month = ref<ExpenseMonthly | null>(null)
 const page = ref(1)
 const loading = ref(false)
 const hasMore = ref(true)
+const rawFetchedCount = ref(0)
 const sheetOpen = ref(false)
 const scannerOpen = ref(false)
 const filterDrawer = ref(false)
@@ -385,6 +386,7 @@ function loadLocalList(reset: boolean): void {
     }
   }
   list.value = reset ? rows : [...list.value, ...rows]
+  rawFetchedCount.value = reset ? rows.length : rawFetchedCount.value + rows.length
   hasMore.value = rows.length >= PAGE_SIZE
 }
 
@@ -453,10 +455,12 @@ async function loadData(reset = false) {
         : res.value.list
       list.value = reset ? pageItems : [...list.value, ...pageItems]
       const total = Number(res.value.total || 0)
-      const fetchedCount = reset ? res.value.list.length : list.value.length
+      rawFetchedCount.value = reset
+        ? res.value.list.length
+        : rawFetchedCount.value + res.value.list.length
       hasMore.value =
         total > 0
-          ? fetchedCount < total && res.value.list.length >= PAGE_SIZE
+          ? rawFetchedCount.value < total && res.value.list.length >= PAGE_SIZE
           : res.value.list.length >= PAGE_SIZE
     } else {
       try {

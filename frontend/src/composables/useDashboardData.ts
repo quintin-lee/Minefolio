@@ -1,4 +1,4 @@
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { summaryApi } from '@/api/summary'
@@ -50,6 +50,11 @@ export function useDashboardData() {
   const router = useRouter()
   const copilotStore = useCopilotStore()
   const currentMonthStr = localThisMonth()
+  let isUnmounted = false
+  let yearlyReqSeq = 0
+  onBeforeUnmount(() => {
+    isUnmounted = true
+  })
 
   usePageCopilotContext(() => ({
     context: { page_key: 'dashboard', month: currentMonthStr },
@@ -273,11 +278,14 @@ export function useDashboardData() {
   }
 
   async function loadYearly() {
+    const reqId = ++yearlyReqSeq
     const year =
       currentYear.value instanceof Date && !isNaN(currentYear.value.getTime())
         ? currentYear.value.getFullYear()
         : new Date().getFullYear()
-    yearlyExpenses.value = await reportsApi.expenseYearly(year)
+    const report = await reportsApi.expenseYearly(year)
+    if (isUnmounted || reqId !== yearlyReqSeq) return
+    yearlyExpenses.value = report
   }
 
   async function loadCurrentMonth() {

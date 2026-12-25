@@ -111,6 +111,8 @@ export function useAssetsPage() {
 
   let isUnmounted = false
   let symbolReqSeq = 0
+  let assetsReqSeq = 0
+  let accountsReqSeq = 0
   const deepLinkTimers: ReturnType<typeof setTimeout>[] = []
 
   const totalAssets = computed(() => summary.value.total_assets)
@@ -138,34 +140,42 @@ export function useAssetsPage() {
   }
 
   async function loadAssets() {
+    const reqId = ++assetsReqSeq
     loading.value = true
     try {
       const pageSize = 500
       const first = await assetsApi.list({ page: 1, page_size: pageSize })
+      if (isUnmounted || reqId !== assetsReqSeq) return
       const collected = [...first.list]
       let page = 2
       while (collected.length < first.total && first.list.length > 0 && page <= 20) {
         const next = await assetsApi.list({ page, page_size: pageSize })
+        if (isUnmounted || reqId !== assetsReqSeq) return
         if (!next.list.length) break
         collected.push(...next.list)
         page++
       }
       assets.value = collected
     } catch (err) {
+      if (isUnmounted || reqId !== assetsReqSeq) return
       console.error('[Assets] loadAssets failed:', err)
     } finally {
-      loading.value = false
-      hasLoaded.value = true
+      if (!isUnmounted && reqId === assetsReqSeq) {
+        loading.value = false
+        hasLoaded.value = true
+      }
     }
   }
 
   async function loadAccounts() {
+    const reqId = ++accountsReqSeq
     try {
       const res: PageResult<Account> | Account[] = await accountsApi.list({
         include_archived: 1,
         page: accountPage.value,
         page_size: accountPageSize.value,
       })
+      if (isUnmounted || reqId !== accountsReqSeq) return
       const list: Account[] = Array.isArray(res) ? res : Array.isArray(res?.list) ? res.list : []
       const total = Array.isArray(res)
         ? res.length
@@ -179,11 +189,12 @@ export function useAssetsPage() {
       } else if (allActiveAccounts.value.length === 0) {
         fetchAllPages((p, ps) => accountsApi.list({ include_archived: 1, page: p, page_size: ps }))
           .then((all) => {
-            if (!isUnmounted) allActiveAccounts.value = all
+            if (!isUnmounted && reqId === accountsReqSeq) allActiveAccounts.value = all
           })
           .catch(() => {})
       }
     } catch (err) {
+      if (isUnmounted || reqId !== accountsReqSeq) return
       console.error('[Assets] loadAccounts failed:', err)
     }
   }
