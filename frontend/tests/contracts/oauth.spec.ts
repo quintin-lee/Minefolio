@@ -19,4 +19,14 @@ describe('OAuth callback state is single-use', () => {
     expect(consumeAndVerifyOAuthState(state)).toBe(true)
     expect(consumeAndVerifyOAuthState(state)).toBe(false)
   })
+
+  it('preserves server-issued state instead of overwriting it', () => {
+    const serverState = 'srv_state_token_1234567890'
+    const redirect = buildOAuthAuthUrl(
+      `https://github.com/login/oauth/authorize?client_id=abc&state=${serverState}`,
+    )
+    expect(new URL(redirect).searchParams.get('state')).toBe(serverState)
+    expect(consumeAndVerifyOAuthState(serverState)).toBe(true)
+    expect(consumeAndVerifyOAuthState(serverState)).toBe(false)
+  })
 })

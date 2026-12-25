@@ -16,21 +16,29 @@ function generateOAuthState(): string {
  * 为第三方 OAuth 授权跳转 URL 附加单次防 CSRF `state` 参数并持久化至 sessionStorage
  */
 export function buildOAuthAuthUrl(rawUrl: string): string {
-  const state = generateOAuthState()
-  try {
-    sessionStorage.setItem(OAUTH_STATE_STORAGE_KEY, state)
-  } catch {
-    // 忽略无痕模式等存储受限错误
-  }
-
   try {
     const base = typeof window !== 'undefined' ? window.location.origin : 'http://localhost'
     const parsed = new URL(rawUrl, base)
-    parsed.searchParams.set('state', state)
+    const existingState = parsed.searchParams.get('state')?.trim()
+    const state = existingState || generateOAuthState()
+    if (!existingState) {
+      parsed.searchParams.set('state', state)
+    }
+    try {
+      sessionStorage.setItem(OAUTH_STATE_STORAGE_KEY, state)
+    } catch {
+      // 忽略无痕模式等存储受限错误
+    }
     return /^https?:\/\//i.test(rawUrl)
       ? parsed.toString()
       : `${parsed.pathname}${parsed.search}${parsed.hash}`
   } catch {
+    const state = generateOAuthState()
+    try {
+      sessionStorage.setItem(OAUTH_STATE_STORAGE_KEY, state)
+    } catch {
+      // 忽略无痕模式等存储受限错误
+    }
     const sep = rawUrl.includes('?') ? '&' : '?'
     return `${rawUrl}${sep}state=${encodeURIComponent(state)}`
   }

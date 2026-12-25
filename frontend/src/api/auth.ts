@@ -173,6 +173,7 @@ export const authApi = {
   oauthCallback: (data: {
     provider: string
     code?: string
+    state?: string
     oauth_id?: string
     username?: string
   }) => http.post<LoginResponse>('/auth/oauth/callback', data),

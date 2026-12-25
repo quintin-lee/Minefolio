@@ -25,19 +25,22 @@ const route = useRoute()
 const auth = useAuthStore()
 const statusMsg = ref(t('oauth.verifying'))
 const timers: ReturnType<typeof setTimeout>[] = []
+let isUnmounted = false
 
 function isMobileApp(): boolean {
   return __IS_MOBILE__ || isMobileMode()
 }
 
 function scheduleRedirect(target: string) {
+  if (isUnmounted) return
   const id = setTimeout(() => {
-    router.replace(target)
+    if (!isUnmounted) router.replace(target)
   }, 3000)
   timers.push(id)
 }
 
 onBeforeUnmount(() => {
+  isUnmounted = true
   while (timers.length) {
     const id = timers.pop()
     if (id !== undefined) clearTimeout(id)
@@ -69,9 +72,11 @@ onMounted(async () => {
     const res = await authApi.oauthCallback({
       provider,
       code,
+      state,
       oauth_id: route.query.oauth_id as string,
       username: route.query.username as string,
     })
+    if (isUnmounted) return
 
     if (res && res.require_2fa && res.temp_token) {
       save2FaTempSession(res.temp_token)
@@ -89,13 +94,16 @@ onMounted(async () => {
           auth.setUser({ created_at: '', ...res.user })
         }
       }
+      if (isUnmounted) return
       await auth.reinitLocalDb()
+      if (isUnmounted) return
       ElMessage.success(t('oauth.loginSuccess'))
       router.replace(homePath)
     } else {
       throw new Error(t('oauth.noToken'))
     }
   } catch (err: unknown) {
+    if (isUnmounted) return
     const raw = extractErrorMessage(err)
     statusMsg.value = raw
       ? t('oauth.loginFailedWith', { msg: raw })
