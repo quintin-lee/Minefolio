@@ -132,6 +132,7 @@ import { query, rowsFrom, run, persist } from '@/db/local'
 import { categoriesApi } from '@/api/categories'
 import { tagsApi } from '@/api/tags'
 import { useCategoryStore } from '@/stores/category'
+import { useLedgerStore } from '@/stores/ledger'
 import { offlineApi } from '@/utils/offline-http'
 import { extractErrorMessage } from '@/utils/error-i18n'
 import EmptyState from '@/components/EmptyState.vue'
@@ -144,6 +145,7 @@ import type { Category, PageResult, Tag } from '@/types'
 const { t } = useI18n()
 const router = useRouter()
 const categoryStore = useCategoryStore()
+const ledgerStore = useLedgerStore()
 const tab = ref<'categories' | 'tags'>('categories')
 const categories = ref<Category[]>([])
 const allCategories = ref<Category[]>([])
@@ -203,8 +205,12 @@ async function loadCategories() {
     }
   } catch {
     try {
+      const currentLedgerId = ledgerStore.currentLedgerId || 0
       const localCats = rowsFrom(
-        query('SELECT * FROM categories WHERE __deleted = 0 ORDER BY sort_order ASC, id ASC'),
+        query(
+          'SELECT * FROM categories WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0 OR ledger_id IS NULL) ORDER BY sort_order ASC, id ASC',
+          [currentLedgerId],
+        ),
       ) as unknown as Category[]
       allCategories.value = localCats
       catTotal.value = localCats.length

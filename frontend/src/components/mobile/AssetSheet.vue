@@ -21,6 +21,7 @@
         <el-select
           v-model="form.category_id"
           filterable
+          :disabled="Boolean(record)"
           :placeholder="t('viewsMobileCore.mobileComponents.assetSheet.categoryPlaceholder')"
           style="width: 100%"
         >
@@ -135,7 +136,8 @@ async function save() {
     net_value: form.net_value,
     note: form.note,
   }
-  if (form.account_id != null) payload.account_id = form.account_id
+  if (props.record) payload.account_id = form.account_id ?? 0
+  else if (form.account_id != null) payload.account_id = form.account_id
   saving.value = true
   try {
     if (props.record) await offlineApi.put(`/assets/${props.record.id}`, payload)

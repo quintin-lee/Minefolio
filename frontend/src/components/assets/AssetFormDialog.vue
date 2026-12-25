@@ -11,6 +11,7 @@
       <el-form-item label="分类" prop="category_id">
         <el-cascader
           :model-value="form._catPath"
+          :disabled="Boolean(editingId)"
           :options="assetCategoryOptions as unknown as CascaderOption[]"
           :props="{ checkStrictly: true, value: 'id', label: 'name', children: 'children' }"
           placeholder="选择分类"

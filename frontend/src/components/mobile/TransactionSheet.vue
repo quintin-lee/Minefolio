@@ -231,6 +231,7 @@ import { isTransferableAsset, submitMobileTransfer } from '@/utils/mobile-transf
 import { buildAssetCascaderOptions, formatAssetLeafBase } from '@/utils/asset-cascader'
 import { isOpeningPriceDeviation } from '@/utils/daily-pnl-display'
 import { computeBuyOverdraftPreview } from '@/utils/transaction-overdraft'
+import { buildTransactionRequestPayload } from '@/utils/transaction-payload'
 import { formatCurrency, localNow, normalizeDateTime } from '@/utils/format'
 import {
   TRANSACTION_TYPES,
@@ -404,6 +405,7 @@ watch(
 )
 
 async function save() {
+  if (saving.value) return
   if (!form.asset_id) {
     ElMessage.warning(t('viewsMobileCore.mobileComponents.transactionSheet.assetRequired'))
     return
@@ -445,23 +447,7 @@ async function save() {
       return
     }
   }
-  const isCorp = isCorporateActionType(form.transaction_type)
-  const payload: Record<string, unknown> = {
-    asset_id: form.asset_id,
-    transaction_type: form.transaction_type,
-    amount: zeroAmt ? 0 : form.amount,
-    transaction_date: form.transaction_date,
-  }
-  if (!isCorp && form.linked_asset_id != null) payload.linked_asset_id = form.linked_asset_id
-  if (form.category_id != null) payload.category_id = form.category_id
-  if (!zeroAmt && form.price_per_unit) payload.price_per_unit = form.price_per_unit
-  if (form.quantity) payload.quantity = form.quantity
-  if (isTradeType(form.transaction_type) && form.fee) payload.fee = form.fee
-  if (form.currency) payload.currency = form.currency
-  if (form.source_type) payload.source_type = form.source_type
-  if (form.transaction_type === 'buy') payload.is_opening = Boolean(form.is_opening)
-  if (form.note) payload.note = form.note
-  // 注意：不写入 direction，本地列由服务端根据 transaction_type 回填
+  let allowOverdraft = false
   if (overdraftPreview.value?.willOverdraft) {
     const ov = overdraftPreview.value
     try {
@@ -481,11 +467,31 @@ async function save() {
           type: 'warning',
         },
       )
-      payload.allow_overdraft = true
+      allowOverdraft = true
     } catch {
       return
     }
   }
+  const payload = buildTransactionRequestPayload(
+    {
+      asset_id: form.asset_id,
+      linked_asset_id: form.linked_asset_id,
+      transaction_type: form.transaction_type,
+      amount: zeroAmt ? 0 : Number(form.amount || 0),
+      quantity: Number(form.quantity || 0),
+      price_per_unit: zeroAmt ? 0 : Number(form.price_per_unit || 0),
+      fee: isTradeType(form.transaction_type) ? Number(form.fee || 0) : 0,
+      transaction_date: form.transaction_date,
+      note: form.note ?? '',
+      category_id: form.category_id,
+      currency: form.currency || '',
+      is_opening: Boolean(form.is_opening),
+    },
+    Boolean(props.record),
+    allowOverdraft,
+  ) as unknown as Record<string, unknown>
+  if (form.source_type) payload.source_type = form.source_type
+  // 注意：不写入 direction，本地列由服务端根据 transaction_type 回填
   saving.value = true
   try {
     if (!props.record && isTransferOut.value) {

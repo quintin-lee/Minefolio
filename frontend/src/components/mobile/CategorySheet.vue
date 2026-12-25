@@ -41,6 +41,7 @@
           v-model="form.parent_id"
           filterable
           clearable
+          :disabled="Boolean(record)"
           :placeholder="t('viewsMobileCore.mobileComponents.categorySheet.parentPlaceholder')"
           style="width: 100%"
         >
@@ -135,7 +136,8 @@ async function save() {
   }
   if (form.type === 'asset' && form.asset_type) payload.asset_type = form.asset_type
   if (form.parent_id != null) payload.parent_id = form.parent_id
-  if (form.icon) payload.icon = form.icon
+  if (props.record) payload.icon = form.icon
+  else if (form.icon) payload.icon = form.icon
   saving.value = true
   try {
     if (props.record) await offlineApi.put(`/categories/${props.record.id}`, payload)

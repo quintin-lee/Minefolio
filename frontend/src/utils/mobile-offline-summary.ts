@@ -1,9 +1,11 @@
 import type { Summary } from '@/types'
+import { convertOfflineToCny, loadOfflineRates } from '@/composables/mobile/fx-cache'
 
 const LIABILITY_TYPES = new Set(['loan', 'credit_card', 'other_liability'])
 
 export interface OfflineAssetSummaryRow {
   current_value?: unknown
+  currency?: unknown
   asset_type?: unknown
   category_name?: unknown
 }
@@ -17,13 +19,16 @@ export interface OfflineAssetSummaryRow {
 export function computeOfflineSummaryFromRows(
   rows: OfflineAssetSummaryRow[],
   cachedTrend: Summary['trend'] = [],
+  rates: Record<string, number> = loadOfflineRates(),
 ): Summary {
   let totalAssets = 0
   let totalLiabilities = 0
   const categoryTotals = new Map<string, number>()
 
   for (const row of rows) {
-    const val = Number(row.current_value) || 0
+    const rawVal = Number(row.current_value) || 0
+    const cur = typeof row.currency === 'string' ? row.currency : 'CNY'
+    const val = convertOfflineToCny(rawVal, cur, rates)
     const atype = typeof row.asset_type === 'string' ? row.asset_type.trim() : ''
     if (LIABILITY_TYPES.has(atype)) {
       totalLiabilities += Math.abs(val)

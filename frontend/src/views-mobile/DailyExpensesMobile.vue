@@ -184,6 +184,7 @@ import { tagsApi } from '@/api/tags'
 import { useLedgerStore } from '@/stores/ledger'
 import { useCategoryStore } from '@/stores/category'
 import { query, rowsFrom } from '@/db/local'
+import { convertOfflineToCny, loadOfflineRates } from '@/composables/mobile/fx-cache'
 import { formatCurrency, localThisMonth, endOfDayBound } from '@/utils/format'
 import { fetchAllPages } from '@/utils/pagination'
 import { useI18n } from '@/composables/useI18n'
@@ -274,9 +275,11 @@ let loadReqSeq = 0
 function loadFilterOptions() {
   const reqId = ++filterOptionsReqSeq
   try {
+    const currentLedgerId = ledgerStore.currentLedgerId || 0
     localCategoryRows.value = rowsFrom(
       query(
-        "SELECT * FROM categories WHERE __deleted = 0 AND type IN ('expense','income') ORDER BY sort_order, id",
+        "SELECT * FROM categories WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0 OR ledger_id IS NULL) AND type IN ('expense','income') ORDER BY sort_order, id",
+        [currentLedgerId],
       ),
     ) as unknown as Category[]
     tagOptions.value = rowsFrom(
@@ -389,25 +392,30 @@ function loadLocalList(reset: boolean): void {
 function loadLocalMonth(year: number, monthNum: number): void {
   const currentLedgerId = ledgerStore.currentLedgerId || 0
   const prefix = `${String(year).padStart(4, '0')}-${String(monthNum).padStart(2, '0')}`
+  const rates = loadOfflineRates()
   const rows = rowsFrom(
     query(
-      `SELECT expense_type, SUM(amount) AS total
+      `SELECT expense_type, currency, amount
        FROM daily_expenses
-      WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0) AND substr(expense_date, 1, 7) = ?
-      GROUP BY expense_type`,
+      WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0) AND substr(expense_date, 1, 7) = ?`,
       [currentLedgerId, prefix],
     ),
   )
   let totalIncome = 0
   let totalExpense = 0
   for (const r of rows) {
-    if (r.expense_type === 'income') totalIncome = Number(r.total) || 0
-    else if (r.expense_type === 'expense') totalExpense = Number(r.total) || 0
+    const amt = convertOfflineToCny(
+      Number(r.amount) || 0,
+      typeof r.currency === 'string' ? r.currency : 'CNY',
+      rates,
+    )
+    if (r.expense_type === 'income') totalIncome += amt
+    else if (r.expense_type === 'expense') totalExpense += amt
   }
   month.value = {
-    total_income: totalIncome,
-    total_expense: totalExpense,
-    balance: totalIncome - totalExpense,
+    total_income: Math.round(totalIncome * 100) / 100,
+    total_expense: Math.round(totalExpense * 100) / 100,
+    balance: Math.round((totalIncome - totalExpense) * 100) / 100,
   } as unknown as ExpenseMonthly
 }
 

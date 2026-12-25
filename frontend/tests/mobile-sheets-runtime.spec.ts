@@ -210,6 +210,6 @@ describe('mobile sheets runtime coverage', () => {
     await flushPromises()
     const switchedPayload = (offlineApi.put as any).mock.calls[0][1]
     expect(switchedPayload.transaction_type).toBe('deposit')
-    expect(switchedPayload).not.toHaveProperty('fee')
+    expect(switchedPayload.fee).toBe(0)
   })
 })

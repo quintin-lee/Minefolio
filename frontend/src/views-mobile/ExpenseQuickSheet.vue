@@ -430,19 +430,27 @@ onMounted(async () => {
   try {
     await categoryStore.loadCategories()
   } catch {
+    if (isUnmounted) return
     try {
-      const res = query('SELECT * FROM categories WHERE __deleted = 0')
+      const currentLedgerId = ledgerStore.currentLedgerId || 0
+      const res = query(
+        'SELECT * FROM categories WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0 OR ledger_id IS NULL)',
+        [currentLedgerId],
+      )
       const rows = rowsFrom(res) as unknown as Category[]
       offlineCategories.value = rows.filter((c) => c.type === 'income' || c.type === 'expense')
     } catch (e) {
       console.error('[ExpenseQuickSheet] load local categories failed:', e)
     }
   }
+  if (isUnmounted) return
 
   try {
     const res = await assetsApi.list({ page_size: 500 })
+    if (isUnmounted) return
     assets.value = res.list
   } catch {
+    if (isUnmounted) return
     try {
       const currentLedgerId = ledgerStore.currentLedgerId || 0
       const res = query(
@@ -458,13 +466,31 @@ onMounted(async () => {
       console.error('[ExpenseQuickSheet] load local assets failed:', e)
     }
   }
+  if (isUnmounted) return
 
-  populateForm()
+  // Only populate defaults when the user has not already opened and typed into the sheet.
+  if (!props.modelValue || (!form.amount && !form.note && form.tags.length === 0)) {
+    populateForm()
+  }
   if (props.modelValue) {
     await nextTick()
-    amountRef.value?.focus()
+    if (!isUnmounted) {
+      amountRef.value?.focus()
+    }
   }
 })
+
+function isPersistedTagId(id: number): boolean {
+  if (id > 0) return true
+  if (id === 0) return false
+  try {
+    return (
+      rowsFrom(query('SELECT 1 FROM tags WHERE id = ? AND __deleted = 0 LIMIT 1', [id])).length > 0
+    )
+  } catch {
+    return false
+  }
+}
 
 async function save() {
   if (saving.value) return
@@ -523,7 +549,7 @@ async function save() {
     note: form.note,
     ledger_id: ledgerStore.currentLedgerId || 0,
     tags: form.tags.map((tagItem) => ({
-      ...(tagItem.id > 0 ? { id: tagItem.id } : {}),
+      ...(isPersistedTagId(tagItem.id) ? { id: tagItem.id } : {}),
       name: tagItem.name,
       ...(tagItem.color ? { color: tagItem.color } : {}),
     })),

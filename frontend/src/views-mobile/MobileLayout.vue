@@ -42,6 +42,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { Icon } from '@iconify/vue'
 import LedgerSelector from '@/components/LedgerSelector.vue'
 import { useCategoryStore } from '@/stores/category'
+import { useMarketStore } from '@/stores/market'
 import { useSyncStore } from '@/stores/sync'
 import { resetFinancialEntities } from '@/composables/useFinancialEntities'
 import { t } from '@/utils/locale'
@@ -52,6 +53,7 @@ import SyncStatusBanner from '@/components/mobile/SyncStatusBanner.vue'
 const route = useRoute()
 const router = useRouter()
 const categoryStore = useCategoryStore()
+const marketStore = useMarketStore()
 const syncStore = useSyncStore()
 const routerViewKey = ref(0)
 const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true)
@@ -67,6 +69,7 @@ function handleOffline() {
 
 function handleLedgerChanged() {
   categoryStore.invalidate()
+  marketStore.reset()
   resetFinancialEntities()
   syncStore.syncNow()
   routerViewKey.value++

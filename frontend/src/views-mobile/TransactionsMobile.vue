@@ -301,7 +301,10 @@ function loadOptions() {
       ),
     ) as unknown as Asset[]
     categories.value = rowsFrom(
-      query('SELECT * FROM categories WHERE __deleted = 0 ORDER BY sort_order, id'),
+      query(
+        'SELECT * FROM categories WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0 OR ledger_id IS NULL) ORDER BY sort_order, id',
+        [ledgerStore.currentLedgerId || 0],
+      ),
     ) as unknown as Category[]
   } catch {
     assets.value = []

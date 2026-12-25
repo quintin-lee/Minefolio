@@ -150,6 +150,7 @@ import { reportsApi, type AssetTrend } from '@/api/reports'
 import { useLedgerStore } from '@/stores/ledger'
 import { query, rowsFrom } from '@/db/local'
 import { loadViewCache, saveViewCache } from '@/composables/mobile/useViewCache'
+import { convertOfflineToCny, loadOfflineRates } from '@/composables/mobile/fx-cache'
 import { formatCurrency } from '@/utils/format'
 import AppLogo from '@/components/AppLogo.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -232,9 +233,10 @@ async function loadDashboard() {
       saveViewCache(summaryCacheKey, sRes.value)
     } else {
       try {
+        const rates = loadOfflineRates()
         const rows = rowsFrom(
           query(
-            `SELECT a.current_value, c.asset_type, c.name AS category_name
+            `SELECT a.current_value, a.currency, c.asset_type, c.name AS category_name
              FROM assets a
              LEFT JOIN categories c ON c.id = a.category_id
              WHERE a.__deleted = 0 AND (a.ledger_id = ? OR a.ledger_id = 0)`,
@@ -244,6 +246,7 @@ async function loadDashboard() {
         summary.value = computeOfflineSummaryFromRows(
           rows,
           cachedSummary.data?.trend ?? summary.value.trend,
+          rates,
         )
       } catch {
         /* localDb unavailable; preserve cachedSummary if loaded */
@@ -254,20 +257,25 @@ async function loadDashboard() {
     } else {
       try {
         const prefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+        const rates = loadOfflineRates()
         const rows = rowsFrom(
           query(
-            `SELECT expense_type, SUM(amount) AS total
+            `SELECT expense_type, currency, amount
              FROM daily_expenses
-            WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0) AND substr(expense_date, 1, 7) = ?
-            GROUP BY expense_type`,
+            WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0) AND substr(expense_date, 1, 7) = ?`,
             [currentLedgerId, prefix],
           ),
         )
         let totalIncome = 0
         let totalExpense = 0
         for (const r of rows) {
-          if (r.expense_type === 'income') totalIncome = Number(r.total) || 0
-          else if (r.expense_type === 'expense') totalExpense = Number(r.total) || 0
+          const amt = convertOfflineToCny(
+            Number(r.amount) || 0,
+            typeof r.currency === 'string' ? r.currency : 'CNY',
+            rates,
+          )
+          if (r.expense_type === 'income') totalIncome += amt
+          else if (r.expense_type === 'expense') totalExpense += amt
         }
         month.value = {
           total_income: totalIncome,
