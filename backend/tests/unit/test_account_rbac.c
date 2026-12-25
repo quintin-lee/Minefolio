@@ -8,6 +8,7 @@
 #include "domain/auth/repository.h"
 #include "domain/ai/repository.h"
 #include "infrastructure/repositories/account_permission_repo_impl.h"
+#include "infrastructure/repositories/sync_repo_impl.h"
 #include "infrastructure/repositories/account_repo_impl.h"
 #include "infrastructure/repositories/asset_repo_impl.h"
 #include "infrastructure/repositories/dca_repo_impl.h"
@@ -482,6 +483,131 @@ static void test_price_history_range_rbac(csilk_db_pool_t* pool) {
     printf("  [OK] mf_market_repo_price_history_range hides permission_level='none' account assets\n");
 }
 
+static void
+test_optimistic_lock_rbac_and_ledger_isolation(csilk_db_pool_t* pool)
+{
+    printf("--- Testing Optimistic Lock Cross-Ledger & Account RBAC Guard ---\n");
+    int64_t owner_id = 0, editor_id = 0;
+    assert(mf_auth_repo_create(pool, "ol_owner", "h1", &owner_id) == 0 && owner_id > 0);
+    assert(mf_auth_repo_create(pool, "ol_editor", "h2", &editor_id) == 0 && editor_id > 0);
+
+    char s_oid[32], s_eid[32];
+    snprintf(s_oid, sizeof(s_oid), "%lld", (long long)owner_id);
+    snprintf(s_eid, sizeof(s_eid), "%lld", (long long)editor_id);
+
+    /* Personal ledger L1 owned by editor */
+    csilk_json_t* l1r = csilk_db_query_param_json(
+        pool,
+        "INSERT INTO ledgers (owner_id, name, currency) VALUES (?, 'OL_L1', 'CNY') RETURNING id;",
+        (const char*[]){s_eid, NULL});
+    int64_t l1 = db_get_int(csilk_json_array_get(l1r, 0), "id");
+    csilk_json_free(l1r);
+
+    /* Shared ledger L2 owned by owner, editor has viewer or editor role */
+    csilk_json_t* l2r = csilk_db_query_param_json(
+        pool,
+        "INSERT INTO ledgers (owner_id, name, currency) VALUES (?, 'OL_L2', 'CNY') RETURNING id;",
+        (const char*[]){s_oid, NULL});
+    int64_t l2 = db_get_int(csilk_json_array_get(l2r, 0), "id");
+    csilk_json_free(l2r);
+
+    char s_l1[32], s_l2[32];
+    snprintf(s_l1, sizeof(s_l1), "%lld", (long long)l1);
+    snprintf(s_l2, sizeof(s_l2), "%lld", (long long)l2);
+    csilk_db_exec_param(
+        pool,
+        "INSERT INTO ledger_members (ledger_id, user_id, role) VALUES (?, ?, 'owner');",
+        (const char*[]){s_l1, s_eid, NULL});
+    csilk_db_exec_param(
+        pool,
+        "INSERT INTO ledger_members (ledger_id, user_id, role) VALUES (?, ?, 'owner'), (?, ?, 'editor');",
+        (const char*[]){s_l2, s_oid, s_l2, s_eid, NULL});
+
+    csilk_db_exec_param(
+        pool,
+        "INSERT INTO categories (user_id, ledger_id, name, type, asset_type) VALUES (?, ?, 'OLCash', 'asset', 'cash');",
+        (const char*[]){s_oid, s_l2, NULL});
+    csilk_json_t* cr = csilk_db_query_param_json(
+        pool,
+        "SELECT id FROM categories WHERE user_id=? AND ledger_id=? AND name='OLCash';",
+        (const char*[]){s_oid, s_l2, NULL});
+    int64_t cat_id = db_get_int(csilk_json_array_get(cr, 0), "id");
+    csilk_json_free(cr);
+
+    create_account_cmd_t ac_hidden = {
+        .user_id = owner_id, .ledger_id = l2, .name = "OLHidden", .currency = "CNY", .account_no = "62220001"
+    };
+    account_usecase_result_t acr = {0};
+    assert(account_usecase_create(pool, &ac_hidden, &acr) == 0);
+    int64_t acct_hidden = acr.id;
+
+    create_account_cmd_t ac_mask = {
+        .user_id = owner_id, .ledger_id = l2, .name = "OLMask", .currency = "CNY", .account_no = "62229999"
+    };
+    assert(account_usecase_create(pool, &ac_mask, &acr) == 0);
+    int64_t acct_mask = acr.id;
+
+    assert(account_perm_upsert(pool, l2, acct_hidden, editor_id, "none", 1, 1) == 0);
+    assert(account_perm_upsert(pool, l2, acct_mask, editor_id, "operator", 1, 1) == 0);
+
+    create_asset_cmd_t as_h = {
+        .user_id = owner_id, .ledger_id = l2, .account_id = acct_hidden, .category_id = cat_id,
+        .name = "SecretAsset", .account_no = "88887777", .current_value_str = "99999.00", .currency = "CNY"
+    };
+    asset_usecase_result_t asr = {0};
+    assert(asset_usecase_create(pool, &as_h, &asr) == 0);
+    int64_t asset_hidden = asr.id;
+
+    create_asset_cmd_t as_m = {
+        .user_id = owner_id, .ledger_id = l2, .account_id = acct_mask, .category_id = cat_id,
+        .name = "MaskedAsset", .account_no = "12345678", .current_value_str = "54321.00", .currency = "CNY"
+    };
+    assert(asset_usecase_create(pool, &as_m, &asr) == 0);
+    int64_t asset_mask = asr.id;
+
+    csilk_json_t* remote = NULL;
+    char          sts[32] = {0};
+    /* 1. Cross-ledger probe: passing L1 must NOT leak L2 asset */
+    assert(mf_sync_check_expected_updated_at(pool,
+                                             MF_IDEM_TABLE_ASSETS,
+                                             asset_mask,
+                                             editor_id,
+                                             l1,
+                                             "1970-01-01 00:00:00",
+                                             &remote,
+                                             sts,
+                                             sizeof(sts)) == 0);
+    assert(remote == NULL);
+
+    /* 2. Hidden account (permission_level='none') must NOT leak 409 payload */
+    assert(mf_sync_check_expected_updated_at(pool,
+                                             MF_IDEM_TABLE_ASSETS,
+                                             asset_hidden,
+                                             editor_id,
+                                             l2,
+                                             "1970-01-01 00:00:00",
+                                             &remote,
+                                             sts,
+                                             sizeof(sts)) == 0);
+    assert(remote == NULL);
+
+    /* 3. Masked editor account returns conflict but redacts balance and account_no */
+    assert(mf_sync_check_expected_updated_at(pool,
+                                             MF_IDEM_TABLE_ASSETS,
+                                             asset_mask,
+                                             editor_id,
+                                             l2,
+                                             "1970-01-01 00:00:00",
+                                             &remote,
+                                             sts,
+                                             sizeof(sts)) == 1);
+    assert(remote != NULL);
+    assert(csilk_json_is_null(csilk_json_get(remote, "current_value")));
+    assert(strcmp(csilk_json_get_string(remote, "account_no"), "****") == 0);
+    csilk_json_free(remote);
+    printf("  [OK] optimistic lock enforces ledger scope, account RBAC, and field masking\n");
+}
+
 int main(void) {
     printf("========================================\n");
     printf("Starting Account RBAC & Field Masking Tests\n");
@@ -500,6 +626,7 @@ int main(void) {
     test_cashflow_shared_ledger_and_rbac(pool);
     test_ai_confirm_shared_ledger_and_rbac(pool);
     test_price_history_range_rbac(pool);
+    test_optimistic_lock_rbac_and_ledger_isolation(pool);
 
     printf("========================================\n");
     printf("All Account RBAC Tests Passed Successfully!\n");

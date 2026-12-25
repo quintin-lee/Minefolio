@@ -4,7 +4,10 @@
  */
 
 #include "infrastructure/repositories/sync_repo_impl.h"
+#include "infrastructure/repositories/account_permission_repo_impl.h"
+#include "domain/account/rules.h"
 #include "common/db.h"
+#include "common/ledger_utils.h"
 #include "common/sql_builder.h"
 #include <ctype.h>
 #include <stdio.h>
@@ -186,6 +189,148 @@ sync_table_name(mf_idem_table_t table)
     }
 }
 
+static int64_t
+lookup_asset_account_id(csilk_db_pool_t* pool, int64_t asset_id)
+{
+    if (!pool || asset_id <= 0) {
+        return 0;
+    }
+    csilk_json_t* rows = csilk_db_query_param_json_typed(
+        pool,
+        "SELECT COALESCE(account_id, 0) AS account_id FROM assets WHERE id=? LIMIT 1",
+        (const csilk_db_param_t[]){db_param_i64(asset_id), csilk_db_params_end()});
+    int64_t acct_id = 0;
+    if (rows && csilk_json_array_size(rows) > 0) {
+        acct_id = db_get_int(csilk_json_array_get(rows, 0), "account_id");
+    }
+    if (rows) {
+        csilk_json_free(rows);
+    }
+    return acct_id;
+}
+
+static bool
+check_sync_account_rbac(csilk_db_pool_t* pool,
+                        mf_idem_table_t  table,
+                        int64_t          record_id,
+                        int64_t          user_id,
+                        int64_t          ledger_id,
+                        const csilk_json_t* row,
+                        int*             out_mask_balance,
+                        int*             out_mask_account_no)
+{
+    *out_mask_balance = 0;
+    *out_mask_account_no = 0;
+
+    if (table == MF_IDEM_TABLE_TAGS || table == MF_IDEM_TABLE_CATEGORIES) {
+        return true;
+    }
+
+    int64_t row_lid = db_get_int(row, "ledger_id");
+    int64_t eff_lid = ledger_id > 0 ? ledger_id : row_lid;
+    if (eff_lid <= 0) {
+        return true;
+    }
+
+    char role[32] = {0};
+    if (!ledger_get_user_role(pool, eff_lid, user_id, role, sizeof(role))) {
+        return false;
+    }
+    if (strcmp(role, "owner") == 0) {
+        return true;
+    }
+    if (strcmp(role, "editor") != 0) {
+        return false;
+    }
+
+    int64_t acct_ids[2] = {0, 0};
+    size_t  acct_cnt = 0;
+    if (table == MF_IDEM_TABLE_ACCOUNTS) {
+        acct_ids[acct_cnt++] = record_id;
+    } else if (table == MF_IDEM_TABLE_ASSETS) {
+        int64_t aid = db_get_int(row, "account_id");
+        if (aid > 0) {
+            acct_ids[acct_cnt++] = aid;
+        }
+    } else if (table == MF_IDEM_TABLE_TRANSACTIONS || table == MF_IDEM_TABLE_DAILY_EXPENSES) {
+        int64_t asset_id = db_get_int(row, "asset_id");
+        int64_t a1 = lookup_asset_account_id(pool, asset_id);
+        if (a1 > 0) {
+            acct_ids[acct_cnt++] = a1;
+        }
+        if (table == MF_IDEM_TABLE_TRANSACTIONS) {
+            int64_t linked_id = db_get_int(row, "linked_asset_id");
+            int64_t a2 = lookup_asset_account_id(pool, linked_id);
+            if (a2 > 0 && a2 != a1) {
+                acct_ids[acct_cnt++] = a2;
+            }
+        }
+    }
+
+    for (size_t i = 0; i < acct_cnt; i++) {
+        csilk_json_t*           perm_res = account_perm_get(pool, eff_lid, acct_ids[i], user_id);
+        mf_account_perm_level_t configured = MF_ACCOUNT_PERM_INHERIT;
+        int                     mb = 0;
+        int                     ma = 0;
+        if (perm_res && csilk_json_array_size(perm_res) > 0) {
+            const csilk_json_t* pr = csilk_json_array_get(perm_res, 0);
+            configured =
+                mf_account_rule_parse_perm_level(csilk_json_get_string(pr, "permission_level"));
+            mb = db_get_int(pr, "mask_balance") != 0 ? 1 : 0;
+            ma = db_get_int(pr, "mask_account_no") != 0 ? 1 : 0;
+        }
+        if (perm_res) {
+            csilk_json_free(perm_res);
+        }
+
+        mf_account_perm_level_t eff = mf_account_rule_effective_perm(configured, role);
+        bool                    allowed = (table == MF_IDEM_TABLE_ACCOUNTS)
+                                              ? mf_account_rule_can_manage(eff)
+                                              : mf_account_rule_can_write_tx(eff);
+        if (!allowed) {
+            return false;
+        }
+        if (mb) {
+            *out_mask_balance = 1;
+        }
+        if (ma) {
+            *out_mask_account_no = 1;
+        }
+    }
+    return true;
+}
+
+static void
+redact_sync_remote_payload(csilk_json_t* payload, int mask_balance, int mask_account_no)
+{
+    if (!payload) {
+        return;
+    }
+    if (mask_balance) {
+        static const char* const bal_fields[] = {
+            "current_value",
+            "quantity",
+            "cost_basis",
+            "net_value",
+            "unit_cost",
+            "unit_price",
+            "amount",
+            "fee",
+            "total_amount",
+            "realized_pnl",
+            NULL,
+        };
+        for (int i = 0; bal_fields[i] != NULL; i++) {
+            if (csilk_json_get(payload, bal_fields[i]) != NULL) {
+                csilk_json_replace_object(payload, bal_fields[i], csilk_json_null());
+            }
+        }
+    }
+    if (mask_account_no && csilk_json_get(payload, "account_no") != NULL) {
+        csilk_json_replace_object(payload, "account_no", csilk_json_string_new("****"));
+    }
+}
+
 int
 mf_sync_check_expected_updated_at(csilk_db_pool_t*           pool,
                                   mf_idem_table_t table,
@@ -224,16 +369,21 @@ mf_sync_check_expected_updated_at(csilk_db_pool_t*           pool,
         mf_sql_appendf(&qb, "SELECT * FROM %s WHERE id=? AND user_id=? LIMIT 1", tname);
         mf_sql_bind_i64(&qb, record_id);
         mf_sql_bind_i64(&qb, user_id);
-    } else {
+    } else if (ledger_id > 0) {
         mf_sql_appendf(&qb,
-                       "SELECT * FROM %s WHERE id=? AND (user_id=? OR (ledger_id > 0 AND "
-                       "(ledger_id=? OR EXISTS (SELECT 1 FROM ledger_members lm WHERE "
-                       "lm.ledger_id=%s.ledger_id AND lm.user_id=?)))) LIMIT 1",
-                       tname,
+                       "SELECT * FROM %s WHERE id=? AND "
+                       "(ledger_id=? OR ((ledger_id IS NULL OR ledger_id = 0) AND user_id=?)) "
+                       "LIMIT 1",
                        tname);
         mf_sql_bind_i64(&qb, record_id);
-        mf_sql_bind_i64(&qb, user_id);
         mf_sql_bind_i64(&qb, ledger_id);
+        mf_sql_bind_i64(&qb, user_id);
+    } else {
+        mf_sql_appendf(&qb,
+                       "SELECT * FROM %s WHERE id=? AND user_id=? AND "
+                       "(ledger_id IS NULL OR ledger_id = 0) LIMIT 1",
+                       tname);
+        mf_sql_bind_i64(&qb, record_id);
         mf_sql_bind_i64(&qb, user_id);
     }
     if (!mf_sql_ok(&qb)) {
@@ -250,7 +400,21 @@ mf_sync_check_expected_updated_at(csilk_db_pool_t*           pool,
     }
 
     csilk_json_t* row = csilk_json_array_get(rows, 0);
-    const char*   raw_server_ts = csilk_json_get_string(row, "updated_at");
+    int           mask_balance = 0;
+    int           mask_account_no = 0;
+    if (!check_sync_account_rbac(pool,
+                                 table,
+                                 record_id,
+                                 user_id,
+                                 ledger_id,
+                                 row,
+                                 &mask_balance,
+                                 &mask_account_no)) {
+        csilk_json_free(rows);
+        return 0;
+    }
+
+    const char* raw_server_ts = csilk_json_get_string(row, "updated_at");
     if (!raw_server_ts || !raw_server_ts[0]) {
         raw_server_ts = csilk_json_get_string(row, "created_at");
     }
@@ -270,10 +434,10 @@ mf_sync_check_expected_updated_at(csilk_db_pool_t*           pool,
         snprintf(out_server_ts, server_ts_cap, "%s", server_norm);
     }
     if (out_remote_payload) {
-        char* serialized = csilk_json_serialize(row, NULL);
-        if (serialized) {
-            *out_remote_payload = csilk_json_parse(serialized);
-            free(serialized);
+        csilk_json_t* copy = csilk_json_copy(row);
+        if (copy) {
+            redact_sync_remote_payload(copy, mask_balance, mask_account_no);
+            *out_remote_payload = copy;
         }
     }
     csilk_json_free(rows);
