@@ -409,6 +409,7 @@ export class SyncEngine {
   async pushLocal(): Promise<Map<string, Set<number>>> {
     const epoch = this.syncEpoch
     const pushedInCycle = new Map<string, Set<number>>()
+    const blockedRecords = new Set<string>()
     const tableDefs = Array.from(this.registeredTables.values())
     this.loadQueue()
     for (const item of this.queue) {
@@ -426,6 +427,9 @@ export class SyncEngine {
       if (!fresh || Number(fresh.conflict) === 1) continue
       const recordId = Number(fresh.record_id)
       const operation = fresh.operation as SyncOperation
+      if (blockedRecords.has(`${item.table_name}:${recordId}`)) {
+        continue
+      }
       const itemLedgerId = Number(fresh.ledger_id || item.ledger_id || 0)
       const payload = parsePayload(fresh.payload)
       if (hasPendingParentTempDependency(item.id, item.table_name, recordId, payload, tableDefs)) {
@@ -536,8 +540,12 @@ export class SyncEngine {
           this.pushErrors.push({ queueId: item.id, table: item.table_name, message })
           persist()
           this.loadQueue()
+        } else if (status >= 500) {
+          // 服务端 5xx 可能是单条记录异常：仅阻塞同记录与依赖其临时 ID 的子项，避免队头阻塞无关记录
+          blockedRecords.add(`${item.table_name}:${recordId}`)
+          continue
         } else {
-          // 429 / 5xx / 超时 / 网络瞬时错误：保留当前队列项并中断本轮推送，确保父实体未就绪时不继续推送后续依赖项
+          // 429 限流 / 超时 / 网络瞬时错误：立即中断本轮推送，避免在断网或限流下风暴重试
           break
         }
       }

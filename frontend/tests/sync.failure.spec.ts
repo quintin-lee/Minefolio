@@ -354,4 +354,42 @@ describe('SyncEngine failure semantics', () => {
       rowsFrom(query('SELECT id, category_id, asset_id FROM daily_expenses WHERE id = 903')),
     ).toEqual([{ id: 903, category_id: 701, asset_id: 802 }])
   })
+
+  it('skips only the failing record and its dependents on HTTP 500 while pushing unrelated items', async () => {
+    const parentTempId = -1752300000031
+    const childTempId = -1752300000032
+    const unrelatedTempId = -1752300000033
+
+    engine().enqueue('assets', parentTempId, 'create', {
+      name: 'Failing Parent',
+      category_id: 1,
+      currency: 'CNY',
+    })
+    engine().enqueue('daily_expenses', childTempId, 'create', {
+      ...COMPLETE_EXPENSE,
+      asset_id: parentTempId,
+    })
+    engine().enqueue('daily_expenses', unrelatedTempId, 'create', {
+      ...COMPLETE_EXPENSE,
+      asset_id: 1,
+    })
+
+    ;(assetsApi.create as any).mockRejectedValueOnce({
+      response: { status: 500, data: { message: 'boom' } },
+    })
+    ;(dailyExpensesApi.create as any).mockResolvedValueOnce({ id: 995 })
+
+    await engine().pushLocal()
+
+    expect(assetsApi.create).toHaveBeenCalledTimes(1)
+    expect(dailyExpensesApi.create).toHaveBeenCalledTimes(1)
+    expect(dailyExpensesApi.create).toHaveBeenCalledWith(
+      expect.objectContaining({ asset_id: 1 }),
+      expect.any(Object),
+    )
+    const remainingIds = engine()
+      .getState()
+      .queue.map((q) => q.record_id)
+    expect(remainingIds).toEqual([parentTempId, childTempId])
+  })
 })
