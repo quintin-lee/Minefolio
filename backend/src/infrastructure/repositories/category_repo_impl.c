@@ -581,7 +581,7 @@ mf_category_repo_exists(csilk_db_pool_t* db_pool, int64_t user_id, int64_t ledge
     } else {
         res = csilk_db_query_param_json_typed(
             db_pool,
-            "SELECT id FROM categories WHERE id=? AND user_id=? AND ledger_id=?",
+            "SELECT id FROM categories WHERE id=? AND user_id=? AND (ledger_id=? OR ledger_id IS NULL)",
             (const csilk_db_param_t[]){db_param_i64(id), db_param_i64(user_id), db_param_i64(ledger_id), csilk_db_params_end()});
     }
     int ok = res && csilk_json_array_size(res) > 0;
