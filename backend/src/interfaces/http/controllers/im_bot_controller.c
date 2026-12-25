@@ -173,10 +173,13 @@ api_im_task_get(csilk_ctx_t* c)
 }
 
 static int
-im_chat_token_matches(csilk_ctx_t* c, const char* platform, const char* im_user_id)
+im_chat_token_matches_ex(csilk_ctx_t* c, const char* platform, const char* im_user_id, bool reject_bind)
 {
     csilk_json_t* jp = (csilk_json_t*)csilk_get(c, "jwt_payload");
     const char*   jtype = jp ? csilk_json_get_string(jp, "type") : NULL;
+    if (reject_bind && jtype && strcmp(jtype, "im_bind") == 0) {
+        return 0;
+    }
     if (jtype && strcmp(jtype, "im_chat") == 0) {
         const char* tok_p = csilk_json_get_string(jp, "im_p");
         const char* tok_u = csilk_json_get_string(jp, "im_u");
@@ -186,6 +189,12 @@ im_chat_token_matches(csilk_ctx_t* c, const char* platform, const char* im_user_
         }
     }
     return 1;
+}
+
+static int
+im_chat_token_matches(csilk_ctx_t* c, const char* platform, const char* im_user_id)
+{
+    return im_chat_token_matches_ex(c, platform, im_user_id, false);
 }
 
 static void
@@ -469,7 +478,7 @@ api_im_platform_confirm(csilk_ctx_t* c)
         respond_bad_request(c, "缺少 im_user_id 或 code");
         return;
     }
-    if (!im_chat_token_matches(c, plat, im_uid)) {
+    if (!im_chat_token_matches_ex(c, plat, im_uid, true)) {
         csilk_json_free(body);
         respond_error(c, 1004, "IM 令牌与当前账号不匹配");
         return;
@@ -523,7 +532,7 @@ api_im_platform_cancel(csilk_ctx_t* c)
         respond_bad_request(c, "缺少 im_user_id 或 code");
         return;
     }
-    if (!im_chat_token_matches(c, plat, im_uid)) {
+    if (!im_chat_token_matches_ex(c, plat, im_uid, true)) {
         csilk_json_free(body);
         respond_error(c, 1004, "IM 令牌与当前账号不匹配");
         return;
@@ -562,7 +571,7 @@ api_im_platform_pending(csilk_ctx_t* c)
         respond_bad_request(c, "缺少 im_user_id");
         return;
     }
-    if (!im_chat_token_matches(c, plat, raw_uid)) {
+    if (!im_chat_token_matches_ex(c, plat, raw_uid, true)) {
         respond_error(c, 1004, "IM 令牌与当前账号不匹配");
         return;
     }

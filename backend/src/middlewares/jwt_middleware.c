@@ -212,13 +212,15 @@ jwt_authenticate_ctx(csilk_ctx_t* c, int64_t* out_user_id)
             return false;
         }
     }
-    /* IM 绑定码 (type=im_bind) 仅放行 /api/im/{platform}/bind、/api/im/{platform}/chat 与
-     * /api/im/tasks/*；禁止访问 '..'、/api/im/instances、/api/im/bindings* 与 /api/im/pending-actions*。 */
+    /* IM 绑定码 (type=im_bind) 严格仅放行 /api/im/{qq,wechat}/bind、/api/im/{qq,wechat}/chat
+     * 与 /api/im/tasks/*；严禁访问 confirm/cancel/pending 或任何绑定管理接口。 */
     if (token_type && strcmp(token_type, "im_bind") == 0) {
-        if (!path || strncmp(path, "/api/im/", 8) != 0 ||
-            strncmp(path, "/api/im/instances", 17) == 0 ||
-            strncmp(path, "/api/im/bindings", 16) == 0 ||
-            strncmp(path, "/api/im/pending-actions", 23) == 0 || strstr(path, "..") != NULL) {
+        bool allowed_im_bind =
+            (path && strstr(path, "..") == NULL &&
+             (strcmp(path, "/api/im/qq/bind") == 0 || strcmp(path, "/api/im/wechat/bind") == 0 ||
+              strcmp(path, "/api/im/qq/chat") == 0 || strcmp(path, "/api/im/wechat/chat") == 0 ||
+              strncmp(path, "/api/im/tasks/", 14) == 0));
+        if (!allowed_im_bind) {
             csilk_json_free(payload);
             csilk_json_error(c,
                              CSILK_STATUS_UNAUTHORIZED,

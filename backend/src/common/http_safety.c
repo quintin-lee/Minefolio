@@ -103,9 +103,12 @@ extract_host_and_port(
     memcpy(auth, authority_start, auth_len);
     auth[auth_len] = '\0';
 
-    /* 拒绝 URL 内嵌 user:pass@ 凭证及 IPv6 Zone-ID (%) */
-    if (strchr(auth, '@') != NULL || strchr(auth, '%') != NULL) {
-        return false;
+    /* 拒绝 URL 内嵌 user:pass@ 凭证、IPv6 Zone-ID (%)、反斜杠及空白/控制字符 */
+    for (size_t i = 0; i < auth_len; i++) {
+        unsigned char ch = (unsigned char)auth[i];
+        if (ch == '@' || ch == '%' || ch == '\\' || ch <= 0x20 || ch >= 0x7f) {
+            return false;
+        }
     }
 
     const char* default_port = is_https ? "443" : "80";
@@ -122,6 +125,12 @@ extract_host_and_port(
         }
         memcpy(host_out, auth + 1, hlen);
         host_out[hlen] = '\0';
+        for (size_t i = 0; i < hlen; i++) {
+            unsigned char ch = (unsigned char)host_out[i];
+            if (!isxdigit(ch) && ch != ':' && ch != '.') {
+                return false;
+            }
+        }
         if (endb[1] == ':') {
             const char* pstr = endb + 2;
             if (!pstr[0]) {
@@ -181,7 +190,17 @@ extract_host_and_port(
     }
 
     for (size_t i = 0; host_out[i]; i++) {
-        host_out[i] = (char)tolower((unsigned char)host_out[i]);
+        unsigned char ch = (unsigned char)host_out[i];
+        if (auth[0] != '[' && strchr(host_out, ':') == NULL) {
+            if (!isalnum(ch) && ch != '.' && ch != '-') {
+                return false;
+            }
+        } else {
+            if (!isxdigit(ch) && ch != ':' && ch != '.') {
+                return false;
+            }
+        }
+        host_out[i] = (char)tolower(ch);
     }
     return host_out[0] != '\0';
 }
@@ -193,7 +212,10 @@ mf_http_host_is_private_literal(const char* host)
         return true;
     }
     char buf[256];
-    snprintf(buf, sizeof(buf), "%s", host);
+    if (strlen(host) >= sizeof(buf)) {
+        return true; /* fail-closed on overlong hostname */
+    }
+    memcpy(buf, host, strlen(host) + 1);
     for (size_t i = 0; buf[i]; i++) {
         buf[i] = (char)tolower((unsigned char)buf[i]);
     }
