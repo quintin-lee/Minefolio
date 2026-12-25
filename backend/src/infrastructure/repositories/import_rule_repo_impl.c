@@ -93,6 +93,9 @@ mf_import_rule_insert(csilk_db_pool_t* pool,
     const char*   mt = match_type ? match_type : "contains";
     const char*   tt = target_type ? target_type : "expense";
     csilk_json_t* res;
+    const bool             is_pg = db_is_postgres();
+    const csilk_db_param_t active_param =
+        is_pg ? db_param_text(is_active ? "1" : "0") : db_param_i64(is_active ? 1 : 0);
     if (category_id > 0) {
         const csilk_db_param_t params[] = {db_param_i64(user_id),
                                            db_param_text(keyword),
@@ -101,13 +104,16 @@ mf_import_rule_insert(csilk_db_pool_t* pool,
                                            db_param_i64(category_id),
                                            db_param_text(tt),
                                            db_param_i64(priority),
-                                           db_param_i64(is_active ? 1 : 0),
+                                           active_param,
                                            csilk_db_params_end()};
         res = csilk_db_query_param_json_typed(
             pool,
-            "INSERT INTO import_rules (user_id, keyword, match_field, "
-            "match_type, category_id, target_type, priority, is_active) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            is_pg ? "INSERT INTO import_rules (user_id, keyword, match_field, "
+                    "match_type, category_id, target_type, priority, is_active) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS boolean)) RETURNING id"
+                  : "INSERT INTO import_rules (user_id, keyword, match_field, "
+                    "match_type, category_id, target_type, priority, is_active) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
             params);
     } else {
         /* params 为 NULL 终止数组, NULL 会被截断为参数结束而非 SQL NULL, 缺分类时内联 NULL 字面量 */
@@ -117,13 +123,16 @@ mf_import_rule_insert(csilk_db_pool_t* pool,
                                            db_param_text(mt),
                                            db_param_text(tt),
                                            db_param_i64(priority),
-                                           db_param_i64(is_active ? 1 : 0),
+                                           active_param,
                                            csilk_db_params_end()};
         res = csilk_db_query_param_json_typed(
             pool,
-            "INSERT INTO import_rules (user_id, keyword, match_field, "
-            "match_type, category_id, target_type, priority, is_active) "
-            "VALUES (?, ?, ?, ?, NULL, ?, ?, ?) RETURNING id",
+            is_pg ? "INSERT INTO import_rules (user_id, keyword, match_field, "
+                    "match_type, category_id, target_type, priority, is_active) "
+                    "VALUES (?, ?, ?, ?, NULL, ?, ?, CAST(? AS boolean)) RETURNING id"
+                  : "INSERT INTO import_rules (user_id, keyword, match_field, "
+                    "match_type, category_id, target_type, priority, is_active) "
+                    "VALUES (?, ?, ?, ?, NULL, ?, ?, ?) RETURNING id",
             params);
     }
     int64_t new_id = 0;
@@ -152,6 +161,9 @@ mf_import_rule_update(csilk_db_pool_t* pool,
     const char*   mt = match_type ? match_type : "contains";
     const char*   tt = target_type ? target_type : "expense";
     csilk_json_t* res;
+    const bool             is_pg = db_is_postgres();
+    const csilk_db_param_t active_param =
+        is_pg ? db_param_text(is_active ? "1" : "0") : db_param_i64(is_active ? 1 : 0);
     if (category_id > 0) {
         const csilk_db_param_t params[] = {db_param_text(keyword),
                                            db_param_text(mf),
@@ -159,15 +171,18 @@ mf_import_rule_update(csilk_db_pool_t* pool,
                                            db_param_i64(category_id),
                                            db_param_text(tt),
                                            db_param_i64(priority),
-                                           db_param_i64(is_active ? 1 : 0),
+                                           active_param,
                                            db_param_i64(user_id),
                                            db_param_i64(id),
                                            csilk_db_params_end()};
         res = csilk_db_query_param_json_typed(
             pool,
-            "UPDATE import_rules SET keyword = ?, match_field = ?, match_type = ?, "
-            "category_id = ?, target_type = ?, priority = ?, is_active = ? "
-            "WHERE user_id = ? AND id = ?",
+            is_pg ? "UPDATE import_rules SET keyword = ?, match_field = ?, match_type = ?, "
+                    "category_id = ?, target_type = ?, priority = ?, is_active = CAST(? AS boolean) "
+                    "WHERE user_id = ? AND id = ? RETURNING id"
+                  : "UPDATE import_rules SET keyword = ?, match_field = ?, match_type = ?, "
+                    "category_id = ?, target_type = ?, priority = ?, is_active = ? "
+                    "WHERE user_id = ? AND id = ? RETURNING id",
             params);
     } else {
         /* 同 insert: NULL 会被截断为参数结束, 缺分类时内联 NULL 字面量 */
@@ -176,15 +191,18 @@ mf_import_rule_update(csilk_db_pool_t* pool,
                                            db_param_text(mt),
                                            db_param_text(tt),
                                            db_param_i64(priority),
-                                           db_param_i64(is_active ? 1 : 0),
+                                           active_param,
                                            db_param_i64(user_id),
                                            db_param_i64(id),
                                            csilk_db_params_end()};
         res = csilk_db_query_param_json_typed(
             pool,
-            "UPDATE import_rules SET keyword = ?, match_field = ?, match_type = ?, "
-            "category_id = NULL, target_type = ?, priority = ?, is_active = ? "
-            "WHERE user_id = ? AND id = ?",
+            is_pg ? "UPDATE import_rules SET keyword = ?, match_field = ?, match_type = ?, "
+                    "category_id = NULL, target_type = ?, priority = ?, is_active = CAST(? AS boolean) "
+                    "WHERE user_id = ? AND id = ? RETURNING id"
+                  : "UPDATE import_rules SET keyword = ?, match_field = ?, match_type = ?, "
+                    "category_id = NULL, target_type = ?, priority = ?, is_active = ? "
+                    "WHERE user_id = ? AND id = ? RETURNING id",
             params);
     }
     int ok = res ? csilk_json_array_size(res) > 0 : 0;
@@ -220,6 +238,9 @@ mf_import_rule_insert_v2(csilk_db_pool_t* pool,
     snprintf(rg, sizeof(rg), "%s", (rule_group && rule_group[0]) ? rule_group : "");
 
     csilk_json_t* res;
+    const bool             is_pg = db_is_postgres();
+    const csilk_db_param_t active_param =
+        is_pg ? db_param_text(is_active ? "1" : "0") : db_param_i64(is_active ? 1 : 0);
     if (category_id > 0) {
         const csilk_db_param_t params[] = {db_param_i64(user_id),
                                            db_param_text(keyword),
@@ -228,7 +249,7 @@ mf_import_rule_insert_v2(csilk_db_pool_t* pool,
                                            db_param_i64(category_id),
                                            db_param_text(tt),
                                            db_param_i64(priority),
-                                           db_param_i64(is_active ? 1 : 0),
+                                           active_param,
                                            db_param_text(tids),
                                            db_param_i64(mark_transfer ? 1 : 0),
                                            db_param_text(amin),
@@ -237,9 +258,12 @@ mf_import_rule_insert_v2(csilk_db_pool_t* pool,
                                            csilk_db_params_end()};
         res = csilk_db_query_param_json_typed(
             pool,
-            "INSERT INTO import_rules (user_id, keyword, match_field, match_type, category_id, "
-            "target_type, priority, is_active, tag_ids, mark_transfer, amount_min, amount_max, "
-            "rule_group) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            is_pg ? "INSERT INTO import_rules (user_id, keyword, match_field, match_type, category_id, "
+                    "target_type, priority, is_active, tag_ids, mark_transfer, amount_min, amount_max, "
+                    "rule_group) VALUES (?, ?, ?, ?, ?, ?, ?, CAST(? AS boolean), ?, ?, ?, ?, ?) RETURNING id"
+                  : "INSERT INTO import_rules (user_id, keyword, match_field, match_type, category_id, "
+                    "target_type, priority, is_active, tag_ids, mark_transfer, amount_min, amount_max, "
+                    "rule_group) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
             params);
     } else {
         const csilk_db_param_t params[] = {db_param_i64(user_id),
@@ -248,7 +272,7 @@ mf_import_rule_insert_v2(csilk_db_pool_t* pool,
                                            db_param_text(mt),
                                            db_param_text(tt),
                                            db_param_i64(priority),
-                                           db_param_i64(is_active ? 1 : 0),
+                                           active_param,
                                            db_param_text(tids),
                                            db_param_i64(mark_transfer ? 1 : 0),
                                            db_param_text(amin),
@@ -257,9 +281,12 @@ mf_import_rule_insert_v2(csilk_db_pool_t* pool,
                                            csilk_db_params_end()};
         res = csilk_db_query_param_json_typed(
             pool,
-            "INSERT INTO import_rules (user_id, keyword, match_field, match_type, category_id, "
-            "target_type, priority, is_active, tag_ids, mark_transfer, amount_min, amount_max, "
-            "rule_group) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            is_pg ? "INSERT INTO import_rules (user_id, keyword, match_field, match_type, category_id, "
+                    "target_type, priority, is_active, tag_ids, mark_transfer, amount_min, amount_max, "
+                    "rule_group) VALUES (?, ?, ?, ?, NULL, ?, ?, CAST(? AS boolean), ?, ?, ?, ?, ?) RETURNING id"
+                  : "INSERT INTO import_rules (user_id, keyword, match_field, match_type, category_id, "
+                    "target_type, priority, is_active, tag_ids, mark_transfer, amount_min, amount_max, "
+                    "rule_group) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
             params);
     }
     int64_t new_id = 0;
@@ -299,6 +326,9 @@ mf_import_rule_update_v2(csilk_db_pool_t* pool,
     snprintf(rg, sizeof(rg), "%s", (rule_group && rule_group[0]) ? rule_group : "");
 
     csilk_json_t* res;
+    const bool             is_pg = db_is_postgres();
+    const csilk_db_param_t active_param =
+        is_pg ? db_param_text(is_active ? "1" : "0") : db_param_i64(is_active ? 1 : 0);
     if (category_id > 0) {
         const csilk_db_param_t params[] = {db_param_text(keyword),
                                            db_param_text(mf),
@@ -306,7 +336,7 @@ mf_import_rule_update_v2(csilk_db_pool_t* pool,
                                            db_param_i64(category_id),
                                            db_param_text(tt),
                                            db_param_i64(priority),
-                                           db_param_i64(is_active ? 1 : 0),
+                                           active_param,
                                            db_param_text(tids),
                                            db_param_i64(mark_transfer ? 1 : 0),
                                            db_param_text(amin),
@@ -317,10 +347,14 @@ mf_import_rule_update_v2(csilk_db_pool_t* pool,
                                            csilk_db_params_end()};
         res = csilk_db_query_param_json_typed(
             pool,
-            "UPDATE import_rules SET keyword = ?, match_field = ?, match_type = ?, "
-            "category_id = ?, target_type = ?, priority = ?, is_active = ?, "
-            "tag_ids = ?, mark_transfer = ?, amount_min = ?, amount_max = ?, rule_group = ? "
-            "WHERE user_id = ? AND id = ?",
+            is_pg ? "UPDATE import_rules SET keyword = ?, match_field = ?, match_type = ?, "
+                    "category_id = ?, target_type = ?, priority = ?, is_active = CAST(? AS boolean), "
+                    "tag_ids = ?, mark_transfer = ?, amount_min = ?, amount_max = ?, rule_group = ? "
+                    "WHERE user_id = ? AND id = ? RETURNING id"
+                  : "UPDATE import_rules SET keyword = ?, match_field = ?, match_type = ?, "
+                    "category_id = ?, target_type = ?, priority = ?, is_active = ?, "
+                    "tag_ids = ?, mark_transfer = ?, amount_min = ?, amount_max = ?, rule_group = ? "
+                    "WHERE user_id = ? AND id = ? RETURNING id",
             params);
     } else {
         const csilk_db_param_t params[] = {db_param_text(keyword),
@@ -328,7 +362,7 @@ mf_import_rule_update_v2(csilk_db_pool_t* pool,
                                            db_param_text(mt),
                                            db_param_text(tt),
                                            db_param_i64(priority),
-                                           db_param_i64(is_active ? 1 : 0),
+                                           active_param,
                                            db_param_text(tids),
                                            db_param_i64(mark_transfer ? 1 : 0),
                                            db_param_text(amin),
@@ -339,10 +373,14 @@ mf_import_rule_update_v2(csilk_db_pool_t* pool,
                                            csilk_db_params_end()};
         res = csilk_db_query_param_json_typed(
             pool,
-            "UPDATE import_rules SET keyword = ?, match_field = ?, match_type = ?, "
-            "category_id = NULL, target_type = ?, priority = ?, is_active = ?, "
-            "tag_ids = ?, mark_transfer = ?, amount_min = ?, amount_max = ?, rule_group = ? "
-            "WHERE user_id = ? AND id = ?",
+            is_pg ? "UPDATE import_rules SET keyword = ?, match_field = ?, match_type = ?, "
+                    "category_id = NULL, target_type = ?, priority = ?, is_active = CAST(? AS boolean), "
+                    "tag_ids = ?, mark_transfer = ?, amount_min = ?, amount_max = ?, rule_group = ? "
+                    "WHERE user_id = ? AND id = ? RETURNING id"
+                  : "UPDATE import_rules SET keyword = ?, match_field = ?, match_type = ?, "
+                    "category_id = NULL, target_type = ?, priority = ?, is_active = ?, "
+                    "tag_ids = ?, mark_transfer = ?, amount_min = ?, amount_max = ?, rule_group = ? "
+                    "WHERE user_id = ? AND id = ? RETURNING id",
             params);
     }
     int ok = res ? csilk_json_array_size(res) > 0 : 0;
@@ -357,7 +395,7 @@ mf_import_rule_delete(csilk_db_pool_t* pool, int64_t user_id, int64_t id)
 {
     csilk_json_t* res = csilk_db_query_param_json_typed(
         pool,
-        "DELETE FROM import_rules WHERE user_id = ? AND id = ?",
+        "DELETE FROM import_rules WHERE user_id = ? AND id = ? RETURNING id",
         (const csilk_db_param_t[]){db_param_i64(user_id), db_param_i64(id), csilk_db_params_end()});
     int ok = res ? csilk_json_array_size(res) > 0 : 0;
     if (res) {

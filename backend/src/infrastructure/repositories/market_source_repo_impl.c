@@ -4,6 +4,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+
+static void
+format_utc_iso_now(char out[24])
+{
+    time_t    now = time(NULL);
+    struct tm tm_utc;
+    gmtime_r(&now, &tm_utc);
+    strftime(out, 24, "%Y-%m-%dT%H:%M:%SZ", &tm_utc);
+}
 
 /* ── Market Source Preferences ── */
 
@@ -74,6 +84,9 @@ mf_market_repo_upsert_source_pref(csilk_db_pool_t* pool, const mf_market_source_
 
     const char* cfg = pref->config_json[0] ? pref->config_json : "{}";
 
+    char now_iso[24];
+    format_utc_iso_now(now_iso);
+
     csilk_json_t* res = csilk_db_query_param_json_typed(
         pool,
         "INSERT INTO market_source_prefs (user_id, source_type, driver_name, priority, enabled, "
@@ -81,17 +94,19 @@ mf_market_repo_upsert_source_pref(csilk_db_pool_t* pool, const mf_market_source_
         "ON CONFLICT(user_id, source_type, driver_name) DO UPDATE SET "
         "priority = excluded.priority, enabled = excluded.enabled, "
         "config_json = excluded.config_json, "
-        "updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
+        "updated_at = ?",
         (const csilk_db_param_t[]){db_param_i64(pref->user_id),
                                    db_param_text(pref->source_type),
                                    db_param_text(pref->driver_name),
                                    db_param_i64(pref->priority),
                                    db_param_i64(pref->enabled ? 1 : 0),
                                    db_param_text(cfg),
+                                   db_param_text(now_iso),
                                    csilk_db_params_end()});
-    if (res) {
-        csilk_json_free(res);
+    if (!res) {
+        return -1;
     }
+    csilk_json_free(res);
     return 0;
 }
 
@@ -106,9 +121,10 @@ mf_market_repo_delete_source_pref(csilk_db_pool_t* pool, int64_t user_id, int64_
         "DELETE FROM market_source_prefs WHERE id = ? AND user_id = ?",
         (const csilk_db_param_t[]){
             db_param_i64(pref_id), db_param_i64(user_id), csilk_db_params_end()});
-    if (res) {
-        csilk_json_free(res);
+    if (!res) {
+        return -1;
     }
+    csilk_json_free(res);
     return 0;
 }
 
@@ -128,6 +144,8 @@ mf_market_repo_record_health(csilk_db_pool_t* pool,
     }
 
     const char* err = (error_msg && error_msg[0]) ? error_msg : "";
+    char        now_iso[24];
+    format_utc_iso_now(now_iso);
 
     csilk_json_t* res = csilk_db_query_param_json_typed(
         pool,
@@ -141,17 +159,19 @@ mf_market_repo_record_health(csilk_db_pool_t* pool,
         "NULLIF(total_calls + excluded.total_calls, 0) ELSE avg_latency_ms END, "
         "last_error = CASE WHEN excluded.last_error != '' THEN excluded.last_error "
         "ELSE last_error END, "
-        "updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')",
+        "updated_at = ?",
         (const csilk_db_param_t[]){db_param_text(driver_name),
                                    db_param_text(stat_date),
                                    db_param_i64(total_delta),
                                    db_param_i64(success_delta),
                                    db_param_i64(latency_ms),
                                    db_param_text(err),
+                                   db_param_text(now_iso),
                                    csilk_db_params_end()});
-    if (res) {
-        csilk_json_free(res);
+    if (!res) {
+        return -1;
     }
+    csilk_json_free(res);
     return 0;
 }
 

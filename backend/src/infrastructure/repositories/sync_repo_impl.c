@@ -314,6 +314,7 @@ redact_sync_remote_payload(csilk_json_t* payload, int mask_balance, int mask_acc
             "net_value",
             "unit_cost",
             "unit_price",
+            "price_per_unit",
             "amount",
             "fee",
             "total_amount",
