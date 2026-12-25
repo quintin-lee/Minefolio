@@ -392,7 +392,13 @@ export class SyncEngine {
     oldId: number,
     newId: number,
   ): void {
-    run(`UPDATE ${tableName} SET id = ? WHERE id = ?`, [newId, oldId])
+    const existing = rowsFrom(query(`SELECT 1 FROM ${tableName} WHERE id = ? LIMIT 1`, [newId]))
+    if (existing.length > 0) {
+      // Idempotent retry returned an ID already materialized by pullRemote; drop temp row
+      run(`DELETE FROM ${tableName} WHERE id = ?`, [oldId])
+    } else {
+      run(`UPDATE ${tableName} SET id = ? WHERE id = ?`, [newId, oldId])
+    }
     run(
       'UPDATE sync_queue SET record_id = ?, base_version = NULL WHERE table_name = ? AND record_id = ? AND id > ?',
       [newId, tableName, oldId, queueId],

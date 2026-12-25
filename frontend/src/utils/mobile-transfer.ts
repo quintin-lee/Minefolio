@@ -1,5 +1,3 @@
-import { transfersApi } from '@/api/transfers'
-import { isNetworkError } from '@/utils/http'
 import { offlineApi } from '@/utils/offline-http'
 import type { Asset } from '@/types'
 
@@ -32,15 +30,11 @@ export interface MobileTransferInput {
   ledger_id?: number
 }
 
-function isAuthError(err: unknown): boolean {
-  return (err as { response?: { data?: { code?: unknown } } } | null)?.response?.data?.code === 1001
-}
-
 /**
  * 统一提交移动端账户间转账：
- * - 在线走 `POST /api/transfers` 创建配对流水（transfer_out + transfer_in）与 transfers 记录；
- * - 明确离线或网络传输故障时降级到 `offlineApi.post('/transfers', ...)`（与在线一致的 transfers 契约），联网后由 SyncEngine 推送同一端点，服务端仍创建配对流水；
- * - 鉴权错误与服务端 4xx/5xx 业务校验错误直接抛出，不静默吞错。
+ * - 统一经由 `offlineApi.post('/transfers', ...)` 提交，确保从首次在线请求到断网重试
+ *   以及后续 SyncEngine.pushLocal() 推送全程复用同一个持久化 `Idempotency-Key`；
+ * - 鉴权错误与服务端 4xx/5xx 业务校验错误由 `offlineApi` 直接抛出，不静默吞错。
  */
 export async function submitMobileTransfer(
   input: MobileTransferInput,
@@ -59,26 +53,6 @@ export async function submitMobileTransfer(
     ...(input.ledger_id ? { ledger_id: input.ledger_id } : {}),
   }
 
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    const res = await offlineApi.post('/transfers', offlinePayload)
-    return { offline: Boolean(res?.offline ?? true) }
-  }
-
-  try {
-    await transfersApi.create({
-      from_asset_id: input.from_asset_id,
-      to_asset_id: input.to_asset_id,
-      amount: input.amount,
-      currency,
-      transfer_date: transferDate,
-      note,
-    })
-    return { offline: false }
-  } catch (err: unknown) {
-    if (isAuthError(err)) throw err
-    const isExplicitOffline = typeof navigator !== 'undefined' && navigator.onLine === false
-    if (!isNetworkError(err) && !isExplicitOffline) throw err
-    const res = await offlineApi.post('/transfers', offlinePayload)
-    return { offline: Boolean(res?.offline) }
-  }
+  const res = await offlineApi.post('/transfers', offlinePayload)
+  return { offline: Boolean(res?.offline) }
 }

@@ -16,6 +16,9 @@ const STORAGE_KEY = 'minefolio_local_db'
 const LOCKED_BACKUP_KEY = 'minefolio_local_db_locked_backup'
 let db: Database | null = null
 let sqlJs: SqlJsStatic | null = null
+let sqlJsPromise: Promise<SqlJsStatic> | null = null
+let initPromise: Promise<Database> | null = null
+let initEpoch = 0
 let persistCoalesceSeq = 0
 let pendingCoalescePromise: Promise<void> | null = null
 
@@ -69,9 +72,18 @@ function base64ToBytes(b64: string): Uint8Array {
 
 async function ensureSqlJs(): Promise<SqlJsStatic> {
   if (sqlJs) return sqlJs
-  // 直接用内嵌的 wasm 二进制（经 manualChunks 拆入 vendor-sql），浏览器/Capacitor/测试均无网络请求
-  sqlJs = await initSqlJs({ wasmBinary: base64ToBytes(SQL_WASM_BASE64) })
-  return sqlJs
+  if (!sqlJsPromise) {
+    // 直接用内嵌的 wasm 二进制（经 manualChunks 拆入 vendor-sql），浏览器/Capacitor/测试均无网络请求
+    sqlJsPromise = initSqlJs({ wasmBinary: base64ToBytes(SQL_WASM_BASE64) })
+      .then((instance) => {
+        sqlJs = instance
+        return instance
+      })
+      .finally(() => {
+        sqlJsPromise = null
+      })
+  }
+  return sqlJsPromise
 }
 
 export function nowIso(): string {
@@ -79,82 +91,102 @@ export function nowIso(): string {
 }
 
 export async function initLocalDb(): Promise<Database> {
-  await flushPersist()
   if (db) return db
-  const SQL = await ensureSqlJs()
-  let migratedFromLegacy = false
+  if (initPromise) return initPromise
 
-  if (isIdbAvailable()) {
-    const idbSnap = await idbGetSnapshot('primary')
-    if (isEncryptedBinarySnapshot(idbSnap)) {
-      try {
-        const bytes = await decryptBinaryPayload(idbSnap)
-        db = new SQL.Database(bytes)
-        localDbStatus.decryptFailed = false
-        localDbStatus.lastError = null
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        console.error(
-          '[localDb] Failed to restore database from IndexedDB, backing up locked snapshot before initializing fresh:',
-          err,
-        )
-        localDbStatus.decryptFailed = true
-        localDbStatus.lastError = msg
+  const myEpoch = initEpoch
+  const task = (async (): Promise<Database> => {
+    await flushPersist()
+    if (db && myEpoch === initEpoch) return db
+    const SQL = await ensureSqlJs()
+    let migratedFromLegacy = false
+    let nextDb: Database | null = null
+
+    if (isIdbAvailable()) {
+      const idbSnap = await idbGetSnapshot('primary')
+      if (isEncryptedBinarySnapshot(idbSnap)) {
         try {
-          const existingBackup = await idbGetSnapshot('locked_backup')
-          if (!existingBackup) {
-            await idbPutSnapshot('locked_backup', idbSnap)
-          }
-          localDbStatus.hasLockedBackup = true
-        } catch {
-          // ignore backup write errors
-        }
-        db = new SQL.Database()
-      }
-    }
-  }
-
-  if (!db) {
-    const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null
-    if (saved) {
-      try {
-        const bytes = await decryptPayload(saved)
-        db = new SQL.Database(bytes)
-        localDbStatus.decryptFailed = false
-        localDbStatus.lastError = null
-        migratedFromLegacy = isIdbAvailable()
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        console.error(
-          '[localDb] Failed to restore database from localStorage, backing up locked payload before initializing fresh:',
-          err,
-        )
-        localDbStatus.decryptFailed = true
-        localDbStatus.lastError = msg
-        if (typeof localStorage !== 'undefined') {
+          const bytes = await decryptBinaryPayload(idbSnap)
+          nextDb = new SQL.Database(bytes)
+          localDbStatus.decryptFailed = false
+          localDbStatus.lastError = null
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err)
+          console.error(
+            '[localDb] Failed to restore database from IndexedDB, backing up locked snapshot before initializing fresh:',
+            err,
+          )
+          localDbStatus.decryptFailed = true
+          localDbStatus.lastError = msg
           try {
-            if (!localStorage.getItem(LOCKED_BACKUP_KEY)) {
-              localStorage.setItem(LOCKED_BACKUP_KEY, saved)
+            const existingBackup = await idbGetSnapshot('locked_backup')
+            if (!existingBackup) {
+              await idbPutSnapshot('locked_backup', idbSnap)
             }
             localDbStatus.hasLockedBackup = true
           } catch {
-            // 忽略备份写入配额不足
+            // ignore backup write errors
           }
+          nextDb = new SQL.Database()
         }
-        db = new SQL.Database()
       }
-    } else {
-      db = new SQL.Database()
     }
-  }
 
-  // 幂等迁移：新建表 + 旧库补列（CREATE/ALTER 均带 IF NOT EXISTS 语义）
-  db.run(LOCAL_SCHEMA)
-  migrateColumns(db)
-  if (migratedFromLegacy) {
-    persist()
-  }
-  return db
+    if (!nextDb) {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_KEY) : null
+      if (saved) {
+        try {
+          const bytes = await decryptPayload(saved)
+          nextDb = new SQL.Database(bytes)
+          localDbStatus.decryptFailed = false
+          localDbStatus.lastError = null
+          migratedFromLegacy = isIdbAvailable()
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err)
+          console.error(
+            '[localDb] Failed to restore database from localStorage, backing up locked payload before initializing fresh:',
+            err,
+          )
+          localDbStatus.decryptFailed = true
+          localDbStatus.lastError = msg
+          if (typeof localStorage !== 'undefined') {
+            try {
+              if (!localStorage.getItem(LOCKED_BACKUP_KEY)) {
+                localStorage.setItem(LOCKED_BACKUP_KEY, saved)
+              }
+              localDbStatus.hasLockedBackup = true
+            } catch {
+              // 忽略备份写入配额不足
+            }
+          }
+          nextDb = new SQL.Database()
+        }
+      } else {
+        nextDb = new SQL.Database()
+      }
+    }
+
+    if (myEpoch !== initEpoch) {
+      nextDb.close()
+      return initLocalDb()
+    }
+
+    // 幂等迁移：新建表 + 旧库补列（CREATE/ALTER 均带 IF NOT EXISTS 语义）
+    nextDb.run(LOCAL_SCHEMA)
+    migrateColumns(nextDb)
+    db = nextDb
+    if (migratedFromLegacy) {
+      persist()
+    }
+    return db
+  })()
+
+  initPromise = task.finally(() => {
+    if (initPromise === task) {
+      initPromise = null
+    }
+  })
+  return initPromise
 }
 
 /**
@@ -299,6 +331,8 @@ export async function persistAsync(): Promise<void> {
 }
 
 export function resetLocalDb(): void {
+  initEpoch += 1
+  initPromise = null
   globalThis.__minefolio_persist_epoch__ = getPersistEpoch() + 1
   pendingCoalescePromise = null
   persistCoalesceSeq += 1

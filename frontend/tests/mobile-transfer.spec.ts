@@ -236,7 +236,8 @@ afterEach(() => {
 })
 
 describe('submitMobileTransfer', () => {
-  it('calls transfersApi.create online with normalized date', async () => {
+  it('routes online transfer through offlineApi.post(/transfers) with normalized date for persistent idempotency', async () => {
+    mockOfflinePost.mockResolvedValueOnce({ offline: false, id: 99 })
     const res = await submitMobileTransfer({
       from_asset_id: 1,
       to_asset_id: 2,
@@ -248,18 +249,19 @@ describe('submitMobileTransfer', () => {
     })
 
     expect(res).toEqual({ offline: false })
-    expect(mockTransfersCreate).toHaveBeenCalledWith({
+    expect(mockTransfersCreate).not.toHaveBeenCalled()
+    expect(mockOfflinePost).toHaveBeenCalledWith('/transfers', {
       from_asset_id: 1,
       to_asset_id: 2,
       amount: 250,
       currency: 'CNY',
       transfer_date: '2026-12-21 12:00:00',
       note: '还信用卡',
+      ledger_id: 1,
     })
-    expect(mockOfflinePost).not.toHaveBeenCalled()
   })
 
-  it('falls back to offlineApi.post(/transfers) when navigator.onLine is false', async () => {
+  it('delegates to offlineApi.post(/transfers) when navigator.onLine is false', async () => {
     setOnline(false)
     const res = await submitMobileTransfer({
       from_asset_id: 1,
@@ -285,12 +287,8 @@ describe('submitMobileTransfer', () => {
     expect(mockOfflinePost.mock.calls[0][1]).not.toHaveProperty('direction')
   })
 
-  it('falls back to offlineApi.post on network error', async () => {
-    mockTransfersCreate.mockRejectedValueOnce({
-      isAxiosError: true,
-      code: 'ERR_NETWORK',
-      message: 'Network Error',
-    })
+  it('returns offline:true when offlineApi falls back to queue on network error', async () => {
+    mockOfflinePost.mockResolvedValueOnce({ offline: true, id: -102 })
 
     const res = await submitMobileTransfer({
       from_asset_id: 1,
@@ -303,11 +301,11 @@ describe('submitMobileTransfer', () => {
     expect(mockOfflinePost).toHaveBeenCalledTimes(1)
   })
 
-  it('rethrows server 4xx/1002 validation error without offline fallback', async () => {
+  it('rethrows server 4xx/1002 validation error from offlineApi', async () => {
     const serverErr = {
       response: { status: 400, data: { code: 1002, message: '不支持投资资产划转' } },
     }
-    mockTransfersCreate.mockRejectedValueOnce(serverErr)
+    mockOfflinePost.mockRejectedValueOnce(serverErr)
 
     await expect(
       submitMobileTransfer({
@@ -317,7 +315,7 @@ describe('submitMobileTransfer', () => {
         transfer_date: '2026-12-21 10:00:00',
       }),
     ).rejects.toBe(serverErr)
-    expect(mockOfflinePost).not.toHaveBeenCalled()
+    expect(mockOfflinePost).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -398,17 +396,19 @@ describe('ExpenseQuickSheet transfer mode', () => {
     vm.form.note = ''
     await vm.save()
 
-    expect(mockTransfersCreate).toHaveBeenCalledWith({
+    expect(mockOfflinePost).toHaveBeenCalledWith('/transfers', {
       from_asset_id: 1,
       to_asset_id: 2,
       amount: 300,
       currency: 'CNY',
       transfer_date: '2026-12-21 12:00:00',
       note: '账户间转账',
+      ledger_id: 1,
     })
+    expect(mockTransfersCreate).not.toHaveBeenCalled()
     expect(wrapper.emitted('saved')).toBeTruthy()
 
-    mockTransfersCreate.mockClear()
+    mockOfflinePost.mockClear()
     setOnline(false)
     await wrapper.setProps({ modelValue: true })
     await flushPromises()
@@ -488,7 +488,7 @@ describe('TransactionSheet transfer handling', () => {
 
     vm.form.linked_asset_id = 2
     await vm.save()
-    expect(mockTransfersCreate).toHaveBeenCalledWith({
+    expect(mockOfflinePost).toHaveBeenCalledWith('/transfers', {
       from_asset_id: 1,
       to_asset_id: 2,
       amount: 500,
@@ -496,8 +496,9 @@ describe('TransactionSheet transfer handling', () => {
       transfer_date: '2026-12-21 11:00:00',
       note: '账户间转账',
     })
+    expect(mockTransfersCreate).not.toHaveBeenCalled()
 
-    mockTransfersCreate.mockClear()
+    mockOfflinePost.mockClear()
     setOnline(false)
     await wrapper.setProps({ modelValue: true })
     await flushPromises()
