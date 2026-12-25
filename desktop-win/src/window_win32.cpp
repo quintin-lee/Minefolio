@@ -1,15 +1,7 @@
 #include "window_win32.h"
+#include "window_win32_internal.h"
 
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-
-#include <windows.h>
-#include <objbase.h>
-#include <unknwn.h>
-#include <shellapi.h>
 #include <cwchar>
-#include <WebView2.h>
 
 #include "resource.h"
 #include "setup_page.h"
@@ -35,6 +27,8 @@ constexpr UINT kCmdTrayShowHide = 40001;
 constexpr UINT kCmdTraySetup = 40002;
 constexpr UINT kCmdTrayOpenBrowser = 40003;
 constexpr UINT kCmdTrayQuit = 40004;
+
+} // namespace
 
 std::wstring
 utf8_to_wide(const std::string& s)
@@ -108,71 +102,7 @@ write_smoke_marker(const std::string& status, const std::string& detail)
     std::fclose(fp);
 }
 
-template <typename Interface, typename Fn, typename... Args>
-class ComHandler final : public Interface {
-public:
-    explicit ComHandler(Fn fn) : ref_count_(1), fn_(std::move(fn)) {}
-
-    ULONG STDMETHODCALLTYPE AddRef() override
-    {
-        return static_cast<ULONG>(InterlockedIncrement(&ref_count_));
-    }
-
-    ULONG STDMETHODCALLTYPE Release() override
-    {
-        ULONG rc = static_cast<ULONG>(InterlockedDecrement(&ref_count_));
-        if (rc == 0) {
-            delete this;
-        }
-        return rc;
-    }
-
-    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override
-    {
-        if (!ppv) {
-            return E_POINTER;
-        }
-        if (IsEqualIID(riid, IID_IUnknown) || IsEqualIID(riid, __uuidof(Interface))) {
-            *ppv = static_cast<Interface*>(this);
-            AddRef();
-            return S_OK;
-        }
-        *ppv = nullptr;
-        return E_NOINTERFACE;
-    }
-
-    HRESULT STDMETHODCALLTYPE Invoke(Args... args) override
-    {
-        return fn_(args...);
-    }
-
-private:
-    ~ComHandler() = default;
-    LONG ref_count_;
-    Fn   fn_;
-};
-
-template <typename Interface, typename... Args, typename Fn>
-Interface*
-make_handler(Fn fn)
-{
-    return new ComHandler<Interface, Fn, Args...>(std::move(fn));
-}
-
-struct AppState {
-    HWND                       hwnd = nullptr;
-    ICoreWebView2Controller*   controller = nullptr;
-    ICoreWebView2*             webview = nullptr;
-    DesktopConfig*             cfg = nullptr;
-    std::string                config_path;
-    std::string                webview2_data_dir;
-    bool                       force_setup = false;
-    bool                       is_internal_page = false;
-    bool                       tray_added = false;
-    bool                       quitting = false;
-    bool                       destroyed = false;
-    int                        exit_code = 0;
-};
+namespace {
 
 void
 resize_webview(AppState* st)
@@ -185,14 +115,18 @@ resize_webview(AppState* st)
     st->controller->put_Bounds(bounds);
 }
 
+} // namespace
+
 void
 navigate_to_setup(AppState* st, const std::string& notice)
 {
     if (!st || !st->webview) {
         return;
     }
+    st->ipc_nonce = generate_ipc_nonce();
     st->is_internal_page = true;
-    const std::wstring html = utf8_to_wide(render_setup_html(st->cfg->server_url, notice));
+    const std::wstring html =
+        utf8_to_wide(render_setup_html_with_nonce(st->cfg->server_url, notice, st->ipc_nonce));
     st->webview->NavigateToString(html.c_str());
 }
 
@@ -220,6 +154,8 @@ open_external_browser(HWND hwnd, const std::string& uri)
     const std::wstring wuri = utf8_to_wide(uri);
     ShellExecuteW(hwnd, L"open", wuri.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 }
+
+namespace {
 
 void
 add_tray_icon(AppState* st)
@@ -295,9 +231,11 @@ show_tray_menu(AppState* st)
 void
 save_window_geometry(AppState* st)
 {
-    if (!st || !st->hwnd || !st->cfg || st->config_path.empty()) {
+    if (!st || !st->hwnd || !st->cfg || st->config_path.empty() || st->exit_code != 0) {
         return;
     }
+    DesktopConfig disk_cfg;
+    load_config(st->config_path, disk_cfg);
     if (!IsIconic(st->hwnd) && !IsZoomed(st->hwnd)) {
         RECT r{};
         if (GetWindowRect(st->hwnd, &r)) {
@@ -306,188 +244,12 @@ save_window_geometry(AppState* st)
             if (w >= 800 && h >= 600) {
                 st->cfg->window_width = w;
                 st->cfg->window_height = h;
+                disk_cfg.window_width = w;
+                disk_cfg.window_height = h;
             }
         }
     }
-    save_config(st->config_path, *st->cfg);
-}
-
-void
-attach_webview_handlers(AppState* st)
-{
-    ICoreWebView2Settings* settings = nullptr;
-    if (SUCCEEDED(st->webview->get_Settings(&settings)) && settings) {
-        settings->put_AreDefaultContextMenusEnabled(TRUE);
-        settings->put_AreDevToolsEnabled(st->cfg->devtools ? TRUE : FALSE);
-        settings->put_IsStatusBarEnabled(FALSE);
-        settings->Release();
-    }
-
-    EventRegistrationToken tok{};
-    auto* msg_handler = make_handler<
-        ICoreWebView2WebMessageReceivedEventHandler,
-        ICoreWebView2*,
-        ICoreWebView2WebMessageReceivedEventArgs*>(
-        [st](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* args) -> HRESULT {
-            if (!st->is_internal_page || !args) {
-                return S_OK;
-            }
-            LPWSTR raw_w = nullptr;
-            if (FAILED(args->TryGetWebMessageAsString(&raw_w)) || !raw_w) {
-                return S_OK;
-            }
-            std::string msg = wide_to_utf8(raw_w);
-            CoTaskMemFree(raw_w);
-
-            if (msg == "retry") {
-                navigate_to_server(st);
-            } else if (msg == "open_setup") {
-                navigate_to_setup(st, {});
-            } else if (msg.rfind("save_server:", 0) == 0) {
-                std::string normalized, err;
-                if (normalize_server_url(msg.substr(12), normalized, err)) {
-                    st->cfg->server_url = normalized;
-                    if (!st->config_path.empty()) {
-                        save_config(st->config_path, *st->cfg);
-                    }
-                    navigate_to_server(st);
-                } else {
-                    navigate_to_setup(st, err);
-                }
-            }
-            return S_OK;
-        });
-    st->webview->add_WebMessageReceived(msg_handler, &tok);
-    msg_handler->Release();
-
-    auto* nav_start_handler = make_handler<
-        ICoreWebView2NavigationStartingEventHandler,
-        ICoreWebView2*,
-        ICoreWebView2NavigationStartingEventArgs*>(
-        [st](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* args) -> HRESULT {
-            if (st->is_internal_page || !args || st->cfg->server_url.empty()) {
-                return S_OK;
-            }
-            LPWSTR uri_w = nullptr;
-            if (SUCCEEDED(args->get_Uri(&uri_w)) && uri_w) {
-                const std::string uri = wide_to_utf8(uri_w);
-                CoTaskMemFree(uri_w);
-                if (uri == "about:blank" || is_same_origin(st->cfg->server_url, uri)) {
-                    return S_OK;
-                }
-                args->put_Cancel(TRUE);
-                if (is_http_or_https_url(uri)) {
-                    open_external_browser(st->hwnd, uri);
-                }
-            }
-            return S_OK;
-        });
-    st->webview->add_NavigationStarting(nav_start_handler, &tok);
-    nav_start_handler->Release();
-
-    auto* nav_handler = make_handler<
-        ICoreWebView2NavigationCompletedEventHandler,
-        ICoreWebView2*,
-        ICoreWebView2NavigationCompletedEventArgs*>(
-        [st](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* args) -> HRESULT {
-            if (st->is_internal_page || !args) {
-                return S_OK;
-            }
-            BOOL ok = FALSE;
-            args->get_IsSuccess(&ok);
-            if (ok) {
-                std::string uri = st->cfg->server_url;
-                LPWSTR      uri_w = nullptr;
-                if (SUCCEEDED(st->webview->get_Source(&uri_w)) && uri_w) {
-                    const std::string src = wide_to_utf8(uri_w);
-                    CoTaskMemFree(uri_w);
-                    if (!src.empty()) {
-                        uri = src;
-                    }
-                }
-                write_smoke_marker("OK", uri);
-                std::fprintf(stderr, "[minefolio-desktop] navigation-completed: %s\n", uri.c_str());
-                std::fflush(stderr);
-            } else {
-                COREWEBVIEW2_WEB_ERROR_STATUS status = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
-                args->get_WebErrorStatus(&status);
-                if (status != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED) {
-                    st->is_internal_page = true;
-                    std::string reason =
-                        "WebView2 navigation error (" + std::to_string(static_cast<int>(status)) + ")";
-                    write_smoke_marker("FAILED", reason);
-                    const std::wstring html =
-                        utf8_to_wide(render_offline_html(st->cfg->server_url, reason));
-                    st->webview->NavigateToString(html.c_str());
-                }
-            }
-            return S_OK;
-        });
-    st->webview->add_NavigationCompleted(nav_handler, &tok);
-    nav_handler->Release();
-
-    auto* new_win_handler = make_handler<
-        ICoreWebView2NewWindowRequestedEventHandler,
-        ICoreWebView2*,
-        ICoreWebView2NewWindowRequestedEventArgs*>(
-        [st](ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs* args) -> HRESULT {
-            if (!args) {
-                return S_OK;
-            }
-            LPWSTR uri_w = nullptr;
-            if (SUCCEEDED(args->get_Uri(&uri_w)) && uri_w) {
-                const std::string uri = wide_to_utf8(uri_w);
-                CoTaskMemFree(uri_w);
-                args->put_Handled(TRUE);
-                if (!st->cfg->server_url.empty() && is_same_origin(st->cfg->server_url, uri)) {
-                    st->is_internal_page = false;
-                    const std::wstring w = utf8_to_wide(uri);
-                    st->webview->Navigate(w.c_str());
-                } else {
-                    open_external_browser(st->hwnd, uri);
-                }
-            }
-            return S_OK;
-        });
-    st->webview->add_NewWindowRequested(new_win_handler, &tok);
-    new_win_handler->Release();
-
-    auto* accel_handler = make_handler<
-        ICoreWebView2AcceleratorKeyPressedEventHandler,
-        ICoreWebView2Controller*,
-        ICoreWebView2AcceleratorKeyPressedEventArgs*>(
-        [st](ICoreWebView2Controller*, ICoreWebView2AcceleratorKeyPressedEventArgs* args) -> HRESULT {
-            if (!args) {
-                return S_OK;
-            }
-            COREWEBVIEW2_KEY_EVENT_KIND kind = COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN;
-            UINT                        vk = 0;
-            args->get_KeyEventKind(&kind);
-            args->get_VirtualKey(&vk);
-            if (kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN &&
-                kind != COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN) {
-                return S_OK;
-            }
-            bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
-            bool shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
-            if (vk == VK_F5) {
-                args->put_Handled(TRUE);
-                if (st->is_internal_page) {
-                    navigate_to_server(st);
-                } else {
-                    st->webview->Reload();
-                }
-            } else if (vk == VK_F12 && st->cfg->devtools) {
-                args->put_Handled(TRUE);
-                st->webview->OpenDevToolsWindow();
-            } else if (ctrl && shift && vk == 'S') {
-                args->put_Handled(TRUE);
-                navigate_to_setup(st, {});
-            }
-            return S_OK;
-        });
-    st->controller->add_AcceleratorKeyPressed(accel_handler, &tok);
-    accel_handler->Release();
+    save_config(st->config_path, disk_cfg);
 }
 
 void
@@ -563,7 +325,7 @@ init_webview2(std::shared_ptr<AppState> st)
                     }
 
                     resize_webview(st.get());
-                    attach_webview_handlers(st.get());
+                    attach_webview_handlers(st);
 
                     if (st->force_setup || st->cfg->server_url.empty()) {
                         navigate_to_setup(st.get(), {});
@@ -686,7 +448,27 @@ wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
         save_window_geometry(st);
         remove_tray_icon(st);
         st->hwnd = nullptr;
+        if (st->controller && st->has_accel_tok) {
+            st->controller->remove_AcceleratorKeyPressed(st->tok_accel);
+            st->has_accel_tok = false;
+        }
         if (st->webview) {
+            if (st->has_msg_tok) {
+                st->webview->remove_WebMessageReceived(st->tok_msg);
+                st->has_msg_tok = false;
+            }
+            if (st->has_nav_start_tok) {
+                st->webview->remove_NavigationStarting(st->tok_nav_start);
+                st->has_nav_start_tok = false;
+            }
+            if (st->has_nav_done_tok) {
+                st->webview->remove_NavigationCompleted(st->tok_nav_done);
+                st->has_nav_done_tok = false;
+            }
+            if (st->has_new_win_tok) {
+                st->webview->remove_NewWindowRequested(st->tok_new_win);
+                st->has_new_win_tok = false;
+            }
             st->webview->Release();
             st->webview = nullptr;
         }

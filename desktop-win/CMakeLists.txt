@@ -44,6 +44,7 @@ if(WIN32)
     add_executable(minefolio-desktop WIN32
         src/main.cpp
         src/window_win32.cpp
+        src/window_win32_handlers.cpp
         src/config.cpp
         src/setup_page.cpp
         resources/app.rc

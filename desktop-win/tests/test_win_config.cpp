@@ -135,7 +135,11 @@ test_setup_and_offline_html()
     std::string setup = mf_win::render_setup_html("http://127.0.0.1:8080", "Check <alert>");
     assert(setup.find("http://127.0.0.1:8080") != std::string::npos);
     assert(setup.find("Check &lt;alert&gt;") != std::string::npos);
-    assert(setup.find("postMessage('save_server:' + v)") != std::string::npos);
+    assert(setup.find("postMessage(p + 'save_server:' + v)") != std::string::npos);
+
+    std::string setup_nonced = mf_win::render_setup_html_with_nonce(
+        "http://127.0.0.1:8080", "", "deadbeef01234567");
+    assert(setup_nonced.find("const IPC_NONCE = 'deadbeef01234567';") != std::string::npos);
 
     std::string offline =
         mf_win::render_offline_html("https://bad.local\"x", "ERR_CONNECTION_REFUSED");

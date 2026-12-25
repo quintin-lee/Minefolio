@@ -15,6 +15,7 @@ target_compile_definitions(minefolio_desktop_env PUBLIC _GNU_SOURCE)
 target_compile_options(minefolio_desktop_env PRIVATE
     -Wall -Wextra -Wno-unused-parameter
     -fstack-protector-strong -Wformat -Wformat-security
+    $<$<AND:$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>,$<CONFIG:MinSizeRel>>,$<NOT:$<BOOL:${MINEFOLIO_COVERAGE}>>>:-D_FORTIFY_SOURCE=2>
 )
 target_link_libraries(minefolio_desktop_env PUBLIC OpenSSL::Crypto)
 
@@ -40,7 +41,7 @@ endif()
 target_compile_options(minefolio-desktop PRIVATE
     -Wall -Wextra -Wno-unused-parameter
     -fstack-protector-strong -Wformat -Wformat-security
-    $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=2>
+    $<$<AND:$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>,$<CONFIG:MinSizeRel>>,$<NOT:$<BOOL:${MINEFOLIO_COVERAGE}>>>:-D_FORTIFY_SOURCE=2>
 )
 if(UNIX AND NOT APPLE)
     target_link_options(minefolio-desktop PRIVATE -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack)

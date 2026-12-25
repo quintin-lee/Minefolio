@@ -87,12 +87,24 @@ mf_desktop_render_setup_html(mf_desktop_mode_t current_mode,
                              const char*       current_url,
                              const char*       notice)
 {
+    return mf_desktop_render_setup_html_with_nonce(current_mode, current_url, notice, NULL);
+}
+
+char*
+mf_desktop_render_setup_html_with_nonce(mf_desktop_mode_t current_mode,
+                                        const char*       current_url,
+                                        const char*       notice,
+                                        const char*       ipc_nonce)
+{
     const char* initial_url =
         (current_url && current_url[0]) ? current_url : "http://127.0.0.1:8080";
     char* escaped_url = mf_desktop_html_escape(initial_url);
     char* escaped_notice = (notice && notice[0]) ? mf_desktop_html_escape(notice) : NULL;
-    if (!escaped_url) {
+    char* escaped_nonce = mf_desktop_html_escape((ipc_nonce && ipc_nonce[0]) ? ipc_nonce : "");
+    if (!escaped_url || !escaped_nonce) {
+        free(escaped_url);
         free(escaped_notice);
+        free(escaped_nonce);
         return NULL;
     }
 
@@ -207,9 +219,11 @@ mf_desktop_render_setup_html(mf_desktop_mode_t current_mode,
         "<script>\n"
         "  const input = document.getElementById('url');\n"
         "  const statusEl = document.getElementById('status');\n"
+        "  const IPC_NONCE = '%s';\n"
         "  function postHost(msg) {\n"
         "    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.minefolioDesktop) {\n"
-        "      window.webkit.messageHandlers.minefolioDesktop.postMessage(msg);\n"
+        "      const p = IPC_NONCE ? (IPC_NONCE + ':') : '';\n"
+        "      window.webkit.messageHandlers.minefolioDesktop.postMessage(p + msg);\n"
         "    }\n"
         "  }\n"
         "  function useLocal() {\n"
@@ -261,10 +275,12 @@ mf_desktop_render_setup_html(mf_desktop_mode_t current_mode,
         "</html>\n",
         mode_badge,
         notice_html ? notice_html : "",
-        escaped_url);
+        escaped_url,
+        escaped_nonce);
 
     free(notice_html);
     free(escaped_url);
+    free(escaped_nonce);
     return html;
 }
 
@@ -273,12 +289,23 @@ mf_desktop_render_offline_html(const char*       failed_url,
                                const char*       reason,
                                mf_desktop_mode_t mode)
 {
+    return mf_desktop_render_offline_html_with_nonce(failed_url, reason, mode, NULL);
+}
+
+char*
+mf_desktop_render_offline_html_with_nonce(const char*       failed_url,
+                                          const char*       reason,
+                                          mf_desktop_mode_t mode,
+                                          const char*       ipc_nonce)
+{
     char* escaped_url = mf_desktop_html_escape(failed_url ? failed_url : "");
     char* escaped_reason = mf_desktop_html_escape(
         (reason && reason[0]) ? reason : "Connection failed");
-    if (!escaped_url || !escaped_reason) {
+    char* escaped_nonce = mf_desktop_html_escape((ipc_nonce && ipc_nonce[0]) ? ipc_nonce : "");
+    if (!escaped_url || !escaped_reason || !escaped_nonce) {
         free(escaped_url);
         free(escaped_reason);
+        free(escaped_nonce);
         return NULL;
     }
 
@@ -325,9 +352,11 @@ mf_desktop_render_offline_html(const char*       failed_url,
         "    </div>\n"
         "  </div>\n"
         "<script>\n"
+        "  const IPC_NONCE = '%s';\n"
         "  function sendMsg(msg) {\n"
         "    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.minefolioDesktop) {\n"
-        "      window.webkit.messageHandlers.minefolioDesktop.postMessage(msg);\n"
+        "      const p = IPC_NONCE ? (IPC_NONCE + ':') : '';\n"
+        "      window.webkit.messageHandlers.minefolioDesktop.postMessage(p + msg);\n"
         "    }\n"
         "  }\n"
         "</script>\n"
@@ -335,9 +364,11 @@ mf_desktop_render_offline_html(const char*       failed_url,
         "</html>\n",
         title,
         escaped_url,
-        escaped_reason);
+        escaped_reason,
+        escaped_nonce);
 
     free(escaped_url);
     free(escaped_reason);
+    free(escaped_nonce);
     return html;
 }

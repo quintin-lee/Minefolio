@@ -180,7 +180,7 @@ mf_desktop_ensure_jwt_secret(const char* secret_file, char* out_buf, size_t out_
     secret_hex[64] = '\n';
     secret_hex[65] = '\0';
 
-    int fd = open(secret_file, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    int fd = open(secret_file, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0) {
         return -1;
     }
@@ -345,7 +345,8 @@ resolve_xdg_app_dir(const char* env_name,
             return;
         }
     }
-    snprintf(out, out_cap, "/tmp/minefolio");
+    snprintf(out, out_cap, "/tmp/minefolio-%lu", (unsigned long)geteuid());
+    (void)mf_desktop_mkdir_p(out, 0700);
 }
 
 static void
@@ -567,7 +568,7 @@ mf_desktop_prepare_runtime(const mf_desktop_paths_t* paths, int port, char* err_
 
     char origin[128];
     snprintf(origin, sizeof(origin), "http://127.0.0.1:%d", port);
-    (void)setenv("MINEFOLIO_CORS_ORIGIN", origin, 0);
+    (void)setenv("MINEFOLIO_CORS_ORIGIN", origin, 1);
 
     char sql_link[PATH_MAX];
     if (!join_path(sql_link, sizeof(sql_link), paths->data_dir, "sql")) {

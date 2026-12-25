@@ -5,6 +5,7 @@
 #include <gdk/gdkkeysyms.h>
 #include <glib-unix.h>
 #include <gtk/gtk.h>
+#include <openssl/rand.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,6 +27,7 @@ typedef struct {
     GtkWidget*      window;
     WebKitWebView*  webview;
     char            origin[512];
+    char            ipc_nonce[33];
     bool            showing_internal_page;
     bool            startup_done;
     bool            startup_failed;
@@ -84,16 +86,33 @@ update_origin_from_cfg(mf_gtk_state_t* st)
 }
 
 static void
+refresh_ipc_nonce(mf_gtk_state_t* st)
+{
+    unsigned char raw[16] = {0};
+    if (RAND_bytes(raw, sizeof(raw)) != 1) {
+        st->ipc_nonce[0] = '\0';
+        return;
+    }
+    static const char kHex[] = "0123456789abcdef";
+    for (size_t i = 0; i < sizeof(raw); i++) {
+        st->ipc_nonce[i * 2] = kHex[(raw[i] >> 4) & 0x0f];
+        st->ipc_nonce[i * 2 + 1] = kHex[raw[i] & 0x0f];
+    }
+    st->ipc_nonce[32] = '\0';
+}
+
+static void
 load_setup_page(mf_gtk_state_t* st, const char* notice)
 {
     if (!st || !st->webview) {
         return;
     }
+    refresh_ipc_nonce(st);
     const char* current_url = st->cfg->saved_remote_url[0]
                                   ? st->cfg->saved_remote_url
                                   : ((st->cfg->mode == MF_DESKTOP_MODE_REMOTE) ? st->cfg->url : "");
-    char* html = mf_desktop_render_setup_html(
-        (mf_desktop_mode_t)st->cfg->mode, current_url, notice);
+    char* html = mf_desktop_render_setup_html_with_nonce(
+        (mf_desktop_mode_t)st->cfg->mode, current_url, notice, st->ipc_nonce);
     if (!html) {
         return;
     }
@@ -224,14 +243,21 @@ decide_policy_cb(WebKitWebView*           webview,
         return TRUE;
     }
 
+    if (st->showing_internal_page) {
+        if (strcmp(uri, "about:blank") != 0) {
+            webkit_policy_decision_ignore(decision);
+            return TRUE;
+        }
+        return FALSE;
+    }
+
     if (is_http && !is_local_origin_uri(st, uri)) {
         open_external_uri(st, uri);
         webkit_policy_decision_ignore(decision);
         return TRUE;
     }
 
-    if (!st->showing_internal_page && !is_http && strcmp(uri, "about:blank") != 0 &&
-        !g_str_has_prefix(uri, "blob:")) {
+    if (!is_http && strcmp(uri, "about:blank") != 0 && !g_str_has_prefix(uri, "blob:")) {
         webkit_policy_decision_ignore(decision);
         return TRUE;
     }
@@ -272,8 +298,9 @@ load_failed_cb(WebKitWebView*  webview,
 
     write_smoke_marker("FAILED", reason);
 
-    char* html = mf_desktop_render_offline_html(
-        target, reason, (mf_desktop_mode_t)st->cfg->mode);
+    refresh_ipc_nonce(st);
+    char* html = mf_desktop_render_offline_html_with_nonce(
+        target, reason, (mf_desktop_mode_t)st->cfg->mode, st->ipc_nonce);
     if (!html) {
         return FALSE;
     }
@@ -315,10 +342,20 @@ script_message_cb(WebKitUserContentManager* manager,
         return;
     }
 
-    gchar* msg = jsc_value_to_string(val);
-    if (!msg) {
+    gchar* raw_msg = jsc_value_to_string(val);
+    if (!raw_msg) {
         return;
     }
+    if (!st->ipc_nonce[0]) {
+        g_free(raw_msg);
+        return;
+    }
+    size_t nlen = strlen(st->ipc_nonce);
+    if (strncmp(raw_msg, st->ipc_nonce, nlen) != 0 || raw_msg[nlen] != ':') {
+        g_free(raw_msg);
+        return;
+    }
+    const char* msg = raw_msg + nlen + 1;
 
     if (strcmp(msg, "open_setup") == 0) {
         load_setup_page(st, NULL);
@@ -364,7 +401,7 @@ script_message_cb(WebKitUserContentManager* manager,
         }
     }
 
-    g_free(msg);
+    g_free(raw_msg);
 }
 
 static gboolean

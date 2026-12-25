@@ -337,7 +337,7 @@ mf_desktop_config_save(const char* path, const mf_desktop_config_t* cfg)
         return -1;
     }
 
-    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd < 0) {
         return -1;
     }

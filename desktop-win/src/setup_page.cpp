@@ -23,10 +23,19 @@ html_escape(const std::string& text)
 std::string
 render_setup_html(const std::string& current_url, const std::string& notice)
 {
+    return render_setup_html_with_nonce(current_url, notice, {});
+}
+
+std::string
+render_setup_html_with_nonce(const std::string& current_url,
+                             const std::string& notice,
+                             const std::string& ipc_nonce)
+{
     const std::string initial_url =
         current_url.empty() ? "http://127.0.0.1:8080" : current_url;
     const std::string escaped_url = html_escape(initial_url);
     const std::string escaped_notice = html_escape(notice);
+    const std::string escaped_nonce = html_escape(ipc_nonce);
 
     std::string notice_html;
     if (!escaped_notice.empty()) {
@@ -146,9 +155,12 @@ render_setup_html(const std::string& current_url, const std::string& notice)
     }
     return v;
   }
+  const IPC_NONCE = ')HTML" +
+           escaped_nonce + R"HTML(';
   function postSave(v) {
     if (window.chrome && window.chrome.webview) {
-      window.chrome.webview.postMessage('save_server:' + v);
+      const p = IPC_NONCE ? (IPC_NONCE + ':') : '';
+      window.chrome.webview.postMessage(p + 'save_server:' + v);
     }
   }
   function connectDirect() {
@@ -190,8 +202,17 @@ render_setup_html(const std::string& current_url, const std::string& notice)
 std::string
 render_offline_html(const std::string& failed_url, const std::string& reason)
 {
+    return render_offline_html_with_nonce(failed_url, reason, {});
+}
+
+std::string
+render_offline_html_with_nonce(const std::string& failed_url,
+                               const std::string& reason,
+                               const std::string& ipc_nonce)
+{
     const std::string escaped_url = html_escape(failed_url);
     const std::string escaped_reason = html_escape(reason.empty() ? "Connection failed" : reason);
+    const std::string escaped_nonce = html_escape(ipc_nonce);
 
     return R"HTML(<!doctype html>
 <html lang="zh-CN">
@@ -247,9 +268,12 @@ render_offline_html(const std::string& failed_url, const std::string& reason)
     </div>
   </div>
 <script>
+  const IPC_NONCE = ')HTML" +
+           escaped_nonce + R"HTML(';
   function sendMsg(msg) {
     if (window.chrome && window.chrome.webview) {
-      window.chrome.webview.postMessage(msg);
+      const p = IPC_NONCE ? (IPC_NONCE + ':') : '';
+      window.chrome.webview.postMessage(p + msg);
     }
   }
 </script>
