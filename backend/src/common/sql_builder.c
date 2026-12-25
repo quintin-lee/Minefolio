@@ -138,13 +138,13 @@ core_bind_str_copy(sql_core_t* c, const char* val)
 }
 
 static void
-core_bind_i64(sql_core_t* c, const char* fmt, int64_t val)
+core_bind_i64(sql_core_t* c, int64_t val)
 {
     if (*c->overflow) {
         return;
     }
     char tmp[64];
-    int  n = snprintf(tmp, sizeof(tmp), fmt, (long long)val);
+    int  n = snprintf(tmp, sizeof(tmp), "%lld", (long long)val);
     if (n < 0 || (size_t)n >= sizeof(tmp)) {
         *c->overflow = true;
         return;
@@ -187,7 +187,7 @@ core_append_in_i64(sql_core_t* c, const int64_t* ids, int count)
     core_append_n(c, "(", 1);
     for (int i = 0; i < count; i++) {
         core_append_n(c, i == 0 ? "?" : ",?", i == 0 ? 1 : 2);
-        core_bind_i64(c, "%lld", ids[i]);
+        core_bind_i64(c, ids[i]);
     }
     core_append_n(c, ")", 1);
 }
@@ -252,8 +252,8 @@ mf_sql_params(mf_sql_builder_t* b)
 const csilk_db_param_t*
 mf_sql_typed_params(mf_sql_builder_t* b)
 {
-    static csilk_db_param_t empty[1];
-    empty[0] = csilk_db_params_end();
+    static const csilk_db_param_t empty[1] = {
+        {.kind = (csilk_db_param_kind_t)(CSILK_DB_PARAM_NULL + 1)}};
     if (!b || b->overflow) {
         return empty;
     }
@@ -328,7 +328,7 @@ mf_sql_bind_i64(mf_sql_builder_t* b, int64_t val)
         return;
     }
     sql_core_t c = builder_core(b);
-    core_bind_i64(&c, "%lld", val);
+    core_bind_i64(&c, val);
 }
 
 void
@@ -338,7 +338,7 @@ mf_sql_bind_int(mf_sql_builder_t* b, int val)
         return;
     }
     sql_core_t c = builder_core(b);
-    core_bind_i64(&c, "%d", (int64_t)val);
+    core_bind_i64(&c, (int64_t)val);
 }
 
 void
@@ -501,7 +501,7 @@ mf_sql_clause_bind_i64(mf_sql_clause_t* cl, int64_t val)
         return;
     }
     sql_core_t c = clause_core(cl);
-    core_bind_i64(&c, "%lld", val);
+    core_bind_i64(&c, val);
 }
 
 void
@@ -511,7 +511,7 @@ mf_sql_clause_bind_int(mf_sql_clause_t* cl, int val)
         return;
     }
     sql_core_t c = clause_core(cl);
-    core_bind_i64(&c, "%d", (int64_t)val);
+    core_bind_i64(&c, (int64_t)val);
 }
 
 void

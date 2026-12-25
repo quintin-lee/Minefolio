@@ -69,8 +69,28 @@ build_log_output(const char* summary, const char* markdown, char* out, size_t ca
                                             : snprintf(out, cap, "%s", sum[0] ? sum : md);
     if (written > 0 && (size_t)written >= cap) {
         size_t len = cap - 1;
-        while (len > 0 && (((unsigned char)out[len] & 0xC0) == 0x80)) {
-            len--;
+        size_t i = len;
+        while (i > 0 && (((unsigned char)out[i - 1] & 0xC0) == 0x80)) {
+            i--;
+        }
+        if (i == 0) {
+            len = 0;
+        } else {
+            unsigned char lead = (unsigned char)out[i - 1];
+            size_t        expected = 1;
+            if ((lead & 0xE0) == 0xC0) {
+                expected = 2;
+            } else if ((lead & 0xF0) == 0xE0) {
+                expected = 3;
+            } else if ((lead & 0xF8) == 0xF0) {
+                expected = 4;
+            } else if (lead >= 0x80) {
+                len = i - 1;
+                expected = 0;
+            }
+            if (expected > 0 && len - (i - 1) < expected) {
+                len = i - 1;
+            }
         }
         out[len] = '\0';
     }

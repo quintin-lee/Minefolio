@@ -54,7 +54,10 @@ scheduler_event_check_and_update_cooldown(const char* key, int cooldown_sec)
 
     pthread_mutex_lock(&s_events_lock);
 
-    /* 查找已有键 */
+    /* 查找已有键，同时记录首个已过期槽与最旧槽以便表满淘汰 */
+    int    expired_idx = -1;
+    int    oldest_idx = 0;
+    time_t oldest_ts = (s_num_cooldowns > 0) ? s_cooldowns[0].last_triggered : now;
     for (int i = 0; i < s_num_cooldowns; i++) {
         if (strcmp(s_cooldowns[i].key, key) == 0) {
             if (now - s_cooldowns[i].last_triggered < cooldown_sec) {
@@ -65,16 +68,24 @@ scheduler_event_check_and_update_cooldown(const char* key, int cooldown_sec)
             pthread_mutex_unlock(&s_events_lock);
             return true;
         }
+        if (expired_idx < 0 && now - s_cooldowns[i].last_triggered >= cooldown_sec) {
+            expired_idx = i;
+        }
+        if (s_cooldowns[i].last_triggered < oldest_ts) {
+            oldest_ts = s_cooldowns[i].last_triggered;
+            oldest_idx = i;
+        }
     }
 
-    /* 未找到：插入新条目；表满则覆盖第 0 项 */
+    /* 未找到：插入新条目；表满优先淘汰已过期槽，否则淘汰最旧槽 */
     if (s_num_cooldowns < MAX_COOLDOWN_ENTRIES) {
         snprintf(s_cooldowns[s_num_cooldowns].key, sizeof(s_cooldowns[0].key), "%s", key);
         s_cooldowns[s_num_cooldowns].last_triggered = now;
         s_num_cooldowns++;
     } else {
-        snprintf(s_cooldowns[0].key, sizeof(s_cooldowns[0].key), "%s", key);
-        s_cooldowns[0].last_triggered = now;
+        int evict = (expired_idx >= 0) ? expired_idx : oldest_idx;
+        snprintf(s_cooldowns[evict].key, sizeof(s_cooldowns[0].key), "%s", key);
+        s_cooldowns[evict].last_triggered = now;
     }
 
     pthread_mutex_unlock(&s_events_lock);

@@ -166,7 +166,15 @@ mf_sse_send(csilk_ctx_t* c, const char* event, const char* data)
 
     size_t ev_len = event ? strlen(event) : 0;
     size_t data_len = data ? strlen(data) : 0;
-    size_t need = ev_len + data_len + 32;
+    size_t nl_count = 0;
+    if (data) {
+        for (size_t i = 0; i < data_len; i++) {
+            if (data[i] == '\n') {
+                nl_count++;
+            }
+        }
+    }
+    size_t need = ev_len + data_len + (nl_count * 6) + 32;
 
     char  stack_buf[4096];
     char* buf = stack_buf;
@@ -197,14 +205,31 @@ mf_sse_send(csilk_ctx_t* c, const char* event, const char* data)
         buf[pos++] = '\n';
     }
     if (data) {
-        int n = snprintf(buf + pos, need - pos, "data: %s\n", data);
-        if (n < 0 || (size_t)n >= need - pos) {
-            if (buf != stack_buf) {
-                free(buf);
+        const char* p = data;
+        for (;;) {
+            const char* nl = strchr(p, '\n');
+            size_t      line_len = nl ? (size_t)(nl - p) : strlen(p);
+            while (line_len > 0 && p[line_len - 1] == '\r') {
+                line_len--;
             }
-            return -1;
+            if (pos + 6 + line_len + 1 >= need) {
+                if (buf != stack_buf) {
+                    free(buf);
+                }
+                return -1;
+            }
+            memcpy(buf + pos, "data: ", 6);
+            pos += 6;
+            if (line_len > 0) {
+                memcpy(buf + pos, p, line_len);
+                pos += line_len;
+            }
+            buf[pos++] = '\n';
+            if (!nl) {
+                break;
+            }
+            p = nl + 1;
         }
-        pos += (size_t)n;
     }
     {
         int n = snprintf(buf + pos, need - pos, "\n");

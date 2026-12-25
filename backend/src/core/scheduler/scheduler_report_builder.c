@@ -27,11 +27,31 @@ sb_appendf(char* buf, size_t cap, size_t* off, const char* fmt, ...)
         return;
     }
     if ((size_t)written >= cap - *off) {
-        *off = cap - 1;
-        /* 回退半截 UTF-8 多字节序列，防止截断乱码 */
-        while (*off > 0 && (((unsigned char)buf[*off] & 0xC0) == 0x80)) {
-            (*off)--;
+        size_t len = cap - 1;
+        size_t i = len;
+        while (i > 0 && (((unsigned char)buf[i - 1] & 0xC0) == 0x80)) {
+            i--;
         }
+        if (i == 0) {
+            len = 0;
+        } else {
+            unsigned char lead = (unsigned char)buf[i - 1];
+            size_t        expected = 1;
+            if ((lead & 0xE0) == 0xC0) {
+                expected = 2;
+            } else if ((lead & 0xF0) == 0xE0) {
+                expected = 3;
+            } else if ((lead & 0xF8) == 0xF0) {
+                expected = 4;
+            } else if (lead >= 0x80) {
+                len = i - 1;
+                expected = 0;
+            }
+            if (expected > 0 && len - (i - 1) < expected) {
+                len = i - 1;
+            }
+        }
+        *off = len;
         buf[*off] = '\0';
     } else {
         *off += (size_t)written;

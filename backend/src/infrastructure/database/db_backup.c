@@ -385,7 +385,6 @@ db_backup_rotate(const char* backup_dir, int max_keep)
 int
 db_backup_get_status(csilk_db_pool_t* pool, const char* backup_dir, csilk_json_t** out_status)
 {
-    (void)pool;
     if (!out_status) {
         return -1;
     }
@@ -401,21 +400,37 @@ db_backup_get_status(csilk_db_pool_t* pool, const char* backup_dir, csilk_json_t
 
     /* Measure main db file and wal file if sqlite */
     if (!db_is_postgres()) {
-        const char* candidate_dbs[] = {"./data/minefolio.db",
-                                       "data/minefolio.db",
-                                       "./data/test_backup_src.db",
-                                       "./data/test_wal_chkpt.db",
-                                       NULL};
-        for (int i = 0; candidate_dbs[i]; i++) {
-            struct stat st;
-            if (stat(candidate_dbs[i], &st) == 0) {
+        struct stat st;
+        bool        measured = false;
+        if (pool) {
+            backup_path_ctx_t path_ctx = {.ok = false};
+            if (csilk_db_with_conn(pool, backup_read_db_path_cb, &path_ctx) == 0 && path_ctx.ok &&
+                path_ctx.db_path[0] && stat(path_ctx.db_path, &st) == 0) {
                 db_size = (int64_t)st.st_size;
-                char wal_path[512];
-                snprintf(wal_path, sizeof(wal_path), "%s-wal", candidate_dbs[i]);
+                char wal_path[520];
+                snprintf(wal_path, sizeof(wal_path), "%s-wal", path_ctx.db_path);
                 if (stat(wal_path, &st) == 0) {
                     wal_size = (int64_t)st.st_size;
                 }
-                break;
+                measured = true;
+            }
+        }
+        if (!measured) {
+            const char* candidate_dbs[] = {"./data/minefolio.db",
+                                           "data/minefolio.db",
+                                           "./data/test_backup_src.db",
+                                           "./data/test_wal_chkpt.db",
+                                           NULL};
+            for (int i = 0; candidate_dbs[i]; i++) {
+                if (stat(candidate_dbs[i], &st) == 0) {
+                    db_size = (int64_t)st.st_size;
+                    char wal_path[512];
+                    snprintf(wal_path, sizeof(wal_path), "%s-wal", candidate_dbs[i]);
+                    if (stat(wal_path, &st) == 0) {
+                        wal_size = (int64_t)st.st_size;
+                    }
+                    break;
+                }
             }
         }
         /* Fallback if in-memory or new */
