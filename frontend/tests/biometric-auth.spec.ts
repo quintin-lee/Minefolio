@@ -96,6 +96,63 @@ describe('authStore mobile biometric flow', () => {
     expect(auth.biometricEnabled).toBe(false)
   })
 
+  it('clears stale biometric credential when stored credential is missing', async () => {
+    biometricMocks.authenticateAndGetRefreshToken.mockRejectedValueOnce(
+      new Error('BIOMETRIC_CREDENTIAL_MISSING'),
+    )
+    const auth = useAuthStore()
+    auth.biometricEnabled = true
+
+    await expect(auth.loginWithBiometric('Verify')).rejects.toThrow('BIOMETRIC_CREDENTIAL_MISSING')
+    expect(biometricMocks.clearBiometricCredential).toHaveBeenCalled()
+    expect(auth.biometricEnabled).toBe(false)
+    expect(authApiMocks.mobileRefresh).not.toHaveBeenCalled()
+  })
+
+  it('preserves biometric credential when prompt is cancelled by user', async () => {
+    biometricMocks.authenticateAndGetRefreshToken.mockRejectedValueOnce({ code: 'userCancel' })
+    const auth = useAuthStore()
+    auth.biometricEnabled = true
+
+    await expect(auth.loginWithBiometric('Verify')).rejects.toEqual({ code: 'userCancel' })
+    expect(biometricMocks.clearBiometricCredential).not.toHaveBeenCalled()
+    expect(auth.biometricEnabled).toBe(true)
+  })
+
+  it('clears stale biometric credential on account switch during fetchUser', async () => {
+    const auth = useAuthStore()
+    auth.biometricEnabled = true
+    biometricMocks.getBiometricUsername.mockReturnValue('alice')
+    authApiMocks.me.mockResolvedValueOnce({
+      id: 2,
+      username: 'bob',
+      role: 'user',
+      created_at: '2026-01-01T00:00:00Z',
+    })
+
+    await auth.fetchUser()
+
+    expect(biometricMocks.clearBiometricCredential).toHaveBeenCalled()
+    expect(auth.biometricEnabled).toBe(false)
+  })
+
+  it('preserves biometric credential when same user fetches profile', async () => {
+    const auth = useAuthStore()
+    auth.biometricEnabled = true
+    biometricMocks.getBiometricUsername.mockReturnValue('alice')
+    authApiMocks.me.mockResolvedValueOnce({
+      id: 1,
+      username: 'alice',
+      role: 'user',
+      created_at: '2026-01-01T00:00:00Z',
+    })
+
+    await auth.fetchUser()
+
+    expect(biometricMocks.clearBiometricCredential).not.toHaveBeenCalled()
+    expect(auth.biometricEnabled).toBe(true)
+  })
+
   it('revokes device credential when disabling biometric login', async () => {
     const auth = useAuthStore()
     auth.setToken('jwt-active')

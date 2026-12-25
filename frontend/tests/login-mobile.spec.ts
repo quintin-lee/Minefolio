@@ -5,6 +5,25 @@ import LoginMobile from '@/views-mobile/LoginMobile.vue'
 import { setServerUrl, resetServerUrl } from '@/utils/http'
 import { save2FaTempSession } from '@/utils/two-factor'
 
+const authApiMocks = vi.hoisted(() => ({
+  getOAuthProviders: vi.fn().mockResolvedValue({ providers: [] }),
+  login: vi.fn(),
+  register: vi.fn(),
+}))
+
+const biometricMocks = vi.hoisted(() => ({
+  isBiometricLoginEnabled: vi.fn(() => false),
+  checkBiometricSupport: vi.fn(async () => ({ isAvailable: true, biometryType: 3, reason: '' })),
+  getBiometricUsername: vi.fn(() => 'alice'),
+}))
+
+const elMessageMocks = vi.hoisted(() => ({
+  success: vi.fn(),
+  warning: vi.fn(),
+  error: vi.fn(),
+  info: vi.fn(),
+}))
+
 // Mock router
 vi.mock('vue-router', () => ({
   useRouter: () => ({
@@ -15,12 +34,18 @@ vi.mock('vue-router', () => ({
 
 // Mock authApi
 vi.mock('@/api/auth', () => ({
-  authApi: {
-    getOAuthProviders: vi.fn().mockResolvedValue({ providers: [] }),
-    login: vi.fn(),
-    register: vi.fn(),
-  },
+  authApi: authApiMocks,
 }))
+
+vi.mock('@/utils/biometric-auth', () => biometricMocks)
+
+vi.mock('element-plus', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('element-plus')>()
+  return {
+    ...actual,
+    ElMessage: elMessageMocks,
+  }
+})
 
 describe('LoginMobile.vue', () => {
   beforeEach(() => {
@@ -28,6 +53,15 @@ describe('LoginMobile.vue', () => {
     sessionStorage.clear()
     resetServerUrl()
     setActivePinia(createPinia())
+    vi.clearAllMocks()
+    authApiMocks.getOAuthProviders.mockResolvedValue({ providers: [] })
+    biometricMocks.isBiometricLoginEnabled.mockReturnValue(false)
+    biometricMocks.checkBiometricSupport.mockResolvedValue({
+      isAvailable: true,
+      biometryType: 3,
+      reason: '',
+    })
+    biometricMocks.getBiometricUsername.mockReturnValue('alice')
   })
 
   it('renders brand header, server bar and login form', () => {
@@ -327,5 +361,78 @@ describe('LoginMobile.vue', () => {
     if (originalClipboard) {
       Object.assign(navigator, { clipboard: originalClipboard })
     }
+  })
+
+  it('shows biometric card immediately without waiting for getOAuthProviders', async () => {
+    let resolveOAuth!: (val: { providers: [] }) => void
+    authApiMocks.getOAuthProviders.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveOAuth = resolve
+      }),
+    )
+    biometricMocks.isBiometricLoginEnabled.mockReturnValue(true)
+
+    const { useAuthStore } = await import('@/stores/auth')
+    const auth = useAuthStore()
+    const bioLoginSpy = vi
+      .spyOn(auth, 'loginWithBiometric')
+      .mockRejectedValueOnce({ code: 'userCancel' })
+
+    const wrapper = mount(LoginMobile, {
+      global: {
+        stubs: {
+          AppLogo: { template: '<div class="app-logo-stub" />' },
+          ServerConfigDialog: { template: '<div class="server-config-dialog-stub" />' },
+          'el-form': { template: '<form class="el-form"><slot /></form>' },
+          'el-form-item': { template: '<div class="el-form-item"><slot /></div>' },
+          'el-input': { template: '<input />' },
+          'el-button': {
+            emits: ['click'],
+            template: '<button @click="$emit(\'click\')"><slot /></button>',
+          },
+          'el-icon': { template: '<i><slot /></i>' },
+          'el-tag': { template: '<span><slot /></span>' },
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('.biometric-mobile-card').exists()).toBe(true)
+    expect(bioLoginSpy).toHaveBeenCalledTimes(1)
+
+    resolveOAuth({ providers: [] })
+    await flushPromises()
+  })
+
+  it('hides biometric card and warns expired message when credential is missing', async () => {
+    biometricMocks.isBiometricLoginEnabled.mockReturnValue(true)
+
+    const { useAuthStore } = await import('@/stores/auth')
+    const auth = useAuthStore()
+    vi.spyOn(auth, 'loginWithBiometric').mockRejectedValueOnce(
+      new Error('BIOMETRIC_CREDENTIAL_MISSING'),
+    )
+
+    const wrapper = mount(LoginMobile, {
+      global: {
+        stubs: {
+          AppLogo: { template: '<div class="app-logo-stub" />' },
+          ServerConfigDialog: { template: '<div class="server-config-dialog-stub" />' },
+          'el-form': { template: '<form class="el-form"><slot /></form>' },
+          'el-form-item': { template: '<div class="el-form-item"><slot /></div>' },
+          'el-input': { template: '<input />' },
+          'el-button': {
+            emits: ['click'],
+            template: '<button @click="$emit(\'click\')"><slot /></button>',
+          },
+          'el-icon': { template: '<i><slot /></i>' },
+          'el-tag': { template: '<span><slot /></span>' },
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('.biometric-mobile-card').exists()).toBe(false)
+    expect(elMessageMocks.warning).toHaveBeenCalledWith('指纹凭证已失效，请重新输入密码登录')
   })
 })

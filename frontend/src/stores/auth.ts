@@ -229,6 +229,18 @@ export const useAuthStore = defineStore('auth', () => {
       } catch {
         // 同步模块不可用不影响在线登录
       }
+      if (biometricEnabled.value) {
+        try {
+          const bio = await import('@/utils/biometric-auth')
+          const boundUser = bio.getBiometricUsername()
+          if (boundUser && res.username && boundUser !== res.username) {
+            await bio.clearBiometricCredential()
+            biometricEnabled.value = false
+          }
+        } catch {
+          // 清理旧账号生物识别标记失败不影响在线登录
+        }
+      }
     }
   }
 
@@ -304,9 +316,9 @@ export const useAuthStore = defineStore('auth', () => {
    */
   async function loginWithBiometric(reason: string, cancelTitle?: string) {
     const bio = await import('@/utils/biometric-auth')
-    const refreshToken = await bio.authenticateAndGetRefreshToken(reason, cancelTitle)
     const deviceId = bio.getOrCreateDeviceId()
     try {
+      const refreshToken = await bio.authenticateAndGetRefreshToken(reason, cancelTitle)
       const raw = (await authApi.mobileRefresh(deviceId, refreshToken)) as unknown
       const res = unwrapAuthPayload<{
         token: string
@@ -326,7 +338,8 @@ export const useAuthStore = defineStore('auth', () => {
       return res
     } catch (err: unknown) {
       const status = (err as { response?: { status?: number; data?: { code?: number } } })?.response
-      if (status?.status === 401 || status?.data?.code === 1001) {
+      const isMissing = err instanceof Error && err.message === 'BIOMETRIC_CREDENTIAL_MISSING'
+      if (isMissing || status?.status === 401 || status?.data?.code === 1001) {
         await bio.clearBiometricCredential()
         biometricEnabled.value = false
       }

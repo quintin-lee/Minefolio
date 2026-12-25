@@ -1,6 +1,10 @@
 import { Capacitor } from '@capacitor/core'
 import { BiometricAuth, BiometryType } from '@aparajita/capacitor-biometric-auth'
-import { KeychainAccess, SecureStorage } from '@aparajita/capacitor-secure-storage'
+import {
+  KeychainAccess,
+  SecureStorage,
+  StorageErrorType,
+} from '@aparajita/capacitor-secure-storage'
 
 const BIOMETRIC_ENABLED_KEY = 'minefolio_biometric_enabled'
 const BIOMETRIC_USER_KEY = 'minefolio_biometric_user'
@@ -95,8 +99,17 @@ export async function authenticateAndGetRefreshToken(
   cancelTitle?: string,
 ): Promise<string> {
   await verifyBiometricPrompt(reason, cancelTitle)
-  const stored = await SecureStorage.getItem(SECURE_REFRESH_TOKEN_KEY)
-  if (!stored) {
+  let stored: unknown
+  try {
+    stored = await SecureStorage.get(SECURE_REFRESH_TOKEN_KEY, false, false)
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code === StorageErrorType.invalidData) {
+      stored = await SecureStorage.getItem(SECURE_REFRESH_TOKEN_KEY)
+    } else {
+      throw err
+    }
+  }
+  if (typeof stored !== 'string' || stored.length === 0) {
     throw new Error('BIOMETRIC_CREDENTIAL_MISSING')
   }
   return stored
@@ -119,7 +132,7 @@ export async function clearBiometricCredential(): Promise<void> {
     return
   }
   try {
-    await SecureStorage.removeItem(SECURE_REFRESH_TOKEN_KEY)
+    await SecureStorage.remove(SECURE_REFRESH_TOKEN_KEY, false)
   } catch {
     // 忽略安全存储中键不存在时的异常
   }

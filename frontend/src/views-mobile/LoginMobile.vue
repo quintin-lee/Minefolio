@@ -250,7 +250,8 @@ async function handleBiometricLogin(silentCancel: boolean) {
     const code = (err as { code?: string })?.code
     const respStatus = (err as { response?: { status?: number; data?: { code?: number } } })
       ?.response
-    if (respStatus?.status === 401 || respStatus?.data?.code === 1001) {
+    const isMissing = err instanceof Error && err.message === 'BIOMETRIC_CREDENTIAL_MISSING'
+    if (isMissing || respStatus?.status === 401 || respStatus?.data?.code === 1001) {
       biometricReady.value = false
       ElMessage.warning(t('viewsMobileCore.login.biometricExpired'))
       return
@@ -261,7 +262,11 @@ async function handleBiometricLogin(silentCancel: boolean) {
     }
     if (!silentCancel) {
       ElMessage.error(
-        err instanceof Error ? err.message : t('viewsMobileCore.login.biometricExpired'),
+        isNetworkError(err)
+          ? t('viewsMobileCore.login.networkError')
+          : err instanceof Error
+            ? err.message
+            : t('viewsMobileCore.login.biometricExpired'),
       )
     }
   } finally {
@@ -270,7 +275,7 @@ async function handleBiometricLogin(silentCancel: boolean) {
 }
 
 onMounted(async () => {
-  await loadOAuthProviders()
+  void loadOAuthProviders()
   const saved = load2FaTempSession()
   if (saved) {
     tempToken.value = saved
