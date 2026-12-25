@@ -173,7 +173,10 @@ rate_convert_money(money_t in, rate_t r, money_t* out)
     /* 按目标币种精度舍入，确保结果符合该币种最小货币单位 */
     uint8_t   prec = currency_precision(r.to_currency);
     decimal_t rounded;
-    decimal_round(total, (int32_t)prec, ROUND_HALF_UP, &rounded);
+    err = decimal_round(total, (int32_t)prec, ROUND_HALF_UP, &rounded);
+    if (err != DECIMAL_OK) {
+        return err;
+    }
 
     out->amount = rounded;
     out->currency = r.to_currency;
@@ -257,7 +260,10 @@ rate_chain(rate_t a_to_b, rate_t b_to_c, int32_t scale, rate_t* out_a_to_c)
     }
 
     decimal_t rounded;
-    decimal_round(product, scale, ROUND_HALF_UP, &rounded);
+    err = decimal_round(product, scale, ROUND_HALF_UP, &rounded);
+    if (err != DECIMAL_OK) {
+        return err;
+    }
 
     out_a_to_c->factor = rounded;
     out_a_to_c->from_currency = a_to_b.from_currency;

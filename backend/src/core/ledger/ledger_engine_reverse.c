@@ -123,20 +123,32 @@ ledger_reverse_position_fallback(csilk_db_pool_t* pool,
 
     if (strcmp(type, "buy") == 0) {
         if (quantity_cmp(old_qty, qty) > 0) {
-            quantity_sub(old_qty, qty, &new_qty);
+            if (quantity_sub(old_qty, qty, &new_qty) != DECIMAL_OK) {
+                csilk_json_free(pos);
+                return -1;
+            }
         } else {
             new_qty = quantity_zero();
         }
         money_t total_paid;
-        money_add(amount, fee, &total_paid);
+        if (money_add(amount, fee, &total_paid) != DECIMAL_OK) {
+            csilk_json_free(pos);
+            return -1;
+        }
         if (money_cmp(old_cost, total_paid) > 0) {
-            money_sub(old_cost, total_paid, &new_cost);
+            if (money_sub(old_cost, total_paid, &new_cost) != DECIMAL_OK) {
+                csilk_json_free(pos);
+                return -1;
+            }
         } else {
             new_cost = money_zero(cur);
         }
         new_net = !quantity_is_zero(new_qty) ? old_net : price_zero(cur);
     } else if (strcmp(type, "sell") == 0) {
-        quantity_add(old_qty, qty, &new_qty);
+        if (quantity_add(old_qty, qty, &new_qty) != DECIMAL_OK) {
+            csilk_json_free(pos);
+            return -1;
+        }
         money_t restored_cost;
         if (!quantity_is_zero(old_qty)) {
             decimal_t ratio;
@@ -145,14 +157,27 @@ ledger_reverse_position_fallback(csilk_db_pool_t* pool,
                 return 0;
             }
             decimal_t rest_dec;
-            decimal_mul(old_cost.amount, ratio, &rest_dec);
+            if (decimal_mul(old_cost.amount, ratio, &rest_dec) != DECIMAL_OK) {
+                csilk_json_free(pos);
+                return -1;
+            }
             uint8_t prec = currency_precision(cur);
-            decimal_round(rest_dec, (int32_t)prec, ROUND_HALF_UP, &restored_cost.amount);
+            if (decimal_round(rest_dec, (int32_t)prec, ROUND_HALF_UP, &restored_cost.amount) !=
+                DECIMAL_OK) {
+                csilk_json_free(pos);
+                return -1;
+            }
             restored_cost.currency = cur;
         } else {
-            price_times_quantity(price, qty, &restored_cost);
+            if (price_times_quantity(price, qty, &restored_cost) != DECIMAL_OK) {
+                csilk_json_free(pos);
+                return -1;
+            }
         }
-        money_add(old_cost, restored_cost, &new_cost);
+        if (money_add(old_cost, restored_cost, &new_cost) != DECIMAL_OK) {
+            csilk_json_free(pos);
+            return -1;
+        }
         new_net = old_net;
     } else {
         csilk_json_free(pos);
@@ -161,8 +186,11 @@ ledger_reverse_position_fallback(csilk_db_pool_t* pool,
 
     money_t new_val;
     money_t delta_m;
-    price_times_quantity(new_net, new_qty, &new_val);
-    money_sub(new_val, old_current, &delta_m);
+    if (price_times_quantity(new_net, new_qty, &new_val) != DECIMAL_OK ||
+        money_sub(new_val, old_current, &delta_m) != DECIMAL_OK) {
+        csilk_json_free(pos);
+        return -1;
+    }
 
     if (out_position_delta) {
         *out_position_delta = delta_m;

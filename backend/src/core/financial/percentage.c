@@ -179,7 +179,10 @@ percentage_apply(money_t in, percentage_t p, money_t* out)
     /* 按币种精度舍入到最小货币单位（如人民币分） */
     uint8_t   prec = currency_precision(in.currency);
     decimal_t rounded;
-    decimal_round(total, (int32_t)prec, ROUND_HALF_UP, &rounded);
+    err = decimal_round(total, (int32_t)prec, ROUND_HALF_UP, &rounded);
+    if (err != DECIMAL_OK) {
+        return err;
+    }
 
     out->amount = rounded;
     out->currency = in.currency;
@@ -220,9 +223,9 @@ percentage_calc(money_t part, money_t whole, int32_t scale, round_mode_t mode, p
         scale = 2;
     }
 
-    /* 先以 scale+2 的精度计算比率，给乘 100 预留中间精度 */
-    decimal_t     ratio;
-    int32_t       calc_scale = scale + 2;
+    /* 先以 scale+2 的精度计算比率，给乘 100 预留中间精度（不超过 DECIMAL_MAX_SCALE） */
+    decimal_t ratio;
+    int32_t   calc_scale = (scale <= DECIMAL_MAX_SCALE - 2) ? (scale + 2) : DECIMAL_MAX_SCALE;
     decimal_err_t err = decimal_div(part.amount, whole.amount, calc_scale, mode, &ratio);
     if (err != DECIMAL_OK) {
         return err;
@@ -236,7 +239,10 @@ percentage_calc(money_t part, money_t whole, int32_t scale, round_mode_t mode, p
     }
 
     decimal_t rounded;
-    decimal_round(pct, scale, mode, &rounded);
+    err = decimal_round(pct, scale, mode, &rounded);
+    if (err != DECIMAL_OK) {
+        return err;
+    }
 
     out->percent = rounded;
     return DECIMAL_OK;
