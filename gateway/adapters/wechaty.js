@@ -48,7 +48,14 @@ async function createWechatyBot({ puppet, getBindToken, token, log, maxQueue = 3
         try {
           const bindToken = await getBindToken(job.imUserId);
           const reply = await handleImMessage('wechat', job.imUserId, job.text, bindToken);
-          logger.info('wechat', job.imUserId, '<-', redactLogText(job.text), '->', redactLogText(reply));
+          logger.info(
+            'wechat',
+            job.imUserId,
+            '<-',
+            redactLogText(job.text),
+            '->',
+            `[reply len=${String(reply || '').length}]`,
+          );
           if (reply) {
             await job.msg.say(reply);
           }

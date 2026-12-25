@@ -187,6 +187,10 @@ on_desktop_switch_mode(void*                       user_data,
         return -1;
     }
 
+    if (ctx->server) {
+        mf_embedded_server_stop(ctx->server);
+        ctx->server = NULL;
+    }
     ctx->cfg.mode = MF_DESKTOP_MODE_REMOTE;
     snprintf(ctx->cfg.server_url, sizeof(ctx->cfg.server_url), "%s", normalized);
     cfg->mode = MF_DESKTOP_MODE_REMOTE;
@@ -300,7 +304,16 @@ main(int argc, char** argv)
     }
 
     if (cli_config_path && cli_config_path[0]) {
-        snprintf(ctx.config_path, sizeof(ctx.config_path), "%s", cli_config_path);
+        if (cli_config_path[0] == '/') {
+            snprintf(ctx.config_path, sizeof(ctx.config_path), "%s", cli_config_path);
+        } else {
+            char cwd_buf[PATH_MAX];
+            if (getcwd(cwd_buf, sizeof(cwd_buf)) != NULL) {
+                snprintf(ctx.config_path, sizeof(ctx.config_path), "%s/%s", cwd_buf, cli_config_path);
+            } else {
+                snprintf(ctx.config_path, sizeof(ctx.config_path), "%s", cli_config_path);
+            }
+        }
     } else {
         snprintf(ctx.config_path,
                  sizeof(ctx.config_path),

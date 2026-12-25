@@ -17,6 +17,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -169,6 +170,7 @@ struct AppState {
     bool                       is_internal_page = false;
     bool                       tray_added = false;
     bool                       quitting = false;
+    bool                       destroyed = false;
     int                        exit_code = 0;
 };
 
@@ -232,7 +234,7 @@ add_tray_icon(AppState* st)
     nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     nid.uCallbackMessage = kMsgTrayIcon;
     nid.hIcon = static_cast<HICON>(LoadImageW(
-        GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, 16, 16, 0));
+        GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP_ICON), IMAGE_ICON, 16, 16, LR_SHARED));
     if (!nid.hIcon) {
         nid.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
     }
@@ -370,8 +372,7 @@ attach_webview_handlers(AppState* st)
             if (SUCCEEDED(args->get_Uri(&uri_w)) && uri_w) {
                 const std::string uri = wide_to_utf8(uri_w);
                 CoTaskMemFree(uri_w);
-                if (uri.rfind("about:", 0) == 0 || uri.rfind("data:", 0) == 0 ||
-                    is_same_origin(st->cfg->server_url, uri)) {
+                if (uri == "about:blank" || is_same_origin(st->cfg->server_url, uri)) {
                     return S_OK;
                 }
                 args->put_Cancel(TRUE);
@@ -490,7 +491,7 @@ attach_webview_handlers(AppState* st)
 }
 
 void
-init_webview2(AppState* st)
+init_webview2(std::shared_ptr<AppState> st)
 {
     const std::wstring data_dir = utf8_to_wide(st->webview2_data_dir);
     auto*              env_handler = make_handler<
@@ -498,6 +499,9 @@ init_webview2(AppState* st)
         HRESULT,
         ICoreWebView2Environment*>(
         [st](HRESULT hr, ICoreWebView2Environment* env) -> HRESULT {
+            if (st->destroyed || !st->hwnd) {
+                return S_OK;
+            }
             if (FAILED(hr) || !env) {
                 st->exit_code = 1;
                 char msg[128];
@@ -526,6 +530,12 @@ init_webview2(AppState* st)
                 HRESULT,
                 ICoreWebView2Controller*>(
                 [st](HRESULT chr, ICoreWebView2Controller* controller) -> HRESULT {
+                    if (st->destroyed || !st->hwnd) {
+                        if (controller) {
+                            controller->Close();
+                        }
+                        return S_OK;
+                    }
                     if (FAILED(chr) || !controller) {
                         st->exit_code = 1;
                         char msg[128];
@@ -552,13 +562,13 @@ init_webview2(AppState* st)
                         return S_OK;
                     }
 
-                    resize_webview(st);
-                    attach_webview_handlers(st);
+                    resize_webview(st.get());
+                    attach_webview_handlers(st.get());
 
                     if (st->force_setup || st->cfg->server_url.empty()) {
-                        navigate_to_setup(st, {});
+                        navigate_to_setup(st.get(), {});
                     } else {
-                        navigate_to_server(st);
+                        navigate_to_server(st.get());
                     }
                     return S_OK;
                 });
@@ -672,8 +682,10 @@ wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
         DestroyWindow(hwnd);
         return 0;
     case WM_DESTROY:
+        st->destroyed = true;
         save_window_geometry(st);
         remove_tray_icon(st);
+        st->hwnd = nullptr;
         if (st->webview) {
             st->webview->Release();
             st->webview = nullptr;
@@ -728,11 +740,11 @@ run_window(DesktopConfig&     cfg,
         return 1;
     }
 
-    AppState st;
-    st.cfg = &cfg;
-    st.config_path = config_path;
-    st.webview2_data_dir = webview2_data_dir;
-    st.force_setup = force_setup;
+    auto st = std::make_shared<AppState>();
+    st->cfg = &cfg;
+    st->config_path = config_path;
+    st->webview2_data_dir = webview2_data_dir;
+    st->force_setup = force_setup;
 
     HWND hwnd = CreateWindowExW(0,
                                 kWindowClassName,
@@ -745,7 +757,7 @@ run_window(DesktopConfig&     cfg,
                                 nullptr,
                                 nullptr,
                                 hinst,
-                                &st);
+                                st.get());
     if (!hwnd) {
         if (mutex) {
             CloseHandle(mutex);
@@ -754,12 +766,12 @@ run_window(DesktopConfig&     cfg,
     }
 
     if (cfg.minimize_to_tray) {
-        add_tray_icon(&st);
+        add_tray_icon(st.get());
     }
 
     ShowWindow(hwnd, SW_SHOWDEFAULT);
     UpdateWindow(hwnd);
-    init_webview2(&st);
+    init_webview2(st);
 
     MSG msg{};
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {

@@ -230,6 +230,12 @@ decide_policy_cb(WebKitWebView*           webview,
         return TRUE;
     }
 
+    if (!st->showing_internal_page && !is_http && strcmp(uri, "about:blank") != 0 &&
+        !g_str_has_prefix(uri, "blob:")) {
+        webkit_policy_decision_ignore(decision);
+        return TRUE;
+    }
+
     return FALSE;
 }
 

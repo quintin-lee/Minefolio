@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -114,8 +115,8 @@ normalize_server_url(const std::string& raw, std::string& out_url, std::string& 
         return false;
     }
 
-    size_t slash_pos = rest.find('/');
-    std::string authority = (slash_pos == std::string::npos) ? rest : rest.substr(0, slash_pos);
+    size_t      auth_end = rest.find_first_of("/?#");
+    std::string authority = (auth_end == std::string::npos) ? rest : rest.substr(0, auth_end);
     if (authority.empty() || authority.find('@') != std::string::npos) {
         out_err = "Server URL authority is invalid.";
         return false;
@@ -147,7 +148,15 @@ extract_origin(const std::string& url)
     if (authority.empty()) {
         return {};
     }
-    return scheme + "://" + to_lower_ascii(authority);
+    std::string lower_auth = to_lower_ascii(authority);
+    if (scheme == "http" && lower_auth.size() > 3 &&
+        lower_auth.compare(lower_auth.size() - 3, 3, ":80") == 0) {
+        lower_auth.resize(lower_auth.size() - 3);
+    } else if (scheme == "https" && lower_auth.size() > 4 &&
+               lower_auth.compare(lower_auth.size() - 4, 4, ":443") == 0) {
+        lower_auth.resize(lower_auth.size() - 4);
+    }
+    return scheme + "://" + lower_auth;
 }
 
 bool
@@ -161,7 +170,7 @@ is_same_origin(const std::string& server_url, const std::string& target_uri)
 bool
 load_config(const std::string& path, DesktopConfig& cfg)
 {
-    std::ifstream in(path);
+    std::ifstream in(std::filesystem::u8path(path));
     if (!in.is_open()) {
         return false;
     }
@@ -210,7 +219,7 @@ load_config(const std::string& path, DesktopConfig& cfg)
 bool
 save_config(const std::string& path, const DesktopConfig& cfg)
 {
-    std::ofstream out(path, std::ios::trunc);
+    std::ofstream out(std::filesystem::u8path(path), std::ios::trunc);
     if (!out.is_open()) {
         return false;
     }

@@ -210,16 +210,31 @@ mf_desktop_extract_origin(const char* url, char* out, size_t out_cap)
         return;
     }
 
+    char auth_lower[512];
+    if (auth_len >= sizeof(auth_lower)) {
+        return;
+    }
+    for (size_t i = 0; i < auth_len; i++) {
+        auth_lower[i] = (char)tolower((unsigned char)host_start[i]);
+    }
+    auth_lower[auth_len] = '\0';
+
+    if (strcmp(scheme, "http") == 0 && auth_len > 3 && strcmp(auth_lower + auth_len - 3, ":80") == 0) {
+        auth_len -= 3;
+        auth_lower[auth_len] = '\0';
+    } else if (strcmp(scheme, "https") == 0 && auth_len > 4 &&
+               strcmp(auth_lower + auth_len - 4, ":443") == 0) {
+        auth_len -= 4;
+        auth_lower[auth_len] = '\0';
+    }
+
     if (scheme_len + 3 + auth_len >= out_cap) {
         return;
     }
 
     memcpy(out, scheme, scheme_len);
     memcpy(out + scheme_len, "://", 3);
-    for (size_t i = 0; i < auth_len; i++) {
-        out[scheme_len + 3 + i] = (char)tolower((unsigned char)host_start[i]);
-    }
-    out[scheme_len + 3 + auth_len] = '\0';
+    memcpy(out + scheme_len + 3, auth_lower, auth_len + 1);
 }
 
 bool
