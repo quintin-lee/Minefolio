@@ -669,7 +669,8 @@ mf_dca_repo_execution_update_confirmed_str(csilk_db_pool_t* db_pool,
         (executed_quantity_str && executed_quantity_str[0]) ? executed_quantity_str : "0";
     const char*            sql = "UPDATE dca_executions SET actual_amount=?, executed_price=?, "
                                  "executed_quantity=?, transaction_id=?, status='confirmed', "
-                                 "updated_at=CURRENT_TIMESTAMP WHERE id=? RETURNING id";
+                                 "updated_at=CURRENT_TIMESTAMP WHERE id=? AND status='pending' "
+                                 "RETURNING id";
     const csilk_db_param_t params[] = {db_param_text(amt),
                                        db_param_text(ep),
                                        db_param_text(eq),
@@ -711,7 +712,7 @@ mf_dca_repo_execution_update_status(
     mf_sql_bind_str(&qb, status ? status : "pending");
     if (ledger_id > 0) {
         mf_sql_append(&qb,
-                      "id = ? AND EXISTS (SELECT 1 FROM dca_plans p "
+                      "id = ? AND status = 'pending' AND EXISTS (SELECT 1 FROM dca_plans p "
                       "JOIN assets ta ON ta.id = p.target_asset_id "
                       "WHERE p.id = dca_executions.plan_id "
                       "AND " MF_LEDGER_SHARED_WRITE_FALLBACK_SQL(
@@ -723,7 +724,7 @@ mf_dca_repo_execution_update_status(
         mf_sql_bind_i64(&qb, user_id);
         mf_sql_bind_i64(&qb, ledger_id);
     } else {
-        mf_sql_append(&qb, "user_id = ? AND id = ? RETURNING id");
+        mf_sql_append(&qb, "user_id = ? AND id = ? AND status = 'pending' RETURNING id");
         mf_sql_bind_i64(&qb, user_id);
         mf_sql_bind_i64(&qb, id);
     }

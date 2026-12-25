@@ -488,13 +488,15 @@ dca_usecase_confirm_execution(csilk_db_pool_t*                              pool
 
     int64_t tx_id = ltx.id;
 
-    /* Update execution record */
+    /* Update execution record (atomic pending guard prevents TOCTOU double-posting) */
     if (mf_dca_repo_execution_update_confirmed_str(
             pool, cmd->exec_id, actual_amt_str, exec_price_str, exec_qty_str, tx_id) != 0) {
         db_tx_scope_rollback(pool, &scope);
         csilk_json_free(exec_arr);
-        out_res->code = 500;
-        snprintf(out_res->message, sizeof(out_res->message), "更新定投执行状态失败");
+        out_res->code = 1004;
+        snprintf(out_res->message,
+                 sizeof(out_res->message),
+                 "定投执行状态已变更或并发冲突，请刷新后重试");
         return -1;
     }
 
@@ -529,6 +531,13 @@ dca_usecase_skip_execution(
         return -1;
     }
     csilk_json_t* exec = csilk_json_array_get(exec_arr, 0);
+    const char*   status = csilk_json_get_string(exec, "status");
+    if (status && strcmp(status, "pending") != 0) {
+        csilk_json_free(exec_arr);
+        out_res->code = 1004;
+        snprintf(out_res->message, sizeof(out_res->message), "Task is not in pending status");
+        return -1;
+    }
     int64_t       target_asset_id = (int64_t)db_get_int(exec, "target_asset_id");
     int64_t       funding_asset_id = (int64_t)db_get_int(exec, "funding_asset_id");
     if (dca_validate_asset_perm(pool, user_id, ledger_id, target_asset_id, out_res, NULL) != 0 ||
@@ -540,7 +549,7 @@ dca_usecase_skip_execution(
 
     int rc = mf_dca_repo_execution_update_status(pool, user_id, ledger_id, exec_id, "skipped");
     if (rc != 0) {
-        out_res->code = 1002;
+        out_res->code = 1004;
         snprintf(out_res->message, sizeof(out_res->message), "Failed to skip execution");
     }
     return rc;
