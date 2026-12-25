@@ -86,7 +86,7 @@ target_compile_definitions(minefolio_domain PUBLIC _GNU_SOURCE)
 target_compile_options(minefolio_domain PRIVATE
     -Wall -Wextra -Wpedantic -Wno-unused-parameter
     -fstack-protector-strong -Wformat -Wformat-security
-    $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=2>
+    $<$<AND:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>,$<NOT:$<BOOL:${MINEFOLIO_COVERAGE}>>>:-D_FORTIFY_SOURCE=2>
 )
 target_link_libraries(minefolio_domain PUBLIC OpenSSL::Crypto m)
 
@@ -112,7 +112,7 @@ target_compile_definitions(minefolio_core PRIVATE
 target_compile_options(minefolio_core PRIVATE
     -Wall -Wextra -Wpedantic -Wno-unused-parameter
     -fstack-protector-strong -Wformat -Wformat-security
-    $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=2>
+    $<$<AND:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>,$<NOT:$<BOOL:${MINEFOLIO_COVERAGE}>>>:-D_FORTIFY_SOURCE=2>
 )
 target_link_libraries(minefolio_core PUBLIC
     minefolio_domain
@@ -133,7 +133,7 @@ add_executable(minefolio src/main.c)
 target_compile_options(minefolio PRIVATE
     -Wall -Wextra -Wpedantic -Wno-unused-parameter
     -fstack-protector-strong -Wformat -Wformat-security
-    $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=2>
+    $<$<AND:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>,$<NOT:$<BOOL:${MINEFOLIO_COVERAGE}>>>:-D_FORTIFY_SOURCE=2>
 )
 if(UNIX AND NOT APPLE)
     target_link_options(minefolio PRIVATE -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack)
@@ -157,7 +157,7 @@ target_include_directories(reset-password PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sr
 target_compile_options(reset-password PRIVATE
     -Wall -Wextra -Wpedantic -Wno-unused-parameter
     -fstack-protector-strong -Wformat -Wformat-security
-    $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=2>
+    $<$<AND:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>,$<NOT:$<BOOL:${MINEFOLIO_COVERAGE}>>>:-D_FORTIFY_SOURCE=2>
 )
 if(UNIX AND NOT APPLE)
     target_link_options(reset-password PRIVATE -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack)
@@ -179,7 +179,7 @@ target_compile_definitions(delete-user PRIVATE _GNU_SOURCE)
 target_compile_options(delete-user PRIVATE
     -Wall -Wextra -Wpedantic -Wno-unused-parameter
     -fstack-protector-strong -Wformat -Wformat-security
-    $<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=2>
+    $<$<AND:$<CONFIG:Release,RelWithDebInfo,MinSizeRel>,$<NOT:$<BOOL:${MINEFOLIO_COVERAGE}>>>:-D_FORTIFY_SOURCE=2>
 )
 if(UNIX AND NOT APPLE)
     target_link_options(delete-user PRIVATE -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack)
