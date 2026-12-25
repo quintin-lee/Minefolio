@@ -250,14 +250,14 @@ encrypt_response_payload(csilk_ctx_t* c, const mf_enc_ctx_t* enc)
 
     uint8_t resp_iv[MF_GCM_IV_LEN];
     if (RAND_bytes(resp_iv, sizeof(resp_iv)) != 1) {
-        return;
+        goto fail_closed;
     }
 
     char aad[512];
     int  aad_len = snprintf(
         aad, sizeof(aad), "v1|res|%s|%s|%s|%s", enc->method, enc->path, enc->ts_str, enc->nonce);
     if (aad_len <= 0 || (size_t)aad_len >= sizeof(aad)) {
-        return;
+        goto fail_closed;
     }
 
     const char* resp_ct = csilk_ctx_get_response_header(c, "Content-Type");
@@ -266,7 +266,7 @@ encrypt_response_payload(csilk_ctx_t* c, const mf_enc_ctx_t* enc)
     if (is_json) {
         uint8_t* ct_buf = (uint8_t*)malloc(resp_len + MF_GCM_TAG_LEN);
         if (!ct_buf) {
-            return;
+            goto fail_closed;
         }
         size_t ct_len = 0;
         if (mf_aes_gcm_encrypt(enc->dek,
@@ -278,7 +278,7 @@ encrypt_response_payload(csilk_ctx_t* c, const mf_enc_ctx_t* enc)
                                ct_buf,
                                &ct_len) != 0) {
             free(ct_buf);
-            return;
+            goto fail_closed;
         }
 
         char   iv_b64[32];
@@ -286,7 +286,7 @@ encrypt_response_payload(csilk_ctx_t* c, const mf_enc_ctx_t* enc)
         char*  ct_b64 = (char*)malloc(ct_b64_cap);
         if (!ct_b64) {
             free(ct_buf);
-            return;
+            goto fail_closed;
         }
         csilk_base64url_encode(resp_iv, sizeof(resp_iv), iv_b64);
         csilk_base64url_encode(ct_buf, ct_len, ct_b64);
@@ -297,13 +297,13 @@ encrypt_response_payload(csilk_ctx_t* c, const mf_enc_ctx_t* enc)
         char*  json_buf = (char*)malloc(json_cap);
         if (!json_buf) {
             free(ct_b64);
-            return;
+            goto fail_closed;
         }
         int jlen = snprintf(json_buf, json_cap, "{\"iv\":\"%s\",\"ct\":\"%s\"}", iv_b64, ct_b64);
         free(ct_b64);
         if (jlen <= 0 || (size_t)jlen >= json_cap) {
             free(json_buf);
-            return;
+            goto fail_closed;
         }
         csilk_ctx_set_response_body_ex(c, json_buf, (size_t)jlen, CSILK_OWN_HEAP);
         csilk_ctx_set_header(c, "X-Enc-Version", "1");
@@ -312,7 +312,7 @@ encrypt_response_payload(csilk_ctx_t* c, const mf_enc_ctx_t* enc)
         size_t   bin_cap = MF_MFEC_HDR_LEN + resp_len + MF_GCM_TAG_LEN;
         uint8_t* bin_buf = (uint8_t*)malloc(bin_cap);
         if (!bin_buf) {
-            return;
+            goto fail_closed;
         }
         memcpy(bin_buf, "MFEC", 4);
         bin_buf[4] = 0x01;
@@ -328,7 +328,7 @@ encrypt_response_payload(csilk_ctx_t* c, const mf_enc_ctx_t* enc)
                                bin_buf + MF_MFEC_HDR_LEN,
                                &ct_len) != 0) {
             free(bin_buf);
-            return;
+            goto fail_closed;
         }
         csilk_ctx_set_response_body_ex(
             c, (const char*)bin_buf, MF_MFEC_HDR_LEN + ct_len, CSILK_OWN_HEAP);
@@ -337,6 +337,16 @@ encrypt_response_payload(csilk_ctx_t* c, const mf_enc_ctx_t* enc)
             csilk_ctx_set_header(c, "X-Enc-Orig-Type", resp_ct);
         }
         csilk_ctx_set_header(c, "Content-Type", "application/vnd.minefolio.enc-bin");
+    }
+    return;
+
+fail_closed:
+    {
+        static const char k_err[] =
+            "{\"code\":500,\"error_key\":\"internal_error\",\"message\":\"Response encryption failed\"}";
+        csilk_ctx_set_response_body_ex(c, k_err, sizeof(k_err) - 1, CSILK_OWN_SHARED);
+        csilk_ctx_set_header(c, "Content-Type", "application/json");
+        csilk_status(c, 500);
     }
 }
 
@@ -407,7 +417,7 @@ payload_crypto_middleware(csilk_ctx_t* c)
         return;
     }
 
-    if (!mf_nonce_check_and_insert(kid, nonce)) {
+    if (mf_nonce_is_seen(kid, nonce)) {
         respond_error(c, 1011, "REPLAY_OR_CLOCK_SKEW");
         csilk_abort(c);
         return;
@@ -472,6 +482,14 @@ payload_crypto_middleware(csilk_ctx_t* c)
             csilk_abort(c);
             return;
         }
+    }
+
+    /* Record nonce only after RSA key unwrap and AES-GCM verification succeed */
+    if (!mf_nonce_check_and_insert(kid, nonce)) {
+        mf_enc_ctx_free(enc_ctx);
+        respond_error(c, 1011, "REPLAY_OR_CLOCK_SKEW");
+        csilk_abort(c);
+        return;
     }
 
     csilk_ctx_set_ex(c, MF_ENC_CTX_KEY, enc_ctx, mf_enc_ctx_free);

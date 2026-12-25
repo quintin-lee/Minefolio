@@ -30,6 +30,7 @@
 #include "csilk/csilk.h"
 #include "middlewares/cors_middleware.h"
 #include "middlewares/payload_crypto_middleware.h"
+#include "middlewares/payload_crypto_state.h"
 
 typedef struct {
     csilk_app_t*    app;
@@ -676,6 +677,57 @@ test_cors_preflight_idempotency_key(const crypto_test_srv_t* s)
     free(r.body);
 }
 
+static void
+test_replay_cache_and_empty_body_defense(const crypto_test_srv_t* s)
+{
+    payload_crypto_reset_state();
+    pubkey_info_t pk = fetch_pubkey(s->port);
+    uint8_t       dek[32];
+    assert(RAND_bytes(dek, sizeof(dek)) == 1);
+    char hdrs[1024], ts[32], body[1024];
+    make_headers(&pk, dek, (int64_t)time(NULL), "n_good_after_fail",
+                 "Content-Type: application/vnd.minefolio.enc+json\r\n",
+                 hdrs, sizeof(hdrs), ts, sizeof(ts));
+    enc_json_body(dek, "POST", "/api/test/echo", ts, "n_good_after_fail", pk.kid,
+                  "{\"note\":\"ok\"}", body, sizeof(body));
+    http_resp_t r = send_raw_http(s->port, "POST", "/api/test/other", hdrs, (uint8_t*)body, strlen(body));
+    csilk_json_t* j = csilk_json_parse(r.body);
+    free(r.body);
+    assert(csilk_json_get_int(j, "code") == 1013);
+    csilk_json_free(j);
+    assert(!mf_nonce_is_seen(pk.kid, "n_good_after_fail"));
+
+    /* Empty encrypted plaintext must NOT fall back to outer JSON envelope */
+    char empty_env[1024];
+    make_headers(&pk, dek, (int64_t)time(NULL), "n_empty_pt",
+                 "Content-Type: application/vnd.minefolio.enc+json\r\n",
+                 hdrs, sizeof(hdrs), ts, sizeof(ts));
+    enc_json_body(dek, "POST", "/api/test/echo", ts, "n_empty_pt", pk.kid, "", empty_env, sizeof(empty_env));
+    size_t elen = strlen(empty_env);
+    assert(elen > 2 && empty_env[elen - 1] == '}');
+    snprintf(empty_env + elen - 1, sizeof(empty_env) - elen + 1, ",\"note\":\"forged\"}");
+    r = send_raw_http(s->port, "POST", "/api/test/echo", hdrs, (uint8_t*)empty_env, strlen(empty_env));
+    csilk_json_t* dec_j = dec_json_resp(&r, dek, "POST", "/api/test/echo", ts, "n_empty_pt");
+    free(r.body);
+    assert(csilk_json_get_int(dec_j, "code") != 0);
+    csilk_json_free(dec_j);
+
+    /* Nonce cache must fail closed once all 32 ways in a bucket are full and unexpired */
+    payload_crypto_reset_state();
+    int inserted = 0;
+    for (int i = 0; i < 20000; i++) {
+        char nn[48];
+        snprintf(nn, sizeof(nn), "fill_%d", i);
+        if (mf_nonce_check_and_insert(pk.kid, nn)) {
+            inserted++;
+        } else {
+            break;
+        }
+    }
+    assert(inserted < 20000 && inserted >= 32);
+    payload_crypto_reset_state();
+}
+
 int
 main(void)
 {
@@ -690,6 +742,7 @@ main(void)
     test_cors_preflight_idempotency_key(&srv);
     test_happy_and_sse(&srv);
     test_rotation_modes_and_failures(&srv);
+    test_replay_cache_and_empty_body_defense(&srv);
 
     csilk_server_stop(srv.srv);
     pthread_join(srv.thread, NULL);

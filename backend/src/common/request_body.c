@@ -44,7 +44,10 @@ mf_bind_json(csilk_ctx_t* c)
         return NULL;
     }
     mf_enc_ctx_t* enc = mf_enc_ctx_get(c);
-    if (enc && enc->req_plain_body && enc->req_plain_len > 0) {
+    if (enc) {
+        if (!enc->req_plain_body || enc->req_plain_len == 0) {
+            return NULL;
+        }
         return csilk_json_parse(enc->req_plain_body);
     }
     return csilk_bind_json(c);
@@ -153,9 +156,12 @@ mf_multipart_parse(csilk_ctx_t* c, csilk_multipart_handler_t handler)
         return -1;
     }
     mf_enc_ctx_t* enc = mf_enc_ctx_get(c);
-    if (!enc || !enc->req_plain_body || enc->req_plain_len == 0) {
+    if (!enc) {
         csilk_multipart_parse(c, handler);
         return 0;
+    }
+    if (!enc->req_plain_body || enc->req_plain_len == 0) {
+        return -1;
     }
 
     char boundary[128] = {0};

@@ -17,11 +17,22 @@ extern "C" {
 #endif
 
 /**
- * @brief 校验并记录请求 Nonce（256x32 组相联防重放缓存，TTL 120s）
+ * @brief 只读检查请求 Nonce 是否已存在于防重放缓存中（不插入）
  *
  * @param[in] kid   公钥指纹
  * @param[in] nonce 客户端随机 Nonce
- * @return true 首次见到并已插入；false 参数过长或发生重放
+ * @return true 已见过（重放）或参数非法；false 尚未记录
+ */
+bool mf_nonce_is_seen(const char* kid, const char* nonce);
+
+/**
+ * @brief 校验并记录请求 Nonce（256x32 组相联带密钥哈希防重放缓存，TTL 120s）
+ *
+ * 桶内 32 路全部未过期时 fail-closed 返回 false，禁止驱逐未过期 Nonce。
+ *
+ * @param[in] kid   公钥指纹
+ * @param[in] nonce 客户端随机 Nonce
+ * @return true 首次见到并已插入；false 参数过长、发生重放或桶满未过期
  */
 bool mf_nonce_check_and_insert(const char* kid, const char* nonce);
 
