@@ -476,6 +476,65 @@ int main(void) {
                (long long)elapsed_ms);
     }
 
+    /* 12. 2FA setup must refuse overwriting active secret, and enable must revoke refresh tokens */
+    {
+        register_user_cmd_t reg2 = {
+            .username = "user_2fa_guard",
+            .plain_password = "Password123!",
+        };
+        csilk_json_t*         reg2_data = NULL;
+        auth_usecase_result_t reg2_res = {0};
+        assert(auth_usecase_register(pool, &reg2, NULL, &reg2_data, &reg2_res) == 0);
+        csilk_json_free(reg2_data);
+
+        mf_user_t u2 = {0};
+        assert(mf_auth_repo_find_by_username(pool, "user_2fa_guard", &u2) == 0);
+
+        /* Insert an active mobile refresh token before enabling 2FA */
+        int64_t now_ts = (int64_t)time(NULL);
+        const char* rt_hash =
+            "hash_guard_before_2fa_000000000000000000000000000000000000000000";
+        assert(mf_auth_repo_create_refresh_token(
+                   pool, u2.id, "dev_guard_1", "Phone", rt_hash, u2.token_version,
+                   now_ts + 86400, now_ts) == 0);
+
+        /* Initial setup succeeds */
+        csilk_json_t*         setup_data = NULL;
+        auth_usecase_result_t setup_res = {0};
+        assert(auth_usecase_2fa_setup(pool, u2.id, &setup_data, &setup_res) == 0);
+        const char* secret_plain = csilk_json_get_string(setup_data, "secret");
+        assert(secret_plain != NULL && secret_plain[0] != '\0');
+        char code_buf[16] = {0};
+        assert(mf_totp_generate_code(secret_plain, (uint64_t)now_ts, code_buf, sizeof(code_buf)) ==
+               0);
+        csilk_json_free(setup_data);
+
+        mf_user_t u2_before = {0};
+        assert(mf_auth_repo_get_by_id(pool, u2.id, &u2_before) == 0);
+
+        /* Enable 2FA must revoke pre-existing refresh token */
+        enable_2fa_cmd_t      en_cmd = {.user_id = u2.id, .code = code_buf};
+        csilk_json_t*         en_data = NULL;
+        auth_usecase_result_t en_res = {0};
+        assert(auth_usecase_2fa_enable(pool, &en_cmd, &en_data, &en_res) == 0);
+        csilk_json_free(en_data);
+
+        mf_refresh_token_t rt_after = {0};
+        assert(mf_auth_repo_find_refresh_token_by_hash(pool, rt_hash, &rt_after) == -1);
+
+        /* Calling setup again while 2FA is active must fail with 1004 and keep original secret */
+        csilk_json_t*         setup2_data = NULL;
+        auth_usecase_result_t setup2_res = {0};
+        assert(auth_usecase_2fa_setup(pool, u2.id, &setup2_data, &setup2_res) == -1);
+        assert(setup2_res.code == 1004);
+        assert(setup2_data == NULL);
+
+        mf_user_t u2_after = {0};
+        assert(mf_auth_repo_get_by_id(pool, u2.id, &u2_after) == 0);
+        assert(strcmp(u2_before.totp_secret, u2_after.totp_secret) == 0);
+        printf("PASS: test_2fa_setup_refuses_overwrite_and_enable_revokes_refresh_tokens\n");
+    }
+
     free(temp_token);
     unlink("/tmp/test_auth_2fa_lifecycle.db");
     printf("=== All test_auth_2fa_lifecycle tests passed ===\n");

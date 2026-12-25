@@ -248,8 +248,28 @@ auth_usecase_2fa_setup(csilk_db_pool_t*                  pool,
         return -1;
     }
 
+    mf_user_t user = {0};
+    if (mf_auth_repo_get_by_id(pool, user_id, &user) != 0) {
+        out_res->code = 1001;
+        snprintf(out_res->message, sizeof(out_res->message), "未授权");
+        return -1;
+    }
+
+    int is_active = (user.totp_secret[0] != '\0') &&
+                    (user.totp_enabled || (user.totp_backup_codes[0] != '\0' &&
+                                           strcmp(user.totp_backup_codes, "[]") != 0));
+    if (is_active) {
+        OPENSSL_cleanse(&user, sizeof(user));
+        out_res->code = 1004;
+        snprintf(out_res->message,
+                 sizeof(out_res->message),
+                 "2FA 已启用，请先解绑后再重新设置");
+        return -1;
+    }
+
     char secret[64];
     if (mf_totp_generate_secret(secret, sizeof(secret)) != 0) {
+        OPENSSL_cleanse(&user, sizeof(user));
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "生成 2FA 密钥失败");
         return -1;
@@ -258,6 +278,7 @@ auth_usecase_2fa_setup(csilk_db_pool_t*                  pool,
     char encrypted_secret[256] = {0};
     if (mf_totp_secret_encrypt(user_id, secret, encrypted_secret, sizeof(encrypted_secret)) != 0) {
         OPENSSL_cleanse(secret, sizeof(secret));
+        OPENSSL_cleanse(&user, sizeof(user));
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "加密 2FA 密钥失败");
         return -1;
@@ -266,20 +287,18 @@ auth_usecase_2fa_setup(csilk_db_pool_t*                  pool,
     if (mf_auth_repo_set_totp_secret(pool, user_id, encrypted_secret) != 0) {
         OPENSSL_cleanse(secret, sizeof(secret));
         OPENSSL_cleanse(encrypted_secret, sizeof(encrypted_secret));
+        OPENSSL_cleanse(&user, sizeof(user));
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "保存 2FA 密钥失败");
         return -1;
     }
     OPENSSL_cleanse(encrypted_secret, sizeof(encrypted_secret));
 
-    mf_user_t   user = {0};
-    const char* uname = "user";
-    if (mf_auth_repo_get_by_id(pool, user_id, &user) == 0 && user.username[0]) {
-        uname = user.username;
-    }
+    const char* uname = user.username[0] ? user.username : "user";
 
     char otpauth[512];
     mf_totp_build_uri("Minefolio", uname, secret, otpauth, sizeof(otpauth));
+    OPENSSL_cleanse(&user, sizeof(user));
 
     csilk_json_t* resp = csilk_json_object();
     csilk_json_add_string(resp, "secret", secret);
@@ -360,7 +379,21 @@ auth_usecase_2fa_enable(csilk_db_pool_t*                   pool,
     size_t slen = 0;
     char*  codes_json = csilk_json_serialize(codes_arr, &slen);
 
-    if (mf_auth_repo_enable_totp(pool, cmd->user_id, codes_json ? codes_json : "[]") != 0) {
+    db_tx_scope_t scope;
+    if (db_tx_scope_begin(pool, "mf_2fa_enable", &scope) != 0) {
+        if (codes_json) {
+            free(codes_json);
+        }
+        csilk_json_free(codes_arr);
+        out_res->code = 500;
+        snprintf(out_res->message, sizeof(out_res->message), "数据库事务开启失败");
+        return -1;
+    }
+
+    if (mf_auth_repo_enable_totp(pool, cmd->user_id, codes_json ? codes_json : "[]") != 0 ||
+        mf_auth_repo_revoke_all_refresh_tokens(pool, cmd->user_id, (int64_t)time(NULL)) != 0 ||
+        db_tx_scope_commit(pool, &scope) != 0) {
+        db_tx_scope_rollback(pool, &scope);
         if (codes_json) {
             free(codes_json);
         }
