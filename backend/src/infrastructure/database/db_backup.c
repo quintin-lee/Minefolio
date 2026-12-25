@@ -18,6 +18,11 @@
 #include <sys/statvfs.h>
 #include <sqlite3.h>
 #include <errno.h>
+#include <pthread.h>
+#include <stdatomic.h>
+
+static pthread_mutex_t     s_backup_mutex = PTHREAD_MUTEX_INITIALIZER;
+static atomic_uint_fast64_t s_backup_seq = 1;
 
 bool
 db_backup_is_valid_filename(const char* filename)
@@ -186,29 +191,32 @@ db_backup_create(csilk_db_pool_t* pool,
         return -1;
     }
 
+    int      ret = -1;
+    sqlite3* ro_src_db = NULL;
+    sqlite3* dest_db = NULL;
+    char     tmp_path[512] = {0};
+    bool     tmp_created = false;
+
+    pthread_mutex_lock(&s_backup_mutex);
+
     const char* dir = (backup_dir && *backup_dir) ? backup_dir : "data/backups";
     if (ensure_dir_exists(dir) != 0) {
         CSILK_LOG_E("Failed to create or access backup directory: %s", dir);
-        return -1;
+        goto cleanup;
     }
 
     backup_path_ctx_t path_ctx = {.ok = false};
     if (csilk_db_with_conn(pool, backup_read_db_path_cb, &path_ctx) != 0 || !path_ctx.ok) {
         CSILK_LOG_E("Failed to obtain sqlite3 handle from pool");
-        return -1;
+        goto cleanup;
     }
 
-    sqlite3* ro_src_db = NULL;
     if (path_ctx.db_path[0]) {
         if (sqlite3_open_v2(
                 path_ctx.db_path, &ro_src_db, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, NULL) !=
             SQLITE_OK) {
-            if (ro_src_db) {
-                sqlite3_close(ro_src_db);
-                ro_src_db = NULL;
-            }
             CSILK_LOG_E("Failed to open read-only sqlite snapshot handle for %s", path_ctx.db_path);
-            return -1;
+            goto cleanup;
         }
         sqlite3_busy_timeout(ro_src_db, 5000);
     }
@@ -228,34 +236,35 @@ db_backup_create(csilk_db_pool_t* pool,
              tm_now.tm_min,
              tm_now.tm_sec);
 
-    char tmp_path[512];
-    char final_path[512];
-    snprintf(tmp_path, sizeof(tmp_path), "%s/%s.tmp", dir, fn);
-    snprintf(final_path, sizeof(final_path), "%s/%s", dir, fn);
+    uint64_t seq = atomic_fetch_add_explicit(&s_backup_seq, 1, memory_order_relaxed);
+    char     final_path[512];
+    int      tn = snprintf(tmp_path,
+                           sizeof(tmp_path),
+                           "%s/%s.%ld.%llu.tmp",
+                           dir,
+                           fn,
+                           (long)getpid(),
+                           (unsigned long long)seq);
+    int      pn = snprintf(final_path, sizeof(final_path), "%s/%s", dir, fn);
+    if (tn < 0 || (size_t)tn >= sizeof(tmp_path) || pn < 0 || (size_t)pn >= sizeof(final_path)) {
+        CSILK_LOG_E("Backup path too long");
+        goto cleanup;
+    }
 
     unlink(tmp_path);
 
-    sqlite3* dest_db = NULL;
     int rc = sqlite3_open_v2(tmp_path, &dest_db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, NULL);
     if (rc != SQLITE_OK) {
         CSILK_LOG_E("Failed to open destination backup file: %s (rc=%d)", tmp_path, rc);
-        if (dest_db) {
-            sqlite3_close(dest_db);
-        }
-        if (ro_src_db) {
-            sqlite3_close(ro_src_db);
-        }
-        return -1;
+        goto cleanup;
     }
+    tmp_created = true;
 
     if (ro_src_db) {
         sqlite3_backup* backup = sqlite3_backup_init(dest_db, "main", ro_src_db, "main");
         if (!backup) {
             CSILK_LOG_E("sqlite3_backup_init failed: %s", sqlite3_errmsg(dest_db));
-            sqlite3_close(dest_db);
-            sqlite3_close(ro_src_db);
-            unlink(tmp_path);
-            return -1;
+            goto cleanup;
         }
 
         /* Step-by-step page copy (100 pages per step with 1ms yield to let writers proceed) */
@@ -281,33 +290,45 @@ db_backup_create(csilk_db_pool_t* pool,
     }
 
     sqlite3_close(dest_db);
+    dest_db = NULL;
 
     if (rc != SQLITE_DONE) {
         CSILK_LOG_E("sqlite3_backup failed during copy (rc=%d)", rc);
-        unlink(tmp_path);
-        return -1;
+        goto cleanup;
     }
 
     char verify_err[256] = {0};
     if (db_backup_verify_file(tmp_path, verify_err, sizeof(verify_err)) != 0) {
         CSILK_LOG_E("SQLite backup integrity verification failed for %s: %s", tmp_path, verify_err);
-        unlink(tmp_path);
-        return -1;
+        goto cleanup;
     }
 
     /* Atomic rename to ensure valid complete backup file on disk */
     if (rename(tmp_path, final_path) != 0) {
         CSILK_LOG_E("Failed to rename temporary backup file to final path: %s", final_path);
-        unlink(tmp_path);
-        return -1;
+        goto cleanup;
     }
+    tmp_created = false;
 
     snprintf(out_filename, out_filename_size, "%s", fn);
     CSILK_LOG_I("Hot database backup completed successfully: %s", final_path);
 
     /* Auto-rotate to keep last 7 copies */
     db_backup_rotate(dir, 7);
-    return 0;
+    ret = 0;
+
+cleanup:
+    if (dest_db) {
+        sqlite3_close(dest_db);
+    }
+    if (ro_src_db) {
+        sqlite3_close(ro_src_db);
+    }
+    if (tmp_created && tmp_path[0]) {
+        unlink(tmp_path);
+    }
+    pthread_mutex_unlock(&s_backup_mutex);
+    return ret;
 }
 
 int

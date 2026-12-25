@@ -40,7 +40,16 @@ ipv6_is_restricted(const struct in6_addr* addr, bool allow_local)
     if (IN6_IS_ADDR_LINKLOCAL(addr)) {
         return true;
     }
-    if (IN6_IS_ADDR_V4MAPPED(addr)) {
+    if (IN6_IS_ADDR_V4MAPPED(addr) || IN6_IS_ADDR_V4COMPAT(addr)) {
+        uint32_t v4 = 0;
+        memcpy(&v4, &addr->s6_addr[12], sizeof(v4));
+        return ipv4_is_restricted(ntohl(v4), allow_local);
+    }
+    /* NAT64 well-known prefix 64:ff9b::/96 */
+    if (addr->s6_addr[0] == 0x00 && addr->s6_addr[1] == 0x64 && addr->s6_addr[2] == 0xff &&
+        addr->s6_addr[3] == 0x9b && addr->s6_addr[4] == 0 && addr->s6_addr[5] == 0 &&
+        addr->s6_addr[6] == 0 && addr->s6_addr[7] == 0 && addr->s6_addr[8] == 0 &&
+        addr->s6_addr[9] == 0 && addr->s6_addr[10] == 0 && addr->s6_addr[11] == 0) {
         uint32_t v4 = 0;
         memcpy(&v4, &addr->s6_addr[12], sizeof(v4));
         return ipv4_is_restricted(ntohl(v4), allow_local);
@@ -94,8 +103,8 @@ extract_host_and_port(
     memcpy(auth, authority_start, auth_len);
     auth[auth_len] = '\0';
 
-    /* 拒绝 URL 内嵌 user:pass@ 凭证（绕过混淆与凭据泄漏风险） */
-    if (strchr(auth, '@') != NULL) {
+    /* 拒绝 URL 内嵌 user:pass@ 凭证及 IPv6 Zone-ID (%) */
+    if (strchr(auth, '@') != NULL || strchr(auth, '%') != NULL) {
         return false;
     }
 
@@ -316,10 +325,12 @@ mf_http_validate_and_resolve_url(const char* url,
     }
 
     if (resolve_entry && resolve_cap > 0) {
-        if (strchr(first_ip, ':')) {
-            snprintf(resolve_entry, resolve_cap, "%s:%s:[%s]", host, port, first_ip);
-        } else {
-            snprintf(resolve_entry, resolve_cap, "%s:%s:%s", host, port, first_ip);
+        int rn = strchr(first_ip, ':')
+                     ? snprintf(resolve_entry, resolve_cap, "%s:%s:[%s]", host, port, first_ip)
+                     : snprintf(resolve_entry, resolve_cap, "%s:%s:%s", host, port, first_ip);
+        if (rn < 0 || (size_t)rn >= resolve_cap) {
+            resolve_entry[0] = '\0';
+            return -1;
         }
     }
     return 0;
