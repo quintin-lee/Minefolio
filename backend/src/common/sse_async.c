@@ -21,6 +21,7 @@ typedef struct {
     _Atomic int         in_flight_frames;
     _Atomic bool        closed;
     _Atomic bool        ended;
+    _Atomic bool        token_released;
     _Atomic int         ref_count;
 } mf_sse_async_channel_t;
 
@@ -56,12 +57,24 @@ ch_retain(mf_sse_async_channel_t* ch)
 }
 
 static void
+ch_release_token_once(mf_sse_async_channel_t* ch)
+{
+    if (!ch) {
+        return;
+    }
+    if (!atomic_exchange_explicit(&ch->token_released, true, memory_order_acq_rel)) {
+        csilk_ctx_release_async(&ch->token);
+    }
+}
+
+static void
 ch_release(mf_sse_async_channel_t* ch)
 {
     if (!ch) {
         return;
     }
     if (atomic_fetch_sub_explicit(&ch->ref_count, 1, memory_order_acq_rel) == 1) {
+        ch_release_token_once(ch);
         free(ch);
     }
 }
@@ -212,7 +225,7 @@ on_sse_dispatch_frame(void* raw)
             csilk_response_end(ch->token.ctx);
         }
         closed_now = true;
-        csilk_ctx_release_async(&ch->token);
+        ch_release_token_once(ch);
     }
 
     int prev = atomic_fetch_sub_explicit(&ch->in_flight_frames, 1, memory_order_acq_rel);
@@ -288,6 +301,7 @@ mf_sse_async_submit(csilk_ctx_t*              c,
     atomic_init(&ch->in_flight_frames, 0);
     atomic_init(&ch->closed, false);
     atomic_init(&ch->ended, false);
+    atomic_init(&ch->token_released, false);
     atomic_init(&ch->ref_count, 1);
 
     /* 在事件循环线程锁定 async 响应模式与连接租约，防止 handler 返回后被回收 */
@@ -420,7 +434,8 @@ release_channel_on_end_abort(mf_sse_async_channel_t* ch)
     pthread_mutex_lock(&s_bp_lock);
     pthread_cond_broadcast(&s_bp_cond);
     pthread_mutex_unlock(&s_bp_lock);
-    csilk_ctx_release_async(&ch->token);
+    /* Do not release ch->token here while in-flight frames may still hold ch;
+     * ch_release() drains all refs and calls ch_release_token_once() safely. */
 }
 
 void
