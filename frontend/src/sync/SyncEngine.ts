@@ -469,9 +469,22 @@ export class SyncEngine {
             this.applyCreatedIdRemap(item.table_name, item.id, recordId, newId)
           }
         } else if (operation === 'update') {
-          if (config) await def.api.update(recordId, payload, config)
-          else await def.api.update(recordId, payload)
+          const res: unknown = config
+            ? await def.api.update(recordId, payload, config)
+            : await def.api.update(recordId, payload)
           if (epoch !== this.syncEpoch) return pushedInCycle
+          const nextVer =
+            res &&
+            typeof res === 'object' &&
+            'updated_at' in res &&
+            typeof (res as { updated_at?: unknown }).updated_at === 'string' &&
+            (res as { updated_at: string }).updated_at.trim().length > 0
+              ? (res as { updated_at: string }).updated_at.trim()
+              : null
+          run(
+            'UPDATE sync_queue SET base_version = ? WHERE table_name = ? AND record_id = ? AND id > ? AND synced = 0',
+            [nextVer, item.table_name, recordId, item.id],
+          )
         } else if (operation === 'delete') {
           if (config) await def.api.delete(recordId, config)
           else await def.api.delete(recordId)

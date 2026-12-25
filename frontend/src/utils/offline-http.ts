@@ -159,7 +159,7 @@ export async function offlineRequest<T = Record<string, unknown>>(
       return res as OfflineRequestResult<T>
     } catch (err: unknown) {
       if (isAuthError(err)) {
-        await useAuthStore().logout?.({ skipServer: true })
+        await useAuthStore().logout?.({ skipServer: true, preserveBiometric: true })
         throw err
       }
       // 仅对明确传输层网络故障或当前明确离线状态下的写操作做离线落库；取消请求、JSON/加密/代码异常与服务端 4xx/5xx 直接抛出

@@ -310,15 +310,22 @@ export async function pullRemoteTables(ctx: PullRemoteContext): Promise<boolean>
           if (remote?.id !== undefined && remote?.id !== null) {
             seenUpdatedAt.set(Number(remote.id), remoteUpdated)
           }
-          const pendingItem = rowsFrom(
+          const pendingItems = rowsFrom(
             query(
-              'SELECT id FROM sync_queue WHERE table_name = ? AND record_id = ? AND synced = 0',
+              'SELECT id, conflict, base_version FROM sync_queue WHERE table_name = ? AND record_id = ? AND synced = 0 ORDER BY id ASC',
               [table, Number(remote.id)],
             ),
-          )[0]
-          if (pendingItem) {
-            // 本地有未推送变更 → 冲突，保留本地行与 payload，填充远端版本
-            ctx.markConflict(Number(pendingItem.id), remote)
+          )
+          if (pendingItems.length > 0) {
+            const first = pendingItems[0]!
+            const baseTs = parseSyncTimestamp(first.base_version ?? localRow?.updated_at)
+            if (
+              Number(first.conflict) === 1 ||
+              (remoteUpdated > 0 && baseTs > 0 && remoteUpdated > baseTs)
+            ) {
+              // 远端确实前进或已处于冲突态 → 保留本地行与 payload，填充远端版本
+              ctx.markConflict(Number(first.id), remote)
+            }
             continue
           }
           if (!localRow || remoteUpdated >= localUpdated) {

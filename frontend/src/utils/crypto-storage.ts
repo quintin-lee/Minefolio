@@ -116,12 +116,16 @@ async function getStoredKeyEntry(): Promise<CryptoKey | Uint8Array | null> {
   })
 }
 
+let inFlightKeyPromise: Promise<CryptoKey | null> | null = null
+
 async function saveCryptoKey(key: CryptoKey): Promise<void> {
   const db = await openKeystoreDb()
-  if (!db) return
-  return new Promise((resolve) => {
+  if (!db) {
+    throw new Error('IndexedDB keystore unavailable')
+  }
+  return new Promise((resolve, reject) => {
     let settled = false
-    const finish = () => {
+    const done = (err?: Error) => {
       if (settled) return
       settled = true
       try {
@@ -129,30 +133,23 @@ async function saveCryptoKey(key: CryptoKey): Promise<void> {
       } catch {
         // ignore close errors
       }
-      resolve()
+      if (err) reject(err)
+      else resolve()
     }
     try {
       const tx = db.transaction(DB_STORE_NAME, 'readwrite')
       const store = tx.objectStore(DB_STORE_NAME)
       store.put(key, KEYSTORE_KEY_ID)
-      tx.oncomplete = () => finish()
-      tx.onerror = () => finish()
-      tx.onabort = () => finish()
-    } catch {
-      finish()
+      tx.oncomplete = () => done()
+      tx.onerror = () => done(new Error('Failed to persist crypto key'))
+      tx.onabort = () => done(new Error('Crypto key persistence aborted'))
+    } catch (e) {
+      done(e instanceof Error ? e : new Error('Crypto key persistence failed'))
     }
   })
 }
 
-/**
- * 获取或生成不可导出 (extractable: false) 的 AES-256-GCM CryptoKey，并直接持久化至 IndexedDB
- */
-async function getCryptoKey(): Promise<CryptoKey | null> {
-  if (inMemoryKey) return inMemoryKey
-  if (typeof window === 'undefined' || !window.crypto || !window.crypto.subtle) {
-    return null
-  }
-
+async function resolveCryptoKey(): Promise<CryptoKey | null> {
   try {
     const stored = await getStoredKeyEntry()
     if (isCryptoKeyLike(stored)) {
@@ -186,6 +183,22 @@ async function getCryptoKey(): Promise<CryptoKey | null> {
     console.warn('[crypto-storage] Web Crypto key derivation failed:', err)
     return null
   }
+}
+
+/**
+ * 获取或生成不可导出 (extractable: false) 的 AES-256-GCM CryptoKey，并直接持久化至 IndexedDB
+ */
+async function getCryptoKey(): Promise<CryptoKey | null> {
+  if (inMemoryKey) return inMemoryKey
+  if (typeof window === 'undefined' || !window.crypto || !window.crypto.subtle) {
+    return null
+  }
+  if (!inFlightKeyPromise) {
+    inFlightKeyPromise = resolveCryptoKey().finally(() => {
+      inFlightKeyPromise = null
+    })
+  }
+  return inFlightKeyPromise
 }
 
 export interface EncryptedBinarySnapshot {
