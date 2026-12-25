@@ -329,6 +329,11 @@ async function handleBiometricToggle(val: string | number | boolean) {
       ElMessage.success(t('viewsMobileCore.settings.biometricDisableSuccess'))
     }
   } catch (err: unknown) {
+    const code = (err as { code?: string })?.code
+    if (code === 'userCancel' || code === 'systemCancel' || code === 'appCancel') {
+      ElMessage.info(t('viewsMobileCore.login.biometricCancelled'))
+      return
+    }
     const msg =
       err instanceof Error ? err.message : t('viewsMobileCore.settings.biometricEnableFailed')
     ElMessage.error(msg || t('viewsMobileCore.settings.biometricEnableFailed'))

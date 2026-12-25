@@ -5,11 +5,17 @@ import {
   SecureStorage,
   StorageErrorType,
 } from '@aparajita/capacitor-secure-storage'
+import { getServerUrl } from './server-url'
 
 const BIOMETRIC_ENABLED_KEY = 'minefolio_biometric_enabled'
 const BIOMETRIC_USER_KEY = 'minefolio_biometric_user'
+const BIOMETRIC_SERVER_KEY = 'minefolio_biometric_server'
 const DEVICE_ID_KEY = 'minefolio_device_id'
 const SECURE_REFRESH_TOKEN_KEY = 'mf_mobile_refresh_token'
+
+function getCurrentServerScope(): string {
+  return (getServerUrl() || '').trim() || 'origin'
+}
 
 export interface BiometricSupportInfo {
   isAvailable: boolean
@@ -42,7 +48,14 @@ export function getMobileDeviceName(): string {
 }
 
 export function isBiometricLoginEnabled(): boolean {
-  return isNativeMobile() && localStorage.getItem(BIOMETRIC_ENABLED_KEY) === '1'
+  if (!isNativeMobile() || localStorage.getItem(BIOMETRIC_ENABLED_KEY) !== '1') {
+    return false
+  }
+  const boundServer = (localStorage.getItem(BIOMETRIC_SERVER_KEY) || '').trim()
+  if (boundServer && boundServer !== getCurrentServerScope()) {
+    return false
+  }
+  return true
 }
 
 export function getBiometricUsername(): string {
@@ -89,6 +102,7 @@ export async function saveBiometricCredential(
     KeychainAccess.whenUnlockedThisDeviceOnly,
   )
   localStorage.setItem(BIOMETRIC_ENABLED_KEY, '1')
+  localStorage.setItem(BIOMETRIC_SERVER_KEY, getCurrentServerScope())
   if (username) {
     localStorage.setItem(BIOMETRIC_USER_KEY, username)
   }
@@ -128,6 +142,7 @@ export async function updateStoredRefreshToken(refreshToken: string): Promise<vo
 export async function clearBiometricCredential(): Promise<void> {
   localStorage.removeItem(BIOMETRIC_ENABLED_KEY)
   localStorage.removeItem(BIOMETRIC_USER_KEY)
+  localStorage.removeItem(BIOMETRIC_SERVER_KEY)
   if (!isNativeMobile()) {
     return
   }
