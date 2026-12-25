@@ -204,7 +204,7 @@ async function loadMetadata() {
   try {
     const [accRes] = await Promise.allSettled([
       accountsApi.list({ page: 1, page_size: 200 }),
-      categoryStore.loadCategories('asset'),
+      categoryStore.loadCategories(),
     ])
     if (accRes.status === 'fulfilled') {
       accounts.value = accRes.value.list ?? []

@@ -480,14 +480,27 @@ function askCopilot() {
 const barChartRef = ref<HTMLElement>()
 let barChart: ECharts | null = null
 let resizeObserver: ResizeObserver | null = null
+let isUnmounted = false
+
+function syncResizeObserver() {
+  if (!resizeObserver) return
+  resizeObserver.disconnect()
+  if (barChartRef.value) resizeObserver.observe(barChartRef.value)
+}
 
 function ensureChart() {
+  if (isUnmounted) return
+  if (barChart && barChart.getDom() !== barChartRef.value) {
+    barChart.dispose()
+    barChart = null
+  }
   if (!barChart && barChartRef.value) {
     const el = barChartRef.value
     if (el.clientWidth && el.clientHeight) {
       barChart = echarts.init(el)
     }
   }
+  syncResizeObserver()
   if (barChart) {
     renderChart()
   }
@@ -561,20 +574,22 @@ function handleResize() {
 }
 
 onMounted(() => {
-  ensureChart()
+  isUnmounted = false
   window.addEventListener('resize', handleResize)
   if (typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(() => {
       ensureChart()
       handleResize()
     })
-    if (barChartRef.value) resizeObserver.observe(barChartRef.value)
   }
+  ensureChart()
 })
 
 onUnmounted(() => {
+  isUnmounted = true
   window.removeEventListener('resize', handleResize)
   resizeObserver?.disconnect()
+  resizeObserver = null
   barChart?.dispose()
   barChart = null
 })
@@ -583,6 +598,7 @@ watch(
   editableRows,
   async () => {
     await nextTick()
+    if (isUnmounted) return
     ensureChart()
     renderChart()
   },

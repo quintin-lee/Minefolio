@@ -271,11 +271,22 @@ function triggerFilePick() {
 }
 
 let activeScanReader: FileReader | null = null
+let activeScanAbort: AbortController | null = null
+let scanSeq = 0
+let isUnmounted = false
 
-onBeforeUnmount(() => {
+function cancelActiveScan() {
+  scanSeq += 1
   activeScanReader?.abort()
   activeScanReader = null
+  activeScanAbort?.abort()
+  activeScanAbort = null
   scanning.value = false
+}
+
+onBeforeUnmount(() => {
+  isUnmounted = true
+  cancelActiveScan()
 })
 
 async function onFileSelected(e: Event) {
@@ -287,17 +298,23 @@ async function onFileSelected(e: Event) {
     return
   }
 
-  activeScanReader?.abort()
-  activeScanReader = null
+  cancelActiveScan()
+  const mySeq = scanSeq
   scanning.value = true
   const reader = new FileReader()
   activeScanReader = reader
   reader.onload = async () => {
-    if (activeScanReader !== reader) return
+    if (isUnmounted || mySeq !== scanSeq || activeScanReader !== reader) return
     activeScanReader = null
     const base64 = reader.result as string
+    const abortCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null
+    activeScanAbort = abortCtrl
     try {
-      const res = await receiptsApi.scan({ image: base64 })
+      const res = await receiptsApi.scan(
+        { image: base64 },
+        abortCtrl ? { signal: abortCtrl.signal } : undefined,
+      )
+      if (isUnmounted || mySeq !== scanSeq) return
       if (res) {
         if (res.amount > 0) form.amount = res.amount
         if (res.date) form.expense_date = normalizeDateTime(res.date, localNow())
@@ -317,10 +334,14 @@ async function onFileSelected(e: Event) {
         )
       }
     } catch (err: unknown) {
+      if (isUnmounted || mySeq !== scanSeq || abortCtrl?.signal.aborted) return
       ElMessage.error(extractErrorMessage(err, t('viewsMobileCore.expenseQuickSheet.scanFailed')))
     } finally {
-      scanning.value = false
-      if (fileInputRef.value) fileInputRef.value.value = ''
+      if (activeScanAbort === abortCtrl) activeScanAbort = null
+      if (!isUnmounted && mySeq === scanSeq) {
+        scanning.value = false
+        if (fileInputRef.value) fileInputRef.value.value = ''
+      }
     }
   }
   reader.onerror = () => {

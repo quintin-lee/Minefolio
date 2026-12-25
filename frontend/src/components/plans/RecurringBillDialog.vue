@@ -362,16 +362,23 @@ function onBillTypeChange(bt: RecurringBill['bill_type']) {
   }
 }
 
+let previewReqSeq = 0
+let isUnmounted = false
+let skipNextPreviewWatch = false
+
 async function runPreview() {
-  if (!visible.value || !isAmortized.value) return
+  if (!visible.value || !isAmortized.value || isUnmounted) return
   const principal = Number(form.amount)
   if (!Number.isFinite(principal) || principal <= 0 || form.total_periods < 1) {
+    previewReqSeq += 1
     preview.value = null
+    previewLoading.value = false
     return
   }
+  const reqId = ++previewReqSeq
   previewLoading.value = true
   try {
-    preview.value = await recurringApi.previewAmortization({
+    const res = await recurringApi.previewAmortization({
       principal: form.amount,
       currency: form.currency,
       amortization_method: form.amortization_method,
@@ -381,10 +388,15 @@ async function runPreview() {
       frequency: form.frequency,
       day_of_period: form.day_of_period,
     })
+    if (isUnmounted || reqId !== previewReqSeq) return
+    preview.value = res
   } catch {
+    if (isUnmounted || reqId !== previewReqSeq) return
     preview.value = null
   } finally {
-    previewLoading.value = false
+    if (!isUnmounted && reqId === previewReqSeq) {
+      previewLoading.value = false
+    }
   }
 }
 
@@ -402,8 +414,14 @@ watch(
   ],
   () => {
     if (previewTimer) clearTimeout(previewTimer)
+    if (skipNextPreviewWatch) {
+      skipNextPreviewWatch = false
+      return
+    }
     if (!visible.value || !isAmortized.value) {
+      previewReqSeq += 1
       preview.value = null
+      previewLoading.value = false
       return
     }
     previewTimer = setTimeout(() => {
@@ -413,6 +431,8 @@ watch(
 )
 
 onBeforeUnmount(() => {
+  isUnmounted = true
+  previewReqSeq += 1
   if (previewTimer) clearTimeout(previewTimer)
 })
 
@@ -462,6 +482,11 @@ function open(bill?: RecurringBill) {
     form.auto_post = false
     form.note = ''
   }
+  if (previewTimer) {
+    clearTimeout(previewTimer)
+    previewTimer = null
+  }
+  skipNextPreviewWatch = supportsAmortization(form.bill_type)
   visible.value = true
   if (supportsAmortization(form.bill_type)) void runPreview()
 }

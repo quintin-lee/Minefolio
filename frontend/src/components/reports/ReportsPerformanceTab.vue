@@ -288,8 +288,29 @@ const ddChartRef = ref<HTMLElement>()
 let curveChart: ECharts | null = null
 let ddChart: ECharts | null = null
 let resizeObserver: ResizeObserver | null = null
+let isUnmounted = false
+
+function syncResizeObserver() {
+  if (!resizeObserver) return
+  resizeObserver.disconnect()
+  if (curveChartRef.value) resizeObserver.observe(curveChartRef.value)
+  if (ddChartRef.value) resizeObserver.observe(ddChartRef.value)
+}
+
+function disposeStaleCharts() {
+  if (curveChart && curveChart.getDom() !== curveChartRef.value) {
+    curveChart.dispose()
+    curveChart = null
+  }
+  if (ddChart && ddChart.getDom() !== ddChartRef.value) {
+    ddChart.dispose()
+    ddChart = null
+  }
+}
 
 function ensureCharts() {
+  if (isUnmounted) return
+  disposeStaleCharts()
   if (curveChartRef.value && !curveChart) {
     const el = curveChartRef.value
     if (el.clientWidth && el.clientHeight) {
@@ -302,6 +323,7 @@ function ensureCharts() {
       ddChart = echarts.init(el)
     }
   }
+  syncResizeObserver()
   if (curveChart || ddChart) {
     renderCharts()
   }
@@ -444,21 +466,22 @@ function handleResize() {
 }
 
 onMounted(() => {
-  ensureCharts()
+  isUnmounted = false
   window.addEventListener('resize', handleResize)
   if (typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(() => {
       ensureCharts()
       handleResize()
     })
-    if (curveChartRef.value) resizeObserver.observe(curveChartRef.value)
-    if (ddChartRef.value) resizeObserver.observe(ddChartRef.value)
   }
+  ensureCharts()
 })
 
 onUnmounted(() => {
+  isUnmounted = true
   window.removeEventListener('resize', handleResize)
   resizeObserver?.disconnect()
+  resizeObserver = null
   curveChart?.dispose()
   ddChart?.dispose()
   curveChart = null
@@ -469,6 +492,7 @@ watch(
   () => props.analytics,
   async () => {
     await nextTick()
+    if (isUnmounted) return
     ensureCharts()
     renderCharts()
   },

@@ -239,7 +239,7 @@ const groups = computed(() => {
     })
   }
   for (const a of list.value) {
-    const hasAccountId = Boolean(a.account_id && a.account_id > 0)
+    const hasAccountId = a.account_id != null && Number(a.account_id) !== 0
     if (hasAccountId && !byKey.has(`acct-${a.account_id}`)) {
       continue
     }
