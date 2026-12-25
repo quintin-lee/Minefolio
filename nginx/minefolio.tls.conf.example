@@ -82,8 +82,11 @@ server {
         gzip off;
         chunked_transfer_encoding on;
         add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
-        add_header X-Accel-Buffering no;
-        add_header Cache-Control "no-cache, no-transform";
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header X-Accel-Buffering no always;
+        add_header Cache-Control "no-cache, no-transform" always;
     }
 
     # MCP Streamable HTTP 端点（浏览器直接访问/刷新 HTML 页面时回退到前端 SPA）
