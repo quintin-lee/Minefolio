@@ -170,16 +170,23 @@ build_ocr_note(const char* cp, const char* desc, const char* caption, char* out,
     out[0] = '\0';
     size_t pos = 0;
     if (cp && cp[0]) {
-        pos += (size_t)snprintf(out + pos, cap - pos, "%s", cp);
+        int n = snprintf(out + pos, cap - pos, "%s", cp);
+        if (n < 0) {
+            return;
+        }
+        pos += (size_t)n < (cap - pos) ? (size_t)n : (cap - pos - 1);
     }
     if (desc && desc[0] && pos + 4 < cap) {
-        pos += (size_t)snprintf(out + pos, cap - pos, "%s%s", pos > 0 ? " - " : "", desc);
+        int n = snprintf(out + pos, cap - pos, "%s%s", pos > 0 ? " - " : "", desc);
+        if (n < 0) {
+            return;
+        }
+        pos += (size_t)n < (cap - pos) ? (size_t)n : (cap - pos - 1);
     }
     if (caption && caption[0] && strcmp(caption, "[图片小票]") != 0 && pos + 4 < cap) {
-        snprintf(out + pos, cap - pos, "%s%s", pos > 0 ? " (" : "", caption);
-        if (pos > 0 && strlen(out) + 2 < cap) {
-            strcat(out, ")");
-        }
+        bool wrapped = (pos > 0);
+        int  n = snprintf(out + pos, cap - pos, "%s%s%s", wrapped ? " (" : "", caption, wrapped ? ")" : "");
+        (void)n;
     }
 }
 

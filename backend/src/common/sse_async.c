@@ -302,6 +302,7 @@ mf_sse_async_submit(csilk_ctx_t*              c,
     int sub_rc = scheduler_worker_pool_submit(pool, sse_async_worker_entry, job);
     if (sub_rc != 0) {
         csilk_async_token_t tok = ch->token;
+        csilk_ctx_set_async(c, 0);
         pthread_mutex_unlock(&s_dispatch_lock);
         CSILK_LOG_W("mf_sse_async_submit: worker pool submit failed rc=%d", sub_rc);
         csilk_ctx_release_async(&tok);
@@ -399,8 +400,16 @@ mf_sse_async_send(csilk_ctx_t* c, const char* event, const char* data)
     frame->is_end = false;
     ch_retain(ch);
     atomic_fetch_add_explicit(&ch->in_flight_frames, 1, memory_order_acq_rel);
-    csilk_dispatch(ch->token.ctx, on_sse_dispatch_frame, frame);
+    int drc = csilk_dispatch_try(ch->token.ctx, on_sse_dispatch_frame, frame);
     pthread_mutex_unlock(&s_dispatch_lock);
+    if (drc != 0) {
+        atomic_fetch_sub_explicit(&ch->in_flight_frames, 1, memory_order_acq_rel);
+        free(frame->event);
+        free(frame->data);
+        free(frame);
+        ch_release(ch);
+        return -1;
+    }
     return 1;
 }
 
@@ -442,6 +451,12 @@ mf_sse_async_end(csilk_ctx_t* c)
     frame->is_end = true;
     ch_retain(ch);
     atomic_fetch_add_explicit(&ch->in_flight_frames, 1, memory_order_acq_rel);
-    csilk_dispatch(ch->token.ctx, on_sse_dispatch_frame, frame);
+    int drc = csilk_dispatch_try(ch->token.ctx, on_sse_dispatch_frame, frame);
     pthread_mutex_unlock(&s_dispatch_lock);
+    if (drc != 0) {
+        atomic_fetch_sub_explicit(&ch->in_flight_frames, 1, memory_order_acq_rel);
+        free(frame);
+        release_channel_on_end_abort(ch);
+        ch_release(ch);
+    }
 }

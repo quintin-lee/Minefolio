@@ -129,7 +129,7 @@ enqueue_summary_task(csilk_db_pool_t* pool, ai_runtime_context_t* ctx, bool is_t
 
     int    found = 0;
     size_t idx = ai_summary_internal_inflight_acquire(ctx->session_id, &found);
-    if (found) {
+    if (found || idx >= SUMMARY_INFLIGHT_SLOTS) {
         explicit_bzero(prov_api_key, sizeof(prov_api_key));
         return false;
     }

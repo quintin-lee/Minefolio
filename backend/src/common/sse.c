@@ -177,16 +177,47 @@ mf_sse_send(csilk_ctx_t* c, const char* event, const char* data)
         }
     }
 
-    int pos = 0;
+    size_t pos = 0;
     if (event) {
-        pos += snprintf(buf + pos, need - (size_t)pos, "event: %s\n", event);
+        int n = snprintf(buf + pos, need - pos, "event: ");
+        if (n < 0 || (size_t)n >= need - pos) {
+            if (buf != stack_buf) {
+                free(buf);
+            }
+            return -1;
+        }
+        pos += (size_t)n;
+        for (size_t i = 0; i < ev_len && pos + 2 < need; i++) {
+            char ch = event[i];
+            if (ch == '\r' || ch == '\n') {
+                continue;
+            }
+            buf[pos++] = ch;
+        }
+        buf[pos++] = '\n';
     }
     if (data) {
-        pos += snprintf(buf + pos, need - (size_t)pos, "data: %s\n", data);
+        int n = snprintf(buf + pos, need - pos, "data: %s\n", data);
+        if (n < 0 || (size_t)n >= need - pos) {
+            if (buf != stack_buf) {
+                free(buf);
+            }
+            return -1;
+        }
+        pos += (size_t)n;
     }
-    pos += snprintf(buf + pos, need - (size_t)pos, "\n");
+    {
+        int n = snprintf(buf + pos, need - pos, "\n");
+        if (n < 0 || (size_t)n >= need - pos) {
+            if (buf != stack_buf) {
+                free(buf);
+            }
+            return -1;
+        }
+        pos += (size_t)n;
+    }
 
-    int rc = csilk_response_write(c, (const uint8_t*)buf, (size_t)pos);
+    int rc = csilk_response_write(c, (const uint8_t*)buf, pos);
     if (buf != stack_buf) {
         free(buf);
     }
