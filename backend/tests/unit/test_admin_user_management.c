@@ -173,6 +173,9 @@ main(void)
     assert(auth_usecase_admin_delete_user(pool, admin_user.id, bob_id, &res) == 0);
     assert(mf_auth_repo_get_by_id(pool, bob_id, &bob_after) == 1);
     assert(auth_usecase_user_count(pool) == 2);
+    /* Updating password for non-existent user must fail closed (-1), existing user returns 0 */
+    assert(mf_auth_repo_update_password(pool, bob_id, "$2b$10$dummyhashvalue000000000000000000000000000000000000000") == -1);
+    assert(mf_auth_repo_update_password(pool, alice_id, "$2b$10$dummyhashvalue000000000000000000000000000000000000000") == 0);
     printf("PASS: cascade delete user with seeded ledger/accounts/categories\n");
 
     /* 9. 共享账本冲突保护：当 alice 拥有的共享账本中含其他成员资产时，Web 管理删除应返回 code=1004 */
