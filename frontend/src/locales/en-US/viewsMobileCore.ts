@@ -446,6 +446,20 @@ export const enUSViewsMobileCore = {
         resetCollectionBtn: 'Reset Collection',
         reindexBtn: 'Reindex',
       },
+      runtime: {
+        offlineSaved: 'Saved offline; will sync automatically when back online',
+        bootstrapFailedTitle: 'Minefolio failed to start',
+        serverHttpError: 'Unexpected HTTP status ({status} {statusText})',
+        serverConnectOk: 'Connected ({latency}ms{versionSuffix})',
+        serverVersionSuffix: ', version v{version}',
+        serverInvalidInstance: 'Response received, but it is not a valid Minefolio server',
+        serverTimeout: 'Connection timed out (>6s). Please verify the server is running.',
+        serverUnreachable:
+          'Unable to connect: confirm the device and server are on the same Wi-Fi and CORS is enabled',
+        serverUnreachableCleartext:
+          'Unable to connect: confirm the device and server are on the same Wi-Fi and CORS is enabled. Release APKs block plain HTTP by default; use HTTPS or a debug build.',
+        serverNetworkError: 'Network error. Please verify the server URL and connection.',
+      },
     },
   },
 }

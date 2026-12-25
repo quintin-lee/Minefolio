@@ -16,6 +16,7 @@ import { registerNetworkListeners } from '@/utils/sync-network'
 import { setMobileMode, setAuthErrorHandler } from '@/utils/http'
 import { hideNativeSplash, dismissBootSplash } from '@/utils/boot-splash'
 import { resolveInternalLink } from '@/utils/copilot-links'
+import { t } from '@/utils/locale'
 
 setMobileMode(true)
 const handleMobileAuthFail = () => {
@@ -92,7 +93,7 @@ bootstrap().catch((err) => {
     box.style.cssText = 'padding:24px;font-family:system-ui;color:#f87171;font-size:14px'
 
     const title = document.createElement('strong')
-    title.textContent = 'Minefolio 启动失败'
+    title.textContent = t('viewsMobileCore.mobileComponents.runtime.bootstrapFailedTitle')
 
     const msg = document.createElement('span')
     msg.style.cssText = 'display:block;margin-top:8px;color:#94a3b8'

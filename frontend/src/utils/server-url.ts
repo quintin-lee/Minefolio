@@ -3,6 +3,8 @@
  * @description 提供服务端 URL 的本地持久化、格式规范化校验、变更事件分发及连通性探测功能
  */
 
+import { t } from '@/utils/locale'
+
 /** 自定义服务端地址本地存储键名 */
 export const STORAGE_KEY_SERVER_URL = 'minefolio_server_url'
 
@@ -274,16 +276,27 @@ export async function testServerConnection(
     if (!res.ok) {
       return {
         ok: false,
-        message: `HTTP 状态异常 (${res.status} ${res.statusText})`,
+        message: t('viewsMobileCore.mobileComponents.runtime.serverHttpError', {
+          status: res.status,
+          statusText: res.statusText,
+        }),
         latency,
       }
     }
 
     const data = await res.json()
     if (data && typeof data === 'object' && data.code === 0 && data.data) {
+      const versionSuffix = data.data.version
+        ? t('viewsMobileCore.mobileComponents.runtime.serverVersionSuffix', {
+            version: data.data.version,
+          })
+        : ''
       return {
         ok: true,
-        message: `连接成功 (${latency}ms${data.data.version ? `，版本 v${data.data.version}` : ''})`,
+        message: t('viewsMobileCore.mobileComponents.runtime.serverConnectOk', {
+          latency,
+          versionSuffix,
+        }),
         version: data.data.version,
         initialized: data.data.initialized,
         latency,
@@ -292,7 +305,7 @@ export async function testServerConnection(
 
     return {
       ok: false,
-      message: '已收到响应，但不是有效的 Minefolio 服务端',
+      message: t('viewsMobileCore.mobileComponents.runtime.serverInvalidInstance'),
       latency,
     }
   } catch (err: unknown) {
@@ -313,19 +326,27 @@ export async function testServerConnection(
           ? (err as { message: string }).message
           : ''
     if (errName === 'AbortError') {
-      return { ok: false, message: '连接超时 (超过 6 秒)，请检查服务端是否运行', latency }
+      return {
+        ok: false,
+        message: t('viewsMobileCore.mobileComponents.runtime.serverTimeout'),
+        latency,
+      }
     }
     if (errMsg === 'Failed to fetch' || err instanceof TypeError) {
       const isPlainHttp = /^http:\/\//i.test(norm)
       const hint = isPlainHttp
-        ? '无法建立连接：请确认手机与服务端在同一 Wi-Fi、允许跨域访问；正式版 APK 默认禁用明文 HTTP，建议使用 HTTPS 或 debug 构建'
-        : '无法建立连接：请确认手机与服务端在同一 Wi-Fi，且服务端允许跨域访问'
+        ? t('viewsMobileCore.mobileComponents.runtime.serverUnreachableCleartext')
+        : t('viewsMobileCore.mobileComponents.runtime.serverUnreachable')
       return {
         ok: false,
         message: hint,
         latency,
       }
     }
-    return { ok: false, message: errMsg || '网络连接失败，请确认服务端地址与网络', latency }
+    return {
+      ok: false,
+      message: errMsg || t('viewsMobileCore.mobileComponents.runtime.serverNetworkError'),
+      latency,
+    }
   }
 }

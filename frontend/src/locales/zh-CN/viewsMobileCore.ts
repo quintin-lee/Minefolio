@@ -440,6 +440,19 @@ export const zhCNViewsMobileCore = {
         resetCollectionBtn: '重建集合',
         reindexBtn: '重建索引',
       },
+      runtime: {
+        offlineSaved: '已离线保存，联网后自动同步',
+        bootstrapFailedTitle: 'Minefolio 启动失败',
+        serverHttpError: 'HTTP 状态异常 ({status} {statusText})',
+        serverConnectOk: '连接成功 ({latency}ms{versionSuffix})',
+        serverVersionSuffix: '，版本 v{version}',
+        serverInvalidInstance: '已收到响应，但不是有效的 Minefolio 服务端',
+        serverTimeout: '连接超时 (超过 6 秒)，请检查服务端是否运行',
+        serverUnreachable: '无法建立连接：请确认手机与服务端在同一 Wi-Fi，且服务端允许跨域访问',
+        serverUnreachableCleartext:
+          '无法建立连接：请确认手机与服务端在同一 Wi-Fi、允许跨域访问；正式版 APK 默认禁用明文 HTTP，建议使用 HTTPS 或 debug 构建',
+        serverNetworkError: '网络连接失败，请确认服务端地址与网络',
+      },
     },
   },
 }

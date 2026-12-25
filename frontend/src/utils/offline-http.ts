@@ -13,6 +13,7 @@ import { SyncEngine } from '@/sync/SyncEngine'
 import { isTempId } from '@/sync/helpers'
 import { generateSyncIdempotencyKey } from '@/sync/idempotency'
 import { DEFAULT_SYNC_TABLE_PATHS } from '@/sync/registry'
+import { t } from '@/utils/locale'
 import { ElMessage } from 'element-plus'
 
 export { isTempId }
@@ -110,7 +111,7 @@ function enqueueOfflineWrite(
     undefined,
     idempotencyKey,
   )
-  ElMessage.success('已离线保存，联网后自动同步')
+  ElMessage.success(t('viewsMobileCore.mobileComponents.runtime.offlineSaved'))
   return { offline: true, id: recordId }
 }
 
