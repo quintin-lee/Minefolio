@@ -139,6 +139,9 @@ export const enUSViewsMobileCore = {
       cancelBtn: 'Cancel',
       serverSavedSuccess: 'Server URL saved and applied',
       serverResetInfo: 'Restored default server URL',
+      exportCsvFailed: 'Failed to export CSV. Please check your network and try again.',
+      exportCsvUnsupported:
+        'Direct file download is not supported in this environment. Please open in a browser to download.',
       logoutConfirmMessage: 'Are you sure you want to sign out?',
       logoutConfirmTitle: 'Sign Out',
       logoutConfirmBtn: 'Sign Out',

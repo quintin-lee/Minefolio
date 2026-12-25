@@ -136,6 +136,8 @@ export const zhCNViewsMobileCore = {
       cancelBtn: '取消',
       serverSavedSuccess: '服务端地址已保存并应用',
       serverResetInfo: '已恢复为默认服务端地址',
+      exportCsvFailed: '导出 CSV 失败，请检查网络或稍后重试',
+      exportCsvUnsupported: '当前环境不支持直接下载文件，请在浏览器中打开或通过分享保存',
       logoutConfirmMessage: '确定要退出当前账号吗？',
       logoutConfirmTitle: '退出登录',
       logoutConfirmBtn: '退出',

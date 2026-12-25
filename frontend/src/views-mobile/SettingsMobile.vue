@@ -476,14 +476,31 @@ async function handleReset() {
 async function exportCsv() {
   try {
     const blob = await dailyExpensesApi.exportCsv()
+    const fileName = 'daily_expenses.csv'
+    if (
+      isNativeApp &&
+      typeof File !== 'undefined' &&
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function' &&
+      typeof navigator.canShare === 'function'
+    ) {
+      const file = new File([blob], fileName, { type: 'text/csv;charset=utf-8' })
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: fileName })
+        return
+      }
+      ElMessage.warning(t('viewsMobileCore.settings.exportCsvUnsupported'))
+      return
+    }
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = 'daily_expenses.csv'
+    a.download = fileName
     a.click()
     URL.revokeObjectURL(url)
-  } catch {
-    // ignore
+  } catch (err: unknown) {
+    if ((err as { name?: string })?.name === 'AbortError') return
+    ElMessage.error(t('viewsMobileCore.settings.exportCsvFailed'))
   }
 }
 async function logout() {
