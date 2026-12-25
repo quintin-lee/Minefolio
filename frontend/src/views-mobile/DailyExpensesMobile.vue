@@ -570,8 +570,13 @@ watch(
   () => syncStore.lastSyncAt,
   (next, prev) => {
     if (next && next !== prev) {
-      loadFilterOptions()
-      void loadData(true)
+      try {
+        const { year, monthNum } = monthRange(filters.month)
+        loadLocalList(true)
+        loadLocalMonth(year, monthNum)
+      } catch {
+        /* localDb unavailable */
+      }
     }
   },
 )

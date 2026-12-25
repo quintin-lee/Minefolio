@@ -383,11 +383,45 @@ function changeAccountPage(nextPage: number) {
   load()
 }
 
+function refreshAssetsFromLocal(currentLedgerId: number): void {
+  try {
+    categories.value = rowsFrom(
+      query('SELECT * FROM categories WHERE __deleted = 0 ORDER BY sort_order, id'),
+    ) as unknown as Category[]
+  } catch {
+    categories.value = []
+  }
+  try {
+    const localAccounts = rowsFrom(
+      query(
+        'SELECT * FROM accounts WHERE __deleted = 0 AND archived = 0 AND (ledger_id = ? OR ledger_id = 0) ORDER BY sort_order, id',
+        [currentLedgerId],
+      ),
+    ) as unknown as Account[]
+    allAccounts.value = localAccounts
+    accountTotal.value = localAccounts.length
+    const start = (accountPage.value - 1) * accountPageSize.value
+    accounts.value = localAccounts.slice(start, start + accountPageSize.value)
+  } catch {
+    /* localDb unavailable */
+  }
+  try {
+    list.value = rowsFrom(
+      query(
+        'SELECT * FROM assets WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0) ORDER BY id',
+        [currentLedgerId],
+      ),
+    ) as unknown as Asset[]
+  } catch {
+    /* localDb unavailable */
+  }
+}
+
 watch(
   () => syncStore.lastSyncAt,
   (next, prev) => {
     if (next && next !== prev) {
-      void load()
+      refreshAssetsFromLocal(ledgerStore.currentLedgerId || 0)
     }
   },
 )

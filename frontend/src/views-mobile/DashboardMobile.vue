@@ -200,6 +200,84 @@ function openScanner() {
 
 let dashboardLoadSeq = 0
 
+function refreshDashboardFromLocal(
+  currentLedgerId: number,
+  now: Date,
+  cachedTrend?: Summary['trend'],
+  options?: { summary?: boolean; month?: boolean; recent?: boolean },
+): void {
+  const doSummary = options?.summary ?? true
+  const doMonth = options?.month ?? true
+  const doRecent = options?.recent ?? true
+  if (doSummary) {
+    try {
+      const rates = loadOfflineRates()
+      const rows = rowsFrom(
+        query(
+          `SELECT a.current_value, a.currency, c.asset_type, c.name AS category_name
+           FROM assets a
+           LEFT JOIN categories c ON c.id = a.category_id
+           WHERE a.__deleted = 0 AND (a.ledger_id = ? OR a.ledger_id = 0)`,
+          [currentLedgerId],
+        ),
+      )
+      summary.value = computeOfflineSummaryFromRows(rows, cachedTrend ?? summary.value.trend, rates)
+    } catch {
+      /* localDb unavailable; preserve cachedSummary if loaded */
+    }
+  }
+  if (doMonth) {
+    try {
+      const prefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+      const rates = loadOfflineRates()
+      const rows = rowsFrom(
+        query(
+          `SELECT expense_type, currency, amount
+           FROM daily_expenses
+          WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0) AND substr(expense_date, 1, 7) = ?`,
+          [currentLedgerId, prefix],
+        ),
+      )
+      let totalIncome = 0
+      let totalExpense = 0
+      for (const r of rows) {
+        const amt = convertOfflineToCny(
+          Number(r.amount) || 0,
+          typeof r.currency === 'string' ? r.currency : 'CNY',
+          rates,
+        )
+        if (r.expense_type === 'income') totalIncome += amt
+        else if (r.expense_type === 'expense') totalExpense += amt
+      }
+      month.value = {
+        total_income: totalIncome,
+        total_expense: totalExpense,
+        balance: totalIncome - totalExpense,
+      } as unknown as ExpenseMonthly
+    } catch {
+      /* localDb unavailable */
+    }
+  }
+  if (doRecent) {
+    try {
+      const rows = rowsFrom(
+        query(
+          `SELECT e.*, c.name AS category_name
+           FROM daily_expenses e
+           LEFT JOIN categories c ON c.id = e.category_id
+          WHERE e.__deleted = 0 AND (e.ledger_id = ? OR e.ledger_id = 0)
+          ORDER BY e.expense_date DESC, e.id DESC
+          LIMIT 5`,
+          [currentLedgerId],
+        ),
+      )
+      recent.value = rows as unknown as DailyExpense[]
+    } catch {
+      /* localDb unavailable */
+    }
+  }
+}
+
 async function loadDashboard() {
   const seq = ++dashboardLoadSeq
   loading.value = true
@@ -234,79 +312,29 @@ async function loadDashboard() {
       summary.value = sRes.value
       saveViewCache(summaryCacheKey, sRes.value)
     } else {
-      try {
-        const rates = loadOfflineRates()
-        const rows = rowsFrom(
-          query(
-            `SELECT a.current_value, a.currency, c.asset_type, c.name AS category_name
-             FROM assets a
-             LEFT JOIN categories c ON c.id = a.category_id
-             WHERE a.__deleted = 0 AND (a.ledger_id = ? OR a.ledger_id = 0)`,
-            [currentLedgerId],
-          ),
-        )
-        summary.value = computeOfflineSummaryFromRows(
-          rows,
-          cachedSummary.data?.trend ?? summary.value.trend,
-          rates,
-        )
-      } catch {
-        /* localDb unavailable; preserve cachedSummary if loaded */
-      }
+      refreshDashboardFromLocal(currentLedgerId, now, cachedSummary.data?.trend, {
+        summary: true,
+        month: false,
+        recent: false,
+      })
     }
     if (mRes.status === 'fulfilled' && mRes.value) {
       month.value = mRes.value
     } else {
-      try {
-        const prefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
-        const rates = loadOfflineRates()
-        const rows = rowsFrom(
-          query(
-            `SELECT expense_type, currency, amount
-             FROM daily_expenses
-            WHERE __deleted = 0 AND (ledger_id = ? OR ledger_id = 0) AND substr(expense_date, 1, 7) = ?`,
-            [currentLedgerId, prefix],
-          ),
-        )
-        let totalIncome = 0
-        let totalExpense = 0
-        for (const r of rows) {
-          const amt = convertOfflineToCny(
-            Number(r.amount) || 0,
-            typeof r.currency === 'string' ? r.currency : 'CNY',
-            rates,
-          )
-          if (r.expense_type === 'income') totalIncome += amt
-          else if (r.expense_type === 'expense') totalExpense += amt
-        }
-        month.value = {
-          total_income: totalIncome,
-          total_expense: totalExpense,
-          balance: totalIncome - totalExpense,
-        } as unknown as ExpenseMonthly
-      } catch {
-        /* localDb unavailable */
-      }
+      refreshDashboardFromLocal(currentLedgerId, now, undefined, {
+        summary: false,
+        month: true,
+        recent: false,
+      })
     }
     if (rRes.status === 'fulfilled' && rRes.value) {
       recent.value = rRes.value.list
     } else {
-      try {
-        const rows = rowsFrom(
-          query(
-            `SELECT e.*, c.name AS category_name
-             FROM daily_expenses e
-             LEFT JOIN categories c ON c.id = e.category_id
-            WHERE e.__deleted = 0 AND (e.ledger_id = ? OR e.ledger_id = 0)
-            ORDER BY e.expense_date DESC, e.id DESC
-            LIMIT 5`,
-            [currentLedgerId],
-          ),
-        )
-        recent.value = rows as unknown as DailyExpense[]
-      } catch {
-        /* localDb unavailable */
-      }
+      refreshDashboardFromLocal(currentLedgerId, now, undefined, {
+        summary: false,
+        month: false,
+        recent: true,
+      })
     }
     if (dcaRes.status === 'fulfilled' && Array.isArray(dcaRes.value)) {
       pendingDcaCount.value = dcaRes.value.length
@@ -328,7 +356,7 @@ watch(
   () => syncStore.lastSyncAt,
   (next, prev) => {
     if (next && next !== prev) {
-      void loadDashboard()
+      refreshDashboardFromLocal(ledgerStore.currentLedgerId || 0, new Date())
     }
   },
 )
