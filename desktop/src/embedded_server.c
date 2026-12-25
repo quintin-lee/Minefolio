@@ -159,7 +159,7 @@ mf_embedded_server_stop(mf_embedded_server_t* es)
     if (!es) {
         return;
     }
-    if (es->srv) {
+    if (es->srv && !atomic_load_explicit(&es->thread_exited, memory_order_acquire)) {
         minefolio_server_stop(es->srv);
     }
     if (es->thread_started) {

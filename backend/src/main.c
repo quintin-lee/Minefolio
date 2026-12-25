@@ -76,10 +76,16 @@ static void*
 shutdown_watcher_thread(void* arg)
 {
     shutdown_watcher_ctx_t* ctx = (shutdown_watcher_ctx_t*)arg;
+    bool                    stop_triggered = false;
     while (!atomic_load(&ctx->stop)) {
-        if (g_shutdown_requested && ctx->srv) {
-            minefolio_server_stop(ctx->srv);
-            break;
+        if (stop_triggered || g_shutdown_requested) {
+            stop_triggered = true;
+            if (ctx->srv) {
+                minefolio_server_stop(ctx->srv);
+            }
+            struct pollfd pfd = {.fd = -1, .events = 0, .revents = 0};
+            (void)poll(&pfd, 0, 20);
+            continue;
         }
         struct pollfd pfd = {.fd = ctx->read_fd, .events = POLLIN, .revents = 0};
         int           rc = poll(&pfd, 1, 200);
@@ -99,9 +105,12 @@ shutdown_watcher_thread(void* arg)
             if (atomic_load(&ctx->stop)) {
                 break;
             }
-            if ((got_byte || g_shutdown_requested) && ctx->srv) {
-                minefolio_server_stop(ctx->srv);
-                break;
+            if (got_byte || g_shutdown_requested) {
+                stop_triggered = true;
+                if (ctx->srv) {
+                    minefolio_server_stop(ctx->srv);
+                }
+                continue;
             }
         }
         if (pfd.revents & (POLLHUP | POLLERR | POLLNVAL)) {

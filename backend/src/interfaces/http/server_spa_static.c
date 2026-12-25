@@ -58,7 +58,7 @@ is_reserved_non_spa_path(const char* path)
 static bool
 looks_like_static_asset_path(const char* path)
 {
-    if (strncmp(path, "/assets/", 8) == 0) {
+    if (strncmp(path, "/static/", 8) == 0) {
         return true;
     }
     const char* slash = strrchr(path, '/');

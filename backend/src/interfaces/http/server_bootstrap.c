@@ -31,11 +31,19 @@
 #include <ctype.h>
 #include <curl/curl.h>
 #include <errno.h>
+#include <pthread.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+
+enum {
+    MF_SRV_STATE_INIT = 0,
+    MF_SRV_STATE_RUNNING = 1,
+    MF_SRV_STATE_STOPPED = 2,
+};
 
 struct minefolio_server_s {
     csilk_app_t*         app;
@@ -44,7 +52,37 @@ struct minefolio_server_s {
     int                  port;
     int                  workers;
     bool                 schedulers_started;
+    atomic_int           state;
+    atomic_bool          stop_requested;
 };
+
+static pthread_once_t g_curl_init_once = PTHREAD_ONCE_INIT;
+static CURLcode       g_curl_init_rc = CURLE_OK;
+
+static void
+do_curl_global_init(void)
+{
+    g_curl_init_rc = curl_global_init(CURL_GLOBAL_DEFAULT);
+}
+
+static size_t
+resolve_max_body_size(const char* raw)
+{
+    const size_t def_sz = 25UL * 1024UL * 1024UL;
+    if (!raw || !raw[0]) {
+        return def_sz;
+    }
+    char* endp = NULL;
+    errno = 0;
+    unsigned long long v = strtoull(raw, &endp, 10);
+    if (errno != 0 || endp == raw || *endp != '\0') {
+        return def_sz;
+    }
+    if (v < 1024UL * 1024UL || v > 128UL * 1024UL * 1024UL) {
+        return def_sz;
+    }
+    return (size_t)v;
+}
 
 static minefolio_server_scheduler_hooks_t g_sched_hooks = {0};
 
@@ -264,7 +302,6 @@ minefolio_server_create(const minefolio_server_options_t* opts,
     }
     *out_srv = NULL;
 
-    bool                 curl_ready = false;
     bool                 ai_ready = false;
     bool                 sse_pool_ready = false;
     bool                 task_ready = false;
@@ -275,14 +312,12 @@ minefolio_server_create(const minefolio_server_options_t* opts,
     csilk_app_t*         app = NULL;
     minefolio_server_t*  srv = NULL;
 
-    /* libcurl 全局初始化必须在任何线程创建前显式完成：
-       csilk worker/market_scheduler/AI summary/MCP 均调用 curl_easy_*，
-       若依赖首次 lazy init 会形成数据竞争。 */
-    if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) {
+    /* libcurl 全局初始化仅执行一次，避免多线程并发 init/cleanup。 */
+    pthread_once(&g_curl_init_once, do_curl_global_init);
+    if (g_curl_init_rc != CURLE_OK) {
         set_err(err_buf, err_cap, "curl_global_init failed");
         goto fail;
     }
-    curl_ready = true;
 
     if (!config_secret_is_valid("JWT_SECRET")) {
         set_err(err_buf,
@@ -374,6 +409,9 @@ minefolio_server_create(const minefolio_server_options_t* opts,
         if (scfg_wrap) {
             csilk_server_config_t scfg = scfg_wrap->server;
             scfg.worker_threads = workers;
+            /* Align with Nginx client_max_body_size 25m so 20 MiB uploads / 10 MiB receipts /
+             * 4 MiB base64 IM images are not aborted at csilk's 1 MiB default parser limit. */
+            scfg.max_body_size = resolve_max_body_size(getenv("MINEFOLIO_MAX_BODY_SIZE"));
             /* csilk 默认开启 30s read_timeout_ms，但异步 SSE 流不走 _csilk_handle_post_response
              * 停止 read_timer，导致长文本输出满 30s 被服务端强断连接。默认禁用（0），
              * 如需启用可通过 MINEFOLIO_READ_TIMEOUT_MS 覆盖。 */
@@ -440,6 +478,8 @@ minefolio_server_create(const minefolio_server_options_t* opts,
     srv->instance_guard = instance_guard;
     srv->port = opts->port;
     srv->workers = workers;
+    atomic_init(&srv->state, MF_SRV_STATE_INIT);
+    atomic_init(&srv->stop_requested, false);
 
     /* Register iLink push hooks so the scheduler engine can enqueue outbox rows,
        expire stale entries, and seed built-in jobs without including application headers. */
@@ -485,9 +525,6 @@ fail:
     if (pool) {
         csilk_db_pool_free(pool);
     }
-    if (curl_ready) {
-        curl_global_cleanup();
-    }
     return -1;
 }
 
@@ -497,9 +534,24 @@ minefolio_server_run(minefolio_server_t* srv)
     if (!srv || !srv->app) {
         return -1;
     }
+    if (atomic_load_explicit(&srv->stop_requested, memory_order_acquire)) {
+        atomic_store_explicit(&srv->state, MF_SRV_STATE_STOPPED, memory_order_release);
+        return 0;
+    }
+    atomic_store_explicit(&srv->state, MF_SRV_STATE_RUNNING, memory_order_release);
+    if (atomic_load_explicit(&srv->stop_requested, memory_order_acquire)) {
+        csilk_server_t* server = csilk_app_server(srv->app);
+        if (server) {
+            csilk_server_stop(server);
+        }
+        atomic_store_explicit(&srv->state, MF_SRV_STATE_STOPPED, memory_order_release);
+        return 0;
+    }
     CSILK_LOG_I("Server starting: %d worker(s) on port %d", srv->workers, srv->port);
     printf("Starting Minefolio server on :%d\n", srv->port);
-    return csilk_app_run(srv->app, srv->port);
+    int rc = csilk_app_run(srv->app, srv->port);
+    atomic_store_explicit(&srv->state, MF_SRV_STATE_STOPPED, memory_order_release);
+    return rc;
 }
 
 void
@@ -508,7 +560,11 @@ minefolio_server_stop(minefolio_server_t* srv)
     if (!srv || !srv->app) {
         return;
     }
+    atomic_store_explicit(&srv->stop_requested, true, memory_order_release);
     mf_sse_async_request_stop();
+    if (atomic_load_explicit(&srv->state, memory_order_acquire) != MF_SRV_STATE_RUNNING) {
+        return;
+    }
     csilk_server_t* server = csilk_app_server(srv->app);
     if (server) {
         csilk_server_stop(server);
@@ -541,6 +597,5 @@ minefolio_server_destroy(minefolio_server_t* srv)
         csilk_db_pool_free(srv->pool);
         srv->pool = NULL;
     }
-    curl_global_cleanup();
     free(srv);
 }
