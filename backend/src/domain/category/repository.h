@@ -55,6 +55,7 @@ int mf_category_repo_insert_children_batch(csilk_db_pool_t*                     
                                            const mf_category_child_seed_t* items,
                                            size_t                          count);
 int mf_category_repo_exists(csilk_db_pool_t* db_pool, int64_t user_id, int64_t ledger_id, int64_t id);
+int mf_category_repo_exists_for_user(csilk_db_pool_t* db_pool, int64_t user_id, int64_t id);
 int mf_category_repo_exists_sibling(csilk_db_pool_t*       db_pool,
                                     int64_t     user_id,
                                     int64_t     ledger_id,

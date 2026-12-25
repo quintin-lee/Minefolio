@@ -7,6 +7,7 @@
 #include "infrastructure/repositories/transaction_repo_impl.h"
 #include "infrastructure/repositories/transfer_repo_impl.h"
 #include "infrastructure/repositories/asset_repo_impl.h"
+#include "infrastructure/repositories/category_repo_impl.h"
 #include "application/account/usecases.h"
 #include "application/portfolio/usecases.h"
 #include "services/market/exchange_rate_service.h"
@@ -342,6 +343,14 @@ tx_usecase_update(csilk_db_pool_t* pool, const update_tx_cmd_t* cmd, tx_usecase_
     int64_t target_ledger_id =
         (cmd->ledger_id > 0) ? cmd->ledger_id : (int64_t)db_get_int(old_row, "ledger_id");
 
+    if (cmd->category_id > 0 &&
+        mf_category_repo_exists(pool, cmd->user_id, target_ledger_id, cmd->category_id) <= 0) {
+        csilk_json_free(old_rows);
+        db_tx_scope_rollback(pool, &scope);
+        out_res->code = 1003;
+        snprintf(out_res->message, sizeof(out_res->message), "分类不存在或无权访问");
+        return -1;
+    }
     if (target_linked_id > 0 && target_linked_id == target_asset_id) {
         csilk_json_free(old_rows);
         db_tx_scope_rollback(pool, &scope);

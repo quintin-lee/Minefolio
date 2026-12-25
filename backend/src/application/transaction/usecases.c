@@ -7,6 +7,7 @@
 #include "infrastructure/repositories/transaction_repo_impl.h"
 #include "infrastructure/repositories/transfer_repo_impl.h"
 #include "infrastructure/repositories/asset_repo_impl.h"
+#include "infrastructure/repositories/category_repo_impl.h"
 #include "application/account/usecases.h"
 #include "application/portfolio/usecases.h"
 #include "services/market/exchange_rate_service.h"
@@ -342,6 +343,13 @@ tx_usecase_create(csilk_db_pool_t* pool, const create_tx_cmd_t* cmd, tx_usecase_
                  sizeof(out_res->message),
                  "%s",
                  rule_err[0] ? rule_err : "业务规则校验失败");
+        return -1;
+    }
+
+    if (cmd->category_id > 0 &&
+        mf_category_repo_exists(pool, cmd->user_id, cmd->ledger_id, cmd->category_id) <= 0) {
+        out_res->code = 1003;
+        snprintf(out_res->message, sizeof(out_res->message), "分类不存在或无权访问");
         return -1;
     }
 

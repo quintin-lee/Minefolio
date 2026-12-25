@@ -3,6 +3,7 @@
 #include "common/db.h"
 #include "domain/asset/entity.h"
 #include "infrastructure/repositories/asset_repo_impl.h"
+#include "infrastructure/repositories/category_repo_impl.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -242,6 +243,11 @@ recurring_usecase_create(csilk_db_pool_t*                              pool,
     }
 
     int64_t eff_lid = (cmd->ledger_id > 0) ? cmd->ledger_id : (f_lid > 0 ? f_lid : l_lid);
+    if (cmd->category_id > 0 &&
+        mf_category_repo_exists(pool, cmd->user_id, eff_lid, cmd->category_id) <= 0) {
+        mf_recurring_set_res(out_res, 1003, "分类不存在或无权访问", 0);
+        return -1;
+    }
     mf_recurring_bill_t bill;
     money_t             override_rem;
     if (populate_bill_from_create(cmd, eff_lid, &bill, &override_rem, out_res) != 0) {
@@ -384,6 +390,12 @@ recurring_usecase_update(csilk_db_pool_t*                              pool,
     upd.funding_asset_id = eff_funding;
     upd.liability_asset_id = eff_liability;
     if (cmd->category_id >= 0) {
+        if (cmd->category_id > 0 &&
+            mf_category_repo_exists(pool, cmd->user_id, old_bill.ledger_id, cmd->category_id) <=
+                0) {
+            mf_recurring_set_res(out_res, 1003, "分类不存在或无权访问", 0);
+            return -1;
+        }
         upd.category_id = cmd->category_id;
     }
     if (cmd->tag_ids_json && cmd->tag_ids_json[0]) {

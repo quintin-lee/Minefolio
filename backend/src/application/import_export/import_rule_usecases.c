@@ -1,4 +1,5 @@
 #include "application/import_export/import_rule_usecases.h"
+#include "infrastructure/repositories/category_repo_impl.h"
 #include "infrastructure/repositories/import_rule_repo_impl.h"
 
 csilk_json_t*
@@ -46,6 +47,9 @@ import_rule_usecase_create(csilk_db_pool_t*       pool,
     if (!pool || user_id <= 0 || !keyword || !keyword[0]) {
         return -1;
     }
+    if (category_id > 0 && mf_category_repo_exists_for_user(pool, user_id, category_id) <= 0) {
+        return -1;
+    }
     return mf_import_rule_insert(pool,
                                  user_id,
                                  keyword,
@@ -70,6 +74,9 @@ import_rule_usecase_update(csilk_db_pool_t*       pool,
                            int         is_active)
 {
     if (!pool || user_id <= 0 || id <= 0 || !keyword || !keyword[0]) {
+        return 0;
+    }
+    if (category_id > 0 && mf_category_repo_exists_for_user(pool, user_id, category_id) <= 0) {
         return 0;
     }
     return mf_import_rule_update(pool,
@@ -112,6 +119,9 @@ import_rule_usecase_create_v2(csilk_db_pool_t*       pool,
     if (!pool || user_id <= 0 || !keyword || !keyword[0]) {
         return -1;
     }
+    if (category_id > 0 && mf_category_repo_exists_for_user(pool, user_id, category_id) <= 0) {
+        return -1;
+    }
     return mf_import_rule_insert_v2(pool,
                                     user_id,
                                     keyword,
@@ -146,6 +156,9 @@ import_rule_usecase_update_v2(csilk_db_pool_t*       pool,
                               const char* rule_group)
 {
     if (!pool || user_id <= 0 || id <= 0 || !keyword || !keyword[0]) {
+        return 0;
+    }
+    if (category_id > 0 && mf_category_repo_exists_for_user(pool, user_id, category_id) <= 0) {
         return 0;
     }
     return mf_import_rule_update_v2(pool,

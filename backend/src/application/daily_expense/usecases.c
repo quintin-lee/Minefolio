@@ -7,6 +7,7 @@
 #include "domain/daily_expense/rules.h"
 #include "domain/daily_expense/repository.h"
 #include "infrastructure/repositories/daily_expense_repo_impl.h"
+#include "infrastructure/repositories/category_repo_impl.h"
 #include "infrastructure/repositories/asset_repo_impl.h"
 #include "application/account/usecases.h"
 #include "application/insight/usecases.h"
@@ -127,6 +128,13 @@ daily_expense_usecase_create(csilk_db_pool_t*                             pool,
         out_res->code = 1002;
         snprintf(
             out_res->message, sizeof(out_res->message), "expense_type 必须为 income 或 expense");
+        return -1;
+    }
+
+    if (cmd->category_id > 0 &&
+        mf_category_repo_exists(pool, cmd->user_id, cmd->ledger_id, cmd->category_id) <= 0) {
+        out_res->code = 1003;
+        snprintf(out_res->message, sizeof(out_res->message), "分类不存在或无权访问");
         return -1;
     }
 
@@ -288,6 +296,13 @@ daily_expense_usecase_update(csilk_db_pool_t*                             pool,
         0) {
         out_res->code = 500;
         snprintf(out_res->message, sizeof(out_res->message), "查询失败");
+        return -1;
+    }
+
+    if (cmd->category_id > 0 &&
+        mf_category_repo_exists(pool, cmd->user_id, cmd->ledger_id, cmd->category_id) <= 0) {
+        out_res->code = 1003;
+        snprintf(out_res->message, sizeof(out_res->message), "分类不存在或无权访问");
         return -1;
     }
 

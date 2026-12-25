@@ -592,6 +592,28 @@ mf_category_repo_exists(csilk_db_pool_t* db_pool, int64_t user_id, int64_t ledge
 }
 
 int
+mf_category_repo_exists_for_user(csilk_db_pool_t* db_pool, int64_t user_id, int64_t id)
+{
+    csilk_json_t* res = csilk_db_query_param_json_typed(
+        db_pool,
+        "SELECT id FROM categories WHERE id=? AND ((user_id=? AND (ledger_id IS NULL OR ledger_id=0 "
+        "OR NOT EXISTS (SELECT 1 FROM ledgers _l0 WHERE _l0.id=categories.ledger_id))) "
+        "OR EXISTS (SELECT 1 FROM ledgers _l WHERE _l.id=categories.ledger_id AND _l.owner_id=?) "
+        "OR EXISTS (SELECT 1 FROM ledger_members _lm WHERE _lm.ledger_id=categories.ledger_id "
+        "AND _lm.user_id=?))",
+        (const csilk_db_param_t[]){db_param_i64(id),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
+                                   csilk_db_params_end()});
+    int ok = res && csilk_json_array_size(res) > 0;
+    if (res) {
+        csilk_json_free(res);
+    }
+    return ok;
+}
+
+int
 mf_category_repo_is_seeded(csilk_db_pool_t* db_pool, int64_t user_id, int64_t ledger_id)
 {
     csilk_json_t* res = NULL;

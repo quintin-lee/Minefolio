@@ -29,7 +29,7 @@ mf_recurring_add_days_ymd(const char* base_ymd, int delta_days, char* out_ymd, s
 static int64_t
 resolve_expense_category_id(csilk_db_pool_t* pool, int64_t user_id, int64_t ledger_id, int64_t preferred_id)
 {
-    if (preferred_id > 0 && mf_category_repo_exists(pool, user_id, ledger_id, preferred_id) == 0) {
+    if (preferred_id > 0 && mf_category_repo_exists(pool, user_id, ledger_id, preferred_id) > 0) {
         return preferred_id;
     }
     mf_category_t* list = NULL;
