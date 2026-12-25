@@ -132,7 +132,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowUp, ArrowRight } from '@element-plus/icons-vue'
 import { Icon } from '@iconify/vue'
@@ -141,6 +141,7 @@ import { accountsApi } from '@/api/accounts'
 import { marketApi } from '@/api/market'
 import { useLedgerStore } from '@/stores/ledger'
 import { query, rowsFrom } from '@/db/local'
+import { loadViewCache, saveViewCache } from '@/composables/mobile/useViewCache'
 import { offlineApi } from '@/utils/offline-http'
 import { extractErrorMessage } from '@/utils/error-i18n'
 import { formatCurrency } from '@/utils/format'
@@ -286,7 +287,11 @@ function toggle(key: string) {
   }
 }
 
+let isUnmounted = false
+let loadSeq = 0
+
 async function load() {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const currentLedgerId = ledgerStore.currentLedgerId || 0
@@ -299,9 +304,10 @@ async function load() {
     }
     const [accountsRes, assetsRes, ratesRes] = await Promise.allSettled([
       accountsApi.list({ page: accountPage.value, page_size: accountPageSize.value }),
-      assetsApi.list({ page_size: 500 }),
+      fetchAllPages((p, ps) => assetsApi.list({ page: p, page_size: ps })),
       marketApi.getExchangeRates(),
     ])
+    if (isUnmounted || seq !== loadSeq) return
     if (accountsRes.status === 'fulfilled') {
       const val: PageResult<Account> | Account[] = accountsRes.value
       const accList: Account[] = Array.isArray(val) ? val : Array.isArray(val?.list) ? val.list : []
@@ -317,6 +323,7 @@ async function load() {
       } else if (allAccounts.value.length === 0) {
         fetchAllPages((p, ps) => accountsApi.list({ page: p, page_size: ps }))
           .then((all) => {
+            if (isUnmounted || seq !== loadSeq) return
             allAccounts.value = all
           })
           .catch(() => {})
@@ -338,7 +345,7 @@ async function load() {
       }
     }
     if (assetsRes.status === 'fulfilled') {
-      list.value = assetsRes.value.list
+      list.value = assetsRes.value
     } else {
       try {
         list.value = rowsFrom(
@@ -353,11 +360,19 @@ async function load() {
     }
     if (ratesRes.status === 'fulfilled' && ratesRes.value) {
       exchangeRates.value = ratesRes.value
+      saveViewCache('exchange_rates', ratesRes.value)
+    } else {
+      const cachedRates = loadViewCache<Record<string, number>>('exchange_rates')?.data
+      if (cachedRates) {
+        exchangeRates.value = cachedRates
+      }
     }
   } catch (e) {
     console.error('[AssetsMobile] load error:', e)
   } finally {
-    loading.value = false
+    if (!isUnmounted && seq === loadSeq) {
+      loading.value = false
+    }
   }
 }
 
@@ -367,6 +382,10 @@ function changeAccountPage(nextPage: number) {
 }
 
 onMounted(load)
+onBeforeUnmount(() => {
+  isUnmounted = true
+  loadSeq++
+})
 </script>
 
 <style scoped>
