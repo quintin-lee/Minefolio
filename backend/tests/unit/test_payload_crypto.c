@@ -415,6 +415,23 @@ make_headers(const pubkey_info_t* pk,
 }
 
 static void
+make_auth_header_extra(const uint8_t dek[32], const char* method, const char* path,
+                       int64_t ts, const char* nonce, const char* kid, char* out, size_t cap)
+{
+    uint8_t iv[12], buf[28];
+    assert(RAND_bytes(iv, sizeof(iv)) == 1);
+    memcpy(buf, iv, 12);
+    char aad[512];
+    int al = snprintf(aad, sizeof(aad), "v1|hdr|%s|%s|%lld|%s|%s", method, path, (long long)ts, nonce, kid);
+    assert(al > 0 && (size_t)al < sizeof(aad));
+    size_t cl = 0;
+    assert(mf_aes_gcm_encrypt(dek, iv, (uint8_t*)aad, (size_t)al, (const uint8_t*)"", 0, buf + 12, &cl) == 0 && cl == 16);
+    char b64[64];
+    csilk_base64url_encode(buf, sizeof(buf), b64);
+    assert(snprintf(out, cap, "X-Enc-Auth: %s\r\n", b64) < (int)cap);
+}
+
+static void
 enc_json_body(const uint8_t dek[32],
               const char*   method,
               const char*   path,
@@ -609,7 +626,10 @@ test_rotation_modes_and_failures(const crypto_test_srv_t* s)
     assert(csilk_json_get_int(j, "code") == 1011);
     csilk_json_free(j);
 
-    make_headers(&new_pk, dek, (int64_t)time(NULL), "n_rep", NULL, hdrs, sizeof(hdrs), ts, sizeof(ts));
+    int64_t now_ts = (int64_t)time(NULL);
+    char    auth_extra[128];
+    make_auth_header_extra(dek, "GET", "/api/test/search", now_ts, "n_rep", new_pk.kid, auth_extra, sizeof(auth_extra));
+    make_headers(&new_pk, dek, now_ts, "n_rep", auth_extra, hdrs, sizeof(hdrs), ts, sizeof(ts));
     r = send_raw_http(s->port, "GET", "/api/test/search", hdrs, NULL, 0);
     d = dec_json_resp(&r, dek, "GET", "/api/test/search", ts, "n_rep");
     free(r.body);
@@ -619,6 +639,25 @@ test_rotation_modes_and_failures(const crypto_test_srv_t* s)
     free(r.body);
     assert(csilk_json_get_int(j, "code") == 1011);
     csilk_json_free(j);
+
+    /* Bodyless request without X-Enc-Query or X-Enc-Auth -> 1013 and nonce NOT cached */
+    make_headers(&new_pk, dek, now_ts, "n_noauth", NULL, hdrs, sizeof(hdrs), ts, sizeof(ts));
+    r = send_raw_http(s->port, "GET", "/api/test/search", hdrs, NULL, 0);
+    j = csilk_json_parse(r.body);
+    free(r.body);
+    assert(csilk_json_get_int(j, "code") == 1013);
+    csilk_json_free(j);
+    assert(!mf_nonce_is_seen(new_pk.kid, "n_noauth"));
+
+    /* Bodyless request with tampered path vs X-Enc-Auth -> 1013 */
+    make_auth_header_extra(dek, "GET", "/api/test/other", now_ts, "n_badpath", new_pk.kid, auth_extra, sizeof(auth_extra));
+    make_headers(&new_pk, dek, now_ts, "n_badpath", auth_extra, hdrs, sizeof(hdrs), ts, sizeof(ts));
+    r = send_raw_http(s->port, "GET", "/api/test/search", hdrs, NULL, 0);
+    j = csilk_json_parse(r.body);
+    free(r.body);
+    assert(csilk_json_get_int(j, "code") == 1013);
+    csilk_json_free(j);
+    assert(!mf_nonce_is_seen(new_pk.kid, "n_badpath"));
 
     /* Mode checks: required -> 1012, off -> 0 */
     config_secret_set_test_override("API_ENCRYPTION", "required");

@@ -223,6 +223,40 @@ describe('full-API Axios payload encryption', () => {
     expect(res).toEqual({ total: 1 })
   })
 
+  it('attaches X-Enc-Auth header authentication tag on bodyless requests without query', async () => {
+    mock.onDelete('/assets/42').reply((cfg) => {
+      const h = (cfg.headers ?? {}) as Record<string, unknown>
+      expect(h['X-Enc-Query']).toBeUndefined()
+      const dek = unwrapRequestDek(slot.privateKey, h)
+      const ts = String(h['X-Enc-Ts'])
+      const nonce = String(h['X-Enc-Nonce'])
+      const authBytes = fromB64Url(String(h['X-Enc-Auth']))
+      expect(authBytes.length).toBe(28)
+      const plain = nodeDecryptGcm(
+        dek,
+        authBytes.subarray(0, 12),
+        authBytes.subarray(12),
+        `v1|hdr|DELETE|/api/assets/42|${ts}|${nonce}|${slot.kid}`,
+      )
+      expect(plain.length).toBe(0)
+
+      const respPlain = Buffer.from(JSON.stringify({ code: 0, message: 'ok', data: { ok: true } }))
+      const { iv, ctAndTag } = nodeEncryptGcm(
+        dek,
+        respPlain,
+        `v1|res|DELETE|/api/assets/42|${ts}|${nonce}`,
+      )
+      return [
+        200,
+        { iv: toB64Url(iv), ct: toB64Url(ctAndTag) },
+        { 'x-enc-version': '1', 'content-type': ENC_JSON_MIME },
+      ]
+    })
+
+    const res = await http.delete<{ ok: boolean }>('/assets/42')
+    expect(res).toEqual({ ok: true })
+  })
+
   it('decrypts MFEC binary blob download and preserves original Content-Type', async () => {
     mock.onGet('/export/transactions').reply((cfg) => {
       const h = (cfg.headers ?? {}) as Record<string, unknown>

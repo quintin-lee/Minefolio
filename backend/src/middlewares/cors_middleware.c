@@ -12,7 +12,7 @@
 
 static const char* const MF_CORS_ALLOW_HEADERS =
     "Content-Type,Authorization,X-CSRF-Token,X-Ledger-Id,Idempotency-Key,If-Match,"
-    "X-Enc-Version,X-Enc-Kid,X-Enc-Key,X-Enc-Ts,X-Enc-Nonce,X-Enc-Query,X-Enc-Orig-Type";
+    "X-Enc-Version,X-Enc-Kid,X-Enc-Key,X-Enc-Ts,X-Enc-Nonce,X-Enc-Query,X-Enc-Auth,X-Enc-Orig-Type";
 
 /**
  * @brief 全局 CORS 中间件包装函数

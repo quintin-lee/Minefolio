@@ -71,6 +71,41 @@ b64url_encoded_cap(size_t raw_len)
 }
 
 static int
+verify_header_auth(const mf_enc_ctx_t* enc, const char* enc_auth)
+{
+    uint8_t raw[MF_GCM_IV_LEN + MF_GCM_TAG_LEN + 4];
+    int     raw_len = csilk_base64url_decode(enc_auth, raw, sizeof(raw));
+    if (raw_len != MF_GCM_IV_LEN + MF_GCM_TAG_LEN) {
+        return -1;
+    }
+
+    char aad[512];
+    int  aad_len = snprintf(aad,
+                            sizeof(aad),
+                            "v1|hdr|%s|%s|%s|%s|%s",
+                            enc->method,
+                            enc->path,
+                            enc->ts_str,
+                            enc->nonce,
+                            enc->kid);
+    if (aad_len <= 0 || (size_t)aad_len >= sizeof(aad)) {
+        return -1;
+    }
+
+    uint8_t dummy[1];
+    size_t  pt_len = 0;
+    int     rc = mf_aes_gcm_decrypt(enc->dek,
+                                    raw,
+                                    (const uint8_t*)aad,
+                                    (size_t)aad_len,
+                                    raw + MF_GCM_IV_LEN,
+                                    MF_GCM_TAG_LEN,
+                                    dummy,
+                                    &pt_len);
+    return (rc == 0 && pt_len == 0) ? 0 : -1;
+}
+
+static int
 decrypt_query_header(csilk_ctx_t* c, const mf_enc_ctx_t* enc, const char* enc_query)
 {
     size_t   q_b64_len = strlen(enc_query);
@@ -461,6 +496,7 @@ payload_crypto_middleware(csilk_ctx_t* c)
     snprintf(enc_ctx->nonce, sizeof(enc_ctx->nonce), "%s", nonce);
     snprintf(enc_ctx->kid, sizeof(enc_ctx->kid), "%s", kid);
 
+    bool        authenticated = false;
     const char* enc_query = csilk_ctx_get_header(c, "X-Enc-Query");
     if (enc_query && enc_query[0]) {
         if (decrypt_query_header(c, enc_ctx, enc_query) != 0) {
@@ -470,6 +506,7 @@ payload_crypto_middleware(csilk_ctx_t* c)
             csilk_abort(c);
             return;
         }
+        authenticated = true;
     }
 
     size_t      raw_len = 0;
@@ -482,6 +519,27 @@ payload_crypto_middleware(csilk_ctx_t* c)
             csilk_abort(c);
             return;
         }
+        authenticated = true;
+    }
+
+    const char* enc_auth = csilk_ctx_get_header(c, "X-Enc-Auth");
+    if (enc_auth && enc_auth[0]) {
+        if (verify_header_auth(enc_ctx, enc_auth) != 0) {
+            mf_enc_ctx_free(enc_ctx);
+            mf_ip_record_decrypt_failure(client_ip);
+            respond_error(c, 1013, "DECRYPT_FAILED");
+            csilk_abort(c);
+            return;
+        }
+        authenticated = true;
+    }
+
+    if (!authenticated) {
+        mf_enc_ctx_free(enc_ctx);
+        mf_ip_record_decrypt_failure(client_ip);
+        respond_error(c, 1013, "DECRYPT_FAILED");
+        csilk_abort(c);
+        return;
     }
 
     /* Record nonce only after RSA key unwrap and AES-GCM verification succeed */

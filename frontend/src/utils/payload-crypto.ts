@@ -300,7 +300,8 @@ export async function encryptAxiosRequest(
     config.params = undefined
   }
 
-  if (config.data !== undefined && config.data !== null) {
+  const hasBody = config.data !== undefined && config.data !== null
+  if (hasBody) {
     const {
       bytes,
       isBinary,
@@ -321,6 +322,16 @@ export async function encryptAxiosRequest(
       })
       setHeaderValue(config.headers, 'Content-Type', ENC_JSON_MIME)
     }
+  }
+
+  if (!queryString && !hasBody) {
+    const hIv = randomBytes(12)
+    const hAad = buildAad(['v1', 'hdr', method, aadPath, state.tsStr, state.nonce, state.kid])
+    const hTag = await aesGcmEncrypt(state.dek, hIv, new Uint8Array(0), hAad)
+    const combined = new Uint8Array(hIv.length + hTag.length)
+    combined.set(hIv, 0)
+    combined.set(hTag, hIv.length)
+    setHeaderValue(config.headers, 'X-Enc-Auth', bytesToBase64url(combined))
   }
 
   encConfig.__mfEnc = state
@@ -431,6 +442,7 @@ export function restoreConfigForRetry(config: EncryptedAxiosConfig): AxiosReques
   deleteHeaderValue(config.headers, 'X-Enc-Ts')
   deleteHeaderValue(config.headers, 'X-Enc-Nonce')
   deleteHeaderValue(config.headers, 'X-Enc-Query')
+  deleteHeaderValue(config.headers, 'X-Enc-Auth')
   deleteHeaderValue(config.headers, 'X-Enc-Orig-Type')
   config.__mfEnc = undefined
   config.__mfEncRetried = true
