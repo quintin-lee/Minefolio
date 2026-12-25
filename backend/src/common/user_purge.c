@@ -6,6 +6,7 @@
 #include "common/user_purge_internal.h"
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 int
 mf_user_purge_query_i64(csilk_db_pool_t*        pool,
@@ -390,8 +391,39 @@ purge_execute_conn_cb(void* conn, void* user_ctx)
         return -1;
     }
 
+    bool is_sp = scope.is_savepoint;
+    char sp_name[64] = {0};
+    if (is_sp) {
+        snprintf(sp_name, sizeof(sp_name), "%s", scope.name);
+    }
+    const char* drv = csilk_db_pool_get_driver_name(pool);
+    bool        is_pg = (drv && strcasecmp(drv, "postgres") == 0);
+    if (!is_sp && is_pg) {
+        /* On PostgreSQL, COMMIT on an aborted (25P02) transaction returns
+         * PGRES_COMMAND_OK with tag ROLLBACK; probe SELECT 1 first. */
+        csilk_json_t* probe = csilk_db_query_json(pool, "SELECT 1");
+        if (!probe) {
+            (void)csilk_db_tx_scope_rollback(pool, &scope);
+            snprintf(err_buf, err_sz, "用户清理事务已处于中止态（已回滚）");
+            mf_user_purge_report_free(&report);
+            ctx->rc = -1;
+            return -1;
+        }
+        csilk_json_free(probe);
+    }
+
     if (csilk_db_tx_scope_commit(pool, &scope) != 0) {
-        csilk_db_tx_scope_rollback(pool, &scope);
+        /* csilk_db_tx_scope_commit() clears scope.active unconditionally even on
+         * failure, so issue explicit rollback SQL before returning the connection. */
+        if (is_sp && sp_name[0]) {
+            char rb_sql[128];
+            snprintf(rb_sql, sizeof(rb_sql), "ROLLBACK TO SAVEPOINT %s;", sp_name);
+            (void)csilk_db_exec(pool, rb_sql);
+            snprintf(rb_sql, sizeof(rb_sql), "RELEASE SAVEPOINT %s;", sp_name);
+            (void)csilk_db_exec(pool, rb_sql);
+        } else {
+            (void)csilk_db_exec(pool, "ROLLBACK;");
+        }
         snprintf(err_buf, err_sz, "提交用户清理事务失败（已完整回滚）");
         mf_user_purge_report_free(&report);
         ctx->rc = -1;
