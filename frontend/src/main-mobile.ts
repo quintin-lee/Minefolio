@@ -58,14 +58,26 @@ async function bootstrap() {
   dismissBootSplash()
 
   import('@capacitor/app')
-    .then(({ App }) =>
-      App.addListener('appUrlOpen', ({ url }: { url: string }) => {
+    .then(({ App }) => {
+      void App.addListener('appUrlOpen', ({ url }: { url: string }) => {
         const target = resolveInternalLink(url)
         if (target) {
           void router.push(target)
         }
-      }),
-    )
+      })
+      void App.addListener('backButton', ({ canGoBack }: { canGoBack: boolean }) => {
+        const currentPath = router.currentRoute.value?.path || ''
+        if (currentPath === '/m/dashboard' || currentPath === '/m/login') {
+          void App.exitApp()
+          return
+        }
+        if (canGoBack) {
+          router.back()
+        } else {
+          void router.replace('/m/dashboard')
+        }
+      })
+    })
     .catch(() => {})
 }
 
