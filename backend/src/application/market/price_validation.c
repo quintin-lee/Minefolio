@@ -7,6 +7,7 @@
 #include "services/market/quote_engine.h"
 #include "services/market/exchange_rate_service.h"
 #include "infrastructure/repositories/asset_repo_impl.h"
+#include "infrastructure/repositories/ledger_snapshot_repo_impl.h"
 #include "infrastructure/repositories/market_repo_impl.h"
 #include "infrastructure/repositories/portfolio_repo_impl.h"
 #include "common/balance.h"
@@ -468,25 +469,38 @@ mf_price_validation_backfill_asset(csilk_db_pool_t*                          poo
         (latest_cmp > 0 || (force_correct && latest_cmp == 0) ||
          !decimal_is_positive(p_old.unit_price))) {
         db_tx_scope_t nv_scope;
-        if (db_tx_scope_begin(pool, "mf_backfill_align_nv", &nv_scope) == 0) {
-            if (mf_market_repo_update_asset_quote(pool, user_id, asset_id, latest_bar_price) == 0 &&
-                quantity_is_positive(asset_qty)) {
-                money_t delta;
-                mf_market_rule_calc_sync_delta(
-                    p_old, latest_bar_price, asset_qty, asset_cur, &delta);
-                if (!money_is_zero(delta)) {
-                    balance_apply_delta_m(pool,
-                                          asset_id,
-                                          user_id,
-                                          delta,
-                                          "asset_market_sync",
-                                          asset_id,
-                                          "Historical backfill NAV sync");
-                }
+        if (db_tx_scope_begin(pool, "mf_backfill_align_nv", &nv_scope) != 0) {
+            if (out_res) {
+                out_res->code = 500;
+                snprintf(out_res->message, sizeof(out_res->message), "开启净值同步事务失败");
             }
-            if (db_tx_scope_commit(pool, &nv_scope) != 0) {
-                db_tx_scope_rollback(pool, &nv_scope);
+            return -1;
+        }
+        bool nv_ok =
+            (mf_market_repo_update_asset_quote(pool, user_id, asset_id, latest_bar_price) == 0);
+        if (nv_ok && quantity_is_positive(asset_qty)) {
+            money_t delta;
+            mf_market_rule_calc_sync_delta(p_old, latest_bar_price, asset_qty, asset_cur, &delta);
+            if (!money_is_zero(delta)) {
+                nv_ok = (balance_apply_delta_m(pool,
+                                               asset_id,
+                                               user_id,
+                                               delta,
+                                               "asset_market_sync",
+                                               asset_id,
+                                               "Historical backfill NAV sync") == 0);
             }
+        }
+        if (nv_ok) {
+            nv_ok = (ledger_snapshot_invalidate_from(pool, user_id, asset_id, latest_bar_date) == 0);
+        }
+        if (!nv_ok || db_tx_scope_commit(pool, &nv_scope) != 0) {
+            db_tx_scope_rollback(pool, &nv_scope);
+            if (out_res) {
+                out_res->code = 500;
+                snprintf(out_res->message, sizeof(out_res->message), "同步资产净值或失效快照失败");
+            }
+            return -1;
         }
     }
 

@@ -505,11 +505,7 @@ scheduler_engine_start(csilk_db_pool_t* pool)
 
     atomic_store(&s_ai_jobs_running, 0);
     s_db_pool = pool;
-
-    /* 幂等播种内置定时任务 */
-    if (s_push_hooks.seed_builtin_jobs) {
-        s_push_hooks.seed_builtin_jobs(pool);
-    }
+    int (*seed_fn)(csilk_db_pool_t*) = s_push_hooks.seed_builtin_jobs;
 
     s_worker_pool = scheduler_worker_pool_create(3);
     if (!s_worker_pool) {
@@ -538,6 +534,11 @@ scheduler_engine_start(csilk_db_pool_t* pool)
     }
     s_engine_thread_started = true;
     pthread_mutex_unlock(&s_engine_lock);
+
+    /* 幂等播种内置定时任务（移出 s_engine_lock 避免持全局锁执行阻塞 DB 写） */
+    if (seed_fn) {
+        (void)seed_fn(pool);
+    }
     return 0;
 }
 
@@ -580,7 +581,7 @@ scheduler_engine_stop(void)
             int remaining = atomic_load(&s_inflight_events);
             if (remaining > 0) {
                 CSILK_LOG_W(
-                    "scheduler_engine_stop timed out after %ds waiting for inflight market "
+                    "scheduler_engine_stop still waiting after %ds for inflight market "
                     "events: inflight=%d last_event_type=%d last_key=%s started=%lld finished=%lld",
                     SCHEDULER_STOP_INFLIGHT_TIMEOUT_SEC,
                     remaining,
@@ -588,8 +589,9 @@ scheduler_engine_stop(void)
                     s_last_inflight_event_key[0] ? s_last_inflight_event_key : "(none)",
                     (long long)s_events_started_total,
                     (long long)s_events_finished_total);
+                clock_gettime(CLOCK_MONOTONIC, &deadline);
+                deadline.tv_sec += SCHEDULER_STOP_INFLIGHT_TIMEOUT_SEC;
             }
-            break;
         }
     }
     pthread_mutex_unlock(&s_engine_lock);
