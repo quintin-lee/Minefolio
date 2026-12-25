@@ -14,6 +14,16 @@
         <AmountMaskToggle />
       </div>
     </header>
+    <button
+      v-if="dbWarningText"
+      type="button"
+      class="mobile-db-warning"
+      @click="router.push('/m/settings')"
+    >
+      <Icon icon="ph:warning-circle-fill" class="db-warning-icon" />
+      <span>{{ dbWarningText }}</span>
+      <Icon icon="ph:arrow-right" class="db-warning-arrow" />
+    </button>
     <main class="mobile-content" :class="{ 'full-bleed': route.meta.fullBleed }">
       <router-view v-slot="{ Component, route: viewRoute }">
         <transition name="mf-page" mode="out-in">
@@ -44,6 +54,7 @@ import LedgerSelector from '@/components/LedgerSelector.vue'
 import { useCategoryStore } from '@/stores/category'
 import { useMarketStore } from '@/stores/market'
 import { useSyncStore } from '@/stores/sync'
+import { getLocalDbStatus } from '@/db/local'
 import { resetFinancialEntities } from '@/composables/useFinancialEntities'
 import { t } from '@/utils/locale'
 import AmountMaskToggle from '@/components/AmountMaskToggle.vue'
@@ -57,6 +68,16 @@ const marketStore = useMarketStore()
 const syncStore = useSyncStore()
 const routerViewKey = ref(0)
 const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true)
+const localDbStatus = ref(getLocalDbStatus())
+const dbWarningText = computed(() => {
+  if (localDbStatus.value.decryptFailed) return t('viewsMobileCore.settings.localDbDecryptFailed')
+  if (localDbStatus.value.quotaExceeded) return t('viewsMobileCore.settings.localDbQuotaExceeded')
+  return ''
+})
+
+function refreshLocalDbStatus() {
+  localDbStatus.value = getLocalDbStatus()
+}
 
 function handleOnline() {
   isOnline.value = true
@@ -78,15 +99,18 @@ function handleLedgerChanged() {
 onMounted(() => {
   // 仅保留 UI 在线状态与账本切换处理；自动同步由 main-mobile.ts 注册的
   // registerNetworkListeners 统一负责（含 visibilitychange / online / Capacitor 状态变更）
+  refreshLocalDbStatus()
   window.addEventListener('online', handleOnline)
   window.addEventListener('offline', handleOffline)
   window.addEventListener('minefolio:ledger-changed', handleLedgerChanged)
+  window.addEventListener('minefolio:localdb-quota-exceeded', refreshLocalDbStatus)
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('online', handleOnline)
   window.removeEventListener('offline', handleOffline)
   window.removeEventListener('minefolio:ledger-changed', handleLedgerChanged)
+  window.removeEventListener('minefolio:localdb-quota-exceeded', refreshLocalDbStatus)
 })
 
 const tabs = computed(() => [
@@ -193,6 +217,33 @@ function go(tab: { prefix: string }) {
 .mobile-ledger :deep(.current-ledger-btn .ledger-name),
 .mobile-ledger :deep(.current-ledger-btn .caret) {
   display: inline-block;
+}
+.mobile-db-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 14px;
+  padding-left: calc(14px + env(safe-area-inset-left));
+  padding-right: calc(14px + env(safe-area-inset-right));
+  border: none;
+  border-bottom: 1px solid var(--mf-danger-border);
+  background: var(--mf-danger-light);
+  color: var(--mf-danger);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.mobile-db-warning span {
+  flex: 1;
+  min-width: 0;
+}
+.db-warning-icon,
+.db-warning-arrow {
+  flex-shrink: 0;
+  font-size: 15px;
 }
 .mobile-content {
   flex: 1;
