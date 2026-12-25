@@ -62,7 +62,7 @@ ai_news_stage_timeout_ms(int64_t default_ms)
 static bool
 ai_news_should_stop(void)
 {
-    if (atomic_load(&s_news_stop_requested)) {
+    if (atomic_load_explicit(&s_news_stop_requested, memory_order_acquire)) {
         return true;
     }
     pthread_mutex_lock(&s_news_worker_lock);
@@ -74,15 +74,15 @@ ai_news_should_stop(void)
 void
 ai_news_request_stop(void)
 {
-    s_news_cancel_flag = true;
-    atomic_store(&s_news_stop_requested, true);
+    atomic_store_explicit(&s_news_stop_requested, true, memory_order_release);
+    __atomic_store_n(&s_news_cancel_flag, true, __ATOMIC_RELEASE);
 }
 
 void
 ai_news_reset_stop(void)
 {
-    s_news_cancel_flag = false;
-    atomic_store(&s_news_stop_requested, false);
+    __atomic_store_n(&s_news_cancel_flag, false, __ATOMIC_RELEASE);
+    atomic_store_explicit(&s_news_stop_requested, false, memory_order_release);
 }
 
 static size_t
@@ -197,16 +197,21 @@ ai_news_worker_submit(news_worker_arg_t* arg)
 void
 ai_news_shutdown(void)
 {
-    s_news_cancel_flag = true;
-    atomic_store(&s_news_stop_requested, true);
+    ai_news_request_stop();
     pthread_mutex_lock(&s_news_worker_lock);
     s_news_shutting_down = true;
+    pthread_mutex_unlock(&s_news_worker_lock);
+
+    /* 统一锁序：绝不在持有 s_news_worker_lock 时请求 s_news_tick_lock，
+     * 避免与 ai_news_scheduler_tick_ex() (tick_lock -> worker_lock) 形成 AB-BA 死锁。
+     * 先等待在途 tick 结束（不再启动新 worker），再等待所有活跃 worker 退出并回收句柄。 */
+    pthread_mutex_lock(&s_news_tick_lock);
+    pthread_mutex_unlock(&s_news_tick_lock);
+
+    pthread_mutex_lock(&s_news_worker_lock);
     while (s_news_workers_active > 0) {
         pthread_cond_wait(&s_news_worker_cond, &s_news_worker_lock);
     }
-    /* 同步等待调度器 tick 锁空闲，确保没有正在执行的 tick 跨线程写共享 SQLite 池 */
-    pthread_mutex_lock(&s_news_tick_lock);
-    pthread_mutex_unlock(&s_news_tick_lock);
 
     pthread_t to_join[MF_AI_NEWS_MAX_CONCURRENT_WORKERS];
     size_t    join_count = 0;
