@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.6.6] - 2026-12-28
+### Fixed
+- **Auth & RBAC**: Blocked cross-ledger asset mutation and RBAC bypass in daily expenses, enforced ledger/account RBAC on optimistic lock conflict payloads, prevented 2FA setup overwrite and revoked mobile refresh tokens on enable, failed closed when password updates affect zero rows, preserved OAuth state and submit state in callback, switched to locked RSA decrypt in setup with guarded JWK modulus buffer, hardened SSRF host validation and restricted the im_bind JWT allowlist, and read the mobile biometric refresh token via SecureStorage.
+- **Core & Concurrency**: Released the async task manager mutex before blocking DB IO, fixed the SQL builder race, UTF-8 truncation, SSE framing, and backup path, deferred async SSE token release until channel refcount hits zero, handled async SSE dispatch failure and restored the async flag on submit error, hardened payload crypto against replay eviction and empty-body bypass, aligned crypto error codes and enforced required-mode response encryption, serialized DB backup creation, hardened SSRF resolve and gateway auth, resolved the AI lock-inversion deadlock and non-atomic cancel flags, checked decimal error codes in financial helpers, and authenticated headers on bodyless encrypted requests via x-enc-auth.
+- **Dual-DB & Rollback**: Hardened user_purge commit rollback and the PostgreSQL aborted-transaction probe, and fixed dual-DB SQL in import rules, market sources, transfer, and sync redaction.
+- **Transactions & Assets**: Attributed the shared-ledger daily PnL rebuild to the asset owner, fixed the inverted recurring category check and validated category ownership, guarded DCA confirm and skip with an atomic pending status check, scoped the legacy transfer fallback, and treated null-ledger categories as valid personal scope in the repo exists check.
+- **Market Data**: Enforced write permission on market backfill, capped query bounds, waited for in-flight scheduler events on stop, and invalidated snapshots on NAV backfill.
+- **Mobile Offline Sync**: Fixed offline sync self-conflict, false pull conflict, and biometric wipe, aligned mobile edit payloads, offline FX summaries, tags, and ledger scope, and prevented sync remap unique deadlock, transfer double-spend, and concurrent DB init.
+- **Frontend Lifecycle**: Added async sequence guards, fixed mobile keyword pagination, report ECharts remount lifecycle, category loading, and reset per-account stores before the logout network call.
+- **Desktop**: Fixed the win32 WebView2 handler and callback UAF, hardened desktop IPC, aligned fortify flags, and guarded UTF-8 config paths and navigation.
+- **Server & Deployment**: Prevented OneBot queue starvation and ILINK orphan shutdown, removed the public 172.39.0.0/16 range from nginx ACLs, hardened proxy headers, raised max_body_size to 25m, guarded the shutdown race, and fixed the SPA static prefix.
+### Build
+- Restricted `-D_FORTIFY_SOURCE` to optimized non-coverage builds.
+### Tests
+- Aligned crypto error key and ledger expense category tests.
+
 ## [1.6.5] - 2026-12-22
 
 ### Added
