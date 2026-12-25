@@ -576,12 +576,11 @@ mf_daily_expense_repo_get_snapshot(csilk_db_pool_t*             db_pool,
         db_pool,
         "SELECT amount,expense_type,asset_id,currency,CAST(expense_date AS TEXT) AS "
         "expense_date,note FROM "
-        "daily_expenses WHERE id=? AND (user_id=? OR (ledger_id=? AND EXISTS "
-        "(SELECT 1 FROM ledger_members lm WHERE lm.ledger_id=daily_expenses.ledger_id AND "
-        "lm.user_id=?)))",
+        "daily_expenses WHERE id=? AND " MF_LEDGER_SHARED_ACCESS_SQL("daily_expenses"),
         (const csilk_db_param_t[]){db_param_i64(id),
-                                   db_param_i64(user_id),
                                    db_param_i64(ledger_id),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
                                    db_param_i64(user_id),
                                    csilk_db_params_end()});
     if (!row || csilk_json_array_size(row) == 0) {
@@ -624,10 +623,8 @@ mf_daily_expense_repo_update_str(csilk_db_pool_t* db_pool,
     csilk_json_t* res = csilk_db_query_param_json_typed(
         db_pool,
         "UPDATE daily_expenses SET category_id=?,asset_id=?,expense_type=?,amount=?,currency=?,"
-        "expense_date=?,note=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND (user_id=? OR "
-        "(ledger_id=? AND EXISTS (SELECT 1 FROM ledger_members lm WHERE "
-        "lm.ledger_id=daily_expenses.ledger_id AND lm.user_id=? AND lm.role IN "
-        "('owner','editor')))) RETURNING id",
+        "expense_date=?,note=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND daily_expenses.ledger_id=? "
+        "AND " MF_LEDGER_ENTITY_WRITE_SQL("daily_expenses") " RETURNING id",
         (const csilk_db_param_t[]){db_param_i64(category_id),
                                    db_param_i64(asset_id),
                                    db_param_text(expense_type ? expense_type : ""),
@@ -636,8 +633,9 @@ mf_daily_expense_repo_update_str(csilk_db_pool_t* db_pool,
                                    db_param_text(date ? date : ""),
                                    db_param_text(note ? note : ""),
                                    db_param_i64(id),
-                                   db_param_i64(user_id),
                                    db_param_i64(ledger_id),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
                                    db_param_i64(user_id),
                                    csilk_db_params_end()});
     int ok = res ? csilk_json_array_size(res) > 0 : 0;
@@ -655,13 +653,12 @@ mf_daily_expense_repo_delete(csilk_db_pool_t* db_pool,
 {
     csilk_json_t* res = csilk_db_query_param_json_typed(
         db_pool,
-        "DELETE FROM daily_expenses WHERE id=? AND (user_id=? OR "
-        "(ledger_id=? AND EXISTS (SELECT 1 FROM ledger_members lm WHERE "
-        "lm.ledger_id=daily_expenses.ledger_id AND lm.user_id=? AND "
-        "lm.role IN ('owner','editor')))) RETURNING id",
+        "DELETE FROM daily_expenses WHERE id=? AND daily_expenses.ledger_id=? AND "
+        MF_LEDGER_ENTITY_WRITE_SQL("daily_expenses") " RETURNING id",
         (const csilk_db_param_t[]){db_param_i64(id),
-                                   db_param_i64(user_id),
                                    db_param_i64(ledger_id),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
                                    db_param_i64(user_id),
                                    csilk_db_params_end()});
     int ok = res ? csilk_json_array_size(res) > 0 : 0;
@@ -679,12 +676,11 @@ mf_daily_expense_repo_exists(csilk_db_pool_t* db_pool,
 {
     csilk_json_t* res = csilk_db_query_param_json_typed(
         db_pool,
-        "SELECT id FROM daily_expenses WHERE id=? AND (user_id=? OR "
-        "(ledger_id=? AND EXISTS (SELECT 1 FROM ledger_members lm WHERE "
-        "lm.ledger_id=daily_expenses.ledger_id AND lm.user_id=?)))",
+        "SELECT id FROM daily_expenses WHERE id=? AND " MF_LEDGER_SHARED_ACCESS_SQL("daily_expenses"),
         (const csilk_db_param_t[]){db_param_i64(id),
-                                   db_param_i64(user_id),
                                    db_param_i64(ledger_id),
+                                   db_param_i64(user_id),
+                                   db_param_i64(user_id),
                                    db_param_i64(user_id),
                                    csilk_db_params_end()});
     int ok = (res && csilk_json_array_size(res) > 0) ? 0 : 1;

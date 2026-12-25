@@ -136,7 +136,12 @@ daily_expense_usecase_create(csilk_db_pool_t*                             pool,
 
     int64_t acct_lid = 0, acct_id = 0;
     asset_get_ledger_and_account(pool, cmd->asset_id, &acct_lid, &acct_id);
-    if (acct_id > 0) {
+    if (cmd->ledger_id > 0 && acct_lid > 0 && acct_lid != cmd->ledger_id) {
+        out_res->code = 1004;
+        snprintf(out_res->message, sizeof(out_res->message), "Forbidden: 不能跨账本关联资产");
+        return -1;
+    }
+    if (acct_id > 0 || acct_lid > 0) {
         int64_t chk_lid = acct_lid > 0 ? acct_lid : cmd->ledger_id;
         int     perm_chk = account_usecase_check_permission(
             pool, chk_lid, cmd->user_id, acct_id, MF_ACCOUNT_ACTION_WRITE_TX);
@@ -292,7 +297,12 @@ daily_expense_usecase_update(csilk_db_pool_t*                             pool,
 
     int64_t acct_lid = 0, acct_id = 0;
     asset_get_ledger_and_account(pool, cmd->asset_id, &acct_lid, &acct_id);
-    if (acct_id > 0) {
+    if (cmd->ledger_id > 0 && acct_lid > 0 && acct_lid != cmd->ledger_id) {
+        out_res->code = 1004;
+        snprintf(out_res->message, sizeof(out_res->message), "Forbidden: 不能跨账本关联资产");
+        return -1;
+    }
+    if (acct_id > 0 || acct_lid > 0) {
         int64_t chk_lid = acct_lid > 0 ? acct_lid : cmd->ledger_id;
         int     perm_chk = account_usecase_check_permission(
             pool, chk_lid, cmd->user_id, acct_id, MF_ACCOUNT_ACTION_WRITE_TX);
@@ -306,7 +316,7 @@ daily_expense_usecase_update(csilk_db_pool_t*                             pool,
     if (old.asset_id > 0 && old.asset_id != cmd->asset_id) {
         int64_t old_lid = 0, old_acct_id = 0;
         asset_get_ledger_and_account(pool, old.asset_id, &old_lid, &old_acct_id);
-        if (old_acct_id > 0) {
+        if (old_acct_id > 0 || old_lid > 0) {
             int64_t chk_lid = old_lid > 0 ? old_lid : cmd->ledger_id;
             if (account_usecase_check_permission(
                     pool, chk_lid, cmd->user_id, old_acct_id, MF_ACCOUNT_ACTION_WRITE_TX) != 0) {
@@ -415,7 +425,7 @@ daily_expense_usecase_delete(csilk_db_pool_t*                           pool,
     if (old.asset_id > 0) {
         int64_t old_lid = 0, old_acct_id = 0;
         asset_get_ledger_and_account(pool, old.asset_id, &old_lid, &old_acct_id);
-        if (old_acct_id > 0) {
+        if (old_acct_id > 0 || old_lid > 0) {
             int64_t chk_lid = old_lid > 0 ? old_lid : ledger_id;
             if (account_usecase_check_permission(
                     pool, chk_lid, user_id, old_acct_id, MF_ACCOUNT_ACTION_WRITE_TX) != 0) {
