@@ -101,7 +101,9 @@ let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{
 echo "4. Create recurring subscription & loan (idempotent create)..."
 TODAY=$(date +%Y-%m-%d)
 DAY_OF_MONTH=$(date +%-d)
-LOAN_START=$(date -d "10 months ago" +%Y-%m-%d)
+# 以月中 15 号为基准回推 10 个月，避免 29-31 号运行时 GNU date 溢出到次月，
+# 导致贷款 next_due_date 落到下月、日历当月 outflows 断言失败
+LOAN_START=$(date -d "$(date +%Y-%m-15) -10 months" +%Y-%m-%d)
 SUB_RES=$(curl -s -X POST "${BASE}/recurring-bills" -H "$AUTH" -H "Idempotency-Key: http-sub-1" -H "Content-Type: application/json" \
   -d "{\"name\":\"GitHub Copilot\",\"bill_type\":\"subscription\",\"funding_asset_id\":$BANK_ASSET,\"category_id\":$CAT_EXP,\"currency\":\"CNY\",\"amount\":\"72.00\",\"frequency\":\"monthly\",\"day_of_period\":$DAY_OF_MONTH,\"start_date\":\"$TODAY\",\"lead_days\":3,\"auto_post\":false}")
 SUB_ID=$(echo "$SUB_RES" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{const j=JSON.parse(d);if(!j.data){console.error('SUB_RES error:',d);process.exit(1);}console.log(j.data.id);});")
