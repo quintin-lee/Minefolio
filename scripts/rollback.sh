@@ -4,6 +4,7 @@
 # 版本历史由 .gitea/workflows/deploy.yml 在每次成功部署后写入
 #   .deploy-history（每行一个版本，最新在末行）与 .deployed-version
 # 回滚只切换镜像版本，不改动数据库；如涉及破坏性 schema 变更，请先备份。
+# 回滚后自动做健康确认；确认失败时自动回退到回滚前的版本并报错。
 #
 # 用法:
 #   ./rollback.sh                 # 回滚到上一个版本
@@ -115,7 +116,28 @@ for _ in $(seq 1 30); do
   sleep 2
 done
 if [ "$ok" -ne 1 ]; then
-  warn "/healthz 未通过；可再次执行 rollback.sh 回滚到更早版本，或检查日志"
+  warn "目标版本 $TARGET 健康检查未通过，自动回退到 $CURRENT ..."
+  if grep -q '^MINEFOLIO_VERSION=' "$ENV_FILE"; then
+    sed -i.bak "s|^MINEFOLIO_VERSION=.*|MINEFOLIO_VERSION=${CURRENT}|" "$ENV_FILE"
+  else
+    printf 'MINEFOLIO_VERSION=%s\n' "$CURRENT" >> "$ENV_FILE"
+  fi
+  rm -f "$ENV_FILE.bak"
+  chmod 600 "$ENV_FILE"
+  docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" pull || true
+  docker compose -f "$COMPOSE_FILE" --env-file "$ENV_FILE" up -d || true
+  reverted=0
+  for _ in $(seq 1 15); do
+    if docker exec "$CONTAINER" curl -fsS --max-time 3 http://127.0.0.1:8080/healthz >/dev/null 2>&1; then
+      reverted=1; break
+    fi
+    sleep 2
+  done
+  if [ "$reverted" -eq 1 ]; then
+    warn "已恢复运行版本 $CURRENT；回滚失败，未改动版本历史记录。"
+  else
+    warn "回退版本 $CURRENT 后健康检查仍失败，请人工介入（docker compose ps / logs）。"
+  fi
   exit 1
 fi
 
