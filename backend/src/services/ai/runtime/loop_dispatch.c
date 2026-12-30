@@ -423,12 +423,18 @@ loop_dispatch_parallel_tools(ai_runtime_context_t*         ctx,
             char* clamped = loop_clamp_tool_result_export(tasks[t].result_str);
             char* isolated = ai_sanitize_untrusted_content(tasks[t].tool_name, clamped);
             free(clamped);
-
-            char*  tc_id_dup = strdup(tasks[t].tool_call_id);
+            /* Ensure isolated is never NULL: if sanitize returned NULL, use a safe fallback */
+            if (!isolated) {
+                isolated = strdup("{}");
+            }
+            char*  tc_id_dup = strdup(tasks[t].tool_call_id[0] ? tasks[t].tool_call_id : "");
+            if (!tc_id_dup) {
+                tc_id_dup = strdup("");
+            }
             size_t mc = *mc_ptr + 1;
             csilk_ai_message_t* new_msgs =
                 (csilk_ai_message_t*)realloc(*msgs_ptr, sizeof(csilk_ai_message_t) * mc);
-            if (new_msgs && tc_id_dup && isolated) {
+            if (new_msgs) {
                 *msgs_ptr = new_msgs;
                 (*msgs_ptr)[mc - 1] = (csilk_ai_message_t){
                     .role = "tool",
@@ -439,9 +445,7 @@ loop_dispatch_parallel_tools(ai_runtime_context_t*         ctx,
                 };
                 *mc_ptr = mc;
             } else {
-                if (new_msgs) {
-                    *msgs_ptr = new_msgs;
-                }
+                /* realloc failed (OOM): keep old pointer, free the new strings */
                 free(isolated);
                 free(tc_id_dup);
             }
@@ -599,11 +603,17 @@ loop_dispatch_sequential_tools(csilk_db_pool_t*              pool,
         char* clamped = loop_clamp_tool_result_export(result_str);
         char* isolated = ai_sanitize_untrusted_content(tc->name, clamped);
         free(clamped);
-
+        /* Ensure isolated is never NULL: if sanitize returned NULL, use a safe fallback */
+        if (!isolated) {
+            isolated = strdup("{}");
+        }
+        if (!tc_id_copy) {
+            tc_id_copy = strdup("");
+        }
         size_t              mc = *mc_ptr + 1;
         csilk_ai_message_t* new_msgs =
             (csilk_ai_message_t*)realloc(*msgs_ptr, sizeof(csilk_ai_message_t) * mc);
-        if (new_msgs && tc_id_copy && isolated) {
+        if (new_msgs) {
             *msgs_ptr = new_msgs;
             (*msgs_ptr)[mc - 1] = (csilk_ai_message_t){
                 .role = "tool",
@@ -614,9 +624,7 @@ loop_dispatch_sequential_tools(csilk_db_pool_t*              pool,
             };
             *mc_ptr = mc;
         } else {
-            if (new_msgs) {
-                *msgs_ptr = new_msgs;
-            }
+            /* realloc failed (OOM): keep old pointer, free the new strings */
             free(isolated);
             free(tc_id_copy);
         }
