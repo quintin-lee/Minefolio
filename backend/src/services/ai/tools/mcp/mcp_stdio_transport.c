@@ -296,7 +296,7 @@ free_envp(char** envp, size_t base_count, size_t total_count)
     free(envp);
 }
 
-/* 向 stdio 子进程写一帧并读回响应帧（换行分帧） */
+/** 排空 stderr 至 last_error（带 poll 超时，避免忙循环） */
 static bool
 drain_stderr_nonblocking(mf_mcp_client_t* c)
 {
@@ -304,19 +304,42 @@ drain_stderr_nonblocking(mf_mcp_client_t* c)
         return false;
     }
     char    buf[512];
-    ssize_t n;
-    while ((n = read(c->err_fd, buf, sizeof(buf) - 1)) > 0) {
-        buf[n] = '\0';
-        size_t cur_len = strlen(c->last_error);
-        if (cur_len + (size_t)n < sizeof(c->last_error) - 1) {
-            strncat(c->last_error, buf, sizeof(c->last_error) - cur_len - 1);
+    ssize_t n = 0;
+    for (;;) {
+        struct pollfd pfd;
+        pfd.fd = c->err_fd;
+        pfd.events = POLLIN;
+        pfd.revents = 0;
+        int prc = poll(&pfd, 1, 10);
+        if (prc < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            return false;
         }
-    }
-    if (n == 0) {
-        /* EOF reached on stderr: close descriptor to eliminate POLLHUP busy-loop */
-        close(c->err_fd);
-        c->err_fd = -1;
-        return false;
+        if (prc == 0) {
+            break;
+        }
+        if ((pfd.revents & POLLHUP) || (pfd.revents & POLLERR)) {
+            break;
+        }
+        n = read(c->err_fd, buf, sizeof(buf) - 1);
+        if (n > 0) {
+            buf[n] = '\0';
+            size_t cur_len = strlen(c->last_error);
+            if (cur_len + (size_t)n < sizeof(c->last_error) - 1) {
+                strncat(c->last_error, buf, sizeof(c->last_error) - cur_len - 1);
+            }
+            n = 0;
+            continue;
+        } else if (n == 0) {
+            /* EOF reached on stderr: close descriptor to eliminate POLLHUP busy-loop */
+            close(c->err_fd);
+            c->err_fd = -1;
+            return false;
+        } else {
+            return false;
+        }
     }
     return true;
 }
