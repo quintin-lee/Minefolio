@@ -66,6 +66,11 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+    # 容器加固: 禁止提权 + 丢弃全部 capability (服务仅需监听 8080 与读取 /app)
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     # 资源限制: 防异常分配/连接风暴拖垮宿主 (正常峰值远低于限, 上限只兜底)。
     mem_limit: 512m
     cpus: 1.0
@@ -107,6 +112,16 @@ services:
     depends_on:
       minefolio:
         condition: service_healthy
+    # 容器加固: nginx master 需 bind :80，故只禁提权并丢弃非必需 capability。
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+      - CHOWN
+      - SETUID
+      - SETGID
     # 静态 SPA + 反代, 占用几乎不涨, 256m 封顶即可。
     mem_limit: 256m
     cpus: 0.5
