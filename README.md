@@ -153,6 +153,11 @@ docker compose ps
   1. 在 `.env` 中启用 `vector` profile（如 `COMPOSE_PROFILES=vector` 或 `COMPOSE_PROFILES=postgres,vector`），执行 `docker compose up -d` 拉起内置 `qdrant` 服务（或连接外部 Qdrant）。
   2. 进入前端 **「设置 → AI 设置 → 长期记忆外部向量索引」** 选择 `Qdrant`（Docker 内置地址填 `http://qdrant:6333`）与 Embedding 服务（本地 Ollama / TEI 或云端 OpenAI 兼容 `/embeddings`），测试连通性并保存（也可通过 `.env` 环境变量配置）。
   3. 进入 **「设置 → AI 长期记忆」** 点击 **「重建向量索引」** 回填存量记忆。完整步骤、维度切换与 `ratio_only` 隐私限制见 [AI 长期记忆向量数据库启用指南](docs/ops/vector-memory-guide.md)。
+* **公网部署启用 HTTPS / TLS（强烈建议）**：
+  默认 `docker-compose.yml` 仅监听 `:80`（明文 HTTP）。若面向公网访问，请参照
+  [`nginx/minefolio.tls.conf.example`](nginx/minefolio.tls.conf.example) 配置证书（TLS 1.3 + HSTS），
+  并将 443 端口映射到 `minefolio-nginx` 容器（证书目录以只读挂载进 `/etc/nginx/ssl`）。
+  应用层已实现全接口 RSA-OAEP-SHA256 + AES-256-GCM 载荷加密，与 TLS 叠加可兼顾传输层与代理可见性合规。
 
 ### 方式 2：本地源码编译与开发
 
