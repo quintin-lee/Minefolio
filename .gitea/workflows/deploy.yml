@@ -273,12 +273,12 @@ jobs:
           ssh_run \
             "cd '${TARGET_DIR}' && if sudo docker compose version >/dev/null 2>&1; then DC='sudo docker compose'; else DC='sudo docker-compose'; fi && \$DC pull && for vol in \$(sudo docker volume ls -q | grep -E '(^|_)(im_gateway_data|ilink_state)\$' || true); do sudo docker run --rm --user 0:0 --entrypoint sh -v \"\${vol}:/target\" '${BACKEND_IMG}:${VERSION}' -c 'chown -R 10001:10001 /target && chmod 700 /target'; done && \$DC up -d && \$DC ps"
 
-          # 成功部署后写入版本历史，供 rollback.sh 回滚
-          ssh_run \
-            "cd '${TARGET_DIR}' && echo '${VERSION}' >> .deploy-history && echo '${VERSION}' > .deployed-version"
-
           echo "🏥 健康检查..."
           ssh_run \
-            "for i in \$(seq 1 30); do docker exec minefolio curl -fsS http://127.0.0.1:8080/healthz >/dev/null 2>&1 && exit 0; sleep 2; done; echo '❌ 健康检查失败'; docker logs --tail=100 minefolio; exit 1"
+            "for i in \$(seq 1 30); do docker exec minefolio curl -fsS http://127.0.0.1:8080/healthz >/dev/null 2>&1 && docker exec minefolio-nginx curl -fsS http://127.0.0.1:80/ >/dev/null 2>&1 && exit 0; sleep 2; done; echo '❌ 健康检查失败'; docker logs --tail=100 minefolio; docker logs --tail=50 minefolio-nginx; exit 1"
+
+          # 仅健康检查通过后写入版本历史，避免部署失败时 .deployed-version 指向坏版本
+          ssh_run \
+            "cd '${TARGET_DIR}' && echo '${VERSION}' >> .deploy-history && echo '${VERSION}' > .deployed-version"
 
           echo "✅ 部署完成: ${VERSION}"
