@@ -491,6 +491,13 @@ payload_crypto_middleware(csilk_ctx_t* c)
         enc_ctx->method[mi] = (char)toupper((unsigned char)m[mi]);
     }
     enc_ctx->method[mi] = '\0';
+    if (strlen(path) >= sizeof(enc_ctx->path)) {
+        mf_enc_ctx_free(enc_ctx);
+        mf_ip_record_decrypt_failure(client_ip);
+        respond_error(c, 1013, "DECRYPT_FAILED");
+        csilk_abort(c);
+        return;
+    }
     snprintf(enc_ctx->path, sizeof(enc_ctx->path), "%s", path);
     snprintf(enc_ctx->ts_str, sizeof(enc_ctx->ts_str), "%s", ts_hdr);
     snprintf(enc_ctx->nonce, sizeof(enc_ctx->nonce), "%s", nonce);
