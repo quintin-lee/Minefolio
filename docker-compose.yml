@@ -60,8 +60,9 @@ services:
     # 容器级健康检查: 镜像自带 HEALTHCHECK 为兜底，这里在编排层显式声明，
     # 保证 nginx 的 depends_on: service_healthy 语义不依赖镜像构建产物。
     # start_period 取 30s 以覆盖首次启动迁移 (V001~V059) 的耗时。
+    # 探 /readyz (含数据库 SELECT 1)，能区分“进程活着”与“可服务”。
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/healthz || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/readyz >/dev/null || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5

@@ -24,6 +24,7 @@ typedef struct minefolio_server_scheduler_hooks_s {
 
 void minefolio_server_set_scheduler_hooks(const minefolio_server_scheduler_hooks_t* hooks);
 void minefolio_healthz_handler(csilk_ctx_t* c);
+void minefolio_readyz_handler(csilk_ctx_t* c);
 
 int          minefolio_server_create(const minefolio_server_options_t* opts,
                                      minefolio_server_t**              out_srv,

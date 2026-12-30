@@ -186,6 +186,43 @@ minefolio_healthz_handler(csilk_ctx_t* c)
     csilk_json(c, CSILK_STATUS_OK, root);
 }
 
+/**
+ * @brief 就绪探针: 校验数据库可用性 (SELECT 1)。
+ *
+ * 与 /healthz (存活探针, 仅表示进程存活) 区分:
+ * 数据库打不开或查询失败时返回 503, 供 nginx depends_on / 编排健康检查
+ * 判定“可服务”而非仅“活着”。
+ */
+void
+minefolio_readyz_handler(csilk_ctx_t* c)
+{
+    if (!c) {
+        return;
+    }
+
+    csilk_json_t* root   = csilk_json_object();
+    csilk_db_pool_t* pool = db_get_pool();
+    bool db_ok = false;
+    if (pool) {
+        csilk_json_t* probe = csilk_db_query_json(pool, "SELECT 1");
+        if (probe) {
+            db_ok = true;
+            csilk_json_free(probe);
+        }
+    }
+
+    if (!db_ok) {
+        csilk_json_add_string(root, "status", "not_ready");
+        csilk_json_add_string(root, "db", "down");
+        csilk_json(c, CSILK_STATUS_SERVICE_UNAVAILABLE, root);
+        return;
+    }
+
+    csilk_json_add_string(root, "status", "ready");
+    csilk_json_add_string(root, "db", "up");
+    csilk_json(c, CSILK_STATUS_OK, root);
+}
+
 int
 minefolio_server_parse_port(const char* raw, int default_port, int* out_port)
 {
@@ -442,6 +479,7 @@ minefolio_server_create(const minefolio_server_options_t* opts,
     csilk_app_use(app, cors_middleware_wrapper);
 
     csilk_app_get(app, "/healthz", minefolio_healthz_handler);
+    csilk_app_get(app, "/readyz", minefolio_readyz_handler);
     csilk_app_options(app, "/api/*path", cors_preflight_handler);
     csilk_app_options(app, "/mcp", cors_preflight_handler);
 

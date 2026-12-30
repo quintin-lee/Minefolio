@@ -38,7 +38,8 @@ is_exempt_request(const char* method, const char* path)
     if (!path) {
         return true;
     }
-    if (strcmp(path, "/healthz") == 0 || strcmp(path, "/api/auth/public-key") == 0 ||
+    if (strcmp(path, "/healthz") == 0 || strcmp(path, "/readyz") == 0 ||
+        strcmp(path, "/api/auth/public-key") == 0 ||
         strcmp(path, "/mcp") == 0) {
         return true;
     }

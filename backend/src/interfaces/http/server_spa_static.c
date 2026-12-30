@@ -52,7 +52,7 @@ is_reserved_non_spa_path(const char* path)
 {
     return path_matches_prefix(path, "/api") || path_matches_prefix(path, "/mcp") ||
            path_matches_prefix(path, "/csilk-admin") || path_matches_prefix(path, "/healthz") ||
-           path_matches_prefix(path, "/openapi.json");
+           path_matches_prefix(path, "/readyz") || path_matches_prefix(path, "/openapi.json");
 }
 
 static bool
