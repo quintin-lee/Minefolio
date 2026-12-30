@@ -158,6 +158,11 @@ docker compose ps
   [`nginx/minefolio.tls.conf.example`](nginx/minefolio.tls.conf.example) 配置证书（TLS 1.3 + HSTS），
   并将 443 端口映射到 `minefolio-nginx` 容器（证书目录以只读挂载进 `/etc/nginx/ssl`）。
   应用层已实现全接口 RSA-OAEP-SHA256 + AES-256-GCM 载荷加密，与 TLS 叠加可兼顾传输层与代理可见性合规。
+* **定时备份与失败告警**：
+  使用 `scripts/backup.sh` 生成一致性备份（SQLite 快照 / PostgreSQL `pg_dump -Fc`），配合
+  `scripts/systemd/minefolio-backup.{service,timer}` 或 cron 每日自动执行；设置
+  `MINEFOLIO_ALERT_WEBHOOK` 后备份失败会 POST 告警。完整接线步骤见
+  [定时备份与失败告警](docs/ops/backup-timer.md)。
 
 ### 方式 2：本地源码编译与开发
 

@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Minefolio backup daily
+
+[Timer]
+# 每天 03:30 (本机时区) 触发；错过后开机补齐
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target

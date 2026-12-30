@@ -1,0 +1,18 @@
+[Unit]
+Description=Minefolio daily backup
+Documentation=https://github.com/quintin-lee/Minefolio
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# 按实际部署目录修改；其余变量（备份保留份数、告警 webhook）写进 /etc/minefolio/backup.env
+Environment=MINEFOLIO_DEPLOY_DIR=/volume3/Synology/docker/minefolio
+Environment=MINEFOLIO_BACKUP_KEEP=14
+# 可选：MINEFOLIO_ALERT_WEBHOOK=https://your.webhook/endpoint
+EnvironmentFile=-/etc/minefolio/backup.env
+ExecStart=/usr/bin/env bash /volume3/Synology/docker/minefolio/scripts/backup.sh
+# 备份失败时 systemd 会标记 unit failed，便于监控/告警
+TimeoutStartSec=1800
+Nice=10
+IOSchedulingClass=idle

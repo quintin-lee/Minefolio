@@ -15,6 +15,7 @@
 #   MINEFOLIO_COMPOSE_FILE compose 文件路径（默认 $DEPLOY_DIR/docker-compose.yml）
 #   MINEFOLIO_BACKUP_DIR   备份根目录（默认 $DEPLOY_DIR/backups）
 #   MINEFOLIO_BACKUP_KEEP  保留份数（默认 7）
+#   MINEFOLIO_ALERT_WEBHOOK  失败时 POST 的通知地址（可选，如 IM gateway / 通用 webhook）
 
 set -euo pipefail
 
@@ -44,6 +45,19 @@ EOF
 log()  { printf '[backup] %s\n' "$*"; }
 warn() { printf '[backup] WARN: %s\n' "$*" >&2; }
 die()  { printf '[backup] ERROR: %s\n' "$*" >&2; exit 1; }
+# 失败告警：脚本退出码非 0 时向 MINEFOLIO_ALERT_WEBHOOK 发送简短 JSON 通知。
+# 告警本身失败绝不影响备份退出码。
+notify_failure() {
+  local rc=$?
+  [ "$rc" -eq 0 ] && return 0
+  local hook="${MINEFOLIO_ALERT_WEBHOOK:-}"
+  [ -n "$hook" ] || return 0
+  command -v curl >/dev/null 2>&1 || return 0
+  curl -fsS -m 10 -X POST -H 'Content-Type: application/json' \
+    --data "{\"type\":\"backup_failed\",\"exit_code\":${rc},\"host\":\"$(hostname 2>/dev/null || echo unknown)\",\"ts\":\"$(date -u +%FT%TZ)\"}" \
+    "$hook" >/dev/null 2>&1 || true
+}
+trap notify_failure EXIT
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
